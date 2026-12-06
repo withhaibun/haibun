@@ -1,4 +1,5 @@
 import { html, nothing, type TemplateResult } from "lit";
+import type { TPageConcern } from "../../domains/concern-targets.js";
 import "./shu-spinner.js";
 
 /**
@@ -15,14 +16,14 @@ import "./shu-spinner.js";
 /** The next step a state offers: a reference, a control or a refusal with its remedy. */
 export type TLeadsOn = TemplateResult;
 
-/** An empty, unavailable or failed state: what isn't there, the next step it offers, and the test id of its markup. */
-export type TEmptyState = { message: string | TemplateResult; next: TLeadsOn; testId?: string };
+/** An empty, unavailable or failed state: what isn't there, the next step it offers, and the page target of its markup. */
+export type TEmptyState = { message: string | TemplateResult; next: TLeadsOn; concern?: TPageConcern };
 
 /** The markup of a state of the given class. */
 const stateOf =
 	(stated: string) =>
-	({ message, next, testId }: TEmptyState): TemplateResult =>
-		html`<div class=${stated} data-testid=${testId ?? nothing}>${message} ${next}</div>`;
+	({ message, next, concern }: TEmptyState): TemplateResult =>
+		html`<div class=${stated} data-concern=${concern?.concern ?? nothing} data-concern-key=${concern?.key ?? nothing}>${message} ${next}</div>`;
 
 /** The markup of an empty state. */
 export const emptyState = stateOf("empty");

@@ -29,7 +29,7 @@ function testCaseOf(feature: TFeatureState): TTestCase {
 	return { ...testCase, failure: { "@message": message, "@type": "fail" } };
 }
 
-/** The file the report is written to, where the OUTPUT_FILE option doesn't name one. */
+/** The file the report is written to, which the OUTPUT_FILE option declares as its default. */
 const JUNIT_OUTPUT_FILE = "junit.xml";
 
 export default class OutJUnit extends AStepper implements IHasOptions, IHasCycles {
@@ -46,19 +46,20 @@ export default class OutJUnit extends AStepper implements IHasOptions, IHasCycle
 		},
 	};
 	options = {
-		OUTPUT_FILE: { desc: `output file (default ${JUNIT_OUTPUT_FILE})`, parse: (port: string) => stringOrError(port) },
-		[StepperKinds.STORAGE]: { desc: "Storage for output (default stdout)", parse: (input: string) => stringOrError(input) },
+		OUTPUT_FILE: { desc: "output file", default: JUNIT_OUTPUT_FILE, parse: (port: string) => stringOrError(port) },
+		[StepperKinds.STORAGE]: { desc: "Storage for output. Unset, the one loaded stepper of kind storage", parse: (input: string) => stringOrError(input) },
 	};
 
 	storage?: AStorage;
 	name = "Haibun-Junit";
 	prettyPrint = true;
 	classname = "Haibun-Junit-Suite";
-	outputFile = JUNIT_OUTPUT_FILE;
+	/** The file the report is written to, which setWorld reads from the OUTPUT_FILE option. */
+	outputFile: string | undefined;
 
 	async setWorld(world: TWorld, steppers: AStepper[]) {
 		await super.setWorld(world, steppers);
-		this.outputFile = getStepperOption(this, "OUTPUT_FILE", world.moduleOptions) ?? JUNIT_OUTPUT_FILE;
+		this.outputFile = getStepperOption(this, "OUTPUT_FILE", world.moduleOptions);
 		this.storage = findStepperFromOptionOrKind(steppers, this, world.moduleOptions, StepperKinds.STORAGE);
 		await Promise.resolve();
 	}

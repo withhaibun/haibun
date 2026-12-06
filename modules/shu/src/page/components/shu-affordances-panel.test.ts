@@ -23,9 +23,10 @@ import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/step-discovery.js
 import { desiredPaneFor } from "./ref-navigation.js";
 import { PANE_ATTACH } from "../controllers/pane-controller.js";
 import { ShuStepDefinition } from "./shu-step-definition.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { refOf } from "../derivations/markdown.js";
 import { providedGraphScope } from "../../test/setup.js";
+import { SHU_TARGETS } from "../../domains/concern-targets.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 /** The step that reads the applicable steps, as the show steps step describes it. */
 const AFFORDANCES_STEP = {
@@ -91,10 +92,9 @@ describe("shu-affordances-panel", () => {
 			goals: [{ domain: "g", description: "Goal g", resolution: { verdict: "proved", goal: "g", factIds: ["fact-1"], plans: [] } }],
 		});
 		const root = panel.shadowRoot;
-		expect(root?.querySelector('[data-testid="affordances-goals"]')).toBeTruthy();
-		expect(root?.querySelector('[data-testid="goal-g-facts"]')?.textContent).toContain("fact-1");
+		expect(root?.querySelector(targetSelector(SHU_TARGETS["affordances-goals"]))).toBeTruthy();
+		expect(root?.querySelector(targetSelector(SHU_TARGETS["goal-facts"]("g")))?.textContent).toContain("fact-1");
 		expect(root?.querySelector("shu-spinner")).toBeNull();
-		expect(root?.querySelector('[data-testid="affordances-forward"]')).toBeNull();
 	});
 
 	it("holds the domain chain while its section is open, gives it the affordances it reads, and states how many findings the lint has", async () => {
@@ -102,7 +102,7 @@ describe("shu-affordances-panel", () => {
 		const panel = document.body.appendChild(new ShuAffordancesPanel());
 		panel.products = offered;
 		await applied(panel);
-		const section = panel.shadowRoot?.querySelector<HTMLDetailsElement>(`[data-testid="${SHU_TEST_IDS.AFFORDANCES.CHAIN}"]`);
+		const section = panel.shadowRoot?.querySelector<HTMLDetailsElement>(targetSelector(SHU_TARGETS["affordances-chain"]));
 		expect(section?.querySelector("summary")?.textContent).toBe("Domain chain (1)");
 		expect(panel.querySelector(SHU_TAG.DOMAIN_CHAIN_VIEW), "the chain isn't held while its section is closed").toBeNull();
 		if (!section) throw new Error("the panel doesn't show the chain's section");
@@ -115,7 +115,7 @@ describe("shu-affordances-panel", () => {
 		panel.remove();
 		const reopened = await offeredPanel(offered);
 		expect(reopened.querySelector<ShuDomainChainView>(SHU_TAG.DOMAIN_CHAIN_VIEW)?.products, "the stored open section mounts its chain again").toEqual(offered);
-		const reopenedSection = reopened.shadowRoot?.querySelector<HTMLDetailsElement>(`[data-testid="${SHU_TEST_IDS.AFFORDANCES.CHAIN}"]`);
+		const reopenedSection = reopened.shadowRoot?.querySelector<HTMLDetailsElement>(targetSelector(SHU_TARGETS["affordances-chain"]));
 		if (!reopenedSection) throw new Error("the reopened panel doesn't show the chain's section");
 		reopenedSection.open = false;
 		reopenedSection.dispatchEvent(new Event("toggle"));
@@ -127,11 +127,11 @@ describe("shu-affordances-panel", () => {
 		const panel = await offeredPanel({
 			goals: [{ domain: "session", description: "Session", resolution: { verdict: "proved", goal: "session", factIds: ["s-1", "s-2", "s-3"], plans: [] } }],
 		});
-		const facts = panel.shadowRoot?.querySelector('[data-testid="goal-session-facts"]')?.textContent ?? "";
+		const facts = panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["goal-facts"]("session")))?.textContent ?? "";
 		expect(facts).toContain("s-1");
 		expect(facts).toContain("s-2");
 		expect(facts).toContain("s-3");
-		(panel.shadowRoot?.querySelector('button[data-testid="goal-session-toggle"]') as HTMLButtonElement | null)?.click();
+		(panel.shadowRoot?.querySelector(`button${targetSelector(SHU_TARGETS["goal-toggle"]("session"))}`) as HTMLButtonElement | null)?.click();
 		await applied(panel);
 		const detail = panel.shadowRoot?.querySelector(".resolution-detail")?.textContent ?? "";
 		expect(detail).toContain("already asserted: s-1");
@@ -155,7 +155,7 @@ describe("shu-affordances-panel", () => {
 				},
 			],
 		});
-		(panel.shadowRoot?.querySelector('button[data-testid="goal-report-toggle"]') as HTMLButtonElement | null)?.click();
+		(panel.shadowRoot?.querySelector(`button${targetSelector(SHU_TARGETS["goal-toggle"]("report"))}`) as HTMLButtonElement | null)?.click();
 		await applied(panel);
 		const heading = panel.shadowRoot?.querySelector(".path-heading")?.textContent ?? "";
 		expect(heading).toContain("2 ways to reach this");
@@ -173,7 +173,7 @@ describe("shu-affordances-panel", () => {
 		const panel = await offeredPanel({
 			goals: [{ domain: "report", description: "Audit report", resolution: { verdict: "unknown", goal: "report", factIds: [], plans: [plan] } }],
 		});
-		(panel.shadowRoot?.querySelector('button[data-testid="goal-report-toggle"]') as HTMLButtonElement | null)?.click();
+		(panel.shadowRoot?.querySelector(`button${targetSelector(SHU_TARGETS["goal-toggle"]("report"))}`) as HTMLButtonElement | null)?.click();
 		await applied(panel);
 		const ref = panel.shadowRoot?.querySelector(".plan-steps li shu-ref");
 		const read = refOf(ref?.getAttribute("kind"), JSON.parse(ref?.getAttribute("linkTarget") ?? "{}"));
@@ -184,7 +184,7 @@ describe("shu-affordances-panel", () => {
 		const view = document.body.appendChild(new ShuStepDefinition());
 		await attach(pane, view);
 		await view.updateComplete;
-		expect(view.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.STEP_DEFINITION.PATTERN}"]`)?.textContent).toBe(ISSUE.pattern);
+		expect(view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["step-definition-pattern"]))?.textContent).toBe(ISSUE.pattern);
 	});
 
 	it("clicking 'Start this path' opens the path's first step in the actions bar without auto-dispatch", async () => {
@@ -197,7 +197,7 @@ describe("shu-affordances-panel", () => {
 		document.addEventListener("step-choose", ((e: CustomEvent) => {
 			received.push(e.detail as TStepChoose);
 		}) as EventListener);
-		(panel.shadowRoot?.querySelector('button[data-testid="goal-report-toggle"]') as HTMLButtonElement | null)?.click();
+		(panel.shadowRoot?.querySelector(`button${targetSelector(SHU_TARGETS["goal-toggle"]("report"))}`) as HTMLButtonElement | null)?.click();
 		await applied(panel);
 		const startBtn = panel.shadowRoot?.querySelector(".start-path") as HTMLButtonElement;
 		startBtn.click();
@@ -222,10 +222,10 @@ describe("shu-affordances-panel", () => {
 				},
 			],
 		});
-		(panel.shadowRoot?.querySelector('button[data-testid="goal-report-toggle"]') as HTMLButtonElement | null)?.click();
+		(panel.shadowRoot?.querySelector(`button${targetSelector(SHU_TARGETS["goal-toggle"]("report"))}`) as HTMLButtonElement | null)?.click();
 		await applied(panel);
 		const presenter = await mountedPresenter(panel, "goal-graph-report");
-		expect(panel.shadowRoot?.querySelector('[data-testid="goal-graph-report"] slot[name="goal-graph-report"]'), "shown through the goal's slot").toBeTruthy();
+		expect(panel.shadowRoot?.querySelector(`${targetSelector(SHU_TARGETS["goal-graph"]("report"))} slot[name="goal-graph-report"]`), "shown through the goal's slot").toBeTruthy();
 		expect(providedGraphScope(presenter)?.persist, "the scope the host provides its presenter").toBe("goal-graph");
 		const step = "step:Issue.issueReport";
 		expect(
@@ -233,7 +233,7 @@ describe("shu-affordances-panel", () => {
 			"the path's step and its edges",
 		).toBe(true);
 
-		const card = panel.shadowRoot?.querySelector('[data-testid="path-card-0-0"]') as HTMLElement;
+		const card = panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["path-card"]("0-0"))) as HTMLElement;
 		card.dispatchEvent(new MouseEvent("mouseenter"));
 		expect(presenter.previewed).toContain(step);
 		card.dispatchEvent(new MouseEvent("mouseleave"));
@@ -248,14 +248,14 @@ describe("shu-affordances-panel", () => {
 		document.removeEventListener("step-choose", onChoose);
 		expect(chosen).toEqual(["Issue-issueReport"]);
 
-		(panel.shadowRoot?.querySelector('button[data-testid="goal-report-toggle"]') as HTMLButtonElement | null)?.click();
+		(panel.shadowRoot?.querySelector(`button${targetSelector(SHU_TARGETS["goal-toggle"]("report"))}`) as HTMLButtonElement | null)?.click();
 		await applied(panel);
 		expect(presenterIn(panel, "goal-graph-report"), "a closed goal's graph goes with it").toBeUndefined();
 	});
 
 	it("re-rendering after a new affordances snapshot preserves <details> open state", async () => {
 		const panel = await offeredPanel({ goals: [{ domain: "g", description: "Goal g", resolution: { verdict: "proved", goal: "g", factIds: ["fact-x"], plans: [] } }] });
-		const explain = panel.shadowRoot?.querySelector<HTMLDetailsElement>(`details[data-testid="${SHU_TEST_IDS.AFFORDANCES.READING}"]`);
+		const explain = panel.shadowRoot?.querySelector<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["affordances-reading"])}`);
 		expect(explain).toBeTruthy();
 		if (!explain) throw new Error("unreachable");
 		explain.open = true;
@@ -267,7 +267,7 @@ describe("shu-affordances-panel", () => {
 			],
 		});
 		await applied(panel);
-		const explainAfter = panel.shadowRoot?.querySelector<HTMLDetailsElement>(`details[data-testid="${SHU_TEST_IDS.AFFORDANCES.READING}"]`);
+		const explainAfter = panel.shadowRoot?.querySelector<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["affordances-reading"])}`);
 		expect(explainAfter?.open).toBe(true);
 		expect(panel.shadowRoot?.innerHTML).toContain("fact-y");
 	});
@@ -294,9 +294,9 @@ describe("shu-affordances-panel", () => {
 		const panel = await offeredPanel({
 			goals: [{ domain: "report", description: "Audit report", resolution: { verdict: "unknown", goal: "report", factIds: [], plans: [compositePlan] } }],
 		});
-		(panel.shadowRoot?.querySelector('button[data-testid="goal-report-toggle"]') as HTMLButtonElement | null)?.click();
+		(panel.shadowRoot?.querySelector(`button${targetSelector(SHU_TARGETS["goal-toggle"]("report"))}`) as HTMLButtonElement | null)?.click();
 		await applied(panel);
-		const composite = panel.shadowRoot?.querySelector<HTMLDetailsElement>(`details[data-testid="${SHU_TEST_IDS.AFFORDANCES.BINDING}"]`);
+		const composite = panel.shadowRoot?.querySelector<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["affordances-binding"])}`);
 		expect(composite).toBeTruthy();
 		if (!composite) throw new Error("unreachable");
 		expect(composite.open).toBe(true);
@@ -312,14 +312,14 @@ describe("shu-affordances-panel", () => {
 			goals: [{ domain: "report", description: "Audit report", resolution: { verdict: "unknown", goal: "report", factIds: [], plans: [compositePlan] } }],
 		});
 		await applied(panel);
-		const after = panel.shadowRoot?.querySelector<HTMLDetailsElement>(`details[data-testid="${SHU_TEST_IDS.AFFORDANCES.BINDING}"]`);
+		const after = panel.shadowRoot?.querySelector<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["affordances-binding"])}`);
 		expect(after?.open).toBe(false);
 		pagePreferences().flush();
 		panel.remove();
 		const reopened = await offeredPanel({
 			goals: [{ domain: "report", description: "Audit report", resolution: { verdict: "unknown", goal: "report", factIds: [], plans: [compositePlan] } }],
 		});
-		const states = [...(reopened.shadowRoot?.querySelectorAll<HTMLDetailsElement>(`details[data-testid="${SHU_TEST_IDS.AFFORDANCES.BINDING}"]`) ?? [])].map(
+		const states = [...(reopened.shadowRoot?.querySelectorAll<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["affordances-binding"])}`) ?? [])].map(
 			(binding) => binding.open,
 		);
 		expect(states).toEqual([false, true]);
@@ -340,11 +340,11 @@ describe("shu-affordances-panel", () => {
 				},
 			],
 		});
-		expect(panel.shadowRoot?.querySelector('[data-testid="goal-permit-facts"]')?.textContent).toContain("fact-1");
-		(panel.shadowRoot?.querySelector('button[data-testid="goal-permit-toggle"]') as HTMLButtonElement | null)?.click();
+		expect(panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["goal-facts"]("permit")))?.textContent).toContain("fact-1");
+		(panel.shadowRoot?.querySelector(`button${targetSelector(SHU_TARGETS["goal-toggle"]("permit"))}`) as HTMLButtonElement | null)?.click();
 		await applied(panel);
 		// Once open: the inline fact summary keeps the existing fact id, and the heading on the run-again section uses the proved wording.
-		expect(panel.shadowRoot?.querySelector('[data-testid="goal-permit-facts"]')?.textContent).toContain("fact-1");
+		expect(panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["goal-facts"]("permit")))?.textContent).toContain("fact-1");
 		expect(panel.shadowRoot?.querySelector(".path-heading")?.textContent).toContain("Run again to produce another");
 		expect(panel.shadowRoot?.querySelectorAll(".start-path").length).toBe(1);
 	});
@@ -355,9 +355,9 @@ describe("shu-affordances-panel", () => {
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		await applied(panel);
 		// Either the actionable empty-state appears, or the panel rendered goals/waypoints lists. The forbidden outcome is only a spinner without a path forward.
-		const emptyState = panel.shadowRoot?.querySelector('[data-testid="affordances-empty"]');
-		const goalsList = panel.shadowRoot?.querySelector('[data-testid="affordances-goals"]');
-		const waypointsList = panel.shadowRoot?.querySelector('[data-testid="affordances-waypoints"]');
+		const emptyState = panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["affordances-empty"]));
+		const goalsList = panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["affordances-goals"]));
+		const waypointsList = panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["affordances-waypoints"]));
 		const refusal = panel.shadowRoot?.querySelector("shu-refusal");
 		expect(!!emptyState || !!goalsList || !!waypointsList || !!refusal).toBe(true);
 	});
@@ -383,10 +383,12 @@ describe("shu-affordances-panel", () => {
 		panel.products = snapshot({ waypoints: [wp] });
 		document.body.appendChild(panel);
 		await applied(panel);
-		expect(panel.shadowRoot?.querySelector('[data-testid="affordances-waypoints"]')).toBeTruthy();
-		expect(panel.shadowRoot?.querySelector('[data-testid="waypoint-deliver-report"] .wp-description')?.textContent, "its description").toBe("Deliver the report");
-		expect(panel.shadowRoot?.querySelector('[data-testid="waypoint-deliver-report"] .wp-used')?.textContent, "the features that use it").toBe("used by /features/acts.feature.ts");
-		expect(panel.shadowRoot?.querySelector('[data-testid="waypoint-deliver-report"] .wp-error')?.textContent, "the cause of its verdict").toBe(wp.cause);
+		expect(panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["affordances-waypoints"]))).toBeTruthy();
+		expect(panel.shadowRoot?.querySelector(`${targetSelector(SHU_TARGETS.waypoint("deliver-report"))} .wp-description`)?.textContent, "its description").toBe("Deliver the report");
+		expect(panel.shadowRoot?.querySelector(`${targetSelector(SHU_TARGETS.waypoint("deliver-report"))} .wp-used`)?.textContent, "the features that use it").toBe(
+			"used by /features/acts.feature.ts",
+		);
+		expect(panel.shadowRoot?.querySelector(`${targetSelector(SHU_TARGETS.waypoint("deliver-report"))} .wp-error`)?.textContent, "the cause of its verdict").toBe(wp.cause);
 	});
 
 	it("leads with a summary of the waypoints, holds their list one activation away, each proof behind its own disclosure and each Ensure named by its waypoint", async () => {
@@ -411,13 +413,13 @@ describe("shu-affordances-panel", () => {
 		await applied(panel);
 		const root = panel.shadowRoot;
 		expect(root?.querySelector(".affordances-summary")?.textContent).toContain("Waypoints 2: 1 ensured, 1 need proof.");
-		const list = root?.querySelector<HTMLDetailsElement>('details[data-testid="affordances-waypoints"]');
+		const list = root?.querySelector<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["affordances-waypoints"])}`);
 		expect(list?.open, "the list is one activation away").toBe(false);
 		expect(list?.querySelector("summary")?.textContent?.trim()).toBe("Waypoints (2)");
-		const proof = root?.querySelector<HTMLDetailsElement>('details[data-testid="waypoint-deliver-proof"]');
+		const proof = root?.querySelector<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["waypoint-proof"]("deliver"))}`);
 		expect(proof?.querySelector("summary")?.textContent?.trim()).toBe("Proof (1)");
 		expect(proof?.textContent).toContain("deliver holds");
-		expect(root?.querySelector('[data-testid="waypoint-deliver-run"]')?.getAttribute("aria-label")).toBe("Ensure deliver");
+		expect(root?.querySelector(targetSelector(SHU_TARGETS["waypoint-run"]("deliver")))?.getAttribute("aria-label")).toBe("Ensure deliver");
 	});
 
 	it("a burst of step ends coalesces to ONE snapshot refetch (without a spurious-RPC flood)", async () => {
@@ -446,7 +448,7 @@ describe("shu-affordances-panel", () => {
 		const panel = document.body.appendChild(new ShuAffordancesPanel());
 		panel.products = products;
 		await applied(panel);
-		expect(panel.shadowRoot?.querySelector('[data-testid="affordances-goals"]')).toBeTruthy();
+		expect(panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["affordances-goals"]))).toBeTruthy();
 	});
 
 	it("takes the actuality its snapshot names as the actuality the page reads, where a fact's step opens, and refuses one that doesn't name an actuality", () => {

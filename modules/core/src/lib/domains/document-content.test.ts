@@ -55,12 +55,12 @@ describe("what a run logged is text", () => {
 
 	it("places a message's markup as text, so what a run reported never becomes elements of the document", () => {
 		// A failure report quotes the elements it inspected. Placed as markup, those became a list item carrying a
-		// test id and three canvases the rendering library sized, which the next run found and pressed.
-		const events = [featureEvent("/f.feature", "F"), said(`saw <li data-testid="views-picker-row-x">…</li> and <canvas class="a-canvas"></canvas>`)];
+		// page target and three canvases the rendering library sized, which the next run found and pressed.
+		const events = [featureEvent("/f.feature", "F"), said(`saw <li data-concern="shu:views-picker-row">…</li> and <canvas class="a-canvas"></canvas>`)];
 		const { md } = generateDocumentMarkdown(events, LOG_LEVEL_INFO, firstAt(events));
-		expect(md).not.toContain("<li data-testid");
+		expect(md).not.toContain("<li data-concern");
 		expect(md).not.toContain("<canvas");
-		expect(md).toContain("&lt;li data-testid=&quot;views-picker-row-x&quot;&gt;");
+		expect(md).toContain("&lt;li data-concern=&quot;shu:views-picker-row&quot;&gt;");
 	});
 
 	it("places a step's own text as text, since a step quotes markup to assert about it", () => {
@@ -101,7 +101,7 @@ describe("generateDocumentMarkdown", () => {
 	it("stamps each heading with its own name, which is what a link to it can be written from", () => {
 		const md = generateDocumentMarkdown([featureEvent("/test", "Test"), scenarioEvent("5. Confirming the permit was stored")], "info", 1000).md;
 		expect(md, "the name a feature author wrote, not the id assigned while running").toContain('data-heading="5-confirming-the-permit-was-stored"');
-		expect(md, "and a test id a feature can wait for, from the same name").toContain('data-testid="doc-heading-5-confirming-the-permit-was-stored"');
+		expect(md, "and a page target a feature can wait for, from the same name").toContain('data-concern="shu:doc-heading" data-concern-key="5-confirming-the-permit-was-stored"');
 	});
 
 	it("names a heading by lower case, with every run of anything else one hyphen", () => {

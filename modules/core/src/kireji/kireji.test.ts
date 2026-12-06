@@ -9,6 +9,9 @@ import { WayfareStepper } from "../steps/wayfare-stepper.js";
 import { TEST_STEP } from "../lib/test/test-step.js";
 import { FEATURE_HEADING, wayfareHeading } from "../lib/domains/feature-headings.js";
 import { EXPR } from "../lib/steps/domains/statement-ast.js";
+import { DOMAIN_JSON_OBJECT, DOMAIN_NUMBER } from "../lib/domains/domains.js";
+import { DOMAIN_DENSITY_QUERY, DOMAIN_GRAPH_QUERY, pageBound } from "../lib/steps/domains/quad-types.js";
+import { DOMAIN_INDIVIDUAL_ADDRESS } from "../lib/domains/typed-links.js";
 
 /**
  * Convert a BDD-formatted string back into a kireji feature object, resolving each step's prose
@@ -202,8 +205,8 @@ describe("withAction object argument encoding", () => {
 	class ObjectArgStepper extends AStepper {
 		description = "Steps that take an object argument.";
 		steps = declareSteps({
-			createIssuer: { description: TEST_STEP, gwta: "create issuer {issuer}", action: () => Promise.resolve(OK) },
-			issuePermit: { description: TEST_STEP, gwta: "issue permit {permit}", action: () => Promise.resolve(OK) },
+			createIssuer: { description: TEST_STEP, gwta: `create issuer {issuer: ${DOMAIN_JSON_OBJECT}}`, action: () => Promise.resolve(OK) },
+			issuePermit: { description: TEST_STEP, gwta: `issue permit {permit: ${DOMAIN_JSON_OBJECT}}`, action: () => Promise.resolve(OK) },
 		});
 	}
 	const { createIssuer, issuePermit } = withAction(new ObjectArgStepper());
@@ -388,3 +391,45 @@ const lineTrimmed = (s: string) =>
 		.split("\n")
 		.map((l) => l.trim())
 		.join("\n");
+
+describe("withAction argument types", () => {
+	class TypedArgStepper extends AStepper {
+		description = "Steps whose placeholders name object and scalar domains.";
+		steps = declareSteps({
+			readRecords: { description: TEST_STEP, gwta: `read records {query: ${DOMAIN_GRAPH_QUERY}}`, action: () => Promise.resolve(OK) },
+			countRecords: { description: TEST_STEP, gwta: `count records {query: ${DOMAIN_DENSITY_QUERY}}`, action: () => Promise.resolve(OK) },
+			openIndividual: { description: TEST_STEP, gwta: `open individual {address: ${DOMAIN_INDIVIDUAL_ADDRESS}}`, action: () => Promise.resolve(OK) },
+			countTo: { description: TEST_STEP, gwta: `count to {count: ${DOMAIN_NUMBER}}`, action: () => Promise.resolve(OK) },
+		});
+	}
+	const { readRecords, countRecords, openIndividual, countTo } = withAction(new TypedArgStepper());
+
+	it("takes a graph query as its schema reads it, or as text", () => {
+		expect(readRecords({ query: { label: "Email", bound: pageBound(10) } })().gwta).toBe('read records {"label":"Email","bound":{"limit":10,"per":"page"}}');
+		expect(readRecords({ query: "query" })().gwta).toBe("read records query");
+		// @ts-expect-error A graph query states its bound as `bound`, and RecordQuerySchema refuses `limit`.
+		readRecords({ query: { label: "Email", limit: 10 } });
+		// @ts-expect-error A graph query states its bound.
+		readRecords({ query: { label: "Email" } });
+	});
+
+	it("takes a density query as its schema reads it", () => {
+		const query = { label: "Email", timeField: "dateSent", from: "2026-01-01", to: "2026-02-01", buckets: 4, groupBy: "status" };
+		expect(countRecords({ query })().gwta).toBe(`count records ${JSON.stringify(query)}`);
+		// @ts-expect-error A density query states its divisions as `buckets`, and DensityRequestSchema refuses `limit`.
+		countRecords({ query: { ...query, limit: 10 } });
+	});
+
+	it("takes an individual's address as text alone, since its schema doesn't read JSON text", () => {
+		expect(openIndividual({ address: "address" })().gwta).toBe("open individual address");
+		// @ts-expect-error IndividualAddressSchema doesn't read an address from a line's JSON text.
+		openIndividual({ address: { persistedAs: "Email", id: "a@b" } });
+	});
+
+	it("takes a number domain's value as a number or as text, so a variable's name is taken", () => {
+		expect(countTo({ count: 3 })().gwta).toBe("count to 3");
+		expect(countTo({ count: "total" })().gwta).toBe("count to total");
+		// @ts-expect-error A number domain doesn't take an object.
+		countTo({ count: { value: 3 } });
+	});
+});

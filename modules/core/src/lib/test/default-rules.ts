@@ -9,14 +9,12 @@
  * - a binding element's initializer, in a destructured parameter or declaration;
  * - a call of a method named `default`, which a zod schema defines.
  *
- * A constant expression is a string, number, bigint, boolean or regular expression literal, a template, an array or object
- * literal, a `new` expression, an upper-case name (`MAX_PAGE_ROWS`), a property of a name that starts with an upper-case
- * letter (`Access.public`), a const of the same file whose initializer is a constant expression, or a conditional whose two
- * branches are constant expressions. `null` and `undefined` aren't constant expressions, since each states the absence.
+ * A constant expression is as option-rules.ts states it.
  */
 import ts from "typescript";
 import type { TFound } from "./baseline.js";
-import { constInitializers, lineOf, unwrapped, type TSources } from "./repository-files.js";
+import { constInitializers, lineOf, type TSources } from "./repository-files.js";
+import { isConstantExpression } from "./option-rules.js";
 
 export const FILLS_ABSENT = "fills an absent value with a constant through ??";
 export const FILLS_FALSY = "fills a falsy value with a constant through ||";
@@ -26,54 +24,14 @@ export const SCHEMA_DEFAULT = "states a schema's default value through .default(
 
 const NULLISH_OPERATORS = new Set([ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.QuestionQuestionEqualsToken]);
 const FALSY_OPERATORS = new Set([ts.SyntaxKind.BarBarToken, ts.SyntaxKind.BarBarEqualsToken]);
-const LITERAL_KINDS = new Set([
-	ts.SyntaxKind.StringLiteral,
-	ts.SyntaxKind.NoSubstitutionTemplateLiteral,
-	ts.SyntaxKind.TemplateExpression,
-	ts.SyntaxKind.NumericLiteral,
-	ts.SyntaxKind.BigIntLiteral,
-	ts.SyntaxKind.TrueKeyword,
-	ts.SyntaxKind.FalseKeyword,
-	ts.SyntaxKind.RegularExpressionLiteral,
-	ts.SyntaxKind.ArrayLiteralExpression,
-	ts.SyntaxKind.ObjectLiteralExpression,
-	ts.SyntaxKind.NewExpression,
-]);
-const SIGNS = new Set([ts.SyntaxKind.MinusToken, ts.SyntaxKind.PlusToken]);
-/** A name that holds a constant by convention: upper-case words joined by underscores. */
-const CONSTANT_NAME = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$/;
-const UPPER_INITIAL = /^[A-Z]/;
-const NUMBER_NAMES = new Set(["Infinity", "NaN"]);
 const SCHEMA_DEFAULT_METHOD = "default";
-/** An empty set of const names. A read of an expression starts with it, and adds the name of each const it reads. */
-const NOT_READING: ReadonlySet<string> = new Set();
-
-/** Whether a property access is a chain of names whose first name starts with an upper-case letter. */
-function constantProperty(node: ts.PropertyAccessExpression): boolean {
-	const { expression } = node;
-	if (ts.isIdentifier(expression)) return UPPER_INITIAL.test(expression.text);
-	return ts.isPropertyAccessExpression(expression) && constantProperty(expression);
-}
-
-/** Returns whether an expression is a constant expression, reading a name through the file's consts. */
-function isConstant(node: ts.Expression, consts: Map<string, ts.Expression>, reading: ReadonlySet<string>): boolean {
-	if (LITERAL_KINDS.has(node.kind)) return true;
-	if (unwrapped(node) !== node) return isConstant(unwrapped(node), consts, reading);
-	if (ts.isPrefixUnaryExpression(node)) return SIGNS.has(node.operator) && isConstant(node.operand, consts, reading);
-	if (ts.isConditionalExpression(node)) return isConstant(node.whenTrue, consts, reading) && isConstant(node.whenFalse, consts, reading);
-	if (ts.isPropertyAccessExpression(node)) return constantProperty(node) || CONSTANT_NAME.test(node.name.text);
-	if (!ts.isIdentifier(node)) return false;
-	if (CONSTANT_NAME.test(node.text) || NUMBER_NAMES.has(node.text)) return true;
-	const initializer = consts.get(node.text);
-	return initializer !== undefined && !reading.has(node.text) && isConstant(initializer, consts, new Set([...reading, node.text]));
-}
 
 /** The finding a node is, where it is one. */
 function findingOf(node: ts.Node, consts: Map<string, ts.Expression>): string | undefined {
 	if (ts.isBinaryExpression(node)) {
 		const operator = node.operatorToken.kind;
-		if (NULLISH_OPERATORS.has(operator) && isConstant(node.right, consts, NOT_READING)) return FILLS_ABSENT;
-		if (FALSY_OPERATORS.has(operator) && isConstant(node.right, consts, NOT_READING)) return FILLS_FALSY;
+		if (NULLISH_OPERATORS.has(operator) && isConstantExpression(node.right, consts)) return FILLS_ABSENT;
+		if (FALSY_OPERATORS.has(operator) && isConstantExpression(node.right, consts)) return FILLS_FALSY;
 		return undefined;
 	}
 	if (ts.isParameter(node)) return node.initializer === undefined ? undefined : PARAMETER_DEFAULT;

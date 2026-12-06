@@ -11,6 +11,7 @@
  *   2. Components NEVER re-declare tokens in their own shadow root. A `:host { --shu-bg: <default> }` rule inside a shadow tree overrides the inherited value on the host and dams the cascade: the component is then stranded on the default palette regardless of the document theme. Components consume only: `static styles = [shuBaseStyles, css\`…component layout with var(--shu-…)…\`]`. The shared `shuBaseStyles` CSSResult is one constructable stylesheet lit adopts by reference into every shadow root (parsed once, not per-component).
  */
 
+import type { TPageConcern } from "../../domains/concern-targets.js";
 import { css, html, nothing, unsafeCSS, type CSSResult, type TemplateResult } from "lit";
 import { SHU_LINK_CSS } from "./link-styles.js";
 import { FONT_PX, FONT_STACK } from "../../domains/typography.js";
@@ -212,13 +213,14 @@ export const SHU_DISCLOSURE_CSS = `
 `;
 
 export const disclosure = (
-	testId: string,
 	name: string | TemplateResult,
 	inner: TemplateResult,
 	open: boolean,
-	options?: { count?: number; onToggle?: (open: boolean) => void },
+	options?: { count?: number; onToggle?: (open: boolean) => void; concern?: TPageConcern },
 ): TemplateResult =>
-	html`<details class="shu-disclosure" ?open=${open} data-testid=${testId} @toggle=${(event: Event) => {
+	html`<details class="shu-disclosure" ?open=${open} data-concern=${options?.concern?.concern ?? nothing} data-concern-key=${options?.concern?.key ?? nothing} @toggle=${(
+		event: Event,
+	) => {
 		const next = (event.currentTarget as HTMLDetailsElement).open;
 		if (next !== open) options?.onToggle?.(next);
 	}}>
@@ -347,7 +349,7 @@ export const SHU_ICON_BUTTON = `
 export const shuIconButtonStyles: CSSResult = css`${unsafeCSS(SHU_ICON_BUTTON)}`;
 
 export function iconToggle(b: {
-	id: string;
+	concern?: TPageConcern;
 	glyph: string;
 	label?: string;
 	title: string;
@@ -356,7 +358,7 @@ export function iconToggle(b: {
 	disabled?: boolean;
 	press: (event: MouseEvent) => void;
 }): TemplateResult {
-	return html`<button type="button" class=${b.label === undefined ? "pane-icon" : ""} data-testid=${b.id} ?disabled=${b.disabled === true}
+	return html`<button type="button" class=${b.label === undefined ? "pane-icon" : ""} data-concern=${b.concern?.concern ?? nothing} data-concern-key=${b.concern?.key ?? nothing} ?disabled=${b.disabled === true}
 		title=${b.title} aria-label=${b.label === undefined ? b.title : `${b.label}: ${b.title}`}
 		aria-pressed=${b.on === undefined ? nothing : b.on} aria-expanded=${b.expanded === undefined ? nothing : b.expanded} @click=${b.press}>
 		${b.label === undefined ? b.glyph : `${b.glyph} ${b.label}`}

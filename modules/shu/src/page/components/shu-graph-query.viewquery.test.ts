@@ -14,13 +14,14 @@ import { ViewQuerySchema } from "../domains/view-query.js";
 import { ShuGraphQuery } from "./shu-graph-query.js";
 import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { ORDER_DIRECTION } from "../derivations/index-query.js";
 import { CARD_KEY } from "@haibun/core/lib/steps/domains/card-projection.js";
 import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
+import { SHU_TARGETS } from "../../domains/concern-targets.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 const make = () => new ShuGraphQuery();
 
@@ -63,17 +64,17 @@ describe("shu-graph-query → viewQuery", () => {
 	});
 
 	it("keeps layout controls in its column's settings, which stay shown when a query is refused", async () => {
-		const catalog = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition("Memo")], resolveOrigin));
+		const catalog = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition("Memo")], resolveOrigin), []);
 		const services = setupShuTest({ dispatch: declaringSteps(() => stepsShown([], {}, catalog)) });
 		const read = vi.spyOn(QueryController.prototype, "run").mockResolvedValue({ vertices: [], total: 0, saturated: false });
 		viewQuery.set({ label: "Memo" }, HASH_WRITE.replacement);
 		const el = document.body.appendChild(make());
-		const layout = (shown: string) => el.shadowRoot?.querySelector<HTMLButtonElement>(`[data-testid="${SHU_TEST_IDS.QUERY.LAYOUT}-${shown}"]`) ?? undefined;
+		const layout = (shown: string) => el.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["query-layout"](shown))) ?? undefined;
 		try {
 			await el.loadMetadata();
 			await el.executeQuery();
 			await el.updateComplete;
-			expect(el.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.QUERY.SETTINGS}"]`)).toBeNull();
+			expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["index-settings"]))).toBeNull();
 			el.applyTapAction("settings");
 			await el.updateComplete;
 			layout("cards")?.click();
@@ -98,10 +99,10 @@ describe("shu-graph-query → viewQuery", () => {
 		/** The folder each record is filed in, whose values the sub-searches offer, and a subject a written expression names. */
 		const FILED = { folder: LinkRelations.CONTEXT.rel, subject: LinkRelations.NAME.rel };
 		const SELECT_VALUES = { method: "GraphSourceStepper-getSelectValues", stepperName: "GraphSourceStepper", stepName: "getSelectValues", pattern: "getSelectValues" };
-		const catalog = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition("Email", { properties: FILED }), persistedTypeDefinition("Memo")], resolveOrigin));
+		const catalog = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition("Email", { properties: FILED }), persistedTypeDefinition("Memo")], resolveOrigin), []);
 		/** How many times the index read the values its sub-searches offer. */
 		let valueReads = 0;
-		const byTestId = <T extends Element>(el: ShuGraphQuery, id: string) => el.shadowRoot?.querySelector<T>(`[data-testid="${id}"]`) ?? undefined;
+		const byTarget = <T extends Element>(el: ShuGraphQuery, target: string) => el.shadowRoot?.querySelector<T>(targetSelector(target)) ?? undefined;
 
 		/** The index of `hash`, read and with its settings shown. */
 		async function anIndex(hash: string) {
@@ -125,7 +126,7 @@ describe("shu-graph-query → viewQuery", () => {
 			await el.loadMetadata();
 			await el.executeQuery();
 			el.applyTapAction("settings");
-			await vi.waitFor(() => expect(byTestId(el, `${SHU_TEST_IDS.APP.SUB_SEARCH}-folder`)).toBeDefined());
+			await vi.waitFor(() => expect(byTarget(el, SHU_TARGETS["sub-search"]("folder"))).toBeDefined());
 			/** Ends the index once its last read and render settle, so a render doesn't follow the page's teardown. */
 			const done = async (): Promise<void> => {
 				await el.executeQuery();
@@ -135,19 +136,19 @@ describe("shu-graph-query → viewQuery", () => {
 			};
 			return { el, done, services };
 		}
-		const summary = (el: ShuGraphQuery) => byTestId(el, SHU_TEST_IDS.QUERY.SUMMARY)?.textContent?.replace(/\s+/g, " ").trim();
+		const summary = (el: ShuGraphQuery) => byTarget(el, SHU_TARGETS["query-summary"])?.textContent?.replace(/\s+/g, " ").trim();
 
 		it("offers the type's declared sortable fields, writes the order and its direction, and states them in the summary in every layout", async () => {
 			const { el, done } = await anIndex("#?label=Email");
 			try {
-				const sort = byTestId<HTMLSelectElement>(el, SHU_TEST_IDS.QUERY.SORT);
+				const sort = byTarget<HTMLSelectElement>(el, SHU_TARGETS["query-sort"]);
 				expect([...(sort?.options ?? [])].map((option) => option.value)).toEqual(catalog.persisted.Email?.sortable);
 				expect(summary(el)).toContain(`generatedAtTime ${ORDER_DIRECTION.desc}`);
-				byTestId<HTMLButtonElement>(el, `${SHU_TEST_IDS.QUERY.ORDER}-asc`)?.click();
+				byTarget<HTMLButtonElement>(el, SHU_TARGETS["query-order"]("asc"))?.click();
 				await el.updateComplete;
 				expect(new URLSearchParams(window.location.hash.slice(2)).get("order")).toBe("asc");
 				expect(summary(el)).toContain(`generatedAtTime ${ORDER_DIRECTION.asc}`);
-				byTestId<HTMLButtonElement>(el, `${SHU_TEST_IDS.QUERY.LAYOUT}-cards`)?.click();
+				byTarget<HTMLButtonElement>(el, SHU_TARGETS["query-layout"]("cards"))?.click();
 				await el.executeQuery();
 				await vi.waitFor(() => expect(customElements.get(SHU_TAG.RECORD_STREAM)).toBeDefined());
 				await el.updateComplete;
@@ -165,10 +166,10 @@ describe("shu-graph-query → viewQuery", () => {
 			try {
 				await nextTask();
 				const opened = history.length;
-				byTestId<HTMLButtonElement>(el, `${SHU_TEST_IDS.QUERY.ORDER}-asc`)?.click();
+				byTarget<HTMLButtonElement>(el, SHU_TARGETS["query-order"]("asc"))?.click();
 				expect(history.length, "a change of order adds an entry").toBe(opened + 1);
 				await nextTask();
-				byTestId<HTMLButtonElement>(el, `${SHU_TEST_IDS.QUERY.LAYOUT}-cards`)?.click();
+				byTarget<HTMLButtonElement>(el, SHU_TARGETS["query-layout"]("cards"))?.click();
 				expect(history.length, "a change of layout adds an entry").toBe(opened + 2);
 				const arrival = new Promise((resolve) => window.addEventListener("hashchange", resolve, { once: true }));
 				history.back();
@@ -183,13 +184,13 @@ describe("shu-graph-query → viewQuery", () => {
 		it("writes a sub-search as a value restriction of the class expression, beside the expression a reader wrote, and states it outside the settings", async () => {
 			const { el, done } = await anIndex(`#?label=Email&x=${encodeURIComponent('subject value "Minutes"')}`);
 			try {
-				const folder = byTestId<HTMLSelectElement>(el, `${SHU_TEST_IDS.APP.SUB_SEARCH}-folder`);
+				const folder = byTarget<HTMLSelectElement>(el, SHU_TARGETS["sub-search"]("folder"));
 				if (folder === undefined) throw new Error("the settings don't offer the folder's sub-search");
 				folder.value = "INBOX";
 				folder.dispatchEvent(new Event("change"));
 				await el.updateComplete;
 				expect(viewQuery.current.x).toBe('(subject value "Minutes") and (folder value "INBOX")');
-				expect(byTestId<HTMLInputElement>(el, SHU_TEST_IDS.APP.EXPRESSION)?.value, "the expression a reader wrote").toBe('subject value "Minutes"');
+				expect(byTarget<HTMLInputElement>(el, SHU_TARGETS.expression)?.value, "the expression a reader wrote").toBe('subject value "Minutes"');
 				expect(summary(el)).toContain("folder: INBOX");
 			} finally {
 				await done();
@@ -201,11 +202,16 @@ describe("shu-graph-query → viewQuery", () => {
 			try {
 				el.applyTapAction("settings");
 				await el.updateComplete;
-				expect(byTestId(el, SHU_TEST_IDS.QUERY.SETTINGS), "the settings are closed").toBeUndefined();
-				for (const setting of [`${SHU_TEST_IDS.APP.SUB_SEARCH}-folder`, SHU_TEST_IDS.APP.EXPRESSION, SHU_TEST_IDS.QUERY.SORT]) {
-					byTestId<HTMLButtonElement>(el, `${SHU_TEST_IDS.QUERY.SUMMARY}-${setting}`)?.click();
-					await vi.waitFor(() => expect(el.shadowRoot?.activeElement?.getAttribute("data-testid")).toBe(setting));
-					expect(byTestId(el, SHU_TEST_IDS.QUERY.SETTINGS), "the part opens the settings").toBeDefined();
+				expect(byTarget(el, SHU_TARGETS["index-settings"]), "the settings are closed").toBeUndefined();
+				const settings: Array<[string, string]> = [
+					["sub-search-folder", SHU_TARGETS["sub-search"]("folder")],
+					["expression", SHU_TARGETS.expression],
+					["query-sort", SHU_TARGETS["query-sort"]],
+				];
+				for (const [part, setting] of settings) {
+					byTarget<HTMLButtonElement>(el, SHU_TARGETS["query-summary-part"](part))?.click();
+					await vi.waitFor(() => expect(el.shadowRoot?.activeElement?.matches(targetSelector(setting))).toBe(true));
+					expect(byTarget(el, SHU_TARGETS["index-settings"]), "the part opens the settings").toBeDefined();
 				}
 			} finally {
 				await done();

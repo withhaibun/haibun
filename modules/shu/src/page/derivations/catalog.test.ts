@@ -7,7 +7,7 @@ import { catalogOf as specCatalog } from "../../test/catalog-fixture.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
 const sourceOf = (concerns: TCatalogSource["concerns"]): TCatalogSource => ({ concerns, domains: {} });
-const EMPTY = sourceOf({ persisted: {}, references: {} });
+const EMPTY = sourceOf({ persisted: {}, references: {}, targets: {} });
 
 describe("the relations' definitions a catalog derives", () => {
 	it("states the core relations' presentation and the RDFS relations", () => {
@@ -45,13 +45,13 @@ describe("the range of a field (HM17)", () => {
 
 describe("one derivation per catalog (SH27)", () => {
 	it("derives a catalog once across 1,000 reads", () => {
-		const source = sourceOf(buildConcernCatalog(mapDefinitionsToDomains([noteDomainDefinition], resolveOrigin)));
+		const source = sourceOf(buildConcernCatalog(mapDefinitionsToDomains([noteDomainDefinition], resolveOrigin), []));
 		const first = catalogOf(source);
 		for (let read = 0; read < 1000; read++) expect(catalogOf(source)).toBe(first);
 	});
 
 	it("derives a new catalog again, by being new", () => {
-		const concerns = buildConcernCatalog(mapDefinitionsToDomains([noteDomainDefinition], resolveOrigin));
+		const concerns = buildConcernCatalog(mapDefinitionsToDomains([noteDomainDefinition], resolveOrigin), []);
 		expect(catalogOf(sourceOf(concerns))).not.toBe(catalogOf(sourceOf(concerns)));
 	});
 });
@@ -60,7 +60,7 @@ describe("a UI component's declaration", () => {
 	it("keeps the declaring domain and its source link beside the presentation", () => {
 		const ui = { component: "shu-example", summary: "Example", js: "/assets/shu-example.js" };
 		const source = { package: "@haibun/shu", path: "modules/shu/src/example.ts", line: 12, href: "https://example.test/example.ts#L12" };
-		const catalog = catalogOf({ concerns: { persisted: {}, references: {} }, domains: { example: { ui, _links: { source } } } });
+		const catalog = catalogOf({ concerns: { persisted: {}, references: {}, targets: {} }, domains: { example: { ui, _links: { source } } } });
 		expect(uiDeclarationOfComponent(catalog, "shu-example")).toEqual({ domainKey: "example", ui, source });
 	});
 });

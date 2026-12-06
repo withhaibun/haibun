@@ -24,10 +24,11 @@ export function jsonCarried(text: string): unknown {
 /**
  * A schema that also takes its value as JSON text, the form a feature line writes a composite in: text is parsed and then
  * checked by `schema`. Text that isn't JSON is refused there, before anything else is checked. Its JSON Schema is
- * `schema`'s, the form a call sends.
+ * `schema`'s, the form a call sends. Its input type is JSON text or `schema`'s input, so `z.input` of a schema that holds it states
+ * both forms a caller writes.
  */
 export function fromJsonText<T extends z.ZodType>(schema: T) {
-	return z.preprocess((value, ctx) => (typeof value === "string" ? parseJsonText(value, ctx) : value), schema);
+	return z.preprocess((value: string | z.input<T>, ctx) => (typeof value === "string" ? parseJsonText(value, ctx) : value), schema);
 }
 
 /** A JSON object read whole, as a record's JSON body or a signed document holds one. */

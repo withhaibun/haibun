@@ -58,7 +58,7 @@ export type TRuntime = {
 	/** The source that declares each step and each domain, which the Haibun stepper holds, and which their definitions link. */
 	declaredSources?: TDeclaredSources;
 	/** Generic keyed store for subsystem runtime state. */
-	keys?: Record<string, unknown>;
+	keys: Record<string, unknown>;
 	backgrounds?: TFeature[];
 	scenario?: string;
 	feature?: string;

@@ -3,6 +3,7 @@
  * bundle and hydration as a payload, and the component scripts a report inlines.
  */
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
+import { SHU_CONCERNS } from "../domains/concern-targets.js";
 import { HYDRATION_ID } from "../domains/elements.js";
 import type { TServedHydration } from "../domains/hydration.js";
 import { PAGE_BUNDLE_JS_RELATIVE } from "../domains/serving.js";
@@ -25,9 +26,9 @@ function spaDocument(basePath: string, scriptsHtml: string): string {
   </style>
 </head>
 <body>
-  <div data-testid="shu-app" style="height:100%;">
-    <span data-testid="shu-header" style="position:absolute;width:1px;height:1px;overflow:hidden;">&nbsp;</span>
-    <main id="shu-main" data-testid="shu-main" data-api-base="${basePath}" style="height:100%;">
+  <div data-concern="${SHU_CONCERNS["page-root"]}" style="height:100%;">
+    <span data-concern="${SHU_CONCERNS.header}" style="position:absolute;width:1px;height:1px;overflow:hidden;">&nbsp;</span>
+    <main id="shu-main" data-concern="${SHU_CONCERNS.main}" data-api-base="${basePath}" style="height:100%;">
     </main>
   </div>
 ${scriptsHtml}

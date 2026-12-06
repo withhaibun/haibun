@@ -5,7 +5,6 @@ import { describe, expect, it } from "vitest";
 import { render } from "lit";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { ACCESS_LEVEL_MEANING, ACCESS_UNKNOWN, accessMarkTpl, type ShuAccessLevel } from "./shu-access-level.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { ACCESS_STATE, expectedAccess, recordAccess, type TRecordAccess } from "../derivations/access.js";
 
 /** Renders the mark of `access`, and returns it. */
@@ -15,7 +14,7 @@ async function markOf(access: TRecordAccess): Promise<Element | null | undefined
 	render(accessMarkTpl(access), host);
 	const element = host.firstElementChild as ShuAccessLevel;
 	await element.updateComplete;
-	return element.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.ACCESS_LEVEL}"]`);
+	return element.shadowRoot?.querySelector(".mark");
 }
 
 describe("<shu-access-level>", () => {

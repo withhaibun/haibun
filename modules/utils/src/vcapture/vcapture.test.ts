@@ -3,7 +3,7 @@ import { describe, it, expect } from "vitest";
 import { getContainerSetup, parseVCaptureArgs, TCaptureOptions } from "./adapters/vcapture.js";
 
 /** Each of these invocations is complete, so printing help, which exits, is a fault. */
-const printHelp = (exitCode?: number): never => {
+const printHelp = (exitCode: number): never => {
 	throw Error(`printed help, exit code ${exitCode}`);
 };
 

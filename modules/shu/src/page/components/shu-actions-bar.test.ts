@@ -42,7 +42,7 @@ const AN_ASK_AND_A_TYPE = chatDispatch(
 	},
 	{
 		steps: [CHAT_STEP.ask, SELECT_VALUES],
-		concerns: buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition("Email", { declared: true }), MODEL_TYPE_DEFINITION], resolveOrigin)),
+		concerns: buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition("Email", { declared: true }), MODEL_TYPE_DEFINITION], resolveOrigin), []),
 	},
 );
 

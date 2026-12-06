@@ -4,8 +4,9 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { ShuEntityColumn } from "./shu-entity-column.js";
 import { bodyRendered, setupShuTest, makeEntityDispatch, type TShuTestHandle } from "../../test/setup.js";
 import { endPage } from "../adapters/page-held.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { BODY_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { SHU_TARGETS } from "../../domains/concern-targets.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 const BODY = "the body a reader copies";
 
@@ -26,11 +27,11 @@ describe("shu-entity-column copying its body", () => {
 		const el = document.body.appendChild(new ShuEntityColumn());
 		await el.open("t1", "Task");
 		await bodyRendered(el);
-		const frame = el.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.BODY_IFRAME}"]`);
+		const frame = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["email-body-iframe"]));
 		expect(frame, "the body frame").toBeTruthy();
 		el.requestUpdate();
 		await bodyRendered(el);
-		expect(el.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.BODY_IFRAME}"]`), "the same frame after drawing again").toBe(frame);
+		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["email-body-iframe"])), "the same frame after drawing again").toBe(frame);
 		const copyContainer = el.shadowRoot?.querySelector<HTMLElement>(".body-container");
 		if (!copyContainer) throw new Error("the body container doesn't show");
 		expect(el.copyOf(copyContainer.getAttribute("data-copy") ?? "")).toBe(BODY);

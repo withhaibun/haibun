@@ -8,8 +8,9 @@
  * slow and rested it.
  */
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { SHU_TEST_IDS } from "../../../domains/test-ids.js";
 import { BOX, mountPolymorphicPage, quadsNamed, type TMountedPage } from "../../../test/polymorphic-page.js";
+import { SHU_TARGETS } from "../../../domains/concern-targets.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 /** Enough marks that a software-rasterized frame is plainly slow. */
 const NODE_COUNT = 144;
@@ -44,7 +45,7 @@ test("a scene at rest given a change states itself busy in the task that changes
 		const view = document.querySelector("shu-polymorphic-graph-view") as unknown as { scene: { setSelectedSubject(s: string): void } } & HTMLElement;
 		view.scene.setSelectedSubject("n-0");
 		return view.querySelector(reading)?.getAttribute("aria-busy");
-	}, `[data-testid="${SHU_TEST_IDS.POLYMORPHIC_VIEW.A11Y}"]`);
+	}, targetSelector(SHU_TARGETS["polymorphic-a11y"]));
 	expect(busy, "the reading states busy in the task that selected the node again").toBe("true");
 	expect(mounted.errors(), "page errors").toEqual([]);
 });

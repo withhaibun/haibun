@@ -23,7 +23,7 @@ import {
 	DOMAIN_PAGE_LOCATOR,
 	DOMAIN_PAGE_ROLE,
 	DOMAIN_PAGE_TARGET,
-	DOMAIN_PAGE_TEST_ID,
+	DOMAIN_PAGE_CONCERN,
 	CLICK_MODE,
 	ROLE_NAMED,
 	TARGET_EXACTLY,
@@ -74,8 +74,8 @@ describe("wait for", () => {
 
 	it("activates a clipped control through accessibility without moving focus, while pointer clicks and disabled controls refuse", { timeout: 20_000 }, async () => {
 		const html = `<style>#guide { position:absolute; width:1px; height:1px; clip-path:inset(50%); } #guide:focus-within { width:auto; height:auto; clip-path:none; }</style>
-<button autofocus data-testid="focus">Keep focus</button><div id="guide"><button data-testid="open" onclick="this.dataset.opened='true'">Open record</button></div>
-<button disabled data-testid="disabled" data-opened="false" onclick="this.dataset.opened='true'">Unavailable</button>`;
+<button autofocus data-concern="t:focus">Keep focus</button><div id="guide"><button data-concern="t:open" onclick="this.dataset.opened='true'">Open record</button></div>
+<button disabled data-concern="t:disabled" data-opened="false" onclick="this.dataset.opened='true'">Unavailable</button>`;
 		const server = createServer((_request, response) => response.writeHead(200, { "content-type": "text/html" }).end(html));
 		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
 		const { port } = server.address() as AddressInfo;
@@ -85,8 +85,8 @@ describe("wait for", () => {
 		const lines = [
 			`go to the "http://127.0.0.1:${port}/" webpage`,
 			`set ${target} as ${DOMAIN_PAGE_ROLE} to "button named exactly Open record"`,
-			`set focus as ${DOMAIN_PAGE_TEST_ID} to "focus"`,
-			`set disabled as ${DOMAIN_PAGE_TEST_ID} to "disabled"`,
+			`set focus as ${DOMAIN_PAGE_CONCERN} to "t:focus"`,
+			`set disabled as ${DOMAIN_PAGE_CONCERN} to "t:disabled"`,
 			`until variable focus.focused is "true" within "${TIMEOUT_MS}ms"`,
 			`click ${target} using ${CLICK_MODE.accessibility}`,
 			`variable ${target}.attribute.data-opened is "true"`,
@@ -103,9 +103,9 @@ describe("wait for", () => {
 		}
 	});
 
-	it("waits for a test id's element until the bound its until states, and fails where the element doesn't appear within it", { timeout: 20_000 }, async () => {
+	it("waits for a concern's element until the bound its until states, and fails where the element doesn't appear within it", { timeout: 20_000 }, async () => {
 		const until = `until variable absent.count is more than "0" within "${TIMEOUT_MS}ms"`;
-		const features = [{ path: "/features/wait.feature", content: `set absent as page-test-id to "absent"\n${until}\n` }];
+		const features = [{ path: "/features/wait.feature", content: `set absent as page-concern to "t:absent"\n${until}\n` }];
 		const res = await failWithDefaults(features, steppers, { options: { DEST: DEFAULT_DEST }, moduleOptions });
 		const failed = res.featureResults?.[0]?.stepResults.find((step) => !step.ok);
 		expect(failed?.in, "the waited-for comparison is the step that failed").toBe(`variable absent.count is more than "0"`);
@@ -113,7 +113,7 @@ describe("wait for", () => {
 	});
 
 	it("doesn't match an absent element's attribute as an empty value", { timeout: 20_000 }, async () => {
-		const page = '<a data-testid="available" href="/assets/view.js">View</a>';
+		const page = '<a data-concern="t:available" href="/assets/view.js">View</a>';
 		const server = createServer((_request, response) => response.writeHead(200, { "content-type": "text/html" }).end(page));
 		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
 		const { port } = server.address() as AddressInfo;
@@ -121,8 +121,8 @@ describe("wait for", () => {
 		const absent = 'matches absent.attribute.href with "*"';
 		const content = [
 			`go to the "http://127.0.0.1:${port}/" webpage`,
-			`set available as ${DOMAIN_PAGE_TEST_ID} to "available"`,
-			`set absent as ${DOMAIN_PAGE_TEST_ID} to "absent"`,
+			`set available as ${DOMAIN_PAGE_CONCERN} to "t:available"`,
+			`set absent as ${DOMAIN_PAGE_CONCERN} to "t:absent"`,
 			`until ${present} within "${TIMEOUT_MS}ms"`,
 			`until ${absent} within "${TIMEOUT_MS}ms"`,
 		].join("\n");
@@ -137,14 +137,18 @@ describe("wait for", () => {
 	});
 
 	it("waits within the document an iframe shows, where the container is the iframe", { timeout: 20_000 }, async () => {
-		const server = createServer((_request, response) => response.end("<iframe srcdoc='<p data-testid=framed>In the frame</p>'></iframe>"));
+		const server = createServer((_request, response) => response.end("<iframe srcdoc='<p data-concern=t:framed>In the frame</p>'></iframe>"));
 		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
 		const { port } = server.address() as AddressInfo;
 		const inFrame = `in the frame, variable framed.count is more than "0"`;
 		const inPage = `variable framed.count is more than "0"`;
-		const content = [`go to the "http://127.0.0.1:${port}/" webpage`, `set framed as page-test-id to "framed"`, `set the frame as page-locator to "iframe"`, inFrame, inPage].join(
-			"\n",
-		);
+		const content = [
+			`go to the "http://127.0.0.1:${port}/" webpage`,
+			`set framed as page-concern to "t:framed"`,
+			`set the frame as page-locator to "iframe"`,
+			inFrame,
+			inPage,
+		].join("\n");
 		try {
 			const res = await failWithDefaults([{ path: "/features/frame.feature", content }], steppers, { options: { DEST: DEFAULT_DEST }, moduleOptions });
 			const outcome = (line: string) => res.featureResults?.[0]?.stepResults.findLast((step) => step.in === line)?.ok;
@@ -156,8 +160,8 @@ describe("wait for", () => {
 	});
 
 	it("points at a target as a reader does, and leaves it for the next target pointed at", { timeout: 20_000 }, async () => {
-		const page = `<button data-testid=chip>a chip</button><button data-testid=elsewhere>elsewhere</button><p data-testid=preview hidden>The preview</p>
-<script>const chip = document.querySelector("[data-testid=chip]"), preview = document.querySelector("[data-testid=preview]");
+		const page = `<button data-concern="t:chip">a chip</button><button data-concern="t:elsewhere">elsewhere</button><p data-concern="t:preview" hidden>The preview</p>
+<script>const chip = document.querySelector('[data-concern="t:chip"]'), preview = document.querySelector('[data-concern="t:preview"]');
 chip.addEventListener("mouseenter", () => preview.hidden = false); chip.addEventListener("mouseleave", () => preview.hidden = true);</script>`;
 		const server = createServer((_request, response) => response.end(page));
 		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -166,7 +170,7 @@ chip.addEventListener("mouseenter", () => preview.hidden = false); chip.addEvent
 		const gone = `until variable preview.visible is "false" within "5s"`;
 		const content = [
 			`go to the "http://127.0.0.1:${port}/" webpage`,
-			...["chip", "elsewhere", "preview"].map((id) => `set ${id} as page-test-id to "${id}"`),
+			...["chip", "elsewhere", "preview"].map((id) => `set ${id} as page-concern to "t:${id}"`),
 			"hover over chip",
 			shown,
 			"hover over elsewhere",
@@ -187,7 +191,7 @@ chip.addEventListener("mouseenter", () => preview.hidden = false); chip.addEvent
 	it("locates a name whole where a target states it exactly, or by a glob where it states one, reads a literal of the union as page text or, as a CURIE, as a concern, and reads whether a box is checked, by its own state or its ARIA one", {
 		timeout: 20_000,
 	}, async () => {
-		const page = `<label><input type=checkbox checked>Note</label><label><input type=checkbox>Notebook</label><div role=checkbox aria-checked=true aria-label=Starred></div><p data-testid="pane-e:Email:a@test.com">a</p><p data-testid="pane-e:Person:b">b</p><p data-testid=lone>alone</p><p data-concern="shu:actions-bar">the bar</p>`;
+		const page = `<label><input type=checkbox checked>Note</label><label><input type=checkbox>Notebook</label><div role=checkbox aria-checked=true aria-label=Starred></div><p data-concern="t:lone">alone</p><p data-concern="shu:actions-bar">the bar</p>`;
 		const server = createServer((_request, response) => response.writeHead(200, { "content-type": "text/html" }).end(page));
 		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
 		const { port } = server.address() as AddressInfo;
@@ -204,12 +208,8 @@ chip.addEventListener("mouseenter", () => preview.hidden = false); chip.addEvent
 			'variable the note.checked is "true"',
 			'variable the notebook.checked is "false"',
 			'variable the star.checked is "true"',
-			`set the email panes as page-test-id to "${TARGET_MATCHING}pane-e:Email:*"`,
-			`set the panes as page-test-id to "${TARGET_MATCHING}pane-*"`,
 			`set the note boxes as ${DOMAIN_PAGE_ROLE} to "checkbox${ROLE_NAMED}${TARGET_MATCHING}Note*"`,
 			`set the whole note as ${DOMAIN_PAGE_ROLE} to "checkbox${ROLE_NAMED}${TARGET_MATCHING}Note"`,
-			'variable the email panes.count is "1"',
-			'variable the panes.count is "2"',
 			'variable the note boxes.count is "2"',
 			'variable the whole note.count is "1"',
 			`set the word as ${DOMAIN_PAGE_TARGET} to "lone"`,
@@ -242,7 +242,7 @@ chip.addEventListener("mouseenter", () => preview.hidden = false); chip.addEvent
 		const slotted = 'in the dialog, click "inside"';
 		const opened = `go to the "http://127.0.0.1:${port}/" webpage`;
 		const features = [
-			{ path: "/features/missing.feature", content: [opened, `set the missing as ${DOMAIN_PAGE_TEST_ID} to "nowhere"`, missing].join("\n") },
+			{ path: "/features/missing.feature", content: [opened, `set the missing as ${DOMAIN_PAGE_CONCERN} to "t:nowhere"`, missing].join("\n") },
 			{ path: "/features/slotted.feature", content: [opened, `set the dialog as ${DOMAIN_PAGE_ROLE} to "dialog"`, "wait for the dialog", slotted].join("\n") },
 		];
 		try {
@@ -254,7 +254,7 @@ chip.addEventListener("mouseenter", () => preview.hidden = false); chip.addEvent
 					.flatMap((res) => res.featureResults ?? [])
 					.flatMap((feature) => feature.stepResults)
 					.findLast((step) => step.in === line)?.errorMessage;
-			expect(refusal(missing), "the container that isn't on the page, by its way and value").toContain(`the container ${DOMAIN_PAGE_TEST_ID} nowhere isn't on the page`);
+			expect(refusal(missing), "the container that isn't on the page, by its way and value").toContain(`the container ${DOMAIN_PAGE_CONCERN} t:nowhere isn't on the page`);
 			expect(refusal(slotted), "and the container whose content is slotted in from outside its tree").toContain(slottedContentNote(`${DOMAIN_PAGE_ROLE} dialog`));
 		} finally {
 			server.close();
@@ -262,13 +262,13 @@ chip.addEventListener("mouseenter", () => preview.hidden = false); chip.addEvent
 	});
 
 	it("proves a wait and a read nested in a container's statement within a waypoint's proof, as a feature's own line does", { timeout: 30_000 }, async () => {
-		const page = `<section data-testid=outer><div data-testid=inner><p data-testid=line>ready</p></div></section>`;
+		const page = `<section data-concern="t:outer"><div data-concern="t:inner"><p data-concern="t:line">ready</p></div></section>`;
 		const server = createServer((_request, response) => response.writeHead(200, { "content-type": "text/html" }).end(page));
 		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
 		const { port } = server.address() as AddressInfo;
 		const content = [
 			`${FEATURE_HEADING.wayfare}: Read the line`,
-			...["outer", "inner", "line"].map((id) => `set ${id} as ${DOMAIN_PAGE_TEST_ID} to "${id}"`),
+			...["outer", "inner", "line"].map((id) => `set ${id} as ${DOMAIN_PAGE_CONCERN} to "t:${id}"`),
 			`waypoint The line is ready with in outer, until variable line.text is "ready" within "5s"`,
 			`${FEATURE_HEADING.wayfare}: Read the line twice within`,
 			`waypoint The line reads within both with in outer, in inner, variable line.text contains "read"`,
@@ -285,17 +285,17 @@ chip.addEventListener("mouseenter", () => preview.hidden = false); chip.addEvent
 	});
 
 	it("turns the wheel over a target as a reader reading back does, and waits until a target is gone", { timeout: 20_000 }, async () => {
-		const page = `<div data-testid=log style="height:100px;overflow:auto"><div style="height:1000px"></div></div><p data-testid=latest>The newest line</p>
-<script>const log = document.querySelector("[data-testid=log]"); log.scrollTop = 900; log.addEventListener("wheel", () => document.querySelector("[data-testid=latest]").hidden = true);</script>`;
+		const page = `<div data-concern="t:log" style="height:100px;overflow:auto"><div style="height:1000px"></div></div><p data-concern="t:latest">The newest line</p>
+<script>const log = document.querySelector('[data-concern="t:log"]'); log.scrollTop = 900; log.addEventListener("wheel", () => document.querySelector('[data-concern="t:latest"]').hidden = true);</script>`;
 		const server = createServer((_request, response) => response.end(page));
 		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
 		const { port } = server.address() as AddressInfo;
-		const bind = asTarget(DOMAIN_PAGE_TEST_ID) + '"latest"';
+		const bind = asTarget(DOMAIN_PAGE_CONCERN) + '"t:latest"';
 		const gone = waitGone(`${TIMEOUT_MS * 2}ms`);
 		const content = [
 			`go to the "http://127.0.0.1:${port}/" webpage`,
-			`set log as page-test-id to "log"`,
-			`set latest as page-test-id to "latest"`,
+			`set log as page-concern to "t:log"`,
+			`set latest as page-concern to "t:latest"`,
 			bind,
 			waitCount(`${TIMEOUT_MS * 2}ms`),
 			"scroll log up a screen",

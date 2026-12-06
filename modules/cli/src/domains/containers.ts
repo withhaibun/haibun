@@ -70,4 +70,7 @@ declare module "@haibun/core/lib/domains.js" {
 		[CONTAINER_DOMAIN.environment]: z.output<typeof ContainerEnvironmentSchema>;
 		[CONTAINER_DOMAIN.command]: z.output<typeof ContainerCommandSchema>;
 	}
+	interface DomainInputTypes {
+		[CONTAINER_DOMAIN.environment]: z.input<typeof ContainerEnvironmentSchema>;
+	}
 }

@@ -3,7 +3,7 @@
  * opened in the bar's history. The understanding commands come first, then the selected type's kaname steps and its other
  * steps, marked, then every other step; each shows its description. A reader who picks another step
  * before running the last caller replaces that caller rather than adding a second, and each caller is numbered among
- * the callers of its method, so its test ids stay unique across repeated calls.
+ * the callers of its method, so the keys of its page targets stay unique across repeated calls.
  */
 import { StepValidationSchema } from "@haibun/core/lib/step-discovery.js";
 import { html, nothing, type ReactiveController, type TemplateResult } from "lit";
@@ -15,6 +15,7 @@ import { callStep } from "../controllers/read-controller.js";
 import type { TPageRefusal } from "../domains/refusal.js";
 import type { ShuRefusal } from "./shu-refusal.js";
 import { conversations, getAvailablePredicates, getAvailableSteps, requireStep, stepsForContext, StepsChangedController } from "../controllers/registry-controller.js";
+import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import type { TComboboxOption } from "../../domains/schemas.js";
 import type { TControllerHost } from "./controller-host.js";
 import type { ShuActivityHistory } from "./shu-activity-history.js";
@@ -91,8 +92,8 @@ export const waypointOptions = (predicates: readonly TPredicate[]): TComboboxOpt
 		waypoint === undefined || description === undefined ? [] : [{ value: name, label: prettifyGwta(name), secondary: waypointMark(description, waypoint) }],
 	);
 
-/** What the steps read from the bar: its test-id prefix, the selected type, and the history in which callers open. */
-type TActionsBarStepsDeps = { testIdPrefix: () => string; selectedLabel: () => string; history: ShuActivityHistory };
+/** What the steps read from the bar: the selected type, and the history in which callers open. */
+type TActionsBarStepsDeps = { selectedLabel: () => string; history: ShuActivityHistory };
 
 /** A step caller as the steps address it: whether it has run its step. */
 
@@ -150,7 +151,7 @@ export class ActionsBarSteps implements ReactiveController {
 	/**
 	 * Open a caller for the step at the end of the history. The last caller is removed first where it has not run and
 	 * the new one doesn't carry fixed arguments, so a reader trying steps keeps one caller. A caller carries the method it
-	 * calls and its number among the callers of that method, which its test ids carry. The newest caller is kept in view.
+	 * calls and its number among the callers of that method, which the keys of its page targets carry. The newest caller is kept in view.
 	 */
 	open(method: string, { args, auto, values, entailment }: TStepOpening): void {
 		const history = this.#deps.history;
@@ -190,7 +191,7 @@ export class ActionsBarSteps implements ReactiveController {
 		const selector =
 			this.#steps.length > 0
 				? html`<shu-combobox class="step-combo"
-					testid=${`${this.#deps.testIdPrefix()}step-select`}
+					concern=${SHU_CONCERNS["step-select"]}
 					placeholder=${STEP_INPUT_PLACEHOLDER}
 					.options=${this.#options()}
 					.value=${this.#chosen}

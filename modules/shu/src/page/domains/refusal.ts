@@ -5,9 +5,11 @@
  */
 import * as z from "zod";
 import { FailedCallSchema, RemedySchema, StructuredRefusalSchema } from "@haibun/core/lib/rpc-wire.js";
+import { PageConcernSchema } from "../../domains/concern-targets.js";
 
-/** An address of the page a refused query offers in its place: what it opens, the address, and the test id that names it. */
-export const RemedyAddressSchema = z.object({ label: z.string().min(1), href: z.string().min(1), testid: z.string().min(1) });
+/** An address of the page a refused query offers in its place: what it opens, the address, and the page target
+ *  that names it. */
+export const RemedyAddressSchema = z.object({ label: z.string().min(1), href: z.string().min(1), concern: PageConcernSchema });
 export type TRemedyAddress = z.infer<typeof RemedyAddressSchema>;
 
 /** The remedy of a query the page refuses before it reads: one of the page's own addresses, each the page's state with the refused

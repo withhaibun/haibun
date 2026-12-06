@@ -2,10 +2,10 @@
  * <shu-artifact-frame>: an artifact under a caption bar, with a control that expands it. The artifact (an img, iframe, pre
  * or shu-product-view) is the frame's child, and shows through its slot. The `caption` attribute names it.
  */
+import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { html, css, unsafeCSS, nothing, type TemplateResult } from "lit";
 import { property, state } from "lit/decorators.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { shownOrReported } from "../controllers/artifact-controller.js";
 import { EmptyStateSchema, ShuElement, type TLinkedData, type TTapActions } from "./shu-element.js";
@@ -201,7 +201,7 @@ export class ShuArtifactFrame extends ShuElement<typeof EmptyStateSchema> {
 		const name = this.caption !== "" ? this.caption : this.querySelector("img")?.alt;
 		return html`<div class="frame" role=${this.expanded ? "dialog" : "figure"} aria-modal=${this.expanded ? "true" : nothing} aria-label=${name === undefined || name === "" ? nothing : name}><div class=${this.caption === "" ? "caption bare" : "caption"}>${this.caption === "" ? nothing : html`<span>${this.caption}</span>`}${this.renderTapUndoButtons()}</div>
 			<div class="content" @click=${this.onContentClick}><slot></slot></div>
-			${this.expanded ? html`<div class="step-caption" data-testid=${SHU_TEST_IDS.DOCUMENT.STEP_CAPTION}>${this.stepText}</div>` : nothing}</div>`;
+			${this.expanded ? html`<div class="step-caption" data-concern=${SHU_CONCERNS["doc-step-caption"]}>${this.stepText}</div>` : nothing}</div>`;
 	}
 }
 

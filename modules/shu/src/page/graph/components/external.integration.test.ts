@@ -6,9 +6,10 @@
  */
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { SHU_EVENT } from "../../../domains/elements.js";
-import { SHU_TEST_IDS } from "../../../domains/test-ids.js";
 import type { TGraphPresenter } from "../../ports.js";
 import { mountPolymorphicPage, type TMountedPage } from "../../../test/polymorphic-page.js";
+import { SHU_TARGETS } from "../../../domains/concern-targets.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 const EMAILS = ["e-1", "e-2", "e-3"];
 const PEOPLE = ["p-1", "p-2"];
@@ -64,18 +65,21 @@ test("marks the node its host selects, lights the nodes its host previews, and r
 			document.querySelector<HTMLElement>(entry)?.click();
 			return heard;
 		},
-		{ entry: `${VIEW} [data-testid="${SHU_TEST_IDS.POLYMORPHIC_VIEW.A11Y}"] [data-node-id="e-3"]`, clicked: SHU_EVENT.GRAPH_NODE_CLICK, opened: SHU_EVENT.PANE_OPEN },
+		{ entry: `${VIEW} ${targetSelector(SHU_TARGETS["polymorphic-a11y"])} [data-node-id="e-3"]`, clicked: SHU_EVENT.GRAPH_NODE_CLICK, opened: SHU_EVENT.PANE_OPEN },
 	);
 	expect(reported).toEqual({ clicked: ["e-3"], opened: 0 });
 });
 
 test("keeps each entry of the reading on one line within its width, so a change of its marks doesn't move the entries after it", { timeout: 60_000 }, async () => {
-	const style = await mounted.page.evaluate((selector) => {
-		// A focused entry shows the reading, as a reader's press or keyboard does.
-		const entry = document.querySelector(selector) as HTMLElement;
-		entry.focus();
-		const { whiteSpace, maxWidth, textOverflow } = getComputedStyle(entry);
-		return { whiteSpace, maxWidth, textOverflow };
-	}, `${VIEW} [data-testid="${SHU_TEST_IDS.POLYMORPHIC_VIEW.A11Y}"] ol > li > [data-node-id="e-1"]`);
+	const style = await mounted.page.evaluate(
+		(selector) => {
+			// A focused entry shows the reading, as a reader's press or keyboard does.
+			const entry = document.querySelector(selector) as HTMLElement;
+			entry.focus();
+			const { whiteSpace, maxWidth, textOverflow } = getComputedStyle(entry);
+			return { whiteSpace, maxWidth, textOverflow };
+		},
+		`${VIEW} ${targetSelector(SHU_TARGETS["polymorphic-a11y"])} ol > li > [data-node-id="e-1"]`,
+	);
 	expect(style).toEqual({ whiteSpace: "nowrap", maxWidth: "100%", textOverflow: "ellipsis" });
 });

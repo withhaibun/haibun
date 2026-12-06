@@ -7,6 +7,7 @@
  * The read is a load controller's, so opening another step ends the earlier read without showing it, and a refused read
  * shows the refusal and its remedy.
  */
+import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { PROV_ACTIVITY } from "@haibun/core/lib/domains/vocabularies.js";
 import { recordJson } from "./json-disclosure.js";
 import { html, css, type TemplateResult } from "lit";
@@ -21,7 +22,6 @@ import { variablesSetBy, type TVariableSet } from "../derivations/step-variables
 import { anIndividual, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { CONTRACT_STATE, formatSeqPath, parseRecordName, stepLine, type TStepLine } from "@haibun/core/lib/seq-path.js";
 import { VERDICT_MARK } from "@haibun/core/lib/domains/protocol.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { actionRef, calledRef, originLink, recordRef } from "./shu-ref.js";
 import { whyTpl } from "./why.js";
 import { ClockController } from "../controllers/clock-controller.js";
@@ -119,7 +119,6 @@ export class ShuStepDetail extends ShuElement<typeof StateSchema> {
 	readonly #clock = new ClockController(this);
 
 	protected override onConnected(): void {
-		this.setAttribute("data-testid", SHU_TEST_IDS.STEP_DETAIL);
 		// A step still running reaches its end while this pane is open, and its record then shows it. A step that has
 		// ended will not change again, so it is read once: a pane that re-read on every announcement would never settle,
 		// since reading actuality is itself something actuality announces. In snapshot mode actuality doesn't change.
@@ -165,7 +164,7 @@ export class ShuStepDetail extends ShuElement<typeof StateSchema> {
 			<div class="field"><span class="label">Step:</span> <span class="value">${line.text}</span></div>
 			<div class="field"><span class="label">Action:</span> <span class="value">${STATUS_MARKS.get(line.status)?.icon} ${line.called === undefined ? "" : calledRef(line.called)}</span></div>
 			${line.error === undefined ? "" : html`<div class="field"><span class="label">Error:</span> <span class="value" style="color:var(--shu-error)">${line.error}</span></div>`}
-			${line.contract === undefined ? "" : html`<div class="field" data-testid=${SHU_TEST_IDS.STEP_CONTRACT}><span class="label">Contract:</span> <span class="value">${CONTRACT_MARK[line.contract]} contract ${line.contract}</span></div>`}
+			${line.contract === undefined ? "" : html`<div class="field" data-concern=${SHU_CONCERNS["step-contract"]}><span class="label">Contract:</span> <span class="value">${CONTRACT_MARK[line.contract]} contract ${line.contract}</span></div>`}
 			<div class="section"><span class="label">Ran:</span> <span class="value">${dispatch === undefined ? "" : dispatch.via}${dispatch?.on === undefined ? "" : html` ${originLink(dispatch.on)}`}${line.tookMs === undefined ? "" : ` ${line.tookMs}ms`}</span></div>
 			${action === undefined ? "" : html`<div class="field"><span class="label">Capability:</span> <span class="value">${action.presented === undefined ? "allowed within its call" : html`presented ${actionRef(action.presented)}`}${action.allowed === undefined ? "" : html` allowed by ${actionRef(action.allowed)}`}</span></div>`}`;
 	}

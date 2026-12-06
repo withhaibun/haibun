@@ -23,7 +23,7 @@ describe("a named disclosure", () => {
 	it("shows its count and retains the state its owner records when rendered again", () => {
 		let open = false;
 		const view = () =>
-			disclosure("fields", "Fields", html`<p>Complete fields</p>`, open, {
+			disclosure("Fields", html`<p>Complete fields</p>`, open, {
 				count: 2,
 				onToggle: (value) => {
 					open = value;
@@ -81,8 +81,8 @@ describe("a JSON value as disclosures", () => {
 		expect(
 			disclosures(shown)
 				.filter(({ open }) => !open)
-				.map(({ dataset }) => dataset.testid),
-		).toEqual(["json-@context"]);
+				.map(({ dataset }) => dataset.concernKey),
+		).toEqual(["@context"]);
 	});
 
 	it("renders what a record holds as text, so markup it holds isn't parsed", () => {

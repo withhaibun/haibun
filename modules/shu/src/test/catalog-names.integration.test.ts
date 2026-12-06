@@ -55,7 +55,7 @@ describe("a view's types and fields", () => {
 			const steppers = createSteppers(STEPPERS);
 			await setStepperWorldsAndDomains(steppers, world);
 			addStepperConcerns(world, steppers);
-			const names = catalogNames(buildConcernCatalog(world.domains));
+			const names = catalogNames(buildConcernCatalog(world.domains, []));
 			expect([...names.types]).toEqual(expect.arrayContaining(["Note", "SeqPath", "Principal"]));
 			const files = sourceFiles(REPOSITORY, VIEW_SOURCES);
 			const found = catalogNameFindings(REPOSITORY, { files, packages: workspacePackages(REPOSITORY, "modules"), names });

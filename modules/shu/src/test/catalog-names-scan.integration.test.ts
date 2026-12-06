@@ -15,6 +15,7 @@ const DECLARATION = "src/domains/note.ts";
 const names = catalogNames(
 	buildConcernCatalog(
 		mapDefinitionsToDomains([persistedTypeDefinition(NOTE, { properties: { attributedTo: LinkRelations.ATTRIBUTED_TO.rel, content: LinkRelations.CONTENT.rel } })], resolveOrigin),
+		[],
 	),
 );
 

@@ -4,8 +4,8 @@ import WebServerStepper from "@haibun/web-server-hono/web-server-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import ShuStepper from "@haibun/shu/shu-stepper.js";
-import { SHU_TEST_IDS } from "@haibun/shu/domains/test-ids.js";
-import { configuredServiceHost, createStepUI, signedInAddress, registerTestIds } from "@haibun/shu/test/step-ui.js";
+import { SHU_TARGETS as T } from "@haibun/shu/domains/concern-targets.js";
+import { configuredServiceHost, createStepUI, signedInAddress } from "@haibun/shu/test/step-ui.js";
 
 const webPlaywright = new WebPlaywright();
 const { serveShuApp } = withAction(new ShuStepper());
@@ -16,17 +16,12 @@ const { chooseGraphLabel } = createStepUI(webPlaywright);
 
 const APP = "/spa";
 const host = configuredServiceHost();
-const IDS = SHU_TEST_IDS;
-
-const testIdSetup = registerTestIds(IDS);
 
 export const features: TKirejiExport = {
 	"A page behind basic auth": [
 		feature({ feature: "A page behind a site's basic auth opens once its visitor signs in, and reads through the sign-in" }),
 
 		"A site may require every visitor to sign in with HTTP basic auth, at a proxy in front of the instance or at the instance itself. The web server's BASIC_AUTH option names the people it admits, and it refuses every other request before a route reads it.",
-
-		...testIdSetup,
 
 		scenario({ scenario: "The instance refuses every request that doesn't sign in" }),
 		serveShuApp({ path: `"${APP}"` }),
@@ -37,8 +32,8 @@ export const features: TKirejiExport = {
 		scenario({ scenario: "A person signs in, and the page opens and reads actuality's steps" }),
 		"The browser keeps the sign-in for the site's other requests, so each call the page makes carries it, and the page lists the records of actuality's steps.",
 		gotoPage({ name: `"${signedInAddress(host)}${APP}"` }),
-		`wait for ${IDS.APP.ROOT}`,
+		`wait for ${T["page-root"]}`,
 		...chooseGraphLabel(SEQ_PATH_LABEL),
-		`wait for ${IDS.QUERY.FIRST_ROW}`,
+		`wait for ${T["query-row-first"]}`,
 	],
 };

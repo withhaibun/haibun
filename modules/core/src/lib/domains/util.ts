@@ -5,7 +5,7 @@ import { itemAt } from "./item-at.js";
 import type { TSpecl } from "../actuality/domains/actuality.js";
 import type { TWorld, TRuntime, TModuleOptions } from "../actuality/domains/world.js";
 import { TActionResult, OK, TDebugSignal, MODULE_OPTION_PREFIX, VERDICT } from "./protocol.js";
-import { IHasOptions, AStepper, CStepper, TFeatureStep } from "../steps/domains/stepper.js";
+import { IHasOptions, AStepper, CStepper, TFeatureStep, type TStepperOptions } from "../steps/domains/stepper.js";
 import { TArtifactEvent, type TContractRefusal, type TJsonArtifact, type TStatedRefusal } from "./protocol.js";
 import type { TRemedy } from "../transport/domains/rpc-wire.js";
 
@@ -228,14 +228,30 @@ export function inheritedOptionNames(steppers: AStepper[]): string[] {
 	return names;
 }
 
-export function getStepperOption(stepper: AStepper, name: string, moduleOptions: TModuleOptions) {
-	const key = getStepperOptionName(stepper, name);
-	return moduleOptions[key];
+/** The type of an option's value as `getStepperOption` reads it: present where the option's declaration `D` states a `default` or is
+ *  required, else possibly absent. */
+export type TOptionRead<D> = D extends { default: string } | { required: true } ? string : string | undefined;
+
+/** The value set for a stepper's option, else the `default` its declaration states, else undefined. */
+function optionValue(stepper: AStepper, name: string, moduleOptions: TModuleOptions): string | undefined {
+	const set: string | undefined = moduleOptions[getStepperOptionName(stepper, name)];
+	return set === undefined ? (stepper as IHasOptions).options?.[name]?.default : set;
+}
+
+/** Returns the value set for the option `name` of `stepper`, else the `default` the option declares. Its type states the value as
+ *  present where the option declares a `default` or is required, so a caller doesn't state a fallback of its own. The options are
+ *  inferred from the stepper's `options`, which keeps them as declared where the stepper is `this`. */
+export function getStepperOption<O extends TStepperOptions, N extends keyof O & string>(
+	stepper: AStepper & { options: O },
+	name: N,
+	moduleOptions: TModuleOptions,
+): TOptionRead<O[N]> {
+	return optionValue(stepper, name, moduleOptions) as TOptionRead<O[N]>;
 }
 
 export function findStepperFromOption<Type>(steppers: AStepper[], stepper: AStepper, moduleOptions: TModuleOptions, ...optionNames: string[]): Type {
 	const val = optionNames.reduce<string | undefined>((v, n) => {
-		const r = getStepperOption(stepper, n, moduleOptions);
+		const r = optionValue(stepper, n, moduleOptions);
 		return v || r;
 	}, undefined);
 
@@ -259,7 +275,7 @@ function stepperOptionNotFoundError(stepper: AStepper, optionNames: string[], mo
  */
 export function findStepperFromOptionOrKind<Type>(steppers: AStepper[], stepper: AStepper, moduleOptions: TModuleOptions, ...optionNames: [string, ...string[]]): Type {
 	const val = optionNames.reduce<string | undefined>((v, n) => {
-		const r = getStepperOption(stepper, n, moduleOptions);
+		const r = optionValue(stepper, n, moduleOptions);
 		return v || r;
 	}, undefined);
 

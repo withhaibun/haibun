@@ -422,7 +422,7 @@ or a count declares its list. The commit hook appends each commit's net source l
 steps to its message.
 
 shu's `waypoints` base holds the waypoints of its views and of the ontology (`show the ontology of {term}`). Each outcome of a view names the view whose page it reads by its tag, and each wayfare calls only web-playwright's steps within
-that view, reading the view's accessible document and the test ids every view shares:
+that view, reading the view's accessible document and the page targets every view shares:
 
 ```gherkin
 scroll view "shu-monitor-column" to its end

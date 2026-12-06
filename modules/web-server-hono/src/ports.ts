@@ -48,8 +48,8 @@ export interface IWebServer extends IRouteRegistry {
 	/** Serve a folder at `mountAt`, each request for a file it holds passing `before` first, such as a middleware that
 	 *  requires an action. */
 	addKnownStaticFolder(folder: string, mountAt: string, purpose: TRoutePurpose, ...before: MiddlewareHandler[]): void;
-	/** Listens on `port` at `hostname`, or on this machine's loopback interface where `hostname` is absent. */
-	listen(why: string, port: number, hostname?: string): Promise<void>;
+	/** Listens on `port` at the interface `hostname`. */
+	listen(why: string, port: number, hostname: string): Promise<void>;
 	close(): Promise<void>;
 	readonly mounted: TRouteMap;
 	addRoute(type: TRouteTypes, path: string, purpose: TRoutePurpose, ...handlers: TRequestHandler[]): void;

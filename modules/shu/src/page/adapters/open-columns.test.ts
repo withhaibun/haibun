@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { openColumnsOf } from "./open-columns.js";
+import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 
 /** A pane of `key` whose column's view is `view`, as a column pane holds its view. */
 const aPane = (key: string, view: Element | undefined): HTMLElement => {
 	const pane = document.createElement("div");
-	pane.dataset.concern = "shu:column-pane";
+	pane.dataset.concern = SHU_CONCERNS.pane;
 	pane.dataset.columnKey = key;
 	return Object.assign(pane, { columnView: view });
 };

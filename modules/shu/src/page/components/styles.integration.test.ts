@@ -10,7 +10,7 @@ let fieldBundle: string;
 const showControls = (page: Page): Promise<void> =>
 	page.locator("main").evaluate((host, style) => {
 		const root = host.attachShadow({ mode: "open" });
-		root.innerHTML = `<style>${style}</style><p>Reading</p><code>identifier</code><button class="pane-icon">+</button><input><label data-testid="checkbox-target"><input type="checkbox">Enabled</label><shu-field label="Enabled" trailing data-testid="field-target"><input type="checkbox"></shu-field><select><option>Search</option></select><textarea></textarea>`;
+		root.innerHTML = `<style>${style}</style><p>Reading</p><code>identifier</code><button class="pane-icon">+</button><input><label id="checkbox-target"><input type="checkbox">Enabled</label><shu-field label="Enabled" trailing id="field-target"><input type="checkbox"></shu-field><select><option>Search</option></select><textarea></textarea>`;
 	}, `${SHU_BASE}${SHU_ICON_BUTTON}`);
 
 beforeAll(async () => {
@@ -38,9 +38,9 @@ test("inherits reading typography across a shadow root while retaining monospace
 	const sizes = await mounted.page.locator("main").evaluate((host) => {
 		const root = host.shadowRoot;
 		if (root === null) throw new Error("The reading surface doesn't hold its shadow root");
-		const target = root.querySelector<HTMLElement>('[data-testid="checkbox-target"]');
+		const target = root.querySelector<HTMLElement>('[id="checkbox-target"]');
 		if (target === null) throw new Error("The control test doesn't hold its checkbox target");
-		const field = root.querySelector<HTMLElement>('[data-testid="field-target"]');
+		const field = root.querySelector<HTMLElement>('[id="field-target"]');
 		const fieldCheckbox = field?.querySelector<HTMLInputElement>('input[type="checkbox"]');
 		const fieldName = field?.shadowRoot?.querySelector<HTMLElement>(".name");
 		if (fieldCheckbox === null || fieldCheckbox === undefined || fieldName === null || fieldName === undefined)
@@ -89,9 +89,9 @@ test("keeps pointer targets at least 24 pixels when scaled down and provides 44-
 		const [touch, checkbox, checkboxTarget, fieldCheckbox, fieldTarget] = await Promise.all([
 			page.getByRole("button").boundingBox(),
 			page.getByRole("checkbox").nth(0).boundingBox(),
-			page.getByTestId("checkbox-target").boundingBox(),
+			page.locator("#checkbox-target").boundingBox(),
 			page.getByRole("checkbox").nth(1).boundingBox(),
-			page.getByTestId("field-target").evaluate((host) => {
+			page.locator("#field-target").evaluate((host) => {
 				const name = host.shadowRoot?.querySelector<HTMLElement>(".name");
 				return name?.getBoundingClientRect().height;
 			}),

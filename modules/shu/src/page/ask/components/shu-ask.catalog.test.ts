@@ -16,6 +16,8 @@ import { ShuAsk } from "./shu-ask.js";
 import { SHU_ATTR } from "../../../domains/elements.js";
 import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
+import { SHU_TARGETS } from "../../../domains/concern-targets.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 /** The models actuality holds, which a read of the catalog lists. */
 let models: Array<{ id: string; displayName: string }> = [];
@@ -33,6 +35,7 @@ const MODELS_BY_PROVIDER = buildConcernCatalog(
 		],
 		resolveOrigin,
 	),
+	[],
 );
 
 let t: TShuTestHandle;
@@ -61,14 +64,14 @@ describe("the models the ask pane offers", () => {
 		document.body.appendChild(pane);
 		await flush();
 		await pane.updateComplete;
-		expect(drawer.root.querySelector('[data-testid$="no-models"]')?.textContent).toBe("Actuality doesn't hold a model.");
+		expect(drawer.root.querySelector(targetSelector(SHU_TARGETS["no-models"]))?.textContent).toBe("Actuality doesn't hold a model.");
 		expect(drawer.root.querySelector(".model-select")).toBeNull();
 
 		models = [MODEL];
 		t.emit(quadObservation(`${MODEL.id}.q`, 1, [{ subject: MODEL.id, predicate: "name", object: MODEL.displayName, namedGraph: MODELS, timestamp: 1 }]));
 		await flush();
 		await pane.updateComplete;
-		expect(drawer.root.querySelector('[data-testid$="no-models"]')).toBeNull();
+		expect(drawer.root.querySelector(targetSelector(SHU_TARGETS["no-models"]))).toBeNull();
 		expect(drawer.root.querySelector(".model-select"), "the model actuality recorded is offered").not.toBeNull();
 	});
 });
@@ -85,7 +88,7 @@ describe("the providers the ask pane lists", () => {
 		document.body.appendChild(pane);
 		await flush();
 		await pane.updateComplete;
-		const listed = drawer.root.querySelector('[data-testid$="providers-without"]');
+		const listed = drawer.root.querySelector(targetSelector(SHU_TARGETS["providers-without"]));
 		expect(listed?.textContent).toContain("did not respond to discovery: it refused the key");
 		expect(JSON.parse(listed?.querySelector("shu-ref")?.getAttribute("linkTarget") ?? "{}")).toEqual({ persistedAs: PROVIDER, id: "gemini" });
 	});

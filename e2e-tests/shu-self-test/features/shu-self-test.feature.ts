@@ -4,20 +4,20 @@ import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import ResourcesStepper from "@haibun/core/steps/resources-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import ShuStepper from "@haibun/shu/shu-stepper.js";
-import { SHU_TEST_IDS } from "@haibun/shu/domains/test-ids.js";
 import { AFFORDANCE_PARAM, CALL_OUTCOME, CLIENT_CACHE_SECTION, SHU_ATTR, SHU_TAG } from "@haibun/shu/domains/elements.js";
-import { cacheSectionOpen, configuredServiceHost, createStepUI, normalizeStepKey, openCacheSection, registerTestIds, stateIs, tapPane } from "@haibun/shu/test/step-ui.js";
-import { PANES, STEP_FORM } from "@haibun/shu/domains/test-ids.js";
+import { cacheSectionOpen, configuredServiceHost, createStepUI, namedTarget, normalizeStepKey, openCacheSection, readTerm, stateIs, tapPane } from "@haibun/shu/test/step-ui.js";
+import { PANES, SHU_CONCERNS, SHU_TARGETS as T } from "@haibun/shu/domains/concern-targets.js";
 import { NOTE_DOMAIN, NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
-import { DOMAIN_PAGE_LOCATOR, DOMAIN_PAGE_TEST_ID, TARGET_MATCHING } from "@haibun/web-playwright/domains.js";
+import { DOMAIN_PAGE_CONCERN, DOMAIN_PAGE_LOCATOR } from "@haibun/web-playwright/domains.js";
 import { domains } from "@haibun/shu/waypoints/backgrounds/domains.feature.ts";
 import { headingAnchor } from "@haibun/core/lib/domains/document-content.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { WAYFARE_STEPPER } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 import { page } from "@haibun/web-playwright/waypoints/backgrounds/page.feature.ts";
 import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
-import { concernOfElement } from "@haibun/core/lib/domains/domain-definition.js";
+import { CONCERN_ATTRIBUTE, concernOfElement, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { views } from "@haibun/shu/waypoints/backgrounds/views.feature.ts";
+import { concernLocator } from "@haibun/shu/test/step-ui.js";
 import { featureNodeId, waypointNodeId } from "@haibun/shu/page/derivations/project-domain-chain.js";
 import { waypointNodeKind } from "@haibun/shu/page/domains/graph.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
@@ -32,7 +32,6 @@ const { feature, scenario } = withAction(new Haibun());
 const { enterStepMode, passesStepForm, chooseGraphLabel, collapseActionsBar } = createStepUI(wp);
 
 const host = configuredServiceHost();
-const IDS = SHU_TEST_IDS;
 const q = (text: string): string => `"${text}"`;
 /** This feature's name, its node and the node of the waypoint that reads a node of a graph in the domain chain. */
 const SELF_TEST = "Shu SPA Self-Test";
@@ -40,44 +39,40 @@ const SELF_TEST_NODE = featureNodeId("/features/shu-self-test.feature.ts", SELF_
 const LISTS_NODE = waypointNodeId(views.graphListsNode("{view}", "{id}"));
 /** The outcome of the waypoint this feature states, which the page ensures. */
 const GREETED = "Greeted {who}";
-/** A line that waits for the element with the test id to attach. A bare test id locates by test id, which waits until it is
- *  attached; a selector would wait until it is visible. */
-const waitId = (id: string): string => page.waitFor(id);
-/** A line that waits until the element with the test id is detached or hidden. */
-const goneId = (id: string): string => page.waitForGone(`[data-testid='${id}']`);
-/** The record view's concern, which a column that shows one record carries. */
+/** The record view's concern, which a column that shows one record carries, and the concerns of the applicable steps panel and
+ *  of the domain chain it holds. */
 const ENTITY_CONCERN = concernOfElement(SHU_TAG.ENTITY_COLUMN);
-/** A line that waits until the element the locator finds is detached or hidden. */
-/** Lines that read an element's text and check it against the text: the set names the element by its test id exactly, and
- *  the check reads the element's `text` property, at the page. */
-const textIs = (id: string, text: string): string[] => [`set ${id} as ${DOMAIN_PAGE_TEST_ID} to "${id}"`, `variable ${id}.text is "${text}"`];
-/** Lines that read an element's text and match it against the glob, the text read at the page. */
-const textMatches = (id: string, glob: string): string[] => [`set ${id} as ${DOMAIN_PAGE_TEST_ID} to "${id}"`, `matches ${id}.text with "${glob}"`];
-/** Every open virtualized column has its own rail. This tag scopes a press on a rail to the document column. */
-/** The test id of this feature's heading block in the document. The document builds the same id from the feature name with headingAnchor. */
-const FEATURE_HEADING = `${SHU_TEST_IDS.DOCUMENT.HEADING}${headingAnchor(SELF_TEST)}`;
-/** Client cache view test IDs for the log-level run source. */
-const CACHE_LOG_CACHED = `${SHU_TEST_IDS.CLIENT_CACHE.SOURCE}log-cached`;
-const CACHE_LOG_EVENTS = `${SHU_TEST_IDS.CLIENT_CACHE.SOURCE}log-events`;
-const CACHE_LOG_LOADED = `${SHU_TEST_IDS.CLIENT_CACHE.SOURCE}log-loaded`;
-/** The state cell of the same source when the source has loaded and the stream is disconnected. A source in that state doesn't report itself loaded. */
-const CACHE_LOG_DISCONNECTED = `${SHU_TEST_IDS.CLIENT_CACHE.SOURCE}log-disconnected`;
+const AFFORDANCES_CONCERN = concernOfElement(SHU_TAG.AFFORDANCES_PANEL);
+const CHAIN_CONCERN = concernOfElement(SHU_TAG.DOMAIN_CHAIN_VIEW);
+/** A line that reads a plain page target's text and checks it against the text, at the page. */
+const textIs = (target: string, text: string): string => `variable ${readTerm(target)}.text is "${text}"`;
+/** A line that reads a plain page target's text and matches it against the glob, at the page. */
+const textMatches = (target: string, glob: string): string => `matches ${readTerm(target)}.text with "${glob}"`;
+/** The name of this feature's heading block in the document, which the document keys by the anchor headingAnchor builds from the feature name. */
+const FEATURE_HEADING = "feature-heading";
+/** The names of the client cache view's values of the log-level run source, and of its state once it has loaded and the stream is
+ *  disconnected. A source in that state doesn't report itself loaded. */
+const CACHE_LOG_CACHED = "cache-log-cached";
+const CACHE_LOG_EVENTS = "cache-log-events";
+const CACHE_LOG_LOADED = "cache-log-loaded";
+const CACHE_LOG_DISCONNECTED = "cache-log-disconnected";
 /** Globs that match every request this page sends to its server: each RPC call and the event stream. */
 const RPC_GLOB = "**/rpc/**";
 const STREAM_GLOB = "**/sse*";
 /** The monitor's pane. Every open column has the same pane controls, so a click on a control is scoped to this pane. */
 /** The canvas of the graph view that the domain chain view mounts in its graph slot. */
 /** The form of the ensure step, which a waypoint's Ensure opens. */
-/** The key of the ensure step's forms, which begins the test id of each part of one. */
+/** The key of the ensure step's forms, which begins the key of each part of one. */
 const ENSURE_FORM = normalizeStepKey(stepMethodName(WAYFARE_STEPPER, "ensure"));
+/** The locator of the part `concern` of an ensure form, whose key ends with `-end` where one is stated. */
+const ensureFormPart = (concern: string, end?: string): string =>
+	`${concernLocator(concern, { text: `${ENSURE_FORM}-`, op: "^=" })}${end === undefined ? "" : `[${CONCERN_ATTRIBUTE.key}$='-${end}']`}`;
+/** The name of the graph view's layout group, whose head opens it. */
+const LAYOUT_SETTINGS = "layout-settings";
 const CHAIN_GRAPH_CANVAS = "chain-graph-canvas";
-const CHAIN_GRAPH_CANVAS_SELECTOR = `${SHU_TAG.DOMAIN_CHAIN_VIEW} > [slot='${IDS.DOMAIN_CHAIN.GRAPH}'] [data-testid='${IDS.POLYMORPHIC_VIEW.SCENE}'] canvas`;
+const CHAIN_GRAPH_CANVAS_SELECTOR = `${SHU_TAG.DOMAIN_CHAIN_VIEW} ${targetSelector(T["polymorphic-a-scene"])} canvas`;
 /** The views picker's list of declared views, and its row that opens the monitor column. */
-const VIEWS_PICKER = SHU_TEST_IDS.VIEWS_PICKER.ROOT;
-const VIEWS_PICKER_MONITOR = `${SHU_TEST_IDS.VIEWS_PICKER.ROW}${SHU_TAG.MONITOR_COLUMN}`;
-const testIdSetup = registerTestIds(IDS, PANES);
-/** File-scope step-caller registrations emitted by createStepUI helpers. */
-const stepIdSetup: ReturnType<typeof setAs>[] = [];
+const VIEWS_PICKER_MONITOR = "views-picker-monitor";
 
 const FRAGMENT = "ISECRET";
 export const SECRETS = { FRAGMENT, TEST_PASSWORD: `${FRAGMENT}_shu_test` };
@@ -90,8 +85,7 @@ export const features: TKirejiExport = {
 		"The document view renders actuality's events and embeds each step's screenshot in the step's row. The next step takes a screenshot after each WebPlaywright step.",
 		"This deployment doesn't register a delegation verifier. It allows every action without a delegation, so it allows each call the page sends. The page doesn't sign its calls.",
 		"after every WebPlaywright, take a screenshot",
-		...testIdSetup,
-		...stepIdSetup,
+		namedTarget(LAYOUT_SETTINGS, T["polymorphic-settings"]("layout")),
 
 		scenario({ scenario: "Start the server and write sample variables and notes" }),
 
@@ -117,70 +111,70 @@ export const features: TKirejiExport = {
 
 		"The monitor column renders actuality's records as a log with one row for each step. It reads the records again after the event stream sends an event. The log's toolbar on the page shows that the column mounted.",
 		"show monitor",
-		waitId(IDS.MONITOR.LOG_STREAM),
+		page.waitFor(T["monitor-log-stream"]),
 
 		"The monitor shows a step's screenshot on that step's row. The screenshot doesn't get a row of its own, so a step and its product are read together. Actuality takes a screenshot after each WebPlaywright step. The navigation that opened this page produced one.",
-		waitId(IDS.MONITOR.PRODUCED),
+		page.waitFor(T["monitor-produced"]),
 
 		"Each column holds its own settings. The pane shows a column's settings when a person primes the settings tap action and taps the pane. The monitor's settings hold the log's level and whether the log shows substeps. A substep is a step that actuality runs to carry out another step. The log hides substeps by default, so a person reading what the feature did sees the feature's own steps. Showing substeps lists them. Each substep's row links to the step it carries out. The screenshot that actuality takes after each browser step is a substep, so showing substeps shows it.",
-		...tapPane(IDS.TAP_ACTIONS.SETTINGS, PANES.MONITOR),
-		inElement({ container: PANES.MONITOR, what: `click ${IDS.MONITOR.SUBSTEPS}` }),
-		waitId(IDS.MONITOR.ESTABLISHED_BY),
+		...tapPane(T["tap-action-settings"], PANES.MONITOR),
+		inElement({ container: PANES.MONITOR, what: `click ${T["monitor-substeps"]}` }),
+		page.waitFor(T["monitor-established-by"]),
 
 		"Turning substeps off shows the feature's own steps again. Each step's products stay on its row.",
-		inElement({ container: PANES.MONITOR, what: `click ${IDS.MONITOR.SUBSTEPS}` }),
-		waitId(IDS.MONITOR.PRODUCED),
-		...tapPane(IDS.TAP_ACTIONS.SETTINGS, PANES.MONITOR),
+		inElement({ container: PANES.MONITOR, what: `click ${T["monitor-substeps"]}` }),
+		page.waitFor(T["monitor-produced"]),
+		...tapPane(T["tap-action-settings"], PANES.MONITOR),
 
 		"The log's scroll rail shows the shared cursor. A person moves the cursor on the rail. The page doesn't have a separate range control. The cursor always marks a moment of actuality, so the rail shows its mark from the start. The mark is at the live edge until a person moves the cursor.",
-		waitId(IDS.SCROLLBAR.RAIL),
-		waitId(IDS.SCROLLBAR.CURSOR),
+		page.waitFor(T["scrollbar-rail"]),
+		page.waitFor(T["scrollbar-cursor"]),
 
 		scenario({ scenario: "The log narrows to its rail, and the playback controls move the cursor" }),
 
 		"A minimized monitor shows a narrow form of itself. It hides its rows and keeps its rail. The rail keeps the cursor's mark. The column's strip is the rail, so a click on the strip acts on the rail and doesn't restore the rows. Priming minimize and tapping the pane minimizes it.",
-		...tapPane(IDS.TAP_ACTIONS.MINIMIZE, PANES.MONITOR),
-		waitId(IDS.SCROLLBAR.RAIL),
-		waitId(IDS.SCROLLBAR.CURSOR),
+		...tapPane(T["tap-action-minimize"], PANES.MONITOR),
+		page.waitFor(T["scrollbar-rail"]),
+		page.waitFor(T["scrollbar-cursor"]),
 
 		"The rail doesn't advance the cursor over time. The playback controls move it over time: back to the start, play, back to now and the playback speed. The current-time control on the page strip opens them in a popover outside every pane. The current-time control also opens the log minimized when the log isn't open. The log is already open here, so the control leaves it minimized. The feature presses back to the start, play twice and back to now. These presses check the browser path. The server serves the controls. Each control accepts a press. The page keeps its log throughout. The playback component's unit tests check where the cursor is after each press. Those tests drive the component's frames and don't wait for them.",
-		click({ target: IDS.APP.TIME_OFFSET }),
-		waitId(IDS.PLAYBACK.RESTART),
-		waitId(IDS.PLAYBACK.SPEED),
-		click({ target: IDS.PLAYBACK.RESTART }),
-		click({ target: IDS.PLAYBACK.PLAY }),
-		click({ target: IDS.PLAYBACK.PLAY }),
+		click({ target: T["time-offset"] }),
+		page.waitFor(T["playback-restart"]),
+		page.waitFor(T["playback-speed"]),
+		click({ target: T["playback-restart"] }),
+		click({ target: T["playback-play"] }),
+		click({ target: T["playback-play"] }),
 		"The back-to-now control returns the cursor to the live edge. The later scenarios then read a page that shows all of actuality, not a moment part-way through it.",
-		click({ target: IDS.PLAYBACK.LIVE }),
+		click({ target: T["playback-live"] }),
 		"A second press on the current-time control closes the popover, so the popover doesn't cover the controls that later scenarios click.",
-		click({ target: IDS.APP.TIME_OFFSET }),
+		click({ target: T["time-offset"] }),
 
 		"Tapping minimize again restores the column. The rows return. The rail is the same element and still shows the cursor's mark.",
-		...tapPane(IDS.TAP_ACTIONS.MINIMIZE, PANES.MONITOR),
-		waitId(IDS.MONITOR.LOG_STREAM),
-		waitId(IDS.SCROLLBAR.CURSOR),
+		...tapPane(T["tap-action-minimize"], PANES.MONITOR),
+		page.waitFor(T["monitor-log-stream"]),
+		page.waitFor(T["scrollbar-cursor"]),
 
 		scenario({ scenario: "Open the graph view and confirm the notes render" }),
 
 		"The graph view draws each individual of a shown type as a node in a scene that a person can rotate. It hides instrumentation types and schema types by default. The notes written above give the view records to draw. The scene on the page shows that the view requested the store's records from the server, read the response and drew the records. The graph view is a separate bundle. The page fetches that bundle from the server, so the scene on the page also shows that the server serves it.",
 		"show polymorphic graph view",
-		waitId(IDS.POLYMORPHIC_VIEW.ROOT),
-		waitId(IDS.POLYMORPHIC_VIEW.SCENE),
+		page.waitFor(T["polymorphic-graph-view-root"]),
+		page.waitFor(T["polymorphic-a-scene"]),
 
 		scenario({ scenario: "Browse the notes in the column browser" }),
 
 		"The column browser lists the stored records of a chosen type. Choosing the Note type queries the store. The browser shows the notes written earlier in a table with one row for each note. Every store returns this query's result in one shape, so the browser doesn't hold code for a particular type.",
 		...chooseGraphLabel(NOTE_LABEL),
-		waitId(IDS.QUERY.TABLE),
-		waitId(IDS.QUERY.FIRST_ROW),
+		page.waitFor(T["query-table"]),
+		page.waitFor(T["query-row-first"]),
 
 		scenario({ scenario: "Invoke `show the applicable steps` from Step mode and inspect the goals section" }),
 
 		"The affordances panel renders the logic engine's verdict for each goal: proved, unknown or refuted. The panel doesn't list forward-reachable steps. The actions bar's step picker lists them. The goals list mounts in the panel.",
 		...enterStepMode,
 		...passesStepForm("LogicStepper-showApplicableSteps"),
-		waitId(IDS.AFFORDANCES.ROOT),
-		waitId(IDS.AFFORDANCES.GOALS_LIST),
+		page.waitFor(AFFORDANCES_CONCERN),
+		page.waitFor(T["affordances-goals"]),
 
 		scenario({ scenario: "Ensure on a waypoint whose outcome holds a placeholder takes the placeholder's value" }),
 		"A waypoint's outcome can hold a placeholder. The waypoint's Ensure opens the ensure form with the outcome as a sentence and an input for the placeholder. The form calls ensure with the outcome and the value entered, and the waypoint's wayfare runs for that value.",
@@ -189,15 +183,15 @@ export const features: TKirejiExport = {
 		`waypoint ${GREETED} with variable greeted is {who}`,
 		"The reader puts the actions bar away, so the waypoints it would cover stand clear, opens the panel's list of waypoints, which its summary leads, and presses the waypoint's Ensure.",
 		...collapseActionsBar,
-		setAs({ what: "waypoints list", domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(`[data-testid="${IDS.AFFORDANCES.WAYPOINTS}"] > summary`) }),
+		setAs({ what: "waypoints list", domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(`${targetSelector(T["affordances-waypoints"])} > summary`) }),
 		click({ target: "waypoints list" }),
-		setAs({ what: "greeted-ensure", domain: DOMAIN_PAGE_TEST_ID, value: `"${TARGET_MATCHING}waypoint-Greeted *-run"` }),
+		namedTarget("greeted-ensure", T["waypoint-run"](GREETED)),
 		click({ target: "greeted-ensure" }),
-		setAs({ what: "greeted-who", domain: DOMAIN_PAGE_TEST_ID, value: `"${TARGET_MATCHING}${ENSURE_FORM}-*-${STEP_FORM.INPUT}outcome-who"` }),
+		setAs({ what: "greeted-who", domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(ensureFormPart(SHU_CONCERNS["step-input"], "outcome-who")) }),
 		setValue({ what: '"Ada"', field: "greeted-who" }),
-		setAs({ what: "greeted-run", domain: DOMAIN_PAGE_TEST_ID, value: `"${TARGET_MATCHING}${ENSURE_FORM}-*-${STEP_FORM.RUN}"` }),
+		setAs({ what: "greeted-run", domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(ensureFormPart(SHU_CONCERNS["step-run"])) }),
 		click({ target: "greeted-run" }),
-		setAs({ what: "greeted-call", domain: DOMAIN_PAGE_TEST_ID, value: `"${TARGET_MATCHING}${ENSURE_FORM}-*-${STEP_FORM.CALL}"` }),
+		setAs({ what: "greeted-call", domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(ensureFormPart(SHU_CONCERNS["step-call"])) }),
 		stateIs("greeted-call", SHU_ATTR.CALL_OUTCOME, CALL_OUTCOME.result),
 		'variable greeted is "Ada"',
 
@@ -205,28 +199,28 @@ export const features: TKirejiExport = {
 
 		"`show the applicable steps` returns the steps on offer, each goal's verdict and the step graph's lint findings: unsupplied steps, unreachable domains and unproduced domains. The affordances panel holds the domain chain in a section of its own, which the graph view draws from the forward edges and the goal verdicts. The feature opens the section and waits for the chain view, its graph slot and the canvas in that slot.",
 		...passesStepForm("LogicStepper-showApplicableSteps"),
-		waitId(IDS.AFFORDANCES.ROOT),
-		click({ target: IDS.AFFORDANCES.CHAIN }),
-		waitId(IDS.DOMAIN_CHAIN.ROOT),
-		waitId(IDS.DOMAIN_CHAIN.GRAPH),
+		page.waitFor(AFFORDANCES_CONCERN),
+		click({ target: T["affordances-chain"] }),
+		page.waitFor(CHAIN_CONCERN),
+		page.waitFor(T["domain-chain-graph"]),
 		setAs({ what: CHAIN_GRAPH_CANVAS, domain: "page-locator", value: `"${CHAIN_GRAPH_CANVAS_SELECTOR}"` }),
 		`wait for ${CHAIN_GRAPH_CANVAS}`,
 		"The graph view draws the domain chain, so the chain holds the graph view's controls. The layout group opens in the chain as it does on the main graph. It offers each view type, including the layered top-down and left-right views.",
-		inElement({ container: IDS.DOMAIN_CHAIN.ROOT, what: `click ${IDS.POLYMORPHIC_VIEW.SETTINGS.layout}` }),
-		inElement({ container: IDS.DOMAIN_CHAIN.ROOT, what: waitId(IDS.POLYMORPHIC_VIEW.VIEW_TYPE) }),
+		inElement({ container: CHAIN_CONCERN, what: `click ${LAYOUT_SETTINGS}` }),
+		inElement({ container: CHAIN_CONCERN, what: page.waitFor(T["polymorphic-view-type"]) }),
 
 		scenario({ scenario: "The domain chain draws the features of this actuality and the waypoints they use" }),
 
 		"The chain draws each feature of this actuality as a node whose type is its status, with a prov:used edge to each waypoint the feature uses. This feature reads the chain through shu's view waypoints, so its node has an edge to the waypoint that reads a node of a graph. That waypoint takes arguments, so its proof leaves it unknown until a line binds them, and its node's type states the verdict. A feature's node opens its declaration, and a waypoint's node opens the affordances panel at the waypoint, which states its proof and the features that use it.",
-		views.graphListsNode(IDS.DOMAIN_CHAIN.ROOT, q(SELF_TEST_NODE)),
-		views.graphNodeReads(IDS.DOMAIN_CHAIN.ROOT, q(SELF_TEST_NODE), q(`feature: ${SELF_TEST}`)),
-		views.graphListsNode(IDS.DOMAIN_CHAIN.ROOT, q(LISTS_NODE)),
-		views.graphNodeCarries(IDS.DOMAIN_CHAIN.ROOT, q(LISTS_NODE), q(waypointNodeKind(VERDICT.unknown))),
-		views.graphReadsEdge(IDS.DOMAIN_CHAIN.ROOT, q(WAYPOINT_TERMS.uses)),
-		views.openGraphNode(IDS.DOMAIN_CHAIN.ROOT, q(LISTS_NODE)),
+		views.graphListsNode(CHAIN_CONCERN, q(SELF_TEST_NODE)),
+		views.graphNodeReads(CHAIN_CONCERN, q(SELF_TEST_NODE), q(`feature: ${SELF_TEST}`)),
+		views.graphListsNode(CHAIN_CONCERN, q(LISTS_NODE)),
+		views.graphNodeCarries(CHAIN_CONCERN, q(LISTS_NODE), q(waypointNodeKind(VERDICT.unknown))),
+		views.graphReadsEdge(CHAIN_CONCERN, q(WAYPOINT_TERMS.uses)),
+		views.openGraphNode(CHAIN_CONCERN, q(LISTS_NODE)),
 		`matches BrowserPage:0.uri with "*${AFFORDANCE_PARAM.WAYPOINT}=*"`,
 		"The chain lists its lint's findings beside the graph, each with a link to the declaration it names. The scenario above that ensures a greeting states its waypoint, and no line of a feature uses it, since the page ensures it, so the chain lint finds the waypoint unused.",
-		views.showsRowContaining(IDS.DOMAIN_CHAIN.ROOT, q(`no feature uses ${GREETED}`)),
+		views.showsRowContaining(CHAIN_CONCERN, q(`no feature uses ${GREETED}`)),
 
 		scenario({ scenario: "Goal resolution: `resolve` leaves a registered domain that a step doesn't return unknown" }),
 
@@ -238,8 +232,8 @@ export const features: TKirejiExport = {
 		"A view-open product is a request to mount a pane. Running the same show step twice reuses the open pane, and the pane's open chain section stays open. Each refresh of the affordances stream would add another pane without that reuse. This scenario invokes the step a second time and waits for the chain view's root and graph. Each wait reads the first match, so the scenario doesn't count the panes.",
 		...enterStepMode,
 		...passesStepForm("LogicStepper-showApplicableSteps"),
-		waitId(IDS.DOMAIN_CHAIN.ROOT),
-		waitId(IDS.DOMAIN_CHAIN.GRAPH),
+		page.waitFor(CHAIN_CONCERN),
+		page.waitFor(T["domain-chain-graph"]),
 
 		scenario({ scenario: "Reload while the affordances pane is open: it must restore, with its domain chain" }),
 
@@ -247,51 +241,51 @@ export const features: TKirejiExport = {
 		reloadPage({}),
 		"The app restores the panes from the URL hash. The reloaded URL still holds the affordances pane in its hash.",
 		'matches BrowserPage:0.uri with "*shu-affordances-panel*"',
-		waitId(IDS.AFFORDANCES.ROOT),
-		waitId(IDS.DOMAIN_CHAIN.ROOT),
+		page.waitFor(AFFORDANCES_CONCERN),
+		page.waitFor(CHAIN_CONCERN),
 		"The hash restore also restores the monitor and the graph view. The monitor shows its rail with the cursor's mark.",
-		waitId(IDS.MONITOR.LOG_STREAM),
-		waitId(IDS.SCROLLBAR.CURSOR),
-		waitId(IDS.POLYMORPHIC_VIEW.ROOT),
+		page.waitFor(T["monitor-log-stream"]),
+		page.waitFor(T["scrollbar-cursor"]),
+		page.waitFor(T["polymorphic-graph-view-root"]),
 
 		"The show document step opens the document beside the monitor. Both views read actuality the same way. Each reads at the level it shows. Each view spans all of actuality by index and pages a region in as a person scrolls to it. The views don't request a region twice. The document opens at the live edge with its newest events. The top glyph of its rail represents actuality's first row. Pressing the top glyph loads that region. The feature's own heading then appears on the page.",
 		"show document",
-		waitId(IDS.DOCUMENT.ROOT),
-		setAs({ what: FEATURE_HEADING, domain: "page-test-id", value: `"${FEATURE_HEADING}"` }),
-		`in ${PANES.DOCUMENT}, click ${IDS.SCROLLBAR.POS_TOP}`,
-		waitId(FEATURE_HEADING),
+		page.waitFor(T["document-view"]),
+		namedTarget(FEATURE_HEADING, T["doc-heading"](headingAnchor(SELF_TEST))),
+		`in ${PANES.DOCUMENT}, click ${T["scrollbar-pos-top"]}`,
+		page.waitFor(FEATURE_HEADING),
 
-		"A feature reads every cache value from the client cache view. The view lists each run source read so far with its extent and its cached spans. It lists the live stream by level and what the device's store caches. Each value has its own test id. The document reads actuality at log level, so the view lists the log-level run source. The press on the document's top glyph paged in the start of actuality, so that source's cached spans begin at row 0. Its extent counts the events so far.",
+		"A feature reads every cache value from the client cache view. The view lists each run source read so far with its extent and its cached spans. It lists the live stream by level and what the device's store caches. Each value is a target of its own. The document reads actuality at log level, so the view lists the log-level run source. The press on the document's top glyph paged in the start of actuality, so that source's cached spans begin at row 0. Its extent counts the events so far.",
 		"show client cache",
-		waitId(IDS.CLIENT_CACHE.ROOT),
+		page.waitFor(T["client-cache-view"]),
 		"The cache view starts with a compact status line. The reader opens the server, registry and source sections for the diagnostics below.",
 		...[CLIENT_CACHE_SECTION.server, CLIENT_CACHE_SECTION.registry, CLIENT_CACHE_SECTION.sources].flatMap(openCacheSection),
-		setAs({ what: CACHE_LOG_CACHED, domain: "page-test-id", value: `"${CACHE_LOG_CACHED}"` }),
-		setAs({ what: CACHE_LOG_EVENTS, domain: "page-test-id", value: `"${CACHE_LOG_EVENTS}"` }),
-		waitId(CACHE_LOG_CACHED),
+		namedTarget(CACHE_LOG_CACHED, T["client-cache-source"]("log-cached")),
+		namedTarget(CACHE_LOG_EVENTS, T["client-cache-source"]("log-events")),
+		page.waitFor(CACHE_LOG_CACHED),
 		`matches ${CACHE_LOG_CACHED}.text with "0..*"`,
 		`not that variable ${CACHE_LOG_EVENTS}.text is "0"`,
 
 		"The monitor's rail also spans all of actuality by index, whatever the monitor caches. Its top glyph represents actuality's first row. Pressing the top glyph loads that region. The first row then appears on the page, although the log cached only its newest page before the press. The page strip's current-time control still opens the playback controls after the reload.",
-		`in ${PANES.MONITOR}, click ${IDS.SCROLLBAR.POS_TOP}`,
-		waitId(IDS.MONITOR.FIRST_ROW),
-		click({ target: IDS.APP.TIME_OFFSET }),
-		waitId(IDS.PLAYBACK.PLAY),
+		`in ${PANES.MONITOR}, click ${T["scrollbar-pos-top"]}`,
+		page.waitFor(T["monitor-log-row-first"]),
+		click({ target: T["time-offset"] }),
+		page.waitFor(T["playback-play"]),
 		"A second press closes the popover again.",
-		click({ target: IDS.APP.TIME_OFFSET }),
+		click({ target: T["time-offset"] }),
 
 		scenario({ scenario: "A closed affordances pane stays closed through a later step and a reload" }),
 
 		"A reader closes the affordances pane. A later step runs, and the page reloads. Both leave the pane closed. The server replays its event history to every page that connects, and a view shown in that history must not reopen itself.",
-		...tapPane(IDS.TAP_ACTIONS.CLOSE, PANES.AFFORDANCES),
+		...tapPane(T["tap-action-close"], PANES.AFFORDANCES),
 		"page has settled",
-		goneId(IDS.AFFORDANCES.GOALS_LIST),
+		page.waitForGone(T["affordances-goals"]),
 		set({ what: "closed-pane-check", value: '"still closed"' }),
 		"page has settled",
-		goneId(IDS.AFFORDANCES.GOALS_LIST),
+		page.waitForGone(T["affordances-goals"]),
 		reloadPage({}),
 		"page has settled",
-		goneId(IDS.AFFORDANCES.GOALS_LIST),
+		page.waitForGone(T["affordances-goals"]),
 
 		scenario({ scenario: "Variable inspection: `show vars` should produce an entry per variable set above" }),
 
@@ -301,16 +295,16 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "Domain inspection: the Domain records hold every registered domain" }),
 
-		"Each stepper can register domains at boot through its concerns, and the declarations derive a Domain record for each. The records hold the domains this feature depends on: Note, page-test-id and the views.",
+		"Each stepper can register domains at boot through its concerns, and the declarations derive a Domain record for each. The records hold the domains this feature depends on: Note, page-concern and the views.",
 		domains.hold(q(NOTE_DOMAIN)),
-		domains.hold(q(DOMAIN_PAGE_TEST_ID)),
+		domains.hold(q(DOMAIN_PAGE_CONCERN)),
 		domains.viewOf(q(SHU_TAG.MONITOR_COLUMN), q(SHU_TAG.MONITOR_COLUMN)),
 
 		scenario({ scenario: "The graph view's layout settings open as one group" }),
 
 		"The graph view holds its options in named groups. Each group opens from its own head icon. The layout group holds every control that determines how the graph is placed. Opening it shows the orientation, the view type, the grouping and the depth together. The page doesn't split them across separate toolbars.",
-		inElement({ container: PANES.GRAPH, what: `click ${IDS.POLYMORPHIC_VIEW.SETTINGS.layout}` }),
-		inElement({ container: PANES.GRAPH, what: waitId(IDS.POLYMORPHIC_VIEW.VIEW_TYPE) }),
+		inElement({ container: PANES.GRAPH, what: `click ${LAYOUT_SETTINGS}` }),
+		inElement({ container: PANES.GRAPH, what: page.waitFor(T["polymorphic-view-type"]) }),
 
 		scenario({ scenario: "Write the standalone HTML report mid-feature" }),
 
@@ -329,16 +323,16 @@ export const features: TKirejiExport = {
 		`requests matching "${RPC_GLOB}" are "blocked"`,
 		`requests matching "${STREAM_GLOB}" are "blocked"`,
 		reloadPage({}),
-		waitId(IDS.CLIENT_CACHE.ROOT),
+		page.waitFor(T["client-cache-view"]),
 		"The cache source section remains open after reloading.",
 		...cacheSectionOpen(CLIENT_CACHE_SECTION.sources),
-		setAs({ what: CACHE_LOG_LOADED, domain: "page-test-id", value: `"${CACHE_LOG_LOADED}"` }),
-		...textIs(IDS.CLIENT_CACHE.SERVER, "has not responded to this page"),
-		...textMatches(IDS.CLIENT_CACHE.REGISTRY, "from the device*"),
-		setAs({ what: CACHE_LOG_DISCONNECTED, domain: "page-test-id", value: `"${CACHE_LOG_DISCONNECTED}"` }),
-		waitId(CACHE_LOG_DISCONNECTED),
+		namedTarget(CACHE_LOG_LOADED, T["client-cache-source"]("log-loaded")),
+		textIs(T["client-cache-server"], "has not responded to this page"),
+		textMatches(T["client-cache-registry"], "from the device*"),
+		namedTarget(CACHE_LOG_DISCONNECTED, T["client-cache-source"]("log-disconnected")),
+		page.waitFor(CACHE_LOG_DISCONNECTED),
 		`matches ${CACHE_LOG_CACHED}.text with "0..*"`,
-		waitId(IDS.MONITOR.LOG_STREAM),
+		page.waitFor(T["monitor-log-stream"]),
 
 		scenario({ scenario: "The page reads from the server again when the server responds" }),
 
@@ -346,37 +340,37 @@ export const features: TKirejiExport = {
 		`requests matching "${RPC_GLOB}" are "allowed"`,
 		`requests matching "${STREAM_GLOB}" are "allowed"`,
 		reloadPage({}),
-		waitId(IDS.CLIENT_CACHE.ROOT),
-		...textMatches(IDS.CLIENT_CACHE.SERVER, "last responded at *"),
-		...textMatches(IDS.CLIENT_CACHE.REGISTRY, "from the server*"),
-		waitId(CACHE_LOG_LOADED),
+		page.waitFor(T["client-cache-view"]),
+		textMatches(T["client-cache-server"], "last responded at *"),
+		textMatches(T["client-cache-registry"], "from the server*"),
+		page.waitFor(CACHE_LOG_LOADED),
 
 		scenario({ scenario: "A server that accepts a request without responding is reported unreachable" }),
 
 		"A refused request fails immediately. A read then falls back to the device store. A request that the server accepts without a response is harder to detect. That request doesn't fail, so a read that awaits it doesn't return a result or report an error. Every request the page awaits carries a timeout. A server that doesn't respond within the timeout is reported unreachable. The page then reads its declarations from the device store, as it does when the network drops. This deployment sets a short timeout. A short timeout suits a deployment whose storage responds quickly. The timeout is a deployment option and not a path for tests.",
 		`requests matching "${RPC_GLOB}" are "unanswered"`,
 		reloadPage({}),
-		waitId(IDS.CLIENT_CACHE.ROOT),
-		...textIs(IDS.CLIENT_CACHE.SERVER, "has not responded to this page"),
-		...textMatches(IDS.CLIENT_CACHE.REGISTRY, "from the device*"),
+		page.waitFor(T["client-cache-view"]),
+		textIs(T["client-cache-server"], "has not responded to this page"),
+		textMatches(T["client-cache-registry"], "from the device*"),
 
 		"The page sends one request for each read. A page with several views open sends many requests at once. The page doesn't send a read within the retry interval of a timed-out read. That read fails at once and reports the server unreachable. The page then falls back without running each read to the timeout. An earlier scenario blocks the requests and checks what the page then reads of actuality.",
-		waitId(IDS.MONITOR.LOG_STREAM),
+		page.waitFor(T["monitor-log-stream"]),
 
 		"The server responds again, so the page queries it again.",
 		`requests matching "${RPC_GLOB}" are "allowed"`,
 		reloadPage({}),
-		waitId(CACHE_LOG_LOADED),
+		page.waitFor(CACHE_LOG_LOADED),
 
 		scenario({ scenario: "A page without a stream reads actuality and doesn't receive events" }),
 
 		"The stream sends events. The page reads actuality from records. A page that reloads with the stream blocked reads the actuality it holds. It doesn't receive an event after that. That state matches a dropped stream connection with the server still reachable. Every other call still works. This page was offline in the scenarios above and holds all of actuality on the device. The reading holds what it read during the reload and doesn't read further. The reading reports this state. A source disconnected from the stream doesn't report itself loaded. The client cache shows it as disconnected.",
 		`requests matching "${STREAM_GLOB}" are "blocked"`,
 		reloadPage({}),
-		waitId(IDS.CLIENT_CACHE.ROOT),
-		waitId(CACHE_LOG_DISCONNECTED),
+		page.waitFor(T["client-cache-view"]),
+		page.waitFor(CACHE_LOG_DISCONNECTED),
 		"A press on the monitor rail's bottom glyph moves the monitor to actuality's newest row, so the monitor follows the newest rows.",
-		`in ${PANES.MONITOR}, click ${IDS.SCROLLBAR.POS_BOTTOM}`,
+		`in ${PANES.MONITOR}, click ${T["scrollbar-pos-bottom"]}`,
 
 		"Actuality keeps recording while the page doesn't receive its events. The steps below write the records that the reading reads after the stream returns. The feature doesn't check the values these steps set. It depends only on the record each step writes.",
 		set({ what: "unheard-1", value: '"recorded while the page was not listening"' }),
@@ -393,7 +387,7 @@ export const features: TKirejiExport = {
 
 		"The feature allows the stream. It doesn't reload the page or click it. The page reads again when the stream reconnects. The reading's state is behind from that moment until a read that began after it finishes. Its state is loaded after that read. The page uses one path to follow the stream and to catch up. The feature waits for the loaded state. It doesn't wait for a length of time, because the page reconnects and reads on its own schedule. The reading then holds what actuality recorded while the page didn't read the stream.",
 		`requests matching "${STREAM_GLOB}" are "allowed"`,
-		waitId(CACHE_LOG_LOADED),
+		page.waitFor(CACHE_LOG_LOADED),
 		"The monitor then shows the row of the first and of the last step that ran while the page didn't receive events, each by its step's text.",
 		`wait for firstUnheard`,
 		`wait for lastUnheard`,
@@ -402,10 +396,10 @@ export const features: TKirejiExport = {
 
 		"An address that names views holds a person's own arrangement. Two addresses can therefore show different views of one actuality. An address that doesn't name a view doesn't hold an arrangement. The page then reads actuality's records and shows the views that actuality's steps showed. Actuality doesn't replay events to the page. The page reads actuality's records as it reads everything else. The page's address then names every view that a step of actuality showed, in the order the site declares them. Those views include the monitor, the graph, the document, the client cache and the affordances panel. Only the records state which views those are. An address that names them was built from the records.",
 		gotoPage({ name: `"${host}/haibun"` }),
-		waitId(IDS.MONITOR.LOG_STREAM),
-		waitId(IDS.DOCUMENT.ROOT),
-		waitId(IDS.CLIENT_CACHE.ROOT),
-		waitId(CACHE_LOG_CACHED),
+		page.waitFor(T["monitor-log-stream"]),
+		page.waitFor(T["document-view"]),
+		page.waitFor(T["client-cache-view"]),
+		page.waitFor(CACHE_LOG_CACHED),
 		`matches BrowserPage:0.uri with "*col=${SHU_TAG.MONITOR_COLUMN}*"`,
 		`matches BrowserPage:0.uri with "*col=${SHU_TAG.POLYMORPHIC_GRAPH_VIEW}*"`,
 		`matches BrowserPage:0.uri with "*col=${SHU_TAG.DOCUMENT_COLUMN}*"`,
@@ -417,27 +411,26 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "The views on offer are read from what the deployment declares" }),
 
-		"A domain that declares a UI component is a view. The views picker lists the views a person can open from the declarations the page holds, not from a separate list, and shows one row for each view, described by its domain. Each row's test id names the view that the row opens. The page loads its address afresh, which names the picker as its column. This scenario doesn't press a row.",
+		"A domain that declares a UI component is a view. The views picker lists the views a person can open from the declarations the page holds, not from a separate list, and shows one row for each view, described by its domain. Each row is keyed by the view that the row opens. The page loads its address afresh, which names the picker as its column. This scenario doesn't press a row.",
 		gotoPage({ name: `"${host}/haibun?#?col=${SHU_TAG.VIEWS_PICKER}"` }),
-		setAs({ what: VIEWS_PICKER, domain: "page-test-id", value: `"${VIEWS_PICKER}"` }),
-		setAs({ what: VIEWS_PICKER_MONITOR, domain: "page-test-id", value: `"${VIEWS_PICKER_MONITOR}"` }),
-		waitId(VIEWS_PICKER),
-		waitId(VIEWS_PICKER_MONITOR),
+		namedTarget(VIEWS_PICKER_MONITOR, T["views-picker-row"](SHU_TAG.MONITOR_COLUMN)),
+		page.waitFor(T["views-picker"]),
+		page.waitFor(VIEWS_PICKER_MONITOR),
 
-		"Each row's test id matches one element of this page. The document records what a step showed and doesn't mount the view. The document therefore doesn't hold a second copy of a row. The views picker's unit tests state what pressing a row does.",
+		"Each row's key matches one element of this page. The document records what a step showed and doesn't mount the view. The document therefore doesn't hold a second copy of a row. The views picker's unit tests state what pressing a row does.",
 
 		scenario({ scenario: "The keyboard moves within a column, opens a record, and closes the newest column" }),
 
 		"A column's title is its keyboard stop. Down from the title moves to the column's first record, and Enter opens that record in a column of its own, whose title takes the focus. Escape closes the newest column, and the column that opened it takes the focus again (review A3). Opening a record from the index closes the columns after it, as a press on its row does, so this scenario comes last and loads the page afresh.",
 		gotoPage({ name: `"${host}/haibun"` }),
 		...chooseGraphLabel(NOTE_LABEL),
-		waitId(IDS.QUERY.FIRST_ROW),
-		inElement({ container: PANES.QUERY, what: `click ${IDS.COLUMN_PANE.LABEL}` }),
+		page.waitFor(T["query-row-first"]),
+		inElement({ container: PANES.QUERY, what: `click ${T["pane-label"]}` }),
 		`press ${q("ArrowDown")}`,
 		`press ${q("Enter")}`,
 		page.waitFor(q(ENTITY_CONCERN)),
 		`press ${q("Escape")}`,
 		page.waitForGone(q(ENTITY_CONCERN)),
-		inElement({ container: PANES.QUERY, what: `variable ${IDS.COLUMN_PANE.LABEL}.focused is "true"` }),
+		inElement({ container: PANES.QUERY, what: `variable ${readTerm(T["pane-label"])}.focused is "true"` }),
 	],
 };

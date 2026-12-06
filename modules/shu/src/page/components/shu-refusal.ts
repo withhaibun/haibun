@@ -6,11 +6,11 @@
  * replaces what the page refused. The page
  * performs a reload and opens its authority through its remedies.
  */
+import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
 import { verdictStatusTpl } from "./verdict-status.js";
 import { html, css, nothing, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import { PAGE_KEY_CONTROL_LABEL, SHU_TAG } from "../../domains/elements.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { OPEN_ADDRESS, READ_AGAIN, type TPageRefusal, type TPageRemedy } from "../domains/refusal.js";
 import { OPEN_DECLARATION, PROVE_KEY, REMEDY, remedySaid, type TStatementRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
@@ -32,8 +32,8 @@ const RELOAD_SAID = { client: "Reload the page", actuality: "Read actuality agai
  *  holder delegates to that key, which resolves a refusal of a call that doesn't prove a key, or one that lacks an action. */
 // U-DECISION: the authority is a panel of the page strip rather than an addressed pane, so its control is a button that opens
 // the panel, and every refusal and holder statement that names the page's key reuses this one control.
-export const pageKeyControl = (testId: string | typeof nothing): TemplateResult =>
-	html`<button type="button" data-testid=${testId} @click=${openAuthority}>${PAGE_KEY_CONTROL_LABEL}</button>`;
+export const pageKeyControl = (concern?: TPageConcern): TemplateResult =>
+	html`<button type="button" data-concern=${concern?.concern ?? nothing} data-concern-key=${concern?.key ?? nothing} @click=${openAuthority}>${PAGE_KEY_CONTROL_LABEL}</button>`;
 
 export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 	/** A refusal is part of the view that shows it, so it doesn't contribute to a conversation's context on its own. */
@@ -70,25 +70,26 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 	// renders, as the page's own addresses are a remedy of their own. A reference kind would add a target that `<shu-ref>` opens in a
 	// pane, where a source link opens a file or a repository's page outside the page.
 	private remedyControl(remedy: TPageRemedy): TemplateResult {
-		const id = SHU_TEST_IDS.REFUSAL.REMEDY;
-		if (remedy.do === OPEN_ADDRESS) return html`${remedy.addresses.map(({ label, href, testid }) => html`<a href=${href} data-testid=${testid}>${label}</a>`)}`;
-		if (remedy.do === "sign-in") return html`<a href=${remedy.at} data-testid=${id}>Sign in</a>`;
-		if (remedy.do === "reload") return html`<button type="button" data-testid=${id} @click=${() => reloadFor(remedy.what)}>${RELOAD_SAID[remedy.what]}</button>`;
+		const concern = pageConcern("refusal-remedy");
+		if (remedy.do === OPEN_ADDRESS)
+			return html`${remedy.addresses.map(({ label, href, concern }) => html`<a href=${href} data-concern=${concern.concern} data-concern-key=${concern.key ?? nothing}>${label}</a>`)}`;
+		if (remedy.do === "sign-in") return html`<a href=${remedy.at} data-concern=${concern.concern}>Sign in</a>`;
+		if (remedy.do === "reload") return html`<button type="button" data-concern=${concern.concern} @click=${() => reloadFor(remedy.what)}>${RELOAD_SAID[remedy.what]}</button>`;
 		if (remedy.do === READ_AGAIN.do) {
 			const readAgain = this.readAgain;
 			if (readAgain === undefined) throw new Error("<shu-refusal> offers a read again, and isn't given the read");
-			return html`<button type="button" data-testid=${id} @click=${() => readAgain()}>Read again</button>`;
+			return html`<button type="button" data-concern=${concern.concern} @click=${() => readAgain()}>Read again</button>`;
 		}
-		if (remedy.do === "request") return refTpl({ kind: "action", target: { action: ActionSchema.parse(remedy.action) } }, `Request ${remedy.action}`, id);
-		if (remedy.do === PROVE_KEY.do) return pageKeyControl(id);
-		if (remedy.do === OPEN_DECLARATION) return sourceRef(remedy.source, id);
-		if (remedy.do === REMEDY.call) return refTpl({ kind: "step", target: { method: StepMethodSchema.parse(remedy.step) } }, `Call ${remedy.step}`, id);
+		if (remedy.do === "request") return refTpl({ kind: "action", target: { action: ActionSchema.parse(remedy.action) } }, `Request ${remedy.action}`, concern);
+		if (remedy.do === PROVE_KEY.do) return pageKeyControl(concern);
+		if (remedy.do === OPEN_DECLARATION) return sourceRef(remedy.source, concern);
+		if (remedy.do === REMEDY.call) return refTpl({ kind: "step", target: { method: StepMethodSchema.parse(remedy.step) } }, `Call ${remedy.step}`, concern);
 		// U-DECISION: an edit remedy names the input field the person corrects, which the form that sent the call holds, so the
 		// refusal states the field rather than a control of its own.
-		if (remedy.do === REMEDY.edit) return html`<span data-testid=${id}>Correct ${remedy.field}</span>`;
+		if (remedy.do === REMEDY.edit) return html`<span data-concern=${concern.concern}>Correct ${remedy.field}</span>`;
 		const ref = refOf(remedy.ref.kind, remedy.ref.target);
 		if (ref === undefined) throw new Error(`<shu-refusal> opens a reference of the kind ${remedy.ref.kind}, which doesn't name its target`);
-		return refTpl(ref, `Open ${refLabel(ref)}`, id);
+		return refTpl(ref, `Open ${refLabel(ref)}`, concern);
 	}
 
 	/** The remedy and the statement that refused the call, in words, which a reader opens on demand. A read again and the page's
@@ -106,15 +107,15 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 
 	/** The status of the statement that refused the call, as its word and its mark, described by the statement's sentence. */
 	private statusTpl({ statement, verdict }: TStatementRefusal): TemplateResult {
-		return verdictStatusTpl(SHU_TEST_IDS.REFUSAL.STATUS, statement, verdict);
+		return verdictStatusTpl(pageConcern("refusal-status"), statement, verdict);
 	}
 
 	render(): TemplateResult {
 		const { refusal } = this;
 		if (refusal === undefined) throw new Error("<shu-refusal> renders before it is given a refusal");
-		return html`<div class="refusal" data-testid=${SHU_TEST_IDS.REFUSAL.ROOT}>
+		return html`<div class="refusal">
 			${refusal.statement === undefined ? nothing : this.statusTpl(refusal.statement)}
-			<span data-testid=${SHU_TEST_IDS.REFUSAL.CAUSE} data-copy=${refusal.error}>${this.#said.holds(refusal.error)}</span>
+			<span data-concern=${SHU_CONCERNS["refusal-cause"]} data-copy=${refusal.error}>${this.#said.holds(refusal.error)}</span>
 			${refusal.remedy === undefined ? nothing : this.remedyControl(refusal.remedy)}
 			${refusal.step === undefined ? nothing : whyTpl(refusal.step)}
 			${this.detailTpl(refusal)}

@@ -2,7 +2,6 @@
 // The filter's two host modes: the main graph's legend: its groups of chips (types, properties) plus the instance-data
 // controls: and a schema-scoped host (data-schema-only, the class browser) carrying only the Class + Property chips
 // with an independent persistence scope. Chips are rendered by <shu-chip-group>, so a chip is one shadow deeper.
-import { SHU_TEST_IDS } from "../../../domains/test-ids.js";
 import { CLASS_LABEL, PROPERTY_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import { describe, it, expect, beforeEach } from "vitest";
@@ -14,6 +13,8 @@ import { declareSpec } from "../../../test/catalog-fixture.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import "./shu-chip-group.js";
 import { COUNT_CEILING, statedTotal } from "@haibun/core/lib/domains/hypermedia.js";
+import { SHU_TARGETS } from "../../../domains/concern-targets.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 const cluster = (type: string): TCluster => ({ type, totalCount: 2, sampledCount: 2, omittedCount: 0, sampledSubjects: [`${type}-1`, `${type}-2`], displayLabels: {} });
 
@@ -64,13 +65,13 @@ describe("shu-graph-filter host modes", () => {
 		expect(chipsOf(el, "types")).toContain("Email");
 		// The schema terms are not type chips: they reveal through the one classes & predicates toggle.
 		expect(chipsOf(el, "types")).not.toContain(CLASS_LABEL);
-		expect(el.shadowRoot?.querySelector(`[data-testid='${SHU_TEST_IDS.GRAPH_FILTER.SCHEMA}']`)).not.toBeNull();
+		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["graph-filter-schema"]))).not.toBeNull();
 		// A property chip stands for the edges of one predicate: the typed references in the data.
 		expect(chipsOf(el, "properties")).toEqual(["inReplyTo", "references"]);
 		const email = chipLabels(el, "types").find((chip) => chip.querySelector("input")?.getAttribute("aria-label") === "Email");
 		expect(email?.textContent?.replace(/\s+/g, " ").trim(), "a chip shows its count beside the name its box is named by").toBe("Email (2)");
-		expect(el.shadowRoot?.querySelector(`[data-testid='${SHU_TEST_IDS.GRAPH_FILTER.LIMIT_VALUE}']`)).not.toBeNull();
-		expect(el.shadowRoot?.querySelector(`[data-testid='${SHU_TEST_IDS.GRAPH_FILTER.SOLO}']`)).not.toBeNull();
+		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["graph-filter-limit-value"]))).not.toBeNull();
+		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["graph-filter-solo"]))).not.toBeNull();
 	});
 
 	it("un-ticking a property reports its predicate as hidden, so a host drops those edges", async () => {
@@ -95,7 +96,7 @@ describe("shu-graph-filter host modes", () => {
 			return box as HTMLInputElement;
 		};
 		expect(emailBox().checked).toBe(true); // shown to begin with: the case that broke
-		const solo = el.shadowRoot?.querySelector(`[data-testid='${SHU_TEST_IDS.GRAPH_FILTER.SOLO}']`) as HTMLButtonElement | null;
+		const solo = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["graph-filter-solo"])) as HTMLButtonElement | null;
 		if (!solo) throw new Error("the filter doesn't render a solo tool to select");
 		solo.click();
 		await flush();
@@ -111,7 +112,7 @@ describe("shu-graph-filter host modes", () => {
 		el.addEventListener(SHU_EVENT.GRAPH_FILTER_CHANGE, ((e: CustomEvent) => {
 			detail = e.detail;
 		}) as EventListener);
-		const solo = el.shadowRoot?.querySelector(`[data-testid='${SHU_TEST_IDS.GRAPH_FILTER.SOLO}']`) as HTMLButtonElement | null;
+		const solo = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["graph-filter-solo"])) as HTMLButtonElement | null;
 		if (!solo) throw new Error("the filter doesn't render a solo tool to select");
 		solo.click();
 		await flush();
@@ -128,8 +129,8 @@ describe("shu-graph-filter host modes", () => {
 	it("a schema-only host offers ONLY the Class + Property chips and doesn't offer instance-data controls", async () => {
 		const el = await mount(true);
 		expect(chipsOf(el).sort()).toEqual([CLASS_LABEL, PROPERTY_LABEL]);
-		expect(el.shadowRoot?.querySelector(`[data-testid='${SHU_TEST_IDS.GRAPH_FILTER.LIMIT_VALUE}']`)).toBeNull();
-		expect(el.shadowRoot?.querySelector(`[data-testid='${SHU_TEST_IDS.GRAPH_FILTER.SOLO}']`)).toBeNull();
+		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["graph-filter-limit-value"]))).toBeNull();
+		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["graph-filter-solo"]))).toBeNull();
 	});
 
 	it("persists under the graph scope its host provides, restored at its first connection, and under the main graph's without a provider", async () => {
@@ -168,14 +169,14 @@ describe("a type chip's count", () => {
 		el.addEventListener(SHU_EVENT.GRAPH_FILTER_CHANGE, ((e: CustomEvent) => {
 			detail = e.detail;
 		}) as EventListener);
-		const recency = el.shadowRoot?.querySelector(`[data-testid='${SHU_TEST_IDS.GRAPH_FILTER.RECENCY}']`) as HTMLSelectElement;
+		const recency = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["graph-filter-recency"])) as HTMLSelectElement;
 		expect(recency).not.toBeNull();
-		expect(el.shadowRoot?.querySelector(`[data-testid='${SHU_TEST_IDS.GRAPH_FILTER.RECENCY_SCOPE}']`)).toBeNull();
+		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["graph-filter-recency-scope"]))).toBeNull();
 		recency.value = "last:20";
 		recency.dispatchEvent(new Event("change"));
 		await flush();
 		expect(detail?.recency).toEqual({ preset: "last:20", scope: "both" });
-		const scope = el.shadowRoot?.querySelector(`[data-testid='${SHU_TEST_IDS.GRAPH_FILTER.RECENCY_SCOPE}']`) as HTMLSelectElement;
+		const scope = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["graph-filter-recency-scope"])) as HTMLSelectElement;
 		expect(scope).not.toBeNull();
 		scope.value = "reads";
 		scope.dispatchEvent(new Event("change"));

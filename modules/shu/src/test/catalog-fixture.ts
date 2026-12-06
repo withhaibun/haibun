@@ -70,7 +70,7 @@ export function catalogOf(spec: TCatalogSpec): TConcernCatalog {
 			incomingTallies: [],
 		};
 	}
-	return { persisted, references: {} };
+	return { persisted, references: {}, targets: {} };
 }
 
 /** Declares `concerns` and `domains` as the page's step registry, read from the site, with the steps the registry holds. */

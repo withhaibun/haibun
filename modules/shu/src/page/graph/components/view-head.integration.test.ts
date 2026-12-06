@@ -46,14 +46,17 @@ async function show(quads: TQuadFed[], clusters: TCluster[], stated: string): Pr
 	await mounted.page.waitForFunction(({ view, text }) => document.querySelector(`${view} #polymorphic-counts`)?.textContent?.includes(text), { view: VIEW, text: stated });
 }
 
-/** Where each control of the head is, by its test id, and where the graph below the head starts. */
+/** Where each control of the head is, by its page target, and where the graph below the head starts. */
 const placed = (): Promise<Record<string, string>> =>
 	mounted.page.evaluate((view) => {
 		const at = (el: Element): string => {
 			const r = el.getBoundingClientRect();
 			return `${r.x},${r.y} ${r.width}x${r.height}`;
 		};
-		const controls = [...document.querySelectorAll(`${view} .view-controls [data-testid]`)].map((el) => [el.getAttribute("data-testid"), at(el)]);
+		const controls = [...document.querySelectorAll<HTMLElement>(`${view} .view-controls [data-concern]`)].map((el) => [
+			`${el.dataset.concern} ${el.dataset.concernKey ?? ""}`,
+			at(el),
+		]);
 		const graph = document.querySelector(`${view} .graph-area`);
 		if (graph === null) throw new Error(`${view} doesn't render its graph area`);
 		return Object.fromEntries([...controls, ["graph", at(graph)]]);
@@ -87,7 +90,7 @@ test("names each control of the head by its operation and states whether each se
 	const named = await mounted.page.evaluate(
 		(view) =>
 			[...document.querySelectorAll<HTMLButtonElement>(`${view} .view-head button`)].map((b) => ({
-				id: b.dataset.testid,
+				concern: b.dataset.concern,
 				name: b.getAttribute("aria-label"),
 				expanded: b.getAttribute("aria-expanded"),
 			})),

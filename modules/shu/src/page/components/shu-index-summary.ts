@@ -15,7 +15,6 @@ import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js
 import { shuBaseStyles } from "./styles.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { viewQuery } from "../controllers/view-query-controller.js";
 import { getConcernCatalog, getSelectValues, hasCatalog, hasSelectValues } from "../controllers/catalog-controller.js";
 import { CountedSchema, statedRecords, type TCounted } from "@haibun/core/lib/domains/hypermedia.js";
@@ -24,6 +23,7 @@ import { resolveLayout } from "../derivations/index-layout.js";
 import { indexOrder, orderText, subSearchesOf } from "../derivations/index-query.js";
 import type { TAccessScope } from "../derivations/access.js";
 import type { TViewQuery } from "../domains/view-query.js";
+import { pageConcern, type TPageConcern } from "../../domains/concern-targets.js";
 
 /** What the strip shows the column is. The index pane doesn't carry a label, and an open index doesn't show a header, so the strip
  *  would otherwise be the only column that does not show what it is. */
@@ -32,26 +32,30 @@ const INDEX_NAME = "Index";
 /** The fields whose sub-searches the page holds values of, for the type `label`. */
 export const subSearchFields = (label: string): string[] => (hasSelectValues(label) ? Object.keys(getSelectValues(label)) : []);
 
-/** The test id of the Index settings' control of the sub-search over `field`. */
-export const subSearchTestId = (field: string): string => `${SHU_TEST_IDS.APP.SUB_SEARCH}-${field}`;
+/** The key of a part of the summary that the setting whose control states `setting` changes: the control's local name, and its key
+ *  after a hyphen where its target is keyed. */
+export const summaryPartKey = ({ concern, key }: TPageConcern): string => {
+	const local = concern.slice(concern.indexOf(":") + 1);
+	return key === undefined ? local : `${local}-${key}`;
+};
 
 /** What the index found, which the summary states after the search: the count, and the access of the records the index holds. */
 export type TIndexFound = { total: TCounted; access?: TAccessScope };
 
 /** Returns the parts of the summary of `query`: the type as a link to it, each sub-search, the text, the written expression, the order
- *  and a read scope other than every level. `control` renders a part that a setting changes, with the test id of the setting's own
+ *  and a read scope other than every level. `control` renders a part that a setting changes, with the page target of the setting's own
  *  control, so it opens that control. */
-export function summaryParts(query: TViewQuery, control: (text: string, setting: string) => TemplateResult | string): Array<TemplateResult | string> {
+export function summaryParts(query: TViewQuery, control: (text: string, setting: TPageConcern) => TemplateResult | string): Array<TemplateResult | string> {
 	const label = query.label;
 	const concern = label !== null && hasCatalog() ? getConcernCatalog().persisted[label] : undefined;
 	const { selected, written } = subSearchesOf(query.x, label === null ? [] : subSearchFields(label));
 	const layout = resolveLayout(query.layout, concern);
 	return [
 		...(label === null ? [] : [typeRef(label)]),
-		...Object.entries(selected).map(([field, value]) => control(`${field}: ${value}`, subSearchTestId(field))),
+		...Object.entries(selected).map(([field, value]) => control(`${field}: ${value}`, pageConcern("sub-search", field))),
 		...(query.q === null ? [] : [`"${query.q}"`]),
-		...(written === undefined ? [] : [control(written, SHU_TEST_IDS.APP.EXPRESSION)]),
-		...(concern === undefined || !layout.ok ? [] : [control(orderText(indexOrder(query, concern, layout.layout)), SHU_TEST_IDS.QUERY.SORT)]),
+		...(written === undefined ? [] : [control(written, pageConcern("expression"))]),
+		...(concern === undefined || !layout.ok ? [] : [control(orderText(indexOrder(query, concern, layout.layout)), pageConcern("query-sort"))]),
 		...(query.access === AccessQuery.all ? [] : [query.access]),
 	];
 }
@@ -102,7 +106,7 @@ export class ShuIndexSummary extends ShuElement<typeof EmptyStateSchema> {
 		// Which column, then which search, then how many it found, in that order, so the strip states what it is
 		// before it states what is in it, and still shows what it is before any search has been made.
 		const parts = [INDEX_NAME, ...summaryParts(viewQuery.current, (text) => text)];
-		return html`<span data-testid=${SHU_TEST_IDS.INDEX_SUMMARY.ROOT}
+		return html`<span
 			>${joinedParts(parts)}${this.found === null ? nothing : html` · ${countRef(statedRecords(this.found), viewQuery.hashWith({ offset: 0 }))}`}</span
 		>`;
 	}

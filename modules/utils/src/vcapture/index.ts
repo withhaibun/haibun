@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { parseVCaptureArgs, runContainer } from "./adapters/vcapture.js";
+import { parseVCaptureArgs, HELP_EXIT, runContainer } from "./adapters/vcapture.js";
 
 process.on("unhandledRejection", (err: unknown) => {
 	console.error("cli Unhandled Rejection:", err);
@@ -16,8 +16,8 @@ const { testToRun, includeDirs, captureOptions } = parseVCaptureArgs(args, print
 
 runContainer(testToRun, includeDirs, captureOptions);
 
-function printHelp(exitCode = 1): never {
-	console[exitCode === 1 ? "error" : "info"](
+function printHelp(exitCode: number): never {
+	console[exitCode === HELP_EXIT.refused ? "error" : "info"](
 		`Usage: ${process.argv[1]} [--feature-filter] [--cli-env=<name=value,...>] [--pass-env=<VAR=FOO>] [--pass-env ...] [--recreate[=boolean]] [--tts[=boolean]] [--no-capture] [--help] [--res=WxH] script features files ...`,
 	);
 	process.exit(exitCode);

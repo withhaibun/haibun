@@ -25,7 +25,6 @@ import { ShuAsk, NEW_CONVERSATION } from "./shu-ask.js";
 import { CONVERSATION_OPENING, TURN_IN_FLIGHT } from "../domains/conversation.js";
 import { CLOSED_CONVERSATION, STOPPED_BY_THE_READER, askDraft, conversationState, dispatchConversationEvent, openConversation } from "../controllers/conversation-controller.js";
 import { CONVERSATION_PARAM, SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
-import { SHU_TEST_IDS } from "../../../domains/test-ids.js";
 import { pagePreferences, embeddedPageView } from "../../root.js";
 import { HASH_WRITE, hashParam, mergeHashParams } from "../../controllers/hash-controller.js";
 import { INITIAL_SUBJECT } from "../../machines/current-subject.js";
@@ -35,6 +34,8 @@ import { SCOPE, entryOf } from "../../domains/current-subject.js";
 import { EMBEDDED_PAGE_TYPE } from "../../../domains/embedding.js";
 import { activePane } from "../../controllers/page-cell-controller.js";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
+import { SHU_TARGETS } from "../../../domains/concern-targets.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 /** The pane the reader is on, the view it holds, and what a turn is sent of the page: that view's statement, then the
  *  columns open in the workspace. */
@@ -725,7 +726,7 @@ describe("the transcript of a conversation that branches", () => {
 	const otherBranchOn = (history: HTMLElement, turn: string) =>
 		answers(history)
 			.find((el) => el.message.turn === question(turn))
-			?.querySelector(`[data-testid="${SHU_TEST_IDS.APP.CHAT_OTHER_BRANCH}"]`) as HTMLElement | null;
+			?.querySelector(targetSelector(SHU_TARGETS["chat-other-branch"])) as HTMLElement | null;
 
 	async function onTheBranchedSession(): Promise<{ pane: Driven; history: HTMLElement }> {
 		sessionTurns = BRANCHED;
@@ -790,7 +791,7 @@ describe("a question from the history sent again", () => {
 		const { pane } = await aPage();
 		await pane.fork({ prompt: "what is this", patterns: EMAIL.bundle.patterns, inReplyTo: RESTORED, send: false });
 		expect(chatInput(pane).value).toBe("what is this");
-		const forking = inside<HTMLElement>(pane.shadowRoot, '[data-testid$="chat-forking"]');
+		const forking = inside<HTMLElement>(pane.shadowRoot, targetSelector(SHU_TARGETS["chat-forking"]));
 		expect(forking.parentElement?.classList.contains("input-line"), "it states on one line beside the draft that Send starts a branch").toBe(true);
 		expect(forking.textContent).toContain("Send starts a branch");
 		expect(pane.shadowRoot?.activeElement, "the draft takes the focus").toBe(chatInput(pane));
@@ -802,7 +803,7 @@ describe("a question from the history sent again", () => {
 		elsewhere();
 		const { pane } = await aPage();
 		await pane.fork({ prompt: "what is this", patterns: EMAIL.bundle.patterns, inReplyTo: RESTORED, send: false });
-		inside<HTMLButtonElement>(pane.shadowRoot, '[data-testid$="chat-forking"] button').click();
+		inside<HTMLButtonElement>(pane.shadowRoot, `${targetSelector(SHU_TARGETS["chat-forking"])} button`).click();
 		await pane.updateComplete;
 		await submit(pane, "a new question");
 		expect(sent.at(-1)).toMatchObject({ inReplyTo: question("0.1.4"), patterns: OTHER.bundle.patterns });

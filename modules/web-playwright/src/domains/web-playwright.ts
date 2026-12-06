@@ -41,7 +41,7 @@ import {
 	RelayAttachmentSchema,
 } from "./relay.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
-import { isConcernCurie, type TPropertyOperator } from "@haibun/core/lib/domains/domain-definition.js";
+import { writtenTargetOf, type TPropertyOperator } from "@haibun/core/lib/domains/domain-definition.js";
 
 /** Every tab open in the attached browser, as a counted list. */
 const BrowserTabsListSchema = BrowserTabsSchema.extend(CountedFields);
@@ -52,7 +52,6 @@ const RelayAttachmentListSchema = RelayAttachmentSchema.extend(CountedFields);
 export const VISITED_PAGE_LABEL = "VisitedPage";
 
 export const DOMAIN_PAGE_LOCATOR = "page-locator";
-export const DOMAIN_PAGE_TEST_ID = "page-test-id";
 export const DOMAIN_PAGE_LABEL = "page-label";
 export const DOMAIN_PAGE_PLACEHOLDER = "page-placeholder";
 export const DOMAIN_PAGE_ROLE = "page-role";
@@ -61,7 +60,9 @@ export const DOMAIN_PAGE_TITLE = "page-title";
 const DOMAIN_PAGE_ALT_TEXT = "page-alt-text";
 /** Text a page shows, located by `getByText` with an exact match. */
 export const DOMAIN_PAGE_TEXT = "page-text";
-/** An element by the concern its custom element's name states, as a CURIE: `shu:actions-bar` is the element `shu-actions-bar`. */
+/** An element by the concern its page states as `data-concern`: a CURIE, which a custom element's name states (`shu:actions-bar` is the
+ *  element `shu-actions-bar`) or a stepper declares as a page target, followed by its key where the target is keyed
+ *  (`shu:graph-node "a@test.com"`). */
 export const DOMAIN_PAGE_CONCERN = "page-concern";
 /** The ways a step locates an element on a page, in the order a union of locator domains selects one. Each row holds the
  *  locator domain whose values it locates, the way a click by way names it, the Playwright method that locates it, whether a
@@ -71,15 +72,16 @@ export const DOMAIN_PAGE_CONCERN = "page-concern";
  *  selector doesn't name a way, and the row of a reference an accessibility snapshot names doesn't name a domain. */
 /** The Playwright method that locates by a selector: a CSS or Playwright selector, a concern's attribute, or a snapshot's reference. */
 const LOCATOR_METHOD = "locator";
+/** The method of a concern's row: its target is read against the catalog's page targets, and located by its attributes. */
+export const CONCERN_METHOD = "concern";
 export const PAGE_LOCATORS = [
 	{ domain: DOMAIN_PAGE_TEXT, way: "text", method: "getByText", exact: true, exactly: false, matching: false, prefix: "", suffix: "" },
-	{ domain: DOMAIN_PAGE_TEST_ID, way: "test id", method: "getByTestId", exact: false, exactly: false, matching: true, prefix: "", suffix: "" },
 	{ domain: DOMAIN_PAGE_LABEL, way: "label", method: "getByLabel", exact: false, exactly: true, matching: true, prefix: "", suffix: "" },
 	{ domain: DOMAIN_PAGE_PLACEHOLDER, way: "placeholder", method: "getByPlaceholder", exact: false, exactly: true, matching: true, prefix: "", suffix: "" },
 	{ domain: DOMAIN_PAGE_ROLE, way: "role", method: "getByRole", exact: false, exactly: true, matching: true, prefix: "", suffix: "" },
 	{ domain: DOMAIN_PAGE_TITLE, way: "title", method: "getByTitle", exact: false, exactly: true, matching: true, prefix: "", suffix: "" },
 	{ domain: DOMAIN_PAGE_ALT_TEXT, way: "alt text", method: "getByAltText", exact: false, exactly: true, matching: true, prefix: "", suffix: "" },
-	{ domain: DOMAIN_PAGE_CONCERN, way: "concern", method: LOCATOR_METHOD, exact: false, exactly: false, matching: false, prefix: '[data-concern="', suffix: '"]' },
+	{ domain: DOMAIN_PAGE_CONCERN, way: "concern", method: CONCERN_METHOD, exact: false, exactly: false, matching: true, prefix: "", suffix: "" },
 	{ domain: DOMAIN_PAGE_LOCATOR, way: undefined, method: LOCATOR_METHOD, exact: false, exactly: false, matching: false, prefix: "", suffix: "" },
 	{ domain: undefined, way: "reference", method: LOCATOR_METHOD, exact: false, exactly: false, matching: false, prefix: "aria-ref=", suffix: "" },
 ] as const;
@@ -98,9 +100,17 @@ export function locateRow(domain: string): TDomainLocator {
 	if (found === undefined) throw new Error(`web-playwright doesn't locate values of ${domain}: the rows of PAGE_LOCATORS don't name its domain`);
 	return found;
 }
-/** The row of `PAGE_LOCATORS` a literal target locates by: a concern's CURIE (`shu:actions-bar`) names the element of that
- *  concern, and any other literal is text the page shows. */
-export const literalLocatorRow = (value: string): TDomainLocator => locateRow(isConcernCurie(value) ? DOMAIN_PAGE_CONCERN : DOMAIN_PAGE_TEXT);
+/** Whether a term a line writes is a concern's target: a CURIE (`shu:actions-bar`), and its key where it states one, after the
+ *  position it opens with and `matching` where it states them. */
+const isWrittenTarget = (term: string): boolean => {
+	const ordinal = [TARGET_ORDINAL.first, TARGET_ORDINAL.last].find((stated) => term.startsWith(stated));
+	const nth = NTH_OF.exec(term);
+	const rest = term.slice(ordinal !== undefined ? ordinal.length : nth !== null ? nth[0].length : 0);
+	return writtenTargetOf(rest.startsWith(TARGET_MATCHING) ? rest.slice(TARGET_MATCHING.length) : rest) !== undefined;
+};
+/** The row of `PAGE_LOCATORS` a literal target locates by: a concern's target (`shu:actions-bar`, `shu:graph-node "a@test.com"`)
+ *  names the element of that concern, and any other literal is text the page shows. */
+export const literalLocatorRow = (value: string): TDomainLocator => locateRow(isWrittenTarget(value) ? DOMAIN_PAGE_CONCERN : DOMAIN_PAGE_TEXT);
 /** The ways to find what a click presses, each a way to read the page. */
 export const WAY_LOCATORS = PAGE_LOCATORS.filter(isWayLocator);
 /** An element on a page, identified by a value of any locator domain. A literal is page text. */
@@ -394,22 +404,20 @@ export const NTH_OF = new RegExp(`^(\\d+)${ORDINAL_OF}`);
 /** What a page target states before a name or a text, as `checkbox named exactly Note`, to match the element's whole name or
  *  text, case and all, in place of words it holds. The ways whose rows of `PAGE_LOCATORS` state `exactly` take it. */
 export const TARGET_EXACTLY = "exactly ";
-/** What a page target states before a name, a text or a test id, as `matching pane-*a@test.com*`, to match it by a glob with
+/** What a page target states before a name, a text or a concern's keyed target, as `matching shu:column-pane "*a@test.com*"`, to match it by a glob with
  *  `*` wildcards, as haibun's `matches` reads one. The ways whose rows of `PAGE_LOCATORS` state `matching` take it. */
 export const TARGET_MATCHING = "matching ";
 /** A role target's value: the element of `role` whose accessible name holds `name`, or is it whole where `exactly` holds, at
  *  `position` among those found where one is stated (a `TARGET_ORDINAL`, or `<n>${ORDINAL_OF}`). */
 export const roleTarget = (role: string, name: string, how?: { exactly?: true; position?: string }): string =>
 	`${how?.position === undefined ? "" : how.position}${role}${ROLE_NAMED}${how?.exactly ? TARGET_EXACTLY : ""}${name}`;
-/** Returns a page target named in place as a typed CURIE, `page-test-id:"graph-a11y"`: the locator domain `domain` and its value
+/** Returns a page target named in place as a typed CURIE, `page-concern:"shu:graph-a11y"`: the locator domain `domain` and its value
  *  `value`, which a statement reads as `variable <target>.count` without a variable that holds it. Each `{name}` in the value takes
  *  the value of its placeholder, as a variable's name does. Throws where the value holds a double quote, which ends a CURIE's id. */
 export function targetInPlace(domain: TDomainLocator["domain"], value: string): string {
 	if (value.includes('"')) throw new Error(`the page target ${value} holds a double quote, which ends its CURIE's id; write its quotes as single quotes`);
 	return curieOf({ label: domain, id: `"${value}"` });
 }
-/** The element whose test id is `id`, named in place, so a proof reads it without setting a variable. */
-export const testIdInPlace = (id: string): string => targetInPlace(DOMAIN_PAGE_TEST_ID, id);
 /** The viewport of a context that doesn't emulate a device. */
 export const DEFAULT_VIEWPORT = { width: 1280, height: 1024 } as const;
 /** The viewports a capture takes a page at: a wide window, a narrow window and a phone held upright, as the design review's
@@ -487,7 +495,6 @@ declare module "@haibun/core/lib/domains/domains.js" {
 		[DOMAIN_MEDIA_TYPE]: z.output<typeof MediaTypeSchema>;
 		[DOMAIN_PAGE_LOCATOR]: z.output<typeof locatorSchema>;
 		[DOMAIN_PAGE_TEXT]: z.output<typeof locatorSchema>;
-		[DOMAIN_PAGE_TEST_ID]: z.output<typeof locatorSchema>;
 		[DOMAIN_PAGE_LABEL]: z.output<typeof locatorSchema>;
 		[DOMAIN_PAGE_PLACEHOLDER]: z.output<typeof locatorSchema>;
 		[DOMAIN_PAGE_ROLE]: z.output<typeof locatorSchema>;
@@ -657,7 +664,9 @@ export const WebPlaywrightDomains: TDomainDefinition[] = [
 		selectors: [DOMAIN_PAGE_CONCERN],
 		schema: locatorSchema,
 		properties: locatorRowProperties(DOMAIN_PAGE_CONCERN),
-		description: "An element by its concern, a CURIE such as shu:actions-bar, which its custom element's name states; a literal target of that shape is one",
+		names: isWrittenTarget,
+		description:
+			'An element by its concern, a CURIE such as shu:actions-bar, which its custom element\'s name states or a stepper declares as a page target, with its key where the target is keyed, as shu:graph-node "a@test.com"; a literal target of that shape is one',
 	}),
 	declareDomain({
 		selectors: [DOMAIN_PAGE_TEXT],
@@ -671,17 +680,12 @@ export const WebPlaywrightDomains: TDomainDefinition[] = [
 		// A value of the union is a literal, as a step's literal target is: a concern's CURIE or text the page shows; every other way
 		// is named by its own domain.
 		properties: locatorProperties((subject) => modeOf(literalLocatorRow(String(subject)))),
+		names: isWrittenTarget,
 		description:
 			"An element on a page, identified by a value of any locator domain; a literal is a concern's CURIE or text the page shows, and each other way is named by its own domain",
 	}),
 	declareDomain({ selectors: [DOMAIN_KEYBOARD_KEY], schema: NameSchema, description: "A key as Playwright names it, such as Enter or Control+A" }),
 	declareDomain({ selectors: [DOMAIN_MEDIA_TYPE], schema: MediaTypeSchema, description: "A media type, such as application/json" }),
-	declareDomain({
-		selectors: [DOMAIN_PAGE_TEST_ID],
-		schema: locatorSchema,
-		properties: locatorRowProperties(DOMAIN_PAGE_TEST_ID),
-		description: "Playwright getByTestId selector (data-testid attribute)",
-	}),
 	declareDomain({
 		selectors: [DOMAIN_PAGE_LABEL],
 		schema: locatorSchema,

@@ -3,7 +3,7 @@
  * properties of a source domain, and the members a quantifier ranges over.
  */
 import type { TComparisonOperator } from "../steps/domains/statement-ast.js";
-import type * as z from "zod";
+import * as z from "zod";
 import type { TDeclarationOrigin, TDeclaredOrigin } from "./declared-at.js";
 import type { TListDeclaration, TListItem, TListQuery } from "./lists.js";
 import type { TWorld } from "../actuality/domains/world.js";
@@ -29,9 +29,61 @@ const CUSTOM_ELEMENT_NAME = /^[a-z][a-z0-9._\u00b7\u00c0-\uffff]*-[a-z0-9._\u00b
 export const isCustomElementName = (tag: string): boolean => CUSTOM_ELEMENT_NAME.test(tag);
 
 /** A concern as a CURIE: a prefix and a local name, as `shu:actions-bar` names the element `shu-actions-bar`. */
-const CONCERN_CURIE = /^[a-z][a-z0-9]*:[a-z][a-z0-9-]*$/;
+const CURIE_SOURCE = "[a-z][a-z0-9]*:[a-z][a-z0-9-]*";
+const CONCERN_CURIE = new RegExp(`^${CURIE_SOURCE}$`);
 /** Whether `value` is a concern's CURIE, by which a page target names an element. */
 export const isConcernCurie = (value: string): boolean => CONCERN_CURIE.test(value);
+
+declare const CONCERN_TARGET: unique symbol;
+/** A declared page element as a line writes it: `shu:chat-input`, or `shu:graph-node "a@test.com"` where keyed. Only `declareTargets` returns one. */
+export type TConcernTarget = string & { readonly [CONCERN_TARGET]: true };
+/** The target of a keyed concern, as a line writes it for one key. */
+export type TKeyedConcernTarget = (key: string) => TConcernTarget;
+/** A page element a stepper declares: its concern's CURIE, whether each element of it states a key that identifies it among the elements
+ *  of its concern, and what it is. */
+export const ConcernTargetSchema = z.object({ concern: z.string().regex(CONCERN_CURIE), keyed: z.boolean(), description: z.string().min(1) }).strict();
+export type TConcernTargetDeclaration = z.infer<typeof ConcernTargetSchema> & { readonly origin: TDeclaredOrigin };
+/** The page attribute that states an element's concern, and the attribute that states its key where its concern is keyed. */
+export const CONCERN_ATTRIBUTE = { concern: "data-concern", key: "data-concern-key" } as const;
+
+/** A target as a line writes it: a concern's CURIE, followed by its key as a JSON string where the concern is keyed. */
+const WRITTEN_TARGET = new RegExp(`^(${CURIE_SOURCE})(?: ("(?:[^"\\\\]|\\\\.)*"))?$`);
+/** What a written target states: its concern, and its key where it states one. */
+export type TWrittenTarget = { concern: string; key?: string };
+// X-DECISION: a keyed target writes its key as a JSON string, so a key that holds a quote or a backslash reads back unchanged.
+/** Returns the target `concern` writes for `key`. */
+export const keyedTargetOf = (concern: string, key: string): string => `${concern} ${JSON.stringify(key)}`;
+/** Returns the concern and the key a written target states, or undefined where `value` isn't one. */
+export function writtenTargetOf(value: string): TWrittenTarget | undefined {
+	const written = WRITTEN_TARGET.exec(value);
+	if (written === null) return undefined;
+	const [, concern, key] = written;
+	if (concern === undefined) return undefined;
+	return key === undefined ? { concern } : { concern, key: z.string().parse(JSON.parse(key)) };
+}
+/** The highest code point of a C0 control character, and the code point of DEL, which a CSS string escapes by its code point. */
+const LAST_C0_CONTROL = 0x1f;
+const DELETE = 0x7f;
+/** Returns `char` as a CSS string writes it: a quote or a backslash after a backslash, a control character as a backslash, its
+ *  code point in hexadecimal and a space, and any other character as it is. */
+const cssStringChar = (char: string): string => {
+	if (char === '"' || char === "\\") return `\\${char}`;
+	const code = char.charCodeAt(0);
+	return code <= LAST_C0_CONTROL || code === DELETE ? `\\${code.toString(16)} ` : char;
+};
+/** Returns a CSS attribute selector that matches the attribute `name` whose whole value is `value`. The value is written as a CSS
+ *  string, so a value such as a URL, an email or a text with quotes matches as it is. */
+export const attributeSelector = (name: string, value: string): string => `[${name}="${Array.from(value, cssStringChar).join("")}"]`;
+/** Returns the CSS selector of the elements a written target finds: its concern, and its key where it states one. */
+export const concernSelector = ({ concern, key }: TWrittenTarget): string =>
+	`${attributeSelector(CONCERN_ATTRIBUTE.concern, concern)}${key === undefined ? "" : attributeSelector(CONCERN_ATTRIBUTE.key, key)}`;
+/** Returns the CSS selector of the elements `target` finds, as a page's own script selects them. Throws for a value that isn't a
+ *  written target. */
+export function targetSelector(target: string): string {
+	const written = writtenTargetOf(target);
+	if (written === undefined) throw new Error(`${target} isn't a written page target, such as shu:chat-submit or shu:graph-node "a@test.com"`);
+	return concernSelector(written);
+}
 /** The concern a custom element's name states: the part before its first hyphen as the prefix, and the rest as the local name.
  *  Throws for a name that isn't a custom element's. */
 export function concernOfElement(tag: string): string {

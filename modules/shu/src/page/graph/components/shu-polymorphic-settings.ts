@@ -11,9 +11,9 @@
  * `fit` and `copy graph` are NOT here: they are actions, not options, and stay directly reachable on the view head.
  * The orientation group holds only actions (the two head-on aims), so the host renders it directly.
  */
+import { SHU_CONCERNS, SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
-import { SHU_TEST_IDS } from "../../../domains/test-ids.js";
 import { html, type TemplateResult } from "lit";
 import * as z from "zod";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "../../components/shu-element.js";
@@ -24,8 +24,7 @@ import type { GraphSceneConfig } from "./scene.js";
 import type { TViewForces } from "./render-type.js";
 import "@haibun/shu/page/components/shu-field.js";
 import "../../components/shu-field.js";
-
-const IDS = SHU_TEST_IDS.POLYMORPHIC_VIEW;
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 /** The options a reader sets: the scene's own config, with what the graph draws in place of the scene's view type. */
 
@@ -115,7 +114,7 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 		const o = this.options;
 		return html`
 			<shu-field label="view">
-				<select data-testid=${IDS.VIEW_TYPE} .value=${o.viewType} @change=${(e: Event) => this.onChange({ viewType: (e.target as HTMLSelectElement).value as ViewType })}>
+				<select data-concern=${SHU_CONCERNS["polymorphic-view-type"]} .value=${o.viewType} @change=${(e: Event) => this.onChange({ viewType: (e.target as HTMLSelectElement).value as ViewType })}>
 					${this.choices.map((v) => html`<option value=${v} ?selected=${o.viewType === v}>${VIEW_LABELS[v]}</option>`)}
 				</select>
 			</shu-field>
@@ -123,10 +122,10 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 				!this.offers("grouped")
 					? html``
 					: html`<shu-field label="group" trailing>
-							<input type="checkbox" data-testid=${IDS.GROUPED} .checked=${o.grouped} @change=${(e: Event) => this.onChange({ grouped: (e.target as HTMLInputElement).checked })}>
+							<input type="checkbox" data-concern=${SHU_CONCERNS["polymorphic-grouped"]} .checked=${o.grouped} @change=${(e: Event) => this.onChange({ grouped: (e.target as HTMLInputElement).checked })}>
 						</shu-field>
 						<shu-field label="by">
-							<select data-testid=${IDS.GROUP_BY} .value=${o.groupBy} @change=${(e: Event) => this.onChange({ groupBy: (e.target as HTMLSelectElement).value })}>
+							<select data-concern=${SHU_CONCERNS["polymorphic-group-by"]} .value=${o.groupBy} @change=${(e: Event) => this.onChange({ groupBy: (e.target as HTMLSelectElement).value })}>
 								${this.groupByAxes.map((axis) => html`<option value=${axis} ?selected=${o.groupBy === axis}>${axis}</option>`)}
 							</select>
 						</shu-field>`
@@ -141,12 +140,12 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 			${
 				this.offers("flatten")
 					? html`<shu-field label="flatten" trailing>
-						<input type="checkbox" data-testid=${IDS.FLATTEN} .checked=${o.flatten} @change=${(e: Event) => this.onChange({ flatten: (e.target as HTMLInputElement).checked })}>
+						<input type="checkbox" data-concern=${SHU_CONCERNS["polymorphic-flatten"]} .checked=${o.flatten} @change=${(e: Event) => this.onChange({ flatten: (e.target as HTMLInputElement).checked })}>
 					</shu-field>`
 					: ""
 			}
 			<shu-field label="depth by">
-				<select data-testid=${IDS.Z_BASIS} .value=${o.zBasis} @change=${(e: Event) => this.onChange({ zBasis: (e.target as HTMLSelectElement).value as GraphSceneConfig["zBasis"] })}>
+				<select data-concern=${SHU_CONCERNS["polymorphic-z-time"]} .value=${o.zBasis} @change=${(e: Event) => this.onChange({ zBasis: (e.target as HTMLSelectElement).value as GraphSceneConfig["zBasis"] })}>
 					<option value="valid">valid time</option>
 					<option value="indexed">indexed time</option>
 					<option value="connections"># connections</option>
@@ -155,7 +154,7 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 			${
 				this.offers("labelAsZ")
 					? html`<shu-field label="label as depth" trailing>
-						<input type="checkbox" data-testid=${IDS.LABEL_AS_Z} .checked=${o.labelAsZ} @change=${(e: Event) => this.onChange({ labelAsZ: (e.target as HTMLInputElement).checked })}>
+						<input type="checkbox" data-concern=${SHU_CONCERNS["polymorphic-label-z"]} .checked=${o.labelAsZ} @change=${(e: Event) => this.onChange({ labelAsZ: (e.target as HTMLInputElement).checked })}>
 					</shu-field>`
 					: ""
 			}
@@ -173,10 +172,10 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 		const o = this.options;
 		return html`
 			<shu-field label="node labels" trailing>
-				<input type="checkbox" data-testid=${IDS.NODE_LABELS} .checked=${o.nodeLabels} @change=${(e: Event) => this.onChange({ nodeLabels: (e.target as HTMLInputElement).checked })}>
+				<input type="checkbox" data-concern=${SHU_CONCERNS["polymorphic-node-labels"]} .checked=${o.nodeLabels} @change=${(e: Event) => this.onChange({ nodeLabels: (e.target as HTMLInputElement).checked })}>
 			</shu-field>
 			<shu-field label="edge labels" trailing>
-				<input type="checkbox" data-testid=${IDS.EDGE_LABELS} .checked=${o.edgeLabels} @change=${(e: Event) => this.onChange({ edgeLabels: (e.target as HTMLInputElement).checked })}>
+				<input type="checkbox" data-concern=${SHU_CONCERNS["polymorphic-edge-labels"]} .checked=${o.edgeLabels} @change=${(e: Event) => this.onChange({ edgeLabels: (e.target as HTMLInputElement).checked })}>
 			</shu-field>
 		`;
 	}
@@ -185,22 +184,22 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 	private renderScenes(): TemplateResult {
 		return html`
 			<shu-field label="go to">
-				<select data-testid=${IDS.SCENE_PICKER} @change=${(e: Event) => this.onApplyScene((e.target as HTMLSelectElement).value)}>
+				<select data-concern=${SHU_CONCERNS["polymorphic-scene-picker"]} @change=${(e: Event) => this.onApplyScene((e.target as HTMLSelectElement).value)}>
 					<option value="">scene</option>
 					${this.scenes.map((name) => html`<option value=${name}>${name}</option>`)}
 				</select>
 			</shu-field>
 			<shu-field label="save as">
-				<input type="text" data-testid=${IDS.SCENE_NAME} @keydown=${(e: KeyboardEvent) => e.key === "Enter" && this.saveNamed()}>
-				<button type="button" data-testid=${IDS.SCENE_SAVE} @click=${() => this.saveNamed()}>save</button>
+				<input type="text" data-concern=${SHU_CONCERNS["polymorphic-scene-name"]} @keydown=${(e: KeyboardEvent) => e.key === "Enter" && this.saveNamed()}>
+				<button type="button" data-concern=${SHU_CONCERNS["polymorphic-scene-save"]} @click=${() => this.saveNamed()}>save</button>
 			</shu-field>
-			${this.sceneError ? html`<span class="error" data-testid=${IDS.SCENE_ERROR}>${this.sceneError}</span>` : ""}
+			${this.sceneError ? html`<span class="error" data-concern=${SHU_CONCERNS["polymorphic-scene-error"]}>${this.sceneError}</span>` : ""}
 		`;
 	}
 
 	/** Save this view under the name the reader typed. A reader couldn't return to an unnamed scene, so it isn't saved. */
 	private saveNamed(): void {
-		const input = this.querySelector<HTMLInputElement>(`[data-testid="${IDS.SCENE_NAME}"]`);
+		const input = this.querySelector<HTMLInputElement>(targetSelector(SHU_TARGETS["polymorphic-scene-name"]));
 		const name = input?.value.trim();
 		if (!name) return;
 		this.onSaveScene(name);

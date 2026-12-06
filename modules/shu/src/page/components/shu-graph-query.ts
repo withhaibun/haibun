@@ -2,6 +2,7 @@
  * <shu-graph-query>: the query of the graph store, as the address states it, and its rows in a result table: sorted,
  * read a window at a time, and selected one or several at a time.
  */
+import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
 import {
 	firstDeclaredType,
 	getConcernCatalog,
@@ -45,7 +46,6 @@ import { MAX_CARD_PAGE_ROWS, READ_PRESENTATION } from "@haibun/core/lib/steps/do
 import type { ShuRecordStream, TStreamLayout } from "./shu-record-stream.js";
 import { selectedAfter } from "../derivations/row-selection.js";
 import { availableLayouts, resolveLayout } from "../derivations/index-layout.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { SHU_VIEWPORT_CSS, shuBaseStyles, shuIconButtonStyles } from "./styles.js";
 import type { ShuResultTable } from "./shu-result-table.js";
 import "./shu-result-table.js";
@@ -71,11 +71,12 @@ import { OPEN_ADDRESS, type TPageRefusal } from "../domains/refusal.js";
 import "./shu-field.js";
 import "./shu-combobox.js";
 import "./shu-index-summary.js";
-import { joinedParts, subSearchFields, subSearchTestId, summaryParts } from "./shu-index-summary.js";
+import { joinedParts, subSearchFields, summaryParts, summaryPartKey } from "./shu-index-summary.js";
 import { INDEX_ORDER, indexOrder, ORDER_DIRECTION, orderText, queryOfType, searchExpression, subSearchesOf, type TIndexOrder } from "../derivations/index-query.js";
 import { accessOf, accessScope, accessScopeText, type TAccessScope } from "../derivations/access.js";
 import { segmentedGroup, type TSegmentedChoice } from "./segmented-group.js";
 import { shuSegmentedStyles } from "./segmented-styles.js";
+import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 /** The name of the delay before the query reads again after arrivals. */
 /** A layout as the layout control offers it, the thread layout titled with the order it states. */
@@ -83,7 +84,7 @@ const layoutChoice = (layout: TIndexLayout): TSegmentedChoice<TIndexLayout> => (
 	value: layout,
 	label: layout,
 	title: layout === INDEX_LAYOUT.thread ? THREAD_ORDER_STATED : undefined,
-	testId: `${SHU_TEST_IDS.QUERY.LAYOUT}-${layout}`,
+	concern: pageConcern("query-layout", layout),
 });
 const ARRIVAL = "arrival";
 /** The cards and threads of the index, loaded the first time a reader shows a type as cards or threads, since a type opens in its
@@ -391,7 +392,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 				error: layout.reason,
 				remedy: {
 					do: OPEN_ADDRESS,
-					addresses: layout.remedies.map((shown) => ({ label: shown, href: viewQuery.hashWith({ layout: shown }), testid: `${SHU_TEST_IDS.QUERY.LAYOUT}-${shown}` })),
+					addresses: layout.remedies.map((shown) => ({ label: shown, href: viewQuery.hashWith({ layout: shown }), concern: pageConcern("query-layout", shown) })),
 				},
 			});
 		// A thread layout reads whole threads, newest activity first, so a thread stands together across pages; the reader's sort
@@ -606,7 +607,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	render(): TemplateResult {
 		const refusal = this.#refusal;
 		if (refusal !== undefined)
-			return html`<div class="results-pane" data-testid=${SHU_TEST_IDS.QUERY.ROOT}>${this.#summary()}${this.#indexHead()}<shu-refusal .refusal=${refusal} .readAgain=${() => void this.executeQuery()}></shu-refusal></div>`;
+			return html`<div class="results-pane" data-concern=${SHU_CONCERNS["query"]}>${this.#summary()}${this.#indexHead()}<shu-refusal .refusal=${refusal} .readAgain=${() => void this.executeQuery()}></shu-refusal></div>`;
 		// A stream shows one type's records, so a text query across every type shows the table.
 		const streamed = this.#layout !== INDEX_LAYOUT.table && this.indexedType !== undefined;
 		// The stream's element upgrades once its module loads, and its host then gives it its records.
@@ -614,7 +615,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		const shown = streamed
 			? html`<shu-record-stream ${ref(this.#stream)} .layout=${this.#layout as TStreamLayout} @row-click=${this.onRowClick}></shu-record-stream>`
 			: html`<shu-result-table ${ref(this.#table)} @sort-change=${this.onSortChange} @row-click=${this.onRowClick}></shu-result-table>`;
-		return html`<div class="results-pane" data-testid=${SHU_TEST_IDS.QUERY.ROOT}>${this.#summary()}${this.#indexHead()}${shown}</div>`;
+		return html`<div class="results-pane" data-concern=${SHU_CONCERNS["query"]}>${this.#summary()}${this.#indexHead()}${shown}</div>`;
 	}
 
 	/** Shows the index in `layout`. */
@@ -630,29 +631,29 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		return shown.ok ? indexOrder(viewQuery.current, this.indexedType, shown.layout) : undefined;
 	}
 
-	// U-DECISION: a part of the summary names its setting by the test id of the setting's control, as the view drawer finds the control
+	// U-DECISION: a part of the summary names its setting by the page target of the setting's control, as the view drawer finds the control
 	// it returns the focus to, so the summary and the settings don't hold a second name for one control.
 	/** Shows the Index settings and moves the focus to the control `setting` names, which the part of the summary that states it opens. */
-	#openSetting = async (setting: string): Promise<void> => {
+	#openSetting = async (setting: TPageConcern): Promise<void> => {
 		if (!this.showControls) this.setState({ showControls: true });
 		await this.updateComplete;
-		const control = this.renderRoot.querySelector<HTMLElement>(`[data-testid="${setting}"]`);
-		if (control === null) throw new Error(`the Index settings don't show the control ${setting} that the summary opens`);
+		const control = this.renderRoot.querySelector<HTMLElement>(concernSelector(setting));
+		if (control === null) throw new Error(`the Index settings don't show the control ${summaryPartKey(setting)} that the summary opens`);
 		control.focus();
 	};
 
 	/** The line above the records, outside the settings: the type as a link to it, each sub-search, the text, the order, the access of
 	 *  the records and the count. A part a setting changes opens that setting's control. */
 	#summary(): TemplateResult {
-		const control = (text: string, setting: string) =>
-			html`<button type="button" class="summary-control" data-testid=${`${SHU_TEST_IDS.QUERY.SUMMARY}-${setting}`} @click=${() => void this.#openSetting(setting)}>${text}</button>`;
+		const control = (text: string, setting: TPageConcern) =>
+			html`<button type="button" class="summary-control" data-concern=${SHU_CONCERNS["query-summary-part"]} data-concern-key=${summaryPartKey(setting)} @click=${() => void this.#openSetting(setting)}>${text}</button>`;
 		// U-DECISION: the access the summary states is of the records the index read, its first page, which the count bounds.
 		const access = this.#counted.total === 0 ? [] : [accessScopeText(this.#accessScope)];
 		// U-DECISION: a page in thread order holds whole threads and isn't windowed, so the summary states how many of the counted
 		// records it shows ("3 of 40 records"); a windowed layout reads each row as the reader reaches it, so it states the count alone.
 		const shown = this.#reading?.threaded === true ? this.results.length : undefined;
 		const count = countRef(statedRecords(this.#counted, shown), viewQuery.hashWith({ offset: 0 }));
-		return html`<div class="index-summary" data-testid=${SHU_TEST_IDS.QUERY.SUMMARY}>${joinedParts([...summaryParts(viewQuery.current, control), ...access, count])}</div>`;
+		return html`<div class="index-summary" data-concern=${SHU_CONCERNS["query-summary"]}>${joinedParts([...summaryParts(viewQuery.current, control), ...access, count])}</div>`;
 	}
 
 	/** The Index settings, in its column while the settings tap action shows them: the type, its sub-searches, the class expression,
@@ -664,22 +665,22 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		const label = this.qLabel;
 		const { selected, written } = this.#subSearches();
 		const fields = label !== undefined && hasSelectValues(label) ? Object.entries(getSelectValues(label)).filter(([, values]) => values.length > 0) : [];
-		return html`<div class="index-settings" data-testid=${SHU_TEST_IDS.QUERY.SETTINGS}>
+		return html`<div class="index-settings" data-concern=${SHU_CONCERNS["index-settings"]}>
 			<shu-field label=${fieldLabel(ViewQuerySchema.shape.label)}
-				><shu-combobox testid=${SHU_TEST_IDS.APP.TYPE_SELECT} label=${fieldLabel(ViewQuerySchema.shape.label)} placeholder="type..." .options=${this.#typeOptions} .value=${label === undefined ? "" : label}
+				><shu-combobox concern=${SHU_CONCERNS["type-select"]} label=${fieldLabel(ViewQuerySchema.shape.label)} placeholder="type..." .options=${this.#typeOptions} .value=${label === undefined ? "" : label}
 					@combo-change=${(e: CustomEvent<{ value: string }>) => this.chooseType(e.detail.value)}></shu-combobox
 			></shu-field>
 			${fields.map(([field, values]) => {
 				const current = selected[field];
 				return html`<shu-field label=${field}
-					><select data-testid=${subSearchTestId(field)} @change=${(e: Event) => this.#applySubSearch(field, (e.target as HTMLSelectElement).value)}>
+					><select data-concern=${SHU_CONCERNS["sub-search"]} data-concern-key=${field} @change=${(e: Event) => this.#applySubSearch(field, (e.target as HTMLSelectElement).value)}>
 						<option value="" ?selected=${current === undefined}>all ${field}s</option>
-						${values.map((v) => html`<option value=${v} ?selected=${v === current} data-testid=${`${subSearchTestId(field)}-option-${v}`}>${v}</option>`)}
+						${values.map((v) => html`<option value=${v} ?selected=${v === current} data-concern=${SHU_CONCERNS["sub-search-option"]} data-concern-key=${`${field}-option-${v}`}>${v}</option>`)}
 					</select></shu-field
 				>`;
 			})}
 			<shu-field label=${fieldLabel(ViewQuerySchema.shape.x)}
-				><input type="text" class="expression" data-testid=${SHU_TEST_IDS.APP.EXPRESSION} .value=${written === undefined ? "" : written} placeholder="such as folder value &quot;Drafts&quot;"
+				><input type="text" class="expression" data-concern=${SHU_CONCERNS["expression"]} .value=${written === undefined ? "" : written} placeholder="such as folder value &quot;Drafts&quot;"
 					@change=${(e: Event) => this.#applyWritten((e.target as HTMLInputElement).value)}
 			/></shu-field>
 			<shu-field label=${fieldLabel(ViewQuerySchema.shape.layout)}
@@ -698,15 +699,15 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		// U-DECISION: the thread layout reads in THREAD_ORDER, newest first, and a search ranks by match. The settings state that fixed
 		// order in place of the field and the direction, which apply to the table and the cards.
 		if (order.kind !== INDEX_ORDER.field)
-			return html`<shu-field label=${fieldLabel(ViewQuerySchema.shape.sort)}><span tabindex="-1" data-testid=${SHU_TEST_IDS.QUERY.SORT}>${orderText(order)}</span></shu-field>`;
-		const directions = SortOrderSchema.options.map((value) => ({ value, label: ORDER_DIRECTION[value], testId: `${SHU_TEST_IDS.QUERY.ORDER}-${value}` }));
+			return html`<shu-field label=${fieldLabel(ViewQuerySchema.shape.sort)}><span tabindex="-1" data-concern=${SHU_CONCERNS["query-sort"]}>${orderText(order)}</span></shu-field>`;
+		const directions = SortOrderSchema.options.map((value) => ({ value, label: ORDER_DIRECTION[value], concern: pageConcern("query-order", value) }));
 		return html`<shu-field label=${fieldLabel(ViewQuerySchema.shape.sort)}
-				><select data-testid=${SHU_TEST_IDS.QUERY.SORT} @change=${(e: Event) => this.#apply({ sort: (e.target as HTMLSelectElement).value })}>
+				><select data-concern=${SHU_CONCERNS["query-sort"]} @change=${(e: Event) => this.#apply({ sort: (e.target as HTMLSelectElement).value })}>
 					${concern.sortable.map((field) => html`<option value=${field} ?selected=${field === order.field}>${field}</option>`)}
 				</select></shu-field
 			>
 			<shu-field label=${fieldLabel(ViewQuerySchema.shape.order)}
-				>${segmentedGroup(fieldLabel(ViewQuerySchema.shape.order), directions, order.order, (value) => this.#apply({ order: value }), SHU_TEST_IDS.QUERY.ORDER)}</shu-field
+				>${segmentedGroup(fieldLabel(ViewQuerySchema.shape.order), directions, order.order, (value) => this.#apply({ order: value }))}</shu-field
 			>`;
 	}
 }

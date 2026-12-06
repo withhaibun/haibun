@@ -7,11 +7,11 @@
  * Light DOM: the query renders its results into the index pane from outside the pane, and the strip's panes find each
  * other through the document.
  */
+import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { firstDeclaredType, hasCatalog } from "../controllers/catalog-controller.js";
 import { html, type TemplateResult } from "lit";
 import { ifDefined } from "lit/directives/if-defined.js";
 import { DOCK_FOOTPRINT, INDEX_PANE_KEY, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { ShuElement, EmptyStateSchema, applyTapTarget, findTapTarget, withinTapToolbar, type TLinkedData } from "./shu-element.js";
 import { getPageTapAction, TAP_ACTION_EVENT, type TTapActionState } from "../controllers/tap-action-controller.js";
 import { defineElement, loadComponent } from "../controllers/element-controller.js";
@@ -282,7 +282,7 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 		strip.activatePane(0);
 		const apiBase = this.#apiBase();
 		openStrip(strip, { load: (tag) => loadComponent(tag), attach: PANE_ATTACH }, [
-			{ pane: { paneType: "component", tag: SHU_TAG.ACTIONS_BAR, label: ACTIONS_LABEL, docked: true }, attributes: { "api-base": apiBase, "testid-prefix": "app-" } },
+			{ pane: { paneType: "component", tag: SHU_TAG.ACTIONS_BAR, label: ACTIONS_LABEL, docked: true }, attributes: { "api-base": apiBase } },
 		]);
 		// The page renders the index pane, so the pane machine doesn't create it or set it active. A hash that names panes replaces
 		// the active pane; one that doesn't leaves the index pane active.
@@ -313,7 +313,7 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 		if (opening.status === "failed")
 			return html`<div>
 				<shu-refusal .refusal=${{ error: `This page didn't start. ${opening.reason}`, remedy: { do: "reload", what: "client" } }}></shu-refusal>
-				<div data-testid=${SHU_TEST_IDS.APP.PAGE_BUILD}>${opening.build}</div>
+				<div data-concern=${SHU_CONCERNS["page-build"]}>${opening.build}</div>
 			</div>`;
 		const apiBase = this.#apiBase();
 		return html`<div class="app-container">
@@ -323,7 +323,7 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 						<shu-index-summary slot="spine"></shu-index-summary>
 					</shu-column-pane>
 				</shu-column-strip>
-				<shu-page-strip api-base=${apiBase} testid-prefix="app-"></shu-page-strip>
+				<shu-page-strip api-base=${apiBase}></shu-page-strip>
 			</div>`;
 	}
 }

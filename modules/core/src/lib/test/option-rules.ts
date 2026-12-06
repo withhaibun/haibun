@@ -1,0 +1,165 @@
+/**
+ * The stepper option contract: an option whose value is present where a configuration leaves it unset states that value in its
+ * declaration's `default`, which `getStepperOption` returns, and nothing else supplies it. A stepper's code doesn't state a fallback
+ * for a value `getStepperOption` reads, and an option's description doesn't restate a default, so the value is stated once.
+ *
+ * A fallback in code is a constant expression that `??`, `||` or a comparison with `undefined` substitutes for a value read through
+ * `getStepperOption`, directly or through a const that holds the read in the same function, apart from an empty collection or an
+ * empty text, which an option that states a list reads where it is unset. A constant expression is a string,
+ * number, bigint, boolean or regular expression literal, a template, an array or object literal, a `new` expression, an upper-case
+ * name (`MAX_PAGE_ROWS`), a property of a name that starts with an upper-case letter (`Access.public`), a const of the same file
+ * whose initializer is a constant expression, or a conditional whose two branches are constant expressions. `null` and `undefined`
+ * aren't constant expressions, since each states the absence.
+ */
+import ts from "typescript";
+import type { TFound } from "./baseline.js";
+import { constInitializers, lineOf, unwrapped, type TSources } from "./repository-files.js";
+import type { AStepper, IHasOptions } from "../steps/domains/stepper.js";
+import { constructorName } from "../domains/util.js";
+
+export const OPTION_FALLBACK = "states a fallback for a value getStepperOption reads, which the option's `default` declares";
+export const DEFAULT_REFUSED = "declares a `default` that its own parse refuses";
+export const DEFAULT_RESTATED = "restates its `default` in its description";
+export const DEFAULT_UNDECLARED = "states a default in its description, which its declaration's `default` states";
+
+/** The call that reads a stepper option. */
+const OPTION_READ = "getStepperOption";
+const FALLBACK_OPERATORS = new Set([ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.QuestionQuestionEqualsToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.BarBarEqualsToken]);
+const EQUALS = new Set([ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken]);
+const NOT_EQUALS = new Set([ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken]);
+const LITERAL_KINDS = new Set([
+	ts.SyntaxKind.StringLiteral,
+	ts.SyntaxKind.NoSubstitutionTemplateLiteral,
+	ts.SyntaxKind.TemplateExpression,
+	ts.SyntaxKind.NumericLiteral,
+	ts.SyntaxKind.BigIntLiteral,
+	ts.SyntaxKind.TrueKeyword,
+	ts.SyntaxKind.FalseKeyword,
+	ts.SyntaxKind.RegularExpressionLiteral,
+	ts.SyntaxKind.ArrayLiteralExpression,
+	ts.SyntaxKind.ObjectLiteralExpression,
+	ts.SyntaxKind.NewExpression,
+]);
+const SIGNS = new Set([ts.SyntaxKind.MinusToken, ts.SyntaxKind.PlusToken]);
+/** A name that holds a constant by convention: upper-case words joined by underscores. */
+const CONSTANT_NAME = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$/;
+const UPPER_INITIAL = /^[A-Z]/;
+const NUMBER_NAMES = new Set(["Infinity", "NaN"]);
+/** An empty set of const names. A read of an expression starts with it, and adds the name of each const it reads. */
+const NOT_READING: ReadonlySet<string> = new Set();
+/** A description that states a default where its option doesn't declare one: `(default …`, `default: …`, `defaults to …` or
+ *  `(unset, <number>…`. */
+const STATED_DEFAULT = /\(default\b|\bdefault:|\bdefaults to\b|\(unset, \d/i;
+
+/** Whether a property access is a chain of names whose first name starts with an upper-case letter. */
+function constantProperty(node: ts.PropertyAccessExpression): boolean {
+	const { expression } = node;
+	if (ts.isIdentifier(expression)) return UPPER_INITIAL.test(expression.text);
+	return ts.isPropertyAccessExpression(expression) && constantProperty(expression);
+}
+
+/** Returns whether an expression is a constant expression, reading a name through the file's consts, apart from those in `reading`. */
+function constantReading(node: ts.Expression, consts: Map<string, ts.Expression>, reading: ReadonlySet<string>): boolean {
+	if (LITERAL_KINDS.has(node.kind)) return true;
+	if (unwrapped(node) !== node) return constantReading(unwrapped(node), consts, reading);
+	if (ts.isPrefixUnaryExpression(node)) return SIGNS.has(node.operator) && constantReading(node.operand, consts, reading);
+	if (ts.isConditionalExpression(node)) return constantReading(node.whenTrue, consts, reading) && constantReading(node.whenFalse, consts, reading);
+	if (ts.isPropertyAccessExpression(node)) return constantProperty(node) || CONSTANT_NAME.test(node.name.text);
+	if (!ts.isIdentifier(node)) return false;
+	if (CONSTANT_NAME.test(node.text) || NUMBER_NAMES.has(node.text)) return true;
+	const initializer = consts.get(node.text);
+	return initializer !== undefined && !reading.has(node.text) && constantReading(initializer, consts, new Set([...reading, node.text]));
+}
+
+/** Returns whether an expression is a constant expression, reading a name through the file's consts. */
+export const isConstantExpression = (node: ts.Expression, consts: Map<string, ts.Expression>): boolean => constantReading(node, consts, NOT_READING);
+
+const isOptionRead = (node: ts.Expression): boolean => {
+	const inner = unwrapped(node);
+	return ts.isCallExpression(inner) && ts.isIdentifier(inner.expression) && inner.expression.text === OPTION_READ;
+};
+
+/** Whether an expression is an empty array, an empty object or an empty text: the value of an unset option that states a list. */
+const isEmpty = (node: ts.Expression): boolean => {
+	const inner = unwrapped(node);
+	if (ts.isArrayLiteralExpression(inner)) return inner.elements.length === 0;
+	if (ts.isObjectLiteralExpression(inner)) return inner.properties.length === 0;
+	return (ts.isStringLiteral(inner) || ts.isNoSubstitutionTemplateLiteral(inner)) && inner.text === "";
+};
+
+const isUndefined = (node: ts.Expression): boolean => (ts.isIdentifier(node) && node.text === "undefined") || node.kind === ts.SyntaxKind.NullKeyword;
+
+/** The function that holds a node, or the file where no function holds it. */
+function containerOf(node: ts.Node): ts.Node {
+	for (let at = node.parent; at !== undefined; at = at.parent) if (ts.isFunctionLike(at) || ts.isSourceFile(at)) return at;
+	return node.getSourceFile();
+}
+
+/** The fallback branch of a conditional that compares `read` with `undefined` or `null`, where `read` is its kept branch. */
+function fallbackOf(node: ts.ConditionalExpression, reads: (expression: ts.Expression) => boolean): ts.Expression | undefined {
+	const condition = unwrapped(node.condition);
+	if (!ts.isBinaryExpression(condition)) return undefined;
+	const [compared, other] = isUndefined(condition.right) ? [condition.left, condition.right] : [condition.right, condition.left];
+	if (!isUndefined(other) || !reads(compared)) return undefined;
+	if (EQUALS.has(condition.operatorToken.kind)) return node.whenTrue;
+	return NOT_EQUALS.has(condition.operatorToken.kind) ? node.whenFalse : undefined;
+}
+
+/** Each fallback a source file states for a value `getStepperOption` reads, at its line. */
+function sourceFallbacks(file: string, source: ts.SourceFile): TFound[] {
+	const consts = constInitializers(source);
+	const held = new Map<ts.Node, Set<string>>();
+	const collect = (node: ts.Node): void => {
+		if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer !== undefined && isOptionRead(node.initializer)) {
+			const container = containerOf(node);
+			const names = held.get(container);
+			if (names === undefined) held.set(container, new Set([node.name.text]));
+			else names.add(node.name.text);
+		}
+		ts.forEachChild(node, collect);
+	};
+	collect(source);
+	const found: TFound[] = [];
+	const visit = (node: ts.Node): void => {
+		const names = held.get(containerOf(node));
+		const reads = (expression: ts.Expression): boolean => {
+			const inner = unwrapped(expression);
+			return isOptionRead(inner) || (ts.isIdentifier(inner) && names?.has(inner.text) === true);
+		};
+		const fallback =
+			ts.isBinaryExpression(node) && FALLBACK_OPERATORS.has(node.operatorToken.kind) && reads(node.left)
+				? node.right
+				: ts.isConditionalExpression(node)
+					? fallbackOf(node, reads)
+					: undefined;
+		if (fallback !== undefined && !isEmpty(fallback) && isConstantExpression(fallback, consts)) found.push({ file, finding: OPTION_FALLBACK, line: lineOf(node) });
+		ts.forEachChild(node, visit);
+	};
+	visit(source);
+	return found;
+}
+
+/** The fallbacks `sources` state for values `getStepperOption` reads, each at its line. */
+export function optionFallbackFindings(sources: TSources): TFound[] {
+	return [...sources].flatMap(([file, source]) => sourceFallbacks(file, source));
+}
+
+const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Each option of `steppers` whose declaration breaks the contract: a `default` its parse refuses, a description that restates its
+ *  `default`, or a description that states a default its declaration doesn't. */
+export function optionDeclarationFindings(steppers: readonly { file: string; stepper: AStepper }[]): TFound[] {
+	return steppers.flatMap(({ file, stepper }) => {
+		const { options } = stepper as IHasOptions;
+		if (options === undefined) return [];
+		return Object.entries(options).flatMap(([name, option]): TFound[] => {
+			const at = `${constructorName(stepper)}.${name}`;
+			if (option.default === undefined) return STATED_DEFAULT.test(option.desc) ? [{ file, finding: `${at} ${DEFAULT_UNDECLARED}` }] : [];
+			const restated = new RegExp(`(\\bdefault:?|\\bdefaults to|\\bunset,( it is)?)\\s*"?${escaped(option.default)}`, "i");
+			return [
+				...(option.parse(option.default).parseError === undefined ? [] : [{ file, finding: `${at} ${DEFAULT_REFUSED}` }]),
+				...(restated.test(option.desc) ? [{ file, finding: `${at} ${DEFAULT_RESTATED}` }] : []),
+			];
+		});
+	});
+}

@@ -19,6 +19,8 @@ import { graphActualitySource } from "../client-cache/controllers/actuality-cont
 
 import { SHU_EVENT } from "../../domains/elements.js";
 import { endPage } from "../adapters/page-held.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { SHU_TARGETS } from "../../domains/concern-targets.js";
 
 const FIRST = 1_000_000;
 /** An actuality feature a reader chose over the one being recorded. */
@@ -84,9 +86,9 @@ const frames = {
 	},
 };
 
-const click = async (el: ShuPlayback, testid: string) => {
-	const button = el.shadowRoot?.querySelector(`[data-testid="${testid}"]`) as HTMLButtonElement | null;
-	if (!button) throw new Error(`playback control not rendered: ${testid}`);
+const click = async (el: ShuPlayback, target: string) => {
+	const button = el.shadowRoot?.querySelector(targetSelector(target)) as HTMLButtonElement | null;
+	if (!button) throw new Error(`playback control not rendered: ${target}`);
 	button.click();
 	await el.updateComplete;
 };
@@ -108,22 +110,22 @@ describe("playing through a run", () => {
 
 	it("offers back-to-start, play, back-to-now and speed, which is all a rail cannot do for itself", async () => {
 		const el = await playing();
-		for (const id of ["playback-restart", "playback-play", "playback-live", "playback-speed"]) {
-			expect(el.shadowRoot?.querySelector(`[data-testid="${id}"]`), id).toBeTruthy();
+		for (const id of ["playback-restart", "playback-play", "playback-live", "playback-speed"] as const) {
+			expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS[id])), id).toBeTruthy();
 		}
 	});
 
 	it("puts the cursor at the start of actuality on a press of go back", async () => {
 		const el = await playing();
-		await click(el, "playback-restart");
+		await click(el, SHU_TARGETS["playback-restart"]);
 		expect(timeCursor.get(), "just before the first event, so that event is still ahead").toBe(FIRST - 1);
 	});
 
 	it("advances the cursor while playing, and publishes now once it arrives at the end", async () => {
 		const el = await playing();
-		await click(el, "playback-restart");
+		await click(el, SHU_TARGETS["playback-restart"]);
 		expect(timeCursor.get(), "started in the past").toBe(FIRST - 1);
-		await click(el, "playback-play");
+		await click(el, SHU_TARGETS["playback-play"]);
 		await frames.run(1); // one frame long enough to cover all of actuality
 		await el.updateComplete;
 		expect(timeCursor.get(), "the end of a run is 'now', without an upper bound, not the last event's time").toBeNull();
@@ -133,15 +135,15 @@ describe("playing through a run", () => {
 		const el = await playing();
 		timeCursor.set(FIRST + 100);
 		await el.updateComplete;
-		await click(el, "playback-play");
+		await click(el, SHU_TARGETS["playback-play"]);
 		await frames.run(1, 50); // a short frame, so it is still short of the end
 		expect(timeCursor.get(), "still a moment in the past, not now").toBe(FIRST + 150);
 	});
 
 	it("stops requesting frames once it reaches the end, rather than looping", async () => {
 		const el = await playing();
-		await click(el, "playback-restart");
-		await click(el, "playback-play");
+		await click(el, SHU_TARGETS["playback-restart"]);
+		await click(el, SHU_TARGETS["playback-play"]);
 		await frames.run(1);
 		expect(frames.pending(), "a frame isn't left to draw").toBe(0);
 	});
@@ -151,7 +153,7 @@ describe("playing through a run", () => {
 		timeCursor.set(null);
 		const el = document.body.appendChild(new ShuPlayback());
 		await el.updateComplete;
-		await click(el, "playback-play");
+		await click(el, SHU_TARGETS["playback-play"]);
 		expect(timeCursor.get()).toBeNull();
 	});
 });
@@ -178,7 +180,7 @@ describe("going back to now", () => {
 		document.addEventListener(SHU_EVENT.GO_LIVE, () => asked.push("go-live"));
 		timeCursor.set(FIRST + 100);
 		await el.updateComplete;
-		await click(el, "playback-live");
+		await click(el, SHU_TARGETS["playback-live"]);
 		expect(timeCursor.get(), "the cursor doesn't have an upper bound any more, which is what now means").toBeNull();
 		expect(asked, "and the views that tail receive it").toEqual(["go-live"]);
 	});
@@ -186,7 +188,7 @@ describe("going back to now", () => {
 	it("takes a reader who chose an earlier actuality feature back to the one being recorded", async () => {
 		const el = await playing();
 		readActualityFeature(EARLIER_ACTUALITY_FEATURE);
-		await click(el, "playback-live");
+		await click(el, SHU_TARGETS["playback-live"]);
 		expect(currentActualityFeature(), "the reader follows actuality again").toBeUndefined();
 	});
 });

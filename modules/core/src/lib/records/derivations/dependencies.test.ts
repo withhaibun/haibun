@@ -80,7 +80,7 @@ describe("the dependency relations", () => {
 	});
 
 	it("declare the engine's own types so a catalog of concerns reads them, each property under its own relation", () => {
-		const catalog = buildConcernCatalog(mapDefinitionsToDomains(INVALIDATION_DOMAINS, resolveOrigin));
+		const catalog = buildConcernCatalog(mapDefinitionsToDomains(INVALIDATION_DOMAINS, resolveOrigin), []);
 		expect(Object.keys(catalog.persisted)).toEqual(expect.arrayContaining(INVALIDATION_DOMAINS.map(({ topology }) => topology?.persistedAs)));
 	});
 

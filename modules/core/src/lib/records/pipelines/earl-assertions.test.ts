@@ -51,7 +51,7 @@ const assertions = (step: string): TEarlAssertions => ({
 
 describe("EARL types", () => {
 	it("are persisted types the concern catalog accepts, each assertion edge reaching its EARL class", () => {
-		const catalog = buildConcernCatalog(registered);
+		const catalog = buildConcernCatalog(registered, []);
 		expect(catalog.persisted[EARL_LABEL.assertion]?.edges).toMatchObject({
 			[EARL_ASSERTION_EDGE.assertedBy]: { targets: [EARL_LABEL.assertor] },
 			[EARL_ASSERTION_EDGE.subject]: { targets: [EARL_LABEL.testSubject] },

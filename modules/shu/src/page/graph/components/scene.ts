@@ -1,4 +1,6 @@
 /// <reference path="./three-controls.d.ts" />
+import { SHU_CONCERNS } from "../../../domains/concern-targets.js";
+import { CONCERN_ATTRIBUTE } from "@haibun/core/lib/domains/domain-definition.js";
 import "aframe";
 import ForceGraphVR from "3d-force-graph-vr";
 import { html, type TemplateResult } from "lit";
@@ -12,7 +14,6 @@ import { DEFAULT_PER_TYPE_LIMIT } from "../domains/snapshot.js";
 import { dispatchSubjectEvent } from "../../controllers/subject-controller.js";
 import { SCOPE, entryOf } from "../../domains/current-subject.js";
 import { formatInstant, readerZone } from "../../derivations/time-format.js";
-import { SHU_TEST_IDS } from "../../../domains/test-ids.js";
 import type { TGraphFrameLoop, TGraphFrameTime, TGraphRenderer, TSceneCamera } from "../ports.js";
 import type { FGInstance, TForcegraphElement, TSceneElement, TSceneRenderer } from "../adapters/force-graph.js";
 import { configureLabelFonts, makeTroikaChip, makeTroikaText, spriteVisual, type ChipThree } from "./troika-label.js";
@@ -821,14 +822,14 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 				shu-graph-scene #polymorphic-a11y[data-shown] { user-select: text; }
 				shu-graph-scene #polymorphic-a11y:focus-within, shu-graph-scene #polymorphic-a11y[data-shown] { width: auto; height: auto; clip-path: none; top: var(--shu-space-5); left: var(--shu-space-5); max-width: 70%; max-height: 80%; overflow: auto; z-index: 13; background: color-mix(in srgb, var(--shu-bg-elevated) 82%, transparent); backdrop-filter: blur(6px); padding: var(--shu-space-3) var(--shu-space-4); user-select: text; border-left: 3px solid var(--shu-accent); border-radius: var(--shu-radius); font-size: var(--shu-font-sm); color: var(--shu-fg); }
 			</style>
-			<div id="polymorphic-info" data-testid="polymorphic-info" hidden></div>
+			<div id="polymorphic-info" hidden></div>
 			<section id="polymorphic-selection" hidden></section>
-			<div id="polymorphic-canvas" data-testid=${SHU_TEST_IDS.POLYMORPHIC_VIEW.GRAPH_CONTAINER} aria-hidden="true"></div>
-			<nav id="polymorphic-a11y" data-testid=${SHU_TEST_IDS.POLYMORPHIC_VIEW.A11Y} aria-label="graph guide" ?data-shown=${this.config.readAsDocument}></nav>
+			<div id="polymorphic-canvas" data-concern=${SHU_CONCERNS["polymorphic-graph-container"]} aria-hidden="true"></div>
+			<nav id="polymorphic-a11y" data-concern=${SHU_CONCERNS["polymorphic-a11y"]} aria-label="graph guide" ?data-shown=${this.config.readAsDocument}></nav>
 			<canvas id="polymorphic-compass" aria-hidden="true"></canvas>
 			${
 				legend
-					? html`<div id="polymorphic-axis-legend" data-testid=${SHU_TEST_IDS.POLYMORPHIC_VIEW.AXIS_LEGEND}>
+					? html`<div id="polymorphic-axis-legend" data-concern=${SHU_CONCERNS["polymorphic-axis-legend"]}>
 							<div class="axis-row"><span class="axis-key">time</span><span>${legend.from} → ${legend.to}</span></div>
 							<div class="axis-row"><span class="axis-key">rows</span><span>${legend.count} tasks</span></div>
 						</div>`
@@ -876,7 +877,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		// The VR lib sets embedded="" (falsy), so A-Frame's own resize() repeatedly sizes the canvas/camera to
 		// document.body and clobbers the fit. A truthy value makes A-Frame size to the embedding element instead.
 		scene.setAttribute("embedded", "true");
-		scene.setAttribute("data-testid", SHU_TEST_IDS.POLYMORPHIC_VIEW.SCENE);
+		scene.setAttribute(CONCERN_ATTRIBUTE.concern, SHU_CONCERNS["polymorphic-a-scene"]);
 		// Plain HTTP (without a secure context, e.g. http://<host>: dev): WebXR and the device sensors can't be granted, so
 		// don't offer VR at all: don't show an enter-VR button or an A-Frame "use HTTPS" alert. HTTPS keeps the full XR UI.
 		if (!window.isSecureContext) {
@@ -1249,7 +1250,8 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.#parts.engine.attach(inner);
 		this.forcegraphEl = fgEl;
 		// Named after load, since A-Frame may swap in its own camera entity during scene init.
-		scene.querySelector("[camera]")?.setAttribute("data-testid", SHU_TEST_IDS.POLYMORPHIC_VIEW.CAMERA);
+		const camera = scene.querySelector("[camera]");
+		camera?.setAttribute(CONCERN_ATTRIBUTE.concern, SHU_CONCERNS["polymorphic-main-cam"]);
 		this.cameraCtl.attach(scene);
 		this.startFrameLoop(scene, drawing, frameTime);
 		this.removeLibraryForces();

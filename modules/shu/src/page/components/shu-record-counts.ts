@@ -8,12 +8,12 @@
  * Events dispatched:
  *   step-success: the result of a press's call, after which the index reads its records again
  */
+import { cardCountKey, pageConcern, SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
 import { ARIA_PARTS } from "../../domains/aria.js";
 import { controlState } from "./accessible-attributes.js";
 import { html, css, nothing, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
-import { cardCountTestId, SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
 import { shuBaseStyles } from "./styles.js";
@@ -33,8 +33,13 @@ type TToggle = { method: string; paramsAt: (pressed: Date) => Record<string, unk
 /** The class of a count, marked held where the caller holds a record it counts. */
 const countClass = (held: boolean): string => (held ? "count held" : "count");
 
+/** A count's page target: the tally's id, and its group after a hyphen where it states one. */
+type TCountIds = { concern: TPageConcern };
+const countIds = (id: string, bucket?: string): TCountIds => ({ concern: pageConcern("card-count", cardCountKey(id, bucket)) });
+
 /** Returns a count as text, marked where the caller holds a record it counts. */
-const countTpl = (text: string, mine: boolean, testid: string): TemplateResult => html`<span class=${countClass(mine)} data-testid=${testid}>${text}</span>`;
+const countTpl = (text: string, mine: boolean, { concern }: TCountIds): TemplateResult =>
+	html`<span class=${countClass(mine)} data-concern=${concern.concern} data-concern-key=${concern.key ?? nothing}>${text}</span>`;
 
 /** Returns the call a press on a count makes with `link`, its open input taking `value` where the press holds one. Throws as the count
  *  renders where the page doesn't hold the link's step, or the link leaves another number of inputs open than the press fills. */
@@ -100,26 +105,27 @@ export class ShuRecordCounts extends ShuElement<typeof EmptyStateSchema> {
 	render(): TemplateResult {
 		const counts = this.counts.flatMap((count) =>
 			count.buckets === undefined
-				? [this.#count(count, statedCount(count.glyph === undefined ? count.label : count.glyph, count.total), count.mineId, count.actValue, cardCountTestId(count.id))]
+				? [this.#count(count, statedCount(count.glyph === undefined ? count.label : count.glyph, count.total), count.mineId, count.actValue, countIds(count.id))]
 				: [
-						...count.buckets.map((bucket) => this.#count(count, statedCount(bucket.key, bucket.count), bucket.mineId, bucket.key, cardCountTestId(count.id, bucket.key))),
-						...(count.saturated ? [countTpl(`+ ${count.label}`, false, cardCountTestId(count.id))] : []),
+						...count.buckets.map((bucket) => this.#count(count, statedCount(bucket.key, bucket.count), bucket.mineId, bucket.key, countIds(count.id, bucket.key))),
+						...(count.saturated ? [countTpl(`+ ${count.label}`, false, countIds(count.id))] : []),
 					],
 		);
 		const refusal = this.#call.refusal;
-		return html`${counts}${refusal === undefined ? nothing : html`<shu-refusal data-testid=${SHU_TEST_IDS.CARD.REFUSAL} .refusal=${refusal}></shu-refusal>`}`;
+		return html`${counts}${refusal === undefined ? nothing : html`<shu-refusal data-concern=${SHU_CONCERNS["card-refusal"]} .refusal=${refusal}></shu-refusal>`}`;
 	}
 
 	/** A count as text, or on a selected card, the control a press on which adds or removes the caller's record of it. */
-	#count(count: TCardCount, text: string, mineId: string | undefined, value: string | undefined, id: string): TemplateResult {
+	#count(count: TCardCount, text: string, mineId: string | undefined, value: string | undefined, ids: TCountIds): TemplateResult {
 		const toggle = this.selected ? this.#toggleFor(count, mineId, value) : undefined;
-		if (toggle === undefined) return countTpl(text, mineId !== undefined, id);
+		if (toggle === undefined) return countTpl(text, mineId !== undefined, ids);
 		const allowed = pageMay(toggle.capability);
 		const busy = this.#call.calling;
 		return html`<button
 			type="button"
 			class=${countClass(mineId !== undefined)}
-			data-testid=${id}
+			data-concern=${ids.concern.concern}
+			data-concern-key=${ids.concern.key ?? nothing}
 			${controlState(ARIA_PARTS.pressed, mineId !== undefined)}
 			${controlState(ARIA_PARTS.busy, busy)}
 			?disabled=${busy}

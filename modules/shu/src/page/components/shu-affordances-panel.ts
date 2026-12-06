@@ -5,6 +5,8 @@
  * the same flow as picking a step from the combo. The panel never invokes RPCs
  * itself; the step-caller in the actions-bar runs the step.
  */
+import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult, type PropertyValues } from "lit";
 import { disclosure, listWith, SHU_CARD_CSS, SHU_METADATA_CSS, SHU_PANEL_HEADING_CSS, SHU_SLOTTED_VIEW_CSS, shuBaseStyles } from "./styles.js";
 import { hasConduit } from "../controllers/conduit-controller.js";
@@ -18,7 +20,6 @@ import type { TDomainKey } from "@haibun/core/lib/domains/domains.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { SHU_EVENT, AFFORDANCE_PARAM, SHU_TAG, VIEW_READING_LABEL } from "../../domains/elements.js";
 import { AffordancesPanelSchema } from "../../domains/schemas.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { subscribeBatchedEvents } from "../controllers/event-stream-controller.js";
 import * as PageHash from "../controllers/hash-controller.js";
@@ -80,7 +81,7 @@ const GOAL_GRAPH_SCOPE = "goal-graph";
 /** The slot that shows the domain chain, which the panel holds while its section is open. */
 const CHAIN_SLOT = "domain-chain";
 
-/** The slot that shows a goal's graph, which is also the test id that finds its graph. */
+/** The slot that shows a goal's graph, named by the goal's domain, which is also the key of its `shu:goal-graph` target. */
 const goalGraphSlot = (domain: string): string => `goal-graph-${domain}`;
 
 /** Draw a goal's projected paths in its presenter. */
@@ -134,7 +135,6 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 	}
 
 	protected override onConnected(): void {
-		if (!this.hasAttribute("data-testid")) this.setAttribute("data-testid", "shu-affordances");
 		// Each open goal's graph announces a click on a node, which crosses the shadow root to the host: received here once.
 		this.autoListen(this, SHU_EVENT.GRAPH_NODE_CLICK, (e) => this.onGraphNodeClick(e));
 		// Hash restoration mounts the panel without products. Fetch the current snapshot
@@ -260,12 +260,12 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 		const action = proved ? "Run again to produce another." : "Pick one to start; the first step opens in the actions bar so you can supply any inputs.";
 		return html`<div class="resolution-detail">
 			<div class="path-heading">${count}. ${action}</div>
-			<div class="goal-graph" data-testid=${goalGraphSlot(this.goalDomainAt(goalIdx))} data-goal-idx=${goalIdx}><slot name=${goalGraphSlot(this.goalDomainAt(goalIdx))}></slot></div>
+			<div class="goal-graph" data-concern=${SHU_CONCERNS["goal-graph"]} data-concern-key=${this.goalDomainAt(goalIdx)} data-goal-idx=${goalIdx}><slot name=${goalGraphSlot(this.goalDomainAt(goalIdx))}></slot></div>
 			<div class="path-list">${plans.map((m, i) => this.renderPathCardTpl(m, goalIdx, i))}</div>
 		</div>`;
 	}
 
-	/** The domain of the goal at an index: what a test id names a goal's parts by, since a goal's place in the list moves
+	/** The domain of the goal at an index: what the keys of page targets name a goal's parts by, since a goal's place in the list moves
 	 *  as other goals come and go. */
 	private goalDomainAt(goalIdx: number): string {
 		const domain = this.affordances?.goals[goalIdx]?.domain;
@@ -283,10 +283,10 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 			}
 		}
 		const firstStepLabel = path.steps[0]?.gwta ?? `${path.steps[0]?.stepperName}.${path.steps[0]?.stepName}`;
-		return html`<div class="path-card" data-testid=${`path-card-${goalIdx}-${pathIdx}`} @mouseenter=${(): void => this.previewPath(goalIdx, pathIdx)} @mouseleave=${(): void => this.previewPath(goalIdx, undefined)}>
+		return html`<div class="path-card" data-concern=${SHU_CONCERNS["path-card"]} data-concern-key=${`${goalIdx}-${pathIdx}`} @mouseenter=${(): void => this.previewPath(goalIdx, pathIdx)} @mouseleave=${(): void => this.previewPath(goalIdx, undefined)}>
 			<div class="path-card-header">
 				<span class="path-label">Path ${pathIdx + 1}</span>
-				<button class="start-path" data-testid=${`start-path-${this.goalDomainAt(goalIdx)}-${pathIdx}`} data-goal-idx=${goalIdx} data-path-idx=${pathIdx} title=${`Open the first step (${firstStepLabel}) in the actions bar`} @click=${(): void => this.startPath(path)}>Start this path</button>
+				<button class="start-path" data-concern=${SHU_CONCERNS["start-path"]} data-concern-key=${`${this.goalDomainAt(goalIdx)}-${pathIdx}`} data-goal-idx=${goalIdx} data-path-idx=${pathIdx} title=${`Open the first step (${firstStepLabel}) in the actions bar`} @click=${(): void => this.startPath(path)}>Start this path</button>
 			</div>
 			<ol class="plan-steps">${path.steps.map((s) => html`<li>${stepRef(stepMethodName(s.stepperName, s.stepName))}${s.gwta ? html`, ${s.gwta}` : ""}</li>`)}</ol>
 			${path.bindings.length > 0 ? this.renderBindingsTpl(path.bindings, [this.goalDomainAt(goalIdx), JSON.stringify(path.steps.map((step) => stepMethodName(step.stepperName, step.stepName)))]) : ""}
@@ -309,14 +309,13 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 	private renderAsOfBannerTpl(): TemplateResult | "" {
 		const asOf = this.getAttribute("as-of");
 		if (!asOf) return "";
-		return html`<div class="as-of-banner" data-testid="affordances-as-of">replay as of <code>${asOf}</code>, facts asserted after this seqPath are hidden. <button class="as-of-clear" data-testid="affordances-as-of-clear" @click=${(): void => this.removeAttribute("as-of")}>back to live</button></div>`;
+		return html`<div class="as-of-banner">replay as of <code>${asOf}</code>, facts asserted after this seqPath are hidden. <button class="as-of-clear" @click=${(): void => this.removeAttribute("as-of")}>back to live</button></div>`;
 	}
 
 	/** Render a composite binding as a nested tree of per-field bindings. Field bindings can recurse into further composites (via topology.ranges chains). Fact / argument leaves render with the same vocabulary as flat bindings, "✓ existing fact" vs "(you supply)" at every level. */
 	private renderCompositeBindingTpl(domain: TDomainKey, fields: TFieldBinding[], path: readonly string[]): TemplateResult {
 		const key = JSON.stringify([...path, domain]);
 		return html`<div class="composite-binding">${disclosure(
-			SHU_TEST_IDS.AFFORDANCES.BINDING,
 			html`<span class="binding-composite">${domainRef(domain)}</span>`,
 			html`<ul class="composite-fields">${fields.map((f) => {
 				// U-DECISION: a field's domain is a resource of its own, so it links its view through domainRef; a primitive field's type
@@ -332,6 +331,7 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 			!this.state.closedBindings.includes(key),
 			{
 				count: fields.length,
+				concern: pageConcern("affordances-binding"),
 				onToggle: (open) => this.setState({ closedBindings: open ? this.state.closedBindings.filter((closed) => closed !== key) : [...this.state.closedBindings, key] }),
 			},
 		)}</div>`;
@@ -349,7 +349,7 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 	private renderWaypointEntryTpl(w: TWaypointEntry): TemplateResult {
 		const stateClass = w.verdict === VERDICT.proved ? "wp-ensured" : "wp-pending";
 		const stateLabel = w.verdict === VERDICT.proved ? "ensured" : "needs proof";
-		return html`<div class=${`waypoint ${stateClass}`} data-testid=${`waypoint-${w.outcome}`}>
+		return html`<div class=${`waypoint ${stateClass}`} data-concern=${SHU_CONCERNS.waypoint} data-concern-key=${w.outcome}>
 			<div class="wp-header">
 				<span class="wp-outcome">${w.outcome}</span>
 				<span class="wp-state">${stateLabel}</span>
@@ -359,17 +359,20 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 			${
 				w.proofStatements.length > 0
 					? disclosure(
-							`waypoint-${w.outcome}-proof`,
 							"Proof",
 							html`<div class="wp-proof">${w.proofStatements.map((p, i) => html`${i > 0 ? " · " : ""}<code>${p}</code>`)}</div>`,
 							this.state.openProofs.includes(w.outcome),
-							{ count: w.proofStatements.length, onToggle: (open) => this.setState({ openProofs: listWith(this.state.openProofs, w.outcome, open) }) },
+							{
+								count: w.proofStatements.length,
+								concern: pageConcern("waypoint-proof", w.outcome),
+								onToggle: (open) => this.setState({ openProofs: listWith(this.state.openProofs, w.outcome, open) }),
+							},
 						)
 					: ""
 			}
 			${w.usedBy.length > 0 ? html`<div class="wp-used">used by ${w.usedBy.join(", ")}</div>` : ""}
 			${w.verdict === VERDICT.proved ? "" : html`<div class="wp-error">${w.cause}</div>`}
-			<button class="wp-run" type="button" data-testid=${`waypoint-${w.outcome}-run`} ${labelledAs(`Ensure ${w.outcome}`)} @click=${(): void => this.chooseStep(w.method, w.args)}>Ensure</button>
+			<button class="wp-run" type="button" data-concern=${SHU_CONCERNS["waypoint-run"]} data-concern-key=${w.outcome} ${labelledAs(`Ensure ${w.outcome}`)} @click=${(): void => this.chooseStep(w.method, w.args)}>Ensure</button>
 		</div>`;
 	}
 
@@ -446,7 +449,6 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 		return html`
 			${this.affordances ? safeHTML(this.emitHypermediaScript({ "@type": "goal-affordances", ...this.affordances })) : ""}
 			${disclosure(
-				SHU_TEST_IDS.AFFORDANCES.READING,
 				VIEW_READING_LABEL,
 				html`<div class="explanation-body">
 					<p>This view is a projection over the loaded steppers, registered domains, and the facts actuality holds.</p>
@@ -456,14 +458,15 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 					</ul>
 				</div>`,
 				this.state.explanationOpen,
-				{ onToggle: (explanationOpen) => this.setState({ explanationOpen }) },
+				{ onToggle: (explanationOpen) => this.setState({ explanationOpen }), concern: pageConcern("affordances-reading") },
 			)}
 			${this.renderAsOfBannerTpl()}
 			${
 				shown
-					? disclosure(SHU_TEST_IDS.AFFORDANCES.CHAIN, "Domain chain", html`<slot name=${CHAIN_SLOT}></slot>`, this.state.chainOpen, {
+					? disclosure("Domain chain", html`<slot name=${CHAIN_SLOT}></slot>`, this.state.chainOpen, {
 							count: this.affordances?.findings.length,
 							onToggle: (chainOpen) => this.setState({ chainOpen }),
+							concern: pageConcern("affordances-chain"),
 						})
 					: ""
 			}
@@ -473,7 +476,7 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 					? emptyState({
 							message: "The panel doesn't hold affordances yet.",
 							next: html`Read them with ${stepRef(SHOW_APPLICABLE_STEPS_METHOD)}, or run any step: every step end announces a change this panel follows.`,
-							testId: "affordances-empty",
+							concern: pageConcern("affordances-empty"),
 						})
 					: ""
 			}
@@ -482,20 +485,18 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 				// U-DECISION: the panel leads with a summary of the waypoints and goals at the current context, and the full list of waypoints,
 				// each with its proof behind a disclosure of its own and its Ensure named by its waypoint, is one activation away.
 				shown && waypoints.length > 0
-					? html`<div data-copy=${waypointsCopySource}>${disclosure(
-							SHU_TEST_IDS.AFFORDANCES.WAYPOINTS,
-							SECTION.waypoints,
-							html`${waypoints.map((w) => this.renderWaypointEntryTpl(w))}`,
-							this.state.waypointsOpen,
-							{ count: waypoints.length, onToggle: (waypointsOpen) => this.setState({ waypointsOpen }) },
-						)}</div>`
+					? html`<div data-copy=${waypointsCopySource}>${disclosure(SECTION.waypoints, html`${waypoints.map((w) => this.renderWaypointEntryTpl(w))}`, this.state.waypointsOpen, {
+							count: waypoints.length,
+							onToggle: (waypointsOpen) => this.setState({ waypointsOpen }),
+							concern: pageConcern("affordances-waypoints"),
+						})}</div>`
 					: ""
 			}
 			${
 				shown
 					? html`
 				<div class="section-header" data-copy=${goalsCopySource}><h3>${SECTION.goals} (${goals.length})</h3></div>
-				<div data-testid="affordances-goals">${goals.length === 0 ? emptyState({ message: "A goal-producing step isn't loaded.", next: html`The steps actuality declares: ${stepRef(SHOW_STEPS_METHOD)}.` }) : goals.map((g, idx) => this.renderGoalTpl(g, idx, openGoal))}</div>
+				<div data-concern=${SHU_CONCERNS["affordances-goals"]}>${goals.length === 0 ? emptyState({ message: "A goal-producing step isn't loaded.", next: html`The steps actuality declares: ${stepRef(SHOW_STEPS_METHOD)}.` }) : goals.map((g, idx) => this.renderGoalTpl(g, idx, openGoal))}</div>
 			`
 					: ""
 			}
@@ -533,15 +534,15 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 		const isOpen = openGoal === g.domain;
 		const { verdict, factIds } = g.resolution;
 		const cls = `goal goal-${verdict}${g.resolution.unmet === undefined ? "" : " goal-unplanned"}${isOpen ? " goal-open" : ""}`;
-		return html`<div class=${cls} data-testid=${`goal-${g.domain}`} data-goal-domain=${g.domain}>
-			<button class="goal-header" type="button" data-goal-domain=${g.domain} ${this.controlOf("openGoal", g.domain)} data-testid=${`goal-${g.domain}-toggle`} @click=${(e: Event): void => this.onGoalHeaderClick(e, g.domain)}>
+		return html`<div class=${cls} data-concern=${SHU_CONCERNS.goal} data-concern-key=${g.domain} data-goal-domain=${g.domain}>
+			<button class="goal-header" type="button" data-goal-domain=${g.domain} ${this.controlOf("openGoal", g.domain)} data-concern=${SHU_CONCERNS["goal-toggle"]} data-concern-key=${g.domain} @click=${(e: Event): void => this.onGoalHeaderClick(e, g.domain)}>
 				<div class="goal-heading">
-					<span class="goal-description" data-testid=${`goal-${g.domain}-description`}>${g.description}</span>
-					<code class="goal-name" data-testid=${`goal-${g.domain}-name`}>${g.domain}</code>
+					<span class="goal-description" data-concern=${SHU_CONCERNS["goal-description"]} data-concern-key=${g.domain}>${g.description}</span>
+					<code class="goal-name" data-concern=${SHU_CONCERNS["goal-name"]} data-concern-key=${g.domain}>${g.domain}</code>
 				</div>
-				<span class="finding" data-testid=${`goal-${g.domain}-finding`}>${verdict}</span>
+				<span class="finding" data-concern=${SHU_CONCERNS["goal-finding"]} data-concern-key=${g.domain}>${verdict}</span>
 			</button>
-			${factIds.length > 0 ? html`<div class="goal-fact-summary" data-testid=${`goal-${g.domain}-facts`}>${factIds.map((id, i) => html`${i > 0 ? ", " : ""}${safeHTML(factIdRef(id))}`)}</div>` : ""}
+			${factIds.length > 0 ? html`<div class="goal-fact-summary" data-concern=${SHU_CONCERNS["goal-facts"]} data-concern-key=${g.domain}>${factIds.map((id, i) => html`${i > 0 ? ", " : ""}${safeHTML(factIdRef(id))}`)}</div>` : ""}
 			${isOpen ? this.renderResolutionTpl(g, idx) : ""}
 		</div>`;
 	}
@@ -593,7 +594,7 @@ export class ShuAffordancesPanel extends ShuElement<typeof AffordancesPanelSchem
 		}
 		if (openWaypoint === undefined) this.lastScrolledWaypoint = undefined;
 		else if (openWaypoint !== this.lastScrolledWaypoint) {
-			const card = findByAttr("data-testid", `waypoint-${openWaypoint}`);
+			const card = this.shadowRoot?.querySelector<HTMLElement>(concernSelector(pageConcern("waypoint", openWaypoint))) ?? null;
 			if (card) {
 				requestAnimationFrame(() => revealInDocument(card, { block: "start", inline: "nearest", behavior: "auto" }));
 				this.lastScrolledWaypoint = openWaypoint;

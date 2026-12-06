@@ -9,6 +9,7 @@
  * its declaration. The affordances panel holds the view and gives it the affordances it reads; the view owns the deep-link
  * selection and lists the affordances' lint findings, each with the declaration it names.
  */
+import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { disclosure, SHU_PANEL_HEADING_CSS, SHU_SLOTTED_VIEW_CSS, shuBaseStyles } from "./styles.js";
 import { producingStepOf, projectDomainChain, waypointNodeId, type TAffordancesSnapshot } from "../derivations/project-domain-chain.js";
@@ -22,7 +23,6 @@ import { openDeclaration } from "../controllers/file-controller.js";
 import type { TOpenDeclaration } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { LINT_FINDING, ShownApplicableStepsSchema, type TLintFinding } from "@haibun/core/lib/domains/goal-resolution.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { noteActualityFeature } from "../client-cache/controllers/device-controller.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { DomainChainViewSchema } from "../../domains/schemas.js";
@@ -41,11 +41,9 @@ import { loadRenders } from "./load-renders.js";
 
 /** A finding's link to the declaration it names, where a package holds the declaration's file. */
 const declarationTpl = (remedy: TOpenDeclaration | null): TemplateResult | typeof nothing =>
-	remedy === null ? nothing : html`: ${sourceRef(remedy.source, SHU_TEST_IDS.DOMAIN_CHAIN.DECLARATION)}`;
-
-/** Where the chain's graph is placed in the view, which is also the test id it is found by, and the scope it keeps its
- *  settings under. */
-const CHAIN_GRAPH = { slot: SHU_TEST_IDS.DOMAIN_CHAIN.GRAPH, scope: "domain-chain" } as const;
+	remedy === null ? nothing : html`: ${sourceRef(remedy.source, pageConcern("domain-chain-declaration"))}`;
+/** The slot the chain's graph is placed in within the view, and the scope it keeps its settings under. */
+export const CHAIN_GRAPH = { slot: "domain-chain-graph", scope: "domain-chain" } as const;
 
 export class ShuDomainChainView extends ShuElement<typeof DomainChainViewSchema> {
 	static override persistFields = ["explanationOpen", "findingsOpen"];
@@ -104,7 +102,6 @@ export class ShuDomainChainView extends ShuElement<typeof DomainChainViewSchema>
 	}
 
 	protected override onConnected(): void {
-		if (!this.hasAttribute("data-testid")) this.setAttribute("data-testid", SHU_TEST_IDS.DOMAIN_CHAIN.ROOT);
 		this.autoListen(this, SHU_EVENT.GRAPH_NODE_CLICK, (e) => this.onNodeClick(e));
 		// The address names the goal or waypoint the reader is on, which the graph marks as its active node.
 		this.autoTeardown(PageHash.onHashChanged(() => presenterIn(this, CHAIN_GRAPH.slot)?.selectNode(this.addressedNode())));
@@ -169,17 +166,16 @@ export class ShuDomainChainView extends ShuElement<typeof DomainChainViewSchema>
 		return html`
 			<div class="header"><h3>Domain chain</h3></div>
 			${disclosure(
-				SHU_TEST_IDS.DOMAIN_CHAIN.READING,
 				VIEW_READING_LABEL,
 				html`<p>Domains, waypoints, asserted facts and the features of this actuality are nodes; the steps that take and return them are edges, labelled by the step. A feature's edges connect it to the waypoints it uses (prov:used) and establishes (hbn:establishes). A ⚷ on a step means it needs a capability that has not been granted.</p>
 				<p>A node's type is its verdict: satisfied, a fact exists; reachable, a path reaches it; unreachable or refused, the resolver's findings. A waypoint's type is the verdict its proof gives now, and a feature's is its status in this actuality or in the last recorded one. The filter's type chips show and hide each verdict, and its property chips each step.</p>
 				<p>Open a domain or waypoint to see it in the affordances panel. Open a fact instance to see the step that produced it. Open a feature to see its declaration.</p>`,
 				this.state.explanationOpen,
-				{ onToggle: (explanationOpen) => this.setState({ explanationOpen }) },
+				{ onToggle: (explanationOpen) => this.setState({ explanationOpen }), concern: pageConcern("domain-chain-reading") },
 			)}
 			${
 				graphPresenterTag()
-					? html`<div class="graph" data-testid=${CHAIN_GRAPH.slot}><slot name=${CHAIN_GRAPH.slot}></slot></div>`
+					? html`<div class="graph" data-concern=${SHU_CONCERNS["domain-chain-graph"]}><slot name=${CHAIN_GRAPH.slot}></slot></div>`
 					: emptyState({
 							message: "The site doesn't declare a graph view that draws the chain.",
 							next: html`The <a href=${paneHref({ paneType: "component", tag: SHU_TAG.VIEWS_PICKER, label: SHU_VIEW_TITLE.views })}>views</a> it declares.`,
@@ -188,11 +184,10 @@ export class ShuDomainChainView extends ShuElement<typeof DomainChainViewSchema>
 			${
 				this.findings.length
 					? disclosure(
-							SHU_TEST_IDS.DOMAIN_CHAIN.FINDINGS,
 							"Findings",
-							html`<ul>${this.findings.map((f) => html`<li data-testid=${SHU_TEST_IDS.DOMAIN_CHAIN.FINDING}>${this.findingTpl(f)}</li>`)}</ul>`,
+							html`<ul>${this.findings.map((f) => html`<li data-concern=${SHU_CONCERNS["domain-chain-finding"]}>${this.findingTpl(f)}</li>`)}</ul>`,
 							this.state.findingsOpen,
-							{ count: this.findings.length, onToggle: (findingsOpen) => this.setState({ findingsOpen }) },
+							{ count: this.findings.length, onToggle: (findingsOpen) => this.setState({ findingsOpen }), concern: pageConcern("domain-chain-findings") },
 						)
 					: ""
 			}

@@ -233,6 +233,10 @@ declare module "../../domains/domains.js" {
 		[DOMAIN_GRAPH_QUERY]: TRecordQuery;
 		[DOMAIN_DENSITY_QUERY]: TDensityRequest;
 	}
+	interface DomainInputTypes {
+		[DOMAIN_GRAPH_QUERY]: z.input<typeof RecordQuerySchema>;
+		[DOMAIN_DENSITY_QUERY]: z.input<typeof DensityRequestSchema>;
+	}
 }
 
 /** One entry per bucket, oldest first, each counting its records by group. A bucket that doesn't hold a record is an empty

@@ -25,7 +25,6 @@ import type { TServing } from "../pipelines/server-settings.js";
 import type { Context, IWebServer, MiddlewareHandler, TRouteMap, TRoutePurpose, TRequestHandler } from "../ports.js";
 import { admitOpening } from "@haibun/core/lib/domains/capability-context.js";
 import { CAVEATED_ACTION } from "@haibun/core/lib/domains/caveats.js";
-import { LOOPBACK_INTERFACE } from "@haibun/core/lib/domains/local-origin.js";
 
 const EMPTY_MOUNTS = (): TRouteMap => ({ get: {}, post: {}, put: {}, delete: {}, head: {}, options: {} });
 
@@ -101,35 +100,34 @@ export class ServerHono implements IWebServer {
 		return getConnInfo(c).remote.address;
 	}
 
-	listen(why: string, port: number, hostname?: string): Promise<void> {
+	listen(why: string, port: number, hostname: string): Promise<void> {
 		if (typeof port !== "number" || Number.isNaN(port) || port <= 0) {
 			throw new Error(`ServerHono.listen takes a port above 0, and was given "${port}"; state the port as a whole number above 0`);
 		}
-		const host = hostname === undefined ? LOOPBACK_INTERFACE : hostname;
 		// The bind is the opening a call's caveats bound (review C2), checked before the port is taken, as listenOn checks a Node server's.
-		admitOpening({ action: CAVEATED_ACTION.listen, what: `the web server for ${why}`, host, port });
+		admitOpening({ action: CAVEATED_ACTION.listen, what: `the web server for ${why}`, host: hostname, port });
 		if (ServerHono.listeningPorts.has(port)) {
-			return Promise.reject(`ServerHono.listen for ${why}: port ${port} (${host}) already in use for ${ServerHono.listeningPorts.get(port)}`);
+			return Promise.reject(`ServerHono.listen for ${why}: port ${port} (${hostname}) already in use for ${ServerHono.listeningPorts.get(port)}`);
 		}
 		return new Promise((resolve, reject) => {
 			try {
 				// Each request is served as a request of its own, which holds only what its route states (REQUEST_CALL).
-				const server = serve({ fetch: (req, env) => runInCall(REQUEST_CALL, async () => await this._app.fetch(req, env)), port, hostname: host }, () => {
+				const server = serve({ fetch: (req, env) => runInCall(REQUEST_CALL, async () => await this._app.fetch(req, env)), port, hostname }, () => {
 					this._port = port;
 					this.servers.set(port, server);
 					ServerHono.listeningPorts.set(port, why);
-					this.eventLogger.debug(`ServerHono listening on port ${port} (${host})`);
+					this.eventLogger.debug(`ServerHono listening on port ${port} (${hostname})`);
 					resolve();
 				});
 				server.on("error", (e: Error) => {
 					// A failed bind names the occupant where it can: "EADDRINUSE" alone reads as a dead server, when the
 					// situation is a held port and the recourse is to stop what holds it or serve elsewhere.
 					void describePortOccupant(port, PROBE_TIMEOUT_MS).then((answering) =>
-						reject(new Error(`ServerHono.listen: failed on port ${port} (${host}): ${e.message}${answering ? `, ${answering}` : ""}`)),
+						reject(new Error(`ServerHono.listen: failed on port ${port} (${hostname}): ${e.message}${answering ? `, ${answering}` : ""}`)),
 					);
 				});
 			} catch (e) {
-				reject(new Error(`ServerHono.listen: failed on port ${port} (${host}): ${errorDetail(e)}`));
+				reject(new Error(`ServerHono.listen: failed on port ${port} (${hostname}): ${errorDetail(e)}`));
 			}
 		});
 	}

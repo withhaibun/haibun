@@ -13,6 +13,7 @@
  *   - collapsed, a pane renders its spine slot and not its default one, so a column's main view is not rendered
  *     while it is collapsed and its spine view is not rendered while it is not
  */
+import { pageConcern, SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { describe, it, expect, afterEach, beforeEach, beforeAll, vi } from "vitest";
 import { ShuColumnPane } from "./shu-column-pane.js";
 import { ShuColumnStrip } from "./shu-column-strip.js";
@@ -23,7 +24,6 @@ import { installTestMediaQueries, provideLayout } from "../../test/jsdom-layout.
 import { pageDrawer } from "../controllers/page-cell-controller.js";
 import { PAGE_DRAWER } from "../domains/settings.js";
 import { declareCatalog } from "../../test/catalog-fixture.js";
-import { SHU_TEST_IDS, tapUndoTestId } from "../../domains/test-ids.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
 
 /** A view that states whether it shows its own controls, which a view reads of itself. */
@@ -40,6 +40,7 @@ import { endPage } from "../adapters/page-held.js";
 import { ShuScrollbar } from "./shu-scrollbar.js";
 import { html } from "lit";
 import { ViewDrawerController, type TViewDrawerUpdate } from "../controllers/view-drawer-controller.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 /** Flush any pending debounced persistence and clear the pane prefs cookie so tests are isolated. */
 function resetPanePrefs(): void {
@@ -89,11 +90,11 @@ describe("shu-column-pane tap actions", () => {
 	describe("pane declaration details", () => {
 		it("shows the declaration and marks its view only while the inspect tap action holds", async () => {
 			endPage();
-			declareCatalog({ persisted: {}, references: {} });
+			declareCatalog({ persisted: {}, references: {}, targets: {} });
 			const view = new ShuEntityColumn();
 			pane.appendChild(view);
 			document.body.appendChild(pane);
-			const declaration = () => pane.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.DECLARATION}"]`);
+			const declaration = () => pane.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["pane-declaration"]));
 			try {
 				await nextFrame(pane);
 				expect(declaration()).toBeNull();
@@ -102,12 +103,12 @@ describe("shu-column-pane tap actions", () => {
 				await nextFrame(pane);
 				expect(declaration()).not.toBeNull();
 				expect(view.hasAttribute(SHU_ATTR.SHOW_DETAILS)).toBe(true);
-				expect(declaration()?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.SCHEMA}"]`)?.textContent, "the view's state schema").toContain("showControls");
-				expect(declaration()?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.EXPLAIN}"]`), "the explain control is offered for a view that presents records").toBeNull();
+				expect(declaration()?.querySelector(targetSelector(SHU_TARGETS["pane-declaration-schema"]))?.textContent, "the view's state schema").toContain("showControls");
+				expect(declaration()?.querySelector(targetSelector(SHU_TARGETS["pane-declaration-explain"])), "the explain control is offered for a view that presents records").toBeNull();
 				const summarize = vi.spyOn(view, "summarizeForContext");
-				const summary = declaration()?.querySelector<HTMLDetailsElement>(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.SUMMARY}"]`);
+				const summary = declaration()?.querySelector<HTMLDetailsElement>(targetSelector(SHU_TARGETS["pane-declaration-summary"]));
 				expect(
-					[declaration()?.querySelector<HTMLDetailsElement>(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.SCHEMA}"]`)?.open, summary?.open],
+					[declaration()?.querySelector<HTMLDetailsElement>(targetSelector(SHU_TARGETS["pane-declaration-schema"]))?.open, summary?.open],
 					"schema and summary start closed",
 				).toEqual([false, false]);
 				await nextFrame(pane);
@@ -128,8 +129,8 @@ describe("shu-column-pane tap actions", () => {
 
 		it("keeps the Schema disclosure open on a fresh pane of the same column, as a reload restores it", async () => {
 			endPage();
-			declareCatalog({ persisted: {}, references: {} });
-			const schemaOf = (shown: ShuColumnPane) => shown.shadowRoot?.querySelector<HTMLDetailsElement>(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.SCHEMA}"]`);
+			declareCatalog({ persisted: {}, references: {}, targets: {} });
+			const schemaOf = (shown: ShuColumnPane) => shown.shadowRoot?.querySelector<HTMLDetailsElement>(targetSelector(SHU_TARGETS["pane-declaration-schema"]));
 			const inspected = async (shown: ShuColumnPane): Promise<HTMLDetailsElement> => {
 				shown.appendChild(new ShuEntityColumn());
 				document.body.appendChild(shown);
@@ -157,19 +158,19 @@ describe("shu-column-pane tap actions", () => {
 			endPage();
 			const ui = { component: SHU_TAG.ENTITY_COLUMN, summary: "Record view", description: "A record pane", js: "/assets/entity.js" };
 			const source = { package: "@haibun/shu", path: "modules/shu/src/page/components/shu-entity-column.ts", line: 1, href: "https://example.test/entity.ts#L1" };
-			declareCatalog({ persisted: {}, references: {} }, { entity: { ui, _links: { source } } });
+			declareCatalog({ persisted: {}, references: {}, targets: {} }, { entity: { ui, _links: { source } } });
 			const pane = makePane();
 			pane.appendChild(new ShuEntityColumn());
 			document.body.appendChild(pane);
 			try {
 				pane.applyTapAction("inspect");
 				await nextFrame(pane);
-				const details = pane.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.DECLARATION}"]`);
-				expect(details?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.TAG}"]`)?.textContent).toBe(SHU_TAG.ENTITY_COLUMN);
-				expect(details?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.TITLE}"]`)?.textContent).toBe(ui.summary);
-				expect(details?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.CONCERN}"]`)?.textContent).toBe("entity");
-				expect(details?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.COMPONENT_SOURCE}"]`)?.getAttribute("href")).toBe(ui.js);
-				expect(details?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.SOURCE}"]`)?.getAttribute("href")).toBe(source.href);
+				const details = pane.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["pane-declaration"]));
+				expect(details?.querySelector(targetSelector(SHU_TARGETS["pane-declaration-tag"]))?.textContent).toBe(SHU_TAG.ENTITY_COLUMN);
+				expect(details?.querySelector(targetSelector(SHU_TARGETS["pane-declaration-title"]))?.textContent).toBe(ui.summary);
+				expect(details?.querySelector(targetSelector(SHU_TARGETS["pane-declaration-concern"]))?.textContent).toBe("entity");
+				expect(details?.querySelector(targetSelector(SHU_TARGETS["pane-component-source"]))?.getAttribute("href")).toBe(ui.js);
+				expect(details?.querySelector(targetSelector(SHU_TARGETS["pane-declaration-source"]))?.getAttribute("href")).toBe(source.href);
 			} finally {
 				endPage();
 			}
@@ -177,7 +178,7 @@ describe("shu-column-pane tap actions", () => {
 
 		it("links the type a pane presents through its declared domain", async () => {
 			endPage();
-			declareCatalog({ persisted: {}, references: {} });
+			declareCatalog({ persisted: {}, references: {}, targets: {} });
 			const view = new ShuTypeColumn();
 			pane.appendChild(view);
 			document.body.appendChild(pane);
@@ -185,7 +186,7 @@ describe("shu-column-pane tap actions", () => {
 				await view.open("Email");
 				pane.applyTapAction("inspect");
 				await nextFrame(pane);
-				const type = pane.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.TYPE}"]`);
+				const type = pane.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["pane-declaration-type"]));
 				expect(type?.getAttribute("kind")).toBe("domain");
 				expect(JSON.parse(type?.getAttribute("linkTarget") ?? "{}")).toEqual({ domain: "Email" });
 			} finally {
@@ -213,7 +214,7 @@ describe("shu-column-pane tap actions", () => {
 		pane.setAttribute("label", "Reading");
 		pane.setActive(true);
 		await tap("pin");
-		const title = () => pane.renderRoot.querySelector<HTMLButtonElement>(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.LABEL}"]`);
+		const title = () => pane.renderRoot.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["pane-label"]));
 		expect([title()?.title, title()?.getAttribute(SHU_ATTR.ARIA_EXPANDED)]).toEqual(["Reading: pinned", "true"]);
 		expect(pane.renderRoot.querySelector<HTMLButtonElement>("button[data-tap-undo='pin']")?.title).toBe("pinned; Undo pin");
 		await tap("minimize");
@@ -273,7 +274,7 @@ describe("shu-column-pane tap actions", () => {
 		await nextFrame(pane);
 		expect(pane.hasAttribute("pinned")).toBe(false);
 		expect(pane.renderRoot.querySelector("button[data-tap-undo]")).toBeNull();
-		const actionControl = pane.renderRoot.querySelector<HTMLButtonElement>(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.ACTIONS}"]`);
+		const actionControl = pane.renderRoot.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["pane-actions"]));
 		expect(actionControl).not.toBeNull();
 		expect(actionControl?.textContent?.trim()).toBe(COLUMN_ACTIONS_ICON);
 		expect(actionControl?.closest(".pane-header")).not.toBeNull();
@@ -283,7 +284,7 @@ describe("shu-column-pane tap actions", () => {
 		expect(actionControl?.getAttribute("aria-expanded")).toBe("true");
 		pane.setActive(false);
 		await nextFrame(pane);
-		expect(pane.renderRoot.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_PANE.ACTIONS}"]`)).toBeNull();
+		expect(pane.renderRoot.querySelector(targetSelector(SHU_TARGETS["pane-actions"]))).toBeNull();
 		pageDrawer.set(null);
 	});
 
@@ -307,7 +308,7 @@ describe("shu-column-pane tap actions", () => {
 	it("holds one settings control in its title bar, Undo Settings, while its view's settings show, which opens their drawer and closes them", async () => {
 		class ShuSettingsView extends ShuEntityColumn {
 			readonly settings = new ViewDrawerController(this, {
-				testId: () => "view-settings",
+				concern: pageConcern("question-settings"),
 				title: "View settings",
 				shown: () => this.state.showControls,
 				setShown: (showControls) => this.setState({ showControls }),
@@ -316,7 +317,10 @@ describe("shu-column-pane tap actions", () => {
 		}
 		customElements.define("shu-settings-view-test", ShuSettingsView);
 		const view = pane.appendChild(new ShuSettingsView());
-		const settingsControls = () => pane.renderRoot.querySelectorAll<HTMLButtonElement>('.pane-header [data-testid*="settings"]');
+		const settingsControls = () =>
+			pane.renderRoot.querySelectorAll<HTMLButtonElement>(
+				`.pane-header ${targetSelector(SHU_TARGETS["tap-action-settings"])}, .pane-header ${targetSelector(SHU_TARGETS["tap-undo"]("settings"))}`,
+			);
 		const opened = new Promise<HTMLElement>((resolve) =>
 			view.addEventListener(SHU_EVENT.VIEW_DRAWER, (e) => {
 				const drawer = (e as CustomEvent<TViewDrawerUpdate>).detail;
@@ -331,7 +335,7 @@ describe("shu-column-pane tap actions", () => {
 		await nextFrame(view);
 		const [undo] = settingsControls();
 		expect(settingsControls()).toHaveLength(1);
-		expect(undo?.dataset.testid).toBe(tapUndoTestId("settings"));
+		expect([undo?.dataset.concern, undo?.dataset.concernKey]).toEqual([SHU_CONCERNS["tap-undo"], "settings"]);
 		expect(await opened).toBe(undo);
 		undo?.click();
 		await nextFrame(pane);

@@ -36,16 +36,16 @@ export default class MonitorOtelStepper extends AStepper implements IHasCycles, 
 	private readonly actuality = actualityMachine();
 
 	options = {
-		OTEL_ENDPOINT: { desc: `OpenTelemetry OTLP endpoint (default: ${OTLP_ENDPOINT})`, parse: stringOrError },
-		SERVICE_NAME: { desc: `Service name for traces and logs (default: ${SERVICE_NAME})`, parse: stringOrError },
+		OTEL_ENDPOINT: { desc: "OpenTelemetry OTLP endpoint", default: OTLP_ENDPOINT, parse: stringOrError },
+		SERVICE_NAME: { desc: "Service name for traces and logs", default: SERVICE_NAME, parse: stringOrError },
 	};
 
 	private initializeIfNeeded() {
 		if (this.tracerProvider) return;
 
 		const world = this.getWorld();
-		const endpoint = getStepperOption(this, "OTEL_ENDPOINT", world.moduleOptions) ?? OTLP_ENDPOINT;
-		const serviceName = getStepperOption(this, "SERVICE_NAME", world.moduleOptions) ?? SERVICE_NAME;
+		const endpoint = getStepperOption(this, "OTEL_ENDPOINT", world.moduleOptions);
+		const serviceName = getStepperOption(this, "SERVICE_NAME", world.moduleOptions);
 
 		this.initializeOtel(endpoint, serviceName);
 	}

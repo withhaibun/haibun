@@ -5,14 +5,15 @@
  */
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { question, readBack } from "../ask/components/chat-pane.test-fake.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { setupShuTest } from "../../test/setup.js";
 import { conversationState, dispatchConversationEvent } from "../ask/controllers/conversation-controller.js";
 import { ShuActivityHistory } from "./shu-activity-history.js";
 import { timeCursor } from "../controllers/page-cell-controller.js";
+import { SHU_TARGETS } from "../../domains/concern-targets.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 const SESSION = question("0.1.1");
-const arrivedIn = (history: ShuActivityHistory) => history.querySelector<HTMLElement>(`[data-testid="${SHU_TEST_IDS.APP.CHAT_ARRIVED}"]`);
+const arrivedIn = (history: ShuActivityHistory) => history.querySelector<HTMLElement>(targetSelector(SHU_TARGETS["chat-arrived"]));
 
 /** A history mounted on a session of `turns` turns, with its own scroller standing in for a browser's. */
 async function aHistory(turns: number): Promise<ShuActivityHistory> {

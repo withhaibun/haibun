@@ -42,7 +42,7 @@ const targetType = (label: string, stepperName: string) =>
 
 /** The page's steps of `steppers`, with the catalog of `types`. */
 const page = (steppers: string[], types: ReturnType<typeof persistedTypeDefinition>[]) => {
-	const catalog = buildConcernCatalog(mapDefinitionsToDomains(types, resolveOrigin));
+	const catalog = buildConcernCatalog(mapDefinitionsToDomains(types, resolveOrigin), []);
 	return { list: stepListOf(stepsShown(steppers.flatMap(conversationSteps), CHAT_DOMAINS, catalog)), catalog };
 };
 
@@ -70,13 +70,13 @@ describe("the conversations a page offers", () => {
 			pattern: "keep a question's file",
 			contract: { products: CONVERSATION_DOMAIN.FILE },
 		};
-		const catalog = buildConcernCatalog(mapDefinitionsToDomains([targetType("Model", "ModelStepper"), targetType("Group", "GroupStepper")], resolveOrigin));
+		const catalog = buildConcernCatalog(mapDefinitionsToDomains([targetType("Model", "ModelStepper"), targetType("Group", "GroupStepper")], resolveOrigin), []);
 		const list = stepListOf(stepsShown([...["ModelStepper", "GroupStepper"].flatMap(conversationSteps), keepsFile], CHAT_DOMAINS, catalog));
 		expect(conversationsOf(list, catalog).map(({ steps }) => steps.file?.method)).toEqual([keepsFile.method, keepsFile.method]);
 	});
 
 	it("takes a conversation's steps from its own host, apart from another host's stepper of the same name", () => {
-		const catalog = buildConcernCatalog(mapDefinitionsToDomains([targetType("Group", "GroupStepper")], resolveOrigin));
+		const catalog = buildConcernCatalog(mapDefinitionsToDomains([targetType("Group", "GroupStepper")], resolveOrigin), []);
 		const remote = conversationSteps("GroupStepper").map((step) => ({ ...step, method: hostScopedMethodName(12, step.method) }));
 		const list = stepListOf(stepsShown([...conversationSteps("GroupStepper"), ...remote], CHAT_DOMAINS, catalog));
 		expect(conversationsOf(list, catalog).map(({ steps }) => [steps.ask.method, steps.session?.method])).toEqual([["GroupStepper-ask", "GroupStepper-session"]]);

@@ -21,7 +21,7 @@ async function aQueryPage(hash = "") {
 	host.append(searches);
 	const changes: TFilterChange[] = [];
 	host.addEventListener(SHU_EVENT.FILTER_CHANGE, (e) => changes.push((e as CustomEvent<TFilterChange>).detail));
-	const query = new ActionsBarQuery(host, { testIdPrefix: () => "app-", history: searches as never, onTrailChange: () => undefined });
+	const query = new ActionsBarQuery(host, { history: searches as never, onTrailChange: () => undefined });
 	host.connect();
 	await settled();
 	render(query.template(html``), host);

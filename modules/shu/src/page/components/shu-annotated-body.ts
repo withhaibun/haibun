@@ -20,7 +20,8 @@
  * The `.annotated-content` node does NOT carry lit bindings, so lit creates it once and never re-diffs it, leaving the
  * innerHTML this component sets and the layer the annotator injects intact across re-renders (see lit render pitfalls).
  */
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
+import { CONCERN_ATTRIBUTE, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { pageConcern, SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { PASSAGE_REVEAL, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
@@ -413,7 +414,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 		// After cards render at their ideal tops, push any that would cover the card above it below its measured bottom:
 		// so several annotations on one line stack instead of overlapping, whatever each note's height is.
 		if (this.needsRestack && this.placedCards.length > 0) this.restackCards();
-		if (changed.has("drafting") && this.drafting) this.renderRoot.querySelector<HTMLInputElement>('[data-testid="annotation-compose-input"]')?.focus();
+		if (changed.has("drafting") && this.drafting) this.renderRoot.querySelector<HTMLInputElement>(targetSelector(SHU_TARGETS["annotation-compose-input"]))?.focus();
 	}
 
 	/** Render the body inline and mount the annotator over it: the thread-blocking step, run inline for a small body and
@@ -456,7 +457,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 	 *  by their passage and non-overlapping. Re-renders only if a top moved. */
 	private restackCards(): void {
 		this.needsRestack = false;
-		const cardEls = Array.from(this.renderRoot.querySelectorAll<HTMLElement>('[data-testid="annotation-card"]'));
+		const cardEls = Array.from(this.renderRoot.querySelectorAll<HTMLElement>(targetSelector(SHU_TARGETS["annotation-card"])));
 		if (cardEls.length !== this.placedCards.length) return;
 		let changed = false;
 		let cursor = -Infinity;
@@ -650,7 +651,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 		const mark = document.createElement("span");
 		mark.className = QUOTE_SELECTED;
 		mark.tabIndex = -1;
-		mark.dataset.testid = SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATED_BODY_SELECTED;
+		mark.setAttribute(CONCERN_ATTRIBUTE.concern, SHU_CONCERNS["annotated-body-selected"]);
 		try {
 			range.surroundContents(mark);
 		} catch {
@@ -672,22 +673,21 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 		// at the selection (see renderAuthoring), so it appears in the same place whether or not the document has annotations.
 		return html`
 			<style>${ANNOTATED_BODY_STYLE}</style>
-			${this.anchoredCount > 0 ? html`<span data-testid="annotation-highlight" hidden></span>` : html``}
+			${this.anchoredCount > 0 ? html`<span data-concern=${SHU_CONCERNS["annotation-highlight"]} hidden></span>` : html``}
 			${this.renderKinds()}
 			${this.#renderRefusal()}
 			<div class="annotated-body-row">
 			<div class="annotated-scroll"><div class="annotated-layout">
-				<div class="annotated-content" data-testid="annotated-content"></div>
-				${this.ready ? html`` : html`<div class="annotation-preparing" data-testid="annotation-preparing">Preparing ${this.sourceLabel || "document"}…</div>`}
+				<div class="annotated-content" data-concern=${SHU_CONCERNS["annotated-content"]}></div>
+				${this.ready ? html`` : html`<div class="annotation-preparing" data-concern=${SHU_CONCERNS["annotation-preparing"]}>Preparing ${this.sourceLabel || "document"}…</div>`}
 				${this.renderAuthoring()}
 				${
 					!this.show
 						? html``
-						: html`<div class="annotation-rail" data-testid="annotation-rail">
+						: html`<div class="annotation-rail" data-concern=${SHU_CONCERNS["annotation-rail"]}>
 					${cards.map(
 						({ annotation: a, top }) => html`<div
-							class="annotation-card ${this.selectedKey === annotationKey(a) ? "selected" : ""}"
-							data-testid="annotation-card"
+							class="annotation-card ${this.selectedKey === annotationKey(a) ? "selected" : ""}" data-concern=${SHU_CONCERNS["annotation-card"]}
 							data-note-id=${a.id}
 							data-annotation-kind=${annotationKindKey(a)}
 							style="top: ${Math.round(top)}px"
@@ -700,8 +700,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 							${cardAuthor(a)}
 							${(a.links ?? []).map(
 								(link) => html`<span
-										class="annotation-card-link"
-										data-testid="annotation-card-link"
+										class="annotation-card-link" data-concern=${SHU_CONCERNS["annotation-card-link"]}
 										@click=${(e: Event) => {
 											e.stopPropagation();
 											this.revealQuote(link);
@@ -719,8 +718,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 			${
 				this.show && this.#scrollEl
 					? html`<shu-scrollbar
-						class="annotation-glyph-rail"
-						data-testid="annotation-glyph-rail"
+						class="annotation-glyph-rail" data-concern=${SHU_CONCERNS["annotation-glyph-rail"]}
 						.total=${this.#railTotal}
 						.window=${this.#railWindow}
 						.markers=${this.#railMarkers}
@@ -749,7 +747,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 	private renderKinds(): TemplateResult | typeof nothing {
 		const { kinds } = annotationListOf([...this.#holding, ...this.pending]);
 		if (!this.show || kinds.length === 0) return nothing;
-		return html`<fieldset class="annotation-kinds" data-testid="annotation-kinds">
+		return html`<fieldset class="annotation-kinds" data-concern=${SHU_CONCERNS["annotation-kinds"]}>
 			<legend>Annotations</legend>
 			${kinds.map(
 				(kind) => html`<label><input
@@ -808,9 +806,9 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 	 *  digest of the text the note quoted and the Body it quoted. */
 	private modifiedMark(note: TAnnotationView): TemplateResult {
 		const anchor = refHref({ kind: REF_DENOTES.individual, target: anchorOf(note) });
-		return html`<div class="annotation-card-modified" data-testid=${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATION_CARD_MODIFIED}>
+		return html`<div class="annotation-card-modified" data-concern=${SHU_CONCERNS["annotation-card-modified"]}>
 			${staleMarkTpl("modified", STALE_SENTENCE)} The text was modified after this note quoted it.
-			${linkTpl(anchor, "Details", { testId: SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATION_CARD_DETAILS })}
+			${linkTpl(anchor, "Details", { concern: pageConcern("annotation-card-details") })}
 		</div>`;
 	}
 
@@ -819,11 +817,11 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 	private renderStale(): TemplateResult | typeof nothing {
 		const stale = this.unplacedStale.filter((annotation) => this.#kindVisible(annotation));
 		if (!this.show || stale.length === 0) return nothing;
-		return html`<section class="annotations-stale" data-testid=${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATION_STALE_NOTES}>
+		return html`<section class="annotations-stale" data-concern=${SHU_CONCERNS["annotation-stale-notes"]}>
 			<h4>Notes on an earlier text</h4>
 			<ul>${stale.map(
 				(a) =>
-					html`<li data-testid=${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATION_STALE_NOTE} data-note-id=${a.id}>${staleMarkTpl(ANCHOR_STATE.stale, STALE_SENTENCE)} “${a.exact}”${this.renderRecord(a)}${a.body ? html` ${a.body}` : nothing}</li>`,
+					html`<li data-concern=${SHU_CONCERNS["annotation-stale-note"]} data-note-id=${a.id}>${staleMarkTpl(ANCHOR_STATE.stale, STALE_SENTENCE)} “${a.exact}”${this.renderRecord(a)}${a.body ? html` ${a.body}` : nothing}</li>`,
 			)}</ul>
 		</section>`;
 	}
@@ -837,8 +835,8 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 		const pos = `top: ${Math.round(this.draft.top)}px; left: ${Math.round(this.draft.left)}px`;
 		if (this.drafting) {
 			const input = this.draftCall === undefined ? undefined : this.#passageCalls().find(([rel]) => rel === this.draftCall)?.[1].link.waypointFills?.input;
-			return html`<div class="annotation-compose" data-testid="annotation-compose" style="${pos}">
-				<input type="text" data-testid="annotation-compose-input" placeholder=${input === undefined ? "Add a note…" : `${input}…`} @keydown=${this.onDraftKeydown} @blur=${() => {
+			return html`<div class="annotation-compose" data-concern=${SHU_CONCERNS["annotation-compose"]} style="${pos}">
+				<input type="text" data-concern=${SHU_CONCERNS["annotation-compose-input"]} placeholder=${input === undefined ? "Add a note…" : `${input}…`} @keydown=${this.onDraftKeydown} @blur=${() => {
 					this.drafting = false;
 				}} />
 			</div>`;
@@ -849,11 +847,10 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 			this.drafting = true;
 		};
 		return html`<div class="annotation-affordances" style="${pos}">
-			<button class="annotation-add" data-testid="annotation-add" @mousedown=${compose(undefined)}>＋ Annotate</button>
+			<button class="annotation-add" @mousedown=${compose(undefined)}>＋ Annotate</button>
 			${this.#passageCalls().map(
 				([rel, { summary, capability }]) => html`<button
-					class="annotation-add"
-					data-testid=${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATION_PASSAGE_CALL}
+					class="annotation-add" data-concern=${SHU_CONCERNS["annotation-passage-call"]}
 					data-rel=${rel}
 					title=${pageMay(capability) ? summary : `requires ${capability}`}
 					?disabled=${this.#call.calling}
@@ -907,14 +904,13 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 		const links = this.#record.value?.links;
 		const link = rel === undefined || links === undefined ? undefined : links[rel];
 		const recall = link === undefined ? undefined : controlOf(link);
-		return html`<div class="annotation-tag" data-testid=${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATION_TAG}>
+		return html`<div class="annotation-tag" data-concern=${SHU_CONCERNS["annotation-tag"]}>
 			${recordRef({ persistedAs: CONCEPT_LABEL, id: concept }, concept)}
 			${
 				recall === undefined
 					? nothing
 					: html`<button
-						type="button"
-						data-testid=${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATION_TAG_RECALL}
+						type="button" data-concern=${SHU_CONCERNS["annotation-tag-recall"]}
 						title=${pageMay(recall.capability) ? recall.summary : `requires ${recall.capability}`}
 						?disabled=${this.#call.calling}
 						@click=${(e: Event) => {
@@ -935,7 +931,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 	/** Why the view's last call through a link of the record was refused, shown until the next call. */
 	#renderRefusal(): TemplateResult | typeof nothing {
 		const refusal = this.#call.refusal;
-		return refusal === undefined ? nothing : html`<shu-refusal data-testid=${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATION_REFUSAL} .refusal=${refusal}></shu-refusal>`;
+		return refusal === undefined ? nothing : html`<shu-refusal data-concern=${SHU_CONCERNS["annotation-refusal"]} .refusal=${refusal}></shu-refusal>`;
 	}
 }
 

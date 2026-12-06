@@ -7,7 +7,6 @@ import { html, css, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import { Access, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { SHU_TAG } from "../../domains/elements.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { getConcernCatalog } from "../controllers/catalog-controller.js";
 import { ACCESS_STATE, accessOf, isAccessAnomaly, type TRecordAccess } from "../derivations/access.js";
@@ -75,7 +74,7 @@ export class ShuAccessLevel extends ShuElement<typeof EmptyStateSchema> {
 		const text = level === undefined ? ACCESS_UNKNOWN : level;
 		const meaning = level === undefined ? "" : ACCESS_LEVEL_MEANING[level];
 		const title = anomaly ? `${meaning}${meaning === "" ? "" : ". "}${anomalyTitle(access)}` : meaning;
-		return html`<span class="mark ${level === undefined ? "" : level} ${anomaly ? "anomaly" : ""}" title=${title} data-state=${access.state} data-testid=${SHU_TEST_IDS.ACCESS_LEVEL}
+		return html`<span class="mark ${level === undefined ? "" : level} ${anomaly ? "anomaly" : ""}" title=${title} data-state=${access.state}
 			>${text}${anomaly ? ` · ${expectedText(access)}` : ""}</span
 		>`;
 	}

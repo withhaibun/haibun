@@ -107,7 +107,7 @@ describe("the source that declares a step", () => {
 		expect(origin, "registration resolves the call site to the module's source").toMatchObject({ in: ORIGIN_IN.module, module: "@haibun/core/steps/root.test.ts" });
 		const read = JSON.stringify([
 			stepDefinitions(world, new StepRegistry([stepper], world), RUN_AUTHORITY),
-			buildConcernCatalog(world.domains),
+			buildConcernCatalog(world.domains, []),
 			domainRecords(world.domains),
 			getJsonLdContext(world.domains),
 		]);

@@ -4,6 +4,7 @@
  * controls. The corner controls hold the read access level, actuality's time and playback,
  * and the settings.
  */
+import { pageConcern } from "../../domains/concern-targets.js";
 import { html, type CSSResultGroup, type TemplateResult } from "lit";
 import * as z from "zod";
 import type { AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
@@ -39,7 +40,7 @@ export class ShuPageStrip extends ShuElement<typeof PageStripSchema> {
 
 	static schema = PageStripSchema;
 	static domainSelector = SHU_TAG.PAGE_STRIP;
-	static observedHtmlAttributes = ["api-base", "testid-prefix"];
+	static observedHtmlAttributes = ["api-base"];
 
 	static get styles(): CSSResultGroup {
 		return PAGE_STRIP_STYLES;
@@ -49,7 +50,6 @@ export class ShuPageStrip extends ShuElement<typeof PageStripSchema> {
 	#readLevel: AccessQueryLevel = appAccessLevel();
 	/** The corner controls and their popover. They hold the settings, the access level and authority, the time offset and playback, and the status. */
 	#corners = new PageStripCorners(this, {
-		testIdPrefix: () => this.testIdPrefix,
 		anchorTop: () => this.#anchorTop(),
 		readLevel: () => this.#readLevel,
 		setReadLevel: (level) => this.#setReadLevel(level),
@@ -72,10 +72,6 @@ export class ShuPageStrip extends ShuElement<typeof PageStripSchema> {
 
 	protected override tapActions(): TTapActions {
 		return { ...super.tapActions(), settings: { applied: () => this.#corners.openCorner === PAGE_DRAWER.SETTINGS, apply: this.#corners.toggleSettings } };
-	}
-
-	private get testIdPrefix(): string {
-		return this.getAttribute("testid-prefix") || "";
 	}
 
 	protected override onConnected(): void {
@@ -141,11 +137,10 @@ export class ShuPageStrip extends ShuElement<typeof PageStripSchema> {
 	// U-DECISION: the Index settings hold the type control; the breadcrumb's search entry states the type and the count as text.
 	render(): TemplateResult {
 		const docked = this.#docked.state;
-		const prefix = this.testIdPrefix;
 		const open = docked?.open === true;
 		// U-DECISION: the dock toggle is the shared icon control (review U6), so its expanded state and tooltip read as every other drawer's.
 		const title = open ? "Close the docked pane" : "Open the docked pane";
-		const dockToggle = iconToggle({ id: `${prefix}dock-toggle`, glyph: open ? "▾" : "▴", title, expanded: open, disabled: !docked, press: this.#onDockToggle });
+		const dockToggle = iconToggle({ concern: pageConcern("dock-toggle"), glyph: open ? "▾" : "▴", title, expanded: open, disabled: !docked, press: this.#onDockToggle });
 		return html`<div class="page-strip">
 			${this.#corners.popoverTemplate()}
 			${dockToggle}

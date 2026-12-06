@@ -8,6 +8,7 @@
  * Shown from the access indicator, beside the level a read is bounded by: a capability determines whether a call may
  * be made, the level determines how much of the result comes back, and a reader is looking at both in one place.
  */
+import { pageConcern } from "../../domains/concern-targets.js";
 import { property } from "lit/decorators.js";
 import type { TAction } from "@haibun/core/lib/domains/actions.js";
 import { SHU_TAG } from "../../domains/elements.js";
@@ -19,7 +20,6 @@ import { PermissionsSchema } from "../../domains/schemas.js";
 import { AuthorityController, type TAuthority } from "../controllers/authority-controller.js";
 import { principalAddress } from "@haibun/core/lib/domains/resources.js";
 import { actionRef, refTpl, recordRef } from "./shu-ref.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import type { TRef } from "../derivations/markdown.js";
 import { LoadController } from "../controllers/load-controller.js";
 import { refusalTpl } from "./load-renders.js";
@@ -109,7 +109,7 @@ export class ShuPermissions extends ShuElement<typeof PermissionsSchema> {
 	 */
 	private grantedAt(held: TAuthority, action: TAction): TemplateResult {
 		const grantedBy = held.grantedBy[action];
-		if (grantedBy) return recordRef({ persistedAs: grantedBy.persistedAs, id: grantedBy.id }, action, SHU_TEST_IDS.APP.HELD);
+		if (grantedBy) return recordRef({ persistedAs: grantedBy.persistedAs, id: grantedBy.id }, action, pageConcern("permissions-held"));
 		return html`<span class="action">${actionRef(action)}</span>`;
 	}
 
@@ -117,7 +117,7 @@ export class ShuPermissions extends ShuElement<typeof PermissionsSchema> {
 		return html`
 			<div class="level">
 				<label for="read-access">Read access</label>
-				<select id="read-access" data-testid="permissions-read-access" @change=${(e: Event) => this.onLevelChange((e.target as HTMLSelectElement).value)}>
+				<select id="read-access" @change=${(e: Event) => this.onLevelChange((e.target as HTMLSelectElement).value)}>
 					${this.levels.map((l) => html`<option value=${l} ?selected=${l === this.level}>${l}</option>`)}
 				</select>
 			</div>
@@ -125,7 +125,7 @@ export class ShuPermissions extends ShuElement<typeof PermissionsSchema> {
 			<div class="awaiting-row" ?hidden=${this.awaiting <= 0}>
 				<span class="awaiting-count">${this.awaiting}</span>
 				<span>${this.#awaits.holds(this.awaiting <= 0 ? "" : this.awaiting === 1 ? "change request awaits your decision" : "change requests await your decision")}</span>
-				${this.awaitingRef === null ? nothing : refTpl(this.awaitingRef, "read them", "permissions-awaiting")}
+				${this.awaitingRef === null ? nothing : refTpl(this.awaitingRef, "read them", pageConcern("permissions-awaiting"))}
 			</div>
 			${this.#held.render<TemplateResult>({
 				pending: () => html`<p class="none">reading what holds here</p>`,
@@ -143,20 +143,17 @@ export class ShuPermissions extends ShuElement<typeof PermissionsSchema> {
 			<h3>Signs as</h3>
 			${controller ? html`<shu-page-key controller=${controller}></shu-page-key>` : html`<p class="none">this page doesn't hold a key, so it holds only what doesn't need a delegation here</p>`}
 
-			${disclosure(
-				SHU_TEST_IDS.APP.PERMISSIONS_ACTIONS,
-				"Held actions",
-				html`<ul class="holds">${holds.map((action) => html`<li>${this.grantedAt(held, action)}</li>`)}</ul>`,
-				this.state.actionsOpen,
-				{ count: holds.length, onToggle: (actionsOpen) => this.setState({ actionsOpen }) },
-			)}
+			${disclosure("Held actions", html`<ul class="holds">${holds.map((action) => html`<li>${this.grantedAt(held, action)}</li>`)}</ul>`, this.state.actionsOpen, {
+				count: holds.length,
+				onToggle: (actionsOpen) => this.setState({ actionsOpen }),
+				concern: pageConcern("permissions-actions"),
+			})}
 			${holds.length === 0 ? html`<p class="none">this page's key doesn't hold a delegation</p>` : nothing}
 			${disclosure(
-				SHU_TEST_IDS.APP.PERMISSIONS_PRINCIPALS,
 				"Principals",
 				html`<ul>${principals.map((principal) => html`<li>${recordRef(principalAddress(principal.id), principal.id)}</li>`)}</ul>`,
 				this.state.principalsOpen,
-				{ count: principals.length, onToggle: (principalsOpen) => this.setState({ principalsOpen }) },
+				{ count: principals.length, onToggle: (principalsOpen) => this.setState({ principalsOpen }), concern: pageConcern("permissions-principals") },
 			)}
 		`;
 	}

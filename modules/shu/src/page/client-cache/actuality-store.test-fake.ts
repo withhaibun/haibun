@@ -28,7 +28,7 @@ export const actualityFilterable = (): TFilterable =>
 
 /** Each type actuality writes, with its fields by relation, as a test's catalog states them. */
 export const ACTUALITY_RELS: Record<string, Record<string, string>> = Object.fromEntries(
-	Object.entries(buildConcernCatalog(mapDefinitionsToDomains(ACTUALITY_DOMAIN_DEFINITIONS, resolveOrigin)).persisted).map(([label, concern]) => [
+	Object.entries(buildConcernCatalog(mapDefinitionsToDomains(ACTUALITY_DOMAIN_DEFINITIONS, resolveOrigin), []).persisted).map(([label, concern]) => [
 		label,
 		Object.fromEntries(Object.entries(concern.properties).map(([field, { rel }]) => [field, rel])),
 	]),

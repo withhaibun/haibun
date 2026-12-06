@@ -9,6 +9,8 @@ import { inCall, type TStepInFlight } from "@haibun/core/lib/domains/capability-
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { VideoStartArtifact } from "@haibun/core/lib/domains/protocol.js";
 import type { TBrowserPages, TTwin } from "../ports.js";
+import { concernCatalogOf } from "@haibun/core/lib/steps/pipelines/discover-steps.js";
+import type { TPageTargets } from "../derivations/page-target.js";
 
 /** Where a step finds elements: within the container `in {container}, {what}` names, or on the page. */
 export type TPageScope = Page | Locator;
@@ -61,6 +63,11 @@ export class BrowserSession {
 
 	constructor(context: TSessionContext) {
 		this.#context = context;
+	}
+
+	/** The page targets the concern catalog declares, by which a step finds the elements of a declared concern. */
+	get targets(): TPageTargets {
+		return concernCatalogOf(this.#context.world).targets;
 	}
 
 	/** The feature's pages, where the session opened one. */

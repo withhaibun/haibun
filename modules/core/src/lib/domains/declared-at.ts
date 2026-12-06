@@ -5,6 +5,8 @@
  */
 import * as z from "zod";
 import type { TDomainDefinition } from "./resources.js";
+import { ConcernTargetSchema, keyedTargetOf, type TConcernTarget, type TConcernTargetDeclaration, type TKeyedConcernTarget } from "./domain-definition.js";
+import type { TVocabularyBinding } from "./vocabularies.js";
 
 /** The module, as a file URL or a path, and the line and column, counted from 1, of a call. */
 export type TCallSite = { module: string; line: number; column: number };
@@ -58,6 +60,34 @@ export const declareDomain = <T extends Omit<TDomainDefinition, "origin">>(defin
 	...definition,
 	origin: { in: ORIGIN_IN.stack, site: declaringCaller("declareDomain", new Error().stack) },
 });
+
+/** A page target as a module declares it under its vocabulary: whether it is keyed, and what it is. */
+type TTargetEntry = { readonly keyed: boolean; readonly description: string };
+/** The targets `declareTargets` returns, by each target's local name: as a line writes it, as a page's `data-concern` states its
+ *  concern, and as the stepper's concerns declare it. */
+export type TDeclaredTargets<T extends Readonly<Record<string, TTargetEntry>>> = {
+	readonly targets: { readonly [K in keyof T]: T[K]["keyed"] extends true ? TKeyedConcernTarget : TConcernTarget };
+	readonly concerns: { readonly [K in keyof T & string]: `${string}:${K}` };
+	readonly declarations: readonly TConcernTargetDeclaration[];
+};
+
+/** Declares the page targets of a module under the prefix `vocabulary` binds, each by its local name, so each target's concern
+ *  resolves to an IRI in the vocabulary's namespace. Refuses a local name or a description that `ConcernTargetSchema` refuses.
+ *  It records where it is called as each declaration's origin. */
+export function declareTargets<const T extends Readonly<Record<string, TTargetEntry>>>(vocabulary: TVocabularyBinding, entries: T): TDeclaredTargets<T> {
+	const origin: TStackOrigin = { in: ORIGIN_IN.stack, site: declaringCaller("declareTargets", new Error().stack) };
+	const declared = Object.entries(entries).map(([local, { keyed, description }]) => ({
+		local,
+		...ConcernTargetSchema.parse({ concern: `${vocabulary.prefix}:${local}`, keyed, description }),
+	}));
+	const lineOf = ({ concern, keyed }: { concern: string; keyed: boolean }): TConcernTarget | TKeyedConcernTarget =>
+		keyed ? (key: string) => keyedTargetOf(concern, key) as TConcernTarget : (concern as TConcernTarget);
+	return {
+		targets: Object.fromEntries(declared.map((target) => [target.local, lineOf(target)])) as TDeclaredTargets<T>["targets"],
+		concerns: Object.fromEntries(declared.map(({ local, concern }) => [local, concern])) as TDeclaredTargets<T>["concerns"],
+		declarations: declared.map(({ concern, keyed, description }) => ({ concern, keyed, description, origin })),
+	};
+}
 
 /** Returns a declaration's origin, resolving a call site to its module's source through `resolve`. */
 export const resolvedOrigin = (origin: TDeclaredOrigin, resolve: TResolveOrigin): TDeclarationOrigin => (origin.in === ORIGIN_IN.stack ? resolve(origin.site) : origin);

@@ -18,15 +18,16 @@ import type { ShuRecordCard } from "./shu-record-card.js";
 import type { ShuRecordCounts } from "./shu-record-counts.js";
 import { arrayWindowedSource } from "../derivations/windowed-source.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
-import { cardCountTestId, SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { anIndividual } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { currentSubjectState, dispatchSubjectEvent } from "../controllers/subject-controller.js";
 import { INITIAL_SUBJECT } from "../machines/current-subject.js";
 import { SCOPE, entryOf } from "../domains/current-subject.js";
 import { installTestMediaQueries } from "../../test/jsdom-layout.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
+import { cardCountKey, SHU_TARGETS } from "../../domains/concern-targets.js";
+import { CONCERN_ATTRIBUTE, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
-const NOTE = buildConcernCatalog(mapDefinitionsToDomains([noteDomainDefinition, bodyDomainDefinition], resolveOrigin)).persisted[NOTE_LABEL];
+const NOTE = buildConcernCatalog(mapDefinitionsToDomains([noteDomainDefinition, bodyDomainDefinition], resolveOrigin), []).persisted[NOTE_LABEL];
 if (NOTE === undefined) throw new Error("the catalog holds the Note");
 const REPLY = "narrate";
 
@@ -92,10 +93,10 @@ describe("the records of the index as cards and threads", () => {
 		expect(shown(stream)).toEqual(["a", "bb"]);
 		const [first] = cardsOf(stream);
 		if (first === undefined) throw new Error("the stream shows the first card");
-		expect(within(first, `[data-testid="${SHU_TEST_IDS.CARD.BODY}"]`).textContent).toBe("the text of a");
+		expect(within(first, targetSelector(SHU_TARGETS["card-body"])).textContent).toBe("the text of a");
 		expect(
 			countsOf(first)
-				?.shadowRoot?.querySelector(`[data-testid="${cardCountTestId(REPLY)}"]`)
+				?.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["card-count"](cardCountKey(REPLY))))
 				?.textContent?.trim(),
 		).toBe("Replies 2");
 	});
@@ -112,9 +113,9 @@ describe("the records of the index as cards and threads", () => {
 		const stream = await mount("cards", [note("a", [], { tallies: { [REPLY]: reacted } })]);
 		const [card] = cardsOf(stream);
 		if (card === undefined) throw new Error("the stream shows the card");
-		// jsdom's attribute selector doesn't match an emoji, so each count is found by its test id.
+		// jsdom's attribute selector doesn't match an emoji, so each count is found by its key.
 		const countOf = (key: string) => {
-			const found = Array.from(countsOf(card)?.shadowRoot?.querySelectorAll(".count") ?? []).find((one) => one.getAttribute("data-testid") === cardCountTestId(REPLY, key));
+			const found = Array.from(countsOf(card)?.shadowRoot?.querySelectorAll(".count") ?? []).find((one) => one.getAttribute(CONCERN_ATTRIBUTE.key) === cardCountKey(REPLY, key));
 			if (found === undefined) throw new Error(`the card doesn't show the group ${key}`);
 			return found;
 		};
@@ -128,10 +129,10 @@ describe("the records of the index as cards and threads", () => {
 		expect(shown(stream)).toEqual(["a", "·bb", "··ccc", "·dddd"]);
 		const [root] = cardsOf(stream);
 		if (root === undefined) throw new Error("the stream shows a");
-		expect(within(root, `[data-testid="${SHU_TEST_IDS.CARD.BRANCH}-a"]`).textContent?.trim(), "the replies a thread shows, counted once").toBe(statedCount(REPLIES_TALLY_LABEL, 3));
+		expect(within(root, targetSelector(SHU_TARGETS["card-branch"]("a"))).textContent?.trim(), "the replies a thread shows, counted once").toBe(statedCount(REPLIES_TALLY_LABEL, 3));
 		const ccc = cardsOf(stream)[2];
 		if (ccc === undefined) throw new Error("the stream shows ccc");
-		expect(within(ccc, `[data-testid="${SHU_TEST_IDS.CARD.RELATION}"]`).textContent).toContain("gone");
+		expect(within(ccc, targetSelector(SHU_TARGETS["card-relation"])).textContent).toContain("gone");
 	});
 
 	it("hides the replies of a record whose branch a reader collapses, and shows them again", async () => {
@@ -139,7 +140,7 @@ describe("the records of the index as cards and threads", () => {
 		const branchOf = (id: string) => {
 			const card = cardsOf(stream).find((one) => one.model?.address.id === id);
 			if (card === undefined) throw new Error(`the stream shows ${id}`);
-			return within(card, `[data-testid="${SHU_TEST_IDS.CARD.BRANCH}-${id}"]`);
+			return within(card, targetSelector(SHU_TARGETS["card-branch"](id)));
 		};
 		branchOf("a").click();
 		await settle(stream);
@@ -155,7 +156,7 @@ describe("the records of the index as cards and threads", () => {
 		stream.addEventListener(SHU_EVENT.ROW_CLICK, (e) => presses.push(e as CustomEvent));
 		const [card] = cardsOf(stream);
 		if (card === undefined) throw new Error("the stream shows the card");
-		within(card, `[data-testid="${SHU_TEST_IDS.CARD.ROOT}-a"]`).click();
+		within(card, targetSelector(SHU_TARGETS.card("a"))).click();
 		await settle(stream);
 		expect(presses.map((press) => press.detail)).toEqual([{ individualId: "a", label: NOTE_LABEL, ctrlKey: false }]);
 		expect(cardsOf(stream)[0]?.selected).toBe(true);

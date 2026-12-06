@@ -11,7 +11,6 @@ import { INITIAL_SUBJECT } from "../../machines/current-subject.js";
 import { currentSubjectState } from "../../controllers/subject-controller.js";
 import { scopeEntry } from "../../derivations/current-subject.js";
 import { SCOPE } from "../../domains/current-subject.js";
-import { SHU_TEST_IDS } from "../../../domains/test-ids.js";
 import { followPaneLink } from "../../components/ref-navigation.js";
 import { ChatMessageSchema, FORK_CONTROLS, ROLE_TITLE, ShuChatMessage } from "./shu-chat-message.js";
 import { rendererLoaded } from "../../controllers/markdown-renderer-controller.js";
@@ -22,6 +21,8 @@ import { REF_DENOTES, markdownRef } from "@haibun/core/lib/domains/typed-links.j
 import { ICON_STEP_COMPLETED, RETURNED_TO_CALLER } from "@haibun/core/lib/domains/protocol.js";
 import { followPaneRequests } from "../../../test/pane-requests.js";
 import { pagePreferences } from "../../root.js";
+import { SHU_TARGETS } from "../../../domains/concern-targets.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 const BUNDLE = { patterns: [anIndividual("Email", "a@test.com"), aType("Email")], accessLevel: "private" };
 
@@ -50,7 +51,7 @@ async function rendered(message: Record<string, unknown>): Promise<ShuChatMessag
 }
 
 const carried = (el: HTMLElement) =>
-	[...el.querySelectorAll(`[data-testid="${SHU_TEST_IDS.APP.CHAT_CARRIES}"] shu-ref`)].map((ref) => ({
+	[...el.querySelectorAll(`${targetSelector(SHU_TARGETS["chat-carries"])} shu-ref`)].map((ref) => ({
 		kind: ref.getAttribute("kind"),
 		target: JSON.parse(ref.getAttribute("linkTarget") ?? "{}"),
 	}));
@@ -66,7 +67,7 @@ describe("the order a chat message reads in", () => {
 	it("puts the context sent and the calls made above the response, each closed until a reader opens it", async () => {
 		const calls = [{ name: "GraphStepper-getIndividual", ok: true, record: { persistedAs: "ToolCall", id: "tcall-1" }, by: CALLED_BY.model }];
 		const el = await rendered({ id: "m1", role: "llm", text: "an answer", status: "completed", context: ["Email -> total -> 1"], calls });
-		const [context, called] = [SHU_TEST_IDS.APP.CHAT_CONTEXT, SHU_TEST_IDS.APP.CHAT_CALLS].map((id) => el.querySelector<HTMLDetailsElement>(`[data-testid="${id}"]`));
+		const [context, called] = [SHU_TARGETS["chat-context"], SHU_TARGETS["chat-calls"]].map((id) => el.querySelector<HTMLDetailsElement>(targetSelector(id)));
 		const answer = el.querySelector(".chat-text");
 		expect(context?.querySelector("summary")?.textContent, "the context counts its lines").toBe("Context (1)");
 		expect(called?.querySelector("summary")?.textContent, "and the calls count apart from it").toBe("Calls (1)");
@@ -77,19 +78,19 @@ describe("the order a chat message reads in", () => {
 	it("keeps a message's disclosure open after an update and remount without opening another message's context", async () => {
 		const message = { id: "disclosure-turn:say", turn: "disclosure-turn", role: "llm", text: "First response", context: ["A source"] };
 		const el = await rendered(message);
-		const context = el.querySelector<HTMLDetailsElement>(`[data-testid="${SHU_TEST_IDS.APP.CHAT_CONTEXT}"]`);
+		const context = el.querySelector<HTMLDetailsElement>(targetSelector(SHU_TARGETS["chat-context"]));
 		if (context === null) throw new Error("the response doesn't have its context disclosure");
 		context.open = true;
 		context.dispatchEvent(new Event("toggle"));
 		el.message = ChatMessageSchema.parse({ ...SETTLED, ...message, text: "Updated response" });
 		await el.updateComplete;
-		expect(el.querySelector<HTMLDetailsElement>(`[data-testid="${SHU_TEST_IDS.APP.CHAT_CONTEXT}"]`)?.open).toBe(true);
+		expect(el.querySelector<HTMLDetailsElement>(targetSelector(SHU_TARGETS["chat-context"]))?.open).toBe(true);
 		pagePreferences().flush();
 		el.remove();
 		const reopened = await rendered(message);
-		expect(reopened.querySelector<HTMLDetailsElement>(`[data-testid="${SHU_TEST_IDS.APP.CHAT_CONTEXT}"]`)?.open).toBe(true);
+		expect(reopened.querySelector<HTMLDetailsElement>(targetSelector(SHU_TARGETS["chat-context"]))?.open).toBe(true);
 		const other = await rendered({ ...message, id: "another-disclosure-turn:say", turn: "another-disclosure-turn" });
-		expect(other.querySelector<HTMLDetailsElement>(`[data-testid="${SHU_TEST_IDS.APP.CHAT_CONTEXT}"]`)?.open).toBe(false);
+		expect(other.querySelector<HTMLDetailsElement>(targetSelector(SHU_TARGETS["chat-context"]))?.open).toBe(false);
 	});
 });
 
@@ -105,13 +106,15 @@ describe("what a question carries", () => {
 	it("doesn't link a record for a response, or for a question that doesn't carry one", async () => {
 		expect(carried(await rendered({ id: "a1", role: "llm", text: "an answer", bundle: BUNDLE })), "the response's question carries the bundle").toEqual([]);
 		expect(carried(await rendered({ id: "q2", role: "user", text: "anything", bundle: { patterns: [], accessLevel: "opened" } }))).toEqual([]);
-		expect(document.querySelectorAll(`[data-testid="${SHU_TEST_IDS.APP.CHAT_CARRIES}"]`), "and doesn't render an empty line").toHaveLength(0);
+		expect(document.querySelectorAll(targetSelector(SHU_TARGETS["chat-carries"])), "and doesn't render an empty line").toHaveLength(0);
 	});
 
 	it("opens the linked record without selecting the question", async () => {
 		const el = await rendered({ id: "q1", role: "user", text: "what is this", turn: "question-0.1.2", recordId: "question-0.1.2", bundle: BUNDLE });
 		const opened = followPaneRequests();
-		el.querySelector(`[data-testid="${SHU_TEST_IDS.APP.CHAT_CARRIES}"] shu-ref`)?.shadowRoot?.querySelector("a")?.click();
+		el.querySelector(`${targetSelector(SHU_TARGETS["chat-carries"])} shu-ref`)
+			?.shadowRoot?.querySelector("a")
+			?.click();
 		expect(opened.requested).toEqual([{ paneType: "entity", persistedAs: "Email", id: "a@test.com" }]);
 		opened.stop();
 		expect(scopeEntry(currentSubjectState.get(), SCOPE.actionsBar), "the question is not selected").toBeNull();
@@ -124,7 +127,7 @@ describe("what a question carries", () => {
 		const message = el.querySelector<HTMLElement>(".msg");
 		expect(message?.tabIndex, "the message takes the focus").toBe(0);
 		const press = (target: Element) => target.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, composed: true }));
-		press(el.querySelector(`[data-testid="${SHU_TEST_IDS.APP.CHAT_CARRIES}"] shu-ref`) as Element);
+		press(el.querySelector(`${targetSelector(SHU_TARGETS["chat-carries"])} shu-ref`) as Element);
 		expect(scopeEntry(currentSubjectState.get(), SCOPE.actionsBar), "Enter on a nested reference doesn't select the question").toBeNull();
 		press(message as Element);
 		expect(scopeEntry(currentSubjectState.get(), SCOPE.actionsBar)?.record, "Enter on the message selects it").toEqual({ id: "question-0.1.2", label: "Note" });
@@ -137,7 +140,7 @@ describe("a question's controls", () => {
 		const raised: unknown[] = [];
 		const hear = (e: Event) => raised.push((e as CustomEvent).detail);
 		document.addEventListener(SHU_EVENT.QUESTION_FORK, hear);
-		for (const control of [SHU_TEST_IDS.APP.CHAT_FORK, SHU_TEST_IDS.APP.CHAT_EDIT]) (el.querySelector(`[data-testid="${control}"]`) as HTMLButtonElement).click();
+		for (const control of [SHU_TARGETS["chat-fork"], SHU_TARGETS["chat-edit"]]) (el.querySelector(targetSelector(control)) as HTMLButtonElement).click();
 		document.removeEventListener(SHU_EVENT.QUESTION_FORK, hear);
 		const asked = { prompt: "what is this", patterns: BUNDLE.patterns, inReplyTo: "question-0.1.1" };
 		expect(raised).toEqual([
@@ -149,13 +152,13 @@ describe("a question's controls", () => {
 
 	it("are icons under the asker's icon, each named for the fork it makes", async () => {
 		const el = await rendered({ id: "q4", role: "user", text: "what is this", turn: "question-0.1.4", recordId: "question-0.1.4", bundle: BUNDLE });
-		const named = [SHU_TEST_IDS.APP.CHAT_FORK, SHU_TEST_IDS.APP.CHAT_EDIT].map((control) => el.querySelector(`.msg-label [data-testid="${control}"]`)?.getAttribute("aria-label"));
+		const named = [SHU_TARGETS["chat-fork"], SHU_TARGETS["chat-edit"]].map((control) => el.querySelector(`.msg-label ${targetSelector(control)}`)?.getAttribute("aria-label"));
 		expect(named).toEqual([FORK_CONTROLS.fork.label, FORK_CONTROLS.editAndFork.label]);
 	});
 
 	it("each state what it is as a tooltip, beside the asker's icon, which states what the message is", async () => {
 		const el = await rendered({ id: "q5", role: "user", text: "what is this", turn: "question-0.1.5", recordId: "question-0.1.5", bundle: BUNDLE });
-		const titled = [SHU_TEST_IDS.APP.CHAT_FORK, SHU_TEST_IDS.APP.CHAT_EDIT].map((control) => el.querySelector(`.msg-label [data-testid="${control}"]`)?.getAttribute("title"));
+		const titled = [SHU_TARGETS["chat-fork"], SHU_TARGETS["chat-edit"]].map((control) => el.querySelector(`.msg-label ${targetSelector(control)}`)?.getAttribute("title"));
 		expect(titled).toEqual([FORK_CONTROLS.fork.title, FORK_CONTROLS.editAndFork.title]);
 		expect(el.querySelector(".msg-label .role")?.getAttribute("title")).toBe(ROLE_TITLE.user);
 	});
@@ -163,7 +166,7 @@ describe("a question's controls", () => {
 	it("are on a recorded question only", async () => {
 		const answer = await rendered({ id: "a3", role: "llm", text: "an answer", recordId: "response-0.1.2" });
 		const unrecorded = await rendered({ id: "q3", role: "user", text: "not yet recorded" });
-		for (const el of [answer, unrecorded]) expect(el.querySelector(`[data-testid="${SHU_TEST_IDS.APP.CHAT_FORK}"]`)).toBeNull();
+		for (const el of [answer, unrecorded]) expect(el.querySelector(targetSelector(SHU_TARGETS["chat-fork"]))).toBeNull();
 	});
 });
 
@@ -186,7 +189,7 @@ describe("the records a message names", () => {
 
 	it("links the Note actuality recorded for it from its label", async () => {
 		const el = await rendered({ id: "q1", role: "user", text: "what is this", recordId: "ask-1" });
-		const label = el.querySelector(`[data-testid="${SHU_TEST_IDS.APP.CHAT_RECORD}"]`);
+		const label = el.querySelector(targetSelector(SHU_TARGETS["chat-record"]));
 		expect(label && JSON.parse(label.getAttribute("linkTarget") ?? "{}")).toEqual({ persistedAs: NOTE_LABEL, id: "ask-1" });
 	});
 
@@ -195,28 +198,25 @@ describe("the records a message names", () => {
 		const calls = [true, false].map((ok) => ({ name: CALLED, ok, record: { persistedAs: TOOL_CALL, id: CALL_ID }, by: ok ? CALLED_BY.model : CALLED_BY.reader }));
 		const context = [markdownRef("ask-1 -> self -> the question", NOTE_LABEL, "ask-1")];
 		const el = await rendered({ id: "a1", role: "llm", status: "running", context, calls, spinnerStatus: line, spinnerVisible: true });
-		const within = (id: string) => el.querySelector(`[data-testid="${id}"]`) as ParentNode;
-		expect(refs(within(SHU_TEST_IDS.APP.CHAT_CALLS))).toEqual(
+		const within = (id: string) => el.querySelector(targetSelector(id)) as ParentNode;
+		expect(refs(within(SHU_TARGETS["chat-calls"]))).toEqual(
 			calls.flatMap(() => [
 				["step", { method: CALLED }],
 				[REF_DENOTES.individual, { persistedAs: TOOL_CALL, id: CALL_ID }],
 			]),
 		);
-		expect([...within(SHU_TEST_IDS.APP.CHAT_CALLS).querySelectorAll("shu-ref")].map((ref) => ref.textContent)).toEqual([
+		expect([...within(SHU_TARGETS["chat-calls"]).querySelectorAll("shu-ref")].map((ref) => ref.textContent)).toEqual([
 			`${ICON_STEP_COMPLETED} ${CALLED}`,
 			"call record",
 			`${RETURNED_TO_CALLER} ${CALLED}`,
 			"call record",
 		]);
-		expect(
-			within(SHU_TEST_IDS.APP.CHAT_CALLS).querySelectorAll(`[data-testid="${SHU_TEST_IDS.APP.CHAT_CALL_BY_READER}"]`),
-			"the call the reader ran is marked as theirs",
-		).toHaveLength(1);
+		expect(within(SHU_TARGETS["chat-calls"]).querySelectorAll(targetSelector(SHU_TARGETS["chat-call-by-reader"])), "the call the reader ran is marked as theirs").toHaveLength(1);
 		const opened = followPaneRequests();
-		within(SHU_TEST_IDS.APP.CHAT_CALLS).querySelector('shu-ref[kind="step"]')?.shadowRoot?.querySelector("a")?.click();
+		within(SHU_TARGETS["chat-calls"]).querySelector('shu-ref[kind="step"]')?.shadowRoot?.querySelector("a")?.click();
 		expect(opened.requested).toEqual([{ paneType: "step", method: CALLED }]);
 		opened.stop();
-		expect(refs(within(SHU_TEST_IDS.APP.CHAT_CONTEXT))).toEqual([[REF_DENOTES.individual, { persistedAs: NOTE_LABEL, id: "ask-1" }]]);
+		expect(refs(within(SHU_TARGETS["chat-context"]))).toEqual([[REF_DENOTES.individual, { persistedAs: NOTE_LABEL, id: "ask-1" }]]);
 		expect((el.querySelector("shu-spinner") as HTMLElement & { status?: string }).status).toBe(CALLED);
 	});
 });

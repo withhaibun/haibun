@@ -11,6 +11,7 @@
  */
 
 import * as z from "zod";
+import { ConcernTargetSchema, type TConcernTargetDeclaration } from "./domain-definition.js";
 import { RDFS_CLASS, RDF_PROPERTY, XSD_BOOLEAN, XSD_DATE, XSD_DATE_TIME, XSD_DECIMAL, XSD_DOUBLE, XSD_INTEGER } from "./vocabularies.js";
 import {
 	BODY_LABEL,
@@ -298,8 +299,13 @@ export type THypermediaConcern = z.infer<typeof HypermediaConcernSchema>;
 const ReferenceConcernSchema = z.object({ refDomain: z.string(), targetDomain: z.string(), targetPersistedAs: z.string().optional() });
 type TReferenceConcern = z.infer<typeof ReferenceConcernSchema>;
 
-/** All concerns emitted by a running server. */
-export const ConcernCatalogSchema = z.object({ persisted: z.record(z.string(), HypermediaConcernSchema), references: z.record(z.string(), ReferenceConcernSchema).default({}) });
+/** All concerns emitted by a running server: the persisted types, the reference domains, and the page targets the steppers
+ *  declare, by each target's concern. */
+export const ConcernCatalogSchema = z.object({
+	persisted: z.record(z.string(), HypermediaConcernSchema),
+	references: z.record(z.string(), ReferenceConcernSchema).default({}),
+	targets: z.record(z.string(), ConcernTargetSchema),
+});
 export type TConcernCatalog = z.infer<typeof ConcernCatalogSchema>;
 
 // ============================================================================
@@ -312,7 +318,7 @@ export type TConcernCatalog = z.infer<typeof ConcernCatalogSchema>;
  * Persisted domains are validated: id, properties, and valid rels are required. Each schema field is a property or an
  * edge, and a property doesn't map to `tag` where a relation is named for it.
  */
-export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>): TConcernCatalog {
+export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>, declaredTargets: readonly TConcernTargetDeclaration[]): TConcernCatalog {
 	const persisted: Record<string, THypermediaConcern> = {};
 
 	for (const [domainKey, domain] of Object.entries(domains)) {
@@ -420,7 +426,17 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>):
 		references[domainKey] = { refDomain: domainKey, targetDomain, targetPersistedAs: target.topology.persistedAs };
 	}
 
-	return { persisted, references };
+	return { persisted, references, targets: targetsByConcern(declaredTargets) };
+}
+
+/** Returns each declared page target by its concern, without its origin. Refuses a concern that two declarations state. */
+function targetsByConcern(declared: readonly TConcernTargetDeclaration[]): TConcernCatalog["targets"] {
+	const targets: TConcernCatalog["targets"] = {};
+	for (const { concern, keyed, description } of declared) {
+		if (targets[concern] !== undefined) throw new Error(`the page target ${concern} is declared twice. Declare each concern once, in the module whose page states it`);
+		targets[concern] = { concern, keyed, description };
+	}
+	return targets;
 }
 
 // ============================================================================

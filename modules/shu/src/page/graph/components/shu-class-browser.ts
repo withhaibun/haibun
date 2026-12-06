@@ -16,6 +16,7 @@
  * Light DOM: the scene resolves its A-Frame camera through document.querySelector, and its chrome positions against
  * this host.
  */
+import { pageConcern, SHU_CONCERNS, type TShuConcern } from "../../../domains/concern-targets.js";
 import { SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
@@ -30,7 +31,6 @@ import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import { VIEW } from "../domains/views.js";
 import { viewHeadCss, viewActions } from "./view-head.js";
 import { JSON_DISCLOSURE_CSS, SHU_METADATA_CSS } from "../../components/styles.js";
-import { SHU_TEST_IDS } from "../../../domains/test-ids.js";
 import { type ShuGraphScene, type GraphSceneModel } from "./scene.js";
 import { GRAPH_SCENE_EVENT } from "../domains/graph-types.js";
 import { renderRef } from "../../derivations/markdown.js";
@@ -183,7 +183,7 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 			<div class="view-head">
 				<div class="view-controls">
 					<label>show
-						<select data-testid=${SHU_TEST_IDS.CLASS_BROWSER.MODE} .value=${mode} @change=${(e: Event) => this.setMode((e.target as HTMLSelectElement).value as ViewMode)}>
+						<select data-concern=${SHU_CONCERNS["class-browser-mode"]} .value=${mode} @change=${(e: Event) => this.setMode((e.target as HTMLSelectElement).value as ViewMode)}>
 							${MODES.map((m) => html`<option value=${m} ?selected=${mode === m}>${MODE_LABELS[m]}</option>`)}
 						</select>
 					</label>
@@ -193,9 +193,9 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 						graphHidden
 							? html``
 							: viewActions({
-									fitId: SHU_TEST_IDS.CLASS_BROWSER.FIT,
+									fitConcern: pageConcern("class-browser-fit"),
 									onFit: () => this.scene?.fitGraph(),
-									rotate: { xyId: SHU_TEST_IDS.CLASS_BROWSER.ROTATE_XY, zId: SHU_TEST_IDS.CLASS_BROWSER.ROTATE_Z, onRotate: (aim) => this.scene?.rotateTo(aim) },
+									rotate: { xyConcern: pageConcern("class-browser-rotate-xy"), zConcern: pageConcern("class-browser-rotate-z"), onRotate: (aim) => this.scene?.rotateTo(aim) },
 								})
 					}
 				</div>
@@ -203,7 +203,7 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 			<shu-graph-filter class=${graphHidden ? "hidden" : ""} ?data-show-controls=${this.showControls} data-schema-only></shu-graph-filter>
 			<!-- The scene is mounted only on a graph tab (not CSS-hidden) so its render loop never runs on a text tab. -->
 			${!graphHidden ? html`<div class="graph-area"><shu-graph-scene></shu-graph-scene></div>` : ""}
-			${mode === "context" ? html`<div class="context-view" data-testid=${SHU_TEST_IDS.CLASS_BROWSER.CONTEXT_VIEW}>${this.#context.render<TemplateResult | string>({ pending: () => "Loading context…", running: () => "Loading context…", completed: (context) => jsonTpl(context), failed: (refusal) => refusalTpl(refusal, this.#context) })}</div>` : ""}
+			${mode === "context" ? html`<div class="context-view" data-concern=${SHU_CONCERNS["class-browser-context"]}>${this.#context.render<TemplateResult | string>({ pending: () => "Loading context…", running: () => "Loading context…", completed: (context) => jsonTpl(context), failed: (refusal) => refusalTpl(refusal, this.#context) })}</div>` : ""}
 			${mode === "individuals" ? this.renderIndividuals() : ""}
 			</div>
 		`;
@@ -218,7 +218,7 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 			pending: loading,
 			running: loading,
 			failed: (refusal) => html`<div class="individuals-view">${refusalTpl(refusal, { run: () => this.loadIndividuals() })}</div>`,
-			completed: (list) => html`<div class="individuals-view" data-testid=${SHU_TEST_IDS.CLASS_BROWSER.INDIVIDUALS_VIEW}>
+			completed: (list) => html`<div class="individuals-view" data-concern=${SHU_CONCERNS["class-browser-individuals"]}>
 				${
 					list.length
 						? html`<ul>${list.map((v) => html`<li>${safeHTML(renderRef({ kind: REF_DENOTES.individual, target: { persistedAs: this.focusType, id: idOf(v) } }, instanceLabel(v)))}</li>`)}</ul>`
@@ -250,8 +250,8 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 	}
 
 	/** The browser's own root, which its feature waits on before driving it. */
-	protected override get rootTestId(): string {
-		return SHU_TEST_IDS.CLASS_BROWSER.ROOT;
+	protected override get rootConcern(): TShuConcern {
+		return SHU_CONCERNS["class-browser-root"];
 	}
 
 	protected override async onGraphConnected(): Promise<void> {

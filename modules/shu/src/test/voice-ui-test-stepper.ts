@@ -20,16 +20,18 @@ import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
-const TEST_COMPONENT_URL = "/assets/voice-ui-test-component.js";
+/** The tag of the test component, whose mic button a feature waits for. */
+export const VOICE_UI_TEST_COMPONENT = "voice-ui-test-component";
+const TEST_COMPONENT_URL = `/assets/${VOICE_UI_TEST_COMPONENT}.js`;
 
 /** Trivial custom-element source served by the test stepper to verify dynamic import + render. */
 const TEST_COMPONENT_JS = `
 class VoiceUITestComponent extends HTMLElement {
 	connectedCallback() {
-		this.attachShadow({ mode: "open" }).innerHTML = '<button data-testid="voice-ui-test-mic">🗣️️</button>';
+		this.attachShadow({ mode: "open" }).innerHTML = '<button>🗣️️</button>';
 	}
 }
-customElements.define("voice-ui-test-component", VoiceUITestComponent);
+customElements.define("${VOICE_UI_TEST_COMPONENT}", VoiceUITestComponent);
 `;
 
 const VOICE_UI_TEST_DOMAIN = "voice-ui-test";
@@ -43,7 +45,7 @@ export default class VoiceUITestStepper extends AStepper implements IHasCycles {
 					selectors: [VOICE_UI_TEST_DOMAIN],
 					schema: z.object({ id: z.string() }),
 					description: "Voice UI test (drives ui extension propagation)",
-					ui: { component: "voice-ui-test-component", slot: "action-bar-chat", js: TEST_COMPONENT_URL },
+					ui: { component: VOICE_UI_TEST_COMPONENT, slot: "action-bar-chat", js: TEST_COMPONENT_URL },
 				}),
 			],
 		}),

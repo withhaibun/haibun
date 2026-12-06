@@ -2,6 +2,7 @@
  * ShuStepper: serves the @haibun/shu hypermedia SPA.
  * Any application that loads this stepper gets a UI driven entirely by stepper concerns.
  */
+import { SHU_TARGET_DECLARATIONS } from "./domains/concern-targets.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import * as z from "zod";
 import { AStepper, type IHasOptions } from "@haibun/core/lib/astepper.js";
@@ -91,7 +92,7 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 
 	async setWorld(world: TWorld, steppers: AStepper[]): Promise<void> {
 		await super.setWorld(world, steppers);
-		const timing = (option: string): number | undefined => {
+		const timing = (option: keyof ShuStepper["options"]): number | undefined => {
 			const set = getStepperOption(this, option, world.moduleOptions);
 			return set === undefined ? undefined : Number(set);
 		};
@@ -114,6 +115,7 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 			this.appPaths.clear();
 		},
 		getConcerns: () => ({
+			targets: SHU_TARGET_DECLARATIONS,
 			domains: [
 				// shu's views: each domain that declares a component is a view, which its Domain record states and the views
 				// picker lists. External steppers register their own view domains the same way.

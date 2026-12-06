@@ -6,17 +6,17 @@
  * a view has read its level, and the store is read as it is. A reader makes one change here, which is to delete an actuality
  * this device holds. It follows everything that moves: each source as it is made and as it changes, every live batch,
  * the cursor, and shows the change at once; the device is read again after changes at a bounded cadence, since reading
- * it is slower than the stream. Every value carries its own test id (SHU_TEST_IDS.CLIENT_CACHE), so this one view is the
+ * it is slower than the stream. Every value carries its own page target (`shu:client-cache-…`), so this one view is the
  * source of a feature's cache facts. It also reports the origin of the server's registry the page runs on: the server,
  * or the device's copy when the server did not respond.
  */
+import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../../domains/concern-targets.js";
 import { CLIENT_CACHE_SECTION, SHU_TAG, type TClientCacheSection } from "../../../domains/elements.js";
 import { ClientCacheColumnSchema } from "../../../domains/schemas.js";
 import { defineElement } from "../../controllers/element-controller.js";
 import { html, css, nothing, type TemplateResult } from "lit";
 import { ShuElement, type TLinkedData } from "../../components/shu-element.js";
 import { disclosure, listWith, shuBaseStyles } from "../../components/styles.js";
-import { cacheSectionTestId, SHU_TEST_IDS } from "../../../domains/test-ids.js";
 import { subscribeBatchedEvents } from "../../controllers/event-stream-controller.js";
 import { rowAtCursor, timedRows, type Range } from "../../derivations/rail.js";
 import { EventLevelSchema, HAIBUN_LOG_LEVELS, EVENT_TYPE } from "@haibun/core/lib/domains/protocol.js";
@@ -54,7 +54,10 @@ import { refusalTpl } from "../../components/load-renders.js";
 /** The name of the delay before the column reads the device again. */
 const DEVICE_READ = "device-read";
 
-const IDS = SHU_TEST_IDS.CLIENT_CACHE;
+/** The keyed page targets of the view's values. */
+type TCacheKeyed = "client-cache-live" | "client-cache-source" | "client-cache-actuality" | "client-cache-idb" | "client-cache-graph";
+/** A value's page target, keyed by `key`. */
+const cacheId = (local: TCacheKeyed, key: string): TPageConcern => pageConcern(local, key);
 /** How soon after a change the device is read again: the stream can change many times a second, the device once in this.
  *  Short enough that what the device caches is reported as it happens, long enough that a burst is one read. */
 const DEVICE_READ_DELAY_MS = 150;
@@ -294,13 +297,14 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 	}
 
 	/** The delete control of a held actuality other than the one being read, or the confirmation of its deletion where a reader pressed it. */
-	#deleteControl(held: THeldActuality, id: (field: string) => string): TemplateResult {
+	#deleteControl(held: THeldActuality, id: (field: string) => TPageConcern): TemplateResult {
 		const what = `actuality ${held.actuality} and its records on this device`;
+		const [remove, confirming] = [id("delete"), id("confirming")];
 		if (this.#confirming !== held.actuality)
-			return html`<button class="link" data-testid=${id("delete")} title=${`delete ${what}`} @click=${() => this.#confirm(held.actuality)}>delete</button>`;
-		return html`<span data-testid=${id("confirming")}
-			>delete it? <button class="link" data-testid=${IDS.DELETE_CONFIRM} ${labelledAs(`delete ${what}`)} @click=${() => void this.#delete(held)}>delete</button>
-			<button class="link" data-testid=${IDS.DELETE_CANCEL} ${labelledAs(`keep ${what}`)} @click=${() => this.#confirm(undefined)}>keep</button></span
+			return html`<button class="link" data-concern=${remove.concern} data-concern-key=${remove.key ?? nothing} title=${`delete ${what}`} @click=${() => this.#confirm(held.actuality)}>delete</button>`;
+		return html`<span data-concern=${confirming.concern} data-concern-key=${confirming.key ?? nothing}
+			>delete it? <button class="link" data-concern=${SHU_CONCERNS["client-cache-delete-confirm"]} ${labelledAs(`delete ${what}`)} @click=${() => void this.#delete(held)}>delete</button>
+			<button class="link" data-concern=${SHU_CONCERNS["client-cache-delete-cancel"]} ${labelledAs(`keep ${what}`)} @click=${() => this.#confirm(undefined)}>keep</button></span
 		>`;
 	}
 
@@ -324,27 +328,28 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 	}
 
 	/** An instant a reader can act on: clicking it moves the shared cursor there. */
-	#instant(id: string, value: number | undefined): TemplateResult {
+	#instant(id: TPageConcern, value: number | undefined): TemplateResult {
 		const shown = at(value);
 		return shown === ""
-			? html`<td data-testid=${id}></td>`
-			: html`<td data-testid=${id}><button class="link" title="scrub every view to this moment" @click=${() => this.#cursorTo(value)}>${shown}</button></td>`;
+			? html`<td data-concern=${id.concern} data-concern-key=${id.key ?? nothing}></td>`
+			: html`<td data-concern=${id.concern} data-concern-key=${id.key ?? nothing}><button class="link" title="scrub every view to this moment" @click=${() => this.#cursorTo(value)}>${shown}</button></td>`;
 	}
 
 	/** The spans a source caches, each one a control: clicking a span scrubs to the first row it caches. */
-	#spans(source: ActualitySource, id: string): TemplateResult {
+	#spans(source: ActualitySource, id: TPageConcern): TemplateResult {
 		const ranges = source.cachedRanges();
-		if (ranges.length === 0) return html`<td data-testid=${id}>none</td>`;
+		if (ranges.length === 0) return html`<td data-concern=${id.concern} data-concern-key=${id.key ?? nothing}>none</td>`;
 		// The cell holds the spans' text alone, so a read of its text reads `0..41, 60..99` and not the template's whitespace.
-		return html`<td data-testid=${id}>${ranges.map(
+		return html`<td data-concern=${id.concern} data-concern-key=${id.key ?? nothing}>${ranges.map(
 			(r, i) =>
 				html`${i > 0 ? ", " : ""}<button class="link" title="scrub to the first row this span caches" @click=${() => this.#cursorTo(Number(source.rowAt(r.from)?.timestamp) || undefined)}>${r.from}..${r.to - 1}</button>`,
 		)}</td>`;
 	}
 
 	#section(section: TClientCacheSection, name: string, content: TemplateResult, count?: number): TemplateResult {
-		return disclosure(cacheSectionTestId(section), name, content, this.state.openSections.includes(section), {
+		return disclosure(name, content, this.state.openSections.includes(section), {
 			count,
+			concern: pageConcern("client-cache-section", section),
 			onToggle: (open) => this.setState({ openSections: listWith(this.state.openSections, section, open) }),
 		});
 	}
@@ -372,9 +377,9 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 			if (declared !== "") return declared;
 			return actuality === undefined ? "" : actuality;
 		};
-		const cell = (id: string, value: unknown): TemplateResult => html`<td data-testid=${id}>${value}</td>`;
-		return html`<div data-testid=${IDS.ROOT}>
-			<p class="status" data-testid=${IDS.STATUS}>
+		const cell = (id: TPageConcern, value: unknown): TemplateResult => html`<td data-concern=${id.concern} data-concern-key=${id.key ?? nothing}>${value}</td>`;
+		return html`<div data-concern=${SHU_CONCERNS["client-cache-view"]}>
+			<p class="status" data-concern=${SHU_CONCERNS["client-cache-status"]}>
 				<span>Server ${respondedAt === undefined ? "has not responded" : `last responded at ${at(respondedAt)}`}</span>
 				<span>${this.#deviceRead ? `${this.#held.length} actualities held` : "Reading device"}</span>
 				${this.#device.render<TemplateResult | typeof nothing>({ pending: () => nothing, running: () => nothing, completed: () => nothing, failed: (refusal) => refusalTpl(refusal, this.#device) })}
@@ -383,7 +388,7 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 			${this.#section(
 				CLIENT_CACHE_SECTION.registry,
 				"Registry",
-				html`<div data-testid=${IDS.REGISTRY}>${
+				html`<div data-concern=${SHU_CONCERNS["client-cache-registry"]}>${
 					registry === undefined
 						? "pending"
 						: registry.from === "site"
@@ -394,15 +399,15 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 			${this.#section(
 				CLIENT_CACHE_SECTION.server,
 				"Server",
-				html`<div data-testid=${IDS.SERVER}>${respondedAt === undefined ? "has not responded to this page" : `last responded at ${at(respondedAt)}`}</div>`,
+				html`<div data-concern=${SHU_CONCERNS["client-cache-server"]}>${respondedAt === undefined ? "has not responded to this page" : `last responded at ${at(respondedAt)}`}</div>`,
 			)}
 			${this.#section(
 				CLIENT_CACHE_SECTION.cursor,
 				"Cursor",
-				html`<div data-testid=${IDS.CURSOR}>
+				html`<div data-concern=${SHU_CONCERNS["client-cache-cursor"]}>
 				${cursor === null ? "live edge" : html`${at(cursor)} <button class="link" title="back to the live edge" @click=${() => this.#timeline.movePage(null)}>to the live edge</button>`}
 			</div>
-			<div data-testid=${IDS.READING_AT}>${readingMoment === undefined ? "following the newest records" : `actuality is read around ${at(readingMoment)}`}</div>`,
+			<div data-concern=${SHU_CONCERNS["client-cache-reading-at"]}>${readingMoment === undefined ? "following the newest records" : `actuality is read around ${at(readingMoment)}`}</div>`,
 			)}
 			${this.#section(
 				CLIENT_CACHE_SECTION.live,
@@ -421,7 +426,7 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 								const seen = this.#liveByLevel.get(l) as { count: number; newest?: number };
 								return html`<tr>
 								<td>${l}</td>
-								${cell(`${IDS.LIVE}${l}`, seen.count)}${this.#instant(`${IDS.LIVE}${l}-newest`, seen.newest)}
+								${cell(cacheId("client-cache-live", l), seen.count)}${this.#instant(cacheId("client-cache-live", `${l}-newest`), seen.newest)}
 							</tr>`;
 							})}
 						</table>`
@@ -451,7 +456,7 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 								const e = s.extent();
 								const cached = s.cachedRanges();
 								const row = this.#cursorRowIn(s);
-								const id = (field: string): string => `${IDS.SOURCE}${s.level}-${field}`;
+								const id = (field: string): TPageConcern => cacheId("client-cache-source", `${s.level}-${field}`);
 								return html`<tr>
 								<td>${s.level}</td>
 								${cell(id("events"), e.total)}${this.#instant(id("first"), e.first)}${this.#instant(id("newest"), e.last)}${cell(id("page"), s.pageSize)}
@@ -468,13 +473,13 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 				html`<p class="note">By their features, from the newest ${FEATURES_READ} declared.</p>
 			<div>
 				reading
-				<span data-testid=${IDS.READING}>${named(reading) === "" ? "not reading an actuality yet" : named(reading)}</span>
-				${earlier === undefined ? "" : html` <button data-testid=${IDS.READ_EARLIER} @click=${() => readHeldActuality(earlier)}>read the one before it</button>`}
+				<span data-concern=${SHU_CONCERNS["client-cache-reading"]}>${named(reading) === "" ? "not reading an actuality yet" : named(reading)}</span>
+				${earlier === undefined ? "" : html` <button data-concern=${SHU_CONCERNS["client-cache-read-earlier"]} @click=${() => readHeldActuality(earlier)}>read the one before it</button>`}
 			</div>
 			${
 				this.#held.length === 0
 					? emptyOrLoading(this.#deviceRead, "the actualities this device holds", { message: "This device doesn't hold an actuality.", next: actualityStepsNext() })
-					: html`<table data-testid=${IDS.HELD}>
+					: html`<table data-concern=${SHU_CONCERNS["client-cache-held"]}>
 							<tr>
 								<th>actuality</th>
 								<th>features</th>
@@ -484,10 +489,11 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 								<th>delete</th>
 							</tr>
 							${this.#held.map((a) => {
-								const id = (field: string): string => `${IDS.ACTUALITY}${a.actuality}-${field}`;
-								return html`<tr data-testid=${`${IDS.ACTUALITY}${a.actuality}`} class=${a.actuality === reading ? "reading" : ""}>
+								const id = (field: string): TPageConcern => cacheId("client-cache-actuality", `${a.actuality}-${field}`);
+								const [row, read] = [cacheId("client-cache-actuality", a.actuality), id("read")];
+								return html`<tr data-concern=${row.concern} data-concern-key=${row.key ?? nothing} class=${a.actuality === reading ? "reading" : ""}>
 								<td>
-									${a.actuality === reading ? a.actuality : html`<button class="link" data-testid=${id("read")} title="read it" @click=${() => readHeldActuality(a)}>${a.actuality}</button>`}
+									${a.actuality === reading ? a.actuality : html`<button class="link" data-concern=${read.concern} data-concern-key=${read.key ?? nothing} title="read it" @click=${() => readHeldActuality(a)}>${a.actuality}</button>`}
 								</td>
 								${cell(id("features"), a.features.join(", "))}${cell(id("reading"), a.actuality === reading ? "reading" : "")}
 								${this.#instant(id("began"), a.first)}${this.#instant(id("newest"), a.last)}
@@ -498,8 +504,8 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 							})}
 						</table>`
 			}
-			${this.#deleted === undefined ? "" : html`<div data-testid=${IDS.DELETED}>actuality ${this.#deleted.actuality} and its ${this.#deleted.records} records are deleted</div>`}
-			${this.#deleteRefused === undefined ? "" : html`<shu-refusal data-testid=${IDS.DELETE_REFUSED} .refusal=${this.#deleteRefused} .readAgain=${() => void this.#readDevice()}></shu-refusal>`}
+			${this.#deleted === undefined ? "" : html`<div data-concern=${SHU_CONCERNS["client-cache-deleted"]}>actuality ${this.#deleted.actuality} and its ${this.#deleted.records} records are deleted</div>`}
+			${this.#deleteRefused === undefined ? "" : html`<shu-refusal data-concern=${SHU_CONCERNS["client-cache-delete-refused"]} .refusal=${this.#deleteRefused} .readAgain=${() => void this.#readDevice()}></shu-refusal>`}
 			`,
 				this.#deviceRead ? this.#held.length : undefined,
 			)}
@@ -524,7 +530,7 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 										<td>${d.name}</td>
 										<td>${d.version}</td>
 										<td>${s.name}</td>
-										${cell(`${IDS.IDB}${d.name}-${s.name}`, s.count)}
+										${cell(cacheId("client-cache-idb", `${d.name}-${s.name}`), s.count)}
 									</tr>`,
 								),
 							)}
@@ -550,7 +556,7 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 								({ database, saturation }) =>
 									html`<tr>
 									<td>${database}</td>
-									${cell(`${IDS.GRAPH}${database}-held`, saturation.held)}${cell(`${IDS.GRAPH}${database}-bound`, saturation.bound)}${cell(`${IDS.GRAPH}${database}-dropped`, saturation.dropped)}
+									${cell(cacheId("client-cache-graph", `${database}-held`), saturation.held)}${cell(cacheId("client-cache-graph", `${database}-bound`), saturation.bound)}${cell(cacheId("client-cache-graph", `${database}-dropped`), saturation.dropped)}
 								</tr>`,
 							)}
 						</table>`

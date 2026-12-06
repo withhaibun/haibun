@@ -163,7 +163,7 @@ const ontologyStatements = (world: TWorld) => withVocabularyAxioms(ontologyToQua
 /** Returns the link relation of an edge of a type: the relation the type declares for the edge, an edge that states a relation the
  *  type declares, or an edge of the shared vocabulary. Throws where the type doesn't declare the edge. */
 function edgeRelOf(world: TWorld): (type: string, edge: string) => string {
-	const concerns = new Map(Object.values(concernCatalogOf(world.domains).persisted).map((concern) => [concern.label, concern]));
+	const concerns = new Map(Object.values(concernCatalogOf(world).persisted).map((concern) => [concern.label, concern]));
 	return (type, edge) => {
 		const declared = concerns.get(type)?.edges;
 		const rel = declared?.[edge]?.rel ?? (declared && Object.values(declared).find((one) => one.rel === edge)?.rel) ?? (isVocabularyEdge(edge) ? edge : undefined);
@@ -179,7 +179,7 @@ function edgeRelOf(world: TWorld): (type: string, edge: string) => string {
  */
 export async function logicOf(world: TWorld, presented: TPresentedRecords): Promise<TRecordsAxioms> {
 	const read = await recordsWithEdges(world.shared.getStore(), presented.records, presented.accessLevel);
-	const concerns = new Map(Object.values(concernCatalogOf(world.domains).persisted).map((concern) => [concern.label, concern]));
+	const concerns = new Map(Object.values(concernCatalogOf(world).persisted).map((concern) => [concern.label, concern]));
 	const nodes = new Map<string, GraphNode>();
 	const nodeOf = (vertex: Readonly<Record<string, unknown>>): GraphNode => {
 		const type = String(vertex["@type"]);

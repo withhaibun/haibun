@@ -2,6 +2,7 @@
  * The page's view query, as views read and set it: the signals of the store the page holds, the hash a change writes, and
  * the access level the address states.
  */
+import { pageConcern } from "../../domains/concern-targets.js";
 import { AccessQuery, type TIndexLayout } from "@haibun/core/lib/domains/resources.js";
 import { ViewQuerySchema, QUERY_PARAMS, type TAccessQueryLevel, type TViewQuery } from "../domains/view-query.js";
 import type { TPageRefusal } from "../domains/refusal.js";
@@ -10,7 +11,6 @@ import { readCeilingOf } from "@haibun/core/lib/domains/actions.js";
 import { pageHolds, pageProvesDelegation } from "./authority-controller.js";
 import * as Address from "../derivations/address.js";
 import { Signal } from "@lit-labs/signals";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { pagePinned } from "../root.js";
 import * as PageHash from "./hash-controller.js";
 import type { THashWrite } from "../pipelines/page-hash.js";
@@ -57,7 +57,7 @@ export function typeNotHeld(label: string, held: readonly string[]): TPageRefusa
 	const addresses = held.map((type) => ({
 		label: type,
 		href: viewQuery.hashWith({ label: type, sort: null, offset: 0, layout: null }),
-		testid: `${SHU_TEST_IDS.QUERY.HELD_TYPE}-${type}`,
+		concern: pageConcern("query-held-type", type),
 	}));
 	return typeNotHeldRefusal(label, addresses, pageProvesDelegation() || readCeilingOf(pageHolds()) !== undefined);
 }

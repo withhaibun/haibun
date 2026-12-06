@@ -4,6 +4,7 @@
  * search the bar describes is announced as a filter change, which the query runs. The trail label names what the search is about,
  * for the bar's breadcrumb.
  */
+import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { fieldLabel } from "../../domains/aria.js";
 import { ViewQuerySchema } from "../domains/view-query.js";
 import type { AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
@@ -26,9 +27,9 @@ const TYPED_SEARCH = "typed-search";
 /** How long typing rests before the search text is committed. */
 export const SEARCH_DEBOUNCE_MS = 300;
 
-/** What the query reads from the bar: its test-id prefix, the history searches are recorded in, and the breadcrumb it requests to
+/** What the query reads from the bar: the history searches are recorded in, and the breadcrumb it requests to
  *  read the trail label again. */
-type TActionsBarQueryDeps = { testIdPrefix: () => string; history: ShuActivityHistory; onTrailChange: () => void };
+type TActionsBarQueryDeps = { history: ShuActivityHistory; onTrailChange: () => void };
 
 export class ActionsBarQuery implements ReactiveController {
 	readonly #host: TControllerHost;
@@ -38,7 +39,7 @@ export class ActionsBarQuery implements ReactiveController {
 	 *  cannot open at different levels. */
 	#readLevel = appAccessLevel();
 	#trailLabel = NOTHING_SELECTED_LABEL;
-	/** Each recorded search's number, never reused, so removing one never leaves two sharing a test id. */
+	/** Each recorded search's number, never reused, so removing one never leaves two sharing a page target key. */
 	#searchNumber = 0;
 	/** The search box's text when it took the focus, undefined while the box doesn't hold the focus. */
 	#heldAtFocus: string | undefined;
@@ -90,10 +91,9 @@ export class ActionsBarQuery implements ReactiveController {
 
 	/** The search mode's input line: the mode and the text the search reads. The Index settings hold the type the search reads. */
 	template(modeToggle: TemplateResult): TemplateResult {
-		const prefix = this.#deps.testIdPrefix();
 		return html`<div class="filter-bar">
 			${modeToggle}
-			<input type="text" class="text-search" data-testid=${`${prefix}text-search`} aria-label=${fieldLabel(ViewQuerySchema.shape.q)} placeholder="search..." @input=${this.#onTextInput} @focus=${this.#onTextFocus} @blur=${this.#onTextBlur} />
+			<input type="text" class="text-search" data-concern=${SHU_CONCERNS["text-search"]} aria-label=${fieldLabel(ViewQuerySchema.shape.q)} placeholder="search..." @input=${this.#onTextInput} @focus=${this.#onTextFocus} @blur=${this.#onTextBlur} />
 		</div>`;
 	}
 
@@ -134,7 +134,9 @@ export class ActionsBarQuery implements ReactiveController {
 		if (newest?.query && serializeViewQuery(newest.query) === serializeViewQuery(query)) return;
 		const entry = new ShuSearchSummary();
 		entry.query = query;
-		entry.setAttribute("data-testid", `${this.#deps.testIdPrefix()}search-summary-${this.#searchNumber++}`);
+		// The search's page target is set before the entry connects, so the entry keeps it in place of its tag's concern.
+		entry.dataset.concern = SHU_CONCERNS["search-summary"];
+		entry.dataset.concernKey = String(this.#searchNumber++);
 		history.append(entry);
 	}
 

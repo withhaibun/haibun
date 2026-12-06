@@ -3,10 +3,10 @@
  * control, through the event a view of any bundle opens a pane with, and the pane reads the derivation actuality recorded for
  * the step and shows its records as frames.
  */
+import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { html, nothing, type TemplateResult } from "lit";
 import { formatRecordName } from "@haibun/core/lib/seq-path.js";
 import { readingActualityFeature } from "../client-cache/controllers/device-controller.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { LOGIC_VIEW, logicViewLabel } from "../../domains/elements.js";
 import { openAxiomsPane } from "./axioms-pane.js";
 
@@ -15,7 +15,7 @@ import { openAxiomsPane } from "./axioms-pane.js";
 export function whyTpl(step: string): TemplateResult {
 	const open = (e: Event) => e.target && openAxiomsPane(e.target, logicViewLabel(step), { step });
 	const title = `${LOGIC_VIEW.explain} the proof actuality recorded for ${step}, in the ${LOGIC_VIEW.name}`;
-	return html`<button type="button" data-testid=${SHU_TEST_IDS.WHY} title=${title} @click=${open}>${LOGIC_VIEW.explain}</button>`;
+	return html`<button type="button" data-concern=${SHU_CONCERNS["why"]} title=${title} @click=${open}>${LOGIC_VIEW.explain}</button>`;
 }
 
 /** The control that opens why the step at `path` within the actuality feature the page reads holds or was refused. Before the page

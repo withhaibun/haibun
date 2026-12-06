@@ -24,11 +24,11 @@
  * and its collapsed form is its spine laid out along the width, in the header row. The pane stays where it is in the DOM
  * either way, so its view isn't disconnected. `PaneDock` holds what docking adds.
  */
+import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { ShuElement, type TLinkedData, type TTapActions, type TAnyShuElement } from "./shu-element.js";
 import { PAGE_STRIP_FOOTPRINT, SHU_EVENT, SHU_ATTR, SPINE_SLOT, SHU_TAG, COLUMN_ACTIONS_ICON, DRAG_THRESHOLD_PX, TapActionSchema, LOGIC_VIEW } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
-import { SHU_TEST_IDS, paneTestId } from "../../domains/test-ids.js";
 import { ColumnPaneSchema } from "../../domains/schemas.js";
 import { ACTIVE_PANE_SHARES, INDEX_PANE_KEY, PANE_STATE_ACTIONS, paneStateTitle } from "../../domains/elements.js";
 import { ARIA_PARTS } from "../../domains/aria.js";
@@ -53,7 +53,6 @@ const CLASS = { HEADER: "pane-header", LABEL: "pane-label", CONTENT: "pane-conte
 const NO_SUMMARY = "This view doesn't summarize what it shows.";
 const EDGE_DRAG = { RESIZE: "resize", SEEK: "seek" } as const;
 type TEdgeDrag = (typeof EDGE_DRAG)[keyof typeof EDGE_DRAG];
-const TEST_ID = { SPINE: SHU_TEST_IDS.COLUMN_PANE.SPINE, BROWSER_COLUMN: SHU_TEST_IDS.COLUMN_BROWSER.COLUMN } as const;
 const FIELD = ColumnPaneSchema.keyof().enum;
 
 const MIN_RESIZED_WIDTH = 120;
@@ -530,15 +529,15 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		const subjects = view instanceof ShuElement ? view.paneSubject() : undefined;
 		const typeNames = subjects?.map(({ persistedAs }) => persistedAs);
 		const types = typeNames === undefined ? undefined : [...new Set(typeNames)];
-		return html`<section class="pane-declaration" aria-label="Details" data-testid=${SHU_TEST_IDS.COLUMN_PANE.DECLARATION}>
+		return html`<section class="pane-declaration" aria-label="Details" data-concern=${SHU_CONCERNS["pane-declaration"]}>
 			<dl>
-				<dt>Tag</dt><dd data-testid=${SHU_TEST_IDS.COLUMN_PANE.TAG}><code>${view.localName}</code></dd>
-				${typeof ui?.summary === "string" ? html`<dt>Title</dt><dd data-testid=${SHU_TEST_IDS.COLUMN_PANE.TITLE}>${ui.summary}</dd>` : nothing}
-				${typeof ui?.description === "string" ? html`<dt>Description</dt><dd data-testid=${SHU_TEST_IDS.COLUMN_PANE.DESCRIPTION}>${ui.description}</dd>` : nothing}
-				${declaration ? html`<dt>Concern</dt><dd data-testid=${SHU_TEST_IDS.COLUMN_PANE.CONCERN}>${domainRef(declaration.domainKey)}</dd>` : nothing}
-				${types !== undefined && types.length > 0 ? html`<dt>Type</dt><dd>${types.map((type, i) => html`${i ? ", " : ""}${domainRef(DomainKeySchema.parse(type), i === 0 ? SHU_TEST_IDS.COLUMN_PANE.TYPE : undefined)}`)}</dd>` : nothing}
-				${typeof ui?.js === "string" ? html`<dt>Component</dt><dd><span>Source: </span>${originLink(ui.js, SHU_TEST_IDS.COLUMN_PANE.COMPONENT_SOURCE)}</dd>` : nothing}
-				${declaration?.source ? html`<dt>Declaration</dt><dd>${sourceRef(declaration.source, SHU_TEST_IDS.COLUMN_PANE.SOURCE)}</dd>` : nothing}
+				<dt>Tag</dt><dd data-concern=${SHU_CONCERNS["pane-declaration-tag"]}><code>${view.localName}</code></dd>
+				${typeof ui?.summary === "string" ? html`<dt>Title</dt><dd data-concern=${SHU_CONCERNS["pane-declaration-title"]}>${ui.summary}</dd>` : nothing}
+				${typeof ui?.description === "string" ? html`<dt>Description</dt><dd data-concern=${SHU_CONCERNS["pane-declaration-description"]}>${ui.description}</dd>` : nothing}
+				${declaration ? html`<dt>Concern</dt><dd data-concern=${SHU_CONCERNS["pane-declaration-concern"]}>${domainRef(declaration.domainKey)}</dd>` : nothing}
+				${types !== undefined && types.length > 0 ? html`<dt>Type</dt><dd>${types.map((type, i) => html`${i ? ", " : ""}${domainRef(DomainKeySchema.parse(type), i === 0 ? pageConcern("pane-declaration-type") : undefined)}`)}</dd>` : nothing}
+				${typeof ui?.js === "string" ? html`<dt>Component</dt><dd><span>Source: </span>${originLink(ui.js, pageConcern("pane-component-source"))}</dd>` : nothing}
+				${declaration?.source ? html`<dt>Declaration</dt><dd>${sourceRef(declaration.source, pageConcern("pane-declaration-source"))}</dd>` : nothing}
 				${view instanceof ShuElement ? this.viewInspection(view) : nothing}
 			</dl>
 		</section>`;
@@ -561,9 +560,9 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		// U-DECISION: the pane holds the Schema disclosure's open state among its persisted fields, as it holds its details. The
 		// Summary disclosure isn't persisted: its content is a read taken as it opens, and a reload reads it again on the next opening.
 		const onSchemaToggle = (schemaOpen: boolean): void => this.setState({ schemaOpen });
-		return html`<dt>Schema</dt><dd>${disclosure(SHU_TEST_IDS.COLUMN_PANE.SCHEMA, "fields", jsonTpl(view.stateSchema()), this.state.schemaOpen, { onToggle: onSchemaToggle })}</dd>
-			<dt>Summary</dt><dd>${disclosure(SHU_TEST_IDS.COLUMN_PANE.SUMMARY, "linked data", read, summary !== undefined, { onToggle: readSummary })}</dd>
-			${view.acceptsTapAction(TapActionSchema.enum.inspect) ? html`<dt>${LOGIC_VIEW.name}</dt><dd><button type="button" data-testid=${SHU_TEST_IDS.COLUMN_PANE.EXPLAIN} @click=${() => view.applyTapAction(TapActionSchema.enum.inspect)}>${LOGIC_VIEW.explain}</button></dd>` : nothing}`;
+		return html`<dt>Schema</dt><dd>${disclosure("fields", jsonTpl(view.stateSchema()), this.state.schemaOpen, { onToggle: onSchemaToggle, concern: pageConcern("pane-declaration-schema") })}</dd>
+			<dt>Summary</dt><dd>${disclosure("linked data", read, summary !== undefined, { onToggle: readSummary, concern: pageConcern("pane-declaration-summary") })}</dd>
+			${view.acceptsTapAction(TapActionSchema.enum.inspect) ? html`<dt>${LOGIC_VIEW.name}</dt><dd><button type="button" data-concern=${SHU_CONCERNS["pane-declaration-explain"]} @click=${() => view.applyTapAction(TapActionSchema.enum.inspect)}>${LOGIC_VIEW.explain}</button></dd>` : nothing}`;
 	}
 
 	/** A control the pane's view offers, which takes its own clicks. The rest of the strip opens the pane. */
@@ -699,10 +698,11 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		const hasSpine = ownSpine || Array.from(this.children).some((child) => child.getAttribute("slot") === SPINE_SLOT);
 		this.toggleAttribute(SHU_ATTR.HAS_SPINE, hasSpine);
 		// A pane is a region named by its label, which a reader's assistive technology lists, and the active pane is the current one.
-		// Its test id names it by its address id, which is a view pane's tag and is unique among the panes, and the index pane, which
-		// the address leaves out, by its type.
+		// Its page target names it by its address id, which is a view pane's tag and is unique among the panes, and the index pane,
+		// which the address leaves out, by its type.
 		this.setAttribute("role", "region");
-		this.setAttribute("data-testid", paneTestId(this.dataset.columnKey ?? columnType));
+		this.dataset.concern = SHU_CONCERNS.pane;
+		this.dataset.concernKey = this.dataset.columnKey ?? columnType;
 		const controlsActive = !!this.columnView?.hasAttribute?.(SHU_ATTR.SHOW_CONTROLS);
 		this.toggleAttribute(SHU_ATTR.DATA_CONTROLS_ON, controlsActive);
 		// The title's tooltip states each state the pane holds where it stands, and its expanded state whether the pane is open.
@@ -710,15 +710,15 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 			label,
 			PANE_STATE_ACTIONS.filter((action) => this.isTapActionApplied(action)),
 		);
-		const spine = html`<div class=${CLASS.SPINE} data-testid=${TEST_ID.SPINE}>
+		const spine = html`<div class=${CLASS.SPINE} data-concern=${SHU_CONCERNS["pane-spine"]}>
 			<slot name=${ownSpine ? "" : SPINE_SLOT} @slotchange=${this.onSlotChange}></slot>
 		</div>`;
 		return html`
-			<div class=${CLASS.HEADER} data-testid=${columnType !== "query" ? TEST_ID.BROWSER_COLUMN : ""}>
+			<div class=${CLASS.HEADER} data-concern=${columnType !== "query" ? SHU_CONCERNS["browser-column"] : nothing}>
 				${
 					this.state.active
 						? html`<span class="column-actions" data-tap-toolbar>${iconToggle({
-								id: SHU_TEST_IDS.COLUMN_PANE.ACTIONS,
+								concern: pageConcern("pane-actions"),
 								glyph: COLUMN_ACTIONS_ICON,
 								title: COLUMN_ACTIONS_LABEL,
 								expanded: pageDrawer.get() === PAGE_DRAWER.COLUMN_ACTIONS,
@@ -726,7 +726,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 							})}</span>`
 						: nothing
 				}
-				<button type="button" class=${CLASS.LABEL} data-testid=${SHU_TEST_IDS.COLUMN_PANE.LABEL} ${controlState(ARIA_PARTS.expanded, !collapsed)}
+				<button type="button" class=${CLASS.LABEL} data-concern=${SHU_CONCERNS["pane-label"]} ${controlState(ARIA_PARTS.expanded, !collapsed)}
 					title=${stateTitle} @click=${this.onTitlePress}>${label}</button>
 				${this.state.active ? this.renderTapUndoButtons() : nothing}
 			</div>

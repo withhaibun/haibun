@@ -55,7 +55,7 @@ describe("derived helpers", () => {
 	});
 
 	it("opens a step's address as its SeqPath record, in the view SeqPath's declaration names (CA4D9)", () => {
-		declareCatalog(buildConcernCatalog(mapDefinitionsToDomains([seqPathDomainDefinition], resolveOrigin)));
+		declareCatalog(buildConcernCatalog(mapDefinitionsToDomains([seqPathDomainDefinition], resolveOrigin), []));
 		const step = paneOfEntry("e:SeqPath:1790000000000-1.0.1.2");
 		expect(step).toEqual({ paneType: "entity", persistedAs: SEQ_PATH_LABEL, id: "1790000000000-1.0.1.2" });
 		expect(step === null ? undefined : tagOf(step, PANE_CONTEXT)).toBe(SHU_TAG.STEP_DETAIL);
@@ -616,14 +616,14 @@ describe("the page's panes", () => {
 		reloadPage();
 		// biome-ignore lint/suspicious/noExplicitAny: test-only, strip facade is narrower than real ShuColumnStrip.
 		openStrip(strip as any, IMPORTED_VIEWS, [
-			{ pane: { paneType: "component", tag: "shu-affordances-panel", label: "Actions", docked: true }, attributes: { "testid-prefix": "app-" } },
+			{ pane: { paneType: "component", tag: "shu-affordances-panel", label: "Actions", docked: true }, attributes: { "api-base": "/api" } },
 		]);
 		restorePanes();
 		await flush();
 		const page = paneKeyed("shu-affordances-panel");
 		expect(page.hasAttribute("docked"), "docked, as declared").toBe(true);
 		expect(page.getAttribute("closable"), "and it doesn't offer a close, since the page holds it either way").toBe("false");
-		expect(page.firstElementChild?.getAttribute("testid-prefix"), "its view has the attributes declared for it").toBe("app-");
+		expect(page.firstElementChild?.getAttribute("api-base"), "its view has the attributes declared for it").toBe("/api");
 		expect(cols(), "the address doesn't name a page pane that stands as declared").toEqual([]);
 		dock("shu-affordances-panel", false);
 		await flush();

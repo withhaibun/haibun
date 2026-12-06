@@ -6,6 +6,7 @@
  * without the presenter shows the type's description, its joins and its individuals, without a schema graph (CA3D8).
  * Read-only: the schema comes from the catalog, the individuals from the graph query a page at a time.
  */
+import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
 import { html, css, unsafeCSS, nothing, type TemplateResult } from "lit";
 import { createRef, ref } from "lit/directives/ref.js";
 import * as z from "zod";
@@ -26,12 +27,10 @@ const INSTANCES_PAGE = 100;
 import type { ShuResultTable } from "./shu-result-table.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { findDomain, stepsJoining } from "../controllers/registry-controller.js";
 import { stepRef } from "./shu-ref.js";
 import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 
-const IDS = SHU_TEST_IDS.TYPE_COLUMN;
 import { openRef, paneHref } from "./ref-navigation.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
 import { aType, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
@@ -163,7 +162,7 @@ export class ShuTypeColumn extends ShuElement<typeof TypeColumnSchema> {
 		let mounted = view;
 		if (!mounted) {
 			mounted = new ShuProductView();
-			mounted.setAttribute("data-testid", IDS.SCHEMA_GRAPH);
+			mounted.dataset.concern = SHU_CONCERNS["type-schema-graph"];
 			mounted.toggleAttribute(SHU_ATTR.SHOW_CONTROLS, this.showControls);
 			this.appendChild(mounted);
 		}
@@ -187,9 +186,9 @@ export class ShuTypeColumn extends ShuElement<typeof TypeColumnSchema> {
 		const persisted = getTypes().includes(type);
 		const graphView = hasPresenter ? html`<slot></slot>` : nothing;
 		return html`
-			${desc ? html`<p class="type-desc" data-testid=${IDS.DESCRIPTION}>${safeHTML(renderRefProse(desc, refContext))}</p>` : ""}
-			${isSystemSchemaType(type) ? html`<p class="system-schema-note" data-testid=${IDS.SYSTEM_SCHEMA}>A system schema, defined in haibun's own vocabulary.</p>` : ""}
-			${domain?.values?.length ? html`<p class="joins" data-testid=${IDS.VALUES}><span class="section-label">Values</span> ${domain.values.map((value, i) => html`${i ? ", " : ""}<code>${value}</code>`)}</p>` : ""}
+			${desc ? html`<p class="type-desc" data-concern=${SHU_CONCERNS["type-description"]}>${safeHTML(renderRefProse(desc, refContext))}</p>` : ""}
+			${isSystemSchemaType(type) ? html`<p class="system-schema-note" data-concern=${SHU_CONCERNS["type-system-schema"]}>A system schema, defined in haibun's own vocabulary.</p>` : ""}
+			${domain?.values?.length ? html`<p class="joins" data-concern=${SHU_CONCERNS["type-values"]}><span class="section-label">Values</span> ${domain.values.map((value, i) => html`${i ? ", " : ""}<code>${value}</code>`)}</p>` : ""}
 			${type ? this.renderJoins(type) : ""}
 			${graphView}
 			${
@@ -199,7 +198,7 @@ export class ShuTypeColumn extends ShuElement<typeof TypeColumnSchema> {
 				<span class="section-label">Individuals${this.#instances.count() ? ` (${this.#instances.count()})` : ""}</span>
 				${this.#instancesRead.render<TemplateResult | typeof nothing>({
 					...loadRenders(html`Reading the records of ${type}`, this.#instancesRead),
-					completed: () => html`<shu-result-table ${ref(this.tableRef)} data-testid=${IDS.INSTANCES} @row-click=${this.onRowClick}></shu-result-table>`,
+					completed: () => html`<shu-result-table ${ref(this.tableRef)} data-concern=${SHU_CONCERNS["type-instances"]} @row-click=${this.onRowClick}></shu-result-table>`,
 				})}
 			</div>`
 			}`;
@@ -208,11 +207,11 @@ export class ShuTypeColumn extends ShuElement<typeof TypeColumnSchema> {
 	/** Renders interactive links for steps returning or consuming this domain type. */
 	private renderJoins(type: string): TemplateResult {
 		const { returning, taking } = stepsJoining(type);
-		const steps = (label: string, joined: TStepDefinition[], testId: string) =>
+		const steps = (label: string, joined: TStepDefinition[], concern: TPageConcern) =>
 			joined.length
-				? html`<p class="joins" data-testid=${testId}><span class="section-label">${label}</span> ${joined.map((step, i) => html`${i ? ", " : ""}${stepRef(step.method)}`)}</p>`
+				? html`<p class="joins" data-concern=${concern.concern}><span class="section-label">${label}</span> ${joined.map((step, i) => html`${i ? ", " : ""}${stepRef(step.method)}`)}</p>`
 				: "";
-		return html`${steps("Returned by", returning, IDS.RETURNED_BY)}${steps("Taken by", taking, IDS.TAKEN_BY)}`;
+		return html`${steps("Returned by", returning, pageConcern("type-returned-by"))}${steps("Taken by", taking, pageConcern("type-taken-by"))}`;
 	}
 }
 

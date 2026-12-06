@@ -52,7 +52,7 @@ describe("an actuality carried in a page", () => {
 		});
 		// What the site declared, which a report carries as its registry: the graph's reads, and the declarations through which
 		// the page reads a carried actuality's records.
-		declareRegistry(stepsShown(GRAPH_READ_STEPS, {}, buildConcernCatalog(mapDefinitionsToDomains(ACTUALITY_DOMAIN_DEFINITIONS, resolveOrigin))));
+		declareRegistry(stepsShown(GRAPH_READ_STEPS, {}, buildConcernCatalog(mapDefinitionsToDomains(ACTUALITY_DOMAIN_DEFINITIONS, resolveOrigin), [])));
 	});
 	afterEach(() => {
 		handle.teardown();

@@ -78,7 +78,7 @@ export const CONVERSE_LINKS = { [CONVERSATION_LINK]: { method: stepMethodName(CH
 /** The consumer's model type, which states itself a conversation target and links the step that sends its records a turn. */
 export const MODEL_TYPE_DEFINITION = persistedTypeDefinition(MODEL_TYPE, { subClassOf: CONVERSATION_MODEL_CLASS, links: CONVERSE_LINKS });
 /** The catalog of a run that declares only its model type. */
-export const MODELS_ONLY = buildConcernCatalog(mapDefinitionsToDomains([MODEL_TYPE_DEFINITION], resolveOrigin));
+export const MODELS_ONLY = buildConcernCatalog(mapDefinitionsToDomains([MODEL_TYPE_DEFINITION], resolveOrigin), []);
 /** The domains the steps name, as a read of the steps lists them. */
 export const CHAT_DOMAINS = Object.fromEntries([...Object.values(CONVERSATION_DOMAIN), MODEL_DOMAIN, "text"].map((key) => [key, { description: key }]));
 

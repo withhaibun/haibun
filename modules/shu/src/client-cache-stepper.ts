@@ -1,7 +1,7 @@
 /**
  * ClientCacheStepper: the client cache's stepper: declares the client cache view (so the views picker lists it) and opens it
  * (`show client cache`). The cache itself is the library beside this file (index.ts), read by the view; facts about it
- * are read from the view's test ids with the generic steps (`save text from … to …`, `variable … is …`, `matches`),
+ * are read from the view's page targets with the generic steps (`save text from … to …`, `variable … is …`, `matches`),
  * so the steps here don't repeat what the view shows.
  */
 import * as z from "zod";
@@ -31,7 +31,7 @@ export default class ClientCacheStepper extends AStepper implements IHasCycles {
 	steps = declareSteps({
 		showClientCache: {
 			gwta: "show client cache",
-			description: "Open the client cache view: what the page caches of actuality, every value under its own test id.",
+			description: "Open the client cache view: what the page caches of actuality, every value under its own page target.",
 			// The view's own domain: the dispatcher mounts it from the declaration, and the step doesn't write a store record.
 			contract: { products: SHU_TAG.CLIENT_CACHE_COLUMN, changes: [] },
 			action: () => actionOKWithProducts({}),

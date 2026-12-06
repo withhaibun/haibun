@@ -9,8 +9,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { builtEntry, openTestPage, type TTestPage } from "../../test/test-page.js";
 import { ANNOTATED_BODY_PAGE } from "../../test/annotated-body-routes.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { SHU_TAG } from "../../domains/elements.js";
+import { SHU_TARGETS } from "../../domains/concern-targets.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 const ENTRY_PATH = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "test", "annotated-body-page-entry.ts");
 const PAGE = `<!doctype html><html><head><meta charset="utf-8"><script type="module" src="${ANNOTATED_BODY_PAGE.entry}"></script></head><body style="margin:0"></body></html>`;
@@ -30,7 +31,7 @@ beforeAll(async () => {
 		{ viewport: { width: 1000, height: 600 }, deviceScaleFactor: 1 },
 	);
 	await opened.page.goto(opened.url);
-	await opened.page.getByTestId(SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATION_CARD).waitFor({ timeout: SHOWS_MS });
+	await opened.page.locator(targetSelector(SHU_TARGETS["annotation-card"])).waitFor({ timeout: SHOWS_MS });
 }, 60_000);
 
 afterAll(() => opened?.close());
@@ -39,8 +40,8 @@ afterAll(() => opened?.close());
 const boxesAt = async (px: number) => {
 	await opened.page.locator(SHU_TAG.ANNOTATED_BODY).evaluate((body, width) => body.parentElement?.style.setProperty("width", `${width}px`), px);
 	const [text, rail] = await Promise.all([
-		opened.page.getByTestId(SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATED_CONTENT).boundingBox(),
-		opened.page.getByTestId(SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATION_RAIL).boundingBox(),
+		opened.page.locator(targetSelector(SHU_TARGETS["annotated-content"])).boundingBox(),
+		opened.page.locator(targetSelector(SHU_TARGETS["annotation-rail"])).boundingBox(),
 	]);
 	if (text === null || rail === null) throw new Error(`the body doesn't show its text and its rail: ${opened.failures()}`);
 	return { text, rail };

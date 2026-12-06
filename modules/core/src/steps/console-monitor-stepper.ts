@@ -38,8 +38,8 @@ export default class ConsoleMonitorStepper extends AStepper implements IHasCycle
 
 	options = {
 		CONSOLE_MONITOR_VERBOSE: { desc: "Show all events including step starts", parse: (s: string) => ({ result: s === "true" }) },
-		CONSOLE_MONITOR_LOGS: { desc: "Show log events (default: true)", parse: (s: string) => ({ result: s !== "false" }) },
-		CONSOLE_MONITOR_LIFECYCLE: { desc: "Show lifecycle events (default: true)", parse: (s: string) => ({ result: s !== "false" }) },
+		CONSOLE_MONITOR_LOGS: { desc: "Show log events", default: "true", parse: (s: string) => ({ result: s !== "false" }) },
+		CONSOLE_MONITOR_LIFECYCLE: { desc: "Show lifecycle events", default: "true", parse: (s: string) => ({ result: s !== "false" }) },
 	};
 
 	private verbose: boolean = false;
@@ -57,8 +57,8 @@ export default class ConsoleMonitorStepper extends AStepper implements IHasCycle
 		startActuality: () => {
 			const { options, moduleOptions } = this.getWorld();
 			this.verbose = getStepperOption(this, "CONSOLE_MONITOR_VERBOSE", moduleOptions) === "true";
-			this.showLogEvents = getStepperOption(this, "CONSOLE_MONITOR_LOGS", moduleOptions) !== "false";
-			this.showLifecycleEvents = getStepperOption(this, "CONSOLE_MONITOR_LIFECYCLE", moduleOptions) !== "false";
+			this.showLogEvents = getStepperOption(this, "CONSOLE_MONITOR_LOGS", moduleOptions) === "true";
+			this.showLifecycleEvents = getStepperOption(this, "CONSOLE_MONITOR_LIFECYCLE", moduleOptions) === "true";
 			this.minLevel = shownLogLevel(options);
 			this.lastShown = this.getWorld().clock.now();
 			this.readQuiet();

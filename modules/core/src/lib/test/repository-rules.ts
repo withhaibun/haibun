@@ -15,6 +15,7 @@ import { CORE_SCHEMAS, SCHEMA_KEY, SCHEMA_PACKAGES, schemaHrefFor } from "../ada
 import { described, expectWithinBaseline, readBaseline, REPOSITORY_SCAN_MS } from "./baseline.js";
 import { adapterAssertionFindings, codeKindFindings, privateImportFindings, testTimerWaitFindings, UNPOSITIONED, type TPrivateModules } from "./code-kinds.js";
 import { defaultFindings } from "./default-rules.js";
+import { optionDeclarationFindings, optionFallbackFindings } from "./option-rules.js";
 import { anyDeclarations, failedCompileConfigs } from "./declaration-rules.js";
 import { compactIriFindings } from "./literal-rules.js";
 import { ioAdaptersIn, ioPrimitiveFindings, packageSurfaceFindings, shellCommandFindings, type TPackageSurfaces } from "./package-surfaces.js";
@@ -27,8 +28,6 @@ import { tickerRefusals } from "../steps/derivations/ticker-declarations.js";
 import { declaredComponents, declaredDomains, declaredTickers } from "../steps/domains/stepper.js";
 import { componentPath } from "../domains/authority-types.js";
 import { proseFindings } from "./prose-baseline.js";
-import { testIdRegistrationFindings } from "./feature-targets.js";
-import { KIREJI_FEATURE_EXTENSION } from "../domains/features.js";
 import { isProseFile } from "./prose-sources.js";
 
 /** The JSON schema of `scripts/required-actions.json`. */
@@ -235,13 +234,6 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				await expectWithinBaseline({ baselineFile: baseline("test-timer-waits"), found: testTimerWaitFindings(parsedSources(repository, tests)), testFile, fix, ...scopedOpt });
 			});
 
-			it("names a feature's targets by their concerns, apart from the test-id registrations page-test-ids.baseline.json records", { timeout: REPOSITORY_SCAN_MS }, async () => {
-				const suiteDirectories = [...new Set(rules.suite().map((config) => dirname(config)))];
-				const features = typescriptFiles(repository, suiteDirectories).filter((file) => file.endsWith(KIREJI_FEATURE_EXTENSION) && (scoped === undefined || scoped.has(file)));
-				const fix = "name the element by its concern (`prefix:name`, which its custom element's name states) in place of registering a test id";
-				await expectWithinBaseline({ baselineFile: baseline("page-test-ids"), found: testIdRegistrationFindings(repository, features), testFile, fix, ...scopedOpt });
-			});
-
 			it("parses what an adapter reads with its domain's schema, and doesn't assert a type with `as`", () => {
 				const fix = "parse the value with its domain's schema, as core's json-text.ts parses a stored record, and use the parsed value";
 				expect(described(adapterAssertionFindings(sources)), fix).toEqual([]);
@@ -341,6 +333,14 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				const sorted = Object.fromEntries([...admitting, ...delegated].sort(([a], [b]) => a.localeCompare(b)));
 				const grants = schema === undefined ? sorted : { [SCHEMA_KEY]: schema, ...sorted };
 				await expect(`${JSON.stringify(grants, null, "\t")}\n`).toMatchFileSnapshot(targetFile);
+			});
+
+			it("states each stepper option's default once, in its declaration's `default`, which getStepperOption returns", async () => {
+				if (!touchesStepSurface) return;
+				const steppers = await steppersUnder(repository, rules.stepperRoots);
+				const fix =
+					"declare the value in the option's `default`, a value its parse reads, read it through getStepperOption, and remove the fallback in code and the default its description restates";
+				expect(described([...optionDeclarationFindings(steppers), ...optionFallbackFindings(sources)]), fix).toEqual([]);
 			});
 
 			it("names the persisted types each declared ticker works over", async () => {

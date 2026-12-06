@@ -3,6 +3,7 @@
  * history renders the transcript from the conversation and the page's turn, and passes each message one TChatMessage.
  * It renders in light DOM so the host scope's styles reach it.
  */
+import { pageConcern, SHU_CONCERNS } from "../../../domains/concern-targets.js";
 import { css, html, unsafeCSS, type TemplateResult } from "lit";
 import { disclosure, SHU_METADATA_CSS } from "../../components/styles.js";
 import { property } from "lit/decorators.js";
@@ -16,7 +17,6 @@ import { SCOPE } from "../../domains/current-subject.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG, ChatRoleSchema, type TChatRole } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
 import { MarkdownRendererController } from "../../controllers/markdown-renderer-controller.js";
-import { SHU_TEST_IDS } from "../../../domains/test-ids.js";
 import { patternRef, recordRef, stepRef } from "../../components/shu-ref.js";
 import { CALLED_BY, CalledSchema } from "@haibun/core/lib/domains/called.js";
 import { ICON_STEP_COMPLETED, RETURNED_TO_CALLER } from "@haibun/core/lib/domains/protocol.js";
@@ -216,11 +216,11 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 		return html`
 			<div class="msg" tabindex="0" @click=${this.onSelect} @keydown=${this.onKeydown}>
 				<span class="msg-label">
-					<span class="role" title=${ROLE_TITLE[m.role]}>${m.recordId ? recordRef({ persistedAs: m.recordType, id: m.recordId }, ROLE_LABEL[m.role], SHU_TEST_IDS.APP.CHAT_RECORD) : ROLE_LABEL[m.role]}</span>
+					<span class="role" title=${ROLE_TITLE[m.role]}>${m.recordId ? recordRef({ persistedAs: m.recordType, id: m.recordId }, ROLE_LABEL[m.role], pageConcern("chat-record")) : ROLE_LABEL[m.role]}</span>
 					${
 						m.role === "user" && m.recordId && m.text
-							? html`<button type="button" title=${FORK_CONTROLS.fork.title} aria-label=${FORK_CONTROLS.fork.label} data-testid=${SHU_TEST_IDS.APP.CHAT_FORK} @click=${this.fork(true)}>⑂</button>
-									<button type="button" title=${FORK_CONTROLS.editAndFork.title} aria-label=${FORK_CONTROLS.editAndFork.label} data-testid=${SHU_TEST_IDS.APP.CHAT_EDIT} @click=${this.fork(false)}>✎</button>`
+							? html`<button type="button" title=${FORK_CONTROLS.fork.title} aria-label=${FORK_CONTROLS.fork.label} data-concern=${SHU_CONCERNS["chat-fork"]} @click=${this.fork(true)}>⑂</button>
+									<button type="button" title=${FORK_CONTROLS.editAndFork.title} aria-label=${FORK_CONTROLS.editAndFork.label} data-concern=${SHU_CONCERNS["chat-edit"]} @click=${this.fork(false)}>✎</button>`
 							: ""
 					}
 				</span>
@@ -228,7 +228,7 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 					${m.role === "user" ? html`<div class="chat-prompt">${m.text}</div>` : ""}
 					${
 						m.role === "user" && m.bundle.patterns.length > 0
-							? html`<div class="chat-carries" data-testid=${SHU_TEST_IDS.APP.CHAT_CARRIES}>about ${m.bundle.patterns.map(patternRef)}</div>`
+							? html`<div class="chat-carries" data-concern=${SHU_CONCERNS["chat-carries"]}>about ${m.bundle.patterns.map(patternRef)}</div>`
 							: ""
 					}
 					${m.role === "llm" ? html`<shu-spinner .status=${renderer === undefined ? m.spinnerStatus : renderer.proseText(m.spinnerStatus, refContext)} .visible=${m.spinnerVisible} .spinning=${m.spinnerSpinning}></shu-spinner>` : ""}
@@ -237,31 +237,29 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 						// made come first in time, and a reader weighing the response reads them first.
 						m.context.length > 0
 							? disclosure(
-									SHU_TEST_IDS.APP.CHAT_CONTEXT,
 									"Context",
 									html`<ol>${guard([m.context.join("\n"), renderer], () => m.context.map((line) => html`<li>${renderer === undefined ? line : safeHTML(renderer.renderRefProse(line, refContext))}</li>`))}</ol>`,
 									this.state.contextOpen,
-									{ count: m.context.length, onToggle: (contextOpen) => this.setState({ contextOpen }) },
+									{ count: m.context.length, onToggle: (contextOpen) => this.setState({ contextOpen }), concern: pageConcern("chat-context") },
 								)
 							: ""
 					}
 					${
 						m.calls.length > 0
 							? disclosure(
-									SHU_TEST_IDS.APP.CHAT_CALLS,
 									"Calls",
-									html`<ol>${m.calls.map(({ name, ok, record, by }) => html`<li>${stepRef(StepMethodSchema.parse(name), `${ok ? ICON_STEP_COMPLETED : RETURNED_TO_CALLER} ${name}`)} ${recordRef(record, "call record")}${by === CALLED_BY.reader ? html` <span data-testid=${SHU_TEST_IDS.APP.CHAT_CALL_BY_READER}>run by the reader</span>` : ""}</li>`)}</ol>`,
+									html`<ol>${m.calls.map(({ name, ok, record, by }) => html`<li>${stepRef(StepMethodSchema.parse(name), `${ok ? ICON_STEP_COMPLETED : RETURNED_TO_CALLER} ${name}`)} ${recordRef(record, "call record")}${by === CALLED_BY.reader ? html` <span data-concern=${SHU_CONCERNS["chat-call-by-reader"]}>run by the reader</span>` : ""}</li>`)}</ol>`,
 									this.state.callsOpen,
-									{ count: m.calls.length, onToggle: (callsOpen) => this.setState({ callsOpen }) },
+									{ count: m.calls.length, onToggle: (callsOpen) => this.setState({ callsOpen }), concern: pageConcern("chat-calls") },
 								)
 							: ""
 					}
-					${m.role === "llm" && m.text ? html`<div class="chat-text" data-testid="app-chat-text">${renderer === undefined ? m.text : safeHTML(renderer.renderRefAnswer(m.text, refContext))}</div>` : ""}
+					${m.role === "llm" && m.text ? html`<div class="chat-text" data-concern=${SHU_CONCERNS["chat-text"]}>${renderer === undefined ? m.text : safeHTML(renderer.renderRefAnswer(m.text, refContext))}</div>` : ""}
 					${m.error ? html`<div class="chat-error">${m.error}</div>` : ""}
-					${m.unverified !== undefined && m.unverified.length > 0 ? html`<div class="chat-unverified" data-testid="app-chat-unverified">${UNVERIFIED_TURN}: ${m.unverified.join(", ")}</div>` : ""}
+					${m.unverified !== undefined && m.unverified.length > 0 ? html`<div class="chat-unverified">${UNVERIFIED_TURN}: ${m.unverified.join(", ")}</div>` : ""}
 					${
 						m.otherBranch
-							? html`<button class="other-branch" data-testid=${SHU_TEST_IDS.APP.CHAT_OTHER_BRANCH} @click=${this.onOtherBranch}>
+							? html`<button class="other-branch" data-concern=${SHU_CONCERNS["chat-other-branch"]} @click=${this.onOtherBranch}>
 									${m.otherBranch.count === 1 ? "another branch continues from here" : `${m.otherBranch.count} other branches continue from here`}
 								</button>`
 							: ""

@@ -13,6 +13,7 @@
  *   row-click: { individualId, label, ctrlKey }, or { individualId: null, deselect: true } on an empty-area click
  *   sort-change: { field, order }
  */
+import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { join } from "lit/directives/join.js";
 import { SHU_VIEWPORT_CSS, shuBaseStyles } from "./styles.js";
@@ -266,13 +267,13 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 		// places each row on its own and a native <table> can't hold them. A sortable header is a button inside its columnheader, which
 		// states its order through aria-sort, so a reader and an agent read the sort from the accessibility tree.
 		return html`
-			<div class="results-wrapper" data-testid="query-results">
-				<div class="results-area" ${tablePart(TABLE_ROLE.table, { rowcount: stated.total + 1 })} data-testid="query-table" style=${`--result-cols:${cols};--result-min:${width}`} @click=${this.#onAreaClick}>
+			<div class="results-wrapper" data-concern=${SHU_CONCERNS["query-results"]}>
+				<div class="results-area" ${tablePart(TABLE_ROLE.table, { rowcount: stated.total + 1 })} data-concern=${SHU_CONCERNS["query-table"]} style=${`--result-cols:${cols};--result-min:${width}`} @click=${this.#onAreaClick}>
 					<div class="grid-header" ${tablePart(TABLE_ROLE.row, { rowindex: 1 })}>${props.map((p) => this.#headerTpl(p, sortBy, sortOrder))}</div>
 					<shu-virtual-column .rowsRole=${TABLE_ROLE.rowgroup} .source=${this.#source} .renderRow=${(i: number, r: unknown) => this.#renderRow(i, r)}></shu-virtual-column>
 				</div>
 			</div>
-			${stated.total > 0 ? html`<span class="result-total">${countRef(statedRecords(stated), this.#collectionHref(), "query-total")}</span>` : ""}
+			${stated.total > 0 ? html`<span class="result-total">${countRef(statedRecords(stated), this.#collectionHref(), pageConcern("query-total"))}</span>` : ""}
 		`;
 	}
 
@@ -318,12 +319,12 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 				@keydown=${(e: KeyboardEvent) => this.#onRowKey(e, vid, vlabel)}
 			>
 			${this.#props.map((p, j) => {
-				const testId = j === 0 ? (index === 0 ? "query-row-first" : "query-row") : "";
+				const concern = j === 0 ? SHU_CONCERNS[index === 0 ? "query-row-first" : "query-row"] : nothing;
 				const level = p === LinkRelations.ACCESS_LEVEL.rel ? recordAccessTpl(vlabel ?? this.persistedAs, v) : undefined;
-				if (level !== undefined) return html`<span class="td" ${tablePart(TABLE_ROLE.cell)} data-testid=${testId}>${level}</span>`;
+				if (level !== undefined) return html`<span class="td" ${tablePart(TABLE_ROLE.cell)} data-concern=${concern}>${level}</span>`;
 				const value = this.#cellValue(v[p], vlabel ?? this.persistedAs, p);
 				const cellClass = this.#instantColumns.has(p) ? "td instant" : "td";
-				return html`<span class=${cellClass} ${tablePart(TABLE_ROLE.cell)} title=${value.text} data-testid=${testId}>${value.content}</span>`;
+				return html`<span class=${cellClass} ${tablePart(TABLE_ROLE.cell)} title=${value.text} data-concern=${concern}>${value.content}</span>`;
 			})}
 			${rowSteps}
 		</div>`;

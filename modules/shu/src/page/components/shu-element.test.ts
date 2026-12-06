@@ -12,7 +12,9 @@
  * jsdom *can* see: declaring `observedHtmlAttributes` must still finalize styles.
  */
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from "vitest";
-import { css, html, type TemplateResult } from "lit";
+import { css, html, render, type TemplateResult } from "lit";
+import { concernOfElement } from "@haibun/core/lib/domains/domain-definition.js";
+import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import * as z from "zod";
 import { applyTapTarget, findTapTarget, SHOW_CONTROLS_FIELD, ShowControlsSchema, ShuElement, type TLinkedData } from "./shu-element.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
@@ -54,6 +56,24 @@ describe("ShuElement observedAttributes → finalize contract", () => {
 		expect(Object.hasOwn(FinalizeProbe, "elementStyles")).toBe(true);
 		const elementStyles = (FinalizeProbe as unknown as { elementStyles: unknown[] }).elementStyles;
 		expect(elementStyles.length).toBe(2);
+	});
+});
+
+describe("ShuElement's concern", () => {
+	/** Renders `template` into a container of its own on the page and returns the probe it holds. */
+	const rendered = (template: TemplateResult): HTMLElement | null => {
+		const container = document.body.appendChild(document.createElement("div"));
+		render(template, container);
+		return container.querySelector("shu-finalize-probe");
+	};
+	afterEach(() => document.body.replaceChildren());
+
+	it("is the CURIE its name states where its template doesn't state a page target on it", () => {
+		expect(rendered(html`<shu-finalize-probe></shu-finalize-probe>`)?.dataset.concern).toBe(concernOfElement("shu-finalize-probe"));
+	});
+
+	it("keeps the page target its template states on it once it is connected", () => {
+		expect(rendered(html`<shu-finalize-probe data-concern=${SHU_CONCERNS["chat-output"]}></shu-finalize-probe>`)?.dataset.concern).toBe(SHU_CONCERNS["chat-output"]);
 	});
 });
 

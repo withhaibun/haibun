@@ -13,11 +13,11 @@
  * whose axioms it reads at the page's level. A line whose frame carries a claim (`frame-claims.ts`) offers evaluate, which proves the
  * claim and shows its verdict, and why where it didn't hold, in the line.
  */
+import { pageConcern, SHU_CONCERNS } from "../../../domains/concern-targets.js";
 import { css, html, nothing, unsafeCSS, type PropertyValues, type TemplateResult } from "lit";
 import * as z from "zod";
 import { FRAME_KIND, GraphAxiomsSchema, type TFrame } from "@haibun/core/lib/records/domains/axioms.js";
 import { LOGIC_VIEW, RPC_METHOD, SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
-import { graphSourceLineTestId, SHU_TEST_IDS } from "../../../domains/test-ids.js";
 import { GraphViewSchema, PresentedRecordsSchema, ViewAxiomsProductsSchema, type TPresentedRecords } from "../../../domains/graph-view.js";
 import { appAccessLevel } from "../../controllers/view-query-controller.js";
 import { defineElement } from "../../controllers/element-controller.js";
@@ -95,7 +95,7 @@ function lineTpl({ manchester, assertedBy }: TFrame): (TemplateResult | string)[
 		const shown = `${part.value.slice(0, LITERAL_SHOWN_MAX)}…`;
 		return assertedBy === undefined
 			? `${part.property} ${JSON.stringify(part.value)}`
-			: html`${part.property} ${recordRef(assertedBy, shown, SHU_TEST_IDS.GRAPH_SOURCE.LONG_LITERAL)}`;
+			: html`${part.property} ${recordRef(assertedBy, shown, pageConcern("graph-source-long-literal"))}`;
 	});
 }
 
@@ -237,8 +237,8 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 	private passageLinks({ name }: TFrame): TemplateResult[] {
 		const quoting = this.#passages.get(name);
 		if (quoting === undefined) return [];
-		const ids = { link: SHU_TEST_IDS.GRAPH_SOURCE.PASSAGE, stale: SHU_TEST_IDS.GRAPH_SOURCE.PASSAGE_STALE };
-		return quoting.map((evidence) => html` ${passageTpl(evidence, `the value ${name} states`, ids)}`);
+		const concerns = { link: pageConcern("graph-source-passage"), stale: pageConcern("graph-source-passage-stale") };
+		return quoting.map((evidence) => html` ${passageTpl(evidence, `the value ${name} states`, concerns)}`);
 	}
 
 	/** Lights the lines of `axioms` that state `nodes`. */
@@ -294,12 +294,12 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 				)}</span>
 				<button type="button" title=${`download the ${format.label} text as ${file}`} @click=${() => saveFile(axioms.text, file)}>⤓</button>
 			</div>
-			${this.#selection ? html`<p data-testid=${SHU_TEST_IDS.GRAPH_SOURCE.EDGE_DECLARATION}>${this.renderEdgeDeclaration(this.#selection)}</p>` : nothing}
+			${this.#selection ? html`<p data-concern=${SHU_CONCERNS["graph-source-edge-declaration"]}>${this.renderEdgeDeclaration(this.#selection)}</p>` : nothing}
 			${this.#passagesRefusal === undefined ? nothing : html`<shu-refusal .refusal=${this.#passagesRefusal} .readAgain=${() => void this.readPassages(axioms.frames)}></shu-refusal>`}
-			<ol data-testid=${SHU_TEST_IDS.GRAPH_SOURCE.LINES} aria-label=${`${LOGIC_VIEW.name}: the axioms in ${format.label}`} @keydown=${this.onKey} @click=${this.onPress} @focusin=${this.onFocus}>
+			<ol data-concern=${SHU_CONCERNS["graph-source-lines"]} aria-label=${`${LOGIC_VIEW.name}: the axioms in ${format.label}`} @keydown=${this.onKey} @click=${this.onPress} @focusin=${this.onFocus}>
 				${axioms.frames.map(
 					(frame) =>
-						html`<li tabindex="-1" data-testid=${graphSourceLineTestId(frame.name)} data-name=${frame.name} aria-current=${frame.name === line ? "true" : nothing} class=${this.#lit.has(frame.name) ? "lit" : ""} title=${provenanceOf(frame)}>${lineTpl(frame)} ${termRef(frame)}${this.passageLinks(frame)}${this.renderEvaluation(frame)}</li>`,
+						html`<li tabindex="-1" data-concern=${SHU_CONCERNS["graph-source-line"]} data-concern-key=${frame.name} data-name=${frame.name} aria-current=${frame.name === line ? "true" : nothing} class=${this.#lit.has(frame.name) ? "lit" : ""} title=${provenanceOf(frame)}>${lineTpl(frame)} ${termRef(frame)}${this.passageLinks(frame)}${this.renderEvaluation(frame)}</li>`,
 				)}
 			</ol>`;
 	}
@@ -307,7 +307,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 	private renderEdgeDeclaration({ predicate, declaredBy }: TGraphEdgeChosen): TemplateResult {
 		const relation = relationOfPredicate(predicate, declaredBy);
 		if (getPropertyDefinition(relation) === undefined) throw new Error(`the catalog doesn't declare a vocabulary term for ${declaredBy}.${predicate} (${relation})`);
-		return html`Selected edge: ${relationRef(relation, SHU_TEST_IDS.GRAPH_SOURCE.EDGE_RELATION)} declared by ${domainRef(DomainKeySchema.parse(declaredBy), SHU_TEST_IDS.GRAPH_SOURCE.EDGE_TYPE)}`;
+		return html`Selected edge: ${relationRef(relation, pageConcern("graph-source-edge-relation"))} declared by ${domainRef(DomainKeySchema.parse(declaredBy), pageConcern("graph-source-edge-type"))}`;
 	}
 
 	/** A line's evaluate control where its frame carries a claim that actuality holds the steps to evaluate, and the claim's verdict
@@ -318,14 +318,14 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 		const evaluated = this.#evaluated.get(frame.name);
 		const evaluate = () => void this.evaluate(frame.name, claim);
 		if (evaluated === undefined)
-			return html` <button type="button" data-testid=${SHU_TEST_IDS.GRAPH_SOURCE.EVALUATE} title=${`${LOGIC_VIEW.evaluate} the claim of ${frame.name}`} @click=${evaluate}>${LOGIC_VIEW.evaluate}</button>`;
+			return html` <button type="button" data-concern=${SHU_CONCERNS["graph-source-evaluate"]} title=${`${LOGIC_VIEW.evaluate} the claim of ${frame.name}`} @click=${evaluate}>${LOGIC_VIEW.evaluate}</button>`;
 		if ("running" in evaluated) return html` <span class="status">${this.#status.holds("evaluating…")}</span>`;
 		if (!evaluated.ok) return html`<shu-refusal .refusal=${evaluated.refusal} .readAgain=${evaluate}></shu-refusal>`;
 		const { verdict, reason } = evaluated.value;
-		if (reason === undefined) return html` ${verdictStatusTpl(SHU_TEST_IDS.GRAPH_SOURCE.VERDICT, `the claim of ${frame.name} holds`, verdict)}`;
+		if (reason === undefined) return html` ${verdictStatusTpl(pageConcern("graph-source-verdict"), `the claim of ${frame.name} holds`, verdict)}`;
 		const open = this.state.openReasons.includes(frame.name);
 		const onToggle = (next: boolean) => this.setState({ openReasons: listWith(this.state.openReasons, frame.name, next) });
-		return html` ${verdictStatusTpl(SHU_TEST_IDS.GRAPH_SOURCE.VERDICT, reason, verdict)}${disclosure(SHU_TEST_IDS.GRAPH_SOURCE.REASON, "Why", html`${reason}`, open, { onToggle })}`;
+		return html` ${verdictStatusTpl(pageConcern("graph-source-verdict"), reason, verdict)}${disclosure("Why", html`${reason}`, open, { onToggle, concern: pageConcern("graph-source-reason") })}`;
 	}
 
 	/** Evaluates the claim of the frame `name` under the reader's authority through its own step, and where it doesn't hold, through

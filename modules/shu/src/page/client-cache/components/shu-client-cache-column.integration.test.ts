@@ -13,7 +13,6 @@ import { actualityOf } from "@haibun/core/lib/seq-path.js";
 import { EVENT_TYPE } from "@haibun/core/lib/domains/protocol.js";
 import { ShuClientCacheColumn } from "./shu-client-cache-column.js";
 import "../../components/shu-monitor-column.js";
-import { cacheSectionTestId, SHU_TEST_IDS } from "../../../domains/test-ids.js";
 import { CLIENT_CACHE_SECTION, SHU_TAG } from "../../../domains/elements.js";
 import { clearStoredFields, setupShuTest, stepsShown, type TShuTestHandle } from "../../../test/setup.js";
 import { pagePreferences } from "../../root.js";
@@ -25,6 +24,8 @@ import { GRAPH_BOUND } from "../ports.js";
 import { graphActualitySource } from "../controllers/actuality-controller.js";
 import { endPage } from "../../adapters/page-held.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
+import { SHU_TARGETS } from "../../../domains/concern-targets.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 /** Where a case sets it, the error that fails the device's deletion of an actuality. */
 const deletion = vi.hoisted((): { fails: Error | undefined } => ({ fails: undefined }));
@@ -36,13 +37,15 @@ vi.mock("../controllers/held-actualities-controller.js", async (importOriginal) 
 	};
 });
 
-const IDS = SHU_TEST_IDS.CLIENT_CACHE;
 const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 30));
 /** Long enough for what the device holds to have been read again after a change. */
 const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 600));
 const iso = (n: number): string => new Date(n).toISOString();
 const RUN = "1700000000000-1";
 const EARLIER = "1600000000000-1";
+/** The row of the actuality whose feature is `feature`, or the value or control `part` of the row. */
+const actualityTarget = (feature: string, part?: string): string =>
+	SHU_TARGETS["client-cache-actuality"](part === undefined ? actualityOf(feature) : `${actualityOf(feature)}-${part}`);
 
 /** A step of an actuality feature, as its record. */
 const step = (actualityFeature: string, i: number, over: Record<string, unknown> = {}): Record<string, unknown> => ({
@@ -93,7 +96,7 @@ describe("the client cache view", () => {
 		await flush();
 		return view;
 	};
-	const value = (view: ShuClientCacheColumn, id: string): string | undefined => (view.shadowRoot as ShadowRoot).querySelector(`[data-testid="${id}"]`)?.textContent?.trim();
+	const value = (view: ShuClientCacheColumn, id: string): string | undefined => (view.shadowRoot as ShadowRoot).querySelector(targetSelector(id))?.textContent?.trim();
 	const text = (view: ShuClientCacheColumn): string => view.shadowRoot?.textContent?.replace(/\s+/g, " ").trim() ?? "";
 
 	it("starts with compact diagnostics and restores only the sections the reader opened", async () => {
@@ -102,8 +105,8 @@ describe("the client cache view", () => {
 		const sections = [...(view.shadowRoot?.querySelectorAll<HTMLDetailsElement>("details.shu-disclosure") ?? [])];
 		expect(sections).toHaveLength(8);
 		expect(sections.every((section) => !section.open)).toBe(true);
-		expect(value(view, IDS.STATUS)).toContain("Cursor live edge");
-		const sources = view.shadowRoot?.querySelector<HTMLDetailsElement>(`[data-testid="${cacheSectionTestId(CLIENT_CACHE_SECTION.sources)}"]`);
+		expect(value(view, SHU_TARGETS["client-cache-status"])).toContain("Cursor live edge");
+		const sources = view.shadowRoot?.querySelector<HTMLDetailsElement>(targetSelector(SHU_TARGETS["client-cache-section"](CLIENT_CACHE_SECTION.sources)));
 		if (!sources) throw new Error("the cache view doesn't have its source section");
 		sources.open = true;
 		sources.dispatchEvent(new Event("toggle"));
@@ -112,8 +115,8 @@ describe("the client cache view", () => {
 		view.remove();
 		const reopened = document.body.appendChild(new ShuClientCacheColumn());
 		await reopened.updateComplete;
-		expect(reopened.shadowRoot?.querySelector<HTMLDetailsElement>(`[data-testid="${cacheSectionTestId(CLIENT_CACHE_SECTION.sources)}"]`)?.open).toBe(true);
-		expect(reopened.shadowRoot?.querySelector<HTMLDetailsElement>(`[data-testid="${cacheSectionTestId(CLIENT_CACHE_SECTION.graph)}"]`)?.open).toBe(false);
+		expect(reopened.shadowRoot?.querySelector<HTMLDetailsElement>(targetSelector(SHU_TARGETS["client-cache-section"](CLIENT_CACHE_SECTION.sources)))?.open).toBe(true);
+		expect(reopened.shadowRoot?.querySelector<HTMLDetailsElement>(targetSelector(SHU_TARGETS["client-cache-section"](CLIENT_CACHE_SECTION.graph)))?.open).toBe(false);
 	});
 
 	it("reports what it hasn't read as pending, never as absent", async () => {
@@ -129,21 +132,22 @@ describe("the client cache view", () => {
 	it("doesn't list a source until a view has read actuality, and doesn't make one itself", async () => {
 		const view = await open();
 		expect(text(view)).toContain("A view hasn't read actuality yet");
-		expect(value(view, IDS.CURSOR)).toBe("live edge");
-		expect(value(view, IDS.REGISTRY), "a step list hasn't been requested in this page").toBe("pending");
+		expect(value(view, SHU_TARGETS["client-cache-cursor"])).toBe("live edge");
+		expect(value(view, SHU_TARGETS["client-cache-registry"]), "a step list hasn't been requested in this page").toBe("pending");
 	});
 
 	it("reads a source's extent, the rows it holds and its state, each under its id", async () => {
 		await readingTheActuality();
 		const view = await open();
 		await settle();
-		expect(value(view, `${IDS.SOURCE}info-events`), "actuality's extent at info").toBe(String(STEPS));
-		expect(value(view, `${IDS.SOURCE}info-cached`), "the window a reader is looking at").toBe(`0..${STEPS - 1}`);
-		expect(value(view, `${IDS.SOURCE}info-cached-rows`)).toBe(String(STEPS));
-		expect(value(view, `${IDS.SOURCE}info-cursor`), "the source doesn't have a cursor: it reads the live edge rather than a row").toBe("");
-		expect(value(view, `${IDS.SOURCE}info-loaded`), "what the source is doing is its own id, so a reader waits for the state rather than for a cell about to change").toBe(
-			"loaded",
-		);
+		expect(value(view, SHU_TARGETS["client-cache-source"]("info-events")), "actuality's extent at info").toBe(String(STEPS));
+		expect(value(view, SHU_TARGETS["client-cache-source"]("info-cached")), "the window a reader is looking at").toBe(`0..${STEPS - 1}`);
+		expect(value(view, SHU_TARGETS["client-cache-source"]("info-cached-rows"))).toBe(String(STEPS));
+		expect(value(view, SHU_TARGETS["client-cache-source"]("info-cursor")), "the source doesn't have a cursor: it reads the live edge rather than a row").toBe("");
+		expect(
+			value(view, SHU_TARGETS["client-cache-source"]("info-loaded")),
+			"what the source is doing is its own id, so a reader waits for the state rather than for a cell about to change",
+		).toBe("loaded");
 	});
 
 	it("shows every change at once: a source made after it opened, the cursor's row in it, and the live stream by level", async () => {
@@ -151,86 +155,84 @@ describe("the client cache view", () => {
 		expect(text(view)).toContain("An event hasn't arrived since this view opened");
 		expect(text(view), "what the live counts are measured from: the device's time when the view opened").toMatch(/Since this view opened \(device time \d\d:\d\d:\d\d\.\d\d\d\)/);
 		await readingTheActuality(); // a source made after this view opened
-		expect(value(view, `${IDS.SOURCE}info-events`), "listed from the moment it exists").toBe(String(STEPS));
+		expect(value(view, SHU_TARGETS["client-cache-source"]("info-events")), "listed from the moment it exists").toBe(String(STEPS));
 		timeCursor.set(1010);
 		await view.updateComplete;
-		expect(value(view, IDS.CURSOR)).toContain("00:00:01.010");
-		expect(value(view, `${IDS.SOURCE}info-cursor`), "the cursor at 1010 is on row 10, shown without waiting for the device").toBe("10");
+		expect(value(view, SHU_TARGETS["client-cache-cursor"])).toContain("00:00:01.010");
+		expect(value(view, SHU_TARGETS["client-cache-source"]("info-cursor")), "the cursor at 1010 is on row 10, shown without waiting for the device").toBe("10");
 		handle.emit({ id: "0.1", timestamp: 2000, kind: "log", level: "info", message: "actuality logs something" });
 		handle.emit({ id: "0.2", timestamp: 2000, kind: "log", level: "debug", message: "below every open view's level" });
 		await flush();
-		expect(value(view, `${IDS.LIVE}info`), "the live stream by level: one at info").toBe("1");
-		expect(value(view, `${IDS.LIVE}debug`), "and one at debug, which the open views don't show").toBe("1");
+		expect(value(view, SHU_TARGETS["client-cache-live"]("info")), "the live stream by level: one at info").toBe("1");
+		expect(value(view, SHU_TARGETS["client-cache-live"]("debug")), "and one at debug, which the open views don't show").toBe("1");
 	});
 
 	it("lists the actualities this device holds and reads the one a reader chooses", async () => {
 		await readingTheActuality();
 		const view = await open();
 		await settle();
-		const earlier = `${IDS.ACTUALITY}${actualityOf(EARLIER)}`;
-		const row = (view.shadowRoot as ShadowRoot).querySelector(`[data-testid="${earlier}"]`) as HTMLElement;
+		const row = (view.shadowRoot as ShadowRoot).querySelector(targetSelector(actualityTarget(EARLIER))) as HTMLElement;
 		expect(row, "the earlier actuality is listed").not.toBeNull();
-		expect(value(view, `${IDS.ACTUALITY}${actualityOf(RUN)}-reading`), "the actuality the sources read shows it").toBe("reading");
-		(row.querySelector(`[data-testid="${earlier}-read"]`) as HTMLButtonElement).click();
+		expect(value(view, actualityTarget(RUN, "reading")), "the actuality the sources read shows it").toBe("reading");
+		(row.querySelector(targetSelector(actualityTarget(EARLIER, "read"))) as HTMLButtonElement).click();
 		await flush();
 		await settle();
 		expect(currentActualityFeature(), "the reader's actuality is read from its newest actuality feature").toBe(EARLIER);
-		expect(value(view, `${earlier}-reading`)).toBe("reading");
-		expect(value(view, `${earlier}-features`), "an actuality is presented by the features it ran").toBe("An earlier actuality");
+		expect(value(view, actualityTarget(EARLIER, "reading"))).toBe("reading");
+		expect(value(view, actualityTarget(EARLIER, "features")), "an actuality is presented by the features it ran").toBe("An earlier actuality");
 	});
 
 	it("deletes an actuality only once a reader confirms it, keeps it where the reader cancels, and states a failed deletion with its remedy", async () => {
 		await readingTheActuality();
 		const view = await open();
 		await settle();
-		const earlier = `${IDS.ACTUALITY}${actualityOf(EARLIER)}`;
-		const press = async (testId: string): Promise<void> => {
-			const control = view.shadowRoot?.querySelector<HTMLButtonElement>(`[data-testid="${testId}"]`);
-			if (control === null || control === undefined) throw new Error(`the view doesn't show ${testId}`);
+		const press = async (target: string): Promise<void> => {
+			const control = view.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(target));
+			if (control === null || control === undefined) throw new Error(`the view doesn't show ${target}`);
 			control.click();
 			await view.updateComplete;
 		};
-		const remove = `${earlier}-delete`;
+		const remove = actualityTarget(EARLIER, "delete");
 		await press(remove);
-		expect(value(view, `${earlier}-confirming`), "a press shows the confirmation").toContain("delete it?");
-		expect(view.shadowRoot?.querySelector(`[data-testid="${IDS.DELETE_CONFIRM}"]`)?.getAttribute("aria-label")).toBe(
+		expect(value(view, actualityTarget(EARLIER, "confirming")), "a press shows the confirmation").toContain("delete it?");
+		expect(view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["client-cache-delete-confirm"]))?.getAttribute("aria-label")).toBe(
 			`delete actuality ${actualityOf(EARLIER)} and its records on this device`,
 		);
-		await press(IDS.DELETE_CANCEL);
-		expect(view.shadowRoot?.querySelector(`[data-testid="${remove}"]`), "a cancel keeps the actuality and its control").not.toBeNull();
+		await press(SHU_TARGETS["client-cache-delete-cancel"]);
+		expect(view.shadowRoot?.querySelector(targetSelector(remove)), "a cancel keeps the actuality and its control").not.toBeNull();
 		deletion.fails = new Error("the database is closed");
 		try {
 			await press(remove);
-			await press(IDS.DELETE_CONFIRM);
+			await press(SHU_TARGETS["client-cache-delete-confirm"]);
 			await flush();
-			const refused = view.shadowRoot?.querySelector(`[data-testid="${IDS.DELETE_REFUSED}"]`) as HTMLElement & { refusal: { error: string; remedy: unknown } };
+			const refused = view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["client-cache-delete-refused"])) as HTMLElement & { refusal: { error: string; remedy: unknown } };
 			expect(refused.refusal).toEqual({ error: `This device didn't delete actuality ${actualityOf(EARLIER)}: the database is closed`, remedy: { do: "read-again" } });
-			expect(view.shadowRoot?.querySelector(`[data-testid="${earlier}"]`), "the actuality stays listed").not.toBeNull();
+			expect(view.shadowRoot?.querySelector(targetSelector(actualityTarget(EARLIER))), "the actuality stays listed").not.toBeNull();
 		} finally {
 			deletion.fails = undefined;
 		}
 		await press(remove);
-		await press(IDS.DELETE_CONFIRM);
+		await press(SHU_TARGETS["client-cache-delete-confirm"]);
 		await settle();
-		expect(value(view, IDS.DELETED)).toContain(`actuality ${actualityOf(EARLIER)}`);
-		expect(view.shadowRoot?.querySelector(`[data-testid="${IDS.DELETE_REFUSED}"]`), "a deletion that succeeds clears the failure").toBeNull();
+		expect(value(view, SHU_TARGETS["client-cache-deleted"])).toContain(`actuality ${actualityOf(EARLIER)}`);
+		expect(view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["client-cache-delete-refused"])), "a deletion that succeeds clears the failure").toBeNull();
 	});
 
 	it("every instant it reports is clickable: clicking one scrubs every view to that moment, and the live edge is one click away", async () => {
 		await readingTheActuality();
 		const view = await open();
 		await settle();
-		const button = (id: string): HTMLButtonElement | null => (view.shadowRoot as ShadowRoot).querySelector(`[data-testid="${id}"] button`);
-		expect(button(`${IDS.SOURCE}info-first`), "actuality's first instant is a control").not.toBeNull();
-		button(`${IDS.SOURCE}info-first`)?.click();
+		const button = (id: string): HTMLButtonElement | null => (view.shadowRoot as ShadowRoot).querySelector(`${targetSelector(id)} button`);
+		expect(button(SHU_TARGETS["client-cache-source"]("info-first")), "actuality's first instant is a control").not.toBeNull();
+		button(SHU_TARGETS["client-cache-source"]("info-first"))?.click();
 		expect(timeCursor.get(), "the first instant of the actuality being read, which is not the earlier one this device also holds").toBe(1000);
 		await view.updateComplete;
-		button(`${IDS.SOURCE}info-newest`)?.click();
+		button(SHU_TARGETS["client-cache-source"]("info-newest"))?.click();
 		expect(timeCursor.get(), "its newest instant is the live edge, so every view follows again").toBeNull();
 		timeCursor.set(999);
-		button(`${IDS.SOURCE}info-cached`)?.click();
+		button(SHU_TARGETS["client-cache-source"]("info-cached"))?.click();
 		expect(timeCursor.get(), "a span scrubs to the first row it holds").toBe(1000);
-		const toLive = (view.shadowRoot as ShadowRoot).querySelector(`[data-testid="${IDS.CURSOR}"] button`) as HTMLButtonElement;
+		const toLive = (view.shadowRoot as ShadowRoot).querySelector(`${targetSelector(SHU_TARGETS["client-cache-cursor"])} button`) as HTMLButtonElement;
 		toLive.click();
 		expect(timeCursor.get(), "back to the live edge").toBeNull();
 	});
@@ -253,14 +255,14 @@ describe("the graph the device holds", () => {
 
 	it("states how full each database's graph is, its bound, and how many quads it dropped to keep within it", async () => {
 		// The site's declarations of an actuality's types, which state how the device's graph reads an actuality's records.
-		declareRegistry(stepsShown(GRAPH_READ_STEPS, {}, buildConcernCatalog(mapDefinitionsToDomains(ACTUALITY_DOMAIN_DEFINITIONS, resolveOrigin))));
+		declareRegistry(stepsShown(GRAPH_READ_STEPS, {}, buildConcernCatalog(mapDefinitionsToDomains(ACTUALITY_DOMAIN_DEFINITIONS, resolveOrigin), [])));
 		const database = servedDatabase();
 		await deviceGraph(database).setMany([{ subject: "c1", predicate: "content", object: "hello", namedGraph: "Note", timestamp: 1 }]);
 		const view = document.body.appendChild(new ShuClientCacheColumn());
 		await new Promise((r) => setTimeout(r, 300));
-		const value = (id: string): string | undefined => (view.shadowRoot as ShadowRoot).querySelector(`[data-testid="${id}"]`)?.textContent?.trim();
-		expect(value(`${SHU_TEST_IDS.CLIENT_CACHE.GRAPH}${database}-held`)).toBe("1");
-		expect(value(`${SHU_TEST_IDS.CLIENT_CACHE.GRAPH}${database}-bound`)).toBe(String(GRAPH_BOUND));
-		expect(value(`${SHU_TEST_IDS.CLIENT_CACHE.GRAPH}${database}-dropped`)).toBe("0");
+		const value = (id: string): string | undefined => (view.shadowRoot as ShadowRoot).querySelector(targetSelector(id))?.textContent?.trim();
+		expect(value(SHU_TARGETS["client-cache-graph"](`${database}-held`))).toBe("1");
+		expect(value(SHU_TARGETS["client-cache-graph"](`${database}-bound`))).toBe(String(GRAPH_BOUND));
+		expect(value(SHU_TARGETS["client-cache-graph"](`${database}-dropped`))).toBe("0");
 	});
 });

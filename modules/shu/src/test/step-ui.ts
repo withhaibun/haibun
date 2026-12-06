@@ -1,11 +1,12 @@
 import { withAction, type TKirejiStep } from "@haibun/core/kireji/derivations/withAction.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import type WebPlaywright from "@haibun/web-playwright";
-import { DOMAIN_PAGE_LOCATOR, DOMAIN_PAGE_ROLE, DOMAIN_PAGE_TEST_ID, TARGET_ORDINAL, type TElementState } from "@haibun/web-playwright/domains.js";
+import { DOMAIN_PAGE_CONCERN, DOMAIN_PAGE_LOCATOR, DOMAIN_PAGE_ROLE, TARGET_ORDINAL, targetInPlace, type TElementState } from "@haibun/web-playwright/domains.js";
+import { CONCERN_ATTRIBUTE, targetSelector, writtenTargetOf } from "@haibun/core/lib/domains/domain-definition.js";
 import { BASIC_AUTH_OPTION, basicAuthUsers } from "@haibun/core/lib/domains/basic-auth.js";
 import { requiredModuleOption } from "@haibun/core/lib/held-module-options.js";
 import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
-import { cacheSectionTestId, PANES, SHU_TEST_IDS, STEP_FORM, stepFormTestId, tapUndoTestId } from "../domains/test-ids.js";
+import { PANES, SHU_TARGETS, stepCallKey } from "../domains/concern-targets.js";
 import { CALL_OUTCOME, CHAT_MESSAGE_MATCH, SHU_ATTR, SHU_TAG, type TClientCacheSection, type TTapAction } from "../domains/elements.js";
 
 const { setAs } = withAction(new VariablesStepper());
@@ -25,12 +26,27 @@ export function wayfare(as: string, ...steps: TKirejiStep[]): { setup: TKirejiSt
 	return { setup: [wayfareHeading(as), ...steps, `waypoint ${as}`], call: [as] };
 }
 
-/** Every leaf id string of a test-id set, at any depth. */
-function flattenTestIds(ids: Record<string, unknown>): string[] {
-	return Object.values(ids).flatMap((value) =>
-		typeof value === "string" ? [value] : typeof value === "object" && value !== null ? flattenTestIds(value as Record<string, unknown>) : [],
-	);
+const T = SHU_TARGETS;
+
+/** How a locator compares a key: `=` the whole key, `*=` a part of it, `^=` its start and `$=` its end. */
+export type TKeyComparison = "=" | "*=" | "^=" | "$=";
+/** Returns the locator, in single quotes, of the elements of `concern`, and of those, the elements whose key compares with `key` by
+ *  `op` where a key is stated. A locator in single quotes is a waypoint's quoted argument as it is. */
+export const concernLocator = (concern: string, key?: { text: string; op: TKeyComparison }): string => {
+	if (key?.text.includes("'")) throw new Error(`the key ${key.text} holds a single quote, which ends its locator's value`);
+	return `[${CONCERN_ATTRIBUTE.concern}='${concern}']${key === undefined ? "" : `[${CONCERN_ATTRIBUTE.key}${key.op}'${key.text}']`}`;
+};
+/** The term a statement reads `target` by: a page target named in place, or a variable's name as it is. A keyed target's key is a
+ *  JSON string, whose quotes end a CURIE's quoted id, so a keyed target is named in place by its locator, in single quotes. A key
+ *  that holds a quote is read through the variable `namedTarget` sets. */
+export function readTerm(target: string): string {
+	const written = writtenTargetOf(target);
+	if (written === undefined) return target;
+	if (written.key === undefined) return targetInPlace(DOMAIN_PAGE_CONCERN, target);
+	return targetInPlace(DOMAIN_PAGE_LOCATOR, concernLocator(written.concern, { text: written.key, op: "=" }));
 }
+/** Sets the variable `what` to the page target `target`, so a statement reads a keyed target by the variable's name. */
+export const namedTarget = (what: string, target: string): TKirejiStep => setAs({ what: `"${what}"`, domain: DOMAIN_PAGE_CONCERN, value: JSON.stringify(target) });
 
 /** Waits until `statement` holds, within `container` where one is named, for as long as a page takes to settle. */
 const settles = (statement: string, container?: string): string => `until ${container === undefined ? "" : `in ${container}, `}${statement} within ${SETTLES_WITHIN}`;
@@ -38,17 +54,17 @@ const settles = (statement: string, container?: string): string => `until ${cont
  *  the waypoint reads the page without waiting. */
 export const readAtOnce = {
 	/** Holds where the element `target` names holds `expected`, a quoted text or a variable, among its words. */
-	holdsText: (target: string, expected: string): string => `variable ${target}.text contains ${expected}`,
+	holdsText: (target: string, expected: string): string => `variable ${readTerm(target)}.text contains ${expected}`,
 	/** Holds where the element `target` names reads `expected` whole, a quoted text or a variable. */
-	readsText: (target: string, expected: string): string => `variable ${target}.text is ${expected}`,
+	readsText: (target: string, expected: string): string => `variable ${readTerm(target)}.text is ${expected}`,
 	/** Holds where `target` names at least one element. */
-	present: (target: string): string => `variable ${target}.count is more than "0"`,
+	present: (target: string): string => `variable ${readTerm(target)}.count is more than "0"`,
 	/** Holds where the element `target` names states `value` for `attribute`. */
-	stateIs: (target: string, attribute: string, value: string): string => `variable ${target}.attribute.${attribute} is "${value}"`,
+	stateIs: (target: string, attribute: string, value: string): string => `variable ${readTerm(target)}.attribute.${attribute} is "${value}"`,
 	/** Holds where the element `target` names is in `state`, one of web-playwright's `ELEMENT_STATES`, where `holds`, or out of it. */
-	inState: (target: string, state: TElementState, holds: boolean): string => `variable ${target}.${state} is "${holds}"`,
+	inState: (target: string, state: TElementState, holds: boolean): string => `variable ${readTerm(target)}.${state} is "${holds}"`,
 	/** Holds where the element `target` names is shown, where `holds`, or is hidden or absent. */
-	shown: (target: string, holds: boolean): string => `variable ${target}.visible is "${holds}"`,
+	shown: (target: string, holds: boolean): string => `variable ${readTerm(target)}.visible is "${holds}"`,
 };
 /** Waits until the waypoint whose outcome is `outcome` doesn't hold, for as long as a page takes to settle. A negation reads the
  *  waypoint's proof alone, so each attempt reads the page at once and doesn't run the waypoint's wayfare. */
@@ -67,18 +83,18 @@ export const readsTextOf = (target: string, expected: string, container?: string
 /** Waits until the element `target` names reads other than `expected`, within `container` where one is named. */
 export const readsOtherThanOf = (target: string, expected: string, container?: string): string => settles(`not that ${readAtOnce.readsText(target, expected)}`, container);
 /** Waits until the form value of the element `target` names is `expected`, a quoted text or a variable. */
-export const valueIs = (target: string, expected: string): string => settles(`variable ${target}.value is ${expected}`);
+export const valueIs = (target: string, expected: string): string => settles(`variable ${readTerm(target)}.value is ${expected}`);
 /** Waits until `target` names at least `count` elements. */
-export const countsAtLeast = (target: string, count: string): string => settles(`not that variable ${target}.count is less than "${count}"`);
+export const countsAtLeast = (target: string, count: string): string => settles(`not that variable ${readTerm(target)}.count is less than "${count}"`);
 /** Waits until the element `target` names carries the state `attribute` names, such as `SHU_ATTR.DOCKED` or `aria-current`. */
-export const carries = (target: string, attribute: string): string => settles(`variable ${target}.attribute.${attribute} exists`);
+export const carries = (target: string, attribute: string): string => settles(`variable ${readTerm(target)}.attribute.${attribute} exists`);
 /** Waits until the element `target` names leaves the state `attribute` names. */
-export const lacks = (target: string, attribute: string): string => settles(`not that variable ${target}.attribute.${attribute} exists`);
+export const lacks = (target: string, attribute: string): string => settles(`not that variable ${readTerm(target)}.attribute.${attribute} exists`);
 /** Waits until the element `target` names states `value` for `attribute`, within `container` where one is named, as a toggle
  *  states `aria-pressed`. */
 export const stateIs = (target: string, attribute: string, value: string, container?: string): string => settles(readAtOnce.stateIs(target, attribute, value), container);
 /** Waits until the element `target` names states a value for `attribute` that matches `glob`, with `*` wildcards. */
-export const attributeMatches = (target: string, attribute: string, glob: string): string => settles(`matches ${target}.attribute.${attribute} with "${glob}"`);
+export const attributeMatches = (target: string, attribute: string, glob: string): string => settles(`matches ${readTerm(target)}.attribute.${attribute} with "${glob}"`);
 /** Waits until the element `target` names is in `state`, one of web-playwright's `ELEMENT_STATES`, where `holds`, or out of it. */
 export const inState = (target: string, state: TElementState, holds: boolean): string => settles(readAtOnce.inState(target, state, holds));
 /** Waits until the element `target` names holds the keyboard's focus. */
@@ -88,48 +104,31 @@ export const shown = (target: string): string => settles(readAtOnce.shown(target
 /** Waits until the element `target` names is not shown, being hidden or absent. */
 export const hidden = (target: string): string => settles(readAtOnce.shown(target, false));
 
-/** Primes the tap action whose test id is `action`: the strip's drawer of tap actions, then the action's control in it, which
- *  closes the drawer. `where` qualifies both presses, such as `where has test id "x", `, or is empty. */
-export const tapAction = (action: string, where = ""): string[] => [`${where}click "${SHU_TEST_IDS.TAP_ACTIONS.DRAWER}" by test id`, `${where}click "${action}" by test id`];
+/** Primes the tap action `action`, a tap action's page target: the strip's drawer of tap actions, then the action's control in it,
+ *  which closes the drawer. `where` qualifies both presses, such as `where not that …, `, or is empty. */
+export const tapAction = (action: string, where = ""): string[] => [`${where}click ${T["tap-actions-drawer"]}`, `${where}click ${action}`];
 
-/** Applies the tap action whose test id is `action` to the active `pane`, one of `PANES`: its title bar's Column actions, then the
- *  action. */
-export const columnAction = (action: string, pane: string): TKirejiStep[] => [
-	...registerTestIds([pane, SHU_TEST_IDS.COLUMN_PANE.ACTIONS, action]),
-	`in ${pane}, click ${SHU_TEST_IDS.COLUMN_PANE.ACTIONS}`,
-	`click ${action}`,
-];
+/** Applies the tap action `action`, a tap action's page target, to the active `pane`, one of `PANES`: its title bar's Column
+ *  actions, then the action. */
+export const columnAction = (action: string, pane: string): TKirejiStep[] => [`in ${pane}, click ${T["pane-actions"]}`, `click ${action}`];
 
 /** Opens the active column's Column actions, which its title bar alone holds, for a column the feature doesn't name, as a record's
  *  column opened from a list is. */
-export const activeColumnActions = (): TKirejiStep[] => [...registerTestIds([SHU_TEST_IDS.COLUMN_PANE.ACTIONS]), `click ${SHU_TEST_IDS.COLUMN_PANE.ACTIONS}`];
+export const activeColumnActions = (): TKirejiStep[] => [`click ${T["pane-actions"]}`];
 
 /** Reverses the tap action `action` the active `pane` holds, by its title bar's Undo. */
-export const undoColumnAction = (action: TTapAction, pane: string): TKirejiStep[] => [
-	...registerTestIds([pane, tapUndoTestId(action)]),
-	`in ${pane}, click ${tapUndoTestId(action)}`,
-];
+export const undoColumnAction = (action: TTapAction, pane: string): TKirejiStep[] => [`in ${pane}, click ${T["tap-undo"](action)}`];
 
-/** Taps `pane`, one of `PANES`, with the tap action whose test id is `action`: primes the action, then presses the pane. */
+/** Taps `pane`, one of `PANES`, with the tap action `action`, a tap action's page target: primes the action, then presses the pane. */
 export const tapPane = (action: string, pane: string): string[] => [...tapAction(action), `click ${pane}`];
 
-/** Generates feature steps declaring unique element test IDs under the `page-test-id` domain, so later feature lines name each
- *  element by a bare identifier variable. */
-export const registerTestIds = (...idSets: Array<Record<string, unknown> | ReadonlyArray<string>>): TKirejiStep[] =>
-	[...new Set(idSets.flatMap((set) => (Array.isArray(set) ? [...set] : flattenTestIds(set as Record<string, unknown>))))].map(registerTestIdStep);
-
-/** Generates a feature step assigning an individual test ID into the `page-test-id` domain. */
-export function registerTestIdStep(id: string): TKirejiStep {
-	return setAs({ what: id, domain: DOMAIN_PAGE_TEST_ID, value: `"${id}"` });
-}
-
 /** Makes `pane`, one of `PANES`, the active pane, whose view alone shows its controls: a press on its title, which leaves the pane as it stands. */
-export const activatePane = (pane: string): TKirejiStep[] => [...registerTestIds([pane, SHU_TEST_IDS.COLUMN_PANE.LABEL]), `in ${pane}, click ${SHU_TEST_IDS.COLUMN_PANE.LABEL}`];
+export const activatePane = (pane: string): TKirejiStep[] => [`in ${pane}, click ${T["pane-label"]}`];
 
 /** Names the summary of the client cache view's `section` as a variable, where `open` states whether it names that section only while it is open. */
 const cacheSectionSummary = (section: TClientCacheSection, open: boolean): { what: string; step: TKirejiStep } => {
 	const what = `cache-section-${section}-${open ? "open" : "closed"}`;
-	const selector = `[data-testid="${cacheSectionTestId(section)}"]${open ? "[open]" : ":not([open])"} > summary`;
+	const selector = `${targetSelector(T["client-cache-section"](section))}${open ? "[open]" : ":not([open])"} > summary`;
 	return { what, step: setAs({ what, domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(selector) }) };
 };
 
@@ -145,13 +144,12 @@ export const openCacheSection = (section: TClientCacheSection): TKirejiStep[] =>
 	return [step, `click ${what}`, ...cacheSectionOpen(section)];
 };
 
-const IDS = SHU_TEST_IDS;
 /** The name of the locator of the index's Column actions, which show while the index is the active pane. */
 const INDEX_COLUMN_ACTIONS = "index-column-actions";
 /** The name of the locator of the index's summary that shows: above its records while it is open, else on its spine. */
 const INDEX_SUMMARY_SHOWN = "index-summary-shown";
-/** The test ids of the index's two summaries. */
-const SUMMARIES = [SHU_TEST_IDS.QUERY.SUMMARY, SHU_TEST_IDS.INDEX_SUMMARY.ROOT];
+/** The targets of the index's two summaries. */
+const SUMMARIES = [T["query-summary"], T["index-summary"]];
 
 /** The transcript's message that is the nth of those matching `match` (a `CHAT_MESSAGE_MATCH`), counted from the first. */
 const nthChatMessage = (match: string, n: number): string => `${SHU_TAG.CHAT_MESSAGE}:nth-child(${n} of ${match})`;
@@ -162,9 +160,9 @@ const lastChatMessage = (match: string): string => `${SHU_TAG.CHAT_MESSAGE}:nth-
  *  its details hold, such as its provenance: each a variable `recordLinksNamed` sets. */
 export const RECORD_LINKS = { SECTION: "the open record's links", FIRST: "its first link", PROVENANCE: "the open record's provenance" } as const;
 export const recordLinksNamed: TKirejiStep[] = [
-	setAs({ what: `"${RECORD_LINKS.SECTION}"`, domain: DOMAIN_PAGE_TEST_ID, value: `"${TARGET_ORDINAL.last}${SHU_TEST_IDS.COLUMN_BROWSER.REF_SECTION}"` }),
+	setAs({ what: `"${RECORD_LINKS.SECTION}"`, domain: DOMAIN_PAGE_CONCERN, value: `"${TARGET_ORDINAL.last}${T["ref-section"]}"` }),
 	setAs({ what: `"${RECORD_LINKS.FIRST}"`, domain: DOMAIN_PAGE_ROLE, value: `"${TARGET_ORDINAL.first}link"` }),
-	setAs({ what: `"${RECORD_LINKS.PROVENANCE}"`, domain: DOMAIN_PAGE_TEST_ID, value: `"${TARGET_ORDINAL.last}${SHU_TEST_IDS.COLUMN_BROWSER.PROVENANCE}"` }),
+	setAs({ what: `"${RECORD_LINKS.PROVENANCE}"`, domain: DOMAIN_PAGE_CONCERN, value: `"${TARGET_ORDINAL.last}${T["entity-provenance"]}"` }),
 ];
 
 /** Follows the first link of the record a reader opened last. */
@@ -188,12 +186,12 @@ const ASK_LOCATOR = { ANSWERED: "ask-answered", TURNS_SHOWN: "ask-turns-shown", 
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { normalizeStepKey } from "../page/derivations/steps.js";
 export { normalizeStepKey };
-/** The test id of the part `part` (one of `STEP_FORM`) of the `callIndex`th form of `method`, counted from 0. */
-const stepPart = (method: string, callIndex: number, part: string) => stepFormTestId(normalizeStepKey(method), callIndex, part);
-const stepRun = (method: string, callIndex: number) => stepPart(method, callIndex, STEP_FORM.RUN);
-/** The test id of the `callIndex`th form of `method`, counted from 0, which states its call's outcome and which a feature names as a container. */
-export const stepCall = (method: string, callIndex: number) => stepPart(method, callIndex, STEP_FORM.CALL);
-const stepInput = (method: string, callIndex: number, param: string) => stepPart(method, callIndex, `${STEP_FORM.INPUT}${param}`);
+/** The key the parts of the `callIndex`th form of `method` state, counted from 0. */
+const callKey = (method: string, callIndex: number): string => stepCallKey(normalizeStepKey(method), callIndex);
+const stepRun = (method: string, callIndex: number) => T["step-run"](callKey(method, callIndex));
+/** The target of the `callIndex`th form of `method`, counted from 0, which states its call's outcome and which a feature names as a container. */
+export const stepCall = (method: string, callIndex: number) => T["step-call"](callKey(method, callIndex));
+const stepInput = (method: string, callIndex: number, param: string) => T["step-input"](`${callKey(method, callIndex)}-${param}`);
 
 /**
  * Encode a JS-literal composite sub-field value for the gwta form-input
@@ -223,12 +221,12 @@ export function createStepUI(wp: WebPlaywright) {
 
 	/** Wait for the bar's pane to attach. The bar opens its pane from the address as the pane attaches, so once the pane's
 	 *  header is on the page, whether the bar is open is settled, and a check of it doesn't race the address. */
-	const actionsPaneAttached: TKirejiStep[] = [...registerTestIds(PANES, [IDS.COLUMN_BROWSER.COLUMN]), `in ${PANES.ACTIONS}, wait for ${IDS.COLUMN_BROWSER.COLUMN}`];
+	const actionsPaneAttached: TKirejiStep[] = [`in ${PANES.ACTIONS}, wait for ${T["browser-column"]}`];
 
 	/** Ensure the actions bar is open: its pane's header or tap action opens a pane standing at its strip, and a click
 	 *  on an open pane leaves the pane as it stands. Uses MODE_SELECT (always present when the bar is open, regardless of Ask
 	 *  availability) so this works without an LLM provider. */
-	const expandActionsBar: TKirejiStep[] = [...actionsPaneAttached, `in ${PANES.ACTIONS}, click ${IDS.COLUMN_BROWSER.COLUMN}`, waitFor({ target: IDS.APP.MODE_SELECT })];
+	const expandActionsBar: TKirejiStep[] = [...actionsPaneAttached, `in ${PANES.ACTIONS}, click ${T["browser-column"]}`, waitFor({ target: T["mode-select"] })];
 
 	/** Close the actions bar: the minimize tap action, primed at the toolbar and applied by a press on the bar's own
 	 *  output area. The press lands while the page swallows it (the tap-action capture), so the messages under it stay
@@ -237,71 +235,70 @@ export function createStepUI(wp: WebPlaywright) {
 	 *  any other expanded child. Idempotent like expandActionsBar's mirror: each press is taken only where the bar stands
 	 *  open. The open docked bar floats over lower content (e.g. a graph), so close it before interacting with the content
 	 *  beneath it. */
+	const whereExpanded = `where ${readAtOnce.present(T["mode-select"])}, `;
 	const collapseActionsBar: TKirejiStep[] = [
 		...actionsPaneAttached,
-		`set mode_select as page-test-id to "${IDS.APP.MODE_SELECT}"`,
-		...tapAction(IDS.TAP_ACTIONS.MINIMIZE, `where has test id "${IDS.APP.MODE_SELECT}", `),
-		`where has test id "${IDS.APP.MODE_SELECT}", click "${IDS.APP.CHAT_OUTPUT}" by test id`,
-		"wait until {mode_select} is gone",
+		...tapAction(T["tap-action-minimize"], whereExpanded),
+		`${whereExpanded}click ${T["chat-output"]}`,
+		`wait until ${T["mode-select"]} is gone`,
 	];
 
-	const enterStepMode: TKirejiStep[] = [...expandActionsBar, selectionOption({ option: '"Step"', field: IDS.APP.MODE_SELECT }), waitFor({ target: IDS.APP.STEP_SELECT })];
+	const enterStepMode: TKirejiStep[] = [...expandActionsBar, selectionOption({ option: '"Step"', field: T["mode-select"] }), waitFor({ target: T["step-select"] })];
 
 	/** Open the actions bar and switch to Search mode, which holds the text the search reads. The page strip shows the type
 	 *  the search reads, and its filters are settings the pane's control shows. Search is the default mode, so a fresh bar
 	 *  is already here. */
-	const enterSearchMode: TKirejiStep[] = [...expandActionsBar, selectionOption({ option: '"Search"', field: IDS.APP.MODE_SELECT }), waitFor({ target: IDS.APP.TEXT_SEARCH })];
+	const enterSearchMode: TKirejiStep[] = [...expandActionsBar, selectionOption({ option: '"Search"', field: T["mode-select"] }), waitFor({ target: T["text-search"] })];
 
 	/** Show the Index settings, which hold the type, its sub-searches, the class expression, the layout and the order. Column actions
 	 *  stand on the active pane alone, and the index doesn't show a title until it reads a type, so a press on its summary, above its
 	 *  records or on its spine, activates and opens it where its Column actions don't show; each press is skipped where the settings
 	 *  already show. */
-	const unlessIndexSettings = `where not that has test id "${IDS.QUERY.SETTINGS}", `;
+	const unlessIndexSettings = `where not that ${readAtOnce.present(T["index-settings"])}, `;
+	const queryPane = targetSelector(PANES.QUERY);
 	const showIndexSettings: TKirejiStep[] = [
-		...registerTestIds([PANES.QUERY, IDS.COLUMN_PANE.ACTIONS, IDS.TAP_ACTIONS.SETTINGS, IDS.QUERY.SETTINGS]),
-		setAs({ what: INDEX_COLUMN_ACTIONS, domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(`[data-testid="${PANES.QUERY}"] [data-testid="${IDS.COLUMN_PANE.ACTIONS}"]`) }),
+		setAs({ what: INDEX_COLUMN_ACTIONS, domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(`${queryPane} ${targetSelector(T["pane-actions"])}`) }),
 		setAs({
 			what: INDEX_SUMMARY_SHOWN,
 			domain: DOMAIN_PAGE_LOCATOR,
-			value: JSON.stringify(SUMMARIES.map((id) => `[data-testid="${PANES.QUERY}"] [data-testid="${id}"]:visible`).join(", ")),
+			value: JSON.stringify(SUMMARIES.map((summary) => `${queryPane} ${targetSelector(summary)}:visible`).join(", ")),
 		}),
 		`where not that variable ${INDEX_COLUMN_ACTIONS}.count is more than "0", click ${INDEX_SUMMARY_SHOWN}`,
-		`${unlessIndexSettings}in ${PANES.QUERY}, click ${IDS.COLUMN_PANE.ACTIONS}`,
-		`${unlessIndexSettings}click ${IDS.TAP_ACTIONS.SETTINGS}`,
-		waitFor({ target: IDS.QUERY.SETTINGS }),
+		`${unlessIndexSettings}in ${PANES.QUERY}, click ${T["pane-actions"]}`,
+		`${unlessIndexSettings}click ${T["tap-action-settings"]}`,
+		waitFor({ target: T["index-settings"] }),
 	];
 
 	/** Hide the Index settings through the index's Undo Settings, where they show, and wait until they are gone. */
 	const hideIndexSettings: TKirejiStep[] = [
-		...registerTestIds([PANES.QUERY, tapUndoTestId("settings"), IDS.QUERY.SETTINGS]),
-		`where has test id "${IDS.QUERY.SETTINGS}", in ${PANES.QUERY}, click ${tapUndoTestId("settings")}`,
-		`wait until ${IDS.QUERY.SETTINGS} is gone`,
+		`where ${readAtOnce.present(T["index-settings"])}, in ${PANES.QUERY}, click ${T["tap-undo"]("settings")}`,
+		`wait until ${T["index-settings"]} is gone`,
 	];
 
 	/** Show the search's filters, which the Index settings hold: the values each field holds, and the class expression a reader
 	 *  writes. */
-	const showSearchFilters: TKirejiStep[] = [...showIndexSettings, waitFor({ target: IDS.APP.EXPRESSION })];
+	const showSearchFilters: TKirejiStep[] = [...showIndexSettings, waitFor({ target: T.expression })];
 
 	/** Expand the actions-bar and switch to Ask mode. Symmetric to enterStepMode. */
-	const enterAskMode: TKirejiStep[] = [...expandActionsBar, selectionOption({ option: '"Ask"', field: IDS.APP.MODE_SELECT }), waitFor({ target: IDS.APP.CHAT_INPUT })];
+	const enterAskMode: TKirejiStep[] = [...expandActionsBar, selectionOption({ option: '"Ask"', field: T["mode-select"] }), waitFor({ target: T["chat-input"] })];
 
 	/** Open the question's settings directly, retaining an already open drawer. */
 	const showChatSettings: TKirejiStep[] = [
 		...enterAskMode,
-		`where not that has test id "${IDS.APP.SESSION_SELECT}", click "${IDS.APP.QUESTION_SETTINGS}" by test id`,
-		waitFor({ target: IDS.APP.SESSION_SELECT }),
+		`where not that ${readAtOnce.present(T["session-select"])}, click ${T["question-settings"]}`,
+		waitFor({ target: T["session-select"] }),
 	];
 
 	/** Enter a prompt into the Ask area's chat-input whole, as one input, and submit. Keep curly braces out of the prompt when the
 	 *  reply feeds `matches`: its `{var}` interpolation breaks on a model echoing braces back. */
 	function askExchange(prompt: string): TKirejiStep[] {
 		return [
-			setValue({ what: `"${prompt}"`, field: IDS.APP.CHAT_INPUT }),
-			click({ target: IDS.APP.CHAT_SUBMIT }),
-			waitFor({ target: IDS.APP.CHAT_OUTPUT }),
+			setValue({ what: `"${prompt}"`, field: T["chat-input"] }),
+			click({ target: T["chat-submit"] }),
+			waitFor({ target: T["chat-output"] }),
 			// Text arriving is the turn's response. The session selector is always rendered, so its presence doesn't
 			// indicate a turn; a feature that requires a finished turn asserts on actuality's own exchange record.
-			waitFor({ target: IDS.APP.CHAT_TEXT }),
+			waitFor({ target: T["chat-text"] }),
 		];
 	}
 
@@ -325,15 +322,15 @@ export function createStepUI(wp: WebPlaywright) {
 	 *  statement is embedded in a single-quoted selector, so it may not hold a single quote. */
 	function askStates(statement: string): TKirejiStep[] {
 		if (statement.includes("'")) throw new Error(`askStates: "${statement}" holds a single quote, which ends the selector it is embedded in`);
-		const value = `"[data-testid='${IDS.APP.CHAT_CONTEXT}']:has-text('${statement}')"`;
+		const value = JSON.stringify(`${targetSelector(T["chat-context"])}:has-text('${statement}')`);
 		return [setAs({ what: ASK_LOCATOR.STATED, domain: "page-locator", value }), waitFor({ target: ASK_LOCATOR.STATED })];
 	}
 
 	/** Click the first row of the current shu-query result table; waits for the column-browser pane to appear. */
-	const selectQueryFirstRow: TKirejiStep[] = [waitFor({ target: IDS.QUERY.FIRST_ROW }), click({ target: IDS.QUERY.FIRST_ROW }), waitFor({ target: IDS.COLUMN_BROWSER.COLUMN })];
+	const selectQueryFirstRow: TKirejiStep[] = [waitFor({ target: T["query-row-first"] }), click({ target: T["query-row-first"] }), waitFor({ target: T["browser-column"] })];
 
 	// Per-method invocation counter. Each runStep call increments the next index
-	// for that method so repeated invocations produce unique testids.
+	// for that method so repeated invocations produce unique keys.
 	const callIndexByMethod = new Map<string, number>();
 	const nextCallIndex = (method: string): number => {
 		const next = callIndexByMethod.get(method) ?? 0;
@@ -341,9 +338,6 @@ export function createStepUI(wp: WebPlaywright) {
 		return next;
 	};
 
-	// Dynamic per-invocation testids (`${method}-${callIndex}-...`) are declared via registerTestIdStep
-	// before any waitFor/setValue uses them, since the shared variable resolver maps bare names to test
-	// ids by lookup, not by string shape.
 	function buildStepBody(method: string, passes: boolean, params: Record<string, unknown> = {}, chosen: TByParam = {}, picked: TByParam = {}): TKirejiStep[] {
 		const callIndex = nextCallIndex(method);
 		const expandedEntries: Array<[string, string]> = [];
@@ -367,13 +361,14 @@ export function createStepUI(wp: WebPlaywright) {
 		}
 		const runTarget = stepRun(method, callIndex);
 		const callTarget = stepCall(method, callIndex);
-		const inputTargets = [...Object.keys(chosen), ...Object.keys(picked), ...expandedEntries.map(([name]) => name)].map((name) => stepInput(method, callIndex, name));
+		// The call's outcome is read through a variable, since the call's target is keyed.
+		const callNamed = `${method} call ${callIndex}`;
 		// The form states its call's outcome once the call ends, whichever it is, so the wait returns as soon as the outcome lands,
 		// and the read of which outcome it is fails at once where the other shows.
 		const body: TKirejiStep[] = [
-			...[runTarget, callTarget, ...inputTargets].map(registerTestIdStep),
-			click({ target: IDS.APP.STEP_SELECT }),
-			setValue({ what: `"${method}"`, field: IDS.APP.STEP_SELECT }),
+			namedTarget(callNamed, callTarget),
+			click({ target: T["step-select"] }),
+			setValue({ what: `"${method}"`, field: T["step-select"] }),
 			press({ key: '"Enter"' }),
 			// A choice comes first: the form then requests what follows from it, such as the fields of the record's type.
 			...Object.entries(chosen).flatMap(([name, option]) => [
@@ -389,8 +384,8 @@ export function createStepUI(wp: WebPlaywright) {
 					]
 				: [waitFor({ target: runTarget })]),
 			click({ target: runTarget }),
-			carries(callTarget, SHU_ATTR.CALL_OUTCOME),
-			`variable ${callTarget}.attribute.${SHU_ATTR.CALL_OUTCOME} is "${passes ? CALL_OUTCOME.result : CALL_OUTCOME.error}"`,
+			carries(callNamed, SHU_ATTR.CALL_OUTCOME),
+			`variable ${callNamed}.attribute.${SHU_ATTR.CALL_OUTCOME} is "${passes ? CALL_OUTCOME.result : CALL_OUTCOME.error}"`,
 		];
 		return body;
 	}
@@ -425,9 +420,9 @@ export function createStepUI(wp: WebPlaywright) {
 	}
 
 	/**
-	 * Pick a value from a <shu-combobox> by test id. Assumes the control is on screen, compose with
+	 * Pick a value from a <shu-combobox> by the page target its input states. Assumes the control is on screen, compose with
 	 * `expandActionsBar` when starting from a collapsed actions bar. Waits for the control to advertise that its
-	 * options have loaded (`-ready`, a stable shadow-attached marker), focuses it, types the value to filter, then
+	 * options have loaded (`shu:combobox-ready`, keyed by the input's target), focuses it, types the value to filter, then
 	 * Enter to pick.
 	 *
 	 * Waiting on the readiness marker rather than a rendered option is what keeps this reliable: the marker is
@@ -436,20 +431,13 @@ export function createStepUI(wp: WebPlaywright) {
 	 * the choice never depends on the ephemeral list being on screen; a blind Enter before the catalog loads would
 	 * silently no-op, which the readiness wait rules out.
 	 */
-	function pickFromCombobox(testId: string, value: string): TKirejiStep[] {
-		const ready = `${testId}-ready`;
-		return [
-			registerTestIdStep(ready), // the control's derived readiness id, resolved through the shadow-walking test-id wait
-			waitFor({ target: ready }),
-			click({ target: testId }),
-			setValue({ what: `"${value}"`, field: testId }),
-			press({ key: '"Enter"' }),
-		];
+	function pickFromCombobox(target: string, value: string): TKirejiStep[] {
+		return [waitFor({ target: T["combobox-ready"](target) }), click({ target }), setValue({ what: `"${value}"`, field: target }), press({ key: '"Enter"' })];
 	}
 
 	/** Pick the type the index reads from the type control of its settings, which close again after the pick. */
 	function selectGraphLabel(label: string): TKirejiStep[] {
-		return [...showIndexSettings, ...pickFromCombobox(IDS.APP.TYPE_SELECT, label), ...hideIndexSettings];
+		return [...showIndexSettings, ...pickFromCombobox(T["type-select"], label), ...hideIndexSettings];
 	}
 
 	/** Pick the type the page searches, which the Index settings hold, and open the bar in Search mode, where the text to search that

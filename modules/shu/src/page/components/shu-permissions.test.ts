@@ -10,7 +10,8 @@ import type { TAuthority } from "../controllers/authority-controller.js";
 import { pageAuthorityFails, pageHolding } from "../controllers/authority-controller.test-fake.js";
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
+import { SHU_TARGETS } from "../../domains/concern-targets.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 const PAGE = "did:key:zDnaePage";
 const held: TAuthority = {
@@ -68,7 +69,7 @@ describe("what a reader may do here", () => {
 		el.awaitingRef = { kind: REF_DENOTES.type, target: { domain: "Proposal" } };
 		await el.updateComplete;
 		expect(row()?.hidden, "the row shows as the count arrives, without another render of the panel").toBe(false);
-		expect(row()?.querySelector("[data-testid='permissions-awaiting']")?.getAttribute("text")).toBe("read them");
+		expect(row()?.querySelector(targetSelector(SHU_TARGETS["permissions-awaiting"]))?.getAttribute("text")).toBe("read them");
 	});
 
 	it("opens with the read access in force, labelled as what it is", async () => {
@@ -85,7 +86,7 @@ describe("what a reader may do here", () => {
 	it("shows how many principals the deployment holds, and names each on request as a way to its record", async () => {
 		const el = await mounted();
 		expect(el.shadowRoot?.textContent, "the count, so the panel opens the size of a panel").toContain("Principals (2)");
-		const principals = el.shadowRoot?.querySelector<HTMLDetailsElement>(`[data-testid="${SHU_TEST_IDS.APP.PERMISSIONS_PRINCIPALS}"]`);
+		const principals = el.shadowRoot?.querySelector<HTMLDetailsElement>(targetSelector(SHU_TARGETS["permissions-principals"]));
 		if (principals === null || principals === undefined) throw new Error("the principals don't have their disclosure");
 		expect(principals.open).toBe(false);
 		principals.open = true;

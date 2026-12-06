@@ -23,7 +23,8 @@ import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 /** A domain with date fields and a defaulted field. A persisted type's generatedAtTime is a defaulted date field. */
 const RecordSchema = z.object({ subject: z.string(), dateSent: z.coerce.date(), generatedAtTime: z.coerce.date().default(() => new Date()) }).strict();
 
-const worldWith = (schema: z.ZodType): TWorld => ({ domains: { "test-record": { selectors: ["test-record"], schema, description: "A dated test record." } } }) as unknown as TWorld;
+const worldWith = (schema: z.ZodType): TWorld =>
+	({ domains: { "test-record": { selectors: ["test-record"], schema, description: "A dated test record." } }, runtime: { steppers: [] } }) as unknown as TWorld;
 
 const stepDef = { description: TEST_STEP, gwta: "create record {data: test-record}", action: async () => actionOK() } as unknown as TStepperStep;
 
@@ -50,7 +51,7 @@ describe("step tool input schemas", () => {
 	});
 });
 
-const emptyRegistryWorld = { domains: {}, runtime: {} } as unknown as TWorld;
+const emptyRegistryWorld = { domains: {}, runtime: { steppers: [] } } as unknown as TWorld;
 
 /** A stepper with one plain step. It stands for the steps actuality registers locally. */
 class LocalSteps extends AStepper {
@@ -90,13 +91,16 @@ const callableMethods = (world: TWorld, registry: StepRegistry, held: string[]) 
 	definitionsOf(world, registry, held).steps.flatMap(({ capability, callable }) => (callable ? [capability] : []));
 
 describe("what a read of actuality's declarations shows", () => {
-	const emptyWorld = { domains: {}, runtime: {} } as unknown as TWorld;
+	const emptyWorld = { domains: {}, runtime: { steppers: [] } } as unknown as TWorld;
 
 	it("links each step's source where actuality's runtime holds the step sources, and doesn't link a source the sources don't state", () => {
 		const source = { package: "@haibun/core", path: "modules/core/src/lib/steps/pipelines/step-registry.test.ts", line: 57, href: "file:///step-registry.test.ts#L57" };
 		const world = {
 			domains: {},
-			runtime: { declaredSources: { step: ({ stepName }: { stepName: string }) => (stepName === "passes" ? source : undefined), domain: () => undefined, line: () => undefined } },
+			runtime: {
+				steppers: [],
+				declaredSources: { step: ({ stepName }: { stepName: string }) => (stepName === "passes" ? source : undefined), domain: () => undefined, line: () => undefined },
+			},
 		} as unknown as TWorld;
 		const registry = new StepRegistry([new LocalSteps()], world);
 		registry.inject([remoteTool("listTyped", "list {domain: string}")]);
@@ -161,7 +165,7 @@ describe("what a read of actuality's declarations shows", () => {
 			});
 		}
 		const world = {
-			runtime: { records: HAIBUN_RECORD_NAMESPACE },
+			runtime: { steppers: [], records: HAIBUN_RECORD_NAMESPACE },
 			domains: {
 				"record-key": { selectors: ["record-key"], schema: z.string(), description: "the id of a record" },
 				colour: { selectors: ["colour"], schema: z.string(), description: "a colour" },
@@ -243,7 +247,7 @@ describe("what the manifest states about a domain", () => {
 	// standalone report inlines it. A manifest that carried the source would send a bundle to every caller on every boot.
 	it("carries the component and its URL, never the component's source", () => {
 		const world = {
-			runtime: {},
+			runtime: { steppers: [] },
 			domains: {
 				"x-viewer": {
 					name: "x-viewer",
@@ -259,7 +263,7 @@ describe("what the manifest states about a domain", () => {
 
 	it("follows a component advertised and withdrawn in place, as a stepper does where a feature stops serving its assets", () => {
 		const viewer = { name: "x-viewer", schema: z.object({}), description: "a viewer", ui: { component: "x-viewer", js: "/assets/x-viewer.js" } as unknown };
-		const world = { runtime: {}, domains: { "x-viewer": viewer } } as unknown as TWorld;
+		const world = { runtime: { steppers: [] }, domains: { "x-viewer": viewer } } as unknown as TWorld;
 		const registry = new StepRegistry([], world);
 		expect(definitionsOf(world, registry).domains["x-viewer"]?.ui).toEqual({ component: "x-viewer", js: "/assets/x-viewer.js" });
 		viewer.ui = undefined;

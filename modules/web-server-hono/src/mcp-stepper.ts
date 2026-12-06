@@ -5,21 +5,20 @@ import { getStepperOption, stringOrError } from "@haibun/core/lib/domains/util.j
 import type { StepRegistry } from "@haibun/core/lib/step-registry.js";
 import { DOMAIN_ROUTE } from "@haibun/core/lib/domains/domains.js";
 import type { IStepTransport } from "./domains/transport.js";
-import { WEB_SERVER_PORT_OPTION } from "./domains/web-server.js";
+import { statedPort } from "./domains/web-server.js";
+import { LOOPBACK_INTERFACE } from "@haibun/core/lib/domains/local-origin.js";
 import { capabilityVerifier } from "./pipelines/capability-verifier.js";
 import { serveMcp, type TMcpParts } from "./pipelines/mcp.js";
 import { heldServer, listeningPorts, servedVersion } from "./root.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 
-/** The port of the MCP endpoint where both its own PORT and the web server's are unset. */
-const MCP_PORT = 8128;
-/** The path of the MCP endpoint where its MCP_PATH option isn't set. */
+/** The path of the MCP endpoint, which its MCP_PATH option declares as its default. */
 const MCP_PATH = "/mcp";
 
 /**
  * MCP as a stepper of its own: each of actuality's steps the caller holds is a tool on the feature's web server, and a
- * tool's call runs through the server's dispatch, verified as an `/rpc` call is. The endpoint listens on its own PORT,
- * else on the web server's PORT, which it then shares, else on its own port.
+ * tool's call runs through the server's dispatch, verified as an `/rpc` call is. The endpoint listens on its own PORT, else on
+ * the web server's port, which it then shares.
  */
 export default class McpStepper extends AStepper implements IHasOptions, IHasCycles, IStepTransport {
 	/** Its step serves the tools on the feature's web server, which the feature's end closes; a tool runs the step of another stepper, which states its own effects. */
@@ -28,8 +27,8 @@ export default class McpStepper extends AStepper implements IHasOptions, IHasCyc
 	readonly name = "McpStepper";
 
 	options = {
-		MCP_PATH: { desc: `Path for MCP endpoint, ${MCP_PATH} where unset`, parse: (p: string) => stringOrError(p) },
-		PORT: { desc: "Port to listen on (overrides WebServer default)", port: {}, parse: (p: string) => stringOrError(p) },
+		MCP_PATH: { desc: "Path for MCP endpoint", default: MCP_PATH, parse: (p: string) => stringOrError(p) },
+		PORT: { desc: "Port the MCP endpoint listens on. Unset, it shares the web server's port", port: {}, parse: (p: string) => stringOrError(p) },
 	};
 
 	cycles = {
@@ -43,7 +42,8 @@ export default class McpStepper extends AStepper implements IHasOptions, IHasCyc
 	private serving = false;
 	private steppers: AStepper[] = [];
 	private attached?: StepRegistry;
-	private path = MCP_PATH;
+	/** The path of the endpoint, which setWorld reads from the MCP_PATH option. */
+	private path = "";
 
 	/** Lists actuality's registry. A caller that keeps a stream open receives a notice each time its steps change. */
 	attach(registry: StepRegistry): void {
@@ -58,8 +58,7 @@ export default class McpStepper extends AStepper implements IHasOptions, IHasCyc
 	async setWorld(world: TWorld, steppers: AStepper[]) {
 		await super.setWorld(world, steppers);
 		this.steppers = steppers;
-		const path = getStepperOption(this, "MCP_PATH", world.moduleOptions);
-		this.path = path === undefined ? MCP_PATH : path;
+		this.path = getStepperOption(this, "MCP_PATH", world.moduleOptions);
 	}
 
 	/** Actuality's registry, which actuality attaches this transport to before any feature starts. */
@@ -83,12 +82,13 @@ export default class McpStepper extends AStepper implements IHasOptions, IHasCyc
 		};
 	}
 
-	/** The port the endpoint listens on: its own PORT, else the web server's PORT, else MCP_PORT. */
+	/** The port the endpoint listens on: its own PORT, else the web server's port, which the web server's options state. */
 	private port(): number {
 		const { moduleOptions } = this.getWorld();
 		const own = getStepperOption(this, "PORT", moduleOptions);
-		const shared = moduleOptions[WEB_SERVER_PORT_OPTION];
-		return Number(own !== undefined ? own : shared !== undefined ? shared : MCP_PORT);
+		// X-DECISION: where neither PORT is set, the endpoint shares the web server's declared default port rather than a port of its
+		// own, so one declared default states the port both serve.
+		return own === undefined ? statedPort(moduleOptions) : Number(own);
 	}
 
 	private async serve() {
@@ -100,7 +100,7 @@ export default class McpStepper extends AStepper implements IHasOptions, IHasCyc
 		eventLogger.info(`🔗 MCP endpoint registered at ${this.path}`);
 		const port = this.port();
 		if (listeningPorts().has(port)) return eventLogger.info(`[MCP] WebServer already listening on port ${port} (shared)`);
-		await parts.webserver.listen("mcp", port);
+		await parts.webserver.listen("mcp", port, LOOPBACK_INTERFACE);
 		eventLogger.info(`[MCP] WebServer started on port ${port}`);
 	}
 

@@ -17,8 +17,9 @@ import { authorityPort } from "../authority/controllers/page-authority-controlle
 import { catalogOf, declareRegistry } from "../../test/catalog-fixture.js";
 import { installAuthority, installConduit } from "../root.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
-import { cardCountTestId, SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM, WaypointCallSchema } from "@haibun/core/lib/steps/domains/waypoint-call.js";
+import { cardCountKey, SHU_TARGETS } from "../../domains/concern-targets.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 const NOTE = "Note";
 const REACT = "Reactions-reactToNote";
@@ -156,8 +157,8 @@ describe("a selected card's counts", () => {
 		const card = await mount({ ...modelOf(undefined), scope }, false);
 		expect(card.shadowRoot?.querySelector(".scope")?.textContent?.replace(/\s+/g, " ").trim()).toBe("Posted in Roadmap");
 	});
-	const counted = (card: ShuRecordCard, testId: string) => countsOf(card)?.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
-	const likes = (card: ShuRecordCard) => counted(card, cardCountTestId("likes"));
+	const counted = (card: ShuRecordCard, target: string) => countsOf(card)?.querySelector<HTMLElement>(targetSelector(target));
+	const likes = (card: ShuRecordCard) => counted(card, SHU_TARGETS["card-count"](cardCountKey("likes")));
 	/** Waits for a press's call and the updates of the card and its counts. */
 	const settled = async (card: ShuRecordCard) => {
 		await new Promise((resolve) => setTimeout(resolve, 0));
@@ -180,7 +181,7 @@ describe("a selected card's counts", () => {
 		};
 		card.place = place;
 		await card.updateComplete;
-		const branch = (): HTMLButtonElement | null | undefined => card.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.CARD.BRANCH}-n1"]`);
+		const branch = (): HTMLButtonElement | null | undefined => card.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["card-branch"]("n1")));
 		expect(branch()?.textContent?.trim()).toBe(statedCount(REPLIES_TALLY_LABEL, 2));
 		expect(branch()?.getAttribute("aria-expanded")).toBe("true");
 		card.place = { ...place, collapsed: true };
@@ -206,7 +207,7 @@ describe("a selected card's counts", () => {
 		card.addEventListener(SHU_EVENT.STEP_SUCCESS, (e) => succeeded.push(e));
 		likes(card)?.click();
 		await settled(card);
-		expect(countsOf(card)?.querySelector(`[data-testid="${SHU_TEST_IDS.CARD.REFUSAL}"]`)?.shadowRoot?.textContent).toContain(refusing);
+		expect(countsOf(card)?.querySelector(targetSelector(SHU_TARGETS["card-refusal"]))?.shadowRoot?.textContent).toContain(refusing);
 		expect(succeeded).toHaveLength(0);
 	});
 
@@ -220,10 +221,10 @@ describe("a selected card's counts", () => {
 
 	it("tags the record with a group's concept through the waypoint's call, and recalls the caller's tagging at the time of the press", async () => {
 		const card = await mount(modelOf(undefined), true);
-		counted(card, cardCountTestId("tags", "later"))?.click();
+		counted(card, SHU_TARGETS["card-count"](cardCountKey("tags", "later")))?.click();
 		await settled(card);
 		const pressed = new Date().toISOString();
-		counted(card, cardCountTestId("tags", "urgent"))?.click();
+		counted(card, SHU_TARGETS["card-count"](cardCountKey("tags", "urgent")))?.click();
 		await settled(card);
 		const [tagged, recalled] = followed;
 		expect(tagged).toEqual({ method: WAYPOINT_ENSURE_METHOD, params: outcome(TAG, { label: NOTE, id: "n1", concept: "later" }) });
@@ -233,7 +234,7 @@ describe("a selected card's counts", () => {
 	});
 
 	it("shows a count as text on a card that isn't selected, and locked where the page doesn't hold the step's action", async () => {
-		expect(countsOf(await mount(modelOf(undefined), false))?.querySelector(`button[data-testid="${cardCountTestId("likes")}"]`)).toBeNull();
+		expect(countsOf(await mount(modelOf(undefined), false))?.querySelector(`button${targetSelector(SHU_TARGETS["card-count"](cardCountKey("likes")))}`)).toBeNull();
 		document.body.replaceChildren();
 		may = (action) => action !== ACTION.react;
 		const locked = likes(await mount(modelOf(undefined), true));
@@ -247,7 +248,7 @@ describe("a selected card's counts", () => {
 		const reactions = { id: "reactions", threads: false, label: "Reactions", total: 0, saturated: false, mine: false, buckets: undefined, actLink: "react" };
 		const card = await mount({ ...none, counts: [...ungrouped, reactions] }, true);
 		expect(likes(card)?.tagName, "the likes count stays a control").toBe("BUTTON");
-		expect(counted(card, cardCountTestId("reactions"))?.tagName, "a count without a value its call takes").toBe("SPAN");
+		expect(counted(card, SHU_TARGETS["card-count"](cardCountKey("reactions")))?.tagName, "a count without a value its call takes").toBe("SPAN");
 	});
 
 	it("offers a count of 0 a reader adds to on a selected card, and doesn't show it on a card that isn't selected", async () => {

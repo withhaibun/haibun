@@ -2,7 +2,7 @@
 /**
  * shu-result-table rendering and interaction that does not need layout. jsdom doesn't have a ResizeObserver, so the
  * inner <shu-virtual-column> renders its plain-list fallback (every row), which lets these tests assert the derived
- * columns, row test-ids, selection, group headers, future-dimming, and the sort/row/deselect events. Scroll geometry
+ * columns, row page targets, selection, group headers, future-dimming, and the sort/row/deselect events. Scroll geometry
  * (thumb, marker jump, O(viewport) window) needs real layout and is covered by shu-scrollbar's tests and the browser e2e.
  */
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
@@ -15,6 +15,8 @@ import { arrayWindowedSource } from "../derivations/windowed-source.js";
 import { SHU_EVENT } from "../../domains/elements.js";
 import { declareSpec } from "../../test/catalog-fixture.js";
 import { RDF_STATEMENT } from "@haibun/core/lib/domains/vocabularies.js";
+import { SHU_TARGETS } from "../../domains/concern-targets.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 type Row = Record<string, unknown>;
 
@@ -67,8 +69,8 @@ describe("shu-result-table", () => {
 		const el = await mount();
 		el.setResults(rows(4));
 		await settle(el);
-		expect(q(el, '[data-testid="query-row-first"]')).toHaveLength(1);
-		expect(q(el, '[data-testid="query-row"]')).toHaveLength(3);
+		expect(q(el, targetSelector(SHU_TARGETS["query-row-first"]))).toHaveLength(1);
+		expect(q(el, targetSelector(SHU_TARGETS["query-row"]))).toHaveLength(3);
 		expect(q(el, ".clickable-row")).toHaveLength(4);
 	});
 
@@ -76,7 +78,7 @@ describe("shu-result-table", () => {
 		const el = await mount();
 		el.setResults(rows(7));
 		await settle(el);
-		const total = el.shadowRoot?.querySelector('[data-testid="query-total"]');
+		const total = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["query-total"]));
 		expect((total?.textContent ?? "").trim()).toBe("7 records");
 		expect(total?.getAttribute("href"), "the total links what it counts").toBe(COLLECTION);
 	});
@@ -220,7 +222,7 @@ describe("shu-result-table", () => {
 		el.setSource(src);
 		await settle(el);
 		expect(q(el, ".clickable-row")).toHaveLength(3);
-		expect((el.shadowRoot?.querySelector('[data-testid="query-total"]')?.textContent ?? "").trim()).toBe("3 records");
+		expect((el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["query-total"]))?.textContent ?? "").trim()).toBe("3 records");
 	});
 
 	it("re-renders when the external source appends (a live re-query)", async () => {

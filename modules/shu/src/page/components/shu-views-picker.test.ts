@@ -4,12 +4,12 @@
  * declares and linked to the view's pane; whoever declares the views determines what they are.
  */
 import { describe, it, expect, beforeEach } from "vitest";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { ShuViewsPicker } from "./shu-views-picker.js";
 import { paneHref } from "./ref-navigation.js";
+import { pageConcern } from "../../domains/concern-targets.js";
+import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
-const IDS = SHU_TEST_IDS.VIEWS_PICKER;
 const views = [
 	{ title: "Monitor", description: "actuality as it happens", component: SHU_TAG.MONITOR_COLUMN },
 	{ title: "Client cache", description: "what this page holds", component: SHU_TAG.CLIENT_CACHE_COLUMN },
@@ -21,7 +21,7 @@ const pickerOf = async (offered = views): Promise<ShuViewsPicker> => {
 	await picker.updateComplete;
 	return picker;
 };
-const rowsOf = (picker: ShuViewsPicker): HTMLElement[] => [...(picker.shadowRoot?.querySelectorAll(`[data-testid^='${IDS.ROW}']`) ?? [])] as HTMLElement[];
+const rowsOf = (picker: ShuViewsPicker): HTMLElement[] => [...(picker.shadowRoot?.querySelectorAll(concernSelector(pageConcern("views-picker-row"))) ?? [])] as HTMLElement[];
 
 describe("the views a deployment offers", () => {
 	beforeEach(() => {
@@ -30,7 +30,7 @@ describe("the views a deployment offers", () => {
 
 	it("draws a row per view, named by the view that row opens", async () => {
 		const picker = await pickerOf();
-		expect(rowsOf(picker).map((row) => row.dataset.testid)).toEqual([`${IDS.ROW}${SHU_TAG.MONITOR_COLUMN}`, `${IDS.ROW}${SHU_TAG.CLIENT_CACHE_COLUMN}`]);
+		expect(rowsOf(picker).map((row) => row.dataset.concernKey)).toEqual([SHU_TAG.MONITOR_COLUMN, SHU_TAG.CLIENT_CACHE_COLUMN]);
 	});
 
 	it("titles each row by the view's declared title, as a link to the view's pane, with its description beside it", async () => {

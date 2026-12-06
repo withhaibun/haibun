@@ -289,6 +289,9 @@ declare module "./domains.js" {
 	interface DomainTypes {
 		[ANNOTATION_NOTE_DOMAIN]: TAnnotationNote;
 	}
+	interface DomainInputTypes {
+		[ANNOTATION_NOTE_DOMAIN]: z.input<typeof AnnotationNoteSchema>;
+	}
 }
 export const annotationNoteDomainDefinition: TDomainDefinition = declareDomain({
 	selectors: [ANNOTATION_NOTE_DOMAIN],

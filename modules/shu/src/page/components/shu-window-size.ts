@@ -2,12 +2,12 @@
  * <shu-window-size>: the picker of how many rows a windowed read returns. It stores its choice under its tag, so every
  * picker on the page shows the same choice, and actuality's sources and the graph query read it by the tag.
  */
+import { pageConcern } from "../../domains/concern-targets.js";
 import { css, type TemplateResult } from "lit";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { shuBaseStyles } from "./styles.js";
 import { shuSegmentedStyles } from "./segmented-styles.js";
 import { SHU_TAG } from "../../domains/elements.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { INITIAL_WINDOW_SIZE, PAGE_SETTING_KEY, WINDOW_SIZE_FIELD, WINDOW_SIZES, WindowSizeSchema } from "../domains/settings.js";
 
@@ -37,7 +37,7 @@ class ShuWindowSize extends ShuElement<typeof WindowSizeSchema> {
 	}
 
 	render(): TemplateResult {
-		return this.segmentedChoice(WINDOW_SIZE_FIELD.rows, WINDOW_SIZES, SHU_TEST_IDS.SETTINGS.WINDOW_SIZE);
+		return this.segmentedChoice(WINDOW_SIZE_FIELD.rows, WINDOW_SIZES, pageConcern("settings-window-size"));
 	}
 }
 

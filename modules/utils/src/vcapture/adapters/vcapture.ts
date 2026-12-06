@@ -22,7 +22,7 @@ export type TCaptureOptions = {
 	featureFilter: string | undefined;
 };
 
-export const runContainer = (testToRun: string, includeDirs: string[] = [], thisCaptureOptions: TCaptureOptions) => {
+export const runContainer = (testToRun: string, includeDirs: string[], thisCaptureOptions: TCaptureOptions) => {
 	try {
 		const { tmpFile, composeEnvironment, utilDir, composeVolumes, projectDir, buildContextDir } = getContainerSetup(thisCaptureOptions, includeDirs, testToRun);
 		const captureDir = resolve(projectDir, "capture");
@@ -109,7 +109,10 @@ function asYamlOptions(options: string[]) {
 	return options.map((o) => `      - ${JSON.stringify(o)}`).join("\n");
 }
 
-export function parseVCaptureArgs(args: string[], printHelp: (exitCode?: number) => never) {
+/** The exit code of a run that printed its usage: 0 for `--help`, 1 for arguments that are incomplete or wrong. */
+export const HELP_EXIT = { asked: 0, refused: 1 } as const;
+
+export function parseVCaptureArgs(args: string[], printHelp: (exitCode: number) => never) {
 	const captureOptions: TCaptureOptions = { recreate: false, tts: false, cliEnv: undefined, capture: true, res: "1280x1024", passEnv: undefined, featureFilter: undefined };
 
 	// Collect all non-flag arguments in order
@@ -152,22 +155,22 @@ export function parseVCaptureArgs(args: string[], printHelp: (exitCode?: number)
 						captureOptions.res = value;
 					} else {
 						console.error(`Missing or incorrect WxH value for --res: ${value}`);
-						printHelp();
+						printHelp(HELP_EXIT.refused);
 					}
 					break;
 				}
 				case "--help":
-					printHelp(0);
+					printHelp(HELP_EXIT.asked);
 					break;
 				default:
 					console.error(`unknown -- arg ${arg}`);
-					printHelp();
+					printHelp(HELP_EXIT.refused);
 			}
 		} else {
 			positional.push(arg);
 		}
 	}
 	const [testToRun, ...includeDirs] = positional;
-	if (!testToRun || includeDirs.length === 0) printHelp();
+	if (!testToRun || includeDirs.length === 0) printHelp(HELP_EXIT.refused);
 	return { captureOptions, testToRun, includeDirs };
 }

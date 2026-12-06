@@ -3,13 +3,18 @@
  * Each context and page is a holding: actuality closes, traces, binds errors to and handles dialogs on only what it
  * opened, and a connected browser's own context and the page tab 0 adopts from it stay its owner's.
  */
-import { chromium, devices, firefox, webkit, type Browser, type BrowserContext, type BrowserType, type LaunchOptions, type Page } from "playwright";
+import { chromium, devices, firefox, selectors, webkit, type Browser, type BrowserContext, type BrowserType, type LaunchOptions, type Page } from "playwright";
 import { egress } from "@haibun/core/lib/adapters/egress-gate.js";
 import { endpointAt } from "@haibun/core/lib/domains/egress.js";
+import { CONCERN_ATTRIBUTE } from "@haibun/core/lib/domains/domain-definition.js";
 import { DEFAULT_VIEWPORT } from "../domains/web-playwright.js";
 import type { TBrowserLog, TBrowserOptions, TBrowserPages, THolding, TPageObserver } from "../ports.js";
 import { observePage } from "./page-events.js";
 import { launchRendering, type TLaunched } from "./rendering.js";
+
+// X-DECISION: a concern's key matched by a glob is located by Playwright's test id locator, whose attribute is the concern's key
+// attribute, since a CSS attribute selector doesn't match a value by a pattern. A page states no other test id.
+selectors.setTestIdAttribute(CONCERN_ATTRIBUTE.key);
 
 /** The browsers actuality launches, by name. */
 const BROWSERS: Record<TBrowserOptions["browserType"], BrowserType> = { firefox, chromium, webkit };

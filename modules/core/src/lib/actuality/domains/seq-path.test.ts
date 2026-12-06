@@ -208,7 +208,7 @@ describe("a step's line", () => {
 
 describe("the index of the steps of an actuality", () => {
 	it("threads a step under the record it is part of, so the index shows an actuality's outline", () => {
-		const concern = buildConcernCatalog(mapDefinitionsToDomains([seqPathDomainDefinition], resolveOrigin)).persisted[SEQ_PATH_LABEL];
+		const concern = buildConcernCatalog(mapDefinitionsToDomains([seqPathDomainDefinition], resolveOrigin), []).persisted[SEQ_PATH_LABEL];
 		if (concern === undefined) throw new Error("the catalog holds the steps");
 		expect(threadEdgesOf(concern)).toEqual([SEQ_PATH_EDGE.isPartOf]);
 	});

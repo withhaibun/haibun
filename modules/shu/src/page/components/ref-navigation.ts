@@ -6,6 +6,7 @@
  * entity / domain / step / action) is addressed through `refHref`, and a view that isn't an anchor, a row or a card, opens the
  * same pane with `openRef`.
  */
+import type { TPageConcern } from "../../domains/concern-targets.js";
 import { ACTIVE_PARAM, COLUMN_PARAM, hashParams, hashWithColumns } from "../derivations/address.js";
 import { HASH_WRITE, mergeHashParams } from "../controllers/hash-controller.js";
 import { DEEP_LINK_PREFIX } from "../../domains/elements.js";
@@ -112,13 +113,13 @@ export const passageHref = ({ quote, source }: TEvidence): string | undefined =>
 export const passageName = (what: string, { source, extractedBy }: TEvidence): string =>
 	`${what} as ${source.label} ${source.id} quotes it${extractedBy === undefined ? "" : `, which step ${extractedBy} extracted`}`;
 
-/** What a link to a pane states beside its address: its test id, its accessible name where its text alone doesn't state where it
+/** What a link to a pane states beside its address: its page target, its accessible name where its text alone doesn't state where it
  *  goes, and its class where it isn't a column link. */
-export type TLinkAttributes = { readonly testId?: string; readonly label?: string; readonly linkClass?: string };
+export type TLinkAttributes = { readonly concern?: TPageConcern; readonly label?: string; readonly linkClass?: string };
 
 /** A link to a pane: an anchor whose href is the pane's address. Without an address, the text alone. */
 export const linkTpl = (href: string | undefined, text: string, attributes?: TLinkAttributes): TemplateResult | string => {
 	if (href === undefined) return text;
 	const linkClass = attributes?.linkClass === undefined ? COL_LINK : attributes.linkClass;
-	return html`<a class=${linkClass} href=${href} data-testid=${attributes?.testId ?? nothing} aria-label=${attributes?.label ?? nothing}>${text}</a>`;
+	return html`<a class=${linkClass} href=${href} data-concern=${attributes?.concern?.concern ?? nothing} data-concern-key=${attributes?.concern?.key ?? nothing} aria-label=${attributes?.label ?? nothing}>${text}</a>`;
 };

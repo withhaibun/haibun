@@ -132,7 +132,7 @@ describe("composeDisplayLabel priority: headline → body → weak → id", () =
 			[declareDomain({ selectors: ["thing"], description: "d", schema: z.object({ id: z.string(), generatedAtTime: z.string() }), topology })],
 			resolveOrigin,
 		);
-		expect(() => buildConcernCatalog(domains)).toThrow(/displayLabel "exact", which isn't one of its properties or edges/);
+		expect(() => buildConcernCatalog(domains, [])).toThrow(/displayLabel "exact", which isn't one of its properties or edges/);
 	});
 
 	it("picks the shortest non-empty body as the concise summary", () => {
@@ -202,7 +202,7 @@ describe("validTimeField: the catalog names the field that places a type's indiv
 					...(defaultSort ? { defaultSort } : {}),
 				},
 			});
-		const cat = buildConcernCatalog(mapDefinitionsToDomains([make("Message", "receivedAt"), make("Note")], resolveOrigin));
+		const cat = buildConcernCatalog(mapDefinitionsToDomains([make("Message", "receivedAt"), make("Note")], resolveOrigin), []);
 		expect(cat.persisted.Message?.validTimeField).toBe("receivedAt");
 		expect(cat.persisted.Note?.validTimeField).toBe(LinkRelations.GENERATED_AT_TIME.rel);
 	});
@@ -240,7 +240,7 @@ describe("the sort contract: the catalog states the fields a read orders a type 
 				sortColumns: { size: "INTEGER" },
 			},
 		});
-		const concern = buildConcernCatalog(mapDefinitionsToDomains([message], resolveOrigin)).persisted.Message;
+		const concern = buildConcernCatalog(mapDefinitionsToDomains([message], resolveOrigin), []).persisted.Message;
 		expect(concern?.queryable, "a filter compares weight and urgent").toEqual(expect.arrayContaining(["weight", "urgent"]));
 		expect(concern?.sortable).toEqual([LinkRelations.GENERATED_AT_TIME.rel, "receivedAt", "sentAt", "size"]);
 		expect(concern?.defaultOrder).toEqual({ field: "receivedAt", order: "desc" });
@@ -256,8 +256,8 @@ describe("the access contract: the catalog states the levels at which a type dec
 			topology: { persistedAs: "Memo", accessLevel, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel } },
 		});
 	it("states a type's one level, and each level of a type that declares several", () => {
-		expect(buildConcernCatalog(mapDefinitionsToDomains([typed(Access.public)], resolveOrigin)).persisted.Memo?.accessLevels).toEqual([Access.public]);
-		const several = buildConcernCatalog(mapDefinitionsToDomains([typed([Access.private, Access.opened])], resolveOrigin)).persisted.Memo;
+		expect(buildConcernCatalog(mapDefinitionsToDomains([typed(Access.public)], resolveOrigin), []).persisted.Memo?.accessLevels).toEqual([Access.public]);
+		const several = buildConcernCatalog(mapDefinitionsToDomains([typed([Access.private, Access.opened])], resolveOrigin), []).persisted.Memo;
 		expect(several?.accessLevels).toEqual([Access.private, Access.opened]);
 	});
 });
@@ -288,31 +288,32 @@ describe("buildConcernCatalog vocabulary binding", () => {
 		);
 
 	it("rejects a class named in a vocabulary the type never bound", () => {
-		expect(() => buildConcernCatalog(domain({ type: "vcard:Individual" }))).toThrow(/"vcard:" vocabulary is not bound/);
+		expect(() => buildConcernCatalog(domain({ type: "vcard:Individual" }), [])).toThrow(/"vcard:" vocabulary is not bound/);
 	});
 
 	it("accepts the class once the type declares the prefix's IRI", () => {
-		expect(() => buildConcernCatalog(domain({ type: "vcard:Individual", namespaces: { vcard: "http://www.w3.org/2006/vcard/ns#" } }))).not.toThrow();
+		expect(() => buildConcernCatalog(domain({ type: "vcard:Individual", namespaces: { vcard: "http://www.w3.org/2006/vcard/ns#" } }), [])).not.toThrow();
 	});
 
 	it("accepts an undeclared prefix that core binds for every domain", () => {
-		expect(() => buildConcernCatalog(domain({ type: OA_SPECIFIC_RESOURCE }))).not.toThrow();
-		expect(() => buildConcernCatalog(domain({ subClassOf: PROV_AGENT }))).not.toThrow();
+		expect(() => buildConcernCatalog(domain({ type: OA_SPECIFIC_RESOURCE }), [])).not.toThrow();
+		expect(() => buildConcernCatalog(domain({ subClassOf: PROV_AGENT }), [])).not.toThrow();
 	});
 
 	it("applies the same rule to a superclass, a property's iri and an edge's iri", () => {
-		expect(() => buildConcernCatalog(domain({ subClassOf: CRED_THING }))).toThrow(/"cred:" vocabulary is not bound/);
+		expect(() => buildConcernCatalog(domain({ subClassOf: CRED_THING }), [])).toThrow(/"cred:" vocabulary is not bound/);
 		expect(() =>
 			buildConcernCatalog(
 				domain({ properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, x: { rel: LinkRelations.TAG.rel, iri: "vcstatus:x" } } }),
+				[],
 			),
 		).toThrow(/"vcstatus:" vocabulary is not bound/);
-		expect(() => buildConcernCatalog(domain({ edges: { e: { rel: LinkRelations.HAS_BODY.rel, range: "Thing", iri: "zzz:e" } } }))).toThrow(/"zzz:" vocabulary is not bound/);
+		expect(() => buildConcernCatalog(domain({ edges: { e: { rel: LinkRelations.HAS_BODY.rel, range: "Thing", iri: "zzz:e" } } }), [])).toThrow(/"zzz:" vocabulary is not bound/);
 	});
 
 	it("accepts an absolute IRI and a bare local name, since these don't name a vocabulary to bind", () => {
-		expect(() => buildConcernCatalog(domain({ type: "https://www.w3.org/ns/did#DIDDocument" }))).not.toThrow();
-		expect(() => buildConcernCatalog(domain({ subClassOf: "Thing" }))).not.toThrow();
+		expect(() => buildConcernCatalog(domain({ type: "https://www.w3.org/ns/did#DIDDocument" }), [])).not.toThrow();
+		expect(() => buildConcernCatalog(domain({ subClassOf: "Thing" }), [])).not.toThrow();
 	});
 });
 
@@ -339,30 +340,30 @@ describe("buildConcernCatalog field declarations", () => {
 		);
 
 	it("rejects a schema field that the topology doesn't name, and names the field and the change", () => {
-		expect(() => buildConcernCatalog(domain(ADDRESS, { properties: {} }))).toThrow(
+		expect(() => buildConcernCatalog(domain(ADDRESS, { properties: {} }), [])).toThrow(
 			`has schema fields that its topology doesn't name: ${ADDRESS}. Map each field to its relation in topology.properties or topology.edges, or remove it from the schema`,
 		);
 	});
 
 	it("rejects a field named as a prefix the served context binds, which its term would replace, and names the field", () => {
-		expect(() => buildConcernCatalog(domain("did", { properties: { did: LinkRelations.IDENTIFIER.rel } }))).toThrow(
+		expect(() => buildConcernCatalog(domain("did", { properties: { did: LinkRelations.IDENTIFIER.rel } }), [])).toThrow(
 			"names its fields did as prefixes the served context binds, so each field's term would replace its prefix's namespace. Rename each field",
 		);
 	});
 
 	it("accepts a schema field that an edge names", () => {
-		expect(() => buildConcernCatalog(domain(ADDRESS, { properties: {}, edges: { [ADDRESS]: { rel: LinkRelations.MENTIONS.rel, range: "Thing" } } }))).not.toThrow();
+		expect(() => buildConcernCatalog(domain(ADDRESS, { properties: {}, edges: { [ADDRESS]: { rel: LinkRelations.MENTIONS.rel, range: "Thing" } } }), [])).not.toThrow();
 	});
 
 	it("rejects a field mapped to tag where a relation is named for it, and names the relation", () => {
-		expect(() => buildConcernCatalog(domain(ADDRESS, { properties: { [ADDRESS]: LinkRelations.TAG.rel } }))).toThrow(
+		expect(() => buildConcernCatalog(domain(ADDRESS, { properties: { [ADDRESS]: LinkRelations.TAG.rel } }), [])).toThrow(
 			`maps property "${ADDRESS}" to "${LinkRelations.TAG.rel}", and the relation "${LinkRelations.URL.rel}" (${LinkRelations.URL.uri}) is named for it. Map "${ADDRESS}" to "${LinkRelations.URL.rel}"`,
 		);
-		expect(() => buildConcernCatalog(domain(ADDRESS, { properties: { [ADDRESS]: LinkRelations.URL.rel } }))).not.toThrow();
+		expect(() => buildConcernCatalog(domain(ADDRESS, { properties: { [ADDRESS]: LinkRelations.URL.rel } }), [])).not.toThrow();
 	});
 
 	it("finds the relation named for a field by the local name of the relation's IRI", () => {
-		expect(() => buildConcernCatalog(domain(KEY, { properties: { [KEY]: LinkRelations.TAG.rel } }))).toThrow(
+		expect(() => buildConcernCatalog(domain(KEY, { properties: { [KEY]: LinkRelations.TAG.rel } }), [])).toThrow(
 			`the relation "${LinkRelations.PUBLIC_KEY.rel}" (${LinkRelations.PUBLIC_KEY.uri}) is named for it`,
 		);
 	});
@@ -419,7 +420,7 @@ describe("a type's index declaration", () => {
 			],
 			resolveOrigin,
 		);
-	const concernOf = (index?: THypermediaTopology["index"], reply?: string) => itemAt(Object.values(buildConcernCatalog(posts(index, reply)).persisted), 0);
+	const concernOf = (index?: THypermediaTopology["index"], reply?: string) => itemAt(Object.values(buildConcernCatalog(posts(index, reply), []).persisted), 0);
 
 	it("threads by the type's reply edges that reach its records, and by the edges it declares in their place", () => {
 		expect(threadEdgesOf(concernOf()), "a reply edge to the type").toEqual(["inReplyTo"]);
@@ -483,6 +484,7 @@ describe("a type's tallies", () => {
 				],
 				resolveOrigin,
 			),
+			[],
 		).persisted;
 	const LIKES: TIncomingTally = {
 		id: "likes",

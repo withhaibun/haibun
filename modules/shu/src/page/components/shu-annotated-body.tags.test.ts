@@ -17,7 +17,8 @@ import { catalogOf, declareRegistry } from "../../test/catalog-fixture.js";
 import { installAuthority, installConduit } from "../root.js";
 import { authorityPort } from "../authority/controllers/page-authority-controller.js";
 import { provideRecord } from "../controllers/record-context.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
+import { SHU_TARGETS } from "../../domains/concern-targets.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 const EMAIL = "Email";
 const CONTENT = "Anyone up for hiking this weekend?";
@@ -101,7 +102,7 @@ describe("shu-annotated-body's taggings and calls on a passage", () => {
 	/** Waits for the cards the rail places a frame after the body mounts. */
 	const placed = () =>
 		vi.waitFor(() => {
-			const chips = body.querySelectorAll(`[data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATION_TAG}"]`);
+			const chips = body.querySelectorAll(targetSelector(SHU_TARGETS["annotation-tag"]));
 			if (chips.length === 0) throw new Error("the rail doesn't show a chip yet");
 			return [...chips];
 		});
@@ -110,7 +111,7 @@ describe("shu-annotated-body's taggings and calls on a passage", () => {
 		const chips = await placed();
 		expect(chips.map((chip) => chip.textContent?.replace(/\s+/g, " ").trim())).toEqual(["verified ✕"]);
 		const pressed = new Date().toISOString();
-		chips[0]?.querySelector<HTMLButtonElement>(`[data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATION_TAG_RECALL}"]`)?.click();
+		chips[0]?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["annotation-tag-recall"]))?.click();
 		await vi.waitFor(() => expect(followed).toHaveLength(1));
 		expect(followed[0]).toEqual({ method: WAYPOINT_ENSURE_METHOD, params: outcome(RECALL, { id: "t-1", at: expect.any(String) }) });
 		const { at } = WaypointCallSchema.parse(followed[0]?.params[WAYPOINT_OUTCOME_PARAM]).params;
@@ -118,7 +119,7 @@ describe("shu-annotated-body's taggings and calls on a passage", () => {
 	});
 
 	it("offers the record's call on a selected passage, and calls it with the passage and the concept the reader writes", async () => {
-		const content = body.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATED_CONTENT}"]`);
+		const content = body.querySelector(targetSelector(SHU_TARGETS["annotated-content"]));
 		const text = await vi.waitFor(() => {
 			const node = content?.firstChild?.firstChild;
 			if (!(node instanceof Text)) throw new Error("the body doesn't show its text yet");
@@ -131,11 +132,11 @@ describe("shu-annotated-body's taggings and calls on a passage", () => {
 		document.getSelection()?.addRange(range);
 		body.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
 		await body.updateComplete;
-		const offered = body.querySelector<HTMLButtonElement>(`[data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATION_PASSAGE_CALL}"]`);
+		const offered = body.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["annotation-passage-call"]));
 		expect(offered?.textContent?.trim()).toBe("＋ Tag the passage");
 		offered?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
 		await body.updateComplete;
-		const input = body.querySelector<HTMLInputElement>('[data-testid="annotation-compose-input"]');
+		const input = body.querySelector<HTMLInputElement>(targetSelector(SHU_TARGETS["annotation-compose-input"]));
 		expect(input?.placeholder).toBe("concept…");
 		if (input === null) throw new Error("the body doesn't offer the concept's input");
 		input.value = "trail";

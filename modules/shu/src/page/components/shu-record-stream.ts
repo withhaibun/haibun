@@ -10,12 +10,12 @@
  * Events dispatched (from its cards):
  *   row-click: { individualId, label, ctrlKey }
  */
+import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { html, css, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import { viewCollection, type THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
 import { INDEX_LAYOUT, type TIndexLayout } from "@haibun/core/lib/domains/resources.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
 import { shuBaseStyles } from "./styles.js";
@@ -208,8 +208,7 @@ export class ShuRecordStream extends ShuElement<typeof EmptyStateSchema> {
 		if (this.concern === undefined) return html``;
 		const threaded = this.layout === INDEX_LAYOUT.thread;
 		// A new renderRow on each render repaints the rows the column shows, as a selection changes; each card's model is held.
-		return html`<shu-virtual-column
-			data-testid=${SHU_TEST_IDS.QUERY.STREAM}
+		return html`<shu-virtual-column data-concern=${SHU_CONCERNS["query-stream"]}
 			.source=${threaded ? this.#threads : this.#source}
 			.renderRow=${(at: number, row: unknown) => this.#row(at, row)}
 		></shu-virtual-column>`;

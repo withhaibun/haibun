@@ -2,6 +2,7 @@
  * <shu-thread-column>: Displays a conversation thread for any individual type with inReplyTo edges.
  * Fetches thread via getRelated RPC, renders flat (chronological) or tree (indented reply structure).
  */
+import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { RecordsSchema } from "@haibun/core/lib/domains/json-text.js";
 import { html, css, unsafeCSS, type PropertyValues, type TemplateResult } from "lit";
 import * as z from "zod";
@@ -17,7 +18,6 @@ import { anIndividual, type TContextPattern } from "@haibun/core/lib/conversatio
 import { ellipsize } from "@haibun/core/lib/domains/util.js";
 import { getFieldRel, getValidTimeField, threadEdgesOfType } from "../controllers/catalog-controller.js";
 import { fieldRef, recordRef, typeRef } from "./shu-ref.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { graphPresenterTag, mountGraphPresenter, presenterIn } from "../controllers/presenter-controller.js";
 import { persistingUnder, provideGraphScope } from "../graph/controllers/graph-scope.js";
 import type { TGraphPresenter, TPresenterNodeClick } from "../ports.js";
@@ -226,9 +226,9 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 	/** The record the thread was read from, or for items the column was given, their type, which doesn't have a reply. */
 	private unrepliedTpl(): TemplateResult {
 		const { label, individualId } = this.state;
-		const testId = SHU_TEST_IDS.THREAD.UNREPLIED;
-		if (individualId) return emptyState({ message: "It doesn't have a reply:", next: recordRef({ persistedAs: label, id: individualId }), testId });
-		return emptyState({ message: "These items don't have a reply:", next: typeRef(label), testId });
+		const concern = pageConcern("thread-unreplied");
+		if (individualId) return emptyState({ message: "It doesn't have a reply:", next: recordRef({ persistedAs: label, id: individualId }), concern });
+		return emptyState({ message: "These items don't have a reply:", next: typeRef(label), concern });
 	}
 
 	private threadTemplate(): TemplateResult {
@@ -309,8 +309,8 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 		const hasKnownContent = !!(sender || date || preview);
 		const extraFields = Object.entries(v).filter(([k, val]) => !isProjectionKey(k) && !shown.has(k) && val !== undefined && val !== null && val !== "");
 		return html`<div class=${`thread-card${isCurrent ? " current" : ""}`} data-id=${id} data-label=${label} tabindex="-1" @click=${this.onCardClick(id, label)} @keydown=${this.onCardKey(id, label)}>
-			${label ? html`<span class="type-badge">${typeRef(label, SHU_TEST_IDS.THREAD.ITEM_TYPE)}</span>` : ""}
-			${hasKnownContent ? html`<div class="meta"><span class="sender">${senderField && sender ? fieldRef(label, senderField, sender, SHU_TEST_IDS.THREAD.SENDER) : isNoteType(label) ? label : ""}</span><span>${date}</span>${edited ? html`<span class="edited" data-testid=${SHU_TEST_IDS.THREAD.EDITED} title=${edited}>edited ${edited}</span>` : ""}</div>` : ""}
+			${label ? html`<span class="type-badge">${typeRef(label, pageConcern("thread-item-type"))}</span>` : ""}
+			${hasKnownContent ? html`<div class="meta"><span class="sender">${senderField && sender ? fieldRef(label, senderField, sender, pageConcern("thread-sender")) : isNoteType(label) ? label : ""}</span><span>${date}</span>${edited ? html`<span class="edited" data-concern=${SHU_CONCERNS["thread-edited"]} title=${edited}>edited ${edited}</span>` : ""}</div>` : ""}
 			<div class="subject">${title}</div>
 			${preview ? html`<div class="preview">${ellipsize(preview, 120)}</div>` : ""}
 			${

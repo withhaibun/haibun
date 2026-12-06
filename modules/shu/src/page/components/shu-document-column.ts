@@ -8,6 +8,7 @@
  * dimming, click-to-scrub, jump-to-row from another view, and failed-step glyphs on the rail all operate on the rows.
  * Product views are embedded inside their row (once per element, so the virtualizer recycling a row does not re-open it).
  */
+import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { html, css, unsafeCSS, type TemplateResult } from "lit";
 import { ARTIFACT_SANDBOX } from "@haibun/core/lib/domains/run-artifact.js";
 import * as z from "zod";
@@ -16,7 +17,6 @@ import { sanitizedHtml } from "../derivations/sanitized-html.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "./shu-element.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG, TIME_SYNC_CLASS } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { shuBaseStyles, SHU_METADATA_CSS } from "./styles.js";
 import { carriedArtifacts, generateDocumentMarkdown, stepAncestors, stepShowing } from "@haibun/core/lib/domains/document-content.js";
 import "./shu-artifact-frame.js";
@@ -60,7 +60,8 @@ const SANITIZE_OPTS = {
 		"data-time",
 		"data-raw-time",
 		"data-heading",
-		"data-testid",
+		"data-concern",
+		"data-concern-key",
 		"data-action",
 		"data-has-artifacts",
 		"data-ids",
@@ -436,7 +437,7 @@ export class ShuDocumentColumn extends ShuElement<typeof DocumentColumnSchema> {
 							message: "Actuality doesn't hold an event at this level.",
 							next: actualityStepsNext(),
 						})
-					: html`<shu-virtual-column data-testid=${SHU_TEST_IDS.DOCUMENT.ROOT} .cursor=${this.#cursorMark} .source=${this.#source} .renderRow=${(i: number, r: unknown) => this.#renderRow(i, r)} ?follow=${true}></shu-virtual-column>`
+					: html`<shu-virtual-column data-concern=${SHU_CONCERNS["document-view"]} .cursor=${this.#cursorMark} .source=${this.#source} .renderRow=${(i: number, r: unknown) => this.#renderRow(i, r)} ?follow=${true}></shu-virtual-column>`
 			}
 		`;
 	}
@@ -452,7 +453,7 @@ export class ShuDocumentColumn extends ShuElement<typeof DocumentColumnSchema> {
 		const t = rowTimeClass(ts, i, this.#timeline.cursor, this.#currentIdx);
 		const cls = `doc-block ${MOMENT_CLASS}${t === "future" ? ` ${TIME_SYNC_CLASS.FUTURE}` : t === "current" ? ` ${TIME_SYNC_CLASS.CURRENT}` : ""}`;
 		const rawTime = ts - this.#first;
-		return html`<div class=${cls} data-id=${id} data-testid=${SHU_TEST_IDS.TIME_CURSOR.MOMENT} tabindex="-1" @click=${(e: Event) => this.onBlockClick(e, rawTime)} @keydown=${(e: KeyboardEvent) => this.#onMomentKey(e, rawTime)}>
+		return html`<div class=${cls} data-id=${id} data-concern=${SHU_CONCERNS["moment"]} tabindex="-1" @click=${(e: Event) => this.onBlockClick(e, rawTime)} @keydown=${(e: KeyboardEvent) => this.#onMomentKey(e, rawTime)}>
 			${safeHTML(joinedHtml(r.blocks.map((b) => b.html)))}
 		</div>`;
 	};

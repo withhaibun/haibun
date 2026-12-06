@@ -5,6 +5,7 @@
  * activity history renders the transcript from them into this element's transcript slot. This element doesn't hold either, so
  * the bar removes it when it closes and the conversation continues.
  */
+import { pageConcern, SHU_CONCERNS } from "../../../domains/concern-targets.js";
 import { fieldLabel } from "../../../domains/aria.js";
 import { labelledAs } from "../../components/accessible-attributes.js";
 import { TurnEnvelopeSchema } from "@haibun/core/lib/conversation/domains/conversation.js";
@@ -67,7 +68,6 @@ import { pageMay } from "../../controllers/authority-controller.js";
 import { harvestChatViewLd } from "./context-harvest.js";
 import { RUN_OR_ALLOW_LABEL, runRefusedLabel, SHU_TAG } from "../../../domains/elements.js";
 import { openAuthority } from "../../controllers/remedy-controller.js";
-import { SHU_TEST_IDS } from "../../../domains/test-ids.js";
 import { ViewDrawerController } from "../../controllers/view-drawer-controller.js";
 import { defineElement } from "../../controllers/element-controller.js";
 import { actionRef, recordRef, stepRef } from "../../components/shu-ref.js";
@@ -220,16 +220,12 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	static persistFields = ["model", "toolLimit"] as const;
 
 	readonly #settings = new ViewDrawerController(this, {
-		testId: () => this.settingsTestId(),
+		concern: pageConcern("question-settings"),
 		title: "Question settings",
 		shown: () => this.showControls,
 		setShown: (showControls) => this.setState({ showControls }),
 		content: () => this.settingsTemplate(this.#conversation.state),
 	});
-
-	private settingsTestId(): string {
-		return `${this.testIdPrefix}${SHU_TEST_IDS.ASK.SETTINGS}`;
-	}
 
 	/** The targets the reader may choose, of each conversation target type. A question asked while it reads waits on that read
 	 *  rather than making another, and a read that fails is left for the next question to make again. */
@@ -263,17 +259,10 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		(conversation) => [conversation.status, conversation.session, conversation.asked?.status, conversation.asked?.refused.length],
 	);
 
-	static observedHtmlAttributes = ["testid-prefix"];
-
 	/** The input's placeholder, which names the embedded page's view where the page embeds one. */
 	private inputPlaceholder(): string {
 		const view = embeddedPageView.get();
 		return `Ask about ${view === null ? "this" : view.name}...`;
-	}
-
-	private get testIdPrefix(): string {
-		const prefix = this.getAttribute("testid-prefix");
-		return prefix === null ? "" : prefix;
 	}
 
 	constructor() {
@@ -418,7 +407,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		const catalog = this.#catalog.page;
 		const without = (catalog === undefined ? [] : catalog.providersWithout).flatMap(({ type, providers }) => providers.map((provider) => ({ type, provider })));
 		if (without.length === 0) return nothing;
-		return html`<span class="providers-without" data-testid=${`${this.testIdPrefix}providers-without`}>${without.map(
+		return html`<span class="providers-without" data-concern=${SHU_CONCERNS["providers-without"]}>${without.map(
 			({ type, provider }) =>
 				html`<span>${recordRef({ persistedAs: type, id: provider.id })}: ${provider.answered ? "didn't list a model" : provider.why === undefined ? "did not respond to discovery" : `did not respond to discovery: ${provider.why}`}</span>`,
 		)}</span>`;
@@ -463,11 +452,11 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 				<slot name="mode-toggle"></slot>
 				${this.#settings.inPane || !this.columnActive ? nothing : iconToggle(this.#settings.settingsToggle)}
 				${this.forkingTemplate()}
-				<textarea class="chat-input" placeholder=${this.inputPlaceholder()} data-testid=${`${this.testIdPrefix}chat-input`} rows="1" autofocus @input=${this.onChatInput} @keydown=${this.onChatKeydown}></textarea>
+				<textarea class="chat-input" placeholder=${this.inputPlaceholder()} data-concern=${SHU_CONCERNS["chat-input"]} rows="1" autofocus @input=${this.onChatInput} @keydown=${this.onChatKeydown}></textarea>
 				${this.attachTemplate()}
 				${safeHTML(customElementsHtml(uiExtensionTags))}
-				<button type="button" class="send-btn" data-testid=${`${this.testIdPrefix}chat-submit`} style=${running ? "display:none" : ""} @click=${this.submitChat}>Send</button>
-				<button type="button" class="stop-btn" data-testid=${`${this.testIdPrefix}chat-stop`} style=${running ? "" : "display:none"} @click=${this.onStop}>Stop</button>
+				<button type="button" class="send-btn" data-concern=${SHU_CONCERNS["chat-submit"]} style=${running ? "display:none" : ""} @click=${this.submitChat}>Send</button>
+				<button type="button" class="stop-btn" style=${running ? "" : "display:none"} @click=${this.onStop}>Stop</button>
 				${refusal ? html`<span class="refusal">${this.#refused.holds(refusal)}</span>` : nothing}
 			</div>
 		`;
@@ -477,19 +466,18 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	/** The line beside the draft that states a question from the history is being edited, with the control that cancels the edit. */
 	private forkingTemplate(): TemplateResult | typeof nothing {
 		if (this.#forking === null) return nothing;
-		return html`<span class="forking" role="status" data-testid=${`${this.testIdPrefix}chat-forking`}
+		return html`<span class="forking" role="status" data-concern=${SHU_CONCERNS["chat-forking"]}
 			>Editing an earlier question: Send starts a branch where it replied. <button type="button" @click=${this.onCancelFork}>Cancel</button></span
 		>`;
 	}
 
-	// U-DECISION: the native file input is hidden behind an attach icon after the draft, which opens it; the input keeps its test id,
+	// U-DECISION: the native file input is hidden behind an attach icon after the draft, which opens it; the input keeps its page target,
 	// so a feature sets its files as a reader choosing them does.
 	/** The attach icon and the file input it opens, where the conversation holds the step that keeps a question's file. */
 	private attachTemplate(): TemplateResult | typeof nothing {
 		if (chosenConversation()?.steps.file === undefined) return nothing;
-		const prefix = this.testIdPrefix;
-		return html`${iconToggle({ id: `${prefix}ask-attach`, glyph: ATTACH_GLYPH, title: ATTACH_TITLE, press: this.onAttach })}<input
-				type="file" multiple hidden data-testid=${`${prefix}ask-file`} @change=${this.onFilesChosen} />`;
+		return html`${iconToggle({ concern: pageConcern("ask-attach"), glyph: ATTACH_GLYPH, title: ATTACH_TITLE, press: this.onAttach })}<input
+				type="file" multiple hidden data-concern=${SHU_CONCERNS["ask-file"]} @change=${this.onFilesChosen} />`;
 	}
 
 	/** Opens the file input, as the attach icon's press. */
@@ -501,16 +489,15 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	private filesTemplate(): TemplateResult | typeof nothing {
 		const files = this.#files;
 		if (files.length === 0) return nothing;
-		const prefix = this.testIdPrefix;
 		const named = `${files.length} ${files.length === 1 ? "file" : "files"}: ${files.map((file) => file.name).join(", ")}`;
 		const each = html`<ul>
 			${files.map(
 				(file) =>
-					html`<li><span data-testid=${`${prefix}ask-file-shown`}>${file.shown ? html`<img src=${file.shown} alt=${file.name} />` : file.name}</span>
+					html`<li><span data-concern=${SHU_CONCERNS["ask-file-shown"]}>${file.shown ? html`<img src=${file.shown} alt=${file.name} />` : file.name}</span>
 						<button type="button" ${labelledAs(`Remove ${file.name}`)} @click=${() => this.removeFile(file)}>Remove</button></li>`,
 			)}
 		</ul>`;
-		return html`<div class="ask-files">${disclosure(`${prefix}ask-files`, named, each, this.#filesOpen, { onToggle: this.onFilesToggle })}</div>`;
+		return html`<div class="ask-files">${disclosure(named, each, this.#filesOpen, { onToggle: this.onFilesToggle })}</div>`;
 	}
 
 	/** Holds whether the files' disclosure is open, which a render keeps. */
@@ -524,7 +511,6 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	/** Each call the last turn was refused, as one line, with the controls that run it and allow its action behind a disclosure. */
 	private refusedCallsTemplate(asked: TAskedTurn | null): TemplateResult | typeof nothing {
 		if (asked === null || asked.refused.length === 0) return nothing;
-		const prefix = this.testIdPrefix;
 		const ended = !inFlight(asked.status);
 		const allowed = turnAllowance.get();
 		return html`<ul class="turn-authority">
@@ -534,14 +520,14 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 				const ran = key === undefined ? undefined : this.#ran.get(key);
 				const runs = ended && pageMay(action) && key !== undefined && ran === undefined;
 				const allows = ended && pageMay(action) && !allowed.includes(action);
-				const controls = html`<code data-testid=${`${prefix}turn-refused-args`}>${JSON.stringify(args)}</code>
-					${runs ? html`<button type="button" data-testid=${`${prefix}turn-run`} value=${key} aria-label=${runRefusedLabel(step)} @click=${this.onRun}>Run it with this key</button>` : nothing}
-					${allows ? html`<button type="button" data-testid=${`${prefix}turn-allow`} value=${action} @click=${this.onAllow}>Allow ${action} for these turns</button>` : nothing}
+				const controls = html`<code>${JSON.stringify(args)}</code>
+					${runs ? html`<button type="button" data-concern=${SHU_CONCERNS["turn-run"]} value=${key} aria-label=${runRefusedLabel(step)} @click=${this.onRun}>Run it with this key</button>` : nothing}
+					${allows ? html`<button type="button" data-concern=${SHU_CONCERNS["turn-allow"]} value=${action} @click=${this.onAllow}>Allow ${action} for these turns</button>` : nothing}
 					${this.thisKeyTemplate()}`;
 				return html`<li>
 					${stepRef(step)} was refused: the turn didn't hold ${actionRef(action)}.
-					${ran === undefined || "running" in ran ? nothing : "record" in ran ? html`<span data-testid=${`${prefix}turn-ran`}>Ran as ${recordRef(ran.record)}; the next question carries it.</span>` : html`<span data-testid=${`${prefix}turn-run-failed`}>Running it failed: ${ran.failed}</span>`}
-					${disclosure(`${prefix}turn-refused`, RUN_OR_ALLOW_LABEL, controls, false)}
+					${ran === undefined || "running" in ran ? nothing : "record" in ran ? html`<span data-concern=${SHU_CONCERNS["turn-ran"]}>Ran as ${recordRef(ran.record)}; the next question carries it.</span>` : html`<span>Running it failed: ${ran.failed}</span>`}
+					${disclosure(RUN_OR_ALLOW_LABEL, controls, false)}
 				</li>`;
 			})}
 		</ul>`;
@@ -559,15 +545,14 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	private authorityTemplate(asked: TAskedTurn | null): TemplateResult {
 		const allowed = turnAllowance.get();
 		const delegated = asked === null ? [] : asked.delegated;
-		const prefix = this.testIdPrefix;
 		return html`<shu-field label=${AUTHORITY_LABEL}>
 			<div class="authority">
-				${delegated.length > 0 ? html`<p data-testid=${`${prefix}turn-held`}>The last turn held ${delegated.map((action, i) => html`${i ? ", " : ""}${actionRef(action)}`)}.</p>` : nothing}
+				${delegated.length > 0 ? html`<p data-concern=${SHU_CONCERNS["turn-held"]}>The last turn held ${delegated.map((action, i) => html`${i ? ", " : ""}${actionRef(action)}`)}.</p>` : nothing}
 				${
 					allowed.length > 0
 						? html`<p>These turns are also given:</p>
 							<ul>
-								${allowed.map((action) => html`<li>${actionRef(action)} <button type="button" data-testid=${`${prefix}turn-withdraw`} value=${action} @click=${this.onWithdraw}>Withdraw</button></li>`)}
+								${allowed.map((action) => html`<li>${actionRef(action)} <button type="button" value=${action} @click=${this.onWithdraw}>Withdraw</button></li>`)}
 							</ul>`
 						: delegated.length === 0
 							? html`<p>These turns hold the actions that <button type="button" @click=${openAuthority}>this key</button> delegates to them.</p>`
@@ -621,18 +606,18 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	private settingsTemplate(conversation: TConversationState): TemplateResult {
 		return html`
 			<shu-field label=${SESSION_LABEL}>
-				<shu-combobox class="session-select" testid=${`${this.testIdPrefix}session-select`} label=${SESSION_LABEL} placeholder="session..." .options=${this.sessionOptions()} .value=${conversation.session === null ? NEW_CONVERSATION.value : conversation.session} @combo-change=${this.onSessionChange}></shu-combobox>
+				<shu-combobox class="session-select" concern=${SHU_CONCERNS["session-select"]} label=${SESSION_LABEL} placeholder="session..." .options=${this.sessionOptions()} .value=${conversation.session === null ? NEW_CONVERSATION.value : conversation.session} @combo-change=${this.onSessionChange}></shu-combobox>
 			</shu-field>
 				${
 					this.#models.length > 0
-						? html`<shu-field label=${MODEL_LABEL}><shu-combobox class="model-select" testid=${`${this.testIdPrefix}model-select`} label=${MODEL_LABEL} placeholder="model..." .options=${this.#models.map((m) => ({ value: m.id, label: m.displayName || m.id }))} .value=${this.offeredModel()} @combo-change=${this.onModelChange}></shu-combobox></shu-field>`
+						? html`<shu-field label=${MODEL_LABEL}><shu-combobox class="model-select" concern=${SHU_CONCERNS["model-select"]} label=${MODEL_LABEL} placeholder="model..." .options=${this.#models.map((m) => ({ value: m.id, label: m.displayName || m.id }))} .value=${this.offeredModel()} @combo-change=${this.onModelChange}></shu-combobox></shu-field>`
 						: this.#catalog.completed
-							? html`<span data-testid=${`${this.testIdPrefix}no-models`}>Actuality doesn't hold a model.</span>`
+							? html`<span data-concern=${SHU_CONCERNS["no-models"]}>Actuality doesn't hold a model.</span>`
 							: nothing
 				}
 				${this.providersWithoutTemplate()}
 				<shu-field label=${TOOL_CALLS_LABEL} title="The most rounds of tool calls a turn makes. A round is one reply from the model with the calls it requests. A turn that uses every round without a response fails, and 0 doesn't offer the model a tool.">
-					<input class="tool-limit" type="number" aria-label=${TOOL_CALLS_LABEL} min=${TOOL_LIMIT_MIN} max=${TOOL_LIMIT_MAX} step="1" .value=${String(this.state.toolLimit)} data-testid=${`${this.testIdPrefix}tool-limit`} @change=${this.onToolLimitChange}>
+					<input class="tool-limit" type="number" aria-label=${TOOL_CALLS_LABEL} min=${TOOL_LIMIT_MIN} max=${TOOL_LIMIT_MAX} step="1" .value=${String(this.state.toolLimit)} data-concern=${SHU_CONCERNS["tool-limit"]} @change=${this.onToolLimitChange}>
 				</shu-field>
 				${this.authorityTemplate(conversation.asked)}
 		`;

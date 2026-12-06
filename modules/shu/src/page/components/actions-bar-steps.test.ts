@@ -58,7 +58,7 @@ async function aStepsPage(selectedLabel = "") {
 	// The history places an entry and keeps the newest in view through one method, as the element states it.
 	const history = Object.assign(held, { keepNewestInView: vi.fn(), append: vi.fn((entry: HTMLElement) => held.appendChild(entry)) }) as THistory;
 	host.append(history);
-	const steps = new ActionsBarSteps(host, { testIdPrefix: () => "app-", selectedLabel: () => selectedLabel, history: history as never });
+	const steps = new ActionsBarSteps(host, { selectedLabel: () => selectedLabel, history: history as never });
 	host.connect();
 	await steps.load();
 	return { host, history, steps };

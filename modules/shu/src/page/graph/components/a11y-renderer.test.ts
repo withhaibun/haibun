@@ -9,7 +9,8 @@ import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { A11yRenderer, holdRecordSteps, type TA11yRendererDeps, type TReadingMarks } from "./a11y-renderer.js";
 import { READ_STATE } from "../domains/views.js";
 import type { FGLink, FGNode } from "../domains/graph-types.js";
-import { graphEdgeTestId, SHU_TEST_IDS, graphNodeTestId } from "../../../domains/test-ids.js";
+import { graphEdgeKey, SHU_TARGETS } from "../../../domains/concern-targets.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 const nodes: FGNode[] = [
 	{ id: "c1", name: "a note", type: "Note", z: 36 },
@@ -55,7 +56,7 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 		const { renderer, region } = harness({ bars: () => bars });
 		renderer.draw({ nodes: dated, links: [{ source: "c1", target: "p1", predicate: "attributedTo" }] });
 		expect(
-			[...region.querySelectorAll(`[data-testid="${SHU_TEST_IDS.POLYMORPHIC_VIEW.A11Y_LANES}"] li`)].map((li) => li.textContent),
+			[...region.querySelectorAll(`${targetSelector(SHU_TARGETS["polymorphic-a11y-lanes"])} li`)].map((li) => li.textContent),
 			"each lifeline the picture draws, a lifeline that a line doesn't stand on too",
 		).toEqual(["the agent", "the registry"]);
 		const lists = region.querySelectorAll("ol");
@@ -93,7 +94,7 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 		const many: FGNode[] = Array.from({ length: 460 }, (_, at) => ({ id: `n${at}`, name: `record ${at}`, type: "SeqPath", __created: at }));
 		const { renderer, region } = harness();
 		renderer.draw({ nodes: many, links: [] });
-		const readOn = () => region.querySelector<HTMLButtonElement>(`[data-testid="${SHU_TEST_IDS.POLYMORPHIC_VIEW.A11Y_READ_ON}"]`);
+		const readOn = () => region.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["polymorphic-a11y-read-on"]));
 		expect(region.querySelectorAll("ol > li").length, "two hundred lines, and the way on").toBe(201);
 		expect(readOn()?.textContent, "which states how much further it goes").toBe("read on: 260 more, in the same order");
 		expect(region.querySelector("ol")?.getAttribute("aria-label"), "and the list states where it has got to").toContain("200 of 460 so far");
@@ -119,17 +120,17 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 			acting.every((b) => b.hasAttribute("data-node-id")),
 			"and each states which node it opens",
 		).toBe(true);
-		expect(region.querySelector("[data-testid='polymorphic-a11y-copy']"), "the region doesn't offer another control to press: the text is copied by selecting it").toBeNull();
+		expect(region.querySelector('button[aria-label*="copy" i]'), "the region doesn't offer another control to press: the text is copied by selecting it").toBeNull();
 	});
 
-	it("gives each node's own entry its test id once, though an edge from another node's line leads to it too", () => {
+	it("gives each node's own entry its page target once, though an edge from another node's line leads to it too", () => {
 		const { renderer, region } = harness();
 		renderer.draw({ nodes, links });
-		const byTestId = (id: string) => region.querySelectorAll(`[data-testid="${id}"]`);
+		const byTarget = (target: string) => region.querySelectorAll(targetSelector(target));
 		expect(region.querySelectorAll("[data-node-id='p1']").length, "the agent is reached from the note's line as well as its own").toBeGreaterThan(1);
-		const holders = nodes.map(({ id }) => byTestId(graphNodeTestId(id)).length);
-		expect(holders, "one entry for each node holds its test id").toEqual(nodes.map(() => 1));
-		expect(byTestId(SHU_TEST_IDS.POLYMORPHIC_VIEW.NODE_LINE).length, "and each node's line carries the line's test id").toBe(nodes.length);
+		const holders = nodes.map(({ id }) => byTarget(SHU_TARGETS["graph-node"](id)).length);
+		expect(holders, "one entry for each node holds its page target").toEqual(nodes.map(() => 1));
+		expect(byTarget(SHU_TARGETS["graph-node-line"]).length, "and each node's line carries the line's page target").toBe(nodes.length);
 	});
 
 	it("activating an entry opens the node and focusing one highlights it: the pointer's own paths", () => {
@@ -145,12 +146,12 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 	it("chooses an edge separately from following its target, and keeps that choice through a redraw", () => {
 		const { renderer, region, onEdgeActivate } = harness();
 		renderer.draw({ nodes, links });
-		const id = graphEdgeTestId("c1", "attributedTo", "p1");
-		const edge = region.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`);
+		const id = SHU_TARGETS["polymorphic-edge"](graphEdgeKey("c1", "attributedTo", "p1"));
+		const edge = region.querySelector<HTMLButtonElement>(targetSelector(id));
 		expect(edge?.getAttribute("aria-label")).toBe("read edge attributedTo from c1 to p1");
 		edge?.focus();
 		renderer.draw({ nodes, links });
-		const redrawn = region.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`);
+		const redrawn = region.querySelector<HTMLButtonElement>(targetSelector(id));
 		expect(document.activeElement).toBe(redrawn);
 		redrawn?.click();
 		expect(onEdgeActivate).toHaveBeenCalledWith("c1", "attributedTo", "p1");
@@ -263,7 +264,7 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 		let groups = ["Note", "Principal"];
 		const { renderer, region } = harness({ groups: () => groups });
 		renderer.draw({ nodes, links });
-		const titles = () => [...region.querySelectorAll(`[data-testid="${SHU_TEST_IDS.POLYMORPHIC_VIEW.A11Y_GROUPS}"] li`)].map((li) => li.textContent);
+		const titles = () => [...region.querySelectorAll(`${targetSelector(SHU_TARGETS["polymorphic-a11y-groups"])} li`)].map((li) => li.textContent);
 		expect(titles()).toEqual(groups);
 		groups = [];
 		renderer.draw({ nodes, links });

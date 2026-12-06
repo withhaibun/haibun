@@ -238,26 +238,30 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 	};
 
 	options = {
-		MAX_RUNS: { desc: `maximum test runs started until beginAsk resets the count (default ${RUNNER_DEFAULTS.maxRuns})`, parse: (input: string) => intOrError(input) },
+		MAX_RUNS: { desc: "maximum test runs started until beginAsk resets the count", default: String(RUNNER_DEFAULTS.maxRuns), parse: (input: string) => intOrError(input) },
 		RUN_FROM: {
 			desc: "working directory of a test run, where it differs from the base. Set it to the parent of a base whose config names steppers by paths relative to that parent. The base's own command line starts in that parent too",
 			parse: (input: string) => ({ result: input }),
 		},
 		RUN_STANDS: {
-			desc: "leave a test run standing when its features finish, holding its port for askTestRun (default off). RUN_PORT sets a test run's port whether or not it stands, so RUN_PORT moves a test run off a busy port without leaving it standing",
+			desc: "leave a test run standing when its features finish, holding its port for askTestRun. RUN_PORT sets a test run's port whether or not it stands, so RUN_PORT moves a test run off a busy port without leaving it standing",
+			default: "false",
 			parse: (input: string) => boolOrError(input),
 		},
 		MAX_STANDING: {
-			desc: `maximum number of test runs standing at once for askTestRun (default ${RUNNER_DEFAULTS.maxStanding}). A standing test run holds its port until it is stopped, so a session that starts test runs without stopping them is refused at this limit instead of holding more ports`,
+			default: String(RUNNER_DEFAULTS.maxStanding),
+			desc: `maximum number of test runs standing at once for askTestRun. A standing test run holds its port until it is stopped, so a session that starts test runs without stopping them is refused at this limit instead of holding more ports`,
 			parse: (input: string) => intOrError(input),
 		},
 		RUN_HOST_ID: {
-			desc: `host id a standing test run takes. Its steps register here under that host and are called with \`on host {id}, <step>\` (default ${RUNNER_DEFAULTS.hostId})`,
+			desc: "host id a standing test run takes. Its steps register here under that host and are called with `on host {id}, <step>`",
+			default: String(RUNNER_DEFAULTS.hostId),
 			parse: (input: string) => intOrError(input),
 		},
 		RUN_PORT: {
 			port: {},
-			desc: "port a test run's own web server binds, so the test run doesn't bind the same default port as another process. The default is zero, which binds the ports the test run's features declare. A suite that asserts a default port requires zero",
+			desc: "port a test run's own web server binds, so the test run doesn't bind the same default port as another process. Zero binds the ports the test run's features declare. A suite that asserts a default port requires zero",
+			default: String(RUNNER_DEFAULTS.port),
 			parse: (input: string) => intOrError(input),
 		},
 	};
@@ -462,10 +466,10 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 	private async askedToRun(where: string, filter: string) {
 		if (this.inFlight)
 			return actionNotOK(`a test run is already in flight: "${this.inFlight.filter}" (${this.inFlight.id}); read it or wait for it to end before starting another`);
-		const standingCap = this.cap("MAX_STANDING", RUNNER_DEFAULTS.maxStanding);
+		const standingCap = this.cap("MAX_STANDING");
 		if (this.runStands() && this.standing.size >= standingCap)
 			return actionNotOK(`${this.standing.size} standing test runs reach MAX_STANDING: stop one of ${[...this.standing.keys()].join(", ")} before starting another`);
-		if (this.runsThisAsk.length >= this.cap("MAX_RUNS", RUNNER_DEFAULTS.maxRuns))
+		if (this.runsThisAsk.length >= this.cap("MAX_RUNS"))
 			return actionNotOK(`the MAX_RUNS limit is reached after ${this.runsThisAsk.length} test runs; report the findings instead of starting another test run`);
 		// The supervisor refuses a test run of features that already ran against their present state. The supervisor
 		// holds the outcome record, so a change since that test run is read from the features' dependencies, not held here.
@@ -516,11 +520,10 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 		return { ok: true, products: parsed.data as z.infer<S> };
 	}
 
-	/** Returns the option's value from the environment, or its documented default. This function throws on an invalid value, so
-	 *  a misconfigured limit doesn't leave the agent unbounded. `zeroMeans` states what zero means where the option takes it. */
-	private cap(option: "MAX_RUNS" | "MAX_STANDING" | "RUN_PORT" | "RUN_HOST_ID", fallback: number, zeroMeans?: string): number {
+	/** Returns the option's value, which its declaration's `default` states where the environment doesn't. This function throws on an
+	 *  invalid value, so a misconfigured limit doesn't leave the agent unbounded. `zeroMeans` states what zero means where the option takes it. */
+	private cap(option: "MAX_RUNS" | "MAX_STANDING" | "RUN_PORT" | "RUN_HOST_ID", zeroMeans?: string): number {
 		const configured = getStepperOption(this, option, this.getWorld().moduleOptions);
-		if (configured === undefined) return fallback;
 		const parsed = Number(configured);
 		const floor = zeroMeans ? 0 : 1;
 		if (!Number.isInteger(parsed) || parsed < floor)
@@ -530,8 +533,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 
 	/** Whether a test run started now stands after its features finish. */
 	private runStands(): boolean {
-		const configured = getStepperOption(this, "RUN_STANDS", this.getWorld().moduleOptions);
-		return configured === undefined ? false : Boolean(boolOrError(String(configured)).result);
+		return boolOrError(getStepperOption(this, "RUN_STANDS", this.getWorld().moduleOptions)).result === true;
 	}
 
 	/** Writes the agent's Principal once per store, so each finding it writes is attributed to a record. */
@@ -551,14 +553,14 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 	 *  so the record of the test run's actuality names who started it. */
 	private async startRun(where: string, filter: string): Promise<{ ok: true; started: z.infer<typeof runStartedSchema> } | TNotCalled> {
 		await this.ensureAgentPrincipal();
-		const port = this.cap("RUN_PORT", RUNNER_DEFAULTS.port, "the ports the test run's features declare");
+		const port = this.cap("RUN_PORT", "the ports the test run's features declare");
 		const stands = this.runStands();
 		if (stands && port === 0) return { ok: false, why: "a standing test run requires a port: set RUN_PORT, or turn RUN_STANDS off" };
 		const id = runId(filter, new Date().toISOString());
-		const from = (getStepperOption(this, "RUN_FROM", this.getWorld().moduleOptions) as string | undefined) ?? where;
+		const from = getStepperOption(this, "RUN_FROM", this.getWorld().moduleOptions) ?? where;
 		// A standing test run takes a host id, and later calls address it by that id. A test run that ends with its features
 		// doesn't take one.
-		const hostId = stands ? this.cap("RUN_HOST_ID", RUNNER_DEFAULTS.hostId) : 0;
+		const hostId = stands ? this.cap("RUN_HOST_ID") : 0;
 		const start = () => this.callSupervisor(runStartedSchema, SUPERVISOR.start, { where, filter, from, port, run: id, hostId });
 		const started = inCall()?.principal === undefined ? await runAttributedTo(TEST_RUNNER_AUTHOR, start) : await start();
 		if (started.ok === false) return started;

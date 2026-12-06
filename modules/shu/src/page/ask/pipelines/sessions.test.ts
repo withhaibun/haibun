@@ -144,6 +144,7 @@ const CHANGED_BY_REPLY = buildConcernCatalog(
 		],
 		resolveOrigin,
 	),
+	[],
 );
 
 describe("the page follows the writes of the types its conversation's link names as changing its sessions", () => {

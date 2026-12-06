@@ -3,7 +3,10 @@
  * the text it matches with how it matches it. A feature writes a target as text (`last of checkbox named exactly Note`); a locator
  * reads this typed target, so each qualifier is read in one place.
  */
+import { writtenTargetOf } from "@haibun/core/lib/domains/domain-definition.js";
+import type { TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import {
+	CONCERN_METHOD,
 	DOMAIN_PAGE_ROLE,
 	DOMAIN_PAGE_TEXT,
 	locateRow,
@@ -26,8 +29,11 @@ export type TTargetMatch = { text: string; by: TMatchBy };
 /** The element a target picks among those its value finds, the nth counted from 0. */
 export type TTargetPosition = { at: "first" } | { at: "last" } | { at: "nth"; index: number };
 
-/** What a target finds: elements of a role, by the name it matches where it states one, or elements by the text it matches. */
-export type TTargetFinds = { role: string; name?: TTargetMatch } | { match: TTargetMatch };
+/** What a target finds: elements of a role, by the name it matches where it states one, elements by the text it matches, or the
+ *  elements of a concern, by the key it matches where the concern is a keyed page target. */
+export type TTargetFinds = { role: string; name?: TTargetMatch } | { match: TTargetMatch } | { concern: string; key?: TTargetMatch };
+/** The page targets the concern catalog declares, by each target's concern. */
+export type TPageTargets = TConcernCatalog["targets"];
 
 /** A page target as its value states it: what it finds, and the one it picks where it states a position. */
 export type TPageTarget = { finds: TTargetFinds; position?: TTargetPosition };
@@ -37,18 +43,37 @@ const TEXT_METHOD = locateRow(DOMAIN_PAGE_TEXT).method;
 const ROLE_METHOD = locateRow(DOMAIN_PAGE_ROLE).method;
 
 /** Returns the target `value` states, located by `mode`, matching whole where `exact` holds and the value doesn't qualify its text.
- *  A page's text can open with the words of an ordinal, so a text target is its text alone. */
-export function pageTargetOf(mode: TQualifiedMode, value: string, exact: boolean): TPageTarget {
+ *  A page's text can open with the words of an ordinal, so a text target is its text alone. A concern's target is read against
+ *  `targets`, the page targets the concern catalog declares. */
+export function pageTargetOf(mode: TQualifiedMode, value: string, exact: boolean, targets: TPageTargets): TPageTarget {
 	if (mode.method === TEXT_METHOD) return { finds: { match: matchOf(mode, value, exact) } };
 	const { rest, position } = positionOf(value);
 	const at = rest.indexOf(ROLE_NAMED);
 	const finds: TTargetFinds =
-		mode.method !== ROLE_METHOD
-			? { match: matchOf(mode, rest, exact) }
-			: at === -1
-				? { role: rest }
-				: { role: rest.slice(0, at), name: matchOf(mode, rest.slice(at + ROLE_NAMED.length), false) };
+		mode.method === CONCERN_METHOD
+			? concernFinds(mode, rest, targets)
+			: mode.method !== ROLE_METHOD
+				? { match: matchOf(mode, rest, exact) }
+				: at === -1
+					? { role: rest }
+					: { role: rest.slice(0, at), name: matchOf(mode, rest.slice(at + ROLE_NAMED.length), false) };
 	return position === undefined ? { finds } : { finds, position };
+}
+
+/** The elements a concern's target finds: the elements of its concern, and those of a keyed page target whose key is the key it
+ *  states, or matches it as a glob with `*` wildcards where the value opens with `TARGET_MATCHING`. Throws for a value that isn't
+ *  a concern's target, and for a key on a concern the catalog doesn't declare keyed. */
+function concernFinds(mode: TQualifiedMode, value: string, targets: TPageTargets): TTargetFinds {
+	const glob = mode.matching && value.startsWith(TARGET_MATCHING);
+	const written = writtenTargetOf(glob ? value.slice(TARGET_MATCHING.length) : value);
+	if (written === undefined)
+		throw new Error(`${value} isn't a concern's target. Write a concern's CURIE, such as shu:chat-submit, with its key as a JSON string where it is keyed`);
+	if (written.key === undefined) return { concern: written.concern };
+	if (targets[written.concern]?.keyed !== true)
+		throw new Error(
+			`${written.concern} isn't a keyed page target, so it doesn't take the key ${JSON.stringify(written.key)}. Write ${written.concern} alone, or name a target the catalog declares keyed`,
+		);
+	return { concern: written.concern, key: { text: written.key, by: glob ? MATCH_BY.glob : MATCH_BY.whole } };
 }
 
 /** The position a value opens with, `first of`, `last of` or `<n> of` counted from 1, and the rest of the value. */

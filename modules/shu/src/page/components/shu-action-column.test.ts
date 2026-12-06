@@ -14,10 +14,10 @@ import "./shu-ref-element.js";
 
 import { openReportingPage, setupShuTest, stepsShown, type TShuTestHandle } from "../../test/setup.js";
 import { installMemoryDeviceStore } from "../client-cache/root.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { endPage } from "../adapters/page-held.js";
+import { SHU_TARGETS } from "../../domains/concern-targets.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
-const IDS = SHU_TEST_IDS.ACTION_COLUMN;
 const DELEGATE = "Authority:delegate";
 const [PUBLIC_READ, PRIVATE_READ, DELEGATES, REVOKES] = [
 	{
@@ -67,11 +67,11 @@ describe("an action's view", () => {
 		await view.updateComplete;
 		return view;
 	};
-	const linked = (view: ShuActionColumn, testId: string, field: string) =>
-		[...(view.shadowRoot?.querySelectorAll(`[data-testid="${testId}"]`) ?? [])].flatMap((at) =>
+	const linked = (view: ShuActionColumn, target: string, field: string) =>
+		[...(view.shadowRoot?.querySelectorAll(targetSelector(target)) ?? [])].flatMap((at) =>
 			[...(at.matches("shu-ref") ? [at] : at.querySelectorAll("shu-ref"))].map((ref) => JSON.parse(ref.getAttribute("linkTarget") ?? "{}")[field]),
 		);
-	const allows = async (action: string) => linked(await opened(action), IDS.STEP, "method");
+	const allows = async (action: string) => linked(await opened(action), SHU_TARGETS["action-column-step"], "method");
 
 	it("links each step the action allows, each read at a narrower level, and each step a trailing * begins", async () => {
 		expect(await allows(DELEGATE)).toEqual([DELEGATES.method]);
@@ -83,9 +83,9 @@ describe("an action's view", () => {
 
 	it("links each step actuality declares that an action allows where it doesn't allow a step this page may call, and states that the page doesn't hold it", async () => {
 		const view = await opened(SUSPENDS);
-		expect(linked(view, IDS.REQUIRER, "method")).toEqual([SUSPEND.method]);
-		expect(linked(view, IDS.HOLDS, "action")).toEqual([SUSPENDS]);
-		expect(view.shadowRoot?.querySelector(`[data-testid="${IDS.HOLDS}"]`)?.textContent).toContain("doesn't hold");
+		expect(linked(view, SHU_TARGETS["action-column-requirer"], "method")).toEqual([SUSPEND.method]);
+		expect(linked(view, SHU_TARGETS["action-column-holds"], "action")).toEqual([SUSPENDS]);
+		expect(view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["action-column-holds"]))?.textContent).toContain("doesn't hold");
 	});
 
 	it("links the delegation of an action this page holds", async () => {
@@ -94,7 +94,7 @@ describe("an action's view", () => {
 			records: { [DELEGATION.id]: { persistedAs: DELEGATION.persistedAs, accessLevel: Access.public } },
 		}));
 		const view = await opened(DELEGATE);
-		expect(linked(view, IDS.HOLDS, "id")).toContain(DELEGATION.id);
-		expect(view.shadowRoot?.querySelector(`[data-testid="${IDS.HOLDS}"]`)?.textContent).toContain("holds");
+		expect(linked(view, SHU_TARGETS["action-column-holds"], "id")).toContain(DELEGATION.id);
+		expect(view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["action-column-holds"]))?.textContent).toContain("holds");
 	});
 });

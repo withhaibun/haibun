@@ -8,7 +8,6 @@
 import { html, css, type TemplateResult } from "lit";
 import { ShuElement, EmptyStateSchema, type TLinkedData } from "./shu-element.js";
 import { ACTIVE_PANE_SHARES, SHU_EVENT, SHU_ATTR, SHU_TAG } from "../../domains/elements.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { activePane, stripPanes } from "../controllers/page-cell-controller.js";
 import { shuBaseStyles } from "./styles.js";
@@ -68,7 +67,6 @@ export class ShuColumnStrip extends ShuElement<typeof EmptyStateSchema> {
 	}
 
 	protected override onConnected(): void {
-		this.dataset.testid = SHU_TEST_IDS.COLUMN_STRIP.ROOT;
 		this.autoListen(this, SHU_EVENT.COLUMN_CLOSE, this.handlePaneClose as EventListener);
 		this.autoListen(this, SHU_EVENT.COLUMN_ACTIVATE, this.handlePaneActivate as EventListener);
 		this.autoListen(this, SHU_EVENT.COLUMN_EXPAND, this.handlePaneExpand as EventListener);

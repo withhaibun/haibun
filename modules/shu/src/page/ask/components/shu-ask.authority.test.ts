@@ -18,6 +18,8 @@ import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { pageDrawer } from "../../controllers/page-cell-controller.js";
 import { PAGE_DRAWER } from "../../domains/settings.js";
+import { SHU_TARGETS } from "../../../domains/concern-targets.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 /** The action the turn lacked, which the page holds, and the step that required it. */
 const LACKED = ActionSchema.parse("Graph:write");
@@ -84,8 +86,8 @@ describe("a refused call", () => {
 		const behind = within<HTMLDetailsElement>(line, "details");
 		expect(behind.open, "Run and Allow are behind the disclosure").toBe(false);
 		expect(within(behind, "summary").textContent?.trim()).toBe(RUN_OR_ALLOW_LABEL);
-		expect(within(behind, '[data-testid="turn-run"]').getAttribute("aria-label")).toBe(runRefusedLabel(STEP));
-		expect(within(behind, '[data-testid="turn-allow"]').textContent).toBe(`Allow ${LACKED} for these turns`);
+		expect(within(behind, targetSelector(SHU_TARGETS["turn-run"])).getAttribute("aria-label")).toBe(runRefusedLabel(STEP));
+		expect(within(behind, targetSelector(SHU_TARGETS["turn-allow"])).textContent).toBe(`Allow ${LACKED} for these turns`);
 		expect(el.shadowRoot?.textContent, "the page's key is named as this key").not.toContain("this page's");
 		pageDrawer.set(null);
 		[...behind.querySelectorAll("button")].find((button) => button.textContent === "this key")?.click();
@@ -99,14 +101,14 @@ describe("the turns' authority", () => {
 		const el = await anAsk(true);
 		expect(el.shadowRoot?.querySelector(".turn-authority"), "the turn wasn't refused a call, so the authority isn't up front").toBeNull();
 		const authority = within(drawer.root, 'shu-field[label="Authority"]');
-		expect(within(authority, '[data-testid="turn-held"]').textContent).toContain(HELD);
+		expect(within(authority, targetSelector(SHU_TARGETS["turn-held"])).textContent).toContain(HELD);
 	});
 });
 
 describe("a question's files", () => {
 	it("are added through an attach icon after the draft, which opens the hidden file input", async () => {
 		const el = await anAsk(false);
-		const icon = within<HTMLButtonElement>(el.shadowRoot, '[data-testid="ask-attach"]');
+		const icon = within<HTMLButtonElement>(el.shadowRoot, targetSelector(SHU_TARGETS["ask-attach"]));
 		expect(icon.title).toBe("Add files to the question");
 		expect(icon.previousElementSibling?.classList.contains("chat-input"), "the icon follows the draft").toBe(true);
 		const input = within<HTMLInputElement>(el.shadowRoot, 'input[type="file"]');

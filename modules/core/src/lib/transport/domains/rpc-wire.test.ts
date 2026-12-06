@@ -28,6 +28,7 @@ import type { TProveRequest } from "../ports.js";
 import { buildRpcCall, CALL_TIMEOUT_MS, handshakeAt, holdSignIn, releaseSignIn } from "../adapters/rpc-call.js";
 import { createHash } from "node:crypto";
 import * as z from "zod";
+import { wireJsonSchemas } from "../../test/wire-schemas.js";
 import { hostHandshake, rpcAnswer } from "../../test/rpc-answer.js";
 
 const BASE = "http://site.test:8123/instance/";
@@ -162,13 +163,7 @@ const WIRE_AT: Record<number, string> = {
 };
 const wireShape = (): string =>
 	createHash("sha256")
-		.update(
-			JSON.stringify(
-				[rpcRequestSchema(ActualityIdSchema), HandshakeSchema, RpcRefusalSchema, RpcResponseSchema, RpcStreamSchema].map((schema) =>
-					z.toJSONSchema(schema, { io: "input", unrepresentable: "any" }),
-				),
-			),
-		)
+		.update(JSON.stringify(Object.values(wireJsonSchemas({ call: rpcRequestSchema(ActualityIdSchema), HandshakeSchema, RpcRefusalSchema, RpcResponseSchema, RpcStreamSchema }))))
 		.digest("hex")
 		.slice(0, 16);
 

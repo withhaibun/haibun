@@ -3,6 +3,7 @@
  * action) renders it through these, so the link vocabulary stays consistent. They write `<shu-ref>` markup, the element
  * `shu-ref-element.ts` defines, and are free of it, so a module that renders a reference imports in any context.
  */
+import type { TPageConcern } from "../../domains/concern-targets.js";
 import { html, nothing, type TemplateResult } from "lit";
 import { calledParts, factSeqPath } from "@haibun/core/lib/seq-path.js";
 import { DENOTES, REF_DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
@@ -25,53 +26,54 @@ import { safeMarkup, type TSafeHtml } from "../derivations/safe-html.js";
  * writes. The display text is also child text, as in the string form, so a surface where the element is undefined
  * shows the text rather than an empty element.
  */
-export const refTpl = (ref: TRef, text?: string, testId?: string): TemplateResult => {
+export const refTpl = (ref: TRef, text?: string, concern?: TPageConcern): TemplateResult => {
 	const display = text ?? refLabel(ref);
-	return html`<shu-ref data-testid=${testId ?? nothing} kind=${ref.kind} linkTarget=${JSON.stringify(ref.target)} text=${display}>${display}</shu-ref>`;
+	return html`<shu-ref data-concern=${concern?.concern ?? nothing} data-concern-key=${concern?.key ?? nothing} kind=${ref.kind} linkTarget=${JSON.stringify(ref.target)} text=${display}>${display}</shu-ref>`;
 };
 
 /** A type, as a link to its pane. */
-export const typeRef = (label: string, testId?: string): TemplateResult => refTpl({ kind: REF_DENOTES.type, target: { domain: label } }, label, testId);
+export const typeRef = (label: string, concern?: TPageConcern): TemplateResult => refTpl({ kind: REF_DENOTES.type, target: { domain: label } }, label, concern);
 
 /** A count, stated in words with its unit (`statedRecords`), as a link to what it counts. */
-export const countRef = (stated: string, href: string, testId?: string): TemplateResult => html`<a class="count" href=${href} data-testid=${testId ?? nothing}>${stated}</a>`;
+export const countRef = (stated: string, href: string, concern?: TPageConcern): TemplateResult =>
+	html`<a class="count" href=${href} data-concern=${concern?.concern ?? nothing} data-concern-key=${concern?.key ?? nothing}>${stated}</a>`;
 
 /** A record, by its address, as a link to its view. */
-export const recordRef = (address: TIndividualAddress, text?: string, testId?: string): TemplateResult =>
-	refTpl({ kind: REF_DENOTES.individual, target: address }, text ?? address.id, testId);
+export const recordRef = (address: TIndividualAddress, text?: string, concern?: TPageConcern): TemplateResult =>
+	refTpl({ kind: REF_DENOTES.individual, target: address }, text ?? address.id, concern);
 
 /** What a field of `label` holds, as a link to the record it names where the type declares the field an edge, and as text
  *  where it doesn't. */
-export const fieldRef = (label: string, field: string, value: string, testId?: string): TemplateResult | string => {
+export const fieldRef = (label: string, field: string, value: string, concern?: TPageConcern): TemplateResult | string => {
 	const persistedAs = edgeRecordType(label, field);
-	return persistedAs ? recordRef({ persistedAs, id: value }, value, testId) : value;
+	return persistedAs ? recordRef({ persistedAs, id: value }, value, concern) : value;
 };
 
 /** An instance's origin as a link to it: an address the browser opens, not a record a pane shows, so the elements under
  *  the link don't take the click. */
-export const originLink = (origin: string, testId?: string): TemplateResult =>
-	html`<a href=${origin} target="_blank" rel="noopener" data-testid=${testId ?? nothing} @click=${(e: Event) => e.stopPropagation()}>${origin}</a>`;
+export const originLink = (origin: string, concern?: TPageConcern): TemplateResult =>
+	html`<a href=${origin} target="_blank" rel="noopener" data-concern=${concern?.concern ?? nothing} data-concern-key=${concern?.key ?? nothing} @click=${(e: Event) => e.stopPropagation()}>${origin}</a>`;
 
 /** A declaration's source, named by its package, path and line. */
-export const sourceRef = (source: TSourceLink, testId?: string): TemplateResult =>
-	html`<a href=${source.href} target="_blank" rel="noopener" data-testid=${testId ?? nothing} @click=${(e: Event) => e.stopPropagation()}>${sourceLinkSaid(source)}</a>`;
+export const sourceRef = (source: TSourceLink, concern?: TPageConcern): TemplateResult =>
+	html`<a href=${source.href} target="_blank" rel="noopener" data-concern=${concern?.concern ?? nothing} data-concern-key=${concern?.key ?? nothing} @click=${(e: Event) => e.stopPropagation()}>${sourceLinkSaid(source)}</a>`;
 
 /** A domain, by its key, as a link to its view: the view of the type it persists as, or of the domain itself. */
-export const domainRef = (key: TDomainKey, testId?: string): TemplateResult =>
-	refTpl({ kind: REF_DENOTES.type, target: { domain: findDomain(key)?.persistedAs ?? key } }, key, testId);
+export const domainRef = (key: TDomainKey, concern?: TPageConcern): TemplateResult =>
+	refTpl({ kind: REF_DENOTES.type, target: { domain: findDomain(key)?.persistedAs ?? key } }, key, concern);
 
 /** A declared vocabulary relation, linked to its IRI. */
-export const relationRef = (relation: string, testId?: string): TemplateResult => {
+export const relationRef = (relation: string, concern?: TPageConcern): TemplateResult => {
 	const definition = getPropertyDefinition(relation);
 	if (definition === undefined) throw new Error(`the catalog doesn't declare the vocabulary relation ${relation}`);
-	return html`<a href=${definition.iri} target="_blank" rel="noopener" data-testid=${testId ?? nothing}>${definition.label ?? relation}</a>`;
+	return html`<a href=${definition.iri} target="_blank" rel="noopener" data-concern=${concern?.concern ?? nothing} data-concern-key=${concern?.key ?? nothing}>${definition.label ?? relation}</a>`;
 };
 
 /** A step, by its method, as a link to the step as actuality declares it. */
-export const stepRef = (method: TStepMethod, text?: string, testId?: string): TemplateResult => refTpl({ kind: "step", target: { method } }, text ?? method, testId);
+export const stepRef = (method: TStepMethod, text?: string, concern?: TPageConcern): TemplateResult => refTpl({ kind: "step", target: { method } }, text ?? method, concern);
 
 /** An action a caller holds or a step requires, as a link to what it allows. */
-export const actionRef = (action: TAction, testId?: string): TemplateResult => refTpl({ kind: "action", target: { action } }, action, testId);
+export const actionRef = (action: TAction, concern?: TPageConcern): TemplateResult => refTpl({ kind: "action", target: { action } }, action, concern);
 
 /** What a step's record names it called, as a link to that step. */
 export const calledRef = (called: string): TemplateResult => {
@@ -89,7 +91,7 @@ export const patternRef = (pattern: TContextPattern): TemplateResult =>
 const refSeqPath = (path: number[], text?: string): TSafeHtml => renderRef(stepPathRef(path), text);
 
 /** A reference to the step at `path` within the actuality feature the page reads. */
-export const stepPathTpl = (path: readonly number[], text: string, testId?: string): TemplateResult => refTpl(stepPathRef(path), text, testId);
+export const stepPathTpl = (path: readonly number[], text: string, concern?: TPageConcern): TemplateResult => refTpl(stepPathRef(path), text, concern);
 
 export const refDomain = (domain: string, text?: string): TSafeHtml => renderRef({ kind: REF_DENOTES.type, target: { domain } }, text);
 
@@ -102,5 +104,5 @@ export const factIdRef = (id: string): TSafeHtml => {
 
 /** A step completed successfully: formatted with `ICON_STEP_COMPLETED` (the green check), its statement linked to its definition
  *  where its method is given, and a why link where its path is given. Supports linking per hypermedia design without dead ends. */
-export const passedStatementTpl = (statement: string, opts?: { method?: TStepMethod | string; path?: readonly number[]; testId?: string }): TemplateResult =>
-	html`<span class="passed-step" data-testid=${opts?.testId ?? nothing}>${ICON_STEP_COMPLETED} ${opts?.method ? stepRef(opts.method as TStepMethod, statement) : statement}</span>${opts?.path ? whyOfPathTpl(opts.path) : nothing}`;
+export const passedStatementTpl = (statement: string, opts?: { method?: TStepMethod | string; path?: readonly number[] }): TemplateResult =>
+	html`<span class="passed-step">${ICON_STEP_COMPLETED} ${opts?.method ? stepRef(opts.method as TStepMethod, statement) : statement}</span>${opts?.path ? whyOfPathTpl(opts.path) : nothing}`;

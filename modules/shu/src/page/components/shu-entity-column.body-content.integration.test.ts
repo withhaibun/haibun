@@ -6,11 +6,13 @@ import { bodyRendered, newPage } from "../../test/setup.js";
 import { declareSpec } from "../../test/catalog-fixture.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { ShuEntityColumn } from "./shu-entity-column.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
+import { SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-targets.js";
+import { SHU_TAG } from "../../domains/elements.js";
 import { provideLayout } from "../../test/jsdom-layout.js";
 import { readingKey } from "@haibun/core/lib/records/derivations/bodies.js";
 import { DOMAIN_ANNOTATIONS, noteAnnotation, SOURCE_DIGEST } from "@haibun/core/lib/domains/resources.js";
 import { HYPERMEDIA } from "@haibun/core/lib/domains/protocol.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 type Body = { id: string; content: string; mediaType: string; representations?: Array<{ mediaType: string; content: string }> };
 
@@ -47,7 +49,7 @@ describe("entity body content renders for every type and view that should show i
 			{ id: "b-html", content: "<p>hello</p>", mediaType: "text/html" },
 			{ id: "b-text", content: "hello", mediaType: "text/plain" },
 		]);
-		expect(html).toContain('data-testid="email-body-iframe"');
+		expect(html).toContain(`data-concern="${SHU_CONCERNS["email-body-iframe"]}"`);
 		expect(html).toContain('class="content-toolbar"'); // the rendered switcher container, not the CSS rule
 		expect(html).toContain("text/html");
 		expect(html).toContain("text/plain");
@@ -67,7 +69,7 @@ describe("entity body content renders for every type and view that should show i
 		]);
 		const shown = document.createElement("template");
 		shown.innerHTML = html;
-		const switches = [...shown.content.querySelectorAll<HTMLButtonElement>(`button[data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.BODY_READING}"]`)];
+		const switches = [...shown.content.querySelectorAll<HTMLButtonElement>(`button${targetSelector(SHU_TARGETS["body-reading-switch"])}`)];
 		expect(switches.map((button) => button.textContent)).toEqual(["text/markdown", "text/html", "text/plain"]);
 		expect(
 			switches.filter((button) => button.getAttribute("aria-pressed") === "true").map((button) => button.dataset.value),
@@ -77,39 +79,39 @@ describe("entity body content renders for every type and view that should show i
 
 	it("file with a single markdown body: shows the iframe (one type doesn't need a switcher)", async () => {
 		const html = await render("File", { id: "f1", name: "notes.md" }, [{ id: "fb", content: "# Notes", mediaType: "text/markdown" }]);
-		expect(html).toContain('data-testid="email-body-iframe"');
+		expect(html).toContain(`data-concern="${SHU_CONCERNS["email-body-iframe"]}"`);
 		expect(html).not.toContain('class="content-toolbar"');
 	});
 
 	it("note with a markdown body shows its content", async () => {
 		const html = await render("Note", { id: "c1", attributedTo: "did:web:x" }, [{ id: "cb", content: "looks good", mediaType: "text/markdown" }]);
-		expect(html).toContain('data-testid="email-body-iframe"');
+		expect(html).toContain(`data-concern="${SHU_CONCERNS["email-body-iframe"]}"`);
 	});
 
 	it("document with a json body shows its content under a disclosure that starts closed, as the record's Data does", async () => {
 		const html = await render("Document", { id: "doc1", issuer: "did:web:i", subject: "did:web:s" }, [
 			{ id: "vb", content: '{"age_over_18":true}', mediaType: "application/json" },
 		]);
-		expect(html).toContain('data-testid="email-body-iframe"');
-		expect(html).toMatch(new RegExp(`<details class="shu-disclosure" data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.BODY_DOCUMENT}"\\s*>`));
+		expect(html).toContain(`data-concern="${SHU_CONCERNS["email-body-iframe"]}"`);
+		expect(html).toContain(`<details class="shu-disclosure" data-concern="${SHU_CONCERNS["body-document"]}"`);
 	});
 
 	it("REGRESSION: an entity with only an id plus a body still renders the content (not hidden as a stub)", async () => {
 		const html = await render("File", { id: "only-id" }, [{ id: "ob", content: "# Body is the substance", mediaType: "text/markdown" }]);
-		expect(html).toContain('data-testid="email-body-iframe"');
-		expect(html).not.toContain('data-testid="entity-stub"');
+		expect(html).toContain(`data-concern="${SHU_CONCERNS["email-body-iframe"]}"`);
+		expect(html).not.toContain(`data-concern="${SHU_CONCERNS["entity-stub"]}"`);
 	});
 
 	it("skips bodies without content or mediaType (doesn't render an empty iframe)", async () => {
 		const html = await render("File", { id: "f2", name: "x" }, [{ id: "empty", content: "", mediaType: "text/markdown" }]);
-		expect(html).not.toContain('data-testid="email-body-iframe"');
+		expect(html).not.toContain(`data-concern="${SHU_CONCERNS["email-body-iframe"]}"`);
 	});
 
 	it("REGRESSION: a literal body-presentation field (content) renders as an inline block, not dropped and not a stub", async () => {
 		const html = await render("SeqPath", { id: "0.1.2", content: "create issuer {issuer}" }, []);
-		expect(html).toContain('data-testid="entity-body-content"'); // the literal-body block
+		expect(html).toContain(`data-concern="${SHU_CONCERNS["entity-body"]}" data-concern-key="content"`); // the literal-body block
 		expect(html).toContain("create issuer {issuer}");
-		expect(html).not.toContain('data-testid="entity-stub"'); // literal body content makes it a full view
+		expect(html).not.toContain(`data-concern="${SHU_CONCERNS["entity-stub"]}"`); // literal body content makes it a full view
 	});
 });
 
@@ -128,8 +130,8 @@ describe("the reading a record shows, chosen from a listing that doesn't carry t
 		await el.updateComplete;
 		return el;
 	};
-	const reading = (el: ShuEntityColumn) => el.shadowRoot?.querySelector('[data-testid="body-reading"]')?.textContent ?? "";
-	const activeSwitch = (el: ShuEntityColumn) => el.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.BODY_READING}"][aria-pressed="true"]`)?.textContent ?? "";
+	const reading = (el: ShuEntityColumn) => el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["body-reading"]))?.textContent ?? "";
+	const activeSwitch = (el: ShuEntityColumn) => el.shadowRoot?.querySelector(`${targetSelector(SHU_TARGETS["body-reading-switch"])}[aria-pressed="true"]`)?.textContent ?? "";
 
 	it("shows the markdown reading by default, though the store lists plain text and html before it", async () => {
 		const el = await openListing();
@@ -151,15 +153,13 @@ describe("the reading a record shows, chosen from a listing that doesn't carry t
 		(el as unknown as { annotationsList: unknown[] }).annotationsList = [{ noteId: "c1", exact: "hiking this weekend", body: "a note", source: "b-md", sourceDigest: "digest-md" }];
 		(el as unknown as { setState(p: Record<string, unknown>): void }).setState({ showAnnotations: true });
 		await el.updateComplete;
-		const annotated = el.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATED_BODY}"]`) as unknown as { mediaType: string } | null;
+		const annotated = el.shadowRoot?.querySelector(SHU_TAG.ANNOTATED_BODY) as unknown as { mediaType: string } | null;
 		expect(annotated?.mediaType, "the annotated reading is the markdown one the column shows").toBe("text/markdown");
 	});
 
 	it("reads and shows the reading a reader switches to, whose text was not read yet", async () => {
 		const el = await openListing();
-		const switchToHtml = el.shadowRoot?.querySelector<HTMLElement>(
-			`[data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.BODY_READING}"][data-value="${readingKey("b-plain", "text/html")}"]`,
-		);
+		const switchToHtml = el.shadowRoot?.querySelector<HTMLElement>(`${targetSelector(SHU_TARGETS["body-reading-switch"])}[data-value="${readingKey("b-plain", "text/html")}"]`);
 		if (!switchToHtml) throw new Error("the column doesn't offer an html reading to switch to");
 		switchToHtml.click();
 		await el.updateComplete;
@@ -180,7 +180,7 @@ describe("annotations presented with the record", () => {
 		await bodyRendered(el);
 		return el;
 	};
-	const annotated = (el: ShuEntityColumn) => el.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATED_BODY}"]`);
+	const annotated = (el: ShuEntityColumn) => el.shadowRoot?.querySelector(SHU_TAG.ANNOTATED_BODY);
 
 	it("shows the annotations the record's annotations step returned in its body", async () => {
 		const el = await openWithAnnotatableBody([NOTE]);

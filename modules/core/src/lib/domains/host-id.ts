@@ -43,7 +43,7 @@ export function resolveSitePrincipal(env: Record<string, string | undefined> = h
 /** Runtime key for the site principal a peer assigns at federation time (see adoptSitePrincipal). */
 const ADOPTED_SITE_PRINCIPAL = "sitePrincipal";
 
-type TSitePrincipalWorld = { runtime: { keys?: Record<string, unknown> } };
+type TSitePrincipalWorld = { runtime: { keys: Record<string, unknown> } };
 
 /**
  * Returns the DID that identifies this instance in a federation. That DID is the principal a peer assigned, or the
@@ -51,7 +51,7 @@ type TSitePrincipalWorld = { runtime: { keys?: Record<string, unknown> } };
  * capability changes the acting principal. It doesn't change the site principal that serves a store fact.
  */
 export function activeSitePrincipal(world: TSitePrincipalWorld, env: Record<string, string | undefined> = heldEnvironment()): string {
-	const adopted = world.runtime.keys?.[ADOPTED_SITE_PRINCIPAL];
+	const adopted = world.runtime.keys[ADOPTED_SITE_PRINCIPAL];
 	return typeof adopted === "string" && adopted.length > 0 ? adopted : resolveSitePrincipal(env);
 }
 
@@ -69,7 +69,7 @@ export function hasDefaultSitePrincipal(world: TSitePrincipalWorld, env: Record<
  */
 export function adoptSitePrincipal(world: TSitePrincipalWorld, principal: string): void {
 	if (!principal.startsWith("did:")) throw new Error(`adoptSitePrincipal: expected a DID, got "${principal}"`);
-	(world.runtime.keys ??= {})[ADOPTED_SITE_PRINCIPAL] = principal;
+	world.runtime.keys[ADOPTED_SITE_PRINCIPAL] = principal;
 }
 
 /**

@@ -9,6 +9,7 @@
  *   linkTarget: JSON that names the target, by kind: `{ "seqPath": [0,1,2] }`, `{ "persistedAs": "Issuer", "id": "…" }`,
  *               `{ "domain": "…" }`, `{ "method": "…" }` or `{ "action": "…" }`
  *   text: the words the link shows
+ *   data-concern, data-concern-key: the page target the reference is, which the host keeps in place of its element's concern
  */
 import { html, css, unsafeCSS, nothing, type TemplateResult } from "lit";
 import { property, state } from "lit/decorators.js";
@@ -116,14 +117,12 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 		if (this.kind === "" || this.linkTarget === "") throw new Error("<shu-ref> renders without its kind and its linkTarget, which renderRef and refTpl write");
 		const ref = this.parsedRef();
 		const href = ref === undefined ? undefined : refHref(ref);
-		const code = html`<code>${this.text}</code>`;
-		const link = href === undefined ? code : html`<a href=${href}>${code}</a>`;
+		const link = href === undefined ? html`<code>${this.text}</code>` : html`<a href=${href}><code>${this.text}</code></a>`;
 		const downloadable = this.#contentStep(ref) !== undefined;
 		const downloadBtn = downloadable
-			? html`<button type="button" class="ref-download" data-testid="shu-ref-download" title=${`Download ${this.text}`} aria-label=${`Download ${this.text}`} @click=${this.#onDownload}>⬇</button>`
+			? html`<button type="button" class="ref-download" title=${`Download ${this.text}`} aria-label=${`Download ${this.text}`} @click=${this.#onDownload}>⬇</button>`
 			: nothing;
-		const image =
-			this.inlineImage && this.imageUrl !== undefined ? html`<img class="ref-inline-image" data-testid="shu-ref-image" src=${this.imageUrl} alt=${this.text} />` : nothing;
+		const image = this.inlineImage && this.imageUrl !== undefined ? html`<img class="ref-inline-image" src=${this.imageUrl} alt=${this.text} />` : nothing;
 		return downloadable || image !== nothing ? html`${image}<span class="ref-line">${link}${downloadBtn}</span>` : link;
 	}
 }

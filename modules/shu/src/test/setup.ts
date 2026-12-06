@@ -144,6 +144,8 @@ import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { ContextEvent } from "@lit/context";
 import { refusalReason, type TRefusal } from "@haibun/logic/domains/readings.js";
 import { GraphScopeContext, type TGraphScope } from "../page/graph/controllers/graph-scope.js";
+import { SHU_TARGETS } from "../domains/concern-targets.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 type TShuTestConfig = {
 	/** Optional dispatch for in-test RPCs. Default throws on every call, naming the unconfigured method, tests opt in by supplying a function that returns wire results for the methods they exercise. */
@@ -195,7 +197,7 @@ export const stepsReadAgain = (): Promise<void> =>
  * A persisted type as a stepper defines it: its label, the selector its domain is declared under (the label in lower case
  * unless given), its description, each property beside the id and the time every persisted type records by the rel it
  * maps to, each edge, and whether a feature declared it at run time. Core's
- * `buildConcernCatalog(mapDefinitionsToDomains([...], resolveOrigin))` makes the catalog a run states from it.
+ * `buildConcernCatalog(mapDefinitionsToDomains([...], resolveOrigin), [])` makes the catalog a run states from it.
  */
 export function persistedTypeDefinition(
 	label: string,
@@ -259,7 +261,7 @@ export function stepsShown(
 		} & TStepReads
 	>,
 	domains: TStepDefinitions["domains"] = {},
-	concerns: TConcernCatalog = buildConcernCatalog({}),
+	concerns: TConcernCatalog = buildConcernCatalog({}, []),
 ): TStepDefinitions {
 	// A step that doesn't state its input schema takes an empty object, and one that doesn't state its description is described as a test's.
 	const described = steps.map(({ callable: _callable, ...step }) =>
@@ -569,7 +571,7 @@ function earliest(due: Map<number, { at: number; fn: () => void }>, until: numbe
 export async function bodyRendered(column: HTMLElement & { updateComplete: Promise<unknown> }): Promise<void> {
 	await column.updateComplete;
 	await vi.waitFor(() => {
-		if (column.shadowRoot?.querySelector('[data-testid="body-reading"]')) throw new Error("the column's body is reading");
+		if (column.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["body-reading"]))) throw new Error("the column's body is reading");
 	});
 	await column.updateComplete;
 }

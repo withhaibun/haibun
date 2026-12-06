@@ -68,7 +68,7 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 		// startFeature cycle, and the startFeature cycles run in the order a deployment lists the steppers. The authority
 		// exists before every startFeature cycle, so registration doesn't depend on that order.
 		this.authority = new SessionAuthority(world.clock);
-		(world.runtime.keys ??= {})[AUTHORITY_KEY] = this.authority;
+		world.runtime.keys[AUTHORITY_KEY] = this.authority;
 	}
 
 	cycles: IStepperCycles = {
@@ -93,7 +93,7 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 		endFeature: (endFeature?: TEndFeature) => {
 			if (!endFeature?.shouldClose) return Promise.resolve();
 			this.authority?.clear();
-			delete this.getWorld().runtime.keys?.[AUTHORITY_KEY];
+			delete this.getWorld().runtime.keys[AUTHORITY_KEY];
 			this.authority = undefined;
 			return Promise.resolve();
 		},

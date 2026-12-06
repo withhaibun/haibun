@@ -13,12 +13,12 @@
  *   row-click: { individualId, label, ctrlKey }
  *   branch-toggle: { individualId }
  */
+import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { ARIA_PARTS } from "../../domains/aria.js";
 import { controlState } from "./accessible-attributes.js";
 import { html, css, unsafeCSS, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
 import { shuBaseStyles, SHU_METADATA_CSS } from "./styles.js";
@@ -183,7 +183,6 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 	}
 
 	#card(model: TCardModel): TemplateResult {
-		const ids = SHU_TEST_IDS.CARD;
 		const id = model.address.id;
 		const place = this.place;
 		const zone = readerZone();
@@ -194,10 +193,10 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 		const text =
 			model.headline === undefined && model.body === undefined
 				? nothing
-				: html`<p class="card-text">${model.headline === undefined ? nothing : html`<span class="card-headline" data-testid=${ids.HEADLINE}>${recordRef(model.address, model.headline)}</span>`}${
-						model.body === undefined ? nothing : html`<span class="card-body" data-testid=${ids.BODY}>${model.body.text}</span>`
+				: html`<p class="card-text">${model.headline === undefined ? nothing : html`<span class="card-headline" data-concern=${SHU_CONCERNS["card-headline"]}>${recordRef(model.address, model.headline)}</span>`}${
+						model.body === undefined ? nothing : html`<span class="card-body" data-concern=${SHU_CONCERNS["card-body"]}>${model.body.text}</span>`
 					}</p>`;
-		return html`<article class="record ${this.selected ? "selected" : ""}" aria-label=${name ?? nothing} data-testid="${ids.ROOT}-${id}" tabindex="-1" @click=${this.#onPress} @keydown=${this.#onKey}>
+		return html`<article class="record ${this.selected ? "selected" : ""}" aria-label=${name ?? nothing} data-concern=${SHU_CONCERNS.card} data-concern-key=${id} tabindex="-1" @click=${this.#onPress} @keydown=${this.#onKey}>
 			<header class="card-line">
 				${model.actor === undefined ? nothing : html`<span class="actor">${slotTpl(model.actor)}</span>`}
 				${
@@ -219,12 +218,11 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 
 	/** The records the card's record threads under past its parent, as links to them. */
 	#relations(place: TCardPlace, model: TCardModel): TemplateResult | typeof nothing {
-		const testid = SHU_TEST_IDS.CARD.RELATION;
 		const links = [
-			...place.offPageParents.map((edge) => html`<span data-testid=${testid}>→ ${parentTpl(edge)}</span>`),
-			...place.crossParents.map((edge) => html`<span data-testid=${testid}>→ Also ${parentTpl(edge)}</span>`),
-			...place.cycleParents.map((edge) => html`<span data-testid=${testid}>↔ ${edge.id === model.address.id ? "Self-link" : parentTpl(edge)}</span>`),
-			...(model.threadParentsTruncated ? [html`<span data-testid=${testid}>${recordRef(model.address, "+ more links")}</span>`] : []),
+			...place.offPageParents.map((edge) => html`<span data-concern=${SHU_CONCERNS["card-relation"]}>→ ${parentTpl(edge)}</span>`),
+			...place.crossParents.map((edge) => html`<span data-concern=${SHU_CONCERNS["card-relation"]}>→ Also ${parentTpl(edge)}</span>`),
+			...place.cycleParents.map((edge) => html`<span data-concern=${SHU_CONCERNS["card-relation"]}>↔ ${edge.id === model.address.id ? "Self-link" : parentTpl(edge)}</span>`),
+			...(model.threadParentsTruncated ? [html`<span data-concern=${SHU_CONCERNS["card-relation"]}>${recordRef(model.address, "+ more links")}</span>`] : []),
 		];
 		return links.length === 0 ? nothing : html`<div class="relations">${links}</div>`;
 	}
@@ -242,7 +240,7 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 		const branch =
 			place === undefined || !place.hasChildren
 				? nothing
-				: html`<button type="button" class="shu-disclosure-marker" data-testid="${SHU_TEST_IDS.CARD.BRANCH}-${model.address.id}" ${controlState(ARIA_PARTS.expanded, !place.collapsed)} @click=${this.#toggleBranch}>
+				: html`<button type="button" class="shu-disclosure-marker" data-concern=${SHU_CONCERNS["card-branch"]} data-concern-key=${model.address.id} ${controlState(ARIA_PARTS.expanded, !place.collapsed)} @click=${this.#toggleBranch}>
 						${statedCount(REPLIES_TALLY_LABEL, place.descendantCount)}
 					</button>`;
 		const deeper = place === undefined || place.overflowDepth === 0 ? nothing : html`<span class="depth">depth ${place.visualDepth + place.overflowDepth}</span>`;

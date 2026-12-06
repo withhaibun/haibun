@@ -1,4 +1,4 @@
-import { SHU_TEST_IDS } from "../../../domains/test-ids.js";
+import { pageConcern, SHU_CONCERNS, type TShuConcern } from "../../../domains/concern-targets.js";
 import { SHOW_CONTROLS_FIELD } from "../../components/shu-element.js";
 import { html, type TemplateResult } from "lit";
 import * as z from "zod";
@@ -26,7 +26,6 @@ function countsText(c: GraphSceneChangedDetail["counts"], prune: boolean, access
 	return [`${c.nodes} nodes`, `${c.edges} edges (${c.relTypes} ${c.relTypes === 1 ? "type" : "types"})`, ...omitted, ...pruned, ...(levels === "" ? [] : [levels])].join(" · ");
 }
 
-const POLYMORPHIC_IDS = SHU_TEST_IDS.POLYMORPHIC_VIEW;
 /** A step's end whose products hold a witness: a refused claim's, its own and those of `not that` and `unknown whether` over it, or the frames
  *  of the records a derivation's proof wrote. */
 const WitnessCarrierSchema = z.object({
@@ -353,11 +352,11 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 			<div class="view-head">
 				<div class="view-controls">
 					${viewActions({
-						fitId: POLYMORPHIC_IDS.FIT,
+						fitConcern: pageConcern("polymorphic-fit"),
 						onFit: () => this.fitGraph(),
 						toggles: [
 							{
-								id: POLYMORPHIC_IDS.FOLLOW,
+								concern: pageConcern("polymorphic-follow"),
 								glyph: "◎",
 								label: "follow",
 								title: "keep the active node centred and readable",
@@ -365,7 +364,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 								onToggle: (on) => this.setOption({ follow: on }),
 							},
 							{
-								id: POLYMORPHIC_IDS.PRUNE,
+								concern: pageConcern("polymorphic-prune"),
 								glyph: "⊘",
 								label: "prune",
 								title: "prune nodes without an edge",
@@ -373,7 +372,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 								onToggle: (on) => this.setOption({ prune: on }),
 							},
 							{
-								id: POLYMORPHIC_IDS.READ,
+								concern: pageConcern("polymorphic-read"),
 								glyph: "🧭",
 								title: "guide: every node and what it links to, as a list to read and navigate by",
 								on: this.state.readAsDocument,
@@ -384,7 +383,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 								? []
 								: [
 										{
-											id: POLYMORPHIC_IDS.DL,
+											concern: pageConcern("polymorphic-dl"),
 											glyph: "⊑",
 											title: `${LOGIC_VIEW.name} in the graph: each node and edge with the axioms the ontology states of it, entailed types marked ⊨`,
 											on: this.state.dl,
@@ -392,7 +391,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 										},
 									]),
 						],
-						settings: { openGroup: open, idFor: (group) => POLYMORPHIC_IDS.SETTINGS[group], onGroup: (group) => this.openGroup(group) },
+						settings: { openGroup: open, concernFor: (group) => pageConcern("polymorphic-settings", group), onGroup: (group) => this.openGroup(group) },
 					})}
 				</div>
 				${
@@ -400,7 +399,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 					this.usesExternalData
 						? ""
 						: iconToggle({
-								id: POLYMORPHIC_IDS.AXIOMS,
+								concern: pageConcern("polymorphic-axioms"),
 								glyph: "¶",
 								title: `${LOGIC_VIEW.explain} the graph: the axioms of what it shows, in a pane of their own, in the ${LOGIC_VIEW.name}`,
 								press: (e) => void this.openAxioms(undefined, addsToSelection(e)),
@@ -408,8 +407,8 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 				}
 				<div class="view-status">
 					${this.#axioms.render<TemplateResult | string>({ pending: () => "", running: () => "", completed: () => "", failed: (refusal) => html`<shu-refusal .refusal=${refusal} .readAgain=${() => this.readAxioms()}></shu-refusal>` })}
-					<span id="polymorphic-counts" data-testid=${POLYMORPHIC_IDS.COUNTS} title=${counts}>${counts}</span>
-					<span id="polymorphic-step" data-testid=${POLYMORPHIC_IDS.LATEST_STEP} ?hidden=${!this.latestStep}>${this.latestStep}</span>
+					<span id="polymorphic-counts" data-concern=${SHU_CONCERNS["polymorphic-counts"]} title=${counts}>${counts}</span>
+					<span id="polymorphic-step" data-concern=${SHU_CONCERNS["polymorphic-latest-step"]} ?hidden=${!this.latestStep}>${this.latestStep}</span>
 				</div>
 			</div>
 			${this.renderSettingsRow(open)}
@@ -427,7 +426,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		// The layout group opens with the two head-on aims, which are actions rather than options, so the host renders
 		// them; the options beside them are the settings element's own.
 		return html`<div class="settings-row">
-			${open === "layout" ? rotateControls({ xyId: POLYMORPHIC_IDS.ROTATE_XY, zId: POLYMORPHIC_IDS.ROTATE_Z, onRotate: (aim) => this.rotateTo(aim) }) : ""}
+			${open === "layout" ? rotateControls({ xyConcern: pageConcern("polymorphic-rotate-xy"), zConcern: pageConcern("polymorphic-rotate-z"), onRotate: (aim) => this.rotateTo(aim) }) : ""}
 			<shu-polymorphic-settings
 				.group=${open}
 				.options=${this.sceneConfig}
@@ -462,8 +461,8 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	}
 
 	/** The view's own root: every feature that drives the graph waits for it. */
-	protected override get rootTestId(): string {
-		return SHU_TEST_IDS.POLYMORPHIC_VIEW.ROOT;
+	protected override get rootConcern(): TShuConcern {
+		return SHU_CONCERNS["polymorphic-graph-view-root"];
 	}
 
 	protected override async onGraphConnected(): Promise<void> {

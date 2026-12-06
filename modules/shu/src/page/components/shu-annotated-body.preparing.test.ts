@@ -10,6 +10,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { ShuAnnotatedBody } from "./shu-annotated-body.js";
 import { provideLayout } from "../../test/jsdom-layout.js";
+import { SHU_TARGETS } from "../../domains/concern-targets.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 const HEAVY = "a passage of prose. ".repeat(1200); // over the size that shows the indicator
 /** Past both deferred frames. The timers are the test's own, so a frame runs when the test advances to it. */
@@ -17,8 +19,8 @@ const frames = (): void => {
 	vi.advanceTimersByTime(80);
 };
 
-const preparing = (el: ShuAnnotatedBody): boolean => !!el.querySelector('[data-testid="annotation-preparing"]');
-const rendered = (el: ShuAnnotatedBody): string => el.querySelector('[data-testid="annotated-content"]')?.textContent ?? "";
+const preparing = (el: ShuAnnotatedBody): boolean => !!el.querySelector(targetSelector(SHU_TARGETS["annotation-preparing"]));
+const rendered = (el: ShuAnnotatedBody): string => el.querySelector(targetSelector(SHU_TARGETS["annotated-content"]))?.textContent ?? "";
 
 const mount = (content: string): ShuAnnotatedBody => {
 	const el = new ShuAnnotatedBody();
@@ -79,7 +81,7 @@ describe("shu-annotated-body preparing indicator", () => {
 	it("cancels the deferred render when the body is taken off the page before it runs", async () => {
 		el = mount(HEAVY);
 		await el.updateComplete;
-		const content = el.querySelector('[data-testid="annotated-content"]');
+		const content = el.querySelector(targetSelector(SHU_TARGETS["annotated-content"]));
 		el.remove();
 		frames();
 		expect(content?.textContent).toBe(""); // never mounted onto content the reader is no longer looking at

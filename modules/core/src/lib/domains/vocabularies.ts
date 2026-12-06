@@ -36,7 +36,14 @@ export const NAMESPACE = {
 	xhv: "http://www.w3.org/1999/xhtml/vocab#",
 	/** LitePub's extensions of ActivityStreams, which Pleroma and Misskey state: an emoji reaction among them. */
 	litepub: "http://litepub.social/ns#",
+	/** shu's vocabulary: the views and page controls of haibun's page, each a concern a page states as `data-concern`. */
+	shu: "https://withhaibun.github.io/ns/shu#",
 } as const;
+
+/** A vocabulary by its prefix and the namespace the prefix binds, under which a module declares its terms. */
+export type TVocabularyBinding = { readonly prefix: string; readonly namespace: string };
+/** shu's vocabulary, under which shu declares its page targets. */
+export const SHU_VOCABULARY: TVocabularyBinding = { prefix: "shu", namespace: NAMESPACE.shu };
 
 /** The IRI of each of a vocabulary's terms, by its local name. A vocabulary is named by its prefix, so a call reads only
  *  its arguments and a bundle leaves out each vocabulary its code doesn't read. */

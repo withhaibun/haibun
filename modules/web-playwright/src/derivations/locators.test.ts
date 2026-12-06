@@ -6,7 +6,7 @@ import { failWithDefaults, passWithDefaults } from "@haibun/core/lib/test/lib.js
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import { locatorOf, pickLocator, wayLocator } from "./locators.js";
-import { DOMAIN_PAGE_CONCERN, DOMAIN_PAGE_LOCATOR, DOMAIN_PAGE_TARGET, DOMAIN_PAGE_TEST_ID, DOMAIN_PAGE_TEXT, WebPlaywrightDomains } from "../domains/web-playwright.js";
+import { CONCERN_METHOD, DOMAIN_PAGE_CONCERN, DOMAIN_PAGE_LOCATOR, DOMAIN_PAGE_TARGET, DOMAIN_PAGE_TEXT, WebPlaywrightDomains } from "../domains/web-playwright.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 
@@ -31,15 +31,14 @@ class Targets extends AStepper implements IHasCycles {
 describe("how a place on a page is found", () => {
 	it("selects page text for a literal's union domain, and the specific locator domain a union contains otherwise", () => {
 		expect(pickLocator(domainParts(DOMAIN_PAGE_TARGET)).domain).toBe(DOMAIN_PAGE_TEXT);
-		expect(pickLocator([DOMAIN_PAGE_TEST_ID, DOMAIN_PAGE_LOCATOR]).domain).toBe(DOMAIN_PAGE_TEST_ID);
+		expect(pickLocator([DOMAIN_PAGE_CONCERN, DOMAIN_PAGE_LOCATOR]).domain).toBe(DOMAIN_PAGE_CONCERN);
 		expect(pickLocator([DOMAIN_PAGE_LOCATOR]).domain).toBe(DOMAIN_PAGE_LOCATOR);
 		expect(() => pickLocator(["number"])).toThrow(/doesn't contain a locator domain/);
 	});
 
 	it("names a Playwright method, prefix and suffix for each way a click finds: a snapshot's reference and a concern take them", () => {
 		expect(wayLocator("reference")).toMatchObject({ method: "locator", prefix: "aria-ref=", suffix: "" });
-		expect(wayLocator("concern")).toMatchObject({ domain: DOMAIN_PAGE_CONCERN, method: "locator", prefix: '[data-concern="', suffix: '"]' });
-		expect(wayLocator("test id")).toMatchObject({ domain: DOMAIN_PAGE_TEST_ID, method: "getByTestId", prefix: "", suffix: "" });
+		expect(wayLocator("concern")).toMatchObject({ domain: DOMAIN_PAGE_CONCERN, method: CONCERN_METHOD });
 	});
 
 	it("locates a literal that is a concern's CURIE by its concern, and any other literal as page text", () => {
@@ -50,12 +49,12 @@ describe("how a place on a page is found", () => {
 	it("passes a page target as a TStepValue with its locator domain, and refuses a value of another domain", async () => {
 		aimed.length = 0;
 		const found = await passWithDefaults(
-			[{ path: "/features/f.feature", content: 'set save as page-test-id to "save-button"\nset s as string to "Saved"\naim at save\naim at "Save"\naim at s' }],
+			[{ path: "/features/f.feature", content: 'set save as page-concern to "t:save-button"\nset s as string to "Saved"\naim at save\naim at "Save"\naim at s' }],
 			[Targets, VariablesStepper, LogicStepper],
 		);
 		expect(found.ok).toBe(true);
 		expect(aimed.map((target) => ({ value: (target as TStepValue).value, locatorDomain: locatorOf(target as TStepValue).domain }))).toEqual([
-			{ value: "save-button", locatorDomain: DOMAIN_PAGE_TEST_ID },
+			{ value: "t:save-button", locatorDomain: DOMAIN_PAGE_CONCERN },
 			{ value: "Save", locatorDomain: DOMAIN_PAGE_TEXT },
 			{ value: "Saved", locatorDomain: DOMAIN_PAGE_TEXT },
 		]);

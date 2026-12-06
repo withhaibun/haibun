@@ -15,6 +15,7 @@
  * Visible only when the host carries `show-controls`: the column-pane's
  * settings toggle is the single switch for revealing every settings surface.
  */
+import { SHU_CONCERNS } from "../../../domains/concern-targets.js";
 import { html, css, unsafeCSS, type TemplateResult } from "lit";
 import * as z from "zod";
 import { ariaOnControl } from "../../../domains/aria.js";
@@ -24,9 +25,7 @@ import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "../../compone
 import { shuBaseStyles, shuRowSeparated, SHU_ACCENT_CONTROL_CSS } from "../../components/styles.js";
 import { SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
-import { SHU_TEST_IDS } from "../../../domains/test-ids.js";
 
-const FILTER_IDS = SHU_TEST_IDS.GRAPH_FILTER;
 import { DEFAULT_PER_TYPE_LIMIT, MAX_PER_TYPE_LIMIT } from "../domains/snapshot.js";
 import { colorForType } from "../derivations/type-colors.js";
 import { storedFields } from "../../controllers/setting-controller.js";
@@ -340,23 +339,23 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 		);
 		return this.rows([
 			html`<shu-chip-group name="types" .chips=${clusters.filter((c) => !isSchemaType(c.type)).map(typeChip)} .onToggle=${this.onChipToggle} .onPreview=${this.onChipPreview}></shu-chip-group>
-				<button type="button" class="solo" data-testid=${FILTER_IDS.SOLO} ${this.controlOf("soloWaiting")} @click=${this.toggleSolo}>1️⃣</button>`,
+				<button type="button" class="solo" data-concern=${SHU_CONCERNS["graph-filter-solo"]} ${this.controlOf("soloWaiting")} @click=${this.toggleSolo}>1️⃣</button>`,
 			html`<shu-chip-group name="properties" .chips=${predicateChips} .onToggle=${this.onPredicateToggle}></shu-chip-group>`,
 			html`<shu-field label="classes &amp; predicates" trailing>
-					<input type="checkbox" data-testid=${FILTER_IDS.SCHEMA} .checked=${schemaShown} @change=${this.onSchemaToggle} />
+					<input type="checkbox" data-concern=${SHU_CONCERNS["graph-filter-schema"]} .checked=${schemaShown} @change=${this.onSchemaToggle} />
 				</shu-field>
 				<shu-field label="per-type limit">
-					<input type="range" data-testid=${FILTER_IDS.LIMIT} min="10" max=${MAX_PER_TYPE_LIMIT} step="10" .value=${String(this.state.perTypeLimit)} @input=${this.onLimitInput} @change=${this.onLimitChange} />
-					<span class="meta" data-testid=${FILTER_IDS.LIMIT_VALUE}>${this.state.perTypeLimit}</span>
+					<input type="range" data-concern=${SHU_CONCERNS["graph-filter-limit"]} min="10" max=${MAX_PER_TYPE_LIMIT} step="10" .value=${String(this.state.perTypeLimit)} @input=${this.onLimitInput} @change=${this.onLimitChange} />
+					<span class="meta" data-concern=${SHU_CONCERNS["graph-filter-limit-value"]}>${this.state.perTypeLimit}</span>
 				</shu-field>
 				<shu-field label="activity">
-					<select data-testid=${FILTER_IDS.RECENCY} .value=${this.state.recency} @change=${this.onRecencyChange}>
+					<select data-concern=${SHU_CONCERNS["graph-filter-recency"]} .value=${this.state.recency} @change=${this.onRecencyChange}>
 						${RECENCY_PRESETS.map((p) => html`<option value=${p.value} ?selected=${this.state.recency === p.value}>${p.label}</option>`)}
 					</select>
 					${
 						this.state.recency === RECENCY_ALL
 							? ""
-							: html`<select data-testid=${FILTER_IDS.RECENCY_SCOPE} .value=${this.state.recencyScope} @change=${this.onRecencyScopeChange}>
+							: html`<select data-concern=${SHU_CONCERNS["graph-filter-recency-scope"]} .value=${this.state.recencyScope} @change=${this.onRecencyScopeChange}>
 								<option value=${ACCESS_SCOPE.both} ?selected=${this.state.recencyScope === ACCESS_SCOPE.both}>reads &amp; writes</option>
 								<option value=${ACCESS_SCOPE.writes} ?selected=${this.state.recencyScope === ACCESS_SCOPE.writes}>writes</option>
 								<option value=${ACCESS_SCOPE.reads} ?selected=${this.state.recencyScope === ACCESS_SCOPE.reads}>reads</option>

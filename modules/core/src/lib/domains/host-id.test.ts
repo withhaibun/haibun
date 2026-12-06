@@ -78,7 +78,7 @@ describe("syntheticSeqPath", () => {
 });
 
 describe("activeSitePrincipal / adoptSitePrincipal", () => {
-	const worldWith = (keys?: Record<string, unknown>) => ({ runtime: { keys } });
+	const worldWith = (): { runtime: { keys: Record<string, unknown> } } => ({ runtime: { keys: {} } });
 
 	it("defaults to the env-resolved site principal (did:site:<hostId>, 0 to itself)", () => {
 		const world = worldWith();

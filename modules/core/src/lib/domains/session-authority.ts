@@ -8,7 +8,7 @@ import type { IAuthority, TRequestSigner } from "./authority-types.js";
 export const AUTHORITY_KEY = "authority";
 
 export function getAuthority(runtime: TRuntime): IAuthority | undefined {
-	return runtime.keys?.[AUTHORITY_KEY] as IAuthority | undefined;
+	return runtime.keys[AUTHORITY_KEY] as IAuthority | undefined;
 }
 
 /** Returns actuality's authority. Throws where actuality doesn't hold one, and the error names `need` as the operation

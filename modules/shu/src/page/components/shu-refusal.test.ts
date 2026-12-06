@@ -5,15 +5,16 @@ import type { ShuRefusal } from "./shu-refusal.js";
 import { installRemedies } from "../root.js";
 import { newPage } from "../../test/setup.js";
 import { SHU_TAG } from "../../domains/elements.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { OPEN_ADDRESS, type TPageRefusal } from "../domains/refusal.js";
 import { typeNotHeldCause, typeNotHeldRefusal } from "../derivations/view-query.js";
+import { pageConcern, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { VERDICT, VERDICT_MARK } from "@haibun/core/lib/domains/protocol.js";
 import { OPEN_DECLARATION, PROVE_KEY, remedySaid, unprovenRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { refusal as gateRefusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import { pageDrawer } from "../controllers/page-cell-controller.js";
 import { PAGE_DRAWER } from "../domains/settings.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 /** A refusal view showing `refusal`, given `readAgain`. */
 async function shown(refusal: TPageRefusal, readAgain?: () => void): Promise<ShuRefusal> {
@@ -24,7 +25,7 @@ async function shown(refusal: TPageRefusal, readAgain?: () => void): Promise<Shu
 	await view.updateComplete;
 	return view;
 }
-const remedyOf = (view: ShuRefusal): HTMLElement | null => view.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.REFUSAL.REMEDY}"]`) ?? null;
+const remedyOf = (view: ShuRefusal): HTMLElement | null => view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["refusal-remedy"])) ?? null;
 
 describe("<shu-refusal>", () => {
 	let reloads = 0;
@@ -39,13 +40,13 @@ describe("<shu-refusal>", () => {
 
 	it("shows the cause alone for a refusal without a remedy", async () => {
 		const view = await shown({ error: "the record isn't held here" });
-		expect(view.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.REFUSAL.CAUSE}"]`)?.textContent).toBe("the record isn't held here");
+		expect(view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["refusal-cause"]))?.textContent).toBe("the record isn't held here");
 		expect(remedyOf(view)).toBeNull();
 	});
 
 	it("shows the status of the statement that refused the call as its word and its mark, described by its sentence", async () => {
 		const statement = { statement: "not that capability is revoked", verdict: VERDICT.refuted, decidedBy: "t", remedy: "r" };
-		const status = (await shown({ error: "refused", statement })).shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.REFUSAL.STATUS}"]`);
+		const status = (await shown({ error: "refused", statement })).shadowRoot?.querySelector(targetSelector(SHU_TARGETS["refusal-status"]));
 		expect([status?.textContent?.trim(), status?.getAttribute("aria-description")]).toEqual([`${VERDICT_MARK.refuted} refuted`, "not that capability is revoked"]);
 	});
 
@@ -124,17 +125,17 @@ describe("<shu-refusal>", () => {
 
 	it("offers each of the page's own addresses that replaces what the page refused, as a link, without a detail", async () => {
 		const addresses = [
-			{ label: "Note", href: "#?label=Note", testid: "held-Note" },
-			{ label: "Email", href: "#?label=Email", testid: "held-Email" },
+			{ label: "Note", href: "#?label=Note", concern: pageConcern("query-held-type", "Note") },
+			{ label: "Email", href: "#?label=Email", concern: pageConcern("query-held-type", "Email") },
 		];
 		const view = await shown({ error: "the address names a type actuality doesn't hold", remedy: { do: OPEN_ADDRESS, addresses } });
-		const links = [...(view.shadowRoot?.querySelectorAll("a") ?? [])].map((link) => [link.textContent, link.getAttribute("href"), link.getAttribute("data-testid")]);
-		expect(links).toEqual(addresses.map(({ label, href, testid }) => [label, href, testid]));
+		const links = [...(view.shadowRoot?.querySelectorAll("a") ?? [])].map((link) => [link.textContent, link.getAttribute("href"), link.dataset.concernKey]);
+		expect(links).toEqual(addresses.map(({ label, href, concern }) => [label, href, concern.key]));
 		expect(view.shadowRoot?.querySelector("details")).toBeNull();
 	});
 
 	it("refuses a page that doesn't read an index as a site refuses a caller without proof, without naming whether actuality holds the type", async () => {
-		const held = [{ label: "Note", href: "#?label=Note", testid: "held-Note" }];
+		const held = [{ label: "Note", href: "#?label=Note", concern: pageConcern("query-held-type", "Note") }];
 		expect(typeNotHeldRefusal("Nonesuch", held, true)).toEqual({ error: typeNotHeldCause("Nonesuch"), remedy: { do: OPEN_ADDRESS, addresses: held } });
 		const unproven = typeNotHeldRefusal("Nonesuch", held, false);
 		expect(unproven).toEqual(unprovenRefusal("The address names the type Nonesuch"));

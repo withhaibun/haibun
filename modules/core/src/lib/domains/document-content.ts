@@ -6,6 +6,7 @@ import type { THaibunEvent, TArtifactEvent, THaibunLogLevel, TStepEvent, TLifecy
 import { HAIBUN_LOG_LEVELS, isTechnicalStep } from "./protocol.js";
 import { parseRecordName } from "../actuality/domains/seq-path.js";
 import * as z from "zod";
+import { SHU_VOCABULARY } from "./vocabularies.js";
 import { EVENT_KIND, EVENT_TYPE } from "./protocol.js";
 
 /** The classes of a row of a step or a log message in the document. */
@@ -43,14 +44,14 @@ export function stepAncestors(id: string): string[] {
 /**
  * Escapes `&`, `<`, `>` and `"`, so text placed in markup renders as text. Logged text can contain markup: a step's text
  * can quote markup, and a failure's report quotes elements of the page. Text placed unescaped becomes elements of the
- * document. A list item or other quoted element with a test id then matches the locator of a later step.
+ * document. A list item or other quoted element with a page target then matches the locator of a later step.
  */
 export function esc(s: string): string {
 	return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
-/** The test id of a heading's block: this prefix and the heading's anchor. */
-const DOC_HEADING_TEST_ID = "doc-heading-";
+/** The concern of a heading's block, shu's page target `doc-heading`, which the block keys by the heading's anchor. */
+const DOC_HEADING_CONCERN = `${SHU_VOCABULARY.prefix}:doc-heading`;
 
 /** Returns a heading's anchor for a link: lower case, with each sequence of characters other than a-z and 0-9 replaced by
  *  one hyphen, and without leading or trailing hyphens. A feature that lists its own scenarios links to them by anchor.
@@ -126,8 +127,8 @@ export function generateDocumentMarkdown(events: THaibunEvent[], minLogLevel: TH
 				const nid = normalizeId(le.id);
 				visibleIds.add(nid);
 				// The block carries its heading's anchor twice. A link in the document resolves to `data-heading`. A feature waits
-				// on the test id to detect the heading on the page. An author can write both before actuality exists.
-				md += `\n<div class="header-block" data-raw-time="${rawTime}" data-id="${nid}" data-heading="${headingAnchor(named)}" data-testid="${DOC_HEADING_TEST_ID}${headingAnchor(named)}">\n\n${"#".repeat(headingLevel)} ${title}\n\n</div>\n`;
+				// on the page target it keys to detect the heading on the page. An author can write both before actuality exists.
+				md += `\n<div class="header-block" data-raw-time="${rawTime}" data-id="${nid}" data-heading="${headingAnchor(named)}" data-concern="${DOC_HEADING_CONCERN}" data-concern-key="${headingAnchor(named)}">\n\n${"#".repeat(headingLevel)} ${title}\n\n</div>\n`;
 				const header = claimWithHolder(le, nid);
 				if (header.holder) md += `\n${header.holder}`;
 				lastType = "prose";

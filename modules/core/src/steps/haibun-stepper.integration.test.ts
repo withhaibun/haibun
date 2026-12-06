@@ -171,7 +171,7 @@ describe("show steps", () => {
 			"the steppers, domains, concerns and predicates narrow to what the kept step names",
 		).toEqual([{ stepper: "TestSteps", steps: 1 }]);
 		expect(discovery.domains).toEqual({});
-		expect(discovery.concerns).toEqual({ persisted: {}, references: {} });
+		expect(discovery.concerns).toEqual({ persisted: {}, references: {}, targets: {} });
 		expect(discovery.predicates.map(({ method }) => method)).toEqual(["TestSteps-passes"]);
 	});
 

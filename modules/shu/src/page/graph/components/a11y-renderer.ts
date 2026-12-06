@@ -22,7 +22,8 @@ import { graphSummary } from "./renderer.js";
 import type { TDrawn, TGraphRenderer } from "../ports.js";
 import type { FocusState } from "../derivations/focus-policy.js";
 import { SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
-import { graphEdgeTestId, graphNodeTestId, SHU_TEST_IDS } from "../../../domains/test-ids.js";
+import { graphEdgeKey, SHU_CONCERNS, SHU_TARGETS } from "../../../domains/concern-targets.js";
+import { CONCERN_ATTRIBUTE, concernSelector, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 const HTML_BUTTON = "button";
 const CLICK_EVENT = "click";
@@ -60,8 +61,6 @@ export type TReadingMarks = {
 
 const NODE_ID_ATTR = "data-node-id";
 const EDGE_KEY_ATTR = "data-edge-key";
-/** The attribute a test id is held in, by which a step finds an entry. */
-const TEST_ID_ATTR = "data-testid";
 const DIMMED: FocusState = "dimmed";
 /** The attribute that names the record whose steps a `<shu-record-steps>` offers. */
 const RECORD_ID_ATTR = "record-id";
@@ -92,10 +91,11 @@ const wayTo = (doc: Document, id: string): HTMLButtonElement => {
 /** A node's line of the script, holding the entry that is the way to the node. */
 const newLine = (doc: Document, id: string): { li: HTMLLIElement; entry: HTMLButtonElement } => {
 	const li = doc.createElement("li");
-	li.setAttribute(TEST_ID_ATTR, SHU_TEST_IDS.POLYMORPHIC_VIEW.NODE_LINE);
+	li.setAttribute(CONCERN_ATTRIBUTE.concern, SHU_CONCERNS["graph-node-line"]);
 	const entry = wayTo(doc, id);
-	// The node's own entry carries its test id; an edge's way to the same node, under another node's line, doesn't.
-	entry.setAttribute(TEST_ID_ATTR, graphNodeTestId(id));
+	// The node's own entry carries its page target; an edge's way to the same node, under another node's line, doesn't.
+	entry.setAttribute(CONCERN_ATTRIBUTE.concern, SHU_CONCERNS["graph-node"]);
+	entry.setAttribute(CONCERN_ATTRIBUTE.key, id);
 	li.append(entry);
 	return { li, entry };
 };
@@ -253,16 +253,15 @@ export class A11yRenderer implements TGraphRenderer {
 		const actorOf = new Map<string, string>();
 		const bars = this.deps.bars(); // null off a view built on actors, where a line doesn't name one
 		if (bars !== null) for (const bar of bars) for (const id of bar.nodeIds) actorOf.set(id, bar.label);
-		for (const testId of [SHU_TEST_IDS.POLYMORPHIC_VIEW.A11Y_GROUPS, SHU_TEST_IDS.POLYMORPHIC_VIEW.A11Y_LANES])
-			content.querySelector(`:scope > [${TEST_ID_ATTR}="${testId}"]`)?.remove();
 		const titled: Array<[string, string, readonly string[]]> = [
-			[SHU_TEST_IDS.POLYMORPHIC_VIEW.A11Y_GROUPS, "the boxes drawn around groups", groups],
-			[SHU_TEST_IDS.POLYMORPHIC_VIEW.A11Y_LANES, "the lifelines the view draws", bars === null ? [] : bars.map((bar) => bar.label)],
+			[SHU_CONCERNS["polymorphic-a11y-groups"], "the boxes drawn around groups", groups],
+			[SHU_CONCERNS["polymorphic-a11y-lanes"], "the lifelines the view draws", bars === null ? [] : bars.map((bar) => bar.label)],
 		];
-		for (const [testId, label, titles] of titled) {
+		for (const [concern] of titled) content.querySelector(`:scope > ${concernSelector({ concern })}`)?.remove();
+		for (const [concern, label, titles] of titled) {
 			if (titles.length === 0) continue;
 			const list = doc.createElement("ul");
-			list.setAttribute(TEST_ID_ATTR, testId);
+			list.setAttribute(CONCERN_ATTRIBUTE.concern, concern);
 			list.setAttribute(SHU_ATTR.ARIA_LABEL, label);
 			for (const title of titles) {
 				const li = doc.createElement("li");
@@ -308,7 +307,8 @@ export class A11yRenderer implements TGraphRenderer {
 					const relation = doc.createElement(HTML_BUTTON);
 					relation.type = HTML_BUTTON;
 					relation.setAttribute(EDGE_KEY_ATTR, edgeKey);
-					relation.setAttribute(TEST_ID_ATTR, graphEdgeTestId(n.id, edge.predicate, edge.targetId));
+					relation.setAttribute(CONCERN_ATTRIBUTE.concern, SHU_CONCERNS["polymorphic-edge"]);
+					relation.setAttribute(CONCERN_ATTRIBUTE.key, graphEdgeKey(n.id, edge.predicate, edge.targetId));
 					relation.setAttribute(SHU_ATTR.ARIA_LABEL, `read edge ${edge.predicate} from ${n.id} to ${edge.targetId}`);
 					relation.textContent = edge.predicate;
 					relation.addEventListener(CLICK_EVENT, () => this.deps.onEdgeActivate(n.id, edge.predicate, edge.targetId));
@@ -339,12 +339,12 @@ export class A11yRenderer implements TGraphRenderer {
 			const readOn = doc.createElement("li");
 			const more = doc.createElement(HTML_BUTTON);
 			more.type = HTML_BUTTON;
-			more.setAttribute(TEST_ID_ATTR, SHU_TEST_IDS.POLYMORPHIC_VIEW.A11Y_READ_ON);
+			more.setAttribute(CONCERN_ATTRIBUTE.concern, SHU_CONCERNS["polymorphic-a11y-read-on"]);
 			more.textContent = `read on: ${script.length - stated.length} more, in the same order`;
 			more.addEventListener(CLICK_EVENT, () => {
 				this.reading += READING_LINES;
 				if (this.lastDrawn) this.draw(this.lastDrawn);
-				this.deps.region()?.querySelector<HTMLElement>(`[data-testid="${SHU_TEST_IDS.POLYMORPHIC_VIEW.A11Y_READ_ON}"]`)?.focus();
+				this.deps.region()?.querySelector<HTMLElement>(targetSelector(SHU_TARGETS["polymorphic-a11y-read-on"]))?.focus();
 			});
 			readOn.append(more);
 			list.append(readOn);

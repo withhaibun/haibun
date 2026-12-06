@@ -15,11 +15,12 @@ import { endPage } from "../../adapters/page-held.js";
 import { getPropertyDefinition, relationOfPredicate } from "../../controllers/catalog-controller.js";
 import { getAvailableSteps } from "../../controllers/registry-controller.js";
 import { RPC_METHOD, SHU_TAG } from "../../../domains/elements.js";
-import { graphSourceLineTestId, SHU_TEST_IDS } from "../../../domains/test-ids.js";
 import "./shu-graph-source.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { requestRemedy } from "@haibun/core/lib/rpc-wire.js";
 import type { TRefusal } from "@haibun/logic/domains/readings.js";
+import { SHU_TARGETS } from "../../../domains/concern-targets.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 /** The action the refused reading names. */
 const TASK_READ = "Task:read";
@@ -66,12 +67,12 @@ describe("shu-graph-source passages", () => {
 		const pane = document.body.appendChild(document.createElement(SHU_TAG.GRAPH_SOURCE)) as HTMLElement & { products: Record<string, unknown> };
 		pane.products = { step: PROVED_STEP };
 		const link = await vi.waitFor(() => {
-			const found = pane.shadowRoot?.querySelector<HTMLAnchorElement>(`[data-testid="${SHU_TEST_IDS.GRAPH_SOURCE.PASSAGE}"]`);
+			const found = pane.shadowRoot?.querySelector<HTMLAnchorElement>(targetSelector(SHU_TARGETS["graph-source-passage"]));
 			if (found === null || found === undefined) throw new Error("the assumption's passage isn't linked yet");
 			return found;
 		});
 		expect(link.closest("li")?.getAttribute("data-name"), "the link is on the assumption's line").toBe(ASSUMPTION);
-		expect(link.closest("li")?.getAttribute("data-testid"), "and the line carries its frame's test id").toBe(graphSourceLineTestId(ASSUMPTION));
+		expect(link.closest("li")?.dataset.concernKey, "and the line carries its frame's page target").toBe(ASSUMPTION);
 		expect(link.getAttribute("aria-label")).toBe(`the value ${ASSUMPTION} states as Body b1 quotes it, which step ${EXTRACTING_STEP} extracted`);
 		expect(decodeURIComponent(decodeURIComponent(link.getAttribute("href") ?? "")), "the link opens the Body at the passage, as a text fragment states it").toContain(
 			`e:Body:b1:~:text=${QUOTE.prefix}-,${QUOTE.exact},-${QUOTE.suffix}`,
@@ -87,12 +88,12 @@ describe("shu-graph-source passages", () => {
 		const pane = document.body.appendChild(document.createElement(SHU_TAG.GRAPH_SOURCE)) as HTMLElement & { products: Record<string, unknown> };
 		pane.products = { ...DERIVATION, selection: { key: "t1-evidence-sr1", predicate: EVIDENCE_EDGE.rel, declaredBy: "Task" } };
 		const declaration = await vi.waitFor(() => {
-			const found = pane.shadowRoot?.querySelector<HTMLElement>(`[data-testid="${SHU_TEST_IDS.GRAPH_SOURCE.EDGE_DECLARATION}"]`);
+			const found = pane.shadowRoot?.querySelector<HTMLElement>(targetSelector(SHU_TARGETS["graph-source-edge-declaration"]));
 			if (found === null || found === undefined) throw new Error("the selected edge's declaration isn't shown yet");
 			return found;
 		});
-		expect(declaration.querySelector(`[data-testid="${SHU_TEST_IDS.GRAPH_SOURCE.EDGE_RELATION}"]`)?.getAttribute("href")).toBe(definition.iri);
-		expect(JSON.parse(declaration.querySelector(`[data-testid="${SHU_TEST_IDS.GRAPH_SOURCE.EDGE_TYPE}"]`)?.getAttribute("linkTarget") ?? "{}")).toEqual({ domain: "Task" });
+		expect(declaration.querySelector(targetSelector(SHU_TARGETS["graph-source-edge-relation"]))?.getAttribute("href")).toBe(definition.iri);
+		expect(JSON.parse(declaration.querySelector(targetSelector(SHU_TARGETS["graph-source-edge-type"]))?.getAttribute("linkTarget") ?? "{}")).toEqual({ domain: "Task" });
 		pane.remove();
 	});
 
@@ -123,22 +124,22 @@ describe("shu-graph-source passages", () => {
 		await getAvailableSteps();
 		const pane = document.body.appendChild(document.createElement(SHU_TAG.GRAPH_SOURCE)) as HTMLElement & { products: Record<string, unknown> };
 		pane.products = DERIVATION;
-		const find = (id: string) => pane.shadowRoot?.querySelector<HTMLElement>(`[data-testid="${id}"]`) ?? undefined;
+		const find = (id: string) => pane.shadowRoot?.querySelector<HTMLElement>(targetSelector(id)) ?? undefined;
 		const shown = (id: string) =>
 			vi.waitFor(() => {
 				const found = find(id);
 				if (found === undefined) throw new Error(`${id} isn't shown yet`);
 				return found;
 			});
-		(await shown(SHU_TEST_IDS.GRAPH_SOURCE.EVALUATE)).click();
-		const reason = (await shown(SHU_TEST_IDS.GRAPH_SOURCE.REASON)) as HTMLDetailsElement;
+		(await shown(SHU_TARGETS["graph-source-evaluate"])).click();
+		const reason = (await shown(SHU_TARGETS["graph-source-reason"])) as HTMLDetailsElement;
 		expect(reason.open, "the reason starts closed").toBe(false);
 		reason.querySelector("summary")?.click();
-		await vi.waitFor(() => expect(find(SHU_TEST_IDS.GRAPH_SOURCE.REASON)?.hasAttribute("open")).toBe(true));
+		await vi.waitFor(() => expect(find(SHU_TARGETS["graph-source-reason"])?.hasAttribute("open")).toBe(true));
 		// The same axioms given again clear each verdict, and evaluating the claim again shows its reason as the reader left it.
 		pane.products = DERIVATION;
-		(await shown(SHU_TEST_IDS.GRAPH_SOURCE.EVALUATE)).click();
-		expect(((await shown(SHU_TEST_IDS.GRAPH_SOURCE.REASON)) as HTMLDetailsElement).open).toBe(true);
+		(await shown(SHU_TARGETS["graph-source-evaluate"])).click();
+		expect(((await shown(SHU_TARGETS["graph-source-reason"])) as HTMLDetailsElement).open).toBe(true);
 		pane.remove();
 	});
 
@@ -149,8 +150,8 @@ describe("shu-graph-source passages", () => {
 		await getAvailableSteps();
 		const pane = document.body.appendChild(document.createElement(SHU_TAG.GRAPH_SOURCE)) as HTMLElement & { products: Record<string, unknown> };
 		pane.products = DERIVATION;
-		await vi.waitFor(() => expect(pane.shadowRoot?.querySelector(`[data-testid="${graphSourceLineTestId(ASSUMPTION)}"]`)).not.toBeNull());
-		expect(pane.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.GRAPH_SOURCE.EVALUATE}"]`)).toBeNull();
+		await vi.waitFor(() => expect(pane.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["graph-source-line"](ASSUMPTION)))).not.toBeNull());
+		expect(pane.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["graph-source-evaluate"]))).toBeNull();
 		pane.remove();
 	});
 
@@ -162,7 +163,7 @@ describe("shu-graph-source passages", () => {
 		const pane = document.body.appendChild(document.createElement(SHU_TAG.GRAPH_SOURCE)) as HTMLElement & { products: Record<string, unknown> };
 		pane.products = { ...DERIVATION, frames: [{ ...frame, manchester: `${frame.manchester}, stepText ${JSON.stringify(long)}` }] };
 		const ref = await vi.waitFor(() => {
-			const found = pane.shadowRoot?.querySelector<HTMLElement>(`[data-testid="${SHU_TEST_IDS.GRAPH_SOURCE.LONG_LITERAL}"]`);
+			const found = pane.shadowRoot?.querySelector<HTMLElement>(targetSelector(SHU_TARGETS["graph-source-long-literal"]));
 			if (found === null || found === undefined) throw new Error("the long literal isn't shown yet");
 			return found;
 		});

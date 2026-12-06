@@ -16,10 +16,10 @@ import "./shu-ref-element.js";
 import { setupShuTest, stepsShown, type TShuTestHandle } from "../../test/setup.js";
 import { installMemoryDeviceStore } from "../client-cache/root.js";
 import { SHU_EVENT } from "../../domains/elements.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { endPage } from "../adapters/page-held.js";
+import { SHU_TARGETS } from "../../domains/concern-targets.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
-const IDS = SHU_TEST_IDS.STEP_DEFINITION;
 const [RECORD, RECORD_TYPE, CHECK] = ["record", "SubmittedOrder", "verification"];
 const VERIFY = {
 	method: "InspectorStepper-verify",
@@ -84,8 +84,8 @@ describe("a step's view", () => {
 		await view.updateComplete;
 		return view;
 	};
-	const refsAt = (view: ShuStepDefinition, testId: string) =>
-		[...(view.shadowRoot?.querySelectorAll(`[data-testid="${testId}"] shu-ref`) ?? [])].map((ref) => ({
+	const refsAt = (view: ShuStepDefinition, target: string) =>
+		[...(view.shadowRoot?.querySelectorAll(`${targetSelector(target)} shu-ref`) ?? [])].map((ref) => ({
 			kind: ref.getAttribute("kind"),
 			target: JSON.parse(ref.getAttribute("linkTarget") ?? "{}"),
 			text: ref.textContent,
@@ -93,34 +93,34 @@ describe("a step's view", () => {
 
 	it("states its line and links each domain it takes and returns to the domain's view", async () => {
 		const view = await opened(VERIFY.method);
-		expect(view.shadowRoot?.querySelector(`[data-testid="${IDS.PATTERN}"]`)?.textContent).toBe(VERIFY.pattern);
-		expect(refsAt(view, IDS.PARAM)).toEqual([{ kind: REF_DENOTES.type, target: { domain: RECORD_TYPE }, text: RECORD }]);
-		expect(refsAt(view, IDS.PRODUCTS)).toEqual([{ kind: REF_DENOTES.type, target: { domain: CHECK }, text: CHECK }]);
+		expect(view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["step-definition-pattern"]))?.textContent).toBe(VERIFY.pattern);
+		expect(refsAt(view, SHU_TARGETS["step-definition-param"])).toEqual([{ kind: REF_DENOTES.type, target: { domain: RECORD_TYPE }, text: RECORD }]);
+		expect(refsAt(view, SHU_TARGETS["step-definition-products"])).toEqual([{ kind: REF_DENOTES.type, target: { domain: CHECK }, text: CHECK }]);
 	});
 
 	it("links the step definition to its declared source", async () => {
 		const view = await opened(VERIFY.method);
-		const link = view.shadowRoot?.querySelector<HTMLAnchorElement>(`[data-testid="${IDS.SOURCE}"] a`);
+		const link = view.shadowRoot?.querySelector<HTMLAnchorElement>(`${targetSelector(SHU_TARGETS["step-definition-source"])} a`);
 		expect(link?.getAttribute("href")).toBe(SOURCE.href);
 		expect(link?.textContent).toBe(`${SOURCE.package}:${SOURCE.path}#L${SOURCE.line}`);
 	});
 
 	it("states the type a record id's step names it by", async () => {
 		const view = await opened(READ.method);
-		const params = [...(view.shadowRoot?.querySelectorAll(`[data-testid="${IDS.PARAM}"]`) ?? [])].map((dd) => dd.textContent?.replace(/\s+/g, " ").trim());
+		const params = [...(view.shadowRoot?.querySelectorAll(targetSelector(SHU_TARGETS["step-definition-param"])) ?? [])].map((dd) => dd.textContent?.replace(/\s+/g, " ").trim());
 		expect(params).toContain(`${RECORD_ID} of the type {${TYPE_PARAM}} names`);
 	});
 
 	it("states that a step passing on what its statement returns returns that", async () => {
 		const view = await opened(HOLDING.method);
-		expect(view.shadowRoot?.querySelector(`[data-testid="${IDS.PRODUCTS}"]`)?.textContent).toBe(`what its {${STATEMENT_PARAM}} returns`);
+		expect(view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["step-definition-products"]))?.textContent).toBe(`what its {${STATEMENT_PARAM}} returns`);
 	});
 
 	it("chooses the step in the actions bar", async () => {
 		const view = await opened(VERIFY.method);
 		const chosen: unknown[] = [];
 		document.addEventListener(SHU_EVENT.STEP_CHOOSE, (e) => chosen.push((e as CustomEvent).detail), { once: true });
-		const choose = view.shadowRoot?.querySelector<HTMLButtonElement>(`[data-testid="${IDS.CHOOSE}"]`);
+		const choose = view.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["step-definition-choose"]));
 		expect(choose).toBeTruthy();
 		choose?.click();
 		expect(chosen).toEqual([{ method: VERIFY.method }]);
@@ -128,16 +128,16 @@ describe("a step's view", () => {
 
 	it("states a step this page can't call: its line, the action it requires and the action the page lacks, each linked, and doesn't offer to choose it", async () => {
 		const view = await opened(SUSPEND.method);
-		expect(view.shadowRoot?.querySelector(`[data-testid="${IDS.PATTERN}"]`)?.textContent).toBe(SUSPEND.pattern);
-		expect(refsAt(view, IDS.LACKS)).toEqual([{ kind: "action", target: { action: SUSPENDING }, text: SUSPENDING }]);
-		expect(view.shadowRoot?.querySelector(`[data-testid="${IDS.CHOOSE}"]`)).toBeNull();
-		expect(view.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.ACTION_COLUMN.HOLDS}"]`)?.textContent).toContain("doesn't hold");
+		expect(view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["step-definition-pattern"]))?.textContent).toBe(SUSPEND.pattern);
+		expect(refsAt(view, SHU_TARGETS["step-definition-lacks"])).toEqual([{ kind: "action", target: { action: SUSPENDING }, text: SUSPENDING }]);
+		expect(view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["step-definition-choose"]))).toBeNull();
+		expect(view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["action-column-holds"]))?.textContent).toContain("doesn't hold");
 	});
 
 	it("refuses a method actuality doesn't declare, naming it", async () => {
 		const view = await opened("VerifierStepper-nothing");
 		const refusal = view.shadowRoot?.querySelector<HTMLElement & { updateComplete: Promise<boolean> }>("shu-refusal");
 		await refusal?.updateComplete;
-		expect(refusal?.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.REFUSAL.CAUSE}"]`)?.textContent).toContain("actuality doesn't declare VerifierStepper-nothing");
+		expect(refusal?.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["refusal-cause"]))?.textContent).toContain("actuality doesn't declare VerifierStepper-nothing");
 	});
 });

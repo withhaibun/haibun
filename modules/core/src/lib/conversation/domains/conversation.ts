@@ -148,6 +148,9 @@ declare module "../../domains/domains.js" {
 	interface DomainTypes {
 		[CONVERSATION_DOMAIN.QUESTION]: z.output<typeof TurnContextSchema>;
 	}
+	interface DomainInputTypes {
+		[CONVERSATION_DOMAIN.QUESTION]: z.input<typeof TurnEnvelopeSchema>;
+	}
 }
 
 /** A key made for an asker's turns: its did:key, when a delegation to it must end, and the actions a turn takes beyond its read. */

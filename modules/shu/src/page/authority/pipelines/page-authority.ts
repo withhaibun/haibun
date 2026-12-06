@@ -124,7 +124,9 @@ export async function signedHeaders({ held, invocations }: TAuthorityScope, requ
 	const target = asked.origin + asked.pathname;
 	const { action, ...proved } = request;
 	for (const delegation of current.authority.delegations) {
-		const invoked = actionUnder(delegation, action, target);
+		// X-DECISION: the authority area also runs in the browser extension's worker, which doesn't load the page's root or its
+		// clock (`pageClock`, which reads a window), so the time a delegation is read at is the runtime's own `Date.now()`.
+		const invoked = actionUnder(delegation, action, target, Date.now());
 		if (invoked) return await invocations.headers(proved, delegation, invoked, current.key);
 	}
 	return undefined;

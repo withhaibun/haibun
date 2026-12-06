@@ -53,8 +53,8 @@ import {
 	tapUndoTitle,
 	type TTapAction,
 } from "../../domains/elements.js";
-import { tapUndoTestId } from "../../domains/test-ids.js";
 import { copyToClipboard, getPageTapAction, TAP_ACTION_EVENT, type TTapActionState } from "../controllers/tap-action-controller.js";
+import { SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
 import type { ICell } from "@haibun/core/lib/machines/cell.js";
 import type { TLinkedData, TRecordStep } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
@@ -79,10 +79,10 @@ export function ariaFlag(element: Element, attribute: string, on: boolean): void
 }
 /** A tap action an element takes: whether it stands applied, and the change that applies it or reverses it. */
 export type TTapActions = Partial<Record<TTapAction, { applied: () => boolean; apply: () => void }>>;
-/** A step a view offers on what it shows, which the column actions drawer lists beside the tap actions: its control's test id,
+/** A step a view offers on what it shows, which the column actions drawer lists beside the tap actions: its control's page target,
  *  verb and title, whether it acts or reads, whether the page lacks the authority it requires, whether it can't be pressed now,
  *  and its press. */
-export type TColumnAction = { testId: string; label: string; title: string; asks: TRecordStep["asks"]; locked: boolean; press: () => void };
+export type TColumnAction = { concern: TPageConcern; label: string; title: string; asks: TRecordStep["asks"]; locked: boolean; press: () => void };
 import { PreferencesController } from "../controllers/preferences-controller.js";
 import type { TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { jsonScriptHtml, type TSafeHtml } from "../derivations/safe-html.js";
@@ -282,10 +282,10 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 
 	/** The segmented choice of the state field `field` among `options`, labelled by the field's description in the element's schema,
 	 *  with the chosen value's button pressed and a press setting the field. */
-	protected segmentedChoice<K extends keyof z.infer<T> & string>(field: K, options: readonly TSegmentedChoice<z.infer<T>[K] & string>[], testId?: string): TemplateResult {
+	protected segmentedChoice<K extends keyof z.infer<T> & string>(field: K, options: readonly TSegmentedChoice<z.infer<T>[K] & string>[], concern?: TPageConcern): TemplateResult {
 		const pick = (value: z.infer<T>[K] & string): void => this.setState({ [field]: value } as Partial<z.infer<T>>);
 		const chosen = options.find((option) => option.value === this.state[field])?.value;
-		return segmentedGroup(fieldLabel(this._schema.shape[field]), options, chosen, pick, testId);
+		return segmentedGroup(fieldLabel(this._schema.shape[field]), options, chosen, pick, concern);
 	}
 
 	/** Shallow-merge a partial into state, validate against the schema, and assign it. The `@property accessor state` setter schedules the re-render off the new (Zod-parsed) reference; this also emits `SHU_EVENT.STATE_CHANGE` so external listeners (e.g. test harnesses) observe transitions. Throws if the merged shape fails schema validation, by contract a caller error. Merge is shallow by design (state is treated as a whole-object replacement so `===` change detection fires); pass the full sub-object to update a nested field. */
@@ -380,8 +380,9 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 	// can never be silently skipped. A subclass that overrides any of these throws at construction (see #assertSealed).
 	connectedCallback(): void {
 		super.connectedCallback();
-		// The element's concern, the CURIE its name states, by which a feature and an agent name it.
-		this.dataset.concern = concernOfElement(this.localName);
+		// The element's concern, by which a feature and an agent name it: the page target its template states on it, or else the
+		// CURIE its name states.
+		this.dataset.concern ??= concernOfElement(this.localName);
 		this.#preferences.connect();
 		this.#reflectFieldsToAttributes(this.#bindings().flatMap(([attr, field]) => (attr.startsWith(ARIA_ATTRIBUTE_PREFIX) ? [field] : [])));
 		this.#installColumnDisplay();
@@ -631,7 +632,9 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		const actions = SHU_TAP_ACTIONS.filter((action) => this.isTapActionApplied(action));
 		if (actions.length === 0) return nothing;
 		return html`<span class="tap-undo-group">${actions.map(
-			(action) => html`<button class="pane-icon tap-undo" type="button" ${controlState(ARIA_PARTS.pressed, true)} data-tap-undo=${action} data-testid=${tapUndoTestId(action)}
+			(
+				action,
+			) => html`<button class="pane-icon tap-undo" type="button" ${controlState(ARIA_PARTS.pressed, true)} data-tap-undo=${action} data-concern=${SHU_CONCERNS["tap-undo"]} data-concern-key=${action}
 				title=${tapUndoTitle(action)} aria-label=${tapUndoLabel(action)} @click=${(e: Event) => {
 					e.stopPropagation();
 					this.applyTapAction(action);

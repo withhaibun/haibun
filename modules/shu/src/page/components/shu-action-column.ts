@@ -5,16 +5,16 @@
  * trailing `*` allows every action it begins. An action that doesn't allow a step this page may call states the steps
  * actuality declares that it allows. Either way the column states who holds the action here.
  */
+import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
-import { html, css, nothing, type TemplateResult } from "lit";
+import { html, css, type TemplateResult } from "lit";
 import * as z from "zod";
 import { ActionSchema, type TAction } from "@haibun/core/lib/domains/actions.js";
 import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import type { TStepMethod } from "@haibun/core/lib/steps/domains/step-method.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { shuBaseStyles } from "./styles.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { availableStepsRead, declaredStepsAllowedBy, stepsAllowedBy } from "../controllers/registry-controller.js";
 import { holderOf, type THolder } from "../controllers/authority-controller.js";
 import { LoadController } from "../controllers/load-controller.js";
@@ -25,8 +25,6 @@ import { pageKeyControl } from "./shu-refusal.js";
 
 const StateSchema = z.object({ action: ActionSchema.or(z.literal("")) });
 
-const IDS = SHU_TEST_IDS.ACTION_COLUMN;
-
 /** What an action allows: the steps this page may call that it allows, or, where it doesn't allow one, the steps actuality declares
  *  that it allows. Either way, who holds it here. */
 type TAllows = ({ allowed: TStepDefinition[] } | { requiring: TStepDefinition[] }) & { holder: THolder };
@@ -36,9 +34,9 @@ type TAllows = ({ allowed: TStepDefinition[] } | { requiring: TStepDefinition[] 
  *  page's key to hand to that key's holder. */
 export function holderTpl(action: TAction, { holds, delegation }: THolder): TemplateResult {
 	if (!holds)
-		return html`<p data-testid=${IDS.HOLDS} data-copy=${action}>This page's key doesn't hold ${actionRef(action)}. Request it from a key that delegates it. ${pageKeyControl(nothing)}</p>`;
-	if (delegation === undefined) return html`<p data-testid=${IDS.HOLDS}>This page's key holds ${actionRef(action)}.</p>`;
-	return html`<p data-testid=${IDS.HOLDS}>This page's key holds ${actionRef(action)}, delegated by ${recordRef(delegation, "its delegation")}.</p>`;
+		return html`<p data-concern=${SHU_CONCERNS["action-column-holds"]} data-copy=${action}>This page's key doesn't hold ${actionRef(action)}. Request it from a key that delegates it. ${pageKeyControl()}</p>`;
+	if (delegation === undefined) return html`<p data-concern=${SHU_CONCERNS["action-column-holds"]}>This page's key holds ${actionRef(action)}.</p>`;
+	return html`<p data-concern=${SHU_CONCERNS["action-column-holds"]}>This page's key holds ${actionRef(action)}, delegated by ${recordRef(delegation, "its delegation")}.</p>`;
 }
 
 export class ShuActionColumn extends ShuElement<typeof StateSchema> {
@@ -91,12 +89,12 @@ export class ShuActionColumn extends ShuElement<typeof StateSchema> {
 	private renderAllows(shown: TAllows): TemplateResult {
 		const { action } = this.state;
 		if (!action) throw new Error("<shu-action-column> renders before it is given an action");
-		return html`<div class="action-column" data-testid=${IDS.ROOT}>
+		return html`<div class="action-column">
 				<h4><code>${action}</code></h4>
 				${
 					"allowed" in shown
-						? html`<p>Allows these steps this page may call:</p>${stepList(shown.allowed, IDS.STEP)}`
-						: html`<p>Doesn't allow a step this page may call. Steps actuality declares that it allows: ${shown.requiring.length}</p>${stepList(shown.requiring, IDS.REQUIRER)}`
+						? html`<p>Allows these steps this page may call:</p>${stepList(shown.allowed, pageConcern("action-column-step"))}`
+						: html`<p>Doesn't allow a step this page may call. Steps actuality declares that it allows: ${shown.requiring.length}</p>${stepList(shown.requiring, pageConcern("action-column-requirer"))}`
 				}
 				${holderTpl(action, shown.holder)}
 			</div>`;
@@ -104,7 +102,7 @@ export class ShuActionColumn extends ShuElement<typeof StateSchema> {
 }
 
 /** Steps, each linked by its method, with its line. */
-const stepList = (steps: { method: TStepMethod; pattern: string }[], testId: string): TemplateResult =>
-	html`<ul>${steps.map((step) => html`<li>${stepRef(step.method, step.method, testId)}: ${step.pattern}</li>`)}</ul>`;
+const stepList = (steps: { method: TStepMethod; pattern: string }[], concern: TPageConcern): TemplateResult =>
+	html`<ul>${steps.map((step) => html`<li>${stepRef(step.method, step.method, concern)}: ${step.pattern}</li>`)}</ul>`;
 
 defineElement(SHU_TAG.ACTION_COLUMN, ShuActionColumn);

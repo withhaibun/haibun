@@ -6,13 +6,14 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { ShuAnnotatedBody } from "./shu-annotated-body.js";
 import { provideLayout } from "../../test/jsdom-layout.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
+import { SHU_TARGETS } from "../../domains/concern-targets.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 const CONTENT = "Subject: Registration confirmation\nFrom: Support Team <support@example.com>\n\nWelcome.";
 const SUBJECT = { exact: "Registration confirmation", prefix: "Subject: ", suffix: "\nFrom: Support" };
 const SENDER = { exact: "Support Team <support@example.com>", prefix: "From: ", suffix: "\n\nWelcome." };
 
-const selected = (el: ShuAnnotatedBody): HTMLElement | null => el.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATED_BODY_SELECTED}"]`);
+const selected = (el: ShuAnnotatedBody): HTMLElement | null => el.querySelector(targetSelector(SHU_TARGETS["annotated-body-selected"]));
 
 describe("shu-annotated-body selected passage", () => {
 	let el: ShuAnnotatedBody | undefined;
@@ -52,6 +53,6 @@ describe("shu-annotated-body selected passage", () => {
 		await vi.waitFor(() => {
 			if (selected(body)?.textContent !== SENDER.exact) throw new Error("the sender isn't selected yet");
 		});
-		expect(body.querySelectorAll(`[data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATED_BODY_SELECTED}"]`)).toHaveLength(1);
+		expect(body.querySelectorAll(targetSelector(SHU_TARGETS["annotated-body-selected"]))).toHaveLength(1);
 	});
 });

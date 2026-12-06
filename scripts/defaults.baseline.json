@@ -15,9 +15,6 @@
 	"modules/core/src/lib/derivations/quad-graph-model.ts": {
 		"fills an absent value with a constant through ??": 2
 	},
-	"modules/core/src/lib/domains/actions.ts": {
-		"states a parameter's default value": 1
-	},
 	"modules/core/src/lib/domains/blips.ts": {
 		"fills an absent value with a constant through ??": 4
 	},
@@ -29,7 +26,7 @@
 		"fills an absent value with a constant through ??": 1
 	},
 	"modules/core/src/lib/domains/host-id.ts": {
-		"fills an absent value with a constant through ??": 2,
+		"fills an absent value with a constant through ??": 1,
 		"states a parameter's default value": 4
 	},
 	"modules/core/src/lib/domains/hypermedia.ts": {
@@ -54,9 +51,6 @@
 		"fills an absent value with a constant through ??": 1,
 		"states a schema's default value through .default()": 1
 	},
-	"modules/core/src/lib/pipelines/principal.ts": {
-		"fills an absent value with a constant through ??": 1
-	},
 	"modules/core/src/lib/pipelines/record-blip.ts": {
 		"fills an absent value with a constant through ??": 1
 	},
@@ -76,9 +70,6 @@
 		"fills an absent value with a constant through ??": 3,
 		"states a schema's default value through .default()": 2
 	},
-	"modules/core/src/steps/authority-stepper.ts": {
-		"fills an absent value with a constant through ??": 1
-	},
 	"modules/core/src/steps/urakata-stepper.ts": {
 		"fills a falsy value with a constant through ||": 1
 	},
@@ -86,15 +77,6 @@
 		"fills an absent value with a constant through ??": 1
 	},
 	"modules/core/src/steps/wayfare-stepper.ts": {
-		"fills an absent value with a constant through ??": 1
-	},
-	"modules/monitor-otel/src/monitor-otel-stepper.ts": {
-		"fills an absent value with a constant through ??": 2
-	},
-	"modules/out-junit/src/out-junit-stepper.ts": {
-		"fills an absent value with a constant through ??": 1
-	},
-	"modules/recorder/src/recorder-stepper.ts": {
 		"fills an absent value with a constant through ??": 1
 	},
 	"modules/shu/src/page/components/actions-bar-steps.ts": {
@@ -116,9 +98,6 @@
 	"modules/shu/src/page/components/ref-navigation.ts": {
 		"fills an absent value with a constant through ??": 1,
 		"states a parameter's default value": 2
-	},
-	"modules/shu/src/page/components/shu-actions-bar.ts": {
-		"fills a falsy value with a constant through ||": 1
 	},
 	"modules/shu/src/page/components/shu-activity-history.ts": {
 		"fills an absent value with a constant through ??": 1
@@ -175,9 +154,6 @@
 		"fills a falsy value with a constant through ||": 4,
 		"fills an absent value with a constant through ??": 5
 	},
-	"modules/shu/src/page/components/shu-page-strip.ts": {
-		"fills a falsy value with a constant through ||": 1
-	},
 	"modules/shu/src/page/components/shu-result-table.ts": {
 		"fills a falsy value with a constant through ||": 1,
 		"fills an absent value with a constant through ??": 3
@@ -232,10 +208,6 @@
 	},
 	"modules/utils/src/vcapture/adapters/vcapture.ts": {
 		"fills a falsy value with a constant through ||": 1,
-		"fills an absent value with a constant through ??": 1,
-		"states a parameter's default value": 1
-	},
-	"modules/utils/src/vcapture/index.ts": {
-		"states a parameter's default value": 1
+		"fills an absent value with a constant through ??": 1
 	}
 }

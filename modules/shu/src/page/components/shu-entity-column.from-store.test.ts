@@ -6,10 +6,11 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { ShuEntityColumn } from "./shu-entity-column.js";
 
 import { setupShuTest, makeEntityDispatch, type TShuTestHandle } from "../../test/setup.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { endPage } from "../adapters/page-held.js";
+import { SHU_TARGETS } from "../../domains/concern-targets.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
-const badge = (el: ShuEntityColumn): string | undefined => el.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.FROM_STORE}"]`)?.textContent ?? undefined;
+const badge = (el: ShuEntityColumn): string | undefined => el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["entity-from-store"]))?.textContent ?? undefined;
 
 describe("shu-entity-column stored-copy indication", () => {
 	let handle: TShuTestHandle;

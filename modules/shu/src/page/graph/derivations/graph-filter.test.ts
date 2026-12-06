@@ -100,7 +100,7 @@ describe("projectFilterClusters", () => {
 describe("effectiveHiddenTypes (instrumentation default + user overrides)", () => {
 	const types = ["Person", "SeqPath", "facts"];
 	// SeqPath and the facts each declare instrumentation in the topology, which the page reads from the catalog.
-	beforeEach(() => declareCatalog(buildConcernCatalog(mapDefinitionsToDomains([seqPathDomainDefinition, factDomainDefinition], resolveOrigin))));
+	beforeEach(() => declareCatalog(buildConcernCatalog(mapDefinitionsToDomains([seqPathDomainDefinition, factDomainDefinition], resolveOrigin), [])));
 
 	it("hides instrumentation by default without user overrides, and the default is not a stored choice", () => {
 		expect(effectiveHiddenTypes(types, {}, instrumentationTypes()).sort()).toEqual(["SeqPath", "facts"]);
@@ -119,7 +119,7 @@ describe("effectiveHiddenTypes (instrumentation default + user overrides)", () =
 	});
 
 	it("shows a type the catalog doesn't declare instrumentation, whatever its name", () => {
-		declareCatalog(buildConcernCatalog(mapDefinitionsToDomains([], resolveOrigin)));
+		declareCatalog(buildConcernCatalog(mapDefinitionsToDomains([], resolveOrigin), []));
 		expect(effectiveHiddenTypes(["SeqPath"], {}, instrumentationTypes()), "the declaration hides a type, not a list of names").toEqual([]);
 	});
 
@@ -134,6 +134,7 @@ describe("declared labeling property (topology.displayLabel) reaches the browser
 			[noteDomainDefinition, principalDomainDefinition, bodyDomainDefinition, specificResourceDomainDefinition, textQuoteSelectorDomainDefinition],
 			resolveOrigin,
 		),
+		[],
 	);
 	const types = [NOTE_LABEL, PRINCIPAL_LABEL, SPECIFIC_RESOURCE_LABEL, TEXT_QUOTE_SELECTOR_LABEL];
 

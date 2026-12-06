@@ -18,7 +18,7 @@ const PRINCIPAL = "principal";
 export function currentPrincipal(world: TWorld): string | undefined {
 	const proven = inCall()?.principal;
 	if (proven) return proven;
-	const p = world.runtime.keys?.[PRINCIPAL];
+	const p = world.runtime.keys[PRINCIPAL];
 	return typeof p === "string" && p.length > 0 ? p : undefined;
 }
 
@@ -38,7 +38,7 @@ export function requirePrincipal(world: TWorld): string {
 }
 
 export function setPrincipal(world: TWorld, principal: string): void {
-	(world.runtime.keys ??= {})[PRINCIPAL] = principal;
+	world.runtime.keys[PRINCIPAL] = principal;
 }
 
 /** Returns the principal a write by the caller of this call is attributed to, as the store stamps a record's maker (`writerOf`): the key

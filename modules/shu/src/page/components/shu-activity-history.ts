@@ -10,15 +10,16 @@
  * reader is at the end, holds their place once they scroll away, and states what arrived since on a control that
  * returns them to the end.
  *
- * Light DOM: entries are real children (test-id walks and text capture see them), styled by the host scope.
- * Carries the `chat-output` test id: the one output surface that every mode's assertions already read.
+ * Light DOM: entries are real children (a page target locator and text capture read them), styled by the host scope.
+ * Carries the `shu:chat-output` page target: the one output surface that every mode's assertions read.
  */
+import { CONCERN_ATTRIBUTE } from "@haibun/core/lib/domains/domain-definition.js";
+import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { type TemplateResult, html } from "lit";
 import { ariaFlag, ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
 import { ShuChatMessage } from "../ask/components/shu-chat-message.js";
 import { CHAT_VIEW_PARAM, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { ScrollFollowController } from "../controllers/scroll-follow-controller.js";
 import { FOLLOW_EDGE_SLACK_PX } from "../domains/scroll-follow.js";
 import { SignalController } from "../controllers/signal-controller.js";
@@ -77,7 +78,7 @@ export class ShuActivityHistory extends ShuElement<typeof EmptyStateSchema> {
 	}
 
 	protected onConnected(): void {
-		this.#arrived.setAttribute("data-testid", SHU_TEST_IDS.APP.CHAT_ARRIVED);
+		this.#arrived.setAttribute(CONCERN_ATTRIBUTE.concern, SHU_CONCERNS["chat-arrived"]);
 		this.appendChild(this.#arrived);
 		// The place a reader scrolls sets the follow: short of the end pauses it, and the end resumes it, whether by wheel, key,
 		// touch or scrollbar. A wheel that doesn't move the view, at the end or over a transcript too short to scroll, leaves it

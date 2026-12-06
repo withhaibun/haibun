@@ -21,7 +21,7 @@ export class RecorderStepper extends AStepper implements IHasOptions, IHasCycles
 
 	options = {
 		[OUTPUT_OPTION]: { desc: "Output file path for recorded .feature file", parse: (input: string) => stringOrError(input) },
-		[TITLE_OPTION]: { desc: `Title for the recorded feature (default: "${RECORDED_TITLE}")`, parse: (input: string) => stringOrError(input) },
+		[TITLE_OPTION]: { desc: "Title for the recorded feature", default: RECORDED_TITLE, parse: (input: string) => stringOrError(input) },
 	};
 
 	cyclesWhen = { startFeature: CycleWhen.LAST };
@@ -56,7 +56,7 @@ export class RecorderStepper extends AStepper implements IHasOptions, IHasCycles
 			// The recording is an in-memory value that the feature file accumulates; the step doesn't write a store record.
 			contract: { changes: [] },
 			action: async ({ file }): Promise<TActionResult> => {
-				const title = getStepperOption(this, TITLE_OPTION, this.getWorld().moduleOptions) ?? RECORDED_TITLE;
+				const title = getStepperOption(this, TITLE_OPTION, this.getWorld().moduleOptions);
 				this.recording = await startRecording(recordingPorts(this.getWorld().eventLogger), String(file), title);
 				await this.instrumentCurrentPage();
 				return OK;

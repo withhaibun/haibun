@@ -99,7 +99,7 @@ export function domainOptions(catalog: TConcernCatalog, domains: Record<string, 
 }
 
 /** Returns a step's key, as a feature's selectors read it, from its pattern or its qualified method: without its
- *  placeholders and its stepper's prefix, in kebab case. The step caller's test ids use the same key. */
+ *  placeholders and its stepper's prefix, in kebab case. The keys of the step caller's page targets use the same key. */
 export function normalizeStepKey(input: string): string {
 	let s = input.replace(/\{[^}]*\}/g, "");
 	if (/^[A-Z]\w+-/.test(s)) s = s.replace(/^[A-Z]\w+-/, "");

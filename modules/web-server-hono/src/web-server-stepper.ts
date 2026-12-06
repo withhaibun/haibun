@@ -72,8 +72,8 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 	cycles: IStepperCycles = cycles(this);
 
 	options = {
-		PORT: { desc: `Change web server port from ${DEFAULT_PORT}`, port: { unset: DEFAULT_PORT }, parse: (port: string) => intOrError(port) },
-		INTERFACE: { desc: "Change web server interface from default (127.0.0.1). e.g. 0.0.0.0", parse: (input: string) => ({ result: input }) },
+		PORT: { desc: "The port the web server listens on", default: String(DEFAULT_PORT), port: { unset: DEFAULT_PORT }, parse: (port: string) => intOrError(port) },
+		INTERFACE: { desc: "The interface the web server listens on, such as 0.0.0.0 for every interface", default: LOOPBACK_INTERFACE, parse: (input: string) => ({ result: input }) },
 		ORIGINS: {
 			desc: "Each address of the server, with its scheme, comma-separated, such as https://example.org. The server serves a request addressed to the host of one of these, and in development also to a loopback name; a proxy's forwarded host is read only where it names one, and /mcp allows a cross-origin call from a page served at one. Required in production (NODE_ENV=production)",
 			parse: (input: string) => {
@@ -111,7 +111,7 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 		},
 	};
 	port: number = DEFAULT_PORT;
-	hostname?: string;
+	hostname: string = LOOPBACK_INTERFACE;
 	/** The origins each feature's server is reached at, what every caller may do without a delegation, and whom every route admits by HTTP basic auth. */
 	serving: TServing = { origins: [], allowedWithoutDelegation: [], admitted: [], originalUrlSecret: undefined };
 	/** Whether each feature's server serves RPC calls to actuality's steps. */
@@ -246,7 +246,7 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 	/** Refuses a bind that a caveat of the call in force doesn't admit (review C2): the host this server binds, which is the loopback
 	 *  interface where its options don't name one, and `port`. */
 	private admitListen(why: string, port: number): void {
-		admitOpening({ action: CAVEATED_ACTION.listen, what: `the web server for ${why}`, host: this.hostname === undefined ? LOOPBACK_INTERFACE : this.hostname, port });
+		admitOpening({ action: CAVEATED_ACTION.listen, what: `the web server for ${why}`, host: this.hostname, port });
 	}
 
 	async listen(why: string) {

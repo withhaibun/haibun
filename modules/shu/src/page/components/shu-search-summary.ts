@@ -4,7 +4,7 @@
  * that snapshot through shu-graph-query's `restoreSearch`, restoring the search exactly (type, text,
  * expression, sort, access), the same round-trip the URL hash already proves out.
  *
- * Light DOM (an activity-history entry must be visible to test-id walks and text capture).
+ * Light DOM (an activity-history entry must be visible to page target locators and text capture).
  */
 import { AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { type TemplateResult, html } from "lit";

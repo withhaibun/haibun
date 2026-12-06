@@ -8,6 +8,8 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { ShuScrollbar, SCROLL_TO_INDEX } from "./shu-scrollbar.js";
 import { markerTopPx, type TScrollMarker, type TWindow } from "../derivations/rail.js";
 import { provideLayout } from "../../test/jsdom-layout.js";
+import { SHU_TARGETS } from "../../domains/concern-targets.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 async function mount(total: number, window: TWindow, markers: TScrollMarker[] = []): Promise<{ el: ShuScrollbar; seeks: number[] }> {
 	const el = document.createElement("shu-scrollbar") as ShuScrollbar;
@@ -28,7 +30,7 @@ const pointerdown = (target: Element, clientY = 0): void => {
 /** jsdom doesn't lay out elements, so a rail measures 0 and every press maps to row 0. State its box, and the press path, which
  *  is all geometry, can be driven here rather than only in a browser. */
 function railBox(el: ShuScrollbar, top: number, height: number): void {
-	const rail = el.shadowRoot?.querySelector('[data-testid="scrollbar-rail"]');
+	const rail = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["scrollbar-rail"]));
 	if (!rail) throw new Error("the scrollbar didn't render a rail to measure");
 	Object.defineProperty(rail, "getBoundingClientRect", { configurable: true, value: () => ({ top, height, bottom: top + height, left: 0, right: 32, width: 32, x: 0, y: top }) });
 }
@@ -42,12 +44,12 @@ describe("shu-scrollbar interaction", () => {
 		const RAIL = 200;
 		const { el, seeks } = await mount(1000, { first: 990, visible: 20 }, [{ index: 999, id: "z", icon: "📝", color: "#000" }]);
 		railBox(el, 0, RAIL);
-		expect(el.shadowRoot?.querySelector("[data-testid=scrollbar-marker]"), "the mark is drawn").toBeTruthy();
+		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["scrollbar-marker"])), "the mark is drawn").toBeTruthy();
 		// Pressed at that mark's position on a rail of this height. The mark does not take the press itself: the rail does,
 		// and returns which ROW was picked. Row 999 doesn't begin a window (the last starts at 980), and returning 980 instead would
 		// mean that a press could never select the last twenty rows.
 		const at = markerTopPx(999, 1000, RAIL);
-		pointerdown(el.shadowRoot?.querySelector("[data-testid=scrollbar-rail]") as Element, at);
+		pointerdown(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["scrollbar-rail"])) as Element, at);
 		expect(seeks).toEqual([999]);
 	});
 
@@ -55,7 +57,7 @@ describe("shu-scrollbar interaction", () => {
 		const RAIL = 200;
 		const { el, seeks } = await mount(1000, { first: 0, visible: 20 });
 		railBox(el, 0, RAIL);
-		const rail = el.shadowRoot?.querySelector("[data-testid=scrollbar-rail]") as Element;
+		const rail = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["scrollbar-rail"])) as Element;
 		pointerdown(rail, RAIL + 500); // far below the rail's foot
 		pointerdown(rail, -500); // and far above its head
 		expect(seeks, "held to the rows there are").toEqual([999, 0]);
@@ -70,9 +72,9 @@ describe("shu-scrollbar interaction", () => {
 		document.body.appendChild(el);
 		await el.updateComplete;
 		// Without the numbers the glyphs still read as what they are: presses to the start and the end of actuality.
-		expect((el.shadowRoot?.querySelector("[data-testid=scrollbar-pos-top]")?.textContent ?? "").trim()).toBe("⤒");
-		expect((el.shadowRoot?.querySelector("[data-testid=scrollbar-pos-bottom]")?.textContent ?? "").trim()).toBe("⤓");
-		expect(el.shadowRoot?.querySelector("[data-testid=scrollbar-marker]")).toBeTruthy(); // marks stay
+		expect((el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["scrollbar-pos-top"]))?.textContent ?? "").trim()).toBe("⤒");
+		expect((el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["scrollbar-pos-bottom"]))?.textContent ?? "").trim()).toBe("⤓");
+		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["scrollbar-marker"]))).toBeTruthy(); // marks stay
 	});
 
 	it("a wheel notch pages half a window each way", async () => {
@@ -92,7 +94,7 @@ describe("shu-scrollbar interaction", () => {
 
 	it("pressing a marker seeks exactly once: the rail seek is not also invoked (stopPropagation)", async () => {
 		const { el, seeks } = await mount(1000, { first: 0, visible: 20 }, [{ index: 500, id: "m", icon: "📝", color: "#000" }]);
-		const marker = el.shadowRoot?.querySelector("[data-testid=scrollbar-marker]") as Element;
+		const marker = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["scrollbar-marker"])) as Element;
 		pointerdown(marker);
 		expect(seeks).toHaveLength(1);
 	});
@@ -102,7 +104,7 @@ describe("showing which moment is being shown", () => {
 	// The thumb shows what is ON SCREEN; the cursor shows WHEN. They are different values, so the rail draws them
 	// with different marks, and the cursor is drawn on the same scale as the event marks, so it lines up with the mark
 	// at its position rather than being a few pixels off it.
-	const cursorEl = (el: ShuScrollbar) => el.shadowRoot?.querySelector('[data-testid="scrollbar-cursor"]') as HTMLElement | null;
+	const cursorEl = (el: ShuScrollbar) => el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["scrollbar-cursor"])) as HTMLElement | null;
 
 	it("doesn't show a cursor when a moment isn't pinned, since every view is then showing now", async () => {
 		const { el } = await mount(100, { first: 0, visible: 10 });
@@ -134,7 +136,7 @@ describe("before anything has reported what is on screen", () => {
 	// A thumb measures a viewport. Before a viewport is reported the height clamps to its minimum and is placed at the top,
 	// which reads as "you are at the start, looking at very little": a claim about the reader made before anything knows
 	// it, and the grey box that used to appear on load until the first window arrived.
-	const thumb = (el: ShuScrollbar) => el.shadowRoot?.querySelector('[data-testid="scrollbar-thumb"]');
+	const thumb = (el: ShuScrollbar) => el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["scrollbar-thumb"]));
 
 	it("doesn't draw a thumb", async () => {
 		const { el } = await mount(500, { first: 0, visible: 0 });
@@ -151,7 +153,7 @@ describe("before anything has reported what is on screen", () => {
 	it("still marks the events, which the rail holds whether or not a row is on screen", async () => {
 		const marks: TScrollMarker[] = [{ index: 10, id: "m", icon: "x", color: "#fff" }];
 		const { el } = await mount(500, { first: 0, visible: 0 }, marks);
-		expect(el.shadowRoot?.querySelectorAll('[data-testid="scrollbar-marker"]').length).toBe(1);
+		expect(el.shadowRoot?.querySelectorAll(targetSelector(SHU_TARGETS["scrollbar-marker"])).length).toBe(1);
 	});
 });
 
@@ -162,7 +164,7 @@ describe("aiming at the rail", () => {
 	// drawn band is its OWN element, so the target can be widened without widening what is drawn.
 	it("takes a press on the target and seeks from it", async () => {
 		const { el, seeks } = await mount(100, { first: 0, visible: 10 });
-		const rail = el.shadowRoot?.querySelector('[data-testid="scrollbar-rail"]') as HTMLElement | null;
+		const rail = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["scrollbar-rail"])) as HTMLElement | null;
 		if (!rail) throw new Error("the scrollbar didn't render a rail");
 		pointerdown(rail);
 		expect(seeks.length).toBe(1);
@@ -170,7 +172,7 @@ describe("aiming at the rail", () => {
 
 	it("draws the track as its own element, separate from the target that takes the press", async () => {
 		const { el } = await mount(100, { first: 0, visible: 10 });
-		const rail = el.shadowRoot?.querySelector('[data-testid="scrollbar-rail"]');
+		const rail = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["scrollbar-rail"]));
 		const track = el.shadowRoot?.querySelector(".track");
 		expect(track, "the visible band").toBeTruthy();
 		expect(track?.parentElement, "drawn inside the target, not instead of it").toBe(rail);
@@ -182,7 +184,7 @@ describe("a press on the thumb that never moves", () => {
 	// touch screen, and it is what a click on anything the thumb happens to be covering has to do: the thumb is drawn above
 	// the marks, so without this a click on a covered mark doesn't seek.
 	const press = (el: ShuScrollbar) => {
-		const thumb = el.shadowRoot?.querySelector('[data-testid="scrollbar-thumb"]');
+		const thumb = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["scrollbar-thumb"]));
 		if (!thumb) throw new Error("the scrollbar didn't render a thumb to press");
 		thumb.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, composed: true, pointerId: 1, clientY: 40 }));
 	};
@@ -223,8 +225,8 @@ describe("the position glyphs are presses to actuality's edges", () => {
 		document.body.appendChild(el);
 		await el.updateComplete;
 		const root = el.shadowRoot as ShadowRoot;
-		(root.querySelector('[data-testid="scrollbar-pos-top"]') as HTMLElement).click();
-		(root.querySelector('[data-testid="scrollbar-pos-bottom"]') as HTMLElement).click();
+		(root.querySelector(targetSelector(SHU_TARGETS["scrollbar-pos-top"])) as HTMLElement).click();
+		(root.querySelector(targetSelector(SHU_TARGETS["scrollbar-pos-bottom"])) as HTMLElement).click();
 		expect(seeks).toEqual([
 			{ index: 0, by: "press", edge: "start" },
 			{ index: 99, by: "press", edge: "end" },

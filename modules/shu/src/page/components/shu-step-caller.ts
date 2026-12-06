@@ -5,12 +5,13 @@
  *
  * Attributes:
  *   step: the method of the step the form calls
- *   call-index: the caller's number among the callers of its step, which its test ids carry
+ *   call-index: the caller's number among the callers of its step, which the keys of its page targets carry
  *   auto: the form calls the step when it connects, without showing its inputs
  *   params: JSON of fixed parameters, which the form shows and merges with its values. A fixed statement that holds
  *     placeholders, such as a waypoint's outcome, shows as its sentence with an input for each placeholder, and the call
  *     states the statement with each input's term.
  */
+import { SHU_CONCERNS, stepCallKey } from "../../domains/concern-targets.js";
 import { ARIA_PARTS } from "../../domains/aria.js";
 import { controlState } from "./accessible-attributes.js";
 import { describedWithContract } from "@haibun/core/lib/contract.js";
@@ -28,7 +29,6 @@ import { lineOfCall } from "@haibun/core/lib/steps/derivations/named-vars.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { TRACE_SEQ_PATH } from "@haibun/core/lib/domains/protocol.js";
 import { CALL_OUTCOME, DISMISS_LABEL, RERUN_LABEL, RUN_LABEL, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
-import { STEP_FORM, stepFormTestId } from "../../domains/test-ids.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { getConcernCatalog } from "../controllers/catalog-controller.js";
 import { listRecords } from "../controllers/read-controller.js";
@@ -408,19 +408,20 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		input.size = Math.max(input.value.length, input.placeholder.length, 4) + 1;
 	};
 
-	#testId(suffix: string): string {
-		return stepFormTestId(normalizeStepKey(this.step), this.callIndex, suffix);
+	/** The key of this form's part as its page target states it: the call's prefix, and `part` after a hyphen where it states one. */
+	#concernKey(part?: string): string {
+		const prefix = stepCallKey(normalizeStepKey(this.step), this.callIndex);
+		return part === undefined ? prefix : `${prefix}-${part}`;
 	}
 
-	#fieldError(name: string, testName: string): TemplateResult | typeof nothing {
+	#fieldError(name: string): TemplateResult | typeof nothing {
 		const error = this.#call.fieldErrors[name];
-		return error === undefined ? nothing : html`<span class="field-error" data-testid=${this.#testId(`${STEP_FORM.INPUT}${testName}-error`)}>${error}</span>`;
+		return error === undefined ? nothing : html`<span class="field-error">${error}</span>`;
 	}
 
 	#textInput(name: string, testName: string, placeholder: string, type: "text" | "number"): TemplateResult {
 		const saved = this.formValues[name] ?? "";
-		return html`<input type=${type} name=${name} class="inline-input" placeholder=${placeholder} .value=${saved} size=${Math.max(saved.length, placeholder.length, 4)}
-				data-testid=${this.#testId(`${STEP_FORM.INPUT}${testName}`)} @input=${this.#resize} />${this.#fieldError(name, testName)}`;
+		return html`<input type=${type} name=${name} class="inline-input" placeholder=${placeholder} .value=${saved} size=${Math.max(saved.length, placeholder.length, 4)} data-concern=${SHU_CONCERNS["step-input"]} data-concern-key=${this.#concernKey(testName)} @input=${this.#resize} />${this.#fieldError(name)}`;
 	}
 
 	/** The input of one parameter, by what its schema and domain declare. */
@@ -445,7 +446,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		if (!isCompositeProperty(prop)) return this.#textInput(paramName, paramName, describedAs(prop, paramName), "text");
 		const required = new Set(prop.required ?? []);
 		const fields = Object.entries(prop.properties).map(([subName, subProp]) => {
-			// A test id joins with `-`, so haibun's variable resolver doesn't read `foo.bar` as a path.
+			// A field's key joins with `-`, so haibun's variable resolver doesn't read `foo.bar` as a path.
 			const unionLabel = subProp.anyOf
 				?.map((p) => p.format ?? p.type)
 				.filter((t): t is string => t !== undefined)
@@ -466,15 +467,15 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 	 *  from that type. */
 	#choice(name: string, testName: string, shown: string, names: string[], typeChoice: boolean): TemplateResult {
 		const saved = this.formValues[name];
-		return html`<select name=${name} class="inline-select" data-testid=${this.#testId(`${STEP_FORM.INPUT}${testName}`)} @change=${typeChoice ? this.#onTypeChosen : nothing}>
+		return html`<select name=${name} class="inline-select" data-concern=${SHU_CONCERNS["step-input"]} data-concern-key=${this.#concernKey(testName)} @change=${typeChoice ? this.#onTypeChosen : nothing}>
 			<option value="" ?selected=${saved === undefined}>${shown}</option>${names.map((v) => html`<option value=${v} ?selected=${v === saved}>${v}</option>`)}</select>`;
 	}
 
 	/** The picker of the record `paramName` takes: the records of its type by their titles, and the id a reader types. */
 	#recordPicker(paramName: string, testName: string): TemplateResult {
 		const refusal = this.referenceRefusals[paramName];
-		// The combobox carries its test id to its input, so a driver fills it as a text input. A typed id is the value until a pick.
-		return html`<span class="ref-input"><shu-combobox testid=${this.#testId(`${STEP_FORM.INPUT}${testName}`)} placeholder=${`${testName} (pick or type id)`} .accepts=${true} .value=${valueAt(this.#referenceIds, paramName, "the id a reference holds")} .options=${this.referenceOptions[paramName] ?? []}
+		// The combobox carries its page target to its input, so a driver fills it as a text input. A typed id is the value until a pick.
+		return html`<span class="ref-input"><shu-combobox concern=${SHU_CONCERNS["step-input"]} concern-key=${this.#concernKey(testName)} placeholder=${`${testName} (pick or type id)`} .accepts=${true} .value=${valueAt(this.#referenceIds, paramName, "the id a reference holds")} .options=${this.referenceOptions[paramName] ?? []}
 				@combo-change=${(e: CustomEvent<{ value: string }>) => this.#referenceIds.set(paramName, e.detail.value)}
 				@input=${(e: Event) => this.#referenceIds.set(paramName, (e.composedPath()[0] as HTMLInputElement).value)}></shu-combobox>${refusal === undefined ? nothing : html`<shu-refusal .refusal=${refusal}></shu-refusal>`}</span>`;
 	}
@@ -501,7 +502,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		// Each symbolic form carries the claim's sentence as its accessible description, where the claim states one.
 		const symbolic = [shown.entails, shown.manchester, shown.dl].filter((line) => line !== undefined);
 		const said = (line: string) => html`<div aria-description=${shown.sentence ?? nothing}>${line}</div>`;
-		return html`<div class="entailment" data-testid=${this.#testId(STEP_FORM.ENTAILMENT)}><div>${shown.task}</div>${shown.sentence === undefined ? nothing : html`<div>${shown.sentence}</div>`}${symbolic.map(said)}</div>`;
+		return html`<div class="entailment" data-concern=${SHU_CONCERNS["step-entailment"]} data-concern-key=${this.#concernKey()}><div>${shown.task}</div>${shown.sentence === undefined ? nothing : html`<div>${shown.sentence}</div>`}${symbolic.map(said)}</div>`;
 	}
 
 	/** The form: the step's pattern as a sentence, with an input in place of each parameter, described by the step's description and
@@ -513,20 +514,19 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		const runLabel = executed ? RERUN_LABEL : RUN_LABEL;
 		const described = describedWithContract(desc);
 		return html`<form class="step-form step-sentence" title=${described} aria-description=${described} @submit=${this.#onSubmit}>${parts}
-			<button type="submit" class=${executed ? "run-inline rerun" : "run-inline"} title=${runLabel} aria-label=${runLabel} data-testid=${this.#testId(STEP_FORM.RUN)}>${executed ? "⟳▶" : "▶"}</button></form>`;
+			<button type="submit" class=${executed ? "run-inline rerun" : "run-inline"} title=${runLabel} aria-label=${runLabel} data-concern=${SHU_CONCERNS["step-run"]} data-concern-key=${this.#concernKey()}>${executed ? "⟳▶" : "▶"}</button></form>`;
 	}
 
 	/** The step's one open input in place, a text field for a text input and else a line, with its send control and its cancel. */
 	#renderInline(desc: TStepDefinition): TemplateResult {
 		const name = oneOpenInput(desc, this.#link, `the call ${this.step}, filled in place,`);
-		const field = this.#testId(STEP_FORM.INLINE_FIELD);
 		const busy = this.#call.calling;
 		return html`<form class="inline" @submit=${this.#onInlineSubmit} @keydown=${this.#onInlineKey}>
-			${desc.paramDomains[name] === DOMAIN_TEXT ? html`<textarea name=${name} data-testid=${field} aria-label=${this.verb} rows="3"></textarea>` : html`<input name=${name} data-testid=${field} aria-label=${this.verb} />`}
-			${this.#fieldError(name, name)}
+			${desc.paramDomains[name] === DOMAIN_TEXT ? html`<textarea name=${name} data-concern=${SHU_CONCERNS["step-inline-field"]} data-concern-key=${this.#concernKey()} aria-label=${this.verb} rows="3"></textarea>` : html`<input name=${name} data-concern=${SHU_CONCERNS["step-inline-field"]} data-concern-key=${this.#concernKey()} aria-label=${this.verb} />`}
+			${this.#fieldError(name)}
 			<div class="inline-controls">
 				<button type="button" @click=${this.#cancel}>Cancel</button>
-				<button type="submit" data-testid=${this.#testId(STEP_FORM.INLINE_SEND)} ?disabled=${busy} ${controlState(ARIA_PARTS.busy, busy)}>${this.verb}</button>
+				<button type="submit" data-concern=${SHU_CONCERNS["step-inline-send"]} data-concern-key=${this.#concernKey()} ?disabled=${busy} ${controlState(ARIA_PARTS.busy, busy)}>${this.verb}</button>
 			</div>
 		</form>`;
 	}
@@ -580,7 +580,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 				const [key, keySchema] = itemAt(props, 0);
 				if (obj[key] !== undefined) return this.#bySchema(obj[key], keySchema);
 			}
-			return html`<dl>${props.filter(([k]) => obj[k] !== undefined).map(([k, kSchema]) => html`<dt>${k}</dt><dd data-testid=${`step-result-${k}`}>${this.#bySchema(obj[k], kSchema)}</dd>`)}</dl>`;
+			return html`<dl>${props.filter(([k]) => obj[k] !== undefined).map(([k, kSchema]) => html`<dt>${k}</dt><dd>${this.#bySchema(obj[k], kSchema)}</dd>`)}</dl>`;
 		}
 		if (jsonSchema.type === "array" && Array.isArray(data)) {
 			if (jsonSchema.items?.type === "object") return this.#table(RecordsSchema.parse(data));
@@ -614,25 +614,26 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 	}
 
 	render(): TemplateResult {
-		if (this.unshown !== undefined) return html`<div class="step-caller" data-testid=${`step-caller-${this.step}`}><shu-refusal .refusal=${this.unshown}></shu-refusal></div>`;
+		if (this.unshown !== undefined) return html`<div class="step-caller"><shu-refusal .refusal=${this.unshown}></shu-refusal></div>`;
 		const desc = this.definition;
-		if (desc === undefined) return html`<div class="step-caller" data-testid=${`step-caller-${this.step}`}></div>`;
+		if (desc === undefined) return html`<div class="step-caller"></div>`;
 		const call = this.#call;
 		const returned = call.returned;
 		const refusal = call.refusal;
-		// The host carries its call's test id, and states the call's state, so a reader finds the form and reads how its call stands.
-		this.dataset.testid = this.#testId(STEP_FORM.CALL);
+		// The host carries its call's page target, and states the call's state, so a reader finds the form and reads how its call stands.
+		this.dataset.concern = SHU_CONCERNS["step-call"];
+		this.dataset.concernKey = this.#concernKey();
 		ariaFlag(this, SHU_ATTR.ARIA_BUSY, call.calling);
 		if (call.executed && !call.calling) this.setAttribute(SHU_ATTR.CALL_OUTCOME, refusal === undefined ? CALL_OUTCOME.result : CALL_OUTCOME.error);
 		else this.removeAttribute(SHU_ATTR.CALL_OUTCOME);
-		return html`<div class="step-caller" data-testid=${`step-caller-${this.step}`}>
+		return html`<div class="step-caller">
 			${call.executed ? html`<button type="button" class="dismiss-btn" title=${DISMISS_LABEL} aria-label=${DISMISS_LABEL} @click=${() => this.remove()}>x</button>` : nothing}
 			${this.auto ? nothing : this.inline ? this.#renderInline(desc) : this.#renderForm(desc)}
 			${this.#entailmentTpl()}
-			${call.calling ? html`<div class="loading" data-testid=${this.#testId(STEP_FORM.LOADING)}>loading...</div>` : nothing}
+			${call.calling ? html`<div class="loading" data-concern=${SHU_CONCERNS["step-loading"]} data-concern-key=${this.#concernKey()}>loading...</div>` : nothing}
 			${returned === undefined ? nothing : html`<div>${this.#renderOutput(desc, returned.result)}</div>${this.#why(returned.result)}`}
 			${refusal === undefined ? nothing : html`<div class="error"><shu-refusal .refusal=${refusal}></shu-refusal></div>`}
-			${returned !== undefined && desc.outputSchema === undefined ? html`<div class="success" data-testid=${this.#testId(STEP_FORM.SUCCESS)}>done</div>` : nothing}
+			${returned !== undefined && desc.outputSchema === undefined ? html`<div class="success" data-concern=${SHU_CONCERNS["step-success"]} data-concern-key=${this.#concernKey()}>done</div>` : nothing}
 		</div>`;
 	}
 }

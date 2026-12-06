@@ -6,6 +6,7 @@
  * act or step with remaining inputs expands into <shu-step-caller> in place. Outcomes remain beside the record until
  * dismissed or replaced.
  */
+import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { ARIA_PARTS } from "../../domains/aria.js";
 import { controlState } from "./accessible-attributes.js";
 import * as z from "zod";
@@ -15,7 +16,6 @@ import { assertFragmentReads, type TFragment } from "@haibun/core/lib/domains/me
 import { ShuElement, type TColumnAction, type TLinkedData } from "./shu-element.js";
 import { RecordStepsStateSchema } from "../../domains/schemas.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { recordSteps } from "../controllers/registry-controller.js";
 import { pageMay } from "../controllers/authority-controller.js";
@@ -134,8 +134,9 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 	offers(): TColumnAction[] {
 		return this.#steps().map((step) => {
 			const allowed = pageMay(step.capability);
-			const testId = step.rel === undefined ? `${SHU_TEST_IDS.RECORD_STEPS.STEP}-${normalizeStepKey(step.method)}` : `${SHU_TEST_IDS.COLUMN_BROWSER.ENTITY_OFFER}-${step.rel}`;
-			return { testId, label: this.#labelOf(step), title: this.#titleOf(step, allowed), asks: step.asks, locked: !allowed, press: () => void this.#choose(step) };
+			const stepKey = normalizeStepKey(step.method);
+			const concern = step.rel === undefined ? pageConcern("record-step", stepKey) : pageConcern("entity-offer", step.rel);
+			return { concern, label: this.#labelOf(step), title: this.#titleOf(step, allowed), asks: step.asks, locked: !allowed, press: () => void this.#choose(step) };
 		});
 	}
 
@@ -150,7 +151,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 		const reads = more.filter((s) => s.asks === STEP_ASKS.read);
 
 		return html`
-			<div class="record-steps-bar" data-testid=${SHU_TEST_IDS.RECORD_STEPS.ROOT}>
+			<div class="record-steps-bar">
 				${primary.map((step) => this.#renderStepButton(step))}
 				${more.length > 0 ? this.#renderMore(acts, reads) : nothing}
 			</div>
@@ -181,7 +182,8 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 			<button
 				type="button"
 				class="record-step-btn entity-step ${step.asks} ${active ? "active" : ""}"
-				data-testid=${`${SHU_TEST_IDS.RECORD_STEPS.STEP}-${normalized}`}
+				data-concern=${SHU_CONCERNS["record-step"]}
+				data-concern-key=${normalized}
 				data-step=${normalized}
 				${controlState(ARIA_PARTS.busy, this.#running.has(key))}
 				title=${tooltip}
@@ -197,7 +199,6 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 
 	#renderMore(acts: TRecordStep[], reads: TRecordStep[]): TemplateResult {
 		return disclosure(
-			SHU_TEST_IDS.RECORD_STEPS.MORE,
 			"More actions",
 			html`<div class="more-popup">
 					${
@@ -218,7 +219,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 					}
 				</div>`,
 			this.state.moreOpen,
-			{ count: acts.length + reads.length, onToggle: (moreOpen) => this.setState({ moreOpen }) },
+			{ count: acts.length + reads.length, onToggle: (moreOpen) => this.setState({ moreOpen }), concern: pageConcern("record-steps-more") },
 		);
 	}
 
@@ -321,7 +322,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 		if (!outcome) return nothing;
 
 		return html`
-			<div class="record-step-outcome" data-testid=${SHU_TEST_IDS.RECORD_STEPS.OUTCOME}>
+			<div class="record-step-outcome" data-concern=${SHU_CONCERNS["record-step-outcome"]}>
 				<div class="outcome-body">
 					${outcome.refusal ? html`<shu-refusal .refusal=${outcome.refusal}></shu-refusal>` : passedStatementTpl(outcome.summary, { method: outcome.method, path: outcome.path })}
 				</div>

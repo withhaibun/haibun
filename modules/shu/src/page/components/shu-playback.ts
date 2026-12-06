@@ -9,11 +9,11 @@
  * after the newest event this page has seen is not filtered out as future before its own event arrives. Only a scrub
  * into the past publishes a concrete cutoff.
  */
+import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { html, css, type TemplateResult } from "lit";
 import * as z from "zod";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { shuBaseStyles, shuIconButtonStyles } from "./styles.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { followRecordedActualityFeature } from "../client-cache/controllers/device-controller.js";
@@ -131,12 +131,11 @@ export class ShuPlayback extends ShuElement<typeof StateSchema> {
 	};
 
 	render(): TemplateResult {
-		const ids = SHU_TEST_IDS.PLAYBACK;
 		return html`
-			<button class="icon" data-testid=${ids.RESTART} title="Back to the start" @click=${this.onRestart}>⏮</button>
-			<button class="icon" data-testid=${ids.PLAY} title=${this.state.playing ? "Pause" : "Play"} @click=${this.onPlay}>${this.state.playing ? "⏸️" : "▶️"}</button>
-			<button class="icon" data-testid=${ids.LIVE} title="Back to now, and follow" @click=${this.onLive}>⏭</button>
-			<select data-testid=${ids.SPEED} title="Playback speed" @change=${this.onSpeed}>
+			<button class="icon" data-concern=${SHU_CONCERNS["playback-restart"]} title="Back to the start" @click=${this.onRestart}>⏮</button>
+			<button class="icon" data-concern=${SHU_CONCERNS["playback-play"]} title=${this.state.playing ? "Pause" : "Play"} @click=${this.onPlay}>${this.state.playing ? "⏸️" : "▶️"}</button>
+			<button class="icon" data-concern=${SHU_CONCERNS["playback-live"]} title="Back to now, and follow" @click=${this.onLive}>⏭</button>
+			<select data-concern=${SHU_CONCERNS["playback-speed"]} title="Playback speed" @change=${this.onSpeed}>
 				${SPEED_OPTIONS.map((s) => html`<option value=${s} ?selected=${s === this.state.speed}>${formatSpeed(s)}</option>`)}
 			</select>
 		`;

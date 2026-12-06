@@ -3,6 +3,7 @@
  * A ShuEventConsumer: the base owns the shared event log (one backfill + live merge + dedup); this view only derives
  * its rows from it. Clickable time values dispatch TIME_SYNC for cross-view synchronization.
  */
+import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { html, css, unsafeCSS, nothing, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import * as z from "zod";
@@ -15,7 +16,6 @@ import "./shu-virtual-column.js";
 import "./shu-spinner.js";
 import { virtualColumnCss } from "./shu-virtual-column.js";
 import { atLiveEdge, ActualityController, type ActualitySource } from "../client-cache/controllers/actuality-controller.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { SCROLL_TO_INDEX, type TSeekBy, type TSeekEdge } from "./shu-scrollbar.js";
 import { SHU_EVENT, SHU_TAG, TIME_SYNC_CLASS } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
@@ -384,9 +384,9 @@ export class ShuMonitorColumn extends ShuElement<typeof MonitorColumnSchema> {
 			${
 				spine
 					? nothing
-					: html`<div class="toolbar" data-testid="monitor-log-stream">
+					: html`<div class="toolbar" data-concern=${SHU_CONCERNS["monitor-log-stream"]}>
 				<label>level <select data-action="level" @change=${this.onLevelChange}>${LEVEL_ORDER.map((l) => html`<option value=${l} ?selected=${l === level}>${l}</option>`)}</select></label>
-				<label><input type="checkbox" data-testid=${SHU_TEST_IDS.MONITOR.SUBSTEPS} ?checked=${this.state.substeps} @change=${this.onSubstepsChange} /> substeps</label>
+				<label><input type="checkbox" data-concern=${SHU_CONCERNS["monitor-substeps"]} ?checked=${this.state.substeps} @change=${this.onSubstepsChange} /> substeps</label>
 				<span class="count">${total} rows</span>
 			</div>`
 			}
@@ -403,11 +403,11 @@ export class ShuMonitorColumn extends ShuElement<typeof MonitorColumnSchema> {
 	 *  identity is stable across renders, as lit-virtualizer requires. */
 	private renderLogRow = (index: number, row: unknown): TemplateResult => {
 		const r = row as TLogRow | undefined;
-		if (!r) return html`<div class="log-row" data-testid="monitor-log-row"></div>`; // its page has not landed yet: a skeleton row
+		if (!r) return html`<div class="log-row" data-concern=${SHU_CONCERNS["monitor-log-row"]}></div>`; // its page has not landed yet: a skeleton row
 		// Drawn on the row of the step that produced it, so this row doesn't render content. It is still an element, because the
 		// virtualizer positions and scrolls to one element per row.
 		if (carried(this.#run.rowAt(index))) return html`<div class="carried"></div>`;
-		const testId = index === 0 ? SHU_TEST_IDS.MONITOR.FIRST_ROW : "monitor-log-row";
+		const concern = SHU_CONCERNS[index === 0 ? "monitor-log-row-first" : "monitor-log-row"];
 		let cls = r.level === "error" ? " error" : r.level === "warn" ? " warn" : "";
 		if (this.#timeline.cursor !== null) {
 			if (this.#timeline.isFuture(r.timestamp)) cls += ` ${TIME_SYNC_CLASS.FUTURE}`;
@@ -425,17 +425,17 @@ export class ShuMonitorColumn extends ShuElement<typeof MonitorColumnSchema> {
 		// What the step produced, beside its words: the row of the step a reader sees is where a screenshot taken during it
 		// is shown, and pressing one opens the image itself.
 		const produced = r.produced?.length
-			? html`<span class="produced" data-testid=${SHU_TEST_IDS.MONITOR.PRODUCED}>${r.produced.map((one) => html`<a href=${artifactAt(one.url, MONITOR_SOURCE)} target="_blank" rel="noreferrer" title=${one.what}><img src=${artifactAt(one.url, MONITOR_SOURCE)} alt=${one.what} loading="lazy" decoding="async" /></a>`)}</span>`
+			? html`<span class="produced" data-concern=${SHU_CONCERNS["monitor-produced"]}>${r.produced.map((one) => html`<a href=${artifactAt(one.url, MONITOR_SOURCE)} target="_blank" rel="noreferrer" title=${one.what}><img src=${artifactAt(one.url, MONITOR_SOURCE)} alt=${one.what} loading="lazy" decoding="async" /></a>`)}</span>`
 			: "";
 		// A substep names which step it was run to carry out, and reading that step from here is the same act as reading
 		// its own row: a reader shown a step of the machinery is one press from the step of the feature that ran it.
 		const stepPath = r.partOf
-			? html`<span class="seqpath">[<span class="established-by" title="the step this was run to carry out">${stepPathTpl(r.partOf, r.partOf.join("."), SHU_TEST_IDS.MONITOR.ESTABLISHED_BY)}</span>${(r.path ?? []).slice(r.partOf.length).map((n) => `.${n}`)}] </span>`
+			? html`<span class="seqpath">[<span class="established-by" title="the step this was run to carry out">${stepPathTpl(r.partOf, r.partOf.join("."), pageConcern("monitor-established-by"))}</span>${(r.path ?? []).slice(r.partOf.length).map((n) => `.${n}`)}] </span>`
 			: r.path
 				? html`<span class="seqpath">[${r.path.join(".")}] </span>`
 				: "";
-		return html`<div class="log-row${cls}" data-testid=${testId}>
-			<span class="time-group" data-testid=${SHU_TEST_IDS.TIME_CURSOR.MOMENT} @click=${this.onTimeClick(r.timestamp)}>${stepPath}<span class="time">${r.time}</span></span>
+		return html`<div class="log-row${cls}" data-concern=${concern}>
+			<span class="time-group" data-concern=${SHU_CONCERNS["moment"]} @click=${this.onTimeClick(r.timestamp)}>${stepPath}<span class="time">${r.time}</span></span>
 			<span class="row-content" @click=${this.onRowClick(r)}>${r.status === RECORDED_STATUS.running ? html`<shu-spinner visible></shu-spinner>` : html`<span class="icon">${r.icon}</span>`} <span class="step">${r.step}</span> <span class="msg">${r.message}</span>${dispatchText ? html` <span class="dispatch">${dispatchText}</span>` : ""}${capability ? html` <span class="capability" title="the held action that allowed this step">${capability}</span>` : ""}${produced}</span>
 		</div>`;
 	};

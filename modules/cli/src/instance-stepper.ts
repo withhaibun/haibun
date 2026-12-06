@@ -80,7 +80,7 @@ import { CAVEATED_ACTION } from "@haibun/core/lib/domains/caveats.js";
 import { earlDomainDefinitions } from "@haibun/core/lib/domains/earl.js";
 
 const READY_POLL_MS = 300;
-/** How long a launched instance or run has to respond to action.begin as ready, where its BEGIN_WITHIN_MS option doesn't state it. */
+/** How long a launched instance or run has to respond to action.begin as ready, in ms, which the BEGIN_WITHIN_MS option declares as its default. */
 const BEGIN_WITHIN_MS = 60_000;
 /** The extension of a config's file, which a run names in place of the directory that holds its config.json. */
 const JSON_FILE = ".json";
@@ -191,16 +191,16 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 
 	options = {
 		BEGIN_WITHIN_MS: {
-			desc: `how long, in ms, a launched instance or run has to respond to action.begin as ready (default ${BEGIN_WITHIN_MS}). A child whose setup features run longer states more`,
+			desc: "how long, in ms, a launched instance or run has to respond to action.begin as ready. A child whose setup features run longer states more",
+			default: String(BEGIN_WITHIN_MS),
 			parse: (input: string) => intOrError(input),
 		},
 	};
 
-	/** How long a child has to respond to action.begin as ready: the BEGIN_WITHIN_MS option, or `BEGIN_WITHIN_MS`. Throws where the
-	 *  option isn't a whole number of ms above 0. */
+	/** How long a child has to respond to action.begin as ready: the BEGIN_WITHIN_MS option. Throws where the option isn't a whole
+	 *  number of ms above 0. */
 	private beginWithinMs(): number {
 		const configured = getStepperOption(this, "BEGIN_WITHIN_MS", this.getWorld().moduleOptions);
-		if (configured === undefined) return BEGIN_WITHIN_MS;
 		const parsed = Number(configured);
 		if (!Number.isInteger(parsed) || parsed < 1) throw new Error(`BEGIN_WITHIN_MS is ${String(configured)}; state a whole number of ms above 0`);
 		return parsed;

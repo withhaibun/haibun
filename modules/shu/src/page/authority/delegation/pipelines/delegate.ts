@@ -18,7 +18,9 @@ export async function delegateFromPage(scope: TAuthorityScope, signer: TDelegati
 	const authority = pageAuthority(scope);
 	const key = pageSigner(scope);
 	if (authority === undefined || key === undefined) throw new Error("a page delegates once it has read what it holds, and this one hasn't");
-	const narrowed = narrowing(authority.delegations, to);
+	// X-DECISION: the authority area also runs in the browser extension's worker, which doesn't load the page's root or its
+	// clock (`pageClock`, which reads a window), so the time a delegation is read at is the runtime's own `Date.now()`.
+	const narrowed = narrowing(authority.delegations, { ...to, now: Date.now() });
 	if (!narrowed) throw new Error(`this page doesn't hold a delegation that allows everything the delegation it gives needs: ${to.wanted.join(", ")}`);
 	const { parent, allowedAction, expires } = narrowed;
 	const delegation = {

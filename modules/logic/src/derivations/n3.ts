@@ -166,7 +166,7 @@ export function recordTermsOf(domains: Readonly<Record<string, TRegisteredDomain
 	const key = `${records.prefix} ${records.namespace}`;
 	const made = byNamespace.get(key);
 	if (made !== undefined) return made;
-	const terms = recordTerms(buildConcernCatalog(domains), getJsonLdContext(domains, undefined, records)["@context"], records);
+	const terms = recordTerms(buildConcernCatalog(domains, []), getJsonLdContext(domains, undefined, records)["@context"], records);
 	byNamespace.set(key, terms);
 	return terms;
 }

@@ -1,5 +1,5 @@
 import { AStepper, TStepperSteps, type TPlaceholderDomain, type TPlaceholderName, type TRequiredTexts, type TOptionalTexts } from "../../lib/steps/domains/stepper.js";
-import type { DOMAIN_STATEMENT } from "../../lib/domains/domains.js";
+import type { DOMAIN_READ_STATEMENT, DOMAIN_STATEMENT, DOMAIN_UNION, DomainInputTypes, DomainTypes } from "../../lib/domains/domains.js";
 import { phraseParts } from "../../lib/steps/domains/phrase.js";
 import { EXPR, type TExpr, type TStatementAst } from "../../lib/steps/domains/statement-ast.js";
 import { astToLine } from "../../lib/steps/derivations/statement-ast.js";
@@ -19,17 +19,35 @@ const isStepWithExact = (step: unknown): step is TStepWithExact => {
 
 type TNestedArgValue = string | number | boolean | null | TActionExecutor<string> | TNestedArgValue[] | { [key: string]: TNestedArgValue };
 
-// A slot's input type matches what `resolveArgValue` accepts at runtime:
-// strings (the common case), nested objects/arrays (encoded as JSON), and action
-// executors (statement slots resolve to the executed step's gwta). Keeping the
-// type in sync with the runtime, rather than narrowing to `string`, lets feature
-// files pass JS literals (`{ did, name }`) for fields whose stepper takes a
-// composite, without forcing manual `JSON.stringify` at every call site.
-type TPlaceholderValueType<Name extends string, Domain extends string> = Domain extends typeof DOMAIN_STATEMENT
+/** A scalar member of a domain's value as a builder takes it, which `resolveArgValue` writes as its text: a text member takes a
+ *  number or a boolean too, and a number or a boolean member takes itself. An object or an array member isn't taken. */
+type TScalarOf<V> = V extends string ? string | number | boolean : V extends number | boolean ? V : never;
+/** A member of a domain's DomainInputTypes entry as a builder takes it: a scalar as `TScalarOf` takes it, and an object as itself,
+ *  which `resolveArgValue` writes as JSON text. An array isn't taken, since `resolveArgValue` writes its members separated by
+ *  spaces, which isn't the text of the list. */
+type TInputMemberOf<V> = V extends readonly unknown[] ? never : V extends object ? V : TScalarOf<V>;
+/** What a builder takes for a domain's value. Every domain takes text, which the resolver reads at feature load as it reads a plain
+ *  line: a quoted value, a variable's name or JSON text. A domain takes an object where its DomainInputTypes entry states one, and
+ *  a scalar of its DomainTypes entry. A domain whose input is `unknown`, and a domain without a DomainTypes entry, take nested JSON. */
+type TArgOfDomain<D extends string> = D extends keyof DomainInputTypes
+	? unknown extends DomainInputTypes[D]
+		? TNestedArgValue
+		: string | TInputMemberOf<DomainInputTypes[D]>
+	: D extends keyof DomainTypes
+		? string | TScalarOf<DomainTypes[D]>
+		: TNestedArgValue;
+/** What a builder takes for a placeholder. A statement takes its line or a call of a step. A domain stated by a literal key takes
+ *  what `TArgOfDomain` states. A union domain and a key that isn't a literal type take nested JSON, which `resolveArgValue` writes
+ *  as text. */
+type TPlaceholderValueType<Name extends string, Domain extends string> = Domain extends typeof DOMAIN_STATEMENT | typeof DOMAIN_READ_STATEMENT
 	? string | TActionExecutor<string>
 	: Name extends "statement"
 		? string | TActionExecutor<string>
-		: TNestedArgValue;
+		: string extends Domain
+			? TNestedArgValue
+			: Domain extends `${string}${typeof DOMAIN_UNION}${string}`
+				? TNestedArgValue
+				: TArgOfDomain<Domain>;
 
 /** The arguments a call of a step takes: each placeholder every line of its pattern states, and each placeholder of an optional group,
  *  which a call may leave out, by its name. */

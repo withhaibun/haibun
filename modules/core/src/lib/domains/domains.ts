@@ -174,6 +174,25 @@ export interface DomainTypes {
 	[DOMAIN_VALUE_TERM]: TStepValue;
 }
 
+/**
+ * The value a step builder (`withAction`) takes for a domain, by the domain's key, where what the domain's schema reads from text
+ * differs from the scalars of its DomainTypes entry. A builder writes each value as text, so an entry states what the schema reads
+ * from text: an object where the schema reads JSON text, as `fromJsonText` does, stated as `z.input` of the schema it parses into,
+ * or text alone where the schema doesn't read its output's scalar from text. An entry of `unknown` states a domain that takes any value. The module that declares a domain's schema adds its entry by module
+ * augmentation, as it adds the DomainTypes entry.
+ */
+// X-DECISION: a builder's object and scalar forms come from this interface beside DomainTypes, not from DomainTypes alone, since
+// DomainTypes states a schema's output, and a schema reads an object from a line only where it reads JSON text. A domain key doesn't
+// reach its schema at the type level, so each entry is stated beside the schema it reads.
+export interface DomainInputTypes {
+	[ref: `${string}${typeof REF_SUFFIX}`]: z.input<typeof individualRefInputSchema>;
+	[DOMAIN_DURATION]: string;
+	[DOMAIN_JSON]: z.input<ReturnType<typeof z.json>>;
+	[DOMAIN_JSON_OBJECT]: z.input<typeof JsonObjectTextSchema>;
+	[DOMAIN_VARIABLE_VALUE]: unknown;
+	[DOMAIN_VALUE_TERM]: unknown;
+}
+
 /** The domains a domain key names: itself, or each part of a union. */
 export const domainParts = (domainKey: string): string[] => domainKey.split(DOMAIN_UNION);
 
@@ -491,7 +510,7 @@ type TIndividualRef = z.infer<typeof individualRefSchema>;
  * read as JSON, and refused where it isn't.
  */
 const refInputSchema = (id: z.ZodType<string>) =>
-	z.preprocess((value, ctx) => {
+	z.preprocess((value: string | { id: string; [field: string]: unknown }, ctx) => {
 		const given = typeof value === "string" && value.trimStart().startsWith("{") ? parseJsonText(value, ctx) : value;
 		if (typeof given === "string") return { id: given };
 		if (given && typeof given === "object" && typeof (given as { id?: unknown }).id === "string") return { id: (given as { id: string }).id };

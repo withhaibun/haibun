@@ -30,7 +30,7 @@ describe("recordTerms", () => {
 	it("names a record by its record IRI under an HTTP namespace, and reads its address back from it", () => {
 		const domains = mapDefinitionsToDomains([typeOf("Mailbox")], resolveOrigin);
 		const context = getJsonLdContext(domains, undefined, RECORDS)["@context"];
-		const terms = recordTerms(buildConcernCatalog(domains), context, RECORDS);
+		const terms = recordTerms(buildConcernCatalog(domains, []), context, RECORDS);
 		const individual = terms.individualAt(`Mailbox:${ID}`);
 		expect(individual.value).toBe(iriIn(context, recordIri(RECORDS.prefix, "Mailbox", ID)));
 		expect(individual.value.startsWith(`${RECORDS.namespace}mailbox/`)).toBe(true);
@@ -40,8 +40,8 @@ describe("recordTerms", () => {
 
 	it("refuses a context that doesn't bind the records' prefix, and two types whose labels are one label in lower case", () => {
 		const domains = mapDefinitionsToDomains([typeOf("Mailbox"), typeOf("MailBox")], resolveOrigin);
-		expect(() => recordTerms(buildConcernCatalog(domains), getJsonLdContext(domains)["@context"], RECORDS)).toThrow(/doesn't bind the records' prefix record/);
-		expect(() => recordTerms(buildConcernCatalog(domains), getJsonLdContext(domains, undefined, RECORDS)["@context"], RECORDS)).toThrow(/share a label in lower case/);
+		expect(() => recordTerms(buildConcernCatalog(domains, []), getJsonLdContext(domains)["@context"], RECORDS)).toThrow(/doesn't bind the records' prefix record/);
+		expect(() => recordTerms(buildConcernCatalog(domains, []), getJsonLdContext(domains, undefined, RECORDS)["@context"], RECORDS)).toThrow(/share a label in lower case/);
 	});
 });
 

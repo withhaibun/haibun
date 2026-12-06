@@ -53,7 +53,7 @@ export class DebuggerStepper extends AStepper implements IHasCycles, IHasOptions
 	setWorld(world: TWorld, steppers: AStepper[]): Promise<void> {
 		this.steppers = steppers;
 		this.world = world;
-		const debugSteppersStart = getStepperOption(this, "DEBUG_STEPPERS", world.moduleOptions) as string | undefined;
+		const debugSteppersStart = getStepperOption(this, "DEBUG_STEPPERS", world.moduleOptions);
 		if (debugSteppersStart) {
 			for (const stepper of debugSteppersStart.split(",").map((name) => name.trim())) {
 				if (!this.steppers.some((s) => s.constructor.name === stepper)) {

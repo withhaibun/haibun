@@ -9,12 +9,13 @@ import { ShuEntityColumn } from "./shu-entity-column.js";
 import { setupShuTest, makeEntityDispatch, type TShuTestHandle } from "../../test/setup.js";
 import { endPage } from "../adapters/page-held.js";
 import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
+import { SHU_TARGETS } from "../../domains/concern-targets.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 20));
 const observation = (subject: string, predicate: string, object: string): Record<string, unknown> =>
 	quadObservation(`${subject}.q`, 1, [{ subject, predicate, object, namedGraph: "Task", timestamp: 1 }]);
-const titleOf = (el: ShuEntityColumn): string | null | undefined => el.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.ENTITY_FIELD}-title"]`)?.textContent;
+const titleOf = (el: ShuEntityColumn): string | null | undefined => el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["entity-field"]("title")))?.textContent;
 
 describe("shu-entity-column live refresh", () => {
 	let handle: TShuTestHandle;

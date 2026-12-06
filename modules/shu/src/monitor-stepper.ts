@@ -81,6 +81,10 @@ declare module "@haibun/core/lib/domains/domains.js" {
 		[DOMAIN_LOG_EVENT]: TLogEvent;
 		[DOMAIN_CLIENT_BLIPS]: TClientBlips;
 	}
+	interface DomainInputTypes {
+		[DOMAIN_LOG_EVENT]: z.input<typeof LogEventSchema>;
+		[DOMAIN_CLIENT_BLIPS]: z.input<typeof ClientBlipsSchema>;
+	}
 }
 /** The domain of a standalone shu report a step wrote: where it was written. */
 const DOMAIN_SHU_REPORT = "shu-report";

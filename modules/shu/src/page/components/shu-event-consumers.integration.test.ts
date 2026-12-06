@@ -24,9 +24,10 @@ import { RUN_ARTIFACT_LABEL } from "@haibun/core/lib/domains/run-artifact.js";
 import { installGraph } from "../client-cache/controllers/device-controller.js";
 
 import { pagePreferences } from "../root.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { ICON_LOG_INFO, ICON_LOG_WARN, ICON_STEP_COMPLETED } from "@haibun/core/lib/domains/protocol.js";
 import { endPage } from "../adapters/page-held.js";
+import { SHU_TARGETS } from "../../domains/concern-targets.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 30));
 const iso = (n: number): string => new Date(n).toISOString();
@@ -122,7 +123,7 @@ describe("the views of a run, over the records it wrote", () => {
 			mon.rows.map((row) => row.step),
 			"a reader reading what the feature did is not shown the machinery",
 		).toEqual(["step 1"]);
-		const asked = mon.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.MONITOR.SUBSTEPS}"]`) as HTMLInputElement;
+		const asked = mon.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["monitor-substeps"])) as HTMLInputElement;
 		asked.checked = true;
 		asked.dispatchEvent(new Event("change"));
 		await flush();
@@ -133,7 +134,7 @@ describe("the views of a run, over the records it wrote", () => {
 		).toEqual(["step 1", "take a screenshot"]);
 		expect(itemAt(mon.rows, 1).partOf, "the substep's row names the step it was run to carry out").toEqual([0, 1]);
 		expect(itemAt(mon.rows, 0).partOf, "a step of the feature doesn't name one").toBeUndefined();
-		expect(mon.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.MONITOR.ESTABLISHED_BY}"]`), "which a reader reads that step from").toBeTruthy();
+		expect(mon.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["monitor-established-by"])), "which a reader reads that step from").toBeTruthy();
 	});
 
 	it("carries one glyph per row: how a step went, and the level a message reports at", async () => {

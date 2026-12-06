@@ -3,9 +3,10 @@
  * class browser today, and any other host of the same scene. It owns the one data pathway, fetch, live SSE merge,
  * type filter, cluster + neighborhood expansion, selection, and the one scene pathway: the light DOM the scene needs,
  * the model pushed to it, the cursor paint, and the scene outputs relayed as app events. A host declares what it is
- * (`rootTestId`) and what slice of the data its scene shows (`buildSceneModel`), and overrides a hook only where it
+ * (`rootConcern`) and what slice of the data its scene shows (`buildSceneModel`), and overrides a hook only where it
  * differs, so two hosts of one scene cannot drift apart.
  */
+import type { TShuConcern } from "../../../domains/concern-targets.js";
 import * as z from "zod";
 import { ShuElement } from "../../components/shu-element.js";
 import { subscribeBatchedEvents } from "../../controllers/event-stream-controller.js";
@@ -138,8 +139,8 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		return this;
 	}
 
-	/** The test id a feature waits on before driving this host, which each host declares as its own. */
-	protected abstract get rootTestId(): string;
+	/** The page target a feature waits on before driving this host, which each host declares as its own. */
+	protected abstract get rootConcern(): TShuConcern;
 
 	/** The slice of the snapshot this host's scene shows: the whole graph, or the part of it that a scoped host shows. */
 	protected abstract buildSceneModel(): GraphSceneModel;
@@ -180,8 +181,8 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 	 *  same way are wired here. A host adds its own outputs after awaiting this. */
 	protected async onGraphConnected(): Promise<void> {
 		await this.updateComplete; // renders the filter and creates the <shu-graph-scene> child
-		// A graph a host embeds is found by the host's test id, so a page holding it beside the main graph finds one of each.
-		if (!this.usesExternalData) this.setAttribute("data-testid", this.rootTestId);
+		// A graph a host embeds is found by the host's page target, so a page holding it beside the main graph finds one of each.
+		if (!this.usesExternalData) this.dataset.concern = this.rootConcern;
 		// Hovering a type chip previews its cluster: every other type dims while the pointer is on it.
 		this.autoListen(this, SHU_EVENT.GRAPH_TYPE_PREVIEW, ((e: CustomEvent<{ type: string | null }>) => {
 			const type = e.detail?.type ?? null;

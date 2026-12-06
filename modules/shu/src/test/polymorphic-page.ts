@@ -4,7 +4,6 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "playwright";
 import { SHU_EVENT } from "../domains/elements.js";
-import { SHU_TEST_IDS } from "../domains/test-ids.js";
 import { SHARED_CELLS_KEY } from "../page/adapters/shared-cell.js";
 import type { TSubjectState } from "../page/machines/current-subject.js";
 import type { TPaneOpen } from "../page/derivations/pane-kinds.js";
@@ -16,6 +15,8 @@ import { labelFontResponse } from "../pipelines/served-page.js";
 import { bundleFile } from "../adapters/bundle-file.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { builtEntry, openTestPage } from "./test-page.js";
+import { SHU_TARGETS } from "../domains/concern-targets.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 /**
  * A real page with the polymorphic graph view mounted on it, drawn by a headless browser through a software rasterizer.
@@ -83,12 +84,7 @@ export type TPixel = { x: number; y: number };
 export type TReadEntry = { id: string; active: boolean; dimmed: boolean };
 
 /** Selectors and names the page-side readers take, passed in since a function evaluated in the page sees only its argument. */
-const IN_PAGE = {
-	view: "shu-polymorphic-graph-view",
-	frame: "#polymorphic-canvas",
-	reading: `[data-testid="${SHU_TEST_IDS.POLYMORPHIC_VIEW.A11Y}"]`,
-	dimmed: `, ${READ_STATE.dimmed})`,
-};
+const IN_PAGE = { view: "shu-polymorphic-graph-view", frame: "#polymorphic-canvas", reading: targetSelector(SHU_TARGETS["polymorphic-a11y"]), dimmed: `, ${READ_STATE.dimmed})` };
 type TInPage = typeof IN_PAGE;
 
 /** In the page: where each named node draws, through the library's camera and the library's own projection, once the

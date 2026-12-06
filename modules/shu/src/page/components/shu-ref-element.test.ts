@@ -24,8 +24,8 @@ describe("<shu-ref>", () => {
 	it("passedStatementTpl formats CHECK_YES with statement and links method and path", () => {
 		const host = document.createElement("div");
 		document.body.appendChild(host);
-		render(passedStatementTpl("Renew permit", { method: "Permits-renewPermit", path: [0, 1, 0, 5], testId: "test-passed" }), host);
-		const span = host.querySelector('[data-testid="test-passed"]');
+		render(passedStatementTpl("Renew permit", { method: "Permits-renewPermit", path: [0, 1, 0, 5] }), host);
+		const span = host.querySelector(".passed-step");
 		expect(span).not.toBeNull();
 		expect(span?.textContent).toContain(ICON_STEP_COMPLETED);
 		expect(span?.textContent).toContain("Renew permit");

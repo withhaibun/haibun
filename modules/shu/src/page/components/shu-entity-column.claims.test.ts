@@ -8,12 +8,13 @@ import { clearStoredFields, setupShuTest, makeEntityDispatch, type TShuTestHandl
 import { pagePreferences } from "../root.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { endPage } from "../adapters/page-held.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { catalogOf } from "../../test/catalog-fixture.js";
 import type { TRecordClaim } from "../domains/claims.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { EXTRACTING_STEP, QUOTE, QUOTED_TASK_SPEC, quotedTaskEntity, quotedTaskReads } from "../../test/quoted-task.js";
 import { ANCHOR_STATE } from "@haibun/core/lib/domains/quote-anchor.js";
+import { SHU_TARGETS } from "../../domains/concern-targets.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 const TITLED = "the Task has its title";
 const OWNED = "the Task has its owner";
@@ -48,17 +49,17 @@ describe("shu-entity-column claims", () => {
 		const el = document.body.appendChild(new ShuEntityColumn());
 		await el.open("t1", "Task");
 		const claims = await vi.waitFor(() => {
-			const listed = [...(el.shadowRoot?.querySelectorAll(`[data-testid="${SHU_TEST_IDS.CLAIMS.CLAIM}"]`) ?? [])];
+			const listed = [...(el.shadowRoot?.querySelectorAll(targetSelector(SHU_TARGETS["entity-claim"])) ?? [])];
 			if (listed.length === 0) throw new Error("the claims aren't shown yet");
 			return listed;
 		});
-		expect(claims.map((claim) => claim.querySelector(`[data-testid="${SHU_TEST_IDS.CLAIMS.STATUS}"]`)?.getAttribute("aria-description"))).toEqual([
+		expect(claims.map((claim) => claim.querySelector(targetSelector(SHU_TARGETS["entity-claim-status"]))?.getAttribute("aria-description"))).toEqual([
 			TITLED,
 			OWNED,
 			CONSISTENT,
 			CONSISTENT,
 		]);
-		expect(claims.map((claim) => claim.querySelector(`[data-testid="${SHU_TEST_IDS.CLAIMS.STATUS}"]`)?.textContent?.trim())).toEqual([
+		expect(claims.map((claim) => claim.querySelector(targetSelector(SHU_TARGETS["entity-claim-status"]))?.textContent?.trim())).toEqual([
 			"✓ proved",
 			"? unknown",
 			"✓ proved",
@@ -71,13 +72,13 @@ describe("shu-entity-column claims", () => {
 		const el = document.body.appendChild(new ShuEntityColumn());
 		await el.open("t1", "Task");
 		const steps = await vi.waitFor(() => {
-			const listed = [...(el.shadowRoot?.querySelectorAll(`[data-testid="${SHU_TEST_IDS.CLAIMS.MADE_BY}"]`) ?? [])];
+			const listed = [...(el.shadowRoot?.querySelectorAll(targetSelector(SHU_TARGETS["entity-claim-made-by"])) ?? [])];
 			if (listed.length === 0) throw new Error("the claims' steps aren't shown yet");
 			return listed;
 		});
 		expect(steps.map((step) => step.textContent)).toEqual([WROTE.title, WROTE_AGAIN.title]);
 		expect(
-			steps.map((step) => step.closest("li")?.querySelectorAll(`[data-testid="${SHU_TEST_IDS.CLAIMS.CLAIM}"]`).length),
+			steps.map((step) => step.closest("li")?.querySelectorAll(targetSelector(SHU_TARGETS["entity-claim"])).length),
 			"each step's claims",
 		).toEqual([3, 1]);
 	});
@@ -86,11 +87,11 @@ describe("shu-entity-column claims", () => {
 		const open = async (): Promise<ShuEntityColumn> => {
 			const view = document.body.appendChild(new ShuEntityColumn());
 			await view.open("t1", "Task");
-			await vi.waitFor(() => expect(view.shadowRoot?.querySelectorAll(`[data-testid="${SHU_TEST_IDS.CLAIMS.PROOF}"]`)).toHaveLength(CLAIMS.length));
+			await vi.waitFor(() => expect(view.shadowRoot?.querySelectorAll(targetSelector(SHU_TARGETS["entity-claim-proof"]))).toHaveLength(CLAIMS.length));
 			return view;
 		};
 		const proofs = (view: ShuEntityColumn): HTMLDetailsElement[] => [
-			...(view.shadowRoot?.querySelectorAll<HTMLDetailsElement>(`[data-testid="${SHU_TEST_IDS.CLAIMS.PROOF}"]`) ?? []),
+			...(view.shadowRoot?.querySelectorAll<HTMLDetailsElement>(targetSelector(SHU_TARGETS["entity-claim-proof"])) ?? []),
 		];
 		const view = await open();
 		const proof = proofs(view)[2];
@@ -109,19 +110,19 @@ describe("shu-entity-column claims", () => {
 		const el = document.body.appendChild(new ShuEntityColumn());
 		await el.open("t1", "Task");
 		const status = await vi.waitFor(() => {
-			const found = el.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.CLAIMS.FIELD_STATUS}-title"]`);
+			const found = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["entity-field-status"]("title")));
 			if (found === null || found === undefined) throw new Error("the title's status isn't shown yet");
 			return found;
 		});
 		expect(status.getAttribute("aria-description")).toBe(TITLED);
-		expect(status.closest(`[data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.ENTITY_FIELD}-title"]`), "beside the title's value").not.toBeNull();
+		expect(status.closest(targetSelector(SHU_TARGETS["entity-field"]("title"))), "beside the title's value").not.toBeNull();
 	});
 
 	it("links a field to the passage that quotes its value, named by where it is quoted and the step that extracted it", async () => {
 		const el = document.body.appendChild(new ShuEntityColumn());
 		await el.open("t1", "Task");
 		const link = await vi.waitFor(() => {
-			const found = el.shadowRoot?.querySelector<HTMLAnchorElement>(`[data-testid="${SHU_TEST_IDS.CLAIMS.EVIDENCE}-title"]`);
+			const found = el.shadowRoot?.querySelector<HTMLAnchorElement>(targetSelector(SHU_TARGETS["entity-field-evidence"]("title")));
 			if (found === null || found === undefined) throw new Error("the title's quote isn't linked yet");
 			return found;
 		});
@@ -145,7 +146,7 @@ describe("shu-entity-column assumed field", () => {
 		const el = document.body.appendChild(new ShuEntityColumn());
 		await el.open("t1", "Task");
 		const status = await vi.waitFor(() => {
-			const found = el.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.CLAIMS.FIELD_STATUS}-title"]`);
+			const found = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["entity-field-status"]("title")));
 			if (found === null || found === undefined) throw new Error("the title's status isn't shown yet");
 			return found;
 		});
@@ -168,7 +169,7 @@ describe("shu-entity-column passage of an edited Body", () => {
 		const el = document.body.appendChild(new ShuEntityColumn());
 		await el.open("t1", "Task");
 		const stale = await vi.waitFor(() => {
-			const found = el.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.CLAIMS.EVIDENCE_STALE}-title"]`);
+			const found = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["entity-field-evidence-stale"]("title")));
 			if (found === null || found === undefined) throw new Error("the title's passage isn't shown yet");
 			return found;
 		});
@@ -176,7 +177,7 @@ describe("shu-entity-column passage of an edited Body", () => {
 		expect(stale.getAttribute("aria-description")).toBe(
 			`the title as Body b1 quotes it, which step ${EXTRACTING_STEP} extracted, and the Body changed after the passage quoted it`,
 		);
-		expect(el.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.CLAIMS.EVIDENCE}-title"]`), "a link would select a passage of the changed text").toBeNull();
-		expect(el.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.CLAIMS.FIELD_STATUS}-title"]`)).toBeNull();
+		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["entity-field-evidence"]("title"))), "a link would select a passage of the changed text").toBeNull();
+		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["entity-field-status"]("title")))).toBeNull();
 	});
 });

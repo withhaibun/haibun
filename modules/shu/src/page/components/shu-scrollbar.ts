@@ -9,12 +9,12 @@
  * It doesn't scroll the column itself: it emits `scroll-to-index` and the column (which owns the virtualizer) scrolls. Input is
  * unified through Pointer Events so mouse, touch, and pen behave identically on every device.
  */
+import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { RAIL_EDGE_TITLE, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { SHU_METADATA_CSS, shuBaseStyles } from "./styles.js";
 import { startPointerDrag } from "./pointer-drag.js";
 import { formatCount, readerZone } from "../derivations/time-format.js";
@@ -162,8 +162,8 @@ export class ShuScrollbar extends ShuElement<typeof EmptyStateSchema> {
 		const topPx = thumbTopPx(this.total, this.window, railPx, heightPx);
 		const marks = this.#marks(railPx);
 		return html`
-			<span class="pos pos-top" data-testid=${SHU_TEST_IDS.SCROLLBAR.POS_TOP} title=${RAIL_EDGE_TITLE.start} @click=${() => this.#emit(0, "press", "start")}>${this.showPosition && this.total ? formatCount(this.window.first + 1, readerZone().locale) : "⤒"}</span>
-			<div class="rail" data-testid=${SHU_TEST_IDS.SCROLLBAR.RAIL} role="scrollbar" aria-orientation="vertical" aria-valuemin="0" aria-valuemax=${RAIL_POSITION_MAX} aria-valuenow=${railPosition(this.total, this.window)} @pointerdown=${this.#onRailDown} @wheel=${this.#onWheel}>
+			<span class="pos pos-top" data-concern=${SHU_CONCERNS["scrollbar-pos-top"]} title=${RAIL_EDGE_TITLE.start} @click=${() => this.#emit(0, "press", "start")}>${this.showPosition && this.total ? formatCount(this.window.first + 1, readerZone().locale) : "⤒"}</span>
+			<div class="rail" data-concern=${SHU_CONCERNS["scrollbar-rail"]} role="scrollbar" aria-orientation="vertical" aria-valuemin="0" aria-valuemax=${RAIL_POSITION_MAX} aria-valuenow=${railPosition(this.total, this.window)} @pointerdown=${this.#onRailDown} @wheel=${this.#onWheel}>
 				<div class="track"></div>
 				${
 					// A thumb shows how much of the column is on screen. A collapsed column doesn't show rows, and before the first
@@ -171,23 +171,23 @@ export class ShuScrollbar extends ShuElement<typeof EmptyStateSchema> {
 					// strip a large one covers the marks a reader is trying to press. It appears when a viewport
 					// determines its size.
 					this.window.visible > 0 && !this.columnCollapsed
-						? html`<div class="thumb" data-testid=${SHU_TEST_IDS.SCROLLBAR.THUMB} style=${`top:${topPx}px;height:${heightPx}px`} @pointerdown=${this.#onThumbDown}></div>`
+						? html`<div class="thumb" data-concern=${SHU_CONCERNS["scrollbar-thumb"]} style=${`top:${topPx}px;height:${heightPx}px`} @pointerdown=${this.#onThumbDown}></div>`
 						: nothing
 				}
 				${
 					this.cursor < 0
 						? nothing
-						: html`<span class="cursor" data-testid=${SHU_TEST_IDS.SCROLLBAR.CURSOR} title="the moment being shown"
+						: html`<span class="cursor" data-concern=${SHU_CONCERNS["scrollbar-cursor"]} title="the moment being shown"
 								style=${`top:${markerTopPx(this.cursor, this.total, railPx)}px`}></span>`
 				}
 				${marks.map(
 					(m) =>
-						html`<span class="marker" style=${`top:${m.topPx}px;color:${m.color}`} title=${m.label ?? m.id} data-testid=${SHU_TEST_IDS.SCROLLBAR.MARKER}
+						html`<span class="marker" style=${`top:${m.topPx}px;color:${m.color}`} title=${m.label ?? m.id} data-concern=${SHU_CONCERNS["scrollbar-marker"]}
 							>${m.icon}${m.count > 1 ? html`<sub>${m.count}</sub>` : ""}</span
 						>`,
 				)}
 			</div>
-			<span class="pos pos-bottom" data-testid=${SHU_TEST_IDS.SCROLLBAR.POS_BOTTOM} title=${RAIL_EDGE_TITLE.end} @click=${() => this.#emit(Math.max(0, this.total - 1), "press", "end")}>${this.showPosition && this.total ? formatCount(this.total, readerZone().locale) : "⤓"}</span>
+			<span class="pos pos-bottom" data-concern=${SHU_CONCERNS["scrollbar-pos-bottom"]} title=${RAIL_EDGE_TITLE.end} @click=${() => this.#emit(Math.max(0, this.total - 1), "press", "end")}>${this.showPosition && this.total ? formatCount(this.total, readerZone().locale) : "⤓"}</span>
 		`;
 	}
 

@@ -79,6 +79,9 @@ declare module "@haibun/core/lib/domains/domains.js" {
 		[DOMAIN_TYPE_NAMES]: z.output<typeof TypeNamesSchema>;
 		[DOMAIN_READ_SCOPE]: z.output<typeof ReadScopeSchema>;
 	}
+	interface DomainInputTypes {
+		[DOMAIN_VIEW_SHOWN]: z.input<typeof ViewShownSchema>;
+	}
 }
 /** A subject the merged graph holds, and the site that serves it. */
 const SubjectServedSchema = z.object({ subject: z.string(), site: z.string() });

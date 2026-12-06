@@ -8,13 +8,16 @@ import { getDefaultWorld } from "../../test/lib.js";
 import { registerDomains } from "../../domains/domains.js";
 import { Access, LinkRelations } from "../../domains/resources.js";
 import { concernCatalogOf } from "./discover-steps.js";
-import { declareDomain } from "../../domains/declared-at.js";
+import { declareDomain, declareTargets } from "../../domains/declared-at.js";
+import { AStepper, declareSteps } from "../domains/stepper.js";
+import { SHU_VOCABULARY } from "../../domains/vocabularies.js";
+import { STEP_DEFINITIONS_LIST } from "./discover-steps.js";
 
 describe("the concern catalog discovery reads", () => {
 	it("is built once while the registered domains don't change, and again once a domain is registered", () => {
 		const world = getDefaultWorld();
-		const catalog = concernCatalogOf(world.domains);
-		expect(concernCatalogOf(world.domains), "the held catalog").toBe(catalog);
+		const catalog = concernCatalogOf(world);
+		expect(concernCatalogOf(world), "the held catalog").toBe(catalog);
 		registerDomains(world, [
 			[
 				declareDomain({
@@ -30,8 +33,42 @@ describe("the concern catalog discovery reads", () => {
 				}),
 			],
 		]);
-		const rebuilt = concernCatalogOf(world.domains);
+		const rebuilt = concernCatalogOf(world);
 		expect(rebuilt).not.toBe(catalog);
 		expect(Object.keys(rebuilt.persisted)).toContain("Gadget");
+	});
+});
+
+const { declarations } = declareTargets(SHU_VOCABULARY, {
+	"chat-submit": { keyed: false, description: "The control that sends the question a reader wrote" },
+	"graph-node": { keyed: true, description: "A node of the graph's reading, by the node's id" },
+});
+
+/** A stepper whose views state the page targets `declarations` declares. */
+class TargetsStepper extends AStepper {
+	description = "Declares page targets";
+	cycles = { getConcerns: () => ({ targets: declarations }) };
+	steps = declareSteps({});
+}
+
+describe("the page targets of the concern catalog", () => {
+	it("states each target the steppers declare by its concern, without its origin, and refuses a concern declared twice", () => {
+		const world = getDefaultWorld();
+		world.runtime.steppers = [new TargetsStepper()];
+		expect(concernCatalogOf(world).targets).toEqual({
+			"shu:chat-submit": { concern: "shu:chat-submit", keyed: false, description: "The control that sends the question a reader wrote" },
+			"shu:graph-node": { concern: "shu:graph-node", keyed: true, description: "A node of the graph's reading, by the node's id" },
+		});
+		const twice = getDefaultWorld();
+		twice.runtime.steppers = [new TargetsStepper(), new TargetsStepper()];
+		expect(() => concernCatalogOf(twice)).toThrow("the page target shu:chat-submit is declared twice");
+	});
+
+	it("leaves the targets out of a narrowed read of the definitions, since a step doesn't name a target", () => {
+		const world = getDefaultWorld();
+		world.runtime.steppers = [new TargetsStepper()];
+		const { persisted, references, targets } = concernCatalogOf(world);
+		const narrowed = STEP_DEFINITIONS_LIST.narrows?.concerns?.([], { steps: [], domains: {}, concerns: { persisted, references, targets } });
+		expect(narrowed).toEqual({ persisted: {}, references: {}, targets: {} });
 	});
 });

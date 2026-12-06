@@ -26,6 +26,9 @@ import {
 } from "./actions.js";
 import { Access, levelsWithin, withinAccess } from "./resources.js";
 
+/** The time the tests read delegations at: after every expiry in the past the tests state, and before every expiry in the future. */
+const NOW = Date.parse("2050-01-01T00:00:00Z");
+
 describe("what a step requires", () => {
 	it("is the action it declares", () => {
 		expect(requiredAction("Pool", "swim", { capability: ActionSchema.parse("Pool:enter") })).toBe("Pool:enter");
@@ -112,15 +115,15 @@ describe("the action a delegation lets its holder invoke for a call", () => {
 	const delegation = { invocationTarget: "https://pool.example", allowedAction: ["Pool:*", "Read:private"], expires: "2099-01-01T00:00:00Z" };
 
 	it("is an action it lists that allows the call's required action, since a delegation is matched on the actions it names", () => {
-		expect(actionUnder(delegation, "Pool:enter", "https://pool.example/rpc/Pool-enter")).toBe("Pool:*");
-		expect(actionUnder(delegation, "Read:public", "https://pool.example/rpc/Pool-hours")).toBe("Read:private");
-		expect(actionUnder(delegation, "Gym:enter", "https://pool.example/rpc/Gym-enter"), "and undefined where it doesn't list an action that allows it").toBeUndefined();
+		expect(actionUnder(delegation, "Pool:enter", "https://pool.example/rpc/Pool-enter", NOW)).toBe("Pool:*");
+		expect(actionUnder(delegation, "Read:public", "https://pool.example/rpc/Pool-hours", NOW)).toBe("Read:private");
+		expect(actionUnder(delegation, "Gym:enter", "https://pool.example/rpc/Gym-enter", NOW), "and undefined where it doesn't list an action that allows it").toBeUndefined();
 	});
 
 	it("is undefined at a target outside its invocation target, or after it expires", () => {
-		expect(actionUnder(delegation, "Pool:enter", "https://pool.example.net/rpc/Pool-enter")).toBeUndefined();
-		expect(actionUnder({ ...delegation, expires: "2000-01-01T00:00:00Z" }, "Pool:enter", "https://pool.example/rpc/Pool-enter")).toBeUndefined();
-		expect(actionUnder({ ...delegation, expires: undefined }, "Pool:enter", "https://pool.example/rpc/Pool-enter"), "a delegation states when it expires").toBeUndefined();
+		expect(actionUnder(delegation, "Pool:enter", "https://pool.example.net/rpc/Pool-enter", NOW)).toBeUndefined();
+		expect(actionUnder({ ...delegation, expires: "2000-01-01T00:00:00Z" }, "Pool:enter", "https://pool.example/rpc/Pool-enter", NOW)).toBeUndefined();
+		expect(actionUnder({ ...delegation, expires: undefined }, "Pool:enter", "https://pool.example/rpc/Pool-enter", NOW), "a delegation states when it expires").toBeUndefined();
 	});
 });
 
@@ -134,7 +137,7 @@ describe("what a delegation lists", () => {
 
 	it("invokes the action required under a delegation that doesn't restrict an action", () => {
 		const unrestricted = { invocationTarget: "http://site.test", expires: "2099-01-01T00:00:00Z" };
-		expect(actionUnder(unrestricted, "Pool:enter", "http://site.test/rpc/x")).toBe("Pool:enter");
+		expect(actionUnder(unrestricted, "Pool:enter", "http://site.test/rpc/x", NOW)).toBe("Pool:enter");
 	});
 });
 
@@ -146,18 +149,19 @@ describe("what a holder delegates to another key", () => {
 	const visitor = { id: "urn:cap:visitor", invocationTarget: target, allowedAction: [readAction(Access.public)], expires: VISITOR_ENDS };
 
 	it("narrows the first delegation that allows every requested action, lists the parent's actions, and ends at the parent's expiry where that is earlier", () => {
-		expect(narrowing([visitor, lifeguard], { wanted: [ENTER_POOL, readAction(Access.public)], expires: ASKED_LATER, target })).toEqual({
+		expect(narrowing([visitor, lifeguard], { wanted: [ENTER_POOL, readAction(Access.public)], expires: ASKED_LATER, target, now: NOW })).toEqual({
 			parent: lifeguard,
 			allowedAction: lifeguard.allowedAction,
 			expires: LIFEGUARD_ENDS,
 		});
-		expect(narrowing([visitor], { wanted: [readAction(Access.public)], expires: ASKED_EARLIER, target })?.expires, "and at the requested expiry where that is earlier").toBe(
-			ASKED_EARLIER,
-		);
+		expect(
+			narrowing([visitor], { wanted: [readAction(Access.public)], expires: ASKED_EARLIER, target, now: NOW })?.expires,
+			"and at the requested expiry where that is earlier",
+		).toBe(ASKED_EARLIER);
 	});
 
 	it("is undefined where the held delegations don't allow a requested action", () => {
-		expect(narrowing([visitor], { wanted: [ENTER_POOL], expires: VISITOR_ENDS, target })).toBeUndefined();
+		expect(narrowing([visitor], { wanted: [ENTER_POOL], expires: VISITOR_ENDS, target, now: NOW })).toBeUndefined();
 	});
 });
 

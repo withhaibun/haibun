@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * A step's form: an input for each field of a composite parameter, the fields of the type a record's data is of once the
- * type is chosen, test ids that carry the caller's number, and a call's outcome. A value that doesn't parse refuses the
+ * type is chosen, page target keys that carry the caller's number, and a call's outcome. A value that doesn't parse refuses the
  * form's values without a call, a step the site refuses shows the site's refusal, and a result's rows read as one table.
  */
 import { CALL_OUTCOME, RERUN_LABEL, SHU_ATTR, SHU_TAG } from "../../domains/elements.js";
@@ -21,6 +21,8 @@ import { installCarriedEventStream, installServedConduit } from "../root.js";
 import "./shu-step-caller.js";
 import type { ShuStepCaller } from "./shu-step-caller.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
+import { pageConcern, SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-targets.js";
+import { concernSelector, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 /** A type a record of which the generic create writes. */
 const NOTE = "Note";
@@ -129,7 +131,7 @@ describe("shu-step-caller", () => {
 	});
 
 	it("renders the fields of the type a record's data is of, once the type is chosen", async () => {
-		const concerns = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition(NOTE, { properties: { title: LinkRelations.NAME.rel } })], resolveOrigin));
+		const concerns = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition(NOTE, { properties: { title: LinkRelations.NAME.rel } })], resolveOrigin), []);
 		const caller = await aCaller(
 			{
 				method: "StoreStepper-createTyped",
@@ -177,7 +179,7 @@ describe("shu-step-caller", () => {
 			paramDomains: { note: refDomainKey(NOTE.toLowerCase()) },
 			inputSchema: { type: "object", properties: { note: { type: "object", properties: { id: { type: "string" } }, required: ["id"] } }, required: ["note"] },
 		};
-		const caller = await aCaller(READ_NOTE, {}, buildConcernCatalog(domains), { note: "note-not-yet-stored" });
+		const caller = await aCaller(READ_NOTE, {}, buildConcernCatalog(domains, []), { note: "note-not-yet-stored" });
 		const combo = caller.shadowRoot?.querySelector("shu-combobox") as (HTMLElement & { updateComplete: Promise<unknown> }) | null;
 		if (!combo) throw new Error("the reference parameter doesn't render a picker");
 		await combo.updateComplete;
@@ -185,7 +187,7 @@ describe("shu-step-caller", () => {
 	});
 
 	it("offers the records of the type an individual's address names by their titles, and calls with the picked record's address", async () => {
-		const concerns = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition(NOTE, { properties: { title: LinkRelations.NAME.rel } })], resolveOrigin));
+		const concerns = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition(NOTE, { properties: { title: LinkRelations.NAME.rel } })], resolveOrigin), []);
 		const CHECK: TStepSpec = {
 			method: "LogicStepper-individualIsA",
 			stepperName: "LogicStepper",
@@ -237,7 +239,7 @@ describe("shu-step-caller", () => {
 		await caller.updateComplete;
 		const combo = caller.shadowRoot?.querySelector("shu-combobox") as (HTMLElement & { options: { value: string; label: string }[] }) | null;
 		if (!combo) throw new Error("the address's id doesn't render a picker");
-		expect(combo.getAttribute("testid")).toBe("individual-is-a-0-step-input-address-id");
+		expect([combo.getAttribute("concern"), combo.getAttribute("concern-key")]).toEqual([SHU_CONCERNS["step-input"], "individual-is-a-0-address-id"]);
 		expect(
 			combo.options.map(({ value, label }) => ({ value, label })),
 			"a record shows by its title and holds its id",
@@ -253,10 +255,10 @@ describe("shu-step-caller", () => {
 		expect(sent).toEqual([{ address: { persistedAs: NOTE, id: "note-1" }, expression: NOTE }]);
 	});
 
-	it("carries its number among its step's callers in its inputs' test ids, joined with `-` so a variable doesn't read them as paths", async () => {
+	it("carries its number among its step's callers in its inputs' page targets, joined with `-` so a variable doesn't read them as paths", async () => {
 		const caller = await aCaller(ISSUER, { "call-index": "1" });
-		expect(shown(caller)).toContain('data-testid="create-issuer-1-step-input-issuer-did"');
-		expect(shown(caller)).toContain('data-testid="create-issuer-1-step-input-issuer-name"');
+		for (const key of ["create-issuer-1-issuer-did", "create-issuer-1-issuer-name"])
+			expect(caller.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["step-input"](key))), key).not.toBeNull();
 	});
 
 	it("refuses a value that doesn't parse as its parameter's type, without a call", async () => {
@@ -286,8 +288,8 @@ describe("shu-step-caller", () => {
 			return rpcAnswer({}, 200);
 		});
 		const caller = await aCaller(ENSURE, { params: JSON.stringify({ outcome: "greet {name} on {day: weekday}" }) });
-		expect(shown(caller)).toContain('data-testid="ensure-0-step-input-outcome-name"');
-		expect(shown(caller)).toContain('data-testid="ensure-0-step-input-outcome-day"');
+		for (const key of ["ensure-0-outcome-name", "ensure-0-outcome-day"])
+			expect(caller.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["step-input"](key))), key).not.toBeNull();
 		await called(caller, { "outcome.name": "Ada" });
 		expect(errorText(caller), "a placeholder left empty").toMatch(/fill outcome\.day/);
 		expect(sent, "the step isn't called").toEqual([]);
@@ -308,8 +310,8 @@ describe("shu-step-caller", () => {
 		});
 		await called(caller, { order: JSON.stringify({ type: ["bogus"] }) });
 		expect(errorText(caller)).toContain('"type" must include');
-		expect([caller.dataset.testid, caller.getAttribute(SHU_ATTR.CALL_OUTCOME)], "the form keeps its call's test id and states the refusal").toEqual([
-			"create-order-0-step-call",
+		expect([caller.dataset.concernKey, caller.getAttribute(SHU_ATTR.CALL_OUTCOME)], "the form keeps its call's page target and states the refusal").toEqual([
+			"create-order-0",
 			CALL_OUTCOME.error,
 		]);
 		expect(caller.hasAttribute(SHU_ATTR.ARIA_BUSY), "and isn't busy once the call ends").toBe(false);
@@ -333,8 +335,8 @@ describe("shu-step-caller", () => {
 			["revoked", "", ""],
 			["suspended", "", "2"],
 		]);
-		expect([caller.dataset.testid, caller.getAttribute(SHU_ATTR.CALL_OUTCOME)], "the form keeps its call's test id and states the result").toEqual([
-			"show-goals-0-step-call",
+		expect([caller.dataset.concernKey, caller.getAttribute(SHU_ATTR.CALL_OUTCOME)], "the form keeps its call's page target and states the result").toEqual([
+			"show-goals-0",
 			CALL_OUTCOME.result,
 		]);
 		expect(caller.shadowRoot?.querySelector("button[type=submit]")?.getAttribute("aria-label"), "its run control is named for running it again").toBe(RERUN_LABEL);
@@ -361,7 +363,7 @@ describe("shu-step-caller", () => {
 		const caller = await aCaller(ISSUER);
 		caller.entailment = { task: REASONING_TASK.feature, sentence: "c allows within r", entails: "chain ⊨ allowsWithin(c, r)", dl: "∀c: Capability. chain ⊨ allowsWithin(c, r)" };
 		await caller.updateComplete;
-		const lines = [...(caller.shadowRoot?.querySelectorAll('[data-testid$="-step-entailment"] > div') ?? [])];
+		const lines = [...(caller.shadowRoot?.querySelectorAll(`${concernSelector(pageConcern("step-entailment"))} > div`) ?? [])];
 		expect(lines.map((line) => [line.textContent, line.getAttribute("aria-description")])).toEqual([
 			[REASONING_TASK.feature, null],
 			["c allows within r", null],

@@ -12,10 +12,11 @@ import { UNDECLARED_STEP } from "../derivations/record-steps.js";
 import { REGISTRY_STATUS } from "../machines/registry.js";
 import { pageRegistry } from "../root.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
-import { SHU_TEST_IDS, STEP_FORM, stepFormTestId } from "../../domains/test-ids.js";
 import { normalizeStepKey } from "../derivations/steps.js";
 import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
+import { SHU_TARGETS, stepCallKey } from "../../domains/concern-targets.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 const PERMIT = "Permit";
 
@@ -110,24 +111,24 @@ describe("<shu-record-steps>", () => {
 		document.body.appendChild(el);
 		await el.updateComplete;
 
-		const bar = el.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.RECORD_STEPS.ROOT}"]`);
+		const bar = el.shadowRoot?.querySelector(".record-steps-bar");
 		expect(bar).not.toBeNull();
 
 		const buttons = Array.from(bar?.children ?? []).filter((node) => node.tagName === "BUTTON");
 		expect(buttons.length).toBe(3);
 
-		const more = el.shadowRoot?.querySelector(`details[data-testid="${SHU_TEST_IDS.RECORD_STEPS.MORE}"]`);
+		const more = el.shadowRoot?.querySelector(`details${targetSelector(SHU_TARGETS["record-steps-more"])}`);
 		expect(more).not.toBeNull();
 		expect(more?.querySelector("summary")?.textContent?.trim()).toBe("More actions (3)");
 
 		const moreButtons = more?.querySelectorAll("button.record-step-btn");
 		expect(moreButtons?.length, "the steps past the first 3, the note among them").toBe(3);
 
-		const inspectBtn = more?.querySelector<HTMLButtonElement>('button[data-testid*="inspect"]');
+		const inspectBtn = more?.querySelector<HTMLButtonElement>('button[data-concern-key*="inspect"]');
 		expect(inspectBtn?.title).toContain("requires");
 		expect(inspectBtn?.textContent).toContain("🔒");
 
-		const renew = more?.querySelector<HTMLButtonElement>('button[data-testid*="renew"]');
+		const renew = more?.querySelector<HTMLButtonElement>('button[data-concern-key*="renew"]');
 		expect(renew?.textContent?.trim(), "the operation, without the clause of the input its form takes").toBe("renew");
 		expect(renew?.getAttribute("aria-label")).toBe("renew");
 		expect(renew?.title, "the step's whole summary").toBe("Renews a permit until a date.");
@@ -141,8 +142,8 @@ describe("<shu-record-steps>", () => {
 		document.body.appendChild(el);
 		await el.updateComplete;
 
-		const more = el.shadowRoot?.querySelector<HTMLDetailsElement>(`details[data-testid="${SHU_TEST_IDS.RECORD_STEPS.MORE}"]`);
-		const renewBtn = more?.querySelector<HTMLButtonElement>('button[data-testid*="renew"]');
+		const more = el.shadowRoot?.querySelector<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["record-steps-more"])}`);
+		const renewBtn = more?.querySelector<HTMLButtonElement>('button[data-concern-key*="renew"]');
 		expect(renewBtn).not.toBeNull();
 
 		renewBtn?.click();
@@ -155,7 +156,7 @@ describe("<shu-record-steps>", () => {
 		caller?.dispatchEvent(new CustomEvent("step-success", { detail: { ok: true } }));
 		await el.updateComplete;
 
-		const outcome = el.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.RECORD_STEPS.OUTCOME}"]`);
+		const outcome = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["record-step-outcome"]));
 		expect(outcome).not.toBeNull();
 		expect(outcome?.textContent).toContain("✅");
 		expect(outcome?.textContent).toContain("renew until …");
@@ -186,30 +187,27 @@ describe("<shu-record-steps>", () => {
 
 	it("runs an act a record offers at once on a press, where the act states it, without its form", async () => {
 		const { el, followed } = await mountWith({ suspend: { method: "Permits-suspendPermit", params: { permit: { id: "permit-100" } }, invoke: "direct" } }, true);
-		el.shadowRoot?.querySelector<HTMLButtonElement>('button[data-testid*="suspend"]')?.click();
+		el.shadowRoot?.querySelector<HTMLButtonElement>('button[data-concern-key*="suspend"]')?.click();
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		await el.updateComplete;
 		expect(followed).toEqual([{ method: "Permits-suspendPermit", params: { permit: { id: "permit-100" } }, asks: "act" }]);
 		expect(el.shadowRoot?.querySelector("shu-step-caller"), "the step's form").toBeNull();
-		expect(el.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.RECORD_STEPS.OUTCOME}"]`)?.textContent).toContain("✅");
+		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["record-step-outcome"]))?.textContent).toContain("✅");
 	});
 
 	it("fills an act's one open input in place, as a text field for text, and sends it with the record's", async () => {
 		const { el, followed } = await mountWith({ note: { method: "Permits-notePermit", params: { permit: { id: "permit-100" } }, invoke: "inline" } }, true);
-		el.shadowRoot?.querySelector<HTMLButtonElement>('button[data-testid*="note"]')?.click();
+		el.shadowRoot?.querySelector<HTMLButtonElement>('button[data-concern-key*="note"]')?.click();
 		await el.updateComplete;
 		// The step's caller fills its one open input in place, once it reads the step it calls.
-		const inlineId = (part: string) => stepFormTestId(normalizeStepKey("Permits-notePermit"), 0, part);
+		const inline = (part: "step-inline-field" | "step-inline-send") => targetSelector(SHU_TARGETS[part](stepCallKey(normalizeStepKey("Permits-notePermit"), 0)));
 		const field = await vi.waitFor(() => {
-			const shown = el.shadowRoot?.querySelector("shu-step-caller")?.shadowRoot?.querySelector<HTMLTextAreaElement>(`textarea[data-testid="${inlineId(STEP_FORM.INLINE_FIELD)}"]`);
+			const shown = el.shadowRoot?.querySelector("shu-step-caller")?.shadowRoot?.querySelector<HTMLTextAreaElement>(`textarea${inline("step-inline-field")}`);
 			if (shown === null || shown === undefined) throw new Error("the act's field isn't shown in place");
 			return shown;
 		});
 		field.value = "renewed by hand";
-		field
-			.closest("form")
-			?.querySelector<HTMLButtonElement>(`[data-testid="${inlineId(STEP_FORM.INLINE_SEND)}"]`)
-			?.click();
+		field.closest("form")?.querySelector<HTMLButtonElement>(inline("step-inline-send"))?.click();
 		await vi.waitFor(() => expect(followed).toHaveLength(1));
 		expect(followed).toEqual([{ method: "Permits-notePermit", params: { permit: { id: "permit-100" }, text: "renewed by hand" }, asks: "act" }]);
 	});
@@ -224,23 +222,20 @@ describe("<shu-record-steps>", () => {
 			},
 			true,
 		);
-		el.shadowRoot?.querySelector<HTMLButtonElement>(`button[data-testid="${SHU_TEST_IDS.RECORD_STEPS.STEP}-tag"]`)?.click();
+		el.shadowRoot?.querySelector<HTMLButtonElement>(`button${targetSelector(SHU_TARGETS["record-step"]("tag"))}`)?.click();
 		await el.updateComplete;
-		const inlineId = (part: string) => stepFormTestId(normalizeStepKey(WAYPOINT_ENSURE_METHOD), 0, part);
+		const inline = (part: "step-inline-field" | "step-inline-send") => targetSelector(SHU_TARGETS[part](stepCallKey(normalizeStepKey(WAYPOINT_ENSURE_METHOD), 0)));
 		const field = await vi.waitFor(() => {
-			const shown = el.shadowRoot?.querySelector("shu-step-caller")?.shadowRoot?.querySelector<HTMLInputElement>(`input[data-testid="${inlineId(STEP_FORM.INLINE_FIELD)}"]`);
+			const shown = el.shadowRoot?.querySelector("shu-step-caller")?.shadowRoot?.querySelector<HTMLInputElement>(`input${inline("step-inline-field")}`);
 			if (shown === null || shown === undefined) throw new Error("the tag's concept isn't shown in place");
 			return shown;
 		});
 		expect(field.name).toBe("concept");
 		field.value = "urgent";
-		field
-			.closest("form")
-			?.querySelector<HTMLButtonElement>(`[data-testid="${inlineId(STEP_FORM.INLINE_SEND)}"]`)
-			?.click();
+		field.closest("form")?.querySelector<HTMLButtonElement>(inline("step-inline-send"))?.click();
 		await vi.waitFor(() => expect(followed).toHaveLength(1));
 		expect(followed).toEqual([{ method: WAYPOINT_ENSURE_METHOD, params: outcome("tag {label} {id} as {concept}", { ...onPermit, concept: "urgent" }), asks: "act" }]);
-		el.shadowRoot?.querySelector<HTMLButtonElement>(`button[data-testid="${SHU_TEST_IDS.RECORD_STEPS.STEP}-like"]`)?.click();
+		el.shadowRoot?.querySelector<HTMLButtonElement>(`button${targetSelector(SHU_TARGETS["record-step"]("like"))}`)?.click();
 		await vi.waitFor(() => expect(followed).toHaveLength(2));
 		expect(followed[1]).toEqual({ method: WAYPOINT_ENSURE_METHOD, params: outcome("like {label} {id}", onPermit), asks: "act" });
 	});
@@ -253,25 +248,25 @@ describe("<shu-record-steps>", () => {
 
 	it("offers its steps to its column rather than rendering them, each link by its rel, and runs one pressed in place", async () => {
 		const { el, followed } = await mountWith({ suspend: { method: "Permits-suspendPermit", params: { permit: { id: "permit-100" } }, invoke: "direct" } }, false);
-		expect(el.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.RECORD_STEPS.ROOT}"]`), "the bar a compact view renders").toBeNull();
+		expect(el.shadowRoot?.querySelector(".record-steps-bar"), "the bar a compact view renders").toBeNull();
 		const offers = el.offers();
-		const suspend = offers.find((a) => a.testId === `${SHU_TEST_IDS.COLUMN_BROWSER.ENTITY_OFFER}-suspend`);
-		if (suspend === undefined) throw new Error(`the column isn't offered the suspend link among ${offers.map((a) => a.testId).join(", ")}`);
+		const suspend = offers.find((a) => a.concern.key === "suspend");
+		if (suspend === undefined) throw new Error(`the column isn't offered the suspend link among ${offers.map((a) => a.concern.key).join(", ")}`);
 		expect(suspend).toMatchObject({ asks: "act", locked: false });
 		expect(
-			offers.find((a) => a.testId.toLowerCase().includes("inspect")),
+			offers.find((a) => (a.concern.key ?? "").toLowerCase().includes("inspect")),
 			"a read the page lacks the authority for",
 		).toMatchObject({ asks: "read", locked: true });
 		suspend.press();
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		await el.updateComplete;
 		expect(followed).toEqual([{ method: "Permits-suspendPermit", params: { permit: { id: "permit-100" } }, asks: "act" }]);
-		expect(el.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.RECORD_STEPS.OUTCOME}"]`)?.textContent).toContain("✅");
+		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["record-step-outcome"]))?.textContent).toContain("✅");
 	});
 
 	it("refuses a second press of a step while its first runs, and shows why as any refusal", async () => {
 		const { el, followed } = await mountWith({ suspend: { method: "Permits-suspendPermit", params: { permit: { id: "permit-100" } }, invoke: "direct" } }, false);
-		const suspend = el.offers().find((a) => a.testId === `${SHU_TEST_IDS.COLUMN_BROWSER.ENTITY_OFFER}-suspend`);
+		const suspend = el.offers().find((a) => a.concern.key === "suspend");
 		if (suspend === undefined) throw new Error("the record isn't offered the suspend link");
 		suspend.press();
 		suspend.press();
@@ -305,7 +300,7 @@ describe("<shu-record-steps>", () => {
 		const close = { ...inspect, method: StepMethodSchema.parse("Permits-closePermit"), stepName: "closePermit", pattern: "close permit {permit}", callable: false };
 		declareRegistry({ steps: [...read.read.list.declared, close], domains: read.read.list.domains, concerns: read.read.list.concerns, predicates: [] });
 		const { el } = await mountWith({ close: { method: "Permits-closePermit", params: { permit: { id: "permit-100" } } } }, false);
-		const offered = el.offers().find((a) => a.testId.toLowerCase().includes("close"));
+		const offered = el.offers().find((a) => (a.concern.key ?? "").toLowerCase().includes("close"));
 		if (offered === undefined) throw new Error("the record isn't offered the step the caller may not call");
 		expect(offered.label, "offered from its declaration, not as an undeclared step").not.toContain(UNDECLARED_STEP);
 		expect(offered.locked).toBe(true);
@@ -313,7 +308,7 @@ describe("<shu-record-steps>", () => {
 
 	it("opens a step the page lacks the authority for as any other, for the site to state what it needs", async () => {
 		const { el, followed } = await mountWith({}, false);
-		const inspect = el.offers().find((a) => a.testId.toLowerCase().includes("inspect"));
+		const inspect = el.offers().find((a) => (a.concern.key ?? "").toLowerCase().includes("inspect"));
 		if (inspect === undefined) throw new Error("the record isn't offered the inspect step");
 		expect(inspect.locked).toBe(true);
 		inspect.press();

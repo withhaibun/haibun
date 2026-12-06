@@ -15,7 +15,11 @@ const PATHS = registeredPaths(MOUNTED);
 
 function mockWorld(): { world: TWorld; store: QuadStore } {
 	const store = storeDeclaring({ [HTTP_HOST_LABEL]: {} });
-	const world = { runtime: { stepResults: [] }, eventLogger: { emit: () => undefined, hasSubscribers: () => false }, shared: { getStore: () => store } } as unknown as TWorld;
+	const world = {
+		runtime: { stepResults: [], keys: {} },
+		eventLogger: { emit: () => undefined, hasSubscribers: () => false },
+		shared: { getStore: () => store },
+	} as unknown as TWorld;
 	return { world, store };
 }
 

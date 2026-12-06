@@ -10,9 +10,9 @@ describe("shared icon controls", () => {
 		const shown = document.createElement("div");
 		render(
 			html`
-			${iconToggle({ id: "fit", glyph: "+", label: "fit", title: "Fit the graph", press })}
-			${iconToggle({ id: "follow", glyph: ">", title: "Follow selection", on: false, press })}
-			${iconToggle({ id: "settings", glyph: "*", title: "Layout settings", expanded: true, press })}
+			${iconToggle({ glyph: "+", label: "fit", title: "Fit the graph", press })}
+			${iconToggle({ glyph: ">", title: "Follow selection", on: false, press })}
+			${iconToggle({ glyph: "*", title: "Layout settings", expanded: true, press })}
 		`,
 			shown,
 		);

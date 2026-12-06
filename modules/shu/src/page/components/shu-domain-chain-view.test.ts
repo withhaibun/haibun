@@ -5,10 +5,9 @@
  * The chain drawn by the site's graph presenter from the affordances its host, the affordances panel, gives it.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { ShuDomainChainView } from "./shu-domain-chain-view.js";
+import { CHAIN_GRAPH, ShuDomainChainView } from "./shu-domain-chain-view.js";
 import * as PageHash from "../controllers/hash-controller.js";
 import { AFFORDANCE_PARAM, RPC_METHOD, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { DOMAIN_APPLICABLE_STEPS, LINT_FINDING } from "@haibun/core/lib/domains/goal-resolution.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
 import { factIdOf } from "@haibun/core/lib/seq-path.js";
@@ -24,10 +23,12 @@ import { declareRegistry } from "../../test/catalog-fixture.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { OPEN_DECLARATION } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { sourceLinkSaid } from "@haibun/core/lib/domains/source-link.js";
+import { SHU_TARGETS } from "../../domains/concern-targets.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 /** The actuality from which a snapshot records its facts. */
 const ACTUALITY_FEATURE = "1790000000000-1";
-const GRAPH = SHU_TEST_IDS.DOMAIN_CHAIN.GRAPH;
+const GRAPH = CHAIN_GRAPH.slot;
 
 const deepLink = (name: string): string | undefined => PageHash.hashParam(name);
 const clearDeepLink = (): void => PageHash.mergeHashParams({ [AFFORDANCE_PARAM.GOAL]: undefined, [AFFORDANCE_PARAM.WAYPOINT]: undefined }, PageHash.HASH_WRITE.replacement);
@@ -191,7 +192,7 @@ describe("shu-domain-chain-view", () => {
 			],
 		});
 		await view.updateComplete;
-		const findings = view.shadowRoot?.querySelector<HTMLDetailsElement>(`[data-testid="${SHU_TEST_IDS.DOMAIN_CHAIN.FINDINGS}"]`);
+		const findings = view.shadowRoot?.querySelector<HTMLDetailsElement>(targetSelector(SHU_TARGETS["domain-chain-findings"]));
 		if (findings === null || findings === undefined) throw new Error("the chain doesn't have its findings disclosure");
 		expect(findings.querySelector("summary")?.textContent).toBe("Findings (2)");
 		expect(findings.open).toBe(true);
@@ -199,8 +200,8 @@ describe("shu-domain-chain-view", () => {
 		findings.dispatchEvent(new Event("toggle"));
 		await view.updateComplete;
 		expect(view.state.findingsOpen).toBe(false);
-		expect(view.shadowRoot?.querySelector<HTMLDetailsElement>(`[data-testid="${SHU_TEST_IDS.DOMAIN_CHAIN.FINDINGS}"]`)?.open).toBe(false);
-		const refs = [...(view.shadowRoot?.querySelectorAll(`[data-testid="${SHU_TEST_IDS.DOMAIN_CHAIN.FINDING}"] shu-ref`) ?? [])].map((ref) => [
+		expect(view.shadowRoot?.querySelector<HTMLDetailsElement>(targetSelector(SHU_TARGETS["domain-chain-findings"]))?.open).toBe(false);
+		const refs = [...(view.shadowRoot?.querySelectorAll(`${targetSelector(SHU_TARGETS["domain-chain-finding"])} shu-ref`) ?? [])].map((ref) => [
 			ref.getAttribute("kind"),
 			JSON.parse(ref.getAttribute("linkTarget") ?? "{}"),
 		]);
@@ -216,7 +217,9 @@ describe("shu-domain-chain-view", () => {
 		const source = { package: "@haibun/example", path: "features/a.feature.ts", line: 3, href: "https://example.org/features/a.feature.ts#L3" };
 		view.products = snapshot({ findings: [{ kind: LINT_FINDING.UNUSED_WAYPOINT, waypoint: "Made", remedy: { do: OPEN_DECLARATION, source } }] });
 		await view.updateComplete;
-		const link = view.shadowRoot?.querySelector<HTMLAnchorElement>(`[data-testid="${SHU_TEST_IDS.DOMAIN_CHAIN.FINDING}"] [data-testid="${SHU_TEST_IDS.DOMAIN_CHAIN.DECLARATION}"]`);
+		const link = view.shadowRoot?.querySelector<HTMLAnchorElement>(
+			`${targetSelector(SHU_TARGETS["domain-chain-finding"])} ${targetSelector(SHU_TARGETS["domain-chain-declaration"])}`,
+		);
 		expect(link?.href).toBe(source.href);
 		expect(link?.textContent).toBe(sourceLinkSaid(source));
 	});

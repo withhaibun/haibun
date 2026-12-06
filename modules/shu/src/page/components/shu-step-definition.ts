@@ -5,6 +5,7 @@
  * take and make it. A step the page may call can be chosen in the actions bar from here; for a step the page can't call,
  * this view states the action the page lacks and who holds it, each linked.
  */
+import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { html, css, type TemplateResult } from "lit";
 import * as z from "zod";
 import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
@@ -15,7 +16,6 @@ import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { shuBaseStyles } from "./styles.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { declaredStepRead } from "../controllers/registry-controller.js";
 import { holderOf, pageHolds, type THolder } from "../controllers/authority-controller.js";
 import { isRead, lackedAction, type TAction } from "@haibun/core/lib/domains/actions.js";
@@ -27,8 +27,6 @@ import { holderTpl } from "./shu-action-column.js";
 import { PROV_PLAN } from "@haibun/core/lib/domains/vocabularies.js";
 
 const StateSchema = z.object({ method: StepMethodSchema.or(z.literal("")) });
-
-const IDS = SHU_TEST_IDS.STEP_DEFINITION;
 
 /** What the pane shows of its step: the step as actuality declares it, and, for a step this page can't call, the action the page
  *  lacks to call it and who holds that action here. */
@@ -100,8 +98,8 @@ export class ShuStepDefinition extends ShuElement<typeof StateSchema> {
 					rows: this.rowsOf(step),
 					after:
 						lacks === undefined
-							? html`<button type="button" class="primary" data-testid=${IDS.CHOOSE} @click=${this.onChoose}>Choose this step</button>`
-							: html`<p data-testid=${IDS.LACKS}>This page can't call it: it doesn't hold ${actionRef(lacks.action)}.</p>${holderTpl(lacks.action, lacks.holder)}`,
+							? html`<button type="button" class="primary" data-concern=${SHU_CONCERNS["step-definition-choose"]} @click=${this.onChoose}>Choose this step</button>`
+							: html`<p data-concern=${SHU_CONCERNS["step-definition-lacks"]}>This page can't call it: it doesn't hold ${actionRef(lacks.action)}.</p>${holderTpl(lacks.action, lacks.holder)}`,
 				}),
 		});
 	}
@@ -111,23 +109,23 @@ export class ShuStepDefinition extends ShuElement<typeof StateSchema> {
 		const products = contractProducts<TDomainKey>(step);
 		return html`${Object.entries(step.paramDomains).map(
 			([name, domain]) =>
-				html`<dt>${name}</dt><dd data-testid=${IDS.PARAM}>${domainRef(domain)}${step.recordIds?.[name] ? html` of the type <code>{${step.recordIds[name]}}</code> names` : ""}</dd>`,
+				html`<dt>${name}</dt><dd data-concern=${SHU_CONCERNS["step-definition-param"]}>${domainRef(domain)}${step.recordIds?.[name] ? html` of the type <code>{${step.recordIds[name]}}</code> names` : ""}</dd>`,
 		)}
-			${products.domain ? html`<dt>Returns</dt><dd data-testid=${IDS.PRODUCTS}>${domainRef(products.domain)}</dd>` : ""}
-			${products.of ? html`<dt>Returns</dt><dd data-testid=${IDS.PRODUCTS}>what its <code>{${products.of}}</code> returns</dd>` : ""}
+			${products.domain ? html`<dt>Returns</dt><dd data-concern=${SHU_CONCERNS["step-definition-products"]}>${domainRef(products.domain)}</dd>` : ""}
+			${products.of ? html`<dt>Returns</dt><dd data-concern=${SHU_CONCERNS["step-definition-products"]}>what its <code>{${products.of}}</code> returns</dd>` : ""}
 			<dt>Does</dt><dd>${isRead(step) ? "reads, and actuality doesn't record the reading" : "acts, and actuality records it"}</dd>
 			${step.remoteOrigin ? html`<dt>Runs at</dt><dd>${originLink(step.remoteOrigin)}</dd>` : ""}`;
 	}
 
 	/** A step's line, what it does, its stepper, method and the action it requires, its rows, and what follows. */
 	private renderDefinition(step: TStepDefinition, { rows, after }: { rows: TemplateResult; after: TemplateResult }): TemplateResult {
-		return html`<div class="step-definition" data-testid=${IDS.ROOT}>
-			<h4><code data-testid=${IDS.PATTERN}>${step.pattern}</code></h4>
+		return html`<div class="step-definition">
+			<h4><code data-concern=${SHU_CONCERNS["step-definition-pattern"]}>${step.pattern}</code></h4>
 			${step.description ? html`<p>${step.description}</p>` : ""}
 			<dl>
 				<dt>Stepper</dt><dd>${step.stepperName}: ${step.stepperDescription}</dd>
 				<dt>Method</dt><dd><code>${step.method}</code></dd>
-				${step._links.source ? html`<dt>Source</dt><dd data-testid=${IDS.SOURCE}>${sourceRef(step._links.source)}</dd>` : ""}
+				${step._links.source ? html`<dt>Source</dt><dd data-concern=${SHU_CONCERNS["step-definition-source"]}>${sourceRef(step._links.source)}</dd>` : ""}
 				<dt>Requires</dt><dd>${actionRef(step.capability)}</dd>
 				${rows}
 			</dl>

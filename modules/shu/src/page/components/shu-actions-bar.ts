@@ -39,6 +39,7 @@ import { isOffline } from "../controllers/hydration-controller.js";
 import { getActionBarChatExtensionTags } from "../controllers/catalog-controller.js";
 import { reportToRun } from "../controllers/client-log-controller.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
+import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 
 /** The ask pane and its chat, loaded where the bar first shows its ask mode. The element upgrades once it loads; a call
  *  into the pane waits for the load. */
@@ -58,15 +59,15 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 	 *  and collapse/expand. */
 	private _history = new ShuActivityHistory();
 	/** Search mode: the text search and the searches recorded in the history. The Index settings hold the type and its filters. */
-	#query = new ActionsBarQuery(this, { testIdPrefix: () => this.testIdPrefix, history: this._history, onTrailChange: () => pageTrail.set(this.#query.trailLabel) });
+	#query = new ActionsBarQuery(this, { history: this._history, onTrailChange: () => pageTrail.set(this.#query.trailLabel) });
 	/** Step mode: the steps actuality offers, the step input line, and the callers opened in the history. */
-	#steps = new ActionsBarSteps(this, { testIdPrefix: () => this.testIdPrefix, selectedLabel: () => this.#query.selectedLabel, history: this._history });
+	#steps = new ActionsBarSteps(this, { selectedLabel: () => this.#query.selectedLabel, history: this._history });
 	/** The page's context, which the search describes, read wherever the bar is placed. */
 	#context = new SignalController(this, pageContext, (context) => {
 		if (context) this.#query.setContext(context.patterns, context.readLevel, context);
 	});
 
-	static observedHtmlAttributes = ["api-base", "testid-prefix"];
+	static observedHtmlAttributes = ["api-base"];
 
 	/** The reader acts on another view through the bar, so acting in the bar leaves that view the active pane. */
 	static override activates = false;
@@ -76,10 +77,6 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 
 	static get styles(): CSSResultGroup {
 		return ACTIONS_BAR_STYLES;
-	}
-
-	private get testIdPrefix(): string {
-		return this.getAttribute("testid-prefix") || "";
 	}
 
 	/** The mode is kept across reloads. A settings drawer starts closed. */
@@ -154,8 +151,8 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 	};
 
 	protected override onConnected(): void {
-		// The shared output region carries the one output test id that every mode's assertions read.
-		this._history.setAttribute("data-testid", `${this.testIdPrefix}chat-output`);
+		// The shared output region carries the one output page target that every mode's assertions read.
+		this._history.dataset.concern = SHU_CONCERNS["chat-output"];
 		this.followConversationAddress();
 		this.autoTeardown(onHashChanged(this.followConversationAddress));
 		// A view raises a step choice wherever it is placed, and the bar is not its ancestor, so the bar listens for it on the document.
@@ -209,7 +206,7 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 	}
 
 	render(): TemplateResult {
-		// Single outer template so lit preserves the `.actions-bar` host across collapse/expand. The expanded-only children (filter bar, body) are returned conditionally so the `app-mode-select` test id disappears when collapsed, feature tests use `has test id app-mode-select` as the proxy for "bar is expanded" and that check counts elements regardless of CSS visibility.
+		// Single outer template so lit preserves the `.actions-bar` host across collapse/expand. The expanded-only children (filter bar, body) are returned conditionally so the `shu:mode-select` target leaves the page when collapsed, and a feature reads `page holds "shu:mode-select"` as the proof that the bar is expanded, a count of elements that doesn't depend on CSS visibility.
 		const hasAsk = this.#steps.offersAsk;
 		const expanded = this.isOpen;
 		// Every mode shares ONE output region (this._history, the same node every render) with the mode's input line
@@ -234,7 +231,7 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 			class="mode-select"
 			aria-label=${fieldLabel(ActionsBarSchema.shape.mode)}
 			slot=${slot ?? nothing}
-			data-testid=${`${this.testIdPrefix}mode-select`}
+			data-concern=${SHU_CONCERNS["mode-select"]}
 			@change=${this.onModeChange}
 		>
 			${BAR_MODES.filter((mode) => mode !== "ask" || hasAsk).map((mode) => html`<option value=${mode} ?selected=${this.state.mode === mode}>${itemAt(mode, 0).toUpperCase()}${mode.slice(1)}</option>`)}
@@ -245,7 +242,7 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 	 *  control reaches the chat's settings through this view, which holds that control's state. */
 	private askModeTemplate(hasAsk: boolean): TemplateResult {
 		void askPane();
-		return html`<shu-ask testid-prefix=${this.testIdPrefix} ?data-show-controls=${this.showControls} @state-change=${this.#onAskState}
+		return html`<shu-ask ?data-show-controls=${this.showControls} @state-change=${this.#onAskState}
 			>${this.modeToggleTemplate(hasAsk, "mode-toggle")}${this._history}</shu-ask
 		>`;
 	}

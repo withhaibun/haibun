@@ -29,12 +29,15 @@ describe("hypermediaDomainFromContext, declare a hypermedia domain from a JSON-L
 		expect(schema.safeParse({ id: "chickpeas", name: "Chickpeas" }).success).toBe(true);
 		expect(schema.safeParse({ id: "x", name: "X", bogus: 1 }).success).toBe(false);
 		// round-trips through the concern catalog (identifier + single-generatedAtTime invariants hold)
-		const cat = buildConcernCatalog({
-			ingredient: toRegisteredDomain(
-				declareDomain({ selectors: ["ingredient"], schema: fromJsonText(schema), description: "An ingredient used in recipes.", topology, ui: { declared: true } }),
-				resolveOrigin,
-			),
-		});
+		const cat = buildConcernCatalog(
+			{
+				ingredient: toRegisteredDomain(
+					declareDomain({ selectors: ["ingredient"], schema: fromJsonText(schema), description: "An ingredient used in recipes.", topology, ui: { declared: true } }),
+					resolveOrigin,
+				),
+			},
+			[],
+		);
 		expect(cat.persisted.Ingredient?.idField).toBe("id");
 		expect(cat.persisted.Ingredient?.edges.usedIn?.targets).toEqual(["Recipe"]);
 	});

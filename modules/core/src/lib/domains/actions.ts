@@ -339,7 +339,7 @@ export function allowedActionFor(actions: string[]): string[] | undefined {
  * the action used is one it names and can differ from `required`. Returns undefined where the delegation doesn't
  * allow the call.
  */
-export function actionUnder(delegation: TDelegation, required: string, target: string, now = Date.now()): string | undefined {
+export function actionUnder(delegation: TDelegation, required: string, target: string, now: number): string | undefined {
 	const over = typeof delegation.invocationTarget === "string" ? delegation.invocationTarget : undefined;
 	const expires = typeof delegation.expires === "string" ? Date.parse(delegation.expires) : Number.NaN;
 	if (!over || !(target === over || target.startsWith(over.endsWith("/") ? over : `${over}/`)) || !(expires > now)) return undefined;
@@ -354,13 +354,13 @@ export type TNarrowing = { parent: TDelegation; allowedAction: string[] | undefi
 
 /**
  * Returns how a holder narrows what it holds for another key. It selects the first held delegation that allows every
- * action in `to.wanted` at the target. The new delegation lists the parent's action that allows each requested action,
+ * action in `to.wanted` at the target at the time `to.now`. The new delegation lists the parent's action that allows each requested action,
  * since zcap-LD narrows a delegation by the exact actions its parent lists. The new delegation ends at `to.expires`, or at
  * the parent's expiry where that is earlier. Returns undefined where every held delegation lacks one of the actions.
  */
-export function narrowing(held: TDelegation[], to: { wanted: string[]; expires: string; target: string }): TNarrowing | undefined {
+export function narrowing(held: TDelegation[], to: { wanted: string[]; expires: string; target: string; now: number }): TNarrowing | undefined {
 	for (const parent of held) {
-		const listed = to.wanted.map((action) => actionUnder(parent, action, to.target));
+		const listed = to.wanted.map((action) => actionUnder(parent, action, to.target, to.now));
 		if (listed.some((action) => action === undefined)) continue;
 		const parentEnds = typeof parent.expires === "string" ? parent.expires : undefined;
 		const expires = parentEnds && Date.parse(parentEnds) < Date.parse(to.expires) ? parentEnds : to.expires;

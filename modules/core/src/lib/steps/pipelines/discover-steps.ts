@@ -7,7 +7,7 @@ import * as z from "zod";
 import { jsonSchemaFor } from "../../domains/json-schema-of.js";
 import { keptEntries, listOf, type TListItem } from "../../domains/lists.js";
 import { phraseParts } from "../domains/phrase.js";
-import type { TWorld } from "../../actuality/domains/world.js";
+import { runSteppers, type TWorld } from "../../actuality/domains/world.js";
 import { ConcernCatalogSchema, buildConcernCatalog, counted } from "../../domains/hypermedia.js";
 import { HYPERMEDIA } from "../../domains/protocol.js";
 import { isPersisted, type TRegisteredDomain } from "../../domains/resources.js";
@@ -18,14 +18,18 @@ import { heldPerEntries, recordEntries, sameEntries } from "../derivations/held-
 import type { StepRegistry } from "./step-registry.js";
 import type { TSourceLink } from "../../domains/source-link.js";
 import { constructorName } from "../../domains/util.js";
-import type { AStepper } from "../domains/stepper.js";
+import { declaredTargets, type AStepper } from "../domains/stepper.js";
 import type { TSteppers } from "../domains/steppers.js";
 import { mayCall } from "../../domains/actions.js";
 import { predicatesOf } from "../derivations/predicate-registry.js";
 import { StepContractSchema, productDomains } from "../domains/contract.js";
 
-/** The concern catalog of a set of registered domains, built again only where a domain is added or replaced. */
-export const concernCatalogOf = heldPerEntries(recordEntries, (domains: Record<string, TRegisteredDomain>) => buildConcernCatalog(domains));
+/** The concern catalog of actuality: its registered domains and the page targets its steppers declare. It is built again only where
+ *  a domain or a target is added or replaced. */
+export const concernCatalogOf = heldPerEntries(
+	(world: TWorld) => [...recordEntries(world.domains), ...runSteppers(world).flatMap(declaredTargets)],
+	(world: TWorld) => buildConcernCatalog(world.domains, runSteppers(world).flatMap(declaredTargets)),
+);
 
 /** Each stepper that the steps name, in the order the steps name them. Each entry holds the stepper's description, the
  *  number of its steps in `steps` and the link that reads the summaries of its steps. A stepper that another host declares
@@ -70,13 +74,13 @@ function declarationsOf(world: TWorld, registry: StepRegistry): TDeclarations {
 	if (held !== undefined && held.version === registry.version && sameEntries(held.domains, domains)) return held.declarations;
 	const steps = registry.descriptors();
 	const entries = Object.entries(world.domains);
-	const { persisted, references } = concernCatalogOf(world.domains);
+	const { persisted, references, targets } = concernCatalogOf(world);
 	const declarations = {
 		steps,
 		steppers: steppersOf(steps),
 		summaryDomains: Object.fromEntries(entries.map(([key, { description }]) => [key, domainSummary(key, description)])),
 		definitionDomains: Object.fromEntries(entries.map(([key, domain]) => [key, domainDiscoveryInfo(key, domain, world.runtime.declaredSources?.domain(domain))])),
-		concerns: { persisted, references },
+		concerns: { persisted, references, targets },
 		// A step another host runs proves that host's predicates.
 		predicates: predicatesOf(
 			steps.flatMap(({ method, stepperName, stepName }) => {
@@ -161,7 +165,8 @@ export const STEP_DEFINITIONS_LIST = listOf(StepDefinitionsSchema, "steps", {
 			const types = new Set(
 				[...[...named].map((key) => domains[key]?.persistedAs), ...Object.values(kept).map(({ targetPersistedAs }) => targetPersistedAs)].filter((type) => type !== undefined),
 			);
-			return { persisted: Object.fromEntries(Object.entries(persisted).filter(([type]) => types.has(type))), references: kept };
+			// A step doesn't name a page target, so a narrowed read doesn't hold one.
+			return { persisted: Object.fromEntries(Object.entries(persisted).filter(([type]) => types.has(type))), references: kept, targets: {} };
 		},
 		predicates: (items, products) => {
 			const methods = new Set(namingSteps(items).map(({ method }) => method));

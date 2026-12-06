@@ -125,13 +125,13 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 	processGrants = [PROCESS_GRANT.childProcess];
 	/** It loads pages, so a feature that runs its steps reads the browser bundles a page loads. */
 	kind = StepperKinds.BROWSER;
-	static PERSISTENT_DIRECTORY = "PERSISTENT_DIRECTORY";
+	static readonly PERSISTENT_DIRECTORY = "PERSISTENT_DIRECTORY";
 	description = "Navigate pages, click elements, fill forms, capture screenshots, and make REST API calls";
 	cyclesWhen = { startActuality: CycleWhen.FIRST - 1, startFeature: CycleWhen.FIRST - 1 };
 	options = {
 		TWIN: { desc: "copy each element a step locates into a twin page", parse: (input: string) => boolOrError(input) },
 		// A run that starts another runs its browsers as it runs its own.
-		HEADLESS: { desc: "run browsers without a window (true, false)", inherited: true, parse: (input: string) => boolOrError(input) },
+		HEADLESS: { desc: "run browsers without a window (true, false)", default: "true", inherited: true, parse: (input: string) => boolOrError(input) },
 		CHANNEL: {
 			desc: "the browser channel to launch, as chromium for Chromium's full browser without a window, which shows a PDF where the headless shell downloads it",
 			parse: (input: string) => stringOrError(input),
@@ -180,9 +180,9 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 
 	async setWorld(world: TWorld, steppers: AStepper[]) {
 		await super.setWorld(world, steppers);
-		const option = (name: string): string | undefined => getStepperOption(this, name, world.moduleOptions);
+		const option = (name: keyof WebPlaywright["options"]) => getStepperOption(this, name, world.moduleOptions);
 		this.#storage = findStepperFromOptionOrKind(steppers, this, world.moduleOptions, StepperKinds.STORAGE);
-		this.headless = option("HEADLESS") !== "false";
+		this.headless = option("HEADLESS") === "true";
 		this.twin = option("TWIN") === "true";
 		this.captureVideo = option("CAPTURE_VIDEO") === "true";
 		this.servesRelay = option(BROWSER_RELAY) === "true";
@@ -346,7 +346,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 		waitFor: {
 			capability: WEB_PLAYWRIGHT_ACTIONS.act,
 			gwta: `wait for {target: ${DOMAIN_PAGE_TARGET}}`,
-			description: "Waits for the first element the target locates: a test id until it is attached, every other target until it is visible.",
+			description: "Waits for the first element the target locates: a page target the concern catalog declares until it is attached, every other target until it is visible.",
 			contract: { changes: [] },
 			...ANSWERED_BY_THE_PAGE,
 			action: ({ target }) => waitFor(this.session, target),
@@ -417,7 +417,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			capability: WEB_PLAYWRIGHT_ACTIONS.read,
 			gwta: `in {container: ${DOMAIN_PAGE_TARGET}}, {what: ${DOMAIN_STATEMENT}}`,
 			description:
-				"Proves the statement within the element the target finds, or within the document it shows where it is an iframe. The target is any page target, a test id, a role, a label or a locator, and the statement is any step, another `in` among them, so `in X, take an accessibility snapshot` reads X alone.",
+				"Proves the statement within the element the target finds, or within the document it shows where it is an iframe. The target is any page target, a concern's target, a role, a label or a locator, and the statement is any step, another `in` among them, so `in X, take an accessibility snapshot` reads X alone.",
 			contract: { changes: [] },
 			reading: READING.within,
 			context: ({ container }) => Promise.resolve(<T>(run: () => Promise<T>) => withinContainer(this.session, container, run)),

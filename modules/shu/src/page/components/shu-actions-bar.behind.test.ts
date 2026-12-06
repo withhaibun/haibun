@@ -20,7 +20,7 @@ const A_TYPE = chatDispatch(
 	(step) => {
 		throw new Error(`unexpected ${step}`);
 	},
-	{ steps: [CHAT_STEP.ask], concerns: buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition(TYPE, { declared: true })], resolveOrigin)) },
+	{ steps: [CHAT_STEP.ask], concerns: buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition(TYPE, { declared: true })], resolveOrigin), []) },
 );
 
 /** A quad actuality recorded in `namedGraph`, as the stream carries it. */

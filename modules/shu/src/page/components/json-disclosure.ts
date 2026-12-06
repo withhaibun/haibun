@@ -12,8 +12,9 @@
 import { jsonCarried } from "@haibun/core/lib/domains/json-text.js";
 import { html, nothing, type TemplateResult } from "lit";
 import { disclosure } from "./styles.js";
+import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 
-/** The test id of the whole record as JSON. */
+/** The disclosure id of the whole record as JSON. */
 export const RECORD_JSON = "record-json";
 
 /** The vocabulary of a record. It is there in full, under a disclosure that starts closed: a reader reads
@@ -49,13 +50,13 @@ function entries(value: object): Array<[string, unknown]> {
  */
 export function jsonTpl(value: unknown, name = ""): TemplateResult {
 	const named = name === "" ? nothing : html`<span class="json-name">${name}</span> `;
-	if (value === null || typeof value !== "object") return html`<div class="json-line" data-testid="json-line">${named}<span class="json-value">${scalar(value)}</span></div>`;
-	return html`<details class="json-disclosure" ?open=${name !== WRITTEN_IN} data-testid=${`json-${name || "root"}`}><summary>${named}<span class="json-holds">${holds(value)}</span></summary>${entries(value).map(([key, held]) => jsonTpl(held, key))}</details>`;
+	if (value === null || typeof value !== "object") return html`<div class="json-line">${named}<span class="json-value">${scalar(value)}</span></div>`;
+	return html`<details class="json-disclosure" ?open=${name !== WRITTEN_IN} data-concern=${SHU_CONCERNS.json} data-concern-key=${name || "root"}><summary>${named}<span class="json-holds">${holds(value)}</span></summary>${entries(value).map(([key, held]) => jsonTpl(held, key))}</details>`;
 }
 
 /** The whole of a record as JSON, last in the view that shows it, so what the view's fields leave out reads there. It starts
  *  closed where a body follows it, so the body keeps the height in which it reads. */
-export const recordJson = (value: unknown, open: boolean): TemplateResult => disclosure(RECORD_JSON, "Data", jsonTpl(value), open);
+export const recordJson = (value: unknown, open: boolean): TemplateResult => disclosure("Data", jsonTpl(value), open);
 
 /**
  * A literal that carries JSON, shown as what it is: the words before it as words, and the JSON as disclosures.

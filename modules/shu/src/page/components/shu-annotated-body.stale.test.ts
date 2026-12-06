@@ -8,10 +8,11 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { ANCHOR_STATE } from "@haibun/core/lib/domains/quote-anchor.js";
 import { ShuAnnotatedBody } from "./shu-annotated-body.js";
 import { provideLayout } from "../../test/jsdom-layout.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { declareSpec } from "../../test/catalog-fixture.js";
 import { annotationKindKey } from "../derivations/annotations.js";
 import { AS_NOTE } from "@haibun/core/lib/domains/vocabularies.js";
+import { SHU_TARGETS } from "../../domains/concern-targets.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 /** The Body the view shows, as it reads now. */
 const SHOWN = { id: "b-1", digest: "now" };
@@ -45,14 +46,14 @@ describe("shu-annotated-body's notes on an earlier text", () => {
 		await el.updateComplete;
 		vi.advanceTimersByTime(80);
 		await el.updateComplete;
-		const cards = [...el.querySelectorAll(`[data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATION_CARD}"]`)];
+		const cards = [...el.querySelectorAll(targetSelector(SHU_TARGETS["annotation-card"]))];
 		expect(cards.map((card) => card.getAttribute("data-note-id")).sort()).toEqual(["c-1", "c-2"]);
-		const modified = (id: string) => el?.querySelector(`[data-note-id="${id}"] [data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATION_CARD_MODIFIED}"]`);
+		const modified = (id: string) => el?.querySelector(`[data-note-id="${id}"] ${targetSelector(SHU_TARGETS["annotation-card-modified"])}`);
 		expect(modified("c-1"), "a current note isn't marked").toBeNull();
 		expect(modified("c-2")?.textContent).toContain("The text was modified after this note quoted it.");
-		const details = modified("c-2")?.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATION_CARD_DETAILS}"]`);
+		const details = modified("c-2")?.querySelector(targetSelector(SHU_TARGETS["annotation-card-details"]));
 		expect(decodeURIComponent(details?.getAttribute("href") ?? ""), "the link opens the note's anchor").toContain("sr-c-2");
-		expect(el.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATION_STALE_NOTES}"]`), "a placed note isn't listed").toBeNull();
+		expect(el.querySelector(targetSelector(SHU_TARGETS["annotation-stale-notes"])), "a placed note isn't listed").toBeNull();
 	});
 
 	it("lists a note on an earlier text whose quote the text doesn't read now, with its mark and its quote", async () => {
@@ -63,7 +64,7 @@ describe("shu-annotated-body's notes on an earlier text", () => {
 		await el.updateComplete;
 		vi.advanceTimersByTime(80);
 		await el.updateComplete;
-		const stale = [...el.querySelectorAll(`[data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATION_STALE_NOTE}"]`)];
+		const stale = [...el.querySelectorAll(targetSelector(SHU_TARGETS["annotation-stale-note"]))];
 		expect(stale.map((item) => item.getAttribute("data-note-id"))).toEqual(["c-2"]);
 		expect(stale[0]?.querySelector(".anchor-stale")?.textContent).toBe(ANCHOR_STATE.stale);
 		expect(stale[0]?.textContent).toContain("“hiking”");
@@ -75,7 +76,7 @@ describe("shu-annotated-body's notes on an earlier text", () => {
 		el.annotations = [note("c-1", SHOWN.digest)];
 		document.body.appendChild(el);
 		await el.updateComplete;
-		expect(el.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATION_STALE_NOTES}"]`)).toBeNull();
+		expect(el.querySelector(targetSelector(SHU_TARGETS["annotation-stale-notes"]))).toBeNull();
 	});
 
 	it("keeps a declared ActivityStreams Note's body presentation when its stored type has another name", async () => {
@@ -113,8 +114,8 @@ describe("shu-annotated-body's notes on an earlier text", () => {
 		await el.updateComplete;
 		vi.advanceTimersByTime(80);
 		await el.updateComplete;
-		expect([...el.querySelectorAll('[data-testid="annotation-card"]')].map((card) => card.getAttribute("data-note-id"))).toEqual(["works-with"]);
-		expect(el.querySelector(`[data-testid="${SHU_TEST_IDS.COLUMN_BROWSER.ANNOTATION_STALE_NOTE}"]`)).toBeNull();
+		expect([...el.querySelectorAll(targetSelector(SHU_TARGETS["annotation-card"]))].map((card) => card.getAttribute("data-note-id"))).toEqual(["works-with"]);
+		expect(el.querySelector(targetSelector(SHU_TARGETS["annotation-stale-note"]))).toBeNull();
 		const relationBox = [...el.querySelectorAll<HTMLInputElement>(".annotation-kinds input")].find((box) => box !== personBox);
 		if (relationBox === undefined) throw new Error("the relation kind doesn't have its checkbox");
 		relationBox.checked = false;
@@ -122,8 +123,8 @@ describe("shu-annotated-body's notes on an earlier text", () => {
 		await el.updateComplete;
 		vi.advanceTimersByTime(80);
 		await el.updateComplete;
-		expect(el.querySelector('[data-testid="annotation-card"]')).toBeNull();
-		expect(el.querySelector('[data-testid="annotation-highlight"]')).toBeNull();
+		expect(el.querySelector(targetSelector(SHU_TARGETS["annotation-card"]))).toBeNull();
+		expect(el.querySelector(targetSelector(SHU_TARGETS["annotation-highlight"]))).toBeNull();
 		expect(el.querySelector<HTMLElement & { markers: readonly unknown[] }>("shu-scrollbar")?.markers).toEqual([]);
 	});
 });

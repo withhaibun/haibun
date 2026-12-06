@@ -10,6 +10,7 @@
  * host tag rather than shadow-scoped. The flex column rides an inner .view-root wrapper, not the host tag itself:
  * a mount may set the host's display inline (e.g. display:block), which would disable a tag-level flex.
  */
+import { type TPageConcern } from "../../../domains/concern-targets.js";
 import { html, type TemplateResult } from "lit";
 import { iconToggle, SHU_ICON_BUTTON, shuRowSeparated } from "../../components/styles.js";
 import { SETTINGS_GROUP, type TSettingsGroup } from "../../../domains/elements.js";
@@ -54,36 +55,39 @@ export function viewHeadCss(host: string): string {
  * (the polymorphic view) also passes its state toggles and its settings groups; the class browser's layout is fixed, so it
  * passes `rotate` instead: its two head-on aims stay on its head, since it doesn't have an orientation row to hold them.
  *
- * Each host passes its own ids: both hosts can be on the page at once, and one shared id would make a query ambiguous.
+ * Each host passes its own page targets: both hosts can be on the page at once, and one shared target would make a query ambiguous.
  */
 /** One head toggle: what it is called, how it shows, and what pressing it means. */
-type TViewToggle = { id: string; glyph: string; label?: string; title: string; on: boolean; onToggle: (on: boolean) => void };
+type TViewToggle = { concern: TPageConcern; glyph: string; label?: string; title: string; on: boolean; onToggle: (on: boolean) => void };
 
 /** The two head-on aims, wherever they are offered: on a host's head (the class browser) or inside the polymorphic view's
  *  orientation settings row. One definition, so the wording and the behaviour cannot drift between them. */
-export function rotateControls(o: { xyId: string; zId: string; onRotate: (aim: "xy" | "z") => void }): TemplateResult {
-	return html`${iconToggle({ id: o.xyId, glyph: "", label: "xy", title: "rotate to face the layout plane", press: () => o.onRotate("xy") })}
-		${iconToggle({ id: o.zId, glyph: "", label: "z", title: "rotate to face the depth axis (time reads left to right)", press: () => o.onRotate("z") })}`;
+/** The page target of each head-on aim's control. */
+type TRotateIds = { xyConcern: TPageConcern; zConcern: TPageConcern; onRotate: (aim: "xy" | "z") => void };
+
+export function rotateControls(o: TRotateIds): TemplateResult {
+	return html`${iconToggle({ concern: o.xyConcern, glyph: "", label: "xy", title: "rotate to face the layout plane", press: () => o.onRotate("xy") })}
+		${iconToggle({ concern: o.zConcern, glyph: "", label: "z", title: "rotate to face the depth axis (time reads left to right)", press: () => o.onRotate("z") })}`;
 }
 
 export function viewActions(o: {
-	fitId: string;
+	fitConcern: TPageConcern;
 	onFit: () => void;
 	/** The head-on rotations on the head itself, for a host without an orientation settings group. */
-	rotate?: { xyId: string; zId: string; onRotate: (aim: "xy" | "z") => void };
+	rotate?: TRotateIds;
 	/** The stateful view toggles, in row order: each holds a state and shows it pressed. A glyph-only face reads as an
 	 *  icon button; a face with a word keeps the row's button look. */
 	toggles?: ReadonlyArray<TViewToggle>;
 	/** The exclusive settings groups: at most one open; its controls row renders under the head (host-owned). */
-	settings?: { openGroup: TSettingsGroup | null; idFor: (group: TSettingsGroup) => string; onGroup: (group: TSettingsGroup | null) => void };
+	settings?: { openGroup: TSettingsGroup | null; concernFor: (group: TSettingsGroup) => TPageConcern; onGroup: (group: TSettingsGroup | null) => void };
 }): TemplateResult {
 	const s = o.settings;
-	return html`${iconToggle({ id: o.fitId, glyph: "⛶", label: "fit", title: "fit the whole graph in view", press: o.onFit })}
-		${o.toggles === undefined ? "" : o.toggles.map((t) => iconToggle({ id: t.id, glyph: t.glyph, label: t.label, title: t.title, on: t.on, press: () => t.onToggle(!t.on) }))}
+	return html`${iconToggle({ concern: o.fitConcern, glyph: "⛶", label: "fit", title: "fit the whole graph in view", press: o.onFit })}
+		${o.toggles === undefined ? "" : o.toggles.map((t) => iconToggle({ concern: t.concern, glyph: t.glyph, label: t.label, title: t.title, on: t.on, press: () => t.onToggle(!t.on) }))}
 		${
 			s
 				? SETTINGS_GROUPS.map(({ group, glyph, title }) =>
-						iconToggle({ id: s.idFor(group), glyph, title, expanded: s.openGroup === group, press: () => s.onGroup(s.openGroup === group ? null : group) }),
+						iconToggle({ concern: s.concernFor(group), glyph, title, expanded: s.openGroup === group, press: () => s.onGroup(s.openGroup === group ? null : group) }),
 					)
 				: ""
 		}

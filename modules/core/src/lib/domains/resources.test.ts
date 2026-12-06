@@ -533,7 +533,7 @@ describe("noteDomainDefinition", () => {
 	});
 
 	it("passes buildConcernCatalog validation", () => {
-		const cat = buildConcernCatalog(mapDefinitionsToDomains([noteDomainDefinition], resolveOrigin));
+		const cat = buildConcernCatalog(mapDefinitionsToDomains([noteDomainDefinition], resolveOrigin), []);
 		expect(cat.persisted[NOTE_LABEL]).toBeDefined();
 	});
 
@@ -610,7 +610,7 @@ describe("Web Annotation domain definitions", () => {
 
 	it("both pass buildConcernCatalog validation and SpecificResourceSchema accepts a minimal individual", () => {
 		const domains = mapDefinitionsToDomains([specificResourceDomainDefinition, textQuoteSelectorDomainDefinition], resolveOrigin);
-		const cat = buildConcernCatalog(domains as Parameters<typeof buildConcernCatalog>[0]);
+		const cat = buildConcernCatalog(domains as Parameters<typeof buildConcernCatalog>[0], []);
 		expect(cat.persisted[SPECIFIC_RESOURCE_LABEL]).toBeDefined();
 		expect(cat.persisted[TEXT_QUOTE_SELECTOR_LABEL]).toBeDefined();
 		expect(() => SpecificResourceSchema.parse({ id: "sr1", generatedAtTime: new Date().toISOString(), [SOURCE_DIGEST]: "a digest" })).not.toThrow();

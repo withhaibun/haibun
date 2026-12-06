@@ -3,6 +3,7 @@
  * The list renders in the combobox's own shadow root as a manual popover, so it shows in the top layer above a container
  * that clips, and a click on it lands within the view that holds the combobox. A pick dispatches `combo-change`.
  */
+import { comboboxReadyKey, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { state } from "lit/decorators.js";
 import { SHU_TAG } from "../../domains/elements.js";
@@ -23,8 +24,8 @@ const LIST_MIN_WIDTH = 200;
 /** The line under typed text the control offers as a value of its own. */
 const NEW_ENTRY = "new";
 
-/** The attributes a holder sets on the control: its placeholder, its accessible name, its value and the test id of its input. */
-const COMBOBOX_ATTR = { placeholder: "placeholder", label: "label", value: "value", testid: "testid" } as const;
+/** The attributes a holder sets on the control: its placeholder, its accessible name, its value and the page target of its input. */
+const COMBOBOX_ATTR = { placeholder: "placeholder", label: "label", value: "value", concern: "concern", concernKey: "concern-key" } as const;
 
 export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 	/** A control doesn't contribute to a conversation's context, since it isn't a view of data. */
@@ -67,6 +68,8 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 		if (name === COMBOBOX_ATTR.placeholder) this.setState({ placeholder: val });
 		if (name === COMBOBOX_ATTR.label) this.setState({ label: val });
 		if (name === COMBOBOX_ATTR.value) this.setValue(val);
+		// The input carries the page target the host is given, so a change of it renders the input again.
+		if (name === COMBOBOX_ATTR.concern || name === COMBOBOX_ATTR.concernKey) this.requestUpdate();
 	}
 
 	/** What the control shows for the value it holds, where its holder states it, in place of the chosen option's label. */
@@ -229,7 +232,6 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 
 	private renderList(): TemplateResult {
 		const offered = this.#offered;
-		const testId = this.getAttribute(COMBOBOX_ATTR.testid);
 		const focus = this.#list.focus;
 		const detailed = offered.some((o) => o.details !== undefined);
 		const shownDetails = offered[this.hovered ?? focus ?? 0]?.details;
@@ -238,7 +240,7 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 			const header = o.group !== undefined && o.group !== group ? html`<li class="group" role="presentation">${o.group}</li>` : nothing;
 			group = o.group;
 			const chosen = o.value === this.state.value;
-			const option = html`<li role="option" aria-selected=${String(chosen)} data-value=${o.value} data-testid=${testId === null ? nothing : `${testId}-option-${o.value}`} class=${i === focus ? "focused" : ""}
+			const option = html`<li role="option" aria-selected=${String(chosen)} data-value=${o.value} class=${i === focus ? "focused" : ""}
 				@mouseenter=${() => (this.hovered = i)}><span class="mark" aria-hidden="true">${chosen ? "✓" : ""}</span><div class="option"><div class=${chosen ? "chosen" : ""}>${o.mark}${o.label}</div>${o.secondary === undefined ? nothing : html`<div class="secondary">${o.secondary}</div>`}</div></li>`;
 			return [header, option];
 		});
@@ -249,12 +251,16 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 	}
 
 	render(): TemplateResult {
-		const testId = this.getAttribute(COMBOBOX_ATTR.testid);
 		const open = this.#list.open;
 		// The control states that it holds options to offer, as a marker a driver waits on before it picks, rather than on
 		// the list, which shows only while open.
-		const ready = testId !== null && this.state.options.length > 0 ? html`<span data-testid=${`${testId}-ready`} hidden></span>` : nothing;
-		return html`<input type="text" class="combo-input" placeholder=${this.state.placeholder} aria-label=${this.state.label === "" ? nothing : this.state.label} .value=${open ? this.#list.filter : this.#held} autocomplete="off" data-testid=${testId === null ? nothing : testId}
+		const concern = this.getAttribute(COMBOBOX_ATTR.concern);
+		const concernKey = this.getAttribute(COMBOBOX_ATTR.concernKey);
+		const ready =
+			concern !== null && this.state.options.length > 0
+				? html`<span data-concern=${SHU_CONCERNS["combobox-ready"]} data-concern-key=${comboboxReadyKey(concern, concernKey ?? undefined)} hidden></span>`
+				: nothing;
+		return html`<input type="text" class="combo-input" placeholder=${this.state.placeholder} aria-label=${this.state.label === "" ? nothing : this.state.label} .value=${open ? this.#list.filter : this.#held} autocomplete="off" data-concern=${concern === null ? nothing : concern} data-concern-key=${concernKey === null ? nothing : concernKey}
 				@focus=${this.#offer} @pointerdown=${this.#offer} @input=${(e: Event) => this.#onInput((e.target as HTMLInputElement).value)} @keydown=${this.#onKeydown} @blur=${this.#onBlur} />${ready}${open ? this.renderList() : nothing}`;
 	}
 }

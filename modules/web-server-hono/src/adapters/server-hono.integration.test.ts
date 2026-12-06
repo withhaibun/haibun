@@ -1,3 +1,4 @@
+import { LOOPBACK_INTERFACE } from "@haibun/core/lib/domains/local-origin.js";
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { tmpdir } from "node:os";
@@ -161,13 +162,13 @@ describe("ServerHono", () => {
 
 	describe("listen/close", () => {
 		it("throws on invalid port", () => {
-			expect(() => server.listen("test", -1)).toThrow("takes a port above 0");
-			expect(() => server.listen("test", NaN)).toThrow("takes a port above 0");
+			expect(() => server.listen("test", -1, LOOPBACK_INTERFACE)).toThrow("takes a port above 0");
+			expect(() => server.listen("test", NaN, LOOPBACK_INTERFACE)).toThrow("takes a port above 0");
 		});
 
 		it("listens on a free port and closes", async () => {
 			const port = await freePort();
-			await server.listen("test", port);
+			await server.listen("test", port, LOOPBACK_INTERFACE);
 			expect(server.port).toBe(port);
 			await server.close();
 		});
@@ -183,7 +184,7 @@ describe("ServerHono", () => {
 			await runAuthorizedWith(["*"], () =>
 				runReadingAt(undefined, () =>
 					runInCall({ ...inCall(), principal: "did:example:instance", step: undefined }, () =>
-						runInCall(inStep(inCall(), { seqPath: "0.1.0.3", reportsAt: undefined }), () => server.listen("test", port)),
+						runInCall(inStep(inCall(), { seqPath: "0.1.0.3", reportsAt: undefined }), () => server.listen("test", port, LOOPBACK_INTERFACE)),
 					),
 				),
 			);
@@ -194,7 +195,7 @@ describe("ServerHono", () => {
 		it("reads a request's address from its connection, which a header the sender writes doesn't change", async () => {
 			const port = await freePort();
 			server.addRoute("get", "/address", P, (c) => c.text(String(server.remoteAddressOf(c))));
-			await server.listen("test", port);
+			await server.listen("test", port, LOOPBACK_INTERFACE);
 			const answered = await fetch(`http://127.0.0.1:${port}/address`, { headers: { "x-forwarded-for": "203.0.113.9" } });
 			expect(await answered.text()).toBe("127.0.0.1");
 		});
@@ -202,7 +203,7 @@ describe("ServerHono", () => {
 		it("runs a route whose purpose states a read as a reader at that level", async () => {
 			const port = await freePort();
 			server.addRoute("get", "/public", { ...P, reads: Access.public }, (c) => c.json({ read: readingAt(), authorized: inCall()?.held }));
-			await server.listen("test", port);
+			await server.listen("test", port, LOOPBACK_INTERFACE);
 			expect(await (await fetch(`http://127.0.0.1:${port}/public`)).json()).toEqual({ read: Access.public, authorized: [readAction(Access.public)] });
 		});
 

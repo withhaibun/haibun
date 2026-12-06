@@ -35,7 +35,7 @@ export function referenceOf(value: unknown): { name: TRecordName; text: string }
 /** Whether every item is a reference that states only a typed CURIE, rather than a record with its fields. */
 export const isReferenceList = (value: unknown): value is TReference[] => Array.isArray(value) && value.every((item) => referencedName(item) !== undefined);
 
-/** Returns the handle of a graph object from its type and id. The column pane's id, a test id, the graph view's node and a
+/** Returns the handle of a graph object from its type and id. The column pane's id, a page target's key, the graph view's node and a
  *  test address an object by it; the store's vertex id stays the object's own id. */
 export const objectId = (type: string, id: string): string => `${type}:${id}`;
 

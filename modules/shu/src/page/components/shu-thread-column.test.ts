@@ -9,9 +9,10 @@ import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
 import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { setupShuTest, stepsShown, type TShuTestHandle } from "../../test/setup.js";
 import { declareRegistry, declareSpec } from "../../test/catalog-fixture.js";
-import { SHU_TEST_IDS } from "../../domains/test-ids.js";
 import { ShuThreadColumn } from "./shu-thread-column.js";
 import "./shu-ref-element.js";
+import { SHU_TARGETS } from "../../domains/concern-targets.js";
+import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 const RELATED = {
 	method: "GraphStepper-getRelated",
@@ -42,7 +43,7 @@ describe("a thread without replies", () => {
 	});
 
 	const unrepliedRef = (view: ShuThreadColumn) => {
-		const ref = view.shadowRoot?.querySelector(`[data-testid="${SHU_TEST_IDS.THREAD.UNREPLIED}"] shu-ref`);
+		const ref = view.shadowRoot?.querySelector(`${targetSelector(SHU_TARGETS["thread-unreplied"])} shu-ref`);
 		return { kind: ref?.getAttribute("kind"), target: JSON.parse(ref?.getAttribute("linkTarget") ?? "{}") };
 	};
 
@@ -80,7 +81,7 @@ describe("a thread's edited record", () => {
 		const note = (id: string, updated?: string) => ({ id, name: id, generatedAtTime: "2026-11-22T08:00:00.000Z", ...(updated === undefined ? {} : { updated }), "@type": NOTE });
 		view.openItems([note("edited", EDITED), note("first")], NOTE);
 		await view.updateComplete;
-		const marks = [...(view.shadowRoot?.querySelectorAll(`[data-testid="${SHU_TEST_IDS.THREAD.EDITED}"]`) ?? [])].map((mark) => mark.textContent);
+		const marks = [...(view.shadowRoot?.querySelectorAll(targetSelector(SHU_TARGETS["thread-edited"])) ?? [])].map((mark) => mark.textContent);
 		expect(marks).toEqual([`edited ${EDITED}`]);
 	});
 
@@ -115,7 +116,7 @@ describe("a thread card's sender", () => {
 		const thread = document.body.appendChild(new ShuThreadColumn());
 		thread.openItems([{ "@id": `ex:email/${MESSAGE}`, "@type": EMAIL, messageId: MESSAGE, [SENDER]: ADDRESS, [SUBJECT]: "hello" }], EMAIL);
 		await thread.updateComplete;
-		const sender = thread.shadowRoot?.querySelector(`shu-virtual-column [data-testid="${SHU_TEST_IDS.THREAD.SENDER}"]`);
+		const sender = thread.shadowRoot?.querySelector(`shu-virtual-column ${targetSelector(SHU_TARGETS["thread-sender"])}`);
 		expect(sender?.getAttribute("linkTarget")).toBe(JSON.stringify({ persistedAs: PERSON, id: ADDRESS }));
 	});
 });

@@ -19,6 +19,7 @@ import type {
 	TProvenanceIdentifier,
 } from "../../domains/protocol.js";
 import type { TDomainAugmentation, TDomainDefinition } from "../../domains/resources.js";
+import type { TConcernTargetDeclaration } from "../../domains/domain-definition.js";
 import type { TCallContext } from "../../domains/capability-context.js";
 import type { TStepReads } from "../../domains/actions.js";
 import type { TListing, TListItem, TListQuery, TListStage } from "../../domains/lists.js";
@@ -112,8 +113,11 @@ export type TStepperOption = {
 	parse: (input: string, existing?: TOptionValue) => { parseError?: string; env?: TEnvVariables; result?: TOptionValue };
 };
 
+/** A stepper's option declarations, by each option's name. */
+export type TStepperOptions = { [name: string]: TStepperOption };
+
 export interface IHasOptions {
-	options?: { [name: string]: TStepperOption };
+	options?: TStepperOptions;
 }
 
 export interface IHasCycles {
@@ -135,6 +139,12 @@ export function declaredTickers(stepper: AStepper): readonly TTickerDeclaration[
 /** Returns the components a stepper declares in its concerns, or an empty list where it doesn't declare cycles, concerns or components. */
 export function declaredComponents(stepper: AStepper): readonly TComponentDelegation[] {
 	const declared = hasCycles(stepper) ? stepper.cycles.getConcerns?.()?.components : undefined;
+	return declared === undefined ? [] : declared;
+}
+
+/** Returns the page targets a stepper declares in its concerns, or an empty list where it doesn't declare cycles, concerns or targets. */
+export function declaredTargets(stepper: AStepper): readonly TConcernTargetDeclaration[] {
+	const declared = hasCycles(stepper) ? stepper.cycles.getConcerns?.()?.targets : undefined;
 	return declared === undefined ? [] : declared;
 }
 
@@ -501,6 +511,8 @@ export interface IStepperConcerns {
 	/** The components of the stepper that run calls a protocol of their own proves, each under the delegation the instance records to
 	 *  it. The stepper that registers the authority's verifier records each one as actuality starts. */
 	components?: readonly TComponentDelegation[];
+	/** The page elements the stepper's views state, each by its concern, which `declareTargets` declares. */
+	targets?: readonly TConcernTargetDeclaration[];
 	/** What the stepper adds to types other packages declare, by the label of each type. */
 	augment?: Readonly<Record<string, TDomainAugmentation>>;
 	/** The actor of the caller by each resolver's name, which a tally's `actorBy` names to state the caller's own record. */
