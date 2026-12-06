@@ -7,6 +7,9 @@
  * refused, and the other process's state stands. An attempt that throws fails its own record, and the others are attempted. An
  * attempt the tick's signal ended, with a result a later attempt may complete, is due again without counting as an attempt.
  *
+ * An attempt that didn't complete states a refusal or a failure. A refusal is written as its cause and its remedy, with their text as
+ * the record's error. A failure is written as its message, and the cause and the remedy of an earlier refusal are removed.
+ *
  * A queue of wholes and parts completes a whole once each of its parts has ended. A whole whose attempt writes its parts waits as
  * potential. After each round, a waiting whole whose last part ended in that round is made due, and its next attempt completes it.
  *
@@ -14,12 +17,13 @@
  */
 import { writeUnlessChanged } from "./write-many.js";
 import { errorDetail } from "../../domains/util.js";
+import { carriedRefusal, refusalSaid } from "../../transport/domains/rpc-wire.js";
 import { backoffMs, type TTogether } from "../../domains/pacing.js";
 import { eachTogether } from "../../pipelines/together.js";
 import type { IQuadStore } from "../../steps/ports.js";
 import type { TSearchCondition } from "../../steps/domains/quad-types.js";
 import { SortOrderSchema } from "../../steps/domains/quad-types.js";
-import { QUEUE_ORDER, QUEUE_STATUS_FIELD, QUEUED_STATUS, type TAttemptOutcome, type TQueue, type TQueued, type TQueueTick } from "../domains/queue.js";
+import { QUEUE_ORDER, QUEUE_STATUS_FIELD, QUEUED_STATUS, type TAttemptOutcome, type TAttemptResult, type TQueue, type TQueued, type TQueueTick } from "../domains/queue.js";
 import { NODE_KEY, WRITE_VERB, type TNode, type TReadVersion, type TUnitWrite } from "../domains/unit.js";
 
 /** The reads and writes of a queue's store. */
@@ -97,8 +101,31 @@ async function attemptAndWrite<T extends TQueued>(
 	return ENDING.includes(count) ? [record] : [];
 }
 
-/** Attempts `record`: an attempt that throws fails it, and one whose record's attempts ended while a hold held it fails it. Where the
- *  tick's signal ended the attempt with a result a later attempt may complete, without a time its party states, it continues. */
+/** An attempt that didn't complete. */
+export type TNotCompleted = Exclude<TAttemptResult, { completed: true }>;
+
+/** The result of an attempt that `err` ended, which a later attempt may complete where `again` holds: the cause and the remedy of a
+ *  refusal `err` carries, or else its message, after `context` where the caller states what failed. */
+export function failedAttempt(err: unknown, again: boolean, context?: string): TNotCompleted {
+	const { refused, remedy } = carriedRefusal(err);
+	if (refused !== undefined && remedy !== undefined) return { completed: false, refused, remedy, again };
+	return { completed: false, error: context === undefined ? errorDetail(err) : `${context}: ${errorDetail(err)}`, again };
+}
+
+/** What an attempt that didn't complete states as text: its refusal's cause and remedy, or its failure's message. */
+export const attemptSaid = (result: TNotCompleted): string => ("refused" in result ? refusalSaid(result.refused, result.remedy) : result.error);
+
+/** The fields that state what an attempt that didn't complete returned: a refusal's cause and remedy with their text as the error, or
+ *  a failure's message, with the cause and the remedy an earlier refusal stated removed. */
+const notCompletedFields = (result: TNotCompleted) => ({
+	error: attemptSaid(result),
+	refused: "refused" in result ? result.refused : null,
+	remedy: "refused" in result ? result.remedy : null,
+});
+
+/** Attempts `record`: an attempt that throws fails it, with the refusal it threw where it threw one, and one whose record's attempts
+ *  ended while a hold held it fails it. Where the tick's signal ended the attempt with a result a later attempt may complete, without a
+ *  time its party states, it continues. */
 async function attemptHeld<T extends TQueued>(
 	queue: TQueue<T>,
 	record: T,
@@ -106,16 +133,16 @@ async function attemptHeld<T extends TQueued>(
 	signal: AbortSignal,
 ): Promise<TAttemptOutcome> {
 	if (record.attempts > queue.attempts) return { completed: false, error: `its ${queue.attempts} attempts ended while an attempt held it`, again: false };
-	const outcome = await attempt(record, signal).catch((err: unknown): TAttemptOutcome => ({ completed: false, error: errorDetail(err), again: false }));
+	const outcome = await attempt(record, signal).catch((err: unknown): TAttemptOutcome => failedAttempt(err, false));
 	const cutOff = signal.aborted && "again" in outcome && outcome.again && outcome.notBefore === undefined;
 	return cutOff ? { completed: false, continues: true } : outcome;
 }
 
-/** The records of `queue` due at `now`, the earliest first, at most the queue's batch. */
+/** The records of `queue` due at `now` that satisfy its filters, the earliest first, at most the queue's batch. */
 async function dueRecords<T extends TQueued>(store: TQueueStore, queue: TQueue<T>, now: Date): Promise<T[]> {
 	const { vertices } = await store.readRecords({
 		label: queue.label,
-		filters: [UNENDED_FILTER, { predicate: QUEUE_ORDER, operator: "lte", value: now.toISOString() }],
+		filters: [UNENDED_FILTER, { predicate: QUEUE_ORDER, operator: "lte", value: now.toISOString() }, ...(queue.filters === undefined ? [] : queue.filters)],
 		sortBy: QUEUE_ORDER,
 		sortOrder: SortOrderSchema.enum.asc,
 		limit: queue.batch,
@@ -183,11 +210,11 @@ async function outcomeNode<T extends TQueued>(store: TQueueStore, queue: TQueue<
 		const recovers = new Date(now.getTime() + queue.holdMs).toISOString();
 		return { node: { ...node, ...outcome.fields, actionStatus: QUEUED_STATUS.potential, attempts: record.attempts - 1, [QUEUE_ORDER]: recovers }, count: COUNT.awaiting };
 	}
-	if (!outcome.again || record.attempts >= queue.attempts)
-		return { node: { ...node, actionStatus: QUEUED_STATUS.failed, error: outcome.error, endedAtTime: ended }, count: COUNT.refused };
+	const stated = notCompletedFields(outcome);
+	if (!outcome.again || record.attempts >= queue.attempts) return { node: { ...node, ...stated, actionStatus: QUEUED_STATUS.failed, endedAtTime: ended }, count: COUNT.refused };
 	const waited = now.getTime() + backoffMs(queue.retry, record.attempts);
 	const due = outcome.notBefore === undefined ? waited : Math.max(waited, outcome.notBefore.getTime());
-	return { node: { ...node, actionStatus: QUEUED_STATUS.potential, error: outcome.error, [QUEUE_ORDER]: new Date(due).toISOString() }, count: COUNT.again };
+	return { node: { ...node, ...stated, actionStatus: QUEUED_STATUS.potential, [QUEUE_ORDER]: new Date(due).toISOString() }, count: COUNT.again };
 }
 
 /** The field of a part of `queue` that holds the id of its whole. Throws for a queue that doesn't state its parts. */

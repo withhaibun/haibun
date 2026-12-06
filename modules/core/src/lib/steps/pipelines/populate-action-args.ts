@@ -10,22 +10,31 @@ import { errorDetail, isRefusal } from "../../domains/util.js";
 import { valueTerm } from "../domains/statement-ast.js";
 import * as z from "zod";
 import { REFUSAL_CAUSE, type TRefusalCause } from "../../domains/refusal.js";
+import { carriedRefusal, REMEDY, type TRemedy } from "../../transport/domains/rpc-wire.js";
 import { valueOfTerm } from "./value-terms.js";
 
 /** One parameter read: its name, the domain it takes, and its resolved value coerced to that domain. */
 type TParam = { name: string; takes: string; read: TStepValue };
 /** What a read of a step's parameters returns: each parameter, or the refusal of the first that doesn't read. */
 type TParamsRead = { params: TParam[] } | TParamRefused;
-/** The refusal of a parameter that doesn't read: its text, and, where its domain's schema refused the value, the field and the issue. */
-type TParamRefused = { refused: string; invalid?: TInvalidCause };
+/** The refusal of a parameter that doesn't read: its text, and, where its domain's schema or its domain's coercion refused the value, the
+ *  cause, which states the field and the issue, with its remedy. */
+type TParamRefused = { refused: string; invalid?: TInvalid };
 type TInvalidCause = Extract<TRefusalCause, { cause: typeof REFUSAL_CAUSE.invalid }>;
+type TInvalid = { cause: TInvalidCause; remedy: TRemedy };
 /** What a read of a step's arguments returns: the arguments, or the refusal of the first parameter that doesn't read. */
 type TArgumentsRead = { args: TStepArgs } | TParamRefused;
 
-/** The cause of a value a domain's schema refused: the field its first issue is at, under the parameter, and the issue's code. */
-function invalidOf(name: string, e: unknown): { invalid?: TInvalidCause } {
+/** The cause and the remedy of a value a domain refused: those its coercion's refusal carries, where it states the value's field and its
+ *  issue, or, where its schema refused the value, the field its first issue is at, under the parameter, and the issue's code, with
+ *  the remedy that edits the field. */
+function invalidOf(name: string, e: unknown): { invalid?: TInvalid } {
+	const { refused, remedy } = carriedRefusal(e);
+	if (refused?.cause === REFUSAL_CAUSE.invalid && remedy !== undefined) return { invalid: { cause: refused, remedy } };
 	const [issue] = e instanceof z.ZodError ? e.issues : [];
-	return issue === undefined ? {} : { invalid: { cause: REFUSAL_CAUSE.invalid, field: [name, ...issue.path.map(String)].join("."), issue: issue.code } };
+	if (issue === undefined) return {};
+	const field = [name, ...issue.path.map(String)].join(".");
+	return { invalid: { cause: { cause: REFUSAL_CAUSE.invalid, field, issue: issue.code }, remedy: { do: REMEDY.edit, field } } };
 }
 
 /** Resolves a term's value, or states why it doesn't resolve, with the field and the issue where a domain's schema refused it. An unquoted value of a value term's domain that states a value term is

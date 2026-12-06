@@ -28,8 +28,18 @@ export const REFUSAL_CAUSE = {
 	uninvoked: "uninvoked",
 } as const;
 
-/** The bound of a capability or a level that a call exceeds. */
-export const EXCEEDED_BOUND = { target: "target", expires: "expires", accessLevel: "accessLevel" } as const;
+/** The stated bound a call or an attempt exceeds: a capability's target or expiry, a level, the dependents one invalidation flags, the
+ *  dependency edges between a write and an invalidation, and the standing queries one write is matched against. */
+export const EXCEEDED_BOUND = {
+	target: "target",
+	expires: "expires",
+	accessLevel: "accessLevel",
+	dependents: "dependents",
+	depth: "depth",
+	standingQueries: "standingQueries",
+} as const;
+/** The exceeded bounds of the authority a call presents, whose refusal states the capability as the holder of the bound. */
+const AUTHORITY_BOUNDS: readonly string[] = [EXCEEDED_BOUND.target, EXCEEDED_BOUND.expires, EXCEEDED_BOUND.accessLevel];
 /** Why the egress refuses a destination: an address on a private network, a scheme it doesn't send through, or a host its list doesn't hold. */
 export const EGRESS_BLOCK = { privateAddress: "private-address", scheme: "scheme", unlisted: "unlisted" } as const;
 
@@ -37,15 +47,10 @@ export const EGRESS_BLOCK = { privateAddress: "private-address", scheme: "scheme
 export const RefusalCauseSchema = z.discriminatedUnion("cause", [
 	/** The caller doesn't hold the action the step requires. */
 	z.object({ cause: z.literal(REFUSAL_CAUSE.lacksAction), action: z.string().min(1) }).strict(),
-	/** The call exceeds a bound of the authority it presents: the bound, the value the call states and the value the authority holds. */
-	z
-		.object({
-			cause: z.literal(REFUSAL_CAUSE.exceeds),
-			bound: z.enum([EXCEEDED_BOUND.target, EXCEEDED_BOUND.expires, EXCEEDED_BOUND.accessLevel]),
-			stated: z.string(),
-			held: z.string(),
-		})
-		.strict(),
+	/** The call or the attempt exceeds a stated bound: the bound, the value the call or the attempt states and the value the bound holds.
+	 *  The bound is the authority's a call presents, or one a pipeline states for a set it reads or writes, such as the dependents one
+	 *  invalidation flags. */
+	z.object({ cause: z.literal(REFUSAL_CAUSE.exceeds), bound: z.enum(EXCEEDED_BOUND), stated: z.string(), held: z.string() }).strict(),
 	/** A claim K refutes, or whose verdict is unknown, with its witness. */
 	z
 		.object({ cause: z.literal(REFUSAL_CAUSE.witness), verdict: z.enum([VERDICT.refuted, VERDICT.unknown]), witness: z.union([ClaimWitnessSchema, DisjointnessWitnessSchema]) })
@@ -80,7 +85,9 @@ export function causeSaid(refused: TRefusalCause): string {
 		case REFUSAL_CAUSE.lacksAction:
 			return `the caller doesn't hold ${refused.action}`;
 		case REFUSAL_CAUSE.exceeds:
-			return `the call exceeds the capability by ${refused.bound}: it states ${refused.stated}, and the capability holds ${refused.held}`;
+			return AUTHORITY_BOUNDS.includes(refused.bound)
+				? `the call exceeds the capability by ${refused.bound}: it states ${refused.stated}, and the capability holds ${refused.held}`
+				: `the attempt exceeds the bound of ${refused.bound}: it states ${refused.stated}, and the bound holds ${refused.held}`;
 		case REFUSAL_CAUSE.witness: {
 			const { witness } = refused;
 			return "statedBy" in witness

@@ -134,6 +134,9 @@ export const NOTE_TOPOLOGY: THypermediaTopology = {
 		// observation. The edge is declared so a view can follow it to the carried record. It is a reference, since a key reads
 		// it, and an import writes a note with its key before the record it carries.
 		[LinkRelations.ATTACHMENT.rel]: { rel: LinkRelations.ATTACHMENT.rel, range: RESOURCE_LABEL, reference: true },
+		// The records a conversation's turn used (prov:used): each record its context carried, which an edit flags the turn stale for.
+		// The store may not hold one, as a remote record a context named isn't written.
+		[LinkRelations.USED.rel]: { rel: LinkRelations.USED.rel, range: RESOURCE_LABEL, reference: true },
 		// A linking annotation's cross-reference: the note points at another SpecificResource (a section) in the source.
 		[LinkRelations.LINKS_TO.rel]: { rel: LinkRelations.LINKS_TO.rel, range: SPECIFIC_RESOURCE_LABEL },
 		// A reply reaches the record it replies to: a Note of its thread, or the record that starts the thread. The store may

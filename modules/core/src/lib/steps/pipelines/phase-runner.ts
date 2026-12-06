@@ -9,6 +9,7 @@ import type { AStepper } from "../domains/stepper.js";
 import { INITIAL_ACTUALITY } from "../../actuality/machines/actuality.js";
 import { runAsWork } from "../../domains/event-loop.js";
 import { Refused } from "../../domains/util.js";
+import { carriedRefusal } from "../../transport/domains/rpc-wire.js";
 
 /** The error a phase throws once it fails. It carries the executor result that reports the failure. */
 export class PhaseBailError extends Error {
@@ -37,6 +38,14 @@ export class PhaseRunner {
 		return error instanceof Error ? error.message : String(error);
 	}
 
+	/** What a phase's failure states beside its message: the cause and the remedy of a refusal the error carries, which a caller reads as
+	 *  data, or else the error's stack, apart from a refusal a domain states of a written term, which doesn't state one. */
+	private static detailsOf(error: unknown): Record<string, unknown> {
+		const { refused, remedy } = carriedRefusal(error);
+		if (refused !== undefined && remedy !== undefined) return { refused, remedy };
+		return error instanceof Refused ? {} : { stack: error instanceof Error ? error.stack : undefined };
+	}
+
 	private createFailureResult(stage: string, error: unknown): TExecutorResult {
 		return {
 			ok: false,
@@ -44,7 +53,7 @@ export class PhaseRunner {
 			actuality: this.world === undefined ? INITIAL_ACTUALITY : this.world.runtime.actuality.state.get(),
 			shared: this.world?.shared,
 			tag: this.world?.tag,
-			failure: { stage, error: { message: PhaseRunner.formatError(error), details: error instanceof Refused ? {} : { stack: error instanceof Error ? error.stack : undefined } } },
+			failure: { stage, error: { message: PhaseRunner.formatError(error), details: PhaseRunner.detailsOf(error) } },
 			steppers: this.steppers,
 			featureResults: [],
 		};

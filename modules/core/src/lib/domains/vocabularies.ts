@@ -229,6 +229,10 @@ export const PROV_GENERATED = "prov:generated" as const;
 export const PROV_GENERATED_AT_TIME = "prov:generatedAtTime" as const;
 export const PROV_INVALIDATED = "prov:invalidated" as const;
 export const PROV_INVALIDATED_AT_TIME = "prov:invalidatedAtTime" as const;
+/** PROV-O's qualified invalidation, the class of a record that states which record a write ended as current, and when. */
+export const PROV_INVALIDATION = "prov:Invalidation" as const;
+/** PROV-O's time of a qualified influence, such as the write an invalidation states. */
+export const PROV_AT_TIME = "prov:atTime" as const;
 export const PROV_STARTED_AT_TIME = "prov:startedAtTime" as const;
 export const PROV_USED = "prov:used" as const;
 export const PROV_WAS_ASSOCIATED_WITH = "prov:wasAssociatedWith" as const;
@@ -259,6 +263,15 @@ export const CAVEAT_TERMS = {
  * its proof read. haibun names the terms PROV doesn't.
  */
 export const WAYPOINT_TERMS = { uses: PROV_USED, defines: "hbn:defines", establishes: "hbn:establishes", verdict: "hbn:verdict", readDigest: "hbn:readDigest" } as const;
+/** The terms of a standing query (reactive-proof-graph.md, the staleness engine): a read statement a subscriber registers, which a
+ *  write of a record it read evaluates again within the subscriber's read level. Neither PROV nor EARL names a registered query, so
+ *  haibun names it; its verdict is a waypoint's verdict. Its statement is the statement as data with the line it renders as. The store
+ *  keys its last evaluation read are text, as a feature's trace states them, and not records, so they aren't PROV's `used`. An
+ *  invalidation's depth counts the dependency edges between it and the write that started it. */
+export const STANDING_QUERY_TERMS = { StandingQuery: "hbn:StandingQuery", statement: "hbn:statement", readKeys: "hbn:readKeys", depth: "hbn:invalidationDepth" } as const;
+/** The terms of a refusal a queued record states as data: the cause of the refusal, and what a person does about it. schema.org's
+ *  `error` holds their text, and neither schema.org nor PROV names the two as data, so haibun names them. */
+export const REFUSAL_TERMS = { refused: "hbn:refused", remedy: "hbn:remedy" } as const;
 export const RDF_VALUE = "rdf:value" as const;
 export const RDFS_COMMENT = "rdfs:comment" as const;
 export const RDFS_IS_DEFINED_BY = "rdfs:isDefinedBy" as const;

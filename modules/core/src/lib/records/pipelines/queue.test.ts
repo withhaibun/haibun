@@ -6,14 +6,17 @@ import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { Access, LinkRelations, PersistedVertexSchema } from "../../domains/resources.js";
 import { storeOfDomains } from "../../test/declared-types.js";
-import { QUEUE_ORDER, QUEUED_PROPERTIES, QUEUED_SORT_COLUMNS, QUEUED_STATUS, QueuedFields, type TAttemptOutcome, type TQueue } from "../domains/queue.js";
+import { QUEUE_ORDER, QUEUED_PROPERTIES, QUEUED_REFUSAL_CHECK, QUEUED_SORT_COLUMNS, QUEUED_STATUS, QueuedFields, type TAttemptOutcome, type TQueue } from "../domains/queue.js";
 import { NODE_KEY, type TUnitWrite } from "../domains/unit.js";
 import { attemptDue, type TQueueAt } from "./queue.js";
 import { declareDomain } from "../../domains/declared-at.js";
+import { EXCEEDED_BOUND, REFUSAL_CAUSE, type TRefusalCause } from "../../domains/refusal.js";
+import { individualRemedy } from "../../domains/typed-links.js";
+import { CausedRefusal, refusalSaid } from "../../transport/domains/rpc-wire.js";
 
 const JOB = "Job";
 /** A job, which may be a part of another job: its whole. */
-const JobSchema = PersistedVertexSchema.extend({ ...QueuedFields, host: z.string(), partOf: z.string().optional() });
+const JobSchema = PersistedVertexSchema.extend({ ...QueuedFields, host: z.string(), partOf: z.string().optional() }).refine(...QUEUED_REFUSAL_CHECK);
 type TJob = z.infer<typeof JobSchema>;
 const JOB_DOMAIN = declareDomain({
 	selectors: ["job"],
@@ -105,6 +108,32 @@ describe("a tick of a queue", () => {
 		};
 		expect(await attemptDue(store, QUEUE, attempt, at(START))).toEqual({ ...IDLE, attempted: 3, completed: 1, failed: 2 });
 		expect(await jobOf(store, "b")).toMatchObject({ actionStatus: QUEUED_STATUS.failed, error: "the job names a group the store doesn't hold" });
+	});
+
+	it("writes a refusal an attempt returns or throws as its cause and its remedy, with their text as the error, and removes them where a later attempt fails without one", async () => {
+		const store = await storeOfJobs("a", "b");
+		const refused: TRefusalCause = { cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.dependents, stated: "101", held: "100" };
+		const remedy = individualRemedy({ persistedAs: JOB, id: "a" });
+		const refusing = ({ id }: TJob): Promise<TAttemptOutcome> =>
+			id === "a" ? Promise.resolve({ completed: false, refused, remedy, again: true }) : Promise.reject(new CausedRefusal(refused, remedy, "the detail its thrower states"));
+		expect(await attemptDue(store, QUEUE, refusing, at(START))).toEqual({ ...IDLE, attempted: 2, again: 1, failed: 1 });
+		const stated = { refused, remedy, error: refusalSaid(refused, remedy) };
+		expect(await jobOf(store, "a")).toMatchObject({ actionStatus: QUEUED_STATUS.potential, ...stated });
+		expect(await jobOf(store, "b")).toMatchObject({ actionStatus: QUEUED_STATUS.failed, ...stated });
+		await attemptDue(store, QUEUE, answering({ completed: false, error: "the host returned 503", again: false }), at(later(1_000)));
+		const failed = await jobOf(store, "a");
+		expect(failed).toMatchObject({ actionStatus: QUEUED_STATUS.failed, error: "the host returned 503" });
+		expect([failed.refused, failed.remedy]).toEqual([undefined, undefined]);
+	});
+
+	it("refuses a queued record that states the cause of a refusal without its remedy, or the remedy without the cause", () => {
+		const queued = { ...potentialJob("a"), accessLevel: Access.private };
+		const refused: TRefusalCause = { cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.depth, stated: "9", held: "8" };
+		const remedy = individualRemedy({ persistedAs: JOB, id: "a" });
+		expect(JobSchema.safeParse({ ...queued, refused, remedy }).success).toBe(true);
+		expect(JobSchema.safeParse(queued).success).toBe(true);
+		expect(JobSchema.safeParse({ ...queued, refused }).success).toBe(false);
+		expect(JobSchema.safeParse({ ...queued, remedy }).success).toBe(false);
 	});
 
 	it("attempts again at once a record whose attempt continues, without counting the attempt, so it isn't failed past its attempts", async () => {

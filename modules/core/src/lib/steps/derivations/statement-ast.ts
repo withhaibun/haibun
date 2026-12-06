@@ -130,21 +130,6 @@ export function astOfValues({ functor, values, options, compares }: TStated, pat
 	};
 }
 
-/** The values a statement's arguments give the placeholders of `pattern`, each a quoted literal, as a line that quotes each value
- *  states them. Throws for an argument that isn't a literal or a placeholder the pattern doesn't name, since a call states each value
- *  of a placeholder as a literal. */
-export function quotedValuesOf({ args }: TStatementAst, pattern: string): Record<string, TStepValue> {
-	const { stepValuesMap } = namedInterpolation(pattern);
-	return Object.fromEntries(
-		args.map(({ name, expr }) => {
-			const placeholder = stepValuesMap?.[name];
-			if (placeholder === undefined) throw new Error(`the pattern \`${pattern}\` doesn't name {${name}}; state a value for each of its placeholders`);
-			if (expr.kind !== EXPR.literal) throw new Error(`{${name}} states a ${expr.kind}, and a call states each value as a literal`);
-			return [name, { ...placeholder, term: expr.text, origin: Origin.quoted }];
-		}),
-	);
-}
-
 /** An operator's phrase, as `whose` states it. Throws for an operator that `whose` doesn't state. */
 function whosePhrase(operator: TComparisonOperator): TFieldComparisonPhrase {
 	const phrase = WHOSE_PHRASE.get(operator);
@@ -177,6 +162,24 @@ export function astToLine(ast: TStatementAst, patternOf: TPatternOf, domains: TD
 	const pattern = patternOf(ast.functor);
 	const parts = new Map(phraseParts(pattern).map(({ name, domain }) => [name, domain]));
 	return renderStepLine(pattern, Object.fromEntries(ast.args.map(({ name, expr }) => [name, exprLine(expr, parts.get(name), patternOf, domains)])), ast.options);
+}
+
+/** The values a statement's arguments give the placeholders of `pattern`, so a step takes a statement's values without a parse of its
+ *  line: a literal is the quoted term a line that quotes the value states, and each other expression is the term it renders as for its
+ *  placeholder's domain, as a line writes it without quotes. The placeholder `compares` names takes the compared value, since the
+ *  pattern states the operator. Throws for a placeholder the pattern doesn't name. */
+export function valuesOf({ args }: TStatementAst, pattern: string, compares: TStepComparison | undefined, patternOf: TPatternOf, domains: TDomains): Record<string, TStepValue> {
+	const { stepValuesMap } = namedInterpolation(pattern);
+	const parts = new Map(phraseParts(pattern).map(({ name, domain }) => [name, domain]));
+	return Object.fromEntries(
+		args.map(({ name, expr }) => {
+			const placeholder = stepValuesMap?.[name];
+			if (placeholder === undefined) throw new Error(`the pattern \`${pattern}\` doesn't name {${name}}; state a value for each of its placeholders`);
+			const stated = expr.kind === EXPR.comparison && compares?.part === name ? expr.value : expr;
+			if (stated.kind === EXPR.literal) return [name, { ...placeholder, term: stated.text, origin: Origin.quoted }];
+			return [name, { ...placeholder, term: exprLine(stated, parts.get(name), patternOf, domains), origin: Origin.defined }];
+		}),
+	);
 }
 
 /** Whether two expressions are the same. */

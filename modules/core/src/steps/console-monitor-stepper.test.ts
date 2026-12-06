@@ -37,7 +37,10 @@ describe("ConsoleMonitorStepper", () => {
 	});
 
 	it("shows the innermost step that runs, how long it has run, and the latest log of the outermost step that runs, once the console stays without a line", async () => {
-		const world = getDefaultWorld({ HAIBUN_LOG_LEVEL: "info" });
+		// The clock holds one time, so the monitor's start and the steps' start are the same instant and only a stated time passes.
+		const started = Date.parse("2026-01-01T00:00:00Z");
+		const base = getDefaultWorld({ HAIBUN_LOG_LEVEL: "info" });
+		const world = { ...base, clock: { ...base.clock, now: () => started } };
 		const monitor = new ConsoleMonitorStepper();
 		await monitor.setWorld(world, [monitor]);
 		const consoleLogs: string[] = [];
@@ -45,7 +48,6 @@ describe("ConsoleMonitorStepper", () => {
 		console.log = (...args: unknown[]) => void consoleLogs.push(args.join(" "));
 		try {
 			await monitor.cycles.startActuality();
-			const started = world.clock.now();
 			const step = (id: string, stage: (typeof LIFECYCLE_STAGE)[keyof typeof LIFECYCLE_STAGE], line: string): THaibunEvent =>
 				({ id, timestamp: started, source: "haibun", kind: EVENT_KIND.lifecycle, type: EVENT_TYPE.step, stage, level: "trace", in: line, status: "running" }) as THaibunEvent;
 			monitor.cycles.onEvent?.(step("0.1.1.1", LIFECYCLE_STAGE.start, "the federation's instances serve"));

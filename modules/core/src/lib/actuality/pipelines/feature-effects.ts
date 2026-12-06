@@ -7,10 +7,10 @@
  * the store; any other trace states its store reads as unrecorded, so a plan reruns the feature whenever anything listed before it ran,
  * which fails closed.
  */
-import { curieOf } from "../../records/domains/unit.js";
 import { getPersistedDomains } from "../../domains/domains.js";
 import type { TWorld } from "../domains/world.js";
-import { READ_AS_STARTED, STORE_WIDE, type TFeatureEffects, type TStoreTrace, type TTracedStepper } from "../domains/feature-trace.js";
+import { writeKeysOf } from "../derivations/store-keys.js";
+import { READ_AS_STARTED, type TFeatureEffects, type TStoreTrace, type TTracedStepper } from "../domains/feature-trace.js";
 
 /** The label of a store key: its text before the first ":", or the whole key where it holds none. */
 const labelOf = (key: string): string => (key.includes(":") ? key.slice(0, key.indexOf(":")) : key);
@@ -44,7 +44,7 @@ export class FeatureEffects implements TFeatureEffects {
 	 *  store, which a read that doesn't name a type reads. */
 	wrote(label: string, id: string | undefined): void {
 		if (this.#instrumentation.has(label)) return;
-		for (const key of [...(id === undefined ? [] : [curieOf({ label, id })]), label, STORE_WIDE]) {
+		for (const key of writeKeysOf(label, id)) {
 			this.#generated.add(key);
 			this.writers.set(key, this.path);
 		}

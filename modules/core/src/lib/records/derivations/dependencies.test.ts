@@ -1,0 +1,188 @@
+/**
+ * The dependency relations come from the declarations, an invalidation's children state their levels and refuse past their bounds, and a
+ * write makes due only the standing queries whose level reads it.
+ */
+import { describe, expect, it } from "vitest";
+import * as z from "zod";
+import { Access, LinkRelations, PersistedVertexSchema, RESOURCE_LABEL } from "../../domains/resources.js";
+import { declareDomain } from "../../domains/declared-at.js";
+import { PROV_WAS_DERIVED_FROM } from "../../domains/vocabularies.js";
+import { VIA_FIELD } from "../../steps/domains/quad-types.js";
+import { STORE_WIDE } from "../../actuality/domains/feature-trace.js";
+import { QUEUED_STATUS } from "../domains/queue.js";
+import { NODE_KEY } from "../domains/unit.js";
+import {
+	INVALIDATION_DEPTH,
+	INVALIDATION_DOMAINS,
+	INVALIDATION_FANOUT,
+	STANDING_QUERY_BOUND,
+	invalidationIdOf,
+	invalidationLevel,
+	type TInvalidation,
+	type TStandingQuery,
+} from "../domains/invalidation.js";
+import {
+	childInvalidations,
+	isDependencyEdge,
+	registeredQuery,
+	rootInvalidation,
+	stalenessDeclarations,
+	standingQueriesRefused,
+	standingQueryIdOf,
+	subscriptionsMatching,
+	writeOf,
+	type TDependent,
+} from "./dependencies.js";
+import { causeSaid, EXCEEDED_BOUND, REFUSAL_CAUSE } from "../../domains/refusal.js";
+import { individualRemedy } from "../../domains/typed-links.js";
+import { EXPR } from "../../steps/domains/statement-ast.js";
+import { mapDefinitionsToDomains } from "../../domains/domains.js";
+import { buildConcernCatalog } from "../../domains/hypermedia.js";
+import { resolveOrigin } from "../../adapters/source-files.js";
+
+const AT = new Date("2026-12-05T00:00:00.000Z");
+const PAGE = "Page";
+const SUMMARY = "Summary";
+const PAGE_DOMAIN = declareDomain({
+	selectors: ["page"],
+	schema: PersistedVertexSchema.extend({ id: z.string() }),
+	description: "A page a summary is derived from.",
+	topology: { persistedAs: PAGE, id: "id", accessLevel: Access.public, properties: { id: LinkRelations.IDENTIFIER.rel } },
+});
+const SUMMARY_DOMAIN = declareDomain({
+	selectors: ["summary"],
+	schema: PersistedVertexSchema.extend({ id: z.string() }),
+	description: "A summary derived from a page, through an edge whose key isn't its relation's.",
+	topology: {
+		persistedAs: SUMMARY,
+		id: "id",
+		accessLevel: [Access.private, Access.public],
+		properties: { id: LinkRelations.IDENTIFIER.rel },
+		edges: { source: { rel: LinkRelations.CONTEXT.rel, iri: PROV_WAS_DERIVED_FROM, range: PAGE }, cites: { rel: LinkRelations.CONTEXT.rel, range: PAGE } },
+	},
+});
+const declarations = stalenessDeclarations(mapDefinitionsToDomains([PAGE_DOMAIN, SUMMARY_DOMAIN, ...INVALIDATION_DOMAINS], resolveOrigin));
+
+describe("the dependency relations", () => {
+	it("are PROV's used and wasDerivedFrom, a reply and each discourse relation, and an annotation's body it doesn't own", () => {
+		expect(isDependencyEdge(LinkRelations.USED.rel, undefined)).toBe(true);
+		expect(isDependencyEdge(LinkRelations.WAS_DERIVED_FROM.rel, undefined)).toBe(true);
+		expect(isDependencyEdge(LinkRelations.IN_REPLY_TO.rel, undefined)).toBe(true);
+		expect(isDependencyEdge(LinkRelations.QUESTION.rel, undefined)).toBe(true);
+		expect(isDependencyEdge(LinkRelations.HAS_BODY.rel, { rel: LinkRelations.HAS_BODY.rel, range: RESOURCE_LABEL })).toBe(true);
+		expect(isDependencyEdge(LinkRelations.HAS_BODY.rel, { rel: LinkRelations.HAS_BODY.rel, range: RESOURCE_LABEL, owns: true })).toBe(false);
+		expect(isDependencyEdge(LinkRelations.TARGET.rel, undefined)).toBe(false);
+	});
+
+	it("read a declared edge by its IRI, so a key that isn't its relation's states a dependency where its IRI does", () => {
+		expect(declarations.relations).toContain("source");
+		expect(declarations.relations).not.toContain("cites");
+	});
+
+	it("declare the engine's own types so a catalog of concerns reads them, each property under its own relation", () => {
+		const catalog = buildConcernCatalog(mapDefinitionsToDomains(INVALIDATION_DOMAINS, resolveOrigin));
+		expect(Object.keys(catalog.persisted)).toEqual(expect.arrayContaining(INVALIDATION_DOMAINS.map(({ topology }) => topology?.persistedAs)));
+	});
+
+	it("start an invalidation on a write of a type that takes part, and not of plumbing", () => {
+		expect(declarations.starts(PAGE)).toBe(true);
+		expect(declarations.starts(INVALIDATION_DOMAINS[0]?.topology?.persistedAs as string)).toBe(false);
+	});
+
+	it("read a returned record as a dependent where a dependency relation of its type reaches the record read", () => {
+		const read = { [NODE_KEY.type]: SUMMARY, id: "s1", accessLevel: Access.public };
+		expect(declarations.dependentOf({ ...read, [VIA_FIELD]: ["source"] })).toEqual({ label: SUMMARY, id: "s1", accessLevel: Access.public });
+		expect(declarations.dependentOf({ ...read, [VIA_FIELD]: ["cites"] })).toBeUndefined();
+	});
+});
+
+/** The root invalidation of a write of the page `p1`, as its record states it. */
+const ROOT: TInvalidation = { ...(rootInvalidation({ label: PAGE, id: "p1" }, AT, Access.private) as unknown as TInvalidation), actionStatus: QUEUED_STATUS.active };
+const dependent = (id: string, accessLevel: TDependent["accessLevel"]): TDependent => ({ label: SUMMARY, id, accessLevel });
+
+describe("an invalidation's children", () => {
+	it("invalidate each dependent at the more restricted of the upstream's level and its own, once for one write", () => {
+		const children = childInvalidations(ROOT, Access.public, 2, [dependent("s1", Access.public), dependent("s2", Access.private)], AT);
+		if ("refused" in children) throw new Error(causeSaid(children.refused));
+		expect(children.nodes.map(({ id, accessLevel, depth }) => ({ id, accessLevel, depth }))).toEqual([
+			{ id: invalidationIdOf({ label: SUMMARY, id: "s1" }, AT.toISOString()), accessLevel: Access.public, depth: 1 },
+			{ id: invalidationIdOf({ label: SUMMARY, id: "s2" }, AT.toISOString()), accessLevel: Access.private, depth: 1 },
+		]);
+		expect(invalidationLevel(Access.private, Access.public)).toBe(Access.private);
+		expect(invalidationLevel(Access.opened, Access.public)).toBe(Access.opened);
+	});
+
+	it("refuse whole past the fan-out bound and past the depth bound, with the bound, what the attempt states of it and the remedy that opens the upstream record", () => {
+		const many = Array.from({ length: INVALIDATION_FANOUT + 1 }, (_, at) => dependent(`s${at}`, Access.public));
+		const remedy = individualRemedy({ persistedAs: PAGE, id: "p1" });
+		expect(childInvalidations(ROOT, Access.public, many.length, many, AT)).toEqual({
+			refused: { cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.dependents, stated: String(many.length), held: String(INVALIDATION_FANOUT) },
+			remedy,
+		});
+		expect(childInvalidations({ ...ROOT, depth: INVALIDATION_DEPTH }, Access.public, 1, [dependent("s1", Access.public)], AT)).toEqual({
+			refused: { cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.depth, stated: String(INVALIDATION_DEPTH + 1), held: String(INVALIDATION_DEPTH) },
+			remedy,
+		});
+		expect(childInvalidations(ROOT, Access.public, 0, [], AT)).toEqual({ nodes: [] });
+	});
+
+	it("refuse the standing queries of a write past their bound, with the remedy that opens the written record", () => {
+		expect(standingQueriesRefused({ label: PAGE, id: "p1" }, STANDING_QUERY_BOUND + 1)).toEqual({
+			refused: { cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.standingQueries, stated: String(STANDING_QUERY_BOUND + 1), held: String(STANDING_QUERY_BOUND) },
+			remedy: individualRemedy({ persistedAs: PAGE, id: "p1" }),
+		});
+	});
+});
+
+/** A read statement a standing query holds: a read of the pages. */
+const PAGES_READ = { statement: { functor: "pages_held", args: [{ name: "type", expr: { kind: EXPR.literal, text: PAGE } }], options: [] }, line: `list "${PAGE}"` };
+
+/** A standing query evaluated at `accessLevel` that read the keys `readKeys`. */
+const standing = (id: string, accessLevel: TStandingQuery["accessLevel"], readKeys: string[] | undefined): TStandingQuery => ({
+	id,
+	name: id,
+	statement: PAGES_READ,
+	accessLevel,
+	actionStatus: QUEUED_STATUS.completed,
+	attempts: 1,
+	scheduledTime: AT.toISOString(),
+	generatedAtTime: AT.toISOString(),
+	...(readKeys === undefined ? {} : { readKeys, verdict: "refuted" }),
+});
+
+describe("a registered standing query", () => {
+	it("is due at once at its subscriber's level under the id of its name and level, and removes what an earlier registration's evaluations wrote", () => {
+		const node = registeredQuery("the pages are held", PAGES_READ, Access.opened, AT);
+		expect(node).toMatchObject({
+			id: standingQueryIdOf("the pages are held", Access.opened),
+			name: "the pages are held",
+			statement: PAGES_READ,
+			accessLevel: Access.opened,
+			actionStatus: QUEUED_STATUS.potential,
+			attempts: 0,
+			scheduledTime: AT.toISOString(),
+			verdict: null,
+			readKeys: null,
+			refused: null,
+			remedy: null,
+		});
+		expect(standingQueryIdOf("the pages are held", Access.public)).not.toBe(node.id);
+	});
+});
+
+describe("the standing queries a write makes due", () => {
+	const queries = [
+		standing("public", Access.public, [PAGE]),
+		standing("opened", Access.opened, [`${PAGE}:p1`]),
+		standing("private", Access.private, [STORE_WIDE]),
+		standing("elsewhere", Access.private, [SUMMARY]),
+		standing("unevaluated", Access.private, undefined),
+	];
+	it("are those whose read keys hold a key of the write, at a level that reads the written record", () => {
+		expect(subscriptionsMatching(writeOf({ label: PAGE, id: "p1" }, Access.public), queries).map(({ id }) => id)).toEqual(["public", "opened", "private"]);
+	});
+	it("never include a public or an opened standing query for a private write", () => {
+		expect(subscriptionsMatching(writeOf({ label: PAGE, id: "p1" }, Access.private), queries).map(({ id }) => id)).toEqual(["private"]);
+		expect(subscriptionsMatching(writeOf({ label: PAGE, id: "p1" }, Access.opened), queries).map(({ id }) => id)).toEqual(["opened", "private"]);
+	});
+});

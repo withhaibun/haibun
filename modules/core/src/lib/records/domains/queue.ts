@@ -6,6 +6,7 @@
 import * as z from "zod";
 import { LinkRelations } from "../../domains/resources.js";
 import {
+	REFUSAL_TERMS,
 	SCHEMA_ACTIVE_ACTION_STATUS,
 	SCHEMA_COMPLETED_ACTION_STATUS,
 	SCHEMA_FAILED_ACTION_STATUS,
@@ -13,6 +14,9 @@ import {
 	SCHEMA_SCHEDULED_TIME,
 } from "../../domains/vocabularies.js";
 import type { TBackoff, TTogether } from "../../domains/pacing.js";
+import { RefusalCauseSchema, type TRefusalCause } from "../../domains/refusal.js";
+import { RemedySchema, type TRemedy } from "../../transport/domains/rpc-wire.js";
+import type { TSearchCondition } from "../../steps/domains/quad-types.js";
 
 /** How a queued record stands: potential until an attempt holds it, active while one does, and completed or failed once its attempts
  *  end. */
@@ -39,11 +43,22 @@ export const QueuedFields = {
 	attempts: z.number().int().nonnegative(),
 	/** When the next attempt is due, or, while the record is active, when the attempt's hold on it ends. */
 	[QUEUE_ORDER]: z.iso.datetime(),
-	/** What the latest attempt that didn't complete returned. */
+	/** What the latest attempt that didn't complete returned: a failure's message, or the text of a refusal's cause and remedy. */
 	error: z.string().optional(),
+	/** The cause of the refusal the latest attempt that didn't complete returned. Absent where that attempt failed without a refusal. */
+	refused: RefusalCauseSchema.optional(),
+	/** What a person does about that refusal. A queued record states it with `refused`, or states neither. */
+	remedy: RemedySchema.optional(),
 	endedAtTime: z.iso.datetime().optional(),
 };
-const QueuedSchema = z.object(QueuedFields);
+
+/** Whether a queued record states a refusal's cause and its remedy together, or neither. */
+const refusalStatedWhole = (queued: { readonly refused?: unknown; readonly remedy?: unknown }): boolean => (queued.refused === undefined) === (queued.remedy === undefined);
+/** The check each schema that spreads `QueuedFields` applies, as `schema.refine(...QUEUED_REFUSAL_CHECK)`: a queued record states the
+ *  cause of a refusal and its remedy together, or neither. */
+export const QUEUED_REFUSAL_CHECK = [refusalStatedWhole, { message: "a queued record states the cause of a refusal and its remedy together, or neither" }] as const;
+
+const QueuedSchema = z.object(QueuedFields).refine(...QUEUED_REFUSAL_CHECK);
 export type TQueued = z.infer<typeof QueuedSchema>;
 
 /** The properties of a queued record's fields, which its type's topology states. */
@@ -53,6 +68,8 @@ export const QUEUED_PROPERTIES = {
 	attempts: LinkRelations.TAG.rel,
 	[QUEUE_ORDER]: { rel: LinkRelations.STARTED_AT_TIME.rel, iri: SCHEMA_SCHEDULED_TIME },
 	error: LinkRelations.ERROR.rel,
+	refused: { rel: LinkRelations.VALUE.rel, iri: REFUSAL_TERMS.refused },
+	remedy: { rel: LinkRelations.VALUE.rel, iri: REFUSAL_TERMS.remedy },
 	endedAtTime: LinkRelations.ENDED_AT_TIME.rel,
 } as const;
 
@@ -72,12 +89,15 @@ export type TQueue<T extends TQueued> = {
 	readonly attempts: number;
 	readonly retry: TBackoff;
 	readonly parts?: { readonly partOf: string };
+	readonly filters?: readonly TSearchCondition[];
 };
 
 /** How one attempt ended: complete, with fields to write on its record, or not complete, with a retry decision and optional earliest
- *  retry time. */
+ *  retry time. An attempt that didn't complete states a refusal, as its cause and its remedy, or a failure that isn't a refusal, as
+ *  its message, as a host's response to a call it didn't serve does (`RpcRefusalSchema`). */
 export type TAttemptResult =
 	| { readonly completed: true; readonly fields?: Readonly<Record<string, unknown>> }
+	| { readonly completed: false; readonly refused: TRefusalCause; readonly remedy: TRemedy; readonly again: boolean; readonly notBefore?: Date }
 	| { readonly completed: false; readonly error: string; readonly again: boolean; readonly notBefore?: Date };
 
 /** How one attempt ended:

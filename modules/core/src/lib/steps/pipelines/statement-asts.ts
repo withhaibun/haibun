@@ -10,7 +10,7 @@ import type { TWorld } from "../../actuality/domains/world.js";
 import { statedOptions, type AStepper, type TParsedStep } from "../domains/stepper.js";
 import { valueAt } from "../../domains/item-at.js";
 import type { TStatementAst } from "../domains/statement-ast.js";
-import { declaredSteps, patternOfStep, predicateOf, predicatePatterns } from "../derivations/predicate-registry.js";
+import { declaredSteps, patternOfStep, predicateOf, provedPattern } from "../derivations/predicate-registry.js";
 import { astOfValues, astToLine, sameStatement, universalOf } from "../derivations/statement-ast.js";
 import { phraseMatch } from "../derivations/named-vars.js";
 import {
@@ -70,13 +70,7 @@ export function callAndLine(
 
 /** The canonical line a statement renders as, through the pattern of the step or the waypoint that proves each functor it states. */
 export function lineOfAst(world: TWorld, steppers: AStepper[], ast: TStatementAst): string {
-	const patterns = predicatePatterns(declaredSteps(steppers));
-	const patternOf = (functor: string): string => {
-		const pattern = patterns.get(functor);
-		if (pattern === undefined) throw new Error(`${functor} isn't a predicate the steps or the waypoints in scope prove. State a statement of a step that holds.`);
-		return pattern;
-	};
-	return astToLine(ast, patternOf, world.domains);
+	return astToLine(ast, provedPattern(declaredSteps(steppers)), world.domains);
 }
 
 /** A waypoint line's outcome and its proof as the line writes them, through the pattern of the step that states a waypoint with a proof,

@@ -10,7 +10,7 @@ import { actionNotOK, errorDetail, StatedRefusalError } from "../../domains/util
 import { listQueries, listedProducts, type TListDeclaration, type TListStage } from "../../domains/lists.js";
 import { stepList } from "../derivations/step-hypermedia.js";
 import { mayCall } from "../../domains/actions.js";
-import { carriedRefusal, actionRefused, REMEDY } from "../../transport/domains/rpc-wire.js";
+import { carriedRefusal, actionRefused } from "../../transport/domains/rpc-wire.js";
 import type { TStepDescriptor } from "../domains/step-discovery.js";
 import { stepDeclaration } from "../derivations/step-tools.js";
 import { ownRootActions } from "../derivations/own-root.js";
@@ -249,7 +249,7 @@ export function createStepHandler(stepperName: string, stepName: string, stepDef
 		try {
 			const read = await argumentsOf(featureStep, world, runSteppers(world));
 			// A parameter that doesn't read is refused with the step, the parameter and the cause, which its refusal states.
-			if ("refused" in read) return read.invalid === undefined ? actionNotOK(read.refused) : actionRefused(read.invalid, { do: REMEDY.edit, field: read.invalid.field });
+			if ("refused" in read) return read.invalid === undefined ? actionNotOK(read.refused) : actionRefused(read.invalid.cause, read.invalid.remedy);
 			const values = stepDef.resolvesValues === undefined ? read.args : await stepDef.resolvesValues(read.args);
 			const own = stepDef.transformsList === undefined ? [] : [{ listing: stepDef.transformsList(values), query: stepDef.listQuery?.(values) }];
 			const stages = featureStep.listings === undefined ? own : [...own, ...featureStep.listings];

@@ -19,7 +19,7 @@ import type { TPredicate } from "../domains/step-discovery.js";
 import { argumentTerm, NEGATED_PLACE, NOT_THAT_GWTA, type TRelation, type TStatement } from "../domains/contract.js";
 import { phraseMatch, phraseValues, renderStepLine } from "./named-vars.js";
 import { EXPR, type TStatementAst } from "../domains/statement-ast.js";
-import { astOfValues, astToLine } from "./statement-ast.js";
+import { astOfValues, astToLine, type TPatternOf } from "./statement-ast.js";
 
 /** A part that takes a member of a domain. */
 const member = (name: string): TPart => ({ name, domain: DOMAIN_VARIABLE_VALUE, optional: false });
@@ -73,6 +73,16 @@ export function predicatePatterns(steps: readonly TStepAction[]): Map<string, st
 			return step.gwta === undefined && step.exact === undefined ? [] : [[predicateOf(declared), patternOfStep(declared)]];
 		}),
 	);
+}
+
+/** Returns the pattern of the step or the waypoint among `steps` that proves a functor. Throws for a functor none of them proves. */
+export function provedPattern(steps: readonly TStepAction[]): TPatternOf {
+	const patterns = predicatePatterns(steps);
+	return (functor) => {
+		const pattern = patterns.get(functor);
+		if (pattern === undefined) throw new Error(`${functor} isn't a predicate the steps or the waypoints in scope prove. State a statement of a step that holds.`);
+		return pattern;
+	};
 }
 
 type TDomains = Readonly<Record<string, TRegisteredDomain>>;

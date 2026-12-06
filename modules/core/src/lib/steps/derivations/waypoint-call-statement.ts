@@ -10,7 +10,7 @@ import type { TRegisteredDomain } from "../../domains/resources.js";
 import { phraseParts } from "../domains/phrase.js";
 import { EXPR, type TStatementAst } from "../domains/statement-ast.js";
 import { waypointPattern } from "../domains/waypoint-pattern.js";
-import type { TWaypointCallStatement } from "../domains/statement-value.js";
+import type { TStatedStatement } from "../domains/statement-value.js";
 import { phraseMatch } from "./named-vars.js";
 import { itemAt } from "../../domains/item-at.js";
 import { astOfValues, astToLine, sameExpr, sameStatement } from "./statement-ast.js";
@@ -30,7 +30,7 @@ export function waypointCallStatement(
 	outcome: string,
 	params: Readonly<Record<string, string>>,
 	domains: Readonly<Record<string, TRegisteredDomain>>,
-): TWaypointCallStatement | { refused: string } {
+): TStatedStatement | { refused: string } {
 	const pattern = waypointPattern(outcome);
 	const slots = phraseParts(pattern).map(({ name }) => name);
 	const unnamed = Object.keys(params).filter((name) => !slots.includes(name));

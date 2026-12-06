@@ -34,6 +34,7 @@ import {
 	DOMAIN_NUMBER,
 	DOMAIN_RECORD_ID,
 	DOMAIN_STATEMENT,
+	DOMAIN_READ_STATEMENT,
 	DOMAIN_STRING,
 	DOMAIN_TEXT,
 	DOMAIN_VARIABLE_NAME,
@@ -73,10 +74,10 @@ import {
 	createEnumDomainDefinition,
 } from "../domains/domains.js";
 import { DateSchema, DurationSchema, NumberSchema, StepPathSchema, StringSchema } from "../domains/value-schemas.js";
-import { featureStepOfStatement, findFeatureStepsFromStatement } from "../actuality/pipelines/resolver.js";
+import { featureStepOfStatement, findFeatureStepsFromStatement, refuseUnread, Resolver } from "../actuality/pipelines/resolver.js";
 import { lineOfCall } from "../steps/derivations/named-vars.js";
 import { waypointCallStatement } from "../steps/derivations/waypoint-call-statement.js";
-import { universalOf } from "../steps/derivations/statement-ast.js";
+import { statementList, universalOf } from "../steps/derivations/statement-ast.js";
 import { WaypointCallSchema } from "../steps/domains/waypoint-call.js";
 import { StatementValueSchema } from "../steps/domains/statement-value.js";
 import { declareDomain } from "../domains/declared-at.js";
@@ -368,7 +369,26 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 			const seqPath = [...site.seqPath, 0];
 			return typeof value === "string"
 				? findFeatureStepsFromStatement(value, site.steppers, world, site.path, seqPath)
-				: [featureStepOfStatement(value, site.steppers, site.path, seqPath)];
+				: [featureStepOfStatement(value, site.steppers, world.domains, site.path, seqPath)];
+		},
+	}),
+	declareDomain({
+		selectors: [DOMAIN_READ_STATEMENT],
+		schema: z.string().min(1, "the statement is empty"),
+		written: true,
+		statements: true,
+		description:
+			"Statements that read and don't act, separated by commas: each a step whose contract states `read: true`, a combinator over such steps, or a waypoint read through its proof alone. A record holds one for a later evaluation, as a standing query does.",
+		// Each statement resolves to its steps, as a line's statement does, and a statement that isn't a read is refused with its cause and
+		// the remedy that opens the declaration that determined it, as feature load refuses it where a line writes it.
+		// X-DECISION: a coercion's site doesn't state the placeholder it fills, so the cause of a refusal here states its field from the
+		// domain's name, where feature load states it from the placeholder's.
+		coerce: (proto: TStepValue, site?: TCoercionSite) => {
+			if (site === undefined) throw new Error("a statement is coerced at the step it fills, and this coercion doesn't state the seqPath and the steppers of one");
+			const written = String(proto.value);
+			const steps = statementList(written).flatMap((line, at) => findFeatureStepsFromStatement(line, site.steppers, world, site.path, [...site.seqPath, at]));
+			refuseUnread(written, DOMAIN_READ_STATEMENT, steps, new Resolver(site.steppers, []), site.steppers);
+			return steps;
 		},
 	}),
 ];

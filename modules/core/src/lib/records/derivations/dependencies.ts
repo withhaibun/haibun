@@ -1,0 +1,199 @@
+/**
+ * The dependency facts the staleness engine reads, and what an invalidation writes from them (reactive-proof-graph.md, "Design note:
+ * the staleness engine"). A derivation states what it rests on as an edge to the record it read: PROV's `used` and `wasDerivedFrom`,
+ * a Note's reply to the turn or the record it follows (`as:inReplyTo` and the discourse relations), and an annotation's body where the
+ * annotation doesn't own it, as a Tagging names its Concept. A relation that owns its target is part of its record's unit and isn't a
+ * dependency. The relations are read from the declarations, so a type that states one of these edges joins the engine without a list.
+ */
+import { AS_IN_REPLY_TO, PROV_USED, PROV_WAS_DERIVED_FROM } from "../../domains/vocabularies.js";
+import { LinkRelations, REL_CONTEXT, type TRel } from "../../domains/link-relations.js";
+import { DISCOURSE_RELS } from "../../domains/note-domain.js";
+import { getPersistedDomains } from "../../domains/domains.js";
+import type { TRegisteredDomain } from "../../domains/domain-definition.js";
+import { topologyEdges, type TEdgeDef, type THypermediaTopology, type TTypeLevels } from "../../domains/domain-topology.js";
+import { ACCESS_BROADEST_FIRST, statedLevel, withinAccess, type AccessLevel } from "../../domains/access-levels.js";
+import { individualRemedy } from "../../domains/typed-links.js";
+import { contentAddress } from "../../domains/content-address.js";
+import { EXCEEDED_BOUND, REFUSAL_CAUSE, type TRefusalCause } from "../../domains/refusal.js";
+import type { TRemedy } from "../../transport/domains/rpc-wire.js";
+import { VIA_FIELD } from "../../steps/domains/quad-types.js";
+import { QUEUED_STATUS, QUEUE_ORDER, QUEUE_STATUS_FIELD } from "../domains/queue.js";
+import { NODE_KEY, referenceTo, type TNode, type TRecordName } from "../domains/unit.js";
+import {
+	INVALIDATION_DEPTH,
+	INVALIDATION_EDGE,
+	INVALIDATION_FANOUT,
+	INVALIDATION_LABEL,
+	STANDING_QUERY_BOUND,
+	STANDING_QUERY_LABEL,
+	invalidationIdOf,
+	invalidationLevel,
+	type TInvalidation,
+	type TStandingQuery,
+} from "../domains/invalidation.js";
+import { writeKeysOf } from "../../actuality/derivations/store-keys.js";
+import type { TStatedStatement } from "../../steps/domains/statement-value.js";
+
+/** The IRIs of the relations by which a record states that it was derived from, or used, another record. */
+const DEPENDENCY_IRIS: ReadonlySet<string> = new Set([PROV_USED, PROV_WAS_DERIVED_FROM, AS_IN_REPLY_TO]);
+const DISCOURSE: ReadonlySet<string> = new Set(DISCOURSE_RELS);
+
+/** Whether the relation `key`, declared as `edge` or written as a vocabulary edge where `edge` is undefined, states a dependency. */
+export function isDependencyEdge(key: string, edge: TEdgeDef | undefined): boolean {
+	if (edge?.owns === true) return false;
+	const rel = edge?.rel === undefined ? key : edge.rel;
+	const iri = edge?.iri === undefined ? REL_CONTEXT[rel as TRel] : edge.iri;
+	return (iri !== undefined && DEPENDENCY_IRIS.has(iri)) || DISCOURSE.has(rel) || rel === LinkRelations.HAS_BODY.rel;
+}
+
+/** A record that depends on another: its type, its id and its level. */
+export type TDependent = TRecordName & { readonly accessLevel: AccessLevel };
+
+/** What the engine reads of the declarations: the relations a read of a record's dependents follows, whether a write of a type starts an
+ *  invalidation, and which records a read returns depend on the record it read them for. */
+export type TStalenessDeclarations = {
+	readonly relations: readonly string[];
+	starts(label: string): boolean;
+	dependentOf(record: Readonly<Record<string, unknown>>): TDependent | undefined;
+};
+
+/** Whether records of `topology` take part: a type whose records are plumbing or instrumentation doesn't start an invalidation and isn't
+ *  flagged, since its records are what a store or actuality keeps to do its work. */
+const takesPart = (topology: THypermediaTopology): boolean => topology.plumbing !== true && topology.instrumentation !== true;
+
+/** Returns what the engine reads of `domains`. */
+export function stalenessDeclarations(domains: Record<string, TRegisteredDomain>): TStalenessDeclarations {
+	const persisted = getPersistedDomains(domains).map(({ topology }) => topology);
+	const byLabel = new Map(persisted.map((topology) => [topology.persistedAs, topology]));
+	// A store reads the relations its types declare, so a dependency is read through a declared edge.
+	const declared = persisted.flatMap((topology) => Object.entries(topologyEdges(topology)).flatMap(([key, edge]) => (isDependencyEdge(key, edge) ? [key] : [])));
+	const relations = [...new Set(declared)].sort();
+	/** Whether `key` states a dependency for a record of `topology`, as its type declares the edge. */
+	const dependsBy = (topology: THypermediaTopology, key: string) => {
+		const edge = topologyEdges(topology)[key];
+		return edge !== undefined && isDependencyEdge(key, edge);
+	};
+	return {
+		relations,
+		starts: (label) => {
+			const topology = byLabel.get(label);
+			return topology !== undefined && takesPart(topology);
+		},
+		dependentOf: (record) => {
+			const label = record[NODE_KEY.type];
+			const topology = typeof label === "string" ? byLabel.get(label) : undefined;
+			if (topology === undefined || !takesPart(topology)) return undefined;
+			const via = record[VIA_FIELD];
+			if (!Array.isArray(via) || !via.some((key) => typeof key === "string" && dependsBy(topology, key))) return undefined;
+			const id = record[topology.id];
+			if (typeof id !== "string") throw new Error(`a ${topology.persistedAs} a read of dependents returned doesn't state its id field "${topology.id}"`);
+			return { label: topology.persistedAs, id, accessLevel: statedLevel(record.accessLevel) };
+		},
+	};
+}
+
+/** The fields of a queued record that is due at `now` and hasn't been attempted. */
+const dueAt = (now: Date) => ({ [QUEUE_STATUS_FIELD]: QUEUED_STATUS.potential, attempts: 0, [QUEUE_ORDER]: now.toISOString() });
+/** The fields a standing query's evaluations write, which a registration of its name again removes. */
+const EVALUATED_FIELDS = ["verdict", "readKeys", "error", "refused", "remedy", "endedAtTime"] as const satisfies readonly (keyof TStandingQuery)[];
+/** The fields of an invalidation written at `now`: due at once, and generated then. */
+const generatedAt = (now: Date) => ({ ...dueAt(now), generatedAtTime: now.toISOString() });
+
+/** The invalidation a write of `record` at `atTime` starts: depth 0, private, since the instance reads which records were written, and
+ *  due at once. */
+export function rootInvalidation(record: TRecordName, atTime: Date, level: AccessLevel): TNode {
+	const at = atTime.toISOString();
+	return {
+		[NODE_KEY.type]: INVALIDATION_LABEL,
+		id: invalidationIdOf(record, at),
+		invalidatedType: record.label,
+		invalidatedId: record.id,
+		atTime: at,
+		depth: 0,
+		accessLevel: level,
+		[INVALIDATION_EDGE.invalidated]: referenceTo(record.label, record.id),
+		...generatedAt(atTime),
+	};
+}
+
+/** A refusal of a set past its stated bound: the bound, the count the attempt states and the count the bound holds, and the remedy
+ *  that opens the upstream record. */
+export type TBoundRefusal = { readonly refused: TRefusalCause; readonly remedy: TRemedy };
+
+/** The refusal of `stated` records past the bound `bound`, which holds `held`, with the remedy that opens `upstream`. */
+const boundRefused = (bound: (typeof EXCEEDED_BOUND)[keyof typeof EXCEEDED_BOUND], stated: number, held: number, upstream: TRecordName): TBoundRefusal => ({
+	refused: { cause: REFUSAL_CAUSE.exceeds, bound, stated: String(stated), held: String(held) },
+	remedy: individualRemedy({ persistedAs: upstream.label, id: upstream.id }),
+});
+
+/** What an invalidation's attempt writes of its dependents: an invalidation of each, or the refusal of a set past a bound. */
+export type TChildInvalidations = { readonly nodes: readonly TNode[] } | TBoundRefusal;
+
+/** The invalidations `parent`'s attempt writes of `dependents`, each at the more restricted of `upstream`, the level of what the reader of
+ *  the child reads changed, and the dependent's level, and due at `now`. `reached` counts the records the read of dependents returned,
+ *  plumbing and instrumentation among them. Refuses a read past `INVALIDATION_FANOUT`, and a child past `INVALIDATION_DEPTH`, whole:
+ *  the cause states the bound, the count read or the depth a child would state, and the count the bound holds, and the remedy opens the
+ *  upstream record. */
+export function childInvalidations(parent: TInvalidation, upstream: AccessLevel, reached: number, dependents: readonly TDependent[], now: Date): TChildInvalidations {
+	if (reached <= INVALIDATION_FANOUT && dependents.length === 0) return { nodes: [] };
+	const invalidated = { label: parent.invalidatedType, id: parent.invalidatedId };
+	if (reached > INVALIDATION_FANOUT) return boundRefused(EXCEEDED_BOUND.dependents, reached, INVALIDATION_FANOUT, invalidated);
+	if (parent.depth + 1 > INVALIDATION_DEPTH) return boundRefused(EXCEEDED_BOUND.depth, parent.depth + 1, INVALIDATION_DEPTH, invalidated);
+	return {
+		nodes: dependents.map((dependent) => ({
+			[NODE_KEY.type]: INVALIDATION_LABEL,
+			id: invalidationIdOf(dependent, parent.atTime),
+			invalidatedType: dependent.label,
+			invalidatedId: dependent.id,
+			atTime: parent.atTime,
+			depth: parent.depth + 1,
+			accessLevel: invalidationLevel(upstream, dependent.accessLevel),
+			[INVALIDATION_EDGE.invalidated]: referenceTo(dependent.label, dependent.id),
+			[INVALIDATION_EDGE.wasInformedBy]: referenceTo(INVALIDATION_LABEL, parent.id),
+			...generatedAt(now),
+		})),
+	};
+}
+
+/** A write as a standing query is matched against it: the keys it generates and the level of the written record. */
+export type TWrite = { readonly keys: readonly string[]; readonly accessLevel: AccessLevel };
+
+/** The write of `record` at `accessLevel`. */
+export const writeOf = (record: TRecordName, accessLevel: AccessLevel): TWrite => ({ keys: writeKeysOf(record.label, record.id), accessLevel });
+
+/** The standing queries of `queries` that `write` makes due: each one evaluated before, whose last evaluation read a key the write
+ *  generates, and whose level reads the written record's level. A standing query at a level that doesn't read the record isn't made due,
+ *  so a write a subscriber can't read doesn't change what the subscriber is sent. */
+export function subscriptionsMatching(write: TWrite, queries: readonly TStandingQuery[]): TStandingQuery[] {
+	const keys = new Set(write.keys);
+	return queries.filter(({ readKeys, accessLevel }) => readKeys !== undefined && readKeys.some((key) => keys.has(key)) && withinAccess(write.accessLevel, accessLevel));
+}
+
+/** The update that makes `query` due at `now`, as a later write it subscribes to requires, at the standing query's level. */
+export const dueQuery = (query: TStandingQuery, now: Date): TNode => ({ [NODE_KEY.type]: STANDING_QUERY_LABEL, id: query.id, accessLevel: query.accessLevel, ...dueAt(now) });
+
+/** The levels the type declares a standing query at, by which a store writes one at its subscriber's read level. */
+export const STANDING_QUERY_LEVELS: TTypeLevels = { type: STANDING_QUERY_LABEL, levels: ACCESS_BROADEST_FIRST };
+
+/** The id of the standing query a subscriber who reads at `level` registers as `name`: a content address of both, so a subscriber who
+ *  registers a name again replaces its statement, and a subscriber at another level who states the same name registers another. */
+export const standingQueryIdOf = (name: string, level: AccessLevel): string => contentAddress(STANDING_QUERY_LABEL, [level, name]);
+
+// X-DECISION: a subscriber who registers a name again at its level replaces the statement, so the verdict, the keys and the outcome of
+// the earlier statement's evaluations are removed with it.
+/** The standing query a subscriber who reads at `level` registers as `name` for `statement` at `now`: due at once, without a verdict, the
+ *  keys or the outcome of an evaluation, which a null removes where the store holds an earlier registration of the name. */
+export const registeredQuery = (name: string, statement: TStatedStatement, level: AccessLevel, now: Date): TNode => ({
+	[NODE_KEY.type]: STANDING_QUERY_LABEL,
+	id: standingQueryIdOf(name, level),
+	name,
+	statement,
+	accessLevel: level,
+	generatedAtTime: now.toISOString(),
+	...dueAt(now),
+	...Object.fromEntries(EVALUATED_FIELDS.map((field) => [field, null])),
+});
+
+/** The refusal of a match of the write of `record` against `read` standing queries, more than `STANDING_QUERY_BOUND`, with the remedy
+ *  that opens the written record. */
+export const standingQueriesRefused = (record: TRecordName, read: number): TBoundRefusal => boundRefused(EXCEEDED_BOUND.standingQueries, read, STANDING_QUERY_BOUND, record);

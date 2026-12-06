@@ -19,7 +19,7 @@ import {
 import type { TLinkVocabulary } from "./typed-links.js";
 import type { TStepValue } from "./protocol.js";
 import type { TFieldComparison } from "./lists.js";
-import type { TFeatureStep } from "../steps/domains/stepper.js";
+import type { TFeatureStep, TParsedStep } from "../steps/domains/stepper.js";
 import type { DateSchema, DurationSchema, NumberSchema, StepPathSchema, StringSchema } from "./value-schemas.js";
 import { parseJsonText, type JsonObjectTextSchema } from "./json-text.js";
 import { actionList } from "./actions.js";
@@ -34,6 +34,8 @@ const UPDATED_FIELD = LinkRelations.UPDATED.rel;
 const NAME_FIELD = LinkRelations.NAME.rel;
 
 export const DOMAIN_STATEMENT = "statement";
+/** A statement that reads and doesn't act, which a record holds for a later evaluation, as a standing query does. */
+export const DOMAIN_READ_STATEMENT = "read-statement";
 export const DOMAIN_STRING = "string";
 /** The domain of a term: the domain its parameter declares, or text where its parameter doesn't declare a domain. */
 export const domainOfTerm = (declared: string | undefined): string => (declared === undefined ? DOMAIN_STRING : declared);
@@ -165,6 +167,7 @@ export interface DomainTypes {
 	[DOMAIN_JSON]: z.output<ReturnType<typeof z.json>>;
 	[DOMAIN_JSON_OBJECT]: z.output<typeof JsonObjectTextSchema>;
 	[DOMAIN_STATEMENT]: TFeatureStep[];
+	[DOMAIN_READ_STATEMENT]: TParsedStep[];
 	[DOMAIN_VARIABLE_VALUE]: TStepValue;
 	[DOMAIN_VALUE_TERM]: TStepValue;
 }
