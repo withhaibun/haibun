@@ -1,0 +1,54 @@
+/**
+ * Derives a claim's test case from the values of its claim key, and the correction that holds over a claim from the assertions of its
+ * test case a reader reads (reactive-proof-graph.md, Slice 5, part 1, operator decision 5).
+ */
+import { EARL_MODE, EARL_OUTCOME, claimTestCase } from "../../domains/earl.js";
+import { curieOf, referencedNames, type TRecordName } from "../domains/unit.js";
+import type { TClaimAssertion, THeldCorrection } from "../domains/correction.js";
+
+/** What a claim's test case reads of its type's declaration: the claim's key, and the edges the type declares by their field. */
+export type TClaimDeclaration = { readonly claim: { readonly key: readonly string[] }; readonly edges: Readonly<Record<string, unknown>> };
+
+/** Returns the value of each field of a claim's key, in the key's order: the sorted typed CURIEs of the records an edge reaches, and a
+ *  field's value. `fieldValue` returns the field's value and `targetsOf` the records an edge reaches, so a write's part and a read's record
+ *  state one claim's values alike. */
+export const claimValuesOf = ({ claim, edges }: TClaimDeclaration, fieldValue: (field: string) => unknown, targetsOf: (field: string) => readonly TRecordName[]): unknown[] =>
+	claim.key.map((field) => (edges[field] === undefined ? fieldValue(field) : targetsOf(field).map(curieOf).sort()));
+
+/** Returns the test case of the claim `label`'s record states, where it states every field of its key, else undefined. */
+export function claimTestCaseOf(
+	label: string,
+	declaration: TClaimDeclaration,
+	fieldValue: (field: string) => unknown,
+	targetsOf: (field: string) => readonly TRecordName[],
+): TRecordName | undefined {
+	const values = claimValuesOf(declaration, fieldValue, targetsOf);
+	const stated = values.every((value) => value !== undefined && value !== null && !(Array.isArray(value) && value.length === 0));
+	return stated ? claimTestCase(label, values) : undefined;
+}
+
+/** Returns the test case of the claim a read's record states, reading each edge of its key as the references the record holds. */
+export const recordClaimTestCase = (label: string, declaration: TClaimDeclaration, vertex: Readonly<Record<string, unknown>>): TRecordName | undefined =>
+	claimTestCaseOf(
+		label,
+		declaration,
+		(field) => vertex[field],
+		(field) => referencedNames(vertex[field]),
+	);
+
+/** Whether `a` was made after `b`, by its time and then its id, so of two assertions made at one time one holds. */
+const later = (a: TClaimAssertion, b: TClaimAssertion): boolean => (a.generatedAtTime === b.generatedAtTime ? a.assertion > b.assertion : a.generatedAtTime > b.generatedAtTime);
+
+/**
+ * Returns the correction that holds over a claim, of the assertions of its test case a reader reads: a manual assertion holds over an
+ * automatic one, and of the assertions that hold the latest holds. It is a correction where its outcome is `failed`, so a person's later
+ * `passed` supersedes a correction, and a correction its maker removed leaves the claim as it stands. Undefined where none holds.
+ */
+export function heldCorrection(assertions: readonly TClaimAssertion[]): THeldCorrection | undefined {
+	const manual = assertions.filter(({ mode }) => mode === EARL_MODE.manual);
+	const held = (manual.length > 0 ? manual : assertions).reduce<TClaimAssertion | undefined>(
+		(latest, one) => (latest === undefined || later(one, latest) ? one : latest),
+		undefined,
+	);
+	return held?.outcome === EARL_OUTCOME.failed ? { ...held, outcome: EARL_OUTCOME.failed } : undefined;
+}

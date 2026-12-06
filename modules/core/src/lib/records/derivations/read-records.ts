@@ -101,6 +101,8 @@ export type TReadDeclaration = {
 	digests?: Readonly<Record<string, string>>;
 	/** The keys a record's id is derived from, where the type declares them. */
 	keys?: readonly TRecordKey[];
+	/** The fields and edges that state the claim a record of the type makes, where the type declares one. */
+	claim?: { readonly key: readonly string[] };
 	/** The content fields the type declares, where it declares one. */
 	contents?: readonly TContentField[];
 	/** The calls each record of the type offers, by the rel that names each, where the type declares one. */
@@ -184,7 +186,7 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>, r
 	const declarationOf = (label: string): TReadDeclaration | undefined => {
 		const domain = persistedDomainOf(domains, label);
 		if (!domain) return undefined;
-		const { id, heldBy, digests, keys, links, observesActuality, edits, nameFrom } = domain.topology;
+		const { id, heldBy, digests, keys, claim, links, observesActuality, edits, nameFrom } = domain.topology;
 		const title = titledByOf(domain.topology);
 		const unique = uniqueFieldsOf(label, domain.topology);
 		const contents = contentFieldsOf(domain.topology.properties);
@@ -207,6 +209,7 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>, r
 			...(unique.length > 0 ? { unique } : {}),
 			...(digests === undefined ? {} : { digests }),
 			...(keys === undefined ? {} : { keys }),
+			...(claim === undefined ? {} : { claim }),
 			...(contents.length === 0 ? {} : { contents }),
 			...(links === undefined || Object.keys(links).length === 0 ? {} : { links }),
 			...(observesActuality === undefined ? {} : { observesActuality }),

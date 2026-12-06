@@ -46,6 +46,7 @@ describe("a stale cell's control", () => {
 			edges: [],
 			incomingCount: counted(0),
 			stale: STALE,
+			corrected: { correction: null },
 		});
 		handle = setupShuTest({ dispatch: makeEntityDispatch({ entity, concerns: catalogOf({ types: [NOTE_LABEL] }) }) });
 		clearStoredFields(SHU_TAG.ENTITY_COLUMN);

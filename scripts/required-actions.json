@@ -107,6 +107,7 @@
 	"ResourcesStepper.annotations": "Read:public",
 	"ResourcesStepper.checkCitations": "Read:private",
 	"ResourcesStepper.note": "ResourcesStepper:note",
+	"ResourcesStepper.recallClaim": "ResourcesStepper:recallClaim",
 	"ResourcesStepper.statements": "Read:private",
 	"ShuStepper.getGraphLayout": "Read:public",
 	"ShuStepper.serveShuApp": "ShuStepper:serveShuApp",

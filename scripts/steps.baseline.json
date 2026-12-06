@@ -1,6 +1,6 @@
 {
 	"$schema": "../node_modules/@haibun/core/haibun-core-baseline.schema.json",
 	".": {
-		"declares steps": 210
+		"declares steps": 211
 	}
 }

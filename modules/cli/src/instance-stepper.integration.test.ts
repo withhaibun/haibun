@@ -592,7 +592,7 @@ describe("launching an instance", () => {
 			return [`${LIBRARY}/waypoints`, path.join(where, "own-waypoints")];
 		};
 		const { started, where, forked } = launching(
-			() => Promise.resolve({ protocol: RPC_PROTOCOL, hostId: HOST_ID, site: "did:key:site", actualityId: newActualityId(), serving: true }),
+			() => Promise.resolve({ protocol: RPC_PROTOCOL, hostId: HOST_ID, site: "did:key:site", actualityId: newActualityId(), serving: true, lastRequestAt: null }),
 			installed,
 		);
 		await started;
@@ -601,7 +601,9 @@ describe("launching an instance", () => {
 	});
 
 	it("returns the instance once its handshake states that it serves", async () => {
-		const { started } = launching(() => Promise.resolve({ protocol: RPC_PROTOCOL, hostId: HOST_ID, site: "did:key:site", actualityId: newActualityId(), serving: true }));
+		const { started } = launching(() =>
+			Promise.resolve({ protocol: RPC_PROTOCOL, hostId: HOST_ID, site: "did:key:site", actualityId: newActualityId(), serving: true, lastRequestAt: null }),
+		);
 		expect(await started).toMatchObject({ ok: true, products: { url: "http://localhost:8297", site: "did:key:site", hostId: HOST_ID } });
 	});
 
@@ -615,7 +617,14 @@ describe("launching an instance", () => {
 		vi.spyOn(supervisorPorts.hosts, "begin").mockImplementation((origin) => {
 			const launch = LAUNCHES.find(({ port }) => origin === `http://localhost:${port}`);
 			if (launch === undefined || forked.mock.calls.length < LAUNCHES.length) return Promise.reject(new Error("connect ECONNREFUSED"));
-			return Promise.resolve({ protocol: RPC_PROTOCOL, hostId: launch.hostId, site: `did:key:${launch.hostId}`, actualityId: newActualityId(), serving: true });
+			return Promise.resolve({
+				protocol: RPC_PROTOCOL,
+				hostId: launch.hostId,
+				site: `did:key:${launch.hostId}`,
+				actualityId: newActualityId(),
+				serving: true,
+				lastRequestAt: null,
+			});
 		});
 		const where = testTempDir("haibun-launch-together-");
 		nodeFS.writeFileSync(path.join(where, "config.json"), JSON.stringify({ steppers: [] }));

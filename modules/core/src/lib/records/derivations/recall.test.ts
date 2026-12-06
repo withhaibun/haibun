@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { attributedNode, reattributionRefusal, recallRefusal, unattributedRefusal, writerOf } from "./recall.js";
+import { attributedAssertion, attributedNode, reattributionRefusal, recallRefusal, unattributedRefusal, writerOf } from "./recall.js";
 import { referencedIds, referenceTo, WRITE_VERB } from "../domains/unit.js";
 import { PRINCIPAL_LABEL } from "../../domains/record-labels.js";
+import { EARL_ASSERTION_EDGE, EARL_LABEL, EARL_MODE } from "../../domains/earl.js";
+import { ACTUALITY_PRINCIPAL } from "../../steps/domains/contract.js";
+import { REFUSAL_CAUSE } from "../../domains/refusal.js";
+import { PROVE_KEY, REMEDY } from "../../transport/domains/rpc-wire.js";
 
 const TAG = { label: "Tagging", id: "t1" };
 const READER = "did:example:reader";
@@ -78,5 +82,78 @@ describe("who a write is attributed to", () => {
 		expect(reattributionRefusal(TAG, [READER], [READER], { root: false, controller: READER })).toBeUndefined();
 		expect(reattributionRefusal(TAG, [READER], ["did:example:other"], { root: false, controller: "did:example:other" })).toContain("only whoever made it does");
 		expect(reattributionRefusal(TAG, [READER], ["did:example:other"], { root: true })).toBeUndefined();
+	});
+});
+
+describe("who an EARL assertion is attributed to (Slice 5 decision 1)", () => {
+	const MODEL = "did:example:model";
+	const assertion = { "@type": EARL_LABEL.assertion, id: "a1" };
+	const byInstance = { ...assertion, [EARL_ASSERTION_EDGE.assertedBy]: referenceTo(EARL_LABEL.assertor, ACTUALITY_PRINCIPAL) };
+	const byReader = referenceTo(PRINCIPAL_LABEL, READER);
+	const reader = writerOf({ root: false, controller: READER }, () => undefined);
+	const instance = writerOf({ root: true }, () => undefined);
+	/** The refusal `write` throws. */
+	const refusalOf = (write: () => unknown): unknown => {
+		try {
+			write();
+		} catch (error) {
+			return error;
+		}
+		throw new Error("the write isn't refused");
+	};
+
+	it("lets the instance acting as itself name its declared assertor with the mode automatic alone", () => {
+		expect(attributedAssertion(byInstance, WRITE_VERB.create, instance, undefined)).toEqual({ ...byInstance, mode: EARL_MODE.automatic });
+		expect(refusalOf(() => attributedAssertion({ ...byInstance, mode: EARL_MODE.manual }, WRITE_VERB.create, instance, undefined))).toMatchObject({
+			refused: { cause: REFUSAL_CAUSE.mismatch, field: "mode", expected: EARL_MODE.automatic, stated: EARL_MODE.manual },
+			remedy: { do: REMEDY.edit, field: "mode" },
+		});
+	});
+
+	it("names the principal of a delegated call, manual for a person and automatic for a call attributed to a model", () => {
+		expect(attributedAssertion(assertion, WRITE_VERB.create, reader, undefined)).toEqual({ ...assertion, mode: EARL_MODE.manual, [EARL_ASSERTION_EDGE.assertedBy]: byReader });
+		expect(attributedAssertion(assertion, WRITE_VERB.create, reader, MODEL)).toEqual({ ...assertion, mode: EARL_MODE.automatic, [EARL_ASSERTION_EDGE.assertedBy]: byReader });
+		const stated = { ...assertion, mode: EARL_MODE.manual, [EARL_ASSERTION_EDGE.assertedBy]: byReader };
+		expect(attributedAssertion(stated, WRITE_VERB.create, reader, undefined), "a node that states its attribution as the call does is written as stated").toEqual(stated);
+	});
+
+	it("refuses a delegated call that names the instance's assertor or another principal, or states a mode its call doesn't", () => {
+		const assertedBy = EARL_ASSERTION_EDGE.assertedBy;
+		expect(refusalOf(() => attributedAssertion(byInstance, WRITE_VERB.create, reader, undefined))).toMatchObject({
+			refused: { cause: REFUSAL_CAUSE.mismatch, field: assertedBy, expected: `${PRINCIPAL_LABEL}:${READER}`, stated: `${EARL_LABEL.assertor}:${ACTUALITY_PRINCIPAL}` },
+			remedy: { do: REMEDY.edit, field: assertedBy },
+		});
+		const other = { ...assertion, [assertedBy]: referenceTo(PRINCIPAL_LABEL, "did:example:other") };
+		expect(refusalOf(() => attributedAssertion(other, WRITE_VERB.create, reader, MODEL))).toMatchObject({ refused: { cause: REFUSAL_CAUSE.mismatch, field: assertedBy } });
+		expect(
+			refusalOf(() => attributedAssertion({ ...assertion, mode: EARL_MODE.manual }, WRITE_VERB.create, reader, MODEL)),
+			"a model's call is automatic",
+		).toMatchObject({ refused: { cause: REFUSAL_CAUSE.mismatch, field: "mode", expected: EARL_MODE.automatic } });
+		expect(
+			refusalOf(() => attributedAssertion({ ...assertion, mode: EARL_MODE.automatic }, WRITE_VERB.create, reader, undefined)),
+			"a person's call is manual",
+		).toMatchObject({ refused: { cause: REFUSAL_CAUSE.mismatch, field: "mode", expected: EARL_MODE.manual } });
+	});
+
+	it("refuses a caller that didn't prove a key, and the instance without a principal that doesn't name its assertor", () => {
+		expect(
+			refusalOf(() =>
+				attributedAssertion(
+					assertion,
+					WRITE_VERB.create,
+					writerOf(undefined, () => undefined),
+					undefined,
+				),
+			),
+		).toMatchObject({ refused: { cause: REFUSAL_CAUSE.unproven }, remedy: PROVE_KEY });
+		expect(refusalOf(() => attributedAssertion(assertion, WRITE_VERB.create, instance, undefined))).toMatchObject({
+			refused: { cause: REFUSAL_CAUSE.invalid, field: EARL_ASSERTION_EDGE.assertedBy },
+			remedy: { do: REMEDY.edit, field: EARL_ASSERTION_EDGE.assertedBy },
+		});
+	});
+
+	it("leaves an update's maker and mode as the store holds them", () => {
+		const update = { "@type": EARL_LABEL.assertion, id: "a1", generatedAtTime: "2026-12-06T00:00:00.000Z" };
+		expect(attributedAssertion(update, WRITE_VERB.update, reader, undefined)).toEqual(update);
 	});
 });

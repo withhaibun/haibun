@@ -52,6 +52,8 @@ export type TPartDeclaration = {
 	readonly edits?: { readonly revisions: TEditRevisions };
 	/** The content field whose text names each record. */
 	readonly nameFrom?: string;
+	/** The fields and edges that state the claim a record of the type makes, where the type declares one. */
+	readonly claim?: { readonly key: readonly string[] };
 };
 
 /** Returns the edge declarations of a topology's edges, as a write reads them. A range of `Resource`, the root type, reaches a

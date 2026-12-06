@@ -29,7 +29,7 @@ import { assertFacts, type TProduct } from "../../records/pipelines/facts.js";
 import { entailmentRecorded } from "../../records/derivations/claim.js";
 import { doStepperCycle } from "../../steps/pipelines/stepper-cycles.js";
 import { runAsWork } from "../../domains/event-loop.js";
-import { inCall, isNested, nestedOf, recordingTheCall, runInCall, writtenLevel, type TCallContext } from "../../domains/capability-context.js";
+import { attributedAgentOf, inCall, isNested, nestedOf, recordingTheCall, runInCall, writtenLevel, type TCallContext } from "../../domains/capability-context.js";
 import { heldAuthority } from "../../domains/session-authority.js";
 import { authorityRefusal, RefusedCall } from "../../transport/domains/rpc-wire.js";
 import { SEQ_PATH_LABEL } from "../../domains/resources.js";
@@ -237,7 +237,7 @@ export async function dispatchStep(ctx: DispatchContext, featureStep: TFeatureSt
 	const persistedAsOf = (domain: string) => world.domains[normalizeDomainKey(domain)]?.topology?.persistedAs;
 	// The step acts for the agent its call is attributed to, which the steps it dispatches beneath it don't state.
 	// A step dispatched beneath an attributed step, as a combinator's statement is, acts for that step's agent too.
-	const agent = call?.attributedTo === undefined ? call?.step?.attributedTo : call.attributedTo;
+	const agent = attributedAgentOf(call);
 	const attributed = agent === undefined ? {} : { attributedTo: agent };
 	const step = {
 		seqPath: featureStep.seqPath.join("."),

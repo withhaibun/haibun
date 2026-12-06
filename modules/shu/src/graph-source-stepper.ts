@@ -21,7 +21,7 @@ import { DOMAIN_GRAPH_QUERY, GraphQueryResultSchema, type TRecordQuery, QUERY_BO
 import { queriedList } from "@haibun/core/lib/steps/domains/query-bound.js";
 import { compiledDensity, readRecordQuery } from "@haibun/core/lib/records/pipelines/record-query.js";
 import { readTaskStates, taskTypes } from "@haibun/core/lib/records/pipelines/task-states.js";
-import { withStale } from "@haibun/core/lib/records/pipelines/stale-reads.js";
+import { withReadStates } from "@haibun/core/lib/records/pipelines/read-states.js";
 import { TaskStatesReadSchema } from "@haibun/core/lib/records/domains/task-state.js";
 import { actionRefused } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { DOMAIN_RECORD_ID, DOMAIN_LINK, DOMAIN_NUMBER, DOMAIN_PRINCIPAL_REF } from "@haibun/core/lib/domains/domains.js";
@@ -165,7 +165,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 				const held = await recordWithFrame(this.getWorld().shared.getStore(), label, id, AccessQuery.all);
 				return held === undefined
 					? actionNotOK(`actuality doesn't hold the ${label} record ${id}; the ${label} collection lists the records it holds`, { remedy: typeCollectionRemedy(label) })
-					: actionOKWithProducts(await withStale(taskStatesPorts(this.getWorld()), { label, id }, held));
+					: actionOKWithProducts(await withReadStates(taskStatesPorts(this.getWorld()), { label, id }, held));
 			},
 		},
 		getSelectValues: {

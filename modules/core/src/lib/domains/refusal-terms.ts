@@ -20,6 +20,7 @@ export const REFUSAL_CAUSE = {
 	uninvoked: "uninvoked",
 	unproven: "unproven",
 	cycle: "cycle",
+	corrected: "corrected",
 } as const;
 
 /** The remedies that name a step to call and an input field to correct. */

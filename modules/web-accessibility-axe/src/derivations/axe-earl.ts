@@ -7,7 +7,7 @@
  */
 import type { AxeResults, Result } from "axe-core";
 import { isWebAddress } from "@haibun/core/lib/domains/web-address.js";
-import { EARL_MODE, EARL_OUTCOME, type TEarlAssertions } from "@haibun/core/lib/domains/earl.js";
+import { EARL_OUTCOME, type TEarlAssertions } from "@haibun/core/lib/domains/earl.js";
 
 /** Each list of rules axe states that is recorded, by the EARL outcome it is, the most severe first. */
 const OUTCOME_OF = { violations: EARL_OUTCOME.failed, incomplete: EARL_OUTCOME.cantTell, passes: EARL_OUTCOME.passed } as const;
@@ -35,7 +35,6 @@ export function axeAssertions(results: AxeResults, step: string): TEarlAssertion
 	return {
 		assertor: { id: `https://github.com/dequelabs/axe-core/releases/tag/v${version}`, name: `axe-core ${version}` },
 		subject: { id: results.url, ...webAddress(results.url) },
-		mode: EARL_MODE.automatic,
 		step,
 		results: (Object.keys(OUTCOME_OF) as (keyof typeof OUTCOME_OF)[])
 			.flatMap((list) => results[list].map((rule) => ({ rule, outcome: OUTCOME_OF[list] })))

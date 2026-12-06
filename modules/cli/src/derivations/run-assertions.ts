@@ -3,7 +3,7 @@
  * config is the test subject. Each feature the run ended and each waypoint whose rule a line applied is a test case, and its result states
  * how the feature ended, or the verdict the waypoint's proof gave with the lines beneath it as they ran.
  */
-import { EARL_MODE, EARL_OUTCOME, waypointAssertions as assertedWaypoint, type TEarlAssertions } from "@haibun/core/lib/domains/earl.js";
+import { EARL_OUTCOME, waypointAssertions as assertedWaypoint, type TEarlAssertions } from "@haibun/core/lib/domains/earl.js";
 import { LIFECYCLE_STAGE, STATUS, VERDICT_MARK, type TStepEvent, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
 import { READING } from "@haibun/core/lib/steps/domains/stepper.js";
 import type { AccessLevel } from "@haibun/core/lib/domains/access-levels.js";
@@ -43,7 +43,6 @@ export type TApplying = ReadonlyMap<string, TWaypointReached["lines"]>;
 export const featureAssertions = (subject: ReturnType<typeof configSubject>, feature: TFeatureEnded): TEarlAssertions => ({
 	assertor: ACTUALITY_ASSERTOR,
 	subject,
-	mode: EARL_MODE.automatic,
 	step: feature.record,
 	results: [{ test: { id: `${subject.id}#${feature.path}`, name: feature.name }, result: { outcome: OUTCOME_OF_FEATURE_END[feature.status] } }],
 });

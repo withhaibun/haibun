@@ -27,11 +27,22 @@ import {
 	PTR_EXPRESSION,
 	PTR_POINTER,
 	WAYPOINT_NAMESPACE,
+	CLAIM_NAMESPACE,
 } from "./vocabularies.js";
 import { VERDICT, type TVerdict } from "./protocol.js";
-import type { TReference } from "../records/domains/unit.js";
+import type { TRecordName, TReference } from "../records/domains/unit.js";
+import { canonicalJson, contentHash } from "./content-address.js";
 import * as z from "zod";
-import { ACCESS_BROADEST_FIRST, LinkRelations, type AccessLevel, PersistedVertexSchema, RESOURCE_LABEL, SEQ_PATH_LABEL, type TDomainDefinition } from "./resources.js";
+import {
+	ACCESS_BROADEST_FIRST,
+	LinkRelations,
+	type AccessLevel,
+	PersistedVertexSchema,
+	PRINCIPAL_LABEL,
+	RESOURCE_LABEL,
+	SEQ_PATH_LABEL,
+	type TDomainDefinition,
+} from "./resources.js";
 import { declareDomain } from "./declared-at.js";
 
 /** The types the EARL classes are recorded as. */
@@ -39,6 +50,13 @@ export const EARL_LABEL = { assertion: "Assertion", assertor: "Assertor", testSu
 
 /** The EARL TestCase of the waypoint `outcome`: the record a record's dcterms:conformsTo names, and whose assertions state the waypoint's verdict. */
 export const waypointTestCase = (outcome: string) => ({ persistedAs: EARL_LABEL.testCase, id: `${WAYPOINT_NAMESPACE}${encodeURIComponent(outcome)}` });
+
+/** The EARL TestCase of the claim a `label` record states through the values `key` of its claim key, in the key's order: every record
+ *  that states the same values names it, whichever source, turn or extraction wrote the record. */
+export const claimTestCase = (label: string, key: readonly unknown[]): TRecordName => ({
+	label: EARL_LABEL.testCase,
+	id: `${CLAIM_NAMESPACE}${label}:${contentHash(canonicalJson(key))}`,
+});
 
 /** The outcomes EARL defines (earl:OutcomeValue). */
 export const EARL_OUTCOME = { passed: "passed", failed: "failed", cantTell: "cantTell", inapplicable: "inapplicable", untested: "untested" } as const;
@@ -53,7 +71,9 @@ export const OUTCOME_OF_WAYPOINT_VERDICT = { ...OUTCOME_OF_VERDICT, [VERDICT.con
 export const EARL_MODE = { automatic: "automatic", manual: "manual", semiAuto: "semiAuto", undisclosed: "undisclosed", unknownMode: "unknownMode" } as const;
 
 /** An assertion's edges, each EARL's property of the same name, the step that made it, and each record the test read (`prov:used`),
- *  through which an edit of such a record flags the assertion stale. The test case is shared by every level and states no record read. */
+ *  through which an edit of such a record flags the assertion stale. The test case is shared by every level and states no record read.
+ *  `assertedBy` names whoever made the assertion: the instance's declared assertor where the instance acts as itself, and else the
+ *  principal of the call, which alone removes it. */
 export const EARL_ASSERTION_EDGE = {
 	assertedBy: "assertedBy",
 	subject: "subject",
@@ -199,7 +219,14 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 			id: "id",
 			properties: { id: LinkRelations.IDENTIFIER.rel, mode: { rel: LinkRelations.CONTEXT.rel, iri: EARL_MODE_PROPERTY, vocab: NAMESPACE.earl } },
 			edges: {
-				[EARL_ASSERTION_EDGE.assertedBy]: { rel: LinkRelations.ATTRIBUTED_TO.rel, iri: EARL_ASSERTED_BY, range: EARL_LABEL.assertor, roleNoun: "Assertor" },
+				[EARL_ASSERTION_EDGE.assertedBy]: {
+					rel: LinkRelations.ATTRIBUTED_TO.rel,
+					iri: EARL_ASSERTED_BY,
+					range: [EARL_LABEL.assertor, PRINCIPAL_LABEL],
+					roleNoun: "Assertor",
+					reference: true,
+					recallBy: true,
+				},
 				[EARL_ASSERTION_EDGE.subject]: { rel: LinkRelations.TARGET.rel, iri: EARL_SUBJECT, range: EARL_LABEL.testSubject },
 				[EARL_ASSERTION_EDGE.test]: { rel: LinkRelations.CONTEXT.rel, iri: EARL_TEST, range: EARL_LABEL.testCase },
 				[EARL_ASSERTION_EDGE.result]: { rel: LinkRelations.CONTEXT.rel, iri: EARL_RESULT, range: EARL_LABEL.testResult, owns: true },
@@ -212,11 +239,12 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 	}),
 ];
 
-/** The results one assertor states of one subject, each against a test case. */
+/** The results one assertor states of one subject, each against a test case. `assertor` is the instance's declared assertor, which
+ *  the assertions name where the instance acts as itself; a delegated call's assertions name its principal, and the call states
+ *  their mode (`assertionAttribution`). */
 export type TEarlAssertions = {
 	assertor: Omit<TAssertor, "generatedAtTime">;
 	subject: Omit<TTestSubject, "generatedAtTime">;
-	mode: (typeof EARL_MODE)[keyof typeof EARL_MODE];
 	/** The record of the step that made the assertions, which names each of them. */
 	step: string;
 	results: { test: TAssertedTest; result: Omit<TTestResult, "id" | "generatedAtTime"> & { pointers?: string[] }; used?: readonly TReference[] }[];
@@ -228,7 +256,7 @@ type TAssertedTest = Omit<TTestCase, "generatedAtTime">;
 /** What an assertion of a waypoint's verdict states: the step that proved it, the waypoint's outcome, its verdict, what its result
  *  states, the references of the records its proof read, which the assertion holds at its own level (an empty list where its assertor
  *  holds no reads), and the level of the waypoint's test case, which states the outcome alone and which every assertion of the waypoint
- *  shares, as `waypointTestCaseLevel` states it. */
+ *  shares, as `sharedTestCaseLevel` states it. */
 export type TWaypointAsserted = { step: string; outcome: string; verdict: TVerdict; info: string; used: readonly TReference[]; testCaseLevel: AccessLevel };
 
 /** Returns the assertion `assertor` states of `subject`: the verdict of a waypoint's proof, against the waypoint's test case, with what
@@ -241,7 +269,6 @@ export const waypointAssertions = (
 ): TEarlAssertions => ({
 	assertor,
 	subject,
-	mode: EARL_MODE.automatic,
 	step,
 	results: [{ test: { id: waypointTestCase(outcome).id, name: outcome, accessLevel: testCaseLevel }, result: { outcome: OUTCOME_OF_WAYPOINT_VERDICT[verdict], info }, used }],
 });

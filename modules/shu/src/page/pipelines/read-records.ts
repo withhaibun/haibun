@@ -32,7 +32,14 @@ import type { TCompiledExpression, TFilterable } from "@haibun/core/lib/records/
 import { reads } from "../domains/links.js";
 import type { TStepList } from "../machines/registry.js";
 import type { TConduit } from "../ports.js";
-import { IndividualWithEdgesSchema, STALE_FIELD, STALENESS_UNREAD, type TIndividualWithEdges, type TStaleness } from "@haibun/core/lib/records/domains/individual-with-edges.js";
+import {
+	IndividualWithEdgesSchema,
+	STALE_FIELD,
+	STALENESS_UNREAD,
+	type TCorrectionRead,
+	type TIndividualWithEdges,
+	type TStaleness,
+} from "@haibun/core/lib/records/domains/individual-with-edges.js";
 
 /** What a read reads: whether the page reads the site, actuality's steps, the conduit, the catalog, and the graph the page
  *  holds. A page that carries a record of actuality, or reads another actuality's records, reads only what it holds. */
@@ -66,6 +73,8 @@ async function askElseHeld<T>(scope: TReadScope, ask: (list: TStepList) => Promi
 
 /** The staleness of a record the page reads from its held copy, which doesn't run the read as the instance that staleness takes. */
 const HELD_STALENESS: TStaleness = { unread: STALENESS_UNREAD.heldCopy };
+/** The held correction of a record the page reads from its held copy, which doesn't read the assertions as the instance either. */
+const HELD_CORRECTION: TCorrectionRead = { unread: STALENESS_UNREAD.heldCopy };
 
 /** `page`, rows the page read from its held copy, each stating that the read didn't read its staleness. */
 const heldRows = (page: TGraphQueryResult): TGraphQueryResult => ({ ...page, vertices: page.vertices.map((vertex) => ({ ...vertex, [STALE_FIELD]: HELD_STALENESS })) });
@@ -130,7 +139,7 @@ export const readIndividual = (scope: TReadScope, label: string, id: string, acc
 		},
 		async () => {
 			const held = await recordWithEdges(scope.held(), label, id, accessLevel);
-			return held === undefined ? undefined : { ...held, stale: HELD_STALENESS };
+			return held === undefined ? undefined : { ...held, stale: HELD_STALENESS, corrected: HELD_CORRECTION };
 		},
 	);
 

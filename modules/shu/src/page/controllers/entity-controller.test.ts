@@ -31,7 +31,13 @@ describe("EntityController", () => {
 		annotationCalls = 0;
 		handle = setupShuTest({
 			dispatch: makeEntityDispatch({
-				entity: () => ({ vertex: { "@id": "e1", subject: "Hi" }, edges: [], incomingCount: { total: 0, saturated: false }, stale: { invalidation: null } }),
+				entity: () => ({
+					vertex: { "@id": "e1", subject: "Hi" },
+					edges: [],
+					incomingCount: { total: 0, saturated: false },
+					stale: { invalidation: null },
+					corrected: { correction: null },
+				}),
 				annotations: () => {
 					annotationCalls++;
 					return annotationListOf([]);

@@ -8,8 +8,10 @@
  * store with a query engine behind it reads the same records from an index, and actuality too large to hold in memory
  * reads its records through such a store.
  */
-import { actingFor } from "../../domains/capability-context.js";
-import { attributedNode, reattributionRefusal, recallRefusal, recallRelsOf, unattributedRefusal, writerOf } from "../../records/derivations/recall.js";
+import { actingFor, attributedAgentOf, inCall } from "../../domains/capability-context.js";
+import { attributedWrite, reattributionRefusal, recallRefusal, recallRelsOf, unattributedRefusal, writerOf } from "../../records/derivations/recall.js";
+import { EARL_LABEL } from "../../domains/earl.js";
+import { refuseCorrectedClaims } from "../../records/pipelines/corrections.js";
 import { levelBoundBreach, levelBreachRefused } from "../../records/derivations/level-bounds.js";
 import { audienceWrites } from "../../records/derivations/audience-writes.js";
 import * as z from "zod";
@@ -357,12 +359,23 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		return unit;
 	}
 
-	/** Returns `node` attributed to its writer through each edge its type declares `recallBy`, before its key derives its id. A store
-	 *  without levels holds a copy of what a site served, as the site attributed it. */
+	/** Returns `node` attributed to its writer through each edge its type declares `recallBy`, before its key derives its id, and an EARL
+	 *  assertion with its maker and its mode as the call attributes them (`attributedAssertion`). An update of an assertion changes neither
+	 *  where it leaves them out. A store without levels holds a copy of what a site served, as the site attributed it. */
 	private attributed(verb: TWriteVerb, node: TNode): TNode {
 		const { levels } = this;
 		if (levels === undefined) return node;
-		return attributedNode(node, verb, this.partDeclaration(node["@type"]), writerOf(actingFor(), levels.instancePrincipal));
+		return attributedWrite(node, verb, this.partDeclaration(node["@type"]), writerOf(actingFor(), levels.instancePrincipal), attributedAgentOf(inCall()));
+	}
+
+	/** Refuses an automatic write of a claim of `parts` that a person corrected (`refuseCorrectedClaims`). A store without levels holds a
+	 *  copy of what a site served, and a store that doesn't declare EARL assertions holds none. */
+	private async refuseCorrectedClaims(parts: readonly TPart[]): Promise<void> {
+		const { levels } = this;
+		if (levels === undefined || this.declarations?.().of(EARL_LABEL.assertion) === undefined) return;
+		const writer = writerOf(actingFor(), levels.instancePrincipal);
+		const levelOf = (part: TPart) => AccessLevelSchema.parse(this.writtenLevelOf(part));
+		await refuseCorrectedClaims(this, writer, attributedAgentOf(inCall()), parts, this.partDeclaration, levelOf);
 	}
 
 	/** Refuses a write that changes who a held record of `parts` is attributed to, for a caller the recall's rule refuses, and a new record
@@ -410,6 +423,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		}
 		// A target a backing store holds is read there, so a unit whose targets this layer holds is applied without an await.
 		for (const edge of this.unheldTargets(unit)) if ((await this.storeFor(edge.label)?.versionOf(edge)) === null) unheldTarget(unit.record, edge);
+		await this.refuseCorrectedClaims(unit.parts);
 		const recordPart = unit.parts.find(({ label, id }) => label === unit.record.label && id === unit.record.id);
 		const sets = this.declarations?.().of(unit.record.label)?.unique;
 		const taken = () =>

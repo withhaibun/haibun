@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { EARL_ASSERTION_EDGE, EARL_LABEL, EARL_MODE, EARL_OUTCOME, EARL_RESULT_EDGE, earlDomainDefinitions, type TEarlAssertions } from "../../domains/earl.js";
 import { writeEarlAssertions } from "./earl-assertions.js";
+import { runAsInstance } from "../../domains/capability-context.js";
+import { PRINCIPAL_LABEL } from "../../domains/record-labels.js";
 import { buildConcernCatalog, getJsonLdContext, MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 import { toRegisteredDomain } from "../../domains/domains.js";
 import { Access, HAIBUN_NS, SEQ_PATH_LABEL, AccessQuery } from "../../domains/resources.js";
@@ -44,7 +46,6 @@ const TITLE = { id: "https://example.com/rules/document-title", name: "Documents
 const assertions = (step: string): TEarlAssertions => ({
 	assertor: { id: "https://example.com/checker/1.0", name: "checker 1.0" },
 	subject: { id: PAGE, url: PAGE },
-	mode: EARL_MODE.automatic,
 	step,
 	results: [
 		{ test: IMAGE_ALT, result: { outcome: EARL_OUTCOME.failed, info: "Fix the image", pointers: ["#hero img"], impact: "critical" } },
@@ -56,7 +57,7 @@ describe("EARL types", () => {
 	it("are persisted types the concern catalog accepts, each assertion edge reaching its EARL class", () => {
 		const catalog = buildConcernCatalog(registered, []);
 		expect(catalog.persisted[EARL_LABEL.assertion]?.edges).toMatchObject({
-			[EARL_ASSERTION_EDGE.assertedBy]: { targets: [EARL_LABEL.assertor] },
+			[EARL_ASSERTION_EDGE.assertedBy]: { targets: [EARL_LABEL.assertor, PRINCIPAL_LABEL] },
 			[EARL_ASSERTION_EDGE.subject]: { targets: [EARL_LABEL.testSubject] },
 			[EARL_ASSERTION_EDGE.test]: { targets: [EARL_LABEL.testCase] },
 			[EARL_ASSERTION_EDGE.result]: { targets: [EARL_LABEL.testResult] },
@@ -100,7 +101,7 @@ describe("EARL types", () => {
 describe("writeEarlAssertions", () => {
 	it("records each result as an assertion the step made, linked to the assertor, the subject, the test case and the result", async () => {
 		const store = storeDeclaring(EARL_TYPES, TEST_LEVELS);
-		const ids = await writeEarlAssertions(store, assertions(STEP), AT);
+		const ids = await runAsInstance(() => writeEarlAssertions(store, assertions(STEP), AT));
 		expect(ids).toEqual([`${STEP} ${PAGE} ${IMAGE_ALT.id}`, `${STEP} ${PAGE} ${TITLE.id}`]);
 		const edges = await store.query({ subject: itemAt(ids, 0), namedGraph: EARL_LABEL.assertion });
 		const target = (edge: string) => edges.find((quad) => quad.predicate === edge);
@@ -118,8 +119,8 @@ describe("writeEarlAssertions", () => {
 	});
 	it("shares one record of a test case, an assertor and a subject among the assertions that name them", async () => {
 		const store = storeDeclaring(EARL_TYPES, TEST_LEVELS);
-		await writeEarlAssertions(store, assertions(STEP), AT);
-		await writeEarlAssertions(store, assertions(`${STEP}.1`), AT);
+		await runAsInstance(() => writeEarlAssertions(store, assertions(STEP), AT));
+		await runAsInstance(() => writeEarlAssertions(store, assertions(`${STEP}.1`), AT));
 		expect(await readUpTo(store, { accessLevel: AccessQuery.all, label: EARL_LABEL.assertion }, MAX_PAGE_ROWS)).toHaveLength(4);
 		expect(await readUpTo(store, { accessLevel: AccessQuery.all, label: EARL_LABEL.testResult }, MAX_PAGE_ROWS)).toHaveLength(4);
 		expect(await readUpTo(store, { accessLevel: AccessQuery.all, label: EARL_LABEL.testCase }, MAX_PAGE_ROWS)).toHaveLength(2);
@@ -130,16 +131,17 @@ describe("writeEarlAssertions", () => {
 	it("holds an assertion's assertor, subject, test case and result at the level each states, so a private assertion isn't read at public", async () => {
 		const store = storeDeclaring(EARL_TYPES, TEST_LEVELS);
 		const accessLevel = Access.private;
-		await writeEarlAssertions(
-			store,
-			{
-				assertor: { id: "urn:test:inbox", name: "an inbox", accessLevel },
-				subject: { id: PAGE, url: PAGE, accessLevel },
-				mode: EARL_MODE.automatic,
-				step: STEP,
-				results: [{ test: { ...TITLE, accessLevel }, result: { outcome: EARL_OUTCOME.failed, accessLevel } }],
-			},
-			AT,
+		await runAsInstance(() =>
+			writeEarlAssertions(
+				store,
+				{
+					assertor: { id: "urn:test:inbox", name: "an inbox", accessLevel },
+					subject: { id: PAGE, url: PAGE, accessLevel },
+					step: STEP,
+					results: [{ test: { ...TITLE, accessLevel }, result: { outcome: EARL_OUTCOME.failed, accessLevel } }],
+				},
+				AT,
+			),
 		);
 		for (const label of [EARL_LABEL.assertor, EARL_LABEL.testSubject, EARL_LABEL.testCase, EARL_LABEL.testResult]) {
 			expect(await readUpTo(store, { label, accessLevel: Access.public }, MAX_PAGE_ROWS), `${label} at public`).toEqual([]);

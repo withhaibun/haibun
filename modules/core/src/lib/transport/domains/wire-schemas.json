@@ -11,7 +11,7 @@
 					},
 					"protocol": {
 						"type": "number",
-						"const": 21
+						"const": 22
 					},
 					"id": {
 						"type": "string"
@@ -97,7 +97,7 @@
 					},
 					"protocol": {
 						"type": "number",
-						"const": 21
+						"const": 22
 					},
 					"id": {
 						"type": "string"
@@ -187,7 +187,7 @@
 		"properties": {
 			"protocol": {
 				"type": "number",
-				"const": 21
+				"const": 22
 			},
 			"hostId": {
 				"type": "number"
@@ -203,6 +203,18 @@
 			},
 			"serving": {
 				"type": "boolean"
+			},
+			"lastRequestAt": {
+				"anyOf": [
+					{
+						"type": "string",
+						"format": "date-time",
+						"pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+					},
+					{
+						"type": "null"
+					}
+				]
 			}
 		},
 		"required": [
@@ -210,7 +222,8 @@
 			"hostId",
 			"site",
 			"actualityId",
-			"serving"
+			"serving",
+			"lastRequestAt"
 		]
 	},
 	"RpcRefusal": {
@@ -819,6 +832,55 @@
 									"cause",
 									"rel",
 									"records"
+								],
+								"additionalProperties": false
+							},
+							{
+								"type": "object",
+								"properties": {
+									"cause": {
+										"type": "string",
+										"const": "corrected"
+									},
+									"claim": {
+										"type": "object",
+										"properties": {
+											"persistedAs": {
+												"type": "string",
+												"description": "The type the individual is persisted as."
+											},
+											"id": {
+												"type": "string",
+												"description": "The individual's id within that type."
+											}
+										},
+										"required": [
+											"persistedAs",
+											"id"
+										]
+									},
+									"correction": {
+										"type": "object",
+										"properties": {
+											"persistedAs": {
+												"type": "string",
+												"description": "The type the individual is persisted as."
+											},
+											"id": {
+												"type": "string",
+												"description": "The individual's id within that type."
+											}
+										},
+										"required": [
+											"persistedAs",
+											"id"
+										]
+									}
+								},
+								"required": [
+									"cause",
+									"claim",
+									"correction"
 								],
 								"additionalProperties": false
 							}
@@ -4221,6 +4283,55 @@
 															"records"
 														],
 														"additionalProperties": false
+													},
+													{
+														"type": "object",
+														"properties": {
+															"cause": {
+																"type": "string",
+																"const": "corrected"
+															},
+															"claim": {
+																"type": "object",
+																"properties": {
+																	"persistedAs": {
+																		"type": "string",
+																		"description": "The type the individual is persisted as."
+																	},
+																	"id": {
+																		"type": "string",
+																		"description": "The individual's id within that type."
+																	}
+																},
+																"required": [
+																	"persistedAs",
+																	"id"
+																]
+															},
+															"correction": {
+																"type": "object",
+																"properties": {
+																	"persistedAs": {
+																		"type": "string",
+																		"description": "The type the individual is persisted as."
+																	},
+																	"id": {
+																		"type": "string",
+																		"description": "The individual's id within that type."
+																	}
+																},
+																"required": [
+																	"persistedAs",
+																	"id"
+																]
+															}
+														},
+														"required": [
+															"cause",
+															"claim",
+															"correction"
+														],
+														"additionalProperties": false
 													}
 												]
 											},
@@ -4473,13 +4584,100 @@
 						"additionalProperties": false
 					}
 				]
+			},
+			"corrected": {
+				"anyOf": [
+					{
+						"type": "object",
+						"properties": {
+							"correction": {
+								"anyOf": [
+									{
+										"type": "object",
+										"properties": {
+											"assertion": {
+												"type": "string",
+												"minLength": 1
+											},
+											"assertedBy": {
+												"type": "string",
+												"minLength": 1
+											},
+											"mode": {
+												"type": "string",
+												"enum": [
+													"automatic",
+													"manual",
+													"semiAuto",
+													"undisclosed",
+													"unknownMode"
+												]
+											},
+											"outcome": {
+												"type": "string",
+												"const": "failed"
+											},
+											"info": {
+												"type": "string"
+											},
+											"generatedAtTime": {
+												"type": "string",
+												"minLength": 1
+											},
+											"accessLevel": {
+												"type": "string",
+												"enum": [
+													"private",
+													"public",
+													"opened"
+												]
+											}
+										},
+										"required": [
+											"assertion",
+											"assertedBy",
+											"mode",
+											"outcome",
+											"generatedAtTime",
+											"accessLevel"
+										],
+										"additionalProperties": false
+									},
+									{
+										"type": "null"
+									}
+								]
+							}
+						},
+						"required": [
+							"correction"
+						],
+						"additionalProperties": false
+					},
+					{
+						"type": "object",
+						"properties": {
+							"unread": {
+								"type": "string",
+								"enum": [
+									"held-copy"
+								]
+							}
+						},
+						"required": [
+							"unread"
+						],
+						"additionalProperties": false
+					}
+				]
 			}
 		},
 		"required": [
 			"vertex",
 			"edges",
 			"incomingCount",
-			"stale"
+			"stale",
+			"corrected"
 		]
 	}
 }

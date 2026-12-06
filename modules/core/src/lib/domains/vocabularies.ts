@@ -101,6 +101,9 @@ export const PREDICATE_NAMESPACE = "urn:haibun:predicate:";
 export const COMPARISON_NAMESPACE = "urn:haibun:comparison:";
 /** The namespace of a waypoint as an EARL test case, by its outcome, which every config that reaches the waypoint names alike. */
 export const WAYPOINT_NAMESPACE = "urn:haibun:waypoint:";
+/** The namespace of a claim as an EARL test case, by its type and the digest of the values of its claim key, which every record that
+ *  states the same claim names alike. */
+export const CLAIM_NAMESPACE = "urn:haibun:claim:";
 /** The terms of a proof's N3 export that EARL doesn't name: a part's binding, the node whose variable or arguments it binds, and an
  *  argument's name. */
 export const PROOF_TERMS = { binding: `${PROOF_NAMESPACE}binding`, node: `${PROOF_NAMESPACE}node`, argument: `${PROOF_NAMESPACE}argument` } as const;

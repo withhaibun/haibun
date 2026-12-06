@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { EARL_MODE, EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
+import { EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
 import { axeAssertions } from "./axe-earl.js";
 import { axeResults, axeRule } from "./axe-results.test-fake.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
@@ -21,7 +21,7 @@ describe("axeAssertions", () => {
 	it("states the assertor at its version, the page as the subject, and the step that made them", () => {
 		expect(earl.assertor).toEqual({ id: "https://github.com/dequelabs/axe-core/releases/tag/v4.13.0", name: "axe-core 4.13.0" });
 		expect(earl.subject).toEqual({ id: results.url, url: results.url });
-		expect([earl.mode, earl.step]).toEqual([EARL_MODE.automatic, STEP]);
+		expect(earl.step).toBe(STEP);
 	});
 	it("states each rule's outcome as EARL defines it, a rule that needs review as one it can't determine, and doesn't record a rule that doesn't apply", () => {
 		expect(earl.results.map(({ test, result }) => [test.name, result.outcome])).toEqual([

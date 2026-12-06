@@ -18,6 +18,7 @@ import { esc } from "@haibun/core/lib/domains/document-content.js";
 import type { IEventLogger, IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import type { TClock } from "@haibun/core/lib/actuality/ports.js";
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
+import { ACTION_BEGIN, RPC_ROUTE } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { describePortOccupant, PROBE_TIMEOUT_MS } from "@haibun/core/lib/adapters/port-occupant.js";
 import { ENDPOINT_CLASS } from "@haibun/core/lib/domains/resources.js";
 import { COMPONENTS_PATH, isUnderComponents } from "@haibun/core/lib/domains/authority-types.js";
@@ -51,6 +52,8 @@ export class ServerHono implements IWebServer {
 	readonly allowedWithoutDelegation: readonly string[];
 	readonly origins: readonly string[];
 	readonly originalUrlSecret: string | undefined;
+	/** When the server last served a request from outside, or null before it serves one. */
+	#lastRequestAt: string | null = null;
 
 	constructor(
 		private readonly eventLogger: IEventLogger,
@@ -86,8 +89,18 @@ export class ServerHono implements IWebServer {
 			const maxSize = bodyLimitOf(c.req.header(PRESENTED_AUTHORITY_HEADER) !== undefined);
 			return bodyLimit({ maxSize, onError: (refused) => refused.text(`A request's body holds at most ${maxSize} bytes, and this one holds more.`, TOO_LARGE) })(c, next);
 		});
+		// The server states when it last served a request from outside. A supervisor reads the handshake to read that time, so the
+		// handshake isn't such a request.
+		this._app.use("*", async (c, next) => {
+			await next();
+			if (!new URL(c.req.url).pathname.endsWith(`${RPC_ROUTE}${ACTION_BEGIN}`)) this.#lastRequestAt = recordTime({ clock: this.clock });
+		});
 		const [first, ...others] = this.serving.admitted;
 		if (first) this._app.use("*", basicAuth(first, ...others));
+	}
+
+	get lastRequestAt(): string | null {
+		return this.#lastRequestAt;
 	}
 
 	get app(): Hono {

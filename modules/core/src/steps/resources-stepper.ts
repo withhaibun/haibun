@@ -15,7 +15,7 @@ import { CountedFields, counted, MAX_PAGE_ROWS } from "../lib/domains/hypermedia
 import * as z from "zod";
 import { AStepper, IHasCycles, IStepperCycles, type TBeforeStep, declareSteps } from "../lib/steps/domains/stepper.js";
 import { actionNotOK, actionOKWithProducts } from "../lib/domains/util.js";
-import { requirePrincipal } from "../lib/pipelines/principal.js";
+import { requirePrincipal, writingPrincipal } from "../lib/pipelines/principal.js";
 import {
 	NOTE_LABEL,
 	TAGGING_LABEL,
@@ -68,7 +68,10 @@ import { logMessageDomainDefinition } from "../lib/domains/log-message.js";
 import { runArtifactDomainDefinition } from "../lib/domains/run-artifact.js";
 import { statementsWith, type TStatementRow } from "../lib/steps/pipelines/statements.js";
 import { referenceTo } from "../lib/records/domains/unit.js";
-import { recordChange } from "../lib/steps/domains/contract.js";
+import { recordChange, UNITS_GIVEN } from "../lib/steps/domains/contract.js";
+import type { TActionResult } from "../lib/domains/protocol.js";
+import { DOMAIN_INDIVIDUAL_ADDRESS, type TIndividualAddress } from "../lib/domains/typed-links.js";
+import { recallClaim } from "../lib/records/pipelines/earl-assertions.js";
 import { declareDomain } from "../lib/domains/declared-at.js";
 
 /** The records each note and annotate step writes beyond its products: the note, the anchor of each passage it states,
@@ -200,6 +203,17 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 		return actionOKWithProducts({ ...written, contextRoot });
 	}
 
+	/** Recalls the claim `record` states for `reason` (`recallClaim`), dated by the world's clock, and returns the correction it wrote or
+	 *  the claim it removed. */
+	private async recalled(record: TIndividualAddress, reason: string): Promise<TActionResult> {
+		const world = this.getWorld();
+		const step = stepRecordWriting(actualityFeatureOf(world.tag), "A correction");
+		const claim = { label: record.persistedAs, id: record.id };
+		const ports = { store: world.shared.getStore(), domains: world.domains };
+		const recalled = await recallClaim(ports, writingPrincipal(world), { claim, reason, at: recordTime(world), step });
+		return actionOKWithProducts({ persistedAs: recalled.label, id: recalled.id });
+	}
+
 	steps = declareSteps({
 		checkCitations: {
 			// Re-anchors every stored anchored passage against the current text of its source. A quote that doesn't match the
@@ -302,6 +316,16 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 				"Writes an annotation from the note value, which states the anchored passage and either the body, the period and the cross-referenced passages, or a concept that tags the passage, at the record's level, in one value. It returns the note's or the tagging's id, the anchor's specific resource, the linked passages, and the record's conversation root.",
 			contract: { products: DOMAIN_ANNOTATION_CREATED, changes: ANNOTATION_CHANGES },
 			action: async ({ data }) => this.runAnnotate(data),
+		},
+		recallClaim: {
+			// X-DECISION: the step returns the correction it wrote, or the claim it removed, by its address, so a reader reads which by its type.
+			gwta: `recall {record: ${DOMAIN_INDIVIDUAL_ADDRESS}} because {reason: ${DOMAIN_TEXT}}`,
+			description:
+				"Recalls the claim the record states, for the reason. A claim the caller made is removed, which writes no correction. Another's claim is kept with its invalidatedAtTime, and the correction is written beside it: a failed EARL assertion of the claim's test case, made by the caller, at the claim's level, which a later proof, turn and view read. Returns the correction, or the removed claim. Refuses a record the caller doesn't read, and one whose type doesn't declare a claim.",
+			// X-DECISION: the step writes the invalidatedAtTime of the claim its argument names, of any type that declares a claim, so its
+			// contract lists the types of the units it gives the store; the correction's EARL records record what actuality did.
+			contract: { products: DOMAIN_INDIVIDUAL_ADDRESS, changes: [UNITS_GIVEN] },
+			action: ({ record, reason }) => this.recalled(record, reason),
 		},
 		annotations: {
 			readsAt: Access.public,

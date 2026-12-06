@@ -64,6 +64,8 @@ export const taggingDomainDefinition: TDomainDefinition = declareDomain({
 		accessLevel: ACCESS_BROADEST_FIRST,
 		// One tagging for each tagger, record and concept.
 		keys: [{ address: [LinkRelations.TARGET.rel, LinkRelations.HAS_BODY.rel, LinkRelations.ATTRIBUTED_TO.rel] }],
+		// The claim a tagging states is its record and concept, whoever tagged it, so a correction of one tagger's tagging names every tagging of them.
+		claim: { key: [LinkRelations.TARGET.rel, LinkRelations.HAS_BODY.rel] },
 		properties: {
 			id: LinkRelations.IDENTIFIER.rel,
 			motivatedBy: LinkRelations.MOTIVATED_BY.rel,

@@ -11,11 +11,11 @@
 import { Access, ACCESS_BROADEST_FIRST, AccessQuery, statedLevel, type AccessLevel } from "../../domains/access-levels.js";
 import { VERDICT } from "../../domains/protocol.js";
 import type { TWaypointVerdict } from "../../actuality/pipelines/prove-waypoint.js";
-import { waypointAssertions } from "../../domains/earl.js";
+import { EARL_LABEL, waypointAssertions, waypointTestCase } from "../../domains/earl.js";
 import { NOTE_LABEL, SEQ_PATH_LABEL } from "../../domains/resources.js";
 import { NoteSchema } from "../../domains/note-domain.js";
-import { waypointTestCaseLevel, writeEarlAssertions } from "./earl-assertions.js";
-import { writtenLevel } from "../../domains/capability-context.js";
+import { sharedTestCaseLevel, writeEarlAssertions } from "./earl-assertions.js";
+import { runAsInstance, runWritingAt, writtenLevel } from "../../domains/capability-context.js";
 import type { TStatedStatement } from "../../steps/domains/statement-value.js";
 import type { TRegisteredDomain } from "../../domains/domain-definition.js";
 import { writeKeysOf } from "../../actuality/derivations/store-keys.js";
@@ -277,7 +277,8 @@ const usedRecords = (readKeys: readonly string[]) =>
 // X-DECISION: a standing query whose name is a waypoint's outcome, as a waypoint registered as a standing query is, asserts the EARL test
 // case of that waypoint on each evaluation; a standing query `watch` names otherwise asserts nothing, since its name states no test case.
 // The assertion is written at the standing query's level and holds what its evaluation read (`prov:used`); the test case is written at
-// the level `waypointTestCaseLevel` states.
+// the level `sharedTestCaseLevel` states. The engine writes it as the instance acting as itself, since its declared assertor states it,
+// within the reader's call at the query's level that bounds the evaluation's reads.
 /** Attempts `query`: evaluates its statement within the call in force, writes the evaluation's EARL assertion of the verdict against the
  *  test case of the waypoint the query's name states, where it names one, with the records the statement read as the assertion's
  *  `prov:used`, and states the verdict, the keys its steps read and the record of the step that evaluated it. The queue states when the
@@ -288,12 +289,10 @@ export async function attemptStandingQuery(ports: TStalenessPorts, query: TStand
 	if (evaluation.waypoint) {
 		const info = evaluation.verdict === VERDICT.proved ? query.statement.line : evaluation.cause;
 		const subject = { id: curieOf({ label: STANDING_QUERY_LABEL, id: query.id }) };
-		const testCaseLevel = await waypointTestCaseLevel(ports.store, query.name, query.accessLevel);
-		await writeEarlAssertions(
-			ports.store,
-			waypointAssertions(STANDING_QUERY_ASSERTOR, subject, { step, outcome: query.name, verdict, info, used: usedRecords(readKeys), testCaseLevel }),
-			ports.now().toISOString(),
-		);
+		const testCaseLevel = await sharedTestCaseLevel(ports.store, { label: EARL_LABEL.testCase, id: waypointTestCase(query.name).id }, query.accessLevel);
+		const asserted = waypointAssertions(STANDING_QUERY_ASSERTOR, subject, { step, outcome: query.name, verdict, info, used: usedRecords(readKeys), testCaseLevel });
+		// The engine's assertion is the instance's own, made by its declared assertor (Slice 5 decision 1), written at the query's level.
+		await runAsInstance(() => runWritingAt(query.accessLevel, () => writeEarlAssertions(ports.store, asserted, ports.now().toISOString())));
 	}
 	return { completed: true, fields: { verdict, readKeys: [...readKeys], [STANDING_QUERY_EDGE.evaluatedBy]: referenceTo(SEQ_PATH_LABEL, step) } };
 }

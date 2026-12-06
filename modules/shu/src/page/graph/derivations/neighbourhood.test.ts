@@ -14,6 +14,7 @@ describe("a record's neighbourhood", () => {
 			],
 			incomingCount: { total: 1, saturated: false },
 			stale: { invalidation: null },
+			corrected: { correction: null },
 		};
 		const incoming = {
 			edges: [{ type: "about", direction: "in" as const, target: { "@type": "Note", id: "n1", body: "aside", accessLevel: Access.private } }],
@@ -41,6 +42,7 @@ describe("a record's neighbourhood", () => {
 			edges: [{ type: "sender", direction: "out" as const, target: { id: "p1" } }],
 			incomingCount: { total: 0, saturated: false },
 			stale: { invalidation: null },
+			corrected: { correction: null },
 		};
 		expect(neighbourhoodOf("Email", "e1", individual, { edges: [], total: 0, saturated: false }, idOf, 7).quads).toEqual([]);
 	});

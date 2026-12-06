@@ -72,6 +72,8 @@ export const RefusalCauseSchema = z.discriminatedUnion("cause", [
 	/** Records reach one another through a relation whose reading requires an order, such as a task's prerequisites: the relation and
 	 *  the records of the cycle in the order the read states them. */
 	z.object({ cause: z.literal(REFUSAL_CAUSE.cycle), rel: z.string().min(1), records: z.array(IndividualAddressSchema).min(1) }).strict(),
+	/** An automatic writer states a claim a person corrected at the claim's level or a broader one: the claim and the correction. */
+	z.object({ cause: z.literal(REFUSAL_CAUSE.corrected), claim: IndividualAddressSchema, correction: IndividualAddressSchema }).strict(),
 ]);
 export type TRefusalCause = z.infer<typeof RefusalCauseSchema>;
 
@@ -113,5 +115,7 @@ export function causeSaid(refused: TRefusalCause): string {
 			return "the call doesn't prove a key that holds this instance's delegation";
 		case REFUSAL_CAUSE.cycle:
 			return `${refused.records.map(addressSaid).join(", ")} reach one another through ${refused.rel}`;
+		case REFUSAL_CAUSE.corrected:
+			return `a person corrected ${addressSaid(refused.claim)} in ${addressSaid(refused.correction)}, so an automatic writer doesn't state it again`;
 	}
 }

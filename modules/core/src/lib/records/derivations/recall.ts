@@ -10,7 +10,10 @@
 import { PRINCIPAL_LABEL } from "../../domains/record-labels.js";
 import type { TEdgeDeclaration } from "./edge-declarations.js";
 import type { TActingFor } from "../../domains/authority-types.js";
-import { NODE_KEY, referencedIds, referenceTo, WRITE_VERB, type TNode, type TRecordName, type TWriteVerb } from "../domains/unit.js";
+import { curieOf, NODE_KEY, referencedIds, referencedNames, referenceTo, WRITE_VERB, type TNode, type TRecordName, type TWriteVerb } from "../domains/unit.js";
+import { EARL_ASSERTION_EDGE, EARL_LABEL, EARL_MODE } from "../../domains/earl.js";
+import { REFUSAL_CAUSE } from "../../domains/refusal.js";
+import { CausedRefusal, PROVE_KEY, REMEDY } from "../../transport/domains/rpc-wire.js";
 
 /** States why `acting` may not remove `name`, which `attributed` made; undefined where it may. A record without an attribution is
  *  removed as any record is. */
@@ -104,4 +107,70 @@ export function unattributedRefusal(name: TRecordName, edges: TAttributingEdges 
 	const missing = attributingOf(edges).filter(([rel, { ranges }]) => reachesPrincipal(ranges) && !written.includes(rel));
 	if (missing.length === 0) return undefined;
 	return `${name.label} "${name.id}" names whoever made it through ${missing.map(([rel]) => rel).join(", ")}, which this write of a new record leaves out. Leave its id out, and the store states its maker`;
+}
+
+/** The mode of an EARL assertion (earl:TestMode). */
+type TEarlMode = (typeof EARL_MODE)[keyof typeof EARL_MODE];
+
+/** How a call attributes an EARL assertion it writes: the instance acting as itself asserts automatically and names its declared assertor,
+ *  or the principal it acts as where the write leaves the assertor out; a delegated call names the key its caller proved, and asserts
+ *  automatically where the call is attributed to an agent, such as a model, and manually for a person. */
+export type TAssertionAttribution =
+	| { readonly asItself: true; readonly mode: typeof EARL_MODE.automatic; readonly principal: string | undefined }
+	| { readonly asItself: false; readonly mode: TEarlMode; readonly principal: string };
+
+/** Returns how `writer`, in a call attributed to `agent` where one is stated, attributes an EARL assertion (Slice 5 decision 1). Refuses
+ *  a caller that didn't prove a key with the cause `unproven`, since an assertion names whoever made it. */
+export function assertionAttribution(writer: TWriter, agent: string | undefined): TAssertionAttribution {
+	if (writer.asItself) return { asItself: true, mode: EARL_MODE.automatic, principal: writer.principal };
+	if (writer.principal === undefined)
+		throw new CausedRefusal({ cause: REFUSAL_CAUSE.unproven }, PROVE_KEY, "an Assertion names whoever made it, and this call doesn't prove a key. Sign the call");
+	return { asItself: false, mode: agent === undefined ? EARL_MODE.manual : EARL_MODE.automatic, principal: writer.principal };
+}
+
+/** The refusal of an EARL assertion whose field `field` states `stated`, where the call attributes it `expected`. */
+const assertionMismatch = (field: string, expected: string, stated: string): CausedRefusal =>
+	new CausedRefusal(
+		{ cause: REFUSAL_CAUSE.mismatch, field, expected, stated },
+		{ do: REMEDY.edit, field },
+		`an Assertion states its ${field} as ${stated}, and the call attributes it ${expected}. Leave ${field} out, and the store states it`,
+	);
+
+/**
+ * Returns `node`, an EARL assertion a write states, with its `assertedBy` and its `mode` as the call attributes them (Slice 5 decision 1):
+ * each the node leaves out is stated, and one the node states otherwise is refused with the cause `mismatch`. The instance acting as
+ * itself names its declared assertor, such as `urn:haibun:reasoner`, and states `automatic` alone. A delegated call names the principal
+ * its caller proved, and its mode is `automatic` where the call is attributed to an agent and `manual` otherwise. A caller that didn't
+ * prove a key is refused with the cause `unproven`, and the instance acting as itself without a principal states its assertor. An update
+ * changes neither where it leaves them out, so it doesn't change a held assertion's maker or mode.
+ */
+export function attributedAssertion(node: TNode, verb: TWriteVerb, writer: TWriter, agent: string | undefined): TNode {
+	const attribution = assertionAttribution(writer, agent);
+	const { mode, principal } = attribution;
+	const statedMode = node.mode;
+	if (statedMode !== undefined && statedMode !== mode) throw assertionMismatch("mode", mode, String(statedMode));
+	const statedBy = referencedNames(node[EARL_ASSERTION_EDGE.assertedBy]);
+	const byPrincipal = principal === undefined ? undefined : { label: PRINCIPAL_LABEL, id: principal };
+	const updates = verb === WRITE_VERB.update;
+	if (statedBy.length === 0 && byPrincipal === undefined && !updates)
+		throw new CausedRefusal(
+			{ cause: REFUSAL_CAUSE.invalid, field: EARL_ASSERTION_EDGE.assertedBy, issue: "the instance acting as itself doesn't hold a principal, so it names its assertor" },
+			{ do: REMEDY.edit, field: EARL_ASSERTION_EDGE.assertedBy },
+		);
+	if (!attribution.asItself && byPrincipal !== undefined && statedBy.length > 0) {
+		const expected = curieOf(byPrincipal);
+		const stated = statedBy.map(curieOf);
+		if (stated.length !== 1 || stated[0] !== expected) throw assertionMismatch(EARL_ASSERTION_EDGE.assertedBy, expected, stated.join(", "));
+	}
+	if (updates) return node;
+	const by = statedBy.length > 0 || byPrincipal === undefined ? {} : { [EARL_ASSERTION_EDGE.assertedBy]: referenceTo(byPrincipal.label, byPrincipal.id) };
+	return { ...node, mode, ...by };
+}
+
+/** Returns `node` as a store with levels writes it for `writer`, in a call attributed to `agent` where one is stated: an EARL assertion
+ *  with its maker and its mode (`attributedAssertion`), and each edge its type declares `recallBy` naming its maker (`attributedNode`).
+ *  Every store applies it, so each attributes a write alike. */
+export function attributedWrite(node: TNode, verb: TWriteVerb, declaration: TAttributingDeclaration | undefined, writer: TWriter, agent: string | undefined): TNode {
+	const asserted = node[NODE_KEY.type] === EARL_LABEL.assertion ? attributedAssertion(node, verb, writer, agent) : node;
+	return attributedNode(asserted, verb, declaration, writer);
 }

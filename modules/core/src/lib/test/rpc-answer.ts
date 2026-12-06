@@ -15,6 +15,7 @@ export const hostHandshake = (hostId: number, site: string): THandshake & { seqP
 	site,
 	actualityId: HOST_ACTUALITY,
 	serving: true,
+	lastRequestAt: null,
 });
 
 /** The actuality id that a stand-in host's handshake reports. */

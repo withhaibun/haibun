@@ -6,7 +6,7 @@ import { itemAt } from "./item-at.js";
 import { ACCESS_BROADEST_FIRST, type AccessLevel } from "./access-levels.js";
 import { HAIBUN_PREFIX } from "./resource-identity.js";
 import { HAS_BODY_EDGE, OWNED_BODY } from "./record-labels.js";
-import { REL_CONTEXT, type TRel } from "./link-relations.js";
+import { LinkRelations, REL_CONTEXT, type TRel } from "./link-relations.js";
 import type { TIncomingTally, TIndexView, TOfferedCall } from "./index-view.js";
 import type { TRegisteredDomain } from "./domain-definition.js";
 
@@ -49,6 +49,21 @@ export const contentFieldsOf = (properties: Readonly<Record<string, TPropertyDef
 	Object.entries(properties).flatMap(([field, def]) =>
 		isContentPropertyDef(def) ? [{ field, mediaType: def.mediaType, ...(def.kind === undefined ? {} : { kind: def.kind }) }] : [],
 	);
+
+/** Returns why a type's claim declaration doesn't hold, or undefined where it holds or the type doesn't declare a claim: its key names
+ *  one or more of the type's fields and edges, the type declares `invalidatedAtTime`, and an edge declared `recallBy` names its maker. */
+export function claimDeclarationError({ persistedAs, claim, properties, edges }: Pick<THypermediaTopology, "persistedAs" | "claim" | "properties" | "edges">): string | undefined {
+	if (claim === undefined) return undefined;
+	const declared = { ...properties, ...edges };
+	const unnamed = claim.key.filter((field) => declared[field] === undefined);
+	if (claim.key.length === 0 || unnamed.length > 0)
+		return `${persistedAs} declares a claim whose key names ${unnamed.length === 0 ? "no field" : unnamed.join(", ")}, and a claim's key names one or more of its fields and edges`;
+	if (properties[LinkRelations.INVALIDATED_AT_TIME.rel] === undefined)
+		return `${persistedAs} declares a claim, and doesn't declare ${LinkRelations.INVALIDATED_AT_TIME.rel}, which a recall of the claim states`;
+	if (!Object.values(edges === undefined ? {} : edges).some(({ recallBy }) => recallBy === true))
+		return `${persistedAs} declares a claim, and doesn't declare an edge with recallBy, which names the claim's maker`;
+	return undefined;
+}
 
 /** Returns the edges a topology declares. A type with a content property owns the Bodies a write partitions its content into,
  *  through `hasBody`, where its topology doesn't declare that edge. */
@@ -191,6 +206,11 @@ export type THypermediaTopology = {
 	 *  whose fields the record states, and refuses a write that states another id. Absent means a record's id is the value its id
 	 *  field states, as a source outside the store names it. */
 	keys?: readonly TRecordKey[];
+	/** The fields and edges that state the claim a record makes, apart from its maker and its source, such as a tagging's target and
+	 *  concept. A type that declares it declares `invalidatedAtTime` and an edge declared `recallBy`. A correction names the claim's
+	 *  EARL test case (`claimTestCase`), whose id is the type and a digest of the key's values, so the same statement from another
+	 *  source names the same test case. */
+	claim?: { readonly key: readonly string[] };
 	properties: Record<string, TPropertyDef>;
 	edges?: Record<string, TEdgeDef>;
 	/** Per-property ranges (sh:node / rdfs:range). See TDomainRanges. */

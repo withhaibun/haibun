@@ -22,6 +22,14 @@ import { type TWorld } from "../lib/actuality/domains/world.js";
 import { itemAt } from "../lib/domains/item-at.js";
 import { HYPERMEDIA } from "../lib/domains/protocol.js";
 import { registerDomains } from "../lib/domains/domains.js";
+import { EARL_LABEL, EARL_MODE, earlDomainDefinitions } from "../lib/domains/earl.js";
+import { callerAt, runAsInstance, runInCall } from "../lib/domains/capability-context.js";
+import { EVERY_ACTION } from "../lib/domains/actions.js";
+import { OA_TAGGING } from "../lib/domains/vocabularies.js";
+import { referenceTo } from "../lib/records/domains/unit.js";
+import { recordOf } from "../lib/records/pipelines/record-reads.js";
+import { AccessQuery } from "../lib/domains/access-levels.js";
+import { PRINCIPAL_LABEL } from "../lib/domains/record-labels.js";
 
 describe("ResourcesStepper note (reply-threaded)", () => {
 	let stepper: ResourcesStepper;
@@ -163,6 +171,41 @@ describe("ResourcesStepper typed links in a feature's prose", () => {
 		expect(read.annotations.map(({ type, rel, record }) => ({ type, rel, level: record.accessLevel }))).toEqual([
 			{ type: TAGGING_LABEL, rel: LinkRelations.TARGET.rel, level: Access.public },
 		]);
+	});
+
+	it("recalls the caller's own tagging by removing it, and corrects another's tagging, keeping it with its invalidatedAtTime", async () => {
+		const world = await worldHoldingPassage();
+		const [caller, other] = ["did:site:0", "did:example:other"];
+		setPrincipal(world, caller);
+		// The world declares the stepper's types and the EARL types, as a run does, so its store derives each tagging's id from its key.
+		const stepper = new ResourcesStepper();
+		await stepper.setWorld(world, [stepper]);
+		registerDomains(world, [stepper.cycles.getConcerns?.().domains ?? [], earlDomainDefinitions]);
+		const store = world.shared.getStore();
+		await store.merge({ "@type": CONCEPT_LABEL, id: "craft", prefLabel: "craft", generatedAtTime: new Date(0).toISOString(), accessLevel: Access.public });
+		const tagged = (tagger: string) =>
+			runInCall(callerAt({ held: [EVERY_ACTION], principal: tagger }), () =>
+				store.create({
+					"@type": TAGGING_LABEL,
+					motivatedBy: OA_TAGGING,
+					generatedAtTime: new Date(0).toISOString(),
+					accessLevel: Access.public,
+					[LinkRelations.TARGET.rel]: referenceTo(BODY_LABEL, "practice"),
+					[LinkRelations.HAS_BODY.rel]: referenceTo(CONCEPT_LABEL, "craft"),
+					[LinkRelations.ATTRIBUTED_TO.rel]: referenceTo(PRINCIPAL_LABEL, tagger),
+				}),
+			);
+		const [own, another] = [await tagged(caller), await tagged(other)];
+		const recall = (id: string, seqPath: string) =>
+			runAsInstance(() => inTestStep(seqPath, () => stepper.steps.recallClaim.action({ record: { persistedAs: TAGGING_LABEL, id }, reason: "the passage isn't a craft" })));
+		const [removed, corrected] = [(await recall(own, "0.1")).products, (await recall(another, "0.2")).products];
+		expect(removed).toEqual({ persistedAs: TAGGING_LABEL, id: own });
+		expect(corrected).toMatchObject({ persistedAs: EARL_LABEL.assertion });
+		expect(await recordOf(store, TAGGING_LABEL, own, AccessQuery.all)).toBeUndefined();
+		expect(await recordOf(store, TAGGING_LABEL, another, AccessQuery.all)).toMatchObject({ invalidatedAtTime: expect.any(String) });
+		expect(await recordOf(store, EARL_LABEL.assertion, String(corrected?.id), AccessQuery.all), "the instance acting as itself asserts automatically").toMatchObject({
+			mode: EARL_MODE.automatic,
+		});
 	});
 
 	it("refuses a tag of a passage of a record the store doesn't hold", async () => {

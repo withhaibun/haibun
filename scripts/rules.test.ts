@@ -98,6 +98,9 @@ describeRepositoryRules({
 		runAttributedTo: ["modules/cli/src/test-runner-stepper.ts"],
 		runAsOf: ["modules/core/src/steps/haibun-stepper.ts"],
 		runInTurn: [],
+		// The instance acts as itself: a supervisor writes the records of a run it started, and the staleness engine writes a waypoint's
+		// assertion with the instance's declared assertor (Slice 5 decision 1).
+		runAsInstance: ["modules/cli/src/instance-stepper.ts", "modules/core/src/lib/records/pipelines/staleness.ts"],
 	},
 	// The composition root and the module that holds the environment for every other reader, and a build tool, which runs in a process of
 	// its own that builds core, so it reads the environment its shell gave it (review C19).

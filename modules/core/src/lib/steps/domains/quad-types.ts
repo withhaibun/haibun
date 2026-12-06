@@ -41,6 +41,14 @@ export const SearchConditionSchema = z
 	.strict();
 export type TSearchCondition = z.infer<typeof SearchConditionSchema>;
 
+/** The condition that the field `predicate` holds one of `values`, each stated once. Throws where `values` is empty. */
+export const holdsOneOf = (predicate: string, values: readonly string[]): TSearchCondition => ({
+	predicate,
+	operator: "in",
+	value: itemAt(values, 0),
+	values: [...new Set(values)],
+});
+
 /** How the words of a term combine. `every` reads the records that hold every word of the term, and `any` reads the records
  *  that hold one of its words. A search that narrows a set states `every`, and a question put to a search states `any`. */
 export const TERM_WORDS = { every: "every", any: "any" } as const;
@@ -126,6 +134,9 @@ export const GraphQueryFieldsSchema = z
 		/** When true, each record of the page carries its task states under `TASK_STATES_FIELD`, read in one bounded read of the
 		 *  page's records (`readTaskStates`). A read that doesn't state it reads the records alone. Only the page sets it. */
 		taskStates: uiOnly(z.literal(true).optional()),
+		/** When true, each record of the page carries its held correction under `CORRECTED_FIELD`, read in one bounded read of the page's
+		 *  claims and their assertions (`correctionsOfRecords`). A read that doesn't state it reads the records alone. Only the page sets it. */
+		corrections: uiOnly(z.literal(true).optional()),
 	})
 	.strict();
 

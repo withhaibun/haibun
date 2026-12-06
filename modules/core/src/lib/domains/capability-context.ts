@@ -180,6 +180,7 @@ export const CALL_PRIMITIVES = [
 	"runAttributedTo",
 	"runAsOf",
 	"runInTurn",
+	"runAsInstance",
 ] as const;
 export type TCallPrimitive = (typeof CALL_PRIMITIVES)[number];
 
@@ -475,6 +476,10 @@ export function runReadingAsTheInstance<T>(within: () => Promise<T>): Promise<T>
 /** The agent the step in flight acts for: the one its call is attributed to, such as the model whose turn called the step, or undefined
  *  for a step that isn't attributed to an agent. */
 export const stepAttributedTo = (): string | undefined => inCall()?.step?.attributedTo;
+
+/** The agent `call` is attributed to: the one the call states, else the one the step in flight acts for, such as the model whose turn
+ *  called it, which a step dispatched beneath an attributed step acts for too; undefined for a call that isn't attributed to an agent. */
+export const attributedAgentOf = (call: TCallContext | undefined): string | undefined => (call?.attributedTo === undefined ? call?.step?.attributedTo : call.attributedTo);
 
 /** Runs `within` as the work beneath the call in progress, which holds less than its caller and never more (`nestedOf`). */
 export function runNested<T>(within: () => T): T {

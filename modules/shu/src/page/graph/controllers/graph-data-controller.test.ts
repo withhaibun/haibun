@@ -330,7 +330,7 @@ describe("an individual the page holds a copy of", () => {
 		await pageHolding((method, stated) => {
 			expect(method).toBe(read.method);
 			expect(stated).toEqual(params);
-			return { vertex, edges: [], incomingCount: { total: 0, saturated: false }, stale: { invalidation: null } };
+			return { vertex, edges: [], incomingCount: { total: 0, saturated: false }, stale: { invalidation: null }, corrected: { correction: null } };
 		}, read);
 		expect((await readIndividual("Email", "a", Access.private)).vertex).toEqual(vertex);
 	});

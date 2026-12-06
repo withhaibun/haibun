@@ -92,7 +92,6 @@ describe("a supervised run's assertions", () => {
 		expect(assertions).toEqual({
 			assertor: ACTUALITY_ASSERTOR,
 			subject: SUBJECT,
-			mode: "automatic",
 			step: "17-1.0",
 			results: [{ test: { id: "file:///suite/tests/config.json#/features/a.feature", name: "/features/a" }, result: { outcome: EARL_OUTCOME.untested } }],
 		});

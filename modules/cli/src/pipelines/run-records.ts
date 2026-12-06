@@ -5,9 +5,9 @@
  */
 import { pathToFileURL } from "node:url";
 import * as z from "zod";
-import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
+import { EARL_LABEL, waypointTestCase } from "@haibun/core/lib/domains/earl.js";
 import { EVENT_TYPE, LIFECYCLE_STAGE } from "@haibun/core/lib/domains/protocol.js";
-import { waypointTestCaseLevel, writeEachEarlAssertions } from "@haibun/core/lib/records/pipelines/earl-assertions.js";
+import { sharedTestCaseLevel, writeEachEarlAssertions } from "@haibun/core/lib/records/pipelines/earl-assertions.js";
 import { writtenLevel } from "@haibun/core/lib/domains/capability-context.js";
 import { ACCESS_BROADEST_FIRST } from "@haibun/core/lib/domains/access-levels.js";
 import { parseSeqPath, SEQ_PATH_FIELD, stepRecordOf } from "@haibun/core/lib/seq-path.js";
@@ -53,6 +53,10 @@ export async function writeWaypointAssertions(store: IQuadStore, subject: TRunSu
 	};
 	// An assertion that doesn't state its level is written at its writer's, which `writtenLevel` derives from the levels EARL's types declare.
 	const level = writtenLevel({ type: EARL_LABEL.assertion, levels: ACCESS_BROADEST_FIRST });
-	const asserted = await Promise.all(reached.map(async (one) => waypointAssertions(subject, one, recordOf(one.seqPath), await waypointTestCaseLevel(store, one.outcome, level))));
+	const asserted = await Promise.all(
+		reached.map(async (one) =>
+			waypointAssertions(subject, one, recordOf(one.seqPath), await sharedTestCaseLevel(store, { label: EARL_LABEL.testCase, id: waypointTestCase(one.outcome).id }, level)),
+		),
+	);
 	await writeEachEarlAssertions(store, asserted, at);
 }

@@ -24,11 +24,6 @@ export async function staleOfRecords(ports: TStaleRecordsPorts, records: readonl
 	return records.length === 0 || !declaresType(ports.domains, INVALIDATION_LABEL) ? new Map() : await staleInvalidations(ports, records);
 }
 
-/** `read`, the read of `record`, with its staleness to the call in force. */
-export async function withStale<T extends object>(ports: TStaleRecordsPorts, record: TRecordName, read: T): Promise<T & { stale: TStaleness }> {
-	return { ...read, stale: stalenessRead((await staleOfRecords(ports, [record])).get(curieOf(record))) };
-}
-
 /** `vertices`, a page of records, each with its staleness to the call in force under `STALE_FIELD`. */
 export async function rowsWithStale<V extends Record<string, unknown>>(ports: TStaleRecordsPorts, vertices: readonly V[]): Promise<(V & { [STALE_FIELD]: TStaleness })[]> {
 	const named = vertices.map((vertex) => ({ label: String(vertex[NODE_KEY.type]), id: readIdOf(vertex) }));

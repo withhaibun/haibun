@@ -25,6 +25,9 @@ import { TASK_STATES_FIELD, type TTaskReadRefusal } from "../domains/task-state.
 import { itemAt } from "../../domains/item-at.js";
 import { readTaskStates, type TTaskStatesPorts } from "./task-states.js";
 import { rowsWithStale } from "./stale-reads.js";
+import { correctionsOfRecords } from "./corrections.js";
+import { CORRECTED_FIELD, correctionRead } from "../domains/individual-with-edges.js";
+import { curieOf } from "../domains/unit.js";
 
 /** A store's read of a compiled query: its page, or why the store refuses it. */
 type TRecordRead = (query: TGraphQuery) => Promise<TGraphQueryResult | { refused: string }>;
@@ -74,7 +77,9 @@ export async function compiledRead(world: TWorld, query: TRecordQuery): Promise<
 /** Returns the page of the records `query` states, read through `read`, with where each part of its expression ran, or why it
  *  doesn't read. Each record that an invalidation states stale to the caller carries it under `STALE_FIELD`, read through `ports` over
  *  the page's records. A query that states `taskStates` reads each record's task states through `ports` in one bounded read of the
- *  page's records, and each record carries them under `TASK_STATES_FIELD`, or the page is refused with the read's refusal. */
+ *  page's records, and each record carries them under `TASK_STATES_FIELD`, or the page is refused with the read's refusal. A query that
+ *  states `corrections` reads each record's held correction through `ports` in one bounded read of the page's claims, and each record
+ *  carries it under `CORRECTED_FIELD`. */
 export async function readRecordQuery(
 	world: TWorld,
 	query: TRecordQuery,
@@ -84,13 +89,21 @@ export async function readRecordQuery(
 	const compiled = await compiledRead(world, query);
 	if ("refused" in compiled) return compiled;
 	if ("none" in compiled) return { vertices: [], ...counted(0), ran: compiled.none };
-	const { taskStates, ...stated } = compiled.query;
+	const { taskStates, corrections, ...stated } = compiled.query;
 	const page = await read(stated);
 	if ("refused" in page) return page;
-	const rows = await rowsWithStale(ports, page.vertices);
+	const stale = await rowsWithStale(ports, page.vertices);
+	const rows = corrections === true ? await withCorrections(ports, stale) : stale;
 	const vertices = taskStates === true ? await withTaskStates(ports, rows) : rows;
 	if ("refused" in vertices) return vertices;
 	return { ...page, vertices, ...(compiled.floor ? { saturated: true } : {}), ...(compiled.ran === undefined ? {} : { ran: compiled.ran }) };
+}
+
+/** Returns `vertices`, each with its held correction under `CORRECTED_FIELD`. */
+async function withCorrections(ports: TTaskStatesPorts, vertices: TGraphQueryResult["vertices"]): Promise<TGraphQueryResult["vertices"]> {
+	const named = vertices.map((vertex) => ({ label: String(vertex[NODE_KEY.type]), id: readIdOf(vertex) }));
+	const held = await correctionsOfRecords(ports, named);
+	return vertices.map((vertex, n) => ({ ...vertex, [CORRECTED_FIELD]: correctionRead(held.get(curieOf(itemAt(named, n)))) }));
 }
 
 /** Returns `vertices`, each with its task states under `TASK_STATES_FIELD`, or the refusal of their read. */

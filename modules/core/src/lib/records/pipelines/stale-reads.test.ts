@@ -15,7 +15,8 @@ import { INVALIDATION_DOMAINS, INVALIDATION_LABEL, InvalidationSchema } from "..
 import { QUEUE_ORDER, QUEUE_STATUS_FIELD, QUEUED_STATUS } from "../domains/queue.js";
 import { NODE_KEY } from "../domains/unit.js";
 import { STALE_FIELD, stalenessRead } from "../domains/individual-with-edges.js";
-import { rowsWithStale, withStale, type TStaleRecordsPorts } from "./stale-reads.js";
+import { rowsWithStale, type TStaleRecordsPorts } from "./stale-reads.js";
+import { withReadStates } from "./read-states.js";
 import type { TDomainDefinition } from "../../domains/domain-definition.js";
 import type { TRecordReader } from "./record-reads.js";
 
@@ -69,9 +70,9 @@ async function pagesStale(ids: readonly string[], accessLevel: AccessLevel) {
 describe("the staleness of the records a view shows", () => {
 	it("states a record stale to a reader whose level reads its invalidation, and current to a public reader where the invalidation is private", async () => {
 		const { ports } = await pagesStale(["p1"], Access.private);
-		const privately = await runInCall(readerAt(Access.private), () => withStale(ports, { label: PAGE, id: "p1" }, {}));
+		const privately = await runInCall(readerAt(Access.private), () => withReadStates(ports, { label: PAGE, id: "p1" }, {}));
 		expect(privately.stale).toEqual(stalenessRead(invalidationOf("p1", Access.private)));
-		const publicly = await runInCall(readerAt(Access.public), () => withStale(ports, { label: PAGE, id: "p1" }, {}));
+		const publicly = await runInCall(readerAt(Access.public), () => withReadStates(ports, { label: PAGE, id: "p1" }, {}));
 		expect(publicly.stale, "a private invalidation doesn't reach a public reader").toEqual({ invalidation: null });
 	});
 

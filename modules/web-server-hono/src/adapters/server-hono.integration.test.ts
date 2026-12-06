@@ -19,6 +19,7 @@ import { ActionSchema, readAction } from "@haibun/core/lib/domains/actions.js";
 import { Access, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { callerAt, inCall, inStep, readingAt, runAuthorizedWith, runInCall, runReadingAt } from "@haibun/core/lib/domains/capability-context.js";
 import { pageBound } from "@haibun/core/lib/quad-types.js";
+import { ACTION_BEGIN, RPC_ROUTE } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 
 const mockLogger = eventHubOfTest();
 
@@ -148,6 +149,18 @@ describe("ServerHono", () => {
 
 	it("doesn't serve a route that ends the process, since ending it is a step that takes WebServer:stop", async () => {
 		expect((await server.app.request("/stop", { method: "POST" })).status).toBe(404);
+	});
+
+	it("states when it last served a request from outside, which the handshake a supervisor reads isn't", async () => {
+		const AT = Date.UTC(2026, 11, 6);
+		const timed = new ServerHono(mockLogger, "/tmp", () => store, { ...systemClock, now: () => AT }, OPEN, componentCallOf);
+		timed.addRoute("get", "/test", P, (c) => c.text("ok"));
+		expect(timed.lastRequestAt).toBeNull();
+		await timed.app.request(`${RPC_ROUTE}${ACTION_BEGIN}`, { method: "POST" });
+		expect(timed.lastRequestAt, "the handshake isn't counted").toBeNull();
+		await timed.app.request("/test");
+		expect(timed.lastRequestAt).toBe(new Date(AT).toISOString());
+		await timed.close();
 	});
 
 	describe("clearMounted", () => {

@@ -43,7 +43,7 @@ export const OF_FEATURE_ACTION: TAction = ActionSchema.parse("Actuality:featureS
 /** The RPC protocol version this code implements. Every call states it. The handshake response holds it. An instance
  *  refuses a call at another version. A client refuses a handshake response at another version. A change to the wire
  *  requires a higher version. rpc-wire.test.ts compares the wire's shape with the shape recorded for this version. */
-export const RPC_PROTOCOL = 21;
+export const RPC_PROTOCOL = 22;
 
 /** What every call's envelope holds. */
 export const RpcEnvelopeSchema = z.object({
@@ -92,8 +92,16 @@ export const rpcRequestSchema = (actualityId: z.ZodType<TActualityId>) =>
 type TRpcRequestSchema = ReturnType<typeof rpcRequestSchema>;
 type TRpcRequest = z.infer<TRpcRequestSchema>;
 
-/** The body of a host's handshake response. */
-export const HandshakeSchema = z.object({ protocol: z.literal(RPC_PROTOCOL), hostId: z.number(), site: z.string().min(1), actualityId: ActualityIdSchema, serving: z.boolean() });
+/** The body of a host's handshake response. `lastRequestAt` states when the host's web server last served a request from outside, apart
+ *  from a handshake, or null before it serves one. */
+export const HandshakeSchema = z.object({
+	protocol: z.literal(RPC_PROTOCOL),
+	hostId: z.number(),
+	site: z.string().min(1),
+	actualityId: ActualityIdSchema,
+	serving: z.boolean(),
+	lastRequestAt: z.iso.datetime({ offset: true }).nullable(),
+});
 export type THandshake = z.infer<typeof HandshakeSchema>;
 
 /** The remedy of a call that doesn't prove a key holding this instance's delegation. */

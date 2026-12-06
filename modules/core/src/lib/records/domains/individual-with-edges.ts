@@ -1,6 +1,7 @@
 /**
- * An individual as a view reads it: the record, the edges either way, how many edges point at it, and its staleness: the latest
- * invalidation that states it stale to the reader, null where it reads as current, or why the read didn't read its staleness. A site reading its own store and a page reading
+ * An individual as a view reads it: the record, the edges either way, how many edges point at it, its staleness: the latest
+ * invalidation that states it stale to the reader, null where it reads as current, or why the read didn't read its staleness, and its
+ * held correction, null where none holds, or why the read didn't read it. A site reading its own store and a page reading
  * what it holds return this one shape, and a site's read adds the frame of a Class or Property record, which `FramedIndividualSchema`
  * checks. The module is apart from the axioms' domain, which the refusal terms read, since an invalidation reads the refusal terms.
  */
@@ -9,12 +10,13 @@ import { CountedSchema } from "../../domains/hypermedia.js";
 import { QuadEdgeSchema } from "../../steps/domains/quad-types.js";
 import { InvalidationSchema, type TInvalidation } from "./invalidation.js";
 import { RecordFrameSchema, type TRecordFrame } from "./axioms.js";
+import { HeldCorrectionSchema, type THeldCorrection } from "./correction.js";
 
 /** The key under which a record of a page carries its staleness. A view reads it as a projection key, so it isn't a field of the record. */
 export const STALE_FIELD = "_stale";
 
-/** Why a read doesn't state a record's staleness: it read the page's held copy, which doesn't run the read as the instance that
- *  staleness takes. */
+/** Why a read doesn't state a record's staleness or its held correction: it read the page's held copy, which doesn't run the read as
+ *  the instance that each takes. */
 export const STALENESS_UNREAD = { heldCopy: "held-copy" } as const;
 export type TStalenessUnread = (typeof STALENESS_UNREAD)[keyof typeof STALENESS_UNREAD];
 
@@ -26,13 +28,29 @@ export type TStaleness = z.infer<typeof StalenessSchema>;
 /** The staleness a read states: `invalidation`, or null where the record reads as current. */
 export const stalenessRead = (invalidation: TInvalidation | undefined): TStaleness => ({ invalidation: invalidation ?? null });
 
+// X-DECISION: the design states a record's correction as a plain nullable. A read states it as a union with `unread`, as `StalenessSchema`
+// states a record's staleness, so a page's held copy, which doesn't read corrections, states why it holds none.
+/** A record's held correction as a read states it: the correction, null where none holds or the record's type doesn't declare a claim,
+ *  or why the read didn't read it. */
+export const CorrectionReadSchema = z.union([z.object({ correction: HeldCorrectionSchema.nullable() }).strict(), z.object({ unread: z.enum(STALENESS_UNREAD) }).strict()]);
+export type TCorrectionRead = z.infer<typeof CorrectionReadSchema>;
+
+/** The correction a read states: `correction`, or null where none holds. */
+export const correctionRead = (correction: THeldCorrection | undefined): TCorrectionRead => ({ correction: correction ?? null });
+
+/** The key under which a record of a page whose read states `corrections` carries its held correction. A view reads it as a projection
+ *  key, so it isn't a field of the record. */
+export const CORRECTED_FIELD = "_corrected";
+
 export const IndividualWithEdgesSchema = z.object({
 	vertex: z.record(z.string(), z.unknown()),
 	edges: z.array(QuadEdgeSchema),
 	incomingCount: CountedSchema,
 	stale: StalenessSchema,
+	corrected: CorrectionReadSchema,
 });
 export type TIndividualWithEdges = z.infer<typeof IndividualWithEdgesSchema> & { frame?: TRecordFrame };
 
-/** An individual as a site reads it: the record, the edges either way, how many edges point at it, its staleness, and the frame of a Class or Property record. */
+/** An individual as a site reads it: the record, the edges either way, how many edges point at it, its staleness, its held correction, and
+ *  the frame of a Class or Property record. */
 export const FramedIndividualSchema = IndividualWithEdgesSchema.extend({ frame: RecordFrameSchema.optional() });

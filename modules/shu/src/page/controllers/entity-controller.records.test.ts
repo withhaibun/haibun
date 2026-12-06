@@ -25,6 +25,7 @@ const entity = (subject: string) => ({
 	edges: [],
 	incomingCount: { total: 0, saturated: false },
 	stale: { invalidation: null },
+	corrected: { correction: null },
 });
 /** The id of the body a record links once its edge is written. */
 const BODY_ID = "e1-body";

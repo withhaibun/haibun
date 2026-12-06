@@ -7,7 +7,7 @@ import { writeReschedule, type TRescheduleScope } from "./reschedule.js";
 /** A record's read whose links are `links`. */
 const readWith = (links: Record<string, TCallLink>): TCallOutcome<TIndividualWithEdges> => ({
 	ok: true,
-	value: { vertex: { _links: links }, edges: [], incomingCount: { total: 0, saturated: false }, stale: { invalidation: null } },
+	value: { vertex: { _links: links }, edges: [], incomingCount: { total: 0, saturated: false }, stale: { invalidation: null }, corrected: { correction: null } },
 });
 const EDIT: TCallLink = { method: "AppStepper-writeRecord", params: { label: "Task", id: "t1" } };
 const SHIFTED = { startedAtTime: "2026-01-02", endedAtTime: "2026-01-03" };

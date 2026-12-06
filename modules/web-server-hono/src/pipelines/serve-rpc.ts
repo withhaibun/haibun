@@ -59,7 +59,7 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 		// act under, so this host dispatches each of them at a path it allocates under the action.
 		if (method === ACTION_BEGIN) {
 			const seqPath = allocateSyntheticSeqPath(world);
-			return { seqPath, ...handshakeOf(world, itemAt(seqPath, 0)) };
+			return { seqPath, ...handshakeOf(world, itemAt(seqPath, 0), webserver.lastRequestAt) };
 		}
 
 		const authority = await verifier.authorityOf(request);
@@ -148,9 +148,10 @@ async function refusedReplyTo(world: TWorld, caller: TCaller, question: string):
  * The handshake a session's first call receives. `hostId` is the first part of every seqPath this host allocates, stated
  * so a remote caller doesn't read it from a seqPath. `site` is this instance's site principal, which federation reads to
  * stamp and separate merged reads. `serving` states whether this instance's feature has finished its setup (the SERVING
- * runtime key), so a caller waits for the instance rather than for its port.
+ * runtime key), so a caller waits for the instance rather than for its port. `lastRequestAt` states when the server last served a
+ * request from outside, which a supervisor reads to stop an idle instance.
  */
-function handshakeOf(world: TWorld, hostId: number): THandshake {
+function handshakeOf(world: TWorld, hostId: number, lastRequestAt: string | null): THandshake {
 	const { runtime } = world;
-	return { protocol: RPC_PROTOCOL, hostId, site: activeSitePrincipal(world), actualityId: runtime.actualityId, serving: runtime[SERVING] === true };
+	return { protocol: RPC_PROTOCOL, hostId, site: activeSitePrincipal(world), actualityId: runtime.actualityId, serving: runtime[SERVING] === true, lastRequestAt };
 }

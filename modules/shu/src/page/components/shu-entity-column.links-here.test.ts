@@ -21,7 +21,13 @@ describe("shu-entity-column what links here", () => {
 		if (!customElements.get("shu-spinner")) customElements.define("shu-spinner", class extends HTMLElement {});
 		handle = setupShuTest({
 			dispatch: makeEntityDispatch({
-				entity: () => ({ vertex: { "@id": heldRecordIri("Task", "t1"), title: "a task" }, edges: [], incomingCount: countedTo(CEILING, CEILING), stale: { invalidation: null } }),
+				entity: () => ({
+					vertex: { "@id": heldRecordIri("Task", "t1"), title: "a task" },
+					edges: [],
+					incomingCount: countedTo(CEILING, CEILING),
+					stale: { invalidation: null },
+					corrected: { correction: null },
+				}),
 			}),
 		});
 	});

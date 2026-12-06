@@ -15,7 +15,7 @@ import { edgeRanges, topologyEdges, type THypermediaTopology } from "../../domai
 import { EARL_ASSERTION_EDGE, EARL_LABEL, TestResultSchema, VERDICT_OF_OUTCOME } from "../../domains/earl.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { typeCollectionRemedy, type TIndividualAddress } from "../../domains/typed-links.js";
-import { pageBound, type TGraphQueryFields, type TSearchCondition } from "../../steps/domains/quad-types.js";
+import { holdsOneOf, pageBound, type TGraphQueryFields } from "../../steps/domains/quad-types.js";
 import { itemAt } from "../../domains/item-at.js";
 import { curieOf, referencedNames, type TRecordName } from "../domains/unit.js";
 import { TaskReadSchema, type TTaskEdge, type TTaskReadRefusal, type TTaskRecord, type TTaskStates, type TTaskStatesRead, type TWaypointVerdict } from "../domains/task-state.js";
@@ -38,9 +38,6 @@ type TRead = { readonly address: TIndividualAddress; readonly vertex: Readonly<R
 const keyOf = ({ persistedAs, id }: TIndividualAddress): string => curieOf({ label: persistedAs, id });
 const addressOf = ({ label, id }: TRecordName): TIndividualAddress => ({ persistedAs: label, id });
 const relOfProperty = (def: THypermediaTopology["properties"][string]): string => (typeof def === "string" ? def : def.rel);
-
-/** The condition that a field holds one of `values`. */
-const oneOf = (predicate: string, values: readonly string[]): TSearchCondition => ({ predicate, operator: "in", value: itemAt(values, 0), values: [...new Set(values)] });
 
 /** The edges each persisted type of `domains` declares. */
 const declaredEdges = (domains: TTaskStatesPorts["domains"]): TDeclaredEdge[] =>
@@ -122,7 +119,7 @@ async function reaching(
 	for (const edge of edges.filter(({ rel }) => isSubPropertyOf(rel, ancestor))) {
 		const ids = targets.filter(({ persistedAs }) => edge.ranges.includes(persistedAs)).map(({ id }) => id);
 		if (ids.length === 0) continue;
-		const read = await readBounded(ports, { label: edge.label, filters: [oneOf(edge.key, ids)] });
+		const read = await readBounded(ports, { label: edge.label, filters: [holdsOneOf(edge.key, ids)] });
 		if ("refused" in read) return read;
 		found.push(...edgesThrough(read, [edge], ancestor).filter(({ object }) => held.has(keyOf(object))));
 	}
@@ -139,7 +136,7 @@ const VERDICT_OF_EACH_OUTCOME: ReadonlyMap<string, TWaypointVerdict["verdict"]> 
 async function latestVerdicts(ports: TTaskStatesPorts, waypoints: readonly TIndividualAddress[]): Promise<TWaypointVerdict[] | TTaskReadRefusal> {
 	const ids = waypoints.filter(({ persistedAs }) => persistedAs === EARL_LABEL.testCase).map(({ id }) => id);
 	if (ids.length === 0 || !declaresType(ports.domains, EARL_LABEL.assertion)) return [];
-	const assertions = await readBounded(ports, { label: EARL_LABEL.assertion, filters: [oneOf(EARL_ASSERTION_EDGE.test, ids)] });
+	const assertions = await readBounded(ports, { label: EARL_LABEL.assertion, filters: [holdsOneOf(EARL_ASSERTION_EDGE.test, ids)] });
 	if ("refused" in assertions) return assertions;
 	const latest = new Map<string, { at: string; assertion: string; result: TRecordName }>();
 	for (const { address, vertex } of assertions) {

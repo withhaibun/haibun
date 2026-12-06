@@ -9,8 +9,8 @@ import { mapDefinitionsToDomains } from "../../domains/domains.js";
 import { resolveOrigin } from "../../adapters/source-files.js";
 import { OPEN_TEST_LEVELS, storeOfDomains } from "../../test/declared-types.js";
 import { Access, AccessQuery, LinkRelations, PersistedVertexSchema, type AccessLevel } from "../../domains/resources.js";
-import { readerAt, runInCall, runReadingAsTheInstance } from "../../domains/capability-context.js";
-import { EARL_LABEL, EARL_MODE, EARL_OUTCOME, earlDomainDefinitions, waypointTestCase } from "../../domains/earl.js";
+import { readerAt, runAsInstance, runInCall, runReadingAsTheInstance } from "../../domains/capability-context.js";
+import { EARL_LABEL, EARL_OUTCOME, earlDomainDefinitions, waypointTestCase } from "../../domains/earl.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { RECORDED_STATUS } from "../../domains/protocol.js";
 import { typeCollectionRemedy } from "../../domains/typed-links.js";
@@ -89,7 +89,6 @@ const taskNode = (id: string, actionStatus: TQueuedStatus, edges: Record<string,
 const asserted = (step: string, outcome: (typeof EARL_OUTCOME)[keyof typeof EARL_OUTCOME]) => ({
 	assertor: { id: "urn:test:actuality", name: "the test's actuality" },
 	subject: { id: "urn:test:config" },
-	mode: EARL_MODE.automatic,
 	step,
 	results: [{ test: { id: WAYPOINT, name: "the release is signed" }, result: { outcome } }],
 });
@@ -121,8 +120,8 @@ describe("readTaskStates", () => {
 		await store.merge(taskNode("old", QUEUED_STATUS.potential));
 		await store.merge(taskNode("new", QUEUED_STATUS.potential, { [LinkRelations.REPLACES.rel]: referenceTo(TASK, "old") }));
 		await store.merge(taskNode("signed", QUEUED_STATUS.completed, { [LinkRelations.CONFORMS_TO.rel]: referenceTo(EARL_LABEL.testCase, WAYPOINT) }));
-		await writeEarlAssertions(store, asserted("step 1", EARL_OUTCOME.failed), "2026-12-06T00:00:00.000Z");
-		await writeEarlAssertions(store, asserted("step 2", EARL_OUTCOME.passed), "2026-12-06T00:01:00.000Z");
+		await runAsInstance(() => writeEarlAssertions(store, asserted("step 1", EARL_OUTCOME.failed), "2026-12-06T00:00:00.000Z"));
+		await runAsInstance(() => writeEarlAssertions(store, asserted("step 2", EARL_OUTCOME.passed), "2026-12-06T00:01:00.000Z"));
 		await store.merge(invalidationOf("new"));
 		const read = await readTaskStates(ports, ["waiting", "open", "old", "new", "signed"].map(task));
 		expect(read).toEqual({
@@ -165,7 +164,7 @@ describe("readTaskStates", () => {
 				await store.merge(taskNode(id, QUEUED_STATUS.potential, edges));
 				await store.merge(invalidationOf(id));
 			}
-			await writeEarlAssertions(store, asserted("step 1", EARL_OUTCOME.passed), AT);
+			await runAsInstance(() => writeEarlAssertions(store, asserted("step 1", EARL_OUTCOME.passed), AT));
 			const read = await readTaskStates(ports, ids.map(task));
 			expect(read).toEqual({ tasks: ids.map((id) => ({ ...task(id), states: [TASK_STATE.open, TASK_STATE.unblocked, TASK_STATE.stale, TASK_STATE.verified] })) });
 			return reads.count;
@@ -218,10 +217,10 @@ describe("readTaskStates as a public reader", () => {
 	it("reads a task as stale where the latest assertion of its waypoint is flagged, and current once a later assertion states the verdict again", async () => {
 		const { store, ports } = storeWithPorts();
 		await store.merge(taskNode("signed", QUEUED_STATUS.completed, { [LinkRelations.CONFORMS_TO.rel]: referenceTo(EARL_LABEL.testCase, WAYPOINT) }));
-		const [flagged] = await writeEarlAssertions(store, asserted("step 1", EARL_OUTCOME.passed), "2026-12-06T00:00:00.000Z");
+		const [flagged] = await runAsInstance(() => writeEarlAssertions(store, asserted("step 1", EARL_OUTCOME.passed), "2026-12-06T00:00:00.000Z"));
 		await store.merge({ ...invalidationOf("signed"), id: `invalidation ${flagged}`, invalidatedType: EARL_LABEL.assertion, invalidatedId: flagged });
 		expect(await readTaskStates(ports, [task("signed")])).toEqual({ tasks: [{ ...task("signed"), states: [TASK_STATE.stale, TASK_STATE.verified] }] });
-		await writeEarlAssertions(store, asserted("step 2", EARL_OUTCOME.passed), "2026-12-06T00:01:00.000Z");
+		await runAsInstance(() => writeEarlAssertions(store, asserted("step 2", EARL_OUTCOME.passed), "2026-12-06T00:01:00.000Z"));
 		expect(await readTaskStates(ports, [task("signed")]), "the evaluation after the write").toEqual({ tasks: [{ ...task("signed"), states: [TASK_STATE.verified] }] });
 	});
 

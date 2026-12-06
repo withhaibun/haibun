@@ -3,6 +3,7 @@ import { declareDomain, resolvedOrigin, type TResolveOrigin } from "./declared-a
 import * as z from "zod";
 import {
 	AccessLevelSchema,
+	claimDeclarationError,
 	type AccessLevel,
 	type AccessQueryLevel,
 	DeclaredLevelsSchema,
@@ -281,6 +282,8 @@ export const registerDomains = (world: TWorld, results: TDomainDefinition[][]) =
 				throw new Error(
 					`The type ${topology.persistedAs} persists records, and its topology doesn't state accessLevel as one level or a list of distinct levels. State accessLevel as one of ${AccessLevelSchema.options.join(", ")}, or as a list of two or more of them.`,
 				);
+			const claimError = isPersisted(topology) ? claimDeclarationError(topology) : undefined;
+			if (claimError !== undefined) throw new Error(claimError);
 			const component = definition.ui?.component;
 			if (component !== undefined && !(typeof component === "string" && isCustomElementName(component)))
 				throw new Error(

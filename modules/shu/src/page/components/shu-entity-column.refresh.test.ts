@@ -23,7 +23,13 @@ describe("shu-entity-column live refresh", () => {
 	beforeEach(() => {
 		handle = setupShuTest({
 			dispatch: makeEntityDispatch({
-				entity: () => ({ vertex: { "@id": "t1", title: "before", note: "x" }, edges: [], incomingCount: { total: 0, saturated: false }, stale: { invalidation: null } }),
+				entity: () => ({
+					vertex: { "@id": "t1", title: "before", note: "x" },
+					edges: [],
+					incomingCount: { total: 0, saturated: false },
+					stale: { invalidation: null },
+					corrected: { correction: null },
+				}),
 			}),
 		});
 	});
