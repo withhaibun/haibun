@@ -1,6 +1,6 @@
 // The quads a device holds, read as each subject's access level: one map, built in one pass, whatever the read.
 import { describe, it, expect } from "vitest";
-import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import { LinkRelations, Access } from "@haibun/core/lib/domains/resources.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import { levelsOf, subjectKey } from "./quads.js";
 
@@ -12,6 +12,7 @@ describe("each subject's level", () => {
 			object: n % 4 === 0 ? "public" : `text ${n}`,
 			namedGraph: "Note",
 			timestamp: n,
+			accessLevel: Access.public,
 		}));
 		let read = 0;
 		const counted: Iterable<TQuad> = {
@@ -25,6 +26,6 @@ describe("each subject's level", () => {
 		const levels = levelsOf(counted);
 		expect(read, "each quad is read once").toBe(10_000);
 		expect(levels.size).toBe(2500);
-		expect(levels.get(subjectKey({ subject: "s0", predicate: "", object: "", namedGraph: "Note", timestamp: 0 }))).toBe("public");
+		expect(levels.get(subjectKey({ accessLevel: Access.private, subject: "s0", predicate: "", object: "", namedGraph: "Note", timestamp: 0 }))).toBe("public");
 	});
 });

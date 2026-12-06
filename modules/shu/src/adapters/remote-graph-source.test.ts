@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
+import { Access } from "@haibun/core/lib/domains/resources.js";
 import { hostHandshake, HANDSHAKE_PATH } from "@haibun/core/lib/test/rpc-answer.js";
 import { RemoteGraphSource } from "./remote-graph-source.js";
 import { PEER_CALLS } from "../pipelines/graph-source.js";
@@ -20,8 +21,8 @@ const peerFetch =
 			readRequests.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
 			const body = {
 				quads: [
-					{ subject: "m-1", predicate: "name", object: "One", namedGraph: "Email", timestamp: 1 },
-					{ subject: "m-2", predicate: "name", object: "Two", namedGraph: "Email", timestamp: 2 },
+					{ subject: "m-1", predicate: "name", object: "One", namedGraph: "Email", timestamp: 1, accessLevel: Access.private },
+					{ subject: "m-2", predicate: "name", object: "Two", namedGraph: "Email", timestamp: 2, accessLevel: Access.private },
 				],
 				clusters: [
 					{

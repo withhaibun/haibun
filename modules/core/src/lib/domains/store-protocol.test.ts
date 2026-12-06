@@ -6,6 +6,9 @@ import { itemAt } from "./item-at.js";
 import { GraphQueryResultSchema, pageBound } from "../steps/domains/quad-types.js";
 import { storeDeclaring, TEST_LEVELS } from "../test/declared-types.js";
 import { referenceTo } from "../records/domains/unit.js";
+import { Access, AccessQuery, LinkRelations } from "./resources.js";
+import { REFUSAL_CAUSE, REMEDY } from "./refusal-terms.js";
+import { rejectionOf } from "../test/refusals.js";
 
 describe("store protocol capability classification", () => {
 	it("requires store.write for anything that changes the store and store.read otherwise", () => {
@@ -24,10 +27,12 @@ describe("store protocol capability classification", () => {
 describe("handleStoreCall", () => {
 	it("round-trips an individual and envelopes results so undefined survives JSON", async () => {
 		const store = storeDeclaring({ Widget: {} });
-		const written = await handleStoreCall(store, "store.create", { node: { "@type": "Widget", id: "w-1", name: "One" } });
+		const written = await handleStoreCall(store, "store.create", { node: { "@type": "Widget", id: "w-1", name: "One", accessLevel: Access.private } });
 		expect(written.result, "a write outside a step doesn't list the records it wrote").toEqual({ value: "w-1", written: [], refused: [] });
-		const got = await handleStoreCall(store, "store.readRecords", { query: { label: "Widget", named: ["w-1"], bound: pageBound(1) } });
-		expect(GraphQueryResultSchema.parse(got.result).vertices).toEqual([{ "@id": heldRecordIri("Widget", "w-1"), "@type": "Widget", id: "w-1", name: "One" }]);
+		const got = await handleStoreCall(store, "store.readRecords", { query: { label: "Widget", accessLevel: AccessQuery.all, named: ["w-1"], bound: pageBound(1) } });
+		expect(GraphQueryResultSchema.parse(got.result).vertices).toEqual([
+			{ "@id": heldRecordIri("Widget", "w-1"), "@type": "Widget", id: "w-1", name: "One", accessLevel: Access.private },
+		]);
 		const missing = await handleStoreCall(store, "store.get", { subject: "w-2", predicate: "name", namedGraph: "Widget" });
 		expect(missing).toEqual({ result: undefined });
 	});
@@ -40,7 +45,7 @@ describe("handleStoreCall", () => {
 
 	it("writes a unit's edge, which a read returns with its target's type", async () => {
 		const store = new QuadStore(newStoreChain());
-		await handleStoreCall(store, "store.merge", { node: { "@type": "Widget", "@id": "w-1", isPartOf: referenceTo("Widget", "w-2") } });
+		await handleStoreCall(store, "store.merge", { node: { "@type": "Widget", "@id": "w-1", isPartOf: referenceTo("Widget", "w-2"), accessLevel: Access.private } });
 		const quads = await store.query({ subject: "w-1", predicate: "isPartOf" });
 		expect(quads).toHaveLength(1);
 		expect(itemAt(quads, 0).objectType).toBe("Widget");
@@ -59,9 +64,18 @@ describe("handleStoreCall", () => {
 		expect(await store.get("w-1", "colour", "Widget")).toBeUndefined();
 	});
 
+	it("refuses a graph query and a density query that don't state accessLevel, naming the field, with its edit as the remedy", async () => {
+		const store = storeDeclaring({ Widget: {} });
+		const field = `query.${LinkRelations.ACCESS_LEVEL.rel}`;
+		const unstated = { refused: { cause: REFUSAL_CAUSE.invalid, field, issue: "invalid_value" }, remedy: { do: REMEDY.edit, field } };
+		expect(await rejectionOf(() => handleStoreCall(store, "store.readRecords", { query: { label: "Widget", bound: pageBound(1) } }))).toEqual(unstated);
+		const span = { label: "Widget", timeField: "generatedAtTime", from: "2026-01-01", to: "2026-02-01", buckets: 1, groupBy: "status" };
+		expect(await rejectionOf(() => handleStoreCall(store, "store.density", { query: span }))).toEqual(unstated);
+	});
+
 	it("serves clustered reads with scope passed through", async () => {
 		const store = new QuadStore(newStoreChain());
-		await store.merge({ "@type": "Widget", "@id": "w-1", name: "One" });
+		await store.merge({ "@type": "Widget", "@id": "w-1", name: "One", accessLevel: Access.private });
 		const r = (await handleStoreCall(store, "store.getClusteredQuads", { perTypeLimit: 10, accessLevel: "private", scope: "own" })).result as { clusters: Array<{ type: string }> };
 		expect(r.clusters.map((c) => c.type)).toEqual(["Widget"]);
 	});

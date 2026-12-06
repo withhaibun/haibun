@@ -25,6 +25,7 @@ import type { TSearchCondition } from "../../steps/domains/quad-types.js";
 import { pageBound, SortOrderSchema } from "../../steps/domains/quad-types.js";
 import { QUEUE_ORDER, QUEUE_STATUS_FIELD, QUEUED_STATUS, type TAttemptOutcome, type TAttemptResult, type TQueue, type TQueued, type TQueueTick } from "../domains/queue.js";
 import { NODE_KEY, WRITE_VERB, type TNode, type TReadVersion, type TUnitWrite } from "../domains/unit.js";
+import { AccessQuery } from "../../domains/resources.js";
 
 /** The reads and writes of a queue's store. */
 export type TQueueStore = Pick<IQuadStore, "readRecords" | "versionOf" | "writeMany">;
@@ -141,6 +142,7 @@ async function attemptHeld<T extends TQueued>(
 /** The records of `queue` due at `now` that satisfy its filters, the earliest first, at most the queue's batch. */
 async function dueRecords<T extends TQueued>(store: TQueueStore, queue: TQueue<T>, now: Date): Promise<T[]> {
 	const { vertices } = await store.readRecords({
+		accessLevel: AccessQuery.all,
 		label: queue.label,
 		filters: [UNENDED_FILTER, { predicate: QUEUE_ORDER, operator: "lte", value: now.toISOString() }, ...(queue.filters === undefined ? [] : queue.filters)],
 		sortBy: QUEUE_ORDER,
@@ -181,7 +183,7 @@ const withVersions = <T extends TQueued>(store: TQueueStore, queue: TQueue<T>, r
 /** The records of `queue` that `ids` name, by id. */
 async function recordsNamed<T extends TQueued>(store: TQueueStore, queue: TQueue<T>, ids: readonly string[]): Promise<Map<string, T>> {
 	if (ids.length === 0) return new Map();
-	const { vertices } = await store.readRecords({ label: queue.label, named: [...ids], bound: pageBound(ids.length), skipCount: true });
+	const { vertices } = await store.readRecords({ accessLevel: AccessQuery.all, label: queue.label, named: [...ids], bound: pageBound(ids.length), skipCount: true });
 	return new Map(vertices.map((vertex) => queue.parse(vertex)).map((record) => [record.id, record]));
 }
 
@@ -226,6 +228,7 @@ function partOfField<T extends TQueued>(queue: TQueue<T>): string {
 /** An unended part of the whole `whole` of `queue`, or undefined where each of its parts has ended. */
 async function anUnendedPart<T extends TQueued>(store: TQueueStore, queue: TQueue<T>, whole: string): Promise<T | undefined> {
 	const { vertices } = await store.readRecords({
+		accessLevel: AccessQuery.all,
 		label: queue.label,
 		filters: [{ predicate: partOfField(queue), operator: "eq", value: whole }, UNENDED_FILTER],
 		bound: pageBound(1),

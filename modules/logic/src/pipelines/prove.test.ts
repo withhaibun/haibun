@@ -16,7 +16,7 @@ import { AStepper, READING, type IHasCycles, declareSteps } from "@haibun/core/l
 import { CONTINUE_AFTER_ERROR, RECORDED_STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { readUpTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
-import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { SEQ_PATH_LABEL, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { SEQ_PATH_FIELD } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import { FEATURE_HEADING } from "@haibun/core/lib/domains/feature-headings.js";
 import { DIFFERENT_BUILDS, EFFECT } from "../domains/logic.js";
@@ -67,7 +67,7 @@ describe("a proof that stops on an exception", () => {
 		expect(result.failure?.error.message).toContain(`The proof of \`${LINE}\` tries again a step that doesn't read as until. ${DIFFERENT_BUILDS}`);
 		const ran = result.featureResults?.map(({ ok }) => ok);
 		expect(ran, "the features after it run").toEqual([false, true]);
-		const steps = await readUpTo(result.world.shared.getStore(), { label: SEQ_PATH_LABEL }, MAX_PAGE_ROWS);
+		const steps = await readUpTo(result.world.shared.getStore(), { accessLevel: AccessQuery.all, label: SEQ_PATH_LABEL }, MAX_PAGE_ROWS);
 		const line = steps.find((step) => step[SEQ_PATH_FIELD.stepText] === LINE);
 		expect(line?.[SEQ_PATH_FIELD.actionStatus], "the line's record ends").toBe(RECORDED_STATUS.failed);
 	});
@@ -79,7 +79,7 @@ describe("a debugger's command under a line", () => {
 		const world = worldPrompted(respondingPrompter((at) => (at === 0 ? "passes" : "continue")));
 		const result = await testWithWorld(world, [{ path: "/features/debugged", content: "debug step by step\nnot that fails" }], [Haibun, TestSteps, DebuggerStepper, LogicStepper]);
 		expect(result.ok).toBe(true);
-		const steps = await readUpTo(world.shared.getStore(), { label: SEQ_PATH_LABEL }, MAX_PAGE_ROWS);
+		const steps = await readUpTo(world.shared.getStore(), { accessLevel: AccessQuery.all, label: SEQ_PATH_LABEL }, MAX_PAGE_ROWS);
 		const pathOf = (text: string) => steps.filter((step) => step[SEQ_PATH_FIELD.stepText] === text).map((step) => step.id);
 		const [command, node] = [pathOf("passes"), pathOf("fails")];
 		expect(command, "the debugger's command keeps its record").toHaveLength(1);

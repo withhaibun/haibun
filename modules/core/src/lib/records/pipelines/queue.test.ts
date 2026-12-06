@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
-import { Access, LinkRelations, PersistedVertexSchema } from "../../domains/resources.js";
+import { Access, LinkRelations, PersistedVertexSchema, AccessQuery } from "../../domains/resources.js";
 import { storeOfDomains } from "../../test/declared-types.js";
 import { QUEUE_ORDER, QUEUED_PROPERTIES, QUEUED_REFUSAL_CHECK, QUEUED_SORT_COLUMNS, QUEUED_STATUS, QueuedFields, type TAttemptOutcome, type TQueue } from "../domains/queue.js";
 import { NODE_KEY, type TUnitWrite } from "../domains/unit.js";
@@ -59,13 +59,14 @@ async function storeOfJobs(...ids: string[]) {
 const potentialJob = (id: string, whole?: string) => ({
 	[NODE_KEY.type]: JOB,
 	id,
+	accessLevel: Access.private,
 	host: `host-${id}`,
 	actionStatus: QUEUED_STATUS.potential,
 	attempts: 0,
 	[QUEUE_ORDER]: START.toISOString(),
 	...(whole === undefined ? {} : { partOf: whole }),
 });
-const jobOf = async (store: Awaited<ReturnType<typeof storeOfJobs>>, id: string) => JobSchema.parse(await store.readRecord({ label: JOB, schema: JobSchema }, id));
+const jobOf = async (store: Awaited<ReturnType<typeof storeOfJobs>>, id: string) => JobSchema.parse(await store.readRecord({ label: JOB, schema: JobSchema }, id, AccessQuery.all));
 const answering = (outcome: TAttemptOutcome) => () => Promise.resolve(outcome);
 
 describe("a tick of a queue", () => {
@@ -128,7 +129,7 @@ describe("a tick of a queue", () => {
 	});
 
 	it("refuses a queued record that states the cause of a refusal without its remedy, or the remedy without the cause", () => {
-		const queued = { ...potentialJob("a"), accessLevel: Access.private };
+		const queued = potentialJob("a");
 		const refused: TRefusalCause = { cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.depth, stated: "9", held: "8" };
 		const remedy = individualRemedy({ persistedAs: JOB, id: "a" });
 		expect(JobSchema.safeParse({ ...queued, refused, remedy }).success).toBe(true);
@@ -150,7 +151,7 @@ describe("a tick of a queue", () => {
 		const store = await storeOfJobs("whole");
 		const attempt = async ({ id }: TJob): Promise<TAttemptOutcome> => {
 			if (id !== "whole") return { completed: id !== "whole#2", error: "the part's host refused it", again: false } as TAttemptOutcome;
-			const held = await store.readRecords({ label: JOB, named: ["whole#1"], bound: pageBound(1), skipCount: true });
+			const held = await store.readRecords({ accessLevel: AccessQuery.all, label: JOB, named: ["whole#1"], bound: pageBound(1), skipCount: true });
 			if (held.vertices.length === 0)
 				await store.writeMany([potentialJob("whole#1", "whole"), potentialJob("whole#2", "whole")].map((node) => ({ verb: "create", node }) as const));
 			return { completed: false, awaitsParts: true };

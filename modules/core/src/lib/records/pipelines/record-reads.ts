@@ -16,7 +16,6 @@ import {
 	MAX_REACHING_RECORDS,
 	ReachingEdgeSchema,
 	SortOrderSchema,
-	levelOf,
 	statedQuery,
 	GraphQueryFieldsSchema,
 	VIA_FIELD,
@@ -33,7 +32,7 @@ import {
 	type TReachingWindow,
 } from "../../steps/domains/quad-types.js";
 import { type IQuadStore } from "../../steps/ports.js";
-import { isPersisted, type AccessQueryLevel, type TDomainDefinition, type TDomainMembers } from "../../domains/resources.js";
+import { isPersisted, type AccessQueryLevel, type TDomainDefinition, type TDomainMembers, AccessQuery } from "../../domains/resources.js";
 import { keysetRefusal, ownedEdges, readFromRecords, recordKeyOf, recordsOfQuads, type TReadDeclarations } from "../derivations/read-records.js";
 import type { TRecordName } from "../domains/unit.js";
 import { readIdOf } from "../derivations/record-iri.js";
@@ -122,8 +121,8 @@ function edgesOf<D extends TQuadEdge["direction"]>(vertices: ReadonlyArray<Recor
 }
 
 /** Returns the read of the records one record's edges reach, each with the relations by which it reaches them. */
-const outgoingRead = (label: string, id: string, accessLevel: AccessQueryLevel | undefined): TGraphQuery =>
-	GraphQuerySchema.parse({ referencedBy: { label, id }, bound: pageBound(OUTGOING_EDGE_LIMIT), ...levelOf(accessLevel) });
+const outgoingRead = (label: string, id: string, accessLevel: AccessQueryLevel): TGraphQuery =>
+	GraphQuerySchema.parse({ referencedBy: { label, id }, bound: pageBound(OUTGOING_EDGE_LIMIT), accessLevel });
 
 /** Reads the edges one record holds, each with the record it reaches, in one read. Throws where the record holds more
  *  outgoing edges than `OUTGOING_EDGE_LIMIT`. */
@@ -131,7 +130,7 @@ export async function outgoingEdgesOf(
 	store: TRecordReader,
 	label: string,
 	id: string,
-	accessLevel?: AccessQueryLevel,
+	accessLevel: AccessQueryLevel,
 ): Promise<Array<TQuadEdge & { direction: typeof EDGE_DIRECTION.out }>> {
 	const read = await store.readRecords(outgoingRead(label, id, accessLevel));
 	if (read.total > read.vertices.length) throw new Error(`${label}(${id}) holds ${statedTotal(read)} outgoing edges, past the ${OUTGOING_EDGE_LIMIT} limit of outgoingEdgesOf`);
@@ -139,21 +138,21 @@ export async function outgoingEdgesOf(
 }
 
 /** Returns the read of one record by its type and id, with the records it owns embedded where `owned` holds. */
-const namedRead = (label: string, id: string, accessLevel: AccessQueryLevel | undefined, owned: boolean): TGraphQuery =>
-	GraphQuerySchema.parse({ label, named: [id], bound: pageBound(1), skipCount: true, ...(owned ? { owned } : {}), ...levelOf(accessLevel) });
+const namedRead = (label: string, id: string, accessLevel: AccessQueryLevel, owned: boolean): TGraphQuery =>
+	GraphQuerySchema.parse({ label, named: [id], bound: pageBound(1), skipCount: true, ...(owned ? { owned } : {}), accessLevel });
 
 /** Reads one record by its type and id. Returns undefined where the store doesn't hold the record at the level. */
-export async function recordOf(store: TRecordReader, label: string, id: string, accessLevel?: AccessQueryLevel): Promise<Record<string, unknown> | undefined> {
+export async function recordOf(store: TRecordReader, label: string, id: string, accessLevel: AccessQueryLevel): Promise<Record<string, unknown> | undefined> {
 	return (await store.readRecords(namedRead(label, id, accessLevel, false))).vertices[0];
 }
 
 /** Reads the record `id` names through `type`, throwing `missing` when the store doesn't hold it. */
 export async function requireRecord<S extends z.ZodType>(
-	store: { readRecord(type: TRecordType<NoInfer<S>>, id: string, accessLevel?: AccessQueryLevel): Promise<z.output<NoInfer<S>> | undefined> },
+	store: { readRecord(type: TRecordType<NoInfer<S>>, id: string, accessLevel: AccessQueryLevel): Promise<z.output<NoInfer<S>> | undefined> },
 	type: TRecordType<S>,
 	id: string,
 	missing: string,
-	accessLevel?: AccessQueryLevel,
+	accessLevel: AccessQueryLevel,
 ): Promise<z.output<S>> {
 	const record = await store.readRecord(type, id, accessLevel);
 	if (record === undefined) throw new Error(missing);
@@ -162,7 +161,7 @@ export async function requireRecord<S extends z.ZodType>(
 
 /** Reads one unit in one read: the record its type and id name, with each record it owns embedded under the edge that owns it,
  *  transitively, a Body with its text. Returns undefined where the store doesn't hold the record at the level. */
-export async function unitOf(store: TRecordReader, label: string, id: string, accessLevel?: AccessQueryLevel): Promise<Record<string, unknown> | undefined> {
+export async function unitOf(store: TRecordReader, label: string, id: string, accessLevel: AccessQueryLevel): Promise<Record<string, unknown> | undefined> {
 	return (await store.readRecords(namedRead(label, id, accessLevel, true))).vertices[0];
 }
 
@@ -172,12 +171,11 @@ export async function unitOf(store: TRecordReader, label: string, id: string, ac
  * level. The outgoing edges state their count, so a record with more than `OUTGOING_EDGE_LIMIT` edges states a total past them.
  * A view renders a record's text from the bodies its unit embeds.
  */
-export async function recordWithEdges(store: TRecordReader, label: string, id: string, accessLevel?: AccessQueryLevel): Promise<TRecordWithEdges | undefined> {
-	const level = levelOf(accessLevel);
+export async function recordWithEdges(store: TRecordReader, label: string, id: string, accessLevel: AccessQueryLevel): Promise<TRecordWithEdges | undefined> {
 	const [named, outgoing, incoming] = await Promise.all([
 		store.readRecords(namedRead(label, id, accessLevel, true)),
 		store.readRecords(outgoingRead(label, id, accessLevel)),
-		store.readRecords(GraphQuerySchema.parse({ references: { label, id }, bound: pageBound(1), ...level })),
+		store.readRecords(GraphQuerySchema.parse({ references: { label, id }, bound: pageBound(1), accessLevel })),
 	]);
 	const [vertex] = named.vertices;
 	if (!vertex) return undefined;
@@ -187,18 +185,17 @@ export async function recordWithEdges(store: TRecordReader, label: string, id: s
 
 /** Reads the units of `records`, one read of each type, and the records their outgoing edges reach, in one read. Returns each unit
  *  the store holds at the level with its edges, by `recordKeyOf` of its type and id. */
-async function unitsWithEdges(store: TRecordReader, records: readonly TRecordName[], accessLevel: AccessQueryLevel | undefined): Promise<Array<[string, TUnitWithEdges]>> {
-	const level = levelOf(accessLevel);
+async function unitsWithEdges(store: TRecordReader, records: readonly TRecordName[], accessLevel: AccessQueryLevel): Promise<Array<[string, TUnitWithEdges]>> {
 	const byType = [...Map.groupBy(records, ({ label }) => label)].map(([label, named]) => ({ label, ids: [...new Set(named.map(({ id }) => id))] }));
 	const [units, reached] = await Promise.all([
 		Promise.all(
 			byType.map(async ({ label, ids }) => {
-				const read = await store.readRecords(GraphQuerySchema.parse({ label, named: ids, owned: true, bound: pageBound(ids.length), skipCount: true, ...level }));
+				const read = await store.readRecords(GraphQuerySchema.parse({ label, named: ids, owned: true, bound: pageBound(ids.length), skipCount: true, accessLevel }));
 				return read.vertices.map((vertex): [string, TUnitWithEdges] => [recordKeyOf(label, readIdOf(vertex)), { vertex, edges: [] }]);
 			}),
 		),
 		// The records the edges reach are at most `MAX_REACHED_EDGES`, a page's limit, since the store refuses a read with more edges.
-		store.readRecords(GraphQuerySchema.parse({ reachedFrom: { records: [...records] }, bound: pageBound(MAX_REACHED_EDGES), skipCount: true, ...level })),
+		store.readRecords(GraphQuerySchema.parse({ reachedFrom: { records: [...records] }, bound: pageBound(MAX_REACHED_EDGES), skipCount: true, accessLevel })),
 	]);
 	const held = new Map(units.flat());
 	// An edge of a record the store doesn't hold at the level isn't returned, since the record isn't.
@@ -213,15 +210,15 @@ async function unitsWithEdges(store: TRecordReader, records: readonly TRecordNam
  * as `recordWithEdges` states them, by `recordKeyOf` of its type and id. Throws where the records of one read hold more than
  * `MAX_REACHED_EDGES` outgoing edges.
  */
-export async function recordsWithEdges(store: TRecordReader, records: readonly TRecordName[], accessLevel?: AccessQueryLevel): Promise<Map<string, TUnitWithEdges>> {
+export async function recordsWithEdges(store: TRecordReader, records: readonly TRecordName[], accessLevel: AccessQueryLevel): Promise<Map<string, TUnitWithEdges>> {
 	const groups = Array.from({ length: Math.ceil(records.length / MAX_REACHING_RECORDS) }, (_, at) => records.slice(at * MAX_REACHING_RECORDS, (at + 1) * MAX_REACHING_RECORDS));
 	return new Map((await Promise.all(groups.map((group) => unitsWithEdges(store, group, accessLevel)))).flat());
 }
 
 /** Reads a page of the edges that reach one record, an edge for each relation of each record that references it. The count
  *  counts each referencing record once. */
-export async function incomingEdges(store: TRecordReader, label: string, id: string, window: TReachingWindow, accessLevel?: AccessQueryLevel): Promise<TIncomingEdges> {
-	const page = await store.readRecords(GraphQuerySchema.parse({ references: { label, id }, ...window, ...levelOf(accessLevel) }));
+export async function incomingEdges(store: TRecordReader, label: string, id: string, window: TReachingWindow, accessLevel: AccessQueryLevel): Promise<TIncomingEdges> {
+	const page = await store.readRecords(GraphQuerySchema.parse({ references: { label, id }, ...window, accessLevel }));
 	return { edges: edgesOf(page.vertices, "in"), total: page.total, saturated: page.saturated };
 }
 
@@ -272,7 +269,7 @@ export function recordMembers(
 		read: async (world, endedBy, { filters, order }) => {
 			const stated = filters === undefined ? [] : filters;
 			const sorted = order === undefined ? {} : { sortBy: order.field, sortOrder: order.descending ? SortOrderSchema.enum.desc : SortOrderSchema.enum.asc };
-			const read = { filters: [...scope(world), ...digestedFilters(topology, stated)], ...sorted };
+			const read = { filters: [...scope(world), ...digestedFilters(topology, stated)], ...sorted, accessLevel: AccessQuery.all };
 			// A digest can be another text's too, so a record whose digested text differs from the filter's isn't a member.
 			const digested = stated.filter(({ predicate }) => topology.digests?.[predicate] !== undefined);
 			const records = await readEndedBy(world.shared.getStore(), type, endedBy, read, bound);

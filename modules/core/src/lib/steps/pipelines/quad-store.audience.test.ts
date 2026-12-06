@@ -63,7 +63,7 @@ describe("a read confined to an audience", () => {
 
 	it("reads the public and opened entries of the recent reads alone, since an entry doesn't state its record's audience", async () => {
 		const store = await held();
-		await readingAs(undefined, () => store.readRecords({ label: "Note", bound: pageBound(10), offset: 0 }));
+		await readingAs(undefined, () => store.readRecords({ accessLevel: AccessQuery.all, label: "Note", bound: pageBound(10), offset: 0 }));
 		const entries = await readingAs(CIRCLE, () => store.recentAccess({ limit: 10, scope: ACCESS_SCOPE.both, accessLevel: AccessQuery.all }));
 		expect(
 			entries.map(({ accessLevel }) => accessLevel).filter((level) => level === Access.private),

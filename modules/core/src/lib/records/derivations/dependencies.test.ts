@@ -11,6 +11,7 @@ import { VIA_FIELD } from "../../steps/domains/quad-types.js";
 import { STORE_WIDE } from "../../actuality/domains/feature-trace.js";
 import { QUEUED_STATUS } from "../domains/queue.js";
 import { NODE_KEY } from "../domains/unit.js";
+import { EARL_ASSERTION_EDGE, EARL_LABEL, earlDomainDefinitions } from "../../domains/earl.js";
 import {
 	INVALIDATION_DEPTH,
 	INVALIDATION_DOMAINS,
@@ -74,6 +75,10 @@ describe("the dependency relations", () => {
 		expect(isDependencyEdge(LinkRelations.TARGET.rel, undefined)).toBe(false);
 	});
 
+	it("read dcterms:conformsTo as a dependency, so a record that conforms to a waypoint's test case depends on it", () => {
+		expect(isDependencyEdge(LinkRelations.CONFORMS_TO.rel, undefined)).toBe(true);
+	});
+
 	it("read a declared edge by its IRI, so a key that isn't its relation's states a dependency where its IRI does", () => {
 		expect(declarations.relations).toContain("source");
 		expect(declarations.relations).not.toContain("cites");
@@ -87,6 +92,18 @@ describe("the dependency relations", () => {
 	it("start an invalidation on a write of a type that takes part, and not of plumbing", () => {
 		expect(declarations.starts(PAGE)).toBe(true);
 		expect(declarations.starts(INVALIDATION_DOMAINS[0]?.topology?.persistedAs as string)).toBe(false);
+	});
+
+	it("flag a record of a check actuality made where a record it used is written, without starting an invalidation on its own write", () => {
+		const observed = stalenessDeclarations(mapDefinitionsToDomains([PAGE_DOMAIN, ...earlDomainDefinitions], resolveOrigin));
+		expect(observed.starts(EARL_LABEL.testCase), "an evaluation's write of a waypoint's test case").toBe(false);
+		expect(observed.starts(EARL_LABEL.assertion), "an evaluation's write of its assertion").toBe(false);
+		expect(observed.relations).toContain(EARL_ASSERTION_EDGE.used);
+		expect(observed.dependentOf({ [NODE_KEY.type]: EARL_LABEL.assertion, id: "a1", accessLevel: Access.private, [VIA_FIELD]: [EARL_ASSERTION_EDGE.used] })).toEqual({
+			label: EARL_LABEL.assertion,
+			id: "a1",
+			accessLevel: Access.private,
+		});
 	});
 
 	it("read a returned record as a dependent where a dependency relation of its type reaches the record read", () => {

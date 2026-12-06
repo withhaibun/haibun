@@ -20,7 +20,7 @@ import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { waypointTestCase } from "@haibun/core/lib/domains/earl.js";
 import { actionRefused } from "@haibun/core/lib/rpc-wire.js";
 import { readConformedBy, type TTaskStatesPorts } from "@haibun/core/lib/records/pipelines/task-states.js";
-import { inCall } from "@haibun/core/lib/domains/capability-context.js";
+import { inCall, readCeiling } from "@haibun/core/lib/domains/capability-context.js";
 import { DOMAIN_DOMAIN_KEY, refTargetOf } from "@haibun/core/lib/domains/domains.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { ACTUALITY_FIELD, SEQ_PATH_FIELD, actualityFeatureOf, factIdOf, producingStepRecord, stepRecordOf } from "@haibun/core/lib/actuality/domains/seq-path.js";
@@ -43,7 +43,7 @@ import type { Quad } from "@rdfjs/types";
 import type { StepRegistry } from "@haibun/core/lib/steps/pipelines/step-registry.js";
 import type { TGoalProof } from "../domains/logic.js";
 import type { TReasoner } from "../ports.js";
-import { readerOf, writeFacts } from "./reads.js";
+import { readBackAt, readerOf, writeFacts } from "./reads.js";
 import { PLAN_FIELD, PLAN_LABEL, PlanRecordSchema, type TPlanRecord } from "../domains/plan.js";
 
 /** What a goal's proof reads: the context whose steps and domains state the rules and whose store holds the facts, the reasoner,
@@ -169,7 +169,13 @@ async function writePlan(scope: TGoalScope, plan: string, { goal, owner, factIds
 	const store = storeOf(scope);
 	const generatedAtTime = new Date(scope.ctx.world.clock.now()).toISOString();
 	await store.remove({ label: PLAN_LABEL, id: plan });
-	await writeFacts(store, plan, PLAN_LABEL, { [PLAN_FIELD.goal]: goal, [PLAN_FIELD.factIds]: factIds, [PLAN_FIELD.owner]: owner, [PLAN_FIELD.generatedAtTime]: generatedAtTime });
+	await writeFacts(
+		store,
+		plan,
+		PLAN_LABEL,
+		{ [PLAN_FIELD.goal]: goal, [PLAN_FIELD.factIds]: factIds, [PLAN_FIELD.owner]: owner, [PLAN_FIELD.generatedAtTime]: generatedAtTime },
+		readBackAt(readCeiling()),
+	);
 }
 
 /** Reads a plan's record. Refuses a plan the store doesn't hold. */
@@ -260,7 +266,7 @@ export async function unificationAt(scope: TGoalScope, parent: TFeatureStep, asO
 	);
 	if ("refused" in conformedBy) return actionRefused(conformedBy.refused, conformedBy.remedy);
 	const waypoints = entries.map((entry) => ({ ...entry, conformedBy: conformedBy.get(waypointTestCase(entry.outcome).id) ?? [] }));
-	const features = waypointers.flatMap((stepper) => stepper.featureEntries());
+	const features = (await Promise.all(waypointers.map((stepper) => stepper.featureEntries()))).flat();
 	const linted = await lintFindings(scope.reasoner, scope.ctx.steppers, scope.ctx.world.domains, heldDerivations(scope.ctx.registry));
 	const impure = impureProofs(impureProofLines(waypointers), declaredLineLink(scope.ctx.world));
 	const findings = [...linted, ...impure, ...waypointers.flatMap((stepper) => stepper.chainFindings(features))];

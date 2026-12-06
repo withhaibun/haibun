@@ -21,6 +21,7 @@ import {
 	type AccessLevel,
 	type TDomainDefinition,
 	type TRegisteredDomain,
+	AccessQuery,
 } from "../domains/resources.js";
 import { bodyDomainDefinition } from "../domains/resource-domains.js";
 import { seqPathDomainDefinition } from "../actuality/domains/seq-path.js";
@@ -108,10 +109,10 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 		const edit = async (store: IQuadStore, id: string, body: string) => store.update({ "@type": NOTE_LABEL, "@id": id, body }, await store.versionOf({ label: NOTE_LABEL, id }));
 		/** The ids of the records of `label` a read as `audience` returns. */
 		const idsOf = async (store: IQuadStore, label: string, audience: string | undefined): Promise<string[]> =>
-			(await callingAs(audience, () => readUpTo(store, { label }, MAX_PAGE_ROWS))).map((record) => String(record.id)).sort();
+			(await callingAs(audience, () => readUpTo(store, { accessLevel: AccessQuery.all, label }, MAX_PAGE_ROWS))).map((record) => String(record.id)).sort();
 		/** The private Bodies a read as `audience` returns. */
 		const privateBodies = async (store: IQuadStore, audience: string | undefined) =>
-			(await callingAs(audience, () => readUpTo(store, { label: BODY_LABEL }, MAX_PAGE_ROWS))).filter((body) => body.accessLevel === Access.private);
+			(await callingAs(audience, () => readUpTo(store, { accessLevel: AccessQuery.all, label: BODY_LABEL }, MAX_PAGE_ROWS))).filter((body) => body.accessLevel === Access.private);
 
 		it("reads the private Notes posted in its audience with the Bodies they own, and each public and opened record", async () => {
 			const { store, ids } = await held();
@@ -169,7 +170,9 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 			await expect(callingAs(CIRCLE, () => store.merge(noteOf("a member's Note", Access.private, OTHER, {})))).rejects.toThrow(
 				`names the audience ${OTHER}, and the call writes within ${CIRCLE}`,
 			);
-			const [elsewhere] = (await callingAs(undefined, () => readUpTo(store, { label: BODY_LABEL }, MAX_PAGE_ROWS))).filter((body) => String(body.id).includes(ids.inOther));
+			const [elsewhere] = (await callingAs(undefined, () => readUpTo(store, { accessLevel: AccessQuery.all, label: BODY_LABEL }, MAX_PAGE_ROWS))).filter((body) =>
+				String(body.id).includes(ids.inOther),
+			);
 			if (elsewhere === undefined) throw new Error("the store holds the Body of the Note in another group");
 			await expect(
 				callingAs(CIRCLE, () => store.merge(noteOf("a member's Note", Access.private, CIRCLE, { [HAS_BODY_EDGE]: referenceTo(BODY_LABEL, String(elsewhere.id)) }))),

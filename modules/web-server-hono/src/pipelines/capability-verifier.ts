@@ -72,10 +72,9 @@ export async function grantedCapabilityForRequest(request: TAuthorizedRequest | 
 	const verdict = await authority.verifyEvidence({ kind: "request", method: request.method, url: covered.url, headers, body: request.body });
 	if (!verdict.ok) return { allowedAction: [], held: [], refused: `the presented authority failed verification: ${verdict.error}` };
 	if (!verdict.invoked) return { allowedAction: [], held: [], refused: "the verified request doesn't name the action it invokes" };
-	const chainAllows = verdict.allowedAction === undefined ? [] : verdict.allowedAction;
 	return {
 		allowedAction: [...allowedWithoutDelegation, verdict.invoked],
-		held: [...allowedWithoutDelegation, ...chainAllows],
+		held: [...allowedWithoutDelegation, ...verdict.allowedAction],
 		principal: verdict.principal,
 		restsOn: verdict.restsOn,
 		...(verdict.caveats === undefined ? {} : { caveats: verdict.caveats }),

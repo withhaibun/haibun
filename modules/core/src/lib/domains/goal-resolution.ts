@@ -16,6 +16,8 @@ import { SourceLinkSchema } from "./source-link.js";
 import { LEVEL_STATUS } from "../actuality/domains/level-status.js";
 import { OpenDeclarationSchema } from "../transport/domains/rpc-wire.js";
 import { TaskStatesSchema } from "../records/domains/task-state.js";
+import { IndividualAddressSchema } from "./typed-links.js";
+import { RefusalCauseSchema } from "./refusal.js";
 
 export const DOMAIN_GOAL_RESOLUTION = "goal-resolution";
 export const DOMAIN_UNIFICATION = "unification";
@@ -104,8 +106,10 @@ const CompositeRangesSchema = z.record(z.string(), z.record(z.string(), z.string
 export type TCompositeRanges = z.infer<typeof CompositeRangesSchema>;
 
 /** A waypoint a stepper offers: its outcome, its description, the step that ensures it and the arguments it takes, the lines of its
- *  proof and of its wayfare, where it is stated, the features of this actuality that use it and that establish it, and the verdict its
- *  proof gives now, with its cause where it isn't proved. */
+ *  proof and of its wayfare, where it is stated, the features of this actuality that use it and that establish it, the standing query it
+ *  is registered as, null where a line hasn't applied it as one, the step record of that query's last evaluation, which its derivation
+ *  is recorded under, null before its first, the typed cause the read rule states of a proof that isn't a read, null where it reads, and
+ *  the verdict its proof gives now, with its cause where it isn't proved. */
 const waypointEntry = {
 	outcome: z.string(),
 	description: z.string(),
@@ -118,6 +122,9 @@ const waypointEntry = {
 	isBackground: z.boolean(),
 	usedBy: z.array(z.string()),
 	establishedBy: z.array(z.string()),
+	standingQuery: IndividualAddressSchema.nullable(),
+	evaluatedBy: z.string().min(1).nullable(),
+	readRefusal: RefusalCauseSchema.nullable(),
 };
 /** A waypoint entry of `fields`, with the verdict its proof gives now and the cause where it isn't proved. */
 const withVerdict = <T extends z.ZodRawShape>(fields: T) =>
@@ -157,8 +164,8 @@ export interface ProvidesWaypoints {
 	waypointEntries(featureStep: TFeatureStep): Promise<TWaypointEntry[]>;
 	/** The proof of each waypoint whose rule applies, by its outcome and its lines as stated, which a check reads without proving. */
 	waypointRules(): readonly TWaypointRule[];
-	/** Each feature of this actuality, with its status and the waypoints it uses and establishes. */
-	featureEntries(): TFeatureEntry[];
+	/** Each feature of this actuality, with its status and the waypoints it uses and establishes, as the store holds them. */
+	featureEntries(): Promise<TFeatureEntry[]>;
 	/** The chain lint's findings over `features` and the rules of every scope. */
 	chainFindings(features: readonly TFeatureEntry[]): TLintFinding[];
 }

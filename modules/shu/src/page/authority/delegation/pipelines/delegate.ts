@@ -4,7 +4,8 @@
  * delegation that allows it, and a delegation it gives expires at or before its parent's expiry. Its id is the one its record's
  * keys derive.
  */
-import { narrowing, newProofNonce } from "@haibun/core/lib/domains/actions.js";
+import { documentActions, isWidening, narrowing, newProofNonce } from "@haibun/core/lib/domains/actions.js";
+import { CausedRefusal } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { delegationIdOf } from "@haibun/core/lib/records/derivations/delegation-id.js";
 import { pageAuthority, pageSigner, type TAuthorityScope } from "../../pipelines/page-authority.js";
 import type { TDelegationSigner } from "../ports.js";
@@ -21,15 +22,15 @@ export async function delegateFromPage(scope: TAuthorityScope, signer: TDelegati
 	// X-DECISION: the authority area also runs in the browser extension's worker, which doesn't load the page's root or its
 	// clock (`pageClock`, which reads a window), so the time a delegation is read at is the runtime's own `Date.now()`.
 	const narrowed = narrowing(authority.delegations, { ...to, now: Date.now() });
-	if (!narrowed) throw new Error(`this page doesn't hold a delegation that allows everything the delegation it gives needs: ${to.wanted.join(", ")}`);
+	if (isWidening(narrowed)) throw new CausedRefusal(narrowed.refused, narrowed.remedy);
 	const { parent, allowedAction, expires } = narrowed;
 	const delegation = {
 		controller: to.controller,
 		parentCapability: String(parent.id),
 		invocationTarget: String(parent.invocationTarget),
-		...(allowedAction ? { allowedAction } : {}),
+		...documentActions(allowedAction),
 		expires,
 	};
 	const nonce = newProofNonce();
-	return await signer.sign({ id: delegationIdOf(delegation, key.controller, nonce), ...delegation }, parent, key, nonce);
+	return await signer.sign({ id: delegationIdOf(delegation, allowedAction, key.controller, nonce), ...delegation }, parent, key, nonce);
 }

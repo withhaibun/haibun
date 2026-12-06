@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LinkRelations } from "../../domains/resources.js";
+import { LinkRelations, Access } from "../../domains/resources.js";
 import type { TQuad } from "../domains/quad-types.js";
 import { sliceQuadsPerType } from "./quad-sample.js";
 
@@ -9,8 +9,10 @@ const declared = () => ({ defaultSort: SORT });
 
 /** The quads of a record of TYPE begun at `at`, part of `parent` where one is named. */
 const record = (subject: string, at: number, parent?: string): TQuad[] => [
-	{ subject, predicate: SORT, object: new Date(at).toISOString(), namedGraph: TYPE, timestamp: at },
-	...(parent === undefined ? [] : [{ subject, predicate: LinkRelations.PART_OF.rel, object: parent, objectType: TYPE, namedGraph: TYPE, timestamp: at }]),
+	{ accessLevel: Access.private, subject, predicate: SORT, object: new Date(at).toISOString(), namedGraph: TYPE, timestamp: at },
+	...(parent === undefined
+		? []
+		: [{ accessLevel: Access.private, subject, predicate: LinkRelations.PART_OF.rel, object: parent, objectType: TYPE, namedGraph: TYPE, timestamp: at }]),
 ];
 
 /** A whole of two parts, each of three leaves, written in the order a run of them writes them: each part and its leaves

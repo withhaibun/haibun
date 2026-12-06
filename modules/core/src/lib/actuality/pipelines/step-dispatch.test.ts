@@ -19,7 +19,7 @@ import { LogicStepper } from "../../test/logic-stepper.js";
 import { TEST_DOMAIN, declaresTestDomains, testDomainDefinitions } from "../../test/test-domains.js";
 import { DOMAIN_DOMAIN_KEY, DOMAIN_JSON, DOMAIN_NUMBER, DOMAIN_RECORD_ID, DOMAIN_STATEMENT, DOMAIN_STRING, individualRefDomain, registerDomains } from "../../domains/domains.js";
 import type { TWorld } from "../domains/world.js";
-import { Access, NOTE_LABEL, DOMAIN_PERSISTED_TYPE, FACT_LABEL, LinkRelations, PersistedVertexSchema, SEQ_PATH_LABEL } from "../../domains/resources.js";
+import { Access, NOTE_LABEL, DOMAIN_PERSISTED_TYPE, FACT_LABEL, LinkRelations, PersistedVertexSchema, SEQ_PATH_LABEL, AccessQuery } from "../../domains/resources.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, actualityFeatureOf, factIdOf, formatRecordName } from "../domains/seq-path.js";
 import { readUpTo, equalTo } from "../../records/pipelines/record-reads.js";
 import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
@@ -138,7 +138,7 @@ class CapabilityStepper extends AStepper {
 
 /** Returns the value of the count fact of the step at `path`, or undefined where the store doesn't hold one. */
 const countFact = async (world: TWorld, path: number[]) =>
-	(await readUpTo(world.shared.getStore(), { label: FACT_LABEL, filters: equalTo({ domain: TEST_DOMAIN.count }) }, MAX_PAGE_ROWS)).find(
+	(await readUpTo(world.shared.getStore(), { accessLevel: AccessQuery.all, label: FACT_LABEL, filters: equalTo({ domain: TEST_DOMAIN.count }) }, MAX_PAGE_ROWS)).find(
 		(fact) => fact.id === factIdOf({ actuality: actualityFeatureOf(world.tag), path }),
 	)?.value;
 
@@ -666,7 +666,7 @@ describe("step-dispatch", () => {
 			};
 			const fieldOf = (path: number[], field: string) => world.shared.getStore().get(formatRecordName({ actuality: actualityFeatureOf(world.tag), path }), field, SEQ_PATH_LABEL);
 			const bodyOf = (path: number[], mediaType: string) =>
-				bodyByMediaType(world.shared.getStore(), { label: SEQ_PATH_LABEL, id: formatRecordName({ actuality: actualityFeatureOf(world.tag), path }) }, mediaType);
+				bodyByMediaType(world.shared.getStore(), { label: SEQ_PATH_LABEL, id: formatRecordName({ actuality: actualityFeatureOf(world.tag), path }) }, mediaType, AccessQuery.all);
 			const caller = { registry, world, steppers };
 			const delegated = { capabilityAction: RUN_AUTHORITY, held: RUN_AUTHORITY, delegation: { label: "Capability", id: "urn:uuid:a-delegation" }, attributedTo: "a-model" };
 			const greeting = buildFeatureStepForTransport(toolOf("PlainStepper-greet"), { name: "Ada" }, [0, 30, 1]);

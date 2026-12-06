@@ -4,8 +4,17 @@ import { SessionAuthority } from "./session-authority.js";
 import { inCall, readingAt, runAuthorizedWith, runInCall, runReadingAt } from "../domains/capability-context.js";
 import { EVERY_ACTION, readAction } from "../domains/actions.js";
 import { AUTHORITY_CAPABILITIES } from "../domains/actions.js";
-import { Access } from "../domains/resources.js";
-import { COMPONENTS_PATH, componentPath, type IAuthorityVerifier, type TActingFor, type TAuthorityEvidence, type TOutgoingRequest } from "../domains/authority-types.js";
+import { Access, LinkRelations } from "../domains/resources.js";
+import { REFUSAL_CAUSE, RELOAD } from "../domains/refusal-terms.js";
+import {
+	COMPONENTS_PATH,
+	componentPath,
+	type IAuthorityVerifier,
+	type TActingFor,
+	type TAuthorityEvidence,
+	type TOutgoingRequest,
+	type TVerdict,
+} from "../domains/authority-types.js";
 import { stubVerifier } from "../test/fake-authority.js";
 import { actualityClock } from "../actuality/root.js";
 
@@ -21,9 +30,20 @@ describe("SessionAuthority", () => {
 
 		it("passes evidence to the registered verifier and returns the principal the verifier proved", async () => {
 			const authority = new SessionAuthority(actualityClock());
-			authority.registerVerifier(stubVerifier({ verify: async () => ({ ok: true, principal: "did:example:holder" }) }));
+			authority.registerVerifier(stubVerifier({ verify: async () => ({ ok: true, allowedAction: [EVERY_ACTION], principal: "did:example:holder" }) }));
 			const result = await authority.verifyEvidence(evidence);
-			expect(result).toEqual({ ok: true, principal: "did:example:holder" });
+			expect(result).toEqual({ ok: true, allowedAction: [EVERY_ACTION], principal: "did:example:holder" });
+		});
+
+		it("refuses a verdict that doesn't list the actions its chain allows, or lists none, with a typed cause and a reload of authority as the remedy", async () => {
+			const verdictOf = async (allowedAction: unknown) => {
+				const authority = new SessionAuthority(actualityClock());
+				authority.registerVerifier(stubVerifier({ verify: async () => ({ ok: true, allowedAction }) as TVerdict }));
+				return await authority.verifyEvidence(evidence);
+			};
+			const refusal = (issue: string) => ({ ok: false, refused: { cause: REFUSAL_CAUSE.invalid, field: LinkRelations.ALLOWED_ACTION.rel, issue }, remedy: RELOAD.authority });
+			expect(await verdictOf(undefined), "a verdict without the field").toMatchObject(refusal("invalid_type"));
+			expect(await verdictOf([]), "a verdict that lists no action").toMatchObject(refusal("too_small"));
 		});
 
 		it("refuses an audience scope under the components' targets, in any letter case, since every audience is outside them", () => {
@@ -36,11 +56,11 @@ describe("SessionAuthority", () => {
 			const CIRCLE = "https://a.example/actors/circle";
 			const narrowedTo = async (invocationTarget: string) => {
 				const authority = new SessionAuthority(actualityClock());
-				authority.registerVerifier(stubVerifier({ verify: async () => ({ ok: true, invocationTarget }) }));
+				authority.registerVerifier(stubVerifier({ verify: async () => ({ ok: true, allowedAction: [EVERY_ACTION], invocationTarget }) }));
 				authority.registerAudienceScope("/actors/:identifier", (target) => (target === CIRCLE ? CIRCLE : undefined));
 				return await authority.verifyEvidence(evidence);
 			};
-			expect(await narrowedTo(CIRCLE)).toEqual({ ok: true, invocationTarget: CIRCLE, audience: CIRCLE });
+			expect(await narrowedTo(CIRCLE)).toEqual({ ok: true, allowedAction: [EVERY_ACTION], invocationTarget: CIRCLE, audience: CIRCLE });
 			expect(await narrowedTo("https://a.example/reports"), "a path a capability narrows to").not.toHaveProperty("audience");
 		});
 
@@ -49,7 +69,7 @@ describe("SessionAuthority", () => {
 			const readAt: unknown[] = [];
 			authority.registerVerifier(
 				stubVerifier({
-					verify: async () => (readAt.push(readingAt() ?? "unbounded"), { ok: true }),
+					verify: async () => (readAt.push(readingAt() ?? "unbounded"), { ok: true, allowedAction: [EVERY_ACTION] }),
 					delegationsTo: async () => (readAt.push(readingAt() ?? "unbounded"), { delegations: [] }),
 				}),
 			);
@@ -68,7 +88,7 @@ describe("SessionAuthority", () => {
 		const recording = () => {
 			const acts: Array<{ act: string; by: TActingFor; readAt: unknown }> = [];
 			const verifier: IAuthorityVerifier = {
-				verify: async () => ({ ok: true }),
+				verify: async () => ({ ok: true, allowedAction: [EVERY_ACTION] }),
 				delegationsTo: async () => ({ delegations: [] }),
 				record: async (document, by) => (
 					acts.push({ act: `record ${String(document.id)}`, by, readAt: readingAt() ?? "unbounded" }), { ok: true, id: String(document.id), at: AT }
@@ -145,7 +165,10 @@ describe("SessionAuthority", () => {
 		it("lapses once its expiry passed or a capability of it was revoked, as the verifier's records state, and holds otherwise", async () => {
 			const authority = new SessionAuthority(actualityClock());
 			authority.registerVerifier(
-				stubVerifier({ verify: async () => ({ ok: true }), revokedIn: async (ids) => (ids.includes("urn:cap:revoked") ? "urn:cap:revoked was revoked" : undefined) }),
+				stubVerifier({
+					verify: async () => ({ ok: true, allowedAction: [EVERY_ACTION] }),
+					revokedIn: async (ids) => (ids.includes("urn:cap:revoked") ? "urn:cap:revoked was revoked" : undefined),
+				}),
 			);
 			expect(await authority.lapsed({ capabilities: ["urn:cap:1"], expires: "2099-01-01T00:00:00.000Z" })).toBeUndefined();
 			expect(await authority.lapsed({ capabilities: ["urn:cap:1"], expires: "2020-01-01T00:00:00.000Z" })).toBe("the authority it rests on expired at 2020-01-01T00:00:00.000Z");

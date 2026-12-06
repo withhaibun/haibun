@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import { timeZScale, timeZ, spanZScale, spanZ, subjectValidTimes } from "./time-axis.js";
+import { Access } from "@haibun/core/lib/domains/resources.js";
 
 const Z_MAX = 320;
 // A fixed age ladder (ms before "now"): 30s, 1h, 1d, 30d, 1y.
@@ -63,7 +64,14 @@ describe("spanZ: a sqrt scale over raw values (the non-time z bases, e.g. node d
 });
 
 describe("subject valid times: an object places by when it happened, not when it was indexed", () => {
-	const quad = (subject: string, namedGraph: string, predicate: string, object: string): TQuad => ({ subject, namedGraph, predicate, object, timestamp: 0 });
+	const quad = (subject: string, namedGraph: string, predicate: string, object: string): TQuad => ({
+		accessLevel: Access.private,
+		subject,
+		namedGraph,
+		predicate,
+		object,
+		timestamp: 0,
+	});
 	const fieldFor = (type: string) => (type === "Email" ? "dateReceived" : "generatedAtTime");
 
 	it("uses the type's declared valid-time field, and generatedAtTime only as the fallback", () => {

@@ -1,6 +1,7 @@
 /**
  * A write of a record that others depend on joins the queue as an invalidation, a tick flags each dependent stale, transitively and once
- * for one write, and a write makes due and evaluates each standing query that read it at a level that reads it.
+ * for one write, and a write makes due and evaluates each standing query that read it at a level that reads it. The step `{record} is stale`
+ * reads the invalidation that flags a record over the same store.
  */
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
@@ -10,13 +11,14 @@ import { resolveOrigin } from "../../adapters/source-files.js";
 import { VERDICT, type TVerdict } from "../../domains/protocol.js";
 import { inTestStep, OPEN_TEST_LEVELS, storeOfDomains } from "../../test/declared-types.js";
 import { QUEUED_STATUS } from "../domains/queue.js";
-import { NODE_KEY, WRITE_VERB, referenceTo, type TWriteVerb } from "../domains/unit.js";
+import { NODE_KEY, WRITE_VERB, curieOf, referenceTo, type TWriteVerb } from "../domains/unit.js";
 import {
 	INVALIDATION_DOMAINS,
 	INVALIDATION_FANOUT,
 	INVALIDATION_LABEL,
 	InvalidationRecord,
 	StandingQueryRecord,
+	STANDING_QUERY_EDGE,
 	STANDING_QUERY_LABEL,
 	invalidationIdOf,
 } from "../domains/invalidation.js";
@@ -30,10 +32,19 @@ import { Access, CONCEPT_LABEL, LinkRelations, NOTE_LABEL, PersistedVertexSchema
 import { bodyDomainDefinition } from "../../domains/resource-domains.js";
 import { conceptDomainDefinition, taggingDomainDefinition } from "../../domains/taxonomy-domains.js";
 import { OA_TAGGING } from "../../domains/vocabularies.js";
-import { callerAt, runInCall } from "../../domains/capability-context.js";
+import { callerAt, readerAt, runInCall } from "../../domains/capability-context.js";
 import { EVERY_ACTION } from "../../domains/actions.js";
 import { EXPR } from "../../steps/domains/statement-ast.js";
 import { pageBound } from "../../steps/domains/quad-types.js";
+import { AccessQuery } from "../../domains/access-levels.js";
+import { EARL_ASSERTION_EDGE, EARL_LABEL, earlDomainDefinitions, waypointTestCase } from "../../domains/earl.js";
+import { SEQ_PATH_LABEL } from "../../domains/record-labels.js";
+import { seqPathDomainDefinition } from "../../actuality/domains/seq-path.js";
+import { recordOf } from "./record-reads.js";
+import { getDefaultWorld } from "../../test/lib.js";
+import { setStepperWorldsAndDomains } from "../../domains/util.js";
+import { holdStalenessStore } from "../domains/write-queues.js";
+import { StalenessStepper } from "../staleness-stepper.js";
 
 const AT = new Date("2026-12-05T00:00:00.000Z");
 const [PAGE, SUMMARY, DIGEST] = ["Page", "Summary", "Digest"];
@@ -72,6 +83,8 @@ const DOMAINS = [
 		},
 	}),
 	...INVALIDATION_DOMAINS,
+	...earlDomainDefinitions,
+	seqPathDomainDefinition,
 ];
 
 /** A store of `domains`, and the engine's ports over it, whose evaluation of a standing query returns `verdicts`' entry. */
@@ -89,7 +102,12 @@ function engine(verdicts: Map<string, TVerdict> = new Map(), domains: TDomainDef
 			evaluated.push(query.id);
 			const verdict = verdicts.get(query.id);
 			if (verdict === undefined) throw new Error(`the test doesn't state a verdict of ${query.id}`);
-			return Promise.resolve({ verdict, readKeys: [PAGE] });
+			const readKeys = [PAGE, SHOWN];
+			const step = evaluationStep(evaluated.length);
+			const waypoint = query.name === WAYPOINT_QUERY;
+			return Promise.resolve(
+				verdict === VERDICT.proved ? { verdict, readKeys, step, waypoint } : { verdict, cause: `${query.name} holds as ${verdict}`, readKeys, step, waypoint },
+			);
 		},
 	};
 	/** Moves the engine's clock a second later, as a later write's time is. */
@@ -98,6 +116,12 @@ function engine(verdicts: Map<string, TVerdict> = new Map(), domains: TDomainDef
 	};
 	return { store, ports, evaluated, later };
 }
+/** The step record of a standing query's `count`th evaluation, under which its derivation is recorded: each evaluation is a step of its own. */
+/** The name of the standing query the tests register as a waypoint's: a waypoint's outcome, which its evaluations assert. */
+const WAYPOINT_QUERY = "a page is held";
+const evaluationStep = (count: number): string => `1790000000000-1.1.${count}`;
+/** A record an evaluation reads, by its key. */
+const SHOWN = curieOf({ label: PAGE, id: "shown" });
 const at: TQueueAt = { now: () => AT, signal: new AbortController().signal, startsRoundsUntil: new Date(AT.getTime() + 60_000) };
 /** Ticks until a tick completes no invalidation, and returns how many each tick completed. A child at a more public level than its
  *  parent is attempted in the same tick, and one at a more restricted level in the next. */
@@ -140,12 +164,12 @@ describe("the staleness engine", () => {
 		await store.merge(record(DIGEST, "d1", Access.private, { [LinkRelations.USED.rel]: [referenceTo(SUMMARY, "s1"), referenceTo(DIGEST, "d2")] }));
 		expect(await written(ports, WRITE_VERB.merge, PAGE, "p1")).toBe(1);
 		expect(await settled(ports)).toEqual([2, 2]);
-		const of = async (label: string, id: string) => store.readRecord(InvalidationRecord, invalidationIdOf({ label, id }, AT.toISOString()));
+		const of = async (label: string, id: string) => store.readRecord(InvalidationRecord, invalidationIdOf({ label, id }, AT.toISOString()), AccessQuery.all);
 		expect(await of(PAGE, "p1")).toMatchObject({ depth: 0, accessLevel: Access.private, actionStatus: QUEUED_STATUS.completed });
 		expect(await of(SUMMARY, "s1")).toMatchObject({ depth: 1, accessLevel: Access.public, actionStatus: QUEUED_STATUS.completed });
 		expect(await of(DIGEST, "d1")).toMatchObject({ depth: 2, accessLevel: Access.private });
 		expect(await of(DIGEST, "d2")).toMatchObject({ depth: 3, accessLevel: Access.private });
-		const { total } = await store.readRecords({ label: INVALIDATION_LABEL, bound: pageBound(10) });
+		const { total } = await store.readRecords({ label: INVALIDATION_LABEL, bound: pageBound(10), accessLevel: AccessQuery.all });
 		expect(total).toBe(4);
 	});
 
@@ -172,6 +196,21 @@ describe("the staleness engine", () => {
 		expect(await staleInvalidation(ports, summary)).toMatchObject({ depth: 1 });
 	});
 
+	it("runs the step `{record} is stale` over the engine's store: it returns the invalidation of a flagged record, and is refuted for a current one", async () => {
+		const { store, ports } = engine();
+		const world = getDefaultWorld();
+		const stepper = new StalenessStepper();
+		await setStepperWorldsAndDomains([stepper], world);
+		holdStalenessStore(world, { store, readingKeys: async (within) => ({ value: await within(), readKeys: [] }) });
+		await store.merge(record(PAGE, "p1", Access.public));
+		await store.merge(record(SUMMARY, "s1", Access.public, { [LinkRelations.WAS_DERIVED_FROM.rel]: referenceTo(PAGE, "p1") }));
+		expect(await written(ports, WRITE_VERB.merge, PAGE, "p1")).toBe(1);
+		await settled(ports);
+		const isStale = (id: string) => inTestStep("0.1", () => stepper.steps.isStale.action({ record: { persistedAs: SUMMARY, id } }));
+		expect(await isStale("s1")).toMatchObject({ ok: true, products: { invalidatedType: SUMMARY, invalidatedId: "s1", depth: 1 } });
+		expect(await isStale("s2")).toMatchObject({ ok: false });
+	});
+
 	it("fails an invalidation whose dependents pass the fan-out bound with the bound as its cause and the remedy that opens the written record, and flags none", async () => {
 		const { store, ports } = engine();
 		await store.merge(record(PAGE, "p1", Access.public));
@@ -181,13 +220,13 @@ describe("the staleness engine", () => {
 		await stalenessTick(ports, at);
 		const refused = { cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.dependents, stated: String(INVALIDATION_FANOUT + 1), held: String(INVALIDATION_FANOUT) };
 		const remedy = individualRemedy({ persistedAs: PAGE, id: "p1" });
-		expect(await store.readRecord(InvalidationRecord, invalidationIdOf({ label: PAGE, id: "p1" }, AT.toISOString()))).toMatchObject({
+		expect(await store.readRecord(InvalidationRecord, invalidationIdOf({ label: PAGE, id: "p1" }, AT.toISOString()), AccessQuery.all)).toMatchObject({
 			actionStatus: QUEUED_STATUS.failed,
 			refused,
 			remedy,
 			error: refusalSaid(refused, remedy),
 		});
-		expect((await store.readRecords({ label: INVALIDATION_LABEL, bound: pageBound(10) })).total).toBe(1);
+		expect((await store.readRecords({ label: INVALIDATION_LABEL, bound: pageBound(10), accessLevel: AccessQuery.all })).total).toBe(1);
 	});
 
 	it("evaluates a new standing query, and again after a write it read at a level that reads the write, and not after a private write", async () => {
@@ -195,7 +234,7 @@ describe("the staleness engine", () => {
 		const { store, ports, evaluated } = engine(verdicts);
 		const query = {
 			id: "pages",
-			name: "a page is held",
+			name: WAYPOINT_QUERY,
 			statement: PAGES_READ,
 			actionStatus: QUEUED_STATUS.potential,
 			attempts: 0,
@@ -204,7 +243,18 @@ describe("the staleness engine", () => {
 		};
 		await store.merge({ [NODE_KEY.type]: STANDING_QUERY_LABEL, ...query, accessLevel: Access.public });
 		await stalenessTick(ports, at);
-		expect(await store.readRecord(StandingQueryRecord, "pages")).toMatchObject({ verdict: VERDICT.refuted, readKeys: [PAGE], actionStatus: QUEUED_STATUS.completed });
+		expect(await store.readRecord(StandingQueryRecord, "pages", AccessQuery.all)).toMatchObject({
+			verdict: VERDICT.refuted,
+			readKeys: [PAGE, SHOWN],
+			actionStatus: QUEUED_STATUS.completed,
+		});
+		const held = await recordOf(store, STANDING_QUERY_LABEL, "pages", AccessQuery.all);
+		expect(held?.[STANDING_QUERY_EDGE.evaluatedBy], "the standing query links the step record of its evaluation").toEqual([referenceTo(SEQ_PATH_LABEL, evaluationStep(1))]);
+		const testCase = await recordOf(store, EARL_LABEL.testCase, waypointTestCase(query.name).id, AccessQuery.all);
+		expect(testCase?.[EARL_ASSERTION_EDGE.used], "the waypoint's test case, which every level shares, states no record read").toBeUndefined();
+		const asserted = await store.readRecords({ label: EARL_LABEL.assertion, bound: pageBound(10), accessLevel: AccessQuery.all });
+		expect(asserted.total, "the evaluation asserts the waypoint's test case").toBe(1);
+		expect(asserted.vertices[0]?.[EARL_ASSERTION_EDGE.used], "the assertion uses each record the evaluation read").toEqual([{ [NODE_KEY.id]: SHOWN }]);
 
 		await store.merge(record(PAGE, "hidden", Access.private));
 		expect(await written(ports, WRITE_VERB.create, PAGE, "hidden")).toBe(1);
@@ -216,7 +266,48 @@ describe("the staleness engine", () => {
 		expect(await written(ports, WRITE_VERB.create, PAGE, "shown")).toBe(1);
 		await stalenessTick(ports, at);
 		expect(evaluated).toEqual(["pages", "pages"]);
-		expect(await store.readRecord(StandingQueryRecord, "pages")).toMatchObject({ verdict: VERDICT.proved });
+		expect(await store.readRecord(StandingQueryRecord, "pages", AccessQuery.all)).toMatchObject({ verdict: VERDICT.proved });
+	});
+
+	it("asserts one waypoint at two levels apart: a public reader reads the public assertion alone, and no record the private one read", async () => {
+		const { store, ports } = engine();
+		const [SECRET, OPEN] = [curieOf({ label: PAGE, id: "secret" }), curieOf({ label: PAGE, id: "open" })];
+		const readOf = new Map([
+			["wp-private", SECRET],
+			["wp-public", OPEN],
+		]);
+		const levelled: TStalenessPorts = {
+			...ports,
+			atLevel: (level, work) => runInCall(readerAt(level), work),
+			evaluate: (query) =>
+				Promise.resolve({ verdict: VERDICT.proved, readKeys: [PAGE, readOf.get(query.id) ?? ""], step: evaluationStep(query.id === "wp-private" ? 1 : 2), waypoint: true }),
+		};
+		const due = {
+			name: WAYPOINT_QUERY,
+			statement: PAGES_READ,
+			actionStatus: QUEUED_STATUS.potential,
+			attempts: 0,
+			scheduledTime: AT.toISOString(),
+			generatedAtTime: AT.toISOString(),
+		};
+		await store.merge({ [NODE_KEY.type]: STANDING_QUERY_LABEL, ...due, id: "wp-private", accessLevel: Access.private });
+		await store.merge({ [NODE_KEY.type]: STANDING_QUERY_LABEL, ...due, id: "wp-public", accessLevel: Access.public });
+		await stalenessTick(levelled, at);
+		const publicly = await runInCall(readerAt(Access.public), async () => ({
+			assertions: (await store.readRecords({ label: EARL_LABEL.assertion, bound: pageBound(10), accessLevel: AccessQuery.all })).vertices,
+			testCases: (await store.readRecords({ label: EARL_LABEL.testCase, bound: pageBound(10), accessLevel: AccessQuery.all })).vertices,
+		}));
+		expect(
+			publicly.assertions.map((assertion) => assertion[EARL_ASSERTION_EDGE.used]),
+			"the public assertion alone, with what the public query read",
+		).toEqual([[{ [NODE_KEY.id]: OPEN }]]);
+		expect(JSON.stringify(publicly), "no record the private query read").not.toContain("secret");
+		expect(
+			publicly.testCases.map(({ id, name }) => ({ id, name })),
+			"the test case states the waypoint's outcome alone",
+		).toEqual([{ id: waypointTestCase(WAYPOINT_QUERY).id, name: WAYPOINT_QUERY }]);
+		const privately = await runInCall(readerAt(Access.private), () => store.readRecords({ label: EARL_LABEL.assertion, bound: pageBound(10), accessLevel: AccessQuery.all }));
+		expect(privately.total, "a private reader reads both assertions").toBe(2);
 	});
 
 	it("flags the later cells of an edited Note's branch of a thread, and not the cells of a sibling branch or the cell it replies to", async () => {
@@ -241,7 +332,7 @@ describe("the staleness engine", () => {
 		await inTestStep("0.2", () => store.update({ [NODE_KEY.type]: NOTE_LABEL, id: branch, body: "the answer, edited" }, read));
 		expect(await written(ports, WRITE_VERB.update, NOTE_LABEL, branch)).toBe(1);
 		await settled(ports);
-		const { vertices } = await store.readRecords({ label: INVALIDATION_LABEL, bound: pageBound(10) });
+		const { vertices } = await store.readRecords({ label: INVALIDATION_LABEL, bound: pageBound(10), accessLevel: AccessQuery.all });
 		const invalidated = vertices.map((vertex) => InvalidationRecord.schema.parse(vertex)).map(({ invalidatedId, depth }) => ({ invalidatedId, depth }));
 		expect(invalidated).toEqual(
 			expect.arrayContaining([
@@ -274,7 +365,7 @@ describe("the staleness engine", () => {
 		await store.merge({ [NODE_KEY.type]: CONCEPT_LABEL, id: "verified", prefLabel: "verified by a second reader", generatedAtTime: AT.toISOString(), accessLevel: Access.public });
 		expect(await written(ports, WRITE_VERB.merge, CONCEPT_LABEL, "verified")).toBe(1);
 		await settled(ports);
-		expect(await store.readRecord(InvalidationRecord, invalidationIdOf({ label: TAGGING_LABEL, id: tagging }, AT.toISOString()))).toMatchObject({
+		expect(await store.readRecord(InvalidationRecord, invalidationIdOf({ label: TAGGING_LABEL, id: tagging }, AT.toISOString()), AccessQuery.all)).toMatchObject({
 			depth: 1,
 			accessLevel: Access.public,
 		});

@@ -9,6 +9,7 @@ import {
 	LinkRelations,
 	SPECIFIC_RESOURCE_LABEL,
 	TEXT_QUOTE_SELECTOR_LABEL,
+	AccessQuery,
 } from "./domains/resources.js";
 import {
 	bodyDomainDefinition,
@@ -83,10 +84,10 @@ describe("readTypedLinks", () => {
 		await readTypedLinks(store, vocab, source, "This [the signing rule:citesAsEvidence](#FieldReport:spec-1:~:text=shall%20be%20signed).", READ_AT);
 		const cited = await edgesOf(store, source.id, LinkRelations.CITES_AS_EVIDENCE.rel);
 		expect(cited).toHaveLength(1);
-		const anchor = await recordOf(store, SPECIFIC_RESOURCE_LABEL, itemAt(cited, 0));
+		const anchor = await recordOf(store, SPECIFIC_RESOURCE_LABEL, itemAt(cited, 0), AccessQuery.all);
 		expect(anchor?.label).toBe("the signing rule");
 		const selectorIds = await edgesOf(store, itemAt(cited, 0), LinkRelations.HAS_SELECTOR.rel);
-		const selector = await recordOf(store, TEXT_QUOTE_SELECTOR_LABEL, itemAt(selectorIds, 0));
+		const selector = await recordOf(store, TEXT_QUOTE_SELECTOR_LABEL, itemAt(selectorIds, 0), AccessQuery.all);
 		expect(selector?.exact).toBe("shall be signed");
 		expect(await edgesOf(store, itemAt(cited, 0), LinkRelations.HAS_SOURCE.rel), "the anchor's source is the Body that holds the quoted text").toEqual([reportBody("spec-1")]);
 	});
@@ -95,7 +96,7 @@ describe("readTypedLinks", () => {
 		await readTypedLinks(store, vocab, source, "This [the table:cites](#FieldReport:spec-1:~:page=12).", READ_AT);
 		const cited = itemAt(await edgesOf(store, source.id, LinkRelations.CITES.rel), 0);
 		const selectorId = itemAt(await edgesOf(store, cited, LinkRelations.HAS_SELECTOR.rel), 0);
-		const selector = await recordOf(store, FRAGMENT_SELECTOR_LABEL, selectorId);
+		const selector = await recordOf(store, FRAGMENT_SELECTOR_LABEL, selectorId, AccessQuery.all);
 		expect(selector, "the page, as RFC 8118 writes it").toMatchObject({ conformsTo: FRAGMENT_SPEC.pdf, value: "page=12" });
 		expect(await edgesOf(store, cited, LinkRelations.HAS_SOURCE.rel)).toEqual([reportBody("spec-1")]);
 	});
@@ -103,7 +104,7 @@ describe("readTypedLinks", () => {
 	it("records the reading, what it read, and the step that read it", async () => {
 		await readTypedLinks(store, vocab, source, "See [the specification](#FieldReport:spec-1).", READ_AT, { seqPath: "0.1.2" });
 		const derivationId = readingIdFor(REPORT, source.id);
-		const reading = await recordOf(store, READING_LABEL, derivationId);
+		const reading = await recordOf(store, READING_LABEL, derivationId, AccessQuery.all);
 		expect(reading?.seqPath).toBe("0.1.2");
 		expect(await edgesOf(store, derivationId, LinkRelations.USED.rel)).toEqual([source.id]);
 		const [stated] = z.array(z.string()).parse(reading?.stated);
@@ -113,8 +114,8 @@ describe("readTypedLinks", () => {
 	it("doesn't derive an anchor for an untyped reference to a passage: navigation stays in the link, the edge is record-level", async () => {
 		await readTypedLinks(store, vocab, source, "Also [§12.1.2](#FieldReport:spec-1:~:text=a%20clause).", READ_AT);
 		expect(await edgesOf(store, source.id, LinkRelations.MENTIONS.rel)).toEqual(["spec-1"]);
-		expect(await readUpTo(store, { label: SPECIFIC_RESOURCE_LABEL }, MAX_PAGE_ROWS)).toHaveLength(0);
-		expect(await readUpTo(store, { label: TEXT_QUOTE_SELECTOR_LABEL }, MAX_PAGE_ROWS)).toHaveLength(0);
+		expect(await readUpTo(store, { accessLevel: AccessQuery.all, label: SPECIFIC_RESOURCE_LABEL }, MAX_PAGE_ROWS)).toHaveLength(0);
+		expect(await readUpTo(store, { accessLevel: AccessQuery.all, label: TEXT_QUOTE_SELECTOR_LABEL }, MAX_PAGE_ROWS)).toHaveLength(0);
 	});
 
 	it("marks the anchors it writes with the reading that generated them", async () => {
@@ -129,8 +130,8 @@ describe("readTypedLinks", () => {
 		await readTypedLinks(store, vocab, source, "[the one that stays:cites](#FieldReport:stays-1)", READ_AT);
 		expect(await edgesOf(store, source.id, LinkRelations.CITES.rel)).toEqual(["stays-1"]);
 		expect(await edgesOf(store, source.id, LinkRelations.MENTIONS.rel)).toEqual(["by-hand-1"]);
-		expect(await readUpTo(store, { label: SPECIFIC_RESOURCE_LABEL }, MAX_PAGE_ROWS)).toHaveLength(0);
-		expect(await readUpTo(store, { label: TEXT_QUOTE_SELECTOR_LABEL }, MAX_PAGE_ROWS)).toHaveLength(0);
+		expect(await readUpTo(store, { accessLevel: AccessQuery.all, label: SPECIFIC_RESOURCE_LABEL }, MAX_PAGE_ROWS)).toHaveLength(0);
+		expect(await readUpTo(store, { accessLevel: AccessQuery.all, label: TEXT_QUOTE_SELECTOR_LABEL }, MAX_PAGE_ROWS)).toHaveLength(0);
 	});
 
 	it("states the same facts when the same text is read again", async () => {
@@ -142,7 +143,7 @@ describe("readTypedLinks", () => {
 
 	it("doesn't leave a reading for a text that doesn't state a fact", async () => {
 		await readTypedLinks(store, vocab, source, "Plain prose with no links.", READ_AT);
-		expect(await readUpTo(store, { label: READING_LABEL }, MAX_PAGE_ROWS)).toHaveLength(0);
+		expect(await readUpTo(store, { accessLevel: AccessQuery.all, label: READING_LABEL }, MAX_PAGE_ROWS)).toHaveLength(0);
 	});
 
 	it("doesn't state a fact for an untyped link to a record that is not here; a typed link fails", async () => {
@@ -169,6 +170,6 @@ describe("a Note's Body", () => {
 		const noteId = await createNote(store, vocab, { author: "did:example:reviewer", step: testStepRecord("0.1"), at: READ_AT }, "A *note*.");
 		const bodyId = `body-${noteId}-${DEFAULT_BODY_KIND}-text-markdown`;
 		expect(await edgesOf(store, noteId, LinkRelations.HAS_BODY.rel)).toEqual([bodyId]);
-		expect(await recordOf(store, BODY_LABEL, bodyId)).toMatchObject({ content: "A *note*.", mediaType: MEDIA_TYPE.markdown });
+		expect(await recordOf(store, BODY_LABEL, bodyId, AccessQuery.all)).toMatchObject({ content: "A *note*.", mediaType: MEDIA_TYPE.markdown });
 	});
 });

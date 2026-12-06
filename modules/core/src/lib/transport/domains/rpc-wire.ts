@@ -15,7 +15,7 @@ import { VERDICT, type TActionResult, type TArtifactEvent, type TContractRefusal
 import { ActionSchema, type TAction } from "../../domains/actions.js";
 import type { TProveRequest } from "../ports.js";
 import { SourceLinkSchema, sourceLinkSaid } from "../../domains/source-link.js";
-import { causeSaid, REFUSAL_CAUSE, RefusalCauseSchema, type TRefusalCause } from "../../domains/refusal.js";
+import { CAUSED_REFUSAL, causeSaid, REFUSAL_CAUSE, RefusalCauseSchema, RefusalError, RELOAD, REMEDY, type TRefusalCause } from "../../domains/refusal.js";
 
 /** Identifies the actuality whose records a host holds. A host starts with a new one. A store that keeps its records
  *  across processes replaces it with the id stored beside those records. */
@@ -105,9 +105,6 @@ export const OPEN_DECLARATION = "open-declaration";
 export const OpenDeclarationSchema = z.object({ do: z.literal(OPEN_DECLARATION), source: SourceLinkSchema });
 export type TOpenDeclaration = z.infer<typeof OpenDeclarationSchema>;
 
-/** The remedies that name a step to call and an input field to correct. */
-export const REMEDY = { call: "call", edit: "edit" } as const;
-
 /** What the person can do about a refused call or a refused step. A page offers each remedy as a control. `sign-in` holds
  *  the URL of the site where the person signs in. That site responded in front of the instance. `reload` names what the
  *  caller reads again: the client, the actuality or the authority. A client older than the instance reloads itself. A
@@ -142,12 +139,7 @@ export const StatementRefusalSchema = z.object({
 });
 export type TStatementRefusal = z.infer<typeof StatementRefusalSchema>;
 
-/** The remedies that reload, by what they read again. */
-export const RELOAD = {
-	client: { do: "reload", what: "client" },
-	actuality: { do: "reload", what: "actuality" },
-	authority: { do: "reload", what: "authority" },
-} as const satisfies Record<string, TRemedy>;
+export { RELOAD, REMEDY };
 
 /** Formats a version for a refusal message. */
 const versionSaid = (version: unknown) => (typeof version === "number" ? `version ${version}` : "a version from before versions were stated");
@@ -239,19 +231,12 @@ const RefusedCallSchema = z.object({ name: z.enum([REFUSED_CALL, RPC_CALL_FAILED
  *  the failure by its name because each page bundle holds its own copy of the class. */
 export const refusalCarried = (err: unknown): TRpcRefusal | undefined => RefusedCallSchema.safeParse(err).data?.refusal;
 
-const CAUSED_REFUSAL = "CausedRefusal";
-
 /** The error of a refusal code throws below a step, such as the egress's refusal of a destination or a store's refusal of a write
  *  over a changed record: its cause and its remedy. Its message is the detail the thrower states for the code that called it, or
  *  else their text. The step it ends returns the cause and the remedy as its refusal, whose text is derived from them. */
-export class CausedRefusal extends Error {
-	constructor(
-		readonly refused: TRefusalCause,
-		readonly remedy: TRemedy,
-		detail?: string,
-	) {
-		super(detail ?? refusalSaid(refused, remedy));
-		this.name = CAUSED_REFUSAL;
+export class CausedRefusal extends RefusalError {
+	constructor(refused: TRefusalCause, remedy: TRemedy, detail?: string) {
+		super(refused, remedy, detail ?? refusalSaid(refused, remedy));
 	}
 }
 const CausedRefusalSchema = z.object({ name: z.literal(CAUSED_REFUSAL), refused: RefusalCauseSchema, remedy: RemedySchema });

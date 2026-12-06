@@ -8,7 +8,7 @@
 import { describe, expect, it } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
-import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import { LinkRelations, Access } from "@haibun/core/lib/domains/resources.js";
 import { timeZScale, timeZ } from "../derivations/time-axis.js";
 import { DataPipeline, type DataPipelineDeps } from "./data-pipeline.js";
 
@@ -21,7 +21,14 @@ const TODAY = "2026-07-05T23:00:00.000Z";
 /** The catalog rule as the polymorphic view wires it (the catalog controller's getValidTimeField): the declared defaultSort, else generatedAtTime. */
 const validTimeFieldFor = (type: string): string => ({ Email: "dateReceived", File: "dateModified" })[type] ?? GENERATED;
 
-const quad = (subject: string, namedGraph: string, predicate: string, object: string): TQuad => ({ subject, namedGraph, predicate, object, timestamp: 0 });
+const quad = (subject: string, namedGraph: string, predicate: string, object: string): TQuad => ({
+	accessLevel: Access.private,
+	subject,
+	namedGraph,
+	predicate,
+	object,
+	timestamp: 0,
+});
 
 /** Snapshot-shaped quads: an old email indexed today, a file modified last week indexed today, a note with only its record time. */
 const snapshotQuads = (): TQuad[] => [

@@ -7,29 +7,26 @@
  * states it as `unreached` instead of leaving it out. A waypoint whose proof or wayfare applies itself again, directly or through other
  * waypoints, states a cycle, which the rules' load refuses with a remedy that opens the source link of the cycle's declaration.
  */
-import { WAYPOINT_TERMS } from "../../domains/vocabularies.js";
 import { LINT_FINDING, type TLintFinding } from "../../domains/goal-resolution.js";
 import { itemAt, valueAt } from "../../domains/item-at.js";
 import { typeCollectionRemedy } from "../../domains/typed-links.js";
 import { SAVED_WAYPOINT_LABEL } from "../../domains/saved-waypoint.js";
 import type { TDeclaredLine, TSourceLink } from "../../domains/source-link.js";
 import { OPEN_DECLARATION, type TRemedy, type TRpcRefusal } from "../../transport/domains/rpc-wire.js";
-import type { TQuad } from "../../steps/domains/quad-types.js";
+import { NODE_KEY, type TNode } from "../../records/domains/unit.js";
+import { FEATURE_WAYPOINTS_LABEL, type TFeatureWaypointsRecord } from "../domains/feature-waypoints.js";
 import { READING, ruleStatedAt, type TFeatureStep, type TWaypointRule } from "../../steps/domains/stepper.js";
 
 /** The waypoints a feature reaches, each by its key, the outcome of each waypoint it uses, and each line whose waypoint is built at
  *  run time. */
 export type TFeatureWaypoints = { uses: string[]; outcomes: string[]; defines: string[]; establishes: string[]; unreached: string[] };
 
-/** The named graph of the relations of features to waypoints. */
-export const FEATURE_WAYPOINTS_GRAPH = "FeatureWaypoints";
-
 type TApplied = { applied: [string, TWaypointRule][]; unreached: string[] };
 
 /** Each waypoint `steps` apply, by its line as written, with its rule, following the parsed steps of each statement a step takes into
  *  the waypoints it applies. An `ensure` whose statement resolves to its waypoint only at run time, such as one a variable holds, is
  *  unreached. */
-function applied(steps: readonly TFeatureStep[]): TApplied {
+export function applied(steps: readonly TFeatureStep[]): TApplied {
 	const found = steps.map((step): TApplied => {
 		const { rule, reading } = step.action.step;
 		if (rule !== undefined) return { applied: [[step.in, rule]], unreached: [] };
@@ -116,12 +113,15 @@ export function waypointCycleRefusal(cycles: readonly (readonly TWaypointRule[])
 export const unreachedWaypoints = (path: string, { unreached }: TFeatureWaypoints): TLintFinding[] =>
 	unreached.map((line) => ({ kind: LINT_FINDING.UNREACHED_WAYPOINT, feature: path, line }));
 
-/** The relations of the feature at `path` to its waypoints as quads of the L0 terms, so a rule reads them. */
-export const featureWaypointQuads = (path: string, { uses, defines, establishes }: TFeatureWaypoints, timestamp: number): TQuad[] =>
-	(
-		[
-			[WAYPOINT_TERMS.uses, uses],
-			[WAYPOINT_TERMS.defines, defines],
-			[WAYPOINT_TERMS.establishes, establishes],
-		] as const
-	).flatMap(([predicate, keys]) => keys.map((object) => ({ subject: path, predicate, object, namedGraph: FEATURE_WAYPOINTS_GRAPH, timestamp })));
+/** The record of the relations of the feature `feature` names to its waypoints, written at `generatedAtTime`: the outcome of each waypoint
+ *  it uses, each it defines and each it establishes. */
+export const featureWaypointsNode = (
+	feature: { path: string; name: string; source: string },
+	{ outcomes, defines, establishes }: TFeatureWaypoints,
+	generatedAtTime: string,
+): TNode => ({ [NODE_KEY.type]: FEATURE_WAYPOINTS_LABEL, id: feature.path, name: feature.name, source: feature.source, uses: outcomes, defines, establishes, generatedAtTime });
+
+const FEATURE_WAYPOINTS_RELATIONS = ["name", "source", "uses", "defines", "establishes"] as const;
+/** Whether `record`, a record the store holds, states the relations `node` states, so a write of `node` changes no relation. */
+export const holdsRelationsOf = (record: TFeatureWaypointsRecord, node: TFeatureWaypointsRecord): boolean =>
+	FEATURE_WAYPOINTS_RELATIONS.every((key) => JSON.stringify(record[key]) === JSON.stringify(node[key]));

@@ -19,6 +19,7 @@ import {
 	SEQ_PATH_LABEL,
 	type TDomainDefinition,
 	type TRegisteredDomain,
+	AccessQuery,
 } from "../domains/resources.js";
 import { bodyDomainDefinition, revisionDomainDefinition } from "../domains/resource-domains.js";
 import { seqPathDomainDefinition } from "../actuality/domains/seq-path.js";
@@ -74,17 +75,18 @@ export function describeStoreEdits(
 			const clock = { now: WRITTEN };
 			return { clock, store: await make(EDITS_DOMAINS, clock) };
 		};
-		const revisionsIn = async (store: IQuadStore) => (await readUpTo(store, { label: REVISION_LABEL }, MAX_PAGE_ROWS)).map((record) => RevisionSchema.parse(record));
+		const revisionsIn = async (store: IQuadStore) =>
+			(await readUpTo(store, { accessLevel: AccessQuery.all, label: REVISION_LABEL }, MAX_PAGE_ROWS)).map((record) => RevisionSchema.parse(record));
 
 		it("stamps a Note's edit and renames it from its text, without keeping the earlier text", async () => {
 			const { clock, store } = await opened();
 			const id = await store.create({ "@type": NOTE_LABEL, ...WRITER, body: "The first text" });
-			const written = await store.readRecord(NoteRecord, id);
+			const written = await store.readRecord(NoteRecord, id, AccessQuery.all);
 			expect([written?.name, written?.updated], "a written Note is named from its text, and isn't stamped").toEqual(["The first text", undefined]);
 			clock.now = EDITED;
 			const { version } = await readVersioned(store, NoteRecord, id);
 			await store.update({ "@type": NOTE_LABEL, "@id": id, body: "The edited text" }, version);
-			const edited = await store.readRecord(NoteRecord, id);
+			const edited = await store.readRecord(NoteRecord, id, AccessQuery.all);
 			expect([edited?.name, edited?.updated, edited?.generatedAtTime]).toEqual(["The edited text", EDITED, WRITTEN]);
 			expect(await revisionsIn(store), "a Note's edit replaces its text").toEqual([]);
 			await done?.();
@@ -95,7 +97,7 @@ export function describeStoreEdits(
 			await store.create({ "@type": DRAFT, id: "d1", title: "Held", generatedAtTime: WRITTEN });
 			await store.merge({ "@type": DRAFT, id: "d1", title: "Held" });
 			await store.merge({ "@type": DRAFT, id: "d1", accessLevel: Access.public });
-			expect((await store.readRecord(DRAFT_TYPE, "d1"))?.updated).toBeUndefined();
+			expect((await store.readRecord(DRAFT_TYPE, "d1", AccessQuery.all))?.updated).toBeUndefined();
 			expect(await revisionsIn(store)).toEqual([]);
 			await done?.();
 		});
@@ -110,7 +112,7 @@ export function describeStoreEdits(
 			expect(JSON.parse(revisions[0]?.fields ?? "{}")).toMatchObject({ title: "First" });
 			const [named] = await store.query({ subject: revisions[0]?.id, predicate: LinkRelations.REVISION_OF.rel, namedGraph: REVISION_LABEL });
 			expect(String(named?.object)).toContain("d1");
-			expect((await store.readRecord(DRAFT_TYPE, "d1"))?.updated).toBe(EDITED);
+			expect((await store.readRecord(DRAFT_TYPE, "d1", AccessQuery.all))?.updated).toBe(EDITED);
 			await done?.();
 		});
 
@@ -127,7 +129,7 @@ export function describeStoreEdits(
 			const { store } = await opened();
 			await expect(store.create({ "@type": NOTE_LABEL, ...WRITER, body: "Text", name: "Another name" })).rejects.toThrow("states another name");
 			const id = await store.create({ "@type": NOTE_LABEL, ...WRITER, body: "Text", name: "Text" });
-			expect((await store.readRecord(NoteRecord, id))?.name).toBe("Text");
+			expect((await store.readRecord(NoteRecord, id, AccessQuery.all))?.name).toBe("Text");
 			await done?.();
 		});
 	});

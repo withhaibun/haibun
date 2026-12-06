@@ -23,6 +23,7 @@ import {
 	type TReachingWindow,
 } from "@haibun/core/lib/quad-types.js";
 import { type IQuadStore } from "@haibun/core/lib/steps/ports.js";
+import type { AccessQueryLevel } from "@haibun/core/lib/domains/access-levels.js";
 import { incomingEdges as incomingEdgesHeld, recordWithEdges } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { isServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { LIMITED_TO_METHOD, SKIPPING_METHOD } from "@haibun/core/lib/step-discovery.js";
@@ -114,7 +115,7 @@ export function queryGraph(scope: TReadScope, query: TPageQuery): Promise<TGraph
 }
 
 /** Returns a record with its edges. The call states the requested access level where the selected step declares that argument. */
-export const readIndividual = (scope: TReadScope, label: string, id: string, accessLevel: string): Promise<TIndividualWithEdges> =>
+export const readIndividual = (scope: TReadScope, label: string, id: string, accessLevel: AccessQueryLevel): Promise<TIndividualWithEdges> =>
 	askElseHeld(
 		scope,
 		(list) => {
@@ -122,12 +123,12 @@ export const readIndividual = (scope: TReadScope, label: string, id: string, acc
 			const params = { label, id, ...(step.paramDomains.accessLevel === undefined ? {} : { accessLevel }) };
 			return scope.conduit().follow(reads(step.method, params), `read ${label}:${id}`, PRODUCTS_OF.individual);
 		},
-		() => recordWithEdges(scope.held(), label, id),
+		() => recordWithEdges(scope.held(), label, id, accessLevel),
 	);
 
 /** Returns the edges that reach a record, in `window`. The page reads the window before it reads a record, so a hub reads a
  *  window of its edges rather than each of them. */
-export const incomingEdges = (scope: TReadScope, label: string, id: string, accessLevel: string, window: TReachingWindow): Promise<TIncomingEdges> =>
+export const incomingEdges = (scope: TReadScope, label: string, id: string, accessLevel: AccessQueryLevel, window: TReachingWindow): Promise<TIncomingEdges> =>
 	askElseHeld(
 		scope,
 		(list) => {
@@ -135,7 +136,7 @@ export const incomingEdges = (scope: TReadScope, label: string, id: string, acce
 			const windowed = { count: window.bound.limit, statement: { method: SKIPPING_METHOD, params: { count: window.offset, statement: read } } };
 			return scope.conduit().follow(reads(LIMITED_TO_METHOD, windowed), `what points at ${label}:${id}`, PRODUCTS_OF.incoming);
 		},
-		async () => (declares(scope, label) ? await incomingEdgesHeld(scope.held(), label, id, window) : undefined),
+		async () => (declares(scope, label) ? await incomingEdgesHeld(scope.held(), label, id, window, accessLevel) : undefined),
 	);
 
 /** Returns a type's select values, by field: what the site returns, and where the site doesn't respond, the distinct values

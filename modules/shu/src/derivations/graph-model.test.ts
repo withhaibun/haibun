@@ -6,6 +6,7 @@ import { COUNT_CEILING, statedTotal } from "@haibun/core/lib/domains/hypermedia.
 // the merge itself is generic, so the fixture doesn't name a consumer vocabulary.
 const TEST_ROLE_ORDER: readonly string[] = ["archive", "keeper", "maker", "subjectOf", "performedBy", "author", "wasAttributedTo", "attributedTo"];
 import type { TQuad, TCluster } from "@haibun/core/lib/quad-types.js";
+import { Access } from "@haibun/core/lib/domains/resources.js";
 
 const q = (subject: string, predicate: string, object: unknown, namedGraph: string, objectType?: string): TQuad =>
 	({ subject, predicate, object, namedGraph, objectType, timestamp: 1 }) as TQuad;
@@ -199,7 +200,7 @@ describe("the label of the records a sample leaves out", () => {
 	});
 
 	it("labels a cluster's node with its count's floor", () => {
-		const quads: TQuad[] = [{ subject: "e1", predicate: "subject", object: "one", namedGraph: "Email", timestamp: 1 }];
+		const quads: TQuad[] = [{ accessLevel: Access.private, subject: "e1", predicate: "subject", object: "one", namedGraph: "Email", timestamp: 1 }];
 		const clusters: TCluster[] = [
 			{ type: "Email", totalCount: COUNT_CEILING, sampledCount: 1, omittedCount: COUNT_CEILING - 1, sampledSubjects: ["e1"], displayLabels: {}, saturated: true },
 		];

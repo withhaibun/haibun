@@ -533,7 +533,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 
 	/** The rows of the current query, read a page at a time by the same graphQuery the first read used, with that page
 	 *  already in hand so the first paint doesn't need a second read. */
-	#buildSource(payload: Record<string, unknown>, page0: readonly VertexRow[], startRow: number, size: number): void {
+	#buildSource(payload: TPageQuery, page0: readonly VertexRow[], startRow: number, size: number): void {
 		this.#source = readWindowedSource<VertexRow>({
 			size,
 			read: (start, end) => this.#query.run({ ...payload, bound: pageBound(end - start), offset: start }),

@@ -36,7 +36,13 @@ import { packageOf } from "./root.js";
 import { FEATURE_HEADING, FEATURE_HEADING_LINE, WAYFARE_HEADING_LINE } from "../lib/domains/feature-headings.js";
 import { itemAt } from "../lib/domains/item-at.js";
 import { refuseWaypointCycles } from "../lib/actuality/pipelines/waypoint-cycles.js";
-import { chainLint, featureEntries, featureReach, waypointRelations, type TFeatureReach } from "../lib/actuality/pipelines/feature-chain.js";
+import { chainLint, featureEntries, featureReach, heldFeatureWaypoints, waypointRelations, writeUnheldFeatureWaypoints } from "../lib/actuality/pipelines/feature-chain.js";
+import { featureWaypointsDomainDefinition } from "../lib/actuality/domains/feature-waypoints.js";
+import { holdsStandingQueries, registerWaypointQuery, waypointQueries, waypointQuery, type TWaypointStandingQuery } from "../lib/actuality/pipelines/waypoint-queries.js";
+import { STANDING_QUERY_LABEL, standingQueryDomainDefinition } from "../lib/records/domains/invalidation.js";
+import { recordChange } from "../lib/steps/domains/contract.js";
+import { AccessQuery } from "../lib/domains/access-levels.js";
+import type { TNode } from "../lib/records/domains/unit.js";
 
 /** The source path a saved waypoint holds where the step that saves it doesn't have a source path. */
 const SAVED_WAYPOINT_SOURCE = "a saved waypoint";
@@ -98,33 +104,38 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 	/** Whether the saved waypoints' rules are stated. The first feature's start states them from their records, and a waypoint
 	 *  saved after that states its rule as it is saved. */
 	private savedStated = false;
-	// U-DECISION: the stepper holds the relations for this actuality, and the affordances read them, since the store that outlives an
-	// actuality (P1) isn't built; `featureWaypointQuads` writes them as quads once it is.
-	/** Each feature of this actuality as it loaded, with the waypoints it reaches. */
-	private reached: TFeatureReach[] = [];
+	// X-DECISION: a feature's store opens without the records an earlier feature wrote where the store is held in memory, so the stepper
+	// holds the record of each feature's waypoints from the features' load and writes each one the store doesn't hold as each feature
+	// starts; the affordances read them from the store.
+	/** The record of the waypoints each feature of this actuality reaches, read as the features load. */
+	private featureWaypoints: readonly TNode[] = [];
 
 	cycles: IStepperCycles = {
-		getConcerns: () => ({ domains: [savedWaypointDomainDefinition] }),
+		getConcerns: () => ({ domains: [savedWaypointDomainDefinition, featureWaypointsDomainDefinition, standingQueryDomainDefinition] }),
 		// Each feature's and each background's rules are stated as the features resolve, so their cycles are refused before actuality
 		// starts, and the waypoints each feature reaches are read once there.
 		startActuality: (features) => {
 			this.refuseCycles();
-			this.reached = features.map((feature) => this.inScopeOf(feature.path, () => featureReach(feature, this.waypointRules())));
+			const at = recordTime(this.getWorld());
+			this.featureWaypoints = features.map((feature) => this.inScopeOf(feature.path, () => featureReach(feature, this.waypointRules(), at)));
 		},
-		// States each saved waypoint's rule from its record once, as the first feature starts, so a read of every record doesn't
-		// grow each later feature's start with the records the store holds. A store opens as its feature starts, so this cycle
-		// runs last.
+		// Writes the record of each feature's waypoints the store doesn't hold, and states each saved waypoint's rule from its record once,
+		// as the first feature starts, so a read of every record doesn't grow each later feature's start with the records the store
+		// holds. A store opens as its feature starts, so this cycle runs last.
 		startFeature: async ({ resolvedFeature }) => {
 			this.feature = resolvedFeature.path;
+			await writeUnheldFeatureWaypoints(this.getWorld().shared.getStore(), this.featureWaypoints);
 			if (this.savedStated) return;
 			this.savedStated = true;
-			const saved = await readUpTo(this.getWorld().shared.getStore(), { label: SAVED_WAYPOINT_LABEL }, MAX_PAGE_ROWS);
+			const saved = await readUpTo(this.getWorld().shared.getStore(), { label: SAVED_WAYPOINT_LABEL, accessLevel: AccessQuery.all }, MAX_PAGE_ROWS);
 			this.registerSavedWaypoints(saved.map((record) => SavedWaypointSchema.parse(record)));
 		},
-		// A rule over step records reads the record of each step a feature's line states, so a substep doesn't apply it.
+		// A rule over step records reads the record of each step a feature's line states, so a substep doesn't apply it. A line that
+		// applies a waypoint whose proof reads registers the waypoint as a standing query.
 		afterStep: async ({ featureStep }) => {
 			const { stepperName, actionName } = featureStep.action;
 			if (featureStep.isSubStep === true) return undefined;
+			await this.registerApplied(featureStep);
 			const world = this.getWorld();
 			const proofs = this.inScope().flatMap((rule) => (rule.after === stepperName ? parsedRule(this.steps.afterEvery, rule).proof : []));
 			const statements = heldToDomains(this.steppers, proofs).filter((step) => step.action.actionName !== actionName);
@@ -249,18 +260,31 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 			fallback: true,
 			capability: WAYFARE_ACTIONS.applyWaypoint,
 			reading: READING.apply,
+			// A line that applies a waypoint whose proof reads registers the proof as the waypoint's standing query within its own call.
+			contract: { changes: [recordChange(STANDING_QUERY_LABEL)] },
 		},
 	});
 
 	/** Returns the waypoints whose rules apply, for the affordances snapshot (the ProvidesWaypoints capability), each with the
-	 *  features of this actuality that use and establish it, and the verdict its proof gives now, which this step proves beneath
+	 *  features of this actuality that use and establish it, the standing query it is registered as, the read rule's cause where its
+	 *  proof isn't a read, and its verdict: its standing query's last, or else the verdict its proof gives now, which this step proves beneath
 	 *  itself without running a wayfare. */
 	async waypointEntries(featureStep: TFeatureStep): Promise<TWaypointEntry[]> {
-		const ctx = stepperContext(this.getWorld(), this.steppers);
-		const features = this.featureEntries();
+		const world = this.getWorld();
+		const ctx = stepperContext(world, this.steppers);
+		const features = await this.featureEntries();
+		const rules = this.waypointRules();
+		const queries = holdsStandingQueries(world)
+			? await waypointQueries(
+					world.shared.getStore(),
+					rules.map(({ outcome }) => outcome),
+				)
+			: new Map<string, TWaypointStandingQuery>();
 		const waypoints: TWaypointEntry[] = [];
-		for (const rule of this.waypointRules()) {
+		for (const rule of rules) {
 			const { outcome, description, source } = rule;
+			const stood = waypointQuery(world, this.steppers, rule);
+			const registered = queries.get(outcome);
 			const entry = {
 				outcome,
 				description,
@@ -272,16 +296,35 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 				source,
 				isBackground: rule.scope === undefined,
 				...waypointRelations(features, outcome),
+				standingQuery: registered === undefined ? null : registered.address,
+				evaluatedBy: registered === undefined ? null : registered.evaluatedBy,
+				readRefusal: "refused" in stood ? stood.refused : null,
 			};
-			waypoints.push({ ...entry, ...(await proveWaypoint(ctx, featureStep, rule)) });
+			// X-DECISION: a waypoint registered as a standing query states the verdict of the standing query's last evaluation, which the
+			// engine evaluated at the level of the call that registered it, so the entry reads the store and changes as the store announces
+			// a new verdict; a reader proves the waypoint itself before the first evaluation and where it isn't registered.
+			waypoints.push({ ...entry, ...(registered?.verdict ?? (await proveWaypoint(ctx, featureStep, rule))) });
 		}
 		return waypoints;
 	}
 
 	/** Returns each feature of this actuality with its status, where its status is read, the waypoints it uses and establishes, and the
-	 *  source link of its file where a package holds it. */
-	featureEntries(): TFeatureEntry[] {
-		return featureEntries(this.getWorld(), this.reached);
+	 *  source link of its file where a package holds it, from the records of the features' waypoints the store holds. */
+	async featureEntries(): Promise<TFeatureEntry[]> {
+		const world = this.getWorld();
+		return featureEntries(world, await heldFeatureWaypoints(world.shared.getStore()));
+	}
+
+	/** Registers the waypoint the line `featureStep` applies, where its proof reads, as a standing query at the caller's read level, within
+	 *  the call of the line, whose `apply` contract states the standing query's change. A store whose domains don't declare standing
+	 *  queries doesn't hold them. */
+	private async registerApplied(featureStep: TFeatureStep): Promise<void> {
+		const { rule } = featureStep.action.step;
+		const world = this.getWorld();
+		if (rule === undefined || !holdsStandingQueries(world)) return;
+		const query = waypointQuery(world, this.steppers, rule);
+		if ("refused" in query) return;
+		await registerWaypointQuery(world.shared.getStore(), rule.outcome, query.statement, new Date(recordTime(world)));
 	}
 
 	/** Returns the chain lint's findings over `features` and the waypoint rules of every scope. */
@@ -366,7 +409,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 		const world = this.getWorld();
 		// The store holds a record for each saved waypoint. Saving an outcome again with the same lines returns the existing record.
 		// registerSavedWaypoints throws for every other outcome that is already a rule's, before the record is written.
-		const held = await world.shared.getStore().readRecord({ label: SAVED_WAYPOINT_LABEL, schema: SavedWaypointSchema }, outcome);
+		const held = await world.shared.getStore().readRecord({ label: SAVED_WAYPOINT_LABEL, schema: SavedWaypointSchema }, outcome, AccessQuery.all);
 		if (held && held.lines.length === lines.length && held.lines.every((line, at) => line === lines[at])) return held;
 		const saved = { id: outcome, lines, source, generatedAtTime: recordTime(world) };
 		this.registerSavedWaypoints([saved]);

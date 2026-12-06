@@ -8,7 +8,17 @@ import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import ResourcesStepper from "@haibun/core/steps/resources-stepper.js";
 import type { TStepResult } from "@haibun/core/lib/domains/protocol.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { Access, AccessLevelSchema, CLASS_LABEL, FACT_LABEL, LinkRelations, PROPERTY_LABEL, SEQ_PATH_LABEL, noteDomainDefinition } from "@haibun/core/lib/domains/resources.js";
+import {
+	Access,
+	AccessLevelSchema,
+	CLASS_LABEL,
+	FACT_LABEL,
+	LinkRelations,
+	PROPERTY_LABEL,
+	SEQ_PATH_LABEL,
+	noteDomainDefinition,
+	AccessQuery,
+} from "@haibun/core/lib/domains/resources.js";
 import { RUN_AUTHORITY, runAuthorizedWith } from "@haibun/core/lib/domains/capability-context.js";
 import { FACT_FIELD } from "@haibun/core/lib/records/domains/facts.js";
 import { SEQ_PATH_FIELD } from "@haibun/core/lib/actuality/domains/seq-path.js";
@@ -165,6 +175,7 @@ describe("the clustered sample a graph view reads", () => {
 describe("the axioms of what a graph view shows", () => {
 	const [EMAIL, A, B, C] = ["Email", "a@test.com", "b@test.com", "c@test.com"];
 	const quad = (subject: string, namedGraph: string, predicate: string, object: string, objectType?: string): TQuad => ({
+		accessLevel: Access.private,
 		subject,
 		namedGraph,
 		predicate,
@@ -325,7 +336,15 @@ describe("the counts a shape reads, and the rows of a graph query a time bounds"
 		await stepper.setWorld(getDefaultWorld(), []);
 		const buckets = [{ start: 0, end: 10, count: 2 }];
 		stepper.getWorld().shared.getStore = vi.fn(() => mockQuadStore({ density: vi.fn(async () => ({ buckets })) }));
-		const query: TDensityQuery = { label: SEQ_PATH_LABEL, timeField: SEQ_PATH_FIELD.generatedAtTime, from: "2026-01-01", to: "2026-02-01", buckets: 1, groupBy: "status" };
+		const query: TDensityQuery = {
+			label: SEQ_PATH_LABEL,
+			accessLevel: AccessQuery.all,
+			timeField: SEQ_PATH_FIELD.generatedAtTime,
+			from: "2026-01-01",
+			to: "2026-02-01",
+			buckets: 1,
+			groupBy: "status",
+		};
 		expect(await stepper.steps.density.action({ query })).toEqual({ ok: true, products: { buckets, ...counted(buckets.length) } });
 	});
 
@@ -335,7 +354,7 @@ describe("the counts a shape reads, and the rows of a graph query a time bounds"
 		const note = (id: string, generatedAtTime: string) => ({ id, author: "did:site:0", generatedAtTime, accessLevel: Access.public });
 		await store.merge({ "@type": "Note", ...note("early", "2026-01-01T00:00:00.000Z") });
 		await store.merge({ "@type": "Note", ...note("late", "2026-03-01T00:00:00.000Z") });
-		const query = JSON.stringify({ label: "Note", bound: pageBound(PAGE_ROWS) });
+		const query = JSON.stringify({ label: "Note", accessLevel: AccessQuery.all, bound: pageBound(PAGE_ROWS) });
 		const lines = [`since "2026-02-01", graph query ${query}`, `before "2026-02-01", graph query ${query}`];
 		const ran = await testWithWorld(world, lines.join("\n"), [Haibun, ResourcesStepper, GraphSourceStepper, LogicStepper]);
 		expect(ran.ok, JSON.stringify(ran.failure)).toBe(true);
@@ -351,21 +370,31 @@ describe("the counts a shape reads, and the rows of a graph query a time bounds"
 	it("reads the rows of a graph query in the order, from the offset and to the limit its list combinators state, within the page the query states", () => {
 		const { takesListQuery } = new GraphSourceStepper().steps.graphQuery;
 		const order = { field: "generatedAtTime", descending: true };
-		expect(takesListQuery({ query: { label: "Note", bound: pageBound(5) } }, { order, skip: 1, limit: 2 })).toEqual({
-			query: { label: "Note", sortBy: "generatedAtTime", sortOrder: "desc", offset: 1, bound: pageBound(2) },
+		expect(takesListQuery({ query: { label: "Note", accessLevel: AccessQuery.all, bound: pageBound(5) } }, { order, skip: 1, limit: 2 })).toEqual({
+			query: { label: "Note", accessLevel: AccessQuery.all, sortBy: "generatedAtTime", sortOrder: "desc", offset: 1, bound: pageBound(2) },
 		});
-		expect(takesListQuery({ query: { label: "Note", bound: pageBound(5) } }, { skip: 4, limit: 3 }), "the rows of the query's page from the offset").toEqual({
-			query: { label: "Note", offset: 4, bound: pageBound(1) },
-		});
-		expect(takesListQuery({ query: { label: "Note", bound: pageBound(5) } }, { skip: 5 }), "an offset past the query's page").toBeUndefined();
 		expect(
-			takesListQuery({ query: { label: "Note", bound: pageBound(5) } }, { filters: [{ predicate: "name", operator: "eq", value: "a" }] }),
+			takesListQuery({ query: { label: "Note", accessLevel: AccessQuery.all, bound: pageBound(5) } }, { skip: 4, limit: 3 }),
+			"the rows of the query's page from the offset",
+		).toEqual({ query: { label: "Note", accessLevel: AccessQuery.all, offset: 4, bound: pageBound(1) } });
+		expect(takesListQuery({ query: { label: "Note", accessLevel: AccessQuery.all, bound: pageBound(5) } }, { skip: 5 }), "an offset past the query's page").toBeUndefined();
+		expect(
+			takesListQuery({ query: { label: "Note", accessLevel: AccessQuery.all, bound: pageBound(5) } }, { filters: [{ predicate: "name", operator: "eq", value: "a" }] }),
 			"a filter narrows the page the query states",
 		).toBeUndefined();
-		expect(takesListQuery({ query: { label: "Note", offset: 1, bound: pageBound(5) } }, { limit: 2 }), "a query's own offset stays its list").toBeUndefined();
-		expect(takesListQuery({ query: { label: "Note", sortBy: "name", bound: pageBound(5) } }, { order }), "a query's own order stays its list").toBeUndefined();
-		expect(takesListQuery({ query: { label: "Note", named: ["a"], bound: pageBound(1) } }, { order }), "a named read orders by its names").toBeUndefined();
-		expect(takesListQuery({ query: { label: "Note", bound: pageBound(5) } }, { limit: 0 }), "a page holds a record at least").toBeUndefined();
+		expect(
+			takesListQuery({ query: { label: "Note", accessLevel: AccessQuery.all, offset: 1, bound: pageBound(5) } }, { limit: 2 }),
+			"a query's own offset stays its list",
+		).toBeUndefined();
+		expect(
+			takesListQuery({ query: { label: "Note", accessLevel: AccessQuery.all, sortBy: "name", bound: pageBound(5) } }, { order }),
+			"a query's own order stays its list",
+		).toBeUndefined();
+		expect(
+			takesListQuery({ query: { label: "Note", accessLevel: AccessQuery.all, named: ["a"], bound: pageBound(1) } }, { order }),
+			"a named read orders by its names",
+		).toBeUndefined();
+		expect(takesListQuery({ query: { label: "Note", accessLevel: AccessQuery.all, bound: pageBound(5) } }, { limit: 0 }), "a page holds a record at least").toBeUndefined();
 	});
 
 	it("limits and orders the rows at the store, with the store's count of every row, as a line, as a call that states its statement as a call, and as calls nested", async () => {
@@ -376,13 +405,13 @@ describe("the counts a shape reads, and the rows of a graph query a time bounds"
 			["late", "2026-03-01T00:00:00.000Z"],
 		])
 			await store.merge({ "@type": "Note", id, author: "did:site:0", generatedAtTime, accessLevel: Access.public });
-		const line = `limited to 1, ordered by "generatedAtTime", graph query ${JSON.stringify({ label: "Note", bound: pageBound(PAGE_ROWS) })}`;
+		const line = `limited to 1, ordered by "generatedAtTime", graph query ${JSON.stringify({ label: "Note", accessLevel: AccessQuery.all, bound: pageBound(PAGE_ROWS) })}`;
 		const ran = await testWithWorld(world, line, [Haibun, ResourcesStepper, GraphSourceStepper, LogicStepper]);
 		expect(ran.ok, JSON.stringify(ran.failure)).toBe(true);
 		const rows = (products: unknown) => z.object({ vertices: z.array(z.object({ id: z.string() })), total: z.number() }).parse(products);
 		const lined = rows((ran.world.runtime.stepResults as TStepResult[]).find((step) => step.in === line)?.products);
 		expect({ ids: lined.vertices.map(({ id }) => id), total: lined.total }).toEqual({ ids: ["early"], total: 2 });
-		const statement = { method: "GraphSourceStepper-graphQuery", params: { query: { label: "Note", bound: pageBound(PAGE_ROWS) } } };
+		const statement = { method: "GraphSourceStepper-graphQuery", params: { query: { label: "Note", accessLevel: AccessQuery.all, bound: pageBound(PAGE_ROWS) } } };
 		const called = await runAuthorizedWith(RUN_AUTHORITY, () =>
 			callStatedStepFrom({ getWorld: () => ran.world, steppers: ran.world.runtime.steppers ?? [] }, "Haibun-limitedTo", { count: 1, statement }),
 		);

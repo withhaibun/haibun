@@ -6,7 +6,8 @@ import { describe, expect, it, vi } from "vitest";
 import {
 	EVERY_ACTION,
 	actionUnder,
-	allowedActionFor,
+	documentActions,
+	ZCAP_ROOT_PREFIX,
 	ActionSchema,
 	capabilityAllows,
 	delegatedActions,
@@ -25,6 +26,8 @@ import {
 	narrowedAudience,
 } from "./actions.js";
 import { Access, levelsWithin, withinAccess } from "./resources.js";
+import { REFUSAL_CAUSE } from "./refusal.js";
+import { refusalOf } from "../test/refusals.js";
 
 /** The time the tests read delegations at: after every expiry in the past the tests state, and before every expiry in the future. */
 const NOW = Date.parse("2050-01-01T00:00:00Z");
@@ -129,14 +132,51 @@ describe("the action a delegation lets its holder invoke for a call", () => {
 
 describe("what a delegation lists", () => {
 	it("omits allowedAction for every action, and a delegation without allowedAction allows every action", () => {
-		expect(allowedActionFor(["*"]), "zcap-LD reads a listed * as an action's name").toBeUndefined();
-		expect(allowedActionFor(["Pool:enter"])).toEqual(["Pool:enter"]);
-		expect(delegatedActions({})).toEqual(["*"]);
+		expect(documentActions(["*"]), "zcap-LD reads a listed * as an action's name").toEqual({});
+		expect(documentActions(["Pool:enter"])).toEqual({ allowedAction: ["Pool:enter"] });
 		expect(delegatedActions({ allowedAction: ["Pool:enter"] })).toEqual(["Pool:enter"]);
 	});
 
+	describe("a received document without allowedAction", () => {
+		const ROOT = `${ZCAP_ROOT_PREFIX}${encodeURIComponent("https://pool.example")}`;
+		const parent = { id: "urn:cap:parent", parentCapability: ROOT, allowedAction: ["Pool:enter"] };
+		const carrying = (carried: Record<string, unknown>) => ({ id: "urn:cap:child", parentCapability: carried.id, proof: { capabilityChain: [ROOT, carried] } });
+
+		it("allows every action under the root capability, as zcap-LD reads it", () => {
+			expect(delegatedActions({ id: "urn:cap:first", parentCapability: ROOT })).toEqual([EVERY_ACTION]);
+			expect(delegatedActions({ id: ROOT }), "and a root allows every action").toEqual([EVERY_ACTION]);
+		});
+
+		it("allows only its parent's actions where its parent lists one action, never every action", () => {
+			expect(delegatedActions(carrying(parent))).toEqual(["Pool:enter"]);
+			const target = "https://pool.example";
+			const second = { ...carrying({ ...parent, invocationTarget: target, expires: "2099-01-01T00:00:00Z" }), invocationTarget: target, expires: "2099-01-01T00:00:00Z" };
+			expect(actionUnder(second, "Pool:enter", `${target}/rpc/Pool-enter`, NOW), "so it allows the parent's action").toBe("Pool:enter");
+			expect(actionUnder(second, "Gym:enter", `${target}/rpc/Gym-enter`, NOW), "and no action its parent doesn't list").toBeUndefined();
+		});
+
+		it("reads a parent without the field as that parent's own parent does, up to the root", () => {
+			const middle = { id: "urn:cap:middle", parentCapability: ROOT };
+			expect(delegatedActions(carrying(middle))).toEqual([EVERY_ACTION]);
+		});
+
+		it("refuses a document whose parent isn't the root and that doesn't carry its parent, with a typed cause", () => {
+			expect(refusalOf(() => delegatedActions({ id: "urn:cap:orphan", parentCapability: "urn:cap:elsewhere" }))).toEqual({
+				refused: { cause: REFUSAL_CAUSE.invalid, field: "allowedAction", issue: "invalid_type" },
+				remedy: { do: "reload", what: "authority" },
+			});
+		});
+	});
+
+	it("refuses an empty allowedAction with a typed cause, and doesn't read it as every action", () => {
+		expect(refusalOf(() => delegatedActions({ id: "urn:cap:empty", parentCapability: "urn:zcap:root:x", allowedAction: [] }))).toEqual({
+			refused: { cause: REFUSAL_CAUSE.invalid, field: "allowedAction", issue: "too_small" },
+			remedy: { do: "reload", what: "authority" },
+		});
+	});
+
 	it("invokes the action required under a delegation that doesn't restrict an action", () => {
-		const unrestricted = { invocationTarget: "http://site.test", expires: "2099-01-01T00:00:00Z" };
+		const unrestricted = { parentCapability: `${ZCAP_ROOT_PREFIX}site`, invocationTarget: "http://site.test", expires: "2099-01-01T00:00:00Z" };
 		expect(actionUnder(unrestricted, "Pool:enter", "http://site.test/rpc/x", NOW)).toBe("Pool:enter");
 	});
 });
@@ -155,13 +195,24 @@ describe("what a holder delegates to another key", () => {
 			expires: LIFEGUARD_ENDS,
 		});
 		expect(
-			narrowing([visitor], { wanted: [readAction(Access.public)], expires: ASKED_EARLIER, target, now: NOW })?.expires,
+			narrowing([visitor], { wanted: [readAction(Access.public)], expires: ASKED_EARLIER, target, now: NOW }),
 			"and at the requested expiry where that is earlier",
-		).toBe(ASKED_EARLIER);
+		).toMatchObject({ expires: ASKED_EARLIER });
 	});
 
-	it("is undefined where the held delegations don't allow a requested action", () => {
-		expect(narrowing([visitor], { wanted: [ENTER_POOL], expires: VISITOR_ENDS, target, now: NOW })).toBeUndefined();
+	it("refuses a delegation that would widen its parent, naming the action and its request as the remedy", () => {
+		expect(narrowing([visitor], { wanted: [ENTER_POOL], expires: VISITOR_ENDS, target, now: NOW })).toEqual({
+			refused: { cause: REFUSAL_CAUSE.lacksAction, action: ENTER_POOL },
+			remedy: { do: "request", action: ENTER_POOL },
+		});
+		expect(narrowing([], { wanted: [ENTER_POOL], expires: VISITOR_ENDS, target, now: NOW }), "and where the holder holds no delegation").toMatchObject({
+			refused: { cause: REFUSAL_CAUSE.lacksAction, action: ENTER_POOL },
+		});
+		const swimmer = { id: "urn:cap:swimmer", invocationTarget: target, allowedAction: [ENTER_POOL], expires: VISITOR_ENDS };
+		expect(
+			narrowing([visitor, swimmer], { wanted: [readAction(Access.public), ENTER_POOL], expires: VISITOR_ENDS, target, now: NOW }),
+			"and where each action is held by another delegation, the first one the first delegation lacks",
+		).toMatchObject({ refused: { cause: REFUSAL_CAUSE.lacksAction, action: ENTER_POOL } });
 	});
 });
 

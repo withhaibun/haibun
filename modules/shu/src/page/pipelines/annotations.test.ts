@@ -14,10 +14,12 @@ import {
 	TEXT_QUOTE_SELECTOR_LABEL,
 	annotationListOf,
 	noteAnnotation,
+	Access,
 } from "@haibun/core/lib/domains/resources.js";
 import { annotationsHeld, annotationsOnSite, type TAnnotationScope } from "./annotations.js";
 
 const quad = (namedGraph: string, subject: string, predicate: string, object: unknown, objectType?: string): TQuad => ({
+	accessLevel: Access.private,
 	namedGraph,
 	subject,
 	predicate,

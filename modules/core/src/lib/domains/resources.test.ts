@@ -39,6 +39,7 @@ import {
 	Access,
 	ACCESS_BROADEST_FIRST,
 	type AccessLevel,
+	AccessQuery,
 } from "./resources.js";
 import { MEDIA_TYPE } from "./media-types.js";
 import type { QuadStore } from "../steps/pipelines/quad-store.js";
@@ -794,11 +795,16 @@ describe("writeAnnotation, self-contained on a store of the discourse types", ()
 		const { noteId, specificResourceId } = await writeAnnotation(store, noLinkVocabulary, written, note);
 		expect(await edgeOf(store, NOTE_LABEL, noteId, LinkRelations.TARGET.rel)).toBe(specificResourceId);
 		expect(await edgeOf(store, SPECIFIC_RESOURCE_LABEL, specificResourceId, LinkRelations.HAS_SOURCE.rel), "the SpecificResource points at the Body").toBe(DOC.id);
-		expect(await recordOf(store, SPECIFIC_RESOURCE_LABEL, specificResourceId), "it states the digest of the Body it quoted").toMatchObject({
-			[SOURCE_DIGEST]: (await recordOf(store, BODY_LABEL, DOC.id))?.[BODY_DIGEST],
+		expect(await recordOf(store, SPECIFIC_RESOURCE_LABEL, specificResourceId, AccessQuery.all), "it states the digest of the Body it quoted").toMatchObject({
+			[SOURCE_DIGEST]: (await recordOf(store, BODY_LABEL, DOC.id, AccessQuery.all))?.[BODY_DIGEST],
 		});
 		expect(await store.query({ subject: DOC.id, namedGraph: BODY_LABEL }), "the Body isn't edited").toEqual(before);
-		const selector = await recordOf(store, TEXT_QUOTE_SELECTOR_LABEL, String(await edgeOf(store, SPECIFIC_RESOURCE_LABEL, specificResourceId, LinkRelations.HAS_SELECTOR.rel)));
+		const selector = await recordOf(
+			store,
+			TEXT_QUOTE_SELECTOR_LABEL,
+			String(await edgeOf(store, SPECIFIC_RESOURCE_LABEL, specificResourceId, LinkRelations.HAS_SELECTOR.rel)),
+			AccessQuery.all,
+		);
 		expect(selector).toMatchObject({ exact: "a passage", suffix: " of the document" });
 	});
 
@@ -823,8 +829,8 @@ describe("writeAnnotation, self-contained on a store of the discourse types", ()
 		await leveled.merge({ ...DOC, accessLevel: Access.opened });
 		const atLevel = <T>(writeLevel: AccessLevel, write: () => Promise<T>) => runInCall({ ...callerAt({ held: [EVERY_ACTION], principal: undefined }), writeLevel }, write);
 		const { noteId, specificResourceId } = await atLevel(Access.opened, () => writeAnnotation(leveled, noLinkVocabulary, written, note));
-		expect((await recordOf(leveled, NOTE_LABEL, noteId))?.accessLevel).toBe(Access.opened);
-		expect((await recordOf(leveled, SPECIFIC_RESOURCE_LABEL, specificResourceId))?.accessLevel).toBe(Access.opened);
+		expect((await recordOf(leveled, NOTE_LABEL, noteId, AccessQuery.all))?.accessLevel).toBe(Access.opened);
+		expect((await recordOf(leveled, SPECIFIC_RESOURCE_LABEL, specificResourceId, AccessQuery.all))?.accessLevel).toBe(Access.opened);
 		await expect(
 			atLevel(Access.public, () => writeAnnotation(leveled, noLinkVocabulary, written, { ...note, text: "A public remark on the passage." })),
 			"a public note of an opened Body",
@@ -849,9 +855,9 @@ describe("writeAnnotation, self-contained on a store of the discourse types", ()
 
 	it("anchors a note in the Body its writer showed, and refuses it where the Body changed after the writer showed it", async () => {
 		const store = await holdingDoc();
-		const digest = String((await recordOf(store, BODY_LABEL, DOC.id))?.[BODY_DIGEST]);
+		const digest = String((await recordOf(store, BODY_LABEL, DOC.id, AccessQuery.all))?.[BODY_DIGEST]);
 		const { specificResourceId } = await writeAnnotation(store, noLinkVocabulary, written, { ...note, quoted: { id: DOC.id, digest } });
-		expect(await recordOf(store, SPECIFIC_RESOURCE_LABEL, specificResourceId)).toMatchObject({ [SOURCE_DIGEST]: digest });
+		expect(await recordOf(store, SPECIFIC_RESOURCE_LABEL, specificResourceId, AccessQuery.all)).toMatchObject({ [SOURCE_DIGEST]: digest });
 		await store.merge({ ...DOC, content: "Here is a passage of the document, edited." });
 		await expect(writeAnnotation(store, noLinkVocabulary, written, { ...note, quoted: { id: DOC.id, digest } })).rejects.toThrow(
 			'quotes the Body "doc-1" as the store doesn\'t hold it',
@@ -870,7 +876,7 @@ describe("writeAnnotation, self-contained on a store of the discourse types", ()
 		const store = discourseStore();
 		const repeated = { ...DOC, id: "doc-repeated", content: "a ".repeat(20) };
 		await store.merge(repeated);
-		const digest = String((await recordOf(store, BODY_LABEL, repeated.id))?.[BODY_DIGEST]);
+		const digest = String((await recordOf(store, BODY_LABEL, repeated.id, AccessQuery.all))?.[BODY_DIGEST]);
 		const evidence = await quotedEvidence(store, { id: repeated.id, digest, forms: [repeated.content] }, ["a"], DOC.generatedAtTime);
 		expect(evidence[EVIDENCE_EDGE.rel], "a passage for each of the first eight occurrences").toHaveLength(8);
 	});

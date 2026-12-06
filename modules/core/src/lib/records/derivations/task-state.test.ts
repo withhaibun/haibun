@@ -70,22 +70,28 @@ describe("taskStates", () => {
 	});
 
 	it("refuses a read that states a task twice or a waypoint's verdict twice", () => {
-		const verdict = { persistedAs: EARL_LABEL.testCase, id: waypoint, verdict: VERDICT.proved };
+		const verdict = { persistedAs: EARL_LABEL.testCase, id: waypoint, verdict: VERDICT.proved, stale: false };
 		expect(TaskReadSchema.safeParse(read([task("a", QUEUED_STATUS.potential), task("a", QUEUED_STATUS.completed)])).success).toBe(false);
 		expect(TaskReadSchema.safeParse(read([task("a", QUEUED_STATUS.potential)], [], [verdict, { ...verdict, verdict: VERDICT.refuted }])).success).toBe(false);
 		expect(TaskReadSchema.safeParse(read([task("a", QUEUED_STATUS.potential)], [], [verdict])).success).toBe(true);
 	});
 
 	it("reads a task whose conformsTo waypoint holds a proved verdict as verified", () => {
-		const verdicts = [{ persistedAs: EARL_LABEL.testCase, id: waypoint, verdict: VERDICT.proved }];
+		const verdicts = [{ persistedAs: EARL_LABEL.testCase, id: waypoint, verdict: VERDICT.proved, stale: false }];
 		const result = taskStates(read([task("a", QUEUED_STATUS.completed)], [edge("a", LinkRelations.CONFORMS_TO.rel, waypoint, EARL_LABEL.testCase)], verdicts));
 		expect(statesOf(result)).toEqual({ a: [TASK_STATE.verified] });
+	});
+
+	it("reads a task as stale where the latest assertion of a waypoint it conforms to is flagged, since a record that assertion used was written", () => {
+		const verdicts = [{ persistedAs: EARL_LABEL.testCase, id: waypoint, verdict: VERDICT.proved, stale: true }];
+		const result = taskStates(read([task("a", QUEUED_STATUS.completed)], [edge("a", LinkRelations.CONFORMS_TO.rel, waypoint, EARL_LABEL.testCase)], verdicts));
+		expect(statesOf(result)).toEqual({ a: [TASK_STATE.stale, TASK_STATE.verified] });
 	});
 
 	it("doesn't read a task as verified where its conformsTo waypoint isn't proved or the read doesn't return its verdict", () => {
 		const conforms = [edge("a", LinkRelations.CONFORMS_TO.rel, waypoint, EARL_LABEL.testCase)];
 		const tasks = [task("a", QUEUED_STATUS.completed)];
-		expect(statesOf(taskStates(read(tasks, conforms, [{ persistedAs: EARL_LABEL.testCase, id: waypoint, verdict: VERDICT.refuted }])))).toEqual({ a: [] });
+		expect(statesOf(taskStates(read(tasks, conforms, [{ persistedAs: EARL_LABEL.testCase, id: waypoint, verdict: VERDICT.refuted, stale: false }])))).toEqual({ a: [] });
 		expect(statesOf(taskStates(read(tasks, conforms)))).toEqual({ a: [] });
 	});
 });

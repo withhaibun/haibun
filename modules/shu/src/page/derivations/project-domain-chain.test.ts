@@ -1,7 +1,7 @@
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { describe, it, expect } from "vitest";
 import { SOURCE_DOMAIN } from "@haibun/core/lib/domains/goal-resolution.js";
-import { projectDomainChain, waypointNodeId, factNodeId, featureNodeId, type TUnificationSnapshot } from "./project-domain-chain.js";
+import { projectDomainChain, waypointNodeId, waypointRelatedNodes, factNodeId, featureNodeId, type TUnificationSnapshot } from "./project-domain-chain.js";
 import { FEATURE_EVIDENCE } from "@haibun/core/lib/domains/goal-resolution.js";
 import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js";
 import { WAYPOINT_TERMS } from "@haibun/core/lib/domains/vocabularies.js";
@@ -233,5 +233,23 @@ describe("projectDomainChain", () => {
 				.quads.filter((q) => q.subject === id && q.predicate === WAYPOINT_TERMS.uses)
 				.map((q) => q.object),
 		).toEqual([waypointNodeId("Ready")]);
+	});
+
+	it("lights a selected waypoint with each feature that establishes it and each that uses it, and no other feature", () => {
+		const feature = (name: string, uses: string[], establishes: string[]) => ({
+			path: `/features/${name}.feature.ts`,
+			name,
+			evidence: FEATURE_EVIDENCE.none,
+			status: LEVEL_STATUS.pending,
+			uses,
+			establishes,
+			declaration: null,
+		});
+		const features = [feature("maker", [], ["Made"]), feature("user", ["Made"], []), feature("other", ["Ready"], [])];
+		expect(waypointRelatedNodes(features, "Made")).toEqual([
+			waypointNodeId("Made"),
+			featureNodeId("/features/maker.feature.ts", "maker"),
+			featureNodeId("/features/user.feature.ts", "user"),
+		]);
 	});
 });

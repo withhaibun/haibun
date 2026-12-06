@@ -1,4 +1,4 @@
-import { annotationListOf, noteAnnotation, BODY_LABEL, HAS_BODY_EDGE, LinkRelations, SPECIFIC_RESOURCE_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { annotationListOf, noteAnnotation, BODY_LABEL, HAS_BODY_EDGE, LinkRelations, SPECIFIC_RESOURCE_LABEL, Access } from "@haibun/core/lib/domains/resources.js";
 // @vitest-environment jsdom
 /**
  * Tests the order in which a record opens, and how it stays current, through the real interfaces. The conduit dispatch returns the
@@ -31,7 +31,9 @@ const withBody = (read: ReturnType<typeof entity>) => ({ ...read, vertex: { ...r
 const note = (noteId: string, body: string) => noteAnnotation(noteId, { specificResourceId: `sr-${noteId}`, exact: "a passage", body, source: BODY_ID, sourceDigest: "digest-1" });
 
 const quadEvent = (namedGraph: string, subject: string, predicate: string, object: unknown, objectType?: string): TEvent =>
-	quadObservation(`${subject}.q`, 1, [{ subject, predicate, object, namedGraph, ...(objectType ? { objectType } : {}), timestamp: 1 }]) as unknown as TEvent;
+	quadObservation(`${subject}.q`, 1, [
+		{ accessLevel: Access.private, subject, predicate, object, namedGraph, ...(objectType ? { objectType } : {}), timestamp: 1 },
+	]) as unknown as TEvent;
 
 /** Returns a dispatch for the two steps the store calls. It counts each call. A test can supply each step's result. */
 function stubDispatch(over: { entity?: () => unknown; annotations?: () => unknown } = {}) {

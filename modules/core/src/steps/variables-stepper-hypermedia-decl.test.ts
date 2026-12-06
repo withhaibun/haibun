@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { passWithDefaults } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import VariablesStepper from "./variables-stepper.js";
-import { Access } from "../lib/domains/resources.js";
+import { Access, AccessQuery } from "../lib/domains/resources.js";
 import * as z from "zod";
 import { DOMAIN_LABEL, DomainRecordSchema } from "../lib/records/domains/domain-record.js";
 import { AS_NAME, SCHEMA_IS_PART_OF } from "../lib/domains/vocabularies.js";
@@ -15,7 +15,7 @@ const TopologySchema = z.object({
 	sortColumns: z.record(z.string(), z.string()).optional(),
 });
 async function topologyOf(res: Awaited<ReturnType<typeof passWithDefaults>>, key: string): Promise<z.infer<typeof TopologySchema>> {
-	const record = await res.world.shared.getStore().readRecord({ label: DOMAIN_LABEL, schema: DomainRecordSchema }, key);
+	const record = await res.world.shared.getStore().readRecord({ label: DOMAIN_LABEL, schema: DomainRecordSchema }, key, AccessQuery.all);
 	return TopologySchema.parse(record?.topology);
 }
 
@@ -66,7 +66,7 @@ set of Ingredient by id, with name, disjoint with Recipe, stored at private`,
 		);
 		expect(res.ok).toBe(true);
 		const declared = z.object({ disjointWith: z.array(z.string()) });
-		const record = await res.world.shared.getStore().readRecord({ label: DOMAIN_LABEL, schema: DomainRecordSchema }, "ingredient");
+		const record = await res.world.shared.getStore().readRecord({ label: DOMAIN_LABEL, schema: DomainRecordSchema }, "ingredient", AccessQuery.all);
 		expect(declared.parse(record?.topology).disjointWith).toEqual(["Recipe"]);
 		const refused = await passWithDefaults("set of Ingredient by id, with name, disjoint with Nonesuch, stored at private", [VariablesStepper, LogicStepper]);
 		expect(refused.ok).toBe(false);

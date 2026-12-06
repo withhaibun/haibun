@@ -11,7 +11,7 @@
  * report. Each row of the table holds a cited requirement and the status of the line that contains the citing step.
  */
 import { RDF_STATEMENT } from "../../domains/vocabularies.js";
-import { READING_LABEL, ReadingSchema, SEQ_PATH_LABEL, StatedRecordSchema } from "../../domains/resources.js";
+import { READING_LABEL, ReadingSchema, SEQ_PATH_LABEL, StatedRecordSchema, AccessQuery } from "../../domains/resources.js";
 import { fromJsonText } from "../../domains/json-text.js";
 import { SEQ_PATH_FIELD, SeqPathSchema, formatRecordName, linePathOf, parseRecordName } from "../../actuality/domains/seq-path.js";
 import type { IQuadStore } from "../ports.js";
@@ -40,7 +40,7 @@ type TStatementStore = Pick<IQuadStore, "query" | "readRecords" | "readRecord">;
  *  of each reading. */
 async function readingsByStatement(store: TStatementStore): Promise<Map<string, string>> {
 	const byStatement = new Map<string, string>();
-	for (const reading of await readUpTo(store, { label: READING_LABEL }, MAX_PAGE_ROWS)) {
+	for (const reading of await readUpTo(store, { accessLevel: AccessQuery.all, label: READING_LABEL }, MAX_PAGE_ROWS)) {
 		for (const entry of Array.isArray(reading.stated) ? (reading.stated as string[]) : []) {
 			const record = fromJsonText(StatedRecordSchema).parse(entry);
 			if (record.kind === "edge") byStatement.set(`${record.s}\u0000${record.rel}\u0000${record.o}`, String(reading.id));
@@ -56,7 +56,7 @@ async function lineOf(store: TStatementStore, readingId: string, seqPath: string
 	if (step === undefined)
 		throw new Error(`the reading ${readingId} states the step ${seqPath}, which isn't a step's record name; read its passage again, so its reading states one`);
 	const line = formatRecordName({ ...step, path: linePathOf(step.path) });
-	const status = (await store.readRecord({ label: SEQ_PATH_LABEL, schema: SeqPathSchema }, line))?.[SEQ_PATH_FIELD.actionStatus];
+	const status = (await store.readRecord({ label: SEQ_PATH_LABEL, schema: SeqPathSchema }, line, AccessQuery.all))?.[SEQ_PATH_FIELD.actionStatus];
 	return { assertedBy: { "@id": line, "@type": SEQ_PATH_LABEL }, ...(status === undefined ? {} : { outcome: String(status) }) };
 }
 
@@ -83,7 +83,7 @@ export async function statementsWith(store: TStatementStore, predicate: string):
 		const readingId = readings.get(`${quad.subject}\u0000${predicate}\u0000${String(quad.object)}`);
 		if (readingId) {
 			row.reading = { "@id": readingId, "@type": READING_LABEL };
-			const seqPath = (await store.readRecord({ label: READING_LABEL, schema: ReadingSchema }, readingId))?.seqPath;
+			const seqPath = (await store.readRecord({ label: READING_LABEL, schema: ReadingSchema }, readingId, AccessQuery.all))?.seqPath;
 			if (seqPath !== undefined) Object.assign(row, await lineOf(store, readingId, seqPath));
 		}
 		rows.push(row);

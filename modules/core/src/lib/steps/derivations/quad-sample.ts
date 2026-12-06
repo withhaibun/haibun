@@ -5,7 +5,7 @@
 import { displayLabelForQuads } from "../../domains/hypermedia.js";
 import { readOrder, type TReadDeclaration } from "../../records/derivations/read-records.js";
 import { compareByOrder } from "../domains/quad-types.js";
-import { BODY_LABEL, LinkRelations } from "../../domains/resources.js";
+import { BODY_LABEL, LinkRelations, AccessQuery } from "../../domains/resources.js";
 import { ORDER_KEY, statedQuery, type TCluster, type TClusteredQuads, type TOrderKey, type TQuad } from "../domains/quad-types.js";
 
 /** What a sample reads of a type's declaration, where the type declares one: the property or edge that titles its records,
@@ -62,7 +62,7 @@ const UNREACHED_DEPTH = Number.POSITIVE_INFINITY;
  * parts, and the records it leaves out are parts of the records it holds.
  */
 export function sampleOrder(defaultSort: string | undefined): TOrderKey[] {
-	const { sortOrder } = statedQuery({});
+	const { sortOrder } = statedQuery({ accessLevel: AccessQuery.all });
 	const declared = defaultSort === undefined ? [{ key: ORDER_KEY.id, order: sortOrder }] : readOrder({ sortOrder }, defaultSort);
 	return [{ key: ORDER_KEY.depth, order: "asc" }, { key: ORDER_KEY.hasParts, order: "desc" }, ...declared];
 }

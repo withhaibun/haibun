@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { CLASS_LABEL, LinkRelations, PROPERTY_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { CLASS_LABEL, LinkRelations, PROPERTY_LABEL, Access } from "@haibun/core/lib/domains/resources.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import type { FGNode } from "../domains/graph-types.js";
 import { nodeOpens } from "./node-pane.js";
 
 const node = (fields: Partial<FGNode> & { id: string; type: string }): FGNode => ({ name: fields.id, ...fields }) as FGNode;
-const quad = (namedGraph: string, predicate: string): TQuad => ({ subject: "s", predicate, object: "o", namedGraph, timestamp: 0 });
+const quad = (namedGraph: string, predicate: string): TQuad => ({ accessLevel: Access.private, subject: "s", predicate, object: "o", namedGraph, timestamp: 0 });
 
 describe("what a press on a graph node opens", () => {
 	it("expands a cluster, opens a Class's type and an individual's entity column", () => {

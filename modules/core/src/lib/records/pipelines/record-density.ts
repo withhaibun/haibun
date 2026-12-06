@@ -5,6 +5,7 @@ import { bucketOf } from "../../steps/derivations/quad-sample.js";
 import { itemAt } from "../../domains/item-at.js";
 import { readUpTo } from "./record-reads.js";
 import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
+import { AccessQuery } from "../../domains/resources.js";
 
 /** The group a record counts under: how it turned out, or the empty group where it doesn't state it, so a bucket's counts
  *  add up to what it holds. */
@@ -24,7 +25,11 @@ export async function densityOverQuadStore(store: IQuadStore, query: TDensityQue
 	if (Number.isNaN(from) || Number.isNaN(to)) throw new Error(`a density read spans instants, and this one names ${query.from} to ${query.to}; name two instants`);
 	if (to < from) throw new Error(`a density read spans forward, and this one names ${query.from} to ${query.to}; name the earlier instant first`);
 	const buckets: Record<string, number>[] = Array.from({ length: query.buckets }, () => ({}));
-	for (const individual of await readUpTo(store, { label: query.label, filters: [...(query.filters === undefined ? [] : query.filters), spanOf(query)] }, MAX_PAGE_ROWS)) {
+	for (const individual of await readUpTo(
+		store,
+		{ accessLevel: AccessQuery.all, label: query.label, filters: [...(query.filters === undefined ? [] : query.filters), spanOf(query)] },
+		MAX_PAGE_ROWS,
+	)) {
 		const stamp = individual[query.timeField];
 		const at = typeof stamp === "string" || typeof stamp === "number" ? Date.parse(String(stamp)) : Number.NaN;
 		const bucket = Number.isNaN(at) ? -1 : bucketOf(at, from, to, query.buckets);

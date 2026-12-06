@@ -6,7 +6,7 @@ import { registeredPaths, type IRouteRegistry } from "../actuality/domains/actua
 import type { TWorld } from "../actuality/domains/world.js";
 import type { TQuad } from "../steps/domains/quad-types.js";
 import type { QuadStore } from "../steps/pipelines/quad-store.js";
-import { storeDeclaring } from "../test/declared-types.js";
+import { storeDeclaring, TEST_LEVELS } from "../test/declared-types.js";
 import { systemClock } from "../actuality/adapters/system-clock.js";
 
 const MOUNTED: IRouteRegistry = {
@@ -15,7 +15,7 @@ const MOUNTED: IRouteRegistry = {
 const PATHS = registeredPaths(MOUNTED);
 
 function mockWorld(): { world: TWorld; store: QuadStore } {
-	const store = storeDeclaring({ [HTTP_HOST_LABEL]: {} });
+	const store = storeDeclaring({ [HTTP_HOST_LABEL]: {} }, TEST_LEVELS);
 	const world = {
 		runtime: { stepResults: [], keys: {} },
 		eventLogger: { emit: () => undefined, hasSubscribers: () => false },

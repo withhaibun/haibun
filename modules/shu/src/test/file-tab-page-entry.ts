@@ -5,6 +5,7 @@
  * and its button opens a PDF in a tab.
  */
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
+import { Access } from "@haibun/core/lib/domains/resources.js";
 import { serveThePage } from "./setup.js";
 import { showFile } from "../page/controllers/file-controller.js";
 import { deviceQuads } from "../page/client-cache/root.js";
@@ -15,7 +16,14 @@ const HELD = 500;
 serveThePage();
 const failures: string[] = [];
 const quads = deviceQuads(`file-tab-${crypto.randomUUID()}`);
-const facts = Array.from({ length: HELD }, (_, n) => ({ subject: `s${n}`, predicate: "content", object: `text ${n}`, namedGraph: "Note", timestamp: n }));
+const facts = Array.from({ length: HELD }, (_, n) => ({
+	subject: `s${n}`,
+	predicate: "content",
+	object: `text ${n}`,
+	namedGraph: "Note",
+	timestamp: n,
+	accessLevel: Access.private,
+}));
 let reads = 0;
 Object.defineProperty(globalThis, FILE_TAB_PAGE.reads, { get: () => reads });
 Object.assign(globalThis, { [FILE_TAB_PAGE.failures]: failures });

@@ -3,10 +3,10 @@
  * the page holds by the reads it sends the site, so a view offline reads the records the site already served this reader.
  */
 import type { z } from "zod";
-import { storeScopeFor, withinAccess, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
+import { AccessLevelSchema, storeScopeFor, withinAccess, type AccessLevel, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
 import type { TClusteredQuads, TDensityQuery, TDensityResult, TDistinctValues, TGraphQuery, TQuad, TQuadPattern, TRecordsPage, TRecordType } from "@haibun/core/lib/quad-types.js";
 import { distinctOf, type TReadDeclarations } from "@haibun/core/lib/records/derivations/read-records.js";
-import { assertRegisteredSchema, typedRecord } from "@haibun/core/lib/quad-types.js";
+import { assertRegisteredSchema, leveledQuad, typedRecord } from "@haibun/core/lib/quad-types.js";
 import { readQuadRecords } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { densityOverQuadStore } from "@haibun/core/lib/records/pipelines/record-density.js";
 import { sliceQuadsPerType } from "@haibun/core/lib/steps/derivations/quad-sample.js";
@@ -32,17 +32,19 @@ import type { TDeviceChange } from "../ports.js";
 
 /** Returns the change one part makes of the device's quads: each field in place of the quad of its predicate, a null removing it,
  *  and each edge in place of the record's edge to its target, or to any target where it is the record's one target. A page holds
- *  the `@id` a node states, as it holds the `@id` of a record a site served. */
-function changeOf({ label, id, fields, edges, iri }: TPart): TDeviceChange {
+ *  the `@id` a node states, as it holds the `@id` of a record a site served. Each quad is held at the level the part states, else at
+ *  the level of the record the device holds, and a part without either is refused: a page doesn't write within a call of actuality. */
+function changeOf({ label, id, fields, edges, iri }: TPart, held: AccessLevel | undefined): TDeviceChange {
 	const stated = Object.entries(iri === undefined ? fields : { ...fields, [NODE_KEY.id]: iri });
+	const level = fields.accessLevel === undefined || fields.accessLevel === null ? held : AccessLevelSchema.parse(fields.accessLevel);
 	return {
 		removes: [
 			...stated.map(([predicate]) => ({ subject: id, namedGraph: label, predicate })),
 			...edges.map(({ rel, id: to, replaces }) => ({ subject: id, namedGraph: label, predicate: rel, ...(replaces ? {} : { object: to }) })),
 		],
 		adds: [
-			...stated.flatMap(([predicate, object]) => (object === null ? [] : [{ subject: id, predicate, object, namedGraph: label }])),
-			...edges.map(({ rel, label: objectType, id: object }) => ({ subject: id, predicate: rel, object, namedGraph: label, objectType })),
+			...stated.flatMap(([predicate, object]) => (object === null ? [] : [leveledQuad({ subject: id, predicate, object, namedGraph: label, accessLevel: level })])),
+			...edges.map(({ rel, label: objectType, id: object }) => leveledQuad({ subject: id, predicate: rel, object, namedGraph: label, objectType, accessLevel: level })),
 		],
 	};
 }
@@ -170,7 +172,7 @@ export class DeviceGraph implements TDeviceGraph {
 						(field) => held.find((q) => q.predicate === field && q.objectType === undefined)?.object,
 					);
 		this.versions.check([{ name: unit.record, version: unit.version, held: held.length > 0, taken }]);
-		const changes = unit.parts.map(changeOf);
+		const changes = await Promise.all(unit.parts.map(async (part) => changeOf(part, (await this.quads.query({ subject: part.id, namedGraph: part.label })).at(0)?.accessLevel)));
 		await this.quads.change({ removes: changes.flatMap(({ removes }) => removes), adds: changes.flatMap(({ adds }) => adds) });
 		for (const part of unit.parts) this.versions.changed(part);
 		return unit.record.id;
@@ -182,7 +184,7 @@ export class DeviceGraph implements TDeviceGraph {
 	}
 
 	/** Reads a record the device holds, parsed once by its type's schema, which the device's declaration of the type registers. */
-	readRecord<S extends z.ZodType>(type: TRecordType<S>, id: string, accessLevel?: AccessQueryLevel): Promise<z.output<S> | undefined> {
+	readRecord<S extends z.ZodType>(type: TRecordType<S>, id: string, accessLevel: AccessQueryLevel): Promise<z.output<S> | undefined> {
 		assertRegisteredSchema(this.declarations(), type);
 		return typedRecord(type, id, accessLevel, (query) => this.readRecords(query));
 	}

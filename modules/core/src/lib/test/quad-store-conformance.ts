@@ -29,7 +29,7 @@ import { carriedRefusal, REMEDY } from "../transport/domains/rpc-wire.js";
 import { REFUSAL_CAUSE } from "../domains/refusal.js";
 import { type IQuadStore } from "../steps/ports.js";
 import { COUNT_CEILING, MAX_PAGE_ROWS, readInPages } from "../domains/hypermedia.js";
-import { Access, ACCESS_BROADEST_FIRST, AccessLevelSchema, EDGE, LinkRelations, type TRegisteredDomain } from "../domains/resources.js";
+import { Access, ACCESS_BROADEST_FIRST, AccessLevelSchema, EDGE, LinkRelations, type TRegisteredDomain, AccessQuery } from "../domains/resources.js";
 import { ChangedSinceRead, NotUnique, referenceTo } from "../records/domains/unit.js";
 import { rereadAndRetry } from "../records/pipelines/record-versions.js";
 import { readIdOf } from "../records/derivations/record-iri.js";
@@ -144,7 +144,7 @@ export function describeQuadStore(
 		});
 
 		it("reads back what it was given, by subject and by named graph", async () => {
-			await store.merge({ "@type": GRAPH, id: "c1", generatedAtTime: CREATED_AT, content: "hello" });
+			await store.merge({ "@type": GRAPH, id: "c1", generatedAtTime: CREATED_AT, content: "hello", accessLevel: Access.public });
 			await store.merge({ "@type": GRAPH, "@id": "c1", author: "did:example:a" });
 			expect(await store.get("c1", "content", GRAPH)).toBe("hello");
 			// A store with a schema holds the fields the type declares, and a store without one holds the fields written. Both
@@ -158,11 +158,11 @@ export function describeQuadStore(
 		it("writes a unit that states the version its caller read, and refuses one whose record changed since, naming both versions", async () => {
 			const name = { label: GRAPH, id: "versioned" };
 			expect(await store.versionOf(name), "a record the store doesn't hold").toBeNull();
-			await store.create({ "@type": GRAPH, id: "versioned", generatedAtTime: CREATED_AT, content: "first" });
+			await store.create({ "@type": GRAPH, id: "versioned", generatedAtTime: CREATED_AT, content: "first", accessLevel: Access.public });
 			const read = await store.versionOf(name);
 			expect(read).not.toBeNull();
 			await expect(
-				store.create({ "@type": GRAPH, id: "versioned", generatedAtTime: CREATED_AT, content: "again" }),
+				store.create({ "@type": GRAPH, id: "versioned", generatedAtTime: CREATED_AT, content: "again", accessLevel: Access.public }),
 				"a unit written as if the record weren't held",
 			).rejects.toThrow(ChangedSinceRead);
 			await store.update({ "@type": GRAPH, "@id": "versioned", content: "second" }, read);
@@ -174,7 +174,7 @@ export function describeQuadStore(
 		});
 
 		it("keeps the change of each of two writers that read, change and write one record at once", async () => {
-			await store.merge({ "@type": GRAPH, id: "counted", generatedAtTime: CREATED_AT, content: "" });
+			await store.merge({ "@type": GRAPH, id: "counted", generatedAtTime: CREATED_AT, content: "", accessLevel: Access.public });
 			const append = (mark: string) =>
 				rereadAndRetry(3, async () => {
 					// The version is read before the record, as `readVersioned` reads it.
@@ -192,30 +192,30 @@ export function describeQuadStore(
 
 		if (!discards)
 			it("refuses a record that holds another record's values of a set its type declares unique, and gives the values to one of records written at once", async () => {
-				await store.merge({ "@type": OTHER, id: "u1", generatedAtTime: CREATED_AT, author: "did:example:a", status: "open" });
-				await store.merge({ "@type": OTHER, id: "u2", generatedAtTime: CREATED_AT, author: "did:example:a" });
-				await store.merge({ "@type": OTHER, id: "u3", generatedAtTime: CREATED_AT, author: "did:example:b", status: "open" });
+				await store.merge({ "@type": OTHER, id: "u1", generatedAtTime: CREATED_AT, author: "did:example:a", status: "open", accessLevel: Access.public });
+				await store.merge({ "@type": OTHER, id: "u2", generatedAtTime: CREATED_AT, author: "did:example:a", accessLevel: Access.public });
+				await store.merge({ "@type": OTHER, id: "u3", generatedAtTime: CREATED_AT, author: "did:example:b", status: "open", accessLevel: Access.public });
 				await expect(store.merge({ "@type": OTHER, "@id": "u2", status: "open" })).rejects.toThrow(
 					`${OTHER} "u2" isn't written: another ${OTHER} holds author "did:example:a" and status "open", which its type declares unique`,
 				);
 				expect(await store.get("u2", "status", OTHER), "the refused unit isn't written").toBeUndefined();
 				const atOnce = await Promise.allSettled(
-					["u4", "u5", "u6"].map((id) => store.merge({ "@type": OTHER, id, generatedAtTime: CREATED_AT, author: "did:example:c", status: "open" })),
+					["u4", "u5", "u6"].map((id) => store.merge({ "@type": OTHER, id, generatedAtTime: CREATED_AT, author: "did:example:c", status: "open", accessLevel: Access.public })),
 				);
 				expect(atOnce.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected", "rejected"]);
 				for (const outcome of atOnce) if (outcome.status === "rejected") expect(outcome.reason).toBeInstanceOf(NotUnique);
 			});
 
 		it("replaces a fact set again, and doesn't add a second row for it", async () => {
-			await store.merge({ "@type": GRAPH, id: "c1", generatedAtTime: CREATED_AT, content: "first" });
+			await store.merge({ "@type": GRAPH, id: "c1", generatedAtTime: CREATED_AT, content: "first", accessLevel: Access.public });
 			await store.merge({ "@type": GRAPH, "@id": "c1", content: "second" });
 			expect((await store.query({ subject: "c1", predicate: "content", namedGraph: GRAPH })).length).toBe(1);
 			expect(await store.get("c1", "content", GRAPH)).toBe("second");
 		});
 
 		it("keeps named graphs apart: the same subject and predicate in two graphs are two facts", async () => {
-			await store.merge({ "@type": GRAPH, id: "x", generatedAtTime: CREATED_AT, content: "in the first" });
-			await store.merge({ "@type": OTHER, id: "x", generatedAtTime: CREATED_AT, content: "in the second" });
+			await store.merge({ "@type": GRAPH, id: "x", generatedAtTime: CREATED_AT, content: "in the first", accessLevel: Access.public });
+			await store.merge({ "@type": OTHER, id: "x", generatedAtTime: CREATED_AT, content: "in the second", accessLevel: Access.public });
 			expect(await store.get("x", "content", GRAPH)).toBe("in the first");
 			expect(await store.get("x", "content", OTHER)).toBe("in the second");
 		});
@@ -223,8 +223,8 @@ export function describeQuadStore(
 		it("reads a record's value from its own graph where the predicate's quads across graphs are fewer than the record's quads", async () => {
 			// The record in the first graph holds more quads than the predicate holds across both graphs, so an engine that reads
 			// through the smallest index reads the predicate's, which holds the second graph's newer quad of the same subject.
-			await store.merge({ "@type": GRAPH, id: "y", generatedAtTime: CREATED_AT, content: "in the first", author: "did:example:a", status: "open" });
-			await store.merge({ "@type": OTHER, id: "y", generatedAtTime: CREATED_AT, content: "in the second" });
+			await store.merge({ "@type": GRAPH, id: "y", generatedAtTime: CREATED_AT, content: "in the first", author: "did:example:a", status: "open", accessLevel: Access.public });
+			await store.merge({ "@type": OTHER, id: "y", generatedAtTime: CREATED_AT, content: "in the second", accessLevel: Access.public });
 			expect(await store.get("y", "content", GRAPH)).toBe("in the first");
 			expect((await store.query({ subject: "y", predicate: "content", namedGraph: GRAPH })).map(({ object }) => object)).toEqual(["in the first"]);
 		});
@@ -237,9 +237,9 @@ export function describeQuadStore(
 		it(
 			keyed ? "matches a pattern by its key, and refuses one without a key or a read of every quad" : "matches a pattern on any of subject, predicate, object and named graph",
 			async () => {
-				await store.merge({ "@type": GRAPH, id: "a", generatedAtTime: CREATED_AT, content: "one" });
+				await store.merge({ "@type": GRAPH, id: "a", generatedAtTime: CREATED_AT, content: "one", accessLevel: Access.public });
 				await store.merge({ "@type": GRAPH, "@id": "a", author: "did:example:a" });
-				await store.merge({ "@type": OTHER, id: "b", generatedAtTime: CREATED_AT, content: "one" });
+				await store.merge({ "@type": OTHER, id: "b", generatedAtTime: CREATED_AT, content: "one", accessLevel: Access.public });
 				expect((await store.query({ subject: "a", predicate: "author" })).length).toBe(1);
 				expect((await store.query({ subject: "b", namedGraph: OTHER, predicate: "content" })).length).toBe(1);
 				if (keyed) {
@@ -264,9 +264,10 @@ export function describeQuadStore(
 
 		describe("how many records fall in each division of a span", () => {
 			const at = (minute: number): string => new Date(Date.UTC(2026, 0, 1, 0, minute)).toISOString();
-			const span = { label: GRAPH, timeField: "generatedAtTime", groupBy: "status", from: at(0), to: at(60), filters: [] as TSearchCondition[] };
+			const span = { label: GRAPH, accessLevel: AccessQuery.all, timeField: "generatedAtTime", groupBy: "status", from: at(0), to: at(60), filters: [] as TSearchCondition[] };
 			const held = async (records: Array<{ id: string; minute: number; status?: string }>): Promise<void> => {
-				for (const r of records) await store.merge({ "@type": GRAPH, id: r.id, generatedAtTime: at(r.minute), ...(r.status === undefined ? {} : { status: r.status }) });
+				for (const r of records)
+					await store.merge({ "@type": GRAPH, id: r.id, generatedAtTime: at(r.minute), accessLevel: Access.public, ...(r.status === undefined ? {} : { status: r.status }) });
 			};
 
 			// The result holds the stated count of buckets whatever the span holds, so a read of a decade reads as much as a
@@ -310,9 +311,9 @@ export function describeQuadStore(
 		});
 
 		it("removes what a pattern names, and doesn't remove another quad", async () => {
-			await store.merge({ "@type": GRAPH, id: "a", generatedAtTime: CREATED_AT, content: "one" });
-			await store.merge({ "@type": GRAPH, id: "b", generatedAtTime: CREATED_AT, content: "two" });
-			await store.merge({ "@type": OTHER, id: "c", generatedAtTime: CREATED_AT, content: "three" });
+			await store.merge({ "@type": GRAPH, id: "a", generatedAtTime: CREATED_AT, content: "one", accessLevel: Access.public });
+			await store.merge({ "@type": GRAPH, id: "b", generatedAtTime: CREATED_AT, content: "two", accessLevel: Access.public });
+			await store.merge({ "@type": OTHER, id: "c", generatedAtTime: CREATED_AT, content: "three", accessLevel: Access.public });
 			await store.remove({ label: GRAPH, id: "a" });
 			expect(await store.get("a", "content", GRAPH), "the named quad is removed").toBeUndefined();
 			expect(await store.get("b", "content", GRAPH), "another quad is unchanged").toBe("two");
@@ -320,8 +321,8 @@ export function describeQuadStore(
 		});
 
 		it(discards ? "discards one named graph, or every graph" : "keeps every graph after a clear of one named graph", async () => {
-			await store.merge({ "@type": GRAPH, id: "a", generatedAtTime: CREATED_AT, content: "one" });
-			await store.merge({ "@type": OTHER, id: "c", generatedAtTime: CREATED_AT, content: "three" });
+			await store.merge({ "@type": GRAPH, id: "a", generatedAtTime: CREATED_AT, content: "one", accessLevel: Access.public });
+			await store.merge({ "@type": OTHER, id: "c", generatedAtTime: CREATED_AT, content: "three", accessLevel: Access.public });
 			await store.clear(GRAPH);
 			if (!discards) {
 				expect(await store.get("a", "content", GRAPH), "the cleared graph").toBe("one");
@@ -386,60 +387,66 @@ export function describeQuadStore(
 			const relate = (from: string, relation: string): Promise<string> => store.merge({ "@type": MEMO, "@id": from, [relation]: referenceTo(ISSUE, "i1") });
 
 			it("refuses a read without a bound, a bound that isn't one closed object, and a bound outside 1 to MAX_PAGE_ROWS, and a count ceiling above COUNT_CEILING", async () => {
-				expect(GraphQuerySchema.safeParse({ label: MEMO }).success, "a read states its bound").toBe(false);
-				expect(GraphQuerySchema.safeParse({ label: MEMO, bound: { limit: 1 } }).success, "a bound states what it counts").toBe(false);
-				expect(GraphQuerySchema.safeParse({ label: MEMO, bound: { ...pageBound(1), offset: 0 } }).success, "a bound is closed").toBe(false);
-				expect(GraphQuerySchema.safeParse({ label: MEMO, limit: 1 }).success, "a read states its bound in one object").toBe(false);
+				expect(GraphQuerySchema.safeParse({ label: MEMO, accessLevel: AccessQuery.all }).success, "a read states its bound").toBe(false);
+				expect(GraphQuerySchema.safeParse({ label: MEMO, accessLevel: AccessQuery.all, bound: { limit: 1 } }).success, "a bound states what it counts").toBe(false);
+				expect(GraphQuerySchema.safeParse({ label: MEMO, accessLevel: AccessQuery.all, bound: { ...pageBound(1), offset: 0 } }).success, "a bound is closed").toBe(false);
+				expect(GraphQuerySchema.safeParse({ label: MEMO, accessLevel: AccessQuery.all, limit: 1 }).success, "a read states its bound in one object").toBe(false);
 				for (const size of OUTSIDE_BOUNDS)
 					for (const bound of [pageBound(size), typeBound(size)]) {
-						expect(GraphQuerySchema.safeParse({ label: MEMO, bound }).success, `the schema refuses a bound of ${size} per ${bound.per}`).toBe(false);
+						expect(GraphQuerySchema.safeParse({ label: MEMO, accessLevel: AccessQuery.all, bound }).success, `the schema refuses a bound of ${size} per ${bound.per}`).toBe(false);
 						// A store bounds a read a caller hands it unparsed by the same rule, and refuses it with the field and the issue.
-						const refused = await store.readRecords({ label: MEMO, bound }).then(
+						const refused = await store.readRecords({ accessLevel: AccessQuery.all, label: MEMO, bound }).then(
 							() => undefined,
 							(err: unknown) => carriedRefusal(err),
 						);
 						expect(refused, `the store refuses a bound of ${size} per ${bound.per}`).toMatchObject({ refused: { cause: REFUSAL_CAUSE.invalid }, remedy: { do: REMEDY.edit } });
 					}
-				await expect(store.readRecords(query({ label: MEMO, countTo: COUNT_CEILING + 1 }))).rejects.toThrow(`readRecords rejects a count ceiling of ${COUNT_CEILING + 1}`);
+				await expect(store.readRecords(query({ accessLevel: AccessQuery.all, label: MEMO, countTo: COUNT_CEILING + 1 }))).rejects.toThrow(
+					`readRecords rejects a count ceiling of ${COUNT_CEILING + 1}`,
+				);
 			});
 
 			it("states saturated where the count stops at countTo, and the page's count with skipCount", async () => {
 				await held(["c1", "c2", "c3"]);
-				const stopped = await store.readRecords(query({ label: MEMO, countTo: 2 }));
+				const stopped = await store.readRecords(query({ accessLevel: AccessQuery.all, label: MEMO, countTo: 2 }));
 				expect({ total: stopped.total, saturated: stopped.saturated }).toEqual({ total: 2, saturated: true });
 				expect(stopped.vertices.length, "the count doesn't bound the page").toBe(3);
-				const skipped = await store.readRecords(bounded({ label: MEMO, skipCount: true }, pageBound(2)));
+				const skipped = await store.readRecords(bounded({ accessLevel: AccessQuery.all, label: MEMO, skipCount: true }, pageBound(2)));
 				expect({ total: skipped.total, saturated: skipped.saturated }).toEqual({ total: 2, saturated: true });
 			});
 
 			it("refuses a read without a label, term, reference or named records, a filter without a label, and a type it doesn't hold", async () => {
-				await expect(store.readRecords(query({}))).rejects.toThrow("readRecords reads one type, a term across the types a search reads");
-				const unlabelled = query({ references: { label: ISSUE, id: "i1" }, filters: [{ predicate: "status", operator: "eq", value: "open" }] });
+				await expect(store.readRecords(query({ accessLevel: AccessQuery.all }))).rejects.toThrow("readRecords reads one type, a term across the types a search reads");
+				const unlabelled = query({ accessLevel: AccessQuery.all, references: { label: ISSUE, id: "i1" }, filters: [{ predicate: "status", operator: "eq", value: "open" }] });
 				await expect(store.readRecords(unlabelled)).rejects.toThrow("readRecords compares a filter and a sort against one type's properties");
-				await expect(store.readRecords(query({ label: "Unheld" }))).rejects.toThrow("readRecords reads a type this store holds, and Unheld isn't one of them");
+				await expect(store.readRecords(query({ accessLevel: AccessQuery.all, label: "Unheld" }))).rejects.toThrow(
+					"readRecords reads a type this store holds, and Unheld isn't one of them",
+				);
 			});
 
 			it("refuses a filter on a field the type doesn't compare, and a sort on a field it doesn't declare a sort for, naming what it reads by", async () => {
 				const compared = `It compares accessLevel, generatedAtTime, status, ${ABOUT}, ${MENTIONS}.`;
-				await expect(store.readRecords(query({ label: MEMO, filters: [{ predicate: "author", operator: "eq", value: "a" }] }))).rejects.toThrow(
+				await expect(store.readRecords(query({ accessLevel: AccessQuery.all, label: MEMO, filters: [{ predicate: "author", operator: "eq", value: "a" }] }))).rejects.toThrow(
 					`readRecords(${MEMO}) doesn't compare author. ${compared}`,
 				);
 				// A filter compares status, and the type doesn't declare a sort for it, so a read doesn't order by it.
 				for (const field of ["author", "status"])
-					await expect(store.readRecords(query({ label: MEMO, sortBy: field }))).rejects.toThrow(unsortedRefusal(MEMO, field, ["generatedAtTime"], []));
+					await expect(store.readRecords(query({ accessLevel: AccessQuery.all, label: MEMO, sortBy: field }))).rejects.toThrow(
+						unsortedRefusal(MEMO, field, ["generatedAtTime"], []),
+					);
 			});
 
 			it("refuses a relation compared by an operator other than eq or in, and a relation the store doesn't hold", async () => {
-				const compared = query({ label: MEMO, filters: [{ predicate: ABOUT, operator: "gt", value: "i1" }] });
+				const compared = query({ accessLevel: AccessQuery.all, label: MEMO, filters: [{ predicate: ABOUT, operator: "gt", value: "i1" }] });
 				await expect(store.readRecords(compared)).rejects.toThrow(`${MEMO}.${ABOUT} is a relation: a filter names the record at its other end with eq or in, not gt`);
-				await expect(store.readRecords(query({ references: { label: ISSUE, id: "i1", via: ["unheld"] } }))).rejects.toThrow(
+				await expect(store.readRecords(query({ accessLevel: AccessQuery.all, references: { label: ISSUE, id: "i1", via: ["unheld"] } }))).rejects.toThrow(
 					`a relation named "unheld" doesn't reach a record in this graph`,
 				);
 			});
 
 			if (hooks.nature?.searches !== true)
 				it("refuses a term, and names the filter, relation and id routes that reach the type", async () => {
-					await expect(store.readRecords(query({ label: MEMO, textQuery: "open" }))).rejects.toThrow(
+					await expect(store.readRecords(query({ accessLevel: AccessQuery.all, label: MEMO, textQuery: "open" }))).rejects.toThrow(
 						`readRecords(${MEMO}): this store doesn't search text. Compared by a filter: accessLevel, generatedAtTime, status. A filter names by its id the record at the other end of: ${ABOUT} (Issue), ${MENTIONS} (Issue). Addressed by: id.`,
 					);
 				});
@@ -449,7 +456,7 @@ export function describeQuadStore(
 				const walk = async (): Promise<unknown[]> => {
 					const ids: unknown[] = [];
 					for (const offset of [0, 1, 2]) {
-						const page = await store.readRecords(bounded({ label: MEMO, sortOrder: "asc", offset }, pageBound(1)));
+						const page = await store.readRecords(bounded({ accessLevel: AccessQuery.all, label: MEMO, sortOrder: "asc", offset }, pageBound(1)));
 						expect(page.order.at(-1), "the last key orders by the record's id").toEqual({ key: "@id", order: "asc" });
 						ids.push(...idsOf(page.vertices));
 					}
@@ -461,7 +468,8 @@ export function describeQuadStore(
 
 			it("walks two pages with readInPages and returns every record once, with the last page's count", async () => {
 				await held(["c2", "c3", "c1"]);
-				const read = ({ offset }: { offset: number }, limit: number) => store.readRecords(bounded({ label: MEMO, sortOrder: "asc", offset }, pageBound(limit)));
+				const read = ({ offset }: { offset: number }, limit: number) =>
+					store.readRecords(bounded({ accessLevel: AccessQuery.all, label: MEMO, sortOrder: "asc", offset }, pageBound(limit)));
 				const walked = await readInPages(read, { offset: 0 }, MAX_PAGE_ROWS, 2);
 				expect(idsOf(walked.vertices)).toEqual(["c1", "c2", "c3"]);
 				expect({ total: walked.total, saturated: walked.saturated }).toEqual({ total: 3, saturated: false });
@@ -475,14 +483,15 @@ export function describeQuadStore(
 					["c3", 1],
 				] as const)
 					await store.merge({ "@type": MEMO, id, generatedAtTime: `2026-01-01T00:0${minute}:00.000Z`, status: "open", accessLevel: Access.public });
-				const read = ({ after }: { after: string }, limit: number) => store.readRecords(bounded({ label: MEMO, sortOrder: "asc", after, skipCount: true }, pageBound(limit)));
+				const read = ({ after }: { after: string }, limit: number) =>
+					store.readRecords(bounded({ accessLevel: AccessQuery.all, label: MEMO, sortOrder: "asc", after, skipCount: true }, pageBound(limit)));
 				const walked = await readInPages(read, { after: "", cursorOf: readIdOf }, MAX_PAGE_ROWS, 2);
 				expect(idsOf(walked.vertices)).toEqual(["c1", "c2", "c3"]);
 			});
 
 			it("reads named records in the order named, and leaves out an id it doesn't hold", async () => {
 				await held(["c1", "c2", "c3"]);
-				const page = await store.readRecords(query({ label: MEMO, named: ["c3", "absent", "c1"] }));
+				const page = await store.readRecords(query({ accessLevel: AccessQuery.all, label: MEMO, named: ["c3", "absent", "c1"] }));
 				expect(idsOf(page.vertices)).toEqual(["c3", "c1"]);
 				expect(page.order.map(({ key }) => key)).toEqual(["named", "@id"]);
 			});
@@ -492,13 +501,13 @@ export function describeQuadStore(
 				await relate("c1", ABOUT);
 				await relate("c1", MENTIONS);
 				await relate("c2", ABOUT);
-				const referencing = await store.readRecords(query({ references: { label: ISSUE, id: "i1" } }));
+				const referencing = await store.readRecords(query({ accessLevel: AccessQuery.all, references: { label: ISSUE, id: "i1" } }));
 				expect(idsOf(referencing.vertices)).toEqual(["c1", "c2"]);
 				expect(referencing.total).toBe(2);
 				expect(referencing.vertices.map((vertex) => vertex[VIA_FIELD])).toEqual([[ABOUT, MENTIONS], [ABOUT]]);
-				const through = await store.readRecords(query({ references: { label: ISSUE, id: "i1", via: [MENTIONS] } }));
+				const through = await store.readRecords(query({ accessLevel: AccessQuery.all, references: { label: ISSUE, id: "i1", via: [MENTIONS] } }));
 				expect(idsOf(through.vertices)).toEqual(["c1"]);
-				const referenced = await store.readRecords(query({ referencedBy: { label: MEMO, id: "c1" } }));
+				const referenced = await store.readRecords(query({ accessLevel: AccessQuery.all, referencedBy: { label: MEMO, id: "c1" } }));
 				expect(idsOf(referenced.vertices)).toEqual(["i1"]);
 				expect(referenced.vertices[0]?.[VIA_FIELD]).toEqual([ABOUT, MENTIONS]);
 			});
@@ -511,7 +520,7 @@ export function describeQuadStore(
 				await relate("c2", MENTIONS);
 				await store.merge({ "@type": MEMO, "@id": "c2", [ABOUT]: referenceTo(ISSUE, "i2") });
 				const records = ["c2", "c1", "absent"].map((id) => ({ label: MEMO, id }));
-				const reached = await store.readRecords(query({ reachedFrom: { records } }));
+				const reached = await store.readRecords(query({ accessLevel: AccessQuery.all, reachedFrom: { records } }));
 				expect(idsOf(reached.vertices), "a record two records reach, once").toEqual(["i1", "i2"]);
 				expect(reached.total).toBe(2);
 				expect(reached.order.map(({ key }) => key)).toEqual(["@type", "@id"]);
@@ -523,21 +532,21 @@ export function describeQuadStore(
 					],
 					[{ rel: ABOUT, label: MEMO, id: "c2" }],
 				]);
-				const through = await store.readRecords(query({ reachedFrom: { records, via: [ABOUT] } }));
+				const through = await store.readRecords(query({ accessLevel: AccessQuery.all, reachedFrom: { records, via: [ABOUT] } }));
 				expect(through.vertices.map((vertex) => [vertex.id, vertex[FROM_FIELD]])).toEqual([
 					["i1", [{ rel: ABOUT, label: MEMO, id: "c1" }]],
 					["i2", [{ rel: ABOUT, label: MEMO, id: "c2" }]],
 				]);
-				const unheld = await store.readRecords(query({ reachedFrom: { records: [{ label: MEMO, id: "absent" }] } }));
+				const unheld = await store.readRecords(query({ accessLevel: AccessQuery.all, reachedFrom: { records: [{ label: MEMO, id: "absent" }] } }));
 				expect({ vertices: unheld.vertices, total: unheld.total }, "the records a record the store doesn't hold reaches").toEqual({ vertices: [], total: 0 });
 			});
 
 			it(`refuses a read of the records more than ${MAX_REACHING_RECORDS} records reach, and a read that narrows or orders them`, async () => {
 				const many = Array.from({ length: MAX_REACHING_RECORDS + 1 }, (_, n) => ({ label: MEMO, id: `c${n}` }));
-				await expect(store.readRecords(query({ reachedFrom: { records: many } }))).rejects.toThrow(
+				await expect(store.readRecords(query({ accessLevel: AccessQuery.all, reachedFrom: { records: many } }))).rejects.toThrow(
 					`readRecords follows the edges of 1 to ${MAX_REACHING_RECORDS} records in one reachedFrom read, and this read names ${MAX_REACHING_RECORDS + 1}`,
 				);
-				await expect(store.readRecords(query({ reachedFrom: { records: many.slice(0, 1) }, label: ISSUE, sortBy: "status" }))).rejects.toThrow(
+				await expect(store.readRecords(query({ accessLevel: AccessQuery.all, reachedFrom: { records: many.slice(0, 1) }, label: ISSUE, sortBy: "status" }))).rejects.toThrow(
 					"readRecords reads every record that the records of reachedFrom reach, in the order of their types and ids, and this read states label, sortBy",
 				);
 			});
@@ -545,7 +554,7 @@ export function describeQuadStore(
 			it("compares a relation filter by the id at the relation's other end", async () => {
 				await held(["c1", "c2"]);
 				await relate("c1", MENTIONS);
-				const page = await store.readRecords(query({ label: MEMO, filters: [{ predicate: MENTIONS, operator: "eq", value: "i1" }] }));
+				const page = await store.readRecords(query({ accessLevel: AccessQuery.all, label: MEMO, filters: [{ predicate: MENTIONS, operator: "eq", value: "i1" }] }));
 				expect(idsOf(page.vertices)).toEqual(["c1"]);
 			});
 

@@ -1,6 +1,6 @@
 import { DatabaseSync, type StatementSync } from "node:sqlite";
 import * as z from "zod";
-import { Access, AccessLevelSchema } from "../../domains/resources.js";
+import { AccessLevelSchema } from "../../domains/resources.js";
 import type { TQuad, TQuadPattern } from "../../steps/domains/quad-types.js";
 import type { IQuadLayer } from "../../steps/ports.js";
 
@@ -22,7 +22,7 @@ const QuadRowSchema = z.object({
 	predicate: z.string(),
 	object_json: z.string(),
 	object_type: z.string().nullable(),
-	access_level: z.string(),
+	access_level: AccessLevelSchema,
 	timestamp: z.number(),
 });
 const GraphRowSchema = z.object({ named_graph: z.string() });
@@ -53,14 +53,13 @@ const MEMORY_PATH = ":memory:";
 
 function rowToQuad(raw: unknown): TQuad {
 	const row = QuadRowSchema.parse(raw);
-	const parsedLevel = AccessLevelSchema.safeParse(row.access_level);
 	return {
 		namedGraph: row.named_graph,
 		subject: row.subject,
 		predicate: row.predicate,
 		object: z.unknown().parse(JSON.parse(row.object_json)),
 		...(row.object_type === null ? {} : { objectType: row.object_type }),
-		...(parsedLevel.success ? { accessLevel: parsedLevel.data } : {}),
+		accessLevel: row.access_level,
 		timestamp: row.timestamp,
 	};
 }
@@ -159,8 +158,7 @@ export class SqliteQuadLayer implements IQuadLayer {
 			throw new Error(
 				`the store at ${this.#opts.path} holds ${this.#held} quads, its stated bound, so it refuses a write of ${quad.subject}. Remove the store's file to start an empty one, or raise its bound where it is stated`,
 			);
-		const level = quad.accessLevel === undefined ? Access.private : quad.accessLevel;
-		this.#insertStmt?.run(quad.namedGraph, quad.subject, quad.predicate, object, quad.objectType === undefined ? null : quad.objectType, level, quad.timestamp);
+		this.#insertStmt?.run(quad.namedGraph, quad.subject, quad.predicate, object, quad.objectType === undefined ? null : quad.objectType, quad.accessLevel, quad.timestamp);
 		if (isNew) this.#held++;
 	}
 

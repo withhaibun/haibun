@@ -87,7 +87,7 @@ class FakeVerifier implements IAuthorityVerifier {
 		if (headers.digest !== (evidence.body === undefined ? undefined : digestOf(evidence.body)))
 			return Promise.resolve({ ok: false, error: "the presented digest is not of this request's body" });
 		const granted = this.grants.get(holder);
-		if (!capabilityAllows(granted, action)) return Promise.resolve({ ok: false, error: `${holder} doesn't hold a grant for ${action}` });
+		if (granted === undefined || !capabilityAllows(granted, action)) return Promise.resolve({ ok: false, error: `${holder} doesn't hold a grant for ${action}` });
 		return Promise.resolve({ ok: true, principal: holder, allowedAction: granted, invoked: action, restsOn: restingOn(fakeGrant(holder)) });
 	}
 

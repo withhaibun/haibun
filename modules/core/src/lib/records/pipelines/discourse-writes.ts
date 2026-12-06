@@ -25,6 +25,7 @@ import {
 	type TStatedRecord,
 	CONCEPT_LABEL,
 	TAGGING_LABEL,
+	AccessQuery,
 } from "../../domains/resources.js";
 import { OA_TAGGING } from "../../domains/vocabularies.js";
 import { typedLinkFacts } from "../derivations/typed-link-facts.js";
@@ -48,7 +49,7 @@ export function readingIdFor(sourceLabel: string, sourceId: string): string {
 
 /** Undoes the previous reading of this source. It retracts the reading's statements, deletes the anchors it wrote and removes the reading. */
 async function retractReading(store: TReadingStore, readingId: string): Promise<void> {
-	const prior = await store.readRecord({ label: READING_LABEL, schema: ReadingSchema }, readingId);
+	const prior = await store.readRecord({ label: READING_LABEL, schema: ReadingSchema }, readingId, AccessQuery.all);
 	if (!prior) return;
 	for (const entry of prior.stated) {
 		const record = fromJsonText(StatedRecordSchema).parse(entry);
@@ -109,7 +110,7 @@ export async function readTypedLinks(
 	for (const fact of facts) {
 		const named = { label: fact.target.persistedAs, id: fact.target.id };
 		// The target must exist. Creating an id-only record as the target would add a node that doesn't hold a property.
-		if (!(await recordOf(store, named.label, named.id))) {
+		if (!(await recordOf(store, named.label, named.id, AccessQuery.all))) {
 			if (!fact.typed) continue;
 			throw new Error(`typed link "${fact.linkText ?? fact.rel}" refers to ${named.label} "${named.id}", which isn't a record that exists. Write that record first.`);
 		}
@@ -179,7 +180,7 @@ async function audienceOfAnnotated(
 		throw new Error(
 			`the annotation of ${label} "${id}" states the audience ${audience}, and the record ${posted === undefined ? "isn't posted in one" : `is posted in ${String(posted.object)}`}: a reply is posted in the audience of the record it annotates`,
 		);
-	const record = await recordOf(store, label, id);
+	const record = await recordOf(store, label, id, AccessQuery.all);
 	if (record === undefined)
 		throw new Error(
 			`the annotation of ${label} "${id}" names a record that the store doesn't hold. A reply in its audience takes that record's level. Write the annotated record first`,
@@ -247,7 +248,7 @@ export async function writeAnnotation(
  *  names, which the store holds, and returns its id and its anchor's. The anchor and the tagging take the level of the record, as a tag of the record does, and the store
  *  states the tagging's maker, the caller, so a reader tags a passage with a concept once. Refuses a record the store doesn't hold. */
 export async function writeTagging(store: TReadingStore, a: TAnnotatedPassage & { concept: string }, at: string): Promise<{ taggingId: string; specificResourceId: string }> {
-	const record = await recordOf(store, a.label, a.id);
+	const record = await recordOf(store, a.label, a.id, AccessQuery.all);
 	if (record === undefined) throw new Error(`the tag of a passage of ${a.label} "${a.id}" names a record the store doesn't hold. Write the record first`);
 	const level = statedLevel(record[LinkRelations.ACCESS_LEVEL.rel]);
 	return runWritingAt(level, async () => {

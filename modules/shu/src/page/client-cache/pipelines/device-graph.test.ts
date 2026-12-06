@@ -8,7 +8,7 @@ import "fake-indexeddb/auto";
 import { describe, it, expect, beforeAll, beforeEach, vi } from "vitest";
 import * as z from "zod";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { Access, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
+import { Access, type AccessLevel, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { DeviceGraph } from "./device-graph.js";
 import { deviceQuads, heldDatabases, servedDatabase } from "../root.js";
 import { IndexedDbQuads } from "../adapters/quad-store.js";
@@ -52,8 +52,8 @@ describe("the reads the site serves, made of the graph this page caches", () => 
 
 	it("returns what points at an individual by its id, and a value that is not an id the same way", async () => {
 		// An id is looked up; a value that cannot be a key is matched after the widest read. Both return the same quads.
-		await store.merge({ "@type": "Email", "@id": heldRecordIri("Email", "e"), inReplyTo: "a", flagged: true, tags: ["x", "y"] });
-		await store.merge({ "@type": "Note", "@id": heldRecordIri("Note", "d"), inReplyTo: "a" });
+		await store.merge({ "@type": "Email", "@id": heldRecordIri("Email", "e"), inReplyTo: "a", flagged: true, tags: ["x", "y"], accessLevel: Access.public });
+		await store.merge({ "@type": "Note", "@id": heldRecordIri("Note", "d"), inReplyTo: "a", accessLevel: Access.public });
 		expect((await store.query({ object: "a" })).map((q) => `${q.namedGraph}:${q.subject}`).sort()).toEqual(["Email:e", "Note:d"]);
 		expect((await store.query({ object: true })).map((q) => q.subject)).toEqual(["e"]);
 		expect((await store.query({ object: ["x", "y"], namedGraph: "Email" })).map((q) => q.predicate)).toEqual(["tags"]);
@@ -74,11 +74,11 @@ describe("the reads the site serves, made of the graph this page caches", () => 
 	});
 
 	it("lists a type's records, narrowed by a field and windowed", async () => {
-		expect((await readUpTo(store, { label: "Email" }, MAX_PAGE_ROWS)).length).toBe(2);
-		expect(await readUpTo(store, { label: "Email", filters: equalTo({ folder: "Sent" }) }, MAX_PAGE_ROWS)).toEqual([
+		expect((await readUpTo(store, { accessLevel: AccessQuery.all, label: "Email" }, MAX_PAGE_ROWS)).length).toBe(2);
+		expect(await readUpTo(store, { accessLevel: AccessQuery.all, label: "Email", filters: equalTo({ folder: "Sent" }) }, MAX_PAGE_ROWS)).toEqual([
 			{ "@id": heldRecordIri("Email", "b"), "@type": "Email", folder: "Sent", subject: "two", accessLevel: Access.public },
 		]);
-		const window = await store.readRecords(GraphQuerySchema.parse({ label: "Email", offset: 1, bound: pageBound(1) }));
+		const window = await store.readRecords(GraphQuerySchema.parse({ label: "Email", accessLevel: AccessQuery.all, offset: 1, bound: pageBound(1) }));
 		expect(
 			window.vertices.map((i) => i["@id"]),
 			"records without a time order by id, newest first",
@@ -99,7 +99,7 @@ describe("a typed read of a record the page holds", () => {
 		const store = new DeviceGraph(deviceQuads(servedDatabase()), () => servedTypes({ Note: { schema: NoteSchema } }));
 		await store.clear();
 		await store.merge({ "@type": "Note", "@id": heldRecordIri("Note", "n1"), id: "n1", text: "held", accessLevel: Access.public });
-		expect(await store.readRecord(NOTE, "n1")).toEqual({ id: "n1", text: "held", accessLevel: Access.public });
+		expect(await store.readRecord(NOTE, "n1", AccessQuery.all)).toEqual({ id: "n1", text: "held", accessLevel: Access.public });
 	});
 });
 
@@ -111,17 +111,17 @@ describe("an individual in the page's cache", () => {
 
 	it("caches a record by the id its record IRI states, reads it back with its type, replaces it in place and deletes it", async () => {
 		const store = servedGraph();
-		await store.merge({ "@type": "Note", "@id": heldRecordIri("Note", "c1"), content: "hello", author: "did:example:a" });
-		expect(await recordOf(store, "Note", "c1")).toMatchObject({ "@id": heldRecordIri("Note", "c1"), "@type": "Note", content: "hello", author: "did:example:a" });
+		await store.merge({ "@type": "Note", "@id": heldRecordIri("Note", "c1"), content: "hello", author: "did:example:a", accessLevel: Access.public });
+		expect(await recordOf(store, "Note", "c1", AccessQuery.all)).toMatchObject({ "@id": heldRecordIri("Note", "c1"), "@type": "Note", content: "hello", author: "did:example:a" });
 		await store.merge({ "@type": "Note", "@id": heldRecordIri("Note", "c1"), content: "changed" });
-		expect(await recordOf(store, "Note", "c1")).toMatchObject({ content: "changed", author: "did:example:a" });
+		expect(await recordOf(store, "Note", "c1", AccessQuery.all)).toMatchObject({ content: "changed", author: "did:example:a" });
 		await store.remove({ label: "Note", id: "c1" });
-		expect(await recordOf(store, "Note", "c1")).toBeUndefined();
+		expect(await recordOf(store, "Note", "c1", AccessQuery.all)).toBeUndefined();
 	});
 
 	it("does not write again a fact the device holds as it is, and writes one that changed", async () => {
 		const store = servedGraph();
-		const fact = (object: unknown, timestamp: number) => ({ subject: "c1", predicate: "content", object, namedGraph: "Note", timestamp });
+		const fact = (object: unknown, timestamp: number) => ({ accessLevel: Access.private, subject: "c1", predicate: "content", object, namedGraph: "Note", timestamp });
 		await store.setMany([fact({ text: "hello" }, 1)]);
 		await store.setMany([fact({ text: "hello" }, 2)]);
 		expect(await store.query({ subject: "c1" }), "held as it was, so not written again").toMatchObject([{ object: { text: "hello" }, timestamp: 1 }]);
@@ -131,9 +131,9 @@ describe("an individual in the page's cache", () => {
 
 	it("keeps a change the site served over a write of a version the page read before it, and refuses that write", async () => {
 		const store = servedGraph();
-		await store.create({ "@type": "Note", "@id": heldRecordIri("Note", "c1"), content: "first" });
+		await store.create({ "@type": "Note", "@id": heldRecordIri("Note", "c1"), content: "first", accessLevel: Access.public });
 		const read = await store.versionOf({ label: "Note", id: "c1" });
-		await store.setMany([{ subject: "c1", predicate: "content", object: "from the site", namedGraph: "Note", timestamp: Date.now() }]);
+		await store.setMany([{ accessLevel: Access.private, subject: "c1", predicate: "content", object: "from the site", namedGraph: "Note", timestamp: 1 }]);
 		await expect(store.update({ "@type": "Note", "@id": heldRecordIri("Note", "c1"), content: "stale" }, read)).rejects.toThrow(ChangedSinceRead);
 		expect(await store.get("c1", "content", "Note")).toBe("from the site");
 	});
@@ -144,10 +144,10 @@ describe("an individual in the page's cache", () => {
 
 	it("holds a record by the identity it states, whether that is its record IRI or the id it records", async () => {
 		const store = servedGraph();
-		await store.merge({ "@type": "Note", "@id": heldRecordIri("Note", "c1"), content: "served" });
-		expect(await recordOf(store, "Note", "c1"), "what a site serves names itself by its record IRI").toMatchObject({ content: "served" });
-		await store.merge({ "@type": "SeqPath", id: "1700000000000-1.0.1", stepText: "a step" });
-		expect(await recordOf(store, "SeqPath", "1700000000000-1.0.1"), "what an actuality records names itself id").toMatchObject({ stepText: "a step" });
+		await store.merge({ "@type": "Note", "@id": heldRecordIri("Note", "c1"), content: "served", accessLevel: Access.public });
+		expect(await recordOf(store, "Note", "c1", AccessQuery.all), "what a site serves names itself by its record IRI").toMatchObject({ content: "served" });
+		await store.merge({ "@type": "SeqPath", id: "1700000000000-1.0.1", stepText: "a step", accessLevel: Access.public });
+		expect(await recordOf(store, "SeqPath", "1700000000000-1.0.1", AccessQuery.all), "what an actuality records names itself id").toMatchObject({ stepText: "a step" });
 	});
 });
 
@@ -155,13 +155,13 @@ describe("the records of another actuality", () => {
 	it("aren't read by a page served for another actuality, and the device holds each actuality's records apart", async () => {
 		serveThePage();
 		const first = servedGraph();
-		await first.merge({ "@type": "SeqPath", "@id": heldRecordIri("SeqPath", "s1"), stepText: "a step of the first actuality" });
+		await first.merge({ "@type": "SeqPath", "@id": heldRecordIri("SeqPath", "s1"), stepText: "a step of the first actuality", accessLevel: Access.public });
 		hydrate({ actualityId: crypto.randomUUID() });
 		hydrateFromDom();
 		const second = servedGraph();
-		expect(await recordOf(second, "SeqPath", "s1"), "the other actuality's record").toBeUndefined();
-		expect(await recordOf(first, "SeqPath", "s1"), "still held in its own").toMatchObject({ stepText: "a step of the first actuality" });
-		await second.merge({ "@type": "SeqPath", "@id": heldRecordIri("SeqPath", "s2"), stepText: "a step of the second actuality" });
+		expect(await recordOf(second, "SeqPath", "s1", AccessQuery.all), "the other actuality's record").toBeUndefined();
+		expect(await recordOf(first, "SeqPath", "s1", AccessQuery.all), "still held in its own").toMatchObject({ stepText: "a step of the first actuality" });
+		await second.merge({ "@type": "SeqPath", "@id": heldRecordIri("SeqPath", "s2"), stepText: "a step of the second actuality", accessLevel: Access.public });
 		expect(await heldDatabases()).toEqual(expect.arrayContaining([first.database, second.database]));
 	});
 });
@@ -188,7 +188,7 @@ const boundedQuads = (bound: number) =>
 	new IndexedDbQuads(deviceDatabase(`bound-${crypto.randomUUID()}`, { opened: new Map(), report: { warn: () => undefined, failure: () => undefined } }), bound);
 /** The shape of a database an earlier build wrote. */
 const EARLIER_SHAPE = "an earlier shape";
-const fact = (n: number) => ({ subject: `s${n}`, predicate: "content", object: `text ${n}`, namedGraph: "Note", timestamp: 1000 + n });
+const fact = (n: number) => ({ accessLevel: Access.private, subject: `s${n}`, predicate: "content", object: `text ${n}`, namedGraph: "Note", timestamp: 1000 + n });
 
 describe("the bound of a database's graph", () => {
 	it("drops the oldest quads past its bound, and states how full it is and how many it dropped", async () => {

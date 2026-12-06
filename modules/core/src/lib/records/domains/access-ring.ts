@@ -49,6 +49,7 @@ export const StoreAccessSchema = PersistedVertexSchema.extend({
 	[STORE_ACCESS_FIELD.accessedLabel]: z.string(),
 	[STORE_ACCESS_FIELD.accessedId]: z.string(),
 	[STORE_ACCESS_FIELD.generatedAtTime]: z.string(),
+	[STORE_ACCESS_FIELD.accessLevel]: AccessLevelSchema,
 });
 export type TStoreAccess = z.output<typeof StoreAccessSchema>;
 
@@ -70,13 +71,12 @@ export function storeAccessQueryJson(opts: TRecentAccessParams, accessLevel: z.o
 }
 
 /** Converts a `StoreAccess` vertex returned by `graphQuery` into a `TAccessEntry`. */
-export function storeAccessToEntry(vertex: TStoreAccess, fallbackLevel: z.output<typeof AccessLevelSchema>): TAccessEntry {
-	const level = vertex[STORE_ACCESS_FIELD.accessLevel];
+export function storeAccessToEntry(vertex: TStoreAccess): TAccessEntry {
 	return {
 		kind: vertex[STORE_ACCESS_FIELD.accessKind],
 		label: vertex[STORE_ACCESS_FIELD.accessedLabel],
 		id: vertex[STORE_ACCESS_FIELD.accessedId],
-		accessLevel: level === undefined ? fallbackLevel : level,
+		accessLevel: vertex[STORE_ACCESS_FIELD.accessLevel],
 		at: Date.parse(vertex[STORE_ACCESS_FIELD.generatedAtTime]),
 	};
 }

@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { pruneOntologyToUse, withOntologySchema, scopeSchemaToType, isSchemaType, propertyVocabulary, isHaibunTerm } from "./ontology-projection.js";
 import { categoryOf, ontologyToQuads, typesDeclaringRel } from "@haibun/core/lib/records/derivations/ontology.js";
 import { ONTOLOGY_FIELD } from "@haibun/core/lib/records/domains/ontology.js";
-import { CLASS_LABEL, PROPERTY_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { CLASS_LABEL, PROPERTY_LABEL, Access } from "@haibun/core/lib/domains/resources.js";
 import { LinkRelations, HAIBUN_NS, type TRegisteredDomain } from "@haibun/core/lib/domains/resources.js";
 import { principalDomainDefinition } from "@haibun/core/lib/domains/resource-domains.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
@@ -85,12 +85,27 @@ describe("ontologyToQuads: the schema rendered as a graph", () => {
 });
 
 describe("pruneOntologyToUse: the served schema is the part the data exercises", () => {
-	const schemaTerm: TQuad = { subject: "Document", predicate: ONTOLOGY_FIELD.name, object: "Document", namedGraph: CLASS_LABEL, timestamp: 0 };
-	const superTerm: TQuad = { subject: "Document", predicate: ONTOLOGY_FIELD.subClassOf, object: PROV_ENTITY, namedGraph: CLASS_LABEL, objectType: CLASS_LABEL, timestamp: 0 };
-	const superName: TQuad = { subject: PROV_ENTITY, predicate: ONTOLOGY_FIELD.name, object: PROV_ENTITY, namedGraph: CLASS_LABEL, timestamp: 0 };
-	const unusedTerm: TQuad = { subject: "NeverInstantiated", predicate: ONTOLOGY_FIELD.name, object: "NeverInstantiated", namedGraph: CLASS_LABEL, timestamp: 0 };
-	const usedProp: TQuad = { subject: "issuer", predicate: ONTOLOGY_FIELD.name, object: "issuer", namedGraph: PROPERTY_LABEL, timestamp: 0 };
-	const instance: TQuad = { subject: "doc-1", predicate: "issuer", object: "did:x", namedGraph: "Document", timestamp: 0 };
+	const schemaTerm: TQuad = { accessLevel: Access.private, subject: "Document", predicate: ONTOLOGY_FIELD.name, object: "Document", namedGraph: CLASS_LABEL, timestamp: 0 };
+	const superTerm: TQuad = {
+		accessLevel: Access.private,
+		subject: "Document",
+		predicate: ONTOLOGY_FIELD.subClassOf,
+		object: PROV_ENTITY,
+		namedGraph: CLASS_LABEL,
+		objectType: CLASS_LABEL,
+		timestamp: 0,
+	};
+	const superName: TQuad = { accessLevel: Access.private, subject: PROV_ENTITY, predicate: ONTOLOGY_FIELD.name, object: PROV_ENTITY, namedGraph: CLASS_LABEL, timestamp: 0 };
+	const unusedTerm: TQuad = {
+		accessLevel: Access.private,
+		subject: "NeverInstantiated",
+		predicate: ONTOLOGY_FIELD.name,
+		object: "NeverInstantiated",
+		namedGraph: CLASS_LABEL,
+		timestamp: 0,
+	};
+	const usedProp: TQuad = { accessLevel: Access.private, subject: "issuer", predicate: ONTOLOGY_FIELD.name, object: "issuer", namedGraph: PROPERTY_LABEL, timestamp: 0 };
+	const instance: TQuad = { accessLevel: Access.private, subject: "doc-1", predicate: "issuer", object: "did:x", namedGraph: "Document", timestamp: 0 };
 	const ontology = {
 		quads: [schemaTerm, superTerm, superName, unusedTerm, usedProp],
 		clusters: [
@@ -119,7 +134,7 @@ describe("pruneOntologyToUse: the served schema is the part the data exercises",
 
 describe("withOntologySchema: the schema travels with the response (live and offline alike)", () => {
 	const domains = { p: principalDomainDefinition as unknown as TRegisteredDomain };
-	const instance: TQuad = { subject: "did:x", predicate: "service", object: "/rpc", namedGraph: "Principal", timestamp: 5 };
+	const instance: TQuad = { accessLevel: Access.private, subject: "did:x", predicate: "service", object: "/rpc", namedGraph: "Principal", timestamp: 5 };
 	const response = { quads: [instance], clusters: [{ type: "Principal", totalCount: 1, sampledCount: 1, omittedCount: 0, sampledSubjects: ["did:x"], displayLabels: {} }] };
 
 	it("appends the pruned Class + Property clusters and an rdf:type edge per instance, keeping the instance data intact", () => {
@@ -135,7 +150,7 @@ describe("withOntologySchema: the schema travels with the response (live and off
 	});
 
 	it("adds exactly one rdf:type edge per subject, and doesn't add one for a type without a Class node", () => {
-		const twoOfAType: TQuad[] = [instance, { subject: "did:x", predicate: "name", object: "X", namedGraph: "Principal", timestamp: 5 }];
+		const twoOfAType: TQuad[] = [instance, { accessLevel: Access.private, subject: "did:x", predicate: "name", object: "X", namedGraph: "Principal", timestamp: 5 }];
 		const out = withOntologySchema({ quads: twoOfAType, clusters: response.clusters }, twoOfAType, domains, (ontology) => ontology);
 		expect(out.quads.filter((q) => q.predicate === "a" && q.subject === "did:x")).toHaveLength(1);
 		// every appended non-schema quad that is an `a` edge points at a real Class node
@@ -146,6 +161,7 @@ describe("withOntologySchema: the schema travels with the response (live and off
 
 describe("scopeSchemaToType: one type's own vocabulary", () => {
 	const q = (subject: string, predicate: string, object: string, graph: string, objectType?: string): TQuad => ({
+		accessLevel: Access.private,
 		subject,
 		predicate,
 		object,

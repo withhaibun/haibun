@@ -34,7 +34,7 @@ import { addStepperConcerns } from "@haibun/core/phases/Executor.js";
 import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import { readUpTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
-import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { SEQ_PATH_LABEL, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { EARL_LABEL, EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD } from "@haibun/core/lib/seq-path.js";
 import { ACTUALITY_LEVELS, RECORDED_STATUS } from "@haibun/core/lib/domains/protocol.js";
@@ -364,7 +364,7 @@ describe("a suite's run of a config to its end", () => {
 		const { ended, supervisor, lines } = await runToEnd([], 0, `${ran}all passed\n`);
 		expect(ended).toBe(0);
 		expect(lines).toEqual([`${LABEL} all passed\n`]);
-		const records = await readUpTo(supervisor.getWorld().shared.getStore(), { label: SEQ_PATH_LABEL }, MAX_PAGE_ROWS);
+		const records = await readUpTo(supervisor.getWorld().shared.getStore(), { accessLevel: AccessQuery.all, label: SEQ_PATH_LABEL }, MAX_PAGE_ROWS);
 		expect(
 			records.map((r) => r[SEQ_PATH_FIELD.stepText]),
 			"the supervisor's store holds the child's actuality",
@@ -509,7 +509,7 @@ describe("the records of a run's levels", () => {
 		say(event({ id: "feat-2", type: "feature", stage: "start", status: "running", featurePath: "/features/b.feature", featureName: "b" }));
 		say(event({ id: "feat-2.scen-1", type: "scenario", stage: "start", status: "running", scenarioName: "first" }));
 		await (s.steps.stopRun.action as (a: { run: string }) => Promise<TResult>)({ run: "a-run" });
-		const records = (await readUpTo(s.getWorld().shared.getStore(), { label: SEQ_PATH_LABEL }, MAX_PAGE_ROWS)).sort((a, b) =>
+		const records = (await readUpTo(s.getWorld().shared.getStore(), { accessLevel: AccessQuery.all, label: SEQ_PATH_LABEL }, MAX_PAGE_ROWS)).sort((a, b) =>
 			String(a[SEQ_PATH_FIELD.id]).localeCompare(String(b[SEQ_PATH_FIELD.id])),
 		);
 		const { key } = HELD_NAMING;
@@ -519,7 +519,7 @@ describe("the records of a run's levels", () => {
 			[`${key}-2.0.2.0`, "b", RECORDED_STATUS.stopped, `${key}-0`, undefined],
 			[`${key}-2.0.2.1`, "first", RECORDED_STATUS.stopped, `${key}-2.0.2.0`, undefined],
 		]);
-		const results = await readUpTo(s.getWorld().shared.getStore(), { label: EARL_LABEL.testResult }, MAX_PAGE_ROWS);
+		const results = await readUpTo(s.getWorld().shared.getStore(), { accessLevel: AccessQuery.all, label: EARL_LABEL.testResult }, MAX_PAGE_ROWS);
 		expect(results.map(({ outcome }) => outcome).sort(), "each feature's end is asserted, a stopped one as cantTell").toEqual([EARL_OUTCOME.cantTell, EARL_OUTCOME.failed]);
 	});
 });

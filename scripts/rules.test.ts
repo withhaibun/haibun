@@ -62,11 +62,13 @@ describeRepositoryRules({
 		"modules/web-server-hono/src/web-server-stepper.ts",
 	],
 	// Each call primitive, with the boundaries that import it: a server's request, a verified caller's RPC, MCP or transport call, a component's
-	// delegation, a ticker's hold, actuality's own features, a statement that narrows what it holds, and step dispatch's records.
+	// delegation, a ticker's hold, actuality's own features, a statement that narrows what it holds, step dispatch's records, and the
+	// staleness engine's evaluation of a standing query, which holds a read and the actions of the combinators its read statement reads through.
 	callPrimitives: {
 		runInCall: [
 			"modules/core/src/lib/actuality/pipelines/step-dispatch.ts",
 			"modules/core/src/lib/pipelines/urakata.ts",
+			"modules/core/src/lib/records/root.ts",
 			"modules/core/src/lib/steps/pipelines/call-step.ts",
 			"modules/core/src/steps/authority-stepper.ts",
 			"modules/web-server-hono/src/adapters/server-hono.ts",
@@ -77,17 +79,19 @@ describeRepositoryRules({
 		callerAt: [
 			"modules/core/src/lib/pipelines/session-authority.ts",
 			"modules/core/src/lib/pipelines/urakata.ts",
+			"modules/core/src/lib/records/root.ts",
 			"modules/web-server-hono/src/pipelines/dispatch-call.ts",
 			"modules/web-server-hono/src/pipelines/mcp.ts",
 			"modules/web-server-hono/src/pipelines/serve-rpc.ts",
 		],
 		runAuthorizedWith: ["modules/core/src/lib/actuality/pipelines/executor.ts", "modules/core/src/steps/authority-stepper.ts"],
-		readerAt: ["modules/web-server-hono/src/adapters/server-hono.ts"],
+		readerAt: ["modules/core/src/lib/records/root.ts", "modules/web-server-hono/src/adapters/server-hono.ts"],
 		runReadingAsTheInstance: ["modules/core/src/lib/pipelines/session-authority.ts", "modules/core/src/lib/records/root.ts"],
 		recordingTheCall: ["modules/core/src/lib/actuality/pipelines/step-dispatch.ts"],
 		runOutsideStep: ["modules/shu/src/pipelines/monitor-report.ts"],
 		runWritingIn: ["modules/core/src/lib/steps/pipelines/step-registry.ts"],
-		writingAsCycle: [],
+		// A cycle writes beside the step in flight within the changes its own list names.
+		writingAsCycle: ["modules/core/src/lib/records/staleness-stepper.ts"],
 		runDelegatedWrites: ["modules/core/src/lib/domains/store-protocol.ts"],
 		readingAsStated: ["modules/core/src/lib/actuality/pipelines/feature-variables.ts"],
 		resumingCall: ["modules/logic/src/pipelines/prove.ts"],

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Access, CONCEPT_LABEL, LinkRelations, NOTE_LABEL, TAGGING_LABEL, noteDomainDefinition } from "./resources.js";
+import { Access, CONCEPT_LABEL, LinkRelations, NOTE_LABEL, TAGGING_LABEL, noteDomainDefinition, AccessQuery } from "./resources.js";
 import { OA_TAGGING } from "./vocabularies.js";
 import { bodyDomainDefinition } from "./resource-domains.js";
 import { conceptDomainDefinition, taggingDomainDefinition } from "./taxonomy-domains.js";
@@ -48,7 +48,9 @@ describe("a tag's concept and the tagging that tags a record with it", () => {
 		await runInCall(callerAt({ held: [EVERY_ACTION], principal: "did:example:other" }), async () =>
 			store.update({ "@type": TAGGING_LABEL, id: tagged, [LinkRelations.INVALIDATED_AT_TIME.rel]: AT }, await store.versionOf(removal)),
 		);
-		expect(await recordOf(store, TAGGING_LABEL, tagged), "another caller's recall keeps the tagging, stating when it stopped holding").toMatchObject({ invalidatedAtTime: AT });
+		expect(await recordOf(store, TAGGING_LABEL, tagged, AccessQuery.all), "another caller's recall keeps the tagging, stating when it stopped holding").toMatchObject({
+			invalidatedAtTime: AT,
+		});
 		await as(TAGGER, () => store.remove(removal));
 		expect(await store.query({ subject: tagged, namedGraph: TAGGING_LABEL }), "the tagger's removal removes it").toEqual([]);
 	});
@@ -65,7 +67,7 @@ describe("a tag's concept and the tagging that tags a record with it", () => {
 			as("did:example:other", async () => store.update({ "@type": TAGGING_LABEL, id: tagged, [LinkRelations.INVALIDATED_AT_TIME.rel]: at }, await store.versionOf(removal)));
 		await expect(recallAt('yesterday", "accessLevel": "public')).rejects.toThrow();
 		await recallAt(AT);
-		expect(await recordOf(store, TAGGING_LABEL, tagged)).toMatchObject({ invalidatedAtTime: AT });
+		expect(await recordOf(store, TAGGING_LABEL, tagged, AccessQuery.all)).toMatchObject({ invalidatedAtTime: AT });
 	});
 
 	it("attributes a tagging to the principal who writes it, and refuses one that states another principal", async () => {

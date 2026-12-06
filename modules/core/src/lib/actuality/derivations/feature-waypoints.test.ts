@@ -9,11 +9,11 @@ import { asExpandedFeatures } from "../../test/resolver-features.js";
 import { getDefaultWorld } from "../../test/lib.js";
 import { createSteppers, setStepperWorldsAndDomains } from "../../domains/util.js";
 import { FEATURE_HEADING } from "../../domains/feature-headings.js";
-import { WAYPOINT_TERMS } from "../../domains/vocabularies.js";
+import { FeatureWaypointsSchema } from "../domains/feature-waypoints.js";
 import Haibun from "../../../steps/haibun-stepper.js";
 import VariablesStepper from "../../../steps/variables-stepper.js";
 import WayfareStepper from "../../../steps/wayfare-stepper.js";
-import { FEATURE_WAYPOINTS_GRAPH, featureWaypointQuads, featureWaypoints, unreachedWaypoints, waypointCycleRefusal, waypointCycles } from "./feature-waypoints.js";
+import { featureWaypointsNode, featureWaypoints, holdsRelationsOf, unreachedWaypoints, waypointCycleRefusal, waypointCycles } from "./feature-waypoints.js";
 import { OPEN_DECLARATION } from "../../transport/domains/rpc-wire.js";
 import type { TDeclaredLine } from "../../domains/source-link.js";
 import { itemAt } from "../../domains/item-at.js";
@@ -82,11 +82,15 @@ describe("a feature's waypoints", () => {
 		expect(unreachedWaypoints(FEATURE, found)).toEqual([{ kind: LINT_FINDING.UNREACHED_WAYPOINT, feature: FEATURE, line: "ensure {goal}" }]);
 	});
 
-	it("states its relations as quads of the waypoint terms", () => {
-		expect(featureWaypointQuads(FEATURE, { uses: ["A"], outcomes: ["A"], defines: ["B"], establishes: [], unreached: [] }, 1)).toEqual([
-			{ subject: FEATURE, predicate: WAYPOINT_TERMS.uses, object: "A", namedGraph: FEATURE_WAYPOINTS_GRAPH, timestamp: 1 },
-			{ subject: FEATURE, predicate: WAYPOINT_TERMS.defines, object: "B", namedGraph: FEATURE_WAYPOINTS_GRAPH, timestamp: 1 },
-		]);
+	it("states its relations as the record of the feature's waypoints, which changes where a relation changes", () => {
+		const at = "2026-01-01T00:00:00.000Z";
+		const relations = { uses: ["A"], outcomes: ["A"], defines: ["B"], establishes: [], unreached: [] };
+		const record = FeatureWaypointsSchema.parse(featureWaypointsNode({ path: FEATURE, name: "reaches", source: FEATURE }, relations, at));
+		expect(record).toEqual({ id: FEATURE, name: "reaches", source: FEATURE, uses: ["A"], defines: ["B"], establishes: [], generatedAtTime: at });
+		const later = FeatureWaypointsSchema.parse(featureWaypointsNode({ path: FEATURE, name: "reaches", source: FEATURE }, relations, "2026-01-02T00:00:00.000Z"));
+		expect(holdsRelationsOf(record, later)).toBe(true);
+		const moved = FeatureWaypointsSchema.parse(featureWaypointsNode({ path: FEATURE, name: "reaches", source: FEATURE }, { ...relations, establishes: ["B"] }, at));
+		expect(holdsRelationsOf(record, moved)).toBe(false);
 	});
 });
 

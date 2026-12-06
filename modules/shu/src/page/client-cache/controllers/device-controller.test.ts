@@ -141,14 +141,11 @@ describe("what a device holds of the actualities it has read", () => {
 		readActualityFeature(NEWER);
 		vi.spyOn(console, "warn").mockImplementation(() => undefined);
 		const setMany = vi.spyOn(store, "setMany").mockRejectedValueOnce(new DOMException("the device is full", "QuotaExceededError"));
-		const [, quads] = individualAsQuads(SEQ_PATH_LABEL, {
-			[SEQ_PATH_FIELD.id]: `${NEWER}.0.2`,
-			stepText: "a later step",
-			actionStatus: "passed",
-			accessLevel: "private",
-			level: "info",
-			generatedAtTime: iso(20000),
-		});
+		const [, quads] = individualAsQuads(
+			SEQ_PATH_LABEL,
+			{ [SEQ_PATH_FIELD.id]: `${NEWER}.0.2`, stepText: "a later step", actionStatus: "passed", accessLevel: "private", level: "info", generatedAtTime: iso(20000) },
+			20000,
+		);
 		await holdOnDevice(quads);
 		expect(await heldOf(store, OLDER_ACTUALITY), "the actuality it was not reading is what made room").toBe(0);
 		expect(setMany, "what it was given is written once the room is there").toHaveBeenCalledTimes(2);
@@ -159,14 +156,11 @@ describe("what a device holds of the actualities it has read", () => {
 		const served = await aDevice();
 		const setMany = vi.spyOn(served, "setMany");
 		readHeldGraph(actualityStore());
-		const [, quads] = individualAsQuads(SEQ_PATH_LABEL, {
-			[SEQ_PATH_FIELD.id]: `${OLDER}.0.2`,
-			stepText: "a step of the held actuality",
-			actionStatus: "passed",
-			accessLevel: "private",
-			level: "info",
-			generatedAtTime: iso(2000),
-		});
+		const [, quads] = individualAsQuads(
+			SEQ_PATH_LABEL,
+			{ [SEQ_PATH_FIELD.id]: `${OLDER}.0.2`, stepText: "a step of the held actuality", actionStatus: "passed", accessLevel: "private", level: "info", generatedAtTime: iso(2000) },
+			20000,
+		);
 		await holdOnDevice(quads);
 		expect(setMany).not.toHaveBeenCalled();
 		readHeldGraph(served);
@@ -179,14 +173,11 @@ describe("what a device holds of the actualities it has read", () => {
 		await deleteActuality(await held(OLDER_ACTUALITY));
 		readActualityFeature(NEWER);
 		vi.spyOn(store, "setMany").mockRejectedValue(new DOMException("the device is full", "QuotaExceededError"));
-		const [, quads] = individualAsQuads(SEQ_PATH_LABEL, {
-			[SEQ_PATH_FIELD.id]: `${NEWER}.0.3`,
-			stepText: "a step nothing could hold",
-			actionStatus: "passed",
-			accessLevel: "private",
-			level: "info",
-			generatedAtTime: iso(30000),
-		});
+		const [, quads] = individualAsQuads(
+			SEQ_PATH_LABEL,
+			{ [SEQ_PATH_FIELD.id]: `${NEWER}.0.3`, stepText: "a step nothing could hold", actionStatus: "passed", accessLevel: "private", level: "info", generatedAtTime: iso(30000) },
+			20000,
+		);
 		// The failure is reported rather than discarded: a development build throws it, a built page logs it and goes on reading.
 		await expect(holdOnDevice(quads)).rejects.toThrow("the device is full");
 	});

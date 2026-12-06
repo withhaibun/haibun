@@ -2,7 +2,8 @@
  * The states of a task (a schema.org Action), which `task-state.ts` derives from the predicates a bounded read of records states: the
  * task's `actionStatus`, its prerequisites through `ganttDepends` and its subproperties (`dcterms:requires`, `dependsOn`), the records
  * that replace it (`dcterms:replaces`), its latest `prov:Invalidation`, and the latest verdict of each waypoint it conforms to
- * (`dcterms:conformsTo`). The caller reads the records, the edges, the invalidations and the verdicts at the reader's level.
+ * (`dcterms:conformsTo`), read from its latest EARL assertion, with whether an invalidation flags that assertion. The caller reads the
+ * records, the edges, the invalidations, the assertions and the verdicts at the reader's level.
  */
 import * as z from "zod";
 import { IndividualAddressSchema, type TIndividualAddress } from "../../domains/typed-links.js";
@@ -15,7 +16,8 @@ import { curieOf } from "./unit.js";
 
 /** The states a task holds. `open`: its actionStatus isn't completed or failed. `blocked`: an open task with an open prerequisite.
  *  `unblocked`: an open task whose every prerequisite is completed. `superseded`: another record replaces it. `stale`: an invalidation
- *  states it stale. `verified`: each waypoint it conforms to holds a proved verdict. */
+ *  states it stale, or the latest assertion of a waypoint it conforms to, since a record that assertion used was written. `verified`:
+ *  each waypoint it conforms to holds a proved verdict. */
 export const TASK_STATE = { open: "open", blocked: "blocked", unblocked: "unblocked", superseded: "superseded", stale: "stale", verified: "verified" } as const;
 export const TaskStateSchema = z.enum(TASK_STATE);
 export type TTaskState = z.infer<typeof TaskStateSchema>;
@@ -38,8 +40,9 @@ export type TTaskRecord = z.infer<typeof TaskRecordSchema>;
 export const TaskEdgeSchema = z.object({ subject: IndividualAddressSchema, rel: z.string().min(1), object: IndividualAddressSchema });
 export type TTaskEdge = z.infer<typeof TaskEdgeSchema>;
 
-/** The latest verdict of a waypoint, an EARL TestCase, that the read returned. */
-export const WaypointVerdictSchema = IndividualAddressSchema.extend({ verdict: z.enum(VERDICT) });
+/** The latest verdict of a waypoint, an EARL TestCase, that the read returned, from its latest assertion at the reader's level, and
+ *  whether an invalidation flags that assertion. */
+export const WaypointVerdictSchema = IndividualAddressSchema.extend({ verdict: z.enum(VERDICT), stale: z.boolean() });
 export type TWaypointVerdict = z.infer<typeof WaypointVerdictSchema>;
 
 /** Whether each address of `addresses` is stated once. */

@@ -5,7 +5,7 @@
  * fields. It removes a record with what it owns, or one of its edges.
  */
 import { describe, expect, it } from "vitest";
-import { Access, BODY_LABEL, NOTE_LABEL, LinkRelations, noteDomainDefinition } from "../../domains/resources.js";
+import { Access, BODY_LABEL, NOTE_LABEL, LinkRelations, noteDomainDefinition, AccessQuery } from "../../domains/resources.js";
 import { bodyDomainDefinition } from "../../domains/resource-domains.js";
 import { recordOf } from "../../records/pipelines/record-reads.js";
 import { ChangedSinceRead, referenceTo, WRITE_VERB, type TUnitWrite } from "../../records/domains/unit.js";
@@ -36,7 +36,7 @@ const NOTES = {
 const noteStore = (): QuadStore => storeDeclaring(NOTES);
 /** Writes the notes `ids` names, which a test's edges reach. */
 const notesHeld = async (store: QuadStore, ...ids: string[]) => {
-	for (const id of ids) await store.merge({ "@type": NOTE, id });
+	for (const id of ids) await store.merge({ "@type": NOTE, id, accessLevel: Access.private });
 };
 const edgesOf = async (store: QuadStore, label: string, id: string, rel: string) =>
 	(await store.query({ subject: id, predicate: rel, namedGraph: label })).map(({ object, objectType }) => [object, objectType]);
@@ -50,12 +50,12 @@ describe("a unit the in-memory store writes", () => {
 			edges.map(([, label]) => label),
 			"one Body",
 		).toEqual([BODY_LABEL]);
-		expect(await recordOf(store, BODY_LABEL, String(edges[0]?.[0])), "the Body it owns").toMatchObject({
+		expect(await recordOf(store, BODY_LABEL, String(edges[0]?.[0]), AccessQuery.all), "the Body it owns").toMatchObject({
 			content: "the note",
 			mediaType: "text/markdown",
 			accessLevel: Access.private,
 		});
-		expect(await recordOf(store, NOTE_LABEL, id), "the record doesn't hold the text as a field").not.toHaveProperty("body");
+		expect(await recordOf(store, NOTE_LABEL, id, AccessQuery.all), "the record doesn't hold the text as a field").not.toHaveProperty("body");
 	});
 
 	it("refuses a note read more widely than the record it targets, and writes one read as narrowly or more narrowly", async () => {
@@ -83,7 +83,7 @@ describe("a unit the in-memory store writes", () => {
 		expect(await edgesOf(store, NOTE, "n0", "after")).toEqual([["n9", NOTE]]);
 		expect(await edgesOf(store, NOTE, "n0", LinkRelations.GENERATED_AT_TIME.rel), "a reference doesn't state a time of writing").toEqual([]);
 		await store.merge({ "@type": NOTE, id: "n0", title: "later" });
-		expect(await recordOf(store, NOTE, "n0"), "a later write of the record holds its fields beside the edge").toMatchObject({ title: "later" });
+		expect(await recordOf(store, NOTE, "n0", AccessQuery.all), "a later write of the record holds its fields beside the edge").toMatchObject({ title: "later" });
 		expect(await edgesOf(store, NOTE, "n0", "after")).toEqual([["n9", NOTE]]);
 	});
 
@@ -99,7 +99,7 @@ describe("a unit the in-memory store writes", () => {
 
 	it("refuses a record embedded under an edge its owner's type doesn't declare owns, and doesn't hold either record", async () => {
 		const store = noteStore();
-		await expect(store.create({ "@type": NOTE, id: "n1", about: { id: "n2", title: "embedded" } })).rejects.toThrow(
+		await expect(store.create({ "@type": NOTE, id: "n1", about: { id: "n2", title: "embedded", accessLevel: Access.private }, accessLevel: Access.private })).rejects.toThrow(
 			"Note embeds a Note record under its edge about, which its type doesn't declare owns",
 		);
 		expect(await store.query({ namedGraph: NOTE })).toEqual([]);
@@ -107,41 +107,42 @@ describe("a unit the in-memory store writes", () => {
 
 	it("merges a node's fields over the fields the store holds, a null removing one, and keeps its edges", async () => {
 		const store = noteStore();
-		await store.merge({ "@type": NOTE, id: "n2" });
-		await store.merge({ "@type": NOTE, id: "n1", title: "first", tag: "kept", about: referenceTo(NOTE, "n2") });
-		await store.merge({ "@type": NOTE, id: "n1", title: "second" });
-		expect(await recordOf(store, NOTE, "n1"), "merged").toMatchObject({ title: "second", tag: "kept" });
-		await store.merge({ "@type": NOTE, "@id": "n1", tag: null });
-		expect((await recordOf(store, NOTE, "n1"))?.tag).toBeUndefined();
+		await store.merge({ "@type": NOTE, id: "n2", accessLevel: Access.private });
+		await store.merge({ "@type": NOTE, id: "n1", title: "first", tag: "kept", about: referenceTo(NOTE, "n2"), accessLevel: Access.private });
+		await store.merge({ "@type": NOTE, id: "n1", title: "second", accessLevel: Access.private });
+		expect(await recordOf(store, NOTE, "n1", AccessQuery.all), "merged").toMatchObject({ title: "second", tag: "kept" });
+		await store.merge({ "@type": NOTE, "@id": "n1", tag: null, accessLevel: Access.private });
+		expect((await recordOf(store, NOTE, "n1", AccessQuery.all))?.tag).toBeUndefined();
 		expect(await edgesOf(store, NOTE, "n1", "about")).toEqual([["n2", NOTE]]);
 	});
 
 	it("refuses an edge to a record the store doesn't hold, and keeps the record whose edge reaches one it holds", async () => {
 		const store = noteStore();
-		await expect(store.merge({ "@type": NOTE, id: "n1", about: referenceTo(NOTE, "absent") })).rejects.toThrow(
+		await expect(store.merge({ "@type": NOTE, id: "n1", about: referenceTo(NOTE, "absent"), accessLevel: Access.private })).rejects.toThrow(
 			`${NOTE} "n1" holds an edge about to ${NOTE}:absent, which the store doesn't hold`,
 		);
 		expect(await store.query({ namedGraph: NOTE }), "a refused unit isn't held in part").toEqual([]);
 		await notesHeld(store, "held");
-		await store.merge({ "@type": NOTE, id: "n1", about: referenceTo(NOTE, "held") });
+		await store.merge({ "@type": NOTE, id: "n1", about: referenceTo(NOTE, "held"), accessLevel: Access.private });
 		expect(await edgesOf(store, NOTE, "n1", "about")).toEqual([["held", NOTE]]);
 	});
 
 	it("refuses a functional edge to a record the store doesn't hold, and replaces a functional reference's target it doesn't hold", async () => {
 		const store = noteStore();
-		await expect(store.merge({ "@type": NOTE, id: "n1", in: referenceTo(NOTE, "absent") }), "a held target, which the relation's one edge reaches").rejects.toThrow(
-			`${NOTE} "n1" holds an edge in to ${NOTE}:absent, which the store doesn't hold`,
-		);
-		await store.merge({ "@type": NOTE, id: "n1", after: referenceTo(NOTE, "first") });
-		await store.merge({ "@type": NOTE, "@id": "n1", after: referenceTo(NOTE, "second") });
+		await expect(
+			store.merge({ "@type": NOTE, id: "n1", in: referenceTo(NOTE, "absent"), accessLevel: Access.private }),
+			"a held target, which the relation's one edge reaches",
+		).rejects.toThrow(`${NOTE} "n1" holds an edge in to ${NOTE}:absent, which the store doesn't hold`);
+		await store.merge({ "@type": NOTE, id: "n1", after: referenceTo(NOTE, "first"), accessLevel: Access.private });
+		await store.merge({ "@type": NOTE, "@id": "n1", after: referenceTo(NOTE, "second"), accessLevel: Access.private });
 		expect(await edgesOf(store, NOTE, "n1", "after"), "a reference, which replaces the relation's other edge").toEqual([["second", NOTE]]);
 	});
 
 	it("adds an edge beside the record's edges of a relation, and replaces its edge of a relation its type declares functional", async () => {
 		const store = noteStore();
 		await notesHeld(store, "a", "b");
-		await store.merge({ "@type": NOTE, id: "n1", about: referenceTo(NOTE, "a"), in: referenceTo(NOTE, "a") });
-		await store.merge({ "@type": NOTE, "@id": "n1", about: referenceTo(NOTE, "b"), in: referenceTo(NOTE, "b") });
+		await store.merge({ "@type": NOTE, id: "n1", about: referenceTo(NOTE, "a"), in: referenceTo(NOTE, "a"), accessLevel: Access.private });
+		await store.merge({ "@type": NOTE, "@id": "n1", about: referenceTo(NOTE, "b"), in: referenceTo(NOTE, "b"), accessLevel: Access.private });
 		expect(await edgesOf(store, NOTE, "n1", "about"), "an edge beside one").toEqual([
 			["a", NOTE],
 			["b", NOTE],
@@ -151,20 +152,20 @@ describe("a unit the in-memory store writes", () => {
 
 	it("lets one of two creates of one record at once write it, and refuses the other", async () => {
 		const store = noteStore();
-		const outcomes = await Promise.allSettled(["first", "second"].map((title) => store.create({ "@type": NOTE, id: "n1", title })));
+		const outcomes = await Promise.allSettled(["first", "second"].map((title) => store.create({ "@type": NOTE, id: "n1", title, accessLevel: Access.private })));
 		expect(outcomes.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
 		expect(outcomes.find((outcome) => outcome.status === "rejected")?.reason).toBeInstanceOf(ChangedSinceRead);
 	});
 
 	it("refuses an update from a version the record changed since, and writes one from the version it holds", async () => {
 		const store = noteStore();
-		await store.create({ "@type": NOTE, id: "n1", title: "first" });
+		await store.create({ "@type": NOTE, id: "n1", title: "first", accessLevel: Access.private });
 		const read = await store.versionOf({ label: NOTE, id: "n1" });
-		await store.merge({ "@type": NOTE, id: "n1", title: "changed by another writer" });
-		await expect(store.update({ "@type": NOTE, id: "n1", title: "stale" }, read)).rejects.toThrow(ChangedSinceRead);
-		expect((await recordOf(store, NOTE, "n1"))?.title).toBe("changed by another writer");
-		await store.update({ "@type": NOTE, id: "n1", title: "current" }, await store.versionOf({ label: NOTE, id: "n1" }));
-		expect((await recordOf(store, NOTE, "n1"))?.title).toBe("current");
+		await store.merge({ "@type": NOTE, id: "n1", title: "changed by another writer", accessLevel: Access.private });
+		await expect(store.update({ "@type": NOTE, id: "n1", title: "stale", accessLevel: Access.private }, read)).rejects.toThrow(ChangedSinceRead);
+		expect((await recordOf(store, NOTE, "n1", AccessQuery.all))?.title).toBe("changed by another writer");
+		await store.update({ "@type": NOTE, id: "n1", title: "current", accessLevel: Access.private }, await store.versionOf({ label: NOTE, id: "n1" }));
+		expect((await recordOf(store, NOTE, "n1", AccessQuery.all))?.title).toBe("current");
 	});
 
 	it("writes a unit whose parts one backing store holds through that store, and refuses a unit whose parts different stores hold", async () => {
@@ -172,11 +173,11 @@ describe("a unit the in-memory store writes", () => {
 		const store = new QuadStore(chain, undefined, () => declaredTypes(NOTES));
 		const backing: IQuadStore = new QuadStore(newStoreChain(), undefined, () => declaredTypes(NOTES));
 		await store.registerStore(backing, [NOTE]);
-		await store.create({ "@type": NOTE, id: "n1", holds: { id: "n2", title: "part" } });
+		await store.create({ "@type": NOTE, id: "n1", holds: { id: "n2", title: "part", accessLevel: Access.private }, accessLevel: Access.private });
 		expect(await backing.get("n2", "title", NOTE), "the part is in the backing store").toBe("part");
 		const OTHER = "Other";
 		const spanning = new QuadStore(chain, undefined, () => declaredTypes({ ...NOTES, [OTHER]: { edges: { holds: edge([NOTE], { owns: true }) } } }));
-		await expect(spanning.create({ "@type": OTHER, id: "o1", holds: { id: "n3", title: "part" } })).rejects.toThrow(
+		await expect(spanning.create({ "@type": OTHER, id: "o1", holds: { id: "n3", title: "part", accessLevel: Access.private }, accessLevel: Access.private })).rejects.toThrow(
 			'Other "o1" owns records that different stores hold: Note (a backing store), Other (this store)',
 		);
 		expect(await backing.query({ subject: "n3" })).toEqual([]);
@@ -195,13 +196,13 @@ describe("a unit the in-memory store writes", () => {
 			},
 		});
 		await store.registerStore(counted, [NOTE]);
-		const note = (id: string): TUnitWrite => ({ verb: WRITE_VERB.create, node: { "@type": NOTE, id, title: id } });
+		const note = (id: string): TUnitWrite => ({ verb: WRITE_VERB.create, node: { "@type": NOTE, id, title: id, accessLevel: Access.private } });
 		const written = await store.writeMany([
 			note("n1"),
 			note("n2"),
-			{ verb: WRITE_VERB.create, node: { "@type": OWN, id: "o1" } },
+			{ verb: WRITE_VERB.create, node: { "@type": OWN, id: "o1", accessLevel: Access.private } },
 			note("n3"),
-			{ verb: WRITE_VERB.create, node: { "@type": NOTE, id: "n4", in: referenceTo(NOTE, "n9") } },
+			{ verb: WRITE_VERB.create, node: { "@type": NOTE, id: "n4", in: referenceTo(NOTE, "n9"), accessLevel: Access.private } },
 		]);
 		expect(batches, "the notes before and after this store's own unit, each run in one call").toEqual([
 			["n1", "n2"],
@@ -229,15 +230,13 @@ describe("a removal from the in-memory store", () => {
 			"@type": NOTE,
 			id: "n1",
 			title: "first",
+			accessLevel: Access.private,
 			about: [referenceTo(NOTE, "a"), referenceTo(NOTE, "b")],
-			holds: { id: "n2", title: "owned", holds: { id: "n3", title: "owned in turn" } },
+			holds: { id: "n2", title: "owned", accessLevel: Access.private, holds: { id: "n3", title: "owned in turn", accessLevel: Access.private } },
 		});
 		await store.remove({ label: NOTE, id: "n1", edge: { rel: "about", to: { label: NOTE, id: "a" } } });
 		expect(await edgesOf(store, NOTE, "n1", "about")).toEqual([["b", NOTE]]);
 		await store.remove({ label: NOTE, id: "n1" });
-		expect(
-			(await store.query({ namedGraph: NOTE })).map(({ subject }) => subject),
-			"the record and what it owns, transitively",
-		).toEqual(["a", "b"]);
+		expect([...new Set((await store.query({ namedGraph: NOTE })).map(({ subject }) => subject))].sort(), "the record and what it owns, transitively").toEqual(["a", "b"]);
 	});
 });

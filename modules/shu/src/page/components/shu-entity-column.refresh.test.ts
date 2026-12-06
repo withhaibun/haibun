@@ -11,10 +11,11 @@ import { endPage } from "../adapters/page-held.js";
 import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { Access } from "@haibun/core/lib/domains/resources.js";
 
 const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 20));
 const observation = (subject: string, predicate: string, object: string): Record<string, unknown> =>
-	quadObservation(`${subject}.q`, 1, [{ subject, predicate, object, namedGraph: "Task", timestamp: 1 }]);
+	quadObservation(`${subject}.q`, 1, [{ accessLevel: Access.private, subject, predicate, object, namedGraph: "Task", timestamp: 1 }]);
 const titleOf = (el: ShuEntityColumn): string | null | undefined => el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["entity-field"]("title")))?.textContent;
 
 describe("shu-entity-column live refresh", () => {

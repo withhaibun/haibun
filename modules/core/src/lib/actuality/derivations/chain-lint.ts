@@ -12,7 +12,8 @@ import type { TStatedRule } from "../../steps/domains/stepper.js";
 import type { TSourceLink } from "../../domains/source-link.js";
 import { LEVEL_STATUS, type TLevelStatus } from "../domains/level-status.js";
 import type { TFeatureTrace } from "../domains/feature-trace.js";
-import type { TFeatureWaypoints, TLinkLine } from "./feature-waypoints.js";
+import type { TLinkLine } from "./feature-waypoints.js";
+import type { TFeatureWaypointsRecord } from "../domains/feature-waypoints.js";
 
 /** A feature's level in this actuality: its status, and whether the status ends the level. */
 type TFeatureLevel = { status: TLevelStatus; ended: boolean };
@@ -24,12 +25,12 @@ type TFeatureLevel = { status: TLevelStatus; ended: boolean };
  *  it didn't; else the feature has no recorded verdict, and its status is its level's, pending where it hasn't started. */
 export function featureEntry(
 	{ path, name }: { path: string; name: string },
-	{ outcomes, establishes }: TFeatureWaypoints,
+	{ uses, establishes }: Pick<TFeatureWaypointsRecord, "uses" | "establishes">,
 	level: TFeatureLevel | undefined,
 	trace: TFeatureTrace | undefined,
 	declaration: TSourceLink | null,
 ): TFeatureEntry {
-	const reached = { path, name, uses: outcomes, establishes, declaration };
+	const reached = { path, name, uses, establishes, declaration };
 	if (level?.ended === true) return { ...reached, status: level.status, evidence: FEATURE_EVIDENCE.actuality };
 	if (trace !== undefined) return { ...reached, status: trace.passed ? LEVEL_STATUS.completed : LEVEL_STATUS.failed, evidence: FEATURE_EVIDENCE.trace };
 	return { ...reached, status: level === undefined ? LEVEL_STATUS.pending : level.status, evidence: FEATURE_EVIDENCE.none };

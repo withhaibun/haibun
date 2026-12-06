@@ -1,11 +1,13 @@
 /**
  * The dependency facts the staleness engine reads, and what an invalidation writes from them (reactive-proof-graph.md, "Design note:
  * the staleness engine"). A derivation states what it rests on as an edge to the record it read: PROV's `used` and `wasDerivedFrom`,
- * a Note's reply to the turn or the record it follows (`as:inReplyTo` and the discourse relations), and an annotation's body where the
- * annotation doesn't own it, as a Tagging names its Concept. A relation that owns its target is part of its record's unit and isn't a
+ * a record's `dcterms:conformsTo` to a waypoint's test case, an EARL assertion's `used`, which names what the waypoint's proof read at
+ * the assertion's level, a Note's reply to the
+ * turn or the record it follows (`as:inReplyTo` and the discourse relations), and an annotation's body where the annotation doesn't own
+ * it, as a Tagging names its Concept. A relation that owns its target is part of its record's unit and isn't a
  * dependency. The relations are read from the declarations, so a type that states one of these edges joins the engine without a list.
  */
-import { AS_IN_REPLY_TO, PROV_USED, PROV_WAS_DERIVED_FROM } from "../../domains/vocabularies.js";
+import { AS_IN_REPLY_TO, DCTERMS_CONFORMS_TO, PROV_USED, PROV_WAS_DERIVED_FROM } from "../../domains/vocabularies.js";
 import { LinkRelations, REL_CONTEXT, type TRel } from "../../domains/link-relations.js";
 import { DISCOURSE_RELS } from "../../domains/note-domain.js";
 import { getPersistedDomains } from "../../domains/domains.js";
@@ -25,6 +27,7 @@ import {
 	INVALIDATION_FANOUT,
 	INVALIDATION_LABEL,
 	STANDING_QUERY_BOUND,
+	STANDING_QUERY_EDGE,
 	STANDING_QUERY_LABEL,
 	invalidationIdOf,
 	invalidationLevel,
@@ -34,8 +37,9 @@ import {
 import { writeKeysOf } from "../../actuality/derivations/store-keys.js";
 import type { TStatedStatement } from "../../steps/domains/statement-value.js";
 
-/** The IRIs of the relations by which a record states that it was derived from, or used, another record. */
-const DEPENDENCY_IRIS: ReadonlySet<string> = new Set([PROV_USED, PROV_WAS_DERIVED_FROM, AS_IN_REPLY_TO]);
+/** The IRIs of the relations by which a record states that it was derived from, used, or conforms to another record. A record that
+ *  conforms to a waypoint's test case rests on the records the waypoint's proof read. */
+const DEPENDENCY_IRIS: ReadonlySet<string> = new Set([PROV_USED, PROV_WAS_DERIVED_FROM, AS_IN_REPLY_TO, DCTERMS_CONFORMS_TO]);
 const DISCOURSE: ReadonlySet<string> = new Set(DISCOURSE_RELS);
 
 /** Whether the relation `key`, declared as `edge` or written as a vocabulary edge where `edge` is undefined, states a dependency. */
@@ -61,6 +65,12 @@ export type TStalenessDeclarations = {
  *  flagged, since its records are what a store or actuality keeps to do its work. */
 const takesPart = (topology: THypermediaTopology): boolean => topology.plumbing !== true && topology.instrumentation !== true;
 
+// X-DECISION: a type whose records state a check actuality made (`observesActuality`), as an EARL assertion does, is flagged where a
+// record it used is written, and its own write doesn't start an invalidation. A standing query's evaluation writes its waypoint's test
+// case again and a new assertion, and a record that conforms to the waypoint reads the latest assertion at its reader's level.
+/** Whether a write of a record of `topology` starts an invalidation: a type that takes part and doesn't record a check actuality made. */
+const startsInvalidation = (topology: THypermediaTopology): boolean => takesPart(topology) && topology.observesActuality !== true;
+
 /** Returns what the engine reads of `domains`. */
 export function stalenessDeclarations(domains: Record<string, TRegisteredDomain>): TStalenessDeclarations {
 	const persisted = getPersistedDomains(domains).map(({ topology }) => topology);
@@ -77,7 +87,7 @@ export function stalenessDeclarations(domains: Record<string, TRegisteredDomain>
 		relations,
 		starts: (label) => {
 			const topology = byLabel.get(label);
-			return topology !== undefined && takesPart(topology);
+			return topology !== undefined && startsInvalidation(topology);
 		},
 		dependentOf: (record) => {
 			const label = record[NODE_KEY.type];
@@ -94,8 +104,11 @@ export function stalenessDeclarations(domains: Record<string, TRegisteredDomain>
 
 /** The fields of a queued record that is due at `now` and hasn't been attempted. */
 const dueAt = (now: Date) => ({ [QUEUE_STATUS_FIELD]: QUEUED_STATUS.potential, attempts: 0, [QUEUE_ORDER]: now.toISOString() });
-/** The fields a standing query's evaluations write, which a registration of its name again removes. */
-const EVALUATED_FIELDS = ["verdict", "readKeys", "error", "refused", "remedy", "endedAtTime"] as const satisfies readonly (keyof TStandingQuery)[];
+/** The fields and the edge a standing query's evaluations write, which a registration of its name again removes. */
+const EVALUATED_FIELDS = ["verdict", "readKeys", STANDING_QUERY_EDGE.evaluatedBy, "error", "refused", "remedy", "endedAtTime"] as const satisfies readonly (
+	| keyof TStandingQuery
+	| typeof STANDING_QUERY_EDGE.evaluatedBy
+)[];
 /** The fields of an invalidation written at `now`: due at once, and generated then. */
 const generatedAt = (now: Date) => ({ ...dueAt(now), generatedAtTime: now.toISOString() });
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 import { LifecycleEvent, STATUS, VERDICT, type TStepEvent, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
 import { READING } from "@haibun/core/lib/steps/domains/stepper.js";
 import { WAYFARE_STEPPER } from "@haibun/core/lib/steps/domains/waypoint-call.js";
@@ -109,15 +110,16 @@ describe("a supervised run's assertions", () => {
 				{ in: "not that variable served exists", verdict: VERDICT.refuted },
 			],
 		};
-		const { step, results } = waypointAssertions(SUBJECT, reached, "17-1.0.1.1.2");
+		const { step, results } = waypointAssertions(SUBJECT, reached, "17-1.0.1.1.2", Access.public);
 		expect(step).toBe("17-1.0.1.1.2");
 		expect(results).toEqual([
 			{
-				test: { id: "urn:haibun:waypoint:Supper%20is%20served", name: "Supper is served" },
+				test: { id: "urn:haibun:waypoint:Supper%20is%20served", name: "Supper is served", accessLevel: Access.public },
 				result: { outcome: EARL_OUTCOME.cantTell, info: "the proof holds and is refuted\n✓ Supper is cooked\n✗ not that variable served exists" },
+				used: [],
 			},
 		]);
-		expect(waypointAssertions(SUBJECT, { ...reached, verdict: VERDICT.unknown }, "r").results[0]?.result.outcome).toBe(EARL_OUTCOME.cantTell);
-		expect(waypointAssertions(SUBJECT, { ...reached, verdict: VERDICT.refuted }, "r").results[0]?.result.outcome).toBe(EARL_OUTCOME.failed);
+		expect(waypointAssertions(SUBJECT, { ...reached, verdict: VERDICT.unknown }, "r", Access.public).results[0]?.result.outcome).toBe(EARL_OUTCOME.cantTell);
+		expect(waypointAssertions(SUBJECT, { ...reached, verdict: VERDICT.refuted }, "r", Access.public).results[0]?.result.outcome).toBe(EARL_OUTCOME.failed);
 	});
 });

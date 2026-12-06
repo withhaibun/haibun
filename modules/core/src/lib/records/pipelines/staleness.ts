@@ -6,21 +6,27 @@
  * A tick attempts each queue one level at a time, within a reader at that level, so what a standing query's evaluation reads, the
  * queue's writes of each record and their announcements state that level.
  */
-import { Access, ACCESS_BROADEST_FIRST, statedLevel, type AccessLevel } from "../../domains/access-levels.js";
-import type { TVerdict } from "../../domains/protocol.js";
+import { Access, ACCESS_BROADEST_FIRST, AccessQuery, statedLevel, type AccessLevel } from "../../domains/access-levels.js";
+import { VERDICT } from "../../domains/protocol.js";
+import type { TWaypointVerdict } from "../../actuality/pipelines/prove-waypoint.js";
+import { waypointAssertions } from "../../domains/earl.js";
+import { SEQ_PATH_LABEL } from "../../domains/resources.js";
+import { waypointTestCaseLevel, writeEarlAssertions } from "./earl-assertions.js";
 import { writtenLevel } from "../../domains/capability-context.js";
 import type { TStatedStatement } from "../../steps/domains/statement-value.js";
 import type { TRegisteredDomain } from "../../domains/domain-definition.js";
 import { writeKeysOf } from "../../actuality/derivations/store-keys.js";
 import type { TAttemptOutcome, TQueue, TQueued, TQueueTick } from "../domains/queue.js";
-import { curieOf, WRITE_VERB, type TNode, type TRecordName } from "../domains/unit.js";
+import { curieOf, recordOfCurie, referenceTo, WRITE_VERB, type TNode, type TRecordName } from "../domains/unit.js";
 import type { TUnitParts } from "../derivations/unit-parts.js";
 import {
 	INVALIDATION_FANOUT,
 	INVALIDATION_LABEL,
 	INVALIDATION_QUEUE,
 	InvalidationSchema,
+	STANDING_QUERY_ASSERTOR,
 	STANDING_QUERY_BOUND,
+	STANDING_QUERY_EDGE,
 	STANDING_QUERY_LABEL,
 	STANDING_QUERY_QUEUE,
 	StandingQuerySchema,
@@ -46,8 +52,9 @@ import { pageBound, type TSearchCondition } from "../../steps/domains/quad-types
 import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 import { itemAt } from "../../domains/item-at.js";
 
-/** A standing query's evaluation: the verdict of the statement it holds, and the store keys the statement's steps read. */
-export type TEvaluation = { readonly verdict: TVerdict; readonly readKeys: readonly string[] };
+/** A standing query's evaluation: the verdict of the statement it holds with its cause where it isn't proved, the store keys the
+ *  statement's steps read, the record of the step that evaluated it, and whether its name is the outcome of a waypoint the steppers state. */
+export type TEvaluation = TWaypointVerdict & { readonly readKeys: readonly string[]; readonly step: string; readonly waypoint: boolean };
 
 /**
  * What the engine runs with: the store, the registered domains it reads dependencies from, the time, and three boundaries its caller holds.
@@ -68,12 +75,19 @@ export type TStalenessPorts = {
 /** Reads at most `limit` records that reach `record` through a dependency relation, each with the relations that reach it. */
 async function reachingRecords(ports: TStalenessPorts, { relations }: TStalenessDeclarations, record: TRecordName, limit: number): Promise<readonly Record<string, unknown>[]> {
 	if (relations.length === 0) return [];
-	return (await ports.store.readRecords({ references: { label: record.label, id: record.id, via: [...relations] }, bound: pageBound(limit), skipCount: true })).vertices;
+	return (
+		await ports.store.readRecords({
+			references: { label: record.label, id: record.id, via: [...relations] },
+			bound: pageBound(limit),
+			skipCount: true,
+			accessLevel: AccessQuery.all,
+		})
+	).vertices;
 }
 
 /** Reads the standing queries, at most one past `STANDING_QUERY_BOUND`, so a caller reads whether there are more than the bound. */
 async function standingQueries(ports: TStalenessPorts): Promise<TStandingQuery[]> {
-	const { vertices } = await ports.store.readRecords({ label: STANDING_QUERY_LABEL, bound: pageBound(STANDING_QUERY_BOUND + 1), skipCount: true });
+	const { vertices } = await ports.store.readRecords({ label: STANDING_QUERY_LABEL, bound: pageBound(STANDING_QUERY_BOUND + 1), skipCount: true, accessLevel: AccessQuery.all });
 	return vertices.map((vertex) => StandingQuerySchema.parse(vertex));
 }
 
@@ -98,7 +112,7 @@ async function latestInvalidations(store: TRecordReader, records: readonly TReco
 			records.map(({ id }) => id),
 		),
 	];
-	const query = { label: INVALIDATION_LABEL, filters, sortBy: "atTime", sortOrder: "desc" as const };
+	const query = { label: INVALIDATION_LABEL, filters, sortBy: "atTime", sortOrder: "desc" as const, accessLevel: AccessQuery.all };
 	const vertices = records.length === 1 ? (await store.readRecords({ ...query, bound: pageBound(1), skipCount: true })).vertices : await readUpTo(store, query, MAX_PAGE_ROWS);
 	const named = new Set(records.map(curieOf));
 	const latest = new Map<string, TInvalidation>();
@@ -180,7 +194,7 @@ async function atEachLevel(ports: TStalenessPorts, nodes: readonly TNode[], writ
  *  bound, as a refusal whose cause states the bound and whose remedy opens the upstream record. */
 export async function attemptInvalidation(ports: TStalenessPorts, invalidation: TInvalidation): Promise<TAttemptOutcome> {
 	const record = { label: invalidation.invalidatedType, id: invalidation.invalidatedId };
-	const held = await ports.asInstance(() => recordOf(ports.store, record.label, record.id));
+	const held = await ports.asInstance(() => recordOf(ports.store, record.label, record.id, AccessQuery.all));
 	if (held === undefined) return { completed: true };
 	const level = statedLevel(held.accessLevel);
 	const declarations = stalenessDeclarations(ports.domains);
@@ -210,11 +224,33 @@ export async function attemptInvalidation(ports: TStalenessPorts, invalidation: 
 	return { completed: true };
 }
 
-/** Attempts `query`: evaluates its statement within the call in force and states the verdict and the keys its steps read. The queue
- *  states when the attempt ended, and writes a refusal the evaluation throws as the attempt's cause and remedy. */
+/** The references of the records `readKeys` name by their typed CURIEs: the records a statement read one at a time, which `prov:used`
+ *  states. A key of a type or of the whole store doesn't name a record. */
+const usedRecords = (readKeys: readonly string[]) =>
+	readKeys.flatMap((key) => [recordOfCurie(key)].flatMap((record) => (record === undefined ? [] : [referenceTo(record.label, record.id)])));
+
+// X-DECISION: a standing query whose name is a waypoint's outcome, as a waypoint registered as a standing query is, asserts the EARL test
+// case of that waypoint on each evaluation; a standing query `watch` names otherwise asserts nothing, since its name states no test case.
+// The assertion is written at the standing query's level and holds what its evaluation read (`prov:used`); the test case is written at
+// the level `waypointTestCaseLevel` states.
+/** Attempts `query`: evaluates its statement within the call in force, writes the evaluation's EARL assertion of the verdict against the
+ *  test case of the waypoint the query's name states, where it names one, with the records the statement read as the assertion's
+ *  `prov:used`, and states the verdict, the keys its steps read and the record of the step that evaluated it. The queue states when the
+ *  attempt ended, and writes a refusal the evaluation throws as the attempt's cause and remedy. */
 export async function attemptStandingQuery(ports: TStalenessPorts, query: TStandingQuery): Promise<TAttemptOutcome> {
-	const { verdict, readKeys } = await ports.evaluate(query);
-	return { completed: true, fields: { verdict, readKeys: [...readKeys] } };
+	const evaluation = await ports.evaluate(query);
+	const { verdict, readKeys, step } = evaluation;
+	if (evaluation.waypoint) {
+		const info = evaluation.verdict === VERDICT.proved ? query.statement.line : evaluation.cause;
+		const subject = { id: curieOf({ label: STANDING_QUERY_LABEL, id: query.id }) };
+		const testCaseLevel = await waypointTestCaseLevel(ports.store, query.name, query.accessLevel);
+		await writeEarlAssertions(
+			ports.store,
+			waypointAssertions(STANDING_QUERY_ASSERTOR, subject, { step, outcome: query.name, verdict, info, used: usedRecords(readKeys), testCaseLevel }),
+			ports.now().toISOString(),
+		);
+	}
+	return { completed: true, fields: { verdict, readKeys: [...readKeys], [STANDING_QUERY_EDGE.evaluatedBy]: referenceTo(SEQ_PATH_LABEL, step) } };
 }
 
 /** What one tick did at each level: its invalidations, then its standing queries. */

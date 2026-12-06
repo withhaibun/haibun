@@ -10,9 +10,9 @@
  * graphs that stayed open to the reader, so a verdict carries how it was reached and why a claim stayed unknown.
  */
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
-import { broadestOf, levelsOf, withinAccess, type TRecordNamespace, type TRegisteredDomain } from "@haibun/core/lib/domains/resources.js";
+import { AccessQuery, broadestOf, levelsOf, withinAccess, type TRecordNamespace, type TRegisteredDomain } from "@haibun/core/lib/domains/resources.js";
 import { persistedDomainOf } from "@haibun/core/lib/domains/domains.js";
-import { readingAt } from "@haibun/core/lib/domains/capability-context.js";
+import { readCeiling } from "@haibun/core/lib/domains/capability-context.js";
 import type { NamedNode, Quad } from "@rdfjs/types";
 import { DataFactory } from "n3";
 import { COMPLETE_GRAPH, neededBy, REASONING_READ_CEILING, type TExplained, type TOpenGraph, type TReasoning, type TReasonerValue } from "../domains/reasoning.js";
@@ -75,7 +75,7 @@ async function reasoned(
 	{ ruleSets, rules, query, closedOver }: TReasoning,
 	explained: boolean,
 ): Promise<{ derived: string; open: TOpenGraph[] }> {
-	const ceiling = readingAt();
+	const ceiling = readCeiling();
 	const closing = closedOver.map((label) => {
 		const topology = persistedDomainOf(domains, label)?.topology;
 		if (topology?.complete !== true)
@@ -83,7 +83,7 @@ async function reasoned(
 				`the rules close over ${label}, whose type doesn't declare its graph complete. Declare \`complete: true\` on ${label}'s topology, or read its facts with h:read.`,
 			);
 		const accessLevel = broadestOf(levelsOf(topology));
-		return { graph: label, accessLevel, complete: ceiling === undefined || withinAccess(accessLevel, ceiling) };
+		return { graph: label, accessLevel, complete: ceiling === AccessQuery.all || withinAccess(accessLevel, ceiling) };
 	});
 	const terms = recordTermsOf(domains, records);
 	const reader = readerOf(store);

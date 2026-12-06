@@ -29,7 +29,10 @@ import { graphToQuads } from "../derivations/graph-quads.js";
 import { mountGraphPresenter, presenterIn } from "../controllers/presenter-controller.js";
 import { persistingUnder, provideGraphScope } from "../graph/controllers/graph-scope.js";
 import type { TGraphPresenter, TPresenterNodeClick } from "../ports.js";
-import { domainRef, factIdRef, stepRef } from "./shu-ref.js";
+import { domainRef, factIdRef, recordRef, stepRef } from "./shu-ref.js";
+import { whyTpl } from "./why.js";
+import { causeSaid } from "@haibun/core/lib/domains/refusal.js";
+import { eventsAffectLabel } from "@haibun/core/lib/steps/derivations/quad-events.js";
 import { openRef } from "./ref-navigation.js";
 import { nodeIn, type TGraph } from "../domains/graph.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
@@ -44,7 +47,7 @@ import { SHOW_UNIFICATION_METHOD } from "../domains/leads-on.js";
 import { emptyState } from "./empty-state.js";
 import { SHOW_STEPS_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { safeHTML } from "../derivations/safe-html.js";
-import { labelledAs } from "./accessible-attributes.js";
+import { controlState, labelledAs } from "./accessible-attributes.js";
 import { taskRecordTpl } from "./task-states-mark.js";
 
 /** The name of the delay before the panel reads the unification again. */
@@ -146,6 +149,9 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		// recorded as actuality's step, so the panel's own read doesn't end a step. Batched (rAF), so the connect-time history
 		// replay collapses to one re-fetch per frame.
 		this.autoTeardown(subscribeBatchedEvents({ onBatch: () => this.scheduleRefresh(), filter: isStepEnd }));
+		// A standing query's evaluation writes its verdict outside any step, so a waypoint's verdict follows the store's announcement of a
+		// write of the type of a standing query an entry links. A waypoint's registration is a step's, whose end reads its entry.
+		this.autoTeardown(subscribeBatchedEvents({ onBatch: (events) => this.standingQueryTypes().some((label) => eventsAffectLabel(events, label)) && this.scheduleRefresh() }));
 		// Back/forward navigation should re-sync the open goal / waypoint from the URL so the
 		// panel reflects the address bar. Storing in history rather than state means
 		// a copy-pasted URL also opens the right entry on first load.
@@ -159,10 +165,23 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 	}
 
 	readonly #clock = new ClockController(this);
+	/** The types of the standing queries the waypoint entries link. */
+	private standingQueryTypes(): string[] {
+		return [...new Set((this.unification?.waypoints ?? []).flatMap(({ standingQuery }) => (standingQuery === null ? [] : [standingQuery.persistedAs])))];
+	}
+
 	/** Reads the unification again once per `REFRESH_COALESCE_MS`, however many steps end: the first step end starts the
 	 *  delay, and the rest arrive within it. */
 	private scheduleRefresh(): void {
 		this.#clock.coalesce(REFRESH, REFRESH_COALESCE_MS, () => this.fetchInitial(true));
+	}
+
+	/** Selects the waypoint `outcome`, or ends its selection where it is selected: the address names it, and the domain chain lights it
+	 *  with the features that establish it and use it. */
+	private toggleWaypoint(outcome: string): void {
+		const next = this.state.openWaypoint === outcome ? undefined : outcome;
+		PageHash.mergeHashParams({ [WAYPOINT_PARAM]: next, [GOAL_PARAM]: undefined }, PageHash.HASH_WRITE.replacement);
+		this.setState({ openWaypoint: next, openGoal: undefined });
 	}
 
 	private toggleGoal(domain: string): void {
@@ -346,13 +365,23 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		return html`<p class="unification-summary">${statedCount(SECTION.waypoints, waypoints.length)}: ${ensured} ensured, ${waypoints.length - ensured} need proof.${ofGoals}</p>`;
 	}
 
+	/** The standing query a waypoint is registered as, linked to its record, which the page's graph marks as its current subject, with the
+	 *  control that opens the derivation of its last evaluation; or the cause the read rule states of a proof that isn't a read. */
+	private renderStandingQueryTpl(w: TUnifiedWaypoint): TemplateResult | string {
+		if (w.readRefusal !== null)
+			return html`<div class="wp-unwatched" data-concern=${SHU_CONCERNS["waypoint-unwatched"]} data-concern-key=${w.outcome}>not watched: ${causeSaid(w.readRefusal)}</div>`;
+		if (w.standingQuery === null) return "";
+		return html`<div class="wp-watched">watched as ${recordRef(w.standingQuery, w.standingQuery.id, pageConcern("waypoint-standing-query", w.outcome))} ${w.evaluatedBy === null ? "" : whyTpl(w.evaluatedBy)}</div>`;
+	}
+
 	private renderWaypointEntryTpl(w: TUnifiedWaypoint): TemplateResult {
 		const stateClass = w.verdict === VERDICT.proved ? "wp-ensured" : "wp-pending";
 		const stateLabel = w.verdict === VERDICT.proved ? "ensured" : "needs proof";
-		return html`<div class=${`waypoint ${stateClass}`} data-concern=${SHU_CONCERNS.waypoint} data-concern-key=${w.outcome}>
+		const selected = this.state.openWaypoint === w.outcome;
+		return html`<div class=${`waypoint ${stateClass}${selected ? " wp-open" : ""}`} data-concern=${SHU_CONCERNS.waypoint} data-concern-key=${w.outcome}>
 			<div class="wp-header">
-				<span class="wp-outcome">${w.outcome}</span>
-				<span class="wp-state">${stateLabel}</span>
+				<button class="wp-outcome" type="button" ${controlState("pressed", selected)} data-concern=${SHU_CONCERNS["waypoint-select"]} data-concern-key=${w.outcome} @click=${(): void => this.toggleWaypoint(w.outcome)}>${w.outcome}</button>
+				<span class="wp-state" data-concern=${SHU_CONCERNS["waypoint-state"]} data-concern-key=${w.outcome}>${stateLabel}</span>
 			</div>
 			<div class="wp-description">${w.description}</div>
 			${w.paramSlots.length > 0 ? html`<div class="wp-slots">slots: ${w.paramSlots.map((s, i) => html`${i > 0 ? ", " : ""}<code>${s}</code>`)}</div>` : ""}
@@ -370,7 +399,9 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 						)
 					: ""
 			}
+			${w.establishedBy.length > 0 ? html`<div class="wp-established">established by ${w.establishedBy.join(", ")}</div>` : ""}
 			${w.usedBy.length > 0 ? html`<div class="wp-used">used by ${w.usedBy.join(", ")}</div>` : ""}
+			${this.renderStandingQueryTpl(w)}
 			${
 				w.conformedBy.length > 0
 					? html`<ul class="wp-conformed" data-concern=${SHU_CONCERNS["waypoint-conformed-by"]} data-concern-key=${w.outcome} ${labelledAs(`the records that conform to ${w.outcome}`)}>
@@ -422,7 +453,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		.path-label { font-weight: 600; color: var(--shu-info); }
 		.start-path, .wp-run { background: var(--shu-info); color: var(--shu-info-fg); border: 0; }
 		.start-path:hover, .wp-run:hover { filter: brightness(1.1); }
-		.bindings, .wp-description, .wp-slots, .wp-proof, .wp-used, .wp-conformed { margin-top: var(--shu-space-2); color: var(--shu-fg-muted); }
+		.bindings, .wp-description, .wp-slots, .wp-proof, .wp-used, .wp-established, .wp-watched, .wp-unwatched, .wp-conformed { margin-top: var(--shu-space-2); color: var(--shu-fg-muted); }
 		.binding-fact { background: var(--shu-bg-success-soft); color: var(--shu-success); padding: 0 var(--shu-space-2); border-radius: var(--shu-radius); }
 		.binding-arg, .wp-pending .wp-state { background: var(--shu-bg-warn-soft); color: var(--shu-warn); }
 		.binding-composite { background: var(--shu-pred-soft); color: var(--shu-pred); }
@@ -438,7 +469,8 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		.wp-ensured { border-left-color: var(--shu-success); }
 		.wp-pending { border-left-color: var(--shu-warn); }
 		.wp-header { display: flex; gap: var(--shu-space-4); align-items: baseline; }
-		.wp-outcome { flex: 1; }
+		.wp-outcome { flex: 1; background: transparent; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+		.wp-open { background: var(--shu-bg-info-soft); }
 		.wp-state { ${unsafeCSS(SHU_METADATA_CSS)} padding: 0 var(--shu-space-3); border-radius: var(--shu-radius); background: var(--shu-bg-elevated); }
 		.wp-error { color: var(--shu-error); margin-top: var(--shu-space-2); }
 		.wp-run { margin-top: var(--shu-space-3); }

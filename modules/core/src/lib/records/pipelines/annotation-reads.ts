@@ -16,6 +16,7 @@ import {
 	type TAnnotationList,
 	type TAnnotationView,
 	type TQuoteAnchor,
+	AccessQuery,
 } from "../../domains/resources.js";
 import { VIA_FIELD } from "../../steps/domains/quad-types.js";
 import type { IQuadStore } from "../../steps/ports.js";
@@ -41,7 +42,7 @@ const keyOf = (type: string, id: string): string => `${type}\u0000${id}`;
  *  A passage without a quote selector doesn't locate text, so the records that link to it aren't returned. */
 export async function readAnnotations(store: TAnnotationStore, label: string, id: string): Promise<TAnnotationList> {
 	const anchoring = await Promise.all(
-		(await unitBodiesOf(store, label, id)).map(async (body) =>
+		(await unitBodiesOf(store, label, id, AccessQuery.all)).map(async (body) =>
 			(await store.query({ predicate: LinkRelations.HAS_SOURCE.rel, object: body.id, namedGraph: SPECIFIC_RESOURCE_LABEL })).map((q) => [String(q.subject), body.id] as const),
 		),
 	);
@@ -50,8 +51,13 @@ export async function readAnnotations(store: TAnnotationStore, label: string, id
 	const srIds = [...bodyOfSr.keys()];
 	if (srIds.length === 0) return annotationListOf([]);
 	const [passages, linkedTo] = await Promise.all([
-		readUpTo(store, { label: SPECIFIC_RESOURCE_LABEL, named: srIds }, srIds.length),
-		Promise.all(srIds.map(async (srId) => ({ srId, records: await readUpTo(store, { references: { label: SPECIFIC_RESOURCE_LABEL, id: srId } }, MAX_PASSAGE_LINKS) }))),
+		readUpTo(store, { accessLevel: AccessQuery.all, label: SPECIFIC_RESOURCE_LABEL, named: srIds }, srIds.length),
+		Promise.all(
+			srIds.map(async (srId) => ({
+				srId,
+				records: await readUpTo(store, { accessLevel: AccessQuery.all, references: { label: SPECIFIC_RESOURCE_LABEL, id: srId } }, MAX_PASSAGE_LINKS),
+			})),
+		),
 	]);
 	const digestOfSr = new Map(passages.map((sr) => [readIdOf(sr), String(sr[SOURCE_DIGEST])]));
 	const linking: TLinking[] = linkedTo.flatMap(({ srId, records }) =>
@@ -129,7 +135,9 @@ async function quotesOf(
 	);
 	const selectorIds = [...new Set(selectorOfSr.values())];
 	if (selectorIds.length === 0) return new Map();
-	const selectors = new Map((await readUpTo(store, { label: TEXT_QUOTE_SELECTOR_LABEL, named: selectorIds }, selectorIds.length)).map((s) => [readIdOf(s), s]));
+	const selectors = new Map(
+		(await readUpTo(store, { accessLevel: AccessQuery.all, label: TEXT_QUOTE_SELECTOR_LABEL, named: selectorIds }, selectorIds.length)).map((s) => [readIdOf(s), s]),
+	);
 	return new Map(
 		[...selectorOfSr].flatMap(([srId, selectorId]) => {
 			const sel = selectors.get(selectorId);

@@ -181,7 +181,8 @@ export function makeGraphActualitySource(
 	 *  it could not be held at all, that is reported rather than left for a reader to find missing later. */
 	const hold = (rows: TActualityRow[]): Promise<void> => {
 		if (rows.length === 0) return Promise.resolve();
-		return scope.hold(rows.flatMap((row) => individualAsQuads(row.label, row.record)[1]));
+		const heldAt = scope.clock.now();
+		return scope.hold(rows.flatMap((row) => individualAsQuads(row.label, row.record, heldAt)[1]));
 	};
 
 	/** The newest recording the window holds: a following read reads what happened since. A row that does not state

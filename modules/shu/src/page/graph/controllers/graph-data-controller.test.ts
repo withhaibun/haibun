@@ -24,7 +24,7 @@ import { SNAPSHOTS_KEY } from "../root.js";
 import { GRAPH_SLOT_KEY } from "../../client-cache/root.js";
 import { cachedGraph, installGraph } from "../../client-cache/controllers/device-controller.js";
 import { PAGE_ROWS, type TQuad, pageBound } from "@haibun/core/lib/quad-types.js";
-import { Access, BODY_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { Access, BODY_LABEL, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { QuadStore, newStoreChain } from "@haibun/core/lib/quad-store.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { installServedConduit } from "../../root.js";
@@ -37,7 +37,7 @@ import { selectValuesFor, queryGraph, readIndividual } from "../../controllers/r
 /** Stream one subject's quads as a single batch, mirroring how SSE delivers an upsert. */
 function feedSubject(type: string, subject: string, props: number): void {
 	const batch: TQuad[] = [];
-	for (let p = 0; p < props; p++) batch.push({ subject, predicate: `p${p}`, object: `v${p}`, namedGraph: type, timestamp: 1 });
+	for (let p = 0; p < props; p++) batch.push({ accessLevel: Access.private, subject, predicate: `p${p}`, object: `v${p}`, namedGraph: type, timestamp: 1 });
 	mergeIntoSnapshots(batch);
 }
 
@@ -128,10 +128,10 @@ describe("a merge into the snapshots is bounded by the limit (the OOM fix)", () 
 
 	it("titles a body-backed subject by its linked body when both arrive in one merge (create-time)", () => {
 		mergeIntoSnapshots([
-			{ subject: "cmt-1", predicate: "id", object: "cmt-1", namedGraph: "Note", timestamp: 1 },
-			{ subject: "cmt-1", predicate: "seqPath", object: "0.-1.26", namedGraph: "Note", timestamp: 1 },
-			{ subject: "cmt-1", predicate: "hasBody", object: "body-cmt-1", namedGraph: "Note", objectType: BODY_LABEL, timestamp: 1 },
-			{ subject: "body-cmt-1", predicate: "content", object: "Lawrence vouches for this neighbour", namedGraph: BODY_LABEL, timestamp: 1 },
+			{ accessLevel: Access.private, subject: "cmt-1", predicate: "id", object: "cmt-1", namedGraph: "Note", timestamp: 1 },
+			{ accessLevel: Access.private, subject: "cmt-1", predicate: "seqPath", object: "0.-1.26", namedGraph: "Note", timestamp: 1 },
+			{ accessLevel: Access.private, subject: "cmt-1", predicate: "hasBody", object: "body-cmt-1", namedGraph: "Note", objectType: BODY_LABEL, timestamp: 1 },
+			{ accessLevel: Access.private, subject: "body-cmt-1", predicate: "content", object: "Lawrence vouches for this neighbour", namedGraph: BODY_LABEL, timestamp: 1 },
 		]);
 		const label = currentSnapshot("").clusters.find((c) => c.type === "Note")?.displayLabels["cmt-1"];
 		expect(label).toContain("Lawrence vouches");
@@ -140,11 +140,11 @@ describe("a merge into the snapshots is bounded by the limit (the OOM fix)", () 
 
 	it("relabels the parent when its linked body arrives in a later merge (the body is emitted before the hasBody edge)", () => {
 		mergeIntoSnapshots([
-			{ subject: "cmt-2", predicate: "id", object: "cmt-2", namedGraph: "Note", timestamp: 1 },
-			{ subject: "body-cmt-2", predicate: "content", object: "a later body", namedGraph: BODY_LABEL, timestamp: 1 },
+			{ accessLevel: Access.private, subject: "cmt-2", predicate: "id", object: "cmt-2", namedGraph: "Note", timestamp: 1 },
+			{ accessLevel: Access.private, subject: "body-cmt-2", predicate: "content", object: "a later body", namedGraph: BODY_LABEL, timestamp: 1 },
 		]);
 		// The hasBody edge (emitted after the body) touches the note, so it is relabelled with the body now present.
-		mergeIntoSnapshots([{ subject: "cmt-2", predicate: "hasBody", object: "body-cmt-2", namedGraph: "Note", objectType: BODY_LABEL, timestamp: 2 }]);
+		mergeIntoSnapshots([{ accessLevel: Access.private, subject: "cmt-2", predicate: "hasBody", object: "body-cmt-2", namedGraph: "Note", objectType: BODY_LABEL, timestamp: 2 }]);
 		const label = currentSnapshot("").clusters.find((c) => c.type === "Note")?.displayLabels["cmt-2"];
 		expect(label).toBe("a later body");
 	});
@@ -218,8 +218,8 @@ describe("the graph a page caches, without a server to query", () => {
 	it("groups what it caches by type, as the site would have", async () => {
 		const store = new QuadStore(newStoreChain());
 		await store.setMany([
-			{ subject: "c1", predicate: "content", object: "one", namedGraph: "Note", timestamp: 1 },
-			{ subject: "c2", predicate: "content", object: "two", namedGraph: "Note", timestamp: 2 },
+			{ accessLevel: Access.private, subject: "c1", predicate: "content", object: "one", namedGraph: "Note", timestamp: 1 },
+			{ accessLevel: Access.private, subject: "c2", predicate: "content", object: "two", namedGraph: "Note", timestamp: 2 },
 		]);
 		installGraph(store);
 		const snapshot = await new GraphDataController(() => "carried").readSnapshot(10, undefined);
@@ -249,9 +249,9 @@ describe("the dropdown values a reader is offered, without a server to query", (
 	it("offers the distinct values its context fields hold, and doesn't offer a field the type does not declare as one", async () => {
 		const store = new QuadStore(newStoreChain());
 		await store.setMany([
-			{ subject: "a", predicate: "folder", object: "INBOX", namedGraph: "Email", timestamp: 1 },
-			{ subject: "b", predicate: "folder", object: "Sent", namedGraph: "Email", timestamp: 2 },
-			{ subject: "b", predicate: "subject", object: "two", namedGraph: "Email", timestamp: 3 },
+			{ accessLevel: Access.private, subject: "a", predicate: "folder", object: "INBOX", namedGraph: "Email", timestamp: 1 },
+			{ accessLevel: Access.private, subject: "b", predicate: "folder", object: "Sent", namedGraph: "Email", timestamp: 2 },
+			{ accessLevel: Access.private, subject: "b", predicate: "subject", object: "two", namedGraph: "Email", timestamp: 3 },
 		]);
 		installGraph(store);
 		expect(await selectValuesFor("Email")).toEqual({ folder: ["INBOX", "Sent"] });
@@ -280,22 +280,22 @@ describe("the rows a graph query names, without a server to query", () => {
 	it("lists what it caches of the type, narrowed by the same filters", async () => {
 		const store = storeDeclaring({ Email: { filters: ["folder"] } });
 		await store.setMany([
-			{ subject: "a", predicate: "messageId", object: "a", namedGraph: "Email", timestamp: 1 },
-			{ subject: "a", predicate: "folder", object: "INBOX", namedGraph: "Email", timestamp: 1 },
-			{ subject: "b", predicate: "messageId", object: "b", namedGraph: "Email", timestamp: 2 },
-			{ subject: "b", predicate: "folder", object: "Sent", namedGraph: "Email", timestamp: 2 },
+			{ accessLevel: Access.private, subject: "a", predicate: "messageId", object: "a", namedGraph: "Email", timestamp: 1 },
+			{ accessLevel: Access.private, subject: "a", predicate: "folder", object: "INBOX", namedGraph: "Email", timestamp: 1 },
+			{ accessLevel: Access.private, subject: "b", predicate: "messageId", object: "b", namedGraph: "Email", timestamp: 2 },
+			{ accessLevel: Access.private, subject: "b", predicate: "folder", object: "Sent", namedGraph: "Email", timestamp: 2 },
 		]);
 		installGraph(store);
-		expect((await queryGraph({ label: "Email", bound: pageBound(PAGE_ROWS) })).total).toBe(2);
+		expect((await queryGraph({ label: "Email", accessLevel: AccessQuery.all, bound: pageBound(PAGE_ROWS) })).total).toBe(2);
 		// The row carries its @id, its type and the type's own id field. A reader opens the record from the list by that id.
-		expect((await queryGraph({ label: "Email", expression: hasValue("folder", "Sent"), bound: pageBound(PAGE_ROWS) })).vertices).toEqual([
+		expect((await queryGraph({ label: "Email", accessLevel: AccessQuery.all, expression: hasValue("folder", "Sent"), bound: pageBound(PAGE_ROWS) })).vertices).toEqual([
 			{ "@id": heldRecordIri("Email", "b"), "@type": "Email", messageId: "b", folder: "Sent" },
 		]);
 	});
 
 	it("reports the failure for a type the site never declared, rather than an empty list", async () => {
 		installGraph(new QuadStore(newStoreChain()));
-		await expect(queryGraph({ label: "NeverDeclared", bound: pageBound(PAGE_ROWS) })).rejects.toThrow();
+		await expect(queryGraph({ label: "NeverDeclared", accessLevel: AccessQuery.all, bound: pageBound(PAGE_ROWS) })).rejects.toThrow();
 	});
 });
 
@@ -312,7 +312,7 @@ describe("an individual the page holds a copy of", () => {
 	const pageHolding = async (answer: TDispatch, read: Parameters<typeof stepsShown>[0][number] = READ) => {
 		setupShuTest({ dispatch: answer });
 		const store = storeDeclaring({ Email: { filters: ["folder"] } });
-		await store.merge({ "@type": "Email", id: "a", folder: "INBOX" });
+		await store.merge({ "@type": "Email", id: "a", folder: "INBOX", accessLevel: Access.private });
 		installGraph(store);
 		declareRegistry(stepsShown([read], {}, catalogOf({ types: ["Email"], rels: { Email: { folder: LinkRelations.CONTEXT.rel } } })));
 	};

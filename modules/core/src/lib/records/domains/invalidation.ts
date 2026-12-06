@@ -8,6 +8,7 @@
 import * as z from "zod";
 import { ACCESS_BROADEST_FIRST, AccessLevelSchema, readMoreWidely, type AccessLevel } from "../../domains/access-levels.js";
 import { PersistedVertexSchema, RESOURCE_LABEL } from "../../domains/resource-identity.js";
+import { SEQ_PATH_LABEL } from "../../domains/record-labels.js";
 import { LinkRelations } from "../../domains/link-relations.js";
 import { declareDomain } from "../../domains/declared-at.js";
 import { contentAddress } from "../../domains/content-address.js";
@@ -29,6 +30,12 @@ export const INVALIDATION_FANOUT = 100;
 export const INVALIDATION_DEPTH = 8;
 /** The most standing queries one write is matched against. An attempt that reads more refuses and makes none of them due. */
 export const STANDING_QUERY_BOUND = 100;
+
+/** The edge of a standing query to the record of the step of its last evaluation, whose record holds the proof of its verdict. */
+export const STANDING_QUERY_EDGE = { evaluatedBy: LinkRelations.WAS_GENERATED_BY.rel } as const;
+
+/** The assertor of a standing query's evaluations: the staleness engine, which evaluates each standing query again after a write it read. */
+export const STANDING_QUERY_ASSERTOR = { id: "urn:haibun:staleness-engine", name: "haibun's staleness engine, which evaluates each standing query again after a write it read" };
 
 /** The edges an invalidation writes: the record it ended as current, and the invalidation whose attempt wrote it. */
 export const INVALIDATION_EDGE = { invalidated: LinkRelations.INVALIDATED.rel, wasInformedBy: LinkRelations.WAS_INFORMED_BY.rel } as const;
@@ -52,8 +59,9 @@ export type TInvalidation = z.infer<typeof InvalidationSchema>;
 export const InvalidationRecord = { label: INVALIDATION_LABEL, schema: InvalidationSchema } satisfies TRecordType<z.ZodType>;
 
 /** A standing query, as a reader of the store reads it: the read statement it evaluates, as data with the line it renders as, and the
- *  verdict and the store keys of its last evaluation, which an unevaluated standing query doesn't state. Its queue's `endedAtTime`
- *  states when its last evaluation ended. Its level is the subscriber's read level. */
+ *  verdict and the store keys of its last evaluation, which an unevaluated standing query doesn't state. Its edge `STANDING_QUERY_EDGE`
+ *  names the step record of its last evaluation. Its queue's `endedAtTime` states when its last evaluation ended. Its level is the
+ *  subscriber's read level. */
 export const StandingQuerySchema = PersistedVertexSchema.extend({
 	...QueuedFields,
 	name: z.string().min(1),
@@ -97,6 +105,41 @@ const TEXT_COLUMN = "TEXT";
 /** The domain of an invalidation, which a read of a record's staleness returns. */
 export const DOMAIN_INVALIDATION = "invalidation";
 
+/** The domain of a standing query, which the staleness engine evaluates and a line that applies a waypoint whose proof reads registers. */
+export const standingQueryDomainDefinition: TDomainDefinition = declareDomain({
+	selectors: ["standing-query"],
+	schema: StandingQuerySchema,
+	description:
+		"A read statement a subscriber registers at its read level, evaluated again whenever a write reaches a record its last evaluation read, so its verdict follows the store.",
+	topology: {
+		persistedAs: STANDING_QUERY_LABEL,
+		plumbing: true,
+		type: STANDING_QUERY_TERMS.StandingQuery,
+		id: "id",
+		accessLevel: ACCESS_BROADEST_FIRST,
+		displayLabel: "name",
+		properties: {
+			...QUEUED_PROPERTIES,
+			name: LinkRelations.NAME.rel,
+			statement: { rel: LinkRelations.VALUE.rel, iri: STANDING_QUERY_TERMS.statement },
+			verdict: { rel: LinkRelations.TAG.rel, iri: WAYPOINT_TERMS.verdict },
+			readKeys: { rel: LinkRelations.TAG.rel, iri: STANDING_QUERY_TERMS.readKeys },
+			generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,
+		},
+		edges: {
+			[STANDING_QUERY_EDGE.evaluatedBy]: {
+				rel: LinkRelations.WAS_GENERATED_BY.rel,
+				iri: STANDING_QUERY_TERMS.evaluatedBy,
+				range: SEQ_PATH_LABEL,
+				reference: true,
+				functional: true,
+			},
+		},
+		// A waypoint's entry reads the standing queries of the waypoints it lists by their names.
+		sortColumns: { ...QUEUED_SORT_COLUMNS, name: TEXT_COLUMN },
+	},
+});
+
 export const INVALIDATION_DOMAINS: TDomainDefinition[] = [
 	declareDomain({
 		selectors: [DOMAIN_INVALIDATION],
@@ -125,27 +168,5 @@ export const INVALIDATION_DOMAINS: TDomainDefinition[] = [
 			sortColumns: { ...QUEUED_SORT_COLUMNS, invalidatedType: TEXT_COLUMN, invalidatedId: TEXT_COLUMN, atTime: "TIMESTAMPTZ" },
 		},
 	}),
-	declareDomain({
-		selectors: ["standing-query"],
-		schema: StandingQuerySchema,
-		description:
-			"A read statement a subscriber registers at its read level, evaluated again whenever a write reaches a record its last evaluation read, so its verdict follows the store.",
-		topology: {
-			persistedAs: STANDING_QUERY_LABEL,
-			plumbing: true,
-			type: STANDING_QUERY_TERMS.StandingQuery,
-			id: "id",
-			accessLevel: ACCESS_BROADEST_FIRST,
-			displayLabel: "name",
-			properties: {
-				...QUEUED_PROPERTIES,
-				name: LinkRelations.NAME.rel,
-				statement: { rel: LinkRelations.VALUE.rel, iri: STANDING_QUERY_TERMS.statement },
-				verdict: { rel: LinkRelations.TAG.rel, iri: WAYPOINT_TERMS.verdict },
-				readKeys: { rel: LinkRelations.TAG.rel, iri: STANDING_QUERY_TERMS.readKeys },
-				generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,
-			},
-			sortColumns: QUEUED_SORT_COLUMNS,
-		},
-	}),
+	standingQueryDomainDefinition,
 ];

@@ -16,7 +16,7 @@ import { refDomainKey } from "@haibun/core/lib/domains/domains.js";
 import { DEF_PROTO_OPTIONS, failWithDefaults } from "@haibun/core/lib/test/lib.js";
 import { actionOKWithProducts } from "@haibun/core/lib/domains/util.js";
 import { CONTINUE_AFTER_ERROR, RECORDED_STATUS, VERDICT } from "@haibun/core/lib/domains/protocol.js";
-import { Access, LinkRelations, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { Access, LinkRelations, SEQ_PATH_LABEL, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { WRITE_VERB } from "@haibun/core/lib/records/domains/unit.js";
 import { CONTRACT_STATE, SEQ_PATH_FIELD, stepLine } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import { readUpTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
@@ -133,8 +133,8 @@ async function ran(lines: readonly string[]) {
 		[Haibun, Delegating, LogicStepper],
 		options,
 	);
-	const steps = await readUpTo(world.shared.getStore(), { label: SEQ_PATH_LABEL }, MAX_PAGE_ROWS);
-	const written = await readUpTo(world.shared.getStore(), { label: DELEGATION_LABEL }, MAX_PAGE_ROWS);
+	const steps = await readUpTo(world.shared.getStore(), { accessLevel: AccessQuery.all, label: SEQ_PATH_LABEL }, MAX_PAGE_ROWS);
+	const written = await readUpTo(world.shared.getStore(), { accessLevel: AccessQuery.all, label: DELEGATION_LABEL }, MAX_PAGE_ROWS);
 	return { world, steps, written, record: (line: string) => steps.filter((step) => step[SEQ_PATH_FIELD.stepText] === line) };
 }
 

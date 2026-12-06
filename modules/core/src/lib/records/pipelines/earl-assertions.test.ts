@@ -3,7 +3,7 @@ import { EARL_ASSERTION_EDGE, EARL_LABEL, EARL_MODE, EARL_OUTCOME, EARL_RESULT_E
 import { writeEarlAssertions } from "./earl-assertions.js";
 import { buildConcernCatalog, getJsonLdContext, MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 import { toRegisteredDomain } from "../../domains/domains.js";
-import { Access, HAIBUN_NS, SEQ_PATH_LABEL } from "../../domains/resources.js";
+import { Access, HAIBUN_NS, SEQ_PATH_LABEL, AccessQuery } from "../../domains/resources.js";
 import { itemAt } from "../../domains/item-at.js";
 import { readUpTo, recordOf } from "./record-reads.js";
 import { declaredTypeOf, storeDeclaring, TEST_LEVELS } from "../../test/declared-types.js";
@@ -22,6 +22,7 @@ import {
 	EARL_TEST_SUBJECT,
 	NAMESPACE,
 	PROV_WAS_GENERATED_BY,
+	PROV_USED,
 	PTR_EXPRESSION,
 	PTR_POINTER,
 	RDFS_SUB_CLASS_OF,
@@ -74,6 +75,7 @@ describe("EARL types", () => {
 			test: EARL_TEST,
 			result: EARL_RESULT,
 			wasGeneratedBy: PROV_WAS_GENERATED_BY,
+			used: PROV_USED,
 		});
 		const result = context[EARL_LABEL.testResult];
 		expect(superclassOf(EARL_LABEL.testResult)).toContainEqual({ "@id": EARL_TEST_RESULT });
@@ -107,22 +109,22 @@ describe("writeEarlAssertions", () => {
 		expect(target(EARL_ASSERTION_EDGE.test)).toMatchObject({ object: IMAGE_ALT.id, objectType: EARL_LABEL.testCase });
 		expect(target(EARL_ASSERTION_EDGE.wasGeneratedBy)).toMatchObject({ object: STEP, objectType: SEQ_PATH_LABEL });
 		const resultId = String(target(EARL_ASSERTION_EDGE.result)?.object);
-		expect(await recordOf(store, EARL_LABEL.testResult, resultId)).toMatchObject({ outcome: EARL_OUTCOME.failed, info: "Fix the image", impact: "critical" });
+		expect(await recordOf(store, EARL_LABEL.testResult, resultId, AccessQuery.all)).toMatchObject({ outcome: EARL_OUTCOME.failed, info: "Fix the image", impact: "critical" });
 		const resultEdges = await store.query({ subject: resultId, namedGraph: EARL_LABEL.testResult });
 		const pointerEdge = resultEdges.find((quad) => quad.predicate === EARL_RESULT_EDGE.pointer);
 		expect(pointerEdge).toMatchObject({ objectType: EARL_LABEL.pointer });
-		expect(await recordOf(store, EARL_LABEL.pointer, String(pointerEdge?.object))).toMatchObject({ expression: "#hero img" });
-		expect(await recordOf(store, EARL_LABEL.assertion, itemAt(ids, 0))).toMatchObject({ mode: EARL_MODE.automatic });
+		expect(await recordOf(store, EARL_LABEL.pointer, String(pointerEdge?.object), AccessQuery.all)).toMatchObject({ expression: "#hero img" });
+		expect(await recordOf(store, EARL_LABEL.assertion, itemAt(ids, 0), AccessQuery.all)).toMatchObject({ mode: EARL_MODE.automatic });
 	});
 	it("shares one record of a test case, an assertor and a subject among the assertions that name them", async () => {
 		const store = storeDeclaring(EARL_TYPES, TEST_LEVELS);
 		await writeEarlAssertions(store, assertions(STEP), AT);
 		await writeEarlAssertions(store, assertions(`${STEP}.1`), AT);
-		expect(await readUpTo(store, { label: EARL_LABEL.assertion }, MAX_PAGE_ROWS)).toHaveLength(4);
-		expect(await readUpTo(store, { label: EARL_LABEL.testResult }, MAX_PAGE_ROWS)).toHaveLength(4);
-		expect(await readUpTo(store, { label: EARL_LABEL.testCase }, MAX_PAGE_ROWS)).toHaveLength(2);
-		expect(await readUpTo(store, { label: EARL_LABEL.assertor }, MAX_PAGE_ROWS)).toHaveLength(1);
-		expect(await readUpTo(store, { label: EARL_LABEL.testSubject }, MAX_PAGE_ROWS)).toHaveLength(1);
+		expect(await readUpTo(store, { accessLevel: AccessQuery.all, label: EARL_LABEL.assertion }, MAX_PAGE_ROWS)).toHaveLength(4);
+		expect(await readUpTo(store, { accessLevel: AccessQuery.all, label: EARL_LABEL.testResult }, MAX_PAGE_ROWS)).toHaveLength(4);
+		expect(await readUpTo(store, { accessLevel: AccessQuery.all, label: EARL_LABEL.testCase }, MAX_PAGE_ROWS)).toHaveLength(2);
+		expect(await readUpTo(store, { accessLevel: AccessQuery.all, label: EARL_LABEL.assertor }, MAX_PAGE_ROWS)).toHaveLength(1);
+		expect(await readUpTo(store, { accessLevel: AccessQuery.all, label: EARL_LABEL.testSubject }, MAX_PAGE_ROWS)).toHaveLength(1);
 	});
 
 	it("holds an assertion's assertor, subject, test case and result at the level each states, so a private assertion isn't read at public", async () => {

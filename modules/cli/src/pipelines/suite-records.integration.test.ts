@@ -16,7 +16,7 @@ import { EARL_LABEL, EARL_OUTCOME, earlDomainDefinitions } from "@haibun/core/li
 import { registerDomains } from "@haibun/core/lib/domains/domains.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import { STATUS, VERDICT } from "@haibun/core/lib/domains/protocol.js";
-import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { SEQ_PATH_LABEL, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { FeatureVariables } from "@haibun/core/lib/actuality/pipelines/feature-variables.js";
 import { SqliteQuadLayer } from "@haibun/core/lib/records/adapters/sqlite-quad-layer.js";
 import { readUpTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
@@ -90,7 +90,9 @@ async function recordsIn(store: string, labels: readonly string[]): Promise<Reco
 	const world = getDefaultWorld({});
 	registerDomains(world, [earlDomainDefinitions]);
 	const read = new FeatureVariables(world, layer).getStore();
-	const records = Object.fromEntries(await Promise.all(labels.map(async (label) => [label, await readUpTo(read, { label }, MAX_PAGE_ROWS)] as const)));
+	const records = Object.fromEntries(
+		await Promise.all(labels.map(async (label) => [label, await readUpTo(read, { accessLevel: AccessQuery.all, label }, MAX_PAGE_ROWS)] as const)),
+	);
 	layer.close();
 	return records;
 }

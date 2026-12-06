@@ -12,7 +12,7 @@ import { AUTHORITY_KEY } from "../lib/domains/session-authority.js";
 import { DELEGATIONS_READ_ACTION, DelegationsSchema, DOMAIN_HELD_CALLS, HeldCallsSchema, type IAuthority } from "../lib/domains/authority-types.js";
 import { DOMAIN_ACTIONS, DOMAIN_JSON, DOMAIN_LINK, DOMAIN_PRINCIPAL_REF } from "../lib/domains/domains.js";
 import { actingFor, confinedCall, inCall, runAuthorizedWith, runInCall } from "../lib/domains/capability-context.js";
-import { AUTHORITY_CAPABILITIES, delegatedActions, EXCEEDS, permissionOf, readAction, witnessOf, type TExceeding, type TPermission } from "../lib/domains/actions.js";
+import { AUTHORITY_CAPABILITIES, EXCEEDS, permissionOf, readAction, witnessOf, type TExceeding, type TPermission } from "../lib/domains/actions.js";
 import { REFUSAL_CAUSE } from "../lib/domains/refusal.js";
 import { RELOAD } from "../lib/transport/domains/rpc-wire.js";
 import { activeSitePrincipal, SITE_DID_PREFIX } from "../lib/domains/host-id.js";
@@ -206,9 +206,8 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 		const permission = permissionOf(capability);
 		const beyond = await proverOf(world).exceeding(use, permission);
 		if (beyond.length > 0) return exceededBy(beyond, permission);
-		// The statements run with the actions the verifier allows, or the capability's delegated actions where the verifier
-		// doesn't list them. They run as the principal the verifier returns, or as the capability's controller.
-		const allowed = verified.allowedAction ?? delegatedActions(capability);
+		// The statements run with the actions the verifier allows. They run as the principal the verifier returns, or as the capability's controller.
+		const allowed = verified.allowedAction;
 		const principal = verified.principal ?? capability.controller;
 		// A capability over one audience confines the statements' reads to that audience. The enclosing call's audience also applies.
 		const confined = confinedCall(inCall(), verified.audience);

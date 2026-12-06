@@ -1,0 +1,49 @@
+/**
+ * The terms of a refusal that every module reads without the schemas of its causes: each cause's term, the remedies a refusal names,
+ * and the error a refusal is thrown as. A module that the refusal schemas' module imports, such as the actions' module, reads these.
+ */
+import type { TRefusalCause } from "./refusal.js";
+import type { TRemedy } from "../transport/domains/rpc-wire.js";
+
+/** The cause of each refusal, by its term. */
+export const REFUSAL_CAUSE = {
+	lacksAction: "lacks-action",
+	exceeds: "exceeds",
+	witness: "witness",
+	stated: "stated",
+	egress: "egress",
+	lifecycle: "lifecycle",
+	stale: "stale",
+	unheld: "unheld",
+	mismatch: "mismatch",
+	invalid: "invalid",
+	uninvoked: "uninvoked",
+	unproven: "unproven",
+	cycle: "cycle",
+} as const;
+
+/** The remedies that name a step to call and an input field to correct. */
+export const REMEDY = { call: "call", edit: "edit" } as const;
+
+/** The remedies that reload, by what they read again. */
+export const RELOAD = {
+	client: { do: "reload", what: "client" },
+	actuality: { do: "reload", what: "actuality" },
+	authority: { do: "reload", what: "authority" },
+} as const satisfies Record<string, TRemedy>;
+
+/** The name a thrown refusal states, by which a reader matches it. */
+export const CAUSED_REFUSAL = "CausedRefusal";
+
+/** A refusal thrown below a step: its cause, its remedy and its message. `CausedRefusal` states its message from the cause and the remedy
+ *  where its thrower doesn't, and a module that `CausedRefusal`'s module imports throws this one. */
+export class RefusalError extends Error {
+	constructor(
+		readonly refused: TRefusalCause,
+		readonly remedy: TRemedy,
+		message: string,
+	) {
+		super(message);
+		this.name = CAUSED_REFUSAL;
+	}
+}

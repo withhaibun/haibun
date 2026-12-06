@@ -10,7 +10,7 @@ import type { TClassExpression } from "@haibun/core/lib/records/domains/class-ex
 import { DensityQuerySchema, GraphQuerySchema } from "@haibun/core/lib/quad-types.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import type { TActualityGraph } from "./ports.js";
-import { storeOfDomains } from "@haibun/core/lib/test/declared-types.js";
+import { OPEN_TEST_LEVELS, storeOfDomains } from "@haibun/core/lib/test/declared-types.js";
 import { seqPathDomainDefinition } from "@haibun/core/lib/seq-path.js";
 import { logMessageDomainDefinition } from "@haibun/core/lib/domains/log-message.js";
 import { runArtifactDomainDefinition } from "@haibun/core/lib/domains/run-artifact.js";
@@ -20,7 +20,7 @@ import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 export const ACTUALITY_DOMAIN_DEFINITIONS: TDomainDefinition[] = [seqPathDomainDefinition, logMessageDomainDefinition, runArtifactDomainDefinition];
 
 /** Returns an in-memory store that reads the records of an actuality's types. */
-export const actualityStore = () => storeOfDomains(ACTUALITY_DOMAIN_DEFINITIONS);
+export const actualityStore = () => storeOfDomains(ACTUALITY_DOMAIN_DEFINITIONS, OPEN_TEST_LEVELS);
 
 /** The types actuality writes and the fields a filter of each names, against which a page-built expression compiles. */
 export const actualityFilterable = (): TFilterable =>

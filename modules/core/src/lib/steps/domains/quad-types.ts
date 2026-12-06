@@ -6,7 +6,9 @@
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 import * as z from "zod";
 import type { TListQuery } from "../../domains/lists.js";
-import { AccessLevelSchema, AccessQueryLevelSchema, type AccessLevel, type AccessQueryLevel } from "../../domains/resources.js";
+import { AccessLevelSchema, AccessQueryLevelSchema, LinkRelations, type AccessLevel, type AccessQueryLevel } from "../../domains/resources.js";
+import { itemAt } from "../../domains/item-at.js";
+import { REFUSAL_CAUSE, RefusalError, REMEDY } from "../../domains/refusal-terms.js";
 import { parsedRecord } from "../../domains/json-text.js";
 import { CountedFields, CountedSchema, DEFAULT_SORT_ORDER, MAX_PAGE_ROWS, SORT_ORDER } from "../../domains/hypermedia.js";
 import type { TJsonArtifact } from "../../domains/protocol.js";
@@ -99,9 +101,8 @@ export const GraphQueryFieldsSchema = z
 		after: z.string().optional(),
 		/** The ceiling of the count, from 1 to `COUNT_CEILING`. A count stops at `COUNT_CEILING` where the query doesn't state one. */
 		countTo: z.number().int().optional(),
-		// The schema doesn't state a level where the query doesn't: each read determines what an unstated level reads. A graph
-		// query reads every level its reader holds, and a shape query refuses an unstated level.
-		accessLevel: AccessQueryLevelSchema.optional(),
+		/** The level the read reads at: one level, or `AccessQuery.all` for every level its reader holds. */
+		accessLevel: AccessQueryLevelSchema,
 		fields: z.array(z.string()).optional(),
 		/** When true, the page states the plan of its query. */
 		explain: z.boolean().optional(),
@@ -220,7 +221,7 @@ export const DensityQuerySchema = z
 		groupBy: z.string().min(1),
 		/** The conditions each counted record satisfies. A read without conditions counts every record of its type. */
 		filters: z.array(SearchConditionSchema).optional(),
-		accessLevel: AccessQueryLevelSchema.optional(),
+		accessLevel: AccessQueryLevelSchema,
 	})
 	.strict();
 export type TDensityQuery = z.infer<typeof DensityQuerySchema>;
@@ -347,9 +348,30 @@ export interface TQuad {
 	objectType?: string;
 	timestamp: number;
 	properties?: Record<string, unknown>;
-	/** The level the quad was written at, in a store that classifies each quad it holds rather than each record. */
-	accessLevel?: AccessLevel;
+	/** The level the quad was written at. */
+	accessLevel: AccessLevel;
 }
+
+/** A quad before a store states the level it holds it at, which the store reads from the quad, the record it is written into, or the
+ *  writer's bound. */
+export type TUnleveledQuad = Omit<TQuad, "timestamp" | "accessLevel"> & { accessLevel?: AccessLevel };
+
+/** Returns `quad` with its level, or throws the refusal of a quad that doesn't state one: every quad states the level it is written at, so a
+ *  store never reads an absent level as private or as public. */
+export function leveledQuad<Q extends TUnleveledQuad>(quad: Q): Omit<Q, "accessLevel"> & { accessLevel: AccessLevel } {
+	const parsed = AccessLevelSchema.safeParse(quad.accessLevel);
+	if (parsed.success) return { ...quad, accessLevel: parsed.data };
+	const field = LinkRelations.ACCESS_LEVEL.rel;
+	const issue = itemAt(parsed.error.issues, 0).code;
+	throw new RefusalError(
+		{ cause: REFUSAL_CAUSE.invalid, field, issue },
+		{ do: REMEDY.edit, field },
+		`${quad.namedGraph} ${quad.subject} doesn't state its ${field}, and every quad and record states the level it is written at`,
+	);
+}
+
+/** Returns the level a record states in its `accessLevel` field, or undefined where it states none, which `leveledQuad` refuses. */
+export const recordLevel = (record: Readonly<Record<string, unknown>>): AccessLevel | undefined => AccessLevelSchema.optional().parse(record[LinkRelations.ACCESS_LEVEL.rel]);
 
 /** A quad as a page carries it or a site sends it. */
 export const QuadSchema = z
@@ -361,7 +383,7 @@ export const QuadSchema = z
 		objectType: z.string().optional(),
 		timestamp: z.number(),
 		properties: z.record(z.string(), z.unknown()).optional(),
-		accessLevel: AccessLevelSchema.optional(),
+		accessLevel: AccessLevelSchema,
 	})
 	.strict() satisfies z.ZodType<TQuad>;
 
@@ -518,9 +540,6 @@ export const listOrder = (order: TListQuery["order"]): Pick<TGraphQuery, "sortBy
 export const QUERY_BOUND = { stated: "stated", ceiling: "ceiling" } as const;
 export type TQueryBound = (typeof QUERY_BOUND)[keyof typeof QUERY_BOUND];
 
-/** The level a read states, where it states one. */
-export const levelOf = (accessLevel: AccessQueryLevel | undefined) => (accessLevel === undefined ? {} : { accessLevel });
-
 /** Refuses a typed read whose schema isn't the one the store's declaration of the type registers: the read parses with the label's
  *  domain schema alone. */
 export function assertRegisteredSchema(declarations: { of(label: string): { schema?: z.ZodType } | undefined } | undefined, { label, schema }: TRecordType<z.ZodType>): void {
@@ -533,9 +552,9 @@ export function assertRegisteredSchema(declarations: { of(label: string): { sche
 export async function typedRecord<S extends z.ZodType>(
 	type: TRecordType<S>,
 	id: string,
-	accessLevel: AccessQueryLevel | undefined,
+	accessLevel: AccessQueryLevel,
 	read: (query: TGraphQuery) => Promise<TRecordsPage>,
 ): Promise<z.output<S> | undefined> {
-	const [record] = (await read(GraphQuerySchema.parse({ label: type.label, named: [id], bound: pageBound(1), skipCount: true, ...levelOf(accessLevel) }))).vertices;
+	const [record] = (await read(GraphQuerySchema.parse({ label: type.label, named: [id], bound: pageBound(1), skipCount: true, accessLevel }))).vertices;
 	return record === undefined ? undefined : parsedRecord(type.schema, type.label, fieldsOfNode(record, type.schema), false);
 }

@@ -1,5 +1,6 @@
 import type { ReactiveController, ReactiveControllerHost } from "lit";
 import { extractQuadsFromEvents } from "@haibun/core/lib/steps/derivations/quad-events.js";
+import type { AccessQueryLevel } from "@haibun/core/lib/domains/access-levels.js";
 import * as OpenRecord from "../pipelines/open-record.js";
 import type { TWritten } from "../pipelines/call-step.js";
 import { unreadView, type TAnnotationDraft, type TEntityView } from "../domains/entity.js";
@@ -32,7 +33,7 @@ const scope = (): OpenRecord.TOpenScope => ({
 });
 
 /** Opens a record and its notes, and resolves once both are read. */
-export const openRecord = (label: string, id: string, accessLevel: string): Promise<void> => OpenRecord.openRecord(scope(), label, id, accessLevel);
+export const openRecord = (label: string, id: string, accessLevel: AccessQueryLevel): Promise<void> => OpenRecord.openRecord(scope(), label, id, accessLevel);
 
 /** Reads a held record's notes again. */
 export const refreshAnnotations = (label: string, id: string): Promise<void> => OpenRecord.refreshAnnotations(scope(), label, id);
@@ -77,7 +78,7 @@ export class EntityController implements ReactiveController {
 
 	/** Opens a record: shows the copy the page holds at once, then reads the record and its notes. Resolves once both are
 	 *  read, so a caller can await the whole view. */
-	async open(label: string, id: string, accessLevel: string): Promise<void> {
+	async open(label: string, id: string, accessLevel: AccessQueryLevel): Promise<void> {
 		this.label = label;
 		this.id = id;
 		this.sync();

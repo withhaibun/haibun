@@ -13,7 +13,7 @@ import { AStepper, StepperKinds, declareSteps, type IStepperCycles } from "../li
 import { SHARED_GRAPH } from "../lib/actuality/pipelines/feature-variables.js";
 import { readUpTo, recordWithEdges } from "../lib/records/pipelines/record-reads.js";
 import { MAX_PAGE_ROWS } from "../lib/domains/hypermedia.js";
-import { Access, EDGE, FACT_LABEL, SEQ_PATH_LABEL } from "../lib/domains/resources.js";
+import { Access, EDGE, FACT_LABEL, SEQ_PATH_LABEL, AccessQuery } from "../lib/domains/resources.js";
 import { readAction } from "../lib/domains/actions.js";
 import { SEQ_PATH_FIELD } from "../lib/actuality/domains/seq-path.js";
 import EventCollectorStepper from "../lib/test/EventCollectorStepper.js";
@@ -191,14 +191,14 @@ describe("the records of variables and facts", () => {
 		expect(res.ok).toBe(true);
 		if (!res.world) throw new Error("the feature's result doesn't hold its world");
 		const store = res.world.shared.getStore();
-		expect(generatedBy(await recordWithEdges(store, SHARED_GRAPH, "a"))).toEqual([
+		expect(generatedBy(await recordWithEdges(store, SHARED_GRAPH, "a", AccessQuery.all))).toEqual([
 			[SEQ_PATH_LABEL, SET_FIRST],
 			[SEQ_PATH_LABEL, SET_SECOND],
 		]);
-		const [fact, ...others] = await readUpTo(store, { label: FACT_LABEL }, MAX_PAGE_ROWS);
+		const [fact, ...others] = await readUpTo(store, { accessLevel: AccessQuery.all, label: FACT_LABEL }, MAX_PAGE_ROWS);
 		if (!fact) throw new Error("the store doesn't hold the fact of show var");
 		expect(others).toEqual([]);
-		expect(generatedBy(await recordWithEdges(store, FACT_LABEL, String(fact.id)))).toEqual([[SEQ_PATH_LABEL, SHOW]]);
+		expect(generatedBy(await recordWithEdges(store, FACT_LABEL, String(fact.id), AccessQuery.all))).toEqual([[SEQ_PATH_LABEL, SHOW]]);
 	});
 });
 

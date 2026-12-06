@@ -3,12 +3,12 @@
  * config is the test subject. Each feature the run ended and each waypoint whose rule a line applied is a test case, and its result states
  * how the feature ended, or the verdict the waypoint's proof gave with the lines beneath it as they ran.
  */
-import { EARL_MODE, EARL_OUTCOME, OUTCOME_OF_VERDICT, type TEarlAssertions } from "@haibun/core/lib/domains/earl.js";
-import { LIFECYCLE_STAGE, STATUS, VERDICT, VERDICT_MARK, type TStepEvent, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
+import { EARL_MODE, EARL_OUTCOME, waypointAssertions as assertedWaypoint, type TEarlAssertions } from "@haibun/core/lib/domains/earl.js";
+import { LIFECYCLE_STAGE, STATUS, VERDICT_MARK, type TStepEvent, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
 import { READING } from "@haibun/core/lib/steps/domains/stepper.js";
+import type { AccessLevel } from "@haibun/core/lib/domains/access-levels.js";
 import { WAYFARE_STEPPER } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 import { ACTUALITY_PRINCIPAL } from "@haibun/core/lib/steps/domains/contract.js";
-import { WAYPOINT_NAMESPACE } from "@haibun/core/lib/domains/vocabularies.js";
 
 /** The assertor of a supervised run's results: the actuality that ran the config's features and proved their waypoints. */
 export const ACTUALITY_ASSERTOR = { id: ACTUALITY_PRINCIPAL, name: "haibun's actuality, which runs a config's features and proves their waypoints" };
@@ -24,9 +24,6 @@ export const OUTCOME_OF_FEATURE_END = {
 	[STATUS.untested]: EARL_OUTCOME.untested,
 	[STATUS.stopped]: EARL_OUTCOME.cantTell,
 } as const satisfies Record<TFeatureEnd, string>;
-
-/** The EARL outcome of a waypoint's verdict. U-DECISION: a contradiction's outcome is cantTell, since its proof holds and is refuted at once. */
-export const OUTCOME_OF_WAYPOINT_VERDICT = { ...OUTCOME_OF_VERDICT, [VERDICT.contradiction]: EARL_OUTCOME.cantTell } as const satisfies Record<TVerdict, string>;
 
 /** The test subject of a config's run: the config, by the URL of its file. */
 export const configSubject = (configUrl: string) => ({ id: configUrl, url: configUrl });
@@ -52,23 +49,18 @@ export const featureAssertions = (subject: ReturnType<typeof configSubject>, fea
 });
 
 /** Returns the assertion of the verdict a waypoint's proof gave in a run of the config `subject`, made by the line that applied its rule,
- *  whose record is `record`. Its test case is the waypoint by its outcome, which every config that reaches it shares, and its result
- *  states why it didn't hold and each line beneath it with the mark of its verdict. */
-export const waypointAssertions = (subject: ReturnType<typeof configSubject>, reached: TWaypointReached, record: string): TEarlAssertions => ({
-	assertor: ACTUALITY_ASSERTOR,
-	subject,
-	mode: EARL_MODE.automatic,
-	step: record,
-	results: [
-		{
-			test: { id: `${WAYPOINT_NAMESPACE}${encodeURIComponent(reached.outcome)}`, name: reached.outcome },
-			result: {
-				outcome: OUTCOME_OF_WAYPOINT_VERDICT[reached.verdict],
-				info: [...(reached.error === undefined ? [] : [reached.error]), ...reached.lines.map((line) => `${VERDICT_MARK[line.verdict]} ${line.in}`)].join("\n"),
-			},
-		},
-	],
-});
+ *  whose record is `record`. Its test case is the waypoint by its outcome, which every config that reaches it shares, held at
+ *  `testCaseLevel`, and its result states why it didn't hold and each line beneath it with the mark of its verdict. The supervisor holds
+ *  no reads of the child's proof, so the assertion states none. */
+export const waypointAssertions = (subject: ReturnType<typeof configSubject>, reached: TWaypointReached, record: string, testCaseLevel: AccessLevel): TEarlAssertions =>
+	assertedWaypoint(ACTUALITY_ASSERTOR, subject, {
+		step: record,
+		outcome: reached.outcome,
+		verdict: reached.verdict,
+		info: [...(reached.error === undefined ? [] : [reached.error]), ...reached.lines.map((line) => `${VERDICT_MARK[line.verdict]} ${line.in}`)].join("\n"),
+		used: [],
+		testCaseLevel,
+	});
 
 /** Whether a step's event is of a line that applies a waypoint's rule. */
 const appliesWaypoint = (event: { stepperName?: string; actionName?: string }): boolean => event.stepperName === WAYFARE_STEPPER && event.actionName === READING.apply;

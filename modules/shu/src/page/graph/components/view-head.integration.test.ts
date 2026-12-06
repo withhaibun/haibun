@@ -4,7 +4,7 @@
  * that holds both the press and the release, so a control that moves between them doesn't receive the click.
  */
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { Access, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import type { TCluster } from "@haibun/core/lib/quad-types.js";
 import type { TGraphPresenter } from "../../ports.js";
 import { mountPolymorphicPage, quadsNamed, type TMountedPage, type TQuadFed } from "../../../test/polymorphic-page.js";
@@ -18,7 +18,7 @@ const MANY = quadsNamed(MANY_IDS);
 /** A step whose line is longer than the head is wide, as a feature's lines are. */
 const STEP = "s-1";
 const STEP_LINE = `save the scene of graph "shu-column-pane[column-type='${VIEW}']" as "connections by kind"`;
-const STEPS: TQuadFed[] = [{ subject: STEP, namedGraph: SEQ_PATH_LABEL, predicate: "stepText", object: STEP_LINE, timestamp: 1 }];
+const STEPS: TQuadFed[] = [{ subject: STEP, namedGraph: SEQ_PATH_LABEL, predicate: "stepText", object: STEP_LINE, timestamp: 1, accessLevel: Access.private }];
 const cluster = (type: string, subjects: string[], omittedCount: number, displayLabels: Record<string, string>): TCluster => ({
 	type,
 	totalCount: subjects.length + omittedCount,
@@ -76,7 +76,7 @@ test("keeps every control of the head and the graph below it in place while the 
 test("shows a short latest step whole on the status line, where the counts give way to it", { timeout: 90_000 }, async () => {
 	const line = "take a screenshot";
 	const clusters = [cluster("Email", MANY_IDS, 12_345, {}), cluster(SEQ_PATH_LABEL, [STEP], 0, { [STEP]: line })];
-	const steps: TQuadFed[] = [{ subject: STEP, namedGraph: SEQ_PATH_LABEL, predicate: "stepText", object: line, timestamp: 2 }];
+	const steps: TQuadFed[] = [{ subject: STEP, namedGraph: SEQ_PATH_LABEL, predicate: "stepText", object: line, timestamp: 2, accessLevel: Access.private }];
 	await show([...MANY, ...steps], clusters, "12345 records omitted");
 	const chip = await mounted.page.evaluate((view) => {
 		const el = document.querySelector<HTMLElement>(`${view} #polymorphic-step`);

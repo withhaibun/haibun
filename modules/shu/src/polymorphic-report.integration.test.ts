@@ -19,6 +19,7 @@ import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/step-discovery.js
 import { DOMAIN_GRAPH_QUERY } from "@haibun/core/lib/quad-types.js";
 import { QuadStore, newStoreChain } from "@haibun/core/lib/quad-store.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { TEST_LEVELS } from "@haibun/core/lib/test/declared-types.js";
 import MonitorStepper from "./monitor-stepper.js";
 import StorageMem from "@haibun/storage-mem/storage-mem-stepper.js";
 import ShuStepper from "./shu-stepper.js";
@@ -72,7 +73,7 @@ async function generateReport(shown: readonly string[], writes = 1, queries: Arr
 		steppers.map((s) => (s as { cycles?: IStepperCycles }).cycles?.getConcerns?.().domains ?? []).filter((d) => d.length > 0),
 	);
 	// The report reads what its views showed from actuality's records.
-	const store = new QuadStore(newStoreChain());
+	const store = new QuadStore(newStoreChain(), TEST_LEVELS);
 	(world.shared as unknown as { getStore: () => unknown }).getStore = () => store;
 	for (const s of steppers) await s.setWorld(world, steppers);
 	world.runtime.steppers = steppers;

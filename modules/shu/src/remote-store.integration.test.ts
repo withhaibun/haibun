@@ -7,7 +7,7 @@ import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import { HOST_CALL_TIMING, RpcCallFailed, RpcClient } from "@haibun/core/lib/rpc-client.js";
 import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import { rpcRefusalSaid } from "@haibun/core/lib/rpc-wire.js";
-import { PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { PRINCIPAL_LABEL, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import * as z from "zod";
 import { RecordsPageSchema, type TRecordsPage, pageBound } from "@haibun/core/lib/quad-types.js";
 import { recordOf } from "@haibun/core/lib/records/pipelines/record-reads.js";
@@ -56,7 +56,7 @@ class StoreDelegationProbeStepper extends AStepper {
 			description: TEST_STEP,
 			gwta: "probe the delegated store surface",
 			action: async () => {
-				readBack = await recordOf(this.getWorld().shared.getStore(), PRINCIPAL_LABEL, "did:site:0.1");
+				readBack = await recordOf(this.getWorld().shared.getStore(), PRINCIPAL_LABEL, "did:site:0.1", AccessQuery.all);
 				const asDelegate = new RpcClient({
 					baseUrl: `http://localhost:${PEER_PORT}`,
 					sign: new FakeInvoker(SATELLITE).sign,
@@ -65,14 +65,16 @@ class StoreDelegationProbeStepper extends AStepper {
 				});
 				const held = await asDelegate.call(
 					"store.readRecords",
-					{ query: { label: PRINCIPAL_LABEL, named: ["did:site:0.1"], bound: pageBound(1) } },
+					{ query: { label: PRINCIPAL_LABEL, accessLevel: AccessQuery.all, named: ["did:site:0.1"], bound: pageBound(1) } },
 					z.object({ result: RecordsPageSchema }),
 					undefined,
 					{ action: "store.read" },
 				);
 				heldByMain = held.result.vertices;
 				const stranger = new RpcClient({ baseUrl: `http://localhost:${PEER_PORT}`, timing: { ...HOST_CALL_TIMING, timeoutMs: 2_000, maxAttempts: 1 }, fetchImpl: fetch });
-				deniedRead = await reasonRefused(stranger.call("store.readRecords", { query: { label: PRINCIPAL_LABEL } }, z.unknown(), undefined));
+				deniedRead = await reasonRefused(
+					stranger.call("store.readRecords", { query: { label: PRINCIPAL_LABEL, accessLevel: AccessQuery.all, bound: pageBound(1) } }, z.unknown(), undefined),
+				);
 				deniedWrite = await reasonRefused(stranger.call("store.write", { unit: { label: PRINCIPAL_LABEL, record: { id: "intruder" } } }, z.unknown(), undefined));
 				return OK;
 			},

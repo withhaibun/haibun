@@ -14,7 +14,7 @@ import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
 import AuthorityStepper from "@haibun/core/steps/authority-stepper.js";
 import { readUpTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
-import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { SEQ_PATH_LABEL, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { SEQ_PATH_FIELD } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import { AStepper, READING, untilWithoutDuration, declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { DOMAIN_STATEMENT } from "@haibun/core/lib/domains/domains.js";
@@ -180,7 +180,7 @@ describe("the readings of the logic engine", () => {
 		const recorded = async (quantifiers: number): Promise<number> => {
 			const result = await passWithDefaults(["passes", ...Array.from({ length: quantifiers }, () => quantifier)].join("\n"), STEPPERS);
 			expect(result.ok, JSON.stringify(result.failure)).toBe(true);
-			return (await readUpTo(result.world.shared.getStore(), { label: SEQ_PATH_LABEL }, MAX_PAGE_ROWS)).length;
+			return (await readUpTo(result.world.shared.getStore(), { accessLevel: AccessQuery.all, label: SEQ_PATH_LABEL }, MAX_PAGE_ROWS)).length;
 		};
 		const [none, one, twelve] = [await recorded(0), await recorded(1), await recorded(12)];
 		expect(twelve - none, "twelve quantifiers write twelve times the records of one").toBe(12 * (one - none));
@@ -206,7 +206,7 @@ describe("the readings of the logic engine", () => {
 		const feature = `${UNKNOWN}unknown whether ensure It is set`;
 		const result = await passWithDefaults(feature, STEPPERS);
 		expect(result.ok).toBe(true);
-		const records = await readUpTo(result.world.shared.getStore(), { label: SEQ_PATH_LABEL }, MAX_PAGE_ROWS);
+		const records = await readUpTo(result.world.shared.getStore(), { accessLevel: AccessQuery.all, label: SEQ_PATH_LABEL }, MAX_PAGE_ROWS);
 		const ensured = records.find((record) => record[SEQ_PATH_FIELD.stepText] === "ensure It is set");
 		expect(ensured?.[SEQ_PATH_FIELD.verdict], "the waypoint's verdict").toBe(VERDICT.unknown);
 		expect(String(ensured?.[SEQ_PATH_FIELD.error]), "why its proof didn't hold").toContain('variable left is "yes"');
@@ -215,7 +215,7 @@ describe("the readings of the logic engine", () => {
 	it("proves a statement under a line, each part of the proof at its position", async () => {
 		const result = await passWithDefaults('set who to "there"\nwhere variable "who" is "there", not that not that variable "who" is "there"', STEPPERS);
 		expect(result.ok).toBe(true);
-		const records = await readUpTo(result.world.shared.getStore(), { label: SEQ_PATH_LABEL }, MAX_PAGE_ROWS);
+		const records = await readUpTo(result.world.shared.getStore(), { accessLevel: AccessQuery.all, label: SEQ_PATH_LABEL }, MAX_PAGE_ROWS);
 		const lines = records
 			.filter((record) => String(record[SEQ_PATH_FIELD.id]).includes(".0.1.0.2"))
 			.map((record) => [String(record[SEQ_PATH_FIELD.id]).split(".0.1.0.2")[1], record[SEQ_PATH_FIELD.verdict]]);

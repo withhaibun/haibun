@@ -6,14 +6,14 @@ import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { seqPathDomainDefinition } from "@haibun/core/lib/seq-path.js";
 import { factDomainDefinition } from "@haibun/core/lib/records/domains/facts.js";
-import { NOTE_LABEL, PRINCIPAL_LABEL, SPECIFIC_RESOURCE_LABEL, TEXT_QUOTE_SELECTOR_LABEL, noteDomainDefinition } from "@haibun/core/lib/domains/resources.js";
+import { NOTE_LABEL, PRINCIPAL_LABEL, SPECIFIC_RESOURCE_LABEL, TEXT_QUOTE_SELECTOR_LABEL, noteDomainDefinition, Access } from "@haibun/core/lib/domains/resources.js";
 import { principalDomainDefinition, bodyDomainDefinition, specificResourceDomainDefinition, textQuoteSelectorDomainDefinition } from "@haibun/core/lib/domains/resource-domains.js";
 import { projectFilterClusters, effectiveHiddenTypes, parseRecencyPreset, filterQuadsByAccess, accessKeysOf } from "./graph-filter.js";
 import { getTitledBy, instrumentationTypes } from "../../controllers/catalog-controller.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
 function quad(namedGraph: string, subject: string, timestamp = 1): TQuad {
-	return { namedGraph, subject, predicate: "p", object: "o", timestamp };
+	return { accessLevel: Access.private, namedGraph, subject, predicate: "p", object: "o", timestamp };
 }
 
 function cluster(type: string, totalCount: number, sampledCount = totalCount, omittedCount = 0): TCluster {
@@ -88,7 +88,7 @@ describe("projectFilterClusters", () => {
 				["Class", cluster("Class", 2)],
 				["Property", cluster("Property", 1)],
 			]),
-			allQuads: [{ namedGraph: "Email", subject: "e1", predicate: "name", object: "v", timestamp: 1 }],
+			allQuads: [{ accessLevel: Access.private, namedGraph: "Email", subject: "e1", predicate: "name", object: "v", timestamp: 1 }],
 			visibleQuads: [],
 			timeCursor: null,
 		});

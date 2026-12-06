@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
-import { Access, GeneratedAtTimeSchema, HAIBUN_RECORD_NAMESPACE, LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import { Access, GeneratedAtTimeSchema, HAIBUN_RECORD_NAMESPACE, LinkRelations, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { storeOfDomains } from "@haibun/core/lib/test/declared-types.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { PAGE_ROWS, pageBound } from "@haibun/core/lib/quad-types.js";
@@ -132,7 +132,8 @@ describe("a record query's expression", () => {
 			await store.merge({ "@type": NOTE, "@id": "n2", [predicate]: object, generatedAtTime: "2026-07-01T00:00:00.000Z", accessLevel: Access.private });
 		// The query doesn't state taskStates, so the read of task states its ports reach doesn't run.
 		const ports = { store, domains, asInstance: <T>(read: () => Promise<T>) => read() };
-		const read = (text: string) => readRecordQuery(worldOver(store), { label: NOTE, expression: text, bound: pageBound(PAGE_ROWS) }, (query) => store.readRecords(query), ports);
+		const read = (text: string) =>
+			readRecordQuery(worldOver(store), { accessLevel: AccessQuery.all, label: NOTE, expression: text, bound: pageBound(PAGE_ROWS) }, (query) => store.readRecords(query), ports);
 		expect(await read('kind value "kept"')).toMatchObject({ vertices: [{ id: "n2" }], ran: { index: 'kind value "kept"' } });
 		expect(await read("about some Step")).toMatchObject({ vertices: [{ id: "n1" }], ran: { reasoner: "about some Step" } });
 		expect(await read("about only Step")).toMatchObject({ refused: expect.stringMatching(/uses `only`/) });

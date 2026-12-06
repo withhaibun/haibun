@@ -8,7 +8,7 @@ import { declareRegistry, GRAPH_READ_STEPS } from "../../../test/catalog-fixture
 import { ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { SEQ_PATH_LABEL, Access } from "@haibun/core/lib/domains/resources.js";
 import { CACHE_SHAPE } from "../ports.js";
 import type { TCachePayload } from "../../../domains/hydration.js";
 import { cachedGraph, currentActualityFeature, hydrateClientCache, pageDeviceStore } from "./device-controller.js";
@@ -25,12 +25,12 @@ const ACTUALITY_FEATURE = "1700000000000-1";
 const iso = (n: number): string => new Date(n).toISOString();
 /** The steps of the reported actuality, as the quads a report carries. */
 const stepQuads = Array.from({ length: 12 }, (_, i) => [
-	{ subject: `${ACTUALITY_FEATURE}.0.${i}`, predicate: "id", object: `${ACTUALITY_FEATURE}.0.${i}`, namedGraph: SEQ_PATH_LABEL, timestamp: 1 },
-	{ subject: `${ACTUALITY_FEATURE}.0.${i}`, predicate: "stepText", object: `step ${i}`, namedGraph: SEQ_PATH_LABEL, timestamp: 1 },
-	{ subject: `${ACTUALITY_FEATURE}.0.${i}`, predicate: "generatedAtTime", object: iso(2000 + i), namedGraph: SEQ_PATH_LABEL, timestamp: 1 },
-	{ subject: `${ACTUALITY_FEATURE}.0.${i}`, predicate: "level", object: "info", namedGraph: SEQ_PATH_LABEL, timestamp: 1 },
-	{ subject: `${ACTUALITY_FEATURE}.0.${i}`, predicate: "actionStatus", object: "passed", namedGraph: SEQ_PATH_LABEL, timestamp: 1 },
-	{ subject: `${ACTUALITY_FEATURE}.0.${i}`, predicate: "accessLevel", object: "private", namedGraph: SEQ_PATH_LABEL, timestamp: 1 },
+	{ accessLevel: Access.private, subject: `${ACTUALITY_FEATURE}.0.${i}`, predicate: "id", object: `${ACTUALITY_FEATURE}.0.${i}`, namedGraph: SEQ_PATH_LABEL, timestamp: 1 },
+	{ accessLevel: Access.private, subject: `${ACTUALITY_FEATURE}.0.${i}`, predicate: "stepText", object: `step ${i}`, namedGraph: SEQ_PATH_LABEL, timestamp: 1 },
+	{ accessLevel: Access.private, subject: `${ACTUALITY_FEATURE}.0.${i}`, predicate: "generatedAtTime", object: iso(2000 + i), namedGraph: SEQ_PATH_LABEL, timestamp: 1 },
+	{ accessLevel: Access.private, subject: `${ACTUALITY_FEATURE}.0.${i}`, predicate: "level", object: "info", namedGraph: SEQ_PATH_LABEL, timestamp: 1 },
+	{ accessLevel: Access.private, subject: `${ACTUALITY_FEATURE}.0.${i}`, predicate: "actionStatus", object: "passed", namedGraph: SEQ_PATH_LABEL, timestamp: 1 },
+	{ accessLevel: Access.private, subject: `${ACTUALITY_FEATURE}.0.${i}`, predicate: "accessLevel", object: "private", namedGraph: SEQ_PATH_LABEL, timestamp: 1 },
 ]).flat();
 
 const payload = (over: Partial<TCachePayload> = {}): TCachePayload => ({
@@ -79,8 +79,8 @@ describe("an actuality carried in a page", () => {
 
 	it("carries the graph, in a store of the page's own rather than the origin's", async () => {
 		const quads = [
-			{ subject: "c1", predicate: "content", object: "hello", namedGraph: "Note", timestamp: 1 },
-			{ subject: "c1", predicate: "author", object: "did:example:a", namedGraph: "Note", timestamp: 2 },
+			{ accessLevel: Access.private, subject: "c1", predicate: "content", object: "hello", namedGraph: "Note", timestamp: 1 },
+			{ accessLevel: Access.private, subject: "c1", predicate: "author", object: "did:example:a", namedGraph: "Note", timestamp: 2 },
 		];
 		await hydrateClientCache(payload({ quads }));
 		expect((await cachedGraph().query({ subject: "c1" })).length, "the graph the page carries is what the graph views read").toBe(2);

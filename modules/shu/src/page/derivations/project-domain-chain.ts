@@ -88,6 +88,13 @@ export function waypointNodeId(outcome: string): string {
 /** Id of the node of a feature, by its path and its name, since a kireji file's keys are features that share its path. */
 export const featureNodeId = (path: string, name: string): string => `feature:${path}#${name}`;
 
+/** The nodes a selection of the waypoint `outcome` lights in the chain: the waypoint's own, and the node of each feature of `features`
+ *  that establishes it, upstream, and that uses it, downstream. */
+export const waypointRelatedNodes = (features: readonly TFeatureEntry[], outcome: string): string[] => [
+	waypointNodeId(outcome),
+	...features.filter(({ uses, establishes }) => establishes.includes(outcome) || uses.includes(outcome)).map(({ path, name }) => featureNodeId(path, name)),
+];
+
 /**
  * Id used for the sentinel "no-preconditions" source node.
  *

@@ -134,7 +134,7 @@ export class RemoteQuadStore implements IQuadStore {
 	}
 
 	/** The far side reads the record by its label, and this side parses what it returns with the type's schema. */
-	readRecord<S extends z.ZodType>(type: TRecordType<S>, id: string, accessLevel?: AccessQueryLevel): Promise<z.output<S> | undefined> {
+	readRecord<S extends z.ZodType>(type: TRecordType<S>, id: string, accessLevel: AccessQueryLevel): Promise<z.output<S> | undefined> {
 		return typedRecord(type, id, accessLevel, (query) => this.readRecords(query));
 	}
 

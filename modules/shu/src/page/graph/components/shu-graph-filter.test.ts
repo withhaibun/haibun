@@ -2,7 +2,7 @@
 // The filter's two host modes: the main graph's legend: its groups of chips (types, properties) plus the instance-data
 // controls: and a schema-scoped host (data-schema-only, the class browser) carrying only the Class + Property chips
 // with an independent persistence scope. Chips are rendered by <shu-chip-group>, so a chip is one shadow deeper.
-import { CLASS_LABEL, PROPERTY_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { CLASS_LABEL, PROPERTY_LABEL, Access } from "@haibun/core/lib/domains/resources.js";
 import { SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import { describe, it, expect, beforeEach } from "vitest";
 import "./shu-graph-filter.js";
@@ -28,8 +28,8 @@ const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 20));
 
 /** One typed reference (objectType present) is one edge, so the properties group offers `inReplyTo`. */
 const QUADS: TQuad[] = [
-	{ subject: "Email-2", predicate: "inReplyTo", object: "Email-1", objectType: "Email", namedGraph: "Email", timestamp: 1 },
-	{ subject: "Email-2", predicate: "references", object: "Email-1", objectType: "Email", namedGraph: "Email", timestamp: 1 },
+	{ accessLevel: Access.private, subject: "Email-2", predicate: "inReplyTo", object: "Email-1", objectType: "Email", namedGraph: "Email", timestamp: 1 },
+	{ accessLevel: Access.private, subject: "Email-2", predicate: "references", object: "Email-1", objectType: "Email", namedGraph: "Email", timestamp: 1 },
 ];
 
 /** The chips the filter shows, across its groups: the chips render inside <shu-chip-group>'s own shadow root. */

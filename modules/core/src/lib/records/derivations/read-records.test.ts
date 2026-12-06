@@ -6,6 +6,7 @@ import { MAX_CARD_PAGE_ROWS } from "../../steps/domains/card-projection.js";
 import { CALL_INVOKE, OfferedCallSchema } from "../../domains/index-view.js";
 import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "../../steps/domains/waypoint-call.js";
 import * as z from "zod";
+import { AccessQuery } from "../../domains/resources.js";
 
 const OfferedCallsSchema = z.record(z.string(), OfferedCallSchema);
 
@@ -76,11 +77,11 @@ describe("offeredLinksOf", () => {
 
 describe("a page presented as cards", () => {
 	it("holds up to MAX_CARD_PAGE_ROWS records, and reads one page", () => {
-		expect(cardPageRefusal({ present: "card", bound: pageBound(MAX_CARD_PAGE_ROWS) })).toBeUndefined();
-		expect(cardPageRefusal({ present: "card", bound: pageBound(MAX_CARD_PAGE_ROWS + 1) })).toMatch(`1 to ${MAX_CARD_PAGE_ROWS} records as cards`);
-		expect(cardPageRefusal({ present: "card", bound: typeBound(5) })).toMatch("state a bound per page");
-		expect(cardPageRefusal({ present: "card", fields: ["name"], bound: pageBound(1) })).toMatch("leave fields out of a card page");
-		expect(cardPageRefusal({ bound: pageBound(MAX_CARD_PAGE_ROWS + 1) }), "a page of rows").toBeUndefined();
+		expect(cardPageRefusal({ accessLevel: AccessQuery.all, present: "card", bound: pageBound(MAX_CARD_PAGE_ROWS) })).toBeUndefined();
+		expect(cardPageRefusal({ accessLevel: AccessQuery.all, present: "card", bound: pageBound(MAX_CARD_PAGE_ROWS + 1) })).toMatch(`1 to ${MAX_CARD_PAGE_ROWS} records as cards`);
+		expect(cardPageRefusal({ accessLevel: AccessQuery.all, present: "card", bound: typeBound(5) })).toMatch("state a bound per page");
+		expect(cardPageRefusal({ accessLevel: AccessQuery.all, present: "card", fields: ["name"], bound: pageBound(1) })).toMatch("leave fields out of a card page");
+		expect(cardPageRefusal({ accessLevel: AccessQuery.all, bound: pageBound(MAX_CARD_PAGE_ROWS + 1) }), "a page of rows").toBeUndefined();
 	});
 });
 
@@ -97,7 +98,11 @@ describe("a read of the records that several records reach", () => {
 	const read = (records: readonly THeldRecord[], via?: string[]) =>
 		readFromRecords(
 			records,
-			GraphQuerySchema.parse({ reachedFrom: { records: records.map(({ label, id }) => ({ label, id })), ...(via ? { via } : {}) }, bound: pageBound(MAX_REACHED_EDGES) }),
+			GraphQuerySchema.parse({
+				accessLevel: AccessQuery.all,
+				reachedFrom: { records: records.map(({ label, id }) => ({ label, id })), ...(via ? { via } : {}) },
+				bound: pageBound(MAX_REACHED_EDGES),
+			}),
 			declarations,
 		);
 

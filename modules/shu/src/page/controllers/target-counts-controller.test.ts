@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 import { LitElement } from "lit";
-import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import { LinkRelations, Access } from "@haibun/core/lib/domains/resources.js";
 import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
 import type { TEvent } from "../ports.js";
 
@@ -30,7 +30,7 @@ if (!customElements.get("test-targets-host")) customElements.define("test-target
 
 /** An event that reports a quad of a record of `graph`. */
 const writeOf = (graph: string): TEvent =>
-	quadObservation("w.q", 1, [{ subject: "d-1", predicate: "actionStatus", object: "x", namedGraph: graph, timestamp: 1 }]) as unknown as TEvent;
+	quadObservation("w.q", 1, [{ accessLevel: Access.private, subject: "d-1", predicate: "actionStatus", object: "x", namedGraph: graph, timestamp: 1 }]) as unknown as TEvent;
 
 describe("TargetCountsController", () => {
 	it("counts each status the type's schema states, states a count that reached its ceiling, and counts again as a record of the type changes", async () => {

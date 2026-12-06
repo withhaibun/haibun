@@ -1,7 +1,7 @@
 /** A read of a threaded type in thread order, as the in-memory store reads it: the order the graph store's statement reads. */
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
-import { Access, LinkRelations, PersistedVertexSchema } from "../../domains/resources.js";
+import { Access, LinkRelations, PersistedVertexSchema, AccessQuery } from "../../domains/resources.js";
 import { THREAD_ORDER } from "../../domains/hypermedia.js";
 import { storeOfDomains } from "../../test/declared-types.js";
 import { NODE_KEY, referenceTo } from "../domains/unit.js";
@@ -44,7 +44,7 @@ const THREADED = ["d1", "c1", "c2", "a1", "a2", "b1", "b2"];
 
 async function storeOfPosts() {
 	const store = storeOfDomains([POST_DOMAIN, ITEM_DOMAIN]);
-	for (const { id, published } of POSTS) await store.merge({ [NODE_KEY.type]: POST, id, published });
+	for (const { id, published } of POSTS) await store.merge({ [NODE_KEY.type]: POST, id, published, accessLevel: Access.private });
 	for (const { id, inReplyTo } of POSTS) if (inReplyTo !== undefined) await store.merge({ [NODE_KEY.type]: POST, id, inReplyTo: referenceTo(POST, inReplyTo) });
 	return store;
 }
@@ -53,13 +53,17 @@ describe("a read of a threaded type in thread order", () => {
 	it("stands each thread together, the threads by their latest post, and reads the same order in pages", async () => {
 		const store = await storeOfPosts();
 		const page = async (limit: number, offset: number) =>
-			(await store.readRecords({ label: POST, sortBy: THREAD_ORDER, bound: pageBound(limit), offset, skipCount: true })).vertices.map((vertex) => String(vertex.id));
+			(await store.readRecords({ accessLevel: AccessQuery.all, label: POST, sortBy: THREAD_ORDER, bound: pageBound(limit), offset, skipCount: true })).vertices.map((vertex) =>
+				String(vertex.id),
+			);
 		expect(await page(THREADED.length, 0)).toEqual(THREADED);
 		expect([...(await page(3, 0)), ...(await page(3, 3)), ...(await page(3, 6))]).toEqual(THREADED);
 	});
 
 	it("refuses thread order for a type that doesn't thread its records", async () => {
 		const store = await storeOfPosts();
-		await expect(store.readRecords({ label: ITEM, sortBy: THREAD_ORDER, bound: pageBound(1), skipCount: true })).rejects.toThrow(unthreadedRefusal(ITEM));
+		await expect(store.readRecords({ accessLevel: AccessQuery.all, label: ITEM, sortBy: THREAD_ORDER, bound: pageBound(1), skipCount: true })).rejects.toThrow(
+			unthreadedRefusal(ITEM),
+		);
 	});
 });

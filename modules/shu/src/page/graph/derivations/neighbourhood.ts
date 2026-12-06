@@ -4,7 +4,7 @@
  * not merely an edge's end, and every record named is pinned, so streamed data doesn't evict what the reader revealed.
  */
 import type { TIncomingEdges, TIndividualWithEdges, TQuad } from "@haibun/core/lib/quad-types.js";
-import { isProjectionKey } from "@haibun/core/lib/quad-types.js";
+import { isProjectionKey, leveledQuad, recordLevel } from "@haibun/core/lib/quad-types.js";
 
 /** The page of edges that reach a record, which the site caps, so a hub stays bounded. */
 export const INCOMING_LIMIT = 100;
@@ -21,7 +21,7 @@ function vertexQuads(label: string, vertex: Record<string, unknown>, idOf: TIdOf
 	if (!subject) return [];
 	return Object.entries(vertex)
 		.filter(([k, v]) => !isProjectionKey(k) && k !== "id" && v !== undefined && v !== null)
-		.map(([predicate, object]) => ({ subject, predicate, object, namedGraph: label, timestamp }));
+		.map(([predicate, object]) => ({ ...leveledQuad({ subject, predicate, object, namedGraph: label, accessLevel: recordLevel(vertex) }), timestamp }));
 }
 
 /** The type and id of the record at an edge's other end, or undefined for a record that lacks either. */
@@ -39,14 +39,16 @@ export function neighbourhoodOf(label: string, id: string, individual: TIndividu
 	for (const e of individual.edges.filter((edge) => edge.direction === "out")) {
 		const end = endOf(e.target, idOf);
 		if (end === undefined) continue;
-		quads.push({ subject: id, predicate: e.type, object: end.id, namedGraph: label, objectType: end.label, timestamp }, ...vertexQuads(end.label, e.target, idOf, timestamp));
+		const from = leveledQuad({ subject: id, predicate: e.type, object: end.id, namedGraph: label, objectType: end.label, accessLevel: recordLevel(individual.vertex) });
+		quads.push({ ...from, timestamp }, ...vertexQuads(end.label, e.target, idOf, timestamp));
 		pinned.add(end.id);
 		types.add(end.label);
 	}
 	for (const e of incoming.edges) {
 		const end = endOf(e.target, idOf);
 		if (end === undefined) continue;
-		quads.push({ subject: end.id, predicate: e.type, object: id, namedGraph: end.label, objectType: label, timestamp }, ...vertexQuads(end.label, e.target, idOf, timestamp));
+		const to = leveledQuad({ subject: end.id, predicate: e.type, object: id, namedGraph: end.label, objectType: label, accessLevel: recordLevel(e.target) });
+		quads.push({ ...to, timestamp }, ...vertexQuads(end.label, e.target, idOf, timestamp));
 		pinned.add(end.id);
 		types.add(end.label);
 	}

@@ -7,7 +7,7 @@ import { accessBound, callerAt, inCall, runAuthorizedWith, runInCall } from "../
 import { SessionAuthority } from "./session-authority.js";
 import { AUTHORITY_KEY } from "../domains/session-authority.js";
 import { actionsToReadAndWrite, EVERY_ACTION, readAction, writeAction, writtenAt } from "../domains/actions.js";
-import { Access } from "../domains/resources.js";
+import { Access, AccessQuery } from "../domains/resources.js";
 import { RECORDED_STATUS } from "../domains/protocol.js";
 import { itemAt } from "../domains/item-at.js";
 import { recordOf } from "../records/pipelines/record-reads.js";
@@ -26,7 +26,7 @@ const getDefaultWorld = () => {
 const TICKED = [URAKATA_LABEL];
 
 /** The record of the task `id` the store of `world` holds. */
-const readTask = async (world: ReturnType<typeof getDefaultWorld>, id: string) => recordOf(world.shared.getStore(), URAKATA_LABEL, id);
+const readTask = async (world: ReturnType<typeof getDefaultWorld>, id: string) => recordOf(world.shared.getStore(), URAKATA_LABEL, id, AccessQuery.all);
 
 /** A reporter that receives each failing start, recovery and stop of a failing task, or ignores them. */
 const reporting = (

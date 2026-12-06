@@ -2,13 +2,16 @@
  * Records what an assertor states of a subject as EARL assertions (EARL 1.0, https://www.w3.org/TR/EARL10-Schema/): each result
  * an assertion the step made, linked to the assertor, the subject, the test case and the result.
  */
-import { EARL_ASSERTION_EDGE, EARL_LABEL, EARL_MODE, EARL_RESULT_EDGE, OUTCOME_OF_VERDICT, type TEarlAssertions } from "../../domains/earl.js";
+import { EARL_ASSERTION_EDGE, EARL_LABEL, EARL_MODE, EARL_RESULT_EDGE, OUTCOME_OF_VERDICT, waypointTestCase, type TEarlAssertions } from "../../domains/earl.js";
 import type { TAssumedClaim } from "../domains/claim.js";
 import { SEQ_PATH_LABEL } from "../../domains/resources.js";
 import { curieOf, referenceTo, WRITE_VERB, type TUnitWrite } from "../domains/unit.js";
 import { writeAll } from "./write-many.js";
 import { itemAt } from "../../domains/item-at.js";
 import type { IQuadStore } from "../../steps/ports.js";
+import { AccessQuery, statedLevel, type AccessLevel } from "../../domains/access-levels.js";
+import { broadestOf } from "../../domains/domain-topology.js";
+import { recordOf, type TRecordReader } from "./record-reads.js";
 
 /** The units that record what an assertor states of a subject at `generatedAtTime` (an ISO time), each record stating that time,
  *  and the index of each assertion's unit among them. */
@@ -21,6 +24,7 @@ function earlUnits({ assertor, subject, mode, step, results }: TEarlAssertions, 
 	for (const {
 		test,
 		result: { pointers, ...resultFields },
+		used,
 	} of results) {
 		// One assertion states one subject's result against one test case in one step.
 		const id = `${step} ${subject.id} ${test.id}`;
@@ -46,6 +50,7 @@ function earlUnits({ assertor, subject, mode, step, results }: TEarlAssertions, 
 						: {}),
 				},
 				[EARL_ASSERTION_EDGE.wasGeneratedBy]: referenceTo(SEQ_PATH_LABEL, step),
+				...(used === undefined ? {} : { [EARL_ASSERTION_EDGE.used]: [...used] }),
 			},
 		});
 	}
@@ -92,4 +97,16 @@ export function claimAssertions(step: string, claims: readonly TAssumedClaim[]):
 			result: { outcome: OUTCOME_OF_VERDICT[verdict], info: proof, ...(field === undefined ? {} : { pointers: [field] }) },
 		})),
 	}));
+}
+
+// X-DECISION: a waypoint's test case states its outcome alone and is shared by every assertion of the waypoint, whatever level each is
+// written at, so it is held at the broadest level of those that assert it. A writer at `level` reads it at its own level, which reads
+// every broader level: where it reads the test case, the test case keeps the broader of the two levels, and where it doesn't, the test
+// case is held at a narrower level or not at all, and the write states `level`, which the writer's assertion states the outcome at
+// already. No assertion narrows it, and no record read at a level reaches it.
+/** The level the test case of the waypoint `outcome` is written at by an assertion at `level`: the broader of `level` and the level the
+ *  store holds it at, read at the writer's own level. */
+export async function waypointTestCaseLevel(store: TRecordReader, outcome: string, level: AccessLevel): Promise<AccessLevel> {
+	const held = await recordOf(store, EARL_LABEL.testCase, waypointTestCase(outcome).id, AccessQuery.all);
+	return held === undefined ? level : broadestOf([statedLevel(held.accessLevel), level]);
 }

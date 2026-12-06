@@ -68,10 +68,9 @@ export class GraphDataController {
 
 	/** Reads recent read/write activity from the store through `graphQuery` at the page's access level. */
 	async readRecentAccess(opts: TRecentAccessParams): Promise<TAccessEntry[]> {
-		const level = accessLevel();
-		const query = storeAccessQueryJson(opts, level);
+		const query = storeAccessQueryJson(opts, accessLevel());
 		const outcome = await callStep("graphQuery", { query }, "graph: read recent store activity", StoreAccessPageSchema);
 		if (!outcome.ok) throw new Error(outcome.refusal.error);
-		return outcome.value.vertices.map((vertex) => storeAccessToEntry(vertex, level));
+		return outcome.value.vertices.map((vertex) => storeAccessToEntry(vertex));
 	}
 }

@@ -1,0 +1,194 @@
+/**
+ * The staleness engine (reactive-proof-graph.md, "Design note: the staleness engine") over the store that states itself as its store,
+ * which writes each registered queue within the transaction of a write. A write of a record that a derivation depends on, or that a
+ * standing query read, joins the engine's queue within the write's transaction. The engine's ticker flags each derivation of the written
+ * record stale, transitively and within its bounds, and evaluates each standing query again as a reader at the standing query's level,
+ * so its verdict, its EARL assertion and the announcement of a change of it state that level alone.
+ */
+import { AStepper, declareSteps, type IHasCycles, type IHasOptions } from "../steps/domains/stepper.js";
+import { actionNotOK, actionOKWithProducts, getStepperOption, intAtLeastOrError } from "../domains/util.js";
+import { Access } from "../domains/resources.js";
+import { actionsToReadAndWrite, requiredAction } from "../domains/actions.js";
+import { writingAsCycle } from "../domains/capability-context.js";
+import { constructorName } from "../domains/util.js";
+import { DOMAIN_READ_STATEMENT } from "../domains/domains.js";
+import { REFUSAL_CAUSE } from "../domains/refusal.js";
+import { DOMAIN_INDIVIDUAL_ADDRESS, individualRemedy, type TIndividualAddress } from "../domains/typed-links.js";
+import { actionRefused, REMEDY } from "../transport/domains/rpc-wire.js";
+import { recordChange } from "../steps/domains/contract.js";
+import type { TFeatureStep } from "../steps/domains/stepper.js";
+import { lineOfAst, statementOf } from "../steps/pipelines/statement-asts.js";
+import { featureStepOfStatement, refuseUnread } from "../actuality/pipelines/resolver.js";
+import { proveClaimed, stepperContext } from "../actuality/pipelines/step-dispatch.js";
+import { allocateSyntheticSeqPath } from "../domains/host-id.js";
+import type { TWorld } from "../actuality/domains/world.js";
+import type { TTickerDeclaration, TTickerRun } from "../domains/urakata.js";
+import { DOMAIN_INVALIDATION, INVALIDATION_DOMAINS, INVALIDATION_LABEL, STALENESS_TICKER_ID, STANDING_QUERY_LABEL, type TStandingQuery } from "./domains/invalidation.js";
+import {
+	STALENESS_TYPES,
+	invalidationOfWrite,
+	staleInvalidation,
+	watchedQuery,
+	stalenessTick,
+	type TEvaluation,
+	type TStalenessPorts,
+	type TStalenessTick,
+} from "./pipelines/staleness.js";
+import type { TQueueAt } from "./pipelines/queue.js";
+import { earlDomainDefinitions } from "../domains/earl.js";
+import { providesWaypoints } from "../domains/goal-resolution.js";
+import { VERDICT, verdictOf, type TActionResult } from "../domains/protocol.js";
+import { holdWriteQueue } from "./domains/write-queues.js";
+import { roundsUntil } from "../domains/pacing.js";
+import { readingKeys, readingThrough, stalenessPorts } from "./root.js";
+import { writeAll } from "./pipelines/write-many.js";
+import { WRITE_VERB } from "./domains/unit.js";
+import { stepRecordOf } from "../actuality/domains/seq-path.js";
+import { DOMAIN_STANDING_QUERY_NAME, STALENESS_STEP_DOMAINS } from "./domains/staleness-steps.js";
+
+/** The option naming how many milliseconds pass between ticks of the engine. */
+const TICK_MS_OPTION = "TICK_MS";
+/** The interval between ticks, which TICK_MS declares as its default: a second, so a page reads a derivation's staleness and a standing query's
+ *  verdict within about a second of the write. */
+const STALENESS_TICK_MS = 1_000;
+/** How long one tick runs before it is ended: the hold of one attempt, so a slow standing query doesn't hold the engine. */
+const STALENESS_TICK_TIMEOUT_MS = 60_000;
+
+/** What the engine writes as its own act within a write's transaction: the write's invalidation. */
+const QUEUE_CHANGES = [recordChange(INVALIDATION_LABEL)];
+/** The placeholder of `watch` that holds the statement a standing query evaluates, which a refusal of the statement names. */
+const WATCHED = "statement";
+/** The issue of a `watch` that states more or fewer statements than one. */
+const ONE_STATEMENT = "one-statement";
+
+export class StalenessStepper extends AStepper implements IHasOptions, IHasCycles {
+	description = "Flags each record derived from an edited record stale, and evaluates each standing query again after a write it read, within its subscriber's read level.";
+	private steppers: AStepper[] = [];
+
+	options = {
+		[TICK_MS_OPTION]: {
+			desc: "The milliseconds between ticks of the staleness engine. 0 leaves the engine unticked, so a queued invalidation waits for a tick to be started.",
+			default: String(STALENESS_TICK_MS),
+			parse: (input: string) => intAtLeastOrError(input, 0),
+		},
+	};
+
+	steps = declareSteps({
+		watch: {
+			gwta: `watch {name: ${DOMAIN_STANDING_QUERY_NAME}} for {${WATCHED}: ${DOMAIN_READ_STATEMENT}}`,
+			description:
+				"Registers a standing query under a name at the caller's read level: one statement that reads, which the staleness engine evaluates at once and again after each write of a record its last evaluation read. Returns the standing query's address. A statement that acts, waits or runs a waypoint's wayfare is refused, and a name the caller registered before takes the new statement.",
+			contract: { products: DOMAIN_INDIVIDUAL_ADDRESS, changes: [recordChange(STANDING_QUERY_LABEL)] },
+			action: ({ name, statement }) => this.watched(name, statement),
+		},
+		isStale: {
+			readsAt: Access.public,
+			gwta: `{record: ${DOMAIN_INDIVIDUAL_ADDRESS}} is stale`,
+			// X-DECISION: the approved pattern starts with its placeholder, so each line that ends with `is stale` matches it, such as
+			// `not that {record} is stale`, `set {what} from {record} is stale` or `variable {what} is stale`. Another step takes such a
+			// line, as `{value} is in {domain}` leaves a quantifier's line to the quantifier.
+			fallback: true,
+			description:
+				"Holds where a write of a record this record depends on flagged it stale and the record wasn't written again since, and returns the latest invalidation that names it at the caller's read level. Is refuted where the record is current, or the caller doesn't read an invalidation of it.",
+			contract: { read: true, products: DOMAIN_INVALIDATION },
+			action: ({ record }) => this.stale(record),
+		},
+	});
+
+	cycles = { getConcerns: () => ({ domains: [...INVALIDATION_DOMAINS, ...earlDomainDefinitions, ...STALENESS_STEP_DOMAINS], tickers: [this.ticker()] }) };
+
+	/** Registers the engine's queue beside the world, so a committed write that a derivation or a standing query reads joins the queue
+	 *  within the transaction that wrote it. The queue's record is written as this stepper's act, so the step that wrote the record
+	 *  isn't held to it. */
+	async setWorld(world: TWorld, steppers: AStepper[]): Promise<void> {
+		await super.setWorld(world, steppers);
+		this.steppers = steppers;
+		const name = constructorName(this);
+		holdWriteQueue(world, name, { needed: (unit) => invalidationOfWrite(this.ports(), unit), write: (node, write) => writingAsCycle(name, QUEUE_CHANGES, () => write(node)) });
+	}
+
+	/** The engine's ports over the world's staleness store, whose standing queries dispatch to the steps of the world's steppers. */
+	private ports(): TStalenessPorts {
+		return stalenessPorts(this.getWorld(), (query) => this.evaluated(query));
+	}
+
+	/** Registers the standing query `name` for the one statement `statements` holds, at the level the store writes a standing query of
+	 *  the call in force, and returns its address. The record holds the statement as data with the canonical line it renders as. */
+	private async watched(name: string, statements: readonly TFeatureStep[]): Promise<TActionResult> {
+		const [watched, ...others] = statements;
+		if (watched === undefined || others.length > 0)
+			return actionRefused({ cause: REFUSAL_CAUSE.invalid, field: WATCHED, issue: ONE_STATEMENT }, { do: REMEDY.edit, field: WATCHED });
+		const world = this.getWorld();
+		const statement = statementOf(watched, world.domains);
+		const stated = { statement, line: lineOfAst(world, this.steppers, statement) };
+		const ports = this.ports();
+		const [id] = await writeAll(ports.store, [{ verb: WRITE_VERB.merge, node: watchedQuery(name, stated, ports.now()) }]);
+		if (id === undefined) throw new Error(`the store didn't return the id of the standing query "${name}" it wrote`);
+		return actionOKWithProducts({ persistedAs: STANDING_QUERY_LABEL, id });
+	}
+
+	/** Returns the invalidation that states `record` stale to the call in force, or a refuted result whose remedy opens the record. */
+	private async stale(record: TIndividualAddress): Promise<TActionResult> {
+		const stale = await staleInvalidation(this.ports(), { label: record.persistedAs, id: record.id });
+		if (stale !== undefined) return actionOKWithProducts(stale);
+		return actionNotOK(`the ${record.persistedAs} "${record.id}" isn't stale: no write of a record it depends on flagged it since it was written`, {
+			remedy: individualRemedy(record),
+		});
+	}
+
+	/** Dispatches the statement `query` holds to the step that proves it, as a recorded step, and returns its verdict with its cause
+	 *  where it isn't proved, the keys the store read while it ran, the record of its step and whether its name is a waypoint's outcome. Throws the refusal of a statement that
+	 *  isn't a read, as a standing query written without `watch` may hold, before a step of it runs. */
+	private async evaluated(query: TStandingQuery): Promise<TEvaluation> {
+		const world = this.getWorld();
+		const seqPath = allocateSyntheticSeqPath(world);
+		const step = featureStepOfStatement(query.statement, this.steppers, world.domains, undefined, seqPath);
+		const through = refuseUnread(query.statement.line, WATCHED, [step], this.steppers);
+		const held = through.map(({ action }) => requiredAction(action.stepperName, action.actionName, action.step));
+		const proved = () => proveClaimed(stepperContext(world, this.steppers), step);
+		const { value, readKeys } = await readingKeys(world, () => readingThrough(held, proved));
+		const verdict = verdictOf(value);
+		const waypoint = this.steppers.filter(providesWaypoints).some((stepper) => stepper.waypointRules().some(({ outcome }) => outcome === query.name));
+		const evaluated = { readKeys, step: stepRecordOf(world.tag, seqPath), waypoint };
+		if (verdict === VERDICT.proved) return { verdict, ...evaluated };
+		return { verdict, cause: value.ok ? `${query.statement.line} holds as ${verdict}` : value.errorMessage, ...evaluated };
+	}
+
+	/** Attempts the due invalidations, then the due standing queries, once. */
+	tick(at: TQueueAt): Promise<TStalenessTick> {
+		return stalenessTick(this.ports(), at);
+	}
+
+	/** The milliseconds between ticks the options state. */
+	private tickMs(): number {
+		return Number(getStepperOption(this, TICK_MS_OPTION, this.getWorld().moduleOptions));
+	}
+
+	/** The ticker that attempts the due invalidations and standing queries, ticking every TICK_MS milliseconds. */
+	private ticker(): TTickerDeclaration {
+		return {
+			id: STALENESS_TICKER_ID,
+			description: "The staleness engine: each write's dependents flagged stale, and each standing query the write reached evaluated again",
+			targetCollection: [...STALENESS_TYPES],
+			startsIn: () => this.tickMs() > 0,
+			run: () => this.tickerRun(),
+		};
+	}
+
+	/** What the ticker ticks: its interval, the actions its tick holds and its timeout. */
+	private tickerRun(): TTickerRun {
+		const intervalMs = this.tickMs();
+		const now = () => new Date(this.getWorld().clock.now());
+		return {
+			intervalMs,
+			keepAlive: true,
+			needs: actionsToReadAndWrite(Access.private, [Access.private]),
+			tickTimeoutMs: STALENESS_TICK_TIMEOUT_MS,
+			tick: async ({ signal }) => {
+				await this.tick({ now, signal, startsRoundsUntil: roundsUntil(now, intervalMs) });
+			},
+		};
+	}
+}
+
+export default StalenessStepper;

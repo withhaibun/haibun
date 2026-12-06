@@ -45,6 +45,7 @@ import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
 import { RPC_METHOD } from "../../domains/elements.js";
 import { cachedGraph, readsHeldGraph } from "../client-cache/controllers/device-controller.js";
 import { appAccessLevel } from "./view-query-controller.js";
+import type { TAccessQueryLevel } from "../domains/view-query.js";
 import type { TActualityGraph } from "../client-cache/ports.js";
 
 /** What a read reads. A page that carries a record of actuality, or reads another actuality's records, reads what it holds. */
@@ -104,10 +105,10 @@ const LIST_LIMIT = 100;
 export const queryGraph = (query: Reads.TPageQuery): Promise<TGraphQueryResult> => Reads.queryGraph(scope(), query);
 
 /** Returns a record with its edges, at `accessLevel`. */
-export const readIndividual = (label: string, id: string, accessLevel: string): Promise<TIndividualWithEdges> => Reads.readIndividual(scope(), label, id, accessLevel);
+export const readIndividual = (label: string, id: string, accessLevel: TAccessQueryLevel): Promise<TIndividualWithEdges> => Reads.readIndividual(scope(), label, id, accessLevel);
 
 /** Returns a record with its edges, at `accessLevel`, or the refusal. */
-export const recordReadAt = (label: string, id: string, accessLevel: string): Promise<CallStep.TCallOutcome<TIndividualWithEdges>> =>
+export const recordReadAt = (label: string, id: string, accessLevel: TAccessQueryLevel): Promise<CallStep.TCallOutcome<TIndividualWithEdges>> =>
 	CallStep.outcomeOf(() => readIndividual(label, id, accessLevel));
 
 /** Returns a record with its edges, at the page's access level, or the refusal. */

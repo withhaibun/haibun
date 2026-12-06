@@ -1,4 +1,4 @@
-import { annotationListOf } from "@haibun/core/lib/domains/resources.js";
+import { annotationListOf, Access } from "@haibun/core/lib/domains/resources.js";
 // @vitest-environment jsdom
 /** The per-view handle to one individual: it relays the store's view to its host on open, on a live change, and on a
  *  re-resolve, and stops relaying for an individual it has released or a host that has disconnected. */
@@ -15,7 +15,7 @@ import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
 const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 20));
 
 const quadEvent = (subject: string, predicate: string, object: unknown): TEvent =>
-	quadObservation(`${subject}.q`, 1, [{ subject, predicate, object, namedGraph: "Email", timestamp: 1 }]) as unknown as TEvent;
+	quadObservation(`${subject}.q`, 1, [{ accessLevel: Access.private, subject, predicate, object, namedGraph: "Email", timestamp: 1 }]) as unknown as TEvent;
 
 class TestHost extends LitElement {
 	views: TEntityView[] = [];

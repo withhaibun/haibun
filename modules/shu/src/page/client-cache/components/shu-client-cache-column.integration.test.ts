@@ -8,7 +8,7 @@ import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import "fake-indexeddb/auto";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { SEQ_PATH_LABEL, Access } from "@haibun/core/lib/domains/resources.js";
 import { actualityOf } from "@haibun/core/lib/seq-path.js";
 import { EVENT_TYPE } from "@haibun/core/lib/domains/protocol.js";
 import { ShuClientCacheColumn } from "./shu-client-cache-column.js";
@@ -257,7 +257,7 @@ describe("the graph the device holds", () => {
 		// The site's declarations of an actuality's types, which state how the device's graph reads an actuality's records.
 		declareRegistry(stepsShown(GRAPH_READ_STEPS, {}, buildConcernCatalog(mapDefinitionsToDomains(ACTUALITY_DOMAIN_DEFINITIONS, resolveOrigin), [])));
 		const database = servedDatabase();
-		await deviceGraph(database).setMany([{ subject: "c1", predicate: "content", object: "hello", namedGraph: "Note", timestamp: 1 }]);
+		await deviceGraph(database).setMany([{ accessLevel: Access.private, subject: "c1", predicate: "content", object: "hello", namedGraph: "Note", timestamp: 1 }]);
 		const view = document.body.appendChild(new ShuClientCacheColumn());
 		await new Promise((r) => setTimeout(r, 300));
 		const value = (id: string): string | undefined => (view.shadowRoot as ShadowRoot).querySelector(targetSelector(id))?.textContent?.trim();

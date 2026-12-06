@@ -8,6 +8,7 @@ import type { z } from "zod";
 import type { IQuadStore } from "../../steps/ports.js";
 import type { TRecordType } from "../../steps/domains/quad-types.js";
 import { assertReadVersion, ChangedSinceRead, type TReadVersion, type TRecordName, type TVersionedRead } from "../domains/unit.js";
+import { AccessQuery } from "../../domains/resources.js";
 
 /** Reads the record `type` and `id` name with its version: the version first, then the record. A write between the two reads
  *  leaves the record newer than its version, so a unit written from it is refused and the caller reads again. */
@@ -17,7 +18,7 @@ export async function readVersioned<S extends z.ZodType>(
 	id: string,
 ): Promise<TVersionedRead<z.output<S>>> {
 	const version = await store.versionOf({ label: type.label, id });
-	return { version, record: await store.readRecord(type, id) };
+	return { version, record: await store.readRecord(type, id, AccessQuery.all) };
 }
 
 /** Runs `attempt`, which reads records with their versions and updates them from those versions, again where a store refuses

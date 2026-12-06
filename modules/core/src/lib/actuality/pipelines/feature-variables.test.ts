@@ -6,7 +6,7 @@ import { TFeatureStep } from "../../steps/domains/stepper.js";
 import { LOG_LEVEL_INFO, Origin, RECORDED_STATUS, TStepValue, EVENT_TYPE } from "../../domains/protocol.js";
 import { getDefaultWorld } from "../../test/lib.js";
 import { DOMAIN_JSON, DOMAIN_NUMBER, DOMAIN_STRING, registerDomains } from "../../domains/domains.js";
-import { Access, DOMAIN_PERSISTED_TYPE, LinkRelations, SEQ_PATH_LABEL } from "../../domains/resources.js";
+import { Access, AccessQuery, DOMAIN_PERSISTED_TYPE, LinkRelations, SEQ_PATH_LABEL } from "../../domains/resources.js";
 import { actualityFeatureOf, formatRecordName } from "../domains/seq-path.js";
 import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
 import type { IQuadStore } from "../../steps/ports.js";
@@ -78,7 +78,7 @@ describe("FeatureVariables", () => {
 			const store = variables.getStore();
 			if (!(store instanceof QuadStore)) throw new Error("the variables' store isn't a QuadStore");
 			await store.registerStore(backing, [BACKED]);
-			await store.merge({ "@type": BACKED, "@id": "held", content: "kept" });
+			await store.merge({ "@type": BACKED, "@id": "held", content: "kept", accessLevel: Access.private });
 			const reads = [vi.spyOn(backing, "all"), vi.spyOn(backing, "query"), vi.spyOn(backing, "readRecords")];
 			await variables.clear();
 			expect(reads.map((read) => read.mock.calls.length)).toEqual([0, 0, 0]);
@@ -518,7 +518,7 @@ describe("FeatureVariables", () => {
 			await store.registerStore(backing as unknown as IQuadStore, ["PersistedNote"]);
 			const items = await variables.getDomainMembers("persisted-note", 0, []);
 			expect(items).toEqual(held);
-			expect(queries, "the read names the persisted type").toEqual([{ label: "PersistedNote", bound: pageBound(PAGE_ROWS), skipCount: true }]);
+			expect(queries, "the read names the persisted type").toEqual([{ label: "PersistedNote", accessLevel: AccessQuery.all, bound: pageBound(PAGE_ROWS), skipCount: true }]);
 		});
 	});
 

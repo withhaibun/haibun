@@ -8,7 +8,7 @@ import * as z from "zod";
 import { unwrapToShape } from "../../domains/zod-unwrap.js";
 import { heldValue, RecordSchema, recordOf, schemaRecord } from "../../domains/json-text.js";
 import { JSON_LD_KEYWORD } from "../../domains/hypermedia.js";
-import { matchesQuadPattern, type TQuad, type TQuadPattern } from "../domains/quad-types.js";
+import { leveledQuad, matchesQuadPattern, type TQuad, type TQuadPattern, type TUnleveledQuad } from "../domains/quad-types.js";
 import type { IQuadLayer, IQuadStore, TFederatedGraphSource, TStoreLevels } from "../ports.js";
 import { Access, AccessLevelSchema, BODY_LABEL, LinkRelations, withinAccess, type AccessLevel } from "../../domains/resources.js";
 import { formsOfBody, keptBodyFields, storedFieldsOf } from "../../records/derivations/bodies.js";
@@ -45,7 +45,7 @@ export const newStoreChain = (): TStoreChain => ({ routing: new Map(), federated
 
 /** Throws where a fact a write sets on a record of a declared type isn't a field its schema parses or an edge its topology
  *  declares, so a fact set alone fits the type as a whole record's write does. */
-export function declaredField(schema: z.ZodType, { surface }: TReadDeclaration, { namedGraph, predicate, object }: Omit<TQuad, "timestamp">): void {
+export function declaredField(schema: z.ZodType, { surface }: TReadDeclaration, { namedGraph, predicate, object }: TUnleveledQuad): void {
 	// A JSON-LD keyword, such as the `@id` a page holds a served record by, isn't a field of the type.
 	if (predicate in surface.references || predicate.startsWith(JSON_LD_KEYWORD)) return;
 	const field = fieldSchemaOf(schema, predicate);
@@ -203,8 +203,7 @@ export abstract class OwnLayerStore {
 					const key = `${namedGraph}\0${subject}`;
 					if (!recorded.has(key)) {
 						recorded.add(key);
-						const level = holds.accessLevel === undefined ? this.levels?.bound().ceiling : holds.accessLevel;
-						if (level !== undefined) this.chain.accessRing.record({ kind: ACCESS_KIND.write, label: namedGraph, id: subject, accessLevel: level, at: timestamp });
+						this.chain.accessRing.record({ kind: ACCESS_KIND.write, label: namedGraph, id: subject, accessLevel: holds.accessLevel, at: timestamp });
 					}
 				}
 			}
@@ -219,7 +218,7 @@ export abstract class OwnLayerStore {
 		const { label, id } = part;
 		const records = held ? this.fieldChanges(label, id, part.fields) : statesOnlyId(part) ? [] : this.recordChanges(part);
 		// An edge of a record the unit writes is held at the record's level, which the store doesn't hold before the unit is applied.
-		const written = records.find(({ holds }) => holds?.accessLevel !== undefined)?.holds?.accessLevel;
+		const written = records.find(({ holds }) => holds !== undefined)?.holds?.accessLevel;
 		const level = written === undefined ? {} : { accessLevel: written };
 		// A record's quads are held at one level, so a read at a level reads the record whole. A part that moves a held record to
 		// another level moves each quad of the record, and the part's own changes then replace the quads they write.
@@ -250,15 +249,15 @@ export abstract class OwnLayerStore {
 		const declared = this.levels?.declared(label);
 		const parsedLevel = fields.accessLevel === undefined || fields.accessLevel === null ? undefined : AccessLevelSchema.parse(fields.accessLevel);
 		// A record this layer doesn't hold that doesn't state its level is written at the level its call writes at, where a call states one.
-		const accessLevel = this.levels ? writtenAt(parsedLevel ?? callWriteLevel(), declared, this.levels.writeBound()) : parsedLevel;
-		const stated = Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== null));
-		const leveled = declared ? { ...stated, accessLevel } : stated;
+		const stated = parsedLevel ?? callWriteLevel();
+		const accessLevel = this.levels ? writtenAt(stated, declared, this.levels.writeBound()) : stated;
+		const held = Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== null));
+		const leveled = declared ? { ...held, accessLevel } : held;
 		const declaration = this.declarations?.().of(label);
 		const validated = declaration?.schema === undefined ? RecordSchema.parse(leveled) : declaredRecord(declaration.schema, declaration, label, leveled);
-		const level = accessLevel ? { accessLevel } : {};
 		return Object.entries(validated)
 			.filter(([, value]) => value !== undefined && value !== null)
-			.map(([predicate, object]) => holding({ subject: id, predicate, object: heldValue(object), namedGraph: label, ...level }, keepsEvery));
+			.map(([predicate, object]) => holding(leveledQuad({ subject: id, predicate, object: heldValue(object), namedGraph: label, accessLevel }), keepsEvery));
 	}
 
 	/** Returns the changes of fields of a record: a value replaces the field, and a null removes it. Each field is held at the
@@ -283,13 +282,14 @@ export abstract class OwnLayerStore {
 	/**
 	 * A quad as this store holds it: at the level `writtenAt` determines, as every store writes. A quad about a subject
 	 * this store already holds is written into that subject, and states its level; a quad about a new one takes the level
-	 * its type declares, where the writer may write there.
+	 * its type declares, where the writer may write there. A store without levels holds a quad at the level it states or the
+	 * level of the record it is written into, and refuses a quad without either.
 	 */
-	protected classified(quad: Omit<TQuad, "timestamp">): Omit<TQuad, "timestamp"> {
-		if (!this.levels) return quad;
+	protected classified(quad: TUnleveledQuad): Omit<TQuad, "timestamp"> {
 		const [first] = this.quads.ofSubject(quad.namedGraph, quad.subject);
-		const accessLevel = writtenAt(quad.accessLevel === undefined ? first?.accessLevel : quad.accessLevel, this.levels.declared(quad.namedGraph), this.levels.writeBound());
-		return { ...quad, accessLevel };
+		const stated = quad.accessLevel === undefined ? first?.accessLevel : quad.accessLevel;
+		if (!this.levels) return leveledQuad({ ...quad, accessLevel: stated });
+		return { ...quad, accessLevel: writtenAt(stated, this.levels.declared(quad.namedGraph), this.levels.writeBound()) };
 	}
 
 	/** Whether a read at `asked` returns a quad this store holds, by the rule of every store. A read that doesn't state a

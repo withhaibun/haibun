@@ -16,7 +16,7 @@ import { SHU_EVENT, SHU_ATTR } from "../../../domains/elements.js";
 import { reportToRun } from "../../controllers/client-log-controller.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { extractQuadsFromEvents } from "@haibun/core/lib/steps/derivations/quad-events.js";
-import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
+import { QuadSchema, type TCluster, type TQuad } from "@haibun/core/lib/quad-types.js";
 import { getRels, instrumentationTypes } from "../../controllers/catalog-controller.js";
 import { DEFAULT_PER_TYPE_LIMIT, MAX_PER_TYPE_LIMIT } from "../domains/snapshot.js";
 import { GraphDataController, currentSnapshot, mergeIntoSnapshots } from "../controllers/graph-data-controller.js";
@@ -37,17 +37,6 @@ const CURSOR_PAINT = "cursor-paint";
 const CLUSTERED_SOURCE = "clustered-graph-view";
 const LOG_WARN = "warn";
 
-const QuadFieldSchema = z.object({
-	subject: z.string(),
-	predicate: z.string(),
-	object: z.unknown(),
-	namedGraph: z.string(),
-	// Omitting objectType makes setState's Zod parse strip it, leaving every edge (which resolves to its node via the range) undrawable.
-	objectType: z.string().optional(),
-	timestamp: z.number(),
-	properties: z.record(z.string(), z.unknown()).optional(),
-});
-
 const ClusterFieldSchema = z.object({
 	type: z.string(),
 	totalCount: z.number(),
@@ -63,7 +52,7 @@ const ClusterFieldSchema = z.object({
 
 /** The state fields every clustered-graph view shares; a subclass spreads this into its own `z.object({...})`. */
 export const clusteredGraphStateShape = {
-	quads: z.array(QuadFieldSchema),
+	quads: z.array(QuadSchema),
 	clusters: z.array(ClusterFieldSchema),
 	/** The responding instance's site principal: the serving site of every subject a cluster's `sites` doesn't override. */
 	site: z.string().optional(),

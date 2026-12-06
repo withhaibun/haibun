@@ -25,7 +25,30 @@ import type {
 	TVerdict,
 } from "../domains/authority-types.js";
 import { COMPONENTS_PATH, isUnderComponents } from "../domains/authority-types.js";
-import { audienceFields } from "../domains/actions.js";
+import { AllowedActionsSchema, audienceFields } from "../domains/actions.js";
+import { REFUSAL_CAUSE } from "../domains/refusal.js";
+import { RELOAD } from "../transport/domains/rpc-wire.js";
+import { itemAt } from "../domains/item-at.js";
+import { LinkRelations } from "../domains/link-relations.js";
+
+/** The field of an `ok` verdict that lists the actions the verified chain allows. */
+const ALLOWED_ACTION = LinkRelations.ALLOWED_ACTION.rel;
+
+/** Returns the refusal of an `ok` verdict that doesn't list the actions its chain allows, as a verifier outside the type's check can
+ *  return, or the verdict. The authority doesn't read an absent list as no action or as every action; the presenter reads again what
+ *  its key holds. */
+function statingActions(verdict: TVerdict): TVerdict {
+	if (!verdict.ok) return verdict;
+	const listed = AllowedActionsSchema.safeParse(verdict.allowedAction);
+	if (listed.success) return verdict;
+	const issue = itemAt(listed.error.issues, 0).code;
+	return {
+		ok: false,
+		error: `the verifier's verdict doesn't list the actions the chain allows (${ALLOWED_ACTION})`,
+		refused: { cause: REFUSAL_CAUSE.invalid, field: ALLOWED_ACTION, issue },
+		remedy: RELOAD.authority,
+	};
+}
 
 /** The longest delay a timer accepts. A longer delay fires at once. */
 const LONGEST_TIMER_MS = 2 ** 31 - 1;
@@ -98,7 +121,7 @@ export class SessionAuthority implements IAuthority {
 		if (!verifier) return Promise.resolve({ ok: false, error: "a verifier isn't registered to verify this evidence" });
 		// The verifier checks a chain against the instance's records without the read ceiling of the presenting call.
 		return runReadingAsTheInstance(async () => {
-			const verdict = await verifier.verify(evidence);
+			const verdict = statingActions(await verifier.verify(evidence));
 			if (!verdict.ok || verdict.invocationTarget === undefined) return verdict;
 			return { ...verdict, ...audienceFields(this.audienceOf(verdict.invocationTarget)) };
 		});

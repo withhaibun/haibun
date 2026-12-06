@@ -16,7 +16,7 @@
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import * as z from "zod";
-import { Access, AccessLevelSchema, narrowerCeiling, type AccessLevel, type TTypeLevels } from "./resources.js";
+import { Access, AccessLevelSchema, AccessQuery, narrowerCeiling, type AccessLevel, type AccessQueryLevel, type TTypeLevels } from "./resources.js";
 import {
 	capabilityAllows,
 	EVERY_ACTION,
@@ -373,6 +373,15 @@ export function readingAt(): AccessLevel | undefined {
 	if (scope === undefined) return undefined;
 	if ("refusal" in scope) throw new RefusedCall(scope.refusal);
 	return scope.ceiling;
+}
+
+/** Returns the level a read of the call in progress states: the call's ceiling, or every level for actuality's own work, which a ceiling
+ *  doesn't bound. Throws the scope's refusal where the caller doesn't hold a read action. */
+// X-DECISION: actuality's own work, outside a call's read scope, states `AccessQuery.all`, the declared state `readingAt` returns as
+// undefined, so a read that requires a level states every level there rather than private or public.
+export function readCeiling(): AccessQueryLevel {
+	const ceiling = readingAt();
+	return ceiling === undefined ? AccessQuery.all : ceiling;
 }
 
 /** Returns the level of what the call in progress may have read: the call's ceiling. Throws outside a call, since the

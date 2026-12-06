@@ -1,11 +1,21 @@
 import { describe, it, expect } from "vitest";
 import * as z from "zod";
 import { extractQuadsFromEvents, eventsAffectLabel } from "../derivations/quad-events.js";
-import { BOUND_PER, GraphQuerySchema, RecordQuerySchema, type TQuad, matchesQuadPattern, OBSERVATION_VALUE_MAX, quadObservation } from "./quad-types.js";
+import { BOUND_PER, GraphQuerySchema, leveledQuad, QuadSchema, RecordQuerySchema, type TQuad, matchesQuadPattern, OBSERVATION_VALUE_MAX, quadObservation } from "./quad-types.js";
 import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 import { itemAt } from "../../domains/item-at.js";
+import { Access, LinkRelations } from "../../domains/resources.js";
+import { REFUSAL_CAUSE, REMEDY } from "../../domains/refusal-terms.js";
+import { refusalOf } from "../../test/refusals.js";
 
-const quad = (subject: string, object: unknown, namedGraph: string, timestamp: number): TQuad => ({ subject, predicate: "name", object, namedGraph, timestamp });
+const quad = (subject: string, object: unknown, namedGraph: string, timestamp: number): TQuad => ({
+	accessLevel: Access.private,
+	subject,
+	predicate: "name",
+	object,
+	namedGraph,
+	timestamp,
+});
 const quadEvent = (namedGraph: string) => quadObservation(`unit-${namedGraph}`, 1000, [quad("s", "v", namedGraph, 1000)]);
 
 describe("extractQuadsFromEvents", () => {
@@ -34,8 +44,8 @@ describe("extractQuadsFromEvents", () => {
 	it("skips an observation whose quad lacks a required field", () => {
 		const unit = (quads: unknown[]) => ({ id: "bad", timestamp: 1000, kind: "artifact", artifactType: "json", json: { quadObservation: { timestamp: 1000, quads } } });
 		const events = [
-			unit([{ subject: "", predicate: "name", namedGraph: "test", timestamp: 1000 }]),
-			unit([{ subject: "x", predicate: "", namedGraph: "test", timestamp: 1000 }]),
+			unit([{ accessLevel: Access.private, subject: "", predicate: "name", namedGraph: "test", timestamp: 1000 }]),
+			unit([{ accessLevel: Access.private, subject: "x", predicate: "", namedGraph: "test", timestamp: 1000 }]),
 			{ id: "bad-3", timestamp: 3000, kind: "artifact", artifactType: "json", json: { other: "data" } },
 		];
 		expect(extractQuadsFromEvents(events)).toEqual([]);
@@ -77,9 +87,9 @@ describe("eventsAffectLabel", () => {
 describe("a quad observation carries previews, never payloads", () => {
 	it("bounds a long string value to OBSERVATION_VALUE_MAX, marks it a preview, and passes short values by reference", () => {
 		const body = "x".repeat(OBSERVATION_VALUE_MAX * 200);
-		const short: TQuad = { subject: "e1", predicate: "subject", object: "short", namedGraph: "Letter", timestamp: 2 };
+		const short: TQuad = { accessLevel: Access.private, subject: "e1", predicate: "subject", object: "short", namedGraph: "Letter", timestamp: 2 };
 		const [preview, kept] = extractQuadsFromEvents([
-			quadObservation("unit-1", 1, [{ subject: "e1", predicate: "content", object: body, namedGraph: "Body", timestamp: 1 }, short]),
+			quadObservation("unit-1", 1, [{ accessLevel: Access.private, subject: "e1", predicate: "content", object: body, namedGraph: "Body", timestamp: 1 }, short]),
 		]);
 		expect(String(preview?.object).length).toBe(OBSERVATION_VALUE_MAX);
 		expect(String(preview?.object).endsWith("\u2026")).toBe(true);
@@ -90,7 +100,7 @@ describe("a quad observation carries previews, never payloads", () => {
 });
 
 describe("matching a quad against a pattern", () => {
-	const quad = (object: unknown) => ({ subject: "s", predicate: "p", object, namedGraph: "G", timestamp: 1 });
+	const quad = (object: unknown) => ({ accessLevel: Access.private, subject: "s", predicate: "p", object, namedGraph: "G", timestamp: 1 });
 
 	it("compares an object as a value, so an array or an object read back from any store is the same object", () => {
 		expect(matchesQuadPattern(quad(["x", "y"]), { object: ["x", "y"] })).toBe(true);
@@ -116,7 +126,7 @@ describe("the bound of a read, as JSON Schema states it to a caller", () => {
 	it("states one closed bound, a limit from 1 to MAX_PAGE_ROWS of a page or of each type, which each read requires", () => {
 		for (const schema of [GraphQuerySchema, RecordQuerySchema]) {
 			const { required, properties } = boundOf(schema);
-			expect(required).toEqual(["bound"]);
+			expect(required).toEqual(["accessLevel", "bound"]);
 			expect(properties.bound).toEqual({
 				type: "object",
 				properties: { limit: { type: "integer", minimum: 1, maximum: MAX_PAGE_ROWS }, per: { type: "string", enum: [BOUND_PER.page, BOUND_PER.type] } },
@@ -124,5 +134,20 @@ describe("the bound of a read, as JSON Schema states it to a caller", () => {
 				additionalProperties: false,
 			});
 		}
+	});
+});
+
+describe("a quad's level", () => {
+	it("returns a quad that states its level, and refuses one that doesn't, naming accessLevel, with its edit as the remedy", () => {
+		const unleveled = { subject: "s", predicate: "p", object: "o", namedGraph: "G", timestamp: 1 };
+		expect(leveledQuad({ ...unleveled, accessLevel: Access.public })).toEqual({ ...unleveled, accessLevel: Access.public });
+		const field = LinkRelations.ACCESS_LEVEL.rel;
+		expect(refusalOf(() => leveledQuad(unleveled))).toEqual({ refused: { cause: REFUSAL_CAUSE.invalid, field, issue: "invalid_value" }, remedy: { do: REMEDY.edit, field } });
+	});
+
+	it("refuses a quad without a level as its schema reads it", () => {
+		expect(QuadSchema.safeParse({ subject: "s", predicate: "p", object: "o", namedGraph: "G", timestamp: 1 }).error?.issues.map(({ path }) => path)).toEqual([
+			[LinkRelations.ACCESS_LEVEL.rel],
+		]);
 	});
 });

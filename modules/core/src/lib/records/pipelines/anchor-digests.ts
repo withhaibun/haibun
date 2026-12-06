@@ -13,6 +13,7 @@ import {
 	type TAnchorSource,
 	type TPart as TQuotedPart,
 	type TQuotedBody,
+	AccessQuery,
 } from "../../domains/resources.js";
 import { heldBodyDigest } from "../../domains/body-digest.js";
 import { isFragment } from "../../domains/media-fragments.js";
@@ -37,14 +38,14 @@ function heldBodyOf(record: TRecordName, body: unknown) {
 
 /** Returns the Bodies the store holds of `record`, or the Body `record` is, as a writer quotes them. */
 export async function quotedBodiesOf(store: TRecordReader, record: TRecordName): Promise<TQuotedBody[]> {
-	return (await unitBodiesOf(store, record.label, record.id)).map((body) => heldBodyOf(record, body).quoted);
+	return (await unitBodiesOf(store, record.label, record.id, AccessQuery.all)).map((body) => heldBodyOf(record, body).quoted);
 }
 
 /** Returns the first Body of `record` that holds a form in the order of `mediaTypes`, as a writer quotes it, with its maximal text
  *  (`maximalText`), which a reader of the record's text reads, or undefined where the record doesn't hold one. One read gives both,
  *  so the text read is the text the Body's digest states. */
 export async function quotedTextIn(store: TRecordReader, record: TRecordName, mediaTypes: readonly string[]): Promise<{ quoted: TQuotedBody; text: string } | undefined> {
-	const body = bodyIn(await unitBodiesOf(store, record.label, record.id), mediaTypes);
+	const body = bodyIn(await unitBodiesOf(store, record.label, record.id, AccessQuery.all), mediaTypes);
 	if (body === undefined) return undefined;
 	const { quoted, text } = heldBodyOf(record, body);
 	return { quoted, text: maximalText(text) };
@@ -76,7 +77,7 @@ export function anchorSourceOf(record: TRecordName, bodies: readonly TQuotedBody
 
 /** Returns the digest of the Body `bodyId` the store holds, or undefined where it doesn't hold the Body. */
 export async function heldDigestIn(store: TRecordReader, bodyId: string): Promise<string | undefined> {
-	const [body] = await unitBodiesOf(store, BODY_LABEL, bodyId);
+	const [body] = await unitBodiesOf(store, BODY_LABEL, bodyId, AccessQuery.all);
 	return body === undefined ? undefined : heldBodyDigest(bodyId, body);
 }
 

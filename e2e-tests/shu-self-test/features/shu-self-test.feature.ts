@@ -39,6 +39,8 @@ const SELF_TEST_NODE = featureNodeId("/features/shu-self-test.feature.ts", SELF_
 const LISTS_NODE = waypointNodeId(views.graphListsNode("{view}", "{id}"));
 /** The outcome of the waypoint this feature states, which the page ensures. */
 const GREETED = "Greeted {who}";
+/** The outcome of the waypoint this feature states and applies, whose proof reads, so its line registers it as a standing query. */
+const NOTED = "The greeting is noted";
 /** The record view's concern, which a column that shows one record carries, and the concerns of the Unification view and
  *  of the domain chain it holds. */
 const ENTITY_CONCERN = concernOfElement(SHU_TAG.ENTITY_COLUMN);
@@ -221,6 +223,19 @@ export const features: TKirejiExport = {
 		`matches BrowserPage:0.uri with "*${UNIFICATION_PARAM.WAYPOINT}=*"`,
 		"The chain lists its lint's findings beside the graph, each with a link to the declaration it names. The scenario above that ensures a greeting states its waypoint, and no line of a feature uses it, since the page ensures it, so the chain lint finds the waypoint unused.",
 		views.showsRowContaining(CHAIN_CONCERN, q(`no feature uses ${GREETED}`)),
+
+		scenario({ scenario: "A selected waypoint lights the features that use it, and a waypoint whose proof reads is watched as a standing query" }),
+
+		"Opening the waypoint's node addressed the Unification view at that waypoint, so the chain marks the waypoint as its active node and lights the features that establish it and the features that use it. This feature uses it, so this feature's node stays lit, and the greeting's waypoint, which no feature uses, is dimmed.",
+		views.graphNodeIsActive(CHAIN_CONCERN, q(LISTS_NODE)),
+		`not that ${views.graphNodeIsDimmed(CHAIN_CONCERN, q(SELF_TEST_NODE))}`,
+		views.graphNodeIsDimmed(CHAIN_CONCERN, q(waypointNodeId(GREETED))),
+		"A line that applies a waypoint whose proof reads registers the proof as the waypoint's standing query within the line's own call. The Unification view reads the unification again after the line's step ends, and the waypoint's entry links the standing query's record.",
+		wayfareHeading("Note the greeting"),
+		'set greeting to "hello"',
+		`waypoint ${NOTED} with variable greeting is "hello"`,
+		NOTED,
+		page.waitFor(T["waypoint-standing-query"](NOTED)),
 
 		scenario({ scenario: "Goal resolution: `resolve` leaves a registered domain that a step doesn't return unknown" }),
 

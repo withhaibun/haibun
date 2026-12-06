@@ -8,7 +8,7 @@ import { BrowserFactory } from "@haibun/web-playwright/BrowserFactory.js";
 
 import StorageMem from "@haibun/storage-mem/storage-mem-stepper.js";
 import { EARL_ASSERTION_EDGE, EARL_LABEL, EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
-import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { SEQ_PATH_LABEL, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import WebPlaywright from "@haibun/web-playwright";
 import { readUpTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
@@ -64,7 +64,9 @@ page is accessible accepting serious "0" and moderate "0"
 		expect(res.featureResults?.[0]?.stepResults?.[1]?.artifact).toMatchObject({ artifactType: "html" });
 		// Each rule axe applied is an assertion the checking step made, and a violation is a failed result.
 		const store = res.world.shared.getStore();
-		const failed = (await readUpTo(store, { label: EARL_LABEL.testResult }, MAX_PAGE_ROWS)).filter(({ outcome }) => outcome === EARL_OUTCOME.failed).map(({ id }) => String(id));
+		const failed = (await readUpTo(store, { accessLevel: AccessQuery.all, label: EARL_LABEL.testResult }, MAX_PAGE_ROWS))
+			.filter(({ outcome }) => outcome === EARL_OUTCOME.failed)
+			.map(({ id }) => String(id));
 		expect(failed.length).toBeGreaterThan(0);
 		const assertion = itemAt(await store.query({ predicate: EARL_ASSERTION_EDGE.result, object: itemAt(failed, 0), namedGraph: EARL_LABEL.assertion }), 0);
 		const step = itemAt(await store.query({ subject: assertion.subject, predicate: EARL_ASSERTION_EDGE.wasGeneratedBy, namedGraph: EARL_LABEL.assertion }), 0);

@@ -42,6 +42,7 @@ import {
 	BODY_LABEL,
 	SOURCE_DIGEST,
 	type TQuotedBody,
+	AccessQuery,
 } from "../lib/domains/resources.js";
 import { ANCHOR_STATE, anchorStateOf, locateQuoteOffsets } from "../lib/domains/quote-anchor.js";
 import { quotedBodiesOf } from "../lib/records/pipelines/anchor-digests.js";
@@ -213,12 +214,12 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 				const unresolved: string[] = [];
 				const bodiesRead = new Map<string, Promise<TQuotedBody[]>>();
 				let checked = 0;
-				for (const anchor of await readUpTo(store, { label: SPECIFIC_RESOURCE_LABEL }, MAX_PAGE_ROWS)) {
+				for (const anchor of await readUpTo(store, { accessLevel: AccessQuery.all, label: SPECIFIC_RESOURCE_LABEL }, MAX_PAGE_ROWS)) {
 					const quads = await store.query({ subject: String(anchor.id) });
 					const sourceQuad = quads.find((q) => q.predicate === LinkRelations.HAS_SOURCE.rel);
 					const selectorId = quads.find((q) => q.predicate === LinkRelations.HAS_SELECTOR.rel)?.object;
 					if (!sourceQuad || !selectorId) continue;
-					const selector = await store.readRecord({ label: TEXT_QUOTE_SELECTOR_LABEL, schema: TextQuoteSelectorSchema }, String(selectorId));
+					const selector = await store.readRecord({ label: TEXT_QUOTE_SELECTOR_LABEL, schema: TextQuoteSelectorSchema }, String(selectorId), AccessQuery.all);
 					if (!selector) continue;
 					checked++;
 					const bodyId = String(sourceQuad.object);

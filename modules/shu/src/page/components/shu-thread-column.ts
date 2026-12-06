@@ -25,7 +25,7 @@ import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import { LinkRelations, isNoteType } from "@haibun/core/lib/domains/resources.js";
 import { appAccessLevel } from "../controllers/view-query-controller.js";
 import { extractBodyLiterals, idOf, instanceLabel, titleFields } from "../controllers/record-controller.js";
-import { isProjectionKey } from "@haibun/core/lib/quad-types.js";
+import { isProjectionKey, leveledQuad, recordLevel } from "@haibun/core/lib/quad-types.js";
 import { persistedTypeOf } from "../derivations/record-fields.js";
 import { MAX_INDENT_DEPTH, spanningForest, threadRows, type TThreadRow } from "../derivations/spanning-forest.js";
 import { arrayWindowedSource } from "../derivations/windowed-source.js";
@@ -331,11 +331,14 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 		for (const v of this.thread) {
 			const id = idOf(v);
 			const vlabel = persistedTypeOf(v) || this.state.label;
-			quads.push({ subject: id, predicate: LinkRelations.NAME.rel, object: instanceLabel(v), namedGraph: vlabel, timestamp: now });
+			const accessLevel = recordLevel(v);
+			quads.push(leveledQuad({ subject: id, predicate: LinkRelations.NAME.rel, object: instanceLabel(v), namedGraph: vlabel, timestamp: now, accessLevel }));
 			for (const edge of v._edges ?? []) {
 				// Only emit edges where both endpoints exist in the thread
 				if (labelById.has(edge.targetId)) {
-					quads.push({ subject: id, predicate: edge.type, object: edge.targetId, namedGraph: vlabel, objectType: labelById.get(edge.targetId), timestamp: now });
+					quads.push(
+						leveledQuad({ subject: id, predicate: edge.type, object: edge.targetId, namedGraph: vlabel, objectType: labelById.get(edge.targetId), timestamp: now, accessLevel }),
+					);
 				}
 			}
 		}

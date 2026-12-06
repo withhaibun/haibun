@@ -1,4 +1,5 @@
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
+import { Access, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -51,9 +52,10 @@ const pageWith = (external: boolean, box: TBox): string => `<!doctype html><html
 	<div id="box" ${external ? "data-external" : ""} style="position:fixed;left:0;top:0;width:${box.width}px;height:${box.height}px;"></div>
 </body></html>`;
 
-export type TQuadFed = { subject: string; namedGraph: string; predicate: string; object: string; timestamp: number };
+export type TQuadFed = { subject: string; namedGraph: string; predicate: string; object: string; timestamp: number; accessLevel: AccessLevel };
 /** One property quad per named node, as a snapshot holds them, so every node is built the way the app builds one. */
-export const quadsNamed = (ids: readonly string[]): TQuadFed[] => ids.map((id) => ({ subject: id, namedGraph: "Email", predicate: "name", object: id, timestamp: 0 }));
+export const quadsNamed = (ids: readonly string[]): TQuadFed[] =>
+	ids.map((id) => ({ subject: id, namedGraph: "Email", predicate: "name", object: id, timestamp: 0, accessLevel: Access.private }));
 
 /** The scene as a test drives it: what its host calls on it. */
 export type TSceneApi = Pick<ShuGraphScene, "setSelectedSubject" | "fitGraph"> & { setConfig(patch: Partial<GraphSceneConfig>): void };

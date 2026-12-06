@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { CLASS_LABEL, PROPERTY_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { CLASS_LABEL, PROPERTY_LABEL, Access } from "@haibun/core/lib/domains/resources.js";
 import { settableVector, FORCE_LAYOUT, MAILBOX, MESSAGE, PERSON, SceneLayout, mailboxQuads, messageQuads, type TLayoutOptions } from "../../../test/scene-layout.js";
 import { PolymorphicCamera, type CameraDeps } from "../machines/camera.js";
 import { framesGraph, screenShare, type TProjected } from "../../../test/screen-share.js";
@@ -115,9 +115,17 @@ describe("the force view of the mailbox", () => {
 	it("leaves the graph spread after the schema's terms are shown and put away again", () => {
 		const layout = laidOut({}, { withPeople: false });
 		const schema = [
-			{ subject: MESSAGE, namedGraph: CLASS_LABEL, predicate: "name", object: MESSAGE, timestamp: 0 },
-			{ subject: "generatedAtTime", namedGraph: PROPERTY_LABEL, predicate: "name", object: "generatedAtTime", timestamp: 0 },
-			...MAILBOX.messages.map((m) => ({ subject: MESSAGE, namedGraph: CLASS_LABEL, predicate: "instance", object: m.id, objectType: MESSAGE, timestamp: 0 })),
+			{ accessLevel: Access.private, subject: MESSAGE, namedGraph: CLASS_LABEL, predicate: "name", object: MESSAGE, timestamp: 0 },
+			{ accessLevel: Access.private, subject: "generatedAtTime", namedGraph: PROPERTY_LABEL, predicate: "name", object: "generatedAtTime", timestamp: 0 },
+			...MAILBOX.messages.map((m) => ({
+				accessLevel: Access.private,
+				subject: MESSAGE,
+				namedGraph: CLASS_LABEL,
+				predicate: "instance",
+				object: m.id,
+				objectType: MESSAGE,
+				timestamp: 0,
+			})),
 		];
 		layout.feed([...mailboxQuads(MADE, { withPeople: false }), ...schema]);
 		expect(

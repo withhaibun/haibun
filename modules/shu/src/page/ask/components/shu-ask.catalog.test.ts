@@ -4,7 +4,7 @@
  * the ones actuality records after, as discovery writes them.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import { LinkRelations, Access } from "@haibun/core/lib/domains/resources.js";
 import { CONVERSATION_MODEL_CLASS } from "@haibun/core/lib/conversation/domains/conversation-names.js";
 import { buildConcernCatalog, counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
@@ -68,7 +68,9 @@ describe("the models the ask pane offers", () => {
 		expect(drawer.root.querySelector(".model-select")).toBeNull();
 
 		models = [MODEL];
-		t.emit(quadObservation(`${MODEL.id}.q`, 1, [{ subject: MODEL.id, predicate: "name", object: MODEL.displayName, namedGraph: MODELS, timestamp: 1 }]));
+		t.emit(
+			quadObservation(`${MODEL.id}.q`, 1, [{ accessLevel: Access.private, subject: MODEL.id, predicate: "name", object: MODEL.displayName, namedGraph: MODELS, timestamp: 1 }]),
+		);
 		await flush();
 		await pane.updateComplete;
 		expect(drawer.root.querySelector(targetSelector(SHU_TARGETS["no-models"]))).toBeNull();

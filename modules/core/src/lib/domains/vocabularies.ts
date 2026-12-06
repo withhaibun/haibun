@@ -270,15 +270,29 @@ export const CAVEAT_TERMS = {
  * The terms by which a feature relates to the waypoints it reaches, and a waypoint states its evidence (the waypoint roadmap's L0,
  * where a feature runs as its waypoints' proofs allow): a feature uses a waypoint whose proof it reads, which is PROV's `used`; it defines a waypoint it states, and
  * establishes one its wayfare makes hold; a waypoint's verdict is what its proof gave, and its read digest is the digest of the facts
- * its proof read. haibun names the terms PROV doesn't.
+ * its proof read. A feature's relations to its waypoints are one record of the feature. haibun names the terms PROV doesn't.
  */
-export const WAYPOINT_TERMS = { uses: PROV_USED, defines: "hbn:defines", establishes: "hbn:establishes", verdict: "hbn:verdict", readDigest: "hbn:readDigest" } as const;
+export const WAYPOINT_TERMS = {
+	FeatureWaypoints: "hbn:FeatureWaypoints",
+	uses: PROV_USED,
+	defines: "hbn:defines",
+	establishes: "hbn:establishes",
+	verdict: "hbn:verdict",
+	readDigest: "hbn:readDigest",
+} as const;
 /** The terms of a standing query (reactive-proof-graph.md, the staleness engine): a read statement a subscriber registers, which a
  *  write of a record it read evaluates again within the subscriber's read level. Neither PROV nor EARL names a registered query, so
  *  haibun names it; its verdict is a waypoint's verdict. Its statement is the statement as data with the line it renders as. The store
- *  keys its last evaluation read are text, as a feature's trace states them, and not records, so they aren't PROV's `used`. An
- *  invalidation's depth counts the dependency edges between it and the write that started it. */
-export const STANDING_QUERY_TERMS = { StandingQuery: "hbn:StandingQuery", statement: "hbn:statement", readKeys: "hbn:readKeys", depth: "hbn:invalidationDepth" } as const;
+ *  keys its last evaluation read are text, as a feature's trace states them, and not records, so they aren't PROV's `used`. The step of
+ *  its last evaluation generated its verdict, as PROV's `wasGeneratedBy` states of a record's first write, so haibun names the relation
+ *  apart. An invalidation's depth counts the dependency edges between it and the write that started it. */
+export const STANDING_QUERY_TERMS = {
+	StandingQuery: "hbn:StandingQuery",
+	statement: "hbn:statement",
+	readKeys: "hbn:readKeys",
+	evaluatedBy: "hbn:evaluatedBy",
+	depth: "hbn:invalidationDepth",
+} as const;
 /** The terms of a refusal a queued record states as data: the cause of the refusal, and what a person does about it. schema.org's
  *  `error` holds their text, and neither schema.org nor PROV names the two as data, so haibun names them. */
 export const REFUSAL_TERMS = { refused: "hbn:refused", remedy: "hbn:remedy" } as const;

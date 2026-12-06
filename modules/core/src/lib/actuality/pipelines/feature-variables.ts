@@ -29,7 +29,7 @@ import type { TSecrets } from "../../steps/ports.js";
 import { obscuredText } from "../../steps/derivations/obscured.js";
 import { accessBound, callStoreName, readingAsStated, writeBound, writesInFlight } from "../../domains/capability-context.js";
 import { stepRecordInFlight } from "../domains/step-in-flight.js";
-import { EDGE, SEQ_PATH_LABEL, declaredLevels, isPersisted } from "../../domains/resources.js";
+import { EDGE, SEQ_PATH_LABEL, declaredLevels, isPersisted, AccessQuery } from "../../domains/resources.js";
 import { recordTime } from "../domains/record-time.js";
 import { actualityFeatureOf, formatRecordName } from "../domains/seq-path.js";
 import { type IQuadLayer, IQuadStore } from "../../steps/ports.js";
@@ -411,7 +411,7 @@ export class FeatureVariables {
 
 	/** Reads a variable's record, with a secret's value from `secretValues`. */
 	private async getStoredEntry(name: string): Promise<(TStepValue & { value: unknown }) | undefined> {
-		const record = await this.store.readRecord({ label: SHARED_GRAPH, schema: VariableSchema }, name);
+		const record = await this.store.readRecord({ label: SHARED_GRAPH, schema: VariableSchema }, name, AccessQuery.all);
 		if (!record) return undefined;
 		const variable = variableOf(record);
 		return { ...variable, value: this.valueOf(variable) };
@@ -425,7 +425,9 @@ export class FeatureVariables {
 	}
 
 	private async variableRecords(): Promise<TVariable[]> {
-		return (await readUpTo(this.store, { label: SHARED_GRAPH }, MAX_PAGE_ROWS)).map((record) => parsedRecord(VariableSchema, SHARED_GRAPH, record, false));
+		return (await readUpTo(this.store, { accessLevel: AccessQuery.all, label: SHARED_GRAPH }, MAX_PAGE_ROWS)).map((record) =>
+			parsedRecord(VariableSchema, SHARED_GRAPH, record, false),
+		);
 	}
 
 	/** Returns the record names of the steps that set each named variable: an empty list for a variable that a step didn't
@@ -494,7 +496,7 @@ export class FeatureVariables {
 		const { properties, edges } = persisted.topology;
 		const declared = [...Object.keys(properties), ...Object.keys(edges === undefined ? {} : edges)];
 		if (!declared.includes(field)) throw new Error(`Domain '${named.label}' doesn't declare property '${field}'. Declared properties: ${declared.join(", ")}`);
-		const record = await this.store.readRecord({ label: named.label, schema: persisted.schema }, named.id.replace(/^"(.*)"$/s, "$1"));
+		const record = await this.store.readRecord({ label: named.label, schema: persisted.schema }, named.id.replace(/^"(.*)"$/s, "$1"), AccessQuery.all);
 		return record === undefined ? { value: undefined, found: false } : navigateValue(record, segments);
 	}
 
@@ -531,6 +533,7 @@ export class FeatureVariables {
 		// U-DECISION: a quantifier's read states PAGE_ROWS where its list states no limit, the page the store read where a query stated none.
 		const read = {
 			label: persistedAs,
+			accessLevel: AccessQuery.all,
 			...(filters === undefined ? {} : { filters }),
 			...listOrder(order),
 			...(skip === undefined ? {} : { offset: skip }),

@@ -643,8 +643,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		}
 		// The access ring is one type, so a read of each type's first records reads its first `bound.limit`.
 		const { limit } = query.bound;
-		const accessLevel = query.accessLevel === undefined ? AccessQuery.all : query.accessLevel;
-		const entries = await this.recentAccess({ limit, since, scope, accessLevel });
+		const entries = await this.recentAccess({ limit, since, scope, accessLevel: query.accessLevel });
 		const { declarations } = this;
 		const vertices = entries.map((entry, idx) => {
 			const id = `${entry.kind}:${entry.label}:${entry.id}:${entry.at}:${idx}`;
@@ -701,7 +700,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		return { ...page, vertices };
 	}
 
-	async readRecord<S extends z.ZodType>(type: TRecordType<S>, id: string, accessLevel?: AccessQueryLevel): Promise<z.output<S> | undefined> {
+	async readRecord<S extends z.ZodType>(type: TRecordType<S>, id: string, accessLevel: AccessQueryLevel): Promise<z.output<S> | undefined> {
 		this.observeRead(curieOf({ label: type.label, id }));
 		const backing = this.storeFor(type.label);
 		if (backing) return await backing.readRecord(type, id, accessLevel);
@@ -740,7 +739,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 				if (!reader) throw new Error(`the store that holds ${label} records was removed during the read; read again once a store holds them`);
 				const idField = this.declarations?.().of(label)?.id;
 				if (!idField) throw new Error(`${label} isn't a declared type, so a record it names can't be read by its id; declare the type`);
-				const vertices = await readUpTo(reader, { label, named: [...ids], ...(accessLevel ? { accessLevel } : {}) }, ids.size);
+				const vertices = await readUpTo(reader, { accessLevel, label, named: [...ids] }, ids.size);
 				return vertices.map(({ "@id": _iri, "@type": _type, ...fields }): THeldRecord => {
 					const id = fields[idField];
 					if (typeof id !== "string" && typeof id !== "number") throw new Error(`a ${label} record read from another store doesn't state its id field ${idField}`);

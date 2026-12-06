@@ -5,7 +5,7 @@ import { AStepper } from "@haibun/core/lib/astepper.js";
 import { OK } from "@haibun/core/lib/domains/protocol.js";
 import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import { activeSitePrincipal } from "@haibun/core/lib/domains/host-id.js";
-import { PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { PRINCIPAL_LABEL, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { recordOf } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import type { TClusteredQuads } from "@haibun/core/lib/quad-types.js";
 import AuthorityStepper from "@haibun/core/steps/authority-stepper.js";
@@ -89,7 +89,7 @@ capture the federated clustered read
 		expect(adoptedDuringRun).toBe("did:site:0.1");
 		// The naming side persisted the assignment as a Principal individual.
 		const store = world.shared.getStore();
-		expect((await recordOf(store, PRINCIPAL_LABEL, "did:site:0.1"))?.controller).toBe("did:site:0.1");
+		expect((await recordOf(store, PRINCIPAL_LABEL, "did:site:0.1", AccessQuery.all))?.controller).toBe("did:site:0.1");
 		// The merged read returned without recursion. It holds the peer's subjects. Each subject is stamped with its serving site.
 		const principals = captured?.clusters.find((c) => c.type === PRINCIPAL_LABEL);
 		expect(principals?.sampledSubjects.length).toBeGreaterThan(0);

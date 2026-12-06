@@ -13,7 +13,7 @@ import "./shu-step-detail.js"; // the module defines the element
 import { SHU_TAG } from "../../domains/elements.js";
 import { checkN3, CONTRACT_CHECK } from "@haibun/core/lib/steps/domains/contract.js";
 import type { ShuStepDetail } from "./shu-step-detail.js";
-import { EDGE, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { Access, EDGE, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { SHARED_GRAPH } from "@haibun/core/lib/quad-types.js";
 import { VARIABLE_FIELD } from "@haibun/core/lib/records/domains/variables.js";
 import { installServedConduit } from "../root.js";
@@ -27,8 +27,8 @@ const ACTUALITY_FEATURE = "1700000000000-1";
 const STEP = `${ACTUALITY_FEATURE}.0.1`;
 /** The record of a variable the step set: its value, and its edge to the step's record. */
 const SET_BY_STEP = [
-	{ subject: "myVar", predicate: VARIABLE_FIELD.value, object: "42", namedGraph: SHARED_GRAPH, timestamp: 1 },
-	{ subject: "myVar", predicate: EDGE.wasGeneratedBy, object: STEP, objectType: SEQ_PATH_LABEL, namedGraph: SHARED_GRAPH, timestamp: 1 },
+	{ accessLevel: Access.private, subject: "myVar", predicate: VARIABLE_FIELD.value, object: "42", namedGraph: SHARED_GRAPH, timestamp: 1 },
+	{ accessLevel: Access.private, subject: "myVar", predicate: EDGE.wasGeneratedBy, object: STEP, objectType: SEQ_PATH_LABEL, namedGraph: SHARED_GRAPH, timestamp: 1 },
 ];
 
 describe("shu-step-detail", () => {

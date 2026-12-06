@@ -9,7 +9,7 @@ import { RPC_ROUTE, SSE_ROUTE } from "../transport/domains/rpc-wire.js";
 import * as z from "zod";
 import type { TWorld } from "../actuality/domains/world.js";
 import { recordTime } from "../actuality/domains/record-time.js";
-import { ENDPOINT_CLASS, ENDPOINT_LABEL, HTTP_CLIENT_LABEL, HTTP_HOST_LABEL, HTTP_REQUEST_BLIP, HTTP_REQUEST_LABEL, LinkRelations } from "../domains/resources.js";
+import { ENDPOINT_CLASS, ENDPOINT_LABEL, HTTP_CLIENT_LABEL, HTTP_HOST_LABEL, HTTP_REQUEST_BLIP, HTTP_REQUEST_LABEL, LinkRelations, AccessQuery } from "../domains/resources.js";
 import { activeSitePrincipal } from "../domains/host-id.js";
 import { declareBlips } from "../domains/blips.js";
 import { recordBlip } from "./record-blip.js";
@@ -113,7 +113,7 @@ export async function trackHttpRequest(world: TWorld, observation: THttpRequestO
 
 	const upsertHost = async (id: string, delta: number) => {
 		let count = memo.counts.get(id);
-		if (count === undefined) count = HostCountSchema.parse((await recordOf(store, HTTP_HOST_LABEL, id)) ?? {}).requestCount;
+		if (count === undefined) count = HostCountSchema.parse((await recordOf(store, HTTP_HOST_LABEL, id, AccessQuery.all)) ?? {}).requestCount;
 		memo.counts.set(id, count + delta);
 		await store.merge({ "@type": HTTP_HOST_LABEL, id, name: id === site ? SITE_NAME : id, requestCount: count + delta, generatedAtTime: recordTime(world) });
 	};

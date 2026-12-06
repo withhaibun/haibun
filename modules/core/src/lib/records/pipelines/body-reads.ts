@@ -2,7 +2,7 @@
  * Reads the bodies of records through a store's read function: one record's bodies with their text, the text of a form of a
  * record's body in a media type, a body's maximal text, and a record's markdown.
  */
-import { BODY_LABEL, type AccessQueryLevel } from "../../domains/resources.js";
+import { BODY_LABEL, type AccessQueryLevel, AccessQuery } from "../../domains/resources.js";
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 import { BodyTextSchema, LinkedBodySchema, type TLinkedBody } from "../domains/body.js";
 import { bodiesOfRecord, formIn } from "../derivations/bodies.js";
@@ -12,7 +12,7 @@ import { readUpTo, unitOf, type TRecordReader } from "./record-reads.js";
 
 /** Reads the bodies of one record, with their text, in one read of the record's unit: the bodies it owns, or a Body itself. Returns
  *  an empty list where the store doesn't hold the record at the level. */
-export async function unitBodiesOf(store: TRecordReader, label: string, id: string, accessLevel?: AccessQueryLevel): Promise<TLinkedBody[]> {
+export async function unitBodiesOf(store: TRecordReader, label: string, id: string, accessLevel: AccessQueryLevel): Promise<TLinkedBody[]> {
 	const unit = await unitOf(store, label, id, accessLevel);
 	if (unit === undefined) return [];
 	return bodiesOfRecord(label, { ...unit, id });
@@ -28,7 +28,7 @@ export async function bodyByMediaTypes(
 	store: TRecordReader,
 	record: { label: string; id: string },
 	mediaTypes: readonly string[],
-	accessLevel?: AccessQueryLevel,
+	accessLevel: AccessQueryLevel,
 ): Promise<string | undefined> {
 	const body = bodyIn(await unitBodiesOf(store, record.label, record.id, accessLevel), mediaTypes);
 	return body === undefined ? undefined : formIn(body, mediaTypes);
@@ -39,13 +39,13 @@ export async function bodyByMediaTypes(
  *  reads it, so the text it sends holds what each form holds. Returns undefined where the record doesn't hold a form in one
  *  of them. */
 export async function maximalTextIn(store: TRecordReader, record: { label: string; id: string }, mediaTypes: readonly string[]): Promise<string | undefined> {
-	const body = bodyIn(await unitBodiesOf(store, record.label, record.id), mediaTypes);
+	const body = bodyIn(await unitBodiesOf(store, record.label, record.id, AccessQuery.all), mediaTypes);
 	return body === undefined ? undefined : maximalText(BodyTextSchema.parse(body));
 }
 
 /** Reads the text of one record's form of a body in a media type. Returns undefined where the record doesn't hold a form
  *  in that media type. */
-export function bodyByMediaType(store: TRecordReader, record: { label: string; id: string }, mediaType: string, accessLevel?: AccessQueryLevel): Promise<string | undefined> {
+export function bodyByMediaType(store: TRecordReader, record: { label: string; id: string }, mediaType: string, accessLevel: AccessQueryLevel): Promise<string | undefined> {
 	return bodyByMediaTypes(store, record, [mediaType], accessLevel);
 }
 
@@ -56,7 +56,7 @@ export async function bodiesByMediaType(store: TRecordReader, label: string, ids
 	const texts = new Map<string, string>();
 	const unique = [...new Set(ids)];
 	if (unique.length === 0) return texts;
-	for (const unit of await readUpTo(store, { label, named: unique, owned: true }, unique.length)) {
+	for (const unit of await readUpTo(store, { accessLevel: AccessQuery.all, label, named: unique, owned: true }, unique.length)) {
 		const id = readIdOf(unit);
 		const body = bodyIn(bodiesOfRecord(label, { ...unit, id }), [mediaType]);
 		const text = body === undefined ? undefined : formIn(body, [mediaType]);
@@ -71,7 +71,7 @@ export async function bodiesByMediaType(store: TRecordReader, label: string, ids
 export async function bodyTextsOf(store: TRecordReader, recordOfBody: ReadonlyMap<string, string>, mediaType: string): Promise<Map<string, string>> {
 	const texts = new Map<string, string>();
 	if (recordOfBody.size === 0) return texts;
-	for (const body of await readUpTo(store, { label: BODY_LABEL, named: [...recordOfBody.keys()] }, recordOfBody.size)) {
+	for (const body of await readUpTo(store, { accessLevel: AccessQuery.all, label: BODY_LABEL, named: [...recordOfBody.keys()] }, recordOfBody.size)) {
 		const read = LinkedBodySchema.parse(body);
 		const record = recordOfBody.get(read.id);
 		const text = formIn(read, [mediaType]);
@@ -82,4 +82,5 @@ export async function bodyTextsOf(store: TRecordReader, recordOfBody: ReadonlyMa
 
 /** Reads one record's markdown text: the form in markdown of a Body it owns. Returns undefined where the store doesn't hold the
  *  record or its markdown. */
-export const markdownOf = (store: TRecordReader, label: string, id: string): Promise<string | undefined> => bodyByMediaType(store, { label, id }, MEDIA_TYPE.markdown);
+export const markdownOf = (store: TRecordReader, label: string, id: string): Promise<string | undefined> =>
+	bodyByMediaType(store, { label, id }, MEDIA_TYPE.markdown, AccessQuery.all);

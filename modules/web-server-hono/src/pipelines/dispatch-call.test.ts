@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { AStepper, READING } from "@haibun/core/lib/astepper.js";
 import { OK } from "@haibun/core/lib/domains/protocol.js";
+import { EVERY_ACTION } from "@haibun/core/lib/domains/actions.js";
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { StepRegistry } from "@haibun/core/lib/step-registry.js";
@@ -58,7 +59,9 @@ async function relayed(presented: string[], held: string[], restsOn?: TRestsOn) 
 	const world = getDefaultWorld();
 	world.runtime.backgrounds = [];
 	const authority = new SessionAuthority(actualityClock());
-	authority.registerVerifier(stubVerifier({ verify: async () => ({ ok: true }), revokedIn: async (ids) => (ids.includes(REVOKED) ? `${REVOKED} was revoked` : undefined) }));
+	authority.registerVerifier(
+		stubVerifier({ verify: async () => ({ ok: true, allowedAction: [EVERY_ACTION] }), revokedIn: async (ids) => (ids.includes(REVOKED) ? `${REVOKED} was revoked` : undefined) }),
+	);
 	world.runtime.keys = { ...world.runtime.keys, [AUTHORITY_KEY]: authority };
 	const stepper = new RelayStepper();
 	const steppers = [stepper];

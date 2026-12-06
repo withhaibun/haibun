@@ -7,7 +7,8 @@ describe("the store keys of a read", () => {
 		expect(graphKeyOf("Note")).toBe("Note");
 		expect(graphKeyOf(undefined)).toBe(STORE_WIDE);
 	});
-	it("reads a record query by its label, else by each type a term reads, else as the whole store", () => {
+	it("reads a record query by its label with the CURIE of each record it names, else by each type a term reads, else as the whole store", () => {
+		expect(readKeysOf({ label: "Note", named: ["n1", "n2"] })).toEqual(["Note", "Note:n1", "Note:n2"]);
 		expect(readKeysOf({ label: "Note", types: ["Email"] })).toEqual(["Note"]);
 		expect(readKeysOf({ types: ["Email", "Note"] })).toEqual(["Email", "Note"]);
 		expect(readKeysOf({})).toEqual([STORE_WIDE]);

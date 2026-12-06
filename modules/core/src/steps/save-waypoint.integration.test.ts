@@ -3,7 +3,7 @@
  * refused where a line doesn't resolve to a step or the outcome is already registered with other lines, and a refused save
  * doesn't write its record.
  */
-import { HAIBUN_RECORD_NAMESPACE } from "../lib/domains/resources.js";
+import { HAIBUN_RECORD_NAMESPACE, AccessQuery } from "../lib/domains/resources.js";
 import { describe, it, expect } from "vitest";
 import { failWithDefaults, passWithDefaults } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
@@ -67,7 +67,9 @@ describe("a waypoint a step saves", () => {
 
 	it("is kept as a record stating its outcome and its lines", async () => {
 		const { world } = await passWithDefaults(SAVE, STEPPERS);
-		expect(await readUpTo(world.shared.getStore(), { label: SAVED_WAYPOINT_LABEL }, MAX_PAGE_ROWS)).toMatchObject([{ id: OUTCOME, lines: [KNOCK_LINE] }]);
+		expect(await readUpTo(world.shared.getStore(), { accessLevel: AccessQuery.all, label: SAVED_WAYPOINT_LABEL }, MAX_PAGE_ROWS)).toMatchObject([
+			{ id: OUTCOME, lines: [KNOCK_LINE] },
+		]);
 	});
 
 	it("requires the action every saved waypoint requires, and each of its lines requires its own", async () => {
@@ -86,7 +88,7 @@ describe("a waypoint a step saves", () => {
 
 	it("states its rule from its record as a later actuality's first feature starts, and every later feature keeps it", async () => {
 		const { world } = await passWithDefaults(SAVE, STEPPERS);
-		const [record] = await readUpTo(world.shared.getStore(), { label: SAVED_WAYPOINT_LABEL }, MAX_PAGE_ROWS);
+		const [record] = await readUpTo(world.shared.getStore(), { accessLevel: AccessQuery.all, label: SAVED_WAYPOINT_LABEL }, MAX_PAGE_ROWS);
 		/** Keeps saved waypoints in a store that outlasts each feature's, holding the record as actuality starts, as the store a
 		 *  later process opens holds it. */
 		class HoldsTheRecord extends AStepper {
@@ -119,7 +121,7 @@ describe("a waypoint a step saves", () => {
 		expect(JSON.stringify(unresolved.featureResults?.[0]?.stepResults)).toContain("each line of a saved waypoint resolves to one step");
 		const twice = await failWithDefaults(`${SAVE}\nsave waypoint "${OUTCOME}" doing ["set knocks to \\"3\\""]\n`, STEPPERS);
 		expect(JSON.stringify(twice.featureResults?.[0]?.stepResults)).toContain(`the outcome \\"${OUTCOME}\\" is already registered`);
-		const kept = await readUpTo(twice.world.shared.getStore(), { label: SAVED_WAYPOINT_LABEL }, MAX_PAGE_ROWS);
+		const kept = await readUpTo(twice.world.shared.getStore(), { accessLevel: AccessQuery.all, label: SAVED_WAYPOINT_LABEL }, MAX_PAGE_ROWS);
 		expect(kept, "the refused save doesn't write its lines").toMatchObject([{ id: OUTCOME, lines: [KNOCK_LINE] }]);
 	});
 
@@ -139,6 +141,9 @@ describe("a waypoint a step saves", () => {
 		expect(saving?.ok).toBe(false);
 		expect(JSON.stringify(saving)).toContain(`applies \\"${door}\\"`);
 		expect(saving?.ok === false && saving.remedy, "the test's feature isn't a file a package holds").toEqual(typeCollectionRemedy(SAVED_WAYPOINT_LABEL));
-		expect(await readUpTo(refused.world.shared.getStore(), { label: SAVED_WAYPOINT_LABEL }, MAX_PAGE_ROWS), "the refused save doesn't write its record").toEqual([]);
+		expect(
+			await readUpTo(refused.world.shared.getStore(), { accessLevel: AccessQuery.all, label: SAVED_WAYPOINT_LABEL }, MAX_PAGE_ROWS),
+			"the refused save doesn't write its record",
+		).toEqual([]);
 	});
 });

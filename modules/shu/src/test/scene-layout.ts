@@ -6,7 +6,7 @@
  * a feed, and a relayout places every node again, as the scene's two paths do.
  */
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
-import { BODY_LABEL, HAS_BODY_EDGE, LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import { Access, BODY_LABEL, HAS_BODY_EDGE, LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { DataPipeline } from "../page/graph/pipelines/data-pipeline.js";
 import { buildRenderTypeRegistry, type RenderType } from "../page/graph/components/render-type.js";
 import { visibleGraphModel } from "../page/graph/derivations/scene-data.js";
@@ -64,6 +64,7 @@ const quad = (subject: string, namedGraph: string, predicate: string, object: st
 	predicate,
 	object,
 	timestamp: 0,
+	accessLevel: Access.private,
 	...(objectType === undefined ? {} : { objectType }),
 });
 const bodyOf = (message: string): string => `body:${message}`;

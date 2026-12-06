@@ -10,7 +10,7 @@ import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { CONVERSATION_LINK, CONVERSATION_MODEL_CLASS } from "@haibun/core/lib/conversation/domains/conversation-names.js";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { CHAT_STEP, CONVERSE_LINKS, MODELS_ONLY, MODEL_TYPE, answer, chatDispatch, question, readBack as aReadBack } from "../components/chat-pane.test-fake.js";
-import { NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { NOTE_LABEL, Access } from "@haibun/core/lib/domains/resources.js";
 import { INITIAL_SUBJECT } from "../../machines/current-subject.js";
 import { currentSubjectState } from "../../controllers/subject-controller.js";
 import { scopeEntry } from "../../derivations/current-subject.js";
@@ -131,7 +131,8 @@ describe("the page follows actuality's turns in the open conversation", () => {
 /** The type of the records another instance delivers into a session, which the conversation's `converse` link names as changing it. */
 const DELIVERED = "Reply";
 /** A write of a record of type `namedGraph`, as actuality's stream reports it. */
-const writeOf = (namedGraph: string) => quadObservation(`${namedGraph}.q`, 1, [{ subject: `${namedGraph}-1`, predicate: "content", object: "a reply", namedGraph, timestamp: 1 }]);
+const writeOf = (namedGraph: string) =>
+	quadObservation(`${namedGraph}.q`, 1, [{ accessLevel: Access.private, subject: `${namedGraph}-1`, predicate: "content", object: "a reply", namedGraph, timestamp: 1 }]);
 /** A catalog whose model type's `converse` link states that a write of a `Reply` changes its sessions. */
 const CHANGED_BY_REPLY = buildConcernCatalog(
 	mapDefinitionsToDomains(

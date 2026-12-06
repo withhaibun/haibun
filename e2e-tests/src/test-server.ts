@@ -28,7 +28,7 @@ import type { TWorld } from "@haibun/core/lib/world.js";
 import { DOMAIN_JSON, DOMAIN_STATEMENT } from "@haibun/core/lib/domains/domains.js";
 import { RECORDED_STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { AccessQuery, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { SEQ_PATH_FIELD, calledOf, actualityFeatureOf, formatRecordName } from "@haibun/core/lib/seq-path.js";
 import { equalTo, readUpTo, recordOf } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
@@ -157,10 +157,11 @@ const cycles = (ts: TestServer): IStepperCycles => ({
 
 /** The records of the actuality's steps that called `called`, as `Stepper.action`. */
 const recordsCalling = async (world: TWorld, called: string) =>
-	readUpTo(world.shared.getStore(), { label: SEQ_PATH_LABEL, filters: equalTo({ [SEQ_PATH_FIELD.called]: called }) }, MAX_PAGE_ROWS);
+	readUpTo(world.shared.getStore(), { accessLevel: AccessQuery.all, label: SEQ_PATH_LABEL, filters: equalTo({ [SEQ_PATH_FIELD.called]: called }) }, MAX_PAGE_ROWS);
 
 /** The record of the step at `path` in the actuality's feature. */
-const recordAt = async (world: TWorld, path: number[]) => recordOf(world.shared.getStore(), SEQ_PATH_LABEL, formatRecordName({ actuality: actualityFeatureOf(world.tag), path }));
+const recordAt = async (world: TWorld, path: number[]) =>
+	recordOf(world.shared.getStore(), SEQ_PATH_LABEL, formatRecordName({ actuality: actualityFeatureOf(world.tag), path }), AccessQuery.all);
 
 class TestServer extends AStepper {
 	description = "Adds test routes to the web server and declares capability-protected steps. Its RPC and MCP steps call steps at a URL and check each response.";

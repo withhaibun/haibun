@@ -4,8 +4,16 @@
 import { describe, expect, it } from "vitest";
 import { QuadLayer } from "./quad-layer.js";
 import type { TQuad } from "../../steps/domains/quad-types.js";
+import { Access } from "../../domains/resources.js";
 
-const quad = (namedGraph: string, subject: string, predicate: string, object: unknown): TQuad => ({ namedGraph, subject, predicate, object, timestamp: 0 });
+const quad = (namedGraph: string, subject: string, predicate: string, object: unknown): TQuad => ({
+	accessLevel: Access.private,
+	namedGraph,
+	subject,
+	predicate,
+	object,
+	timestamp: 0,
+});
 
 /** A layer that holds 10,000 quads of other subjects and predicates beside the quads a test reads. */
 function crowded(): QuadLayer {

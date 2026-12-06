@@ -14,6 +14,7 @@ import { persistedTypeDefinition, serveThePage, setupShuTest, type TShuTestHandl
 import { CHAT_STEP, chatDispatch } from "../ask/components/chat-pane.test-fake.js";
 import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
+import { Access } from "@haibun/core/lib/domains/resources.js";
 
 const TYPE = "Email";
 const A_TYPE = chatDispatch(
@@ -24,7 +25,8 @@ const A_TYPE = chatDispatch(
 );
 
 /** A quad actuality recorded in `namedGraph`, as the stream carries it. */
-const recorded = (namedGraph: string) => quadObservation(`q-${namedGraph}`, 1000, [{ subject: "s", predicate: "name", object: "v", namedGraph, timestamp: 1000 }]);
+const recorded = (namedGraph: string) =>
+	quadObservation(`q-${namedGraph}`, 1000, [{ accessLevel: Access.private, subject: "s", predicate: "name", object: "v", namedGraph, timestamp: 1000 }]);
 
 const aFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 

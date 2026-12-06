@@ -2,7 +2,10 @@ import { describe, it, expect } from "vitest";
 import * as z from "zod";
 import { getDefaultWorld } from "./test/lib.js";
 import { DOMAIN_STRING, DOMAIN_NUMBER, DOMAIN_JSON, DOMAIN_DATE, registerDomains, asDomainKey, createEnumDomainDefinition, registeredDomain } from "./domains/domains.js";
-import { TDomainDefinition } from "./domains/resources.js";
+import { LinkRelations, TDomainDefinition } from "./domains/resources.js";
+import { REFUSAL_CAUSE, REMEDY } from "./domains/refusal-terms.js";
+import { parseRefused } from "./transport/domains/rpc-wire.js";
+import { refusalOf } from "./test/refusals.js";
 import type { TWorld } from "./actuality/domains/world.js";
 import { Origin, TStepValue } from "./domains/protocol.js";
 import { FeatureVariables } from "./actuality/pipelines/feature-variables.js";
@@ -121,8 +124,16 @@ describe("domain coercion", () => {
 	describe("graph query", () => {
 		const q = (query: object) => domainOf(DOMAIN_GRAPH_QUERY).coerce(p(JSON.stringify(query), DOMAIN_GRAPH_QUERY)) as TGraphQuery;
 
-		it("leaves an unstated access level unstated", () => {
-			expect(q({ label: "Letter", bound: pageBound(PAGE_ROWS) }).accessLevel).toBeUndefined();
+		it("refuses a query that doesn't state its access level, naming accessLevel, with its edit as the remedy, as a step's parameter reads it", () => {
+			const unstated = () => {
+				try {
+					return q({ label: "Letter", bound: pageBound(PAGE_ROWS) });
+				} catch (err) {
+					throw err instanceof z.ZodError ? parseRefused(err, []) : err;
+				}
+			};
+			const field = LinkRelations.ACCESS_LEVEL.rel;
+			expect(refusalOf(unstated)).toEqual({ refused: { cause: REFUSAL_CAUSE.invalid, field, issue: "invalid_value" }, remedy: { do: REMEDY.edit, field } });
 		});
 
 		it("keeps a stated access level", () => {

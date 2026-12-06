@@ -125,7 +125,8 @@ export async function clusteredQuads(world: TWorld, request: TClusteredRequest):
 		(type) => rels.titledBy(type),
 	);
 	model.seed({ quads: result.quads as TQuad[], clusters: [...result.clusters] });
-	const quads = model.snapshot.quads.map(({ subject, predicate, object, objectType, namedGraph, timestamp, properties }) => ({
+	const quads = model.snapshot.quads.map(({ subject, predicate, object, objectType, namedGraph, timestamp, properties, accessLevel }) => ({
+		accessLevel,
 		subject,
 		predicate,
 		object,
@@ -251,7 +252,7 @@ export async function selectValues(world: TWorld, label: string): Promise<Record
 
 /** Returns the record of `label` and `id` in `store` with its edges either way, how many edges point at it, and the frame of a
  *  Class or Property record; undefined where the store doesn't hold it. */
-export async function recordWithFrame(store: Parameters<typeof recordWithEdges>[0], label: string, id: string) {
-	const held = await recordWithEdges(store, label, id);
+export async function recordWithFrame(store: Parameters<typeof recordWithEdges>[0], label: string, id: string, accessLevel: AccessQueryLevel) {
+	const held = await recordWithEdges(store, label, id, accessLevel);
 	return held === undefined ? undefined : { ...held, frame: recordFrame(label, held) };
 }

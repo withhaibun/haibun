@@ -14,6 +14,7 @@
 import { allOf, anyOf, DATATYPE, FACET, rangeOf, hasValue } from "@haibun/core/lib/records/domains/class-expression.js";
 import { MAX_PAGE_ROWS, readInPages } from "@haibun/core/lib/domains/hypermedia.js";
 import { pageBound } from "@haibun/core/lib/quad-types.js";
+import { AccessQuery } from "@haibun/core/lib/domains/access-levels.js";
 import { SUBSTEP_LEVEL, type THaibunLogLevel } from "@haibun/core/lib/domains/protocol.js";
 import { RECORDED_AT_TIME_FIELD } from "@haibun/core/lib/seq-path.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
@@ -81,7 +82,7 @@ async function side(
 	const parts = [...when, ...shown];
 	const expression = parts.length === 0 ? {} : { expression: allOf(parts) };
 	const readPage = ({ offset }: { offset: number }, rows: number) =>
-		graph.query({ label, ...expression, sortBy: timeField, sortOrder, offset, bound: pageBound(rows), skipCount: true });
+		graph.query({ label, accessLevel: AccessQuery.all, ...expression, sortBy: timeField, sortOrder, offset, bound: pageBound(rows), skipCount: true });
 	return (await readInPages(readPage, { offset: 0 }, limit, MAX_PAGE_ROWS)).vertices;
 }
 

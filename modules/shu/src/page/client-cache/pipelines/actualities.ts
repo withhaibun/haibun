@@ -7,7 +7,7 @@
  */
 import { ACTUALITY_FIELD, SEQ_PATH_FIELD, SeqPathSchema, actualityFeatureOf, actualityOf, parseRecordName } from "@haibun/core/lib/seq-path.js";
 import { EVENT_TYPE } from "@haibun/core/lib/domains/protocol.js";
-import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { AccessQuery, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { GraphQuerySchema, pageBound, type TGraphQuery, type TQuad } from "@haibun/core/lib/quad-types.js";
 import { equalTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
@@ -35,7 +35,13 @@ export async function actualitiesHeld(graphs: TCachedGraph[]): Promise<THeldActu
 
 /** The actualities one graph holds, from the records of its features, newest first, up to `FEATURES_READ` of them. */
 async function actualitiesIn(store: TCachedGraph): Promise<THeldActuality[]> {
-	const read = { label: SEQ_PATH_LABEL, filters: equalTo({ [SEQ_PATH_FIELD.actualityLevel]: EVENT_TYPE.feature }), sortBy: SEQ_PATH_FIELD.generatedAtTime, sortOrder: "desc" };
+	const read = {
+		label: SEQ_PATH_LABEL,
+		accessLevel: AccessQuery.all,
+		filters: equalTo({ [SEQ_PATH_FIELD.actualityLevel]: EVENT_TYPE.feature }),
+		sortBy: SEQ_PATH_FIELD.generatedAtTime,
+		sortOrder: "desc",
+	};
 	const declared = (await store.readRecords(GraphQuerySchema.parse({ ...read, bound: pageBound(FEATURES_READ), skipCount: true }))).vertices.map((record) =>
 		SeqPathSchema.parse(record),
 	);
@@ -76,6 +82,7 @@ export async function deleteActuality({ held, store }: THeldActuality): Promise<
 	for (const type of ACTUALITY_TYPES) {
 		const page = GraphQuerySchema.parse({
 			label: type.label,
+			accessLevel: AccessQuery.all,
 			filters: [{ predicate: ACTUALITY_FIELD, operator: "in", value: itemAt(held, 0), values: held }],
 			bound: pageBound(MAX_PAGE_ROWS),
 			skipCount: true,

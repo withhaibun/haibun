@@ -3,7 +3,7 @@ import { TASK_STATE, type TTaskStatesRead } from "@haibun/core/lib/records/domai
 import { REFUSAL_CAUSE, EXCEEDED_BOUND } from "@haibun/core/lib/domains/refusal.js";
 import { INVALIDATION_LABEL } from "@haibun/core/lib/records/domains/invalidation.js";
 import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
-import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import { LinkRelations, Access } from "@haibun/core/lib/domains/resources.js";
 import { refusalSaid } from "@haibun/core/lib/rpc-wire.js";
 import { typeCollectionRemedy } from "@haibun/core/lib/domains/typed-links.js";
 import { changesTaskStates, holdsTaskStates, taskStatesReads, taskStatesShown } from "./task-states.js";
@@ -13,7 +13,7 @@ const REFUSED: TTaskStatesRead = {
 	refused: { cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.records, stated: "10001", held: "10000" },
 	remedy: typeCollectionRemedy("Action"),
 };
-const quad = (namedGraph: string) => ({ subject: "x", predicate: "p", object: "o", namedGraph, timestamp: 0 });
+const quad = (namedGraph: string) => ({ accessLevel: Access.private, subject: "x", predicate: "p", object: "o", namedGraph, timestamp: 0 });
 
 describe("taskStatesShown", () => {
 	it("states each record's states by its id", () => {

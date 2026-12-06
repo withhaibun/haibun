@@ -1,19 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
-import { carriedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
+import { REMEDY } from "../../transport/domains/rpc-wire.js";
+import { refusalOf } from "../../test/refusals.js";
 import { BOUND_PER, pageBound, QUERY_BOUND, typeBound } from "./quad-types.js";
 import { queriedList, statedBound } from "./query-bound.js";
-
-/** The refusal a call throws, as its cause and its remedy. */
-const refusalOf = (call: () => unknown) => {
-	try {
-		call();
-	} catch (err) {
-		return carriedRefusal(err);
-	}
-	throw new Error("the call returned where it is refused");
-};
+import { AccessQuery } from "../../domains/resources.js";
 
 describe("a stated bound", () => {
 	it("returns a whole number from 1 to MAX_PAGE_ROWS", () => {
@@ -32,7 +24,7 @@ describe("a stated bound", () => {
 });
 
 describe("a list query over a step's ceiling", () => {
-	const ceiling = { label: "Note", bound: pageBound(50) };
+	const ceiling = { label: "Note", accessLevel: AccessQuery.all, bound: pageBound(50) };
 
 	it("reads the step's limit where the list doesn't state one, and the list's where it is smaller", () => {
 		expect(queriedList(ceiling, {}, QUERY_BOUND.ceiling)?.query.bound).toEqual(pageBound(50));
@@ -64,7 +56,7 @@ describe("a list query over a step's ceiling", () => {
 	});
 
 	it("reads a bound per type only without a list's filters, offset or limit", () => {
-		const perType = { label: "Note", bound: typeBound(5) };
+		const perType = { label: "Note", accessLevel: AccessQuery.all, bound: typeBound(5) };
 		expect(queriedList(perType, {}, QUERY_BOUND.stated)?.query.bound).toEqual({ limit: 5, per: BOUND_PER.type });
 		expect(queriedList(perType, { limit: 2 }, QUERY_BOUND.stated)).toBeUndefined();
 	});

@@ -12,6 +12,7 @@
  * the counting uses is independent of the scale that draws the marks.
  */
 import type { THaibunLogLevel } from "@haibun/core/lib/domains/protocol.js";
+import { AccessQuery } from "@haibun/core/lib/domains/access-levels.js";
 import { SEQ_PATH_FIELD } from "@haibun/core/lib/seq-path.js";
 import type { TPageDensity } from "../../pipelines/read-records.js";
 import { anyOf, hasValue } from "@haibun/core/lib/records/domains/class-expression.js";
@@ -67,6 +68,7 @@ function actualityCounts(
 			if (!graph.declares(type.label)) return uncounted(divisions);
 			const query: TPageDensity = {
 				label: type.label,
+				accessLevel: AccessQuery.all,
 				timeField: type.timeField,
 				groupBy: type.groupBy,
 				from: new Date(from).toISOString(),

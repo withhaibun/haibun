@@ -12,6 +12,7 @@ import { EXPR } from "../lib/steps/domains/statement-ast.js";
 import { DOMAIN_JSON_OBJECT, DOMAIN_NUMBER } from "../lib/domains/domains.js";
 import { DOMAIN_DENSITY_QUERY, DOMAIN_GRAPH_QUERY, pageBound } from "../lib/steps/domains/quad-types.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS } from "../lib/domains/typed-links.js";
+import { AccessQuery } from "@haibun/core/lib/domains/resources.js";
 
 /**
  * Convert a BDD-formatted string back into a kireji feature object, resolving each step's prose
@@ -405,7 +406,9 @@ describe("withAction argument types", () => {
 	const { readRecords, countRecords, openIndividual, countTo } = withAction(new TypedArgStepper());
 
 	it("takes a graph query as its schema reads it, or as text", () => {
-		expect(readRecords({ query: { label: "Email", bound: pageBound(10) } })().gwta).toBe('read records {"label":"Email","bound":{"limit":10,"per":"page"}}');
+		expect(readRecords({ query: { label: "Email", accessLevel: AccessQuery.all, bound: pageBound(10) } })().gwta).toBe(
+			'read records {"label":"Email","accessLevel":"all","bound":{"limit":10,"per":"page"}}',
+		);
 		expect(readRecords({ query: "query" })().gwta).toBe("read records query");
 		// @ts-expect-error A graph query states its bound as `bound`, and RecordQuerySchema refuses `limit`.
 		readRecords({ query: { label: "Email", limit: 10 } });
@@ -414,7 +417,7 @@ describe("withAction argument types", () => {
 	});
 
 	it("takes a density query as its schema reads it", () => {
-		const query = { label: "Email", timeField: "dateSent", from: "2026-01-01", to: "2026-02-01", buckets: 4, groupBy: "status" };
+		const query = { label: "Email", accessLevel: AccessQuery.all, timeField: "dateSent", from: "2026-01-01", to: "2026-02-01", buckets: 4, groupBy: "status" };
 		expect(countRecords({ query })().gwta).toBe(`count records ${JSON.stringify(query)}`);
 		// @ts-expect-error A density query states its divisions as `buckets`, and DensityRequestSchema refuses `limit`.
 		countRecords({ query: { ...query, limit: 10 } });

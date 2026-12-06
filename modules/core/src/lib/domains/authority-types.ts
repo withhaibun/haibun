@@ -119,14 +119,14 @@ export type TRestsOn = z.infer<typeof RestsOnSchema>;
 /** The chain a held call watches: its capabilities and its earliest expiry. */
 export type TChain = Pick<TRestsOn, "capabilities" | "expires">;
 
-/** A verifier's verdict. An `ok` verdict states the principal that proved the evidence, the actions the chain allows, the action an
+/** A verifier's verdict. An `ok` verdict states the principal that proved the evidence, the actions the chain allows, which it always states, the action an
  *  invocation invoked, and `restsOn`. A verifier states `invocationTarget` when the chain's capability has a narrower target than its
  *  root, as ZCAP-LD attenuates a target by its path. `SessionAuthority` states `audience` where that target is the audience a registered
  *  scope names, such as a group, and its holder then reads that audience's private records only. A target narrowed to another path
  *  doesn't state an audience. A verifier states `caveats` where the chain's capabilities state them, each of which narrows what a step
  *  opens (review C2); a verdict without them isn't attenuated. A verdict that isn't `ok` states why the verifier refused the evidence. */
 export type TVerdict =
-	| { ok: true; principal?: string; allowedAction?: string[]; invoked?: string; restsOn?: TRestsOn; invocationTarget?: string; audience?: string; caveats?: TCaveat[] }
+	| { ok: true; principal?: string; allowedAction: string[]; invoked?: string; restsOn?: TRestsOn; invocationTarget?: string; audience?: string; caveats?: TCaveat[] }
 	| { ok: false; error: string }
 	/** Evidence refused for a cause the verifier states as data, with the remedy the presenter takes. */
 	| { ok: false; error: string; refused: TRefusalCause; remedy: TRemedy };

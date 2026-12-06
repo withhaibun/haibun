@@ -12,7 +12,7 @@
 import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { disclosure, SHU_PANEL_HEADING_CSS, SHU_SLOTTED_VIEW_CSS, shuBaseStyles } from "./styles.js";
-import { producingStepOf, projectDomainChain, waypointNodeId, type TUnificationSnapshot } from "../derivations/project-domain-chain.js";
+import { producingStepOf, projectDomainChain, waypointNodeId, waypointRelatedNodes, type TUnificationSnapshot } from "../derivations/project-domain-chain.js";
 import { graphToQuads } from "../derivations/graph-quads.js";
 import { SHU_EVENT, UNIFICATION_PARAM, SHU_TAG, SHU_VIEW_TITLE, VIEW_READING_LABEL } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
@@ -103,8 +103,13 @@ export class ShuDomainChainView extends ShuElement<typeof DomainChainViewSchema>
 
 	protected override onConnected(): void {
 		this.autoListen(this, SHU_EVENT.GRAPH_NODE_CLICK, (e) => this.onNodeClick(e));
-		// The address names the goal or waypoint the reader is on, which the graph marks as its active node.
-		this.autoTeardown(PageHash.onHashChanged(() => presenterIn(this, CHAIN_GRAPH.slot)?.selectNode(this.addressedNode())));
+		// The address names the goal or waypoint the reader is on, which the graph marks as its active node, lighting a waypoint's features.
+		this.autoTeardown(
+			PageHash.onHashChanged(() => {
+				const presenter = presenterIn(this, CHAIN_GRAPH.slot);
+				if (presenter !== undefined) this.select(presenter);
+			}),
+		);
 		// A chain the Unification view holds takes its place in the panel's slot before it connects; a chain without one reads.
 		if (this.slot === "" && this.#given === null && hasConduit()) void this.#read.run();
 	}
@@ -208,7 +213,15 @@ export class ShuDomainChainView extends ShuElement<typeof DomainChainViewSchema>
 		if (!this.graph) return;
 		const { quads, clusters } = graphToQuads(this.graph);
 		presenter.setQuads(quads, clusters);
+		this.select(presenter);
+	}
+
+	/** Marks the node the address names as the presenter's active node, and where it names a waypoint, lights the waypoint with the
+	 *  features that establish it and the features that use it. */
+	private select(presenter: TGraphPresenter): void {
 		presenter.selectNode(this.addressedNode());
+		const waypoint = PageHash.hashParam(UNIFICATION_PARAM.WAYPOINT);
+		presenter.previewNodes(waypoint === undefined || this.unification === null ? null : waypointRelatedNodes(this.unification.features, waypoint));
 	}
 
 	/** The node the address names: its goal, else its waypoint; null where the address doesn't name either. */

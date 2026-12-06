@@ -38,7 +38,16 @@ import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import { streamContext, type TStreamChunk } from "@haibun/core/lib/step-stream-context.js";
 import { inCall, readingAt } from "@haibun/core/lib/domains/capability-context.js";
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
-import { Access, LinkRelations, NOTE_LABEL, PersistedVertexSchema, SEQ_PATH_LABEL, noteDomainDefinition, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
+import {
+	Access,
+	LinkRelations,
+	NOTE_LABEL,
+	PersistedVertexSchema,
+	SEQ_PATH_LABEL,
+	noteDomainDefinition,
+	type AccessLevel,
+	AccessQuery,
+} from "@haibun/core/lib/domains/resources.js";
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { SEQ_PATH_EDGE } from "@haibun/core/lib/seq-path.js";
 import { bodyDomainDefinition } from "@haibun/core/lib/domains/resource-domains.js";
@@ -230,7 +239,7 @@ class RpcVerifyStepper extends AStepper {
 					});
 					const answered = (await res.json()) as { error?: string; _record?: { id: string } };
 					if (answered._record === undefined) throw new Error(`the call didn't run: ${String(answered.error)}`);
-					return (await recordOf(store, SEQ_PATH_LABEL, answered._record.id))?.[SEQ_PATH_FIELD.level];
+					return (await recordOf(store, SEQ_PATH_LABEL, answered._record.id, AccessQuery.all))?.[SEQ_PATH_FIELD.level];
 				};
 				const [feature, page] = [await levelOf(true), await levelOf(false)];
 				return feature === stepLevel(false) && page === SUBSTEP_LEVEL ? OK : actionNotOK(`a feature's step is at ${String(feature)} and a page's at ${String(page)}`);
@@ -273,7 +282,7 @@ class RpcVerifyStepper extends AStepper {
 				});
 				const answered = (await res.json()) as { error?: string; _record?: { id: string } };
 				if (answered._record === undefined) return actionNotOK(`the call didn't run: ${String(answered.error)}`);
-				const step = await recordOf(store, SEQ_PATH_LABEL, answered._record.id);
+				const step = await recordOf(store, SEQ_PATH_LABEL, answered._record.id, AccessQuery.all);
 				return step?.[SEQ_PATH_EDGE.askedIn] === undefined ? OK : actionNotOK(`the step's record replies to ${String(step?.[SEQ_PATH_EDGE.askedIn])}`);
 			},
 		},
@@ -672,7 +681,7 @@ class NoticeStepper extends AStepper {
 					count: (
 						await this.getWorld()
 							.shared.getStore()
-							.readRecords(GraphQuerySchema.parse({ label: NOTICE_LABEL, bound: pageBound(PAGE_ROWS) }))
+							.readRecords(GraphQuerySchema.parse({ accessLevel: AccessQuery.all, label: NOTICE_LABEL, bound: pageBound(PAGE_ROWS) }))
 					).vertices.length,
 				}),
 		},
@@ -681,7 +690,7 @@ class NoticeStepper extends AStepper {
 			gwta: `rpc call to {url: ${DOMAIN_LINK}} without a capability invocation is refused with the read action it lacks`,
 			action: async ({ url }) => {
 				const method = String(url).slice(String(url).lastIndexOf("/") + 1);
-				const params = method === STORE_READ_METHOD ? { query: { label: NOTICE_LABEL, bound: pageBound(PAGE_ROWS) } } : {};
+				const params = method === STORE_READ_METHOD ? { query: { label: NOTICE_LABEL, accessLevel: AccessQuery.all, bound: pageBound(PAGE_ROWS) } } : {};
 				const res = await fetch(String(url), {
 					method: "POST",
 					headers: { "Content-Type": "application/json" },
@@ -710,7 +719,7 @@ class NoticeStepper extends AStepper {
 				};
 				const refused = await called(true);
 				if (refused.step === undefined) return actionNotOK(`the refusal doesn't name the record of the step it refused: ${JSON.stringify(refused)}`);
-				const record = await recordOf(this.getWorld().shared.getStore(), SEQ_PATH_LABEL, refused.step);
+				const record = await recordOf(this.getWorld().shared.getStore(), SEQ_PATH_LABEL, refused.step, AccessQuery.all);
 				const holds = record?.[SEQ_PATH_FIELD.verdict] === VERDICT.refuted && String(record?.[SEQ_PATH_FIELD.error]).includes(String(action));
 				if (!holds) return actionNotOK(`the record of the refused step doesn't state its refusal: ${JSON.stringify(record)}`);
 				const unsigned = await called(false);

@@ -28,9 +28,10 @@ import {
 	PTR_POINTER,
 	WAYPOINT_NAMESPACE,
 } from "./vocabularies.js";
-import { VERDICT } from "./protocol.js";
+import { VERDICT, type TVerdict } from "./protocol.js";
+import type { TReference } from "../records/domains/unit.js";
 import * as z from "zod";
-import { ACCESS_BROADEST_FIRST, LinkRelations, PersistedVertexSchema, SEQ_PATH_LABEL, type TDomainDefinition } from "./resources.js";
+import { ACCESS_BROADEST_FIRST, LinkRelations, type AccessLevel, PersistedVertexSchema, RESOURCE_LABEL, SEQ_PATH_LABEL, type TDomainDefinition } from "./resources.js";
 import { declareDomain } from "./declared-at.js";
 
 /** The types the EARL classes are recorded as. */
@@ -45,12 +46,22 @@ export const EARL_OUTCOME = { passed: "passed", failed: "failed", cantTell: "can
 /** The EARL outcome of each verdict of a claim, and the verdict each outcome states. */
 export const OUTCOME_OF_VERDICT = { [VERDICT.proved]: EARL_OUTCOME.passed, [VERDICT.refuted]: EARL_OUTCOME.failed, [VERDICT.unknown]: EARL_OUTCOME.cantTell } as const;
 export const VERDICT_OF_OUTCOME = { [EARL_OUTCOME.passed]: VERDICT.proved, [EARL_OUTCOME.failed]: VERDICT.refuted, [EARL_OUTCOME.cantTell]: VERDICT.unknown } as const;
+/** The EARL outcome of a waypoint's verdict. U-DECISION: a contradiction's outcome is cantTell, since its proof holds and is refuted at once. */
+export const OUTCOME_OF_WAYPOINT_VERDICT = { ...OUTCOME_OF_VERDICT, [VERDICT.contradiction]: EARL_OUTCOME.cantTell } as const satisfies Record<TVerdict, string>;
 
 /** How a test was carried out (earl:TestMode). */
 export const EARL_MODE = { automatic: "automatic", manual: "manual", semiAuto: "semiAuto", undisclosed: "undisclosed", unknownMode: "unknownMode" } as const;
 
-/** An assertion's edges, each EARL's property of the same name, and the step that made it. */
-export const EARL_ASSERTION_EDGE = { assertedBy: "assertedBy", subject: "subject", test: "test", result: "result", wasGeneratedBy: "wasGeneratedBy" } as const;
+/** An assertion's edges, each EARL's property of the same name, the step that made it, and each record the test read (`prov:used`),
+ *  through which an edit of such a record flags the assertion stale. The test case is shared by every level and states no record read. */
+export const EARL_ASSERTION_EDGE = {
+	assertedBy: "assertedBy",
+	subject: "subject",
+	test: "test",
+	result: "result",
+	wasGeneratedBy: "wasGeneratedBy",
+	used: LinkRelations.USED.rel,
+} as const;
 
 const AssertorSchema = PersistedVertexSchema.extend({ id: z.string(), name: z.string(), generatedAtTime: z.string() });
 const TestSubjectSchema = PersistedVertexSchema.extend({ id: z.string(), url: z.string().optional(), generatedAtTime: z.string() });
@@ -193,6 +204,7 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 				[EARL_ASSERTION_EDGE.test]: { rel: LinkRelations.CONTEXT.rel, iri: EARL_TEST, range: EARL_LABEL.testCase },
 				[EARL_ASSERTION_EDGE.result]: { rel: LinkRelations.CONTEXT.rel, iri: EARL_RESULT, range: EARL_LABEL.testResult, owns: true },
 				[EARL_ASSERTION_EDGE.wasGeneratedBy]: { rel: LinkRelations.WAS_GENERATED_BY.rel, range: SEQ_PATH_LABEL, reference: true },
+				[EARL_ASSERTION_EDGE.used]: { rel: LinkRelations.USED.rel, range: RESOURCE_LABEL, reference: true },
 			},
 			// Titled by the test case whose result it states.
 			displayLabel: EARL_ASSERTION_EDGE.test,
@@ -207,5 +219,29 @@ export type TEarlAssertions = {
 	mode: (typeof EARL_MODE)[keyof typeof EARL_MODE];
 	/** The record of the step that made the assertions, which names each of them. */
 	step: string;
-	results: { test: Omit<TTestCase, "generatedAtTime">; result: Omit<TTestResult, "id" | "generatedAtTime"> & { pointers?: string[] } }[];
+	results: { test: TAssertedTest; result: Omit<TTestResult, "id" | "generatedAtTime"> & { pointers?: string[] }; used?: readonly TReference[] }[];
 };
+
+/** A test case an assertion names. */
+type TAssertedTest = Omit<TTestCase, "generatedAtTime">;
+
+/** What an assertion of a waypoint's verdict states: the step that proved it, the waypoint's outcome, its verdict, what its result
+ *  states, the references of the records its proof read, which the assertion holds at its own level (an empty list where its assertor
+ *  holds no reads), and the level of the waypoint's test case, which states the outcome alone and which every assertion of the waypoint
+ *  shares, as `waypointTestCaseLevel` states it. */
+export type TWaypointAsserted = { step: string; outcome: string; verdict: TVerdict; info: string; used: readonly TReference[]; testCaseLevel: AccessLevel };
+
+/** Returns the assertion `assertor` states of `subject`: the verdict of a waypoint's proof, against the waypoint's test case, with what
+ *  the result states and the records the proof read. A supervisor's assertion of a run and a standing query's
+ *  evaluation state a waypoint's verdict through it. */
+export const waypointAssertions = (
+	assertor: TEarlAssertions["assertor"],
+	subject: TEarlAssertions["subject"],
+	{ step, outcome, verdict, info, used, testCaseLevel }: TWaypointAsserted,
+): TEarlAssertions => ({
+	assertor,
+	subject,
+	mode: EARL_MODE.automatic,
+	step,
+	results: [{ test: { id: waypointTestCase(outcome).id, name: outcome, accessLevel: testCaseLevel }, result: { outcome: OUTCOME_OF_WAYPOINT_VERDICT[verdict], info }, used }],
+});

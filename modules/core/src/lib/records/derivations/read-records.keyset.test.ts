@@ -1,7 +1,7 @@
 /** A read of one type in pages after an id, as the in-memory store reads it: in the order of the ids, ascending, each record once. */
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
-import { Access, LinkRelations, PersistedVertexSchema } from "../../domains/resources.js";
+import { Access, LinkRelations, PersistedVertexSchema, AccessQuery } from "../../domains/resources.js";
 import { storeOfDomains } from "../../test/declared-types.js";
 import { NODE_KEY } from "../domains/unit.js";
 import { declareDomain } from "../../domains/declared-at.js";
@@ -20,7 +20,7 @@ const IDS = ["p/f1#follows/1", "p/f10#follows/1", "p/f2#follows/1", "p/f1/x", "p
 
 async function storeOfItems() {
 	const store = storeOfDomains([ITEM_DOMAIN]);
-	for (const id of IDS) await store.merge({ [NODE_KEY.type]: ITEM, id, name: id });
+	for (const id of IDS) await store.merge({ [NODE_KEY.type]: ITEM, id, name: id, accessLevel: Access.private });
 	return store;
 }
 
@@ -28,7 +28,9 @@ describe("a read of a type in pages after an id", () => {
 	it("starts at the first id after the empty id, and reads each record once across its pages, where one already read is removed between two pages", async () => {
 		const store = await storeOfItems();
 		const pageAfter = async (after: string) =>
-			(await store.readRecords({ label: ITEM, bound: pageBound(2), sortOrder: "asc", skipCount: true, after })).vertices.map((vertex) => String(vertex.id));
+			(await store.readRecords({ accessLevel: AccessQuery.all, label: ITEM, bound: pageBound(2), sortOrder: "asc", skipCount: true, after })).vertices.map((vertex) =>
+				String(vertex.id),
+			);
 		const read = await pageAfter("");
 		expect(read).toEqual([...IDS].sort().slice(0, 2));
 		const removed = read[0] as string;
@@ -40,9 +42,9 @@ describe("a read of a type in pages after an id", () => {
 
 	it("refuses a page after an id that states a sort field, an offset, named records, or a sort that isn't ascending", async () => {
 		const store = await storeOfItems();
-		await expect(store.readRecords({ label: ITEM, after: "", sortOrder: "asc", sortBy: "name", bound: pageBound(1) })).rejects.toThrow("sortBy");
-		await expect(store.readRecords({ label: ITEM, after: "", sortOrder: "asc", offset: 1, bound: pageBound(1) })).rejects.toThrow("an offset of 1");
-		await expect(store.readRecords({ label: ITEM, after: "", sortOrder: "asc", named: ["p.f1"], bound: pageBound(1) })).rejects.toThrow("named");
-		await expect(store.readRecords({ label: ITEM, after: "", bound: pageBound(1) })).rejects.toThrow("a sort that isn't ascending");
+		await expect(store.readRecords({ accessLevel: AccessQuery.all, label: ITEM, after: "", sortOrder: "asc", sortBy: "name", bound: pageBound(1) })).rejects.toThrow("sortBy");
+		await expect(store.readRecords({ accessLevel: AccessQuery.all, label: ITEM, after: "", sortOrder: "asc", offset: 1, bound: pageBound(1) })).rejects.toThrow("an offset of 1");
+		await expect(store.readRecords({ accessLevel: AccessQuery.all, label: ITEM, after: "", sortOrder: "asc", named: ["p.f1"], bound: pageBound(1) })).rejects.toThrow("named");
+		await expect(store.readRecords({ accessLevel: AccessQuery.all, label: ITEM, after: "", bound: pageBound(1) })).rejects.toThrow("a sort that isn't ascending");
 	});
 });

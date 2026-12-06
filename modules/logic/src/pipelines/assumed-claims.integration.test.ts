@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
-import { Access, GeneratedAtTimeSchema, GeneratedAtTimeTextSchema, HAIBUN_RECORD_NAMESPACE, LinkRelations, openWorld } from "@haibun/core/lib/domains/resources.js";
+import { Access, GeneratedAtTimeSchema, GeneratedAtTimeTextSchema, HAIBUN_RECORD_NAMESPACE, LinkRelations, openWorld, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { EARL_LABEL, EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
@@ -151,8 +151,8 @@ describe("the EARL assertions of an assumed step's claims", () => {
 			["the Widget is consistent with the ontology", VERDICT.proved],
 		]);
 		const store = result.world.shared.getStore();
-		const results = await readUpTo(store, { label: EARL_LABEL.testResult }, MAX_PAGE_ROWS);
+		const results = await readUpTo(store, { accessLevel: AccessQuery.all, label: EARL_LABEL.testResult }, MAX_PAGE_ROWS);
 		expect(results.map(({ outcome }) => outcome).sort(), "each claim's verdict is its EARL outcome").toEqual([EARL_OUTCOME.cantTell, EARL_OUTCOME.passed]);
-		expect(await recordOf(store, EARL_LABEL.testSubject, "Widget:w-1"), "the subject is the record by its typed CURIE").toBeDefined();
+		expect(await recordOf(store, EARL_LABEL.testSubject, "Widget:w-1", AccessQuery.all), "the subject is the record by its typed CURIE").toBeDefined();
 	});
 });

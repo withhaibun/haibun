@@ -1,7 +1,7 @@
 import type { TAction } from "@haibun/core/lib/domains/actions.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
 import type { ReactiveController, ReactiveControllerHost } from "lit";
-import { Access, principalRow, principalsQuery, type TPrincipalRow } from "@haibun/core/lib/domains/resources.js";
+import { Access, AccessQuery, principalRow, principalsQuery, type TPrincipalRow } from "@haibun/core/lib/domains/resources.js";
 import { capabilityAllows, delegatedActions, readAction, recordReadAction } from "@haibun/core/lib/domains/actions.js";
 import { getAvailableSteps } from "./registry-controller.js";
 import { pageAuthorityPort } from "../root.js";
@@ -73,7 +73,9 @@ export class AuthorityController implements ReactiveController {
 	async read(): Promise<TAuthority> {
 		await getAvailableSteps();
 		const authority = await pageAuthorityReady();
-		const principals = pageMay(readAction(Access.public)) ? (await queryGraph({ ...principalsQuery(), bound: pageBound(PAGE_ROWS) })).vertices.map(principalRow) : [];
+		const principals = pageMay(readAction(Access.public))
+			? (await queryGraph({ ...principalsQuery(), accessLevel: AccessQuery.all, bound: pageBound(PAGE_ROWS) })).vertices.map(principalRow)
+			: [];
 		return { controller: authority?.controller, holds: pageHolds(), grantedBy: delegationsOf(authority), principals };
 	}
 

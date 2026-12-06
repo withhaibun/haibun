@@ -57,6 +57,7 @@ export function taskStates({ tasks, edges, verdicts }: TTaskRead): TTaskStatesRe
 		return { refused: { cause: REFUSAL_CAUSE.cycle, rel: DEPENDS, records }, remedy: individualRemedy(itemAt(records, 0)) };
 	}
 	const proved = new Set(verdicts.filter(({ verdict }) => verdict === VERDICT.proved).map(keyOf));
+	const staleWaypoints = new Set(verdicts.filter(({ stale }) => stale).map(keyOf));
 	return {
 		tasks: tasks.map((task) => {
 			const key = keyOf(task);
@@ -67,7 +68,7 @@ export function taskStates({ tasks, edges, verdicts }: TTaskRead): TTaskStatesRe
 				[TASK_STATE.blocked]: isOpen(task) && required.some((prerequisite) => prerequisite !== undefined && isOpen(prerequisite)),
 				[TASK_STATE.unblocked]: isOpen(task) && required.every((prerequisite) => prerequisite?.actionStatus === QUEUED_STATUS.completed),
 				[TASK_STATE.superseded]: replaced.has(key),
-				[TASK_STATE.stale]: task.invalidation !== undefined,
+				[TASK_STATE.stale]: task.invalidation !== undefined || conformsTo.some((waypoint) => staleWaypoints.has(waypoint)),
 				[TASK_STATE.verified]: conformsTo.length > 0 && conformsTo.every((waypoint) => proved.has(waypoint)),
 			};
 			return { ...addressOf(task), states: Object.values(TASK_STATE).filter((state) => held[state]) };

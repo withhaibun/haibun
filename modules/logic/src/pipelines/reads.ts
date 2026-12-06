@@ -4,8 +4,9 @@
  */
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import type { TQuadPattern } from "@haibun/core/lib/steps/domains/quad-types.js";
-import { Access } from "@haibun/core/lib/domains/resources.js";
-import { readingAt } from "@haibun/core/lib/domains/capability-context.js";
+import { Access, AccessQuery, AccessQueryLevelSchema, LinkRelations, type AccessLevel, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
+import { REFUSAL_CAUSE, RefusalError, REMEDY } from "@haibun/core/lib/domains/refusal.js";
+import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { actualityFeatureOf, calledParts, compareSeqPath, factSeqPath, SEQ_PATH_FIELD, seqPathDomainDefinition } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import type { TDomainMembers } from "@haibun/core/lib/domains/resources.js";
 import { equalTo, outgoingEdgesOf, readUpTo, recordMembers } from "@haibun/core/lib/records/pipelines/record-reads.js";
@@ -35,8 +36,30 @@ function factsOfRecord(namedGraph: string, record: Record<string, unknown>): TFa
 	);
 }
 
-/** A reader of the store for one proof. Where `asOf` states a step, it leaves out a fact about the record or a product of a later step. */
+/** The level a logic read of the store states: every level its caller holds. The call's scope (`runInCall`, the store's read scope)
+ *  bounds it, as a read that stated no level was bounded before every read stated one; the ceiling is stated where a level is written
+ *  or compared (`readBackAt`, `writeFacts`, a proof's completeness). */
+const HELD_LEVELS = AccessQuery.all;
+
+/** The field a logic read states its ceiling in. */
+const CEILING_FIELD = LinkRelations.ACCESS_LEVEL.rel;
+
+/** Returns `ceiling` where it is a level a read states, or throws the refusal of a logic read that doesn't state one: a proof reads the
+ *  store at the ceiling its caller states, never at a level read in place of an absent one. */
+function statedCeiling(ceiling: AccessQueryLevel): AccessQueryLevel {
+	const parsed = AccessQueryLevelSchema.safeParse(ceiling);
+	if (parsed.success) return parsed.data;
+	throw new RefusalError(
+		{ cause: REFUSAL_CAUSE.invalid, field: CEILING_FIELD, issue: itemAt(parsed.error.issues, 0).code },
+		{ do: REMEDY.edit, field: CEILING_FIELD },
+		`a logic read states the ceiling it reads at, and this one states ${String(ceiling)}`,
+	);
+}
+
+/** A reader of the store for one proof, at every level its caller holds, which the call's scope bounds. Where `asOf` states a step, it
+ *  leaves out a fact about the record or a product of a later step. */
 export function readerOf(store: IQuadStore, asOf?: readonly number[]): TReader {
+	const accessLevel = HELD_LEVELS;
 	const held = new Map<string, Promise<TFact[]>>();
 	const heldAt = ({ subject }: TFact): boolean => {
 		const path = asOf === undefined ? null : factSeqPath(subject);
@@ -53,7 +76,8 @@ export function readerOf(store: IQuadStore, asOf?: readonly number[]): TReader {
 		},
 		// A type's records are read in pages through the store's read of records, which every store serves, up to the ceiling.
 		records: async (label) => {
-			const read = ({ offset }: { offset: number }, limit: number) => store.readRecords(GraphQuerySchema.parse({ label, offset, bound: pageBound(limit), skipCount: true }));
+			const read = ({ offset }: { offset: number }, limit: number) =>
+				store.readRecords(GraphQuerySchema.parse({ label, offset, bound: pageBound(limit), skipCount: true, accessLevel }));
 			const { vertices } = await readInPages(read, { offset: 0 }, REASONING_READ_CEILING + 1, MAX_PAGE_ROWS);
 			const facts = vertices.slice(0, REASONING_READ_CEILING).flatMap((record) => factsOfRecord(label, record).filter(heldAt));
 			return { facts, truncated: vertices.length > REASONING_READ_CEILING };
@@ -61,7 +85,7 @@ export function readerOf(store: IQuadStore, asOf?: readonly number[]): TReader {
 		// The products of an actuality feature are records of their type, held where the steps' records are, so they are read as
 		// records, not as quads, up to the ceiling.
 		products: async (feature) =>
-			(await readUpTo(store, { label: FACT_LABEL, filters: equalTo({ [FACT_FIELD.actuality]: feature }) }, REASONING_READ_CEILING))
+			(await readUpTo(store, { label: FACT_LABEL, accessLevel, filters: equalTo({ [FACT_FIELD.actuality]: feature }) }, REASONING_READ_CEILING))
 				.map((record) => ({ id: String(record[FACT_FIELD.id]), domain: String(record[FACT_FIELD.domain]) }))
 				.filter(({ id }) => heldAt({ subject: id, predicate: FACT_FIELD.domain, object: "", namedGraph: FACT_LABEL })),
 	};
@@ -81,15 +105,19 @@ export const stepMembers: TDomainMembers = recordMembers(
 	},
 );
 
-/** The records of a type whose field holds a value, each as its fields by name. */
+/** The records of a type whose field holds a value, each as its fields by name, at every level the caller holds. */
 export const recordsWhere = (store: IQuadStore, label: string, field: string, value: string): Promise<Record<string, unknown>[]> =>
-	readUpTo(store, { label, filters: equalTo({ [field]: value }) }, MAX_PAGE_ROWS);
+	readUpTo(store, { label, accessLevel: HELD_LEVELS, filters: equalTo({ [field]: value }) }, MAX_PAGE_ROWS);
 
-/** Writes a subject's facts in a graph as one record, each field that holds a value, at the read level of its caller so the caller reads
- *  them back. A write outside a call is actuality's own, which reads at private. */
-export async function writeFacts(store: IQuadStore, subject: string, namedGraph: string, fields: Record<string, unknown>): Promise<void> {
-	const ceiling = readingAt();
-	const accessLevel = ceiling === undefined ? Access.private : ceiling;
+/** Returns the level a record written for a reader at `ceiling` is read back at: its ceiling, or private for a reader of every level,
+ *  which reads private records. */
+export function readBackAt(ceiling: AccessQueryLevel): AccessLevel {
+	const stated = statedCeiling(ceiling);
+	return stated === AccessQuery.all ? Access.private : stated;
+}
+
+/** Writes a subject's facts in a graph as one record, each field that holds a value, at `accessLevel`, which its caller states. */
+export async function writeFacts(store: IQuadStore, subject: string, namedGraph: string, fields: Record<string, unknown>, accessLevel: AccessLevel): Promise<void> {
 	const facts = Object.fromEntries(Object.entries(fields).filter(([, object]) => object !== undefined));
 	await store.merge({ "@type": namedGraph, id: subject, ...facts, accessLevel });
 }
@@ -105,7 +133,7 @@ async function edgeTargets(
 	name: TRecordName,
 	keys: readonly string[],
 ): Promise<Array<TRecordName & { key: string }>> {
-	return (await outgoingEdgesOf(store, name.label, name.id)).flatMap(({ type, target }) => {
+	return (await outgoingEdgesOf(store, name.label, name.id, HELD_LEVELS)).flatMap(({ type, target }) => {
 		if (!keys.includes(type)) return [];
 		const label = String(target[NODE_KEY.type]);
 		const domain = persistedDomainOf(domains, label);
@@ -124,6 +152,7 @@ export async function namedRecords(
 	names: readonly TRecordName[],
 	follows: readonly TField[],
 ): Promise<TNamedRecord[]> {
+	const accessLevel = HELD_LEVELS;
 	const visited = new Set<string>();
 	const read: TNamedRecord[] = [];
 	const visit = async (reaching: readonly TRecordName[]): Promise<void> => {
@@ -134,7 +163,7 @@ export async function namedRecords(
 			unread.map(async (name) => {
 				const domain = persistedDomainOf(domains, name.label);
 				if (domain === undefined) throw new Error(`a contract's check names the ${name.label} record ${name.id}, and the loaded steppers don't declare ${name.label}`);
-				const record: unknown = await store.readRecord({ label: name.label, schema: domain.schema }, name.id);
+				const record: unknown = await store.readRecord({ label: name.label, schema: domain.schema }, name.id, accessLevel);
 				return { name, domain, record: record === undefined ? undefined : (record as Record<string, unknown>) };
 			}),
 		);

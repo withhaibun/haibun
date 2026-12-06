@@ -11,7 +11,7 @@ import { RemoteQuadStore } from "./remote-quad-store.js";
 import { FakeInvoker } from "../../test/fake-authority.js";
 import * as z from "zod";
 import { AStepper, type IHasCycles, type IStepperCycles } from "../../steps/domains/stepper.js";
-import { Access, GeneratedAtTimeTextSchema, LinkRelations, openWorld } from "../../domains/resources.js";
+import { Access, GeneratedAtTimeTextSchema, LinkRelations, openWorld, AccessQuery } from "../../domains/resources.js";
 import { recordTime } from "../../actuality/domains/record-time.js";
 import { ASSUMED_CHECK, CHECK_NAMESPACE, field } from "../../steps/domains/contract.js";
 import { actionOK } from "../../domains/util.js";
@@ -39,7 +39,7 @@ const WIDGET = {
 		properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, name: LinkRelations.NAME.rel, colour: LinkRelations.TAG.rel },
 	},
 };
-const WIDGET_ONE = { "@id": heldRecordIri("Widget", "w-1"), "@type": "Widget", id: "w-1", name: "One" };
+const WIDGET_ONE = { "@id": heldRecordIri("Widget", "w-1"), "@type": "Widget", id: "w-1", name: "One", accessLevel: Access.private };
 
 /** The caller a serving instance's boundary verified: in this test, one that holds every action. */
 const SERVED_CALLER = callerAt({ held: [EVERY_ACTION], principal: undefined });
@@ -71,9 +71,9 @@ describe("RemoteQuadStore", () => {
 		const remote = new RemoteQuadStore({ url: "http://main:1", sign, graphs: ["Widget"], fetchImpl: peer.fetchImpl });
 		expect(() => remote.site).toThrow(/connect/);
 		expect(await remote.connect()).toBe("did:site:main");
-		expect(await remote.merge({ "@type": "Widget", id: "w-1", name: "One" })).toBe("w-1");
-		expect(await recordOf(remote, "Widget", "w-1")).toEqual(WIDGET_ONE);
-		expect(await recordOf(backing, "Widget", "w-1")).toEqual(WIDGET_ONE);
+		expect(await remote.merge({ "@type": "Widget", id: "w-1", name: "One", accessLevel: Access.private })).toBe("w-1");
+		expect(await recordOf(remote, "Widget", "w-1", AccessQuery.all)).toEqual(WIDGET_ONE);
+		expect(await recordOf(backing, "Widget", "w-1", AccessQuery.all)).toEqual(WIDGET_ONE);
 		expect(peer.calls.map((c) => [c.method, c.invoked])).toEqual([
 			[ACTION_BEGIN, undefined],
 			["store.merge", "store.write"],
@@ -88,16 +88,16 @@ describe("RemoteQuadStore", () => {
 		await remote.connect();
 		const satellite = new QuadStore(newStoreChain());
 		await satellite.registerStore(remote, ["Widget"]);
-		await satellite.merge({ "@type": "Widget", id: "w-9", name: "Nine" });
-		const nine = { "@id": heldRecordIri("Widget", "w-9"), "@type": "Widget", id: "w-9", name: "Nine" };
-		expect(await recordOf(backing, "Widget", "w-9")).toEqual(nine);
-		expect(await readUpTo(satellite, { label: "Widget", filters: equalTo({ id: "w-9" }) }, MAX_PAGE_ROWS)).toEqual([nine]);
+		await satellite.merge({ "@type": "Widget", id: "w-9", name: "Nine", accessLevel: Access.private });
+		const nine = { "@id": heldRecordIri("Widget", "w-9"), "@type": "Widget", id: "w-9", name: "Nine", accessLevel: Access.private };
+		expect(await recordOf(backing, "Widget", "w-9", AccessQuery.all)).toEqual(nine);
+		expect(await readUpTo(satellite, { accessLevel: AccessQuery.all, label: "Widget", filters: equalTo({ id: "w-9" }) }, MAX_PAGE_ROWS)).toEqual([nine]);
 	});
 
 	it("stays mount-scoped: all() covers only the mounted graphs and clustered reads intersect the type filter", async () => {
 		const backing = new QuadStore(newStoreChain());
-		await backing.merge({ "@type": "Widget", "@id": "w-1", name: "One" });
-		await backing.merge({ "@type": "Elsewhere", "@id": "p-1", name: "Private" });
+		await backing.merge({ "@type": "Widget", "@id": "w-1", name: "One", accessLevel: Access.private });
+		await backing.merge({ "@type": "Elsewhere", "@id": "p-1", name: "Private", accessLevel: Access.private });
 		const peer = servingPeer(backing);
 		const remote = new RemoteQuadStore({ url: "http://main:1", sign, graphs: ["Widget"], fetchImpl: peer.fetchImpl });
 		await remote.connect();

@@ -14,7 +14,8 @@ import { chainFindings, establishersOf, featureEntry, ruleDeclaration, usersOf }
 const linkOf = ({ path, lineNumber }: TDeclaredLine) => ({ package: "@haibun/example", path, line: lineNumber, href: `https://example.org${path}#L${lineNumber}` });
 const unlinked = () => undefined;
 const DECLARATION = linkOf({ path: "/features/a.feature.ts", lineNumber: 1 });
-const REACHED = { uses: ["L"], outcomes: ["Library", "Proved"], defines: ["Proved"], establishes: ["Proved"], unreached: [] };
+/** The relations the record of a feature's waypoints states: each outcome it uses, and each it establishes. */
+const REACHED = { uses: ["Library", "Proved"], establishes: ["Proved"] };
 const TRACE = { path: "/features/a.feature.ts", passed: false, source: undefined, sources: {}, used: {}, generated: [], recorded: true };
 const AT = { path: "/features/a.feature.ts", name: "A" };
 
@@ -36,7 +37,7 @@ describe("a feature's entry", () => {
 		const ended = featureEntry(AT, REACHED, { status: LEVEL_STATUS.completed, ended: true }, TRACE, DECLARATION);
 		expect(ended).toEqual({
 			...AT,
-			uses: REACHED.outcomes,
+			uses: REACHED.uses,
 			establishes: REACHED.establishes,
 			declaration: DECLARATION,
 			status: LEVEL_STATUS.completed,

@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { Access, HAIBUN_RECORD_NAMESPACE, declaredLevels } from "../../domains/resources.js";
+import { Access, HAIBUN_RECORD_NAMESPACE, declaredLevels, AccessQuery } from "../../domains/resources.js";
 import { mapDefinitionsToDomains, persistedDomainOf } from "../../domains/domains.js";
 import { readDeclarationsOf } from "../derivations/read-records.js";
 import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
@@ -45,7 +45,7 @@ describe("SqliteQuadLayer file persistence, WAL, and readOnly", () => {
 		await writer.close?.();
 
 		const reader = storeOf(file, { wal: false, readOnly: true, bound: BOUND });
-		const page = await reader.readRecords({ label: CONFORMANCE_TYPES.issue, bound: pageBound(10) });
+		const page = await reader.readRecords({ accessLevel: AccessQuery.all, label: CONFORMANCE_TYPES.issue, bound: pageBound(10) });
 		expect(page.vertices.map((v) => v.id)).toEqual(["iss-1"]);
 		await expect(
 			reader.create({ "@type": CONFORMANCE_TYPES.issue, id: "iss-2", status: "open", accessLevel: Access.public, generatedAtTime: "2026-01-01T00:00:00.000Z" }),
@@ -55,7 +55,7 @@ describe("SqliteQuadLayer file persistence, WAL, and readOnly", () => {
 
 	it("refuses a new quad once it holds its bound, counting the quads a reopened file holds, and replaces a quad it holds", () => {
 		const file = tempFile("bounded.sqlite");
-		const quad = (subject: string) => ({ namedGraph: "g", subject, predicate: "p", object: "o", timestamp: 1 });
+		const quad = (subject: string) => ({ accessLevel: Access.private, namedGraph: "g", subject, predicate: "p", object: "o", timestamp: 1 });
 		const first = new SqliteQuadLayer({ path: file, wal: true, readOnly: false, bound: 2 });
 		first.add(quad("a"));
 		first.close();

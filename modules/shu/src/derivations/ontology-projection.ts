@@ -153,6 +153,7 @@ export function withOntologySchema(
 			objectType: CLASS_LABEL,
 			namedGraph: q.namedGraph,
 			timestamp: q.timestamp,
+			accessLevel: q.accessLevel,
 			properties: undefined,
 		});
 	}

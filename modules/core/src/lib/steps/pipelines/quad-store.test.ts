@@ -7,7 +7,7 @@ import { readUpTo, recordOf } from "../../records/pipelines/record-reads.js";
 import { describe, it, expect, beforeEach, beforeAll } from "vitest";
 import { accessBound, runAuthorizedWith, runReadingAt, writeBound } from "../../domains/capability-context.js";
 import { readAction, readCeilingOf, writeAction } from "../../domains/actions.js";
-import { Access, GeneratedAtTimeTextSchema, LinkRelations, SEQ_PATH_LABEL, type AccessLevel } from "../../domains/resources.js";
+import { Access, GeneratedAtTimeTextSchema, LinkRelations, SEQ_PATH_LABEL, type AccessLevel, AccessQuery } from "../../domains/resources.js";
 import { itemAt } from "../../domains/item-at.js";
 import { COUNT_CEILING, MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 import { NotUnique, referenceTo } from "../../records/domains/unit.js";
@@ -20,22 +20,22 @@ describe("QuadStore Contexts", () => {
 	});
 
 	it("should store and retrieve quads with default namedGraph", async () => {
-		await store.merge({ "@type": "default", "@id": "s", p: "o" });
+		await store.merge({ "@type": "default", "@id": "s", p: "o", accessLevel: Access.private });
 		const results = await store.query({ subject: "s", predicate: "p" });
 		expect(results).toHaveLength(1);
 		expect(itemAt(results, 0).namedGraph).toBe("default");
 	});
 
 	it("should store and retrieve quads with arbitrary namedGraph", async () => {
-		await store.merge({ "@type": "trust-registry", "@id": "s", p: "o" });
+		await store.merge({ "@type": "trust-registry", "@id": "s", p: "o", accessLevel: Access.private });
 		const results = await store.query({ namedGraph: "trust-registry", predicate: "p" });
 		expect(results).toHaveLength(1);
 		expect(itemAt(results, 0).namedGraph).toBe("trust-registry");
 	});
 
 	it("should isolate namedGraphs", async () => {
-		await store.merge({ "@type": "A", "@id": "s", p: "o1" });
-		await store.merge({ "@type": "B", "@id": "s", p: "o2" });
+		await store.merge({ "@type": "A", "@id": "s", p: "o1", accessLevel: Access.private });
+		await store.merge({ "@type": "B", "@id": "s", p: "o2", accessLevel: Access.private });
 		const resultsA = await store.query({ namedGraph: "A", predicate: "p" });
 		expect(resultsA).toHaveLength(1);
 		expect(itemAt(resultsA, 0).object).toBe("o1");
@@ -45,28 +45,28 @@ describe("QuadStore Contexts", () => {
 	});
 
 	it("should query across namedGraphs if namedGraph not specified", async () => {
-		await store.merge({ "@type": "A", "@id": "s", p: "o1" });
-		await store.merge({ "@type": "B", "@id": "s", p: "o2" });
+		await store.merge({ "@type": "A", "@id": "s", p: "o1", accessLevel: Access.private });
+		await store.merge({ "@type": "B", "@id": "s", p: "o2", accessLevel: Access.private });
 		const results = await store.query({ subject: "s", predicate: "p" });
 		expect(results).toHaveLength(2);
 	});
 
 	it("should clear specific namedGraph", async () => {
-		await store.merge({ "@type": "A", "@id": "s", p: "o1" });
-		await store.merge({ "@type": "B", "@id": "s", p: "o2" });
+		await store.merge({ "@type": "A", "@id": "s", p: "o1", accessLevel: Access.private });
+		await store.merge({ "@type": "B", "@id": "s", p: "o2", accessLevel: Access.private });
 		await store.clear("A");
 		expect(await store.query({ namedGraph: "A", predicate: "p" })).toHaveLength(0);
 		expect(await store.query({ namedGraph: "B", predicate: "p" })).toHaveLength(1);
 	});
 
 	it("should set and get values", async () => {
-		await store.merge({ "@type": "variables", "@id": "x", string: "hello" });
+		await store.merge({ "@type": "variables", "@id": "x", string: "hello", accessLevel: Access.private });
 		expect(await store.get("x", "string")).toBe("hello");
 	});
 
 	it("should upsert on set", async () => {
-		await store.merge({ "@type": "variables", "@id": "x", string: "first" });
-		await store.merge({ "@type": "variables", "@id": "x", string: "second" });
+		await store.merge({ "@type": "variables", "@id": "x", string: "first", accessLevel: Access.private });
+		await store.merge({ "@type": "variables", "@id": "x", string: "second", accessLevel: Access.private });
 		expect(await store.get("x", "string")).toBe("second");
 		expect(await store.query({ subject: "x", predicate: "string", namedGraph: "variables" })).toHaveLength(1);
 	});
@@ -75,7 +75,7 @@ describe("QuadStore Contexts", () => {
 describe("backing routing is shared along the store chain, and a registration never outlives its owner", () => {
 	/** The minimal backing a routing test needs: `query` and `all` return one quad. */
 	const fakeBacking = () => {
-		const quad = { subject: "e1", predicate: "subject", object: "hello", namedGraph: "Letter", timestamp: 1 };
+		const quad = { accessLevel: Access.private, subject: "e1", predicate: "subject", object: "hello", namedGraph: "Letter", timestamp: 1 };
 		return { backing: { query: async () => [quad], all: async () => [quad] } as unknown as import("../ports.js").IQuadStore, quad };
 	};
 
@@ -94,7 +94,7 @@ describe("backing routing is shared along the store chain, and a registration ne
 
 	it("a backing that refuses a record isn't registered, and the records stay where they were", async () => {
 		const store = new QuadStore(newStoreChain());
-		await store.merge({ "@type": "Letter", "@id": "e1", subject: "hello" });
+		await store.merge({ "@type": "Letter", "@id": "e1", subject: "hello", accessLevel: Access.private });
 		const refusal = new Error("the backing's pages are unreadable");
 		const refusing = { merge: async () => Promise.reject(refusal) } as unknown as import("../ports.js").IQuadStore;
 		await expect(store.registerStore(refusing, ["Letter"])).rejects.toBe(refusal);
@@ -119,7 +119,7 @@ describe("federated clustered reads (reads-first federation)", () => {
 		site,
 		getClusteredQuads: () =>
 			Promise.resolve({
-				quads: [{ subject, predicate: "name", object: subject, namedGraph: type, timestamp: 1 }],
+				quads: [{ accessLevel: Access.private, subject, predicate: "name", object: subject, namedGraph: type, timestamp: 1 }],
 				clusters: [{ type, totalCount: 1, sampledCount: 1, omittedCount: 0, sampledSubjects: [subject], displayLabels: { [subject]: subject }, sites: { [subject]: site } }],
 				site,
 			}),
@@ -127,18 +127,18 @@ describe("federated clustered reads (reads-first federation)", () => {
 
 	it("writes a relation its type declares as an edge, of its one range or of the type its reference states, so the graph draws it", async () => {
 		const store = storeDeclaring({ Step: { relations: { isPartOf: ["Step"], seenBy: ["Step", "Other"] } } });
-		await Promise.all([store.merge({ "@type": "Step", id: "s0" }), store.merge({ "@type": "Other", id: "o0" })]);
-		await store.merge({ "@type": "Step", id: "s1", isPartOf: referenceTo("Step", "s0"), seenBy: referenceTo("Other", "o0"), name: "one" });
+		await Promise.all([store.merge({ "@type": "Step", id: "s0", accessLevel: Access.private }), store.merge({ "@type": "Other", id: "o0", accessLevel: Access.private })]);
+		await store.merge({ "@type": "Step", id: "s1", isPartOf: referenceTo("Step", "s0"), seenBy: referenceTo("Other", "o0"), name: "one", accessLevel: Access.private });
 		const { quads } = await store.getClusteredQuads({ perTypeLimit: 10, accessLevel: "private" });
 		expect(Object.fromEntries(quads.map((q) => [q.predicate, q.objectType]))).toMatchObject({ isPartOf: "Step", seenBy: "Other", name: undefined });
-		await expect(store.merge({ "@type": "Step", id: "s2", seenBy: referenceTo("Elsewhere", "o0") })).rejects.toThrow(
+		await expect(store.merge({ "@type": "Step", id: "s2", seenBy: referenceTo("Elsewhere", "o0"), accessLevel: Access.private })).rejects.toThrow(
 			'Step\'s edge seenBy reaches Step or Other as Type:id, and its reference is "Elsewhere:o0"',
 		);
 	});
 
 	it("merges a peer's clusters into getClusteredQuads with per-subject site stamps intact; local subjects stay unstamped", async () => {
 		const store = new QuadStore(newStoreChain());
-		await store.merge({ "@type": "Document", "@id": "local-1", name: "local-1" });
+		await store.merge({ "@type": "Document", "@id": "local-1", name: "local-1", accessLevel: Access.private });
 		store.federate(peer("did:site:remote.1", "Document", "remote-1"));
 		const result = await store.getClusteredQuads({ perTypeLimit: 10, accessLevel: "private" });
 		const document = result.clusters.find((c) => c.type === "Document");
@@ -155,7 +155,7 @@ describe("federated clustered reads (reads-first federation)", () => {
 
 	it('serves scope "own" without reading peers: the scope a federated read states, so a federation cycle cannot recurse', async () => {
 		const store = new QuadStore(newStoreChain());
-		await store.merge({ "@type": "Document", "@id": "local-1", name: "local-1" });
+		await store.merge({ "@type": "Document", "@id": "local-1", name: "local-1", accessLevel: Access.private });
 		store.federate(peer("did:site:remote.1", "Document", "remote-1"));
 		const own = await store.getClusteredQuads({ perTypeLimit: 10, accessLevel: "private", scope: "own" });
 		expect(own.clusters.find((c) => c.type === "Document")?.sampledSubjects).toEqual(["local-1"]);
@@ -185,22 +185,25 @@ describe("the page a store of quads returns for a graph query", () => {
 	const declared = { Letter: { filters: ["folder"] }, Note: { filters: ["generatedAtTime"] } };
 	const store = storeDeclaring(declared);
 	beforeAll(async () => {
-		await store.merge({ "@type": "Letter", id: "a", folder: "INBOX" });
-		await store.merge({ "@type": "Letter", id: "b", folder: "Sent" });
+		await store.merge({ "@type": "Letter", id: "a", folder: "INBOX", accessLevel: Access.private });
+		await store.merge({ "@type": "Letter", id: "b", folder: "Sent", accessLevel: Access.private });
 	});
 
 	it("lists a type's records, narrowed by equality and windowed", async () => {
-		expect((await store.readRecords(GraphQuerySchema.parse({ label: "Letter", bound: pageBound(PAGE_ROWS) }))).total).toBe(2);
+		expect((await store.readRecords(GraphQuerySchema.parse({ accessLevel: AccessQuery.all, label: "Letter", bound: pageBound(PAGE_ROWS) }))).total).toBe(2);
 		const [inbox, sent] = [
-			{ "@id": heldRecordIri("Letter", "a"), "@type": "Letter", id: "a", folder: "INBOX" },
-			{ "@id": heldRecordIri("Letter", "b"), "@type": "Letter", id: "b", folder: "Sent" },
+			{ "@id": heldRecordIri("Letter", "a"), "@type": "Letter", id: "a", folder: "INBOX", accessLevel: Access.private },
+			{ "@id": heldRecordIri("Letter", "b"), "@type": "Letter", id: "b", folder: "Sent", accessLevel: Access.private },
 		];
 		expect(
-			(await store.readRecords(GraphQuerySchema.parse({ label: "Letter", filters: [{ predicate: "folder", operator: "eq", value: "Sent" }], bound: pageBound(PAGE_ROWS) })))
-				.vertices,
+			(
+				await store.readRecords(
+					GraphQuerySchema.parse({ accessLevel: AccessQuery.all, label: "Letter", filters: [{ predicate: "folder", operator: "eq", value: "Sent" }], bound: pageBound(PAGE_ROWS) }),
+				)
+			).vertices,
 		).toEqual([sent]);
 		expect(
-			(await store.readRecords(GraphQuerySchema.parse({ label: "Letter", bound: pageBound(1), offset: 1 }))).vertices,
+			(await store.readRecords(GraphQuerySchema.parse({ accessLevel: AccessQuery.all, label: "Letter", bound: pageBound(1), offset: 1 }))).vertices,
 			"each row carries its type, and records without a time order by id",
 		).toEqual([inbox]);
 	});
@@ -208,6 +211,7 @@ describe("the page a store of quads returns for a graph query", () => {
 	it("reads a range of time, which paging through a long run by time reads", async () => {
 		const at = (t: string) =>
 			GraphQuerySchema.parse({
+				accessLevel: AccessQuery.all,
 				label: "Note",
 				filters: [{ predicate: "generatedAtTime", operator: "gt", value: t }],
 				sortBy: "generatedAtTime",
@@ -215,11 +219,12 @@ describe("the page a store of quads returns for a graph query", () => {
 				bound: pageBound(PAGE_ROWS),
 			});
 		const times = storeDeclaring(declared);
-		await times.merge({ "@type": "Note", id: "a", generatedAtTime: "2026-01-01T00:00:00.000Z" });
-		await times.merge({ "@type": "Note", id: "b", generatedAtTime: "2026-06-01T00:00:00.000Z" });
-		await times.merge({ "@type": "Note", id: "c", generatedAtTime: "2026-12-01T00:00:00.000Z" });
+		await times.merge({ "@type": "Note", id: "a", generatedAtTime: "2026-01-01T00:00:00.000Z", accessLevel: Access.private });
+		await times.merge({ "@type": "Note", id: "b", generatedAtTime: "2026-06-01T00:00:00.000Z", accessLevel: Access.private });
+		await times.merge({ "@type": "Note", id: "c", generatedAtTime: "2026-12-01T00:00:00.000Z", accessLevel: Access.private });
 		expect((await times.readRecords(at("2026-05-01T00:00:00.000Z"))).vertices.map((v) => v.id)).toEqual(["b", "c"]);
 		const between = GraphQuerySchema.parse({
+			accessLevel: AccessQuery.all,
 			label: "Note",
 			filters: [{ predicate: "generatedAtTime", operator: "between", value: "2026-02-01T00:00:00.000Z", value2: "2026-07-01T00:00:00.000Z" }],
 			bound: pageBound(PAGE_ROWS),
@@ -234,8 +239,14 @@ describe("the page a store of quads returns for a graph query", () => {
 			["b", "06"],
 			["c", "12"],
 		])
-			await times.merge({ "@type": "Note", id, generatedAtTime: `2026-${month}-01T00:00:00.000Z` });
-		const after = { label: "Note", filters: [{ predicate: "generatedAtTime", operator: "gt", value: "2026-05-01T00:00:00.000Z" }], sortOrder: "asc", bound: pageBound(1) };
+			await times.merge({ "@type": "Note", id, generatedAtTime: `2026-${month}-01T00:00:00.000Z`, accessLevel: Access.private });
+		const after = {
+			label: "Note",
+			accessLevel: AccessQuery.all,
+			filters: [{ predicate: "generatedAtTime", operator: "gt", value: "2026-05-01T00:00:00.000Z" }],
+			sortOrder: "asc",
+			bound: pageBound(1),
+		};
 		const page = await times.readRecords(GraphQuerySchema.parse(after));
 		expect(
 			page.vertices.map((v) => v.id),
@@ -251,10 +262,10 @@ describe("the page a store of quads returns for a graph query", () => {
 			["c", "12"],
 			["a", "01"],
 		])
-			await times.merge({ "@type": "Note", id, generatedAtTime: `2026-${month}-01T00:00:00.000Z` });
-		const newest = GraphQuerySchema.parse({ label: "Note", sortBy: "generatedAtTime", sortOrder: "desc", bound: pageBound(2) });
+			await times.merge({ "@type": "Note", id, generatedAtTime: `2026-${month}-01T00:00:00.000Z`, accessLevel: Access.private });
+		const newest = GraphQuerySchema.parse({ accessLevel: AccessQuery.all, label: "Note", sortBy: "generatedAtTime", sortOrder: "desc", bound: pageBound(2) });
 		expect((await times.readRecords(newest)).vertices.map((v) => v.id)).toEqual(["c", "b"]);
-		const oldest = GraphQuerySchema.parse({ label: "Note", sortBy: "generatedAtTime", sortOrder: "asc", bound: pageBound(2) });
+		const oldest = GraphQuerySchema.parse({ accessLevel: AccessQuery.all, label: "Note", sortBy: "generatedAtTime", sortOrder: "asc", bound: pageBound(2) });
 		expect((await times.readRecords(oldest)).vertices.map((v) => v.id)).toEqual(["a", "b"]);
 	});
 });
@@ -313,7 +324,7 @@ describe("the level each quad a run holds is written and read at", () => {
 	it("refuses a private reader a record of a public type that doesn't state a level, and writes actuality's at public", async () => {
 		await expect(as(reader, () => store.merge({ "@type": NOTICE, id: "notice-1", text: "read privately" }))).rejects.toThrow(writeAction(Access.public));
 		await store.merge({ "@type": NOTICE, id: "notice-2", text: "actuality's" });
-		const read = await as(publicReader, () => readUpTo(store, { label: NOTICE }, MAX_PAGE_ROWS));
+		const read = await as(publicReader, () => readUpTo(store, { accessLevel: AccessQuery.all, label: NOTICE }, MAX_PAGE_ROWS));
 		expect(read.map(({ id, accessLevel }) => [id, accessLevel])).toEqual([["notice-2", Access.public]]);
 	});
 
@@ -387,10 +398,12 @@ describe("the time a record states it was generated", () => {
 	});
 	it("refuses a stored record without it on read", async () => {
 		const undeclared = new QuadStore(newStoreChain());
-		await undeclared.merge({ "@type": "Dated", id: "d1", title: "undated" });
+		await undeclared.merge({ "@type": "Dated", id: "d1", title: "undated", accessLevel: Access.private });
 		const store = storeDeclaring(DATED, OPEN_TEST_LEVELS);
 		undeclared.carryNonVariableQuadsTo(store);
-		await expect(readUpTo(store, { label: "Dated" }, MAX_PAGE_ROWS)).rejects.toThrow("A stored Dated record is refused on read: generatedAtTime is an absent value");
+		await expect(readUpTo(store, { accessLevel: AccessQuery.all, label: "Dated" }, MAX_PAGE_ROWS)).rejects.toThrow(
+			"A stored Dated record is refused on read: generatedAtTime is an absent value",
+		);
 	});
 });
 
@@ -399,7 +412,8 @@ describe("the distinct values of a property", () => {
 	const FIELD = "folder";
 	it("counts the values to the ceiling, and states where the count stopped", async () => {
 		const store = new QuadStore(newStoreChain());
-		for (let n = 0; n <= COUNT_CEILING; n++) await store.merge({ "@type": GRAPH, "@id": `note-${n}`, [FIELD]: `folder-${String(n).padStart(4, "0")}` });
+		for (let n = 0; n <= COUNT_CEILING; n++)
+			await store.merge({ "@type": GRAPH, "@id": `note-${n}`, [FIELD]: `folder-${String(n).padStart(4, "0")}`, accessLevel: Access.private });
 		const held = await store.distinctPropertyValues(GRAPH, FIELD);
 		expect(held).toMatchObject({ total: COUNT_CEILING, saturated: true });
 		expect(held.values).toHaveLength(COUNT_CEILING);
@@ -411,10 +425,12 @@ describe("the distinct values of a property", () => {
 describe("the edges a store of quads writes", () => {
 	it("writes an edge its type declares, and refuses one its type doesn't declare and the vocabulary doesn't hold", async () => {
 		const store = storeDeclaring({ Step: { relations: { isPartOf: ["Step"] } } });
-		await store.merge({ "@type": "Step", "@id": "b", name: "b" });
-		await store.merge({ "@type": "Step", "@id": "a", isPartOf: referenceTo("Step", "b") });
+		await store.merge({ "@type": "Step", "@id": "b", name: "b", accessLevel: Access.private });
+		await store.merge({ "@type": "Step", "@id": "a", isPartOf: referenceTo("Step", "b"), accessLevel: Access.private });
 		expect((await store.query({ subject: "a", predicate: "isPartOf" })).map(({ object }) => object)).toEqual(["b"]);
-		await expect(store.merge({ "@type": "Step", "@id": "a", wroteBy: referenceTo("Step", "b") })).rejects.toThrow("Step doesn't declare the edge wroteBy");
+		await expect(store.merge({ "@type": "Step", "@id": "a", wroteBy: referenceTo("Step", "b"), accessLevel: Access.private })).rejects.toThrow(
+			"Step doesn't declare the edge wroteBy",
+		);
 	});
 });
 
@@ -425,14 +441,14 @@ describe("a typed read of one record", () => {
 
 	it("returns the record as its type's schema parses it, and undefined where the store doesn't hold it", async () => {
 		const notes = store();
-		await notes.merge({ "@type": NOTE.label, id: "n1", text: "a note", generatedAtTime: "2026-07-01T00:00:00.000Z" });
-		const read: z.output<typeof NoteSchema> | undefined = await notes.readRecord(NOTE, "n1");
+		await notes.merge({ "@type": NOTE.label, id: "n1", text: "a note", generatedAtTime: "2026-07-01T00:00:00.000Z", accessLevel: Access.private });
+		const read: z.output<typeof NoteSchema> | undefined = await notes.readRecord(NOTE, "n1", AccessQuery.all);
 		expect(read).toEqual({ id: "n1", text: "a note", generatedAtTime: "2026-07-01T00:00:00.000Z" });
-		expect(await notes.readRecord(NOTE, "n2")).toBeUndefined();
+		expect(await notes.readRecord(NOTE, "n2", AccessQuery.all)).toBeUndefined();
 	});
 
 	it("refuses a schema other than the one the type's declaration registers", async () => {
-		await expect(store().readRecord({ label: NOTE.label, schema: NoteSchema.extend({}) }, "n1")).rejects.toThrow(
+		await expect(store().readRecord({ label: NOTE.label, schema: NoteSchema.extend({}) }, "n1", AccessQuery.all)).rejects.toThrow(
 			/a typed read of Note parses with the schema Note's domain registers/,
 		);
 	});
@@ -440,7 +456,7 @@ describe("a typed read of one record", () => {
 
 describe("the sets of properties a type declares unique", () => {
 	const PLACED = "Placed";
-	const placed = (id: string, list: string | undefined, place: number) => ({ "@type": PLACED, id, ...(list === undefined ? {} : { list }), place });
+	const placed = (id: string, list: string | undefined, place: number) => ({ "@type": PLACED, id, ...(list === undefined ? {} : { list }), place, accessLevel: Access.private });
 	const store = (): QuadStore => storeDeclaring({ [PLACED]: { unique: [["list", "place"]] } });
 
 	it("refuses a record that holds another record's values of the set, names the fields and values, and doesn't write it", async () => {
@@ -465,9 +481,9 @@ describe("the sets of properties a type declares unique", () => {
 		const held = store();
 		await held.merge(placed("a", "/lists/1", 5));
 		await held.merge(placed("b", "/lists/1", 6));
-		await expect(held.merge({ "@type": PLACED, "@id": "b", place: 5 })).rejects.toThrow(NotUnique);
-		await held.merge({ "@type": PLACED, "@id": "a", place: 7 });
-		await held.merge({ "@type": PLACED, "@id": "b", place: 5 });
+		await expect(held.merge({ "@type": PLACED, "@id": "b", place: 5, accessLevel: Access.private })).rejects.toThrow(NotUnique);
+		await held.merge({ "@type": PLACED, "@id": "a", place: 7, accessLevel: Access.private });
+		await held.merge({ "@type": PLACED, "@id": "b", place: 5, accessLevel: Access.private });
 		expect(await held.get("b", "place", PLACED)).toBe(5);
 	});
 
@@ -489,8 +505,8 @@ describe("the calls a record offers", () => {
 
 	it("are stated under _links, each with the params the record holds", async () => {
 		const held = store();
-		await held.create({ "@type": DELIVERY, id: "d-1", inbox: "https://example.org/inbox" });
-		expect((await recordOf(held, DELIVERY, "d-1"))?._links).toEqual({
+		await held.create({ "@type": DELIVERY, id: "d-1", inbox: "https://example.org/inbox", accessLevel: Access.private });
+		expect((await recordOf(held, DELIVERY, "d-1", AccessQuery.all))?._links).toEqual({
 			approve: { method: "Stepper-approve", params: { delivery: { id: "d-1" } }, summary: "Approve this delivery" },
 			deliver: { method: "Stepper-deliver", params: { inbox: "https://example.org/inbox" }, summary: "Deliver again" },
 		});
@@ -498,7 +514,7 @@ describe("the calls a record offers", () => {
 
 	it("leave out _links where the record doesn't hold the params of a call its type offers", async () => {
 		const held = store();
-		await held.create({ "@type": NOTICE, id: "n-1" });
-		expect(await recordOf(held, NOTICE, "n-1")).not.toHaveProperty("_links");
+		await held.create({ "@type": NOTICE, id: "n-1", accessLevel: Access.private });
+		expect(await recordOf(held, NOTICE, "n-1", AccessQuery.all)).not.toHaveProperty("_links");
 	});
 });

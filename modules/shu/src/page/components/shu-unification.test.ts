@@ -2,7 +2,7 @@
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { TASK_STATE } from "@haibun/core/lib/records/domains/task-state.js";
 import { TASK_STATE_MARKS } from "../derivations/status-mark.js";
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { ShuUnification } from "./shu-unification.js";
 import { installConduit, pagePreferences } from "../root.js";
 import { clearStoredFields, TestConduit, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
@@ -29,6 +29,10 @@ import { refOf } from "../derivations/markdown.js";
 import { providedGraphScope } from "../../test/setup.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { REFUSAL_CAUSE, causeSaid } from "@haibun/core/lib/domains/refusal.js";
+import { UNREAD_ISSUE } from "@haibun/core/lib/steps/derivations/read-statement.js";
+import { STANDING_QUERY_LABEL } from "@haibun/core/lib/records/domains/invalidation.js";
+import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
 
 /** The step that reads the unification, as the show steps step describes it. */
 const UNIFICATION_STEP = {
@@ -68,6 +72,28 @@ const offeredPanel = async (offered: Partial<TOffered>): Promise<ShuUnification>
  * `LitElement` subclass, `setState` / `products` mutations schedule a microtask-bound
  * update, so synchronous shadowRoot reads would race the render.
  */
+
+/** The cause a waypoint's entry states where its proof isn't a read. */
+const UNREAD = { cause: REFUSAL_CAUSE.invalid, field: "proof", issue: UNREAD_ISSUE.notRead } as const;
+/** A waypoint entry whose proof is `watched` as a standing query, or isn't a read. */
+const wp = (outcome: string, watched: boolean) => ({
+	outcome,
+	description: `the ${outcome}`,
+	verdict: VERDICT.proved,
+	method: "Acts-ensure",
+	args: {},
+	paramSlots: [],
+	proofStatements: [`${outcome} holds`],
+	wayfareStatements: [],
+	source: { path: "acts.feature.ts" },
+	isBackground: false,
+	usedBy: ["/features/uses.feature.ts"],
+	establishedBy: ["/features/establishes.feature.ts"],
+	standingQuery: watched ? { persistedAs: STANDING_QUERY_LABEL, id: `${outcome}-query` } : null,
+	evaluatedBy: watched ? "1790000000000-1.1.2" : null,
+	readRefusal: watched ? null : UNREAD,
+	conformedBy: [],
+});
 
 describe("shu-unification", () => {
 	let handle: TShuTestHandle;
@@ -379,6 +405,9 @@ describe("shu-unification", () => {
 			isBackground: false,
 			usedBy: ["/features/acts.feature.ts"],
 			establishedBy: [],
+			standingQuery: null,
+			evaluatedBy: null,
+			readRefusal: null,
 			conformedBy: [],
 		};
 		installConduit(new TestConduit(async () => ({})));
@@ -412,6 +441,9 @@ describe("shu-unification", () => {
 			isBackground: false,
 			usedBy: [],
 			establishedBy: [],
+			standingQuery: null,
+			evaluatedBy: null,
+			readRefusal: null,
 			conformedBy,
 		};
 		installConduit(new TestConduit(async () => ({})));
@@ -440,6 +472,9 @@ describe("shu-unification", () => {
 			isBackground: false,
 			usedBy: [],
 			establishedBy: [],
+			standingQuery: null,
+			evaluatedBy: null,
+			readRefusal: null,
 			conformedBy: [],
 		});
 		installConduit(new TestConduit(async () => ({})));
@@ -456,6 +491,46 @@ describe("shu-unification", () => {
 		expect(proof?.querySelector("summary")?.textContent?.trim()).toBe("Proof (1)");
 		expect(proof?.textContent).toContain("deliver holds");
 		expect(root?.querySelector(targetSelector(SHU_TARGETS["waypoint-run"]("deliver")))?.getAttribute("aria-label")).toBe("Ensure deliver");
+	});
+
+	it("links a waypoint's standing query and the derivation of its last evaluation, states why a proof that isn't a read isn't watched, and selects a waypoint through the address", async () => {
+		installConduit(new TestConduit(async () => ({})));
+		const panel = await offeredPanel({ waypoints: [wp("watched", true), wp("written", false)] });
+		const root = panel.shadowRoot;
+		const link = root?.querySelector(targetSelector(SHU_TARGETS["waypoint-standing-query"]("watched")));
+		expect(link?.getAttribute("linkTarget"), "the standing query's record, which the page's graph marks as its current subject").toBe(
+			JSON.stringify({ persistedAs: STANDING_QUERY_LABEL, id: "watched-query" }),
+		);
+		expect(
+			root?.querySelector(`${targetSelector(SHU_TARGETS.waypoint("watched"))} ${targetSelector(SHU_TARGETS.why)}`),
+			"the control that opens the evaluation's derivation",
+		).toBeTruthy();
+		expect(root?.querySelector(`${targetSelector(SHU_TARGETS.waypoint("watched"))} .wp-established`)?.textContent).toBe("established by /features/establishes.feature.ts");
+		expect(root?.querySelector(targetSelector(SHU_TARGETS["waypoint-unwatched"]("written")))?.textContent).toBe(`not watched: ${causeSaid(UNREAD)}`);
+		root?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["waypoint-select"]("watched")))?.click();
+		await applied(panel);
+		expect(PageHash.hashParam(UNIFICATION_PARAM.WAYPOINT), "the address names the selected waypoint, which the domain chain lights").toBe("watched");
+		expect(root?.querySelector(targetSelector(SHU_TARGETS.waypoint("watched")))?.classList.contains("wp-open")).toBe(true);
+	});
+
+	it("reads the unification again after the store announces the verdict of a standing query an entry links, which a step's end doesn't carry", async () => {
+		let snapshotCalls = 0;
+		installConduit(
+			new TestConduit((method: string) => {
+				if (method === RPC_METHOD.UNIFICATION) snapshotCalls++;
+				return snapshot({ waypoints: [wp("watched", true)] });
+			}),
+		);
+		declareRegistry(stepsShown([UNIFICATION_STEP]));
+		const stream = installCarriedEventStream();
+		document.body.appendChild(new ShuUnification());
+		await vi.waitFor(() => expect(snapshotCalls, "the read as the panel mounts").toBe(1));
+		stream.emit(
+			quadObservation("unit-sq", 1, [
+				{ subject: "watched-query", predicate: "verdict", object: VERDICT.refuted, namedGraph: STANDING_QUERY_LABEL, timestamp: 1, accessLevel: Access.private },
+			]) as unknown as TEvent,
+		);
+		await vi.waitFor(() => expect(snapshotCalls, "the read after the standing query's announcement").toBe(2));
 	});
 
 	it("a burst of step ends coalesces to ONE snapshot refetch (without a spurious-RPC flood)", async () => {

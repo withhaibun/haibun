@@ -8,6 +8,7 @@
 import * as z from "zod";
 import { QUEUED_STATUS } from "../domains/queue.js";
 import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
+import { AccessQuery } from "../../domains/access-levels.js";
 import { LinkRelations, declaredEdgeRel, isSubPropertyOf } from "../../domains/link-relations.js";
 import { getPersistedDomains } from "../../domains/domains.js";
 import { edgeRanges, topologyEdges, type THypermediaTopology } from "../../domains/domain-topology.js";
@@ -79,8 +80,8 @@ const exceeded = (label: string, stated: number): TTaskReadRefusal => ({
 
 /** Reads the records of `query`, of the type `label`, in one read of up to `TASK_READ_BOUND` records, or the refusal of a read that holds
  *  more. */
-async function readBounded(ports: TTaskStatesPorts, query: TGraphQueryFields & { label: string }): Promise<TRead[] | TTaskReadRefusal> {
-	const page = await ports.store.readRecords({ ...query, bound: pageBound(TASK_READ_BOUND) });
+async function readBounded(ports: TTaskStatesPorts, query: Omit<TGraphQueryFields, "accessLevel"> & { label: string }): Promise<TRead[] | TTaskReadRefusal> {
+	const page = await ports.store.readRecords({ ...query, bound: pageBound(TASK_READ_BOUND), accessLevel: AccessQuery.all });
 	if (page.total > page.vertices.length) return exceeded(query.label, page.total);
 	return page.vertices.map((vertex) => ({ address: { persistedAs: query.label, id: readIdOf(vertex) }, vertex }));
 }
@@ -136,20 +137,21 @@ async function reaching(
 const VERDICT_OF_EACH_OUTCOME: ReadonlyMap<string, TWaypointVerdict["verdict"]> = new Map(Object.entries(VERDICT_OF_OUTCOME));
 
 /** Reads the latest verdict of each waypoint of `waypoints`, an EARL TestCase, from the latest EARL assertion whose test names it and
- *  its result: one read of the assertions and one of their results. An outcome EARL states without a verdict, such as `untested`,
+ *  its result, with whether an invalidation flags that assertion at the reader's level: one read of the assertions, one of their results
+ *  and one of their invalidations. An outcome EARL states without a verdict, such as `untested`,
  *  doesn't state one. A store that doesn't declare EARL assertions holds no verdict. */
 async function latestVerdicts(ports: TTaskStatesPorts, waypoints: readonly TIndividualAddress[]): Promise<TWaypointVerdict[] | TTaskReadRefusal> {
 	const ids = waypoints.filter(({ persistedAs }) => persistedAs === EARL_LABEL.testCase).map(({ id }) => id);
 	if (ids.length === 0 || !declares(ports.domains, EARL_LABEL.assertion)) return [];
 	const assertions = await readBounded(ports, { label: EARL_LABEL.assertion, filters: [oneOf(EARL_ASSERTION_EDGE.test, ids)] });
 	if ("refused" in assertions) return assertions;
-	const latest = new Map<string, { at: string; result: TRecordName }>();
-	for (const { vertex } of assertions) {
+	const latest = new Map<string, { at: string; assertion: string; result: TRecordName }>();
+	for (const { address, vertex } of assertions) {
 		const [test] = referencedNames(vertex[EARL_ASSERTION_EDGE.test]);
 		const [result] = referencedNames(vertex[EARL_ASSERTION_EDGE.result]);
 		const at = String(vertex.generatedAtTime);
 		const held = test === undefined ? undefined : latest.get(test.id);
-		if (test !== undefined && result !== undefined && (held === undefined || held.at < at)) latest.set(test.id, { at, result });
+		if (test !== undefined && result !== undefined && (held === undefined || held.at < at)) latest.set(test.id, { at, assertion: address.id, result });
 	}
 	if (latest.size === 0) return [];
 	const results = await readNamed(
@@ -157,11 +159,19 @@ async function latestVerdicts(ports: TTaskStatesPorts, waypoints: readonly TIndi
 		[...latest.values()].map(({ result }) => addressOf(result)),
 	);
 	if ("refused" in results) return results;
+	// A store that doesn't declare invalidations, where no staleness engine runs, holds no invalidation of an assertion.
+	const flagged = declares(ports.domains, INVALIDATION_LABEL)
+		? await staleInvalidations(
+				ports,
+				[...latest.values()].map(({ assertion }) => ({ label: EARL_LABEL.assertion, id: assertion })),
+			)
+		: new Map();
 	const outcomes = new Map(results.map(({ address, vertex }) => [address.id, TestResultSchema.pick({ outcome: true }).parse(vertex).outcome]));
-	return [...latest].flatMap(([id, { result }]) => {
+	return [...latest].flatMap(([id, { assertion, result }]) => {
 		const outcome = outcomes.get(result.id);
 		const verdict = outcome === undefined ? undefined : VERDICT_OF_EACH_OUTCOME.get(outcome);
-		return verdict === undefined ? [] : [{ persistedAs: EARL_LABEL.testCase, id, verdict }];
+		const stale = flagged.has(curieOf({ label: EARL_LABEL.assertion, id: assertion }));
+		return verdict === undefined ? [] : [{ persistedAs: EARL_LABEL.testCase, id, verdict, stale }];
 	});
 }
 

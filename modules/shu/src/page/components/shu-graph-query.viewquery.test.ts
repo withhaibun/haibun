@@ -15,7 +15,7 @@ import { ShuGraphQuery } from "./shu-graph-query.js";
 import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { SHU_TAG } from "../../domains/elements.js";
-import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import { LinkRelations, Access } from "@haibun/core/lib/domains/resources.js";
 import { ORDER_DIRECTION } from "../derivations/index-query.js";
 import { CARD_KEY } from "@haibun/core/lib/steps/domains/card-projection.js";
 import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
@@ -222,7 +222,9 @@ describe("shu-graph-query → viewQuery", () => {
 			const { done, services } = await anIndex("#?label=Email");
 			try {
 				const before = valueReads;
-				services.eventStream.emit(quadObservation("q-email", 1000, [{ subject: "m2", predicate: "folder", object: "Archive", namedGraph: "Email", timestamp: 1000 }]));
+				services.eventStream.emit(
+					quadObservation("q-email", 1000, [{ accessLevel: Access.private, subject: "m2", predicate: "folder", object: "Archive", namedGraph: "Email", timestamp: 1000 }]),
+				);
 				await vi.waitFor(() => expect(valueReads).toBe(before + 1));
 			} finally {
 				await done();

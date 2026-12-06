@@ -112,6 +112,8 @@
 	"ShuStepper.serveShuApp": "ShuStepper:serveShuApp",
 	"ShuStepper.showPolymorphicGraphView": "ShuStepper:showPolymorphicGraphView",
 	"ShuStepper.showShuApps": "Read:public",
+	"StalenessStepper.isStale": "Read:public",
+	"StalenessStepper.watch": "StalenessStepper:watch",
 	"StorageFS.createDirectory": "StorageFS:createDirectory",
 	"StorageFS.fileIsRecent": "Read:public",
 	"StorageFS.isTheSame": "Read:public",

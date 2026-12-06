@@ -4,7 +4,7 @@
  * the edge's label. The scene draws only quads, so a view showing a projection shows it with the scene and its controls.
  */
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
-import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import { Access, LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { kindOfEdge, kindOfNode, type TGraph } from "../domains/graph.js";
 
 /** The quads of a projected graph, and one cluster per kind titling each of its nodes. */
@@ -15,11 +15,21 @@ export function graphToQuads(graph: TGraph): { quads: TQuad[]; clusters: TCluste
 		if (kind === undefined) throw new Error(`graph edge names node "${id}", which the graph does not hold`);
 		return kind;
 	};
-	const quads: TQuad[] = graph.nodes.map((node) => ({ subject: node.id, predicate: LinkRelations.NAME.rel, object: node.label, namedGraph: kindOf(node.id), timestamp: 0 }));
+	// X-DECISION: a projected graph is drawn and not stored. It states the steps, waypoints and goals of what its view already read, so each
+	// of its quads states the public level, which every reader of the view reads.
+	const accessLevel = Access.public;
+	const quads: TQuad[] = graph.nodes.map((node) => ({
+		subject: node.id,
+		predicate: LinkRelations.NAME.rel,
+		object: node.label,
+		namedGraph: kindOf(node.id),
+		timestamp: 0,
+		accessLevel,
+	}));
 	for (const edge of graph.edges) {
 		// An edge's predicate is its label, else its relation, else its kind.
 		const predicate = edge.label ?? edge.rel ?? kindOfEdge(edge);
-		quads.push({ subject: edge.from, predicate, object: edge.to, namedGraph: kindOf(edge.from), objectType: kindOf(edge.to), timestamp: 0 });
+		quads.push({ subject: edge.from, predicate, object: edge.to, namedGraph: kindOf(edge.from), objectType: kindOf(edge.to), timestamp: 0, accessLevel });
 	}
 	const byKind = new Map<string, TGraph["nodes"]>();
 	for (const node of graph.nodes) {

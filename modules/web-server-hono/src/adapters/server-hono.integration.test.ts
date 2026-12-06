@@ -16,7 +16,7 @@ import { eventHubOfTest, freePort } from "@haibun/core/lib/test/lib.js";
 import { recordOf } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { storeDeclaring, TEST_LEVELS } from "@haibun/core/lib/test/declared-types.js";
 import { ActionSchema, readAction } from "@haibun/core/lib/domains/actions.js";
-import { Access } from "@haibun/core/lib/domains/resources.js";
+import { Access, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { callerAt, inCall, inStep, readingAt, runAuthorizedWith, runInCall, runReadingAt } from "@haibun/core/lib/domains/capability-context.js";
 import { pageBound } from "@haibun/core/lib/quad-types.js";
 
@@ -105,14 +105,14 @@ describe("ServerHono", () => {
 		it("persists a service route as an Endpoint record classed 'service'", async () => {
 			server.addRoute("get", "/sse", { ...P, service: true }, (c) => c.text("ok"));
 			await settled();
-			const ep = await recordOf(store, EndpointLabels.Endpoint, "/sse");
+			const ep = await recordOf(store, EndpointLabels.Endpoint, "/sse", AccessQuery.all);
 			expect(ep?.endpointClass).toBe("service");
 		});
 
 		it("persists a mounted route as a single Endpoint record with its descriptor", async () => {
 			server.addRoute("get", "/.well-known/did.json", { description: "DID document resolution" }, (c) => c.text("ok"));
 			await settled();
-			const ep = await recordOf(store, EndpointLabels.Endpoint, "/.well-known/did.json");
+			const ep = await recordOf(store, EndpointLabels.Endpoint, "/.well-known/did.json", AccessQuery.all);
 			expect(ep?.url).toBe("/.well-known/did.json");
 			expect(ep?.method).toBe("GET");
 			expect(ep?.description).toBe("DID document resolution");
@@ -130,7 +130,7 @@ describe("ServerHono", () => {
 			expect(server.rpcMethod("fam.write"), "a name the family doesn't serve").toBeUndefined();
 			expect(server.rpcMethod("other.read"), "a name outside every family").toBeUndefined();
 			await new Promise((r) => setTimeout(r, 0));
-			expect(await recordOf(store, EndpointLabels.Endpoint, "/rpc/fam.*")).toMatchObject({ description: "a family", endpointClass: "service" });
+			expect(await recordOf(store, EndpointLabels.Endpoint, "/rpc/fam.*", AccessQuery.all)).toMatchObject({ description: "a family", endpointClass: "service" });
 		});
 
 		it("refuses a prefix that doesn't end in a dot, and a family already served", () => {
@@ -215,7 +215,7 @@ describe("ServerHono", () => {
 			expect(() => server.addRoute("get", "/Components/status-list", P, (c) => c.text("read")), "in another letter case").toThrow("is under /components");
 			server.addRoute("get", "/elsewhere", { ...P, component: "unheld" }, (c) => c.text("read"));
 			expect((await server.app.request("/elsewhere")).status, "a route of a component without its delegation").toBe(500);
-			const endpoints = (await store.readRecords({ label: EndpointLabels.Endpoint, bound: pageBound(50), offset: 0 })).vertices;
+			const endpoints = (await store.readRecords({ accessLevel: AccessQuery.all, label: EndpointLabels.Endpoint, bound: pageBound(50), offset: 0 })).vertices;
 			expect(endpoints.find(({ url }) => url === "/statuslists/:id")?.component).toBe(STATUS_LIST);
 		});
 
@@ -276,8 +276,8 @@ describe("ServerHono", () => {
 			server.addKnownStaticFolder(tmpdir(), "/files", { description: "files a test serves" });
 			server.checkAddIndexFolder(".", "/listing", { description: "an index a test serves" });
 			await new Promise((r) => setTimeout(r, 0)); // the mount's persist is fire-and-forget
-			expect(await recordOf(store, EndpointLabels.Endpoint, "/files")).toMatchObject({ method: "GET", description: "files a test serves" });
-			expect(await recordOf(store, EndpointLabels.Endpoint, "/listing")).toMatchObject({ method: "GET", description: "an index a test serves" });
+			expect(await recordOf(store, EndpointLabels.Endpoint, "/files", AccessQuery.all)).toMatchObject({ method: "GET", description: "files a test serves" });
+			expect(await recordOf(store, EndpointLabels.Endpoint, "/listing", AccessQuery.all)).toMatchObject({ method: "GET", description: "an index a test serves" });
 			expect(() => server.addKnownStaticFolder(tmpdir(), "/unstated", { description: "" })).toThrow("purpose.description is required");
 		});
 

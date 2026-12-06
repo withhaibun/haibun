@@ -4,7 +4,7 @@
  * and discovers the same steps as every other caller of actuality.
  */
 import { stepRecordOf } from "@haibun/core/lib/seq-path.js";
-import { LinkRelations, NOTE_LABEL, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { AccessQuery, LinkRelations, NOTE_LABEL, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { recordOf } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { TRACE_RECORD, TRACE_SEQ_PATH } from "@haibun/core/lib/domains/protocol.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
@@ -135,7 +135,7 @@ async function refusedReplyTo(world: TWorld, caller: TCaller, question: string):
 	if (principal === undefined) return `a call replies to the question ${question} only where its caller proved the key that wrote it, and this caller didn't prove a key`;
 	let note: Record<string, unknown> | undefined;
 	try {
-		note = await runInCall(callerAt(caller), () => recordOf(world.shared.getStore(), NOTE_LABEL, question));
+		note = await runInCall(callerAt(caller), () => recordOf(world.shared.getStore(), NOTE_LABEL, question, AccessQuery.all));
 	} catch (err) {
 		return `the question ${question} that the call replies to isn't read for its caller: ${errorDetail(err)}`;
 	}

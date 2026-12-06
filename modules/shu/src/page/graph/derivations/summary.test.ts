@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { latestStep, readsEveryStatement, statedAboutFirst, visibleGraphLd } from "./summary.js";
-import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { SEQ_PATH_LABEL, Access } from "@haibun/core/lib/domains/resources.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import { RPC_METHOD } from "../../../domains/elements.js";
@@ -49,7 +49,7 @@ describe("the visible graph as JSON-LD", () => {
 			sampledSubjects: [],
 			displayLabels: {},
 		});
-		const quad = (subject: string, namedGraph: string): TQuad => ({ subject, predicate: "name", object: subject, namedGraph, timestamp: 0 });
+		const quad = (subject: string, namedGraph: string): TQuad => ({ accessLevel: Access.private, subject, predicate: "name", object: subject, namedGraph, timestamp: 0 });
 		const ld = visibleGraphLd(
 			{ nodes: 2, edges: 1 },
 			{ visibleQuads: [quad("m-1", "Email"), quad("p-1", "Person")], hiddenGraphs: ["Person"], clusters: [cluster("Email", 5, 1), cluster("Person", 3, 1)] },
@@ -63,7 +63,7 @@ describe("the visible graph as JSON-LD", () => {
 });
 
 describe("the latest step the graph shows", () => {
-	const step = (subject: string, timestamp: number) => ({ subject, predicate: "stepText", object: subject, namedGraph: SEQ_PATH_LABEL, timestamp });
+	const step = (subject: string, timestamp: number) => ({ accessLevel: Access.private, subject, predicate: "stepText", object: subject, namedGraph: SEQ_PATH_LABEL, timestamp });
 	const steps = (sampledSubjects: string[], displayLabels: Record<string, string>): TCluster => ({
 		type: SEQ_PATH_LABEL,
 		totalCount: sampledSubjects.length,
@@ -76,7 +76,7 @@ describe("the latest step the graph shows", () => {
 		expect(latestStep([steps(["s1", "s2"], { s1: "first", s2: "second" })], [step("s1", 1), step("s2", 2)])).toEqual({ label: "second" });
 	});
 	it("reads only the step type's quads, so another type's quad about a step's subject doesn't make it the latest", () => {
-		const later = { subject: "s1", predicate: "result", object: "passed", namedGraph: "Assertion", timestamp: 9 };
+		const later = { accessLevel: Access.private, subject: "s1", predicate: "result", object: "passed", namedGraph: "Assertion", timestamp: 9 };
 		expect(latestStep([steps(["s1", "s2"], { s1: "first", s2: "second" })], [step("s1", 1), step("s2", 2), later])).toEqual({ label: "second" });
 	});
 	it("refuses a sampled step whose label the read doesn't hold, naming the step, so the view offers to read the sample again", () => {

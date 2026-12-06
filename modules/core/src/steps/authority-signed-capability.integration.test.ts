@@ -11,9 +11,9 @@ import { getDefaultWorld, testWithWorld } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import { resolveSitePrincipal } from "../lib/domains/host-id.js";
 import { AStepper, type IHasCycles, type IStepperCycles, declareSteps } from "../lib/steps/domains/stepper.js";
-import { Access, NOTE_LABEL, LinkRelations } from "../lib/domains/resources.js";
+import { Access, NOTE_LABEL, LinkRelations, AccessQuery } from "../lib/domains/resources.js";
 import { getAuthority } from "../lib/domains/session-authority.js";
-import { readAction } from "../lib/domains/actions.js";
+import { EVERY_ACTION, readAction } from "../lib/domains/actions.js";
 import type { TAuthorityEvidence } from "../lib/domains/authority-types.js";
 import { stubVerifier } from "../lib/test/fake-authority.js";
 import { itemAt } from "../lib/domains/item-at.js";
@@ -53,7 +53,7 @@ class StubVerifierStepper extends AStepper implements IHasCycles {
 			const verifier = stubVerifier({
 				verify: (evidence) => {
 					verifierState.lastEvidence = evidence;
-					return Promise.resolve(verifierState.ok ? { ok: true } : { ok: false, error: verifierState.error ?? "bad signature" });
+					return Promise.resolve(verifierState.ok ? { ok: true, allowedAction: [EVERY_ACTION] } : { ok: false, error: verifierState.error ?? "bad signature" });
 				},
 			});
 			getAuthority(this.getWorld().runtime)?.registerVerifier(verifier);
@@ -96,7 +96,7 @@ holding capability cap at "urn:res:1", note on "${TEST_NODE_LABEL}" "node-1" wit
 		expect(result.ok).toBe(true);
 
 		const store = world.shared.getStore();
-		const notes = await readUpTo(store, { label: NOTE_LABEL }, MAX_PAGE_ROWS);
+		const notes = await readUpTo(store, { accessLevel: AccessQuery.all, label: NOTE_LABEL }, MAX_PAGE_ROWS);
 		expect(notes.length).toBe(1);
 		expect(itemAt(notes, 0).author).toBe(SUBKEY_DID);
 
@@ -123,7 +123,7 @@ holding capability cap at "urn:res:2", note on "${TEST_NODE_LABEL}" "node-1" wit
 		expect(result.ok).toBe(false);
 		const refusals = result.featureResults?.flatMap((fr) => fr.stepResults.flatMap((sr) => (sr.ok ? [] : [sr.errorMessage]))) ?? [];
 		expect(refusals.join("\n")).toContain("the call exceeds the capability by target: it states urn:res:2");
-		expect(await readUpTo(world.shared.getStore(), { label: NOTE_LABEL }, MAX_PAGE_ROWS)).toHaveLength(0);
+		expect(await readUpTo(world.shared.getStore(), { accessLevel: AccessQuery.all, label: NOTE_LABEL }, MAX_PAGE_ROWS)).toHaveLength(0);
 	});
 
 	it("fails the step and doesn't write a record when the registered verifier rejects the signed capability", async () => {
@@ -143,7 +143,7 @@ holding capability cap at "urn:res:1", note on "${TEST_NODE_LABEL}" "node-1" wit
 		expect(result.ok).toBe(false);
 
 		const store = world.shared.getStore();
-		const notes = await readUpTo(store, { label: NOTE_LABEL }, MAX_PAGE_ROWS);
+		const notes = await readUpTo(store, { accessLevel: AccessQuery.all, label: NOTE_LABEL }, MAX_PAGE_ROWS);
 		expect(notes.length).toBe(0);
 	});
 });

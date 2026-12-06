@@ -6,7 +6,7 @@
  */
 import * as z from "zod";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
-import { LinkRelations, SPECIFIC_RESOURCE_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { LinkRelations, SPECIFIC_RESOURCE_LABEL, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
 import { bodiesOfRecord } from "@haibun/core/lib/records/derivations/bodies.js";
 import type { TIndividualWithEdges, TQuad } from "@haibun/core/lib/quad-types.js";
 import { unreadView, type TAnnotationDraft, type TEntityView } from "../domains/entity.js";
@@ -16,7 +16,7 @@ import type { TCallOutcome, TWritten } from "./call-step.js";
 
 /** A held record: its view, the level it was read at, the newest read of the record, and a count of the reads of its notes
  *  started. Only the newest read of each writes its result. */
-type TEntry = { label: string; id: string; accessLevel: string; view: TEntityView; reading: Promise<void>; annotationSeq: number };
+type TEntry = { label: string; id: string; accessLevel: AccessQueryLevel; view: TEntityView; reading: Promise<void>; annotationSeq: number };
 
 /** The Bodies a held record's notes are anchored in: the Bodies the record holds, or the record where it is a Body. */
 const anchorSourcesOf = ({ label, id, view }: TEntry): Set<string> =>
@@ -33,7 +33,7 @@ export type TOpenScope = {
 	store: TRecordStore;
 	offline: boolean;
 	subscribe: ((onQuads: (quads: TQuad[]) => void) => () => void) | undefined;
-	readAt: (label: string, id: string, accessLevel: string) => Promise<TCallOutcome<TIndividualWithEdges>>;
+	readAt: (label: string, id: string, accessLevel: AccessQueryLevel) => Promise<TCallOutcome<TIndividualWithEdges>>;
 	read: (label: string, id: string) => Promise<TCallOutcome<TIndividualWithEdges>>;
 	annotations: TAnnotationScope;
 	report: (message: string) => void;
@@ -44,7 +44,7 @@ export type TOpenScope = {
 const keyOf = (label: string, id: string): string => `${label}\0${id}`;
 
 /** Returns the entry of a record the page opens at `accessLevel`. A later read of the record reads at that level. */
-function entryOf(store: TRecordStore, label: string, id: string, accessLevel: string): TEntry {
+function entryOf(store: TRecordStore, label: string, id: string, accessLevel: AccessQueryLevel): TEntry {
 	const key = keyOf(label, id);
 	const held = store.entries.get(key);
 	if (held !== undefined) {
@@ -144,7 +144,7 @@ async function readAnnotationsInto(scope: TOpenScope, entry: TEntry): Promise<vo
  *  open reads the record through `readAt`, as `offline` where the page carries a record of actuality and `live` otherwise:
  *  a held copy read at another level, or by a read that doesn't state every field, lacks fields this read returns. A
  *  refused first read holds the refusal. */
-export async function openRecord(scope: TOpenScope, label: string, id: string, accessLevel: string): Promise<void> {
+export async function openRecord(scope: TOpenScope, label: string, id: string, accessLevel: AccessQueryLevel): Promise<void> {
 	followQuads(scope);
 	const entry = entryOf(scope.store, label, id, accessLevel);
 	entry.view = entry.view.entity === undefined ? unreadView(LOAD_STATUS.RUNNING) : { ...entry.view, status: LOAD_STATUS.COMPLETED, provenance: "cache" };

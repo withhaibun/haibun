@@ -11,6 +11,7 @@ import { domainRecords } from "../derivations/domain-records.js";
 import { withVocabularyAxioms } from "../derivations/vocabulary-axioms.js";
 import { enumerateStandardVocab, type TVocabularyWarning } from "./standard-vocabulary.js";
 import type { TRecordReader } from "./record-reads.js";
+import { AccessQuery } from "../../domains/resources.js";
 
 /** The records a set of declarations derives, and the count of those declarations. */
 type TDerived = { size: number; records: Promise<THeldRecord[]> };
@@ -36,9 +37,9 @@ function derivedOf(domains: Record<string, TRegisteredDomain>, warn: TVocabulary
  */
 export function declaredRecordsReader(domains: () => Record<string, TRegisteredDomain>, records: () => TRecordNamespace, warn: TVocabularyWarning): TRecordReader {
 	return {
-		async readRecords({ accessLevel: _stated, ...everyLevel }: TGraphQuery): Promise<TRecordsPage> {
+		async readRecords(query: TGraphQuery): Promise<TRecordsPage> {
 			const declared = domains();
-			return readFromRecords(await derivedOf(declared, warn).records, everyLevel, readDeclarationsOf(declared, records()));
+			return readFromRecords(await derivedOf(declared, warn).records, { ...query, accessLevel: AccessQuery.all }, readDeclarationsOf(declared, records()));
 		},
 	};
 }

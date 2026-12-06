@@ -8,27 +8,13 @@ import * as z from "zod";
 import { ClaimWitnessSchema, DisjointnessWitnessSchema, statedBySaid } from "../records/domains/axioms.js";
 import { IndividualAddressSchema, type TIndividualAddress } from "./typed-links.js";
 import { VERDICT } from "./protocol.js";
+import { REFUSAL_CAUSE } from "./refusal-terms.js";
+
+export { CAUSED_REFUSAL, REFUSAL_CAUSE, RefusalError, RELOAD, REMEDY } from "./refusal-terms.js";
 
 /** Why the statement a negation or a reading of the unknown holds over didn't hold, which each returns: the refusal's cause, remedy
  *  and seqPath. A feature reads its fields, so `matches` refuses a value of this domain. */
 export const DOMAIN_REFUSAL = "refusal";
-
-/** The cause of each refusal, by its term. */
-export const REFUSAL_CAUSE = {
-	lacksAction: "lacks-action",
-	exceeds: "exceeds",
-	witness: "witness",
-	stated: "stated",
-	egress: "egress",
-	lifecycle: "lifecycle",
-	stale: "stale",
-	unheld: "unheld",
-	mismatch: "mismatch",
-	invalid: "invalid",
-	uninvoked: "uninvoked",
-	unproven: "unproven",
-	cycle: "cycle",
-} as const;
 
 /** The stated bound a call or an attempt exceeds: a capability's target or expiry, a level, the dependents one invalidation flags, the
  *  dependency edges between a write and an invalidation, the standing queries one write is matched against, and the records one bounded

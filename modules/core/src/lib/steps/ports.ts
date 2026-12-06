@@ -120,7 +120,7 @@ export interface IQuadStore extends TWritePort {
 	 *  schema the type's domain registers, which `type` names beside the type's label; returns undefined where the store doesn't
 	 *  hold the record. A store refuses a schema its declaration of the label doesn't register. A store over a transport sends the
 	 *  label and parses what it receives with the schema. */
-	readRecord<S extends z.ZodType>(type: TRecordType<S>, id: string, accessLevel?: AccessQueryLevel): Promise<z.output<S> | undefined>;
+	readRecord<S extends z.ZodType>(type: TRecordType<S>, id: string, accessLevel: AccessQueryLevel): Promise<z.output<S> | undefined>;
 
 	/** Returns the distinct values of a property, in order, up to `COUNT_CEILING`, and states where the count stopped. */
 	distinctPropertyValues(label: string, property: string): Promise<TDistinctValues>;
