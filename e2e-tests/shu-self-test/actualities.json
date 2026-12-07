@@ -2,138 +2,31 @@
 	"$schema": "../../node_modules/@haibun/cli/haibun-cli-actualities.schema.json",
 	"linux-x64-16x-amd-ryzen-7-pro-7840u-w-radeon-780m-graphics": {},
 	"linux-x64-20x-12th-gen-intel-core-i7-12700k": {
-		"3c912ea4da3e0e98": {
+		"bbf319191af96980": {
 			"filter": "",
+			"external": {},
 			"actuality": {
 				"text": "e2e-tests/shu-self-test, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/shu/waypoints",
 				"status": "passed",
-				"tookMs": 82900
-			},
-			"features": {
-				"/features/shu-self-test.feature.ts": {
-					"text": "Shu SPA Self-Test",
-					"status": "passed",
-					"tookMs": 81300,
-					"digest": {
-						"source": "bdd75454f9465812c01cd3844d242babfd97a00f"
-					},
-					"steps": 616,
-					"sources": {
-						"e2e-tests/shu-self-test": "7298a785d4c7bce862f19071bec97e507f958341174da8ed2d91de752abfe255",
-						"modules/core/src": "5b3eb521b0222b95323e28ee99e1a44558b5c9b35d967ae0f893a1ca01e7809e",
-						"modules/domain-storage/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-						"modules/logic/src": "03d5001e57d9bf24c844b7b9c3859f31ab337b08087534c4f0d19b8654265ec4",
-						"modules/monitor-tui/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-						"modules/shu/src": "8439b4b33d7f18dfa7cb7dad0f0ed1a800a6373fab637a76d940a8b87a38a86a",
-						"modules/shu/waypoints": "69f0feb30ae002dd81fc478234651e9b77819f1b715d29c635a707ac3570870e",
-						"modules/storage-fs/src": "bf012d6744ad1436f96040c11db64632fa852512203afeadb255bc3bd6969301",
-						"modules/storage-mem/src": "6774c86662c4b99e162595b7a9eb987002475f05e2d3da1379b7e22b901751d7",
-						"modules/web-playwright/src": "5bb3507dfbd5e5d71baebfd51189c822e0268088ec0b6d930d430b795f384a3e",
-						"modules/web-playwright/waypoints": "d77f54ce0dacbd5a55afe9a4cbbaec08f3172740201a848f0dcd600674892099",
-						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
-						"VariablesStepper": "06f111ec8d451cc5afcd86c9307bd6205ae814830bc6fb260367e2aab7871cf8",
-						"ResourcesStepper": "e966db1811588996b9e3678c009c3bb444133dd374d5690ad73759aaf67c0b56",
-						"LogicStepper": "41ea97c609bcc9038b31ece23d3627bffc3a9f45ed80244ffc431186f0f5638c",
-						"Haibun": "0117e1a5fe427392045e5ad2dad30a43bdb718bbb237b9e846e0e15f55874442",
-						"WayfareStepper": "21c9353f7b2914d1da823b952f20183daf4f8825e60d87de660886f408d86226",
-						"WebPlaywright": "dcd23b69b38a9992351acf988d5d05c8f7712fd684088c299940cb1f5fabf6eb",
-						"WebServerStepper": "8e58d938e27daf7d34a867a665cc5717aadec1fe56a2a39e10786580505dd966",
-						"ShuStepper": "87983ba112cb8210c18abd8a13ceaa41d15e07108af41b77a8c689f4f2d3f57f",
-						"MonitorStepper": "bcf5c0f8d5d9e603bdce27d39f2cab24f8ba68e8a17f92d8fcc37b64ab6b7af2",
-						"GraphSourceStepper": "2f3f7671f4911c172e511a199a3c5b77fb3359724db194e3f1ce3d084771db7f",
-						"ClientCacheStepper": "b2c55bcdd653c4c2691833113581a23d71f11e893dbf5de7a3e08c4761873004"
-					},
-					"used": {
-						"SavedWaypoint": "",
-						"*": "",
-						"Principal": "",
-						"Scene": "",
-						"Domain": "",
-						"SpecificResource": ""
-					},
-					"generated": [
-						"*",
-						"Body",
-						"Body:body-1796542666990-1.0.-1.344-default-application-json",
-						"Body:body-1796542666990-1.0.-1.344-result-text-plain",
-						"Body:body-1796542666990-1.0.-1.383-default-application-json",
-						"Body:body-1796542666990-1.0.-1.383.1-default-application-json",
-						"Body:body-1796542666990-1.0.-1.383.1.1-default-application-json",
-						"Body:body-1796542666990-1.0.-1.383.1.2-default-application-json",
-						"Body:body-1796542666990-1.0.-1.383.1.3-default-application-json",
-						"Body:body-1796542666990-1.0.-1.401-default-application-json",
-						"Body:body-1796542666990-1.0.-1.401-result-text-plain",
-						"Body:body-1796542666990-1.0.-1.481-default-application-json",
-						"Body:body-1796542666990-1.0.-1.481-result-text-plain",
-						"Body:body-ni:///sha-256;6142yGhnr8bLYCng_JfnQdDIMGbCQHX2N6AY38K4LKU-default-text-markdown",
-						"Body:body-ni:///sha-256;7sWR-iJhxkH18nzLIwJIqWi4T8iXzcr3F4PaB8vqO-c-default-text-markdown",
-						"Body:body-ni:///sha-256;b231B3RrOAkVq5CQzoXhSB_Gny2Iv2a0Nh2uu8vAMaY-default-text-markdown",
-						"Body:body-ni:///sha-256;yE74eYUoGLe9Nzdb-wCCja_Kw4piHpqWbsQzym7CTmA-default-text-markdown",
-						"Note",
-						"Note:ni:///sha-256;6142yGhnr8bLYCng_JfnQdDIMGbCQHX2N6AY38K4LKU",
-						"Note:ni:///sha-256;7sWR-iJhxkH18nzLIwJIqWi4T8iXzcr3F4PaB8vqO-c",
-						"Note:ni:///sha-256;b231B3RrOAkVq5CQzoXhSB_Gny2Iv2a0Nh2uu8vAMaY",
-						"Note:ni:///sha-256;yE74eYUoGLe9Nzdb-wCCja_Kw4piHpqWbsQzym7CTmA"
-					],
-					"recorded": false
-				},
-				"/features/z-post.feature.ts": {
-					"text": "Verify Shu Standalone Output Doesn't Hold Secrets",
-					"status": "passed",
-					"tookMs": 200,
-					"digest": {
-						"source": "ae03014a6b27f5fef1fbf692e40377ac2806a95b"
-					},
-					"steps": 8,
-					"sources": {
-						"e2e-tests/shu-self-test": "7298a785d4c7bce862f19071bec97e507f958341174da8ed2d91de752abfe255",
-						"modules/core/src": "5b3eb521b0222b95323e28ee99e1a44558b5c9b35d967ae0f893a1ca01e7809e",
-						"modules/domain-storage/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-						"modules/logic/src": "03d5001e57d9bf24c844b7b9c3859f31ab337b08087534c4f0d19b8654265ec4",
-						"modules/monitor-tui/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-						"modules/shu/src": "8439b4b33d7f18dfa7cb7dad0f0ed1a800a6373fab637a76d940a8b87a38a86a",
-						"modules/shu/waypoints": "69f0feb30ae002dd81fc478234651e9b77819f1b715d29c635a707ac3570870e",
-						"modules/storage-fs/src": "bf012d6744ad1436f96040c11db64632fa852512203afeadb255bc3bd6969301",
-						"modules/storage-mem/src": "6774c86662c4b99e162595b7a9eb987002475f05e2d3da1379b7e22b901751d7",
-						"modules/web-playwright/src": "5bb3507dfbd5e5d71baebfd51189c822e0268088ec0b6d930d430b795f384a3e",
-						"modules/web-playwright/waypoints": "d77f54ce0dacbd5a55afe9a4cbbaec08f3172740201a848f0dcd600674892099",
-						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
-						"VariablesStepper": "06f111ec8d451cc5afcd86c9307bd6205ae814830bc6fb260367e2aab7871cf8",
-						"LogicStepper": "41ea97c609bcc9038b31ece23d3627bffc3a9f45ed80244ffc431186f0f5638c",
-						"Haibun": "0117e1a5fe427392045e5ad2dad30a43bdb718bbb237b9e846e0e15f55874442",
-						"StorageFS": "75b9800ff4ffb2cb2082fb18ed416b8bf8ddd1c9c6ead3f4e88a1ba184dd10ac"
-					},
-					"used": {},
-					"generated": [
-						"*",
-						"Body",
-						"Note"
-					],
-					"recorded": true
-				}
-			}
-		},
-		"93c08e452114d308": {
-			"filter": "",
-			"actuality": {
-				"text": "e2e-tests/shu-self-test, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/shu/waypoints",
-				"status": "passed",
-				"tookMs": 75600,
+				"tookMs": 61800,
 				"digest": {
-					"sources": "3533276f0686a74206fd16f68e3b08029d84aad9af7548b2da45ec0915b7e0a7"
+					"sources": "7cc30c0d59c940ef53dc58f57a730588a8711a9049ce832534f5becf592984c6"
 				}
 			},
 			"features": {
 				"/features/shu-self-test.feature.ts": {
 					"text": "Shu SPA Self-Test",
 					"status": "passed",
-					"tookMs": 74400,
+					"tookMs": 60200,
 					"digest": {
 						"source": "df6211d4d9491a2781bae04075d5868d8ebaf1f8"
 					},
 					"steps": 649,
+					"cause": {
+						"kind": "requested"
+					},
 					"sources": {
-						"e2e-tests/shu-self-test": "7e1565974707a88d7df262d068ca3812ba5579b22b067e830ad7fed686be0be1",
+						"e2e-tests/shu-self-test": "0c64585846372927990659c55f580b22055661dd76d2def51b410efaf41dd1f3",
 						"modules/core/src": "a903d9b8e87ff9b445bf1c9c45cdb6ddd1dfa439aa88bfb61bef21f1976cbd55",
 						"modules/domain-storage/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
@@ -145,17 +38,17 @@
 						"modules/web-playwright/src": "5bb3507dfbd5e5d71baebfd51189c822e0268088ec0b6d930d430b795f384a3e",
 						"modules/web-playwright/waypoints": "d77f54ce0dacbd5a55afe9a4cbbaec08f3172740201a848f0dcd600674892099",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
-						"VariablesStepper": "36532fe60374e7d243297888abb61faf2ae571906afc749a6b4718aac5104388",
-						"ResourcesStepper": "5b0f6f89476f630514da9bf9d2442551b900b4c9761f6f99aa1142558179f229",
-						"LogicStepper": "f4e2b4d0bf3f5d09684fab0226da896795e3a166fc7d3a36dbd9014a0e39456a",
-						"Haibun": "7921e864077e24e80aa9cbe6df0d0a8c38754995882b89ca9c4fca0f091ef4ba",
-						"WayfareStepper": "6c0b86fb4e6fff06dcff0818f358b3226f1408163f2358bd48d3b3849f5a94a4",
-						"WebPlaywright": "6d6b7b2520c1d19b157923f878916c7c4aa4631eb6ef3860ab3e69bcf592a7fc",
-						"WebServerStepper": "e70d1cf8658b5b4f7606ba29c1a14af3c58805f2d40b87552bf8ca1af8fd17af",
-						"ShuStepper": "e96981c9e17bd772792c3051ae4a508735f76794dfe67449320eea5500857507",
-						"MonitorStepper": "e31306b7c0f7197d76f708e5bf8fc66ec1831905af36554f912a0d3e72021e5b",
-						"GraphSourceStepper": "da0a22a5dbcae0aaf6a60308634ce7f1913646ac234c884aeaeacc65226a3612",
-						"ClientCacheStepper": "2dc24f03d0ca756f31273c8962ecce274643a4a9bd178015669d7ddf7c947d50"
+						"VariablesStepper": "24037ea027611cb97ab93a6cfd9fddf70e46d65aee2343daee7653ffd2ae9fb8",
+						"ResourcesStepper": "466d8ca14b05b3b496a8f9089dd5ed158846586f44451a51c361a4c392240b4a",
+						"LogicStepper": "cab7d02738a43993fb3928ef018f26bfc65203151d09f7734785f0ad7ff442e3",
+						"Haibun": "b83dfe768e4834b59a4a5b4ccad67b7fca50f8ffe94c603f6aa74b779be56e99",
+						"WayfareStepper": "c663ff1d4ef6959e84a472d1117b75a4ba791d8656d64ae2b6b5c1b2a7704e69",
+						"WebPlaywright": "1387fe1a7dc2fd6525fec1decfce0c8de7a1b9aa30f60a8b0b3d58e5bb2c7e7f",
+						"WebServerStepper": "6a3e6221b477325d99edcff7f2f63e2da34610db0baeb6bace7330edf839c2cc",
+						"ShuStepper": "3b2df893b1da015e2f36ecbae0a9461f8cb2c518d0dc18a3672edd329448f03e",
+						"MonitorStepper": "8a3576b87012f59d20743d3411b49ac22925d58d40dbdefa94744a05c34b8faa",
+						"GraphSourceStepper": "575af4f218ec927c6e29280414b648dde62b63c7bce9b40fbfcecf0e3f926709",
+						"ClientCacheStepper": "f5f53bda2a8730f52c06bd4636e7f2d738de0ad4e13395960c7ea1867401810d"
 					},
 					"used": {
 						"FeatureWaypoints": "",
@@ -173,32 +66,32 @@
 					"generated": [
 						"*",
 						"Body",
-						"Body:body-1796670670037-1.0.-1.1181-default-application-json",
-						"Body:body-1796670670037-1.0.-1.1181-result-text-plain",
-						"Body:body-1796670670037-1.0.-1.1181.1-default-application-json",
-						"Body:body-1796670670037-1.0.-1.637-default-application-json",
-						"Body:body-1796670670037-1.0.-1.637-result-text-plain",
-						"Body:body-1796670670037-1.0.-1.637.1-default-application-json",
-						"Body:body-1796670670037-1.0.-1.763-default-application-json",
-						"Body:body-1796670670037-1.0.-1.763.1-default-application-json",
-						"Body:body-1796670670037-1.0.-1.763.1.1-default-application-json",
-						"Body:body-1796670670037-1.0.-1.763.1.2-default-application-json",
-						"Body:body-1796670670037-1.0.-1.763.1.3-default-application-json",
-						"Body:body-1796670670037-1.0.-1.869-default-application-json",
-						"Body:body-1796670670037-1.0.-1.869-result-text-plain",
-						"Body:body-1796670670037-1.0.-1.869.1-default-application-json",
-						"Body:body-ni:///sha-256;IZhI9YVTE4xfgO_fJ1s7jWES7OYQYVZDEMRdEvW45b0-default-text-markdown",
-						"Body:body-ni:///sha-256;WRu2ZbeehwJwJhSbjx3AlD6wmVIqyNNguXchm9gNYtY-default-text-markdown",
-						"Body:body-ni:///sha-256;WT7qjLsCeCb0I6_T2GP2XYlUZtMnWHlToLF24NpqQrw-default-text-markdown",
-						"Body:body-ni:///sha-256;W_vKxwPmfhsI0mm06T3uAwGmI8px2Q4AA4cp-e5gTXI-default-text-markdown",
+						"Body:body-1796680901813-1.0.-1.288-default-application-json",
+						"Body:body-1796680901813-1.0.-1.288-result-text-plain",
+						"Body:body-1796680901813-1.0.-1.288.1-default-application-json",
+						"Body:body-1796680901813-1.0.-1.314-default-application-json",
+						"Body:body-1796680901813-1.0.-1.314.1-default-application-json",
+						"Body:body-1796680901813-1.0.-1.314.1.1-default-application-json",
+						"Body:body-1796680901813-1.0.-1.314.1.2-default-application-json",
+						"Body:body-1796680901813-1.0.-1.314.1.3-default-application-json",
+						"Body:body-1796680901813-1.0.-1.327-default-application-json",
+						"Body:body-1796680901813-1.0.-1.327-result-text-plain",
+						"Body:body-1796680901813-1.0.-1.327.1-default-application-json",
+						"Body:body-1796680901813-1.0.-1.386-default-application-json",
+						"Body:body-1796680901813-1.0.-1.386-result-text-plain",
+						"Body:body-1796680901813-1.0.-1.386.1-default-application-json",
+						"Body:body-ni:///sha-256;4VIasJrXZ7xJe2FAd6-rp0qauY1CF5_YubBveQsz-5M-default-text-markdown",
+						"Body:body-ni:///sha-256;K7XD_eFVhrrdqqazzDDsICO7j_bLYwDukPWNDvdg1PM-default-text-markdown",
+						"Body:body-ni:///sha-256;XUibp3E2EIgE4HLjCzR-yXDyolHf1H_Jj9HG_Jr062k-default-text-markdown",
+						"Body:body-ni:///sha-256;d2G5tn7HmiMJ-Utxw_DOd_8tQTiZvEn-l_D1oDoMbf0-default-text-markdown",
 						"FeatureWaypoints",
 						"FeatureWaypoints:/features/shu-self-test.feature.ts",
 						"FeatureWaypoints:/features/z-post.feature.ts",
 						"Note",
-						"Note:ni:///sha-256;IZhI9YVTE4xfgO_fJ1s7jWES7OYQYVZDEMRdEvW45b0",
-						"Note:ni:///sha-256;WRu2ZbeehwJwJhSbjx3AlD6wmVIqyNNguXchm9gNYtY",
-						"Note:ni:///sha-256;WT7qjLsCeCb0I6_T2GP2XYlUZtMnWHlToLF24NpqQrw",
-						"Note:ni:///sha-256;W_vKxwPmfhsI0mm06T3uAwGmI8px2Q4AA4cp-e5gTXI",
+						"Note:ni:///sha-256;4VIasJrXZ7xJe2FAd6-rp0qauY1CF5_YubBveQsz-5M",
+						"Note:ni:///sha-256;K7XD_eFVhrrdqqazzDDsICO7j_bLYwDukPWNDvdg1PM",
+						"Note:ni:///sha-256;XUibp3E2EIgE4HLjCzR-yXDyolHf1H_Jj9HG_Jr062k",
+						"Note:ni:///sha-256;d2G5tn7HmiMJ-Utxw_DOd_8tQTiZvEn-l_D1oDoMbf0",
 						"StandingQuery",
 						"StandingQuery:ni:///sha-256;6nGLA7PAgBx2i0jw7RqrftRG_azr4DSpBw8fJ-NM49M"
 					],
@@ -212,8 +105,11 @@
 						"source": "ae03014a6b27f5fef1fbf692e40377ac2806a95b"
 					},
 					"steps": 8,
+					"cause": {
+						"kind": "requested"
+					},
 					"sources": {
-						"e2e-tests/shu-self-test": "7e1565974707a88d7df262d068ca3812ba5579b22b067e830ad7fed686be0be1",
+						"e2e-tests/shu-self-test": "0c64585846372927990659c55f580b22055661dd76d2def51b410efaf41dd1f3",
 						"modules/core/src": "a903d9b8e87ff9b445bf1c9c45cdb6ddd1dfa439aa88bfb61bef21f1976cbd55",
 						"modules/domain-storage/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
@@ -225,255 +121,10 @@
 						"modules/web-playwright/src": "5bb3507dfbd5e5d71baebfd51189c822e0268088ec0b6d930d430b795f384a3e",
 						"modules/web-playwright/waypoints": "d77f54ce0dacbd5a55afe9a4cbbaec08f3172740201a848f0dcd600674892099",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
-						"VariablesStepper": "36532fe60374e7d243297888abb61faf2ae571906afc749a6b4718aac5104388",
-						"LogicStepper": "f4e2b4d0bf3f5d09684fab0226da896795e3a166fc7d3a36dbd9014a0e39456a",
-						"Haibun": "7921e864077e24e80aa9cbe6df0d0a8c38754995882b89ca9c4fca0f091ef4ba",
-						"StorageFS": "23303c14a65b8c8842e314e0bf1ded686f7e6368f0570ec24a36aa05a5cbe6bf"
-					},
-					"used": {},
-					"generated": [
-						"*",
-						"Body",
-						"FeatureWaypoints",
-						"FeatureWaypoints:/features/shu-self-test.feature.ts",
-						"FeatureWaypoints:/features/z-post.feature.ts",
-						"Note",
-						"StandingQuery"
-					],
-					"recorded": true
-				}
-			}
-		},
-		"c1e43561cc82c6a3": {
-			"filter": "",
-			"actuality": {
-				"text": "e2e-tests/shu-self-test, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/shu/waypoints",
-				"status": "passed",
-				"tookMs": 43000,
-				"digest": {
-					"sources": "334484ef9eaeebe73a577c89a2c091765d2318c024cc1802099d6fbc5019c851"
-				}
-			},
-			"features": {
-				"/features/shu-self-test.feature.ts": {
-					"text": "Shu SPA Self-Test",
-					"status": "passed",
-					"tookMs": 42100,
-					"digest": {
-						"source": "bdd75454f9465812c01cd3844d242babfd97a00f"
-					},
-					"steps": 616,
-					"sources": {
-						"e2e-tests/shu-self-test": "7298a785d4c7bce862f19071bec97e507f958341174da8ed2d91de752abfe255",
-						"modules/core/src": "5b3eb521b0222b95323e28ee99e1a44558b5c9b35d967ae0f893a1ca01e7809e",
-						"modules/domain-storage/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-						"modules/logic/src": "03d5001e57d9bf24c844b7b9c3859f31ab337b08087534c4f0d19b8654265ec4",
-						"modules/monitor-tui/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-						"modules/shu/src": "8439b4b33d7f18dfa7cb7dad0f0ed1a800a6373fab637a76d940a8b87a38a86a",
-						"modules/shu/waypoints": "69f0feb30ae002dd81fc478234651e9b77819f1b715d29c635a707ac3570870e",
-						"modules/storage-fs/src": "bf012d6744ad1436f96040c11db64632fa852512203afeadb255bc3bd6969301",
-						"modules/storage-mem/src": "6774c86662c4b99e162595b7a9eb987002475f05e2d3da1379b7e22b901751d7",
-						"modules/web-playwright/src": "5bb3507dfbd5e5d71baebfd51189c822e0268088ec0b6d930d430b795f384a3e",
-						"modules/web-playwright/waypoints": "d77f54ce0dacbd5a55afe9a4cbbaec08f3172740201a848f0dcd600674892099",
-						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
-						"VariablesStepper": "4f59b122807296c02ddc14f2a22d7df9d1f6abd9127128b43d580018c6b8440a",
-						"ResourcesStepper": "278b26719fd928df40d4c20bacbe1829e1c128cee52439facfc97a195b330025",
-						"LogicStepper": "33c37fb238de2ad80025f6006ac2121aa88b045dec0ad858d61d14c2464b2d85",
-						"Haibun": "db22d29cbf72e9dc7ea8dfe20b1a9b10467e61f7f88aa632138d84414af94f2e",
-						"WayfareStepper": "52e91e7d0b8663a21a4896c5d4012a8c9de4ab1a86e34e571d532f6528921db9",
-						"WebPlaywright": "97b27409b0920936e0e8d7a317cf5b10fd7730c9f501fd5d714ab449db0e3350",
-						"WebServerStepper": "52d3351981d67e7b9ee90b33440369ff962b31d2b8a2e8fdc22c0d79daf40b5d",
-						"ShuStepper": "06d19199c226bd74abf961b290b652a4a621f9c00e0cbe9a5c265b4faf16a733",
-						"MonitorStepper": "d7908a988c0015975c53ac847dad7b34a9caf0de59c4fcd866cec08037684d91",
-						"GraphSourceStepper": "9e57ffeb65333004dd1b3a160cc14a17dc08e3e6579428d9ef9a90bb7a9197db",
-						"ClientCacheStepper": "00386669d89551761e917d49b3679f0374ced48e07d16ade6be2345a508b419a"
-					},
-					"used": {
-						"SavedWaypoint": "",
-						"*": "",
-						"Principal": "",
-						"Scene": "",
-						"Domain": "",
-						"SpecificResource": ""
-					},
-					"generated": [
-						"*",
-						"Body",
-						"Body:body-1796546496816-1.0.-1.458-default-application-json",
-						"Body:body-1796546496816-1.0.-1.458-result-text-plain",
-						"Body:body-1796546496816-1.0.-1.550-default-application-json",
-						"Body:body-1796546496816-1.0.-1.550.1-default-application-json",
-						"Body:body-1796546496816-1.0.-1.550.1.1-default-application-json",
-						"Body:body-1796546496816-1.0.-1.550.1.2-default-application-json",
-						"Body:body-1796546496816-1.0.-1.550.1.3-default-application-json",
-						"Body:body-1796546496816-1.0.-1.602-default-application-json",
-						"Body:body-1796546496816-1.0.-1.602-result-text-plain",
-						"Body:body-1796546496816-1.0.-1.728-default-application-json",
-						"Body:body-1796546496816-1.0.-1.728-result-text-plain",
-						"Body:body-ni:///sha-256;EQyhX_B_sS352dgsg2MG5MT99dXBzYKynpUJdixN8i4-default-text-markdown",
-						"Body:body-ni:///sha-256;G0lSF6d5ULYjhXfCukf7xl3AkkhYgyuoGGvGQqkX9WA-default-text-markdown",
-						"Body:body-ni:///sha-256;WmPs5nA6vaWn85EUjG0HnNzkIegRKrVJhHR1DcY0chY-default-text-markdown",
-						"Body:body-ni:///sha-256;h2d-cvPn2elNNFRjlPPhYTDbLcNkZiCdDIw05p2O6I4-default-text-markdown",
-						"Note",
-						"Note:ni:///sha-256;EQyhX_B_sS352dgsg2MG5MT99dXBzYKynpUJdixN8i4",
-						"Note:ni:///sha-256;G0lSF6d5ULYjhXfCukf7xl3AkkhYgyuoGGvGQqkX9WA",
-						"Note:ni:///sha-256;WmPs5nA6vaWn85EUjG0HnNzkIegRKrVJhHR1DcY0chY",
-						"Note:ni:///sha-256;h2d-cvPn2elNNFRjlPPhYTDbLcNkZiCdDIw05p2O6I4"
-					],
-					"recorded": false
-				},
-				"/features/z-post.feature.ts": {
-					"text": "Verify Shu Standalone Output Doesn't Hold Secrets",
-					"status": "passed",
-					"tookMs": 100,
-					"digest": {
-						"source": "ae03014a6b27f5fef1fbf692e40377ac2806a95b"
-					},
-					"steps": 8,
-					"sources": {
-						"e2e-tests/shu-self-test": "7298a785d4c7bce862f19071bec97e507f958341174da8ed2d91de752abfe255",
-						"modules/core/src": "5b3eb521b0222b95323e28ee99e1a44558b5c9b35d967ae0f893a1ca01e7809e",
-						"modules/domain-storage/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-						"modules/logic/src": "03d5001e57d9bf24c844b7b9c3859f31ab337b08087534c4f0d19b8654265ec4",
-						"modules/monitor-tui/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-						"modules/shu/src": "8439b4b33d7f18dfa7cb7dad0f0ed1a800a6373fab637a76d940a8b87a38a86a",
-						"modules/shu/waypoints": "69f0feb30ae002dd81fc478234651e9b77819f1b715d29c635a707ac3570870e",
-						"modules/storage-fs/src": "bf012d6744ad1436f96040c11db64632fa852512203afeadb255bc3bd6969301",
-						"modules/storage-mem/src": "6774c86662c4b99e162595b7a9eb987002475f05e2d3da1379b7e22b901751d7",
-						"modules/web-playwright/src": "5bb3507dfbd5e5d71baebfd51189c822e0268088ec0b6d930d430b795f384a3e",
-						"modules/web-playwright/waypoints": "d77f54ce0dacbd5a55afe9a4cbbaec08f3172740201a848f0dcd600674892099",
-						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
-						"VariablesStepper": "4f59b122807296c02ddc14f2a22d7df9d1f6abd9127128b43d580018c6b8440a",
-						"LogicStepper": "33c37fb238de2ad80025f6006ac2121aa88b045dec0ad858d61d14c2464b2d85",
-						"Haibun": "db22d29cbf72e9dc7ea8dfe20b1a9b10467e61f7f88aa632138d84414af94f2e",
-						"StorageFS": "65909495b10d11ef7a71231ecd9822d947dd72ae2fe4220553e2e046ef647452"
-					},
-					"used": {},
-					"generated": [
-						"*",
-						"Body",
-						"Note"
-					],
-					"recorded": true
-				}
-			}
-		},
-		"c56fba0bfb5f3996": {
-			"filter": "",
-			"actuality": {
-				"text": "e2e-tests/shu-self-test, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/shu/waypoints",
-				"status": "passed",
-				"tookMs": 38600,
-				"digest": {
-					"sources": "67115426da5d0a862d777ffa9a422427592a2a367869b84f5a912af7a83912d3"
-				}
-			},
-			"features": {
-				"/features/shu-self-test.feature.ts": {
-					"text": "Shu SPA Self-Test",
-					"status": "passed",
-					"tookMs": 37600,
-					"digest": {
-						"source": "df6211d4d9491a2781bae04075d5868d8ebaf1f8"
-					},
-					"steps": 649,
-					"sources": {
-						"e2e-tests/shu-self-test": "7e1565974707a88d7df262d068ca3812ba5579b22b067e830ad7fed686be0be1",
-						"modules/core/src": "6280e73099b983083beee23561f54f79a1e53274abe17b3c80bb982c7d0aef86",
-						"modules/domain-storage/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
-						"modules/monitor-tui/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-						"modules/shu/src": "8439b4b33d7f18dfa7cb7dad0f0ed1a800a6373fab637a76d940a8b87a38a86a",
-						"modules/shu/waypoints": "5d5ead6f7227d8d9aaaeab9648cc2c891364efb58c0c3d46bfaa1f075b548c1f",
-						"modules/storage-fs/src": "bf012d6744ad1436f96040c11db64632fa852512203afeadb255bc3bd6969301",
-						"modules/storage-mem/src": "6774c86662c4b99e162595b7a9eb987002475f05e2d3da1379b7e22b901751d7",
-						"modules/web-playwright/src": "5bb3507dfbd5e5d71baebfd51189c822e0268088ec0b6d930d430b795f384a3e",
-						"modules/web-playwright/waypoints": "d77f54ce0dacbd5a55afe9a4cbbaec08f3172740201a848f0dcd600674892099",
-						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
-						"VariablesStepper": "ecbc1b45efcaadaca4eb23db9f3ff4660d15a1cd01407163f0bf7ab2e9281f3d",
-						"ResourcesStepper": "1bae9047cafafd8309d08530a4d4dea4ec59a5eed49809200ad483277dc917a3",
-						"LogicStepper": "1e6c1d2162f873ccc3402a2c9793ad62c359d1a157967a51b865318e9657db19",
-						"Haibun": "9e0c061e1d4d27a721021b1177468751f5a358e0649585d63acaeaadb16ef474",
-						"WayfareStepper": "2b32174d856786b3cda2ec90e259acf49659cdf180061cc1c380a5601e23f6f7",
-						"WebPlaywright": "a7e2f52c6498b9e627e49fa2deff91e50c7a7f3be7c09b8d6e4bb07f8a03f834",
-						"WebServerStepper": "1a889e59d86e67bf5b4f7ece8c125b0c7acb021c3af5c5cf90157aba057f8ba4",
-						"ShuStepper": "76c24142bb91fbc4ff92fcfc50e51706aaf322f5dd240d871d6950db73652e8e",
-						"MonitorStepper": "2296f131b4cfc02b35c96642d82035d6f2d35a2b1d30b2093a007eb4f8c5dadd",
-						"GraphSourceStepper": "48c30fe9aa508b86993495090de20004829cf377325ef096394a10bcee18edcb",
-						"ClientCacheStepper": "7d5c68cf7fa250dac7e0d76a73858bb6fcc37b709085edfa8cecd0c7109399de"
-					},
-					"used": {
-						"FeatureWaypoints": "",
-						"SavedDeclaration": "",
-						"StandingQuery": "",
-						"Principal": "",
-						"Scene": "",
-						"StandingQuery:ni:///sha-256;6nGLA7PAgBx2i0jw7RqrftRG_azr4DSpBw8fJ-NM49M": "",
-						"Domain": "",
-						"Domain:note": "",
-						"Domain:page-concern": "",
-						"Domain:shu-monitor-column": "",
-						"SpecificResource": ""
-					},
-					"generated": [
-						"*",
-						"Body",
-						"Body:body-1796648682985-1.0.-1.377-default-application-json",
-						"Body:body-1796648682985-1.0.-1.377-result-text-plain",
-						"Body:body-1796648682985-1.0.-1.377.1-default-application-json",
-						"Body:body-1796648682985-1.0.-1.443-default-application-json",
-						"Body:body-1796648682985-1.0.-1.443.1-default-application-json",
-						"Body:body-1796648682985-1.0.-1.443.1.1-default-application-json",
-						"Body:body-1796648682985-1.0.-1.443.1.2-default-application-json",
-						"Body:body-1796648682985-1.0.-1.443.1.3-default-application-json",
-						"Body:body-1796648682985-1.0.-1.489-default-application-json",
-						"Body:body-1796648682985-1.0.-1.489-result-text-plain",
-						"Body:body-1796648682985-1.0.-1.489.1-default-application-json",
-						"Body:body-1796648682985-1.0.-1.628-default-application-json",
-						"Body:body-1796648682985-1.0.-1.628-result-text-plain",
-						"Body:body-1796648682985-1.0.-1.628.1-default-application-json",
-						"Body:body-ni:///sha-256;1YCz3rDaXPcfQS8hfkT2cJEILbCqzwEm9p_3Dp6ez1E-default-text-markdown",
-						"Body:body-ni:///sha-256;bvvHKDjzG38kyqQ8kTMEisW_1itk_K2HawPv1cHFH84-default-text-markdown",
-						"Body:body-ni:///sha-256;kI9-nU1vit5IcDRzWElevSU_gYZkOBrnmDKK_ys0aXk-default-text-markdown",
-						"Body:body-ni:///sha-256;pA7jzcE-WovMMLXJgPvI8nPvIZwtQukNObNLv1SbniM-default-text-markdown",
-						"FeatureWaypoints",
-						"FeatureWaypoints:/features/shu-self-test.feature.ts",
-						"FeatureWaypoints:/features/z-post.feature.ts",
-						"Note",
-						"Note:ni:///sha-256;1YCz3rDaXPcfQS8hfkT2cJEILbCqzwEm9p_3Dp6ez1E",
-						"Note:ni:///sha-256;bvvHKDjzG38kyqQ8kTMEisW_1itk_K2HawPv1cHFH84",
-						"Note:ni:///sha-256;kI9-nU1vit5IcDRzWElevSU_gYZkOBrnmDKK_ys0aXk",
-						"Note:ni:///sha-256;pA7jzcE-WovMMLXJgPvI8nPvIZwtQukNObNLv1SbniM",
-						"StandingQuery",
-						"StandingQuery:ni:///sha-256;6nGLA7PAgBx2i0jw7RqrftRG_azr4DSpBw8fJ-NM49M"
-					],
-					"recorded": false
-				},
-				"/features/z-post.feature.ts": {
-					"text": "Verify Shu Standalone Output Doesn't Hold Secrets",
-					"status": "passed",
-					"tookMs": 100,
-					"digest": {
-						"source": "ae03014a6b27f5fef1fbf692e40377ac2806a95b"
-					},
-					"steps": 8,
-					"sources": {
-						"e2e-tests/shu-self-test": "7e1565974707a88d7df262d068ca3812ba5579b22b067e830ad7fed686be0be1",
-						"modules/core/src": "6280e73099b983083beee23561f54f79a1e53274abe17b3c80bb982c7d0aef86",
-						"modules/domain-storage/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
-						"modules/monitor-tui/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-						"modules/shu/src": "8439b4b33d7f18dfa7cb7dad0f0ed1a800a6373fab637a76d940a8b87a38a86a",
-						"modules/shu/waypoints": "5d5ead6f7227d8d9aaaeab9648cc2c891364efb58c0c3d46bfaa1f075b548c1f",
-						"modules/storage-fs/src": "bf012d6744ad1436f96040c11db64632fa852512203afeadb255bc3bd6969301",
-						"modules/storage-mem/src": "6774c86662c4b99e162595b7a9eb987002475f05e2d3da1379b7e22b901751d7",
-						"modules/web-playwright/src": "5bb3507dfbd5e5d71baebfd51189c822e0268088ec0b6d930d430b795f384a3e",
-						"modules/web-playwright/waypoints": "d77f54ce0dacbd5a55afe9a4cbbaec08f3172740201a848f0dcd600674892099",
-						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
-						"VariablesStepper": "ecbc1b45efcaadaca4eb23db9f3ff4660d15a1cd01407163f0bf7ab2e9281f3d",
-						"LogicStepper": "1e6c1d2162f873ccc3402a2c9793ad62c359d1a157967a51b865318e9657db19",
-						"Haibun": "9e0c061e1d4d27a721021b1177468751f5a358e0649585d63acaeaadb16ef474",
-						"StorageFS": "8e437ddad14e998804319246fe7e99c2904f35c5337f4c89e592ac0fdd4a0d3d"
+						"VariablesStepper": "24037ea027611cb97ab93a6cfd9fddf70e46d65aee2343daee7653ffd2ae9fb8",
+						"LogicStepper": "cab7d02738a43993fb3928ef018f26bfc65203151d09f7734785f0ad7ff442e3",
+						"Haibun": "b83dfe768e4834b59a4a5b4ccad67b7fca50f8ffe94c603f6aa74b779be56e99",
+						"StorageFS": "49ed90267307fc21a223cf9777c649cfc37aed46c1448060da2d4e10f97311ed"
 					},
 					"used": {},
 					"generated": [

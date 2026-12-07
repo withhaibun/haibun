@@ -29,7 +29,7 @@ export function featureReach(feature: TResolvedFeature, rules: readonly TWaypoin
 }
 
 /** Each feature of `records`, the records of the features' waypoints, with its status, read from its level in `world`'s actuality or from
- *  the trace of the last recorded actuality, the waypoints it uses and establishes, and the source link of its file where a package
+ *  the trace of the last recorded actuality, why it ran or didn't, the waypoints it uses and establishes, and the source link of its file where a package
  *  holds it. */
 export function featureEntries(world: TWorld, records: readonly TFeatureWaypointsRecord[]): TFeatureEntry[] {
 	const { runtime } = world;
@@ -40,7 +40,8 @@ export function featureEntries(world: TWorld, records: readonly TFeatureWaypoint
 		const declaration = link({ path: source, lineNumber: 1 });
 		const trace = runtime.featureTraces?.find((one) => one.path === path);
 		const status = level === undefined ? undefined : { status: level.status, ended: isLevelEnd(level.status) };
-		return featureEntry({ path, name }, { uses, establishes }, status, trace, declaration === undefined ? null : declaration);
+		const cause = runtime.featureCauses?.[path];
+		return featureEntry({ path, name }, { uses, establishes }, status, trace, cause === undefined ? null : cause, declaration === undefined ? null : declaration);
 	});
 }
 

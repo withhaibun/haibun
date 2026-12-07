@@ -86,6 +86,12 @@
         "type": "string"
       }
     },
+    "informedBy": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
     "writes": {
       "type": "array",
       "items": {

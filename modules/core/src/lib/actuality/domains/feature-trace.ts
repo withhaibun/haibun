@@ -1,7 +1,9 @@
 /**
- * A feature's trace, which records what it read and wrote when it last ran, what holds now, and why a feature runs again: the terms a
- * plan of the features to run reads (`featuresToRun`), and the evidence an actualities file holds of a config's last actuality.
+ * A feature's trace, which records what it read and wrote when it last ran, what holds now, and why a feature runs again or doesn't: the
+ * terms a plan of the features to run reads (`featuresToRun`), the cause that plan states for each feature, and the evidence an
+ * actualities file holds of a config's last actuality.
  */
+import * as z from "zod";
 
 /** What a feature read and wrote when it last ran: whether it passed, the fingerprint of its source, each source it read with the digest
  *  it read (`prov:used` of the code: the dependency roots every feature reads, each stepper whose steps it ran, and the browser bundles
@@ -25,16 +27,56 @@ export const READ_AS_STARTED = "";
  *  starts. A store that starts empty with each actuality holds none. */
 export type TPresent = { sources: Readonly<Record<string, string>>; fingerprints: Readonly<Record<string, string>>; held: ReadonlySet<string> };
 
-/** Why a feature runs again: it has a trace yet to be recorded, it last failed, its source changed, an input it read changed, a feature
- *  that informed it runs again, or a feature that runs again reads output of it that the store has lost. */
-export const RERUN = { untraced: "untraced", failed: "failed", source: "source", input: "input", informed: "informed", provides: "provides" } as const;
+/** Why a feature runs again: it has a trace yet to be recorded, it last failed, its source changed, a source it read changed, a store key it
+ *  read has a writer that isn't listed, a feature that informed it runs again, or a feature that runs again reads output of it that the
+ *  store has lost. */
+export const RERUN = { untraced: "untraced", failed: "failed", source: "source", input: "input", read: "read", informed: "informed", provides: "provides" } as const;
 
-/** A feature that runs again, why, and what that names: the input that changed, the feature that informed it, or the feature that reads its output. */
-export type TRerun = { path: string; why: (typeof RERUN)[keyof typeof RERUN]; of?: string };
+/** Why a feature ran or didn't: a reason it runs again, `unchanged` where nothing it depends on changed so it didn't run, and `requested`
+ *  where its run wasn't given --once, so nothing was compared. */
+export const CAUSE = { ...RERUN, unchanged: "unchanged", requested: "requested" } as const;
+
+/** The instant (milliseconds since the epoch) of the actuality a decision compared against. */
+const age = z.number();
+/** A digest a source held, or null where it held none: a feature file whose digest was cleared, or a source that no longer exists. */
+const digest = z.string().nullable();
+
+/** Why a feature ran or didn't, by its kind: the address of what changed or of the feature it depends on (`of`), the digest it held in the
+ *  actuality compared against (`was`) and holds now (`now`), and when that actuality was recorded (`age`). A source's address is its key
+ *  in the actualities file, a store key's is the key, and a feature's is its path. */
+export const CauseSchema = z.discriminatedUnion("kind", [
+	z.object({ kind: z.literal(CAUSE.untraced), age }).strict(),
+	z.object({ kind: z.literal(CAUSE.failed), age }).strict(),
+	z.object({ kind: z.literal(CAUSE.source), of: z.string(), was: digest, now: digest, age }).strict(),
+	z.object({ kind: z.literal(CAUSE.input), of: z.string(), was: digest, now: digest, age }).strict(),
+	z.object({ kind: z.literal(CAUSE.read), of: z.string(), age }).strict(),
+	z.object({ kind: z.literal(CAUSE.informed), of: z.string(), age }).strict(),
+	z.object({ kind: z.literal(CAUSE.provides), of: z.string(), age }).strict(),
+	z.object({ kind: z.literal(CAUSE.unchanged), age }).strict(),
+	z.object({ kind: z.literal(CAUSE.requested) }).strict(),
+]);
+export type TCause = z.infer<typeof CauseSchema>;
+/** A cause that makes a feature run again. */
+export type TRerunCause = Exclude<TCause, { kind: typeof CAUSE.unchanged | typeof CAUSE.requested }>;
+
+/** A feature that runs again, and why. */
+export type TRerun = { path: string; cause: TRerunCause };
+
+/** The digest of each directory outside the repository that a config's steppers keep, by its path from the repository's top. */
+export type TExternal = Readonly<Record<string, string>>;
 
 /** A config's last actuality as evidence for a plan: the features it lists, in order, each feature's trace, what holds now, the outcome
- *  that actuality recorded, and whether it left a feature untested. */
-export type TEvidence = { listed: readonly string[]; traces: readonly TFeatureTrace[]; present: TPresent; outcome: string; untested: boolean };
+ *  that actuality recorded, whether it left a feature untested, when it was recorded, and the directories outside the repository that
+ *  it left, against those that hold now. */
+export type TEvidence = {
+	listed: readonly string[];
+	traces: readonly TFeatureTrace[];
+	present: TPresent;
+	outcome: string;
+	untested: boolean;
+	age: number;
+	external: { recorded: TExternal; present: TExternal };
+};
 
 /** The key a feature's read of the whole store states: a read that doesn't name a type, which any write makes stale. */
 export const STORE_WIDE = "*";

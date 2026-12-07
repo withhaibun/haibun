@@ -15,7 +15,7 @@ import { ActionsBarSteps, stepDetails, stepOptions, stepSecondary, UNDERSTANDING
 import type { ShuStepCaller } from "./shu-step-caller.js";
 import { provideLayout } from "../../test/jsdom-layout.js";
 import { aControllerHost } from "./controller-host.test-fake.js";
-import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { CALL_OUTCOME, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { declaringSteps, setupShuTest, stepsChanged, stepsReadAgain, stepsShown, type TShuTestHandle } from "../../test/setup.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
@@ -174,15 +174,19 @@ describe("a statement typed in step mode", () => {
 	const VALIDATE = step(VALIDATE_STEP_METHOD, "validate step {text}", { paramDomains: { text: "text" }, contract: { read: true }, readsAt: "public" });
 	const STATED = "show graph all";
 	const CLAIMED = "show graph claim";
+	const ENSURE = step("WayfareStepper-ensure", "ensure {outcome}", { paramDomains: { outcome: "statement" } });
+	const WAYPOINT_LINE = "show graph is shown";
 	/** What a claim checks, as the instance states it, which the page shows as it is. */
 	const ENTAILMENT = { task: "instance check", functional: "ClassAssertion(E X)", manchester: "Individual: X Types: E", entails: "K ⊨ ClassAssertion(E X)", dl: "K ⊨ X ∈ E" };
 	let t: TShuTestHandle;
 	beforeEach(() => {
 		provideLayout();
-		offered.splice(0, offered.length, SHOW, VALIDATE);
+		offered.splice(0, offered.length, SHOW, VALIDATE, ENSURE);
 		t = setupShuTest({
 			dispatch: (method, params) => {
 				if (method === SHOW_STEP_DEFINITIONS_METHOD) return stepsShown(offered, CHAT_DOMAINS, MODELS_ONLY);
+				if (method === ENSURE.method) return { total: 1, _about: { persistedAs: "File", id: "f1" }, _type: "annotations" };
+				if (method === VALIDATE_STEP_METHOD && params.text === WAYPOINT_LINE) return { valid: true, method: ENSURE.method, values: { outcome: WAYPOINT_LINE }, readings: {} };
 				if (method !== VALIDATE_STEP_METHOD) throw new Error(`unexpected ${method}`);
 				if (params.text === CLAIMED) return { valid: true, method: SHOW.method, values: { name: "claim" }, readings: {}, entailment: ENTAILMENT };
 				return params.text === STATED
@@ -207,6 +211,15 @@ describe("a statement typed in step mode", () => {
 		const caller = itemAt(callers(history), 0) as ShuStepCaller;
 		expect(caller.getAttribute("method")).toBe(SHOW.method);
 		expect(caller.values).toEqual({ name: "all" });
+	});
+
+	it("opens the caller of the method the validation returns where it isn't the step the line names, and the form states its call's outcome", async () => {
+		const { history } = await typed(WAYPOINT_LINE);
+		const caller = itemAt(callers(history), 0) as ShuStepCaller;
+		expect(caller.getAttribute("method")).toBe(ENSURE.method);
+		await caller.callStep(caller.values);
+		await caller.updateComplete;
+		expect(caller.getAttribute(SHU_ATTR.CALL_OUTCOME)).toBe(CALL_OUTCOME.result);
 	});
 
 	it("shows what a typed claim checks under its inputs, as the instance states it", async () => {

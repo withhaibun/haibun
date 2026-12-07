@@ -137,7 +137,11 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			parse: (input: string) => stringOrError(input),
 		},
 		DEVTOOLS: { desc: "show browser devtools (true or false)", parse: (input: string) => boolOrError(input) },
-		[WebPlaywright.PERSISTENT_DIRECTORY]: { desc: "the directory of a launched browser's profile, kept across runs", parse: (input: string) => stringOrError(input) },
+		[WebPlaywright.PERSISTENT_DIRECTORY]: {
+			directory: true,
+			desc: "the directory of a launched browser's profile, kept across runs",
+			parse: (input: string) => stringOrError(input),
+		},
 		ARGS: { desc: "the browser's arguments, separated by semicolons", parse: (input: string) => stringOrError(input) },
 		CAPTURE_VIDEO: { desc: "capture video for every agent", parse: (input: string) => boolOrError(input), dependsOn: [StepperKinds.STORAGE] },
 		TIMEOUT: { desc: "browser timeout for each step, in milliseconds (unset, Playwright's)", parse: (input: string) => intOrError(input) },

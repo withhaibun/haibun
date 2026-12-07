@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { FEATURE_EVIDENCE, LINT_FINDING, type TFeatureEntry } from "../../domains/goal-resolution.js";
 import { LEVEL_STATUS } from "../domains/level-status.js";
+import { CAUSE, type TCause } from "../domains/feature-trace.js";
 import { OPEN_DECLARATION } from "../../transport/domains/rpc-wire.js";
 import type { TDeclaredLine } from "../../domains/source-link.js";
 import type { TStatedRule } from "../../steps/domains/stepper.js";
@@ -17,6 +18,7 @@ const DECLARATION = linkOf({ path: "/features/a.feature.ts", lineNumber: 1 });
 /** The relations the record of a feature's waypoints states: each outcome it uses, and each it establishes. */
 const REACHED = { uses: ["Library", "Proved"], establishes: ["Proved"] };
 const TRACE = { path: "/features/a.feature.ts", passed: false, source: undefined, sources: {}, used: {}, generated: [], recorded: true };
+const CAUSE_SOURCE: TCause = { kind: CAUSE.source, of: "/features/a.feature.ts", was: "a", now: "b", age: 1 };
 const AT = { path: "/features/a.feature.ts", name: "A" };
 
 /** A waypoint's rule with `outcome`, a wayfare where `wayfare` states its lines, stated at line `lineNumber` of `path`, in `scope` where
@@ -34,24 +36,25 @@ const rule = (outcome: string, wayfare: string[], path: string, lineNumber: numb
 
 describe("a feature's entry", () => {
 	it("reads its status from its ended level, else its trace, else states it has no recorded verdict", () => {
-		const ended = featureEntry(AT, REACHED, { status: LEVEL_STATUS.completed, ended: true }, TRACE, DECLARATION);
+		const ended = featureEntry(AT, REACHED, { status: LEVEL_STATUS.completed, ended: true }, TRACE, CAUSE_SOURCE, DECLARATION);
 		expect(ended).toEqual({
 			...AT,
 			uses: REACHED.uses,
 			establishes: REACHED.establishes,
+			cause: CAUSE_SOURCE,
 			declaration: DECLARATION,
 			status: LEVEL_STATUS.completed,
 			evidence: FEATURE_EVIDENCE.actuality,
 		});
-		expect(featureEntry(AT, REACHED, { status: LEVEL_STATUS.running, ended: false }, TRACE, DECLARATION)).toMatchObject({
+		expect(featureEntry(AT, REACHED, { status: LEVEL_STATUS.running, ended: false }, TRACE, CAUSE_SOURCE, DECLARATION)).toMatchObject({
 			status: LEVEL_STATUS.failed,
 			evidence: FEATURE_EVIDENCE.trace,
 		});
-		expect(featureEntry(AT, REACHED, { status: LEVEL_STATUS.running, ended: false }, undefined, null)).toMatchObject({
+		expect(featureEntry(AT, REACHED, { status: LEVEL_STATUS.running, ended: false }, undefined, null, null)).toMatchObject({
 			status: LEVEL_STATUS.running,
 			evidence: FEATURE_EVIDENCE.none,
 		});
-		expect(featureEntry(AT, REACHED, undefined, undefined, null)).toMatchObject({ status: LEVEL_STATUS.pending, evidence: FEATURE_EVIDENCE.none, declaration: null });
+		expect(featureEntry(AT, REACHED, undefined, undefined, null, null)).toMatchObject({ status: LEVEL_STATUS.pending, evidence: FEATURE_EVIDENCE.none, declaration: null });
 	});
 });
 
@@ -61,6 +64,7 @@ describe("the chain lint", () => {
 		name: path,
 		status: evidence === FEATURE_EVIDENCE.none ? LEVEL_STATUS.pending : LEVEL_STATUS.completed,
 		evidence,
+		cause: null,
 		uses,
 		establishes,
 		declaration: linkOf({ path, lineNumber: 1 }),

@@ -16,7 +16,10 @@
  * A feature that runs again reads its generators' output from the store, so a current generator whose output the store has lost runs
  * again to provide it. That feature read what it read before, so its other readers stay current.
  */
-import { READ_AS_STARTED, RERUN, type TFeatureTrace, type TPresent, type TRerun, type TStoreTrace } from "../domains/feature-trace.js";
+import { CAUSE, READ_AS_STARTED, type TFeatureTrace, type TPresent, type TRerun, type TStoreTrace } from "../domains/feature-trace.js";
+
+/** A digest that may be absent, as a cause states it: null where it is. */
+const heldOrNull = (digest: string | undefined): string | null => (digest === undefined ? null : digest);
 
 /** Where either trace leaves open what one feature read of another's output, which may be any of it. */
 const ANY_OUTPUT = "any";
@@ -33,8 +36,9 @@ export function outputRead(generator: TStoreTrace | undefined, reader: TFeatureT
 export const readsOutputOf = (generator: TStoreTrace | undefined, reader: TFeatureTrace | undefined): boolean => outputRead(generator, reader).length > 0;
 
 /** The features of `listed` that run again, a generator before a feature that used its output and otherwise as listed, each with why.
- *  A trace of a feature that isn't listed is left out, so what that feature generated is an input to its readers. */
-export function featuresToRun(listed: readonly string[], traces: readonly TFeatureTrace[], present: TPresent): TRerun[] {
+ *  `age` is the instant the actuality that left `traces` was recorded. A trace of a feature that isn't listed is left out, so what that
+ *  feature generated is an input to its readers. */
+export function featuresToRun(listed: readonly string[], traces: readonly TFeatureTrace[], present: TPresent, age: number): TRerun[] {
 	const traceOf = (path: string) => traces.find((one) => one.path === path && listed.includes(path));
 	const before = (one: string, other: string) => listed.indexOf(one) < listed.indexOf(other);
 	/** The keys of what `generator` wrote that `reader` may have read, or each key where either trace leaves that open and the generator ran
@@ -59,14 +63,15 @@ export function featuresToRun(listed: readonly string[], traces: readonly TFeatu
 	const reruns = new Map<string, TRerun>();
 	for (const path of listed) {
 		const trace = traceOf(path);
-		if (trace === undefined) reruns.set(path, { path, why: RERUN.untraced });
-		else if (!trace.passed) reruns.set(path, { path, why: RERUN.failed });
-		else if (present.sources[path] !== trace.source) reruns.set(path, { path, why: RERUN.source });
+		if (trace === undefined) reruns.set(path, { path, cause: { kind: CAUSE.untraced, age } });
+		else if (!trace.passed) reruns.set(path, { path, cause: { kind: CAUSE.failed, age } });
+		else if (present.sources[path] !== trace.source)
+			reruns.set(path, { path, cause: { kind: CAUSE.source, of: path, was: heldOrNull(trace.source), now: heldOrNull(present.sources[path]), age } });
 		else {
 			const source = Object.entries(trace.sources).find(([key, read]) => present.fingerprints[key] !== read);
 			const unlisted = Object.entries(trace.used).find(([, writer]) => writer !== READ_AS_STARTED && !listed.includes(writer));
-			const changed = source ?? unlisted;
-			if (changed !== undefined) reruns.set(path, { path, why: RERUN.input, of: changed[0] });
+			if (source !== undefined) reruns.set(path, { path, cause: { kind: CAUSE.input, of: source[0], was: source[1], now: heldOrNull(present.fingerprints[source[0]]), age } });
+			else if (unlisted !== undefined) reruns.set(path, { path, cause: { kind: CAUSE.read, of: unlisted[0], age } });
 		}
 	}
 
@@ -79,13 +84,13 @@ export function featuresToRun(listed: readonly string[], traces: readonly TFeatu
 	grow(() =>
 		waiting().flatMap((path): TRerun[] => {
 			const by = listed.find((other) => reruns.has(other) && informs(other, path));
-			return by === undefined ? [] : [{ path, why: RERUN.informed, of: by }];
+			return by === undefined ? [] : [{ path, cause: { kind: CAUSE.informed, of: by, age } }];
 		}),
 	);
 	grow(() =>
 		waiting().flatMap((path): TRerun[] => {
 			const reader = listed.find((other) => reruns.has(other) && informs(path, other) && lostFor(path, other));
-			return reader === undefined ? [] : [{ path, why: RERUN.provides, of: reader }];
+			return reader === undefined ? [] : [{ path, cause: { kind: CAUSE.provides, of: reader, age } }];
 		}),
 	);
 

@@ -63,7 +63,7 @@ import { DEFAULT_HOST_ID } from "@haibun/core/lib/domains/host-id.js";
 import { type TRunOutcome, emptyOutcome, firstFailure, isEvent, readRunOutput } from "./pipelines/run-outcome.js";
 import { launchReadOf, OPTION_ONCE, runCommandOf, type TRunCommand } from "./pipelines/run-command.js";
 import { configFileFrom } from "./pipelines/specl.js";
-import { actualityEnded, transition, type TActuality, type TActualityMove } from "@haibun/core/lib/actuality/machines/actuality.js";
+import { actualityEnded, INITIAL_ACTUALITY, transition, type TActuality, type TActualityMove } from "@haibun/core/lib/actuality/machines/actuality.js";
 import { writeLevelRecord, type TLevelMoved, type TLevelRecords } from "@haibun/core/lib/actuality/pipelines/move-actuality.js";
 import type { TLevelNaming, TStepRecord } from "@haibun/core/lib/actuality/derivations/step-records.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, actualityFeatureOf, formatRecordName } from "@haibun/core/lib/seq-path.js";
@@ -143,18 +143,11 @@ const launchResult = (launched: TLaunched) => (isRefused(launched) ? actionNotOK
  *  the child's actuality, `stated` holds what the actuality's record states of how it started, `subject` is the config the
  *  run's EARL assertions name, `levels` the records of its levels, and `writing` the writes of those records and assertions in
  *  the order of the moves. */
-export type TRun = {
-	child: ChildProcess;
-	tail: RunTail;
-	outcome: TRunOutcome;
-	ended: number | null;
-	waiters: Array<() => void>;
-	naming: TLevelNaming;
-	stated: TStepRecord;
-	subject: TRunSubject;
-	levels: TLevelRecords;
-	writing: Promise<unknown>;
-};
+export type TRun = TRecording & { child: ChildProcess; tail: RunTail; outcome: TRunOutcome; ended: number | null; waiters: Array<() => void> };
+
+/** What a run's records are written from: the names of its levels' records, what its actuality's record states of how it started, the
+ *  config its EARL assertions name, the records of its levels, and the writes of those records and assertions in the order of the moves. */
+type TRecording = { naming: TLevelNaming; stated: TStepRecord; subject: TRunSubject; levels: TLevelRecords; writing: Promise<unknown> };
 
 /** A run this process starts: its name, its child's command line and starting directory, its port and host id, whether it stays up
  *  after its features end, the environment its child receives, whether a recorded outcome against its present dependencies refuses
@@ -570,7 +563,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		// determines as that launcher would whether a run given --once starts, and a run that wouldn't start doesn't fork a process.
 		const command = runCommandOf(args, cwd, supervisorPorts.fs);
 		const config = configFileFrom(command.configBases, supervisorPorts.fs);
-		const refusal = await this.repeatRefusal(run, command, env, config, refusesRepeat);
+		const refusal = await this.repeatRefusal(run, command, env, config, refusesRepeat, naming);
 		if (refusal !== undefined) return refusal;
 		if (port > 0) this.holdSignInAt(port, signInOf(supervisorPorts, command.configBases, cwd, env));
 		// A standing run can outlive its feature, but not this process.
@@ -613,7 +606,14 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	/** Returns why a run of `command` with `env` doesn't start, with the exit status it takes, or undefined where it starts: --once finds
 	 *  each feature current, or, where `refusesRepeat` holds, the features have a recorded outcome against their present dependencies.
 	 *  Where an option or its run policy doesn't read, a supervised run starts, and its child reports why, as it does under its launcher. */
-	private async repeatRefusal(run: string, command: TRunCommand, env: NodeJS.ProcessEnv, config: string, refusesRepeat: boolean): Promise<TStarted | undefined> {
+	private async repeatRefusal(
+		run: string,
+		command: TRunCommand,
+		env: NodeJS.ProcessEnv,
+		config: string,
+		refusesRepeat: boolean,
+		naming: TLevelNaming,
+	): Promise<TStarted | undefined> {
 		let read: Awaited<ReturnType<typeof launchReadOf>>;
 		try {
 			read = await launchReadOf(command, env, supervisorPorts);
@@ -625,6 +625,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		// A test run's dependencies hold as they were, which a note that they changed moves, so the refusal states both and calls that note.
 		const unchanged = { cause: REFUSAL_CAUSE.lifecycle, record: { persistedAs: TEST_RUN, id: run }, state: RUN_DEPENDENCIES.unchanged, requires: [RUN_DEPENDENCIES.changed] };
 		const refusal = { refused: unchanged, remedy: { do: REMEDY.call, step: NOTE_CHANGED_STEP } };
+		if (held !== undefined && verification !== undefined) await this.writeSkipped(config, naming, verification);
 		if (held !== undefined) return { ended: held, why: `${what} holds as it was when it last ran, so it didn't start`, refusal };
 		// The child records each outcome with the conditions it ran under, so a run whose features have one would repeat it.
 		const ran = refusesRepeat ? recordedOutcome(supervisorPorts, verification) : undefined;
@@ -634,6 +635,34 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			why: `${what} ${ran} against its present dependencies. A new run would repeat that outcome. Change a dependency to run it again, or note that the group has changed.`,
 			refusal,
 		};
+	}
+
+	/** Writes the record of a config that --once skipped, as of a run that ended without a feature running: the config as the test subject, a
+	 *  level for the actuality and for each feature its last actuality ran, each ended untested, and the assertion of each feature, whose
+	 *  info is the instant of the actuality the decision compared against. */
+	// X-DECISION: a feature skipped as unchanged ends untested, EARL's outcome of a test that wasn't carried out.
+	private async writeSkipped(config: string, naming: TLevelNaming, verification: NonNullable<Awaited<ReturnType<typeof launchReadOf>>["verification"]>): Promise<void> {
+		const evidence = supervisorPorts.actualities.evidenceAgainst(verification);
+		if (evidence === undefined) throw new Error(`${config} held as it was, and its actualities file holds the actuality it compared against`);
+		const subject = runSubjectOf(config);
+		const recording: TRecording = { naming, stated: {}, subject, levels: new Map(), writing: Promise.resolve() };
+		this.thenWrite(recording, () => writeRunSubject(this.getWorld().shared.getStore(), subject, recordTime(this.getWorld())));
+		const ids = supervisorPorts.actualities.lastResultsAgainst(verification).map(({ path: featurePath }, i) => ({ id: `feature ${i + 1}`, featurePath }));
+		const ended = { status: LEVEL_STATUS.untested };
+		const moves: TActualityMove[] = [
+			{ type: EVENT_TYPE.actuality, stage: "start", id: "actuality", in: verification.bases },
+			...ids.flatMap(({ id, featurePath }): TActualityMove[] => [
+				{ type: EVENT_TYPE.feature, stage: "start", id, featurePath, featureName: featurePath },
+				{ type: EVENT_TYPE.feature, stage: "end", id, ...ended },
+			]),
+			{ type: EVENT_TYPE.actuality, stage: "end", id: "actuality", ...ended },
+		];
+		let actuality = INITIAL_ACTUALITY;
+		for (const move of moves) {
+			actuality = transition(actuality, move);
+			this.writeLevel(recording, { move, after: actuality, timestamp: this.getWorld().clock.now() }, evidence.age);
+		}
+		await recording.writing;
 	}
 
 	/** Reads a chunk of a run's output: it keeps the chunk in its tail, moves its machine, writes the records of the levels
@@ -651,17 +680,17 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	/** Writes the record of the actuality level that a run's move started or ended into this process's store, and, where it
 	 *  ended a feature, the assertion of how the feature ended, after the records of the moves before it. A read of a run awaits
 	 *  the writes, so a write that fails fails the read with its cause. */
-	private writeLevel(held: TRun, moved: TLevelMoved): void {
+	private writeLevel(held: TRecording, moved: TLevelMoved, comparedAgainst?: number): void {
 		const stated = moved.move.type === EVENT_TYPE.actuality ? held.stated : undefined;
 		const store = this.getWorld().shared.getStore();
 		this.thenWrite(held, async () =>
-			writeFeatureAssertion(store, held.subject, moved, await writeLevelRecord(store, held.levels, moved, held.naming, stated), recordTime(this.getWorld())),
+			writeFeatureAssertion(store, held.subject, moved, await writeLevelRecord(store, held.levels, moved, held.naming, stated), recordTime(this.getWorld()), comparedAgainst),
 		);
 	}
 
 	/** Writes after the earlier writes of `held`, as the instance's own act (`runAsInstance`), whatever the caller that started it holds. A read of a run awaits its writes and fails with the first that failed, and the writes
 	 *  after a failed one don't run. The rejection is held as handled until that read, which may come after a later chunk of its output. */
-	private thenWrite(held: TRun, write: () => Promise<unknown>): void {
+	private thenWrite(held: TRecording, write: () => Promise<unknown>): void {
 		held.writing = held.writing.then(() => runAsInstance(write));
 		held.writing.catch(() => undefined);
 	}

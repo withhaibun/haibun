@@ -11,7 +11,7 @@ import { OPEN_DECLARATION, type TOpenDeclaration } from "../../transport/domains
 import type { TStatedRule } from "../../steps/domains/stepper.js";
 import type { TSourceLink } from "../../domains/source-link.js";
 import { LEVEL_STATUS, type TLevelStatus } from "../domains/level-status.js";
-import type { TFeatureTrace } from "../domains/feature-trace.js";
+import type { TCause, TFeatureTrace } from "../domains/feature-trace.js";
 import type { TLinkLine } from "./feature-waypoints.js";
 import type { TFeatureWaypointsRecord } from "../domains/feature-waypoints.js";
 
@@ -28,9 +28,10 @@ export function featureEntry(
 	{ uses, establishes }: Pick<TFeatureWaypointsRecord, "uses" | "establishes">,
 	level: TFeatureLevel | undefined,
 	trace: TFeatureTrace | undefined,
+	cause: TCause | null,
 	declaration: TSourceLink | null,
 ): TFeatureEntry {
-	const reached = { path, name, uses, establishes, declaration };
+	const reached = { path, name, cause, uses, establishes, declaration };
 	if (level?.ended === true) return { ...reached, status: level.status, evidence: FEATURE_EVIDENCE.actuality };
 	if (trace !== undefined) return { ...reached, status: trace.passed ? LEVEL_STATUS.completed : LEVEL_STATUS.failed, evidence: FEATURE_EVIDENCE.trace };
 	return { ...reached, status: level === undefined ? LEVEL_STATUS.pending : level.status, evidence: FEATURE_EVIDENCE.none };

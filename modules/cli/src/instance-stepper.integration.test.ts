@@ -23,8 +23,11 @@ import { execFileSync } from "node:child_process";
 import { gitEnv } from "@haibun/core/lib/adapters/listed-files.js";
 import nodeFS from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { ACTUALITIES_FILE } from "@haibun/core/lib/adapters/dependency-state.js";
 import { getConfigFromBase } from "./pipelines/specl.js";
 import { processBaseEnvToOptionsAndErrors } from "./domains/base-options.js";
+import { CAUSE } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { recordActuality, verificationOf } from "./adapters/actualities.js";
 import { fileSystem } from "./adapters/processes.js";
 import { emptyOutcome } from "./pipelines/run-outcome.js";
@@ -94,6 +97,7 @@ const recordOutcome = (v: Parameters<typeof recordActuality>[0], status: string)
 			["feature", levelRecord("feature", "1-1.0.1.0", status, { path: FEATURE })],
 		]),
 		[],
+		{ [FEATURE]: { kind: CAUSE.requested } },
 		(text) => text,
 	);
 
@@ -306,7 +310,16 @@ describe("whether a run would repeat the outcome of an earlier run", () => {
 		// v() computes the verification that the child would record from the same environment.
 		const { options, moduleOptions } = processBaseEnvToOptionsAndErrors(env, getConfigFromBase([dir], fileSystem));
 		const v = async () =>
-			(await verificationOf({ configPath: config, specl: getConfigFromBase([dir], fileSystem), bases: [dir], cwd: dir, filter: [], options, moduleOptions })) as never;
+			(await verificationOf({
+				configPath: config,
+				specl: getConfigFromBase([dir], fileSystem),
+				bases: [dir],
+				cwd: dir,
+				filter: [],
+				options,
+				moduleOptions,
+				externalDirectories: [],
+			})) as never;
 		recordOutcome(await v(), "failed");
 		expect(await outcomeAt(config, dir, "", env), "a run that failed against this state would fail the same way").toBe("failed");
 		recordOutcome(await v(), "passed");
@@ -322,7 +335,16 @@ describe("whether a run would repeat the outcome of an earlier run", () => {
 		const passed = async () => {
 			const { options, moduleOptions } = processBaseEnvToOptionsAndErrors(env, getConfigFromBase([dir], fileSystem));
 			recordOutcome(
-				(await verificationOf({ configPath: config, specl: getConfigFromBase([dir], fileSystem), bases: [dir], cwd: dir, filter: [], options, moduleOptions })) as never,
+				(await verificationOf({
+					configPath: config,
+					specl: getConfigFromBase([dir], fileSystem),
+					bases: [dir],
+					cwd: dir,
+					filter: [],
+					options,
+					moduleOptions,
+					externalDirectories: [],
+				})) as never,
 				"passed",
 			);
 		};
@@ -391,14 +413,25 @@ describe("a suite's run of a config to its end", () => {
 		expect(env).toMatchObject({ HAIBUN_O_ASTEPPER_SHOWN: "yes", HAIBUN_NDJSON: "true" });
 	});
 
-	it("doesn't fork a config given --once whose features each hold as they were when they passed, and returns 0", async () => {
+	it("doesn't fork a config given --once whose features each hold as they were when they passed, and returns 0, with a record of the skip", async () => {
 		const { dir, config } = aGroup();
 		const command = runCommandOf([config, "--once"], dir, fileSystem);
-		recordOutcome((await launchReadOf(command, {}, supervisorPorts)).verification as never, "passed");
+		const read = await launchReadOf(command, {}, supervisorPorts);
+		recordOutcome(read.verification as never, "passed");
 		const forked = vi.spyOn(supervisorPorts.processes, "forkCli");
 		vi.spyOn(console, "info").mockImplementation(() => undefined);
-		expect(await stepper().runToEnd([config, "--once"], dir, LABEL, {})).toBe(0);
+		const supervisor = stepper();
+		expect(await supervisor.runToEnd([config, "--once"], dir, LABEL, {})).toBe(0);
 		expect(forked).not.toHaveBeenCalled();
+		const store = supervisor.getWorld().shared.getStore();
+		const [subject] = await readUpTo(store, { accessLevel: AccessQuery.all, label: EARL_LABEL.testSubject }, MAX_PAGE_ROWS);
+		expect(subject?.url, "the config is the test subject").toBe(pathToFileURL(config).href);
+		const results = await readUpTo(store, { accessLevel: AccessQuery.all, label: EARL_LABEL.testResult }, MAX_PAGE_ROWS);
+		const age = nodeFS.statSync(path.join(dir, ACTUALITIES_FILE)).mtimeMs;
+		expect(
+			results.map(({ outcome, info }) => [outcome, info]),
+			"each feature is untested, and states the instant of the actuality compared against",
+		).toEqual([[EARL_OUTCOME.untested, new Date(age).toISOString()]]);
 	});
 });
 
@@ -695,7 +728,7 @@ describe("provisioning a peer space", () => {
 		expect(options?.cwd).toBe(dir);
 		expect(options?.env?.TMPDIR, "the child's scratch is its own").toBe(path.join(dir, "tmp"));
 		// The child reads its command line as its launcher does: its owners and origins from its config's environment, and its port.
-		const read = runStartOf(runCommandOf(args ?? [], dir, fileSystem), {}, { fs: fileSystem });
+		const read = await runStartOf(runCommandOf(args ?? [], dir, fileSystem), {}, supervisorPorts);
 		expect(read.env[OWNER_KEYS_ENV]).toBe(`${KEIKO},${TAMPOPO}`);
 		expect(read.stated.moduleOptions).toMatchObject({ [INSTANCE_ORIGINS_ENV]: "http://localhost:8461", [INSTANCE_PORT_ENV]: "8461" });
 		expect((await recorded()).map(({ status, dataDirectory }) => [status, dataDirectory])).toEqual([[SPACE_STATUS.serving, dir]]);

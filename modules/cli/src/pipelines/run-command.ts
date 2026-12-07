@@ -16,6 +16,7 @@ import { OPTION_LIST } from "../domains/suite.js";
 import type { TCliPorts, TConfigFiles } from "../ports.js";
 import { planOf } from "./plan-features.js";
 import { configFileFrom, DOTENV, getConfigFromBase, locatedBases, namedConfig, readsDotenv } from "./specl.js";
+import { declaredDirectories, externalDirectoriesOf } from "../domains/external-directories.js";
 import { dotenvRedactions } from "../derivations/dotenv-redactions.js";
 
 export const OPTION_CONFIG = "--config";
@@ -35,7 +36,7 @@ export const OPTION_STATEMENT = "--statement";
 export const OPTION_ONCE = "--once";
 
 /** The ports a command line is read through: the file system that holds its configs, and the actualities file of its group. */
-type TCommandPorts = Pick<TCliPorts, "fs" | "actualities">;
+type TCommandPorts = Pick<TCliPorts, "fs" | "actualities" | "steppers">;
 
 /** A command line as the cli reads it, with the config it names and the directory where its features run. */
 export type TParsed = ReturnType<typeof processArgs>;
@@ -96,7 +97,7 @@ export function resolveRunPolicy(
  *  config's .env and env where the shell leaves a variable unstated), its options, its run policy, and the input of its verification,
  *  which a run of statements and a rehearsal leave undefined, as `runsRegardless` states. The launcher and the process it starts read it
  *  alike. Throws where an option or its run policy doesn't read. */
-export function runStartOf(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: Pick<TCliPorts, "fs">) {
+export async function runStartOf(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: Pick<TCliPorts, "fs" | "steppers">) {
 	const { parsed, specl, configBases, direct, first, runDir } = r;
 	const bases = direct === undefined ? runBases(first, ports.fs, runDir) : locatedBases(specl.bases === undefined ? DIRECT_BASES : specl.bases, ports.fs, runDir);
 	const filter = direct === undefined || parsed.params[1] !== undefined ? parsed.params[1] : specl.filter?.join(",");
@@ -113,6 +114,7 @@ export function runStartOf(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: Pick
 	const stated = processBaseEnvToOptionsAndErrors(env, specl);
 	const policyConfig = resolveRunPolicy(parsed.policyConfig, stated, specl, ports.fs, runDir);
 	const featureFilter = filter ? filter.split(",") : undefined;
+	const declared = declaredDirectories(await ports.steppers([...specl.steppers, ...parsed.withSteppers]));
 	const verificationInput =
 		parsed.statements.length === 0 && !parsed.dryRun
 			? {
@@ -126,11 +128,12 @@ export function runStartOf(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: Pick
 					moduleOptions: stated.moduleOptions,
 					policy: policyConfig,
 					withSteppers: parsed.withSteppers,
+					externalDirectories: externalDirectoriesOf(stated.moduleOptions, declared),
 				}
 			: undefined;
 	return { bases, featureFilter, env, dotenvRedactions: redactions, stated, policyConfig, verificationInput };
 }
-export type TRunStart = ReturnType<typeof runStartOf>;
+export type TRunStart = Awaited<ReturnType<typeof runStartOf>>;
 export type TVerificationInput = NonNullable<TRunStart["verificationInput"]>;
 export type TVerified = Awaited<ReturnType<TCliPorts["actualities"]["verificationOf"]>>;
 
@@ -151,7 +154,7 @@ export function heldStatus({ evidence, planning }: ReturnType<typeof onceOf>, ba
 /** Returns what a run of `r` reads before its process starts, as its launcher reads it with the environment `shell`: its start, its
  *  verification, and, where --once finds each of its features current, the exit status of its report. Throws where an option or its run policy doesn't read. */
 export async function launchReadOf(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: TCommandPorts) {
-	const start = runStartOf(r, shell, ports);
+	const start = await runStartOf(r, shell, ports);
 	const verification = start.verificationInput === undefined ? undefined : await ports.actualities.verificationOf(start.verificationInput);
 	return { start, verification, held: heldStatus(onceOf(r.parsed, start, verification, ports), start.bases, ports) };
 }

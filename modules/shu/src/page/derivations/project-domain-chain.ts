@@ -23,7 +23,8 @@ import { UNIFICATION_PARAM, SHU_TAG } from "../../domains/elements.js";
 import { hashWithColumns } from "./address.js";
 import { SOURCE_DOMAIN, type TCompositeRanges, type TFeatureEntry, type TForwardAffordance, type TWaypointEntry } from "@haibun/core/lib/domains/goal-resolution.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
-import { WAYPOINT_TERMS } from "@haibun/core/lib/domains/vocabularies.js";
+import { PROV_WAS_INFORMED_BY, WAYPOINT_TERMS } from "@haibun/core/lib/domains/vocabularies.js";
+import { CAUSE } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { EDGE_KIND, NODE_KIND, featureNodeKind, waypointNodeKind, type TGraph, type TGraphEdge, type TGraphNode } from "../domains/graph.js";
 import { producingStepRecord } from "@haibun/core/lib/seq-path.js";
 import { stepLabelOf } from "./steps.js";
@@ -228,6 +229,11 @@ export function projectDomainChain(a: TUnificationSnapshot): TGraph {
 			[EDGE_KIND.establishes, WAYPOINT_TERMS.establishes, f.establishes],
 		] as const;
 		for (const [kind, rel, outcomes] of related) for (const outcome of outcomes.filter((one) => drawn.has(one))) edges.push({ from: id, to: waypointNodeId(outcome), kind, rel });
+		const informing = a.features.find((other) => f.cause !== null && "of" in f.cause && other.path === f.cause.of && other !== f);
+		if (informing === undefined || f.cause === null) continue;
+		// A feature that ran because another ran again is informed by it, and a feature that ran to provide output another reads informs it.
+		const [from, to] = f.cause.kind === CAUSE.provides ? [informing, f] : [f, informing];
+		edges.push({ from: featureNodeId(from.path, from.name), to: featureNodeId(to.path, to.name), kind: EDGE_KIND.informedBy, rel: PROV_WAS_INFORMED_BY });
 	}
 
 	// APG annotation pass, tag every schema edge with the plans that

@@ -37,8 +37,18 @@ export const waypointNodeKind = (verdict: TVerdict): string => `waypoint-${verdi
 export const featureNodeKind = (status: TLevelStatus): string => `feature-${status}`;
 
 /** The built-in kinds that style an edge. A feature's `uses` edge ends at each waypoint it uses (`prov:used`), and its `establishes`
- *  edge at each waypoint it establishes (`hbn:establishes`). */
-export const EDGE_KIND = { default: "default", ready: "ready", blocked: "blocked", context: "context", reply: "reply", uses: "uses", establishes: "establishes" } as const;
+ *  edge at each waypoint it establishes (`hbn:establishes`). A feature's `informedBy` edge ends at the feature whose run it follows
+ *  (`prov:wasInformedBy`), which states why the feature ran. */
+export const EDGE_KIND = {
+	default: "default",
+	ready: "ready",
+	blocked: "blocked",
+	context: "context",
+	reply: "reply",
+	uses: "uses",
+	establishes: "establishes",
+	informedBy: "informedBy",
+} as const;
 
 export type TGraphNode = {
 	/** Unique within the graph. */

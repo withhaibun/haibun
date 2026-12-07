@@ -2,9 +2,10 @@ import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { describe, it, expect } from "vitest";
 import { SOURCE_DOMAIN } from "@haibun/core/lib/domains/goal-resolution.js";
 import { projectDomainChain, waypointNodeId, waypointRelatedNodes, factNodeId, featureNodeId, type TUnificationSnapshot } from "./project-domain-chain.js";
-import { FEATURE_EVIDENCE } from "@haibun/core/lib/domains/goal-resolution.js";
+import { FEATURE_EVIDENCE, type TFeatureEntry } from "@haibun/core/lib/domains/goal-resolution.js";
+import { CAUSE } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js";
-import { WAYPOINT_TERMS } from "@haibun/core/lib/domains/vocabularies.js";
+import { PROV_WAS_INFORMED_BY, WAYPOINT_TERMS } from "@haibun/core/lib/domains/vocabularies.js";
 import { EDGE_KIND, featureNodeKind, waypointNodeKind } from "../domains/graph.js";
 import { graphToQuads } from "./graph-quads.js";
 import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
@@ -207,7 +208,7 @@ describe("projectDomainChain", () => {
 
 	it("draws each feature of the kind its status gives it, with its declaration, and an edge to each drawn waypoint it uses and establishes", () => {
 		const declaration = { package: "@haibun/example", path: "features/a.feature.ts", line: 1, href: "https://example.org/features/a.feature.ts#L1" };
-		const used = { path: "/features/a.feature.ts", name: "A", evidence: FEATURE_EVIDENCE.trace, uses: ["Ready", "Elsewhere"], establishes: ["Made"], declaration };
+		const used = { path: "/features/a.feature.ts", name: "A", evidence: FEATURE_EVIDENCE.trace, cause: null, uses: ["Ready", "Elsewhere"], establishes: ["Made"], declaration };
 		const snap: TUnificationSnapshot = {
 			features: [{ ...used, status: LEVEL_STATUS.completed }],
 			satisfiedDomains: [],
@@ -235,11 +236,35 @@ describe("projectDomainChain", () => {
 		).toEqual([waypointNodeId("Ready")]);
 	});
 
+	it("draws an edge between a feature and the feature whose run explains its own, from the reader to the generator that informed it", () => {
+		const feature = (name: string, cause: TFeatureEntry["cause"]) => ({
+			path: `/features/${name}.feature.ts`,
+			name,
+			evidence: FEATURE_EVIDENCE.trace,
+			cause,
+			status: LEVEL_STATUS.completed,
+			uses: [],
+			establishes: [],
+			declaration: null,
+		});
+		const [index, search, report] = [feature("index", null), feature("search", { kind: CAUSE.informed, of: "/features/index.feature.ts", age: 1 }), feature("report", null)];
+		const provider = { ...report, cause: { kind: CAUSE.provides, of: "/features/search.feature.ts", age: 1 } as const };
+		const edges = (features: TFeatureEntry[]) =>
+			projectDomainChain({ features, satisfiedDomains: [], forward: [], goals: [], waypoints: [] }).edges.filter((e) => e.kind === EDGE_KIND.informedBy);
+		const idOf = ({ path, name }: TFeatureEntry) => featureNodeId(path, name);
+		expect(edges([index, search])).toEqual([{ from: idOf(search), to: idOf(index), kind: EDGE_KIND.informedBy, rel: PROV_WAS_INFORMED_BY }]);
+		expect(edges([search, provider]), "a feature that ran to provide another's input informs it").toEqual([
+			{ from: idOf(search), to: idOf(provider), kind: EDGE_KIND.informedBy, rel: PROV_WAS_INFORMED_BY },
+		]);
+		expect(edges([report]), "a feature whose cause names no feature draws none").toEqual([]);
+	});
+
 	it("lights a selected waypoint with each feature that establishes it and each that uses it, and no other feature", () => {
 		const feature = (name: string, uses: string[], establishes: string[]) => ({
 			path: `/features/${name}.feature.ts`,
 			name,
 			evidence: FEATURE_EVIDENCE.none,
+			cause: null,
 			status: LEVEL_STATUS.pending,
 			uses,
 			establishes,

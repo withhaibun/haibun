@@ -24,7 +24,16 @@ import type { watchEventLoop } from "@haibun/core/lib/adapters/event-loop-watch.
 /** A group's actualities file: an actuality's place in it, the outcome it records, and the records it writes and clears. */
 type TActualities = Pick<
 	typeof actualities,
-	"verificationOf" | "handOver" | "handedOver" | "evidenceAgainst" | "lastResultsAgainst" | "recordActuality" | "forgetOutcome" | "forgetOutcomes"
+	| "verificationOf"
+	| "handOver"
+	| "handedOver"
+	| "evidenceAgainst"
+	| "lastResultsAgainst"
+	| "recordActuality"
+	| "recordExternal"
+	| "externalLeftAgainst"
+	| "forgetOutcome"
+	| "forgetOutcomes"
 >;
 
 /** The processes a supervisor starts: a forked cli that ends with this process, the lines of its output this process prints as they

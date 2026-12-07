@@ -388,8 +388,16 @@ describe("a direct run of a config", () => {
 });
 
 describe("the dependencies a launcher reads for the process it starts", () => {
-	const VERIFIED = { file: "/actualities.json", machine: "m", conditions: "c", filter: "", digest: { ".": "d1" }, bases: ".", sources: {} };
-	const CURRENT: TEvidence = { listed: [], traces: [], present: { sources: {}, fingerprints: {}, held: new Set<string>() }, outcome: RECORDED_STATUS.completed, untested: false };
+	const VERIFIED = { file: "/actualities.json", machine: "m", conditions: "c", filter: "", digest: { ".": "d1" }, bases: ".", sources: {}, external: {}, inputs: [] };
+	const CURRENT: TEvidence = {
+		listed: [],
+		traces: [],
+		present: { sources: {}, fingerprints: {}, held: new Set<string>() },
+		outcome: RECORDED_STATUS.completed,
+		untested: false,
+		age: 0,
+		external: { recorded: {}, present: {} },
+	};
 	const STALE = { ...CURRENT, listed: ["/features/a.feature"] };
 
 	/** Launches a config named directly with `args`, from ports whose actualities read `evidence` and whose dependencies read `digests` in
@@ -456,6 +464,80 @@ describe("the dependencies a launcher reads for the process it starts", () => {
 			process.chdir(previous);
 		}
 		expect(shellEnvironment()[lib.VERIFICATION_HANDOFF]).toBeUndefined();
+	});
+});
+
+describe("a config informed by another, which leaves what it reads in a directory its steppers keep", () => {
+	const PROFILE = "capture/profile";
+	const WRITER_LEFT = { [PROFILE]: "left by the writer" };
+	/** The verification of a config, which reads the profile as `read` states, and the evidence its record holds of its features. */
+	const verification = (configPath: string, read: string) => ({
+		file: `${configPath}.actualities.json`,
+		machine: "m",
+		conditions: "c",
+		filter: "",
+		digest: { ".": "d1" },
+		bases: ".",
+		sources: {},
+		external: { [PROFILE]: read },
+		inputs: [PROFILE],
+	});
+	const STALE: TEvidence = {
+		listed: ["/features/a.feature"],
+		traces: [],
+		present: { sources: {}, fingerprints: {}, held: new Set<string>() },
+		outcome: RECORDED_STATUS.completed,
+		untested: false,
+		age: 0,
+		external: { recorded: {}, present: {} },
+	};
+	const CURRENT = { ...STALE, listed: [] };
+
+	/** Launches the reader, which names the writer, with the profile as `read` states and the writer's record leaving `left`, and returns
+	 *  the directory of each process started, in order. */
+	async function launchReader(read: string, left: Record<string, string>, evidence: TEvidence) {
+		const root = testTempDir("informed-");
+		for (const name of ["writer", "reader"]) mkdirSync(join(root, name));
+		writeFileSync(join(root, "writer", "config.json"), JSON.stringify({ steppers: [], clears: [PROFILE] }));
+		writeFileSync(join(root, "reader", "config.json"), JSON.stringify({ steppers: [], informedBy: ["../writer/config.json"] }));
+		const started: string[] = [];
+		const ports = {
+			...cliPorts(),
+			actualities: {
+				...cliPorts().actualities,
+				verificationOf: (input: { configPath: string }) => Promise.resolve(verification(input.configPath, input.configPath.includes("writer") ? "left by the writer" : read)),
+				evidenceAgainst: () => evidence,
+				externalLeftAgainst: () => left,
+				lastResultsAgainst: () => [],
+				handOver: () => "/scratch/handed.json",
+			},
+			permission: {
+				...cliPorts().permission,
+				held: () => false,
+				run: (_args: readonly string[], _grants: TGrants, cwd: string) => {
+					started.push(path.basename(cwd));
+					return Promise.resolve(0);
+				},
+			},
+		};
+		const status = await lib.runCli([join(root, "reader", "config.json"), "--once"], {}, ports);
+		return { status, started };
+	}
+
+	it("runs the writer first where the reader must run and the profile isn't as the writer left it, and then the reader", async () => {
+		expect(await launchReader("left by the reader", WRITER_LEFT, STALE)).toEqual({ status: 0, started: ["writer", "reader"] });
+	});
+
+	it("runs the reader alone where the profile is as the writer left it", async () => {
+		expect(await launchReader("left by the writer", WRITER_LEFT, STALE)).toEqual({ status: 0, started: ["reader"] });
+	});
+
+	it("runs neither where the reader holds as it was, whatever the writer left", async () => {
+		expect(await launchReader("left by the reader", {}, CURRENT)).toEqual({ status: 0, started: [] });
+	});
+
+	it("runs the writer where its record states no directory, as a writer that never ran", async () => {
+		expect((await launchReader("left by the writer", {}, STALE)).started).toEqual(["writer", "reader"]);
 	});
 });
 

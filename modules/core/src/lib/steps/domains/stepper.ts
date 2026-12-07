@@ -109,6 +109,9 @@ export type TStepperOption = {
 	 *  absent where it doesn't listen on a port of its own then. A suite reads it, so its configs that listen on one port run one after
 	 *  another. */
 	port?: { unset?: number };
+	/** Set where the option names a directory the stepper keeps files in, outside the repository's tracked files, as a browser's profile.
+	 *  A run's record holds the digest of each such directory it left, so a config reads that directory as a source. */
+	directory?: boolean;
 	desc: string;
 	parse: (input: string, existing?: TOptionValue) => { parseError?: string; env?: TEnvVariables; result?: TOptionValue };
 };

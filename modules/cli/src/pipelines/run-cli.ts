@@ -10,7 +10,7 @@ import { HAIBUN_RECORD_NAMESPACE } from "@haibun/core/lib/domains/resources.js";
 import type { TSpecl, TFeaturesBackgrounds } from "@haibun/core/lib/actuality.js";
 import type { TBase, TProtoOptions, TWorld } from "@haibun/core/lib/world.js";
 import { BASE_PREFIX, CHECK_NO, CHECK_YES, INHERITED_OPTIONS, NDJSON, PORT_OFFSET, STAY, Timer, TExecutorResult } from "@haibun/core/lib/domains/protocol.js";
-import { planOf } from "./plan-features.js";
+import { causesOf, planOf } from "./plan-features.js";
 import { staysAfterActuality } from "@haibun/core/lib/actuality/derivations/actuality-end.js";
 import { actualityEnded, actualityMachine } from "@haibun/core/lib/actuality/machines/actuality.js";
 import type { AStepper, IHasOptions } from "@haibun/core/lib/astepper.js";
@@ -54,6 +54,8 @@ import {
 	OPTION_SHOW_STEPPERS,
 	OPTION_STATEMENT,
 	OPTION_WITH_STEPPERS,
+	runCommandOf,
+	runsOnce,
 	runStartOf,
 	type TRunCommand,
 	type TVerificationInput,
@@ -103,12 +105,17 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 			scratch: ports.permission.scratch(shell),
 			declared: createSteppers(await ports.steppers([...specl.steppers, ...parsed.withSteppers])).flatMap((stepper) => stepper.processGrants),
 		});
+		const informed = await informantsRun(command, shell, ports);
+		if (informed !== undefined) return informed;
 		const launch = await launched(command, shell, ports);
 		if ("status" in launch) return launch.status;
 		const status = await ports.permission.run(fromRunDir(args, parsed, direct, runDir), grants, runDir, launch.env);
-		if (launch.verification !== undefined && !(await heldThroughout(launch.verification, launch.verificationInput, ports))) {
-			ports.actualities.forgetOutcome(launch.verification);
-			console.warn(DEPENDENCIES_CHANGED);
+		if (launch.verification !== undefined) {
+			const after = await heldThroughout(launch.verification, launch.verificationInput, ports);
+			if (after === undefined) {
+				ports.actualities.forgetOutcome(launch.verification);
+				console.warn(DEPENDENCIES_CHANGED);
+			} else ports.actualities.recordExternal(after);
 		}
 		return status;
 	}
@@ -176,9 +183,12 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		const featuresBackgrounds = await pr.tryPhase("Collector", () => collect(ports, bases, featureFilter, parsed.statements, policyConfig));
 		// The plan reads the features in the order the collector lists them, since an actuality whose reads are unrecorded relies on that order.
 		const collected = [...new Set(featuresBackgrounds.features.map(({ path: at }) => at))];
-		const planned = evidence === undefined ? undefined : planOf(evidence, collected).map(({ path: at }) => at);
+		const reruns = evidence === undefined ? undefined : planOf(evidence, collected);
+		const planned = reruns === undefined ? undefined : reruns.map(({ path: at }) => at);
 		if (planned !== undefined) world.runtime.featuresToRun = planned;
 		if (evidence !== undefined) world.runtime.featureTraces = evidence.traces;
+		const causes = causesOf(collected, reruns, evidence);
+		world.runtime.featureCauses = causes;
 		const left = planned === undefined ? [] : collected.filter((at) => !planned.includes(at));
 
 		if (parsed.dryRun) return dryRun(featuresBackgrounds, policyConfig, featureFilter);
@@ -200,10 +210,11 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		if (verification && result.featureResults.length === 0) ports.actualities.forgetOutcome(verification);
 		else if (verification) {
 			// A launcher that handed the verification over reads the dependencies again once this process ends, and removes the record where one changed.
-			const held = handoff !== undefined || (verificationInput !== undefined && (await heldThroughout(verification, verificationInput, ports)));
-			if (held) {
+			const after = handoff !== undefined || verificationInput === undefined ? undefined : await heldThroughout(verification, verificationInput, ports);
+			if (handoff !== undefined || after !== undefined) {
 				const redactions = [...new Set([...world.shared.secretTexts(), ...start.dotenvRedactions])];
-				ports.actualities.recordActuality(verification, result, world.runtime.levels, left, (text) => obscuredText(text, redactions));
+				ports.actualities.recordActuality(verification, result, world.runtime.levels, left, causes, (text) => obscuredText(text, redactions));
+				if (after !== undefined) ports.actualities.recordExternal(after);
 			} else world.eventLogger.warn(DEPENDENCIES_CHANGED);
 		}
 
@@ -265,6 +276,33 @@ function clear(clears: readonly string[], fs: TConfigFiles): void {
 	}
 }
 
+/** Runs each config `r` is informed by, in full, where a run of `r` given --once reads a directory its steppers keep outside the repository
+ *  that holds other than the state that config left, so `r` reads what that config leaves. Returns the exit status of the first of them
+ *  that fails, and undefined where none fails or none runs. A run that holds as it was, or that isn't given --once, runs none. */
+async function informantsRun(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: TCliPorts): Promise<number | undefined> {
+	if (r.specl.informedBy === undefined || r.parsed.showHelp || r.parsed.showSteppers || r.parsed.envExample) return undefined;
+	let read: Awaited<ReturnType<typeof launchReadOf>>;
+	try {
+		read = await launchReadOf(r, shell, ports);
+	} catch {
+		return undefined;
+	}
+	const { verification, held, start } = read;
+	if (held !== undefined || verification === undefined || !runsOnce(r.parsed, start.stated.options)) return undefined;
+	for (const informant of r.specl.informedBy) {
+		const at = path.resolve(r.runDir, informant);
+		const informing = runCommandOf([at], r.runDir, ports.fs);
+		const { verificationInput } = await runStartOf(informing, shell, ports);
+		const informingVerification = verificationInput === undefined ? undefined : await ports.actualities.verificationOf(verificationInput);
+		const left = informingVerification === undefined ? undefined : ports.actualities.externalLeftAgainst(informingVerification);
+		if (verification.inputs.every((key) => left?.[key] === verification.external[key])) continue;
+		console.info(`${OPTION_ONCE}: ${informant} didn't leave the directory ${verification.inputs.join(", ")} as ${path.basename(r.runDir)} reads it, so it runs first`);
+		const status = await runCli([at], shell, ports);
+		if (status !== 0) return status;
+	}
+	return undefined;
+}
+
 /** Lists the steppers a config loads, and returns the exit status 0. */
 async function showSteppers(specl: TSpecl, steppers: TCliPorts["steppers"]): Promise<number> {
 	console.info("Steppers:", JSON.stringify(listedSteppers(createSteppers(await steppers(specl.steppers))), null, 2));
@@ -274,14 +312,16 @@ async function showSteppers(specl: TSpecl, steppers: TCliPorts["steppers"]): Pro
 	return 0;
 }
 
-/** Returns whether each dependency of a run holds the digest `before` read, so the outcome it recorded is evidence about them. */
-async function heldThroughout(before: NonNullable<TVerified>, input: TVerificationInput, ports: TCliPorts): Promise<boolean> {
+/** Returns the verification read once a run ended where each dependency of it holds the digest `before` read, so the outcome it recorded is
+ *  evidence about them, and undefined where one changed. A directory the steppers keep outside the repository changes as features run, so
+ *  the verification states it as the actuality left it. */
+async function heldThroughout(before: NonNullable<TVerified>, input: TVerificationInput, ports: TCliPorts): Promise<TVerified> {
 	const after = await ports.actualities.verificationOf(input);
-	return (
+	const held =
 		after !== undefined &&
 		Object.keys(before.digest).length === Object.keys(after.digest).length &&
-		Object.entries(before.digest).every(([key, value]) => after.digest[key] === value)
-	);
+		Object.entries(before.digest).every(([key, value]) => after.digest[key] === value);
+	return held ? after : undefined;
 }
 
 /** The launcher's part of a run under its permissions: it reads the dependencies, which takes git and so a child process, and the

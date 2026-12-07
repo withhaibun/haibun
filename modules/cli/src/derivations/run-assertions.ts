@@ -28,8 +28,9 @@ export const OUTCOME_OF_FEATURE_END = {
 /** The test subject of a config's run: the config, by the URL of its file. */
 export const configSubject = (configUrl: string) => ({ id: configUrl, url: configUrl });
 
-/** A feature a run ended: the record of its level, its path, its name and how it ended. */
-export type TFeatureEnded = { record: string; path: string; name: string; status: TFeatureEnd };
+/** A feature a run ended: the record of its level, its path, its name and how it ended, and, for a feature a run skipped, the instant
+ *  (milliseconds since the epoch) of the actuality its decision compared against. */
+export type TFeatureEnded = { record: string; path: string; name: string; status: TFeatureEnd; comparedAgainst?: number };
 
 /** A waypoint a run reached: the seqPath of the line that applied its rule, its outcome as the line states it, its verdict, why where it
  *  didn't hold, and each line beneath it, its proof and its wayfare, with the verdict it gave as it ran. */
@@ -44,7 +45,12 @@ export const featureAssertions = (subject: ReturnType<typeof configSubject>, fea
 	assertor: ACTUALITY_ASSERTOR,
 	subject,
 	step: feature.record,
-	results: [{ test: { id: `${subject.id}#${feature.path}`, name: feature.name }, result: { outcome: OUTCOME_OF_FEATURE_END[feature.status] } }],
+	results: [
+		{
+			test: { id: `${subject.id}#${feature.path}`, name: feature.name },
+			result: { outcome: OUTCOME_OF_FEATURE_END[feature.status], ...(feature.comparedAgainst === undefined ? {} : { info: new Date(feature.comparedAgainst).toISOString() }) },
+		},
+	],
 });
 
 /** Returns the assertion of the verdict a waypoint's proof gave in a run of the config `subject`, made by the line that applied its rule,

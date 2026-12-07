@@ -14,6 +14,7 @@ import { ACTUALITY_FIELD } from "../actuality/domains/seq-path.js";
 import { declareDomain } from "./declared-at.js";
 import { SourceLinkSchema } from "./source-link.js";
 import { LEVEL_STATUS } from "../actuality/domains/level-status.js";
+import { CauseSchema } from "../actuality/domains/feature-trace.js";
 import { OpenDeclarationSchema } from "../transport/domains/rpc-wire.js";
 import { TaskStatesSchema } from "../records/domains/task-state.js";
 import { IndividualAddressSchema } from "./typed-links.js";
@@ -143,7 +144,8 @@ export type TUnifiedWaypoint = z.infer<typeof UnifiedWaypointSchema>;
  *  it, which `actualities.json` holds; or neither, where the feature has no recorded verdict. */
 export const FEATURE_EVIDENCE = { actuality: "actuality", trace: "trace", none: "none" } as const;
 
-/** A feature of this actuality: its path and its name, its status and where the status is read, the outcome of each waypoint it uses (`prov:used`)
+/** A feature of this actuality: its path and its name, its status and where the status is read, why it ran or didn't (null where the process
+ *  that states its features didn't plan them, as for a feature a caller sends as text), the outcome of each waypoint it uses (`prov:used`)
  *  and of each it establishes (`hbn:establishes`), and the source link of its file, null where a package doesn't hold the file, as for a
  *  feature a caller sends as text. */
 const FeatureEntrySchema = z
@@ -152,6 +154,7 @@ const FeatureEntrySchema = z
 		name: z.string(),
 		status: z.enum(LEVEL_STATUS),
 		evidence: z.enum(FEATURE_EVIDENCE),
+		cause: CauseSchema.nullable(),
 		uses: z.array(z.string()),
 		establishes: z.array(z.string()),
 		declaration: SourceLinkSchema.nullable(),

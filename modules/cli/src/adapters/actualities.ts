@@ -27,8 +27,9 @@ import type { TLevelRecords } from "@haibun/core/lib/actuality/pipelines/move-ac
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { DigestSchema, DigestTextSchema, FEATURE_SOURCE, sha256, type TDigest } from "@haibun/core/lib/domains/digest.js";
 import { CLI_SCHEMAS, SCHEMA_KEY, SCHEMA_PACKAGES, schemaHrefFor } from "@haibun/core/lib/adapters/schema-href.js";
-import type { TEvidence, TFeatureTrace } from "@haibun/core/lib/actuality/domains/feature-trace.js";
+import { CauseSchema, type TCause, type TEvidence, type TExternal, type TFeatureTrace } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { shouldProcess } from "@haibun/core/lib/actuality/adapters/feature-files.js";
+import { externalState } from "./external-state.js";
 
 /** How a group ran, as the file stores it: every feature passed, or one didn't. */
 export type TGroupEnded = typeof RECORDED_STATUS.completed | typeof RECORDED_STATUS.failed;
@@ -37,17 +38,25 @@ export type TGroupEnded = typeof RECORDED_STATUS.completed | typeof RECORDED_STA
  *  second, so two actualities whose durations round to the same tenth write the same line, and its record's digests. The
  *  line of an actuality that didn't reach its features or whose outcome was cleared doesn't hold its digests. */
 const LevelLineSchema = StepLineSchema.omit({ began: true, ended: true }).extend({ tookMs: z.number(), digest: DigestSchema.optional() });
-/** A feature's line, with the number of steps it ran and its trace (L5): each source it read with its digest, each store key it read with
- *  the feature that wrote what it read, each key it wrote, and whether each stepper whose steps acted declares that its effects stay in the store. */
+/** A feature's line, with the number of steps it ran, why it ran (its cause) and its trace (L5): each source it read with its digest, each
+ *  store key it read with the feature that wrote what it read, each key it wrote, and whether each stepper whose steps acted declares that
+ *  its effects stay in the store. */
 const FeatureLineSchema = LevelLineSchema.extend({
 	steps: z.number().int(),
+	cause: CauseSchema,
 	sources: z.record(z.string(), z.string()),
 	used: z.record(z.string(), z.string()),
 	generated: z.array(z.string()),
 	recorded: z.boolean(),
 });
-/** An actuality of a group: its filter, and the lines of its own record and of each feature by its path. */
-const ActualityEntrySchema = z.object({ filter: z.string(), actuality: LevelLineSchema, features: z.record(z.string(), FeatureLineSchema) });
+/** An actuality of a group: its filter, the digest of each directory its steppers keep outside the repository's tracked files as the
+ *  actuality left it (by its path from the repository's top), and the lines of its own record and of each feature by its path. */
+const ActualityEntrySchema = z.object({
+	filter: z.string(),
+	external: z.record(z.string(), z.string()),
+	actuality: LevelLineSchema,
+	features: z.record(z.string(), FeatureLineSchema),
+});
 type TActualityEntry = z.infer<typeof ActualityEntrySchema>;
 /** The actualities of a group by the class of the machine they ran on, then by their conditions. An actuality on other
  *  hardware takes other durations, and a comparison across machines reports a difference a change didn't cause. */
@@ -83,6 +92,8 @@ type TActualityConditions = {
 	moduleOptions: Record<string, unknown>;
 	policy?: TRunPolicyConfig;
 	withSteppers?: readonly string[];
+	/** The directories the config's steppers keep outside the repository's tracked files, by path from the working directory. */
+	externalDirectories: readonly string[];
 };
 
 /** Options that vary per actuality without changing what runs or what it reports. actualityConditions leaves them out of the key.
@@ -99,7 +110,7 @@ const stable = (value: unknown): string =>
  *  working directory. They determine the dependency roots, and the content of the roots determines the state. The
  *  configuration's path is the one the caller states, so a caller states it relative to the repository's top and the
  *  key is the same in every checkout. */
-export function actualityConditions(c: TActualityConditions): string {
+export function actualityConditions(c: Omit<TActualityConditions, "externalDirectories">): string {
 	const options = Object.fromEntries(Object.entries(c.options).filter(([k]) => !PER_ACTUALITY_OPTIONS.has(k)));
 	const keyed = {
 		configPath: c.configPath,
@@ -127,6 +138,9 @@ const VerificationSchema = z.object({
 	digest: DigestSchema,
 	bases: z.string(),
 	sources: z.record(z.string(), z.string()),
+	external: z.record(z.string(), z.string()),
+	/** The keys of the external directories the config doesn't clear, which its features read as an earlier run left them. */
+	inputs: z.array(z.string()),
 });
 type TVerification = z.infer<typeof VerificationSchema>;
 
@@ -157,16 +171,20 @@ export async function verificationOf(c: TActualityConditions): Promise<TVerifica
 	if (top === undefined || sources === undefined || digest === undefined) return undefined;
 	const fromTop = (at: string) => path.join(".", path.relative(top, path.resolve(c.cwd, at)));
 	const conditions = actualityConditions({ ...c, configPath: fromTop(c.configPath) });
+	const directories = c.externalDirectories.map((dir) => ({ key: fromTop(dir), directory: path.resolve(c.cwd, dir) }));
+	const cleared = (c.specl.clears === undefined ? [] : c.specl.clears).map((at) => path.resolve(c.cwd, at));
+	const inputs = directories.filter(({ directory }) => !cleared.includes(directory)).map(({ key }) => key);
+	const external = externalState(directories);
 	const [file, machine, filter, bases] = [path.join(configDir, ACTUALITIES_FILE), machineKey(), c.filter.join(","), c.bases.map(fromTop).join(", ")];
-	return { file, machine, conditions, filter, digest, bases, sources: sources.digests };
+	return { file, machine, conditions, filter, digest, bases, sources: sources.digests, external, inputs };
 }
 
 /** The file as it is read: entries by machine and conditions, each parsed on its own, so an entry written before its lines stated their
  *  traces is read as missing evidence rather than failing the file. */
 const ActualityFileReadSchema = z.object({ [SCHEMA_KEY]: z.string().optional() }).catchall(z.record(z.string(), z.unknown()));
-/** The fields a feature's line states of its trace, which a line written before traces doesn't hold. */
-const TRACE_FIELDS: ReadonlySet<PropertyKey> = new Set(["sources", "used", "generated", "recorded"]);
-/** Whether an entry fails only where its features' lines don't hold their traces' fields, as an entry written before traces. */
+/** The fields an entry and its features' lines state of their traces and causes, which an entry written before them doesn't hold. */
+const TRACE_FIELDS: ReadonlySet<PropertyKey> = new Set(["sources", "used", "generated", "recorded", "cause", "external"]);
+/** Whether an entry fails only where it and its features' lines don't hold those fields, as an entry written before traces. */
 const statesTraceAlone = (error: z.ZodError): boolean =>
 	error.issues.every((issue) => {
 		const field = issue.path[issue.path.length - 1];
@@ -228,6 +246,10 @@ function lastEntry(v: TVerification): (TActualityEntry & { read: TDigest }) | un
 	return entry === undefined || read === undefined ? undefined : { ...entry, read };
 }
 
+/** The digest of each external directory the group's last actuality under these conditions on this machine left, or undefined where the
+ *  file holds no such actuality. */
+export const externalLeftAgainst = (v: TVerification): TExternal | undefined => readActualities(v.file)[v.machine]?.[v.conditions]?.external;
+
 /** Each feature's trace in an actuality's entry: the sources it read, what it read of the store, what it wrote there, and whether those
  *  are whole. A trace that isn't whole may have read what each feature listed before it wrote. */
 const tracesOf = ({ features }: TActualityEntry): TFeatureTrace[] =>
@@ -241,6 +263,10 @@ const tracesOf = ({ features }: TActualityEntry): TFeatureTrace[] =>
 		recorded,
 	}));
 
+/** The entries of `record` under `keys`. */
+const pick = (record: Readonly<Record<string, string>>, keys: readonly string[]): Record<string, string> =>
+	Object.fromEntries(keys.flatMap((key) => (record[key] === undefined ? [] : [[key, record[key]]])));
+
 /** Returns the group's last actuality under these conditions on this machine as evidence for a plan, or undefined where the file doesn't
  *  hold that actuality: the features it ran, then each feature file it didn't that the filter selects; each feature's trace; what holds
  *  now, the store's contents unread; the outcome it recorded; and whether it left a feature untested. A feature whose file is gone stays
@@ -252,7 +278,16 @@ export function evidenceAgainst(v: TVerification): TEvidence | undefined {
 	const filter = v.filter === "" ? undefined : v.filter.split(",");
 	const listed = [...ran, ...Object.keys(v.sources).filter((at) => !ran.includes(at) && shouldProcess(at, EVENT_TYPE.feature, filter))];
 	const untested = Object.values(last.features).some(({ status }) => status === RECORDED_STATUS.untested);
-	return { listed, traces: tracesOf(last), present: { sources: v.sources, fingerprints: v.digest, held: new Set() }, outcome: last.actuality.status, untested };
+	return {
+		listed,
+		traces: tracesOf(last),
+		present: { sources: v.sources, fingerprints: v.digest, held: new Set() },
+		outcome: last.actuality.status,
+		untested,
+		// X-DECISION: the age of an actuality is the time its group's file was last written, which the group's own runs alone write.
+		age: nodeFS.statSync(v.file).mtimeMs,
+		external: { recorded: pick(last.external, v.inputs), present: pick(v.external, v.inputs) },
+	};
 }
 
 /** Returns each feature of that last actuality as the file holds it: its path, its status, its step count and its duration in
@@ -272,10 +307,13 @@ function levelLine(record: Record<string, unknown>, obscure: (text: string) => s
 	return { ...line, ...(error === undefined ? {} : { error }), tookMs: Math.round(tookMs / 100) * 100, digest: DigestTextSchema.optional().parse(record[SEQ_PATH_FIELD.digest]) };
 }
 
+/** Why each feature a run collected ran or didn't, by its path. */
+type TCauses = Readonly<Record<string, TCause>>;
+
 /** Returns an actuality's entry: the lines of its own record and of each feature's record by its path, with the feature's
  *  step count from its result. Its own line states its bases relative to the repository's top in place of the bases its
  *  caller named. */
-function entryOf(v: TVerification, result: TExecutorResult, levels: TLevelRecords, obscure: (text: string) => string): TActualityEntry {
+function entryOf(v: TVerification, result: TExecutorResult, levels: TLevelRecords, causes: TCauses, obscure: (text: string) => string): TActualityEntry {
 	const records = [...levels.values()];
 	const [own, ...others] = records.filter((record) => record[SEQ_PATH_FIELD.actualityLevel] === "actuality");
 	if (own === undefined || others.length > 0) throw new Error(`an actuality records one record of its own, and its levels hold ${others.length + (own ? 1 : 0)}`);
@@ -284,23 +322,46 @@ function entryOf(v: TVerification, result: TExecutorResult, levels: TLevelRecord
 		const ran = result.featureResults.find((feature) => feature.path === record[SEQ_PATH_FIELD.path]);
 		if (ran === undefined) throw new Error(`the feature record ${String(record[SEQ_PATH_FIELD.id])} names ${String(record[SEQ_PATH_FIELD.path])}, which the results don't hold`);
 		if (ran.trace === undefined) throw new Error(`the feature ${ran.path} ran without the digest of its dependencies, so it holds no trace for its actuality to record`);
+		const cause = causes[ran.path];
+		if (cause === undefined) throw new Error(`the feature ${ran.path} ran without a cause, so its actuality records no reason for it; plan each collected feature before it runs`);
 		const line = levelLine(record, obscure);
 		const source = v.sources[ran.path];
-		return [[ran.path, { ...line, digest: source === undefined ? line.digest : { ...line.digest, [FEATURE_SOURCE]: source }, steps: ran.steps.count, ...ran.trace }]];
+		return [[ran.path, { ...line, digest: source === undefined ? line.digest : { ...line.digest, [FEATURE_SOURCE]: source }, steps: ran.steps.count, cause, ...ran.trace }]];
 	});
-	return { filter: v.filter, actuality: { ...levelLine(own, obscure), text: v.bases }, features: Object.fromEntries(features) };
+	return { filter: v.filter, external: v.external, actuality: { ...levelLine(own, obscure), text: v.bases }, features: Object.fromEntries(features) };
 }
 
-/** Writes an actuality under its conditions on this machine, in place of the entry it held. Each feature in `left`, which its plan left
- *  unrun, keeps the line its last actuality wrote, in the order that entry held. `obscure` scrubs error text before writing. */
-export function recordActuality(v: TVerification, result: TExecutorResult, levels: TLevelRecords, left: readonly string[], obscure: (text: string) => string): void {
+/** Writes an actuality under its conditions on this machine, in place of the entry it held. Each feature ran for the cause in `causes`,
+ *  and each feature in `left`, which its plan left unrun, keeps the line its last actuality wrote, in the order that entry held.
+ *  `obscure` scrubs error text before writing. */
+export function recordActuality(
+	v: TVerification,
+	result: TExecutorResult,
+	levels: TLevelRecords,
+	left: readonly string[],
+	causes: TCauses,
+	obscure: (text: string) => string,
+): void {
 	const actualities = readActualities(v.file);
-	const entry = entryOf(v, result, levels, obscure);
+	const entry = entryOf(v, result, levels, causes, obscure);
 	const last = actualities[v.machine]?.[v.conditions]?.features;
 	const features = last === undefined ? entry.features : withLeft(last, entry.features, left);
 	writeActualities(
 		v.file,
 		{ ...actualities, [v.machine]: { ...actualities[v.machine], [v.conditions]: { ...entry, features } } },
+		schemaHrefFor(v.file, SCHEMA_PACKAGES.cli, CLI_SCHEMAS.actualities),
+	);
+}
+
+/** Writes the digest of each directory the steppers keep outside the repository, as `v` reads them once an actuality ended, to the
+ *  entry the actuality recorded under its conditions. The directories change while features run, so an entry states them as the actuality left them. */
+export function recordExternal(v: TVerification): void {
+	const actualities = readActualities(v.file);
+	const entry = actualities[v.machine]?.[v.conditions];
+	if (entry === undefined) return;
+	writeActualities(
+		v.file,
+		{ ...actualities, [v.machine]: { ...actualities[v.machine], [v.conditions]: { ...entry, external: v.external } } },
 		schemaHrefFor(v.file, SCHEMA_PACKAGES.cli, CLI_SCHEMAS.actualities),
 	);
 }
