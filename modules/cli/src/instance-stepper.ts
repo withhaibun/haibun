@@ -234,6 +234,17 @@ function configIn(doing: string, where: string): TBases {
 	return { dir, config, bases: [dir, ...libraries.map((library) => locatedBase(library, namesPackage(library) ? dir : process.cwd()))] };
 }
 
+/** Returns the bases of the space template `template` names: a config file, by its path or its package's export, which a space's config
+ *  extends and which isn't run itself, and its directory, which holds the features each space runs. Throws where it isn't a config file
+ *  that is there. */
+function templateIn(template: string): TBases {
+	const config = locatedBase(template, process.cwd());
+	if (!config.endsWith(JSON_FILE) || !supervisorPorts.fs.existsSync(config))
+		throw new Error(`provision the space: ${config} isn't a config file that is there. Name the template's config file`);
+	const dir = path.dirname(config);
+	return { dir, config, bases: [dir] };
+}
+
 export default class InstanceStepper extends AStepper implements IHasCycles, IHasOptions {
 	/** It starts a child process: each instance it launches, and git, which reads the state of the code it runs. Node gives a child the grants of the process that starts it, and a child can't
 	 *  widen them, so it holds the addons grant an instance's steppers may declare too. */
@@ -366,7 +377,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			gwta: `provision the space {space: ${PEER_SPACE_DOMAIN.request}} from {template: ${DOMAIN_FILE_PATH}}`,
 			capability: SUPERVISOR_CAPABILITIES.launch,
 			description:
-				"Provisions a space for its owners from a template, and starts it: it writes the space's directory under SPACES_DIR by its name, with a config that extends the template's and states the space's owners, origins, port and quorum, and starts an instance there, which writes its data in that directory alone. The products carry the space's instance as `start a haibun instance` returns it, and this process's store holds the space's record, serving. The step refuses where SPACES_DIR isn't stated, the template's config doesn't read or its steppers don't load, the space's quorum is larger than its distinct owners or than one where the template's steppers don't declare QUORUM, or this process holds the space and it isn't stopped. The space stops once it serves no request for IDLE_STOP_SECONDS, and a request to its port starts it again.",
+				"Provisions a space for its owners from a template, a config file that spaces extend and that isn't run itself, such as space.base.json, beside the features each space runs, and starts it: it writes the space's directory under SPACES_DIR by its name, with a config that extends the template's and states the space's owners, origins, port and quorum, and starts an instance there, which writes its data in that directory alone. The products carry the space's instance as `start a haibun instance` returns it, and this process's store holds the space's record, serving. The step refuses where SPACES_DIR isn't stated, the template isn't a config file or doesn't read or its steppers don't load, the space's quorum is larger than its distinct owners or than one where the template's steppers don't declare QUORUM, or this process holds the space and it isn't stopped. The space stops once it serves no request for IDLE_STOP_SECONDS, and a request to its port starts it again.",
 			contract: { products: INSTANCE_DOMAIN.started, changes: [] },
 			action: ({ space, template }) => this.provisioned(space, template),
 		},
@@ -790,7 +801,8 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		child.stdout?.on("data", (data: Buffer) => void readRunOutput(outcome, data.toString()));
 		this.children.push({ child, label: `${dir} host ${hostId}`, launch, space });
 
-		this.holdSignInAt(port, signInOf(supervisorPorts, bases, dir, env));
+		// The child reads the config its command line names, which a space's config names beside its template's directory.
+		this.holdSignInAt(port, signInOf(supervisorPorts, [config], dir, env));
 		const url = localOrigin(port);
 		// Ready means serving: the instance's feature has executed every step that sets it up. Its port responds before then, and
 		// a caller that treated that response as ready would race the steps the feature executes after listening.
@@ -818,7 +830,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			);
 		let bases: TBases;
 		try {
-			bases = configIn("provision the space", template);
+			bases = templateIn(template);
 		} catch (e) {
 			return actionRefused(
 				{ cause: REFUSAL_CAUSE.invalid, field: SPACE_FIELD.template, issue: TEMPLATE_UNREAD },

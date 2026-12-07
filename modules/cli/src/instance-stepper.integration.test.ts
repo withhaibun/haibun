@@ -51,6 +51,7 @@ import { listenOn } from "@haibun/core/lib/adapters/listen.js";
 import { LOOPBACK_INTERFACE } from "@haibun/core/lib/domains/local-origin.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { OWNER_KEYS_ENV, PEER_SPACE_LABEL, QUORUM_ISSUE, SPACE_FIELD, SPACE_STATUS, type TPeerSpaceRequest } from "./domains/peer-space.js";
+import { TEMPLATE_UNREAD } from "./pipelines/peer-spaces.js";
 import { INSTANCE_ORIGINS_ENV, INSTANCE_PORT_ENV } from "./domains/run.js";
 import { grantFlags, grantsOf } from "./domains/permission.js";
 
@@ -658,9 +659,10 @@ describe("provisioning a peer space", () => {
 		let at = Date.parse("2026-12-06T12:00:00Z");
 		world.clock = { ...world.clock, now: () => at };
 		const root = testTempDir("haibun-spaces-");
-		const [spacesDir, template] = [path.join(root, "spaces"), path.join(root, "template")];
-		nodeFS.mkdirSync(template);
-		nodeFS.writeFileSync(path.join(template, "config.json"), JSON.stringify({ steppers: [] }));
+		const [spacesDir, templateDir] = [path.join(root, "spaces"), path.join(root, "template")];
+		const template = path.join(templateDir, "space.base.json");
+		nodeFS.mkdirSync(templateDir);
+		nodeFS.writeFileSync(template, JSON.stringify({ steppers: [] }));
 		world.moduleOptions = {
 			...world.moduleOptions,
 			[getStepperOptionName(supervisor, "SPACES_DIR")]: spacesDir,
@@ -680,16 +682,16 @@ describe("provisioning a peer space", () => {
 		const provision = (request: TPeerSpaceRequest = space) => (supervisor.steps.provisionSpace.action as TProvision)({ space: request, template });
 		const listing = async () => (await (supervisor.steps.showInstances.action as () => Promise<TListing>)()).products.instances;
 		const recorded = async () => readUpTo(world.shared.getStore(), { accessLevel: AccessQuery.all, label: PEER_SPACE_LABEL }, MAX_PAGE_ROWS);
-		return { supervisor, world, spacesDir, template, space, forked, terminated, provision, listing, recorded, pass: (ms: number) => (at += ms) };
+		return { supervisor, world, spacesDir, template, templateDir, space, forked, terminated, provision, listing, recorded, pass: (ms: number) => (at += ms) };
 	};
 
 	it("starts a child in the space's directory, whose config extends the template's and states its owners, origins and port", async () => {
-		const { spacesDir, template, forked, provision, recorded } = supervising(8461);
+		const { spacesDir, templateDir, forked, provision, recorded } = supervising(8461);
 		const started = await provision();
 		expect(started).toMatchObject({ ok: true, products: { url: "http://localhost:8461", site: "did:key:site", hostId: HOST_ID } });
 		const dir = path.join(spacesDir, "dessert-review");
 		const [args, options] = forked.mock.calls[0] ?? [];
-		expect(args).toEqual(["-c", path.join(dir, "config.json"), template]);
+		expect(args).toEqual(["-c", path.join(dir, "config.json"), templateDir]);
 		expect(options?.cwd).toBe(dir);
 		expect(options?.env?.TMPDIR, "the child's scratch is its own").toBe(path.join(dir, "tmp"));
 		// The child reads its command line as its launcher does: its owners and origins from its config's environment, and its port.
@@ -710,12 +712,13 @@ describe("provisioning a peer space", () => {
 		expect(writes(path.join(spacesDir, "another-space")), "a write beside its directory").toThrow(/ERR_ACCESS_DENIED/);
 	});
 
-	it("refuses a space without SPACES_DIR, a template that isn't there, a quorum its template's steppers don't declare, and a space that serves", async () => {
-		const { supervisor, world, space, provision } = supervising(8463);
+	it("refuses a space without SPACES_DIR, a template that isn't a config file that is there, a quorum its template's steppers don't declare, and a space that serves", async () => {
+		const { supervisor, world, space, templateDir, provision } = supervising(8463);
 		expect((await provision({ ...space, quorum: 2 })).refused).toEqual({ cause: REFUSAL_CAUSE.invalid, field: SPACE_FIELD.quorum, issue: QUORUM_ISSUE.undeclared });
-		expect(await (supervisor.steps.provisionSpace.action as TProvision)({ space, template: "/nowhere" })).toMatchObject({
-			refused: { cause: REFUSAL_CAUSE.invalid, field: SPACE_FIELD.template },
-		});
+		for (const named of ["/nowhere.json", templateDir])
+			expect(await (supervisor.steps.provisionSpace.action as TProvision)({ space, template: named }), named).toMatchObject({
+				refused: { cause: REFUSAL_CAUSE.invalid, field: SPACE_FIELD.template, issue: TEMPLATE_UNREAD },
+			});
 		await provision();
 		expect((await provision()).refused).toMatchObject({ cause: REFUSAL_CAUSE.lifecycle, state: SPACE_STATUS.serving, requires: [SPACE_STATUS.stopped] });
 		world.moduleOptions = Object.fromEntries(Object.entries(world.moduleOptions).filter(([name]) => name !== getStepperOptionName(supervisor, "SPACES_DIR")));
