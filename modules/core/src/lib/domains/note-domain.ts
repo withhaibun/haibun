@@ -3,14 +3,14 @@
  * to another record through a discourse rel, each a sub-property of `inReplyTo`.
  */
 import * as z from "zod";
-import { AS_NOTE, OA_ANNOTATION, PROV_ENTITY, STANDING_QUERY_TERMS } from "./vocabularies.js";
+import { AS_NOTE, OA_ANNOTATION, PROV_ENTITY, PROV_USED, STANDING_QUERY_TERMS } from "./vocabularies.js";
 import { StatedStatementSchema } from "../steps/domains/statement-value.js";
 import { MEDIA_TYPE } from "./media-types.js";
 import { declareDomain } from "./declared-at.js";
 import type { TRecordType } from "../steps/domains/quad-types.js";
 import { ACCESS_BROADEST_FIRST } from "./access-levels.js";
 import { PersistedVertexSchema, RESOURCE_LABEL } from "./resource-identity.js";
-import { HAS_BODY_EDGE, NOTE_DOMAIN, NOTE_LABEL, OWNED_BODY, SPECIFIC_RESOURCE_LABEL } from "./record-labels.js";
+import { ASSERTION_SET_LABEL, HAS_BODY_EDGE, NOTE_DOMAIN, NOTE_LABEL, OWNED_BODY, SPECIFIC_RESOURCE_LABEL } from "./record-labels.js";
 import { LinkRelations } from "./link-relations.js";
 import { EDIT_REVISIONS, type THypermediaTopology } from "./domain-topology.js";
 
@@ -73,6 +73,9 @@ export const NoteRecord = { label: NOTE_LABEL, schema: NoteSchema } satisfies TR
 
 /** The field of a Note that holds its text, which its Body holds and which names it. */
 export const NOTE_TEXT_FIELD = "body";
+/** The Note's edges that aren't a link relation's name: the assertion set its verdict was read under. */
+export const NOTE_EDGE = { assuming: "assuming" } as const;
+
 /** The Note's field that names its author (`as:attributedTo`). */
 export const NOTE_AUTHOR_FIELD = "author";
 
@@ -142,6 +145,8 @@ export const NOTE_TOPOLOGY: THypermediaTopology = {
 		// The records a conversation's turn used (prov:used): each record its context carried, which an edit flags the turn stale for.
 		// The store may not hold one, as a remote record a context named isn't written.
 		[LinkRelations.USED.rel]: { rel: LinkRelations.USED.rel, range: RESOURCE_LABEL, reference: true },
+		// The assertion set whose hypothesis the note's verdict was read under (prov:used). A note isn't read more widely than its set.
+		[NOTE_EDGE.assuming]: { rel: LinkRelations.USED.rel, iri: PROV_USED, range: ASSERTION_SET_LABEL, boundsLevel: true },
 		// A linking annotation's cross-reference: the note points at another SpecificResource (a section) in the source.
 		[LinkRelations.LINKS_TO.rel]: { rel: LinkRelations.LINKS_TO.rel, range: SPECIFIC_RESOURCE_LABEL },
 		// A reply reaches the record it replies to: a Note of its thread, or the record that starts the thread. The store may

@@ -9,12 +9,11 @@ import { readAction, type TAction } from "../domains/actions.js";
 import { callerAt, readerAt, readLevel, runInCall, runReadingAsTheInstance } from "../domains/capability-context.js";
 import type { TTaskStatesPorts } from "./pipelines/task-states.js";
 import type { TStalenessPorts } from "./pipelines/staleness.js";
-import type { TStaleRecordsPorts } from "./pipelines/stale-reads.js";
-import type { TRecordReader } from "./pipelines/record-reads.js";
 import { stalenessStoreOf } from "./domains/write-queues.js";
+import type { TRecordStatesPorts } from "../actuality/ports.js";
 
 /** The ports of the read of the staleness of records over `store`, whose types `domains` declare. */
-export const staleRecordsPorts = (store: TRecordReader, domains: TStaleRecordsPorts["domains"]): TStaleRecordsPorts => ({ store, domains, asInstance: runReadingAsTheInstance });
+export const staleRecordsPorts: TRecordStatesPorts = (store, domains) => ({ store, domains, asInstance: runReadingAsTheInstance });
 
 /** The ports of the read of task states over the store of `world`. */
 export const taskStatesPorts = (world: TWorld): TTaskStatesPorts => staleRecordsPorts(world.shared.getStore(), world.domains);

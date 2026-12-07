@@ -7,15 +7,16 @@ import { AccessQuery, type AccessLevel } from "../../domains/access-levels.js";
 import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 import { getPersistedDomains } from "../../domains/domains.js";
 import { topologyEdges, type TEdgeDef } from "../../domains/domain-topology.js";
-import { EARL_ASSERTION_EDGE, EARL_LABEL, EARL_MODE } from "../../domains/earl.js";
+import { EARL_ASSERTION_EDGE, EARL_LABEL, EARL_MODE, type TEarlOutcome } from "../../domains/earl.js";
+import type { TVerdict } from "../../domains/protocol.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { individualRemedy, typeCollectionRemedy } from "../../domains/typed-links.js";
 import { CausedRefusal } from "../../transport/domains/rpc-wire.js";
 import { runReadingAt } from "../../domains/capability-context.js";
-import { holdsOneOf, pageBound, type TGraphQueryFields } from "../../steps/domains/quad-types.js";
+import { holdsOneOf, pageBound, type TGraphQueryFields, type TSearchCondition } from "../../steps/domains/quad-types.js";
 import { ClaimAssertionSchema, type TClaimAssertion, type THeldCorrection } from "../domains/correction.js";
 import { curieOf, referencedNames, type TRecordName } from "../domains/unit.js";
-import { claimTestCaseOf, heldCorrection, recordClaimTestCase, type TClaimDeclaration } from "../derivations/corrections.js";
+import { claimTestCaseOf, heldCorrection, outcomeVerdict, standingAssertions, recordClaimTestCase, type TClaimDeclaration } from "../derivations/corrections.js";
 import { readIdOf } from "../derivations/record-iri.js";
 import type { TPart } from "../derivations/unit-parts.js";
 import type { TPartDeclaration } from "../derivations/edge-declarations.js";
@@ -50,9 +51,18 @@ async function readBounded(store: TRecordReader, query: Omit<TGraphQueryFields, 
 
 /** Reads the assertions of each claim test case `testCases` names that the call in force reads, by the test case's id, each with its
  *  result's outcome and what the result states: one read of the assertions and one of their results. The store declares EARL assertions. */
-export async function claimAssertionsOf(store: TRecordReader, testCases: readonly string[]): Promise<ReadonlyMap<string, TClaimAssertion[]>> {
+export const claimAssertionsOf = (store: TRecordReader, testCases: readonly string[]): Promise<ReadonlyMap<string, TClaimAssertion[]>> => assertionsOfTests(store, testCases, []);
+
+/** Reads the assertions of each test case `testCases` names that also match `conditions`, such as naming one subject, as `claimAssertionsOf`
+ *  reads them. Under `assuming`, the read composes the set's members with the stored assertions. */
+export async function assertionsOfTests(
+	store: TRecordReader,
+	testCases: readonly string[],
+	conditions: readonly TSearchCondition[],
+): Promise<ReadonlyMap<string, TClaimAssertion[]>> {
 	if (testCases.length === 0) return new Map();
-	const assertions = await readBounded(store, { label: EARL_LABEL.assertion, filters: [holdsOneOf(EARL_ASSERTION_EDGE.test, testCases)], accessLevel: AccessQuery.all });
+	const filters = [holdsOneOf(EARL_ASSERTION_EDGE.test, testCases), ...conditions];
+	const assertions = await readBounded(store, { label: EARL_LABEL.assertion, filters, accessLevel: AccessQuery.all });
 	const resultOf = (vertex: Record<string, unknown>) => referencedNames(vertex[EARL_ASSERTION_EDGE.result])[0];
 	const named = [...new Set(assertions.flatMap((vertex) => [resultOf(vertex)].flatMap((result) => (result === undefined ? [] : [result.id]))))];
 	const results = named.length === 0 ? [] : await readBounded(store, { label: EARL_LABEL.testResult, named, accessLevel: AccessQuery.all });
@@ -61,6 +71,7 @@ export async function claimAssertionsOf(store: TRecordReader, testCases: readonl
 	for (const vertex of assertions) {
 		const [test] = referencedNames(vertex[EARL_ASSERTION_EDGE.test]);
 		const [by] = referencedNames(vertex[EARL_ASSERTION_EDGE.assertedBy]);
+		const [assumedIn] = referencedNames(vertex[EARL_ASSERTION_EDGE.assumedIn]);
 		const resultName = resultOf(vertex);
 		const result = resultName === undefined ? undefined : resultsById.get(resultName.id);
 		if (test === undefined || by === undefined || result === undefined) continue;
@@ -72,10 +83,18 @@ export async function claimAssertionsOf(store: TRecordReader, testCases: readonl
 			...(result.info === undefined ? {} : { info: result.info }),
 			generatedAtTime: vertex.generatedAtTime,
 			accessLevel: vertex.accessLevel,
+			...(assumedIn === undefined ? {} : { assumedIn: assumedIn.id }),
 		});
 		read.set(test.id, [...(read.get(test.id) ?? []), assertion]);
 	}
 	return read;
+}
+
+/** Reads whether the assertions of `subject` against `test` the call in force reads state `outcome` (`outcomeVerdict`), with the outcomes
+ *  the standing assertions state. Under `assuming`, the read composes the set's members with the stored assertions. */
+export async function outcomeStated(store: TRecordReader, subject: string, test: string, outcome: TEarlOutcome): Promise<{ verdict: TVerdict; stated: TEarlOutcome[] }> {
+	const assertions = (await assertionsOfTests(store, [test], [holdsOneOf(EARL_ASSERTION_EDGE.subject, [subject])])).get(test) ?? [];
+	return { verdict: outcomeVerdict(assertions, outcome), stated: [...new Set(standingAssertions(assertions).map((assertion) => assertion.outcome))] };
 }
 
 /** The held correction of each record of `records` to the call in force, by `curieOf` of the record: one read of the records of each type

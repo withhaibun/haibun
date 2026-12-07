@@ -33,7 +33,9 @@ import { RestsOnSchema, type TActingFor, type TRestsOn } from "./authority-types
 import { isRefusal } from "./util.js";
 import type { THaibunLogLevel } from "./protocol.js";
 import { stepWrites, type TChange, type TStepWrites } from "../steps/domains/contract.js";
-import { RefusedCall, rpcRefusalSaid, type TRpcRefusal } from "../transport/domains/rpc-wire.js";
+import { CausedRefusal, RefusedCall, REMEDY, rpcRefusalSaid, type TRpcRefusal } from "../transport/domains/rpc-wire.js";
+import { AssumedSetSchema, type TAssumedSet } from "./earl.js";
+import { REFUSAL_CAUSE } from "./refusal-terms.js";
 import { CaveatSchema, refusingCaveat, type TCaveat, type TOpening } from "./caveats.js";
 
 /** The actions a call names: one, several, or undefined where the call doesn't state any. */
@@ -99,6 +101,9 @@ const CallContextSchema = z
 		/** Set within a read from outside, which isn't recorded as actuality's step. Each step it runs beneath it, such as a waypoint's
 		 *  proof the read evaluates, is part of the read, so it isn't recorded or announced either, and its verdict is the same. */
 		unrecorded: z.literal(true).optional(),
+		/** The assertion set whose hypothesis the call's reads of EARL assertions compose (`assuming {set}, {statements}`). A call that
+		 *  states it holds read actions alone, isn't recorded, and the store refuses each write it makes. */
+		assuming: AssumedSetSchema.optional(),
 	})
 	.strict();
 export type TCallContext = z.infer<typeof CallContextSchema>;
@@ -181,6 +186,7 @@ export const CALL_PRIMITIVES = [
 	"runAsOf",
 	"runInTurn",
 	"runAsInstance",
+	"runAssuming",
 ] as const;
 export type TCallPrimitive = (typeof CALL_PRIMITIVES)[number];
 
@@ -309,6 +315,16 @@ export function actingFor(): TActingFor | undefined {
 	const call = inCall();
 	if (actsAsItself(call)) return { root: true };
 	return call?.principal ? { root: false, controller: call.principal } : undefined;
+}
+
+// Operator decision of 2026-12-06: a narrowed feature line is recorded as the instance's, and authority checks, such as recording a
+// delegation, presenting a capability or removing another's record, use `actingFor`, which holds the instance's authority to a call that
+// holds every action.
+/** Returns whom a write of the call is attributed to: `actingFor`, and else the instance for actuality's own call that a statement
+ *  narrowed (`holding only`), which states no principal and isn't outside, since a narrowed call is still the instance's act. */
+export function attributedFor(): TActingFor | undefined {
+	const call = inCall();
+	return actingFor() ?? (call !== undefined && call.outside !== true ? { root: true } : undefined);
 }
 
 /** Runs `within` acting for `principal`, outside actuality's own call, holding what the call holds: a removal the store attributes then
@@ -510,6 +526,48 @@ export function runAttributedTo<T>(agent: string, within: () => T): T {
 /** Runs `within` as of the step of actuality `asOf`, so each read of actuality at a step reads it at that step. */
 export function runAsOf<T>(asOf: readonly number[], within: () => T): T {
 	return runInCall({ ...inCall(), asOf }, within);
+}
+
+/** The field of a call's record that states the hypothesis, and the placeholders of `assuming {set}, {statements}`, which a refusal
+ *  under it names. */
+export const ASSUMING_FIELD = "assuming";
+export const ASSUMING_PLACEHOLDER = { set: "set", statements: "statements" } as const;
+/** Why a call under a hypothesis is refused: an `assuming` inside it, and a write it makes. */
+export const ASSUMING_ISSUE = { nested: "nested", writes: "writes" } as const;
+
+/** The assertion set whose hypothesis the call in progress reads under, or undefined outside `assuming`. */
+export const callAssuming = (): TAssumedSet | undefined => inCall()?.assuming;
+
+/** The refusal of a hypothesis stated inside a call that already states one (Slice 5 decision 3): the inner `assuming` doesn't replace
+ *  the outer, so the statements are read under one set. */
+export const nestedAssumingRefusal = (outer: TAssumedSet): CausedRefusal =>
+	new CausedRefusal(
+		{ cause: REFUSAL_CAUSE.invalid, field: ASSUMING_FIELD, issue: ASSUMING_ISSUE.nested },
+		{ do: REMEDY.edit, field: ASSUMING_FIELD },
+		`the call already reads under the assertion set ${outer.set.id}, and an assuming inside it doesn't replace that hypothesis. State one assuming, whose set holds every member`,
+	);
+
+/** The refusal of a write of `label` `id` the call makes under the hypothesis `assuming`: a hypothesis writes no record, so its remedy
+ *  states the write outside `assuming`. */
+export const assumedWriteRefusal = (assuming: TAssumedSet, label: string, id: string | undefined): CausedRefusal =>
+	new CausedRefusal(
+		{ cause: REFUSAL_CAUSE.invalid, field: ASSUMING_FIELD, issue: ASSUMING_ISSUE.writes },
+		{ do: REMEDY.edit, field: ASSUMING_PLACEHOLDER.statements },
+		`a write of ${label}${id === undefined ? "" : ` "${id}"`} is stated under the assertion set ${assuming.set.id}, and a hypothesis writes no record. State the write outside assuming`,
+	);
+
+// X-DECISION: a call under a hypothesis isn't recorded and writes nothing, so the hypothesis leaves no record but the Note that cites it.
+/**
+ * Runs `within` under the hypothesis `assuming`, as a caller that holds the actions `held` alone: the read actions and the actions of the
+ * combinators and the waypoints its statements read through. Each read of EARL assertions the call makes composes the set, the call
+ * keeps the caller's principal and audience at the caller's ceiling, its steps aren't recorded, and the store refuses each write it makes.
+ * Refuses a call that already states a hypothesis (`nestedAssumingRefusal`).
+ */
+export function runAssuming<T>(assuming: TAssumedSet, held: readonly string[], within: () => T): T {
+	const call = inCall();
+	if (call?.assuming !== undefined) throw nestedAssumingRefusal(call.assuming);
+	const actions = [...held];
+	return runInCall({ ...call, capabilityAction: actions, held: actions, readScope: heldScope(call?.readScope, actions), assuming, unrecorded: true }, within);
 }
 
 /** Runs `within` in the model's turn `ask`, so each step it calls records the exchange that holds it. */

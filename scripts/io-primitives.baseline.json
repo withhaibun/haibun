@@ -21,6 +21,9 @@
 	"modules/core/src/lib/adapters/listed-files.ts": {
 		"uses node:child_process": 1
 	},
+	"modules/core/src/lib/adapters/listen.ts": {
+		"uses node:http": 1
+	},
 	"modules/core/src/lib/transport/adapters/endpoint-fetch.ts": {
 		"uses fetch": 1
 	},

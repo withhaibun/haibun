@@ -35,6 +35,8 @@ import { actualityFeatureOf, formatRecordName } from "../domains/seq-path.js";
 import { type IQuadLayer, IQuadStore } from "../../steps/ports.js";
 import { listOrder, PAGE_ROWS, pageBound, quadObservation, SHARED_GRAPH } from "../../steps/domains/quad-types.js";
 import { recordOfCurie, referenceTo } from "../../records/domains/unit.js";
+import { READ_STATES, isReadState } from "../../records/domains/individual-with-edges.js";
+import { withReadStates } from "../../records/pipelines/read-states.js";
 import { actingPrincipal } from "../../pipelines/principal.js";
 import { listed, listQueries, queriedFields, type TListItem, type TListQuery, type TListStage } from "../../domains/lists.js";
 import type { TFeatureEffects } from "../domains/feature-trace.js";
@@ -494,10 +496,16 @@ export class FeatureVariables {
 				: { value: await readSourceProperty(this.world, named.id.replace(/^"(.*)"$/s, "$1"), property, segments.slice(1)), found: true };
 		}
 		const { properties, edges } = persisted.topology;
-		const declared = [...Object.keys(properties), ...Object.keys(edges === undefined ? {} : edges)];
+		const declared = [...Object.keys(properties), ...Object.keys(edges === undefined ? {} : edges), ...READ_STATES];
 		if (!declared.includes(field)) throw new Error(`Domain '${named.label}' doesn't declare property '${field}'. Declared properties: ${declared.join(", ")}`);
-		const record = await this.store.readRecord({ label: named.label, schema: persisted.schema }, named.id.replace(/^"(.*)"$/s, "$1"), AccessQuery.all);
-		return record === undefined ? { value: undefined, found: false } : navigateValue(record, segments);
+		const id = named.id.replace(/^"(.*)"$/s, "$1");
+		const record = await this.store.readRecord({ label: named.label, schema: persisted.schema }, id, AccessQuery.all);
+		if (record === undefined || record === null) return { value: undefined, found: false };
+		// A record's staleness and held correction are read states, which a read states beside its fields, to the call in force.
+		return navigateValue(
+			isReadState(field) ? await withReadStates(this.world.recordStatesPorts(this.store, this.world.domains), { label: named.label, id }, record) : record,
+			segments,
+		);
 	}
 
 	/**

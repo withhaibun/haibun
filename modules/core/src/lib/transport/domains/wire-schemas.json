@@ -4631,6 +4631,10 @@
 													"public",
 													"opened"
 												]
+											},
+											"assumedIn": {
+												"type": "string",
+												"minLength": 1
 											}
 										},
 										"required": [

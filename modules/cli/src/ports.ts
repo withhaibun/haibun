@@ -9,8 +9,8 @@ import type { TGrants } from "./domains/permission.js";
 import type { ChildProcess } from "node:child_process";
 import type nodeFS from "node:fs";
 import type { getSteppers, TFileSystem } from "@haibun/core/lib/adapters/workspace-lib.js";
-import type { TClock, TFeatureSource } from "@haibun/core/lib/actuality/ports.js";
-import type { TStepperEntry } from "@haibun/core/lib/actuality/domains/actuality.js";
+import type { TClock, TFeatureSource, TRecordStatesPorts } from "@haibun/core/lib/actuality/ports.js";
+import type { TSpecl, TStepperEntry } from "@haibun/core/lib/actuality/domains/actuality.js";
 import type { IPrompter } from "@haibun/core/lib/prompts/ports.js";
 import type { IQuadLayer, TEventSink } from "@haibun/core/lib/steps/ports.js";
 import type { TRequestSigner } from "@haibun/core/lib/domains/authority-types.js";
@@ -48,6 +48,8 @@ export type TCliPorts = {
 	actualities: TActualities;
 	clock: TClock;
 	resolveOrigin: TResolveOrigin;
+	/** The ports of the read of a record's staleness and held correction to the call in force, which the records' composition root builds. */
+	recordStatesPorts: TRecordStatesPorts;
 	prompter: IPrompter;
 	events: TEventSink;
 	suite: TSuite;
@@ -81,8 +83,18 @@ export type TSuiteRecordsStore = (file: string, quads: number) => IQuadLayer;
 /** The hosts a supervisor calls: one handshake attempt with an instance, and the steps of a host, each call signed through `sign`. */
 export type THosts = { begin(origin: string): Promise<THandshake>; steps(origin: string, sign: TRequestSigner): TRemoteSteps };
 
-/** The ports that fork the instances and runs of a supervisor, read their configurations and actualities, and call their hosts. */
-export type TSupervisorPorts = Pick<TCliPorts, "fs" | "actualities"> & { processes: TProcesses; hosts: THosts };
+/** The files of a peer space a supervisor writes: its config in its directory, and the directory its instance's TMPDIR names. */
+export type TSpaceFiles = { write(dir: string, config: TSpecl): void };
+
+/** A listener on a stopped space's port, which the supervisor closes before the space's instance binds the port. */
+export type TWakeListener = { close(): Promise<void> };
+/** The listeners that hold a stopped space's port: each responds to a request with 503 and `Retry-After` as `retryAfterSeconds`, without
+ *  reading its body or headers, and calls `wake`. */
+export type TWakes = { hold(port: number, retryAfterSeconds: number, wake: () => void): Promise<TWakeListener> };
+
+/** The ports that fork the instances and runs of a supervisor, read their configurations and actualities, call their hosts, load a
+ *  template's steppers, write its spaces' files and hold its stopped spaces' ports. */
+export type TSupervisorPorts = Pick<TCliPorts, "fs" | "actualities" | "steppers"> & { processes: TProcesses; hosts: THosts; spaces: TSpaceFiles; wakes: TWakes };
 
 /** The containers a feature starts on the host's network: a start from an image, pulled where the host doesn't hold it, a command run in one, its removal, the labels of a
  *  container a name holds, and whether a GET of an address returns a success status. */

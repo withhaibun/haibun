@@ -25,6 +25,7 @@ import {
 	NAMESPACE,
 	PROV_WAS_GENERATED_BY,
 	PROV_USED,
+	SCHEMA_IS_PART_OF,
 	PTR_EXPRESSION,
 	PTR_POINTER,
 	RDFS_SUB_CLASS_OF,
@@ -77,6 +78,7 @@ describe("EARL types", () => {
 			result: EARL_RESULT,
 			wasGeneratedBy: PROV_WAS_GENERATED_BY,
 			used: PROV_USED,
+			assumedIn: SCHEMA_IS_PART_OF,
 		});
 		const result = context[EARL_LABEL.testResult];
 		expect(superclassOf(EARL_LABEL.testResult)).toContainEqual({ "@id": EARL_TEST_RESULT });

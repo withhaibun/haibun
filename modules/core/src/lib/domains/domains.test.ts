@@ -23,6 +23,7 @@ import {
 import { Access, HAIBUN_RECORD_NAMESPACE, LinkRelations, PersistedVertexSchema, type THypermediaTopology, type TPropertyDef, type TDomainDefinition } from "./resources.js";
 import { resolveOrigin } from "../adapters/source-files.js";
 import { declareDomain } from "./declared-at.js";
+import { DOMAIN_INDIVIDUAL_ADDRESS } from "./typed-links.js";
 
 const steppers = [VariablesStepper, Haibun, LogicStepper];
 
@@ -233,6 +234,16 @@ describe("a list a caller gives", () => {
 		expect(schema.parse(" Read:private, Instance:run ")).toEqual(READ_AND_RUN);
 		expect(schema.safeParse(" , ").success, "text that doesn't name an action").toBe(false);
 		expect(schema.safeParse("[not json").success, "text opening as JSON that isn't JSON").toBe(false);
+	});
+});
+
+describe("an individual's address", () => {
+	it("is the address or its JSON text, and is refused where it doesn't name the type", () => {
+		const { schema } = registeredDomain(getDefaultWorld().domains, DOMAIN_INDIVIDUAL_ADDRESS, "the test");
+		const ADDRESS = { persistedAs: "Tagging", id: "x" };
+		expect(schema.parse(ADDRESS)).toEqual(ADDRESS);
+		expect(schema.parse(JSON.stringify(ADDRESS))).toEqual(ADDRESS);
+		expect(schema.safeParse(JSON.stringify({ id: "x" })).success, "an address without its type").toBe(false);
 	});
 });
 

@@ -8,7 +8,7 @@
  * store with a query engine behind it reads the same records from an index, and actuality too large to hold in memory
  * reads its records through such a store.
  */
-import { actingFor, attributedAgentOf, inCall } from "../../domains/capability-context.js";
+import { actingFor, assumedWriteRefusal, attributedFor, attributedAgentOf, callAssuming, inCall } from "../../domains/capability-context.js";
 import { attributedWrite, reattributionRefusal, recallRefusal, recallRelsOf, unattributedRefusal, writerOf } from "../../records/derivations/recall.js";
 import { EARL_LABEL } from "../../domains/earl.js";
 import { refuseCorrectedClaims } from "../../records/pipelines/corrections.js";
@@ -149,6 +149,13 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		return this.derived && this.declarations?.().of(label)?.heldBy === HELD_BY.declarations ? this.derived : undefined;
 	}
 
+	/** Throws for a write of `label` `id` under `assuming`, since a hypothesis writes no record (Slice 5 decision 3). Every write of this
+	 *  store and of the backing stores it routes to passes it. */
+	private refuseAssumedWrite(label: string, id: string | undefined): void {
+		const assumed = callAssuming();
+		if (assumed !== undefined) throw assumedWriteRefusal(assumed, label, id);
+	}
+
 	/** Throws for a write of a type whose records this store derives from the declarations. */
 	private refuseDerived(label: string): void {
 		if (this.derivedReaderOf(label))
@@ -251,6 +258,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	 *  or an edge its topology declares. The client's store does the same in one transaction. */
 	// biome-ignore lint/suspicious/useAwait: a write, so a refused level rejects rather than throws, as every write here does
 	async setMany(quads: TQuad[]): Promise<void> {
+		for (const { namedGraph, subject } of quads) this.refuseAssumedWrite(namedGraph, subject);
 		const audience = this.levels?.writeBound().audience;
 		if (audience !== undefined) this.assertWritesInAudience(audienceWrites(quads.map(quadPart), audience, this.ownsEdge));
 		// A quad that states its level writes its record's field at that level, so a quad of a private record of an audience doesn't open it.
@@ -351,6 +359,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 
 	/** The unit a verb writes from a node, with its bodies. Throws where a part is of a type whose records this store derives. */
 	private unitOf(verb: TWriteVerb, node: TNode, version: TReadVersion | undefined): TUnitParts {
+		this.refuseAssumedWrite(String(node[NODE_KEY.type]), undefined);
 		const unit = withBodies(unitParts(verb, this.attributed(verb, node), version, this.partDeclaration, this.levels?.currentStep()), this.partDeclaration);
 		for (const part of unit.parts) {
 			this.refuseDerived(part.label);
@@ -365,7 +374,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	private attributed(verb: TWriteVerb, node: TNode): TNode {
 		const { levels } = this;
 		if (levels === undefined) return node;
-		return attributedWrite(node, verb, this.partDeclaration(node["@type"]), writerOf(actingFor(), levels.instancePrincipal), attributedAgentOf(inCall()));
+		return attributedWrite(node, verb, this.partDeclaration(node["@type"]), writerOf(attributedFor(), levels.instancePrincipal), attributedAgentOf(inCall()));
 	}
 
 	/** Refuses an automatic write of a claim of `parts` that a person corrected (`refuseCorrectedClaims`). A store without levels holds a
@@ -373,7 +382,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	private async refuseCorrectedClaims(parts: readonly TPart[]): Promise<void> {
 		const { levels } = this;
 		if (levels === undefined || this.declarations?.().of(EARL_LABEL.assertion) === undefined) return;
-		const writer = writerOf(actingFor(), levels.instancePrincipal);
+		const writer = writerOf(attributedFor(), levels.instancePrincipal);
 		const levelOf = (part: TPart) => AccessLevelSchema.parse(this.writtenLevelOf(part));
 		await refuseCorrectedClaims(this, writer, attributedAgentOf(inCall()), parts, this.partDeclaration, levelOf);
 	}
@@ -400,9 +409,9 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 						part,
 						edges,
 						written.map(({ rel }) => rel),
-						writerOf(actingFor(), levels.instancePrincipal),
+						writerOf(attributedFor(), levels.instancePrincipal),
 					);
-			if (refusal !== undefined) throw new Error(refusal);
+			if (refusal !== undefined) throw refusal;
 		}
 	}
 
@@ -507,10 +516,10 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 			if (backing) return backing.get(subject, predicate, namedGraph);
 		}
 		// This store's own layer is read first, through its smallest index of the pattern, the most recent quad first. That index
-		// can hold quads of every graph, so each quad is matched against the whole pattern.
+		// can hold quads of every graph, so each quad is matched against the whole pattern. Under `assuming`, the read composes the set.
 		const seen = this.seen(undefined);
 		const pattern = { subject, predicate, ...(namedGraph === undefined ? {} : { namedGraph }) };
-		const candidates = [...this.quads.candidates(pattern)];
+		const candidates = callAssuming() === undefined ? [...this.quads.candidates(pattern)] : this.localQuery(pattern);
 		for (let i = candidates.length - 1; i >= 0; i--) {
 			const q = itemAt(candidates, i);
 			if (matchesQuadPattern(q, pattern) && seen(q)) return Promise.resolve(q.object);
@@ -542,6 +551,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 
 	// biome-ignore lint/suspicious/useAwait: a write, so a refused level rejects rather than throws, as setQuad states
 	async clear(namedGraph?: string): Promise<void> {
+		this.refuseAssumedWrite(graphKeyOf(namedGraph), undefined);
 		this.observer?.wrote(graphKeyOf(namedGraph), undefined);
 		if (namedGraph) {
 			// A backing store holds what persists, so a clear removes only what this store's own layer holds.
@@ -557,6 +567,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	 *  it owns, transitively, or one of its edges. */
 	async remove(removal: TRemoval): Promise<void> {
 		const { label, id, edge } = removal;
+		this.refuseAssumedWrite(label, id);
 		this.refuseDerived(label);
 		this.observer?.wrote(label, id);
 		// Removing the edge that names whoever made a record would leave it unattributed, which any caller removes, so it is a recall too.
@@ -586,7 +597,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		if (rels.length === 0) return;
 		const attributed = (await Promise.all(rels.map((rel) => this.query({ subject: name.id, predicate: rel, namedGraph: name.label })))).flat().map(({ object }) => String(object));
 		const refusal = recallRefusal(name, attributed, actingFor());
-		if (refusal !== undefined) throw new Error(refusal);
+		if (refusal !== undefined) throw refusal;
 	}
 
 	/** Returns `name` and each record of this store's own layer that it owns, transitively. */

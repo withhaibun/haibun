@@ -41,6 +41,7 @@ const RULES = [
 	rule("the pages are named", [], ["send a request"]),
 	rule("the pages are counted", ["count the lost pages"], []),
 	rule("the held pages are read", ["the pages are fetched"], []),
+	rule("the pages are assumed held", ["assuming hypothesis, read pages"], []),
 ];
 
 class Reads extends AStepper {
@@ -56,6 +57,7 @@ class Reads extends AStepper {
 		until: { description: TEST_STEP, gwta: `until {statements: ${DOMAIN_STATEMENT}} within {${UNTIL_DURATION}}`, contract: { changes: [] }, reading: READING.until },
 		ensure: { description: TEST_STEP, gwta: `ensure {outcome: ${DOMAIN_STATEMENT}}`, unique: true, contract: { changes: [] }, reading: READING.ensure },
 		within: { description: TEST_STEP, gwta: `inside the page {statement: ${DOMAIN_STATEMENT}}`, contract: { changes: [] }, reading: READING.within },
+		assuming: { description: TEST_STEP, gwta: `assuming {set}, {statements: ${DOMAIN_STATEMENT}}`, contract: { read: true }, reading: READING.within, assumes: true },
 		apply: { description: TEST_STEP, rules: () => RULES, fallback: true, reading: READING.apply },
 	});
 }
@@ -108,6 +110,7 @@ describe("a line that takes a read statement", () => {
 		["a waypoint whose proof states a step that isn't a read", "watching the pages are sent", "statement", UNREAD_ISSUE.notRead],
 		["a waypoint that doesn't state a proof", "watching the pages are named", "statement", UNREAD_ISSUE.unproved],
 		["a waypoint whose proof states a line that doesn't resolve", "watching the pages are counted", "statement", UNREAD_ISSUE.unresolved],
+		["a waypoint whose proof states a hypothesis, under which a standing query doesn't evaluate", "watching the pages are assumed held", "statement", UNREAD_ISSUE.assumes],
 	])("refuses %s as its line loads, with the placeholder and the issue", async (_what, line, field, issue) => {
 		expect(await refusalOf(line)).toEqual(unread(field, issue));
 	});

@@ -15,7 +15,7 @@ import type { AStepper, TActorResolver } from "../../steps/domains/stepper.js";
 import type { TActualityMachine } from "../machines/actuality.js";
 import type { TLevelRecords } from "../pipelines/move-actuality.js";
 import type { TDigest } from "../../domains/digest.js";
-import type { TClock, TProver } from "../ports.js";
+import type { TClock, TProver, TRecordStatesPorts } from "../ports.js";
 import type { TResolveOrigin } from "../../domains/declared-at.js";
 
 export type TWorld = {
@@ -29,6 +29,9 @@ export type TWorld = {
 	clock: TClock;
 	/** Resolves where declareDomain was called to the module's source, as its package names it, which actuality's composition root builds. */
 	resolveOrigin: TResolveOrigin;
+	/** The ports of the read of a record's staleness and held correction to the call in force, which the records' composition root builds.
+	 *  X-DECISION: the world carries them, as it carries the clock, since a variable's path reads them and a pipeline doesn't import a root. */
+	recordStatesPorts: TRecordStatesPorts;
 	bases: TBase;
 	domains: Record<string, TRegisteredDomain>;
 	eventLogger: IEventLogger;

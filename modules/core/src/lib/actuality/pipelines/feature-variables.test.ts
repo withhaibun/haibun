@@ -545,6 +545,9 @@ describe("FeatureVariables", () => {
 					accessLevel: Access.private,
 				});
 			expect((await variables.resolveVariable({ term: `${SEQ_PATH_LABEL}:"${step}".stepText`, origin: Origin.defined }, mockFeatureStep)).value).toBe("passes");
+			const state = async (path: string) => (await variables.resolveVariable({ term: `${SEQ_PATH_LABEL}:"${step}".${path}`, origin: Origin.defined }, mockFeatureStep)).value;
+			expect(await state("stale.invalidation"), "a record no invalidation names reads as current").toBeNull();
+			expect(await state("corrected.correction"), "a record of a type without a claim holds no correction").toBeNull();
 			await expect(variables.resolveVariable({ term: `${SEQ_PATH_LABEL}:"${step}".nothing`, origin: Origin.defined }, mockFeatureStep)).rejects.toThrow(
 				`Domain '${SEQ_PATH_LABEL}' doesn't declare property 'nothing'`,
 			);

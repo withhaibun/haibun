@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { claimTestCaseOf, claimValuesOf, heldCorrection, recordClaimTestCase } from "./corrections.js";
+import { claimTestCaseOf, claimValuesOf, heldCorrection, outcomeVerdict, recordClaimTestCase } from "./corrections.js";
+import { VERDICT } from "../../domains/protocol.js";
 import { claimTestCase, EARL_LABEL, EARL_MODE, EARL_OUTCOME } from "../../domains/earl.js";
 import { CLAIM_NAMESPACE } from "../../domains/vocabularies.js";
 import { referenceTo } from "../domains/unit.js";
@@ -67,5 +68,37 @@ describe("the correction that holds over a claim", () => {
 	it("is an automatic correction where no manual assertion is read", () => {
 		const failed = { ...automatic, outcome: EARL_OUTCOME.failed };
 		expect(heldCorrection([failed])).toEqual(failed);
+	});
+});
+
+describe("the verdict that a test's assertions state an outcome", () => {
+	const SET = "AssertionSet:hypothesis";
+	const OTHER = "Principal:did:example:other";
+	const stored = assertion({ assertion: "a1", generatedAtTime: "2026-12-06T00:01:00.000Z", mode: EARL_MODE.automatic, outcome: EARL_OUTCOME.passed });
+	const member = (mode: (typeof EARL_MODE)[keyof typeof EARL_MODE]) =>
+		assertion({ assertion: `${SET}#0`, generatedAtTime: "2026-12-06T00:00:00.000Z", mode, outcome: EARL_OUTCOME.failed, assumedIn: SET });
+
+	it("reads an assertor's later assertion over its own earlier one", () => {
+		const earlier = assertion({ assertion: "a2", generatedAtTime: "2026-12-06T00:01:00.000Z", outcome: EARL_OUTCOME.failed });
+		const later = assertion({ assertion: "a3", generatedAtTime: "2026-12-06T00:02:00.000Z", outcome: EARL_OUTCOME.passed });
+		expect(outcomeVerdict([earlier, later], EARL_OUTCOME.passed)).toBe(VERDICT.proved);
+		expect(heldCorrection([earlier, later]), "a correction reads the same assertions").toBeUndefined();
+	});
+	it("reads two assertors that state different outcomes as a contradiction, whichever is later", () => {
+		const other = assertion({ assertion: "a2", assertedBy: OTHER, generatedAtTime: "2026-12-06T00:02:00.000Z", mode: EARL_MODE.automatic, outcome: EARL_OUTCOME.failed });
+		expect(outcomeVerdict([stored, other], EARL_OUTCOME.passed)).toBe(VERDICT.contradiction);
+	});
+	it("reads an automatic member against an automatic stored assertion of another outcome as a contradiction, though the member is earlier", () => {
+		const automatic = { ...member(EARL_MODE.automatic), assertedBy: stored.assertedBy };
+		expect(outcomeVerdict([stored, automatic], EARL_OUTCOME.failed)).toBe(VERDICT.contradiction);
+	});
+	it("reads a manual member over an automatic stored assertion as the member's outcome", () => {
+		expect([outcomeVerdict([stored, member(EARL_MODE.manual)], EARL_OUTCOME.failed), outcomeVerdict([stored, member(EARL_MODE.manual)], EARL_OUTCOME.passed)]).toEqual([
+			VERDICT.proved,
+			VERDICT.refuted,
+		]);
+	});
+	it("is unknown where no assertion states the test", () => {
+		expect(outcomeVerdict([], EARL_OUTCOME.passed)).toBe(VERDICT.unknown);
 	});
 });

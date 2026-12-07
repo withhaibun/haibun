@@ -186,6 +186,8 @@ describe("a record of a type that declares a key", () => {
 		const stated = unitParts(WRITE_VERB.create, { "@type": PERSON, name: "A", wasGeneratedBy: referenceTo(SEQ_PATH_LABEL, "feature.0.1") }, undefined, () => byStep, "feature.0.2");
 		expect(stated.record.id, "a record that states its step is identified by that step").toBe(written("feature.0.1"));
 		expect(() => written(undefined), "outside a step").toThrow("this create doesn't state it");
+		const updated = unitParts(WRITE_VERB.update, { "@type": PERSON, id: written("feature.0.1"), name: "B" }, undefined, () => byStep, "feature.0.2");
+		expect(updated.record.id, "an update in a later step names the held record, since the store states its step on the first write").toBe(written("feature.0.1"));
 	});
 
 	it("refuses an id its writer states that the key doesn't derive, and a create or a merge of fields without the key", () => {

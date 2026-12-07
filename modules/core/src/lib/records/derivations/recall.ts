@@ -11,17 +11,32 @@ import { PRINCIPAL_LABEL } from "../../domains/record-labels.js";
 import type { TEdgeDeclaration } from "./edge-declarations.js";
 import type { TActingFor } from "../../domains/authority-types.js";
 import { curieOf, NODE_KEY, referencedIds, referencedNames, referenceTo, WRITE_VERB, type TNode, type TRecordName, type TWriteVerb } from "../domains/unit.js";
-import { EARL_ASSERTION_EDGE, EARL_LABEL, EARL_MODE } from "../../domains/earl.js";
+import { ASSERTION_SET_EDGE, ASSERTION_SET_FIELD, EARL_ASSERTION_EDGE, EARL_LABEL, EARL_MODE } from "../../domains/earl.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
+import { LinkRelations } from "../../domains/link-relations.js";
 import { CausedRefusal, PROVE_KEY, REMEDY } from "../../transport/domains/rpc-wire.js";
 
-/** States why `acting` may not remove `name`, which `attributed` made; undefined where it may. A record without an attribution is
- *  removed as any record is. */
-export function recallRefusal(name: TRecordName, attributed: readonly string[], acting: TActingFor | undefined): string | undefined {
+/** Why the store refuses an attribution a write states: an edge declared `recallBy` that the write leaves out and the store doesn't state
+ *  for the writer, and an assertion that states the assertion set whose member it is, which a stored assertion never is. */
+export const ATTRIBUTION_ISSUE = { unstated: "unstated" } as const;
+
+/** The refusal of a caller that didn't prove a key, where `name` names whoever made it and the store states that from the key. */
+const unprovenRefusal = (detail: string): CausedRefusal => new CausedRefusal({ cause: REFUSAL_CAUSE.unproven }, PROVE_KEY, detail);
+
+/** Returns the refusal of `acting`'s removal of `name`, which `attributed` made, or undefined where it may remove it. A record without an
+ *  attribution is removed as any record is. A caller that didn't prove a key is refused as `unproven`, and another caller as `unheld` by
+ *  the principals that hold the record, with the remedy that recalls it by stating its invalidatedAtTime. */
+export function recallRefusal(name: TRecordName, attributed: readonly string[], acting: TActingFor | undefined): CausedRefusal | undefined {
 	if (attributed.length === 0 || acting?.root === true) return undefined;
 	if (acting !== undefined && attributed.includes(acting.controller)) return undefined;
-	const caller = acting === undefined ? "a caller that didn't prove a key" : acting.controller;
-	return `${name.label} "${name.id}" is attributed to ${attributed.join(", ")}, so ${caller} doesn't remove it: only whoever made it does. Recall it by stating its invalidatedAtTime`;
+	const detail = (caller: string) =>
+		`${name.label} "${name.id}" is attributed to ${attributed.join(", ")}, so ${caller} doesn't remove it: only whoever made it does. Recall it by stating its invalidatedAtTime`;
+	if (acting === undefined) return unprovenRefusal(detail("a caller that didn't prove a key"));
+	return new CausedRefusal(
+		{ cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: name.label, id: name.id }, holder: attributed.join(", ") },
+		{ do: REMEDY.edit, field: LinkRelations.INVALIDATED_AT_TIME.rel },
+		detail(acting.controller),
+	);
 }
 
 /** Returns the edges of `edges` that attribute a record to whoever made it, declared `recallBy`. */
@@ -72,9 +87,13 @@ export function attributedNode(node: TNode, verb: TWriteVerb, declaration: TAttr
 	for (const [rel] of attributing) {
 		const stated = referencedIds(node[rel]);
 		if (stated.length === 0 || writer.asItself || stated.every((id) => id === writer.principal)) continue;
-		const caller = writer.principal === undefined ? "a caller that didn't prove a key" : writer.principal;
-		throw new Error(
-			`a ${label} attributes its writer through ${rel}, which this write states as ${stated.join(", ")}, so ${caller} doesn't write it. Leave ${rel} out, and the store states its writer`,
+		const detail = (caller: string) =>
+			`a ${label} attributes its writer through ${rel}, which this write states as ${stated.join(", ")}, so ${caller} doesn't write it. Leave ${rel} out, and the store states its writer`;
+		if (writer.principal === undefined) throw unprovenRefusal(detail("a caller that didn't prove a key"));
+		throw new CausedRefusal(
+			{ cause: REFUSAL_CAUSE.mismatch, field: rel, expected: writer.principal, stated: stated.join(", ") },
+			{ do: REMEDY.edit, field: rel },
+			detail(writer.principal),
 		);
 	}
 	const namesRecord = namesItsRecord(node, declaration);
@@ -82,31 +101,41 @@ export function attributedNode(node: TNode, verb: TWriteVerb, declaration: TAttr
 	const { principal } = writer;
 	const stated = principal === undefined ? [] : absent.filter(([, { ranges }]) => reachesPrincipal(ranges));
 	const unstated = absent.filter((edge) => !stated.includes(edge));
-	if (unstated.length > 0 && !writer.asItself) {
+	const [first] = unstated;
+	if (first !== undefined && !writer.asItself) {
 		const reached = unstated.map(([rel, { ranges }]) => `${rel} reaches ${ranges.join(" or ")}`).join(", and ");
-		throw new Error(
+		const [rel] = first;
+		throw new CausedRefusal(
+			{ cause: REFUSAL_CAUSE.invalid, field: rel, issue: ATTRIBUTION_ISSUE.unstated },
+			{ do: REMEDY.edit, field: rel },
 			`a ${label} attributes its writer through an edge this write leaves out: ${reached}. The store states a writer that proved its key where the edge reaches a principal; write it as the actor the edge names`,
 		);
 	}
 	return principal === undefined || stated.length === 0 ? node : { ...node, ...Object.fromEntries(stated.map(([rel]) => [rel, referenceTo(PRINCIPAL_LABEL, principal)])) };
 }
 
-/** States why `acting` may not change the attribution of `name` from `held` to `written`, the principals a write states through an edge
- *  declared `recallBy`; undefined where it may, or where the write leaves the attribution as it is. A change of who made a record
- *  recalls it from whoever made it, so the recall's rule holds. */
-export function reattributionRefusal(name: TRecordName, held: readonly string[], written: readonly string[], acting: TActingFor | undefined): string | undefined {
+/** Returns the refusal of `acting`'s change of the attribution of `name` from `held` to `written`, the principals a write states through
+ *  an edge declared `recallBy`; undefined where it may, or where the write leaves the attribution as it is. A change of who made a record
+ *  recalls it from whoever made it, so the recall's refusal (`recallRefusal`) is its refusal. */
+export function reattributionRefusal(name: TRecordName, held: readonly string[], written: readonly string[], acting: TActingFor | undefined): CausedRefusal | undefined {
 	if (written.length === 0 || held.length === 0 || (written.length === held.length && written.every((id) => held.includes(id)))) return undefined;
 	return recallRefusal(name, held, acting);
 }
 
-/** States why `writer` may not write `name`, a record the store doesn't hold, whose part writes the edges `written`: its type names
- *  whoever made it through an edge that reaches a principal, and the part leaves that edge out. The instance acting as itself writes it
- *  as the part states it. Undefined where the writer may. */
-export function unattributedRefusal(name: TRecordName, edges: TAttributingEdges | undefined, written: readonly string[], writer: TWriter): string | undefined {
+/** Returns the refusal of `writer`'s write of `name`, a record the store doesn't hold, whose part writes the edges `written`: its type
+ *  names whoever made it through an edge that reaches a principal, and the part leaves that edge out, so it is refused as `invalid` at
+ *  that edge. The instance acting as itself writes it as the part states it. Undefined where the writer may. */
+export function unattributedRefusal(name: TRecordName, edges: TAttributingEdges | undefined, written: readonly string[], writer: TWriter): CausedRefusal | undefined {
 	if (writer.asItself) return undefined;
 	const missing = attributingOf(edges).filter(([rel, { ranges }]) => reachesPrincipal(ranges) && !written.includes(rel));
-	if (missing.length === 0) return undefined;
-	return `${name.label} "${name.id}" names whoever made it through ${missing.map(([rel]) => rel).join(", ")}, which this write of a new record leaves out. Leave its id out, and the store states its maker`;
+	const [first] = missing;
+	if (first === undefined) return undefined;
+	const [rel] = first;
+	return new CausedRefusal(
+		{ cause: REFUSAL_CAUSE.invalid, field: rel, issue: ATTRIBUTION_ISSUE.unstated },
+		{ do: REMEDY.edit, field: rel },
+		`${name.label} "${name.id}" names whoever made it through ${missing.map(([r]) => r).join(", ")}, which this write of a new record leaves out. Leave its id out, and the store states its maker`,
+	);
 }
 
 /** The mode of an EARL assertion (earl:TestMode). */
@@ -128,49 +157,65 @@ export function assertionAttribution(writer: TWriter, agent: string | undefined)
 	return { asItself: false, mode: agent === undefined ? EARL_MODE.manual : EARL_MODE.automatic, principal: writer.principal };
 }
 
-/** The refusal of an EARL assertion whose field `field` states `stated`, where the call attributes it `expected`. */
-const assertionMismatch = (field: string, expected: string, stated: string): CausedRefusal =>
+/** The fields through which an EARL record names whoever made it and how: an assertion's `assertedBy` and `mode`, and an assertion set's
+ *  maker and the mode its members read with (`testMode`). */
+type TEarlAttributed = { readonly label: string; readonly by: string; readonly mode: string };
+const ASSERTION_ATTRIBUTED: TEarlAttributed = { label: EARL_LABEL.assertion, by: EARL_ASSERTION_EDGE.assertedBy, mode: "mode" };
+const ASSERTION_SET_ATTRIBUTED: TEarlAttributed = { label: EARL_LABEL.assertionSet, by: ASSERTION_SET_EDGE.attributedTo, mode: ASSERTION_SET_FIELD.testMode };
+
+/** The refusal of an EARL record of `label` whose field `field` states `stated`, where the call attributes it `expected`. */
+const attributionMismatch = (label: string, field: string, expected: string, stated: string): CausedRefusal =>
 	new CausedRefusal(
 		{ cause: REFUSAL_CAUSE.mismatch, field, expected, stated },
 		{ do: REMEDY.edit, field },
-		`an Assertion states its ${field} as ${stated}, and the call attributes it ${expected}. Leave ${field} out, and the store states it`,
+		`an ${label} states its ${field} as ${stated}, and the call attributes it ${expected}. Leave ${field} out, and the store states it`,
 	);
 
 /**
- * Returns `node`, an EARL assertion a write states, with its `assertedBy` and its `mode` as the call attributes them (Slice 5 decision 1):
- * each the node leaves out is stated, and one the node states otherwise is refused with the cause `mismatch`. The instance acting as
- * itself names its declared assertor, such as `urn:haibun:reasoner`, and states `automatic` alone. A delegated call names the principal
- * its caller proved, and its mode is `automatic` where the call is attributed to an agent and `manual` otherwise. A caller that didn't
- * prove a key is refused with the cause `unproven`, and the instance acting as itself without a principal states its assertor. An update
- * changes neither where it leaves them out, so it doesn't change a held assertion's maker or mode.
+ * Returns `node`, an EARL record a write states, with whoever made it and its mode as the call attributes them (Slice 5 decision 1), through
+ * the fields `fields` names: each the node leaves out is stated, and one the node states otherwise is refused with the cause `mismatch`.
+ * The instance acting as itself names its declared assertor, such as `urn:haibun:reasoner`, and states `automatic` alone. A delegated call
+ * names the principal its caller proved, and its mode is `automatic` where the call is attributed to an agent and `manual` otherwise. A
+ * caller that didn't prove a key is refused with the cause `unproven`, and the instance acting as itself without a principal states its
+ * assertor. An update changes neither where it leaves them out, so it doesn't change a held record's maker or mode.
  */
-export function attributedAssertion(node: TNode, verb: TWriteVerb, writer: TWriter, agent: string | undefined): TNode {
+function attributedEarl(node: TNode, verb: TWriteVerb, writer: TWriter, agent: string | undefined, { label, by, mode: modeField }: TEarlAttributed): TNode {
 	const attribution = assertionAttribution(writer, agent);
 	const { mode, principal } = attribution;
-	const statedMode = node.mode;
-	if (statedMode !== undefined && statedMode !== mode) throw assertionMismatch("mode", mode, String(statedMode));
-	const statedBy = referencedNames(node[EARL_ASSERTION_EDGE.assertedBy]);
+	const statedMode = node[modeField];
+	if (statedMode !== undefined && statedMode !== mode) throw attributionMismatch(label, modeField, mode, String(statedMode));
+	const statedBy = referencedNames(node[by]);
 	const byPrincipal = principal === undefined ? undefined : { label: PRINCIPAL_LABEL, id: principal };
 	const updates = verb === WRITE_VERB.update;
 	if (statedBy.length === 0 && byPrincipal === undefined && !updates)
 		throw new CausedRefusal(
-			{ cause: REFUSAL_CAUSE.invalid, field: EARL_ASSERTION_EDGE.assertedBy, issue: "the instance acting as itself doesn't hold a principal, so it names its assertor" },
-			{ do: REMEDY.edit, field: EARL_ASSERTION_EDGE.assertedBy },
+			{ cause: REFUSAL_CAUSE.invalid, field: by, issue: "the instance acting as itself doesn't hold a principal, so it names its assertor" },
+			{ do: REMEDY.edit, field: by },
 		);
 	if (!attribution.asItself && byPrincipal !== undefined && statedBy.length > 0) {
 		const expected = curieOf(byPrincipal);
 		const stated = statedBy.map(curieOf);
-		if (stated.length !== 1 || stated[0] !== expected) throw assertionMismatch(EARL_ASSERTION_EDGE.assertedBy, expected, stated.join(", "));
+		if (stated.length !== 1 || stated[0] !== expected) throw attributionMismatch(label, by, expected, stated.join(", "));
 	}
 	if (updates) return node;
-	const by = statedBy.length > 0 || byPrincipal === undefined ? {} : { [EARL_ASSERTION_EDGE.assertedBy]: referenceTo(byPrincipal.label, byPrincipal.id) };
-	return { ...node, mode, ...by };
+	const attributed = statedBy.length > 0 || byPrincipal === undefined ? {} : { [by]: referenceTo(byPrincipal.label, byPrincipal.id) };
+	return { ...node, [modeField]: mode, ...attributed };
 }
 
-/** Returns `node` as a store with levels writes it for `writer`, in a call attributed to `agent` where one is stated: an EARL assertion
- *  with its maker and its mode (`attributedAssertion`), and each edge its type declares `recallBy` naming its maker (`attributedNode`).
- *  Every store applies it, so each attributes a write alike. */
+/** Returns `node`, an EARL assertion a write states, attributed as the call attributes it (`attributedEarl`). */
+export const attributedAssertion = (node: TNode, verb: TWriteVerb, writer: TWriter, agent: string | undefined): TNode =>
+	attributedEarl(node, verb, writer, agent, ASSERTION_ATTRIBUTED);
+
+/** Returns `node` as a store with levels writes it for `writer`, in a call attributed to `agent` where one is stated: an EARL assertion and
+ *  an assertion set with its maker and its mode (`attributedEarl`), and each edge its type declares `recallBy` naming its maker
+ *  (`attributedNode`). Every store applies it, so each attributes a write alike. */
 export function attributedWrite(node: TNode, verb: TWriteVerb, declaration: TAttributingDeclaration | undefined, writer: TWriter, agent: string | undefined): TNode {
-	const asserted = node[NODE_KEY.type] === EARL_LABEL.assertion ? attributedAssertion(node, verb, writer, agent) : node;
+	const type = node[NODE_KEY.type];
+	const asserted =
+		type === EARL_LABEL.assertion
+			? attributedAssertion(node, verb, writer, agent)
+			: type === EARL_LABEL.assertionSet
+				? attributedEarl(node, verb, writer, agent, ASSERTION_SET_ATTRIBUTED)
+				: node;
 	return attributedNode(asserted, verb, declaration, writer);
 }

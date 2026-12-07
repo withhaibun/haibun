@@ -16,12 +16,14 @@ const store = () =>
 		{
 			[NOTE]: {
 				edges: {
-					hasBody: { ranges: [BODY], owns: true, reference: false, functional: false, boundsLevel: false, recallBy: false, observesActuality: false },
-					target: { ranges: [RESOURCE], owns: true, reference: false, functional: false, boundsLevel: false, recallBy: false, observesActuality: false },
+					hasBody: { ranges: [BODY], owns: true, reference: false, functional: false, boundsLevel: false, recallBy: false, observesActuality: false, composed: false },
+					target: { ranges: [RESOURCE], owns: true, reference: false, functional: false, boundsLevel: false, recallBy: false, observesActuality: false, composed: false },
 				},
 			},
 			[RESOURCE]: {
-				edges: { hasSelector: { ranges: [SELECTOR], owns: true, reference: false, functional: false, boundsLevel: false, recallBy: false, observesActuality: false } },
+				edges: {
+					hasSelector: { ranges: [SELECTOR], owns: true, reference: false, functional: false, boundsLevel: false, recallBy: false, observesActuality: false, composed: false },
+				},
 			},
 			[SELECTOR]: {},
 			[BODY]: {},
@@ -169,7 +171,7 @@ describe("bodiesByMediaType", () => {
 			{
 				[MESSAGE]: {
 					id: "messageKey",
-					edges: { hasBody: { ranges: [BODY], owns: true, reference: false, functional: false, boundsLevel: false, recallBy: false, observesActuality: false } },
+					edges: { hasBody: { ranges: [BODY], owns: true, reference: false, functional: false, boundsLevel: false, recallBy: false, observesActuality: false, composed: false } },
 				},
 				[BODY]: {},
 			},

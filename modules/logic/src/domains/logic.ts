@@ -100,8 +100,8 @@ export const ProofExportSchema = z
 	.strict();
 export type TProofExport = z.infer<typeof ProofExportSchema>;
 
-/** The outcome of a built-in call, as the engine reads it. */
-export const CALL_OUTCOME = { passed: "passed", failed: "failed", refused: "refused" } as const;
+/** The outcome of a built-in call, as the engine reads it: `contradicted` where the call read that its statement both holds and doesn't. */
+export const CALL_OUTCOME = { passed: "passed", failed: "failed", refused: "refused", contradicted: "contradicted" } as const;
 
 /** The record of a call in a derivation: its position, its line, what it called, its verdict and the actions that allowed it. */
 const DerivationCallSchema = z.object({

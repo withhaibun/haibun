@@ -31,6 +31,8 @@ export type TEdgeDeclaration = {
 	/** Whether only the principal the edge reaches may remove the record. */
 	readonly recallBy: boolean;
 	readonly observesActuality: boolean;
+	/** Whether a read composes the edge and no write states it. */
+	readonly composed: boolean;
 };
 
 /** What a write reads of a type's declaration: the field that identifies a record, the fields its schema holds, the fields that
@@ -60,11 +62,16 @@ export type TPartDeclaration = {
  *  record of any type, which each target states. */
 export function edgeDeclarationsOf(
 	edges:
-		| Readonly<Record<string, { range: string | string[]; owns?: true; reference?: boolean; functional?: true; boundsLevel?: true; recallBy?: true; observesActuality?: true }>>
+		| Readonly<
+				Record<
+					string,
+					{ range: string | string[]; owns?: true; reference?: boolean; functional?: true; boundsLevel?: true; recallBy?: true; observesActuality?: true; composed?: true }
+				>
+		  >
 		| undefined,
 ): Record<string, TEdgeDeclaration> {
 	return Object.fromEntries(
-		Object.entries(edges === undefined ? {} : edges).map(([key, { range, owns, reference, functional, boundsLevel, recallBy, observesActuality }]) => [
+		Object.entries(edges === undefined ? {} : edges).map(([key, { range, owns, reference, functional, boundsLevel, recallBy, observesActuality, composed }]) => [
 			key,
 			{
 				ranges: [range].flat().includes(RESOURCE_LABEL) ? [] : [range].flat(),
@@ -74,6 +81,7 @@ export function edgeDeclarationsOf(
 				boundsLevel: boundsLevel === true,
 				recallBy: recallBy === true,
 				observesActuality: observesActuality === true,
+				composed: composed === true,
 			},
 		]),
 	);

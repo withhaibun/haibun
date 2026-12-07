@@ -128,6 +128,8 @@ export const XSD_DATE_TIME = "xsd:dateTime" as const;
 export const PROV_ACTIVITY = "prov:Activity" as const;
 export const PROV_AGENT = "prov:Agent" as const;
 export const PROV_ENTITY = "prov:Entity" as const;
+/** A named set of provenance descriptions, which an assertion set of a hypothesis is. */
+export const PROV_BUNDLE = "prov:Bundle" as const;
 export const PROV_PLAN = "prov:Plan" as const;
 export const FOAF_DOCUMENT = "foaf:Document" as const;
 /** A mailbox, which FOAF declares an inverse functional property: two agents with one mailbox are one agent. */

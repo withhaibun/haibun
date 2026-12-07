@@ -6,30 +6,30 @@
 			"actuality": {
 				"text": "AGENTS.md",
 				"status": "passed",
-				"tookMs": 3900,
+				"tookMs": 1200,
 				"digest": {
-					"sources": "04f3719e7315a6061d03f7bafd20d5d692e532fc5cea5a50c529c1ddd9c3ee85"
+					"sources": "4a2cc5df739aa0281c3f2cf0e27a7a64a9dcd4e829c15da281ab5a859f8a94aa"
 				}
 			},
 			"features": {
 				"/AGENTS.md": {
 					"text": "/AGENTS",
 					"status": "passed",
-					"tookMs": 3800,
+					"tookMs": 1200,
 					"steps": 393,
 					"sources": {
 						"AGENTS.md": "3a85ad2b8eaf4de00b60afeb04294e9ef3d02b42193752e1673031b5fdab3819",
-						"modules/core/src": "aefe672832b4a4c04653412b7043f4aaeb569e1610dfde3ab7277e91d3b7ac51",
+						"modules/core/src": "de5f51aead34b6fee0674df6161adc4db3b660e58171c8a59d1eae59869b80dc",
 						"modules/domain-storage/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-						"modules/logic/src": "03d5001e57d9bf24c844b7b9c3859f31ab337b08087534c4f0d19b8654265ec4",
+						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
 						"modules/storage-fs/src": "bf012d6744ad1436f96040c11db64632fa852512203afeadb255bc3bd6969301",
 						"modules/storage-mem/src": "6774c86662c4b99e162595b7a9eb987002475f05e2d3da1379b7e22b901751d7",
 						"modules/web-playwright/src": "5bb3507dfbd5e5d71baebfd51189c822e0268088ec0b6d930d430b795f384a3e",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
-						"VariablesStepper": "393695f02dd2f3525af8f1c57fa335d3a87e1fb7c68838dab6dc4030071a1c16",
-						"LogicStepper": "70203a1d7e415769ccd8de82c5dd04ad1beac5303a8655a4f0d177217c5bec06",
-						"Haibun": "5e10b3578d83f28ed81ddf11dd740e28209b3e44ea58c6322ada29119c34002f",
-						"WayfareStepper": "2142dda101438f829005f9078734c190f97a94f4f21396b94227729174ddf424"
+						"VariablesStepper": "3f5f9755ccadd55c1b4ec1b4e1ef0467668f481fb0efbdcc2fc14efcfd7fa814",
+						"LogicStepper": "fed4603e021c45f774a52a4d5af4702b0f88cf5952fea991eec291433e17a5f3",
+						"Haibun": "70c64429a31622d7d270a900d5e0064e16d4a64521dec332ad30bcd52e204212",
+						"WayfareStepper": "fbf8dfba85b1f7d17f7ca95f35e662f6680f7ec1297e65bb487e862fdfa010f4"
 					},
 					"used": {
 						"FeatureWaypoints": "",

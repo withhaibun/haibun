@@ -60,7 +60,16 @@ export const UNDECLARED_ID_FIELD = "id";
 
 /** The declaration of a vocabulary edge, which any type holds where a node states its targets as references: it reaches a record of
  *  the type each reference names, which the store may not hold. */
-const VOCABULARY_EDGE: TEdgeDeclaration = { ranges: [], owns: false, reference: true, functional: false, boundsLevel: false, recallBy: false, observesActuality: false };
+const VOCABULARY_EDGE: TEdgeDeclaration = {
+	ranges: [],
+	owns: false,
+	reference: true,
+	functional: false,
+	boundsLevel: false,
+	recallBy: false,
+	observesActuality: false,
+	composed: false,
+};
 
 /** Returns the id an `@id` names: the id of the record IRI it states, or the id it states where it isn't a record IRI. */
 const namedId = (iri: unknown): unknown => recordOfIri(iri)?.id ?? iri;
@@ -80,8 +89,9 @@ function statedIdOf(node: Readonly<Record<string, unknown>>, label: string, idFi
  *  progress, apart from a step's own record. */
 export const generatingStep = (label: string, step: string | undefined): string | undefined => (label === SEQ_PATH_LABEL ? undefined : step);
 
-/** Returns a node as its keys read it: with the step `step` names as its `prov:wasGeneratedBy` where the node doesn't state its own,
- *  since a store states that edge on the record's first write. */
+/** Returns a node as its keys read it on a create or a merge: with the step `step` names as its `prov:wasGeneratedBy` where the node
+ *  doesn't state its own, since a store states that edge on the record's first write. An update doesn't write that edge, so its keys
+ *  read the node as stated. */
 function asGenerated(node: Readonly<Record<string, unknown>>, label: string, step: string | undefined): Readonly<Record<string, unknown>> {
 	const generating = generatingStep(label, step);
 	const rel = LinkRelations.WAS_GENERATED_BY.rel;
@@ -138,7 +148,7 @@ function idOf(node: Readonly<Record<string, unknown>>, label: string, declaratio
 	const idField = declaration === undefined ? UNDECLARED_ID_FIELD : declaration.id;
 	const stated = statedIdOf(node, label, idField);
 	const keys = declaration?.keys;
-	const derived = keys === undefined ? stated : keyedId(label, keys, asGenerated(node, label, step));
+	const derived = keys === undefined ? stated : keyedId(label, keys, verb === WRITE_VERB.update ? node : asGenerated(node, label, step));
 	if (keys !== undefined && derived !== undefined && stated !== undefined && stated !== derived)
 		throw new CausedRefusal(
 			{ cause: REFUSAL_CAUSE.mismatch, field: idField, expected: derived, stated },
@@ -197,6 +207,17 @@ function addEdge(part: { edges: TUnitEdge[] }, edge: TUnitEdge): void {
 	if (!part.edges.some(({ rel, label, id }) => rel === edge.rel && label === edge.label && id === edge.id)) part.edges.push(edge);
 }
 
+/** Why a write that states an edge a read composes is refused. */
+export const COMPOSED_EDGE_ISSUE = "composed";
+
+/** The refusal of a write of a `label` record that states `rel`, an edge a read composes and no write states. */
+const composedEdgeRefusal = (label: string, rel: string): CausedRefusal =>
+	new CausedRefusal(
+		{ cause: REFUSAL_CAUSE.invalid, field: rel, issue: COMPOSED_EDGE_ISSUE },
+		{ do: REMEDY.edit, field: rel },
+		`a ${label} states ${rel}, which a read composes and no write states. Leave ${rel} out`,
+	);
+
 /**
  * Derives a node's own part and the parts of the records it owns, transitively. A key is an edge where the type declares it, or
  * the vocabulary holds it and each value is a reference, and it holds a record; else it is a field. A key that names both a field
@@ -222,6 +243,7 @@ function partsOf(
 		if (key === NODE_KEY.type || key === NODE_KEY.id || value === undefined) continue;
 		const targets = [value].flat();
 		const declared = edgeOf(declaration, key, value);
+		if (declared?.composed === true && value !== null) throw composedEdgeRefusal(label, key);
 		const records = targets.filter(isObject);
 		if (declared !== undefined && targets.length === 0 && declaration?.lists.has(key) !== true) continue;
 		if (declared !== undefined && declaration?.fields?.has(key) === true && value !== null)

@@ -97,6 +97,8 @@ describeRepositoryRules({
 		resumingCall: ["modules/logic/src/pipelines/prove.ts"],
 		runAttributedTo: ["modules/cli/src/test-runner-stepper.ts"],
 		runAsOf: ["modules/core/src/steps/haibun-stepper.ts"],
+		// A hypothesis runs its statements as a reader under its assertion set (Slice 5 decision 3).
+		runAssuming: ["modules/core/src/steps/haibun-stepper.ts"],
 		runInTurn: [],
 		// The instance acts as itself: a supervisor writes the records of a run it started, and the staleness engine writes a waypoint's
 		// assertion with the instance's declared assertor (Slice 5 decision 1).

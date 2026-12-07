@@ -6,10 +6,11 @@
 % proof after the effect it resumes, however many effects its line performed.
 %
 % A verdict is proved, refuted, unknown or contradiction. A built-in that passed is proved, one that failed is refuted,
-% and one that couldn't run is unknown. Negation is negation as failure scoped to the outcomes of its line: a query reads
-% only the outcome of the effect its own line performed. The engine doesn't hold facts: a quantifier reads its closed set of
-% members through an effect, and TypeScript proves a waypoint over the reasoner. Each part of a proof, once it ends, is
-% asserted as part/5, which only the N3 export reads.
+% one that couldn't run is unknown, and one that read its statement both holds and doesn't is a contradiction. Negation is
+% negation as failure scoped to the outcomes of its line: a query reads only the outcome of the effect its own line
+% performed. The engine doesn't hold facts: a quantifier reads its closed set of members through an effect, and TypeScript
+% proves a waypoint over the reasoner. Each part of a proof, once it ends, is asserted as part/5, which only the N3 export
+% reads.
 :- module(haibun, [prove/3, resume/3, forget/1, n3_export/2]).
 :- use_module(library(lists)).
 :- use_module(library(apply)).
@@ -48,6 +49,7 @@ child(P-Counter, C) :- arg(1, Counter, N0), N is N0 + 1, nb_setarg(1, Counter, N
 outcome_verdict(passed, proved).
 outcome_verdict(failed, refuted).
 outcome_verdict(refused, unknown).
+outcome_verdict(contradicted, contradiction).
 
 naf(proved, refuted).
 naf(refuted, proved).

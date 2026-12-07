@@ -8,12 +8,16 @@ import { referenceTo, WriteOutsideContract } from "../../records/domains/unit.js
 
 const [CAPABILITY, NOTE, BODY, STEP_RECORD, TIME] = ["Capability", "Note", "Body", "SeqPath", "2026-11-08T00:00:00.000Z"];
 /** A Capability owns its Body, and a Note reaches a Capability it mentions. */
-const OWNS_BODY = { hasBody: { ranges: [BODY], owns: true, reference: false, functional: false, boundsLevel: false, recallBy: false, observesActuality: false } };
+const OWNS_BODY = { hasBody: { ranges: [BODY], owns: true, reference: false, functional: false, boundsLevel: false, recallBy: false, observesActuality: false, composed: false } };
 const MENTIONS_REL = LinkRelations.MENTIONS.rel;
-const MENTIONS = { [MENTIONS_REL]: { ranges: [CAPABILITY], owns: false, reference: true, functional: false, boundsLevel: false, recallBy: false, observesActuality: false } };
+const MENTIONS = {
+	[MENTIONS_REL]: { ranges: [CAPABILITY], owns: false, reference: true, functional: false, boundsLevel: false, recallBy: false, observesActuality: false, composed: false },
+};
 /** A Note's edge to the step that observed it, which records what actuality did. */
 const OBSERVED_REL = "observedIn";
-const OBSERVED = { [OBSERVED_REL]: { ranges: [STEP_RECORD], owns: false, reference: true, functional: false, boundsLevel: false, recallBy: false, observesActuality: true } };
+const OBSERVED = {
+	[OBSERVED_REL]: { ranges: [STEP_RECORD], owns: false, reference: true, functional: false, boundsLevel: false, recallBy: false, observesActuality: true, composed: false },
+};
 const DELEGATE = "CredentialsStepper-delegate";
 /** The writes of a step whose products are Capabilities and whose contract lists a Note's `revoked`, with the writes refused during the step. */
 const delegates = (): TStepWrites => ({

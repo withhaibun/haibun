@@ -35,6 +35,8 @@ export class PaneDock implements ReactiveController {
 	readonly #footprint: FootprintController;
 	/** The drag in flight. It holds where the drag began, the height and container height it began at, and how to stop it. */
 	#drag: { startY: number; startHeight: number; containerHeight: number; framePending: boolean; stop: () => void } | null = null;
+	/** Whether the pane stood docked at its last render, which separates the render that docks the pane from a later render of the docked pane. */
+	#wasDocked = false;
 
 	constructor(host: TControllerHost, deps: TPaneDockDeps) {
 		this.#host = host;
@@ -60,6 +62,7 @@ export class PaneDock implements ReactiveController {
 		document.removeEventListener("click", this.#onDocumentClick, true);
 		this.#drag?.stop();
 		this.#drag = null;
+		this.#wasDocked = false;
 		if (dockedPane.get()?.key === this.#deps.key()) dockedPane.set(null);
 	}
 
@@ -90,14 +93,21 @@ export class PaneDock implements ReactiveController {
 		return header.offsetHeight + (Number.parseFloat(getComputedStyle(this.#host).borderTopWidth) || 0);
 	}
 
-	/** States this pane as the docked pane. It clears that statement where this pane no longer docks. */
+	/** States this pane as the docked pane as it docks, and states its opening and closing while the statement names it. It clears
+	 *  that statement where this pane no longer docks. A pane that docks takes the statement from the pane docked before it, which
+	 *  stands docked until the strip returns it to the columns. That pane doesn't take the statement back as it renders: each
+	 *  statement draws every pane that follows the cell again, so two docked panes taking it in turn would draw without end. */
 	#stateDocked(): void {
 		const key = this.#deps.key();
 		const stated = dockedPane.get();
-		if (!this.#deps.docked()) {
+		const docked = this.#deps.docked();
+		const docks = docked && !this.#wasDocked;
+		this.#wasDocked = docked;
+		if (!docked) {
 			if (stated?.key === key) dockedPane.set(null);
 			return;
 		}
+		if (!docks && stated !== null && stated.key !== key) return;
 		const open = !this.#deps.closed();
 		if (stated?.key === key && stated.open === open) return;
 		dockedPane.set({ key, open });

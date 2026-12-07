@@ -139,6 +139,9 @@ export type TEdgeDef = {
 	/** Set where the edge records what actuality did, as the host an observed request reached does, and not a feature's data. A
 	 *  step's contract doesn't list a write of it, since actuality writes it while any step is in progress. */
 	observesActuality?: true;
+	/** Set where a read composes the edge and no write states it, as an assertion set's member is part of its set only under `assuming`:
+	 *  a store refuses a write that states it. */
+	composed?: true;
 };
 
 /**

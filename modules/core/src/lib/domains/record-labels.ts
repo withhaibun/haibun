@@ -27,6 +27,9 @@ export const CONCEPT_DOMAIN = "concept";
 export const TAGGING_LABEL = "Tagging";
 export const TAGGING_DOMAIN = "tagging";
 
+/** A set of EARL assertions a hypothesis states (`prov:Bundle`), which a Note that records a verdict under it names. `earl.ts` declares it. */
+export const ASSERTION_SET_LABEL = "AssertionSet";
+
 /** A reaction to a record: a Like, and an EmojiReact whose content states its emoji. `reaction-domains.ts` declares them. */
 export const LIKE_LABEL = "Like";
 export const EMOJI_REACT_LABEL = "EmojiReact";

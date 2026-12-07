@@ -387,6 +387,7 @@ function getCliWorld(protoOptions: TProtoOptions, bases: TBase, ports: TCliPorts
 		...protoOptions,
 		clock: ports.clock,
 		resolveOrigin: ports.resolveOrigin,
+		recordStatesPorts: ports.recordStatesPorts,
 		bases,
 	};
 	world.eventLogger = new EventLogger(secretsOf(world), ports.events, protoOptions.options[NDJSON] === true);

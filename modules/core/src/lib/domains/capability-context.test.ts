@@ -11,6 +11,7 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 import {
 	runActingFor,
 	actingFor,
+	attributedFor,
 	callAsk,
 	actsAsItself,
 	callAudience,
@@ -28,6 +29,7 @@ import {
 	readingAt,
 	WITHOUT_READ_REFUSAL,
 	runAuthorizedWith,
+	RUN_AUTHORITY,
 	runInCall,
 	runReadingAt,
 	writesInFlight,
@@ -336,5 +338,12 @@ describe("acting for a principal", () => {
 		const acting = runInCall(callerAt({ held, principal: undefined }), () => runActingFor("did:example:sender", () => [actingFor(), inCall()?.held]));
 		expect(acting).toEqual([{ root: false, controller: "did:example:sender" }, held]);
 		expect(() => runActingFor("did:example:sender", () => undefined)).toThrow("narrows a call in progress");
+	});
+	it("attributes a write of actuality's own call that a statement narrows to the instance, without its authority, and an outside call's to no one", async () => {
+		const held = [readAction(Access.private)];
+		const narrowed = await runAuthorizedWith(RUN_AUTHORITY, () => runAuthorizedWith(held, () => Promise.resolve([attributedFor(), actingFor()])));
+		expect(narrowed, "a narrowed call doesn't hold the instance's authority").toEqual([{ root: true }, undefined]);
+		expect(runInCall(callerAt({ held, principal: undefined }), () => attributedFor())).toBeUndefined();
+		expect(runInCall(callerAt({ held, principal: "did:example:caller" }), () => attributedFor())).toEqual({ root: false, controller: "did:example:caller" });
 	});
 });

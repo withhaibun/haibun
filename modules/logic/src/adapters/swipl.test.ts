@@ -9,10 +9,10 @@ import { CALL_OUTCOME, EFFECT } from "../domains/logic.js";
 import type { TLogicEngine } from "../ports.js";
 import { startSwipl } from "./swipl.js";
 
-const { passed, failed, refused } = CALL_OUTCOME;
+const { passed, failed, refused, contradicted } = CALL_OUTCOME;
 /** The outcome of each effect a case doesn't state by position. */
 const EFFECTS: Record<string, string> = { [EFFECT.open]: "opened", [EFFECT.close]: "closed", [EFFECT.members]: "rows([a, b])" };
-/** A waypoint effect's outcome with a verdict that only a waypoint's proof returns. */
+/** A waypoint effect's outcome whose proof is a contradiction. */
 const CONTRADICTED = `proved(${VERDICT.contradiction}, [])`;
 
 /** Proves a term with the outcome each position states, and returns its verdict and the position of each call it performed. */
@@ -32,6 +32,9 @@ function verdictOf(engine: TLogicEngine, term: string, outcomes: Record<string, 
 
 /** A term, the outcome of each call or waypoint by position, the verdict of its proof, and the positions of the calls performed. */
 const VERDICTS: [string, string, Record<string, string>, TVerdict, string[]][] = [
+	["a call that read its statement both holds and doesn't is a contradiction", "all([call(n1), call(n2)])", { "1": contradicted }, VERDICT.contradiction, ["1"]],
+	["a negation passes a contradicted call through", "not(n1, [call(n2)])", { "1": contradicted }, VERDICT.contradiction, ["1"]],
+	["a conjunction past an unknown read ends at a contradicted read", "all([read(n1), read(n2)])", { "1": refused, "2": contradicted }, VERDICT.contradiction, ["1", "2"]],
 	["an implication whose condition is refuted holds", "where(n1, [call(n2)], [call(n3)])", { "1": failed }, VERDICT.proved, ["1"]],
 	["an implication whose condition is unknown is unknown", "where(n1, [call(n2)], [call(n3)])", { "1": refused }, VERDICT.unknown, ["1"]],
 	["an implication whose condition is a contradiction is one", "where(n1, [apply(n2)], [call(n3)])", { "1": CONTRADICTED }, VERDICT.contradiction, []],

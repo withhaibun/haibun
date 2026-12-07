@@ -335,7 +335,11 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 		schema: listedSchema(z.string().min(1), "action"),
 		description: "The actions a caller holds or a delegation allows, such as `Read:public` or `WebPlaywright:attach`, given as a list or as text separated by commas.",
 	}),
-	declareDomain({ selectors: [DOMAIN_INDIVIDUAL_ADDRESS], schema: IndividualAddressSchema, description: "An individual, by its persisted type and its id." }),
+	declareDomain({
+		selectors: [DOMAIN_INDIVIDUAL_ADDRESS],
+		schema: fromJsonText(IndividualAddressSchema),
+		description: "An individual, by its persisted type and its id, given as its JSON text or as the value.",
+	}),
 	declareDomain({ selectors: [DOMAIN_RECORD_ID], schema: recordIdInputSchema, description: "The id of a record, of the type another parameter of the same step names." }),
 	declareDomain({ selectors: [DOMAIN_JSON], schema: fromJsonText(z.json()), description: "A JSON value, given as its text or as the value." }),
 	declareDomain({ selectors: [DOMAIN_JSON_OBJECT], schema: JsonObjectTextSchema, description: "A JSON object, given as its text or as the object." }),

@@ -1,21 +1,34 @@
 import { describe, expect, it } from "vitest";
-import { attributedAssertion, attributedNode, reattributionRefusal, recallRefusal, unattributedRefusal, writerOf } from "./recall.js";
+import { ATTRIBUTION_ISSUE, attributedAssertion, attributedNode, reattributionRefusal, recallRefusal, unattributedRefusal, writerOf } from "./recall.js";
 import { referencedIds, referenceTo, WRITE_VERB } from "../domains/unit.js";
 import { PRINCIPAL_LABEL } from "../../domains/record-labels.js";
 import { EARL_ASSERTION_EDGE, EARL_LABEL, EARL_MODE } from "../../domains/earl.js";
 import { ACTUALITY_PRINCIPAL } from "../../steps/domains/contract.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { PROVE_KEY, REMEDY } from "../../transport/domains/rpc-wire.js";
+import { LinkRelations } from "../../domains/link-relations.js";
 
 const TAG = { label: "Tagging", id: "t1" };
 const READER = "did:example:reader";
+/** The field a recall states, which a refused removal's remedy names. */
+const INVALIDATED_AT = LinkRelations.INVALIDATED_AT_TIME.rel;
+/** The refusal `write` throws. */
+const refusalOf = (write: () => unknown): unknown => {
+	try {
+		write();
+	} catch (error) {
+		return error;
+	}
+	throw new Error("the write isn't refused");
+};
 
 describe("who may remove an attributed record", () => {
 	it("lets whoever made it and the instance acting as itself remove it, and refuses another caller", () => {
 		expect(recallRefusal(TAG, [READER], { root: false, controller: READER })).toBeUndefined();
 		expect(recallRefusal(TAG, [READER], { root: true })).toBeUndefined();
-		expect(recallRefusal(TAG, [READER], { root: false, controller: "did:example:other" })).toContain("Recall it by stating its invalidatedAtTime");
-		expect(recallRefusal(TAG, [READER], undefined)).toContain("a caller that didn't prove a key");
+		const held = { refused: { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: TAG.label, id: TAG.id }, holder: READER }, remedy: { do: REMEDY.edit, field: INVALIDATED_AT } };
+		expect(recallRefusal(TAG, [READER], { root: false, controller: "did:example:other" })).toMatchObject(held);
+		expect(recallRefusal(TAG, [READER], undefined)).toMatchObject({ refused: { cause: REFUSAL_CAUSE.unproven }, remedy: PROVE_KEY });
 	});
 
 	it("removes a record without an attribution as any record is removed", () => {
@@ -44,7 +57,10 @@ describe("who a write is attributed to", () => {
 	});
 
 	it("refuses a new record that doesn't name its maker where its edge reaches a principal, apart from the instance acting as itself", () => {
-		expect(unattributedRefusal(TAG, EDGES, [], reader)).toContain("Leave its id out");
+		expect(unattributedRefusal(TAG, EDGES, [], reader)).toMatchObject({
+			refused: { cause: REFUSAL_CAUSE.invalid, field: REL, issue: ATTRIBUTION_ISSUE.unstated },
+			remedy: { do: REMEDY.edit, field: REL },
+		});
 		expect(unattributedRefusal(TAG, EDGES, [REL], reader)).toBeUndefined();
 		expect(unattributedRefusal(TAG, EDGES, [], instance)).toBeUndefined();
 		expect(unattributedRefusal(TAG, ACTOR_DECLARED.edges, [], reader), "the instance's federation names another server's actor").toBeUndefined();
@@ -52,16 +68,30 @@ describe("who a write is attributed to", () => {
 
 	it("refuses a write that states another principal, apart from the instance acting as itself, and a caller that didn't prove a key", () => {
 		const other = { ...node, [REL]: referenceTo(PRINCIPAL_LABEL, "did:example:other") };
-		expect(() => attributedNode(other, WRITE_VERB.create, DECLARED, reader)).toThrow("doesn't write it");
+		const mismatch = { refused: { cause: REFUSAL_CAUSE.mismatch, field: REL, expected: READER, stated: "did:example:other" }, remedy: { do: REMEDY.edit, field: REL } };
+		expect(refusalOf(() => attributedNode(other, WRITE_VERB.create, DECLARED, reader))).toMatchObject(mismatch);
 		expect(attributedNode(other, WRITE_VERB.create, DECLARED, instance)).toEqual(other);
-		expect(() =>
+		const unproven = refusalOf(() =>
 			attributedNode(
-				node,
+				other,
 				WRITE_VERB.create,
 				DECLARED,
 				writerOf(undefined, () => undefined),
 			),
-		).toThrow("proved its key");
+		);
+		expect(unproven).toMatchObject({ refused: { cause: REFUSAL_CAUSE.unproven }, remedy: PROVE_KEY });
+		const unstated = { refused: { cause: REFUSAL_CAUSE.invalid, field: REL, issue: ATTRIBUTION_ISSUE.unstated }, remedy: { do: REMEDY.edit, field: REL } };
+		expect(
+			refusalOf(() =>
+				attributedNode(
+					node,
+					WRITE_VERB.create,
+					DECLARED,
+					writerOf(undefined, () => undefined),
+				),
+			),
+			"it doesn't state a maker",
+		).toMatchObject(unstated);
 		expect(
 			attributedNode(
 				node,
@@ -75,12 +105,17 @@ describe("who a write is attributed to", () => {
 
 	it("leaves out an edge that reaches another server's actor, which the instance writes as stated and another caller states itself", () => {
 		expect(attributedNode(node, WRITE_VERB.create, ACTOR_DECLARED, instance)).toEqual(node);
-		expect(() => attributedNode(node, WRITE_VERB.create, ACTOR_DECLARED, reader)).toThrow("write it as the actor the edge names");
+		const unstated = { refused: { cause: REFUSAL_CAUSE.invalid, field: REL, issue: ATTRIBUTION_ISSUE.unstated }, remedy: { do: REMEDY.edit, field: REL } };
+		expect(refusalOf(() => attributedNode(node, WRITE_VERB.create, ACTOR_DECLARED, reader))).toMatchObject(unstated);
 	});
 
 	it("refuses a change of who made a held record to a caller the recall's rule refuses", () => {
 		expect(reattributionRefusal(TAG, [READER], [READER], { root: false, controller: READER })).toBeUndefined();
-		expect(reattributionRefusal(TAG, [READER], ["did:example:other"], { root: false, controller: "did:example:other" })).toContain("only whoever made it does");
+		const refused = { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: TAG.label, id: TAG.id }, holder: READER };
+		expect(reattributionRefusal(TAG, [READER], ["did:example:other"], { root: false, controller: "did:example:other" })).toMatchObject({
+			refused,
+			remedy: { do: REMEDY.edit, field: INVALIDATED_AT },
+		});
 		expect(reattributionRefusal(TAG, [READER], ["did:example:other"], { root: true })).toBeUndefined();
 	});
 });
@@ -92,15 +127,6 @@ describe("who an EARL assertion is attributed to (Slice 5 decision 1)", () => {
 	const byReader = referenceTo(PRINCIPAL_LABEL, READER);
 	const reader = writerOf({ root: false, controller: READER }, () => undefined);
 	const instance = writerOf({ root: true }, () => undefined);
-	/** The refusal `write` throws. */
-	const refusalOf = (write: () => unknown): unknown => {
-		try {
-			write();
-		} catch (error) {
-			return error;
-		}
-		throw new Error("the write isn't refused");
-	};
 
 	it("lets the instance acting as itself name its declared assertor with the mode automatic alone", () => {
 		expect(attributedAssertion(byInstance, WRITE_VERB.create, instance, undefined)).toEqual({ ...byInstance, mode: EARL_MODE.automatic });

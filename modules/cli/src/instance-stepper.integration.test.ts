@@ -17,7 +17,7 @@ import InstanceStepper, { type TRun } from "./instance-stepper.js";
 import { RUN_TAIL_CHARS, RunTail, featureFilterDomainDefinition, runEnvironment, runReadSchema, unreadInherited } from "./domains/run.js";
 import { inheritedBaseOptionNames } from "./domains/base-options.js";
 import { recordedOutcome } from "./pipelines/run-conditions.js";
-import { launchReadOf, runCommandOf } from "./pipelines/run-command.js";
+import { launchReadOf, runCommandOf, runStartOf } from "./pipelines/run-command.js";
 import { supervisorPorts } from "./root.js";
 import { execFileSync } from "node:child_process";
 import { gitEnv } from "@haibun/core/lib/adapters/listed-files.js";
@@ -29,7 +29,7 @@ import { recordActuality, verificationOf } from "./adapters/actualities.js";
 import { fileSystem } from "./adapters/processes.js";
 import { emptyOutcome } from "./pipelines/run-outcome.js";
 import { runSubjectOf } from "./pipelines/run-records.js";
-import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
+import { freePort, getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import { addStepperConcerns } from "@haibun/core/phases/Executor.js";
 import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import { readUpTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
@@ -45,6 +45,14 @@ import { EventEmitter } from "node:events";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { PassThrough } from "node:stream";
 import { newActualityId, RPC_PROTOCOL, type THandshake } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { createServer } from "node:http";
+import { connect } from "node:net";
+import { listenOn } from "@haibun/core/lib/adapters/listen.js";
+import { LOOPBACK_INTERFACE } from "@haibun/core/lib/domains/local-origin.js";
+import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
+import { OWNER_KEYS_ENV, PEER_SPACE_LABEL, QUORUM_ISSUE, SPACE_FIELD, SPACE_STATUS, type TPeerSpaceRequest } from "./domains/peer-space.js";
+import { INSTANCE_ORIGINS_ENV, INSTANCE_PORT_ENV } from "./domains/run.js";
+import { grantFlags, grantsOf } from "./domains/permission.js";
 
 /** The feature each group of these tests holds. */
 const FEATURE = "/features/a.feature";
@@ -631,5 +639,141 @@ describe("launching an instance", () => {
 		const action = stepper().steps.startInstances.action as (a: { launches: { where: string; port: number; hostId: number }[] }) => Promise<TResult>;
 		const started = await action({ launches: LAUNCHES.map((launch) => ({ where, ...launch })) });
 		expect(started).toMatchObject({ ok: true, products: { instances: LAUNCHES.map(({ port, hostId }) => ({ url: `http://localhost:${port}`, hostId })), total: 2 } });
+	});
+});
+
+describe("provisioning a peer space", () => {
+	afterEach(() => vi.restoreAllMocks());
+	const [KEIKO, TAMPOPO] = ["did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK", "did:key:z6MkfrQREj6ptzHkmGc9ky7Q5EbYsdYdZ3drC6iXk9gjUJxa"];
+	const HOST_ID = 21;
+	const IDLE_SECONDS = 2;
+	type TProvision = (a: { space: TPeerSpaceRequest; template: string }) => Promise<TResult & { products?: Record<string, unknown>; refused?: Record<string, unknown> }>;
+	type TListing = { ok: boolean; products: { instances: { label: string; status: string }[] } };
+
+	/** A supervisor whose SPACES_DIR is a directory of its own, with a template beside it whose config lists no stepper, whose forked
+	 *  children each write nothing and don't exit, and whose handshakes `lastRequestAt` states. */
+	const supervising = (port: number) => {
+		const supervisor = stepper();
+		const world = supervisor.getWorld();
+		let at = Date.parse("2026-12-06T12:00:00Z");
+		world.clock = { ...world.clock, now: () => at };
+		const root = testTempDir("haibun-spaces-");
+		const [spacesDir, template] = [path.join(root, "spaces"), path.join(root, "template")];
+		nodeFS.mkdirSync(template);
+		nodeFS.writeFileSync(path.join(template, "config.json"), JSON.stringify({ steppers: [] }));
+		world.moduleOptions = {
+			...world.moduleOptions,
+			[getStepperOptionName(supervisor, "SPACES_DIR")]: spacesDir,
+			[getStepperOptionName(supervisor, "IDLE_STOP_SECONDS")]: String(IDLE_SECONDS),
+		};
+		const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() => aChild({ stdout: new EventEmitter(), stderr: new EventEmitter(), exitCode: null }));
+		const terminated = vi.spyOn(supervisorPorts.processes, "terminate").mockResolvedValue();
+		vi.spyOn(supervisorPorts.hosts, "begin").mockResolvedValue({
+			protocol: RPC_PROTOCOL,
+			hostId: HOST_ID,
+			site: "did:key:site",
+			actualityId: newActualityId(),
+			serving: true,
+			lastRequestAt: null,
+		});
+		const space: TPeerSpaceRequest = { name: "dessert-review", ownerKeys: [KEIKO, TAMPOPO], origins: [`http://localhost:${port}`], quorum: 1, port, hostId: HOST_ID };
+		const provision = (request: TPeerSpaceRequest = space) => (supervisor.steps.provisionSpace.action as TProvision)({ space: request, template });
+		const listing = async () => (await (supervisor.steps.showInstances.action as () => Promise<TListing>)()).products.instances;
+		const recorded = async () => readUpTo(world.shared.getStore(), { accessLevel: AccessQuery.all, label: PEER_SPACE_LABEL }, MAX_PAGE_ROWS);
+		return { supervisor, world, spacesDir, template, space, forked, terminated, provision, listing, recorded, pass: (ms: number) => (at += ms) };
+	};
+
+	it("starts a child in the space's directory, whose config extends the template's and states its owners, origins and port", async () => {
+		const { spacesDir, template, forked, provision, recorded } = supervising(8461);
+		const started = await provision();
+		expect(started).toMatchObject({ ok: true, products: { url: "http://localhost:8461", site: "did:key:site", hostId: HOST_ID } });
+		const dir = path.join(spacesDir, "dessert-review");
+		const [args, options] = forked.mock.calls[0] ?? [];
+		expect(args).toEqual(["-c", path.join(dir, "config.json"), template]);
+		expect(options?.cwd).toBe(dir);
+		expect(options?.env?.TMPDIR, "the child's scratch is its own").toBe(path.join(dir, "tmp"));
+		// The child reads its command line as its launcher does: its owners and origins from its config's environment, and its port.
+		const read = runStartOf(runCommandOf(args ?? [], dir, fileSystem), {}, { fs: fileSystem });
+		expect(read.env[OWNER_KEYS_ENV]).toBe(`${KEIKO},${TAMPOPO}`);
+		expect(read.stated.moduleOptions).toMatchObject({ [INSTANCE_ORIGINS_ENV]: "http://localhost:8461", [INSTANCE_PORT_ENV]: "8461" });
+		expect((await recorded()).map(({ status, dataDirectory }) => [status, dataDirectory])).toEqual([[SPACE_STATUS.serving, dir]]);
+	});
+
+	it("confines the child's writes to its directory under Node's permission model, so a write beside it is refused", async () => {
+		const { spacesDir, provision } = supervising(8462);
+		await provision();
+		const dir = path.join(spacesDir, "dessert-review");
+		const grants = grantsOf({ configDir: dir, clears: [], writes: [], codeRoots: [], scratch: [path.join(dir, "tmp")], declared: [] });
+		const writes = (file: string) => () =>
+			execFileSync(process.execPath, [...grantFlags(grants), "-e", `require("node:fs").writeFileSync(${JSON.stringify(file)}, "x")`], { stdio: "pipe" });
+		expect(writes(path.join(dir, "graph")), "a write in its directory").not.toThrow();
+		expect(writes(path.join(spacesDir, "another-space")), "a write beside its directory").toThrow(/ERR_ACCESS_DENIED/);
+	});
+
+	it("refuses a space without SPACES_DIR, a template that isn't there, a quorum its template's steppers don't declare, and a space that serves", async () => {
+		const { supervisor, world, space, provision } = supervising(8463);
+		expect((await provision({ ...space, quorum: 2 })).refused).toEqual({ cause: REFUSAL_CAUSE.invalid, field: SPACE_FIELD.quorum, issue: QUORUM_ISSUE.undeclared });
+		expect(await (supervisor.steps.provisionSpace.action as TProvision)({ space, template: "/nowhere" })).toMatchObject({
+			refused: { cause: REFUSAL_CAUSE.invalid, field: SPACE_FIELD.template },
+		});
+		await provision();
+		expect((await provision()).refused).toMatchObject({ cause: REFUSAL_CAUSE.lifecycle, state: SPACE_STATUS.serving, requires: [SPACE_STATUS.stopped] });
+		world.moduleOptions = Object.fromEntries(Object.entries(world.moduleOptions).filter(([name]) => name !== getStepperOptionName(supervisor, "SPACES_DIR")));
+		expect((await provision({ ...space, name: "other" })).refused).toEqual({ cause: REFUSAL_CAUSE.invalid, field: "SPACES_DIR", issue: "unstated" });
+	});
+
+	it("writes the option a template's stepper declares for the space's quorum", async () => {
+		const { spacesDir, space, provision } = supervising(8464);
+		class QuorumStepper extends InstanceStepper {
+			options = { ...new InstanceStepper().options, QUORUM: { desc: "a quorum", default: "1", parse: (input: string) => ({ result: input }) } };
+		}
+		vi.spyOn(supervisorPorts, "steppers").mockResolvedValue([QuorumStepper]);
+		await provision({ ...space, quorum: 2 });
+		const config = JSON.parse(nodeFS.readFileSync(path.join(spacesDir, "dessert-review", "config.json"), "utf-8"));
+		expect(config.moduleOptions).toMatchObject({ [getStepperOptionName(new QuorumStepper(), "QUORUM")]: "2" });
+	});
+
+	it("stops a space idle for IDLE_STOP_SECONDS, responds 503 with Retry-After at its port, and starts it once for concurrent requests", async () => {
+		const port = await freePort();
+		const { supervisor, space, forked, terminated, provision, listing, recorded, pass } = supervising(port);
+		await provision();
+		await supervisor.tickSpaces();
+		expect(await listing(), "a space that just began serving isn't idle").toContainEqual(expect.objectContaining({ label: space.name, status: SPACE_STATUS.serving }));
+		pass(IDLE_SECONDS * 1000);
+		await supervisor.tickSpaces();
+		expect(terminated).toHaveBeenCalledOnce();
+		expect(await listing()).toContainEqual(expect.objectContaining({ label: space.name, status: SPACE_STATUS.stopped }));
+		expect((await recorded()).map(({ status }) => status)).toEqual([SPACE_STATUS.stopped]);
+		// The first request's wake closes the listener, so a request that reaches the port after it is refused there, and requests again.
+		const requested = await Promise.allSettled(Array.from({ length: 5 }, () => fetch(`http://127.0.0.1:${port}/shu`)));
+		const responses = requested.flatMap((one) => (one.status === "fulfilled" ? [one.value] : []));
+		expect(responses.length).toBeGreaterThan(0);
+		expect(responses.map(({ status, headers }) => [status, headers.get("retry-after")])).toEqual(responses.map(() => [503, "2"]));
+		await vi.waitFor(async () => expect(await listing()).toContainEqual(expect.objectContaining({ label: space.name, status: SPACE_STATUS.serving })));
+		expect(forked, "the first start and one start for every request while it starts").toHaveBeenCalledTimes(2);
+		const probe = createServer();
+		await expect(listenOn(probe, "a probe of the space's port", port, LOOPBACK_INTERFACE), "the wake listener closed before the child started").resolves.toBe(port);
+		probe.close();
+	});
+
+	it("responds 503 to a stopped space's request before it reads the request's body, so neither its body nor its credentials are read", async () => {
+		const port = await freePort();
+		const { supervisor, provision, forked, pass } = supervising(port);
+		await provision();
+		pass(IDLE_SECONDS * 1000);
+		await supervisor.tickSpaces();
+		// The request states a body it doesn't send, so a listener that read the body would wait for it rather than respond.
+		const response = await new Promise<string>((resolve, reject) => {
+			const socket = connect(port, LOOPBACK_INTERFACE, () =>
+				socket.write(`POST /inbox HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer secret\r\nContent-Length: 1000000\r\n\r\n{"partial":`),
+			);
+			let said = "";
+			socket.on("data", (chunk) => (said += chunk.toString()));
+			socket.on("close", () => resolve(said));
+			socket.on("error", reject);
+		});
+		expect(response).toMatch(/^HTTP\/1\.1 503 Service Unavailable\r\n/);
+		expect(response).toContain("Retry-After: 2");
+		await vi.waitFor(() => expect(forked).toHaveBeenCalledTimes(2));
 	});
 });

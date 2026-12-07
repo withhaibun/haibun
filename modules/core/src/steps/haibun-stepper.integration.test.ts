@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 
-import { DEF_PROTO_OPTIONS, failWithDefaults, passWithDefaults } from "../lib/test/lib.js";
+import { DEF_PROTO_OPTIONS, failWithDefaults, getTestWorldWithOptions, passWithDefaults, testWithWorld } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import { Resolver } from "../lib/actuality/pipelines/resolver.js";
 import TestSteps from "../lib/test/TestSteps.js";
@@ -8,16 +8,24 @@ import Haibun from "./haibun-stepper.js";
 import VariablesSteppers from "./variables-stepper.js";
 import { WayfareStepper } from "./wayfare-stepper.js";
 import { AStepper, declareSteps } from "../lib/steps/domains/stepper.js";
-import { actionOK } from "../lib/domains/util.js";
+import { actionOK, actionOKWithProducts } from "../lib/domains/util.js";
+import { ASSUMING_MODE, EARL_LABEL, EARL_OUTCOME, earlDomainDefinitions } from "../lib/domains/earl.js";
+import { writeEarlAssertions } from "../lib/records/pipelines/earl-assertions.js";
+import { referenceTo } from "../lib/records/domains/unit.js";
+import { UNITS_GIVEN } from "../lib/steps/domains/contract.js";
+import { DOMAIN_TEXT } from "../lib/domains/domains.js";
+import { REFUSAL_CAUSE } from "../lib/domains/refusal.js";
+import { UNREAD_ISSUE } from "../lib/steps/derivations/read-statement.js";
+import { DOMAIN_INDIVIDUAL_ADDRESS, individualRemedy } from "../lib/domains/typed-links.js";
 import { itemAt } from "../lib/domains/item-at.js";
 import { hostScopedMethodName } from "../lib/steps/domains/step-method.js";
 import { runRegistry, type StepRegistry } from "../lib/steps/pipelines/step-registry.js";
-import { STEPS_CHANGED, type THaibunEvent } from "../lib/domains/protocol.js";
+import { STEPS_CHANGED, VERDICT, verdictOf, type THaibunEvent } from "../lib/domains/protocol.js";
 import { readStepDefinitions, readStepSummaries, SHOW_STEPS_LINE, SHOW_STEPS_METHOD, type TStepSummaries } from "../lib/steps/domains/step-discovery.js";
 import type { TStepResult } from "../lib/domains/protocol.js";
 import { validateStep } from "../lib/pipelines/step-validation.js";
-import { requiredAction } from "../lib/domains/actions.js";
-import { callWriteLevel, inCall, RUN_AUTHORITY, runAuthorizedWith, runInCall } from "../lib/domains/capability-context.js";
+import { EVERY_ACTION, requiredAction } from "../lib/domains/actions.js";
+import { ASSUMING_PLACEHOLDER, callerAt, callWriteLevel, inCall, RUN_AUTHORITY, runAuthorizedWith, runInCall } from "../lib/domains/capability-context.js";
 import { Access } from "../lib/domains/resources.js";
 import { TEST_STEP } from "../lib/test/test-step.js";
 import { FEATURE_HEADING } from "../lib/domains/feature-headings.js";
@@ -480,5 +488,96 @@ describe("backgrounds", () => {
 		const waypointStep = itemAt(result.featureResults, 0).stepResults.find((r) => r.in === "Test Wayfare");
 		expect(waypointStep?.lineNumber, "the record of the outcome an ensure line states names that line").toBe(3);
 		expect(waypointStep?.path).toBe("test_base/features/test.feature");
+	});
+});
+
+describe("assuming", () => {
+	const PAGE = "urn:example:page";
+	const CRITERION = "urn:example:criterion";
+	const ASSERTOR = { id: "urn:example:assertor", name: "an example assertor" };
+	const PERSON = "did:example:person";
+	const AT = "2026-12-06T00:00:00.000Z";
+	/** The variable that holds the hypothesis's address. */
+	const SET = "hypothesis";
+	/** Who states a hypothesis: the instance, whose assertions are automatic, or a person, whose assertions are manual. */
+	const MAKER = { instance: "the instance", person: "a person" } as const;
+	/** Holds the instance's assertion that the page passed the criterion, and a hypothesis of a maker that it failed. */
+	class Hypotheses extends AStepper {
+		description = "Holds an assertion of a page and a hypothesis of it.";
+		cycles = { getConcerns: () => ({ domains: earlDomainDefinitions }) };
+		steps = declareSteps({
+			holds: {
+				description: TEST_STEP,
+				gwta: `the page passed the criterion, and {maker: ${DOMAIN_TEXT}} assumes {mode: ${DOMAIN_TEXT}} it failed`,
+				contract: { changes: [UNITS_GIVEN], products: DOMAIN_INDIVIDUAL_ADDRESS },
+				action: async ({ maker, mode }) => {
+					const store = this.getWorld().shared.getStore();
+					const results = [{ test: { id: CRITERION, name: CRITERION, accessLevel: Access.public }, result: { outcome: EARL_OUTCOME.passed } }];
+					await writeEarlAssertions(store, { assertor: ASSERTOR, subject: { id: PAGE, accessLevel: Access.public }, step: "0.1", results }, AT);
+					const members = [{ subject: PAGE, test: CRITERION, outcome: EARL_OUTCOME.failed, info: "assumed" }];
+					const set = { "@type": EARL_LABEL.assertionSet, name: "fails", mode, members, generatedAtTime: AT, accessLevel: Access.public };
+					const id =
+						maker === MAKER.person
+							? await runInCall(callerAt({ held: [EVERY_ACTION], principal: PERSON }), () => store.create(set))
+							: await store.create({ ...set, attributedTo: referenceTo(EARL_LABEL.assertor, ASSERTOR.id) });
+					return actionOKWithProducts({ persistedAs: EARL_LABEL.assertionSet, id });
+				},
+			},
+		});
+	}
+	const STEPPERS = [Haibun, VariablesSteppers, WayfareStepper, Hypotheses, LogicStepper];
+	/** The statement that the page's assertions of `test` state `outcome`. */
+	const states = (outcome: string, test = CRITERION) => `"${PAGE}" states ${outcome} against "${test}"`;
+	const WAYPOINT = { passed: "The page passed the criterion", failed: "The page failed the criterion", unstated: "The page passed an unstated test" } as const;
+	/** The verdict and the result of the last line of a feature whose waypoints read the page's outcomes, after `lines`. */
+	const lastOf = async (lines: string[]) => {
+		const content = [
+			"Feature: Hypotheses of a page",
+			`${FEATURE_HEADING.wayfare}: Read the page's outcomes`,
+			`waypoint ${WAYPOINT.passed} with ${states(EARL_OUTCOME.passed)}`,
+			`waypoint ${WAYPOINT.failed} with ${states(EARL_OUTCOME.failed)}`,
+			`waypoint ${WAYPOINT.unstated} with ${states(EARL_OUTCOME.passed, "urn:example:unstated")}`,
+			"Scenario: Read the page under a hypothesis",
+			...lines,
+		];
+		const result = await testWithWorld(getTestWorldWithOptions(), [{ path: "/features/assuming.feature", content: content.join("\n") }], STEPPERS);
+		if (result.featureResults === undefined || result.featureResults.length === 0) throw new Error(JSON.stringify(result.failure));
+		const last = itemAt(result.featureResults, 0).stepResults.at(-1);
+		if (last === undefined) throw new Error("the feature ran no line");
+		return { verdict: verdictOf(last), last };
+	};
+	const holding = (maker: string, mode: string) => `set ${SET} from the page passed the criterion, and "${maker}" assumes "${mode}" it failed`;
+	/** The verdict of `waypoint` under the hypothesis `maker` states by `mode`. */
+	const verdictUnder = async (maker: string, mode: string, waypoint: string) => (await lastOf([holding(maker, mode), `assuming ${SET}, ${waypoint}`])).verdict;
+
+	it("reads an automatic member against an automatic stored assertion of another outcome as a contradiction, and the stored one outside the set", async () => {
+		expect(await verdictUnder(MAKER.instance, ASSUMING_MODE.inAdditionTo, WAYPOINT.passed)).toBe(VERDICT.contradiction);
+		expect(await verdictUnder(MAKER.instance, ASSUMING_MODE.inAdditionTo, WAYPOINT.failed)).toBe(VERDICT.contradiction);
+		expect((await lastOf([holding(MAKER.instance, ASSUMING_MODE.inAdditionTo), WAYPOINT.passed])).verdict, "outside the set").toBe(VERDICT.proved);
+	});
+
+	it("reads a manual member over an automatic stored assertion as the member's outcome, as a correction holds", async () => {
+		expect(await verdictUnder(MAKER.person, ASSUMING_MODE.inAdditionTo, WAYPOINT.failed)).toBe(VERDICT.proved);
+		expect(await verdictUnder(MAKER.person, ASSUMING_MODE.inAdditionTo, WAYPOINT.passed)).toBe(VERDICT.refuted);
+	});
+
+	it("reads a member of a set inPlaceOf alone, and a test neither the set nor the store states as unknown", async () => {
+		expect(await verdictUnder(MAKER.instance, ASSUMING_MODE.inPlaceOf, WAYPOINT.failed)).toBe(VERDICT.proved);
+		expect(await verdictUnder(MAKER.instance, ASSUMING_MODE.inPlaceOf, WAYPOINT.passed)).toBe(VERDICT.refuted);
+		expect(await verdictUnder(MAKER.instance, ASSUMING_MODE.inPlaceOf, WAYPOINT.unstated)).toBe(VERDICT.unknown);
+	});
+
+	it("refuses a statement that isn't a read, and an assuming inside another, as the context opens", async () => {
+		const holds = holding(MAKER.instance, ASSUMING_MODE.inPlaceOf);
+		const writes = await lastOf([holds, `assuming ${SET}, the page passed the criterion, and "${MAKER.instance}" assumes "${ASSUMING_MODE.inPlaceOf}" it failed`]);
+		expect(writes.last).toMatchObject({ ok: false, refused: { cause: REFUSAL_CAUSE.invalid, field: ASSUMING_PLACEHOLDER.statements, issue: UNREAD_ISSUE.notRead } });
+		const nested = await lastOf([holds, `assuming ${SET}, assuming ${SET}, ${states(EARL_OUTCOME.passed)}`]);
+		expect(nested.last).toMatchObject({ ok: false, refused: { cause: REFUSAL_CAUSE.invalid, field: ASSUMING_PLACEHOLDER.statements, issue: UNREAD_ISSUE.assumes } });
+	});
+
+	it("refuses a set the store doesn't hold as unheld, with the remedy that opens it", async () => {
+		const unheld = { persistedAs: EARL_LABEL.assertionSet, id: "unheld" };
+		const { last } = await lastOf([`set ${SET} as json to ${JSON.stringify(unheld)}`, `assuming ${SET}, ${states(EARL_OUTCOME.passed)}`]);
+		expect(last).toMatchObject({ ok: false, refused: { cause: REFUSAL_CAUSE.unheld, ref: unheld }, remedy: individualRemedy(unheld) });
 	});
 });

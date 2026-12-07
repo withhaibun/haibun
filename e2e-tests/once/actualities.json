@@ -51,7 +51,7 @@
 			"actuality": {
 				"text": "e2e-tests/once",
 				"status": "passed",
-				"tookMs": 100
+				"tookMs": 0
 			},
 			"features": {
 				"/features/once.feature": {
@@ -64,9 +64,9 @@
 					"steps": 1,
 					"sources": {
 						"e2e-tests/once": "c9c9604f334a279ca0a89f6a856a4ec6525b4a7d23d2f5d4b51b1fcdb58ddc71",
-						"modules/core/src": "aefe672832b4a4c04653412b7043f4aaeb569e1610dfde3ab7277e91d3b7ac51",
-						"modules/logic/src": "03d5001e57d9bf24c844b7b9c3859f31ab337b08087534c4f0d19b8654265ec4",
-						"Haibun": "5e10b3578d83f28ed81ddf11dd740e28209b3e44ea58c6322ada29119c34002f"
+						"modules/core/src": "de5f51aead34b6fee0674df6161adc4db3b660e58171c8a59d1eae59869b80dc",
+						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
+						"Haibun": "70c64429a31622d7d270a900d5e0064e16d4a64521dec332ad30bcd52e204212"
 					},
 					"used": {},
 					"generated": [],
@@ -82,9 +82,9 @@
 					"steps": 1,
 					"sources": {
 						"e2e-tests/once": "c9c9604f334a279ca0a89f6a856a4ec6525b4a7d23d2f5d4b51b1fcdb58ddc71",
-						"modules/core/src": "aefe672832b4a4c04653412b7043f4aaeb569e1610dfde3ab7277e91d3b7ac51",
-						"modules/logic/src": "03d5001e57d9bf24c844b7b9c3859f31ab337b08087534c4f0d19b8654265ec4",
-						"Haibun": "5e10b3578d83f28ed81ddf11dd740e28209b3e44ea58c6322ada29119c34002f"
+						"modules/core/src": "de5f51aead34b6fee0674df6161adc4db3b660e58171c8a59d1eae59869b80dc",
+						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
+						"Haibun": "70c64429a31622d7d270a900d5e0064e16d4a64521dec332ad30bcd52e204212"
 					},
 					"used": {},
 					"generated": [],

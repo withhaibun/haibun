@@ -57,7 +57,10 @@
 			"actuality": {
 				"text": "e2e-tests/policy-test",
 				"status": "passed",
-				"tookMs": 300
+				"tookMs": 100,
+				"digest": {
+					"sources": "9df43bd6df0fa1a4f6a693593ed196f8acf0d16dca61fea72e999a6a7aedd6b2"
+				}
 			},
 			"features": {
 				"/features/api/a_profile.feature": {
@@ -70,9 +73,9 @@
 					"steps": 2,
 					"sources": {
 						"e2e-tests/policy-test": "22330f789eaa72631e1890b1aa2f747442eeb58c847c9413799638f71381c895",
-						"modules/core/src": "aefe672832b4a4c04653412b7043f4aaeb569e1610dfde3ab7277e91d3b7ac51",
-						"modules/logic/src": "03d5001e57d9bf24c844b7b9c3859f31ab337b08087534c4f0d19b8654265ec4",
-						"VariablesStepper": "393695f02dd2f3525af8f1c57fa335d3a87e1fb7c68838dab6dc4030071a1c16"
+						"modules/core/src": "de5f51aead34b6fee0674df6161adc4db3b660e58171c8a59d1eae59869b80dc",
+						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
+						"VariablesStepper": "3f5f9755ccadd55c1b4ec1b4e1ef0467668f481fb0efbdcc2fc14efcfd7fa814"
 					},
 					"used": {},
 					"generated": [],
@@ -88,9 +91,9 @@
 					"steps": 2,
 					"sources": {
 						"e2e-tests/policy-test": "22330f789eaa72631e1890b1aa2f747442eeb58c847c9413799638f71381c895",
-						"modules/core/src": "aefe672832b4a4c04653412b7043f4aaeb569e1610dfde3ab7277e91d3b7ac51",
-						"modules/logic/src": "03d5001e57d9bf24c844b7b9c3859f31ab337b08087534c4f0d19b8654265ec4",
-						"VariablesStepper": "393695f02dd2f3525af8f1c57fa335d3a87e1fb7c68838dab6dc4030071a1c16"
+						"modules/core/src": "de5f51aead34b6fee0674df6161adc4db3b660e58171c8a59d1eae59869b80dc",
+						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
+						"VariablesStepper": "3f5f9755ccadd55c1b4ec1b4e1ef0467668f481fb0efbdcc2fc14efcfd7fa814"
 					},
 					"used": {},
 					"generated": [],
@@ -106,9 +109,9 @@
 					"steps": 2,
 					"sources": {
 						"e2e-tests/policy-test": "22330f789eaa72631e1890b1aa2f747442eeb58c847c9413799638f71381c895",
-						"modules/core/src": "aefe672832b4a4c04653412b7043f4aaeb569e1610dfde3ab7277e91d3b7ac51",
-						"modules/logic/src": "03d5001e57d9bf24c844b7b9c3859f31ab337b08087534c4f0d19b8654265ec4",
-						"VariablesStepper": "393695f02dd2f3525af8f1c57fa335d3a87e1fb7c68838dab6dc4030071a1c16"
+						"modules/core/src": "de5f51aead34b6fee0674df6161adc4db3b660e58171c8a59d1eae59869b80dc",
+						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
+						"VariablesStepper": "3f5f9755ccadd55c1b4ec1b4e1ef0467668f481fb0efbdcc2fc14efcfd7fa814"
 					},
 					"used": {},
 					"generated": [],
@@ -124,9 +127,9 @@
 					"steps": 2,
 					"sources": {
 						"e2e-tests/policy-test": "22330f789eaa72631e1890b1aa2f747442eeb58c847c9413799638f71381c895",
-						"modules/core/src": "aefe672832b4a4c04653412b7043f4aaeb569e1610dfde3ab7277e91d3b7ac51",
-						"modules/logic/src": "03d5001e57d9bf24c844b7b9c3859f31ab337b08087534c4f0d19b8654265ec4",
-						"VariablesStepper": "393695f02dd2f3525af8f1c57fa335d3a87e1fb7c68838dab6dc4030071a1c16"
+						"modules/core/src": "de5f51aead34b6fee0674df6161adc4db3b660e58171c8a59d1eae59869b80dc",
+						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
+						"VariablesStepper": "3f5f9755ccadd55c1b4ec1b4e1ef0467668f481fb0efbdcc2fc14efcfd7fa814"
 					},
 					"used": {},
 					"generated": [],
@@ -142,10 +145,10 @@
 					"steps": 11,
 					"sources": {
 						"e2e-tests/policy-test": "22330f789eaa72631e1890b1aa2f747442eeb58c847c9413799638f71381c895",
-						"modules/core/src": "aefe672832b4a4c04653412b7043f4aaeb569e1610dfde3ab7277e91d3b7ac51",
-						"modules/logic/src": "03d5001e57d9bf24c844b7b9c3859f31ab337b08087534c4f0d19b8654265ec4",
-						"VariablesStepper": "393695f02dd2f3525af8f1c57fa335d3a87e1fb7c68838dab6dc4030071a1c16",
-						"LogicStepper": "70203a1d7e415769ccd8de82c5dd04ad1beac5303a8655a4f0d177217c5bec06"
+						"modules/core/src": "de5f51aead34b6fee0674df6161adc4db3b660e58171c8a59d1eae59869b80dc",
+						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
+						"VariablesStepper": "3f5f9755ccadd55c1b4ec1b4e1ef0467668f481fb0efbdcc2fc14efcfd7fa814",
+						"LogicStepper": "fed4603e021c45f774a52a4d5af4702b0f88cf5952fea991eec291433e17a5f3"
 					},
 					"used": {},
 					"generated": [],
@@ -161,9 +164,9 @@
 					"steps": 2,
 					"sources": {
 						"e2e-tests/policy-test": "22330f789eaa72631e1890b1aa2f747442eeb58c847c9413799638f71381c895",
-						"modules/core/src": "aefe672832b4a4c04653412b7043f4aaeb569e1610dfde3ab7277e91d3b7ac51",
-						"modules/logic/src": "03d5001e57d9bf24c844b7b9c3859f31ab337b08087534c4f0d19b8654265ec4",
-						"VariablesStepper": "393695f02dd2f3525af8f1c57fa335d3a87e1fb7c68838dab6dc4030071a1c16"
+						"modules/core/src": "de5f51aead34b6fee0674df6161adc4db3b660e58171c8a59d1eae59869b80dc",
+						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
+						"VariablesStepper": "3f5f9755ccadd55c1b4ec1b4e1ef0467668f481fb0efbdcc2fc14efcfd7fa814"
 					},
 					"used": {},
 					"generated": [],
@@ -298,7 +301,10 @@
 			"actuality": {
 				"text": "e2e-tests/policy-test",
 				"status": "passed",
-				"tookMs": 200
+				"tookMs": 100,
+				"digest": {
+					"sources": "9df43bd6df0fa1a4f6a693593ed196f8acf0d16dca61fea72e999a6a7aedd6b2"
+				}
 			},
 			"features": {
 				"/features/api/r_list.feature": {
@@ -311,9 +317,9 @@
 					"steps": 2,
 					"sources": {
 						"e2e-tests/policy-test": "22330f789eaa72631e1890b1aa2f747442eeb58c847c9413799638f71381c895",
-						"modules/core/src": "aefe672832b4a4c04653412b7043f4aaeb569e1610dfde3ab7277e91d3b7ac51",
-						"modules/logic/src": "03d5001e57d9bf24c844b7b9c3859f31ab337b08087534c4f0d19b8654265ec4",
-						"VariablesStepper": "393695f02dd2f3525af8f1c57fa335d3a87e1fb7c68838dab6dc4030071a1c16"
+						"modules/core/src": "de5f51aead34b6fee0674df6161adc4db3b660e58171c8a59d1eae59869b80dc",
+						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
+						"VariablesStepper": "3f5f9755ccadd55c1b4ec1b4e1ef0467668f481fb0efbdcc2fc14efcfd7fa814"
 					},
 					"used": {},
 					"generated": [],
@@ -322,17 +328,17 @@
 				"/features/smoke/r_health.feature": {
 					"text": "/features/smoke/r_health",
 					"status": "passed",
-					"tookMs": 100,
+					"tookMs": 0,
 					"digest": {
 						"source": "b1da444c3dbacc2763a95e6b9eabae34501d23d1"
 					},
 					"steps": 11,
 					"sources": {
 						"e2e-tests/policy-test": "22330f789eaa72631e1890b1aa2f747442eeb58c847c9413799638f71381c895",
-						"modules/core/src": "aefe672832b4a4c04653412b7043f4aaeb569e1610dfde3ab7277e91d3b7ac51",
-						"modules/logic/src": "03d5001e57d9bf24c844b7b9c3859f31ab337b08087534c4f0d19b8654265ec4",
-						"VariablesStepper": "393695f02dd2f3525af8f1c57fa335d3a87e1fb7c68838dab6dc4030071a1c16",
-						"LogicStepper": "70203a1d7e415769ccd8de82c5dd04ad1beac5303a8655a4f0d177217c5bec06"
+						"modules/core/src": "de5f51aead34b6fee0674df6161adc4db3b660e58171c8a59d1eae59869b80dc",
+						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
+						"VariablesStepper": "3f5f9755ccadd55c1b4ec1b4e1ef0467668f481fb0efbdcc2fc14efcfd7fa814",
+						"LogicStepper": "fed4603e021c45f774a52a4d5af4702b0f88cf5952fea991eec291433e17a5f3"
 					},
 					"used": {},
 					"generated": [],
@@ -395,7 +401,10 @@
 			"actuality": {
 				"text": "e2e-tests/policy-test",
 				"status": "passed",
-				"tookMs": 100
+				"tookMs": 100,
+				"digest": {
+					"sources": "faaf3071b2840cf8ec6be5cd83b0edb8804c0006e6eaa78778a67dcfd07a6fae"
+				}
 			},
 			"features": {
 				"/features/api/r_list.feature": {
@@ -408,9 +417,9 @@
 					"steps": 2,
 					"sources": {
 						"e2e-tests/policy-test": "22330f789eaa72631e1890b1aa2f747442eeb58c847c9413799638f71381c895",
-						"modules/core/src": "aefe672832b4a4c04653412b7043f4aaeb569e1610dfde3ab7277e91d3b7ac51",
-						"modules/logic/src": "03d5001e57d9bf24c844b7b9c3859f31ab337b08087534c4f0d19b8654265ec4",
-						"VariablesStepper": "393695f02dd2f3525af8f1c57fa335d3a87e1fb7c68838dab6dc4030071a1c16"
+						"modules/core/src": "de5f51aead34b6fee0674df6161adc4db3b660e58171c8a59d1eae59869b80dc",
+						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
+						"VariablesStepper": "3f5f9755ccadd55c1b4ec1b4e1ef0467668f481fb0efbdcc2fc14efcfd7fa814"
 					},
 					"used": {},
 					"generated": [],
@@ -426,10 +435,10 @@
 					"steps": 12,
 					"sources": {
 						"e2e-tests/policy-test": "22330f789eaa72631e1890b1aa2f747442eeb58c847c9413799638f71381c895",
-						"modules/core/src": "aefe672832b4a4c04653412b7043f4aaeb569e1610dfde3ab7277e91d3b7ac51",
-						"modules/logic/src": "03d5001e57d9bf24c844b7b9c3859f31ab337b08087534c4f0d19b8654265ec4",
-						"VariablesStepper": "393695f02dd2f3525af8f1c57fa335d3a87e1fb7c68838dab6dc4030071a1c16",
-						"LogicStepper": "70203a1d7e415769ccd8de82c5dd04ad1beac5303a8655a4f0d177217c5bec06"
+						"modules/core/src": "de5f51aead34b6fee0674df6161adc4db3b660e58171c8a59d1eae59869b80dc",
+						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
+						"VariablesStepper": "3f5f9755ccadd55c1b4ec1b4e1ef0467668f481fb0efbdcc2fc14efcfd7fa814",
+						"LogicStepper": "fed4603e021c45f774a52a4d5af4702b0f88cf5952fea991eec291433e17a5f3"
 					},
 					"used": {},
 					"generated": [],

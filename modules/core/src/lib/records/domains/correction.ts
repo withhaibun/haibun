@@ -6,7 +6,7 @@
  */
 import * as z from "zod";
 import { AccessLevelSchema } from "../../domains/access-levels.js";
-import { EARL_MODE, EARL_OUTCOME } from "../../domains/earl.js";
+import { EARL_MODE, EARL_OUTCOME, EarlOutcomeSchema } from "../../domains/earl.js";
 
 /** An assertion of a claim's test case as a reader reads it: the assertion, who made it, how, its result's outcome and what the result
  *  states, such as a correction's reason, when it was made, and the level it is held at. */
@@ -15,10 +15,12 @@ export const ClaimAssertionSchema = z
 		assertion: z.string().min(1),
 		assertedBy: z.string().min(1),
 		mode: z.enum(EARL_MODE),
-		outcome: z.enum(EARL_OUTCOME),
+		outcome: EarlOutcomeSchema,
 		info: z.string().optional(),
 		generatedAtTime: z.string().min(1),
 		accessLevel: AccessLevelSchema,
+		/** The assertion set whose member the assertion is, where a read under `assuming` composes it. */
+		assumedIn: z.string().min(1).optional(),
 	})
 	.strict();
 export type TClaimAssertion = z.infer<typeof ClaimAssertionSchema>;

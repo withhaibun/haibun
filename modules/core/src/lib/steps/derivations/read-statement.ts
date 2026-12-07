@@ -25,8 +25,9 @@ import { stepMethodName } from "../domains/step-method.js";
  *  - `waits`: its step proves its statements again over a duration;
  *  - `runs-wayfare`: its step ensures a waypoint, or applies one that states a wayfare where its proof isn't read alone;
  *  - `unproved`: its waypoint doesn't state a proof;
- *  - `unresolved`: a line of its waypoint's proof doesn't resolve to one step. */
-export const UNREAD_ISSUE = { notRead: "not-read", waits: "waits", runsWayfare: "runs-wayfare", unproved: "unproved", unresolved: "unresolved" } as const;
+ *  - `unresolved`: a line of its waypoint's proof doesn't resolve to one step;
+ *  - `assumes`: its step proves its statements under a hypothesis (`assuming`), which a standing query doesn't evaluate under. */
+export const UNREAD_ISSUE = { notRead: "not-read", waits: "waits", runsWayfare: "runs-wayfare", unproved: "unproved", unresolved: "unresolved", assumes: "assumes" } as const;
 export type TUnreadIssue = (typeof UNREAD_ISSUE)[keyof typeof UNREAD_ISSUE];
 
 /** The readings whose step acts through the statements it holds alone, so it is a read where each of them is one. */
@@ -90,6 +91,7 @@ function unreadOf(step: TFeatureStep, scope: TScope): TUnread | undefined {
 	const { step: declared } = step.action;
 	const { path } = scope;
 	if (declared.rule !== undefined) return unreadWaypoint(step, declared.rule, scope);
+	if (declared.assumes === true) return { line: step.in, step, issue: UNREAD_ISSUE.assumes, path };
 	if (declared.reading === undefined) {
 		if (!isRead(declared)) return { line: step.in, step, issue: UNREAD_ISSUE.notRead, path };
 		// An action that proves the statements it holds starts their proof apart from the proof above it, which doesn't state a negation.
@@ -143,6 +145,7 @@ const ISSUE_SAID: Record<TUnreadIssue, string> = {
 	[UNREAD_ISSUE.runsWayfare]: "it runs a waypoint's wayfare where the waypoint's proof doesn't hold",
 	[UNREAD_ISSUE.unproved]: "its waypoint doesn't state a proof",
 	[UNREAD_ISSUE.unresolved]: "it doesn't resolve to one step",
+	[UNREAD_ISSUE.assumes]: "it proves its statements under a hypothesis, and a read statement doesn't hold a hypothesis",
 };
 
 /** The declaration that determined a statement that isn't a read, as the detail of its refusal names it: its waypoint, or its step's method. */

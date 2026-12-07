@@ -79,6 +79,7 @@ const CALL_VERDICT: Record<string, TVerdict | undefined> = {
 	[CALL_OUTCOME.passed]: VERDICT.proved,
 	[CALL_OUTCOME.failed]: VERDICT.refuted,
 	[CALL_OUTCOME.refused]: VERDICT.unknown,
+	[CALL_OUTCOME.contradicted]: VERDICT.contradiction,
 };
 
 /** A node of a line's proof: the step it states, and the variable a quantifier binds. */
@@ -327,8 +328,10 @@ class Proof {
 
 	private held(path: readonly number[], result: TStepResult): string {
 		this.hold(path, result);
-		// A failed step that states unknown couldn't read what it reads, so its line is unknown, as a refused call's is.
-		return result.ok ? CALL_OUTCOME.passed : result.verdict === VERDICT.unknown ? CALL_OUTCOME.refused : CALL_OUTCOME.failed;
+		// A failed step that states unknown couldn't read what it reads, so its line is unknown, as a refused call's is, and one that
+		// states a contradiction read that its statement both holds and doesn't.
+		if (result.ok) return CALL_OUTCOME.passed;
+		return result.verdict === VERDICT.unknown ? CALL_OUTCOME.refused : result.verdict === VERDICT.contradiction ? CALL_OUTCOME.contradicted : CALL_OUTCOME.failed;
 	}
 
 	/** Holds a result at its position, and its products as the last products under each position above it. */

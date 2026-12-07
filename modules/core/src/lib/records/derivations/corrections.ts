@@ -2,7 +2,8 @@
  * Derives a claim's test case from the values of its claim key, and the correction that holds over a claim from the assertions of its
  * test case a reader reads (reactive-proof-graph.md, Slice 5, part 1, operator decision 5).
  */
-import { EARL_MODE, EARL_OUTCOME, claimTestCase } from "../../domains/earl.js";
+import { EARL_MODE, EARL_OUTCOME, claimTestCase, type TEarlOutcome } from "../../domains/earl.js";
+import { VERDICT, type TVerdict } from "../../domains/protocol.js";
 import { curieOf, referencedNames, type TRecordName } from "../domains/unit.js";
 import type { TClaimAssertion, THeldCorrection } from "../domains/correction.js";
 
@@ -39,16 +40,44 @@ export const recordClaimTestCase = (label: string, declaration: TClaimDeclaratio
 /** Whether `a` was made after `b`, by its time and then its id, so of two assertions made at one time one holds. */
 const later = (a: TClaimAssertion, b: TClaimAssertion): boolean => (a.generatedAtTime === b.generatedAtTime ? a.assertion > b.assertion : a.generatedAtTime > b.generatedAtTime);
 
+/** The assertions of one test case that hold over the others: the manual ones where any is manual, since a person's assertion holds over
+ *  an automatic one, and else each. */
+export const prevailingAssertions = (assertions: readonly TClaimAssertion[]): readonly TClaimAssertion[] => {
+	const manual = assertions.filter(({ mode }) => mode === EARL_MODE.manual);
+	return manual.length > 0 ? manual : assertions;
+};
+
+/**
+ * Returns the assertions of one test case that stand (operator decision of 2026-12-06): of the prevailing assertions
+ * (`prevailingAssertions`), each assertor's latest stored assertion, since an assertor's later assertion supersedes its own earlier
+ * one, and each member of an assertion set read under `assuming`, which time never supersedes against a stored assertion.
+ */
+export function standingAssertions(assertions: readonly TClaimAssertion[]): TClaimAssertion[] {
+	const prevailing = prevailingAssertions(assertions);
+	const members = prevailing.filter(({ assumedIn }) => assumedIn !== undefined);
+	const stored = Map.groupBy(
+		prevailing.filter(({ assumedIn }) => assumedIn === undefined),
+		({ assertedBy }) => assertedBy,
+	);
+	return [...[...stored.values()].map((byOne) => byOne.reduce((latest, one) => (later(one, latest) ? one : latest))), ...members];
+}
+
+/** The verdict of the statement that the assertions of one subject and test case state `outcome`: unknown where none states the test,
+ *  proved where each standing assertion (`standingAssertions`) states `outcome`, refuted where each states one other outcome, and a
+ *  contradiction where they state different outcomes, as two assertors, or a set's member and a stored assertion, can. */
+export function outcomeVerdict(assertions: readonly TClaimAssertion[], outcome: TEarlOutcome): TVerdict {
+	const outcomes = new Set(standingAssertions(assertions).map((assertion) => assertion.outcome));
+	if (outcomes.size === 0) return VERDICT.unknown;
+	if (outcomes.size > 1) return VERDICT.contradiction;
+	return outcomes.has(outcome) ? VERDICT.proved : VERDICT.refuted;
+}
+
 /**
  * Returns the correction that holds over a claim, of the assertions of its test case a reader reads: a manual assertion holds over an
  * automatic one, and of the assertions that hold the latest holds. It is a correction where its outcome is `failed`, so a person's later
  * `passed` supersedes a correction, and a correction its maker removed leaves the claim as it stands. Undefined where none holds.
  */
 export function heldCorrection(assertions: readonly TClaimAssertion[]): THeldCorrection | undefined {
-	const manual = assertions.filter(({ mode }) => mode === EARL_MODE.manual);
-	const held = (manual.length > 0 ? manual : assertions).reduce<TClaimAssertion | undefined>(
-		(latest, one) => (latest === undefined || later(one, latest) ? one : latest),
-		undefined,
-	);
+	const held = standingAssertions(assertions).reduce<TClaimAssertion | undefined>((latest, one) => (latest === undefined || later(one, latest) ? one : latest), undefined);
 	return held?.outcome === EARL_OUTCOME.failed ? { ...held, outcome: EARL_OUTCOME.failed } : undefined;
 }

@@ -251,6 +251,10 @@ type TStepperStepBase = TStepReads & {
 	 *  the step has work to do at that moment. A step offered where it can only refuse is one of the few
 	 *  steps a model reads, so the model calls it and the turn keeps receiving refusals. */
 	offeredBeforeDiscovery?: boolean | (() => boolean);
+	// X-DECISION: a step flag marks the combinator that opens a hypothesis, so the read-statement derivation refuses it by declaration.
+	/** A step that proves its statements under a hypothesis, as `assuming {set}, {statements}` does. A read statement doesn't hold it, so
+	 *  no standing query evaluates under a hypothesis. */
+	assumes?: true;
 	gwta?: string;
 	exact?: string;
 	/** Each rule whose outcome a line unifies with resolves the line to this step. The pattern of the rule's outcome parses the line,

@@ -51,6 +51,10 @@ export const IndividualWithEdgesSchema = z.object({
 });
 export type TIndividualWithEdges = z.infer<typeof IndividualWithEdgesSchema> & { frame?: TRecordFrame };
 
+/** The states a read of a record states beside its fields and edges. */
+export const READ_STATES = ["stale", "corrected"] as const satisfies readonly (keyof TIndividualWithEdges)[];
+export const isReadState = (key: string): key is (typeof READ_STATES)[number] => (READ_STATES as readonly string[]).includes(key);
+
 /** An individual as a site reads it: the record, the edges either way, how many edges point at it, its staleness, its held correction, and
  *  the frame of a Class or Property record. */
 export const FramedIndividualSchema = IndividualWithEdgesSchema.extend({ frame: RecordFrameSchema.optional() });

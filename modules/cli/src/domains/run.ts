@@ -39,6 +39,9 @@ export const NOTE_CHANGED_STEP = "TestRunnerStepper-noteEverythingChanged";
  * steppers the launcher registers.
  */
 export const INSTANCE_PORT_ENV = `${MODULE_OPTION_PREFIX}WEBSERVERSTEPPER_PORT`;
+/** The environment variable that holds the origins an instance serves at, comma-separated: the web server's own ORIGINS option, which a
+ *  supervisor states for a space it provisions, as it states its port. */
+export const INSTANCE_ORIGINS_ENV = `${MODULE_OPTION_PREFIX}WEBSERVERSTEPPER_ORIGINS`;
 
 /** Returns the site key `siteKey` with each port it names relative to the web server's own resolved against the port `moduleOptions`
  *  state, as `did:web:127.0.0.1%3Aself+10` names the relay before the web server. Throws where it names one and the options don't

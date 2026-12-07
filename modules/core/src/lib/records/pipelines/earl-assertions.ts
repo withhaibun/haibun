@@ -11,7 +11,7 @@ import { writeAll } from "./write-many.js";
 import { itemAt } from "../../domains/item-at.js";
 import type { IQuadStore } from "../../steps/ports.js";
 import { AccessLevelSchema, AccessQuery, readMoreWidely, statedLevel, type AccessLevel } from "../../domains/access-levels.js";
-import { actingFor, attributedAgentOf, inCall, runWritingAt } from "../../domains/capability-context.js";
+import { attributedAgentOf, attributedFor, inCall, runWritingAt } from "../../domains/capability-context.js";
 import { assertionAttribution, recallRelsOf, writerOf, type TAssertionAttribution } from "../derivations/recall.js";
 import { claimValuesOf } from "../derivations/corrections.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
@@ -29,7 +29,7 @@ type TAsserted = Omit<TEarlAssertions, "assertor">;
  *  the principal it acts as isn't read. */
 const callAttribution = (): TAssertionAttribution =>
 	assertionAttribution(
-		writerOf(actingFor(), () => undefined),
+		writerOf(attributedFor(), () => undefined),
 		attributedAgentOf(inCall()),
 	);
 

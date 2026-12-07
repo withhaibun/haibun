@@ -18,7 +18,9 @@ import { QuadLayer } from "../../records/machines/quad-layer.js";
 import { NotUnique, uniqueValuesOf, type TRecordName } from "../../records/domains/unit.js";
 import { changedFields, partDeclarationOf, statesOnlyId, wholeFields, UNDECLARED_ID_FIELD, type TPart } from "../../records/derivations/unit-parts.js";
 import { contractChangesOf, type TPartChanges } from "../../records/derivations/contract-writes.js";
-import { callWriteLevel } from "../../domains/capability-context.js";
+import { callAssuming, callWriteLevel } from "../../domains/capability-context.js";
+import { EARL_LABEL } from "../../domains/earl.js";
+import { composedQuads, readsAssertions, replacedRecords } from "../../records/derivations/assumed-assertions.js";
 import { ACCESS_KIND, ACCESS_RING_CAPACITY } from "../../records/domains/access-ring.js";
 import { AccessRing } from "../../records/machines/access-ring.js";
 
@@ -400,8 +402,15 @@ export abstract class OwnLayerStore {
 		return false;
 	}
 
+	/** Returns the quads of this store's own layer a read of `pattern` returns at the call's level. Under `assuming`, the read of EARL
+	 *  assertions composes the call's assertion set (`composedQuads`). */
 	protected localQuery(pattern: TQuadPattern): TQuad[] {
 		const seen = this.seen(undefined);
-		return [...this.quads.candidates(pattern)].filter((q) => matchesQuadPattern(q, pattern) && seen(q));
+		const matched = (at: TQuadPattern) => [...this.quads.candidates(at)].filter((q) => matchesQuadPattern(q, at) && seen(q));
+		const held = matched(pattern);
+		const assumed = callAssuming();
+		if (assumed === undefined || !readsAssertions(pattern)) return held;
+		const replaced = replacedRecords(assumed, matched, (id) => [...this.quads.ofSubject(EARL_LABEL.assertion, id)].filter(seen));
+		return composedQuads(held, pattern, assumed, replaced);
 	}
 }

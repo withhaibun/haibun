@@ -18,7 +18,7 @@ const stateNumber = (el: HTMLElement, name: "offsetHeight" | "clientHeight", rea
 type TState = { docked: boolean; closed: boolean; maximized: boolean; pinned: boolean; height: number | undefined };
 type TDocked = { host: ControllerHostFake; dock: PaneDock; state: TState; container: HTMLElement; sizes: { pane: number; header: number } };
 
-function aDockedPane(initial: Partial<TState> = {}): TDocked {
+function aDockedPane(initial: Partial<TState> = {}, key = "Docked"): TDocked {
 	provideLayout();
 	const host = aControllerHost();
 	const container = document.createElement("div");
@@ -34,7 +34,7 @@ function aDockedPane(initial: Partial<TState> = {}): TDocked {
 	const docked: TDocked = { host, container, sizes, state: { docked: true, closed: true, maximized: false, pinned: false, height: 0.5, ...initial }, dock: undefined as never };
 	dockedPane.set(null);
 	docked.dock = new PaneDock(host, {
-		key: () => "Docked",
+		key: () => key,
 		docked: () => docked.state.docked,
 		closed: () => docked.state.closed,
 		setClosed: (closed) => Object.assign(docked.state, { closed }),
@@ -152,5 +152,29 @@ describe("how a docked pane stands", () => {
 		rendered(pane);
 		pane.host.disconnect();
 		expect(dockedPane.get(), "a pane removed from the page").toBeNull();
+	});
+
+	it("takes the statement from the pane docked before it, which doesn't take it back as both render until the strip returns that pane", () => {
+		const before = aDockedPane({}, "Before");
+		const docking = aDockedPane({ docked: false, closed: false }, "Docking");
+		rendered(before);
+		rendered(docking);
+		expect(dockedPane.get()).toEqual({ key: "Before", open: false });
+		docking.state.docked = true;
+		rendered(docking);
+		const statements: unknown[] = [];
+		const unsubscribe = dockedPane.subscribe((stated) => statements.push(stated));
+		for (const pane of [before, docking, before, docking]) rendered(pane);
+		before.state.closed = false;
+		rendered(before);
+		expect(statements, "renders of both docked panes don't change the statement").toEqual([]);
+		expect(dockedPane.get()).toEqual({ key: "Docking", open: true });
+		before.state.docked = false;
+		rendered(before);
+		expect(dockedPane.get(), "the strip returns the pane docked before").toEqual({ key: "Docking", open: true });
+		docking.state.closed = true;
+		rendered(docking);
+		expect(dockedPane.get(), "the pane that docked closes to its strip").toEqual({ key: "Docking", open: false });
+		unsubscribe();
 	});
 });

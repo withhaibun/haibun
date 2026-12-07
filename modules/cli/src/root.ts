@@ -11,6 +11,7 @@ import { remoteSteps } from "@haibun/core/lib/transport/root.js";
 import { getSteppers } from "@haibun/core/lib/adapters/workspace-lib.js";
 import { actualityClock, declarationOrigins, featureSource } from "@haibun/core/lib/actuality/root.js";
 import { consolePrompter } from "@haibun/core/lib/prompts/root.js";
+import { staleRecordsPorts } from "@haibun/core/lib/records/root.js";
 import { eventSink } from "@haibun/core/lib/steps/root.js";
 import { watchEventLoop } from "@haibun/core/lib/adapters/event-loop-watch.js";
 import * as actualities from "./adapters/actualities.js";
@@ -18,6 +19,7 @@ import { fileSystem, processes } from "./adapters/processes.js";
 import { permission, suiteLanes } from "./adapters/suite.js";
 import { suiteRecordsStore } from "./adapters/suite-records.js";
 import { dockerContainers } from "./adapters/docker-containers.js";
+import { spaceFiles, wakeListeners } from "./adapters/spaces.js";
 import type { TCliPorts, TContainerPorts, THosts, TSupervisorPorts } from "./ports.js";
 import path from "node:path";
 import { namesPackage } from "@haibun/core/lib/actuality.js";
@@ -37,6 +39,7 @@ export const cliPorts = (): TCliPorts => ({
 	actualities,
 	clock: actualityClock(),
 	resolveOrigin: declarationOrigins(),
+	recordStatesPorts: staleRecordsPorts,
 	prompter: consolePrompter(),
 	events: eventSink(),
 	suite: suiteLanes,
@@ -56,8 +59,9 @@ const hosts: THosts = {
 	steps: remoteSteps,
 };
 
-/** The ports that fork a supervisor's instances and runs, read their configurations and actualities, and call their hosts. */
-export const supervisorPorts: TSupervisorPorts = { fs: fileSystem, actualities, processes, hosts };
+/** The ports that fork a supervisor's instances and runs, read their configurations and actualities, call their hosts, load a template's
+ *  steppers, write its spaces' files and hold its stopped spaces' ports. */
+export const supervisorPorts: TSupervisorPorts = { fs: fileSystem, actualities, steppers: getSteppers, processes, hosts, spaces: spaceFiles, wakes: wakeListeners };
 
 /** The directory a base names, by its path from `from` or by a package's export, which is found from `from` as Node finds a package. */
 export const locatedBase = (named: string, from: string): string => (namesPackage(named) ? supervisorPorts.fs.packageLocation(named, from) : path.resolve(from, named));

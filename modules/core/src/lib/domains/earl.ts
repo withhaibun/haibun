@@ -24,10 +24,12 @@ import {
 	EARL_TEST_SUBJECT,
 	NAMESPACE,
 	PROV_AGENT,
+	PROV_BUNDLE,
 	PTR_EXPRESSION,
 	PTR_POINTER,
 	WAYPOINT_NAMESPACE,
 	CLAIM_NAMESPACE,
+	SCHEMA_IS_PART_OF,
 } from "./vocabularies.js";
 import { VERDICT, type TVerdict } from "./protocol.js";
 import type { TRecordName, TReference } from "../records/domains/unit.js";
@@ -35,6 +37,8 @@ import { canonicalJson, contentHash } from "./content-address.js";
 import * as z from "zod";
 import {
 	ACCESS_BROADEST_FIRST,
+	AccessLevelSchema,
+	ASSERTION_SET_LABEL,
 	LinkRelations,
 	type AccessLevel,
 	PersistedVertexSchema,
@@ -44,9 +48,18 @@ import {
 	type TDomainDefinition,
 } from "./resources.js";
 import { declareDomain } from "./declared-at.js";
+import { MAX_PAGE_ROWS } from "./counted-pages.js";
 
-/** The types the EARL classes are recorded as. */
-export const EARL_LABEL = { assertion: "Assertion", assertor: "Assertor", testSubject: "TestSubject", testCase: "TestCase", testResult: "TestResult", pointer: "Pointer" } as const;
+/** The types the EARL classes are recorded as, and the type of a set of assertions a hypothesis states (`prov:Bundle`). */
+export const EARL_LABEL = {
+	assertion: "Assertion",
+	assertor: "Assertor",
+	testSubject: "TestSubject",
+	testCase: "TestCase",
+	testResult: "TestResult",
+	pointer: "Pointer",
+	assertionSet: ASSERTION_SET_LABEL,
+} as const;
 
 /** The EARL TestCase of the waypoint `outcome`: the record a record's dcterms:conformsTo names, and whose assertions state the waypoint's verdict. */
 export const waypointTestCase = (outcome: string) => ({ persistedAs: EARL_LABEL.testCase, id: `${WAYPOINT_NAMESPACE}${encodeURIComponent(outcome)}` });
@@ -60,6 +73,10 @@ export const claimTestCase = (label: string, key: readonly unknown[]): TRecordNa
 
 /** The outcomes EARL defines (earl:OutcomeValue). */
 export const EARL_OUTCOME = { passed: "passed", failed: "failed", cantTell: "cantTell", inapplicable: "inapplicable", untested: "untested" } as const;
+export const EarlOutcomeSchema = z.enum(EARL_OUTCOME);
+export type TEarlOutcome = z.infer<typeof EarlOutcomeSchema>;
+/** The domain of an EARL outcome a step's line states. */
+export const DOMAIN_EARL_OUTCOME = "earl-outcome";
 
 /** The EARL outcome of each verdict of a claim, and the verdict each outcome states. */
 export const OUTCOME_OF_VERDICT = { [VERDICT.proved]: EARL_OUTCOME.passed, [VERDICT.refuted]: EARL_OUTCOME.failed, [VERDICT.unknown]: EARL_OUTCOME.cantTell } as const;
@@ -73,7 +90,8 @@ export const EARL_MODE = { automatic: "automatic", manual: "manual", semiAuto: "
 /** An assertion's edges, each EARL's property of the same name, the step that made it, and each record the test read (`prov:used`),
  *  through which an edit of such a record flags the assertion stale. The test case is shared by every level and states no record read.
  *  `assertedBy` names whoever made the assertion: the instance's declared assertor where the instance acts as itself, and else the
- *  principal of the call, which alone removes it. */
+ *  principal of the call, which alone removes it. `assumedIn` names the assertion set whose member an assertion read under `assuming`
+ *  is; the store refuses a write that states it, since a member is never an Assertion record. */
 export const EARL_ASSERTION_EDGE = {
 	assertedBy: "assertedBy",
 	subject: "subject",
@@ -81,6 +99,7 @@ export const EARL_ASSERTION_EDGE = {
 	result: "result",
 	wasGeneratedBy: "wasGeneratedBy",
 	used: LinkRelations.USED.rel,
+	assumedIn: "assumedIn",
 } as const;
 
 const AssertorSchema = PersistedVertexSchema.extend({ id: z.string(), name: z.string(), generatedAtTime: z.string() });
@@ -103,7 +122,7 @@ export type TPointer = z.infer<typeof PointerSchema>;
 
 export const TestResultSchema = PersistedVertexSchema.extend({
 	id: z.string(),
-	outcome: z.enum(EARL_OUTCOME),
+	outcome: EarlOutcomeSchema,
 	/** What the assertor states about the result. */
 	info: z.string().optional(),
 	/** How severe the assertor rates the result, in its own terms. */
@@ -111,6 +130,44 @@ export const TestResultSchema = PersistedVertexSchema.extend({
 	generatedAtTime: z.string(),
 });
 const AssertionSchema = PersistedVertexSchema.extend({ id: z.string(), mode: z.enum(EARL_MODE), generatedAtTime: z.string() });
+
+/** How an assertion set composes with the stored assertions a proof under `assuming` reads: in addition to them, or in place of each
+ *  stored assertion of a subject and a test case one of its members names. */
+export const ASSUMING_MODE = { inPlaceOf: "inPlaceOf", inAdditionTo: "inAdditionTo" } as const;
+/** One assertion an assertion set states: the ids of the test subject and the test case it names, its outcome and what it states. */
+export const AssumedAssertionSchema = z.object({ subject: z.string().min(1), test: z.string().min(1), outcome: EarlOutcomeSchema, info: z.string().min(1) }).strict();
+export type TAssumedAssertion = z.infer<typeof AssumedAssertionSchema>;
+/** The fields of an assertion set: how it composes, the EARL mode of its members, which the store states from the call that writes it as
+ *  it states an assertion's, and its members. */
+export const ASSERTION_SET_FIELD = { mode: "mode", testMode: "testMode", members: "members" } as const;
+/** The edge of an assertion set that names its maker, the assertor of each of its members. */
+export const ASSERTION_SET_EDGE = { attributedTo: LinkRelations.ATTRIBUTED_TO.rel } as const;
+// X-DECISION: a set states its members' EARL mode as `testMode`, which the store states from the call that writes the set, since `mode`
+// is the set's composition and a member reads with its maker's mode (Slice 5 part 2, design 3).
+/** A set of EARL assertions a hypothesis states (Slice 5 X-DECISION 11: its members are a bounded list field of the set). */
+export const AssertionSetSchema = PersistedVertexSchema.extend({
+	id: z.string(),
+	name: z.string().min(1),
+	[ASSERTION_SET_FIELD.mode]: z.enum(ASSUMING_MODE),
+	[ASSERTION_SET_FIELD.testMode]: z.enum(EARL_MODE),
+	[ASSERTION_SET_FIELD.members]: z.array(AssumedAssertionSchema).min(1).max(MAX_PAGE_ROWS),
+	generatedAtTime: z.string(),
+});
+export type TAssertionSet = z.infer<typeof AssertionSetSchema>;
+/** An assertion set as a call under `assuming` holds it, read once where the combinator opens: its address, how it composes, its members'
+ *  mode, its members, its maker, its level and its time. */
+export const AssumedSetSchema = z
+	.object({
+		set: z.object({ label: z.literal(EARL_LABEL.assertionSet), id: z.string().min(1) }).strict(),
+		mode: z.enum(ASSUMING_MODE),
+		testMode: z.enum(EARL_MODE),
+		members: AssertionSetSchema.shape.members,
+		maker: z.object({ label: z.string().min(1), id: z.string().min(1) }).strict(),
+		accessLevel: AccessLevelSchema,
+		generatedAtTime: z.string(),
+	})
+	.strict();
+export type TAssumedSet = z.infer<typeof AssumedSetSchema>;
 
 type TAssertor = z.infer<typeof AssertorSchema>;
 type TTestSubject = z.infer<typeof TestSubjectSchema>;
@@ -232,9 +289,43 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 				[EARL_ASSERTION_EDGE.result]: { rel: LinkRelations.CONTEXT.rel, iri: EARL_RESULT, range: EARL_LABEL.testResult, owns: true },
 				[EARL_ASSERTION_EDGE.wasGeneratedBy]: { rel: LinkRelations.WAS_GENERATED_BY.rel, range: SEQ_PATH_LABEL, reference: true },
 				[EARL_ASSERTION_EDGE.used]: { rel: LinkRelations.USED.rel, range: RESOURCE_LABEL, reference: true },
+				[EARL_ASSERTION_EDGE.assumedIn]: { rel: LinkRelations.PART_OF.rel, iri: SCHEMA_IS_PART_OF, range: EARL_LABEL.assertionSet, reference: true, composed: true },
 			},
 			// Titled by the test case whose result it states.
 			displayLabel: EARL_ASSERTION_EDGE.test,
+		},
+	}),
+	declareDomain({
+		selectors: ["earl-assertion-set"],
+		schema: AssertionSetSchema,
+		description:
+			"A hypothesis: a named set of EARL assertions that a proof under `assuming` reads in addition to the stored assertions, or in place of those of the same subject and test case. Its members aren't Assertion records, so a read outside the set doesn't return them.",
+		topology: {
+			persistedAs: EARL_LABEL.assertionSet,
+			type: PROV_BUNDLE,
+			id: "id",
+			// X-DECISION: a set is keyed by its maker and its name, so its id is derived and a create needn't state one.
+			// One maker's set of one name is one record, so a person who states the set again revises it.
+			keys: [{ address: [ASSERTION_SET_EDGE.attributedTo, "name"] }],
+			accessLevel: ACCESS_BROADEST_FIRST,
+			properties: {
+				id: LinkRelations.IDENTIFIER.rel,
+				name: LinkRelations.NAME.rel,
+				[ASSERTION_SET_FIELD.mode]: LinkRelations.CONTEXT.rel,
+				[ASSERTION_SET_FIELD.testMode]: { rel: LinkRelations.CONTEXT.rel, iri: EARL_MODE_PROPERTY, vocab: NAMESPACE.earl },
+				[ASSERTION_SET_FIELD.members]: LinkRelations.CONTENT.rel,
+			},
+			edges: {
+				[ASSERTION_SET_EDGE.attributedTo]: {
+					rel: LinkRelations.ATTRIBUTED_TO.rel,
+					range: [EARL_LABEL.assertor, PRINCIPAL_LABEL],
+					roleNoun: "Assertor",
+					reference: true,
+					functional: true,
+					recallBy: true,
+				},
+			},
+			displayLabel: "name",
 		},
 	}),
 ];

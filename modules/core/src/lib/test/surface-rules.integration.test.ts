@@ -75,6 +75,7 @@ describe("the rules over a repository's text", () => {
 			runAsOf: [],
 			runInTurn: [],
 			runAsInstance: [],
+			runAssuming: [],
 		};
 		expect(callPrimitiveFindings(sources, allowed).map(({ file, finding }) => `${file}: ${finding}`)).toEqual([
 			`src/builds.ts: ${IMPORTS_CALL_PRIMITIVE}: callerAt`,

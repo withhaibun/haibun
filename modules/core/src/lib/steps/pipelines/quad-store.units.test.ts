@@ -25,6 +25,7 @@ const edge = (ranges: string[], kind: { owns?: true; functional?: true; referenc
 	boundsLevel: kind.boundsLevel === true,
 	recallBy: false,
 	observesActuality: false,
+	composed: false,
 });
 /** Notes, each of which may reach other notes through `about`, one note through `in`, one note the store may not hold through
  *  `after`, and owns the notes it holds through `holds`. */

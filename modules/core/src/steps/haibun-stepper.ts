@@ -1,7 +1,7 @@
 import * as z from "zod";
 import type { TFeatures } from "../lib/actuality/domains/actuality.js";
 import type { TWorld } from "../lib/actuality/domains/world.js";
-import { OK } from "../lib/domains/protocol.js";
+import { OK, VERDICT, type TActionResult } from "../lib/domains/protocol.js";
 import { FEATURE_HEADING } from "../lib/domains/feature-headings.js";
 import {
 	AStepper,
@@ -17,8 +17,10 @@ import {
 	type TArgsOf,
 } from "../lib/steps/domains/stepper.js";
 import { actionNotOK, actionOK, actionOKWithProducts, getStepperOption } from "../lib/domains/util.js";
+import { DOMAIN_EARL_OUTCOME, EARL_OUTCOME, EarlOutcomeSchema, type TEarlOutcome } from "../lib/domains/earl.js";
+import { outcomeStated } from "../lib/records/pipelines/corrections.js";
 import { SourceBasesTextSchema } from "../lib/domains/source-link.js";
-import { heldToDomains } from "../lib/actuality/pipelines/resolver.js";
+import { heldToDomains, refuseUnread } from "../lib/actuality/pipelines/resolver.js";
 import { parsedStatement } from "../lib/steps/pipelines/populate-action-args.js";
 import {
 	DOMAIN_BACKGROUND_NAMES,
@@ -75,11 +77,27 @@ import {
 	type TListing,
 	type TListQuery,
 } from "../lib/domains/lists.js";
-import { actingFor, runAsOf, runAtStore, runWritingAt, shownTo } from "../lib/domains/capability-context.js";
+import {
+	actingFor,
+	ASSUMING_PLACEHOLDER,
+	callAssuming,
+	nestedAssumingRefusal,
+	readCeiling,
+	runAsOf,
+	runAssuming,
+	runAtStore,
+	runWritingAt,
+	shownTo,
+} from "../lib/domains/capability-context.js";
+import { readAction, requiredAction } from "../lib/domains/actions.js";
+import { DOMAIN_INDIVIDUAL_ADDRESS, type TIndividualAddress } from "../lib/domains/typed-links.js";
+import { carriedRefusal } from "../lib/transport/domains/rpc-wire.js";
+import { assumedSetOf } from "../lib/records/pipelines/assertion-sets.js";
+import type { TContextRefusal, TStepContext } from "../lib/steps/domains/stepper.js";
 import { validateStep } from "../lib/pipelines/step-validation.js";
 import { writingPrincipal } from "../lib/pipelines/principal.js";
 import { conceptComparison } from "../lib/pipelines/concepts.js";
-import { Access, AccessLevelSchema } from "../lib/domains/resources.js";
+import { Access, AccessLevelSchema, storeScopeFor } from "../lib/domains/resources.js";
 import { declareDomain } from "../lib/domains/declared-at.js";
 
 /** The store `use store at` mounts: the site that serves it, and the types routed to it. */
@@ -123,6 +141,36 @@ class Haibun extends AStepper implements IHasCycles {
 		},
 	};
 
+	/** Opens the context of `assuming {set}, {statements}` at `featureStep`: reads the set at the caller's level, checks that each
+	 *  statement is a read, and runs each call of the statements under the set as a caller that holds the read at the caller's level and
+	 *  the actions of the combinators and the waypoints the statements read through. Returns the refusal of a set the caller doesn't read,
+	 *  of a statement that isn't a read, and of an assuming inside another (Slice 5 decision 3). */
+	/** The verdict of the statement that the assertions of `subject` against `test` the caller reads state `outcome` (`outcomeVerdict`). */
+	private async statesOutcome(subject: string, outcome: TEarlOutcome, test: string): Promise<TActionResult> {
+		const { verdict, stated } = await outcomeStated(this.getWorld().shared.getStore(), subject, test, outcome);
+		if (verdict === VERDICT.proved) return actionOK();
+		const said =
+			verdict === VERDICT.unknown ? `no assertion of ${subject} the caller reads states ${test}` : `the assertions of ${subject} against ${test} state ${stated.join(" and ")}`;
+		return verdict === VERDICT.refuted ? actionNotOK(said) : { ...actionNotOK(said), verdict };
+	}
+
+	private async assumingContext(address: TIndividualAddress, featureStep: TFeatureStep): Promise<TStepContext | TContextRefusal> {
+		try {
+			const outer = callAssuming();
+			if (outer !== undefined) throw nestedAssumingRefusal(outer);
+			const statements = parsedStatement(featureStep, ASSUMING_PLACEHOLDER.statements);
+			const through = refuseUnread(featureStep.in, ASSUMING_PLACEHOLDER.statements, statements, this.steppers);
+			const assumed = await assumedSetOf(this.getWorld().shared.getStore(), address);
+			// X-DECISION: the call under the set holds the read of the caller's ceiling (`storeScopeFor(readCeiling())`) and the actions its statements read through.
+			const held = [readAction(storeScopeFor(readCeiling())), ...through.map(({ action }) => requiredAction(action.stepperName, action.actionName, action.step))];
+			return <T>(run: () => Promise<T>) => runAssuming(assumed, held, run);
+		} catch (caught) {
+			const { refused, remedy } = carriedRefusal(caught);
+			if (refused === undefined || remedy === undefined) throw caught;
+			return { refused, remedy };
+		}
+	}
+
 	async setWorld(world: TWorld, steppers: AStepper[]) {
 		await super.setWorld(world, steppers);
 		this.effectsStayInStore = true;
@@ -148,6 +196,7 @@ class Haibun extends AStepper implements IHasCycles {
 				declareDomain({ selectors: [DOMAIN_STEP_VALIDATION], schema: StepValidationSchema, description: "Whether a line resolves to exactly one step, and which" }),
 				declareDomain({ selectors: [DOMAIN_STORE_IN_USE], schema: StoreInUseSchema, description: "The store `use store at` mounts, and the types routed to it" }),
 				createEnumDomainDefinition({ name: DOMAIN_ENDING, values: Object.values(ENDING), description: "How `ends with` ends a feature: OK or not OK" }),
+				createEnumDomainDefinition({ name: DOMAIN_EARL_OUTCOME, values: Object.values(EARL_OUTCOME), description: "An EARL outcome (earl:OutcomeValue)" }),
 			],
 		}),
 		endFeature: (endFeature?: TEndFeature) => {
@@ -313,6 +362,27 @@ class Haibun extends AStepper implements IHasCycles {
 			contract: { products: STATEMENT_PRODUCTS, changes: [] },
 			reading: READING.within,
 			context: ({ accessLevel }) => Promise.resolve(<T>(run: () => Promise<T>) => runWritingAt(AccessLevelSchema.parse(accessLevel), run)),
+		},
+		assuming: {
+			gwta: `assuming {${ASSUMING_PLACEHOLDER.set}: ${DOMAIN_INDIVIDUAL_ADDRESS}}, {${ASSUMING_PLACEHOLDER.statements}: ${DOMAIN_STATEMENT}}`,
+			description:
+				"Proves the statements under the hypothesis an AssertionSet states: each read of EARL assertions returns the set's members as assertions, in addition to the stored ones or in place of those of the same subject and test case, as the set's mode states. The statements are reads, run as a caller that holds read actions alone, write no record and aren't recorded. Refuses a set the caller doesn't read, and an assuming inside another.",
+			readsAt: Access.public,
+			contract: { read: true, products: { of: ASSUMING_PLACEHOLDER.statements } },
+			reading: READING.within,
+			assumes: true,
+			context: ({ set }, featureStep) => this.assumingContext(set, featureStep),
+		},
+		statesOutcome: {
+			gwta: `{subject: ${DOMAIN_TEXT}} states {outcome: ${DOMAIN_EARL_OUTCOME}} against {test: ${DOMAIN_TEXT}}`,
+			// X-DECISION: the approved pattern starts with its placeholder, so it is a fallback, as `{record} is stale` is, and a line such
+			// as `not that {subject} states {outcome} against {test}` is the negation's.
+			fallback: true,
+			description:
+				"Holds where the EARL assertions of the subject and the test case the caller reads state the outcome, of the assertions that prevail: a manual one over an automatic one. Is refuted where they state another outcome, unknown where none states the test, and a contradiction where the prevailing assertions state different outcomes. Under assuming, it reads the set's members with the stored assertions.",
+			readsAt: Access.public,
+			contract: { read: true },
+			action: async ({ subject, outcome, test }) => this.statesOutcome(String(subject), EarlOutcomeSchema.parse(outcome), String(test)),
 		},
 		atStore: {
 			gwta: `at store {store: ${DOMAIN_TEXT}}, {statement: ${DOMAIN_STATEMENT}}`,
