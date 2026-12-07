@@ -52,6 +52,9 @@ import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { SEQ_PATH_EDGE } from "@haibun/core/lib/seq-path.js";
 import { bodyDomainDefinition } from "@haibun/core/lib/domains/resource-domains.js";
 import { SEQ_PATH_FIELD } from "@haibun/core/lib/seq-path.js";
+import { readUpTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
+import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
+import { STANDING_QUERY_LABEL } from "@haibun/core/lib/records/domains/invalidation.js";
 import { recordOf } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { TRANSPORT, type ITransport } from "./domains/transport.js";
 import { DOMAIN_LINK, DOMAIN_NUMBER, DOMAIN_STEP_METHOD, DOMAIN_TEXT } from "@haibun/core/lib/domains/domains.js";
@@ -1210,6 +1213,43 @@ rpc call to "http://localhost:${port}/rpc/PingStepper-ping" without seqPath succ
 		expect(r.ok, JSON.stringify(r.failure)).toBe(true);
 		expect(answers.map(({ error }) => error)).toEqual([undefined, undefined]);
 		expect(greeted, "each call ran the waypoint's wayfare with its value").toEqual(["Ada", "Grace"]);
+	});
+
+	it("registers the standing query of a waypoint whose outcome a page's call of ensure states as its line", async () => {
+		const port = await freePort();
+		const outcome = "The greeting is set";
+		const queries: string[] = [];
+
+		class WaypointQueryStepper extends AStepper {
+			description = "Calls ensure over RPC as a page does, by the waypoint's line, and reads the standing queries the store holds.";
+			steps = declareSteps({
+				callWaypoint: {
+					description: TEST_STEP,
+					gwta: `rpc call of the waypoint at {url: ${DOMAIN_LINK}} registers its standing query`,
+					action: async ({ url }) => {
+						const body = await rpcBody(String(url), { method: WAYPOINT_ENSURE_METHOD, params: { [WAYPOINT_OUTCOME_PARAM]: outcome } });
+						await fetch(String(url), { method: "POST", headers: { "Content-Type": "application/json" }, body });
+						const held = await readUpTo(this.getWorld().shared.getStore(), { accessLevel: AccessQuery.all, label: STANDING_QUERY_LABEL }, MAX_PAGE_ROWS);
+						queries.push(...held.map(({ name }) => String(name)));
+						return OK;
+					},
+				},
+			});
+		}
+
+		const feature = {
+			path: "/features/waypoint-query.feature",
+			content: [
+				'webserver is listening for "rpc-waypoint-query"',
+				`rpc call of the waypoint at "http://localhost:${port}/rpc/${WAYPOINT_ENSURE_METHOD}" registers its standing query`,
+				wayfareHeading("Greet someone"),
+				'set greeted to "Ada"',
+				`waypoint ${outcome} with variable greeted is "Ada"`,
+			].join("\n"),
+		};
+		const r = await passWithDefaults([feature], [WebServerStepper, WaypointQueryStepper, WayfareStepper, VariablesStepper, Haibun, LogicStepper], makeOptions(port, "*"));
+		expect(r.ok, JSON.stringify(r.failure)).toBe(true);
+		expect(queries).toEqual([outcome]);
 	});
 
 	it("records a signed call its gate refuses, with the refusal and the action it lacked, and names that record in the refusal, and an unsigned one alone isn't recorded", async () => {

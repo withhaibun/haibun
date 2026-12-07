@@ -162,11 +162,12 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 			this.stateSavedDeclarations(saved.map((record) => SavedDeclarationSchema.parse(record)));
 		},
 		// A rule over step records reads the record of each step a feature's line states, so a substep doesn't apply it. A line that
-		// applies a waypoint whose proof reads registers the waypoint as a standing query.
+		// applies a waypoint whose proof reads registers the waypoint as a standing query, and so does a call of `ensure` by name, which
+		// runs as a substep of the step that serves it.
 		afterStep: async ({ featureStep }) => {
 			const { stepperName, actionName } = featureStep.action;
+			if (featureStep.isSubStep !== true || (featureStep.programmatic === true && featureStep.action.step.reading === READING.ensure)) await this.registerApplied(featureStep);
 			if (featureStep.isSubStep === true) return undefined;
-			await this.registerApplied(featureStep);
 			const world = this.getWorld();
 			const proofs = this.inScope().flatMap((rule) => (rule.after === stepperName ? parsedRule(this.steps.afterEvery, rule).proof : []));
 			const statements = heldToDomains(this.steppers, proofs).filter((step) => step.action.actionName !== actionName);
