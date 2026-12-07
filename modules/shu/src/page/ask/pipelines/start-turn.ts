@@ -21,6 +21,7 @@ import type { TAskedTurn } from "../domains/conversation.js";
 import { askRefusal } from "../machines/conversation.js";
 import { heldTurnDelegation } from "./held-turn.js";
 import type { TTurnScope } from "../ports.js";
+import { HOLDER_KIND } from "@haibun/core/lib/domains/caveats.js";
 
 /** What a turn sends: its words, the envelope that states its subject and the turn it replies to, and the target model. */
 export type TTurnRequest = { prompt: string; envelope: TTurnEnvelope; target: string };
@@ -52,7 +53,8 @@ async function turnDelegation(scope: TTurnScope): Promise<Record<string, unknown
 		now: () => scope.clock.now(),
 		wantedFor,
 		open: () => scope.conduit().follow(acts(open.method), "start-turn: open the turn's key", TurnKeySchema),
-		delegate: (key, wanted) => scope.delegate({ controller: key.controller, wanted: [...wanted], expires: key.expires, target: scope.origin() }),
+		// A turn's key is software's, so its delegation states a software agent as its holder, and the turn's calls aren't the reader's own.
+		delegate: (key, wanted) => scope.delegate({ controller: key.controller, wanted: [...wanted], expires: key.expires, target: scope.origin(), holder: HOLDER_KIND.agent }),
 	});
 }
 

@@ -15,7 +15,7 @@ import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { WAYFARE_STEPPER, WAYPOINT_OUTCOME_PARAM } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 import { page } from "@haibun/web-playwright/waypoints/backgrounds/page.feature.ts";
 import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
-import { CONCERN_ATTRIBUTE, concernOfElement, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { CONCERN_ATTRIBUTE, attributeSelector, concernOfElement, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { views } from "@haibun/shu/waypoints/backgrounds/views.feature.ts";
 import { concernLocator } from "@haibun/shu/test/step-ui.js";
 import { featureNodeId, waypointNodeId } from "@haibun/shu/page/derivations/project-domain-chain.js";
@@ -169,6 +169,10 @@ export const features: TKirejiExport = {
 		...chooseGraphLabel(NOTE_LABEL),
 		page.waitFor(T["query-table"]),
 		page.waitFor(T["query-row-first"]),
+
+		"The browser's query states that each row is read with its held correction, and the store returns each row with one or with none. A note that nobody corrected reads without a correction, so its row doesn't show the refuted badge.",
+		setAs({ what: "correction-badge", domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(attributeSelector(CONCERN_ATTRIBUTE.concern, SHU_CONCERNS["record-correction"])) }),
+		`not that variable correction-badge.count is more than "0"`,
 
 		scenario({ scenario: "Invoke `show unification` from Step mode and inspect the goals section" }),
 

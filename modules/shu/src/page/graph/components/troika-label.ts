@@ -350,7 +350,10 @@ const EMPHASIS_OUTLINE = "6%";
 /** A plain text label: troika's SDF text in `color`, `fontSize` world units tall, standing at `anchor` against its position,
  *  drawn over the scene without depth and not picked. `emphasis` draws it heavier, as a heading. The scene turns it to the
  *  camera each frame through `faceCamera`. */
-export function makeTroikaText(content: string, d: { fontSize: number; color: string; renderOrder: number; anchor: TTextAnchor; emphasis: boolean }): LabelVisual {
+export function makeTroikaText(
+	content: string,
+	d: { fontSize: number; color: string; renderOrder: number; anchor: TTextAnchor; emphasis: boolean; laidOut?: () => void },
+): LabelVisual {
 	let shown = content;
 	const t = depthlessText(content, d);
 	if (d.emphasis) {
@@ -358,7 +361,7 @@ export function makeTroikaText(content: string, d: { fontSize: number; color: st
 		t.outlineColor = d.color;
 	}
 	t.raycast = () => undefined;
-	t.sync();
+	t.sync(d.laidOut);
 	return {
 		object: t as unknown as Obj3D,
 		get text() {
@@ -368,7 +371,7 @@ export function makeTroikaText(content: string, d: { fontSize: number; color: st
 			if (content === shown) return;
 			shown = content;
 			t.text = drawnText(content);
-			t.sync();
+			t.sync(d.laidOut);
 		},
 		get color() {
 			return String(t.color);

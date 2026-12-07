@@ -21,6 +21,7 @@ export const REFUSAL_CAUSE = {
 	unproven: "unproven",
 	cycle: "cycle",
 	corrected: "corrected",
+	quorum: "quorum",
 } as const;
 
 /** The remedies that name a step to call and an input field to correct. */

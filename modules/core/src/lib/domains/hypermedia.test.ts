@@ -366,8 +366,8 @@ describe("buildConcernCatalog field declarations", () => {
 	});
 
 	it("rejects a field named as a prefix the served context binds, which its term would replace, and names the field", () => {
-		expect(() => buildConcernCatalog(domain("did", { properties: { did: LinkRelations.IDENTIFIER.rel } }), [])).toThrow(
-			"names its fields did as prefixes the served context binds, so each field's term would replace its prefix's namespace. Rename each field",
+		expect(() => buildConcernCatalog(domain("didv", { properties: { didv: LinkRelations.IDENTIFIER.rel } }), [])).toThrow(
+			"names its fields didv as prefixes the served context binds, so each field's term would replace its prefix's namespace. Rename each field",
 		);
 	});
 
@@ -532,8 +532,8 @@ describe("a type's tallies", () => {
 			talliesOf({ ...post, incomingTallies: [replies] }).map(({ id }) => id),
 			"a declared tally of the type's replies",
 		).toEqual(["replies"]);
-		const reply = { term: "inReplyTo", rel: LinkRelations.IN_REPLY_TO.rel, targets: [POST] };
-		const informed = { ...post, edges: { inReplyTo: reply, informedBy: { term: "informedBy", rel: LinkRelations.WAS_INFORMED_BY.rel, targets: [POST] } } };
+		const reply = { term: "inReplyTo", rel: LinkRelations.IN_REPLY_TO.rel, targets: [POST], open: false };
+		const informed = { ...post, edges: { inReplyTo: reply, informedBy: { term: "informedBy", rel: LinkRelations.WAS_INFORMED_BY.rel, targets: [POST], open: false } } };
 		expect(
 			talliesOf({ ...informed, incomingTallies: [replies] }).map(({ id }) => id),
 			"a rel below the declared one counts in its tally",

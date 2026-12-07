@@ -1,7 +1,26 @@
 import { describe, it, expect } from "vitest";
-import { EARL_ASSERTION_EDGE, EARL_LABEL, EARL_MODE, EARL_OUTCOME, EARL_RESULT_EDGE, earlDomainDefinitions, type TEarlAssertions } from "../../domains/earl.js";
-import { writeEarlAssertions } from "./earl-assertions.js";
-import { runAsInstance } from "../../domains/capability-context.js";
+import {
+	ATTESTATION_STATE,
+	attestationAssertions,
+	attestationId,
+	EARL_ASSERTION_EDGE,
+	EARL_LABEL,
+	EARL_MODE,
+	EARL_OUTCOME,
+	EARL_RESULT_EDGE,
+	earlDomainDefinitions,
+	quorumTestCase,
+	type TAttested,
+	type TEarlAssertions,
+} from "../../domains/earl.js";
+import { attestationsOf, writeAttestation, writeEarlAssertions } from "./earl-assertions.js";
+import { runAsInstance, runInCall } from "../../domains/capability-context.js";
+import { EVERY_ACTION } from "../../domains/actions.js";
+import { REFUSAL_CAUSE } from "../../domains/refusal.js";
+import { carriedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
+import { curieOf, referenceTo } from "../domains/unit.js";
+import { individualRemedy } from "../../domains/typed-links.js";
+import { QUORUM_NAMESPACE } from "../../domains/vocabularies.js";
 import { PRINCIPAL_LABEL } from "../../domains/record-labels.js";
 import { buildConcernCatalog, getJsonLdContext, MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 import { toRegisteredDomain } from "../../domains/domains.js";
@@ -31,6 +50,7 @@ import {
 	RDFS_SUB_CLASS_OF,
 } from "../../domains/vocabularies.js";
 import { resolveOrigin } from "../../adapters/source-files.js";
+import { personCall } from "../../test/lib.js";
 
 /** The EARL types, declared so the store reads their records. */
 const EARL_TYPES = Object.fromEntries(earlDomainDefinitions.map(declaredTypeOf));
@@ -149,5 +169,74 @@ describe("writeEarlAssertions", () => {
 			expect(await readUpTo(store, { label, accessLevel: Access.public }, MAX_PAGE_ROWS), `${label} at public`).toEqual([]);
 			expect(await readUpTo(store, { label, accessLevel }, MAX_PAGE_ROWS), `${label} at private`).toHaveLength(1);
 		}
+	});
+});
+
+describe("an attestation", () => {
+	const [REQUESTER, GRANTOR] = ["did:example:requester", "did:example:grantor"];
+	const CHANGE = { label: "Proposal", id: "p1" };
+	const TEST = quorumTestCase(CHANGE).id;
+	const SUBJECT = curieOf(CHANGE);
+	const ASSERTOR = { id: "urn:test:autonomic", name: "the autonomic stepper" };
+	const attested: TAttested = { step: STEP, outcome: EARL_OUTCOME.passed, info: "granted", used: [], accessLevel: Access.private, testCaseLevel: Access.private };
+	const asPrincipal = <T>(principal: string, within: () => Promise<T>) => runInCall(personCall(principal, [EVERY_ACTION]), within);
+	const attest = (store: ReturnType<typeof storeDeclaring>, principal: string) => asPrincipal(principal, () => writeAttestation(store, ASSERTOR, CHANGE, attested, AT));
+
+	it("names the record's quorum test case, by the record's typed CURIE", () => {
+		expect(quorumTestCase(CHANGE)).toEqual({ label: EARL_LABEL.testCase, id: `${QUORUM_NAMESPACE}${encodeURIComponent(SUBJECT)}` });
+	});
+	it("is the call's principal's, by its subject, its test and its assertor, held at the record's level", async () => {
+		const store = storeDeclaring(EARL_TYPES, TEST_LEVELS);
+		const written = await attest(store, GRANTOR);
+		expect(written).toEqual({ label: EARL_LABEL.assertion, id: attestationId(SUBJECT, TEST, GRANTOR) });
+		const edges = await store.query({ subject: written.id, namedGraph: EARL_LABEL.assertion });
+		expect(edges.find((quad) => quad.predicate === EARL_ASSERTION_EDGE.assertedBy)).toMatchObject({ object: GRANTOR, objectType: PRINCIPAL_LABEL });
+		expect(await recordOf(store, EARL_LABEL.assertion, written.id, AccessQuery.all)).toMatchObject({ mode: EARL_MODE.manual, accessLevel: Access.private });
+		expect(await readUpTo(store, { label: EARL_LABEL.assertion, accessLevel: Access.public }, MAX_PAGE_ROWS)).toEqual([]);
+	});
+	it("names the instance's declared assertor where the instance acts as itself", async () => {
+		const store = storeDeclaring(EARL_TYPES, TEST_LEVELS);
+		expect(await runAsInstance(() => writeAttestation(store, ASSERTOR, CHANGE, attested, AT))).toEqual({
+			label: EARL_LABEL.assertion,
+			id: attestationId(SUBJECT, TEST, ASSERTOR.id),
+		});
+	});
+	it("is written once by one principal, and is read once for each principal that attested the record", async () => {
+		const store = storeDeclaring(EARL_TYPES, TEST_LEVELS);
+		await attest(store, REQUESTER);
+		const again = await attest(store, REQUESTER).then(() => ({}), carriedRefusal);
+		expect(again).toEqual({
+			refused: {
+				cause: REFUSAL_CAUSE.lifecycle,
+				record: { persistedAs: CHANGE.label, id: CHANGE.id },
+				state: ATTESTATION_STATE.attested,
+				requires: [ATTESTATION_STATE.unattested],
+			},
+			remedy: individualRemedy({ persistedAs: CHANGE.label, id: CHANGE.id }),
+		});
+		expect((await runAsInstance(() => attestationsOf(store, CHANGE))).map(({ assertedBy }) => assertedBy)).toEqual([REQUESTER]);
+		await attest(store, GRANTOR);
+		const read = await runAsInstance(() => attestationsOf(store, CHANGE));
+		expect(read.map(({ assertedBy }) => assertedBy).sort()).toEqual([GRANTOR, REQUESTER]);
+	});
+	it("is refused by the store under another id, so a writer doesn't take the id of another principal's attestation", async () => {
+		const store = storeDeclaring(EARL_TYPES, TEST_LEVELS);
+		const refusalOf = (write: Promise<unknown>) => write.then(() => ({}), carriedRefusal);
+		const stepKeyed = asPrincipal(REQUESTER, () => writeEarlAssertions(store, attestationAssertions(ASSERTOR, CHANGE, attested), AT));
+		const expected = attestationId(SUBJECT, TEST, REQUESTER);
+		expect(await refusalOf(stepKeyed)).toEqual({
+			refused: { cause: REFUSAL_CAUSE.mismatch, field: "id", expected, stated: `${STEP} ${SUBJECT} ${TEST}` },
+			remedy: { do: REMEDY.edit, field: "id" },
+		});
+		const asGrantor = asPrincipal(REQUESTER, () =>
+			store.create({
+				"@type": EARL_LABEL.assertion,
+				id: attestationId(SUBJECT, TEST, GRANTOR),
+				generatedAtTime: AT,
+				[EARL_ASSERTION_EDGE.subject]: referenceTo(EARL_LABEL.testSubject, SUBJECT),
+				[EARL_ASSERTION_EDGE.test]: referenceTo(EARL_LABEL.testCase, TEST),
+			}),
+		);
+		expect(await refusalOf(asGrantor)).toMatchObject({ refused: { cause: REFUSAL_CAUSE.mismatch, field: "id", expected, stated: attestationId(SUBJECT, TEST, GRANTOR) } });
 	});
 });

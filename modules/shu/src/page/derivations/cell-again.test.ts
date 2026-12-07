@@ -7,6 +7,9 @@ import { LinkRelations, NOTE_LABEL } from "@haibun/core/lib/domains/resources.js
 import { InvalidationSchema } from "@haibun/core/lib/records/domains/invalidation.js";
 import { QUEUED_STATUS } from "@haibun/core/lib/records/domains/queue.js";
 import { STALENESS_UNREAD } from "@haibun/core/lib/records/domains/individual-with-edges.js";
+import { NOTE_EDGE } from "@haibun/core/lib/domains/note-domain.js";
+import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
+import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { CELL_KIND, cellAgainOf } from "./cell-again.js";
 
 const AT = "2026-12-06T00:00:00.000Z";
@@ -35,6 +38,16 @@ const AUTHOR = { persistedAs: "Principal", id: "did:key:z6Mk" };
 describe("a stale cell's control", () => {
 	it("dispatches a step cell's statement again", () => {
 		expect(cellAgainOf(CELL, { statement: STATED }, [], STALE, [MODEL_TYPE])).toEqual({ kind: CELL_KIND.step, cell: CELL, statement: STATED });
+	});
+
+	it("proves a step cell that states an assertion set again under that set", () => {
+		const stated = { statement: STATED, [NOTE_EDGE.assuming]: referenceTo(EARL_LABEL.assertionSet, "set-1") };
+		expect(cellAgainOf(CELL, stated, [], STALE, [MODEL_TYPE])).toEqual({
+			kind: CELL_KIND.step,
+			cell: CELL,
+			statement: STATED,
+			assuming: { persistedAs: EARL_LABEL.assertionSet, id: "set-1" },
+		});
 	});
 
 	it("sends a question cell's question again to the model its turn named, in the session its context names, or that it names as a first question", () => {

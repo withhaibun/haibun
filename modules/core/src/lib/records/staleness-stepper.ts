@@ -171,7 +171,7 @@ export class StalenessStepper extends AStepper implements IHasOptions, IHasCycle
 		return { step: stepRecordOf(world.tag, seqPath), seqPath: formatSeqPath(seqPath) };
 	}
 
-	// A step cell whose step's contract states the changes it writes isn't dispatched again by the engine (operator decision D6, 2026-12-06).
+	// A step cell whose step's contract states the changes it writes isn't dispatched again by the engine.
 	// A dispatch as a reader at the cell's level doesn't hold the action the step requires, and the engine doesn't hold the cell's author's
 	// delegation. The refusal names the action as `lacks-action` with a `request` remedy, the cell stays flagged, and the cell's control
 	// dispatches it again under the person's own proof.

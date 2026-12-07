@@ -2,7 +2,8 @@
  * A state badge as a view shows it: the badge's mark and its state's word on a control that opens the badge's derivation, and the
  * Discuss control that opens the ask about the badge's record and its derivation. The mark is hidden from assistive technology, which
  * reads the control's label, the state and the sentence that states why, so colour and a symbol aren't the only signal of a state.
- * A badge inside a turn of a conversation discusses as a reply to that turn, which starts a branch there.
+ * A badge inside a turn of a conversation discusses as a reply to that turn, which starts a branch there. A badge whose state rests on
+ * an assertion, as a held correction's does, states the assertion to its discussion, which offers the hypothesis of its other outcome.
  */
 import { html, nothing, type TemplateResult } from "lit";
 import { BADGE_MARK, STEP_DERIVATION, type TBadgeDerivation, type TStateBadge } from "@haibun/core/lib/domains/state-badge.js";
@@ -14,12 +15,19 @@ import { decorative, labelledAs } from "./accessible-attributes.js";
 import { openStepDerivation } from "./why.js";
 import { openRef } from "./ref-navigation.js";
 import { refOf } from "../derivations/markdown.js";
-import { discussionOf, stalenessBadge } from "../derivations/state-badge.js";
-import type { TStaleness } from "@haibun/core/lib/records/domains/individual-with-edges.js";
+import { correctionBadge, discussionOf, stalenessBadge } from "../derivations/state-badge.js";
+import type { TCorrectionRead, TStaleness } from "@haibun/core/lib/records/domains/individual-with-edges.js";
+import type { TBadgeAssertion } from "../../domains/schemas.js";
 
-/** A badge a view shows: the badge, its page target, the sentence that states why it holds its state, and the record it is about,
- *  null where it is about a statement alone. */
-export type TBadgeShown = { readonly badge: TStateBadge; readonly concern: TPageConcern; readonly sentence: string; readonly about: TIndividualAddress | null };
+/** A badge a view shows: the badge, its page target, the sentence that states why it holds its state, the record it is about, null
+ *  where it is about a statement alone, and the assertion its state rests on, where it rests on one. */
+export type TBadgeShown = {
+	readonly badge: TStateBadge;
+	readonly concern: TPageConcern;
+	readonly sentence: string;
+	readonly about: TIndividualAddress | null;
+	readonly assertion?: TBadgeAssertion;
+};
 
 /** An element that shows a turn of a conversation: a message, which states its turn by its question's record. */
 type TTurnShown = Element & { readonly turn?: string };
@@ -46,7 +54,7 @@ const turnAround = (e: Event): string | undefined =>
 const discussKey = ({ concern, key }: TPageConcern): string => (key === undefined ? concern : `${concern}/${key}`);
 
 /** Returns the badge `shown` describes, with its Discuss control. */
-export function stateBadgeTpl({ badge, concern, sentence, about }: TBadgeShown): TemplateResult {
+export function stateBadgeTpl({ badge, concern, sentence, about, assertion }: TBadgeShown): TemplateResult {
 	const { state, derivation } = badge;
 	// A row, a card or a line that holds a badge selects on a press, so a press on the badge's controls stops at them.
 	const open = (e: Event) => {
@@ -55,7 +63,7 @@ export function stateBadgeTpl({ badge, concern, sentence, about }: TBadgeShown):
 	};
 	const discuss = (e: Event) => {
 		e.stopPropagation();
-		document.dispatchEvent(new CustomEvent(SHU_EVENT.DISCUSS, { detail: discussionOf(about, derivation, turnAround(e)) }));
+		document.dispatchEvent(new CustomEvent(SHU_EVENT.DISCUSS, { detail: discussionOf(about, derivation, turnAround(e), assertion) }));
 	};
 	return html`<span class="state-badge badge-${state}"
 		><button type="button" class="badge" data-concern=${concern.concern} data-concern-key=${concern.key ?? nothing} ${labelledAs(`${state}: ${sentence}`)} @click=${open}
@@ -69,5 +77,12 @@ export function stateBadgeTpl({ badge, concern, sentence, about }: TBadgeShown):
 /** The badge of `record`'s staleness `staleness` under `concern`, or nothing where the record reads as current. */
 export function stalenessBadgeTpl(staleness: TStaleness, record: TIndividualAddress, concern: TPageConcern): TemplateResult | typeof nothing {
 	const shown = stalenessBadge(staleness, record);
+	return shown === undefined ? nothing : html` ${stateBadgeTpl({ ...shown, concern, about: record })}`;
+}
+
+/** The refuted badge of `record`'s held correction `corrected` under `concern`, or nothing where no correction holds or the read didn't
+ *  read one. */
+export function correctionBadgeTpl(corrected: TCorrectionRead, record: TIndividualAddress, concern: TPageConcern): TemplateResult | typeof nothing {
+	const shown = correctionBadge(corrected);
 	return shown === undefined ? nothing : html` ${stateBadgeTpl({ ...shown, concern, about: record })}`;
 }

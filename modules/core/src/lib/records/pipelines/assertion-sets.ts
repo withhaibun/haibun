@@ -1,5 +1,5 @@
 /**
- * Reads the assertion set a call under `assuming {set}, {statements}` composes, once, where the combinator opens (Slice 5 part 2): at
+ * Reads the assertion set a call under `assuming {set}, {statements}` composes, once, where the combinator opens: at
  * every level the caller holds, which the call's ceiling bounds, so a caller reads a hypothesis it may read and is refused one it may not.
  */
 import { ASSERTION_SET_EDGE, AssertionSetSchema, AssumedSetSchema, EARL_LABEL, type TAssumedSet } from "../../domains/earl.js";

@@ -21,6 +21,9 @@ export function recordTime(vertex: Record<string, unknown>, label: string): numb
 /** Returns a record's id: the tail of its `@id`, else its type's id field. */
 export const idOf = (v: Record<string, unknown>): string => Fields.idOf(v, (type) => held(`the id field of ${type}`).idFields[type]);
 
+/** Returns the id a record states, as `idOf` reads it, or undefined for a record that doesn't state one. */
+export const statedIdOf = (v: Record<string, unknown>): string | undefined => Fields.statedIdOf(v, (type) => held(`the id field of ${type}`).idFields[type]);
+
 /** Returns the fields that title a type's records. */
 export function titleFields(label: string): string[] {
 	const catalog = held(`the title fields of ${label}`);

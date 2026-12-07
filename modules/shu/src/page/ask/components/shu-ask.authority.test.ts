@@ -4,12 +4,15 @@
  * in the question settings, a question's files are one line behind an attach icon, and choosing the ask mode focuses the draft.
  */
 import "fake-indexeddb/auto";
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { A_CATALOG, CHAT_STEP, captureViewDrawer, chatDispatch } from "./chat-pane.test-fake.js";
-import { openReportingPage, setupShuTest, type TShuTestHandle } from "../../../test/setup.js";
+import { openReportingPage, setupShuTest, type TDispatch, type TShuTestHandle } from "../../../test/setup.js";
 import "../../components/shu-combobox.js";
 import { ShuAsk } from "./shu-ask.js";
-import { RUN_OR_ALLOW_LABEL, runRefusedLabel, SHU_ATTR } from "../../../domains/elements.js";
+import { ASSUMING_PARAM, RPC_METHOD, RUN_OR_ALLOW_LABEL, runRefusedLabel, SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
+import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
+import { anIndividual } from "@haibun/core/lib/conversation/domains/context-patterns.js";
+import type { TPageRefusal } from "../../domains/refusal.js";
 import { CLOSED_CONVERSATION, conversationState } from "../controllers/conversation-controller.js";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { STATUS } from "@haibun/core/lib/domains/protocol.js";
@@ -44,11 +47,26 @@ const ENDED_TURN: TAskedTurn = {
 	refused: [{ step: STEP, action: LACKED, args: { label: "Note" } }],
 };
 
+/** The assertion set the branch of a turn runs under, which the turn's question names among its records. */
+const SET = { persistedAs: EARL_LABEL.assertionSet, id: "set-1" };
+/** What a proof under the set returns or throws, and the parameters of each one the pane followed. */
+let proved: () => unknown = () => ({});
+const proofs: Array<Record<string, unknown>> = [];
+const chat = chatDispatch((step) => (step === CHAT_STEP.sessions ? { sessions: [], ...counted(0) } : step === CHAT_STEP.catalog ? A_CATALOG : {}));
+/** Actuality's response to the pane: a proof under an assertion set, and else what the chat's steps return. */
+const dispatch: TDispatch = (method, params, link) => {
+	if (method !== RPC_METHOD.ASSUMING) return chat(method, params, link);
+	proofs.push(params);
+	return proved();
+};
+
 let t: TShuTestHandle;
 let drawer: ReturnType<typeof captureViewDrawer>;
 beforeEach(async () => {
 	drawer = captureViewDrawer();
-	t = setupShuTest({ dispatch: chatDispatch((step) => (step === CHAT_STEP.sessions ? { sessions: [], ...counted(0) } : step === CHAT_STEP.catalog ? A_CATALOG : {})) });
+	proofs.length = 0;
+	proved = () => ({});
+	t = setupShuTest({ dispatch });
 	await openReportingPage(undefined, [LACKED]);
 	conversationState.set(CLOSED_CONVERSATION);
 });
@@ -92,6 +110,33 @@ describe("a refused call", () => {
 		pageDrawer.set(null);
 		[...behind.querySelectorAll("button")].find((button) => button.textContent === "this key")?.click();
 		expect(pageDrawer.get(), "this key opens the page's authority").toBe(PAGE_DRAWER.ACCESS);
+	});
+});
+
+describe("a refused call of a branch that runs under an assertion set", () => {
+	const run = async (): Promise<ShuAsk> => {
+		conversationState.set({ ...CLOSED_CONVERSATION, asked: { ...ENDED_TURN, bundle: [anIndividual("Email", "e-1"), anIndividual(SET.persistedAs, SET.id)] } });
+		const el = await anAsk(false);
+		within<HTMLButtonElement>(el.shadowRoot, targetSelector(SHU_TARGETS["turn-run"])).click();
+		return el;
+	};
+
+	it("is proved under the set through the assuming combinator, with the arguments of the model's call, and states that it records no step", async () => {
+		const el = await run();
+		const shown = await vi.waitFor(() => within<HTMLElement>(el.shadowRoot, targetSelector(SHU_TARGETS["turn-proved-assuming"])));
+		expect(proofs).toEqual([{ [ASSUMING_PARAM.set]: SET, [ASSUMING_PARAM.statements]: { method: STEP, params: { label: "Note" } } }]);
+		expect(shown.querySelector("shu-ref")?.textContent).toContain(SET.id);
+		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["turn-ran"])), "a proof under a set isn't a step's record the next question carries").toBeNull();
+	});
+
+	it("shows the refusal of a proof refused, beside the call", async () => {
+		proved = () => {
+			throw new Error("the set isn't held at this level");
+		};
+		const el = await run();
+		const refusal = await vi.waitFor(() => within<HTMLElement & { refusal: TPageRefusal }>(el.shadowRoot, targetSelector(SHU_TARGETS["turn-run-refusal"])));
+		expect(refusal.localName).toBe(SHU_TAG.REFUSAL);
+		expect(refusal.refusal.error).toContain("the set isn't held at this level");
 	});
 });
 

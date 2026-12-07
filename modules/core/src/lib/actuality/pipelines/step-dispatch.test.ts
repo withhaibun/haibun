@@ -8,13 +8,16 @@ import { stepMethodName } from "../../steps/domains/step-method.js";
 import { stepDefinitions } from "../../steps/pipelines/discover-steps.js";
 import { buildFeatureStepForTransport, validatedFeatureStep } from "../../steps/pipelines/call-step.js";
 import { authorizeToolCapability } from "../../steps/pipelines/gate.js";
+import { DeclaredQuorumSchema, type TDeclaredQuorum } from "../../domains/quorum.js";
+import { REFUSAL_CAUSE } from "../../domains/refusal.js";
+import { carriedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
 import { validateToolInput } from "../../steps/derivations/tool-validation.js";
 import { parsedStatement } from "../../steps/pipelines/populate-action-args.js";
 import { AStepper, type IHasCycles, type TFeatureStep, type TStepperStep } from "../../steps/domains/stepper.js";
 import { OK, RECORDED_STATUS } from "../../domains/protocol.js";
 import { itemAt } from "../../domains/item-at.js";
 import { actionOK, actionOKWithProducts, actionNotOK } from "../../domains/util.js";
-import { getDefaultWorld, testWithWorld } from "../../test/lib.js";
+import { getDefaultWorld, testWithWorld, callOfTest } from "../../test/lib.js";
 import { LogicStepper } from "../../test/logic-stepper.js";
 import { TEST_DOMAIN, declaresTestDomains, testDomainDefinitions } from "../../test/test-domains.js";
 import { DOMAIN_DOMAIN_KEY, DOMAIN_JSON, DOMAIN_NUMBER, DOMAIN_RECORD_ID, DOMAIN_STATEMENT, DOMAIN_STRING, individualRefDomain, registerDomains } from "../../domains/domains.js";
@@ -26,7 +29,20 @@ import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 import { factDomainDefinition } from "../../records/domains/facts.js";
 import { streamContext, streamOver } from "../../transport/domains/step-stream-context.js";
 import { capabilityAllows } from "../../domains/actions.js";
-import { inCall, inStep, readingAt, RUN_AUTHORITY, runAuthorizedWith, runInCall, runReadingAt, stepAttributedTo, WITHOUT_READ_REFUSAL } from "../../domains/capability-context.js";
+import {
+	attributedCall,
+	CALLER_KIND,
+	inCall,
+	inStep,
+	readingAt,
+	RUN_AUTHORITY,
+	runAuthorizedWith,
+	runInCall,
+	runReadingAt,
+	stepAttributedTo,
+	WITHOUT_READ_REFUSAL,
+	type TCallContext,
+} from "../../domains/capability-context.js";
 import { ActionSchema } from "../../domains/actions.js";
 import { DomainKeySchema } from "../../domains/domains.js";
 import { StepMethodSchema } from "../../steps/domains/step-method.js";
@@ -223,29 +239,61 @@ describe("step-dispatch", () => {
 
 		it("rejects missing or wrong capability", () => {
 			const tool = { method: StepMethodSchema.parse("CapabilityStepper-protectedPing"), capability: ActionSchema.parse("CapabilityStepper:protected") };
-			expect(() => authorizeToolCapability(tool, { capabilityAction: undefined, held: undefined }, undefined)).toThrow(/the caller doesn't hold CapabilityStepper:protected/);
-			expect(() => authorizeToolCapability(tool, { capabilityAction: "Other:*", held: "Other:*" }, undefined)).toThrow(/the caller doesn't hold CapabilityStepper:protected/);
+			expect(() => authorizeToolCapability(tool, { capabilityAction: undefined, held: undefined, callerKind: CALLER_KIND.agent }, undefined, undefined)).toThrow(
+				/the caller doesn't hold CapabilityStepper:protected/,
+			);
+			expect(() => authorizeToolCapability(tool, { capabilityAction: "Other:*", held: "Other:*", callerKind: CALLER_KIND.agent }, undefined, undefined)).toThrow(
+				/the caller doesn't hold CapabilityStepper:protected/,
+			);
 		});
 
 		it("authorizes a call for the action it invoked, and not for another its caller holds", () => {
 			const tool = { method: StepMethodSchema.parse("CapabilityStepper-protectedPing"), capability: ActionSchema.parse("CapabilityStepper:protected") };
 			const held = ["CapabilityStepper:protected", "LlmStepper:ask"];
-			expect(() => authorizeToolCapability(tool, { capabilityAction: "LlmStepper:ask", held }, undefined)).toThrow(/the caller doesn't hold CapabilityStepper:protected/);
-			expect(() => authorizeToolCapability(tool, { capabilityAction: "CapabilityStepper:protected", held }, undefined)).not.toThrow();
+			expect(() => authorizeToolCapability(tool, { capabilityAction: "LlmStepper:ask", held, callerKind: CALLER_KIND.agent }, undefined, undefined)).toThrow(
+				/the caller doesn't hold CapabilityStepper:protected/,
+			);
+			expect(() => authorizeToolCapability(tool, { capabilityAction: "CapabilityStepper:protected", held, callerKind: CALLER_KIND.agent }, undefined, undefined)).not.toThrow();
 		});
 
 		it("refuses a step that reads above its caller's read or above the read ceiling in force for the call", () => {
 			const tool = { method: StepMethodSchema.parse("CapabilityStepper-look"), capability: ActionSchema.parse("CapabilityStepper:look"), readsAt: Access.private };
 			const invoked = "CapabilityStepper:look";
-			expect(() => authorizeToolCapability(tool, { capabilityAction: invoked, held: [invoked, "Read:public"] }, undefined)).toThrow(/the caller doesn't hold Read:private/);
+			expect(() => authorizeToolCapability(tool, { capabilityAction: invoked, held: [invoked, "Read:public"], callerKind: CALLER_KIND.agent }, undefined, undefined)).toThrow(
+				/the caller doesn't hold Read:private/,
+			);
 			expect(
-				() => authorizeToolCapability(tool, { capabilityAction: invoked, held: [invoked, "Read:private"] }, undefined),
+				() => authorizeToolCapability(tool, { capabilityAction: invoked, held: [invoked, "Read:private"], callerKind: CALLER_KIND.agent }, undefined, undefined),
 				"the read is bounded by what the caller holds",
 			).not.toThrow();
-			expect(() => authorizeToolCapability(tool, { capabilityAction: "*", held: "*" }, Access.public)).toThrow(
+			expect(() => authorizeToolCapability(tool, { capabilityAction: "*", held: "*", callerKind: CALLER_KIND.instance }, Access.public, undefined)).toThrow(
 				"CapabilityStepper-look reads at private, and this call reads at public",
 			);
-			expect(() => authorizeToolCapability(tool, { capabilityAction: "*", held: "*" }, Access.private)).not.toThrow();
+			expect(() => authorizeToolCapability(tool, { capabilityAction: "*", held: "*", callerKind: CALLER_KIND.instance }, Access.private, undefined)).not.toThrow();
+		});
+
+		it("refuses an action the quorum lists outside an invoked call of that action, after the action the caller lacks", () => {
+			const tool = { method: StepMethodSchema.parse("CapabilityStepper-protectedPing"), capability: ActionSchema.parse("CapabilityStepper:protected") };
+			const quorum = DeclaredQuorumSchema.parse({ required: 2, actions: [tool.capability], invokeStep: "Autonomic-invokeGranted", proposeStep: "Autonomic-proposeChange" });
+			const every: TCallContext = { capabilityAction: "*", held: "*", callerKind: CALLER_KIND.instance };
+			const refusalOf = (call: TCallContext, stated: TDeclaredQuorum | undefined) => {
+				try {
+					authorizeToolCapability(tool, call, undefined, stated);
+					return undefined;
+				} catch (caught) {
+					return carriedRefusal(caught);
+				}
+			};
+			const uninvoked = { refused: { cause: REFUSAL_CAUSE.uninvoked, requires: quorum.invokeStep }, remedy: { do: REMEDY.call, step: quorum.proposeStep } };
+			expect(refusalOf(every, quorum)).toEqual(uninvoked);
+			expect(refusalOf({ ...every, invokedBy: { grant: "Note:g1", action: ActionSchema.parse("CapabilityStepper:other") } }, quorum)).toEqual(uninvoked);
+			expect(refusalOf({ ...every, invokedBy: { grant: "Note:g1", action: tool.capability } }, quorum)).toBeUndefined();
+			expect(refusalOf(every, undefined), "an instance that doesn't declare a quorum").toBeUndefined();
+			expect(refusalOf(every, { ...quorum, actions: [] }), "an action the quorum doesn't list").toBeUndefined();
+			expect(refusalOf({ capabilityAction: "Other:*", held: "Other:*", callerKind: CALLER_KIND.agent }, quorum)?.refused).toEqual({
+				cause: REFUSAL_CAUSE.lacksAction,
+				action: tool.capability,
+			});
 		});
 	});
 
@@ -539,7 +587,9 @@ describe("step-dispatch", () => {
 			const outer = registry.get(`${stepper.constructor.name}-outer`) as StepTool;
 			let call = 0;
 			const invoke = (held: string[]) =>
-				runInCall({ ...inCall(), capabilityAction: [INVOKED], held }, () => dispatchStep({ registry, world, steppers }, buildFeatureStepForTransport(outer, {}, [0, 9, ++call])));
+				runInCall({ ...callOfTest(), capabilityAction: [INVOKED], held }, () =>
+					dispatchStep({ registry, world, steppers }, buildFeatureStepForTransport(outer, {}, [0, 9, ++call])),
+				);
 			expect((await invoke([INVOKED, NESTED])).ok, "the caller's chain holds the nested step's action").toBe(true);
 			const refused = await invoke([INVOKED]);
 			expect(refused.ok).toBe(false);
@@ -697,7 +747,7 @@ describe("step-dispatch", () => {
 			const delegated = { capabilityAction: RUN_AUTHORITY, held: RUN_AUTHORITY, delegation: { label: "Capability", id: "urn:uuid:a-delegation" }, attributedTo: "a-model" };
 			const greeting = buildFeatureStepForTransport(toolOf("PlainStepper-greet"), { name: "Ada" }, [0, 30, 1]);
 			const ask = await world.shared.getStore().create({ "@type": NOTE_LABEL, id: "question-1", author: "did:example:asker", accessLevel: Access.public, body: "greet Ada" });
-			await runReadingAt(Access.public, () => runInCall({ ...inCall(), ...delegated, ask }, () => dispatchStep(caller, greeting)));
+			await runReadingAt(Access.public, () => runInCall({ ...callOfTest(), ...delegated, ask }, () => dispatchStep(caller, greeting)));
 			expect(await bodyOf([0, 30, 1], MEDIA_TYPE.json), "the call's parameters").toBe('{"name":"Ada"}');
 			expect(await fieldOf([0, 30, 1], SEQ_PATH_EDGE.askedIn), "the ask it ran under").toBe(ask);
 			expect(await fieldOf([0, 30, 1], SEQ_PATH_FIELD.attributedTo), "the agent its caller names").toBe("a-model");
@@ -746,9 +796,7 @@ describe("step-dispatch", () => {
 			caller = { registry, world, steppers: [stepper] };
 			const outer = registry.get("Agented-outer");
 			if (outer === undefined) throw new Error("the test registers its outer step");
-			await runAuthorizedWith(RUN_AUTHORITY, () =>
-				runInCall({ ...inCall(), attributedTo: "a-model" }, () => dispatchStep(caller, buildFeatureStepForTransport(outer, {}, [0, 31, 1]))),
-			);
+			await runAuthorizedWith(RUN_AUTHORITY, () => runInCall(attributedCall(inCall(), "a-model"), () => dispatchStep(caller, buildFeatureStepForTransport(outer, {}, [0, 31, 1]))));
 			expect(agents, "the agent of the call, on the step and on the step beneath it").toEqual(["a-model", "a-model"]);
 		});
 
@@ -900,7 +948,7 @@ describe("step-dispatch", () => {
 
 			it("records what a caller's step required and held and who proved it, and doesn't record authority for actuality's own", async () => {
 				const { call, fieldOf } = held();
-				await runInCall({ ...inCall(), principal: "did:example:alice", step: undefined }, () => call("readsAtCeiling", ["Held:readsAtCeiling"], [0, 22, 1]));
+				await runInCall({ ...callOfTest(), principal: "did:example:alice", step: undefined }, () => call("readsAtCeiling", ["Held:readsAtCeiling"], [0, 22, 1]));
 				expect(await fieldOf([0, 22, 1], SEQ_PATH_FIELD.capabilityAction)).toBe("Held:readsAtCeiling");
 				expect(await fieldOf([0, 22, 1], SEQ_PATH_FIELD.allowedAction)).toBe("Held:readsAtCeiling");
 				expect(await fieldOf([0, 22, 1], LinkRelations.PERFORMED_BY.rel)).toBe("did:example:alice");

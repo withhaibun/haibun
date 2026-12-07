@@ -10,7 +10,7 @@ import { CONTROLS_GRANT, GRANT, REVOKED_GRANT, SHARES_ACTION } from "@haibun/cor
 import { declaredFieldIri } from "@haibun/core/lib/domains/hypermedia.js";
 import { registerDomains } from "@haibun/core/lib/domains/domains.js";
 import { NODE_KEY } from "@haibun/core/lib/records/domains/unit.js";
-import { recordTermsOf } from "../derivations/n3.js";
+import { recordTermsOf } from "./record-terms.js";
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import { logicEngine, reasoner } from "../root.js";
 import { contractChecks, contractProofs } from "./contract-checks.js";
@@ -33,12 +33,16 @@ describe("a call's check against its contract's statements", () => {
 	const world = getDefaultWorld();
 	registerDomains(world, [[declareDomain({ selectors: ["test-grant"], ...GRANT, description: "A grant a call states" })]]);
 	/** The IRI of the grant `id`, as the check names it. */
-	const iri = (id: string): string => `<${recordTermsOf(world.domains, world.runtime.records).individualAt(`${GRANT.topology.persistedAs}:${id}`).value}>`;
+	const iris = recordTermsOf(world.domains, world.runtime.records).then(
+		(terms) =>
+			(id: string): string =>
+				`<${terms.individualAt(`${GRANT.topology.persistedAs}:${id}`).value}>`,
+	);
 	const checking = logicEngine().then((engine) => contractChecks([SHARES_ACTION, REVOKED_GRANT, CONTROLS_GRANT], reasoner(), engine));
 	const checks = checking.then((check) => (statements: readonly TStatement[], call: Parameters<typeof check>[2]) => check(world, { statements, complete: [REVOKED_FIELD] }, call));
 
 	it("proves a statement the call's facts derive and a negation they don't, and returns the facts it read", { timeout: 60_000 }, async () => {
-		const check = await checks;
+		const [check, iri] = [await checks, await iris];
 		const checked = await check(
 			[holds(SHARES_ACTION, parameter("parent"), PRODUCTS), doesntHold(REVOKED_GRANT, parameter("parent")), holds(CONTROLS_GRANT, PRINCIPAL, parameter("parent"))],
 			call(PARENT, grant({ id: "urn:cap:child", allowedAction: "read" })),
@@ -50,13 +54,25 @@ describe("a call's check against its contract's statements", () => {
 		);
 	});
 
+	it("states a link parameter as an IRI, which a rule compares with a field whose values are IRIs, and other text as a literal", { timeout: 60_000 }, async () => {
+		const holder = "http://127.0.0.1/federation/actors/holder";
+		const controlled = { parameters: { parent: grant({ ...PARENT, controller: holder }), holder } };
+		const statements = [holds(CONTROLS_GRANT, parameter("holder"), parameter("parent"))];
+		expect((await (await checks)(statements, { ...controlled, links: ["holder"] })).verdicts.map(({ verdict }) => verdict)).toEqual([VERDICT.proved]);
+		expect(
+			(await (await checks)(statements, controlled)).verdicts.map(({ verdict }) => verdict),
+			"text that isn't declared a link is a literal",
+		).toEqual([VERDICT.unknown]);
+	});
+
 	it("refutes a negation the call's facts derive, and EYE's proof of the check lists the facts, then the derivation", { timeout: 60_000 }, async () => {
+		const iri = await iris;
 		const checked = await (await checks)([doesntHold(REVOKED_GRANT, parameter("parent"))], call(grant({ ...PARENT, revoked: "2026-11-01T00:00:00Z" })));
 		expect(checked.verdicts.map(({ verdict, decidedBy }) => [verdict, decidedBy])).toEqual([
 			[VERDICT.refuted, `the call's facts derive ( ${iri("urn:cap:parent")} ) <urn:haibun:relation:revoked_grant> true .`],
 		]);
 		const proofs = await contractProofs([SHARES_ACTION, REVOKED_GRANT, CONTROLS_GRANT], reasoner(), checkN3(CONTRACT_CHECK.requires, checked.facts));
-		const frames = proofFrames(proofs, { persistedAs: "SeqPath", id: "the-step" }, recordTermsOf(world.domains, world.runtime.records));
+		const frames = proofFrames(proofs, { persistedAs: "SeqPath", id: "the-step" }, await recordTermsOf(world.domains, world.runtime.records));
 		expect(frames.assumptions.map(({ dl }) => dl).join("\n"), "the revocation the check read is an assumption").toContain("2026-11-01T00:00:00Z");
 		expect(
 			frames.assumptions.map(({ fact }) => fact),
@@ -73,6 +89,7 @@ describe("a call's check against its contract's statements", () => {
 	});
 
 	it("reads a negation over a field the contract doesn't state complete as unknown, since its scope is open", { timeout: 60_000 }, async () => {
+		const iri = await iris;
 		const checked = await (await checking)(world, { statements: [doesntHold(REVOKED_GRANT, parameter("parent"))], complete: [] }, call(PARENT));
 		expect(checked.verdicts.map(({ verdict, decidedBy }) => [verdict, decidedBy])).toEqual([
 			[

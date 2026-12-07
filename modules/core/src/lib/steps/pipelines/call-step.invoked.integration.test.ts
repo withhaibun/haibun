@@ -1,0 +1,77 @@
+/**
+ * An action the quorum lists runs only as the call of an invoked change request granted for that action: the dispatch gate refuses it to a caller that holds every action, and to an invoked call of another action, including
+ * a step dispatched beneath the invoked step.
+ */
+import { describe, expect, it } from "vitest";
+import { passWithDefaults } from "../../test/lib.js";
+import { LogicStepper } from "../../test/logic-stepper.js";
+import Haibun from "../../../steps/haibun-stepper.js";
+import VariablesStepper from "../../../steps/variables-stepper.js";
+import { AStepper, declareSteps } from "../domains/stepper.js";
+import type { TWorld } from "../../actuality/domains/world.js";
+import { OK } from "../../domains/protocol.js";
+import { TEST_STEP } from "../../test/test-step.js";
+import { declareQuorum, DeclaredQuorumSchema } from "../../domains/quorum.js";
+import { RUN_AUTHORITY, runAuthorizedWith } from "../../domains/capability-context.js";
+import { REFUSAL_CAUSE, REMEDY } from "../../domains/refusal.js";
+import { stepMethodName } from "../domains/step-method.js";
+import { carriedRefusal } from "../../transport/domains/rpc-wire.js";
+import { callInvokedStepFrom, callStatedStepFrom, callStepFrom, NO_INPUT } from "./call-step.js";
+
+const ISSUER = "IssuerStepper";
+const [ISSUE, NOTIFY, ISSUE_THEN_NOTIFY] = [stepMethodName(ISSUER, "issue"), stepMethodName(ISSUER, "notify"), stepMethodName(ISSUER, "issueThenNotify")];
+const QUORUM = DeclaredQuorumSchema.parse({
+	required: 2,
+	actions: [`${ISSUER}:issue`, `${ISSUER}:notify`],
+	invokeStep: stepMethodName(ISSUER, "invoke"),
+	proposeStep: stepMethodName(ISSUER, "propose"),
+});
+const GRANT = "Note:grant-1";
+
+/** Steps whose actions the quorum lists, a step it doesn't list that dispatches one of them, and the declaration of the quorum. */
+class IssuerStepper extends AStepper {
+	description = "Steps whose actions run only as an invoked change request's call, and a step that dispatches one of them.";
+	private steppers: AStepper[] = [];
+	async setWorld(world: TWorld, steppers: AStepper[]) {
+		await super.setWorld(world, steppers);
+		this.steppers = steppers;
+		declareQuorum(world.runtime, QUORUM);
+	}
+	steps = declareSteps({
+		issue: { description: TEST_STEP, gwta: "issue the credential", capability: `${ISSUER}:issue`, action: () => OK },
+		notify: { description: TEST_STEP, gwta: "notify the holder", capability: `${ISSUER}:notify`, action: () => OK },
+		issueThenNotify: {
+			description: TEST_STEP,
+			gwta: "issue then notify",
+			capability: `${ISSUER}:chain`,
+			action: async () => (await callStepFrom({ getWorld: () => this.getWorld(), steppers: this.steppers }, NOTIFY, NO_INPUT)).result,
+		},
+	});
+}
+
+async function actuality() {
+	const result = await passWithDefaults([{ path: "/features/start.feature", content: 'set started to "yes"' }], [Haibun, VariablesStepper, LogicStepper, IssuerStepper]);
+	expect(result.ok, result.failure?.error.message).toBe(true);
+	const { world } = result;
+	return { getWorld: () => world, steppers: world.runtime.steppers ?? [] };
+}
+
+const UNINVOKED = { refused: { cause: REFUSAL_CAUSE.uninvoked, requires: QUORUM.invokeStep }, remedy: { do: REMEDY.call, step: QUORUM.proposeStep } };
+
+describe("an action the quorum lists", () => {
+	it("is refused to a caller that holds every action, outside an invoked change request's call", async () => {
+		const from = await actuality();
+		const refused = await runAuthorizedWith(RUN_AUTHORITY, () => callStatedStepFrom(from, ISSUE, NO_INPUT)).then(() => ({}), carriedRefusal);
+		expect(refused).toEqual(UNINVOKED);
+	});
+	it("runs as the call of a change request granted for its action", async () => {
+		const from = await actuality();
+		const { result } = await runAuthorizedWith(RUN_AUTHORITY, () => callInvokedStepFrom(from, GRANT, ISSUE, NO_INPUT));
+		expect(result.ok, result.ok ? undefined : result.errorMessage).toBe(true);
+	});
+	it("is refused to the invoked call of another action, and beneath it", async () => {
+		const from = await actuality();
+		const { result } = await runAuthorizedWith(RUN_AUTHORITY, () => callInvokedStepFrom(from, GRANT, ISSUE_THEN_NOTIFY, NO_INPUT));
+		expect(result).toMatchObject({ ok: false, ...UNINVOKED });
+	});
+});

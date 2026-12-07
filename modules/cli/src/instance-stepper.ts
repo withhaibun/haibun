@@ -317,7 +317,8 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		return held;
 	}
 	/** getConcerns declares the instance, space and run domains, EARL's, whose assertions state a run's results, and the `spaces` ticker.
-	 *  endFeature terminates every child, closes each space's wake listener and releases the sign-ins when the feature closes. */
+	 *  endFeature moves each serving space to stopping, terminates every child, closes each space's wake listener and releases the sign-ins
+	 *  when the feature closes. */
 
 	cycles: IStepperCycles = {
 		getConcerns: () => ({
@@ -337,6 +338,8 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		}),
 		endFeature: async (endFeature?: TEndFeature) => {
 			if (!endFeature?.shouldClose) return;
+			// A serving space is stopping before its child is terminated, so the child's exit doesn't hold the space's port for a wake.
+			for (const held of this.spaces.values()) this.moveSpace(held, SPACE_EVENT.stop);
 			await Promise.all([
 				...this.children.map(({ child }) => supervisorPorts.processes.terminate(child)),
 				...[...this.runs.values()].map((r) => supervisorPorts.processes.terminate(r.child)),

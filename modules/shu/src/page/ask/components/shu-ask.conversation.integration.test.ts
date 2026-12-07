@@ -16,12 +16,17 @@ import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import type { TChatMessage } from "./shu-chat-message.js";
 import { anIndividual } from "@haibun/core/lib/conversation/domains/context-patterns.js";
-import { NOTE_LABEL, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { Access, NOTE_LABEL, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { ASSUMING_MODE, EARL_ASSERTION_EDGE, EARL_LABEL, EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
+import { EDGE_DIRECTION } from "@haibun/core/lib/quad-types.js";
+import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
+import { CREATE_PARAM, RECORD_CREATE_REL } from "../../domains/claims.js";
+import type { TPageRefusal } from "../../domains/refusal.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { individualRemedy } from "@haibun/core/lib/domains/typed-links.js";
-import { A_CATALOG, CHAT_STEP, MODEL_TYPE, answer, captureViewDrawer, chatDispatch, question, readBack } from "./chat-pane.test-fake.js";
+import { A_CATALOG, CHAT_STEP, MODEL_TYPE, RECORD_READ_STEP, answer, captureViewDrawer, chatDispatch, question, readBack } from "./chat-pane.test-fake.js";
 import type { TDriven as Driven } from "../../../test/driven-ask.js";
-import { DrivenStream, STREAM_ABORTED, setupShuTest, type TShuTestHandle } from "../../../test/setup.js";
+import { DrivenStream, STREAM_ABORTED, setupShuTest, type TDispatch, type TShuTestHandle } from "../../../test/setup.js";
 import "../../components/shu-combobox.js";
 import { ShuActivityHistory } from "../../components/shu-activity-history.js";
 import { ShuAsk, NEW_CONVERSATION } from "./shu-ask.js";
@@ -129,9 +134,28 @@ function respond(step: string, params: Record<string, unknown>): unknown {
 			sessionReads.push((failure) => (failure ? reject(new Error(failure)) : resolve({ turns: sessionTurns, ...counted(sessionTurns.length) })));
 		});
 	if (step === CHAT_STEP.ask) return aTurn(params);
+	if (step === RECORD_READ_STEP) return recordRead(params);
 	return {};
 }
 
+/** The method of the create call the read of an assertion offers. */
+const CREATE_METHOD = "AskingStepper-createTyped";
+/** What a read of a record returns, which a case that reads one sets, and each read the pane made. */
+let recordRead: (params: Record<string, unknown>) => unknown = () => ({});
+const recordReads: Array<Record<string, unknown>> = [];
+/** What the create call returns or throws, and the parameters of each one the pane followed. */
+let created: () => unknown = () => ({});
+const creates: Array<Record<string, unknown>> = [];
+const chat = chatDispatch(respond, { steps: [...Object.values(CHAT_STEP), RECORD_READ_STEP] });
+/** Actuality's response to the pane: the create call the read of an assertion offers, and else what the chat's steps return. */
+const dispatch: TDispatch = (method, params, link) => {
+	if (method !== CREATE_METHOD) return chat(method, params, link);
+	creates.push(params);
+	return created();
+};
+
+/** The prefix of the record IRIs a read states. */
+const RECORD_PREFIX = "record";
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const EMAIL = entryOf([anIndividual("Email", "read-me@bakery.test")], "private");
 const OTHER = entryOf([anIndividual("Email", "other@bakery.test")], "private");
@@ -142,12 +166,14 @@ let t: TShuTestHandle;
 let drawer: ReturnType<typeof captureViewDrawer>;
 beforeEach(async () => {
 	drawer = captureViewDrawer();
-	t = setupShuTest({ dispatch: chatDispatch(respond) });
+	t = setupShuTest({ dispatch });
 	dispatchConversationEvent({ type: "stop", reason: "the case ended" });
 	await settle();
 	conversationState.set(CLOSED_CONVERSATION);
 	currentSubjectState.set(INITIAL_SUBJECT);
-	for (const list of [stated, sent, turnSeqPaths, sessionReads]) list.length = 0;
+	for (const list of [stated, sent, turnSeqPaths, sessionReads, recordReads, creates]) list.length = 0;
+	recordRead = () => ({});
+	created = () => ({});
 	streamFails = undefined;
 	refusedBeforeRecording = undefined;
 	recording = undefined;
@@ -874,5 +900,74 @@ describe("a discussion of a badge", () => {
 		await pane.updateComplete;
 		await submit(pane, "a new question");
 		expect(sent.at(-1)).toMatchObject({ inReplyTo: question("0.1.4"), patterns: OTHER.bundle.patterns });
+	});
+
+	/** The assertion a refuted badge's state rests on, the set that states its other outcome, and the assertion as actuality reads it. */
+	const CORRECTION = { assertion: "a-1", outcome: EARL_OUTCOME.failed, accessLevel: Access.private };
+	const SET = { persistedAs: EARL_LABEL.assertionSet, id: "set-1" };
+	const CREATE = { method: CREATE_METHOD, params: { [CREATE_PARAM.label]: EARL_LABEL.assertion }, summary: "Create a new record of this type" };
+	const assertionRead = (links: Record<string, unknown>) => ({
+		vertex: { id: "a-1", _links: links },
+		edges: [
+			{ type: EARL_ASSERTION_EDGE.subject, direction: EDGE_DIRECTION.out, target: { "@id": recordIri(RECORD_PREFIX, EARL_LABEL.testSubject, "Email:read-me@bakery.test") } },
+			{ type: EARL_ASSERTION_EDGE.test, direction: EDGE_DIRECTION.out, target: { "@id": recordIri(RECORD_PREFIX, EARL_LABEL.testCase, "urn:haibun:claim:Email:abc") } },
+		],
+		incomingCount: counted(0),
+		stale: { invalidation: null },
+		corrected: { correction: null },
+	});
+	const assume = (pane: Driven) => pane.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["chat-assume-otherwise"])) ?? null;
+
+	it("of a badge that doesn't rest on an assertion, doesn't offer a hypothesis", async () => {
+		barTurn();
+		const { pane } = await aPage();
+		await pane.discuss({ patterns: BADGE, inReplyTo: RESTORED });
+		expect(assume(pane)).toBeNull();
+	});
+
+	it("of a badge that rests on an assertion, writes the set of its other outcome through the create call the assertion's read states, and sends the next question with the set", async () => {
+		barTurn();
+		recordRead = (params) => {
+			recordReads.push(params);
+			return assertionRead({ [RECORD_CREATE_REL]: CREATE });
+		};
+		created = () => SET;
+		const { pane } = await aPage();
+		await pane.discuss({ patterns: BADGE, inReplyTo: RESTORED, assertion: CORRECTION });
+		assume(pane)?.click();
+		const assuming = await vi.waitFor(() => inside<HTMLElement>(pane.shadowRoot, targetSelector(SHU_TARGETS["chat-assuming"])));
+		expect(recordReads).toEqual([{ label: EARL_LABEL.assertion, id: "a-1", accessLevel: Access.private }]);
+		expect(creates).toEqual([
+			{
+				[CREATE_PARAM.label]: EARL_LABEL.assertionSet,
+				[CREATE_PARAM.data]: expect.objectContaining({
+					mode: ASSUMING_MODE.inPlaceOf,
+					accessLevel: Access.private,
+					members: [expect.objectContaining({ subject: "Email:read-me@bakery.test", test: "urn:haibun:claim:Email:abc", outcome: EARL_OUTCOME.passed })],
+				}),
+			},
+		]);
+		expect(assuming.getAttribute("role"), "the line announces the set its branch runs under").toBe("status");
+		expect(assuming.querySelector("shu-ref")?.textContent).toContain(SET.id);
+		expect(assume(pane), "a discussion that holds its set doesn't offer another").toBeNull();
+		await submit(pane, "what follows if it held");
+		expect(sent.at(-1)).toMatchObject({ inReplyTo: RESTORED, patterns: [...OTHER.bundle.patterns, ...BADGE, anIndividual(SET.persistedAs, SET.id)] });
+	});
+
+	it("shows the refusal of a hypothesis whose assertion's read doesn't state a create call, with the remedy that opens the assertion, and keeps offering it", async () => {
+		barTurn();
+		recordRead = () => assertionRead({});
+		const { pane } = await aPage();
+		await pane.discuss({ patterns: BADGE, inReplyTo: RESTORED, assertion: CORRECTION });
+		assume(pane)?.click();
+		const refusal = await vi.waitFor(() => inside<HTMLElement & { refusal: TPageRefusal }>(pane.shadowRoot, targetSelector(SHU_TARGETS["chat-assume-refusal"])));
+		expect(refusal.localName).toBe(SHU_TAG.REFUSAL);
+		expect(refusal.refusal).toMatchObject({
+			refused: { cause: REFUSAL_CAUSE.invalid, field: RECORD_CREATE_REL },
+			remedy: individualRemedy({ persistedAs: EARL_LABEL.assertion, id: "a-1" }),
+		});
+		expect(creates).toEqual([]);
+		expect(assume(pane)?.disabled, "the reader presses it again once the read states the call").toBe(false);
+		expect(pane.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["chat-assuming"]))).toBeNull();
 	});
 });

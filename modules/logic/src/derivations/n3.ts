@@ -14,26 +14,26 @@ import { DataFactory, Parser, Store, Writer } from "n3";
 import type { Literal, NamedNode, Quad, Quad_Object, Quad_Predicate, Quad_Subject, Term, Variable } from "@rdfjs/types";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
-import { HAIBUN_NS, REL_CONTEXT, type TRecordNamespace, type TRegisteredDomain, type TRel } from "@haibun/core/lib/domains/resources.js";
-import { buildConcernCatalog, getJsonLdContext, isVocabularyEdge, type TConcernCatalog, iriIn } from "@haibun/core/lib/domains/hypermedia.js";
+import { REL_CONTEXT, type TRecordNamespace, type TRel } from "@haibun/core/lib/domains/resources.js";
+import { edgeReach, isVocabularyEdge, type TConcernCatalog, iriIn } from "@haibun/core/lib/domains/hypermedia.js";
 import { LOG, RDF, XSD } from "@haibun/core/lib/domains/vocabularies.js";
 import { recordIri, recordOfIri } from "@haibun/core/lib/records/derivations/record-iri.js";
+import { TERM_KIND, valueIri, type TTermDefinition, type TTermDefinitions } from "@haibun/core/lib/records/derivations/term-definitions.js";
 import { referencedName } from "@haibun/core/lib/records/domains/unit.js";
 import type { TFact } from "../domains/logic.js";
 
 const { namedNode, literal, blankNode } = DataFactory;
-const ABSOLUTE_IRI = /^[a-z][a-z\d+.-]*:[^\s<>"{}|\\^`]+$/i;
 const writer = new Writer({ format: MEDIA_TYPE.n3 });
 
-/** Returns a store's value as an RDF/JS term: an absolute IRI as a named node, a finite number, a boolean and a time as typed
- *  literals, and every other string as a string literal. Throws where a value isn't a string, a finite number, a boolean or a
- *  time. */
-export function termOf(value: unknown): NamedNode | Literal {
-	if (value instanceof Date && !Number.isNaN(value.getTime())) return literal(value.toISOString(), namedNode(XSD.dateTime));
-	if (typeof value === "string") return ABSOLUTE_IRI.test(value) ? namedNode(value) : literal(value);
-	if (typeof value === "number" && Number.isFinite(value)) return literal(String(value), namedNode(Number.isInteger(value) ? XSD.integer : XSD.decimal));
-	if (typeof value === "boolean") return literal(String(value), namedNode(XSD.boolean));
-	// A structured value, such as a Body's representations, is a JSON literal, as JSON-LD states a value of type @json.
+/** Returns a value as a literal, whatever its form: a string as a string literal, a finite number, a boolean and a time as typed
+ *  literals, and a structured value as a JSON literal, as JSON-LD states a value of type @json. A literal other than a JSON literal
+ *  takes `datatype` where a field's definition coerces one. Throws where a value isn't one of these. */
+export function literalOf(value: unknown, datatype?: string): Literal {
+	const typed = (lexical: string, native: string): Literal => literal(lexical, namedNode(datatype ?? native));
+	if (value instanceof Date && !Number.isNaN(value.getTime())) return typed(value.toISOString(), XSD.dateTime);
+	if (typeof value === "string") return datatype === undefined ? literal(value) : literal(value, namedNode(datatype));
+	if (typeof value === "number" && Number.isFinite(value)) return typed(String(value), Number.isInteger(value) ? XSD.integer : XSD.decimal);
+	if (typeof value === "boolean") return typed(String(value), XSD.boolean);
 	if (typeof value === "object" && value !== null) return literal(JSON.stringify(value), namedNode(RDF.JSON));
 	throw new Error(`a store's value ${JSON.stringify(value)} doesn't have an N3 term. Store a string, a finite number, a boolean, a time or a JSON value.`);
 }
@@ -128,8 +128,22 @@ const termNamed = (name: string): NamedNode | Variable => (name.startsWith("?") 
 /** Returns the quads of N3 text, read by N3.js's parser in N3 mode, which reads formulas and rules. */
 export const quadsOf = (text: string): Quad[] => new Parser({ format: MEDIA_TYPE.n3 }).parse(text);
 
-/** A field's or an edge's IRI, with the types an edge reaches. A field doesn't reach a type. */
-type TFieldTerm = { iri: NamedNode; targets: readonly string[] };
+/** Returns a field's value as the term its definition states: a string of a field whose values are IRIs as the named node of the
+ *  IRI it expands to, a value of a JSON field as a JSON literal, and every other value as a literal, whatever its form. A string of
+ *  an IRI field that doesn't expand to an absolute IRI is a literal: the record's JSON-LD doesn't state a triple for it, and a rule
+ *  reads the value. */
+function valueTerm(definition: TTermDefinition, value: unknown): NamedNode | Literal {
+	if (definition.kind === TERM_KIND.json) return literal(JSON.stringify(value), namedNode(RDF.JSON));
+	const iri = definition.kind === TERM_KIND.literal || typeof value !== "string" ? undefined : valueIri(definition, value);
+	return iri === undefined ? literalOf(value, definition.datatype) : namedNode(iri);
+}
+
+/** The scope of a field the processed context doesn't define, whose values are literals and don't expand. */
+const NO_SCOPE: TTermDefinition["scope"] = { terms: new Map(), prefixes: new Map() };
+
+/** A field's or an edge's IRI, with the types an edge reaches. A field doesn't reach a type. A key the served context defines holds
+ *  its processed definition, which states the kind of term its value is. An edge the served context doesn't define holds only references. */
+type TFieldTerm = { iri: NamedNode; targets: readonly string[]; definition?: TTermDefinition };
 /** A type's terms as N3 states them: its label, its class, each field by its IRI, and each edge by its IRI. A key the type declares
  *  as both holds the field's literals beside the edge's references. */
 type TTypeTerms = { label: string; classIri: NamedNode; fields: Map<string, TFieldTerm>; edges: Map<string, TFieldTerm> };
@@ -144,6 +158,8 @@ export type TRecordTerms = {
 	patternOf: (subject: Term, predicate: Term) => Required<Pick<TFact, "subject" | "predicate" | "namedGraph">>;
 	/** A fact's object as a term. */
 	objectOf: (fact: TFact) => Quad_Object;
+	/** The definition of a field whose IRI is `predicate` and whose values are a vocabulary's terms, where a type declares one. */
+	vocabularyOf: (predicate: Term) => TTermDefinition | undefined;
 	/** The address of the record an individual names. */
 	addressOf: (individual: Term) => { persistedAs: string; id: string };
 	/** The address of the record an individual names, and undefined where it doesn't name one, as a class or a query's term doesn't. */
@@ -152,41 +168,33 @@ export type TRecordTerms = {
 	individualAt: (address: string) => NamedNode;
 };
 
-/** The terms of each set of declared domains: the domains they were made of, and the terms by the prefix and namespace of the
- *  records they name. */
-const termsHeld = new WeakMap<Readonly<Record<string, TRegisteredDomain>>, { declared: string; byNamespace: Map<string, TRecordTerms> }>();
-
-/** Returns the N3 terms of the records of the types `domains` declares, under the served context: made once for the domains the
- *  set holds and its records' namespace, and made again where a feature declared a type since. */
-export function recordTermsOf(domains: Readonly<Record<string, TRegisteredDomain>>, records: TRecordNamespace): TRecordTerms {
-	const declared = Object.keys(domains).join("\n");
-	const held = termsHeld.get(domains);
-	const byNamespace = held !== undefined && held.declared === declared ? held.byNamespace : new Map<string, TRecordTerms>();
-	if (held === undefined || held.byNamespace !== byNamespace) termsHeld.set(domains, { declared, byNamespace });
-	const key = `${records.prefix} ${records.namespace}`;
-	const made = byNamespace.get(key);
-	if (made !== undefined) return made;
-	const terms = recordTerms(buildConcernCatalog(domains, []), getJsonLdContext(domains, HAIBUN_NS, records)["@context"], records);
-	byNamespace.set(key, terms);
-	return terms;
-}
-
-/** Returns the N3 terms of the records of the types a concern catalog states, with each IRI from the served context, which
- *  binds the records' prefix. */
-export function recordTerms(catalog: TConcernCatalog, context: Record<string, unknown>, records: TRecordNamespace): TRecordTerms {
-	const types = new Map(
-		Object.values(catalog.persisted).map(({ label, properties, edges }): [string, TTypeTerms] => [
-			label,
-			{
-				label,
-				classIri: namedNode(iriIn(context, label)),
-				fields: new Map(Object.entries(properties).map(([field, { term }]): [string, TFieldTerm] => [field, { iri: namedNode(iriIn(context, term)), targets: [] }])),
-				edges: new Map(Object.entries(edges).map(([edge, { term, targets }]): [string, TFieldTerm] => [edge, { iri: namedNode(iriIn(context, term)), targets }])),
-			},
-		]),
-	);
+/** Returns the N3 terms of the records of the types a concern catalog states, under the served context, which binds the records'
+ *  prefix. Each field's and edge's IRI, and the kind of term a field's value is, are those of `definitions`, the context's processed
+ *  definitions, as a JSON-LD processor expands a record of the type. */
+export function recordTerms(catalog: TConcernCatalog, context: Record<string, unknown>, records: TRecordNamespace, definitions: TTermDefinitions): TRecordTerms {
 	const namespace = context[records.prefix];
 	if (typeof namespace !== "string") throw new Error(`the served context doesn't bind the records' prefix ${records.prefix}. Pass the records to getJsonLdContext.`);
+	const types = new Map(
+		Object.values(catalog.persisted).map(({ label, properties, edges }): [string, TTypeTerms] => {
+			const defined = definitions.get(label);
+			// The processed context doesn't define a key it maps to a keyword, such as `id` under a standard context that states it an alias of
+			// `@id`. Such a key takes the catalog's term: a field states a literal, and an edge holds only references.
+			const termOfKey = (key: string, term: string, targets: readonly string[], undefinedAs: Pick<TFieldTerm, "definition">): [string, TFieldTerm] => {
+				const definition = defined?.get(key);
+				return [key, definition === undefined ? { iri: namedNode(iriIn(context, term)), targets, ...undefinedAs } : { iri: namedNode(definition.iri), targets, definition }];
+			};
+			const fields = Object.entries(properties).map(([field, { term }]) =>
+				termOfKey(field, term, [], { definition: { iri: iriIn(context, term), kind: TERM_KIND.literal, scope: NO_SCOPE } }),
+			);
+			const edgeTerms = Object.entries(edges).map(([edge, { term, targets }]) => termOfKey(edge, term, targets, {}));
+			return [label, { label, classIri: namedNode(iriIn(context, label)), fields: new Map(fields), edges: new Map(edgeTerms) }];
+		}),
+	);
+	const vocabularies = new Map(
+		[...types.values()].flatMap(({ fields }) =>
+			[...fields.values()].flatMap(({ iri, definition }) => (definition?.kind === TERM_KIND.vocabulary ? [[iri.value, definition] as const] : [])),
+		),
+	);
 	const byLowerLabel = new Map([...types.keys()].map((label) => [label.toLowerCase(), label]));
 	if (byLowerLabel.size < types.size)
 		throw new Error(`two persisted types share a label in lower case, so their records share IRIs. Rename one of ${[...types.keys()].join(", ")}.`);
@@ -213,8 +221,16 @@ export function recordTerms(catalog: TConcernCatalog, context: Record<string, un
 		// A reference names its record by its typed CURIE, of a type the loaded steppers may not declare.
 		const referenced = referencedName(object);
 		if (referenced !== undefined) return namedNode(iriIn(context, recordIri(records.prefix, referenced.label, referenced.id)));
-		const { targets } = fieldOf(fact);
-		if (targets.length === 0) return termOf(object);
+		const { targets, definition } = fieldOf(fact);
+		if (targets.length === 0) {
+			if (definition === undefined)
+				throw new Error(
+					`the served context doesn't define ${predicate} of ${namedGraph}, so its value ${JSON.stringify(object)} doesn't have a term. Reference a record by its typed CURIE.`,
+				);
+			return valueTerm(definition, object);
+		}
+		// An open range reaches a record of any type or an IRI, and a value that isn't a typed reference is the IRI it names.
+		if (edgeReach(targets, [...types.keys()]).open) return namedNode(iriIn(context, String(object)));
 		if (targets.length > 1)
 			throw new Error(
 				`the edge ${predicate} of ${namedGraph} reaches ${targets.join(", ")}, so its value ${String(object)} doesn't name one record. Reference the record by its typed CURIE.`,
@@ -247,6 +263,7 @@ export function recordTerms(catalog: TConcernCatalog, context: Record<string, un
 			return { subject: id, predicate: field[0], namedGraph: label };
 		},
 		objectOf,
+		vocabularyOf: (predicate) => vocabularies.get(predicate.value),
 		addressOf,
 		recordAt,
 		individualAt: (address) => {

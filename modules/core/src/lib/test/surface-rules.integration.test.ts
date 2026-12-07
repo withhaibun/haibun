@@ -16,7 +16,9 @@ import {
 	MOUNTS_ROUTE_OUTSIDE_SURFACE,
 	MUTATES_PROCESS_ENV,
 	processEnvFindings,
+	callerKindFindings,
 	callPrimitiveFindings,
+	STATES_CALLER_KIND,
 	type TCallPrimitives,
 	IMPORTS_CALL_CONTEXT_WHOLE,
 	IMPORTS_CALL_PRIMITIVE,
@@ -76,6 +78,8 @@ describe("the rules over a repository's text", () => {
 			runInTurn: [],
 			runAsInstance: [],
 			runAssuming: [],
+			runInvoked: [],
+			verifiedCallerAt: [],
 		};
 		expect(callPrimitiveFindings(sources, allowed).map(({ file, finding }) => `${file}: ${finding}`)).toEqual([
 			`src/builds.ts: ${IMPORTS_CALL_PRIMITIVE}: callerAt`,
@@ -87,6 +91,21 @@ describe("the rules over a repository's text", () => {
 			`src/re-exports.ts: ${RE_EXPORTS_CALL_CONTEXT}`,
 			...["runOutsideStep", "runWritingIn", "runDelegatedWrites", "readingAsStated"].map((primitive) => `src/writes.ts: ${IMPORTS_CALL_PRIMITIVE}: ${primitive}`),
 		]);
+	});
+
+	it("finds a call's kind stated outside the call context, however it is stated, and leaves a read of it and the call context itself", () => {
+		const KIND = ["caller", "Kind"].join("");
+		const texts: Record<string, string> = {
+			"src/literal.ts": `runInCall({ ...call, ${KIND}: "direct" }, run);`,
+			"src/quoted.ts": `const c = { "${KIND}": kind };`,
+			"src/shorthand.ts": `const ${KIND} = "direct"; const c = { ...call, ${KIND} };`,
+			"src/assigns.ts": `call.${KIND} = "direct"; call["${KIND}"] = "direct";`,
+			"src/reads.ts": `const { ${KIND}, agent } = attribution; const manual = call.${KIND} === "direct";`,
+			"src/lib/domains/capability-context.ts": `const ACTUALITY_CALL = { ${KIND}: "instance" };`,
+		};
+		const sources = new Map(Object.entries(texts).map(([file, text]) => [file, ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)]));
+		expect(callerKindFindings(sources).map(({ file }) => file)).toEqual(["src/literal.ts", "src/quoted.ts", "src/shorthand.ts", "src/assigns.ts", "src/assigns.ts"]);
+		expect(new Set(callerKindFindings(sources).map(({ finding }) => finding))).toEqual(new Set([STATES_CALLER_KIND]));
 	});
 
 	it("finds a safety check stated as an absence, and leaves a positive check and an expected refutation a line reads", () => {

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 
-import { DEF_PROTO_OPTIONS, failWithDefaults, getTestWorldWithOptions, passWithDefaults, testWithWorld } from "../lib/test/lib.js";
+import { DEF_PROTO_OPTIONS, failWithDefaults, getTestWorldWithOptions, passWithDefaults, testWithWorld, callOfTest } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import { Resolver } from "../lib/actuality/pipelines/resolver.js";
 import TestSteps from "../lib/test/TestSteps.js";
@@ -25,10 +25,11 @@ import { readStepDefinitions, readStepSummaries, SHOW_STEPS_LINE, SHOW_STEPS_MET
 import type { TStepResult } from "../lib/domains/protocol.js";
 import { validateStep } from "../lib/pipelines/step-validation.js";
 import { EVERY_ACTION, requiredAction } from "../lib/domains/actions.js";
-import { ASSUMING_PLACEHOLDER, callerAt, callWriteLevel, inCall, RUN_AUTHORITY, runAuthorizedWith, runInCall } from "../lib/domains/capability-context.js";
+import { ASSUMING_PLACEHOLDER, callWriteLevel, inCall, RUN_AUTHORITY, runAuthorizedWith, runInCall } from "../lib/domains/capability-context.js";
 import { Access } from "../lib/domains/resources.js";
 import { TEST_STEP } from "../lib/test/test-step.js";
 import { FEATURE_HEADING } from "../lib/domains/feature-headings.js";
+import { personCall } from "../lib/test/lib.js";
 
 describe("until", () => {
 	it("passes once its statements pass", async () => {
@@ -300,7 +301,7 @@ describe("show steps", () => {
 					action: async () => {
 						const haibun = this.getWorld().runtime.steppers?.find((stepper) => stepper instanceof Haibun) as Haibun;
 						const list = async () => readStepSummaries((await haibun.steps.showSteps.action()).products);
-						shown.push(await runAuthorizedWith(["Read:public"], list), await runInCall({ ...inCall(), shown: RUN_AUTHORITY }, () => runAuthorizedWith(["Read:public"], list)));
+						shown.push(await runAuthorizedWith(["Read:public"], list), await runInCall({ ...callOfTest(), shown: RUN_AUTHORITY }, () => runAuthorizedWith(["Read:public"], list)));
 						return actionOK();
 					},
 				},
@@ -518,7 +519,7 @@ describe("assuming", () => {
 					const set = { "@type": EARL_LABEL.assertionSet, name: "fails", mode, members, generatedAtTime: AT, accessLevel: Access.public };
 					const id =
 						maker === MAKER.person
-							? await runInCall(callerAt({ held: [EVERY_ACTION], principal: PERSON }), () => store.create(set))
+							? await runInCall(personCall(PERSON, [EVERY_ACTION]), () => store.create(set))
 							: await store.create({ ...set, attributedTo: referenceTo(EARL_LABEL.assertor, ASSERTOR.id) });
 					return actionOKWithProducts({ persistedAs: EARL_LABEL.assertionSet, id });
 				},

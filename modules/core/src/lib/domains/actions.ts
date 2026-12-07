@@ -33,6 +33,12 @@ const ACTION_GRAMMAR = /^(\*|[A-Za-z][\w.-]*(:[\w.-]*)?\*?)$/;
  *  method isn't taken for an action. An action a link, a call, a delegation or a step's declaration states is parsed with its
  *  grammar, and a refusal states the grammar's pattern; one this module builds is stated in that grammar. */
 export const ActionSchema = z.string().regex(ACTION_GRAMMAR).brand<"Action">();
+/** An action that names one action: not every action, not a prefix that a trailing `*` ends, and not a read, so a list of them holds each
+ *  action it names and no other. */
+export const NamedActionSchema = ActionSchema.refine(
+	(action) => !action.endsWith("*") && !action.startsWith(READ_PREFIX),
+	"name one action: not every action, not a prefix that a trailing * ends, and not a read",
+);
 /** The actions a capability allows: one action at least, since an empty list doesn't state every action or none. */
 export const AllowedActionsSchema = z.array(ActionSchema).min(1);
 export type TAction = z.infer<typeof ActionSchema>;

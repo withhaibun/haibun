@@ -14,6 +14,7 @@ import { runSteppers } from "../../actuality/domains/world.js";
 import AuthorityStepper from "../../../steps/authority-stepper.js";
 import { callStepAsComponent, componentGrants } from "./call-step.js";
 import { declareDomain } from "../../domains/declared-at.js";
+import { HOLDER_KIND } from "../../domains/caveats.js";
 
 /** A record type the component's step changes, stored public. */
 const NOTICE = "Notice";
@@ -74,7 +75,12 @@ class ComponentStepper extends AStepper implements IHasCycles {
 			action: () => {
 				const [grant] = componentGrants(this.getWorld(), runSteppers(this.getWorld()));
 				if (grant === undefined) return actionNotOK("the stepper declares a component");
-				const restsOn = { capabilities: [DELEGATION], expires: new Date(Date.now() + 60_000).toISOString(), delegation: { label: "Capability", id: DELEGATION } };
+				const restsOn = {
+					capabilities: [DELEGATION],
+					expires: new Date(Date.now() + 60_000).toISOString(),
+					delegation: { label: "Capability", id: DELEGATION },
+					holder: HOLDER_KIND.agent,
+				};
 				heldAuthority(this.getWorld().runtime, "the test").holdComponent(grant, { ok: true, principal: "did:example:component", allowedAction: [...grant.allowedAction], restsOn });
 				return actionOK();
 			},

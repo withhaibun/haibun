@@ -2,21 +2,44 @@
  * A sample of a store's quads by type, and the division of a span of time into a fixed count of buckets. A store that
  * holds its quads in memory samples and counts them through these derivations.
  */
-import { displayLabelForQuads } from "../../domains/hypermedia.js";
+import { displayLabelForQuads, isOpenRange, type TDeclaredTitle } from "../../domains/hypermedia.js";
 import { readOrder, type TReadDeclaration } from "../../records/derivations/read-records.js";
 import { compareByOrder } from "../domains/quad-types.js";
 import { BODY_LABEL, LinkRelations, AccessQuery } from "../../domains/resources.js";
 import { ORDER_KEY, statedQuery, type TCluster, type TClusteredQuads, type TOrderKey, type TQuad } from "../domains/quad-types.js";
 
 /** What a sample reads of a type's declaration, where the type declares one: the property or edge that titles its records,
- *  the field that orders its records, and the relations its records point through, with the types each reaches. */
-type TSampledDeclarationOf = (type: string) => (Pick<TReadDeclaration, "title" | "defaultSort"> & { surface?: TReadDeclaration["surface"] }) | undefined;
+ *  its field relations, the field that orders its records, and the relations its records point through, with the types each reaches. */
+type TSampledDeclarationOf = (
+	type: string,
+) => (Pick<TReadDeclaration, "title" | "defaultSort"> & { surface?: TReadDeclaration["surface"]; rels?: TReadDeclaration["rels"] }) | undefined;
+
+/** Resolves a type's declared title for `subject` from `quadsBySubject`, following `through` edges once per visited subject so cycles terminate. */
+function declaredLabelFor(
+	type: string,
+	subject: string,
+	quadsBySubject: ReadonlyMap<string, TQuad[]>,
+	bodyFor: (b: string) => string | undefined,
+	declared: TSampledDeclarationOf,
+	met: ReadonlySet<string>,
+): TDeclaredTitle | undefined {
+	const title = declared(type)?.title;
+	if (!title?.through) return title;
+	const edge = (quadsBySubject.get(subject) ?? []).find((q) => q.predicate === title.key && q.objectType !== undefined);
+	if (!edge || met.has(String(edge.object))) return title;
+	const targetType = String(edge.objectType);
+	const targetId = String(edge.object);
+	const targetDeclared = declaredLabelFor(targetType, targetId, quadsBySubject, bodyFor, declared, new Set([...met, subject]));
+	const linkedLabel = displayLabelForQuads(targetType, targetId, quadsBySubject.get(targetId) ?? [], bodyFor, declared(targetType)?.rels, targetDeclared);
+	return { ...title, linkedLabel };
+}
 
 /** A held quad as a graph reads it: an edge where its type declares its predicate a relation to one type. A record written
  *  whole states its relations as fields, and the graph draws each as an edge to the record it names. */
 const asDeclared = (quad: TQuad, declared: TSampledDeclarationOf): TQuad => {
 	const ranges = quad.objectType === undefined ? declared(quad.namedGraph)?.surface?.references[quad.predicate] : undefined;
-	return ranges?.length === 1 && typeof quad.object === "string" ? { ...quad, objectType: ranges[0] } : quad;
+	const [range] = ranges ?? [];
+	return ranges?.length === 1 && range !== undefined && !isOpenRange(range) && typeof quad.object === "string" ? { ...quad, objectType: range } : quad;
 };
 
 /**
@@ -119,6 +142,7 @@ export function sliceQuadsPerType(quads: readonly TQuad[], perTypeLimit: number,
 		if (q.namedGraph === BODY_LABEL && q.predicate === LinkRelations.CONTENT.rel && typeof q.object === "string") bodyContentBySubject.set(q.subject, q.object);
 		if (q.predicate === LinkRelations.PART_OF.rel && q.objectType === q.namedGraph && typeof q.object === "string") parentOf.set(q.subject, q.object);
 	}
+	const bodyFor = (b: string): string | undefined => bodyContentBySubject.get(b);
 	const sampledQuads: TQuad[] = [];
 	const clusters: TCluster[] = [];
 	for (const [type, subjectSet] of subjectsByType) {
@@ -137,7 +161,15 @@ export function sliceQuadsPerType(quads: readonly TQuad[], perTypeLimit: number,
 		const displayLabels: Record<string, string> = {};
 		for (const subject of keep) {
 			const held = quadsBySubject.get(subject);
-			if (held !== undefined) displayLabels[subject] = displayLabelForQuads(type, subject, held, (b) => bodyContentBySubject.get(b), undefined, declaration?.title);
+			if (held !== undefined)
+				displayLabels[subject] = displayLabelForQuads(
+					type,
+					subject,
+					held,
+					bodyFor,
+					declaration?.rels,
+					declaredLabelFor(type, subject, quadsBySubject, bodyFor, declared, new Set()),
+				);
 		}
 		clusters.push(sampledCluster(type, alreadySampled.size + subjectSet.size, [...keep], omittedUnder, displayLabels));
 	}

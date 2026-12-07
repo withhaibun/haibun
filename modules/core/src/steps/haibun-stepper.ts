@@ -144,7 +144,7 @@ class Haibun extends AStepper implements IHasCycles {
 	/** Opens the context of `assuming {set}, {statements}` at `featureStep`: reads the set at the caller's level, checks that each
 	 *  statement is a read, and runs each call of the statements under the set as a caller that holds the read at the caller's level and
 	 *  the actions of the combinators and the waypoints the statements read through. Returns the refusal of a set the caller doesn't read,
-	 *  of a statement that isn't a read, and of an assuming inside another (Slice 5 decision 3). */
+	 *  of a statement that isn't a read, and of an assuming inside another. */
 	/** The verdict of the statement that the assertions of `subject` against `test` the caller reads state `outcome` (`outcomeVerdict`). */
 	private async statesOutcome(subject: string, outcome: TEarlOutcome, test: string): Promise<TActionResult> {
 		const { verdict, stated } = await outcomeStated(this.getWorld().shared.getStore(), subject, test, outcome);

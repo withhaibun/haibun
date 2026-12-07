@@ -6,12 +6,12 @@
 import { counted } from "../lib/domains/hypermedia.js";
 import { listedProducts, matchingItems } from "../lib/domains/lists.js";
 import { describe, expect, it } from "vitest";
-import { getDefaultWorld, passWithDefaults } from "../lib/test/lib.js";
+import { getDefaultWorld, passWithDefaults, callOfTest } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import { AStepper, declareSteps } from "../lib/steps/domains/stepper.js";
 import { OK } from "../lib/domains/protocol.js";
 import { actionNotOK } from "../lib/domains/util.js";
-import { inCall, readingAt, runInCall } from "../lib/domains/capability-context.js";
+import { readingAt, runInCall } from "../lib/domains/capability-context.js";
 import { getAuthority } from "../lib/domains/session-authority.js";
 import { buildStepRegistry } from "../lib/steps/pipelines/step-registry.js";
 import { DELEGATIONS_READ_ACTION, DELEGATIONS_READ_METHOD } from "../lib/domains/authority-types.js";
@@ -115,7 +115,7 @@ describe("delegations to the caller", () => {
 		const stepper = new AuthorityStepper();
 		await stepper.setWorld(world, [stepper]);
 		addStepperConcerns(world, [stepper]);
-		return { world, stepper, readAs: (controller?: string) => runInCall({ ...inCall(), principal: controller, step: undefined }, () => stepper.steps.delegationsTo.action()) };
+		return { world, stepper, readAs: (controller?: string) => runInCall({ ...callOfTest(), principal: controller, step: undefined }, () => stepper.steps.delegationsTo.action()) };
 	};
 
 	it("requires the action that only a key's own root grants, under the method that pages and launched instances call", async () => {

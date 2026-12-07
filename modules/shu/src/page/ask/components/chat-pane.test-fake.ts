@@ -58,6 +58,9 @@ export const CHAT_STEPPER = "AskingStepper";
  *  domains core's conversation contract declares, so a stepper names its methods as it chooses. */
 export const CHAT_STEP = { ask: "putQuestion", keepFile: "holdQuestionFile", sessions: "listConversations", session: "readConversation", catalog: "graphQuery" } as const;
 
+/** The step that reads one record with its edges, which the pane finds by this name. A case that reads a record lists it among the steps. */
+export const RECORD_READ_STEP = "getIndividualWithEdges";
+
 /** The domain of the model an ask names, as the consumer declares it. */
 const MODEL_DOMAIN = "asking-model";
 /** What each step takes and returns, by name. */
@@ -70,6 +73,7 @@ export const CHAT_DECLARED: Record<string, { paramDomains: Record<string, string
 	[CHAT_STEP.sessions]: { paramDomains: {}, contract: { products: CONVERSATION_DOMAIN.SESSIONS } },
 	[CHAT_STEP.session]: { paramDomains: { [SESSION_PARAM]: "text" }, contract: { products: CONVERSATION_DOMAIN.SESSION } },
 	[CHAT_STEP.catalog]: { paramDomains: {} },
+	[RECORD_READ_STEP]: { paramDomains: { label: "text", id: "text", accessLevel: "text" } },
 };
 /** The type the consumer's models are records of, which states itself a conversation model. */
 export const MODEL_TYPE = "AskingModel";

@@ -28,8 +28,10 @@ import {
 	type TAuthorityEvidence,
 	type TDelegations,
 	type TOutgoingRequest,
+	type TRestsOn,
 	type TVerdict,
 } from "../domains/authority-types.js";
+import { HOLDER_KIND } from "../domains/caveats.js";
 import { RefusedCall } from "../transport/domains/rpc-wire.js";
 import { TEST_STEP } from "./test-step.js";
 import { declareSteps } from "../steps/domains/stepper.js";
@@ -58,8 +60,9 @@ const digestOf = (body: string): string => `SHA-256=${createHash("sha256").updat
 export const fakeGrant = (holder: string): string => `urn:fake-grant:${holder}`;
 /** The type of a grant's record, which a verdict names. The stand-in doesn't write the record. */
 const FAKE_GRANT_LABEL = "FakeGrant";
-/** Returns the chain of a verdict for a holder's grant or for a document: the one capability and its record. */
-const restingOn = (capability: string) => ({ capabilities: [capability], delegation: { label: FAKE_GRANT_LABEL, id: capability } });
+/** Returns the chain of a verdict for a holder's grant or for a document: the one capability and its record. A grant isn't a delegation that
+ *  states a person as its holder, so its chain is a software agent's. */
+const restingOn = (capability: string): TRestsOn => ({ capabilities: [capability], delegation: { label: FAKE_GRANT_LABEL, id: capability }, holder: HOLDER_KIND.agent });
 
 export class FakeInvoker implements IAuthorityInvoker {
 	constructor(private readonly holder: string) {}

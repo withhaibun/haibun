@@ -10,7 +10,7 @@ const query = (fields: Record<string, unknown>) => ViewQuerySchema.parse(fields)
 const EMAIL = {
 	label: "Email",
 	properties: { folder: { term: "folder", rel: "groupedAs" }, subject: { term: "subject", rel: "name" } },
-	edges: { from: { term: "from", rel: "attributedTo", targets: ["Person"] } },
+	edges: { from: { term: "from", rel: "attributedTo", targets: ["Person"], open: false } },
 	sortable: ["generatedAtTime", "receivedAt"],
 	defaultOrder: { field: "receivedAt", order: "desc" as const },
 };

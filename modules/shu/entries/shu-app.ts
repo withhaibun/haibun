@@ -49,7 +49,7 @@ import { signerLoadedOnFirstUse } from "../src/page/authority/adapters/invocatio
 import { conduit } from "../src/page/controllers/conduit-controller.js";
 import { getHash, HASH_WRITE, writeHash } from "../src/page/controllers/hash-controller.js";
 import { pageBlipChannel } from "../src/page/controllers/blip-controller.js";
-import { hashFromQuery, hashWithColumns } from "../src/page/derivations/address.js";
+import { ACTIVE_PARAM, COLUMN_PARAM, hashFromQuery, hashParams, hashWithColumns } from "../src/page/derivations/address.js";
 import { reads } from "../src/page/domains/links.js";
 import { askEmbedderToDelegate, receiveFromEmbedder, type TEmbedding } from "../src/page/pipelines/embedding.js";
 import { openColumnsOf } from "../src/page/adapters/open-columns.js";
@@ -164,8 +164,10 @@ async function start(): Promise<void> {
 	});
 	if (opening.status === "opened") {
 		// A reader without an arrangement is shown actuality's views, or the hash the site served the page to open at.
-		if (opening.shown.length > 0) writeHash(hashWithColumns(opening.shown), HASH_WRITE.replacement);
-		else if (!arrivedWithAddress && carried === undefined) {
+		if (opening.shown.length > 0) {
+			const preserved = Object.fromEntries([...hashParams(getHash()).entries()].filter(([name]) => name !== COLUMN_PARAM && name !== ACTIVE_PARAM));
+			writeHash(hashWithColumns(opening.shown, preserved), HASH_WRITE.replacement);
+		} else if (!arrivedWithAddress && seeded === undefined && carried === undefined) {
 			const servedAt = getHydratedViewHash();
 			if (servedAt !== undefined) writeHash(servedAt, HASH_WRITE.replacement);
 		}

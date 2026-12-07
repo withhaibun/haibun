@@ -94,18 +94,17 @@ function waypointCallOf(link: TFollowed, call: string): TWaypointCall {
 }
 
 /** Returns the inputs a reader or a count fills of the call `link` names to `step`: a waypoint call's open placeholder, or the inputs
- *  of `step` the link's params don't fill. A waypoint call's time of the press isn't one, since the page states it. */
+ *  of `step` the link's params don't fill. */
 export function openInputsOf(step: TFollowedStep, link: TFollowed): string[] {
 	const fills = link.waypointFills;
 	if (fills !== undefined) return fills.input === undefined ? [] : [fills.input];
 	return openParamsOf(step, link.params === undefined ? {} : link.params);
 }
 
-/** Returns the params of the call `link` names with the inputs `filled` states, a waypoint call's time of the press taking `pressed` in
- *  ISO 8601, and its selection taking the passage `selected` a reader selected. A waypoint call takes them among its placeholders' values.
- *  Throws, naming `call`, where the call takes a selected passage and the press doesn't state one, or the press states one the call
- *  doesn't take. */
-export function pressedParams(link: TFollowed, filled: Readonly<Record<string, string>>, pressed: Date, call: string, selected?: string): Record<string, unknown> {
+/** Returns the params of the call `link` names with the inputs `filled` states, and its selection taking the passage `selected` a reader
+ *  selected. A waypoint call takes them among its placeholders' values. Throws, naming `call`, where the call takes a selected passage and
+ *  the press doesn't state one, or the press states one the call doesn't take. */
+export function pressedParams(link: TFollowed, filled: Readonly<Record<string, string>>, call: string, selected?: string): Record<string, unknown> {
 	const bound = link.params === undefined ? {} : link.params;
 	const fills = link.waypointFills;
 	const selection = fills === undefined ? undefined : fills.selection;
@@ -113,23 +112,22 @@ export function pressedParams(link: TFollowed, filled: Readonly<Record<string, s
 	if ((selection === undefined) !== (selected === undefined)) throw new Error(`${call} ${takes}`);
 	if (fills === undefined) return { ...bound, ...filled };
 	const waypoint = waypointCallOf(link, call);
-	const at = fills.pressedAt === undefined ? {} : { [fills.pressedAt]: pressed.toISOString() };
 	const passage = selection === undefined || selected === undefined ? {} : { [selection]: selected };
-	return { ...bound, [WAYPOINT_OUTCOME_PARAM]: { waypoint: waypoint.waypoint, params: { ...waypoint.params, ...filled, ...at, ...passage } } };
+	return { ...bound, [WAYPOINT_OUTCOME_PARAM]: { waypoint: waypoint.waypoint, params: { ...waypoint.params, ...filled, ...passage } } };
 }
 
 /**
- * Returns the params of the call `link` names to `step`, pressed at `pressed`, with its one open input taking `value` and its selection the
- * passage `selected`, where it takes one (`pressedParams`).
+ * Returns the params of the call `link` names to `step`, with its one open input taking `value` and its selection the passage `selected`,
+ * where it takes one (`pressedParams`).
  * Throws, naming `call`, where `value` is stated and the call doesn't leave one input open, or `value` is absent and the call leaves an
  * input open, since a press fills only the value it holds.
  */
-export function filledCall(step: TFollowedStep, link: TFollowed, value: string | undefined, pressed: Date, call: string, selected?: string): Record<string, unknown> {
+export function filledCall(step: TFollowedStep, link: TFollowed, value: string | undefined, call: string, selected?: string): Record<string, unknown> {
 	const open = openInputsOf(step, link);
 	const [input] = open;
 	const filling = value === undefined ? 0 : 1;
 	if (open.length !== filling) throw new Error(`${call} leaves ${open.length} inputs open where a press fills ${filling}`);
-	return pressedParams(link, input === undefined || value === undefined ? {} : { [input]: value }, pressed, call, selected);
+	return pressedParams(link, input === undefined || value === undefined ? {} : { [input]: value }, call, selected);
 }
 
 /** Returns the one input a reader fills in place of the call `link` names to `step`. Throws, naming `call`, where the call leaves
@@ -142,13 +140,12 @@ export function oneOpenInput(step: TFollowedStep, link: TFollowed, call: string)
 }
 
 /** Returns the verb of the call `link` names to `step`, as a record of `label` offers it: a waypoint's outcome without the placeholders
- *  the record and the press fill, or the step's pattern without the inputs the link fills. */
+ *  the record fills, or the step's pattern without the inputs the link fills. */
 function verbOf(step: TStepList["steps"][number], link: TFollowed, label: string): string {
 	const bound = link.params === undefined ? {} : link.params;
-	const fills = link.waypointFills;
-	if (fills === undefined) return stepVerb(step, Object.keys(bound), label);
+	if (link.waypointFills === undefined) return stepVerb(step, Object.keys(bound), label);
 	const { waypoint, params } = waypointCallOf(link, `the waypoint call to ${step.method}`);
-	return stepVerb(waypoint, [...Object.keys(params), ...(fills.pressedAt === undefined ? [] : [fills.pressedAt])], label);
+	return stepVerb(waypoint, Object.keys(params), label);
 }
 
 /** Returns the link to `step` that `link` names, as a record of `label` offers it. */

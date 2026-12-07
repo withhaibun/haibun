@@ -30,7 +30,7 @@ import { isRead, mayCall } from "@haibun/core/lib/domains/actions.js";
 import { activeSitePrincipal, allocateSyntheticSeqPath } from "@haibun/core/lib/domains/host-id.js";
 import { SERVING } from "@haibun/core/lib/domains/serving.js";
 import { streamContext } from "@haibun/core/lib/step-stream-context.js";
-import { callerAt, runInCall, runReadingAt, runWritingAt } from "@haibun/core/lib/domains/capability-context.js";
+import { verifiedCallerAt, runInCall, runReadingAt, runWritingAt } from "@haibun/core/lib/domains/capability-context.js";
 import type { IWebServer, TCapabilityVerifier } from "../ports.js";
 import type { IStepTransport, ITransport } from "../domains/transport.js";
 import { notARead } from "../domains/web-server.js";
@@ -86,7 +86,7 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 				// Whoever proved themselves at this boundary acts inside it, holding what it presented and reading within the
 				// read it holds, or the narrower level it requested, as in a dispatched step. A caller that doesn't
 				// hold a read action is refused each read and write of records.
-				return await runInCall(callerAt(caller), () => runReadingAt(msg.readingAt, () => runWritingAt(msg.writingAt, () => served.handle(params))));
+				return await runInCall(verifiedCallerAt(caller), () => runReadingAt(msg.readingAt, () => runWritingAt(msg.writingAt, () => served.handle(params))));
 			} catch (err) {
 				const { refused, remedy } = carriedRefusal(err);
 				return refused !== undefined && remedy !== undefined ? callRefused(method, refused, remedy) : callFailed(method, `the served method failed: ${errorDetail(err)}`, remedy);
@@ -135,7 +135,7 @@ async function refusedReplyTo(world: TWorld, caller: TCaller, question: string):
 	if (principal === undefined) return `a call replies to the question ${question} only where its caller proved the key that wrote it, and this caller didn't prove a key`;
 	let note: Record<string, unknown> | undefined;
 	try {
-		note = await runInCall(callerAt(caller), () => recordOf(world.shared.getStore(), NOTE_LABEL, question, AccessQuery.all));
+		note = await runInCall(verifiedCallerAt(caller), () => recordOf(world.shared.getStore(), NOTE_LABEL, question, AccessQuery.all));
 	} catch (err) {
 		return `the question ${question} that the call replies to isn't read for its caller: ${errorDetail(err)}`;
 	}

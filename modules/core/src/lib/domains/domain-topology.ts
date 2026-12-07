@@ -4,7 +4,7 @@
  */
 import { itemAt } from "./item-at.js";
 import { ACCESS_BROADEST_FIRST, type AccessLevel } from "./access-levels.js";
-import { HAIBUN_PREFIX } from "./resource-identity.js";
+import { HAIBUN_PREFIX, RESOURCE_LABEL } from "./resource-identity.js";
 import { HAS_BODY_EDGE, OWNED_BODY } from "./record-labels.js";
 import { LinkRelations, REL_CONTEXT, type TRel } from "./link-relations.js";
 import type { TIncomingTally, TIndexView, TOfferedCall } from "./index-view.js";
@@ -106,6 +106,17 @@ export const fieldPropertyId = (persistedAs: string, field: string): string => `
 
 /** Returns the types an edge's range lists. */
 export const edgeRanges = (edge: { range: string | string[] }): string[] => (Array.isArray(edge.range) ? edge.range : [edge.range]);
+
+/** Whether a range is open: `Resource`, which reaches a record of any type or an IRI. An open range isn't a type with records and a
+ *  table, so a read names an edge's target by its id or IRI and doesn't read a table of the range. Every other range is a persisted type. */
+export const isOpenRange = (range: string): boolean => range === RESOURCE_LABEL;
+
+/** What an edge's ranges reach: the persisted types whose tables hold its targets (an open range reaches each persisted type), and
+ *  whether a range is open, so a target may be an IRI that no persisted type holds. */
+export function edgeReach(ranges: readonly string[], persisted: readonly string[]): { reaches: string[]; open: boolean } {
+	const open = ranges.some(isOpenRange);
+	return { reaches: open ? [...persisted] : ranges.filter((range) => persisted.includes(range)), open };
+}
 
 /** An edge definition and its target node type. The rel resolves from EdgePredicates[key]. A domain-specific edge
  *  outside the standard set states an explicit rel. A consumer vocabulary's edge declares an upper ontology pointer as

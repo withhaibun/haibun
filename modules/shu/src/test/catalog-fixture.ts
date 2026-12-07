@@ -2,7 +2,7 @@
  * A catalog a test declares: a compact spec of types, their fields by relation, their edges and their declarations, built
  * into the concern catalog a site returns, and declared as the page's step registry, as a read of actuality's steps holds it.
  */
-import { DEFAULT_SORT_ORDER, type TConcernCatalog, type TTitledBy } from "@haibun/core/lib/domains/hypermedia.js";
+import { DEFAULT_SORT_ORDER, edgeReach, type TConcernCatalog, type TTitledBy } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TDomainDiscoveryInfo } from "@haibun/core/lib/step-discovery.js";
 import { Access, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { pageRegistry } from "../page/root.js";
@@ -54,7 +54,9 @@ export function catalogOf(spec: TCatalogSpec): TConcernCatalog {
 			jsonSchema: {},
 			// A spec's relations are a test's, which the type doesn't check against the ontology's.
 			properties: Object.fromEntries(Object.entries(rels).flatMap(([field, rel]) => (edgeRanges[field] === undefined ? [[field, { term: field, rel: rel as TRel }]] : []))),
-			edges: Object.fromEntries(Object.entries(edgeRanges).map(([edge, targets]) => [edge, { term: edge, rel: (rels[edge] ?? SPEC_EDGE_REL) as TRel, targets }])),
+			edges: Object.fromEntries(
+				Object.entries(edgeRanges).map(([edge, targets]) => [edge, { term: edge, rel: (rels[edge] ?? SPEC_EDGE_REL) as TRel, targets, open: edgeReach(targets, []).open }]),
+			),
 			queryable: spec.queryable?.[label] ?? [],
 			// A test type orders by its time field and generatedAtTime, as a type without sort columns does.
 			sortable: [...new Set([time, "generatedAtTime"])].sort(),

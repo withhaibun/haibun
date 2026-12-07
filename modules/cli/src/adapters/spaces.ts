@@ -1,8 +1,7 @@
 /**
  * A supervisor's I/O for its peer spaces: it writes a space's config and the directory its instance's TMPDIR names, and holds a stopped
  * space's port with a listener that responds 503 with `Retry-After` and calls the space's wake. The listener responds before it reads a
- * request's body or headers and closes the connection, so a request's body and its authorization headers are neither parsed nor logged
- * (Slice 5 decisions 7 and 9).
+ * request's body or headers and closes the connection, so a request's body and its authorization headers are neither parsed nor logged.
  */
 import nodeFS from "node:fs";
 import path from "node:path";

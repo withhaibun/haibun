@@ -1,7 +1,7 @@
 import { LinkRelations, TAGGING_LABEL, noteAnnotation, type TAnnotationView, type TQuoteAnchor } from "@haibun/core/lib/domains/resources.js";
 import { describe, it, expect } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { heldAnnotations, notesIn, recallRelOf, taggedConcept, toW3CAnnotations } from "./annotations.js";
+import { heldAnnotations, notesIn, taggedConcept, toW3CAnnotations } from "./annotations.js";
 import { alignTexts, renderedQuote } from "./text-alignment.js";
 
 /** Places a quote in `text`, a text that renders as itself. */
@@ -88,14 +88,5 @@ describe("a passage's taggings", () => {
 		const recalled = tagging({ hasBody: "verified", invalidatedAtTime: "2026-12-04T12:00:00.000Z" });
 		const held = tagging({ hasBody: "reviewed" });
 		expect(heldAnnotations([view({}), recalled, held])).toEqual([view({}), held]);
-	});
-
-	it("recall through the undo of the tally that counts the type's records, where the record's type declares one", () => {
-		const tallies = [
-			{ id: "likes", fromLabel: "Like", edgeRel: "object", label: "Likes", undoLink: "unlike" },
-			{ id: "tags", fromLabel: TAGGING_LABEL, edgeRel: LinkRelations.TARGET.rel, label: "Tags", undoLink: "recallTag" },
-		];
-		expect(recallRelOf(tallies, TAGGING_LABEL)).toBe("recallTag");
-		expect(recallRelOf(tallies, "Note"), "a type that a tally doesn't count").toBeUndefined();
 	});
 });

@@ -4,6 +4,7 @@
  * units to other stores writes each consecutive run of units one store holds through that store's writeMany.
  */
 import { errorDetail } from "../../domains/util.js";
+import { RefusalError } from "../../domains/refusal-terms.js";
 import { itemAt } from "../../domains/item-at.js";
 import {
 	isWritten,
@@ -90,12 +91,16 @@ export async function removeEach(port: Pick<TWritePort, "remove">, removals: rea
 }
 
 /** Writes `units` through `store.writeMany` and returns the id of each unit's record, in their order. Throws where the store refuses a
- *  unit, with the refusal of each unit it refused. */
+ *  unit, with the refusal of each unit it refused, and with the cause and the remedy of the first refusal the store stated as data. */
 export async function writeAll(store: Pick<TWritePort, "writeMany">, units: readonly TUnitWrite[]): Promise<string[]> {
 	if (units.length === 0) return [];
 	const outcomes = await store.writeMany(units);
+	const refusals = outcomes.filter((outcome): outcome is TUnitRefused => !isWritten(outcome));
 	const refused = outcomes.flatMap((outcome, at) => (isWritten(outcome) ? [] : [`unit ${at + 1}: ${outcome.refused}`]));
-	if (refused.length > 0) throw new Error(`the store refused ${refused.length} of ${units.length} units: ${refused.join("; ")}`);
+	const message = `the store refused ${refused.length} of ${units.length} units: ${refused.join("; ")}`;
+	const caused = refusals.find((refusal) => refusal.caused !== undefined)?.caused;
+	if (caused !== undefined) throw new RefusalError(caused.refused, caused.remedy, message);
+	if (refused.length > 0) throw new Error(message);
 	return outcomes.filter(isWritten).map(({ id }) => id);
 }
 

@@ -305,10 +305,10 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 		const opening = this.#opening();
 		if (opening.status === "keyed")
 			return html`<div style="padding:20px;max-width:48rem">
-				<p>This page doesn't have access. Give the key below to the person who owns this actuality. They delegate to the key, for example by naming it in the
+				<p>This page doesn't have access. Give the key below to the person who controls this actuality. They delegate to the key, for example by naming it in the
 				actuality's configuration. Then reload this page.</p>
 				<shu-page-key controller=${opening.controller}></shu-page-key>
-				<p>This browser keeps the key for ${location.origin}. Clearing this site's data removes the key. A delegation to a removed key doesn't apply here.</p>
+				<p>This browser keeps the key for ${location.origin}.</p>
 			</div>`;
 		if (opening.status === "failed")
 			return html`<div>

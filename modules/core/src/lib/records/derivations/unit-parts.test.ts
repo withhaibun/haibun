@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { referenceTo, WRITE_VERB } from "../domains/unit.js";
 import { EDGE_TARGET, edgeDeclarationsOf, type TPartDeclaration } from "./edge-declarations.js";
-import { SEQ_PATH_LABEL, type TRecordKey } from "../../domains/resources.js";
+import { RESOURCE_LABEL, SEQ_PATH_LABEL, type TRecordKey } from "../../domains/resources.js";
 import { changedFields, derivedId, edgesAsNode, partDeclarationOf, unitParts } from "./unit-parts.js";
 import { contentAddress, contentHash } from "../../domains/content-address.js";
 
@@ -240,5 +240,29 @@ describe("edges as a node states them", () => {
 				{ rel: "folder", label: FOLDER, id: "inbox" },
 			]),
 		).toEqual({ to: [referenceTo(PERSON, "a"), referenceTo(PERSON, "b")], folder: [referenceTo(FOLDER, "inbox")] });
+	});
+});
+
+describe("a literal under a declared field of an open-range edge", () => {
+	const open = partDeclarationOf({
+		id: "id",
+		schema: z.object({ id: z.string(), audience: z.string().optional(), addressedTo: z.array(z.string()).optional() }),
+		edges: edgeDeclarationsOf({ audience: { range: RESOURCE_LABEL, reference: true }, addressedTo: { range: RESOURCE_LABEL, reference: true } }),
+	});
+	const partOf = (node: Record<string, unknown>) => unitParts(WRITE_VERB.merge, { "@type": "Open", id: "o1", ...node }, undefined, () => open, undefined).parts[0];
+
+	it("is an IRI that the field keeps as its value, a string or a list as the schema declares it, and writes no edge", () => {
+		expect(partOf({ audience: "did:key:z6Mk" })).toMatchObject({ fields: { audience: "did:key:z6Mk" }, edges: [] });
+		expect(partOf({ addressedTo: ["https://a.example/x", "https://a.example/y"] })).toMatchObject({
+			fields: { addressedTo: ["https://a.example/x", "https://a.example/y"] },
+			edges: [],
+		});
+	});
+
+	it("is still the id of a record where the edge's range is one type", () => {
+		const closed = partDeclarationOf({ id: "id", schema: z.object({ id: z.string(), from: z.string().optional() }), edges: edgeDeclarationsOf({ from: { range: PERSON } }) });
+		expect(unitParts(WRITE_VERB.merge, { "@type": "Open", id: "o1", from: "p1" }, undefined, () => closed, undefined).parts[0]?.edges).toEqual([
+			expect.objectContaining({ label: PERSON, id: "p1" }),
+		]);
 	});
 });

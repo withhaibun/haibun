@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SessionAuthority } from "./session-authority.js";
-import { inCall, readingAt, runAuthorizedWith, runInCall, runReadingAt } from "../domains/capability-context.js";
+import { readingAt, runAuthorizedWith, runInCall, runReadingAt } from "../domains/capability-context.js";
 import { EVERY_ACTION, readAction } from "../domains/actions.js";
 import { AUTHORITY_CAPABILITIES } from "../domains/actions.js";
 import { Access, LinkRelations } from "../domains/resources.js";
@@ -17,6 +17,7 @@ import {
 } from "../domains/authority-types.js";
 import { stubVerifier } from "../test/fake-authority.js";
 import { actualityClock } from "../actuality/root.js";
+import { callOfTest } from "../test/lib.js";
 
 describe("SessionAuthority", () => {
 	describe("evidence from outside this process", () => {
@@ -105,7 +106,7 @@ describe("SessionAuthority", () => {
 			const { authority, acts } = recording();
 			await runAuthorizedWith([EVERY_ACTION], () => authority.recordDelegation({ id: "urn:cap:owner" }));
 			await runAuthorizedWith([AUTHORITY_CAPABILITIES.revoke, readAction(Access.public)], () =>
-				runInCall({ ...inCall(), principal: "did:key:zLauncher", step: undefined }, () => runReadingAt(Access.public, () => authority.revoke("urn:cap:panel"))),
+				runInCall({ ...callOfTest(), principal: "did:key:zLauncher", step: undefined }, () => runReadingAt(Access.public, () => authority.revoke("urn:cap:panel"))),
 			);
 			expect(acts).toEqual([
 				{ act: "record urn:cap:owner", by: { root: true }, readAt: "unbounded" },

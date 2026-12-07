@@ -13,7 +13,6 @@ import {
 	annotationKey,
 	type TAnchorSource,
 	type TAnnotationView,
-	type TIncomingTally,
 	type TQuoteAnchor,
 } from "@haibun/core/lib/domains/resources.js";
 import { referencedId } from "@haibun/core/lib/records/domains/unit.js";
@@ -113,8 +112,3 @@ export function taggedConcept({ type, record }: Pick<TAnnotationView, "type" | "
 	const [concept] = [record[LinkRelations.HAS_BODY.rel]].flat().map(referencedId);
 	return typeof concept === "string" ? concept : undefined;
 }
-
-/** Returns the rel of the record's link that recalls its annotation of `type`: the undo of the record type's tally that counts records of
- *  `type`, where the type declares one. */
-export const recallRelOf = (tallies: readonly TIncomingTally[], type: string): string | undefined =>
-	tallies.find((tally) => tally.fromLabel === type && tally.undoLink !== undefined)?.undoLink;

@@ -10,6 +10,9 @@ export const COLUMN_PARAM = "col";
 /** The hash parameter that names the active pane by its pane id. */
 export const ACTIVE_PARAM = "active";
 
+/** The hash parameter that names a saved or built-in graph scene to open with. */
+export const SCENE_PARAM = "scene";
+
 /** The hash parameter a static document's link names a pane to open with, which an arrival merges into the page's hash. */
 const OPEN_PARAM = "open";
 

@@ -1,5 +1,5 @@
 /**
- * A claim's assertions and the correction that holds over it (reactive-proof-graph.md, Slice 5, part 1). A claim is a record whose
+ * A claim's assertions and the correction that holds over it. A claim is a record whose
  * type declares the fields and edges that state it (`claim`), and its assertions are the EARL assertions of its claim test case
  * (`claimTestCase`). A correction is such an assertion whose outcome is `failed`. Of the assertions a reader reads, a manual one holds
  * over an automatic one, and of those the latest holds (`heldCorrection`), so a person's later `passed` supersedes a correction.

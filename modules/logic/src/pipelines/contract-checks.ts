@@ -14,7 +14,8 @@ import { DataFactory } from "n3";
 import { CHECK_READ, CLAIM_CHECK_IRIS, type TRelation, type TStatement, type TStatementVerdict } from "@haibun/core/lib/steps/domains/contract.js";
 import { statementSentence } from "@haibun/core/lib/steps/derivations/predicate-registry.js";
 import { callFacts, callTriple, fieldPredicate, referencedRecords, relationPredicate, relationReads, relationsQuery, tripleKey } from "../derivations/contract-terms.js";
-import { patternText, quadsOf, quadsText, recordTermsOf } from "../derivations/n3.js";
+import { patternText, quadsOf, quadsText } from "../derivations/n3.js";
+import { recordTermsOf } from "./record-terms.js";
 import { proofOf } from "../derivations/proof.js";
 import type { TProof } from "../domains/reasoning.js";
 import type { TLogicEngine, TReasoner } from "../ports.js";
@@ -37,7 +38,7 @@ export function contractChecks(relations: readonly TRelation[], reasoner: TReaso
 	const predicates = new Set(relations.map((relation) => relationPredicate(relation).value));
 	const reads = relationReads(relations);
 	return async (world, { statements, complete }, call) => {
-		const terms = recordTermsOf(world.domains, world.runtime.records);
+		const terms = await recordTermsOf(world.domains, world.runtime.records);
 		const triples = statements.map((statement) => ({ statement, triple: callTriple(call, statement, terms) }));
 		const held = new Set(complete.map((field) => fieldPredicate(world.domains, field)));
 		const read = await namedRecords(world.shared.getStore(), world.domains, referencedRecords(call, statements), complete);

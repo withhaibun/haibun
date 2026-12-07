@@ -3,7 +3,7 @@
  * another by its glyph or label, each marked where the caller holds a record it counts. On a selected card each count is a control:
  * a press adds the caller's record of it through the record's act link, or removes the caller's own record through its undo link. The
  * links are the record's, which the view that shows the record provides (`RecordContext`), and a press fills the link's one open input
- * as a reader's inline input does (`filledCall`): a waypoint's call takes the value in its open placeholder, with the time of the press.
+ * as a reader's inline input does (`filledCall`): a waypoint's call takes the value in its open placeholder.
  *
  * Events dispatched:
  *   step-success: the result of a press's call, after which the index reads its records again
@@ -27,8 +27,8 @@ import { consumeRecord } from "../controllers/record-context.js";
 import "./shu-refusal.js";
 
 /** What a press on a count does: the call that removes the caller's record of it where the caller holds one, else the call that adds
- *  one, each with its one open input filled and the time of the press its call states, and the action the call requires. */
-type TToggle = { method: string; paramsAt: (pressed: Date) => Record<string, unknown>; capability: string };
+ *  one, each with its one open input filled, and the action the call requires. */
+type TToggle = { method: string; params: Record<string, unknown>; capability: string };
 
 /** The class of a count, marked held where the caller holds a record it counts. */
 const countClass = (held: boolean): string => (held ? "count held" : "count");
@@ -51,9 +51,7 @@ function toggleOf(link: TCallLink, value: string | undefined): TToggle | undefin
 	// A count without a value, as a grouped tally at 0 is while its groups are empty, is a control only where its call leaves its
 	// inputs filled; a count that holds a value fills the call's one open input.
 	if (value === undefined && openInputsOf(step, link).length > 0) return undefined;
-	const paramsAt = (pressed: Date) => filledCall(step, link, value, pressed, `a card's count calls ${link.method}, which`);
-	paramsAt(new Date());
-	return { method: link.method, paramsAt, capability: step.capability };
+	return { method: link.method, params: filledCall(step, link, value, `a card's count calls ${link.method}, which`), capability: step.capability };
 }
 
 // U-DECISION: the counts are the first reader of RecordContext. A count names its tally's act and undo links by rel, and the counts read
@@ -136,9 +134,9 @@ export class ShuRecordCounts extends ShuElement<typeof EmptyStateSchema> {
 
 	/** Makes the call a press on a count makes, and states its success, after which the index reads its records again, or shows why
 	 *  the call was refused. */
-	async #toggle({ method, paramsAt }: TToggle): Promise<void> {
+	async #toggle({ method, params }: TToggle): Promise<void> {
 		if (this.#call.calling) return;
-		await this.#call.call(method, paramsAt(new Date()));
+		await this.#call.call(method, params);
 		const returned = this.#call.returned;
 		if (returned !== undefined) this.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_SUCCESS, { bubbles: true, composed: true, detail: returned.result }));
 	}

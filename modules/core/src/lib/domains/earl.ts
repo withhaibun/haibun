@@ -29,10 +29,11 @@ import {
 	PTR_POINTER,
 	WAYPOINT_NAMESPACE,
 	CLAIM_NAMESPACE,
+	QUORUM_NAMESPACE,
 	SCHEMA_IS_PART_OF,
 } from "./vocabularies.js";
 import { VERDICT, type TVerdict } from "./protocol.js";
-import type { TRecordName, TReference } from "../records/domains/unit.js";
+import { curieOf, type TRecordName, type TReference } from "../records/domains/unit.js";
 import { canonicalJson, contentHash } from "./content-address.js";
 import * as z from "zod";
 import {
@@ -70,6 +71,17 @@ export const claimTestCase = (label: string, key: readonly unknown[]): TRecordNa
 	label: EARL_LABEL.testCase,
 	id: `${CLAIM_NAMESPACE}${label}:${contentHash(canonicalJson(key))}`,
 });
+
+/** The EARL TestCase of the quorum of `record`, such as a change request: each principal that requests or grants the record attests
+ *  against it, and the record's quorum counts the distinct principals whose attestation passed. */
+export const quorumTestCase = (record: TRecordName): TRecordName => ({ label: EARL_LABEL.testCase, id: `${QUORUM_NAMESPACE}${encodeURIComponent(curieOf(record))}` });
+
+/** Whether `test` names a quorum test case (`quorumTestCase`), whose assertions are attestations. */
+export const isQuorumTest = (test: string): boolean => test.startsWith(QUORUM_NAMESPACE);
+
+/** The id of the attestation `assertor` states of `subject` against the quorum test case `test`: its subject, its test and its assertor, so
+ *  one assertor attests one subject once. */
+export const attestationId = (subject: string, test: string, assertor: string): string => `${subject} ${test} ${assertor}`;
 
 /** The outcomes EARL defines (earl:OutcomeValue). */
 export const EARL_OUTCOME = { passed: "passed", failed: "failed", cantTell: "cantTell", inapplicable: "inapplicable", untested: "untested" } as const;
@@ -143,8 +155,9 @@ export const ASSERTION_SET_FIELD = { mode: "mode", testMode: "testMode", members
 /** The edge of an assertion set that names its maker, the assertor of each of its members. */
 export const ASSERTION_SET_EDGE = { attributedTo: LinkRelations.ATTRIBUTED_TO.rel } as const;
 // X-DECISION: a set states its members' EARL mode as `testMode`, which the store states from the call that writes the set, since `mode`
-// is the set's composition and a member reads with its maker's mode (Slice 5 part 2, design 3).
-/** A set of EARL assertions a hypothesis states (Slice 5 X-DECISION 11: its members are a bounded list field of the set). */
+// is the set's composition and a member reads with its maker's mode.
+/** A set of EARL assertions a hypothesis states, whose members are a bounded list field of the set. */
+// X-DECISION: a set holds its members as a bounded list field rather than as records of their own.
 export const AssertionSetSchema = PersistedVertexSchema.extend({
 	id: z.string(),
 	name: z.string().min(1),
@@ -363,3 +376,33 @@ export const waypointAssertions = (
 	step,
 	results: [{ test: { id: waypointTestCase(outcome).id, name: outcome, accessLevel: testCaseLevel }, result: { outcome: OUTCOME_OF_WAYPOINT_VERDICT[verdict], info }, used }],
 });
+
+/** Whether a principal attested a record: a principal that attested it doesn't attest it again. */
+export const ATTESTATION_STATE = { attested: "attested", unattested: "unattested" } as const;
+
+/** The outcomes of an attestation: `passed` for a request or a grant, and `failed` for a denial or the requester's withdrawal. */
+export const ATTESTED_OUTCOME = { passed: EARL_OUTCOME.passed, failed: EARL_OUTCOME.failed } as const;
+
+/** What an attestation of a record states: the step that made it, its outcome, what its result states, the records its assertor approved
+ *  (`prov:used`), the record's level, at which the attestation is held, and the level of the record's quorum test case, which every
+ *  attestation of the record shares, as `sharedTestCaseLevel` states it. */
+export type TAttested = {
+	step: string;
+	outcome: (typeof ATTESTED_OUTCOME)[keyof typeof ATTESTED_OUTCOME];
+	info: string;
+	used: readonly TReference[];
+	accessLevel: AccessLevel;
+	testCaseLevel: AccessLevel;
+};
+
+/** Returns the attestation `assertor` states of `record` against the record's quorum test case (`quorumTestCase`), with its subject, its
+ *  result and the attestation itself held at the record's level. `writeAttestation` writes it with the id `attestationId` states. */
+export const attestationAssertions = (
+	assertor: TEarlAssertions["assertor"],
+	record: TRecordName,
+	{ step, outcome, info, used, accessLevel, testCaseLevel }: TAttested,
+): TEarlAssertions => {
+	const subject = curieOf(record);
+	const test = { id: quorumTestCase(record).id, name: `the quorum of ${subject}`, accessLevel: testCaseLevel };
+	return { assertor, subject: { id: subject, accessLevel }, step, results: [{ test, result: { outcome, info, accessLevel }, used }] };
+};

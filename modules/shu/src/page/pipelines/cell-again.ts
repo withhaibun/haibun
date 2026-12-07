@@ -1,8 +1,10 @@
 /**
- * A step cell dispatched again by the person who reads it (operator decision D6): the cell's statement resolves to its step, the step is
+ * A step cell dispatched again by the person who reads it: the cell's statement resolves to its step, the step is
  * dispatched under the page's own key as a reply to the cell, so the step's record replies to it and the site checks that the page's key
  * wrote the cell, and the cell is written with that step's path through the call its read states under its `edit` link, which states it
- * current. A cell whose read doesn't offer the page's key that call isn't dispatched, since the page couldn't write it after.
+ * current. A cell whose read doesn't offer the page's key that call isn't dispatched, since the page couldn't write it after. A cell
+ * that states the assertion set it was proved under is proved under that set, through the `assuming` combinator, which reads: the proof
+ * records no step, so the cell isn't written and stays flagged.
  */
 import type * as z from "zod";
 import type { TNote } from "@haibun/core/lib/domains/resources.js";
@@ -13,29 +15,57 @@ import { formatSeqPath } from "@haibun/core/lib/seq-path.js";
 import type { StepValidationSchema } from "@haibun/core/lib/step-discovery.js";
 import type { TStatedStatement } from "@haibun/core/lib/steps/domains/statement-value.js";
 import { actsInReplyTo, type TLink } from "../domains/links.js";
+import { assumingLink } from "../derivations/assume-otherwise.js";
 import type { TCallOutcome } from "./call-step.js";
 
-/** What a cell's dispatch reads and calls: the step a line states, a link's call, and the call a record's link names. */
+/** What a cell's dispatch reads and calls: the step a line states, a link's call, a link's read, and the call a record's link names. */
 export type TCellAgainScope = {
 	readonly resolve: (line: string) => Promise<TCallOutcome<z.output<typeof StepValidationSchema>>>;
 	readonly dispatch: (link: TLink) => Promise<TCallOutcome<z.output<typeof TracedSchema>>>;
+	readonly prove: (link: TLink) => Promise<TCallOutcome<unknown>>;
 	readonly write: (link: TCallLink) => Promise<TCallOutcome<unknown>>;
 };
 
-/** Dispatches the step cell `cell`, which holds `statement`, again, and writes it through `edit`, the call its read states under its
- *  `edit` link, with the path of the step that ran. Returns the written cell's path, or the refusal of the first part refused. */
-export async function dispatchCellAgain(scope: TCellAgainScope, cell: TIndividualAddress, statement: TStatedStatement, edit: TCallLink | undefined): Promise<TCallOutcome<string>> {
-	if (edit === undefined)
-		return { ok: false, refusal: { error: `the ${cell.persistedAs} "${cell.id}" doesn't offer this page's key its edit call, so its step isn't dispatched again` } };
+/** How a step cell dispatched again ended: written with the path of the step that ran, or proved under the assertion set it states. */
+export type TCellRan = { readonly seqPath: string } | { readonly assuming: TIndividualAddress };
+
+/** A step cell dispatched again: the cell, the statement it holds, the call its read states under its `edit` link, and the assertion set
+ *  its Note states, where it states one. */
+export type TCellDispatch = {
+	readonly cell: TIndividualAddress;
+	readonly statement: TStatedStatement;
+	readonly edit: TCallLink | undefined;
+	readonly assuming?: TIndividualAddress;
+};
+
+/** Returns the step the statement `statement` resolves to, with its values, or the refusal of a line that doesn't resolve to one. */
+async function stepOf(scope: TCellAgainScope, statement: TStatedStatement): Promise<TCallOutcome<{ method: string; values: Record<string, unknown> }>> {
 	const resolved = await scope.resolve(statement.line);
 	if (!resolved.ok) return resolved;
 	const validation = resolved.value;
 	if (!validation.valid) return { ok: false, refusal: { error: validation.error, ...(validation.remedy === undefined ? {} : { remedy: validation.remedy }) } };
-	const ran = await scope.dispatch(actsInReplyTo(validation.method, validation.values, cell.id));
+	return { ok: true, value: { method: validation.method, values: validation.values } };
+}
+
+/** Dispatches the step cell `cell`, which holds `statement`, again. A cell that states `assuming` is proved under that set, and isn't
+ *  written. Another is written through `edit` with the path of the step that ran. Returns how it ended, or the refusal of the first part
+ *  refused. */
+export async function dispatchCellAgain(scope: TCellAgainScope, { cell, statement, edit, assuming }: TCellDispatch): Promise<TCallOutcome<TCellRan>> {
+	if (assuming !== undefined) {
+		const step = await stepOf(scope, statement);
+		if (!step.ok) return step;
+		const proved = await scope.prove(assumingLink(assuming, step.value.method, step.value.values));
+		return proved.ok ? { ok: true, value: { assuming } } : proved;
+	}
+	if (edit === undefined)
+		return { ok: false, refusal: { error: `the ${cell.persistedAs} "${cell.id}" doesn't offer this page's key its edit call, so its step isn't dispatched again` } };
+	const step = await stepOf(scope, statement);
+	if (!step.ok) return step;
+	const ran = await scope.dispatch(actsInReplyTo(step.value.method, step.value.values, cell.id));
 	if (!ran.ok) return ran;
 	const seqPath = formatSeqPath(ran.value[TRACE_SEQ_PATH]);
 	// The Note's own field that states the path of the step that wrote it.
 	const data: Required<Pick<TNote, "seqPath">> = { seqPath };
 	const written = await scope.write({ ...edit, params: { ...edit.params, data } });
-	return written.ok ? { ok: true, value: seqPath } : written;
+	return written.ok ? { ok: true, value: { seqPath } } : written;
 }

@@ -74,6 +74,7 @@ import { edgeDeclarationsOf, type TEdgeDeclaration } from "./edge-declarations.j
 import { threadOrdered } from "./thread-order.js";
 import { itemAt } from "../../domains/item-at.js";
 import { recordNode } from "./unit-parts.js";
+import { relOf } from "../../domains/type-fields.js";
 
 import type { TFilterable } from "./compiled-expression.js";
 
@@ -91,6 +92,7 @@ export type TReadDeclaration = {
 	sortable: readonly string[];
 	heldBy?: THeldBy;
 	title?: TTitledBy;
+	rels?: Readonly<Record<string, string>>;
 	schema?: z.ZodType;
 	unique?: readonly (readonly string[])[];
 	/** Each edge the type declares, as a write reads it. */
@@ -172,6 +174,12 @@ export type TReadPage = { per: typeof BOUND_PER.page; limit: number; offset: num
 
 const unique = (values: Iterable<string>): string[] => [...new Set(values)].sort();
 
+/** Adds the explicit display label relation when the type's properties don't declare a label or map another field to it. */
+function withUniversalLabel(rels: Record<string, string>): Record<string, string> {
+	if (rels.label === undefined && !Object.values(rels).includes(LinkRelations.LABEL.rel)) rels.label = LinkRelations.LABEL.rel;
+	return rels;
+}
+
 /** The read declarations derived from a set of domains, and the count of registrations into the domains when they were derived. */
 const declarationsFor = new WeakMap<Record<string, TRegisteredDomain>, { registration: number; records: TRecordNamespace; declarations: TReadDeclarations }>();
 
@@ -190,6 +198,7 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>, r
 		const title = titledByOf(domain.topology);
 		const unique = uniqueFieldsOf(label, domain.topology);
 		const contents = contentFieldsOf(domain.topology.properties);
+		const rels = withUniversalLabel(Object.fromEntries(Object.entries(domain.topology.properties ?? {}).map(([field, def]) => [field, relOf(def)])));
 		return {
 			id,
 			surface: querySurface(domain),
@@ -206,6 +215,7 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>, r
 			}),
 			...(heldBy ? { heldBy } : {}),
 			...(title ? { title } : {}),
+			rels,
 			...(unique.length > 0 ? { unique } : {}),
 			...(digests === undefined ? {} : { digests }),
 			...(keys === undefined ? {} : { keys }),
@@ -253,11 +263,15 @@ export function readDeclarationsOfCatalog(catalog: TConcernCatalog): TReadDeclar
 					Object.entries(concern.edges).map(([relation, { targets, owns, reference, functional }]) => [relation, { range: targets, owns, reference, functional }]),
 				),
 			);
+			const title = concern.displayLabel === undefined ? undefined : { key: concern.displayLabel, through: concern.edges[concern.displayLabel] !== undefined };
+			const rels = withUniversalLabel(Object.fromEntries(Object.entries(concern.properties).map(([field, prop]) => [field, prop.rel])));
 			return {
 				id: concern.idField,
 				surface: { label, properties, references },
 				defaultSort: concern.defaultOrder.field,
 				sortable: concern.sortable,
+				...(title ? { title } : {}),
+				rels,
 				edges,
 				threadEdges: threadEdgesOf(concern),
 			};

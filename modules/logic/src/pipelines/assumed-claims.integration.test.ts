@@ -23,7 +23,7 @@ import { reasoner } from "../root.js";
 import { NOTE, PERSON, SHARED_MAILBOX, scopeWith } from "../test/claim-scope.js";
 import { assumedClaims, claimProofs, type TAnchorCheck } from "./assumed-claims.js";
 import { proofFrames } from "../derivations/proof-frames.js";
-import { recordTermsOf } from "../derivations/n3.js";
+import { recordTermsOf } from "./record-terms.js";
 import { FOAF_MBOX, PROV_ACTIVITY, PROV_ENTITY } from "@haibun/core/lib/domains/vocabularies.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
@@ -96,7 +96,7 @@ describe("the claims about the records an assumed step wrote", () => {
 		const { checks } = await assumedClaims(scope, [{ label: PERSON, id: "p1" }], UNCALLED_CHECK);
 		expect(checks.join("\n"), "the check holds the mailbox its proof read").toContain(SHARED_MAILBOX);
 		const proofs = await claimProofs(scope, checks.join("\n"));
-		const frames = proofFrames(proofs, { persistedAs: "SeqPath", id: "the-step" }, recordTermsOf(scope.domains, scope.records));
+		const frames = proofFrames(proofs, { persistedAs: "SeqPath", id: "the-step" }, await recordTermsOf(scope.domains, scope.records));
 		expect(
 			frames.assumptions.map(({ fact }) => fact),
 			"each Person's mailbox is an assumption a passage can quote",

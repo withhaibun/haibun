@@ -1,6 +1,6 @@
 /**
- * Corrections of claims (reactive-proof-graph.md, Slice 5, part 1): a person's correction of a claim, the correction a reader reads,
- * the store's refusal of an automatic write of a claim a person corrected (operator decision 2), and the recall of a claim.
+ * Corrections of claims: a person's correction of a claim, the correction a reader reads,
+ * the store's refusal of an automatic write of a claim a person corrected, and the recall of a claim.
  */
 import { describe, expect, it } from "vitest";
 import { mapDefinitionsToDomains } from "../../domains/domains.js";
@@ -10,19 +10,21 @@ import { bodyDomainDefinition } from "../../domains/resource-domains.js";
 import { conceptDomainDefinition, taggingDomainDefinition } from "../../domains/taxonomy-domains.js";
 import { EARL_LABEL, EARL_MODE, EARL_OUTCOME, earlDomainDefinitions } from "../../domains/earl.js";
 import { OA_TAGGING } from "../../domains/vocabularies.js";
-import { callerAt, readerAt, runAsInstance, runInCall } from "../../domains/capability-context.js";
+import { attributedCall, callerAt, readerAt, runAsInstance, runInCall, runNested, runOutsideStep, runWritingAt, verifiedCallerAt } from "../../domains/capability-context.js";
 import { EVERY_ACTION } from "../../domains/actions.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { individualRemedy, typeCollectionRemedy } from "../../domains/typed-links.js";
 import { PROVE_KEY } from "../../transport/domains/rpc-wire.js";
 import { inTestStep, OPEN_TEST_LEVELS, storeOfDomains } from "../../test/declared-types.js";
-import { NODE_KEY, referenceTo, type TRecordName } from "../domains/unit.js";
+import { curieOf, NODE_KEY, referenceTo, type TRecordName } from "../domains/unit.js";
 import { recordClaimTestCase } from "../derivations/corrections.js";
 import { readUpTo, recordOf } from "./record-reads.js";
 import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 import { claimDeclarationOf, correctionsOfRecords } from "./corrections.js";
-import { recallClaim, sharedTestCaseLevel, writeCorrection } from "./earl-assertions.js";
+import { recallClaim, sharedTestCaseLevel, writeCorrection, writeEarlAssertions } from "./earl-assertions.js";
 import type { AccessLevel } from "../../domains/access-levels.js";
+import { personCall } from "../../test/lib.js";
+import { HOLDER_KIND } from "../../domains/caveats.js";
 
 const AT = "2026-12-06T00:00:00.000Z";
 const LATER = "2026-12-06T00:01:00.000Z";
@@ -52,7 +54,7 @@ async function held() {
 type THeld = Awaited<ReturnType<typeof held>>;
 
 /** The call of `principal`, who proved a key, holding every action. */
-const callOf = (principal: string | undefined) => callerAt({ held: [EVERY_ACTION], principal });
+const callOf = (principal: string | undefined) => (principal === undefined ? callerAt({ held: [EVERY_ACTION], principal }) : personCall(principal, [EVERY_ACTION]));
 /** The tagging of the held note with the held concept at `accessLevel`, attributed to `tagger`. */
 const tagging = (note: string, tagger: string, accessLevel: AccessLevel) => ({
 	[NODE_KEY.type]: TAGGING_LABEL,
@@ -99,6 +101,49 @@ describe("a person's correction of a claim", () => {
 		});
 	});
 
+	it("is automatic from an agent's call, through each call derived from it, and from a forwarded call, and doesn't hold over a person's assertion of the claim as a person's correction does", async () => {
+		const forwarded = verifiedCallerAt({
+			held: [EVERY_ACTION],
+			principal: CORRECTOR,
+			restsOn: { capabilities: ["urn:root", "urn:cap:a", "urn:cap:b"], delegation: { label: "Capability", id: "urn:cap:b" }, holder: HOLDER_KIND.agent },
+		});
+		const byAgent = attributedCall(personCall(CORRECTOR, [EVERY_ACTION]), MODEL);
+		const calls: [string, (write: () => Promise<TRecordName>) => Promise<TRecordName>][] = [
+			["an agent's call", (write) => runInCall(byAgent, write)],
+			["the work beneath it", (write) => runInCall(byAgent, () => runNested(write))],
+			["outside its step", (write) => runInCall(byAgent, () => runOutsideStep(write))],
+			["a call another host forwarded", (write) => runInCall(forwarded, write)],
+		];
+		const correctionOf = async (at: THeld, claim: TRecordName) => (await runInCall(readerAt(Access.public), () => correctionsOfRecords(at.ports, [claim]))).get(curieOf(claim));
+		for (const [name, within] of calls) {
+			const at = await held();
+			const claim = await tagged(at, TAGGER, Access.public);
+			const declaration = claimDeclarationOf(at.ports.domains, TAGGING_LABEL);
+			const test = declaration && recordClaimTestCase(TAGGING_LABEL, declaration, (await recordOf(at.store, TAGGING_LABEL, claim.id, AccessQuery.all)) ?? {});
+			if (test === undefined) throw new Error("the tagging states its claim");
+			const stated = { subject: { id: curieOf(claim), accessLevel: Access.public }, step: `${STEP}.1`, assertor: { id: TAGGER, name: TAGGER, accessLevel: Access.public } };
+			const passed = { test: { ...test, name: "the tagging's claim", accessLevel: Access.public }, result: { outcome: EARL_OUTCOME.passed, accessLevel: Access.public } };
+			await runInCall(callOf(TAGGER), () => runWritingAt(Access.public, () => writeEarlAssertions(at.store, { ...stated, results: [passed] }, AT)));
+			const correction = await within(() => writeCorrection(at.ports, { claim, reason: REASON, at: LATER, step: STEP }));
+			expect(await recordOf(at.store, EARL_LABEL.assertion, correction.id, AccessQuery.all), name).toMatchObject({ mode: EARL_MODE.automatic });
+			expect((await recordOf(at.store, TAGGING_LABEL, claim.id, AccessQuery.all))?.invalidatedAtTime, `${name}: the claim isn't marked`).toBeUndefined();
+			expect(await correctionOf(at, claim), `${name}: the person's assertion that the claim passed holds over it`).toBeUndefined();
+			await runInCall(callOf(CORRECTOR), () => writeCorrection(at.ports, { claim, reason: REASON, at: LATER, step: `${STEP}.2` }));
+			expect(await correctionOf(at, claim), `${name}: a person's correction holds`).toMatchObject({ assertedBy: CORRECTOR, mode: EARL_MODE.manual });
+		}
+	});
+
+	it("from an agent's call, writes the automatic assertion alone, which doesn't mark the claim or read as its correction", async () => {
+		const at = await held();
+		const claim = await tagged(at, TAGGER, Access.public);
+		const correction = await runInCall(attributedCall(personCall(CORRECTOR, [EVERY_ACTION]), MODEL), () =>
+			writeCorrection(at.ports, { claim, reason: REASON, at: LATER, step: STEP }),
+		);
+		expect(await recordOf(at.store, EARL_LABEL.assertion, correction.id, AccessQuery.all)).toMatchObject({ mode: EARL_MODE.automatic });
+		expect((await recordOf(at.store, TAGGING_LABEL, claim.id, AccessQuery.all))?.invalidatedAtTime).toBeUndefined();
+		expect((await runInCall(readerAt(Access.public), () => correctionsOfRecords(at.ports, [claim]))).get(curieOf(claim))).toBeUndefined();
+	});
+
 	it("names one test case for each record of one statement, held at the most widely read level that asserts it", async () => {
 		const at = await held();
 		const claim = await tagged(at, TAGGER, Access.public);
@@ -138,7 +183,7 @@ describe("a person's correction of a claim", () => {
 	});
 });
 
-describe("an automatic write of a claim a person corrected (Slice 5 decision 2)", () => {
+describe("an automatic write of a claim a person corrected", () => {
 	it("is refused for the instance acting as itself and for a call attributed to a model, naming the claim and the correction", async () => {
 		const at = await held();
 		const claim = await tagged(at, TAGGER, Access.public);

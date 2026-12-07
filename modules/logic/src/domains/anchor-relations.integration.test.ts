@@ -28,7 +28,7 @@ import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { logicEngine, reasoner } from "../root.js";
 import { contractChecks, contractProofs } from "../pipelines/contract-checks.js";
 import { proofFrames } from "../derivations/proof-frames.js";
-import { recordTermsOf } from "../derivations/n3.js";
+import { recordTermsOf } from "../pipelines/record-terms.js";
 import { ANCHOR_RELATIONS, anchorCurrentCheck } from "./anchor-relations.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
@@ -115,7 +115,7 @@ describe("anchor_current", () => {
 		const frames = proofFrames(
 			await contractProofs(ANCHOR_RELATIONS, reasoner(), checks.join("\n")),
 			{ persistedAs: "SeqPath", id: "the-step" },
-			recordTermsOf(world.domains, world.runtime.records),
+			await recordTermsOf(world.domains, world.runtime.records),
 		);
 		expect(
 			frames.derived.map(({ dl }) => dl),

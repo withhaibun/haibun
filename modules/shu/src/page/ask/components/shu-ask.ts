@@ -7,7 +7,11 @@
  */
 import { pageConcern, SHU_CONCERNS } from "../../../domains/concern-targets.js";
 import { fieldLabel } from "../../../domains/aria.js";
-import { labelledAs } from "../../components/accessible-attributes.js";
+import { controlState, labelledAs, liveStatus } from "../../components/accessible-attributes.js";
+import { ARIA_PARTS } from "../../../domains/aria.js";
+import { assumedSetOfTurn, assumingLink, otherOutcome } from "../../derivations/assume-otherwise.js";
+import { writeAssumedOtherwise } from "../../controllers/assume-otherwise-controller.js";
+import { followLink } from "../../controllers/read-controller.js";
 import { TurnEnvelopeSchema } from "@haibun/core/lib/conversation/domains/conversation.js";
 import type { ShuActivityHistory } from "../../components/shu-activity-history.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
@@ -176,6 +180,20 @@ const runKey = (askId: string, { step, args }: TRefusedCall): string => `${step}
 /** What a run of a refused call returns: the record of the step it ran. */
 const RanSchema = z.looseObject({ [TRACE_RECORD]: IndividualAddressSchema });
 
+/** A discussion the next question carries, with the assertion set its branch runs under once the reader assumed otherwise. */
+type TDiscussing = TDiscussion & { readonly assuming?: TIndividualAddress };
+
+/** The records the next question of `discussing` names: the discussion's, and the assertion set its branch runs under, by which the
+ *  branch's turns name the set. */
+const discussedPatterns = ({ patterns, assuming }: TDiscussing): TContextPattern[] => [
+	...patterns,
+	...(assuming === undefined ? [] : [anIndividual(assuming.persistedAs, assuming.id)]),
+];
+
+/** How a call the reader ran ended: as the record of its step, as proved under the assertion set of its branch, which records no step,
+ *  or as refused. */
+type TRan = { running: true } | { record: TIndividualAddress } | { assuming: TIndividualAddress } | { refusal: TPageRefusal };
+
 export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	static attributeFields = SHOW_CONTROLS_FIELD;
 	/** A control doesn't contribute to a conversation's context, since it isn't a view of data. */
@@ -248,17 +266,21 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	#files: TAddedFile[] = [];
 	/** Whether the disclosure of the added files is open. */
 	#filesOpen = false;
-	/** Each refused call the reader ran, by its turn, its step and its arguments: running, or how it ended, as the record of its step
-	 *  or why it failed. A call is marked running before its request is sent, so a second press doesn't run it twice. */
-	#ran = new Map<string, { running: true } | { record: TIndividualAddress } | { failed: string }>();
+	/** Each refused call the reader ran, by its turn, its step and its arguments: running, or how it ended. A call is marked running
+	 *  before its request is sent, so a second press doesn't run it twice. */
+	#ran = new Map<string, TRan>();
 	/** The records of the steps the reader ran since the last question, each with the session of its turn, which the next question
 	 *  of that session names among the records it is about, so the model reads what each step did. */
 	#runsCarried: Array<{ session: string | null; pattern: TContextPattern }> = [];
 	/** A question from the history put in the input to edit: the records it was about and the turn it replied to, which
 	 *  the edited question is sent with in place of the active record and the bar's turn. */
 	#forking: Omit<TQuestionFork, "prompt" | "send"> | null = null;
-	/** The records a badge's Discuss control added to the next question, and the turn it replies to where the badge is inside a turn. */
-	#discussing: TDiscussion | null = null;
+	/** The records a badge's Discuss control added to the next question, the turn it replies to where the badge is inside a turn, the
+	 *  assertion the badge's state rests on, and the assertion set the reader assumed in its place. */
+	#discussing: TDiscussing | null = null;
+	/** Whether the discussion's assertion set is being written, and the refusal of its last write. */
+	#assumeWriting = false;
+	#assumeRefused: TPageRefusal | null = null;
 	#conversation = new SignalController(
 		this,
 		conversationState,
@@ -480,15 +502,52 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	}
 
 	/** The line beside the draft that names the records a badge's Discuss control added to the next question, with the control that
-	 *  removes them. */
+	 *  removes them. A discussion of a badge whose state rests on an assertion offers "Assume otherwise", which writes the assertion set
+	 *  that states the assertion's other outcome; the line then names the set, which the branch's steps run under. */
 	private discussingTemplate(): TemplateResult | typeof nothing {
 		const discussing = this.#discussing;
 		if (discussing === null) return nothing;
+		const { assertion, assuming, inReplyTo } = discussing;
 		const records = discussing.patterns.flatMap((pattern) => (pattern.kind === DENOTES.individual ? [recordRef({ persistedAs: pattern.persistedAs, id: pattern.id })] : []));
+		const other = assertion === undefined || assuming !== undefined ? undefined : otherOutcome(assertion.outcome);
+		const writing = this.#assumeWriting;
+		const refused = this.#assumeRefused;
 		return html`<span class="forking" data-concern=${SHU_CONCERNS["chat-discussing"]}
-			>Discussing ${records}${discussing.inReplyTo === undefined ? "" : ", as a branch of its turn"}. <button type="button" @click=${this.onCancelDiscussion}>Cancel</button></span
+			>Discussing ${records}${inReplyTo === undefined ? "" : ", as a branch of its turn"}${
+				assuming === undefined
+					? ""
+					: html`, <span data-concern=${SHU_CONCERNS["chat-assuming"]} ${liveStatus(`The steps of this branch run assuming ${assuming.persistedAs} ${assuming.id}`)}>assuming ${recordRef(assuming)}</span>`
+			}.
+			${
+				other === undefined
+					? nothing
+					: html`<button
+						type="button" data-concern=${SHU_CONCERNS["chat-assume-otherwise"]}
+						title=${`Writes the hypothesis that the assertion's outcome is ${other}, which the steps of this branch run under`}
+						?disabled=${writing} ${controlState(ARIA_PARTS.busy, writing)}
+						@click=${this.onAssumeOtherwise}
+					>Assume otherwise</button>`
+			}
+			<button type="button" @click=${this.onCancelDiscussion}>Cancel</button>
+			${refused === null ? nothing : html`<shu-refusal data-concern=${SHU_CONCERNS["chat-assume-refusal"]} .refusal=${refused}></shu-refusal>`}</span
 		>`;
 	}
+
+	/** Writes the assertion set that states the other outcome of the assertion the discussed badge's state rests on, and adds the set to
+	 *  the discussion, or shows the refusal of its write. A discussion the reader cancelled or replaced during the write doesn't take it. */
+	private onAssumeOtherwise = async (): Promise<void> => {
+		const discussing = this.#discussing;
+		if (discussing?.assertion === undefined || this.#assumeWriting) return;
+		this.#assumeWriting = true;
+		this.#assumeRefused = null;
+		this.requestUpdate();
+		const written = await writeAssumedOtherwise(discussing.assertion);
+		this.#assumeWriting = false;
+		this.requestUpdate();
+		if (this.#discussing !== discussing) return;
+		if (written.ok) this.#discussing = { ...discussing, assuming: written.value };
+		else this.#assumeRefused = written.refusal;
+	};
 
 	// U-DECISION: the native file input is hidden behind an attach icon after the draft, which opens it; the input keeps its page target,
 	// so a feature sets its files as a reader choosing them does.
@@ -545,11 +604,20 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 					${this.thisKeyTemplate()}`;
 				return html`<li>
 					${stepRef(step)} was refused: the turn didn't hold ${actionRef(action)}.
-					${ran === undefined || "running" in ran ? nothing : "record" in ran ? html`<span data-concern=${SHU_CONCERNS["turn-ran"]}>Ran as ${recordRef(ran.record)}; the next question carries it.</span>` : html`<span>Running it failed: ${ran.failed}</span>`}
+					${this.ranTemplate(ran)}
 					${disclosure(RUN_OR_ALLOW_LABEL, controls, false)}
 				</li>`;
 			})}
 		</ul>`;
+	}
+
+	/** How a call the reader ran ended: the record of its step, which the next question carries; that it was proved under the assertion
+	 *  set of its branch; or its refusal. */
+	private ranTemplate(ran: TRan | undefined): TemplateResult | typeof nothing {
+		if (ran === undefined || "running" in ran) return nothing;
+		if ("record" in ran) return html`<span data-concern=${SHU_CONCERNS["turn-ran"]}>Ran as ${recordRef(ran.record)}; the next question carries it.</span>`;
+		if ("assuming" in ran) return html`<span data-concern=${SHU_CONCERNS["turn-proved-assuming"]}>Proved assuming ${recordRef(ran.assuming)}, which records no step.</span>`;
+		return html`<shu-refusal data-concern=${SHU_CONCERNS["turn-run-refusal"]} .refusal=${ran.refusal}></shu-refusal>`;
 	}
 
 	/** The words that name the key these turns and a run act with, linked to the page's key. */
@@ -586,7 +654,8 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 
 	/** Run a call the turn was refused, with the arguments of the model's call, under the page's own key, as a reply to the turn's
 	 *  question, so the step's record replies to that question. The next question names the step's record, so the model reads what
-	 *  the step did. Where running it fails, the page states why beside the call. */
+	 *  the step did. A turn of a branch that runs under an assertion set proves the call under the set, through the `assuming` combinator,
+	 *  which reads and records no step. Where the call is refused, the page shows its refusal beside the call. */
 	private onRun = (e: Event): void => {
 		const key = (e.currentTarget as HTMLButtonElement).value;
 		const asked = this.#conversation.state.asked;
@@ -594,20 +663,29 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		const { askId, session } = asked;
 		const call = asked.refused.find((refused) => runKey(askId, refused) === key);
 		if (call === undefined) return;
+		const assuming = assumedSetOfTurn([...this.#conversation.state.turns, asked], askId);
 		this.#ran.set(key, { running: true });
 		this.requestUpdate();
 		void (async () => {
-			try {
-				const ran = await conduit().follow(actsInReplyTo(call.step, call.args, askId), "ask: run a refused call with the page's key", RanSchema);
-				const record = ran[TRACE_RECORD];
-				this.#ran.set(key, { record });
-				this.#runsCarried = [...this.#runsCarried, { session, pattern: anIndividual(record.persistedAs, record.id) }];
-			} catch (err) {
-				this.#ran.set(key, { failed: errorDetail(err) });
-			}
+			this.#ran.set(key, assuming === undefined ? await this.ranRecorded(call, askId, session) : await this.ranAssuming(call, assuming));
 			this.requestUpdate();
 		})();
 	};
+
+	/** Runs the refused call `call` as a reply to the question `askId`, and carries its step's record to the session's next question. */
+	private async ranRecorded(call: TRefusedCall, askId: string, session: string | null): Promise<TRan> {
+		const ran = await followLink(actsInReplyTo(call.step, call.args, askId), "ask: run a refused call with the page's key", RanSchema);
+		if (!ran.ok) return { refusal: ran.refusal };
+		const record = ran.value[TRACE_RECORD];
+		this.#runsCarried = [...this.#runsCarried, { session, pattern: anIndividual(record.persistedAs, record.id) }];
+		return { record };
+	}
+
+	/** Proves the refused call `call` under the assertion set `assuming`. */
+	private async ranAssuming(call: TRefusedCall, assuming: TIndividualAddress): Promise<TRan> {
+		const proved = await followLink(assumingLink(assuming, call.step, call.args), "ask: prove a refused call under the assertion set of its branch", z.unknown());
+		return proved.ok ? { assuming } : { refusal: proved.refusal };
+	}
 	private onWithdraw = (e: Event): void => void this.showingRefusal(() => withdrawFromTurns((e.currentTarget as HTMLButtonElement).value));
 
 	/** Do what the reader asked for here, and show why it failed where a question's refusal is shown. */
@@ -720,7 +798,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 				? this.askWith(prompt, [...forking.patterns, ...added], forking.inReplyTo, this.offeredModel())
 				: this.askWith(
 						prompt,
-						[...(carries === null ? [] : carries.bundle.patterns), ...(discussing === null ? [] : discussing.patterns), ...added],
+						[...(carries === null ? [] : carries.bundle.patterns), ...(discussing === null ? [] : discussedPatterns(discussing)), ...added],
 						discussing?.inReplyTo ?? repliesTo?.turn,
 						this.offeredModel(),
 					);
@@ -854,6 +932,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	 *  draft. */
 	async discuss(discussion: TDiscussion): Promise<void> {
 		this.#discussing = discussion;
+		this.#assumeRefused = null;
 		this.requestUpdate();
 		await this.updateComplete;
 		this.focus();
@@ -861,6 +940,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 
 	private onCancelDiscussion = (): void => {
 		this.#discussing = null;
+		this.#assumeRefused = null;
 		this.requestUpdate();
 	};
 

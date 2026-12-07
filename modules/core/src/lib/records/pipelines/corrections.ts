@@ -1,18 +1,18 @@
 /**
- * The reads of corrections (reactive-proof-graph.md, Slice 5, part 1): the assertions of claims' test cases, the held correction of each
- * record a view shows, and a store's refusal of an automatic write of a claim a person corrected (operator decision 2). Each is one
+ * The reads of corrections: the assertions of claims' test cases, the held correction of each
+ * record a view shows, and a store's refusal of an automatic write of a claim a person corrected. Each is one
  * bounded read of each kind of record over the whole set, so a read of one record and a read of a page take the same count of reads.
  */
 import { AccessQuery, type AccessLevel } from "../../domains/access-levels.js";
 import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 import { getPersistedDomains } from "../../domains/domains.js";
 import { topologyEdges, type TEdgeDef } from "../../domains/domain-topology.js";
-import { EARL_ASSERTION_EDGE, EARL_LABEL, EARL_MODE, type TEarlOutcome } from "../../domains/earl.js";
+import { EARL_ASSERTION_EDGE, EARL_LABEL, type TEarlOutcome } from "../../domains/earl.js";
 import type { TVerdict } from "../../domains/protocol.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { individualRemedy, typeCollectionRemedy } from "../../domains/typed-links.js";
 import { CausedRefusal } from "../../transport/domains/rpc-wire.js";
-import { runReadingAt } from "../../domains/capability-context.js";
+import { runReadingAt, type TCallAttribution } from "../../domains/capability-context.js";
 import { holdsOneOf, pageBound, type TGraphQueryFields, type TSearchCondition } from "../../steps/domains/quad-types.js";
 import { ClaimAssertionSchema, type TClaimAssertion, type THeldCorrection } from "../domains/correction.js";
 import { curieOf, referencedNames, type TRecordName } from "../domains/unit.js";
@@ -20,7 +20,7 @@ import { claimTestCaseOf, heldCorrection, outcomeVerdict, standingAssertions, re
 import { readIdOf } from "../derivations/record-iri.js";
 import type { TPart } from "../derivations/unit-parts.js";
 import type { TPartDeclaration } from "../derivations/edge-declarations.js";
-import type { TWriter } from "../derivations/recall.js";
+import { writesManually, type TWriter } from "../derivations/recall.js";
 import type { TRecordReader } from "./record-reads.js";
 import { declaresType, type TStaleRecordsPorts } from "./stale-reads.js";
 
@@ -122,7 +122,8 @@ export async function correctionsOfRecords(ports: TStaleRecordsPorts, records: r
 
 /**
  * Returns the refusal of an automatic write of the claim `part` states at `level`, where a person corrected the claim at that level or a
- * broader one (Slice 5 decision 2), or undefined where the part doesn't state every field of its claim's key or no manual correction holds.
+ * broader one (`heldCorrection`, which a person's correction alone is), or undefined where the part doesn't state every field of its
+ * claim's key or no correction holds.
  * `store` reads the claim's assertions within the call in force at `level`, which reads that level and each more widely read one, so a
  * `private` correction doesn't refuse a `public` claim, whose refusal would state the correction to a `public` reader.
  */
@@ -135,7 +136,7 @@ export async function correctedClaimRefusal(store: TRecordReader, declaration: T
 	);
 	if (testCase === undefined) return undefined;
 	const held = heldCorrection((await runReadingAt(level, () => claimAssertionsOf(store, [testCase.id]))).get(testCase.id) ?? []);
-	if (held?.mode !== EARL_MODE.manual) return undefined;
+	if (held === undefined) return undefined;
 	const claim = { persistedAs: part.label, id: part.id };
 	const correction = { persistedAs: EARL_LABEL.assertion, id: held.assertion };
 	return new CausedRefusal(
@@ -146,8 +147,8 @@ export async function correctedClaimRefusal(store: TRecordReader, declaration: T
 }
 
 /**
- * Refuses an automatic write of a claim of `parts` a person corrected at the claim's level or a more widely read one (Slice 5 decision 2):
- * a write by the instance acting as itself, or one attributed to an agent such as a model (`agent`). `declarationOf` returns each part's
+ * Refuses an automatic write of a claim of `parts` a person corrected at the claim's level or a more widely read one:
+ * every write but a person's (`writesManually`): the instance acting as itself, an agent's call such as a model's, and a call no key signed directly. `declarationOf` returns each part's
  * declaration, whose `claim` names the fields and edges that state it, and `levelOf` the level the store writes the part at, which it
  * reads for a part whose type declares a claim alone. Every store that declares EARL assertions applies it before it writes a unit, so
  * each refuses a write alike.
@@ -155,12 +156,12 @@ export async function correctedClaimRefusal(store: TRecordReader, declaration: T
 export async function refuseCorrectedClaims(
 	reader: TRecordReader,
 	writer: TWriter,
-	agent: string | undefined,
+	call: TCallAttribution,
 	parts: readonly TPart[],
 	declarationOf: (label: string) => Pick<TPartDeclaration, "claim" | "edges"> | undefined,
 	levelOf: (part: TPart) => AccessLevel | Promise<AccessLevel>,
 ): Promise<void> {
-	if (!writer.asItself && agent === undefined) return;
+	if (writesManually(writer, call)) return;
 	for (const part of parts) {
 		const declaration = declarationOf(part.label);
 		if (declaration?.claim === undefined) continue;

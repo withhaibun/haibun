@@ -9,7 +9,18 @@ import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { html, type TemplateResult } from "lit";
 import * as z from "zod";
 import { ShuElement } from "../../components/shu-element.js";
-import { ACTUALITY_SCENE, actualitySceneTypes, applyScene, builtInScenes, captureScene, networkSceneTypes, storedAccessLevel, NETWORK_SCENE } from "./scenes-controller.js";
+import {
+	ACTUALITY_SCENE,
+	actualitySceneTypes,
+	applyScene,
+	builtInScenes,
+	captureScene,
+	GANTT_SCENE,
+	ganttSceneTypes,
+	networkSceneTypes,
+	storedAccessLevel,
+	NETWORK_SCENE,
+} from "./scenes-controller.js";
 import { MAX_PER_TYPE_LIMIT } from "../domains/snapshot.js";
 import { clearStoredFields } from "../../../test/setup.js";
 
@@ -173,5 +184,63 @@ describe("the actuality scene every deployment with step records has", () => {
 			overrides: { Body: false, Email: false, Fact: true, LogMessage: true, Note: true, Principal: true, RunArtifact: true, SeqPath: true },
 			perTypeLimit: MAX_PER_TYPE_LIMIT,
 		});
+	});
+});
+
+describe("the tasks gantt scene every deployment with scheduled or dependency-linked tasks has", () => {
+	const ganttSite = {
+		types: ["Action", "SeqPath", "Note", "Email"],
+		instrumentationTypes: ["SeqPath"],
+		rels: {
+			Action: { startTime: "startedAtTime", endTime: "endedAtTime", requires: "requires", actionStatus: "actionStatus" },
+			SeqPath: { startedAtTime: "startedAtTime", endedAtTime: "endedAtTime", actionStatus: "actionStatus" },
+			Note: { generatedAtTime: "generatedAtTime", startedAtTime: "startedAtTime", endedAtTime: "endedAtTime" },
+			Email: { subject: "name" },
+		},
+		edgeRanges: { Action: { requires: ["Action"] } },
+		queryable: {},
+		validTimeFields: {},
+		ui: {},
+	} as unknown as TCatalogSpec;
+
+	it("selects non-instrumentation task types from edge rels and actionStatus, excluding dated non-task records", () => {
+		declareSpec(ganttSite);
+		expect(ganttSceneTypes()).toEqual(["Action"]);
+		expect(GANTT_SCENE).toBe("tasks-gantt");
+	});
+
+	it("selects edge-only dependency types without start/end fields", () => {
+		declareSpec({
+			...ganttSite,
+			types: ["Milestone", "Note"],
+			rels: { Milestone: { dependsOn: "dependsOn" }, Note: { startedAtTime: "startedAtTime", endedAtTime: "endedAtTime" } },
+			edgeRanges: { Milestone: { dependsOn: ["Milestone"] } },
+		} as unknown as TCatalogSpec);
+		expect(ganttSceneTypes()).toEqual(["Milestone"]);
+	});
+
+	it("falls back to non-instrumentation types with start and end when no type declares task status or dependencies", () => {
+		declareSpec({
+			types: ["Schedule", "Email", "SeqPath"],
+			instrumentationTypes: ["SeqPath"],
+			rels: {
+				Schedule: { startedAtTime: "startedAtTime", endedAtTime: "endedAtTime" },
+				SeqPath: { startedAtTime: "startedAtTime", endedAtTime: "endedAtTime" },
+				Email: { subject: "name" },
+			},
+			edgeRanges: {},
+			queryable: {},
+			validTimeFields: {},
+			ui: {},
+		} as unknown as TCatalogSpec);
+		expect(ganttSceneTypes()).toEqual(["Schedule"]);
+	});
+
+	it("offers the built-in tasks gantt scene showing only task types in gantt layout", () => {
+		declareSpec(ganttSite);
+		const scene = builtInScenes().find((s) => s.id === GANTT_SCENE);
+		expect(scene).toBeDefined();
+		expect(scene?.state["shu-polymorphic-graph-view"]).toEqual({ viewType: "gantt", nodeLabels: true, edgeLabels: true });
+		expect(scene?.state["shu-graph-filter"]).toEqual({ overrides: { Action: true, Email: false, Note: false, SeqPath: false } });
 	});
 });

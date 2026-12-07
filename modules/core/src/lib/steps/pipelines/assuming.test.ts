@@ -1,7 +1,7 @@
 /**
- * Counterfactual assertion sets (reactive-proof-graph.md, Slice 5, part 2): the store's reads of EARL assertions under `assuming` compose
+ * Counterfactual assertion sets: the store's reads of EARL assertions under `assuming` compose
  * an assertion set's members, a read outside the set doesn't return them, and a call under a hypothesis writes nothing and states no
- * second hypothesis (operator decision 3).
+ * second hypothesis.
  */
 import { describe, expect, it } from "vitest";
 import { Access, AccessQuery, LinkRelations, NOTE_LABEL, noteDomainDefinition, PRINCIPAL_LABEL } from "../../domains/resources.js";
@@ -22,6 +22,7 @@ import { COMPOSED_EDGE_ISSUE } from "../../records/derivations/unit-parts.js";
 import { assumedAssertionId } from "../../records/derivations/assumed-assertions.js";
 import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 import type { AccessLevel } from "../../domains/access-levels.js";
+import { personCall } from "../../test/lib.js";
 
 const AT = "2026-12-06T00:00:00.000Z";
 const STEP = "1791034142780-1.0.1";
@@ -33,7 +34,7 @@ const OTHER_CRITERION = "urn:example:other-criterion";
 const DEFINITIONS = [noteDomainDefinition, bodyDomainDefinition, ...earlDomainDefinitions];
 
 /** The call of `principal`, who proved a key, holding every action. */
-const callOf = (principal: string) => callerAt({ held: [EVERY_ACTION], principal });
+const callOf = (principal: string) => personCall(principal, [EVERY_ACTION]);
 /** The refusal `work` rejects with. */
 const refusalOf = async (work: () => Promise<unknown>): Promise<unknown> => {
 	try {
@@ -178,7 +179,7 @@ describe("a call under assuming", () => {
 		expect(await under(assumed, () => Promise.resolve(inCall()))).toMatchObject({ principal: PERSON, held: [readAction(Access.private)], unrecorded: true, assuming: assumed });
 	});
 
-	it("refuses an assuming inside another, which doesn't replace the outer hypothesis (Slice 5 decision 3)", async () => {
+	it("refuses an assuming inside another, which doesn't replace the outer hypothesis", async () => {
 		const store = await held();
 		const assumed = await assumedAt(store, await setOf(store, ASSUMING_MODE.inAdditionTo, Access.public), Access.public);
 		expect(await refusalOf(() => under(assumed, () => runAssuming(assumed, [readAction(Access.public)], () => Promise.resolve())))).toMatchObject({

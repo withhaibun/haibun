@@ -63,4 +63,34 @@ describe("a sample of a type's records", () => {
 		const [cluster] = sliceQuadsPerType(tree(), 100, [], declared).clusters;
 		expect(cluster?.omittedUnder).toBeUndefined();
 	});
+
+	it("derives displayLabels from declared title property, through edge, and property rels, falling back to id", () => {
+		const quads: TQuad[] = [
+			{ accessLevel: Access.private, subject: "https://example.org/items/1", predicate: "name", object: "First Item", namedGraph: "Item", timestamp: 1 },
+			{ accessLevel: Access.private, subject: "https://example.org/items/2", predicate: "label", object: "Explicit Label", namedGraph: "Note", timestamp: 2 },
+			{ accessLevel: Access.private, subject: "https://example.org/items/2", predicate: "body", object: "Ignored Body", namedGraph: "Note", timestamp: 2 },
+			{
+				accessLevel: Access.private,
+				subject: "https://example.org/reviews/1",
+				predicate: "item",
+				object: "https://example.org/items/1",
+				objectType: "Item",
+				namedGraph: "Review",
+				timestamp: 3,
+			},
+			{ accessLevel: Access.private, subject: "https://example.org/plain/1", predicate: "tag", object: "x", namedGraph: "Plain", timestamp: 4 },
+		];
+		const decls: Record<string, ReturnType<Parameters<typeof sliceQuadsPerType>[3]>> = {
+			Item: { defaultSort: "id", title: { key: "name", through: false }, rels: { name: LinkRelations.NAME.rel, label: LinkRelations.LABEL.rel } },
+			Note: { defaultSort: "id", rels: { body: LinkRelations.CONTENT.rel, label: LinkRelations.LABEL.rel } },
+			Review: { defaultSort: "id", title: { key: "item", through: true }, rels: {} },
+			Plain: { defaultSort: "id", rels: { tag: LinkRelations.TAG.rel } },
+		};
+		const { clusters } = sliceQuadsPerType(quads, 10, [], (t) => decls[t]);
+		const labelFor = (type: string, subject: string) => clusters.find((c) => c.type === type)?.displayLabels[subject];
+		expect(labelFor("Item", "https://example.org/items/1")).toBe("First Item");
+		expect(labelFor("Note", "https://example.org/items/2")).toBe("Explicit Label");
+		expect(labelFor("Review", "https://example.org/reviews/1")).toBe("First Item");
+		expect(labelFor("Plain", "https://example.org/plain/1")).toBe("https://example.org/plain/1");
+	});
 });

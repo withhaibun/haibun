@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { availableLayouts, resolveLayout } from "./index-layout.js";
 
 /** A type that threads by a reply edge to its own records, and one without a thread edge. */
-const THREADED = { label: "Post", edges: { inReplyTo: { term: "inReplyTo", rel: "inReplyTo", targets: ["Post"] } } };
+const THREADED = { label: "Post", edges: { inReplyTo: { term: "inReplyTo", rel: "inReplyTo", targets: ["Post"], open: false } } };
 const FLAT = { label: "Ledger", edges: {} };
 
 describe("the layouts of the index", () => {

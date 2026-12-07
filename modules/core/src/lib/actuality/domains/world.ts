@@ -17,6 +17,7 @@ import type { TLevelRecords } from "../pipelines/move-actuality.js";
 import type { TDigest } from "../../domains/digest.js";
 import type { TClock, TProver, TRecordStatesPorts } from "../ports.js";
 import type { TResolveOrigin } from "../../domains/declared-at.js";
+import type { TDeclaredQuorum } from "../../domains/quorum.js";
 
 export type TWorld = {
 	tag: TTag;
@@ -82,6 +83,9 @@ export type TRuntime = {
 	stepRegistry?: StepRegistry;
 	/** The prover that proves every step. The stepper that supplies the logic engine sets it. */
 	prover?: TProver;
+	/** The quorum the stepper whose store enforces it declares (`declareQuorum`), which the dispatch gate reads. An instance that doesn't
+	 *  declare one doesn't hold an action that runs only as an invoked change request's call. */
+	quorum?: TDeclaredQuorum;
 	/**
 	 * Monotonic counter of the paths this host allocates for calls (`allocateCallPath` and `allocateSyntheticSeqPath` in
 	 * host-id.ts). A call that doesn't act under a step, such as an MCP tool call, an RPC that doesn't state `under`, a step

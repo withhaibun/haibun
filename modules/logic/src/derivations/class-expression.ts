@@ -17,12 +17,57 @@ import {
 	type TLiteral,
 	type TRestricted,
 } from "@haibun/core/lib/records/domains/class-expression.js";
+import { REFUSAL_CAUSE, RefusalError, REMEDY } from "@haibun/core/lib/domains/refusal.js";
+import { valueIri, type TTermDefinition } from "@haibun/core/lib/records/derivations/term-definitions.js";
 import { pattern, patternText, ruleText, type TN3Pattern } from "./n3.js";
 
 /** The rules that derive an expression's members, the query of its members, and the query of one individual's membership. */
 type TExpressionRules = { rules: string; query: string; membership: (individual: NamedNode) => string };
-/** The IRIs of an expression's names: a class's, a property's and an individual's by its address. */
-export type TExpressionIris = { classIri: (name: string) => NamedNode; propertyIri: (name: string) => NamedNode; individualIri: (address: string) => NamedNode };
+/** The IRIs of an expression's names: a class's, a property's and an individual's by its address, and the definition of a property
+ *  whose values are a vocabulary's terms, which a record states as IRIs. */
+export type TExpressionIris = {
+	classIri: (name: string) => NamedNode;
+	propertyIri: (name: string) => NamedNode;
+	individualIri: (address: string) => NamedNode;
+	vocabularyOf: (property: NamedNode) => TTermDefinition | undefined;
+};
+
+/** The issues of a restriction over a property whose values are a vocabulary's terms. */
+const VOCABULARY_ISSUE = {
+	facet: "a facet compares text, and the property's values are a vocabulary's terms",
+	term: "the value doesn't name a term of the property's vocabulary",
+} as const;
+
+/** Returns the refusal of a restriction over the vocabulary property `property`, whose remedy is an edit of the expression. */
+const vocabularyRefusal = (property: string, issue: string, said: string): RefusalError =>
+	new RefusalError({ cause: REFUSAL_CAUSE.invalid, field: property, issue }, { do: REMEDY.edit, field: property }, said);
+
+/** Returns the value a restriction states of a property as the term a record states: a string of a property whose values are a
+ *  vocabulary's terms as the term's IRI, as the property's definition expands it, and any other literal as an N3 literal. Throws the
+ *  refusal of a string that doesn't name a term of the vocabulary. */
+function statedValue({ property }: TRestricted, literal: TLiteral, iris: TExpressionIris): NamedNode | Literal {
+	const definition = literal.datatype === undefined ? iris.vocabularyOf(iris.propertyIri(property)) : undefined;
+	if (definition === undefined) return n3Literal(literal);
+	const iri = valueIri(definition, literal.lexical);
+	if (iri === undefined)
+		throw vocabularyRefusal(
+			property,
+			VOCABULARY_ISSUE.term,
+			`the class expression states ${property} value "${literal.lexical}", which doesn't name a term of the property's vocabulary. State a term of the vocabulary.`,
+		);
+	return DataFactory.namedNode(iri);
+}
+
+/** Throws the refusal of a datatype restriction over a property whose values are a vocabulary's terms: a facet compares text, and a
+ *  record states such a value as an IRI, so the restriction wouldn't have a member. */
+function assertTextRange({ property }: TRestricted, iris: TExpressionIris): void {
+	if (iris.vocabularyOf(iris.propertyIri(property)) !== undefined)
+		throw vocabularyRefusal(
+			property,
+			VOCABULARY_ISSUE.facet,
+			`the class expression restricts ${property} by a datatype's facets, and its values are a vocabulary's terms. State a term with \`${property} value "<term>"\`.`,
+		);
+}
 
 /** The comparison built-ins of a facet: a number compares as a number, and a time or a date as its lexical form, which orders as
  *  time does in the UTC form a record states. */
@@ -69,8 +114,10 @@ export function expressionRules(expression: TClassExpression, namespace: string,
 			}
 		else if ("and" in part) derive(part.and.map((each) => member(X, classOf(each))));
 		else if ("some" in part) derive([restricted(part, iris, X, Y), member(Y, classOf(part.some))]);
-		else if ("range" in part) derive([restricted(part, iris, X, V), ...part.range.facets.map((facet) => facetCondition(V, part.range.datatype, facet))]);
-		else derive([restricted(part, iris, X, "literal" in part ? n3Literal(part.literal) : iris.individualIri(part.value))]);
+		else if ("range" in part) {
+			assertTextRange(part, iris);
+			derive([restricted(part, iris, X, V), ...part.range.facets.map((facet) => facetCondition(V, part.range.datatype, facet))]);
+		} else derive([restricted(part, iris, X, "literal" in part ? statedValue(part, part.literal, iris) : iris.individualIri(part.value))]);
 		return cls;
 	};
 	const queried = classOf(expression);
@@ -91,10 +138,13 @@ export function frozenMembers(expression: TClassExpression, subject: NamedNode, 
 		if ("oneOf" in part) return part.oneOf.map((individual) => [sameAs(of, iris.individualIri(individual))]);
 		if ("and" in part) return part.and.reduce<TN3Pattern[][]>((joined, each) => joined.flatMap((facts) => factsOf(each, of).map((more) => [...facts, ...more])), [[]]);
 		if ("value" in part) return [[restricted(part, iris, of, iris.individualIri(part.value))]];
-		if ("literal" in part) return [[restricted(part, iris, of, n3Literal(part.literal))]];
+		if ("literal" in part) return [[restricted(part, iris, of, statedValue(part, part.literal, iris))]];
 		count += 1;
 		const reached = DataFactory.namedNode(`${namespace}v${count}`);
-		if ("range" in part) return [[restricted(part, iris, of, reached)]];
+		if ("range" in part) {
+			assertTextRange(part, iris);
+			return [[restricted(part, iris, of, reached)]];
+		}
 		return factsOf(part.some, reached).map((facts) => [restricted(part, iris, of, reached), ...facts]);
 	};
 	return factsOf(expression, subject);

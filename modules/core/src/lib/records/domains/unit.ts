@@ -7,6 +7,9 @@
  * depending on a read. `remove` removes a record with what it owns.
  */
 import * as z from "zod";
+import { RefusalError } from "../../domains/refusal-terms.js";
+import type { TRefusalCause } from "../../domains/refusal.js";
+import type { TRemedy } from "../../transport/domains/rpc-wire.js";
 
 /** The JSON-LD keywords a node states: the type of its record, and the id of a record a reference names. */
 export const NODE_KEY = { type: "@type", id: "@id" } as const;
@@ -101,9 +104,9 @@ export type TUnitRemoved = { removed: TRecordName } | { refused: string };
 /** One unit a batch writes: its verb and its node, and for an update the version its caller read. */
 export type TUnitWrite = { verb: typeof WRITE_VERB.create | typeof WRITE_VERB.merge; node: TNode } | { verb: typeof WRITE_VERB.update; node: TNode; version: TReadVersion };
 
-/** Why the store didn't write one unit of a batch, and, where it is the cause, that the unit's record changed since the version its
- *  update states. */
-export type TUnitRefused = { refused: string; changedSinceRead?: true };
+/** Why the store didn't write one unit of a batch, where it is the cause, that the unit's record changed since the version its update
+ *  states, and the cause and the remedy of a refusal the store stated as data, such as the refusal of an attribution. */
+export type TUnitRefused = { refused: string; changedSinceRead?: true; caused?: { refused: TRefusalCause; remedy: TRemedy } };
 /** How one unit of a batch ended: the id of its record, or why the store didn't write it. */
 export type TUnitWritten = { id: string } | TUnitRefused;
 
@@ -189,4 +192,8 @@ export function uniqueValuesOf(fields: readonly string[], held: (field: string) 
 
 /** The refusal of a unit a write threw `caught` for, stating where the cause is a record that changed since its read. */
 export const unitRefusal = (caught: unknown, detail: string): TUnitRefused =>
-	caught instanceof ChangedSinceRead ? { refused: detail, changedSinceRead: true } : { refused: detail };
+	caught instanceof ChangedSinceRead
+		? { refused: detail, changedSinceRead: true }
+		: caught instanceof RefusalError
+			? { refused: detail, caused: { refused: caught.refused, remedy: caught.remedy } }
+			: { refused: detail };

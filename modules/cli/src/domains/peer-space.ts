@@ -50,7 +50,7 @@ export const QUORUM_ABOVE_OWNERS = "quorum-above-owners";
 
 /** The space a supervisor provisions: its name, its owners' keys, the origins it serves at, how many distinct principals' grants settle a
  *  quorum action, its port and its host id. A quorum larger than its distinct owners is refused, so a space doesn't start whose quorum
- *  can't be reached (Slice 5 decision 6). */
+ *  can't be reached. */
 export const PeerSpaceRequestSchema = z
 	.object({
 		name: z.string().regex(SPACE_NAME),

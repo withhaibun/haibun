@@ -1,35 +1,45 @@
 // @vitest-environment jsdom
 /**
- * A passage's taggings show in the annotated body as chips of their concepts, each with the recall the record offers for its type's
- * taggings; a tagging that states when it stopped holding isn't shown; and selecting a passage offers each call the record offers on a
- * passage, whose one input the reader fills in place. Each call follows the record's link, which the view that shows the record provides
- * through RecordContext.
+ * A passage's taggings show in the annotated body as chips of their concepts, each with the recall its own read offers, whose reason a
+ * reader states in place; a tagging that states when it stopped holding isn't shown; and selecting a passage offers each call the record
+ * offers on a passage, whose one input the reader fills in place. A call on a passage follows the record's link, which the view that
+ * shows the record provides through RecordContext.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LitElement } from "lit";
 import { LinkRelations, TAGGING_LABEL, noteAnnotation, type TAnnotationView } from "@haibun/core/lib/domains/resources.js";
-import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM, WaypointCallSchema } from "@haibun/core/lib/steps/domains/waypoint-call.js";
+import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
 import { ShuAnnotatedBody } from "./shu-annotated-body.js";
+import type { ShuStepCaller } from "./shu-step-caller.js";
+import { CLAIM_RECALL_REL } from "../domains/claims.js";
+import { SHU_TAG } from "../../domains/elements.js";
 import { provideLayout } from "../../test/jsdom-layout.js";
 import { stepsShown, serveThePage, newPage, TestConduit } from "../../test/setup.js";
 import { catalogOf, declareRegistry } from "../../test/catalog-fixture.js";
 import { installAuthority, installConduit } from "../root.js";
 import { authorityPort } from "../authority/controllers/page-authority-controller.js";
 import { provideRecord } from "../controllers/record-context.js";
-import { SHU_TARGETS } from "../../domains/concern-targets.js";
-import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { SHU_TARGETS, pageConcern } from "../../domains/concern-targets.js";
+import { concernSelector, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 const EMAIL = "Email";
 const CONTENT = "Anyone up for hiking this weekend?";
 const SHOWN = { id: "b-1", digest: "now" };
-const RECALL = "recall tagging {id} at {at}";
+const RECALL = "claim {label} {id} is recalled because {reason}";
 const TAG_PASSAGE = "tag passage {exact} of {label} {id} as {concept}";
 /** A waypoint's call, as a link states it under the ensure step's outcome. */
 const outcome = (waypoint: string, params: Record<string, string>) => ({ [WAYPOINT_OUTCOME_PARAM]: { waypoint, params } });
-/** The Email's links: the recall of a tagging, whose tagging the chip fills, and the tag of a passage a reader selects. */
+/** The recall a tagging's own read offers: the waypoint's call with the tagging's type and id, whose reason a reader states. */
+const recallOf = (id: string): TCallLink => ({
+	method: WAYPOINT_ENSURE_METHOD,
+	params: outcome(RECALL, { label: TAGGING_LABEL, id }),
+	summary: "Recall this claim, stating why",
+	invoke: "inline",
+	waypointFills: { input: "reason" },
+});
+/** The Email's links: the tag of a passage a reader selects. */
 const LINKS: Record<string, TCallLink> = {
-	recallTag: { method: WAYPOINT_ENSURE_METHOD, params: outcome(RECALL, {}), summary: "Recall a tagging", waypointFills: { input: "id", pressedAt: "at" } },
 	tagPassage: {
 		method: WAYPOINT_ENSURE_METHOD,
 		params: outcome(TAG_PASSAGE, { label: EMAIL, id: "e1" }),
@@ -70,9 +80,6 @@ describe("shu-annotated-body's taggings and calls on a passage", () => {
 			}),
 		);
 		const catalog = catalogOf({ types: [EMAIL, TAGGING_LABEL] });
-		const email = catalog.persisted[EMAIL];
-		if (email === undefined) throw new Error("the catalog doesn't hold the Email type");
-		email.incomingTallies = [{ id: "tags", fromLabel: TAGGING_LABEL, edgeRel: LinkRelations.TARGET.rel, label: "Tags", undoLink: "recallTag" }];
 		const listed = stepsShown(
 			[
 				{
@@ -93,7 +100,11 @@ describe("shu-annotated-body's taggings and calls on a passage", () => {
 		document.body.appendChild(host);
 		body = new ShuAnnotatedBody();
 		Object.assign(body, { content: CONTENT, mediaType: "text/plain", sourceId: "e1", sourceLabel: EMAIL, quoted: SHOWN });
-		body.annotations = [tagging("t-1", "verified"), tagging("t-2", "disputed", { [LinkRelations.INVALIDATED_AT_TIME.rel]: "2026-12-04T12:00:00.000Z" })];
+		body.annotations = [
+			tagging("t-1", "verified", { _links: { [CLAIM_RECALL_REL]: recallOf("t-1") } }),
+			tagging("t-2", "disputed", { [LinkRelations.INVALIDATED_AT_TIME.rel]: "2026-12-04T12:00:00.000Z", _links: { [CLAIM_RECALL_REL]: recallOf("t-2") } }),
+			tagging("t-3", "unlinked"),
+		];
 		host.appendChild(body);
 		await body.updateComplete;
 	});
@@ -107,15 +118,39 @@ describe("shu-annotated-body's taggings and calls on a passage", () => {
 			return [...chips];
 		});
 
-	it("shows a chip of the concept of each tagging that holds, and recalls a tagging through the record's recall at the time of the press", async () => {
+	it("shows a chip of the concept of each tagging that holds, with the recall its read offers, and the concept alone where its read offers none", async () => {
 		const chips = await placed();
-		expect(chips.map((chip) => chip.textContent?.replace(/\s+/g, " ").trim())).toEqual(["verified ✕"]);
-		const pressed = new Date().toISOString();
-		chips[0]?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["annotation-tag-recall"]))?.click();
-		await vi.waitFor(() => expect(followed).toHaveLength(1));
-		expect(followed[0]).toEqual({ method: WAYPOINT_ENSURE_METHOD, params: outcome(RECALL, { id: "t-1", at: expect.any(String) }) });
-		const { at } = WaypointCallSchema.parse(followed[0]?.params[WAYPOINT_OUTCOME_PARAM]).params;
-		expect(String(at) >= pressed, "the recall states the time of its press").toBe(true);
+		expect(chips.map((chip) => chip.textContent?.replace(/\s+/g, " ").trim())).toEqual(["verified ✕", "unlinked"]);
+		expect(body.querySelector(SHU_TAG.STEP_CALLER), "a recall's form is closed until its control is pressed").toBeNull();
+	});
+
+	it("recalls a tagging through the call its read offers, with the reason the reader states in its form, and not through the record's undo", async () => {
+		const [chip] = await placed();
+		const recall = chip?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["annotation-tag-recall"]));
+		expect(recall?.title).toBe("Recall this claim, stating why");
+		expect(recall?.getAttribute("aria-expanded")).toBe("false");
+		recall?.click();
+		await body.updateComplete;
+		expect(recall?.getAttribute("aria-expanded")).toBe("true");
+		const form = body.querySelector<ShuStepCaller>(SHU_TAG.STEP_CALLER);
+		if (form === null) throw new Error("the chip doesn't open its recall's form");
+		const reason = await vi.waitFor(() => {
+			const shown = form.shadowRoot?.querySelector<HTMLTextAreaElement | HTMLInputElement>(concernSelector(pageConcern("step-inline-field")));
+			if (shown === null || shown === undefined) throw new Error("the recall's form doesn't show its reason's input");
+			return shown;
+		});
+		expect(reason.name).toBe("reason");
+		reason.value = "the passage names another trail";
+		reason
+			.closest("form")
+			?.querySelector<HTMLButtonElement>(concernSelector(pageConcern("step-inline-send")))
+			?.click();
+		await vi.waitFor(() => expect(followed.filter(({ method }) => method === WAYPOINT_ENSURE_METHOD)).toHaveLength(1));
+		expect(followed.find(({ method }) => method === WAYPOINT_ENSURE_METHOD)).toEqual({
+			method: WAYPOINT_ENSURE_METHOD,
+			params: outcome(RECALL, { label: TAGGING_LABEL, id: "t-1", reason: "the passage names another trail" }),
+		});
+		await vi.waitFor(() => expect(body.querySelector(SHU_TAG.STEP_CALLER), "a recall that returns closes its form").toBeNull());
 	});
 
 	it("offers the record's call on a selected passage, and calls it with the passage and the concept the reader writes", async () => {

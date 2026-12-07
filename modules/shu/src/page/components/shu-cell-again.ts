@@ -1,13 +1,17 @@
 /**
  * <shu-cell-again>: the control of a stale cell of a thread that evaluates it again. A step cell's control dispatches its step under the
  * page's own key and writes the cell with the step's path, which states it current, and shows the refusal of a part refused; while the
- * dispatch runs the control is disabled. A question cell's control sends its question again to the model its turn named, through the
+ * dispatch runs the control is disabled. A step cell that states the assertion set it was proved under is proved under that set, which
+ * the control states, and isn't written. A question cell's control sends its question again to the model its turn named, through the
  * actions bar's ask, which replies where the question did, so the cell's turn and its response stay as they were and the new turn is a
  * branch beside them.
  */
 import { html, css, nothing, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
+import type { TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
+import { liveStatus } from "./accessible-attributes.js";
+import { recordRef } from "./shu-ref.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { CELL_KIND, type TCellAgain } from "../derivations/cell-again.js";
@@ -37,9 +41,10 @@ export class ShuCellAgain extends ShuElement<typeof EmptyStateSchema> {
 	/** The call the cell's read states under its `edit` link, which a step cell's dispatch writes it through. */
 	@property({ attribute: false }) accessor edit: TCallLink | undefined = undefined;
 
-	/** Whether a step cell's dispatch runs, and the refusal of the last one. */
+	/** Whether a step cell's dispatch runs, the refusal of the last one, and the assertion set the last one was proved under. */
 	#running = false;
 	#refusal: TPageRefusal | undefined = undefined;
+	#provedAssuming: TIndividualAddress | undefined = undefined;
 
 	constructor() {
 		super(EmptyStateSchema);
@@ -67,17 +72,25 @@ export class ShuCellAgain extends ShuElement<typeof EmptyStateSchema> {
 	private async dispatchStep(cell: Extract<TCellAgain, { kind: typeof CELL_KIND.step }>): Promise<void> {
 		this.#running = true;
 		this.#refusal = undefined;
+		this.#provedAssuming = undefined;
 		this.requestUpdate();
-		const outcome = await evaluateCellAgain(cell.cell, cell.statement, this.edit);
+		const outcome = await evaluateCellAgain({ cell: cell.cell, statement: cell.statement, edit: this.edit, ...(cell.assuming === undefined ? {} : { assuming: cell.assuming }) });
 		this.#running = false;
 		this.#refusal = outcome.ok ? undefined : outcome.refusal;
+		this.#provedAssuming = outcome.ok && "assuming" in outcome.value ? outcome.value.assuming : undefined;
 		this.requestUpdate();
 	}
 
 	render(): TemplateResult {
 		const cell = this.shown;
 		const key = cell.kind === CELL_KIND.step ? cell.cell.id : cell.question;
+		const proved = this.#provedAssuming;
 		return html`<button type="button" data-concern=${SHU_CONCERNS["cell-again"]} data-concern-key=${key} ?disabled=${this.#running} @click=${this.onPress}>${CONTROL_SAID[cell.kind]}</button>
+			${
+				proved === undefined
+					? nothing
+					: html`<span data-concern=${SHU_CONCERNS["cell-proved-assuming"]} data-concern-key=${key} ${liveStatus(`Proved assuming ${proved.persistedAs} ${proved.id}`)}>Proved assuming ${recordRef(proved)}, which records no step.</span>`
+			}
 			${this.#refusal === undefined ? nothing : html`<shu-refusal .refusal=${this.#refusal}></shu-refusal>`}`;
 	}
 }

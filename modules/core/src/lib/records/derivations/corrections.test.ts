@@ -65,9 +65,9 @@ describe("the correction that holds over a claim", () => {
 		expect(heldCorrection([])).toBeUndefined();
 		expect(heldCorrection([automatic])).toBeUndefined();
 	});
-	it("is an automatic correction where no manual assertion is read", () => {
+	it("isn't an automatic failed assertion, which is an assertion of the claim's test case alone, where no manual assertion is read", () => {
 		const failed = { ...automatic, outcome: EARL_OUTCOME.failed };
-		expect(heldCorrection([failed])).toEqual(failed);
+		expect(heldCorrection([failed])).toBeUndefined();
 	});
 });
 

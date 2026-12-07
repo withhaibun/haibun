@@ -980,7 +980,8 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 				: spriteVisual(
 						paintMarkScene(mark, {
 							three,
-							makeLabel: (text, h, color, anchor) => makeTroikaText(text, { fontSize: h, color, renderOrder: NODE_RENDER_ORDER, anchor, emphasis: false }),
+							makeLabel: (text, h, color, anchor) =>
+								makeTroikaText(text, { fontSize: h, color, renderOrder: NODE_RENDER_ORDER, anchor, emphasis: false, laidOut: () => this.markDirty(WAKE_LABEL) }),
 							textColor: this.palette.chipText, // on a chip: dark on the light type colour
 							sceneTextColor: this.palette.sceneText, // off a chip (box label): foreground on the scene bg
 							borderColor: this.palette.nodeBorder,
@@ -1069,6 +1070,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 					renderOrder: EDGE_LABEL_RENDER_ORDER,
 					anchor: { x: "center", y: "middle" },
 					emphasis: false,
+					laidOut: () => this.markDirty(WAKE_LABEL),
 				});
 				if (!this.edgeLabels) label.opacity = 0;
 				l.__label = label;

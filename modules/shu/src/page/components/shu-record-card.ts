@@ -32,7 +32,7 @@ import "./shu-record-steps.js";
 import "./shu-record-counts.js";
 import type { TParentEdge, TThreadRow } from "../derivations/spanning-forest.js";
 import { provideRecord } from "../controllers/record-context.js";
-import { stalenessBadgeTpl } from "./state-badge.js";
+import { correctionBadgeTpl, stalenessBadgeTpl } from "./state-badge.js";
 
 /** The event a thread's branch control dispatches, which collapses or opens the record's replies. */
 export const BRANCH_TOGGLE = "branch-toggle";
@@ -207,6 +207,7 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 				}
 				<span class="end">
 					${model.stale === undefined ? nothing : stalenessBadgeTpl(model.stale, model.address, pageConcern("record-staleness", id))}
+					${model.corrected === undefined ? nothing : correctionBadgeTpl(model.corrected, model.address, pageConcern("record-correction", id))}
 					${marksRecord(model.access, { mixed: this.mixedAccess }) ? accessMarkTpl(model.access) : nothing}
 					${time === undefined ? nothing : html`<time datetime=${time.iso} title=${time.iso}>${formatInstant(time.iso, new Date(), zone)}${time.edited ? " · edited" : ""}</time>`}
 				</span>

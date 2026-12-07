@@ -8,7 +8,7 @@ import { LINT_FINDING, LintFindingSchema, type TLintFinding } from "@haibun/core
 import { REASONER_NAMESPACE } from "../domains/reasoning.js";
 import { DIFFERENT_BUILDS } from "../domains/logic.js";
 import { domainIri, domainOf, stepIri } from "./goal-rules.js";
-import { listItems, pattern, patternText, termIn, termOf } from "./n3.js";
+import { listItems, literalOf, pattern, patternText, termIn } from "./n3.js";
 
 const { namedNode, literal } = DataFactory;
 const h = termIn(REASONER_NAMESPACE);
@@ -30,7 +30,7 @@ const LINT_TERM = {
 	finding: h("Finding"),
 };
 const L = LINT_TERM;
-const yes = termOf(true);
+const yes = literalOf(true);
 
 /** A step as the lint reads it: its stepper, its name, its method, and the domains it takes and returns. */
 type TLintStep = { stepperName: string; stepName: string; method: string; inputs: readonly string[]; outputs: readonly string[] };

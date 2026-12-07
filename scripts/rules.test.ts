@@ -76,14 +76,7 @@ describeRepositoryRules({
 			"modules/web-server-hono/src/pipelines/mcp.ts",
 			"modules/web-server-hono/src/pipelines/serve-rpc.ts",
 		],
-		callerAt: [
-			"modules/core/src/lib/pipelines/session-authority.ts",
-			"modules/core/src/lib/pipelines/urakata.ts",
-			"modules/core/src/lib/records/root.ts",
-			"modules/web-server-hono/src/pipelines/dispatch-call.ts",
-			"modules/web-server-hono/src/pipelines/mcp.ts",
-			"modules/web-server-hono/src/pipelines/serve-rpc.ts",
-		],
+		callerAt: ["modules/core/src/lib/pipelines/session-authority.ts", "modules/core/src/lib/pipelines/urakata.ts", "modules/core/src/lib/records/root.ts"],
 		runAuthorizedWith: ["modules/core/src/lib/actuality/pipelines/executor.ts", "modules/core/src/steps/authority-stepper.ts"],
 		readerAt: ["modules/core/src/lib/records/root.ts", "modules/web-server-hono/src/adapters/server-hono.ts"],
 		runReadingAsTheInstance: ["modules/core/src/lib/pipelines/session-authority.ts", "modules/core/src/lib/records/root.ts"],
@@ -97,12 +90,20 @@ describeRepositoryRules({
 		resumingCall: ["modules/logic/src/pipelines/prove.ts"],
 		runAttributedTo: ["modules/cli/src/test-runner-stepper.ts"],
 		runAsOf: ["modules/core/src/steps/haibun-stepper.ts"],
-		// A hypothesis runs its statements as a reader under its assertion set (Slice 5 decision 3).
+		// A hypothesis runs its statements as a reader under its assertion set.
 		runAssuming: ["modules/core/src/steps/haibun-stepper.ts"],
 		runInTurn: [],
+		// An invoked change request's call is stated by the pipeline that calls the granted step by name.
+		runInvoked: ["modules/core/src/lib/steps/pipelines/call-step.ts"],
 		// The instance acts as itself: a supervisor writes the records of a run it started, and the staleness engine writes a waypoint's
-		// assertion with the instance's declared assertor (Slice 5 decision 1).
+		// assertion with the instance's declared assertor.
 		runAsInstance: ["modules/cli/src/instance-stepper.ts", "modules/core/src/lib/records/pipelines/staleness.ts"],
+		// The request-verification boundaries alone state a call `direct`, from a verified request its caller's own key signed.
+		verifiedCallerAt: [
+			"modules/web-server-hono/src/pipelines/dispatch-call.ts",
+			"modules/web-server-hono/src/pipelines/mcp.ts",
+			"modules/web-server-hono/src/pipelines/serve-rpc.ts",
+		],
 	},
 	// The composition root and the module that holds the environment for every other reader, and a build tool, which runs in a process of
 	// its own that builds core, so it reads the environment its shell gave it (review C19).

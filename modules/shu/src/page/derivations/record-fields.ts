@@ -48,15 +48,21 @@ export const isReferenceList = (value: unknown): value is TReference[] => Array.
 export const objectId = (type: string, id: string): string => `${type}:${id}`;
 
 /** Returns the id a record's JSON-LD `@id` states as a record IRI, or the value of its type's id field, which `idFieldOf`
- *  returns, where the record doesn't carry a record IRI. Throws for a record without either. */
-export function idOf(v: Record<string, unknown>, idFieldOf: (type: string) => string | undefined): string {
+ *  returns, where the record doesn't carry a record IRI. Undefined for a record without either. */
+export function statedIdOf(v: Record<string, unknown>, idFieldOf: (type: string) => string | undefined): string | undefined {
 	const named = recordOfIri(v["@id"]);
 	if (named !== undefined) return named.id;
 	const type = persistedTypeOf(v);
 	const idField = type === undefined ? undefined : idFieldOf(type);
 	const id = idField === undefined ? undefined : v[idField];
-	if (typeof id !== "string" && typeof id !== "number") throw new Error("a record doesn't carry a record IRI or the id field its type declares, so a view can't address it");
-	return String(id);
+	return typeof id === "string" || typeof id === "number" ? String(id) : undefined;
+}
+
+/** Returns the id `statedIdOf` reads of a record. Throws for a record that doesn't state one. */
+export function idOf(v: Record<string, unknown>, idFieldOf: (type: string) => string | undefined): string {
+	const id = statedIdOf(v, idFieldOf);
+	if (id === undefined) throw new Error("a record doesn't carry a record IRI or the id field its type declares, so a view can't address it");
+	return id;
 }
 
 /** Returns the fields that title a type's records: the field its declaration names, then the fields of its properties

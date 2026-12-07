@@ -69,6 +69,9 @@ export const NETWORK_SCENE = "network";
 /** The scene every deployment recording actuality traces has: steps, substeps, attachments, and context anchors on a spine. */
 export const ACTUALITY_SCENE = "actuality";
 
+/** The scene every deployment with scheduled or dependency-linked task types has: a Gantt timeline hiding other types. */
+export const GANTT_SCENE = "tasks-gantt";
+
 /** The vocabulary that marks a type as part of an exchange: who acted, and what they were allowed. `sec:` is the
  *  capability and key vocabulary; `prov:wasAssociatedWith` is the actor of an activity, which is what a request and a
  *  step each name. A type is in by what it declares, so one added later for this purpose is in without an edit here. */
@@ -148,6 +151,33 @@ export function actualitySceneTypes(): string[] {
 	return [...new Set([...seeds, ...attachments, ...anchors])].sort();
 }
 
+/**
+ * The types the built-in tasks Gantt scene shows, derived from the site's declarations: non-instrumentation types with
+ * dependency edges beneath `ganttDepends`, or with `ganttStart`+`ganttEnd` alongside `actionStatus`; falls back to any
+ * non-instrumentation types with both `ganttStart` and `ganttEnd` when none declare task state or dependencies.
+ */
+export function ganttSceneTypes(): string[] {
+	const inst = instrumentationTypes();
+	const nonInst = getTypes().filter((label) => !inst.has(label));
+	const candidates = nonInst.map((label) => {
+		const propRels = Object.values(getRels(label) ?? {});
+		const edgeRels = edgeEntriesOf(label)
+			.map(([edgeName]) => getFieldRel(label, edgeName))
+			.filter((r): r is string => r !== undefined);
+		const allRels = [...propRels, ...edgeRels];
+		const hasStartAndEnd = allRels.some((r) => isSubPropertyOf(r, LinkRelations.GANTT_START.rel)) && allRels.some((r) => isSubPropertyOf(r, LinkRelations.GANTT_END.rel));
+		const hasDepends = allRels.some((r) => isSubPropertyOf(r, LinkRelations.GANTT_DEPENDS.rel));
+		const hasStatus = allRels.some((r) => isSubPropertyOf(r, LinkRelations.ACTION_STATUS.rel));
+		return { label, isTask: hasDepends || (hasStartAndEnd && hasStatus), hasStartAndEnd };
+	});
+	const taskTypes = candidates.filter((c) => c.isTask).map((c) => c.label);
+	if (taskTypes.length > 0) return taskTypes.sort();
+	return candidates
+		.filter((c) => c.hasStartAndEnd)
+		.map((c) => c.label)
+		.sort();
+}
+
 const typeOverrides = (types: readonly string[]): Record<string, boolean> => {
 	const shown = new Set(types);
 	return Object.fromEntries(getTypes().map((type) => [type, shown.has(type)]));
@@ -173,6 +203,13 @@ export function builtInScenes(): TScene[] {
 				[SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: { viewType: VIEW.spine, nodeLabels: false, edgeLabels: false },
 				[SHU_TAG.GRAPH_FILTER]: { overrides: typeOverrides(actTypes), perTypeLimit: MAX_PER_TYPE_LIMIT },
 			},
+		});
+	}
+	const ganttTypes = ganttSceneTypes();
+	if (ganttTypes.length > 0) {
+		scenes.push({
+			id: GANTT_SCENE,
+			state: { [SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: { viewType: VIEW.gantt, nodeLabels: true, edgeLabels: true }, [SHU_TAG.GRAPH_FILTER]: { overrides: typeOverrides(ganttTypes) } },
 		});
 	}
 	return scenes;

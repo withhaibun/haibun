@@ -34,6 +34,7 @@ import type { TStepList } from "../machines/registry.js";
 import type { TConduit } from "../ports.js";
 import {
 	IndividualWithEdgesSchema,
+	CORRECTED_FIELD,
 	STALE_FIELD,
 	STALENESS_UNREAD,
 	type TCorrectionRead,
@@ -76,8 +77,12 @@ const HELD_STALENESS: TStaleness = { unread: STALENESS_UNREAD.heldCopy };
 /** The held correction of a record the page reads from its held copy, which doesn't read the assertions as the instance either. */
 const HELD_CORRECTION: TCorrectionRead = { unread: STALENESS_UNREAD.heldCopy };
 
-/** `page`, rows the page read from its held copy, each stating that the read didn't read its staleness. */
-const heldRows = (page: TGraphQueryResult): TGraphQueryResult => ({ ...page, vertices: page.vertices.map((vertex) => ({ ...vertex, [STALE_FIELD]: HELD_STALENESS })) });
+/** `page`, rows the page read from its held copy, each stating that the read didn't read its staleness, and where the query states
+ *  `corrections`, that it didn't read its held correction. */
+const heldRows = (page: TGraphQueryResult, corrections: boolean): TGraphQueryResult => ({
+	...page,
+	vertices: page.vertices.map((vertex) => ({ ...vertex, [STALE_FIELD]: HELD_STALENESS, ...(corrections ? { [CORRECTED_FIELD]: HELD_CORRECTION } : {}) })),
+});
 
 /** Whether the catalog declares the type `label`, whose records the page reads where the site doesn't respond. */
 const declares = (scope: TReadScope, label: string): boolean => scope.catalog().rels[label] !== undefined;
@@ -122,7 +127,7 @@ export function queryGraph(scope: TReadScope, query: TPageQuery): Promise<TGraph
 			const read = label === undefined ? compiled?.label : label;
 			const parsed = GraphQuerySchema.safeParse({ ...stated, label: read, ...(compiled === undefined ? {} : { filters: compiled.filters }) });
 			return parsed.success && read !== undefined && declares(scope, read)
-				? { ...heldRows(await scope.held().readRecords(parsed.data)), ...(compiled === undefined ? {} : { ran: compiled.ran }) }
+				? { ...heldRows(await scope.held().readRecords(parsed.data), stated.corrections === true), ...(compiled === undefined ? {} : { ran: compiled.ran }) }
 				: undefined;
 		},
 	);

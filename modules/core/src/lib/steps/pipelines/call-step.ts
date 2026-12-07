@@ -23,7 +23,7 @@ import { proveClaimed, type DispatchContext } from "../../actuality/pipelines/st
 import { callStatements } from "../../actuality/pipelines/resolver.js";
 import { allocateSyntheticSeqPath } from "../../domains/host-id.js";
 import type { TSeqPath, TStepResult } from "../../domains/protocol.js";
-import { runInCall } from "../../domains/capability-context.js";
+import { runInCall, runInvoked } from "../../domains/capability-context.js";
 import { heldAuthority } from "../../domains/session-authority.js";
 import { ComponentDelegationSchema, type TComponentGrant, type TComponentStep } from "../../domains/authority-types.js";
 import { constructorName } from "../../domains/util.js";
@@ -129,6 +129,19 @@ export async function callStatedStepFrom(from: { getWorld: () => TWorld; stepper
 	const world = from.getWorld();
 	const ctx = { registry: runRegistry(world), world, steppers: from.steppers };
 	return await proveCall(ctx, method, (tool, seqPath) => validatedFeatureStep(tool, input, seqPath, world, from.steppers));
+}
+
+/** Calls the step `method` by name with input as a caller states it (`callStatedStepFrom`), as the invocation of the change request the
+ *  Note `grant` grants (`runInvoked`), for the action the step requires, which the registry states: where the quorum lists that action,
+ *  the call runs it, and no other action the quorum lists. The pipeline that read the grant, its quorum and its reading calls it. */
+export async function callInvokedStepFrom(
+	from: { getWorld: () => TWorld; steppers: AStepper[] },
+	grant: string,
+	method: string,
+	input: Record<string, unknown>,
+): Promise<TStepCall> {
+	const { capability } = runRegistry(from.getWorld()).named(method).descriptor;
+	return await runInvoked({ grant, action: capability }, () => callStatedStepFrom(from, method, input));
 }
 
 /** Returns the actions a call of the step `method` holds: the step's required action, the read at its `readsAt` level, and the write

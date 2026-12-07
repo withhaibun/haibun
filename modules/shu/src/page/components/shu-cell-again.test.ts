@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** A stale cell's control: a stale step cell's view shows it beside the stale badge, a question cell's control raises the event the actions bar
- *  sends its question again on, and a step cell's control shows the refusal of a dispatch the page can't write back. */
+ *  sends its question again on, a step cell's control shows the refusal of a dispatch the page can't write back, and a step cell that
+ *  states an assertion set is proved under the set. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
@@ -8,9 +9,11 @@ import { heldRecordIri } from "@haibun/core/lib/test/declared-types.js";
 import { InvalidationSchema } from "@haibun/core/lib/records/domains/invalidation.js";
 import { QUEUED_STATUS } from "@haibun/core/lib/records/domains/queue.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
-import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { ASSUMING_PARAM, RPC_METHOD, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
+import { SHOW_STEP_DEFINITIONS_METHOD, VALIDATE_STEP_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
-import { clearStoredFields, makeEntityDispatch, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
+import { clearStoredFields, makeEntityDispatch, setupShuTest, stepsShown, type TShuTestHandle } from "../../test/setup.js";
 import { catalogOf } from "../../test/catalog-fixture.js";
 import { endPage } from "../adapters/page-held.js";
 import { CELL_KIND } from "../derivations/cell-again.js";
@@ -89,5 +92,36 @@ describe("a stale cell's control", () => {
 			return found;
 		});
 		expect(refusal.shadowRoot?.textContent).toContain("doesn't offer this page's key its edit call");
+	});
+
+	it("proves a step cell that states an assertion set under the set, and states the proof, which writes no cell", async () => {
+		handle.teardown();
+		const set = { persistedAs: EARL_LABEL.assertionSet, id: "set-1" };
+		const resolved = { valid: true, method: "LogicStepper-individualIsA", values: { address: `${CELL.persistedAs}:${CELL.id}`, expression: "Note" }, readings: {} };
+		const called: Array<{ method: string; params: Record<string, unknown> }> = [];
+		handle = setupShuTest({
+			dispatch: (method, params) => {
+				if (method === SHOW_STEP_DEFINITIONS_METHOD)
+					return stepsShown([{ method: VALIDATE_STEP_METHOD, stepperName: "Haibun", stepName: "validateStep", pattern: "validate step {text}" }]);
+				called.push({ method, params });
+				return method === VALIDATE_STEP_METHOD ? resolved : {};
+			},
+		});
+		const cell = document.body.appendChild(new ShuCellAgain());
+		cell.cell = { kind: CELL_KIND.step, cell: CELL, statement: STATED, assuming: set };
+		await cell.updateComplete;
+		control(cell.shadowRoot, CELL.id)?.click();
+		const proved = await vi.waitFor(() => {
+			const found = cell.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["cell-proved-assuming"](CELL.id)));
+			if (!found) throw new Error("the proof isn't stated yet");
+			return found;
+		});
+		expect(proved.getAttribute("role")).toBe("status");
+		expect(proved.getAttribute("aria-label")).toBe(`Proved assuming ${set.persistedAs} ${set.id}`);
+		expect(called).toEqual([
+			{ method: VALIDATE_STEP_METHOD, params: { text: STATED.line } },
+			{ method: RPC_METHOD.ASSUMING, params: { [ASSUMING_PARAM.set]: set, [ASSUMING_PARAM.statements]: { method: resolved.method, params: resolved.values } } },
+		]);
+		expect(cell.shadowRoot?.querySelector(SHU_TAG.REFUSAL)).toBeNull();
 	});
 });

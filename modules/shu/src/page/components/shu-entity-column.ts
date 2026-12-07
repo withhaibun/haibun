@@ -69,9 +69,9 @@ import { recordClaimsRead, recordEvidenceRead } from "../controllers/read-contro
 import { TargetCountsController } from "../controllers/target-counts-controller.js";
 import { fieldOfRel, statusExpression } from "../derivations/target-counts.js";
 import type { TEvidence, TRecordClaim } from "../domains/claims.js";
-import { stalenessBadgeTpl, stateBadgeTpl } from "./state-badge.js";
+import { correctionBadgeTpl, stalenessBadgeTpl, stateBadgeTpl } from "./state-badge.js";
 import { assumedBadge, claimBadge, revokedBadge } from "../derivations/state-badge.js";
-import type { TStaleness } from "@haibun/core/lib/records/domains/individual-with-edges.js";
+import type { TCorrectionRead, TStaleness } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { utf8ToBase64, refsInContent } from "../derivations/markdown.js";
 import { recordRef, refTpl } from "./shu-ref.js";
 import { recordAccessTpl } from "./shu-access-level.js";
@@ -232,6 +232,8 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	private incomingCount: TCounted = counted(0);
 	/** The record's staleness to the reader, undefined until a read of the record returns. */
 	#stale: TStaleness | undefined = undefined;
+	/** The record's held correction to the reader, undefined until a read of the record returns. */
+	#corrected: TCorrectionRead | undefined = undefined;
 	private predicateLinkCount = 0;
 	/** Annotations anchored in the open individual's body, projected from the entity view; empty until resolved. */
 	private annotationsList: TAnnotationView[] = [];
@@ -366,6 +368,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		this.#frame = result.frame;
 		this.incomingCount = result.incomingCount;
 		this.#stale = result.stale;
+		this.#corrected = result.corrected;
 		this.products = result;
 		this.#statedError = this.statedError();
 		// The pane is titled by the record's title once the record is read, rather than by its id.
@@ -487,7 +490,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		let reading: TemplateResult;
 		let stated: TemplateResult;
 		if (isStub) {
-			identity = html`<div class="entity-header" data-concern=${SHU_CONCERNS["entity-stub"]}><span class="entity-type">${persistedAs}</span><span class="entity-id">${idOf(this.vertex)}</span>${this.staleTpl()}</div>`;
+			identity = html`<div class="entity-header" data-concern=${SHU_CONCERNS["entity-stub"]}><span class="entity-type">${persistedAs}</span><span class="entity-id">${idOf(this.vertex)}</span>${this.readStatesTpl()}</div>`;
 			reading = html``;
 			stated = html`${this.renderRoles()}${this.renderClaims()}`;
 		} else {
@@ -518,7 +521,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 			});
 			const summaryTpl = summarySpans.length > 0 ? html`<div class="entity-summary">${listed(summarySpans, " ")}</div>` : nothing;
 			const fieldsStated = html`${summaryTpl}${this.renderRoles()}${fieldsTpl}${this.renderClaims()}`;
-			identity = html`${header.template}${this.staleTpl()}`;
+			identity = html`${header.template}${this.readStatesTpl()}`;
 			reading = html`${readsAsBody ? nothing : fieldsStated}${this.renderTargetCounts()}${this.renderItemsTable()}${bodyLiterals}`;
 			stated = readsAsBody ? fieldsStated : html``;
 		}
@@ -1003,6 +1006,12 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	/** The record the column shows, which a badge of it or of its fields is about. */
 	private address(): TIndividualAddress {
 		return { persistedAs: this.state.persistedAs, id: this.state.individualId };
+	}
+
+	/** The badges of the states the record's read states beside its fields: its staleness and its held correction. */
+	private readStatesTpl(): TemplateResult {
+		const corrected = this.#corrected === undefined ? nothing : correctionBadgeTpl(this.#corrected, this.address(), pageConcern("record-correction", this.state.individualId));
+		return html`${this.staleTpl()}${corrected}`;
 	}
 
 	/** The staleness badge of the record, where its read states it isn't current, and the control that evaluates a stale cell again. */

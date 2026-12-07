@@ -1,22 +1,41 @@
 /**
  * The gate of a call: it refuses a call whose caller doesn't hold the action a step requires, or doesn't hold a read at the
- * step's level. A refusal of a lacked action carries the request of that action as its remedy.
+ * step's level, and a call of an action the quorum lists that isn't the invoked call of a change request granted for that action.
+ * A refusal of a lacked action carries the request of that action as its remedy.
  */
 import { withinAccess, type AccessLevel } from "../../domains/resources.js";
 import { mayRun, type TCallContext } from "../../domains/capability-context.js";
-import { callRefused, RefusedCall, requestRemedy, unprovenRefusal, type TRpcRefusal } from "../../transport/domains/rpc-wire.js";
+import { callRefused, RefusedCall, REMEDY, requestRemedy, unprovenRefusal, type TRpcRefusal } from "../../transport/domains/rpc-wire.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
+import { invokedOnly, type TDeclaredQuorum } from "../../domains/quorum.js";
 import type { TStepDescriptor } from "../domains/step-discovery.js";
 
 /** A refusal that names the action the step requires. A caller can request that action from a holder. */
 const namedRefusal = (method: string, required: string): TRpcRefusal => callRefused(method, { cause: REFUSAL_CAUSE.lacksAction, action: required }, requestRemedy(required));
 
-/** Refuses a call that its caller may not make, as `mayRun` determines. A call is also refused where the read in force is
- *  narrower than the step's `readsAt` level. A refusal of a lacked action carries the request of that action as its remedy. */
-export function authorizeToolCapability(step: Pick<TStepDescriptor, "method" | "capability" | "readsAt">, call: TCallContext | undefined, readsIn: AccessLevel | undefined): void {
+/** Returns the refusal of a call of `step` whose action `quorum` lists as one that runs only as an invoked change request's call, where
+ *  the call isn't the invocation of a change request granted for that action: it states the step that invokes a
+ *  granted change request, and its remedy proposes the call as a change request. A caller that holds every action is refused too, so an
+ *  owner doesn't run the action alone. Undefined where the call may run it, or the instance doesn't declare a quorum. */
+function invocationRefusal(step: Pick<TStepDescriptor, "method" | "capability">, call: TCallContext | undefined, quorum: TDeclaredQuorum | undefined): TRpcRefusal | undefined {
+	if (quorum === undefined || !invokedOnly(quorum, step.capability) || call?.invokedBy?.action === step.capability) return undefined;
+	return callRefused(step.method, { cause: REFUSAL_CAUSE.uninvoked, requires: quorum.invokeStep }, { do: REMEDY.call, step: quorum.proposeStep });
+}
+
+/** Refuses a call that its caller may not make, as `mayRun` determines, and then a call `invocationRefusal` refuses under the quorum the
+ *  instance declares. A call is also refused where the read in force is narrower than the step's `readsAt` level. A refusal of a lacked
+ *  action carries the request of that action as its remedy. */
+export function authorizeToolCapability(
+	step: Pick<TStepDescriptor, "method" | "capability" | "readsAt">,
+	call: TCallContext | undefined,
+	readsIn: AccessLevel | undefined,
+	quorum: TDeclaredQuorum | undefined,
+): void {
 	const lacked = mayRun(call, step);
 	// U-DECISION: the refusal states the action the caller lacks as its cause; the actions the caller holds stay in the call's record.
 	if (lacked) throw new RefusedCall(namedRefusal(step.method, lacked));
+	const uninvoked = invocationRefusal(step, call, quorum);
+	if (uninvoked !== undefined) throw new RefusedCall(uninvoked);
 	if (step.readsAt && readsIn && !withinAccess(step.readsAt, readsIn)) throw new Error(`${step.method} reads at ${step.readsAt}, and this call reads at ${readsIn}`);
 }
 

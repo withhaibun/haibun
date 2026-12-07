@@ -22,7 +22,7 @@ import { errorDetail, isRefusal } from "@haibun/core/lib/domains/util.js";
 import { answeredFor } from "@haibun/core/lib/call-step.js";
 import type { StepRegistry } from "@haibun/core/lib/step-registry.js";
 import { statesObject, stepsInstructions, toolDefinition } from "@haibun/core/lib/step-discovery.js";
-import { callerAt, runInCall, shownTo } from "@haibun/core/lib/domains/capability-context.js";
+import { verifiedCallerAt, runInCall, shownTo } from "@haibun/core/lib/domains/capability-context.js";
 import { ACTUALITY_HEADER, actualityRefusal, rpcRefusalSaid, type TStatementRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { admitsOrigin, PRESENTED_REQUEST_HEADERS } from "../domains/web-server.js";
 import type { Context, IWebServer, TCapabilityVerifier } from "../ports.js";
@@ -62,7 +62,7 @@ async function callTool(parts: TMcpParts, name: string, args: Record<string, unk
 	try {
 		const called = calledStep(within, { method: name, params: args, asks: undefined, under: undefined }, caller);
 		if ("refused" in called) return failedTool(rpcRefusalSaid(await recordedRefusal(within, caller, called)));
-		const result = await runInCall(callerAt(caller), async () => answeredFor(within, called.tool, await proveClaimed(within, called.featureStep)));
+		const result = await runInCall(verifiedCallerAt(caller), async () => answeredFor(within, called.tool, await proveClaimed(within, called.featureStep)));
 		if (!result.ok) return failedTool(result.errorMessage === undefined ? `the step ${name} failed without stating why` : result.errorMessage, result.contract?.statement);
 		const products = result.products === undefined ? {} : result.products;
 		// A tool whose output schema states an object returns its products as structured content too, as MCP's specification of an output schema states.
@@ -126,7 +126,7 @@ export function serveMcp(parts: TMcpParts): void {
 		if (otherActuality) return c.json(otherActuality, 400);
 		// An event stream is sent uncompressed.
 		c.header("Cache-Control", "no-transform");
-		return await runInCall(callerAt(caller), () => servedRequest(parts, c, caller));
+		return await runInCall(verifiedCallerAt(caller), () => servedRequest(parts, c, caller));
 	});
 }
 

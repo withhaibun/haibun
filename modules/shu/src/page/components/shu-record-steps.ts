@@ -233,10 +233,9 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 			return;
 		}
 
-		// A step that runs at once on a press: a read the record fills, or a call that states it runs at once, with the time of the press
-		// where it calls a waypoint that takes it.
+		// A step that runs at once on a press: a read the record fills, or a call that states it runs at once.
 		if (step.invoke === CALL_INVOKE.direct) {
-			await this.#run(step, pressedParams(step, {}, new Date(), `${step.verb}, run at once,`));
+			await this.#run(step, pressedParams(step, {}, `${step.verb}, run at once,`));
 			return;
 		}
 

@@ -3,7 +3,7 @@ import { describe, it, expect } from "vitest";
 import { LinkRelations, Access } from "@haibun/core/lib/domains/resources.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import { individualAsQuads, levelsOf, subjectKey } from "./quads.js";
-import { STALE_FIELD } from "@haibun/core/lib/records/domains/individual-with-edges.js";
+import { CORRECTED_FIELD, STALE_FIELD } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 
 describe("each subject's level", () => {
 	it("is read in one pass over 10,000 quads", () => {
@@ -32,8 +32,9 @@ describe("each subject's level", () => {
 });
 
 describe("a record the device holds", () => {
-	it("holds the record's fields and not the staleness its read stated to the caller", () => {
-		const [, quads] = individualAsQuads("Note", { id: "n-1", content: "text", accessLevel: Access.private, [STALE_FIELD]: { invalidation: null } }, 1);
+	it("holds the record's fields and neither the staleness nor the held correction its read stated to the caller", () => {
+		const read = { id: "n-1", content: "text", accessLevel: Access.private, [STALE_FIELD]: { invalidation: null }, [CORRECTED_FIELD]: { correction: null } };
+		const [, quads] = individualAsQuads("Note", read, 1);
 		expect(quads.map(({ predicate }) => predicate)).toEqual(["id", "content", "accessLevel"]);
 	});
 });

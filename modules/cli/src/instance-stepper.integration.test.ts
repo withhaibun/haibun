@@ -759,6 +759,26 @@ describe("provisioning a peer space", () => {
 		probe.close();
 	});
 
+	it("ends a feature's serving space without holding its port, so the next feature provisions the space again", async () => {
+		const port = await freePort();
+		const { supervisor, space, forked, terminated, provision, listing } = supervising(port);
+		// A terminated child exits, as the adapter's does, which is what the space's exit handler reads.
+		terminated.mockImplementation((child) => Promise.resolve(void child.emit("exit", null)));
+		const held = vi.spyOn(supervisorPorts.wakes, "hold");
+		expect(await provision()).toMatchObject({ ok: true });
+		await supervisor.cycles.endFeature?.({ featurePath: FEATURE, shouldClose: true, isLast: false, okSoFar: true, continueAfterError: false, thisFeatureOK: true });
+		// The exit handler's writes and its listener resolve over turns of the event loop, so the probe follows one.
+		await new Promise((resolve) => setImmediate(resolve));
+		expect(held, "an ended feature's space doesn't hold its port for a wake").not.toHaveBeenCalled();
+		const probe = createServer();
+		await expect(listenOn(probe, "a probe of the space's port", port, LOOPBACK_INTERFACE), "nothing listens at the space's port").resolves.toBe(port);
+		probe.close();
+		expect(await listing(), "the ended feature's space isn't held").toEqual([]);
+		expect(await provision(), "the next feature provisions the space").toMatchObject({ ok: true, products: { url: `http://localhost:${port}`, hostId: space.hostId } });
+		expect(forked).toHaveBeenCalledTimes(2);
+		expect(await listing()).toContainEqual(expect.objectContaining({ label: space.name, status: SPACE_STATUS.serving }));
+	});
+
 	it("responds 503 to a stopped space's request before it reads the request's body, so neither its body nor its credentials are read", async () => {
 		const port = await freePort();
 		const { supervisor, provision, forked, pass } = supervising(port);

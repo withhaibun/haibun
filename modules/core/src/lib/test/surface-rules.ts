@@ -227,6 +227,34 @@ export function callPrimitiveFindings(sources: TSources, allowed: TCallPrimitive
 	});
 }
 
+/** The field of a call's record that states how the call was made, and the module that alone states it. */
+const CALLER_KIND_FIELD = "callerKind";
+const CALL_CONTEXT_FILE = /(^|\/)capability-context\.ts$/;
+export const STATES_CALLER_KIND = "states a call's callerKind outside the call context, which alone derives it";
+
+/**
+ * Returns each property or assignment that states a call's `callerKind` outside the call context's module. The module derives the kind of
+ * every call, and only `verifiedCallerAt`, which the callPrimitives rule lists for the request-verification boundaries, states `direct`, so
+ * a call another file builds keeps or narrows the kind of the call it derives from.
+ */
+export function callerKindFindings(sources: TSources): TFound[] {
+	const named = (name: ts.Node): boolean => (ts.isIdentifier(name) || ts.isStringLiteralLike(name)) && name.text === CALLER_KIND_FIELD;
+	const states = (node: ts.Node): boolean =>
+		((ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node)) && named(node.name)) ||
+		(ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isPropertyAccessExpression(node.left) && named(node.left.name)) ||
+		(ts.isElementAccessExpression(node) && named(node.argumentExpression));
+	return [...sources].flatMap(([file, source]) => {
+		if (CALL_CONTEXT_FILE.test(file)) return [];
+		const found: TFound[] = [];
+		const visit = (node: ts.Node): void => {
+			if (states(node)) found.push({ file, finding: STATES_CALLER_KIND, line: lineOf(node) });
+			ts.forEachChild(node, visit);
+		};
+		visit(source);
+		return found;
+	});
+}
+
 /** Each route mount, `.app` access, or `new Hono(...)` construction outside `allowedFiles`. */
 export function routeSurfaceFindings(sources: TSources, allowedFiles: readonly string[]): TFound[] {
 	const allowed = new Set(allowedFiles);

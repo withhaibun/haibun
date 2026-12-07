@@ -24,6 +24,7 @@ import {
 } from "../domains/invalidation.js";
 import {
 	childInvalidations,
+	dueQuery,
 	isDependencyEdge,
 	registeredQuery,
 	rootInvalidation,
@@ -182,8 +183,17 @@ describe("a registered standing query", () => {
 			readKeys: null,
 			refused: null,
 			remedy: null,
+			endedAtTime: null,
 		});
 		expect(standingQueryIdOf("the pages are held", Access.public)).not.toBe(node.id);
+	});
+});
+
+describe("a standing query a later write makes due again", () => {
+	it("removes the end of its last evaluation, so it is never scheduled after it ended", () => {
+		const later = new Date(AT.getTime() + 60_000);
+		const ended = { ...standing("pages", Access.private, ["key"]), endedAtTime: AT.toISOString() };
+		expect(dueQuery(ended, later)).toMatchObject({ actionStatus: QUEUED_STATUS.potential, attempts: 0, scheduledTime: later.toISOString(), endedAtTime: null });
 	});
 });
 

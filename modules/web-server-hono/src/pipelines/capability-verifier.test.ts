@@ -12,12 +12,12 @@ import { DELEGATIONS_READ_ACTION } from "@haibun/core/lib/domains/authority-type
 import { REFUSED_INVOCATION, RELOAD, unprovenRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { SessionAuthority } from "@haibun/core/lib/pipelines/session-authority.js";
 import { AUTHORITY_KEY } from "@haibun/core/lib/domains/session-authority.js";
-import { admitOpening, callerAt, inCall, runInCall } from "@haibun/core/lib/domains/capability-context.js";
-import { CAVEAT_TYPE, CAVEATED_ACTION, type TCaveat } from "@haibun/core/lib/domains/caveats.js";
+import { admitOpening, callerAt, runInCall } from "@haibun/core/lib/domains/capability-context.js";
+import { CAVEAT_TYPE, CAVEATED_ACTION, type TOpeningCaveat } from "@haibun/core/lib/domains/caveats.js";
 import { boundaryCaller } from "./dispatch-call.js";
 import { currentPrincipal } from "@haibun/core/lib/pipelines/principal.js";
 import type { TRuntime } from "@haibun/core/lib/world.js";
-import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
+import { getDefaultWorld, callOfTest } from "@haibun/core/lib/test/lib.js";
 import type { IAuthorityVerifier, TAuthorityEvidence, TVerdict } from "@haibun/core/lib/domains/authority-types.js";
 import { stubVerifier } from "@haibun/core/lib/test/fake-authority.js";
 import { actualityClock } from "@haibun/core/lib/actuality/root.js";
@@ -86,7 +86,7 @@ describe("what a request carries to a boundary", () => {
 	});
 
 	it("carries a verdict's caveats to the call its steps run in, which refuses an opening a caveat doesn't admit (review C2)", async () => {
-		const LOOPBACK: TCaveat = { type: CAVEAT_TYPE.host, host: ["127.0.0.1"] };
+		const LOOPBACK: TOpeningCaveat = { type: CAVEAT_TYPE.host, host: ["127.0.0.1"] };
 		const authority = new SessionAuthority(actualityClock());
 		authority.registerVerifier(
 			stubVerifier({
@@ -241,7 +241,7 @@ describe("who is acting", () => {
 	const world = getDefaultWorld();
 
 	it("is whoever proved themselves at the boundary this call came through", async () => {
-		await runInCall({ ...inCall(), principal: READER, step: undefined }, () => {
+		await runInCall({ ...callOfTest(), principal: READER, step: undefined }, () => {
 			expect(currentPrincipal(world)).toBe(READER);
 			return Promise.resolve();
 		});
@@ -250,7 +250,7 @@ describe("who is acting", () => {
 	it("is whoever actuality acts as where the call didn't present a proof, and does not outlast the call that proved it", async () => {
 		const ownWorld = getDefaultWorld();
 		ownWorld.runtime.keys = { ...ownWorld.runtime.keys, principal: "did:site:0" };
-		await runInCall({ ...inCall(), principal: READER, step: undefined }, () => {
+		await runInCall({ ...callOfTest(), principal: READER, step: undefined }, () => {
 			expect(currentPrincipal(ownWorld), "a proof about this call speaks for it").toBe(READER);
 			return Promise.resolve();
 		});

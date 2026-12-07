@@ -10,8 +10,8 @@
  * cross-references. Selecting a passage offers an "Annotate" affordance that writes a new note through the same RPC
  * gate as every step-write, showing an optimistic card until the reload brings the stored one, and each call the record offers on a
  * passage a reader selects (`waypointFills.selection`), such as a tag of the passage with a concept, with its one input filled in place.
- * A tagging's card is a chip of its concept with the recall the record offers for its type's records (the undo of the tally that counts
- * them), and a tagging that states when it stopped holding isn't shown.
+ * A tagging's card is a chip of its concept with the recall the tagging's own read offers, whose reason a reader states in place, and a
+ * tagging that states when it stopped holding isn't shown.
  *
  * Light DOM (createRenderRoot → this): the annotator's positioned highlight layer and this component's own scoped
  * `<style>` share one scope, so highlights are styled wherever the component is mounted (including nested in a
@@ -40,7 +40,6 @@ import {
 	CONCEPT_LABEL,
 	type TAnchorSource,
 	type TAnnotationView,
-	type TIncomingTally,
 	annotationAuthor,
 	annotationKey,
 	annotationListOf,
@@ -48,7 +47,7 @@ import {
 	principalAddress,
 	type TQuoteAnchor,
 } from "@haibun/core/lib/domains/resources.js";
-import { annotationKindKey, heldAnnotations, recallRelOf, taggedConcept, type TNotesIn, type TW3CTextAnnotation, notesIn, toW3CAnnotations } from "../derivations/annotations.js";
+import { annotationKindKey, heldAnnotations, taggedConcept, type TNotesIn, type TW3CTextAnnotation, notesIn, toW3CAnnotations } from "../derivations/annotations.js";
 import { locateQuoteOffsets, type TTextRange } from "@haibun/core/lib/domains/quote-anchor.js";
 import { recordRef } from "./shu-ref.js";
 import "./shu-scrollbar.js";
@@ -59,7 +58,7 @@ import { revealInDocument } from "./reveal.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { BODY_READING_STYLE } from "../derivations/markdown.js";
 import { renderContentHtml, refSanitizeOptions } from "../derivations/markdown-render.js";
-import { classIriOf, getConcernCatalog, getIdField, getPropertyOrder, getRels, getTitledBy, hasCatalog, refContext } from "../controllers/catalog-controller.js";
+import { classIriOf, getIdField, getPropertyOrder, getRels, getTitledBy, hasCatalog, refContext } from "../controllers/catalog-controller.js";
 import { extractFieldEntries, titleFields } from "../controllers/record-controller.js";
 import { instanceLabel } from "../derivations/record-fields.js";
 import type { TWritten } from "../pipelines/call-step.js";
@@ -71,7 +70,12 @@ import { StepCallController } from "../controllers/step-call-controller.js";
 import { findStep, StepsChangedController } from "../controllers/registry-controller.js";
 import { pageMay } from "../controllers/authority-controller.js";
 import { refreshAnnotations } from "../controllers/entity-controller.js";
-import { filledCall } from "../derivations/record-steps.js";
+import { filledCall, openInputsOf } from "../derivations/record-steps.js";
+import { callsAmongLinksOf } from "../derivations/card-model.js";
+import { CLAIM_RECALL_REL } from "../domains/claims.js";
+import "./shu-step-caller.js";
+import { ARIA_PARTS } from "../../domains/aria.js";
+import { controlState } from "./accessible-attributes.js";
 import "./shu-refusal.js";
 
 /** How long a quoted passage stays marked after the view reveals it, and the name of that delay. */
@@ -255,7 +259,9 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 	@state() private accessor drafting = false;
 	/** The rel of the record's call on a passage whose one input the open draft fills, or undefined while it is a note. */
 	@state() private accessor draftCall: string | undefined = undefined;
-	/** The record the view's host shows, whose links offer the calls on a passage and the recall of a tagging. */
+	/** The tagging whose recall's form is open, by its id, or undefined while none is. */
+	@state() private accessor recalling: string | undefined = undefined;
+	/** The record the view's host shows, whose links offer the calls on a passage. */
 	readonly #record = consumeRecord(this);
 	/** A call the view makes through a link of the record: under way, which disables its controls, returned, or refused, which the view
 	 *  shows until the next call. */
@@ -881,7 +887,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 	async #follow(link: TCallLink, value: string, selected?: string): Promise<void> {
 		const step = findStep(link.method);
 		if (step === undefined || this.#call.calling) return;
-		await this.#call.call(link.method, filledCall(step, link, value, new Date(), `<shu-annotated-body> calls ${link.method}, which`, selected));
+		await this.#call.call(link.method, filledCall(step, link, value, `<shu-annotated-body> calls ${link.method}, which`, selected));
 		if (this.#call.returned !== undefined) await refreshAnnotations(this.sourceLabel, this.sourceId);
 	}
 
@@ -891,13 +897,14 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 		return concept === undefined ? this.renderRecord(annotation) : this.#tagChip(annotation, concept);
 	}
 
-	/** A tagging's chip: its concept, which opens the Concept, and the recall the record offers for its type's records, which recalls the
-	 *  tagging whoever tagged the passage, as the recall removes the caller's own and states when another reader's stopped holding. */
+	/** A tagging's chip: its concept, which opens the Concept, and the control that opens the recall the tagging's read offers. The recall
+	 *  takes the reason a reader states in its form: it removes the reader's own tagging, and states when another reader's stopped holding
+	 *  with the correction that states why. The form shows the refusal of a recall refused. A tagging whose read doesn't offer a recall
+	 *  shows its concept alone. */
 	#tagChip(tagging: TAnnotationView, concept: string): TemplateResult {
-		const rel = recallRelOf(this.#talliesOfSource(), tagging.type);
-		const links = this.#record.value?.links;
-		const link = rel === undefined || links === undefined ? undefined : links[rel];
+		const link = callsAmongLinksOf(tagging.record)[CLAIM_RECALL_REL];
 		const recall = link === undefined ? undefined : controlOf(link);
+		const open = recall !== undefined && this.recalling === tagging.id;
 		return html`<div class="annotation-tag" data-concern=${SHU_CONCERNS["annotation-tag"]}>
 			${recordRef({ persistedAs: CONCEPT_LABEL, id: concept }, concept)}
 			${
@@ -906,20 +913,36 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 					: html`<button
 						type="button" data-concern=${SHU_CONCERNS["annotation-tag-recall"]}
 						title=${pageMay(recall.capability) ? recall.summary : `requires ${recall.capability}`}
-						?disabled=${this.#call.calling}
+						${controlState(ARIA_PARTS.expanded, open)}
 						@click=${(e: Event) => {
 							e.stopPropagation();
-							void this.#follow(recall.link, tagging.id);
+							this.recalling = open ? undefined : tagging.id;
 						}}
 					>${pageMay(recall.capability) ? "✕" : "🔒"}</button>`
 			}
-		</div>`;
+		</div>
+		${recall !== undefined && open ? this.#recallForm(recall) : nothing}`;
 	}
 
-	/** The tallies the type of the record whose body the view shows declares, or an empty list where the page doesn't hold the type's concern. */
-	#talliesOfSource(): readonly TIncomingTally[] {
-		const concern = hasCatalog() ? getConcernCatalog().persisted[this.sourceLabel] : undefined;
-		return concern === undefined ? [] : concern.incomingTallies;
+	/** The form of the recall `recall` names, whose one open input, the reason, a reader states in place. A recall that returns closes
+	 *  the form and reads the record's annotations again, so a tagging that stopped holding isn't shown. */
+	#recallForm({ link, summary }: TOfferedControl): TemplateResult {
+		const step = findStep(link.method);
+		const inline = step !== undefined && openInputsOf(step, link).length === 1;
+		return html`<shu-step-caller
+			step=${link.method}
+			params=${JSON.stringify(link.params === undefined ? {} : link.params)}
+			?inline=${inline}
+			verb=${summary}
+			.fills=${link.waypointFills}
+			@step-success=${() => {
+				this.recalling = undefined;
+				void refreshAnnotations(this.sourceLabel, this.sourceId);
+			}}
+			@step-cancel=${() => {
+				this.recalling = undefined;
+			}}
+		></shu-step-caller>`;
 	}
 
 	/** Why the view's last call through a link of the record was refused, shown until the next call. */

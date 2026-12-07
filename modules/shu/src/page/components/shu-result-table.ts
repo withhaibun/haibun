@@ -40,8 +40,8 @@ import { persistedTypeOf, referenceOf } from "../derivations/record-fields.js";
 import { selectedAfter } from "../derivations/row-selection.js";
 import { decorative, tablePart } from "./accessible-attributes.js";
 import { TABLE_ROLE } from "../../domains/aria.js";
-import { stalenessBadgeTpl } from "./state-badge.js";
-import { stalenessOfRow } from "../derivations/state-badge.js";
+import { correctionBadgeTpl, stalenessBadgeTpl } from "./state-badge.js";
+import { correctionOfRow, stalenessOfRow } from "../derivations/state-badge.js";
 
 // U-DECISION: a column's floor is stated in the type scale's tokens rather than in `ch`. A `ch` resolves against the font of the grid
 // that uses it, and the header and the rows set their fonts apart, so a floor in `ch` gave their columns different widths once the
@@ -326,18 +326,21 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 				if (level !== undefined) return html`<span class="td" ${tablePart(TABLE_ROLE.cell)} data-concern=${concern}>${level}</span>`;
 				const value = this.#cellValue(v[p], vlabel ?? this.persistedAs, p);
 				const cellClass = this.#instantColumns.has(p) ? "td instant" : "td";
-				return html`<span class=${cellClass} ${tablePart(TABLE_ROLE.cell)} title=${value.text} data-concern=${concern}>${value.content}${j === 0 ? this.#staleTpl(v) : nothing}</span>`;
+				return html`<span class=${cellClass} ${tablePart(TABLE_ROLE.cell)} title=${value.text} data-concern=${concern}>${value.content}${j === 0 ? this.#readStatesTpl(v) : nothing}</span>`;
 			})}
 			${rowSteps}
 		</div>`;
 	};
 
-	/** The staleness badge of the row `row`'s record, in its first cell, where the row's read states its staleness. */
-	#staleTpl(row: VertexRow): TemplateResult | typeof nothing {
-		const stale = stalenessOfRow(row);
+	/** The badges of the row `row`'s record, in its first cell: its staleness and its held correction, each where the row's read states it. */
+	#readStatesTpl(row: VertexRow): TemplateResult | typeof nothing {
 		const id = idOf(row);
 		const label = persistedTypeOf(row);
-		return stale === undefined || label === undefined ? nothing : stalenessBadgeTpl(stale, { persistedAs: label, id }, pageConcern("record-staleness", id));
+		if (label === undefined) return nothing;
+		const record = { persistedAs: label, id };
+		const stale = stalenessOfRow(row);
+		const corrected = correctionOfRow(row);
+		return html`${stale === undefined ? nothing : stalenessBadgeTpl(stale, record, pageConcern("record-staleness", id))}${corrected === undefined ? nothing : correctionBadgeTpl(corrected, record, pageConcern("record-correction", id))}`;
 	}
 
 	#cellValue(value: unknown, label: string, field: string): { text: string; content: TemplateResult | string } {

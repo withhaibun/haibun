@@ -1,6 +1,6 @@
 /**
  * The EARL assertions a read under `assuming {set}, {statements}` returns: the stored assertions composed with an assertion set's
- * members (Slice 5 part 2). Each member reads as an Assertion that owns its TestResult, whose id is the set's CURIE and the member's
+ * members. Each member reads as an Assertion that owns its TestResult, whose id is the set's CURIE and the member's
  * index, made by the set's maker with the set's `testMode`, at the set's level and time, and part of the set through `assumedIn`. A set
  * `inAdditionTo` adds its members to the stored assertions. A set `inPlaceOf` also leaves out each stored assertion whose subject and
  * test case a member names, with the result it owns, so the member alone states that test of that subject.

@@ -22,7 +22,7 @@ export const NAMESPACE = {
 	dcterms: "http://purl.org/dc/terms/",
 	prov: "http://www.w3.org/ns/prov#",
 	http: "http://www.w3.org/2011/http#",
-	did: "https://www.w3.org/ns/did#",
+	didv: "https://www.w3.org/ns/did#",
 	sosa: "http://www.w3.org/ns/sosa/",
 	schema: "https://schema.org/",
 	oa: "http://www.w3.org/ns/oa#",
@@ -104,6 +104,9 @@ export const WAYPOINT_NAMESPACE = "urn:haibun:waypoint:";
 /** The namespace of a claim as an EARL test case, by its type and the digest of the values of its claim key, which every record that
  *  states the same claim names alike. */
 export const CLAIM_NAMESPACE = "urn:haibun:claim:";
+/** The namespace of a record's quorum as an EARL test case, by the record's typed CURIE, against which each principal that requests or
+ *  grants the record attests. */
+export const QUORUM_NAMESPACE = "urn:haibun:quorum:";
 /** The terms of a proof's N3 export that EARL doesn't name: a part's binding, the node whose variable or arguments it binds, and an
  *  argument's name. */
 export const PROOF_TERMS = { binding: `${PROOF_NAMESPACE}binding`, node: `${PROOF_NAMESPACE}node`, argument: `${PROOF_NAMESPACE}argument` } as const;
@@ -127,6 +130,10 @@ export const XSD_DATE = "xsd:date" as const;
 export const XSD_DATE_TIME = "xsd:dateTime" as const;
 export const PROV_ACTIVITY = "prov:Activity" as const;
 export const PROV_AGENT = "prov:Agent" as const;
+/** An agent that is a person, which PROV names among its kinds of agent. */
+export const PROV_PERSON = "prov:Person" as const;
+/** An agent that is running software, which PROV names among its kinds of agent. */
+export const PROV_SOFTWARE_AGENT = "prov:SoftwareAgent" as const;
 export const PROV_ENTITY = "prov:Entity" as const;
 /** A named set of provenance descriptions, which an assertion set of a hypothesis is. */
 export const PROV_BUNDLE = "prov:Bundle" as const;
@@ -261,16 +268,18 @@ export const PROV_WAS_INFORMED_BY = "prov:wasInformedBy" as const;
 export const PROV_WAS_STARTED_BY = "prov:wasStartedBy" as const;
 
 /** The caveats a ZCAP-LD capability states (review C2): ZCAP-LD names the `caveat` property and leaves its types to each system, so
- *  haibun names its three and the terms each states: the hosts or origins a bind or a connection names, the range of its ports, and
- *  the executables a process start runs. */
+ *  haibun names its four and the terms each states: the hosts or origins a bind or a connection names, the range of its ports, the
+ *  executables a process start runs, and the kind of agent that holds the capability, as PROV names it. */
 export const CAVEAT_TERMS = {
 	HostCaveat: "hbn:HostCaveat",
 	PortRangeCaveat: "hbn:PortRangeCaveat",
 	ExecutableCaveat: "hbn:ExecutableCaveat",
+	HolderCaveat: "hbn:HolderCaveat",
 	host: "hbn:caveatHost",
 	from: "hbn:caveatPortFrom",
 	to: "hbn:caveatPortTo",
 	executable: "hbn:caveatExecutable",
+	holder: "hbn:caveatHolder",
 } as const;
 
 /**
@@ -418,9 +427,9 @@ export const XSD_MAX_INCLUSIVE = "xsd:maxInclusive" as const;
 export const XSD_MIN_EXCLUSIVE = "xsd:minExclusive" as const;
 export const XSD_MIN_INCLUSIVE = "xsd:minInclusive" as const;
 export const XSD_PATTERN = "xsd:pattern" as const;
-export const DID_SERVICE = "did:service" as const;
-export const DID_DID_DOCUMENT = "did:DIDDocument" as const;
-export const DID_VERIFICATION_METHOD = "did:verificationMethod" as const;
+export const DID_SERVICE = "didv:service" as const;
+export const DID_DID_DOCUMENT = "didv:DIDDocument" as const;
+export const DID_VERIFICATION_METHOD = "didv:verificationMethod" as const;
 
 // X-DECISION: UNTP is pinned at 0.7.0, the version published when this was written: its tag v0.7.0 (2026-05-04) is the latest release
 // of https://opensource.unicc.org/un/unece/uncefact/spec-untp, and its context document is served at the IRI UNTP_CONTEXT states.

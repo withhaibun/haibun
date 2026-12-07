@@ -12,7 +12,7 @@ import type { TServing } from "../pipelines/server-settings.js";
 import { PRODUCTION } from "@haibun/core/lib/domains/dev-mode.js";
 import { whyNotSignedInOnly } from "./auth.js";
 import { basicAuthUsers } from "@haibun/core/lib/domains/basic-auth.js";
-import { eventHubOfTest, freePort } from "@haibun/core/lib/test/lib.js";
+import { eventHubOfTest, freePort, callOfTest } from "@haibun/core/lib/test/lib.js";
 import { recordOf } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { storeDeclaring, TEST_LEVELS } from "@haibun/core/lib/test/declared-types.js";
 import { ActionSchema, readAction } from "@haibun/core/lib/domains/actions.js";
@@ -197,7 +197,7 @@ describe("ServerHono", () => {
 			});
 			await runAuthorizedWith(["*"], () =>
 				runReadingAt(undefined, () =>
-					runInCall({ ...inCall(), principal: "did:example:instance", step: undefined }, () =>
+					runInCall({ ...callOfTest(), principal: "did:example:instance", step: undefined }, () =>
 						runInCall(inStep(inCall(), { seqPath: "0.1.0.3", reportsAt: undefined }), () => server.listen("test", port, LOOPBACK_INTERFACE)),
 					),
 				),

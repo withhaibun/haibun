@@ -11,7 +11,7 @@
 					},
 					"protocol": {
 						"type": "number",
-						"const": 22
+						"const": 23
 					},
 					"id": {
 						"type": "string"
@@ -97,7 +97,7 @@
 					},
 					"protocol": {
 						"type": "number",
-						"const": 22
+						"const": 23
 					},
 					"id": {
 						"type": "string"
@@ -187,7 +187,7 @@
 		"properties": {
 			"protocol": {
 				"type": "number",
-				"const": 22
+				"const": 23
 			},
 			"hostId": {
 				"type": "number"
@@ -881,6 +881,51 @@
 									"cause",
 									"claim",
 									"correction"
+								],
+								"additionalProperties": false
+							},
+							{
+								"type": "object",
+								"properties": {
+									"cause": {
+										"type": "string",
+										"const": "quorum"
+									},
+									"record": {
+										"type": "object",
+										"properties": {
+											"persistedAs": {
+												"type": "string",
+												"description": "The type the individual is persisted as."
+											},
+											"id": {
+												"type": "string",
+												"description": "The individual's id within that type."
+											}
+										},
+										"required": [
+											"persistedAs",
+											"id"
+										]
+									},
+									"required": {
+										"type": "integer",
+										"minimum": 1,
+										"maximum": 9007199254740991
+									},
+									"attested": {
+										"type": "array",
+										"items": {
+											"type": "string",
+											"minLength": 1
+										}
+									}
+								},
+								"required": [
+									"cause",
+									"record",
+									"required",
+									"attested"
 								],
 								"additionalProperties": false
 							}
@@ -3154,6 +3199,9 @@
 											"type": "string"
 										}
 									},
+									"open": {
+										"type": "boolean"
+									},
 									"rolePriority": {
 										"type": "number"
 									},
@@ -3178,7 +3226,8 @@
 								"required": [
 									"term",
 									"rel",
-									"targets"
+									"targets",
+									"open"
 								]
 							}
 						},
@@ -4330,6 +4379,51 @@
 															"cause",
 															"claim",
 															"correction"
+														],
+														"additionalProperties": false
+													},
+													{
+														"type": "object",
+														"properties": {
+															"cause": {
+																"type": "string",
+																"const": "quorum"
+															},
+															"record": {
+																"type": "object",
+																"properties": {
+																	"persistedAs": {
+																		"type": "string",
+																		"description": "The type the individual is persisted as."
+																	},
+																	"id": {
+																		"type": "string",
+																		"description": "The individual's id within that type."
+																	}
+																},
+																"required": [
+																	"persistedAs",
+																	"id"
+																]
+															},
+															"required": {
+																"type": "integer",
+																"minimum": 1,
+																"maximum": 9007199254740991
+															},
+															"attested": {
+																"type": "array",
+																"items": {
+																	"type": "string",
+																	"minLength": 1
+																}
+															}
+														},
+														"required": [
+															"cause",
+															"record",
+															"required",
+															"attested"
 														],
 														"additionalProperties": false
 													}

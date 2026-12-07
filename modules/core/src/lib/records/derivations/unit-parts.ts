@@ -246,7 +246,9 @@ function partsOf(
 		if (declared?.composed === true && value !== null) throw composedEdgeRefusal(label, key);
 		const records = targets.filter(isObject);
 		if (declared !== undefined && targets.length === 0 && declaration?.lists.has(key) !== true) continue;
-		if (declared !== undefined && declaration?.fields?.has(key) === true && value !== null)
+		// X-DECISION: a literal under a declared field of an open-range edge (no single target type) is an IRI the field keeps as its value, a string or a list as the schema
+		// declares it, and isn't the id of a record. Only a closed edge resolves each literal to its range's record.
+		if (declared !== undefined && declared.ranges.length > 0 && declaration?.fields?.has(key) === true && value !== null)
 			for (const named of targets.filter((target) => !isObject(target))) addEdge(part, { rel: key, ...namedByField(label, key, declared, named), ...edgeWriteOf(declared) });
 		if (declared === undefined || records.length === 0) {
 			if (targets.some(isReference)) throw new Error(`${label} doesn't declare the edge ${key}. Declare it in the type's topology, or write an edge the type declares`);

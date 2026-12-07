@@ -4,15 +4,21 @@
  */
 import { describe, expect, it } from "vitest";
 import { DataFactory } from "n3";
-import { LOG, MATH, OWL, RDF, STRING } from "@haibun/core/lib/domains/vocabularies.js";
+import type { NamedNode } from "@rdfjs/types";
+import { REFUSAL_CAUSE, RefusalError, REMEDY } from "@haibun/core/lib/domains/refusal.js";
+import { LOG, MATH, NAMESPACE, OWL, RDF, STRING } from "@haibun/core/lib/domains/vocabularies.js";
+import { TERM_KIND, type TTermDefinition } from "@haibun/core/lib/records/derivations/term-definitions.js";
 import { parseClassExpression } from "@haibun/core/lib/records/derivations/class-expression.js";
 import { patternText } from "./n3.js";
 import { expressionRules, frozenMembers } from "./class-expression.js";
 
+/** The definition of `outcome`, whose values are EARL's terms. */
+const OUTCOME: TTermDefinition = { iri: "urn:p:outcome", kind: TERM_KIND.vocabulary, scope: { terms: new Map(), prefixes: new Map(), vocab: NAMESPACE.earl } };
 const IRIS = {
 	classIri: (name: string) => DataFactory.namedNode(`urn:c:${name}`),
 	propertyIri: (name: string) => DataFactory.namedNode(`urn:p:${name}`),
 	individualIri: (address: string) => DataFactory.namedNode(`urn:i:${address}`),
+	vocabularyOf: (property: NamedNode) => (property.value === "urn:p:outcome" ? OUTCOME : undefined),
 };
 const IMPLIES = `<${LOG.implies}>`;
 const TYPE = `<${RDF.type}>`;
@@ -60,5 +66,27 @@ describe("an expression's member", () => {
 		expect(frozenMembers(parseClassExpression("count some xsd:integer[> 3]"), DataFactory.namedNode("urn:m"), "urn:q#", IRIS).map((facts) => facts.map(patternText))).toEqual([
 			["<urn:m> <urn:p:count> <urn:q#v1> ."],
 		]);
+	});
+});
+
+describe("a restriction over a property whose values are a vocabulary's terms", () => {
+	it("states a value as the term's IRI, as a record states it, in the rules and in a member that stands for any member", () => {
+		expect(rulesOf('outcome value "passed"')).toContain(`?x <urn:p:outcome> <${NAMESPACE.earl}passed> .`);
+		expect(rulesOf('subject value "passed"'), "a value of a text property is a literal").toContain('?x <urn:p:subject> "passed" .');
+		const frozen = frozenMembers(parseClassExpression('outcome value "passed"'), DataFactory.namedNode("urn:i:a"), "urn:q#", IRIS);
+		expect(frozen.flat().map(patternText)).toEqual([`<urn:i:a> <urn:p:outcome> <${NAMESPACE.earl}passed> .`]);
+	});
+
+	it("refuses a value that doesn't name a term, and a datatype's facets, each with the edit that remedies it", () => {
+		const refusalOf = (text: string): unknown => {
+			try {
+				return rulesOf(text);
+			} catch (refused) {
+				return refused instanceof RefusalError ? { refused: refused.refused, remedy: refused.remedy } : refused;
+			}
+		};
+		const remedy = { do: REMEDY.edit, field: "outcome" };
+		expect(refusalOf('outcome value "not a term"')).toMatchObject({ refused: { cause: REFUSAL_CAUSE.invalid, field: "outcome" }, remedy });
+		expect(refusalOf('outcome some xsd:string[pattern "pass"]')).toMatchObject({ refused: { cause: REFUSAL_CAUSE.invalid, field: "outcome" }, remedy });
 	});
 });

@@ -9,7 +9,7 @@ import type { TRpcMethod } from "@haibun/core/lib/transport/ports.js";
 import type { TRestsOn } from "@haibun/core/lib/domains/authority-types.js";
 import type { TRouteTypes } from "./domains/web-server.js";
 import type { Access } from "@haibun/core/lib/domains/resources.js";
-import type { TCaveat } from "@haibun/core/lib/domains/caveats.js";
+import type { TOpeningCaveat } from "@haibun/core/lib/domains/caveats.js";
 
 export type { Context, MiddlewareHandler, Hono };
 
@@ -97,7 +97,7 @@ export type TRequestAuthority = {
 	refused?: string;
 	audience?: string;
 	/** The caveats of the capability the proof rests on, which narrow what a step of the request opens (review C2). */
-	caveats?: TCaveat[];
+	caveats?: TOpeningCaveat[];
 };
 
 /**

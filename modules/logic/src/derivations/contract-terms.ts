@@ -25,7 +25,8 @@ import {
 import type { TNamedRecord } from "../pipelines/reads.js";
 import { persistedDomainOf } from "@haibun/core/lib/domains/domains.js";
 import type { TFact } from "../domains/logic.js";
-import { dateTimeOf, listItems, pattern, quadsOf, quadsText, ruleText, termOf, type TN3List, type TN3Part, type TN3Pattern, type TRecordTerms } from "./n3.js";
+import { ABSOLUTE_IRI } from "@haibun/core/lib/records/derivations/term-definitions.js";
+import { listItems, literalOf, pattern, quadsOf, quadsText, ruleText, type TN3List, type TN3Part, type TN3Pattern, type TRecordTerms } from "./n3.js";
 
 const { namedNode } = DataFactory;
 
@@ -57,13 +58,28 @@ function statedName(value: unknown): TRecordName | undefined {
 /** Returns the record a value of a call names: a node that states it, or a reference. */
 const namedBy = (value: unknown): TRecordName | undefined => referenceOf(value) ?? statedName(value);
 
-/** Returns a value of a call as a term: a record by its IRI, a list by its items, a time as an xsd:dateTime, else the value's term. */
+/** Returns a value of a call as a term: a record by its IRI, a list by its items, and every other value as a literal, whatever its
+ *  form, since a parameter's or a product's value that isn't a record is text, a number, a boolean or a time. */
 function callTermOf(value: unknown, individualOf: TIndividualOf): TCallTerm {
 	const named = namedBy(value);
 	if (named !== undefined) return individualOf(named);
 	if (Array.isArray(value)) return { list: value.map((item) => callTermOf(item, individualOf)) };
-	if (value instanceof Date) return dateTimeOf(value.toISOString());
-	return termOf(value);
+	return literalOf(value);
+}
+
+/** Returns the principal a call states. Throws where the call doesn't state one. */
+function principalOf(call: TContractCall): string {
+	if (call.principal === undefined) throw new Error("a contract's statement names the principal, and actuality acting as itself doesn't state one");
+	return call.principal;
+}
+
+/** Returns a value of a call that is an IRI by declaration as a named node, so a rule compares it with a field whose values are
+ *  IRIs, such as a grant's controller. A principal is the IRI of the party a call acts as: the DID of the key the caller proved, or
+ *  `ACTUALITY_PRINCIPAL`. A parameter the step declares in the link domain holds an IRI. Throws where the value isn't an absolute IRI. */
+function iriTerm(value: unknown, what: string): NamedNode {
+	if (typeof value !== "string" || !ABSOLUTE_IRI.test(value))
+		throw new Error(`a call's ${what} ${JSON.stringify(value)} isn't an absolute IRI, so its check doesn't have a term for it. State it by its IRI.`);
+	return namedNode(value);
 }
 
 /** Returns the value of a derived argument from the derivation and the call's values of its arguments. In a dispatch check it is the
@@ -82,10 +98,7 @@ function argumentValueOf(call: TContractCall, argument: TContractArgument, deriv
 		if (call.products === undefined) throw new Error("a contract's statement names the products, which a call holds once its action returned them; state it in `states`");
 		return call.products;
 	}
-	if ("principal" in argument) {
-		if (call.principal === undefined) throw new Error("a contract's statement names the principal, and actuality acting as itself doesn't state one");
-		return call.principal;
-	}
+	if ("principal" in argument) return principalOf(call);
 	if (!("derived" in argument)) throw new Error(`a derivation reads the field ${argument.persistedAs}.${argument.key}, and a derivation reads a call's values`);
 	const values = argument.derived.args.map((inner) => argumentValueOf(call, inner, derive));
 	const text = values.filter((value) => typeof value === "string");
@@ -93,14 +106,19 @@ function argumentValueOf(call: TContractCall, argument: TContractArgument, deriv
 	return derive(argument.derived, text);
 }
 
-/** Returns the term of a statement's argument in a call: the term of the call's value of it, or the field's IRI. */
-const argumentTermOf = (call: TContractCall, argument: TContractArgument, derive: TDerive, individualOf: TIndividualOf): TCallTerm =>
-	"key" in argument ? namedNode(`${FIELD_NAMESPACE}${argument.persistedAs}.${argument.key}`) : callTermOf(argumentValueOf(call, argument, derive), individualOf);
+/** Returns the term of a statement's argument in a call: the field's IRI, the IRI of the principal or of a link parameter, or the term of
+ *  the call's value of it. */
+function argumentTermOf(call: TContractCall, argument: TContractArgument, derive: TDerive, individualOf: TIndividualOf): TCallTerm {
+	if ("key" in argument) return namedNode(`${FIELD_NAMESPACE}${argument.persistedAs}.${argument.key}`);
+	const value = argumentValueOf(call, argument, derive);
+	if ("principal" in argument) return iriTerm(value, "principal");
+	return "parameter" in argument && call.links?.includes(argument.parameter) ? iriTerm(value, `parameter {${argument.parameter}}`) : callTermOf(value, individualOf);
+}
 
 /** Returns the triple a statement asserts in a call, each derived argument's value as `derive` returns it, and each record as
  *  `individualOf` names it. */
 export const statementTriple = (call: TContractCall, { relation, args }: TStatement, derive: TDerive, individualOf: TIndividualOf): TN3Pattern =>
-	pattern({ list: args.map((argument) => argumentTermOf(call, argument, derive, individualOf)) }, relationPredicate(relation), termOf(true));
+	pattern({ list: args.map((argument) => argumentTermOf(call, argument, derive, individualOf)) }, relationPredicate(relation), literalOf(true));
 /** Returns the triple a statement asserts in a dispatch check, each derived argument the reference to its record, and each record
  *  its IRI in `terms`. */
 export const callTriple = (call: TContractCall, statement: TStatement, terms: TRecordTerms): TN3Pattern =>

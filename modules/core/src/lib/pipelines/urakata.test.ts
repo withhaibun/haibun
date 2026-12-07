@@ -2,7 +2,7 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { UrakataRegistry, type TTickReporter } from "./urakata.js";
 import { RETAINED_TYPES, URAKATA_LABEL, type IUrakataTicker } from "../domains/urakata.js";
 import { ENDED_BY_FIELD } from "../actuality/domains/seq-path.js";
-import { getDefaultWorld as defaultWorld } from "../test/lib.js";
+import { getDefaultWorld as defaultWorld, callOfTest } from "../test/lib.js";
 import { accessBound, callerAt, inCall, runAuthorizedWith, runInCall } from "../domains/capability-context.js";
 import { SessionAuthority } from "./session-authority.js";
 import { AUTHORITY_KEY } from "../domains/session-authority.js";
@@ -16,6 +16,7 @@ import { urakataTaskDomainDefinition } from "../domains/urakata.js";
 import { actualityClock } from "../actuality/root.js";
 import { nextSeqPath } from "../actuality/pipelines/step-dispatch.js";
 import { resolveOrigin } from "../adapters/source-files.js";
+import { HOLDER_KIND } from "../domains/caveats.js";
 /** A world that declares the Urakata type, the type of the records a test ticker writes. */
 const getDefaultWorld = () => {
 	const world = defaultWorld();
@@ -128,7 +129,7 @@ describe("UrakataRegistry", () => {
 			tick: () => void (bounds.push(accessBound()), actors.push(inCall()?.principal)),
 		};
 		// Registers the ticker inside a step that holds every action. A feature line of actuality holds the same authority.
-		const u = await runAuthorizedWith([EVERY_ACTION], () => runInCall({ ...inCall(), principal: STARTER, step: undefined }, () => Promise.resolve(registry.register(ticker))));
+		const u = await runAuthorizedWith([EVERY_ACTION], () => runInCall({ ...callOfTest(), principal: STARTER, step: undefined }, () => Promise.resolve(registry.register(ticker))));
 		await until(() => expect(bounds.length).toBeGreaterThan(0));
 		await registry.stop(u.id);
 		expect(bounds[0], "the tick holds its ticker's needs and doesn't hold every action the starting step held").toEqual({ ceiling: Access.private, held: needs });
@@ -158,9 +159,9 @@ describe("UrakataRegistry", () => {
 		world.runtime.keys = { ...world.runtime.keys, [AUTHORITY_KEY]: authority };
 		const registry = new UrakataRegistry(world, reporting());
 		const ticker: IUrakataTicker = { id: "resting", targetCollection: TICKED, description: "test", intervalMs: 5, needs: [readAction(Access.private)], tick: () => undefined };
-		const restsOn = { capabilities: ["urn:cap:starter"], delegation: { label: "Capability", id: "urn:cap:starter" } };
+		const restsOn = { capabilities: ["urn:cap:starter"], delegation: { label: "Capability", id: "urn:cap:starter" }, holder: HOLDER_KIND.agent };
 		const u = await runAuthorizedWith([readAction(Access.private)], () =>
-			runInCall({ ...inCall(), principal: STARTER, restsOn: restsOn, step: undefined }, () => Promise.resolve(registry.register(ticker))),
+			runInCall({ ...callOfTest(), principal: STARTER, restsOn: restsOn, step: undefined }, () => Promise.resolve(registry.register(ticker))),
 		);
 		authority.revoked("urn:cap:starter");
 		await until(() => expect(registry.get(u.id).stoppedAt).toBeDefined());

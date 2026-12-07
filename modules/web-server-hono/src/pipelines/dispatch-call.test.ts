@@ -17,6 +17,7 @@ import { boundaryCaller, calledStep, dispatchCall, type TCaller } from "./dispat
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { PROVE_KEY } from "@haibun/core/lib/rpc-wire.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
+import { HOLDER_KIND } from "@haibun/core/lib/domains/caveats.js";
 
 const RELAY = "Relay:run";
 const GUARDED = "Relay:guarded";
@@ -50,7 +51,7 @@ const callerOf = (allowedAction: string[], held: string[], restsOn?: TRestsOn): 
 	return caller;
 };
 /** The chain a caller's proof rests on, whose delegation is `id`. */
-const chainOf = (id: string): TRestsOn => ({ capabilities: ["urn:cap:root", id], delegation: { label: "Capability", id } });
+const chainOf = (id: string): TRestsOn => ({ capabilities: ["urn:cap:root", id], delegation: { label: "Capability", id }, holder: HOLDER_KIND.agent });
 
 /** Calls `relay guarded` as an outside caller that presented `presented`, holds `held` and rests on `restsOn`, through the
  *  dispatch a transport uses, under an authority whose records hold `REVOKED` revoked. Returns the result and a read of a field

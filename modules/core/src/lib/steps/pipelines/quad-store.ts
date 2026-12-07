@@ -8,7 +8,7 @@
  * store with a query engine behind it reads the same records from an index, and actuality too large to hold in memory
  * reads its records through such a store.
  */
-import { actingFor, assumedWriteRefusal, attributedFor, attributedAgentOf, callAssuming, inCall } from "../../domains/capability-context.js";
+import { actingFor, assumedWriteRefusal, attributedFor, callAssuming, callAttribution, inCall } from "../../domains/capability-context.js";
 import { attributedWrite, reattributionRefusal, recallRefusal, recallRelsOf, unattributedRefusal, writerOf } from "../../records/derivations/recall.js";
 import { EARL_LABEL } from "../../domains/earl.js";
 import { refuseCorrectedClaims } from "../../records/pipelines/corrections.js";
@@ -149,7 +149,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		return this.derived && this.declarations?.().of(label)?.heldBy === HELD_BY.declarations ? this.derived : undefined;
 	}
 
-	/** Throws for a write of `label` `id` under `assuming`, since a hypothesis writes no record (Slice 5 decision 3). Every write of this
+	/** Throws for a write of `label` `id` under `assuming`, since a hypothesis writes no record. Every write of this
 	 *  store and of the backing stores it routes to passes it. */
 	private refuseAssumedWrite(label: string, id: string | undefined): void {
 		const assumed = callAssuming();
@@ -374,7 +374,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	private attributed(verb: TWriteVerb, node: TNode): TNode {
 		const { levels } = this;
 		if (levels === undefined) return node;
-		return attributedWrite(node, verb, this.partDeclaration(node["@type"]), writerOf(attributedFor(), levels.instancePrincipal), attributedAgentOf(inCall()));
+		return attributedWrite(node, verb, this.partDeclaration(node["@type"]), writerOf(attributedFor(), levels.instancePrincipal), callAttribution(inCall()));
 	}
 
 	/** Refuses an automatic write of a claim of `parts` that a person corrected (`refuseCorrectedClaims`). A store without levels holds a
@@ -384,7 +384,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		if (levels === undefined || this.declarations?.().of(EARL_LABEL.assertion) === undefined) return;
 		const writer = writerOf(attributedFor(), levels.instancePrincipal);
 		const levelOf = (part: TPart) => AccessLevelSchema.parse(this.writtenLevelOf(part));
-		await refuseCorrectedClaims(this, writer, attributedAgentOf(inCall()), parts, this.partDeclaration, levelOf);
+		await refuseCorrectedClaims(this, writer, callAttribution(inCall()), parts, this.partDeclaration, levelOf);
 	}
 
 	/** Refuses a write that changes who a held record of `parts` is attributed to, for a caller the recall's rule refuses, and a new record

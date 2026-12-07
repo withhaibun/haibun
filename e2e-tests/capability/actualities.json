@@ -72,16 +72,16 @@
 			"actuality": {
 				"text": "e2e-tests/capability, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/cli/waypoints, node_modules/@haibun/web-server-hono/waypoints",
 				"status": "passed",
-				"tookMs": 600,
+				"tookMs": 1600,
 				"digest": {
-					"sources": "6cf28f01a11979c96a2a66b316aa1f7c4c5a88b08d4f5782006660e55342221d"
+					"sources": "3aedf0103ea130ca56c0cc05d8883e322157bc16e388e39fa7675c76a0ded3d4"
 				}
 			},
 			"features": {
 				"/features/identity-and-capability.feature.ts": {
 					"text": "Identity and capability authorization",
 					"status": "passed",
-					"tookMs": 600,
+					"tookMs": 1400,
 					"digest": {
 						"source": "30a06a45ed9e236f9cf974645c3b048f7c66ea76"
 					},
@@ -91,7 +91,7 @@
 						"e2e-tests/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/cli/src": "f9f60012c3a3edc747174d8d8626969e25d4e2dcb163314fedc2321984e3f469",
 						"modules/cli/waypoints": "d19aad72a9395a60e30763d16e84f53ab8e5b9cba151303e567bbb5626e099d5",
-						"modules/core/src": "de5f51aead34b6fee0674df6161adc4db3b660e58171c8a59d1eae59869b80dc",
+						"modules/core/src": "5459d715df094c1b606286c550e0ea9ae616d7a3bc78d729929195182f26b5c6",
 						"modules/domain-storage/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
 						"modules/monitor-otel/src": "271df54361bd716c8f1d6176d5824ff70e9b94ac84910433c4adf0c6d3656a5b",
@@ -107,14 +107,14 @@
 						"modules/web-playwright/waypoints": "d77f54ce0dacbd5a55afe9a4cbbaec08f3172740201a848f0dcd600674892099",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
 						"modules/web-server-hono/waypoints": "201f72a3dd97e7d494d51f3f9d60bc447ef83372f7a461d7b265f81e2f06a6f4",
-						"VariablesStepper": "3f5f9755ccadd55c1b4ec1b4e1ef0467668f481fb0efbdcc2fc14efcfd7fa814",
-						"LogicStepper": "fed4603e021c45f774a52a4d5af4702b0f88cf5952fea991eec291433e17a5f3",
-						"Haibun": "70c64429a31622d7d270a900d5e0064e16d4a64521dec332ad30bcd52e204212",
-						"WebServerStepper": "4bbaa9b3a651ec7d12203c60dd139fc0ad3fec1452b8eb1c8f2358656e25124a",
-						"AuthorityStepper": "3f1428a83f2740684e3219cf7d1642c43dd7da61193ab5b787081eef65a9e248",
-						"FakeAuthorityStepper": "54c9f26c1417b8cccc3c77943ef89d6bdf64a0bd6bdcdb94aaf38b7b50a7eab6",
-						"TestServer": "d04a9b9677e94f51aa3efe583fef781a86d0e606138b949ec37bd929cd096ee1",
-						"McpStepper": "4f836d8d52cfe9037f52db4b6c4ded9c9cd9cb86e8d7173a4f306afdd59f0c8c"
+						"VariablesStepper": "c32e67f4611349af97a046a6cd2ce69fc01e8c9686974ed5f917fd3a4edc2c5a",
+						"LogicStepper": "2323f21bcd0b6f86f05de26f3b67c6a26ef0d6fe6aac18f68920ae6ac5c7aafb",
+						"Haibun": "3dd11423238f6ec830ef0e01ddc92a1103bcd76769efb7a8cd7cf831d9d38fe5",
+						"WebServerStepper": "ceee57dd92403983a1be13818400afb07a21e5eca3a450113e107f9facdd4100",
+						"AuthorityStepper": "de4543bb7e5fb1727c7e05534f9acca8f6f2ad0ad45e2252746e282317cbd02e",
+						"FakeAuthorityStepper": "3f3f69f590cf26ab57030436ffb9bcf4c846ef499a6360996c90875c00054b70",
+						"TestServer": "a605eb9b651c27cbbeea338ae56a925bdda1388d41d1f38883b2424f02693383",
+						"McpStepper": "e991fd49d658a3b2531d28d30f9d47d010cba3c8695086661e0e87f3d0b86733"
 					},
 					"used": {
 						"FeatureWaypoints": "",
@@ -123,12 +123,12 @@
 					"generated": [
 						"*",
 						"Body",
-						"Body:body-1796608325866-1.0.-1.10-default-application-json",
-						"Body:body-1796608325866-1.0.-1.10-result-text-plain",
-						"Body:body-1796608325866-1.0.-1.11-default-application-json",
-						"Body:body-1796608325866-1.0.-1.5-default-application-json",
-						"Body:body-1796608325866-1.0.-1.5-result-text-plain",
-						"Body:body-1796608325866-1.0.-1.7-default-application-json",
+						"Body:body-1796666876228-1.0.-1.10-default-application-json",
+						"Body:body-1796666876228-1.0.-1.10-result-text-plain",
+						"Body:body-1796666876228-1.0.-1.11-default-application-json",
+						"Body:body-1796666876228-1.0.-1.5-default-application-json",
+						"Body:body-1796666876228-1.0.-1.5-result-text-plain",
+						"Body:body-1796666876228-1.0.-1.7-default-application-json",
 						"FeatureWaypoints",
 						"FeatureWaypoints:/features/identity-and-capability.feature.ts"
 					],

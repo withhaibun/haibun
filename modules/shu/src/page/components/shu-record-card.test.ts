@@ -17,12 +17,13 @@ import { authorityPort } from "../authority/controllers/page-authority-controlle
 import { catalogOf, declareRegistry } from "../../test/catalog-fixture.js";
 import { installAuthority, installConduit } from "../root.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
-import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM, WaypointCallSchema } from "@haibun/core/lib/steps/domains/waypoint-call.js";
+import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 import { cardCountKey, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { BADGE_MARK, BADGE_STATE } from "@haibun/core/lib/domains/state-badge.js";
 import { STALENESS_UNREAD } from "@haibun/core/lib/records/domains/individual-with-edges.js";
-import { stalenessBadge } from "../derivations/state-badge.js";
+import { correctionBadge, stalenessBadge } from "../derivations/state-badge.js";
+import { EARL_MODE, EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
 
 const NOTE = "Note";
 const REACT = "Reactions-reactToNote";
@@ -30,7 +31,7 @@ const UNDO = "Reactions-undoReaction";
 const ACTION = { react: "Reactions:react", undo: "Reactions:undo", ensure: "WayfareStepper:ensure" };
 /** The outcomes of the waypoints a Note's tags call: a tag, whose concept its group's value fills, and the recall of the caller's tagging. */
 const TAG = "tag {label} {id} as {concept}";
-const RECALL = "recall tagging {id} at {at}";
+const UNTAG = "untag {id}";
 /** A waypoint's call, as a link states it under the ensure step's outcome. */
 const outcome = (waypoint: string, params: Record<string, string>) => ({ [WAYPOINT_OUTCOME_PARAM]: { waypoint, params } });
 
@@ -42,11 +43,12 @@ const modelOf = (mine: string | undefined): TCardModel => ({
 	threadParents: [],
 	threadParentsTruncated: false,
 	stale: { invalidation: null },
+	corrected: { correction: null },
 	links: {
 		react: { method: REACT, params: { note: { id: "n1" } } },
 		undo: { method: UNDO, params: {} },
 		tag: { method: WAYPOINT_ENSURE_METHOD, params: outcome(TAG, { label: NOTE, id: "n1" }), waypointFills: { input: "concept" } },
-		recallTag: { method: WAYPOINT_ENSURE_METHOD, params: outcome(RECALL, {}), waypointFills: { input: "id", pressedAt: "at" } },
+		untag: { method: WAYPOINT_ENSURE_METHOD, params: outcome(UNTAG, {}), waypointFills: { input: "id" } },
 	},
 	counts: [
 		{
@@ -75,7 +77,7 @@ const modelOf = (mine: string | undefined): TCardModel => ({
 				{ key: "later", count: 1 },
 			],
 			actLink: "tag",
-			undoLink: "recallTag",
+			undoLink: "untag",
 		},
 	],
 });
@@ -223,18 +225,15 @@ describe("a selected card's counts", () => {
 		expect(followed).toEqual([{ method: UNDO, params: { reaction: "like-7" } }]);
 	});
 
-	it("tags the record with a group's concept through the waypoint's call, and recalls the caller's tagging at the time of the press", async () => {
+	it("tags the record with a group's concept through the waypoint's call, and removes the caller's tagging through the undo's", async () => {
 		const card = await mount(modelOf(undefined), true);
 		counted(card, SHU_TARGETS["card-count"](cardCountKey("tags", "later")))?.click();
 		await settled(card);
-		const pressed = new Date().toISOString();
 		counted(card, SHU_TARGETS["card-count"](cardCountKey("tags", "urgent")))?.click();
 		await settled(card);
-		const [tagged, recalled] = followed;
+		const [tagged, removed] = followed;
 		expect(tagged).toEqual({ method: WAYPOINT_ENSURE_METHOD, params: outcome(TAG, { label: NOTE, id: "n1", concept: "later" }) });
-		expect(recalled?.params).toEqual(outcome(RECALL, { id: "tagging-3", at: expect.any(String) }));
-		const { at } = WaypointCallSchema.parse(recalled?.params[WAYPOINT_OUTCOME_PARAM]).params;
-		expect(String(at) >= pressed, "the recall states the time of its press").toBe(true);
+		expect(removed).toEqual({ method: WAYPOINT_ENSURE_METHOD, params: outcome(UNTAG, { id: "tagging-3" }) });
 	});
 
 	it("shows a count as text on a card that isn't selected, and locked where the page doesn't hold the step's action", async () => {
@@ -261,6 +260,28 @@ describe("a selected card's counts", () => {
 		expect(likes(await mount(atZero, false)), "a card that isn't selected").toBeUndefined();
 		document.body.replaceChildren();
 		expect(likes(await mount(atZero, true))?.textContent?.trim()).toBe("♥ 0");
+	});
+
+	it("shows the refuted badge of a record whose claim a person corrected, and none where no correction holds or its read didn't read one", async () => {
+		const correction = {
+			assertion: "a-1",
+			assertedBy: "did:key:reader",
+			mode: EARL_MODE.manual,
+			outcome: EARL_OUTCOME.failed,
+			info: "it names another note",
+			generatedAtTime: "2026-12-07T00:00:00.000Z",
+			accessLevel: Access.private,
+		};
+		const corrected = await mount({ ...modelOf(undefined), corrected: { correction } }, false);
+		const badge = corrected.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["record-correction"]("n1")));
+		expect(badge?.textContent).toContain(BADGE_STATE.refuted);
+		expect(badge?.getAttribute("aria-label")).toBe(`${BADGE_STATE.refuted}: ${correctionBadge({ correction })?.sentence}`);
+		document.body.replaceChildren();
+		const standing = await mount(modelOf(undefined), false);
+		expect(standing.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["record-correction"]("n1")))).toBeNull();
+		document.body.replaceChildren();
+		const held = await mount({ ...modelOf(undefined), corrected: { unread: STALENESS_UNREAD.heldCopy } }, false);
+		expect(held.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["record-correction"]("n1")))).toBeNull();
 	});
 
 	it("shows the unknown badge of a record a page read from its held copy, with why its staleness is unknown, and no badge of a current one", async () => {

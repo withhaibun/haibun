@@ -23,6 +23,10 @@ import { savedDeclarationDomainDefinition } from "./saved-declaration.js";
 import { featureWaypointsDomainDefinition } from "../actuality/domains/feature-waypoints.js";
 import { urakataTaskDomainDefinition } from "./urakata.js";
 import { earlDomainDefinitions } from "./earl.js";
+import { ENDPOINT_LABEL } from "./record-labels.js";
+
+/** The types that core's types' edges reach and another module persists: the web server persists an endpoint, which a principal's service reaches. */
+export const RANGES_PERSISTED_BY_OTHER_MODULES: readonly string[] = [ENDPOINT_LABEL];
 
 /** Core's persisted record types, with the domains their lists hold beside them. */
 export const CORE_PERSISTED_DOMAINS: readonly TDomainDefinition[] = [

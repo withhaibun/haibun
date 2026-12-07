@@ -11,8 +11,8 @@ import { webOriginOf } from "@haibun/core/lib/domains/web-address.js";
 import { CARD_KEY, CardProjectionSchema, type TCardProjection } from "@haibun/core/lib/steps/domains/card-projection.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
 import { accessOf, type TRecordAccess } from "./access.js";
-import type { TStaleness } from "@haibun/core/lib/records/domains/individual-with-edges.js";
-import { stalenessOfRow } from "./state-badge.js";
+import type { TCorrectionRead, TStaleness } from "@haibun/core/lib/records/domains/individual-with-edges.js";
+import { correctionOfRow, stalenessOfRow } from "./state-badge.js";
 
 /** A record a slot names: its address, its title, and the origin of its web address where it has one. */
 export type TCardRef = { address: TIndividualAddress; text: string; origin?: string };
@@ -56,6 +56,8 @@ export type TCardModel = {
 	links: Record<string, TCallLink>;
 	/** The record's staleness, which the card shows as its badge, or undefined where the read of the record doesn't state it. */
 	stale: TStaleness | undefined;
+	/** The record's held correction, which the card shows as its refuted badge, or undefined where the read of the record doesn't state it. */
+	corrected: TCorrectionRead | undefined;
 };
 
 /** A count as a card and a thread state it: what it counts, then how many, so a reply count reads alike in both. */
@@ -212,5 +214,6 @@ export function cardModel(record: Readonly<Record<string, unknown>>, concern: TH
 		threadParentsTruncated: card.threadParentsTruncated === true,
 		links,
 		stale: stalenessOfRow(record),
+		corrected: correctionOfRow(record),
 	};
 }

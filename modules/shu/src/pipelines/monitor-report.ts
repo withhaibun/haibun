@@ -5,7 +5,8 @@
 import type { AStepper } from "@haibun/core/lib/astepper.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
-import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { LinkRelations, SCENE_LABEL, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import { SEQ_PATH_FIELD, actualityFeatureOf } from "@haibun/core/lib/seq-path.js";
 import { stepDefinitions } from "@haibun/core/lib/steps/pipelines/discover-steps.js";
 import { runRegistry } from "@haibun/core/lib/step-registry.js";
@@ -16,7 +17,8 @@ import { viewShown } from "@haibun/core/lib/actuality/derivations/step-records.j
 import { runOutsideStep, shownTo } from "@haibun/core/lib/domains/capability-context.js";
 import { SHU_TAG } from "../domains/elements.js";
 import type { THydration } from "../domains/hydration.js";
-import { hashOf, hashWithColumns } from "../page/derivations/address.js";
+import { hashOf, hashParams, hashWithColumns, SCENE_PARAM } from "../page/derivations/address.js";
+import type { THaibunEvent } from "@haibun/core/lib/domains/protocol.js";
 import { carriedActuality } from "../page/client-cache/pipelines/carried-actuality.js";
 import { buildReportHtml, inlineScriptsForView } from "../derivations/page-html.js";
 import { NOT_CLUSTERED, clusters, graphSource } from "./graph-source.js";
@@ -31,17 +33,68 @@ const LABEL_PARAM = "label";
  *  holds, where the reader opens an earlier feature. */
 export const MONITOR_OPENS_AT = hashWithColumns([SHU_TAG.MONITOR_COLUMN, SHU_TAG.CLIENT_CACHE_COLUMN]);
 
-/** Returns the hash the report opens at: the query of the type a graph query read, or undefined where actuality didn't run
- *  a graph query. */
-const reportOpensAt = (queriedLabel: string | undefined): string | undefined =>
-	queriedLabel === undefined ? undefined : hashOf(new URLSearchParams({ [LABEL_PARAM]: queriedLabel }));
+/** Returns the hash the report opens at: the query of the type a graph query read and the newest saved scene, or
+ *  undefined where actuality states neither. */
+const reportOpensAt = (queriedLabel: string | undefined, sceneId: string | undefined): string | undefined => {
+	const params = new URLSearchParams();
+	if (queriedLabel !== undefined) params.set(LABEL_PARAM, queriedLabel);
+	if (sceneId !== undefined) params.set(SCENE_PARAM, sceneId);
+	return params.size === 0 ? undefined : hashOf(params);
+};
+
+/** Returns the id of the newest saved Scene record in `quads`, or undefined where none is present. */
+function latestSceneId(quads: readonly TQuad[]): string | undefined {
+	const bySubject = new Map<string, { at: string; timestamp: number }>();
+	for (const quad of quads) {
+		if (quad.namedGraph !== SCENE_LABEL) continue;
+		const held = bySubject.get(quad.subject);
+		const timestamp = held === undefined || quad.timestamp > held.timestamp ? quad.timestamp : held.timestamp;
+		const at = quad.predicate === LinkRelations.GENERATED_AT_TIME.rel && typeof quad.object === "string" ? quad.object : (held?.at ?? "");
+		bySubject.set(quad.subject, { at, timestamp });
+	}
+	let chosen: { id: string; at: string; timestamp: number } | undefined;
+	for (const [id, entry] of bySubject) {
+		if (
+			chosen === undefined ||
+			entry.at > chosen.at ||
+			(entry.at === chosen.at && (entry.timestamp > chosen.timestamp || (entry.timestamp === chosen.timestamp && id > chosen.id)))
+		) {
+			chosen = { id, ...entry };
+		}
+	}
+	return chosen?.id;
+}
+
+/**
+ * The scene a navigation step opened, read off a URL argument's query or hash (`?scene=...` or `#?scene=...`).
+ */
+export function openedSceneOf(event: THaibunEvent): string | undefined {
+	const values = (event as { stepValuesMap?: Record<string, { term?: unknown; value?: unknown }> }).stepValuesMap;
+	if (values === undefined) return undefined;
+	for (const held of Object.values(values)) {
+		const raw = held?.value ?? held?.term;
+		if (typeof raw !== "string" || !URL.canParse(raw)) continue;
+		const url = new URL(raw);
+		const scene = url.searchParams.get(SCENE_PARAM) ?? hashParams(url.hash).get(SCENE_PARAM);
+		if (scene) return scene;
+	}
+	return undefined;
+}
 
 /** A step's action as the report runs it: without arguments, returning the products it read. */
 type TReadStep = () => Promise<unknown> | unknown;
 
 /** What a report is built from: actuality's world, the monitor's view steps by name, the type a graph query read last,
- *  the built bundles, which hold the report bundle and the label font, and whether the payload is compressed. */
-type TReportScope = { world: TWorld; viewSteps: [string, TReadStep][]; queriedLabel: string | undefined; bundles: TBundleFile; gzip: TGzipText; compressed: boolean };
+ *  any scene named by an opened page address, the built bundles (report bundle and label font), and whether the payload is compressed. */
+type TReportScope = {
+	world: TWorld;
+	viewSteps: [string, TReadStep][];
+	queriedLabel: string | undefined;
+	openedScene?: string;
+	bundles: TBundleFile;
+	gzip: TGzipText;
+	compressed: boolean;
+};
 
 /** The steps whose products the report refreshes at its end, under the name through which the Unification view reads them. */
 const REFRESHED_AT_THE_END = ["unification"];
@@ -105,9 +158,10 @@ export async function reportHtml(scope: TReportScope): Promise<string> {
 	// Which views were open, the page reads from the records it carries. The report inlines the code those views need.
 	const shown = await world.shared.getStore().distinctPropertyValues(SEQ_PATH_LABEL, SEQ_PATH_FIELD.showed);
 	const components = new Set(shown.values.map((view) => componentOfView(world.domains, view)));
+	const sceneId = components.has(SHU_TAG.POLYMORPHIC_GRAPH_VIEW) ? ((graph !== undefined ? latestSceneId(graph.quads) : undefined) ?? scope.openedScene) : undefined;
 	const hydration = JSON.stringify({
 		viewProducts,
-		viewHash: reportOpensAt(scope.queriedLabel),
+		viewHash: reportOpensAt(scope.queriedLabel, sceneId),
 		actualityId: world.runtime.actualityId,
 		cache: carriedActuality(actualityFeatureOf(world.tag), registry, graph === undefined ? [] : graph.quads),
 		labelFont: carriedLabelFont(scope.bundles.labelFont(), scope.bundles.labelFontRanges()),

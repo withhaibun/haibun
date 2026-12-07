@@ -23,7 +23,17 @@ import { eachTogether } from "../../pipelines/together.js";
 import type { IQuadStore } from "../../steps/ports.js";
 import type { TSearchCondition } from "../../steps/domains/quad-types.js";
 import { pageBound, SortOrderSchema } from "../../steps/domains/quad-types.js";
-import { QUEUE_ORDER, QUEUE_STATUS_FIELD, QUEUED_STATUS, type TAttemptOutcome, type TAttemptResult, type TQueue, type TQueued, type TQueueTick } from "../domains/queue.js";
+import {
+	QUEUE_ORDER,
+	QUEUE_STATUS_FIELD,
+	QUEUED_STATUS,
+	type TAttemptOutcome,
+	type TAttemptResult,
+	type TQueue,
+	type TQueued,
+	type TQueuedStatus,
+	type TQueueTick,
+} from "../domains/queue.js";
 import { NODE_KEY, WRITE_VERB, type TNode, type TReadVersion, type TUnitWrite } from "../domains/unit.js";
 import { AccessQuery } from "../../domains/resources.js";
 
@@ -190,6 +200,14 @@ async function recordsNamed<T extends TQueued>(store: TQueueStore, queue: TQueue
 /** The fields of `record` once an attempt holds it until `holdEnds`: active, with the attempt counted. */
 const heldAs = (record: TQueued, holdEnds: string) => ({ actionStatus: QUEUED_STATUS.active, attempts: record.attempts + 1, [QUEUE_ORDER]: holdEnds });
 
+/** The fields of `record` once its attempt ends it with `status` at `ended`. Its scheduled time states when that attempt began, the end
+ *  of the hold less the hold's length, so a record that ends before its hold does is never scheduled after it ended. */
+const endedAs = <T extends TQueued>(queue: TQueue<T>, record: T, status: TQueuedStatus, ended: string) => ({
+	actionStatus: status,
+	[QUEUE_ORDER]: new Date(Date.parse(record[QUEUE_ORDER]) - queue.holdMs).toISOString(),
+	endedAtTime: ended,
+});
+
 /** The update of `fields` of the `label` record `id` from `version`. */
 const versionedUpdate = (label: string, id: string, fields: Record<string, unknown>, version: TReadVersion): TUnitWrite => ({
 	verb: WRITE_VERB.update,
@@ -203,17 +221,17 @@ const versionedUpdate = (label: string, id: string, fields: Record<string, unkno
 async function outcomeNode<T extends TQueued>(store: TQueueStore, queue: TQueue<T>, record: T, outcome: TAttemptOutcome, now: Date): Promise<{ node: TNode; count: TCount }> {
 	const node = { [NODE_KEY.type]: queue.label, id: record.id };
 	const ended = now.toISOString();
-	if (outcome.completed) return { node: { ...node, ...outcome.fields, actionStatus: QUEUED_STATUS.completed, endedAtTime: ended }, count: COUNT.ended };
+	const completed = endedAs(queue, record, QUEUED_STATUS.completed, ended);
+	if (outcome.completed) return { node: { ...node, ...outcome.fields, ...completed }, count: COUNT.ended };
 	if ("continues" in outcome)
 		return { node: { ...node, ...outcome.fields, actionStatus: QUEUED_STATUS.potential, attempts: record.attempts - 1, [QUEUE_ORDER]: ended }, count: COUNT.continued };
 	if ("awaitsParts" in outcome) {
-		if ((await anUnendedPart(store, queue, record.id)) === undefined)
-			return { node: { ...node, ...outcome.fields, actionStatus: QUEUED_STATUS.completed, endedAtTime: ended }, count: COUNT.ended };
+		if ((await anUnendedPart(store, queue, record.id)) === undefined) return { node: { ...node, ...outcome.fields, ...completed }, count: COUNT.ended };
 		const recovers = new Date(now.getTime() + queue.holdMs).toISOString();
 		return { node: { ...node, ...outcome.fields, actionStatus: QUEUED_STATUS.potential, attempts: record.attempts - 1, [QUEUE_ORDER]: recovers }, count: COUNT.awaiting };
 	}
 	const stated = notCompletedFields(outcome);
-	if (!outcome.again || record.attempts >= queue.attempts) return { node: { ...node, ...stated, actionStatus: QUEUED_STATUS.failed, endedAtTime: ended }, count: COUNT.refused };
+	if (!outcome.again || record.attempts >= queue.attempts) return { node: { ...node, ...stated, ...endedAs(queue, record, QUEUED_STATUS.failed, ended) }, count: COUNT.refused };
 	const waited = now.getTime() + backoffMs(queue.retry, record.attempts);
 	const due = outcome.notBefore === undefined ? waited : Math.max(waited, outcome.notBefore.getTime());
 	return { node: { ...node, ...stated, actionStatus: QUEUED_STATUS.potential, [QUEUE_ORDER]: new Date(due).toISOString() }, count: COUNT.again };

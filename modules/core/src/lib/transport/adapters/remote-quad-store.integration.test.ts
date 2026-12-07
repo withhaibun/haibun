@@ -15,12 +15,12 @@ import { Access, GeneratedAtTimeTextSchema, LinkRelations, openWorld, AccessQuer
 import { recordTime } from "../../actuality/domains/record-time.js";
 import { ASSUMED_CHECK, CHECK_NAMESPACE, field } from "../../steps/domains/contract.js";
 import { actionOK } from "../../domains/util.js";
-import { passWithDefaults } from "../../test/lib.js";
+import { passWithDefaults, callOfTest } from "../../test/lib.js";
 import { TEST_LEVELS } from "../../test/declared-types.js";
 import { TEST_STEP } from "../../test/test-step.js";
 import { getSteppers } from "../../adapters/workspace-lib.js";
 import { LOGIC_STEPPER } from "../../domains/protocol.js";
-import { callerAt, inCall, runInCall } from "../../domains/capability-context.js";
+import { callerAt, runInCall } from "../../domains/capability-context.js";
 import { EVERY_ACTION } from "../../domains/actions.js";
 import { ChangedSinceRead, WRITE_VERB, WriteOutsideContract, type TUnitWrite } from "../../records/domains/unit.js";
 import type { TStepWrites } from "../../steps/domains/contract.js";
@@ -136,7 +136,7 @@ describe("RemoteQuadStore", () => {
 			{ verb: WRITE_VERB.merge, node: { "@type": "Widget", id: "w-2", colour: "red" } },
 			{ verb: WRITE_VERB.merge, node: { "@type": "Widget", id: "w-3", name: "Three" } },
 		];
-		const ended = await runInCall({ ...inCall(), delegatedWrites: writes }, () => remote.writeMany(units));
+		const ended = await runInCall({ ...callOfTest(), delegatedWrites: writes }, () => remote.writeMany(units));
 		expect(ended[0], "the unit within the contract").toEqual({ id: "w-2" });
 		expect(ended[1], "the unit outside the contract").toHaveProperty("refused");
 		expect(writes.written, "the step's written records").toEqual([{ label: "Widget", id: "w-2" }]);
@@ -148,7 +148,7 @@ describe("RemoteQuadStore", () => {
 		const remote = new RemoteQuadStore({ url: "http://main:1", sign, graphs: ["Widget"], fetchImpl: servingPeer(backing).fetchImpl });
 		await remote.connect();
 		const writes: TStepWrites = { step: "WidgetStepper-colour", products: [], changes: [], typeOf: [], unitsGiven: false, refused: [], written: [] };
-		await expect(runInCall({ ...inCall(), delegatedWrites: writes }, () => remote.merge({ "@type": "Widget", id: "w-4", name: "Four" }))).rejects.toThrow(WriteOutsideContract);
+		await expect(runInCall({ ...callOfTest(), delegatedWrites: writes }, () => remote.merge({ "@type": "Widget", id: "w-4", name: "Four" }))).rejects.toThrow(WriteOutsideContract);
 		expect(writes.refused).toEqual(["Widget.name"]);
 		await remote.merge({ "@type": "Widget", id: "w-5", name: "Five" });
 		await expect(remote.update({ "@type": "Widget", id: "w-5", name: "Six" }, null)).rejects.toThrow(ChangedSinceRead);

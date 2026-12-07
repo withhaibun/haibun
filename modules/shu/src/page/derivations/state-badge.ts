@@ -1,16 +1,26 @@
 /**
- * The badges a view shows and what each one names: the badge of a record's staleness, of a revoked record, of an assumed field, and
- * of a statement's status, each with its derivation, and the records a discussion of a badge is about.
+ * The badges a view shows and what each one names: the badge of a record's staleness, of its held correction, of a revoked record, of
+ * an assumed field, and of a statement's status, each with its derivation, and the records a discussion of a badge is about.
  */
 import { BADGE_STATE, STEP_DERIVATION, stepDerivation, type TBadgeDerivation, type TStateBadge } from "@haibun/core/lib/domains/state-badge.js";
 import { individualRemedy, partRemedy, REF_DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
 import { SEQ_PATH_LABEL, type TAnnotationView } from "@haibun/core/lib/domains/resources.js";
 import { CRED_CREDENTIAL_STATUS, NAMESPACE } from "@haibun/core/lib/domains/vocabularies.js";
 import { INVALIDATION_LABEL } from "@haibun/core/lib/records/domains/invalidation.js";
-import { STALE_FIELD, STALENESS_UNREAD, StalenessSchema, type TStaleness, type TStalenessUnread } from "@haibun/core/lib/records/domains/individual-with-edges.js";
+import {
+	CORRECTED_FIELD,
+	CorrectionReadSchema,
+	STALE_FIELD,
+	STALENESS_UNREAD,
+	StalenessSchema,
+	type TCorrectionRead,
+	type TStaleness,
+	type TStalenessUnread,
+} from "@haibun/core/lib/records/domains/individual-with-edges.js";
+import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
 import type { TEvidence, TRecordClaim } from "../domains/claims.js";
 import { anIndividual, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
-import type { TDiscussion } from "../../domains/schemas.js";
+import type { TBadgeAssertion, TDiscussion } from "../../domains/schemas.js";
 import { refOf } from "./markdown.js";
 import { anchorOf } from "./annotations.js";
 
@@ -35,6 +45,21 @@ export function stalenessBadge(staleness: TStaleness, record: TIndividualAddress
  *  isn't a record. */
 export const stalenessOfRow = (row: Readonly<Record<string, unknown>>): TStaleness | undefined =>
 	row[STALE_FIELD] === undefined ? undefined : StalenessSchema.parse(row[STALE_FIELD]);
+
+/** The badge of the held correction `corrected` a record's read states, with the sentence that states who corrected the record's claim
+ *  and why, and the assertion it rests on, or undefined where no correction holds or the read didn't read one. The badge opens the
+ *  correction, an EARL assertion whose outcome is `failed`. */
+export function correctionBadge(corrected: TCorrectionRead): { badge: TStateBadge; sentence: string; assertion: TBadgeAssertion } | undefined {
+	if ("unread" in corrected || corrected.correction === null) return undefined;
+	const { assertion, assertedBy, generatedAtTime, info, outcome, accessLevel } = corrected.correction;
+	const badge = { state: BADGE_STATE.refuted, derivation: individualRemedy({ persistedAs: EARL_LABEL.assertion, id: assertion }) };
+	return { badge, sentence: `${assertedBy} corrected its claim at ${generatedAtTime}${info === undefined ? "" : `: ${info}`}`, assertion: { assertion, outcome, accessLevel } };
+}
+
+/** The held correction a row of a page carries under `CORRECTED_FIELD`, or undefined where the read of the row doesn't state it, as of
+ *  a query that doesn't state `corrections`. */
+export const correctionOfRow = (row: Readonly<Record<string, unknown>>): TCorrectionRead | undefined =>
+	row[CORRECTED_FIELD] === undefined ? undefined : CorrectionReadSchema.parse(row[CORRECTED_FIELD]);
 
 /** The stale badge of the note `note` on an earlier text of its Body, which opens the note's anchor: the digest of the text the note
  *  quoted and the Body it quoted. */
@@ -81,9 +106,10 @@ export function derivationPatterns(derivation: TBadgeDerivation): TContextPatter
 	return ref?.kind === REF_DENOTES.individual ? [anIndividual(ref.target.persistedAs, ref.target.id)] : [];
 }
 
-/** The discussion of a badge about `about` whose derivation is `derivation`, replying to `turn` where the badge is inside a turn. */
-export function discussionOf(about: TIndividualAddress | null, derivation: TBadgeDerivation, turn: string | undefined): TDiscussion {
+/** The discussion of a badge about `about` whose derivation is `derivation`, replying to `turn` where the badge is inside a turn, with
+ *  the assertion `assertion` the badge's state rests on, where it rests on one. */
+export function discussionOf(about: TIndividualAddress | null, derivation: TBadgeDerivation, turn: string | undefined, assertion?: TBadgeAssertion): TDiscussion {
 	const patterns = [...(about === null ? [] : [anIndividual(about.persistedAs, about.id)]), ...derivationPatterns(derivation)];
 	const distinct = [...new Map(patterns.map((pattern) => [JSON.stringify(pattern), pattern])).values()];
-	return { patterns: distinct, ...(turn === undefined ? {} : { inReplyTo: turn }) };
+	return { patterns: distinct, ...(turn === undefined ? {} : { inReplyTo: turn }), ...(assertion === undefined ? {} : { assertion }) };
 }

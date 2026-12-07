@@ -4,7 +4,8 @@
 import * as z from "zod";
 import { ariaOnControl } from "./aria.js";
 import { SortOrderSchema } from "@haibun/core/lib/quad-types.js";
-import { AccessQueryLevelSchema } from "@haibun/core/lib/domains/resources.js";
+import { AccessLevelSchema, AccessQueryLevelSchema } from "@haibun/core/lib/domains/resources.js";
+import { EarlOutcomeSchema } from "@haibun/core/lib/domains/earl.js";
 import { CountedSchema } from "@haibun/core/lib/domains/hypermedia.js";
 import { ChatStatusSchema } from "@haibun/core/lib/conversation/domains/turn-status.js";
 import { ContextQuerySchema } from "@haibun/core/lib/conversation/domains/context-patterns.js";
@@ -191,9 +192,14 @@ export const BundleSchema = z.object({ patterns: ContextQuerySchema, accessLevel
  *  is sent as it was or put in the input to edit. Either way it replies where the question did, as a branch there. */
 export const QuestionForkSchema = z.object({ prompt: z.string().min(1), patterns: ContextQuerySchema, inReplyTo: z.string().optional(), send: z.boolean() });
 export type TQuestionFork = z.infer<typeof QuestionForkSchema>;
-/** A discussion a badge's Discuss control requests: the records the next question is about, the badge's record and its derivation, and
- *  the turn it replies to where the badge is inside a turn, as a branch there. Without that turn, it replies where the next question does. */
-export const DiscussionSchema = QuestionForkSchema.pick({ patterns: true, inReplyTo: true });
+/** The assertion a badge's state rests on, as a held correction's badge states it: its record's id, its outcome and the level it is
+ *  held at. A hypothesis states the other outcome of it, at that level. */
+export const BadgeAssertionSchema = z.object({ assertion: z.string().min(1), outcome: EarlOutcomeSchema, accessLevel: AccessLevelSchema }).strict();
+export type TBadgeAssertion = z.infer<typeof BadgeAssertionSchema>;
+/** A discussion a badge's Discuss control requests: the records the next question is about, the badge's record and its derivation, the
+ *  turn it replies to where the badge is inside a turn, as a branch there, and the assertion the badge's state rests on, where it rests
+ *  on one. Without that turn, it replies where the next question does. */
+export const DiscussionSchema = QuestionForkSchema.pick({ patterns: true, inReplyTo: true }).extend({ assertion: BadgeAssertionSchema.optional() });
 export type TDiscussion = z.infer<typeof DiscussionSchema>;
 /** A question cell sent again: the session that holds it, its question's record, which names its turn, and the record its turn was
  *  addressed to, by its conversation target type and its id, which is the model a turn names. The turn replies where the question did. */

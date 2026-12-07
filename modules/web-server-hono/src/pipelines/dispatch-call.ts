@@ -14,14 +14,14 @@ import { validatedFeatureStep } from "@haibun/core/lib/call-step.js";
 import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import type { StepTool } from "@haibun/core/lib/step-registry.js";
 import { allocateCallPath } from "@haibun/core/lib/domains/host-id.js";
-import { callerAt, mayRun, runInCall, runReadingAt, runWritingAt } from "@haibun/core/lib/domains/capability-context.js";
+import { verifiedCallerAt, mayRun, runInCall, runReadingAt, runWritingAt } from "@haibun/core/lib/domains/capability-context.js";
 import type { AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { notARead } from "../domains/web-server.js";
 import { isRead, narrowedAudience } from "@haibun/core/lib/domains/actions.js";
 import { isRefusal } from "@haibun/core/lib/domains/util.js";
 import type { z } from "zod";
 import type { TCapabilityVerifier, TRequestAuthority } from "../ports.js";
-import type { TCaveat } from "@haibun/core/lib/domains/caveats.js";
+import type { TOpeningCaveat } from "@haibun/core/lib/domains/caveats.js";
 
 /** Who a call is: the actions it presents and holds, its principal, the capabilities its proof rests on, the key a remedy names as the one
  *  to delegate, the audience it reads within, `remoteAsk`, the model's turn on another instance that made the call, and `askedIn`, the
@@ -35,7 +35,7 @@ export type TCaller = {
 	audience?: string;
 	remoteAsk?: string;
 	askedIn?: string;
-	caveats?: TCaveat[];
+	caveats?: TOpeningCaveat[];
 } & z.BRAND<"BoundaryCaller">;
 
 /** Returns the caller a boundary serves from the authority its request proved, or the refusal of the request. The caller reads within the
@@ -80,7 +80,7 @@ type TCalledStep = { tool: StepTool; featureStep: TFeatureStep } | { refused: TR
 export function calledStep({ registry, world, steppers }: DispatchContext, call: TStepCall, caller: TCaller): TCalledStep {
 	const { method, params, asks, under } = call;
 	const tool = registry.get(method);
-	const lacked = tool && mayRun(callerAt(caller), tool.descriptor);
+	const lacked = tool && mayRun(verifiedCallerAt(caller), tool.descriptor);
 	const built = (step: StepTool) => validatedFeatureStep(step, params, allocateCallPath(world, under), world, steppers);
 	// The refusal of a caller that didn't prove a key reads the same for every method, so its refused call isn't built or recorded: a
 	// record, or an input that validates, would show that the step exists.
@@ -121,5 +121,5 @@ export function dispatchCall(
 	featureStep: TFeatureStep,
 	levels: { readingAt?: AccessLevel; writingAt?: AccessLevel },
 ): Promise<TStepResult> {
-	return runInCall(callerAt(caller), () => runReadingAt(levels.readingAt, () => runWritingAt(levels.writingAt, () => proveClaimed(within, featureStep))));
+	return runInCall(verifiedCallerAt(caller), () => runReadingAt(levels.readingAt, () => runWritingAt(levels.writingAt, () => proveClaimed(within, featureStep))));
 }

@@ -18,6 +18,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import * as z from "zod";
 import { Access, AccessLevelSchema, AccessQuery, narrowerCeiling, type AccessLevel, type AccessQueryLevel, type TTypeLevels } from "./resources.js";
 import {
+	ActionSchema,
 	capabilityAllows,
 	EVERY_ACTION,
 	audienceFields,
@@ -36,18 +37,27 @@ import { stepWrites, type TChange, type TStepWrites } from "../steps/domains/con
 import { CausedRefusal, RefusedCall, REMEDY, rpcRefusalSaid, type TRpcRefusal } from "../transport/domains/rpc-wire.js";
 import { AssumedSetSchema, type TAssumedSet } from "./earl.js";
 import { REFUSAL_CAUSE } from "./refusal-terms.js";
-import { CaveatSchema, refusingCaveat, type TCaveat, type TOpening } from "./caveats.js";
+import { HOLDER_KIND, OpeningCaveatSchema, refusingCaveat, type TOpening, type TOpeningCaveat } from "./caveats.js";
 
 /** The actions a call names: one, several, or undefined where the call doesn't state any. */
 type TActions = string | string[] | undefined;
 const ActionsSchema = z.union([z.string(), z.array(z.string())]).optional();
 
-/** The running step. It holds the step's seqPath, the log level at which the step's logs report, the writes its contract
- *  allows where it declares them, and the seqPath of the outermost step of its call. A step that another step didn't dispatch
- *  is its own outermost step. */
+/** The grant `grant` names, a Note that grants a change request, which an invoked call carries out, and the action of the step the granted
+ *  proposal states, which the call runs. */
+const InvokedBySchema = z.object({ grant: z.string().min(1), action: ActionSchema }).strict();
+export type TInvokedBy = z.infer<typeof InvokedBySchema>;
+
+/** How a call was made. `direct` is a request signed by a key whose verified chain states a person's key as its holder, which the
+ *  request-verification boundary alone states (`verifiedCallerAt`). `agent` is a call attributed to an agent, such as a model's turn,
+ *  a call whose chain doesn't state a person as its holder, and a call whose boundary didn't verify its caller's signature. `instance` is actuality's own call. A call derived from another
+ *  keeps its kind or narrows it to `agent`, and never states `direct` again. */
+export const CALLER_KIND = { direct: "direct", agent: "agent", instance: "instance" } as const;
+export type TCallerKind = (typeof CALLER_KIND)[keyof typeof CALLER_KIND];
+
 /** A step in flight: its path, the level its logs report at, the writes its contract allows, the outermost step of its call, and the
- *  agent its call is attributed to, such as the model whose turn called it, which the step's own action acts for and the steps it
- *  dispatches beneath it don't. */
+ *  agent its call is attributed to, which its record names where the step that dispatched it doesn't act for that agent too. A step that
+ *  another step didn't dispatch is its own outermost step. */
 export type TStepInFlight = { seqPath: string; reportsAt: THaibunLogLevel | undefined; writes?: TStepWrites; outermost: string; attributedTo?: string };
 
 /** What a call reads. `ceiling` is the broadest level the call reads, and is undefined for the instance's own reads. A call whose
@@ -62,8 +72,9 @@ export type TReadScope = ({ ceiling: AccessLevel | undefined } | { refusal: TRpc
  *   doesn't hold a capabilityAction, and runs under the held action that allows it. `outside` states that the caller is outside
  *   actuality.
  * - `principal` is who proved themselves at the boundary, and `restsOn` the capabilities on which its proof rests.
+ * - `callerKind` states how the call was made (`CALLER_KIND`).
  * - `delegation` names the record of the delegation under which the call was made, and `attributedTo` the agent to which the
- *   call is attributed, such as the model whose turn made it.
+ *   call is attributed, such as the model whose turn made it. A call derived from it keeps the agent.
  * - `readScope` bounds what the call reads. `stated` holds the read scope of the statement a dispatch states, and `asOf`
  *   the path of the step whose actuality a read reads.
  * - `ask` is the id of the exchange that called the step, which bounds what the call sends by the turn's reads; `remoteAsk` the id
@@ -77,6 +88,7 @@ const CallContextSchema = z
 	.object({
 		capabilityAction: ActionsSchema,
 		held: ActionsSchema,
+		callerKind: z.enum(CALLER_KIND),
 		outside: z.literal(true).optional(),
 		principal: z.string().optional(),
 		restsOn: RestsOnSchema.optional(),
@@ -97,18 +109,26 @@ const CallContextSchema = z
 		delegatedWrites: z.custom<TStepWrites>().optional(),
 		/** The caveats of the capability the call rests on, each of which narrows what a step of the call opens (review C2). A call
 		 *  without them isn't attenuated. */
-		caveats: z.array(CaveatSchema).optional(),
+		caveats: z.array(OpeningCaveatSchema).optional(),
 		/** Set within a read from outside, which isn't recorded as actuality's step. Each step it runs beneath it, such as a waypoint's
 		 *  proof the read evaluates, is part of the read, so it isn't recorded or announced either, and its verdict is the same. */
 		unrecorded: z.literal(true).optional(),
 		/** The assertion set whose hypothesis the call's reads of EARL assertions compose (`assuming {set}, {statements}`). A call that
 		 *  states it holds read actions alone, isn't recorded, and the store refuses each write it makes. */
 		assuming: AssumedSetSchema.optional(),
+		/** The grant the call carries out, and the action it granted, where the call is an invoked change request's (`runInvoked`). The
+		 *  dispatch gate runs an action the quorum lists only in such a call, and only the action it granted. */
+		invokedBy: InvokedBySchema.optional(),
 	})
 	.strict();
 export type TCallContext = z.infer<typeof CallContextSchema>;
 
 const callStore = new AsyncLocalStorage<TCallContext>();
+
+/** The call of actuality's own work outside every call, which a call derived from it starts from. */
+const ACTUALITY_CALL: TCallContext = { callerKind: CALLER_KIND.instance };
+/** The call in progress, or actuality's own call outside every call, for a call derived from it. */
+const callInForce = (): TCallContext => inCall() ?? ACTUALITY_CALL;
 
 /** The level the call in progress writes its records at, where a combinator states it (`at {accessLevel}, {statement}`), or undefined
  *  where each record is written at the level its write or its type states. */
@@ -187,6 +207,8 @@ export const CALL_PRIMITIVES = [
 	"runInTurn",
 	"runAsInstance",
 	"runAssuming",
+	"runInvoked",
+	"verifiedCallerAt",
 ] as const;
 export type TCallPrimitive = (typeof CALL_PRIMITIVES)[number];
 
@@ -204,22 +226,38 @@ type TBoundaryCaller = {
 	audience?: string;
 	remoteAsk?: string;
 	askedIn?: string;
-	caveats?: TCaveat[];
+	caveats?: TOpeningCaveat[];
 };
 
 /**
  * Returns the record of the caller a boundary states, in place of the record of the code that reached the boundary: it
  * invokes what its request presented, or what it holds where the caller doesn't state that, acts as its principal outside any
  * step under the delegation its proof presents, and reads at the broadest read it holds, or is refused each read of records
- * where it doesn't hold a read. A server's
+ * where it doesn't hold a read. The boundary didn't verify the caller's own signature, so the call is `agent`. A server's
  * request reaches its handler in the async context in which the server began listening, so each boundary and route runs
  * under this record to hold what it states rather than what that step held.
  */
-export function callerAt(caller: TBoundaryCaller): TCallContext {
+export const callerAt = (caller: TBoundaryCaller): TCallContext => boundaryCall(caller, CALLER_KIND.agent);
+
+/**
+ * Returns the record of the caller a request-verification boundary states from a verified request's proof, as `callerAt` does, and
+ * states it `direct` where the caller proved a key whose verified chain states a person's key as its holder (`chainHolder`). Every
+ * other caller is `agent`: one whose chain states a software agent or doesn't state a holder, and one without a verified chain. It is
+ * the one function that states a `direct` call, and the callPrimitives rule lists the boundaries that import it.
+ */
+export function verifiedCallerAt(caller: TBoundaryCaller): TCallContext {
+	const { principal, restsOn } = caller;
+	const direct = principal !== undefined && restsOn?.holder === HOLDER_KIND.person;
+	return boundaryCall(caller, direct ? CALLER_KIND.direct : CALLER_KIND.agent);
+}
+
+/** The record of the caller `caller` a boundary states, made as `callerKind` states. */
+function boundaryCall(caller: TBoundaryCaller, callerKind: TCallerKind): TCallContext {
 	const { held, principal, restsOn, audience, remoteAsk, askedIn, caveats } = caller;
 	return CallContextSchema.parse({
 		capabilityAction: caller.capabilityAction ?? held,
 		held,
+		callerKind,
 		outside: true,
 		...(principal === undefined ? {} : { principal }),
 		...(remoteAsk === undefined ? {} : { remoteAsk }),
@@ -233,18 +271,17 @@ export function callerAt(caller: TBoundaryCaller): TCallContext {
 /** Returns `call` inside the step `step`: each write, log and record of the call names that step, and the outermost step of
  *  the call stays the first step the call ran. */
 export function inStep(call: TCallContext | undefined, step: Omit<TStepInFlight, "outermost">): TCallContext {
-	return { ...call, step: { ...step, outermost: call?.step?.outermost ?? step.seqPath } };
+	return { ...(call ?? ACTUALITY_CALL), step: { ...step, outermost: call?.step?.outermost ?? step.seqPath } };
 }
 
 /**
  * Returns the record of the work of a step dispatched under `call`, inside `step` where the work is a step's. The work doesn't
  * state a capabilityAction, since a caller didn't name it: a step it dispatches runs under the held action that allows it, within
  * the chain the caller presented. The read scope in force is the statement's scope, and the work reads at the broadest read its
- * caller holds. The agent to which a call is attributed is attributed with that call alone, so the work beneath the call
- * doesn't state the agent.
+ * caller holds. The work keeps the call's kind and the agent the call is attributed to, so a write beneath an agent's call is the agent's.
  */
 export function nestedOf(call: TCallContext | undefined, step?: Omit<TStepInFlight, "outermost">): TCallContext {
-	const { attributedTo: _attributed, capabilityAction: _presented, ...within } = { ...call };
+	const { capabilityAction: _presented, ...within } = call ?? ACTUALITY_CALL;
 	const nested = { ...within, stated: { scope: call?.readScope }, readScope: heldScope(call?.readScope, call?.held) };
 	return step === undefined ? nested : inStep(nested, step);
 }
@@ -288,7 +325,7 @@ export function delegatorOf(call: TCallContext | undefined): string | undefined 
  * such holders.
  */
 export function runAuthorizedWith<T>(capability: TActions, within: () => Promise<T>): Promise<T> {
-	return runInCall({ ...inCall(), capabilityAction: capability, held: capability }, within);
+	return runInCall({ ...callInForce(), capabilityAction: capability, held: capability }, within);
 }
 
 /** The authority that actuality's own features hold. Actuality acts for the instance itself, so a step that its features
@@ -298,7 +335,7 @@ export const RUN_AUTHORITY = [EVERY_ACTION];
 /** Runs `within` as the instance's own act, in a call of its own that holds `RUN_AUTHORITY`, apart from the call in progress. A supervisor
  *  writes the records of a run it started this way, since the records state what the run did, not what the caller that started it may do. */
 export function runAsInstance<T>(within: () => T): T {
-	return runInCall({ capabilityAction: RUN_AUTHORITY, held: RUN_AUTHORITY }, within);
+	return runInCall({ capabilityAction: RUN_AUTHORITY, held: RUN_AUTHORITY, callerKind: CALLER_KIND.instance }, within);
 }
 
 /** Returns what a listing of steps shows the calling step. That is what the caller it acts for holds, else what its own
@@ -317,9 +354,8 @@ export function actingFor(): TActingFor | undefined {
 	return call?.principal ? { root: false, controller: call.principal } : undefined;
 }
 
-// Operator decision of 2026-12-06: a narrowed feature line is recorded as the instance's, and authority checks, such as recording a
-// delegation, presenting a capability or removing another's record, use `actingFor`, which holds the instance's authority to a call that
-// holds every action.
+// A narrowed feature line is recorded as the instance's, and authority checks, such as recording a delegation, presenting a capability or
+// removing another's record, use `actingFor`, which holds the instance's authority to a call that holds every action.
 /** Returns whom a write of the call is attributed to: `actingFor`, and else the instance for actuality's own call that a statement
  *  narrowed (`holding only`), which states no principal and isn't outside, since a narrowed call is still the instance's act. */
 export function attributedFor(): TActingFor | undefined {
@@ -380,7 +416,7 @@ export function runReadingAt<T>(ceiling: AccessLevel | undefined, within: () => 
 	const call = inCall();
 	const scope = call?.readScope;
 	if (scope !== undefined && "refusal" in scope) return within();
-	return runInCall({ ...call, readScope: { ceiling: narrowerCeiling(scope?.ceiling, ceiling), from: scope?.from, ...audienceOf(scope) } }, within);
+	return runInCall({ ...callInForce(), readScope: { ceiling: narrowerCeiling(scope?.ceiling, ceiling), from: scope?.from, ...audienceOf(scope) } }, within);
 }
 
 /** Returns the ceiling in force, or undefined where a ceiling doesn't bound the caller. A line of actuality's own
@@ -458,7 +494,8 @@ export function confinedCall(call: TCallContext | undefined, audience: string | 
 	const narrowed = narrowedAudience(call?.readScope?.audience, audience);
 	if (isRefusal(narrowed)) return narrowed;
 	const scope = call?.readScope;
-	return narrowed.audience === undefined ? { ...call } : { ...call, readScope: { ...(scope === undefined ? { ceiling: undefined } : scope), audience: narrowed.audience } };
+	const confined = call ?? ACTUALITY_CALL;
+	return narrowed.audience === undefined ? { ...confined } : { ...confined, readScope: { ...(scope === undefined ? { ceiling: undefined } : scope), audience: narrowed.audience } };
 }
 
 /** Returns the level the call in progress writes a record of a type declared at `declared`, where the record doesn't state a
@@ -486,16 +523,26 @@ export const readerAt = (level: AccessLevel): TCallContext => callerAt({ held: [
  * The callPrimitives rule lists each file that calls it.
  */
 export function runReadingAsTheInstance<T>(within: () => Promise<T>): Promise<T> {
-	return runInCall({ ...inCall(), readScope: { ceiling: undefined } }, within);
+	return runInCall({ ...callInForce(), readScope: { ceiling: undefined } }, within);
 }
 
-/** The agent the step in flight acts for: the one its call is attributed to, such as the model whose turn called the step, or undefined
- *  for a step that isn't attributed to an agent. */
-export const stepAttributedTo = (): string | undefined => inCall()?.step?.attributedTo;
+/** The agent `call` is attributed to, such as the model whose turn made it, which every call derived from it keeps; undefined for a call
+ *  that isn't attributed to an agent. */
+export const attributedAgentOf = (call: TCallContext | undefined): string | undefined => call?.attributedTo;
 
-/** The agent `call` is attributed to: the one the call states, else the one the step in flight acts for, such as the model whose turn
- *  called it, which a step dispatched beneath an attributed step acts for too; undefined for a call that isn't attributed to an agent. */
-export const attributedAgentOf = (call: TCallContext | undefined): string | undefined => (call?.attributedTo === undefined ? call?.step?.attributedTo : call.attributedTo);
+/** The agent the step in flight acts for: the one its call is attributed to, or undefined for a step that isn't attributed to an agent. */
+export const stepAttributedTo = (): string | undefined => attributedAgentOf(inCall());
+
+/** How the call in force was made, and the agent it is attributed to, which an EARL assertion's mode reads (`assertionAttribution`).
+ *  Actuality's own work outside every call is the instance's. */
+export type TCallAttribution = { readonly callerKind: TCallerKind; readonly agent: string | undefined };
+export const callAttribution = (call: TCallContext | undefined): TCallAttribution => ({ callerKind: (call ?? ACTUALITY_CALL).callerKind, agent: attributedAgentOf(call) });
+
+/** Returns `call` attributed to the agent `agent`, as `agent`, where it doesn't already state an agent: an agent once stated stays. */
+export const attributedCall = (call: TCallContext | undefined, agent: string): TCallContext => {
+	const within = call ?? ACTUALITY_CALL;
+	return { ...within, callerKind: CALLER_KIND.agent, attributedTo: within.attributedTo ?? agent };
+};
 
 /** Runs `within` as the work beneath the call in progress, which holds less than its caller and never more (`nestedOf`). */
 export function runNested<T>(within: () => T): T {
@@ -516,16 +563,15 @@ export function runOutsideStep<T>(within: () => T): T {
 	return call === undefined ? within() : runInCall({ ...call, step: undefined }, within);
 }
 
-/** Runs `within` attributed to the agent `agent`, so each step it calls records that agent, where the call in force doesn't already
- *  state one. The agent isn't the call's principal, which only a boundary sets. */
+/** Runs `within` attributed to the agent `agent`, as `agent`, so each step it calls records that agent, where the call in force doesn't
+ *  already state one (`attributedCall`). The agent isn't the call's principal, which only a boundary sets. */
 export function runAttributedTo<T>(agent: string, within: () => T): T {
-	const call = inCall();
-	return call?.attributedTo !== undefined ? within() : runInCall({ ...call, attributedTo: agent }, within);
+	return runInCall(attributedCall(inCall(), agent), within);
 }
 
 /** Runs `within` as of the step of actuality `asOf`, so each read of actuality at a step reads it at that step. */
 export function runAsOf<T>(asOf: readonly number[], within: () => T): T {
-	return runInCall({ ...inCall(), asOf }, within);
+	return runInCall({ ...callInForce(), asOf }, within);
 }
 
 /** The field of a call's record that states the hypothesis, and the placeholders of `assuming {set}, {statements}`, which a refusal
@@ -538,7 +584,7 @@ export const ASSUMING_ISSUE = { nested: "nested", writes: "writes" } as const;
 /** The assertion set whose hypothesis the call in progress reads under, or undefined outside `assuming`. */
 export const callAssuming = (): TAssumedSet | undefined => inCall()?.assuming;
 
-/** The refusal of a hypothesis stated inside a call that already states one (Slice 5 decision 3): the inner `assuming` doesn't replace
+/** The refusal of a hypothesis stated inside a call that already states one: the inner `assuming` doesn't replace
  *  the outer, so the statements are read under one set. */
 export const nestedAssumingRefusal = (outer: TAssumedSet): CausedRefusal =>
 	new CausedRefusal(
@@ -567,12 +613,25 @@ export function runAssuming<T>(assuming: TAssumedSet, held: readonly string[], w
 	const call = inCall();
 	if (call?.assuming !== undefined) throw nestedAssumingRefusal(call.assuming);
 	const actions = [...held];
-	return runInCall({ ...call, capabilityAction: actions, held: actions, readScope: heldScope(call?.readScope, actions), assuming, unrecorded: true }, within);
+	return runInCall({ ...callInForce(), capabilityAction: actions, held: actions, readScope: heldScope(call?.readScope, actions), assuming, unrecorded: true }, within);
+}
+
+/** The grant the call in progress carries out and the action it granted, or undefined outside an invoked change request's call. */
+export const callInvokedBy = (): TInvokedBy | undefined => inCall()?.invokedBy;
+
+/**
+ * Runs `within` as the call of the granted change request `invokedBy` names, which runs the granted action where the quorum lists it as an
+ * action that runs only as an invoked call, and no other action it lists. The server code that read the grant, its
+ * quorum and its reading states it: no boundary, combinator or caller's input does, and the callPrimitives rule lists the file that imports
+ * it. The work beneath the call keeps it, so a combinator of the granted step runs the granted action too.
+ */
+export function runInvoked<T>(invokedBy: TInvokedBy, within: () => T): T {
+	return runInCall({ ...callInForce(), invokedBy: InvokedBySchema.parse(invokedBy) }, within);
 }
 
 /** Runs `within` in the model's turn `ask`, so each step it calls records the exchange that holds it. */
 export function runInTurn<T>(ask: string, within: () => T): T {
-	return runInCall({ ...inCall(), ask }, within);
+	return runInCall({ ...callInForce(), ask }, within);
 }
 
 /** Runs `within` with the writes the step in progress allows replaced by `writes`, which the step's contract states once its arguments
@@ -589,7 +648,7 @@ export function runDelegatedWrites<T>(writes: TStepWrites, within: () => T): T {
 	const call = inCall();
 	if (call?.step !== undefined) throw new Error(`a store call states the writes of another instance's step inside the step ${call.step.seqPath}, whose own writes bound it`);
 	if (call?.delegatedWrites !== undefined) throw new Error("a store call states the writes of another instance's step, and the call already states that step's writes");
-	return runInCall({ ...call, delegatedWrites: writes }, within);
+	return runInCall({ ...callInForce(), delegatedWrites: writes }, within);
 }
 
 /** Refuses `opening` where a caveat of the call in force doesn't admit it: a step that binds, starts a process or connects out under a

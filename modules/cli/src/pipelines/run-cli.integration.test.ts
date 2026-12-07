@@ -504,4 +504,21 @@ describe("a run's permissions", () => {
 		await expect(lib.runCli([named, named, OPTION_DRY_RUN], {}, ports)).resolves.toBe(0);
 		expect(started, "a filter that spells the config's name stays a filter").toEqual([{ args: [join(dir, "config.json"), named, OPTION_DRY_RUN], cwd: dir }]);
 	});
+
+	it("includes steppers from --with-steppers when collecting processGrants", async () => {
+		const started: { grants: TGrants }[] = [];
+		const ports = {
+			...cliPorts(),
+			permission: {
+				...cliPorts().permission,
+				held: () => false,
+				run: (_args: readonly string[], grants: TGrants) => {
+					started.push({ grants });
+					return Promise.resolve(0);
+				},
+			},
+		};
+		await expect(lib.runCli(s("--config modules/cli/test --with-steppers=@haibun/cli/container-stepper --show-steppers"), {}, ports)).resolves.toBe(0);
+		expect(started[0]?.grants.childProcess).toBe(true);
+	});
 });

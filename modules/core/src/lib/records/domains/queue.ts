@@ -28,12 +28,18 @@ export const QUEUED_STATUS = {
 } as const;
 export type TQueuedStatus = (typeof QUEUED_STATUS)[keyof typeof QUEUED_STATUS];
 
-/** The field a queue reads its due records by, the earliest first: when each one's next attempt is due, or when an active one's hold
- *  ends. */
+/** The field a queue reads its due records by, the earliest first: when each one's next attempt is due, when an active one's hold
+ *  ends, or when an ended one's last attempt began. */
 export const QUEUE_ORDER = "scheduledTime";
 
 /** The field that states how a queued record stands. */
 export const QUEUE_STATUS_FIELD = "actionStatus";
+
+/** The fields of a queued record that is due at `now` and that no attempt has held. */
+export const dueAt = (now: Date) => ({ [QUEUE_STATUS_FIELD]: QUEUED_STATUS.potential, attempts: 0, [QUEUE_ORDER]: now.toISOString() });
+/** The fields that make a queued record the store holds due again at `now`: a null removes the end of its last attempt, so a record is
+ *  never scheduled after it ended. */
+export const dueAgainAt = (now: Date) => ({ ...dueAt(now), endedAtTime: null });
 
 /** The fields of a queued record, which its type's schema extends. */
 export const QueuedFields = {
@@ -41,7 +47,8 @@ export const QueuedFields = {
 	[QUEUE_STATUS_FIELD]: z.enum(QUEUED_STATUS),
 	/** How many attempts held the record. An attempt counts as it begins, so a process that ends during one counts it. */
 	attempts: z.number().int().nonnegative(),
-	/** When the next attempt is due, or, while the record is active, when the attempt's hold on it ends. */
+	/** When the next attempt is due; while the record is active, when the attempt's hold on it ends; once it ended, when its last attempt
+	 *  began, so it is never later than `endedAtTime`. */
 	[QUEUE_ORDER]: z.iso.datetime(),
 	/** What the latest attempt that didn't complete returned: a failure's message, or the text of a refusal's cause and remedy. */
 	error: z.string().optional(),

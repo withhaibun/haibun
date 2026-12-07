@@ -28,7 +28,7 @@ import type { IWebServer } from "@haibun/web-server-hono/defs.js";
 import { AStorage } from "@haibun/domain-storage/domains/storage.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { CLIENT_RING, SHU_TAG } from "./domains/elements.js";
-import { MONITOR_OPENS_AT, reportHtml } from "./pipelines/monitor-report.js";
+import { MONITOR_OPENS_AT, openedSceneOf, reportHtml } from "./pipelines/monitor-report.js";
 import { recordProduced, recordSaid } from "./pipelines/run-records.js";
 import { reportGzip, reportWriter, servedBundles } from "./root.js";
 import { READS_THE_RUNS_ARTIFACTS } from "@haibun/core/lib/domains/actions.js";
@@ -109,6 +109,8 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 	/** The type a reader is looking at: the last one a graph query named, so a record of this actuality opens where
 	 *  actuality left off. Per feature, like everything else a report carries. */
 	private queriedLabel: string | undefined = undefined;
+	/** The scene a navigation step opened last, carried into a standalone report when no saved Scene supersedes it. */
+	private openedScene: string | undefined = undefined;
 	/** Occurrences accepted from the SPA, so a page whose buffer overflowed between batches is distinguished from a quiet one. */
 	private clientBlipsReceived = 0;
 	private storage!: AStorage;
@@ -184,6 +186,8 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 		onEvent: (event: THaibunEvent) => {
 			const queried = queriedLabelOf(event);
 			if (queried !== undefined) this.queriedLabel = queried;
+			const openedScene = openedSceneOf(event);
+			if (openedScene !== undefined) this.openedScene = openedScene;
 			// A quad announced is a quad the store holds, so the graph a view reads is read from the store rather than
 			// held again here. The live page still receives the announcement over the stream.
 			// What an observing write logs is observation, not actuality's activity, so it isn't recorded.
@@ -206,6 +210,7 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 			this.saidCount = 0;
 			this.producedCount = 0;
 			this.queriedLabel = undefined;
+			this.openedScene = undefined;
 		},
 	};
 
@@ -278,7 +283,7 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 			.filter(([, step]) => !step.gwta.includes("{"))
 			.map(([name, step]): [string, () => unknown] => [name, step.action as () => unknown]);
 		const world = this.getWorld();
-		const html = await reportHtml({ world, viewSteps, queriedLabel: this.queriedLabel, bundles: servedBundles, gzip: reportGzip, compressed });
+		const html = await reportHtml({ world, viewSteps, queriedLabel: this.queriedLabel, openedScene: this.openedScene, bundles: servedBundles, gzip: reportGzip, compressed });
 		const written = fixedPath === undefined ? (await this.storage.saveArtifact("shu.html", html)).absolutePath : fixedPath;
 		if (fixedPath !== undefined) reportWriter.write(fixedPath, html);
 		world.eventLogger.info(`shu standalone report: ${actualURI(world.options, written).href}`);

@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { RefusedCall } from "../transport/domains/rpc-wire.js";
 import { admitOpening, callerAt, runInCall } from "./capability-context.js";
-import { CAVEAT_TYPE, CAVEATED_ACTION, CaveatsSchema, exercises, refusingCaveat, type TCaveat } from "./caveats.js";
+import { CAVEAT_TYPE, CAVEATED_ACTION, CaveatsSchema, chainHolder, exercises, HOLDER_KIND, holderCaveat, refusingCaveat, type TCaveat, type TOpeningCaveat } from "./caveats.js";
 
-const LOOPBACK: TCaveat = { type: CAVEAT_TYPE.host, host: ["127.0.0.1"] };
-const PORTS: TCaveat = { type: CAVEAT_TYPE.portRange, from: 8000, to: 8099 };
-const NODE: TCaveat = { type: CAVEAT_TYPE.executable, executable: ["node"] };
+const LOOPBACK: TOpeningCaveat = { type: CAVEAT_TYPE.host, host: ["127.0.0.1"] };
+const PORTS: TOpeningCaveat = { type: CAVEAT_TYPE.portRange, from: 8000, to: 8099 };
+const NODE: TOpeningCaveat = { type: CAVEAT_TYPE.executable, executable: ["node"] };
 const CAVEATS = [LOOPBACK, PORTS, NODE];
 
 describe("a caveat of a capability (review C2)", () => {
@@ -22,7 +22,7 @@ describe("a caveat of a capability (review C2)", () => {
 	});
 
 	it("reads a host caveat's origin with its port", () => {
-		const origin: TCaveat = { type: CAVEAT_TYPE.host, host: ["https://peer.example:8443"] };
+		const origin: TOpeningCaveat = { type: CAVEAT_TYPE.host, host: ["https://peer.example:8443"] };
 		expect(refusingCaveat([origin], { action: CAVEATED_ACTION.egress, what: "a fetch", host: "peer.example", port: 8443 })).toBeUndefined();
 		expect(refusingCaveat([origin], { action: CAVEATED_ACTION.egress, what: "a fetch", host: "peer.example", port: 443 })).toEqual(origin);
 	});
@@ -43,5 +43,41 @@ describe("a caveat of a capability (review C2)", () => {
 		expect(() => runInCall(caveated, () => admitOpening(opening))).toThrow(
 			"the web server for a test (Listen of host 0.0.0.0, port 8080) is refused by the capability's HostCaveat",
 		);
+	});
+});
+
+describe("the kind of agent that holds a chain", () => {
+	const PERSON = holderCaveat(HOLDER_KIND.person);
+	const AGENT = holderCaveat(HOLDER_KIND.agent);
+	const link = (id: string, ...caveats: TCaveat[]) => ({ id, caveats });
+
+	it("is a person's key where each delegation states a person, as a paired page key, an owner key and a second device's key do", () => {
+		expect(chainHolder([link("urn:cap:page", PERSON)]), "a paired page key or an owner key").toEqual({ holder: HOLDER_KIND.person });
+		expect(chainHolder([link("urn:cap:owner", PERSON), link("urn:cap:second-device", PERSON, LOOPBACK)]), "a second device beneath a person's key").toEqual({
+			holder: HOLDER_KIND.person,
+		});
+	});
+
+	it("is a software agent's where a delegation doesn't state a holder, where the chain doesn't hold a delegation, or where a delegation states software", () => {
+		expect(chainHolder([link("urn:cap:unstated")]), "a delegation that doesn't state a holder").toEqual({ holder: HOLDER_KIND.agent });
+		expect(chainHolder([link("urn:cap:unstated"), link("urn:cap:device", PERSON)]), "a person beneath a delegation that doesn't state one").toEqual({ holder: HOLDER_KIND.agent });
+		expect(chainHolder([]), "a key's own root").toEqual({ holder: HOLDER_KIND.agent });
+		expect(chainHolder([link("urn:cap:page", PERSON), link("urn:cap:turn", AGENT)]), "a turn's key beneath a person's key").toEqual({ holder: HOLDER_KIND.agent });
+		expect(chainHolder([link("urn:cap:instance", AGENT)]), "the instance's own key").toEqual({ holder: HOLDER_KIND.agent });
+	});
+
+	it("refuses a chain where a delegation states a person beneath a software agent, or one delegation states both", () => {
+		expect(chainHolder([link("urn:cap:page", PERSON), link("urn:cap:turn", AGENT), link("urn:cap:again", PERSON)])).toEqual({
+			refused: "capability urn:cap:again states a person as its holder beneath urn:cap:turn, which states a software agent, and a delegation only narrows",
+		});
+		expect(chainHolder([link("urn:cap:both", PERSON, AGENT)])).toEqual({
+			refused: "capability urn:cap:both states both a person and a software agent as its holder, and a delegation states one",
+		});
+	});
+
+	it("reads a holder's caveat under every action", () => {
+		expect(exercises(["read"], CAVEAT_TYPE.holder)).toBe(true);
+		expect(CaveatsSchema.parse([PERSON])).toEqual([PERSON]);
+		expect(CaveatsSchema.safeParse({ type: CAVEAT_TYPE.holder, holder: "prov:Organization" }).success).toBe(false);
 	});
 });

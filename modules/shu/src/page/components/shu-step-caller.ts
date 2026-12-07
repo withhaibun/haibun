@@ -638,7 +638,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 	}
 
 	/** Calls the step with what the reader typed in place; an input left blank doesn't call it. A waypoint's call takes the value in its
-	 *  open placeholder, with the time of the press, through the one fill a card's count makes. */
+	 *  open placeholder, through the one fill a card's count makes. */
 	#onInlineSubmit = (e: Event): void => {
 		e.preventDefault();
 		const values = this.#valuesOf(e.target as HTMLFormElement);
@@ -650,7 +650,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		const desc = this.#definitionFor("a call filled in place");
 		const call = `the call ${this.step}, filled in place,`;
 		const value = values[oneOpenInput(desc, this.#link, call)];
-		void this.#send(desc.method, filledCall(desc, this.#link, value, new Date(), call));
+		void this.#send(desc.method, filledCall(desc, this.#link, value, call));
 	};
 
 	/** Sends the inline form on Ctrl or Cmd with Enter, and closes it on Escape. */

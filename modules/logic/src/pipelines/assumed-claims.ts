@@ -38,14 +38,14 @@ async function claimOf(scope: TClaimScope, subject: TRecordName, expression: str
 /** Returns the facts of the records of each of `labels`, as the records' terms state them, and the types whose reads stopped at the
  *  reasoning's ceiling. */
 async function factsOf(scope: TClaimScope, labels: readonly string[]): Promise<{ facts: string[]; truncated: string[] }> {
-	const terms = queryBasis(scope.domains).termsOf(scope.records);
+	const terms = await queryBasis(scope.domains).termsOf(scope.records);
 	const reads = await Promise.all(labels.map(async (label) => ({ label, ...(await readerOf(scope.store).records(label)) })));
 	return { facts: reads.map(({ label, facts }) => quadsText(terms.statements(label, facts))), truncated: reads.flatMap(({ label, truncated }) => (truncated ? [label] : [])) };
 }
 
 /** Returns the records of `written` the query selects as subjects, by their curies. */
-function selected(scope: TClaimScope, derived: readonly Quad[], written: readonly TRecordName[]): Set<string> {
-	const terms = queryBasis(scope.domains).termsOf(scope.records);
+async function selected(scope: TClaimScope, derived: readonly Quad[], written: readonly TRecordName[]): Promise<Set<string>> {
+	const terms = await queryBasis(scope.domains).termsOf(scope.records);
 	const held = new Set(written.map(curieOf));
 	return new Set(
 		derived.flatMap(({ subject }) => {
@@ -62,7 +62,7 @@ function selected(scope: TClaimScope, derived: readonly Quad[], written: readonl
 async function consistency(scope: TClaimScope, label: string, written: readonly TRecordName[]): Promise<TAssumedClaims> {
 	const test = `the ${label} is consistent with the ontology`;
 	const basis = queryBasis(scope.domains);
-	const terms = basis.termsOf(scope.records);
+	const terms = await basis.termsOf(scope.records);
 	const { facts, truncated } = await factsOf(scope, [label]);
 	// Each record written is a member of its type, though it states a field of the type's only in its id.
 	const members = written.map((subject) => DataFactory.quad(terms.individualAt(curieOf(subject)), DataFactory.namedNode(RDF.type), terms.classIri(label)));
@@ -73,7 +73,7 @@ async function consistency(scope: TClaimScope, label: string, written: readonly 
 		query: scope.reasoner.rules(RULE_SET.disjointnessQuery),
 		closedOver: [],
 	});
-	const clashing = selected(scope, proof.gives, written);
+	const clashing = await selected(scope, proof.gives, written);
 	const claims = await Promise.all(
 		written.map(async (subject): Promise<TAssumedClaim> => {
 			if (clashing.has(curieOf(subject))) {
@@ -134,7 +134,7 @@ async function identities(scope: TClaimScope, label: string, written: readonly T
 		query: SAME_AS_QUERY,
 		closedOver: [],
 	});
-	const terms = basis.termsOf(scope.records);
+	const terms = await basis.termsOf(scope.records);
 	const held = new Set(written.map(curieOf));
 	const pairs = proof.gives.flatMap(({ subject, object }) => {
 		const [one, other] = [terms.recordAt(subject), terms.recordAt(DataFactory.namedNode(object.value))];
@@ -183,7 +183,7 @@ export async function assumedClaims(scope: TClaimScope, written: readonly TRecor
 }
 
 /** Returns the facts of records a claim's proof read, as N3, by the records `terms` names, which the claim's check holds. */
-const premisesText = (terms: ReturnType<ReturnType<typeof queryBasis>["termsOf"]>, proof: TProof): string =>
+const premisesText = (terms: Awaited<ReturnType<ReturnType<typeof queryBasis>["termsOf"]>>, proof: TProof): string =>
 	quadsText(recordPremisesOf(proof, (subject) => terms.recordAt(DataFactory.namedNode(subject.value)) !== undefined));
 
 /** The query of each check of a claim proved under the ontology, which a why view runs again over the premises the check holds. */

@@ -205,7 +205,7 @@ export async function dispatchStep(ctx: DispatchContext, featureStep: TFeatureSt
 	const lapse = await lapseOf(world, call);
 	const refusal =
 		lapse === undefined
-			? refusalOf(() => authorizeToolCapability(tool.descriptor, call, statedAt !== undefined && "ceiling" in statedAt ? statedAt.ceiling : undefined))
+			? refusalOf(() => authorizeToolCapability(tool.descriptor, call, statedAt !== undefined && "ceiling" in statedAt ? statedAt.ceiling : undefined, world.runtime.quorum))
 			: new RefusedCall(authorityRefusal(`${method}: ${lapse}`));
 	// A feature's or a scenario's start is recorded without the step's cycles, after its caller's capability is checked.
 	if (action.actionName === FEATURE_START || action.actionName === SCENARIO_START) {
@@ -235,8 +235,8 @@ export async function dispatchStep(ctx: DispatchContext, featureStep: TFeatureSt
 	// server marks an RPC call into a running instance as a substep, so the caller's narration doesn't appear among
 	// actuality's steps.
 	const persistedAsOf = (domain: string) => world.domains[normalizeDomainKey(domain)]?.topology?.persistedAs;
-	// The step acts for the agent its call is attributed to, which the steps it dispatches beneath it don't state.
-	// A step dispatched beneath an attributed step, as a combinator's statement is, acts for that step's agent too.
+	// The step acts for the agent its call is attributed to. A step dispatched beneath an attributed step, as a combinator's statement
+	// is, acts for that step's agent too, since the call beneath keeps it.
 	const agent = attributedAgentOf(call);
 	const attributed = agent === undefined ? {} : { attributedTo: agent };
 	const step = {
@@ -334,11 +334,15 @@ function refusalOf(authorize: () => void): Error | undefined {
 
 /** Returns the call a step's record states: the level at which the call writes a SeqPath record, which is its read level, the
  *  question the call replies to, as the model's turn that holds the call or the question a reader's call replies to, and the agent to
- *  which the call is attributed. */
+ *  which the call is attributed, where the step that dispatched it doesn't act for that agent too, so the record of the step an agent
+ *  called names the agent and the records of the steps beneath it don't. The call beneath keeps the agent. */
 function callOf(): TStepCall {
-	const { ask, askedIn, attributedTo } = { ...inCall() };
+	const call = inCall();
+	const { ask, askedIn } = { ...call };
+	const agent = attributedAgentOf(call);
+	const named = agent !== undefined && call?.step?.attributedTo !== agent;
 	const question = ask === undefined ? askedIn : ask;
-	return { accessLevel: writtenLevel(SEQ_PATH_LEVELS), ...(question === undefined ? {} : { askedIn: question }), ...(attributedTo === undefined ? {} : { attributedTo }) };
+	return { accessLevel: writtenLevel(SEQ_PATH_LEVELS), ...(question === undefined ? {} : { askedIn: question }), ...(named ? { attributedTo: agent } : {}) };
 }
 
 /**

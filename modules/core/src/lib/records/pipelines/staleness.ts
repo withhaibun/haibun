@@ -291,7 +291,7 @@ export async function attemptStandingQuery(ports: TStalenessPorts, query: TStand
 		const subject = { id: curieOf({ label: STANDING_QUERY_LABEL, id: query.id }) };
 		const testCaseLevel = await sharedTestCaseLevel(ports.store, { label: EARL_LABEL.testCase, id: waypointTestCase(query.name).id }, query.accessLevel);
 		const asserted = waypointAssertions(STANDING_QUERY_ASSERTOR, subject, { step, outcome: query.name, verdict, info, used: usedRecords(readKeys), testCaseLevel });
-		// The engine's assertion is the instance's own, made by its declared assertor (Slice 5 decision 1), written at the query's level.
+		// The engine's assertion is the instance's own, made by its declared assertor, written at the query's level.
 		await runAsInstance(() => runWritingAt(query.accessLevel, () => writeEarlAssertions(ports.store, asserted, ports.now().toISOString())));
 	}
 	return { completed: true, fields: { verdict, readKeys: [...readKeys], [STANDING_QUERY_EDGE.evaluatedBy]: referenceTo(SEQ_PATH_LABEL, step) } };

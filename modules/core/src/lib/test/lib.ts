@@ -10,6 +10,8 @@ export { getCreateSteppers };
 export { getDefaultTag } from "../domains/ttag.js";
 import { actualityClock, declarationOrigins } from "../actuality/root.js";
 import { staleRecordsPorts } from "../records/root.js";
+import { CALLER_KIND, inCall, verifiedCallerAt, type TCallContext } from "../domains/capability-context.js";
+import { HOLDER_KIND } from "../domains/caveats.js";
 import { actualityMachine } from "../actuality/machines/actuality.js";
 import { asFeatures, TEST_BASE } from "./resolver-features.js";
 import { Runner } from "../pipelines/runner.js";
@@ -188,3 +190,16 @@ export const freePort = (): Promise<number> =>
 		const probe = createServer();
 		listenOn(probe, "a probe for a free port", 0, LOOPBACK_INTERFACE).then((port) => probe.close(() => resolve(port)), reject);
 	});
+
+/** The call in progress, which a test derives a call from, as a boundary or a step does, or actuality's own call outside every call. */
+export const callOfTest = (): TCallContext => inCall() ?? { callerKind: CALLER_KIND.instance };
+
+/** The call of a person's request that the request-verification boundary verified: `principal` signed it under the instance root's
+ *  delegation to its key, which states a person as its holder, holding `held`, so the call is `direct`. */
+export const personCall = (principal: string, held: string[]): TCallContext =>
+	verifiedCallerAt({
+		held,
+		principal,
+		restsOn: { capabilities: [PERSON_ROOT, `${PERSON_ROOT}:${principal}`], delegation: { label: "Capability", id: `${PERSON_ROOT}:${principal}` }, holder: HOLDER_KIND.person },
+	});
+const PERSON_ROOT = "urn:zcap:root:test-instance";

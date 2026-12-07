@@ -3,7 +3,21 @@
  * an assertion the step made, linked to the assertor, the subject, the test case and the result. Each assertion names whoever made it
  * and its mode as the call in force attributes them (`assertionAttribution`), which the store checks again.
  */
-import { claimTestCase, EARL_ASSERTION_EDGE, EARL_LABEL, EARL_OUTCOME, EARL_RESULT_EDGE, OUTCOME_OF_VERDICT, type TEarlAssertions } from "../../domains/earl.js";
+import {
+	ATTESTATION_STATE,
+	attestationAssertions,
+	attestationId,
+	claimTestCase,
+	EARL_ASSERTION_EDGE,
+	EARL_LABEL,
+	EARL_MODE,
+	EARL_OUTCOME,
+	EARL_RESULT_EDGE,
+	OUTCOME_OF_VERDICT,
+	quorumTestCase,
+	type TAttested,
+	type TEarlAssertions,
+} from "../../domains/earl.js";
 import type { TAssumedClaim } from "../domains/claim.js";
 import { PRINCIPAL_LABEL, SEQ_PATH_LABEL } from "../../domains/resources.js";
 import { curieOf, referencedIds, referencedNames, referenceTo, WRITE_VERB, type TRecordName, type TReference, type TUnitWrite } from "../domains/unit.js";
@@ -11,14 +25,16 @@ import { writeAll } from "./write-many.js";
 import { itemAt } from "../../domains/item-at.js";
 import type { IQuadStore } from "../../steps/ports.js";
 import { AccessLevelSchema, AccessQuery, readMoreWidely, statedLevel, type AccessLevel } from "../../domains/access-levels.js";
-import { attributedAgentOf, attributedFor, inCall, runWritingAt } from "../../domains/capability-context.js";
+import { attributedFor, callAttribution, inCall, runWritingAt } from "../../domains/capability-context.js";
 import { assertionAttribution, recallRelsOf, writerOf, type TAssertionAttribution } from "../derivations/recall.js";
 import { claimValuesOf } from "../derivations/corrections.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
-import { typeCollectionRemedy } from "../../domains/typed-links.js";
+import { individualRemedy, typeCollectionRemedy } from "../../domains/typed-links.js";
 import { CausedRefusal } from "../../transport/domains/rpc-wire.js";
 import { recordOf, type TRecordReader } from "./record-reads.js";
-import { claimDeclarationOf } from "./corrections.js";
+import { assertionsOfTests, claimDeclarationOf } from "./corrections.js";
+import type { TClaimAssertion } from "../domains/correction.js";
+import { holdsOneOf } from "../../steps/domains/quad-types.js";
 import type { TStaleRecordsPorts } from "./stale-reads.js";
 
 /** The assertions of one subject a step makes: the subject, the step, and each result against its test case, as `TEarlAssertions` states
@@ -27,10 +43,10 @@ type TAsserted = Omit<TEarlAssertions, "assertor">;
 
 /** Returns how the call in force attributes the EARL assertions it writes. The instance acting as itself names its declared assertor, so
  *  the principal it acts as isn't read. */
-const callAttribution = (): TAssertionAttribution =>
+const attributionInForce = (): TAssertionAttribution =>
 	assertionAttribution(
 		writerOf(attributedFor(), () => undefined),
-		attributedAgentOf(inCall()),
+		callAttribution(inCall()),
 	);
 
 /** The units that state the assertor of an assertion and the edge an assertion names it through, as `attribution` states them: the
@@ -49,13 +65,23 @@ function assertedByOf(
 	};
 }
 
+/** Returns the id of an assertion of a subject against a test case. */
+type TAssertionIdOf = (subject: string, test: string) => string;
+
+/** The ids of the assertions `step` makes: one assertion states one subject's result against one test case in one step. */
+const stepAssertionIds =
+	(step: string): TAssertionIdOf =>
+	(subject, test) =>
+		`${step} ${subject} ${test}`;
+
 /** The units that record what an assertor states of a subject at `generatedAtTime` (an ISO time), each record stating that time,
- *  attributed as `attribution` states, and the index of each assertion's unit among them. */
+ *  attributed as `attribution` states, each assertion with the id `idOf` returns, and the index of each assertion's unit among them. */
 function earlUnits(
 	{ subject, step, results }: TAsserted,
 	assertor: TEarlAssertions["assertor"] | undefined,
 	attribution: TAssertionAttribution,
 	generatedAtTime: string,
+	idOf: TAssertionIdOf,
 ): { units: TUnitWrite[]; assertionIndices: number[] } {
 	const assertedBy = assertedByOf(attribution, assertor, generatedAtTime);
 	const units: TUnitWrite[] = [...assertedBy.units, { verb: WRITE_VERB.merge, node: { "@type": EARL_LABEL.testSubject, ...subject, generatedAtTime } }];
@@ -65,8 +91,7 @@ function earlUnits(
 		result: { pointers, ...resultFields },
 		used,
 	} of results) {
-		// One assertion states one subject's result against one test case in one step.
-		const id = `${step} ${subject.id} ${test.id}`;
+		const id = idOf(subject.id, test.id);
 		// The assertion owns its result, so it is written with it in one unit, after the test case it names.
 		units.push({ verb: WRITE_VERB.merge, node: { "@type": EARL_LABEL.testCase, ...test, generatedAtTime } });
 		assertionIndices.push(units.length);
@@ -100,8 +125,8 @@ function earlUnits(
  *  one: each result as an assertion the step made, linked to the assertor, the subject, the test case and the result. Returns the
  *  assertions' ids of each set of assertions, in their order, each of the step, the subject and the test case. */
 export async function writeEachEarlAssertions(store: Pick<IQuadStore, "writeMany">, sets: readonly TEarlAssertions[], at: string): Promise<string[][]> {
-	const attribution = callAttribution();
-	const made = sets.map(({ assertor, ...asserted }) => earlUnits(asserted, assertor, attribution, at));
+	const attribution = attributionInForce();
+	const made = sets.map(({ assertor, ...asserted }) => earlUnits(asserted, assertor, attribution, at, stepAssertionIds(asserted.step)));
 	const ids = await writeAll(
 		store,
 		made.flatMap(({ units }) => units),
@@ -161,12 +186,16 @@ export type TCorrection = { readonly claim: TRecordName; readonly reason: string
 const CLAIM_FIELD = "claim";
 
 /**
- * Writes the correction of `claim`, the one writer of a correction (reactive-proof-graph.md, Slice 5, part 1): in one batch, the claim's
- * `invalidatedAtTime` and an EARL assertion, made by the call's principal, of the claim's subject, its CURIE, against its claim test case,
- * with the outcome `failed`, the reason as what its result states and the claim as the record its test read (`prov:used`). Each record of
- * the assertion is held at the claim's level, and the test case at the broadest level that asserts it (`sharedTestCaseLevel`). Returns the
+ * Writes the correction of `claim`, the one writer of a correction: in one batch, an EARL assertion, made by the call's principal, of the
+ * claim's subject, its CURIE, against its claim test case, with the outcome `failed`, the reason as what its result states and the claim as
+ * the record its test read (`prov:used`), and, where a person writes it (`manual`), the claim's `invalidatedAtTime`. Each record of the
+ * assertion is held at the claim's level, and the test case at the broadest level that asserts it (`sharedTestCaseLevel`). Returns the
  * assertion. Refuses a claim of a type that doesn't declare one, and a claim the caller doesn't read.
  */
+// X-DECISION: an automatic caller's correction of another's claim, such as a model's, writes the `automatic` failed assertion alone and returns
+// it, as the recall step's contract returns a correction: the assertion's mode states that it doesn't hold as the claim's correction, so the
+// claim isn't marked, its badge doesn't show it, and a later automatic write of the claim isn't refused for it. An agent's disagreement
+// stays readable as an assertion, which a refusal wouldn't keep.
 export async function writeCorrection(ports: TCorrectionPorts, { claim, reason, at, step }: TCorrection): Promise<TRecordName> {
 	const declaration = claimDeclarationOf(ports.domains, claim.label);
 	if (declaration === undefined)
@@ -185,6 +214,7 @@ export async function writeCorrection(ports: TCorrectionPorts, { claim, reason, 
 	);
 	const testCase = claimTestCase(claim.label, values);
 	const testCaseLevel = await sharedTestCaseLevel(ports.store, testCase, level);
+	const attribution = attributionInForce();
 	const version = await ports.store.versionOf(claim);
 	const subject = curieOf(claim);
 	const { units, assertionIndices } = earlUnits(
@@ -204,18 +234,21 @@ export async function writeCorrection(ports: TCorrectionPorts, { claim, reason, 
 			],
 		},
 		undefined,
-		callAttribution(),
+		attribution,
 		at,
+		stepAssertionIds(step),
 	);
-	const recall: TUnitWrite = { verb: WRITE_VERB.update, node: { "@type": claim.label, [declaration.id]: claim.id, invalidatedAtTime: at }, version };
-	// The assertion is written at the claim's level, so a reader of the correction reads the claim it corrects.
-	const ids = await runWritingAt(level, () => writeAll(ports.store, [recall, ...units]));
-	return { label: EARL_LABEL.assertion, id: itemAt(ids, 1 + itemAt(assertionIndices, 0)) };
+	// A person's correction marks the claim. The assertion is written at the claim's level, so a reader of the correction reads the claim it corrects.
+	const recall: TUnitWrite[] =
+		attribution.mode === EARL_MODE.manual ? [{ verb: WRITE_VERB.update, node: { "@type": claim.label, [declaration.id]: claim.id, invalidatedAtTime: at }, version }] : [];
+	const ids = await runWritingAt(level, () => writeAll(ports.store, [...recall, ...units]));
+	return { label: EARL_LABEL.assertion, id: itemAt(ids, recall.length + itemAt(assertionIndices, 0)) };
 }
 
 /**
- * Recalls the claim `claim` states for `reason` (reactive-proof-graph.md, Slice 5, part 1). A claim `caller` made, as an edge declared
- * `recallBy` names it, is removed, which writes no correction. Another's claim is kept, and `writeCorrection` writes its correction.
+ * Recalls the claim `claim` states for `reason`. A claim `caller` made, as an edge declared
+ * `recallBy` names it, is removed, which writes no correction, whatever kind of call makes it. Another's claim is kept, and
+ * `writeCorrection` writes its correction, which marks the claim where a person writes it.
  * Returns the correction, or the removed claim. Refuses a claim the caller doesn't read.
  */
 export async function recallClaim(
@@ -231,4 +264,44 @@ export async function recallClaim(
 	if (caller === undefined || !makers.includes(caller)) return await writeCorrection(ports, correction);
 	await ports.store.remove(claim);
 	return claim;
+}
+
+/**
+ * Writes the attestation `assertor` states of `record` against the record's quorum test case,
+ * held at the record's level: made by the call's principal, or by `assertor` where the instance acts as itself, with the id of its subject,
+ * its test and its assertor (`attestationId`). One principal attests one record once: an attestation the caller reads with that id is
+ * refused with the cause `lifecycle`, whose remedy opens the record, and the store refuses an assertion of a quorum test case with another
+ * id. Returns the attestation.
+ */
+// X-DECISION: a second attestation is refused as `lifecycle`, the record's state for the principal being `attested` where the write requires
+// `unattested`, since `quorum` states a count the write doesn't read.
+export async function writeAttestation(
+	store: TRecordReader & Pick<IQuadStore, "writeMany">,
+	assertor: TEarlAssertions["assertor"],
+	record: TRecordName,
+	attested: TAttested,
+	at: string,
+): Promise<TRecordName> {
+	const attribution = attributionInForce();
+	const by = attribution.asItself ? assertor.id : attribution.principal;
+	const { assertor: _assertor, ...asserted } = attestationAssertions(assertor, record, attested);
+	const id = attestationId(curieOf(record), quorumTestCase(record).id, by);
+	if ((await recordOf(store, EARL_LABEL.assertion, id, AccessQuery.all)) !== undefined) {
+		const address = { persistedAs: record.label, id: record.id };
+		throw new CausedRefusal(
+			{ cause: REFUSAL_CAUSE.lifecycle, record: address, state: ATTESTATION_STATE.attested, requires: [ATTESTATION_STATE.unattested] },
+			individualRemedy(address),
+			`${by} attested ${curieOf(record)} already, in ${id}, and a principal attests a record once. Open the record`,
+		);
+	}
+	const { units, assertionIndices } = earlUnits(asserted, assertor, attribution, at, () => id);
+	const ids = await runWritingAt(attested.accessLevel, () => writeAll(store, units));
+	return { label: EARL_LABEL.assertion, id: itemAt(ids, itemAt(assertionIndices, 0)) };
+}
+
+/** Reads the attestations of `record` the call in force reads: the assertions of the record against its quorum test case, each with
+ *  its outcome, its `mode` and its `assertedBy`, which the quorum rule reads. Under `assuming`, the read composes the set's members. */
+export async function attestationsOf(store: TRecordReader, record: TRecordName): Promise<TClaimAssertion[]> {
+	const { id } = quorumTestCase(record);
+	return (await assertionsOfTests(store, [id], [holdsOneOf(EARL_ASSERTION_EDGE.subject, [curieOf(record)])])).get(id) ?? [];
 }

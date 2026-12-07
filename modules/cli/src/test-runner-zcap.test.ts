@@ -12,8 +12,8 @@ import InstanceStepper from "./instance-stepper.js";
 import { SUPERVISOR_CAPABILITIES } from "./domains/run.js";
 import { openRunRegistry } from "@haibun/core/lib/step-registry.js";
 import { callStepByName } from "@haibun/core/lib/call-step.js";
-import { inCall, runAuthorizedWith, runInCall } from "@haibun/core/lib/domains/capability-context.js";
-import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
+import { runAuthorizedWith, runInCall } from "@haibun/core/lib/domains/capability-context.js";
+import { getDefaultWorld, callOfTest } from "@haibun/core/lib/test/lib.js";
 import { addStepperConcerns } from "@haibun/core/phases/Executor.js";
 import { QuadStore, newStoreChain } from "@haibun/core/lib/quad-store.js";
 import { principalDomainDefinition } from "@haibun/core/lib/domains/resource-domains.js";
@@ -47,7 +47,7 @@ function harness() {
 	 *  or MCP caller is authorized. */
 	const call = async (method: string, input: Record<string, unknown> = {}, held?: string[], presented?: string) => {
 		const dispatch = () => callStepByName({ registry, world, steppers }, method, input);
-		if (presented !== undefined) return await runInCall({ ...inCall(), capabilityAction: presented, held: held ?? presented }, dispatch);
+		if (presented !== undefined) return await runInCall({ ...callOfTest(), capabilityAction: presented, held: held ?? presented }, dispatch);
 		return held ? await runAuthorizedWith(held, dispatch) : await dispatch();
 	};
 	return { world, call };

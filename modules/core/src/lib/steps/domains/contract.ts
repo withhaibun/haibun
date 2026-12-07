@@ -251,8 +251,15 @@ export type TContractCheck = (typeof CONTRACT_CHECK)[keyof typeof CONTRACT_CHECK
 
 /** What a check reads a call by: its arguments by parameter name, its principal, and its products once its action returned them.
  *  A check replaces each argument of a statement by the call's value of it. A call actuality makes as itself states
- *  `ACTUALITY_PRINCIPAL`, and a call without a principal or every action doesn't state one. */
-export type TContractCall = { readonly parameters: Readonly<Record<string, unknown>>; readonly principal?: string; readonly products?: unknown };
+ *  `ACTUALITY_PRINCIPAL`, and a call without a principal or every action doesn't state one. `links` names the parameters the step
+ *  declares in the link domain, whose values are IRIs, so a check states each as a named node, as a record states a field whose values
+ *  are IRIs. A call that doesn't state it has none. */
+export type TContractCall = {
+	readonly parameters: Readonly<Record<string, unknown>>;
+	readonly principal?: string;
+	readonly products?: unknown;
+	readonly links?: readonly string[];
+};
 
 /** A statement's verdict in a call's check: the statement and its sentence, proved, refuted or unknown, and the triple that
  *  determined it. */

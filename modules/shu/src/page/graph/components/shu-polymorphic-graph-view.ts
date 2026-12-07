@@ -11,6 +11,8 @@ import { defineElement } from "../../controllers/element-controller.js";
 import { SubjectController } from "../../controllers/subject-controller.js";
 import { subscribeBatchedEvents } from "../../controllers/event-stream-controller.js";
 import type { TPresenterNodeClick } from "../../ports.js";
+import { HASH_WRITE, hashParam, mergeHashParams } from "../../controllers/hash-controller.js";
+import { SCENE_PARAM } from "../../derivations/address.js";
 import { applyScene, captureScene, listScenes, readScene, saveScene } from "../controllers/scenes-controller.js";
 import { sceneType, type TSceneState } from "../derivations/scenes.js";
 
@@ -201,6 +203,8 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	#witness: TWitness | undefined = undefined;
 	/** The saved scenes offered in the settings, fetched by this host (the settings element doesn't call an RPC of its own). */
 	private sceneNames: string[] = [];
+	/** The scene currently applied, or empty when options were changed away from it. */
+	private activeScene = "";
 	/** What went wrong with the last scene a reader asked to save or return to, shown beside the controls; null when the last one succeeded. */
 	private sceneError: string | null = null;
 	/** The refusal of the last reschedule a reader dragged, shown on the status line; null when the last one was written. */
@@ -320,7 +324,12 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	private async saveSceneAs(name: string): Promise<void> {
 		const written = await saveScene(name, this.captureScene(), "polymorphic: save this view as a scene");
 		this.sceneError = written.ok === false ? `could not save "${name}": ${written.refusal.error}` : null;
-		if (written.ok !== false) await this.loadScenes();
+		if (written.ok !== false) {
+			this.activeScene = name;
+			this.setAttribute(SHU_ATTR.SCENE, name);
+			if (!this.usesExternalData) mergeHashParams({ [SCENE_PARAM]: name }, HASH_WRITE.replacement);
+			await this.loadScenes();
+		}
 		this.requestUpdate();
 	}
 
@@ -328,6 +337,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	 *  doesn't state one while the return is under way, so a reader (or a step) reads that the return landed. */
 	private async applySavedScene(name: string): Promise<void> {
 		if (!name) return;
+		this.activeScene = "";
 		this.removeAttribute(SHU_ATTR.SCENE);
 		const scene = await readScene(name, "polymorphic: return to a saved scene");
 		if (!scene) {
@@ -337,7 +347,9 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		}
 		this.sceneError = null;
 		this.applyScene(scene.state);
+		this.activeScene = name;
 		this.setAttribute(SHU_ATTR.SCENE, name);
+		if (!this.usesExternalData) mergeHashParams({ [SCENE_PARAM]: name }, HASH_WRITE.replacement);
 	}
 
 	/** The saved scenes a reader can return to, fetched by the host and handed down to the settings; a control never reaches the RPC. */
@@ -441,6 +453,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 				.groupByAxes=${this.groupByAxes}
 				.forces=${this.forces}
 				.scenes=${this.sceneNames}
+				.activeScene=${this.activeScene}
 				.sceneError=${this.sceneError}
 				.onChange=${this.onSettingsChange}
 				.onSaveScene=${this.onSaveScene}
@@ -512,7 +525,11 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 				this.dispatchEvent(new CustomEvent(SHU_EVENT.GRAPH_NODE_CLICK, { detail, bubbles: true, composed: true }));
 			}) as EventListener);
 		}
-		void this.loadScenes();
+		if (!this.usesExternalData) {
+			const requestedScene = hashParam(SCENE_PARAM);
+			if (requestedScene !== undefined) await this.applySavedScene(requestedScene);
+			void this.loadScenes();
+		}
 	}
 
 	/** Re-render the control bar from the scene's derived inputs (the group-by axes, whether grouping is suppressed, and the
@@ -525,7 +542,13 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		this.counts = d.counts;
 		// U-DECISION: the graph states its records' access once, on the status line above both of its media, the canvas and the
 		// guide, as the index states it above its records; a record's own level stays in its pane's Details.
-		this.#access = accessScope(quadsAccess(this.visibleQuads, (label) => (hasCatalog() ? getConcernCatalog().persisted[label] : undefined)));
+		const hidden = new Set(this.cgState.hiddenGraphs);
+		this.#access = accessScope(
+			quadsAccess(
+				this.visibleQuads.filter((q) => !hidden.has(q.namedGraph)),
+				(label) => (hasCatalog() ? getConcernCatalog().persisted[label] : undefined),
+			),
+		);
 		this.latestStep = d.latestStep;
 		// Persist the user's drag-pins (a page-wide layout choice) whenever they change: a dragged layout then survives a reload.
 		if (JSON.stringify(d.pins) !== JSON.stringify(this.state.pins)) this.setState({ pins: d.pins });
@@ -712,7 +735,9 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	private setOption(change: Partial<z.infer<typeof PolymorphicStateSchema>>): void {
 		const read = this.readsAxioms;
 		// A reader who changes an option moves the view away from the scene of its last return.
+		this.activeScene = "";
 		this.removeAttribute(SHU_ATTR.SCENE);
+		if (!this.usesExternalData && hashParam(SCENE_PARAM) !== undefined) mergeHashParams({ [SCENE_PARAM]: undefined }, HASH_WRITE.replacement);
 		this.setState(change);
 		this.configureScene();
 		// The DL view reads its axioms at once as it starts, and again where prune changes what they state; leaving it draws the

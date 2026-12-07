@@ -63,6 +63,7 @@ import {
 	oneReadFindings,
 	onePathFindings,
 	processEnvFindings,
+	callerKindFindings,
 	callPrimitiveFindings,
 	type TCallPrimitives,
 	routeSurfaceFindings,
@@ -209,6 +210,7 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 					described(callPrimitiveFindings(sources, callPrimitives)),
 					"take a call's authority from a verdict at a listed boundary, and run the work beneath through the narrow helpers",
 				).toEqual([]);
+				expect(described(callerKindFindings(sources)), "derive a call from the call in force, which keeps or narrows its kind, and never state the kind").toEqual([]);
 			});
 			it("mounts HTTP routes and touches the web app only in the files routeMounters lists", () => {
 				if (scoped === undefined)

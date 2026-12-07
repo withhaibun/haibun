@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import ResourcesStepper from "./resources-stepper.js";
 import Haibun from "./haibun-stepper.js";
-import { getDefaultWorld, getTestWorldWithOptions, testWithWorld } from "../lib/test/lib.js";
+import { getDefaultWorld, getTestWorldWithOptions, personCall, testWithWorld } from "../lib/test/lib.js";
 import { inTestStep } from "../lib/test/declared-types.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import {
@@ -173,9 +173,9 @@ describe("ResourcesStepper typed links in a feature's prose", () => {
 		]);
 	});
 
-	it("recalls the caller's own tagging by removing it, and corrects another's tagging, keeping it with its invalidatedAtTime", async () => {
+	it("recalls the caller's own tagging by removing it, and keeps another's, which only a person's recall corrects with its invalidatedAtTime", async () => {
 		const world = await worldHoldingPassage();
-		const [caller, other] = ["did:site:0", "did:example:other"];
+		const [caller, other, third] = ["did:site:0", "did:example:other", "did:example:third"];
 		setPrincipal(world, caller);
 		// The world declares the stepper's types and the EARL types, as a run does, so its store derives each tagging's id from its key.
 		const stepper = new ResourcesStepper();
@@ -195,17 +195,21 @@ describe("ResourcesStepper typed links in a feature's prose", () => {
 					[LinkRelations.ATTRIBUTED_TO.rel]: referenceTo(PRINCIPAL_LABEL, tagger),
 				}),
 			);
-		const [own, another] = [await tagged(caller), await tagged(other)];
-		const recall = (id: string, seqPath: string) =>
-			runAsInstance(() => inTestStep(seqPath, () => stepper.steps.recallClaim.action({ record: { persistedAs: TAGGING_LABEL, id }, reason: "the passage isn't a craft" })));
-		const [removed, corrected] = [(await recall(own, "0.1")).products, (await recall(another, "0.2")).products];
+		const [own, another, byPerson] = [await tagged(caller), await tagged(other), await tagged(third)];
+		const recallIn = (run: <T>(act: () => Promise<T>) => Promise<T>) => (id: string, seqPath: string) =>
+			run(() => inTestStep(seqPath, () => stepper.steps.recallClaim.action({ record: { persistedAs: TAGGING_LABEL, id }, reason: "the passage isn't a craft" })));
+		const recall = recallIn(runAsInstance);
+		const [removed, asserted] = [(await recall(own, "0.1")).products, (await recall(another, "0.2")).products];
 		expect(removed).toEqual({ persistedAs: TAGGING_LABEL, id: own });
-		expect(corrected).toMatchObject({ persistedAs: EARL_LABEL.assertion });
+		expect(asserted).toMatchObject({ persistedAs: EARL_LABEL.assertion });
 		expect(await recordOf(store, TAGGING_LABEL, own, AccessQuery.all)).toBeUndefined();
-		expect(await recordOf(store, TAGGING_LABEL, another, AccessQuery.all)).toMatchObject({ invalidatedAtTime: expect.any(String) });
-		expect(await recordOf(store, EARL_LABEL.assertion, String(corrected?.id), AccessQuery.all), "the instance acting as itself asserts automatically").toMatchObject({
+		expect(await recordOf(store, TAGGING_LABEL, another, AccessQuery.all), "the instance's recall doesn't mark it").not.toHaveProperty("invalidatedAtTime");
+		expect(await recordOf(store, EARL_LABEL.assertion, String(asserted?.id), AccessQuery.all), "the instance acting as itself asserts automatically").toMatchObject({
 			mode: EARL_MODE.automatic,
 		});
+		const corrected = (await recallIn((act) => runInCall(personCall(caller, [EVERY_ACTION]), act))(byPerson, "0.3")).products;
+		expect(await recordOf(store, TAGGING_LABEL, byPerson, AccessQuery.all)).toMatchObject({ invalidatedAtTime: expect.any(String) });
+		expect(await recordOf(store, EARL_LABEL.assertion, String(corrected?.id), AccessQuery.all), "a person's own call asserts manually").toMatchObject({ mode: EARL_MODE.manual });
 	});
 
 	it("refuses a tag of a passage of a record the store doesn't hold", async () => {

@@ -1,0 +1,86 @@
+/**
+ * The equivalence of a record's N3 quads and the quads of its JSON-LD, over every field and edge of every persisted type a set of
+ * domains declares. A record's JSON-LD is the record a read returns under the served context, with its type's label as its
+ * `@type` and each record it references named by its record IRI. For each field the comparison states one record for each form a
+ * value has: text, an absolute IRI, a compact IRI of a bound prefix, a bare name, an integer and a boolean. The quads `recordTerms`
+ * states for the record equal the quads the jsonld processor's toRDF states for its JSON-LD, apart from one case: the JSON-LD doesn't
+ * state a triple for a string of an IRI field that doesn't expand to an absolute IRI, and the N3 states it as a literal. A module's
+ * test passes its own domains.
+ */
+import type { Quad, Term } from "@rdfjs/types";
+import { buildConcernCatalog, getJsonLdContext } from "@haibun/core/lib/domains/hypermedia.js";
+import { documentLoader, jsonld as jsonldRaw } from "@haibun/core/lib/jsonld-loader.js";
+import { HAIBUN_NS, type TRecordNamespace, type TRegisteredDomain } from "@haibun/core/lib/domains/resources.js";
+import { XSD } from "@haibun/core/lib/domains/vocabularies.js";
+import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
+import { NODE_KEY, referencedName, referenceTo } from "@haibun/core/lib/records/domains/unit.js";
+import { itemAt } from "@haibun/core/lib/domains/item-at.js";
+import { TERM_KIND, valueIri, type TTermDefinition, type TTermDefinitions } from "@haibun/core/lib/records/derivations/term-definitions.js";
+import { resolveTermDefinitions } from "@haibun/core/lib/records/pipelines/term-definitions.js";
+import { recordTerms, type TRecordTerms } from "../derivations/n3.js";
+
+const jsonld: { toRDF: (document: unknown, options: { documentLoader: typeof documentLoader }) => Promise<Quad[]> } = jsonldRaw;
+
+/** The id of the record each comparison states, and of the record a reference names. */
+const [SUBJECT_ID, REFERENCED_ID] = ["equivalence/subject 1", "equivalence/referenced 1"];
+/** A value of each form a field holds, by the form's name. */
+export const VALUE_FORMS = { text: "a plain value", iri: "urn:example:value", compact: "prov:value", name: "value", integer: 7, boolean: true } as const;
+/** The form of an edge's value: a reference to a record. */
+export const REFERENCE_FORM = "reference";
+
+/** A term as a comparison reads it: its kind, its value, and a literal's datatype and language. */
+const termKey = (term: Term): string => (term.termType === "Literal" ? `"${term.value}"^^<${term.datatype.value}>${term.language ? `@${term.language}` : ""}` : `<${term.value}>`);
+/** The end of the key of a quad whose object is a string literal. */
+const STRING_LITERAL_END = `"^^<${XSD.string}>`;
+const quadKeys = (quads: readonly Quad[]): string[] => quads.map(({ subject, predicate, object }) => `${termKey(subject)} ${termKey(predicate)} ${termKey(object)}`).sort();
+
+/** A comparison of one value of one field: the quads each form of the record states, and whether the value is a string of an IRI
+ *  field that doesn't expand to an absolute IRI. */
+export type TFieldComparison = { label: string; field: string; form: string; value: unknown; n3: string[]; jsonLd: string[]; unexpanded: boolean };
+
+/** What a comparison reads by: the records' terms, the served context they were made of, its processed definitions, and the records' namespace. */
+type TComparing = { terms: TRecordTerms; context: Record<string, unknown>; definitions: TTermDefinitions; records: TRecordNamespace };
+
+/** Whether a value is a string of an IRI field that a JSON-LD processor doesn't expand to an absolute IRI. */
+const isUnexpanded = (definition: TTermDefinition | undefined, value: unknown): boolean =>
+	definition !== undefined && definition.kind !== TERM_KIND.literal && typeof value === "string" && valueIri(definition, value) === undefined;
+
+/** Returns the comparison of the record of `label` that states `value` in `field`. */
+async function compared({ terms, context, definitions, records }: TComparing, label: string, field: string, form: string, value: unknown): Promise<TFieldComparison> {
+	const referenced = referencedName(value);
+	const served = referenced === undefined ? value : { [NODE_KEY.id]: recordIri(records.prefix, referenced.label, referenced.id) };
+	const document = { "@context": context, [NODE_KEY.id]: recordIri(records.prefix, label, SUBJECT_ID), [NODE_KEY.type]: label, [field]: served };
+	const n3 = quadKeys(terms.statements(label, [{ subject: SUBJECT_ID, predicate: field, object: value, namedGraph: label }]));
+	return { label, field, form, value, n3, jsonLd: quadKeys(await jsonld.toRDF(document, { documentLoader })), unexpanded: isUnexpanded(definitions.get(label)?.get(field), value) };
+}
+
+/** Returns the comparison of each form of value of each field, and of a reference through each edge, of each persisted type of `domains`. */
+export async function fieldComparisons(domains: Record<string, TRegisteredDomain>, records: TRecordNamespace): Promise<TFieldComparison[]> {
+	const catalog = buildConcernCatalog(domains, []);
+	const context = getJsonLdContext(domains, HAIBUN_NS, records)["@context"];
+	const definitions = await resolveTermDefinitions(context, Object.keys(catalog.persisted));
+	const comparing = { terms: recordTerms(catalog, context, records, definitions), context, definitions, records };
+	return Promise.all(
+		Object.values(catalog.persisted).flatMap(({ label, properties, edges }) => [
+			...Object.keys(properties).flatMap((field) => Object.entries(VALUE_FORMS).map(([form, value]) => compared(comparing, label, field, form, value))),
+			...Object.entries(edges).map(([edge, { targets }]) => compared(comparing, label, edge, REFERENCE_FORM, referenceTo(targets[0] ?? label, REFERENCED_ID))),
+		]),
+	);
+}
+
+/** Whether a comparison's two forms state the same quads. For a string of an IRI field that doesn't expand to an absolute IRI, the
+ *  JSON-LD states the record's type alone, and the N3 states the value as a string literal beside it. */
+const agrees = ({ n3, jsonLd, unexpanded }: TFieldComparison): boolean =>
+	unexpanded
+		? jsonLd.length === 1 && n3.length === 2 && n3.includes(itemAt(jsonLd, 0)) && n3.some((quad) => quad.endsWith(STRING_LITERAL_END))
+		: JSON.stringify(n3) === JSON.stringify(jsonLd);
+
+/** Returns each difference between a record's N3 quads and the quads of its JSON-LD, naming the type, the field and the value. */
+export const equivalenceDifferences = (comparisons: readonly TFieldComparison[]): string[] =>
+	comparisons.flatMap((comparison) =>
+		agrees(comparison)
+			? []
+			: [
+					`${comparison.label}.${comparison.field} with ${JSON.stringify(comparison.value)}: N3 states ${comparison.n3.join(" . ")}, and JSON-LD states ${comparison.jsonLd.join(" . ")}`,
+				],
+	);

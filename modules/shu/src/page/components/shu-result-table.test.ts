@@ -17,6 +17,10 @@ import { declareSpec } from "../../test/catalog-fixture.js";
 import { RDF_STATEMENT } from "@haibun/core/lib/domains/vocabularies.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { CORRECTED_FIELD, STALENESS_UNREAD } from "@haibun/core/lib/records/domains/individual-with-edges.js";
+import { EARL_MODE, EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
+import { Access } from "@haibun/core/lib/domains/resources.js";
+import { BADGE_STATE } from "@haibun/core/lib/domains/state-badge.js";
 
 type Row = Record<string, unknown>;
 
@@ -285,5 +289,30 @@ describe("shu-result-table", () => {
 		el.updateState({ displayMode: "pairs", fixedProperty: "folder" });
 		await settle(el);
 		expect(q(el, ".grid-header .th").map((h) => (h.textContent ?? "").trim())).toEqual(["messageId", "folder"]);
+	});
+
+	it("shows the refuted badge on a row whose read states a held correction, and none on a row whose read states none or didn't read one, without a column of it", async () => {
+		const correction = {
+			assertion: "a-1",
+			assertedBy: "did:key:reader",
+			mode: EARL_MODE.manual,
+			outcome: EARL_OUTCOME.failed,
+			generatedAtTime: "2026-12-07T00:00:00.000Z",
+			accessLevel: Access.private,
+		};
+		const [corrected, standing, held] = rows(3);
+		const el = await mount();
+		el.setResults([
+			{ ...corrected, [CORRECTED_FIELD]: { correction } },
+			{ ...standing, [CORRECTED_FIELD]: { correction: null } },
+			{ ...held, [CORRECTED_FIELD]: { unread: STALENESS_UNREAD.heldCopy } },
+		]);
+		await settle(el);
+		expect(q(el, ".grid-header .th").map((h) => (h.textContent ?? "").trim())).toEqual(["age", "name"]);
+		const badge = one(el, targetSelector(SHU_TARGETS["record-correction"]("0")));
+		expect(badge.getAttribute("aria-label")).toBe(`${BADGE_STATE.refuted}: did:key:reader corrected its claim at 2026-12-07T00:00:00.000Z`);
+		expect(badge.closest(".td"), "in the row's first cell").toBe(q(el, ".clickable-row .td")[0]);
+		expect(q(el, targetSelector(SHU_TARGETS["record-correction"]("1")))).toHaveLength(0);
+		expect(q(el, targetSelector(SHU_TARGETS["record-correction"]("2")))).toHaveLength(0);
 	});
 });

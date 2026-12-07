@@ -77,6 +77,20 @@ describe("a tick of a queue", () => {
 		for (const id of ["a", "b", "c"]) expect(await jobOf(store, id)).toMatchObject({ actionStatus: QUEUED_STATUS.completed, attempts: 1, endedAtTime: START.toISOString() });
 	});
 
+	it("states when an ended record's last attempt began as its scheduled time, never later than when it ended, where it ends within its hold", async () => {
+		const store = await storeOfJobs("a", "b");
+		const ticked = later(5_000);
+		await attemptDue(store, QUEUE, async (job) => (job.id === "a" ? { completed: true } : { completed: false, again: false, error: "no" }), at(ticked));
+		for (const [id, actionStatus] of [
+			["a", QUEUED_STATUS.completed],
+			["b", QUEUED_STATUS.failed],
+		] as const) {
+			const job = await jobOf(store, id);
+			expect(job).toMatchObject({ actionStatus, [QUEUE_ORDER]: ticked.toISOString(), endedAtTime: ticked.toISOString() });
+			expect(Date.parse(job[QUEUE_ORDER])).toBeLessThanOrEqual(Date.parse(job.endedAtTime ?? ""));
+		}
+	});
+
 	it("writes the completed attempt's fields with its status in one versioned update", async () => {
 		const store = await storeOfJobs("a");
 		const tick = await attemptDue(store, QUEUE, answering({ completed: true, fields: { host: "worker-1" } }), at(START));

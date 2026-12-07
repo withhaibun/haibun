@@ -1,0 +1,119 @@
+/**
+ * A record's N3 quads equal the quads of its JSON-LD: `recordTerms` takes each field's IRI and the kind of term its value is from
+ * the processed served context, so a text field's value that has an IRI's form is a literal, a value of a field whose values are
+ * IRIs or a vocabulary's terms is a named node, and a term a standard context defines states the standard's IRI and kind.
+ */
+import { describe, expect, it } from "vitest";
+import * as z from "zod";
+import Haibun from "@haibun/core/steps/haibun-stepper.js";
+import { addStepperConcerns } from "@haibun/core/lib/actuality/pipelines/executor.js";
+import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
+import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
+import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
+import { documentLoader, jsonld as jsonldRaw, registerContext } from "@haibun/core/lib/jsonld-loader.js";
+import { getJsonLdContext, iriIn } from "@haibun/core/lib/domains/hypermedia.js";
+import type { Quad } from "@rdfjs/types";
+import { recordTermsOf } from "../pipelines/record-terms.js";
+import { Access, GeneratedAtTimeTextSchema, HAIBUN_NS, HAS_BODY_EDGE, LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import { createSteppers, setStepperWorldsAndDomains } from "@haibun/core/lib/domains/util.js";
+import { DID_DID_DOCUMENT, DID_SERVICE, DID_VERIFICATION_METHOD, EARL_OUTCOME_PROPERTY, NAMESPACE, RDF, SEC, XSD } from "@haibun/core/lib/domains/vocabularies.js";
+import { DEF_PROTO_OPTIONS, getTestWorldWithOptions } from "@haibun/core/lib/test/lib.js";
+import LogicStepper from "../logic-stepper.js";
+import { equivalenceDifferences, fieldComparisons, VALUE_FORMS, type TFieldComparison } from "../test/rdf-equivalence.js";
+
+const jsonld: { toRDF: (document: unknown, options: { documentLoader: typeof documentLoader }) => Promise<Quad[]> } = jsonldRaw;
+const RECORDS = { prefix: "record", namespace: "https://records.example/records/" };
+/** A context a standard publishes, which states `expires` a time under ZCAP-LD's term and `controller` an IRI under ZCAP-LD's term. */
+const STANDARD_CONTEXT = "https://context.example/standard/v1";
+registerContext(STANDARD_CONTEXT, { "@context": { expires: { "@id": SEC.expires, "@type": XSD.dateTime }, controller: { "@id": SEC.controller, "@type": "@id" } } });
+
+/** A type that declares a field of each kind: text, an IRI, a term of a vocabulary, and two text fields a standard context defines. */
+const KINDS = "EquivalenceKinds";
+const kindsDomain = declareDomain({
+	selectors: [KINDS],
+	schema: z.object({
+		id: z.string(),
+		generatedAtTime: GeneratedAtTimeTextSchema,
+		name: z.string(),
+		attributedTo: z.string(),
+		outcome: z.string(),
+		expires: z.string(),
+		controller: z.string(),
+	}),
+	description: "A record with a field of each kind of term",
+	topology: {
+		persistedAs: KINDS,
+		id: "id",
+		accessLevel: Access.private,
+		standardContexts: [STANDARD_CONTEXT],
+		properties: {
+			id: LinkRelations.IDENTIFIER.rel,
+			generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,
+			name: LinkRelations.NAME.rel,
+			attributedTo: LinkRelations.ATTRIBUTED_TO.rel,
+			outcome: { rel: LinkRelations.CONTEXT.rel, iri: EARL_OUTCOME_PROPERTY, vocab: NAMESPACE.earl },
+			expires: LinkRelations.PUBLISHED.rel,
+			controller: LinkRelations.NAME.rel,
+		},
+	},
+});
+
+/** The comparison of a form of value of a field of the type of each kind. */
+const comparisonOf = (comparisons: readonly TFieldComparison[], field: string, form: keyof typeof VALUE_FORMS): TFieldComparison => {
+	const compared = comparisons.find((one) => one.label === KINDS && one.field === field && one.form === form);
+	if (compared === undefined) throw new Error(`the comparisons don't hold ${KINDS}.${field} with its ${form} value`);
+	return compared;
+};
+/** The object of the field's quad a comparison's N3 states. */
+const objectIn = (comparisons: readonly TFieldComparison[], field: string, form: keyof typeof VALUE_FORMS): string | undefined =>
+	comparisonOf(comparisons, field, form)
+		.n3.find((quad) => !quad.includes(`<${RDF.type}>`))
+		?.split(" ")
+		.slice(2)
+		.join(" ");
+
+describe("a record's N3 quads and the quads of its JSON-LD", () => {
+	it("are equal for every field and edge of every type the core and logic steppers declare", { timeout: 120_000 }, async () => {
+		const world = getTestWorldWithOptions(DEF_PROTO_OPTIONS);
+		const steppers = createSteppers([Haibun, LogicStepper]);
+		await setStepperWorldsAndDomains(steppers, world);
+		addStepperConcerns(world, steppers);
+		const comparisons = await fieldComparisons(world.domains, RECORDS);
+		expect(new Set(comparisons.map(({ label }) => label)).size, "the steppers declare persisted types").toBeGreaterThan(10);
+		expect(
+			comparisons.some(({ field }) => field === HAS_BODY_EDGE),
+			"a type with a content field states the Body edge it derives",
+		).toBe(true);
+		expect(equivalenceDifferences(comparisons)).toEqual([]);
+	});
+
+	it("are equal for a field of each kind: text, an IRI, a vocabulary's term, and a term a standard context defines", { timeout: 60_000 }, async () => {
+		const comparisons = await fieldComparisons(mapDefinitionsToDomains([kindsDomain], resolveOrigin), RECORDS);
+		expect(equivalenceDifferences(comparisons)).toEqual([]);
+		expect(objectIn(comparisons, "name", "iri"), "a text field's value with an IRI's form is a literal").toBe(`"${VALUE_FORMS.iri}"^^<${XSD.string}>`);
+		expect(objectIn(comparisons, "attributedTo", "iri"), "a value of a field whose values are IRIs is a named node").toBe(`<${VALUE_FORMS.iri}>`);
+		expect(objectIn(comparisons, "attributedTo", "compact"), "a compact IRI expands through its bound prefix").toBe(`<${NAMESPACE.prov}${VALUE_FORMS.name}>`);
+		expect(objectIn(comparisons, "attributedTo", "text"), "text in a field whose values are IRIs is a literal").toBe(`"${VALUE_FORMS.text}"^^<${XSD.string}>`);
+		expect(comparisonOf(comparisons, "attributedTo", "text").jsonLd, "and its JSON-LD states the record's type alone").toHaveLength(1);
+		expect(objectIn(comparisons, "outcome", "name"), "a bare name of a vocabulary field is the vocabulary's term").toBe(`<${NAMESPACE.earl}${VALUE_FORMS.name}>`);
+		expect(objectIn(comparisons, "outcome", "iri"), "an absolute IRI of a vocabulary field is itself").toBe(`<${VALUE_FORMS.iri}>`);
+		expect(objectIn(comparisons, "expires", "text"), "a standard context's datatype replaces the type's own text term").toBe(`"${VALUE_FORMS.text}"^^<${XSD.dateTime}>`);
+		expect(objectIn(comparisons, "controller", "iri"), "a standard context's IRI kind replaces the type's own text term").toBe(`<${VALUE_FORMS.iri}>`);
+		const predicates = comparisons.filter(({ field, form }) => field === "controller" && form === "iri").flatMap(({ n3 }) => n3);
+		expect(predicates.join("\n"), "the field's predicate is the standard's IRI").toContain(`<${SEC.controller}>`);
+	});
+
+	it("expands each term of the DID vocabulary through its prefix, and states a DID as written, in JSON-LD and in N3", { timeout: 60_000 }, async () => {
+		const domains = mapDefinitionsToDomains([kindsDomain], resolveOrigin);
+		const context = getJsonLdContext(domains, HAIBUN_NS, RECORDS)["@context"];
+		const terms = await recordTermsOf(domains, RECORDS);
+		const [compact, did] = [[DID_SERVICE, DID_DID_DOCUMENT, DID_VERIFICATION_METHOD], "did:key:z6MkHolder"];
+		const expanded = compact.map((term) => iriIn(context, term));
+		expect(expanded).toEqual(compact.map((term) => `${NAMESPACE.didv}${term.slice(term.indexOf(":") + 1)}`));
+		const quads = await jsonld.toRDF({ "@context": context, "@id": VALUE_FORMS.iri, "@type": KINDS, attributedTo: [...compact, did] }, { documentLoader });
+		const stated = quads.filter(({ predicate }) => predicate.value !== RDF.type).map(({ object }) => object.value);
+		expect(stated.sort()).toEqual([...expanded, did].sort());
+		const n3 = [...compact, did].map((object) => terms.objectOf({ subject: "a", predicate: "attributedTo", object, namedGraph: KINDS }));
+		expect(n3.map(({ termType, value }) => [termType, value])).toEqual([...expanded, did].map((iri) => ["NamedNode", iri]));
+	});
+});

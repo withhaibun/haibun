@@ -79,6 +79,8 @@ export * from "./counted-pages.js";
 export { declaredFieldIri, fieldTermOf, HypermediaContextSchema, iriIn, nameIn, namespacesOfType, type THypermediaContext, type TLinkedData } from "./context-terms.js";
 export { MAX_DISPLAY_LABEL_LEN, TITLE_RELS, type TDeclaredTitle, titledByOf, type TTitledBy } from "./title-sources.js";
 export { type ResourceRels, type TEnding, uniqueFieldsOf } from "./resource-rels.js";
+import { edgeReach } from "./domain-topology.js";
+export { edgeReach, isOpenRange } from "./domain-topology.js";
 
 /** Schema field kinds that are queryable by their nature, bounded values a store can index and compare.
  *  A string is queryable only as a CONTEXT facet, never from its type. */
@@ -229,6 +231,9 @@ const EdgeConcernSchema = z.object({
 	rel: RelSchema,
 	/** The types at which the edge may point. */
 	targets: z.array(z.string()).min(1),
+	/** Whether the edge's range is open (`Resource`), so its target is a record of any type or an IRI no type holds. A read of an open
+	 *  relation names its target as Type:id, or as an absolute IRI that the record states as the relation's field. */
+	open: z.boolean(),
 	rolePriority: z.number().optional(),
 	/** Declared display phrase for the edge (rdfs:label), e.g. a consumer's "Issued by". */
 	label: z.string().optional(),
@@ -367,6 +372,7 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>, 
 				term: fieldTermOf(topology, edgeField),
 				rel,
 				targets: edgeRanges(edgeDef),
+				open: edgeReach(edgeRanges(edgeDef), []).open,
 				...(edgeDef.rolePriority !== undefined ? { rolePriority: edgeDef.rolePriority } : {}),
 				...(edgeDef.label !== undefined ? { label: edgeDef.label } : {}),
 				...(edgeDef.roleNoun !== undefined ? { roleNoun: edgeDef.roleNoun } : {}),
@@ -838,7 +844,7 @@ export function getJsonLdContext(domains: Record<string, TRegisteredDomain>, hai
 			put(prop, node);
 			declareField(uri, linkRel, rel, undefined);
 		}
-		for (const [edge, edgeDef] of topology.edges === undefined ? [] : Object.entries(topology.edges)) {
+		for (const [edge, edgeDef] of Object.entries(topologyEdges(topology))) {
 			const rel = edgeRelOf(edge, edgeDef);
 			const uri = fieldTermOf(topology, edge);
 			put(edge, { "@id": uri, "@type": "@id" });

@@ -47,6 +47,7 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 		groupByAxes: { attribute: false },
 		forces: { attribute: false },
 		scenes: { attribute: false },
+		activeScene: { attribute: false },
 		sceneError: { attribute: false },
 		onChange: { attribute: false },
 		onApplyScene: { attribute: false },
@@ -70,6 +71,8 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 	declare onChange: (change: TPolymorphicOptionChange) => void;
 	/** The scenes saved here, for a reader to return to one. Handed down; a component never reaches the RPC itself. */
 	declare scenes: string[];
+	/** The scene currently applied to the view, or empty when modified away from any scene. */
+	declare activeScene: string;
 	/** What went wrong with the last scene requested, shown beside the controls. Null when the last one succeeded. */
 	declare sceneError: string | null;
 	/** Reports that the reader picked a saved scene, to return the view to it. */
@@ -84,6 +87,7 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 		this.groupByAxes = ["type", "role"];
 		this.forces = {};
 		this.scenes = [];
+		this.activeScene = "";
 		this.sceneError = null;
 		this.onChange = () => {
 			throw new Error("shu-polymorphic-settings reports intent to its host: set .onChange");
@@ -184,9 +188,9 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 	private renderScenes(): TemplateResult {
 		return html`
 			<shu-field label="go to">
-				<select data-concern=${SHU_CONCERNS["polymorphic-scene-picker"]} @change=${(e: Event) => this.onApplyScene((e.target as HTMLSelectElement).value)}>
-					<option value="">scene</option>
-					${this.scenes.map((name) => html`<option value=${name}>${name}</option>`)}
+				<select data-concern=${SHU_CONCERNS["polymorphic-scene-picker"]} .value=${this.activeScene} @change=${(e: Event) => this.onApplyScene((e.target as HTMLSelectElement).value)}>
+					<option value="" ?selected=${this.activeScene === ""}>scene</option>
+					${this.scenes.map((name) => html`<option value=${name} ?selected=${this.activeScene === name}>${name}</option>`)}
 				</select>
 			</shu-field>
 			<shu-field label="save as">

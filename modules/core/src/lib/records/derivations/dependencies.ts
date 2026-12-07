@@ -19,7 +19,7 @@ import { contentAddress } from "../../domains/content-address.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE, type TRefusalCause } from "../../domains/refusal.js";
 import type { TRemedy } from "../../transport/domains/rpc-wire.js";
 import { VIA_FIELD } from "../../steps/domains/quad-types.js";
-import { QUEUED_STATUS, QUEUE_ORDER, QUEUE_STATUS_FIELD } from "../domains/queue.js";
+import { dueAgainAt, dueAt } from "../domains/queue.js";
 import { NODE_KEY, referenceTo, type TNode, type TRecordName } from "../domains/unit.js";
 import {
 	INVALIDATION_DEPTH,
@@ -104,10 +104,8 @@ export function stalenessDeclarations(domains: Record<string, TRegisteredDomain>
 	};
 }
 
-/** The fields of a queued record that is due at `now` and hasn't been attempted. */
-const dueAt = (now: Date) => ({ [QUEUE_STATUS_FIELD]: QUEUED_STATUS.potential, attempts: 0, [QUEUE_ORDER]: now.toISOString() });
 /** The fields and the edge a standing query's evaluations write, which a registration of its name again removes. */
-const EVALUATED_FIELDS = ["verdict", "readKeys", STANDING_QUERY_EDGE.evaluatedBy, "error", "refused", "remedy", "endedAtTime"] as const satisfies readonly (
+const EVALUATED_FIELDS = ["verdict", "readKeys", STANDING_QUERY_EDGE.evaluatedBy, "error", "refused", "remedy"] as const satisfies readonly (
 	| keyof TStandingQuery
 	| typeof STANDING_QUERY_EDGE.evaluatedBy
 )[];
@@ -185,7 +183,7 @@ export function subscriptionsMatching(write: TWrite, queries: readonly TStanding
 }
 
 /** The update that makes `query` due at `now`, as a later write it subscribes to requires, at the standing query's level. */
-export const dueQuery = (query: TStandingQuery, now: Date): TNode => ({ [NODE_KEY.type]: STANDING_QUERY_LABEL, id: query.id, accessLevel: query.accessLevel, ...dueAt(now) });
+export const dueQuery = (query: TStandingQuery, now: Date): TNode => ({ [NODE_KEY.type]: STANDING_QUERY_LABEL, id: query.id, accessLevel: query.accessLevel, ...dueAgainAt(now) });
 
 /** The levels the type declares a standing query at, by which a store writes one at its subscriber's read level. */
 export const STANDING_QUERY_LEVELS: TTypeLevels = { type: STANDING_QUERY_LABEL, levels: ACCESS_BROADEST_FIRST };
@@ -205,7 +203,7 @@ export const registeredQuery = (name: string, statement: TStatedStatement, level
 	statement,
 	accessLevel: level,
 	generatedAtTime: now.toISOString(),
-	...dueAt(now),
+	...dueAgainAt(now),
 	...Object.fromEntries(EVALUATED_FIELDS.map((field) => [field, null])),
 });
 

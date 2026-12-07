@@ -11,10 +11,11 @@ import { PRINCIPAL_LABEL } from "../../domains/record-labels.js";
 import type { TEdgeDeclaration } from "./edge-declarations.js";
 import type { TActingFor } from "../../domains/authority-types.js";
 import { curieOf, NODE_KEY, referencedIds, referencedNames, referenceTo, WRITE_VERB, type TNode, type TRecordName, type TWriteVerb } from "../domains/unit.js";
-import { ASSERTION_SET_EDGE, ASSERTION_SET_FIELD, EARL_ASSERTION_EDGE, EARL_LABEL, EARL_MODE } from "../../domains/earl.js";
+import { ASSERTION_SET_EDGE, ASSERTION_SET_FIELD, attestationId, EARL_ASSERTION_EDGE, EARL_LABEL, EARL_MODE, isQuorumTest } from "../../domains/earl.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { LinkRelations } from "../../domains/link-relations.js";
 import { CausedRefusal, PROVE_KEY, REMEDY } from "../../transport/domains/rpc-wire.js";
+import { CALLER_KIND, type TCallAttribution } from "../../domains/capability-context.js";
 
 /** Why the store refuses an attribution a write states: an edge declared `recallBy` that the write leaves out and the store doesn't state
  *  for the writer, and an assertion that states the assertion set whose member it is, which a stored assertion never is. */
@@ -143,18 +144,23 @@ type TEarlMode = (typeof EARL_MODE)[keyof typeof EARL_MODE];
 
 /** How a call attributes an EARL assertion it writes: the instance acting as itself asserts automatically and names its declared assertor,
  *  or the principal it acts as where the write leaves the assertor out; a delegated call names the key its caller proved, and asserts
- *  automatically where the call is attributed to an agent, such as a model, and manually for a person. */
+ *  manually where `writesManually` holds, and else automatically. */
 export type TAssertionAttribution =
 	| { readonly asItself: true; readonly mode: typeof EARL_MODE.automatic; readonly principal: string | undefined }
 	| { readonly asItself: false; readonly mode: TEarlMode; readonly principal: string };
 
-/** Returns how `writer`, in a call attributed to `agent` where one is stated, attributes an EARL assertion (Slice 5 decision 1). Refuses
- *  a caller that didn't prove a key with the cause `unproven`, since an assertion names whoever made it. */
-export function assertionAttribution(writer: TWriter, agent: string | undefined): TAssertionAttribution {
+/** Whether `writer`, in the call `attribution` states, writes as a person, `manual`: a delegated call its caller's own key signed, which
+ *  the request-verification boundary states `direct`, and which no agent is attributed to.
+ *  The instance, an agent's call and every call no key signed directly write `automatic`. */
+export const writesManually = (writer: TWriter, { callerKind, agent }: TCallAttribution): boolean => !writer.asItself && callerKind === CALLER_KIND.direct && agent === undefined;
+
+/** Returns how `writer`, in the call `attribution` states, attributes an EARL assertion. Refuses a caller that didn't
+ *  prove a key with the cause `unproven`, since an assertion names whoever made it. */
+export function assertionAttribution(writer: TWriter, attribution: TCallAttribution): TAssertionAttribution {
 	if (writer.asItself) return { asItself: true, mode: EARL_MODE.automatic, principal: writer.principal };
 	if (writer.principal === undefined)
 		throw new CausedRefusal({ cause: REFUSAL_CAUSE.unproven }, PROVE_KEY, "an Assertion names whoever made it, and this call doesn't prove a key. Sign the call");
-	return { asItself: false, mode: agent === undefined ? EARL_MODE.manual : EARL_MODE.automatic, principal: writer.principal };
+	return { asItself: false, mode: writesManually(writer, attribution) ? EARL_MODE.manual : EARL_MODE.automatic, principal: writer.principal };
 }
 
 /** The fields through which an EARL record names whoever made it and how: an assertion's `assertedBy` and `mode`, and an assertion set's
@@ -172,15 +178,15 @@ const attributionMismatch = (label: string, field: string, expected: string, sta
 	);
 
 /**
- * Returns `node`, an EARL record a write states, with whoever made it and its mode as the call attributes them (Slice 5 decision 1), through
+ * Returns `node`, an EARL record a write states, with whoever made it and its mode as the call attributes them, through
  * the fields `fields` names: each the node leaves out is stated, and one the node states otherwise is refused with the cause `mismatch`.
  * The instance acting as itself names its declared assertor, such as `urn:haibun:reasoner`, and states `automatic` alone. A delegated call
- * names the principal its caller proved, and its mode is `automatic` where the call is attributed to an agent and `manual` otherwise. A
+ * names the principal its caller proved, and its mode is `manual` where `writesManually` holds and `automatic` otherwise. A
  * caller that didn't prove a key is refused with the cause `unproven`, and the instance acting as itself without a principal states its
  * assertor. An update changes neither where it leaves them out, so it doesn't change a held record's maker or mode.
  */
-function attributedEarl(node: TNode, verb: TWriteVerb, writer: TWriter, agent: string | undefined, { label, by, mode: modeField }: TEarlAttributed): TNode {
-	const attribution = assertionAttribution(writer, agent);
+function attributedEarl(node: TNode, verb: TWriteVerb, writer: TWriter, call: TCallAttribution, { label, by, mode: modeField }: TEarlAttributed): TNode {
+	const attribution = assertionAttribution(writer, call);
 	const { mode, principal } = attribution;
 	const statedMode = node[modeField];
 	if (statedMode !== undefined && statedMode !== mode) throw attributionMismatch(label, modeField, mode, String(statedMode));
@@ -202,20 +208,42 @@ function attributedEarl(node: TNode, verb: TWriteVerb, writer: TWriter, agent: s
 	return { ...node, [modeField]: mode, ...attributed };
 }
 
-/** Returns `node`, an EARL assertion a write states, attributed as the call attributes it (`attributedEarl`). */
-export const attributedAssertion = (node: TNode, verb: TWriteVerb, writer: TWriter, agent: string | undefined): TNode =>
-	attributedEarl(node, verb, writer, agent, ASSERTION_ATTRIBUTED);
+/** The field that identifies an EARL assertion. */
+const ASSERTION_ID = "id";
 
-/** Returns `node` as a store with levels writes it for `writer`, in a call attributed to `agent` where one is stated: an EARL assertion and
+/** Returns `node`, an EARL assertion a write states and attributes, unless it states a quorum test case and an id other than its
+ *  attestation's, its subject, its test and its assertor (`attestationId`): such a write is refused with the cause
+ *  `mismatch`, so a writer doesn't take the id another principal's attestation of the record takes. */
+function attestedAssertion(node: TNode): TNode {
+	const [test] = referencedNames(node[EARL_ASSERTION_EDGE.test]);
+	if (test === undefined || !isQuorumTest(test.id)) return node;
+	const [subject] = referencedNames(node[EARL_ASSERTION_EDGE.subject]);
+	const [by] = referencedNames(node[EARL_ASSERTION_EDGE.assertedBy]);
+	const stated = String(node[ASSERTION_ID]);
+	const expected = subject === undefined || by === undefined ? `the subject, the test and the assertor of ${test.id}` : attestationId(subject.id, test.id, by.id);
+	if (stated === expected) return node;
+	throw new CausedRefusal(
+		{ cause: REFUSAL_CAUSE.mismatch, field: ASSERTION_ID, expected, stated },
+		{ do: REMEDY.edit, field: ASSERTION_ID },
+		`an Assertion of the quorum test case ${test.id} is its assertor's attestation, whose id is ${expected}, and this write states ${stated}. State that id`,
+	);
+}
+
+/** Returns `node`, an EARL assertion a write states, attributed as the call attributes it (`attributedEarl`), and refused where it attests
+ *  under another id than its attestation's (`attestedAssertion`). */
+export const attributedAssertion = (node: TNode, verb: TWriteVerb, writer: TWriter, call: TCallAttribution): TNode =>
+	attestedAssertion(attributedEarl(node, verb, writer, call, ASSERTION_ATTRIBUTED));
+
+/** Returns `node` as a store with levels writes it for `writer`, in the call `call` states: an EARL assertion and
  *  an assertion set with its maker and its mode (`attributedEarl`), and each edge its type declares `recallBy` naming its maker
  *  (`attributedNode`). Every store applies it, so each attributes a write alike. */
-export function attributedWrite(node: TNode, verb: TWriteVerb, declaration: TAttributingDeclaration | undefined, writer: TWriter, agent: string | undefined): TNode {
+export function attributedWrite(node: TNode, verb: TWriteVerb, declaration: TAttributingDeclaration | undefined, writer: TWriter, call: TCallAttribution): TNode {
 	const type = node[NODE_KEY.type];
 	const asserted =
 		type === EARL_LABEL.assertion
-			? attributedAssertion(node, verb, writer, agent)
+			? attributedAssertion(node, verb, writer, call)
 			: type === EARL_LABEL.assertionSet
-				? attributedEarl(node, verb, writer, agent, ASSERTION_SET_ATTRIBUTED)
+				? attributedEarl(node, verb, writer, call, ASSERTION_SET_ATTRIBUTED)
 				: node;
 	return attributedNode(asserted, verb, declaration, writer);
 }

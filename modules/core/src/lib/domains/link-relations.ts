@@ -196,7 +196,7 @@ export const LinkRelations = {
 	IN_REPLY_TO: { rel: PARENT_REL.inReplyTo, uri: AS_IN_REPLY_TO, range: REL_RANGE.iri },
 	ATTACHMENT: { rel: "attachment", uri: AS_ATTACHMENT, range: REL_RANGE.iri },
 	TAG: { rel: "tag", uri: AS_TAG, range: REL_RANGE.literal },
-	IDENTIFIER: { rel: "identifier", uri: DCTERMS_IDENTIFIER, range: REL_RANGE.iri },
+	IDENTIFIER: { rel: "identifier", uri: DCTERMS_IDENTIFIER, range: REL_RANGE.literal },
 	URL: { rel: "url", uri: AS_URL, range: REL_RANGE.literal },
 	// schema.org: a work references an entity it names but doesn't describe (schema:mentions). A body-bearing individual,
 	// such as an email or a document, has this edge to each person, place, organization or other entity extracted from it.

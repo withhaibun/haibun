@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { claimDeclarationError, isPersisted } from "./domain-topology.js";
+import { claimDeclarationError, edgeReach, isPersisted } from "./domain-topology.js";
 import { taggingDomainDefinition } from "./taxonomy-domains.js";
-import { LinkRelations } from "./resources.js";
+import { LinkRelations, NOTE_LABEL, RESOURCE_LABEL } from "./resources.js";
 
 const { topology } = taggingDomainDefinition;
 if (!isPersisted(topology)) throw new Error("Tagging declares a persisted topology");
@@ -18,5 +18,12 @@ describe("a type's claim declaration", () => {
 		expect(claimDeclarationError({ ...topology, claim: { key: ["undeclared"] } })).toContain("names undeclared");
 		expect(claimDeclarationError({ ...topology, properties: unrecalled })).toContain(LinkRelations.INVALIDATED_AT_TIME.rel);
 		expect(claimDeclarationError({ ...topology, edges: unattributed })).toContain("recallBy");
+	});
+});
+
+describe("what an edge's ranges reach", () => {
+	it("reaches each persisted type through Resource, and reaches only the persisted types a range names", () => {
+		expect(edgeReach([RESOURCE_LABEL], [NOTE_LABEL, "File"])).toEqual({ reaches: [NOTE_LABEL, "File"], open: true });
+		expect(edgeReach(["File"], ["File"])).toEqual({ reaches: ["File"], open: false });
 	});
 });

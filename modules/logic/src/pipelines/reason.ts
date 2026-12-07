@@ -16,7 +16,8 @@ import { readCeiling } from "@haibun/core/lib/domains/capability-context.js";
 import type { NamedNode, Quad } from "@rdfjs/types";
 import { DataFactory } from "n3";
 import { COMPLETE_GRAPH, neededBy, REASONING_READ_CEILING, type TExplained, type TOpenGraph, type TReasoning, type TReasonerValue } from "../domains/reasoning.js";
-import { patternText, quadsOf, recordTermsOf } from "../derivations/n3.js";
+import { patternText, quadsOf } from "../derivations/n3.js";
+import { recordTermsOf } from "./record-terms.js";
 import { proofOf } from "../derivations/proof.js";
 import type { TReasoner } from "../ports.js";
 import { readerOf } from "./reads.js";
@@ -85,7 +86,7 @@ async function reasoned(
 		const accessLevel = broadestOf(levelsOf(topology));
 		return { graph: label, accessLevel, complete: ceiling === AccessQuery.all || withinAccess(accessLevel, ceiling) };
 	});
-	const terms = recordTermsOf(domains, records);
+	const terms = await recordTermsOf(domains, records);
 	const reader = readerOf(store);
 	// A graph complete to the reader is read up to the ceiling; one whose read stopped there is open, and isn't stated.
 	const reads = await Promise.all(closing.filter(({ complete }) => complete).map(async ({ graph }) => ({ graph, ...(await reader.records(graph)) })));

@@ -153,7 +153,7 @@ export const SHU_EVENT = {
 	STEP_CHOOSE: "step-choose",
 	/** A reader forks the conversation at a question from the history, asking it again as it was or edited (a `TQuestionFork` detail). */
 	QUESTION_FORK: "question-fork",
-	/** A badge's Discuss control opens the ask about the badge's record and its derivation (a `TDiscussion` detail). */
+	/** A badge's Discuss control opens the ask about the badge's record, its derivation and the assertion its state rests on (a `TDiscussion` detail). */
 	DISCUSS: "discuss",
 	/** A stale question cell's control sends its question again to the model its turn named (a `TQuestionAgain` detail). */
 	QUESTION_AGAIN: "question-again",
@@ -415,6 +415,8 @@ export const RPC_METHOD = {
 	/** The unification, as a read. The panel and the chain view request it to stay current. */
 	UNIFICATION: "LogicStepper-unification",
 	AS_OF: "Haibun-asOf",
+	/** The combinator that proves statements under the hypothesis an assertion set states, as a read. */
+	ASSUMING: "Haibun-assuming",
 	/** The understanding commands: what a thing is (its axioms), why it is so (its derivation), what can be done with it, and
 	 *  where it fits (the graph view). */
 	SHOW_AXIOMS: "GraphSourceStepper-showAxioms",
@@ -431,6 +433,10 @@ export const RPC_METHOD = {
 	EVERY_IS_A: "LogicStepper-everyIsA",
 	SHOW_GRAPH_VIEW: "ShuStepper-showPolymorphicGraphView",
 } as const;
+
+/** The parameters of the `assuming` combinator: the assertion set a call's reads compose, and the statements it proves under the set.
+ *  Core's call context names them, in a module a page doesn't load. */
+export const ASSUMING_PARAM = { set: "set", statements: "statements" } as const;
 
 /** The classes a row takes against the time cursor: after it (dimmed), and the cursor's row. `SHU_BASE` styles both. */
 export const TIME_SYNC_CLASS = { FUTURE: "future-event", CURRENT: "time-current" } as const;

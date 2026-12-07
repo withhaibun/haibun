@@ -8,14 +8,16 @@ import "fake-indexeddb/auto";
 import { describe, it, expect, beforeAll, beforeEach, vi } from "vitest";
 import * as z from "zod";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { Access, type AccessLevel, AccessQuery } from "@haibun/core/lib/domains/resources.js";
+import { Access, type AccessLevel, AccessQuery, LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import { ConcernCatalogSchema, type TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
+import { readDeclarationsOfCatalog } from "@haibun/core/lib/records/derivations/read-records.js";
+import { equalTo, readUpTo, recordOf } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { DeviceGraph } from "./device-graph.js";
 import { deviceQuads, heldDatabases, servedDatabase } from "../root.js";
 import { IndexedDbQuads } from "../adapters/quad-store.js";
 import { deviceDatabase } from "../adapters/device-store.js";
 import { CACHE_SHAPE, DEVICE_STORES, META_KEY } from "../ports.js";
 import { GraphQuerySchema, pageBound } from "@haibun/core/lib/quad-types.js";
-import { equalTo, readUpTo, recordOf } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import { heldRecordIri, servedTypes } from "@haibun/core/lib/test/declared-types.js";
 import { ChangedSinceRead } from "@haibun/core/lib/records/domains/unit.js";
@@ -279,5 +281,45 @@ describe("a database written under another shape", () => {
 		await opened().within("readwrite", [DEVICE_STORES.META], (tx) => tx.objectStore(DEVICE_STORES.META).put(EARLIER_SHAPE, META_KEY.SHAPE));
 		expect(await new IndexedDbQuads(opened(), 10).all()).toEqual([]);
 		expect(warned).toEqual([`what this device holds was written as ${EARLIER_SHAPE}; this build reads ${CACHE_SHAPE}, so it is cleared`]);
+	});
+});
+
+describe("the catalog declarations used offline", () => {
+	it("populates displayLabels from concern displayLabel and property rels when sampling quads", async () => {
+		const catalog: TConcernCatalog = ConcernCatalogSchema.parse({
+			persisted: {
+				Task: {
+					domainKey: "task",
+					label: "Task",
+					idField: "id",
+					subClassOf: [],
+					jsonSchema: {},
+					properties: {
+						id: { term: "example:id", rel: LinkRelations.IDENTIFIER.rel },
+						name: { term: "schema:name", rel: LinkRelations.NAME.rel },
+						generatedAtTime: { term: "prov:generatedAtTime", rel: LinkRelations.GENERATED_AT_TIME.rel },
+					},
+					edges: {},
+					queryable: [],
+					sortable: ["generatedAtTime"],
+					defaultOrder: { field: "generatedAtTime", order: "desc" },
+					accessLevels: [Access.private],
+					validTimeField: "generatedAtTime",
+					displayLabel: "name",
+					links: {},
+					description: "A task",
+					incomingTallies: [],
+				},
+			},
+			targets: {},
+		});
+		const store = new DeviceGraph(deviceQuads(`catalog-labels-${crypto.randomUUID()}`), () => readDeclarationsOfCatalog(catalog));
+		const uri = "https://rye.example/tasks/mill";
+		await store.setMany([
+			{ subject: uri, predicate: "id", object: uri, namedGraph: "Task", accessLevel: Access.private, timestamp: 1 },
+			{ subject: uri, predicate: "name", object: "Mill the rye flour", namedGraph: "Task", accessLevel: Access.private, timestamp: 1 },
+		]);
+		const clustered = await store.getClusteredQuads({ perTypeLimit: 10, accessLevel: AccessQuery.all });
+		expect(clustered.clusters.find((c) => c.type === "Task")?.displayLabels[uri]).toBe("Mill the rye flour");
 	});
 });

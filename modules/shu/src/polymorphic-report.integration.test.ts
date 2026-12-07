@@ -5,6 +5,7 @@
 // receive, since every read a view makes is served from what the page holds.
 import { describe, it, expect } from "vitest";
 import { chromium } from "playwright";
+import * as z from "zod";
 import { SHU_TAG } from "./domains/elements.js";
 import type { IStepperCycles, TFeatureStep } from "@haibun/core/lib/astepper.js";
 import { readFileSync } from "node:fs";
@@ -12,14 +13,17 @@ import { gunzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
-import { registerDomains } from "@haibun/core/lib/domains/domains.js";
+import { DOMAIN_LINK, registerDomains } from "@haibun/core/lib/domains/domains.js";
 import { openRunRegistry } from "@haibun/core/lib/step-registry.js";
 import { RUN_AUTHORITY, runAuthorizedWith } from "@haibun/core/lib/domains/capability-context.js";
 import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { DOMAIN_GRAPH_QUERY } from "@haibun/core/lib/quad-types.js";
 import { QuadStore, newStoreChain } from "@haibun/core/lib/quad-store.js";
-import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { Access, LinkRelations, PersistedVertexSchema, SCENE_LABEL, SEQ_PATH_LABEL, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
+import type { TNode } from "@haibun/core/lib/records/domains/unit.js";
+import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { TEST_LEVELS } from "@haibun/core/lib/test/declared-types.js";
+import { GANTT_SCENE } from "./page/graph/controllers/scenes-controller.js";
 import MonitorStepper from "./monitor-stepper.js";
 import StorageMem from "@haibun/storage-mem/storage-mem-stepper.js";
 import ShuStepper from "./shu-stepper.js";
@@ -57,21 +61,70 @@ const queryEvent = (stepperName: string, label: string) => ({
 	stepValuesMap: { query: { term: JSON.stringify({ label }), value: { label }, origin: 3, domain: DOMAIN_GRAPH_QUERY } },
 });
 
+const navigationEvent = (url: string) => ({
+	id: "0.3",
+	timestamp: 0,
+	kind: "lifecycle",
+	type: "step",
+	stage: "start",
+	level: "trace",
+	in: "go to webpage",
+	stepperName: "WebPlaywright",
+	actionName: "goToPlace",
+	stepValuesMap: { place: { term: url, origin: 3, domain: DOMAIN_LINK } },
+});
+
+const SCHEDULED_TASK_LABEL = "ScheduledTask";
+const scheduledTaskDomain: TDomainDefinition = declareDomain({
+	selectors: ["scheduled-task"],
+	description: "A scheduled task",
+	schema: PersistedVertexSchema.extend({
+		id: z.string().min(1),
+		name: z.string(),
+		actionStatus: z.string(),
+		startTime: z.string(),
+		endTime: z.string(),
+		generatedAtTime: z.string(),
+	}),
+	topology: {
+		persistedAs: SCHEDULED_TASK_LABEL,
+		id: "id",
+		displayLabel: "name",
+		accessLevel: Access.private,
+		properties: {
+			id: LinkRelations.IDENTIFIER.rel,
+			name: LinkRelations.NAME.rel,
+			actionStatus: LinkRelations.ACTION_STATUS.rel,
+			startTime: LinkRelations.STARTED_AT_TIME.rel,
+			endTime: LinkRelations.ENDED_AT_TIME.rel,
+			generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,
+		},
+	},
+});
+
 /** Returns the file of the report of the views `shown`. */
-const reportPath = (shown: readonly string[]): string => join(tmpdir(), `polymorphic-report-${process.pid}-${shown.join("_") || "none"}.html`);
+const reportPath = (key: string): string => join(tmpdir(), `polymorphic-report-${process.pid}-${key || "none"}.html`);
 
 /** Generate a report of actuality whose steps showed `shown` (domain keys) in order, using the real GraphStepper domains.
  *  `writes` is how many reports the same run writes, since a run writes one on each request and one at its end. */
-async function generateReport(shown: readonly string[], writes = 1, queries: Array<Record<string, unknown>> = []): Promise<string> {
+async function generateReport(
+	shown: readonly string[],
+	writes = 1,
+	queries: Array<Record<string, unknown>> = [],
+	scenes: Array<{ id: string; at: string }> = [],
+	extraDomains: TDomainDefinition[] = [],
+	records: TNode[] = [],
+	fileKey = shown.join("_"),
+): Promise<string> {
 	const world = getDefaultWorld();
 	const shu = new ShuStepper();
 	const monitor = new MonitorStepper();
 	const storage = new StorageMem(); // satisfies MonitorStepper.setWorld's storage lookup; the report itself writes to fixedPath
 	const steppers = [shu, monitor, storage];
-	registerDomains(
-		world,
-		steppers.map((s) => (s as { cycles?: IStepperCycles }).cycles?.getConcerns?.().domains ?? []).filter((d) => d.length > 0),
-	);
+	registerDomains(world, [
+		...steppers.map((s) => (s as { cycles?: IStepperCycles }).cycles?.getConcerns?.().domains ?? []).filter((d) => d.length > 0),
+		...(extraDomains.length > 0 ? [extraDomains] : []),
+	]);
 	// The report reads what its views showed from actuality's records.
 	const store = new QuadStore(newStoreChain(), TEST_LEVELS);
 	(world.shared as unknown as { getStore: () => unknown }).getStore = () => store;
@@ -89,8 +142,11 @@ async function generateReport(shown: readonly string[], writes = 1, queries: Arr
 			generatedAtTime: new Date(1000 + at).toISOString(),
 			showed: view,
 		});
+	for (const scene of scenes)
+		await store.merge({ "@type": SCENE_LABEL, id: scene.id, generatedAtTime: scene.at, accessLevel: "private", state: JSON.stringify({ [GRAPH_VIEW]: { viewType: "gantt" } }) });
+	for (const rec of records) await store.merge(rec);
 	for (const q of queries) await monitor.cycles.onEvent?.(q as unknown as Parameters<NonNullable<typeof monitor.cycles.onEvent>>[0]);
-	const out = reportPath(shown);
+	const out = reportPath(fileKey);
 	// Actuality writes its report as itself, as its feature line and its end do.
 	const line = { in: `saves shu to "${out}"` } as TFeatureStep;
 	for (let i = 0; i < writes; i++) await runAuthorizedWith(RUN_AUTHORITY, async () => monitor.steps.savesShuTo.action({ where: out }, line));
@@ -125,7 +181,7 @@ describe("a report opened from its file", () => {
 			const page = await browser.newPage();
 			const errors: string[] = [];
 			page.on("pageerror", (error) => errors.push(error.message));
-			await page.goto(`file://${reportPath(shown)}`);
+			await page.goto(`file://${reportPath(shown.join("_"))}`);
 			await page.waitForFunction((tag) => (document.querySelector(`${tag} a-scene`) as (Element & { hasLoaded?: boolean }) | null)?.hasLoaded === true, GRAPH_VIEW);
 			const panes = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>("[data-column-key]")].map((pane) => pane.dataset.columnKey));
 			expect(panes.indexOf(GRAPH_VIEW), "the graph view opens before the class browser").toBeLessThan(panes.indexOf(SHU_TAG.CLASS_BROWSER));
@@ -167,7 +223,89 @@ describe("a report opens on the type the reader was looking at", () => {
 		expect(viewHash(await generateReport([], 1, [queryEvent("GraphStepper", "Email"), queryEvent("GraphStepper", "Person")]))).toContain("label=Person");
 	});
 
-	it("doesn't state a hash to open at when actuality never queried a type", async () => {
+	it("doesn't state a hash to open at when actuality never queried a type or saved a scene", async () => {
 		expect(viewHash(await generateReport([]))).toBeUndefined();
+	});
+
+	it("opens on the newest saved Scene when the polymorphic graph view was shown", async () => {
+		const html = await generateReport(
+			[GRAPH_VIEW],
+			1,
+			[],
+			[
+				{ id: "older", at: "2026-12-06T00:00:00.000Z" },
+				{ id: "rye-tasks-gantt", at: "2026-12-07T00:00:00.000Z" },
+			],
+		);
+		expect(viewHash(html)).toBe("#?scene=rye-tasks-gantt");
+	});
+
+	it("opens on the scene from a navigation address when no Scene record was saved, and lets a saved Scene win over it", async () => {
+		const withoutSaved = await generateReport([GRAPH_VIEW], 1, [navigationEvent(`http://localhost:1234/app?scene=${GANTT_SCENE}`)], []);
+		expect(viewHash(withoutSaved)).toBe(`#?scene=${GANTT_SCENE}`);
+		const withSaved = await generateReport(
+			[GRAPH_VIEW],
+			1,
+			[navigationEvent(`http://localhost:1234/app?scene=${GANTT_SCENE}`)],
+			[{ id: "rye-tasks-gantt", at: "2026-12-07T00:00:00.000Z" }],
+		);
+		expect(viewHash(withSaved)).toBe("#?scene=rye-tasks-gantt");
+	});
+
+	it("opens offline directly into the gantt scene with displayLabels resolved from the carried catalog", { timeout: 60_000 }, async () => {
+		const fileKey = "offline-tasks-gantt";
+		await generateReport(
+			[GRAPH_VIEW],
+			1,
+			[navigationEvent(`http://localhost:1234/app?scene=${GANTT_SCENE}`)],
+			[],
+			[scheduledTaskDomain],
+			[
+				{
+					"@type": SCHEDULED_TASK_LABEL,
+					id: "https://example.org/tasks/mill",
+					name: "Mill the rye flour",
+					actionStatus: "schema:ActiveActionStatus",
+					startTime: "2026-12-07T06:00:00.000Z",
+					endTime: "2026-12-07T08:00:00.000Z",
+					generatedAtTime: "2026-12-06T09:00:00.000Z",
+					accessLevel: Access.private,
+				},
+				{
+					"@type": SCHEDULED_TASK_LABEL,
+					id: "https://example.org/tasks/dough",
+					name: "Mix the rye dough",
+					actionStatus: "schema:PotentialActionStatus",
+					startTime: "2026-12-07T09:00:00.000Z",
+					endTime: "2026-12-07T12:00:00.000Z",
+					generatedAtTime: "2026-12-06T09:05:00.000Z",
+					accessLevel: Access.private,
+				},
+			],
+			fileKey,
+		);
+		const browser = await chromium.launch();
+		try {
+			const page = await browser.newPage();
+			const errors: string[] = [];
+			page.on("pageerror", (error) => errors.push(error.message));
+			await page.goto(`file://${reportPath(fileKey)}`);
+			await page.waitForFunction((expectedScene) => {
+				const poly = document.querySelector("shu-polymorphic-graph-view");
+				const scene = document.querySelector("shu-graph-scene") as (Element & { nodeMap?: Map<string, { name?: string }>; config?: { viewType?: string } }) | null;
+				return poly?.getAttribute("data-scene") === expectedScene && (scene?.nodeMap?.size ?? 0) === 2;
+			}, GANTT_SCENE);
+			const state = await page.evaluate(() => {
+				const poly = document.querySelector("shu-polymorphic-graph-view");
+				const scene = document.querySelector("shu-graph-scene") as Element & { nodeMap: Map<string, { id: string; name?: string }>; config?: { viewType?: string } };
+				return { dataScene: poly?.getAttribute("data-scene"), viewType: scene.config?.viewType, labels: [...scene.nodeMap.values()].map((n) => n.name).sort() };
+			});
+			expect(state.dataScene).toBe(GANTT_SCENE);
+			expect(state.viewType).toBe("gantt");
+			expect(state.labels).toEqual(["Mill the rye flour", "Mix the rye dough"]);
+			expect(errors).toEqual([]);
+		} finally {
+			await browser.close();
+		}
 	});
 });

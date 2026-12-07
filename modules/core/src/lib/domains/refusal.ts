@@ -74,6 +74,10 @@ export const RefusalCauseSchema = z.discriminatedUnion("cause", [
 	z.object({ cause: z.literal(REFUSAL_CAUSE.cycle), rel: z.string().min(1), records: z.array(IndividualAddressSchema).min(1) }).strict(),
 	/** An automatic writer states a claim a person corrected at the claim's level or a broader one: the claim and the correction. */
 	z.object({ cause: z.literal(REFUSAL_CAUSE.corrected), claim: IndividualAddressSchema, correction: IndividualAddressSchema }).strict(),
+	/** A record's quorum doesn't hold: the record, the count of distinct principals its quorum requires, and the principals whose
+	 *  attestation counts toward it. */
+	// X-DECISION: `required` is at least 1, not 2, since a quorum of 1 is refused too where no principal that holds the grant action attests.
+	z.object({ cause: z.literal(REFUSAL_CAUSE.quorum), record: IndividualAddressSchema, required: z.number().int().min(1), attested: z.array(z.string().min(1)) }).strict(),
 ]);
 export type TRefusalCause = z.infer<typeof RefusalCauseSchema>;
 
@@ -117,5 +121,7 @@ export function causeSaid(refused: TRefusalCause): string {
 			return `${refused.records.map(addressSaid).join(", ")} reach one another through ${refused.rel}`;
 		case REFUSAL_CAUSE.corrected:
 			return `a person corrected ${addressSaid(refused.claim)} in ${addressSaid(refused.correction)}, so an automatic writer doesn't state it again`;
+		case REFUSAL_CAUSE.quorum:
+			return `the quorum of ${addressSaid(refused.record)} is ${refused.required}, and ${refused.attested.length === 0 ? "no principal that holds the grant action" : refused.attested.join(", ")} attested`;
 	}
 }

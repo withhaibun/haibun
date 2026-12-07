@@ -26,7 +26,8 @@ import { registeredVocabularies, vocabularyOf } from "@haibun/core/lib/domains/v
 import { dlOf, nameRefusal, namesOf, parseClassExpression, readingOf, resolvedExpression, type TVocabulary } from "@haibun/core/lib/records/derivations/class-expression.js";
 import type { TClassExpression } from "@haibun/core/lib/records/domains/class-expression.js";
 import { expressionRules, frozenMembers, type TExpressionIris } from "../derivations/class-expression.js";
-import { patternText, quadsText, recordTermsOf, type TRecordTerms } from "../derivations/n3.js";
+import { patternText, quadsText, type TRecordTerms } from "../derivations/n3.js";
+import { recordTermsOf } from "./record-terms.js";
 import type { TReasoner } from "../ports.js";
 import { extractedBy, functionalAxiom } from "../derivations/proof.js";
 import { vocabularyClosure } from "../derivations/vocabulary.js";
@@ -40,8 +41,8 @@ const CLASS_RULE_SETS = [RULE_SET.owlRl];
  *  namespace, the ontology as OWL 2, the vocabulary its names are checked against, and the types
  *  each class subsumes. */
 type TQueryBasis = {
-	iris: Omit<TExpressionIris, "individualIri">;
-	termsOf: (records: TRecordNamespace) => TRecordTerms;
+	iris: Omit<TExpressionIris, "individualIri" | "vocabularyOf">;
+	termsOf: (records: TRecordNamespace) => Promise<TRecordTerms>;
 	axioms: string;
 	/** The closure of the ontology's classes under the registered vocabularies, derived once for the basis. */
 	closure: string;
@@ -54,7 +55,7 @@ type TQueryBasis = {
 };
 
 /** The IRIs of a query's names, with each record named by its IRI under the records' namespace. */
-const irisOf = (basis: TQueryBasis, terms: TRecordTerms): TExpressionIris => ({ ...basis.iris, individualIri: terms.individualAt });
+const irisOf = (basis: TQueryBasis, terms: TRecordTerms): TExpressionIris => ({ ...basis.iris, individualIri: terms.individualAt, vocabularyOf: terms.vocabularyOf });
 
 /** What a query read, by the declarations it was derived from, with the count of those declarations and of the vocabularies
  *  registered when it was derived. */
@@ -183,7 +184,7 @@ export async function entailedMembers(
 	text: string,
 ): Promise<TEntailed> {
 	const basis = queryBasis(domains);
-	const terms = basis.termsOf(records);
+	const terms = await basis.termsOf(records);
 	const expression = checkedExpression(text, basis);
 	const { sources, truncated } = await sourcesOf(store, basis, terms, expression, []);
 	const { rules, query } = expressionRules(expression, QUERY_NAMESPACE, irisOf(basis, terms));
@@ -221,7 +222,7 @@ export async function membershipProof(
 	text: string,
 ): Promise<{ premises?: string[]; truncated: string[] }> {
 	const basis = queryBasis(domains);
-	const terms = basis.termsOf(records);
+	const terms = await basis.termsOf(records);
 	const expression = checkedExpression(text, basis);
 	// The checked record's type is read with the types the expression reaches, so the facts that make the record a member are stated.
 	const { sources, truncated } = await sourcesOf(store, basis, terms, expression, [address.persistedAs]);
@@ -277,7 +278,7 @@ export async function subsumes(
 	sup: string,
 ): Promise<boolean> {
 	const basis = queryBasis(domains);
-	const iris = irisOf(basis, basis.termsOf(records));
+	const iris = irisOf(basis, await basis.termsOf(records));
 	const [narrower, wider] = [checkedExpression(sub, basis), checkedExpression(sup, basis)];
 	const { rules, query } = expressionRules(wider, QUERY_NAMESPACE, iris);
 	for (const facts of frozenMembers(narrower, FROZEN, QUERY_NAMESPACE, iris)) {
@@ -306,7 +307,7 @@ async function disjointnessMet(
 	expression: TClassExpression,
 ): Promise<TDisjointnessMet | undefined> {
 	const basis = queryBasis(domains);
-	const terms = basis.termsOf(records);
+	const terms = await basis.termsOf(records);
 	const reader = readerOf(store);
 	const facts = await Promise.all(labels.map(async (label) => quadsText(terms.statements(label, (await reader.records(label)).facts))));
 	const { axiomOf, statedBy } = premisesIn(basis, terms);
@@ -355,7 +356,7 @@ function premisesIn(basis: TQueryBasis, terms: TRecordTerms): { axiomOf: (read: 
 type TDisjointnessMet = { axioms: string[]; disjoint: { classes: [string, string]; statedBy: TStatedBy } };
 
 /** Returns the axioms by which K entails that the record at `address` isn't a member of `text`, or undefined where it doesn't. */
-export function membershipRefuted(
+export async function membershipRefuted(
 	reasoner: TReasoner,
 	store: IQuadStore,
 	domains: Record<string, TRegisteredDomain>,
@@ -364,7 +365,7 @@ export function membershipRefuted(
 	text: string,
 ): Promise<TDisjointnessMet | undefined> {
 	const basis = queryBasis(domains);
-	const individual = basis.termsOf(records).individualAt(addressText(address));
+	const individual = (await basis.termsOf(records)).individualAt(addressText(address));
 	return disjointnessMet(reasoner, store, domains, records, [address.persistedAs], individual, checkedExpression(text, basis));
 }
 

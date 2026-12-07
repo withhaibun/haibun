@@ -2,7 +2,7 @@ import * as z from "zod";
 import { AccessLevelSchema } from "./resources.js";
 import type { TRemedy, TRpcRefusal } from "../transport/domains/rpc-wire.js";
 import type { TCallContext } from "./capability-context.js";
-import type { TCaveat } from "./caveats.js";
+import { HolderKindSchema, type TOpeningCaveat } from "./caveats.js";
 import type { TRefusalCause } from "./refusal.js";
 
 /**
@@ -111,10 +111,15 @@ export function provesDelegation(held: readonly string[], withoutDelegation: rea
 /**
  * The capabilities on which a verified proof rests. `capabilities` lists the capabilities of its chain from the root
  * down. `expires` is the earliest expiry among them. `delegation` names the record of the delegation the proof presents,
- * the last of its chain, by the type the deployment records it as and its id. A call held open ends once one of these
- * capabilities is revoked or expires.
+ * the last of its chain, by the type the deployment records it as and its id. `holder` is the kind of agent that holds the chain,
+ * as `chainHolder` reads it from its delegations. A call held open ends once one of these capabilities is revoked or expires.
  */
-export const RestsOnSchema = z.object({ capabilities: z.array(z.string()), expires: z.string().optional(), delegation: z.object({ label: z.string(), id: z.string() }) });
+export const RestsOnSchema = z.object({
+	capabilities: z.array(z.string()),
+	expires: z.string().optional(),
+	delegation: z.object({ label: z.string(), id: z.string() }),
+	holder: HolderKindSchema,
+});
 export type TRestsOn = z.infer<typeof RestsOnSchema>;
 /** The chain a held call watches: its capabilities and its earliest expiry. */
 export type TChain = Pick<TRestsOn, "capabilities" | "expires">;
@@ -126,7 +131,7 @@ export type TChain = Pick<TRestsOn, "capabilities" | "expires">;
  *  doesn't state an audience. A verifier states `caveats` where the chain's capabilities state them, each of which narrows what a step
  *  opens (review C2); a verdict without them isn't attenuated. A verdict that isn't `ok` states why the verifier refused the evidence. */
 export type TVerdict =
-	| { ok: true; principal?: string; allowedAction: string[]; invoked?: string; restsOn?: TRestsOn; invocationTarget?: string; audience?: string; caveats?: TCaveat[] }
+	| { ok: true; principal?: string; allowedAction: string[]; invoked?: string; restsOn?: TRestsOn; invocationTarget?: string; audience?: string; caveats?: TOpeningCaveat[] }
 	| { ok: false; error: string }
 	/** Evidence refused for a cause the verifier states as data, with the remedy the presenter takes. */
 	| { ok: false; error: string; refused: TRefusalCause; remedy: TRemedy };

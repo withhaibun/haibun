@@ -9,9 +9,13 @@ import { CRED_CREDENTIAL_STATUS, NAMESPACE } from "@haibun/core/lib/domains/voca
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { INVALIDATION_LABEL, InvalidationSchema } from "@haibun/core/lib/records/domains/invalidation.js";
 import { QUEUED_STATUS } from "@haibun/core/lib/records/domains/queue.js";
-import { STALENESS_UNREAD } from "@haibun/core/lib/records/domains/individual-with-edges.js";
+import { CORRECTED_FIELD, STALENESS_UNREAD } from "@haibun/core/lib/records/domains/individual-with-edges.js";
+import { EARL_LABEL, EARL_MODE, EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
+import { Access } from "@haibun/core/lib/domains/resources.js";
+import type { THeldCorrection } from "@haibun/core/lib/records/domains/correction.js";
 import { anIndividual } from "@haibun/core/lib/conversation/domains/context-patterns.js";
-import { assumedBadge, claimBadge, discussionOf, noteStaleBadge, revokedBadge, stalenessBadge } from "./state-badge.js";
+import { DiscussionSchema } from "../../domains/schemas.js";
+import { assumedBadge, claimBadge, correctionBadge, correctionOfRow, discussionOf, noteStaleBadge, revokedBadge, stalenessBadge } from "./state-badge.js";
 
 const PERSON = { persistedAs: "Person", id: "p1" };
 const STEP = "1790000000000-1.0.3";
@@ -32,7 +36,40 @@ const INVALIDATION = InvalidationSchema.parse({
 	accessLevel: "private",
 });
 
+/** The correction a person holds over the Person p1's claim. */
+const CORRECTION: THeldCorrection = {
+	assertion: "a-1",
+	assertedBy: "did:key:reader",
+	mode: EARL_MODE.manual,
+	outcome: EARL_OUTCOME.failed,
+	info: "it names another person",
+	generatedAtTime: AT,
+	accessLevel: Access.private,
+};
+/** The assertion a correction's badge rests on. */
+const RESTS_ON = { assertion: "a-1", outcome: EARL_OUTCOME.failed, accessLevel: Access.private };
+
 describe("a badge's derivation", () => {
+	it("opens the correction a person holds over a record's claim as refuted, with the assertion it rests on, and shows none where none holds or the read didn't read one", () => {
+		const corrected = correctionBadge({ correction: CORRECTION });
+		expect(corrected?.badge).toEqual({ state: BADGE_STATE.refuted, derivation: individualRemedy({ persistedAs: EARL_LABEL.assertion, id: "a-1" }) });
+		expect(corrected?.sentence).toBe(`did:key:reader corrected its claim at ${AT}: it names another person`);
+		expect(corrected?.assertion).toEqual(RESTS_ON);
+		const { info: _reason, ...unreasoned } = CORRECTION;
+		expect(correctionBadge({ correction: unreasoned })?.sentence).toBe(`did:key:reader corrected its claim at ${AT}`);
+		expect(correctionBadge({ correction: null })).toBeUndefined();
+		expect(correctionBadge({ unread: STALENESS_UNREAD.heldCopy }), "a held copy's read shows no badge").toBeUndefined();
+	});
+
+	it("reads a row's held correction from its projection key, and none from a row whose read doesn't state it", () => {
+		expect(correctionOfRow({ id: "p1", [CORRECTED_FIELD]: { correction: CORRECTION } })).toEqual({ correction: CORRECTION });
+		expect(correctionOfRow({ id: "p1" })).toBeUndefined();
+		expect(
+			() => correctionOfRow({ id: "p1", [CORRECTED_FIELD]: { correction: { ...CORRECTION, outcome: EARL_OUTCOME.passed } } }),
+			"a passed assertion isn't a correction",
+		).toThrow();
+	});
+
 	it("opens the invalidation of a stale record, and the record itself where its read didn't read its staleness, and shows none where it is current", () => {
 		const stale = stalenessBadge({ invalidation: INVALIDATION }, PERSON);
 		expect(stale?.badge).toEqual({ state: BADGE_STATE.stale, derivation: individualRemedy({ persistedAs: INVALIDATION_LABEL, id: "inv-1" }) });
@@ -85,5 +122,14 @@ describe("a discussion of a badge", () => {
 		expect(discussionOf(PERSON, derivation, "turn-2")).toEqual({ patterns: [anIndividual("Person", "p1"), anIndividual(INVALIDATION_LABEL, "inv-1")], inReplyTo: "turn-2" });
 		expect(discussionOf(PERSON, individualRemedy(PERSON), undefined), "a badge outside a turn starts no branch").toEqual({ patterns: [anIndividual("Person", "p1")] });
 		expect(discussionOf(null, stepDerivation(STEP), undefined).patterns).toEqual([anIndividual(SEQ_PATH_LABEL, STEP)]);
+	});
+
+	it("states the assertion the badge's state rests on, where it rests on one", () => {
+		const derivation = individualRemedy({ persistedAs: EARL_LABEL.assertion, id: "a-1" });
+		expect(discussionOf(PERSON, derivation, undefined, RESTS_ON)).toEqual({
+			patterns: [anIndividual("Person", "p1"), anIndividual(EARL_LABEL.assertion, "a-1")],
+			assertion: RESTS_ON,
+		});
+		expect(DiscussionSchema.parse(discussionOf(PERSON, derivation, "turn-2", RESTS_ON)).assertion).toEqual(RESTS_ON);
 	});
 });

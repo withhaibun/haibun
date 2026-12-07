@@ -81,6 +81,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 	protected knownClusters = new Map<string, TCluster>();
 	protected fetchedSubjects = new Set<string>();
 	private graphInitialized = false;
+	private connecting = false;
 	// The user's explicit per-type visibility choices (from <shu-graph-filter>, persisted there). hiddenGraphs is DERIVED
 	// from these + the instrumentation-default predicate via effectiveHiddenTypes, never stored as the truth, so
 	// instrumentation's default-hidden is re-applied every load and a toggle is the only thing that sticks. A host reads them
@@ -243,7 +244,8 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 			// The filter reports the user's explicit overrides; hidden = those combined with each cluster's declared default.
 			this.filterOverrides = e.detail.overrides;
 			if (e.detail.recency) this.recencyFilter = e.detail.recency;
-			this.setGraphState({ hiddenPredicates: e.detail.hiddenPredicates });
+			this.setGraphState({ hiddenPredicates: e.detail.hiddenPredicates, perTypeLimit: e.detail.perTypeLimit });
+			if (this.connecting) return;
 			this.commitOverrides(e.detail.perTypeLimit);
 			void this.refreshRecentAccess();
 		}) as EventListener);
@@ -264,14 +266,19 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		const initial = ShuGraphFilter.getPersistedFilter(this.graphScope().persist);
 		this.filterOverrides = initial.overrides;
 		this.recencyFilter = initial.recency;
-		this.setGraphState({ hiddenPredicates: initial.hiddenPredicates });
+		this.setGraphState({ hiddenPredicates: initial.hiddenPredicates, perTypeLimit: initial.perTypeLimit });
 		if (this.usesExternalData) {
 			await this.onGraphConnected();
 			this.onGraphData(); // what the host gave before the scene existed
 			return;
 		}
-		await this.onGraphConnected();
-		await this.refetchSnapshot({ perTypeLimit: initial.perTypeLimit });
+		this.connecting = true;
+		try {
+			await this.onGraphConnected();
+		} finally {
+			this.connecting = false;
+		}
+		await this.refetchSnapshot({ perTypeLimit: this.cgState.perTypeLimit });
 		if (this.recencyFilter.preset !== RECENCY_ALL) await this.refreshRecentAccess();
 
 		if (this.hasAttribute(SHU_ATTR.SNAPSHOT_TIME)) return; // snapshot mode: one fetch, without live updates

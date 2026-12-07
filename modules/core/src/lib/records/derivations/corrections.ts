@@ -1,6 +1,6 @@
 /**
  * Derives a claim's test case from the values of its claim key, and the correction that holds over a claim from the assertions of its
- * test case a reader reads (reactive-proof-graph.md, Slice 5, part 1, operator decision 5).
+ * test case a reader reads.
  */
 import { EARL_MODE, EARL_OUTCOME, claimTestCase, type TEarlOutcome } from "../../domains/earl.js";
 import { VERDICT, type TVerdict } from "../../domains/protocol.js";
@@ -48,7 +48,7 @@ export const prevailingAssertions = (assertions: readonly TClaimAssertion[]): re
 };
 
 /**
- * Returns the assertions of one test case that stand (operator decision of 2026-12-06): of the prevailing assertions
+ * Returns the assertions of one test case that stand: of the prevailing assertions
  * (`prevailingAssertions`), each assertor's latest stored assertion, since an assertor's later assertion supersedes its own earlier
  * one, and each member of an assertion set read under `assuming`, which time never supersedes against a stored assertion.
  */
@@ -73,11 +73,13 @@ export function outcomeVerdict(assertions: readonly TClaimAssertion[], outcome: 
 }
 
 /**
- * Returns the correction that holds over a claim, of the assertions of its test case a reader reads: a manual assertion holds over an
- * automatic one, and of the assertions that hold the latest holds. It is a correction where its outcome is `failed`, so a person's later
- * `passed` supersedes a correction, and a correction its maker removed leaves the claim as it stands. Undefined where none holds.
+ * Returns the correction that holds over a claim, of the assertions of its test case a reader reads: a person's, `manual`, alone, and of
+ * the standing manual assertions the latest. It is a correction where its outcome is `failed`, so a person's later `passed` supersedes a
+ * correction, and a correction its maker removed leaves the claim as it stands. An automatic failed assertion, such as an agent's, is an
+ * assertion of the claim's test case alone and never its correction. Undefined where none holds.
  */
 export function heldCorrection(assertions: readonly TClaimAssertion[]): THeldCorrection | undefined {
-	const held = standingAssertions(assertions).reduce<TClaimAssertion | undefined>((latest, one) => (latest === undefined || later(one, latest) ? one : latest), undefined);
+	const manual = assertions.filter(({ mode }) => mode === EARL_MODE.manual);
+	const held = standingAssertions(manual).reduce<TClaimAssertion | undefined>((latest, one) => (latest === undefined || later(one, latest) ? one : latest), undefined);
 	return held?.outcome === EARL_OUTCOME.failed ? { ...held, outcome: EARL_OUTCOME.failed } : undefined;
 }

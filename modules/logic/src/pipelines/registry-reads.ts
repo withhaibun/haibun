@@ -20,7 +20,7 @@ import { claimProofs } from "./assumed-claims.js";
 import { contractProofs } from "./contract-checks.js";
 import { checkedRelations } from "../derivations/contract-declarations.js";
 import { proofFrames } from "../derivations/proof-frames.js";
-import { recordTermsOf } from "../derivations/n3.js";
+import { recordTermsOf } from "./record-terms.js";
 import type { TReasoner } from "../ports.js";
 
 /** Whether a record's call is of a step the engine proves by its reading, and so a node of a proof. */
@@ -40,7 +40,7 @@ async function derivationRecorded(world: TWorld, steppers: AStepper[], reasoner:
 	const checks = records.find((record) => record[SEQ_PATH_FIELD.id] === id)?.[SEQ_PATH_FIELD.contract];
 	const scope = { reasoner, store: world.shared.getStore(), domains: world.domains, records: world.runtime.records };
 	const proofs = typeof checks === "string" ? (await Promise.all([contractProofs(checkedRelations(steppers), reasoner, checks), claimProofs(scope, checks)])).flat() : [];
-	return derivationOf(records, id, isNodeOf(steppers), proofFrames(proofs, { persistedAs: SEQ_PATH_LABEL, id }, recordTermsOf(world.domains, world.runtime.records)));
+	return derivationOf(records, id, isNodeOf(steppers), proofFrames(proofs, { persistedAs: SEQ_PATH_LABEL, id }, await recordTermsOf(world.domains, world.runtime.records)));
 }
 
 /** Proves a statement under a step, and returns its derivation from the records its proof wrote. */

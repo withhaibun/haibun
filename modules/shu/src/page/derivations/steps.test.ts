@@ -88,12 +88,14 @@ describe("the steps a viewport shows a record", () => {
 
 /** A waypoint's call, as a link states it under the ensure step's outcome. */
 const outcome = (waypoint: string, params: Record<string, string>) => ({ [WAYPOINT_OUTCOME_PARAM]: { waypoint, params } });
-/** The links of a Permit to library waypoints: a like the record fills, a tag whose concept a reader fills, and the recall of a tagging,
- *  whose tagging a reader fills and whose time the press states. */
+/** The outcome of the waypoint that recalls a record's claim for a reason. */
+const RECALL = "claim {label} {id} is recalled because {reason}";
+/** The links of a Permit to library waypoints: a like the record fills, a tag whose concept a reader fills, and the recall of the record's
+ *  claim, whose reason a reader fills. */
 const WAYPOINT_LINKS = {
 	like: { method: WAYPOINT_ENSURE_METHOD, params: outcome("like {label} {id}", { label: PERMIT, id: "permit-1" }), waypointFills: {}, invoke: "direct" as const },
 	tag: { method: WAYPOINT_ENSURE_METHOD, params: outcome("tag {label} {id} as {concept}", { label: PERMIT, id: "permit-1" }), waypointFills: { input: "concept" } },
-	recallTag: { method: WAYPOINT_ENSURE_METHOD, params: outcome("recall tagging {id} at {at}", {}), waypointFills: { input: "id", pressedAt: "at" } },
+	recall: { method: WAYPOINT_ENSURE_METHOD, params: outcome(RECALL, { label: PERMIT, id: "permit-1" }), waypointFills: { input: "reason" } },
 	tagPassage: {
 		method: WAYPOINT_ENSURE_METHOD,
 		params: outcome("tag passage {exact} of {label} {id} as {concept}", { label: PERMIT, id: "permit-1" }),
@@ -101,42 +103,39 @@ const WAYPOINT_LINKS = {
 	},
 };
 const ENSURE = { paramDomains: { outcome: "statement" } };
-const PRESSED = new Date("2026-12-04T10:00:00.000Z");
 
 describe("a record's links to waypoints", () => {
 	it("each follow ensure, named by the waypoint's verb, with the waypoint's open placeholder as its one input, apart from a passage's, which a reader selects in the text", () => {
 		const steps = recordSteps(list, PERMIT, "permit-1", WAYPOINT_LINKS).filter(({ rel }) => rel !== undefined);
 		expect(steps.map((s) => [s.rel, s.method, s.verb, s.unboundCount, s.invoke])).toEqual([
 			["like", WAYPOINT_ENSURE_METHOD, "like", 0, "direct"],
-			["recallTag", WAYPOINT_ENSURE_METHOD, "recall tagging …", 1, "form"],
+			["recall", WAYPOINT_ENSURE_METHOD, "claim is recalled because …", 1, "form"],
 			["tag", WAYPOINT_ENSURE_METHOD, "tag as …", 1, "form"],
 		]);
 	});
 
-	it("fill the waypoint's open placeholder and the time of the press, and a step's open input, through one fill", () => {
-		expect(openInputsOf(ENSURE, WAYPOINT_LINKS.recallTag)).toEqual(["id"]);
+	it("fill the waypoint's open placeholder, and a step's open input, through one fill", () => {
+		expect(openInputsOf(ENSURE, WAYPOINT_LINKS.recall)).toEqual(["reason"]);
 		expect(oneOpenInput(ENSURE, WAYPOINT_LINKS.tag, "a tag")).toBe("concept");
-		expect(filledCall(ENSURE, WAYPOINT_LINKS.tag, "urgent", PRESSED, "a tag")).toEqual(
-			outcome("tag {label} {id} as {concept}", { label: PERMIT, id: "permit-1", concept: "urgent" }),
+		expect(filledCall(ENSURE, WAYPOINT_LINKS.tag, "urgent", "a tag")).toEqual(outcome("tag {label} {id} as {concept}", { label: PERMIT, id: "permit-1", concept: "urgent" }));
+		expect(filledCall(ENSURE, WAYPOINT_LINKS.recall, "it names another permit", "a recall")).toEqual(
+			outcome(RECALL, { label: PERMIT, id: "permit-1", reason: "it names another permit" }),
 		);
-		expect(filledCall(ENSURE, WAYPOINT_LINKS.recallTag, "tagging-3", PRESSED, "a recall")).toEqual(
-			outcome("recall tagging {id} at {at}", { id: "tagging-3", at: PRESSED.toISOString() }),
-		);
-		expect(pressedParams(WAYPOINT_LINKS.like, {}, PRESSED, "a like")).toEqual(WAYPOINT_LINKS.like.params);
-		expect(filledCall(ENSURE, WAYPOINT_LINKS.tagPassage, "urgent", PRESSED, "a passage's tag", "the passage")).toEqual(
+		expect(pressedParams(WAYPOINT_LINKS.like, {}, "a like")).toEqual(WAYPOINT_LINKS.like.params);
+		expect(filledCall(ENSURE, WAYPOINT_LINKS.tagPassage, "urgent", "a passage's tag", "the passage")).toEqual(
 			outcome("tag passage {exact} of {label} {id} as {concept}", { label: PERMIT, id: "permit-1", concept: "urgent", exact: "the passage" }),
 		);
 		const renew = { paramDomains: { permit: "permit-ref", date: "date" } };
-		expect(filledCall(renew, { params: { permit: { id: "permit-1" } } }, "2027-01-01", PRESSED, "a renewal")).toEqual({ permit: { id: "permit-1" }, date: "2027-01-01" });
+		expect(filledCall(renew, { params: { permit: { id: "permit-1" } } }, "2027-01-01", "a renewal")).toEqual({ permit: { id: "permit-1" }, date: "2027-01-01" });
 	});
 
 	it("refuse a press whose value doesn't fit the inputs its call leaves open, and a waypoint link that doesn't state its call", () => {
-		expect(() => filledCall(ENSURE, WAYPOINT_LINKS.like, "like", PRESSED, "a like")).toThrow("a like leaves 0 inputs open where a press fills 1");
-		expect(() => filledCall(ENSURE, WAYPOINT_LINKS.tag, undefined, PRESSED, "a tag")).toThrow("a tag leaves 1 inputs open where a press fills 0");
+		expect(() => filledCall(ENSURE, WAYPOINT_LINKS.like, "like", "a like")).toThrow("a like leaves 0 inputs open where a press fills 1");
+		expect(() => filledCall(ENSURE, WAYPOINT_LINKS.tag, undefined, "a tag")).toThrow("a tag leaves 1 inputs open where a press fills 0");
 		expect(() => oneOpenInput(ENSURE, WAYPOINT_LINKS.like, "a like")).toThrow("leaves 0 inputs open where one is filled in place");
-		expect(() => pressedParams({ params: {}, waypointFills: {} }, {}, PRESSED, "a like")).toThrow(`doesn't state the call under ${WAYPOINT_OUTCOME_PARAM}`);
-		expect(() => filledCall(ENSURE, WAYPOINT_LINKS.tagPassage, "urgent", PRESSED, "a passage's tag")).toThrow("takes a selected passage, and the press doesn't state one");
-		expect(() => filledCall(ENSURE, WAYPOINT_LINKS.tag, "urgent", PRESSED, "a tag", "a passage")).toThrow("doesn't take a selected passage, and the press states one");
+		expect(() => pressedParams({ params: {}, waypointFills: {} }, {}, "a like")).toThrow(`doesn't state the call under ${WAYPOINT_OUTCOME_PARAM}`);
+		expect(() => filledCall(ENSURE, WAYPOINT_LINKS.tagPassage, "urgent", "a passage's tag")).toThrow("takes a selected passage, and the press doesn't state one");
+		expect(() => filledCall(ENSURE, WAYPOINT_LINKS.tag, "urgent", "a tag", "a passage")).toThrow("doesn't take a selected passage, and the press states one");
 	});
 });
 

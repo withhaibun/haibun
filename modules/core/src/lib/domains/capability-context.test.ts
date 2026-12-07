@@ -35,10 +35,31 @@ import {
 	writesInFlight,
 	writingAsCycle,
 	shownTo,
+	callInvokedBy,
+	runInvoked,
+	runAsInstance,
+	attributedAgentOf,
+	attributedCall,
+	callAttribution,
+	CALLER_KIND,
+	resumingCall,
+	runAssuming,
+	runAttributedTo,
+	runNested,
+	runOutsideStep,
+	verifiedCallerAt,
+	REQUEST_CALL,
+	type TCallAttribution,
 	type TCallContext,
 } from "./capability-context.js";
+import { writerOf, writesManually } from "../records/derivations/recall.js";
+import { ASSUMING_MODE, EARL_LABEL, EARL_MODE } from "./earl.js";
+import { PRINCIPAL_LABEL } from "./record-labels.js";
+import { callOfTest } from "../test/lib.js";
 import { ActionSchema, readAction, writeAction } from "./actions.js";
 import { Access } from "./resources.js";
+import { HOLDER_KIND, type THolderKind } from "./caveats.js";
+import type { TRestsOn } from "./authority-types.js";
 import type { DispatchContext } from "../actuality/pipelines/step-dispatch.js";
 
 describe("the capability a step runs under", () => {
@@ -85,7 +106,7 @@ describe("the steps a listing shows", () => {
 
 	it("are those another caller holds where the caller acts for it, and the caller still calls only what it holds", async () => {
 		const seen = await runAuthorizedWith(["*"], () =>
-			runInCall({ ...inCall(), shown: inCall()?.capabilityAction }, () =>
+			runInCall({ ...callOfTest(), shown: inCall()?.capabilityAction }, () =>
 				runAuthorizedWith("Read:public", () => Promise.resolve({ shown: shownTo(), held: inCall()?.capabilityAction })),
 			),
 		);
@@ -148,21 +169,22 @@ describe("the outermost step of a call", () => {
 
 	it("begins again where a call proves its principal, since that call isn't part of the step during which it arrived", async () => {
 		const arrived = await runInCall(inStep(inCall(), step("0.1")), () =>
-			runInCall({ ...inCall(), principal: "did:example:caller", step: undefined }, () => Promise.resolve(runInCall(inStep(inCall(), step("0.9")), () => inCall()?.step))),
+			runInCall({ ...callOfTest(), principal: "did:example:caller", step: undefined }, () => Promise.resolve(runInCall(inStep(inCall(), step("0.9")), () => inCall()?.step))),
 		);
 		expect(arrived?.outermost).toBe("0.9");
 	});
 });
 
 describe("the agent a step acts for", () => {
-	it("is the agent of the step's call, which a step dispatched beneath it doesn't state", () => {
-		const turn = { ...callerAt({ held: [], principal: undefined }), attributedTo: "openai:thinker" };
+	it("is the agent of the step's call, which the work beneath the step keeps, so a write beneath it is the agent's", () => {
+		const turn = attributedCall(REQUEST_CALL, "openai:thinker");
 		const acts = runInCall(nestedOf(turn, { seqPath: "0.1", reportsAt: undefined, attributedTo: turn.attributedTo }), () => ({
 			call: inCall()?.attributedTo,
 			step: stepAttributedTo(),
 			beneath: runInCall(nestedOf(inCall(), { seqPath: "0.1.1", reportsAt: undefined }), () => stepAttributedTo()),
+			outside: runOutsideStep(() => stepAttributedTo()),
 		}));
-		expect(acts).toEqual({ call: undefined, step: "openai:thinker", beneath: undefined });
+		expect(acts).toEqual({ call: "openai:thinker", step: "openai:thinker", beneath: "openai:thinker", outside: "openai:thinker" });
 	});
 });
 
@@ -171,7 +193,7 @@ describe("a caller a boundary states", () => {
 		const held = [readAction(Access.public)];
 		const seen = await runAuthorizedWith(["*"], () =>
 			runReadingAt(undefined, () =>
-				runInCall({ ...inCall(), principal: "did:example:instance", step: undefined }, () =>
+				runInCall({ ...callOfTest(), principal: "did:example:instance", step: undefined }, () =>
 					runInCall(callerAt({ held, principal: "did:example:wallet" }), async () => ({
 						authorized: inCall()?.capabilityAction,
 						held: inCall()?.held,
@@ -241,8 +263,8 @@ describe("the record of an outside caller", () => {
 		["invokes what it holds where its request doesn't state a narrower action", { held: READ, principal: undefined }, { capabilityAction: READ, held: READ }],
 		[
 			"rests on the capabilities its proof states, under the delegation its proof presents",
-			{ held: READ, principal: "did:a", restsOn: { capabilities: ["urn:c"], delegation: DELEGATION } },
-			{ restsOn: { capabilities: ["urn:c"], delegation: DELEGATION }, delegation: DELEGATION },
+			{ held: READ, principal: "did:a", restsOn: { capabilities: ["urn:c"], delegation: DELEGATION, holder: HOLDER_KIND.agent } },
+			{ restsOn: { capabilities: ["urn:c"], delegation: DELEGATION, holder: HOLDER_KIND.agent }, delegation: DELEGATION },
 		],
 	])("%s", (_, caller, expected) => {
 		expect(callerAt(caller)).toMatchObject({ ...expected, outside: true });
@@ -254,7 +276,7 @@ describe("the record of an outside caller", () => {
 	});
 
 	it("doesn't carry the step, the ask or the statement of the code that reached the boundary", () => {
-		const reached = inStep({ ask: "ask-1", stated: { scope: undefined }, held: ["*"] }, { seqPath: "0.1", reportsAt: undefined });
+		const reached = inStep({ ask: "ask-1", stated: { scope: undefined }, held: ["*"], callerKind: CALLER_KIND.instance }, { seqPath: "0.1", reportsAt: undefined });
 		expect(runInCall(reached, () => callerAt({ held: READ, principal: undefined }))).not.toHaveProperty("step");
 	});
 });
@@ -277,9 +299,9 @@ describe("the record of a step dispatched beneath another", () => {
 		expect(nestedOf(call)).not.toHaveProperty("capabilityAction");
 	});
 
-	it("doesn't state the agent the call is attributed with, which made the call and not the work beneath it", () => {
-		expect(nestedOf({ ...call, attributedTo: "a-model", delegation: DELEGATION })).toMatchObject({ delegation: DELEGATION });
-		expect(nestedOf({ ...call, attributedTo: "a-model" })).not.toHaveProperty("attributedTo");
+	it("keeps the agent the call is attributed to, and the call's kind, so the work beneath an agent's call is the agent's", () => {
+		const attributed = attributedCall({ ...call, delegation: DELEGATION }, "a-model");
+		expect(nestedOf(attributed)).toMatchObject({ delegation: DELEGATION, attributedTo: "a-model", callerKind: CALLER_KIND.agent });
 	});
 
 	it("reads at the broadest read a narrower holding allows", () => {
@@ -308,17 +330,110 @@ describe("the gate of a dispatched step", () => {
 	});
 });
 
+describe("how a call was made", () => {
+	const KEY = "did:key:keiko";
+	const MODEL = "did:example:model";
+	const ROOT = "urn:zcap:root:instance";
+	/** A verified chain from the instance's root through `capabilities`, which states `holder` as its holder. */
+	const chainOf = (holder: THolderKind, ...capabilities: string[]): TRestsOn => ({
+		capabilities: [ROOT, ...capabilities],
+		delegation: { label: "Capability", id: capabilities.at(-1) ?? ROOT },
+		holder,
+	});
+	const chain = (...capabilities: string[]) => chainOf(HOLDER_KIND.person, ...capabilities);
+	const agentChain = (...capabilities: string[]) => chainOf(HOLDER_KIND.agent, ...capabilities);
+	const person = writerOf({ root: false, controller: KEY }, () => undefined);
+	const ASSUMED = {
+		set: { label: EARL_LABEL.assertionSet, id: "set-1" },
+		mode: ASSUMING_MODE.inAdditionTo,
+		testMode: EARL_MODE.manual,
+		members: [],
+		maker: { label: PRINCIPAL_LABEL, id: KEY },
+		accessLevel: Access.private,
+		generatedAtTime: "2026-12-07T00:00:00.000Z",
+	};
+	/** The call `confinedCall` returns, which a test that confines to one audience reads. */
+	const confined = (call: TCallContext | undefined): TCallContext => {
+		const within = confinedCall(call, "circle");
+		if ("refused" in within) throw new Error(within.refused);
+		return within;
+	};
+	/** Each function that derives a call from the call in force, as the work it runs reads it. */
+	const DERIVED: [string, (within: () => Promise<TCallAttribution>) => Promise<TCallAttribution>][] = [
+		["nestedOf", (within) => runInCall(nestedOf(inCall(), { seqPath: "0.1", reportsAt: undefined }), within)],
+		["runNested", (within) => runNested(within)],
+		["runOutsideStep", (within) => runOutsideStep(within)],
+		["confinedCall", (within) => runInCall(confined(inCall()), within)],
+		["runAuthorizedWith", (within) => runAuthorizedWith(["*"], within)],
+		["runInvoked", (within) => runInvoked({ grant: "Note:g1", action: ActionSchema.parse("Issuer:issue") }, within)],
+		["runAssuming", (within) => runAssuming(ASSUMED, [readAction(Access.private)], within)],
+		["resumingCall", (within) => resumingCall()(within)],
+		["runAttributedTo", (within) => runAttributedTo(MODEL, within)],
+		["runReadingAt", (within) => runReadingAt(Access.public, within)],
+	];
+	/** The attribution of the call the derived call `derive` runs `within`, from the call `call`. */
+	const derivedFrom = (call: TCallContext, derive: (within: () => Promise<TCallAttribution>) => Promise<TCallAttribution>) =>
+		runInCall(call, () => derive(() => Promise.resolve(callAttribution(inCall()))));
+
+	it("states a request direct, at the request-verification boundary alone, where its verified chain states a person as its holder", () => {
+		expect(verifiedCallerAt({ held: ["*"], principal: KEY, restsOn: chain("urn:cap:keiko") }).callerKind, "the root's delegation to a person's key").toBe(CALLER_KIND.direct);
+		expect(verifiedCallerAt({ held: ["*"], principal: KEY, restsOn: chain("urn:cap:keiko", "urn:cap:second-device") }).callerKind, "a person's second device").toBe(
+			CALLER_KIND.direct,
+		);
+		expect(verifiedCallerAt({ held: ["*"], principal: KEY, restsOn: agentChain() }).callerKind, "the key's own root, which doesn't state a holder").toBe(CALLER_KIND.agent);
+		expect(verifiedCallerAt({ held: ["*"], principal: KEY, restsOn: agentChain("urn:cap:keiko", "urn:cap:turn") }).callerKind, "a turn's key").toBe(CALLER_KIND.agent);
+		expect(
+			verifiedCallerAt({ held: ["*"], principal: "did:key:instance-a", restsOn: agentChain("urn:cap:keiko", "urn:cap:forwarded") }).callerKind,
+			"a call another host forwarded",
+		).toBe(CALLER_KIND.agent);
+		expect(verifiedCallerAt({ held: ["*"], principal: undefined, restsOn: chain("urn:cap:component") }).callerKind, "a caller that didn't prove a key").toBe(CALLER_KIND.agent);
+		expect(verifiedCallerAt({ held: ["*"], principal: KEY }).callerKind, "a key without a chain").toBe(CALLER_KIND.agent);
+		expect(callerAt({ held: ["*"], principal: KEY, restsOn: chain("urn:cap:keiko") }).callerKind, "a boundary that doesn't verify a request").toBe(CALLER_KIND.agent);
+		expect(
+			runAsInstance(() => inCall()?.callerKind),
+			"actuality acting as itself",
+		).toBe(CALLER_KIND.instance);
+	});
+
+	it.each(DERIVED)("never makes an agent's call, the instance's call or a forwarded call manual, and keeps the agent: %s", async (_, derive) => {
+		const direct = verifiedCallerAt({ held: ["*"], principal: KEY, restsOn: chain("urn:cap:keiko") });
+		const byAgent = await derivedFrom(attributedCall(direct, MODEL), derive);
+		expect(byAgent.agent, "the agent stays").toBe(MODEL);
+		expect(writesManually(person, byAgent)).toBe(false);
+		const byInstance = await runAsInstance(() => runActingFor(KEY, () => derivedFrom(callOfTest(), derive)));
+		expect(byInstance.callerKind).not.toBe(CALLER_KIND.direct);
+		expect(writesManually(person, byInstance)).toBe(false);
+		const forwarded = verifiedCallerAt({ held: ["*"], principal: KEY, restsOn: agentChain("urn:cap:keiko", "urn:cap:forwarded") });
+		expect(writesManually(person, await derivedFrom(forwarded, derive)), "a call another host forwarded").toBe(false);
+	});
+
+	it("keeps a person's direct call manual through each derived call but the agent's", async () => {
+		const direct = verifiedCallerAt({ held: ["*"], principal: KEY, restsOn: chain("urn:cap:keiko") });
+		const kept = await Promise.all(DERIVED.map(async ([name, derive]) => [name, writesManually(person, await derivedFrom(direct, derive))] as const));
+		expect(Object.fromEntries(kept)).toEqual(Object.fromEntries(DERIVED.map(([name]) => [name, name !== "runAttributedTo"])));
+	});
+
+	it("keeps the agent a call states once, and narrows the call to agent", () => {
+		const attributed = attributedCall(attributedCall(REQUEST_CALL, MODEL), "did:example:another");
+		expect(attributedAgentOf(attributed)).toBe(MODEL);
+		expect(attributed.callerKind).toBe(CALLER_KIND.agent);
+		expect(attributedAgentOf(nestedOf(attributed))).toBe(MODEL);
+		expect(attributedAgentOf(REQUEST_CALL)).toBeUndefined();
+		expect(callAttribution(undefined), "actuality's own work outside every call").toEqual({ callerKind: CALLER_KIND.instance, agent: undefined });
+	});
+});
+
 describe("actuality acting as itself", () => {
 	it.each([
-		["holds every action without an outside caller", { held: ["*"] }, true],
+		["holds every action without an outside caller", { held: ["*"], callerKind: CALLER_KIND.instance }, true],
 		["isn't an outside caller that holds every action", callerAt({ held: ["*"], principal: "did:a" }), false],
-		["isn't a statement that holds less than every action", { held: [readAction(Access.public)] }, false],
+		["isn't a statement that holds less than every action", { held: [readAction(Access.public)], callerKind: CALLER_KIND.instance }, false],
 	])("%s", (_, call, itself) => {
 		expect(actsAsItself(call)).toBe(itself);
 	});
 
 	it("presents its own delegation elsewhere, and an outside caller presents only its own delegation to the instance's key", () => {
-		expect(delegatorOf({ held: ["*"] })).toBeUndefined();
+		expect(delegatorOf({ held: ["*"], callerKind: CALLER_KIND.instance })).toBeUndefined();
 		expect(delegatorOf(callerAt({ held: ["*"], principal: "did:a" }))).toBe("did:a");
 		expect(() => delegatorOf(callerAt({ held: ["*"], principal: undefined })), "a caller that didn't prove a key").toThrow(/didn't prove a key/);
 	});
@@ -345,5 +460,20 @@ describe("acting for a principal", () => {
 		expect(narrowed, "a narrowed call doesn't hold the instance's authority").toEqual([{ root: true }, undefined]);
 		expect(runInCall(callerAt({ held, principal: undefined }), () => attributedFor())).toBeUndefined();
 		expect(runInCall(callerAt({ held, principal: "did:example:caller" }), () => attributedFor())).toEqual({ root: false, controller: "did:example:caller" });
+	});
+});
+
+describe("the change request a call carries out", () => {
+	const INVOKED = { grant: "Note:grant-1", action: ActionSchema.parse("Issuer:issue") };
+	it("is stated by runInvoked alone, and kept by the work beneath the call", async () => {
+		expect(await runAuthorizedWith(RUN_AUTHORITY, async () => callInvokedBy())).toBeUndefined();
+		expect(runInvoked(INVOKED, () => callInvokedBy())).toEqual(INVOKED);
+		expect(runInvoked(INVOKED, () => nestedOf(inCall()).invokedBy)).toEqual(INVOKED);
+		expect(() => runInvoked({ ...INVOKED, action: ActionSchema.parse("Issuer:notify"), grantedBy: "did:example:owner" } as never, () => undefined)).toThrow();
+	});
+	it("isn't stated by a boundary's caller or by the instance's own call, whatever the code that reached it carried", () => {
+		const outside = runInvoked(INVOKED, () => callerAt({ held: ["*"], principal: "did:example:caller", invokedBy: INVOKED } as never));
+		expect(outside.invokedBy).toBeUndefined();
+		expect(runInvoked(INVOKED, () => runAsInstance(() => callInvokedBy()))).toBeUndefined();
 	});
 });
