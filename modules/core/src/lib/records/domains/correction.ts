@@ -21,6 +21,8 @@ export const ClaimAssertionSchema = z
 		accessLevel: AccessLevelSchema,
 		/** The assertion set whose member the assertion is, where a read under `assuming` composes it. */
 		assumedIn: z.string().min(1).optional(),
+		/** The signed request that made an attestation, as JSON text, which a quorum's count verifies again. */
+		signedRequest: z.string().min(1).optional(),
 	})
 	.strict();
 export type TClaimAssertion = z.infer<typeof ClaimAssertionSchema>;

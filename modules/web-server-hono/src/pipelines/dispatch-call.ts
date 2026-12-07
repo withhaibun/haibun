@@ -6,7 +6,7 @@
  */
 import type { TFeatureStep } from "@haibun/core/lib/astepper.js";
 import type { TStepResult } from "@haibun/core/lib/domains/protocol.js";
-import type { TRestsOn } from "@haibun/core/lib/domains/authority-types.js";
+import type { TRestsOn, TSignedRequest } from "@haibun/core/lib/domains/authority-types.js";
 import { refusalCarried, type TRpcRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { stepRecordOf } from "@haibun/core/lib/seq-path.js";
 import { proveClaimed, type DispatchContext } from "@haibun/core/lib/step-dispatch.js";
@@ -36,6 +36,7 @@ export type TCaller = {
 	remoteAsk?: string;
 	askedIn?: string;
 	caveats?: TOpeningCaveat[];
+	signedRequest?: TSignedRequest;
 } & z.BRAND<"BoundaryCaller">;
 
 /** Returns the caller a boundary serves from the authority its request proved, or the refusal of the request. The caller reads within the
@@ -57,6 +58,7 @@ export function boundaryCaller(
 		restsOn,
 		delegate: verifier.delegateOf(authority),
 		...(authority.caveats === undefined ? {} : { caveats: authority.caveats }),
+		...(authority.signedRequest === undefined ? {} : { signedRequest: authority.signedRequest }),
 		...confined,
 		...(remoteAsk === undefined ? {} : { remoteAsk }),
 	} as TCaller;

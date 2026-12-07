@@ -24,7 +24,7 @@ import { STEPS_CHANGED, VERDICT, verdictOf, type THaibunEvent } from "../lib/dom
 import { readStepDefinitions, readStepSummaries, SHOW_STEPS_LINE, SHOW_STEPS_METHOD, type TStepSummaries } from "../lib/steps/domains/step-discovery.js";
 import type { TStepResult } from "../lib/domains/protocol.js";
 import { validateStep } from "../lib/pipelines/step-validation.js";
-import { EVERY_ACTION, requiredAction } from "../lib/domains/actions.js";
+import { EVERY_ACTION, lackedAction, readAction, requiredAction } from "../lib/domains/actions.js";
 import { ASSUMING_PLACEHOLDER, callWriteLevel, inCall, RUN_AUTHORITY, runAuthorizedWith, runInCall } from "../lib/domains/capability-context.js";
 import { Access } from "../lib/domains/resources.js";
 import { TEST_STEP } from "../lib/test/test-step.js";
@@ -46,6 +46,14 @@ describe("until", () => {
 });
 
 describe("on host", () => {
+	it("requires its own action, which a caller holding only a public read lacks", () => {
+		const { onHost } = new Haibun().steps;
+		const capability = requiredAction("Haibun", "onHost", onHost);
+		expect(capability).toBe("Haibun:onHost");
+		expect(lackedAction(readAction(Access.public), { capability })).toBe("Haibun:onHost");
+		expect(lackedAction("Haibun:onHost", { capability })).toBeUndefined();
+	});
+
 	it("routes a step to a hostId-prefixed registry entry", async () => {
 		let remoteCalled = false;
 		class RemoteMarker extends AStepper {

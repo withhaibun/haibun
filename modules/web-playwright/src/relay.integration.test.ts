@@ -15,7 +15,7 @@ import { actionNotOK, errorDetail, getStepperOptionName } from "@haibun/core/lib
 import { OK } from "@haibun/core/lib/domains/protocol.js";
 import AuthorityStepper from "@haibun/core/steps/authority-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
-import FakeAuthorityStepper, { FakeInvoker, fakeGrant, DOMAIN_FAKE_HOLDER } from "@haibun/core/lib/test/fake-authority.js";
+import FakeAuthorityStepper, { FakeInvoker, SIGNING_AS_ITSELF, fakeGrant, DOMAIN_FAKE_HOLDER } from "@haibun/core/lib/test/fake-authority.js";
 import StorageMem from "@haibun/storage-mem/storage-mem-stepper.js";
 import WebServerStepper from "@haibun/web-server-hono/web-server-stepper.js";
 import WebPlaywright from "./web-playwright-stepper.js";
@@ -41,7 +41,7 @@ let siteUrl: string;
 const signedAs =
 	(holder: string): TProveRequest =>
 	(request) =>
-		holder === "nobody" ? Promise.resolve(request.headers) : new FakeInvoker(holder).sign(request, WEB_PLAYWRIGHT_ACTIONS.attach);
+		holder === "nobody" ? Promise.resolve(request.headers) : new FakeInvoker(holder).sign(request, WEB_PLAYWRIGHT_ACTIONS.attach, SIGNING_AS_ITSELF);
 
 /** Implements a person's extension for the test. Its steps attach the tab the person has open, check a refused attachment,
  *  end the attachment and wait for the reason the attachment ended. */

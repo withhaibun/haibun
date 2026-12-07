@@ -35,7 +35,7 @@ describeQuadStore("served by another instance", async (domains) => {
 	const serving = new QuadStore(newStoreChain(), undefined, () => readDeclarationsOf(domains, HAIBUN_RECORD_NAMESPACE));
 	const remote = new RemoteQuadStore({
 		url: "http://serving.example",
-		sign: new FakeInvoker("delegated").sign,
+		sign: new FakeInvoker("delegated").signer,
 		graphs: Object.values(CONFORMANCE_TYPES),
 		fetchImpl: servedBy(serving),
 	});

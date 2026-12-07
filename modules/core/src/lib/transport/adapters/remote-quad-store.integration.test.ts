@@ -27,7 +27,7 @@ import type { TStepWrites } from "../../steps/domains/contract.js";
 import { declareSteps } from "../../steps/domains/stepper.js";
 import { declareDomain } from "../../domains/declared-at.js";
 
-const sign = new FakeInvoker("satellite").sign;
+const sign = new FakeInvoker("satellite").signer;
 const WIDGETS = { Widget: { filters: ["id"] } };
 /** A Widget's stored type, whose every record has a name, which the store doesn't require. */
 const WIDGET = {

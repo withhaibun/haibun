@@ -86,8 +86,12 @@ async function actuality() {
 /** The mode of the attestation of `id` the key `by` wrote. */
 async function modeOf(from: Awaited<ReturnType<typeof actuality>>, id: string, by = KEY): Promise<unknown> {
 	const record = changeRequest(id);
-	const written = await recordOf(from.getWorld().shared.getStore(), EARL_LABEL.assertion, attestationId(curieOf(record), quorumTestCase(record).id, by), AccessQuery.all);
-	return written?.mode;
+	const store = from.getWorld().shared.getStore();
+	const modes = [EARL_MODE.manual, EARL_MODE.automatic];
+	const written = await Promise.all(
+		modes.map((mode) => recordOf(store, EARL_LABEL.assertion, attestationId(curieOf(record), quorumTestCase(record).id, by, mode), AccessQuery.all)),
+	);
+	return written.find((held) => held !== undefined)?.mode;
 }
 
 /** The call another host's request-verification boundary states for a request the instance's own key signed, without an outside caller:

@@ -15,7 +15,9 @@ import type { TCalled } from "@haibun/core/lib/domains/called.js";
 import { type TSessionTurn } from "@haibun/core/lib/conversation/domains/conversation.js";
 import { TURN_STATUS, type TChatStatus } from "@haibun/core/lib/conversation/domains/turn-status.js";
 import { type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
+import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
 import { STATUS } from "@haibun/core/lib/domains/protocol.js";
+import { DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
 import type { TRecord } from "../../domains/current-subject.js";
 
 /** What a turn emitted while it ran that its records don't hold. `progress` holds its latest status line, and its spinner
@@ -23,11 +25,11 @@ import type { TRecord } from "../../domains/current-subject.js";
 type TTurnStated = { progress: string; context: string[] };
 export const NOTHING_STATED: TTurnStated = { progress: "", context: [] };
 
-/** A turn as the store reads it back or as this page sends it, with what it emitted while it ran. Its question's record
- *  names it. A turn this page sends has a null `askId` until actuality records its question. The store's read states the
+/** A turn as the store reads it back or as this page sends it, with what it emitted while it ran, and the assertion set it reads
+ *  under, which is null where it reads none. Its question's record names it. A turn this page sends has a null `askId` until actuality records its question. The store's read states the
  *  calls of every turn. The page's own turn adds each call its stream reports while it runs, until a read of the ended
  *  turn replaces them. */
-export type TTurn = Omit<TSessionTurn, "askId"> & { askId: string | null } & TTurnStated;
+export type TTurn = Omit<TSessionTurn, "askId"> & { askId: string | null; assuming: TIndividualAddress | null } & TTurnStated;
 
 /** The turn this page sends. It adds the turn's session, the reason a reader gave to stop it, the actions the page
  *  delegated to it, and each refused action with the first call that needed it. The session is null for a first turn
@@ -99,3 +101,12 @@ export function turnEnded(before: TChatStatus | undefined, after: TChatStatus | 
 
 /** The stop reason of a turn the reader stopped. */
 export const STOPPED_BY_THE_READER = "you stopped it";
+
+// X-DECISION: a turn's envelope doesn't state a hypothesis, so a branch's set is the assertion set its question names among its records,
+// or else the set the turn it replies to runs under.
+/** Returns the assertion set a turn with the records `patterns`, replying to a turn that runs under `parent`, runs under: the first set the
+ *  patterns name as an individual, or else `parent`. Null where neither names one. */
+export function assumingOf(patterns: readonly TContextPattern[], parent: TIndividualAddress | null): TIndividualAddress | null {
+	const set = patterns.find((pattern) => pattern.kind === DENOTES.individual && pattern.persistedAs === EARL_LABEL.assertionSet);
+	return set !== undefined && set.kind === DENOTES.individual ? { persistedAs: set.persistedAs, id: set.id } : parent;
+}

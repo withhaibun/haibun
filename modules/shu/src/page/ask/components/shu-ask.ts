@@ -9,7 +9,7 @@ import { pageConcern, SHU_CONCERNS } from "../../../domains/concern-targets.js";
 import { fieldLabel } from "../../../domains/aria.js";
 import { controlState, labelledAs, liveStatus } from "../../components/accessible-attributes.js";
 import { ARIA_PARTS } from "../../../domains/aria.js";
-import { assumedSetOfTurn, assumingLink, otherOutcome } from "../../derivations/assume-otherwise.js";
+import { assumingLink, otherOutcome } from "../../derivations/assume-otherwise.js";
 import { writeAssumedOtherwise } from "../../controllers/assume-otherwise-controller.js";
 import { followLink } from "../../controllers/read-controller.js";
 import { TurnEnvelopeSchema } from "@haibun/core/lib/conversation/domains/conversation.js";
@@ -663,11 +663,11 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		const { askId, session } = asked;
 		const call = asked.refused.find((refused) => runKey(askId, refused) === key);
 		if (call === undefined) return;
-		const assuming = assumedSetOfTurn([...this.#conversation.state.turns, asked], askId);
+		const { assuming } = asked;
 		this.#ran.set(key, { running: true });
 		this.requestUpdate();
 		void (async () => {
-			this.#ran.set(key, assuming === undefined ? await this.ranRecorded(call, askId, session) : await this.ranAssuming(call, assuming));
+			this.#ran.set(key, assuming === null ? await this.ranRecorded(call, askId, session) : await this.ranAssuming(call, assuming));
 			this.requestUpdate();
 		})();
 	};

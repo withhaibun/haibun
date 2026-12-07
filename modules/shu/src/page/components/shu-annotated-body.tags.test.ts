@@ -9,10 +9,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LitElement } from "lit";
 import { LinkRelations, TAGGING_LABEL, noteAnnotation, type TAnnotationView } from "@haibun/core/lib/domains/resources.js";
 import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "@haibun/core/lib/steps/domains/waypoint-call.js";
-import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
+import { RECORD_REL, type TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
 import { ShuAnnotatedBody } from "./shu-annotated-body.js";
 import type { ShuStepCaller } from "./shu-step-caller.js";
-import { CLAIM_RECALL_REL } from "../domains/claims.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { provideLayout } from "../../test/jsdom-layout.js";
 import { stepsShown, serveThePage, newPage, TestConduit } from "../../test/setup.js";
@@ -101,8 +100,8 @@ describe("shu-annotated-body's taggings and calls on a passage", () => {
 		body = new ShuAnnotatedBody();
 		Object.assign(body, { content: CONTENT, mediaType: "text/plain", sourceId: "e1", sourceLabel: EMAIL, quoted: SHOWN });
 		body.annotations = [
-			tagging("t-1", "verified", { _links: { [CLAIM_RECALL_REL]: recallOf("t-1") } }),
-			tagging("t-2", "disputed", { [LinkRelations.INVALIDATED_AT_TIME.rel]: "2026-12-04T12:00:00.000Z", _links: { [CLAIM_RECALL_REL]: recallOf("t-2") } }),
+			tagging("t-1", "verified", { _links: { [RECORD_REL.recall]: recallOf("t-1") } }),
+			tagging("t-2", "disputed", { [LinkRelations.INVALIDATED_AT_TIME.rel]: "2026-12-04T12:00:00.000Z", _links: { [RECORD_REL.recall]: recallOf("t-2") } }),
 			tagging("t-3", "unlinked"),
 		];
 		host.appendChild(body);

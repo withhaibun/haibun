@@ -25,7 +25,8 @@ import { writeAll } from "./write-many.js";
 import { itemAt } from "../../domains/item-at.js";
 import type { IQuadStore } from "../../steps/ports.js";
 import { AccessLevelSchema, AccessQuery, readMoreWidely, statedLevel, type AccessLevel } from "../../domains/access-levels.js";
-import { attributedFor, callAttribution, inCall, runWritingAt } from "../../domains/capability-context.js";
+import { attributedFor, callAttribution, callSignedRequest, inCall, runWritingAt } from "../../domains/capability-context.js";
+import { canonicalJson } from "../../domains/content-address.js";
 import { assertionAttribution, recallRelsOf, writerOf, type TAssertionAttribution } from "../derivations/recall.js";
 import { claimValuesOf } from "../derivations/corrections.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
@@ -48,6 +49,10 @@ const attributionInForce = (): TAssertionAttribution =>
 		writerOf(attributedFor(), () => undefined),
 		callAttribution(inCall()),
 	);
+
+/** The mode in which the call in force writes an EARL assertion: `manual` for a person's own call that its caller's key signed, and
+ *  `automatic` for the instance's, an agent's and every other call. Refuses a delegated call that doesn't prove a key, as a write does. */
+export const modeInForce = (): TAssertionAttribution["mode"] => attributionInForce().mode;
 
 /** The units that state the assertor of an assertion and the edge an assertion names it through, as `attribution` states them: the
  *  declared `assertor` where the instance acts as itself and the writer states one, the principal of a delegated call, and else neither,
@@ -269,9 +274,9 @@ export async function recallClaim(
 /**
  * Writes the attestation `assertor` states of `record` against the record's quorum test case,
  * held at the record's level: made by the call's principal, or by `assertor` where the instance acts as itself, with the id of its subject,
- * its test and its assertor (`attestationId`). One principal attests one record once: an attestation the caller reads with that id is
- * refused with the cause `lifecycle`, whose remedy opens the record, and the store refuses an assertion of a quorum test case with another
- * id. Returns the attestation.
+ * its test, its assertor and its mode (`attestationId`), and with the signed request the call arrived as, which a count verifies again. One
+ * principal attests one record once in each mode: an attestation the caller reads with that id is refused with the cause `lifecycle`, whose
+ * remedy opens the record, and the store refuses an assertion of a quorum test case with another id. Returns the attestation.
  */
 // X-DECISION: a second attestation is refused as `lifecycle`, the record's state for the principal being `attested` where the write requires
 // `unattested`, since `quorum` states a count the write doesn't read.
@@ -285,7 +290,7 @@ export async function writeAttestation(
 	const attribution = attributionInForce();
 	const by = attribution.asItself ? assertor.id : attribution.principal;
 	const { assertor: _assertor, ...asserted } = attestationAssertions(assertor, record, attested);
-	const id = attestationId(curieOf(record), quorumTestCase(record).id, by);
+	const id = attestationId(curieOf(record), quorumTestCase(record).id, by, attribution.mode);
 	if ((await recordOf(store, EARL_LABEL.assertion, id, AccessQuery.all)) !== undefined) {
 		const address = { persistedAs: record.label, id: record.id };
 		throw new CausedRefusal(
@@ -294,9 +299,12 @@ export async function writeAttestation(
 			`${by} attested ${curieOf(record)} already, in ${id}, and a principal attests a record once. Open the record`,
 		);
 	}
+	const signed = callSignedRequest();
 	const { units, assertionIndices } = earlUnits(asserted, assertor, attribution, at, () => id);
-	const ids = await runWritingAt(attested.accessLevel, () => writeAll(store, units));
-	return { label: EARL_LABEL.assertion, id: itemAt(ids, itemAt(assertionIndices, 0)) };
+	const at0 = itemAt(assertionIndices, 0);
+	const proved = signed === undefined ? units : units.map((unit, index) => (index === at0 ? { ...unit, node: { ...unit.node, signedRequest: canonicalJson(signed) } } : unit));
+	const ids = await runWritingAt(attested.accessLevel, () => writeAll(store, proved));
+	return { label: EARL_LABEL.assertion, id: itemAt(ids, at0) };
 }
 
 /** Reads the attestations of `record` the call in force reads: the assertions of the record against its quorum test case, each with

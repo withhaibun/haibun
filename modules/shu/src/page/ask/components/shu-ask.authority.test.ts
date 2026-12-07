@@ -37,6 +37,7 @@ const ENDED_TURN: TAskedTurn = {
 	context: [],
 	askId: "ask-1",
 	bundle: [],
+	assuming: null,
 	generatedAtTime: "2026-12-01T00:00:00.000Z",
 	status: STATUS.completed,
 	calls: [],
@@ -115,7 +116,7 @@ describe("a refused call", () => {
 
 describe("a refused call of a branch that runs under an assertion set", () => {
 	const run = async (): Promise<ShuAsk> => {
-		conversationState.set({ ...CLOSED_CONVERSATION, asked: { ...ENDED_TURN, bundle: [anIndividual("Email", "e-1"), anIndividual(SET.persistedAs, SET.id)] } });
+		conversationState.set({ ...CLOSED_CONVERSATION, asked: { ...ENDED_TURN, bundle: [anIndividual("Email", "e-1"), anIndividual(SET.persistedAs, SET.id)], assuming: SET } });
 		const el = await anAsk(false);
 		within<HTMLButtonElement>(el.shadowRoot, targetSelector(SHU_TARGETS["turn-run"])).click();
 		return el;

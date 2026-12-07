@@ -134,13 +134,7 @@ function offeredParams(call: TOfferedCall, label: string, id: unknown, record: R
  *  placeholders of a waypoint's call that a page fills, a reader's selection among them. */
 function presentedOf(call: TOfferedCall): Record<string, unknown> {
 	const input = isWaypointOffer(call) ? waypointInputOf(call) : undefined;
-	const fills = isWaypointOffer(call)
-		? {
-				...(input === undefined ? {} : { input }),
-				...(call.pressedAt === undefined ? {} : { pressedAt: call.pressedAt }),
-				...(call.selection === undefined ? {} : { selection: call.selection }),
-			}
-		: undefined;
+	const fills = isWaypointOffer(call) ? { ...(input === undefined ? {} : { input }), ...(call.selection === undefined ? {} : { selection: call.selection }) } : undefined;
 	return {
 		...(call.invoke === undefined ? {} : { invoke: call.invoke }),
 		...(call.primary === undefined ? {} : { primary: call.primary }),

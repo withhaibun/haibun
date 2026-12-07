@@ -3419,10 +3419,6 @@
 												},
 												"additionalProperties": false
 											},
-											"pressedAt": {
-												"type": "string",
-												"minLength": 1
-											},
 											"selection": {
 												"type": "string",
 												"minLength": 1
@@ -4727,6 +4723,10 @@
 												]
 											},
 											"assumedIn": {
+												"type": "string",
+												"minLength": 1
+											},
+											"signedRequest": {
 												"type": "string",
 												"minLength": 1
 											}

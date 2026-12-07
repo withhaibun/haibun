@@ -28,7 +28,7 @@ import { nextSeqPath } from "@haibun/core/lib/step-dispatch.js";
 import { LogEvent, OK, SUBSTEP_LEVEL, VERDICT, stepLevel } from "@haibun/core/lib/domains/protocol.js";
 import { actionNotOK, actionOKWithProducts, getFromRuntime, getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import AuthorityStepper from "@haibun/core/steps/authority-stepper.js";
-import FakeAuthorityStepper, { DOMAIN_FAKE_HOLDER, FakeInvoker, fakeGrant } from "@haibun/core/lib/test/fake-authority.js";
+import FakeAuthorityStepper, { DOMAIN_FAKE_HOLDER, FakeInvoker, SIGNING_AS_ITSELF, fakeGrant } from "@haibun/core/lib/test/fake-authority.js";
 import WebServerStepper from "./web-server-stepper.js";
 import { notARead, WEBSERVER } from "./domains/web-server.js";
 import type { IWebServer } from "./ports.js";
@@ -144,7 +144,11 @@ async function rpcBody(url: string, fields: { method: string } & Record<string, 
 async function shownSteps(url: string, holder?: string): Promise<TStepDefinition[]> {
 	const body = await rpcBody(url, { method: SHOW_STEP_DEFINITIONS_METHOD, asks: "read" });
 	const headers = { "content-type": "application/json" };
-	const res = await fetch(url, { method: "POST", headers: holder ? await new FakeInvoker(holder).sign({ method: "POST", url, headers, body }, SHOW_STEPS_ACTION) : headers, body });
+	const res = await fetch(url, {
+		method: "POST",
+		headers: holder ? await new FakeInvoker(holder).sign({ method: "POST", url, headers, body }, SHOW_STEPS_ACTION, SIGNING_AS_ITSELF) : headers,
+		body,
+	});
 	if (!res.ok) throw new Error(`HTTP ${res.status}: ${await res.text()}`);
 	return readStepDefinitions(await res.json()).steps.filter((step) => step.callable);
 }
@@ -154,7 +158,11 @@ async function shownSteps(url: string, holder?: string): Promise<TStepDefinition
 async function postRpc(url: string, method: string, signer?: { holder: string; action: string }, readingAt?: string): Promise<Response> {
 	const body = await rpcBody(url, { method, under: [0, 1, 1, 1], ...(readingAt ? { readingAt } : {}) });
 	const headers = { "content-type": "application/json" };
-	return fetch(url, { method: "POST", headers: signer ? await new FakeInvoker(signer.holder).sign({ method: "POST", url, headers, body }, signer.action) : headers, body });
+	return fetch(url, {
+		method: "POST",
+		headers: signer ? await new FakeInvoker(signer.holder).sign({ method: "POST", url, headers, body }, signer.action, SIGNING_AS_ITSELF) : headers,
+		body,
+	});
 }
 
 /** The level at which a call of `url` read, where the host served it. */
@@ -167,7 +175,10 @@ async function readAtLevel(res: Response): Promise<string> {
 /** Open actuality's event stream at `url`, signed by `holder` for `action` where a holder is named, and return its status. */
 async function openStream(base: string, signer?: { holder: string; action: string }): Promise<number> {
 	const url = `${base}${SSE_ROUTE}`;
-	const headers = { ...(await following(base)), ...(signer ? await new FakeInvoker(signer.holder).sign({ method: "GET", url, headers: {} }, signer.action) : {}) };
+	const headers = {
+		...(await following(base)),
+		...(signer ? await new FakeInvoker(signer.holder).sign({ method: "GET", url, headers: {} }, signer.action, SIGNING_AS_ITSELF) : {}),
+	};
 	const stopped = new AbortController();
 	const res = await fetch(url, { headers, signal: stopped.signal });
 	stopped.abort();
@@ -187,7 +198,7 @@ const SENT_LEVELS = [Access.public, Access.opened, Access.private];
  */
 async function levelsFollowed(base: string, signer: { holder: string; action: string }, transport: ITransport): Promise<string[]> {
 	const url = `${base}${SSE_ROUTE}`;
-	const headers = { ...(await following(base)), ...(await new FakeInvoker(signer.holder).sign({ method: "GET", url, headers: {} }, signer.action)) };
+	const headers = { ...(await following(base)), ...(await new FakeInvoker(signer.holder).sign({ method: "GET", url, headers: {} }, signer.action, SIGNING_AS_ITSELF)) };
 	const stopped = new AbortController();
 	const res = await fetch(url, { headers, signal: stopped.signal });
 	if (res.status !== 200 || !res.body) throw new Error(`the stream responded ${res.status}`);
@@ -234,7 +245,7 @@ class RpcVerifyStepper extends AStepper {
 					const headers = { "content-type": "application/json" };
 					const res = await fetch(String(url), {
 						method: "POST",
-						headers: await new FakeInvoker(String(holder)).sign({ method: "POST", url: String(url), headers, body }, "PingStepper:ping"),
+						headers: await new FakeInvoker(String(holder)).sign({ method: "POST", url: String(url), headers, body }, "PingStepper:ping", SIGNING_AS_ITSELF),
 						body,
 					});
 					const answered = (await res.json()) as { error?: string; _record?: { id: string } };
@@ -253,7 +264,7 @@ class RpcVerifyStepper extends AStepper {
 				const headers = { "content-type": "application/json" };
 				const res = await fetch(String(url), {
 					method: "POST",
-					headers: await new FakeInvoker(String(holder)).sign({ method: "POST", url: String(url), headers, body }, "PingStepper:ping"),
+					headers: await new FakeInvoker(String(holder)).sign({ method: "POST", url: String(url), headers, body }, "PingStepper:ping", SIGNING_AS_ITSELF),
 					body,
 				});
 				const answered = (await res.json()) as { error?: string };
@@ -277,7 +288,7 @@ class RpcVerifyStepper extends AStepper {
 				const headers = { "content-type": "application/json" };
 				const res = await fetch(String(url), {
 					method: "POST",
-					headers: await new FakeInvoker(String(holder)).sign({ method: "POST", url: String(url), headers, body }, "PingStepper:ping"),
+					headers: await new FakeInvoker(String(holder)).sign({ method: "POST", url: String(url), headers, body }, "PingStepper:ping", SIGNING_AS_ITSELF),
 					body,
 				});
 				const answered = (await res.json()) as { error?: string; _record?: { id: string } };
@@ -306,7 +317,7 @@ class RpcVerifyStepper extends AStepper {
 					const headers = { "content-type": "application/json" };
 					const res = await fetch(String(url), {
 						method: "POST",
-						headers: signed ? await new FakeInvoker(String(holder)).sign({ method: "POST", url: String(url), headers, body }, REPLIES_ACTION) : headers,
+						headers: signed ? await new FakeInvoker(String(holder)).sign({ method: "POST", url: String(url), headers, body }, REPLIES_ACTION, SIGNING_AS_ITSELF) : headers,
 						body,
 					});
 					return (await res.json()) as { error?: string };
@@ -535,7 +546,10 @@ class RpcVerifyStepper extends AStepper {
 			gwta: `event stream at {url: ${DOMAIN_LINK}} signed by {holder: ${DOMAIN_FAKE_HOLDER}} for {action: ${TEST_DOMAIN.action}} is held open`,
 			action: async ({ url, holder, action }) => {
 				const at = `${String(url)}${SSE_ROUTE}`;
-				const headers = { ...(await following(String(url))), ...(await new FakeInvoker(String(holder)).sign({ method: "GET", url: at, headers: {} }, String(action))) };
+				const headers = {
+					...(await following(String(url))),
+					...(await new FakeInvoker(String(holder)).sign({ method: "GET", url: at, headers: {} }, String(action), SIGNING_AS_ITSELF)),
+				};
 				const res = await fetch(at, { headers });
 				if (res.status !== 200 || !res.body) return actionNotOK(`the stream responded ${res.status}`);
 				this.heldStream = res.body.getReader();
@@ -560,7 +574,7 @@ class RpcVerifyStepper extends AStepper {
 				const headers = { "content-type": "application/json" };
 				const res = await fetch(String(url), {
 					method: "POST",
-					headers: await new FakeInvoker(String(holder)).sign({ method: "POST", url: String(url), headers, body }, String(action)),
+					headers: await new FakeInvoker(String(holder)).sign({ method: "POST", url: String(url), headers, body }, String(action), SIGNING_AS_ITSELF),
 					body,
 				});
 				if (!res.body) return actionNotOK(`the call responded ${res.status} without a stream`);
@@ -712,7 +726,7 @@ class NoticeStepper extends AStepper {
 					const headers = { "Content-Type": "application/json" };
 					const res = await fetch(String(url), {
 						method: "POST",
-						headers: signed ? await new FakeInvoker(String(holder)).sign({ method: "POST", url: String(url), headers, body }, READS_PUBLIC) : headers,
+						headers: signed ? await new FakeInvoker(String(holder)).sign({ method: "POST", url: String(url), headers, body }, READS_PUBLIC, SIGNING_AS_ITSELF) : headers,
 						body,
 					});
 					return RpcRefusalSchema.parse(await res.json());

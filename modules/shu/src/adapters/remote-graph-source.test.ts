@@ -8,7 +8,7 @@ import { RPC_METHOD } from "../domains/elements.js";
 import { rpcAnswer } from "@haibun/core/lib/test/rpc-answer.js";
 import { FakeInvoker } from "@haibun/core/lib/test/fake-authority.js";
 
-const sign = new FakeInvoker("reader").sign;
+const sign = new FakeInvoker("reader").signer;
 
 /** A canned peer: action.begin self-reports the site; getClusteredQuads serves one Email cluster with one pre-stamped subject. */
 const readRequests: Record<string, unknown>[] = [];

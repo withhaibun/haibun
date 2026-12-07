@@ -17,7 +17,7 @@ import type { TRequestHandler, IWebServer } from "@haibun/web-server-hono/defs.j
 import { restRoutes } from "./rest.js";
 import { createDynamicAuthMiddleware, authSchemes, type TSchemeType, type AuthSchemeLogout } from "./authSchemes.js";
 import { AStepper } from "@haibun/core/lib/astepper.js";
-import { FakeInvoker, DOMAIN_FAKE_HOLDER } from "@haibun/core/lib/test/fake-authority.js";
+import { FakeInvoker, DOMAIN_FAKE_HOLDER, SIGNING_AS_ITSELF } from "@haibun/core/lib/test/fake-authority.js";
 import { TEST_DOMAIN, testDomainDefinitions } from "@haibun/core/lib/test/test-domains.js";
 import { PROVE_KEY, REFUSED_CALL_STATUS, REFUSED_INVOCATION, RPC_PROTOCOL, requestRemedy, rpcRefusalSaid, StructuredRefusalSchema } from "@haibun/core/lib/rpc-wire.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
@@ -65,7 +65,7 @@ async function post(url: string, message: Record<string, unknown>, signer: TSign
 	const headers = { "content-type": MEDIA_TYPE.json, accept: `${MEDIA_TYPE.json}, ${MEDIA_TYPE.eventStream}` };
 	return endpointFetch(url, CALLED_HOST)(url, {
 		method: "POST",
-		headers: signer ? await new FakeInvoker(signer.holder).sign({ method: "POST", url, headers, body }, signer.action) : headers,
+		headers: signer ? await new FakeInvoker(signer.holder).sign({ method: "POST", url, headers, body }, signer.action, SIGNING_AS_ITSELF) : headers,
 		body,
 	});
 }

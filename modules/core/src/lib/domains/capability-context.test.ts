@@ -48,6 +48,9 @@ import {
 	runNested,
 	runOutsideStep,
 	verifiedCallerAt,
+	callSignedRequest,
+	callSigner,
+	runSigningAs,
 	REQUEST_CALL,
 	type TCallAttribution,
 	type TCallContext,
@@ -374,6 +377,19 @@ describe("how a call was made", () => {
 	/** The attribution of the call the derived call `derive` runs `within`, from the call `call`. */
 	const derivedFrom = (call: TCallContext, derive: (within: () => Promise<TCallAttribution>) => Promise<TCallAttribution>) =>
 		runInCall(call, () => derive(() => Promise.resolve(callAttribution(inCall()))));
+
+	it("carries the signed request the boundary verified into the call and the work beneath it, and only from the verifying boundary", async () => {
+		const signedRequest = { method: "POST", url: "http://space.test/rpc/grant", headers: { host: "space.test" }, body: "{}" };
+		const verified = verifiedCallerAt({ held: ["*"], principal: KEY, restsOn: chain("urn:cap:keiko"), signedRequest });
+		expect(verified.signedRequest).toEqual(signedRequest);
+		expect(await runInCall(verified, () => runNested(() => Promise.resolve(callSignedRequest()))), "a step dispatched beneath the call").toEqual(signedRequest);
+		expect(callerAt({ held: ["*"], principal: KEY, signedRequest }).signedRequest, "a boundary that doesn't verify a request").toBeUndefined();
+	});
+
+	it("names the held key a call's requests to other hosts are signed with, within `runSigningAs` alone", () => {
+		expect(runInCall(callOfTest(), () => runSigningAs(KEY, () => callSigner()))).toBe(KEY);
+		expect(runInCall(callOfTest(), () => callSigner())).toBeUndefined();
+	});
 
 	it("states a request direct, at the request-verification boundary alone, where its verified chain states a person as its holder", () => {
 		expect(verifiedCallerAt({ held: ["*"], principal: KEY, restsOn: chain("urn:cap:keiko") }).callerKind, "the root's delegation to a person's key").toBe(CALLER_KIND.direct);

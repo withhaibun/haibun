@@ -6,15 +6,16 @@ import * as z from "zod";
 import { CALL_INVOKE, CallInvokeSchema, type TCallInvoke } from "./resources.js";
 import { describedWithContract, type TContractSentences } from "../steps/domains/contract.js";
 
-/** The placeholders of a link's waypoint call (`WAYPOINT_ENSURE_METHOD`) that a page fills: the one a reader or a count fills, the
- *  one that takes the time of the press, in ISO 8601, and the one that takes the passage a reader selects in the record's text. */
-export const WaypointFillsSchema = z.object({ input: z.string().min(1).optional(), pressedAt: z.string().min(1).optional(), selection: z.string().min(1).optional() }).strict();
+/** The placeholders of a link's waypoint call (`WAYPOINT_ENSURE_METHOD`) that a page fills: the one a reader or a count fills, and the
+ *  one that takes the passage a reader selects in the record's text. */
+export const WaypointFillsSchema = z.object({ input: z.string().min(1).optional(), selection: z.string().min(1).optional() }).strict();
 export type TWaypointFills = z.infer<typeof WaypointFillsSchema>;
 
 /** The IANA link relations a dereferenced record states among its links: `self` reads the record again, `collection` reads its
- *  type's records, `describes` reads the records of the type it describes (RFC 6892), and `edit` writes its fields (RFC 5023). A
+ *  type's records, `describes` reads the records of the type it describes (RFC 6892), and `edit` writes its fields (RFC 5023). `create` is the call that creates a record of a type, with the type and the data under
+ *  the call's params, and `recall` is the call that recalls a claim for a reason a reader states. A
  *  page resolves an operation on a record through the link its record states, rather than naming a step. */
-export const RECORD_REL = { self: "self", collection: "collection", describes: "describes", edit: "edit" } as const;
+export const RECORD_REL = { self: "self", collection: "collection", describes: "describes", edit: "edit", create: "create", recall: "recall" } as const;
 
 /** A call a link names: the step it runs, by method, and the parameters it takes. A view's `next` is one, and so is the
  *  link a record offers to read it. */

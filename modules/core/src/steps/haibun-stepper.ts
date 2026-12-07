@@ -11,6 +11,7 @@ import {
 	IStepperCycles,
 	TEndFeature,
 	READING,
+	STATEMENT_PRODUCTS,
 	SCENARIO_HEADING,
 	UNTIL_DURATION,
 	declareSteps,
@@ -111,9 +112,6 @@ const SHOW_STEP_DEFINITIONS_DESCRIPTION = `Lists the definition of every step ac
 
 /** A step's path as its domain reads it: the integers of its place. */
 const StepPathValueSchema = z.array(z.number().int()).min(1);
-
-/** The products of a combinator: those of the statement it proves. */
-const STATEMENT_PRODUCTS = { of: "statement" } as const;
 
 /** How `ends with` ends a feature. */
 const DOMAIN_ENDING = "ending";
@@ -267,6 +265,8 @@ class Haibun extends AStepper implements IHasCycles {
 		onHost: {
 			gwta: `on host {hostId: number}, {statement:${DOMAIN_STATEMENT}}`,
 			description: "Proves the statement with its steps routed to the host by the host's id, so they run against that host. It returns the statement's products.",
+			// A proof judges the step by its statement, but the step itself is a write: it requires its own action, and it is dispatched and recorded as one.
+			purityOfStatement: true,
 			contract: { products: STATEMENT_PRODUCTS, changes: [] },
 			action: ({ hostId, statement }, featureStep) => {
 				this.effectsStayInStore = false;

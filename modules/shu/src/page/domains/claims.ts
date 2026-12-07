@@ -18,15 +18,5 @@ export type TRecordClaim = { readonly test: string; readonly field?: string; rea
  *  passage quoted it or changed after, and the step that extracted it, where a step did. */
 export type TEvidence = { readonly quote: TQuoteAnchor; readonly source: TRecordName; readonly state: TAnchorState; readonly extractedBy?: string };
 
-// X-DECISION: the page names the rel of a claim's recall here. Core's `RECORD_REL` doesn't hold it, and a store that adds the call to
-// each type that declares a claim names it by this rel.
-/** The rel of the call a claim's read offers that recalls the claim for a reason a reader states: its maker's recall removes it, and
- *  another reader's states when it stopped holding with the correction that states why. */
-export const CLAIM_RECALL_REL = "recall";
-
-// X-DECISION: the page names the rel of the call that creates a record of a type here, as it names a claim's recall. Core's
-// `RECORD_REL` doesn't hold it, and a store that offers the call names it by this rel, with the type and the data under `CREATE_PARAM`.
-/** The rel of the call a record's read offers that creates a record of a type, and the parameters of the call that take the type and
- *  the record's data. */
-export const RECORD_CREATE_REL = "create";
+/** The parameters of the call a record's read offers under `RECORD_REL.create`, which take the type and the record's data. */
 export const CREATE_PARAM = { label: "label", data: "data" } as const;

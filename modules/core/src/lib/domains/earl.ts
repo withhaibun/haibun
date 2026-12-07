@@ -31,6 +31,7 @@ import {
 	CLAIM_NAMESPACE,
 	QUORUM_NAMESPACE,
 	SCHEMA_IS_PART_OF,
+	SEC_PROOF,
 } from "./vocabularies.js";
 import { VERDICT, type TVerdict } from "./protocol.js";
 import { curieOf, type TRecordName, type TReference } from "../records/domains/unit.js";
@@ -79,9 +80,10 @@ export const quorumTestCase = (record: TRecordName): TRecordName => ({ label: EA
 /** Whether `test` names a quorum test case (`quorumTestCase`), whose assertions are attestations. */
 export const isQuorumTest = (test: string): boolean => test.startsWith(QUORUM_NAMESPACE);
 
-/** The id of the attestation `assertor` states of `subject` against the quorum test case `test`: its subject, its test and its assertor, so
- *  one assertor attests one subject once. */
-export const attestationId = (subject: string, test: string, assertor: string): string => `${subject} ${test} ${assertor}`;
+/** The id of the attestation `assertor` states of `subject` against the quorum test case `test` in `mode`: its subject, its test, its
+ *  assertor and its mode, so one assertor attests one subject once in each mode, and a person's manual attestation stands beside the
+ *  automatic one of the model that acted for them. */
+export const attestationId = (subject: string, test: string, assertor: string, mode: string): string => `${subject} ${test} ${assertor} ${mode}`;
 
 /** The outcomes EARL defines (earl:OutcomeValue). */
 export const EARL_OUTCOME = { passed: "passed", failed: "failed", cantTell: "cantTell", inapplicable: "inapplicable", untested: "untested" } as const;
@@ -141,7 +143,13 @@ export const TestResultSchema = PersistedVertexSchema.extend({
 	impact: z.string().optional(),
 	generatedAtTime: z.string(),
 });
-const AssertionSchema = PersistedVertexSchema.extend({ id: z.string(), mode: z.enum(EARL_MODE), generatedAtTime: z.string() });
+const AssertionSchema = PersistedVertexSchema.extend({
+	id: z.string(),
+	mode: z.enum(EARL_MODE),
+	generatedAtTime: z.string(),
+	/** The signed request that made an attestation, as JSON text, which a quorum's count verifies again. Only an attestation states it. */
+	signedRequest: z.string().optional(),
+});
 
 /** How an assertion set composes with the stored assertions a proof under `assuming` reads: in addition to them, or in place of each
  *  stored assertion of a subject and a test case one of its members names. */
@@ -287,7 +295,11 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 			accessLevel: ACCESS_BROADEST_FIRST,
 			type: EARL_ASSERTION,
 			id: "id",
-			properties: { id: LinkRelations.IDENTIFIER.rel, mode: { rel: LinkRelations.CONTEXT.rel, iri: EARL_MODE_PROPERTY, vocab: NAMESPACE.earl } },
+			properties: {
+				id: LinkRelations.IDENTIFIER.rel,
+				mode: { rel: LinkRelations.CONTEXT.rel, iri: EARL_MODE_PROPERTY, vocab: NAMESPACE.earl },
+				signedRequest: { rel: LinkRelations.TAG.rel, iri: SEC_PROOF },
+			},
 			edges: {
 				[EARL_ASSERTION_EDGE.assertedBy]: {
 					rel: LinkRelations.ATTRIBUTED_TO.rel,

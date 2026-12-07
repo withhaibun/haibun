@@ -5,7 +5,7 @@
  * that has another, the assertion's subject or its test case, and the create call, which a read offers a key that holds its action.
  */
 import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
-import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
+import { RECORD_REL, type TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
 import { REFUSAL_CAUSE, type TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
 import type { AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { individualRemedy, type TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
@@ -14,7 +14,7 @@ import { refusalSaid } from "@haibun/core/lib/rpc-wire.js";
 import type { TBadgeAssertion } from "../../domains/schemas.js";
 import { assertionAddress, memberOtherwise, setOtherwise } from "../derivations/assume-otherwise.js";
 import { callsAmongLinksOf } from "../derivations/card-model.js";
-import { CREATE_PARAM, RECORD_CREATE_REL } from "../domains/claims.js";
+import { CREATE_PARAM } from "../domains/claims.js";
 import type { TCallOutcome } from "./call-step.js";
 
 /** What the hypothesis's write reads and calls: a record at a level, the id a read record states, the call a record's link names, which
@@ -46,9 +46,9 @@ export async function assumeOtherwise(scope: TAssumeScope, assertion: TBadgeAsse
 			stated.lacks,
 			stated.lacks === "outcome" ? `the outcome ${assertion.outcome} doesn't have another` : `the assertion's read doesn't state its ${stated.lacks}`,
 		);
-	const create = callsAmongLinksOf(read.value.vertex)[RECORD_CREATE_REL];
+	const create = callsAmongLinksOf(read.value.vertex)[RECORD_REL.create];
 	if (create?.params?.[CREATE_PARAM.label] === undefined)
-		return unstated(address, RECORD_CREATE_REL, "the assertion's read doesn't offer this page's key the call that creates a record of a type");
+		return unstated(address, RECORD_REL.create, "the assertion's read doesn't offer this page's key the call that creates a record of a type");
 	const data = setOtherwise(assertion, stated.member, scope.now());
 	return scope.write({ ...create, params: { ...create.params, [CREATE_PARAM.label]: EARL_LABEL.assertionSet, [CREATE_PARAM.data]: data } });
 }

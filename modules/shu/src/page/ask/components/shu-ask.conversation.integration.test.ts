@@ -20,7 +20,7 @@ import { Access, NOTE_LABEL, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/res
 import { ASSUMING_MODE, EARL_ASSERTION_EDGE, EARL_LABEL, EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
 import { EDGE_DIRECTION } from "@haibun/core/lib/quad-types.js";
 import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
-import { CREATE_PARAM, RECORD_CREATE_REL } from "../../domains/claims.js";
+import { CREATE_PARAM } from "../../domains/claims.js";
 import type { TPageRefusal } from "../../domains/refusal.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { individualRemedy } from "@haibun/core/lib/domains/typed-links.js";
@@ -41,7 +41,7 @@ import { activeEntry, currentSubject, scopeEntry } from "../../derivations/curre
 import { SCOPE, entryOf } from "../../domains/current-subject.js";
 import { EMBEDDED_PAGE_TYPE } from "../../../domains/embedding.js";
 import { activePane } from "../../controllers/page-cell-controller.js";
-import { counted } from "@haibun/core/lib/domains/hypermedia.js";
+import { counted, RECORD_REL } from "@haibun/core/lib/domains/hypermedia.js";
 import { SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
@@ -929,7 +929,7 @@ describe("a discussion of a badge", () => {
 		barTurn();
 		recordRead = (params) => {
 			recordReads.push(params);
-			return assertionRead({ [RECORD_CREATE_REL]: CREATE });
+			return assertionRead({ [RECORD_REL.create]: CREATE });
 		};
 		created = () => SET;
 		const { pane } = await aPage();
@@ -963,7 +963,7 @@ describe("a discussion of a badge", () => {
 		const refusal = await vi.waitFor(() => inside<HTMLElement & { refusal: TPageRefusal }>(pane.shadowRoot, targetSelector(SHU_TARGETS["chat-assume-refusal"])));
 		expect(refusal.localName).toBe(SHU_TAG.REFUSAL);
 		expect(refusal.refusal).toMatchObject({
-			refused: { cause: REFUSAL_CAUSE.invalid, field: RECORD_CREATE_REL },
+			refused: { cause: REFUSAL_CAUSE.invalid, field: RECORD_REL.create },
 			remedy: individualRemedy({ persistedAs: EARL_LABEL.assertion, id: "a-1" }),
 		});
 		expect(creates).toEqual([]);

@@ -30,7 +30,7 @@ import {
 	type TAccessBound,
 	type TCalled,
 } from "./actions.js";
-import { RestsOnSchema, type TActingFor, type TRestsOn } from "./authority-types.js";
+import { RestsOnSchema, SignedRequestSchema, type TActingFor, type TRestsOn, type TSignedRequest } from "./authority-types.js";
 import { isRefusal } from "./util.js";
 import type { THaibunLogLevel } from "./protocol.js";
 import { stepWrites, type TChange, type TStepWrites } from "../steps/domains/contract.js";
@@ -119,6 +119,11 @@ const CallContextSchema = z
 		/** The grant the call carries out, and the action it granted, where the call is an invoked change request's (`runInvoked`). The
 		 *  dispatch gate runs an action the quorum lists only in such a call, and only the action it granted. */
 		invokedBy: InvokedBySchema.optional(),
+		/** The signed request the call arrived as, which the request-verification boundary verified and states (`verifiedCallerAt`). An
+		 *  attestation the call writes stores it as its proof. */
+		signedRequest: SignedRequestSchema.optional(),
+		/** The controller of the held key each request the call sends to another host is signed with (`runSigningAs`). */
+		signer: z.string().min(1).optional(),
 	})
 	.strict();
 export type TCallContext = z.infer<typeof CallContextSchema>;
@@ -227,6 +232,8 @@ type TBoundaryCaller = {
 	remoteAsk?: string;
 	askedIn?: string;
 	caveats?: TOpeningCaveat[];
+	/** The signed request the boundary verified, which only `verifiedCallerAt` states on the call. */
+	signedRequest?: TSignedRequest;
 };
 
 /**
@@ -246,9 +253,23 @@ export const callerAt = (caller: TBoundaryCaller): TCallContext => boundaryCall(
  * the one function that states a `direct` call, and the callPrimitives rule lists the boundaries that import it.
  */
 export function verifiedCallerAt(caller: TBoundaryCaller): TCallContext {
-	const { principal, restsOn } = caller;
+	const { principal, restsOn, signedRequest } = caller;
 	const direct = principal !== undefined && restsOn?.holder === HOLDER_KIND.person;
-	return boundaryCall(caller, direct ? CALLER_KIND.direct : CALLER_KIND.agent);
+	const call = boundaryCall(caller, direct ? CALLER_KIND.direct : CALLER_KIND.agent);
+	return signedRequest === undefined ? call : { ...call, signedRequest: SignedRequestSchema.parse(signedRequest) };
+}
+
+/** The signed request the call in force arrived as, which the request-verification boundary verified, or undefined where the call didn't
+ *  arrive as one. */
+export const callSignedRequest = (): TSignedRequest | undefined => inCall()?.signedRequest;
+
+/** The controller of the held key the call in force names to sign its requests to other hosts with, or undefined where it names none. */
+export const callSigner = (): string | undefined => inCall()?.signer;
+
+/** Runs `within` with each request it sends to another host signed with the held key whose controller is `signer`. It selects among the
+ *  keys this process holds, and doesn't add one, so it grants no authority the process doesn't hold. */
+export function runSigningAs<T>(signer: string, within: () => T): T {
+	return runInCall({ ...callInForce(), signer }, within);
 }
 
 /** The record of the caller `caller` a boundary states, made as `callerKind` states. */

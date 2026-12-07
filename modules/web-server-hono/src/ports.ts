@@ -6,7 +6,7 @@
 import type { Context, MiddlewareHandler, Hono } from "hono";
 import type { IRouteRegistry } from "@haibun/core/lib/actuality.js";
 import type { TRpcMethod } from "@haibun/core/lib/transport/ports.js";
-import type { TRestsOn } from "@haibun/core/lib/domains/authority-types.js";
+import type { TRestsOn, TSignedRequest } from "@haibun/core/lib/domains/authority-types.js";
 import type { TRouteTypes } from "./domains/web-server.js";
 import type { Access } from "@haibun/core/lib/domains/resources.js";
 import type { TOpeningCaveat } from "@haibun/core/lib/domains/caveats.js";
@@ -98,6 +98,8 @@ export type TRequestAuthority = {
 	audience?: string;
 	/** The caveats of the capability the proof rests on, which narrow what a step of the request opens (review C2). */
 	caveats?: TOpeningCaveat[];
+	/** The request whose signature the verifier verified, as its proof covers it, which an attestation stores as its proof. */
+	signedRequest?: TSignedRequest;
 };
 
 /**

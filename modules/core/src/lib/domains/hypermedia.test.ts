@@ -467,7 +467,7 @@ describe("a type's tallies", () => {
 	const WAYPOINT_LINKS = {
 		likeIt: { waypoint: "like {label} {id}", record: { label: "label", id: "id" }, summary: "Like", changedBy: [] },
 		reactTo: { waypoint: "react {emoji} to {label} {id}", record: { label: "label", id: "id" }, summary: "React", changedBy: [] },
-		recall: { waypoint: "recall tagging {id} at {at}", pressedAt: "at", summary: "Recall", changedBy: [] },
+		recall: { waypoint: "recall tagging {id} at {at}", selection: "at", summary: "Recall", changedBy: [] },
 	};
 	/** A Post that replies to a Post and offers a like and the calls of library waypoints, and a Like of a Post by an actor, with the
 	 *  tallies the case declares on the Post. */

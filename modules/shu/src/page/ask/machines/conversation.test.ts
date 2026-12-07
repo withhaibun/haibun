@@ -156,7 +156,7 @@ describe("each move of the conversation", () => {
 		const moved = transition(AT.opening, { type: "open", session: question("0.2.1") });
 		expect(transition(moved, EVENT.read)).toBe(moved);
 		expect(transition(AT.closed, EVENT.read)).toBe(AT.closed);
-		expect(AT.open.turns).toEqual([{ ...readBack(FIRST), progress: "", context: [], calls: [] }]);
+		expect(AT.open.turns).toEqual([{ ...readBack(FIRST), progress: "", context: [], calls: [], assuming: null }]);
 	});
 
 	it("`read` takes each turn's context lines and calls from the store's copy, and keeps the page's lines where the store doesn't state them", () => {
@@ -220,6 +220,7 @@ describe("each move of the page's turn", () => {
 			prompt: "what does this say",
 			response: "",
 			bundle: [EMAIL],
+			assuming: null,
 			inReplyTo: SESSION,
 			// Actuality writes the turn's time when it records the turn. A turn that is still `asking` holds an empty time.
 			generatedAtTime: "",

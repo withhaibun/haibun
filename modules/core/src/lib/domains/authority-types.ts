@@ -25,7 +25,18 @@ import type { TRefusalCause } from "./refusal.js";
  */
 export type TAuthorityEvidence =
 	| { kind: "document"; document: Record<string, unknown>; action?: string; target: string; presenter: TActingFor }
-	| { kind: "request"; method: string; url: string; headers: Record<string, string | undefined>; body?: string };
+	| { kind: "request"; method: string; url: string; headers: Record<string, string | undefined>; body?: string }
+	| { kind: typeof STORED_REQUEST; request: TSignedRequest };
+
+/** The kind of evidence that is a signed request an attestation stores. The verifier checks its signature, the components the signature
+ *  covers, its body's digest, its chain, the chain's revocation and expiry as of the check, and the holder its chain states. It doesn't
+ *  check the signature's time window or the replay table, which hold for a request as it arrives. */
+export const STORED_REQUEST = "stored";
+
+/** A signed request as the request-verification boundary verified it: its method, the address its proof covers, its headers and its body,
+ *  which a request such as a GET doesn't carry. An attestation stores it as its proof, and a quorum's count verifies it again. */
+export const SignedRequestSchema = z.object({ method: z.string().min(1), url: z.string().min(1), headers: z.record(z.string(), z.string()), body: z.string().optional() }).strict();
+export type TSignedRequest = z.infer<typeof SignedRequestSchema>;
 
 /** How a deployment records a delegation: the record's type and its access level. A view opens the record only for a
  *  reader who may read that level. */
@@ -190,8 +201,15 @@ export const undelegatedRefusal = (delegator: string, action: string, target: st
  * what the request presents, and the framework doesn't hold a key or determine that.
  */
 export interface IAuthorityInvoker {
-	sign: TRequestSigner;
+	sign: TInvokerSign;
 }
+
+/** Whom a request acts for, and which held key signs it: `delegator` as `TRequestSigner` states it, and `signer`, the controller of the
+ *  held key a call names to sign with, or undefined where the invoker selects the first held key a delegation allows. */
+export type TSigningFor = { delegator: string | undefined; signer: string | undefined };
+
+/** Signs a request that invokes `action` at the server that receives it, for whom `by` states. Returns the headers to send with it. */
+export type TInvokerSign = (request: TOutgoingRequest, action: string, by: TSigningFor) => Promise<Record<string, string>>;
 
 /**
  * The authority a process holds. It holds the verifier a consumer registered for evidence from outside the process, and

@@ -5,13 +5,13 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { ASSUMING_MODE, EARL_ASSERTION_EDGE, EARL_LABEL, EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
-import { counted } from "@haibun/core/lib/domains/hypermedia.js";
+import { counted, RECORD_REL } from "@haibun/core/lib/domains/hypermedia.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { individualRemedy } from "@haibun/core/lib/domains/typed-links.js";
 import { EDGE_DIRECTION } from "@haibun/core/lib/quad-types.js";
 import type { TIndividualWithEdges } from "@haibun/core/lib/records/domains/individual-with-edges.js";
-import { CREATE_PARAM, RECORD_CREATE_REL } from "../domains/claims.js";
+import { CREATE_PARAM } from "../domains/claims.js";
 import type { TBadgeAssertion } from "../../domains/schemas.js";
 import { assumeOtherwise, type TAssumeScope } from "./assume-otherwise.js";
 
@@ -35,7 +35,7 @@ const readOf = (links: Record<string, unknown>, edges = EDGES): TIndividualWithE
 
 /** A scope whose parts succeed, with each part's calls recorded. */
 const scopeOf = (over: Partial<TAssumeScope> = {}) => ({
-	read: vi.fn<TAssumeScope["read"]>(async () => ({ ok: true, value: readOf({ [RECORD_CREATE_REL]: CREATE }) })),
+	read: vi.fn<TAssumeScope["read"]>(async () => ({ ok: true, value: readOf({ [RECORD_REL.create]: CREATE }) })),
 	idOf: (record: Record<string, unknown>) => String(record.id),
 	write: vi.fn<TAssumeScope["write"]>(async () => ({ ok: true, value: SET })),
 	now: () => AT,
@@ -68,12 +68,12 @@ describe("a hypothesis of an assertion's other outcome", () => {
 			expect(scope.write).not.toHaveBeenCalled();
 			return outcome.ok ? undefined : outcome.refusal;
 		};
-		const untested = scopeOf({ read: vi.fn(async () => ({ ok: true as const, value: readOf({ [RECORD_CREATE_REL]: CREATE }, EDGES.slice(0, 1)) })) });
+		const untested = scopeOf({ read: vi.fn(async () => ({ ok: true as const, value: readOf({ [RECORD_REL.create]: CREATE }, EDGES.slice(0, 1)) })) });
 		expect(await refusedFor(untested)).toMatchObject({ refused: { cause: REFUSAL_CAUSE.invalid, field: EARL_ASSERTION_EDGE.test }, remedy });
 		expect(await refusedFor(scopeOf(), { ...CORRECTION, outcome: EARL_OUTCOME.cantTell })).toMatchObject({ refused: { cause: REFUSAL_CAUSE.invalid, field: "outcome" }, remedy });
 		const unoffered = scopeOf({ read: vi.fn(async () => ({ ok: true as const, value: readOf({}) })) });
-		expect(await refusedFor(unoffered)).toMatchObject({ refused: { cause: REFUSAL_CAUSE.invalid, field: RECORD_CREATE_REL }, remedy });
-		const untyped = scopeOf({ read: vi.fn(async () => ({ ok: true as const, value: readOf({ [RECORD_CREATE_REL]: { method: CREATE.method, params: {} } }) })) });
-		expect(await refusedFor(untyped), "a create call that doesn't take a type").toMatchObject({ refused: { cause: REFUSAL_CAUSE.invalid, field: RECORD_CREATE_REL }, remedy });
+		expect(await refusedFor(unoffered)).toMatchObject({ refused: { cause: REFUSAL_CAUSE.invalid, field: RECORD_REL.create }, remedy });
+		const untyped = scopeOf({ read: vi.fn(async () => ({ ok: true as const, value: readOf({ [RECORD_REL.create]: { method: CREATE.method, params: {} } }) })) });
+		expect(await refusedFor(untyped), "a create call that doesn't take a type").toMatchObject({ refused: { cause: REFUSAL_CAUSE.invalid, field: RECORD_REL.create }, remedy });
 	});
 });

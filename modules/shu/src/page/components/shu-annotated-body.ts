@@ -64,7 +64,7 @@ import { instanceLabel } from "../derivations/record-fields.js";
 import type { TWritten } from "../pipelines/call-step.js";
 import { AS_DOCUMENT, AS_NOTE } from "@haibun/core/lib/domains/vocabularies.js";
 import { SHU_METADATA_CSS } from "./styles.js";
-import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
+import { RECORD_REL, type TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
 import { consumeRecord } from "../controllers/record-context.js";
 import { StepCallController } from "../controllers/step-call-controller.js";
 import { findStep, StepsChangedController } from "../controllers/registry-controller.js";
@@ -72,7 +72,6 @@ import { pageMay } from "../controllers/authority-controller.js";
 import { refreshAnnotations } from "../controllers/entity-controller.js";
 import { filledCall, openInputsOf } from "../derivations/record-steps.js";
 import { callsAmongLinksOf } from "../derivations/card-model.js";
-import { CLAIM_RECALL_REL } from "../domains/claims.js";
 import "./shu-step-caller.js";
 import { ARIA_PARTS } from "../../domains/aria.js";
 import { controlState } from "./accessible-attributes.js";
@@ -902,7 +901,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 	 *  with the correction that states why. The form shows the refusal of a recall refused. A tagging whose read doesn't offer a recall
 	 *  shows its concept alone. */
 	#tagChip(tagging: TAnnotationView, concept: string): TemplateResult {
-		const link = callsAmongLinksOf(tagging.record)[CLAIM_RECALL_REL];
+		const link = callsAmongLinksOf(tagging.record)[RECORD_REL.recall];
 		const recall = link === undefined ? undefined : controlOf(link);
 		const open = recall !== undefined && this.recalling === tagging.id;
 		return html`<div class="annotation-tag" data-concern=${SHU_CONCERNS["annotation-tag"]}>

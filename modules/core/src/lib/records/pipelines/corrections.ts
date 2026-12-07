@@ -84,6 +84,7 @@ export async function assertionsOfTests(
 			generatedAtTime: vertex.generatedAtTime,
 			accessLevel: vertex.accessLevel,
 			...(assumedIn === undefined ? {} : { assumedIn: assumedIn.id }),
+			...(typeof vertex.signedRequest === "string" ? { signedRequest: vertex.signedRequest } : {}),
 		});
 		read.set(test.id, [...(read.get(test.id) ?? []), assertion]);
 	}

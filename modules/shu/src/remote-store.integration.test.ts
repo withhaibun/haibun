@@ -59,7 +59,7 @@ class StoreDelegationProbeStepper extends AStepper {
 				readBack = await recordOf(this.getWorld().shared.getStore(), PRINCIPAL_LABEL, "did:site:0.1", AccessQuery.all);
 				const asDelegate = new RpcClient({
 					baseUrl: `http://localhost:${PEER_PORT}`,
-					sign: new FakeInvoker(SATELLITE).sign,
+					sign: new FakeInvoker(SATELLITE).signer,
 					timing: { ...HOST_CALL_TIMING, timeoutMs: 2_000, maxAttempts: 1 },
 					fetchImpl: fetch,
 				});

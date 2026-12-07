@@ -6,30 +6,30 @@
 			"actuality": {
 				"text": "AGENTS.md",
 				"status": "passed",
-				"tookMs": 3100,
+				"tookMs": 3900,
 				"digest": {
-					"sources": "77f04ba83de486643ec8568e755ec721d6ef3eb36bf597e224a49abf13a55389"
+					"sources": "70f005c352fa695084a61cb2605fa44465b4d419d1f172f1782483a440ebcef4"
 				}
 			},
 			"features": {
 				"/AGENTS.md": {
 					"text": "/AGENTS",
 					"status": "passed",
-					"tookMs": 3000,
+					"tookMs": 3800,
 					"steps": 393,
 					"sources": {
 						"AGENTS.md": "3a85ad2b8eaf4de00b60afeb04294e9ef3d02b42193752e1673031b5fdab3819",
-						"modules/core/src": "5459d715df094c1b606286c550e0ea9ae616d7a3bc78d729929195182f26b5c6",
+						"modules/core/src": "2a7f3ec0947c756d187ebe366fc0dc82ae0e09e0129f262e43e6e7b5705b82d6",
 						"modules/domain-storage/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
 						"modules/storage-fs/src": "bf012d6744ad1436f96040c11db64632fa852512203afeadb255bc3bd6969301",
 						"modules/storage-mem/src": "6774c86662c4b99e162595b7a9eb987002475f05e2d3da1379b7e22b901751d7",
 						"modules/web-playwright/src": "5bb3507dfbd5e5d71baebfd51189c822e0268088ec0b6d930d430b795f384a3e",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
-						"VariablesStepper": "c32e67f4611349af97a046a6cd2ce69fc01e8c9686974ed5f917fd3a4edc2c5a",
-						"LogicStepper": "2323f21bcd0b6f86f05de26f3b67c6a26ef0d6fe6aac18f68920ae6ac5c7aafb",
-						"Haibun": "3dd11423238f6ec830ef0e01ddc92a1103bcd76769efb7a8cd7cf831d9d38fe5",
-						"WayfareStepper": "e8ba5bbf37f3ea56bce0bdfebfa4acdfa33a6eef7329d09cf672bd7f70fdae8a"
+						"VariablesStepper": "36532fe60374e7d243297888abb61faf2ae571906afc749a6b4718aac5104388",
+						"LogicStepper": "f4e2b4d0bf3f5d09684fab0226da896795e3a166fc7d3a36dbd9014a0e39456a",
+						"Haibun": "7921e864077e24e80aa9cbe6df0d0a8c38754995882b89ca9c4fca0f091ef4ba",
+						"WayfareStepper": "6c0b86fb4e6fff06dcff0818f358b3226f1408163f2358bd48d3b3849f5a94a4"
 					},
 					"used": {
 						"FeatureWaypoints": "",

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SessionAuthority } from "./session-authority.js";
-import { readingAt, runAuthorizedWith, runInCall, runReadingAt } from "../domains/capability-context.js";
+import { readingAt, runAuthorizedWith, runInCall, runReadingAt, runSigningAs } from "../domains/capability-context.js";
 import { EVERY_ACTION, readAction } from "../domains/actions.js";
 import { AUTHORITY_CAPABILITIES } from "../domains/actions.js";
 import { Access, LinkRelations } from "../domains/resources.js";
@@ -190,11 +190,16 @@ describe("SessionAuthority", () => {
 		it("passes the request, the action and the caller it acts for to the registered invoker", async () => {
 			const authority = new SessionAuthority(actualityClock());
 			authority.registerInvoker({
-				sign: (signed, action, delegator) => Promise.resolve({ ...signed.headers, "capability-invocation": `signed action="${action}" for ${delegator}` }),
+				sign: (signed, action, { delegator, signer }) =>
+					Promise.resolve({ ...signed.headers, "capability-invocation": `signed action="${action}" for ${delegator} as ${String(signer)}` }),
 			});
 			expect(await authority.signRequest(request, "Peer:act", "did:a")).toEqual({
 				"content-type": "application/json",
-				"capability-invocation": 'signed action="Peer:act" for did:a',
+				"capability-invocation": 'signed action="Peer:act" for did:a as undefined',
+			});
+			expect(await runInCall(callOfTest(), () => runSigningAs("did:key:second", () => authority.signRequest(request, "Peer:act", "did:a"))), "the key the call names").toEqual({
+				"content-type": "application/json",
+				"capability-invocation": 'signed action="Peer:act" for did:a as did:key:second',
 			});
 		});
 	});

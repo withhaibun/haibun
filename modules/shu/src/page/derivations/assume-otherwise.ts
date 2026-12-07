@@ -14,8 +14,7 @@ import {
 	type TEarlOutcome,
 } from "@haibun/core/lib/domains/earl.js";
 import type { AccessLevel } from "@haibun/core/lib/domains/resources.js";
-import { DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
-import type { TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
+import { type TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
 import { EDGE_DIRECTION, type TQuadEdge } from "@haibun/core/lib/quad-types.js";
 import { ASSUMING_PARAM, RPC_METHOD } from "../../domains/elements.js";
 import type { TBadgeAssertion } from "../../domains/schemas.js";
@@ -72,25 +71,6 @@ export const setOtherwise = (assertion: TBadgeAssertion, member: TAssumedAsserti
 	accessLevel: assertion.accessLevel,
 	generatedAtTime: now,
 });
-
-/** A turn as its branch's hypothesis reads it: its question, the turn it replies to and the records its question names. */
-export type TBranchTurn = { readonly askId: string | null; readonly inReplyTo?: string; readonly bundle: readonly TContextPattern[] };
-
-// X-DECISION: a turn's envelope doesn't state a hypothesis, so a branch's set is the assertion set its question, or the nearest question
-// it replies to, names among its records.
-/** Returns the assertion set the branch of the turn `askId` names runs under: the first set the turn's question names among its records,
- *  or else the nearest turn it replies to does. Undefined where none names one. */
-export function assumedSetOfTurn(turns: readonly TBranchTurn[], askId: string): TIndividualAddress | undefined {
-	const byQuestion = new Map(turns.flatMap((turn) => (turn.askId === null ? [] : [[turn.askId, turn] as const])));
-	const read = new Set<string>();
-	for (let at: string | undefined = askId; at !== undefined && !read.has(at); at = byQuestion.get(at)?.inReplyTo) {
-		read.add(at);
-		const turn = byQuestion.get(at);
-		const set = turn?.bundle.find((pattern) => pattern.kind === DENOTES.individual && pattern.persistedAs === EARL_LABEL.assertionSet);
-		if (set !== undefined && set.kind === DENOTES.individual) return { persistedAs: set.persistedAs, id: set.id };
-	}
-	return undefined;
-}
 
 /** Returns the link that proves the call of `method` with `params` under the assertion set `set`, through the `assuming` combinator. It
  *  reads, since a call under a hypothesis writes no record and isn't recorded. */

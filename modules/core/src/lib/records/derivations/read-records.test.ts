@@ -20,7 +20,7 @@ const CALLS = {
 const WAYPOINT_CALLS = {
 	like: { waypoint: "like {label} {id}", record: { label: "label", id: "id" }, summary: "Like this" },
 	react: { waypoint: "react {emoji} to {label} {id}", record: { label: "label", id: "id" }, summary: "React", invoke: CALL_INVOKE.inline },
-	recall: { waypoint: "recall tagging {id} at {at}", pressedAt: "at", summary: "Recall a tagging" },
+	recall: { waypoint: "recall tagging {id} at {at}", selection: "at", summary: "Recall a tagging" },
 };
 const outcome = (waypoint: string, params: Record<string, string>) => ({ [WAYPOINT_OUTCOME_PARAM]: { waypoint, params } });
 
@@ -47,7 +47,7 @@ describe("offeredLinksOf", () => {
 				invoke: CALL_INVOKE.inline,
 				waypointFills: { input: "emoji" },
 			},
-			recall: { method: WAYPOINT_ENSURE_METHOD, params: outcome(WAYPOINT_CALLS.recall.waypoint, {}), summary: "Recall a tagging", waypointFills: { input: "id", pressedAt: "at" } },
+			recall: { method: WAYPOINT_ENSURE_METHOD, params: outcome(WAYPOINT_CALLS.recall.waypoint, {}), summary: "Recall a tagging", waypointFills: { input: "id", selection: "at" } },
 		});
 	});
 

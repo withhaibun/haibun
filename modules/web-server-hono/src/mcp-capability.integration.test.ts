@@ -13,7 +13,7 @@ import { actualityClock } from "@haibun/core/lib/actuality/root.js";
 import { heldAuthority } from "@haibun/core/lib/domains/session-authority.js";
 import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import AuthorityStepper from "@haibun/core/steps/authority-stepper.js";
-import FakeAuthorityStepper, { DOMAIN_FAKE_HOLDER, FakeInvoker, stubVerifier } from "@haibun/core/lib/test/fake-authority.js";
+import FakeAuthorityStepper, { DOMAIN_FAKE_HOLDER, FakeInvoker, SIGNING_AS_ITSELF, stubVerifier } from "@haibun/core/lib/test/fake-authority.js";
 import { readAction } from "@haibun/core/lib/domains/actions.js";
 import { Access, AccessQuery, LinkRelations, NOTE_LABEL, RESOURCE_LABEL, noteDomainDefinition, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
@@ -132,7 +132,7 @@ class ProtectedStepper extends AStepper {
 				const url = `http://localhost:${port}/mcp`;
 				await rpc(url, 1, "initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "capability-client", version: "1.0" } });
 				const signedBody = JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "ProtectedStepper-protectedAction", arguments: {} } });
-				const headers = await new FakeInvoker(holder).sign({ method: "POST", url, headers: MCP_HEADERS, body: signedBody }, "ProtectedStepper:invoke");
+				const headers = await new FakeInvoker(holder).sign({ method: "POST", url, headers: MCP_HEADERS, body: signedBody }, "ProtectedStepper:invoke", SIGNING_AS_ITSELF);
 				const sent = JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "ProtectedStepper-adminAction", arguments: {} } });
 				const response = await fetch(url, { method: "POST", headers, body: sent });
 				const text = await response.text();
@@ -314,7 +314,9 @@ verify protected mcp tool on port ${port} is denied
 					gwta: `mcp stream on port {port: ${DOMAIN_NUMBER}} signed by {holder: ${DOMAIN_FAKE_HOLDER}} for {action: ${TEST_DOMAIN.action}} is held open`,
 					action: async ({ port, holder, action }) => {
 						const url = `http://localhost:${port}/mcp`;
-						const response = await fetch(url, { headers: await new FakeInvoker(holder).sign({ method: "GET", url, headers: { accept: "text/event-stream" } }, action) });
+						const response = await fetch(url, {
+							headers: await new FakeInvoker(holder).sign({ method: "GET", url, headers: { accept: "text/event-stream" } }, action, SIGNING_AS_ITSELF),
+						});
 						if (response.status !== 200 || !response.body) return actionNotOK(`the stream responded ${response.status}`);
 						this.reader = response.body.getReader();
 						return OK;
@@ -461,7 +463,7 @@ async function callTool(port: string, toolName: string, signed?: TSigned): Promi
 
 async function rpc(url: string, id: number, method: string, params: Record<string, unknown>, signed?: TSigned): Promise<Record<string, unknown>> {
 	const body = JSON.stringify({ jsonrpc: "2.0", id, method, params });
-	const headers = signed ? await new FakeInvoker(signed.holder).sign({ method: "POST", url, headers: MCP_HEADERS, body }, signed.action) : MCP_HEADERS;
+	const headers = signed ? await new FakeInvoker(signed.holder).sign({ method: "POST", url, headers: MCP_HEADERS, body }, signed.action, SIGNING_AS_ITSELF) : MCP_HEADERS;
 	let response: Response;
 	try {
 		response = await fetch(url, { method: "POST", headers, body });

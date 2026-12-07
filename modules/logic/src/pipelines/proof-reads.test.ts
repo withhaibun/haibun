@@ -69,6 +69,24 @@ describe("a waypoint's proof", () => {
 		expect((await passWithDefaults(proofs(READ, 'waypoint Within with where variable left is "yes", variable left is "yes, still"'), STEPPERS)).ok).toBe(true);
 	});
 
+	it("reads an `on host` line where the statement it carries reads, and refuses one that carries a write, naming that statement", async () => {
+		const result = await passWithDefaults(
+			proofs(
+				READ,
+				'waypoint Remote with on host 51, variable left is "yes"',
+				'waypoint Nested with on host 51, all of variable left is "yes", variable left is "yes"',
+				'waypoint Remote write with on host 51, set left to "no"',
+			),
+			STEPPERS,
+		);
+		expect(impureOf(result.world).map(({ waypoint, line }) => [waypoint, line])).toEqual([["Remote write", 'set left to "no"']]);
+	});
+
+	it("refuses a list combinator that wraps a write, naming the write", async () => {
+		const result = await passWithDefaults(proofs(READ, 'waypoint Counted with counting set left to "no"'), STEPPERS);
+		expect(impureOf(result.world).map(({ waypoint, line }) => [waypoint, line])).toEqual([["Counted", 'set left to "no"']]);
+	});
+
 	it("passes where each line reads, so a run starts", async () => {
 		expect((await passWithDefaults(proofs(READ), STEPPERS)).ok).toBe(true);
 	});

@@ -11,7 +11,8 @@ import { EDGE_DIRECTION, type TQuadEdge } from "@haibun/core/lib/quad-types.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import { ASSUMING_PARAM, RPC_METHOD } from "../../domains/elements.js";
-import { assertionAddress, assumedSetOfTurn, assumingLink, memberOtherwise, otherOutcome, setOtherwise } from "./assume-otherwise.js";
+import { assumingOf } from "../ask/domains/conversation.js";
+import { assertionAddress, assumingLink, memberOtherwise, otherOutcome, setOtherwise } from "./assume-otherwise.js";
 
 const AT = "2026-12-07T00:00:00.000Z";
 const CORRECTION = { assertion: "a-1", outcome: EARL_OUTCOME.failed, accessLevel: Access.private };
@@ -65,29 +66,11 @@ describe("the set that states an assertion's other outcome", () => {
 	});
 });
 
-describe("the set a branch of a conversation runs under", () => {
-	const turns = [
-		{ askId: "q-1", bundle: [anIndividual("Email", "e-1")] },
-		{ askId: "q-2", inReplyTo: "q-1", bundle: [anIndividual("Tagging", "t-1"), anIndividual(SET.persistedAs, SET.id)] },
-		{ askId: "q-3", inReplyTo: "q-2", bundle: [aType(EARL_LABEL.assertionSet)] },
-		{ askId: "q-4", inReplyTo: "q-1", bundle: [] },
-		{ askId: null, inReplyTo: "q-3", bundle: [] },
-	];
-
-	it("is the set a turn's question names, or the nearest turn it replies to does, and none on a branch that names none", () => {
-		expect(assumedSetOfTurn(turns, "q-2")).toEqual(SET);
-		expect(assumedSetOfTurn(turns, "q-3"), "a turn that replies within the branch, and names the type alone").toEqual(SET);
-		expect(assumedSetOfTurn(turns, "q-4"), "a sibling branch").toBeUndefined();
-		expect(assumedSetOfTurn(turns, "q-1")).toBeUndefined();
-		expect(assumedSetOfTurn(turns, "q-9"), "a turn the conversation doesn't hold").toBeUndefined();
-	});
-
-	it("ends where the replies name a turn twice", () => {
-		const looped = [
-			{ askId: "q-1", inReplyTo: "q-2", bundle: [] },
-			{ askId: "q-2", inReplyTo: "q-1", bundle: [] },
-		];
-		expect(assumedSetOfTurn(looped, "q-1")).toBeUndefined();
+describe("the set a turn runs under", () => {
+	it("is the set the turn's records name, or else the set of the turn it replies to, and null where neither names one", () => {
+		expect(assumingOf([anIndividual("Tagging", "t-1"), anIndividual(SET.persistedAs, SET.id)], null)).toEqual(SET);
+		expect(assumingOf([aType(EARL_LABEL.assertionSet)], SET), "a turn that replies within the branch, and names the type alone").toEqual(SET);
+		expect(assumingOf([anIndividual("Email", "e-1")], null), "a branch that names none").toBeNull();
 	});
 });
 

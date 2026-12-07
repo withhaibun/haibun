@@ -4,6 +4,7 @@
  */
 import {
 	NOTHING_STATED,
+	assumingOf,
 	NOT_STARTED,
 	CONVERSATION_OPENING,
 	TURN_IN_FLIGHT,
@@ -16,6 +17,7 @@ import {
 } from "../domains/conversation.js";
 import type { TRefusedCall } from "@haibun/core/lib/step-stream-context.js";
 import { STATUS } from "@haibun/core/lib/domains/protocol.js";
+import type { TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
 import { TURN_STATUS } from "@haibun/core/lib/conversation/domains/turn-status.js";
 
 /** The conversation before a reader opens one, and after the reader closes it: the machine's initial state. */
@@ -103,11 +105,14 @@ export function transition(conversation: TConversationState, event: TConversatio
 		case "read": {
 			if (conversation.status === "closed" || conversation.session !== event.session) return conversation;
 			const held = new Map(conversation.turns.map((turn) => [turn.askId, turn]));
+			const assuming = new Map<string, TIndividualAddress | null>();
 			const turns = event.turns.map((turn) => {
 				// The response records the context lines its turn sent, so a turn whose response isn't written yet keeps the lines the page held.
 				const pageTurn = held.get(turn.askId);
 				const context = turn.context.length === 0 && pageTurn !== undefined ? pageTurn.context : turn.context;
-				return { ...turn, progress: "", context };
+				const reads = assumingOf(turn.bundle, assuming.get(turn.inReplyTo ?? "") ?? null);
+				assuming.set(turn.askId, reads);
+				return { ...turn, progress: "", context, assuming: reads };
 			});
 			const read = { ...conversation, status: "open" as const, turns };
 			// The store's copy of the page's turn is newer once the turn has ended. Until then the page's copy is newer.
@@ -120,11 +125,13 @@ export function transition(conversation: TConversationState, event: TConversatio
 		case "ask": {
 			if (askRefusal(conversation)) return conversation;
 			const { prompt, patterns, inReplyTo } = event;
+			const parent = conversation.turns.find((turn) => turn.askId === inReplyTo)?.assuming ?? null;
 			const next: TAskedTurn = {
 				askId: null,
 				prompt,
 				response: "",
 				bundle: patterns,
+				assuming: assumingOf(patterns, parent),
 				// Actuality's record of the turn supplies its time.
 				generatedAtTime: "",
 				...(inReplyTo ? { inReplyTo } : {}),

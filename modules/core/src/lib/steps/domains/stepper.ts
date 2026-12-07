@@ -226,6 +226,9 @@ type TStepperStepBase = TStepReads & {
 	 *  a line of the step holds that placeholder's value as a comparison by the operator. */
 	compares?: TStepComparison;
 	precludes?: string[];
+	/** A waypoint's proof judges this step by the statements it holds alone: it is a read where each of them is one. The step's own contract,
+	 *  action and dispatch are unchanged. */
+	purityOfStatement?: boolean;
 	unique?: boolean;
 	fallback?: boolean;
 	/** A step a key calls proving only that it holds itself: an invocation of the key's own root, without a delegation from the
@@ -313,6 +316,9 @@ type TStepperStepBase = TStepReads & {
 	 */
 	retainProducts?: boolean | ((products: Record<string, unknown>) => Record<string, unknown> | undefined);
 };
+
+/** The products of a combinator, which are the products of the statement it proves. */
+export const STATEMENT_PRODUCTS = { of: "statement" } as const;
 
 /**
  * The formal readings the logic engine holds, by the step that declares each, with the engine's functor for it. A step

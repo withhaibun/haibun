@@ -212,15 +212,19 @@ function attributedEarl(node: TNode, verb: TWriteVerb, writer: TWriter, call: TC
 const ASSERTION_ID = "id";
 
 /** Returns `node`, an EARL assertion a write states and attributes, unless it states a quorum test case and an id other than its
- *  attestation's, its subject, its test and its assertor (`attestationId`): such a write is refused with the cause
+ *  attestation's, its subject, its test, its assertor and its mode (`attestationId`): such a write is refused with the cause
  *  `mismatch`, so a writer doesn't take the id another principal's attestation of the record takes. */
 function attestedAssertion(node: TNode): TNode {
 	const [test] = referencedNames(node[EARL_ASSERTION_EDGE.test]);
 	if (test === undefined || !isQuorumTest(test.id)) return node;
 	const [subject] = referencedNames(node[EARL_ASSERTION_EDGE.subject]);
 	const [by] = referencedNames(node[EARL_ASSERTION_EDGE.assertedBy]);
+	const { mode } = node;
 	const stated = String(node[ASSERTION_ID]);
-	const expected = subject === undefined || by === undefined ? `the subject, the test and the assertor of ${test.id}` : attestationId(subject.id, test.id, by.id);
+	const expected =
+		subject === undefined || by === undefined || typeof mode !== "string"
+			? `the subject, the test, the assertor and the mode of ${test.id}`
+			: attestationId(subject.id, test.id, by.id, mode);
 	if (stated === expected) return node;
 	throw new CausedRefusal(
 		{ cause: REFUSAL_CAUSE.mismatch, field: ASSERTION_ID, expected, stated },

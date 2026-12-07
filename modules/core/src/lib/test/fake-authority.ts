@@ -21,6 +21,7 @@ import { getAuthority, heldAuthority } from "../domains/session-authority.js";
 import { capabilityAllows } from "../domains/actions.js";
 import {
 	undelegatedRefusal,
+	STORED_REQUEST,
 	type IAuthorityInvoker,
 	type IAuthorityVerifier,
 	type TActingFor,
@@ -28,6 +29,8 @@ import {
 	type TAuthorityEvidence,
 	type TDelegations,
 	type TOutgoingRequest,
+	type TSigningFor,
+	type TRequestSigner,
 	type TRestsOn,
 	type TVerdict,
 } from "../domains/authority-types.js";
@@ -64,10 +67,16 @@ const FAKE_GRANT_LABEL = "FakeGrant";
  *  states a person as its holder, so its chain is a software agent's. */
 const restingOn = (capability: string): TRestsOn => ({ capabilities: [capability], delegation: { label: FAKE_GRANT_LABEL, id: capability }, holder: HOLDER_KIND.agent });
 
+/** Signing for actuality itself, with the key the invoker selects, as a call that names neither a delegator nor a key signs. */
+export const SIGNING_AS_ITSELF: TSigningFor = { delegator: undefined, signer: undefined };
+
 export class FakeInvoker implements IAuthorityInvoker {
 	constructor(private readonly holder: string) {}
 
-	sign = (request: TOutgoingRequest, action: string, delegator?: string): Promise<Record<string, string>> => {
+	/** Signs as a client's signer signs, for the delegator it names, with the stand-in's one key. */
+	signer: TRequestSigner = (request, action, delegator) => this.sign(request, action, { delegator, signer: undefined });
+
+	sign = (request: TOutgoingRequest, action: string, { delegator }: TSigningFor): Promise<Record<string, string>> => {
 		if (delegator !== undefined) throw new RefusedCall(undelegatedRefusal(delegator, action, new URL(request.url).origin, this.holder));
 		return Promise.resolve({
 			...request.headers,
@@ -83,11 +92,12 @@ class FakeVerifier implements IAuthorityVerifier {
 
 	verify(evidence: TAuthorityEvidence): Promise<TVerdict> {
 		if (evidence.kind === "document") return Promise.resolve(this.verifyDocument(evidence.document, evidence.presenter));
-		const headers = Object.fromEntries(Object.entries(evidence.headers).map(([name, value]) => [name.toLowerCase(), value]));
+		const request = evidence.kind === STORED_REQUEST ? evidence.request : evidence;
+		const headers = Object.fromEntries(Object.entries(request.headers).map(([name, value]) => [name.toLowerCase(), value]));
 		const holder = headers[HOLDER_HEADER];
 		const action = headers[INVOCATION_HEADER]?.match(/action="([^"]+)"/)?.[1];
 		if (!holder || !action) return Promise.resolve({ ok: false, error: "the request doesn't present both a holder and an action" });
-		if (headers.digest !== (evidence.body === undefined ? undefined : digestOf(evidence.body)))
+		if (headers.digest !== (request.body === undefined ? undefined : digestOf(request.body)))
 			return Promise.resolve({ ok: false, error: "the presented digest is not of this request's body" });
 		const granted = this.grants.get(holder);
 		if (granted === undefined || !capabilityAllows(granted, action)) return Promise.resolve({ ok: false, error: `${holder} doesn't hold a grant for ${action}` });
