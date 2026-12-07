@@ -11,6 +11,10 @@ import { LogicStepper } from "../lib/test/logic-stepper.js";
 import { AStepper, declareSteps } from "../lib/steps/domains/stepper.js";
 import { actionOK } from "../lib/domains/util.js";
 import { findFeatureStepsFromStatement } from "../lib/actuality/pipelines/resolver.js";
+import { StepValidationSchema, VALIDATE_STEP_METHOD } from "../lib/steps/domains/step-discovery.js";
+import Haibun from "./haibun-stepper.js";
+import { callStatedStepFrom } from "../lib/steps/pipelines/call-step.js";
+import { STANDING_QUERY_LABEL } from "../lib/records/domains/invalidation.js";
 import { proveStatements, stepperContext } from "../lib/actuality/pipelines/step-dispatch.js";
 import WayfareStepper from "./wayfare-stepper.js";
 import { SAVED_DECLARATION_LABEL } from "../lib/domains/saved-declaration.js";
@@ -45,6 +49,8 @@ const READS_PUBLIC = readAction(Access.public);
 
 /** Holds whether a line resolved after the save applied the saved waypoint, and whether its proof passed. */
 const seen = { applied: false, ran: false };
+/** What entering a line in the step form came to: its validation, the result of the call the form makes, and the standing queries held after it. */
+const entered: { valid?: boolean; error?: string; ok?: boolean; queries: string[] } = { queries: [] };
 
 /** Resolves the saved waypoint's outcome as a line and proves it, as a statement resolved after the save is. */
 class SavedWaypointProbe extends AStepper {
@@ -62,6 +68,25 @@ class SavedWaypointProbe extends AStepper {
 				return actionOK();
 			},
 		},
+		enterInStepForm: {
+			description: TEST_STEP,
+			gwta: `enter {line: ${DOMAIN_TEXT}} in the step form`,
+			action: async ({ line }) => {
+				const world = this.getWorld();
+				const from = { getWorld: () => world, steppers: world.runtime.steppers as AStepper[] };
+				// The form reads which step the line states, and calls that method with the values it is given.
+				const { result: asked } = await callStatedStepFrom(from, VALIDATE_STEP_METHOD, { text: String(line) });
+				const validation = StepValidationSchema.parse(asked.ok ? asked.products : undefined);
+				if (!validation.valid) {
+					Object.assign(entered, { valid: false, error: validation.error });
+					return actionOK();
+				}
+				const { result } = await callStatedStepFrom(from, validation.method, validation.values);
+				const queries = await readUpTo(world.shared.getStore(), { accessLevel: AccessQuery.all, label: STANDING_QUERY_LABEL }, MAX_PAGE_ROWS);
+				Object.assign(entered, { valid: true, ok: result.ok, queries: queries.map((query) => String(query.name)) });
+				return actionOK();
+			},
+		},
 		proveLater: {
 			description: TEST_STEP,
 			gwta: `prove later {line: ${DOMAIN_TEXT}}`,
@@ -74,6 +99,8 @@ class SavedWaypointProbe extends AStepper {
 	});
 }
 const STEPPERS = [WayfareStepper, VariablesStepper, AuthorityStepper, SavedWaypointProbe, LogicStepper];
+/** The steppers of a form: the Haibun stepper states which step a line resolves to, as the step form reads it, and links declared sources. */
+const FORM_STEPPERS = [Haibun, ...STEPPERS];
 
 /** The saved declarations a world's store holds. */
 const savedIn = (world: TWorld) => readUpTo(world.shared.getStore(), { accessLevel: AccessQuery.all, label: SAVED_DECLARATION_LABEL }, MAX_PAGE_ROWS);
@@ -105,6 +132,24 @@ describe("a declaration a step saves", () => {
 			STEPPERS,
 		);
 		expect(result.ok, JSON.stringify(result.failure)).toBe(true);
+	});
+
+	it("is applied by its outcome entered in the step form, which ensures the waypoint and registers its proof as a standing query", async () => {
+		Object.assign(entered, { valid: undefined, ok: undefined, queries: [] });
+		const lines = [KNOCK_LINE, `waypoint ${OUTCOME} with variable knocks is "2"`];
+		const result = await passWithDefaults(`${saving(lines)}\nenter "${OUTCOME}" in the step form\n`, FORM_STEPPERS);
+		expect(result.ok, JSON.stringify(result.failure)).toBe(true);
+		expect(entered).toMatchObject({ valid: true, ok: true });
+		expect(entered.queries, "the standing query of the saved waypoint").toEqual([OUTCOME]);
+	});
+
+	it("refuses an outcome no waypoint states, as a line that doesn't resolve", async () => {
+		Object.assign(entered, { valid: undefined, ok: undefined, queries: [] });
+		const result = await passWithDefaults(`${SAVE}\nenter "Knock three times" in the step form\n`, FORM_STEPPERS);
+		expect(result.ok, JSON.stringify(result.failure)).toBe(true);
+		expect(entered.valid).toBe(false);
+		expect(entered.error).toContain("Knock three times");
+		expect(entered.queries).toEqual([]);
 	});
 
 	it("requires the action every saved waypoint requires, and each of its lines requires its own", async () => {

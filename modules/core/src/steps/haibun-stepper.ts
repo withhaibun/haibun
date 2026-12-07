@@ -49,6 +49,7 @@ import { requestSigner } from "../lib/domains/session-authority.js";
 import { STEP_DEFINITIONS_LIST, STEP_SUMMARIES_LIST, stepDefinitions, stepSummaries } from "../lib/steps/pipelines/discover-steps.js";
 import { runRegistry } from "../lib/steps/pipelines/step-registry.js";
 import { stepMethodName } from "../lib/steps/domains/step-method.js";
+import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "../lib/steps/domains/waypoint-call.js";
 import { UNITS_GIVEN } from "../lib/steps/domains/contract.js";
 import {
 	DOMAIN_STEP_DEFINITIONS,
@@ -424,6 +425,8 @@ class Haibun extends AStepper implements IHasCycles {
 					return actionOKWithProducts({ valid: false, error: validation.error, completions, ...remedy });
 				}
 				const { stepperName, actionName, stepValuesMap, step } = validation.action;
+				// A line that states a waypoint's outcome is ensured by that outcome, since a call of `apply` by name doesn't hold the line that picks its rule.
+				if (step.rule !== undefined) return actionOKWithProducts({ valid: true, method: WAYPOINT_ENSURE_METHOD, values: { [WAYPOINT_OUTCOME_PARAM]: text }, readings: {} });
 				const stated = stepValuesMap === undefined ? [] : Object.entries(stepValuesMap);
 				const values = Object.fromEntries(stated.map(([name, value]) => [name, value.term]));
 				const readings = Object.fromEntries(

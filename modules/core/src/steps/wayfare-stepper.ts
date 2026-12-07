@@ -281,7 +281,8 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 				"Proves a waypoint's outcome: where its proof doesn't hold, its wayfare runs and its proof is proved again, P ∨ (¬P ∧ [A]P). The record of the waypoint states each part of the proof.",
 			gwta: `ensure {${WAYPOINT_OUTCOME_PARAM}:${DOMAIN_STATEMENT}}`,
 			unique: true,
-			contract: { changes: [] },
+			// An ensure of a waypoint whose proof reads registers the proof as the waypoint's standing query within its own call.
+			contract: { changes: [recordChange(STANDING_QUERY_LABEL)] },
 			reading: READING.ensure,
 		},
 		apply: {
@@ -351,12 +352,21 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 	 *  the call of the line, whose `apply` contract states the standing query's change. A store whose domains don't declare standing
 	 *  queries doesn't hold them. */
 	private async registerApplied(featureStep: TFeatureStep): Promise<void> {
-		const { rule } = featureStep.action.step;
 		const world = this.getWorld();
-		if (rule === undefined || !holdsStandingQueries(world)) return;
-		const query = waypointQuery(world, this.steppers, rule);
-		if ("refused" in query) return;
-		await registerWaypointQuery(world.shared.getStore(), rule.outcome, query.statement, new Date(recordTime(world)));
+		if (!holdsStandingQueries(world)) return;
+		for (const rule of this.appliedRules(featureStep)) {
+			const query = waypointQuery(world, this.steppers, rule);
+			if ("refused" in query) continue;
+			await registerWaypointQuery(world.shared.getStore(), rule.outcome, query.statement, new Date(recordTime(world)));
+		}
+	}
+
+	/** The rules of the waypoints a line applies: the rule an `apply` line holds, or the rule of each waypoint an `ensure` line states as its outcome. */
+	private appliedRules(featureStep: TFeatureStep): TWaypointRule[] {
+		const { reading, rule } = featureStep.action.step;
+		if (reading === READING.apply) return rule === undefined ? [] : [rule];
+		if (reading !== READING.ensure) return [];
+		return parsedStatement(featureStep, WAYPOINT_OUTCOME_PARAM).flatMap(({ action }) => (action.step.rule === undefined ? [] : [action.step.rule]));
 	}
 
 	/** Returns the chain lint's findings over `features` and the waypoint rules of every scope. */
