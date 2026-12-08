@@ -72,7 +72,7 @@ export type TRuntime = {
 	backgrounds?: TFeature[];
 	scenario?: string;
 	feature?: string;
-	/** The path of the feature file in progress, which a statement resolved while a feature runs reads. */
+	/** The path of the feature file in progress, in the base it is read from, which a statement resolved while a feature runs reads. */
 	currentFeaturePath?: string;
 	/** The trace of the feature in progress, in which its store records what it reads and writes, and its steps' dispatch what it runs. */
 	featureEffects?: TFeatureEffects;

@@ -251,6 +251,28 @@ describe("the actuality the Executor moves", () => {
 	});
 });
 
+describe("the feature path a running step reads", () => {
+	class PathStepper extends AStepper {
+		description = "Notes the path of the feature in progress.";
+		seen: (string | undefined)[] = [];
+		steps = declareSteps({
+			noted: {
+				description: TEST_STEP,
+				exact: "path noted",
+				action: () => {
+					this.seen.push(this.getWorld().runtime.currentFeaturePath);
+					return Promise.resolve(actionOK());
+				},
+			},
+		});
+	}
+
+	it("is the feature's file, in the base the feature is read from", async () => {
+		const result = await passWithDefaults([{ path: "/features/placed.feature", base: "/some/base", content: "path noted" }], [PathStepper]);
+		expect(result.steppers?.find((s): s is PathStepper => s instanceof PathStepper)?.seen).toEqual(["/some/base/features/placed.feature"]);
+	});
+});
+
 describe("a pending scenario", () => {
 	class CountingStepper extends AStepper {
 		description = "Passes.";

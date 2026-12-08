@@ -224,7 +224,7 @@ export class FeatureExecutor {
 		world.runtime.stepResults = [];
 		world.runtime.steps = { count: 0 };
 		world.runtime.seqPaths = new Map<string, number>();
-		world.runtime.currentFeaturePath = feature.path;
+		world.runtime.currentFeaturePath = feature.base + feature.path;
 		const { effects } = this;
 		await moveActuality(world, featureEvent(featureNum, { path: feature.path, name: featureNameOf(feature) }, { stage: "start" }, world.clock.now()));
 
