@@ -134,7 +134,7 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 	let loop: TLoopWatch | undefined;
 
 	try {
-		if (direct !== undefined && specl.clears !== undefined) clear(specl.clears, ports.fs);
+		if (direct !== undefined && specl.clears !== undefined) clear(specl.clears, ports.fs, parsed.dryRun);
 		const pr = new PhaseRunner();
 		// A direct run reads its bases and filter from its config, and a filter the command line states replaces the config's.
 		const start = await pr.tryPhase("processBaseEnvToOptionsAndErrors", () => runStartOf(command, shell, ports));
@@ -263,14 +263,14 @@ async function supervisedSuite(named: string, suite: TSuiteRead, args: readonly 
 	}
 }
 
-/** Removes each path a config's direct run clears, by its path from the config's directory, where a direct run starts. Throws for a
- *  path outside that directory. */
-function clear(clears: readonly string[], fs: TConfigFiles): void {
+/** Removes each path a config's direct run clears, by its path from the config's directory, where a direct run starts. A rehearsal checks
+ *  each path and removes none. Throws for a path outside that directory. */
+function clear(clears: readonly string[], fs: TConfigFiles, rehearsal: boolean): void {
 	const dir = process.cwd();
 	for (const cleared of clears) {
 		const at = path.resolve(dir, cleared);
 		if (path.isAbsolute(cleared) || path.relative(dir, at).startsWith("..")) throw new Error(`the config clears ${cleared}, outside its directory. Name a path in ${dir}.`);
-		fs.rmSync(at, { recursive: true, force: true });
+		if (!rehearsal) fs.rmSync(at, { recursive: true, force: true });
 	}
 }
 

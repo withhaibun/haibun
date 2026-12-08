@@ -362,12 +362,19 @@ describe("a direct run of a config", () => {
 		}
 	};
 
-	it("runs from the config's directory with the config's filter, after it removes what the config clears", async () => {
+	it("runs from the config's directory with the config's filter, and a rehearsal leaves what the config clears", async () => {
 		const dir = aConfig({ filter: ["b-"], clears: ["capture/profile"] });
 		const { printed } = await ran([dir, OPTION_DRY_RUN], 0, dir);
 		expect(printed).toContain("b-two.feature");
 		expect(printed).not.toContain("a-one.feature");
-		expect(existsSync(join(dir, "capture", "profile"))).toBe(false);
+		expect(existsSync(join(dir, "capture", "profile"))).toBe(true);
+	});
+
+	it("leaves what the config clears for a rehearsal given --once and for --list", async () => {
+		const dir = aConfig({ clears: ["capture/profile"] });
+		await ran([dir, OPTION_DRY_RUN, command.OPTION_ONCE], 0, dir);
+		await ran([dir, OPTION_LIST], 0, dir);
+		expect(existsSync(join(dir, "capture", "profile"))).toBe(true);
 	});
 
 	it("runs the filter a command gives in place of the config's, and names a config by its file", async () => {
