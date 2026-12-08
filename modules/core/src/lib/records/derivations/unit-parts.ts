@@ -103,7 +103,7 @@ function asGenerated(node: Readonly<Record<string, unknown>>, label: string, ste
 export const keyFieldsOf = (key: TRecordKey): readonly string[] => ("inverseFunctional" in key ? [key.inverseFunctional] : key.address);
 
 /** Returns the keys a refusal names: each key's fields, the keys apart. */
-const keysNamed = (keys: readonly TRecordKey[]): string => keys.map((key) => keyFieldsOf(key).join(" and ")).join(", or ");
+export const keysNamed = (keys: readonly TRecordKey[]): string => keys.map((key) => keyFieldsOf(key).join(" and ")).join(", or ");
 
 /** Returns a value of a key's field as its content address reads it: a reference as the typed CURIE it states, which names the
  *  record's type and its id, a list of one value as that value, as a read states an edge's one target in a list, and a list of
