@@ -32,6 +32,7 @@ export const NAMESPACE = {
 	earl: "http://www.w3.org/ns/earl#",
 	ptr: "http://www.w3.org/2009/pointers#",
 	otel: "https://opentelemetry.io/schemas/",
+	sh: "http://www.w3.org/ns/shacl#",
 	/** The XHTML vocabulary, whose terms name the link relations IANA registers, `next` among them. */
 	xhv: "http://www.w3.org/1999/xhtml/vocab#",
 	/** LitePub's extensions of ActivityStreams, which Pleroma and Misskey state: an emoji reaction among them. */
@@ -67,7 +68,31 @@ export const OWL = /* @__PURE__ */ termsIn("owl", [
 	"annotatedProperty",
 	"annotatedTarget",
 ]);
-export const XSD = /* @__PURE__ */ termsIn("xsd", ["string", "dateTime", "date", "integer", "decimal", "boolean"]);
+/** The SHACL terms a type's generated shape states. */
+export const SH = /* @__PURE__ */ termsIn("sh", [
+	"NodeShape",
+	"PropertyShape",
+	"targetClass",
+	"closed",
+	"ignoredProperties",
+	"property",
+	"path",
+	"datatype",
+	"nodeKind",
+	"IRI",
+	"Literal",
+	"IRIOrLiteral",
+	"minCount",
+	"maxCount",
+	"in",
+	"pattern",
+	"minLength",
+	"maxLength",
+	"minInclusive",
+	"maxInclusive",
+	"description",
+]);
+export const XSD = /* @__PURE__ */ termsIn("xsd", ["string", "dateTime", "date", "integer", "decimal", "double", "boolean"]);
 export const LOG = /* @__PURE__ */ termsIn("log", ["includes", "notIncludes", "implies", "equalTo"]);
 export const MATH = /* @__PURE__ */ termsIn("math", ["greaterThan", "lessThan", "notLessThan", "notGreaterThan", "sum", "difference"]);
 /** The link relations a statement's value term names: `next`, the member after a value in its series. */

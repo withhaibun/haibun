@@ -44,7 +44,7 @@ import { unwrap, unwrapToShape, zodTypeLabel } from "./zod-unwrap.js";
 import { ellipsize } from "./util.js";
 import { itemAt } from "./item-at.js";
 import { DEFAULT_SORT_ORDER, relOf, SORT_ORDER } from "./type-fields.js";
-import { QuerySurfaceSchema, REACHED_BY, type TQuerySurface, type TReachedBy } from "./query-surface.js";
+import { isVocabularyEdge, QuerySurfaceSchema, REACHED_BY, type TQuerySurface, type TReachedBy } from "./query-surface.js";
 import { assertIndexView, assertTallies } from "./concern-tallies.js";
 import {
 	assertBoundPrefixes,
@@ -53,6 +53,7 @@ import {
 	assertTagUnclaimed,
 	fieldTermOf,
 	STANDARD_NAMESPACES,
+	datatypeOfField,
 	type THypermediaContext,
 } from "./context-terms.js";
 import {
@@ -830,6 +831,7 @@ export function getJsonLdContext(domains: Record<string, TRegisteredDomain>, hai
 			context[prefix] ??= iri;
 		}
 		const scoped: Record<string, unknown> = {};
+		const fieldSchemas = jsonSchemaFor(`type ${topology.persistedAs}`, domain.schema, "output").properties as Record<string, unknown> | undefined;
 		const put = (key: string, node: Record<string, unknown>): void => {
 			scoped[key] = node;
 			offerTopTerm(key, node);
@@ -847,6 +849,9 @@ export function getJsonLdContext(domains: Record<string, TRegisteredDomain>, hai
 				node["@context"] = { "@vocab": vocab };
 			} else if (linkRel === "item") {
 				node["@type"] = "@id";
+			} else {
+				const datatype = datatypeOfField(fieldSchemas?.[prop]);
+				if (datatype !== undefined) node["@type"] = datatype;
 			}
 			put(prop, node);
 			declareField(uri, linkRel, rel, undefined);
@@ -878,5 +883,8 @@ export function getJsonLdContext(domains: Record<string, TRegisteredDomain>, hai
 	for (const [key, { node, consistent }] of topTerm) {
 		if (consistent) context[key] = node;
 	}
+	// A record states a vocabulary edge, such as its provenance, whether or not its type declares the edge, so each such rel is a term where
+	// no type's scope or top-level term defines the key. A processor then expands the edge the record states instead of dropping it.
+	for (const [rel, iri] of Object.entries(REL_CONTEXT)) if (isVocabularyEdge(rel) && !topTerm.has(rel)) context[rel] ??= { "@id": iri, "@type": "@id" };
 	return { "@context": context, "@graph": [...classNodes, ...propNodes.values()] };
 }

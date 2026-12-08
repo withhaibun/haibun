@@ -154,6 +154,8 @@ export type TRecordTerms = {
 	/** A type's records and their facts as quads, each record stated a member of its class. */
 	statements: (label: string, facts: readonly TFact[]) => Quad[];
 	classIri: (label: string) => NamedNode;
+	/** The key of the field or edge whose IRI is `predicate` in the type of the record `individual` names, or undefined where the type doesn't declare one. */
+	keyOf: (individual: Term, predicate: Term) => string | undefined;
 	/** The store's pattern of an individual and a field's IRI, as a read built-in names them. */
 	patternOf: (subject: Term, predicate: Term) => Required<Pick<TFact, "subject" | "predicate" | "namedGraph">>;
 	/** A fact's object as a term. */
@@ -248,6 +250,10 @@ export function recordTerms(catalog: TConcernCatalog, context: Record<string, un
 		if (address === undefined) throw new Error(`${individual.value} isn't the IRI of a record of a persisted type. Name a record as recordIri names it.`);
 		return address;
 	};
+	const keyIn = (label: string, predicate: Term): string | undefined => {
+		const { fields, edges } = typeOf(label);
+		return [...fields, ...edges].find(([, held]) => held.iri.equals(predicate))?.[0];
+	};
 	return {
 		classIri: (label) => typeOf(label).classIri,
 		statements: (label, facts) => {
@@ -255,12 +261,12 @@ export function recordTerms(catalog: TConcernCatalog, context: Record<string, un
 			const typed = [...new Set(facts.map(({ subject }) => subject))].map((id) => DataFactory.quad(individualOf(label, id), namedNode(RDF.type), classIri));
 			return [...typed, ...facts.map((fact) => DataFactory.quad(individualOf(label, fact.subject), fieldOf({ ...fact, namedGraph: label }).iri, objectOf(fact)))];
 		},
+		keyOf: (individual, predicate) => keyIn(addressOf(individual).persistedAs, predicate),
 		patternOf: (subject, predicate) => {
 			const { persistedAs: label, id } = addressOf(subject);
-			const { fields, edges } = typeOf(label);
-			const field = [...fields, ...edges].find(([, held]) => held.iri.equals(predicate));
-			if (field === undefined) throw new Error(`${label} doesn't declare a field whose IRI is ${predicate.value}. Read a field the type declares.`);
-			return { subject: id, predicate: field[0], namedGraph: label };
+			const key = keyIn(label, predicate);
+			if (key === undefined) throw new Error(`${label} doesn't declare a field whose IRI is ${predicate.value}. Read a field the type declares.`);
+			return { subject: id, predicate: key, namedGraph: label };
 		},
 		objectOf,
 		vocabularyOf: (predicate) => vocabularies.get(predicate.value),

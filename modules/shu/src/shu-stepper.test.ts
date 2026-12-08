@@ -2,6 +2,7 @@ import { currentVersion } from "@haibun/core/lib/adapters/current-version.js";
 import { PAGE_ACTUALITY, SERVED_SETTINGS, servedWith } from "./test/setup.js";
 import { CONTEXT_DOCUMENT, HYDRATION_ID, SHU_TAG } from "./domains/elements.js";
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import * as z from "zod";
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import { WEBSERVER } from "@haibun/web-server-hono/domains/web-server.js";
@@ -122,6 +123,7 @@ describe("the app a deployment serves", () => {
 			...world.domains,
 			declared: {
 				topology: { persistedAs: "Declared", type: "exv:Declared", id: "id", namespaces: { exv: "https://vocab.example/ns#" }, properties: { id: LinkRelations.IDENTIFIER.rel } },
+				schema: z.object({ id: z.string() }),
 			},
 		} as unknown as TWorld["domains"];
 		const changed = await request(tag);

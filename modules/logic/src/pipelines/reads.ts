@@ -28,7 +28,7 @@ import type { TField } from "@haibun/core/lib/steps/domains/contract.js";
 type TReader = { facts: (pattern: TQuadPattern) => Promise<TFact[]>; records: (label: string) => Promise<TTypeRead>; products: (feature: string) => Promise<THeldFact[]> };
 
 /** A record a read returns as the facts of its fields, each value of a list its own fact, about the id its record IRI states. */
-function factsOfRecord(namedGraph: string, record: Record<string, unknown>): TFact[] {
+export function factsOfRecord(namedGraph: string, record: Record<string, unknown>): TFact[] {
 	const named = recordOfIri(record["@id"]);
 	if (named === undefined) throw new Error(`a ${namedGraph} record a read returned doesn't state its record IRI as its @id. Read records through a store that names them.`);
 	return Object.entries(record).flatMap(([predicate, value]) =>

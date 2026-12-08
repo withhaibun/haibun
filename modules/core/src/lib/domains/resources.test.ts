@@ -1,5 +1,6 @@
 import { referenceTo } from "../records/domains/unit.js";
 import { describe, it, expect } from "vitest";
+import * as z from "zod";
 import { NAMED_INFORMATION_SHA256 } from "./content-address.js";
 import { errorDetail } from "./util.js";
 import {
@@ -242,7 +243,7 @@ describe("getJsonLdContext prefix declarations", () => {
 		const domains = {
 			c: {
 				topology: { persistedAs: "C", type: "exv:C", id: "id", namespaces: { exv: "https://vocab.example/ns#" }, properties: { id: LinkRelations.IDENTIFIER.rel } },
-				schema: { parse: (v: unknown) => v },
+				schema: z.object({}),
 			},
 		} as unknown as Parameters<typeof getJsonLdContext>[0];
 		const withConsumer = (getJsonLdContext(domains, HAIBUN_NS) as { "@context": Record<string, unknown> })["@context"];
@@ -259,7 +260,7 @@ describe("getJsonLdContext prefix declarations", () => {
 					properties: { id: LinkRelations.IDENTIFIER.rel, trackingIndex: { rel: LinkRelations.CONTEXT.rel, iri: "exv:trackingIndex" } },
 					edges: { shipmentStatus: { range: "StatusList", rel: LinkRelations.CONTEXT.rel, iri: "exv:shipmentStatus" } },
 				},
-				schema: { parse: (v: unknown) => v },
+				schema: z.object({}),
 			},
 		} as unknown as Parameters<typeof getJsonLdContext>[0];
 		expect(getJsonLdContext(domains, HAIBUN_NS)["@context"].Shipment).toMatchObject({
@@ -269,10 +270,7 @@ describe("getJsonLdContext prefix declarations", () => {
 
 	it("merges a persisted domain's own namespace prefixes into the served context", () => {
 		const domains = {
-			x: {
-				topology: { persistedAs: "X", type: "ex:X", id: "id", properties: { id: LinkRelations.IDENTIFIER.rel }, namespaces: { ex: `${HAIBUN_NS}ex#` } },
-				schema: { parse: (v: unknown) => v },
-			},
+			x: { topology: { persistedAs: "X", type: "ex:X", id: "id", properties: { id: LinkRelations.IDENTIFIER.rel }, namespaces: { ex: `${HAIBUN_NS}ex#` } }, schema: z.object({}) },
 		} as unknown as Parameters<typeof getJsonLdContext>[0];
 		const ctx = (getJsonLdContext(domains, HAIBUN_NS) as { "@context": Record<string, unknown> })["@context"];
 		expect(ctx.ex).toBe(`${HAIBUN_NS}ex#`);
@@ -290,7 +288,7 @@ describe("getJsonLdContext prefix declarations", () => {
 describe("getJsonLdContext top-level term fallback", () => {
 	const persistedDomain = (persistedAs: string, type: string, properties: Record<string, string | { rel: string; iri: string }>) => ({
 		topology: { persistedAs, type, id: "id", concerns: { persisted: true }, properties: { id: LinkRelations.IDENTIFIER.rel, ...properties } },
-		schema: { parse: (v: unknown) => v },
+		schema: z.object({}),
 	});
 
 	it("emits a top-level term when every domain maps it to the same @id", () => {
@@ -314,10 +312,10 @@ describe("getJsonLdContext top-level term fallback", () => {
 
 	it("names an application type's own field in the vocabulary the type defines its terms in, and refuses one its namespaces don't bind", () => {
 		const topology = { persistedAs: "Email", type: "app:Email", id: "id", vocabulary: "app", properties: { id: LinkRelations.IDENTIFIER.rel, folder: LinkRelations.CONTEXT.rel } };
-		const bound = { a: { topology: { ...topology, namespaces: { app: "urn:app#" } }, schema: { parse: (v: unknown) => v } } } as unknown as Parameters<typeof getJsonLdContext>[0];
+		const bound = { a: { topology: { ...topology, namespaces: { app: "urn:app#" } }, schema: z.object({}) } } as unknown as Parameters<typeof getJsonLdContext>[0];
 		const out = getJsonLdContext(bound, HAIBUN_NS) as { "@context": Record<string, { "@context"?: Record<string, Record<string, unknown>> }> };
 		expect(out["@context"].Email?.["@context"]?.folder).toEqual({ "@id": "app:Email.folder" });
-		const unbound = { a: { topology, schema: { parse: (v: unknown) => v } } } as unknown as Parameters<typeof getJsonLdContext>[0];
+		const unbound = { a: { topology, schema: z.object({}) } } as unknown as Parameters<typeof getJsonLdContext>[0];
 		expect(() => getJsonLdContext(unbound, HAIBUN_NS)).toThrow(/defines its terms in the vocabulary "app", which its namespaces don't bind/);
 	});
 
@@ -337,7 +335,7 @@ describe("getJsonLdContext top-level term fallback", () => {
 describe("getJsonLdContext ontology @graph: each type's own class, with its declared @type IRI as a superclass", () => {
 	const domainsOf = (...topologies: Record<string, unknown>[]) =>
 		Object.fromEntries(
-			topologies.map((topology, at) => [`t${at}`, { topology: { id: "id", properties: { id: LinkRelations.IDENTIFIER.rel }, ...topology }, schema: { parse: (v: unknown) => v } }]),
+			topologies.map((topology, at) => [`t${at}`, { topology: { id: "id", properties: { id: LinkRelations.IDENTIFIER.rel }, ...topology }, schema: z.object({}) }]),
 		) as unknown as Parameters<typeof getJsonLdContext>[0];
 	type TOut = { "@context": Record<string, Record<string, unknown>>; "@graph": Array<Record<string, unknown>> };
 
@@ -430,7 +428,7 @@ describe("getJsonLdContext ontology @graph: rdfs:subPropertyOf as an RDF stateme
 					properties: { id: LinkRelations.IDENTIFIER.rel },
 					edges: { performedBy: { rel: LinkRelations.PERFORMED_BY.rel, range: "Principal" } },
 				},
-				schema: { parse: (v: unknown) => v },
+				schema: z.object({}),
 			},
 		} as unknown as Parameters<typeof getJsonLdContext>[0];
 		const out = getJsonLdContext(domains, HAIBUN_NS) as {
@@ -454,7 +452,7 @@ describe("getJsonLdContext ontology @graph: rdfs:subPropertyOf as an RDF stateme
 					properties: { id: LinkRelations.IDENTIFIER.rel },
 					edges: { issuer: { rel: LinkRelations.FROM_ACTOR.rel, iri: "ex:issuer", range: "Principal", rolePriority: 80 } },
 				},
-				schema: { parse: (v: unknown) => v },
+				schema: z.object({}),
 			},
 		} as unknown as Parameters<typeof getJsonLdContext>[0];
 		const out = getJsonLdContext(domains, HAIBUN_NS) as { "@context": Record<string, { "@context"?: Record<string, Record<string, unknown>> }> };
@@ -465,7 +463,7 @@ describe("getJsonLdContext ontology @graph: rdfs:subPropertyOf as an RDF stateme
 
 	it("omits rdfs:subPropertyOf from a property node whose rel doesn't declare a parent", () => {
 		const domains = {
-			a: { topology: { persistedAs: "A", id: "id", properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel } }, schema: { parse: (v: unknown) => v } },
+			a: { topology: { persistedAs: "A", id: "id", properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel } }, schema: z.object({}) },
 		} as unknown as Parameters<typeof getJsonLdContext>[0];
 		const out = getJsonLdContext(domains, HAIBUN_NS) as { "@graph": Array<Record<string, unknown>> };
 		expect(out["@graph"].find((n) => n["@id"] === REL_CONTEXT[LinkRelations.NAME.rel])).not.toHaveProperty(RDFS_SUB_PROPERTY_OF);
