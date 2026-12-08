@@ -13,8 +13,8 @@ describe("a type's declaration as the type pane lists it", () => {
 	const [emailConcern, personConcern] = [itemAt(Object.values(persisted), 0), itemAt(Object.values(persisted), 1)];
 	const email = typeDeclarationOf(emailConcern);
 
-	it("states the description, the id field and the levels of the records", () => {
-		expect([email.description, email.idField, email.accessLevels]).toEqual(["Email", "id", ["public", "private"]]);
+	it("states the id field and the levels of the records", () => {
+		expect([email.idField, email.accessLevels]).toEqual(["id", ["public", "private"]]);
 	});
 
 	it("lists the properties apart from the edges, and each edge with the types it points at", () => {

@@ -1,5 +1,5 @@
 /**
- * shu-class-browser: the type pane, the view a #Type reference's column embeds. It opens on the type's declaration (its description,
+ * shu-class-browser: the type pane, the view a #Type reference's column embeds. It opens on the type's declaration (its
  *  id, keys, access levels, properties and edges), and the other views are choices beside it: the type's individuals, and the schema
  *  (T-Box) as a live 3D graph for <shu-graph-scene>, the class/property vocabulary. A second, minimal host beside
  * shu-polymorphic-graph-view over the same scene:
@@ -115,14 +115,12 @@ const BROWSER_CSS = `
 
 /** The markup of a type's declaration. */
 const declarationTpl = ({
-	description,
 	idField,
 	keys,
 	accessLevels,
 	properties,
 	edges,
 }: TTypeDeclaration): TemplateResult => html`<div class="declaration-view" data-concern=${SHU_CONCERNS["class-browser-declaration"]}>
-	<p>${description}</p>
 	<dl>
 		<dt>id</dt><dd>${idField}</dd>
 		${keys === undefined ? nothing : html`<dt>keys</dt><dd>${keys}</dd>`}

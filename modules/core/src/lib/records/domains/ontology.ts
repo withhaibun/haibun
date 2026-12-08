@@ -79,6 +79,8 @@ export const classDomainDefinition: TDomainDefinition = declareDomain({
 		type: RDFS_CLASS,
 		id: ONTOLOGY_FIELD.name,
 		heldBy: HELD_BY.declarations,
+		// The declarations state how the deployment is set up, so a view groups the records they hold with configuration.
+		configuration: true,
 		accessLevel: Access.public,
 		displayLabel: ONTOLOGY_FIELD.name,
 		properties: {
@@ -110,6 +112,8 @@ export const propertyDomainDefinition: TDomainDefinition = declareDomain({
 		type: RDF_PROPERTY,
 		id: ONTOLOGY_FIELD.name,
 		heldBy: HELD_BY.declarations,
+		// The declarations state how the deployment is set up, so a view groups the records they hold with configuration.
+		configuration: true,
 		accessLevel: Access.public,
 		displayLabel: ONTOLOGY_FIELD.name,
 		properties: {

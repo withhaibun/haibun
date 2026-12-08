@@ -1,5 +1,5 @@
 /**
- * What a type's declaration states, as the type pane's first view lists it: the description, the field that carries the id, the keys,
+ * What a type's declaration states, as the type pane's first view lists it: the field that carries the id, the keys,
  * the levels at which its records are declared, each property with its relation, and each edge with the types it points at. It reads
  * the concern the catalog holds and states nothing of one type.
  */
@@ -17,7 +17,6 @@ export type TDeclaredEdge = TDeclaredField & { targets: string[]; open: boolean 
 /** A type's declaration as the pane lists it. */
 export type TTypeDeclaration = {
 	label: string;
-	description: string;
 	idField: string;
 	/** The keys the type declares in words, or undefined where its records state their ids. */
 	keys: string | undefined;
@@ -27,9 +26,8 @@ export type TTypeDeclaration = {
 };
 
 /** Returns the declaration `concern` states, with its properties and edges in the order the declaration lists them. */
-export const typeDeclarationOf = ({ label, description, idField, keys, accessLevels, properties, edges }: THypermediaConcern): TTypeDeclaration => ({
+export const typeDeclarationOf = ({ label, idField, keys, accessLevels, properties, edges }: THypermediaConcern): TTypeDeclaration => ({
 	label,
-	description,
 	idField,
 	keys: keys.length === 0 ? undefined : keysNamed(keys),
 	accessLevels,

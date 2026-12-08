@@ -7,7 +7,7 @@
  * Light DOM: the query renders its results into the index pane from outside the pane, and the strip's panes find each
  * other through the document.
  */
-import { SHU_CONCERNS } from "../../domains/concern-targets.js";
+import { SHU_CONCERNS, pageConcern } from "../../domains/concern-targets.js";
 import { hasCatalog, landingType } from "../controllers/catalog-controller.js";
 import { html, type TemplateResult } from "lit";
 import { ifDefined } from "lit/directives/if-defined.js";
@@ -23,6 +23,7 @@ import type { TPageOpening } from "../pipelines/open-page.js";
 import { followPaneLink } from "./ref-navigation.js";
 import { dispatchSubjectEvent } from "../controllers/subject-controller.js";
 import { SCOPE, entryOf, entryOfContext } from "../domains/current-subject.js";
+import { reloadFor } from "../controllers/remedy-controller.js";
 import { PageContextSchema } from "../../domains/schemas.js";
 import type { TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { setActiveViewId } from "../graph/controllers/graph-data-controller.js";
@@ -55,6 +56,9 @@ const LAYOUT_STYLE_ID = "shu-page-layout";
 
 /** The label of the actions bar's pane, which the page always holds, docked along the bottom unless the address places it. */
 const ACTIONS_LABEL = "Actions";
+
+/** The page target of a remedy control, which the keyed page offers as the refusals do. */
+const REFUSAL_REMEDY = pageConcern("refusal-remedy");
 
 export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 	summarizeForContext(): TLinkedData | null {
@@ -142,8 +146,6 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 	}
 
 	protected override onConnected(): void {
-		const opening = this.#opening();
-		if (opening.status !== "opened") return;
 		// The layout styles the document's elements, as the page renders into light DOM, so it is a stylesheet of the document.
 		if (document.getElementById(LAYOUT_STYLE_ID) === null) {
 			const style = document.createElement("style");
@@ -151,6 +153,8 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 			style.textContent = LAYOUT_STYLE;
 			document.head.appendChild(style);
 		}
+		const opening = this.#opening();
+		if (opening.status !== "opened") return;
 		this.watchSignal(getPageTapAction().state, ({ primed }: TTapActionState) => {
 			if (primed !== null) return this.setAttribute(SHU_ATTR.TAP_ACTION, primed);
 			this.#clearActiveTapElement();
@@ -313,7 +317,7 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 				instance's configuration.</p>
 				<shu-page-key controller=${opening.controller}></shu-page-key>
 				<p>This browser keeps the key for ${location.origin}.</p>
-				<shu-refusal .refusal=${{ error: "The key isn't delegated a read yet.", remedy: { do: "reload", what: "client" } }}></shu-refusal>
+				<button type="button" data-concern=${REFUSAL_REMEDY.concern} @click=${() => reloadFor("client")}>Reload the page</button>
 			</div>`;
 		if (opening.status === "failed")
 			return html`<div>

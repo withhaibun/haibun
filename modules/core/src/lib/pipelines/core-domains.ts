@@ -111,6 +111,8 @@ const domainRecordDefinition: TDomainDefinition = declareDomain({
 		type: RDFS_DATATYPE,
 		id: DOMAIN_FIELD.name,
 		heldBy: HELD_BY.declarations,
+		// The declarations state how the deployment is set up, so a view groups the records they hold with configuration.
+		configuration: true,
 		accessLevel: Access.public,
 		displayLabel: DOMAIN_FIELD.name,
 		properties: {
