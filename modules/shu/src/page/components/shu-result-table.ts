@@ -19,7 +19,10 @@ import { join } from "lit/directives/join.js";
 import { SHU_VIEWPORT_CSS, shuBaseStyles } from "./styles.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { MAX_PAGE_ROWS, statedRecords, viewCollection } from "@haibun/core/lib/domains/hypermedia.js";
-import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
+import { curieOf, type TRecordName } from "@haibun/core/lib/records/domains/unit.js";
+import { TASK_UNRESOLVED_FIELD } from "@haibun/core/lib/records/domains/task-state.js";
+import { IndividualAddressSchema } from "@haibun/core/lib/domains/typed-links.js";
+import { unresolvedTpl } from "./task-states-mark.js";
 import { SHU_EVENT, SHU_TAG, TIME_SYNC_CLASS } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import * as z from "zod";
@@ -349,6 +352,11 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 				CELL_SEPARATOR,
 			);
 			return { text: items.map((item) => item.text).join(CELL_SEPARATOR), content: html`${content}` };
+		}
+		// A prerequisite the store doesn't hold as a record is shown with the remedy that creates or opens it.
+		if (field === TASK_UNRESOLVED_FIELD) {
+			const prerequisite = IndividualAddressSchema.parse(value);
+			return { text: curieOf({ label: prerequisite.persistedAs, id: prerequisite.id }), content: unresolvedTpl(prerequisite) };
 		}
 		const reference = referenceOf(value);
 		if (reference) return { text: reference.text, content: recordRef({ persistedAs: reference.name.label, id: reference.name.id }) };

@@ -4,6 +4,8 @@ import { TASK_STATE } from "@haibun/core/lib/records/domains/task-state.js";
 import { TASK_STATE_MARKS } from "../derivations/status-mark.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { ShuUnification } from "./shu-unification.js";
+import type { ShuRefusal } from "./shu-refusal.js";
+import { unresolvedRefusal } from "../derivations/task-states.js";
 import { installConduit, pagePreferences } from "../root.js";
 import { clearStoredFields, TestConduit, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
 import { installCarriedEventStream } from "../root.js";
@@ -425,8 +427,8 @@ describe("shu-unification", () => {
 
 	it("lists the records that conform to a waypoint, each as a link to its view with its task states in words beside their mark", async () => {
 		const conformedBy = [
-			{ persistedAs: "Action", id: "mix", states: [TASK_STATE.open, TASK_STATE.blocked] },
-			{ persistedAs: "Remark", id: "noted", states: [] },
+			{ persistedAs: "Action", id: "mix", states: [TASK_STATE.open, TASK_STATE.blocked], unresolved: [{ persistedAs: "Action", id: "milled" }] },
+			{ persistedAs: "Remark", id: "noted", states: [], unresolved: [] },
 		];
 		const wp = {
 			outcome: "the dough is mixed",
@@ -456,6 +458,11 @@ describe("shu-unification", () => {
 		const items = [...(list?.querySelectorAll("li") ?? [])];
 		expect(items.map((li) => li.querySelector("shu-ref")?.getAttribute("linkTarget"))).toEqual(conformedBy.map(({ persistedAs, id }) => JSON.stringify({ persistedAs, id })));
 		expect(items.map((li) => li.querySelector(".task-states")?.textContent?.trim() ?? "")).toEqual([`${TASK_STATE_MARKS.blocked.icon} open, blocked`, ""]);
+		const refusals = items.map((li) => [...li.querySelectorAll("shu-refusal")].map((element) => (element as ShuRefusal).refusal));
+		expect(refusals, "a prerequisite the store doesn't hold is shown as the refusal that names it, with the remedy that opens its type's records").toEqual([
+			[unresolvedRefusal({ persistedAs: "Action", id: "milled" })],
+			[],
+		]);
 	});
 
 	it("leads with a summary of the waypoints, holds their list one activation away, each proof behind its own disclosure and each Ensure named by its waypoint", async () => {

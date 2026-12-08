@@ -21,6 +21,9 @@ import { CORRECTED_FIELD, STALENESS_UNREAD } from "@haibun/core/lib/records/doma
 import { EARL_MODE, EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { BADGE_STATE } from "@haibun/core/lib/domains/state-badge.js";
+import { TASK_UNRESOLVED_FIELD } from "@haibun/core/lib/records/domains/task-state.js";
+import type { ShuRefusal } from "./shu-refusal.js";
+import { unresolvedRefusal } from "../derivations/task-states.js";
 
 type Row = Record<string, unknown>;
 
@@ -285,6 +288,15 @@ describe("shu-result-table", () => {
 		expect(cells).toContain("true, false");
 		expect(cells).toContain("");
 		expect(q(el, "shu-ref")).toHaveLength(0);
+	});
+
+	it("renders each prerequisite a row's read states the store doesn't hold as the refusal that names it, in its column", async () => {
+		const el = await mount();
+		const absent = { persistedAs: "Action", id: "absent" };
+		el.setResults([{ "@id": recordIri(RECORD_PREFIX, "Action", "a1"), "@type": "Action", name: "a1", [TASK_UNRESOLVED_FIELD]: [absent] }]);
+		await settle(el);
+		const refusals = q(el, "shu-refusal").map((refusal) => (refusal as ShuRefusal).refusal);
+		expect(refusals).toEqual([unresolvedRefusal(absent)]);
 	});
 
 	it("shows a type's id field beside the fixed field in pairs mode, where the id field isn't the first field", async () => {

@@ -17,7 +17,12 @@ const AT = "2026-12-06T00:00:00.000Z";
 const task = (id: string, actionStatus: TQueuedStatus): TTaskRecord => ({ persistedAs: ACTION, id, actionStatus });
 const edge = (from: string, rel: string, to: string, toType = ACTION): TTaskEdge => ({ subject: { persistedAs: ACTION, id: from }, rel, object: { persistedAs: toType, id: to } });
 const waypoint = `${WAYPOINT_NAMESPACE}${encodeURIComponent("the release is signed")}`;
-const read = (tasks: TTaskRecord[], edges: TTaskEdge[] = [], verdicts: TTaskRead["verdicts"] = []): TTaskRead => ({ tasks, edges, verdicts });
+const read = (tasks: TTaskRecord[], edges: TTaskEdge[] = [], verdicts: TTaskRead["verdicts"] = [], unresolved: TTaskRead["unresolved"] = []): TTaskRead => ({
+	tasks,
+	edges,
+	verdicts,
+	unresolved,
+});
 const queued = { actionStatus: QUEUED_STATUS.completed, attempts: 1, scheduledTime: AT, atTime: AT, generatedAtTime: AT, accessLevel: Access.private };
 const invalidationOf = (id: string, depth: number) => InvalidationSchema.parse({ ...queued, id: `i-${id}`, invalidatedType: ACTION, invalidatedId: id, depth });
 
@@ -36,6 +41,24 @@ describe("taskStates", () => {
 
 	it("reads a task whose prerequisite the read doesn't return as neither blocked nor unblocked", () => {
 		expect(statesOf(taskStates(read([task("a", QUEUED_STATUS.potential)], [edge("a", LinkRelations.REQUIRES.rel, "absent")])))).toEqual({ a: [TASK_STATE.open] });
+	});
+
+	it("reads a task whose prerequisite the read lists as unresolved as blocked, never unblocked, and lists it with the task", () => {
+		const absent = { persistedAs: ACTION, id: "absent" };
+		const tasks = [task("a", QUEUED_STATUS.potential), task("b", QUEUED_STATUS.completed), task("c", QUEUED_STATUS.potential)];
+		const edges = [edge("a", LinkRelations.REQUIRES.rel, "absent"), edge("c", LinkRelations.REQUIRES.rel, "b")];
+		const result = taskStates(read(tasks, edges, [], [{ task: { persistedAs: ACTION, id: "a" }, prerequisite: absent }]));
+		if ("refused" in result) throw new Error("the read is refused");
+		expect(result.tasks.map(({ id, states, unresolved }) => ({ id, states, unresolved }))).toEqual([
+			{ id: "a", states: [TASK_STATE.open, TASK_STATE.blocked], unresolved: [absent] },
+			{ id: "b", states: [], unresolved: [] },
+			{ id: "c", states: [TASK_STATE.open, TASK_STATE.unblocked], unresolved: [] },
+		]);
+	});
+
+	it("reads a completed task whose prerequisite is unresolved as holding no blocked state", () => {
+		const unresolved = [{ task: { persistedAs: ACTION, id: "a" }, prerequisite: { persistedAs: ACTION, id: "absent" } }];
+		expect(statesOf(taskStates(read([task("a", QUEUED_STATUS.completed)], [edge("a", LinkRelations.REQUIRES.rel, "absent")], [], unresolved)))).toEqual({ a: [] });
 	});
 
 	it("reads a task that another record replaces as superseded", () => {

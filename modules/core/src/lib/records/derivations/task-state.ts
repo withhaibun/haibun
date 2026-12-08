@@ -33,12 +33,15 @@ const append = (lists: Map<string, string[]>, key: string, value: string): void 
 	else list.push(value);
 };
 
+// X-DECISION: a task whose prerequisite the store doesn't hold as a record is blocked, and the state result lists that prerequisite with
+// the task, so a view shows the remedy that creates or opens it, and the planner (the `untested` outcome of a blocked task) reads the
+// same list as its cause: one field serves both, as the Later row on a waypoint that states its proof reads the environment needs.
 // X-DECISION: the read is closed-world over the bounded set the caller passes, so a record or an edge the read doesn't return counts as
 // absent. A task without a prerequisite edge in the set is unblocked, and a prerequisite the set doesn't hold isn't completed, so its
 // task isn't unblocked. The open-world reasoner would leave `unblocked` unknown, since an edge the read didn't return may exist.
 /** Returns the states of each task of `read`, in the order the read states the tasks, or the refusal of the first cycle among the
  *  tasks' prerequisites, whose remedy opens the cycle's first record in the read's order. */
-export function taskStates({ tasks, edges, verdicts }: TTaskRead): TTaskStatesResult {
+export function taskStates({ tasks, edges, verdicts, unresolved }: TTaskRead): TTaskStatesResult {
 	const taskOf = new Map(tasks.map((task) => [keyOf(task), task]));
 	const prerequisites = new Map<string, string[]>();
 	const waypoints = new Map<string, string[]>();
@@ -56,6 +59,7 @@ export function taskStates({ tasks, edges, verdicts }: TTaskRead): TTaskStatesRe
 		const records = order.filter((key) => cycle.includes(key)).map((key) => addressOf(valueAt(taskOf, key, "a task of the cycle")));
 		return { refused: { cause: REFUSAL_CAUSE.cycle, rel: DEPENDS, records }, remedy: individualRemedy(itemAt(records, 0)) };
 	}
+	const unresolvedOf = Map.groupBy(unresolved, ({ task }) => keyOf(task));
 	const proved = new Set(verdicts.filter(({ verdict }) => verdict === VERDICT.proved).map(keyOf));
 	const staleWaypoints = new Set(verdicts.filter(({ stale }) => stale).map(keyOf));
 	return {
@@ -63,15 +67,16 @@ export function taskStates({ tasks, edges, verdicts }: TTaskRead): TTaskStatesRe
 			const key = keyOf(task);
 			const required = prerequisitesOf(key).map((prerequisite) => taskOf.get(prerequisite));
 			const conformsTo = waypoints.get(key) ?? [];
+			const unheld = unresolvedOf.get(key) ?? [];
 			const held: Record<TTaskState, boolean> = {
 				[TASK_STATE.open]: isOpen(task),
-				[TASK_STATE.blocked]: isOpen(task) && required.some((prerequisite) => prerequisite !== undefined && isOpen(prerequisite)),
-				[TASK_STATE.unblocked]: isOpen(task) && required.every((prerequisite) => prerequisite?.actionStatus === QUEUED_STATUS.completed),
+				[TASK_STATE.blocked]: isOpen(task) && (unheld.length > 0 || required.some((prerequisite) => prerequisite !== undefined && isOpen(prerequisite))),
+				[TASK_STATE.unblocked]: isOpen(task) && unheld.length === 0 && required.every((prerequisite) => prerequisite?.actionStatus === QUEUED_STATUS.completed),
 				[TASK_STATE.superseded]: replaced.has(key),
 				[TASK_STATE.stale]: task.invalidation !== undefined || conformsTo.some((waypoint) => staleWaypoints.has(waypoint)),
 				[TASK_STATE.verified]: conformsTo.length > 0 && conformsTo.every((waypoint) => proved.has(waypoint)),
 			};
-			return { ...addressOf(task), states: Object.values(TASK_STATE).filter((state) => held[state]) };
+			return { ...addressOf(task), states: Object.values(TASK_STATE).filter((state) => held[state]), unresolved: unheld.map(({ prerequisite }) => addressOf(prerequisite)) };
 		}),
 	};
 }

@@ -222,18 +222,31 @@ export async function readTaskStates(ports: TTaskStatesPorts, records: readonly 
 		ports,
 		named.map(({ address }) => ({ label: address.persistedAs, id: address.id })),
 	);
+	const beyondTasks = tasksOf(beyondReads).map(({ task }) => task);
+	// A prerequisite a read returns as a record that isn't a task is held; one it doesn't return is a reference or absent.
+	const returned = new Set([...namedReads, ...beyondReads].map(({ address }) => keyOf(address)));
+	const unresolved = prerequisites.filter(({ object }) => !returned.has(keyOf(object))).map(({ subject, object }) => ({ task: subject, prerequisite: object }));
 	const tasks = [
 		...namedTasks.map(({ read, task }) => {
 			const invalidation = stale.get(keyOf(read.address));
 			return { ...task, ...(invalidation === undefined ? {} : { invalidation }) };
 		}),
-		...tasksOf(beyondReads).map(({ task }) => task),
+		...beyondTasks,
 	];
-	const derived = taskStates(TaskReadSchema.parse({ tasks, edges: [...outgoing, ...replacing], verdicts }));
+	const derived = taskStates(TaskReadSchema.parse({ tasks, edges: [...outgoing, ...replacing], verdicts, unresolved }));
 	if ("refused" in derived) return derived;
-	const statesOf = new Map(derived.tasks.map((task) => [keyOf(task), task.states]));
-	// A record without a schema.org actionStatus, or one the caller doesn't read, has no task states.
-	return { tasks: records.map((record): TTaskStates => ({ persistedAs: record.persistedAs, id: record.id, states: [...(statesOf.get(keyOf(record)) ?? [])] })) };
+	const derivedOf = new Map(derived.tasks.map((task) => [keyOf(task), task]));
+	// A record without a schema.org actionStatus, or one the caller doesn't read, has no task states and no unresolved prerequisite.
+	return {
+		tasks: records.map(
+			(record): TTaskStates => ({
+				persistedAs: record.persistedAs,
+				id: record.id,
+				states: [...(derivedOf.get(keyOf(record))?.states ?? [])],
+				unresolved: [...(derivedOf.get(keyOf(record))?.unresolved ?? [])],
+			}),
+		),
+	};
 }
 
 /** The records that conform to each waypoint of `waypoints`, by the waypoint's id, each with its states, or the refusal of the read. One

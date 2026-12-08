@@ -1,14 +1,15 @@
 import { describe, it, expect } from "vitest";
-import { TASK_STATE, type TTaskStatesRead } from "@haibun/core/lib/records/domains/task-state.js";
+import { TASK_STATE, TASK_UNRESOLVED_FIELD, type TTaskStatesRead } from "@haibun/core/lib/records/domains/task-state.js";
 import { REFUSAL_CAUSE, EXCEEDED_BOUND } from "@haibun/core/lib/domains/refusal.js";
 import { INVALIDATION_LABEL } from "@haibun/core/lib/records/domains/invalidation.js";
 import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
 import { LinkRelations, Access } from "@haibun/core/lib/domains/resources.js";
 import { refusalSaid } from "@haibun/core/lib/rpc-wire.js";
 import { typeCollectionRemedy } from "@haibun/core/lib/domains/typed-links.js";
-import { changesTaskStates, holdsTaskStates, taskStatesReads, taskStatesShown } from "./task-states.js";
+import { changesTaskStates, holdsTaskStates, taskStatesReads, taskStatesShown, unresolvedOfRow, unresolvedRefusal } from "./task-states.js";
 
-const READ: TTaskStatesRead = { tasks: [{ persistedAs: "Action", id: "a1", states: [TASK_STATE.blocked] }] };
+const ABSENT = { persistedAs: "Action", id: "absent" };
+const READ: TTaskStatesRead = { tasks: [{ persistedAs: "Action", id: "a1", states: [TASK_STATE.blocked], unresolved: [ABSENT] }] };
 const REFUSED: TTaskStatesRead = {
 	refused: { cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.records, stated: "10001", held: "10000" },
 	remedy: typeCollectionRemedy("Action"),
@@ -17,7 +18,7 @@ const quad = (namedGraph: string) => ({ accessLevel: Access.private, subject: "x
 
 describe("taskStatesShown", () => {
 	it("states each record's states by its id", () => {
-		expect(taskStatesShown(READ)).toEqual({ statesOf: new Map([["a1", [TASK_STATE.blocked]]]), refusal: undefined });
+		expect(taskStatesShown(READ)).toEqual({ statesOf: new Map([["a1", [TASK_STATE.blocked]]]), unresolved: [ABSENT], refusal: undefined });
 	});
 	it("shows a refused read as the page's refusal, with its typed cause and remedy and their text", () => {
 		if (!("refused" in REFUSED)) throw new Error("the refused read states a refusal");
@@ -25,8 +26,23 @@ describe("taskStatesShown", () => {
 		expect(statesOf.size).toBe(0);
 		expect(refusal).toEqual({ refused: REFUSED.refused, remedy: REFUSED.remedy, error: refusalSaid(REFUSED.refused, REFUSED.remedy) });
 	});
+	it("lists a prerequisite that several tasks state once, as the refusal that names it with the remedy that opens its type's records", () => {
+		const read: TTaskStatesRead = {
+			tasks: [
+				{ persistedAs: "Action", id: "a1", states: [TASK_STATE.blocked], unresolved: [ABSENT] },
+				{ persistedAs: "Action", id: "a2", states: [TASK_STATE.blocked], unresolved: [ABSENT] },
+			],
+		};
+		expect(taskStatesShown(read).unresolved).toEqual([ABSENT]);
+		const refused = { cause: REFUSAL_CAUSE.unheld, ref: ABSENT };
+		expect(unresolvedRefusal(ABSENT)).toEqual({ refused, remedy: typeCollectionRemedy("Action"), error: refusalSaid(refused, typeCollectionRemedy("Action")) });
+	});
+	it("reads the prerequisites a row of a page carries, and none for a row whose read doesn't state them", () => {
+		expect(unresolvedOfRow({ [TASK_UNRESOLVED_FIELD]: [ABSENT] })).toEqual([ABSENT]);
+		expect(unresolvedOfRow({ id: "a1" })).toEqual([]);
+	});
 	it("states nothing for a read that didn't take place", () => {
-		expect(taskStatesShown(undefined)).toEqual({ statesOf: new Map(), refusal: undefined });
+		expect(taskStatesShown(undefined)).toEqual({ statesOf: new Map(), unresolved: [], refusal: undefined });
 	});
 });
 
@@ -40,14 +56,14 @@ describe("changesTaskStates", () => {
 		expect(changesTaskStates(undefined, [quad("Action")])).toBe(false);
 	});
 	it("doesn't hold for a type whose records state actionStatus without being tasks, as actuality's step records, nor for a read without a task", () => {
-		const steps: TTaskStatesRead = { tasks: [{ persistedAs: "SeqPath", id: "s1", states: [] }] };
+		const steps: TTaskStatesRead = { tasks: [{ persistedAs: "SeqPath", id: "s1", states: [], unresolved: [] }] };
 		for (const graph of ["SeqPath", INVALIDATION_LABEL, EARL_LABEL.assertion]) expect(changesTaskStates(steps, [quad(graph)]), graph).toBe(false);
 		expect(
 			changesTaskStates(
 				{
 					tasks: [
-						{ persistedAs: "SeqPath", id: "s1", states: [] },
-						{ persistedAs: "Action", id: "a1", states: [TASK_STATE.blocked] },
+						{ persistedAs: "SeqPath", id: "s1", states: [], unresolved: [] },
+						{ persistedAs: "Action", id: "a1", states: [TASK_STATE.blocked], unresolved: [] },
 					],
 				},
 				[quad("SeqPath")],

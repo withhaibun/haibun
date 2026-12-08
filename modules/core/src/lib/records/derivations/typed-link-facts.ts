@@ -4,7 +4,7 @@
  */
 import MarkdownIt from "markdown-it";
 import { itemAt } from "../../domains/item-at.js";
-import { LinkRelations, REL_RANGE } from "../../domains/resources.js";
+import { LinkRelations, REL_RANGE, isSubPropertyOf } from "../../domains/resources.js";
 import {
 	DENOTES,
 	classifyLinkText,
@@ -148,3 +148,14 @@ export function linkMentions(markdown: string, vocab: TLinkVocabulary): TTypedLi
 		return target?.kind === DENOTES.individual ? [{ rel: LinkRelations.MENTIONS.rel, target }] : [];
 	});
 }
+
+/** The relations whose facts a feature's text states of the feature as a whole: its prerequisites and the waypoints it conforms to. */
+const FEATURE_SCOPE_RELS = [LinkRelations.GANTT_DEPENDS.rel, LinkRelations.CONFORMS_TO.rel];
+
+/** Returns each fact of `facts` that states a prerequisite or a conformance of the text itself, stated again of each of `holders`, the
+ *  records the feature's scope holds: the feature's own record, and each record that conforms to it. A fact a row states of the record
+ *  it declares keeps its own subject. */
+export const featureScopeFacts = (facts: readonly TTypedLinkFact[], holders: readonly TIndividualAddress[]): TTypedLinkFact[] =>
+	facts
+		.filter(({ rel, subject }) => subject === undefined && FEATURE_SCOPE_RELS.some((scoped) => isSubPropertyOf(rel, scoped)))
+		.flatMap((fact) => holders.map((subject) => ({ ...fact, subject })));

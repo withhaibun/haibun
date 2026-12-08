@@ -46,6 +46,7 @@ import { callStep } from "../../controllers/read-controller.js";
 import { reschedule } from "../controllers/reschedule-controller.js";
 import { READ_AGAIN, type TPageRefusal } from "../../domains/refusal.js";
 import { taskStatesShown } from "../../derivations/task-states.js";
+import { unresolvedTpl } from "../../components/task-states-mark.js";
 import type { TLatestStep } from "../derivations/summary.js";
 import { causeSaid } from "@haibun/core/lib/domains/refusal.js";
 import { appAccessLevel } from "../../controllers/view-query-controller.js";
@@ -425,6 +426,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 				<div class="view-status">
 					${this.#axioms.render<TemplateResult | string>({ pending: () => "", running: () => "", completed: () => "", failed: (refusal) => html`<shu-refusal .refusal=${refusal} .readAgain=${() => this.readAxioms()}></shu-refusal>` })}
 					${this.refusalShown(taskStatesShown(this.taskStatesRead).refusal)}
+					${taskStatesShown(this.taskStatesRead).unresolved.map(unresolvedTpl)}
 					${this.refusalShown(this.rescheduleRefusal === null ? undefined : this.rescheduleRefusal)}
 					<span id="polymorphic-counts" data-concern=${SHU_CONCERNS["polymorphic-counts"]} title=${counts}>${counts}</span>
 					${"refused" in this.latestStep ? this.refusalShown({ error: causeSaid(this.latestStep.refused), remedy: READ_AGAIN }) : nothing}

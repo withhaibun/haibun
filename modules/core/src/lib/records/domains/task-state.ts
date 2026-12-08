@@ -14,8 +14,8 @@ import { QUEUED_STATUS } from "./queue.js";
 import { InvalidationSchema, type TInvalidation } from "./invalidation.js";
 import { curieOf } from "./unit.js";
 
-/** The states a task holds. `open`: its actionStatus isn't completed or failed. `blocked`: an open task with an open prerequisite.
- *  `unblocked`: an open task whose every prerequisite is completed. `superseded`: another record replaces it. `stale`: an invalidation
+/** The states a task holds. `open`: its actionStatus isn't completed or failed. `blocked`: an open task with an open prerequisite, or with a prerequisite
+ *  the store doesn't hold as a record, a reference or an absent one. `unblocked`: an open task whose every prerequisite is completed. `superseded`: another record replaces it. `stale`: an invalidation
  *  states it stale, or the latest assertion of a waypoint it conforms to, since a record that assertion used was written. `verified`:
  *  each waypoint it conforms to holds a proved verdict. */
 export const TASK_STATE = { open: "open", blocked: "blocked", unblocked: "unblocked", superseded: "superseded", stale: "stale", verified: "verified" } as const;
@@ -40,6 +40,11 @@ export type TTaskRecord = z.infer<typeof TaskRecordSchema>;
 export const TaskEdgeSchema = z.object({ subject: IndividualAddressSchema, rel: z.string().min(1), object: IndividualAddressSchema });
 export type TTaskEdge = z.infer<typeof TaskEdgeSchema>;
 
+/** A prerequisite the read didn't return as a task: a record the store holds only as a reference, or doesn't hold. A prerequisite of a type that states no actionStatus
+ *  isn't one. */
+export const UnresolvedPrerequisiteSchema = z.object({ task: IndividualAddressSchema, prerequisite: IndividualAddressSchema });
+export type TUnresolvedPrerequisite = z.infer<typeof UnresolvedPrerequisiteSchema>;
+
 /** The latest verdict of a waypoint, an EARL TestCase, that the read returned, from its latest assertion at the reader's level, and
  *  whether an invalidation flags that assertion. */
 export const WaypointVerdictSchema = IndividualAddressSchema.extend({ verdict: z.enum(VERDICT), stale: z.boolean() });
@@ -52,12 +57,13 @@ const statedOnce = (addresses: readonly TIndividualAddress[]): boolean =>
 /** The bounded read a task's states are derived from. The schema refuses a read that states a task twice, or a waypoint's verdict twice,
  *  since a waypoint's latest verdict is one verdict. */
 export const TaskReadSchema = z
-	.object({ tasks: z.array(TaskRecordSchema), edges: z.array(TaskEdgeSchema), verdicts: z.array(WaypointVerdictSchema) })
+	.object({ tasks: z.array(TaskRecordSchema), edges: z.array(TaskEdgeSchema), verdicts: z.array(WaypointVerdictSchema), unresolved: z.array(UnresolvedPrerequisiteSchema) })
 	.refine(({ tasks, verdicts }) => statedOnce(tasks) && statedOnce(verdicts), { message: "a task read states each task once and each waypoint's latest verdict once" });
 export type TTaskRead = z.infer<typeof TaskReadSchema>;
 
-/** A task and the states it holds, in the order `TASK_STATE` states them. */
-export const TaskStatesSchema = IndividualAddressSchema.extend({ states: z.array(TaskStateSchema) });
+/** A task, the states it holds in the order `TASK_STATE` states them, and each prerequisite it states that the store doesn't hold as a
+ *  record, which a view shows with the remedy that creates or opens it. */
+export const TaskStatesSchema = IndividualAddressSchema.extend({ states: z.array(TaskStateSchema), unresolved: z.array(IndividualAddressSchema) });
 export type TTaskStates = z.infer<typeof TaskStatesSchema>;
 
 /** The refusal of a read whose prerequisites form a cycle: the cycle's records, and the remedy that opens the first of them. */
@@ -68,6 +74,9 @@ export type TTaskStatesResult = { readonly tasks: readonly TTaskStates[] } | TTa
 
 /** The key under which each record of a page whose read states `taskStates` carries its states, which a view shows as a column. */
 export const TASK_STATES_FIELD = "taskStates";
+
+/** The key under which each record of such a page carries the prerequisites it states that the store doesn't hold as records. */
+export const TASK_UNRESOLVED_FIELD = "taskUnresolved";
 
 /** The refusal of a read of task states: a cycle among the tasks' prerequisites, or more records than the read's bound, each with the
  *  remedy that opens what the reader narrows. */

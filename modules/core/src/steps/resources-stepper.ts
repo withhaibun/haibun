@@ -78,6 +78,8 @@ import { declareDomain } from "../lib/domains/declared-at.js";
 
 /** The records each note and annotate step writes beyond its products: the note, the anchor of each passage it states,
  *  each selector that resolves an anchor, and the Reading that records the statements its links state. */
+import { FEATURE_WAYPOINTS_LABEL } from "../lib/actuality/domains/feature-waypoints.js";
+import { declaresType } from "../lib/records/pipelines/stale-reads.js";
 const DISCOURSE_CHANGES = [
 	recordChange(NOTE_LABEL),
 	recordChange(READING_LABEL),
@@ -133,6 +135,9 @@ const cycles = (stepper: ResourcesStepper): IStepperCycles => ({
 	beforeStep: (beforeStep) => stepper.readFeatureProse(beforeStep),
 	getConcerns: () => ({
 		domains: [
+	startFeature: ({ resolvedFeature }) => {
+		stepper.feature = resolvedFeature.path;
+	},
 			bodyDomainDefinition,
 			revisionDomainDefinition,
 			noteDomainDefinition,
@@ -183,6 +188,9 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 	/** Returns the link vocabulary of the registered domains. A note's links are read with it, so a note can use a consumer's vocabulary. */
 	private get linkVocabulary() {
 		return linkVocabularyFor(this.getWorld().domains);
+	/** The path of the feature that runs, which names the record of its waypoints, or undefined before a feature starts. */
+	feature: string | undefined;
+
 	}
 
 	/**
@@ -195,7 +203,9 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 		const text = featureStep.in;
 		// The prose step's record id: its path within its actuality feature.
 		const named = formatRecordName({ actuality: actualityFeatureOf(this.getWorld().tag), path: featureStep.seqPath });
-		await readProseLinks(this.getWorld().shared.getStore(), this.linkVocabulary, { label: SEQ_PATH_LABEL, id: named }, text, named, recordTime(this.getWorld()));
+		const { domains, shared } = this.getWorld();
+		const feature = this.feature !== undefined && declaresType(domains, FEATURE_WAYPOINTS_LABEL) ? { label: FEATURE_WAYPOINTS_LABEL, id: this.feature } : undefined;
+		await readProseLinks(shared.getStore(), this.linkVocabulary, { label: SEQ_PATH_LABEL, id: named }, text, named, recordTime(this.getWorld()), feature);
 	}
 
 	/** Returns who writes a note of a step in progress: the instance's principal, the record name of the step, and the time on

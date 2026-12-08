@@ -21,7 +21,7 @@ import { compiledExpression } from "../derivations/compiled-expression.js";
 import { filterableOf, readDeclarationsOf, recordKeyOf } from "../derivations/read-records.js";
 import { readIdOf } from "../derivations/record-iri.js";
 import { NODE_KEY } from "../domains/unit.js";
-import { TASK_STATES_FIELD, type TTaskReadRefusal } from "../domains/task-state.js";
+import { TASK_STATES_FIELD, TASK_UNRESOLVED_FIELD, type TTaskReadRefusal } from "../domains/task-state.js";
 import { itemAt } from "../../domains/item-at.js";
 import { readTaskStates, type TTaskStatesPorts } from "./task-states.js";
 import { recordsWithEdges } from "./record-reads.js";
@@ -78,7 +78,7 @@ export async function compiledRead(world: TWorld, query: TRecordQuery): Promise<
 /** Returns the page of the records `query` states, read through `read`, with where each part of its expression ran, or why it
  *  doesn't read. Each record that an invalidation states stale to the caller carries it under `STALE_FIELD`, read through `ports` over
  *  the page's records. A query that states `taskStates` reads each record's task states through `ports` in one bounded read of the
- *  page's records, and each record carries them under `TASK_STATES_FIELD`, or the page is refused with the read's refusal. A query that
+ *  page's records, and each record carries them under `TASK_STATES_FIELD`, each prerequisite it states that the store doesn't hold under `TASK_UNRESOLVED_FIELD`, or the page is refused with the read's refusal. A query that
  *  states `corrections` reads each record's held correction through `ports` in one bounded read of the page's claims, and each record
  *  carries it under `CORRECTED_FIELD`. */
 export async function readRecordQuery(
@@ -133,5 +133,5 @@ async function withTaskStates(ports: TTaskStatesPorts, vertices: TGraphQueryResu
 		vertices.map((vertex) => ({ persistedAs: String(vertex[NODE_KEY.type]), id: readIdOf(vertex) })),
 	);
 	if ("refused" in read) return read;
-	return vertices.map((vertex, n) => ({ ...vertex, [TASK_STATES_FIELD]: itemAt(read.tasks, n).states }));
+	return vertices.map((vertex, n) => ({ ...vertex, [TASK_STATES_FIELD]: itemAt(read.tasks, n).states, [TASK_UNRESOLVED_FIELD]: itemAt(read.tasks, n).unresolved }));
 }

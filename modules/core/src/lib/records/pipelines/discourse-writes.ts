@@ -29,8 +29,17 @@ import {
 	broadestOf,
 } from "../../domains/resources.js";
 import { OA_TAGGING } from "../../domains/vocabularies.js";
-import { textStatements, type TTextStatements } from "../derivations/typed-link-facts.js";
-import { DECLARED_ROW_TERMS, declarationAnchor, individualRemedy, partRemedy, typeCollectionRemedy, type TLinkedType, type TLinkVocabulary } from "../../domains/typed-links.js";
+import { featureScopeFacts, textStatements, type TTextStatements } from "../derivations/typed-link-facts.js";
+import {
+	DECLARED_ROW_TERMS,
+	declarationAnchor,
+	individualRemedy,
+	partRemedy,
+	typeCollectionRemedy,
+	type TIndividualAddress,
+	type TLinkedType,
+	type TLinkVocabulary,
+} from "../../domains/typed-links.js";
 import { REFUSAL_CAUSE, RefusalError } from "../../domains/refusal-terms.js";
 import { ACCESS_BROADEST_FIRST, readMoreWidely } from "../../domains/access-levels.js";
 import { recordOf, type TRecordReader } from "./record-reads.js";
@@ -254,13 +263,29 @@ export async function readTypedLinks(
 }
 
 /** Reads a feature's prose line as a text at `at` (an ISO time): its links become facts about the prose step, whose record `step`
- *  names. Prose without a statement leaves the records as they are, and the statements parsed here pass to `readTypedLinks`, so the
- *  text is parsed once. */
-export async function readProseLinks(store: TReadingStore, vocab: TLinkVocabulary, source: { label: string; id: string }, prose: string, step: string, at: string): Promise<void> {
-	const statements = textStatements(prose, vocab);
-	if (statements.facts.length === 0 && statements.declared.length === 0) return;
-	await readTypedLinks(store, vocab, source, prose, at, { seqPath: step, statements });
+ *  names. A prerequisite or a conformance the line states is stated again of `feature`, the record of the feature's waypoints, and of
+ *  each record that conforms to it, so a traversal from the feature or from such a record reaches it in one edge. A run that holds no
+ *  record of the feature's waypoints states them of the step alone. Prose without a statement leaves the records as they are, and the statements parsed here pass to `readTypedLinks`, so the text is parsed once. */
+export async function readProseLinks(
+	store: TReadingStore,
+	vocab: TLinkVocabulary,
+	source: { label: string; id: string },
+	prose: string,
+	step: string,
+	at: string,
+	feature?: TRecordName,
+): Promise<void> {
+	const { declared, facts } = textStatements(prose, vocab);
+	if (facts.length === 0 && declared.length === 0) return;
+	const holders = feature === undefined ? [] : [{ persistedAs: feature.label, id: feature.id }, ...(await conformingTo(store, feature))];
+	await readTypedLinks(store, vocab, source, prose, at, { seqPath: step, statements: { declared, facts: [...facts, ...featureScopeFacts(facts, holders)] } });
 }
+
+/** The records that conform to `feature` (a `conformsTo` edge reaches it), each as its type and id. */
+const conformingTo = async (store: Pick<TDiscourseStore, "query">, feature: TRecordName): Promise<TIndividualAddress[]> =>
+	(await store.query({ predicate: LinkRelations.CONFORMS_TO.rel, object: feature.id }))
+		.filter(({ objectType }) => objectType === feature.label)
+		.map(({ namedGraph, subject }) => ({ persistedAs: namedGraph, id: subject }));
 
 /** Creates a Note individual that owns its markdown body as a Body, with the period it describes and the edges `stated` adds,
  *  and returns its id. `step` is the record name of the step that writes it, which with its author and its text is the Note's

@@ -22,7 +22,7 @@ import {
 	type AccessLevel,
 } from "../../domains/resources.js";
 import { bodyDomainDefinition, readingDomainDefinition, specificResourceDomainDefinition, textQuoteSelectorDomainDefinition } from "../../domains/resource-domains.js";
-import { DECLARED_STATE, declaringText, levelWithin, readingIdFor, readTypedLinks } from "./discourse-writes.js";
+import { DECLARED_STATE, declaringText, levelWithin, readingIdFor, readProseLinks, readTypedLinks } from "./discourse-writes.js";
 import { recordOf } from "./record-reads.js";
 import { declaredTypeOf, storeDeclaring, TEST_LEVELS, type TDeclaredType } from "../../test/declared-types.js";
 import { edgeDeclarationsOf } from "../derivations/edge-declarations.js";
@@ -325,5 +325,42 @@ describe("a text's declared rows", () => {
 		expect(await edgesOf(store, TASK, "stage", WAS_GENERATED_BY.rel)).toEqual([readingIdFor(REPORT, plan.id)]);
 		expect(curieOf({ label: TASK, id: "stage" })).toBe("Task:stage");
 		expect(await store.query({ subject: NOTE_LABEL })).toEqual([]);
+	});
+});
+
+describe("a feature's prose reading", () => {
+	let store: QuadStore;
+	const step = { label: REPORT, id: "step-1" };
+	const feature = { label: REPORT, id: "feature-1" };
+	const { CONFORMS_TO } = LinkRelations;
+	const task = (id: string, extra: Record<string, unknown> = {}) =>
+		store.merge({ "@type": TASK, id, name: id, actionStatus: SCHEMA_POTENTIAL_ACTION_STATUS, generatedAtTime: READ_AT, accessLevel: Access.public, ...extra });
+
+	beforeEach(async () => {
+		store = storeDeclaring(DECLARED, STORE_LEVELS);
+		for (const { id } of [step, feature]) await store.merge({ "@type": REPORT, id, generatedAtTime: READ_AT, text: "A report.", accessLevel: Access.public });
+		await task("implements", { [CONFORMS_TO.rel]: referenceTo(feature.label, feature.id) });
+	});
+
+	it("states a prerequisite of the feature, of the step and of each record that conforms to the feature, each in one edge", async () => {
+		await readProseLinks(store, vocab, step, "[needs:requires](#Task:absent)", step.id, READ_AT, feature);
+		for (const { label, id } of [step, feature, { label: TASK, id: "implements" }]) expect(await edgesOf(store, label, id, REQUIRES.rel), id).toEqual(["absent"]);
+		expect(new Set((await unresolvedReferences(store)).map(({ reference }) => reference["@id"]))).toEqual(new Set(["absent"]));
+	});
+
+	it("states a conformance of the feature and of its conforming records, and leaves a link of another relation on the step alone", async () => {
+		await readProseLinks(store, vocab, step, "[proves:conformsTo](#Task:spec) [also:cites](#FieldReport:feature-1)", step.id, READ_AT, feature);
+		expect(await edgesOf(store, TASK, "implements", CONFORMS_TO.rel)).toEqual([feature.id, "spec"]);
+		expect(await edgesOf(store, feature.label, feature.id, CITES.rel)).toEqual([]);
+		expect(await edgesOf(store, step.label, step.id, CITES.rel)).toEqual([feature.id]);
+	});
+
+	it("replaces the feature's edges where a second reading states others, and states the step alone where no feature is passed", async () => {
+		await readProseLinks(store, vocab, step, "[needs:requires](#Task:absent)", step.id, READ_AT, feature);
+		await readProseLinks(store, vocab, step, "[needs:requires](#Task:other)", step.id, READ_AT, feature);
+		expect(await edgesOf(store, feature.label, feature.id, REQUIRES.rel)).toEqual(["other"]);
+		await readProseLinks(store, vocab, step, "[needs:requires](#Task:absent)", step.id, READ_AT);
+		expect(await edgesOf(store, feature.label, feature.id, REQUIRES.rel)).toEqual([]);
+		expect(await edgesOf(store, step.label, step.id, REQUIRES.rel)).toEqual(["absent"]);
 	});
 });
