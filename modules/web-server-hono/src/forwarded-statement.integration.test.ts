@@ -65,10 +65,29 @@ class Hypotheses extends AStepper {
 	});
 }
 
+/** The value each `probe reads` received, as the host that ran it read it. */
+const READ: string[] = [];
+/** The id `probe supplies` gives, which the launcher holds as a variable the host doesn't hold. */
+const SUPPLIED = "urn:example:supplied";
+
 /** Steps that each require an action of their own. */
 class Probe extends AStepper {
 	description = "Steps that require an action each.";
 	steps = declareSteps({
+		supplies: {
+			description: TEST_STEP,
+			gwta: "probe supplies",
+			contract: { changes: [], products: DOMAIN_INDIVIDUAL_ADDRESS },
+			action: () => Promise.resolve(actionOKWithProducts({ persistedAs: "Probe", id: SUPPLIED })),
+		},
+		reads: {
+			description: TEST_STEP,
+			gwta: `probe reads {value: ${DOMAIN_TEXT}}`,
+			action: ({ value }: { value: string }) => {
+				READ.push(value);
+				return Promise.resolve(OK);
+			},
+		},
 		a: { description: TEST_STEP, gwta: "probe a", capability: PROBE.a, action: async () => OK },
 		b: { description: TEST_STEP, gwta: "probe b", capability: PROBE.b, action: async () => OK },
 		undecided: { description: TEST_STEP, gwta: "probe undecided", action: async () => ({ ...actionNotOK("no assertion"), verdict: VERDICT.unknown }) },
@@ -208,5 +227,16 @@ describe("a statement on another host", () => {
 		const last = await lastOf(HOLDER.every, [`unknown whether on host ${HOST}, probe undecided`]);
 		expect(last.ok, JSON.stringify(last)).toBe(true);
 		expect(verdictOf(last)).toBe(VERDICT.proved);
+	});
+
+	it("reads a launcher's variable where the launcher holds it and sends its value, which the host doesn't hold", async () => {
+		READ.length = 0;
+		const last = await lastOf(HOLDER.every, [
+			"set supplied from probe supplies",
+			`on host ${HOST}, at access "${Access.public}", at access "${Access.public}", probe reads supplied.id`,
+			`on host ${HOST}, at access "${Access.public}", probe reads "{supplied.id}"`,
+		]);
+		expect(last.ok, JSON.stringify(last)).toBe(true);
+		expect(READ).toEqual([SUPPLIED, SUPPLIED]);
 	});
 });

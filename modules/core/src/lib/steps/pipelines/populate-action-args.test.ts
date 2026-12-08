@@ -1,10 +1,20 @@
 import { describe, it, expect } from "vitest";
 import * as z from "zod";
 import { getDefaultWorld, getTestWorldWithOptions, TEST_BASE_OPTIONS } from "../../test/lib.js";
-import { populateActionArgs } from "./populate-action-args.js";
+import { callInput, populateActionArgs } from "./populate-action-args.js";
 import { Origin, type TOrigin } from "../../domains/protocol.js";
 import type { TFeatureStep } from "../domains/stepper.js";
-import { DOMAIN_NUMBER, DOMAIN_STRING, DOMAIN_TITLE, DOMAIN_VARIABLE_NAME, individualRefDomain, registerDomains } from "../../domains/domains.js";
+import {
+	DOMAIN_FIELD_COMPARISON,
+	DOMAIN_JSON,
+	DOMAIN_NUMBER,
+	DOMAIN_STATEMENT,
+	DOMAIN_STRING,
+	DOMAIN_TITLE,
+	DOMAIN_VARIABLE_NAME,
+	individualRefDomain,
+	registerDomains,
+} from "../../domains/domains.js";
 import { fromJsonText } from "../../domains/json-text.js";
 import { TEST_STEP } from "../../test/test-step.js";
 import { declareDomain } from "../../domains/declared-at.js";
@@ -105,5 +115,38 @@ describe("a parameter's domain", () => {
 	it("refuses JSON that isn't of the domain, naming the field", async () => {
 		const world = await worldWith([]);
 		await expect(populateActionArgs(makeStep("both", '"{"a": 1}"', "pair", Origin.quoted), world)).rejects.toThrow(/^step test\.test: \{both\} refuses .*: b: Invalid input/);
+	});
+});
+
+describe("the input a call sends to another host", () => {
+	const step = (gwta: string, stepValuesMap: NonNullable<TFeatureStep["action"]["stepValuesMap"]>, statements: TFeatureStep["statements"] = new Map()): TFeatureStep => ({
+		...makeStep("", "", DOMAIN_STRING, Origin.quoted),
+		action: { actionName: "test", stepperName: "test", step: { description: TEST_STEP, gwta, action: () => Promise.resolve({ ok: true }) }, stepValuesMap },
+		statements,
+	});
+	const reads = (term: string, origin: TOrigin) => step("reads {value: string}", { value: { term, domain: DOMAIN_STRING, origin } });
+	const within = (inner: TFeatureStep) =>
+		step("within {statement: statement}", { statement: { term: "stated", domain: DOMAIN_STATEMENT, origin: Origin.defined } }, new Map([["statement", [inner]]]));
+	const sentFor = async (inner: TFeatureStep, structured = { id: "urn:a" }) => {
+		const world = getTestWorldWithOptions();
+		await world.shared.set({ term: "held", value: structured, domain: DOMAIN_JSON, origin: Origin.var }, { in: "test", seq: [0], when: "test" });
+		return (await callInput(within(within(inner)), world)).statement;
+	};
+
+	it("states a nested step's variable as its value, at any depth", async () => {
+		expect(await sentFor(reads("held.id", Origin.defined))).toBe('within reads "urn:a"');
+		expect(await sentFor(reads("{held.id}", Origin.quoted))).toBe('within reads "urn:a"');
+	});
+
+	it("states a structured variable as the JSON of its data, and leaves a literal and a name no variable holds as written", async () => {
+		expect(await sentFor(reads("held", Origin.defined))).toBe('within reads {"id":"urn:a"}');
+		expect(await sentFor(reads("a literal", Origin.quoted))).toBe('within reads "a literal"');
+		expect(await sentFor(reads("member", Origin.defined))).toBe("within reads member");
+	});
+
+	it("states the variable a comparison compares by as its value, and keeps the comparison's phrase", async () => {
+		const compares = (term: string) => step("whose {comparison: field-comparison}", { comparison: { term, domain: DOMAIN_FIELD_COMPARISON, origin: Origin.defined } });
+		expect(await sentFor(compares("is more than held.id"))).toBe('within whose is more than "urn:a"');
+		expect(await sentFor(compares('is "held.id"'))).toBe('within whose is "held.id"');
 	});
 });

@@ -35,7 +35,7 @@ export type TParseLine = (line: string) => TStatementAst;
 export type TPatternOf = (functor: string) => string;
 
 /** The separator of a list of statements, as a line writes it. */
-const STATEMENT_SEPARATOR = ", ";
+export const STATEMENT_SEPARATOR = ", ";
 /** The delimiters a statement list reads past a comma within: a quoted or backticked term, and a JSON value. */
 const PAIRED: Readonly<Record<string, string>> = { '"': '"', "`": "`", "{": "}", "[": "]" };
 
