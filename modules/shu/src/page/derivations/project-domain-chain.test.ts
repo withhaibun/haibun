@@ -238,6 +238,26 @@ describe("projectDomainChain", () => {
 		).toEqual([waypointNodeId("Ready")]);
 	});
 
+	it("states in a feature node's hint why the feature ran or was skipped, and none where no cause is recorded", () => {
+		const entry = (cause: TFeatureEntry["cause"]) => ({
+			path: "/features/a.feature",
+			name: "A",
+			evidence: FEATURE_EVIDENCE.trace,
+			cause,
+			status: LEVEL_STATUS.completed,
+			uses: [],
+			establishes: [],
+			declaration: null,
+		});
+		const hintOf = (cause: TFeatureEntry["cause"]) =>
+			projectDomainChain({ features: [entry(cause)], satisfiedDomains: [], forward: [], goals: [], waypoints: [] }).nodes.find((n) => n.label === "feature: A")?.hint;
+		expect(hintOf({ kind: CAUSE.untested, line: "ensure The lamp answers", why: "the lamp doesn't respond", age: 1 })).toBe(
+			"skipped: it stopped at `ensure The lamp answers` since the lamp doesn't respond, so it runs again",
+		);
+		expect(hintOf({ kind: CAUSE.unchanged, age: 1 })).toBe("current: it holds as it was, so it doesn't run");
+		expect(hintOf(null)).toBeUndefined();
+	});
+
 	it("draws an edge between a feature and the feature whose run explains its own, from the reader to the generator that informed it", () => {
 		const feature = (name: string, cause: TFeatureEntry["cause"]) => ({
 			path: `/features/${name}.feature.ts`,

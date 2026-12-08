@@ -24,7 +24,7 @@ import { hashWithColumns } from "./address.js";
 import { SOURCE_DOMAIN, type TCompositeRanges, type TFeatureEntry, type TForwardAffordance, type TWaypointEntry } from "@haibun/core/lib/domains/goal-resolution.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { PROV_WAS_INFORMED_BY, WAYPOINT_TERMS } from "@haibun/core/lib/domains/vocabularies.js";
-import { CAUSE } from "@haibun/core/lib/actuality/domains/feature-trace.js";
+import { CAUSE, causeSaid } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { EDGE_KIND, NODE_KIND, featureNodeKind, waypointNodeKind, type TGraph, type TGraphEdge, type TGraphNode } from "../domains/graph.js";
 import { producingStepRecord } from "@haibun/core/lib/seq-path.js";
 import { stepLabelOf } from "./steps.js";
@@ -227,7 +227,13 @@ export function projectDomainChain(a: TUnificationSnapshot): TGraph {
 	// feature's scope isn't a node here, so a feature's edge ends only at a waypoint the chain draws.
 	for (const f of a.features) {
 		const id = featureNodeId(f.path, f.name);
-		nodes.push({ id, label: `feature: ${f.name}`, kind: featureNodeKind(f.status), ...(f.declaration === null ? {} : { declaration: f.declaration }) });
+		nodes.push({
+			id,
+			label: `feature: ${f.name}`,
+			kind: featureNodeKind(f.status),
+			...(f.cause === null ? {} : { hint: causeSaid(f.cause) }),
+			...(f.declaration === null ? {} : { declaration: f.declaration }),
+		});
 		const related = [
 			[EDGE_KIND.uses, WAYPOINT_TERMS.uses, f.uses],
 			[EDGE_KIND.establishes, WAYPOINT_TERMS.establishes, f.establishes],

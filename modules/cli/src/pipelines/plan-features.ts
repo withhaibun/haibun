@@ -5,7 +5,7 @@
  */
 import { CHECK_YES, ICON_STEP_RUNNING, RECORDED_STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { featuresToRun } from "@haibun/core/lib/actuality/derivations/feature-currency.js";
-import { CAUSE, type TCause, type TEvidence, type TFeatureTrace, type TRerun } from "@haibun/core/lib/actuality/domains/feature-trace.js";
+import { CAUSE, causeSaid, type TCause, type TEvidence, type TFeatureTrace, type TRerun } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import type { TGroupEnded } from "../adapters/actualities.js";
 
 /** The features that run again, in order, each with why: of `traces`' features in `listed`, and every one of them where a directory the
@@ -41,10 +41,7 @@ export function causesOf(collected: readonly string[], planned: readonly TRerun[
 export function plannedLine(path: string, causes: Readonly<Record<string, TCause>>): string {
 	const cause = causes[path];
 	if (cause === undefined) throw new Error(`the plan doesn't state ${path}, which the collector listed`);
-	if (cause.kind === CAUSE.unchanged) return `  ${CHECK_YES} ${path} is current: it holds as it was, so it doesn't run`;
-	if (cause.kind === CAUSE.untested) return `  ${ICON_STEP_RUNNING} ${path} is skipped: it stopped at \`${cause.line}\` since ${cause.why}, so it runs again`;
-	if (cause.kind === CAUSE.failed) return `  ${ICON_STEP_RUNNING} ${path} is refuted: it failed, so it runs again`;
-	return `  ${ICON_STEP_RUNNING} ${path} is stale: ${cause.kind}${"of" in cause ? ` ${cause.of}` : ""}`;
+	return `  ${cause.kind === CAUSE.unchanged ? CHECK_YES : ICON_STEP_RUNNING} ${path} is ${causeSaid(cause)}`;
 }
 
 /** The outcome the evidence recorded where each thing its actuality read holds as it read it, or undefined where one changed. A feature that

@@ -72,6 +72,14 @@ export const CauseSchema = z.discriminatedUnion("kind", [
 	z.object({ kind: z.literal(CAUSE.requested) }).strict(),
 ]);
 export type TCause = z.infer<typeof CauseSchema>;
+/** Returns a feature's state and why, as a plan's line and the chain view's hint give it: current, skipped with the line it stopped at, refuted, or stale. */
+export function causeSaid(cause: TCause): string {
+	if (cause.kind === CAUSE.unchanged) return "current: it holds as it was, so it doesn't run";
+	if (cause.kind === CAUSE.untested) return `skipped: it stopped at \`${cause.line}\` since ${cause.why}, so it runs again`;
+	if (cause.kind === CAUSE.failed) return "refuted: it failed, so it runs again";
+	return `stale: ${cause.kind}${"of" in cause ? ` ${cause.of}` : ""}`;
+}
+
 /** A cause that makes a feature run again. */
 export type TRerunCause = Exclude<TCause, { kind: typeof CAUSE.unchanged | typeof CAUSE.requested }>;
 
