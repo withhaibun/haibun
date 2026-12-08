@@ -26,7 +26,7 @@ import {
 	type TWriteVerb,
 } from "@haibun/core/lib/records/domains/unit.js";
 import { removeEach, writeEach } from "@haibun/core/lib/records/pipelines/write-many.js";
-import { partDeclarationOf, unitParts, type TPart } from "@haibun/core/lib/records/derivations/unit-parts.js";
+import { partDeclarationOf, restatesHeld, UNDECLARED_ID_FIELD, unitParts, type TPart } from "@haibun/core/lib/records/derivations/unit-parts.js";
 import { RecordVersions } from "@haibun/core/lib/records/pipelines/record-versions.js";
 import type { TDeviceChange } from "../ports.js";
 
@@ -172,9 +172,12 @@ export class DeviceGraph implements TDeviceGraph {
 						(field) => held.find((q) => q.predicate === field && q.objectType === undefined)?.object,
 					);
 		this.versions.check([{ name: unit.record, version: unit.version, held: held.length > 0, taken }]);
-		const changes = await Promise.all(unit.parts.map(async (part) => changeOf(part, (await this.quads.query({ subject: part.id, namedGraph: part.label })).at(0)?.accessLevel)));
+		const read = await Promise.all(unit.parts.map(async (part) => ({ part, held: await this.quads.query({ subject: part.id, namedGraph: part.label }) })));
+		// X-DECISION: a part that states what the device holds of its record writes nothing and leaves the record's version.
+		const written = read.filter(({ part, held }) => !restatesHeld(part, held, this.declarations().of(part.label)?.id ?? UNDECLARED_ID_FIELD));
+		const changes = written.map(({ part, held }) => changeOf(part, held.at(0)?.accessLevel));
 		await this.quads.change({ removes: changes.flatMap(({ removes }) => removes), adds: changes.flatMap(({ adds }) => adds) });
-		for (const part of unit.parts) this.versions.changed(part);
+		for (const { part } of written) this.versions.changed(part);
 		return unit.record.id;
 	}
 

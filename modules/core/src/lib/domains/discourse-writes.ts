@@ -14,7 +14,7 @@ import { SOURCE_DIGEST, type TPart } from "./web-annotation.js";
 
 /** The store surface the discourse write helpers call: the writes and the removal of units, and the read of quads. Every
  *  member is an `IQuadStore` member, so every consumer store implements it. */
-export type TDiscourseStore = Pick<IQuadStore, "create" | "merge" | "writeMany" | "remove" | "query">;
+export type TDiscourseStore = Pick<IQuadStore, "create" | "merge" | "writeMany" | "remove" | "query" | "versionOf">;
 
 /** The store a passage is anchored through, which merges its records. */
 type TAnchorStore = Pick<TDiscourseStore, "merge">;

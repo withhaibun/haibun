@@ -126,15 +126,32 @@ function earlUnits(
 	return { units, assertionIndices };
 }
 
+// X-DECISION: the assertor, the subject and the test case of an assertion are shared by every assertion that names them, and a merge of one
+// the store holds states the time of its own write, which changes the record and gives it a new version, so a writer that read the record
+// earlier is refused. A merge of a held record leaves the time the record was generated as it is.
+/** Returns the units with the merge of each record the store holds written without the time its writer states. */
+function keepingGeneration(store: Pick<IQuadStore, "versionOf">, units: readonly TUnitWrite[]): Promise<TUnitWrite[]> {
+	return Promise.all(
+		units.map(async (unit) => {
+			if (unit.verb !== WRITE_VERB.merge) return unit;
+			const { generatedAtTime: _generated, ...stated } = unit.node;
+			return (await store.versionOf({ label: String(unit.node["@type"]), id: String(unit.node.id) })) === null ? unit : { ...unit, node: stated };
+		}),
+	);
+}
+
 /** Records what each assertor states of each subject at `at` (an ISO time) in one batch, in one transaction where the store offers
  *  one: each result as an assertion the step made, linked to the assertor, the subject, the test case and the result. Returns the
  *  assertions' ids of each set of assertions, in their order, each of the step, the subject and the test case. */
-export async function writeEachEarlAssertions(store: Pick<IQuadStore, "writeMany">, sets: readonly TEarlAssertions[], at: string): Promise<string[][]> {
+export async function writeEachEarlAssertions(store: Pick<IQuadStore, "writeMany" | "versionOf">, sets: readonly TEarlAssertions[], at: string): Promise<string[][]> {
 	const attribution = attributionInForce();
 	const made = sets.map(({ assertor, ...asserted }) => earlUnits(asserted, assertor, attribution, at, stepAssertionIds(asserted.step)));
 	const ids = await writeAll(
 		store,
-		made.flatMap(({ units }) => units),
+		await keepingGeneration(
+			store,
+			made.flatMap(({ units }) => units),
+		),
 	);
 	let offset = 0;
 	return made.map(({ units, assertionIndices }) => {
@@ -146,7 +163,7 @@ export async function writeEachEarlAssertions(store: Pick<IQuadStore, "writeMany
 
 /** Records what an assertor states of a subject at `at` (an ISO time): each result as an assertion the step made, linked to the
  *  assertor, the subject, the test case and the result. Returns the assertions' ids, each of the step, the subject and the test case. */
-export async function writeEarlAssertions(store: Pick<IQuadStore, "writeMany">, assertions: TEarlAssertions, at: string): Promise<string[]> {
+export async function writeEarlAssertions(store: Pick<IQuadStore, "writeMany" | "versionOf">, assertions: TEarlAssertions, at: string): Promise<string[]> {
 	return itemAt(await writeEachEarlAssertions(store, [assertions], at), 0);
 }
 

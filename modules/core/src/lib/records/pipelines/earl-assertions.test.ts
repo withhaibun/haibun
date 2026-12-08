@@ -121,6 +121,17 @@ describe("EARL types", () => {
 });
 
 describe("writeEarlAssertions", () => {
+	it("states a test case again at a later time without changing its version, so an update of it from an earlier read isn't refused", async () => {
+		const store = storeDeclaring(EARL_TYPES, TEST_LEVELS);
+		await runAsInstance(() => writeEarlAssertions(store, assertions(STEP), AT));
+		const test = { label: EARL_LABEL.testCase, id: IMAGE_ALT.id };
+		const read = await store.versionOf(test);
+		await runAsInstance(() => writeEarlAssertions(store, assertions(`${STEP}.1`), "2026-12-01T00:00:00.000Z"));
+		expect(await store.versionOf(test)).toBe(read);
+		await store.update({ "@type": EARL_LABEL.testCase, "@id": IMAGE_ALT.id, name: "Images need alternative text" }, read);
+		expect(await recordOf(store, EARL_LABEL.testCase, IMAGE_ALT.id, AccessQuery.all)).toMatchObject({ name: "Images need alternative text", generatedAtTime: AT });
+	});
+
 	it("records each result as an assertion the step made, linked to the assertor, the subject, the test case and the result", async () => {
 		const store = storeDeclaring(EARL_TYPES, TEST_LEVELS);
 		const ids = await runAsInstance(() => writeEarlAssertions(store, assertions(STEP), AT));

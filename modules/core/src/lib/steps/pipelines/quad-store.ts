@@ -474,10 +474,14 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 						at: () => levels.recordTime(),
 					});
 		const provenance: TProvenance | undefined = this.levels && { step: this.levels.currentStep() };
-		const changes = edited.map(({ part, held }) => {
-			const stated = provenance === undefined ? part : withProvenance(part, held, provenance);
-			return { name: { label: part.label, id: part.id }, changes: this.changesOf(stated, held) };
-		});
+		// X-DECISION: a part that states what this layer holds of its record writes nothing and leaves the record's version, so a restated
+		// record doesn't refuse the update of a writer that read it earlier.
+		const changes = edited
+			.filter(({ part, held }) => !(held && this.restatesHeld(part)))
+			.map(({ part, held }) => {
+				const stated = provenance === undefined ? part : withProvenance(part, held, provenance);
+				return { name: { label: part.label, id: part.id }, changes: this.changesOf(stated, held) };
+			});
 		for (const { name, changes: of } of changes) this.assertUnique(name, of);
 		this.apply(changes.flatMap(({ changes: of }) => of));
 		for (const { name } of changes) this.versions.changed(name);

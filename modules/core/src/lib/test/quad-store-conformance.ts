@@ -173,6 +173,22 @@ export function describeQuadStore(
 			expect(await store.get("versioned", "content", GRAPH), "the refused unit isn't written").toBe("second");
 		});
 
+		it("keeps the version of a record whose merge states the fields it holds, writes nothing, and gives the next version to a merge that changes a field", async () => {
+			const name = { label: GRAPH, id: "restated" };
+			const node = { "@type": GRAPH, id: "restated", generatedAtTime: CREATED_AT, content: "same", accessLevel: Access.public };
+			await store.merge(node);
+			const read = await store.versionOf(name);
+			const held = sorted(await store.query({ subject: "restated", namedGraph: GRAPH }));
+			await store.merge(node);
+			await store.merge({ "@type": GRAPH, "@id": "restated", content: "same" });
+			expect(await store.versionOf(name), "a merge that restates the held fields").toBe(read);
+			expect(sorted(await store.query({ subject: "restated", namedGraph: GRAPH })), "writes no quad or row").toEqual(held);
+			await store.update({ "@type": GRAPH, "@id": "restated", content: "same" }, read);
+			await store.merge({ "@type": GRAPH, "@id": "restated", content: "changed" });
+			expect(await store.versionOf(name), "a merge that changes a field").not.toBe(read);
+			expect(await store.get("restated", "content", GRAPH)).toBe("changed");
+		});
+
 		it("keeps the change of each of two writers that read, change and write one record at once", async () => {
 			await store.merge({ "@type": GRAPH, id: "counted", generatedAtTime: CREATED_AT, content: "", accessLevel: Access.public });
 			const append = (mark: string) =>

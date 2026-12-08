@@ -12,6 +12,7 @@ import { recordOfIri } from "./record-iri.js";
 import type { z } from "zod";
 import { unwrap, unwrapToShape, zodTypeLabel } from "../../domains/zod-unwrap.js";
 import type { TReadDeclaration } from "./read-records.js";
+import type { TQuad } from "../../steps/domains/quad-types.js";
 import { edgeWriteOf, type TEdgeDeclaration, type TEdgeWrite, type TPartDeclaration } from "./edge-declarations.js";
 import type { TPartChanges } from "./contract-writes.js";
 import {
@@ -315,14 +316,29 @@ export function unitParts(
 	return { verb, version: statedVersion(verb, version), record: { label, id: part.id }, parts: [...owned, part] };
 }
 
+/** Whether a stated value changes the value a store holds of a field: a null changes a field the store holds, and any other value
+ *  changes it where it differs from the held value. Each store's merge of a record compares its fields through it. */
+export const fieldChanged = (stated: unknown, held: unknown): boolean => (stated === null ? held !== undefined && held !== null : JSON.stringify(stated) !== JSON.stringify(held));
+
 /** Returns the fields of a part that change what the store holds: each field whose value differs from the held value, apart from
  *  the field that identifies the record. A field the node restates as the store holds it isn't a change. */
 export function changedFields({ fields }: TPart, held: Readonly<Record<string, unknown>> | undefined, idField: string): string[] {
 	return Object.entries(fields)
-		.filter(
-			([field, value]) => field !== idField && (value === null ? held?.[field] !== undefined && held[field] !== null : JSON.stringify(value) !== JSON.stringify(held?.[field])),
-		)
+		.filter(([field, value]) => field !== idField && fieldChanged(value, held?.[field]))
 		.map(([field]) => field);
+}
+
+/** Whether a part states nothing a store doesn't hold of its record, as the quads `held` are what the store holds of it: each field it
+ *  states equals the held field, the level included, and each edge it states is held, a replacing edge beside no other held edge of its
+ *  relation. A store writes nothing for such a part and leaves its record's version, so a writer that read the record isn't refused. */
+export function restatesHeld(part: TPart, held: readonly TQuad[], idField: string): boolean {
+	const [first] = held;
+	if (first === undefined) return false;
+	const fields = { ...Object.fromEntries(held.filter((q) => !q.objectType).map((q) => [q.predicate, q.object])), [LinkRelations.ACCESS_LEVEL.rel]: first.accessLevel };
+	const edges = held.filter((q) => q.objectType !== undefined);
+	const edgeHeld = ({ rel, id }: TUnitEdge) => edges.some((q) => q.predicate === rel && q.object === id);
+	const otherEdge = ({ rel, id }: TUnitEdge) => edges.some((q) => q.predicate === rel && q.object !== id);
+	return changedFields(part, fields, idField).length === 0 && part.edges.every((edge) => edgeHeld(edge) && !(edge.replaces && otherEdge(edge)));
 }
 
 /** Returns the node of a record a store holds: its type and its fields, as a write of it states them. */

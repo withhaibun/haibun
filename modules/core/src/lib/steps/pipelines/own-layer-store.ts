@@ -16,7 +16,7 @@ import { heldOutsideAudience, outsideAudience, seenAt, visibleInAudience, widene
 import { ownedEdges, type TReadDeclaration, type TReadDeclarations } from "../../records/derivations/read-records.js";
 import { QuadLayer } from "../../records/machines/quad-layer.js";
 import { NotUnique, uniqueValuesOf, type TRecordName } from "../../records/domains/unit.js";
-import { changedFields, partDeclarationOf, statesOnlyId, wholeFields, UNDECLARED_ID_FIELD, type TPart } from "../../records/derivations/unit-parts.js";
+import { changedFields, partDeclarationOf, restatesHeld, statesOnlyId, wholeFields, UNDECLARED_ID_FIELD, type TPart } from "../../records/derivations/unit-parts.js";
 import { contractChangesOf, type TPartChanges } from "../../records/derivations/contract-writes.js";
 import { callAssuming, callWriteLevel } from "../../domains/capability-context.js";
 import { EARL_LABEL } from "../../domains/earl.js";
@@ -129,6 +129,11 @@ export abstract class OwnLayerStore {
 		const fields = this.heldFields(part);
 		const edges = part.edges.filter(({ rel, id }) => !held.some((q) => q.objectType !== undefined && q.predicate === rel && q.object === id)).map(({ rel }) => rel);
 		return contractChangesOf(part, [...changedFields(part, held.length === 0 ? undefined : fields, this.idFieldOf(part.label)), ...edges], this.partDeclaration, held.length === 0);
+	}
+
+	/** Whether a part states nothing this store's own layer doesn't hold of its record. */
+	protected restatesHeld(part: TPart): boolean {
+		return restatesHeld(part, [...this.quads.ofSubject(part.label, part.id)], this.idFieldOf(part.label));
 	}
 
 	/** Returns the level of the record `name` that this store's own layer holds, or undefined where it doesn't hold the record. */
