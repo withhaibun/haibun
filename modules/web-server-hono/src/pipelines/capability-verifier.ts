@@ -12,6 +12,8 @@ import { audienceFields, capabilityAllows } from "@haibun/core/lib/domains/actio
 import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import { getAuthority, heldAuthority } from "@haibun/core/lib/domains/session-authority.js";
 import { provesDelegation, type TRestsOn } from "@haibun/core/lib/domains/authority-types.js";
+import { carriedSignature, SIGNATURE_HEADER } from "@haibun/core/lib/domains/signature-header.js";
+import { ORIGIN_HEADER } from "@haibun/core/lib/request-context.js";
 import { PRESENTED_AUTHORITY_HEADER } from "../domains/web-server.js";
 import type { Context, TAuthorizedRequest, TCapabilityVerifier, TRequestAuthority, TRequestHeaders, TServed } from "../ports.js";
 
@@ -73,7 +75,9 @@ export async function grantedCapabilityForRequest(request: TAuthorizedRequest | 
 	if (!verdict.ok) return { allowedAction: [], held: [], refused: `the presented authority failed verification: ${verdict.error}` };
 	if (!verdict.invoked) return { allowedAction: [], held: [], refused: "the verified request doesn't name the action it invokes" };
 	const { body } = request;
-	const signedRequest = { method: request.method, url: covered.url, headers: statedHeaders(headers), ...(body === undefined ? {} : { body }) };
+	// X-DECISION: the request an attestation stores as its proof keeps only the headers its signature covers, so a proxy's Authorization,
+	// a cookie or another credential that admitted the request isn't written to a record a reader of the change request reads.
+	const signedRequest = { method: request.method, url: covered.url, headers: signedHeadersOf(headers), ...(body === undefined ? {} : { body }) };
 	return {
 		signedRequest,
 		allowedAction: [...allowedWithoutDelegation, verdict.invoked],
@@ -158,9 +162,18 @@ export function capabilityVerifier(runtime: TRuntime, served: TServed): TCapabil
 	};
 }
 
-/** The headers a request states, without a header whose value it doesn't state. */
-const statedHeaders = (headers: TRequestHeaders): Record<string, string> =>
-	Object.fromEntries(Object.entries(headers).flatMap(([name, value]) => (value === undefined ? [] : [[name, value]])));
+/** The parameter of a carried signature that names the headers it covers, separated by spaces (draft-cavage-http-signatures §2.1.3). */
+const COVERED_PARAMETER = /(?:^|,)\s*headers="([^"]*)"/;
+
+/** The headers of a signed request that its carried signature covers, with the signature and the headers that name the origin the
+ *  request arrived on (`ORIGIN_HEADER`), so a request stored as a proof keeps what verifies it again and none of what admitted it to the
+ *  site, such as a proxy's `Authorization` or a cookie. A signature that doesn't name its headers covers none (`(created)` alone). */
+function signedHeadersOf(headers: TRequestHeaders): Record<string, string> {
+	const signature = carriedSignature(headers);
+	if (signature === undefined) return {};
+	const covered = new Set([SIGNATURE_HEADER, ...Object.values(ORIGIN_HEADER), ...(COVERED_PARAMETER.exec(signature)?.[1] ?? "").toLowerCase().split(/\s+/)]);
+	return Object.fromEntries(Object.entries(headers).flatMap(([name, value]) => (value !== undefined && covered.has(name.toLowerCase()) ? [[name, value]] : [])));
+}
 
 /** The value of a header by its name, in any case. */
 function headerOf(headers: TRequestHeaders, name: string): string | undefined {

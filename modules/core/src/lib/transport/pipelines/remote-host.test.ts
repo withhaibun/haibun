@@ -27,6 +27,12 @@ describe("a step's result from another host", () => {
 		expect(verdictOf(result)).toBe(verdict);
 	});
 
+	it.each([true, false])("reads a host's unserved response that states proved as refuted (refused: %s)", (refused) => {
+		const result = readAt(VERDICT.proved, refused);
+		expect(result.ok).toBe(false);
+		expect(verdictOf(result)).toBe(VERDICT.refuted);
+	});
+
 	it("reads a proved step as the result that passed", () => {
 		expect(verdictOf({ ok: true })).toBe(VERDICT.proved);
 	});

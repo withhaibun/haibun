@@ -24,6 +24,9 @@ export function requestHaibunNs(): string {
 
 type TRequestHeaders = Record<string, string | undefined>;
 
+/** The headers that name the host a request arrived on, from which `requestBaseIri` reads its origin. */
+export const ORIGIN_HEADER = { host: "host", forwardedHost: "x-forwarded-host" } as const;
+
 /** The scheme of a request that a proxy didn't forward: one that reached the server directly, over plain HTTP. */
 const UNFORWARDED_SCHEME = "http";
 
@@ -41,8 +44,8 @@ export const namedOrigin = (origins: readonly string[], host: string | undefined
  * that host. Returns undefined where the request doesn't state a Host.
  */
 export function requestBaseIri(headers: TRequestHeaders | undefined, origins: readonly string[]): string | undefined {
-	const host = firstOf(headers?.host);
-	const reached = namedOrigin(origins, firstOf(headers?.["x-forwarded-host"])) ?? namedOrigin(origins, host);
+	const host = firstOf(headers?.[ORIGIN_HEADER.host]);
+	const reached = namedOrigin(origins, firstOf(headers?.[ORIGIN_HEADER.forwardedHost])) ?? namedOrigin(origins, host);
 	if (reached !== undefined) return reached;
 	return host === undefined ? undefined : `${UNFORWARDED_SCHEME}://${host}`;
 }

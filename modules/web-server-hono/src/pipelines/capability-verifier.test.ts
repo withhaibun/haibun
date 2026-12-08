@@ -68,6 +68,16 @@ describe("what a request carries to a boundary", () => {
 		expect(carried.principal, "and who proved it, which is who acted").toBe(READER);
 	});
 
+	it("stores of the signed request only the headers its signature covers, so a proxy's Authorization or a cookie isn't kept", async () => {
+		const authority = new SessionAuthority(actualityClock());
+		authority.registerVerifier(readerVerifier());
+		const signature = 'keyId="did:key:zReader#zReader",headers="(request-target) capability-invocation",signature="abc"';
+		const admitting = { authorization: "Basic cmVhZGVyOnNlY3JldA==", cookie: "session=secret", "x-forwarded-for": "10.0.0.1" };
+		const arrived = { ...signedRequest(ACTION), headers: { ...signedRequest(ACTION).headers, signature, host: "site.test:8123", ...admitting } };
+		const carried = await grantedCapabilityForRequest(arrived, runtimeWith(authority), NOBODY);
+		expect(carried.signedRequest?.headers).toEqual({ "capability-invocation": signedRequest(ACTION).headers["capability-invocation"], signature, host: "site.test:8123" });
+	});
+
 	it("carries the audience of a narrowed capability, and omits it for a capability over its root's target", async () => {
 		const CIRCLE = "http://site.test:8123/federation/actors/circle";
 		const reaching = (audience?: string): IAuthorityVerifier =>

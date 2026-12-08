@@ -5,7 +5,7 @@
  */
 import * as z from "zod";
 import { RecordSchema } from "../../domains/json-text.js";
-import { VERDICT, type TActionResult } from "../../domains/protocol.js";
+import { VERDICT, type TActionResult, type TVerdict } from "../../domains/protocol.js";
 import { actionNotOK } from "../../domains/util.js";
 import type { StepTool } from "../../steps/pipelines/step-registry.js";
 import { hostScopedMethodName } from "../../steps/domains/step-method.js";
@@ -57,11 +57,15 @@ export function remoteTools(rpc: TRemoteSteps, remoteUrl: string, { hostId, desc
 	);
 }
 
+/** The verdicts a host's refusal or failure carries to the caller's result: a call the host didn't serve isn't proved. */
+const UNSERVED_VERDICTS: ReadonlySet<TVerdict> = new Set([VERDICT.unknown, VERDICT.contradiction]);
+
 /** A remote call the host didn't serve, as this step's result: the host's structured refusal, with its cause and remedy, or its failure's words,
  *  and the verdict the host computed for the step. A result states a verdict only where it isn't refuted, as a step's own result does. */
+// X-DECISION: a host's unserved response that states proved is read as refuted, so a host can't upgrade a caller's failed step to proved.
 export const unserved = ({ reason, refusal }: { reason: string; refusal?: TRpcRefusal }): TActionResult => {
 	const result = refusal !== undefined && "refused" in refusal ? actionRefused(refusal.refused, refusal.remedy) : actionNotOK(reason);
-	return refusal === undefined || refusal.verdict === VERDICT.refuted ? result : { ...result, verdict: refusal.verdict };
+	return refusal !== undefined && UNSERVED_VERDICTS.has(refusal.verdict) ? { ...result, verdict: refusal.verdict } : result;
 };
 
 /** Calls a step on the remote host and invokes the capability the step declares. The remote step's refusal is this step's
