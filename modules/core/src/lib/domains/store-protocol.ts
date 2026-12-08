@@ -7,7 +7,8 @@
  * Responses use a `{ result }` envelope, so a response with an undefined result serializes to JSON.
  */
 import { ActionSchema, type TAction } from "./actions.js";
-import { parseRefused } from "../transport/domains/rpc-wire.js";
+import { parseRefused, RemedySchema } from "../transport/domains/rpc-wire.js";
+import { RefusalCauseSchema } from "./refusal.js";
 import { DensityQuerySchema, GraphQuerySchema } from "../steps/domains/quad-types.js";
 import * as z from "zod";
 import { AccessLevelSchema } from "./resources.js";
@@ -60,8 +61,12 @@ const WriteRefusalSchema = z.union([
 	z.object({ outsideContract: z.object({ step: z.string(), outside: z.array(z.string()) }) }),
 ]);
 
-/** How a unit of a batch ended, as a transport carries it. */
-const UnitWrittenSchema: z.ZodType<TUnitWritten> = z.union([z.object({ id: z.string() }), z.object({ refused: z.string(), changedSinceRead: z.literal(true).optional() })]);
+/** How a unit of a batch ended, as a transport carries it: the record written with the level the serving store wrote it at, or why it
+ *  wasn't written, with the cause and the remedy of a refusal the serving store stated as data. */
+const UnitWrittenSchema: z.ZodType<TUnitWritten> = z.union([
+	z.object({ id: z.string(), accessLevel: AccessLevelSchema }),
+	z.object({ refused: z.string(), changedSinceRead: z.literal(true).optional(), caused: z.object({ refused: RefusalCauseSchema, remedy: RemedySchema }).optional() }),
+]);
 
 /** The value a write of one unit returns: the id of the unit's record. */
 export const WrittenIdSchema = z.string();

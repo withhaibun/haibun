@@ -23,12 +23,13 @@ import {
 	type TUnitWrite,
 	type TUnitRemoved,
 	type TUnitWritten,
+	type TWrittenRecord,
 	type TWriteVerb,
 } from "@haibun/core/lib/records/domains/unit.js";
-import { removeEach, writeEach } from "@haibun/core/lib/records/pipelines/write-many.js";
+import { removeEach, writeRouted } from "@haibun/core/lib/records/pipelines/write-many.js";
 import { partDeclarationOf, restatesHeld, UNDECLARED_ID_FIELD, unitParts } from "@haibun/core/lib/records/derivations/unit-parts.js";
 import { RecordVersions } from "@haibun/core/lib/records/pipelines/record-versions.js";
-import { leveledParts, SERVED_LEVELS, type TLeveledPart } from "@haibun/core/lib/records/derivations/write-levels.js";
+import { leveledParts, SERVED_LEVELS, writtenRecordOf, type TLeveledPart } from "@haibun/core/lib/records/derivations/write-levels.js";
 import type { TDeviceChange } from "../ports.js";
 
 /** Returns the change one part makes of the device's quads: each field in place of the quad of its predicate, a null removing it,
@@ -122,21 +123,26 @@ export class DeviceGraph implements TDeviceGraph {
 		});
 	}
 
-	create(node: TNode): Promise<string> {
-		return this.inTurn(() => this.writeNow(WRITE_VERB.create, node, undefined));
+	async create(node: TNode): Promise<string> {
+		return (await this.writeInTurn({ verb: WRITE_VERB.create, node })).id;
 	}
 
-	update(node: TNode, version: TReadVersion): Promise<string> {
-		return this.inTurn(() => this.writeNow(WRITE_VERB.update, node, version));
+	async update(node: TNode, version: TReadVersion): Promise<string> {
+		return (await this.writeInTurn({ verb: WRITE_VERB.update, node, version })).id;
 	}
 
-	merge(node: TNode): Promise<string> {
-		return this.inTurn(() => this.writeNow(WRITE_VERB.merge, node, undefined));
+	async merge(node: TNode): Promise<string> {
+		return (await this.writeInTurn({ verb: WRITE_VERB.merge, node })).id;
 	}
 
 	/** Writes each unit through its verb, one after another, and returns how each ended. */
 	writeMany(units: readonly TUnitWrite[]): Promise<TUnitWritten[]> {
-		return writeEach(this, units);
+		return writeRouted(units.map((unit) => ({ own: () => this.writeInTurn(unit) })));
+	}
+
+	/** Writes one unit in turn with the device's other writes, and returns the record it wrote. */
+	private writeInTurn(unit: TUnitWrite): Promise<TWrittenRecord> {
+		return this.inTurn(() => this.writeNow(unit.verb, unit.node, unit.verb === WRITE_VERB.update ? unit.version : undefined));
 	}
 
 	/** Makes each removal, one after another, and returns how each ended. */
@@ -146,8 +152,8 @@ export class DeviceGraph implements TDeviceGraph {
 
 	/** Writes the unit a verb writes from a node in one transaction of the device's quads, each field in place of the quad of its
 	 *  predicate and a null removing it, and each edge in place of the record's edge to its target, or to any target where it is
-	 *  the record's one target of the relation. Returns the id of the unit's record. */
-	private async writeNow(verb: TWriteVerb, node: TNode, version: TReadVersion | undefined): Promise<string> {
+	 *  the record's one target of the relation. Returns the unit's record with the level it is held at. */
+	private async writeNow(verb: TWriteVerb, node: TNode, version: TReadVersion | undefined): Promise<TWrittenRecord> {
 		// A page's write isn't part of a step of actuality.
 		const unit = unitParts(
 			verb,
@@ -181,7 +187,10 @@ export class DeviceGraph implements TDeviceGraph {
 		const changes = written.map(({ part }) => changeOf(part));
 		await this.quads.change({ removes: changes.flatMap(({ removes }) => removes), adds: changes.flatMap(({ adds }) => adds) });
 		for (const { part } of written) this.versions.changed(part);
-		return unit.record.id;
+		return writtenRecordOf(
+			unit.record,
+			leveled.map(({ part }) => part),
+		);
 	}
 
 	/** Reads a page of the records the device holds, without a search of their text. */

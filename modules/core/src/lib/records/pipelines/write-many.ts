@@ -17,14 +17,15 @@ import {
 	type TUnitWrite,
 	type TUnitWritten,
 	type TWritePort,
+	type TWrittenRecord,
 } from "../domains/unit.js";
 
 /** The verbs that write a unit of a batch. */
 type TUnitVerbs = Pick<TWritePort, "create" | "update" | "merge">;
 
-/** A unit of a batch with what writes it: a store that writes it, or the caller's own write of it. A unit the caller refused
- *  before its write holds what the refusal threw. */
-export type TRoutedUnit = TUnitThrough | { own: () => Promise<string> } | { caught: unknown };
+/** A unit of a batch with what writes it: a store that writes it, or the caller's own write of it, which returns the record it wrote.
+ *  A unit the caller refused before its write holds what the refusal threw. */
+export type TRoutedUnit = TUnitThrough | { own: () => Promise<TWrittenRecord> } | { caught: unknown };
 
 /** A unit of a batch that a store writes: through its writeMany in a batch, or through the unit's verb alone. */
 type TUnitThrough = { write: TUnitWrite; through: TUnitVerbs & Pick<TWritePort, "writeMany"> };
@@ -52,7 +53,7 @@ function runThrough(routed: readonly TRoutedUnit[], at: number, through: Pick<TW
 	return run;
 }
 
-/** Writes routed units in their order, and returns how each ended: the id of its record, or why it wasn't written. Each consecutive
+/** Writes routed units in their order, and returns how each ended: the record written with its level, or why it wasn't written. Each consecutive
  *  run of units one store writes is written through one call of that store's writeMany, in one transaction where the store offers
  *  one. Each unit the caller writes itself is written after the units before it. */
 export async function writeRouted(routed: readonly TRoutedUnit[]): Promise<TUnitWritten[]> {
@@ -65,7 +66,7 @@ export async function writeRouted(routed: readonly TRoutedUnit[]): Promise<TUnit
 		} else if ("own" in unit)
 			written.push(
 				await unit.own().then(
-					(id) => ({ id }),
+					(written): TUnitWritten => written,
 					(caught: unknown) => unitRefusal(caught, errorDetail(caught)),
 				),
 			);
@@ -78,12 +79,9 @@ export async function writeRouted(routed: readonly TRoutedUnit[]): Promise<TUnit
  *  caller reads its cause, such as a record that changed since its read. */
 export function writeRoutedOne(unit: TRoutedUnit): Promise<string> {
 	if (isThrough(unit)) return writeUnitOf(unit.through, unit.write);
-	if ("own" in unit) return unit.own();
+	if ("own" in unit) return unit.own().then(({ id }) => id);
 	return Promise.reject(unit.caught instanceof Error ? unit.caught : new Error(errorDetail(unit.caught)));
 }
-
-/** Writes each unit in order, and returns the id of each unit's record, or why the store didn't write it. */
-export const writeEach = (port: TUnitVerbs, units: readonly TUnitWrite[]): Promise<TUnitWritten[]> => writeRouted(units.map((unit) => ({ own: () => writeUnitOf(port, unit) })));
 
 /** Makes each removal in order, and returns the record each removed, or why the store didn't make it. */
 export async function removeEach(port: Pick<TWritePort, "remove">, removals: readonly TRemoval[]): Promise<TUnitRemoved[]> {

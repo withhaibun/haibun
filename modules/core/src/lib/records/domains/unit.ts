@@ -9,6 +9,7 @@
 import * as z from "zod";
 import { RefusalError } from "../../domains/refusal-terms.js";
 import type { TRefusalCause } from "../../domains/refusal.js";
+import type { AccessLevel } from "../../domains/resources.js";
 import type { TRemedy } from "../../transport/domains/rpc-wire.js";
 
 /** The JSON-LD keywords a node states: the type of its record, and the id of a record a reference names. */
@@ -107,11 +108,13 @@ export type TUnitWrite = { verb: typeof WRITE_VERB.create | typeof WRITE_VERB.me
 /** Why the store didn't write one unit of a batch, where it is the cause, that the unit's record changed since the version its update
  *  states, and the cause and the remedy of a refusal the store stated as data, such as the refusal of an attribution. */
 export type TUnitRefused = { refused: string; changedSinceRead?: true; caused?: { refused: TRefusalCause; remedy: TRemedy } };
-/** How one unit of a batch ended: the id of its record, or why the store didn't write it. */
-export type TUnitWritten = { id: string } | TUnitRefused;
+/** A record a store wrote: its id, and the level the store wrote it at. */
+export type TWrittenRecord = { id: string; accessLevel: AccessLevel };
+/** How one unit of a batch ended: the record the store wrote, or why the store didn't write it. */
+export type TUnitWritten = TWrittenRecord | TUnitRefused;
 
-/** Returns whether one unit of a batch was written, with the id of its record. */
-export const isWritten = (outcome: TUnitWritten): outcome is { id: string } => "id" in outcome;
+/** Returns whether one unit of a batch was written, with the id of its record and the level it was written at. */
+export const isWritten = (outcome: TUnitWritten): outcome is TWrittenRecord => "id" in outcome;
 
 /** Returns the version a write states, and the version the store holds, as a refusal names them. */
 const statedText = (version: TReadVersion): string => (version === null ? "that the store didn't hold the record" : `version ${version}`);

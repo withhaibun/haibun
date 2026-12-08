@@ -59,10 +59,11 @@ import {
 	type TUnitWrite,
 	type TUnitRemoved,
 	type TUnitWritten,
+	type TWrittenRecord,
 	type TWriteVerb,
 } from "../../records/domains/unit.js";
 import { removeEach, writeRouted, writeRoutedOne, type TRoutedUnit } from "../../records/pipelines/write-many.js";
-import { leveledUnit, SERVED_LEVELS, type TLeveledPart, type TLeveledUnit, type TLevelRule } from "../../records/derivations/write-levels.js";
+import { leveledUnit, SERVED_LEVELS, writtenRecordOf, type TLeveledPart, type TLeveledUnit, type TLevelRule } from "../../records/derivations/write-levels.js";
 import { EDGE_TARGET, edgeWriteOf } from "../../records/derivations/edge-declarations.js";
 import { nodeOf, unitParts, type TPart, type TUnitEdge, type TUnitParts } from "../../records/derivations/unit-parts.js";
 import { refuseEngineWrite } from "../../records/domains/engine-writes.js";
@@ -447,7 +448,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	 * first, against the verb's version, the step's contract and the types' unique sets, and then applied without an await, so a
 	 * reader, a carry at a scenario's end or a backing registration during the write never reads a unit that is half written.
 	 */
-	private async writeOwn(unit: TLeveledUnit): Promise<string> {
+	private async writeOwn(unit: TLeveledUnit): Promise<TWrittenRecord> {
 		const anchors = anchorWrites(unit);
 		if (anchors.length > 0) await assertAnchorsCurrent(unit, anchors, (bodyId) => heldDigestIn(this, bodyId));
 		// A target a backing store holds is read there, so a unit whose targets this layer holds is applied without an await.
@@ -496,7 +497,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		for (const { name, changes: of } of changes) this.assertUnique(name, of);
 		this.apply(changes.flatMap(({ changes: of }) => of));
 		for (const { name } of changes) this.versions.changed(name);
-		return unit.record.id;
+		return writtenRecordOf(unit.record, unit.parts);
 	}
 
 	/** Refuses a unit with an edge to a record that the unit doesn't write and this store's own layer doesn't hold, where the edge

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { heldRecordIri } from "../test/declared-types.js";
 import { QuadStore, newStoreChain } from "../steps/pipelines/quad-store.js";
-import { handleStoreCall, isStoreMethod, requiredStoreCapability, STORE_READ, STORE_WRITE } from "./store-protocol.js";
+import { handleStoreCall, isStoreMethod, requiredStoreCapability, STORE_READ, STORE_WRITE, UnitsWrittenSchema } from "./store-protocol.js";
 import { itemAt } from "./item-at.js";
 import { GraphQueryResultSchema, pageBound } from "../steps/domains/quad-types.js";
 import { storeDeclaring, TEST_LEVELS } from "../test/declared-types.js";
@@ -41,6 +41,22 @@ describe("handleStoreCall", () => {
 		const store = new QuadStore(newStoreChain());
 		await expect(handleStoreCall(store, "store.create", { node: { id: "w-1" } })).rejects.toThrow();
 		await expect(handleStoreCall(store, "store.getClusteredQuads", { perTypeLimit: 10 })).rejects.toThrow();
+	});
+
+	it("returns the level the store wrote each unit at and a refused unit's cause and remedy, and a transport refuses an outcome without its level", async () => {
+		const store = new QuadStore(newStoreChain());
+		const units = [
+			{ verb: "merge", node: { "@type": "Widget", id: "w-1", accessLevel: Access.opened } },
+			{ verb: "merge", node: { "@type": "Widget", id: "w-2" } },
+		];
+		const { result } = await handleStoreCall(store, "store.writeMany", { units });
+		const [written, refused] = UnitsWrittenSchema.parse(JSON.parse(JSON.stringify(result)).value);
+		expect(written, "a written unit states its level").toEqual({ id: "w-1", accessLevel: Access.opened });
+		const LEVEL = LinkRelations.ACCESS_LEVEL.rel;
+		expect(refused, "a unit without a level of a type that doesn't declare one").toMatchObject({
+			caused: { refused: { cause: REFUSAL_CAUSE.invalid, field: LEVEL }, remedy: { do: REMEDY.edit, field: LEVEL } },
+		});
+		expect(UnitsWrittenSchema.safeParse([{ id: "w-1" }]).success, "an outcome without its level").toBe(false);
 	});
 
 	it("writes a unit's edge, which a read returns with its target's type", async () => {
