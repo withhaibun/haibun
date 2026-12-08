@@ -4,6 +4,7 @@ import {
 	EVENT_KIND,
 	EVENT_TYPE,
 	EventFormatter,
+	HYPERMEDIA,
 	ICON_STEP_RUNNING,
 	LIFECYCLE_STAGE,
 	LOG_LEVEL_INFO,
@@ -38,12 +39,18 @@ export default class ConsoleMonitorStepper extends AStepper implements IHasCycle
 	options = {
 		CONSOLE_MONITOR_VERBOSE: { desc: "Show all events including step starts", parse: (s: string) => ({ result: s === "true" }) },
 		CONSOLE_MONITOR_LOGS: { desc: "Show log events", default: "true", parse: (s: string) => ({ result: s !== "false" }) },
+		CONSOLE_MONITOR_PRODUCTS: {
+			desc: "Show the summary a step's products state, on a line after the step's end",
+			default: "false",
+			parse: (s: string) => ({ result: s === "true" }),
+		},
 		CONSOLE_MONITOR_LIFECYCLE: { desc: "Show lifecycle events", default: "true", parse: (s: string) => ({ result: s !== "false" }) },
 	};
 
 	private verbose: boolean = false;
 	private showLogEvents: boolean = true;
 	private showLifecycleEvents: boolean = true;
+	private showProducts: boolean = false;
 	private lastLevel: string = "";
 	private minLevel: TShownLogLevel = LOG_LEVEL_INFO;
 	/** The steps in flight, by their seqPath, the latest log of a step in flight, and when the console last showed a line. */
@@ -58,6 +65,7 @@ export default class ConsoleMonitorStepper extends AStepper implements IHasCycle
 			this.verbose = getStepperOption(this, "CONSOLE_MONITOR_VERBOSE", moduleOptions) === "true";
 			this.showLogEvents = getStepperOption(this, "CONSOLE_MONITOR_LOGS", moduleOptions) === "true";
 			this.showLifecycleEvents = getStepperOption(this, "CONSOLE_MONITOR_LIFECYCLE", moduleOptions) === "true";
+			this.showProducts = getStepperOption(this, "CONSOLE_MONITOR_PRODUCTS", moduleOptions) === "true";
 			this.minLevel = options.LOG_LEVEL;
 			this.lastShown = this.getWorld().clock.now();
 			this.readQuiet();
@@ -122,6 +130,7 @@ export default class ConsoleMonitorStepper extends AStepper implements IHasCycle
 
 		if (!visible) return;
 
+		this.showSummary(event);
 		if (event.kind === EVENT_KIND.lifecycle && !this.showLifecycleEvents) return;
 		if (event.kind === EVENT_KIND.log && !this.showLogEvents) return;
 
@@ -133,6 +142,13 @@ export default class ConsoleMonitorStepper extends AStepper implements IHasCycle
 		}
 
 		this.show(event);
+	}
+
+	/** Shows the summary that the products of a step's end state, as a log line of the step, where the monitor shows products. */
+	private showSummary(event: THaibunEvent): void {
+		if (!this.showProducts || event.kind !== EVENT_KIND.lifecycle || event.type !== EVENT_TYPE.step || event.stage !== LIFECYCLE_STAGE.end) return;
+		const summary = event.products?.[HYPERMEDIA.SUMMARY];
+		if (typeof summary === "string") this.show(LogEvent.parse({ id: event.id, timestamp: event.timestamp, kind: EVENT_KIND.log, level: event.level, message: printable(summary) }));
 	}
 
 	/** Writes `event`'s line to the console. */

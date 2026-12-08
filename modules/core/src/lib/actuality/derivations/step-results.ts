@@ -2,7 +2,7 @@
  * A step's result, and its feature's step totals: the result a step's action and its cycles determine, the products its
  * events and facts retain, and the totals that grow with each finished step.
  */
-import { ownFailure, type TActionResult, type TFeatureSteps, type TStepResult } from "../../domains/protocol.js";
+import { HYPERMEDIA, ownFailure, type TActionResult, type TFeatureSteps, type TStepResult } from "../../domains/protocol.js";
 import type { TAfterStepResult, TFeatureStep, TStepAction } from "../../steps/domains/stepper.js";
 
 /** The number of a feature's most recent finished steps whose results a reader can read in full. foldStep reduces every
@@ -18,6 +18,17 @@ export function retainedProducts(
 	if (retain === undefined || retain === true) return products;
 	if (retain === false || products === undefined) return undefined;
 	return retain(products);
+}
+
+/** The products kept on a step's end event: those `retainedProducts` returns, and where a step retains none, the summary its products state,
+ *  which a monitor shows, so the event doesn't repeat a list the products hold. The facts of the step's products hold only what it retains. */
+export function endedProducts(
+	products: Record<string, unknown> | undefined,
+	retain: boolean | ((p: Record<string, unknown>) => Record<string, unknown> | undefined) | undefined,
+): Record<string, unknown> | undefined {
+	const kept = retainedProducts(products, retain);
+	const summary = products?.[HYPERMEDIA.SUMMARY];
+	return kept === undefined && summary !== undefined ? { [HYPERMEDIA.SUMMARY]: summary } : kept;
 }
 
 /** Adds one finished step to its feature's step totals: the count, the first start, the last end and the failure. */

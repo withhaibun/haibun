@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { afterStepOutcome, foldStep, stepResultOf } from "./step-results.js";
+import { afterStepOutcome, endedProducts, foldStep, stepResultOf } from "./step-results.js";
 import { actionNotOK, actionOK } from "../../domains/util.js";
-import { ownFailure, VERDICT, type TFeatureSteps, type TStepResult } from "../../domains/protocol.js";
+import { HYPERMEDIA, ownFailure, VERDICT, type TFeatureSteps, type TStepResult } from "../../domains/protocol.js";
 import type { TFeatureStep, TStepAction } from "../../steps/domains/stepper.js";
 
 const action = { stepperName: "Haibun", actionName: "onHost" } as TStepAction;
@@ -32,5 +32,18 @@ describe("a step's result after the afterStep cycles", () => {
 	});
 	it("states no verdict where the cycle that fails a passing step states none", () => {
 		expect(afterStepOutcome(actionOK(), [{ failed: "refuted" }])).not.toHaveProperty("verdict");
+	});
+});
+
+describe("the products a step's end event keeps", () => {
+	const products = { rows: [1, 2], [HYPERMEDIA.SUMMARY]: "2 rows" };
+	it("keeps the products a step retains", () => {
+		expect(endedProducts(products, true)).toEqual(products);
+	});
+	it("keeps the summary alone where the step retains no products", () => {
+		expect(endedProducts(products, false)).toEqual({ [HYPERMEDIA.SUMMARY]: "2 rows" });
+	});
+	it("keeps nothing where the products state no summary", () => {
+		expect(endedProducts({ rows: [1] }, false)).toBeUndefined();
 	});
 });

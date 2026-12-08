@@ -3,7 +3,8 @@ import { getDefaultWorld } from "../lib/test/lib.js";
 import VariablesStepper from "./variables-stepper.js";
 import Haibun from "./haibun-stepper.js";
 import ConsoleMonitorStepper, { QUIET_MS } from "./console-monitor-stepper.js";
-import { EVENT_KIND, EVENT_TYPE, LIFECYCLE_STAGE, type THaibunEvent } from "../lib/domains/protocol.js";
+import { getStepperOptionName } from "../lib/domains/util.js";
+import { EVENT_KIND, EVENT_TYPE, HYPERMEDIA, LIFECYCLE_STAGE, type THaibunEvent } from "../lib/domains/protocol.js";
 import { Runner } from "../lib/pipelines/runner.js";
 import { asFeatures } from "../lib/test/resolver-features.js";
 
@@ -98,5 +99,53 @@ describe("ConsoleMonitorStepper", () => {
 		} finally {
 			console.log = originalLog;
 		}
+	});
+
+	describe("a step's product summary", () => {
+		const SUMMARY = "3 Actions: 2 open";
+		const ended = (products: Record<string, unknown>): THaibunEvent =>
+			({
+				id: "0.1.0.1",
+				timestamp: 1,
+				source: "haibun",
+				kind: EVENT_KIND.lifecycle,
+				type: EVENT_TYPE.step,
+				stage: LIFECYCLE_STAGE.end,
+				level: "info",
+				in: "list",
+				status: "completed",
+				verdict: "proved",
+				products,
+			}) as THaibunEvent;
+		const shownFor = async (products: boolean, event: THaibunEvent): Promise<string[]> => {
+			const world = getDefaultWorld({ HAIBUN_LOG_LEVEL: "info" });
+			const monitor = new ConsoleMonitorStepper();
+			world.moduleOptions = {
+				...world.moduleOptions,
+				[getStepperOptionName(monitor, "CONSOLE_MONITOR_PRODUCTS")]: String(products),
+				[getStepperOptionName(monitor, "CONSOLE_MONITOR_LIFECYCLE")]: "false",
+			};
+			await monitor.setWorld(world, [monitor]);
+			const consoleLogs: string[] = [];
+			const originalLog = console.log;
+			console.log = (...args: unknown[]) => void consoleLogs.push(args.join(" "));
+			try {
+				await monitor.cycles.startActuality();
+				monitor.cycles.onEvent?.(event);
+			} finally {
+				console.log = originalLog;
+				await monitor.cycles.endActuality();
+			}
+			return consoleLogs;
+		};
+
+		it("is the only line a step's end shows where the monitor shows products and not lifecycle", async () => {
+			expect(await shownFor(true, ended({ [HYPERMEDIA.SUMMARY]: SUMMARY }))).toEqual([expect.stringContaining(SUMMARY)]);
+		});
+
+		it("isn't shown where the option is off, or where the products state no summary", async () => {
+			expect(await shownFor(false, ended({ [HYPERMEDIA.SUMMARY]: SUMMARY }))).toEqual([]);
+			expect(await shownFor(true, ended({}))).toEqual([]);
+		});
 	});
 });

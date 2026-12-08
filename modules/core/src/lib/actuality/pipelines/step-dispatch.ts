@@ -39,7 +39,7 @@ import type { TList } from "../../domains/lists.js";
 import { stepMethodName, hostScopedMethodName } from "../../steps/domains/step-method.js";
 import { authorizeToolCapability } from "../../steps/pipelines/gate.js";
 import { augmentViewHypermedia, isViewOnlyDomain, productsRetained } from "../../steps/derivations/step-hypermedia.js";
-import { RESULTS_READ_IN_FULL, afterStepOutcome, foldStep, retainedProducts, stepResultOf } from "../derivations/step-results.js";
+import { RESULTS_READ_IN_FULL, afterStepOutcome, endedProducts, foldStep, retainedProducts, stepResultOf } from "../derivations/step-results.js";
 import {
 	asRecorded,
 	authorizationOf,
@@ -288,7 +288,7 @@ export async function dispatchStep(ctx: DispatchContext, featureStep: TFeatureSt
 	const verdict = verdictOf(actionResult);
 	await moveActuality(
 		world,
-		stepEndEvent(stated, called, { status: ended, verdict, error, products: retainedProducts(actionResult.products, productsRetained(world, action.step)) }, world.clock.now()),
+		stepEndEvent(stated, called, { status: ended, verdict, error, products: endedProducts(actionResult.products, productsRetained(world, action.step)) }, world.clock.now()),
 	);
 	// A call a transport carries states what it read back, since its caller reads the result and not a line.
 	const result = featureStep.programmatic === true && actionResult.products !== undefined ? { result: resultText(actionResult.products) } : {};
