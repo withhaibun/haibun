@@ -68,6 +68,7 @@ describe("shu-annotated-body's taggings and calls on a passage", () => {
 
 	beforeEach(async () => {
 		newPage();
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"], shouldAdvanceTime: true });
 		provideLayout();
 		serveThePage();
 		installAuthority({ ...authorityPort(), may: () => true });
@@ -107,7 +108,13 @@ describe("shu-annotated-body's taggings and calls on a passage", () => {
 		host.appendChild(body);
 		await body.updateComplete;
 	});
-	afterEach(() => document.body.replaceChildren());
+	// The text annotator's destroy() leaves its debounced redraws pending, some behind a promise, so they run here, while the
+	// document they draw in exists.
+	afterEach(async () => {
+		document.body.replaceChildren();
+		await vi.runAllTimersAsync();
+		vi.useRealTimers();
+	});
 
 	/** Waits for the cards the rail places a frame after the body mounts. */
 	const placed = () =>

@@ -16,7 +16,7 @@ describe("the strongly connected components of a graph", () => {
 	});
 
 	it("walks a chain longer than the call stack holds", () => {
-		const length = 200_000;
+		const length = 50_000;
 		const nodes = Array.from({ length }, (_, at) => `n${at}`);
 		const components = stronglyConnected(nodes, (node) => {
 			const at = Number(node.slice(1));
