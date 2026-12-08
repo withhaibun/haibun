@@ -122,7 +122,8 @@ export function keyedId(label: string, keys: readonly TRecordKey[], node: Readon
 			label,
 			key.address.map((field) => keyValueOf(node[field])),
 		);
-	const stated = node[key.inverseFunctional];
+	const listed = node[key.inverseFunctional];
+	const stated = Array.isArray(listed) && listed.length === 1 ? listed[0] : listed;
 	const value = isReference(stated) ? recordOfCurie(stated[NODE_KEY.id])?.id : stated;
 	if (typeof value !== "string" || value.trim() === "")
 		throw new Error(`a ${label} record is identified by its ${key.inverseFunctional}, and this record states ${JSON.stringify(value)}`);

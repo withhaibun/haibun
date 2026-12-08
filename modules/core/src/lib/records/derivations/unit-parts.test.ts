@@ -156,6 +156,17 @@ describe("a record of a type that declares a key", () => {
 		);
 	});
 
+	it("is identified by the one record its inverse functional edge names, stated as a reference or as a list of it", () => {
+		const byMailboxEdge = partDeclarationOf({
+			id: "id",
+			keys: [{ inverseFunctional: "mailbox" }],
+			schema: z.object({ id: z.string() }),
+			edges: edgeDeclarationsOf({ mailbox: { range: MESSAGE, reference: true } }),
+		});
+		const id = (mailbox: unknown) => unitParts(WRITE_VERB.create, { "@type": PERSON, mailbox }, undefined, () => byMailboxEdge, undefined).record.id;
+		expect(id([referenceTo(MESSAGE, "m1")])).toBe(id(referenceTo(MESSAGE, "m1")));
+	});
+
 	it("is identified by the first key whose fields it states", () => {
 		expect(unitParts(WRITE_VERB.create, { "@type": PERSON, email: "a@example.com", name: "A" }, undefined, () => byMailboxOrName, undefined).record.id).toBe("a@example.com");
 		expect(unitParts(WRITE_VERB.create, { "@type": PERSON, name: "A" }, undefined, () => byMailboxOrName, undefined).record.id).toBe(contentAddress(PERSON, ["A"]));
