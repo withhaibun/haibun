@@ -354,7 +354,7 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 			return { text: items.map((item) => item.text).join(CELL_SEPARATOR), content: html`${content}` };
 		}
 		// A prerequisite the store doesn't hold as a record is shown with the remedy that creates or opens it.
-		if (field === TASK_UNRESOLVED_FIELD) {
+		if (field === TASK_UNRESOLVED_FIELD && value !== undefined) {
 			const prerequisite = IndividualAddressSchema.parse(value);
 			return { text: curieOf({ label: prerequisite.persistedAs, id: prerequisite.id }), content: unresolvedTpl(prerequisite) };
 		}

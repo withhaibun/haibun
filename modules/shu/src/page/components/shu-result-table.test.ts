@@ -299,6 +299,17 @@ describe("shu-result-table", () => {
 		expect(refusals).toEqual([unresolvedRefusal(absent)]);
 	});
 
+	it("renders a row that doesn't state the prerequisites its read found, beside one that does", async () => {
+		const el = await mount();
+		el.setResults([
+			{ "@id": recordIri(RECORD_PREFIX, "Action", "a1"), "@type": "Action", name: "a1", [TASK_UNRESOLVED_FIELD]: [] },
+			{ "@id": recordIri(RECORD_PREFIX, "Action", "a2"), "@type": "Action", name: "a2" },
+		]);
+		await settle(el);
+		expect(q(el, "shu-refusal")).toHaveLength(0);
+		expect(q(el, ".clickable-row")).toHaveLength(2);
+	});
+
 	it("shows a type's id field beside the fixed field in pairs mode, where the id field isn't the first field", async () => {
 		declareSpec({ types: ["Email"], idFields: { Email: "messageId" }, rels: { Email: { sender: "attributedTo", messageId: "identifier", folder: "context" } } });
 		const el = await mount();
