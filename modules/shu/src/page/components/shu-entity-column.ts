@@ -3,6 +3,7 @@
  * Fetches individual+edges via RPC on open. Renders once per navigation.
  * HATEOAS rel-based links, each addressing the pane it opens. Fully type-agnostic, driven by schema metadata.
  */
+import { labelledAs } from "./accessible-attributes.js";
 import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
 import { html, css, unsafeCSS, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { callsAmongLinksOf } from "../derivations/card-model.js";
@@ -534,7 +535,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		// What the record states beyond its reading, which the pane shows while it shows its details. A Class or Property record states
 		// its frame first, and the record's vocabulary and its whole representation close them.
 		const details = this.detailsShown
-			? html`<section class="record-details" aria-label="Record details" data-concern=${SHU_CONCERNS["record-details"]}>${frameTpl(this.#frame)}${stated}${this.renderLinks(false)}${governance}${this.renderVocabulary()}${this.recordDisclosure(RECORD_JSON, pageConcern("record-json"), "Data", jsonTpl(this.vertex))}</section>`
+			? html`<section class="record-details" ${labelledAs("Record details")} data-concern=${SHU_CONCERNS["record-details"]}>${frameTpl(this.#frame)}${stated}${this.renderLinks(false)}${governance}${this.renderVocabulary()}${this.recordDisclosure(RECORD_JSON, pageConcern("record-json"), "Data", jsonTpl(this.vertex))}</section>`
 			: nothing;
 		const recordStepsBar =
 			persistedAs && individualId && persistedAs !== PRODUCTS_LABEL

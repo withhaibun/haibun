@@ -8,6 +8,7 @@ import * as z from "zod";
 /** Each accessible part a field can state, by the ARIA attribute the element carries for it. */
 export const ARIA_PART = {
 	label: "aria-label",
+	description: "aria-description",
 	expanded: "aria-expanded",
 	pressed: "aria-pressed",
 	selected: "aria-selected",

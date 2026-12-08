@@ -113,7 +113,7 @@ describe("shu-graph-source passages", () => {
 		const letGo = escapeKey();
 		pane.items()[0]?.dispatchEvent(letGo);
 		expect(letGo.defaultPrevented, "Escape lets the chosen line go").toBe(true);
-		await vi.waitFor(() => expect(pane.items()[0]?.hasAttribute("aria-current")).toBe(false));
+		await vi.waitFor(() => expect(pane.items()[0]?.getAttribute("aria-current")).toBe("false"));
 		const passed = escapeKey();
 		pane.items()[0]?.dispatchEvent(passed);
 		expect(passed.defaultPrevented, "where a line isn't chosen, Escape stays with the strip").toBe(false);

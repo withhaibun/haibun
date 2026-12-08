@@ -3,6 +3,7 @@
  * history renders the transcript from the conversation and the page's turn, and passes each message one TChatMessage.
  * It renders in light DOM so the host scope's styles reach it.
  */
+import { labelledAs } from "../../components/accessible-attributes.js";
 import { pageConcern, SHU_CONCERNS } from "../../../domains/concern-targets.js";
 import { css, html, unsafeCSS, type TemplateResult } from "lit";
 import { disclosure, SHU_METADATA_CSS } from "../../components/styles.js";
@@ -224,8 +225,8 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 					<span class="role" title=${ROLE_TITLE[m.role]}>${m.recordId ? recordRef({ persistedAs: m.recordType, id: m.recordId }, ROLE_LABEL[m.role], pageConcern("chat-record")) : ROLE_LABEL[m.role]}</span>
 					${
 						m.role === "user" && m.recordId && m.text
-							? html`<button type="button" title=${FORK_CONTROLS.fork.title} aria-label=${FORK_CONTROLS.fork.label} data-concern=${SHU_CONCERNS["chat-fork"]} @click=${this.fork(true)}>⑂</button>
-									<button type="button" title=${FORK_CONTROLS.editAndFork.title} aria-label=${FORK_CONTROLS.editAndFork.label} data-concern=${SHU_CONCERNS["chat-edit"]} @click=${this.fork(false)}>✎</button>`
+							? html`<button type="button" title=${FORK_CONTROLS.fork.title} ${labelledAs(FORK_CONTROLS.fork.label)} data-concern=${SHU_CONCERNS["chat-fork"]} @click=${this.fork(true)}>⑂</button>
+									<button type="button" title=${FORK_CONTROLS.editAndFork.title} ${labelledAs(FORK_CONTROLS.editAndFork.label)} data-concern=${SHU_CONCERNS["chat-edit"]} @click=${this.fork(false)}>✎</button>`
 							: ""
 					}
 				</span>

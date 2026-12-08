@@ -5,7 +5,7 @@
  */
 import { pageConcern, SHU_CONCERNS, SHU_TARGETS, type TPageConcern } from "../../domains/concern-targets.js";
 import { ARIA_PARTS } from "../../domains/aria.js";
-import { controlState } from "./accessible-attributes.js";
+import { controlState, roleOf, labelledAs } from "./accessible-attributes.js";
 import { html, nothing, type ReactiveController, type TemplateResult } from "lit";
 import { customElementsHtml, safeHTML } from "../derivations/safe-html.js";
 import { AccessQueryLevelSchema, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
@@ -367,20 +367,20 @@ export class PageStripCorners implements ReactiveController {
 				expanded: this.#open === CORNER.SETTINGS,
 				press: this.toggleSettings,
 			})}
-			<button class="pane-icon corner-toggle access-indicator ${awaiting > 0 ? "awaiting" : ""}" aria-label=${`Access ${level} +${holds}+${principals}`} ${controlState(ARIA_PARTS.expanded, this.#open === CORNER.ACCESS)}
+			<button class="pane-icon corner-toggle access-indicator ${awaiting > 0 ? "awaiting" : ""}" ${labelledAs(`Access ${level} +${holds}+${principals}`)} ${controlState(ARIA_PARTS.expanded, this.#open === CORNER.ACCESS)}
 				title=${`read access ${level}; ${holds} actions held, ${principals} principals${awaiting > 0 ? `; ${awaiting} awaiting your decision` : ""}`} data-concern=${SHU_CONCERNS["access-indicator"]} @click=${this.toggle(CORNER.ACCESS)}>${level}
 				${awaiting > 0 ? html`<span class="awaiting-count" title=${`${awaiting} awaiting your decision`}>${awaiting}</span>` : nothing}</button>
 
-			<button class="pane-icon corner-toggle time-offset" aria-label=${timeOffsetName(this.#timeOffset)} ${controlState(ARIA_PARTS.expanded, this.#open === CORNER.PLAYBACK)}
+			<button class="pane-icon corner-toggle time-offset" ${labelledAs(timeOffsetName(this.#timeOffset))} ${controlState(ARIA_PARTS.expanded, this.#open === CORNER.PLAYBACK)}
 				title=${`Actuality's time: ${this.#timeOffset.described}. A press opens the log, whose rail moves the time.`} data-concern=${SHU_CONCERNS["time-offset"]} @click=${this.onTimeOffsetClick}>${this.#timeOffset.label}</button>
 
 			<span class="tap-actions" data-tap-toolbar>
-				<button class="pane-icon corner-toggle tap-actions-toggle" aria-label=${TAP_ACTIONS_LABEL} title=${TAP_ACTIONS_LABEL} ${controlState(ARIA_PARTS.expanded, this.#open === CORNER.TAP_ACTIONS)}
+				<button class="pane-icon corner-toggle tap-actions-toggle" ${labelledAs(TAP_ACTIONS_LABEL)} title=${TAP_ACTIONS_LABEL} ${controlState(ARIA_PARTS.expanded, this.#open === CORNER.TAP_ACTIONS)}
 					${controlState(ARIA_PARTS.pressed, primed !== null)} data-concern=${SHU_CONCERNS["tap-actions-drawer"]} @click=${this.toggle(CORNER.TAP_ACTIONS)}>${primed === null ? TAP_ACTIONS_DRAWER_ICON : SHU_TAP_ACTION_ICONS[primed]}</button>
 				${
 					primed === null
 						? nothing
-						: html`<button class="pane-icon corner-toggle tap-cancel" aria-label=${`Cancel ${primedLabel}`} title=${`Cancel ${primedLabel}, or press Escape`} data-concern=${SHU_CONCERNS["tap-action-cancel"]} @click=${(
+						: html`<button class="pane-icon corner-toggle tap-cancel" ${labelledAs(`Cancel ${primedLabel}`)} title=${`Cancel ${primedLabel}, or press Escape`} data-concern=${SHU_CONCERNS["tap-action-cancel"]} @click=${(
 								e: Event,
 							) => {
 								e.stopPropagation();
@@ -399,14 +399,14 @@ export class PageStripCorners implements ReactiveController {
 		const active = this.#deps.activePane();
 		const view = column ? active?.columnView : undefined;
 		const offered = view instanceof ShuElement ? view.columnActions() : [];
-		return html`<span class="tap-actions-toolbar" role="toolbar" aria-label=${column ? COLUMN_ACTIONS_LABEL : TAP_ACTIONS_LABEL} data-tap-toolbar>
+		return html`<span class="tap-actions-toolbar" ${roleOf("toolbar", column ? COLUMN_ACTIONS_LABEL : TAP_ACTIONS_LABEL)} data-tap-toolbar>
 			${TAP_ACTION_BUTTONS.map(({ action, label, concern }) => {
 				const columnTarget = column ? this.#columnTarget(action) : null;
 				if (column && columnTarget === null) return nothing;
 				const applied = columnTarget?.target instanceof ShuElement ? columnTarget.target.isTapActionApplied(action) : active?.isTapActionApplied(action);
 				const named = applied ? `Undo ${label}` : label;
 				if (column) return iconToggle({ concern, glyph: SHU_TAP_ACTION_ICONS[action], title: named, on: applied === true, press: () => this.#applyColumnAction(action) });
-				return html`<button class="pane-icon tap-action-btn" aria-label=${named} title=${tapActionTitle(named, action)} ${controlState(ARIA_PARTS.pressed, primed === action)} data-concern=${concern.concern}
+				return html`<button class="pane-icon tap-action-btn" ${labelledAs(named)} title=${tapActionTitle(named, action)} ${controlState(ARIA_PARTS.pressed, primed === action)} data-concern=${concern.concern}
 					@click=${(e: Event) => {
 						e.stopPropagation();
 						getPageTapAction().dispatch({ type: TAP_ACTION_EVENT.TOGGLE, action });

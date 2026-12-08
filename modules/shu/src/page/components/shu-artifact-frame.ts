@@ -2,6 +2,7 @@
  * <shu-artifact-frame>: an artifact under a caption bar, with a control that expands it. The artifact (an img, iframe, pre
  * or shu-product-view) is the frame's child, and shows through its slot. The `caption` attribute names it.
  */
+import { frameRole } from "./accessible-attributes.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { html, css, unsafeCSS, nothing, type TemplateResult } from "lit";
 import { property, state } from "lit/decorators.js";
@@ -199,7 +200,7 @@ export class ShuArtifactFrame extends ShuElement<typeof EmptyStateSchema> {
 		// A frame is a figure, an artifact named by its caption, or by its image's name where the caption is empty. Expanded, it is a
 		// modal dialog of the same name, since it shows in the top layer over the document.
 		const name = this.caption !== "" ? this.caption : this.querySelector("img")?.alt;
-		return html`<div class="frame" role=${this.expanded ? "dialog" : "figure"} aria-modal=${this.expanded ? "true" : nothing} aria-label=${name === undefined || name === "" ? nothing : name}><div class=${this.caption === "" ? "caption bare" : "caption"}>${this.caption === "" ? nothing : html`<span>${this.caption}</span>`}${this.renderTapUndoButtons()}</div>
+		return html`<div class="frame" ${frameRole(this.expanded, name === undefined || name === "" ? undefined : name)}><div class=${this.caption === "" ? "caption bare" : "caption"}>${this.caption === "" ? nothing : html`<span>${this.caption}</span>`}${this.renderTapUndoButtons()}</div>
 			<div class="content" @click=${this.onContentClick}><slot></slot></div>
 			${this.expanded ? html`<div class="step-caption" data-concern=${SHU_CONCERNS["doc-step-caption"]}>${this.stepText}</div>` : nothing}</div>`;
 	}

@@ -3,6 +3,7 @@
  * The list renders in the combobox's own shadow root as a manual popover, so it shows in the top layer above a container
  * that clips, and a click on it lands within the view that holds the combobox. A pick dispatches `combo-change`.
  */
+import { roleOf, optionPart, labelledAs, decorative } from "./accessible-attributes.js";
 import { comboboxReadyKey, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { state } from "lit/decorators.js";
@@ -240,15 +241,15 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 		const shownDetails = offered[this.hovered ?? focus ?? 0]?.details;
 		let group: string | undefined;
 		const items = offered.flatMap((o, i) => {
-			const header = o.group !== undefined && o.group !== group ? html`<li class="group" role="presentation">${o.group}</li>` : nothing;
+			const header = o.group !== undefined && o.group !== group ? html`<li class="group" ${roleOf("presentation")}>${o.group}</li>` : nothing;
 			group = o.group;
 			const chosen = o.value === this.state.value;
-			const option = html`<li role="option" aria-selected=${String(chosen)} data-value=${o.value} class=${i === focus ? "focused" : ""}
-				@mouseenter=${() => (this.hovered = i)}><span class="mark" aria-hidden="true">${chosen ? "✓" : ""}</span><div class="option"><div class=${chosen ? "chosen" : ""}>${o.mark}${o.label}</div>${o.secondary === undefined ? nothing : html`<div class="secondary">${o.secondary}</div>`}</div></li>`;
+			const option = html`<li ${optionPart(chosen)} data-value=${o.value} class=${i === focus ? "focused" : ""}
+				@mouseenter=${() => (this.hovered = i)}><span class="mark" ${decorative()}>${chosen ? "✓" : ""}</span><div class="option"><div class=${chosen ? "chosen" : ""}>${o.mark}${o.label}</div>${o.secondary === undefined ? nothing : html`<div class="secondary">${o.secondary}</div>`}</div></li>`;
 			return [header, option];
 		});
 		return html`<div class="list" popover="manual">
-			<ul role="listbox" tabindex="-1" @mousedown=${this.#onPress} @click=${this.#onPress}>${offered.length === 0 ? html`<li class="unmatched">The text doesn't match an option</li>` : items}</ul>
+			<ul ${roleOf("listbox")} tabindex="-1" @mousedown=${this.#onPress} @click=${this.#onPress}>${offered.length === 0 ? html`<li class="unmatched">The text doesn't match an option</li>` : items}</ul>
 			${detailed ? html`<aside data-role="details-panel">${shownDetails}</aside>` : nothing}
 		</div>`;
 	}
@@ -263,7 +264,7 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 			concern !== null && this.state.options.length > 0
 				? html`<span data-concern=${SHU_CONCERNS["combobox-ready"]} data-concern-key=${comboboxReadyKey(concern, concernKey ?? undefined)} hidden></span>`
 				: nothing;
-		return html`<input type="text" class="combo-input" placeholder=${this.state.placeholder} aria-label=${this.state.label === "" ? nothing : this.state.label} .value=${open ? this.#list.filter : this.#held} autocomplete="off" data-concern=${concern === null ? nothing : concern} data-concern-key=${concernKey === null ? nothing : concernKey}
+		return html`<input type="text" class="combo-input" placeholder=${this.state.placeholder} ${labelledAs(this.state.label === "" ? undefined : this.state.label)} .value=${open ? this.#list.filter : this.#held} autocomplete="off" data-concern=${concern === null ? nothing : concern} data-concern-key=${concernKey === null ? nothing : concernKey}
 				@focus=${this.#offer} @pointerdown=${this.#offer} @input=${(e: Event) => this.#onInput((e.target as HTMLInputElement).value)} @keydown=${this.#onKeydown} @blur=${this.#onBlur} />${ready}${open ? this.renderList() : nothing}`;
 	}
 }

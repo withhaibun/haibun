@@ -6,7 +6,15 @@ import { nothing } from "lit";
 import { Directive, directive, PartType, type DirectiveResult, type ElementPart, type PartInfo } from "lit/directive.js";
 import { ARIA_PART, type TAriaPart, type TTablePlace, type TTableRole } from "../../domains/aria.js";
 
+/** Sets `attributes` on `element`, and removes each of `previous` that `attributes` no longer states. */
+export function setAccessible(element: Element, attributes: Readonly<Record<string, string>>, previous: Iterable<string> = []): void {
+	for (const name of previous) if (!(name in attributes)) element.removeAttribute(name);
+	for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+}
+
 class AccessibleAttributes extends Directive {
+	#stated: string[] = [];
+
 	constructor(part: PartInfo) {
 		super(part);
 		if (part.type !== PartType.ELEMENT) throw new Error("a control's accessible attributes bind to the control's element");
@@ -17,7 +25,8 @@ class AccessibleAttributes extends Directive {
 	}
 
 	override update(part: ElementPart, [attributes]: [Readonly<Record<string, string>>]): typeof nothing {
-		for (const [name, value] of Object.entries(attributes)) part.element.setAttribute(name, value);
+		setAccessible(part.element, attributes, this.#stated);
+		this.#stated = Object.keys(attributes);
 		return nothing;
 	}
 }
@@ -30,11 +39,28 @@ export const accessibleAttributes = directive(AccessibleAttributes);
 export const controlState = (part: TAriaPart, active: boolean, label?: string): DirectiveResult =>
 	accessibleAttributes({ [ARIA_PART[part]]: String(active), ...(label === undefined ? {} : { [ARIA_PART.label]: label }) });
 
-/** The label of a control whose own text doesn't name what it acts on, such as "Remove" beside a file's name. */
-export const labelledAs = (label: string): DirectiveResult => accessibleAttributes({ [ARIA_PART.label]: label });
+/** The label of a control whose own text doesn't name what it acts on, such as "Remove" beside a file's name; none where `label` is undefined. */
+export const labelledAs = (label: string | undefined): DirectiveResult => accessibleAttributes(label === undefined ? {} : { [ARIA_PART.label]: label });
+
+/** The description of an element that its label doesn't carry, as a tooltip states it; none where `description` is undefined. */
+export const descriptionOf = (description: string | undefined): DirectiveResult => accessibleAttributes(description === undefined ? {} : { [ARIA_PART.description]: description });
 
 /** A region whose text changes as the page reads it, such as a preview, which assistive technology reads as it changes, named `label`. */
 export const liveStatus = (label: string): DirectiveResult => accessibleAttributes({ role: "status", [ARIA_PART.label]: label });
+
+/** The role of an element whose tag doesn't state it, with the label it carries where it has one. */
+export const roleOf = (role: string, label?: string): DirectiveResult => accessibleAttributes({ role, ...(label === undefined ? {} : { [ARIA_PART.label]: label }) });
+
+/** A dialog's or a figure's part: a dialog is modal while it is expanded, and the element is named `label` where it has a name. */
+export const frameRole = (expanded: boolean, label?: string): DirectiveResult =>
+	accessibleAttributes({ role: expanded ? "dialog" : "figure", ...(expanded ? { "aria-modal": "true" } : {}), ...(label === undefined ? {} : { [ARIA_PART.label]: label }) });
+
+/** An option of a listbox, selected where the listbox chooses it. */
+export const optionPart = (selected: boolean): DirectiveResult => accessibleAttributes({ role: "option", [ARIA_PART.selected]: String(selected) });
+
+/** A vertical scrollbar's part, standing at `now` of `max` from 0. */
+export const scrollbarPart = (max: number, now: number): DirectiveResult =>
+	accessibleAttributes({ role: "scrollbar", "aria-orientation": "vertical", "aria-valuemin": "0", "aria-valuemax": String(max), "aria-valuenow": String(now) });
 
 /** Hides its element from assistive technology: a decorative mark beside text that states the same, or a placeholder. */
 export const decorative = (): DirectiveResult => accessibleAttributes({ "aria-hidden": "true" });

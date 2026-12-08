@@ -11,6 +11,7 @@
  *   text: the words the link shows
  *   data-concern, data-concern-key: the page target the reference is, which the host keeps in place of its element's concern
  */
+import { labelledAs } from "./accessible-attributes.js";
 import { html, css, unsafeCSS, nothing, type TemplateResult } from "lit";
 import { property, state } from "lit/decorators.js";
 import { SHU_TAG } from "../../domains/elements.js";
@@ -120,7 +121,7 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 		const link = href === undefined ? html`<code>${this.text}</code>` : html`<a href=${href}><code>${this.text}</code></a>`;
 		const downloadable = this.#contentStep(ref) !== undefined;
 		const downloadBtn = downloadable
-			? html`<button type="button" class="ref-download" title=${`Download ${this.text}`} aria-label=${`Download ${this.text}`} @click=${this.#onDownload}>⬇</button>`
+			? html`<button type="button" class="ref-download" title=${`Download ${this.text}`} ${labelledAs(`Download ${this.text}`)} @click=${this.#onDownload}>⬇</button>`
 			: nothing;
 		const image = this.inlineImage && this.imageUrl !== undefined ? html`<img class="ref-inline-image" src=${this.imageUrl} alt=${this.text} />` : nothing;
 		return downloadable || image !== nothing ? html`${image}<span class="ref-line">${link}${downloadBtn}</span>` : link;

@@ -32,7 +32,7 @@ import { defineElement } from "../controllers/element-controller.js";
 import { ColumnPaneSchema } from "../../domains/schemas.js";
 import { ACTIVE_PANE_SHARES, INDEX_PANE_KEY, PANE_STATE_ACTIONS, paneStateTitle } from "../../domains/elements.js";
 import { ARIA_PARTS } from "../../domains/aria.js";
-import { controlState } from "./accessible-attributes.js";
+import { controlState, labelledAs, setAccessible } from "./accessible-attributes.js";
 import { SHU_METADATA_CSS, iconToggle, shuBaseStyles, shuIconButtonStyles, disclosure } from "./styles.js";
 import { pageDrawer } from "../controllers/page-cell-controller.js";
 import { COLUMN_ACTIONS_LABEL, PAGE_DRAWER } from "../domains/settings.js";
@@ -529,7 +529,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		const subjects = view instanceof ShuElement ? view.paneSubject() : undefined;
 		const typeNames = subjects?.map(({ persistedAs }) => persistedAs);
 		const types = typeNames === undefined ? undefined : [...new Set(typeNames)];
-		return html`<section class="pane-declaration" aria-label="Details" data-concern=${SHU_CONCERNS["pane-declaration"]}>
+		return html`<section class="pane-declaration" ${labelledAs("Details")} data-concern=${SHU_CONCERNS["pane-declaration"]}>
 			<dl>
 				<dt>Tag</dt><dd data-concern=${SHU_CONCERNS["pane-declaration-tag"]}><code>${view.localName}</code></dd>
 				${typeof ui?.summary === "string" ? html`<dt>Title</dt><dd data-concern=${SHU_CONCERNS["pane-declaration-title"]}>${ui.summary}</dd>` : nothing}
@@ -700,7 +700,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		// A pane is a region named by its label, which a reader's assistive technology lists, and the active pane is the current one.
 		// Its page target names it by its address id, which is a view pane's tag and is unique among the panes, and the index pane,
 		// which the address leaves out, by its type.
-		this.setAttribute("role", "region");
+		setAccessible(this, { role: "region" });
 		this.dataset.concern = SHU_CONCERNS.pane;
 		this.dataset.concernKey = this.dataset.columnKey ?? columnType;
 		const controlsActive = !!this.columnView?.hasAttribute?.(SHU_ATTR.SHOW_CONTROLS);

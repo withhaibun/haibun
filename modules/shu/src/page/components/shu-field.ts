@@ -7,6 +7,8 @@
  *
  * It doesn't own the control: the control is the host's, slotted in, keeping its own id, value and events.
  */
+import { ARIA_PART } from "../../domains/aria.js";
+import { setAccessible } from "./accessible-attributes.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { html, css, type TemplateResult } from "lit";
@@ -63,7 +65,7 @@ class ShuField extends ShuElement<z.ZodObject> {
 	/** Give the control the field's name as its accessible name, unless it already carries one of its own. */
 	private nameControl = (): void => {
 		const control = this.control();
-		if (control && this.label && !control.hasAttribute("aria-label") && !control.hasAttribute("aria-labelledby")) control.setAttribute("aria-label", this.label);
+		if (control && this.label && !control.hasAttribute("aria-label") && !control.hasAttribute("aria-labelledby")) setAccessible(control, { [ARIA_PART.label]: this.label });
 	};
 
 	/** Pressing the name presses the control, as pressing a label does. */

@@ -289,7 +289,7 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 
 	#renderRow = (index: number, row: unknown): TemplateResult => {
 		const v = row as VertexRow | undefined;
-		if (!v) return html`<div class=${ROW_CLASS} aria-hidden="true">${this.#props.map(() => html`<span class="td">&nbsp;</span>`)}</div>`;
+		if (!v) return html`<div class=${ROW_CLASS} ${decorative()}>${this.#props.map(() => html`<span class="td">&nbsp;</span>`)}</div>`;
 		const rowIndex = index + 2;
 		const vid = idOf(v);
 		const vlabel = persistedTypeOf(v);

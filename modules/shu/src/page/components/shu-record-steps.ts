@@ -8,7 +8,7 @@
  */
 import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { ARIA_PARTS } from "../../domains/aria.js";
-import { controlState } from "./accessible-attributes.js";
+import { controlState, descriptionOf, labelledAs, decorative } from "./accessible-attributes.js";
 import * as z from "zod";
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
@@ -199,11 +199,11 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 				data-step=${normalized}
 				${controlState(ARIA_PARTS.busy, this.#running.has(key))}
 				title=${tooltip}
-				aria-label=${this.#labelOf(step)}
-				aria-description=${tooltip}
+				${labelledAs(this.#labelOf(step))}
+				${descriptionOf(tooltip)}
 				@click=${() => this.#choose(step)}
 			>
-				${allowed ? nothing : html`<span class="lock-mark" aria-hidden="true">🔒</span>`}
+				${allowed ? nothing : html`<span class="lock-mark" ${decorative()}>🔒</span>`}
 				<span class="btn-text">${this.#labelOf(step)}</span>
 			</button>
 		`;

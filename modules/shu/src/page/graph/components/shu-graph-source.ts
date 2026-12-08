@@ -13,6 +13,8 @@
  * whose axioms it reads at the page's level. A line whose frame carries a claim (`frame-claims.ts`) offers evaluate, which proves the
  * claim and shows its verdict, and why where it didn't hold, in the line.
  */
+import { ARIA_PARTS } from "../../../domains/aria.js";
+import { labelledAs, controlState } from "../../components/accessible-attributes.js";
 import { pageConcern, SHU_CONCERNS } from "../../../domains/concern-targets.js";
 import { css, html, nothing, unsafeCSS, type PropertyValues, type TemplateResult } from "lit";
 import * as z from "zod";
@@ -299,10 +301,10 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 			</div>
 			${this.#selection ? html`<p data-concern=${SHU_CONCERNS["graph-source-edge-declaration"]}>${this.renderEdgeDeclaration(this.#selection)}</p>` : nothing}
 			${this.#passagesRefusal === undefined ? nothing : html`<shu-refusal .refusal=${this.#passagesRefusal} .readAgain=${() => void this.readPassages(axioms.frames)}></shu-refusal>`}
-			<ol data-concern=${SHU_CONCERNS["graph-source-lines"]} aria-label=${`${LOGIC_VIEW.name}: the axioms in ${format.label}`} @keydown=${this.onKey} @click=${this.onPress} @focusin=${this.onFocus}>
+			<ol data-concern=${SHU_CONCERNS["graph-source-lines"]} ${labelledAs(`${LOGIC_VIEW.name}: the axioms in ${format.label}`)} @keydown=${this.onKey} @click=${this.onPress} @focusin=${this.onFocus}>
 				${axioms.frames.map(
 					(frame) =>
-						html`<li tabindex="-1" data-concern=${SHU_CONCERNS["graph-source-line"]} data-concern-key=${frame.name} data-name=${frame.name} aria-current=${frame.name === line ? "true" : nothing} class=${this.#lit.has(frame.name) ? "lit" : ""} title=${provenanceOf(frame)}>${lineTpl(frame)} ${termRef(frame)}${this.passageLinks(frame)}${this.renderEvaluation(frame)}</li>`,
+						html`<li tabindex="-1" data-concern=${SHU_CONCERNS["graph-source-line"]} data-concern-key=${frame.name} data-name=${frame.name} ${controlState(ARIA_PARTS.current, frame.name === line)} class=${this.#lit.has(frame.name) ? "lit" : ""} title=${provenanceOf(frame)}>${lineTpl(frame)} ${termRef(frame)}${this.passageLinks(frame)}${this.renderEvaluation(frame)}</li>`,
 				)}
 			</ol>`;
 	}
@@ -368,7 +370,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 
 	/** The formats a view's axioms read as, which a reader chooses between. */
 	private renderFormats(chosen: TSourceFormat["id"]): TemplateResult {
-		return html`<select aria-label="source format" .value=${chosen} @change=${(e: Event) => this.chooseFormat((e.target as HTMLSelectElement).value)}>
+		return html`<select ${labelledAs("source format")} .value=${chosen} @change=${(e: Event) => this.chooseFormat((e.target as HTMLSelectElement).value)}>
 			${SOURCE_FORMATS.map(({ id, label }) => html`<option value=${id} ?selected=${id === chosen}>${label}</option>`)}
 		</select>`;
 	}

@@ -6,6 +6,7 @@
  * entity / domain / step / action) is addressed through `refHref`, and a view that isn't an anchor, a row or a card, opens the
  * same pane with `openRef`.
  */
+import { labelledAs } from "./accessible-attributes.js";
 import type { TPageConcern } from "../../domains/concern-targets.js";
 import { ACTIVE_PARAM, COLUMN_PARAM, hashParams, hashWithColumns } from "../derivations/address.js";
 import { HASH_WRITE, mergeHashParams } from "../controllers/hash-controller.js";
@@ -121,5 +122,5 @@ export type TLinkAttributes = { readonly concern?: TPageConcern; readonly label?
 export const linkTpl = (href: string | undefined, text: string, attributes?: TLinkAttributes): TemplateResult | string => {
 	if (href === undefined) return text;
 	const linkClass = attributes?.linkClass === undefined ? COL_LINK : attributes.linkClass;
-	return html`<a class=${linkClass} href=${href} data-concern=${attributes?.concern?.concern ?? nothing} data-concern-key=${attributes?.concern?.key ?? nothing} aria-label=${attributes?.label ?? nothing}>${text}</a>`;
+	return html`<a class=${linkClass} href=${href} data-concern=${attributes?.concern?.concern ?? nothing} data-concern-key=${attributes?.concern?.key ?? nothing} ${labelledAs(attributes?.label)}>${text}</a>`;
 };

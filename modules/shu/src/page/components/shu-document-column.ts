@@ -8,6 +8,7 @@
  * dimming, click-to-scrub, jump-to-row from another view, and failed-step glyphs on the rail all operate on the rows.
  * Product views are embedded inside their row (once per element, so the virtualizer recycling a row does not re-open it).
  */
+import { decorative } from "./accessible-attributes.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { html, css, unsafeCSS, type TemplateResult } from "lit";
 import { ARTIFACT_SANDBOX } from "@haibun/core/lib/domains/run-artifact.js";
@@ -446,7 +447,7 @@ export class ShuDocumentColumn extends ShuElement<typeof DocumentColumnSchema> {
 	 *  this level (a step's end, a trace) is an empty row, so actuality's index space is the column's. */
 	#renderRow = (i: number, row: unknown): TemplateResult => {
 		const r = row as TDocRow | undefined;
-		if (!r) return html`<div class="doc-block doc-skeleton" aria-hidden="true"></div>`;
+		if (!r) return html`<div class="doc-block doc-skeleton" ${decorative()}></div>`;
 		const id = r.event.id;
 		if (r.blocks.length === 0) return html`<div class="doc-block doc-empty" data-id=${id}></div>`;
 		const ts = r.event.timestamp;

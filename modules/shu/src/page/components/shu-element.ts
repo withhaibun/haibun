@@ -33,7 +33,7 @@
  */
 
 import { ARIA_PARTS } from "../../domains/aria.js";
-import { controlState } from "./accessible-attributes.js";
+import { controlState, labelledAs } from "./accessible-attributes.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { html, nothing, LitElement, type TemplateResult } from "lit";
@@ -635,7 +635,7 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 			(
 				action,
 			) => html`<button class="pane-icon tap-undo" type="button" ${controlState(ARIA_PARTS.pressed, true)} data-tap-undo=${action} data-concern=${SHU_CONCERNS["tap-undo"]} data-concern-key=${action}
-				title=${tapUndoTitle(action)} aria-label=${tapUndoLabel(action)} @click=${(e: Event) => {
+				title=${tapUndoTitle(action)} ${labelledAs(tapUndoLabel(action))} @click=${(e: Event) => {
 					e.stopPropagation();
 					this.applyTapAction(action);
 				}}>${SHU_TAP_ACTION_ICONS[action]}</button>`,

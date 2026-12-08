@@ -9,6 +9,7 @@
  * It doesn't scroll the column itself: it emits `scroll-to-index` and the column (which owns the virtualizer) scrolls. Input is
  * unified through Pointer Events so mouse, touch, and pen behave identically on every device.
  */
+import { scrollbarPart } from "./accessible-attributes.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { RAIL_EDGE_TITLE, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
@@ -163,7 +164,7 @@ export class ShuScrollbar extends ShuElement<typeof EmptyStateSchema> {
 		const marks = this.#marks(railPx);
 		return html`
 			<span class="pos pos-top" data-concern=${SHU_CONCERNS["scrollbar-pos-top"]} title=${RAIL_EDGE_TITLE.start} @click=${() => this.#emit(0, "press", "start")}>${this.showPosition && this.total ? formatCount(this.window.first + 1, readerZone().locale) : "⤒"}</span>
-			<div class="rail" data-concern=${SHU_CONCERNS["scrollbar-rail"]} role="scrollbar" aria-orientation="vertical" aria-valuemin="0" aria-valuemax=${RAIL_POSITION_MAX} aria-valuenow=${railPosition(this.total, this.window)} @pointerdown=${this.#onRailDown} @wheel=${this.#onWheel}>
+			<div class="rail" data-concern=${SHU_CONCERNS["scrollbar-rail"]} ${scrollbarPart(RAIL_POSITION_MAX, railPosition(this.total, this.window))} @pointerdown=${this.#onRailDown} @wheel=${this.#onWheel}>
 				<div class="track"></div>
 				${
 					// A thumb shows how much of the column is on screen. A collapsed column doesn't show rows, and before the first

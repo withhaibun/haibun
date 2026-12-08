@@ -6,6 +6,7 @@
  *
  * Light DOM (an activity-history entry must be visible to page target locators and text capture).
  */
+import { labelledAs } from "./accessible-attributes.js";
 import { AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { type TemplateResult, html } from "lit";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
@@ -61,7 +62,7 @@ export class ShuSearchSummary extends ShuElement<typeof EmptyStateSchema> {
 	};
 
 	render(): TemplateResult {
-		return html`<button class="dismiss-btn" title=${DISMISS_LABEL} aria-label=${DISMISS_LABEL} @click=${this.onDismiss}>x</button><span class="search-summary-text">${this.query ? describeSearch(this.query) : ""}</span>`;
+		return html`<button class="dismiss-btn" title=${DISMISS_LABEL} ${labelledAs(DISMISS_LABEL)} @click=${this.onDismiss}>x</button><span class="search-summary-text">${this.query ? describeSearch(this.query) : ""}</span>`;
 	}
 }
 

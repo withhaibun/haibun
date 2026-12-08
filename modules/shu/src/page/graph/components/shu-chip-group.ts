@@ -7,6 +7,7 @@
  * It does NOT own state. The host supplies the chips and receives intent back through `onToggle`/`onPreview`; what a chip's
  * visibility means (a hidden type, a hidden predicate, a hidden axis value) is the host's business.
  */
+import { labelledAs } from "../../components/accessible-attributes.js";
 import { SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
 import { html, css, type TemplateResult } from "lit";
@@ -85,7 +86,7 @@ class ShuChipGroup extends ShuElement<z.ZodObject> {
 						@mouseleave=${() => this.onPreview?.(null)}
 						@focusin=${() => this.onPreview?.(c.id)}
 						@focusout=${() => this.onPreview?.(null)}
-						><input type="checkbox" aria-label=${c.label} .checked=${c.checked} @change=${(e: Event) => this.toggle(c, e)} />${c.label}${
+						><input type="checkbox" ${labelledAs(c.label)} .checked=${c.checked} @change=${(e: Event) => this.toggle(c, e)} />${c.label}${
 							c.count !== undefined ? html` <span class="count">(${statedTotal(c.count)})</span>` : ""
 						}</label
 					>`,

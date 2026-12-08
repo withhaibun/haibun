@@ -4,6 +4,7 @@
  * search the bar describes is announced as a filter change, which the query runs. The trail label names what the search is about,
  * for the bar's breadcrumb.
  */
+import { labelledAs } from "./accessible-attributes.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { fieldLabel } from "../../domains/aria.js";
 import { ViewQuerySchema } from "../domains/view-query.js";
@@ -93,7 +94,7 @@ export class ActionsBarQuery implements ReactiveController {
 	template(modeToggle: TemplateResult): TemplateResult {
 		return html`<div class="filter-bar">
 			${modeToggle}
-			<input type="text" class="text-search" data-concern=${SHU_CONCERNS["text-search"]} aria-label=${fieldLabel(ViewQuerySchema.shape.q)} placeholder="search..." @input=${this.#onTextInput} @focus=${this.#onTextFocus} @blur=${this.#onTextBlur} />
+			<input type="text" class="text-search" data-concern=${SHU_CONCERNS["text-search"]} ${labelledAs(fieldLabel(ViewQuerySchema.shape.q))} placeholder="search..." @input=${this.#onTextInput} @focus=${this.#onTextFocus} @blur=${this.#onTextBlur} />
 		</div>`;
 	}
 

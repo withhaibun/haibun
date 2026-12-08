@@ -6,6 +6,7 @@
  * UI extensions consumers declare for its slots, and the sync notice. The page strip holds the page's status, breadcrumb
  * and corner controls.
  */
+import { labelledAs } from "./accessible-attributes.js";
 import { fieldLabel } from "../../domains/aria.js";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { classMap } from "lit-html/directives/class-map.js";
@@ -273,7 +274,7 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 	private modeToggleTemplate(hasAsk: boolean, slot?: string): TemplateResult {
 		return html`<select
 			class="mode-select"
-			aria-label=${fieldLabel(ActionsBarSchema.shape.mode)}
+			${labelledAs(fieldLabel(ActionsBarSchema.shape.mode))}
 			slot=${slot ?? nothing}
 			data-concern=${SHU_CONCERNS["mode-select"]}
 			@change=${this.onModeChange}

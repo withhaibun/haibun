@@ -7,7 +7,7 @@
  */
 import { pageConcern, SHU_CONCERNS } from "../../../domains/concern-targets.js";
 import { fieldLabel } from "../../../domains/aria.js";
-import { controlState, labelledAs, liveStatus } from "../../components/accessible-attributes.js";
+import { controlState, labelledAs, liveStatus, roleOf } from "../../components/accessible-attributes.js";
 import { ARIA_PARTS } from "../../../domains/aria.js";
 import { assumingLink, otherOutcome } from "../../derivations/assume-otherwise.js";
 import { writeAssumedOtherwise } from "../../controllers/assume-otherwise-controller.js";
@@ -496,7 +496,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	/** The line beside the draft that states a question from the history is being edited, with the control that cancels the edit. */
 	private forkingTemplate(): TemplateResult | typeof nothing {
 		if (this.#forking === null) return nothing;
-		return html`<span class="forking" role="status" data-concern=${SHU_CONCERNS["chat-forking"]}
+		return html`<span class="forking" ${roleOf("status")} data-concern=${SHU_CONCERNS["chat-forking"]}
 			>Editing an earlier question: Send starts a branch where it replied. <button type="button" @click=${this.onCancelFork}>Cancel</button></span
 		>`;
 	}
@@ -599,7 +599,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 				const runs = ended && pageMay(action) && key !== undefined && ran === undefined;
 				const allows = ended && pageMay(action) && !allowed.includes(action);
 				const controls = html`<code>${JSON.stringify(args)}</code>
-					${runs ? html`<button type="button" data-concern=${SHU_CONCERNS["turn-run"]} value=${key} aria-label=${runRefusedLabel(step)} @click=${this.onRun}>Run it with this key</button>` : nothing}
+					${runs ? html`<button type="button" data-concern=${SHU_CONCERNS["turn-run"]} value=${key} ${labelledAs(runRefusedLabel(step))} @click=${this.onRun}>Run it with this key</button>` : nothing}
 					${allows ? html`<button type="button" data-concern=${SHU_CONCERNS["turn-allow"]} value=${action} @click=${this.onAllow}>Allow ${action} for these turns</button>` : nothing}
 					${this.thisKeyTemplate()}`;
 				return html`<li>
@@ -714,7 +714,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 				}
 				${this.providersWithoutTemplate()}
 				<shu-field label=${TOOL_CALLS_LABEL} title="The most rounds of tool calls a turn makes. A round is one reply from the model with the calls it requests. A turn that uses every round without a response fails, and 0 doesn't offer the model a tool.">
-					<input class="tool-limit" type="number" aria-label=${TOOL_CALLS_LABEL} min=${TOOL_LIMIT_MIN} max=${ASK_TOOL_LIMIT_MOST} step="1" .value=${String(this.state.toolLimit)} data-concern=${SHU_CONCERNS["tool-limit"]} @change=${this.onToolLimitChange}>
+					<input class="tool-limit" type="number" ${labelledAs(TOOL_CALLS_LABEL)} min=${TOOL_LIMIT_MIN} max=${ASK_TOOL_LIMIT_MOST} step="1" .value=${String(this.state.toolLimit)} data-concern=${SHU_CONCERNS["tool-limit"]} @change=${this.onToolLimitChange}>
 				</shu-field>
 				${this.authorityTemplate(conversation.asked)}
 		`;

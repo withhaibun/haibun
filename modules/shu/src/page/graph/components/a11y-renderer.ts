@@ -16,6 +16,8 @@
  * the current entry, a node the reader dropped as pinned, a node a focus or a preview dims as dimmed, the title of each box
  * drawn around a group, and that the graph is busy while what it shows still changes.
  */
+import { ARIA_PART } from "../../../domains/aria.js";
+import { setAccessible } from "../../components/accessible-attributes.js";
 import { linkEndId, type FGNode } from "../domains/graph-types.js";
 import { READ_STATE } from "../domains/views.js";
 import { graphSummary } from "./renderer.js";
@@ -199,7 +201,7 @@ export class A11yRenderer implements TGraphRenderer {
 			region.textContent = "";
 			const doc = region.ownerDocument;
 			this.statusEl = doc.createElement("p");
-			this.statusEl.setAttribute("role", "status");
+			setAccessible(this.statusEl, { role: "status" });
 			this.contentEl = doc.createElement("div");
 			this.script = undefined;
 			region.append(this.statusEl, this.contentEl);
@@ -432,6 +434,6 @@ export class A11yRenderer implements TGraphRenderer {
 		const region = this.deps.region();
 		if (!region) throw new Error("A11yRenderer: it doesn't have a region to state the graph busy in");
 		this.busyNow = on;
-		region.setAttribute("aria-busy", String(on));
+		setAccessible(region, { [ARIA_PART.busy]: String(on) });
 	}
 }

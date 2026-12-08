@@ -15,7 +15,7 @@
  */
 import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { ARIA_PARTS } from "../../domains/aria.js";
-import { controlState } from "./accessible-attributes.js";
+import { controlState, labelledAs } from "./accessible-attributes.js";
 import { html, css, unsafeCSS, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
@@ -203,7 +203,7 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 				: html`<p class="card-text">${model.headline === undefined ? nothing : html`<span class="card-headline" data-concern=${SHU_CONCERNS["card-headline"]}>${recordRef(model.address, model.headline)}</span>`}${
 						model.body === undefined ? nothing : html`<span class="card-body" data-concern=${SHU_CONCERNS["card-body"]}>${model.body.text}</span>`
 					}</p>`;
-		return html`<article class="record ${this.selected ? "selected" : ""}" aria-label=${name ?? nothing} data-concern=${SHU_CONCERNS.card} data-concern-key=${id} tabindex="-1" @click=${this.#onPress} @keydown=${this.#onKey}>
+		return html`<article class="record ${this.selected ? "selected" : ""}" ${labelledAs(name)} data-concern=${SHU_CONCERNS.card} data-concern-key=${id} tabindex="-1" @click=${this.#onPress} @keydown=${this.#onKey}>
 			<header class="card-line">
 				${model.actor === undefined ? nothing : html`<span class="actor">${slotTpl(model.actor)}</span>`}
 				${

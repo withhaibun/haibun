@@ -17,7 +17,7 @@
  */
 import { SHU_CONCERNS, stepCallKey } from "../../domains/concern-targets.js";
 import { ARIA_PARTS } from "../../domains/aria.js";
-import { controlState, liveStatus } from "./accessible-attributes.js";
+import { controlState, liveStatus, descriptionOf, labelledAs } from "./accessible-attributes.js";
 import { describedWithContract } from "@haibun/core/lib/contract.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import * as z from "zod";
@@ -602,7 +602,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		if (shown === undefined) return nothing;
 		// Each symbolic form carries the claim's sentence as its accessible description, where the claim states one.
 		const symbolic = [shown.entails, shown.manchester, shown.dl].filter((line) => line !== undefined);
-		const said = (line: string) => html`<div aria-description=${shown.sentence ?? nothing}>${line}</div>`;
+		const said = (line: string) => html`<div ${descriptionOf(shown.sentence)}>${line}</div>`;
 		return html`<div class="entailment" data-concern=${SHU_CONCERNS["step-entailment"]} data-concern-key=${this.#concernKey()}><div>${shown.task}</div>${shown.sentence === undefined ? nothing : html`<div>${shown.sentence}</div>`}${symbolic.map(said)}</div>`;
 	}
 
@@ -614,8 +614,8 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		const executed = this.#call.executed;
 		const runLabel = executed ? RERUN_LABEL : RUN_LABEL;
 		const described = describedWithContract(desc);
-		return html`<form class="step-form step-sentence" title=${described} aria-description=${described} @submit=${this.#onSubmit}>${parts}
-			<button type="submit" class=${executed ? "run-inline rerun" : "run-inline"} title=${runLabel} aria-label=${runLabel} data-concern=${SHU_CONCERNS["step-run"]} data-concern-key=${this.#concernKey()}>${executed ? "⟳▶" : "▶"}</button></form>`;
+		return html`<form class="step-form step-sentence" title=${described} ${descriptionOf(described)} @submit=${this.#onSubmit}>${parts}
+			<button type="submit" class=${executed ? "run-inline rerun" : "run-inline"} title=${runLabel} ${labelledAs(runLabel)} data-concern=${SHU_CONCERNS["step-run"]} data-concern-key=${this.#concernKey()}>${executed ? "⟳▶" : "▶"}</button></form>`;
 	}
 
 	/** The step's one open input in place, a text field for a text input and else a line, with its send control and its cancel. */
@@ -623,7 +623,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		const name = oneOpenInput(desc, this.#link, `the call ${this.step}, filled in place,`);
 		const busy = this.#call.calling;
 		return html`<form class="inline" @submit=${this.#onInlineSubmit} @keydown=${this.#onInlineKey}>
-			${desc.paramDomains[name] === DOMAIN_TEXT ? html`<textarea name=${name} data-concern=${SHU_CONCERNS["step-inline-field"]} data-concern-key=${this.#concernKey()} aria-label=${this.verb} rows="3"></textarea>` : html`<input name=${name} data-concern=${SHU_CONCERNS["step-inline-field"]} data-concern-key=${this.#concernKey()} aria-label=${this.verb} />`}
+			${desc.paramDomains[name] === DOMAIN_TEXT ? html`<textarea name=${name} data-concern=${SHU_CONCERNS["step-inline-field"]} data-concern-key=${this.#concernKey()} ${labelledAs(this.verb)} rows="3"></textarea>` : html`<input name=${name} data-concern=${SHU_CONCERNS["step-inline-field"]} data-concern-key=${this.#concernKey()} ${labelledAs(this.verb)} />`}
 			${this.#fieldError(name)}
 			<div class="inline-controls">
 				<button type="button" @click=${this.#cancel}>Cancel</button>
@@ -728,7 +728,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		if (call.executed && !call.calling) this.setAttribute(SHU_ATTR.CALL_OUTCOME, refusal === undefined ? CALL_OUTCOME.result : CALL_OUTCOME.error);
 		else this.removeAttribute(SHU_ATTR.CALL_OUTCOME);
 		return html`<div class="step-caller">
-			${call.executed ? html`<button type="button" class="dismiss-btn" title=${DISMISS_LABEL} aria-label=${DISMISS_LABEL} @click=${() => this.remove()}>x</button>` : nothing}
+			${call.executed ? html`<button type="button" class="dismiss-btn" title=${DISMISS_LABEL} ${labelledAs(DISMISS_LABEL)} @click=${() => this.remove()}>x</button>` : nothing}
 			${this.auto ? nothing : this.inline ? this.#renderInline(desc) : this.#renderForm(desc)}
 			${this.#entailmentTpl()}
 			${call.calling ? html`<div class="loading" data-concern=${SHU_CONCERNS["step-loading"]} data-concern-key=${this.#concernKey()}>loading...</div>` : nothing}
