@@ -2,15 +2,19 @@
 // Body sub-resources MUST always render when present. Selecting a file, note, document, etc. shows its
 // content (one iframe per active type, a switcher when several types exist), even when the entity has few scalar
 // fields, which previously misclassified it as a "stub" and dropped the content. Regression guard for that.
-import { bodyRendered, newPage } from "../../test/setup.js";
-import { declareSpec } from "../../test/catalog-fixture.js";
+import { bodyRendered, newPage, stepsShown, TestConduit } from "../../test/setup.js";
+import { catalogOf, declareRegistry, declareSpec } from "../../test/catalog-fixture.js";
+import { installConduit } from "../root.js";
+import { RefusedCall } from "@haibun/core/lib/rpc-wire.js";
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { ShuEntityColumn } from "./shu-entity-column.js";
+import type { ShuRecordSteps } from "./shu-record-steps.js";
 import { SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { provideLayout } from "../../test/jsdom-layout.js";
 import { readingKey } from "@haibun/core/lib/records/derivations/bodies.js";
-import { DOMAIN_ANNOTATIONS, noteAnnotation, SOURCE_DIGEST } from "@haibun/core/lib/domains/resources.js";
+import { Access, DOMAIN_ANNOTATIONS, noteAnnotation, SOURCE_DIGEST } from "@haibun/core/lib/domains/resources.js";
 import { HYPERMEDIA } from "@haibun/core/lib/domains/protocol.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
@@ -208,5 +212,44 @@ describe("annotations presented with the record", () => {
 	it("refuses products of a domain the column doesn't present about its record", async () => {
 		const el = await openWithAnnotatableBody([]);
 		expect(() => el.presentAbout({ [HYPERMEDIA.TYPE]: "claims" })).toThrow("doesn't present claims about its record");
+	});
+	it("shows the access a refused Get annotations requires, with a request for it as its remedy, and keeps the notes it shows", async () => {
+		const method = "AnnotationStepper-getAnnotations";
+		const action = "Read:private";
+		const listed = stepsShown([
+			{
+				method,
+				stepperName: "AnnotationStepper",
+				stepName: "getAnnotations",
+				pattern: "get annotations of {label} {id}",
+				paramDomains: { label: "persisted-type", id: "record-id" },
+				contract: { read: true },
+				readsAt: Access.private,
+			},
+		]);
+		declareRegistry({ steps: listed.steps, domains: listed.domains, concerns: catalogOf({ types: ["File"] }), predicates: [] });
+		const refusal = { error: `the page's key doesn't hold ${action}`, remedy: { do: "request" as const, action }, verdict: VERDICT.refuted };
+		installConduit(
+			new TestConduit(() => {
+				throw new RefusedCall(refusal);
+			}),
+		);
+		const el = await openWithAnnotatableBody([NOTE]);
+		const steps = el.shadowRoot?.querySelector("shu-record-steps");
+		if (steps === null || steps === undefined) throw new Error("the column doesn't offer the record's steps");
+		steps.setAttribute("label", "File");
+		(steps as unknown as { links: Record<string, unknown> }).links = { annotations: { method, params: { label: "File", id: "f1" }, summary: "Get annotations", invoke: "direct" } };
+		await (steps as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+		(steps as unknown as ShuRecordSteps)
+			.offers()
+			.find((offered) => offered.label.includes("annotations"))
+			?.press();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		await (steps as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+		const shown = steps.shadowRoot?.querySelector("shu-refusal");
+		await (shown as (Element & { updateComplete?: Promise<unknown> }) | null)?.updateComplete;
+		expect(shown?.shadowRoot?.textContent, "the refusal states the access").toContain(action);
+		expect(shown?.shadowRoot?.querySelector("shu-ref"), "the remedy opens the action to request").not.toBeNull();
+		expect((el as unknown as { annotationsList: unknown[] }).annotationsList, "the notes the column showed stay").toEqual([NOTE]);
 	});
 });

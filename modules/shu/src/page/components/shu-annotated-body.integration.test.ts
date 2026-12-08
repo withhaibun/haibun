@@ -58,3 +58,24 @@ test("follows the text with the notes' rail in a narrow body, so the text keeps 
 	expect(rail.y, "the rail follows the text").toBeGreaterThanOrEqual(text.y + text.height);
 	expect(text.width, "the text has the body's width").toBeGreaterThan(300);
 });
+
+test("keeps each note's card in the body's width with its passage marked, and scrolls the body in one region without a second vertical bar", async () => {
+	const { text } = await boxesAt(360);
+	const card = await opened.page.locator(targetSelector(SHU_TARGETS["annotation-card"])).first().boundingBox();
+	if (card === null) throw new Error(`the body doesn't show its note: ${opened.failures()}`);
+	expect(card.x, "the card starts inside the body").toBeGreaterThanOrEqual(text.x);
+	expect(card.x + card.width, "the card ends inside the body").toBeLessThanOrEqual(text.x + text.width + 1);
+	expect(await opened.page.locator(".r6o-annotation").count(), "the note's passage is marked in the text").toBeGreaterThan(0);
+	const scrollers = await opened.page
+		.locator(SHU_TAG.ANNOTATED_BODY)
+		.evaluate((body) =>
+			[body, ...body.querySelectorAll("*")]
+				.filter((el) => ["auto", "scroll"].includes(getComputedStyle(el).overflowY))
+				.map((el) => ({ barWidth: (el as HTMLElement).offsetWidth - el.clientWidth })),
+		);
+	expect(scrollers.length, "one region scrolls the body").toBeLessThanOrEqual(1);
+	expect(
+		scrollers.every((scroller) => scroller.barWidth === 0),
+		"its own vertical bar is hidden, so the rail is the one control",
+	).toBe(true);
+});

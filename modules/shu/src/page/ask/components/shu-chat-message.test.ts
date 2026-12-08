@@ -75,22 +75,24 @@ describe("the order a chat message reads in", () => {
 		expect(called?.compareDocumentPosition(answer as Node) ?? 0, "they precede the response").toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 	});
 
-	it("keeps a message's disclosure open after an update and remount without opening another message's context", async () => {
-		const message = { id: "disclosure-turn:say", turn: "disclosure-turn", role: "llm", text: "First response", context: ["A source"] };
+	it.each(["chat-context", "chat-calls"] as const)("keeps a message's %s disclosure open after an update and remount without opening another message's", async (disclosure) => {
+		const calls = [{ name: "GraphStepper-getIndividual", ok: true, record: { persistedAs: "ToolCall", id: "tcall-1" }, by: CALLED_BY.model }];
+		const message = { id: "disclosure-turn:say", turn: "disclosure-turn", role: "llm", text: "First response", context: ["A source"], calls };
+		const target = targetSelector(SHU_TARGETS[disclosure]);
 		const el = await rendered(message);
-		const context = el.querySelector<HTMLDetailsElement>(targetSelector(SHU_TARGETS["chat-context"]));
-		if (context === null) throw new Error("the response doesn't have its context disclosure");
-		context.open = true;
-		context.dispatchEvent(new Event("toggle"));
+		const shown = el.querySelector<HTMLDetailsElement>(target);
+		if (shown === null) throw new Error(`the response doesn't have its ${disclosure} disclosure`);
+		shown.open = true;
+		shown.dispatchEvent(new Event("toggle"));
 		el.message = ChatMessageSchema.parse({ ...SETTLED, ...message, text: "Updated response" });
 		await el.updateComplete;
-		expect(el.querySelector<HTMLDetailsElement>(targetSelector(SHU_TARGETS["chat-context"]))?.open).toBe(true);
+		expect(el.querySelector<HTMLDetailsElement>(target)?.open).toBe(true);
 		pagePreferences().flush();
 		el.remove();
 		const reopened = await rendered(message);
-		expect(reopened.querySelector<HTMLDetailsElement>(targetSelector(SHU_TARGETS["chat-context"]))?.open).toBe(true);
+		expect(reopened.querySelector<HTMLDetailsElement>(target)?.open).toBe(true);
 		const other = await rendered({ ...message, id: "another-disclosure-turn:say", turn: "another-disclosure-turn" });
-		expect(other.querySelector<HTMLDetailsElement>(targetSelector(SHU_TARGETS["chat-context"]))?.open).toBe(false);
+		expect(other.querySelector<HTMLDetailsElement>(target)?.open).toBe(false);
 	});
 });
 
