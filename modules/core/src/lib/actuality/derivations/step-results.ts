@@ -40,7 +40,8 @@ export function afterStepOutcome(result: TActionResult, instructions: Array<TAft
 }
 
 /** A step's result from its action's result, with the step's line, where it is stated, its path, whether it is nested in a
- *  line's proof, and when it began and ended. */
+ *  line's proof, and when it began and ended. Whether it is nested is the step's own: an action that returns the result of a call
+ *  nested beneath it, as `on host` does, doesn't make its own line a nested call. */
 export function stepResultOf(actionResult: TActionResult, action: TStepAction, start: number, end: number, featureStep: TFeatureStep): TStepResult {
 	return {
 		...actionResult,
@@ -49,7 +50,7 @@ export function stepResultOf(actionResult: TActionResult, action: TStepAction, s
 		path: featureStep.source?.path,
 		lineNumber: featureStep.source?.lineNumber,
 		seqPath: featureStep.seqPath,
-		...(featureStep.isSubStep === true ? { isSubStep: true } : {}),
+		isSubStep: featureStep.isSubStep === true || undefined,
 		start,
 		end,
 	};
