@@ -345,7 +345,7 @@ describe("a glob", () => {
 describe("a domain's UI component", () => {
 	it("registers under a custom element's name, and is refused under another, since a page renders the name as markup (review G6)", () => {
 		const declared = (component: string): TDomainDefinition =>
-			declareDomain({ selectors: [`shown-${component.length}`], schema: z.string(), description: "a shown value", ui: { component } });
+			declareDomain({ selectors: [`shown-${component.length}`], schema: z.string(), description: "a shown value", ui: { component, inspects: "a shown value" } });
 		registerDomains(getDefaultWorld(), [[declared("shu-shown-value")]]);
 		expect(() => registerDomains(getDefaultWorld(), [[declared("img src=x onerror=alert(1)")]])).toThrow("which isn't a custom element's name");
 	});

@@ -13,6 +13,24 @@ export const PREVIEW_BOUND = 10;
 export const DomainPreviewSchema = z.object({ method: StepMethodSchema, param: z.string().min(1) }).strict();
 export type TDomainPreview = z.infer<typeof DomainPreviewSchema>;
 
-/** A domain's presentation: its preview, where it declares one, beside the component, the labels and the other fields a renderer reads. */
-export const DomainUiSchema = z.object({ preview: DomainPreviewSchema.optional() }).catchall(z.unknown());
-export type TDomainUi = z.infer<typeof DomainUiSchema>;
+/** The presentation of a view, which names the component a reader opens as a pane and states in one line what it inspects, which the
+ *  views picker shows. */
+type TViewUi = { component: string; inspects: string; slot?: never };
+/** The presentation of a part, which names a component a page mounts in a slot of another view. */
+type TPartUi = { component: string; slot: string };
+/** A presentation without a component, which states only how a renderer labels the domain's products. */
+type TLabelUi = { component?: never };
+
+/** Whether `ui` names a view that doesn't state what it inspects: a component outside a slot without `inspects`. */
+const viewUninspected = (ui: { component?: string; slot?: string; inspects?: string }): boolean => ui.component !== undefined && ui.slot === undefined && ui.inspects === undefined;
+
+/**
+ * A domain's presentation, in one of three forms: a view, which states what it inspects; a part, mounted in a slot of another view;
+ * or a presentation without a component. Each states a preview where it declares one, beside the labels and the other fields a
+ * renderer reads.
+ */
+export const DomainUiSchema = z
+	.object({ preview: DomainPreviewSchema.optional(), component: z.string().min(1).optional(), slot: z.string().min(1).optional(), inspects: z.string().min(1).optional() })
+	.catchall(z.unknown())
+	.refine((ui) => !viewUninspected(ui), { message: "a view states in one line what it inspects (ui.inspects), which the views picker shows", path: ["inspects"] });
+export type TDomainUi = z.infer<typeof DomainUiSchema> & (TViewUi | TPartUi | TLabelUi);

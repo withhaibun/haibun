@@ -142,7 +142,7 @@ export const logicDomainDefinitions: TDomainDefinition[] = [
 		selectors: [DOMAIN_DERIVATION],
 		schema: DerivationSchema,
 		// A proof's records are axioms, which the axioms pane shows; the graph view's declaration of the pane names its script.
-		ui: { component: LOGIC_VIEW_COMPONENT },
+		ui: { component: LOGIC_VIEW_COMPONENT, inspects: "The proof of a statement: the axioms of the records it wrote, its calls and the goal it couldn't prove" },
 		list: listOf(DerivationSchema, "frames"),
 		description: "A statement's verdict, the frames of the records its proof wrote, its calls, and the first goal it couldn't prove with its reason",
 	}),

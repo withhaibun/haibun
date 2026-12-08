@@ -7,7 +7,7 @@
 import * as z from "zod";
 import { AStepper, type IHasCycles, type IStepperCycles } from "@haibun/core/lib/astepper.js";
 import { actionOKWithProducts } from "@haibun/core/lib/domains/util.js";
-import { SHU_TAG, SHU_VIEW_TITLE } from "./domains/elements.js";
+import { SHU_TAG, SHU_VIEW_INSPECTS, SHU_VIEW_TITLE } from "./domains/elements.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
@@ -22,7 +22,7 @@ export default class ClientCacheStepper extends AStepper implements IHasCycles {
 					selectors: [SHU_TAG.CLIENT_CACHE_COLUMN],
 					schema: z.object({}),
 					description: "What this page caches of actuality: each run source's extent, cached spans and cursor row, the live stream by level, and what the device stores",
-					ui: { component: SHU_TAG.CLIENT_CACHE_COLUMN, summary: SHU_VIEW_TITLE.clientCache },
+					ui: { component: SHU_TAG.CLIENT_CACHE_COLUMN, summary: SHU_VIEW_TITLE.clientCache, inspects: SHU_VIEW_INSPECTS.clientCache },
 				}),
 			],
 		}),

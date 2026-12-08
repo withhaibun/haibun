@@ -59,7 +59,7 @@ class UrakataStepper extends AStepper implements IHasCycles, IHasUrakata {
 					schema: UrakataListSchema,
 					list: listOf(UrakataListSchema, "urakata"),
 					description: "List of running urakata",
-					ui: { component: "shu-result-table", summary: "Urakata" },
+					ui: { component: "shu-result-table", summary: "Urakata", inspects: "The urakata this instance runs and the tick of each" },
 				}),
 			],
 		}),

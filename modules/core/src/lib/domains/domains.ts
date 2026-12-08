@@ -28,6 +28,7 @@ import { actionList } from "./actions.js";
 import { unwrapToShape } from "./zod-unwrap.js";
 import type { TWorld } from "../actuality/domains/world.js";
 import { isCustomElementName } from "./domain-definition.js";
+import { DomainUiSchema } from "./domain-preview.js";
 
 /** What a reference domain's key adds to the key of the type it references. */
 const REF_SUFFIX = "-ref";
@@ -290,6 +291,8 @@ export const registerDomains = (world: TWorld, results: TDomainDefinition[][]) =
 				throw new Error(
 					`the domain ${domainKey} names its UI component ${String(component)}, which isn't a custom element's name. Name it in lower case, with a hyphen, as customElements.define takes it`,
 				);
+			const ui = definition.ui === undefined ? undefined : DomainUiSchema.safeParse(definition.ui);
+			if (ui?.success === false) throw new Error(`the domain ${domainKey} declares its presentation (ui) wrongly: ${ui.error.issues.map(({ message }) => message).join("; ")}`);
 			world.domains[domainKey] = toRegisteredDomain(definition, world.resolveOrigin);
 		}
 	}

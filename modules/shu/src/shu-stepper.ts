@@ -15,7 +15,7 @@ import { RECONNECT_DELAY_MS } from "@haibun/core/lib/domains/pacing.js";
 import { getAuthority } from "@haibun/core/lib/domains/session-authority.js";
 import { WEBSERVER } from "@haibun/web-server-hono/domains/web-server.js";
 import type { IWebServer, Context } from "@haibun/web-server-hono/defs.js";
-import { CONTEXT_DOCUMENT, SHU_TAG, SHU_VIEW_TITLE } from "./domains/elements.js";
+import { CONTEXT_DOCUMENT, SHU_TAG, SHU_VIEW_INSPECTS, SHU_VIEW_TITLE } from "./domains/elements.js";
 import { DOMAIN_SHU_APPS, ShuAppsSchema } from "./domains/shu-apps.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { DOMAIN_ROUTE } from "@haibun/core/lib/domains/domains.js";
@@ -123,6 +123,7 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 						js: POLYMORPHIC_VIEW_JS,
 						jsContent: servedBundles.whole(bundleFileName(BUNDLE_NAMES.polymorphic)),
 						summary: SHU_VIEW_TITLE.graph,
+						inspects: SHU_VIEW_INSPECTS.graph,
 						// The site's graph presenter: a view embedding "the graph" finds this through ui.presents rather than
 						// naming a component.
 						presents: "graph",
@@ -138,6 +139,7 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 						js: POLYMORPHIC_VIEW_JS,
 						jsContent: servedBundles.whole(bundleFileName(BUNDLE_NAMES.polymorphic)),
 						summary: SHU_VIEW_TITLE.classBrowser,
+						inspects: SHU_VIEW_INSPECTS.classBrowser,
 						// The site's schema presenter: the type column embeds this for its schema view.
 						presents: "schema",
 					},
@@ -146,25 +148,25 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 					selectors: [SHU_TAG.MONITOR_COLUMN],
 					schema: z.object({}),
 					description: "Actuality's monitor and event log",
-					ui: { component: SHU_TAG.MONITOR_COLUMN, summary: SHU_VIEW_TITLE.monitor },
+					ui: { component: SHU_TAG.MONITOR_COLUMN, summary: SHU_VIEW_TITLE.monitor, inspects: SHU_VIEW_INSPECTS.monitor },
 				}),
 				declareDomain({
 					selectors: [SHU_TAG.DOCUMENT_COLUMN],
 					schema: z.object({}),
 					description: "Actuality as a document: each event's text and the artifacts it holds",
-					ui: { component: SHU_TAG.DOCUMENT_COLUMN, summary: SHU_VIEW_TITLE.document },
+					ui: { component: SHU_TAG.DOCUMENT_COLUMN, summary: SHU_VIEW_TITLE.document, inspects: SHU_VIEW_INSPECTS.document },
 				}),
 				declareDomain({
 					selectors: [SHU_TAG.PERMISSIONS],
 					schema: z.object({}),
 					description: "The key this page signs as, the access it reads at, and the actions it holds",
-					ui: { component: SHU_TAG.PERMISSIONS, summary: SHU_VIEW_TITLE.permissions },
+					ui: { component: SHU_TAG.PERMISSIONS, summary: SHU_VIEW_TITLE.permissions, inspects: SHU_VIEW_INSPECTS.permissions },
 				}),
 				declareDomain({
 					selectors: [SHU_TAG.DOMAIN_CHAIN_VIEW],
 					schema: z.object({}),
 					description: "The domains the steps take and return, the waypoints they reach, and the findings where the chain is incomplete",
-					ui: { component: SHU_TAG.DOMAIN_CHAIN_VIEW, summary: SHU_VIEW_TITLE.domainChain },
+					ui: { component: SHU_TAG.DOMAIN_CHAIN_VIEW, summary: SHU_VIEW_TITLE.domainChain, inspects: SHU_VIEW_INSPECTS.domainChain },
 				}),
 				declareDomain({ selectors: [DOMAIN_SHU_APPS], schema: ShuAppsSchema, list: listOf(ShuAppsSchema, "apps"), description: "Where an instance serves shu" }),
 				declareDomain({ selectors: [DOMAIN_GRAPH_LAYOUT], schema: GraphLayoutSchema, description: "Where a graph view placed each node" }),
@@ -172,7 +174,7 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 					selectors: [SHU_TAG.VIEWS_PICKER],
 					schema: z.object({}),
 					description: "The views the domains declare, each a Domain record that names the component drawing it, to open one",
-					ui: { component: SHU_TAG.VIEWS_PICKER, summary: SHU_VIEW_TITLE.views },
+					ui: { component: SHU_TAG.VIEWS_PICKER, summary: SHU_VIEW_TITLE.views, inspects: SHU_VIEW_INSPECTS.views },
 				}),
 			],
 		}),

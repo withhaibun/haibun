@@ -156,7 +156,7 @@ describe("shu-column-pane tap actions", () => {
 
 		it("shows the component tag, declared title, concern and both source URLs", async () => {
 			endPage();
-			const ui = { component: SHU_TAG.ENTITY_COLUMN, summary: "Record view", description: "A record pane", js: "/assets/entity.js" };
+			const ui = { component: SHU_TAG.ENTITY_COLUMN, summary: "Record view", inspects: "A record pane", js: "/assets/entity.js" };
 			const source = { package: "@haibun/shu", path: "modules/shu/src/page/components/shu-entity-column.ts", line: 1, href: "https://example.test/entity.ts#L1" };
 			declareCatalog({ persisted: {}, references: {}, targets: {} }, { entity: { ui, _links: { source } } });
 			const pane = makePane();

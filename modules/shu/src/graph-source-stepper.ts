@@ -139,7 +139,12 @@ const GRAPH_SOURCE_DOMAINS: TDomainDefinition[] = [
 		list: listOf(ShownAxiomsSchema, "frames"),
 		// The axioms open in a pane of their own, which reads the view they state again in another format. The graph view's
 		// bundle defines the pane, as a graph view opens it.
-		ui: { component: SHU_TAG.GRAPH_SOURCE, js: POLYMORPHIC_VIEW_JS, summary: LOGIC_VIEW.name },
+		ui: {
+			component: SHU_TAG.GRAPH_SOURCE,
+			js: POLYMORPHIC_VIEW_JS,
+			summary: LOGIC_VIEW.name,
+			inspects: "The axioms behind what a view shows, in Manchester syntax and DL notation",
+		},
 		description:
 			"The axioms of what a view shows: a frame for each class, property and individual, in Manchester syntax and DL notation, with the statement and the record behind each, beside the graph view or the records they state",
 	}),

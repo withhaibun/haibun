@@ -58,7 +58,7 @@ describe("one derivation per catalog (SH27)", () => {
 
 describe("a UI component's declaration", () => {
 	it("keeps the declaring domain and its source link beside the presentation", () => {
-		const ui = { component: "shu-example", summary: "Example", js: "/assets/shu-example.js" };
+		const ui = { component: "shu-example", summary: "Example", inspects: "An example", js: "/assets/shu-example.js" };
 		const source = { package: "@haibun/shu", path: "modules/shu/src/example.ts", line: 12, href: "https://example.test/example.ts#L12" };
 		const catalog = catalogOf({ concerns: { persisted: {}, references: {}, targets: {} }, domains: { example: { ui, _links: { source } } } });
 		expect(uiDeclarationOfComponent(catalog, "shu-example")).toEqual({ domainKey: "example", ui, source });

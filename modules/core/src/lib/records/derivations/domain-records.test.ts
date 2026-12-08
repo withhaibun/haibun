@@ -12,7 +12,12 @@ const domains = mapDefinitionsToDomains(
 	[
 		classDomainDefinition,
 		declareDomain({ selectors: ["status"], schema: z.enum(["open", "closed"]), values: ["open", "closed"], description: "Where an item stands" }),
-		declareDomain({ selectors: ["shu-monitor-column"], schema: z.object({}), description: "Actuality's monitor", ui: { component: "shu-monitor-column" } }),
+		declareDomain({
+			selectors: ["shu-monitor-column"],
+			schema: z.object({}),
+			description: "Actuality's monitor",
+			ui: { component: "shu-monitor-column", inspects: "Actuality's steps as they happen" },
+		}),
 	],
 	resolveOrigin,
 );

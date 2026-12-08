@@ -1239,7 +1239,9 @@ describe("step-dispatch", () => {
 		});
 
 		it("records the view a step showed by its declared name", async () => {
-			registerDomains(world, [[declareDomain({ selectors: ["test-view"], schema: z.object({}), description: "A view", ui: { component: "test-view-element" } })]]);
+			registerDomains(world, [
+				[declareDomain({ selectors: ["test-view"], schema: z.object({}), description: "A view", ui: { component: "test-view-element", inspects: "A test view" } })],
+			]);
 			class ShowsAView extends AStepper {
 				description = "A step that shows a view.";
 				steps = declareSteps({ showIt: { description: TEST_STEP, gwta: "show the view", contract: { products: "test-view" }, action: () => actionOKWithProducts({}) } });

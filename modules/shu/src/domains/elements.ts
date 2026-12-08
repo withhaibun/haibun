@@ -80,6 +80,18 @@ export const SHU_VIEW_TITLE = {
 	views: "Views",
 } as const;
 
+/** What each of shu's views inspects, in one line, which the views picker shows beside its title and the docs state. */
+export const SHU_VIEW_INSPECTS = {
+	graph: "The records actuality holds and their links, as a force cloud, a layered flow, a Gantt chart or a sequence",
+	classBrowser: "The types and properties the declarations state, and their records over the live graph",
+	monitor: "Actuality's steps and log messages as they happen",
+	document: "The current actuality as a readable report of its prose, steps and artifacts",
+	clientCache: "What this browser holds offline of each actuality",
+	permissions: "The key this page signs as, the level it reads at and the actions it holds",
+	domainChain: "The domains steps take and return, the waypoints they reach, and where the chain is incomplete",
+	views: "The views this instance declares, to open one",
+} as const satisfies Record<keyof typeof SHU_VIEW_TITLE, string>;
+
 /** The label of a logic view's pane: the surface's name and what it explains. */
 export const logicViewLabel = (subject: string): string => `${LOGIC_VIEW.name}: ${LOGIC_VIEW.explain} ${subject}`;
 

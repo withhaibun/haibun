@@ -265,7 +265,7 @@ export const goalDomainDefinitions: TDomainDefinition[] = [
 		selectors: [DOMAIN_UNIFICATION],
 		schema: UnificationSchema,
 		description: "The steps the caller may call next, each with whether its inputs hold, the resolution of each goal, and the step graph's lint findings.",
-		ui: { component: "shu-unification", summary: "Unification" },
+		ui: { component: "shu-unification", summary: "Unification", inspects: "The steps the caller may call next, the waypoints they reach and the verdict of each goal" },
 	}),
 	declareDomain({ selectors: [DOMAIN_PLAN_PROGRESS], schema: PlanProgressSchema, description: "A plan toward a goal, which calls one of its steps per advance." }),
 ];

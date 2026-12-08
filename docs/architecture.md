@@ -500,7 +500,8 @@ registry's steps, which changes as actuality emits `STEPS_CHANGED`. A summary li
 step, so shu's step and action views state why a page can't call a step and which steps an action allows without another
 read. The declarations derive records a reader reads as any other: the ontology's Class and Property records, which the class
 browser draws, and a Domain record for each registered domain (`modules/core/src/lib/records/derivations/domain-records.ts`),
-whose components the views picker lists.
+whose components the views picker lists. A domain that names a component a reader opens as a pane is a view, and its `ui.inspects`
+states in one line what the view inspects, which the picker shows beside its title. Registration refuses a view without it.
 
 ## Steppers
 
