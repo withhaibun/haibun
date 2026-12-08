@@ -4,6 +4,9 @@
  */
 import { LinkRelations, type THypermediaTopology } from "./resources.js";
 import { relOf } from "./type-fields.js";
+import { isJsonMedia } from "./media-types.js";
+import { JsonObjectTextSchema } from "./json-text.js";
+import * as z from "zod";
 
 /**
  * Property rels searched to derive an individual's display label, split by strength.
@@ -92,6 +95,35 @@ export function resolveFromCandidates(
 		return candidate.bare ? String(value) : `${field}: ${String(value)}`;
 	}
 	return undefined;
+}
+
+/** The members of a JSON document that title it: its `name`, else its JSON-LD type and id, in their keyword or compact form. */
+const JsonDocumentTitleSchema = z.object({
+	name: z.string().min(1).optional(),
+	"@type": z.union([z.string(), z.array(z.string())]).optional(),
+	type: z.union([z.string(), z.array(z.string())]).optional(),
+	"@id": z.string().min(1).optional(),
+	id: z.string().min(1).optional(),
+});
+
+/** Returns the title of `text` where it is a JSON document: its `name`, else its type and its id, joined by a space, or undefined where
+ *  the document doesn't state one of them, so a record holding it isn't titled by raw JSON. Returns `text` where it isn't a JSON object. */
+export function jsonDocumentTitle(text: string): string | undefined {
+	const parsed = JsonObjectTextSchema.safeParse(text);
+	if (!parsed.success) return text;
+	const members = JsonDocumentTitleSchema.safeParse(parsed.data);
+	if (!members.success) return undefined;
+	const { name, type, id } = { name: members.data.name, type: members.data["@type"] ?? members.data.type, id: members.data["@id"] ?? members.data.id };
+	if (name !== undefined) return name;
+	const words = [...[type ?? []].flat(), ...(id === undefined ? [] : [id])];
+	return words.length === 0 ? undefined : words.join(" ");
+}
+
+/** Whether a record's fields state, through the field of the `mediaType` rel, that its content is a JSON document. */
+export function holdsJsonDocument(rels: Record<string, string> | undefined, getProperty: (field: string) => unknown): boolean {
+	const field = rels === undefined ? undefined : Object.entries(rels).find(([, rel]) => rel === LinkRelations.MEDIA_TYPE.rel)?.[0];
+	const media = field === undefined ? undefined : getProperty(field);
+	return typeof media === "string" && isJsonMedia(media);
 }
 
 /** Shortest non-empty trimmed string: the concise linked-body summary, not a large signed or encoded blob. */

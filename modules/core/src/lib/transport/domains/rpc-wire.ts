@@ -15,6 +15,7 @@ import { VERDICT, type TActionResult, type TArtifactEvent, type TContractRefusal
 import { ActionSchema, type TAction } from "../../domains/actions.js";
 import type { TProveRequest } from "../ports.js";
 import { SourceLinkSchema, sourceLinkSaid } from "../../domains/source-link.js";
+import { OpenedRefSchema, openedRefSaid } from "../../domains/typed-links.js";
 import { CAUSED_REFUSAL, causeSaid, REFUSAL_CAUSE, RefusalCauseSchema, RefusalError, RELOAD, REMEDY, type TRefusalCause } from "../../domains/refusal.js";
 
 /** Identifies the actuality whose records a host holds. A host starts with a new one. A store that keeps its records
@@ -43,7 +44,7 @@ export const OF_FEATURE_ACTION: TAction = ActionSchema.parse("Actuality:featureS
 /** The RPC protocol version this code implements. Every call states it. The handshake response holds it. An instance
  *  refuses a call at another version. A client refuses a handshake response at another version. A change to the wire
  *  requires a higher version. rpc-wire.test.ts compares the wire's shape with the shape recorded for this version. */
-export const RPC_PROTOCOL = 28;
+export const RPC_PROTOCOL = 29;
 
 /** What every call's envelope holds. */
 export const RpcEnvelopeSchema = z.object({
@@ -115,7 +116,7 @@ export const OpenDeclarationSchema = z.object({ do: z.literal(OPEN_DECLARATION),
 export type TOpenDeclaration = z.infer<typeof OpenDeclarationSchema>;
 
 /** The remedy that opens a reference: its kind and the target the kind names, such as an individual by its address. */
-export const OpenRefSchema = z.object({ do: z.literal("open"), ref: z.object({ kind: z.string().min(1), target: z.record(z.string(), z.unknown()) }) });
+export const OpenRefSchema = z.object({ do: z.literal("open"), ref: OpenedRefSchema });
 export type TOpenRef = z.infer<typeof OpenRefSchema>;
 /** The remedy that names the step that reads further or acts next, by its method. */
 export const CallStepSchema = z.object({ do: z.literal(REMEDY.call), step: z.string().min(1) });
@@ -229,7 +230,7 @@ export function remedySaid(remedy: TRemedy): string {
 	if (remedy.do === "request") return `request ${remedy.action} from a key that delegates it`;
 	if (remedy.do === PROVE_KEY.do)
 		return "sign the call with a key that holds this instance's delegation. A refusal of a call without that proof leaves out whether the step exists and the action it requires";
-	if (remedy.do === "open") return `open the ${remedy.ref.kind} ${JSON.stringify(remedy.ref.target)}`;
+	if (remedy.do === "open") return `open ${openedRefSaid(remedy.ref)}`;
 	if (remedy.do === OPEN_DECLARATION) return `open the declaration ${sourceLinkSaid(remedy.source)} at ${remedy.source.href}`;
 	if (remedy.do === REMEDY.call) return `call ${remedy.step}`;
 	if (remedy.do === REMEDY.edit) return `correct ${remedy.field}`;

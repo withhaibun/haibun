@@ -19,10 +19,16 @@ export const MAX_CARD_PREVIEW_CHARS = 800;
 export const DEFAULT_CARD_PREVIEW_CHARS = 400;
 
 /** How the index shows a type's records (`THypermediaTopology.index`): the layout it opens in, the edges that thread a record under
- *  another record of its type, the characters of a body a card shows, and the field each slot of a card's header takes. */
+ *  another record of its type, the characters of a body a card shows, the field each slot of a card's header takes, the fields a
+ *  record pane shows first, in order, and whether the index opens on the type. A catalog refuses `landing` on two types. */
 export const IndexViewSchema = z
 	.object({
 		defaultLayout: IndexLayoutSchema.optional(),
+		/** The properties and edges a record pane shows first, in this order. A type that doesn't state them shows its fields in
+		 *  declaration order (`primaryFieldsOf`). */
+		record: z.array(z.string().min(1)).min(1).readonly().optional(),
+		/** Set where the index opens on this type. A type that doesn't state it leaves the choice to `landingTypeOf`. */
+		landing: z.literal(true).optional(),
 		threadEdges: z.array(z.string().min(1)).min(1).optional(),
 		bodyPreviewChars: z.number().int().positive().max(MAX_CARD_PREVIEW_CHARS).optional(),
 		cardSlots: z

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import * as z from "zod";
-import { cardReadsOf, cardSlotsOf, invokeOf } from "./hypermedia.js";
+import { cardReadsOf, cardSlotsOf, invokeOf, primaryFieldsOf } from "./hypermedia.js";
 import {
 	buildConcernCatalog,
 	composeDisplayLabel,
@@ -24,6 +24,28 @@ import { resolveOrigin } from "../adapters/source-files.js";
 import { declareDomain } from "./declared-at.js";
 
 const props = (o: Record<string, unknown>) => (f: string) => o[f];
+
+describe("a record whose media type is JSON is titled by its document's name, type and id", () => {
+	const rels = { content: LinkRelations.CONTENT.rel, mediaType: LinkRelations.MEDIA_TYPE.rel };
+	const titled = (content: string, mediaType: string) => composeDisplayLabel({ rels, getProperty: props({ content, mediaType }), id: "body-1" });
+
+	it("titles a JSON document by its name, else by its type and id", () => {
+		expect(titled(JSON.stringify({ "@context": ["https://w3id.org/zcap/v1"], name: "Read the pantry" }), "application/json")).toBe("Read the pantry");
+		expect(titled(JSON.stringify({ "@context": ["x"], type: ["VerifiableCredential", "Permit"], id: "urn:uuid:1" }), "application/ld+json")).toBe(
+			"VerifiableCredential Permit urn:uuid:1",
+		);
+		expect(titled(JSON.stringify({ "@context": ["x"], "@type": "Capability", "@id": "urn:zcap:1" }), "application/ld+json")).toBe("Capability urn:zcap:1");
+	});
+
+	it("titles a JSON document that doesn't state a name, type or id by the record's id, and never by its text", () => {
+		expect(titled(JSON.stringify({ "@context": ["https://w3id.org/zcap/v1"], controller: "did:key:z" }), "application/json")).toBe("body-1");
+	});
+
+	it("keeps a text title for a record whose media type isn't JSON, and for JSON media whose content isn't a JSON object", () => {
+		expect(titled('{"name":"not read as JSON"}', "text/plain")).toBe('{"name":"not read as JSON"}');
+		expect(titled("plain words", "application/json")).toBe("plain words");
+	});
+});
 
 describe("composeDisplayLabel priority: headline → body → weak → id", () => {
 	it("uses NAME when present, over a body and a seqPath", () => {
@@ -460,6 +482,29 @@ describe("a type's index declaration", () => {
 		expect(() => concernOf({ defaultLayout: "thread" }, "Other")).toThrow("opens its index as a thread, and doesn't have an edge that reaches a Post");
 		expect(() => concernOf({ cardSlots: { actor: "author" } })).toThrow(`shows "author" on its cards, which isn't one of its properties or edges`);
 		expect(() => concernOf({ bodyPreviewChars: MAX_CARD_PREVIEW_CHARS + 1 }), "a preview past the most a card shows").toThrow();
+	});
+
+	it("reads the fields a record pane shows first: the ones the index states, else every property and then every edge in declared order", () => {
+		expect(primaryFieldsOf(concernOf({ record: ["name", "inReplyTo"] }))).toEqual(["name", "inReplyTo"]);
+		const post = concernOf();
+		expect(primaryFieldsOf(post), "the properties the catalog carries, then the edges").toEqual([...Object.keys(post.properties), "inReplyTo", "mentions"]);
+	});
+
+	it("refuses a record field the type doesn't hold, and a field named twice", () => {
+		expect(() => concernOf({ record: ["author"] })).toThrow(`shows "author" first in its record pane, which isn't one of its properties or edges`);
+		expect(() => concernOf({ record: ["name", "name"] })).toThrow("names a field twice in index.record");
+	});
+
+	it("carries a type's landing statement and its configuration flag to the catalog", () => {
+		expect(concernOf({ landing: true }).index?.landing).toBe(true);
+		expect(concernOf().configuration, "a type that doesn't state configuration").toBe(false);
+	});
+
+	it("refuses a type that declares both instrumentation and configuration", () => {
+		const [post] = Object.values(posts());
+		if (post === undefined || !isPersisted(post.topology)) throw new Error("the case declares a persisted Post");
+		const both = { [POST]: { ...post, topology: { ...post.topology, instrumentation: true, configuration: true as const } } };
+		expect(() => buildConcernCatalog(both, [])).toThrow("declares both instrumentation and configuration");
 	});
 });
 

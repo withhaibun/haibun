@@ -11,7 +11,7 @@
 					},
 					"protocol": {
 						"type": "number",
-						"const": 28
+						"const": 29
 					},
 					"id": {
 						"type": "string"
@@ -97,7 +97,7 @@
 					},
 					"protocol": {
 						"type": "number",
-						"const": 28
+						"const": 29
 					},
 					"id": {
 						"type": "string"
@@ -187,7 +187,7 @@
 		"properties": {
 			"protocol": {
 				"type": "number",
-				"const": 28
+				"const": 29
 			},
 			"hostId": {
 				"type": "number"
@@ -1018,23 +1018,107 @@
 										"const": "open"
 									},
 									"ref": {
-										"type": "object",
-										"properties": {
-											"kind": {
-												"type": "string",
-												"minLength": 1
-											},
-											"target": {
+										"oneOf": [
+											{
 												"type": "object",
-												"propertyNames": {
-													"type": "string"
+												"properties": {
+													"kind": {
+														"type": "string",
+														"const": "domain"
+													},
+													"target": {
+														"type": "object",
+														"properties": {
+															"domain": {
+																"type": "string",
+																"minLength": 1
+															}
+														},
+														"required": [
+															"domain"
+														]
+													}
 												},
-												"additionalProperties": {}
+												"required": [
+													"kind",
+													"target"
+												]
+											},
+											{
+												"type": "object",
+												"properties": {
+													"kind": {
+														"type": "string",
+														"const": "entity"
+													},
+													"target": {
+														"type": "object",
+														"properties": {
+															"persistedAs": {
+																"type": "string",
+																"description": "The type the individual is persisted as."
+															},
+															"id": {
+																"type": "string",
+																"description": "The individual's id within that type."
+															},
+															"selector": {
+																"anyOf": [
+																	{
+																		"type": "object",
+																		"properties": {
+																			"conformsTo": {
+																				"type": "string",
+																				"enum": [
+																					"http://tools.ietf.org/rfc/rfc8118",
+																					"http://www.w3.org/TR/media-frags/"
+																				],
+																				"description": "The specification to which the value conforms."
+																			},
+																			"value": {
+																				"type": "string",
+																				"description": "The fragment, as `page=2`, `t=30,60` or `xywh=0,0,100,100`."
+																			}
+																		},
+																		"required": [
+																			"conformsTo",
+																			"value"
+																		]
+																	},
+																	{
+																		"type": "object",
+																		"properties": {
+																			"exact": {
+																				"type": "string",
+																				"description": "The verbatim passage the anchor quotes."
+																			},
+																			"prefix": {
+																				"description": "Verbatim text immediately before the passage, disambiguating a repeated quote.",
+																				"type": "string"
+																			},
+																			"suffix": {
+																				"description": "Verbatim text immediately after the passage, disambiguating a repeated quote.",
+																				"type": "string"
+																			}
+																		},
+																		"required": [
+																			"exact"
+																		]
+																	}
+																]
+															}
+														},
+														"required": [
+															"persistedAs",
+															"id"
+														]
+													}
+												},
+												"required": [
+													"kind",
+													"target"
+												]
 											}
-										},
-										"required": [
-											"kind",
-											"target"
 										]
 									}
 								},
@@ -1260,23 +1344,107 @@
 										"const": "open"
 									},
 									"ref": {
-										"type": "object",
-										"properties": {
-											"kind": {
-												"type": "string",
-												"minLength": 1
-											},
-											"target": {
+										"oneOf": [
+											{
 												"type": "object",
-												"propertyNames": {
-													"type": "string"
+												"properties": {
+													"kind": {
+														"type": "string",
+														"const": "domain"
+													},
+													"target": {
+														"type": "object",
+														"properties": {
+															"domain": {
+																"type": "string",
+																"minLength": 1
+															}
+														},
+														"required": [
+															"domain"
+														]
+													}
 												},
-												"additionalProperties": {}
+												"required": [
+													"kind",
+													"target"
+												]
+											},
+											{
+												"type": "object",
+												"properties": {
+													"kind": {
+														"type": "string",
+														"const": "entity"
+													},
+													"target": {
+														"type": "object",
+														"properties": {
+															"persistedAs": {
+																"type": "string",
+																"description": "The type the individual is persisted as."
+															},
+															"id": {
+																"type": "string",
+																"description": "The individual's id within that type."
+															},
+															"selector": {
+																"anyOf": [
+																	{
+																		"type": "object",
+																		"properties": {
+																			"conformsTo": {
+																				"type": "string",
+																				"enum": [
+																					"http://tools.ietf.org/rfc/rfc8118",
+																					"http://www.w3.org/TR/media-frags/"
+																				],
+																				"description": "The specification to which the value conforms."
+																			},
+																			"value": {
+																				"type": "string",
+																				"description": "The fragment, as `page=2`, `t=30,60` or `xywh=0,0,100,100`."
+																			}
+																		},
+																		"required": [
+																			"conformsTo",
+																			"value"
+																		]
+																	},
+																	{
+																		"type": "object",
+																		"properties": {
+																			"exact": {
+																				"type": "string",
+																				"description": "The verbatim passage the anchor quotes."
+																			},
+																			"prefix": {
+																				"description": "Verbatim text immediately before the passage, disambiguating a repeated quote.",
+																				"type": "string"
+																			},
+																			"suffix": {
+																				"description": "Verbatim text immediately after the passage, disambiguating a repeated quote.",
+																				"type": "string"
+																			}
+																		},
+																		"required": [
+																			"exact"
+																		]
+																	}
+																]
+															}
+														},
+														"required": [
+															"persistedAs",
+															"id"
+														]
+													}
+												},
+												"required": [
+													"kind",
+													"target"
+												]
 											}
-										},
-										"required": [
-											"kind",
-											"target"
 										]
 									}
 								},
@@ -3573,6 +3741,9 @@
 							"default": false,
 							"type": "boolean"
 						},
+						"configuration": {
+							"type": "boolean"
+						},
 						"ui": {
 							"type": "object",
 							"propertyNames": {
@@ -3753,6 +3924,19 @@
 										"thread"
 									]
 								},
+								"record": {
+									"readOnly": true,
+									"minItems": 1,
+									"type": "array",
+									"items": {
+										"type": "string",
+										"minLength": 1
+									}
+								},
+								"landing": {
+									"type": "boolean",
+									"const": true
+								},
 								"threadEdges": {
 									"minItems": 1,
 									"type": "array",
@@ -3860,6 +4044,7 @@
 						"defaultOrder",
 						"accessLevels",
 						"validTimeField",
+						"configuration",
 						"links",
 						"description",
 						"incomingTallies"
@@ -4787,23 +4972,107 @@
 																"const": "open"
 															},
 															"ref": {
-																"type": "object",
-																"properties": {
-																	"kind": {
-																		"type": "string",
-																		"minLength": 1
-																	},
-																	"target": {
+																"oneOf": [
+																	{
 																		"type": "object",
-																		"propertyNames": {
-																			"type": "string"
+																		"properties": {
+																			"kind": {
+																				"type": "string",
+																				"const": "domain"
+																			},
+																			"target": {
+																				"type": "object",
+																				"properties": {
+																					"domain": {
+																						"type": "string",
+																						"minLength": 1
+																					}
+																				},
+																				"required": [
+																					"domain"
+																				]
+																			}
 																		},
-																		"additionalProperties": {}
+																		"required": [
+																			"kind",
+																			"target"
+																		]
+																	},
+																	{
+																		"type": "object",
+																		"properties": {
+																			"kind": {
+																				"type": "string",
+																				"const": "entity"
+																			},
+																			"target": {
+																				"type": "object",
+																				"properties": {
+																					"persistedAs": {
+																						"type": "string",
+																						"description": "The type the individual is persisted as."
+																					},
+																					"id": {
+																						"type": "string",
+																						"description": "The individual's id within that type."
+																					},
+																					"selector": {
+																						"anyOf": [
+																							{
+																								"type": "object",
+																								"properties": {
+																									"conformsTo": {
+																										"type": "string",
+																										"enum": [
+																											"http://tools.ietf.org/rfc/rfc8118",
+																											"http://www.w3.org/TR/media-frags/"
+																										],
+																										"description": "The specification to which the value conforms."
+																									},
+																									"value": {
+																										"type": "string",
+																										"description": "The fragment, as `page=2`, `t=30,60` or `xywh=0,0,100,100`."
+																									}
+																								},
+																								"required": [
+																									"conformsTo",
+																									"value"
+																								]
+																							},
+																							{
+																								"type": "object",
+																								"properties": {
+																									"exact": {
+																										"type": "string",
+																										"description": "The verbatim passage the anchor quotes."
+																									},
+																									"prefix": {
+																										"description": "Verbatim text immediately before the passage, disambiguating a repeated quote.",
+																										"type": "string"
+																									},
+																									"suffix": {
+																										"description": "Verbatim text immediately after the passage, disambiguating a repeated quote.",
+																										"type": "string"
+																									}
+																								},
+																								"required": [
+																									"exact"
+																								]
+																							}
+																						]
+																					}
+																				},
+																				"required": [
+																					"persistedAs",
+																					"id"
+																				]
+																			}
+																		},
+																		"required": [
+																			"kind",
+																			"target"
+																		]
 																	}
-																},
-																"required": [
-																	"kind",
-																	"target"
 																]
 															}
 														},

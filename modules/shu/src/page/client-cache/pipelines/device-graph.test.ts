@@ -309,6 +309,7 @@ describe("the catalog declarations used offline", () => {
 					accessLevels: [Access.private],
 					validTimeField: "generatedAtTime",
 					displayLabel: "name",
+					configuration: false,
 					links: {},
 					description: "A task",
 					incomingTallies: [],

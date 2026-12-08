@@ -26,7 +26,10 @@ import {
 	OPEN_DECLARATION,
 	ACTION_BEGIN,
 	REMEDY,
+	remedySaid,
+	RemedySchema,
 } from "./rpc-wire.js";
+import { individualRemedy } from "../../domains/typed-links.js";
 import type { TProveRequest } from "../ports.js";
 import { buildRpcCall, CALL_TIMEOUT_MS, handshakeAt, holdSignIn, releaseSignIn } from "../adapters/rpc-call.js";
 import { createHash } from "node:crypto";
@@ -123,7 +126,11 @@ describe("a call a host parses", () => {
 			"refused (request Pool:drain from a key that delegates it)",
 		);
 		expect(rpcRefusalSaid({ error: "not held", remedy: { do: "open", ref: { kind: "domain", target: { domain: "Letter" } } }, verdict: VERDICT.refuted })).toBe(
-			'not held (open the domain {"domain":"Letter"})',
+			"not held (open Letter)",
+		);
+		expect(remedySaid(individualRemedy({ persistedAs: "Action", id: "heat-oven" })), "an individual's remedy names its type and id").toBe("open Action heat-oven");
+		expect(RemedySchema.safeParse({ do: "open", ref: { kind: "domain", target: { persistedAs: "Action" } } }).success, "a type's reference that doesn't name its domain").toBe(
+			false,
 		);
 		const source = { package: "@haibun/e2e-tests", path: "policy-refusals/ring.feature", line: 6, href: "https://example.org/blob/main/policy-refusals/ring.feature#L6" };
 		expect(rpcRefusalSaid({ error: "Waypoint cycle", remedy: { do: OPEN_DECLARATION, source }, verdict: VERDICT.refuted }), "a declaration's remedy states its source link").toBe(
@@ -183,6 +190,7 @@ const WIRE_AT: Record<number, string> = {
 	26: "daed4a10fa6e796b",
 	27: "d8233300f78e1be8",
 	28: "2b8eea581037817a",
+	29: "e486794f430797a7",
 };
 const wireShape = (): string =>
 	createHash("sha256")

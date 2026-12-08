@@ -161,7 +161,7 @@ export const INVALIDATION_DOMAINS: TDomainDefinition[] = [
 			type: PROV_INVALIDATION,
 			id: "id",
 			accessLevel: ACCESS_BROADEST_FIRST,
-			displayLabel: "invalidatedType",
+			displayLabel: INVALIDATION_EDGE.invalidated,
 			properties: {
 				...QUEUED_PROPERTIES,
 				invalidatedType: LinkRelations.VALUE.rel,

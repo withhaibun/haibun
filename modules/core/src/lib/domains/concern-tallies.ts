@@ -127,4 +127,14 @@ export function assertIndexView(concern: Pick<THypermediaConcern, "label" | "dom
 	for (const field of Object.values(cardSlotsOf(concern)))
 		if (concern.properties[field] === undefined && concern.edges[field] === undefined)
 			throw new Error(`persisted domain "${label}" (${domainKey}) shows "${field}" on its cards, which isn't one of its properties or edges`);
+	const record = index.record === undefined ? [] : index.record;
+	for (const field of record)
+		if (concern.properties[field] === undefined && concern.edges[field] === undefined)
+			throw new Error(`persisted domain "${label}" (${domainKey}) shows "${field}" first in its record pane, which isn't one of its properties or edges`);
+	if (new Set(record).size < record.length) throw new Error(`persisted domain "${label}" (${domainKey}) names a field twice in index.record; name each field once`);
 }
+
+/** Returns the properties and edges a record pane of `concern`'s type shows first, in order: the fields its index states in `record`,
+ *  or, where it doesn't state them, every property and then every edge in the order the type declares them. */
+export const primaryFieldsOf = (concern: Pick<THypermediaConcern, "properties" | "edges" | "index">): readonly string[] =>
+	concern.index?.record === undefined ? [...Object.keys(concern.properties), ...Object.keys(concern.edges)] : concern.index.record;

@@ -255,6 +255,12 @@ export type THypermediaTopology = {
 	 * its records. A view hides it until a reader shows it. Absent means a feature's data.
 	 */
 	instrumentation?: boolean;
+	/**
+	 * Set where the type's records state how the deployment is set up, and not a feature's data: a credential format, a check a
+	 * verifier makes, a capability, a proof's use. A view hides the type with the other configuration types, behind one control
+	 * that shows them (`typeGroupsOf`). A type is configuration or instrumentation, not both.
+	 */
+	configuration?: true;
 	/** Set where the type's records are what a protocol or a store keeps to do its work, which a person doesn't read for itself, as a
 	 *  Body that holds a record's text or a key a session keeps is. A reader doesn't react to or tag them (`annotatableTypes`). */
 	plumbing?: true;

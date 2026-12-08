@@ -28,6 +28,8 @@ export type TCatalogSpec = {
 	classIris?: Record<string, string>;
 	titledBy?: Record<string, TTitledBy>;
 	instrumentationTypes?: string[];
+	/** The types whose records state how the deployment is set up, which a view hides by default. */
+	configurationTypes?: string[];
 	/** The levels at which each type declares its records, private where the spec doesn't state them. */
 	accessLevels?: Record<string, AccessLevel[]>;
 	/** Each type's superclasses, as its topology states them. */
@@ -67,6 +69,7 @@ export function catalogOf(spec: TCatalogSpec): TConcernCatalog {
 			displayLabel: titled?.key,
 			declared: false,
 			instrumentation: spec.instrumentationTypes?.includes(label) === true,
+			configuration: spec.configurationTypes?.includes(label) === true,
 			ui: spec.ui?.[label],
 			links: spec.links?.[label] ?? {},
 			description: label,

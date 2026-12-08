@@ -46,6 +46,7 @@ import { itemAt } from "./item-at.js";
 import { DEFAULT_SORT_ORDER, relOf, SORT_ORDER } from "./type-fields.js";
 import { isVocabularyEdge, QuerySurfaceSchema, REACHED_BY, type TQuerySurface, type TReachedBy } from "./query-surface.js";
 import { assertIndexView, assertTallies } from "./concern-tallies.js";
+import { statedLandings } from "./type-groups.js";
 import {
 	assertBoundPrefixes,
 	assertFieldsApartFromPrefixes,
@@ -61,6 +62,8 @@ import {
 	DISPLAY_LABEL_SHARED,
 	DISPLAY_LABEL_WEAK,
 	displayLabelOf,
+	holdsJsonDocument,
+	jsonDocumentTitle,
 	linkedBodyContents,
 	MAX_DISPLAY_LABEL_LEN,
 	resolveDeclaredLabel,
@@ -74,11 +77,23 @@ import { endingOf, retentionOf, type ResourceRels, type TEnding, uniqueFieldsOf 
 
 export * from "./type-fields.js";
 export { assertDeclaredEdge, holdsEdge, isVocabularyEdge, JSON_LD_KEYWORD, pointsThrough, QuerySurfaceSchema, REACHED_BY, reachedBy, type TQuerySurface } from "./query-surface.js";
-export { cardReadsOf, cardSlotsOf, REPLIES_TALLY_LABEL, reachesItsType, tallyEdgesOf, tallyEdgesReaching, talliesOf, THREAD_ORDER, threadEdgesOf } from "./concern-tallies.js";
+export { landingTypeOf, TYPE_GROUP, typeGroupOf, typeGroupsOf, type TTypeGroup, type TTypeGroupKey } from "./type-groups.js";
+export {
+	cardReadsOf,
+	cardSlotsOf,
+	primaryFieldsOf,
+	REPLIES_TALLY_LABEL,
+	reachesItsType,
+	tallyEdgesOf,
+	tallyEdgesReaching,
+	talliesOf,
+	THREAD_ORDER,
+	threadEdgesOf,
+} from "./concern-tallies.js";
 export * from "./call-links.js";
 export * from "./counted-pages.js";
 export { declaredFieldIri, fieldTermOf, HypermediaContextSchema, iriIn, nameIn, namespacesOfType, type THypermediaContext, type TLinkedData } from "./context-terms.js";
-export { MAX_DISPLAY_LABEL_LEN, TITLE_RELS, type TDeclaredTitle, titledByOf, type TTitledBy } from "./title-sources.js";
+export { jsonDocumentTitle, MAX_DISPLAY_LABEL_LEN, TITLE_RELS, type TDeclaredTitle, titledByOf, type TTitledBy } from "./title-sources.js";
 export { type ResourceRels, type TEnding, uniqueFieldsOf } from "./resource-rels.js";
 import { edgeReach } from "./domain-topology.js";
 export { edgeReach, isOpenRange } from "./domain-topology.js";
@@ -288,6 +303,8 @@ const HypermediaConcernSchema = z.object({
 	declared: z.boolean().default(false),
 	/** True when the type records actuality itself (`topology.instrumentation`), which a view hides by default. */
 	instrumentation: z.boolean().default(false),
+	/** True when the type's records state how the deployment is set up (`topology.configuration`), which a view hides by default. */
+	configuration: z.boolean(),
 	/** UI metadata: slot, component, JS source, etc. */
 	ui: z.record(z.string(), z.unknown()).optional(),
 	/** The calls each record of the type offers (`topology.links`), by the rel that names each, which a client follows by its step. */
@@ -391,6 +408,9 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>, 
 
 		assertBoundPrefixes(label, domainKey, topology);
 
+		if (topology.instrumentation === true && topology.configuration === true)
+			throw new Error(`persisted domain "${label}" (${domainKey}) declares both instrumentation and configuration; a type is in one group, so declare one`);
+
 		if (topology.displayLabel !== undefined && properties[topology.displayLabel] === undefined && edges[topology.displayLabel] === undefined)
 			throw new Error(`persisted domain "${label}" (${domainKey}) declares displayLabel "${topology.displayLabel}", which isn't one of its properties or edges`);
 
@@ -418,6 +438,7 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>, 
 			validTimeField: sortFieldOf(topology),
 			declared: !!domain.ui?.declared,
 			instrumentation: topology.instrumentation === true,
+			configuration: topology.configuration === true,
 			...(domain.ui ? { ui: domain.ui } : {}),
 			links: topology.links === undefined ? {} : topology.links,
 			description: domain.description,
@@ -427,6 +448,7 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>, 
 		assertIndexView(persisted[label]);
 	}
 	for (const concern of Object.values(persisted)) assertTallies(concern, persisted);
+	statedLandings(persisted);
 
 	// Reference domains: non-persisted composites whose `topology.ranges.id`
 	// points at a persisted domain. The client looks them up by domain key when
@@ -699,7 +721,9 @@ export function composeTitle(args: TTitleSource): string {
 	const explicit = resolveFromCandidates(args.rels, args.getProperty, DISPLAY_LABEL_EXPLICIT);
 	const declared = explicit ? undefined : resolveDeclaredLabel(args);
 	const shared = explicit || declared ? undefined : resolveFromCandidates(args.rels, args.getProperty, DISPLAY_LABEL_SHARED);
-	const headline = explicit ?? declared ?? shared;
+	const stated = explicit ?? declared ?? shared;
+	// A record whose media type is JSON holds a document, which titles it by its name, type and id, never by its text.
+	const headline = stated !== undefined && holdsJsonDocument(args.rels, args.getProperty) ? jsonDocumentTitle(stated) : stated;
 	const body = headline ? undefined : shortestBody(args.bodyContents ?? []);
 	const weak = headline || body ? undefined : resolveFromCandidates(args.rels, args.getProperty, DISPLAY_LABEL_WEAK);
 	return (headline ?? body ?? weak ?? args.id).trim();
