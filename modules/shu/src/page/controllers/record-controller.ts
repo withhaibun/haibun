@@ -6,8 +6,17 @@ import { pageRegistry } from "../root.js";
 import { heldCatalog } from "../pipelines/held-catalog.js";
 import * as Fields from "../derivations/record-fields.js";
 import type { TCatalog } from "../derivations/catalog.js";
+import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 
 const held = (what: string): TCatalog => heldCatalog(pageRegistry(), what);
+
+/** Returns the records `rows` state, each by its type and id. A row that doesn't state its type takes `fallback`; a row of neither type isn't a
+ *  record, as a row of an ad-hoc result isn't. */
+export const recordsOfRows = (rows: readonly Record<string, unknown>[], fallback?: string): TRecordName[] =>
+	rows.flatMap((row) => {
+		const label = Fields.persistedTypeOf(row) || fallback;
+		return label ? [{ label, id: idOf(row) }] : [];
+	});
 
 /** Returns the field relations of `label`, or undefined for a record without a type. */
 const fieldRelsOf = (label: string | undefined, what: string): Fields.TFieldRels | undefined => (label ? held(`${what} of ${label}`).fieldRels[label] : undefined);

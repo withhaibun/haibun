@@ -24,7 +24,9 @@ import type { TGraphPresenter, TPresenterNodeClick } from "../ports.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import { LinkRelations, isNoteType } from "@haibun/core/lib/domains/resources.js";
 import { appAccessLevel } from "../controllers/view-query-controller.js";
-import { extractBodyLiterals, idOf, instanceLabel, titleFields } from "../controllers/record-controller.js";
+import { extractBodyLiterals, idOf, instanceLabel, recordsOfRows, titleFields } from "../controllers/record-controller.js";
+import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
+import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { isProjectionKey, leveledQuad, recordLevel } from "@haibun/core/lib/quad-types.js";
 import { persistedTypeOf } from "../derivations/record-fields.js";
 import { MAX_INDENT_DEPTH, spanningForest, threadRows, type TThreadRow } from "../derivations/spanning-forest.js";
@@ -85,6 +87,11 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 			return inReplyTo ? { ...fields, inReplyTo } : fields;
 		});
 		return { "@id": "view:thread", "@type": AS_ORDERED_COLLECTION, name: `a conversation thread of ${items.length} items`, totalItems: items.length, items };
+	}
+
+	/** The records of the thread, each of its own type or the thread's. */
+	override presents(): readonly TRecordName[] {
+		return recordsOfRows(this.thread.slice(0, MAX_PAGE_ROWS), this.state.label);
 	}
 
 	static styles = [

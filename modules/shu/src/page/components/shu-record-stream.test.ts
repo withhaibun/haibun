@@ -88,6 +88,15 @@ describe("the records of the index as cards and threads", () => {
 	});
 	afterEach(() => document.body.replaceChildren());
 
+	it("presents each record it holds, by its type and id, and a card presents the record it shows", async () => {
+		const stream = await mount("cards", [note("a", []), note("bb", ["a"])]);
+		expect(stream.presents()).toEqual([
+			{ label: NOTE_LABEL, id: "a" },
+			{ label: NOTE_LABEL, id: "bb" },
+		]);
+		expect(cardsOf(stream).map((card) => card.presents())).toEqual([[{ label: NOTE_LABEL, id: "a" }], [{ label: NOTE_LABEL, id: "bb" }]]);
+	});
+
 	it("shows a card for each record, with its body and the counts of its tallies", async () => {
 		const stream = await mount("cards", [note("a", [], { tallies: { [REPLY]: { total: 2 } } }), note("bb", ["a"])]);
 		expect(shown(stream)).toEqual(["a", "bb"]);

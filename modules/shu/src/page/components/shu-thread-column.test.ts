@@ -9,6 +9,7 @@ import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
 import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { setupShuTest, stepsShown, type TShuTestHandle } from "../../test/setup.js";
 import { declareRegistry, declareSpec } from "../../test/catalog-fixture.js";
+import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { ShuThreadColumn } from "./shu-thread-column.js";
 import "./shu-ref-element.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
@@ -52,6 +53,15 @@ describe("a thread without replies", () => {
 		await view.open(EMAIL, MESSAGE);
 		await view.updateComplete;
 		expect(unrepliedRef(view)).toEqual({ kind: REF_DENOTES.individual, target: { persistedAs: EMAIL, id: MESSAGE } });
+	});
+
+	it("presents the records of its items, each by its own type or the thread's", () => {
+		const view = new ShuThreadColumn();
+		view.openItems([{ "@id": recordIri("record", EMAIL, "e1"), "@type": EMAIL }, { "@id": recordIri("record", EMAIL, "e2") }], EMAIL);
+		expect(view.presents()).toEqual([
+			{ label: EMAIL, id: "e1" },
+			{ label: EMAIL, id: "e2" },
+		]);
 	});
 
 	it("links the type of items given without a record", async () => {

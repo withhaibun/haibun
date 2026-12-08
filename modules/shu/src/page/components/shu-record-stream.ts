@@ -13,7 +13,7 @@
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { html, css, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
-import { viewCollection, type THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
+import { MAX_PAGE_ROWS, viewCollection, type THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
 import { INDEX_LAYOUT, type TIndexLayout } from "@haibun/core/lib/domains/resources.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
@@ -27,6 +27,8 @@ import { SubjectController } from "../controllers/subject-controller.js";
 import { arrayWindowedSource, residentRows, statedCountOf, unmarked, type WindowedSource } from "../derivations/windowed-source.js";
 import { cardModel, cardOf, type TCardModel } from "../derivations/card-model.js";
 import { MAX_INDENT_DEPTH, spanningForest, threadRows, type TForestNode, type TThreadRow } from "../derivations/spanning-forest.js";
+import { recordsOfRows } from "../controllers/record-controller.js";
+import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { selectedAfter } from "../derivations/row-selection.js";
 
 type TRecord = Record<string, unknown>;
@@ -104,6 +106,11 @@ export class ShuRecordStream extends ShuElement<typeof EmptyStateSchema> {
 			totalItems: total,
 			stated: { saturated, ...(this.concern === undefined ? {} : { queryType: this.concern.label }) },
 		});
+	}
+
+	/** The records of the stream, each of its own type or the stream's. */
+	override presents(): readonly TRecordName[] {
+		return recordsOfRows(residentRows(this.#source, MAX_PAGE_ROWS), this.concern?.label);
 	}
 
 	/** Threads the records again where the layout or the type changes, since the threads are of the type's records in this layout, and

@@ -12,6 +12,9 @@ import { createRef, ref } from "lit/directives/ref.js";
 import * as z from "zod";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData, type TAnyShuElement } from "./shu-element.js";
 import { shuBaseStyles, SHU_METADATA_CSS } from "./styles.js";
+import { recordsOfRows } from "../controllers/record-controller.js";
+import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
+import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { queryGraph, queryRead } from "../controllers/read-controller.js";
 import { LoadController } from "../controllers/load-controller.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
@@ -54,6 +57,11 @@ export class ShuTypeColumn extends ShuElement<typeof TypeColumnSchema> {
 		if (!type) return null;
 		const description = getTypeDescription(type);
 		return { "@id": type, "@type": RDFS_CLASS, name: type, ...(description ? { description } : {}), instanceCount: this.#instances.count(), instances: this.#read() };
+	}
+
+	/** The records of the type the column has read, so far as a page of them. */
+	override presents(): readonly TRecordName[] {
+		return recordsOfRows(this.#read().slice(0, MAX_PAGE_ROWS), this.state.persistedAs);
 	}
 
 	static styles = [

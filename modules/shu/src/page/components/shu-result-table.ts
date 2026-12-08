@@ -35,7 +35,7 @@ import { TimelineViewController } from "../controllers/timeline-view-controller.
 import { countRef, fieldRef, recordRef } from "./shu-ref.js";
 import { recordAccessTpl } from "./shu-access-level.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
-import { idOf, isVisibleKey, recordTime } from "../controllers/record-controller.js";
+import { idOf, isVisibleKey, recordsOfRows, recordTime } from "../controllers/record-controller.js";
 import { persistedTypeOf, referenceOf } from "../derivations/record-fields.js";
 import { jsonTpl } from "./json-disclosure.js";
 import { selectedAfter } from "../derivations/row-selection.js";
@@ -130,10 +130,7 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 
 	/** The records of the rows the table holds, each a typed row; a row of an ad-hoc result doesn't name a record. */
 	override presents(): readonly TRecordName[] {
-		return this.#residentSample(MAX_PAGE_ROWS).flatMap((row) => {
-			const label = persistedTypeOf(row);
-			return label === undefined ? [] : [{ label, id: idOf(row) }];
-		});
+		return recordsOfRows(this.#residentSample(MAX_PAGE_ROWS));
 	}
 
 	private allProperties: string[] = [];

@@ -27,6 +27,7 @@ import { accessMarkTpl } from "./shu-access-level.js";
 import { marksRecord } from "../derivations/access.js";
 import { formatInstant, readerZone } from "../derivations/time-format.js";
 import { statedCount, type TCardModel, type TCardRef } from "../derivations/card-model.js";
+import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { REPLIES_TALLY_LABEL } from "@haibun/core/lib/domains/hypermedia.js";
 import "./shu-record-steps.js";
 import "./shu-record-counts.js";
@@ -61,6 +62,11 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 	/** The card is part of the stream that shows it, which summarizes the records it shows for a conversation. */
 	summarizeForContext(): TLinkedData | null {
 		return null;
+	}
+
+	/** The record the card shows. */
+	override presents(): readonly TRecordName[] {
+		return this.model === undefined ? [] : [{ label: this.model.address.persistedAs, id: this.model.address.id }];
 	}
 
 	static styles = [
