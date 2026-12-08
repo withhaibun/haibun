@@ -11,6 +11,7 @@ import {
 	AccessQuery,
 	LinkRelations,
 	NOTE_LABEL,
+	OWNED_BODY,
 	noteDomainDefinition,
 	PersistedVertexSchema,
 	READING_LABEL,
@@ -67,7 +68,18 @@ const TASK_FIELDS: Record<string, string> = {
 const REFERENCE_EDGE = { reference: true as const };
 const DECLARED: Record<string, TDeclaredType> = Object.fromEntries([
 	...[noteDomainDefinition, bodyDomainDefinition, specificResourceDomainDefinition, textQuoteSelectorDomainDefinition, readingDomainDefinition].map(declaredTypeOf),
-	[REPORT, { relations: { [CITES.rel]: [REPORT, TASK, SECRET, SPECIFIC_RESOURCE_LABEL], [REQUIRES.rel]: [TASK] }, contents: [REPORT_TEXT] }],
+	[
+		REPORT,
+		{
+			relations: { [CITES.rel]: [REPORT, TASK, SECRET, SPECIFIC_RESOURCE_LABEL], [REQUIRES.rel]: [TASK] },
+			edges: edgeDeclarationsOf({
+				[OWNED_BODY.rel]: { range: OWNED_BODY.range, owns: OWNED_BODY.owns },
+				[CITES.rel]: { range: [REPORT, TASK, SECRET, SPECIFIC_RESOURCE_LABEL], ...REFERENCE_EDGE },
+				[REQUIRES.rel]: { range: TASK, ...REFERENCE_EDGE },
+			}),
+			contents: [REPORT_TEXT],
+		},
+	],
 	[
 		TASK,
 		{
@@ -134,7 +146,15 @@ describe("a reading's forward references", () => {
 		await readTypedLinks(store, vocab, source, "[the plan:cites](#FieldReport:absent-1)", READ_AT);
 		await readTypedLinks(store, vocab, source, "No link now.", READ_AT);
 		expect(await edgesOf(store, REPORT, source.id, CITES.rel)).toEqual([]);
-		await expect(store.merge({ "@type": TASK, "@id": "t1", [CITES.rel]: referenceTo(REPORT, "absent-1") }), "the reference is gone").rejects.toThrow("absent-1");
+		expect(await unresolvedReferences(store)).toEqual([]);
+	});
+
+	it("lets an edge declared a reference reach a reference, and refuses one that requires a held target", async () => {
+		await readTypedLinks(store, vocab, source, "[the plan:cites](#FieldReport:absent-1)", READ_AT);
+		const task = { "@type": TASK, id: "t1", name: "A task", actionStatus: SCHEMA_POTENTIAL_ACTION_STATUS, generatedAtTime: READ_AT, accessLevel: Access.public };
+		await expect(store.merge({ ...task, [CITES.rel]: referenceTo(REPORT, "absent-1") }), "a Task's cites requires a held FieldReport").rejects.toThrow("absent-1");
+		await store.merge({ ...task, [REQUIRES.rel]: referenceTo(TASK, "absent-task") });
+		expect(await edgesOf(store, TASK, "t1", REQUIRES.rel), "a Task's requires is declared a reference").toEqual(["absent-task"]);
 	});
 
 	it("keeps a reference another text's edge reaches when one text no longer states its link", async () => {
@@ -203,10 +223,6 @@ describe("a reading's forward references", () => {
 			{ subject: { "@id": source.id }, object: { "@id": "s2", "@type": SECRET } },
 		]);
 		expect(await as(PUBLIC_READER, () => edgesOf(store, REPORT, secret.id, CITES.rel)), "a private text's links").toEqual([]);
-		await expect(
-			as(PUBLIC_READER, () => store.merge({ "@type": TASK, "@id": "t1", accessLevel: Access.public, [CITES.rel]: referenceTo(REPORT, "absent-1") })),
-			"a public writer reaches the private reference as it reaches a record it doesn't read",
-		).resolves.toBeDefined();
 	});
 
 	it("promotes a reference only through its type's schema and the writer's levels", async () => {

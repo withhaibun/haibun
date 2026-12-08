@@ -77,7 +77,7 @@ export function referencedId(value: unknown): unknown {
 /** The field that marks a reference: a record a store holds by its type, its id and its level alone, in place of a record it
  *  doesn't hold yet. A node that states its `@type`, its `@id` and its level alone writes one where the store doesn't hold the
  *  record. A read of records leaves a reference out, and a write of the record replaces it in place, so each edge that reaches it
- *  then reaches the record. An edge to a held target reaches a reference as it reaches a record. */
+ *  then reaches the record. Only an edge declared a reference reaches a reference; one that requires a held target refuses it. */
 export const REFERENCE_MARK = "_reference";
 
 /** What `remove` removes: the record a name names with what it owns, or its edge of a relation to the record `to` names, which

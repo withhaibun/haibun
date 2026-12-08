@@ -500,17 +500,13 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		return writtenRecordOf(unit.record, unit.parts);
 	}
 
-	/** Refuses a unit with an edge to a record that the unit doesn't write and this store's own layer doesn't hold as a record or a
-	 *  reference, where the edge isn't declared a reference and a backing store doesn't hold the record's type. Returns the edges whose
-	 *  records a backing store may hold. */
-	// X-DECISION: an edge whose target must be held reaches a reference too, so a reading's link to a record not written yet holds.
+	/** Refuses a unit with an edge to a record that the unit doesn't write and this store's own layer doesn't hold, where the edge
+	 *  isn't declared a reference and a backing store doesn't hold the record's type. A reference isn't a held record, so only an edge
+	 *  declared a reference reaches one. Returns the edges whose records a backing store may hold. */
 	private unheldTargets({ record, parts }: TLeveledUnit): TUnitEdge[] {
 		const unheld = parts
 			.flatMap(({ edges }) => edges)
-			.filter(
-				(edge) =>
-					edge.target !== EDGE_TARGET.reference && !parts.some(({ label, id }) => label === edge.label && id === edge.id) && !this.holds(edge) && !this.holdsReference(edge),
-			);
+			.filter((edge) => edge.target !== EDGE_TARGET.reference && !parts.some(({ label, id }) => label === edge.label && id === edge.id) && !this.holds(edge));
 		for (const edge of unheld) if (this.storeFor(edge.label) === undefined) unheldTarget(record, edge);
 		return unheld;
 	}

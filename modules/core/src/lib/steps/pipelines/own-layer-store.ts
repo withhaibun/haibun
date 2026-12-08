@@ -194,7 +194,7 @@ export abstract class OwnLayerStore {
 	}
 
 	/** Returns whether this store's own layer holds a reference in place of the record `name` names. */
-	protected holdsReference({ label, id }: TRecordName): boolean {
+	private holdsReference({ label, id }: TRecordName): boolean {
 		return [...this.quads.ofSubject(label, id)].some(marksReference);
 	}
 
