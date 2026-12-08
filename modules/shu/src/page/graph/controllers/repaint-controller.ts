@@ -1,0 +1,171 @@
+/**
+ * Repaints the graph scene: it coalesces data changes and layout changes into a trailing timer, builds the nodes and links
+ * of the visible model, places them and gives them to the renderer. A model or inputs that the last repaint saw again aren't fed,
+ * since a feed reheats the layout.
+ */
+import type { TClock } from "../../ports.js";
+import type { FGLink, FGNode, XYZ } from "../domains/graph-types.js";
+import type { TWakeCause } from "../../../domains/graph-blips.js";
+
+/** How long a data change waits for the next, so a stream of them collapses into one repaint. */
+const DATA_DEBOUNCE_MS = 500;
+/** How long a layout change waits for the next, so a burst of toggles collapses into one tween. */
+const LAYOUT_DEBOUNCE_MS = 450;
+
+/** What the graph data pipeline gives for one repaint. */
+export type TGraphFeed = { nodes: FGNode[]; links: FGLink[]; freshLinks: FGLink[] };
+
+/** What the repaint reads of the scene and calls on it, each at the call. */
+export type TRepaintDeps = {
+	clock: TClock;
+	reducedMotion: () => boolean;
+	busy: (changing: boolean) => void;
+	/** Whether the library laid out its first data. */
+	libraryLaidOut: () => boolean;
+	/** Whether a tween or a drag owns the layout. */
+	layoutHeld: () => boolean;
+	/** The fingerprint of the scene's inputs. */
+	inputHash: () => number;
+	/** Whether a node's shape changed without its identity. */
+	rebuildPending: () => boolean;
+	/** Re-runs the shape factory for every node, and clears the pending rebuild. */
+	rebuildNodes: () => void;
+	/** Drops the visible model, so the next read builds it again. */
+	invalidateModel: () => void;
+	/** Whether the scene holds no node and no quad to lay out. */
+	empty: () => boolean;
+	/** The nodes drawn before this feed. */
+	nodes: () => FGNode[];
+	toGraphData: (rearrange: boolean) => TGraphFeed;
+	hashModel: (nodes: FGNode[], links: FGLink[]) => number;
+	/** Where each node is, before the feed rebuilds the maps. */
+	capturePositions: () => Map<string, XYZ>;
+	/** Clears the positions and link objects of the layout the change replaces. */
+	resetForLayout: () => void;
+	/** Releases a drag-pin before the solve. */
+	releasePins: () => void;
+	/** Refreshes the group anchors of the nodes before the feed. */
+	groupAnchors: (nodes: FGNode[]) => void;
+	/** Pins the nodes already placed across a data feed; the pins release at the next engine stop. */
+	pinPlaced: (existing: ReadonlySet<string>, nodes: FGNode[]) => void;
+	place: (nodes: FGNode[], links: FGLink[], damped: boolean) => void;
+	settle: () => void;
+	draw: (nodes: FGNode[], links: FGLink[]) => void;
+	markDirty: (cause: TWakeCause) => void;
+	/** The scene keeps the links it drew and announces the change. */
+	fed: (links: FGLink[]) => void;
+	/** What follows a data feed: the selection, the fresh links' welcome, the focus and the embed scope. */
+	afterFeed: (freshLinks: FGLink[]) => void;
+	beginTween: (from: Map<string, XYZ>, nodes: FGNode[]) => void;
+};
+
+export class RepaintController {
+	#dataTimer?: () => void;
+	#layoutTimer?: () => void;
+	#modelHash?: number;
+	#inputHash?: number;
+
+	constructor(private readonly deps: TRepaintDeps) {}
+
+	/** Whether a repaint or a relayout is scheduled. */
+	get pending(): boolean {
+		return this.#dataTimer !== undefined || this.#layoutTimer !== undefined;
+	}
+
+	/** The hash of the model the last repaint fed. */
+	get modelHash(): number | undefined {
+		return this.#modelHash;
+	}
+
+	/** The scene's clock cancelled the timers, so a scene connected again schedules its own. */
+	forget(): void {
+		this.#dataTimer = undefined;
+		this.#layoutTimer = undefined;
+	}
+
+	/** New or removed streamed nodes: a short trailing coalesce so the newcomer shows promptly, with positions preserved. The
+	 *  schedule itself doesn't draw: the repaint draws when the visible model changed. */
+	scheduleData(): void {
+		if (this.#dataTimer !== undefined) return;
+		this.deps.busy(true);
+		this.#dataTimer = this.deps.clock.after(DATA_DEBOUNCE_MS, () => {
+			this.#dataTimer = undefined;
+			this.repaint();
+		});
+	}
+
+	/** A layout change (flatten, dag, group, type filter): a longer trailing coalesce so a burst of toggles collapses into one tween. */
+	scheduleLayout(): void {
+		this.deps.markDirty("arrange");
+		this.#layoutTimer?.();
+		this.#layoutTimer = this.deps.clock.after(LAYOUT_DEBOUNCE_MS, () => {
+			this.#layoutTimer = undefined;
+			this.repaintLayout();
+		});
+	}
+
+	/** Cancels the queued data repaint and repaints now. */
+	flush(): void {
+		this.#dataTimer?.();
+		this.#dataTimer = undefined;
+		this.repaint();
+	}
+
+	repaint(): void {
+		const d = this.deps;
+		// The scene boots asynchronously; a model set before the library laid out its first data retries here until it has.
+		// A tween or an active drag owns the layout, so a merge waits: it would re-place under the drag and overwrite the dragged bar's z.
+		if (!d.libraryLaidOut() || d.layoutHeld()) return this.scheduleData();
+		// A batch that leaves the scene's inputs as they were doesn't build a model; a pending shape rebuild still feeds.
+		const inputHash = d.inputHash();
+		if (inputHash === this.#inputHash && !d.rebuildPending()) return;
+		this.#inputHash = inputHash;
+		d.invalidateModel(); // a fresh repaint: rebuild the model and its sequence nodes once, so the render-type caches re-key
+		const firstFeed = this.#modelHash === undefined; // the from-scratch layout is springy; later feeds are incremental clumps, damped
+		const existing = new Set(d.nodes().map((n) => n.id)); // before toGraphData rebuilds the map
+		const { nodes, links, freshLinks } = d.toGraphData(false);
+		// Feeding graphData reheats the layout, so a model the changed inputs left as it was isn't fed, such as a property that
+		// the chips leave unshown. In gantt the time z is part of the model, so a reschedule repaints.
+		const hash = d.hashModel(nodes, links);
+		if (hash === this.#modelHash && !d.rebuildPending()) return;
+		this.#modelHash = hash;
+		d.markDirty("data"); // the visible model changed: draw it
+		d.fed(links);
+		d.groupAnchors(nodes); // before the feed reheats the engine, so the cohesion force targets the current group set
+		// Hold the placed nodes across the feed, since the library reheats on graphData and would visibly move them. Only the new
+		// nodes settle in; these pins release at the next engine stop.
+		d.pinPlaced(existing, nodes);
+		// Place before the feed: the placed nodes are pinned, so only newcomers move, from their seeds, damped. The first feed
+		// places from scratch and rests at equilibrium, so a later focus pass moves an at-rest layout by zero.
+		d.place(nodes, links, !firstFeed && !d.reducedMotion());
+		d.settle();
+		if (d.rebuildPending()) d.rebuildNodes();
+		d.draw(nodes, links);
+		d.afterFeed(freshLinks);
+	}
+
+	/** A layout change: rebuild the model, solve the final layout off-screen, then glide every surviving node from where it is to
+	 *  where it lands over one eased tween, without physics moving the nodes. A new node appears at its target. */
+	repaintLayout(): void {
+		const d = this.deps;
+		if (!d.libraryLaidOut()) return;
+		d.resetForLayout(); // a layout change moves everything: the parked positions and the link objects are stale
+		// A model without a node to lay out, such as a persisted grouping restored before any data, doesn't run an empty solve,
+		// whose engine stop would consume the one-time initial warmup on which the first real feed relies.
+		if (d.empty()) return;
+		d.invalidateModel();
+		const from = d.capturePositions(); // the old set, before toGraphData rebuilds the map
+		d.releasePins(); // a drag-pin's lifetime ends at a major redraw
+		// The anchors come from the current group-by before the feed, since a grouping toggle changes the keys and the pins
+		// against the previous anchors would miss and leave the members to the force.
+		d.groupAnchors(d.nodes());
+		const { nodes, links } = d.toGraphData(true); // a deliberate re-place re-fits the depth scale to the new layout
+		this.#modelHash = d.hashModel(nodes, links);
+		this.#inputHash = d.inputHash();
+		d.fed(links);
+		d.place(nodes, links, false);
+		d.beginTween(from, nodes);
+		if (d.rebuildPending()) d.rebuildNodes(); // chip and box on a view switch, or resized gantt bars
+		d.draw(nodes, links);
+	}
+}

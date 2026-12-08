@@ -11,8 +11,6 @@ import { SITE_KEY, type GraphModel } from "../../../domains/graph-model.js";
 import { omittedOf } from "../../../derivations/graph-model.js";
 import { latestStep, readsEveryStatement, statedAboutFirst, visibleGraphLd, type TVisibleGraphLd } from "../derivations/summary.js";
 import { DEFAULT_CONFIG, DEFAULT_MODEL, type GraphSceneChangedDetail, type GraphSceneConfig, type GraphSceneModel, type RescheduleUpdate } from "../domains/scene-model.js";
-import { dispatchSubjectEvent } from "../../controllers/subject-controller.js";
-import { SCOPE, entryOf } from "../../domains/current-subject.js";
 import type { TGraphFrameLoop, TGraphFrameTime, TGraphRenderer, TSceneCamera } from "../ports.js";
 import type { FGInstance, TForcegraphElement, TSceneElement, TSceneRenderer } from "../adapters/force-graph.js";
 import { configureLabelFonts, makeTroikaText, type ChipThree } from "./troika-label.js";
@@ -42,6 +40,9 @@ import { configureLibraryGraph } from "../controllers/library-config.js";
 import { VisibleModel } from "../controllers/visible-model.js";
 import { nodeVisualOf } from "./node-visual.js";
 import { DrawingGate } from "../controllers/drawing-gate.js";
+import { RepaintController } from "../controllers/repaint-controller.js";
+import { LayoutTweenDriver } from "../controllers/layout-tween-driver.js";
+import { ScenePointer } from "../controllers/scene-pointer.js";
 import { RenderContext } from "./render-context.js";
 import { SceneController } from "../controllers/scene-controller.js";
 import { type RenderType, buildRenderTypeRegistry } from "./render-type.js";
@@ -70,7 +71,7 @@ import { resolvePageAsset } from "../../domains/view-script.js";
 import { DEFAULT_REGULATION_THRESHOLDS } from "../derivations/regulation.js";
 import { type TWakeCause } from "../../../domains/graph-blips.js";
 import { actorBars, seqLabelOf, sequenceExtentOf } from "../derivations/sequence-model.js";
-import { type FGNode, type FGLink, type XYZ, GRAPH_SCENE_EVENT, linkEndId, isPlaced, type TGraphEdgeChosen } from "../domains/graph-types.js";
+import { type FGNode, type FGLink, GRAPH_SCENE_EVENT, linkEndId, isPlaced, type TGraphEdgeChosen } from "../domains/graph-types.js";
 import { forceLayout, type IGraphLayout } from "../derivations/polymorphic-layout.js";
 import { type ShapeThree } from "./node-shapes.js";
 import { PolymorphicFocus } from "../controllers/focus-controller.js";
@@ -120,13 +121,9 @@ const LINK_OPACITY = 0.55; // resting edge opacity; focus raises incident edges 
 // one repaint per window, so a steady trickle arrives as occasional batches that settle against the (pinned) existing
 // layout: rather than a per-node reheat that keeps the whole graph wiggling. A layout change (flatten / dag / group /
 // type-filter) coalesces longer so rapid toggles collapse into ONE transition, then animates as a controlled tween.
-const DATA_DEBOUNCE_MS = 500;
 const WAKE_LABEL: TWakeCause = "label";
-/** How long the ego overlay stays after the pointer leaves its node, chips and spokes. */
-const EGO_GRACE_MS = 500;
 // The library moves a particle a hundredth of its link each drawn frame, so a particle takes this many frames to cross.
 const PARTICLE_CROSSING_FRAMES = 100;
-const LAYOUT_DEBOUNCE_MS = 450;
 
 // The enclosure subsystem declares the enclosure fill/edge/label render orders + heights (it draws the boxes); they're
 // re-used here by the gantt axis ruler + the gantt drag ghost (same render layer) and the focus tier consts.
@@ -220,7 +217,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	}
 	/** Whether a repaint or a relayout is scheduled, the camera hasn't rested, a newcomer's welcome is to end, or a chip's text is to land. */
 	private settling(): boolean {
-		if (this.repaintTimer !== undefined || this.layoutTimer !== undefined || this.cameraCtl.pending || this.focusCtl.welcoming > 0) return true;
+		if (this.repainter.pending || this.cameraCtl.pending || this.focusCtl.welcoming > 0) return true;
 		for (const n of this.nodeMap.values()) if (n.__visual?.layingOut) return true;
 		return false;
 	}
@@ -323,7 +320,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		visibleQuads: () => this.model.visibleQuads,
 		hiddenGraphs: () => this.model.hiddenGraphs,
 		visibleModel: () => this.visibleModel(),
-		lastModelHash: () => this.lastModelHash,
+		lastModelHash: () => this.repainter.modelHash,
 		timeCursor: () => this.model.timeCursor, // the pinning-aware cursor the host resolved (a snapshot-pinned view reads its frozen instant)
 		zBasis: () => this.config.zBasis,
 		relationOf: relationOfPredicate,
@@ -442,128 +439,10 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	private compassEl: HTMLCanvasElement | null = null;
 	private infoEl: HTMLElement | null = null; // hover overlay above the controls: label · type · its time with units
 	private currentLinks: FGLink[] = [];
-	private repaintTimer?: () => void;
-	private layoutTimer?: () => void;
-	private lastModelHash?: number;
-	/** The hash of the scene's inputs at the last repaint, compared before a model is built (PF31). */
-	private lastInputHash?: number;
 	/** The visible model and its sequence nodes, built once for each repaint. */
 	private visible = new VisibleModel({ data: () => this.sceneData(), times: () => this.pipeline.extractTimes().times });
-	// The ghost tween of a layout change: each frame the node pins ease from where they were toward where they land.
 	// Picking and dragging: which node a press, a click or a projection names, and a node's drag, whose machine holds the
 	// pin geometry. After release the dragged node's pin persists until the next layout change re-solves and releases it.
-	private pick = new PickController({
-		world: this.ctx,
-		three: () => aframeThree(),
-		drag: {
-			hold: () => this.#parts.engine.hold(),
-			freeze: () => this.#parts.engine.freeze(),
-			dragReschedules: () => this.renderType.dragReschedules,
-			updateGhost: (n) => {
-				const target = this.ganttTargets.get(n.id);
-				if (target !== undefined && this.ganttScale !== undefined) this.ganttOverlay.drawGhost(n, target, this.ganttScale);
-			},
-			clearGhost: () => this.ganttOverlay.clearGhost(),
-			commit: (n) => this.commitGanttDrag(n),
-			selectedId: () => this.activeSubject,
-			dropDataPin: (id) => {
-				this.dataPinnedIds = this.dataPinnedIds.filter((x) => x !== id);
-				// Record where the user left it, so a reload can pin it back here (persisted by the host). The pin is read
-				// from the drag's own fx/fy, where the pointer left the node, not from x/y, which the engine writes on its
-				// next tick and which therefore still holds the pre-drag place when the drop lands between ticks.
-				const n = this.nodeMap.get(id);
-				const x = n?.fx ?? n?.x;
-				const y = n?.fy ?? n?.y;
-				if (n && x != null && y != null) {
-					this.userPins.set(id, { x, y });
-					n.x = x;
-					n.y = y;
-					this.markShown();
-				}
-				// Emit at drop so the host persists the pin now: the sole carrier of the pin set to the host.
-				this.emitSceneChanged();
-			},
-		},
-		tweening: () => this.#parts.tween.running,
-		clicked: (node, e) => {
-			this.clearEgoGrace();
-			if (this.egoOverlay.isVisible && this.fgCanvas) {
-				const rect = this.fgCanvas.getBoundingClientRect();
-				const egoNode = this.egoOverlay.pickNeighbour({ x: e.clientX, y: e.clientY }, rect);
-				if (egoNode) {
-					this.onNodeClick(egoNode, e);
-					return;
-				}
-			}
-			if (node) {
-				this.onNodeClick(node, e);
-			} else if (this.selectedSubject) {
-				this.egoOverlay.hide();
-				dispatchSubjectEvent({ type: "activate", scope: SCOPE.page, entry: entryOf([], appAccessLevel()) });
-			} else {
-				this.egoOverlay.hide();
-			}
-		},
-		hovered: (node, e) => {
-			if (this.#parts.engine.mode === "settling") return;
-			// A node under the pointer comes before the ego overlay's chips and spokes, which reach off-screen neighbours.
-			if (node && isPlaced(node)) {
-				if (this.hoverSubject === node.id) return;
-				this.clearEgoGrace();
-				this.hoverSubject = node.id;
-				this.updateHoverInfo(node);
-				this.applyFocus();
-				this.showEgo(node);
-				return;
-			}
-			const hit = e && this.fgCanvas ? this.egoOverlay.testPointer({ x: e.clientX, y: e.clientY }, this.fgCanvas.getBoundingClientRect()) : undefined;
-			if (hit === undefined || hit.kind === "miss") return this.scheduleEgoGrace();
-			this.clearEgoGrace();
-			// A neighbour's chip or spoke focuses that neighbour through the focus controller, as a hover on it would.
-			const neighbour = hit.kind === "center" ? undefined : this.nodeMap.get(hit.neighbourId);
-			if (neighbour === undefined || this.hoverSubject === neighbour.id) return;
-			this.hoverSubject = neighbour.id;
-			this.updateHoverInfo(neighbour);
-			this.applyFocus();
-		},
-		left: () => {
-			this.clearEgoGrace();
-			this.updateHoverInfo(null);
-			this.egoOverlay.hide();
-			if (this.hoverSubject) {
-				this.hoverSubject = null;
-				this.applyFocus();
-			}
-		},
-		markDirty: (cause) => this.markDirty(cause),
-		teardown: (end) => this.autoTeardown(end),
-	});
-	private egoGraceTimer?: () => void;
-
-	private clearEgoGrace(): void {
-		if (this.egoGraceTimer !== undefined) {
-			this.egoGraceTimer();
-			this.egoGraceTimer = undefined;
-		}
-	}
-
-	/** Shows the ego overlay for `node` on the canvas. */
-	private showEgo(node: FGNode & XYZ): void {
-		if (this.fgCanvas) this.egoOverlay.show(node, this.nodeMap, this.currentLinks, this.fgCanvas.getBoundingClientRect());
-	}
-
-	private scheduleEgoGrace(): void {
-		if (this.egoGraceTimer !== undefined) return;
-		this.egoGraceTimer = this.#parts.clock.after(EGO_GRACE_MS, () => {
-			this.egoGraceTimer = undefined;
-			this.egoOverlay.hide();
-			if (this.hoverSubject) {
-				this.hoverSubject = null;
-				this.updateHoverInfo(null);
-				this.applyFocus();
-			}
-		});
-	}
 	private selectedSubject: string | null = null; // sticky: the current column-view node (via the shared selection system)
 	private hoverSubject: string | null = null; // transient: the hovered node
 	private preview: TGraphPreview | null = null; // what a preview lights: a type hovered in the filter legend, or nodes a host points at
@@ -618,6 +497,124 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		clock: this.#parts.clock,
 	});
 
+	/** Routes the pointer: clicks, hovers, the ego overlay's grace and a node's drop. */
+	private pointer = new ScenePointer({
+		clock: this.#parts.clock,
+		ego: this.egoOverlay,
+		canvasRect: () => this.fgCanvas?.getBoundingClientRect(),
+		nodeMap: () => this.nodeMap,
+		links: () => this.currentLinks,
+		hoverId: () => this.hoverSubject,
+		setHoverId: (id) => {
+			this.hoverSubject = id;
+		},
+		selectedId: () => this.selectedSubject,
+		engineSettling: () => this.#parts.engine.mode === "settling",
+		updateHoverInfo: (n) => this.updateHoverInfo(n),
+		applyFocus: () => this.applyFocus(),
+		open: (n, e) => this.onNodeClick(n, e),
+		releaseDataPin: (id) => {
+			this.dataPinnedIds = this.dataPinnedIds.filter((x) => x !== id);
+		},
+		pinByUser: (id, at) => this.userPins.set(id, at),
+		markShown: () => this.markShown(),
+		emitChanged: () => this.emitSceneChanged(),
+	});
+	private pick = new PickController({
+		world: this.ctx,
+		three: () => aframeThree(),
+		drag: {
+			hold: () => this.#parts.engine.hold(),
+			freeze: () => this.#parts.engine.freeze(),
+			dragReschedules: () => this.renderType.dragReschedules,
+			updateGhost: (n) => {
+				const target = this.ganttTargets.get(n.id);
+				if (target !== undefined && this.ganttScale !== undefined) this.ganttOverlay.drawGhost(n, target, this.ganttScale);
+			},
+			clearGhost: () => this.ganttOverlay.clearGhost(),
+			commit: (n) => this.commitGanttDrag(n),
+			selectedId: () => this.activeSubject,
+			dropDataPin: this.pointer.dropped,
+		},
+		tweening: () => this.#parts.tween.running,
+		clicked: this.pointer.clicked,
+		hovered: this.pointer.hovered,
+		left: this.pointer.left,
+		markDirty: (cause) => this.markDirty(cause),
+		teardown: (end) => this.autoTeardown(end),
+	});
+	/** Repaints the scene: the trailing timers of a data change and a layout change, and the feed of the visible model. */
+	private repainter = new RepaintController({
+		clock: this.#parts.clock,
+		reducedMotion: this.#parts.reducedMotion,
+		busy: (changing) => this.#reading?.busy(changing),
+		libraryLaidOut: () => this.libraryLaidOut,
+		layoutHeld: () => this.#parts.tween.running || this.pick.drag.dragging,
+		inputHash: () => sceneDataHash(this.sceneData()),
+		rebuildPending: () => this.nodeRebuildPending,
+		rebuildNodes: () => this.forceNodeObjectRebuild(),
+		invalidateModel: () => this.visible.invalidate(),
+		nodes: () => [...this.nodeMap.values()],
+		empty: () => this.nodeMap.size === 0 && this.model.quads.length === 0,
+		toGraphData: (rearrange) => this.pipeline.toGraphData(rearrange),
+		hashModel: (nodes, links) => this.pipeline.hashCurrentModel(nodes, links),
+		capturePositions: () => this.pipeline.capturePositions(),
+		resetForLayout: () => {
+			this.parkedPositions.clear(); // layout changes move everything; parked positions would be stale
+			this.linkMap.clear(); // layout rebuilds all link objects; old __label refs point at orphaned meshes
+		},
+		releasePins: () => {
+			for (const n of this.nodeMap.values()) {
+				n.fx = undefined;
+				n.fy = undefined;
+				n.fz = undefined;
+			}
+		},
+		groupAnchors: (nodes) => this.enclosureCtl.recomputeGroupAnchors(nodes),
+		pinPlaced: (existing, nodes) => {
+			this.dataPinnedIds = [];
+			for (const n of nodes) {
+				if (existing.has(n.id) && n.x !== undefined && n.y !== undefined && n.fx === undefined) {
+					n.fx = n.x;
+					n.fy = n.y;
+					this.dataPinnedIds.push(n.id);
+				}
+			}
+		},
+		place: (nodes, links, damped) => this.layoutForFeed().place(nodes, links, { damped }),
+		settle: () => this.#parts.engine.settle(),
+		draw: (nodes, links) => this.renderer?.draw({ nodes, links }),
+		markDirty: (cause) => this.markDirty(cause),
+		fed: (links) => {
+			this.currentLinks = links;
+			this.emitSceneChanged();
+		},
+		afterFeed: (fresh) => {
+			this.showSelection();
+			this.animateFreshLinks(fresh);
+			// Re-assert any active focus once the lib has (re)built the sprites for the new data.
+			if (this.hoverSubject || this.selectedSubject) this.reassertFocus();
+			this.frameEmbedScope();
+		},
+		beginTween: (from, nodes) => this.layoutTween.begin(from, nodes),
+	});
+	/** The ghost tween of a layout change. */
+	private layoutTween = new LayoutTweenDriver({
+		tween: this.#parts.tween,
+		engine: this.#parts.engine,
+		clock: this.#parts.clock,
+		reducedMotion: this.#parts.reducedMotion,
+		nodeOf: (id) => this.nodeMap.get(id),
+		nodes: () => this.nodeMap.values(),
+		laneView: () => isLaneView(this.viewType),
+		selectedId: () => this.selectedSubject,
+		userPinned: (id) => this.userPins.has(id),
+		focused: () => this.hoverSubject !== null || this.selectedSubject !== null,
+		requestFocusAtRest: () => this.requestFocusAtRest(),
+		settled: () => this.onLayoutSettled(),
+		updateEnclosures: () => this.enclosureCtl.updateEnclosureGeometry(),
+	});
+
 	constructor() {
 		super(SceneStateSchema, {});
 	}
@@ -631,7 +628,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	setModel(model: GraphSceneModel): void {
 		this.model = model;
 		this.revealEmbedScope();
-		this.scheduleData();
+		this.repainter.scheduleData();
 	}
 
 	/** The user's drag-pins as a plain record (id → [x,y]) for the host to persist across reloads. */
@@ -646,7 +643,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		const m = new Map<string, { x: number; y: number }>();
 		for (const [id, [x, y]] of Object.entries(pins)) if (typeof x === "number" && typeof y === "number") m.set(id, { x, y });
 		this.userPins = m;
-		if (this.graph) this.scheduleData();
+		if (this.graph) this.repainter.scheduleData();
 	}
 
 	/** Patch the layout choices. Owns the reframe + node-rebuild + label decisions a config change entails, then repaints:
@@ -698,7 +695,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		const layoutChanged = viewChanged || flattenChanged || groupedChanged || groupByChanged || zBasisChanged;
 		const pruneChanged = patch.prune !== undefined && patch.prune !== prev.prune;
 		if (layoutChanged) this.relayout();
-		else if (pruneChanged || nodeLabelsChanged || labelAsZChanged) this.scheduleData();
+		else if (pruneChanged || nodeLabelsChanged || labelAsZChanged) this.repainter.scheduleData();
 		this.emitSceneChanged();
 	}
 
@@ -811,11 +808,10 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			drawing.end();
 			frameTime.end();
 			// The scene's clock cancelled the timers these name, so a scene connected again schedules its own.
-			this.repaintTimer = undefined;
-			this.layoutTimer = undefined;
+			this.repainter.forget();
 			this.cameraCtl.end();
 			this.ganttOverlay.dispose();
-			this.clearEgoGrace();
+			this.pointer.clearGrace();
 			this.egoOverlay.hideImmediate();
 			this.enclosureCtl.dispose(); // boxes + the shared unit geometries (the gantt ghost reuses unitEdges but never disposes it)
 			// Release the scene's WebGL context deterministically: a context otherwise frees only at GC, and past the
@@ -881,7 +877,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.axioms = axioms;
 		for (const l of this.currentLinks) if (l.__label) l.__label.text = this.edgeLabelOf(l);
 		this.nodeRebuildPending = true; // the chip text changes → re-run the shape factory for every node
-		this.scheduleData();
+		this.repainter.scheduleData();
 	}
 
 	/** Orient the node visuals to face the camera (each visual billboards itself: a troika chip group turns, a native
@@ -1053,11 +1049,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	/** Cancel the queued streamed-data repaint and repaint now: the host calls this after a reschedule's refetch lands so
 	 *  the rescheduled bars and their edges redraw immediately rather than after the trailing coalesce. */
 	flushRepaint(): void {
-		if (this.repaintTimer !== undefined) {
-			this.repaintTimer();
-			this.repaintTimer = undefined;
-		}
-		this.repaint();
+		this.repainter.flush();
 	}
 
 	private onSceneLoaded(scene: TSceneElement, container: HTMLElement, drawing: TGraphFrameLoop, frameTime: TGraphFrameTime): void {
@@ -1143,7 +1135,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		// colours and typeface. The feed holds each placed node where it is, so a rebuild doesn't move the layout.
 		if (this.graph !== undefined && this.nodeMap.size > 0) {
 			this.nodeRebuildPending = true;
-			this.scheduleData();
+			this.repainter.scheduleData();
 		}
 		this.updateLaneAxis(); // the calendar ruler is drawn again in the new palette
 		this.markDirty("theme");
@@ -1200,7 +1192,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 
 		this.#parts.frame.add("ego", () => this.egoOverlay.tick(), EVERY_FRAME);
 		this.#parts.frame.add("billboard", () => this.billboardLabels(), EVERY_FRAME); // troika labels are meshes, orient them to the camera each frame
-		this.#parts.frame.add("layout-tween", () => this.updateLayoutTween(), EVERY_FRAME);
+		this.#parts.frame.add("layout-tween", () => this.layoutTween.update(), EVERY_FRAME);
 		// Track the group containers on a throttled cadence WHILE the layout is settling, so they form and follow the
 		// nodes instead of popping in only at full stop (a large graph's settle is otherwise a long wait). Nodes are
 		// anchor-seeded with real positions from the first frame, so the frames don't flash at z=0; the final
@@ -1226,89 +1218,8 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.cursorPaintPending = true;
 		this.#parts.clock.after(0, () => {
 			this.cursorPaintPending = false;
-			if (this.repaintTimer !== undefined) {
-				this.repaintTimer();
-				this.repaintTimer = undefined;
-			}
-			this.repaint();
+			this.repainter.flush();
 		});
-	}
-
-	/** New/removed streamed nodes: short trailing coalesce so the newcomer shows promptly; positions are preserved (without a scatter).
-	 *  The schedule itself doesn't draw: the repaint draws when the visible model changed, and a feed that didn't change
-	 *  the visible model (an observation of the page's own request, with instrumentation hidden) leaves the scene at rest. */
-	private scheduleData(): void {
-		if (this.repaintTimer !== undefined) return;
-		this.#reading?.busy(true);
-		this.repaintTimer = this.#parts.clock.after(DATA_DEBOUNCE_MS, () => {
-			this.repaintTimer = undefined;
-			this.repaint();
-		});
-	}
-
-	/** A layout change (flatten/dag/group/type-filter): longer trailing coalesce so a burst of toggles collapses into one tween. */
-	private scheduleLayout(): void {
-		this.markDirty("arrange");
-		this.layoutTimer?.();
-		this.layoutTimer = this.#parts.clock.after(LAYOUT_DEBOUNCE_MS, () => {
-			this.layoutTimer = undefined;
-			this.repaintLayout();
-		});
-	}
-
-	private repaint(): void {
-		// The scene boots asynchronously; a model set before the library laid out its first data retries here until it has.
-		if (!this.libraryLaidOut) {
-			this.scheduleData();
-			return;
-		}
-		// A ghost tween or an active drag owns the layout, don't re-place under it; retry after. (A mid-drag merge
-		// would re-run toGraphData and overwrite the dragged bar's live z back to its stored target.)
-		if (this.#parts.tween.running || this.pick.drag.dragging) {
-			this.scheduleData();
-			return;
-		}
-		// A batch that leaves the scene's inputs as they were doesn't build a model (PF31); a pending shape rebuild still feeds.
-		const inputHash = sceneDataHash(this.sceneData());
-		if (inputHash === this.lastInputHash && !this.nodeRebuildPending) return;
-		this.lastInputHash = inputHash;
-		this.visible.invalidate(); // a fresh repaint: rebuild the model + seqNodes once, so the render-type caches re-key
-		const firstFeed = this.lastModelHash === undefined; // the from-scratch layout (springy); later feeds are incremental clumps (damped)
-		const existingIds = new Set(this.nodeMap.keys()); // before toGraphData rebuilds the map
-		const { nodes, links, freshLinks } = this.pipeline.toGraphData(false);
-		// Re-feeding graphData reheats the layout (visible jitter), so a model the changed inputs left as it was isn't fed,
-		// such as a property that the chips leave unshown. In gantt the time z is part of the model, so a reschedule repaints.
-		const hash = this.pipeline.hashCurrentModel(nodes, links);
-		if (hash === this.lastModelHash && !this.nodeRebuildPending) return; // a pending shape rebuild must still feed
-		this.lastModelHash = hash;
-		this.markDirty("data"); // the visible model changed: draw it
-		this.currentLinks = links;
-		this.emitSceneChanged();
-		// Refresh anchors before the feed reheats the engine, so the cohesion force targets the current group set.
-		this.enclosureCtl.recomputeGroupAnchors(nodes);
-		// Hold already-placed nodes fixed across the feed: the lib reheats (alpha→1) on graphData, which would
-		// otherwise re-settle and visibly move them (visible jitter). Only NEW nodes stay free to settle in; these
-		// data-pins release at the next engine stop (so the resting layout isn't permanently frozen).
-		this.dataPinnedIds = [];
-		for (const n of nodes) {
-			if (existingIds.has(n.id) && n.x !== undefined && n.y !== undefined && n.fx === undefined) {
-				n.fx = n.x;
-				n.fy = n.y;
-				this.dataPinnedIds.push(n.id);
-			}
-		}
-		// Place before the feed: existing nodes are pinned above, so only newcomers move, from their seeds, damped, so a
-		// streamed clump settles near its neighbours. The first feed places from scratch and rests at equilibrium, so a
-		// later hover/focus repool moves an at-rest layout by zero. The renderer then only displays these positions.
-		this.layoutForFeed().place(nodes, links, { damped: !firstFeed && !this.#parts.reducedMotion() });
-		this.#parts.engine.settle();
-		if (this.nodeRebuildPending) this.forceNodeObjectRebuild(); // re-run the shape factory for every node this feed
-		this.renderer?.draw({ nodes, links });
-		this.showSelection();
-		this.animateFreshLinks(freshLinks);
-		// Re-assert any active focus once the lib has (re)built the sprites for the new data.
-		if (this.hoverSubject || this.selectedSubject) this.reassertFocus();
-		this.frameEmbedScope();
 	}
 
 	// An embedded mount's requested scope (scopeToType with a focusType), applied in stages as the data arrives.
@@ -1367,64 +1278,6 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		};
 		this.dispatchEvent(new CustomEvent(GRAPH_SCENE_EVENT.SCENE_CHANGED, { detail, bubbles: true, composed: true }));
 		this.requestUpdate(); // refresh the scene's own axis-legend chrome
-	}
-
-	/**
-	 * A layout change (flatten/dag/group/type-filter): rebuild the model, solve the FINAL layout off-screen, then
-	 * glide every surviving node from where it is to where it lands over one eased tween, without physics moving the nodes: the
-	 * one redraw the user requested. New nodes (rare on a layout change) appear at their target.
-	 */
-	private repaintLayout(): void {
-		if (!this.libraryLaidOut) return;
-		this.parkedPositions.clear(); // layout changes move everything; parked positions would be stale
-		this.linkMap.clear(); // layout rebuilds all link objects; old __label refs point at orphaned meshes
-		// The model doesn't hold a node to lay out yet (e.g. a persisted grouping restored before any data): bail rather than run an
-		// empty solve: its engine-stop would consume the one-time initial warmup on which the FIRST real feed relies.
-		if (this.nodeMap.size === 0 && this.model.quads.length === 0) return;
-		this.visible.invalidate(); // a fresh layout repaint: rebuild the model + seqNodes once, so the render-type caches re-key
-		const from = this.pipeline.capturePositions(); // current spots (the old set), before toGraphData rebuilds the map
-		// A drag-pin's lifetime ends at a major redraw: release before the solve so the new layout isn't warped around it.
-		for (const n of this.nodeMap.values()) {
-			n.fx = undefined;
-			n.fy = undefined;
-			n.fz = undefined;
-		}
-		// Refresh the group anchors with the CURRENT group-by BEFORE the feed, so the pipeline pins each member onto its
-		// fresh shelf-packed cell. A grouping toggle changes the keys (type→role), so the previous feed's anchors are stale
-		// and a pin against them silently misses, leaving members to the force, which spreads the boxes into each other.
-		this.enclosureCtl.recomputeGroupAnchors([...this.nodeMap.values()]);
-		const { nodes, links } = this.pipeline.toGraphData(true); // a deliberate re-place re-fits the depth scale to the new layout
-		this.currentLinks = links;
-		this.lastModelHash = this.pipeline.hashCurrentModel(nodes, links); // gantt-aware: matches the repaint() comparison baseline
-		this.lastInputHash = sceneDataHash(this.sceneData());
-		this.emitSceneChanged();
-		// Place the final layout now, the pins the pipeline set hold lanes and groups; the force fills in the rest, and
-		// glide every surviving node from where it is to where it lands over one eased tween. Positions exist before the
-		// feed, so the tween starts immediately; the feed only gives the renderer the new set to display.
-		this.layoutForFeed().place(nodes, links, { damped: false });
-		this.beginLayoutTween(from, nodes);
-		if (this.nodeRebuildPending) this.forceNodeObjectRebuild(); // chip↔box on a view switch, or resized gantt bars
-		this.renderer?.draw({ nodes, links });
-	}
-
-	/** Rewind every node to where it was and glide its pin to where the solved layout places it, keeping the engine ticking
-	 *  so it applies the pins and redraws links and chips; pinned nodes ignore the forces, so only the eased motion shows.
-	 *  The tween translates the layout so the chosen node holds its place, except in a lane view. A lane view places each
-	 *  node on its plane at its lane and time, and a translated layout would draw every node away from that placement. */
-	private beginLayoutTween(from: Map<string, XYZ>, nodes: FGNode[]): void {
-		this.#parts.tween.begin(this.#parts.clock.now(), from, nodes, isLaneView(this.viewType) ? null : this.selectedSubject);
-		this.#parts.engine.hold();
-		if (this.hoverSubject || this.selectedSubject) this.requestFocusAtRest();
-	}
-
-	/** Advance the tween one frame. At its end each node rests at its target, its pin released unless the reader dropped it
-	 *  there or chose it, since a placement by hand is a decision and the reader's reference point mustn't drift. */
-	private updateLayoutTween(): void {
-		if (!this.#parts.tween.running || !this.#parts.tween.step(this.#parts.clock.now(), (id) => this.nodeMap.get(id), this.#parts.reducedMotion())) return;
-		this.#parts.tween.finish(this.nodeMap.values(), (id) => id === this.selectedSubject || this.userPins.has(id));
-		this.#parts.engine.freeze(); // targets are an equilibrium; stop ticking so the graph rests
-		this.onLayoutSettled(); // queued view-type re-aim + (re)draw the gantt ruler, now the layout rests at its targets
-		this.#parts.clock.frame(() => this.enclosureCtl.updateEnclosureGeometry());
 	}
 
 	/** What is focused: hover previews the hovered neighbourhood before falling back to the selected node. */
@@ -1575,8 +1428,8 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.requestFocusAtRest(); // a hover without a pointer over the canvas must still wake the paused loop
 		this.applyFocus();
 		if (n && isPlaced(n)) {
-			this.clearEgoGrace();
-			this.showEgo(n);
+			this.pointer.clearGrace();
+			this.pointer.showEgo(n);
 		} else {
 			this.egoOverlay.hide();
 		}
@@ -1617,7 +1470,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	/** A mode/dimensionality change (flatten/dag/group): coalesce into one debounced ghost tween (see repaintLayout). */
 	private relayout(): void {
 		if (!this.graph) return;
-		this.scheduleLayout();
+		this.repainter.scheduleLayout();
 	}
 
 	/* Visual-graph navigation, exposed imperatively so a keyboard shortcut or a button drives ONE path. These are the ONLY
