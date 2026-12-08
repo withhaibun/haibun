@@ -5,7 +5,18 @@ import ResourcesStepper from "@haibun/core/steps/resources-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import ShuStepper from "@haibun/shu/shu-stepper.js";
 import { UNIFICATION_PARAM, CALL_OUTCOME, CLIENT_CACHE_SECTION, SHU_ATTR, SHU_TAG } from "@haibun/shu/domains/elements.js";
-import { cacheSectionOpen, configuredServiceHost, createStepUI, namedTarget, normalizeStepKey, openCacheSection, readTerm, stateIs, tapPane } from "@haibun/shu/test/step-ui.js";
+import {
+	cacheSectionOpen,
+	configuredServiceHost,
+	createStepUI,
+	namedTarget,
+	normalizeStepKey,
+	openCacheSection,
+	readTerm,
+	stateIs,
+	tapAction,
+	tapPane,
+} from "@haibun/shu/test/step-ui.js";
 import { PANES, SHU_CONCERNS, SHU_TARGETS as T } from "@haibun/shu/domains/concern-targets.js";
 import { NOTE_DOMAIN, NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { DOMAIN_PAGE_CONCERN, DOMAIN_PAGE_LOCATOR } from "@haibun/web-playwright/domains.js";
@@ -456,5 +467,14 @@ export const features: TKirejiExport = {
 		`press ${q("Escape")}`,
 		page.waitForGone(q(ENTITY_CONCERN)),
 		inElement({ container: PANES.QUERY, what: `variable ${readTerm(T["pane-label"])}.focused is "true"` }),
+
+		scenario({ scenario: "A primed tap action is announced and is dropped from the keyboard" }),
+		"A tap action waits for its target once primed. The strip's notice states the primed action and how to choose its target from the keyboard, and the page announces the same text through its polite live region. The control that drops the primed action shows while it waits, and Escape drops it with the same effect as that control (review A4, A5).",
+		gotoPage({ name: `"${host}/haibun"` }),
+		...tapAction(T["tap-action-minimize"]),
+		page.waitFor(T["tap-action-cancel"]),
+		textMatches(T["tap-action-notice"], "*press a target or focus it and press Enter*"),
+		`press ${q("Escape")}`,
+		page.waitForGone(T["tap-action-cancel"]),
 	],
 };
