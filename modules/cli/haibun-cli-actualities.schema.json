@@ -241,6 +241,31 @@
                     "properties": {
                       "kind": {
                         "type": "string",
+                        "const": "untested"
+                      },
+                      "line": {
+                        "type": "string"
+                      },
+                      "why": {
+                        "type": "string"
+                      },
+                      "age": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "line",
+                      "why",
+                      "age"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "type": "string",
                         "const": "source"
                       },
                       "of": {
@@ -427,6 +452,22 @@
               },
               "recorded": {
                 "type": "boolean"
+              },
+              "untested": {
+                "type": "object",
+                "properties": {
+                  "line": {
+                    "type": "string"
+                  },
+                  "why": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "line",
+                  "why"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [

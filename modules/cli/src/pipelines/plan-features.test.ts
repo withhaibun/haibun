@@ -21,6 +21,7 @@ const trace = (path: string, sources: Record<string, string>, used: Record<strin
 	used,
 	generated,
 	recorded: true,
+	untested: undefined,
 });
 const TRACES = [trace("index", { mailbox: "m1" }, {}, ["Email"]), trace("search", {}, { Email: "index" }), trace("lone", { clock: "c1" }, {})];
 
@@ -97,11 +98,19 @@ describe("the plan of a config against its last actuality", () => {
 		const e = evidence(withPresent({ fingerprints: { mailbox: "m1", clock: "c2" } }));
 		const causes = causesOf(LISTED, planOf(e), e);
 		expect(LISTED.map((path) => plannedLine(path, causes))).toEqual([
-			`  ${CHECK_YES} index holds as it was, so it doesn't run`,
-			`  ${CHECK_YES} search holds as it was, so it doesn't run`,
-			`  ${ICON_STEP_RUNNING} lone runs: ${CAUSE.input} clock`,
+			`  ${CHECK_YES} index is current: it holds as it was, so it doesn't run`,
+			`  ${CHECK_YES} search is current: it holds as it was, so it doesn't run`,
+			`  ${ICON_STEP_RUNNING} lone is stale: ${CAUSE.input} clock`,
 		]);
 		expect(() => plannedLine("other", causes)).toThrow(/doesn't state other/);
+	});
+
+	it("states a feature its last actuality left untested as skipped with the line and why, and a feature that failed as refuted", () => {
+		const untested = { line: "ensure the llm provider is reachable", why: "the provider doesn't respond" };
+		const e = evidence({ traces: [{ ...(TRACES[0] as TFeatureTrace), untested }, trace("search", {}, {}, [], false), TRACES[2] as TFeatureTrace] });
+		const causes = causesOf(LISTED, planOf(e), e);
+		expect(plannedLine("index", causes)).toBe(`  ${ICON_STEP_RUNNING} index is skipped: it stopped at \`${untested.line}\` since ${untested.why}, so it runs again`);
+		expect(plannedLine("search", causes)).toBe(`  ${ICON_STEP_RUNNING} search is refuted: it failed, so it runs again`);
 	});
 
 	it("leaves no outcome where the actuality left a feature untested or ended with another status", () => {

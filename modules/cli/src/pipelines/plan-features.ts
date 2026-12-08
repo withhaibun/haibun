@@ -34,13 +34,17 @@ export function causesOf(collected: readonly string[], planned: readonly TRerun[
 	);
 }
 
-/** Returns the line a rehearsal lists for the feature at `path`: that it holds as it was and doesn't run, or that it runs, with the kind of
- *  its cause and the address of what changed. Throws where `causes` doesn't state the feature, since the plan covers every collected feature. */
+/** Returns the line a rehearsal lists for the feature at `path`: its state and why. A feature that holds as it was is current and doesn't run.
+ *  A feature that its last actuality left untested is skipped, with the line it stopped at, which names the waypoint, and why. A feature that
+ *  failed is refuted. Any other feature is stale, with the kind of its cause and the address of what changed. Throws where `causes` doesn't
+ *  state the feature, since the plan covers every collected feature. */
 export function plannedLine(path: string, causes: Readonly<Record<string, TCause>>): string {
 	const cause = causes[path];
 	if (cause === undefined) throw new Error(`the plan doesn't state ${path}, which the collector listed`);
-	if (cause.kind === CAUSE.unchanged) return `  ${CHECK_YES} ${path} holds as it was, so it doesn't run`;
-	return `  ${ICON_STEP_RUNNING} ${path} runs: ${cause.kind}${"of" in cause ? ` ${cause.of}` : ""}`;
+	if (cause.kind === CAUSE.unchanged) return `  ${CHECK_YES} ${path} is current: it holds as it was, so it doesn't run`;
+	if (cause.kind === CAUSE.untested) return `  ${ICON_STEP_RUNNING} ${path} is skipped: it stopped at \`${cause.line}\` since ${cause.why}, so it runs again`;
+	if (cause.kind === CAUSE.failed) return `  ${ICON_STEP_RUNNING} ${path} is refuted: it failed, so it runs again`;
+	return `  ${ICON_STEP_RUNNING} ${path} is stale: ${cause.kind}${"of" in cause ? ` ${cause.of}` : ""}`;
 }
 
 /** The outcome the evidence recorded where each thing its actuality read holds as it read it, or undefined where one changed. A feature that

@@ -64,6 +64,7 @@ export function featuresToRun(listed: readonly string[], traces: readonly TFeatu
 	for (const path of listed) {
 		const trace = traceOf(path);
 		if (trace === undefined) reruns.set(path, { path, cause: { kind: CAUSE.untraced, age } });
+		else if (trace.untested !== undefined) reruns.set(path, { path, cause: { kind: CAUSE.untested, ...trace.untested, age } });
 		else if (!trace.passed) reruns.set(path, { path, cause: { kind: CAUSE.failed, age } });
 		else if (present.sources[path] !== trace.source)
 			reruns.set(path, { path, cause: { kind: CAUSE.source, of: path, was: heldOrNull(trace.source), now: heldOrNull(present.sources[path]), age } });

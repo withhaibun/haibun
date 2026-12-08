@@ -193,8 +193,8 @@ describe("projectDomainChain", () => {
 			forward: [{ stepperName: "Cred", stepName: "issue", inputDomains: [], outputDomains: [d("vc")], readyToRun: true }],
 			goals: [{ domain: d("vc"), resolution: { verdict: "unknown" } }],
 			waypoints: [
-				{ outcome: "VC issued", method: "WayfareStepper-VC issued", verdict: VERDICT.unknown },
-				{ outcome: "Logged in as admin", method: "WayfareStepper-Logged in as admin", verdict: VERDICT.proved },
+				{ outcome: "VC issued", method: "WayfareStepper-VC issued", verdict: VERDICT.unknown, cause: "the issuer doesn't respond", proofStatements: ["the issuer responds"] },
+				{ outcome: "Logged in as admin", method: "WayfareStepper-Logged in as admin", verdict: VERDICT.proved, proofStatements: [] },
 			],
 		};
 		const g = projectDomainChain(snap);
@@ -203,6 +203,8 @@ describe("projectDomainChain", () => {
 		expect(pending?.kind).toBe(waypointNodeKind(VERDICT.unknown));
 		expect(pending?.link?.href).toBe("#?col=shu-unification&u-waypoint=VC+issued");
 		expect(pending?.invokes).toEqual({ stepperName: "WayfareStepper", stepName: "VC issued" });
+		expect(pending?.hint, "the hint states the verdict, its cause and each line of the proof").toBe("unknown: the issuer doesn't respond\nthe issuer responds");
+		expect(ensured?.hint).toBe("proved");
 		expect(ensured?.kind).toBe(waypointNodeKind(VERDICT.proved));
 	});
 
@@ -215,8 +217,8 @@ describe("projectDomainChain", () => {
 			forward: [],
 			goals: [],
 			waypoints: [
-				{ outcome: "Ready", method: "WayfareStepper-ensure", verdict: VERDICT.proved },
-				{ outcome: "Made", method: "WayfareStepper-ensure", verdict: VERDICT.refuted },
+				{ outcome: "Ready", method: "WayfareStepper-ensure", verdict: VERDICT.proved, proofStatements: [] },
+				{ outcome: "Made", method: "WayfareStepper-ensure", verdict: VERDICT.refuted, cause: "its proof refuted", proofStatements: [] },
 			],
 		};
 		const g = projectDomainChain(snap);

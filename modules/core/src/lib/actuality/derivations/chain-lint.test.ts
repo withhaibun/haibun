@@ -17,7 +17,7 @@ const unlinked = () => undefined;
 const DECLARATION = linkOf({ path: "/features/a.feature.ts", lineNumber: 1 });
 /** The relations the record of a feature's waypoints states: each outcome it uses, and each it establishes. */
 const REACHED = { uses: ["Library", "Proved"], establishes: ["Proved"] };
-const TRACE = { path: "/features/a.feature.ts", passed: false, source: undefined, sources: {}, used: {}, generated: [], recorded: true };
+const TRACE = { path: "/features/a.feature.ts", passed: false, source: undefined, sources: {}, used: {}, generated: [], recorded: true, untested: undefined };
 const CAUSE_SOURCE: TCause = { kind: CAUSE.source, of: "/features/a.feature.ts", was: "a", now: "b", age: 1 };
 const AT = { path: "/features/a.feature.ts", name: "A" };
 

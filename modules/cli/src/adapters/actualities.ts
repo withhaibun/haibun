@@ -27,7 +27,7 @@ import type { TLevelRecords } from "@haibun/core/lib/actuality/pipelines/move-ac
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { DigestSchema, DigestTextSchema, FEATURE_SOURCE, sha256, type TDigest } from "@haibun/core/lib/domains/digest.js";
 import { CLI_SCHEMAS, SCHEMA_KEY, SCHEMA_PACKAGES, schemaHrefFor } from "@haibun/core/lib/adapters/schema-href.js";
-import { CauseSchema, type TCause, type TEvidence, type TExternal, type TFeatureTrace } from "@haibun/core/lib/actuality/domains/feature-trace.js";
+import { CauseSchema, UntestedSchema, type TCause, type TEvidence, type TExternal, type TFeatureTrace } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { shouldProcess } from "@haibun/core/lib/actuality/adapters/feature-files.js";
 import { externalState } from "./external-state.js";
 
@@ -48,6 +48,8 @@ const FeatureLineSchema = LevelLineSchema.extend({
 	used: z.record(z.string(), z.string()),
 	generated: z.array(z.string()),
 	recorded: z.boolean(),
+	/** The line a feature stopped at and why, where it ended untested. */
+	untested: UntestedSchema.optional(),
 });
 /** An actuality of a group: its filter, the digest of each directory its steppers keep outside the repository's tracked files as the
  *  actuality left it (by its path from the repository's top), and the lines of its own record and of each feature by its path. */
@@ -253,7 +255,7 @@ export const externalLeftAgainst = (v: TVerification): TExternal | undefined => 
 /** Each feature's trace in an actuality's entry: the sources it read, what it read of the store, what it wrote there, and whether those
  *  are whole. A trace that isn't whole may have read what each feature listed before it wrote. */
 const tracesOf = ({ features }: TActualityEntry): TFeatureTrace[] =>
-	Object.entries(features).map(([at, { status, digest, sources, used, generated, recorded }]) => ({
+	Object.entries(features).map(([at, { status, digest, sources, used, generated, recorded, untested }]) => ({
 		path: at,
 		passed: status === RECORDED_STATUS.completed,
 		source: digest?.[FEATURE_SOURCE],
@@ -261,6 +263,7 @@ const tracesOf = ({ features }: TActualityEntry): TFeatureTrace[] =>
 		used,
 		generated,
 		recorded,
+		untested,
 	}));
 
 /** The entries of `record` under `keys`. */
@@ -326,7 +329,19 @@ function entryOf(v: TVerification, result: TExecutorResult, levels: TLevelRecord
 		if (cause === undefined) throw new Error(`the feature ${ran.path} ran without a cause, so its actuality records no reason for it; plan each collected feature before it runs`);
 		const line = levelLine(record, obscure);
 		const source = v.sources[ran.path];
-		return [[ran.path, { ...line, digest: source === undefined ? line.digest : { ...line.digest, [FEATURE_SOURCE]: source }, steps: ran.steps.count, cause, ...ran.trace }]];
+		return [
+			[
+				ran.path,
+				{
+					...line,
+					digest: source === undefined ? line.digest : { ...line.digest, [FEATURE_SOURCE]: source },
+					steps: ran.steps.count,
+					cause,
+					...ran.trace,
+					...(ran.untested === undefined ? {} : { untested: ran.untested }),
+				},
+			],
+		];
 	});
 	return { filter: v.filter, external: v.external, actuality: { ...levelLine(own, obscure), text: v.bases }, features: Object.fromEntries(features) };
 }

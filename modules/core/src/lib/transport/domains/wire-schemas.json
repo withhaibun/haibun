@@ -11,7 +11,7 @@
 					},
 					"protocol": {
 						"type": "number",
-						"const": 25
+						"const": 26
 					},
 					"id": {
 						"type": "string"
@@ -97,7 +97,7 @@
 					},
 					"protocol": {
 						"type": "number",
-						"const": 25
+						"const": 26
 					},
 					"id": {
 						"type": "string"
@@ -187,7 +187,7 @@
 		"properties": {
 			"protocol": {
 				"type": "number",
-				"const": 25
+				"const": 26
 			},
 			"hostId": {
 				"type": "number"
@@ -1490,6 +1490,31 @@
 										},
 										"required": [
 											"kind",
+											"age"
+										],
+										"additionalProperties": false
+									},
+									{
+										"type": "object",
+										"properties": {
+											"kind": {
+												"type": "string",
+												"const": "untested"
+											},
+											"line": {
+												"type": "string"
+											},
+											"why": {
+												"type": "string"
+											},
+											"age": {
+												"type": "number"
+											}
+										},
+										"required": [
+											"kind",
+											"line",
+											"why",
 											"age"
 										],
 										"additionalProperties": false

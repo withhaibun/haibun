@@ -33,7 +33,10 @@ import { stepLabelOf } from "./steps.js";
 const unificationAt = (param: (typeof UNIFICATION_PARAM)[keyof typeof UNIFICATION_PARAM], value: string): string => hashWithColumns([SHU_TAG.UNIFICATION], { [param]: value });
 
 /** The chain projection consumes the waypoint fields it renders: a subset of the core panel entry. */
-type TWaypointSnapshot = Pick<TWaypointEntry, "outcome" | "method" | "verdict">;
+type TWaypointSnapshot = Pick<TWaypointEntry, "outcome" | "method" | "verdict" | "proofStatements"> & { cause?: string };
+
+/** A waypoint's hint: its verdict with the cause where it isn't proved, then each line of its proof. */
+const waypointHint = ({ verdict, cause, proofStatements }: TWaypointSnapshot): string => [cause === undefined ? verdict : `${verdict}: ${cause}`, ...proofStatements].join("\n");
 
 /** A forward step as the chain reads it: its name, its pattern, the domains it takes and returns, and whether it is ready. */
 type TForwardEdge = Pick<TForwardAffordance, "stepperName" | "stepName" | "gwta" | "inputDomains" | "outputDomains" | "readyToRun">;
@@ -212,6 +215,7 @@ export function projectDomainChain(a: TUnificationSnapshot): TGraph {
 				id,
 				label: `waypoint: ${w.outcome}`,
 				kind: waypointNodeKind(w.verdict),
+				hint: waypointHint(w),
 				link: { href: unificationAt(UNIFICATION_PARAM.WAYPOINT, w.outcome) },
 				invokes: { stepperName, stepName },
 			});

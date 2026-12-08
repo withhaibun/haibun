@@ -24,6 +24,7 @@ const trace = (path: string, sources: Record<string, string>, used: Record<strin
 	used,
 	generated,
 	recorded: true,
+	untested: undefined,
 });
 const TRACES = [
 	trace("index", { mailbox: "m1" }, {}, ["Email"]),
@@ -137,7 +138,16 @@ describe("the features that run again", () => {
 	});
 
 	it("reruns every feature, in listed order, where a change reaches a config whose traces record their inputs alone", () => {
-		const inputsAlone = (path: string): TFeatureTrace => ({ path, passed: true, source: SOURCE, sources: { roots: "r1" }, used: {}, generated: [], recorded: false });
+		const inputsAlone = (path: string): TFeatureTrace => ({
+			path,
+			passed: true,
+			source: SOURCE,
+			sources: { roots: "r1" },
+			used: {},
+			generated: [],
+			recorded: false,
+			untested: undefined,
+		});
 		const listed = ["first", "second", "third"];
 		const now = (sources: Record<string, string>, roots: string): TPresent => ({ sources, fingerprints: { roots }, held: new Set() });
 		const unchanged = Object.fromEntries(listed.map((path) => [path, SOURCE]));

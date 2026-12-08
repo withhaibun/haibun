@@ -5,6 +5,10 @@
  */
 import * as z from "zod";
 
+/** The line an untested feature stopped at, which names the waypoint it ensured, and why: the cause of the waypoint's unknown verdict. */
+export const UntestedSchema = z.object({ line: z.string(), why: z.string() }).strict();
+export type TUntested = z.infer<typeof UntestedSchema>;
+
 /** What a feature read and wrote when it last ran: whether it passed, the fingerprint of its source, each source it read with the digest
  *  it read (`prov:used` of the code: the dependency roots every feature reads, each stepper whose steps it ran, and the browser bundles
  *  a page it loaded read), each store key it read with the feature that wrote what it read, each thing it generated, and whether its
@@ -17,6 +21,8 @@ export type TFeatureTrace = {
 	used: Readonly<Record<string, string>>;
 	generated: readonly string[];
 	recorded: boolean;
+	/** The line a feature stopped at and why, where its actuality left it untested: a service it reads didn't respond. */
+	untested: TUntested | undefined;
 };
 
 /** The writer a store read states where no feature of its actuality wrote the key before the read: the store held it from actuality's
@@ -30,7 +36,16 @@ export type TPresent = { sources: Readonly<Record<string, string>>; fingerprints
 /** Why a feature runs again: it has a trace yet to be recorded, it last failed, its source changed, a source it read changed, a store key it
  *  read has a writer that isn't listed, a feature that informed it runs again, or a feature that runs again reads output of it that the
  *  store has lost. */
-export const RERUN = { untraced: "untraced", failed: "failed", source: "source", input: "input", read: "read", informed: "informed", provides: "provides" } as const;
+export const RERUN = {
+	untraced: "untraced",
+	failed: "failed",
+	untested: "untested",
+	source: "source",
+	input: "input",
+	read: "read",
+	informed: "informed",
+	provides: "provides",
+} as const;
 
 /** Why a feature ran or didn't: a reason it runs again, `unchanged` where nothing it depends on changed so it didn't run, and `requested`
  *  where its run wasn't given --once, so nothing was compared. */
@@ -47,6 +62,7 @@ const digest = z.string().nullable();
 export const CauseSchema = z.discriminatedUnion("kind", [
 	z.object({ kind: z.literal(CAUSE.untraced), age }).strict(),
 	z.object({ kind: z.literal(CAUSE.failed), age }).strict(),
+	z.object({ kind: z.literal(CAUSE.untested), line: z.string(), why: z.string(), age }).strict(),
 	z.object({ kind: z.literal(CAUSE.source), of: z.string(), was: digest, now: digest, age }).strict(),
 	z.object({ kind: z.literal(CAUSE.input), of: z.string(), was: digest, now: digest, age }).strict(),
 	z.object({ kind: z.literal(CAUSE.read), of: z.string(), age }).strict(),

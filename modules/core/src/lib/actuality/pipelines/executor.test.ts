@@ -271,7 +271,7 @@ describe("the features after a failed feature", () => {
 
 	it("run where their last trace shows they don't read the failed feature's output, and don't run where they may", async () => {
 		const world = getTestWorldWithOptions();
-		const apart = { path: "/features/apart", passed: true, source: "s", sources: {}, used: {}, generated: [], recorded: true };
+		const apart = { path: "/features/apart", passed: true, source: "s", sources: {}, used: {}, generated: [], recorded: true, untested: undefined };
 		world.runtime.featureTraces = [apart];
 		world.runtime.digest = {};
 		const ran = await testWithWorld(world, FEATURES, [Haibun, VariablesStepper]);
