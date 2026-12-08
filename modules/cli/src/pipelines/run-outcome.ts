@@ -63,12 +63,23 @@ export type TRunRead = { moved: TLevelMoved[]; reached: TWaypointReached[] };
 /** The first step of a run's actuality that failed as the actuality's own failure, as its id, its text and why it failed. */
 export const firstFailure = ({ failures }: TActuality): string | undefined => (failures[0] === undefined ? undefined : failureText(failures[0]));
 
-/** The line that states how a suite's config ended: its label, how many features ran, how many steps failed, the first failure, its exit status
- *  and how long it took, in seconds with one decimal, from its start to its end. */
-export function endedLine(label: string, actuality: TActuality, ended: number, tookMs: number): string {
+/** A duration in milliseconds as seconds with one decimal. */
+export const seconds = (ms: number): string => `${(ms / 1000).toFixed(1)} s`;
+
+/** The shortest wait before a config's process started that its line states. */
+const WAIT_STATED_MS = 100;
+
+/** How long a suite's config took: its process, from when it started to its end, and the wait before it started, for the supervisor's
+ *  shared setup and for a lane held by another config. */
+export type TConfigTimes = { tookMs: number; waitedMs: number };
+
+/** The line that states how a suite's config ended: its label, how many features ran, how many steps failed, the first failure, its exit
+ *  status, how long its process took and, where it waited to start, how long. */
+export function endedLine(label: string, actuality: TActuality, ended: number, { tookMs, waitedMs }: TConfigTimes): string {
 	const failed = firstFailure(actuality);
 	const said = `${actuality.features.length} features ran, ${actuality.failures.length} steps failed${failed === undefined ? "" : `, first ${failed}`}, exit ${ended}`;
-	return `${label} ${ended === 0 ? CHECK_YES : CHECK_NO} ${said}, in ${(tookMs / 1000).toFixed(1)} s`;
+	const waited = waitedMs < WAIT_STATED_MS ? "" : `, after ${seconds(waitedMs)} waiting`;
+	return `${label} ${ended === 0 ? CHECK_YES : CHECK_NO} ${said}, its process took ${seconds(tookMs)}${waited}`;
 }
 
 /**

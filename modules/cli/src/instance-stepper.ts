@@ -63,6 +63,7 @@ import { CAUSE, type TCause } from "@haibun/core/lib/actuality/domains/feature-t
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { DEFAULT_HOST_ID } from "@haibun/core/lib/domains/host-id.js";
 import { type TRunOutcome, emptyOutcome, endedLine, firstFailure, isEvent, readRunOutput } from "./pipelines/run-outcome.js";
+import { seconds } from "./pipelines/run-outcome.js";
 import { planOf } from "./pipelines/plan-features.js";
 import { launchReadOf, OPTION_ONCE, runCommandOf, runsOnce, type TRunCommand, type TVerified, VERIFICATION_HANDOFF } from "./pipelines/run-command.js";
 import type { TRootHashes } from "@haibun/core/lib/adapters/dependency-state.js";
@@ -147,7 +148,7 @@ const launchResult = (launched: TLaunched) => (isRefused(launched) ? actionNotOK
  *  the child's actuality, `stated` holds what the actuality's record states of how it started, `subject` is the config the
  *  run's EARL assertions name, `levels` the records of its levels, and `writing` the writes of those records and assertions in
  *  the order of the moves. */
-export type TRun = TRecording & { child: ChildProcess; tail: RunTail; outcome: TRunOutcome; ended: number | null; waiters: Array<() => void> };
+export type TRun = TRecording & { child: ChildProcess; tail: RunTail; outcome: TRunOutcome; ended: number | null; waiters: Array<() => void>; forkedAt: number };
 
 /** What a run's records are written from: the names of its levels' records, what its actuality's record states of how it started, the
  *  config its EARL assertions name, the records of its levels, and the writes of those records and assertions in the order of the moves. */
@@ -306,7 +307,14 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	/** The key this process gave its last run. */
 	private lastKey = 0;
 	/** The files of the roots the configs of a suite hash, which each config of the suite shares. */
-	private readonly suiteHashes: TRootHashes = new Map();
+	private readonly suiteHashes: TRootHashes = supervisorPorts.actualities.rootHashes();
+	/** The suite this process supervises: its name and when it began, and whether its shared setup has been stated. */
+	private suite?: { name: string; began: number; setupStated: boolean };
+
+	/** Records that this process supervises the suite `name`, which begins now. */
+	beginSuite(name: string): void {
+		this.suite = { name, began: this.getWorld().clock.now(), setupStated: false };
+	}
 
 	/** Returns the TRun this process holds under the name `run`. Throws with `doing` as the prefix when this process didn't start a run of that name. */
 	private startedRun(doing: string, run: string): TRun {
@@ -525,7 +533,6 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	 *  current, so its process doesn't start. The records of its levels are in this process's store once it returns. */
 	async runToEnd(args: readonly string[], cwd: string, label: string, shell: NodeJS.ProcessEnv): Promise<number> {
 		let started: TStarted;
-		const began = this.getWorld().clock.now();
 		try {
 			// U-DECISION: a suite's config reads the shell environment a person started the suite from, as it did when the suite spawned
 			// it, and not only the operating system's variables that runEnvironment passes a run a feature starts.
@@ -561,7 +568,9 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		}
 		const ended = held.ended === null ? EXIT_SIGNALLED : held.ended;
 		// A run's log is its monitor's, which a run that writes its events may leave out, so its outcome is stated from its events.
-		console.info(endedLine(label, held.outcome.actuality, ended, this.getWorld().clock.now() - began));
+		console.info(
+			endedLine(label, held.outcome.actuality, ended, { tookMs: this.getWorld().clock.now() - held.forkedAt, waitedMs: held.forkedAt - (this.suite?.began ?? held.forkedAt) }),
+		);
 		return ended;
 	}
 
@@ -611,6 +620,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			outcome: emptyOutcome(),
 			ended: null,
 			waiters: [],
+			forkedAt: this.getWorld().clock.now(),
 			naming,
 			stated,
 			subject,
@@ -675,6 +685,13 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		const evidence = planning === undefined || !runsOnce(command.parsed, start.stated.options) ? undefined : supervisorPorts.actualities.evidenceAgainst(planning);
 		if (evidence === undefined) return;
 		const stale = planOf(evidence).length;
+		if (this.suite !== undefined && !this.suite.setupStated) {
+			this.suite.setupStated = true;
+			const { roots, listings } = this.suiteHashes;
+			console.info(
+				`${this.suite.name}: loaded the steppers and hashed ${roots.size} roots in ${listings.size} repositories in ${seconds(this.getWorld().clock.now() - this.suite.began)}`,
+			);
+		}
 		console.info(`${label} planned: ${stale} stale, ${evidence.listed.length - stale} current`);
 	}
 

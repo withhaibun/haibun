@@ -257,6 +257,7 @@ async function supervisedSuite(named: string, suite: TSuiteRead, args: readonly 
 		// U-DECISION: the supervisor's world takes the default options, since the shell's options are the options of the runs it starts.
 		const world = getCliWorld(processBaseEnvToOptionsAndErrors({}, getDefaultOptions()), [], ports, records);
 		await supervisor.setWorld(world, [supervisor]);
+		supervisor.beginSuite(named);
 		// The supervisor's store reads the types its records hold, which its concerns declare.
 		addStepperConcerns(world, [supervisor]);
 		return await runSuite(named, suite.configs, args, started, shell, ports, (runArgs, cwd, label) => supervisor.runToEnd(runArgs, cwd, label, shell));

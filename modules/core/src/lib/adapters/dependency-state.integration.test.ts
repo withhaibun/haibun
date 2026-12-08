@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import nodeFS from "node:fs";
 import path from "node:path";
 import { gitEnv } from "./listed-files.js";
-import { ACTUALITIES_FILE, dependencyRoots, dependencyState, moduleDirsOf, moduleRootOf, sourceReach, type TRootHashes } from "./dependency-state.js";
+import { ACTUALITIES_FILE, dependencyRoots, dependencyState, moduleDirsOf, moduleRootOf, rootHashes, sourceReach, type TRootHashes } from "./dependency-state.js";
 
 /** The state of `roots` with a reach that holds no stepper, so each root's digest holds every file. */
 const wholeState = (roots: readonly string[]) => dependencyState(roots, { steppers: new Map(), bases: new Set() });
@@ -35,12 +35,27 @@ describe("the state of a group's dependencies", () => {
 	it("reads each root once across the calls that share its hashed roots, and reads it again for a call that doesn't", async () => {
 		const repo = aRepository({ "features/a.feature": "Feature: a\n" });
 		const reach = { steppers: new Map(), bases: new Set<string>() };
-		const hashed: TRootHashes = new Map();
+		const hashed: TRootHashes = rootHashes();
 		const before = await dependencyState([repo], reach, undefined, hashed);
 		nodeFS.writeFileSync(path.join(repo, "features/a.feature"), "Feature: a, changed\n");
 		expect(await dependencyState([repo], reach, undefined, hashed), "the files of the root are as the first read found them").toEqual(before);
-		expect(hashed.size).toBe(1);
+		expect(hashed.roots.size).toBe(1);
 		expect(await dependencyState([repo], reach), "a call without shared roots reads the present files").not.toEqual(before);
+	});
+
+	it("reads a root once for groups that exclude different directories, and each digest leaves out its own", async () => {
+		const repo = aRepository({ "features/a.feature": "Feature: a\n", "other/b.txt": "b\n" });
+		const reach = { steppers: new Map(), bases: new Set<string>() };
+		const hashed = rootHashes();
+		const [plain, noFeatures, noOther] = [
+			await dependencyState([repo], reach, undefined, hashed),
+			await dependencyState([repo], reach, [path.join(repo, "features")], hashed),
+			await dependencyState([repo], reach, [path.join(repo, "other")], hashed),
+		];
+		expect(hashed.roots.size).toBe(1);
+		expect(noFeatures).toEqual(await dependencyState([repo], reach, [path.join(repo, "features")]));
+		expect(noOther).toEqual(await dependencyState([repo], reach, [path.join(repo, "other")]));
+		expect(new Set([plain, noFeatures, noOther].map((state) => JSON.stringify(state))).size).toBe(3);
 	});
 
 	it("is the same for the same repositories checked out at other directories, in either order of their roots", async () => {

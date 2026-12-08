@@ -21,7 +21,7 @@ import * as z from "zod";
 import type { TSpecl } from "@haibun/core/lib/actuality.js";
 import type { TRunPolicyConfig } from "@haibun/core/run-policy/domains/run-policy.js";
 import { EVENT_TYPE, NDJSON, PORT_OFFSET, RECORDED_STATUS, STAY, type TExecutorResult } from "@haibun/core/lib/domains/protocol.js";
-import { ACTUALITIES_FILE, dependencyRoots, dependencyState, featureSources, repositoryTop, type TRootHashes } from "@haibun/core/lib/adapters/dependency-state.js";
+import { ACTUALITIES_FILE, dependencyRoots, dependencyState, featureSources, repositoryTop, rootHashes } from "@haibun/core/lib/adapters/dependency-state.js";
 import { sourceReachIn } from "@haibun/core/lib/adapters/source-reach.js";
 import { workerPool } from "@haibun/core/lib/workers/adapters/piscina-pool.js";
 import { SEQ_PATH_FIELD, StepLineSchema, stepLine } from "@haibun/core/lib/seq-path.js";
@@ -162,12 +162,15 @@ export function handedOver(file: string): TVerification {
 	return v;
 }
 
+/** An empty record of the roots a caller hashes, which a caller that reads many groups passes to `verificationOf`. */
+export { rootHashes };
+
 /** Returns the present state of a group's dependencies with an actuality's place in the actualities file. Returns undefined where the
  *  state can't be read. A caller then runs the group without consulting the file and doesn't record it. Every path the
  *  file records is relative to the top of the configuration's repository, so the file is the same in every checkout. A caller that passes `hashed` hashes each root once across its calls. */
-export async function verificationOf(c: TActualityConditions, hashed?: TRootHashes): Promise<TVerification | undefined> {
+export async function verificationOf(c: TActualityConditions, hashed = rootHashes()): Promise<TVerification | undefined> {
 	const configDir = path.dirname(path.resolve(c.configPath));
-	const top = await repositoryTop(configDir);
+	const top = await repositoryTop(configDir, hashed);
 	const roots = dependencyRoots(c.specl, c.bases, configDir, c.cwd);
 	// The sources are read in a worker while git reads the feature files, and neither holds this process's event loop.
 	const [sources, reach] = await Promise.all([featureSources(c.bases, c.cwd, hashed), sourceReachIn(workerPool(), c.specl, c.bases, c.cwd)]);

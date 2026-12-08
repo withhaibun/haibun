@@ -372,7 +372,15 @@ async function git(dir: string, args: string[], input?: string): Promise<string>
 /** Returns the top-level directory of the repository that contains a directory. Returns undefined where the directory
  *  isn't in a repository. Throws on any other git failure. An undefined result for that failure would make every group
  *  run without consulting its record and wouldn't report the failure. */
-export async function repositoryTop(dir: string): Promise<string | undefined> {
+export function repositoryTop(dir: string, hashed: TRootHashes = rootHashes()): Promise<string | undefined> {
+	const known = hashed.tops.get(dir);
+	if (known !== undefined) return known;
+	const read = readRepositoryTop(dir);
+	hashed.tops.set(dir, read);
+	return read;
+}
+
+async function readRepositoryTop(dir: string): Promise<string | undefined> {
 	try {
 		return (await git(dir, ["rev-parse", "--show-toplevel"])).trim();
 	} catch (err: unknown) {
@@ -388,56 +396,73 @@ export async function repositoryTop(dir: string): Promise<string | undefined> {
 type TRepositoryFile = { file: string; digest: string };
 type TRepositoryRead = { top: string; rel: string; files: TRepositoryFile[] };
 
-/** The files of roots a caller has read, by each root and the directories excluded from it, so a caller that reads the state of many groups hashes
- *  each root once. A caller holds one for as long as it accepts that a root's files are as the first read found them. */
-export type TRootHashes = Map<string, Promise<TRepositoryRead | undefined>>;
+/** The files of roots and the tops of repositories a caller has read, so a caller that reads the state of many groups hashes each root once
+ *  and resolves each directory's repository once. A caller holds one for as long as a root's files are taken as the first read left them. */
+export type TRootHashes = {
+	roots: Map<string, Promise<TRepositoryRead | undefined>>;
+	tops: Map<string, Promise<string | undefined>>;
+	listings: Map<string, Promise<TRepositoryFile[]>>;
+};
 
-/** Reads the files of a root as `readRepositoryFiles` does, or takes them from `hashed` where it holds them. */
-function repositoryFiles(root: string, excluded?: readonly string[], hashed?: TRootHashes): Promise<TRepositoryRead | undefined> {
-	if (hashed === undefined) return readRepositoryFiles(root, excluded);
-	const key = [root, ...(excluded ?? [])].join("\0");
-	const known = hashed.get(key);
-	if (known !== undefined) return known;
-	const read = readRepositoryFiles(root, excluded);
-	hashed.set(key, read);
-	return read;
+/** Returns an empty record of hashed roots. */
+export const rootHashes = (): TRootHashes => ({ roots: new Map(), tops: new Map(), listings: new Map() });
+
+/** Reads the files of a root as `readRepositoryFiles` does, other than those under an `excluded` directory, taking the root's files from
+ *  `hashed` where it holds them. Each root is read whole, so groups that exclude other directories share the read. */
+async function repositoryFiles(root: string, excluded: readonly string[] | undefined, hashed: TRootHashes): Promise<TRepositoryRead | undefined> {
+	let read: Promise<TRepositoryRead | undefined> | undefined = hashed.roots.get(root);
+	if (read === undefined) {
+		read = readRepositoryFiles(root, hashed);
+		hashed.roots.set(root, read);
+	}
+	const held = await read;
+	if (held === undefined || excluded === undefined) return held;
+	return { ...held, files: held.files.filter(({ file }) => !excluded.some((dir) => path.join(held.top, file).startsWith(`${dir}${path.sep}`))) };
 }
 
 /** Returns true for a path that `git hash-object --stdin-paths` can't read from a line. That command reads one path per
  *  line and unquotes a line that begins with a quotation mark. */
 const unnameable = (file: string): boolean => file.includes("\n") || file.startsWith('"');
 
-/** Returns the root's repository's top, the root's path relative to it, and the path and the working-tree content digest of each file
- *  at or under the root, a file or a directory, that its repository tracks or would track, other than a file under an `excluded` directory.
- *  A symbolic link's digest is its target path. A listed directory is a nested repository or a submodule.
- *  The result skips it, because that directory's own repository holds its content. The result excludes the files an actuality
- *  writes about itself. Returns undefined where the root isn't in a repository. */
-async function readRepositoryFiles(root: string, excluded?: readonly string[]): Promise<TRepositoryRead | undefined> {
-	const dir = nodeFS.existsSync(root) && !nodeFS.statSync(root).isDirectory() ? path.dirname(root) : root;
-	const top = await repositoryTop(dir);
-	if (top === undefined) return undefined;
-	const rel = path.relative(top, root);
+/** Returns the path and the working-tree content digest of each file of the repository at `top` that it tracks or would track, in order. A
+ *  symbolic link's digest is its target path. A listed directory is a nested repository or a submodule, which the result skips, because that
+ *  directory's own repository holds its content. The result excludes the files an actuality writes about itself. */
+async function readTopFiles(top: string): Promise<TRepositoryFile[]> {
 	const files: string[] = [];
 	const links: TRepositoryFile[] = [];
-	for (const listed of (await git(dir, ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", dir === root ? "." : path.basename(root)])).split("\0")) {
-		if (listed.length === 0 || path.basename(listed) === ACTUALITIES_FILE) continue;
-		const file = path.join(path.relative(top, dir), listed);
-		const abs = path.join(top, file);
-		if (excluded?.some((dir) => abs.startsWith(`${dir}${path.sep}`)) === true) continue;
+	for (const file of (await git(top, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"])).split("\0")) {
+		if (file.length === 0 || path.basename(file) === ACTUALITIES_FILE) continue;
 		let stat: nodeFS.Stats;
 		try {
-			stat = nodeFS.lstatSync(abs);
+			stat = nodeFS.lstatSync(path.join(top, file));
 		} catch {
 			continue; // A file in the index and missing from the working tree is a deletion. Its absence from the result records the deletion.
 		}
-		if (stat.isSymbolicLink()) links.push({ file, digest: `link ${nodeFS.readlinkSync(abs)}` });
+		if (stat.isSymbolicLink()) links.push({ file, digest: `link ${nodeFS.readlinkSync(path.join(top, file))}` });
 		else if (stat.isFile()) files.push(file);
 	}
 	const plain = files.filter((f) => !unnameable(f));
 	const digests = plain.length ? (await git(top, ["hash-object", "--stdin-paths"], `${plain.join("\n")}\n`)).trim().split("\n") : [];
 	const out = plain.map((file, i) => ({ file, digest: itemAt(digests, i) }));
 	for (const file of files.filter(unnameable)) out.push({ file, digest: sha256(nodeFS.readFileSync(path.join(top, file))) });
-	return { top, rel, files: [...out, ...links].sort((a, b) => (a.file < b.file ? -1 : 1)) };
+	return [...out, ...links].sort((a, b) => (a.file < b.file ? -1 : 1));
+}
+
+/** Returns the root's repository's top, the root's path relative to it, and the path and the working-tree content digest of each file
+ *  at or under the root, a file or a directory, that its repository tracks or would track, from the files of the repository `hashed` holds.
+ *  Returns undefined where the root isn't in a repository. */
+async function readRepositoryFiles(root: string, hashed: TRootHashes): Promise<TRepositoryRead | undefined> {
+	const dir = nodeFS.existsSync(root) && !nodeFS.statSync(root).isDirectory() ? path.dirname(root) : root;
+	const top = await repositoryTop(dir, hashed);
+	if (top === undefined) return undefined;
+	const rel = path.relative(top, root);
+	let listing = hashed.listings.get(top);
+	if (listing === undefined) {
+		listing = readTopFiles(top);
+		hashed.listings.set(top, listing);
+	}
+	const within = rel === "" ? "" : `${rel}${path.sep}`;
+	return { top, rel, files: (await listing).filter(({ file }) => file === rel || file.startsWith(within)) };
 }
 
 /** The SHA-256 of each file's content digest and its path from its repository's top, in order. */
@@ -452,12 +477,12 @@ const digestOfFiles = (files: readonly TRepositoryFile[]): string => sha256(file
  * at another directory gives the same digests. Throws where git fails in a root for a reason other than a missing repository, and where
  * two roots, or a root and a stepper, have one key.
  *
- * A caller that passes `hashed` reads each root once across its calls. Returns undefined where a root's state can't be read. Undefined is an unknown state and differs from an empty state.
+ * A caller that passes `hashed` reads each repository once across its calls. Returns undefined where a root's state can't be read. Undefined is an unknown state and differs from an empty state.
  * A root's state can't be read where the root isn't in a repository or doesn't contain a file its repository tracks or
  * would track. An installed module that the repository ignores is such a root. A group that depends on such a root
  * runs every time, rather than never.
  */
-export async function dependencyState(roots: readonly string[], reach: TSourceReach, excluded?: readonly string[], hashed?: TRootHashes): Promise<TDigest | undefined> {
+export async function dependencyState(roots: readonly string[], reach: TSourceReach, excluded?: readonly string[], hashed = rootHashes()): Promise<TDigest | undefined> {
 	// Each root's files are read at once, and digested in the roots' order.
 	const read = await Promise.all(roots.map((root) => repositoryFiles(root, excluded, hashed)));
 	const closed = new Set([...reach.steppers.values()].flatMap((files) => [...files]));
@@ -487,7 +512,7 @@ export async function dependencyState(roots: readonly string[], reach: TSourceRe
  *  from its base, as a feature's result states it, such as `/features/login.feature`. A feature's own source is then evidence about that
  *  feature alone, and the state of the bases leaves these files out. Returns undefined where a directory's files can't be read, and
  *  throws where two bases hold a feature at one path, since one digest would replace the other. */
-export async function featureSources(bases: readonly string[], cwd: string, hashed?: TRootHashes): Promise<{ dirs: string[]; digests: Record<string, string> } | undefined> {
+export async function featureSources(bases: readonly string[], cwd: string, hashed = rootHashes()): Promise<{ dirs: string[]; digests: Record<string, string> } | undefined> {
 	const dirs = bases.map((base) => path.join(whereItIs(path.resolve(cwd, base)), FEATURES_DIR)).filter((dir) => nodeFS.existsSync(dir));
 	const read = await Promise.all(dirs.map(async (dir) => ({ dir, held: await repositoryFiles(dir, undefined, hashed) })));
 	const digests: Record<string, string> = {};

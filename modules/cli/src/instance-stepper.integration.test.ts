@@ -122,6 +122,7 @@ class SupervisorWithHeldRun extends InstanceStepper {
 			outcome: emptyOutcome(),
 			ended,
 			waiters: [],
+			forkedAt: 0,
 			naming: HELD_NAMING,
 			stated: {},
 			subject: runSubjectOf("/held/config.json"),
@@ -407,7 +408,7 @@ describe("a suite's run of a config to its end", () => {
 	it("prints a line for the config as it ends, with the time it took", async () => {
 		const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
 		await runToEnd([], 0, `${ran}all passed\n`);
-		expect(info).toHaveBeenCalledWith(expect.stringMatching(/^\[tests\] \S+ \d+ features ran, 0 steps failed, exit 0, in \d+\.\d s$/));
+		expect(info).toHaveBeenCalledWith(expect.stringMatching(/^\[tests\] \S+ \d+ features ran, 0 steps failed, exit 0, its process took \d+\.\d s$/));
 	});
 
 	it("returns 1 from a child that exits 1", async () => {
@@ -442,7 +443,7 @@ describe("a suite's run of a config to its end", () => {
 		await supervisor.runToEnd([config], first.dir, LABEL, {});
 		const shared = read.mock.calls.map(([, hashed]) => hashed);
 		expect(shared.length).toBeGreaterThan(1);
-		expect(shared[0], "the roots a run hashes are held for the next").toBeInstanceOf(Map);
+		expect(shared[0], "the roots a run hashes are held for the next").toHaveProperty("roots");
 		expect(new Set(shared).size).toBe(1);
 	});
 
@@ -454,7 +455,13 @@ describe("a suite's run of a config to its end", () => {
 		const forked = vi.spyOn(supervisorPorts.processes, "forkCli");
 		const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
 		const supervisor = stepper();
+		supervisor.beginSuite("e2e.json");
 		expect(await supervisor.runToEnd([config, "--once"], dir, LABEL, {})).toBe(0);
+		expect(info).toHaveBeenCalledWith(expect.stringMatching(/^e2e\.json: loaded the steppers and hashed \d+ roots in \d+ repositories in \d+\.\d s$/));
+		expect(
+			info.mock.calls.findIndex(([line]) => String(line).startsWith("e2e.json: loaded")),
+			"the setup is stated before the plan",
+		).toBeLessThan(info.mock.calls.findIndex(([line]) => String(line).includes("planned:")));
 		expect(info).toHaveBeenCalledWith(expect.stringMatching(/^\[tests\] planned: 0 stale, \d+ current$/));
 		expect(forked).not.toHaveBeenCalled();
 		const store = supervisor.getWorld().shared.getStore();
