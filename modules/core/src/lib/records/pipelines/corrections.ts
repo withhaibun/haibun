@@ -19,6 +19,7 @@ import { curieOf, referencedNames, type TRecordName } from "../domains/unit.js";
 import { claimTestCaseOf, heldCorrection, outcomeVerdict, standingAssertions, recordClaimTestCase, type TClaimDeclaration } from "../derivations/corrections.js";
 import { readIdOf } from "../derivations/record-iri.js";
 import type { TPart } from "../derivations/unit-parts.js";
+import type { TLeveledPart } from "../derivations/write-levels.js";
 import type { TPartDeclaration } from "../derivations/edge-declarations.js";
 import { writesManually, type TWriter } from "../derivations/recall.js";
 import type { TRecordReader } from "./record-reads.js";
@@ -149,24 +150,22 @@ export async function correctedClaimRefusal(store: TRecordReader, declaration: T
 
 /**
  * Refuses an automatic write of a claim of `parts` a person corrected at the claim's level or a more widely read one:
- * every write but a person's (`writesManually`): the instance acting as itself, an agent's call such as a model's, and a call no key signed directly. `declarationOf` returns each part's
- * declaration, whose `claim` names the fields and edges that state it, and `levelOf` the level the store writes the part at, which it
- * reads for a part whose type declares a claim alone. Every store that declares EARL assertions applies it before it writes a unit, so
- * each refuses a write alike.
+ * every write but a person's (`writesManually`): the instance acting as itself, an agent's call such as a model's, and a call no key signed
+ * directly. `declarationOf` returns each part's declaration, whose `claim` names the fields and edges that state it, and each part states
+ * the level the store writes it at. Every store that declares EARL assertions applies it before it writes a unit, so each refuses a write alike.
  */
 export async function refuseCorrectedClaims(
 	reader: TRecordReader,
 	writer: TWriter,
 	call: TCallAttribution,
-	parts: readonly TPart[],
+	parts: readonly TLeveledPart[],
 	declarationOf: (label: string) => Pick<TPartDeclaration, "claim" | "edges"> | undefined,
-	levelOf: (part: TPart) => AccessLevel | Promise<AccessLevel>,
 ): Promise<void> {
 	if (writesManually(writer, call)) return;
 	for (const part of parts) {
 		const declaration = declarationOf(part.label);
 		if (declaration?.claim === undefined) continue;
-		const refusal = await correctedClaimRefusal(reader, { claim: declaration.claim, edges: declaration.edges }, part, await levelOf(part));
+		const refusal = await correctedClaimRefusal(reader, { claim: declaration.claim, edges: declaration.edges }, part, part.fields.accessLevel);
 		if (refusal !== undefined) throw refusal;
 	}
 }

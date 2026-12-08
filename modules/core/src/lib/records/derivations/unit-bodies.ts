@@ -67,16 +67,3 @@ export const withBodies = (unit: TUnitParts, declarationOf: (label: string) => T
 	...unit,
 	parts: unit.parts.flatMap((part) => withBodiesOf(part, declarationOf(part.label))),
 });
-
-/** Returns parts whose Bodies each state the level of the record that owns them, where a Body doesn't state its own: the level
- *  `levelOf` reads of the owner in the store that writes the parts. A reader reads a record's content at the record's level, and
- *  a Body written at that level doesn't need a second write of its level. */
-export function withOwnerLevels<T extends { part: TPart }>(parts: readonly T[], levelOf: (owner: T) => unknown): T[] {
-	const owners = new Map(parts.map((held) => [`${held.part.label} ${held.part.id}`, held]));
-	return parts.map((held) => {
-		const { contentOf, fields } = held.part;
-		const owner = contentOf === undefined ? undefined : owners.get(`${contentOf.label} ${contentOf.id}`);
-		if (owner === undefined || fields[LinkRelations.ACCESS_LEVEL.rel] !== undefined) return held;
-		return { ...held, part: { ...held.part, fields: { ...fields, [LinkRelations.ACCESS_LEVEL.rel]: levelOf(owner) } } };
-	});
-}

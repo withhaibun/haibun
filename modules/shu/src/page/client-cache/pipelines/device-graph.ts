@@ -3,7 +3,7 @@
  * the page holds by the reads it sends the site, so a view offline reads the records the site already served this reader.
  */
 import type { z } from "zod";
-import { AccessLevelSchema, storeScopeFor, withinAccess, type AccessLevel, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
+import { storeScopeFor, withinAccess, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
 import type { TClusteredQuads, TDensityQuery, TDensityResult, TDistinctValues, TGraphQuery, TQuad, TQuadPattern, TRecordsPage, TRecordType } from "@haibun/core/lib/quad-types.js";
 import { distinctOf, type TReadDeclarations } from "@haibun/core/lib/records/derivations/read-records.js";
 import { assertRegisteredSchema, leveledQuad, typedRecord } from "@haibun/core/lib/quad-types.js";
@@ -26,17 +26,17 @@ import {
 	type TWriteVerb,
 } from "@haibun/core/lib/records/domains/unit.js";
 import { removeEach, writeEach } from "@haibun/core/lib/records/pipelines/write-many.js";
-import { partDeclarationOf, restatesHeld, UNDECLARED_ID_FIELD, unitParts, type TPart } from "@haibun/core/lib/records/derivations/unit-parts.js";
+import { partDeclarationOf, restatesHeld, UNDECLARED_ID_FIELD, unitParts } from "@haibun/core/lib/records/derivations/unit-parts.js";
 import { RecordVersions } from "@haibun/core/lib/records/pipelines/record-versions.js";
+import { leveledParts, SERVED_LEVELS, type TLeveledPart } from "@haibun/core/lib/records/derivations/write-levels.js";
 import type { TDeviceChange } from "../ports.js";
 
 /** Returns the change one part makes of the device's quads: each field in place of the quad of its predicate, a null removing it,
  *  and each edge in place of the record's edge to its target, or to any target where it is the record's one target. A page holds
- *  the `@id` a node states, as it holds the `@id` of a record a site served. Each quad is held at the level the part states, else at
- *  the level of the record the device holds, and a part without either is refused: a page doesn't write within a call of actuality. */
-function changeOf({ label, id, fields, edges, iri }: TPart, held: AccessLevel | undefined): TDeviceChange {
+ *  the `@id` a node states, as it holds the `@id` of a record a site served. Each quad is held at the part's level. */
+function changeOf({ label, id, fields, edges, iri }: TLeveledPart): TDeviceChange {
 	const stated = Object.entries(iri === undefined ? fields : { ...fields, [NODE_KEY.id]: iri });
-	const level = fields.accessLevel === undefined || fields.accessLevel === null ? held : AccessLevelSchema.parse(fields.accessLevel);
+	const level = fields.accessLevel;
 	return {
 		removes: [
 			...stated.map(([predicate]) => ({ subject: id, namedGraph: label, predicate })),
@@ -173,9 +173,12 @@ export class DeviceGraph implements TDeviceGraph {
 					);
 		this.versions.check([{ name: unit.record, version: unit.version, held: held.length > 0, taken }]);
 		const read = await Promise.all(unit.parts.map(async (part) => ({ part, held: await this.quads.query({ subject: part.id, namedGraph: part.label }) })));
+		// A part is held at the level it states, else at the level of the record the device holds, and a part without either is refused: a
+		// page doesn't write within a call of actuality.
+		const leveled = leveledParts(read, SERVED_LEVELS, ({ held }) => held.at(0)?.accessLevel);
 		// X-DECISION: a part that states what the device holds of its record writes nothing and leaves the record's version.
-		const written = read.filter(({ part, held }) => !restatesHeld(part, held, this.declarations().of(part.label)?.id ?? UNDECLARED_ID_FIELD));
-		const changes = written.map(({ part, held }) => changeOf(part, held.at(0)?.accessLevel));
+		const written = leveled.filter(({ part, held }) => !restatesHeld(part, held, this.declarations().of(part.label)?.id ?? UNDECLARED_ID_FIELD));
+		const changes = written.map(({ part }) => changeOf(part));
 		await this.quads.change({ removes: changes.flatMap(({ removes }) => removes), adds: changes.flatMap(({ adds }) => adds) });
 		for (const { part } of written) this.versions.changed(part);
 		return unit.record.id;

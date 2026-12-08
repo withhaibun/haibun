@@ -16,11 +16,14 @@ import type { TPartDeclaration } from "./edge-declarations.js";
  *  whether its record's type records what actuality did. */
 export type TPartChanges = TRecordName & { readonly changed: readonly string[]; readonly observesActuality?: true };
 
+/** The fields a record's first write states that a contract doesn't list. */
+const FIRST_WRITE_FIELDS: ReadonlySet<string> = new Set([LinkRelations.GENERATED_AT_TIME.rel, LinkRelations.ACCESS_LEVEL.rel]);
+
 /** Returns the changes of a part as a step's contract reads them, from the fields and relations `changed` names: a Body that holds
  *  a record's content changes the record's content fields `contentOf` names, where it changes at all, and another part changes its
  *  own. A record whose type records what actuality did doesn't change anything a contract lists, and the part states that its type
- *  records it. An edge whose declaration states it doesn't change anything a contract lists either, nor does the `generatedAtTime` of
- *  a record's first write, where `firstWrite` is set. */
+ *  records it. An edge whose declaration states it doesn't change anything a contract lists either, nor do the `generatedAtTime` and
+ *  the level of a record's first write, where `firstWrite` is set. */
 export function contractChangesOf(
 	part: TRecordName & { readonly contentOf?: TPartChanges },
 	changed: readonly string[],
@@ -28,8 +31,9 @@ export function contractChangesOf(
 	firstWrite: boolean,
 ): TPartChanges {
 	// X-DECISION: the time a writer states on a record's first write is provenance, which a contract doesn't list, as it doesn't list
-	// the step a record names through prov:wasGeneratedBy. A change of a held record's time is a change a contract lists.
-	const stated = firstWrite ? changed.filter((field) => field !== LinkRelations.GENERATED_AT_TIME.rel) : changed;
+	// the step a record names through prov:wasGeneratedBy. The level of a first write is the level every store gives a part as it receives
+	// it, which the writer's bound limits. A change of a held record's time or level is a change a contract lists.
+	const stated = firstWrite ? changed.filter((field) => !FIRST_WRITE_FIELDS.has(field)) : changed;
 	const own =
 		part.contentOf === undefined ? { label: part.label, id: part.id, changed: stated } : { ...part.contentOf, changed: stated.length === 0 ? [] : part.contentOf.changed };
 	const declaration = declarationOf(own.label);

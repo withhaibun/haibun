@@ -16,7 +16,7 @@
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import * as z from "zod";
-import { Access, AccessLevelSchema, AccessQuery, narrowerCeiling, type AccessLevel, type AccessQueryLevel, type TTypeLevels } from "./resources.js";
+import { Access, AccessLevelSchema, AccessQuery, narrowerCeiling, type AccessLevel, type AccessQueryLevel } from "./resources.js";
 import {
 	ActionSchema,
 	capabilityAllows,
@@ -26,7 +26,6 @@ import {
 	narrowedAudience,
 	readAction,
 	readCeilingOf,
-	writtenAt,
 	type TAccessBound,
 	type TCalled,
 } from "./actions.js";
@@ -541,12 +540,6 @@ export function confinedCall(call: TCallContext | undefined, audience: string | 
 	const scope = call?.readScope;
 	const confined = call ?? ACTUALITY_CALL;
 	return narrowed.audience === undefined ? { ...confined } : { ...confined, readScope: { ...(scope === undefined ? { ceiling: undefined } : scope), audience: narrowed.audience } };
-}
-
-/** Returns the level the call in progress writes a record of a type declared at `declared`, where the record doesn't state a
- *  level, by the rule of every store (`writtenAt`). */
-export function writtenLevel(declared: TTypeLevels): AccessLevel {
-	return writtenAt(undefined, declared, writeBound());
 }
 
 /** A request as a server receives it: it holds an empty list of actions, acts as an unnamed principal outside any step, and

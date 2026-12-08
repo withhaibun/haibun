@@ -811,7 +811,7 @@ describe("step-dispatch", () => {
 						action: async () => {
 							const refusal = await world.shared
 								.getStore()
-								.merge({ "@type": "Memo", id: "memo-1", says: "outside" })
+								.merge({ "@type": "Memo", id: "memo-1", says: "outside", accessLevel: Access.private })
 								.then(
 									() => undefined,
 									(err: unknown) => err,
@@ -841,7 +841,7 @@ describe("step-dispatch", () => {
 						action: async ({ label }) => {
 							const store = world.shared.getStore();
 							await store.merge({ "@type": label, id: "named-1", author: "did:example:writer", accessLevel: Access.public, body: "the named type" });
-							const other = await store.merge({ "@type": "Memo", id: "memo-2", says: "another type" }).then(
+							const other = await store.merge({ "@type": "Memo", id: "memo-2", says: "another type", accessLevel: Access.private }).then(
 								() => undefined,
 								(err: unknown) => err,
 							);

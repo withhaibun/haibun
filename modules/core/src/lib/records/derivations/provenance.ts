@@ -22,7 +22,7 @@ function generatedByEdges(label: string, { step }: TProvenance): TUnitEdge[] {
 /** Returns a part with its provenance where `held` is false, its first write: the edge to the step that generated it, where the
  *  part doesn't state its own `wasGeneratedBy`, as a fact and a variable do. A part the store holds keeps its provenance, and a
  *  part that names a record the store doesn't hold by its id alone is a reference, which doesn't take provenance. */
-export function withProvenance(part: TPart, held: boolean, provenance: TProvenance): TPart {
+export function withProvenance<P extends TPart>(part: P, held: boolean, provenance: TProvenance): P {
 	if (held || statesOnlyId(part)) return part;
 	const linked = GENERATED_BY in part.fields || part.edges.some(({ rel }) => rel === GENERATED_BY);
 	return linked ? part : { ...part, edges: [...part.edges, ...generatedByEdges(part.label, provenance)] };

@@ -9,7 +9,8 @@ import { contentAddress } from "../../domains/content-address.js";
 import { EDIT_REVISIONS, LinkRelations, REVISION_LABEL } from "../../domains/resources.js";
 import type { TRecordName } from "../domains/unit.js";
 import { EDGE_TARGET, type TPartDeclaration } from "./edge-declarations.js";
-import { changedFields, type TPart } from "./unit-parts.js";
+import { changedFields } from "./unit-parts.js";
+import type { TLeveledPart } from "./write-levels.js";
 
 /** The field an edit stamps with the time of the write. */
 export const UPDATED = LinkRelations.UPDATED.rel;
@@ -18,13 +19,12 @@ export const UPDATED = LinkRelations.UPDATED.rel;
  *  write that publishes the record raises. */
 const UNEDITED_FIELDS: ReadonlySet<string> = new Set([UPDATED, LinkRelations.ACCESS_LEVEL.rel]);
 
-/** What an edit reads of a store's write: each part's declaration, the fields the store holds of a part's record, the level a part is
- *  written at, the time of the write, read only where the write edits a record, and a part the store doesn't hold, as the store's write holds it. */
-export type TEditReads<T extends { part: TPart }> = {
+/** What an edit reads of a store's write: each part's declaration, the fields the store holds of a part's record, the time of the
+ *  write, read only where the write edits a record, and a part the store doesn't hold, as the store's write holds it. */
+export type TEditReads<T extends { part: TLeveledPart }> = {
 	declarationOf: (label: string) => TPartDeclaration | undefined;
 	heldFieldsOf: (held: T) => Readonly<Record<string, unknown>> | undefined;
-	levelOf: (held: T) => unknown;
-	unheld: (part: TPart) => T;
+	unheld: (part: TLeveledPart) => T;
 	at: () => string;
 };
 
@@ -36,7 +36,7 @@ export const revisionIdOf = (part: TRecordName, held: Readonly<Record<string, un
 const namesRecord = (part: TRecordName, record: TRecordName): boolean => part.label === record.label && part.id === record.id;
 
 /** Returns the fields of a held part that the part changes, apart from its id, the stamp of an edit and its level. */
-function editedFieldsOf<T extends { part: TPart }>(held: T, reads: TEditReads<T>): string[] {
+function editedFieldsOf<T extends { part: TLeveledPart }>(held: T, reads: TEditReads<T>): string[] {
 	const fields = reads.heldFieldsOf(held);
 	if (fields === undefined) return [];
 	const idField = reads.declarationOf(held.part.label)?.id;
@@ -45,14 +45,14 @@ function editedFieldsOf<T extends { part: TPart }>(held: T, reads: TEditReads<T>
 }
 
 /** The Revision of a held part's earlier fields, written at the part's level. */
-function revisionOf<T extends { part: TPart }>(held: T, reads: TEditReads<T>, at: string): T {
+function revisionOf<T extends { part: TLeveledPart }>(held: T, reads: TEditReads<T>, at: string): T {
 	const fields = reads.heldFieldsOf(held);
 	if (fields === undefined) throw new Error(`${held.part.label} "${held.part.id}" isn't held, so a write keeps its earlier fields only once the store holds it`);
 	const { label, id } = held.part;
-	const revision: TPart = {
+	const revision: TLeveledPart = {
 		label: REVISION_LABEL,
 		id: revisionIdOf({ label, id }, fields),
-		fields: { fields: JSON.stringify(fields), generatedAtTime: at, [LinkRelations.ACCESS_LEVEL.rel]: reads.levelOf(held) },
+		fields: { fields: JSON.stringify(fields), generatedAtTime: at, [LinkRelations.ACCESS_LEVEL.rel]: held.part.fields.accessLevel },
 		edges: [{ rel: LinkRelations.REVISION_OF.rel, label, id, target: EDGE_TARGET.reference, replaces: false }],
 	};
 	return reads.unheld(revision);
@@ -64,7 +64,7 @@ function revisionOf<T extends { part: TPart }>(held: T, reads: TEditReads<T>, at
  * each changed part follows the parts. Returns the parts unchanged where the type doesn't state its edits, or the write leaves each
  * held part as the store holds it. Throws where the type states its edits and the unit doesn't hold the record's part.
  */
-export function editedParts<T extends { part: TPart }>(record: TRecordName, parts: readonly T[], reads: TEditReads<T>): T[] {
+export function editedParts<T extends { part: TLeveledPart }>(record: TRecordName, parts: readonly T[], reads: TEditReads<T>): T[] {
 	const edits = reads.declarationOf(record.label)?.edits;
 	if (edits === undefined) return [...parts];
 	const changed = parts.filter((held) => editedFieldsOf(held, reads).length > 0);

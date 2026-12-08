@@ -11,7 +11,8 @@ import { phraseParts } from "../../steps/domains/phrase.js";
 import { readCheck, UNREAD_ISSUE, unreadCause } from "../../steps/derivations/read-statement.js";
 import { REFUSAL_CAUSE, type TRefusalCause } from "../../domains/refusal.js";
 import { AccessQuery } from "../../domains/access-levels.js";
-import { writtenLevel } from "../../domains/capability-context.js";
+import { writeBound } from "../../domains/capability-context.js";
+import { writtenAt } from "../../domains/actions.js";
 import { getPersistedDomains } from "../../domains/domains.js";
 import type { TIndividualAddress } from "../../domains/typed-links.js";
 import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
@@ -65,7 +66,7 @@ export const evaluatesStatement = (statement: TStatedStatement, held: Pick<TStan
 /** Registers `statement` as the standing query of the waypoint `outcome` at the read level of the call in force, unless `store` holds it
  *  for that statement already, whose evaluation would be the same. */
 export async function registerWaypointQuery(store: IQuadStore, outcome: string, statement: TStatedStatement, now: Date): Promise<void> {
-	const level = writtenLevel(STANDING_QUERY_LEVELS);
+	const level = writtenAt(undefined, STANDING_QUERY_LEVELS, writeBound());
 	const held = await recordOf(store, STANDING_QUERY_LABEL, waypointQueryIdOf(outcome, level), AccessQuery.all);
 	if (held !== undefined && evaluatesStatement(statement, StandingQuerySchema.parse(held))) return;
 	await runEngineWrite(() => writeAll(store, [{ verb: WRITE_VERB.merge, node: registeredWaypointQuery(outcome, statement, level, now) }]));

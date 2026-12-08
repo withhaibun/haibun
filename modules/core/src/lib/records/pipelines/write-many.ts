@@ -22,12 +22,12 @@ import {
 /** The verbs that write a unit of a batch. */
 type TUnitVerbs = Pick<TWritePort, "create" | "update" | "merge">;
 
-/** A unit of a batch with what writes it: a store whose writeMany writes it, or the caller's own write of it. A unit the caller
- *  refused before its write holds the refusal. */
-export type TRoutedUnit = TUnitThrough | { own: () => Promise<string> } | { refused: TUnitRefused };
+/** A unit of a batch with what writes it: a store that writes it, or the caller's own write of it. A unit the caller refused
+ *  before its write holds what the refusal threw. */
+export type TRoutedUnit = TUnitThrough | { own: () => Promise<string> } | { caught: unknown };
 
-/** A unit of a batch that a store's writeMany writes. */
-type TUnitThrough = { write: TUnitWrite; through: Pick<TWritePort, "writeMany"> };
+/** A unit of a batch that a store writes: through its writeMany in a batch, or through the unit's verb alone. */
+type TUnitThrough = { write: TUnitWrite; through: TUnitVerbs & Pick<TWritePort, "writeMany"> };
 
 /** Whether a store's writeMany writes a routed unit. */
 const isThrough = (unit: TRoutedUnit): unit is TUnitThrough => "through" in unit;
@@ -69,9 +69,17 @@ export async function writeRouted(routed: readonly TRoutedUnit[]): Promise<TUnit
 					(caught: unknown) => unitRefusal(caught, errorDetail(caught)),
 				),
 			);
-		else written.push(unit.refused);
+		else written.push(unitRefusal(unit.caught, errorDetail(unit.caught)));
 	}
 	return written;
+}
+
+/** Writes one routed unit, and returns the id of its record. Throws the unit's refusal as the store that refused it threw it, so a
+ *  caller reads its cause, such as a record that changed since its read. */
+export function writeRoutedOne(unit: TRoutedUnit): Promise<string> {
+	if (isThrough(unit)) return writeUnitOf(unit.through, unit.write);
+	if ("own" in unit) return unit.own();
+	return Promise.reject(unit.caught instanceof Error ? unit.caught : new Error(errorDetail(unit.caught)));
 }
 
 /** Writes each unit in order, and returns the id of each unit's record, or why the store didn't write it. */

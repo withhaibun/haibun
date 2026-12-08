@@ -23,13 +23,13 @@ import {
 } from "../../domains/protocol.js";
 import { streamContext } from "../../transport/domains/step-stream-context.js";
 import { actionNotOK } from "../../domains/util.js";
-import { isRead } from "../../domains/actions.js";
+import { isRead, writtenAt } from "../../domains/actions.js";
 import { normalizeDomainKey } from "../../domains/domains.js";
 import { assertFacts, type TProduct } from "../../records/pipelines/facts.js";
 import { entailmentRecorded } from "../../records/derivations/claim.js";
 import { doStepperCycle } from "../../steps/pipelines/stepper-cycles.js";
 import { runAsWork } from "../../domains/event-loop.js";
-import { attributedAgentOf, inCall, isNested, nestedOf, recordingTheCall, runInCall, writtenLevel, type TCallContext } from "../../domains/capability-context.js";
+import { attributedAgentOf, inCall, isNested, nestedOf, recordingTheCall, runInCall, writeBound, type TCallContext } from "../../domains/capability-context.js";
 import { heldAuthority } from "../../domains/session-authority.js";
 import { authorityRefusal, RefusedCall } from "../../transport/domains/rpc-wire.js";
 import { SEQ_PATH_LABEL } from "../../domains/resources.js";
@@ -342,7 +342,7 @@ function callOf(): TStepCall {
 	const agent = attributedAgentOf(call);
 	const named = agent !== undefined && call?.step?.attributedTo !== agent;
 	const question = ask === undefined ? askedIn : ask;
-	return { accessLevel: writtenLevel(SEQ_PATH_LEVELS), ...(question === undefined ? {} : { askedIn: question }), ...(named ? { attributedTo: agent } : {}) };
+	return { accessLevel: writtenAt(undefined, SEQ_PATH_LEVELS, writeBound()), ...(question === undefined ? {} : { askedIn: question }), ...(named ? { attributedTo: agent } : {}) };
 }
 
 /**

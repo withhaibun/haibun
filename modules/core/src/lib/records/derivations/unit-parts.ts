@@ -362,8 +362,9 @@ export function recordNode(fields: Readonly<Record<string, unknown>>, edges: Rea
 	return { ...fields, ...Object.fromEntries(linked) };
 }
 
-/** Returns whether a part's node names its record by `@id` alone, without a field, so it writes only its edges. */
-export const statesOnlyId = ({ fields }: TPart): boolean => Object.keys(fields).length === 0;
+/** Returns whether a part's node names its record by `@id` alone, without a field but the level a store writes it at, so it writes
+ *  only its edges. */
+export const statesOnlyId = ({ fields }: TPart): boolean => Object.keys(fields).every((field) => field === LinkRelations.ACCESS_LEVEL.rel);
 
 /** Returns a part's fields as a record written whole states them: with its id in the type's id field. */
 export const wholeFields = ({ id, fields }: TPart, idField: string): Readonly<Record<string, unknown>> => ({ ...fields, [idField]: id });

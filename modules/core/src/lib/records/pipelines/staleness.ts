@@ -18,7 +18,8 @@ import { NOTE_LABEL, SEQ_PATH_LABEL } from "../../domains/resources.js";
 import { NoteSchema } from "../../domains/note-domain.js";
 import { sharedTestCaseLevel, writeEarlAssertions } from "./earl-assertions.js";
 import { assertionsOfTests } from "./corrections.js";
-import { runAsInstance, runWritingAt, writtenLevel } from "../../domains/capability-context.js";
+import { runAsInstance, runWritingAt, writeBound } from "../../domains/capability-context.js";
+import { writtenAt } from "../../domains/actions.js";
 import type { TStatedStatement } from "../../steps/domains/statement-value.js";
 import type { TRegisteredDomain } from "../../domains/domain-definition.js";
 import { writeKeysOf } from "../../actuality/derivations/store-keys.js";
@@ -161,7 +162,7 @@ async function latestInvalidation(store: TRecordReader, record: TRecordName): Pr
 /** The record of the standing query `subscriber` registers as `name` for `statement`, at the level the store writes a standing query of the
  *  call in force, due at `now`. */
 export const watchedQuery = (name: string, statement: TStatedStatement, subscriber: string, now: Date): TNode =>
-	registeredQuery(name, statement, writtenLevel(STANDING_QUERY_LEVELS), subscriber, now);
+	registeredQuery(name, statement, writtenAt(undefined, STANDING_QUERY_LEVELS, writeBound()), subscriber, now);
 
 /** Whether `latest`, the latest invalidation of a record, states the record stale: a write of a record it depends on started it, and
  *  the record's own write didn't. */

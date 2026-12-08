@@ -37,7 +37,7 @@ describe("the engine's write path", () => {
 		const refused = { refused: { cause: REFUSAL_CAUSE.invalid, field: NODE_KEY.type, issue: ENGINE_WRITE_ISSUE }, remedy: typeCollectionRemedy(STANDING_QUERY_LABEL) };
 		expect(await refusalOf(() => store.merge(forged)), "a merge of a verdict").toEqual(refused);
 		const [written] = await store.writeMany([{ verb: WRITE_VERB.merge, node: forged }]);
-		expect(written, "a unit of a write of several").not.toBe(true);
+		expect(written, "a unit of a write of several").toMatchObject({ caused: refused });
 		expect(
 			await refusalOf(() =>
 				store.setMany([{ subject: ID, predicate: "verdict", object: VERDICT.proved, namedGraph: STANDING_QUERY_LABEL, timestamp: 0, accessLevel: Access.private }]),

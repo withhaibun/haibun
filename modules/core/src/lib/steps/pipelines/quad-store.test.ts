@@ -8,9 +8,10 @@ import { describe, it, expect, beforeEach, beforeAll } from "vitest";
 import { accessBound, runAuthorizedWith, runReadingAt, writeBound } from "../../domains/capability-context.js";
 import { readAction, readCeilingOf, writeAction } from "../../domains/actions.js";
 import { Access, GeneratedAtTimeTextSchema, LinkRelations, SEQ_PATH_LABEL, type AccessLevel, AccessQuery } from "../../domains/resources.js";
+import { REFUSAL_CAUSE, REMEDY } from "../../domains/refusal-terms.js";
 import { itemAt } from "../../domains/item-at.js";
 import { COUNT_CEILING, MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
-import { NotUnique, referenceTo } from "../../records/domains/unit.js";
+import { NotUnique, referenceTo, WRITE_VERB } from "../../records/domains/unit.js";
 
 describe("QuadStore Contexts", () => {
 	let store: QuadStore;
@@ -311,7 +312,10 @@ describe("the level each quad a run holds is written and read at", () => {
 	});
 
 	it("refuses a write that doesn't state a level to a graph that doesn't declare one", async () => {
-		await expect(store.merge({ "@type": "undeclared", "@id": "note-1", says: "kept" })).rejects.toThrow("a write that doesn't state a level is refused");
+		await expect(store.merge({ "@type": "undeclared", "@id": "note-1", says: "kept" })).rejects.toMatchObject({
+			refused: { cause: REFUSAL_CAUSE.invalid, field: LinkRelations.ACCESS_LEVEL.rel },
+			remedy: { do: REMEDY.edit, field: LinkRelations.ACCESS_LEVEL.rel },
+		});
 	});
 
 	it("doesn't return actuality's own facts to a public reader", async () => {
@@ -326,6 +330,17 @@ describe("the level each quad a run holds is written and read at", () => {
 		await store.merge({ "@type": NOTICE, id: "notice-2", text: "actuality's" });
 		const read = await as(publicReader, () => readUpTo(store, { accessLevel: AccessQuery.all, label: NOTICE }, MAX_PAGE_ROWS));
 		expect(read.map(({ id, accessLevel }) => [id, accessLevel])).toEqual([["notice-2", Access.public]]);
+	});
+
+	it("refuses a level above the writer's capability alike through a one-unit write and a batch, which leaves the record unwritten", async () => {
+		const node = { "@type": NOTICE, id: "notice-1", text: "read privately", accessLevel: Access.public };
+		await expect(
+			as(reader, () => store.merge(node)),
+			"a merge",
+		).rejects.toThrow(writeAction(Access.public));
+		const [batched] = await as(reader, () => store.writeMany([{ verb: WRITE_VERB.merge, node }]));
+		expect(batched, "a unit of a batch").toMatchObject({ refused: expect.stringContaining(writeAction(Access.public)) });
+		expect(await store.query({ subject: "notice-1", namedGraph: NOTICE }), "and neither writes the record").toEqual([]);
 	});
 
 	it("refuses a record, a field and an edge at a level the record's type doesn't declare", async () => {

@@ -8,7 +8,8 @@ import * as z from "zod";
 import { EARL_LABEL, waypointTestCase } from "@haibun/core/lib/domains/earl.js";
 import { EVENT_TYPE, LIFECYCLE_STAGE } from "@haibun/core/lib/domains/protocol.js";
 import { sharedTestCaseLevel, writeEachEarlAssertions } from "@haibun/core/lib/records/pipelines/earl-assertions.js";
-import { writtenLevel } from "@haibun/core/lib/domains/capability-context.js";
+import { writeBound } from "@haibun/core/lib/domains/capability-context.js";
+import { writtenAt } from "@haibun/core/lib/domains/actions.js";
 import { ACCESS_BROADEST_FIRST } from "@haibun/core/lib/domains/access-levels.js";
 import { parseSeqPath, SEQ_PATH_FIELD, stepRecordOf } from "@haibun/core/lib/seq-path.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
@@ -51,8 +52,8 @@ export async function writeWaypointAssertions(store: IQuadStore, subject: TRunSu
 		if (path === null || featureNum === undefined) throw new Error(`the line ${seqPath} reached a waypoint, and its seqPath doesn't state its feature`);
 		return stepRecordOf({ key: naming.key, featureNum }, path);
 	};
-	// An assertion that doesn't state its level is written at its writer's, which `writtenLevel` derives from the levels EARL's types declare.
-	const level = writtenLevel({ type: EARL_LABEL.assertion, levels: ACCESS_BROADEST_FIRST });
+	// An assertion that doesn't state its level is written at its writer's, which `writtenAt` derives from the levels EARL's types declare.
+	const level = writtenAt(undefined, { type: EARL_LABEL.assertion, levels: ACCESS_BROADEST_FIRST }, writeBound());
 	const asserted = await Promise.all(
 		reached.map(async (one) =>
 			waypointAssertions(subject, one, recordOf(one.seqPath), await sharedTestCaseLevel(store, { label: EARL_LABEL.testCase, id: waypointTestCase(one.outcome).id }, level)),
