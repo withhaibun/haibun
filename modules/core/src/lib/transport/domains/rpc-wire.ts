@@ -64,8 +64,9 @@ export const RpcEnvelopeSchema = z.object({
 	/** The access level at which the caller reads. A server bounds the call to the narrower of this level and its own ceiling.
 	 *  A caller can read at a narrower level than it holds and can't read at a wider one. */
 	readingAt: AccessLevelSchema.optional(),
-	/** The level at which the caller writes a record that doesn't state its level, where a combinator states one (`at access`). The
-	 *  server writes at it within the record's type's levels and the caller's write bound, so a caller doesn't write wider than it may. */
+	/** The level at which a step the caller calls writes a new record it derives, where the step's input doesn't state the record's
+	 *  level and a combinator states one (`at access`). The server writes at it within the record's type's levels and the caller's
+	 *  write bound, so a caller doesn't write wider than it may. */
 	writingAt: AccessLevelSchema.optional(),
 	/** The audience of a confined caller. The server adds it to the audiences that already confine the call. A call that a confined
 	 *  caller makes to another instance stays within the caller's audience. */
