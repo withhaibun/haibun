@@ -9,6 +9,8 @@ import { Access, LinkRelations, PersistedVertexSchema, type TDomainDefinition } 
 import { declareDomain } from "../../domains/declared-at.js";
 
 export const FEATURE_WAYPOINTS_LABEL = "FeatureWaypoints";
+/** The one level the record of a feature's waypoints is written at. */
+export const FEATURE_WAYPOINTS_LEVEL = Access.public;
 export const FEATURE_WAYPOINTS_DOMAIN = "feature-waypoints";
 
 export const FeatureWaypointsSchema = PersistedVertexSchema.extend({
@@ -35,7 +37,7 @@ export const featureWaypointsDomainDefinition: TDomainDefinition = declareDomain
 	description: "A feature's relations to its waypoints: the outcome of each waypoint it uses, defines and establishes.",
 	topology: {
 		persistedAs: FEATURE_WAYPOINTS_LABEL,
-		accessLevel: Access.public,
+		accessLevel: FEATURE_WAYPOINTS_LEVEL,
 		type: WAYPOINT_TERMS.FeatureWaypoints,
 		id: "id",
 		properties: {

@@ -66,6 +66,25 @@ export function leveledParts<T extends { part: TPart }>(
 	});
 }
 
+/**
+ * Parses the fields a writer states of a record of a type, at the level they state, else at the level `writtenAt` writes a record the
+ * store doesn't hold at, within the writer's bound. Returns the parse without a level the fields don't state, so the store levels the
+ * record once as it receives it, at the level it holds the record at where it holds it (`leveledParts`). Throws where a stated level
+ * isn't one the type declares, or the writer doesn't hold the write action it requires.
+ */
+export function parsedAtLevel(
+	stated: Readonly<Record<string, unknown>>,
+	levels: TTypeLevels,
+	bound: TAccessBound,
+	parse: (fields: Readonly<Record<string, unknown>>) => Readonly<Record<string, unknown>>,
+): Readonly<Record<string, unknown>> {
+	const level = statedLevel(stated[LEVEL]);
+	const parsed = parse({ ...stated, [LEVEL]: writtenAt(level, levels, bound) });
+	if (level !== undefined) return parsed;
+	const { [LEVEL]: _unstated, ...unleveled } = parsed;
+	return unleveled;
+}
+
 /** Returns a unit with each of its parts at its level, by `leveledParts`. */
 export const leveledUnit = (unit: TUnitParts, rule: TLevelRule, unstated: (part: TPart) => AccessLevel | undefined): TLeveledUnit => ({
 	...unit,

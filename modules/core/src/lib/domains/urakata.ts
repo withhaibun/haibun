@@ -13,6 +13,8 @@ export const URAKATA = "urakata";
 export const URAKATA_ID_DOMAIN = "urakata-id";
 /** Persisted label for a task's transition record. Individuals are upserted by id, so one row reflects the latest transition. The event stream holds the history. */
 export const URAKATA_LABEL = "Urakata";
+/** The level of every urakata record: the instance's own task. */
+export const URAKATA_LEVEL = Access.private;
 
 export const UrakataSchema = PersistedVertexSchema.extend({
 	id: z.string(),
@@ -71,7 +73,7 @@ export const urakataTaskDomainDefinition: TDomainDefinition = declareDomain({
 		"A background task (ticker) started in a run: what it is, which run instance it ran in, when it started, its tick and error counts, and when it was cleanly stopped.",
 	topology: {
 		persistedAs: URAKATA_LABEL,
-		accessLevel: Access.private,
+		accessLevel: URAKATA_LEVEL,
 		id: "id",
 		instrumentation: true,
 		countedBy: ["actionStatus", ACTUALITY_FIELD],

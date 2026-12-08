@@ -8,6 +8,8 @@ import { StatedStatementSchema } from "../steps/domains/statement-value.js";
 
 export const SAVED_DECLARATION_LABEL = "SavedDeclaration";
 export const SAVED_DECLARATION_DOMAIN = "saved-declaration";
+/** The one level a saved declaration is written at: the instance's own statements. */
+export const SAVED_DECLARATION_LEVEL = Access.private;
 export const SavedDeclarationSchema = PersistedVertexSchema.extend({
 	/** What the declaration declares: a waypoint's outcome, or a type's domain key. */
 	id: z.string().min(1),
@@ -28,7 +30,7 @@ export const savedDeclarationDomainDefinition: TDomainDefinition = declareDomain
 	description: "A saved declaration's statements, a waypoint with its proof and its wayfare or a type, which are stated again as each feature starts after a restart.",
 	topology: {
 		persistedAs: SAVED_DECLARATION_LABEL,
-		accessLevel: Access.private,
+		accessLevel: SAVED_DECLARATION_LEVEL,
 		type: PROV_PLAN,
 		id: "id",
 		properties: { id: LinkRelations.IDENTIFIER.rel, statements: LinkRelations.STEP.rel, origin: LinkRelations.SOURCE_PATH.rel },

@@ -10,7 +10,7 @@ import { asExpandedFeatures } from "../../test/resolver-features.js";
 import { getDefaultWorld } from "../../test/lib.js";
 import { createSteppers, setStepperWorldsAndDomains } from "../../domains/util.js";
 import { FEATURE_HEADING } from "../../domains/feature-headings.js";
-import { FeatureWaypointsSchema } from "../domains/feature-waypoints.js";
+import { FEATURE_WAYPOINTS_LEVEL, FeatureWaypointsSchema } from "../domains/feature-waypoints.js";
 import Haibun from "../../../steps/haibun-stepper.js";
 import VariablesStepper from "../../../steps/variables-stepper.js";
 import WayfareStepper from "../../../steps/wayfare-stepper.js";
@@ -87,7 +87,16 @@ describe("a feature's waypoints", () => {
 		const at = "2026-01-01T00:00:00.000Z";
 		const relations = { uses: ["A"], outcomes: ["A"], defines: ["B"], establishes: [], unreached: [] };
 		const record = FeatureWaypointsSchema.parse(featureWaypointsNode({ path: FEATURE, name: "reaches", source: FEATURE }, relations, at));
-		expect(record).toEqual({ id: FEATURE, name: "reaches", source: FEATURE, uses: ["A"], defines: ["B"], establishes: [], generatedAtTime: at });
+		expect(record).toEqual({
+			id: FEATURE,
+			name: "reaches",
+			source: FEATURE,
+			uses: ["A"],
+			defines: ["B"],
+			establishes: [],
+			generatedAtTime: at,
+			accessLevel: FEATURE_WAYPOINTS_LEVEL,
+		});
 		const later = FeatureWaypointsSchema.parse(featureWaypointsNode({ path: FEATURE, name: "reaches", source: FEATURE }, relations, "2026-01-02T00:00:00.000Z"));
 		expect(holdsRelationsOf(record, later)).toBe(true);
 		const moved = FeatureWaypointsSchema.parse(featureWaypointsNode({ path: FEATURE, name: "reaches", source: FEATURE }, { ...relations, establishes: ["B"] }, at));

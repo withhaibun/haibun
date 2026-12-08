@@ -33,6 +33,7 @@ import {
 	SCHEMA_IS_PART_OF,
 	SEC_PROOF,
 } from "./vocabularies.js";
+import type { TUnleveledRecord } from "./resource-identity.js";
 import { VERDICT, type TVerdict } from "./protocol.js";
 import { curieOf, type TRecordName, type TReference } from "../records/domains/unit.js";
 import { canonicalJson, contentHash } from "./content-address.js";
@@ -359,15 +360,15 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
  *  the assertions name where the instance acts as itself; a delegated call's assertions name its principal, and the call states
  *  their mode (`assertionAttribution`). */
 export type TEarlAssertions = {
-	assertor: Omit<TAssertor, "generatedAtTime">;
-	subject: Omit<TTestSubject, "generatedAtTime">;
+	assertor: TUnleveledRecord<Omit<TAssertor, "generatedAtTime">>;
+	subject: TUnleveledRecord<Omit<TTestSubject, "generatedAtTime">>;
 	/** The record of the step that made the assertions, which names each of them. */
 	step: string;
-	results: { test: TAssertedTest; result: Omit<TTestResult, "id" | "generatedAtTime"> & { pointers?: string[] }; used?: readonly TReference[] }[];
+	results: { test: TAssertedTest; result: TUnleveledRecord<Omit<TTestResult, "id" | "generatedAtTime">> & { pointers?: string[] }; used?: readonly TReference[] }[];
 };
 
 /** A test case an assertion names. */
-type TAssertedTest = Omit<TTestCase, "generatedAtTime">;
+type TAssertedTest = TUnleveledRecord<Omit<TTestCase, "generatedAtTime">>;
 
 /** What an assertion of a waypoint's verdict states: the step that proved it, the waypoint's outcome, its verdict, what its result
  *  states, the references of the records its proof read, which the assertion holds at its own level (an empty list where its assertor

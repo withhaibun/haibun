@@ -3,7 +3,8 @@
  */
 import * as z from "zod";
 import { stripTrailingSlash } from "./local-origin.js";
-import { AccessLevelSchema } from "./access-levels.js";
+import { unwrapToShape } from "./zod-unwrap.js";
+import { AccessLevelSchema, type AccessLevel } from "./access-levels.js";
 
 /**
  * The shape of every identifiable, typed record.
@@ -39,19 +40,30 @@ export function haibunNsForHost(baseOrigin?: string): string {
 	return baseOrigin ? `${stripTrailingSlash(baseOrigin)}${HAIBUN_NS_PATH}` : HAIBUN_NS;
 }
 
-/**
- * The base schema that every type persisted as a vertex in a quad store extends. Every persisted type states
- * `accessLevel` in its schema and its topology, so every row has a level at read time. A record that doesn't state a
- * level takes a level its type declares at write time, by the rule of `writtenAt`. A type that
- * doesn't declare the property can't classify its records. A store's registration guard enforces the declaration, and
- * this base schema supplies it.
- */
+/** IRIs that identify the same resource as a record: an IRI another instance or a file names it by. */
 export const SameAsSchema = z.union([z.string().min(1), z.array(z.string().min(1)).min(1)]);
 
+/**
+ * The base schema that every type persisted as a vertex in a quad store extends. Every persisted type states
+ * `accessLevel` in its schema and its topology, so every row has a level at read time. A store writes a record that doesn't
+ * state a level at the level `leveledParts` returns once as the store receives the record. A store's registration refuses a type
+ * whose schema doesn't derive from this base (`derivesFromPersistedVertex`).
+ */
 export const PersistedVertexSchema = z.object({
-	accessLevel: AccessLevelSchema.optional().describe("How widely the record is shared. A record that doesn't state a level is classified by its type at write time."),
+	accessLevel: AccessLevelSchema.describe("How widely the record is shared. A store writes each record at a level, which a writer states or its type declares."),
 	sameAs: SameAsSchema.optional().describe("IRIs that identify the same resource, such as a file:// address of its JSON-LD document."),
 });
+/** Whether a type's schema derives from `PersistedVertexSchema`: its `accessLevel` is the base's required field, by its description,
+ *  which a module loaded from source and from its build holds alike. A store's registration refuses a persisted type that doesn't. */
+export const derivesFromPersistedVertex = (schema: z.ZodType): boolean => {
+	const level = unwrapToShape(schema)?.accessLevel;
+	return level !== undefined && !level.safeParse(undefined).success && level.description === PersistedVertexSchema.shape.accessLevel.description;
+};
+
+/** A persisted record as a writer states it, before a store levels it: a record that doesn't state its level is written at the level
+ *  the store holds it at, the level the call writes at, or its type's level (`leveledParts`). */
+export type TUnleveledRecord<T extends { accessLevel: AccessLevel }> = Omit<T, "accessLevel"> & { accessLevel?: AccessLevel };
+
 /** Returns a type's stored schema and the fields every record of the type has, from the schema its declaration states and those
  *  fields' keys: the stored schema doesn't require them, so the topology's `required` and the schema's optionality are one list. */
 export function openWorld<Shape extends z.ZodRawShape, K extends keyof Shape & string>(schema: z.ZodObject<Shape>, required: readonly K[]) {

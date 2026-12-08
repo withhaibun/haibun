@@ -3999,7 +3999,8 @@
 													"private",
 													"public",
 													"opened"
-												]
+												],
+												"description": "How widely the record is shared. A store writes each record at a level, which a writer states or its type declares."
 											},
 											"sameAs": {
 												"description": "IRIs that identify the same resource, such as a file:// address of its JSON-LD document.",

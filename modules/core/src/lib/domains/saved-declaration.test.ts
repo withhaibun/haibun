@@ -1,11 +1,11 @@
 /** The saved declaration's schema: statements as data with their lines, and a required origin. */
 import { describe, it, expect } from "vitest";
-import { SavedDeclarationSchema, originPath, sameDeclaration, sameLines } from "./saved-declaration.js";
+import { SAVED_DECLARATION_LEVEL, SavedDeclarationSchema, originPath, sameDeclaration, sameLines } from "./saved-declaration.js";
 import { ORIGIN_IN } from "./declared-at.js";
 
 const STATED = { statement: { functor: "VariablesStepper-set", args: [], options: [] }, line: 'set knocks to "2"' };
 const ORIGIN = { in: ORIGIN_IN.feature, path: "/features/knock.feature", seqPath: "0.1" } as const;
-const SAVED = { id: "Knock twice", statements: [STATED], origin: ORIGIN, generatedAtTime: "2026-12-06T00:00:00.000Z" };
+const SAVED = { id: "Knock twice", statements: [STATED], origin: ORIGIN, generatedAtTime: "2026-12-06T00:00:00.000Z", accessLevel: SAVED_DECLARATION_LEVEL };
 
 describe("a saved declaration's schema", () => {
 	it("takes statements as data with their lines and the origin they were stated at", () => {

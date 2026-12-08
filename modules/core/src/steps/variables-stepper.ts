@@ -48,7 +48,14 @@ import { isRecord } from "../lib/domains/json-text.js";
 import { typeCollectionRemedy } from "../lib/domains/typed-links.js";
 import { Access, type TRegisteredDomain } from "../lib/domains/resources.js";
 import { declareDomain } from "../lib/domains/declared-at.js";
-import { SAVED_DECLARATION_DOMAIN, SAVED_DECLARATION_LABEL, SavedDeclarationSchema, sameDeclaration, savedDeclarationDomainDefinition } from "../lib/domains/saved-declaration.js";
+import {
+	SAVED_DECLARATION_DOMAIN,
+	SAVED_DECLARATION_LABEL,
+	SAVED_DECLARATION_LEVEL,
+	SavedDeclarationSchema,
+	sameDeclaration,
+	savedDeclarationDomainDefinition,
+} from "../lib/domains/saved-declaration.js";
 import { SET_OF_FIELD, declareType, originOf, declaredTypeKey, registeredRefusal, unparsedRefusal } from "../lib/actuality/pipelines/declared-types.js";
 import { statementOf } from "../lib/steps/pipelines/statement-asts.js";
 import { recordTime } from "../lib/actuality/domains/record-time.js";
@@ -539,7 +546,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		const held = await world.shared.getStore().readRecord({ label: SAVED_DECLARATION_LABEL, schema: SavedDeclarationSchema }, id, AccessQuery.all);
 		if (held !== undefined && world.domains[id] !== undefined && sameDeclaration(held, { origin, statements })) return actionOKWithProducts(held);
 		const declared = declareType(world, domain, spec, origin);
-		return declared.ok ? actionOKWithProducts({ id, statements, origin, generatedAtTime: recordTime(world) }) : declared;
+		return declared.ok ? actionOKWithProducts({ id, statements, origin, generatedAtTime: recordTime(world), accessLevel: SAVED_DECLARATION_LEVEL }) : declared;
 	}
 }
 

@@ -6,7 +6,7 @@
  * queue, so a reader of the store reads how each one stands, and a ticker attempts the due ones.
  */
 import * as z from "zod";
-import { ACCESS_BROADEST_FIRST, AccessLevelSchema, readMoreWidely, type AccessLevel } from "../../domains/access-levels.js";
+import { ACCESS_BROADEST_FIRST, readMoreWidely, type AccessLevel } from "../../domains/access-levels.js";
 import { PersistedVertexSchema, RESOURCE_LABEL } from "../../domains/resource-identity.js";
 import { SEQ_PATH_LABEL } from "../../domains/record-labels.js";
 import { LinkRelations } from "../../domains/link-relations.js";
@@ -55,7 +55,6 @@ export const InvalidationSchema = PersistedVertexSchema.extend({
 	depth: z.number().int().min(0).max(INVALIDATION_DEPTH),
 	/** When the invalidation was written: at once for the write's own, and at the attempt of its parent for a dependent's. */
 	generatedAtTime: z.iso.datetime(),
-	accessLevel: AccessLevelSchema,
 }).refine(...QUEUED_REFUSAL_CHECK);
 export type TInvalidation = z.infer<typeof InvalidationSchema>;
 export const InvalidationRecord = { label: INVALIDATION_LABEL, schema: InvalidationSchema } satisfies TRecordType<z.ZodType>;
@@ -77,7 +76,6 @@ export const StandingQuerySchema = PersistedVertexSchema.extend({
 	readKeys: z.array(z.string()).optional(),
 	/** When the subscriber registered it. */
 	generatedAtTime: z.iso.datetime(),
-	accessLevel: AccessLevelSchema,
 })
 	.refine(...QUEUED_REFUSAL_CHECK)
 	.refine((query) => (query.verdict === undefined) === (query.readKeys === undefined), {

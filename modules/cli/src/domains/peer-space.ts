@@ -12,6 +12,8 @@ import { AS_SERVICE } from "@haibun/core/lib/domains/vocabularies.js";
 
 /** The type of a space's record in the supervisor's store. */
 export const PEER_SPACE_LABEL = "PeerSpace";
+/** The level of every space's record: the supervisor's own. */
+export const PEER_SPACE_LEVEL = Access.private;
 /** The domains of a space's request, which the provisioning step takes as JSON, and of its record, which the step returns. */
 export const PEER_SPACE_DOMAIN = { request: "peer-space", record: "peer-space-record" } as const;
 
@@ -97,7 +99,7 @@ export const peerSpaceDomainDefinitions: TDomainDefinition[] = [
 			persistedAs: PEER_SPACE_LABEL,
 			// A space is an ActivityStreams Service: an instance that serves its owners at its origins.
 			type: AS_SERVICE,
-			accessLevel: Access.private,
+			accessLevel: PEER_SPACE_LEVEL,
 			id: "name",
 			properties: {
 				name: LinkRelations.IDENTIFIER.rel,

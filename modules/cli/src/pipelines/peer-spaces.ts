@@ -10,7 +10,7 @@ import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { REMEDY } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import type { TSpecl } from "@haibun/core/lib/actuality.js";
 import type { AStepper, IHasOptions } from "@haibun/core/lib/astepper.js";
-import { QUORUM_OPTION, SPACE_CONFIG, SPACE_FIELD, SPACE_STATUS, type TPeerSpace, type TPeerSpaceRequest } from "../domains/peer-space.js";
+import { PEER_SPACE_LEVEL, QUORUM_OPTION, SPACE_CONFIG, SPACE_FIELD, SPACE_STATUS, type TPeerSpace, type TPeerSpaceRequest } from "../domains/peer-space.js";
 import { isIdle, quorumOptionOf, spaceConfigOf, spaceDirectory, type TServingSpace, type TSpaceRefusal } from "../derivations/peer-spaces.js";
 import type { TSupervisorPorts } from "../ports.js";
 import { getConfigFromBase } from "./specl.js";
@@ -53,7 +53,12 @@ export async function provisionSpace(
 	if ("refused" in quorum) return quorum;
 	const dir = spaceDirectory(spacesDir, request.name);
 	ports.spaces.write(dir, spaceConfigOf(request, dir, template.config, quorum.option));
-	return { space: { ...request, dataDirectory: dir, status: SPACE_STATUS.provisioned, generatedAtTime: at }, dir, config: path.join(dir, SPACE_CONFIG), bases: template.bases };
+	return {
+		space: { ...request, dataDirectory: dir, status: SPACE_STATUS.provisioned, generatedAtTime: at, accessLevel: PEER_SPACE_LEVEL },
+		dir,
+		config: path.join(dir, SPACE_CONFIG),
+		bases: template.bases,
+	};
 }
 
 /** Returns the names of the serving spaces of `serving` that are idle at `now`, which the `spaces` ticker stops. */

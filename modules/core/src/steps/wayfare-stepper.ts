@@ -1,6 +1,7 @@
 import {
 	SAVED_DECLARATION_DOMAIN,
 	SAVED_DECLARATION_LABEL,
+	SAVED_DECLARATION_LEVEL,
 	SavedDeclarationSchema,
 	originPath,
 	sameLines,
@@ -506,7 +507,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 		// Saving the same lines again returns the existing record; every other outcome that is already a rule's is refused before the record is written.
 		const held = await world.shared.getStore().readRecord({ label: SAVED_DECLARATION_LABEL, schema: SavedDeclarationSchema }, parts.outcome, AccessQuery.all);
 		if (held !== undefined && sameLines(held, { statements })) return held;
-		const declaration = { id: parts.outcome, statements, origin: located.data, generatedAtTime: recordTime(world) };
+		const declaration = { id: parts.outcome, statements, origin: located.data, generatedAtTime: recordTime(world), accessLevel: SAVED_DECLARATION_LEVEL };
 		this.stateSavedWaypoints([{ declaration, parts }], ({ in: line, source: at }) => resolver.statementOfLine(line, at, [0]));
 		return declaration;
 	}

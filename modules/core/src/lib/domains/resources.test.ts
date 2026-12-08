@@ -510,10 +510,10 @@ describe("Discourse rels", () => {
 });
 
 describe("NoteSchema", () => {
-	const baseNote = { id: "c1", body: "hello", generatedAtTime: new Date().toISOString() };
+	const baseNote = { id: "c1", body: "hello", generatedAtTime: new Date().toISOString(), accessLevel: Access.private };
 
 	it("accepts a minimal valid Note without a discourse property", () => {
-		expect(() => NoteSchema.parse({ id: "c1", author: "stepper:llm", generatedAtTime: new Date().toISOString() })).not.toThrow();
+		expect(() => NoteSchema.parse({ id: "c1", author: "stepper:llm", generatedAtTime: new Date().toISOString(), accessLevel: Access.private })).not.toThrow();
 	});
 
 	it("accepts an author", () => {
@@ -575,12 +575,19 @@ describe("Web Annotation rels (oa:)", () => {
 
 describe("TextQuoteSelectorSchema", () => {
 	it("requires the exact quote; prefix and suffix are optional disambiguation", () => {
-		expect(() => TextQuoteSelectorSchema.parse({ id: "s1", exact: "the quoted passage", generatedAtTime: new Date().toISOString() })).not.toThrow();
+		expect(() => TextQuoteSelectorSchema.parse({ id: "s1", exact: "the quoted passage", generatedAtTime: new Date().toISOString(), accessLevel: Access.private })).not.toThrow();
 		expect(() => TextQuoteSelectorSchema.parse({ id: "s1", generatedAtTime: new Date().toISOString() })).toThrow();
 	});
 
 	it("accepts prefix and suffix", () => {
-		const parsed = TextQuoteSelectorSchema.parse({ id: "s1", exact: "passage", prefix: "before the ", suffix: " and after", generatedAtTime: new Date().toISOString() });
+		const parsed = TextQuoteSelectorSchema.parse({
+			id: "s1",
+			exact: "passage",
+			prefix: "before the ",
+			suffix: " and after",
+			generatedAtTime: new Date().toISOString(),
+			accessLevel: Access.private,
+		});
 		expect(parsed.prefix).toBe("before the ");
 		expect(parsed.suffix).toBe(" and after");
 	});
@@ -618,7 +625,7 @@ describe("Web Annotation domain definitions", () => {
 		const cat = buildConcernCatalog(domains as Parameters<typeof buildConcernCatalog>[0], []);
 		expect(cat.persisted[SPECIFIC_RESOURCE_LABEL]).toBeDefined();
 		expect(cat.persisted[TEXT_QUOTE_SELECTOR_LABEL]).toBeDefined();
-		expect(() => SpecificResourceSchema.parse({ id: "sr1", generatedAtTime: new Date().toISOString(), [SOURCE_DIGEST]: "a digest" })).not.toThrow();
+		expect(() => SpecificResourceSchema.parse({ id: "sr1", generatedAtTime: new Date().toISOString(), [SOURCE_DIGEST]: "a digest", accessLevel: Access.private })).not.toThrow();
 	});
 });
 

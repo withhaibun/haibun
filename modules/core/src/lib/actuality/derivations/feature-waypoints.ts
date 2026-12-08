@@ -15,7 +15,7 @@ import { SAVED_DECLARATION_LABEL } from "../../domains/saved-declaration.js";
 import type { TDeclaredLine, TSourceLink } from "../../domains/source-link.js";
 import { OPEN_DECLARATION, type TRemedy, type TRpcRefusal } from "../../transport/domains/rpc-wire.js";
 import { NODE_KEY, type TNode } from "../../records/domains/unit.js";
-import { FEATURE_WAYPOINTS_LABEL, type TFeatureWaypointsRecord } from "../domains/feature-waypoints.js";
+import { FEATURE_WAYPOINTS_LABEL, FEATURE_WAYPOINTS_LEVEL, type TFeatureWaypointsRecord } from "../domains/feature-waypoints.js";
 import { READING, ruleStatedAt, type TFeatureStep, type TWaypointRule } from "../../steps/domains/stepper.js";
 
 /** The waypoints a feature reaches, each by its key, the outcome of each waypoint it uses, and each line whose waypoint is built at
@@ -120,7 +120,17 @@ export const featureWaypointsNode = (
 	feature: { path: string; name: string; source: string },
 	{ outcomes, defines, establishes }: TFeatureWaypoints,
 	generatedAtTime: string,
-): TNode => ({ [NODE_KEY.type]: FEATURE_WAYPOINTS_LABEL, id: feature.path, name: feature.name, source: feature.source, uses: outcomes, defines, establishes, generatedAtTime });
+): TNode => ({
+	[NODE_KEY.type]: FEATURE_WAYPOINTS_LABEL,
+	id: feature.path,
+	name: feature.name,
+	source: feature.source,
+	uses: outcomes,
+	defines,
+	establishes,
+	generatedAtTime,
+	accessLevel: FEATURE_WAYPOINTS_LEVEL,
+});
 
 const FEATURE_WAYPOINTS_RELATIONS = ["name", "source", "uses", "defines", "establishes"] as const;
 /** Whether `record`, a record the store holds, states the relations `node` states, so a write of `node` changes no relation. */

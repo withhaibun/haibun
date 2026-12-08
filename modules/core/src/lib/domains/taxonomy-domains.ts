@@ -6,7 +6,7 @@
 import * as z from "zod";
 import { OA_ANNOTATION, OA_TAGGING, PROV_ENTITY, SKOS_CONCEPT } from "./vocabularies.js";
 import { declareDomain } from "./declared-at.js";
-import { ACCESS_BROADEST_FIRST, AccessLevelSchema } from "./access-levels.js";
+import { ACCESS_BROADEST_FIRST } from "./access-levels.js";
 import { PersistedVertexSchema, RESOURCE_LABEL } from "./resource-identity.js";
 import { CONCEPT_DOMAIN, CONCEPT_LABEL, TAGGING_DOMAIN, TAGGING_LABEL } from "./record-labels.js";
 import { LinkRelations } from "./link-relations.js";
@@ -19,7 +19,6 @@ export const ConceptSchema = PersistedVertexSchema.extend({
 	prefLabel: z.string().min(1).describe("The concept's preferred label."),
 	exactMatch: z.string().optional().describe("The IRI of a concept of another scheme that this one matches exactly."),
 	generatedAtTime: z.string(),
-	accessLevel: AccessLevelSchema,
 });
 export type TConcept = z.infer<typeof ConceptSchema>;
 
@@ -49,7 +48,6 @@ export const TaggingSchema = PersistedVertexSchema.extend({
 	motivatedBy: z.literal(OA_TAGGING),
 	generatedAtTime: z.string(),
 	invalidatedAtTime: z.iso.datetime({ offset: true }).optional().describe("When a person recalled the agent's tagging, which the agent doesn't propose again."),
-	accessLevel: AccessLevelSchema,
 });
 
 export const taggingDomainDefinition: TDomainDefinition = declareDomain({

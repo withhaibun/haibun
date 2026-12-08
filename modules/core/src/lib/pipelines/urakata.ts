@@ -32,7 +32,7 @@ import type { TRestsOn } from "../domains/authority-types.js";
 import { getAuthority } from "../domains/session-authority.js";
 import { ENDED_BY_FIELD } from "../actuality/domains/seq-path.js";
 import type { TNode } from "../records/domains/unit.js";
-import { ownsUrakata, URAKATA, URAKATA_LABEL, type IUrakataRegistry, type IUrakataTicker, type TUrakata } from "../domains/urakata.js";
+import { ownsUrakata, URAKATA, URAKATA_LABEL, URAKATA_LEVEL, type IUrakataRegistry, type IUrakataTicker, type TUrakata } from "../domains/urakata.js";
 import { constructorName, errorDetail, getFromRuntime } from "../domains/util.js";
 import type { TWorld } from "../actuality/domains/world.js";
 import type { TClock } from "../actuality/ports.js";
@@ -122,6 +122,7 @@ export class UrakataRegistry implements IUrakataRegistry {
 			startedBy: inCall()?.principal,
 			holds: [...spec.needs],
 			targetCollection,
+			accessLevel: URAKATA_LEVEL,
 		};
 		const restsOn = inCall()?.restsOn;
 		this.entries.set(spec.id, this.startTicker(spec, urakata, restsOn));

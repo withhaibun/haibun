@@ -11,7 +11,7 @@
 import * as z from "zod";
 import { AS_LIKE, LITEPUB_EMOJI_REACT, NAMESPACE } from "./vocabularies.js";
 import { declareDomain } from "./declared-at.js";
-import { ACCESS_BROADEST_FIRST, AccessLevelSchema } from "./access-levels.js";
+import { ACCESS_BROADEST_FIRST } from "./access-levels.js";
 import { PersistedVertexSchema, RESOURCE_LABEL } from "./resource-identity.js";
 import { EMOJI_REACT_LABEL, LIKE_LABEL } from "./record-labels.js";
 import { LinkRelations } from "./link-relations.js";
@@ -25,7 +25,6 @@ export const ReactionSchema = PersistedVertexSchema.extend({
 	id: z.string().describe("The reaction's id: the activity's, which its Undo names, or the one its object, its actor and its content derive"),
 	sameAs: z.string().optional().describe("The id of the activity another server sent, which names the reaction"),
 	generatedAtTime: z.string(),
-	accessLevel: AccessLevelSchema,
 });
 /** One emoji, as Unicode recommends it for general interchange: a single pictograph, or a sequence such as a family, a flag or a keycap. */
 export const EMOJI = /^\p{RGI_Emoji}$/v;
