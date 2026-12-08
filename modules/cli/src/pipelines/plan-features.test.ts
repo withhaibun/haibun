@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { RECORDED_STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { CAUSE, type TEvidence, type TFeatureTrace } from "@haibun/core/lib/actuality/domains/feature-trace.js";
-import { CHECK_YES, ICON_STEP_RUNNING } from "@haibun/core/lib/domains/protocol.js";
+import { ICON_FEATURE, ICON_STEP_RUNNING } from "@haibun/core/lib/domains/protocol.js";
 import { causesOf, outcomeOf, planOf, plannedLine } from "./plan-features.js";
 
 const AGE = 1000;
@@ -98,8 +98,8 @@ describe("the plan of a config against its last actuality", () => {
 		const e = evidence(withPresent({ fingerprints: { mailbox: "m1", clock: "c2" } }));
 		const causes = causesOf(LISTED, planOf(e), e);
 		expect(LISTED.map((path) => plannedLine(path, causes))).toEqual([
-			`  ${CHECK_YES} index is current: it holds as it was, so it doesn't run`,
-			`  ${CHECK_YES} search is current: it holds as it was, so it doesn't run`,
+			`  ${ICON_FEATURE} index is current: it holds as it was, so it doesn't run`,
+			`  ${ICON_FEATURE} search is current: it holds as it was, so it doesn't run`,
 			`  ${ICON_STEP_RUNNING} lone is stale: ${CAUSE.input} clock`,
 		]);
 		expect(() => plannedLine("other", causes)).toThrow(/doesn't state other/);

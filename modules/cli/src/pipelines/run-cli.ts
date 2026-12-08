@@ -9,7 +9,7 @@ import { newActualityId } from "@haibun/core/lib/rpc-wire.js";
 import { HAIBUN_RECORD_NAMESPACE } from "@haibun/core/lib/domains/resources.js";
 import type { TSpecl, TFeaturesBackgrounds } from "@haibun/core/lib/actuality.js";
 import type { TBase, TProtoOptions, TWorld } from "@haibun/core/lib/world.js";
-import { BASE_PREFIX, CHECK_NO, CHECK_YES, INHERITED_OPTIONS, NDJSON, PORT_OFFSET, STAY, Timer, TExecutorResult } from "@haibun/core/lib/domains/protocol.js";
+import { BASE_PREFIX, CHECK_NO, CHECK_YES, ICON_FEATURE, INHERITED_OPTIONS, NDJSON, PORT_OFFSET, STAY, Timer, TExecutorResult } from "@haibun/core/lib/domains/protocol.js";
 import { causesOf, planOf, plannedLine } from "./plan-features.js";
 import type { TCause } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { staysAfterActuality } from "@haibun/core/lib/actuality/derivations/actuality-end.js";
@@ -375,7 +375,7 @@ function dryRun(
 	if (policyConfig) parts.push(`place="${policyConfig.place}" policy=${policyConfig.dirFilters.map((f) => `${f.dir}:${f.access}`).join(",")}`);
 	if (featureFilter?.length) parts.push(`filter=${featureFilter.join(",")}`);
 	console.info(`\nDry-run: ${parts.length ? parts.join(" ") : "all features"}\n`);
-	for (const f of featuresBackgrounds.features) console.info(causes === undefined ? `  ✅ ${f.path}` : plannedLine(f.path, causes));
+	for (const f of featuresBackgrounds.features) console.info(causes === undefined ? `  ${ICON_FEATURE} ${f.path}` : plannedLine(f.path, causes));
 	console.info(`\n${featuresBackgrounds.features.length} features\n`);
 	return 0;
 }

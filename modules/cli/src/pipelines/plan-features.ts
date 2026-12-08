@@ -3,7 +3,7 @@
  * where each thing that actuality read holds as it read it. A run given --once reads the plan, and InstanceStepper reads the outcome to refuse a
  * second run over unchanged features.
  */
-import { CHECK_YES, ICON_STEP_RUNNING, RECORDED_STATUS } from "@haibun/core/lib/domains/protocol.js";
+import { ICON_FEATURE, ICON_STEP_RUNNING, RECORDED_STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { featuresToRun } from "@haibun/core/lib/actuality/derivations/feature-currency.js";
 import { CAUSE, causeSaid, type TCause, type TEvidence, type TFeatureTrace, type TRerun } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import type { TGroupEnded } from "../adapters/actualities.js";
@@ -41,7 +41,7 @@ export function causesOf(collected: readonly string[], planned: readonly TRerun[
 export function plannedLine(path: string, causes: Readonly<Record<string, TCause>>): string {
 	const cause = causes[path];
 	if (cause === undefined) throw new Error(`the plan doesn't state ${path}, which the collector listed`);
-	return `  ${cause.kind === CAUSE.unchanged ? CHECK_YES : ICON_STEP_RUNNING} ${path} is ${causeSaid(cause)}`;
+	return `  ${cause.kind === CAUSE.unchanged ? ICON_FEATURE : ICON_STEP_RUNNING} ${path} is ${causeSaid(cause)}`;
 }
 
 /** The outcome the evidence recorded where each thing its actuality read holds as it read it, or undefined where one changed. A feature that
