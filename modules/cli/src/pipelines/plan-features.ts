@@ -3,7 +3,7 @@
  * where each thing that actuality read holds as it read it. A run given --once reads the plan, and InstanceStepper reads the outcome to refuse a
  * second run over unchanged features.
  */
-import { RECORDED_STATUS } from "@haibun/core/lib/domains/protocol.js";
+import { CHECK_YES, ICON_STEP_RUNNING, RECORDED_STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { featuresToRun } from "@haibun/core/lib/actuality/derivations/feature-currency.js";
 import { CAUSE, type TCause, type TEvidence, type TFeatureTrace, type TRerun } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import type { TGroupEnded } from "../adapters/actualities.js";
@@ -32,6 +32,15 @@ export function causesOf(collected: readonly string[], planned: readonly TRerun[
 			return [path, rerun === undefined ? { kind: CAUSE.unchanged, age: evidence.age } : rerun.cause];
 		}),
 	);
+}
+
+/** Returns the line a rehearsal lists for the feature at `path`: that it holds as it was and doesn't run, or that it runs, with the kind of
+ *  its cause and the address of what changed. Throws where `causes` doesn't state the feature, since the plan covers every collected feature. */
+export function plannedLine(path: string, causes: Readonly<Record<string, TCause>>): string {
+	const cause = causes[path];
+	if (cause === undefined) throw new Error(`the plan doesn't state ${path}, which the collector listed`);
+	if (cause.kind === CAUSE.unchanged) return `  ${CHECK_YES} ${path} holds as it was, so it doesn't run`;
+	return `  ${ICON_STEP_RUNNING} ${path} runs: ${cause.kind}${"of" in cause ? ` ${cause.of}` : ""}`;
 }
 
 /** The outcome the evidence recorded where each thing its actuality read holds as it read it, or undefined where one changed. A feature that

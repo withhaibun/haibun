@@ -10,7 +10,8 @@ import { HAIBUN_RECORD_NAMESPACE } from "@haibun/core/lib/domains/resources.js";
 import type { TSpecl, TFeaturesBackgrounds } from "@haibun/core/lib/actuality.js";
 import type { TBase, TProtoOptions, TWorld } from "@haibun/core/lib/world.js";
 import { BASE_PREFIX, CHECK_NO, CHECK_YES, INHERITED_OPTIONS, NDJSON, PORT_OFFSET, STAY, Timer, TExecutorResult } from "@haibun/core/lib/domains/protocol.js";
-import { causesOf, planOf } from "./plan-features.js";
+import { causesOf, planOf, plannedLine } from "./plan-features.js";
+import type { TCause } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { staysAfterActuality } from "@haibun/core/lib/actuality/derivations/actuality-end.js";
 import { actualityEnded, actualityMachine } from "@haibun/core/lib/actuality/machines/actuality.js";
 import type { AStepper, IHasOptions } from "@haibun/core/lib/astepper.js";
@@ -44,6 +45,7 @@ import { runSuite, suiteOf, type TSuiteRead } from "./suite.js";
 import {
 	commandOf,
 	heldStatus,
+	plannedAgainst,
 	launchReadOf,
 	onceOf,
 	OPTION_CONFIG,
@@ -167,14 +169,14 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		);
 		// The record file, the conditions key and the present digest of each dependency of a run of features, which the actuality's record
 		// states: the launcher's where it handed them over, since reading them takes git. It is undefined for a run of statements, a
-		// rehearsal, or a run whose dependencies can't be read.
-		verification =
-			handoff !== undefined ? ports.actualities.handedOver(handoff) : verificationInput === undefined ? undefined : await ports.actualities.verificationOf(verificationInput);
+		// rehearsal, which plans against what it reads or was handed and records nothing, or a run whose dependencies can't be read.
+		const handed = handoff === undefined ? undefined : ports.actualities.handedOver(handoff);
+		verification = parsed.dryRun ? undefined : (handed ?? (verificationInput === undefined ? undefined : await ports.actualities.verificationOf(verificationInput)));
 		if (verification) world.runtime.digest = verification.digest;
 		// The plan of a run given --once: each feature whose source and whose reads hold as they were runs again only where a feature that
 		// runs again needs it, so a group whose features all hold exits as passed without running. A feature that failed runs again, so a
 		// person can retry a failure whose cause is outside the sources without changing anything.
-		const once = onceOf(parsed, start, verification, ports);
+		const once = onceOf(parsed, start, await plannedAgainst(start, verification ?? (parsed.dryRun ? handed : undefined), ports), ports);
 		const { evidence, regardless } = once;
 		if (regardless) console.info(`${OPTION_ONCE}: ${regardless}, so it runs`);
 		const held = heldStatus(once, bases, ports);
@@ -191,7 +193,7 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		world.runtime.featureCauses = causes;
 		const left = planned === undefined ? [] : collected.filter((at) => !planned.includes(at));
 
-		if (parsed.dryRun) return dryRun(featuresBackgrounds, policyConfig, featureFilter);
+		if (parsed.dryRun) return dryRun(featuresBackgrounds, evidence === undefined ? undefined : causes, policyConfig, featureFilter);
 
 		const { moduleOptions } = world;
 		const inherited = unreadInherited(world.options[INHERITED_OPTIONS], specl.moduleOptions, env, moduleOptions);
@@ -343,23 +345,32 @@ async function launched(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: TCliPor
 	const {
 		held,
 		verification,
+		planning,
 		start: { verificationInput },
 	} = read;
 	if (held !== undefined) return { status: held };
+	// A rehearsal's process plans against the verification it is handed, and its launcher records nothing after it ends.
+	if (r.parsed.dryRun)
+		return planning === undefined
+			? { env: shell }
+			: { env: { ...shell, [VERIFICATION_HANDOFF]: ports.actualities.handOver(planning, itemAt(ports.permission.scratch(shell), 0)) } };
 	if (verification === undefined || verificationInput === undefined) return { env: shell };
 	const handoff = ports.actualities.handOver(verification, itemAt(ports.permission.scratch(shell), 0));
 	return { env: { ...shell, [VERIFICATION_HANDOFF]: handoff }, verification, verificationInput };
 }
 
-/** Lists the features a run would run, and returns the exit status 0. */
-function dryRun(featuresBackgrounds: TFeaturesBackgrounds, policyConfig?: TRunPolicyConfig, featureFilter?: string[]): number {
+/** Lists the features a run collected, each with whether it runs and why where `causes` states the plan of a run given --once, and returns the exit status 0. */
+function dryRun(
+	featuresBackgrounds: TFeaturesBackgrounds,
+	causes: Readonly<Record<string, TCause>> | undefined,
+	policyConfig?: TRunPolicyConfig,
+	featureFilter?: string[],
+): number {
 	const parts: string[] = [];
 	if (policyConfig) parts.push(`place="${policyConfig.place}" policy=${policyConfig.dirFilters.map((f) => `${f.dir}:${f.access}`).join(",")}`);
 	if (featureFilter?.length) parts.push(`filter=${featureFilter.join(",")}`);
 	console.info(`\nDry-run: ${parts.length ? parts.join(" ") : "all features"}\n`);
-	for (const f of featuresBackgrounds.features) {
-		console.info(`  ✅ ${f.path}`);
-	}
+	for (const f of featuresBackgrounds.features) console.info(causes === undefined ? `  ✅ ${f.path}` : plannedLine(f.path, causes));
 	console.info(`\n${featuresBackgrounds.features.length} features\n`);
 	return 0;
 }

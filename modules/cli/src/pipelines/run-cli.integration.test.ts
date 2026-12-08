@@ -96,15 +96,14 @@ describe("processEnv", () => {
 		expect(command.runsOnce({ once: false }, processBaseEnvToOptionsAndErrors({ HAIBUN_ONCE: "false" }, NO_CONFIG).options), "the environment set to false").toBe(false);
 		expect(() => processBaseEnvToOptionsAndErrors({ HAIBUN_ONCE: "yes" }, NO_CONFIG), "a value other than true or false").toThrow();
 	});
-	it("doesn't let a recorded pass skip a run that stays to serve, a rehearsal, statements or a run whose dependencies can't be read", () => {
+	it("doesn't let a recorded pass skip a run that stays to serve, statements or a run whose dependencies can't be read", () => {
 		const options = (env: Record<string, string>) => processBaseEnvToOptionsAndErrors(env, NO_CONFIG).options;
-		const features = { dryRun: false, statements: [] };
+		const features = { statements: [] };
 		expect(command.runsRegardless(features, options({}), true), "a run of features against its dependencies").toBeUndefined();
 		expect(command.runsRegardless(features, options({ [`HAIBUN_${STAY}`]: STAY_FAILURE }), true), "a run that stays only after a failure").toBeUndefined();
 		expect(command.runsRegardless(features, options({ [`HAIBUN_${STAY}`]: STAY_ALWAYS }), true), "a launched instance or a service").toMatch(/stays after its features end/);
 		expect(command.runsRegardless(features, options({}), false)).toMatch(/untracked directory/);
-		expect(command.runsRegardless({ dryRun: true, statements: [] }, options({}), false)).toMatch(/rehearsal/);
-		expect(command.runsRegardless({ dryRun: false, statements: ["a line"] }, options({}), false)).toMatch(/statements/);
+		expect(command.runsRegardless({ statements: ["a line"] }, options({}), false)).toMatch(/statements/);
 	});
 	it("assigns int", () => {
 		const { options } = processBaseEnvToOptionsAndErrors({ [`HAIBUN_${STEP_DELAY}`]: "1" }, NO_CONFIG);
@@ -448,6 +447,13 @@ describe("the dependencies a launcher reads for the process it starts", () => {
 	it("removes the record of its process where a dependency changed while that process ran", async () => {
 		const { forgot } = await launch([], STALE, ["d1", "d2"]);
 		expect(forgot).toHaveLength(1);
+	});
+
+	it("hands a rehearsal given --once the verification it plans against, and keeps every record after it ends", async () => {
+		const { status, started, forgot } = await launch([OPTION_DRY_RUN, "--once"], STALE, ["d1", "d2"]);
+		expect(status).toBe(0);
+		expect(started.map((env) => env[lib.VERIFICATION_HANDOFF])).toEqual(["/scratch/handed.json"]);
+		expect(forgot, "a rehearsal records nothing, though a dependency changed").toEqual([]);
 	});
 
 	it("takes the handoff out of the shell environment its process's own children inherit", async () => {

@@ -95,7 +95,7 @@ export function resolveRunPolicy(
 
 /** What a run reads before its features run, from its directory `runDir`: its bases and filter, its environment (the shell's, with the
  *  config's .env and env where the shell leaves a variable unstated), its options, its run policy, and the input of its verification,
- *  which a run of statements and a rehearsal leave undefined, as `runsRegardless` states. The launcher and the process it starts read it
+ *  which a run of statements and a rehearsal leave undefined, as `runsRegardless` states, and the input a rehearsal given --once plans against. The launcher and the process it starts read it
  *  alike. Throws where an option or its run policy doesn't read. */
 export async function runStartOf(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: Pick<TCliPorts, "fs" | "steppers">) {
 	const { parsed, specl, configBases, direct, first, runDir } = r;
@@ -115,8 +115,8 @@ export async function runStartOf(r: TRunCommand, shell: NodeJS.ProcessEnv, ports
 	const policyConfig = resolveRunPolicy(parsed.policyConfig, stated, specl, ports.fs, runDir);
 	const featureFilter = filter ? filter.split(",") : undefined;
 	const declared = declaredDirectories(await ports.steppers([...specl.steppers, ...parsed.withSteppers]));
-	const verificationInput =
-		parsed.statements.length === 0 && !parsed.dryRun
+	const input =
+		parsed.statements.length === 0
 			? {
 					configPath: configFileFrom(configBases, ports.fs),
 					specl,
@@ -131,7 +131,10 @@ export async function runStartOf(r: TRunCommand, shell: NodeJS.ProcessEnv, ports
 					externalDirectories: externalDirectoriesOf(stated.moduleOptions, declared),
 				}
 			: undefined;
-	return { bases, featureFilter, env, dotenvRedactions: redactions, stated, policyConfig, verificationInput };
+	// A run of features reads its record to record what it runs. A rehearsal given --once reads it only to list its plan, and writes nothing.
+	const verificationInput = parsed.dryRun ? undefined : input;
+	const rehearsalInput = parsed.dryRun && runsOnce(parsed, stated.options) ? input : undefined;
+	return { bases, featureFilter, env, dotenvRedactions: redactions, stated, policyConfig, verificationInput, rehearsalInput };
 }
 export type TRunStart = Awaited<ReturnType<typeof runStartOf>>;
 export type TVerificationInput = NonNullable<TRunStart["verificationInput"]>;
@@ -145,6 +148,11 @@ export function onceOf(parsed: TParsed, start: TRunStart, verification: TVerifie
 	return { evidence: planning === undefined ? undefined : ports.actualities.evidenceAgainst(planning), regardless, planning };
 }
 
+/** Returns the verification a run given --once plans against: its own, or else its rehearsal's, which a process reads and doesn't record. */
+export async function plannedAgainst(start: TRunStart, verification: TVerified, ports: Pick<TCommandPorts, "actualities">): Promise<TVerified> {
+	return verification ?? (start.rehearsalInput === undefined ? undefined : await ports.actualities.verificationOf(start.rehearsalInput));
+}
+
 /** Returns the exit status of a run given --once whose features each hold as they were when they last ran, which it reports in place of
  *  running them, or undefined where a feature runs again. */
 export function heldStatus({ evidence, planning }: ReturnType<typeof onceOf>, bases: TBase, ports: TCommandPorts): number | undefined {
@@ -152,11 +160,12 @@ export function heldStatus({ evidence, planning }: ReturnType<typeof onceOf>, ba
 }
 
 /** Returns what a run of `r` reads before its process starts, as its launcher reads it with the environment `shell`: its start, its
- *  verification, and, where --once finds each of its features current, the exit status of its report. Throws where an option or its run policy doesn't read. */
+ *  verification, the verification it plans against, which is a rehearsal's where it rehearses, and, where --once finds each of its features current, the exit status of its report. Throws where an option or its run policy doesn't read. */
 export async function launchReadOf(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: TCommandPorts) {
 	const start = await runStartOf(r, shell, ports);
 	const verification = start.verificationInput === undefined ? undefined : await ports.actualities.verificationOf(start.verificationInput);
-	return { start, verification, held: heldStatus(onceOf(r.parsed, start, verification, ports), start.bases, ports) };
+	const planning = await plannedAgainst(start, verification, ports);
+	return { start, verification, planning, held: heldStatus(onceOf(r.parsed, start, planning, ports), start.bases, ports) };
 }
 
 /** Reports the recorded pass with each feature's last result and returns the exit status 0, for a group whose dependencies haven't
@@ -181,10 +190,10 @@ const inRunDir = (base: string, runDir: string, fs: TConfigFiles): string =>
 const DIRECT_BASES = ["."];
 
 /** Returns why a run given --once runs without reading the record of its group's last run, or undefined where a recorded pass
- *  skips it. A rehearsal, a run of statements and a run of features whose dependencies can't be read don't record a pass. A run
+ *  skips it. A run of statements and a run of features whose dependencies can't be read don't record a pass. A rehearsal reads
+ *  the record and lists the plan it reads, and doesn't write one. A run
  *  that stays after its features end, such as a launched instance or a service, serves what they start, which a pass doesn't. */
-export function runsRegardless(parsed: { dryRun: boolean; statements: readonly string[] }, options: TBaseOptions, verified: boolean): string | undefined {
-	if (parsed.dryRun) return "a rehearsal doesn't record a pass against its dependencies";
+export function runsRegardless(parsed: { statements: readonly string[] }, options: TBaseOptions, verified: boolean): string | undefined {
 	if (parsed.statements.length > 0) return "a run of statements doesn't record a pass against its dependencies";
 	if (options[STAY] === STAY_ALWAYS) return "a run that stays after its features end serves what they start, which a recorded pass doesn't";
 	return verified ? undefined : "a run of features that depends on an untracked directory doesn't record a pass against its dependencies";
