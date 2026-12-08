@@ -1,9 +1,9 @@
 import { answeringTheHandshake, HANDSHAKE_PATH, hostHandshake, rpcAnswer } from "../../test/rpc-answer.js";
 import { VERDICT } from "../../domains/protocol.js";
-import { newActualityId, notFromActuality, provesNothing, rpcRefusalSaid, unprovenRefusal } from "../domains/rpc-wire.js";
+import { WITH_THE_SITES_SIGN_IN, newActualityId, notFromActuality, provesNothing, rpcRefusalSaid, unprovenRefusal } from "../domains/rpc-wire.js";
 import { describe, it, expect, onTestFinished, vi } from "vitest";
 import { remoteSteps } from "../root.js";
-import { CALL_TIMEOUT_MS, postRpc } from "./rpc-call.js";
+import { CALL_TIMEOUT_MS, getFromSite, postRpc } from "./rpc-call.js";
 import * as z from "zod";
 import { HOST_CALL_TIMING, RpcCallFailed, RpcClient } from "./rpc-client.js";
 import type { TOutgoingRequest, TRequestSigner } from "../../domains/authority-types.js";
@@ -327,5 +327,21 @@ describe("postRpc", () => {
 		}
 		expect(sent).toHaveLength(1);
 		expect(itemAt(sent, 0)).toBeInstanceOf(AbortSignal);
+	});
+});
+
+describe("getFromSite", () => {
+	it("sends the headers and the site's sign-in, and aborts after CALL_TIMEOUT_MS", async () => {
+		const sent: Array<RequestInit | undefined> = [];
+		vi.stubGlobal("fetch", (_input: unknown, init?: RequestInit) => (sent.push(init), Promise.resolve(rpcAnswer({}, 200))));
+		try {
+			await getFromSite("http://host/artifact", { accept: "image/png" });
+		} finally {
+			vi.unstubAllGlobals();
+		}
+		const [init] = sent;
+		expect(init?.headers).toEqual({ accept: "image/png" });
+		expect(init?.credentials).toBe(WITH_THE_SITES_SIGN_IN);
+		expect(init?.signal).toBeInstanceOf(AbortSignal);
 	});
 });

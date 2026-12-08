@@ -28,16 +28,13 @@
 		"uses fetch": 1
 	},
 	"modules/core/src/lib/transport/adapters/rpc-call.ts": {
-		"uses fetch": 2
+		"uses fetch": 3
 	},
 	"modules/core/src/lib/workers/adapters/piscina-pool.ts": {
 		"uses node:worker_threads": 1
 	},
 	"modules/core/src/steps/adapters/speech.ts": {
 		"uses node:child_process": 1
-	},
-	"modules/shu/src/page/adapters/artifact-read.ts": {
-		"uses fetch": 1
 	},
 	"modules/shu/src/page/adapters/live-conduit.ts": {
 		"uses fetch": 1
@@ -46,9 +43,6 @@
 		"uses fetch": 1
 	},
 	"modules/shu/src/page/derivations/windowed-source.ts": {
-		"uses fetch": 1
-	},
-	"modules/shu/src/page/graph/adapters/context-document.ts": {
 		"uses fetch": 1
 	},
 	"modules/utils/src/adapters/npm-link.ts": {

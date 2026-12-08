@@ -75,6 +75,11 @@ export async function postRpc(
 	return await fetch(call.url, { ...call.init, signal: stream === undefined ? AbortSignal.timeout(CALL_TIMEOUT_MS) : stream.signal });
 }
 
+/** Reads `url` from the site that served the page, with `headers` and the site's sign-in, and aborts after `CALL_TIMEOUT_MS`. A page reads each address that isn't a call
+ *  here, so a read states its time limit and the page's one egress carries it. */
+export const getFromSite = (url: string, headers: Record<string, string>): Promise<Response> =>
+	fetch(url, { headers, credentials: WITH_THE_SITES_SIGN_IN, signal: AbortSignal.timeout(CALL_TIMEOUT_MS) });
+
 /** How long `actualityAt` waits for a host's handshake before it aborts. */
 export const HANDSHAKE_TIMEOUT_MS = 5_000;
 
