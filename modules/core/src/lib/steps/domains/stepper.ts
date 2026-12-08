@@ -17,6 +17,7 @@ import type {
 	TExecutorResult,
 	THaibunEvent,
 	TProvenanceIdentifier,
+	VERDICT,
 } from "../../domains/protocol.js";
 import type { TDomainAugmentation, TDomainDefinition } from "../../domains/resources.js";
 import type { TConcernTargetDeclaration } from "../../domains/domain-definition.js";
@@ -565,8 +566,8 @@ export type TAfterStep = { featureStep: TFeatureStep; actionResult: TActionResul
 /** A failed feature, and the step that failed where one did: a feature also fails on an error outside its steps. */
 export type TFailureArgs = { featureResult: TFeatureResult; failedStep?: TStepResult };
 /** The outcome an afterStep cycle returns for a step. `rerunStep` runs the step again, `nextStep` continues past its failure,
- *  and `failed` fails the step with the reason it holds. */
-export type TAfterStepResult = { rerunStep?: boolean; nextStep?: boolean; failed?: string };
+ *  and `failed` fails the step with the reason it holds, as refuted or, where `verdict` states it, as unknown. */
+export type TAfterStepResult = { rerunStep?: boolean; nextStep?: boolean; failed?: string; verdict?: typeof VERDICT.unknown };
 
 export type StepperMethodArgs = {
 	[K in keyof IStepperCycles]: Parameters<NonNullable<IStepperCycles[K]>>[0];

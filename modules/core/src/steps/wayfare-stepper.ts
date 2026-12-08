@@ -23,6 +23,8 @@ import {
 	ruleStatedAt,
 	type TStatedRule,
 	type TWaypointRule,
+	type TResolvedFeature,
+	type TAfterStepResult,
 	declareSteps,
 } from "../lib/steps/domains/stepper.js";
 import { runSteppers, type TWorld } from "../lib/actuality/domains/world.js";
@@ -37,6 +39,7 @@ import { DOMAIN_STATEMENT, DOMAIN_STATEMENT_LINES, DOMAIN_STEPPER_NAME, DOMAIN_T
 import { Resolver, featureStepOfStatement, heldToDomains } from "../lib/actuality/pipelines/resolver.js";
 import { proveStatements, stepperContext } from "../lib/actuality/pipelines/step-dispatch.js";
 import { proveWaypoint } from "../lib/actuality/pipelines/prove-waypoint.js";
+import { gateOf, gatedRules } from "../lib/actuality/pipelines/waypoint-gate.js";
 import type { TFeatureEntry, TLintFinding, TWaypointEntry } from "../lib/domains/goal-resolution.js";
 import { phraseParts } from "../lib/steps/domains/phrase.js";
 import {
@@ -145,6 +148,8 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 	// X-DECISION: a feature's store opens without the records an earlier feature wrote where the store is held in memory, so the stepper
 	// holds the record of each feature's waypoints from the features' load and writes each one the store doesn't hold as each feature
 	// starts; the affordances read them from the store.
+	/** The feature that starts, and whether its waypoints' gate has been read: the gate reads after the feature's first line, which is its heading. */
+	private gate: { resolved: TResolvedFeature; read: boolean } | undefined;
 	/** The record of the waypoints each feature of this actuality reaches, read as the features load. */
 	private featureWaypoints: readonly TNode[] = [];
 
@@ -162,6 +167,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 		// holds. A store opens as its feature starts, so this cycle runs last.
 		startFeature: async ({ resolvedFeature }) => {
 			this.feature = resolvedFeature.path;
+			this.gate = { resolved: resolvedFeature, read: false };
 			await writeUnheldFeatureWaypoints(this.getWorld().shared.getStore(), this.featureWaypoints);
 			if (this.savedStated) return;
 			this.savedStated = true;
@@ -176,6 +182,8 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 			if (featureStep.isSubStep !== true || (featureStep.programmatic === true && featureStep.action.step.reading === READING.ensure)) await this.registerApplied(featureStep);
 			if (featureStep.isSubStep === true) return undefined;
 			const world = this.getWorld();
+			const gated = await this.gateAfter(featureStep);
+			if (gated !== undefined) return gated;
 			const proofs = this.inScope().flatMap((rule) => (rule.after === stepperName ? parsedRule(this.steps.afterEvery, rule).proof : []));
 			const statements = heldToDomains(this.steppers, proofs).filter((step) => step.action.actionName !== actionName);
 			if (statements.length === 0) return undefined;
@@ -184,6 +192,21 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 		},
 	};
 	cyclesWhen = { startFeature: CycleWhen.LAST };
+
+	// X-DECISION: the gate reads after the feature's first line, its heading, which changes nothing, since a proof read beneath a step needs the step's
+	// record, which exists once the step has begun. A feature's lines run after the gate.
+	/** Reads the gate of the feature that started, once, after its first line, and returns the instruction that fails the line where a waypoint
+	 *  the feature uses isn't proved, or undefined. */
+	private gateAfter(featureStep: TFeatureStep): Promise<TAfterStepResult | undefined> {
+		const gate = this.gate;
+		if (gate === undefined || gate.read || featureStep.programmatic === true) return Promise.resolve(undefined);
+		gate.read = true;
+		const world = this.getWorld();
+		const beneath = (seqPath: readonly number[]) => featureStep.seqPath.every((part, at) => seqPath[at] === part);
+		return gateOf(stepperContext(world, this.steppers), featureStep, gatedRules(gate.resolved.featureSteps), gate.resolved.path, () =>
+			world.runtime.stepResults.some(({ unresponsive, seqPath }) => unresponsive === true && beneath(seqPath)),
+		);
+	}
 
 	/** The resolver calls this before each feature resolves, so the feature's lines unify with its own rules and the rules of
 	 *  every feature. */

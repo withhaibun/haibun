@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { foldStep, stepResultOf } from "./step-results.js";
-import { actionNotOK } from "../../domains/util.js";
-import { ownFailure, type TFeatureSteps, type TStepResult } from "../../domains/protocol.js";
+import { afterStepOutcome, foldStep, stepResultOf } from "./step-results.js";
+import { actionNotOK, actionOK } from "../../domains/util.js";
+import { ownFailure, VERDICT, type TFeatureSteps, type TStepResult } from "../../domains/protocol.js";
 import type { TFeatureStep, TStepAction } from "../../steps/domains/stepper.js";
 
 const action = { stepperName: "Haibun", actionName: "onHost" } as TStepAction;
@@ -22,5 +22,15 @@ describe("a step's result", () => {
 		const nested = { ...actionNotOK("refused"), name: "chat", in: "ask", seqPath: [0, 3, 4, 6, 1], isSubStep: true } as TStepResult;
 		foldStep(steps, stepResultOf(nested, action, 0, 1, lineAt([0, 3, 4, 6])));
 		expect(steps.failed?.seqPath).toEqual([0, 3, 4, 6]);
+	});
+});
+
+describe("a step's result after the afterStep cycles", () => {
+	it("carries the verdict of the cycle that fails a passing step", () => {
+		const outcome = afterStepOutcome(actionOK(), [undefined, { failed: "the waypoint is unknown", verdict: VERDICT.unknown }]);
+		expect(outcome).toMatchObject({ ok: false, errorMessage: "the waypoint is unknown", verdict: VERDICT.unknown });
+	});
+	it("states no verdict where the cycle that fails a passing step states none", () => {
+		expect(afterStepOutcome(actionOK(), [{ failed: "refuted" }])).not.toHaveProperty("verdict");
 	});
 });

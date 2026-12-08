@@ -32,9 +32,11 @@ export function foldStep(steps: TFeatureSteps, result: TStepResult): void {
 /** Returns a step's result after the afterStep cycles. A cycle that fails a passing step states a reason, and the step
  *  fails with that reason. A step that failed keeps its own reason. A cycle that returns `nextStep` passes the step. */
 export function afterStepOutcome(result: TActionResult, instructions: Array<TAfterStepResult | undefined>): TActionResult {
-	const failure = instructions.find((i) => i?.failed)?.failed;
+	const failing = instructions.find((i) => i?.failed);
+	const failure = failing?.failed;
 	const { products, controlSignal, artifact } = result;
-	if (failure) return result.ok ? { products, controlSignal, artifact, ok: false, errorMessage: failure } : result;
+	if (failure)
+		return result.ok ? { products, controlSignal, artifact, ok: false, errorMessage: failure, ...(failing?.verdict === undefined ? {} : { verdict: failing.verdict }) } : result;
 	if (instructions.some((i) => i?.nextStep)) return { products, controlSignal, artifact, ok: true };
 	return result;
 }
