@@ -265,5 +265,6 @@ export function processArgs(args: string[]) {
 			params.push(cur);
 		}
 	}
-	return { params, configLoc, cwd, showHelp, showSteppers, envExample: printsEnv, withSteppers, policyConfig, dryRun, once, list, statements };
+	// `--list` of a config rehearses it given --once: it lists each feature with why it runs or that it holds as it was, and runs none.
+	return { params, configLoc, cwd, showHelp, showSteppers, envExample: printsEnv, withSteppers, policyConfig, dryRun: dryRun || list, once: once || list, list, statements };
 }

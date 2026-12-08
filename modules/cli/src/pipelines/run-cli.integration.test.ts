@@ -209,6 +209,10 @@ describe("processArgs", () => {
 		expect(dryRun).toBe(true);
 		expect(policyConfig).toBeDefined();
 	});
+	it("parses --list as a rehearsal given --once", () => {
+		expect(command.processArgs(s(OPTION_LIST))).toMatchObject({ list: true, dryRun: true, once: true });
+		expect(command.processArgs(s("foo"))).toMatchObject({ list: false, once: false });
+	});
 	it("returns dryRun false by default", () => {
 		const { dryRun } = command.processArgs(s("foo"));
 		expect(dryRun).toBe(false);
@@ -373,11 +377,17 @@ describe("a direct run of a config", () => {
 		expect(printed).not.toContain("b-two.feature");
 	});
 
-	it("refuses a path a config clears outside its directory, and the listing a suite prints", async () => {
+	it("refuses a path a config clears outside its directory", async () => {
 		const clearing = aConfig({ clears: ["../elsewhere"] });
 		expect((await ran([clearing, OPTION_DRY_RUN], 1, clearing)).printed).toContain("clears ../elsewhere, outside its directory");
-		const listed = aConfig({});
-		expect((await ran([listed, OPTION_LIST], 1, listed)).printed).toContain(`${OPTION_LIST} prints the configs a suite lists`);
+	});
+
+	it("lists a config's features with --list as a rehearsal given --once does, and runs none", async () => {
+		const dir = aConfig({ filter: ["b-"] });
+		const { printed } = await ran([dir, OPTION_LIST], 0, dir);
+		expect(printed).toContain("b-two.feature");
+		expect(printed).not.toContain("a-one.feature");
+		expect(printed, "a rehearsal lists its plan").toContain("Dry-run");
 	});
 
 	it("refuses a run that holds its permissions and starts outside its config's directory, since a run keeps its process's directory", async () => {

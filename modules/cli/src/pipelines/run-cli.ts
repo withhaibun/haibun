@@ -89,10 +89,6 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		}
 		if (suite !== undefined) return await supervisedSuite(String(parsed.params[0]), suite, args, started, shell, ports);
 	}
-	if (parsed.list) {
-		console.error(`\n${CHECK_NO} ${OPTION_LIST} prints the configs a suite lists. Name a suite, a JSON file that states "configs".`);
-		return 1;
-	}
 	const specl = await speclOf(configBases, ports);
 	if (typeof specl === "number") return specl;
 	const command: TRunCommand = { ...line, specl };
@@ -487,7 +483,10 @@ const RUN_OPTIONS_HELP: readonly THelpEntry[] = [
 		name: OPTION_ONCE,
 		does: "runs each feature whose source or whose reads changed since its last run, with the features it reads from, and skips a group whose features all hold",
 	},
-	{ name: OPTION_LIST, does: "prints the configs a suite lists as a JSON array, in place of running them" },
+	{
+		name: OPTION_LIST,
+		does: "prints the configs a suite lists as a JSON array, or lists the features of a config with why each runs or that it holds as it was, in place of running them",
+	},
 ];
 
 /** The words that name a config, a suite, and the features a run executes. */
