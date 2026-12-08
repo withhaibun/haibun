@@ -10,6 +10,7 @@ import {
 	DOMAIN_PERSISTED_TYPE,
 	PRINCIPAL_DOMAIN,
 	isPersisted,
+	levelsOf,
 	LinkRelations,
 	type TDomainDefinition,
 	type TDomainTopology,
@@ -17,7 +18,7 @@ import {
 	type THypermediaTopology,
 	type TRelRange,
 } from "./resources.js";
-import type { TLinkVocabulary } from "./typed-links.js";
+import type { TLinkedType, TLinkVocabulary } from "./typed-links.js";
 import type { TStepValue } from "./protocol.js";
 import type { TFieldComparison } from "./lists.js";
 import type { TFeatureStep } from "../steps/domains/stepper.js";
@@ -597,12 +598,31 @@ export function linkVocabularyFromDomains(domains: Record<string, TRegisteredDom
 		if ((entry as { abstract?: boolean }).abstract) continue;
 		ranges.set(entry.rel, entry.range);
 	}
-	const types = new Set<string>();
+	const types = new Map<string, TLinkedType>();
 	for (const domain of getPersistedDomains(domains)) {
-		types.add(domain.topology.persistedAs);
+		types.set(domain.topology.persistedAs, linkedTypeOf(domain.topology));
 		for (const key of domain.topology.edges === undefined ? [] : Object.keys(domain.topology.edges)) ranges.set(key, "iri");
 	}
-	return { relRange: (rel) => ranges.get(rel), isType: (name) => types.has(name) };
+	return { relRange: (rel) => ranges.get(rel), isType: (name) => types.has(name), typeOf: (name) => types.get(name) };
+}
+
+/** Returns a persisted type as the link grammar reads it: its levels, its id field, and the field or edge each term maps to, by the
+ *  term's rel or its IRI. A field the type's properties name maps first, then an edge by its key, its rel or its IRI. */
+function linkedTypeOf(topology: THypermediaTopology): TLinkedType {
+	const terms = new Map<string, string>();
+	const map = (term: string | undefined, field: string) => {
+		if (term !== undefined && !terms.has(term)) terms.set(term, field);
+	};
+	for (const [field, def] of Object.entries(topology.properties)) {
+		map(typeof def === "string" ? def : def.rel, field);
+		if (typeof def === "object" && def.iri !== undefined) map(def.iri, field);
+	}
+	for (const [key, edge] of Object.entries(topology.edges === undefined ? {} : topology.edges)) {
+		map(key, key);
+		map(edge.rel, key);
+		map(edge.iri, key);
+	}
+	return { levels: levelsOf(topology), id: topology.id, fieldOf: (term) => terms.get(term) };
 }
 
 /** Get all persisted domains (those whose topology marks them as persisted) as an array. */

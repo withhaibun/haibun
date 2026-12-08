@@ -23,10 +23,12 @@ export const RevisionSchema = PersistedVertexSchema.extend({
 });
 export type TRevision = z.infer<typeof RevisionSchema>;
 
-/** One record per statement a reading made: an edge it stated or an individual it wrote. A later reading of the same
- *  source reads these records back to undo the reading, and a lookup reads them to find the reading that stated an edge. */
+/** One record per statement a reading made: an edge it stated, an individual it wrote, or a reference it wrote in place of a record
+ *  the store didn't hold. A later reading of the same source reads these records back to undo the reading, and a lookup reads them to
+ *  find the reading that stated an edge. */
 export const StatedRecordSchema = z.discriminatedUnion("kind", [
 	z.object({ kind: z.literal("edge"), s: z.string(), sLabel: z.string(), rel: z.string(), o: z.string(), oLabel: z.string() }),
 	z.object({ kind: z.literal("individual"), label: z.string(), id: z.string() }),
+	z.object({ kind: z.literal("reference"), label: z.string(), id: z.string() }),
 ]);
 export type TStatedRecord = z.infer<typeof StatedRecordSchema>;

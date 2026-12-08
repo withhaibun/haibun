@@ -14,6 +14,7 @@ import type { TDeviceGraph, TDeviceQuads, TGraphSaturation } from "../ports.js";
 import { levelsOf, subjectKey } from "../derivations/quads.js";
 import {
 	NODE_KEY,
+	REFERENCE_MARK,
 	takenValues,
 	WRITE_VERB,
 	type TNode,
@@ -27,23 +28,35 @@ import {
 	type TWriteVerb,
 } from "@haibun/core/lib/records/domains/unit.js";
 import { removeEach, writeRouted } from "@haibun/core/lib/records/pipelines/write-many.js";
-import { partDeclarationOf, restatesHeld, UNDECLARED_ID_FIELD, unitParts } from "@haibun/core/lib/records/derivations/unit-parts.js";
+import { partDeclarationOf, restatesHeld, statesOnlyId, UNDECLARED_ID_FIELD, unitParts } from "@haibun/core/lib/records/derivations/unit-parts.js";
 import { RecordVersions } from "@haibun/core/lib/records/pipelines/record-versions.js";
 import { leveledParts, SERVED_LEVELS, writtenRecordOf, type TLeveledPart } from "@haibun/core/lib/records/derivations/write-levels.js";
 import type { TDeviceChange } from "../ports.js";
 
+/** Whether a quad marks its subject as a reference, which a read doesn't return. */
+const marksReference = (quad: Pick<TQuad, "predicate">): boolean => quad.predicate === REFERENCE_MARK;
+/** Returns the quads that state facts, without the mark of a reference. */
+const facts = (quads: readonly TQuad[]): TQuad[] => quads.filter((q) => !marksReference(q));
+
 /** Returns the change one part makes of the device's quads: each field in place of the quad of its predicate, a null removing it,
  *  and each edge in place of the record's edge to its target, or to any target where it is the record's one target. A page holds
- *  the `@id` a node states, as it holds the `@id` of a record a site served. Each quad is held at the part's level. */
-function changeOf({ label, id, fields, edges, iri }: TLeveledPart): TDeviceChange {
-	const stated = Object.entries(iri === undefined ? fields : { ...fields, [NODE_KEY.id]: iri });
+ *  the `@id` a node states, as it holds the `@id` of a record a site served. Each quad is held at the part's level. A part that states
+ *  its record's id alone, of a record the device doesn't hold, holds a reference's mark where the device doesn't hold one, and a
+ *  record's write removes the mark. */
+function changeOf({ label, id, fields, edges, iri }: TLeveledPart, held: readonly TQuad[]): TDeviceChange {
 	const level = fields.accessLevel;
+	const reference = statesOnlyId({ label, id, fields, edges }) && !facts(held).some((q) => q.objectType === undefined);
+	const marked = held.some(marksReference);
+	const mark = reference && !marked ? [leveledQuad({ subject: id, predicate: REFERENCE_MARK, object: true, namedGraph: label, accessLevel: level })] : [];
+	const stated = reference ? [] : Object.entries(iri === undefined ? fields : { ...fields, [NODE_KEY.id]: iri });
 	return {
 		removes: [
+			...(!reference && marked && stated.length > 0 ? [{ subject: id, namedGraph: label, predicate: REFERENCE_MARK }] : []),
 			...stated.map(([predicate]) => ({ subject: id, namedGraph: label, predicate })),
 			...edges.map(({ rel, id: to, replaces }) => ({ subject: id, namedGraph: label, predicate: rel, ...(replaces ? {} : { object: to }) })),
 		],
 		adds: [
+			...mark,
 			...stated.flatMap(([predicate, object]) => (object === null ? [] : [leveledQuad({ subject: id, predicate, object, namedGraph: label, accessLevel: level })])),
 			...edges.map(({ rel, label: objectType, id: object }) => leveledQuad({ subject: id, predicate: rel, object, namedGraph: label, objectType, accessLevel: level })),
 		],
@@ -69,11 +82,11 @@ export class DeviceGraph implements TDeviceGraph {
 	}
 
 	get(subject: string, predicate: string, namedGraph?: string): Promise<unknown | undefined> {
-		return this.quads.get(subject, predicate, namedGraph);
+		return predicate === REFERENCE_MARK ? Promise.resolve(undefined) : this.quads.get(subject, predicate, namedGraph);
 	}
 
-	query(pattern: TQuadPattern): Promise<TQuad[]> {
-		return this.quads.query(pattern);
+	async query(pattern: TQuadPattern): Promise<TQuad[]> {
+		return facts(await this.quads.query(pattern));
 	}
 
 	clear(namedGraph?: string): Promise<void> {
@@ -92,7 +105,12 @@ export class DeviceGraph implements TDeviceGraph {
 		return made;
 	}
 
-	private async removeNow({ label, id, edge }: TRemoval): Promise<void> {
+	private async removeNow({ label, id, edge, reference }: TRemoval): Promise<void> {
+		if (reference === true) {
+			const reached = (await this.quads.query({ object: id })).some((q) => q.objectType === label);
+			if (reached || (await this.holds({ label, id }))) return;
+			return await this.quads.change({ removes: [{ subject: id, namedGraph: label, predicate: REFERENCE_MARK }], adds: [] });
+		}
 		if (edge !== undefined) return await this.quads.change({ removes: [{ subject: id, namedGraph: label, predicate: edge.rel, object: edge.to.id }], adds: [] });
 		const owns = this.declarations().of(label)?.edges;
 		const owned = (await this.quads.query({ subject: id, namedGraph: label })).filter((q) => q.objectType !== undefined && owns?.[q.predicate]?.owns === true);
@@ -101,17 +119,17 @@ export class DeviceGraph implements TDeviceGraph {
 		for (const q of owned) await this.removeNow({ label: String(q.objectType), id: String(q.object) });
 	}
 
-	/** Returns whether the device holds a quad of the record `name` names. */
+	/** Returns whether the device holds a quad of the record `name` names other than the mark of a reference. */
 	private async holds({ label, id }: TRecordName): Promise<boolean> {
-		return (await this.quads.query({ subject: id, namedGraph: label })).length > 0;
+		return (await this.query({ subject: id, namedGraph: label })).length > 0;
 	}
 
 	async versionOf(name: TRecordName): Promise<TReadVersion> {
 		return this.versions.of(name, await this.holds(name));
 	}
 
-	all(): Promise<TQuad[]> {
-		return this.quads.all();
+	async all(): Promise<TQuad[]> {
+		return facts(await this.quads.all());
 	}
 
 	/** Holds the quads a site served, in turn with the device's writes, and gives each record they change its next version, so an
@@ -168,7 +186,7 @@ export class DeviceGraph implements TDeviceGraph {
 		const recordPart = unit.parts.find(({ label, id }) => label === unit.record.label && id === unit.record.id);
 		const sets = this.declarations().of(unit.record.label)?.unique;
 		// One read of the record serves the version check and the values of its unique sets.
-		const held = await this.quads.query({ subject: unit.record.id, namedGraph: unit.record.label });
+		const held = await this.query({ subject: unit.record.id, namedGraph: unit.record.label });
 		const taken = () =>
 			recordPart === undefined || sets === undefined
 				? undefined
@@ -181,10 +199,10 @@ export class DeviceGraph implements TDeviceGraph {
 		const read = await Promise.all(unit.parts.map(async (part) => ({ part, held: await this.quads.query({ subject: part.id, namedGraph: part.label }) })));
 		// A part is held at the level it states, else at the level of the record the device holds, and a part without either is refused: a
 		// page doesn't write within a call of actuality.
-		const leveled = leveledParts(read, SERVED_LEVELS, ({ held }) => held.at(0)?.accessLevel);
+		const leveled = leveledParts(read, SERVED_LEVELS, ({ held }) => facts(held).at(0)?.accessLevel);
 		// X-DECISION: a part that states what the device holds of its record writes nothing and leaves the record's version.
-		const written = leveled.filter(({ part, held }) => !restatesHeld(part, held, this.declarations().of(part.label)?.id ?? UNDECLARED_ID_FIELD));
-		const changes = written.map(({ part }) => changeOf(part));
+		const written = leveled.filter(({ part, held }) => !restatesHeld(part, facts(held), this.declarations().of(part.label)?.id ?? UNDECLARED_ID_FIELD));
+		const changes = written.map(({ part, held }) => changeOf(part, held));
 		await this.quads.change({ removes: changes.flatMap(({ removes }) => removes), adds: changes.flatMap(({ adds }) => adds) });
 		for (const { part } of written) this.versions.changed(part);
 		return writtenRecordOf(
@@ -195,7 +213,7 @@ export class DeviceGraph implements TDeviceGraph {
 
 	/** Reads a page of the records the device holds, without a search of their text. */
 	readRecords(query: TGraphQuery): Promise<TRecordsPage> {
-		return readQuadRecords(query, (pattern) => this.quads.query(pattern), this.declarations());
+		return readQuadRecords(query, (pattern) => this.query(pattern), this.declarations());
 	}
 
 	/** Reads a record the device holds, parsed once by its type's schema, which the device's declaration of the type registers. */
@@ -209,7 +227,7 @@ export class DeviceGraph implements TDeviceGraph {
 	}
 
 	async distinctPropertyValues(label: string, property: string): Promise<TDistinctValues> {
-		const quads = await this.quads.query({ predicate: property, namedGraph: label });
+		const quads = await this.query({ predicate: property, namedGraph: label });
 		return distinctOf(quads.map((q) => String(q.object)));
 	}
 
@@ -221,7 +239,7 @@ export class DeviceGraph implements TDeviceGraph {
 	 */
 	async getClusteredQuads(opts: { perTypeLimit: number; types?: string[]; accessLevel: AccessQueryLevel }): Promise<TClusteredQuads> {
 		const types = opts.types;
-		const named = types === undefined ? await this.quads.all() : (await Promise.all(types.map((namedGraph) => this.quads.query({ namedGraph })))).flat();
+		const named = types === undefined ? await this.all() : (await Promise.all(types.map((namedGraph) => this.query({ namedGraph })))).flat();
 		const levels = levelsOf(named);
 		// A read of every level reads at the widest, as every surface scopes it.
 		const seen = storeScopeFor(opts.accessLevel);

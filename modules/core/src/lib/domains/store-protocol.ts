@@ -93,7 +93,7 @@ const UnitWriteSchema: z.ZodType<TUnitWrite> = z.discriminatedUnion("verb", [
 ]);
 
 /** A removal as a transport carries it. */
-const RemovalSchema: z.ZodType<TRemoval> = RecordNameSchema.extend({ edge: z.object({ rel: z.string(), to: RecordNameSchema }).optional() });
+const RemovalSchema: z.ZodType<TRemoval> = RecordNameSchema.extend({ edge: z.object({ rel: z.string(), to: RecordNameSchema }).optional(), reference: z.literal(true).optional() });
 
 /** How each removal of a batch ended, as a transport carries it. */
 export const UnitsRemovedSchema: z.ZodType<TUnitRemoved[]> = z.array(z.union([z.object({ removed: RecordNameSchema }), z.object({ refused: z.string() })]));

@@ -74,9 +74,16 @@ export function referencedId(value: unknown): unknown {
 	return named === undefined ? value : named.id;
 }
 
+/** The field that marks a reference: a record a store holds by its type, its id and its level alone, in place of a record it
+ *  doesn't hold yet. A node that states its `@type`, its `@id` and its level alone writes one where the store doesn't hold the
+ *  record. A read of records leaves a reference out, and a write of the record replaces it in place, so each edge that reaches it
+ *  then reaches the record. An edge to a held target reaches a reference as it reaches a record. */
+export const REFERENCE_MARK = "_reference";
+
 /** What `remove` removes: the record a name names with what it owns, or its edge of a relation to the record `to` names, which
- *  keeps both records. */
-export type TRemoval = TRecordName & { readonly edge?: { readonly rel: string; readonly to: TRecordName } };
+ *  keeps both records. `reference` removes the record only where the store holds it as a reference that no edge reaches, so a record
+ *  a write replaced the reference with, and a reference another record still reaches, stay. */
+export type TRemoval = TRecordName & { readonly edge?: { readonly rel: string; readonly to: TRecordName }; readonly reference?: true };
 
 /** The writes a store makes through its verbs. A write without a verb doesn't type-check, so each write states whether it creates
  *  a record, updates the version it read, or merges fields into what the store holds. */

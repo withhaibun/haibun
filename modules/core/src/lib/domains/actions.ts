@@ -257,10 +257,14 @@ function followedLevel(levels: readonly AccessLevel[], bound: TAccessBound): Acc
 	return mayWriteAt(level, bound) ? level : ceiling;
 }
 
-/** Returns `level` where the writer may write at it, and otherwise throws with the write action it requires. */
+/** Returns `level` where the writer may write at it, and otherwise throws the `lacks-action` refusal of the write action it requires,
+ *  whose remedy requests the action. */
 function withinBound(level: AccessLevel, bound: TAccessBound): AccessLevel {
 	if (mayWriteAt(level, bound)) return level;
-	throw new Error(
+	const { refused, remedy } = widening(writeAction(level));
+	throw new RefusalError(
+		refused,
+		remedy,
 		`writing at ${level} requires ${writeAction(level)}. The caller doesn't hold it and reads at ${String(bound.ceiling)}. Write at that level or a more private one, or hold the action.`,
 	);
 }

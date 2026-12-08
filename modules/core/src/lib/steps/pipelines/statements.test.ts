@@ -21,6 +21,7 @@ import { referenceTo } from "../../records/domains/unit.js";
 const vocab: TLinkVocabulary = {
 	relRange: (rel) => Object.values(LinkRelations).find((e) => e.rel === rel && !(e as { abstract?: boolean }).abstract)?.range,
 	isType: (name) => [REPORT, SEQ_PATH_LABEL, SPECIFIC_RESOURCE_LABEL].includes(name),
+	typeOf: () => undefined,
 };
 
 describe("statementsWith", () => {

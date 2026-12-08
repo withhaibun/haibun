@@ -142,7 +142,7 @@ export function derivedId(label: string, keys: readonly TRecordKey[] | undefined
 /**
  * Returns the id of a node's record. A type that declares keys identifies a record by the id its keys derive: a node that states
  * a key's fields is written under that id, and a node that states another id is refused. A node that doesn't state a key's fields
- * names a record the store holds by its id, as an update and a write of edges alone do; a write of an edge the type doesn't declare
+ * names a record by its id, as an update, a write of edges alone and a reference at its level do; a write of an edge the type doesn't declare
  * is refused for that edge. A type without keys identifies a record
  * by the id the node states. Throws where the node doesn't state the id its type reads.
  */
@@ -162,7 +162,12 @@ function idOf(node: Readonly<Record<string, unknown>>, label: string, declaratio
 		verb === WRITE_VERB.update ||
 		Object.entries(node).every(
 			([field, value]) =>
-				field === NODE_KEY.type || field === NODE_KEY.id || field === idField || edgeOf(declaration, field, value) !== undefined || [value].flat().every(isReference),
+				field === NODE_KEY.type ||
+				field === NODE_KEY.id ||
+				field === idField ||
+				field === LinkRelations.ACCESS_LEVEL.rel ||
+				edgeOf(declaration, field, value) !== undefined ||
+				[value].flat().every(isReference),
 		);
 	if (keys !== undefined && stated !== undefined && namesHeld) return stated;
 	throw new Error(

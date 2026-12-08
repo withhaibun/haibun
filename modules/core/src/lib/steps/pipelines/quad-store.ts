@@ -80,7 +80,7 @@ import {
 	type TAccessScope,
 	type TRecentAccessOpts,
 } from "../../records/domains/access-ring.js";
-import { declaredField, holding, OwnLayerStore, subjectKey, type TStoreChain } from "./own-layer-store.js";
+import { declaredField, holding, marksReference, OwnLayerStore, subjectKey, type TStoreChain } from "./own-layer-store.js";
 
 export { newStoreChain } from "./own-layer-store.js";
 
@@ -500,13 +500,17 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		return writtenRecordOf(unit.record, unit.parts);
 	}
 
-	/** Refuses a unit with an edge to a record that the unit doesn't write and this store's own layer doesn't hold, where the edge
-	 *  isn't declared a reference and a backing store doesn't hold the record's type. Returns the edges whose records a backing
-	 *  store may hold. */
+	/** Refuses a unit with an edge to a record that the unit doesn't write and this store's own layer doesn't hold as a record or a
+	 *  reference, where the edge isn't declared a reference and a backing store doesn't hold the record's type. Returns the edges whose
+	 *  records a backing store may hold. */
+	// X-DECISION: an edge whose target must be held reaches a reference too, so a reading's link to a record not written yet holds.
 	private unheldTargets({ record, parts }: TLeveledUnit): TUnitEdge[] {
 		const unheld = parts
 			.flatMap(({ edges }) => edges)
-			.filter((edge) => edge.target !== EDGE_TARGET.reference && !parts.some(({ label, id }) => label === edge.label && id === edge.id) && !this.holds(edge));
+			.filter(
+				(edge) =>
+					edge.target !== EDGE_TARGET.reference && !parts.some(({ label, id }) => label === edge.label && id === edge.id) && !this.holds(edge) && !this.holdsReference(edge),
+			);
 		for (const edge of unheld) if (this.storeFor(edge.label) === undefined) unheldTarget(record, edge);
 		return unheld;
 	}
@@ -598,6 +602,12 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		const backing = this.storeFor(label);
 		if (backing) return await backing.remove(removal);
 		const held = [...this.quads.ofSubject(label, id)];
+		if (removal.reference === true) {
+			if (this.holds(removal) || this.reached(removal)) return;
+			this.assertWritesInAudience([removal]);
+			for (const q of this.removableAtLevels(held.filter(marksReference))) this.quads.delete(q);
+			return;
+		}
 		if (edge !== undefined) {
 			const { to } = edge;
 			for (const q of this.removable(held.filter((q) => q.predicate === edge.rel && q.objectType === to.label && q.object === to.id))) this.quads.delete(q);
@@ -611,6 +621,13 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		this.assertWritesInAudience(this.ownedClosure({ label, id }));
 		if (audience !== undefined) this.assertHoldersInAudience({ label, id }, audience);
 		await this.removeOwning({ label, id });
+	}
+
+	/** Returns whether an edge of this store's own layer reaches the record `name` names. The layer doesn't index quads by their
+	 *  object, so this reads each quad. */
+	private reached({ label, id }: TRecordName): boolean {
+		for (const q of this.quads) if (q.objectType === label && q.object === id) return true;
+		return false;
 	}
 
 	/** Refuses the removal of a record its type attributes through an edge declared `recallBy`, for a caller other than the principal

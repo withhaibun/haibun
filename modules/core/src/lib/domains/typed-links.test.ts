@@ -1,6 +1,9 @@
 import { describe, it, expect } from "vitest";
 import {
 	classifyLinkText,
+	declarationAnchor,
+	declaredRow,
+	DECLARED_ROW_TERMS,
 	markdownRef,
 	parseRefHref,
 	parseTextDirective,
@@ -12,7 +15,8 @@ import {
 	typedHref,
 	type TLinkVocabulary,
 } from "./typed-links.js";
-import { LinkRelations } from "./resources.js";
+import { Access, LinkRelations } from "./resources.js";
+import { SCHEMA_COMPLETED_ACTION_STATUS, SCHEMA_POTENTIAL_ACTION_STATUS } from "./vocabularies.js";
 import { FRAGMENT_SPEC, assertFragmentReads } from "./media-fragments.js";
 
 const TYPES = new Set(["Document", "Note", "FieldReport"]);
@@ -20,6 +24,7 @@ const TYPES = new Set(["Document", "Note", "FieldReport"]);
 const vocab: TLinkVocabulary = {
 	relRange: (rel) => (rel === "permitHolder" ? "iri" : Object.values(LinkRelations).find((e) => e.rel === rel && !(e as { abstract?: boolean }).abstract)?.range),
 	isType: (name) => TYPES.has(name),
+	typeOf: () => undefined,
 };
 const isType = vocab.isType;
 
@@ -145,5 +150,35 @@ describe("classifyLinkText", () => {
 	});
 	it("rejects an abstract upper concept, which is never a written rel", () => {
 		expect(() => classifyLinkText("a role:inRoleOf", vocab)).toThrow(/not a declared rel/);
+	});
+});
+
+describe("declaredRow", () => {
+	const FIELDS: Record<string, string> = { [DECLARED_ROW_TERMS.name]: "name", [DECLARED_ROW_TERMS.description]: "description", [DECLARED_ROW_TERMS.status]: "actionStatus" };
+	const declaring: TLinkVocabulary = { ...vocab, typeOf: (name) => (name === "Note" ? { levels: [Access.private], id: "id", fieldOf: (term) => FIELDS[term] } : undefined) };
+	const anchor = declarationAnchor({ persistedAs: "Note", id: "n1" });
+	const partOf = { persistedAs: "Note", id: "stage" };
+
+	it("reads a row's anchor, checkbox, bold name and the rest as its description, part of the enclosing row's record", () => {
+		expect(declaredRow(`[ ] ${anchor} **Write it**: the store contract`, {}, partOf, declaring)).toEqual({
+			persistedAs: "Note",
+			id: "n1",
+			fields: { name: "Write it", description: "the store contract", actionStatus: SCHEMA_POTENTIAL_ACTION_STATUS },
+			partOf,
+		});
+		expect(declaredRow(`[x] ${anchor} **Write it**`, {}, undefined, declaring)?.fields).toEqual({ name: "Write it", actionStatus: SCHEMA_COMPLETED_ACTION_STATUS });
+	});
+	it("states the value a literal-ranged link of the row states, over the checkbox's", () => {
+		expect(declaredRow(`[ ] ${anchor} **Write it**`, { [DECLARED_ROW_TERMS.status]: "ActiveActionStatus" }, undefined, declaring)?.fields).toMatchObject({
+			actionStatus: "ActiveActionStatus",
+		});
+	});
+	it("doesn't declare a record in a row without an anchor", () => {
+		expect(declaredRow("[ ] **Write it**", {}, undefined, declaring)).toBeUndefined();
+	});
+	it("fails for an anchor of a type that isn't persisted, a row without a name, and a field the type doesn't map", () => {
+		expect(() => declaredRow('<a id="Unknown:n1"></a> **Write it**', {}, undefined, declaring)).toThrow(/doesn't declare a record/);
+		expect(() => declaredRow(`${anchor} the store contract`, {}, undefined, declaring)).toThrow(/doesn't name it/);
+		expect(() => declaredRow(`${anchor} **Write it**`, { [LinkRelations.GENERATED_AT_TIME.rel]: "now" }, undefined, declaring)).toThrow(/doesn't declare a field/);
 	});
 });

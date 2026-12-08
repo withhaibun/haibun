@@ -16,13 +16,21 @@
  * FragmentSelector does: `page=N` of a PDF (RFC 8118), `t=` of audio or video and `xywh=` of an image (Media
  * Fragments). A page anchor, a relative path, a web address or any other href doesn't state a fact.
  *
- * This module implements only the grammar of a link. `records/derivations/typed-link-facts.ts` reads a text's links with markdown-it and returns
+ * A text declares a record of a persisted type in a list item or a heading that holds the anchor `<a id="Type:id"></a>`
+ * (`declaredRow`). The row states the record's fields: its name in bold, its description in the rest of the row, its status in a
+ * checkbox (`[ ]` potential, `[x]` completed), and each value a typed link of a literal-ranged rel states, such as
+ * `[in progress:actionStatus](ActiveActionStatus)`. The typed links of the row state facts about the record it declares.
+ *
+ * This module implements only the grammar of a link and of a declared row. `records/derivations/typed-link-facts.ts` reads a text's links with markdown-it and returns
  * their facts, apart from this module, so a page that reads a reference doesn't load the parser. `readTypedLinks` in
  * records/pipelines/typed-link-reading.ts writes the facts and resolves each target against the store.
  */
 import * as z from "zod";
 import { itemAt } from "./item-at.js";
 import type { TPart, TQuoteAnchor, TRelRange } from "./resources.js";
+import type { AccessLevel } from "./access-levels.js";
+import { LinkRelations } from "./link-relations.js";
+import { SCHEMA_COMPLETED_ACTION_STATUS, SCHEMA_DESCRIPTION, SCHEMA_POTENTIAL_ACTION_STATUS } from "./vocabularies.js";
 import { MEDIA_FRAGMENTS, isFragment, type TFragment } from "./media-fragments.js";
 import type { TOpenRef } from "../transport/domains/rpc-wire.js";
 
@@ -82,14 +90,82 @@ type TLinkTarget = TAddressableTarget | { kind: typeof DENOTES.type; persistedAs
  * before the colon. `readTypedLinks` writes it as the label of a typed link's anchor. For an untyped link,
  * `readTypedLinks` writes only the record-level edge and doesn't anchor the passage.
  */
-export type TTypedLinkFact = { rel: string; typed?: true; linkText?: string; target: TAddressableTarget };
+export type TTypedLinkFact = { rel: string; typed?: true; linkText?: string; target: TAddressableTarget; subject?: TIndividualAddress };
+
+/** A persisted type as the grammar reads it: the levels it declares its records at, the field that identifies a record, and the field
+ *  or edge each vocabulary term maps to, by the term's rel or its IRI. */
+export type TLinkedType = { readonly levels: readonly AccessLevel[]; readonly id: string; fieldOf(term: string): string | undefined };
 
 /**
- * The declared ontology as the grammar reads it: whether a name is a rel, the rel's range, and whether a name is a
- * persisted type. `linkVocabularyFromDomains` builds it from the registered domains. A consumer's own rels and types
- * work in links without this module naming them.
+ * The declared ontology as the grammar reads it: whether a name is a rel, the rel's range, whether a name is a persisted type, and
+ * the type a name persists. `linkVocabularyFromDomains` builds it from the registered domains. A consumer's own rels and types work
+ * in links without this module naming them.
  */
-export type TLinkVocabulary = { relRange(rel: string): TRelRange | undefined; isType(name: string): boolean };
+export type TLinkVocabulary = { relRange(rel: string): TRelRange | undefined; isType(name: string): boolean; typeOf(name: string): TLinkedType | undefined };
+
+/** A record a text declares in a row: its type, its id, each field the row states by the field's name, and the record the enclosing row
+ *  declares, which the record is part of. */
+export type TDeclaredRecord = TIndividualAddress & { readonly fields: Readonly<Record<string, string>>; readonly partOf?: TIndividualAddress };
+
+/** The vocabulary terms a declared row states its record's fields by: the bold text is its name, the rest of the row its description,
+ *  the checkbox its status, and the enclosing row's record the record it is part of. */
+export const DECLARED_ROW_TERMS = {
+	name: LinkRelations.NAME.rel,
+	description: SCHEMA_DESCRIPTION,
+	status: LinkRelations.ACTION_STATUS.rel,
+	partOf: LinkRelations.PART_OF.rel,
+} as const;
+
+/** The status each checkbox of a row states: `[ ]` an action not started, and `[x]` one completed. */
+const CHECKBOX_STATUS: Readonly<Record<string, string>> = { " ": SCHEMA_POTENTIAL_ACTION_STATUS, x: SCHEMA_COMPLETED_ACTION_STATUS, X: SCHEMA_COMPLETED_ACTION_STATUS };
+
+/** The anchor that declares a record in a row, by its type and its id. `declaredRow` reads it back, and a reader opens the row by it. */
+export const declarationAnchor = (address: TIndividualAddress): string => `<a id="${address.persistedAs}:${address.id}"></a>`;
+
+const DECLARATION_ANCHOR = /<a id="(?<key>[^"]+)"><\/a>/;
+const ROW_CHECKBOX = /^\[(?<box>[ xX])\]\s+/;
+const ROW_NAME = /\*\*(?<name>[^*]+)\*\*/;
+/** The separators between a row's name and its description. */
+const LEADING_SEPARATOR = /^[\s:—–-]+/;
+
+/** Returns the field of `type` that the term `term` maps to. Throws where the type doesn't map the term, since the row states it. */
+function fieldStated(type: TLinkedType, persistedAs: string, term: string, stated: string): string {
+	const field = type.fieldOf(term);
+	if (field === undefined) throw new Error(`the row that declares a ${persistedAs} states its ${stated}, and ${persistedAs} doesn't declare a field for ${term}`);
+	return field;
+}
+
+/**
+ * Returns the record a row declares, or undefined where the row's text, the source of a list item's or a heading's first line,
+ * doesn't hold a declaration anchor of a persisted type. `values` holds the value each typed link of a literal-ranged rel in the row
+ * states, by its rel, and `partOf` the record the enclosing row declares. Throws for an anchor of a type the vocabulary doesn't
+ * declare, a row without a name, and a field the row states that its type doesn't map.
+ */
+export function declaredRow(row: string, values: Readonly<Record<string, string>>, partOf: TIndividualAddress | undefined, vocab: TLinkVocabulary): TDeclaredRecord | undefined {
+	const anchored = DECLARATION_ANCHOR.exec(row);
+	const key = anchored?.groups?.key;
+	if (anchored === null || key === undefined) return undefined;
+	const colon = key.indexOf(":");
+	const persistedAs = key.slice(0, colon);
+	const id = key.slice(colon + 1);
+	const type = colon < 1 || id === "" ? undefined : vocab.typeOf(persistedAs);
+	if (type === undefined) throw new Error(`"${anchored[0]}" doesn't declare a record: its id is written Type:id, of a persisted type`);
+	const unanchored = row.replace(anchored[0], "").trim();
+	const box = ROW_CHECKBOX.exec(unanchored)?.groups?.box;
+	const unboxed = unanchored.replace(ROW_CHECKBOX, "");
+	const name = ROW_NAME.exec(unboxed)?.groups?.name?.trim();
+	if (name === undefined || name === "") throw new Error(`the row that declares ${key} doesn't name it: write its name in bold`);
+	const description = unboxed.replace(ROW_NAME, "").replace(LEADING_SEPARATOR, "").trim();
+	const field = (term: string, stated: string) => fieldStated(type, persistedAs, term, stated);
+	const status = box === undefined ? undefined : CHECKBOX_STATUS[box];
+	const fields: Record<string, string> = {
+		[field(DECLARED_ROW_TERMS.name, "name")]: name,
+		...(description === "" ? {} : { [field(DECLARED_ROW_TERMS.description, "description")]: description }),
+		...(status === undefined ? {} : { [field(DECLARED_ROW_TERMS.status, "status")]: status }),
+		...Object.fromEntries(Object.entries(values).map(([rel, value]) => [field(rel, rel), value])),
+	};
+	return { persistedAs, id, fields, ...(partOf === undefined ? {} : { partOf }) };
+}
 
 /** What separates a reference to a record from the part of it the reference names. */
 export const PART_DIRECTIVE = ":~:";

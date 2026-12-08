@@ -26,15 +26,18 @@ import {
 	CONCEPT_LABEL,
 	TAGGING_LABEL,
 	AccessQuery,
+	broadestOf,
 } from "../../domains/resources.js";
 import { OA_TAGGING } from "../../domains/vocabularies.js";
-import { typedLinkFacts } from "../derivations/typed-link-facts.js";
-import type { TLinkVocabulary, TTypedLinkFact } from "../../domains/typed-links.js";
+import { textStatements, type TTextStatements } from "../derivations/typed-link-facts.js";
+import { DECLARED_ROW_TERMS, declarationAnchor, individualRemedy, partRemedy, typeCollectionRemedy, type TLinkedType, type TLinkVocabulary } from "../../domains/typed-links.js";
+import { REFUSAL_CAUSE, RefusalError } from "../../domains/refusal-terms.js";
+import { ACCESS_BROADEST_FIRST, readMoreWidely } from "../../domains/access-levels.js";
 import { recordOf, type TRecordReader } from "./record-reads.js";
 import { anchorSourceOf, quotedBodiesOf } from "./anchor-digests.js";
 import type { IQuadStore } from "../../steps/ports.js";
 import { runWritingAt } from "../../domains/capability-context.js";
-import { referenceTo } from "../domains/unit.js";
+import { curieOf, referenceTo, type TRecordName } from "../domains/unit.js";
 
 /** The store a reading writes and reads: the discourse writes and the read of records. */
 type TReadingStore = TDiscourseStore & TRecordReader & Pick<IQuadStore, "readRecord">;
@@ -47,30 +50,94 @@ export function readingIdFor(sourceLabel: string, sourceId: string): string {
 	return `reading:${sourceLabel}:${sourceId}`;
 }
 
-/** Undoes the previous reading of this source. It retracts the reading's statements, deletes the anchors it wrote and removes the reading. */
-async function retractReading(store: TReadingStore, readingId: string): Promise<void> {
+/** The state of a record a text declares, which the text alone writes, and the state a write by hand requires. */
+export const DECLARED_STATE = { declared: "declared by a text", undeclared: "not declared by a text" } as const;
+
+/** A text that declares a record, by the reading of it that wrote the record. */
+export type TDeclaringText = { readonly reading: string; readonly text: TRecordName };
+
+/** Returns the text whose reading wrote the record `name`, or undefined where a reading of a text didn't write it. */
+export async function declaringText(store: Pick<IQuadStore, "query">, name: TRecordName): Promise<TDeclaringText | undefined> {
+	const generated = await store.query({ subject: name.id, predicate: LinkRelations.WAS_GENERATED_BY.rel, namedGraph: name.label });
+	const reading = generated.find((q) => q.objectType === READING_LABEL)?.object;
+	if (reading === undefined) return undefined;
+	const [used] = await store.query({ subject: String(reading), predicate: LinkRelations.USED.rel, namedGraph: READING_LABEL });
+	if (used?.objectType === undefined) throw new Error(`the reading ${String(reading)} that wrote ${curieOf(name)} doesn't name the text it read`);
+	return { reading: String(reading), text: { label: used.objectType, id: String(used.object) } };
+}
+
+/** Returns the refusal of a write of the record `name`, which the text `text` declares: the text is the one writer of the records it
+ *  declares. The remedy opens the row of the text that declares the record, where a change of the record is a change of the row and a
+ *  reading of the text again. */
+export function declaredRefusal(name: TRecordName, text: TRecordName, why: string): RefusalError {
+	const record = { persistedAs: name.label, id: name.id };
+	return new RefusalError(
+		{ cause: REFUSAL_CAUSE.lifecycle, record, state: DECLARED_STATE.declared, requires: [DECLARED_STATE.undeclared] },
+		partRemedy({ persistedAs: text.label, id: text.id }, { exact: declarationAnchor(record) }),
+		`${curieOf(name)} is declared by the row ${declarationAnchor(record)} of ${curieOf(text)}, which is its one writer: ${why}. Change the row, and read the text again`,
+	);
+}
+
+/** Undoes the previous reading of this source. It retracts the reading's statements, then deletes the anchors and the records it wrote
+ *  apart from those `kept` names by their typed CURIE, which the text still declares, removes each reference it wrote that no edge
+ *  reaches any more, and removes the reading. */
+async function retractReading(store: TReadingStore, readingId: string, kept: ReadonlySet<string>): Promise<void> {
 	const prior = await store.readRecord({ label: READING_LABEL, schema: ReadingSchema }, readingId, AccessQuery.all);
 	if (!prior) return;
-	for (const entry of prior.stated) {
-		const record = fromJsonText(StatedRecordSchema).parse(entry);
+	const stated = prior.stated.map((entry) => fromJsonText(StatedRecordSchema).parse(entry));
+	// An edge is retracted before the records, so a reference the reading wrote is removed once no edge reaches it.
+	for (const record of stated)
 		if (record.kind === "edge") await store.remove({ label: record.sLabel, id: record.s, edge: { rel: record.rel, to: { label: record.oLabel, id: record.o } } });
-		else await store.remove(record);
+	for (const record of stated) {
+		if (record.kind === "individual" && !kept.has(curieOf(record))) await store.remove(record);
+		else if (record.kind === "reference") await store.remove({ label: record.label, id: record.id, reference: true });
 	}
 	await store.remove({ label: READING_LABEL, id: readingId });
 }
 
+/** Returns the type `persistedAs` as the grammar reads it. Throws where the vocabulary doesn't declare it, since a statement names a
+ *  record of a persisted type. */
+/** Returns the level a reading writes a record of a type at: the text's level where the type declares it, else the most widely read
+ *  level of the type that isn't read more widely than the text, so a reader of that level reads the text. A type whose levels are each
+ *  read more widely than the text's gets its least widely read level. */
+// X-DECISION: a record a text states is written at the text's level bounded by its type's levels, never read more widely than the text
+// unless the type declares no level as narrow as the text's.
+export function levelWithin(textLevel: AccessLevel, levels: readonly AccessLevel[]): AccessLevel {
+	const within = ACCESS_BROADEST_FIRST.filter((level) => levels.includes(level) && !readMoreWidely(level, textLevel));
+	return within.at(-1) ?? broadestOf(levels);
+}
+
+function linkedType(vocab: TLinkVocabulary, persistedAs: string): TLinkedType {
+	const type = vocab.typeOf(persistedAs);
+	if (type === undefined) throw new Error(`${persistedAs} isn't a persisted type, so a text doesn't state a record of it`);
+	return type;
+}
+
+/** Returns the field of `type` a vocabulary term maps to. Throws where the type doesn't map it. */
+function fieldOfTerm(type: TLinkedType, persistedAs: string, term: string): string {
+	const field = type.fieldOf(term);
+	if (field === undefined) throw new Error(`${persistedAs} doesn't declare a field for ${term}, which a record a text declares states`);
+	return field;
+}
+
 /**
- * Writes the facts a text's links state, with `source` as their subject.
+ * Writes the records a text's rows declare and the facts its links state.
  *
- * Every statement connects two records of registered types. One is the text, which is already a record of its own
- * type. The other is the individual its link names by `#Type:id`. The persisted-type registry defines the link
- * targets. An untyped link to an absent record is prose and doesn't state a fact. A typed link to an absent record
- * throws. A typed link's part is a passage or a fragment of media. `anchorPart` anchors it on the W3C Web Annotation
- * types and labels it with the link text.
+ * Every statement connects two records of registered types. One is the text, which is already a record of its own type, or a record
+ * one of its rows declares (`textStatements`). The other is the individual its link names by `#Type:id`. The persisted-type registry
+ * defines the link targets. An untyped link to an absent record is prose and doesn't state a fact. A typed link to an absent record
+ * writes a reference in its place, which a later write of the record replaces, and a typed link that names a part of an absent
+ * record is refused, since a part is anchored in the record's text. A typed link's part is a passage or a fragment of media.
+ * `anchorPart` anchors it on the W3C Web Annotation types and labels it with the link text.
+ *
+ * A record a row declares and a reference are each written at the level of the text, narrowed to the broadest level its type declares,
+ * so a reader who doesn't read the text doesn't read what it states either, and each write passes the store's gate of the writer's
+ * levels. A row's record names the reading as its `prov:wasGeneratedBy`, which makes the text its one writer: a row of another text
+ * that declares it, and a row that declares a record written by hand, are refused.
  *
  * A Reading records what it read (`prov:used`), the step that read it and every statement it made, and each anchor it wrote
  * links it through `prov:wasGeneratedBy`. Reading a rewritten text then undoes the previous reading and leaves statements
- * asserted by hand unchanged. The Reading and each anchor state `at` (an ISO time) as their `generatedAtTime`.
+ * asserted by hand unchanged. The Reading, each anchor and each declared record state `at` (an ISO time) as their `generatedAtTime`.
  */
 export async function readTypedLinks(
 	store: TReadingStore,
@@ -78,15 +145,59 @@ export async function readTypedLinks(
 	source: { label: string; id: string },
 	markdown: string | undefined,
 	at: string,
-	provenance?: { seqPath?: string; facts?: TTypedLinkFact[] },
+	provenance?: { seqPath?: string; statements?: TTextStatements },
 ): Promise<{ readingId: string; statements: number } | undefined> {
 	const readingId = readingIdFor(source.label, source.id);
-	await retractReading(store, readingId);
-	// A caller that already parsed the text passes its facts, so a prose line is parsed once.
-	const facts = provenance?.facts ?? (markdown ? typedLinkFacts(markdown, vocab) : []);
-	if (facts.length === 0) return undefined;
+	// A caller that already parsed the text passes its statements, so a prose line is parsed once.
+	const { declared, facts } = provenance?.statements ?? (markdown ? textStatements(markdown, vocab) : { declared: [], facts: [] });
+	const declaredNames = declared.map(({ persistedAs, id }) => ({ label: persistedAs, id }));
+	for (const name of declaredNames) {
+		const writer = await declaringText(store, name);
+		if (writer !== undefined && writer.reading !== readingId) throw declaredRefusal(name, writer.text, `the text ${curieOf(source)} declares it as well`);
+		// X-DECISION: a text doesn't take over a record written by hand; the record is removed first, or the row is.
+		if (writer === undefined && (await store.versionOf(name)) !== null)
+			throw new RefusalError(
+				{ cause: REFUSAL_CAUSE.lifecycle, record: { persistedAs: name.label, id: name.id }, state: DECLARED_STATE.undeclared, requires: [DECLARED_STATE.declared] },
+				individualRemedy({ persistedAs: name.label, id: name.id }),
+				`${curieOf(name)} is a record written by hand, and the text ${curieOf(source)} declares it. Remove the record, or the row that declares it`,
+			);
+	}
+	await retractReading(store, readingId, new Set(declaredNames.map(curieOf)));
+	if (declared.length === 0 && facts.length === 0) return undefined;
 	const stated: TStatedRecord[] = [];
 	const reading = { label: READING_LABEL, id: readingId };
+	// The text's level is read once, where the reading writes a record at a level of its own.
+	let textLevel: AccessLevel | undefined;
+	const levelFor = async (persistedAs: string): Promise<AccessLevel> => {
+		if (textLevel === undefined) {
+			const text = await recordOf(store, source.label, source.id, AccessQuery.all);
+			if (text === undefined) throw new Error(`the text ${curieOf(source)} isn't a record the store holds, so its reading doesn't state a level for what it writes`);
+			textLevel = statedLevel(text[LinkRelations.ACCESS_LEVEL.rel]);
+		}
+		return levelWithin(textLevel, linkedType(vocab, persistedAs).levels);
+	};
+	for (const record of declared) {
+		const type = linkedType(vocab, record.persistedAs);
+		const field = (term: string) => fieldOfTerm(type, record.persistedAs, term);
+		// A field of the row's terms that the row no longer states is removed, so the record holds what the row states.
+		const unstated = [DECLARED_ROW_TERMS.description, DECLARED_ROW_TERMS.status]
+			.map((term) => type.fieldOf(term))
+			.filter((name): name is string => name !== undefined && record.fields[name] === undefined);
+		const partOf = record.partOf === undefined ? {} : { [field(DECLARED_ROW_TERMS.partOf)]: referenceTo(record.partOf.persistedAs, record.partOf.id) };
+		await store.merge({
+			"@type": record.persistedAs,
+			[type.id]: record.id,
+			...Object.fromEntries(unstated.map((name) => [name, null])),
+			...record.fields,
+			...partOf,
+			[LinkRelations.GENERATED_AT_TIME.rel]: at,
+			[LinkRelations.ACCESS_LEVEL.rel]: await levelFor(record.persistedAs),
+			[LinkRelations.WAS_GENERATED_BY.rel]: referenceTo(READING_LABEL, readingId),
+		});
+		stated.push({ kind: "individual", label: record.persistedAs, id: record.id });
+		if (record.partOf !== undefined)
+			stated.push({ kind: "edge", s: record.id, sLabel: record.persistedAs, rel: field(DECLARED_ROW_TERMS.partOf), o: record.partOf.id, oLabel: record.partOf.persistedAs });
+	}
 	/** Anchors a part inside a record and returns the SpecificResource an edge can target. The SpecificResource owns its selector,
 	 *  so the reading's removal of it removes the anchor pair. */
 	// Each record the text links into reads its Bodies once, whatever number of passages the text quotes of it.
@@ -107,18 +218,28 @@ export async function readTypedLinks(
 		stated.push({ kind: "individual", ...written });
 		return written;
 	};
+	const written = new Set(declaredNames.map(curieOf));
 	for (const fact of facts) {
 		const named = { label: fact.target.persistedAs, id: fact.target.id };
-		// The target must exist. Creating an id-only record as the target would add a node that doesn't hold a property.
-		if (!(await recordOf(store, named.label, named.id, AccessQuery.all))) {
+		if (!written.has(curieOf(named)) && !(await recordOf(store, named.label, named.id, AccessQuery.all))) {
 			if (!fact.typed) continue;
-			throw new Error(`typed link "${fact.linkText ?? fact.rel}" refers to ${named.label} "${named.id}", which isn't a record that exists. Write that record first.`);
+			const address = { persistedAs: named.label, id: named.id };
+			// A part is anchored in the text of the record it names, so a link to a part of an absent record is refused.
+			if (fact.target.anchor !== undefined)
+				throw new RefusalError(
+					{ cause: REFUSAL_CAUSE.unheld, ref: address },
+					typeCollectionRemedy(named.label),
+					`typed link "${fact.linkText ?? fact.rel}" names a part of ${named.label} "${named.id}", which isn't a record that exists, so the part isn't anchored in its text. Write that record first`,
+				);
+			await store.merge({ "@type": named.label, "@id": named.id, [LinkRelations.ACCESS_LEVEL.rel]: await levelFor(named.label) });
+			stated.push({ kind: "reference", ...named });
 		}
 		// Only a typed link anchors its passage. An untyped link derives only the record-level edge, and its passage stays
 		// in the link, so plain cross-references don't add anchor records.
 		const target = fact.typed && fact.target.anchor ? await anchored(named, fact.target.anchor, fact.linkText) : named;
-		await store.merge({ "@type": source.label, "@id": source.id, [fact.rel]: referenceTo(target.label, target.id) });
-		stated.push({ kind: "edge", s: source.id, sLabel: source.label, rel: fact.rel, o: target.id, oLabel: target.label });
+		const subject = fact.subject === undefined ? source : { label: fact.subject.persistedAs, id: fact.subject.id };
+		await store.merge({ "@type": subject.label, "@id": subject.id, [fact.rel]: referenceTo(target.label, target.id) });
+		stated.push({ kind: "edge", s: subject.id, sLabel: subject.label, rel: fact.rel, o: target.id, oLabel: target.label });
 	}
 	// The reading records its statements and the text it read once it has made them.
 	await store.create({
@@ -133,12 +254,12 @@ export async function readTypedLinks(
 }
 
 /** Reads a feature's prose line as a text at `at` (an ISO time): its links become facts about the prose step, whose record `step`
- *  names. Prose without a fact leaves the records as they are, and the facts parsed here pass to `readTypedLinks`, so the text is
- *  parsed once. */
+ *  names. Prose without a statement leaves the records as they are, and the statements parsed here pass to `readTypedLinks`, so the
+ *  text is parsed once. */
 export async function readProseLinks(store: TReadingStore, vocab: TLinkVocabulary, source: { label: string; id: string }, prose: string, step: string, at: string): Promise<void> {
-	const facts = typedLinkFacts(prose, vocab);
-	if (facts.length === 0) return;
-	await readTypedLinks(store, vocab, source, prose, at, { seqPath: step, facts });
+	const statements = textStatements(prose, vocab);
+	if (statements.facts.length === 0 && statements.declared.length === 0) return;
+	await readTypedLinks(store, vocab, source, prose, at, { seqPath: step, statements });
 }
 
 /** Creates a Note individual that owns its markdown body as a Body, with the period it describes and the edges `stated` adds,

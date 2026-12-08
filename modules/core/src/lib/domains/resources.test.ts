@@ -753,7 +753,7 @@ describe("getPropertyDefinitions", () => {
 });
 
 /** A link vocabulary that doesn't type a link. These tests assert the annotation shape alone and not the facts a note's links state. */
-const noLinkVocabulary = { relRange: () => undefined, isType: () => false };
+const noLinkVocabulary = { relRange: () => undefined, isType: () => false, typeOf: () => undefined };
 
 /** A minimal in-memory store that holds each record by its type and id, and each edge of a unit as a quad. Its read of
  *  records reads named records alone, and throws for another read. */

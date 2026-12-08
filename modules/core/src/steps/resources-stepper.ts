@@ -66,11 +66,13 @@ import { actualityFeatureOf, formatRecordName } from "../lib/actuality/domains/s
 import { stepRecordWriting } from "../lib/actuality/domains/step-in-flight.js";
 import { logMessageDomainDefinition } from "../lib/domains/log-message.js";
 import { runArtifactDomainDefinition } from "../lib/domains/run-artifact.js";
-import { statementsWith, type TStatementRow } from "../lib/steps/pipelines/statements.js";
+import { statementsWith, unresolvedReferences, type TStatementRow } from "../lib/steps/pipelines/statements.js";
+import { actionRefused, OpenRefSchema } from "../lib/transport/domains/rpc-wire.js";
+import { REFUSAL_CAUSE } from "../lib/domains/refusal-terms.js";
 import { referenceTo } from "../lib/records/domains/unit.js";
 import { recordChange, UNITS_GIVEN } from "../lib/steps/domains/contract.js";
 import type { TActionResult } from "../lib/domains/protocol.js";
-import { DOMAIN_INDIVIDUAL_ADDRESS, type TIndividualAddress } from "../lib/domains/typed-links.js";
+import { DOMAIN_INDIVIDUAL_ADDRESS, typeCollectionRemedy, type TIndividualAddress } from "../lib/domains/typed-links.js";
 import { recallClaim } from "../lib/records/pipelines/earl-assertions.js";
 import { declareDomain } from "../lib/domains/declared-at.js";
 
@@ -94,6 +96,8 @@ function describeAnchor(selector: TQuoteAnchor): string {
 }
 
 const ReferenceSchema = z.object({ "@id": z.string(), "@type": z.string() });
+/** What resolves a reference the store holds in place of a record: the remedies that open the record's address and its type's records. */
+const UnresolvedSchema = z.object({ remedies: z.array(OpenRefSchema) });
 const StatementsSchema = z.object({
 	statements: z.array(
 		z.object({
@@ -104,6 +108,7 @@ const StatementsSchema = z.object({
 			reading: ReferenceSchema.optional(),
 			assertedBy: ReferenceSchema.optional(),
 			outcome: z.string().optional(),
+			unresolved: UnresolvedSchema.optional(),
 		}),
 	),
 	...CountedFields,
@@ -115,7 +120,8 @@ const DOMAIN_CITATIONS_CHECKED = "citations-checked";
 const DOMAIN_STATEMENTS = "statements";
 const DOMAIN_NOTE_CREATED = "note-created";
 const DOMAIN_ANNOTATION_CREATED = "annotation-created";
-const CitationsCheckedSchema = z.object({ checked: z.number() });
+/** How many citations a check read, and each reference a reading wrote that the store still holds in place of its record. */
+const CitationsCheckedSchema = z.object({ checked: z.number(), unresolved: z.array(UnresolvedSchema.extend({ reference: ReferenceSchema, reading: ReferenceSchema })) });
 const NoteCreatedSchema = z.object({ noteId: z.string(), contextRoot: z.string() });
 /** An annotation a step anchored: a note, with the passages it links, or a tagging of the passage. */
 const AnnotationCreatedSchema = z.union([
@@ -134,7 +140,12 @@ const cycles = (stepper: ResourcesStepper): IStepperCycles => ({
 			taggingDomainDefinition,
 			likeDomainDefinition,
 			emojiReactDomainDefinition,
-			declareDomain({ selectors: [DOMAIN_CITATIONS_CHECKED], schema: CitationsCheckedSchema, description: "How many citations a check read" }),
+			declareDomain({
+				selectors: [DOMAIN_CITATIONS_CHECKED],
+				schema: CitationsCheckedSchema,
+				list: listOf(CitationsCheckedSchema, "unresolved"),
+				description: "How many citations a check read, and the unresolved references",
+			}),
 			declareDomain({
 				selectors: [DOMAIN_STATEMENTS],
 				schema: StatementsSchema,
@@ -220,7 +231,7 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 			// current text makes the statements about it stale. The step fails and lists each passage that doesn't resolve.
 			gwta: `check citations resolve`,
 			description:
-				"Re-anchors every stored anchored passage against its source's current text and returns how many citations it checked. It fails and lists each passage that doesn't resolve, including one whose source doesn't hold text.",
+				"Re-anchors every stored anchored passage against its source's current text and returns how many citations it checked. It fails and lists each passage that doesn't resolve, including one whose source doesn't hold text. It is refused while a reading's reference names a record the store doesn't hold, and lists each with its remedies.",
 			readsAt: Access.private,
 			contract: { read: true, products: DOMAIN_CITATIONS_CHECKED },
 			action: async () => {
@@ -252,7 +263,12 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 						unresolved.push(`Body "${bodyId}" doesn't state ${said}`);
 				}
 				if (unresolved.length > 0) return actionNotOK(`${unresolved.length} of ${checked} citations no longer resolve:\n${unresolved.join("\n")}`);
-				return actionOKWithProducts({ checked });
+				// A reference a reading wrote for a record the store doesn't hold yet is a citation that doesn't resolve until a write of the record.
+				const references = await unresolvedReferences(store);
+				const [first] = references;
+				if (first === undefined) return actionOKWithProducts({ checked, unresolved: references });
+				const ref = { persistedAs: first.reference["@type"], id: first.reference["@id"] };
+				return actionRefused({ cause: REFUSAL_CAUSE.unheld, ref }, typeCollectionRemedy(ref.persistedAs), { products: { checked, unresolved: references } });
 			},
 		},
 		statements: {

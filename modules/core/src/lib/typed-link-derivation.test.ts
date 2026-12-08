@@ -10,6 +10,7 @@ import {
 	SPECIFIC_RESOURCE_LABEL,
 	TEXT_QUOTE_SELECTOR_LABEL,
 	AccessQuery,
+	Access,
 } from "./domains/resources.js";
 import {
 	bodyDomainDefinition,
@@ -60,6 +61,7 @@ const reportBody = (id: string): string => bodyIdOf(id, DEFAULT_BODY_KIND, [REPO
 const vocab: TLinkVocabulary = {
 	relRange: (rel) => Object.values(LinkRelations).find((e) => e.rel === rel && !(e as { abstract?: boolean }).abstract)?.range,
 	isType: (name) => TYPES.has(name),
+	typeOf: (name) => (TYPES.has(name) ? { levels: [Access.private], id: "id", fieldOf: () => undefined } : undefined),
 };
 
 /** The store as the derivation writes it: every edge is a quad in the subject's own named graph. */
@@ -146,10 +148,9 @@ describe("readTypedLinks", () => {
 		expect(await readUpTo(store, { accessLevel: AccessQuery.all, label: READING_LABEL }, MAX_PAGE_ROWS)).toHaveLength(0);
 	});
 
-	it("doesn't state a fact for an untyped link to a record that is not here; a typed link fails", async () => {
+	it("doesn't state a fact for an untyped link to a record that is not here", async () => {
 		await readTypedLinks(store, vocab, source, "See [an absent one](#FieldReport:absent-1).", READ_AT);
 		expect(await edgesOf(store, source.id, LinkRelations.MENTIONS.rel)).toEqual([]);
-		await expect(readTypedLinks(store, vocab, source, "[an absent one:cites](#FieldReport:absent-1)", READ_AT)).rejects.toThrow(/a record that exists/);
 	});
 });
 

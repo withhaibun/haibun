@@ -18,4 +18,6 @@ import { deviceQuads, servedDatabase } from "../root.js";
 beforeAll(serveThePage);
 
 describeQuadStore("in memory", (domains) => new QuadStore(newStoreChain(), undefined, () => readDeclarationsOf(domains, HAIBUN_RECORD_NAMESPACE)));
-describeQuadStore("IndexedDB", (domains) => new DeviceGraph(deviceQuads(servedDatabase()), () => readDeclarationsOf(domains, HAIBUN_RECORD_NAMESPACE)));
+describeQuadStore("IndexedDB", (domains) => new DeviceGraph(deviceQuads(servedDatabase()), () => readDeclarationsOf(domains, HAIBUN_RECORD_NAMESPACE)), {
+	nature: { copies: true },
+});

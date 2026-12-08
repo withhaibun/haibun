@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { referenceTo, WRITE_VERB } from "../domains/unit.js";
 import { EDGE_TARGET, edgeDeclarationsOf, type TPartDeclaration } from "./edge-declarations.js";
-import { RESOURCE_LABEL, SEQ_PATH_LABEL, type TRecordKey } from "../../domains/resources.js";
+import { Access, LinkRelations, RESOURCE_LABEL, SEQ_PATH_LABEL, type TRecordKey } from "../../domains/resources.js";
 import { changedFields, derivedId, edgesAsNode, partDeclarationOf, unitParts } from "./unit-parts.js";
 import { contentAddress, contentHash } from "../../domains/content-address.js";
 
@@ -230,6 +230,8 @@ describe("a record of a type that declares a key", () => {
 		expect(unitParts(WRITE_VERB.merge, { "@type": PERSON, "@id": "a@example.com" }, undefined, () => byMailbox, undefined).record.id).toBe("a@example.com");
 		const mentioning = { "@type": PERSON, "@id": "a@example.com", mentions: referenceTo(MESSAGE, "m1") };
 		expect(unitParts(WRITE_VERB.merge, mentioning, undefined, () => byMailbox, undefined).record.id, "and in a write of a vocabulary edge alone").toBe("a@example.com");
+		const leveled = { "@type": PERSON, "@id": "a@example.com", [LinkRelations.ACCESS_LEVEL.rel]: Access.public };
+		expect(unitParts(WRITE_VERB.merge, leveled, undefined, () => byMailbox, undefined).record.id, "and in a reference that states its level").toBe("a@example.com");
 	});
 });
 

@@ -1,0 +1,313 @@
+/**
+ * The records a reading of a text writes beyond its edges: a reference in place of a record a typed link names that the store doesn't
+ * hold yet, at the text's level narrowed to its type's, and the records the text's rows declare, which the text alone writes.
+ */
+import { describe, it, expect, beforeEach } from "vitest";
+import * as z from "zod";
+import type { QuadStore } from "../../steps/pipelines/quad-store.js";
+import {
+	Access,
+	ACCESS_BROADEST_FIRST,
+	AccessQuery,
+	LinkRelations,
+	NOTE_LABEL,
+	noteDomainDefinition,
+	PersistedVertexSchema,
+	READING_LABEL,
+	ReadingSchema,
+	SPECIFIC_RESOURCE_LABEL,
+	StatedRecordSchema,
+	TEXT_QUOTE_SELECTOR_LABEL,
+	type AccessLevel,
+} from "../../domains/resources.js";
+import { bodyDomainDefinition, readingDomainDefinition, specificResourceDomainDefinition, textQuoteSelectorDomainDefinition } from "../../domains/resource-domains.js";
+import { DECLARED_STATE, declaringText, levelWithin, readingIdFor, readTypedLinks } from "./discourse-writes.js";
+import { recordOf } from "./record-reads.js";
+import { declaredTypeOf, storeDeclaring, TEST_LEVELS, type TDeclaredType } from "../../test/declared-types.js";
+import { edgeDeclarationsOf } from "../derivations/edge-declarations.js";
+import { declarationAnchor, individualRemedy, partRemedy, typeCollectionRemedy, type TLinkVocabulary } from "../../domains/typed-links.js";
+import { MEDIA_TYPE } from "../../domains/media-types.js";
+import { fromJsonText } from "../../domains/json-text.js";
+import { REFUSAL_CAUSE } from "../../domains/refusal-terms.js";
+import { readAction, readCeilingOf, writeAction } from "../../domains/actions.js";
+import { runAuthorizedWith, runReadingAt } from "../../domains/capability-context.js";
+import { statementsWith, unresolvedReferences } from "../../steps/pipelines/statements.js";
+import { SCHEMA_ACTIVE_ACTION_STATUS, SCHEMA_COMPLETED_ACTION_STATUS, SCHEMA_DESCRIPTION, SCHEMA_POTENTIAL_ACTION_STATUS } from "../../domains/vocabularies.js";
+import { curieOf, referenceTo } from "../domains/unit.js";
+
+const REPORT = "FieldReport";
+const TASK = "Task";
+/** A type whose records are private alone. */
+const SECRET = "Secret";
+const READ_AT = "2026-07-01T00:00:00.000Z";
+const REPORT_TEXT = { field: "text", mediaType: MEDIA_TYPE.markdown };
+const { CITES, REQUIRES, PART_OF, WAS_GENERATED_BY } = LinkRelations;
+
+const TaskSchema = PersistedVertexSchema.extend({
+	id: z.string(),
+	name: z.string().min(1),
+	description: z.string().optional(),
+	// A row's status link writes a status by its name, and the schema holds it as its compact IRI, as a consumer's schema does.
+	actionStatus: z.preprocess(
+		(value) => (typeof value === "string" && !value.includes(":") ? `schema:${value}` : value),
+		z.enum([SCHEMA_POTENTIAL_ACTION_STATUS, SCHEMA_ACTIVE_ACTION_STATUS, SCHEMA_COMPLETED_ACTION_STATUS]),
+	),
+	generatedAtTime: z.string(),
+}).strict();
+/** The fields of a Task, by the term each maps to, as a declared type's topology maps them. */
+const TASK_FIELDS: Record<string, string> = {
+	[LinkRelations.NAME.rel]: "name",
+	[SCHEMA_DESCRIPTION]: "description",
+	[LinkRelations.ACTION_STATUS.rel]: "actionStatus",
+	[PART_OF.rel]: PART_OF.rel,
+	[REQUIRES.rel]: REQUIRES.rel,
+	[CITES.rel]: CITES.rel,
+	[LinkRelations.GENERATED_AT_TIME.rel]: "generatedAtTime",
+};
+const REFERENCE_EDGE = { reference: true as const };
+const DECLARED: Record<string, TDeclaredType> = Object.fromEntries([
+	...[noteDomainDefinition, bodyDomainDefinition, specificResourceDomainDefinition, textQuoteSelectorDomainDefinition, readingDomainDefinition].map(declaredTypeOf),
+	[REPORT, { relations: { [CITES.rel]: [REPORT, TASK, SECRET, SPECIFIC_RESOURCE_LABEL], [REQUIRES.rel]: [TASK] }, contents: [REPORT_TEXT] }],
+	[
+		TASK,
+		{
+			schema: TaskSchema,
+			relations: { [PART_OF.rel]: [TASK], [REQUIRES.rel]: [TASK], [CITES.rel]: [REPORT] },
+			edges: edgeDeclarationsOf({ [PART_OF.rel]: { range: TASK, ...REFERENCE_EDGE }, [REQUIRES.rel]: { range: TASK, ...REFERENCE_EDGE }, [CITES.rel]: { range: REPORT } }),
+		},
+	],
+	[SECRET, {}],
+]);
+const LEVELS: Record<string, readonly AccessLevel[]> = { [SECRET]: [Access.private] };
+const levelsOf = (type: string): readonly AccessLevel[] => LEVELS[type] ?? ACCESS_BROADEST_FIRST;
+/** The store's levels: every type at every level, but a Secret at private alone. */
+const STORE_LEVELS = { ...TEST_LEVELS, declared: (type: string) => ({ type, levels: levelsOf(type) }) };
+const TYPES = new Set(Object.keys(DECLARED));
+const vocab: TLinkVocabulary = {
+	relRange: (rel) => Object.values(LinkRelations).find((e) => e.rel === rel && !(e as { abstract?: boolean }).abstract)?.range,
+	isType: (name) => TYPES.has(name),
+	typeOf: (name) => (TYPES.has(name) ? { levels: levelsOf(name), id: "id", fieldOf: (term) => (name === TASK ? TASK_FIELDS[term] : undefined) } : undefined),
+};
+
+/** Runs `within` as a caller that holds `held`, reading at the broadest level it holds. */
+const as = <T>(held: string[], within: () => Promise<T>): Promise<T> => runAuthorizedWith(held, () => runReadingAt(readCeilingOf(held), within));
+const PRIVATE_READER = [readAction(Access.private)];
+const PUBLIC_READER = [readAction(Access.public)];
+
+const edgesOf = async (store: QuadStore, label: string, subject: string, rel: string) =>
+	(await store.query({ subject, predicate: rel, namedGraph: label })).map((q) => String(q.object));
+const statedOf = async (store: QuadStore, label: string, id: string) =>
+	(await store.readRecord({ label: READING_LABEL, schema: ReadingSchema }, readingIdFor(label, id), AccessQuery.all))?.stated.map((entry) =>
+		fromJsonText(StatedRecordSchema).parse(entry),
+	);
+
+describe("levelWithin", () => {
+	it("returns the text's level where the type declares it, else the type's level nearest to it that isn't read more widely", () => {
+		expect(levelWithin(Access.public, ACCESS_BROADEST_FIRST)).toBe(Access.public);
+		expect(levelWithin(Access.private, ACCESS_BROADEST_FIRST)).toBe(Access.private);
+		expect(levelWithin(Access.public, [Access.opened, Access.private])).toBe(Access.opened);
+		expect(levelWithin(Access.private, [Access.public]), "a type whose every level is read more widely than the text").toBe(Access.public);
+	});
+});
+
+describe("a reading's forward references", () => {
+	let store: QuadStore;
+	const source = { label: REPORT, id: "report-1" };
+	const report = (id: string, accessLevel: AccessLevel) => store.merge({ "@type": REPORT, id, generatedAtTime: READ_AT, text: "A report.", accessLevel });
+
+	beforeEach(async () => {
+		store = storeDeclaring(DECLARED, STORE_LEVELS);
+		await report(source.id, Access.public);
+	});
+
+	it("writes a reference in place of an absent record a typed link names, with the edge to it, and lists both in the reading", async () => {
+		await readTypedLinks(store, vocab, source, "[the plan:cites](#FieldReport:absent-1)", READ_AT);
+		expect(await edgesOf(store, REPORT, source.id, CITES.rel)).toEqual(["absent-1"]);
+		expect(await store.versionOf({ label: REPORT, id: "absent-1" }), "a reference isn't a record").toBeNull();
+		expect(await statedOf(store, REPORT, source.id)).toEqual([
+			{ kind: "reference", label: REPORT, id: "absent-1" },
+			{ kind: "edge", s: source.id, sLabel: REPORT, rel: CITES.rel, o: "absent-1", oLabel: REPORT },
+		]);
+	});
+
+	it("retracts the reference and its edge when the text no longer states the link", async () => {
+		await readTypedLinks(store, vocab, source, "[the plan:cites](#FieldReport:absent-1)", READ_AT);
+		await readTypedLinks(store, vocab, source, "No link now.", READ_AT);
+		expect(await edgesOf(store, REPORT, source.id, CITES.rel)).toEqual([]);
+		await expect(store.merge({ "@type": TASK, "@id": "t1", [CITES.rel]: referenceTo(REPORT, "absent-1") }), "the reference is gone").rejects.toThrow("absent-1");
+	});
+
+	it("keeps a reference another text's edge reaches when one text no longer states its link", async () => {
+		await report("report-2", Access.public);
+		await readTypedLinks(store, vocab, source, "[the plan:cites](#FieldReport:absent-1)", READ_AT);
+		await readTypedLinks(store, vocab, { label: REPORT, id: "report-2" }, "[the plan:cites](#FieldReport:absent-1)", READ_AT);
+		await readTypedLinks(store, vocab, source, "No link now.", READ_AT);
+		expect(await edgesOf(store, REPORT, "report-2", CITES.rel)).toEqual(["absent-1"]);
+		expect(await unresolvedReferences(store)).toMatchObject([{ reference: { "@id": "absent-1", "@type": REPORT } }]);
+	});
+
+	it("promotes the reference in place when the record is written, keeping one edge and the reading's statement", async () => {
+		await readTypedLinks(store, vocab, source, "[the plan:cites](#FieldReport:absent-1)", READ_AT);
+		await report("absent-1", Access.public);
+		await readTypedLinks(store, vocab, source, "[the plan:cites](#FieldReport:absent-1)", READ_AT);
+		expect(await edgesOf(store, REPORT, source.id, CITES.rel)).toEqual(["absent-1"]);
+		expect(await recordOf(store, REPORT, "absent-1", AccessQuery.all)).toMatchObject({ generatedAtTime: READ_AT });
+		expect((await statementsWith(store, CITES.rel)).map((row) => row.reading?.["@id"])).toEqual([readingIdFor(REPORT, source.id)]);
+		await readTypedLinks(store, vocab, source, "No link now.", READ_AT);
+		expect(await recordOf(store, REPORT, "absent-1", AccessQuery.all), "a retraction doesn't remove the record that replaced the reference").toBeDefined();
+	});
+
+	it("lists an unresolved reference as a statement row and a reference row, each with the remedies that open it and its type", async () => {
+		await readTypedLinks(store, vocab, source, "[the plan:cites](#FieldReport:absent-1)", READ_AT);
+		const remedies = [individualRemedy({ persistedAs: REPORT, id: "absent-1" }), typeCollectionRemedy(REPORT)];
+		expect(await statementsWith(store, CITES.rel)).toMatchObject([{ object: { "@id": "absent-1", "@type": REPORT }, unresolved: { remedies } }]);
+		expect(await unresolvedReferences(store)).toEqual([
+			{ reference: { "@id": "absent-1", "@type": REPORT }, reading: { "@id": readingIdFor(REPORT, source.id), "@type": READING_LABEL }, remedies },
+		]);
+		await report("absent-1", Access.public);
+		expect((await statementsWith(store, CITES.rel))[0]?.unresolved, "a written record resolves it").toBeUndefined();
+		expect(await unresolvedReferences(store)).toEqual([]);
+	});
+
+	it("refuses a typed link to a part of an absent record, as unheld, with the type's records as its remedy", async () => {
+		await expect(readTypedLinks(store, vocab, source, "[that clause:cites](#FieldReport:absent-1:~:text=a%20clause)", READ_AT)).rejects.toMatchObject({
+			refused: { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: REPORT, id: "absent-1" } },
+			remedy: typeCollectionRemedy(REPORT),
+		});
+		expect(await statedOf(store, REPORT, source.id), "and doesn't write a reading").toBeUndefined();
+	});
+
+	it("anchors a typed link's passage of a held record with the words its text fragment states around the quote", async () => {
+		await store.merge({ "@type": REPORT, id: "held-1", generatedAtTime: READ_AT, text: "The words before a clause and after it.", accessLevel: Access.public });
+		await readTypedLinks(store, vocab, source, "[that clause:cites](#FieldReport:held-1:~:text=before%20-,a%20clause,-%20and)", READ_AT);
+		const selector = async (field: string) => (await store.query({ predicate: field, namedGraph: TEXT_QUOTE_SELECTOR_LABEL })).map((q) => String(q.object));
+		expect([await selector("exact"), await selector("prefix"), await selector("suffix")]).toEqual([["a clause"], ["before "], [" and"]]);
+	});
+
+	it("refuses a caller that doesn't hold the write of the reference's level, with the request of that action as its remedy", async () => {
+		const action = writeAction(Access.public);
+		await expect(as(PRIVATE_READER, () => readTypedLinks(store, vocab, source, "[the plan:cites](#FieldReport:absent-1)", READ_AT))).rejects.toMatchObject({
+			refused: { cause: REFUSAL_CAUSE.lacksAction, action },
+			remedy: { do: "request", action },
+		});
+		expect(await edgesOf(store, REPORT, source.id, CITES.rel), "and writes neither the edge").toEqual([]);
+		expect(await statedOf(store, REPORT, source.id), "nor a reading").toBeUndefined();
+	});
+
+	it("writes a reference at the text's level narrowed to its type's, so a public reader doesn't read a private text's reference", async () => {
+		await report("private-1", Access.private);
+		const secret = { label: REPORT, id: "private-1" };
+		await readTypedLinks(store, vocab, secret, "[the plan:cites](#FieldReport:absent-1) and [the key:cites](#Secret:s1)", READ_AT);
+		await readTypedLinks(store, vocab, source, "[the key:cites](#Secret:s2)", READ_AT);
+		expect(await as(PUBLIC_READER, () => statementsWith(store, CITES.rel)), "a public text's link to a private type's reference").toMatchObject([
+			{ subject: { "@id": source.id }, object: { "@id": "s2", "@type": SECRET } },
+		]);
+		expect(await as(PUBLIC_READER, () => edgesOf(store, REPORT, secret.id, CITES.rel)), "a private text's links").toEqual([]);
+		await expect(
+			as(PUBLIC_READER, () => store.merge({ "@type": TASK, "@id": "t1", accessLevel: Access.public, [CITES.rel]: referenceTo(REPORT, "absent-1") })),
+			"a public writer reaches the private reference as it reaches a record it doesn't read",
+		).resolves.toBeDefined();
+	});
+
+	it("promotes a reference only through its type's schema and the writer's levels", async () => {
+		await readTypedLinks(store, vocab, source, "[the next task:requires](#Task:t1)", READ_AT);
+		await expect(
+			store.merge({ "@type": TASK, id: "t1", name: "", actionStatus: SCHEMA_POTENTIAL_ACTION_STATUS, generatedAtTime: READ_AT, accessLevel: Access.public }),
+		).rejects.toThrow("name");
+		const node = { "@type": TASK, id: "t1", name: "The next task", actionStatus: SCHEMA_POTENTIAL_ACTION_STATUS, generatedAtTime: READ_AT, accessLevel: Access.public };
+		await expect(as(PRIVATE_READER, () => store.merge(node))).rejects.toMatchObject({ refused: { cause: REFUSAL_CAUSE.lacksAction, action: writeAction(Access.public) } });
+		expect(await store.versionOf({ label: TASK, id: "t1" }), "the reference stays").toBeNull();
+		await store.merge(node);
+		expect(await edgesOf(store, REPORT, source.id, REQUIRES.rel)).toEqual(["t1"]);
+	});
+});
+
+describe("a text's declared rows", () => {
+	let store: QuadStore;
+	const plan = { label: REPORT, id: "plan" };
+	const PLAN = [
+		'## <a id="Task:stage"></a> **The stage** [in progress:actionStatus](ActiveActionStatus)',
+		"",
+		'- [ ] <a id="Task:write"></a> **Write the store contract**: it [needs:requires](#Task:read) and [follows:cites](#FieldReport:spec)',
+		'- [x] <a id="Task:read"></a> **Read the specification**',
+		"",
+		"The document [cites:cites](#FieldReport:spec) on its own.",
+	].join("\n");
+	const taskOf = (id: string) => store.readRecord({ label: TASK, schema: TaskSchema }, id, AccessQuery.all);
+
+	beforeEach(async () => {
+		store = storeDeclaring(DECLARED, STORE_LEVELS);
+		for (const id of [plan.id, "spec", "other"]) await store.merge({ "@type": REPORT, id, generatedAtTime: READ_AT, text: "A text.", accessLevel: Access.public });
+	});
+
+	it("writes each row's record with its name, description, status and the heading it is part of, generated by the reading", async () => {
+		await readTypedLinks(store, vocab, plan, PLAN, READ_AT);
+		expect(await taskOf("stage")).toMatchObject({ name: "The stage", actionStatus: SCHEMA_ACTIVE_ACTION_STATUS, accessLevel: Access.public });
+		expect(await taskOf("write")).toMatchObject({
+			name: "Write the store contract",
+			description: "it [needs:requires](#Task:read) and [follows:cites](#FieldReport:spec)",
+			actionStatus: SCHEMA_POTENTIAL_ACTION_STATUS,
+		});
+		expect(await taskOf("read")).toMatchObject({ actionStatus: SCHEMA_COMPLETED_ACTION_STATUS });
+		expect(await edgesOf(store, TASK, "write", PART_OF.rel)).toEqual(["stage"]);
+		expect(await declaringText(store, { label: TASK, id: "write" })).toEqual({ reading: readingIdFor(REPORT, plan.id), text: plan });
+	});
+
+	it("states a row's links about the row's record, and the text's other links about the text", async () => {
+		await readTypedLinks(store, vocab, plan, PLAN, READ_AT);
+		expect(await edgesOf(store, TASK, "write", REQUIRES.rel)).toEqual(["read"]);
+		expect(await edgesOf(store, TASK, "write", CITES.rel)).toEqual(["spec"]);
+		expect(await edgesOf(store, REPORT, plan.id, CITES.rel)).toEqual(["spec"]);
+	});
+
+	it("updates a row's record in place when the text is read again, keeping another text's edge to it", async () => {
+		await readTypedLinks(store, vocab, plan, PLAN, READ_AT);
+		await readTypedLinks(store, vocab, { label: REPORT, id: "other" }, "[the work:cites](#Task:write)", READ_AT);
+		await readTypedLinks(store, vocab, plan, PLAN.replace("- [ ] ", "- [x] ").replace(": it [needs:requires](#Task:read) and [follows:cites](#FieldReport:spec)", ""), READ_AT);
+		const write = await taskOf("write");
+		expect(write).toMatchObject({ actionStatus: SCHEMA_COMPLETED_ACTION_STATUS });
+		expect(write?.description, "a description the row no longer states").toBeUndefined();
+		expect(await edgesOf(store, TASK, "write", REQUIRES.rel)).toEqual([]);
+		expect(await edgesOf(store, REPORT, "other", CITES.rel)).toEqual(["write"]);
+	});
+
+	it("removes a row's record when the text no longer declares it", async () => {
+		await readTypedLinks(store, vocab, plan, PLAN, READ_AT);
+		await readTypedLinks(store, vocab, plan, PLAN.split("\n").slice(0, 3).join("\n"), READ_AT);
+		expect(await taskOf("read")).toBeUndefined();
+		expect(await taskOf("write")).toBeDefined();
+	});
+
+	it("refuses a second text that declares the same record, with the remedy that opens the row of the text that declares it", async () => {
+		await readTypedLinks(store, vocab, plan, PLAN, READ_AT);
+		const record = { persistedAs: TASK, id: "read" };
+		await expect(readTypedLinks(store, vocab, { label: REPORT, id: "other" }, '- [ ] <a id="Task:read"></a> **Read it again**', READ_AT)).rejects.toMatchObject({
+			refused: { cause: REFUSAL_CAUSE.lifecycle, record, state: DECLARED_STATE.declared },
+			remedy: partRemedy({ persistedAs: REPORT, id: plan.id }, { exact: declarationAnchor(record) }),
+		});
+		expect((await taskOf("read"))?.name).toBe("Read the specification");
+	});
+
+	it("refuses a row that declares a record written by hand", async () => {
+		await store.merge({ "@type": TASK, id: "read", name: "By hand", actionStatus: SCHEMA_POTENTIAL_ACTION_STATUS, generatedAtTime: READ_AT, accessLevel: Access.public });
+		await expect(readTypedLinks(store, vocab, plan, PLAN, READ_AT)).rejects.toMatchObject({
+			refused: { cause: REFUSAL_CAUSE.lifecycle, record: { persistedAs: TASK, id: "read" }, state: DECLARED_STATE.undeclared },
+			remedy: individualRemedy({ persistedAs: TASK, id: "read" }),
+		});
+	});
+
+	it("promotes a reference another text made when a row declares its record", async () => {
+		await readTypedLinks(store, vocab, { label: REPORT, id: "other" }, "[the work:cites](#Task:write)", READ_AT);
+		await readTypedLinks(store, vocab, plan, PLAN, READ_AT);
+		expect((await taskOf("write"))?.name).toBe("Write the store contract");
+		expect(await edgesOf(store, REPORT, "other", CITES.rel)).toEqual(["write"]);
+		expect(await unresolvedReferences(store)).toEqual([]);
+	});
+
+	it("names the reading as the generator of each record the text declares", async () => {
+		await readTypedLinks(store, vocab, plan, PLAN, READ_AT);
+		expect(await edgesOf(store, TASK, "stage", WAS_GENERATED_BY.rel)).toEqual([readingIdFor(REPORT, plan.id)]);
+		expect(curieOf({ label: TASK, id: "stage" })).toBe("Task:stage");
+		expect(await store.query({ subject: NOTE_LABEL })).toEqual([]);
+	});
+});

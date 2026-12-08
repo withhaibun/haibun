@@ -15,7 +15,7 @@ import { formsOfBody, keptBodyFields, storedFieldsOf } from "../../records/deriv
 import { heldOutsideAudience, outsideAudience, seenAt, visibleInAudience, widenedInAudience, writesAtEveryLevel, writtenAt } from "../../domains/actions.js";
 import { ownedEdges, type TReadDeclaration, type TReadDeclarations } from "../../records/derivations/read-records.js";
 import { QuadLayer } from "../../records/machines/quad-layer.js";
-import { NotUnique, uniqueValuesOf, type TRecordName } from "../../records/domains/unit.js";
+import { NotUnique, REFERENCE_MARK, uniqueValuesOf, type TRecordName } from "../../records/domains/unit.js";
 import { changedFields, partDeclarationOf, restatesHeld, statesOnlyId, wholeFields, UNDECLARED_ID_FIELD, type TPart } from "../../records/derivations/unit-parts.js";
 import type { TLeveledPart } from "../../records/derivations/write-levels.js";
 import { contractChangesOf, type TPartChanges } from "../../records/derivations/contract-writes.js";
@@ -94,6 +94,9 @@ export const holding = (quad: Omit<TQuad, "timestamp">, replaces: (held: TQuad) 
 
 /** Doesn't select a quad, for a change that only adds one. */
 const keepsEvery = (): boolean => false;
+
+/** Whether a quad marks its subject as a reference. A read doesn't return it, and a write of the record removes it. */
+export const marksReference = (quad: Pick<TQuad, "predicate">): boolean => quad.predicate === REFERENCE_MARK;
 
 /** The key of a record of type `label` and id `id` among the records a read reaches, which a type and an id name together. */
 export const subjectKey = (label: string, id: string): string => JSON.stringify([label, id]);
@@ -179,15 +182,20 @@ export abstract class OwnLayerStore {
 		return [...this.quads.ofSubject(label, id)].find((q) => q.predicate === field && !q.objectType);
 	}
 
-	/** Returns whether this store's own layer holds the record `name` names: a field of it. A subject of which the layer holds
-	 *  only edges is a reference, which a write of the record replaces, as a store that keeps edges strictly holds one. */
 	/** The fields this store's own layer holds of a part's record. */
 	protected heldFields({ label, id }: TRecordName): Record<string, unknown> {
 		return Object.fromEntries([...this.quads.ofSubject(label, id)].filter((q) => !q.objectType).map((q) => [q.predicate, q.object]));
 	}
 
+	/** Returns whether this store's own layer holds the record `name` names: a field of it other than the mark of a reference. A
+	 *  subject of which the layer holds only edges, or a reference's mark, isn't a record a write reads. */
 	protected holds({ label, id }: TRecordName): boolean {
-		return [...this.quads.ofSubject(label, id)].some(({ objectType }) => objectType === undefined);
+		return [...this.quads.ofSubject(label, id)].some((q) => q.objectType === undefined && !marksReference(q));
+	}
+
+	/** Returns whether this store's own layer holds a reference in place of the record `name` names. */
+	protected holdsReference({ label, id }: TRecordName): boolean {
+		return [...this.quads.ofSubject(label, id)].some(marksReference);
 	}
 
 	/** Applies changes in order inside an atomic layer transaction when supported. */
@@ -216,7 +224,7 @@ export abstract class OwnLayerStore {
 	protected changesOf(part: TLeveledPart, held: boolean): TChange[] {
 		const { label, id } = part;
 		const { accessLevel } = part.fields;
-		const records = held ? this.fieldChanges(part) : statesOnlyId(part) ? [] : this.recordChanges(part);
+		const records = held ? this.fieldChanges(part) : statesOnlyId(part) ? this.referenceChanges(part) : this.recordChanges(part);
 		// A record's quads are held at one level, so a read at a level reads the record whole. A part that moves a held record to
 		// another level moves each quad of the record, and the part's own changes then replace the quads they write.
 		const moved =
@@ -234,8 +242,18 @@ export abstract class OwnLayerStore {
 		return [...moved, ...records, ...edges];
 	}
 
+	/** Returns the change that writes a reference in place of a record this store's own layer doesn't hold: the reference's mark at the
+	 *  part's level. A reference the layer holds keeps the level it was first written at, so a write from a text read more widely
+	 *  doesn't widen the reference another text made. */
+	// X-DECISION: a held reference keeps its first level, so no reading widens what another reading wrote.
+	private referenceChanges({ label, id, fields }: TLeveledPart): TChange[] {
+		if (this.holdsReference({ label, id })) return [];
+		return [holding({ subject: id, predicate: REFERENCE_MARK, object: true, namedGraph: label, accessLevel: fields.accessLevel }, marksReference)];
+	}
+
 	/**
-	 * Returns the changes of a record this store's own layer doesn't hold. A record states its level, and each of its quads is held at
+	 * Returns the changes of a record this store's own layer doesn't hold. A write of a record the layer holds a reference of replaces
+	 * the reference's mark, so each edge that reached the reference reaches the record. A record states its level, and each of its quads is held at
 	 * that level. A type that declares its schema writes the fields its schema parsed and the edges its topology declares; a type a
 	 * store holds without a declaration, such as a test's own, is a record of fields. A null states a field the record doesn't hold.
 	 */
@@ -245,9 +263,13 @@ export abstract class OwnLayerStore {
 		const held = Object.fromEntries(Object.entries(wholeFields(part, this.idFieldOf(label))).filter(([, value]) => value !== null));
 		const declaration = this.declarations?.().of(label);
 		const validated = declaration?.schema === undefined ? RecordSchema.parse(held) : declaredRecord(declaration.schema, declaration, label, held);
-		return Object.entries(validated)
-			.filter(([, value]) => value !== undefined && value !== null)
-			.map(([predicate, object]) => holding({ subject: id, predicate, object: heldValue(object), namedGraph: label, accessLevel }, keepsEvery));
+		const replaced: TChange = { namedGraph: label, subject: id, replaces: marksReference };
+		return [
+			replaced,
+			...Object.entries(validated)
+				.filter(([, value]) => value !== undefined && value !== null)
+				.map(([predicate, object]) => holding({ subject: id, predicate, object: heldValue(object), namedGraph: label, accessLevel }, keepsEvery)),
+		];
 	}
 
 	/** Returns the changes of the fields of a held record: a value replaces the field, and a null removes it. Each field is held at the
@@ -284,6 +306,13 @@ export abstract class OwnLayerStore {
 	/** Whether a read at `asked` returns a quad this store holds, by the rule of every store. A read that doesn't state a
 	 *  level reads at the caller's ceiling, and the instance's own read returns every level. */
 	protected seen(asked: AccessLevel | undefined): (q: TQuad) => boolean {
+		const read = this.seenAtLevel(asked);
+		// A reference's mark isn't a fact of a record, so a read doesn't return it.
+		return (q) => !marksReference(q) && read(q);
+	}
+
+	/** Whether a read at `asked` returns a quad by its level and audience alone. */
+	private seenAtLevel(asked: AccessLevel | undefined): (q: TQuad) => boolean {
 		if (!this.levels) return () => true;
 		const { ceiling, audience } = this.levels.bound();
 		const level = asked === undefined ? ceiling : seenAt(asked, ceiling);

@@ -103,6 +103,9 @@ type TStoreNature = {
 	/** True for a store that reads quads only by a key: a subject, or a relation and the record it reaches. It refuses a
 	 *  pattern without one and a read of every quad, since it holds every record of every type. */
 	keyed?: boolean;
+	/** True for a store that holds a copy of what a site served, such as a page's. It holds each edge as it is stated, and doesn't
+	 *  refuse an edge whose target it doesn't hold, since the site refused such an edge where it was written. */
+	copies?: boolean;
 };
 
 const sorted = (quads: TQuad[]): string[] => quads.map((q) => `${q.namedGraph}|${q.subject}|${q.predicate}=${JSON.stringify(q.object)}`).sort();
@@ -130,6 +133,7 @@ export function describeQuadStore(
 	const OTHER = ISSUE;
 	const discards = hooks.nature?.discards !== false;
 	const keyed = hooks.nature?.keyed === true;
+	const copies = hooks.nature?.copies === true;
 	describe(`the quad store (${name})`, () => {
 		let store: IQuadStore;
 		beforeEach(async () => {
@@ -274,6 +278,60 @@ export function describeQuadStore(
 			await store.merge({ "@type": MEMO, id: "c2", generatedAtTime: CREATED_AT, content: "about something else", accessLevel: Access.public });
 			await store.merge({ "@type": MEMO, "@id": "c1", [ABOUT]: referenceTo(ISSUE, "i1") });
 			expect((await store.query({ predicate: ABOUT, object: "i1", namedGraph: MEMO })).map((q) => q.subject)).toEqual(["c1"]);
+		});
+
+		describe("holds a reference in place of a record it doesn't hold yet", () => {
+			// A reader reads a reference at its level, as it reads a record, and the suite's stores read at the public level.
+			/** Writes the reference to an issue: its type, its id and its level alone. */
+			const reference = (id: string, accessLevel: string): Promise<string> => store.merge({ "@type": ISSUE, "@id": id, accessLevel });
+			/** Writes a memo at `accessLevel` whose relation that requires a held target reaches the issue `issue`. */
+			const about = async (memo: string, issue: string, accessLevel: string): Promise<void> => {
+				await store.merge({ "@type": MEMO, id: memo, generatedAtTime: CREATED_AT, content: memo, accessLevel });
+				await store.merge({ "@type": MEMO, "@id": memo, [ABOUT]: referenceTo(ISSUE, issue) });
+			};
+			const issueIds = async (): Promise<unknown[]> => idsOf((await store.readRecords(query({ accessLevel: AccessQuery.all, label: ISSUE }))).vertices);
+
+			it("doesn't read a reference as a record, and lets an edge that requires a held target reach it", async () => {
+				await reference("r1", Access.public);
+				expect(await store.versionOf({ label: ISSUE, id: "r1" }), "a reference has no version").toBeNull();
+				expect(await store.readRecord({ label: ISSUE, schema: RecordSchema }, "r1", AccessQuery.all)).toBeUndefined();
+				expect(await store.query({ subject: "r1", namedGraph: ISSUE })).toEqual([]);
+				expect(await issueIds()).toEqual([]);
+				await about("c1", "r1", Access.public);
+				expect((await store.query({ subject: "c1", predicate: ABOUT, namedGraph: MEMO })).map((q) => q.object)).toEqual(["r1"]);
+				if (!copies) await expect(about("c2", "absent", Access.public), "a target that is neither a record nor a reference").rejects.toThrow("absent");
+			});
+
+			it("replaces a reference with the record a later write states, keeping each edge that reached it once", async () => {
+				await reference("r1", Access.public);
+				await about("c1", "r1", Access.public);
+				await store.merge({ "@type": ISSUE, id: "r1", generatedAtTime: CREATED_AT, status: "open", accessLevel: Access.public });
+				expect(await store.versionOf({ label: ISSUE, id: "r1" })).not.toBeNull();
+				expect((await store.readRecord({ label: ISSUE, schema: RecordSchema }, "r1", AccessQuery.all))?.status).toBe("open");
+				expect(await issueIds()).toEqual(["r1"]);
+				const reached = await store.readRecords(query({ accessLevel: AccessQuery.all, referencedBy: { label: MEMO, id: "c1" } }));
+				expect(idsOf(reached.vertices)).toEqual(["r1"]);
+			});
+
+			it("writes a reference once, and a write of it again keeps the level it was first written at", async () => {
+				await reference("r1", Access.public);
+				await reference("r1", Access.private);
+				expect(await store.query({ subject: "r1", namedGraph: ISSUE })).toEqual([]);
+				await expect(about("c1", "r1", Access.public), "a reader at the level the reference was first written at reaches it").resolves.toBeUndefined();
+			});
+
+			it("removes a reference that no edge reaches, and keeps a reference an edge reaches and a record that replaced one", async () => {
+				await reference("r1", Access.public);
+				await about("c1", "r1", Access.public);
+				await store.remove({ label: ISSUE, id: "r1", reference: true });
+				await expect(about("c2", "r1", Access.public), "an edge still reaches it, so it stays").resolves.toBeUndefined();
+				for (const memo of ["c1", "c2"]) await store.remove({ label: MEMO, id: memo, edge: { rel: ABOUT, to: { label: ISSUE, id: "r1" } } });
+				await store.remove({ label: ISSUE, id: "r1", reference: true });
+				if (!copies) await expect(about("c3", "r1", Access.public), "the removed reference isn't a target").rejects.toThrow("r1");
+				await store.merge({ "@type": ISSUE, id: "i1", generatedAtTime: CREATED_AT, accessLevel: Access.public });
+				await store.remove({ label: ISSUE, id: "i1", reference: true });
+				expect(await issueIds()).toEqual(["i1"]);
+			});
 		});
 
 		describe("how many records fall in each division of a span", () => {
