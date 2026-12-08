@@ -20,7 +20,7 @@ export const RESOURCE_LABEL = "Resource";
 /** haibun's canonical vocabulary namespace. It is the base where a request doesn't supply a serving host, and a consumer
  *  publishes a sub-vocabulary under it. A served @context binds `hbn` under the request host instead. */
 export const HAIBUN_NS = "https://withhaibun.github.io/ns/";
-const HAIBUN_NS_PATH = "/ns/";
+export const HAIBUN_NS_PATH = "/ns/";
 /** The @context prefix bound to the haibun namespace. Any other prefix names a separate vocabulary, not haibun's. */
 export const HAIBUN_PREFIX = "hbn";
 export const HAIBUN_PREFIXES = [HAIBUN_PREFIX] as const;

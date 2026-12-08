@@ -13,7 +13,9 @@ import { HAIBUN_PREFIX, LinkRelations, type THypermediaTopology, type TRegistere
 import { RDF, SH, XSD } from "../../domains/vocabularies.js";
 import { TERM_KIND, type TTermDefinition, type TTermDefinitions } from "./term-definitions.js";
 
-const { namedNode, literal, blankNode, quad } = DataFactory;
+const { namedNode, literal, quad } = DataFactory;
+/** A blank node labelled by `label` with each character a Turtle label can't hold replaced, so a writer states it as the label states it. */
+const blankNode = (label: string) => DataFactory.blankNode(label.replace(/[^\w-]/g, "_"));
 /** A JSON Schema as a field states it. */
 type TJsonSchema = Record<string, unknown>;
 
