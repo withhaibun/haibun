@@ -20,7 +20,7 @@ import { ShuElement, type TLinkedData, EmptyStateSchema } from "../../components
 // The view catalog itself, never the render-type module that re-exports it: that pulls the whole 3D layout chain in
 // behind a name this element only reads.
 import { VIEW_LABELS, type ViewType } from "../domains/views.js";
-import type { GraphSceneConfig } from "./scene.js";
+import type { GraphSceneConfig } from "../domains/scene-model.js";
 import type { TViewForces } from "./render-type.js";
 import "@haibun/shu/page/components/shu-field.js";
 import "../../components/shu-field.js";

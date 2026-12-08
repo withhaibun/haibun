@@ -4,6 +4,7 @@
  * `ganttStart`/`ganttEnd`/`ganttDuration`/`ganttEffort`/`ganttDepends` is picked up, not a fixed predicate list.
  */
 import { LinkRelations, isSubPropertyOf } from "@haibun/core/lib/domains/resources.js";
+import type { RescheduleUpdate } from "../domains/scene-model.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import type { TTaskState } from "@haibun/core/lib/records/domains/task-state.js";
 
@@ -109,4 +110,22 @@ export function cascadeReschedule(draggedId: string, deltaMs: number, tasks: TGa
 		if (waiting !== undefined) queue.push(...waiting);
 	}
 	return shifted;
+}
+
+/** Returns the writes that move task `draggedId` by `deltaMs` and every task that depends on it by the same difference (`cascadeReschedule`). `typeOf` names the type
+ *  of a task the scene holds, and `fieldsOf` the fields of a type that state its start and end. A task the scene doesn't hold takes the dragged task's type. */
+export function rescheduleWrites(
+	draggedId: string,
+	draggedType: string,
+	deltaMs: number,
+	tasks: TGanttTask[],
+	typeOf: (id: string) => string | undefined,
+	fieldsOf: (type: string) => { startField: string; endField?: string },
+): RescheduleUpdate[] {
+	return [...cascadeReschedule(draggedId, deltaMs, tasks)].map(([id, { start, end }]) => {
+		const found = typeOf(id);
+		const label = found === undefined ? draggedType : found;
+		const { startField, endField } = fieldsOf(label);
+		return { label, id, data: { [startField]: new Date(start).toISOString(), ...(endField === undefined ? {} : { [endField]: new Date(end).toISOString() }) } };
+	});
 }

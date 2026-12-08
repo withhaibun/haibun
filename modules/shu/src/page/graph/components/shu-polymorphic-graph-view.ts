@@ -63,7 +63,8 @@ import { viewHeadCss, viewActions, rotateControls, SETTINGS_GROUP_NAMES } from "
 import { iconToggle } from "../../components/styles.js";
 import type { TSettingsGroup } from "../../../domains/elements.js";
 
-import { type GraphSceneConfig, type GraphSceneModel, type GraphSceneChangedDetail, type RescheduleUpdate, type ShuGraphScene } from "./scene.js";
+import type { ShuGraphScene } from "./scene.js";
+import type { GraphSceneConfig, GraphSceneModel, GraphSceneChangedDetail, RescheduleUpdate } from "../domains/scene-model.js";
 import { GRAPH_SCENE_EVENT } from "../domains/graph-types.js";
 import { PaneOpenSchema, addsToSelection, type TPaneOpen } from "../../derivations/pane-kinds.js";
 import "./scene.js";

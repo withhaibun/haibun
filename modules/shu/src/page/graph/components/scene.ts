@@ -9,23 +9,20 @@ import { ShuElement, type TLinkedData } from "../../components/shu-element.js";
 import { REDUCED_MOTION_QUERY } from "../../components/styles.js";
 import { SITE_KEY, type GraphModel } from "../../../domains/graph-model.js";
 import { omittedOf } from "../../../derivations/graph-model.js";
-import { latestStep, readsEveryStatement, statedAboutFirst, visibleGraphLd, type TLatestStep, type TVisibleGraphLd } from "../derivations/summary.js";
-import { DEFAULT_PER_TYPE_LIMIT } from "../domains/snapshot.js";
+import { latestStep, readsEveryStatement, statedAboutFirst, visibleGraphLd, type TVisibleGraphLd } from "../derivations/summary.js";
+import { DEFAULT_CONFIG, DEFAULT_MODEL, type GraphSceneChangedDetail, type GraphSceneConfig, type GraphSceneModel, type RescheduleUpdate } from "../domains/scene-model.js";
 import { dispatchSubjectEvent } from "../../controllers/subject-controller.js";
 import { SCOPE, entryOf } from "../../domains/current-subject.js";
-import { formatInstant, readerZone } from "../../derivations/time-format.js";
 import type { TGraphFrameLoop, TGraphFrameTime, TGraphRenderer, TSceneCamera } from "../ports.js";
 import type { FGInstance, TForcegraphElement, TSceneElement, TSceneRenderer } from "../adapters/force-graph.js";
-import { configureLabelFonts, makeTroikaChip, makeTroikaText, spriteVisual, type ChipThree } from "./troika-label.js";
-import { FULL_BURN, BREATH_MS } from "../derivations/highlight.js";
-import { typeAvatar } from "../derivations/type-avatar.js";
-import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
-import { PAGE_TERMS, type TCounted } from "@haibun/core/lib/domains/hypermedia.js";
+import { configureLabelFonts, makeTroikaText, type ChipThree } from "./troika-label.js";
+import { FULL_BURN } from "../derivations/highlight.js";
+import { PAGE_TERMS } from "@haibun/core/lib/domains/hypermedia.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { type GroupKeyMode, groupKeyOf, groupTitles } from "../derivations/grouping.js";
 import { linkKey, type KindTiers, type TGraphPreview } from "../derivations/focus-policy.js";
 import { withAxioms, type TAxiomOverlay } from "../derivations/axiom-overlay.js";
-import { quadsToGanttModel, cascadeReschedule, type TGanttTask, type TStatesOf } from "../derivations/gantt-model.js";
+import { quadsToGanttModel, rescheduleWrites, type TGanttTask } from "../derivations/gantt-model.js";
 import { availablePaints } from "../derivations/paint-select.js";
 import { ganttBarSpan, ganttExtentOf, type GanttTarget } from "../derivations/gantt-layout.js";
 import type { Adornment } from "../derivations/graph-layout.js";
@@ -33,15 +30,23 @@ import { CameraController } from "../controllers/camera-controller.js";
 import { PickController, type TPickThree } from "../controllers/pick-controller.js";
 import { GanttOverlay, type GanttThree } from "./gantt-overlay.js";
 import { EgoOverlay, type EgoThree } from "./ego-overlay.js";
-import { sceneDataHash, visibleGraph, type TSceneData } from "../derivations/scene-data.js";
+import { sceneDataHash, type TSceneData } from "../derivations/scene-data.js";
 import { DEFAULT_SPINE_RELATIONS, spineRelationsFrom } from "../derivations/spine-layout.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
+import { decorative, labelledAs, setAccessible } from "../../components/accessible-attributes.js";
+import { ARIA_PART } from "../../../domains/aria.js";
+import { hoverText, linkText, zFactorOf } from "../derivations/node-info.js";
+import { SCENE_STYLES } from "./scene-styles.js";
+import { configureLibraryGraph } from "../controllers/library-config.js";
+import { VisibleModel } from "../controllers/visible-model.js";
+import { nodeVisualOf } from "./node-visual.js";
+import { DrawingGate } from "../controllers/drawing-gate.js";
 import { RenderContext } from "./render-context.js";
 import { SceneController } from "../controllers/scene-controller.js";
-import { type RenderType, type TViewForces, buildRenderTypeRegistry } from "./render-type.js";
+import { type RenderType, buildRenderTypeRegistry } from "./render-type.js";
 import { type ViewType, FRAME, VIEW, isLaneView, viewChangeRebuildsNodes } from "../domains/views.js";
-import { holdsSchema, isSchemaType, schemaHoverText, schemaTypes } from "../../../derivations/ontology-projection.js";
+import { holdsSchema, schemaTypes } from "../../../derivations/ontology-projection.js";
 import {
 	actorTypesFor,
 	fromActorEdgeLabels,
@@ -60,17 +65,15 @@ import type { TFenceGl } from "../adapters/frame-time.js";
 import { ObserverController } from "../../controllers/observer-controller.js";
 import { pageAddress } from "../../controllers/hash-controller.js";
 import { carriedLabelFont } from "../../controllers/hydration-controller.js";
-import { recordViewBlip } from "../../controllers/blip-controller.js";
 import { LABEL_FONT_FALLBACKS_RELATIVE, LABEL_FONT_RELATIVE } from "../../../domains/serving.js";
 import { resolvePageAsset } from "../../domains/view-script.js";
-import { DEFAULT_REGULATION_THRESHOLDS, evaluateRegulation, newRegulationState, recordFrameTime } from "../derivations/regulation.js";
-import { GRAPH_DRAWING_BLIP, GRAPH_FRAME_BLIP, GRAPH_REGULATION_BLIP, type TDrawingReason, type TWakeCause } from "../../../domains/graph-blips.js";
-import { actorBars, seqLabelOf, seqNodesOf, sequenceExtentOf, type SeqNode } from "../derivations/sequence-model.js";
+import { DEFAULT_REGULATION_THRESHOLDS } from "../derivations/regulation.js";
+import { type TWakeCause } from "../../../domains/graph-blips.js";
+import { actorBars, seqLabelOf, sequenceExtentOf } from "../derivations/sequence-model.js";
 import { type FGNode, type FGLink, type XYZ, GRAPH_SCENE_EVENT, linkEndId, isPlaced, type TGraphEdgeChosen } from "../domains/graph-types.js";
 import { forceLayout, type IGraphLayout } from "../derivations/polymorphic-layout.js";
-import { chipTextHeight } from "../derivations/layout-forces.js";
-import { paintMarkScene, type ShapeThree } from "./node-shapes.js";
-import { PolymorphicFocus, NODE_RENDER_ORDER } from "../controllers/focus-controller.js";
+import { type ShapeThree } from "./node-shapes.js";
+import { PolymorphicFocus } from "../controllers/focus-controller.js";
 import { EnclosureController, type EnclosureThree, ENCLOSURE_FILL_OPACITY, ENCLOSURE_EDGE_OPACITY, type Obj3D } from "./enclosure.js";
 import { presentationForType } from "../derivations/type-presentation.js";
 import { EVERY_FRAME, type NodeMark } from "../domains/graph-scene.js";
@@ -101,66 +104,6 @@ import { nodeOpens } from "../derivations/node-pane.js";
  * shadow root would hide: a shadow-mounted scene boots but never attaches its graph.
  */
 
-/** The data the scene renders: the host's time-filtered slice plus the cluster metadata the layout and filter need. */
-export interface GraphSceneModel {
-	quads: TQuad[];
-	visibleQuads: TQuad[];
-	clusters: TCluster[];
-	knownClusters: Map<string, TCluster>;
-	hiddenGraphs: string[];
-	/** The predicates whose edges are hidden (the filter's properties group), dropped from the visible model, so every
-	 *  medium (WebGL, sequence, still, JSON-LD, the accessible document) reads the same edge set. */
-	hiddenPredicates: string[];
-	site?: string;
-	perTypeLimit: number;
-	timeCursor: number | null;
-	/** The task states of each subject the host's read of the snapshot states, which a node's mark and a gantt task read. */
-	taskStates: TStatesOf;
-}
-
-/** The layout choices, owned and persisted by the host, pushed down as a plain object so the scene doesn't hold persisted state. */
-export interface GraphSceneConfig {
-	viewType: ViewType;
-	flatten: boolean;
-	grouped: boolean;
-	groupBy: GroupKeyMode;
-	zBasis: "valid" | "indexed" | "connections";
-	labelAsZ: boolean;
-	/** Draw text labels on node marks; false collapses chips and tokens to compact coloured markers. */
-	nodeLabels: boolean;
-	/** Draw predicate labels along edges; false hides them from the canvas. */
-	edgeLabels: boolean;
-	/** Keep the active (selected) node centred and readable: every selection change and every settle re-frames its
-	 *  local context (the node + its 1-hop neighbours), keeping the user's orbit. */
-	follow: boolean;
-	/** Prune nodes without a visible edge: a visible-model adjustment, so every medium (WebGL, sequence, still,
-	 *  JSON-LD, the accessible document) reads the same pruned graph. */
-	prune: boolean;
-	/** Hold the accessible document open beside the scene. It is always there and always current: a keyboard reader
-	 *  tabs into it, and this shows it to everyone else too. */
-	readAsDocument: boolean;
-}
-
-/** One vertex the host must persist for a gantt-bar reschedule: the vertex to rewrite and its new start and end. */
-export interface RescheduleUpdate {
-	label: string;
-	id: string;
-	data: Record<string, string>;
-}
-
-/** The graph-scene-changed payload: the control-bar inputs the host renders. */
-export interface GraphSceneChangedDetail {
-	groupByAxes: string[];
-	/** The options the active view forces, so a host offers only the ones this view honours. */
-	forces: TViewForces;
-	paintOptions: Array<{ id: string; label: string }>;
-	counts: { nodes: number; edges: number; relTypes: number; omitted: TCounted; pruned: number };
-	latestStep: TLatestStep;
-	axisLegend: { from: string; to: string; count: number } | null;
-	/** The user's drag-pins (id → [x,y]) so the host can persist them across reloads. */
-	pins: Record<string, [number, number]>;
-}
-
 /** Empty state schema: the scene doesn't hold persisted state: all inputs are pushed via setModel/setConfig. */
 const SceneStateSchema = z.object({});
 
@@ -171,10 +114,6 @@ const SceneStateSchema = z.object({});
 // The focus subsystem declares NODE_RENDER_ORDER / FOCUS_RENDER_ORDER (it drives the chip pop).
 const EDGE_LABEL_RENDER_ORDER = 15;
 const EDGE_LABEL_TEXT_HEIGHT = 2; // edge labels' world text height
-// A persistent arrowhead on every edge so its direction (source → target) is always clear, not just during a
-// transient particle burst. Sized to the chip scale (~3) and placed past the link's midpoint toward the target.
-const ARROW_LENGTH = 3.5;
-const ARROW_REL_POS = 0.68;
 const LINK_OPACITY = 0.55; // resting edge opacity; focus raises incident edges to full and dims the rest (the focus subsystem reads it via the injected line tiers)
 
 // Two debounce tiers, by intent. A data arrival (new/removed nodes streaming in) coalesces into ~half-second clumps:
@@ -183,17 +122,10 @@ const LINK_OPACITY = 0.55; // resting edge opacity; focus raises incident edges 
 // type-filter) coalesces longer so rapid toggles collapse into ONE transition, then animates as a controlled tween.
 const DATA_DEBOUNCE_MS = 500;
 const WAKE_LABEL: TWakeCause = "label";
-// The scene renders on demand: a discrete change (data, selection, resize, theme) is drawn on the next frame, and then
-// the scene idles. A change made between gate ticks is seen by the next tick, which starts the renderer's loop, and the
-// renderer draws before the tick after it stops the loop: two ticks draw one frame. A motion (layout settle, tween,
-// drag, magnify ease, camera damping) keeps the scene drawing for as long as it moves, and no longer.
-const DIRTY_GRACE_FRAMES = 2;
 /** How long the ego overlay stays after the pointer leaves its node, chips and spokes. */
 const EGO_GRACE_MS = 500;
 // The library moves a particle a hundredth of its link each drawn frame, so a particle takes this many frames to cross.
 const PARTICLE_CROSSING_FRAMES = 100;
-// Cadence for the canvas-geometry wake detector (mouse-pick bounds + viewport aspect watchdog), sampled even when idle.
-const CANVAS_GEOMETRY_EVERY = 15;
 const LAYOUT_DEBOUNCE_MS = 450;
 
 // The enclosure subsystem declares the enclosure fill/edge/label render orders + heights (it draws the boxes); they're
@@ -235,31 +167,6 @@ const ENCLOSURE_FILL_TIERS: KindTiers = { full: ENCLOSURE_FILL_OPACITY, dimmed: 
 const ENCLOSURE_EDGE_TIERS: KindTiers = { full: ENCLOSURE_EDGE_OPACITY, dimmed: FOCUS_DIM, resting: ENCLOSURE_EDGE_OPACITY };
 const ENCLOSURE_LABEL_TIERS: KindTiers = { full: 1, dimmed: FOCUS_DIM, resting: 1 };
 
-const DEFAULT_MODEL: GraphSceneModel = {
-	quads: [],
-	visibleQuads: [],
-	clusters: [],
-	knownClusters: new Map(),
-	hiddenGraphs: [],
-	hiddenPredicates: [],
-	perTypeLimit: DEFAULT_PER_TYPE_LIMIT,
-	timeCursor: null,
-	taskStates: new Map(),
-};
-const DEFAULT_CONFIG: GraphSceneConfig = {
-	viewType: VIEW.force,
-	flatten: false,
-	grouped: false,
-	groupBy: "type",
-	zBasis: "valid",
-	labelAsZ: false,
-	nodeLabels: true,
-	edgeLabels: true,
-	follow: false,
-	prune: false,
-	readAsDocument: false,
-};
-
 export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	readonly #observers = new ObserverController(this);
 	readonly #motion = window.matchMedia(REDUCED_MOTION_QUERY);
@@ -279,11 +186,6 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	/** The ForceGraphVR instance, public so the host can delegate its `graph` accessor 1:1. The renderer displays the graph;
 	 *  what remains here is the camera, the controls, and the force simulation (see the plan doc). */
 	graph?: FGInstance;
-	// Render-on-demand bookkeeping: a monotonic frame counter, the frame up to which a discrete change keeps the scene
-	// drawing, and whether the A-Frame render loop is currently paused because motion has ended.
-	private rafFrame = 0;
-	private dirtyUntilFrame = 0;
-	private dirtyCause: TWakeCause = "data"; // what set dirtyUntilFrame, named while its grace lasts
 	/** The library's entity once the scene loaded. The library sets its object on the entity once it laid out its first
 	 *  data, and until then its engine doesn't hold a layout to tick, so the scene doesn't feed or pace it: a reheat before
 	 *  then makes the library's next frame read a layout that doesn't exist. */
@@ -293,15 +195,35 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	private get libraryLaidOut(): boolean {
 		return this.forcegraphEl?.getObject3D(FORCEGRAPH_OBJECT) !== undefined;
 	}
-	private lastBreathAt = 0; // when the active node's glow was last redrawn; the breath runs on BREATH_MS, not on frames
-	private regulation = newRegulationState(); // the scene's own regulator of decorative motion, on what a frame takes
-	/** Why the scene draws now, since when and which frame, and how many changes woke it since, so each change of reason
-	 *  records how long the last one drew. */
-	private drawingFor: { reason: TDrawingReason; since: number; frame: number; wakes: number } = { reason: "rest", since: 0, frame: 0, wakes: 0 };
-
-	// Set when the focus (selection/hover) changes or a settle rebuilt the visuals: the render loop keeps drawing until it
-	// applies the focus at rest, then clears it. Distinct from dirtyUntilFrame (a fixed grace): a focus may take longer.
-	private focusDirty = false;
+	/** The gate that selects, each frame, whether the scene draws, and records why. */
+	private gate = new DrawingGate({
+		host: this,
+		clock: this.#parts.clock,
+		busy: (changing) => this.#reading?.busy(changing),
+		dragging: () => this.pick.drag.dragging,
+		tweening: () => this.#parts.tween.running,
+		engineFrozen: () => this.#parts.engine.mode === "frozen",
+		magnifying: () => this.focusCtl.magnifying,
+		egoFading: () => this.egoOverlay.fading,
+		settling: () => this.settling(),
+		nodes: () => this.nodeMap.size,
+		updateHighlight: () => this.focusCtl.updateHighlight(this.decorates()),
+		applyFocus: () => this.applyFocus(),
+		checkCanvasGeometry: () => this.checkCanvasGeometry(),
+		runFrameJobs: () => this.#parts.frame.tick(),
+	});
+	private markDirty(cause: TWakeCause, grace?: number): void {
+		this.gate.markDirty(cause, grace);
+	}
+	private requestFocusAtRest(): void {
+		this.gate.requestFocusAtRest();
+	}
+	/** Whether a repaint or a relayout is scheduled, the camera hasn't rested, a newcomer's welcome is to end, or a chip's text is to land. */
+	private settling(): boolean {
+		if (this.repaintTimer !== undefined || this.layoutTimer !== undefined || this.cameraCtl.pending || this.focusCtl.welcoming > 0) return true;
+		for (const n of this.nodeMap.values()) if (n.__visual?.layingOut) return true;
+		return false;
+	}
 	private get viewType(): ViewType {
 		return this.config.viewType;
 	}
@@ -484,7 +406,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	private renderTypes = buildRenderTypeRegistry(
 		{ ganttTarget: (id) => this.ganttTargets.get(id), ganttPlacement: () => ({ scale: this.ganttScale, count: this.ganttTargets.size }) },
 		{
-			seqNodes: () => this.seqNodes(),
+			seqNodes: () => this.visible.seqNodes,
 			seqEdges: () => this.visibleModel().edges.map((e) => ({ from: e.from, to: e.to, predicate: e.predicate })),
 			seqOptions: () => ({
 				labelOf: (participantId) => seqLabelOf(participantId, this.nodeMap.get(participantId), roleNounFor),
@@ -525,14 +447,8 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	private lastModelHash?: number;
 	/** The hash of the scene's inputs at the last repaint, compared before a model is built (PF31). */
 	private lastInputHash?: number;
-	// Per-repaint memo of the visible model and its sequence-node projection. The layered/sequence render types cache
-	// their layout on the seqNodes() array reference and expect a fresh array only per repaint; seqNodes() built a new
-	// array every call, so those caches never hit and the layout was recomputed ~once per node per feed. Cleared at each
-	// repaint entry (invalidateModelCache), so the reference is stable within a repaint and fresh across repaints.
-	private modelCache?: GraphModel;
-	/** The nodes prune took out of the visible model last built. */
-	private prunedCount = 0;
-	private seqNodesCache?: SeqNode[];
+	/** The visible model and its sequence nodes, built once for each repaint. */
+	private visible = new VisibleModel({ data: () => this.sceneData(), times: () => this.pipeline.extractTimes().times });
 	// The ghost tween of a layout change: each frame the node pins ease from where they were toward where they land.
 	// Picking and dragging: which node a press, a click or a projection names, and a node's drag, whose machine holds the
 	// pin geometry. After release the dragged node's pin persists until the next layout change re-solves and releases it.
@@ -801,36 +717,12 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		// U-DECISION: the library's fullscreen and VR buttons take the shu icon button's size, in the canvas's lower-right corner,
 		// since the library attaches them inside the scene it draws.
 		return html`
-			<style>
-				shu-graph-scene { display: contents; }
-				shu-graph-scene #polymorphic-info { position: absolute; bottom: var(--shu-space-5); left: var(--shu-space-5); z-index: 12; max-width: 70%; min-height: 20px; background: var(--shu-bg-elevated); padding: var(--shu-space-3) var(--shu-space-4); border-left: 3px solid var(--shu-accent); border-radius: var(--shu-radius); font-family: var(--shu-font-family); font-size: var(--shu-font-sm); color: var(--shu-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-				shu-graph-scene #polymorphic-info[hidden] { display: none; }
-				shu-graph-scene #polymorphic-selection { position: absolute; bottom: var(--shu-space-5); right: calc(var(--shu-icon-btn) + 2 * var(--shu-space-3)); z-index: 12; max-width: 50%; background: var(--shu-bg-elevated); padding: var(--shu-space-2) var(--shu-space-3); border-right: 3px solid var(--shu-accent); border-radius: var(--shu-radius); font-family: var(--shu-font-family); font-size: var(--shu-font-sm); color: var(--shu-fg); }
-				shu-graph-scene #polymorphic-selection[hidden] { display: none; }
-				shu-graph-scene #polymorphic-compass { position: absolute; top: var(--shu-space-5); left: var(--shu-space-5); width: 72px; height: 72px; z-index: 9; pointer-events: none; opacity: 0.9; }
-				shu-graph-scene #polymorphic-axis-legend { position: absolute; top: var(--shu-space-5); right: var(--shu-space-5); z-index: 10; pointer-events: none; background: var(--shu-bg-elevated); padding: var(--shu-space-2) var(--shu-space-4); border-right: 3px solid var(--shu-accent); border-radius: var(--shu-radius); font-family: var(--shu-font-family); font-size: var(--shu-font-sm); color: var(--shu-fg); }
-				shu-graph-scene #polymorphic-axis-legend .axis-row { display: flex; gap: var(--shu-space-2); align-items: baseline; }
-				shu-graph-scene #polymorphic-axis-legend .axis-key { color: var(--shu-fg-muted); min-width: 3.5em; }
-				shu-graph-scene #polymorphic-canvas { position: absolute; inset: 0; overflow: hidden; }
-				shu-graph-scene :is(.a-enter-vr, .a-enter-ar) { width: auto; right: var(--shu-space-3); bottom: var(--shu-space-3); }
-				shu-graph-scene :is(.a-enter-vr-button, .a-enter-ar-button) { width: var(--shu-icon-btn); height: var(--shu-icon-btn); min-width: 0; min-height: 0; background-size: 80% 80%; border-radius: var(--shu-radius); }
-				shu-graph-scene #polymorphic-canvas a-scene, shu-graph-scene #polymorphic-canvas canvas { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; z-index: 0 !important; display: block; }
-				shu-graph-scene #polymorphic-a11y { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-				shu-graph-scene #polymorphic-a11y button { user-select: text; background: none; border: 0; padding: 0; margin: 0; font: inherit; text-align: left; color: var(--shu-accent); text-decoration: underline; cursor: pointer; }
-				shu-graph-scene #polymorphic-a11y button:hover, shu-graph-scene #polymorphic-a11y button:focus-visible { text-decoration-thickness: 2px; }
-				shu-graph-scene #polymorphic-a11y button[aria-current="true"] { font-weight: 600; }
-				shu-graph-scene #polymorphic-a11y:focus-within ol > li > button, shu-graph-scene #polymorphic-a11y[data-shown] ol > li > button { display: inline-block; max-width: 100%; vertical-align: bottom; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-				shu-graph-scene #polymorphic-a11y ol { margin: 0; padding-left: 3em; }
-				shu-graph-scene #polymorphic-a11y ul { margin: 0 0 var(--shu-space-1); padding-left: var(--shu-space-4); list-style: none; opacity: 0.85; }
-				shu-graph-scene #polymorphic-a11y > div > ul { padding-left: 0; opacity: 1; }
-				shu-graph-scene #polymorphic-a11y[data-shown] { user-select: text; }
-				shu-graph-scene #polymorphic-a11y:focus-within, shu-graph-scene #polymorphic-a11y[data-shown] { width: auto; height: auto; clip-path: none; top: var(--shu-space-5); left: var(--shu-space-5); max-width: 70%; max-height: 80%; overflow: auto; z-index: 13; background: color-mix(in srgb, var(--shu-bg-elevated) 82%, transparent); backdrop-filter: blur(6px); padding: var(--shu-space-3) var(--shu-space-4); user-select: text; border-left: 3px solid var(--shu-accent); border-radius: var(--shu-radius); font-size: var(--shu-font-sm); color: var(--shu-fg); }
-			</style>
+			${SCENE_STYLES}
 			<div id="polymorphic-info" hidden></div>
 			<section id="polymorphic-selection" hidden></section>
-			<div id="polymorphic-canvas" data-concern=${SHU_CONCERNS["polymorphic-graph-container"]} aria-hidden="true"></div>
-			<nav id="polymorphic-a11y" data-concern=${SHU_CONCERNS["polymorphic-a11y"]} aria-label="graph guide" ?data-shown=${this.config.readAsDocument}></nav>
-			<canvas id="polymorphic-compass" aria-hidden="true"></canvas>
+			<div id="polymorphic-canvas" data-concern=${SHU_CONCERNS["polymorphic-graph-container"]} ${decorative()}></div>
+			<nav id="polymorphic-a11y" data-concern=${SHU_CONCERNS["polymorphic-a11y"]} ${labelledAs("graph guide")} ?data-shown=${this.config.readAsDocument}></nav>
+			<canvas id="polymorphic-compass" ${decorative()}></canvas>
 			${
 				legend
 					? html`<div id="polymorphic-axis-legend" data-concern=${SHU_CONCERNS["polymorphic-axis-legend"]}>
@@ -952,46 +844,16 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		const three = aframeThree();
 		if (!three) throw new Error("shu-graph-scene: a node's object is built from A-Frame's THREE, which this page doesn't hold");
 		const mark = this.markFor(n);
-		// The common instance node (a "chip") renders as an SDF glyph-atlas chip (troika), dark text on a solid
-		// type-coloured background, all labels sharing one atlas texture and one background geometry, so a node doesn't take
-		// a per-node canvas raster + GPU texture upload; a schema Class's square token is a chip too. The gantt box and the
-		// ontology lozenge are painted, the box carrying its troika label as a child. The billboard frame job keeps every
-		// label facing the camera. fontSize is the WORLD text height (chipTextHeight).
 		// "Label as z factor" labels each chip with the value that places its depth: the date under a time basis, the
 		// connection count under connections, so the z factor reads straight off the graph. Off (or without a value), the usual label.
 		const chipLabel = this.chipLabelOf(n, mark);
-		// Every mark is built highlight-capable and the FOCUS pass glows the active node (visual.setHighlighted), so
-		// the highlight follows the selection without rebuilding a single object. A drag-pin doesn't carry a highlight: a
-		// pin is a position the reader chose, not a state to advertise, and the pin set persists across queries, so
-		// highlighting pins would mark nodes unrelated to what is being read.
-		const visual =
-			mark.kind === "chip" || mark.kind === "square"
-				? makeTroikaChip(chipLabel, mark.color, three, {
-						fontSize: chipTextHeight(mark),
-						renderOrder: NODE_RENDER_ORDER,
-						textColor: this.palette.chipText,
-						borderColor: this.palette.nodeBorder,
-						badge: this.palette.badge,
-						highlightColor: this.activeHighlightColor,
-						avatar: typeAvatar(mark.type),
-						showLabel: this.nodeLabels,
-						laidOut: () => this.markDirty(WAKE_LABEL),
-					})
-				: spriteVisual(
-						paintMarkScene(mark, {
-							three,
-							makeLabel: (text, h, color, anchor) =>
-								makeTroikaText(text, { fontSize: h, color, renderOrder: NODE_RENDER_ORDER, anchor, emphasis: false, laidOut: () => this.markDirty(WAKE_LABEL) }),
-							textColor: this.palette.chipText, // on a chip: dark on the light type colour
-							sceneTextColor: this.palette.sceneText, // off a chip (box label): foreground on the scene bg
-							borderColor: this.palette.nodeBorder,
-							fontFamily: this.palette.fontFamily,
-							renderOrder: NODE_RENDER_ORDER,
-							showLabel: this.nodeLabels,
-							headerLabel: this.renderType.capsNodeLabels,
-						}),
-						{ three, color: this.activeHighlightColor, renderOrder: NODE_RENDER_ORDER - 1 },
-					);
+		const visual = nodeVisualOf(mark, chipLabel, three, {
+			palette: this.palette,
+			highlightColor: this.activeHighlightColor,
+			showLabel: this.nodeLabels,
+			headerLabel: this.renderType.capsNodeLabels,
+			laidOut: () => this.markDirty(WAKE_LABEL),
+		});
 		const obj = visual.object;
 		n.__visual = visual;
 		visual.setHighlighted(n.id === this.activeSubject, FULL_BURN); // a rebuilt object re-wears the glow if it is the active node
@@ -1004,7 +866,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 
 	/** What a node's chip reads: the value that places its depth where chips are labelled by it, else its mark's label. */
 	private chipLabelOf(n: FGNode, mark: NodeMark): string {
-		const label = (this.labelAsZ ? this.zFactor(n).chip : undefined) ?? mark.label;
+		const label = (this.labelAsZ ? zFactorOf(n, this.config.zBasis).chip : undefined) ?? mark.label;
 		return withAxioms(label, this.axioms?.nodes.get(n.id));
 	}
 
@@ -1022,14 +884,6 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.scheduleData();
 	}
 
-	/** Whether what the scene shows still changes: something moves or is drawn, a repaint or a relayout is scheduled, the
-	 *  camera hasn't rested, a newcomer's welcome is still to end, or a chip's text is still to land. */
-	private changing(reason: TDrawingReason): boolean {
-		if (reason !== "rest" || this.repaintTimer !== undefined || this.layoutTimer !== undefined || this.cameraCtl.pending || this.focusCtl.welcoming > 0) return true;
-		for (const n of this.nodeMap.values()) if (n.__visual?.layingOut) return true;
-		return false;
-	}
-
 	/** Orient the node visuals to face the camera (each visual billboards itself: a troika chip group turns, a native
 	 *  sprite is a no-op). Runs every frame (without a camera-turn guard): troika builds a chip's geometry on a LATER frame than
 	 *  its graphData feed, so a guarded pass would leave a just-built chip in its default orientation until the next camera
@@ -1045,86 +899,62 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		for (const label of this.egoOverlay.labels()) label.faceCamera(q);
 	}
 
+	/** Builds the object of an edge's label: the predicate drawn at its midpoint, which the scene turns to face the camera. */
+	private edgeLabelObject(l: FGLink): unknown {
+		const label = makeTroikaText(this.edgeLabelOf(l), {
+			fontSize: EDGE_LABEL_TEXT_HEIGHT,
+			color: this.palette.edgeLabel,
+			renderOrder: EDGE_LABEL_RENDER_ORDER,
+			anchor: { x: "center", y: "middle" },
+			emphasis: false,
+			laidOut: () => this.markDirty(WAKE_LABEL),
+		});
+		if (!this.edgeLabels) label.opacity = 0;
+		l.__label = label;
+		return label.object;
+	}
+
+	/** The engine came to rest: releases the data-feed pins, re-asserts an active focus, and draws the enclosures and the settle hook after a data settle. */
+	private onEngineStop(): void {
+		const cameToRest = this.#parts.engine.engineStopped(); // the governor records that the engine rests
+		this.cameraCtl.keepFitted(this.#parts.tween.running); // the load-time fit holds until the reader takes the camera
+		// Release the temporary data-feed pins now the settle has come to rest: existing nodes held still
+		// through the reheat (without jitter), and the resting layout is not left permanently frozen.
+		for (const id of this.dataPinnedIds) {
+			const n = this.nodeMap.get(id);
+			if (n) {
+				n.fx = undefined;
+				n.fy = undefined;
+			}
+		}
+		this.dataPinnedIds = [];
+		// Re-assert an active focus at rest: a focus applied DURING the settle is skipped by the focus controller's
+		// settle guard (dimming an under-converged layout would pin it mid-motion), so the resting frame applies it.
+		// Only a stop that ended motion: applying the focus re-pools linkColor, which restarts the lib's countdown
+		// and reports another stop at rest, and re-asserting on that stop would keep the scene drawing.
+		if (cameToRest && (this.hoverSubject || this.selectedSubject)) this.requestFocusAtRest();
+		// After a data settle (not a layout solve: those tween independently), draw enclosures and run the settle
+		// hook (queued re-aim + gantt ruler) on the frame the nodes came to rest, not while they were still moving.
+		if (!this.#parts.tween.running) {
+			if (this.groupingActive()) this.#parts.clock.frame(() => this.enclosureCtl.updateEnclosureGeometry());
+			this.onLayoutSettled();
+		}
+	}
+
 	private configureGraph(g: FGInstance): void {
-		g.nodeLabel((n) => n.name)
-			// The lib derives line opacity from the global linkOpacity × the colour's alpha and pools materials by
-			// colour: so focus dim/highlight is carried ENTIRELY in the rgba the accessor returns (see lineRgbaFor). Global
-			// opacity is 1 so the per-edge alpha is the sole driver; re-calling linkColor on focus change re-pools
-			// without rebuilding objects or reheating the layout. It doesn't hold mesh handles or clone a material per link.
-			.linkColor((l) => this.focusCtl.lineRgbaFor(l))
-			.linkOpacity(1)
-			.linkWidth((l) => this.renderType.linkWidth(l))
-			.linkCurvature((l) => this.renderType.linkCurvature(l))
-			.linkDirectionalParticleWidth(1.8)
-			.linkDirectionalParticleColor(() => this.palette.particle)
-			// A persistent arrowhead marks each edge's direction; its colour comes from lineRgbaFor so it dims/highlights with
-			// the line under focus (re-pooled alongside linkColor in applyFocus).
-			.linkDirectionalArrowLength(ARROW_LENGTH)
-			.linkDirectionalArrowRelPos(ARROW_REL_POS)
-			.linkDirectionalArrowColor((l) => this.focusCtl.lineRgbaFor(l))
-			.linkThreeObjectExtend(true)
-			.linkThreeObject((l) => {
-				const label = makeTroikaText(this.edgeLabelOf(l), {
-					fontSize: EDGE_LABEL_TEXT_HEIGHT,
-					color: this.palette.edgeLabel,
-					renderOrder: EDGE_LABEL_RENDER_ORDER,
-					anchor: { x: "center", y: "middle" },
-					emphasis: false,
-					laidOut: () => this.markDirty(WAKE_LABEL),
-				});
-				if (!this.edgeLabels) label.opacity = 0;
-				l.__label = label;
-				return label.object;
-			})
-			.linkPositionUpdate((obj, { start, end }, link) => {
-				const sprite = obj as Obj3D;
-				// The lib sets the link GROUP's renderOrder to 10, and three.js uses a group's renderOrder as the
-				// children's groupOrder, the PRIMARY sort key, so links would always paint over the node chips
-				// (groupOrder 0) whatever the sprites' own flags state. Zero it; the secondary renderOrder then
-				// layers line (0) → edge label (15) → node chip (20), back to front.
-				if (sprite.parent && sprite.parent.renderOrder !== 0) sprite.parent.renderOrder = 0;
-				const mid = link.__curve ? link.__curve.getPoint(0.5) : { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2, z: (start.z + end.z) / 2 };
-				sprite.position.set(mid.x, mid.y, mid.z);
-			})
-			.onEngineStop(() => {
-				const cameToRest = this.#parts.engine.engineStopped(); // the governor records that the engine rests
-				this.cameraCtl.keepFitted(this.#parts.tween.running); // the load-time fit holds until the reader takes the camera
-				// Release the temporary data-feed pins now the settle has come to rest: existing nodes held still
-				// through the reheat (without jitter), and the resting layout is not left permanently frozen.
-				for (const id of this.dataPinnedIds) {
-					const n = this.nodeMap.get(id);
-					if (n) {
-						n.fx = undefined;
-						n.fy = undefined;
-					}
-				}
-				this.dataPinnedIds = [];
-				// Re-assert an active focus at rest: a focus applied DURING the settle is skipped by the focus controller's
-				// settle guard (dimming an under-converged layout would pin it mid-motion), so the resting frame applies it.
-				// Only a stop that ended motion: applying the focus re-pools linkColor, which restarts the lib's countdown
-				// and reports another stop at rest, and re-asserting on that stop would keep the scene drawing.
-				if (cameToRest && (this.hoverSubject || this.selectedSubject)) this.requestFocusAtRest();
-				// After a data settle (not a layout solve: those tween independently), draw enclosures and run the settle
-				// hook (queued re-aim + gantt ruler) on the frame the nodes came to rest, not while they were still moving.
-				if (!this.#parts.tween.running) {
-					if (this.groupingActive()) this.#parts.clock.frame(() => this.enclosureCtl.updateEnclosureGeometry());
-					this.onLayoutSettled();
-				}
-			})
-			.showNavInfo(false) // its "Mouse drag: look" text describes the controls this replaced
-			.numDimensions(2) // matches the scene's own 2D placement; the lib sim doesn't have forces, so it never sets positions
-			.warmupTicks(0) // the digest doesn't block the main thread synchronously, placement already ran (layoutForFeed)
-			.cooldownTicks(120)
-			// Node clicks and hovers are handled by the scene's canvas listeners via pickNodeAt (the same authoritative
-			// press-time and move-time pick the drag uses), NOT the lib's onNodeClick or onNodeHover: that raycaster
-			// fires unreliably (and doesn't sync world matrices of custom chips). One reliable pick, without a capture flag.
-			// An edge under the pointer states what is behind it, under the guards a node's hover takes; choosing one is the
-			// host's to act on, as a host shows the lines that state it.
-			.onLinkHover((l) => {
+		configureLibraryGraph(g, {
+			lineRgbaFor: (l) => this.focusCtl.lineRgbaFor(l),
+			linkWidth: (l) => this.renderType.linkWidth(l),
+			linkCurvature: (l) => this.renderType.linkCurvature(l),
+			particleColor: () => this.palette.particle,
+			edgeLabelObject: (l) => this.edgeLabelObject(l),
+			engineStopped: () => this.onEngineStop(),
+			linkHovered: (l) => {
 				if (this.#parts.tween.running || this.pick.drag.dragging || !this.pick.pointerOver || this.#parts.engine.mode === "settling") return;
-				this.showInfo(l === null ? null : this.linkInfo(l));
-			})
-			.onLinkClick((l) => this.onEdgeChosen(linkEndId(l.source), l.predicate, linkEndId(l.target)));
+				this.showInfo(l === null ? null : linkText(l, (id) => this.nodeMap.get(id)?.name));
+			},
+			linkChosen: (l) => this.onEdgeChosen(linkEndId(l.source), l.predicate, linkEndId(l.target)),
+		});
 	}
 
 	private onEdgeChosen(sourceId: string, predicate: string, targetId: string): void {
@@ -1159,34 +989,9 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		for (const name of ["link", "charge", "center"]) this.graph?.d3Force(name, null);
 	}
 
-	/** What a node's depth encodes, in one place so the hover overlay and the "label as z factor" chip can't disagree:
-	 *  under the connections basis its degree; otherwise its time, labelled by the FIELD __t came from (dateReceived,
-	 *  dateModified, generatedAtTime). `display` is the full hover form; `chip` is the compact chip form (undefined = fall
-	 *  back to the name). */
-	private zFactor(n: FGNode): { display: string; chip: string | undefined } {
-		if (this.config.zBasis === "connections") {
-			// The pipeline counts a node's degree on the feed under this basis; a node built before that feed shows its name.
-			if (n.__degree === undefined) return { display: "connections aren't counted yet", chip: undefined };
-			return { display: `${n.__degree} connections`, chip: `${n.__degree}` };
-		}
-		// The pipeline sets the time and the field it came from together, from the same subject time.
-		if (n.__t === undefined || n.__tField === undefined) return { display: "time isn't recorded", chip: undefined };
-		const date = formatInstant(new Date(n.__t).toISOString(), new Date(), readerZone());
-		return { display: `${n.__tField} ${date}`, chip: date };
-	}
-
-	/** Essentials for the node under the pointer, overlaid above the controls: its label · its type · what its depth encodes. */
+	/** Essentials for the node under the pointer, overlaid above the controls. */
 	private updateHoverInfo(n: FGNode | null): void {
-		if (!n || n.isCluster) return this.showInfo(null);
-		// Ontology terms are timeless, so the z/time factor is meaningless for them: show the vocabulary that declares a Property
-		// (haibun's own vs a standard's prefix) and whether the type's data uses it, in place of the time.
-		this.showInfo(isSchemaType(n.type) ? schemaHoverText(n) : `${n.name} · ${n.type} · ${this.zFactor(n).display}`);
-	}
-
-	/** An edge as a hover states it: its ends and its predicate. */
-	private linkInfo(l: FGLink): string {
-		const nameOf = (end: string | FGNode): string => this.nodeMap.get(linkEndId(end))?.name ?? linkEndId(end);
-		return `${nameOf(l.source)} ${l.predicate} ${nameOf(l.target)}`;
+		this.showInfo(!n || n.isCluster ? null : hoverText(n, this.config.zBasis));
 	}
 
 	/** Shows `text` overlaid above the controls, or hides the overlay. */
@@ -1239,13 +1044,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	 *  can't precede the task it waits on, and emits the reschedule for the host to write through each record's `edit` link. A pointer
 	 *  drag and the reading's controls both reschedule through this. */
 	private rescheduleTask(node: FGNode, deltaMs: number): void {
-		const shifted = cascadeReschedule(node.id, deltaMs, this.ganttTasks());
-		const updates: RescheduleUpdate[] = [...shifted].map(([id, { start, end }]) => {
-			const found = this.nodeMap.get(id);
-			const taskType = found === undefined ? node.type : found.type;
-			const { startField, endField } = ganttTimeFieldsFor(taskType);
-			return { label: taskType, id, data: { [startField]: new Date(start).toISOString(), ...(endField === undefined ? {} : { [endField]: new Date(end).toISOString() }) } };
-		});
+		const updates: RescheduleUpdate[] = rescheduleWrites(node.id, node.type, deltaMs, this.ganttTasks(), (id) => this.nodeMap.get(id)?.type, ganttTimeFieldsFor);
 		if (updates.length === 0) return;
 		// The host persists each vertex + refetches, then calls flushRepaint() so the rescheduled bars redraw at once.
 		this.dispatchEvent(new CustomEvent(GRAPH_SCENE_EVENT.RESCHEDULE_REQUEST, { detail: { updates }, bubbles: true, composed: true }));
@@ -1350,33 +1149,12 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.markDirty("theme");
 	}
 
-	/** Wake the on-demand render loop for the next `grace` gate ticks, so a discrete change (data, selection, resize,
-	 *  theme) is drawn rather than slept through, and name what woke it. A motion keeps the scene drawing on its own
-	 *  (see `drawingReason`). */
-	private markDirty(cause: TWakeCause, grace?: number): void {
-		this.drawingFor.wakes++;
-		this.#reading?.busy(true); // a reader waiting for the rest after a change waits for the change to be drawn
-		// A discrete change that doesn't name its own grace holds the loop for the frames a plain repaint takes.
-		const until = this.rafFrame + (grace === undefined ? DIRTY_GRACE_FRAMES : grace);
-		if (until < this.dirtyUntilFrame) return;
-		this.dirtyUntilFrame = until;
-		this.dirtyCause = cause;
-	}
-
-	/** Request that the render loop (re)apply the active focus once the layout is at rest and the node visuals exist.
-	 *  `focusDirty` keeps the loop awake until a frozen frame applies it. A node whose visual the library builds after
-	 *  that requests it again as it is built (`nodeObject`), so a visual isn't left unfocused. */
-	private requestFocusAtRest(): void {
-		this.focusDirty = true;
-		this.markDirty("focus");
-	}
-
 	/** Apply the focus, and have the breath take the glows it set on the next tick, so a change of focus is drawn with its
 	 *  glow in one wake rather than a second one a beat later. */
 	private applyFocus(): void {
 		this.focusCtl.applyFocus();
 		this.markShown();
-		this.lastBreathAt = 0;
+		this.gate.redrawBreath();
 	}
 
 	/** States what the picture shows of the nodes in both media: the reading's marks, and the steps of the selected record beside
@@ -1395,7 +1173,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		const active = this.activeSubject === null ? undefined : this.nodeMap.get(this.activeSubject);
 		const record = active === undefined || active.isCluster ? undefined : active;
 		region.hidden = record === undefined;
-		region.setAttribute(SHU_ATTR.ARIA_LABEL, record === undefined ? "" : `the steps of ${record.name}`);
+		setAccessible(region, { [ARIA_PART.label]: record === undefined ? "" : `the steps of ${record.name}` });
 		holdRecordSteps(region, record);
 	}
 
@@ -1410,39 +1188,6 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	private reassertFocus(): void {
 		this.requestFocusAtRest();
 		this.applyFocus();
-	}
-
-	/** One measured frame time: recorded for actuality, kept in the window, and evaluated against the breath's limit.
-	 *  A signal is acted on here (the next beat holds or breathes) and recorded, so actuality can observe the regulation
-	 *  and the time behind it. */
-	private regulate(timeMs: number, now: number, drew: { calls: number }): void {
-		recordFrameTime(this.regulation, timeMs, DEFAULT_REGULATION_THRESHOLDS.windowSamples);
-		recordViewBlip(this, GRAPH_FRAME_BLIP, timeMs, { drawCalls: drew.calls, nodes: this.nodeMap.size });
-		const signal = evaluateRegulation(this.regulation, DEFAULT_REGULATION_THRESHOLDS, now);
-		if (!signal) return;
-		recordViewBlip(this, GRAPH_REGULATION_BLIP, signal.frameTimeMs, { signal: signal.kind, share: signal.share });
-		this.lastBreathAt = 0; // the next tick redraws the glow in its new state
-	}
-
-	/** Why the gate draws on tick `frame`: a motion in progress (a drag, a tween, the engine settling, a magnify easing),
-	 *  a focus still to apply, or a discrete change within its grace, named by its cause. Rest where these don't hold, so a
-	 *  scene draws only while something it shows changes. */
-	private drawingReason(frame: number): TDrawingReason {
-		if (this.pick.drag.dragging) return "drag";
-		if (this.#parts.tween.running) return "tween";
-		if (this.#parts.engine.mode !== "frozen") return "settle";
-		if (this.focusCtl.magnifying) return "magnify";
-		if (this.focusDirty) return "focus";
-		if (this.egoOverlay.fading) return "ego";
-		return frame < this.dirtyUntilFrame ? this.dirtyCause : "rest";
-	}
-
-	/** Record how long the last reason to draw lasted when the reason changes, so a page's drawing time divides by reason. */
-	private drawFor(reason: TDrawingReason, now: number): void {
-		const was = this.drawingFor;
-		if (reason === was.reason) return;
-		recordViewBlip(this, GRAPH_DRAWING_BLIP, now - was.since, { reason, was: was.reason, frames: this.rafFrame - was.frame, wakes: was.wakes });
-		this.drawingFor = { reason, since: now, frame: this.rafFrame, wakes: 0 };
 	}
 
 	/** Start the scene's frame loop: the frame jobs, and the gate that draws while something moves and rests otherwise. */
@@ -1468,51 +1213,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			},
 			8,
 		);
-		// Drawing on demand: the frame jobs run and the scene draws only while something is moving (layout settle, tween,
-		// drag, magnify ease, camera damping via the `change` listener), a discrete change is still to be drawn, or a focus
-		// is pending. Otherwise `Drawing` pauses the components and stops the renderer's loop, so an idle graph doesn't
-		// draw, wherever the pointer rests. The rAF loop below keeps running as a per-frame gate of one
-		// comparison, so a change wakes the scene within one frame.
-		// What a drawn frame takes is measured after the draw (see `FrameTime`) and read in the gate below, where the
-		// regulator sets whether the breath may keep requesting frames.
-		const tick = () => {
-			this.rafFrame++;
-			const now = this.#parts.clock.now();
-			// A wake detector, not a render job: the canvas can MOVE (strip scroll, column shift) without resizing, which the
-			// observers don't catch, so this light poll runs even while the scene is paused and marks dirty on any geometry change.
-			if (this.rafFrame % CANVAS_GEOMETRY_EVERY === 0) this.checkCanvasGeometry();
-			const frameTimeMs = frameTime.poll();
-			if (frameTimeMs !== undefined) {
-				const drew = scene.renderer?.info?.render;
-				if (!drew) throw new Error("a frame was measured without a renderer to report what it drew");
-				this.regulate(frameTimeMs, now, drew);
-			}
-			// The active node's breath, on wall time like the geometry poll rather than as a frame job: a job's countdown
-			// only advances while the scene is drawing, so a throttled breath stalled whenever the scene settled and then
-			// jumped. One node's colour and scale, ten times a second, and the frame it requests is the only one it takes;
-			// the scene idles between them. While the regulator has the breath resting, the glow is drawn once and held.
-			if (now - this.lastBreathAt >= BREATH_MS) {
-				this.lastBreathAt = now;
-				if (this.focusCtl.updateHighlight(this.decorates())) this.markDirty("breath", 1);
-			}
-			// A pending focus keeps the scene awake until it can be applied: applyFocus needs the layout at rest (its pin +
-			// sim tick would jump an under-converged graph) and the node visuals built (it skips a node without a visual
-			// yet), and either can lag a selection made mid-build. Sleeping before then would leave the dim undrawn.
-			const reason = this.drawingReason(this.rafFrame);
-			this.drawFor(reason, now);
-			this.#reading?.busy(this.changing(reason));
-			const active = reason !== "rest";
-			drawing.moving(active);
-			if (active) {
-				if (this.focusDirty && this.#parts.engine.mode === "frozen") {
-					this.applyFocus();
-					this.focusDirty = false;
-				}
-				this.#parts.frame.tick();
-			}
-			this.#parts.clock.frame(tick);
-		};
-		this.#parts.clock.frame(tick);
+		this.gate.start(() => scene.renderer, drawing, frameTime);
 	}
 
 	private cursorPaintPending = false;
@@ -1571,7 +1272,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		const inputHash = sceneDataHash(this.sceneData());
 		if (inputHash === this.lastInputHash && !this.nodeRebuildPending) return;
 		this.lastInputHash = inputHash;
-		this.invalidateModelCache(); // a fresh repaint: rebuild the model + seqNodes once, so the render-type caches re-key
+		this.visible.invalidate(); // a fresh repaint: rebuild the model + seqNodes once, so the render-type caches re-key
 		const firstFeed = this.lastModelHash === undefined; // the from-scratch layout (springy); later feeds are incremental clumps (damped)
 		const existingIds = new Set(this.nodeMap.keys()); // before toGraphData rebuilds the map
 		const { nodes, links, freshLinks } = this.pipeline.toGraphData(false);
@@ -1659,7 +1360,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			groupByAxes: this.groupByAxes,
 			forces: this.renderType.forces,
 			paintOptions: availablePaints(this.model.visibleQuads, relationOfPredicate),
-			counts: { nodes: this.nodeMap.size, edges: links.length, relTypes, omitted, pruned: this.prunedCount },
+			counts: { nodes: this.nodeMap.size, edges: links.length, relTypes, omitted, pruned: this.visible.pruned },
 			latestStep: latestStep(this.model.clusters, this.model.visibleQuads),
 			axisLegend: this.renderType.axisLegend(),
 			pins: this.getUserPins(),
@@ -1680,7 +1381,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		// The model doesn't hold a node to lay out yet (e.g. a persisted grouping restored before any data): bail rather than run an
 		// empty solve: its engine-stop would consume the one-time initial warmup on which the FIRST real feed relies.
 		if (this.nodeMap.size === 0 && this.model.quads.length === 0) return;
-		this.invalidateModelCache(); // a fresh layout repaint: rebuild the model + seqNodes once, so the render-type caches re-key
+		this.visible.invalidate(); // a fresh layout repaint: rebuild the model + seqNodes once, so the render-type caches re-key
 		const from = this.pipeline.capturePositions(); // current spots (the old set), before toGraphData rebuilds the map
 		// A drag-pin's lifetime ends at a major redraw: release before the solve so the new layout isn't warped around it.
 		for (const n of this.nodeMap.values()) {
@@ -1760,7 +1461,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	/** Whether decorative motion (the breath, a newcomer's grow-in, particles on fresh links) may run: not while the
 	 *  regulator rests it, since a frame then takes longer than decoration may. */
 	private decorates(): boolean {
-		return !this.#parts.reducedMotion() && !this.regulation.resting;
+		return !this.#parts.reducedMotion() && this.gate.decorating;
 	}
 
 	/** Particles run along the links a feed brought, as decorative motion. Each particle wakes the scene for the frames
@@ -1776,13 +1477,6 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 				});
 			}
 		}
-	}
-
-	/** Drop the per-repaint model memo. Called at each repaint entry so seqNodes()/visibleModel() rebuild once per
-	 *  repaint and the render-type layout caches (which key on the array reference) invalidate exactly then. */
-	private invalidateModelCache(): void {
-		this.modelCache = undefined;
-		this.seqNodesCache = undefined;
 	}
 
 	/** The inputs the visible model and its placement read, which a repaint hashes before it builds the model. */
@@ -1804,19 +1498,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	}
 
 	private visibleModel(): GraphModel {
-		if (this.modelCache) return this.modelCache;
-		const { model, pruned } = visibleGraph(this.sceneData());
-		this.modelCache = model;
-		this.prunedCount = pruned;
-		return model;
-	}
-
-	/** The visible model's nodes as sequence-mapper input (id, @type, derived role via properties, recorded time). The
-	 *  sequence view derives its actors/messages from these, see mapGraphToSeq. */
-	private seqNodes(): SeqNode[] {
-		if (this.seqNodesCache) return this.seqNodesCache;
-		this.seqNodesCache = seqNodesOf(this.visibleModel().nodes, this.pipeline.extractTimes().times);
-		return this.seqNodesCache;
+		return this.visible.model;
 	}
 
 	/** Request that the host show the actor types, through the same reveal the schema scope uses. A no-op when they are all

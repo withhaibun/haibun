@@ -10,7 +10,7 @@ import { html, render } from "lit";
 import { SHU_TAG } from "../../../domains/elements.js";
 import { VIEW, VIEW_TYPES } from "../domains/views.js";
 import { SETTINGS_GROUP_NAMES, viewActions } from "./view-head.js";
-import type { GraphSceneConfig } from "./scene.js";
+import type { GraphSceneConfig } from "../domains/scene-model.js";
 import type { TViewForces } from "./render-type.js";
 import "./shu-polymorphic-settings.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";

@@ -10,7 +10,7 @@
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { SCHEMA_TYPES } from "../../../domains/ontology.js";
 import { GRAPH_SCENE_EVENT } from "../domains/graph-types.js";
-import type { GraphSceneModel } from "./scene.js";
+import type { GraphSceneModel } from "../domains/scene-model.js";
 import { modelIn, mountPolymorphicPage, quadsNamed, type TMountedPage, type TQuadFed, type TViewElement } from "../../../test/polymorphic-page.js";
 
 /** Animation frames the page runs after a scene's end, over which the ended scene mustn't draw. */

@@ -5,8 +5,5 @@
 	},
 	"modules/shu/src/page/components/shu-page-strip.ts": {
 		"finds its pane by its tag": 1
-	},
-	"modules/shu/src/page/graph/components/scene.ts": {
-		"writes an accessible attribute by hand": 3
 	}
 }

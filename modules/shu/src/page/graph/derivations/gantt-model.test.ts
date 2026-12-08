@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { quadsToGanttModel, isGanttable, cascadeReschedule, canonicalRel } from "./gantt-model.js";
+import { quadsToGanttModel, isGanttable, cascadeReschedule, canonicalRel, rescheduleWrites } from "./gantt-model.js";
 import type { TGanttTask } from "./gantt-model.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
@@ -89,5 +89,23 @@ describe("cascadeReschedule (dragging a task shifts its transitive dependents)",
 		const shifted = cascadeReschedule("b", -DAY, tasks);
 		expect([...shifted.keys()].sort()).toEqual(["b", "c"]); // a (upstream) + d/e unaffected
 		expect(shifted.get("b")).toEqual({ start: 0, end: DAY });
+	});
+});
+
+describe("rescheduleWrites (the writes a dragged task's cascade states)", () => {
+	const t = (id: string, start: number, end: number, dependsOn?: string[]): TGanttTask => ({ id, label: id, start, end, dependsOn, states: [] });
+	const tasks = [t("a", 0, DAY_MS), t("b", DAY_MS, 2 * DAY_MS, ["a"])];
+	const fields = (type: string) => (type === "Task" ? { startField: "begins", endField: "ends" } : { startField: "startedAtTime" });
+
+	it("writes each shifted task's span in the fields of its own type, and the dragged task's type for a task the scene doesn't hold", () => {
+		const writes = rescheduleWrites("a", "Task", DAY_MS, tasks, (id) => (id === "b" ? "Milestone" : undefined), fields);
+		expect(writes).toEqual([
+			{ label: "Task", id: "a", data: { begins: new Date(DAY_MS).toISOString(), ends: new Date(2 * DAY_MS).toISOString() } },
+			{ label: "Milestone", id: "b", data: { startedAtTime: new Date(2 * DAY_MS).toISOString() } },
+		]);
+	});
+
+	it("writes nothing where the dragged task isn't among the tasks", () => {
+		expect(rescheduleWrites("missing", "Task", DAY_MS, tasks, () => undefined, fields)).toEqual([]);
 	});
 });

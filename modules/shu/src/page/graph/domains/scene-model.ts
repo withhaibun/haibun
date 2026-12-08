@@ -1,0 +1,97 @@
+/**
+ * What a host pushes into the graph scene and what the scene reports back: the data slice it renders, the layout choices, the
+ * reschedule it requests and the control-bar inputs it emits, with the values each starts from.
+ */
+import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
+import type { TCounted } from "@haibun/core/lib/domains/hypermedia.js";
+import type { TStatesOf } from "../derivations/gantt-model.js";
+import type { GroupKeyMode } from "../derivations/grouping.js";
+import type { TLatestStep } from "../derivations/summary.js";
+import type { TViewForces } from "../components/render-type.js";
+import { DEFAULT_PER_TYPE_LIMIT } from "./snapshot.js";
+import { VIEW, type ViewType } from "./views.js";
+
+/** The data the scene renders: the host's time-filtered slice plus the cluster metadata the layout and filter need. */
+export interface GraphSceneModel {
+	quads: TQuad[];
+	visibleQuads: TQuad[];
+	clusters: TCluster[];
+	knownClusters: Map<string, TCluster>;
+	hiddenGraphs: string[];
+	/** The predicates whose edges are hidden (the filter's properties group), dropped from the visible model, so every
+	 *  medium (WebGL, sequence, still, JSON-LD, the accessible document) reads the same edge set. */
+	hiddenPredicates: string[];
+	site?: string;
+	perTypeLimit: number;
+	timeCursor: number | null;
+	/** The task states of each subject the host's read of the snapshot states, which a node's mark and a gantt task read. */
+	taskStates: TStatesOf;
+}
+
+/** The layout choices, owned and persisted by the host, pushed down as a plain object so the scene doesn't hold persisted state. */
+export interface GraphSceneConfig {
+	viewType: ViewType;
+	flatten: boolean;
+	grouped: boolean;
+	groupBy: GroupKeyMode;
+	zBasis: "valid" | "indexed" | "connections";
+	labelAsZ: boolean;
+	/** Draw text labels on node marks; false collapses chips and tokens to compact coloured markers. */
+	nodeLabels: boolean;
+	/** Draw predicate labels along edges; false hides them from the canvas. */
+	edgeLabels: boolean;
+	/** Keep the active (selected) node centred and readable: every selection change and every settle re-frames its
+	 *  local context (the node + its 1-hop neighbours), keeping the user's orbit. */
+	follow: boolean;
+	/** Prune nodes without a visible edge: a visible-model adjustment, so every medium (WebGL, sequence, still,
+	 *  JSON-LD, the accessible document) reads the same pruned graph. */
+	prune: boolean;
+	/** Hold the accessible document open beside the scene. It is always there and always current: a keyboard reader
+	 *  tabs into it, and this shows it to everyone else too. */
+	readAsDocument: boolean;
+}
+
+/** One vertex the host must persist for a gantt-bar reschedule: the vertex to rewrite and its new start and end. */
+export interface RescheduleUpdate {
+	label: string;
+	id: string;
+	data: Record<string, string>;
+}
+
+/** The graph-scene-changed payload: the control-bar inputs the host renders. */
+export interface GraphSceneChangedDetail {
+	groupByAxes: string[];
+	/** The options the active view forces, so a host offers only the ones this view honours. */
+	forces: TViewForces;
+	paintOptions: Array<{ id: string; label: string }>;
+	counts: { nodes: number; edges: number; relTypes: number; omitted: TCounted; pruned: number };
+	latestStep: TLatestStep;
+	axisLegend: { from: string; to: string; count: number } | null;
+	/** The user's drag-pins (id → [x,y]) so the host can persist them across reloads. */
+	pins: Record<string, [number, number]>;
+}
+
+export const DEFAULT_MODEL: GraphSceneModel = {
+	quads: [],
+	visibleQuads: [],
+	clusters: [],
+	knownClusters: new Map(),
+	hiddenGraphs: [],
+	hiddenPredicates: [],
+	perTypeLimit: DEFAULT_PER_TYPE_LIMIT,
+	timeCursor: null,
+	taskStates: new Map(),
+};
+export const DEFAULT_CONFIG: GraphSceneConfig = {
+	viewType: VIEW.force,
+	flatten: false,
+	grouped: false,
+	groupBy: "type",
+	zBasis: "valid",
+	labelAsZ: false,
+	nodeLabels: true,
+	edgeLabels: true,
+	follow: false,
+	prune: false,
+	readAsDocument: false,
+};
