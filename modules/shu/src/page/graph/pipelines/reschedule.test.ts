@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 import { RECORD_REL, type TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TIndividualWithEdges } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import type { TCallOutcome } from "../../pipelines/call-step.js";
@@ -7,7 +8,13 @@ import { writeReschedule, type TRescheduleScope } from "./reschedule.js";
 /** A record's read whose links are `links`. */
 const readWith = (links: Record<string, TCallLink>): TCallOutcome<TIndividualWithEdges> => ({
 	ok: true,
-	value: { vertex: { _links: links }, edges: [], incomingCount: { total: 0, saturated: false }, stale: { invalidation: null }, corrected: { correction: null } },
+	value: {
+		vertex: { _links: links, accessLevel: Access.private },
+		edges: [],
+		incomingCount: { total: 0, saturated: false },
+		stale: { invalidation: null },
+		corrected: { correction: null },
+	},
 });
 const EDIT: TCallLink = { method: "AppStepper-writeRecord", params: { label: "Task", id: "t1" } };
 const SHIFTED = { startedAtTime: "2026-01-02", endedAtTime: "2026-01-03" };
@@ -29,7 +36,7 @@ describe("writeReschedule", () => {
 	it("writes the fields through the call the record states under edit, keeping the call's own params", async () => {
 		const { scope, followed } = scopeOf(readWith({ [RECORD_REL.edit]: EDIT }));
 		await writeReschedule(scope, [{ label: "Task", id: "t1", data: SHIFTED }]);
-		expect(followed).toEqual([{ ...EDIT, params: { label: "Task", id: "t1", data: SHIFTED } }]);
+		expect(followed).toEqual([{ ...EDIT, params: { label: "Task", id: "t1", data: { ...SHIFTED, accessLevel: Access.private } } }]);
 	});
 
 	it("refuses a record that doesn't state an edit call, naming it, and doesn't call a step", async () => {
