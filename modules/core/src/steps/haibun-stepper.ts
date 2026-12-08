@@ -97,7 +97,7 @@ import { carriedRefusal } from "../lib/transport/domains/rpc-wire.js";
 import { assumedSetOf } from "../lib/records/pipelines/assertion-sets.js";
 import type { TContextRefusal, TStepContext } from "../lib/steps/domains/stepper.js";
 import { validateStep } from "../lib/pipelines/step-validation.js";
-import { writingPrincipal } from "../lib/pipelines/principal.js";
+import { heldOfCall, writingPrincipal } from "../lib/pipelines/principal.js";
 import { conceptComparison } from "../lib/pipelines/concepts.js";
 import { Access, AccessLevelSchema, storeScopeFor } from "../lib/domains/resources.js";
 import { declareDomain } from "../lib/domains/declared-at.js";
@@ -160,8 +160,10 @@ class Haibun extends AStepper implements IHasCycles {
 			const statements = parsedStatement(featureStep, ASSUMING_PLACEHOLDER.statements);
 			const through = refuseUnread(featureStep.in, ASSUMING_PLACEHOLDER.statements, statements, this.steppers);
 			const assumed = await assumedSetOf(this.getWorld().shared.getStore(), address);
-			// X-DECISION: the call under the set holds the read of the caller's ceiling (`storeScopeFor(readCeiling())`) and the actions its statements read through.
-			const held = [readAction(storeScopeFor(readCeiling())), ...through.map(({ action }) => requiredAction(action.stepperName, action.actionName, action.step))];
+			// X-DECISION: the call under the set holds the read of the caller's ceiling (`storeScopeFor(readCeiling())`) and the actions its statements
+			// read through, of those its caller holds, so a hypothesis doesn't widen what a caller, such as another host's, may do.
+			const listed = [readAction(storeScopeFor(readCeiling())), ...through.map(({ action }) => requiredAction(action.stepperName, action.actionName, action.step))];
+			const held = await heldOfCall(this.getWorld(), listed);
 			return <T>(run: () => Promise<T>) => runAssuming(assumed, held, run);
 		} catch (caught) {
 			const { refused, remedy } = carriedRefusal(caught);
@@ -265,7 +267,8 @@ class Haibun extends AStepper implements IHasCycles {
 
 		onHost: {
 			gwta: `on host {hostId: number}, {statement:${DOMAIN_STATEMENT}}`,
-			description: "Proves the statement with its steps routed to the host by the host's id, so they run against that host. It returns the statement's products.",
+			description:
+				"Proves the statement at the host by the host's id: each step of the statement, with the contexts and combinators it states, is sent to that host, which opens each context against its own store under the caller's verified call. A waypoint's outcome is applied here, with the lines of its proof sent to the host. It returns the statement's products.",
 			// A proof judges the step by its statement, but the step itself is a write: it requires its own action, and it is dispatched and recorded as one.
 			purityOfStatement: true,
 			contract: { products: STATEMENT_PRODUCTS, changes: [] },

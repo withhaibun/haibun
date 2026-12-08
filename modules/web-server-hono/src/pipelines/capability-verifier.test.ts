@@ -4,6 +4,7 @@
  * that a failed or unverifiable proof refuses the request, that a proof states who acted, and that a request not presenting
  * authority holds what the deployment allows without a delegation, which is empty unless it states otherwise.
  */
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { createHmac } from "node:crypto";
 import { describe, it, expect } from "vitest";
 import { Hono } from "hono";
@@ -233,7 +234,7 @@ describe("a route that requires an action", () => {
 		expect(await ownKeyOnly.json(), "a key without a delegated action receives the refusal of a caller without a proof").toEqual(unprovenRefusal("/held/one"));
 		const failed = await held([])(signedRequest("note.revoke").headers);
 		expect(failed.status).toBe(REFUSED_INVOCATION);
-		expect(await failed.json()).toEqual({ error: "/held/one: the presented authority failed verification: not this one", remedy: RELOAD.authority });
+		expect(await failed.json()).toEqual({ error: "/held/one: the presented authority failed verification: not this one", remedy: RELOAD.authority, verdict: VERDICT.refuted });
 	});
 });
 

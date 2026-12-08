@@ -2,6 +2,7 @@ import { keptEntries, listOf } from "../lib/domains/lists.js";
 import * as z from "zod";
 import { fromJsonText } from "../lib/domains/json-text.js";
 import { persistPrincipalIndividual } from "../lib/domains/principal-individual.js";
+import { heldOfCall } from "../lib/pipelines/principal.js";
 import { proverOf, type TWorld } from "../lib/actuality/domains/world.js";
 import { recordTime } from "../lib/actuality/domains/record-time.js";
 import { AStepper, READING, type IHasCycles, type IStepperCycles, type TStepContext, type TContextRefusal, type TEndFeature, declareSteps } from "../lib/steps/domains/stepper.js";
@@ -162,11 +163,7 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 				"Proves a statement as the same caller with only those of the listed actions that its caller holds. The actions are comma-separated. A statement can do less than its caller and never more, so a feature can state a caller that holds some actions and not others. A refusal names the action the caller lacks.",
 			reading: READING.within,
 			context: async ({ actions }) => {
-				// The statement holds each listed action its caller's actions contain, which the reasoner proves.
-				const held = inCall()?.held;
-				const listed = actions as string[];
-				const beyond = await proverOf(this.getWorld()).exceeding({ actions: listed }, { actions: held === undefined ? [] : [held].flat() });
-				const narrowed = listed.filter((action) => !beyond.some(({ value }) => value === action));
+				const narrowed = await heldOfCall(this.getWorld(), actions as string[]);
 				return <T>(run: () => Promise<T>) => runAuthorizedWith(narrowed, run);
 			},
 		},

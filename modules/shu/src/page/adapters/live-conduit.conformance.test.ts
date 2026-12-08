@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // Runs one specification against both implementations of the page's conduit. LiveConduit sends each call over /rpc.
 // TestConduit returns results from a function the test supplies.
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { requiredActionOf } from "../controllers/registry-controller.js";
 import { ACTION_BEGIN } from "@haibun/core/lib/rpc-wire.js";
 import { hostHandshake } from "@haibun/core/lib/test/rpc-answer.js";
@@ -57,7 +58,7 @@ describeConduit("over a running service", () => {
 		if (envelope.method === ACTION_BEGIN) return Promise.resolve(rpcAnswer({ ...hostHandshake(1, "did:site:1"), actualityId: PAGE_ACTUALITY }, 200));
 		arranged.record(envelope.method, envelope.params);
 		const one = arranged.of(envelope.method);
-		if (one.failure !== undefined) return Promise.resolve(rpcAnswer({ error: one.failure }, 422));
+		if (one.failure !== undefined) return Promise.resolve(rpcAnswer({ error: one.failure, verdict: VERDICT.refuted }, 422));
 		if (one.chunks !== undefined) {
 			const stream = new ReadableStream<Uint8Array>({
 				start(control) {

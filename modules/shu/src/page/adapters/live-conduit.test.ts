@@ -5,6 +5,7 @@
  * `fetch`: a server that doesn't respond, the timeout, the retry interval and refusals. A regression in the contract
  * fails in this file. The component integration tests exercise `LiveConduit` against a running RPC service.
  */
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import * as z from "zod";
 import { requiredActionOf } from "../controllers/registry-controller.js";
 import "fake-indexeddb/auto";
@@ -152,7 +153,7 @@ describe("a server that does not respond", () => {
 			await expect(installServedConduit("", requiredActionOf).follow(reads(SHOW_STEPS_METHOD), "test", z.unknown())).rejects.toThrow(
 				notFromActuality(SHOW_STEPS_METHOD, 404, "text/plain; charset=UTF-8", "404 Not Found").error,
 			);
-			globalThis.fetch = () => Promise.resolve(rpcAnswer({ ok: false, error: "no such step" }, 422));
+			globalThis.fetch = () => Promise.resolve(rpcAnswer({ ok: false, error: "no such step", verdict: VERDICT.refuted }, 422));
 			await expect(installServedConduit("", requiredActionOf).follow(reads(SHOW_STEPS_METHOD), "test", z.unknown())).rejects.toThrow("no such step");
 		} finally {
 			globalThis.fetch = fetchWas;
@@ -163,7 +164,7 @@ describe("a server that does not respond", () => {
 		const fetchWas = globalThis.fetch;
 		const remedy = { do: "request", action: "Read:private" } as const;
 		try {
-			globalThis.fetch = () => Promise.resolve(rpcAnswer({ ok: false, error: `${SHOW_STEPS_METHOD}: capability Read:private required`, remedy }, 403));
+			globalThis.fetch = () => Promise.resolve(rpcAnswer({ ok: false, error: `${SHOW_STEPS_METHOD}: capability Read:private required`, remedy, verdict: VERDICT.refuted }, 403));
 			const refused = await installServedConduit("", requiredActionOf)
 				.follow(reads(SHOW_STEPS_METHOD), "read Note:n1", z.unknown())
 				.catch((err: unknown) => refusalCarried(err));
@@ -198,7 +199,7 @@ describe("a server that does not respond", () => {
 			newPage();
 			serveThePage();
 			// An error the server returns still counts as a response, so a reader sees that the page reached the server.
-			globalThis.fetch = () => Promise.resolve(rpcAnswer({ error: "no such step" }, 422));
+			globalThis.fetch = () => Promise.resolve(rpcAnswer({ error: "no such step", verdict: VERDICT.refuted }, 422));
 			const before = Date.now();
 			await expect(installServedConduit("", requiredActionOf).follow(acts(SHOW_STEPS_METHOD), "test", z.unknown())).rejects.toThrow();
 			expect(serverLastRespondedAt() ?? 0).toBeGreaterThanOrEqual(before);
@@ -473,7 +474,7 @@ describe("a server that does not respond", () => {
 
 	it("an error the server returns isn't unreachability", async () => {
 		const fetchWas = globalThis.fetch;
-		globalThis.fetch = () => Promise.resolve(rpcAnswer({ error: "no such step" }, 422));
+		globalThis.fetch = () => Promise.resolve(rpcAnswer({ error: "no such step", verdict: VERDICT.refuted }, 422));
 		try {
 			const err = await installServedConduit("", requiredActionOf)
 				.follow(acts(SHOW_STEPS_METHOD), "test", z.unknown())

@@ -1,4 +1,4 @@
-import { ACTION_BEGIN } from "../domains/rpc-wire.js";
+import { ACTION_BEGIN, callFailed } from "../domains/rpc-wire.js";
 import { heldRecordIri } from "../../test/declared-types.js";
 import { hostHandshake } from "../../test/rpc-answer.js";
 import { describe, expect, it } from "vitest";
@@ -53,12 +53,12 @@ function servingPeer(store: QuadStore) {
 		calls.push({ method: body.method, params: body.params, invoked: headers["capability-invocation"]?.match(/action="([^"]+)"/)?.[1] });
 		const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { "Content-Type": "application/json" } });
 		if (body.method === ACTION_BEGIN) return json(hostHandshake(7, "did:site:main"));
-		if (!isStoreMethod(body.method)) return json({ error: `unexpected ${body.method}` }, 422);
+		if (!isStoreMethod(body.method)) return json(callFailed(body.method, "unexpected"), 422);
 		try {
 			// A serving instance runs each store call as the caller its boundary verified, outside the client's call and step.
 			return json(await runInCall(SERVED_CALLER, () => handleStoreCall(store, body.method, body.params)));
 		} catch (err) {
-			return json({ error: String(err) }, 422);
+			return json(callFailed(body.method, String(err)), 422);
 		}
 	};
 	return { calls, fetchImpl: fetchImpl as typeof fetch };
@@ -112,7 +112,7 @@ describe("RemoteQuadStore", () => {
 			const body = JSON.parse(String(init?.body)) as { method: string };
 			const json = (v: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(v), { status, headers: { "Content-Type": "application/json" } }));
 			if (body.method === ACTION_BEGIN) return json(hostHandshake(7, "did:site:main"));
-			return json({ error: `${body.method}: capability store.write required` }, 422);
+			return json(callFailed(body.method, "capability store.write required"), 422);
 		}) as typeof fetch;
 		const denied = new RemoteQuadStore({ url: "http://main:1", sign, graphs: ["Widget"], fetchImpl: denyingFetch });
 		await denied.connect();

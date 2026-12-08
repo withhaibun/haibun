@@ -5,7 +5,7 @@
  */
 import * as z from "zod";
 import { RecordSchema } from "../../domains/json-text.js";
-import type { TActionResult } from "../../domains/protocol.js";
+import { VERDICT, type TActionResult } from "../../domains/protocol.js";
 import { actionNotOK } from "../../domains/util.js";
 import type { StepTool } from "../../steps/pipelines/step-registry.js";
 import { hostScopedMethodName } from "../../steps/domains/step-method.js";
@@ -57,9 +57,12 @@ export function remoteTools(rpc: TRemoteSteps, remoteUrl: string, { hostId, desc
 	);
 }
 
-/** A remote call the host didn't serve, as this step's result: the host's structured refusal, with its cause and remedy, or its failure's words. */
-const unserved = ({ reason, refusal }: { reason: string; refusal?: TRpcRefusal }): TActionResult =>
-	refusal !== undefined && "refused" in refusal ? actionRefused(refusal.refused, refusal.remedy) : actionNotOK(reason);
+/** A remote call the host didn't serve, as this step's result: the host's structured refusal, with its cause and remedy, or its failure's words,
+ *  and the verdict the host computed for the step. A result states a verdict only where it isn't refuted, as a step's own result does. */
+export const unserved = ({ reason, refusal }: { reason: string; refusal?: TRpcRefusal }): TActionResult => {
+	const result = refusal !== undefined && "refused" in refusal ? actionRefused(refusal.refused, refusal.remedy) : actionNotOK(reason);
+	return refusal === undefined || refusal.verdict === VERDICT.refuted ? result : { ...result, verdict: refusal.verdict };
+};
 
 /** Calls a step on the remote host and invokes the capability the step declares. The remote step's refusal is this step's
  *  refusal, and its failure is this step's failure, in the host's words where the host gave them. A step that doesn't declare products doesn't return them,

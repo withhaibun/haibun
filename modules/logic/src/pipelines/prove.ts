@@ -167,11 +167,16 @@ class Proof {
 	}
 
 	/** The term of a step: a call of a built-in, or its reading over the terms of its statements. A term holds only what the line
-	 *  writes, so building it doesn't read a variable or a record. A node reads its arguments when it opens. */
+	 *  writes, so building it doesn't read a variable or a record. A node reads its arguments when it opens. A step of a statement
+	 *  placed at another host is a call of that host's step, which carries its contexts and its combinators with their statements, so
+	 *  that host opens each context against its own store under the caller's verified call. */
 	async termOf(step: TFeatureStep): Promise<string> {
 		const declared = step.action.step;
 		const { reading } = declared;
-		if (reading === undefined) return `${isRead(declared) ? CALL_TERM.read : CALL_TERM.call}(${this.add({ step })})`;
+		// X-DECISION: a waypoint's outcome under `on host` stays applied here, since its rule is this host's declaration; each other step
+		// is sent to the host whole, and the host resolves the terms of the statements it holds, as it does a list combinator's statement.
+		if (reading === undefined || (this.placed?.targetHostId !== undefined && reading !== READING.apply))
+			return `${isRead(declared) ? CALL_TERM.read : CALL_TERM.call}(${this.add({ step })})`;
 		if (reading === READING.apply) {
 			const { rule } = declared;
 			if (rule === undefined) throw new Error(`\`${step.in}\` doesn't match a waypoint's outcome. State a line that matches one, or ensure the waypoint by its outcome.`);

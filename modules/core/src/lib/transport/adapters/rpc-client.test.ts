@@ -1,4 +1,5 @@
 import { answeringTheHandshake, HANDSHAKE_PATH, hostHandshake, rpcAnswer } from "../../test/rpc-answer.js";
+import { VERDICT } from "../../domains/protocol.js";
 import { newActualityId, notFromActuality, provesNothing, rpcRefusalSaid, unprovenRefusal } from "../domains/rpc-wire.js";
 import { describe, it, expect, onTestFinished, vi } from "vitest";
 import { remoteSteps } from "../root.js";
@@ -151,10 +152,10 @@ describe("RpcClient.call", () => {
 	});
 
 	it("throws an application error (HTTP 422 with an error body) unchanged", async () => {
-		const { fetchImpl } = makeFakeFetch([{ ok: false, status: 422, bodyText: JSON.stringify({ error: "capability Foo required" }) }]);
+		const { fetchImpl } = makeFakeFetch([{ ok: false, status: 422, bodyText: JSON.stringify({ error: "capability Foo required", verdict: VERDICT.refuted }) }]);
 		const client = new RpcClient({ baseUrl: "http://host", timing: { ...HOST_CALL_TIMING, maxAttempts: 1 }, fetchImpl });
 		const refused = client.call("m", {}, z.unknown(), [0]);
-		await expect(refused).rejects.toThrow(new RpcCallFailed("m", "http://host", "capability Foo required", true, { error: "capability Foo required" }));
+		await expect(refused).rejects.toThrow(new RpcCallFailed("m", "http://host", "capability Foo required", true, { error: "capability Foo required", verdict: VERDICT.refuted }));
 		await expect(refused, "the host responded with the refusal").rejects.toMatchObject({ answered: true });
 	});
 
@@ -260,10 +261,12 @@ describe("the refusal of a call whose response didn't come from actuality", () =
 		expect(notFromActuality("Stepper-echo", 401, "text/plain", "401 Unauthorized\n", "https://site.example")).toEqual({
 			error: "Stepper-echo: this call didn't reach actuality. A proxy or server in front of actuality responded with 401 (text/plain): 401 Unauthorized.",
 			remedy: { do: "sign-in", at: "https://site.example" },
+			verdict: VERDICT.refuted,
 		});
 		expect(notFromActuality("Stepper-echo", 401, "text/plain", "401 Unauthorized").remedy, "the sign-in isn't offered where the caller doesn't pass the site").toBeUndefined();
 		expect(notFromActuality("Stepper-echo", 502, "text/html", "Bad Gateway", "https://site.example")).toEqual({
 			error: "Stepper-echo: this call didn't reach actuality. A proxy or server in front of actuality responded with 502 (text/html): Bad Gateway.",
+			verdict: VERDICT.refuted,
 		});
 	});
 });

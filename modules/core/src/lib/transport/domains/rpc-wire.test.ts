@@ -4,6 +4,7 @@
  * the headers that `prove` computes over the request as it is sent. Those headers include the request's `host`. A call
  * that doesn't carry a proof is sent with those headers unchanged.
  */
+import { VERDICT } from "../../domains/protocol.js";
 import { describe, expect, it } from "vitest";
 import {
 	newActualityId,
@@ -112,25 +113,31 @@ describe("a call a host parses", () => {
 	});
 
 	it("states each remedy in words where a place can't offer it as a control, and carries a step's remedy in a failed call", () => {
-		expect(rpcRefusalSaid({ error: "refused", remedy: { do: "request", action: "Pool:drain" } })).toBe("refused (request Pool:drain from a key that delegates it)");
-		expect(rpcRefusalSaid({ error: "not held", remedy: { do: "open", ref: { kind: "domain", target: { domain: "Letter" } } } })).toBe(
+		expect(rpcRefusalSaid({ error: "refused", remedy: { do: "request", action: "Pool:drain" }, verdict: VERDICT.refuted })).toBe(
+			"refused (request Pool:drain from a key that delegates it)",
+		);
+		expect(rpcRefusalSaid({ error: "not held", remedy: { do: "open", ref: { kind: "domain", target: { domain: "Letter" } } }, verdict: VERDICT.refuted })).toBe(
 			'not held (open the domain {"domain":"Letter"})',
 		);
 		const source = { package: "@haibun/e2e-tests", path: "policy-refusals/ring.feature", line: 6, href: "https://example.org/blob/main/policy-refusals/ring.feature#L6" };
-		expect(rpcRefusalSaid({ error: "Waypoint cycle", remedy: { do: OPEN_DECLARATION, source } }), "a declaration's remedy states its source link").toBe(
+		expect(rpcRefusalSaid({ error: "Waypoint cycle", remedy: { do: OPEN_DECLARATION, source }, verdict: VERDICT.refuted }), "a declaration's remedy states its source link").toBe(
 			`Waypoint cycle (open the declaration @haibun/e2e-tests:policy-refusals/ring.feature#L6 at ${source.href})`,
 		);
-		expect(callFailed("Pool-get", "not held", { do: "request", action: "Pool:get" })).toEqual({ error: "Pool-get: not held", remedy: { do: "request", action: "Pool:get" } });
-		expect(callFailed("Pool-get", "not held"), "a failure without a remedy doesn't state one").toEqual({ error: "Pool-get: not held" });
+		expect(callFailed("Pool-get", "not held", { do: "request", action: "Pool:get" })).toEqual({
+			error: "Pool-get: not held",
+			remedy: { do: "request", action: "Pool:get" },
+			verdict: VERDICT.refuted,
+		});
+		expect(callFailed("Pool-get", "not held"), "a failure without a remedy doesn't state one").toEqual({ error: "Pool-get: not held", verdict: VERDICT.refuted });
 	});
 
 	it("carries its refusal when thrown, and its message includes the remedy as text", () => {
-		const refused = new RefusedCall({ error: "refused", remedy: { do: "sign-in", at: "https://site.example" } });
+		const refused = new RefusedCall({ error: "refused", remedy: { do: "sign-in", at: "https://site.example" }, verdict: VERDICT.refuted });
 		expect(refused.refusal.remedy).toEqual({ do: "sign-in", at: "https://site.example" });
 		expect(refused.message).toBe("refused (sign in at https://site.example)");
 		expect(refusalCarried(refused), "matched by its name, so another bundle's copy of the class matches too").toEqual(refused.refusal);
 		expect(refusalCarried(new Error("refused")), "a failure that isn't a refused call doesn't carry one").toBeUndefined();
-		expect(authorityFailed({ error: "revoked", remedy: RELOAD.authority })).toBe(true);
+		expect(authorityFailed({ error: "revoked", remedy: RELOAD.authority, verdict: VERDICT.refuted })).toBe(true);
 		expect(authorityFailed(refused.refusal)).toBe(false);
 	});
 });
@@ -165,6 +172,7 @@ const WIRE_AT: Record<number, string> = {
 	21: "67d53cd93f93c2e6",
 	22: "35fda7a3a566b058",
 	23: "c0ef2c5cb427e057",
+	24: "bd7386a17cdb5fe8",
 };
 const wireShape = (): string =>
 	createHash("sha256")
@@ -182,10 +190,12 @@ describe("the RPC protocol", () => {
 		expect(protocolRefusal(undefined, 2)).toEqual({
 			error: "This client is older than the instance. The client's RPC protocol is a version from before versions were stated. The instance's RPC protocol is version 2.",
 			remedy: RELOAD.client,
+			verdict: VERDICT.refuted,
 		});
 		expect(protocolRefusal(2, 1)).toEqual({
 			error: "The instance is older than this client. The client's RPC protocol is version 2. The instance's RPC protocol is version 1.",
 			remedy: undefined,
+			verdict: VERDICT.refuted,
 		});
 	});
 

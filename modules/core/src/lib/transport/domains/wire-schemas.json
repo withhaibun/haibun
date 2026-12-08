@@ -11,7 +11,7 @@
 					},
 					"protocol": {
 						"type": "number",
-						"const": 23
+						"const": 24
 					},
 					"id": {
 						"type": "string"
@@ -97,7 +97,7 @@
 					},
 					"protocol": {
 						"type": "number",
-						"const": 23
+						"const": 24
 					},
 					"id": {
 						"type": "string"
@@ -187,7 +187,7 @@
 		"properties": {
 			"protocol": {
 				"type": "number",
-				"const": 23
+				"const": 24
 			},
 			"hostId": {
 				"type": "number"
@@ -264,6 +264,16 @@
 							"decidedBy",
 							"remedy"
 						]
+					},
+					"verdict": {
+						"type": "string",
+						"enum": [
+							"proved",
+							"refuted",
+							"unknown",
+							"contradiction"
+						],
+						"description": "The verdict of the step the host didn't serve, in the host's proof"
 					},
 					"refused": {
 						"oneOf": [
@@ -1117,6 +1127,7 @@
 					}
 				},
 				"required": [
+					"verdict",
 					"refused",
 					"remedy",
 					"error"
@@ -1157,6 +1168,16 @@
 							"decidedBy",
 							"remedy"
 						]
+					},
+					"verdict": {
+						"type": "string",
+						"enum": [
+							"proved",
+							"refuted",
+							"unknown",
+							"contradiction"
+						],
+						"description": "The verdict of the step the host didn't serve, in the host's proof"
 					},
 					"error": {
 						"type": "string",
@@ -1344,6 +1365,7 @@
 					}
 				},
 				"required": [
+					"verdict",
 					"error"
 				]
 			}

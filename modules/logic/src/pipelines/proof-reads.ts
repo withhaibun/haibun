@@ -4,6 +4,7 @@
  * be evaluated before a feature needs it, so a line that changes what it reads is a finding, `impure-proof`, which names the waypoint
  * and the line.
  */
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { isRead } from "@haibun/core/lib/domains/actions.js";
 import { LINT_FINDING, LINT_FINDING_FIX, impureProofSaid, type ProvidesWaypoints, type TLintFinding } from "@haibun/core/lib/domains/goal-resolution.js";
 import { ruleDeclaration } from "@haibun/core/lib/actuality/derivations/chain-lint.js";
@@ -53,5 +54,5 @@ export function impureProofsRefusal(lines: readonly TUnreadLine[], link: TLinkLi
 		lines.map(({ rule }) => rule),
 		link,
 	);
-	return remedy === undefined ? { error } : { error, remedy };
+	return remedy === undefined ? { error, verdict: VERDICT.refuted } : { error, remedy, verdict: VERDICT.refuted };
 }

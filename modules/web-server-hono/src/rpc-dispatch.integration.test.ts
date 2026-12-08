@@ -378,7 +378,7 @@ class RpcVerifyStepper extends AStepper {
 				const streamRefusal = RpcRefusalSchema.parse(await streamed.json());
 				if (!refused || !called.error.includes(refused.error) || JSON.stringify(called.remedy) !== JSON.stringify(RELOAD.actuality))
 					return actionNotOK(`the call wasn't refused naming the actuality held, offering to read it again: ${JSON.stringify(called)}`);
-				return streamed.status === 400 && JSON.stringify(streamRefusal) === JSON.stringify(refused)
+				return streamed.status === 400 && JSON.stringify(streamRefusal) === JSON.stringify(RpcRefusalSchema.parse(refused))
 					? OK
 					: actionNotOK(`the stream responded ${streamed.status}: ${JSON.stringify(streamRefusal)}`);
 			},

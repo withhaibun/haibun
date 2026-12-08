@@ -32,9 +32,10 @@ import {
 } from "./actions.js";
 import { RestsOnSchema, SignedRequestSchema, type TActingFor, type TRestsOn, type TSignedRequest } from "./authority-types.js";
 import { isRefusal } from "./util.js";
-import type { THaibunLogLevel } from "./protocol.js";
+import { VERDICT, type THaibunLogLevel } from "./protocol.js";
 import { stepWrites, type TChange, type TStepWrites } from "../steps/domains/contract.js";
-import { CausedRefusal, RefusedCall, REMEDY, rpcRefusalSaid, type TRpcRefusal } from "../transport/domains/rpc-wire.js";
+import { CausedRefusal, PROVE_KEY, RefusedCall, REMEDY, rpcRefusalSaid, type TRpcRefusal } from "../transport/domains/rpc-wire.js";
+import { PRINCIPAL_LABEL } from "./record-labels.js";
 import { AssumedSetSchema, type TAssumedSet } from "./earl.js";
 import { REFUSAL_CAUSE } from "./refusal-terms.js";
 import { HOLDER_KIND, OpeningCaveatSchema, refusingCaveat, type TOpening, type TOpeningCaveat } from "./caveats.js";
@@ -174,6 +175,7 @@ export function inCall(): TCallContext | undefined {
 const WITHOUT_READ: TRpcRefusal = {
 	error: "reading records requires a read action, and the caller doesn't hold one",
 	remedy: { do: "request", action: readAction(Access.public) },
+	verdict: VERDICT.refuted,
 };
 /** The message of the refusal of a read without a read action: its cause, then its remedy in words. */
 export const WITHOUT_READ_REFUSAL = rpcRefusalSaid(WITHOUT_READ);
@@ -266,9 +268,28 @@ export const callSignedRequest = (): TSignedRequest | undefined => inCall()?.sig
 /** The controller of the held key the call in force names to sign its requests to other hosts with, or undefined where it names none. */
 export const callSigner = (): string | undefined => inCall()?.signer;
 
+// X-DECISION: a caller outside actuality, such as another host's forwarded statement or a page, doesn't select a key this process holds:
+// it signs its own call with its own key. The refusal doesn't state which keys this process holds.
+/** The refusal of a call in force that is a caller's outside actuality and names `signer` to sign its requests to other hosts with, or
+ *  undefined where actuality's own call names it. The cause states that the key isn't the caller's, or that the caller didn't prove a key. */
+export function outsideSignerRefusal(signer: string): CausedRefusal | undefined {
+	const call = inCall();
+	if (call?.outside !== true) return undefined;
+	const { principal } = call;
+	const refused =
+		principal === undefined ? { cause: REFUSAL_CAUSE.unproven } : { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: PRINCIPAL_LABEL, id: signer }, holder: principal };
+	return new CausedRefusal(
+		refused,
+		PROVE_KEY,
+		`a caller outside this instance signs as ${signer}, and selects none of this instance's keys. Sign the call with the caller's own key`,
+	);
+}
+
 /** Runs `within` with each request it sends to another host signed with the held key whose controller is `signer`. It selects among the
- *  keys this process holds, and doesn't add one, so it grants no authority the process doesn't hold. */
+ *  keys this process holds, and doesn't add one, so it grants no authority the process doesn't hold. Throws `outsideSignerRefusal`. */
 export function runSigningAs<T>(signer: string, within: () => T): T {
+	const refused = outsideSignerRefusal(signer);
+	if (refused !== undefined) throw refused;
 	return runInCall({ ...callInForce(), signer }, within);
 }
 
@@ -335,7 +356,10 @@ export const actsAsItself = (call: TCallContext | undefined): boolean => call?.o
 export function delegatorOf(call: TCallContext | undefined): string | undefined {
 	if (call?.outside !== true) return undefined;
 	if (call.principal === undefined)
-		throw new RefusedCall({ error: "a step on another host runs for a caller only under the caller's delegation, and this caller didn't prove a key. Sign the call" });
+		throw new RefusedCall({
+			error: "a step on another host runs for a caller only under the caller's delegation, and this caller didn't prove a key. Sign the call",
+			verdict: VERDICT.refuted,
+		});
 	return call.principal;
 }
 
@@ -687,5 +711,6 @@ export function admitOpening(opening: TOpening): void {
 		.join(", ");
 	throw new RefusedCall({
 		error: `${opening.what} (${opening.action} of ${named}) is refused by the capability's ${refusing.type} ${JSON.stringify(refusing)}. Request a delegation whose caveat admits it`,
+		verdict: VERDICT.refuted,
 	});
 }

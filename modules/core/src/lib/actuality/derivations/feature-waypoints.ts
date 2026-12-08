@@ -7,6 +7,7 @@
  * states it as `unreached` instead of leaving it out. A waypoint whose proof or wayfare applies itself again, directly or through other
  * waypoints, states a cycle, which the rules' load refuses with a remedy that opens the source link of the cycle's declaration.
  */
+import { VERDICT } from "../../domains/protocol.js";
 import { LINT_FINDING, type TLintFinding } from "../../domains/goal-resolution.js";
 import { itemAt, valueAt } from "../../domains/item-at.js";
 import { typeCollectionRemedy } from "../../domains/typed-links.js";
@@ -106,7 +107,7 @@ export function waypointCycleRefusal(cycles: readonly (readonly TWaypointRule[])
 	const stated = cycles.map((cycle) => [...cycle, itemAt(cycle, 0)].map((rule) => `"${rule.outcome}" (${ruleStatedAt(rule)})`).join(" applies "));
 	const error = `Waypoint cycle: ${stated.join("; ")}. Proving a waypoint of a cycle applies it again below itself. Remove the line of a proof or a wayfare that applies the next waypoint, or state the lines both waypoints read as a waypoint of their own.`;
 	const remedy = rulesRemedy(cycles.flat(), link);
-	return remedy === undefined ? { error } : { error, remedy };
+	return remedy === undefined ? { error, verdict: VERDICT.refuted } : { error, remedy, verdict: VERDICT.refuted };
 }
 
 /** The `unreached-waypoint` finding of each line of the feature at `path` that ensures a waypoint it names at run time. */

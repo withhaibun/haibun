@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 /** Regression: a failing open() RPC must flip loading off and render the error banner. */
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { requiredActionOf } from "../controllers/registry-controller.js";
 import { describe, it, expect, beforeEach } from "vitest";
 import { ShuEntityColumn } from "./shu-entity-column.js";
@@ -24,7 +25,7 @@ describe("shu-entity-column error surfacing", () => {
 			if (url.endsWith(HANDSHAKE_PATH)) return Promise.resolve(rpcAnswer({ seqPath: [0, -1, 1] }, 200));
 			if (url.endsWith(`/rpc/${SHOW_STEP_DEFINITIONS_METHOD}`)) return Promise.resolve(rpcAnswer(ENTITY_STEP_LIST, 200));
 			if (url.includes("getIndividualWithEdges")) {
-				return Promise.resolve(rpcAnswer({ error: "Issuer not found: did:example:pookie" }, 422));
+				return Promise.resolve(rpcAnswer({ error: "Issuer not found: did:example:pookie", verdict: VERDICT.refuted }, 422));
 			}
 			return Promise.resolve(rpcAnswer({}, 200));
 		};
@@ -45,7 +46,7 @@ describe("shu-entity-column error surfacing", () => {
 		globalThis.fetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
 			const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
 			if (url.includes("getIndividualWithEdges"))
-				return Promise.resolve(rpcAnswer({ error: "sign in to read the issuer", remedy: { do: "sign-in", at: "https://example.org/sign-in" } }, 401));
+				return Promise.resolve(rpcAnswer({ error: "sign in to read the issuer", remedy: { do: "sign-in", at: "https://example.org/sign-in" }, verdict: VERDICT.refuted }, 401));
 			return answering(input, init);
 		};
 		const el = document.body.appendChild(new ShuEntityColumn());

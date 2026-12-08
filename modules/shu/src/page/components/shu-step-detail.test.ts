@@ -127,7 +127,7 @@ describe("shu-step-detail", () => {
 		globalThis.fetch = (input: unknown): Promise<Response> => {
 			const url = typeof input === "string" ? input : input instanceof URL ? input.href : (input as Request).url;
 			if (url.endsWith(HANDSHAKE_PATH)) return Promise.resolve(rpcAnswer({ seqPath: [0, -1, 1] }, 200));
-			return Promise.resolve(rpcAnswer({ error: "boom" }, 422));
+			return Promise.resolve(rpcAnswer({ error: "boom", verdict: VERDICT.refuted }, 422));
 		};
 		const el = document.createElement("shu-step-detail") as ShuStepDetail;
 		document.body.appendChild(el);

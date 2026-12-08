@@ -4,7 +4,7 @@
  * establishes it by running a statement under a call record that states the principal (`runInCall`). Core doesn't implement capability signing
  * or verification.
  */
-import type { TWorld } from "../actuality/domains/world.js";
+import { proverOf, type TWorld } from "../actuality/domains/world.js";
 import { attributedFor, inCall } from "../domains/capability-context.js";
 import { activeSitePrincipal } from "../domains/host-id.js";
 import { writerOf } from "../records/derivations/recall.js";
@@ -43,3 +43,11 @@ export function setPrincipal(world: TWorld, principal: string): void {
 /** Returns the principal a write by the caller of this call is attributed to, as the store stamps a record's maker (`writerOf`): the key
  *  the caller proved, or the principal the instance acts as in its own call (`attributedFor`); undefined for a caller that didn't prove a key. */
 export const writingPrincipal = (world: TWorld): string | undefined => writerOf(attributedFor(), () => actingPrincipal(world)).principal;
+
+/** Returns the actions of `listed` that the call in force holds, which the reasoner proves, so a statement that states them holds less than
+ *  its caller and never more. A call that doesn't hold an action holds none of `listed`. */
+export async function heldOfCall(world: TWorld, listed: readonly string[]): Promise<string[]> {
+	const held = inCall()?.held;
+	const beyond = await proverOf(world).exceeding({ actions: [...listed] }, { actions: held === undefined ? [] : [held].flat() });
+	return listed.filter((action) => !beyond.some(({ value }) => value === action));
+}

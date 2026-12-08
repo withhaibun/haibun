@@ -4,6 +4,7 @@
  * type is chosen, page target keys that carry the caller's number, and a call's outcome. A value that doesn't parse refuses the
  * form's values without a call, a step the site refuses shows the site's refusal, and a result's rows read as one table.
  */
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { CALL_OUTCOME, RERUN_LABEL, SHU_ATTR, SHU_TAG } from "../../domains/elements.js";
 import { REASONING_TASK } from "@haibun/core/lib/records/domains/claim.js";
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from "vitest";
@@ -304,7 +305,7 @@ describe("shu-step-caller", () => {
 
 	it("shows the site's refusal of a call, and stops showing that it calls", async () => {
 		const REFUSED = 'OrderStepper-createOrder: "type" must include `PurchaseOrder`.';
-		restore = siteAnswering((method) => (method === "OrderStepper-createOrder" ? rpcAnswer({ error: REFUSED }, 422) : rpcAnswer({}, 200)));
+		restore = siteAnswering((method) => (method === "OrderStepper-createOrder" ? rpcAnswer({ error: REFUSED, verdict: VERDICT.refuted }, 422) : rpcAnswer({}, 200)));
 		const caller = await aCaller({
 			method: "OrderStepper-createOrder",
 			stepperName: "OrderStepper",
@@ -349,7 +350,10 @@ describe("shu-step-caller", () => {
 
 	it("shows a refusal of a response too large to serialize, rather than calling without end", async () => {
 		restore = siteAnswering(() =>
-			rpcAnswer({ ok: false, error: "GraphStepper-graphQuery: response too large to serialize (Invalid string length). Narrow the query or return a summary." }, 413),
+			rpcAnswer(
+				{ ok: false, error: "GraphStepper-graphQuery: response too large to serialize (Invalid string length). Narrow the query or return a summary.", verdict: VERDICT.refuted },
+				413,
+			),
 		);
 		const caller = await aCaller({
 			method: "GraphStepper-graphQuery",
@@ -436,7 +440,7 @@ describe("shu-step-caller", () => {
 			inputSchema: { type: "object", properties: { domain: { type: "string" }, spec: { type: "string" } }, required: ["domain", "spec"] },
 		};
 		const refused = { cause: REFUSAL_CAUSE.invalid, field: "spec", issue: "unparsed" };
-		restore = siteAnswering(() => rpcAnswer({ error: "the declaration doesn't parse", refused, remedy: { do: REMEDY.edit, field: "spec" } }, 422));
+		restore = siteAnswering(() => rpcAnswer({ error: "the declaration doesn't parse", refused, remedy: { do: REMEDY.edit, field: "spec" }, verdict: VERDICT.refuted }, 422));
 		const caller = await aCaller(DECLARE);
 		await called(caller, { domain: "Colour", spec: "with" });
 		const spec = caller.shadowRoot?.querySelector<HTMLInputElement>('input[name="spec"]');

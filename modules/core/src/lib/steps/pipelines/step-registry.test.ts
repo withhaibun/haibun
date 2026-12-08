@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { VERDICT } from "../../domains/protocol.js";
 import { HAIBUN_RECORD_NAMESPACE } from "../../domains/resources.js";
 import * as z from "zod";
 import { StepRegistry, type StepTool, createStepHandler, createStepTool } from "./step-registry.js";
@@ -286,9 +287,11 @@ describe("the refusal a caller from outside actuality receives", () => {
 			refused: { cause: REFUSAL_CAUSE.lacksAction, action: "Pool:drain" },
 			remedy,
 			error: `Pool-drain: ${refusalSaid({ cause: REFUSAL_CAUSE.lacksAction, action: "Pool:drain" }, remedy)}`,
+			verdict: VERDICT.refuted,
 		});
 		expect(refusal("Pool-nowhere", undefined, "did:key:zSwimmer")).toEqual({
 			error: "Pool-nowhere: actuality doesn't register a step of this method; show steps lists the methods it registers",
+			verdict: VERDICT.refuted,
 		});
 	});
 });
@@ -301,7 +304,7 @@ describe("a step's refusal", () => {
 			throwsARefusal: {
 				description: TEST_STEP,
 				exact: "throws a refusal",
-				action: () => Promise.reject(new RefusedCall({ error: "a call refused", remedy: { do: "request", action: "Pool:drain" } })),
+				action: () => Promise.reject(new RefusedCall({ error: "a call refused", remedy: { do: "request", action: "Pool:drain" }, verdict: VERDICT.refuted })),
 			},
 			throwsAStatedRefusal: { description: TEST_STEP, exact: "throws a stated refusal", action: () => Promise.reject(new StatedRefusalError("the invite ended", 410)) },
 			throwsAnError: { description: TEST_STEP, exact: "throws an error", action: () => Promise.reject(new Error("the parent capability urn:internal isn't recorded")) },

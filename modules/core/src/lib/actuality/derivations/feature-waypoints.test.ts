@@ -3,6 +3,7 @@
  * waypoint and the waypoints a proof names, closed over the proofs and ending where an outcome repeats; what it defines; and what it
  * establishes, a waypoint whose rule it states without a wayfare. A line whose waypoint is built at run time is stated as unreached.
  */
+import { VERDICT } from "../../domains/protocol.js";
 import { describe, expect, it } from "vitest";
 import { Resolver } from "../pipelines/resolver.js";
 import { asExpandedFeatures } from "../../test/resolver-features.js";
@@ -136,6 +137,6 @@ describe("a cycle of waypoints", () => {
 		expect(
 			waypointCycleRefusal(cycles, () => undefined),
 			"a feature a package doesn't hold doesn't link a declaration",
-		).toEqual({ error: refusal.error });
+		).toEqual({ error: refusal.error, verdict: VERDICT.refuted });
 	});
 });

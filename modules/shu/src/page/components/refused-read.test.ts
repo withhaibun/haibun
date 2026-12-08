@@ -4,6 +4,7 @@
  * A read that doesn't reach the site reads the records the page holds of a type the catalog declares, and otherwise offers
  * a read again (CA4F4).
  */
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { Access, LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { RefusedCall, ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
@@ -47,7 +48,7 @@ function pageFailingReads(fail: (method: string) => never): TShuTestHandle {
 	return handle;
 }
 const refusing = (method: string): never => {
-	throw new RefusedCall({ error: `the site refuses ${method}`, remedy: SIGN_IN });
+	throw new RefusedCall({ error: `the site refuses ${method}`, remedy: SIGN_IN, verdict: VERDICT.refuted });
 };
 const unreachable = (method: string): never => {
 	throw new ServerUnreachable(`/rpc/${method}`, new TypeError("Failed to fetch"));

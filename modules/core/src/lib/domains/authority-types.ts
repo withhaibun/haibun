@@ -1,3 +1,4 @@
+import { VERDICT } from "./protocol.js";
 import * as z from "zod";
 import { AccessLevelSchema } from "./resources.js";
 import type { TRemedy, TRpcRefusal } from "../transport/domains/rpc-wire.js";
@@ -193,6 +194,7 @@ export type TRequestSigner = (request: TOutgoingRequest, action: string, delegat
 export const undelegatedRefusal = (delegator: string, action: string, target: string, key: string): TRpcRefusal => ({
 	error: `${target} doesn't hold a delegation of ${action} from ${delegator} to this instance's key ${key}, and a step on another host runs for a caller only under the caller's delegation. Delegate ${action} at ${target} from ${delegator} to ${key}`,
 	remedy: { do: "request", action },
+	verdict: VERDICT.refuted,
 });
 
 /**

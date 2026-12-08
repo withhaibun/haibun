@@ -4,6 +4,7 @@
  * script on the origin that holds a page's key and its calls. Other packages read it as
  * `@haibun/web-server-hono/served-folder.js`.
  */
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { READS_A_SERVED_FOLDER } from "@haibun/core/lib/domains/actions.js";
 import { ARTIFACT_POLICY } from "@haibun/core/lib/domains/run-artifact.js";
 import type { TRpcRefusal } from "@haibun/core/lib/rpc-wire.js";
@@ -30,6 +31,7 @@ export const sandboxed: MiddlewareHandler = sandboxedWhile(() => true);
 export const servedFileRefusal = (path: string, allowingOption: string): TRpcRefusal => ({
 	error: `${path}: a served file requires ${READS_A_SERVED_FOLDER}. A deployment that serves these files to every browser allows ${READS_A_SERVED_FOLDER} without a delegation in ${allowingOption}`,
 	remedy: { do: "request", action: READS_A_SERVED_FOLDER },
+	verdict: VERDICT.refuted,
 });
 
 /** What a served folder's routes read: actuality's runtime, the server's callers, the option that allows a read without a

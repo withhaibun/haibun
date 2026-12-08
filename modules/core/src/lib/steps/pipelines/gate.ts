@@ -3,6 +3,7 @@
  * step's level, and a call of an action the quorum lists that isn't the invoked call of a change request granted for that action.
  * A refusal of a lacked action carries the request of that action as its remedy.
  */
+import { VERDICT } from "../../domains/protocol.js";
 import { withinAccess, type AccessLevel } from "../../domains/resources.js";
 import { mayRun, type TCallContext } from "../../domains/capability-context.js";
 import { callRefused, RefusedCall, REMEDY, requestRemedy, unprovenRefusal, type TRpcRefusal } from "../../transport/domains/rpc-wire.js";
@@ -50,5 +51,7 @@ export function refusal(method: string, required: string | undefined, principal:
 	// action: the remedy states the missing proof in system terms and doesn't hold a field that differs by method, so it preserves
 	// anti-enumeration. Its detail (`remedySaid`) discloses why the refusal names only the proof.
 	if (!principal) return unprovenRefusal(method);
-	return required ? namedRefusal(method, required) : { error: `${method}: actuality doesn't register a step of this method; show steps lists the methods it registers` };
+	return required
+		? namedRefusal(method, required)
+		: { error: `${method}: actuality doesn't register a step of this method; show steps lists the methods it registers`, verdict: VERDICT.refuted };
 }
