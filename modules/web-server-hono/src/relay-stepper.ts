@@ -7,7 +7,8 @@
  */
 import { AStepper, type IHasCycles, type IHasOptions, type IStepperCycles } from "@haibun/core/lib/astepper.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
-import { constructorName, getStepperOption } from "@haibun/core/lib/domains/util.js";
+import { getStepperOption } from "@haibun/core/lib/domains/util.js";
+import { constructorName } from "@haibun/core/lib/domains/constructor-name.js";
 import { statedPort, WEB_SERVER_STEPPER } from "./domains/web-server.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { parsedRelays, RELAYED_EXCHANGES, RelayedExchangeSchema, RELAYS_FORMAT, resolveRelays, type TRelayed, type TRelayedExchange } from "./domains/relay.js";

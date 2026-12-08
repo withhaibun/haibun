@@ -11,7 +11,7 @@ import type { TFeature } from "@haibun/core/lib/actuality.js";
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import { openRunRegistry } from "@haibun/core/lib/step-registry.js";
 import { registerDomains, registerStepperNames } from "@haibun/core/lib/domains.js";
-import { constructorName } from "@haibun/core/lib/domains/util.js";
+import { constructorName } from "@haibun/core/lib/domains/constructor-name.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
 import { savedDeclarationDomainDefinition } from "@haibun/core/lib/domains/saved-declaration.js";

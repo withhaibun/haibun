@@ -11,7 +11,7 @@
 import { DOMAIN_DOMAIN_KEY, DOMAIN_VARIABLE_VALUE } from "../../domains/domains.js";
 import type { TRegisteredDomain } from "../../domains/resources.js";
 import { itemAt } from "../../domains/item-at.js";
-import { constructorName } from "../../domains/util.js";
+import { constructorName } from "../../domains/constructor-name.js";
 import { PREDICATE, type AStepper, type TStepAction } from "../domains/stepper.js";
 import { stepMethodName } from "../domains/step-method.js";
 import { phraseParts, stepParts, type TPart } from "../domains/phrase.js";

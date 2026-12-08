@@ -4,7 +4,7 @@ import { phraseParts } from "../../lib/steps/domains/phrase.js";
 import { EXPR, type TExpr, type TStatementAst } from "../../lib/steps/domains/statement-ast.js";
 import { astToLine } from "../../lib/steps/derivations/statement-ast.js";
 import { predicateOf } from "../../lib/steps/derivations/predicate-registry.js";
-import { constructorName } from "../../lib/domains/util.js";
+import { constructorName } from "../../lib/domains/constructor-name.js";
 
 type TStepWithGwta = TStepperSteps[keyof TStepperSteps] & { gwta: string };
 type TStepWithExact = TStepperSteps[keyof TStepperSteps] & { exact: string };

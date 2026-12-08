@@ -17,7 +17,7 @@ import { StepDefinitionsSchema, StepSummariesSchema, domainSummary, stepDefiniti
 import { heldPerEntries, recordEntries, sameEntries } from "../derivations/held-per-entries.js";
 import type { StepRegistry } from "./step-registry.js";
 import type { TSourceLink } from "../../domains/source-link.js";
-import { constructorName } from "../../domains/util.js";
+import { constructorName } from "../../domains/constructor-name.js";
 import { declaredTargets, type AStepper } from "../domains/stepper.js";
 import type { TSteppers } from "../domains/steppers.js";
 import { isRead, mayCall } from "../../domains/actions.js";

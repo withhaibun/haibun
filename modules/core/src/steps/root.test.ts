@@ -9,7 +9,7 @@ import { stepDefinitions } from "../lib/steps/pipelines/discover-steps.js";
 import { StepRegistry } from "../lib/steps/pipelines/step-registry.js";
 import { RUN_AUTHORITY } from "../lib/domains/capability-context.js";
 import type { TStepDescriptor } from "../lib/steps/domains/step-discovery.js";
-import { constructorName } from "../lib/domains/util.js";
+import { constructorName } from "../lib/domains/constructor-name.js";
 import { declaredSources } from "./root.js";
 import * as z from "zod";
 import { mapDefinitionsToDomains } from "../lib/domains/domains.js";

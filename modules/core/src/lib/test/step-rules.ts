@@ -16,7 +16,7 @@ import * as z from "zod";
 import { AStepper, hasCycles } from "../steps/domains/stepper.js";
 import { isPersisted, type TDomainDefinition } from "../domains/resources.js";
 import { namedInterpolation } from "../steps/derivations/named-vars.js";
-import { constructorName } from "../domains/util.js";
+import { constructorName } from "../domains/constructor-name.js";
 import type { TFound } from "./baseline.js";
 import { sourceFiles, TEST_MODULE } from "./repository-files.js";
 import { productDomains } from "../steps/domains/contract.js";

@@ -8,7 +8,7 @@ import { jsonSchemaFor } from "../../domains/json-schema-of.js";
 import type { AStepper, TStepperStep } from "../domains/stepper.js";
 import { DOMAIN_PERSISTED_TYPE } from "../../domains/resources.js";
 import { requiredAction } from "../../domains/actions.js";
-import { constructorName } from "../../domains/util.js";
+import { constructorName } from "../../domains/constructor-name.js";
 import { stepMethodName } from "../domains/step-method.js";
 import { requiredNames, stepParts } from "../domains/phrase.js";
 import type { TWorld } from "../../actuality/domains/world.js";

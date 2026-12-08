@@ -8,10 +8,10 @@
  */
 import { AStepper, declareSteps, type IHasCycles, type IHasOptions } from "../steps/domains/stepper.js";
 import { actionNotOK, actionOKWithProducts, getStepperOption, intAtLeastOrError } from "../domains/util.js";
+import { constructorName } from "../domains/constructor-name.js";
 import { Access } from "../domains/resources.js";
 import { actionsToReadAndWrite, requiredAction, widening, type TAction } from "../domains/actions.js";
 import { writingAsCycle } from "../domains/capability-context.js";
-import { constructorName } from "../domains/util.js";
 import { DOMAIN_READ_STATEMENT } from "../domains/domains.js";
 import { REFUSAL_CAUSE } from "../domains/refusal.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS, individualRemedy, type TIndividualAddress } from "../domains/typed-links.js";

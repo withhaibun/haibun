@@ -3,7 +3,7 @@
  */
 import type { AStepper, StepperMethodArgs, IStepperCycles } from "../domains/stepper.js";
 import { cycleOrder } from "../derivations/cycle-order.js";
-import { constructorName } from "../../domains/util.js";
+import { constructorName } from "../../domains/constructor-name.js";
 import { runAsWork } from "../../domains/event-loop.js";
 
 /** What a cycle method returns, once its promise settles. */

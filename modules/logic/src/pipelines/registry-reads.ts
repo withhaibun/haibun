@@ -7,7 +7,7 @@ import { nextSeqPath, proveStep } from "@haibun/core/lib/actuality/pipelines/ste
 import { Resolver } from "@haibun/core/lib/actuality/pipelines/resolver.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { SEQ_PATH_FIELD, calledParts, actualityFeatureOf, formatRecordName, parseRecordName, type TRecordName } from "@haibun/core/lib/actuality/domains/seq-path.js";
-import { constructorName } from "@haibun/core/lib/domains/util.js";
+import { constructorName } from "@haibun/core/lib/domains/constructor-name.js";
 import type { TWorld } from "@haibun/core/lib/actuality/domains/world.js";
 import type { AStepper, TFeatureStep } from "@haibun/core/lib/steps/domains/stepper.js";
 import { derivationOf } from "../derivations/derivation.js";

@@ -12,7 +12,8 @@ import {
 	DOMAIN_JSON_OBJECT,
 	namesMember,
 } from "@haibun/core/lib/domains/domains.js";
-import { actionNotOK, actionOK, actionOKWithProducts, constructorName, errorDetail, getStepperOption, getStepperOptionName } from "@haibun/core/lib/domains/util.js";
+import { actionNotOK, actionOK, actionOKWithProducts, errorDetail, getStepperOption, getStepperOptionName } from "@haibun/core/lib/domains/util.js";
+import { constructorName } from "@haibun/core/lib/domains/constructor-name.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { VOCABULARY_ENTRIES, vocabularyEntry } from "@haibun/core/lib/domains/vocabulary-registry.js";
 import { itemAt, valueAt } from "@haibun/core/lib/domains/item-at.js";

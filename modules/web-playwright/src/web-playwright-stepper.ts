@@ -20,11 +20,11 @@ import {
 import { DOMAIN_IMAGE_REFERENCE } from "@haibun/core/lib/domains/media-object.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
+import { constructorName } from "@haibun/core/lib/domains/constructor-name.js";
 import {
 	actionNotOK,
 	actionOKWithProducts,
 	boolOrError,
-	constructorName,
 	errorDetail,
 	findStepperFromOptionOrKind,
 	getStepperOption,

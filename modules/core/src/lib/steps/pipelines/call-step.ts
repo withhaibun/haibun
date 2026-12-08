@@ -17,6 +17,7 @@ import { declaredComponents, type AStepper, type TStepperStep, type TFeatureStep
 import { lineOfCall, mapInputToStepValues } from "../derivations/named-vars.js";
 import { validateToolInput } from "../derivations/tool-validation.js";
 import { actionNotOK } from "../../domains/util.js";
+import { constructorName } from "../../domains/constructor-name.js";
 import { DOMAIN_STATEMENT, registeredDomain } from "../../domains/domains.js";
 import { lineOfStatementValue, StatementValueSchema } from "../domains/statement-value.js";
 import { proveClaimed, type DispatchContext } from "../../actuality/pipelines/step-dispatch.js";
@@ -26,7 +27,6 @@ import type { TSeqPath, TStepResult } from "../../domains/protocol.js";
 import { runInCall, runInvoked } from "../../domains/capability-context.js";
 import { heldAuthority } from "../../domains/session-authority.js";
 import { ComponentDelegationSchema, type TComponentGrant, type TComponentStep } from "../../domains/authority-types.js";
-import { constructorName } from "../../domains/util.js";
 import { actionsToReadAndWrite } from "../../domains/actions.js";
 import { writeLevels } from "../domains/contract.js";
 

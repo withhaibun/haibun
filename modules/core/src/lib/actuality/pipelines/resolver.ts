@@ -16,7 +16,8 @@ import {
 } from "../../steps/domains/stepper.js";
 import type { TDomainDefinition } from "../../domains/resources.js";
 import { leadingLiteral, matchGwtaToAction } from "../../steps/derivations/named-vars.js";
-import { getActionable, actionNotOK, asError, constructorName, errorDetail, Refused } from "../../domains/util.js";
+import { getActionable, actionNotOK, asError, errorDetail, Refused } from "../../domains/util.js";
+import { constructorName } from "../../domains/constructor-name.js";
 import { itemAt } from "../../domains/item-at.js";
 import { DOMAIN_BACKGROUND_NAMES, DOMAIN_READ_STATEMENT, DOMAIN_STATEMENT, backgroundNamesSchema } from "../../domains/domains.js";
 import type { TRegisteredDomain } from "../../domains/resources.js";

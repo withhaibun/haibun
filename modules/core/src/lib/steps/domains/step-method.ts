@@ -4,7 +4,7 @@
  */
 import * as z from "zod";
 import type { AStepper } from "./stepper.js";
-import { constructorName } from "../../domains/util.js";
+import { constructorName } from "../../domains/constructor-name.js";
 
 const HOST_SCOPE = /^host(\d+)_/;
 

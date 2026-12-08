@@ -30,7 +30,7 @@ import type { TRelation, TStepContract } from "./contract.js";
 import type { TComparisonOperator } from "./statement-ast.js";
 import type { TRefusalCause } from "../../domains/refusal.js";
 import type { TRemedy } from "../../transport/domains/rpc-wire.js";
-import { constructorName } from "../../domains/util.js";
+import { constructorName } from "../../domains/constructor-name.js";
 import { declaringCaller, type TCallSite } from "../../domains/declared-at.js";
 import { DOMAIN_TITLE, type DOMAIN_STRING, type DOMAIN_UNION, type DomainTypes } from "../../domains/domains.js";
 import type { TTickerDeclaration } from "../../domains/urakata.js";

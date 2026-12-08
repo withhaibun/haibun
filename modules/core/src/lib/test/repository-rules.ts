@@ -22,7 +22,7 @@ import { brokenPaths, jsonSchemaFindings, linksAndParentPaths, optionAssignments
 import { requiredAction } from "../domains/actions.js";
 import { mapDefinitionsToDomains } from "../domains/domains.js";
 import { resolveOrigin } from "../adapters/source-files.js";
-import { constructorName } from "../domains/util.js";
+import { constructorName } from "../domains/constructor-name.js";
 import { tickerRefusals } from "../steps/derivations/ticker-declarations.js";
 import { declaredComponents, declaredDomains, declaredTickers } from "../steps/domains/stepper.js";
 import { componentPath } from "../domains/authority-types.js";

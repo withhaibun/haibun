@@ -11,7 +11,7 @@ import { pathToFileURL } from "node:url";
 import { lineLocation, originLocation, stepLocation } from "../lib/adapters/source-files.js";
 import { sourceLink, type TDeclaredSource, type TSourceBases } from "../lib/domains/source-link.js";
 import { AStepper, stepsSource } from "../lib/steps/domains/stepper.js";
-import { constructorName } from "../lib/domains/util.js";
+import { constructorName } from "../lib/domains/constructor-name.js";
 import type { TDeclaredSources } from "../lib/steps/domains/step-discovery.js";
 
 /** The store at another instance's address, for the types `config` names. */

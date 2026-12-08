@@ -8,7 +8,7 @@ import TestStepsWithOptions from "../test/TestStepsWithOptions.js";
 import { OK } from "../domains/protocol.js";
 import { IHasOptions, StepperKinds } from "../steps/domains/stepper.js";
 import { AStepper } from "../steps/domains/stepper.js";
-import { constructorName } from "../domains/util.js";
+import { constructorName } from "../domains/constructor-name.js";
 import { itemAt } from "../domains/item-at.js";
 import { TEST_STEP } from "../test/test-step.js";
 import { declareSteps } from "../steps/domains/stepper.js";

@@ -12,7 +12,8 @@ import { hasCycles, type AStepper, type TResolvedFeature, type TEndFeature, type
 import { STAY, STEP_DELAY, CONTINUE_AFTER_ERROR, FEATURE_START, SCENARIO_START, STATUS, ResolvedFeaturesArtifact, isPendingScenario } from "../../domains/protocol.js";
 import type { TLevelEnd } from "../machines/actuality.js";
 import type { TExecutorResult, TFeatureResult, TStepResult, THaibunEvent } from "../../domains/protocol.js";
-import { setStepperWorldsAndDomains, constructorName } from "../../domains/util.js";
+import { setStepperWorldsAndDomains } from "../../domains/util.js";
+import { constructorName } from "../../domains/constructor-name.js";
 import { proveStep } from "./step-dispatch.js";
 import { openRunRegistry, type StepRegistry } from "../../steps/pipelines/step-registry.js";
 import { featureAsData } from "../../domains/features.js";

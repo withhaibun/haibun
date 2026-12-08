@@ -15,7 +15,7 @@ import ts from "typescript";
 import type { TFound } from "./baseline.js";
 import { constInitializers, lineOf, unwrapped, type TSources } from "./repository-files.js";
 import type { AStepper, IHasOptions } from "../steps/domains/stepper.js";
-import { constructorName } from "../domains/util.js";
+import { constructorName } from "../domains/constructor-name.js";
 
 export const OPTION_FALLBACK = "states a fallback for a value getStepperOption reads, which the option's `default` declares";
 export const DEFAULT_REFUSED = "declares a `default` that its own parse refuses";
