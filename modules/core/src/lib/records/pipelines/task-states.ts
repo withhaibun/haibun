@@ -223,8 +223,9 @@ export async function readTaskStates(ports: TTaskStatesPorts, records: readonly 
 		named.map(({ address }) => ({ label: address.persistedAs, id: address.id })),
 	);
 	const beyondTasks = tasksOf(beyondReads).map(({ task }) => task);
-	// A prerequisite a read returns as a record that isn't a task is held; one it doesn't return is a reference or absent.
-	const returned = new Set([...namedReads, ...beyondReads].map(({ address }) => keyOf(address)));
+	// A prerequisite a read returns as a record that states an actionStatus is held, whether or not it is a task. One it doesn't return,
+	// or returns without one, as a store returns a reference, is a reference or absent.
+	const returned = new Set([...namedReads, ...beyondReads].filter((read) => read.vertex[fieldOf(read)] !== undefined).map(({ address }) => keyOf(address)));
 	const unresolved = prerequisites.filter(({ object }) => !returned.has(keyOf(object))).map(({ subject, object }) => ({ task: subject, prerequisite: object }));
 	const tasks = [
 		...namedTasks.map(({ read, task }) => {
