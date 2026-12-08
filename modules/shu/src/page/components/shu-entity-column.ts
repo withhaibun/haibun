@@ -635,11 +635,11 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 			// An item that names its type and identity is a record, and its row opens it.
 			const records = items.some((item) => typeof item["@type"] === "string" && typeof item["@id"] === "string");
 			// U-DECISION: an item's value that names a record links it through recordRef, as a field's value does; a literal object
-			// stays its JSON text, since it isn't a resource of its own.
+			// shows as the structure it has, since it isn't a resource of its own.
 			const cell = (val: unknown): TShown => {
 				const reference = referenceOf(val);
 				if (reference !== undefined) return recordRef({ persistedAs: reference.name.label, id: reference.name.id });
-				return typeof val === "object" && val !== null ? JSON.stringify(val) : String(val ?? "");
+				return typeof val === "object" && val !== null ? jsonTpl(val) : String(val ?? "");
 			};
 			const recordCell = (item: Record<string, unknown>): TShown =>
 				linkTpl(typeof item["@type"] === "string" ? refHref({ kind: REF_DENOTES.individual, target: { persistedAs: item["@type"], id: idOf(item) } }) : undefined, idOf(item));

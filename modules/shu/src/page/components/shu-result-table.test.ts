@@ -271,12 +271,17 @@ describe("shu-result-table", () => {
 		expect(el.shadowRoot?.textContent).not.toContain("[object Object]");
 	});
 
-	it("renders structured literals as JSON and scalar lists as text without inventing record links", async () => {
+	it("renders structured literals as their structure and scalar lists as text without inventing record links", async () => {
 		const el = await mount();
 		el.setResults([{ ...itemAt(rows(1), 0), metadata: { matches: 2 }, flags: [true, false], missing: null }]);
 		await settle(el);
 		const cells = q(el, ".td").map((cell) => cell.textContent);
-		expect(cells).toContain('{"matches":2}');
+		const structure = q(el, ".td .json-disclosure");
+		expect(structure, "the object is a disclosure of its fields").toHaveLength(1);
+		expect(
+			cells.filter((cell) => cell?.trim().startsWith("{")),
+			"no cell shows an object as its raw JSON text",
+		).toEqual([]);
 		expect(cells).toContain("true, false");
 		expect(cells).toContain("");
 		expect(q(el, "shu-ref")).toHaveLength(0);

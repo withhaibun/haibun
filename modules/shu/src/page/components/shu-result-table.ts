@@ -37,6 +37,7 @@ import { recordAccessTpl } from "./shu-access-level.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { idOf, isVisibleKey, recordTime } from "../controllers/record-controller.js";
 import { persistedTypeOf, referenceOf } from "../derivations/record-fields.js";
+import { jsonTpl } from "./json-disclosure.js";
 import { selectedAfter } from "../derivations/row-selection.js";
 import { decorative, tablePart } from "./accessible-attributes.js";
 import { TABLE_ROLE } from "../../domains/aria.js";
@@ -354,7 +355,9 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 		}
 		const reference = referenceOf(value);
 		if (reference) return { text: reference.text, content: recordRef({ persistedAs: reference.name.label, id: reference.name.id }) };
-		const text = value !== null && typeof value === "object" ? JSON.stringify(value) : String(value ?? "");
+		// A literal object is data, shown as the structure it has; its text is the JSON a copy or a sort reads.
+		if (value !== null && typeof value === "object") return { text: JSON.stringify(value), content: jsonTpl(value) };
+		const text = String(value ?? "");
 		if (typeof value === "string" && label !== "") {
 			const content = fieldRef(label, field, value);
 			if (typeof content !== "string") return { text, content };
