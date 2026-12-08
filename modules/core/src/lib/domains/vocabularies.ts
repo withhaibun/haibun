@@ -309,6 +309,15 @@ export const STANDING_QUERY_TERMS = {
 	evaluatedBy: "hbn:evaluatedBy",
 	depth: "hbn:invalidationDepth",
 } as const;
+/** The terms of the status of the context a question would carry to a model: what a preview counts of the records and quads it resolves, the
+ *  private records among them, and the state the preview is in. Neither PROV nor Web Annotation names a preview, so haibun does. */
+export const CONTEXT_STATUS_TERMS = {
+	ContextStatus: "hbn:ContextStatus",
+	subjects: "hbn:contextSubjects",
+	quads: "hbn:contextQuads",
+	privateRecords: "hbn:contextPrivateRecords",
+	state: "hbn:contextState",
+} as const;
 /** The terms of a refusal a queued record states as data: the cause of the refusal, and what a person does about it. schema.org's
  *  `error` holds their text, and neither schema.org nor PROV names the two as data, so haibun names them. */
 export const REFUSAL_TERMS = { refused: "hbn:refused", remedy: "hbn:remedy" } as const;
