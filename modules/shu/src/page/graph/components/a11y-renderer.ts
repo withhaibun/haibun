@@ -472,7 +472,10 @@ export class A11yRenderer implements TGraphRenderer {
 			const chips = doc.createElement("span");
 			chips.className = "reading-states";
 			chips.append(...states.map((state) => stateChip(doc, state)));
-			entry.replaceChildren(label, ...(states.length === 0 ? [] : [chips]));
+			const type = doc.createElement("span");
+			type.className = "reading-type";
+			type.textContent = n.type;
+			entry.replaceChildren(label, type, ...(states.length === 0 ? [] : [chips]));
 			const li = entry.parentElement;
 			if (n.id === active) entry.setAttribute(SHU_ATTR.ARIA_CURRENT, "true");
 			else entry.removeAttribute(SHU_ATTR.ARIA_CURRENT);

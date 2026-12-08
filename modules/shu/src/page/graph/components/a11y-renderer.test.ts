@@ -142,9 +142,13 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 		renderer.draw({ nodes, links });
 		const acting = [...region.querySelectorAll("ol > li > button")];
 		expect(
-			acting.map((b) => b.textContent),
-			"one for each drawn node, named by its label alone; undated records read by name",
+			acting.map((b) => b.querySelector(".reading-label")?.textContent),
+			"one for each drawn node, named by its label; undated records read by name",
 		).toEqual(["a note", "a reply", "the agent"]);
+		expect(
+			acting.map((b) => b.querySelector(".reading-type")?.textContent),
+			"each states its type beside its label, apart from its states",
+		).toEqual(["Note", "Note", "Principal"]);
 		expect(
 			acting.every((b) => b.hasAttribute("data-node-id")),
 			"and each states which node it opens",
@@ -307,7 +311,7 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 	it("names each node by what its chip reads, which is the value that places its depth where chips read that", () => {
 		const { renderer, region } = harness({ labelOf: (n) => `${n.z}` });
 		renderer.draw({ nodes, links });
-		expect([...region.querySelectorAll("ol > li > [data-node-id]")].map((b) => b.textContent)).toEqual(["36", "72", "0"]);
+		expect([...region.querySelectorAll("ol > li > [data-node-id] .reading-label")].map((b) => b.textContent)).toEqual(["36", "72", "0"]);
 		expect(region.querySelector("ol ul li")?.textContent, "and the way to a node names it the same").toBe("attributedTo → 0");
 	});
 

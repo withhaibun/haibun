@@ -84,6 +84,8 @@ const ENSURE_FORM = normalizeStepKey(stepMethodName(WAYFARE_STEPPER, "ensure"));
 /** The locator of the part `concern` of an ensure form, whose key ends with `-end` where one is stated. */
 const ensureFormPart = (concern: string, end?: string): string =>
 	`${concernLocator(concern, { text: `${ENSURE_FORM}-`, op: "^=" })}${end === undefined ? "" : `[${CONCERN_ATTRIBUTE.key}$='-${end}']`}`;
+/** The locator of `part` within the Unification view's card of the greeting's waypoint, among the cards of every waypoint that takes arguments. */
+const inGreeted = (part: string): string => `${concernLocator(SHU_CONCERNS.waypoint, { text: GREETED, op: "=" })} ${part}`;
 /** The name of the graph view's layout group, whose head opens it. */
 const LAYOUT_SETTINGS = "layout-settings";
 const CHAIN_GRAPH_CANVAS = "chain-graph-canvas";
@@ -206,16 +208,21 @@ export const features: TKirejiExport = {
 		...collapseActionsBar,
 		setAs({ what: "waypoints list", domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(`${targetSelector(T["unification-waypoints"])} > summary`) }),
 		click({ target: "waypoints list" }),
-		page.waitForGone(T["waypoint-unwatched"](GREETED)),
-		page.waitForGone(T["waypoint-state"](GREETED)),
-		page.waitForGone(T["waypoint-run"](GREETED)),
-		setAs({ what: "greeted-who", domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(ensureFormPart(SHU_CONCERNS["step-input"], "outcome-who")) }),
+		namedTarget("greeted-unwatched", T["waypoint-unwatched"](GREETED)),
+		namedTarget("greeted-verdict", T["waypoint-state"](GREETED)),
+		namedTarget("greeted-ensure", T["waypoint-run"](GREETED)),
+		page.waitForGone("greeted-unwatched"),
+		page.waitForGone("greeted-verdict"),
+		page.waitForGone("greeted-ensure"),
+		setAs({ what: "greeted-who", domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(inGreeted(ensureFormPart(SHU_CONCERNS["step-input"], "outcome-who"))) }),
 		setValue({ what: '"Ada"', field: "greeted-who" }),
-		setAs({ what: "greeted-run", domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(ensureFormPart(SHU_CONCERNS["step-run"])) }),
+		setAs({ what: "greeted-run", domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(inGreeted(ensureFormPart(SHU_CONCERNS["step-run"]))) }),
 		click({ target: "greeted-run" }),
-		setAs({ what: "greeted-call", domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(ensureFormPart(SHU_CONCERNS["step-call"])) }),
+		setAs({ what: "greeted-call", domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(inGreeted(ensureFormPart(SHU_CONCERNS["step-call"]))) }),
 		stateIs("greeted-call", SHU_ATTR.CALL_OUTCOME, CALL_OUTCOME.result),
 		'variable greeted is "Ada"',
+		"The reader opens the actions bar's step input again.",
+		...enterStepMode,
 
 		scenario({ scenario: "The Unification view holds the domain chain, drawn as a graph" }),
 
