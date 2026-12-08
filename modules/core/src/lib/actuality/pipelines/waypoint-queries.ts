@@ -18,12 +18,12 @@ import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 import { itemAt } from "../../domains/item-at.js";
 import type { IQuadStore } from "../../steps/ports.js";
 import { pageBound } from "../../steps/domains/quad-types.js";
-import { STANDING_QUERY_EDGE, STANDING_QUERY_LABEL, StandingQuerySchema } from "../../records/domains/invalidation.js";
-import { standingQueryIdOf, STANDING_QUERY_LEVELS } from "../../records/derivations/dependencies.js";
+import { STANDING_QUERY_EDGE, STANDING_QUERY_LABEL, StandingQuerySchema, type TStandingQuery } from "../../records/domains/invalidation.js";
+import { declaredWaypointStatement, isWaypointQuery, registeredWaypointQuery, STANDING_QUERY_LEVELS, waypointQueryIdOf } from "../../records/derivations/dependencies.js";
 import { referencedNames, WRITE_VERB } from "../../records/domains/unit.js";
-import { watchedQuery } from "../../records/pipelines/staleness.js";
 import { recordOf } from "../../records/pipelines/record-reads.js";
 import { writeAll } from "../../records/pipelines/write-many.js";
+import { runEngineWrite } from "../../records/domains/engine-writes.js";
 import { lineOfAst, statementOf } from "../../steps/pipelines/statement-asts.js";
 import { heldToDomains } from "./resolver.js";
 import type { TWaypointVerdict } from "./prove-waypoint.js";
@@ -52,47 +52,61 @@ export function waypointQuery(world: TWorld, steppers: AStepper[], rule: TWaypoi
 	return { statement: { statement, line: lineOfAst(world, steppers, statement) } };
 }
 
+/** The statement of each rule of `rules` whose proof the read rule accepts, as `waypointQuery` states it. */
+export const declaredStatementsOf = (world: TWorld, steppers: AStepper[], rules: readonly TWaypointRule[]): TStatedStatement[] =>
+	rules.flatMap((rule) => [waypointQuery(world, steppers, rule)].flatMap((query) => ("statement" in query ? [query.statement] : [])));
+
 /** Whether `world` declares the standing query's type, so its store holds standing queries. */
 export const holdsStandingQueries = (world: TWorld): boolean => getPersistedDomains(world.domains).some(({ topology }) => topology.persistedAs === STANDING_QUERY_LABEL);
+
+/** Whether the standing query `held` evaluates `statement`, the statement a waypoint's rule states. */
+export const evaluatesStatement = (statement: TStatedStatement, held: Pick<TStandingQuery, "statement">): boolean => declaredWaypointStatement([statement], held) !== undefined;
 
 /** Registers `statement` as the standing query of the waypoint `outcome` at the read level of the call in force, unless `store` holds it
  *  for that statement already, whose evaluation would be the same. */
 export async function registerWaypointQuery(store: IQuadStore, outcome: string, statement: TStatedStatement, now: Date): Promise<void> {
-	const held = await recordOf(store, STANDING_QUERY_LABEL, standingQueryIdOf(outcome, writtenLevel(STANDING_QUERY_LEVELS)), AccessQuery.all);
-	if (held !== undefined && StandingQuerySchema.parse(held).statement.line === statement.line) return;
-	await writeAll(store, [{ verb: WRITE_VERB.merge, node: watchedQuery(outcome, statement, now) }]);
+	const level = writtenLevel(STANDING_QUERY_LEVELS);
+	const held = await recordOf(store, STANDING_QUERY_LABEL, waypointQueryIdOf(outcome, level), AccessQuery.all);
+	if (held !== undefined && evaluatesStatement(statement, StandingQuerySchema.parse(held))) return;
+	await runEngineWrite(() => writeAll(store, [{ verb: WRITE_VERB.merge, node: registeredWaypointQuery(outcome, statement, level, now) }]));
 }
 
-/** The standing query a waypoint is registered as: its address, the step record of its last evaluation and the verdict that evaluation
- *  stated, each null before its first. */
-export type TWaypointStandingQuery = { readonly address: TIndividualAddress; readonly evaluatedBy: string | null; readonly verdict: TWaypointVerdict | null };
+/** The standing query a waypoint is registered as: its address, the statement it holds, the step record of its last evaluation and the
+ *  verdict that evaluation stated, each null before its first. */
+export type TWaypointStandingQuery = {
+	readonly address: TIndividualAddress;
+	readonly statement: TStatedStatement;
+	readonly evaluatedBy: string | null;
+	readonly verdict: TWaypointVerdict | null;
+};
 
 /** The standing query each waypoint of `outcomes` is registered as, by its outcome, among those the call in force reads, in one read of
- *  at most `MAX_PAGE_ROWS` standing queries. */
+ *  at most `MAX_PAGE_ROWS` standing queries. A standing query `watch` registers under a waypoint's outcome isn't the waypoint's. */
 export async function waypointQueries(store: IQuadStore, outcomes: readonly string[]): Promise<Map<string, TWaypointStandingQuery>> {
 	if (outcomes.length === 0) return new Map();
 	const filters = [{ predicate: "name", operator: "in" as const, value: itemAt(outcomes, 0), values: [...new Set(outcomes)] }];
 	const { vertices } = await store.readRecords({ label: STANDING_QUERY_LABEL, filters, bound: pageBound(MAX_PAGE_ROWS), skipCount: true, accessLevel: AccessQuery.all });
+	const queries = vertices.map((vertex) => ({ vertex, query: StandingQuerySchema.parse(vertex) })).filter(({ query }) => isWaypointQuery(query));
 	return new Map(
-		vertices.map((vertex) => {
-			const { name, id, verdict, statement } = StandingQuerySchema.parse(vertex);
-			return [
-				name,
-				{
-					address: { persistedAs: STANDING_QUERY_LABEL, id },
-					evaluatedBy: evaluatedStepOf(vertex[STANDING_QUERY_EDGE.evaluatedBy]),
-					verdict: storedVerdict(verdict, statement.line),
-				},
-			];
-		}),
+		queries.map(({ vertex, query: { name, id, verdict, cause, statement } }) => [
+			name,
+			{
+				address: { persistedAs: STANDING_QUERY_LABEL, id },
+				statement,
+				evaluatedBy: evaluatedStepOf(vertex[STANDING_QUERY_EDGE.evaluatedBy]),
+				verdict: storedVerdict(verdict, cause),
+			},
+		]),
 	);
 }
 
-/** The verdict a standing query's last evaluation of `line` stated, with its cause where it isn't proved, or null before its first. */
-function storedVerdict(verdict: TVerdict | undefined, line: string): TWaypointVerdict | null {
+/** The verdict a standing query's last evaluation stated, with its cause where it isn't proved, or null before its first. The schema
+ *  holds a cause with each verdict other than proved. */
+function storedVerdict(verdict: TVerdict | undefined, cause: string | undefined): TWaypointVerdict | null {
 	if (verdict === undefined) return null;
 	if (verdict === VERDICT.proved) return { verdict };
-	return { verdict, cause: `the standing query's last evaluation of \`${line}\` states ${verdict}` };
+	if (cause === undefined) throw new Error(`a standing query states ${verdict} without its cause`);
+	return { verdict, cause };
 }
 
 /** The step record a standing query's edge to its last evaluation names, null before its first evaluation. */

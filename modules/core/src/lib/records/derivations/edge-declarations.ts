@@ -50,6 +50,8 @@ export type TPartDeclaration = {
 	readonly contents?: readonly TContentField[];
 	/** Set where the type's records record what actuality did, which a step's contract doesn't list. */
 	readonly observesActuality?: true;
+	/** Set where the type's records are written by the engine that keeps them alone. */
+	readonly writtenByEngine?: true;
 	/** How an edit of a record is kept, where the type's records are edited. */
 	readonly edits?: { readonly revisions: TEditRevisions };
 	/** The content field whose text names each record. */

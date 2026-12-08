@@ -15,7 +15,8 @@ import type { TRegisteredDomain } from "../../domains/domain-definition.js";
 import { topologyEdges, type TEdgeDef, type THypermediaTopology, type TTypeLevels } from "../../domains/domain-topology.js";
 import { ACCESS_BROADEST_FIRST, statedLevel, withinAccess, type AccessLevel } from "../../domains/access-levels.js";
 import { individualRemedy } from "../../domains/typed-links.js";
-import { contentAddress } from "../../domains/content-address.js";
+import { canonicalJson, contentAddress } from "../../domains/content-address.js";
+import { EARL_LABEL, waypointTestCase } from "../../domains/earl.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE, type TRefusalCause } from "../../domains/refusal.js";
 import type { TRemedy } from "../../transport/domains/rpc-wire.js";
 import { VIA_FIELD } from "../../steps/domains/quad-types.js";
@@ -66,11 +67,14 @@ export type TStalenessDeclarations = {
  *  flagged, since its records are what a store or actuality keeps to do its work. */
 const takesPart = (topology: THypermediaTopology): boolean => topology.plumbing !== true && topology.instrumentation !== true;
 
-// X-DECISION: a type whose records state a check actuality made (`observesActuality`), as an EARL assertion does, is flagged where a
-// record it used is written, and its own write doesn't start an invalidation. A standing query's evaluation writes its waypoint's test
-// case again and a new assertion, and a record that conforms to the waypoint reads the latest assertion at its reader's level.
-/** Whether a write of a record of `topology` starts an invalidation: a type that takes part and doesn't record a check actuality made. */
-const startsInvalidation = (topology: THypermediaTopology): boolean => takesPart(topology) && topology.observesActuality !== true;
+// X-DECISION: a type whose records state a check actuality made (`observesActuality`) is flagged where a record it used is written, and
+// its own write doesn't start an invalidation, except an EARL assertion's: an assertion states a verdict another standing query can read,
+// so its write makes that query due again, and its attempt makes due no query whose own evaluation wrote it (`assertedSubject`). An
+// assertion states its test case and its result in the same write, so their own writes don't start one.
+/** Whether a write of a record of `topology` starts an invalidation: a type that takes part and doesn't record a check actuality made,
+ *  or the EARL assertion. */
+const startsInvalidation = (topology: THypermediaTopology): boolean =>
+	takesPart(topology) && (topology.observesActuality !== true || topology.persistedAs === EARL_LABEL.assertion);
 
 /** Returns what the engine reads of `domains`. */
 export function stalenessDeclarations(domains: Record<string, TRegisteredDomain>): TStalenessDeclarations {
@@ -105,7 +109,7 @@ export function stalenessDeclarations(domains: Record<string, TRegisteredDomain>
 }
 
 /** The fields and the edge a standing query's evaluations write, which a registration of its name again removes. */
-const EVALUATED_FIELDS = ["verdict", "readKeys", STANDING_QUERY_EDGE.evaluatedBy, "error", "refused", "remedy"] as const satisfies readonly (
+const EVALUATED_FIELDS = ["verdict", "cause", "readKeys", STANDING_QUERY_EDGE.evaluatedBy, "error", "refused", "remedy"] as const satisfies readonly (
 	| keyof TStandingQuery
 	| typeof STANDING_QUERY_EDGE.evaluatedBy
 )[];
@@ -192,13 +196,38 @@ export const STANDING_QUERY_LEVELS: TTypeLevels = { type: STANDING_QUERY_LABEL, 
  *  registers a name again replaces its statement, and a subscriber at another level who states the same name registers another. */
 export const standingQueryIdOf = (name: string, level: AccessLevel): string => contentAddress(STANDING_QUERY_LABEL, [level, name]);
 
-// X-DECISION: a subscriber who registers a name again at its level replaces the statement, so the verdict, the keys and the outcome of
-// the earlier statement's evaluations are removed with it.
-/** The standing query a subscriber who reads at `level` registers as `name` for `statement` at `now`: due at once, without a verdict, the
- *  keys or the outcome of an evaluation, which a null removes where the store holds an earlier registration of the name. */
-export const registeredQuery = (name: string, statement: TStatedStatement, level: AccessLevel, now: Date): TNode => ({
+// X-DECISION: the declared waypoint rule is the authority for a waypoint's standing query, and the record holds its evaluation state
+// alone. Its id is a content address of the level and the waypoint's test case, a record name that no name `watch` takes states, so a
+// `watch` of a waypoint's outcome registers another query and doesn't replace the waypoint's. The engine asserts the test case only for a
+// record whose id is the one the waypoint's outcome derives and whose statement a declared rule of that outcome states
+// (`declaredWaypointStatement`). The proof's line isn't part of the id, since a saved declaration's proof can name a record's id that a
+// reader of the waypoint's query doesn't hold.
+/** The id of the standing query of the waypoint `outcome` that a subscriber who reads at `level` registers by applying it. */
+export const waypointQueryIdOf = (outcome: string, level: AccessLevel): string => contentAddress(STANDING_QUERY_LABEL, [level, waypointTestCase(outcome)]);
+
+/** Whether `query` is the standing query of the waypoint its name states: its id is the one `waypointQueryIdOf` derives from its name
+ *  and its level. */
+export const isWaypointQuery = (query: Pick<TStandingQuery, "id" | "name" | "accessLevel">): boolean => query.id === waypointQueryIdOf(query.name, query.accessLevel);
+
+/** The statement of `declared`, the statements of the rules of a waypoint whose proof reads, that `query` holds, compared as canonical
+ *  JSON of the statement and its line. Undefined where no declared rule states the query's statement. */
+export const declaredWaypointStatement = (declared: readonly TStatedStatement[], query: Pick<TStandingQuery, "statement">): TStatedStatement | undefined =>
+	declared.find((statement) => canonicalJson(statement) === canonicalJson(query.statement));
+
+/** The refusal of an evaluation of the waypoint query `query`, whose statement none of the `declared` statements of its waypoint's rules
+ *  states, with the remedy that opens the query. A line that applies the waypoint registers its declared proof again. */
+export const undeclaredWaypointRefused = (
+	query: Pick<TStandingQuery, "id" | "statement">,
+	declared: readonly TStatedStatement[],
+): { readonly refused: TRefusalCause; readonly remedy: TRemedy } => ({
+	refused: { cause: REFUSAL_CAUSE.mismatch, field: "statement", expected: declared.map(({ line }) => line).join("; "), stated: query.statement.line },
+	remedy: individualRemedy({ persistedAs: STANDING_QUERY_LABEL, id: query.id }),
+});
+
+/** The record of a standing query `id` that a subscriber who reads at `level` registers as `name` for `statement` at `now`. */
+const registered = (id: string, name: string, statement: TStatedStatement, level: AccessLevel, now: Date): TNode => ({
 	[NODE_KEY.type]: STANDING_QUERY_LABEL,
-	id: standingQueryIdOf(name, level),
+	id,
 	name,
 	statement,
 	accessLevel: level,
@@ -206,6 +235,18 @@ export const registeredQuery = (name: string, statement: TStatedStatement, level
 	...dueAgainAt(now),
 	...Object.fromEntries(EVALUATED_FIELDS.map((field) => [field, null])),
 });
+
+// X-DECISION: a subscriber who registers a name again at its level replaces the statement, so the verdict, the keys and the outcome of
+// the earlier statement's evaluations are removed with it.
+/** The standing query a subscriber who reads at `level` registers as `name` for `statement` at `now`: due at once, without a verdict, the
+ *  keys or the outcome of an evaluation, which a null removes where the store holds an earlier registration of the name. */
+export const registeredQuery = (name: string, statement: TStatedStatement, level: AccessLevel, now: Date): TNode =>
+	registered(standingQueryIdOf(name, level), name, statement, level, now);
+
+/** The standing query of the waypoint `outcome` whose proof is `statement`, which a subscriber who reads at `level` registers by applying
+ *  the waypoint at `now`, as `registeredQuery` states one under the id `waypointQueryIdOf` derives. */
+export const registeredWaypointQuery = (outcome: string, statement: TStatedStatement, level: AccessLevel, now: Date): TNode =>
+	registered(waypointQueryIdOf(outcome, level), outcome, statement, level, now);
 
 /** The refusal of a match of the write of `record` against `read` standing queries, more than `STANDING_QUERY_BOUND`, with the remedy
  *  that opens the written record. */

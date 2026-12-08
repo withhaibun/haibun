@@ -258,6 +258,9 @@ export type THypermediaTopology = {
 	/** Set where the type's records are what a protocol or a store keeps to do its work, which a person doesn't read for itself, as a
 	 *  Body that holds a record's text or a key a session keeps is. A reader doesn't react to or tag them (`annotatableTypes`). */
 	plumbing?: true;
+	/** Set where the type's records are written by the engine that keeps them alone, as the staleness engine's invalidations and standing
+	 *  queries are: every store refuses a write or a removal of one outside the engine's write path (`refuseEngineWrite`). */
+	writtenByEngine?: true;
 	/**
 	 * Set where the type's records record what actuality did, and not a feature's data: a step's record, a fact it asserts, a
 	 * variable it sets, a message it logs and an HTTP exchange observed on the network. Actuality writes them while any step is

@@ -42,8 +42,10 @@ import {
 import type { TQueueAt } from "./pipelines/queue.js";
 import { earlDomainDefinitions } from "../domains/earl.js";
 import { providesWaypoints } from "../domains/goal-resolution.js";
+import { declaredStatementsOf } from "../actuality/pipelines/waypoint-queries.js";
 import { VERDICT, verdictOf, type TActionResult } from "../domains/protocol.js";
 import { holdWriteQueue } from "./domains/write-queues.js";
+import { runEngineWrite } from "./domains/engine-writes.js";
 import { roundsUntil } from "../domains/pacing.js";
 import { readingKeys, readingThrough, stalenessPorts } from "./root.js";
 import { writeAll } from "./pipelines/write-many.js";
@@ -111,12 +113,21 @@ export class StalenessStepper extends AStepper implements IHasOptions, IHasCycle
 		await super.setWorld(world, steppers);
 		this.steppers = steppers;
 		const name = constructorName(this);
-		holdWriteQueue(world, name, { needed: (unit) => invalidationOfWrite(this.ports(), unit), write: (node, write) => writingAsCycle(name, QUEUE_CHANGES, () => write(node)) });
+		holdWriteQueue(world, name, {
+			needed: (unit) => invalidationOfWrite(this.ports(), unit),
+			write: (node, write) => runEngineWrite(() => writingAsCycle(name, QUEUE_CHANGES, () => write(node))),
+		});
 	}
 
 	/** The engine's ports over the world's staleness store, whose standing queries and step cells dispatch to the steps of the world's steppers. */
 	private ports(): TStalenessPorts {
-		return stalenessPorts(this.getWorld(), { evaluate: (query) => this.evaluated(query), redispatch: (cell) => this.redispatched(cell) });
+		const world = this.getWorld();
+		const rules = (outcome: string) => this.steppers.filter(providesWaypoints).flatMap((stepper) => stepper.declaredWaypointRules(outcome));
+		return stalenessPorts(world, {
+			evaluate: (query) => this.evaluated(query),
+			declaredStatements: (outcome) => declaredStatementsOf(world, this.steppers, rules(outcome)),
+			redispatch: (cell) => this.redispatched(cell),
+		});
 	}
 
 	/** Registers the standing query `name` for the one statement `statements` holds, at the level the store writes a standing query of
@@ -129,7 +140,7 @@ export class StalenessStepper extends AStepper implements IHasOptions, IHasCycle
 		const statement = statementOf(watched, world.domains);
 		const stated = { statement, line: lineOfAst(world, this.steppers, statement) };
 		const ports = this.ports();
-		const [id] = await writeAll(ports.store, [{ verb: WRITE_VERB.merge, node: watchedQuery(name, stated, ports.now()) }]);
+		const [id] = await runEngineWrite(() => writeAll(ports.store, [{ verb: WRITE_VERB.merge, node: watchedQuery(name, stated, ports.now()) }]));
 		if (id === undefined) throw new Error(`the store didn't return the id of the standing query "${name}" it wrote`);
 		return actionOKWithProducts({ persistedAs: STANDING_QUERY_LABEL, id });
 	}
@@ -144,7 +155,7 @@ export class StalenessStepper extends AStepper implements IHasOptions, IHasCycle
 	}
 
 	/** Dispatches the statement `query` holds to the step that proves it, as a recorded step, and returns its verdict with its cause
-	 *  where it isn't proved, the keys the store read while it ran, the record of its step and whether its name is a waypoint's outcome. Throws the refusal of a statement that
+	 *  where it isn't proved, the keys the store read while it ran, and the record of its step. Throws the refusal of a statement that
 	 *  isn't a read, as a standing query written without `watch` may hold, before a step of it runs. */
 	private async evaluated(query: TStandingQuery): Promise<TEvaluation> {
 		const world = this.getWorld();
@@ -153,8 +164,7 @@ export class StalenessStepper extends AStepper implements IHasOptions, IHasCycle
 		const proved = () => proveClaimed(stepperContext(world, this.steppers), step);
 		const { value, readKeys } = await readingKeys(world, () => readingThrough(held, proved));
 		const verdict = verdictOf(value);
-		const waypoint = this.steppers.filter(providesWaypoints).some((stepper) => stepper.waypointRules().some(({ outcome }) => outcome === query.name));
-		const evaluated = { readKeys, step: stepRecordOf(world.tag, seqPath), waypoint };
+		const evaluated = { readKeys, step: stepRecordOf(world.tag, seqPath) };
 		if (verdict === VERDICT.proved) return { verdict, ...evaluated };
 		return { verdict, cause: value.ok ? `${query.statement.line} holds as ${verdict}` : value.errorMessage, ...evaluated };
 	}

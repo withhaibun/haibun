@@ -364,15 +364,20 @@ export function partDeclarationOf({
 	digests,
 	contents,
 	observesActuality,
+	writtenByEngine,
 	edits,
 	nameFrom,
 	claim,
-}: Pick<TReadDeclaration, "id" | "keys" | "schema" | "edges" | "digests" | "contents" | "observesActuality" | "edits" | "nameFrom" | "claim">): TPartDeclaration {
+}: Pick<
+	TReadDeclaration,
+	"id" | "keys" | "schema" | "edges" | "digests" | "contents" | "observesActuality" | "writtenByEngine" | "edits" | "nameFrom" | "claim"
+>): TPartDeclaration {
 	const digested = {
 		...(digests === undefined ? {} : { digests }),
 		...(keys === undefined ? {} : { keys }),
 		...(contents === undefined ? {} : { contents }),
 		...(observesActuality === undefined ? {} : { observesActuality }),
+		...(writtenByEngine === undefined ? {} : { writtenByEngine }),
 		...(edits === undefined ? {} : { edits }),
 		...(nameFrom === undefined ? {} : { nameFrom }),
 		...(claim === undefined ? {} : { claim }),

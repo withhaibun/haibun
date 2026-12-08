@@ -3,6 +3,7 @@
  * count of store reads whatever the count of records, the refusal of a set past the bound, and the records that conform to a waypoint.
  */
 import { describe, expect, it } from "vitest";
+import { runEngineWrite } from "../domains/engine-writes.js";
 import * as z from "zod";
 import { declareDomain } from "../../domains/declared-at.js";
 import { mapDefinitionsToDomains } from "../../domains/domains.js";
@@ -122,7 +123,7 @@ describe("readTaskStates", () => {
 		await store.merge(taskNode("signed", QUEUED_STATUS.completed, { [LinkRelations.CONFORMS_TO.rel]: referenceTo(EARL_LABEL.testCase, WAYPOINT) }));
 		await runAsInstance(() => writeEarlAssertions(store, asserted("step 1", EARL_OUTCOME.failed), "2026-12-06T00:00:00.000Z"));
 		await runAsInstance(() => writeEarlAssertions(store, asserted("step 2", EARL_OUTCOME.passed), "2026-12-06T00:01:00.000Z"));
-		await store.merge(invalidationOf("new"));
+		await runEngineWrite(() => store.merge(invalidationOf("new")));
 		const read = await readTaskStates(ports, ["waiting", "open", "old", "new", "signed"].map(task));
 		expect(read).toEqual({
 			tasks: [
@@ -162,7 +163,7 @@ describe("readTaskStates", () => {
 				const edges = { [LinkRelations.REQUIRES.rel]: referenceTo(TASK, `before ${n}`), [LinkRelations.CONFORMS_TO.rel]: referenceTo(EARL_LABEL.testCase, WAYPOINT) };
 				await store.merge(taskNode(`before ${n}`, QUEUED_STATUS.completed));
 				await store.merge(taskNode(id, QUEUED_STATUS.potential, edges));
-				await store.merge(invalidationOf(id));
+				await runEngineWrite(() => store.merge(invalidationOf(id)));
 			}
 			await runAsInstance(() => writeEarlAssertions(store, asserted("step 1", EARL_OUTCOME.passed), AT));
 			const read = await readTaskStates(ports, ids.map(task));
@@ -208,8 +209,8 @@ describe("readTaskStates as a public reader", () => {
 	it("reads a task flagged at public and written again privately as current, and states no field of the private invalidation", async () => {
 		const { store, ports } = storeWithPorts();
 		await store.merge(taskNode("t1", QUEUED_STATUS.potential));
-		await store.merge(invalidationOf("t1"));
-		await store.merge(invalidationOf("t1", { depth: 0, accessLevel: Access.private, atTime: LATER }));
+		await runEngineWrite(() => store.merge(invalidationOf("t1")));
+		await runEngineWrite(() => store.merge(invalidationOf("t1", { depth: 0, accessLevel: Access.private, atTime: LATER })));
 		const read = await asPublic(() => readTaskStates(instancePorts(ports), [task("t1")]));
 		expect(read).toStrictEqual({ tasks: [{ ...task("t1"), states: [TASK_STATE.open, TASK_STATE.unblocked] }] });
 	});
@@ -218,7 +219,7 @@ describe("readTaskStates as a public reader", () => {
 		const { store, ports } = storeWithPorts();
 		await store.merge(taskNode("signed", QUEUED_STATUS.completed, { [LinkRelations.CONFORMS_TO.rel]: referenceTo(EARL_LABEL.testCase, WAYPOINT) }));
 		const [flagged] = await runAsInstance(() => writeEarlAssertions(store, asserted("step 1", EARL_OUTCOME.passed), "2026-12-06T00:00:00.000Z"));
-		await store.merge({ ...invalidationOf("signed"), id: `invalidation ${flagged}`, invalidatedType: EARL_LABEL.assertion, invalidatedId: flagged });
+		await runEngineWrite(() => store.merge({ ...invalidationOf("signed"), id: `invalidation ${flagged}`, invalidatedType: EARL_LABEL.assertion, invalidatedId: flagged }));
 		expect(await readTaskStates(ports, [task("signed")])).toEqual({ tasks: [{ ...task("signed"), states: [TASK_STATE.stale, TASK_STATE.verified] }] });
 		await runAsInstance(() => writeEarlAssertions(store, asserted("step 2", EARL_OUTCOME.passed), "2026-12-06T00:01:00.000Z"));
 		expect(await readTaskStates(ports, [task("signed")]), "the evaluation after the write").toEqual({ tasks: [{ ...task("signed"), states: [TASK_STATE.verified] }] });
@@ -227,7 +228,7 @@ describe("readTaskStates as a public reader", () => {
 	it("reads a task flagged at public alone as stale, stating the state and no field of an invalidation", async () => {
 		const { store, ports } = storeWithPorts();
 		await store.merge(taskNode("t1", QUEUED_STATUS.potential));
-		await store.merge(invalidationOf("t1"));
+		await runEngineWrite(() => store.merge(invalidationOf("t1")));
 		const read = await asPublic(() => readTaskStates(instancePorts(ports), [task("t1")]));
 		expect(read).toStrictEqual({ tasks: [{ ...task("t1"), states: [TASK_STATE.open, TASK_STATE.unblocked, TASK_STATE.stale] }] });
 	});
@@ -235,7 +236,7 @@ describe("readTaskStates as a public reader", () => {
 	it("doesn't read a task flagged privately as stale to a public reader, and reads it stale to a private one", async () => {
 		const { store, ports } = storeWithPorts();
 		await store.merge(taskNode("t1", QUEUED_STATUS.potential));
-		await store.merge(invalidationOf("t1", { depth: 1, accessLevel: Access.private, atTime: AT }));
+		await runEngineWrite(() => store.merge(invalidationOf("t1", { depth: 1, accessLevel: Access.private, atTime: AT })));
 		const read = await asPublic(() => readTaskStates(instancePorts(ports), [task("t1")]));
 		expect(read).toStrictEqual({ tasks: [{ ...task("t1"), states: [TASK_STATE.open, TASK_STATE.unblocked] }] });
 		const privately = await runInCall(readerAt(Access.private), () => readTaskStates(instancePorts(ports), [task("t1")]));

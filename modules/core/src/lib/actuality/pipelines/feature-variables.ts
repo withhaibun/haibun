@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { runEngineWrite } from "../../records/domains/engine-writes.js";
 import type { TFeatureStep } from "../../steps/domains/stepper.js";
 import { fromJsonText, parsedRecord } from "../../domains/json-text.js";
 import { type TNavigateResult, parseDotPath, navigateValue } from "../../domains/dot-path.js";
@@ -212,9 +213,10 @@ export class FeatureVariables {
 
 	/** Removes every record of this store's own layer but the SeqPath records, and every secret's value. The store then holds
 	 *  the records of the actuality and of every feature, scenario and step it ran, and an observation such as a feature's
-	 *  requests reads only that feature's records. A backing store holds what persists, so the clear doesn't read it. */
+	 *  requests reads only that feature's records. A backing store holds what persists, so the clear doesn't read it. The clear removes
+	 *  the records an engine writes with the rest, as the reset of the actuality's own layer, so it runs on the engine's write path. */
 	async clear(): Promise<void> {
-		for (const graph of this.store.ownGraphs()) if (graph !== SEQ_PATH_LABEL) await this.store.clear(graph);
+		for (const graph of this.store.ownGraphs()) if (graph !== SEQ_PATH_LABEL) await runEngineWrite(() => this.store.clear(graph));
 		this.secretValues.clear();
 	}
 

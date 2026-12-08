@@ -5,6 +5,7 @@
  * written again, within a bound of dispatches in one tick, and a cell that doesn't hold a statement, as a model's turn, stays flagged.
  */
 import { describe, expect, it } from "vitest";
+import { runEngineWrite } from "../domains/engine-writes.js";
 import * as z from "zod";
 import { declareDomain } from "../../domains/declared-at.js";
 import { mapDefinitionsToDomains } from "../../domains/domains.js";
@@ -12,13 +13,18 @@ import { resolveOrigin } from "../../adapters/source-files.js";
 import { VERDICT, type TVerdict } from "../../domains/protocol.js";
 import { inTestStep, OPEN_TEST_LEVELS, storeOfDomains } from "../../test/declared-types.js";
 import { QUEUED_STATUS } from "../domains/queue.js";
-import { NODE_KEY, WRITE_VERB, curieOf, referenceTo, type TWriteVerb } from "../domains/unit.js";
+import { NODE_KEY, WRITE_VERB, curieOf, referenceTo, type TUnitWrite, type TWriteVerb } from "../domains/unit.js";
+import { registeredWaypointQuery, rootInvalidation, standingQueryIdOf, waypointQueryIdOf } from "../derivations/dependencies.js";
+import { writeAll } from "./write-many.js";
+import { STORE_WIDE } from "../../actuality/domains/feature-trace.js";
 import {
+	INVALIDATION_DEPTH,
 	INVALIDATION_DOMAINS,
 	INVALIDATION_FANOUT,
 	INVALIDATION_LABEL,
 	InvalidationRecord,
 	REDISPATCH_BOUND,
+	STANDING_QUERY_ASSERTOR,
 	StandingQueryRecord,
 	STANDING_QUERY_EDGE,
 	STANDING_QUERY_LABEL,
@@ -44,12 +50,13 @@ import {
 import { bodyDomainDefinition } from "../../domains/resource-domains.js";
 import { conceptDomainDefinition, taggingDomainDefinition } from "../../domains/taxonomy-domains.js";
 import { OA_TAGGING } from "../../domains/vocabularies.js";
-import { callerAt, readerAt, runInCall } from "../../domains/capability-context.js";
+import { callerAt, readerAt, runAsInstance, runInCall, runWritingAt } from "../../domains/capability-context.js";
 import { EVERY_ACTION } from "../../domains/actions.js";
 import { EXPR } from "../../steps/domains/statement-ast.js";
 import { pageBound } from "../../steps/domains/quad-types.js";
 import { AccessQuery } from "../../domains/access-levels.js";
-import { EARL_ASSERTION_EDGE, EARL_LABEL, earlDomainDefinitions, waypointTestCase } from "../../domains/earl.js";
+import { EARL_ASSERTION_EDGE, EARL_LABEL, EARL_OUTCOME, earlDomainDefinitions, waypointAssertions, waypointTestCase } from "../../domains/earl.js";
+import { writeEarlAssertions } from "./earl-assertions.js";
 import { SEQ_PATH_LABEL } from "../../domains/record-labels.js";
 import { seqPathDomainDefinition } from "../../actuality/domains/seq-path.js";
 import { recordOf } from "./record-reads.js";
@@ -123,11 +130,9 @@ function engine(verdicts: Map<string, TVerdict> = new Map(), domains: TDomainDef
 			if (verdict === undefined) throw new Error(`the test doesn't state a verdict of ${query.id}`);
 			const readKeys = [PAGE, SHOWN];
 			const step = evaluationStep(evaluated.length);
-			const waypoint = query.name === WAYPOINT_QUERY;
-			return Promise.resolve(
-				verdict === VERDICT.proved ? { verdict, readKeys, step, waypoint } : { verdict, cause: `${query.name} holds as ${verdict}`, readKeys, step, waypoint },
-			);
+			return Promise.resolve(verdict === VERDICT.proved ? { verdict, readKeys, step } : { verdict, cause: `${query.name} holds as ${verdict}`, readKeys, step });
 		},
+		declaredStatements: (outcome) => (outcome === WAYPOINT_QUERY ? [PAGES_READ] : []),
 		redispatch: (cell) => {
 			redispatched.push(cell.id);
 			return Promise.resolve(redispatchOf(redispatched.length));
@@ -142,6 +147,10 @@ function engine(verdicts: Map<string, TVerdict> = new Map(), domains: TDomainDef
 /** The step record of a standing query's `count`th evaluation, under which its derivation is recorded: each evaluation is a step of its own. */
 /** The name of the standing query the tests register as a waypoint's: a waypoint's outcome, which its evaluations assert. */
 const WAYPOINT_QUERY = "a page is held";
+/** The outcome of another waypoint, whose declared rule states a statement other than the pages' read. */
+const OTHER_OUTCOME = "a summary is held";
+/** The statement of the rule of `OTHER_OUTCOME`: a read of the summaries. */
+const OTHER_READ = { statement: { functor: "summaries_held", args: [{ name: "type", expr: { kind: EXPR.literal, text: SUMMARY } }], options: [] }, line: `list "${SUMMARY}"` };
 const evaluationStep = (count: number): string => `1790000000000-1.1.${count}`;
 /** A record an evaluation reads, by its key. */
 const SHOWN = curieOf({ label: PAGE, id: "shown" });
@@ -164,8 +173,24 @@ const record = (label: string, id: string, accessLevel: AccessLevel, edges: Reco
 /** Writes the root invalidation a write of `id` of `label` joins the queue with, as the store's write would. */
 async function written(ports: TStalenessPorts, verb: TWriteVerb, label: string, id: string): Promise<number> {
 	const nodes = await invalidationOfWrite(ports, unitOf(verb, label, id));
-	for (const node of nodes) await ports.store.writeMany([{ verb: WRITE_VERB.create, node }]);
+	for (const node of nodes) await runEngineWrite(() => ports.store.writeMany([{ verb: WRITE_VERB.create, node }]));
 	return nodes.length;
+}
+
+/** The units `store` writes from now on, collected as its writes would join the queue. */
+function writesOf(store: TStalenessPorts["store"]): TUnitWrite[] {
+	const wrote: TUnitWrite[] = [];
+	const writeMany = store.writeMany.bind(store);
+	store.writeMany = (units) => {
+		wrote.push(...units);
+		return writeMany(units);
+	};
+	return wrote;
+}
+
+/** Writes the root invalidation of each unit of `wrote` as the store's write would, and empties it. */
+async function joined(ports: TStalenessPorts, wrote: TUnitWrite[]): Promise<void> {
+	for (const { verb, node } of wrote.splice(0)) await written(ports, verb, String(node[NODE_KEY.type]), String(node.id));
 }
 
 describe("the staleness engine", () => {
@@ -253,10 +278,11 @@ describe("the staleness engine", () => {
 	});
 
 	it("evaluates a new standing query, and again after a write it read at a level that reads the write, and not after a private write", async () => {
-		const verdicts = new Map<string, TVerdict>([["pages", VERDICT.refuted]]);
+		const PAGES = waypointQueryIdOf(WAYPOINT_QUERY, Access.public);
+		const verdicts = new Map<string, TVerdict>([[PAGES, VERDICT.refuted]]);
 		const { store, ports, evaluated } = engine(verdicts);
 		const query = {
-			id: "pages",
+			id: PAGES,
 			name: WAYPOINT_QUERY,
 			statement: PAGES_READ,
 			actionStatus: QUEUED_STATUS.potential,
@@ -264,14 +290,14 @@ describe("the staleness engine", () => {
 			scheduledTime: AT.toISOString(),
 			generatedAtTime: AT.toISOString(),
 		};
-		await store.merge({ [NODE_KEY.type]: STANDING_QUERY_LABEL, ...query, accessLevel: Access.public });
+		await runEngineWrite(() => store.merge({ [NODE_KEY.type]: STANDING_QUERY_LABEL, ...query, accessLevel: Access.public }));
 		await stalenessTick(ports, at);
-		expect(await store.readRecord(StandingQueryRecord, "pages", AccessQuery.all)).toMatchObject({
+		expect(await store.readRecord(StandingQueryRecord, PAGES, AccessQuery.all)).toMatchObject({
 			verdict: VERDICT.refuted,
 			readKeys: [PAGE, SHOWN],
 			actionStatus: QUEUED_STATUS.completed,
 		});
-		const held = await recordOf(store, STANDING_QUERY_LABEL, "pages", AccessQuery.all);
+		const held = await recordOf(store, STANDING_QUERY_LABEL, PAGES, AccessQuery.all);
 		expect(held?.[STANDING_QUERY_EDGE.evaluatedBy], "the standing query links the step record of its evaluation").toEqual([referenceTo(SEQ_PATH_LABEL, evaluationStep(1))]);
 		const testCase = await recordOf(store, EARL_LABEL.testCase, waypointTestCase(query.name).id, AccessQuery.all);
 		expect(testCase?.[EARL_ASSERTION_EDGE.used], "the waypoint's test case, which every level shares, states no record read").toBeUndefined();
@@ -282,28 +308,173 @@ describe("the staleness engine", () => {
 		await store.merge(record(PAGE, "hidden", Access.private));
 		expect(await written(ports, WRITE_VERB.create, PAGE, "hidden")).toBe(1);
 		await stalenessTick(ports, at);
-		expect(evaluated).toEqual(["pages"]);
+		expect(evaluated).toEqual([PAGES]);
 
-		verdicts.set("pages", VERDICT.proved);
+		verdicts.set(PAGES, VERDICT.proved);
 		await store.merge(record(PAGE, "shown", Access.public));
 		expect(await written(ports, WRITE_VERB.create, PAGE, "shown")).toBe(1);
 		await stalenessTick(ports, at);
-		expect(evaluated).toEqual(["pages", "pages"]);
-		expect(await store.readRecord(StandingQueryRecord, "pages", AccessQuery.all)).toMatchObject({ verdict: VERDICT.proved });
+		expect(evaluated).toEqual([PAGES, PAGES]);
+		expect(await store.readRecord(StandingQueryRecord, PAGES, AccessQuery.all)).toMatchObject({ verdict: VERDICT.proved });
+	});
+
+	it("asserts a waypoint's standing query alone, where a declared rule of the waypoint states its statement, and refuses one no rule states", async () => {
+		const [WAYPOINT, WATCHED, FORGED] = [
+			waypointQueryIdOf(WAYPOINT_QUERY, Access.public),
+			standingQueryIdOf(WAYPOINT_QUERY, Access.public),
+			waypointQueryIdOf(OTHER_OUTCOME, Access.public),
+		];
+		const verdicts = new Map<string, TVerdict>([WAYPOINT, WATCHED, FORGED].map((id) => [id, VERDICT.proved]));
+		const { store, ports, evaluated } = engine(verdicts);
+		const due = {
+			statement: PAGES_READ,
+			actionStatus: QUEUED_STATUS.potential,
+			attempts: 0,
+			scheduledTime: AT.toISOString(),
+			generatedAtTime: AT.toISOString(),
+			accessLevel: Access.public,
+		};
+		await runEngineWrite(() => store.merge({ [NODE_KEY.type]: STANDING_QUERY_LABEL, ...due, id: WAYPOINT, name: WAYPOINT_QUERY }));
+		await runEngineWrite(() => store.merge({ [NODE_KEY.type]: STANDING_QUERY_LABEL, ...due, id: WATCHED, name: WAYPOINT_QUERY }));
+		await runEngineWrite(() => store.merge({ [NODE_KEY.type]: STANDING_QUERY_LABEL, ...due, id: FORGED, name: OTHER_OUTCOME }));
+		const forgedPorts: TStalenessPorts = { ...ports, declaredStatements: (outcome) => (outcome === OTHER_OUTCOME ? [OTHER_READ] : ports.declaredStatements(outcome)) };
+		await stalenessTick(forgedPorts, at);
+		expect(evaluated, "the forged query isn't evaluated").toEqual(expect.arrayContaining([WAYPOINT, WATCHED]));
+		expect(evaluated).not.toContain(FORGED);
+		const asserted = await store.readRecords({ label: EARL_LABEL.assertion, bound: pageBound(10), accessLevel: AccessQuery.all });
+		expect(asserted.total, "the waypoint's evaluation asserts, and the watched query's under the same name doesn't").toBe(1);
+		expect(JSON.stringify(asserted.vertices)).toContain(curieOf({ label: STANDING_QUERY_LABEL, id: WAYPOINT }));
+		expect(await store.readRecord(StandingQueryRecord, FORGED, AccessQuery.all), "the forged query is refused with the declared statement").toMatchObject({
+			actionStatus: QUEUED_STATUS.failed,
+			refused: { cause: REFUSAL_CAUSE.mismatch, field: "statement", expected: OTHER_READ.line, stated: PAGES_READ.line },
+			remedy: individualRemedy({ persistedAs: STANDING_QUERY_LABEL, id: FORGED }),
+		});
+	});
+
+	it("makes a standing query due again by another writer's assertion it read, not by the records its own evaluation wrote, and writes no assertion again where its evaluation is unchanged", async () => {
+		const { store, ports, evaluated } = engine(new Map([[waypointQueryIdOf(WAYPOINT_QUERY, Access.public), VERDICT.proved]]));
+		const wrote = writesOf(store);
+		const readsAssertions: TStalenessPorts = {
+			...ports,
+			evaluate: async (query) => ({ ...(await ports.evaluate(query)), readKeys: [EARL_LABEL.assertion, EARL_LABEL.testCase, STORE_WIDE] }),
+		};
+		await runEngineWrite(() => writeAll(store, [{ verb: WRITE_VERB.merge, node: registeredWaypointQuery(WAYPOINT_QUERY, PAGES_READ, Access.public, AT) }]));
+		await stalenessTick(readsAssertions, at);
+		expect(evaluated).toHaveLength(1);
+		const labels = new Set(wrote.map(({ node }) => node[NODE_KEY.type]));
+		expect([...labels], "the engine wrote the query's registration, its evaluation's fields and its assertion").toEqual(
+			expect.arrayContaining([STANDING_QUERY_LABEL, EARL_LABEL.assertion, EARL_LABEL.testCase, EARL_LABEL.testSubject]),
+		);
+		await joined(ports, wrote);
+		await stalenessTick(readsAssertions, at);
+		expect(evaluated, "its own assertion doesn't make it due again").toHaveLength(1);
+		const other = waypointAssertions(
+			STANDING_QUERY_ASSERTOR,
+			{ id: "another subject" },
+			{ step: evaluationStep(9), outcome: OTHER_OUTCOME, verdict: VERDICT.proved, info: "read", used: [], testCaseLevel: Access.public },
+		);
+		await runAsInstance(() => runWritingAt(Access.public, () => writeEarlAssertions(store, other, AT.toISOString())));
+		await joined(ports, wrote);
+		await stalenessTick(readsAssertions, at);
+		expect(evaluated, "another writer's assertion that it read makes it due again").toHaveLength(2);
+		const asserted = await store.readRecords({ label: EARL_LABEL.assertion, bound: pageBound(10), accessLevel: AccessQuery.all });
+		expect(asserted.total, "its unchanged evaluation writes no assertion again").toBe(2);
+	});
+
+	it("settles two standing queries that read each other's assertions", async () => {
+		const [PAGES, SUMMARIES] = [waypointQueryIdOf(WAYPOINT_QUERY, Access.public), waypointQueryIdOf(OTHER_OUTCOME, Access.public)];
+		const { store, ports, evaluated } = engine(new Map([PAGES, SUMMARIES].map((id) => [id, VERDICT.proved])));
+		const wrote = writesOf(store);
+		const eachOther: TStalenessPorts = {
+			...ports,
+			declaredStatements: (outcome) => (outcome === OTHER_OUTCOME ? [OTHER_READ] : ports.declaredStatements(outcome)),
+			evaluate: async (query) => ({ ...(await ports.evaluate(query)), readKeys: [EARL_LABEL.assertion] }),
+		};
+		await runEngineWrite(() => writeAll(store, [{ verb: WRITE_VERB.merge, node: registeredWaypointQuery(WAYPOINT_QUERY, PAGES_READ, Access.public, AT) }]));
+		await runEngineWrite(() => writeAll(store, [{ verb: WRITE_VERB.merge, node: registeredWaypointQuery(OTHER_OUTCOME, OTHER_READ, Access.public, AT) }]));
+		const counts: number[] = [];
+		for (let ticks = 0; ticks < INVALIDATION_DEPTH; ticks++) {
+			const before = evaluated.length;
+			await stalenessTick(eachOther, at);
+			await joined(ports, wrote);
+			counts.push(evaluated.length - before);
+			if (evaluated.length === before) break;
+		}
+		expect(counts.at(-1), "a tick evaluates nothing once both evaluations are unchanged").toBe(0);
+		expect(evaluated.length, "each query is evaluated once, and once more for the other's first assertion").toBe(4);
+	});
+
+	it("evaluates and asserts four waypoints registered in sequence within one tick, though writes keep its invalidation queue due", async () => {
+		const { store, ports } = engine();
+		const outcomes = ["first", "second", "third", "fourth"].map((n) => `the ${n} waypoint holds`);
+		let clock = AT.getTime();
+		// Each read of the clock moves it 10ms later, so the tick's rounds end while invalidations are still due.
+		const now = () => new Date((clock += 10));
+		const flooded: TStalenessPorts = {
+			...ports,
+			now,
+			declaredStatements: (outcome) => (outcomes.includes(outcome) ? [PAGES_READ] : []),
+			evaluate: () => Promise.resolve({ verdict: VERDICT.proved, readKeys: [PAGE], step: evaluationStep(1) }),
+		};
+		for (const outcome of outcomes)
+			await runEngineWrite(() => writeAll(store, [{ verb: WRITE_VERB.merge, node: registeredWaypointQuery(outcome, PAGES_READ, Access.public, AT) }]));
+		const notes = Array.from({ length: 500 }, (_, n) => ({ verb: WRITE_VERB.create, node: rootInvalidation({ label: PAGE, id: `observed-${n}` }, AT, Access.private) }));
+		await runEngineWrite(() => writeAll(store, notes));
+		const tick = await stalenessTick(flooded, { now, signal: new AbortController().signal, startsRoundsUntil: new Date(AT.getTime() + 2_000) });
+		expect(
+			Object.values(tick.invalidations).reduce((sum, { attempted }) => sum + attempted, 0),
+			"invalidations are still due",
+		).toBeLessThan(notes.length);
+		const queries = (await store.readRecords({ label: STANDING_QUERY_LABEL, bound: pageBound(10), accessLevel: AccessQuery.all })).vertices;
+		expect(queries.map(({ name, verdict }) => ({ name, verdict }))).toEqual(expect.arrayContaining(outcomes.map((name) => ({ name, verdict: VERDICT.proved }))));
+		const asserted = await store.readRecords({ label: EARL_LABEL.assertion, bound: pageBound(10), accessLevel: AccessQuery.all });
+		expect(asserted.total, "each waypoint's assertion").toBe(outcomes.length);
+	});
+
+	it("keeps each waypoint's proved verdict and assertion where a second tick and a registration's merge run while an evaluation runs", async () => {
+		const { store, ports } = engine();
+		const outcomes = ["first", "second", "third", "fourth"].map((n) => `the ${n} waypoint holds`);
+		const tickAt = (): TQueueAt => ({ ...at, now: ports.now, startsRoundsUntil: new Date(ports.now().getTime() + 60_000) });
+		const overlapping: Promise<unknown>[] = [];
+		const interleaved: TStalenessPorts = {
+			...ports,
+			declaredStatements: (outcome) => (outcomes.includes(outcome) ? [PAGES_READ] : []),
+			evaluate: async (query) => {
+				// The first evaluation starts a second tick and merges its query's registration again, and both run before it ends.
+				if (overlapping.length === 0) {
+					overlapping.push(stalenessTick(interleaved, tickAt()));
+					overlapping.push(runEngineWrite(() => writeAll(store, [{ verb: WRITE_VERB.merge, node: registeredWaypointQuery(query.name, PAGES_READ, Access.public, AT) }])));
+					await Promise.all(overlapping);
+				}
+				return { verdict: VERDICT.proved, readKeys: [PAGE], step: evaluationStep(1) };
+			},
+		};
+		for (const outcome of outcomes)
+			await runEngineWrite(() => writeAll(store, [{ verb: WRITE_VERB.merge, node: registeredWaypointQuery(outcome, PAGES_READ, Access.public, AT) }]));
+		const first = await stalenessTick(interleaved, tickAt());
+		expect(first.standingQueries.public.superseded, "the registration's merge supersedes the outcome of the attempt it overlapped").toBe(1);
+		await stalenessTick(interleaved, tickAt());
+		const queries = (await store.readRecords({ label: STANDING_QUERY_LABEL, bound: pageBound(10), accessLevel: AccessQuery.all })).vertices;
+		expect(queries.map(({ name, verdict }) => ({ name, verdict }))).toEqual(expect.arrayContaining(outcomes.map((name) => ({ name, verdict: VERDICT.proved }))));
+		const results = (await store.readRecords({ label: EARL_LABEL.testResult, bound: pageBound(10), accessLevel: AccessQuery.all })).vertices;
+		expect(
+			results.map(({ outcome }) => outcome),
+			"one passed result for each waypoint, each assertion's own",
+		).toEqual(outcomes.map(() => EARL_OUTCOME.passed));
 	});
 
 	it("asserts one waypoint at two levels apart: a public reader reads the public assertion alone, and no record the private one read", async () => {
 		const { store, ports } = engine();
 		const [SECRET, OPEN] = [curieOf({ label: PAGE, id: "secret" }), curieOf({ label: PAGE, id: "open" })];
+		const [PRIVATE, PUBLIC] = [waypointQueryIdOf(WAYPOINT_QUERY, Access.private), waypointQueryIdOf(WAYPOINT_QUERY, Access.public)];
 		const readOf = new Map([
-			["wp-private", SECRET],
-			["wp-public", OPEN],
+			[PRIVATE, SECRET],
+			[PUBLIC, OPEN],
 		]);
 		const levelled: TStalenessPorts = {
 			...ports,
 			atLevel: (level, work) => runInCall(readerAt(level), work),
-			evaluate: (query) =>
-				Promise.resolve({ verdict: VERDICT.proved, readKeys: [PAGE, readOf.get(query.id) ?? ""], step: evaluationStep(query.id === "wp-private" ? 1 : 2), waypoint: true }),
+			evaluate: (query) => Promise.resolve({ verdict: VERDICT.proved, readKeys: [PAGE, readOf.get(query.id) ?? ""], step: evaluationStep(query.id === PRIVATE ? 1 : 2) }),
 		};
 		const due = {
 			name: WAYPOINT_QUERY,
@@ -313,8 +484,8 @@ describe("the staleness engine", () => {
 			scheduledTime: AT.toISOString(),
 			generatedAtTime: AT.toISOString(),
 		};
-		await store.merge({ [NODE_KEY.type]: STANDING_QUERY_LABEL, ...due, id: "wp-private", accessLevel: Access.private });
-		await store.merge({ [NODE_KEY.type]: STANDING_QUERY_LABEL, ...due, id: "wp-public", accessLevel: Access.public });
+		await runEngineWrite(() => store.merge({ [NODE_KEY.type]: STANDING_QUERY_LABEL, ...due, id: PRIVATE, accessLevel: Access.private }));
+		await runEngineWrite(() => store.merge({ [NODE_KEY.type]: STANDING_QUERY_LABEL, ...due, id: PUBLIC, accessLevel: Access.public }));
 		await stalenessTick(levelled, at);
 		const publicly = await runInCall(readerAt(Access.public), async () => ({
 			assertions: (await store.readRecords({ label: EARL_LABEL.assertion, bound: pageBound(10), accessLevel: AccessQuery.all })).vertices,

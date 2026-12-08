@@ -26,7 +26,11 @@ import {
 	childInvalidations,
 	dueQuery,
 	isDependencyEdge,
+	declaredWaypointStatement,
+	isWaypointQuery,
 	registeredQuery,
+	registeredWaypointQuery,
+	waypointQueryIdOf,
 	rootInvalidation,
 	stalenessDeclarations,
 	standingQueriesRefused,
@@ -95,10 +99,11 @@ describe("the dependency relations", () => {
 		expect(declarations.starts(INVALIDATION_DOMAINS[0]?.topology?.persistedAs as string)).toBe(false);
 	});
 
-	it("flag a record of a check actuality made where a record it used is written, without starting an invalidation on its own write", () => {
+	it("flag a record of a check actuality made where a record it used is written, and start an invalidation on the write of an assertion alone", () => {
 		const observed = stalenessDeclarations(mapDefinitionsToDomains([PAGE_DOMAIN, ...earlDomainDefinitions], resolveOrigin));
 		expect(observed.starts(EARL_LABEL.testCase), "an evaluation's write of a waypoint's test case").toBe(false);
-		expect(observed.starts(EARL_LABEL.assertion), "an evaluation's write of its assertion").toBe(false);
+		expect(observed.starts(EARL_LABEL.testResult), "an assertion's result, written with it").toBe(false);
+		expect(observed.starts(EARL_LABEL.assertion), "an assertion, whose verdict another standing query reads").toBe(true);
 		expect(observed.relations).toContain(EARL_ASSERTION_EDGE.used);
 		expect(observed.dependentOf({ [NODE_KEY.type]: EARL_LABEL.assertion, id: "a1", accessLevel: Access.private, [VIA_FIELD]: [EARL_ASSERTION_EDGE.used] })).toEqual({
 			label: EARL_LABEL.assertion,
@@ -186,6 +191,23 @@ describe("a registered standing query", () => {
 			endedAtTime: null,
 		});
 		expect(standingQueryIdOf("the pages are held", Access.public)).not.toBe(node.id);
+	});
+
+	it("is a waypoint's under the id its outcome and level derive, which a name `watch` registers doesn't take, and its statement is the one a declared rule states", () => {
+		const node = registeredWaypointQuery("the pages are held", PAGES_READ, Access.opened, AT);
+		expect(node).toMatchObject({ id: waypointQueryIdOf("the pages are held", Access.opened), name: "the pages are held", statement: PAGES_READ, verdict: null });
+		expect(node.id, "a watched query of the outcome is another query").not.toBe(standingQueryIdOf("the pages are held", Access.opened));
+		const held = { id: String(node.id), name: "the pages are held", accessLevel: Access.opened, statement: PAGES_READ };
+		expect(isWaypointQuery(held)).toBe(true);
+		expect(isWaypointQuery({ ...held, id: standingQueryIdOf("the pages are held", Access.opened) })).toBe(false);
+		expect(isWaypointQuery({ ...held, accessLevel: Access.public }), "a level other than the one the id derives from").toBe(false);
+		const otherLine = { ...PAGES_READ, line: `${PAGES_READ.line} again` };
+		expect(declaredWaypointStatement([otherLine, PAGES_READ], held)).toEqual(PAGES_READ);
+		expect(declaredWaypointStatement([otherLine], held), "a rule that states another line").toBeUndefined();
+		expect(
+			declaredWaypointStatement([{ ...PAGES_READ, statement: { ...PAGES_READ.statement, functor: "other" } }], held),
+			"a rule whose statement differs under one line",
+		).toBeUndefined();
 	});
 });
 

@@ -22,7 +22,10 @@ export const taskStatesPorts = (world: TWorld): TTaskStatesPorts => staleRecords
 /** Returns the engine's ports over the store that states itself as the staleness store of `world`, whose standing queries `evaluate`
  *  evaluates and whose step cells `redispatch` dispatches again. A read of dependents runs as the instance, and a reader at a level runs
  *  as a caller that holds that level's read alone. */
-export function stalenessPorts(world: TWorld, { evaluate, redispatch }: Pick<TStalenessPorts, "evaluate" | "redispatch">): TStalenessPorts {
+export function stalenessPorts(
+	world: TWorld,
+	{ evaluate, declaredStatements, redispatch }: Pick<TStalenessPorts, "evaluate" | "declaredStatements" | "redispatch">,
+): TStalenessPorts {
 	return {
 		store: stalenessStoreOf(world).store,
 		domains: world.domains,
@@ -30,6 +33,7 @@ export function stalenessPorts(world: TWorld, { evaluate, redispatch }: Pick<TSt
 		atLevel: (level, work) => runInCall(readerAt(level), work),
 		asInstance: (read) => runReadingAsTheInstance(read),
 		evaluate,
+		declaredStatements,
 		redispatch,
 	};
 }

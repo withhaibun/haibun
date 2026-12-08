@@ -111,6 +111,8 @@ export type TReadDeclaration = {
 	links?: Readonly<Record<string, TOfferedCall>>;
 	/** Set where the type's records record what actuality did, which a step's contract doesn't list. */
 	observesActuality?: true;
+	/** Set where the type's records are written by the engine that keeps them alone. */
+	writtenByEngine?: true;
 	/** How an edit of a record is kept, where the type states it. */
 	edits?: { revisions: TEditRevisions };
 	/** The content field whose text names each record, where the type states it. */
@@ -188,7 +190,7 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>, r
 	const declarationOf = (label: string): TReadDeclaration | undefined => {
 		const domain = persistedDomainOf(domains, label);
 		if (!domain) return undefined;
-		const { id, heldBy, digests, keys, claim, links, observesActuality, edits, nameFrom } = domain.topology;
+		const { id, heldBy, digests, keys, claim, links, observesActuality, writtenByEngine, edits, nameFrom } = domain.topology;
 		const title = titledByOf(domain.topology);
 		const unique = uniqueFieldsOf(label, domain.topology);
 		const contents = contentFieldsOf(domain.topology.properties);
@@ -217,6 +219,7 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>, r
 			...(contents.length === 0 ? {} : { contents }),
 			...(links === undefined || Object.keys(links).length === 0 ? {} : { links }),
 			...(observesActuality === undefined ? {} : { observesActuality }),
+			...(writtenByEngine === undefined ? {} : { writtenByEngine }),
 			...(edits === undefined ? {} : { edits }),
 			...(nameFrom === undefined ? {} : { nameFrom }),
 		};

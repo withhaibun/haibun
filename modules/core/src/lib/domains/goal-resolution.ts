@@ -168,6 +168,9 @@ export interface ProvidesWaypoints {
 	waypointEntries(featureStep: TFeatureStep): Promise<TWaypointEntry[]>;
 	/** The proof of each waypoint whose rule applies, by its outcome and its lines as stated, which a check reads without proving. */
 	waypointRules(): readonly TWaypointRule[];
+	/** The rule of each waypoint of `outcome` that any scope declares: a feature's, a library background's or a saved declaration's,
+	 *  whichever feature is in scope. */
+	declaredWaypointRules(outcome: string): readonly TWaypointRule[];
 	/** Each feature of this actuality, with its status and the waypoints it uses and establishes, as the store holds them. */
 	featureEntries(): Promise<TFeatureEntry[]>;
 	/** The chain lint's findings over `features` and the rules of every scope. */

@@ -60,7 +60,14 @@ import { itemAt } from "../lib/domains/item-at.js";
 import { refuseWaypointCycles } from "../lib/actuality/pipelines/waypoint-cycles.js";
 import { chainLint, featureEntries, featureReach, heldFeatureWaypoints, waypointRelations, writeUnheldFeatureWaypoints } from "../lib/actuality/pipelines/feature-chain.js";
 import { featureWaypointsDomainDefinition } from "../lib/actuality/domains/feature-waypoints.js";
-import { holdsStandingQueries, registerWaypointQuery, waypointQueries, waypointQuery, type TWaypointStandingQuery } from "../lib/actuality/pipelines/waypoint-queries.js";
+import {
+	evaluatesStatement,
+	holdsStandingQueries,
+	registerWaypointQuery,
+	waypointQueries,
+	waypointQuery,
+	type TWaypointStandingQuery,
+} from "../lib/actuality/pipelines/waypoint-queries.js";
 import { STANDING_QUERY_LABEL, standingQueryDomainDefinition } from "../lib/records/domains/invalidation.js";
 import { recordChange } from "../lib/steps/domains/contract.js";
 import { AccessQuery } from "../lib/domains/access-levels.js";
@@ -318,7 +325,9 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 		for (const rule of rules) {
 			const { outcome, description, source } = rule;
 			const stood = waypointQuery(world, this.steppers, rule);
-			const registered = queries.get(outcome);
+			// A standing query whose statement the rule doesn't state isn't this rule's, so its verdict isn't read as the rule's.
+			const held = queries.get(outcome);
+			const registered = held !== undefined && "statement" in stood && evaluatesStatement(stood.statement, held) ? held : undefined;
 			const entry = {
 				outcome,
 				description,
@@ -378,6 +387,11 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 	/** The rule of each waypoint that applies: its outcome, its proof and its wayfare as their lines parsed, and where it is stated. */
 	waypointRules(): TWaypointRule[] {
 		return this.inScope().flatMap((rule) => (rule.after === undefined ? [parsedRule(this.steps.apply, rule)] : []));
+	}
+
+	/** The rule of each waypoint of `outcome` that any scope declares, whichever feature is in scope. */
+	declaredWaypointRules(outcome: string): TWaypointRule[] {
+		return this.rules.flatMap((rule) => (rule.after === undefined && rule.outcome === outcome ? [parsedRule(this.steps.apply, rule)] : []));
 	}
 
 	async setWorld(world: TWorld, steppers: AStepper[]) {

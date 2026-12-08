@@ -67,6 +67,7 @@ import { removeEach, writeRouted, type TRoutedUnit } from "../../records/pipelin
 import { errorDetail } from "../../domains/util.js";
 import { EDGE_TARGET, edgeWriteOf } from "../../records/derivations/edge-declarations.js";
 import { nodeOf, unitParts, type TPart, type TUnitEdge, type TUnitParts } from "../../records/derivations/unit-parts.js";
+import { refuseEngineWrite } from "../../records/domains/engine-writes.js";
 import { RecordVersions } from "../../records/pipelines/record-versions.js";
 import { assertWritesWithin } from "../../records/pipelines/step-writes.js";
 import { withProvenance, type TProvenance } from "../../records/derivations/provenance.js";
@@ -258,7 +259,10 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	 *  or an edge its topology declares. The client's store does the same in one transaction. */
 	// biome-ignore lint/suspicious/useAwait: a write, so a refused level rejects rather than throws, as every write here does
 	async setMany(quads: TQuad[]): Promise<void> {
-		for (const { namedGraph, subject } of quads) this.refuseAssumedWrite(namedGraph, subject);
+		for (const { namedGraph, subject } of quads) {
+			this.refuseAssumedWrite(namedGraph, subject);
+			refuseEngineWrite(this.partDeclaration(namedGraph), namedGraph, subject);
+		}
 		const audience = this.levels?.writeBound().audience;
 		if (audience !== undefined) this.assertWritesInAudience(audienceWrites(quads.map(quadPart), audience, this.ownsEdge));
 		// A quad that states its level writes its record's field at that level, so a quad of a private record of an audience doesn't open it.
@@ -363,6 +367,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		const unit = withBodies(unitParts(verb, this.attributed(verb, node), version, this.partDeclaration, this.levels?.currentStep()), this.partDeclaration);
 		for (const part of unit.parts) {
 			this.refuseDerived(part.label);
+			refuseEngineWrite(this.partDeclaration(part.label), part.label, part.id);
 			this.observer?.wrote(part.label, part.id);
 		}
 		return unit;
@@ -552,6 +557,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	// biome-ignore lint/suspicious/useAwait: a write, so a refused level rejects rather than throws, as setQuad states
 	async clear(namedGraph?: string): Promise<void> {
 		this.refuseAssumedWrite(graphKeyOf(namedGraph), undefined);
+		refuseEngineWrite(this.partDeclaration(graphKeyOf(namedGraph)), graphKeyOf(namedGraph), undefined);
 		this.observer?.wrote(graphKeyOf(namedGraph), undefined);
 		if (namedGraph) {
 			// A backing store holds what persists, so a clear removes only what this store's own layer holds.
@@ -568,6 +574,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	async remove(removal: TRemoval): Promise<void> {
 		const { label, id, edge } = removal;
 		this.refuseAssumedWrite(label, id);
+		refuseEngineWrite(this.partDeclaration(label), label, id);
 		this.refuseDerived(label);
 		this.observer?.wrote(label, id);
 		// Removing the edge that names whoever made a record would leave it unattributed, which any caller removes, so it is a recall too.

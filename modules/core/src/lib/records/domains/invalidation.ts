@@ -13,7 +13,7 @@ import { LinkRelations } from "../../domains/link-relations.js";
 import { declareDomain } from "../../domains/declared-at.js";
 import { contentAddress } from "../../domains/content-address.js";
 import { VERDICT } from "../../domains/protocol.js";
-import { PROV_AT_TIME, PROV_INVALIDATION, STANDING_QUERY_TERMS, WAYPOINT_TERMS } from "../../domains/vocabularies.js";
+import { EARL_INFO, PROV_AT_TIME, PROV_INVALIDATION, STANDING_QUERY_TERMS, WAYPOINT_TERMS } from "../../domains/vocabularies.js";
 import type { TDomainDefinition } from "../../domains/domain-definition.js";
 import type { TRecordType } from "../../steps/domains/quad-types.js";
 import { StatedStatementSchema } from "../../steps/domains/statement-value.js";
@@ -71,6 +71,8 @@ export const StandingQuerySchema = PersistedVertexSchema.extend({
 	statement: StatedStatementSchema,
 	/** The verdict of its last evaluation. Absent where it hasn't been evaluated. */
 	verdict: z.enum(VERDICT).optional(),
+	/** Why its last evaluation's verdict isn't proved. Absent where it hasn't been evaluated, or its last evaluation proved it. */
+	cause: z.string().min(1).optional(),
 	/** The store keys its last evaluation read. Absent where it hasn't been evaluated. */
 	readKeys: z.array(z.string()).optional(),
 	/** When the subscriber registered it. */
@@ -80,6 +82,9 @@ export const StandingQuerySchema = PersistedVertexSchema.extend({
 	.refine(...QUEUED_REFUSAL_CHECK)
 	.refine((query) => (query.verdict === undefined) === (query.readKeys === undefined), {
 		message: "a standing query states its verdict and the store keys it read together, or neither before its first evaluation",
+	})
+	.refine((query) => (query.cause === undefined) === (query.verdict === undefined || query.verdict === VERDICT.proved), {
+		message: "a standing query states a cause with each verdict other than proved, and with no other",
 	});
 export type TStandingQuery = z.infer<typeof StandingQuerySchema>;
 export const StandingQueryRecord = { label: STANDING_QUERY_LABEL, schema: StandingQuerySchema } satisfies TRecordType<z.ZodType>;
@@ -116,6 +121,7 @@ export const standingQueryDomainDefinition: TDomainDefinition = declareDomain({
 	topology: {
 		persistedAs: STANDING_QUERY_LABEL,
 		plumbing: true,
+		writtenByEngine: true,
 		type: STANDING_QUERY_TERMS.StandingQuery,
 		id: "id",
 		accessLevel: ACCESS_BROADEST_FIRST,
@@ -125,6 +131,8 @@ export const standingQueryDomainDefinition: TDomainDefinition = declareDomain({
 			name: LinkRelations.NAME.rel,
 			statement: { rel: LinkRelations.VALUE.rel, iri: STANDING_QUERY_TERMS.statement },
 			verdict: { rel: LinkRelations.TAG.rel, iri: WAYPOINT_TERMS.verdict },
+			// The cause is what the evaluation's EARL result states as its info.
+			cause: { rel: LinkRelations.CONTENT.rel, iri: EARL_INFO },
 			readKeys: { rel: LinkRelations.TAG.rel, iri: STANDING_QUERY_TERMS.readKeys },
 			generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,
 		},
@@ -151,6 +159,7 @@ export const INVALIDATION_DOMAINS: TDomainDefinition[] = [
 		topology: {
 			persistedAs: INVALIDATION_LABEL,
 			plumbing: true,
+			writtenByEngine: true,
 			type: PROV_INVALIDATION,
 			id: "id",
 			accessLevel: ACCESS_BROADEST_FIRST,

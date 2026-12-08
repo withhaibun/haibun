@@ -3,6 +3,7 @@
  * reader's level reads that invalidation, in the same count of store reads for one record and for a page of records.
  */
 import { describe, expect, it } from "vitest";
+import { runEngineWrite } from "../domains/engine-writes.js";
 import * as z from "zod";
 import { declareDomain } from "../../domains/declared-at.js";
 import { mapDefinitionsToDomains } from "../../domains/domains.js";
@@ -54,7 +55,7 @@ async function pagesStale(ids: readonly string[], accessLevel: AccessLevel) {
 	const store = storeOfDomains(DOMAINS, OPEN_TEST_LEVELS);
 	for (const id of ids) {
 		await store.merge({ [NODE_KEY.type]: PAGE, id, accessLevel: Access.public });
-		await store.merge({ [NODE_KEY.type]: INVALIDATION_LABEL, ...invalidationOf(id, accessLevel) });
+		await runEngineWrite(() => store.merge({ [NODE_KEY.type]: INVALIDATION_LABEL, ...invalidationOf(id, accessLevel) }));
 	}
 	const reads = { count: 0 };
 	const counted: TRecordReader = {
