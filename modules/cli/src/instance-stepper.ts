@@ -119,6 +119,8 @@ import type { TWakeListener } from "./ports.js";
 const READY_POLL_MS = 300;
 /** How long a launched instance or run has to respond to action.begin as ready, in ms, which the BEGIN_WITHIN_MS option declares as its default. */
 const BEGIN_WITHIN_MS = 60_000;
+/** How many runs this process holds at once, which the MAX_RUNNING option declares as its default: the processors this host holds, as a suite's lanes are bounded. */
+const MAX_RUNNING = os.availableParallelism();
 /** The extension of a config's file, which a run names in place of the directory that holds its config.json. */
 const JSON_FILE = ".json";
 const STDERR_TAIL_CHARS = 4_000;
@@ -266,6 +268,11 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			default: String(BEGIN_WITHIN_MS),
 			parse: (input: string) => intOrError(input),
 		},
+		MAX_RUNNING: {
+			desc: "the most runs this process holds at once. A start above it fails, naming the runs that run, so a set of children bounds the host's load and the ports it holds",
+			default: String(MAX_RUNNING),
+			parse: (input: string) => intAtLeastOrError(input, 1),
+		},
 		// X-DECISION: SPACES_DIR has no default, unlike the design's "spaces": many configs load instance-stepper without urakata-stepper, so the
 		// spaces ticker starts, and a space is provisioned, only where a config states SPACES_DIR.
 		[SPACES_DIR]: {
@@ -286,6 +293,19 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		const parsed = Number(configured);
 		if (!Number.isInteger(parsed) || parsed < 1) throw new Error(`BEGIN_WITHIN_MS is ${String(configured)}; state a whole number of ms above 0`);
 		return parsed;
+	}
+
+	/** The runs this process holds that haven't ended, by their names. */
+	private runningRuns(): string[] {
+		return [...this.runs].filter(([, held]) => held.ended === null).map(([run]) => run);
+	}
+
+	/** Returns why this process doesn't start a run where it holds MAX_RUNNING runs that haven't ended, or undefined where it starts one. */
+	private runningRefusal(): string | undefined {
+		const running = this.runningRuns();
+		const most = Number(getStepperOption(this, "MAX_RUNNING", this.getWorld().moduleOptions));
+		if (running.length < most) return undefined;
+		return `this process holds ${running.length} runs that haven't ended, which reaches MAX_RUNNING ${most}: ${running.join(", ")}. Wait for one, or stop it, before starting another`;
 	}
 
 	/** The steppers this process holds. Their declarations name the options a child doesn't inherit. */
@@ -580,6 +600,8 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	private async startRun({ run, args, cwd, port, standing, hostId, env: given, refusesRepeat, label, hashed }: TRunRequest): Promise<TStarted> {
 		const named = this.heldName(run);
 		if (named !== undefined) return { ended: 1, why: named };
+		const full = this.runningRefusal();
+		if (full !== undefined) return { ended: 1, why: full };
 		// A run given a port in use fails at boot, and its own output holds the EADDRINUSE error. This refusal describes
 		// the process on the port and the remedy instead.
 		if (port > 0) {
@@ -671,6 +693,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		// The child records each outcome with the conditions it ran under, so a run whose features have one would repeat it.
 		const ran = refusesRepeat ? recordedOutcome(supervisorPorts, verification) : undefined;
 		if (ran === undefined) return { handed: command.parsed.dryRun ? read.planning : verification };
+		if (verification !== undefined) await this.writeSkipped(config, naming, verification);
 		return {
 			refusal: {
 				ended: 1,

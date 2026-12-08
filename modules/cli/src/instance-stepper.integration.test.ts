@@ -35,6 +35,7 @@ import { emptyOutcome } from "./pipelines/run-outcome.js";
 import { runSubjectOf } from "./pipelines/run-records.js";
 import { freePort, getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import { addStepperConcerns } from "@haibun/core/phases/Executor.js";
+import { DEFAULT_HOST_ID } from "@haibun/core/lib/domains/host-id.js";
 import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import { readUpTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
@@ -233,6 +234,28 @@ describe("watching a run", () => {
 		})) as TResult;
 		expect(result.ok).toBe(false);
 		expect(result.errorMessage).toMatch(/already holds a run named "a-run"/);
+	});
+
+	it("refuses to start a run where the runs that haven't ended reach MAX_RUNNING, and names them without a run that ended", async () => {
+		const dir = testTempDir("running-bound-");
+		nodeFS.writeFileSync(path.join(dir, "config.json"), "{}");
+		const s = stepper();
+		s.getWorld().moduleOptions[getStepperOptionName(s, "MAX_RUNNING")] = "2";
+		s.hold("first");
+		s.hold("second");
+		s.hold("ended-run", "", 0);
+		const start = async () =>
+			(await (s.steps.startRun.action as (a: { where: string; filter: string; from: string; port: number; run: string }) => Promise<TResult>)({
+				where: dir,
+				filter: "",
+				from: "",
+				port: 0,
+				run: "third",
+			})) as TResult;
+		const refused = await start();
+		expect(refused.ok).toBe(false);
+		expect(refused.errorMessage).toContain("reaches MAX_RUNNING 2: first, second");
+		expect(refused.errorMessage).not.toContain("ended-run");
 	});
 
 	it("refuses a port in use before forking a child, and describes the server on that port", async () => {
@@ -473,6 +496,25 @@ describe("a suite's run of a config to its end", () => {
 			results.map(({ outcome, info }) => [outcome, info]),
 			"each feature is untested, and states the cause unchanged with the instant of the actuality compared against",
 		).toEqual([[EARL_OUTCOME.untested, causeInfo({ kind: CAUSE.unchanged, age })]]);
+	});
+});
+
+describe("a start the recorded outcome refuses", () => {
+	it("doesn't fork a run whose features have a recorded failure against their present dependencies, and records the skip as a fact of the store", async () => {
+		const { dir, config } = aGroup();
+		const read = await launchReadOf(runCommandOf(["-c", config, dir, ""], dir, fileSystem), runEnvironment({}, 0, false, DEFAULT_HOST_ID, []), supervisorPorts);
+		recordOutcome(read.verification as never, "failed");
+		const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() => {
+			throw new Error("a recorded outcome refuses this start, so no child forks");
+		});
+		const supervisor = stepper();
+		const started = (await (
+			supervisor.steps.startRun.action as (a: { where: string; filter: string; from: string; port: number; run: string; hostId: number }) => Promise<TResult>
+		)({ where: dir, filter: "", from: dir, port: 0, run: "repeated", hostId: 0 })) as TResult;
+		expect(started.ok).toBe(false);
+		expect(forked).not.toHaveBeenCalled();
+		const results = await readUpTo(supervisor.getWorld().shared.getStore(), { accessLevel: AccessQuery.all, label: EARL_LABEL.testResult }, MAX_PAGE_ROWS);
+		expect(results.map(({ outcome }) => outcome)).toEqual([EARL_OUTCOME.untested]);
 	});
 });
 
