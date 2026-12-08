@@ -21,7 +21,6 @@ import { PROV_ACTIVITY } from "../../domains/vocabularies.js";
 import {
 	ACCESS_BROADEST_FIRST,
 	type TTypeLevels,
-	AccessLevelSchema,
 	NOTE_LABEL,
 	LinkRelations,
 	PersistedVertexSchema,
@@ -322,8 +321,6 @@ export const SeqPathSchema = PersistedVertexSchema.extend({
 	[SEQ_PATH_FIELD.actuality]: OPTIONAL_TEXT,
 	[SEQ_PATH_FIELD.recordedAtTime]: OPTIONAL_TEXT,
 	[SEQ_PATH_FIELD.actualityLevel]: z.enum(ACTUALITY_LEVELS).optional(),
-	// Every writer states the level, the read level of the record's call, so a record without one is refused.
-	[LinkRelations.ACCESS_LEVEL.rel]: AccessLevelSchema,
 	[SEQ_PATH_FIELD.params]: OPTIONAL_TEXT,
 	[SEQ_PATH_FIELD.result]: OPTIONAL_TEXT,
 	[SEQ_PATH_FIELD.attributedTo]: OPTIONAL_TEXT,
@@ -332,6 +329,9 @@ export const SeqPathSchema = PersistedVertexSchema.extend({
 	// The ask is an edge field, so every store writes it as an edge as well, and a read of the records that reply to an ask
 	// selects them.
 	[SEQ_PATH_EDGE.askedIn]: OPTIONAL_TEXT,
+	// The parent and the step before are edge fields too, so each store writes a level record's position as edges.
+	[SEQ_PATH_EDGE.isPartOf]: OPTIONAL_TEXT,
+	[SEQ_PATH_EDGE.precededBy]: OPTIONAL_TEXT,
 });
 export type TSeqPath = z.infer<typeof SeqPathSchema>;
 
@@ -446,8 +446,10 @@ export const seqPathDomainDefinition: TDomainDefinition = declareDomain({
 			[SEQ_PATH_FIELD.endedBy]: LinkRelations.WAS_ENDED_BY.rel,
 		},
 		edges: {
-			[SEQ_PATH_EDGE.isPartOf]: { rel: LinkRelations.PART_OF.rel, range: SEQ_PATH_LABEL },
-			[SEQ_PATH_EDGE.precededBy]: { rel: LinkRelations.PRECEDED_BY.rel, range: SEQ_PATH_LABEL },
+			// A held edge to a record the store doesn't hold is kept as a reference: a public RPC step's record points to a private actuality,
+			// and `precededBy` points to a read step that wrote no record.
+			[SEQ_PATH_EDGE.isPartOf]: { rel: LinkRelations.PART_OF.rel, range: SEQ_PATH_LABEL, reference: true },
+			[SEQ_PATH_EDGE.precededBy]: { rel: LinkRelations.PRECEDED_BY.rel, range: SEQ_PATH_LABEL, reference: true },
 			[SEQ_PATH_EDGE.performedBy]: { rel: LinkRelations.PERFORMED_BY.rel, range: PRINCIPAL_LABEL },
 			[SEQ_PATH_EDGE.askedIn]: { rel: LinkRelations.IN_REPLY_TO.rel, range: NOTE_LABEL },
 			// The deployment declares the type of its capability records, so the edge reaches a record of any type, which the store

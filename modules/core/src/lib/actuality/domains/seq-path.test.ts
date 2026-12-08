@@ -213,3 +213,12 @@ describe("the index of the steps of an actuality", () => {
 		expect(threadEdgesOf(concern)).toEqual([SEQ_PATH_EDGE.isPartOf]);
 	});
 });
+
+describe("the position of a level record", () => {
+	it("is stated as the edges isPartOf and precededBy, each kept as a reference where the target isn't held, as delegation is", () => {
+		expect(Object.keys(SeqPathSchema.shape)).toEqual(expect.arrayContaining([SEQ_PATH_EDGE.isPartOf, SEQ_PATH_EDGE.precededBy]));
+		const { topology } = seqPathDomainDefinition;
+		const edges = topology !== undefined && "edges" in topology ? topology.edges : undefined;
+		for (const edge of [SEQ_PATH_EDGE.isPartOf, SEQ_PATH_EDGE.precededBy]) expect(edges?.[edge], edge).toMatchObject({ range: SEQ_PATH_LABEL, reference: true });
+	});
+});
