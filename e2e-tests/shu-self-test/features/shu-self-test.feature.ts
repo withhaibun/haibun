@@ -4,11 +4,14 @@ import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import ResourcesStepper from "@haibun/core/steps/resources-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import ShuStepper from "@haibun/shu/shu-stepper.js";
-import { UNIFICATION_PARAM, CALL_OUTCOME, CLIENT_CACHE_SECTION, SHU_ATTR, SHU_TAG } from "@haibun/shu/domains/elements.js";
+import { UNIFICATION_PARAM, CALL_OUTCOME, CLIENT_CACHE_SECTION, SHU_ATTR, SHU_TAG, SHU_VIEW_INSPECTS } from "@haibun/shu/domains/elements.js";
 import {
 	cacheSectionOpen,
+	carries,
 	configuredServiceHost,
 	createStepUI,
+	holdsText,
+	lacksText,
 	namedTarget,
 	normalizeStepKey,
 	openCacheSection,
@@ -19,11 +22,12 @@ import {
 } from "@haibun/shu/test/step-ui.js";
 import { PANES, SHU_CONCERNS, SHU_TARGETS as T } from "@haibun/shu/domains/concern-targets.js";
 import { NOTE_DOMAIN, NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 import { DOMAIN_PAGE_CONCERN, DOMAIN_PAGE_LOCATOR } from "@haibun/web-playwright/domains.js";
 import { domains } from "@haibun/shu/waypoints/backgrounds/domains.feature.ts";
 import { headingAnchor } from "@haibun/core/lib/domains/document-content.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
-import { WAYFARE_STEPPER, WAYPOINT_OUTCOME_PARAM } from "@haibun/core/lib/steps/domains/waypoint-call.js";
+import { WAYFARE_STEPPER } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 import { page } from "@haibun/web-playwright/waypoints/backgrounds/page.feature.ts";
 import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
 import { CONCERN_ATTRIBUTE, attributeSelector, concernOfElement, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
@@ -194,16 +198,17 @@ export const features: TKirejiExport = {
 		page.waitFor(T["unification-goals"]),
 
 		scenario({ scenario: "Ensure on a waypoint whose outcome holds a placeholder takes the placeholder's value" }),
-		"A waypoint's outcome can hold a placeholder. The waypoint's Ensure opens the ensure form with the outcome as a sentence and an input for the placeholder. The form calls ensure with the outcome and the value entered, and the waypoint's wayfare runs for that value.",
+		"A waypoint's outcome can hold a placeholder, which makes the waypoint a rule. The rule's card holds the ensure form with the outcome as a sentence and an input for the placeholder, in place. The form calls ensure with the outcome and the value entered, and the waypoint's wayfare runs for that value. The card states no verdict and no refusal, since a rule is proved where a line binds its placeholders.",
 		wayfareHeading("Greet someone"),
 		"set greeted to {who}",
 		`waypoint ${GREETED} with variable greeted is {who}`,
-		"The reader puts the actions bar away, so the waypoints it would cover stand clear, opens the panel's list of waypoints, which its summary leads, and presses the waypoint's Ensure.",
+		"The reader puts the actions bar away, so the waypoints it would cover stand clear, and opens the panel's list of waypoints, which its summary leads.",
 		...collapseActionsBar,
 		setAs({ what: "waypoints list", domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(`${targetSelector(T["unification-waypoints"])} > summary`) }),
 		click({ target: "waypoints list" }),
-		namedTarget("greeted-ensure", T["waypoint-run"](GREETED)),
-		click({ target: "greeted-ensure" }),
+		page.waitForGone(T["waypoint-unwatched"](GREETED)),
+		page.waitForGone(T["waypoint-state"](GREETED)),
+		page.waitForGone(T["waypoint-run"](GREETED)),
 		setAs({ what: "greeted-who", domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(ensureFormPart(SHU_CONCERNS["step-input"], "outcome-who")) }),
 		setValue({ what: '"Ada"', field: "greeted-who" }),
 		setAs({ what: "greeted-run", domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(ensureFormPart(SHU_CONCERNS["step-run"])) }),
@@ -211,11 +216,6 @@ export const features: TKirejiExport = {
 		setAs({ what: "greeted-call", domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(ensureFormPart(SHU_CONCERNS["step-call"])) }),
 		stateIs("greeted-call", SHU_ATTR.CALL_OUTCOME, CALL_OUTCOME.result),
 		'variable greeted is "Ada"',
-		"The waypoint's badge still states its verdict as unknown, since no line of a feature binds the placeholder of its outcome, and pressing the badge opens its derivation: the form of the step that ensures it.",
-		setAs({ what: "greeted-badge", domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(`${targetSelector(T["waypoint-state"](GREETED))}:has-text("${VERDICT.unknown}")`) }),
-		click({ target: "greeted-badge" }),
-		setAs({ what: "ensure-outcome", domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(ensureFormPart(SHU_CONCERNS["step-input"], WAYPOINT_OUTCOME_PARAM)) }),
-		"wait for ensure-outcome",
 
 		scenario({ scenario: "The Unification view holds the domain chain, drawn as a graph" }),
 
@@ -444,6 +444,10 @@ export const features: TKirejiExport = {
 		"The address doesn't name a view that actuality's steps didn't show. This deployment declares the thread column. Actuality's steps didn't open it. An address that named the thread column wouldn't match the records.",
 		`not that matches BrowserPage:0.uri with "*${SHU_TAG.THREAD_COLUMN}*"`,
 
+		"The index beside the views opens on a type that holds the reader's data. A type that records actuality itself, such as the sequence paths of its steps, is hidden until a reader shows it.",
+		page.waitFor(T["query-summary"]),
+		lacksText(T["query-summary"], SEQ_PATH_LABEL, PANES.QUERY),
+
 		scenario({ scenario: "The views on offer are read from what the deployment declares" }),
 
 		"A domain that declares a UI component is a view. The views picker lists the views a person can open from the declarations the page holds, not from a separate list, and shows one row for each view, described by its domain. Each row is keyed by the view that the row opens. The page loads its address afresh, which names the picker as its column. This scenario doesn't press a row.",
@@ -451,8 +455,23 @@ export const features: TKirejiExport = {
 		namedTarget(VIEWS_PICKER_MONITOR, T["views-picker-row"](SHU_TAG.MONITOR_COLUMN)),
 		page.waitFor(T["views-picker"]),
 		page.waitFor(VIEWS_PICKER_MONITOR),
+		"Each row states what its view inspects, in the line the view's declaration holds.",
+		holdsText(T["views-picker-row"](SHU_TAG.MONITOR_COLUMN), SHU_VIEW_INSPECTS.monitor),
+		holdsText(T["views-picker-row"](SHU_TAG.CLIENT_CACHE_COLUMN), SHU_VIEW_INSPECTS.clientCache),
+		holdsText(T["views-picker-row"](SHU_TAG.DOCUMENT_COLUMN), SHU_VIEW_INSPECTS.document),
 
 		"Each row's key matches one element of this page. The document records what a step showed and doesn't mount the view. The document therefore doesn't hold a second copy of a row. The views picker's unit tests state what pressing a row does.",
+
+		scenario({ scenario: "A type pane opens on the type's declaration, beside an index collapsed to its spine" }),
+
+		"An address that names only a type pane holds no query for the index to list, so the index collapses to its spine without a refusal. The type pane opens on what the type declares, and its other views are choices beside the declaration. A press on the spine opens the index, which lists the types to open, with the types that record actuality behind one chip.",
+		gotoPage({ name: `"${host}/haibun?#?col=type:${NOTE_LABEL}"` }),
+		page.waitFor(T["class-browser-declaration"]),
+		carries(PANES.QUERY, SHU_ATTR.DATA_MINIMIZED),
+		`in ${PANES.QUERY}, click ${T["pane-spine"]}`,
+		`in ${PANES.QUERY}, wait for ${T["index-types"]}`,
+		`in ${PANES.QUERY}, wait for ${T["index-type-group"]("instrumentation")}`,
+		`in ${PANES.QUERY}, wait for ${T["address-type"](NOTE_LABEL)}`,
 
 		scenario({ scenario: "The keyboard moves within a column, opens a record, and closes the newest column" }),
 

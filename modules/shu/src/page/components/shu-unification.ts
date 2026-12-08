@@ -8,7 +8,8 @@
 import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult, type PropertyValues } from "lit";
-import { disclosure, listWith, SHU_CARD_CSS, SHU_METADATA_CSS, SHU_PANEL_HEADING_CSS, SHU_SLOTTED_VIEW_CSS, shuBaseStyles } from "./styles.js";
+import { disclosure, listWith, SHU_ACCENT_CONTROL_CSS, SHU_CARD_CSS, SHU_METADATA_CSS, SHU_PANEL_HEADING_CSS, SHU_SLOTTED_VIEW_CSS, shuBaseStyles } from "./styles.js";
+import "./shu-step-caller.js";
 import { hasConduit } from "../controllers/conduit-controller.js";
 import { unificationRead } from "../controllers/read-controller.js";
 import { LoadController } from "../controllers/load-controller.js";
@@ -394,16 +395,18 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		return stateBadgeTpl({ badge: { state: w.verdict, derivation }, concern: pageConcern("waypoint-state", w.outcome), sentence, about: w.standingQuery });
 	}
 
+	/** A waypoint that takes arguments is a rule: its slots are the inputs of the step caller that ensures the line they fill, and a verdict
+	 *  or a standing query is stated of a line, not of the rule. */
 	private renderWaypointEntryTpl(w: TUnifiedWaypoint): TemplateResult {
-		const stateClass = w.verdict === VERDICT.proved ? "wp-ensured" : "wp-pending";
+		const rule = w.paramSlots.length > 0;
+		const stateClass = rule ? "wp-rule" : w.verdict === VERDICT.proved ? "wp-ensured" : "wp-pending";
 		const selected = this.state.openWaypoint === w.outcome;
 		return html`<div class=${`waypoint ${stateClass}${selected ? " wp-open" : ""}`} data-concern=${SHU_CONCERNS.waypoint} data-concern-key=${w.outcome}>
 			<div class="wp-header">
 				<button class="wp-outcome" type="button" ${controlState("pressed", selected)} data-concern=${SHU_CONCERNS["waypoint-select"]} data-concern-key=${w.outcome} @click=${(): void => this.toggleWaypoint(w.outcome)}>${w.outcome}</button>
-				<span class="wp-state">${this.waypointBadgeTpl(w)}</span>
+				${rule ? nothing : html`<span class="wp-state">${this.waypointBadgeTpl(w)}</span>`}
 			</div>
 			<div class="wp-description">${w.description}</div>
-			${w.paramSlots.length > 0 ? html`<div class="wp-slots">slots: ${w.paramSlots.map((s, i) => html`${i > 0 ? ", " : ""}<code>${s}</code>`)}</div>` : ""}
 			${
 				w.proofStatements.length > 0
 					? disclosure(
@@ -420,7 +423,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 			}
 			${w.establishedBy.length > 0 ? html`<div class="wp-established">established by ${w.establishedBy.join(", ")}</div>` : ""}
 			${w.usedBy.length > 0 ? html`<div class="wp-used">used by ${w.usedBy.join(", ")}</div>` : ""}
-			${this.renderStandingQueryTpl(w)}
+			${rule ? nothing : this.renderStandingQueryTpl(w)}
 			${
 				w.conformedBy.length > 0
 					? html`<ul class="wp-conformed" data-concern=${SHU_CONCERNS["waypoint-conformed-by"]} data-concern-key=${w.outcome} ${labelledAs(`the records that conform to ${w.outcome}`)}>
@@ -428,8 +431,12 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 						</ul>`
 					: ""
 			}
-			${w.verdict === VERDICT.proved ? "" : html`<div class="wp-error">${w.cause}</div>`}
-			<button class="wp-run" type="button" data-concern=${SHU_CONCERNS["waypoint-run"]} data-concern-key=${w.outcome} ${labelledAs(`Ensure ${w.outcome}`)} @click=${(): void => this.chooseStep(w.method, w.args)}>Ensure</button>
+			${
+				rule
+					? html`<shu-step-caller class="wp-rule-form" step=${w.method} params=${JSON.stringify(w.args)} call-index=${String(this.unification?.waypoints.indexOf(w))}></shu-step-caller>`
+					: html`${w.verdict === VERDICT.proved ? "" : html`<div class="wp-error">${w.cause}</div>`}
+						<button class="wp-run" type="button" data-concern=${SHU_CONCERNS["waypoint-run"]} data-concern-key=${w.outcome} ${labelledAs(`Ensure ${w.outcome}`)} @click=${(): void => this.chooseStep(w.method, w.args)}>Ensure</button>`
+			}
 		</div>`;
 	}
 
@@ -470,7 +477,8 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		.path-card { padding: var(--shu-space-3) var(--shu-space-4); border: var(--shu-border-w) solid var(--shu-border-info); border-radius: var(--shu-radius); background: var(--shu-bg-info-card); }
 		.path-card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--shu-space-2); }
 		.path-label { font-weight: 600; color: var(--shu-info); }
-		.start-path, .wp-run { background: var(--shu-info); color: var(--shu-info-fg); border: 0; }
+		.start-path { background: var(--shu-info); color: var(--shu-info-fg); border: 0; }
+		.wp-run { ${unsafeCSS(SHU_ACCENT_CONTROL_CSS)} }
 		.start-path:hover, .wp-run:hover { filter: brightness(1.1); }
 		.bindings, .wp-description, .wp-slots, .wp-proof, .wp-used, .wp-established, .wp-watched, .wp-unwatched, .wp-conformed { margin-top: var(--shu-space-2); color: var(--shu-fg-muted); }
 		.binding-fact { background: var(--shu-bg-success-soft); color: var(--shu-success); padding: 0 var(--shu-space-2); border-radius: var(--shu-radius); }
@@ -491,7 +499,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		.wp-outcome { flex: 1; background: transparent; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 		.wp-open { background: var(--shu-bg-info-soft); }
 		.wp-state { ${unsafeCSS(SHU_METADATA_CSS)} padding: 0 var(--shu-space-3); border-radius: var(--shu-radius); background: var(--shu-bg-elevated); }
-		.wp-error { color: var(--shu-error); margin-top: var(--shu-space-2); }
+		.wp-error { color: var(--shu-fg-muted); margin-top: var(--shu-space-2); }
 		.wp-run { margin-top: var(--shu-space-3); }
 	`,
 	];

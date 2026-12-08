@@ -118,6 +118,10 @@ export const THREAD_ORDER_STATED = "Threads by their latest reply, newest first"
 /** The title and accessible name of the frame that shows a record's body, which a reader's assistive technology states. */
 export const BODY_FRAME_TITLE = "The record's body";
 
+/** The title and accessible name of the controls that add a row to a form input that holds a list, and remove one. */
+export const ADD_ROW_LABEL = "Add a row";
+export const REMOVE_ROW_LABEL = "Remove this row";
+
 /** The title and accessible name of the control that removes an entry from the actions bar's history. */
 export const DISMISS_LABEL = "Remove";
 

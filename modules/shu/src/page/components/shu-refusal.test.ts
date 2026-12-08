@@ -10,7 +10,7 @@ import { typeNotHeldCause, typeNotHeldRefusal } from "../derivations/view-query.
 import { pageConcern, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { VERDICT, VERDICT_MARK } from "@haibun/core/lib/domains/protocol.js";
 import { OPEN_DECLARATION, PROVE_KEY, remedySaid, unprovenRefusal } from "@haibun/core/lib/rpc-wire.js";
-import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
+import { REFUSAL_CAUSE, causeSaid } from "@haibun/core/lib/domains/refusal.js";
 import { refusal as gateRefusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import { pageDrawer } from "../controllers/page-cell-controller.js";
 import { PAGE_DRAWER } from "../domains/settings.js";
@@ -42,6 +42,15 @@ describe("<shu-refusal>", () => {
 		const view = await shown({ error: "the record isn't held here" });
 		expect(view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["refusal-cause"]))?.textContent).toBe("the record isn't held here");
 		expect(remedyOf(view)).toBeNull();
+	});
+
+	it("shows a structured refusal's cause from its data, and its remedy as a control without the remedy's text", async () => {
+		const remedy = { do: "edit", field: "disjointWith" } as const;
+		const refused = { cause: REFUSAL_CAUSE.invalid, field: "disjointWith", issue: "undeclared-type" } as const;
+		const view = await shown({ refused, remedy, error: `Stepper-step: ${causeSaid(refused)} (${remedySaid(remedy)})` });
+		expect(view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["refusal-cause"]))?.textContent).toBe(causeSaid(refused));
+		expect(view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["refusal-cause"]))?.textContent).not.toContain(remedySaid(remedy));
+		expect(remedyOf(view)).not.toBeNull();
 	});
 
 	it("shows the status of the statement that refused the call as its word and its mark, described by its sentence", async () => {

@@ -22,7 +22,10 @@ import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js
 import { refTpl, sourceRef } from "./shu-ref.js";
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { whyTpl } from "./why.js";
-import { shuBaseStyles } from "./styles.js";
+import { disclosure, shuBaseStyles } from "./styles.js";
+import { causeLineOf } from "../derivations/refusal.js";
+import { decorative } from "./accessible-attributes.js";
+import { VERDICT_MARK } from "@haibun/core/lib/domains/protocol.js";
 import { AnnounceController } from "../controllers/announce-controller.js";
 import { POLITENESS } from "../../domains/announcement.js";
 
@@ -46,7 +49,8 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 		shuBaseStyles,
 		css`
 			:host { display: block; }
-			.refusal { display: flex; flex-wrap: wrap; gap: var(--shu-space-3); align-items: baseline; color: var(--shu-error); }
+			.refusal { display: flex; flex-wrap: wrap; gap: var(--shu-space-2) var(--shu-space-3); align-items: baseline; padding: var(--shu-space-2) var(--shu-space-3); background: var(--shu-bg-error-soft); border-radius: var(--shu-radius); color: var(--shu-fg); }
+			.symbol { color: var(--shu-error); }
 			.detail { flex-basis: 100%; color: var(--shu-fg-muted); }
 		`,
 	];
@@ -102,10 +106,12 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 	private detailTpl({ remedy, statement }: TPageRefusal): TemplateResult | typeof nothing {
 		const said = remedy === undefined || remedy.do === READ_AGAIN.do || remedy.do === OPEN_ADDRESS || remedy.do === FORGET_CACHED ? undefined : remedySaid(remedy);
 		if (said === undefined && statement === undefined) return nothing;
-		return html`<details class="detail"><summary>Detail</summary>
-			${said === undefined ? nothing : html`<p>Remedy: ${said}.</p>`}
-			${statement === undefined ? nothing : html`<p>Refused by ${statement.statement}, determined by ${statement.decidedBy}: ${statement.remedy}</p>`}
-		</details>`;
+		return html`<div class="detail">${disclosure(
+			"Detail",
+			html`${said === undefined ? nothing : html`<p>Remedy: ${said}.</p>`}
+				${statement === undefined ? nothing : html`<p>Refused by ${statement.statement}, determined by ${statement.decidedBy}: ${statement.remedy}</p>`}`,
+			false,
+		)}</div>`;
 	}
 
 	// X-DECISION: a read leaves no step record, so the badge of a read's refusing statement opens the refusal's remedy where the
@@ -122,9 +128,11 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 	render(): TemplateResult {
 		const { refusal } = this;
 		if (refusal === undefined) throw new Error("<shu-refusal> renders before it is given a refusal");
+		const cause = causeLineOf(refusal);
 		return html`<div class="refusal">
 			${refusal.statement === undefined ? nothing : this.statusTpl(refusal.statement, refusal)}
-			<span data-concern=${SHU_CONCERNS["refusal-cause"]} data-copy=${refusal.error}>${this.#said.holds(refusal.error)}</span>
+			<span class="symbol" ${decorative()}>${VERDICT_MARK.refuted}</span>
+			<span data-concern=${SHU_CONCERNS["refusal-cause"]} data-copy=${cause}>${this.#said.holds(cause)}</span>
 			${refusal.remedy === undefined ? nothing : this.remedyControl(refusal.remedy)}
 			${refusal.step === undefined ? nothing : whyTpl(refusal.step)}
 			${this.detailTpl(refusal)}

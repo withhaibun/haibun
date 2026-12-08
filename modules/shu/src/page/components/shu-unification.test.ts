@@ -425,6 +425,39 @@ describe("shu-unification", () => {
 		expect(panel.shadowRoot?.querySelector(`${targetSelector(SHU_TARGETS.waypoint("deliver-report"))} .wp-error`)?.textContent, "the cause of its verdict").toBe(wp.cause);
 	});
 
+	it("shows a waypoint that takes arguments as a rule: the step caller of the line its slots fill, without a verdict, a standing query or a refusal", async () => {
+		const rule = {
+			outcome: "graph {view} lists node {id}",
+			description: "The graph lists the node",
+			verdict: VERDICT.unknown,
+			cause: "the waypoint takes view, id, so it is proved where a line binds them",
+			method: "WayfareStepper-ensure",
+			args: { outcome: "graph {view} lists node {id}" },
+			paramSlots: ["view", "id"],
+			proofStatements: [],
+			wayfareStatements: [],
+			source: { path: "acts.feature.ts" },
+			isBackground: false,
+			usedBy: [],
+			establishedBy: [],
+			standingQuery: null,
+			evaluatedBy: null,
+			readRefusal: { cause: REFUSAL_CAUSE.invalid, field: "outcome", issue: "takes-arguments" },
+			conformedBy: [],
+		};
+		installConduit(new TestConduit(async () => ({})));
+		const panel = new ShuUnification();
+		panel.products = snapshot({ waypoints: [rule] });
+		document.body.appendChild(panel);
+		await applied(panel);
+		const card = panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS.waypoint(rule.outcome)));
+		const caller = card?.querySelector("shu-step-caller");
+		expect([caller?.getAttribute("step"), caller?.getAttribute("params")]).toEqual([rule.method, JSON.stringify(rule.args)]);
+		expect(card?.querySelector(targetSelector(SHU_TARGETS["waypoint-unwatched"](rule.outcome)))).toBeNull();
+		expect(card?.querySelector(targetSelector(SHU_TARGETS["waypoint-state"](rule.outcome)))).toBeNull();
+		expect(card?.querySelector(targetSelector(SHU_TARGETS["waypoint-run"](rule.outcome)))).toBeNull();
+	});
+
 	it("lists the records that conform to a waypoint, each as a link to its view with its task states in words beside their mark", async () => {
 		const conformedBy = [
 			{ persistedAs: "Action", id: "mix", states: [TASK_STATE.open, TASK_STATE.blocked], unresolved: [{ persistedAs: "Action", id: "milled" }] },

@@ -5,7 +5,7 @@
  * form's values without a call, a step the site refuses shows the site's refusal, and a result's rows read as one table.
  */
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
-import { CALL_OUTCOME, RERUN_LABEL, SHU_ATTR, SHU_TAG } from "../../domains/elements.js";
+import { ADD_ROW_LABEL, CALL_OUTCOME, REMOVE_ROW_LABEL, RERUN_LABEL, SHU_ATTR, SHU_TAG } from "../../domains/elements.js";
 import { REASONING_TASK } from "@haibun/core/lib/records/domains/claim.js";
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from "vitest";
 import { buildConcernCatalog, type TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
@@ -428,6 +428,80 @@ describe("shu-step-caller", () => {
 		expect(lines?.value).toBe('set knocks to "2"\nwaypoint Knock twice');
 		await called(caller, { statements: 'set knocks to "3"\n\nwaypoint Knock thrice\n' });
 		expect(sent, "each line that holds text is an item").toEqual([{ statements: ['set knocks to "3"', "waypoint Knock thrice"] }]);
+	});
+
+	it("presents the products of a step that declares no output schema by their domain: the summary as its heading, the verdict as a badge, and the structures behind a disclosure", async () => {
+		const record = { persistedAs: "SeqPath", id: "1796755576543-1.51.-1.49" };
+		restore = siteAnswering(() =>
+			rpcAnswer(
+				{
+					total: 1,
+					saturated: false,
+					annotations: [{ id: "a" }],
+					_type: "annotations",
+					_summary: "Annotations",
+					_description: "The annotations anchored in a record",
+					_seqPath: [51, -1, 49],
+					_record: record,
+				},
+				200,
+			),
+		);
+		const caller = await aCaller(ENSURE);
+		await called(caller, { outcome: "statement" });
+		const root = caller.shadowRoot;
+		const concern = (name: keyof typeof SHU_CONCERNS) => root?.querySelector(concernSelector(pageConcern(name, "ensure-0")));
+		expect(root?.querySelector(".products-heading")?.textContent).toBe("Annotations");
+		expect(concern("step-verdict")?.className, "the verdict of a call that returned").toContain("badge");
+		expect(concern("step-verdict")?.closest(".state-badge")?.classList.contains(`badge-${VERDICT.proved}`)).toBe(true);
+		expect([...(root?.querySelectorAll("dt") ?? [])].map((dt) => dt.textContent)).toEqual(["total", "saturated"]);
+		expect(concern("step-details")?.textContent, "the structures are in the disclosure").toContain("annotations");
+		expect(root?.textContent).not.toContain("_seqPath");
+		expect(
+			[...(root?.querySelectorAll("shu-ref") ?? [])].map((ref) => ref.getAttribute("linkTarget")),
+			"the step's record is a link",
+		).toContain(JSON.stringify(record));
+	});
+
+	it("generates the inputs of a list of objects and a record from the schema, adds and removes rows, and calls with the structures they hold", async () => {
+		const ISSUE: TStepSpec = {
+			method: "IssueStepper-issue",
+			stepperName: "IssueStepper",
+			stepName: "issue",
+			pattern: "issue {claims} for {subject}",
+			paramDomains: { claims: "claims", subject: "subject" },
+			inputSchema: {
+				type: "object",
+				properties: {
+					claims: { type: "array", items: { type: "object", properties: { name: { type: "string" }, weight: { type: "number" } }, required: ["name"] } },
+					subject: { type: "object", properties: {}, additionalProperties: { type: "string" } },
+				},
+				required: ["claims", "subject"],
+			},
+		};
+		const sent: unknown[] = [];
+		restore = siteAnswering((method, params) => {
+			if (method === ISSUE.method) sent.push(params);
+			return rpcAnswer({}, 200);
+		});
+		const caller = await aCaller(ISSUE, {}, undefined, { claims: '[{"name":"first"}]', subject: '{"sector":"unlicensed"}' });
+		const input = (name: string) => caller.shadowRoot?.querySelector<HTMLInputElement>(`input[name="${name}"]`);
+		expect([input("claims.0.name")?.value, input("subject.0.name")?.value, input("subject.0.value")?.value], "the inputs start with the structures given").toEqual([
+			"first",
+			"sector",
+			"unlicensed",
+		]);
+		const press = async (label: string, at = 0) => {
+			caller.shadowRoot?.querySelectorAll<HTMLButtonElement>(`button[aria-label="${label}"]`)[at]?.click();
+			await caller.updateComplete;
+		};
+		await press(ADD_ROW_LABEL);
+		expect([input("claims.1.name") === null, input("claims.0.name")?.value], "a row is added and the first keeps its value").toEqual([false, "first"]);
+		input("claims.1.name")?.setAttribute("value", "second");
+		await press(REMOVE_ROW_LABEL);
+		expect([input("claims.1.name"), input("claims.0.name")], "the first row is removed").toEqual([null, expect.anything()]);
+		await called(caller, { "claims.0.name": "second", "claims.0.weight": "2", "subject.0.name": "sector", "subject.0.value": "licensed" });
+		expect(sent).toEqual([{ claims: [{ name: "second", weight: 2 }], subject: { sector: "licensed" } }]);
 	});
 
 	it("marks and focuses the input a refusal's edit remedy names, beside the refusal's cause", async () => {

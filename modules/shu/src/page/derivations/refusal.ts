@@ -2,6 +2,7 @@
  *  reach the site, and any other failure's cause without a remedy. */
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { isServerUnreachable, refusalCarried } from "@haibun/core/lib/rpc-wire.js";
+import { causeSaid } from "@haibun/core/lib/domains/refusal.js";
 import { READ_AGAIN, type TPageRefusal } from "../domains/refusal.js";
 
 /** Returns the refusal `err` states. */
@@ -10,3 +11,7 @@ export function refusalOf(err: unknown): TPageRefusal {
 	if (carried !== undefined) return carried;
 	return isServerUnreachable(err) ? { error: errorDetail(err), remedy: READ_AGAIN } : { error: errorDetail(err) };
 }
+
+/** Returns the line that states a refusal's cause. A refusal that carries its cause as data states it through `causeSaid`, since its
+ *  `error` text also states its remedy, which the refusal offers as a control. A failure's `error` is its cause. */
+export const causeLineOf = (refusal: TPageRefusal): string => ("refused" in refusal ? causeSaid(refusal.refused) : refusal.error);

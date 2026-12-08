@@ -31,14 +31,28 @@ import { DOMAIN_INDIVIDUAL_ADDRESS, IndividualAddressSchema, type TIndividualAdd
 import { phraseParts } from "@haibun/core/lib/steps/domains/phrase.js";
 import { lineOfCall } from "@haibun/core/lib/steps/derivations/named-vars.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
-import { TRACE_SEQ_PATH, TracedSchema } from "@haibun/core/lib/domains/protocol.js";
-import { CALL_OUTCOME, DISMISS_LABEL, RERUN_LABEL, RUN_LABEL, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { TRACE_SEQ_PATH, TracedSchema, VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import { ADD_ROW_LABEL, CALL_OUTCOME, DISMISS_LABEL, REMOVE_ROW_LABEL, RERUN_LABEL, RUN_LABEL, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { getConcernCatalog } from "../controllers/catalog-controller.js";
 import { listRecords } from "../controllers/read-controller.js";
 import { idOf, instanceLabel } from "../controllers/record-controller.js";
 import { StepCallController } from "../controllers/step-call-controller.js";
 import { validateStepInput, type TFieldError } from "../derivations/step-input.js";
+import {
+	INPUT_KIND,
+	PAIR,
+	inputKindOf,
+	itemsOf,
+	paramsFromValues,
+	propertiesOf,
+	resolved,
+	startValues,
+	valuesOfRecord,
+	withoutRow,
+	type TInputProperty,
+	type TInputSchema,
+} from "../derivations/step-form.js";
 import { normalizeStepKey } from "../derivations/steps.js";
 import { prettifyGwta } from "@haibun/core/lib/step-discovery.js";
 import { dispatchAffordanceFromResponse } from "../controllers/affordance-dispatch.js";
@@ -47,7 +61,12 @@ import type { TComboboxOption } from "../../domains/schemas.js";
 import type { TPageRefusal } from "../domains/refusal.js";
 import { ariaFlag, ShuElement, EmptyStateSchema, type TLinkedData } from "./shu-element.js";
 import { jsonTpl } from "./json-disclosure.js";
-import { SHU_METADATA_CSS, shuBaseStyles } from "./styles.js";
+import { SHU_ACCENT_CONTROL_CSS, SHU_METADATA_CSS, disclosure, shuBaseStyles, shuIconButtonStyles } from "./styles.js";
+import { stateBadgeTpl } from "./state-badge.js";
+import { recordRef, typeRef } from "./shu-ref.js";
+import { productsViewOf } from "../derivations/step-products.js";
+import { individualRemedy } from "@haibun/core/lib/domains/typed-links.js";
+import { REMEDY } from "@haibun/core/lib/rpc-wire.js";
 import "./shu-combobox.js";
 import { whyOfPathTpl } from "./why.js";
 import "./shu-refusal.js";
@@ -56,7 +75,6 @@ import { DOMAIN_TEXT } from "@haibun/core/lib/domains/domains.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { PREVIEW_BOUND, type TDomainPreview } from "@haibun/core/lib/domains/domain-preview.js";
 import { LIMITED_TO_METHOD } from "@haibun/core/lib/step-discovery.js";
-import { REMEDY } from "@haibun/core/lib/rpc-wire.js";
 import { findDomain, findStep } from "../controllers/registry-controller.js";
 import { followLink } from "../controllers/read-controller.js";
 import { ClockController } from "../controllers/clock-controller.js";
@@ -64,19 +82,6 @@ import { reads } from "../domains/links.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
 import { filledCall, oneOpenInput } from "../derivations/record-steps.js";
 import type { TWaypointFills } from "@haibun/core/lib/domains/call-links.js";
-
-type TInputProperty = {
-	type?: string;
-	format?: string;
-	description?: string;
-	enum?: string[];
-	anyOf?: TInputProperty[];
-	items?: TInputProperty;
-	properties?: Record<string, TInputProperty>;
-	required?: string[];
-	[key: string]: unknown;
-};
-type TInputSchema = { properties?: Record<string, TInputProperty>; required?: string[] };
 
 /** A parameter of a pattern: `{name}` or `{name: domain}`. */
 const PARAM = /\{(\w+)(?::\s*[^}]*)?\}/g;
@@ -88,21 +93,16 @@ const declaredTypes = (): string[] => Object.keys(getConcernCatalog().persisted)
 /** The form key of the type an individual's address names, for the address parameter `param`. */
 const addressTypeKey = (param: string): string => `${param}.${ADDRESS_TYPE}`;
 
+/** The parameter a form key names and the path of the input below it. */
+function splitKey(key: string): [string, string] {
+	const at = key.indexOf(".");
+	return at < 0 ? [key, ""] : [key.slice(0, at), key.slice(at + 1)];
+}
+
 /** A value as the text it is written as: a string as it is, anything else as JSON. */
 function textOf(value: unknown): string {
 	return typeof value === "string" ? value : JSON.stringify(value);
 }
-
-/** Whether an input property is a composite (an object schema with properties), which the form renders one field at a
- *  time rather than as JSON. */
-function isCompositeProperty(prop: TInputProperty | undefined): prop is TInputProperty & { properties: Record<string, TInputProperty> } {
-	return prop?.type === "object" && prop.properties !== undefined && Object.keys(prop.properties).length > 0;
-}
-
-/** Whether an input property is a list of texts, which the form takes one item a line.
- *  X-DECISION: the input's JSON Schema, not its domain, selects the textarea, so every list of texts, such as a declaration's statements,
- *  is written one item a line and a line that holds no text isn't an item. */
-const isLinesProperty = (prop: TInputProperty | undefined): boolean => prop?.type === "array" && prop.items?.type === "string";
 
 /** The milliseconds after a reader's last keystroke in an input at which the form reads the input's preview. */
 const PREVIEW_AFTER_MS = 300;
@@ -115,16 +115,6 @@ function collectFieldErrors(errs: TFieldError[]): Record<string, string> {
 	const out: Record<string, string> = {};
 	for (const e of errs) out[e.field] = out[e.field] === undefined ? e.message : `${out[e.field]}; ${e.message}`;
 	return out;
-}
-
-/** Returns a form value as its property states it: each line that holds text for a list of texts, JSON for an object or another
- *  array, and a number for a number. */
-function typedValue(value: string, prop: TInputProperty | undefined): unknown {
-	const type = prop?.type;
-	if (isLinesProperty(prop)) return value.split("\n").filter((line) => line.trim() !== "");
-	if ((type === "object" || type === "array") && value !== "") return JSON.parse(value);
-	if (type === "number" && value !== "") return Number(value);
-	return value;
 }
 
 /** The steps of the record a value states by its type and its id, where the value states both. Any other value renders an empty template. */
@@ -145,7 +135,14 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 
 	static styles = [
 		shuBaseStyles,
+		shuIconButtonStyles,
 		css`
+			button.pane-icon.run-inline { ${unsafeCSS(SHU_ACCENT_CONTROL_CSS)} }
+			.products { display: grid; gap: var(--shu-space-2); }
+			.description { margin: 0; ${unsafeCSS(SHU_METADATA_CSS)} }
+			.products-heading { margin: 0; font-size: var(--shu-font-md); color: var(--shu-fg); }
+			.products-about { ${unsafeCSS(SHU_METADATA_CSS)} display: flex; flex-wrap: wrap; gap: var(--shu-space-3); align-items: center; }
+			.rows-input, .row-input, .composite-input { display: inline-flex; flex-wrap: wrap; gap: var(--shu-space-2); align-items: center; }
 			table { width: 100%; border-collapse: collapse; font-size: var(--shu-font-md); }
 			th, td { text-align: left; padding: var(--shu-space-2) var(--shu-space-4); border-bottom: var(--shu-border-w) solid var(--shu-border); }
 			th { font-weight: normal; color: var(--shu-fg-muted); border-bottom-width: 2px; border-bottom-color: var(--shu-border-strong); }
@@ -194,6 +191,8 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 	@state() private accessor unshown: TPageRefusal | undefined = undefined;
 	/** The values the form last held, by input name, so a form drawn again keeps them. */
 	@state() private accessor formValues: Record<string, string> = {};
+	/** The number of rows each list of objects, and each record, holds, by the path of its input. */
+	@state() private accessor rows: Record<string, number> = {};
 	/** The options of each reference parameter, by parameter, and the refusal of a read of them. */
 	@state() private accessor referenceOptions: Record<string, TComboboxOption[]> = {};
 	@state() private accessor referenceRefusals: Record<string, TPageRefusal> = {};
@@ -258,23 +257,27 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 	}
 
 	/** Starts the form's inputs with its `values`: an individual's address as its type and its id, a reference's as its id,
-	 *  empty where `values` doesn't name it, a composite's JSON as the input of each of its fields, and any other's as its
-	 *  input's text. Throws for a composite's or an address's value that isn't a JSON object of its fields. */
+	 *  empty where `values` doesn't name it, a structure's JSON as the input of each of its fields and rows, and any other's as its
+	 *  input's text. Throws for a structure's or an address's value that isn't the JSON its schema states. */
 	#startWith(desc: TStepDefinition): void {
 		const properties = this.#inputSchemaOf(desc).properties;
 		for (const param of Object.keys(desc.paramDomains)) if (this.#takesRecord(desc, param)) this.#referenceIds.set(param, "");
-		const inputs: Record<string, string> = {};
+		let inputs: Record<string, string> = {};
+		let rows: Record<string, number> = {};
 		for (const [param, value] of Object.entries(this.values)) {
 			if (desc.paramDomains[param] === DOMAIN_INDIVIDUAL_ADDRESS) {
 				const address = IndividualAddressSchema.parse(JsonObjectTextSchema.parse(value));
 				inputs[addressTypeKey(param)] = address.persistedAs;
 				this.#referenceIds.set(param, address.id);
 			} else if (this.#referenceIds.has(param)) this.#referenceIds.set(param, value);
-			else if (isCompositeProperty(properties?.[param])) for (const [field, held] of Object.entries(JsonObjectTextSchema.parse(value))) inputs[`${param}.${field}`] = textOf(held);
-			else if (isLinesProperty(properties?.[param])) inputs[param] = z.array(z.string()).parse(JSON.parse(value)).join("\n");
-			else inputs[param] = value;
+			else {
+				const start = startValues(param, properties?.[param], value);
+				inputs = { ...inputs, ...start.values };
+				rows = { ...rows, ...start.rows };
+			}
 		}
 		this.formValues = { ...this.formValues, ...inputs };
+		this.rows = { ...this.rows, ...rows };
 	}
 
 	/** The step's input schema, where a parameter taking a record's fields takes those the chosen type's schema states, as the
@@ -357,23 +360,19 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		}
 		const phrases = this.#phrases(desc);
 		const terms = new Map<string, Record<string, string>>([...phrases.keys()].map((param) => [param, {}]));
+		const entered: Record<string, string> = {};
+		for (const [key, value] of Object.entries(values)) {
+			const [parent, sub] = splitKey(key);
+			const phraseTerms = terms.get(parent);
+			if (phraseTerms === undefined) entered[key] = value;
+			else phraseTerms[sub] = value;
+		}
 		try {
-			for (const [key, value] of Object.entries(values)) {
-				const dot = key.indexOf(".");
-				if (dot <= 0) {
-					params[key] = typedValue(value, schema.properties?.[key]);
-					continue;
-				}
-				const parent = key.slice(0, dot);
-				const sub = key.slice(dot + 1);
-				const phraseTerms = terms.get(parent);
-				if (phraseTerms !== undefined) {
-					phraseTerms[sub] = value;
-					continue;
-				}
-				const parentSchema = schema.properties?.[parent];
-				if (value === "" && parentSchema?.required?.includes(sub) !== true) continue;
-				params[parent] = { ...RecordSchema.optional().parse(params[parent]), [sub]: typedValue(value, parentSchema?.properties?.[sub]) };
+			// An input a fixed parameter also states adds its fields to the fixed parameter's.
+			for (const [param, built] of Object.entries(paramsFromValues(entered, schema))) {
+				const fixed = RecordSchema.safeParse(params[param]);
+				const fields = RecordSchema.safeParse(built);
+				params[param] = fixed.success && fields.success ? { ...fixed.data, ...fields.data } : built;
 			}
 		} catch (err) {
 			return this.#refuseInput(`invalid input: ${errorDetail(err)}`, {});
@@ -540,28 +539,69 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		if (desc.paramDomains[paramName] === DOMAIN_INDIVIDUAL_ADDRESS)
 			return html`<span class="composite-input">${this.#choice(addressTypeKey(paramName), `${paramName}-${ADDRESS_TYPE}`, ADDRESS_TYPE, declaredTypes(), true)}${this.#recordPicker(paramName, `${paramName}-id`)}</span>`;
 		if (this.#takesRecord(desc, paramName)) return this.#recordPicker(paramName, paramName);
-		if (isLinesProperty(prop)) return this.#linesInput(paramName, describedAs(prop, paramName));
-		if (!isCompositeProperty(prop)) {
-			const previewed = this.#previewOf(desc, paramName) === undefined ? undefined : this.#onPreviewed(paramName);
-			return html`${this.#textInput(paramName, paramName, describedAs(prop, paramName), "text", previewed)}${this.#previewTpl(desc, paramName)}`;
-		}
-		const required = new Set(prop.required ?? []);
-		const fields = Object.entries(prop.properties).map(([subName, subProp]) => {
-			// A field's key joins with `-`, so haibun's variable resolver doesn't read `foo.bar` as a path.
-			const unionLabel = subProp.anyOf
+		const previewed = this.#previewOf(desc, paramName) === undefined ? undefined : this.#onPreviewed(paramName);
+		return html`${this.#inputFor(paramName, prop, paramName, previewed)}${this.#previewTpl(desc, paramName)}`;
+	}
+
+	/** The input of the property `prop` at `path`, as its kind states it: a text, a number, a list of texts one item a line, the inputs of an
+	 *  object's fields, the rows of a list of objects, or the rows that pair a name with a value. `named` states the input where its schema
+	 *  doesn't describe it. */
+	#inputFor(path: string, prop: TInputProperty | undefined, named: string, onInput?: (e: Event) => void): TemplateResult {
+		const kind = inputKindOf(prop);
+		const testName = path.replaceAll(".", "-");
+		if (kind === INPUT_KIND.lines) return this.#linesInput(path, describedAs(resolved(prop), named));
+		if (kind === INPUT_KIND.composite) return this.#composite(path, prop);
+		if (kind === INPUT_KIND.rows) return this.#rowsInput(path, prop);
+		if (kind === INPUT_KIND.pairs) return this.#pairsInput(path, prop);
+		return this.#textInput(path, testName, describedAs(resolved(prop), named), kind === INPUT_KIND.number ? "number" : "text", onInput);
+	}
+
+	/** The inputs of an object's fields. A field's key joins with `.`, and its page target with `-`, so haibun's variable resolver doesn't
+	 *  read `foo.bar` as a path. */
+	#composite(path: string, prop: TInputProperty | undefined): TemplateResult {
+		const required = new Set(resolved(prop)?.required ?? []);
+		const fields = Object.entries(propertiesOf(prop)).map(([name, field]) => {
+			const declared = resolved(field);
+			const unionLabel = field.anyOf
 				?.map((p) => p.format ?? p.type)
 				.filter((t): t is string => t !== undefined)
 				.join(" | ");
-			const typeLabel = subProp.format ?? subProp.type ?? (unionLabel !== undefined && unionLabel !== "" ? unionLabel : undefined);
-			if (typeLabel === undefined) throw new Error(`<shu-step-caller>: the composite field "${paramName}.${subName}" doesn't declare a type or a format in its JSON Schema`);
-			return this.#textInput(
-				`${paramName}.${subName}`,
-				`${paramName}-${subName}`,
-				describedAs(subProp, `${subName}${required.has(subName) ? "" : "?"}: ${typeLabel}`),
-				subProp.type === "number" ? "number" : "text",
-			);
+			const typeLabel = declared?.format ?? declared?.type ?? (unionLabel !== undefined && unionLabel !== "" ? unionLabel : undefined);
+			if (typeLabel === undefined) throw new Error(`<shu-step-caller>: the field "${path}.${name}" doesn't declare a type or a format in its JSON Schema`);
+			return this.#inputFor(`${path}.${name}`, field, `${name}${required.has(name) ? "" : "?"}: ${typeLabel}`);
 		});
 		return html`<span class="composite-input">${fields}</span>`;
+	}
+
+	/** The rows of a list of objects, each the inputs of the object's fields, with the controls that remove a row and add one. */
+	#rowsInput(path: string, prop: TInputProperty | undefined): TemplateResult {
+		const rows = [...Array(this.rows[path] ?? 1).keys()];
+		return html`<span class="rows-input">${rows.map((at) => html`<span class="row-input">${this.#inputFor(`${path}.${at}`, itemsOf(prop), path)}${this.#rowControl(path, at)}</span>`)}${this.#rowControl(path)}</span>`;
+	}
+
+	/** The rows that pair a name with a value, for a record. */
+	#pairsInput(path: string, prop: TInputProperty | undefined): TemplateResult {
+		const rows = [...Array(this.rows[path] ?? 1).keys()];
+		const value = describedAs(valuesOfRecord(prop), PAIR.value);
+		return html`<span class="rows-input">${rows.map(
+			(at) =>
+				html`<span class="row-input">${this.#textInput(`${path}.${at}.${PAIR.name}`, `${path}-${at}-${PAIR.name}`, PAIR.name, "text")}${this.#textInput(`${path}.${at}.${PAIR.value}`, `${path}-${at}-${PAIR.value}`, value, "text")}${this.#rowControl(path, at)}</span>`,
+		)}${this.#rowControl(path)}</span>`;
+	}
+
+	/** The control that removes row `at` of the list at `path`, or adds a row to it where `at` isn't stated. */
+	#rowControl(path: string, at?: number): TemplateResult {
+		const label = at === undefined ? ADD_ROW_LABEL : REMOVE_ROW_LABEL;
+		const onPress = (e: Event): void => {
+			const form = (e.currentTarget as HTMLElement).closest("form");
+			if (form === null) throw new Error("<shu-step-caller> holds a row control outside its form");
+			const count = this.rows[path] ?? 1;
+			const held = { values: this.#valuesOf(form), rows: { ...this.rows, [path]: count } };
+			const next = at === undefined ? { values: held.values, rows: { ...held.rows, [path]: count + 1 } } : withoutRow(held, path, at);
+			this.formValues = next.values;
+			this.rows = next.rows;
+		};
+		return html`<button type="button" class="pane-icon" title=${label} ${labelledAs(label)} data-concern=${SHU_CONCERNS["step-row"]} data-concern-key=${this.#concernKey(at === undefined ? path : `${path}-${at}`)} @click=${onPress}>${at === undefined ? "+" : "−"}</button>`;
 	}
 
 	/** A choice among `names` for the input `name`, whose empty option shows `shown`. A choice of a type renders what follows
@@ -615,7 +655,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		const runLabel = executed ? RERUN_LABEL : RUN_LABEL;
 		const described = describedWithContract(desc);
 		return html`<form class="step-form step-sentence" title=${described} ${descriptionOf(described)} @submit=${this.#onSubmit}>${parts}
-			<button type="submit" class=${executed ? "run-inline rerun" : "run-inline"} title=${runLabel} ${labelledAs(runLabel)} data-concern=${SHU_CONCERNS["step-run"]} data-concern-key=${this.#concernKey()}>${executed ? "⟳▶" : "▶"}</button></form>`;
+			<button type="submit" class=${executed ? "pane-icon run-inline rerun" : "pane-icon run-inline"} title=${runLabel} ${labelledAs(runLabel)} data-concern=${SHU_CONCERNS["step-run"]} data-concern-key=${this.#concernKey()}>${executed ? "↻" : "▶"}</button></form>`;
 	}
 
 	/** The step's one open input in place, a text field for a text input and else a line, with its send control and its cancel. */
@@ -664,11 +704,39 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		this.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_CANCEL, { bubbles: true, composed: true }));
 	};
 
-	/** What the call returned, by the step's output schema, or as JSON where the step doesn't declare one. */
+	/** What the call returned, by the step's output schema, or by the domain its products state. */
 	#renderOutput(desc: TStepDefinition, result: unknown): TemplateResult {
 		const steps = recordStepsOf(result);
-		const body = desc.outputSchema === undefined ? jsonTpl(result) : this.#bySchema(result, desc.outputSchema);
+		const body = desc.outputSchema === undefined ? this.#productsTpl(result) : this.#bySchema(result, desc.outputSchema);
 		return html`${body}${steps}`;
+	}
+
+	/** Products by their domain: the summary as the heading with the domain and the records the call is of and about as links, the
+	 *  verdict the call states, the fields that hold one value, and the structures, which a disclosure holds. A call that returned proved
+	 *  its statement, so the verdict is proved where the products don't state another. */
+	#productsTpl(result: unknown): TemplateResult {
+		const view = productsViewOf(result);
+		const { domain, summary, description, record, about, fields, structures } = view;
+		const verdict = view.verdict ?? VERDICT.proved;
+		const key = this.#concernKey();
+		const badge = stateBadgeTpl({
+			badge: { state: verdict, derivation: record === undefined ? { do: REMEDY.call, step: this.step } : individualRemedy(record) },
+			concern: { concern: SHU_CONCERNS["step-verdict"], key },
+			sentence: summary === undefined ? `${this.step} returned` : `${this.step} returned ${summary}`,
+			about: record ?? null,
+		});
+		const related = [
+			domain === undefined ? nothing : typeRef(domain),
+			about === undefined ? nothing : recordRef(about, `about ${about.id}`),
+			record === undefined ? nothing : recordRef(record, "the step's record"),
+		];
+		return html`<div class="products" data-concern=${SHU_CONCERNS["step-success"]} data-concern-key=${key}>
+			<h4 class="products-heading">${summary === undefined ? this.step : summary}</h4>
+			<div class="products-about">${badge}${related}</div>
+			${description === undefined ? nothing : html`<p class="description">${description}</p>`}
+			${fields.length === 0 ? nothing : html`<dl>${fields.map(({ name, value }) => html`<dt>${name}</dt><dd>${value}</dd>`)}</dl>`}
+			${Object.keys(structures).length === 0 ? nothing : disclosure("Details", jsonTpl(structures), false, { concern: { concern: SHU_CONCERNS["step-details"], key } })}
+		</div>`;
 	}
 
 	#bySchema(data: unknown, schema: Record<string, unknown>): TemplateResult {
@@ -734,7 +802,6 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 			${call.calling ? html`<div class="loading" data-concern=${SHU_CONCERNS["step-loading"]} data-concern-key=${this.#concernKey()}>loading...</div>` : nothing}
 			${returned === undefined ? nothing : html`<div>${this.#renderOutput(desc, returned.result)}</div>${this.#why(returned.result)}`}
 			${refusal === undefined ? nothing : html`<div class="error"><shu-refusal .refusal=${refusal}></shu-refusal></div>`}
-			${returned !== undefined && desc.outputSchema === undefined ? html`<div class="success" data-concern=${SHU_CONCERNS["step-success"]} data-concern-key=${this.#concernKey()}>done</div>` : nothing}
 		</div>`;
 	}
 }

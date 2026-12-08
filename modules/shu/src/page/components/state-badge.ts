@@ -66,7 +66,7 @@ export function stateBadgeTpl({ badge, concern, sentence, about, assertion }: TB
 		document.dispatchEvent(new CustomEvent(SHU_EVENT.DISCUSS, { detail: discussionOf(about, derivation, turnAround(e), assertion) }));
 	};
 	return html`<span class="state-badge badge-${state}"
-		><button type="button" class="badge" data-concern=${concern.concern} data-concern-key=${concern.key ?? nothing} ${labelledAs(`${state}: ${sentence}`)} @click=${open}
+		><button type="button" class="badge" data-state=${state} data-concern=${concern.concern} data-concern-key=${concern.key ?? nothing} data-state=${state} ${labelledAs(`${state}: ${sentence}`)} @click=${open}
 			><span ${decorative()}>${BADGE_MARK[state]}</span> ${state}</button
 		> <button type="button" class="badge-discuss" data-concern=${SHU_CONCERNS["state-badge-discuss"]} data-concern-key=${discussKey(concern)} ${labelledAs(`Discuss ${state}: ${sentence}`)} @click=${discuss}
 			>Discuss</button
