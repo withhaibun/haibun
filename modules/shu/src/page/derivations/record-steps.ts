@@ -168,9 +168,13 @@ function stepLink(step: TStepList["steps"][number], link: TFollowed, label: stri
 
 /** Returns the step a record's link names where actuality doesn't declare it. Its summary states that the page doesn't hold the
  *  step's declaration; it is offered locked, by the authority its method names, and a press makes the call as the link states it,
- *  for the site to state its refusal. */
+ *  for the site to state its refusal. The link states how the page runs the call and its open input, and the declaration that would
+ *  state more is the metadata the offer discloses as unavailable. */
+// X-DECISION: without the declaration a call is offered as an act, since a read is what a declaration states; its open inputs are the
+// link's own placeholder (waypointFills), and it runs at once where the link states no way and holds no open input.
 function undeclaredStep(link: TCallLink & { method: string }, rel: string): TRecordStep {
 	const summary = `${link.summary ?? link.method} (${UNDECLARED_STEP})`;
+	const unboundCount = link.waypointFills?.input === undefined ? 0 : 1;
 	return {
 		method: link.method,
 		params: link.params === undefined ? {} : link.params,
@@ -178,9 +182,10 @@ function undeclaredStep(link: TCallLink & { method: string }, rel: string): TRec
 		summary,
 		asks: STEP_ASKS.act,
 		capability: link.method,
-		unboundCount: 0,
-		invoke: CALL_INVOKE.direct,
+		unboundCount,
+		invoke: link.invoke ?? (unboundCount === 0 ? CALL_INVOKE.direct : CALL_INVOKE.form),
 		rel,
+		...(link.waypointFills === undefined ? {} : { waypointFills: link.waypointFills }),
 		...(link.primary === undefined ? {} : { primary: link.primary }),
 	};
 }

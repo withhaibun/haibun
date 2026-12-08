@@ -31,11 +31,11 @@ function addressesInPlaceOfId(): TRemedyAddress[] {
 	return [index, ...types.map(ofType)];
 }
 
+/** The refusal of an address that lacks what a record is opened by, its type or its id, with the page's addresses in its place. */
+export const unaddressedRecord = (error: string): TPageRefusal => ({ error, remedy: { do: OPEN_ADDRESS, addresses: addressesInPlaceOfId() } });
+
 /** The refusal of a record's entry that names `id` without its type: a record is read by its type and its id. */
-const idWithoutType = (id: string): TPageRefusal => ({
-	error: `The address names the record ${id} without its type, and a record is opened by its type and its id.`,
-	remedy: { do: OPEN_ADDRESS, addresses: addressesInPlaceOfId() },
-});
+const idWithoutType = (id: string): TPageRefusal => unaddressedRecord(`The address names the record ${id} without its type, and a record is opened by its type and its id.`);
 
 /** What a pane's kind reads from the catalog the page holds. A component pane restored in a carried page without the site's
  *  registry takes its tag as its title. */

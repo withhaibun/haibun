@@ -8,6 +8,9 @@ import { declareRegistry } from "../../test/catalog-fixture.js";
 import { installAuthority, installConduit, installServedConduit } from "../root.js";
 import { TestConduit } from "../../test/setup.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
+import { recordSteps } from "../controllers/registry-controller.js";
+import { RefusedCall } from "@haibun/core/lib/rpc-wire.js";
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { UNDECLARED_STEP } from "../derivations/record-steps.js";
 import { REGISTRY_STATUS } from "../machines/registry.js";
 import { pageRegistry } from "../root.js";
@@ -276,9 +279,42 @@ describe("<shu-record-steps>", () => {
 		expect(followed, "the step ran once").toHaveLength(1);
 	});
 
-	it("states why it can't offer a record's steps: a record without its type and id", () => {
+	it("states the remedy of a second press, and of a press of a locked step the host refuses, in the same refusal display", async () => {
+		const remedy = { do: "request" as const, action: "Read:public" };
+		installConduit(
+			new TestConduit(() => {
+				throw new RefusedCall({ error: "the key doesn't hold Read:public", remedy, verdict: VERDICT.refuted });
+			}),
+		);
 		const el = new ShuRecordSteps();
-		expect(() => el.offers()).toThrow("lacks its type");
+		el.setAttribute("label", PERMIT);
+		el.setAttribute("record-id", "permit-100");
+		el.links = { suspend: { method: "Permits-suspendPermit", params: { permit: { id: "permit-100" } }, invoke: "direct" } };
+		document.body.appendChild(el);
+		await el.updateComplete;
+		const outcome = (): unknown => (el as unknown as { state: { outcome?: { refusal?: { remedy?: unknown } } } }).state.outcome?.refusal?.remedy;
+		const press = el.offers().find((a) => a.concern.key === "suspend");
+		if (press === undefined) throw new Error("the record isn't offered the suspend link");
+		press.press();
+		press.press();
+		expect(outcome(), "the repeat press's remedy names the step to press again").toEqual({ do: "call", step: "Permits-suspendPermit" });
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		await el.updateComplete;
+		expect(outcome(), "the refused press carries the host's remedy").toEqual(remedy);
+		expect(el.shadowRoot?.querySelector("shu-refusal")).not.toBeNull();
+	});
+
+	it("shows a record without its type or its id as a refusal that opens the page's addresses, and offers no steps", async () => {
+		const el = new ShuRecordSteps();
+		el.setAttribute("record-id", "permit-100");
+		document.body.appendChild(el);
+		await el.updateComplete;
+		expect(el.offers()).toEqual([]);
+		const refusal = el.shadowRoot?.querySelector("shu-refusal") as (Element & { refusal?: { error: string; remedy?: { do: string } }; updateComplete: Promise<unknown> }) | null;
+		expect(refusal?.refusal?.error).toContain("lacks its type");
+		expect(refusal?.refusal?.remedy?.do, "the remedy is the page's own addresses").toBe("open-address");
+		await refusal?.updateComplete;
+		expect(refusal?.shadowRoot?.querySelector("a[href]"), "a control that opens an address").not.toBeNull();
 	});
 
 	it("offers a link to a step actuality doesn't declare with what the page doesn't hold, and its press makes the call for the site to refuse", async () => {
@@ -289,6 +325,15 @@ describe("<shu-record-steps>", () => {
 		gone.press();
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		expect(followed).toEqual([{ method: "Permits-gonePermit", params: { permit: { id: "permit-100" } }, asks: "act" }]);
+	});
+
+	it("offers an undeclared step as the link states it: its way of running and its open input, never dropped", async () => {
+		const links = { gone: { method: "Permits-gonePermit", params: { permit: { id: "permit-100" } }, invoke: "form" as const, waypointFills: { input: "reason" } } };
+		const { el } = await mountWith(links, false);
+		const gone = recordSteps(PERMIT, "permit-100", links).find((step) => step.method === links.gone.method);
+		expect(gone).toMatchObject({ invoke: "form", unboundCount: 1, waypointFills: { input: "reason" } });
+		expect(gone?.summary).toContain(UNDECLARED_STEP);
+		expect(el.offers().map((offered) => offered.label)).toContain(`Permits-gonePermit (${UNDECLARED_STEP})`);
 	});
 
 	it("offers a link to a step the caller may not call from the step's declaration, locked by the action it requires", async () => {

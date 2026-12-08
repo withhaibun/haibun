@@ -56,4 +56,14 @@ describe("shu-entity-column error surfacing", () => {
 		await (refusal as (Element & { updateComplete?: Promise<unknown> }) | null)?.updateComplete;
 		expect(refusal?.shadowRoot?.querySelector('a[href="https://example.org/sign-in"]')?.textContent).toBe("Sign in");
 	});
+
+	it("shows an address that names a record without its type as a refusal that opens the page's addresses", async () => {
+		const el = document.body.appendChild(new ShuEntityColumn());
+		await el.open("did:example:pookie", "");
+		await el.updateComplete;
+		const refusal = el.shadowRoot?.querySelector("shu-refusal");
+		await (refusal as (Element & { updateComplete?: Promise<unknown> }) | null)?.updateComplete;
+		expect(refusal?.shadowRoot?.textContent).toContain("without its type");
+		expect(refusal?.shadowRoot?.querySelector("a[href]"), "a control that opens an address").not.toBeNull();
+	});
 });

@@ -25,7 +25,9 @@ import { CALL_INVOKE } from "@haibun/core/lib/domains/resources.js";
 import { passedStatementTpl } from "./shu-ref.js";
 import { normalizeStepKey } from "../derivations/steps.js";
 import { operationLabel, pressedParams } from "../derivations/record-steps.js";
+import { REMEDY } from "@haibun/core/lib/rpc-wire.js";
 import { refusalOf } from "../derivations/refusal.js";
+import { unaddressedRecord } from "../controllers/pane-controller.js";
 import type { TPageRefusal } from "../domains/refusal.js";
 import { disclosure, SHU_SOFT_SELECTION_CSS, shuBaseStyles } from "./styles.js";
 import { SentFileSchema, fileDataBlob } from "@haibun/core/lib/domains/media-object.js";
@@ -122,12 +124,20 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 		return null;
 	}
 
-	/** The steps the record offers. */
+	/** The refusal of an address that lacks the record's type or id, which a record's steps are offered by; undefined where it has both. */
+	#unaddressed(): TPageRefusal | undefined {
+		const { label, recordId } = this.#address();
+		return label && recordId ? undefined : unaddressedRecord(`a record's steps are offered by its type and its id, and this one lacks its ${label ? "id" : "type"}`);
+	}
+
+	#address(): { label: string; recordId: string } {
+		return { label: this.getAttribute("label") || this.state.label, recordId: this.getAttribute("record-id") || this.state.recordId };
+	}
+
+	/** The steps the record offers, none where its address is refused. */
 	#steps(): TRecordStep[] {
-		const label = this.getAttribute("label") || this.state.label;
-		const id = this.getAttribute("record-id") || this.state.recordId;
-		if (!label || !id) throw new Error(`the steps of a record are offered by its type and id, and this one lacks its ${label ? "id" : "type"}`);
-		return recordSteps(label, id, this.#links);
+		const { label, recordId } = this.#address();
+		return this.#unaddressed() === undefined ? recordSteps(label, recordId, this.#links) : [];
 	}
 
 	/** The record's steps as its column offers them: each by the link it follows where it follows one, else by its step. */
@@ -141,6 +151,8 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 	}
 
 	render(): TemplateResult {
+		const unaddressed = this.#unaddressed();
+		if (unaddressed !== undefined) return html`<shu-refusal .refusal=${unaddressed}></shu-refusal>`;
 		const steps = this.#steps();
 		if (steps.length === 0) return html``;
 		if (!this.state.compact) return html`${this.#renderCaller(steps)}${this.#renderOutcome()}`;
@@ -229,7 +241,11 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 	async #choose(step: TRecordStep): Promise<void> {
 		const key = stepKeyOf(step);
 		if (this.#running.has(key)) {
-			this.setState({ outcome: { method: step.method, summary: `${step.verb} refused`, refusal: { error: `${step.verb} is still running` } } });
+			// X-DECISION: a press while the step runs is refused with the step's own call as its remedy, since the step is what the person
+			// presses again once it ends, and the step's pane states what it takes.
+			this.setState({
+				outcome: { method: step.method, summary: `${step.verb} refused`, refusal: { error: `${step.verb} is still running`, remedy: { do: REMEDY.call, step: step.method } } },
+			});
 			return;
 		}
 

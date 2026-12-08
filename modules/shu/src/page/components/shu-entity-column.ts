@@ -83,6 +83,7 @@ import type { TWritten } from "../pipelines/call-step.js";
 import type { TPageRefusal } from "../domains/refusal.js";
 import { refusalTpl } from "./load-renders.js";
 import "./shu-refusal.js";
+import { unaddressedRecord } from "../controllers/pane-controller.js";
 import "./shu-spinner.js";
 import { conversations, recordSteps } from "../controllers/registry-controller.js";
 import { cellAgainOf } from "../derivations/cell-again.js";
@@ -428,6 +429,10 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		if (selector) this.revealPart(selector);
 		this.#refusal = undefined;
 		this.setState({ individualId: id, persistedAs: label });
+		if (label === "") {
+			this.#refusal = unaddressedRecord(`a record is opened by its type and its id, and this address names ${id} without its type`);
+			return;
+		}
 		const readLevel = appAccessLevel();
 		// The column states its subject as it opens, so a read that settles later doesn't replace a type the reader chose since.
 		this.dispatchEvent(new CustomEvent(SHU_EVENT.CONTEXT_CHANGE, { detail: { patterns: [anIndividual(label, id)], readLevel, label }, bubbles: true, composed: true }));
