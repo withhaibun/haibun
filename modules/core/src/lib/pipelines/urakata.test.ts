@@ -159,7 +159,7 @@ describe("UrakataRegistry", () => {
 		world.runtime.keys = { ...world.runtime.keys, [AUTHORITY_KEY]: authority };
 		const registry = new UrakataRegistry(world, reporting());
 		const ticker: IUrakataTicker = { id: "resting", targetCollection: TICKED, description: "test", intervalMs: 5, needs: [readAction(Access.private)], tick: () => undefined };
-		const restsOn = { capabilities: ["urn:cap:starter"], delegation: { label: "Capability", id: "urn:cap:starter" }, holder: HOLDER_KIND.agent };
+		const restsOn = { capabilities: ["urn:cap:starter"], controllers: [STARTER], delegation: { label: "Capability", id: "urn:cap:starter" }, holder: HOLDER_KIND.agent };
 		const u = await runAuthorizedWith([readAction(Access.private)], () =>
 			runInCall({ ...callOfTest(), principal: STARTER, restsOn: restsOn, step: undefined }, () => Promise.resolve(registry.register(ticker))),
 		);

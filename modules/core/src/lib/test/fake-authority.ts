@@ -63,9 +63,14 @@ const digestOf = (body: string): string => `SHA-256=${createHash("sha256").updat
 export const fakeGrant = (holder: string): string => `urn:fake-grant:${holder}`;
 /** The type of a grant's record, which a verdict names. The stand-in doesn't write the record. */
 const FAKE_GRANT_LABEL = "FakeGrant";
-/** Returns the chain of a verdict for a holder's grant or for a document: the one capability and its record. A grant isn't a delegation that
- *  states a person as its holder, so its chain is a software agent's. */
-const restingOn = (capability: string): TRestsOn => ({ capabilities: [capability], delegation: { label: FAKE_GRANT_LABEL, id: capability }, holder: HOLDER_KIND.agent });
+/** Returns the chain of a verdict for a holder's grant or for a document: the one capability, which `controller` controls, and its record.
+ *  A grant isn't a delegation that states a person as its holder, so its chain is a software agent's. */
+const restingOn = (capability: string, controller: string): TRestsOn => ({
+	capabilities: [capability],
+	controllers: [controller],
+	delegation: { label: FAKE_GRANT_LABEL, id: capability },
+	holder: HOLDER_KIND.agent,
+});
 
 /** Signing for actuality itself, with the key the invoker selects, as a call that names neither a delegator nor a key signs. */
 export const SIGNING_AS_ITSELF: TSigningFor = { delegator: undefined, signer: undefined };
@@ -77,7 +82,7 @@ export class FakeInvoker implements IAuthorityInvoker {
 	signer: TRequestSigner = (request, action, delegator) => this.sign(request, action, { delegator, signer: undefined });
 
 	sign = (request: TOutgoingRequest, action: string, { delegator }: TSigningFor): Promise<Record<string, string>> => {
-		if (delegator !== undefined) throw new RefusedCall(undelegatedRefusal(delegator, action, new URL(request.url).origin, this.holder));
+		if (delegator !== undefined) throw new RefusedCall(undelegatedRefusal(delegator, action, new URL(request.url).origin));
 		return Promise.resolve({
 			...request.headers,
 			[INVOCATION_HEADER]: `fake action="${action}"`,
@@ -101,7 +106,7 @@ class FakeVerifier implements IAuthorityVerifier {
 			return Promise.resolve({ ok: false, error: "the presented digest is not of this request's body" });
 		const granted = this.grants.get(holder);
 		if (granted === undefined || !capabilityAllows(granted, action)) return Promise.resolve({ ok: false, error: `${holder} doesn't hold a grant for ${action}` });
-		return Promise.resolve({ ok: true, principal: holder, allowedAction: granted, invoked: action, restsOn: restingOn(fakeGrant(holder)) });
+		return Promise.resolve({ ok: true, principal: holder, allowedAction: granted, invoked: action, restsOn: restingOn(fakeGrant(holder), holder) });
 	}
 
 	/** Accepts a document that its controller or the root presents and that delegates only actions the controller's grant
@@ -114,7 +119,7 @@ class FakeVerifier implements IAuthorityVerifier {
 		const granted = this.grants.get(controller);
 		const beyond = delegated.filter((action) => !capabilityAllows(granted, action));
 		if (beyond.length > 0) return { ok: false, error: `${controller} doesn't hold a grant for ${beyond.join(", ")}` };
-		return { ok: true, principal: controller, allowedAction: delegated, restsOn: restingOn(String(id)) };
+		return { ok: true, principal: controller, allowedAction: delegated, restsOn: restingOn(String(id), controller) };
 	}
 
 	delegationsTo(): Promise<TDelegations> {

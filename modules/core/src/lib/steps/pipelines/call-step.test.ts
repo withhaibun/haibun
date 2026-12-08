@@ -77,6 +77,7 @@ class ComponentStepper extends AStepper implements IHasCycles {
 				if (grant === undefined) return actionNotOK("the stepper declares a component");
 				const restsOn = {
 					capabilities: [DELEGATION],
+					controllers: ["did:example:component"],
 					expires: new Date(Date.now() + 60_000).toISOString(),
 					delegation: { label: "Capability", id: DELEGATION },
 					holder: HOLDER_KIND.agent,

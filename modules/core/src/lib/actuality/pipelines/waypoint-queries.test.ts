@@ -70,7 +70,7 @@ describe("a waypoint as a standing query", () => {
 		const store = storeOfDomains(INVALIDATION_DOMAINS, OPEN_TEST_LEVELS);
 		const query = waypointQuery(world, steppers, rule("The door is open"));
 		if ("refused" in query) throw new Error("the door's proof reads");
-		await runEngineWrite(() => store.merge(registeredQuery("The door is open", query.statement, Access.private, AT)));
+		await runEngineWrite(() => store.merge(registeredQuery("The door is open", query.statement, Access.private, "did:key:subscriber", AT)));
 		expect(await waypointQueries(store, ["The door is open"])).toEqual(new Map());
 	});
 

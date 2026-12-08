@@ -269,8 +269,8 @@ describe("the record of an outside caller", () => {
 		["invokes what it holds where its request doesn't state a narrower action", { held: READ, principal: undefined }, { capabilityAction: READ, held: READ }],
 		[
 			"rests on the capabilities its proof states, under the delegation its proof presents",
-			{ held: READ, principal: "did:a", restsOn: { capabilities: ["urn:c"], delegation: DELEGATION, holder: HOLDER_KIND.agent } },
-			{ restsOn: { capabilities: ["urn:c"], delegation: DELEGATION, holder: HOLDER_KIND.agent }, delegation: DELEGATION },
+			{ held: READ, principal: "did:a", restsOn: { capabilities: ["urn:c"], controllers: ["did:a"], delegation: DELEGATION, holder: HOLDER_KIND.agent } },
+			{ restsOn: { capabilities: ["urn:c"], controllers: ["did:a"], delegation: DELEGATION, holder: HOLDER_KIND.agent }, delegation: DELEGATION },
 		],
 	])("%s", (_, caller, expected) => {
 		expect(callerAt(caller)).toMatchObject({ ...expected, outside: true });
@@ -343,6 +343,7 @@ describe("how a call was made", () => {
 	/** A verified chain from the instance's root through `capabilities`, which states `holder` as its holder. */
 	const chainOf = (holder: THolderKind, ...capabilities: string[]): TRestsOn => ({
 		capabilities: [ROOT, ...capabilities],
+		controllers: [ROOT, ...capabilities].map((capability) => `${capability}#controller`),
 		delegation: { label: "Capability", id: capabilities.at(-1) ?? ROOT },
 		holder,
 	});

@@ -105,7 +105,12 @@ describe("a person's correction of a claim", () => {
 		const forwarded = verifiedCallerAt({
 			held: [EVERY_ACTION],
 			principal: CORRECTOR,
-			restsOn: { capabilities: ["urn:root", "urn:cap:a", "urn:cap:b"], delegation: { label: "Capability", id: "urn:cap:b" }, holder: HOLDER_KIND.agent },
+			restsOn: {
+				capabilities: ["urn:root", "urn:cap:a", "urn:cap:b"],
+				controllers: ["did:example:root", "did:example:a", CORRECTOR],
+				delegation: { label: "Capability", id: "urn:cap:b" },
+				holder: HOLDER_KIND.agent,
+			},
 		});
 		const byAgent = attributedCall(personCall(CORRECTOR, [EVERY_ACTION]), MODEL);
 		const calls: [string, (write: () => Promise<TRecordName>) => Promise<TRecordName>][] = [

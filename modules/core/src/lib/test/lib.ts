@@ -200,6 +200,13 @@ export const personCall = (principal: string, held: string[]): TCallContext =>
 	verifiedCallerAt({
 		held,
 		principal,
-		restsOn: { capabilities: [PERSON_ROOT, `${PERSON_ROOT}:${principal}`], delegation: { label: "Capability", id: `${PERSON_ROOT}:${principal}` }, holder: HOLDER_KIND.person },
+		restsOn: {
+			capabilities: [PERSON_ROOT, `${PERSON_ROOT}:${principal}`],
+			controllers: [PERSON_INSTANCE, principal],
+			delegation: { label: "Capability", id: `${PERSON_ROOT}:${principal}` },
+			holder: HOLDER_KIND.person,
+		},
 	});
 const PERSON_ROOT = "urn:zcap:root:test-instance";
+/** The controller of the root a person's call rests on. */
+const PERSON_INSTANCE = "did:web:test-instance";

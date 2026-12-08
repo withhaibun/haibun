@@ -100,7 +100,12 @@ const instanceSigned = (): TCallContext =>
 	verifiedCallerAt({
 		held: [EVERY_ACTION],
 		principal: INSTANCE_KEY,
-		restsOn: { capabilities: ["urn:zcap:root:host-2", "urn:cap:instance"], delegation: { label: "Capability", id: "urn:cap:instance" }, holder: HOLDER_KIND.agent },
+		restsOn: {
+			capabilities: ["urn:zcap:root:host-2", "urn:cap:instance"],
+			controllers: ["did:example:host-2", INSTANCE_KEY],
+			delegation: { label: "Capability", id: "urn:cap:instance" },
+			holder: HOLDER_KIND.agent,
+		},
 	});
 
 /** Each statement an agent's call runs an attestation through: the step it calls, that step's input, and the change request it attests. */

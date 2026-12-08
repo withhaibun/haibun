@@ -192,9 +192,11 @@ export const dueQuery = (query: TStandingQuery, now: Date): TNode => ({ [NODE_KE
 /** The levels the type declares a standing query at, by which a store writes one at its subscriber's read level. */
 export const STANDING_QUERY_LEVELS: TTypeLevels = { type: STANDING_QUERY_LABEL, levels: ACCESS_BROADEST_FIRST };
 
-/** The id of the standing query a subscriber who reads at `level` registers as `name`: a content address of both, so a subscriber who
- *  registers a name again replaces its statement, and a subscriber at another level who states the same name registers another. */
-export const standingQueryIdOf = (name: string, level: AccessLevel): string => contentAddress(STANDING_QUERY_LABEL, [level, name]);
+// X-DECISION: a watched query's id states its subscriber, the principal the caller proved or the instance's own, so one caller's `watch`
+// doesn't replace another's query of the same name; a waypoint's query stays at the id its outcome and level derive.
+/** The id of the standing query `subscriber`, who reads at `level`, registers as `name`: a content address of the three, so a subscriber
+ *  who registers a name again replaces its statement, and another subscriber, or one at another level, who states the same name registers another. */
+export const standingQueryIdOf = (name: string, level: AccessLevel, subscriber: string): string => contentAddress(STANDING_QUERY_LABEL, [level, subscriber, name]);
 
 // X-DECISION: the declared waypoint rule is the authority for a waypoint's standing query, and the record holds its evaluation state
 // alone. Its id is a content address of the level and the waypoint's test case, a record name that no name `watch` takes states, so a
@@ -238,10 +240,10 @@ const registered = (id: string, name: string, statement: TStatedStatement, level
 
 // X-DECISION: a subscriber who registers a name again at its level replaces the statement, so the verdict, the keys and the outcome of
 // the earlier statement's evaluations are removed with it.
-/** The standing query a subscriber who reads at `level` registers as `name` for `statement` at `now`: due at once, without a verdict, the
- *  keys or the outcome of an evaluation, which a null removes where the store holds an earlier registration of the name. */
-export const registeredQuery = (name: string, statement: TStatedStatement, level: AccessLevel, now: Date): TNode =>
-	registered(standingQueryIdOf(name, level), name, statement, level, now);
+/** The standing query `subscriber`, who reads at `level`, registers as `name` for `statement` at `now`: due at once, without a verdict, the
+ *  keys or the outcome of an evaluation, which a null removes where the store holds the subscriber's earlier registration of the name. */
+export const registeredQuery = (name: string, statement: TStatedStatement, level: AccessLevel, subscriber: string, now: Date): TNode =>
+	registered(standingQueryIdOf(name, level, subscriber), name, statement, level, now);
 
 /** The standing query of the waypoint `outcome` whose proof is `statement`, which a subscriber who reads at `level` registers by applying
  *  the waypoint at `now`, as `registeredQuery` states one under the id `waypointQueryIdOf` derives. */

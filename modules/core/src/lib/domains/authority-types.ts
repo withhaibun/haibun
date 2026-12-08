@@ -124,10 +124,13 @@ export function provesDelegation(held: readonly string[], withoutDelegation: rea
  * The capabilities on which a verified proof rests. `capabilities` lists the capabilities of its chain from the root
  * down. `expires` is the earliest expiry among them. `delegation` names the record of the delegation the proof presents,
  * the last of its chain, by the type the deployment records it as and its id. `holder` is the kind of agent that holds the chain,
- * as `chainHolder` reads it from its delegations. A call held open ends once one of these capabilities is revoked or expires.
+ * as `chainHolder` reads it from its delegations. `controllers` lists the controller of each capability of `capabilities`, in its
+ * order, so the key the root delegated to, which delegated the rest of the chain, is its second. A call held open ends once one of
+ * these capabilities is revoked or expires.
  */
 export const RestsOnSchema = z.object({
 	capabilities: z.array(z.string()),
+	controllers: z.array(z.string()),
 	expires: z.string().optional(),
 	delegation: z.object({ label: z.string(), id: z.string() }),
 	holder: HolderKindSchema,
@@ -189,10 +192,11 @@ export type TOutgoingRequest = { method: string; url: string; headers: Record<st
 export type TRequestSigner = (request: TOutgoingRequest, action: string, delegator?: string) => Promise<Record<string, string>>;
 
 /** The refusal of a request that acts for `delegator` at `target` where that host didn't record a delegation of `action` from
- *  `delegator` to this process's key `key`. A step on another host doesn't run under this process's own delegation for a caller,
- *  so the caller delegates the action to this process's key. */
-export const undelegatedRefusal = (delegator: string, action: string, target: string, key: string): TRpcRefusal => ({
-	error: `${target} doesn't hold a delegation of ${action} from ${delegator} to this instance's key ${key}, and a step on another host runs for a caller only under the caller's delegation. Delegate ${action} at ${target} from ${delegator} to ${key}`,
+ *  `delegator` to this process's key. A step on another host doesn't run under this process's own delegation for a caller, so the caller
+ *  requests the action, which its remedy states. */
+// X-DECISION: the refusal is returned to a caller outside this instance, so it names none of the keys this process holds; its remedy states the action.
+export const undelegatedRefusal = (delegator: string, action: string, target: string): TRpcRefusal => ({
+	error: `${target} doesn't hold a delegation of ${action} from ${delegator} to this instance, and a step on another host runs for a caller only under the caller's delegation. Request ${action}, and delegate it at ${target} from ${delegator} to this instance`,
 	remedy: { do: "request", action },
 	verdict: VERDICT.refuted,
 });

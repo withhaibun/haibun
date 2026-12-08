@@ -51,7 +51,12 @@ const callerOf = (allowedAction: string[], held: string[], restsOn?: TRestsOn): 
 	return caller;
 };
 /** The chain a caller's proof rests on, whose delegation is `id`. */
-const chainOf = (id: string): TRestsOn => ({ capabilities: ["urn:cap:root", id], delegation: { label: "Capability", id }, holder: HOLDER_KIND.agent });
+const chainOf = (id: string): TRestsOn => ({
+	capabilities: ["urn:cap:root", id],
+	controllers: ["did:example:root", `${id}#controller`],
+	delegation: { label: "Capability", id },
+	holder: HOLDER_KIND.agent,
+});
 
 /** Calls `relay guarded` as an outside caller that presented `presented`, holds `held` and rests on `restsOn`, through the
  *  dispatch a transport uses, under an authority whose records hold `REVOKED` revoked. Returns the result and a read of a field

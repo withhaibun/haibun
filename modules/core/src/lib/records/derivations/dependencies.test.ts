@@ -173,11 +173,14 @@ const standing = (id: string, accessLevel: TStandingQuery["accessLevel"], readKe
 	...(readKeys === undefined ? {} : { readKeys, verdict: "refuted" }),
 });
 
+/** The principal that registers a watched query. */
+const SUBSCRIBER = "did:key:subscriber";
+
 describe("a registered standing query", () => {
 	it("is due at once at its subscriber's level under the id of its name and level, and removes what an earlier registration's evaluations wrote", () => {
-		const node = registeredQuery("the pages are held", PAGES_READ, Access.opened, AT);
+		const node = registeredQuery("the pages are held", PAGES_READ, Access.opened, SUBSCRIBER, AT);
 		expect(node).toMatchObject({
-			id: standingQueryIdOf("the pages are held", Access.opened),
+			id: standingQueryIdOf("the pages are held", Access.opened, SUBSCRIBER),
 			name: "the pages are held",
 			statement: PAGES_READ,
 			accessLevel: Access.opened,
@@ -190,16 +193,17 @@ describe("a registered standing query", () => {
 			remedy: null,
 			endedAtTime: null,
 		});
-		expect(standingQueryIdOf("the pages are held", Access.public)).not.toBe(node.id);
+		expect(standingQueryIdOf("the pages are held", Access.public, SUBSCRIBER)).not.toBe(node.id);
+		expect(standingQueryIdOf("the pages are held", Access.opened, "did:key:another"), "another subscriber's query of the name").not.toBe(node.id);
 	});
 
 	it("is a waypoint's under the id its outcome and level derive, which a name `watch` registers doesn't take, and its statement is the one a declared rule states", () => {
 		const node = registeredWaypointQuery("the pages are held", PAGES_READ, Access.opened, AT);
 		expect(node).toMatchObject({ id: waypointQueryIdOf("the pages are held", Access.opened), name: "the pages are held", statement: PAGES_READ, verdict: null });
-		expect(node.id, "a watched query of the outcome is another query").not.toBe(standingQueryIdOf("the pages are held", Access.opened));
+		expect(node.id, "a watched query of the outcome is another query").not.toBe(standingQueryIdOf("the pages are held", Access.opened, SUBSCRIBER));
 		const held = { id: String(node.id), name: "the pages are held", accessLevel: Access.opened, statement: PAGES_READ };
 		expect(isWaypointQuery(held)).toBe(true);
-		expect(isWaypointQuery({ ...held, id: standingQueryIdOf("the pages are held", Access.opened) })).toBe(false);
+		expect(isWaypointQuery({ ...held, id: standingQueryIdOf("the pages are held", Access.opened, SUBSCRIBER) })).toBe(false);
 		expect(isWaypointQuery({ ...held, accessLevel: Access.public }), "a level other than the one the id derives from").toBe(false);
 		const otherLine = { ...PAGES_READ, line: `${PAGES_READ.line} again` };
 		expect(declaredWaypointStatement([otherLine, PAGES_READ], held)).toEqual(PAGES_READ);

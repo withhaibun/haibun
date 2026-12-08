@@ -176,12 +176,12 @@ describe("RemoteStepperProxy", () => {
 		expect(result.products).toMatchObject({ echoed: "hello" });
 	});
 
-	it("refuses a step on the host for a caller outside actuality without the caller's delegation to this instance's key, and names the remedy", async () => {
+	it("refuses a step on the host for a caller outside actuality without the caller's delegation to this instance's key, naming no held key", async () => {
 		const tool = await hostTool("echo");
 		const call = () => tool.handler(buildFeatureStepForTransport(tool, { message: "hello" }, [0, 1]), world);
 		const result = await runInCall(callerAt({ held: ["*"], principal: "did:example:caller" }), call);
 		expect(result.ok).toBe(false);
-		expect(result.ok ? undefined : result.errorMessage).toContain(`Delegate EchoStepper:echo at http://localhost:${port} from did:example:caller to proxy`);
+		expect(JSON.stringify(result), "the refusal names none of the keys the process holds").not.toContain("proxy");
 	});
 
 	it("doesn't return products for a step that doesn't declare them, whatever the host's response carries in their place", async () => {
