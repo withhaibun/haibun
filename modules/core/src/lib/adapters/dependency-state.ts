@@ -19,6 +19,7 @@ import nodeFS from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import * as z from "zod";
+import { CAPTURE } from "../domains/protocol.js";
 import { FEATURES_DIR, namesPackage, type TSpecl } from "../actuality/domains/actuality.js";
 import { gitEnv } from "./listed-files.js";
 import { constructorName, createSteppers, errorDetail } from "../domains/util.js";
@@ -43,16 +44,32 @@ const NODE_MODULES = "node_modules";
 const PACKAGE_JSON = "package.json";
 const UTF8 = "utf-8";
 
+/** The module directory each directory resolves to, read once per process, since a module's place doesn't move while a process reads its state. */
+const moduleRoots = new Map<string, string | undefined>();
+
 /** Returns the directory of the module that contains a path. That directory is the nearest directory at or above the
  *  path that contains a package.json. Returns undefined for a path that isn't inside a module. */
 export function moduleRootOf(location: string): string | undefined {
 	let dir = nodeFS.existsSync(location) && nodeFS.statSync(location).isDirectory() ? location : path.dirname(location);
+	const walked: string[] = [];
+	let root: string | undefined;
 	for (;;) {
-		if (nodeFS.existsSync(path.join(dir, PACKAGE_JSON))) return dir;
+		const known = moduleRoots.get(dir);
+		if (known !== undefined || moduleRoots.has(dir)) {
+			root = known;
+			break;
+		}
+		walked.push(dir);
+		if (nodeFS.existsSync(path.join(dir, PACKAGE_JSON))) {
+			root = dir;
+			break;
+		}
 		const up = path.dirname(dir);
-		if (up === dir) return undefined;
+		if (up === dir) break;
 		dir = up;
 	}
+	for (const visited of walked) moduleRoots.set(visited, root);
+	return root;
 }
 
 /** Returns the real path of a location. Where the location doesn't exist, returns the real path of its nearest existing
@@ -110,9 +127,21 @@ function compilerOptionsOf(tsconfig: string, moduleDir: string): z.output<typeof
 	}
 }
 
+type TModuleDirs = { rootDir: string; outDir?: string };
+/** The directories each module declares, read once per process, as a module's tsconfig files don't change while a process reads its state. */
+const moduleDirs = new Map<string, TModuleDirs>();
+
 /** Returns the real path of the `compilerOptions.rootDir` and optional `outDir` that a module declares, in the first of
  *  `MODULE_TSCONFIGS` that states either, and the module's own directory where each file leaves both unstated. */
-export function moduleDirsOf(moduleDir: string): { rootDir: string; outDir?: string } {
+export function moduleDirsOf(moduleDir: string): TModuleDirs {
+	const known = moduleDirs.get(moduleDir);
+	if (known !== undefined) return known;
+	const read = readModuleDirs(moduleDir);
+	moduleDirs.set(moduleDir, read);
+	return read;
+}
+
+function readModuleDirs(moduleDir: string): TModuleDirs {
 	const stated = MODULE_TSCONFIGS.map((name) => path.join(moduleDir, name))
 		.filter((file) => nodeFS.existsSync(file))
 		.map((file) => ({ tsconfig: file, options: compilerOptionsOf(file, moduleDir) }))
@@ -179,25 +208,33 @@ const importSpecifiersOf = (text: string): string[] =>
 		[...text.matchAll(pattern)].flatMap((match) => (match[1] === undefined ? [] : [match[1]])),
 	);
 
-/** Collects TypeScript files under a directory or single file path, skipping `node_modules` and hidden directories. */
+/** Collects TypeScript files under a directory or single file path, skipping `node_modules`, hidden directories, the `capture` directories
+ *  a run writes, and the output directory of the module that holds the path. Those are derived output, which the state excludes. */
 function tsFilesUnder(at: string): string[] {
 	if (!nodeFS.existsSync(at)) return [];
 	const stat = nodeFS.statSync(at);
 	if (stat.isFile()) return TS_EXTENSIONS.some((ext) => at.endsWith(ext)) ? [nodeFS.realpathSync(at)] : [];
+	const holder = moduleRootOf(at);
+	const derived = holder === undefined ? undefined : moduleDirsOf(holder).outDir;
 	const found: string[] = [];
-	for (const entry of nodeFS.readdirSync(at, { withFileTypes: true })) {
-		if (entry.name === NODE_MODULES || entry.name.startsWith(".")) continue;
-		const child = path.join(at, entry.name);
-		if (entry.isDirectory()) found.push(...tsFilesUnder(child));
-		else if (entry.isFile() && TS_EXTENSIONS.some((ext) => entry.name.endsWith(ext))) found.push(nodeFS.realpathSync(child));
-	}
+	const walk = (dir: string): void => {
+		for (const entry of nodeFS.readdirSync(dir, { withFileTypes: true })) {
+			if (entry.name === NODE_MODULES || entry.name === CAPTURE || entry.name.startsWith(".")) continue;
+			const child = path.join(dir, entry.name);
+			if (entry.isDirectory()) {
+				if (child !== derived) walk(child);
+			} else if (entry.isFile() && TS_EXTENSIONS.some((ext) => entry.name.endsWith(ext))) found.push(nodeFS.realpathSync(child));
+		}
+	};
+	walk(at);
 	return found;
 }
 
-/** The files a source names by its imports, each resolved to a source file of a linked module. An installed package is outside the state. */
-function importedFiles(file: string): string[] {
+/** The files a source names by its imports, each resolved to a source file of a linked module, where `resolved` holds each specifier
+ *  resolved from a directory in the walk so far. An installed package is outside the state. */
+function importedFiles(file: string, resolved: Map<string, string[]>): string[] {
 	const fromDir = path.dirname(file);
-	return importSpecifiersOf(nodeFS.readFileSync(file, UTF8)).flatMap((specifier) => {
+	const resolve = (specifier: string): string[] => {
 		if (specifier.startsWith(".")) return [existingSourceFile(path.resolve(fromDir, specifier))].filter((at) => at !== undefined);
 		if (!namesPackage(specifier)) return [];
 		try {
@@ -208,6 +245,12 @@ function importedFiles(file: string): string[] {
 			// An external or unexported package is outside the state, as an installed package is.
 			return [];
 		}
+	};
+	return importSpecifiersOf(nodeFS.readFileSync(file, UTF8)).flatMap((specifier) => {
+		const key = `${fromDir}\0${specifier}`;
+		const known = resolved.get(key) ?? resolve(specifier);
+		resolved.set(key, known);
+		return known;
 	});
 }
 
@@ -253,6 +296,7 @@ function bundleInputs(moduleDir: string): string[] {
  */
 export function sourceReach(steppers: readonly TStepperSource[], bases: readonly string[], cwd: string): TSourceReach {
 	const imports = new Map<string, string[]>();
+	const resolved = new Map<string, string[]>();
 	const closureOf = (starts: readonly string[]): Set<string> => {
 		const reached = new Set<string>();
 		const queue = [...starts];
@@ -260,7 +304,7 @@ export function sourceReach(steppers: readonly TStepperSource[], bases: readonly
 			if (reached.has(file)) continue;
 			reached.add(file);
 			if (!isSource(file)) continue;
-			const named = imports.get(file) ?? importedFiles(file);
+			const named = imports.get(file) ?? importedFiles(file, resolved);
 			imports.set(file, named);
 			queue.push(...named);
 		}
@@ -274,9 +318,8 @@ export function sourceReach(steppers: readonly TStepperSource[], bases: readonly
 		return { key, loads, files: closureOf(starts) };
 	});
 	const fromBases = closureOf(bases.flatMap((base) => tsFilesUnder(whereItIs(path.resolve(cwd, base)))));
-	const bundling = new Set(
-		[...closures.map(({ files }) => files), fromBases].flatMap((files) => [...files].flatMap((file) => [moduleRootOf(file)].filter((dir) => dir !== undefined))),
-	);
+	const reachedDirs = new Set([...closures.map(({ files }) => files), fromBases].flatMap((files) => [...files].map((file) => path.dirname(file))));
+	const bundling = new Set([...reachedDirs].flatMap((dir) => [moduleRootOf(dir)].filter((found) => found !== undefined)));
 	const pages = [...bundling].filter((dir) => nodeFS.existsSync(path.join(dir, BUNDLE_SCRIPT))).flatMap(bundleInputs);
 	return { steppers: new Map(closures.map(({ key, loads, files }) => [key, loads ? new Set([...files, ...pages]) : files])), bases: fromBases };
 }
@@ -343,6 +386,22 @@ export async function repositoryTop(dir: string): Promise<string | undefined> {
 }
 
 type TRepositoryFile = { file: string; digest: string };
+type TRepositoryRead = { top: string; rel: string; files: TRepositoryFile[] };
+
+/** The files of roots a caller has read, by each root and the directories excluded from it, so a caller that reads the state of many groups hashes
+ *  each root once. A caller holds one for as long as it accepts that a root's files are as the first read found them. */
+export type TRootHashes = Map<string, Promise<TRepositoryRead | undefined>>;
+
+/** Reads the files of a root as `readRepositoryFiles` does, or takes them from `hashed` where it holds them. */
+function repositoryFiles(root: string, excluded?: readonly string[], hashed?: TRootHashes): Promise<TRepositoryRead | undefined> {
+	if (hashed === undefined) return readRepositoryFiles(root, excluded);
+	const key = [root, ...(excluded ?? [])].join("\0");
+	const known = hashed.get(key);
+	if (known !== undefined) return known;
+	const read = readRepositoryFiles(root, excluded);
+	hashed.set(key, read);
+	return read;
+}
 
 /** Returns true for a path that `git hash-object --stdin-paths` can't read from a line. That command reads one path per
  *  line and unquotes a line that begins with a quotation mark. */
@@ -353,7 +412,7 @@ const unnameable = (file: string): boolean => file.includes("\n") || file.starts
  *  A symbolic link's digest is its target path. A listed directory is a nested repository or a submodule.
  *  The result skips it, because that directory's own repository holds its content. The result excludes the files an actuality
  *  writes about itself. Returns undefined where the root isn't in a repository. */
-async function repositoryFiles(root: string, excluded?: readonly string[]): Promise<{ top: string; rel: string; files: TRepositoryFile[] } | undefined> {
+async function readRepositoryFiles(root: string, excluded?: readonly string[]): Promise<TRepositoryRead | undefined> {
 	const dir = nodeFS.existsSync(root) && !nodeFS.statSync(root).isDirectory() ? path.dirname(root) : root;
 	const top = await repositoryTop(dir);
 	if (top === undefined) return undefined;
@@ -393,14 +452,14 @@ const digestOfFiles = (files: readonly TRepositoryFile[]): string => sha256(file
  * at another directory gives the same digests. Throws where git fails in a root for a reason other than a missing repository, and where
  * two roots, or a root and a stepper, have one key.
  *
- * Returns undefined where a root's state can't be read. Undefined is an unknown state and differs from an empty state.
+ * A caller that passes `hashed` reads each root once across its calls. Returns undefined where a root's state can't be read. Undefined is an unknown state and differs from an empty state.
  * A root's state can't be read where the root isn't in a repository or doesn't contain a file its repository tracks or
  * would track. An installed module that the repository ignores is such a root. A group that depends on such a root
  * runs every time, rather than never.
  */
-export async function dependencyState(roots: readonly string[], reach: TSourceReach, excluded?: readonly string[]): Promise<TDigest | undefined> {
+export async function dependencyState(roots: readonly string[], reach: TSourceReach, excluded?: readonly string[], hashed?: TRootHashes): Promise<TDigest | undefined> {
 	// Each root's files are read at once, and digested in the roots' order.
-	const read = await Promise.all(roots.map((root) => repositoryFiles(root, excluded)));
+	const read = await Promise.all(roots.map((root) => repositoryFiles(root, excluded, hashed)));
 	const closed = new Set([...reach.steppers.values()].flatMap((files) => [...files]));
 	const reached = new Set([...closed, ...reach.bases]);
 	const listed = new Map<string, TRepositoryFile>();
@@ -428,9 +487,9 @@ export async function dependencyState(roots: readonly string[], reach: TSourceRe
  *  from its base, as a feature's result states it, such as `/features/login.feature`. A feature's own source is then evidence about that
  *  feature alone, and the state of the bases leaves these files out. Returns undefined where a directory's files can't be read, and
  *  throws where two bases hold a feature at one path, since one digest would replace the other. */
-export async function featureSources(bases: readonly string[], cwd: string): Promise<{ dirs: string[]; digests: Record<string, string> } | undefined> {
+export async function featureSources(bases: readonly string[], cwd: string, hashed?: TRootHashes): Promise<{ dirs: string[]; digests: Record<string, string> } | undefined> {
 	const dirs = bases.map((base) => path.join(whereItIs(path.resolve(cwd, base)), FEATURES_DIR)).filter((dir) => nodeFS.existsSync(dir));
-	const read = await Promise.all(dirs.map(async (dir) => ({ dir, held: await repositoryFiles(dir) })));
+	const read = await Promise.all(dirs.map(async (dir) => ({ dir, held: await repositoryFiles(dir, undefined, hashed) })));
 	const digests: Record<string, string> = {};
 	for (const { dir, held } of read) {
 		if (held === undefined) return undefined;

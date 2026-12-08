@@ -1,12 +1,12 @@
 // Tests moduleRootOf, dependencyRoots and dependencyState. Most cases create a temporary git repository, so their
 // results don't depend on this workspace's files.
 import { testTempDir } from "../test/temp-dir.js";
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vitest } from "vitest";
 import { execFileSync } from "node:child_process";
 import nodeFS from "node:fs";
 import path from "node:path";
 import { gitEnv } from "./listed-files.js";
-import { ACTUALITIES_FILE, dependencyRoots, dependencyState, moduleRootOf, sourceReach } from "./dependency-state.js";
+import { ACTUALITIES_FILE, dependencyRoots, dependencyState, moduleDirsOf, moduleRootOf, sourceReach, type TRootHashes } from "./dependency-state.js";
 
 /** The state of `roots` with a reach that holds no stepper, so each root's digest holds every file. */
 const wholeState = (roots: readonly string[]) => dependencyState(roots, { steppers: new Map(), bases: new Set() });
@@ -30,6 +30,17 @@ describe("the state of a group's dependencies", () => {
 		expect(await wholeState([repo])).toEqual(before);
 		nodeFS.writeFileSync(path.join(repo, "features/a.feature"), "Feature: a, changed\n");
 		expect(await wholeState([repo])).not.toEqual(before);
+	});
+
+	it("reads each root once across the calls that share its hashed roots, and reads it again for a call that doesn't", async () => {
+		const repo = aRepository({ "features/a.feature": "Feature: a\n" });
+		const reach = { steppers: new Map(), bases: new Set<string>() };
+		const hashed: TRootHashes = new Map();
+		const before = await dependencyState([repo], reach, undefined, hashed);
+		nodeFS.writeFileSync(path.join(repo, "features/a.feature"), "Feature: a, changed\n");
+		expect(await dependencyState([repo], reach, undefined, hashed), "the files of the root are as the first read found them").toEqual(before);
+		expect(hashed.size).toBe(1);
+		expect(await dependencyState([repo], reach), "a call without shared roots reads the present files").not.toEqual(before);
 	});
 
 	it("is the same for the same repositories checked out at other directories, in either order of their roots", async () => {
@@ -314,5 +325,45 @@ describe("the dependency roots of a group", () => {
 	it("reads a module's directories from its build's tsconfig where tsconfig.json states only the options its builds share", async () => {
 		const repo = aBuiltModule({ "tsconfig.json": { compilerOptions: {} }, "tsconfig.build.json": DIRS });
 		expect(await changesOf(repo, "../app/build/x-stepper")).toEqual(NARROWED);
+	});
+});
+
+describe("the sources a config's bases reach", () => {
+	/** A module whose tsconfig declares its source and output directories, with a source, a run's capture and a build's declaration file. */
+	const aModule = (): string => {
+		const repo = aRepository({
+			"package.json": JSON.stringify({ name: "app" }),
+			"tsconfig.json": JSON.stringify({ compilerOptions: { rootDir: "src", outDir: "build" } }),
+			"src/a.ts": "export const a = 1;\n",
+			"src/capture/inner.ts": "",
+			"capture/run/output.ts": "",
+			"build/a.d.ts": "",
+		});
+		return repo;
+	};
+
+	it("holds the sources under a base and leaves out the capture directories and the module's output directory, which are derived", () => {
+		const repo = aModule();
+		const { bases } = sourceReach([], [repo], repo);
+		expect([...bases].map((file) => path.relative(repo, file))).toEqual([path.join("src", "a.ts")]);
+	});
+
+	it("reads each module's tsconfig once and resolves each directory's module once, however often either is requested", () => {
+		const repo = aModule();
+		const read = vitest.spyOn(nodeFS, "readFileSync");
+		const checked = vitest.spyOn(nodeFS, "existsSync");
+		try {
+			const first = moduleDirsOf(repo);
+			for (let i = 0; i < 5; i++) expect(moduleDirsOf(repo)).toBe(first);
+			expect(read.mock.calls.filter(([file]) => String(file).endsWith("tsconfig.json"))).toHaveLength(1);
+			const deep = path.join(repo, "src", "x", "y", "z.ts");
+			expect(moduleRootOf(deep)).toBe(repo);
+			const askedOnce = checked.mock.calls.length;
+			for (let i = 0; i < 5; i++) expect(moduleRootOf(deep)).toBe(repo);
+			expect(checked.mock.calls.length - askedOnce, "a repeated request checks only that the location exists").toBeLessThanOrEqual(5 * 2);
+		} finally {
+			read.mockRestore();
+			checked.mockRestore();
+		}
 	});
 });
