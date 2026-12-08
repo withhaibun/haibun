@@ -30,6 +30,7 @@ type TActualities = Pick<
 	| "handedOver"
 	| "evidenceAgainst"
 	| "lastResultsAgainst"
+	| "lastLinesAgainst"
 	| "recordActuality"
 	| "recordExternal"
 	| "externalLeftAgainst"

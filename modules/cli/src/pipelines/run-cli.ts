@@ -133,6 +133,7 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 	let protoOptions: TProtoOptions | undefined;
 	let verification: Awaited<ReturnType<TCliPorts["actualities"]["verificationOf"]>>;
 	let loop: TLoopWatch | undefined;
+	let records: IQuadLayer | undefined;
 
 	try {
 		if (direct !== undefined && specl.clears !== undefined) clear(specl.clears, ports.fs, parsed.dryRun);
@@ -154,7 +155,11 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		if (siteKey !== undefined) env[HAIBUN_SITE_KEY_ENV] = resolvedSiteKey(siteKey, protoOptions.moduleOptions);
 		holdEnvironment(env);
 
-		world = getCliWorld(protoOptions, bases, ports, undefined);
+		// X-DECISION: a direct run keeps its level records, with the digest each states, in the store its config names, so the graph's reader holds them without a supervisor. A supervised child leaves its records to its supervisor.
+		const { records: store } = specl;
+		if (store !== undefined && direct !== undefined && handoff === undefined && !parsed.dryRun) records = ports.suiteRecords(path.resolve(runDir, store.store), store.quads);
+		world = getCliWorld(protoOptions, bases, ports, records);
+		if (records !== undefined) world.runtime.kept = world.shared.defaultStore();
 		pr.world = world;
 		// A process states the permissions it holds, so its log shows what it may read, write and start (review C6).
 		world.eventLogger.info(`this process holds Node's permissions ${ports.permission.stated().join(" ")}`);
@@ -239,6 +244,8 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		if (verification) ports.actualities.forgetOutcome(verification);
 		console.error(`\n${CHECK_NO} ${message}`);
 		return 1;
+	} finally {
+		records?.close?.();
 	}
 }
 

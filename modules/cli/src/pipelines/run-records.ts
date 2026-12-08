@@ -10,7 +10,7 @@ import { EVENT_TYPE, LIFECYCLE_STAGE } from "@haibun/core/lib/domains/protocol.j
 import { sharedTestCaseLevel, writeEachEarlAssertions } from "@haibun/core/lib/records/pipelines/earl-assertions.js";
 import { writeBound } from "@haibun/core/lib/domains/capability-context.js";
 import { writtenAt } from "@haibun/core/lib/domains/actions.js";
-import { ACCESS_BROADEST_FIRST } from "@haibun/core/lib/domains/access-levels.js";
+import { ACCESS_BROADEST_FIRST, type AccessLevel } from "@haibun/core/lib/domains/access-levels.js";
 import { parseSeqPath, SEQ_PATH_FIELD, stepRecordOf } from "@haibun/core/lib/seq-path.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import type { TLevelMoved } from "@haibun/core/lib/actuality/pipelines/move-actuality.js";
@@ -23,9 +23,15 @@ export type TRunSubject = ReturnType<typeof configSubject>;
 /** Returns the test subject of a run of the config file `config`, by its absolute path. */
 export const runSubjectOf = (config: string): TRunSubject => configSubject(pathToFileURL(config).href);
 
+/** The level a record of `type` is written at by the call in progress: the broadest level EARL's declaration of the type allows it. */
+const levelOf = (type: string): AccessLevel => writtenAt(undefined, { type, levels: ACCESS_BROADEST_FIRST }, writeBound());
+
+/** The test subject as a write of it states it: with the level the call in progress writes a test subject at. */
+const leveledSubject = (subject: TRunSubject) => ({ ...subject, accessLevel: levelOf(EARL_LABEL.testSubject) });
+
 /** Writes the record of the config a run executes at `at` (an ISO time), as the test subject each of its assertions names. */
 export const writeRunSubject = async (store: IQuadStore, subject: TRunSubject, at: string): Promise<void> =>
-	void (await store.merge({ "@type": EARL_LABEL.testSubject, ...subject, generatedAtTime: at }));
+	void (await store.merge({ "@type": EARL_LABEL.testSubject, ...leveledSubject(subject), generatedAtTime: at }));
 
 /** A feature's level record, as an assertion names the feature: its id, the feature's path, and its heading, which is the feature's name. */
 const FeatureLevelSchema = z.object({ [SEQ_PATH_FIELD.id]: z.string(), [SEQ_PATH_FIELD.path]: z.string(), [SEQ_PATH_FIELD.stepText]: z.string() });
@@ -39,7 +45,11 @@ export async function writeFeatureAssertion(store: IQuadStore, subject: TRunSubj
 	const status = z.enum(FEATURE_ENDS).safeParse(move.status);
 	if (!level.success || !status.success) throw new Error(`the end of feature ${move.id} doesn't state the feature's path and name, and how it ended`);
 	const { [SEQ_PATH_FIELD.id]: record, [SEQ_PATH_FIELD.path]: path, [SEQ_PATH_FIELD.stepText]: name } = level.data;
-	await writeEachEarlAssertions(store, [featureAssertions(subject, { record, path, name, status: status.data, cause: move.cause })], at);
+	await writeEachEarlAssertions(
+		store,
+		[featureAssertions(leveledSubject(subject), { record, path, name, status: status.data, cause: move.cause }, levelOf(EARL_LABEL.testCase))],
+		at,
+	);
 }
 
 /** Writes the assertion of each waypoint a line of a run reached at `at` (an ISO time), made by the record of that line in the
@@ -53,10 +63,15 @@ export async function writeWaypointAssertions(store: IQuadStore, subject: TRunSu
 		return stepRecordOf({ key: naming.key, featureNum }, path);
 	};
 	// An assertion that doesn't state its level is written at its writer's, which `writtenAt` derives from the levels EARL's types declare.
-	const level = writtenAt(undefined, { type: EARL_LABEL.assertion, levels: ACCESS_BROADEST_FIRST }, writeBound());
+	const level = levelOf(EARL_LABEL.assertion);
 	const asserted = await Promise.all(
 		reached.map(async (one) =>
-			waypointAssertions(subject, one, recordOf(one.seqPath), await sharedTestCaseLevel(store, { label: EARL_LABEL.testCase, id: waypointTestCase(one.outcome).id }, level)),
+			waypointAssertions(
+				leveledSubject(subject),
+				one,
+				recordOf(one.seqPath),
+				await sharedTestCaseLevel(store, { label: EARL_LABEL.testCase, id: waypointTestCase(one.outcome).id }, level),
+			),
 		),
 	);
 	await writeEachEarlAssertions(store, asserted, at);

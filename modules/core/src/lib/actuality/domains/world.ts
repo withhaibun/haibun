@@ -13,6 +13,7 @@ import type { StepRegistry } from "../../steps/pipelines/step-registry.js";
 import type { TFeature } from "./actuality.js";
 import type { AStepper, TActorResolver } from "../../steps/domains/stepper.js";
 import type { TActualityMachine } from "../machines/actuality.js";
+import type { IQuadStore } from "../../steps/ports.js";
 import type { TLevelRecords } from "../pipelines/move-actuality.js";
 import type { TDigest } from "../../domains/digest.js";
 import type { TClock, TProver, TRecordStatesPorts } from "../ports.js";
@@ -49,6 +50,9 @@ export type TRuntime = {
 	actuality: TActualityMachine;
 	/** The records of actuality's levels by their events' id. A level's end extends its start's record. */
 	levels: TLevelRecords;
+	/** The store that keeps each level's record beyond the process, where its config names one. Each level's record is written to it
+	 *  beside the feature's store, which holds the record for the readers within the actuality. */
+	kept?: IQuadStore;
 	/** The digest of each source the features read, by the dependency root every feature reads or the stepper whose steps a feature runs,
 	 *  which the actuality's record states, where the caller read them. */
 	digest?: TDigest;

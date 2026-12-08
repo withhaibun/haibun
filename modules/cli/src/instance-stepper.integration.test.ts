@@ -44,7 +44,7 @@ import { EARL_LABEL, EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD } from "@haibun/core/lib/seq-path.js";
 import { ACTUALITY_LEVELS, RECORDED_STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js";
-import { digestFields } from "@haibun/core/lib/domains/digest.js";
+import { actualityDigest, digestFields } from "@haibun/core/lib/domains/digest.js";
 import type { ChildProcess } from "child_process";
 import { EventEmitter } from "node:events";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
@@ -96,7 +96,7 @@ const recordOutcome = (v: Parameters<typeof recordActuality>[0], status: string)
 			],
 		} as never,
 		new Map([
-			["actuality", levelRecord("actuality", "1-0", status, digestFields(v.digest) ?? {})],
+			["actuality", levelRecord("actuality", "1-0", status, digestFields(actualityDigest(v.digest)) ?? {})],
 			["feature", levelRecord("feature", "1-1.0.1.0", status, { path: FEATURE })],
 		]),
 		[],
@@ -129,6 +129,7 @@ class SupervisorWithHeldRun extends InstanceStepper {
 			subject: runSubjectOf("/held/config.json"),
 			levels: new Map(),
 			writing: Promise.resolve(),
+			verified: undefined,
 		};
 		this.runs.set(run, held);
 		this.take(held, said);
@@ -412,8 +413,9 @@ describe("a suite's run of a config to its end", () => {
 
 	/** Runs the group's config with `rest` to its end through a supervisor whose child writes `said` and exits with `code`, and returns
 	 *  the exit code, the supervisor, what it forked, and what it printed. */
-	const runToEnd = async (rest: string[], code: number, said: string, shell: NodeJS.ProcessEnv = {}) => {
+	const runToEnd = async (rest: string[], code: number, said: string, shell: NodeJS.ProcessEnv = {}, recorded?: string) => {
 		const { dir, config } = aGroup();
+		if (recorded !== undefined) recordOutcome((await launchReadOf(runCommandOf([config], dir, fileSystem), {}, supervisorPorts)).verification as never, recorded);
 		const [stdout, stderr] = [new PassThrough(), new PassThrough()];
 		const child = aChild({ stdout, stderr, exitCode: null, signalCode: null });
 		const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() => {
@@ -443,6 +445,33 @@ describe("a suite's run of a config to its end", () => {
 			records.map((r) => r[SEQ_PATH_FIELD.stepText]),
 			"the supervisor's store holds the child's actuality",
 		).toEqual(["/tests"]);
+	});
+
+	describe("joined with the child's line of the actualities file", () => {
+		const feature = (status: string) =>
+			event({ id: "feat-1", type: "feature", stage: "start", status: LEVEL_STATUS.running, featurePath: FEATURE, featureName: "a" }) +
+			event({ id: "feat-1", type: "feature", stage: "end", status: status, featurePath: FEATURE, featureName: "a" }) +
+			event({ id: ACTUALITY, type: ACTUALITY, stage: "end", status });
+		const events = (status: string) => `${ran}${feature(status)}`;
+
+		it("returns the child's exit where the records and the file state one outcome, and the records hold the digest the file holds", async () => {
+			const { ended, supervisor } = await runToEnd([], 0, events(LEVEL_STATUS.completed), {}, RECORDED_STATUS.completed);
+			expect(ended).toBe(0);
+			const records = await readUpTo(supervisor.getWorld().shared.getStore(), { accessLevel: AccessQuery.all, label: SEQ_PATH_LABEL }, MAX_PAGE_ROWS);
+			const actuality = records.find((record) => record[SEQ_PATH_FIELD.actualityLevel] === ACTUALITY);
+			expect(JSON.parse(String(actuality?.[SEQ_PATH_FIELD.digest]))).toHaveProperty("sources");
+		});
+
+		it("fails the config where the records state an outcome the file doesn't, naming each difference", async () => {
+			const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+			const { ended } = await runToEnd([], 0, events(LEVEL_STATUS.failed), {}, RECORDED_STATUS.completed);
+			expect(ended).toBe(1);
+			expect(error.mock.calls.flat().join("\n")).toMatch(/the feature \/features\/a.feature ended failed in the records and passed in the actualities file/);
+		});
+
+		it("leaves a run whose child recorded no actuality of these dependencies, so a stale line is none", async () => {
+			expect((await runToEnd([], 0, events(LEVEL_STATUS.failed))).ended).toBe(0);
+		});
 	});
 
 	it("prints a line for the config as it ends, with the time it took", async () => {

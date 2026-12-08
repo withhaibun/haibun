@@ -150,6 +150,51 @@ describe("a suite's records", () => {
 	});
 });
 
+describe("a direct run's records", () => {
+	afterEach(() => vi.restoreAllMocks());
+
+	/** A directory under git that holds a config of one feature that sets a variable, and the config's file, which states the store of its records. */
+	function aConfig(records: Record<string, unknown> | undefined): { config: string; store: string } {
+		const dir = testTempDir("haibun-direct-records-");
+		execFileSync("git", ["init", "-q"], { cwd: dir, env: gitEnv() });
+		nodeFS.mkdirSync(path.join(dir, "features"), { recursive: true });
+		nodeFS.mkdirSync(path.join(dir, "node_modules"), { recursive: true });
+		nodeFS.symlinkSync(path.join(import.meta.dirname, "..", "..", "..", "..", "node_modules", "@haibun"), path.join(dir, "node_modules", "@haibun"));
+		const config = path.join(dir, "config.json");
+		nodeFS.writeFileSync(config, JSON.stringify({ steppers: ["variables-stepper", "@haibun/logic/logic-stepper"], bases: ["."], ...(records === undefined ? {} : { records }) }));
+		nodeFS.writeFileSync(path.join(dir, FEATURE.slice(1)), 'set runs to "1"\n');
+		return { config, store: path.join(dir, RECORDS.store) };
+	}
+	/** Runs the config from its directory, where a direct run starts, and returns to the directory the test started in. */
+	const runDirect = async (config: string) => {
+		const started = process.cwd();
+		process.chdir(path.dirname(config));
+		try {
+			return await runCli([config], {}, { ...cliPorts(), permission: { ...cliPorts().permission, held: () => true } });
+		} finally {
+			process.chdir(started);
+		}
+	};
+
+	it("are in the store its config states once the config ends, its actuality and its feature with the edge to the level that contains it and the digest of its dependencies", async () => {
+		vi.spyOn(console, "info").mockImplementation(() => undefined);
+		const { config, store } = aConfig(RECORDS);
+		expect(await runDirect(config)).toBe(0);
+		const records = (await recordsIn(store, [SEQ_PATH_LABEL]))[SEQ_PATH_LABEL] ?? [];
+		const [actuality, feature] = ["actuality", "feature"].map((level) => records.find(({ actualityLevel }) => actualityLevel === level));
+		expect(actuality).toBeDefined();
+		expect(feature?.isPartOf, "the feature is part of the actuality").toEqual([{ "@id": `${SEQ_PATH_LABEL}:${String(actuality?.id)}` }]);
+		expect(JSON.parse(String(actuality?.digest)), "the actuality states the digest of the sources its features could read").toHaveProperty("sources");
+	});
+
+	it("leaves no store where its config states none", async () => {
+		vi.spyOn(console, "info").mockImplementation(() => undefined);
+		const { config, store } = aConfig(undefined);
+		expect(await runDirect(config)).toBe(0);
+		expect(nodeFS.existsSync(store)).toBe(false);
+	});
+});
+
 describe("a suite's records read by the unification", () => {
 	afterEach(() => vi.restoreAllMocks());
 

@@ -88,12 +88,14 @@ describe("the waypoints a run's lines reached", () => {
 
 describe("a supervised run's assertions", () => {
 	it("state how each feature ended against the feature in its config, made by the feature's level record", () => {
-		const assertions = featureAssertions(SUBJECT, { record: "17-1.0", path: "/features/a.feature", name: "/features/a", status: STATUS.untested });
+		const assertions = featureAssertions(SUBJECT, { record: "17-1.0", path: "/features/a.feature", name: "/features/a", status: STATUS.untested }, Access.public);
 		expect(assertions).toEqual({
 			assertor: ACTUALITY_ASSERTOR,
 			subject: SUBJECT,
 			step: "17-1.0",
-			results: [{ test: { id: "file:///suite/tests/config.json#/features/a.feature", name: "/features/a" }, result: { outcome: EARL_OUTCOME.untested } }],
+			results: [
+				{ test: { id: "file:///suite/tests/config.json#/features/a.feature", name: "/features/a", accessLevel: Access.public }, result: { outcome: EARL_OUTCOME.untested } },
+			],
 		});
 		expect(Object.values(OUTCOME_OF_FEATURE_END)).toEqual([EARL_OUTCOME.passed, EARL_OUTCOME.failed, EARL_OUTCOME.untested, EARL_OUTCOME.cantTell]);
 	});

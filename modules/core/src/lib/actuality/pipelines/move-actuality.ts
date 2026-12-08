@@ -20,6 +20,8 @@ export type TLevelRecords = Map<string, TStepRecord>;
 /** A move of the actuality machine, the state after it and when it happened, from which a level's record is written. */
 export type TLevelMoved = { move: TActualityMove; after: TActuality; timestamp: number };
 
+const levelNode = (record: TStepRecord) => ({ "@type": SEQ_PATH_LABEL, ...record });
+
 /** Writes the record of the level a move starts or ends, with the fields `stated` adds to it, at the level the call in progress
  *  writes a SeqPath record at, and returns it. A step's move doesn't write a record here, since dispatchStep writes a step's record. */
 export async function writeLevelRecord(store: IQuadStore, levels: TLevelRecords, { move, after, timestamp }: TLevelMoved, naming: TLevelNaming, stated?: TStepRecord) {
@@ -28,7 +30,7 @@ export async function writeLevelRecord(store: IQuadStore, levels: TLevelRecords,
 	if (record === undefined) return undefined;
 	const written = { ...record, ...stated };
 	levels.set(move.id, written);
-	await store.merge({ "@type": SEQ_PATH_LABEL, ...written });
+	await store.merge(levelNode(written));
 	return written;
 }
 
@@ -40,6 +42,7 @@ export async function moveActuality(world: TWorld, event: TLifecycleEvent, state
 	const after = held.dispatch(event);
 	if (after === before)
 		throw new Error(`actuality refused the ${event.type} ${event.stage} of ${event.id} while the actuality is ${before.status}; start a level before its end, and end it once`);
-	await writeLevelRecord(world.shared.defaultStore(), world.runtime.levels, { move: event, after, timestamp: event.timestamp }, world.tag, stated);
+	const written = await writeLevelRecord(world.shared.defaultStore(), world.runtime.levels, { move: event, after, timestamp: event.timestamp }, world.tag, stated);
+	if (written !== undefined) await world.runtime.kept?.merge(levelNode(written));
 	world.eventLogger.emit(event);
 }

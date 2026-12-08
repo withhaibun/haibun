@@ -27,7 +27,7 @@ import { workerPool } from "@haibun/core/lib/workers/adapters/piscina-pool.js";
 import { SEQ_PATH_FIELD, StepLineSchema, stepLine } from "@haibun/core/lib/seq-path.js";
 import type { TLevelRecords } from "@haibun/core/lib/actuality/pipelines/move-actuality.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { DigestSchema, DigestTextSchema, FEATURE_SOURCE, sha256, type TDigest } from "@haibun/core/lib/domains/digest.js";
+import { actualityDigest, DigestSchema, DigestTextSchema, FEATURE_SOURCE, sha256, type TDigest } from "@haibun/core/lib/domains/digest.js";
 import { CLI_SCHEMAS, SCHEMA_KEY, SCHEMA_PACKAGES, schemaHrefFor } from "@haibun/core/lib/adapters/schema-href.js";
 import { CauseSchema, UntestedSchema, type TCause, type TEvidence, type TExternal, type TFeatureTrace } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { shouldProcess } from "@haibun/core/lib/actuality/adapters/feature-files.js";
@@ -304,6 +304,19 @@ export function lastResultsAgainst(v: TVerification): { path: string; status: st
 	const last = lastEntry(v);
 	if (last === undefined) return [];
 	return Object.entries(last.features).map(([featurePath, { status, steps, tookMs }]) => ({ path: featurePath, status, steps, tookMs }));
+}
+
+/** The lines of an actuality's entry that a supervisor's records of the same actuality state too: the actuality's outcome and digest, and the
+ *  outcome of each feature by its path. */
+export type TRecordedLines = { actuality: { status: string; digest: TDigest | undefined }; features: Record<string, string> };
+
+/** Returns the last actuality of the group under these conditions on this machine as its lines state it, or undefined where the file doesn't
+ *  hold that actuality, its digests were cleared, or it read other dependencies than `v` states, so an actuality that didn't record itself
+ *  isn't read as the file's outcome. */
+export function lastLinesAgainst(v: TVerification): TRecordedLines | undefined {
+	const last = lastEntry(v);
+	if (last === undefined || !isDeepStrictEqual(last.read, actualityDigest(v.digest))) return undefined;
+	return { actuality: { status: last.actuality.status, digest: last.read }, features: Object.fromEntries(Object.entries(last.features).map(([at, { status }]) => [at, status])) };
 }
 
 /** Returns a level record's line as the file holds it, with `obscure` applied to any error text. Throws for a level that didn't end,
