@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import * as z from "zod";
-import { cardReadsOf, invokeOf } from "./hypermedia.js";
+import { cardReadsOf, cardSlotsOf, invokeOf } from "./hypermedia.js";
 import {
 	buildConcernCatalog,
 	composeDisplayLabel,
@@ -447,6 +447,11 @@ describe("a type's index declaration", () => {
 		expect(threadEdgesOf(concernOf(undefined, "Other")), "a reply edge to another type").toEqual([]);
 		expect(threadEdgesOf(concernOf({ threadEdges: ["inReplyTo"], defaultLayout: "thread" }))).toEqual(["inReplyTo"]);
 		expect(concernOf({ defaultLayout: "cards", bodyPreviewChars: 200 }).index, "the declaration the catalog carries").toEqual({ defaultLayout: "cards", bodyPreviewChars: 200 });
+	});
+
+	it("reads the card slots a type declares through one function, and none where it declares none", () => {
+		expect(cardSlotsOf(concernOf({ cardSlots: { actor: "inReplyTo", headline: "id" } }))).toEqual({ actor: "inReplyTo", headline: "id" });
+		expect(cardSlotsOf(concernOf())).toEqual({});
 	});
 
 	it("refuses a thread edge the type doesn't declare or that reaches another type, a thread default without a thread edge, and a card slot the type doesn't hold", () => {

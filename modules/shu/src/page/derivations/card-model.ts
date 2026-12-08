@@ -5,7 +5,7 @@
  */
 import { LinkRelations, type TIncomingTally } from "@haibun/core/lib/domains/resources.js";
 import * as z from "zod";
-import { CallLinkSchema, tallyEdgesOf, talliesOf, threadEdgesOf, type TCallLink, type THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
+import { CallLinkSchema, cardSlotsOf, tallyEdgesOf, talliesOf, threadEdgesOf, type TCallLink, type THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
 import { CARD_ACTOR_RELS, CARD_SCOPE_RELS } from "@haibun/core/lib/steps/domains/card-edges.js";
 import { webOriginOf } from "@haibun/core/lib/domains/web-address.js";
 import { CARD_KEY, CardProjectionSchema, type TCardProjection } from "@haibun/core/lib/steps/domains/card-projection.js";
@@ -150,16 +150,16 @@ function slotOf(
 /** Returns the card of `record`, a record of `concern`'s type. */
 export function cardModel(record: Readonly<Record<string, unknown>>, concern: THypermediaConcern): TCardModel {
 	const card = cardOf(record);
-	const slots = concern.index?.cardSlots;
+	const slots = cardSlotsOf(concern);
 	const id = textOf(record[concern.idField]);
 	if (id === undefined) throw new Error(`a ${concern.label} record of a card page doesn't state its ${concern.idField}`);
-	const actor = slotOf(concern, record, card, slots?.actor, CARD_ACTOR_RELS);
-	const scope = slotOf(concern, record, card, slots?.scope, CARD_SCOPE_RELS);
+	const actor = slotOf(concern, record, card, slots.actor, CARD_ACTOR_RELS);
+	const scope = slotOf(concern, record, card, slots.scope, CARD_SCOPE_RELS);
 	const at = textOf(record[concern.validTimeField]);
 	const updatedField = Object.entries(concern.properties).find(([, property]) => property.rel === LinkRelations.UPDATED.rel)?.[0];
 	const updated = updatedField === undefined ? undefined : textOf(record[updatedField]);
 	// A card's headline is the field its card states, else the field that titles its type (`titledByOf`).
-	const headlineField = slots?.headline === undefined ? concern.displayLabel : slots.headline;
+	const headlineField = slots.headline === undefined ? concern.displayLabel : slots.headline;
 	const headlineSlot = headlineField === undefined ? undefined : slotOf(concern, record, card, headlineField, []);
 	const bodyText = card.body?.text;
 	// A headline the body's text opens with, as a type that names a record by its body states it, isn't shown twice.

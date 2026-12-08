@@ -24,6 +24,11 @@ export function threadEdgesOf(concern: { label: string; index?: THypermediaConce
 	return Object.entries(concern.edges).flatMap(([field, edge]) => (isReplyEdge(edge.rel) && reachesItsType(concern.label, edge) ? [field] : []));
 }
 
+/** Returns the fields a type's index declares for the slots of a card's header: the actor, the scope and the headline, each present where declared.
+ *  Every reader of a card's slots, the check of the declaration and a page's card, reads them here. */
+// X-DECISION: the card slots are declared once, in the index view (`TIndexView.cardSlots`), and read through this function, as the thread edges are read through `threadEdgesOf`.
+export const cardSlotsOf = (concern: { index?: THypermediaConcern["index"] }): NonNullable<NonNullable<THypermediaConcern["index"]>["cardSlots"]> => concern.index?.cardSlots ?? {};
+
 /** The label of the tally of a type's replies, which the index counts where a type threads by a reply edge. */
 export const REPLIES_TALLY_LABEL = "Replies";
 
@@ -119,7 +124,7 @@ export function assertIndexView(concern: Pick<THypermediaConcern, "label" | "dom
 	}
 	if (index.defaultLayout === INDEX_LAYOUT.thread && threadEdgesOf(concern).length === 0)
 		throw new Error(`persisted domain "${label}" (${domainKey}) opens its index as a thread, and doesn't have an edge that reaches a ${label}: declare one in index.threadEdges`);
-	for (const field of Object.values(index.cardSlots === undefined ? {} : index.cardSlots))
+	for (const field of Object.values(cardSlotsOf(concern)))
 		if (concern.properties[field] === undefined && concern.edges[field] === undefined)
 			throw new Error(`persisted domain "${label}" (${domainKey}) shows "${field}" on its cards, which isn't one of its properties or edges`);
 }

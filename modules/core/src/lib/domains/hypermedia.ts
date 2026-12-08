@@ -73,7 +73,7 @@ import { endingOf, retentionOf, type ResourceRels, type TEnding, uniqueFieldsOf 
 
 export * from "./type-fields.js";
 export { assertDeclaredEdge, holdsEdge, isVocabularyEdge, JSON_LD_KEYWORD, pointsThrough, QuerySurfaceSchema, REACHED_BY, reachedBy, type TQuerySurface } from "./query-surface.js";
-export { cardReadsOf, REPLIES_TALLY_LABEL, reachesItsType, tallyEdgesOf, tallyEdgesReaching, talliesOf, THREAD_ORDER, threadEdgesOf } from "./concern-tallies.js";
+export { cardReadsOf, cardSlotsOf, REPLIES_TALLY_LABEL, reachesItsType, tallyEdgesOf, tallyEdgesReaching, talliesOf, THREAD_ORDER, threadEdgesOf } from "./concern-tallies.js";
 export * from "./call-links.js";
 export * from "./counted-pages.js";
 export { declaredFieldIri, fieldTermOf, HypermediaContextSchema, iriIn, nameIn, namespacesOfType, type THypermediaContext, type TLinkedData } from "./context-terms.js";
