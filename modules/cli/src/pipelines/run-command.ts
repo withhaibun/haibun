@@ -14,6 +14,7 @@ import { loadAndValidateRunPolicy } from "@haibun/core/run-policy/pipelines/poli
 import { processBaseEnvToOptionsAndErrors } from "../domains/base-options.js";
 import { OPTION_LIST } from "../domains/suite.js";
 import type { TCliPorts, TConfigFiles } from "../ports.js";
+import type { TRootHashes } from "@haibun/core/lib/adapters/dependency-state.js";
 import { planOf } from "./plan-features.js";
 import { configFileFrom, DOTENV, getConfigFromBase, locatedBases, namedConfig, readsDotenv } from "./specl.js";
 import { declaredDirectories, externalDirectoriesOf } from "../domains/external-directories.js";
@@ -36,6 +37,10 @@ export const OPTION_STATEMENT = "--statement";
 export const OPTION_ONCE = "--once";
 
 /** The ports a command line is read through: the file system that holds its configs, and the actualities file of its group. */
+/** The variable by which a launcher, or the supervisor that starts it, names the file of the verification it hands the process it starts. That process takes it out of its
+ *  shell's environment before it reads its options, so an instance it launches doesn't read it. */
+export const VERIFICATION_HANDOFF = "HAIBUN_VERIFICATION_HANDOFF";
+
 type TCommandPorts = Pick<TCliPorts, "fs" | "actualities" | "steppers">;
 
 /** A command line as the cli reads it, with the config it names and the directory where its features run. */
@@ -96,8 +101,9 @@ export function resolveRunPolicy(
 /** What a run reads before its features run, from its directory `runDir`: its bases and filter, its environment (the shell's, with the
  *  config's .env and env where the shell leaves a variable unstated), its options, its run policy, and the input of its verification,
  *  which a run of statements and a rehearsal leave undefined, as `runsRegardless` states, and the input a rehearsal given --once plans against. The launcher and the process it starts read it
- *  alike. Throws where an option or its run policy doesn't read. */
-export async function runStartOf(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: Pick<TCliPorts, "fs" | "steppers">) {
+ *  alike. `withInput` false leaves the input undefined, as for a process whose launcher handed over what the input reads, so it doesn't load
+ *  the steppers to find the directories they keep. Throws where an option or its run policy doesn't read. */
+export async function runStartOf(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: Pick<TCliPorts, "fs" | "steppers">, withInput = true) {
 	const { parsed, specl, configBases, direct, first, runDir } = r;
 	const bases = direct === undefined ? runBases(first, ports.fs, runDir) : locatedBases(specl.bases === undefined ? DIRECT_BASES : specl.bases, ports.fs, runDir);
 	const filter = direct === undefined || parsed.params[1] !== undefined ? parsed.params[1] : specl.filter?.join(",");
@@ -114,9 +120,9 @@ export async function runStartOf(r: TRunCommand, shell: NodeJS.ProcessEnv, ports
 	const stated = processBaseEnvToOptionsAndErrors(env, specl);
 	const policyConfig = resolveRunPolicy(parsed.policyConfig, stated, specl, ports.fs, runDir);
 	const featureFilter = filter ? filter.split(",") : undefined;
-	const declared = declaredDirectories(await ports.steppers([...specl.steppers, ...parsed.withSteppers]));
+	const declared = withInput ? declaredDirectories(await ports.steppers([...specl.steppers, ...parsed.withSteppers])) : [];
 	const input =
-		parsed.statements.length === 0
+		withInput && parsed.statements.length === 0
 			? {
 					configPath: configFileFrom(configBases, ports.fs),
 					specl,
@@ -149,8 +155,8 @@ export function onceOf(parsed: TParsed, start: TRunStart, verification: TVerifie
 }
 
 /** Returns the verification a run given --once plans against: its own, or else its rehearsal's, which a process reads and doesn't record. */
-export async function plannedAgainst(start: TRunStart, verification: TVerified, ports: Pick<TCommandPorts, "actualities">): Promise<TVerified> {
-	return verification ?? (start.rehearsalInput === undefined ? undefined : await ports.actualities.verificationOf(start.rehearsalInput));
+export async function plannedAgainst(start: TRunStart, verification: TVerified, ports: Pick<TCommandPorts, "actualities">, hashed?: TRootHashes): Promise<TVerified> {
+	return verification ?? (start.rehearsalInput === undefined ? undefined : await ports.actualities.verificationOf(start.rehearsalInput, hashed));
 }
 
 /** Returns the exit status of a run given --once whose features each hold as they were when they last ran, which it reports in place of
@@ -159,12 +165,20 @@ export function heldStatus({ evidence, planning }: ReturnType<typeof onceOf>, ba
 	return planning !== undefined && evidence !== undefined && planOf(evidence).length === 0 ? verified(bases, ports.actualities.lastResultsAgainst(planning)) : undefined;
 }
 
+/** What a launcher reads once and the processes it starts don't read again: the verification a process above it handed over, which a
+ *  launcher uses in place of reading the dependencies, and the files of the roots a caller has hashed, which a caller that reads many groups shares. */
+export type TLaunchShare = { handed?: TVerified; hashed?: TRootHashes };
+
 /** Returns what a run of `r` reads before its process starts, as its launcher reads it with the environment `shell`: its start, its
- *  verification, the verification it plans against, which is a rehearsal's where it rehearses, and, where --once finds each of its features current, the exit status of its report. Throws where an option or its run policy doesn't read. */
-export async function launchReadOf(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: TCommandPorts) {
+ *  verification, the verification it plans against, which is a rehearsal's where it rehearses, and, where --once finds each of its features current, the exit status of its report.
+ *  Where `share` holds a verification handed over, it is the verification in place of one read from the dependencies. Throws where an option or its run policy doesn't read. */
+export async function launchReadOf(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: TCommandPorts, { handed, hashed }: TLaunchShare = {}) {
 	const start = await runStartOf(r, shell, ports);
-	const verification = start.verificationInput === undefined ? undefined : await ports.actualities.verificationOf(start.verificationInput);
-	const planning = await plannedAgainst(start, verification, ports);
+	const rehearsing = r.parsed.dryRun;
+	const verification = rehearsing
+		? undefined
+		: (handed ?? (start.verificationInput === undefined ? undefined : await ports.actualities.verificationOf(start.verificationInput, hashed)));
+	const planning = await plannedAgainst(start, rehearsing ? handed : verification, ports, hashed);
 	return { start, verification, planning, held: heldStatus(onceOf(r.parsed, start, planning, ports), start.bases, ports) };
 }
 

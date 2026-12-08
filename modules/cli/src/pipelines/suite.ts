@@ -10,7 +10,7 @@ import * as z from "zod";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { CLI } from "../domains/help.js";
 import { SUITE_KEY, SuiteSchema, type TSuiteRecords } from "@haibun/core/lib/records/domains/suite.js";
-import { lanesCollide, OPTION_LIST, type TLane } from "../domains/suite.js";
+import { lanesCollide, OPTION_LIST, rehearses, type TLane } from "../domains/suite.js";
 import type { TCliPorts, TConfigFiles, TSuiteRun } from "../ports.js";
 import { configFileFrom, getConfigFromBase, locatedBases, namedConfig } from "./specl.js";
 import { offsetPorts } from "../domains/listening-ports.js";
@@ -39,6 +39,10 @@ export function suiteOf(file: string, fs: TConfigFiles): TSuiteRead | undefined 
 	const { store, quads } = parsed.data.records;
 	return { configs, records: { store: path.join(path.dirname(file), store), quads } };
 }
+
+/** Returns each config of a rehearsal as a lane of its own. A rehearsal opens no port and writes no file, so no config waits for another, and
+ *  loading the steppers to read their ports is left out. */
+const rehearsalLanes = (configs: readonly string[]): TLane[] => configs.map((config) => ({ configs: [config], ports: [], writes: [] }));
 
 /** Returns each directory's configs as a lane, in the order the suite lists them, with the ports they listen on: each port option that
  *  the steppers of a config, or of a config under its directory such as an instance its features launch, declare, as the environment or
@@ -133,12 +137,15 @@ export async function runSuite(
 	}
 	const named = args.indexOf(suite);
 	const rest = args.filter((_, at) => at !== named);
-	const waiting = await lanesOf(configs, env, ports);
+	// X-DECISION: a rehearsal's configs run at once, as many as the host has processors, since it opens no port, browser or file.
+	const rehearsal = rehearses(args);
+	const waiting = rehearsal ? rehearsalLanes(configs) : await lanesOf(configs, env, ports);
+	const concurrency = rehearsal ? ports.suite.rehearsalConcurrency : ports.suite.concurrency;
 	const running = new Map<TLane, Promise<void>>();
 	const failed: { config: string; code: number }[] = [];
 	while (running.size > 0 || waiting.length > 0) {
 		for (const lane of [...waiting]) {
-			if (running.size >= ports.suite.concurrency || [...running.keys()].some((other) => lanesCollide(lane, other))) continue;
+			if (running.size >= concurrency || [...running.keys()].some((other) => lanesCollide(lane, other))) continue;
 			waiting.splice(waiting.indexOf(lane), 1);
 			running.set(
 				lane,

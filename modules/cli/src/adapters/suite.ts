@@ -16,8 +16,10 @@ import { grantFlags, PERMISSION_FLAG } from "../domains/permission.js";
 import { compileCacheDir } from "../domains/compile-cache.js";
 import { declaredPorts } from "../domains/listening-ports.js";
 
-/** The processors a config's run occupies for most of its time: its process and its browser. */
+/** The processors a config's run occupies for most of its time: its process and its browser. A rehearsal opens no browser. */
 const PROCESSORS_PER_CONFIG = 2;
+const PROCESSORS_PER_REHEARSAL = 1;
+const concurrencyFor = (processorsPerConfig: number): number => Math.max(1, Math.floor(os.availableParallelism() / processorsPerConfig));
 
 /** Returns the exit status of `child`, the process of `args`, and rejects where it ends on a signal or doesn't start. */
 const exitOf = (child: ChildProcess, args: readonly string[]): Promise<number> =>
@@ -30,7 +32,8 @@ const exitOf = (child: ChildProcess, args: readonly string[]): Promise<number> =
 const INHERITED = "inherit";
 
 export const suiteLanes: TSuite = {
-	concurrency: Math.max(1, Math.floor(os.availableParallelism() / PROCESSORS_PER_CONFIG)),
+	concurrency: concurrencyFor(PROCESSORS_PER_CONFIG),
+	rehearsalConcurrency: concurrencyFor(PROCESSORS_PER_REHEARSAL),
 	portOptions: async (steppers) => declaredPorts(await getSteppers([...steppers])),
 };
 

@@ -35,7 +35,7 @@ function runs(ran: string[], { failing = [], concurrency = 1 }: { failing?: read
 		const config = String(args[0]);
 		return new Promise((resolve) => started.push({ config, release: () => resolve(failing.some((named) => config.endsWith(named)) ? 3 : 0) }));
 	};
-	const suite: TSuite = { concurrency, portOptions: () => Promise.resolve([{ option: PORT_OPTION, unset: DEFAULT_PORT }]) };
+	const suite: TSuite = { concurrency, rehearsalConcurrency: concurrency, portOptions: () => Promise.resolve([{ option: PORT_OPTION, unset: DEFAULT_PORT }]) };
 	/** Releases each run that has started and not ended, until the suite ends. */
 	const releasing = async <T>(running: Promise<T>): Promise<T> => {
 		let ended = false;
@@ -104,6 +104,26 @@ describe("a suite", () => {
 		await vitest.waitFor(() => expect(started.map(({ config }) => config)).toEqual([configs[3], configs[4]]));
 		started.splice(0).forEach(({ release }) => release());
 		expect(await running).toBe(0);
+	});
+
+	it("runs the configs of a rehearsal at once, up to its concurrency, though they share a port and a directory, and loads no stepper for their ports", async () => {
+		const root = configsWithPorts({ "c/config.json": 8300, "c/config-reopened.json": 8300, d: 8310 });
+		const configs = ["c/config.json", "c/config-reopened.json", "d"].map((config) => join(root, config));
+		const { suite, run, started } = runs([], { concurrency: 1 });
+		const loaded = vitest.fn(suite.portOptions);
+		const running = runSuite(
+			"e2e.json",
+			configs,
+			["e2e.json", "--dry-run", "--once"],
+			root,
+			{},
+			{ fs: fileSystem, suite: { ...suite, rehearsalConcurrency: 3, portOptions: loaded } },
+			run,
+		);
+		await vitest.waitFor(() => expect(started.map(({ config }) => config)).toEqual(configs));
+		started.splice(0).forEach(({ release }) => release());
+		expect(await running).toBe(0);
+		expect(loaded).not.toHaveBeenCalled();
 	});
 
 	it("runs lanes one after another where a port lies within the derived span of another, the default of an unset option included", async () => {

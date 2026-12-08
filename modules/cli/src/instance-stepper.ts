@@ -34,6 +34,7 @@ import { ACTION_BEGIN, actionRefused, REMEDY, type THandshake, type TRemedy } fr
 import { REFUSAL_CAUSE, type TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
 import { waitUntil } from "@haibun/core/lib/pipelines/polling.js";
 import type { ChildProcess } from "node:child_process";
+import os from "node:os";
 import path from "path";
 import * as z from "zod";
 import { PROCESS_GRANT, AStepper, type IHasCycles, type IHasOptions, type IStepperCycles, type TEndFeature } from "@haibun/core/lib/astepper.js";
@@ -62,7 +63,8 @@ import { CAUSE, type TCause } from "@haibun/core/lib/actuality/domains/feature-t
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { DEFAULT_HOST_ID } from "@haibun/core/lib/domains/host-id.js";
 import { type TRunOutcome, emptyOutcome, firstFailure, isEvent, readRunOutput } from "./pipelines/run-outcome.js";
-import { launchReadOf, OPTION_ONCE, runCommandOf, type TRunCommand } from "./pipelines/run-command.js";
+import { launchReadOf, OPTION_ONCE, runCommandOf, type TRunCommand, type TVerified, VERIFICATION_HANDOFF } from "./pipelines/run-command.js";
+import type { TRootHashes } from "@haibun/core/lib/adapters/dependency-state.js";
 import { configFileFrom } from "./pipelines/specl.js";
 import { actualityEnded, INITIAL_ACTUALITY, transition, type TActuality, type TActualityMove } from "@haibun/core/lib/actuality/machines/actuality.js";
 import { writeLevelRecord, type TLevelMoved, type TLevelRecords } from "@haibun/core/lib/actuality/pipelines/move-actuality.js";
@@ -153,7 +155,18 @@ type TRecording = { naming: TLevelNaming; stated: TStepRecord; subject: TRunSubj
 /** A run this process starts: its name, its child's command line and starting directory, its port and host id, whether it stays up
  *  after its features end, the environment its child receives, whether a recorded outcome against its present dependencies refuses
  *  it, and, where its output's prose is printed, the label that marks each line. */
-type TRunRequest = { run: string; args: string[]; cwd: string; port: number; standing: boolean; hostId: number; env: NodeJS.ProcessEnv; refusesRepeat: boolean; label?: string };
+type TRunRequest = {
+	run: string;
+	args: string[];
+	cwd: string;
+	port: number;
+	standing: boolean;
+	hostId: number;
+	env: NodeJS.ProcessEnv;
+	refusesRepeat: boolean;
+	label?: string;
+	hashed?: TRootHashes;
+};
 /** A run this process started, or why it didn't start with the exit status it takes: 0 where --once finds each feature current. */
 type TStarted = { held: TRun } | { ended: number; why: string; refusal?: { refused: TRefusalCause; remedy: TRemedy } };
 
@@ -291,6 +304,8 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	protected runs = new Map<string, TRun>();
 	/** The key this process gave its last run. */
 	private lastKey = 0;
+	/** The files of the roots the configs of a suite hash, which each config of the suite shares. */
+	private readonly suiteHashes: TRootHashes = new Map();
 
 	/** Returns the TRun this process holds under the name `run`. Throws with `doing` as the prefix when this process didn't start a run of that name. */
 	private startedRun(doing: string, run: string): TRun {
@@ -512,7 +527,18 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		try {
 			// U-DECISION: a suite's config reads the shell environment a person started the suite from, as it did when the suite spawned
 			// it, and not only the operating system's variables that runEnvironment passes a run a feature starts.
-			started = await this.startRun({ run: label, args: [...args], cwd, port: 0, standing: false, hostId: DEFAULT_HOST_ID, env: withEvents(shell), refusesRepeat: false, label });
+			started = await this.startRun({
+				run: label,
+				args: [...args],
+				cwd,
+				port: 0,
+				standing: false,
+				hostId: DEFAULT_HOST_ID,
+				env: withEvents(shell),
+				refusesRepeat: false,
+				label,
+				hashed: this.suiteHashes,
+			});
 		} catch (e) {
 			console.error(`${label} ${errorDetail(e)}`);
 			return 1;
@@ -544,7 +570,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	/** Forks the CLI with the command line `args` from `cwd`, and doesn't await the child. This process supervises the child, and readRun
 	 *  reads its output. It doesn't fork where --once finds each feature current, or, where `refusesRepeat` holds, where the features have
 	 *  a recorded outcome against their present dependencies, and returns why with the exit status the run takes. */
-	private async startRun({ run, args, cwd, port, standing, hostId, env: given, refusesRepeat, label }: TRunRequest): Promise<TStarted> {
+	private async startRun({ run, args, cwd, port, standing, hostId, env: given, refusesRepeat, label, hashed }: TRunRequest): Promise<TStarted> {
 		const named = this.heldName(run);
 		if (named !== undefined) return { ended: 1, why: named };
 		// A run given a port in use fails at boot, and its own output holds the EADDRINUSE error. This refusal describes
@@ -564,12 +590,14 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		// determines as that launcher would whether a run given --once starts, and a run that wouldn't start doesn't fork a process.
 		const command = runCommandOf(args, cwd, supervisorPorts.fs);
 		const config = configFileFrom(command.configBases, supervisorPorts.fs);
-		const refusal = await this.repeatRefusal(run, command, env, config, refusesRepeat, naming);
-		if (refusal !== undefined) return refusal;
+		const refusal = await this.repeatRefusal(run, command, env, config, refusesRepeat, naming, hashed);
+		if ("refusal" in refusal) return refusal.refusal;
 		if (port > 0) this.holdSignInAt(port, signInOf(supervisorPorts, command.configBases, cwd, env));
 		// A standing run can outlive its feature, but not this process.
 		admitOpening({ action: CAVEATED_ACTION.spawn, what: `a run of ${config} in ${cwd}`, executable: process.execPath, ...(port > 0 ? { port } : {}) });
-		const child = supervisorPorts.processes.forkCli(args, { cwd, env });
+		// The child's launcher takes the verification this process read, so it doesn't read the dependencies again.
+		const handoff = refusal.handed === undefined ? env : { ...env, [VERIFICATION_HANDOFF]: supervisorPorts.actualities.handOver(refusal.handed, os.tmpdir()) };
+		const child = supervisorPorts.processes.forkCli(args, { cwd, env: handoff });
 		// A run is performed by the principal its caller proved, else by the agent its call is attributed to, such as the test runner.
 		const performedBy = inCall()?.principal ?? stepAttributedTo();
 		const ask = inCall()?.ask;
@@ -604,9 +632,10 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		return { held };
 	}
 
-	/** Returns why a run of `command` with `env` doesn't start, with the exit status it takes, or undefined where it starts: --once finds
-	 *  each feature current, or, where `refusesRepeat` holds, the features have a recorded outcome against their present dependencies.
-	 *  Where an option or its run policy doesn't read, a supervised run starts, and its child reports why, as it does under its launcher. */
+	/** Returns why a run of `command` with `env` doesn't start, with the exit status it takes, or the verification it starts with: --once finds
+	 *  each feature current, or, where `refusesRepeat` holds, the features have a recorded outcome against their present dependencies. The run's
+	 *  launcher takes that verification in place of reading it again. Where an option or its run policy doesn't read,
+	 *  a supervised run starts, and its child reports why, as it does under its launcher. */
 	private async repeatRefusal(
 		run: string,
 		command: TRunCommand,
@@ -614,12 +643,13 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		config: string,
 		refusesRepeat: boolean,
 		naming: TLevelNaming,
-	): Promise<TStarted | undefined> {
+		hashed?: TRootHashes,
+	): Promise<{ refusal: TStarted } | { handed: TVerified }> {
 		let read: Awaited<ReturnType<typeof launchReadOf>>;
 		try {
-			read = await launchReadOf(command, env, supervisorPorts);
+			read = await launchReadOf(command, env, supervisorPorts, { hashed });
 		} catch {
-			return undefined;
+			return { handed: undefined };
 		}
 		const { start, verification, held } = read;
 		const what = `${start.featureFilter === undefined ? "every feature" : start.featureFilter.join(",")} in ${path.dirname(config)}`;
@@ -627,14 +657,16 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		const unchanged = { cause: REFUSAL_CAUSE.lifecycle, record: { persistedAs: TEST_RUN, id: run }, state: RUN_DEPENDENCIES.unchanged, requires: [RUN_DEPENDENCIES.changed] };
 		const refusal = { refused: unchanged, remedy: { do: REMEDY.call, step: NOTE_CHANGED_STEP } };
 		if (held !== undefined && verification !== undefined) await this.writeSkipped(config, naming, verification);
-		if (held !== undefined) return { ended: held, why: `${what} holds as it was when it last ran, so it didn't start`, refusal };
+		if (held !== undefined) return { refusal: { ended: held, why: `${what} holds as it was when it last ran, so it didn't start`, refusal } };
 		// The child records each outcome with the conditions it ran under, so a run whose features have one would repeat it.
 		const ran = refusesRepeat ? recordedOutcome(supervisorPorts, verification) : undefined;
-		if (ran === undefined) return undefined;
+		if (ran === undefined) return { handed: command.parsed.dryRun ? read.planning : verification };
 		return {
-			ended: 1,
-			why: `${what} ${ran} against its present dependencies. A new run would repeat that outcome. Change a dependency to run it again, or note that the group has changed.`,
-			refusal,
+			refusal: {
+				ended: 1,
+				why: `${what} ${ran} against its present dependencies. A new run would repeat that outcome. Change a dependency to run it again, or note that the group has changed.`,
+				refusal,
+			},
 		};
 	}
 

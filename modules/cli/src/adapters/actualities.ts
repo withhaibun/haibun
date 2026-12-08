@@ -21,7 +21,16 @@ import * as z from "zod";
 import type { TSpecl } from "@haibun/core/lib/actuality.js";
 import type { TRunPolicyConfig } from "@haibun/core/run-policy/domains/run-policy.js";
 import { EVENT_TYPE, NDJSON, PORT_OFFSET, RECORDED_STATUS, STAY, type TExecutorResult } from "@haibun/core/lib/domains/protocol.js";
-import { ACTUALITIES_FILE, dependencyRoots, dependencyState, featureSources, repositoryTop, sourceReach, stepperSources } from "@haibun/core/lib/adapters/dependency-state.js";
+import {
+	ACTUALITIES_FILE,
+	dependencyRoots,
+	dependencyState,
+	featureSources,
+	repositoryTop,
+	sourceReach,
+	stepperSources,
+	type TRootHashes,
+} from "@haibun/core/lib/adapters/dependency-state.js";
 import { SEQ_PATH_FIELD, StepLineSchema, stepLine } from "@haibun/core/lib/seq-path.js";
 import type { TLevelRecords } from "@haibun/core/lib/actuality/pipelines/move-actuality.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
@@ -162,14 +171,14 @@ export function handedOver(file: string): TVerification {
 
 /** Returns the present state of a group's dependencies with an actuality's place in the actualities file. Returns undefined where the
  *  state can't be read. A caller then runs the group without consulting the file and doesn't record it. Every path the
- *  file records is relative to the top of the configuration's repository, so the file is the same in every checkout. */
-export async function verificationOf(c: TActualityConditions): Promise<TVerification | undefined> {
+ *  file records is relative to the top of the configuration's repository, so the file is the same in every checkout. A caller that passes `hashed` hashes each root once across its calls. */
+export async function verificationOf(c: TActualityConditions, hashed?: TRootHashes): Promise<TVerification | undefined> {
 	const configDir = path.dirname(path.resolve(c.configPath));
 	const top = await repositoryTop(configDir);
 	const roots = dependencyRoots(c.specl, c.bases, configDir, c.cwd);
-	const sources = await featureSources(c.bases, c.cwd);
+	const sources = await featureSources(c.bases, c.cwd, hashed);
 	const reach = sourceReach(await stepperSources(c.specl, c.cwd), c.bases, c.cwd);
-	const digest = sources === undefined ? undefined : await dependencyState(roots, reach, sources.dirs);
+	const digest = sources === undefined ? undefined : await dependencyState(roots, reach, sources.dirs, hashed);
 	if (top === undefined || sources === undefined || digest === undefined) return undefined;
 	const fromTop = (at: string) => path.join(".", path.relative(top, path.resolve(c.cwd, at)));
 	const conditions = actualityConditions({ ...c, configPath: fromTop(c.configPath) });

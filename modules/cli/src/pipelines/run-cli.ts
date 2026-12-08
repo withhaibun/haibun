@@ -40,7 +40,7 @@ import { LOOP_BLOCK_WARN_MS, type TLoopWatch } from "@haibun/core/lib/domains/ev
 import type { TCliPorts, TConfigFiles } from "../ports.js";
 import type { IQuadLayer } from "@haibun/core/lib/steps/ports.js";
 import { CLI, columns, terms, type THelpEntry } from "../domains/help.js";
-import { OPTION_LIST } from "../domains/suite.js";
+import { OPTION_LIST, rehearses } from "../domains/suite.js";
 import { runSuite, suiteOf, type TSuiteRead } from "./suite.js";
 import {
 	commandOf,
@@ -59,14 +59,13 @@ import {
 	runCommandOf,
 	runsOnce,
 	runStartOf,
+	type TLaunchShare,
+	VERIFICATION_HANDOFF,
 	type TRunCommand,
 	type TVerificationInput,
 	type TVerified,
 } from "./run-command.js";
 
-/** The variable by which a launcher names the file of the verification it hands its permitted process. That process takes it out of its
- *  shell's environment before it reads its options, so an instance it launches doesn't read it. */
-export const VERIFICATION_HANDOFF = "HAIBUN_VERIFICATION_HANDOFF";
 /** What a run states where a dependency changed while its features ran, so its outcome isn't evidence about them. */
 const DEPENDENCIES_CHANGED = "dependencies changed while the group ran, so actualities.json doesn't record its outcome";
 
@@ -94,6 +93,7 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 	const command: TRunCommand = { ...line, specl };
 	// A run holds the permissions its config grants it under Node's permission model: this process, which holds every permission, starts
 	// the same command line under them, and returns its status (review C1).
+	// X-DECISION: a rehearsal starts its permitted process too, since collecting features imports .feature.ts files, which run under the permissions the config grants.
 	if (!ports.permission.held()) {
 		const grants = grantsOf({
 			configDir: runDir,
@@ -103,9 +103,11 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 			scratch: ports.permission.scratch(shell),
 			declared: createSteppers(await ports.steppers([...specl.steppers, ...parsed.withSteppers])).flatMap((stepper) => stepper.processGrants),
 		});
-		const informed = await informantsRun(command, shell, ports);
+		// A supervisor that started this process handed over the verification it read, so this launcher doesn't read the dependencies again.
+		const share = { handed: handoff === undefined ? undefined : ports.actualities.handedOver(handoff) };
+		const informed = await informantsRun(command, shell, ports, share);
 		if (informed !== undefined) return informed;
-		const launch = await launched(command, shell, ports);
+		const launch = await launched(command, shell, ports, share);
 		if ("status" in launch) return launch.status;
 		const status = await ports.permission.run(fromRunDir(args, parsed, direct, runDir), grants, runDir, launch.env);
 		if (launch.verification !== undefined) {
@@ -137,7 +139,7 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		if (direct !== undefined && specl.clears !== undefined) clear(specl.clears, ports.fs, parsed.dryRun);
 		const pr = new PhaseRunner();
 		// A direct run reads its bases and filter from its config, and a filter the command line states replaces the config's.
-		const start = await pr.tryPhase("processBaseEnvToOptionsAndErrors", () => runStartOf(command, shell, ports));
+		const start = await pr.tryPhase("processBaseEnvToOptionsAndErrors", () => runStartOf(command, shell, ports, handoff === undefined));
 		const { bases, featureFilter, env, stated, policyConfig, verificationInput } = start;
 		const offset = stated.options[PORT_OFFSET];
 		// A feature reads its ports from the held module options, so the offset moves them before they are held.
@@ -250,7 +252,8 @@ const supervisesSuites = (stepper: AStepper | undefined): stepper is InstanceSte
 async function supervisedSuite(named: string, suite: TSuiteRead, args: readonly string[], started: string, shell: NodeJS.ProcessEnv, ports: TCliPorts): Promise<number> {
 	const [supervisor] = createSteppers(await ports.steppers([SUPERVISOR_STEPPER]));
 	if (!supervisesSuites(supervisor)) throw new Error(`${SUPERVISOR_STEPPER} doesn't supervise a suite's runs; restore its build`);
-	const records = ports.suiteRecords(suite.records.store, suite.records.quads);
+	// X-DECISION: a rehearsal reads no record from the suite's store and writes none to it, so it holds records in memory and leaves the store closed.
+	const records = rehearses(args) ? undefined : ports.suiteRecords(suite.records.store, suite.records.quads);
 	try {
 		// U-DECISION: the supervisor's world takes the default options, since the shell's options are the options of the runs it starts.
 		const world = getCliWorld(processBaseEnvToOptionsAndErrors({}, getDefaultOptions()), [], ports, records);
@@ -259,7 +262,7 @@ async function supervisedSuite(named: string, suite: TSuiteRead, args: readonly 
 		addStepperConcerns(world, [supervisor]);
 		return await runSuite(named, suite.configs, args, started, shell, ports, (runArgs, cwd, label) => supervisor.runToEnd(runArgs, cwd, label, shell));
 	} finally {
-		records.close?.();
+		records?.close?.();
 	}
 }
 
@@ -277,11 +280,11 @@ function clear(clears: readonly string[], fs: TConfigFiles, rehearsal: boolean):
 /** Runs each config `r` is informed by, in full, where a run of `r` given --once reads a directory its steppers keep outside the repository
  *  that holds other than the state that config left, so `r` reads what that config leaves. Returns the exit status of the first of them
  *  that fails, and undefined where none fails or none runs. A run that holds as it was, or that isn't given --once, runs none. */
-async function informantsRun(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: TCliPorts): Promise<number | undefined> {
+async function informantsRun(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: TCliPorts, share: TLaunchShare): Promise<number | undefined> {
 	if (r.specl.informedBy === undefined || r.parsed.showHelp || r.parsed.showSteppers || r.parsed.envExample) return undefined;
 	let read: Awaited<ReturnType<typeof launchReadOf>>;
 	try {
-		read = await launchReadOf(r, shell, ports);
+		read = await launchReadOf(r, shell, ports, share);
 	} catch {
 		return undefined;
 	}
@@ -330,11 +333,11 @@ type TLaunch =
 	| { status: number }
 	| { env: NodeJS.ProcessEnv; verification?: undefined }
 	| { env: NodeJS.ProcessEnv; verification: NonNullable<TVerified>; verificationInput: TVerificationInput };
-async function launched(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: TCliPorts): Promise<TLaunch> {
+async function launched(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: TCliPorts, share: TLaunchShare): Promise<TLaunch> {
 	if (r.parsed.showHelp || r.parsed.showSteppers || r.parsed.envExample) return { env: shell };
 	let read: Awaited<ReturnType<typeof launchReadOf>>;
 	try {
-		read = await launchReadOf(r, shell, ports);
+		read = await launchReadOf(r, shell, ports, share);
 	} catch {
 		return { env: shell };
 	}

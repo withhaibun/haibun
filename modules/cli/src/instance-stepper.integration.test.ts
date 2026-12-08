@@ -17,7 +17,8 @@ import InstanceStepper, { type TRun } from "./instance-stepper.js";
 import { RUN_TAIL_CHARS, RunTail, featureFilterDomainDefinition, runEnvironment, runReadSchema, unreadInherited } from "./domains/run.js";
 import { inheritedBaseOptionNames } from "./domains/base-options.js";
 import { recordedOutcome } from "./pipelines/run-conditions.js";
-import { launchReadOf, runCommandOf, runStartOf } from "./pipelines/run-command.js";
+import { launchReadOf, runCommandOf, runStartOf, VERIFICATION_HANDOFF } from "./pipelines/run-command.js";
+import { handedOver } from "./adapters/actualities.js";
 import { supervisorPorts } from "./root.js";
 import { execFileSync } from "node:child_process";
 import { gitEnv } from "@haibun/core/lib/adapters/listed-files.js";
@@ -412,6 +413,31 @@ describe("a suite's run of a config to its end", () => {
 		const [args, { env }] = itemAt(forked.mock.calls, 0);
 		expect(args).toEqual([config, "a-filter", "--with-steppers", "x"]);
 		expect(env).toMatchObject({ HAIBUN_O_ASTEPPER_SHOWN: "yes", HAIBUN_NDJSON: "true" });
+	});
+
+	it("hands the child the verification it read, so the child's launcher doesn't read the dependencies again", async () => {
+		const { forked, dir, config } = await runToEnd([], 0, "");
+		const [, { env }] = itemAt(forked.mock.calls, 0);
+		const handoff = env?.[VERIFICATION_HANDOFF];
+		expect(handoff).toBeDefined();
+		const handed = handedOver(String(handoff));
+		const read = await launchReadOf(runCommandOf([config], dir, fileSystem), {}, supervisorPorts);
+		expect(handed.digest).toEqual(read.verification?.digest);
+		expect(handed.file).toBe(read.verification?.file);
+	});
+
+	it("hashes the roots of a suite's configs once, through one record of hashed roots that its runs share", async () => {
+		const read = vi.spyOn(supervisorPorts.actualities, "verificationOf");
+		const first = await runToEnd([], 0, "");
+		const [{ config }, supervisor] = [first, first.supervisor];
+		vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() =>
+			aChild({ stdout: new PassThrough().end(), stderr: new PassThrough().end(), exitCode: 0, signalCode: null }),
+		);
+		await supervisor.runToEnd([config], first.dir, LABEL, {});
+		const shared = read.mock.calls.map(([, hashed]) => hashed);
+		expect(shared.length).toBeGreaterThan(1);
+		expect(shared[0], "the roots a run hashes are held for the next").toBeInstanceOf(Map);
+		expect(new Set(shared).size).toBe(1);
 	});
 
 	it("doesn't fork a config given --once whose features each hold as they were when they passed, and returns 0, with a record of the skip", async () => {

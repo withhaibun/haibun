@@ -24,6 +24,7 @@ import { cliPorts } from "../root.js";
 import { fileSystem } from "../adapters/processes.js";
 import { OPTION_LIST } from "../domains/suite.js";
 import type { TGrants } from "../domains/permission.js";
+import type { TCliPorts } from "../ports.js";
 import type { TEvidence } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 
 // Mocks loadAndValidateRunPolicy so a test does not read test-policy.json.
@@ -418,7 +419,7 @@ describe("the dependencies a launcher reads for the process it starts", () => {
 
 	/** Launches a config named directly with `args`, from ports whose actualities read `evidence` and whose dependencies read `digests` in
 	 *  turn, and returns its status with the environments of the processes started, and the records removed. */
-	async function launch(args: string[], evidence: TEvidence, digests: string[]) {
+	async function launch(args: string[], evidence: TEvidence, digests: string[], given: NodeJS.ProcessEnv = {}) {
 		const dir = testTempDir("launched-");
 		writeFileSync(join(dir, "config.json"), JSON.stringify({ steppers: [] }));
 		const started: NodeJS.ProcessEnv[] = [];
@@ -432,6 +433,7 @@ describe("the dependencies a launcher reads for the process it starts", () => {
 				evidenceAgainst: () => evidence,
 				lastResultsAgainst: () => [],
 				handOver: () => "/scratch/handed.json",
+				handedOver: () => VERIFIED,
 				forgetOutcome: (v: unknown) => forgot.push(v),
 			},
 			permission: {
@@ -443,15 +445,25 @@ describe("the dependencies a launcher reads for the process it starts", () => {
 				},
 			},
 		};
-		const status = await lib.runCli([path.relative(process.cwd(), dir), ...args], {}, ports);
-		return { status, started, forgot };
+		const status = await lib.runCli([path.relative(process.cwd(), dir), ...args], given, ports);
+		return { status, started, forgot, unread: reads };
 	}
 
 	it("hands its process the verification it read, so that process reads its dependencies without git", async () => {
 		const { status, started, forgot } = await launch([], STALE, ["d1", "d1"]);
 		expect(status).toBe(0);
-		expect(started.map((env) => env[lib.VERIFICATION_HANDOFF])).toEqual(["/scratch/handed.json"]);
+		expect(started.map((env) => env[command.VERIFICATION_HANDOFF])).toEqual(["/scratch/handed.json"]);
 		expect(forgot, "a run whose dependencies held keeps its record").toEqual([]);
+	});
+
+	it("takes the verification a supervisor handed it in place of reading the dependencies, and hands it on", async () => {
+		const handed = { [command.VERIFICATION_HANDOFF]: "/scratch/supervised.json" };
+		const { status, started, unread } = await launch([], STALE, ["d1", "d1"], handed);
+		expect(status).toBe(0);
+		expect(unread, "the dependencies are read once, for the check after the process ends").toEqual(["d1"]);
+		expect(started.map((env) => env[command.VERIFICATION_HANDOFF])).toEqual(["/scratch/handed.json"]);
+		const rehearsed = await launch([OPTION_DRY_RUN, "--once"], STALE, ["d1", "d1"], handed);
+		expect(rehearsed.unread, "a rehearsal reads nothing").toEqual(["d1", "d1"]);
 	});
 
 	it("starts its process given --once only where a feature runs again", async () => {
@@ -469,8 +481,35 @@ describe("the dependencies a launcher reads for the process it starts", () => {
 	it("hands a rehearsal given --once the verification it plans against, and keeps every record after it ends", async () => {
 		const { status, started, forgot } = await launch([OPTION_DRY_RUN, "--once"], STALE, ["d1", "d2"]);
 		expect(status).toBe(0);
-		expect(started.map((env) => env[lib.VERIFICATION_HANDOFF])).toEqual(["/scratch/handed.json"]);
+		expect(started.map((env) => env[command.VERIFICATION_HANDOFF])).toEqual(["/scratch/handed.json"]);
 		expect(forgot, "a rehearsal records nothing, though a dependency changed").toEqual([]);
+	});
+
+	it("loads no steppers to find the directories they keep where its launcher handed it the verification", async () => {
+		const dir = testTempDir("handed-");
+		writeFileSync(join(dir, "config.json"), JSON.stringify({ steppers: [] }));
+		mkdirSync(join(dir, "features"));
+		writeFileSync(join(dir, "features/a.feature"), "a feature\n");
+		const loaded: unknown[] = [];
+		const ports = {
+			...heldPorts(),
+			steppers: (entries: Parameters<TCliPorts["steppers"]>[0]) => {
+				loaded.push(entries);
+				return Promise.resolve([]);
+			},
+			actualities: { ...cliPorts().actualities, handedOver: () => VERIFIED },
+		};
+		const previous = process.cwd();
+		process.chdir(dir);
+		try {
+			await expect(lib.runCli([".", OPTION_DRY_RUN], {}, ports)).resolves.toBe(0);
+			expect(loaded, "a rehearsal without a handoff reads the directories the steppers keep").toHaveLength(1);
+			loaded.length = 0;
+			await expect(lib.runCli([".", OPTION_DRY_RUN], { [command.VERIFICATION_HANDOFF]: "/scratch/handed.json" }, ports)).resolves.toBe(0);
+			expect(loaded).toEqual([]);
+		} finally {
+			process.chdir(previous);
+		}
 	});
 
 	it("takes the handoff out of the shell environment its process's own children inherit", async () => {
@@ -482,11 +521,11 @@ describe("the dependencies a launcher reads for the process it starts", () => {
 		const previous = process.cwd();
 		process.chdir(dir);
 		try {
-			await expect(lib.runCli([".", OPTION_DRY_RUN], { [lib.VERIFICATION_HANDOFF]: "/scratch/handed.json" }, ports)).resolves.toBe(0);
+			await expect(lib.runCli([".", OPTION_DRY_RUN], { [command.VERIFICATION_HANDOFF]: "/scratch/handed.json" }, ports)).resolves.toBe(0);
 		} finally {
 			process.chdir(previous);
 		}
-		expect(shellEnvironment()[lib.VERIFICATION_HANDOFF]).toBeUndefined();
+		expect(shellEnvironment()[command.VERIFICATION_HANDOFF]).toBeUndefined();
 	});
 });
 
