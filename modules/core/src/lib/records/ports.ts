@@ -1,7 +1,9 @@
 /**
  * The ports of the records area that a store implements: a queue a written record joins within the transaction that writes it, and the
- * store the staleness engine reads and writes, with the store keys a run of work read.
+ * store the staleness engine reads and writes, with the store keys a run of work read, and the files of a suite whose records an
+ * actuality reads.
  */
+import type { IQuadLayer } from "../steps/ports.js";
 import type { TNode } from "./domains/unit.js";
 import type { TUnitParts } from "./derivations/unit-parts.js";
 import type { TQueueStore } from "./pipelines/queue.js";
@@ -19,3 +21,7 @@ export type TWriteQueuePort = { needed(unit: TUnitParts): Promise<readonly TNode
  *  reads and writes, and `readingKeys`, which runs work and returns its value with the keys of the store's reads while it ran, held apart
  *  from the trace of the feature that runs beside it. */
 export type TStalenessStore = { readonly store: TQueueStore; readingKeys<T>(within: () => Promise<T>): Promise<{ readonly value: T; readonly readKeys: readonly string[] }> };
+
+/** The files of a suite whose records an actuality reads: the text of the suite's file, and its store opened read-only. Each is undefined
+ *  where the file isn't there. */
+export type TSuiteFiles = { text(file: string): string | undefined; store(file: string, quads: number): IQuadLayer | undefined };

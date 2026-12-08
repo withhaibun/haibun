@@ -15,6 +15,7 @@ import { declareDomain } from "./declared-at.js";
 import { SourceLinkSchema } from "./source-link.js";
 import { LEVEL_STATUS } from "../actuality/domains/level-status.js";
 import { CauseSchema } from "../actuality/domains/feature-trace.js";
+import { SuiteRunsSchema } from "../records/domains/suite.js";
 import { OpenDeclarationSchema } from "../transport/domains/rpc-wire.js";
 import { TaskStatesSchema } from "../records/domains/task-state.js";
 import { IndividualAddressSchema } from "./typed-links.js";
@@ -240,10 +241,11 @@ export function lintFindingLine(finding: TLintFinding): string {
 	return `${finding.kind} ${finding.domain}`;
 }
 
-/** The unification: the snapshot, the waypoints, the features of this actuality, and the lint findings of the step graph and of the
- *  chain of features and waypoints, the ways the chain is incomplete. */
+/** The unification: the snapshot, the waypoints, the features of this actuality, the lint findings of the step graph and of the
+ *  chain of features and waypoints, the ways the chain is incomplete, and the runs of the suite whose store the actuality reads, each
+ *  config's features and waypoints with the cause of each feature's run or skip. */
 export const UnificationSchema = z
-	.object({ ...snapshot, waypoints: z.array(UnifiedWaypointSchema), features: z.array(FeatureEntrySchema), findings: z.array(LintFindingSchema) })
+	.object({ ...snapshot, waypoints: z.array(UnifiedWaypointSchema), features: z.array(FeatureEntrySchema), findings: z.array(LintFindingSchema), suite: SuiteRunsSchema })
 	.strict();
 export type TUnification = z.infer<typeof UnificationSchema>;
 /** The unification as a reader reads it from the products of the step that shows them. */

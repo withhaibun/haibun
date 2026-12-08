@@ -30,22 +30,15 @@ export const writeRunSubject = async (store: IQuadStore, subject: TRunSubject, a
 const FeatureLevelSchema = z.object({ [SEQ_PATH_FIELD.id]: z.string(), [SEQ_PATH_FIELD.path]: z.string(), [SEQ_PATH_FIELD.stepText]: z.string() });
 
 /** Writes the assertion of how a feature ended at `at` (an ISO time) where `moved` ends a feature, made by `written`, the feature's
- *  level record, which names the feature, and stating the instant `comparedAgainst` of the actuality a decision to skip it compared against.
+ *  level record, which names the feature, and stating why it ran or was skipped as the move that ended it states.
  *  Throws where the record doesn't state its path and name, or the end doesn't state how the feature ended. */
-export async function writeFeatureAssertion(
-	store: IQuadStore,
-	subject: TRunSubject,
-	{ move }: TLevelMoved,
-	written: TStepRecord | undefined,
-	at: string,
-	comparedAgainst?: number,
-): Promise<void> {
+export async function writeFeatureAssertion(store: IQuadStore, subject: TRunSubject, { move }: TLevelMoved, written: TStepRecord | undefined, at: string): Promise<void> {
 	if (move.type !== EVENT_TYPE.feature || move.stage !== LIFECYCLE_STAGE.end || written === undefined) return;
 	const level = FeatureLevelSchema.safeParse(written);
 	const status = z.enum(FEATURE_ENDS).safeParse(move.status);
 	if (!level.success || !status.success) throw new Error(`the end of feature ${move.id} doesn't state the feature's path and name, and how it ended`);
 	const { [SEQ_PATH_FIELD.id]: record, [SEQ_PATH_FIELD.path]: path, [SEQ_PATH_FIELD.stepText]: name } = level.data;
-	await writeEachEarlAssertions(store, [featureAssertions(subject, { record, path, name, status: status.data, comparedAgainst })], at);
+	await writeEachEarlAssertions(store, [featureAssertions(subject, { record, path, name, status: status.data, cause: move.cause })], at);
 }
 
 /** Writes the assertion of each waypoint a line of a run reached at `at` (an ISO time), made by the record of that line in the

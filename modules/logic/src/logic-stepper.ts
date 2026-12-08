@@ -12,7 +12,7 @@ import {
 	DOMAIN_JSON_OBJECT,
 	namesMember,
 } from "@haibun/core/lib/domains/domains.js";
-import { actionNotOK, actionOK, actionOKWithProducts, constructorName, errorDetail, getStepperOption } from "@haibun/core/lib/domains/util.js";
+import { actionNotOK, actionOK, actionOKWithProducts, constructorName, errorDetail, getStepperOption, getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { VOCABULARY_ENTRIES, vocabularyEntry } from "@haibun/core/lib/domains/vocabulary-registry.js";
 import { itemAt, valueAt } from "@haibun/core/lib/domains/item-at.js";
@@ -31,13 +31,14 @@ import {
 import { impureProofLines, impureProofsRefusal } from "./pipelines/proof-reads.js";
 import { declaredLineLink } from "@haibun/core/lib/actuality/pipelines/waypoint-cycles.js";
 import { RefusedCall } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { openedSuiteStore } from "@haibun/core/lib/records/pipelines/suite-store.js";
 import { stepMembers } from "./pipelines/reads.js";
 import { unificationAt, ensured, planAdvanced, planBegun, resolved, type TGoalScope } from "./pipelines/goals.js";
 import { stepperContext } from "@haibun/core/lib/actuality/pipelines/step-dispatch.js";
 import { proverOf } from "./pipelines/prove.js";
 import { derivationOfRecord, derivationUnder, refuseDeclarations } from "./pipelines/registry-reads.js";
 import { callAndLine, lineAst, lineOfAst } from "@haibun/core/lib/steps/pipelines/statement-asts.js";
-import { declareVocabularies, logicEngine, reasoner, taskStatesPorts } from "./root.js";
+import { declareVocabularies, logicEngine, reasoner, suiteFiles, suiteRunsPorts, taskStatesPorts } from "./root.js";
 import { checkedExpression, countedMembers, entailedMembers, expressionCompletions, expressionReading, queryBasis } from "./pipelines/members.js";
 import { claimEntailment, instanceChecked, retrievalChecked, subsumptionChecked, type TClaimScope } from "./pipelines/claims.js";
 import { featureClaim } from "./pipelines/feature-claims.js";
@@ -87,6 +88,10 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 				return unheld.length === 0 ? { result: named } : { parseError: `VOCABULARIES: the registry doesn't hold ${unheld.join(", ")}` };
 			},
 		},
+		SUITE: {
+			desc: "The suite file whose records store this actuality opens read-only, so its unification states the suite's runs, skips and causes. Unset, the unification reads the actuality's own store alone",
+			parse: (input: string) => ({ result: input }),
+		},
 	};
 
 	async setWorld(world: TWorld, steppers: AStepper[]) {
@@ -96,6 +101,9 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 		world.runtime.prover = proverOf(await logicEngine(), reasoner(), steppers);
 	}
 
+	/** Closes the suite's store the actuality opened, where the option names a suite. */
+	private closeSuite: (() => void) | undefined;
+
 	cycles: IStepperCycles = {
 		// The vocabularies a deployment declares are read as actuality starts, where its options are held.
 		// A waypoint's proof is read to find whether the waypoint holds, before and apart from its wayfare, so a run whose waypoints
@@ -104,8 +112,15 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			const declared = getStepperOption(this, "VOCABULARIES", this.getWorld().moduleOptions);
 			if (declared !== undefined) declareVocabularies(declared.split(",").map((prefix) => vocabularyEntry(prefix.trim()).prefix));
 			const world = this.getWorld();
+			const suite = getStepperOption(this, "SUITE", world.moduleOptions);
+			if (suite !== undefined) this.closeSuite = openedSuiteStore(world, suite, getStepperOptionName(this, "SUITE"), suiteFiles);
 			const impure = impureProofLines(this.steppers.filter(providesWaypoints));
 			if (impure.length > 0) throw new RefusedCall(impureProofsRefusal(impure, declaredLineLink(world)));
+		},
+		// An actuality that stays serves its reads of the suite after its features end.
+		endActuality: ({ stays }) => {
+			if (!stays) this.closeSuite?.();
+			return Promise.resolve();
 		},
 		getConcerns: () => ({
 			domains: [
@@ -263,14 +278,14 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			gwta: "show unification",
 			description: "Returns the steps the caller may call next and the resolution of each goal a step returns, over the facts that hold now, or, under `as of`, at a step.",
 			contract: { products: DOMAIN_UNIFICATION, changes: [] },
-			action: (_args, featureStep) => unificationAt(this.goalScope(), featureStep, inCall()?.asOf, taskStatesPorts(this.getWorld())),
+			action: (_args, featureStep) => unificationAt(this.goalScope(), featureStep, inCall()?.asOf, taskStatesPorts(this.getWorld()), suiteRunsPorts(this.getWorld())),
 		},
 		unification: {
 			gwta: "unification",
 			readsAt: Access.public,
 			description: "Reads the unification, as a page does after a step, now, or, under `as of`, at a step; a read from outside isn't recorded as actuality's step.",
 			contract: { read: true, products: DOMAIN_UNIFICATION },
-			action: (_args, featureStep) => unificationAt(this.goalScope(), featureStep, inCall()?.asOf, taskStatesPorts(this.getWorld())),
+			action: (_args, featureStep) => unificationAt(this.goalScope(), featureStep, inCall()?.asOf, taskStatesPorts(this.getWorld()), suiteRunsPorts(this.getWorld())),
 		},
 		showDerivation: {
 			gwta: `show derivation of {statement: ${DOMAIN_STATEMENT}}`,

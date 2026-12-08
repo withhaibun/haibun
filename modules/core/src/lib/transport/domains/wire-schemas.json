@@ -1434,6 +1434,208 @@
 							"featureName": {
 								"type": "string",
 								"description": "Feature display name"
+							},
+							"cause": {
+								"description": "Why the feature ran or was skipped, which its end states where its process planned it",
+								"oneOf": [
+									{
+										"type": "object",
+										"properties": {
+											"kind": {
+												"type": "string",
+												"const": "untraced"
+											},
+											"age": {
+												"type": "number"
+											}
+										},
+										"required": [
+											"kind",
+											"age"
+										],
+										"additionalProperties": false
+									},
+									{
+										"type": "object",
+										"properties": {
+											"kind": {
+												"type": "string",
+												"const": "failed"
+											},
+											"age": {
+												"type": "number"
+											}
+										},
+										"required": [
+											"kind",
+											"age"
+										],
+										"additionalProperties": false
+									},
+									{
+										"type": "object",
+										"properties": {
+											"kind": {
+												"type": "string",
+												"const": "source"
+											},
+											"of": {
+												"type": "string"
+											},
+											"was": {
+												"type": [
+													"string",
+													"null"
+												]
+											},
+											"now": {
+												"type": [
+													"string",
+													"null"
+												]
+											},
+											"age": {
+												"type": "number"
+											}
+										},
+										"required": [
+											"kind",
+											"of",
+											"was",
+											"now",
+											"age"
+										],
+										"additionalProperties": false
+									},
+									{
+										"type": "object",
+										"properties": {
+											"kind": {
+												"type": "string",
+												"const": "input"
+											},
+											"of": {
+												"type": "string"
+											},
+											"was": {
+												"type": [
+													"string",
+													"null"
+												]
+											},
+											"now": {
+												"type": [
+													"string",
+													"null"
+												]
+											},
+											"age": {
+												"type": "number"
+											}
+										},
+										"required": [
+											"kind",
+											"of",
+											"was",
+											"now",
+											"age"
+										],
+										"additionalProperties": false
+									},
+									{
+										"type": "object",
+										"properties": {
+											"kind": {
+												"type": "string",
+												"const": "read"
+											},
+											"of": {
+												"type": "string"
+											},
+											"age": {
+												"type": "number"
+											}
+										},
+										"required": [
+											"kind",
+											"of",
+											"age"
+										],
+										"additionalProperties": false
+									},
+									{
+										"type": "object",
+										"properties": {
+											"kind": {
+												"type": "string",
+												"const": "informed"
+											},
+											"of": {
+												"type": "string"
+											},
+											"age": {
+												"type": "number"
+											}
+										},
+										"required": [
+											"kind",
+											"of",
+											"age"
+										],
+										"additionalProperties": false
+									},
+									{
+										"type": "object",
+										"properties": {
+											"kind": {
+												"type": "string",
+												"const": "provides"
+											},
+											"of": {
+												"type": "string"
+											},
+											"age": {
+												"type": "number"
+											}
+										},
+										"required": [
+											"kind",
+											"of",
+											"age"
+										],
+										"additionalProperties": false
+									},
+									{
+										"type": "object",
+										"properties": {
+											"kind": {
+												"type": "string",
+												"const": "unchanged"
+											},
+											"age": {
+												"type": "number"
+											}
+										},
+										"required": [
+											"kind",
+											"age"
+										],
+										"additionalProperties": false
+									},
+									{
+										"type": "object",
+										"properties": {
+											"kind": {
+												"type": "string",
+												"const": "requested"
+											}
+										},
+										"required": [
+											"kind"
+										],
+										"additionalProperties": false
+									}
+								]
 							}
 						},
 						"required": [

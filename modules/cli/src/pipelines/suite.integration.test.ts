@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { describe, expect, it, vitest } from "vitest";
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
 import { fileSystem } from "../adapters/processes.js";
-import { SuiteSchema } from "../domains/suite.js";
+import { SuiteSchema } from "@haibun/core/lib/records/domains/suite.js";
 import type { TSuite, TSuiteRun } from "../ports.js";
 import { runSuite, suiteConfigFiles, suiteOf } from "./suite.js";
 

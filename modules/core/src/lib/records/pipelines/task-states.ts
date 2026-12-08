@@ -15,10 +15,11 @@ import { edgeRanges, topologyEdges, type THypermediaTopology } from "../../domai
 import { EARL_ASSERTION_EDGE, EARL_LABEL, TestResultSchema, VERDICT_OF_OUTCOME } from "../../domains/earl.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { typeCollectionRemedy, type TIndividualAddress } from "../../domains/typed-links.js";
-import { holdsOneOf, pageBound, type TGraphQueryFields } from "../../steps/domains/quad-types.js";
+import { holdsOneOf, type TGraphQueryFields } from "../../steps/domains/quad-types.js";
 import { itemAt } from "../../domains/item-at.js";
 import { curieOf, referencedNames, type TRecordName } from "../domains/unit.js";
 import { TaskReadSchema, type TTaskEdge, type TTaskReadRefusal, type TTaskRecord, type TTaskStates, type TTaskStatesRead, type TWaypointVerdict } from "../domains/task-state.js";
+import { readOneOver } from "./record-reads.js";
 import { taskStates } from "../derivations/task-state.js";
 import { readIdOf } from "../derivations/record-iri.js";
 import { declaresType, staleOfRecords, type TStaleRecordsPorts } from "./stale-reads.js";
@@ -33,7 +34,7 @@ export const TASK_READ_BOUND = MAX_PAGE_ROWS;
 type TDeclaredEdge = { readonly label: string; readonly key: string; readonly rel: string; readonly ranges: readonly string[] };
 
 /** A record a read returned, by its type and id, with its fields. */
-type TRead = { readonly address: TIndividualAddress; readonly vertex: Readonly<Record<string, unknown>> };
+export type TRead = { readonly address: TIndividualAddress; readonly vertex: Readonly<Record<string, unknown>> };
 
 const keyOf = ({ persistedAs, id }: TIndividualAddress): string => curieOf({ label: persistedAs, id });
 const addressOf = ({ label, id }: TRecordName): TIndividualAddress => ({ persistedAs: label, id });
@@ -73,14 +74,14 @@ const exceeded = (label: string, stated: number): TTaskReadRefusal => ({
 
 /** Reads the records of `query`, of the type `label`, in one read of up to `TASK_READ_BOUND` records, or the refusal of a read that holds
  *  more. */
-async function readBounded(ports: TTaskStatesPorts, query: Omit<TGraphQueryFields, "accessLevel"> & { label: string }): Promise<TRead[] | TTaskReadRefusal> {
-	const page = await ports.store.readRecords({ ...query, bound: pageBound(TASK_READ_BOUND), accessLevel: AccessQuery.all });
-	if (page.total > page.vertices.length) return exceeded(query.label, page.total);
-	return page.vertices.map((vertex) => ({ address: { persistedAs: query.label, id: readIdOf(vertex) }, vertex }));
+export async function readBounded(ports: TTaskStatesPorts, query: Omit<TGraphQueryFields, "accessLevel"> & { label: string }): Promise<TRead[] | TTaskReadRefusal> {
+	const vertices = await readOneOver(ports.store, { ...query, accessLevel: AccessQuery.all }, TASK_READ_BOUND);
+	if (vertices.length > TASK_READ_BOUND) return exceeded(query.label, vertices.length);
+	return vertices.map((vertex) => ({ address: { persistedAs: query.label, id: readIdOf(vertex) }, vertex }));
 }
 
 /** Reads the records `addresses` name, one read of each type, or the refusal of a type past the bound. */
-async function readNamed(ports: TTaskStatesPorts, addresses: readonly TIndividualAddress[]): Promise<TRead[] | TTaskReadRefusal> {
+export async function readNamed(ports: TTaskStatesPorts, addresses: readonly TIndividualAddress[]): Promise<TRead[] | TTaskReadRefusal> {
 	const read: TRead[] = [];
 	for (const [label, named] of Map.groupBy(addresses, ({ persistedAs }) => persistedAs)) {
 		const held = await readBounded(ports, { label, named: [...new Set(named.map(({ id }) => id))] });

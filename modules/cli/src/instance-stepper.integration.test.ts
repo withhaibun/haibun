@@ -57,6 +57,7 @@ import { OWNER_KEYS_ENV, PEER_SPACE_LABEL, QUORUM_ISSUE, SPACE_FIELD, SPACE_STAT
 import { TEMPLATE_UNREAD } from "./pipelines/peer-spaces.js";
 import { INSTANCE_ORIGINS_ENV, INSTANCE_PORT_ENV } from "./domains/run.js";
 import { grantFlags, grantsOf } from "./domains/permission.js";
+import { causeInfo } from "@haibun/core/lib/records/derivations/suite-runs.js";
 
 /** The feature each group of these tests holds. */
 const FEATURE = "/features/a.feature";
@@ -430,8 +431,8 @@ describe("a suite's run of a config to its end", () => {
 		const age = nodeFS.statSync(path.join(dir, ACTUALITIES_FILE)).mtimeMs;
 		expect(
 			results.map(({ outcome, info }) => [outcome, info]),
-			"each feature is untested, and states the instant of the actuality compared against",
-		).toEqual([[EARL_OUTCOME.untested, new Date(age).toISOString()]]);
+			"each feature is untested, and states the cause unchanged with the instant of the actuality compared against",
+		).toEqual([[EARL_OUTCOME.untested, causeInfo({ kind: CAUSE.unchanged, age })]]);
 	});
 });
 

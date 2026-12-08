@@ -7,6 +7,7 @@
 import type { TWorld } from "../actuality/domains/world.js";
 import { readAction, type TAction } from "../domains/actions.js";
 import { callerAt, readerAt, readLevel, runInCall, runReadingAsTheInstance } from "../domains/capability-context.js";
+import { SUITE_STORE } from "./domains/suite.js";
 import type { TTaskStatesPorts } from "./pipelines/task-states.js";
 import type { TStalenessPorts } from "./pipelines/staleness.js";
 import { stalenessStoreOf } from "./domains/write-queues.js";
@@ -46,3 +47,11 @@ export const readingThrough = <T>(through: readonly TAction[], work: () => Promi
  *  from the trace of the feature that runs beside it. */
 export const readingKeys = <T>(world: TWorld, within: () => Promise<T>): Promise<{ readonly value: T; readonly readKeys: readonly string[] }> =>
 	stalenessStoreOf(world).readingKeys(within);
+
+/** The files of a suite whose records an actuality reads. */
+export { suiteFiles } from "./adapters/suite-files.js";
+
+/** The ports of the read of a suite's runs over the store of `world` that holds them: the suite's store where `world` opened one, else the
+ *  actuality's own. */
+export const suiteRunsPorts = (world: TWorld): TTaskStatesPorts =>
+	staleRecordsPorts(world.shared.storeNames().includes(SUITE_STORE) ? world.shared.getStore(SUITE_STORE) : world.shared.getStore(), world.domains);

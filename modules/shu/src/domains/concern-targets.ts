@@ -401,6 +401,9 @@ export const {
 	"domain-chain-reading": plain("The domain chain's reading"),
 	"domain-chain-findings": plain("What the unification's lint found"),
 	"domain-chain-finding": plain("A finding of the unification's lint"),
+	"domain-chain-suite": plain("The runs and skips of a suite's configs, each with its cause"),
+	"domain-chain-suite-run": plain("A feature of a suite's config, how it ended and why it ran or was skipped"),
+	"domain-chain-cause": plain("The link from a cause to the feature it depends on"),
 	"domain-chain-declaration": plain("A finding's link to the declaration it names"),
 
 	// A step's form, each part by its call's prefix: the step's key, a hyphen and the call's index.

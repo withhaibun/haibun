@@ -8,10 +8,7 @@
 			"actuality": {
 				"text": "e2e-tests/once",
 				"status": "passed",
-				"tookMs": 100,
-				"digest": {
-					"sources": "f12b7551e269b860b561a86a8012697f8b69aa8f9a967e2da5bfd1259707cc1d"
-				}
+				"tookMs": 100
 			},
 			"features": {
 				"/features/once.feature": {
@@ -27,9 +24,9 @@
 					},
 					"sources": {
 						"e2e-tests/once": "c9c9604f334a279ca0a89f6a856a4ec6525b4a7d23d2f5d4b51b1fcdb58ddc71",
-						"modules/core/src": "2a7f3ec0947c756d187ebe366fc0dc82ae0e09e0129f262e43e6e7b5705b82d6",
+						"modules/core/src": "328f6603ac8b780f8032d3a7d14f024e3ee8320d816f77e9b135f407f75c429a",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
-						"Haibun": "b83dfe768e4834b59a4a5b4ccad67b7fca50f8ffe94c603f6aa74b779be56e99"
+						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672"
 					},
 					"used": {},
 					"generated": [],
@@ -39,16 +36,18 @@
 					"text": "/features/second",
 					"status": "passed",
 					"tookMs": 0,
-					"digest": {},
+					"digest": {
+						"source": "9ae7d46174210f50ff07afb78597b79a11ec05b9"
+					},
 					"steps": 1,
 					"cause": {
 						"kind": "requested"
 					},
 					"sources": {
 						"e2e-tests/once": "c9c9604f334a279ca0a89f6a856a4ec6525b4a7d23d2f5d4b51b1fcdb58ddc71",
-						"modules/core/src": "2a7f3ec0947c756d187ebe366fc0dc82ae0e09e0129f262e43e6e7b5705b82d6",
+						"modules/core/src": "328f6603ac8b780f8032d3a7d14f024e3ee8320d816f77e9b135f407f75c429a",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
-						"Haibun": "b83dfe768e4834b59a4a5b4ccad67b7fca50f8ffe94c603f6aa74b779be56e99"
+						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672"
 					},
 					"used": {},
 					"generated": [],

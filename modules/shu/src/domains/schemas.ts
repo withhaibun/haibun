@@ -135,7 +135,7 @@ export const BreadcrumbSchema = z.object({ queryLabel: z.string(), columns: z.ar
 /** The permissions view's open sections. */
 export const PermissionsSchema = z.object({ principalsOpen: z.boolean(), actionsOpen: z.boolean() });
 
-export const DomainChainViewSchema = z.object({ explanationOpen: z.boolean(), findingsOpen: z.boolean() });
+export const DomainChainViewSchema = z.object({ explanationOpen: z.boolean(), findingsOpen: z.boolean(), suiteOpen: z.boolean() });
 export const ChatMessageViewSchema = z.object({ contextOpen: z.boolean(), callsOpen: z.boolean() });
 export const ClientCacheColumnSchema = z.object({ openSections: z.array(z.enum(CLIENT_CACHE_SECTION)) });
 export const UnificationViewSchema = z.object({

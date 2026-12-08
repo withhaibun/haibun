@@ -229,6 +229,15 @@ const FIRST_ID = "";
  *  store holds more than `bound` records of the read, since a caller that acted on part of what it reads would act on part of the
  *  records. The read states no bound of its own, since this reader states each page's. */
 export async function readUpTo(store: TRecordReader, input: TGraphQueryFieldsInput, bound: number): Promise<Record<string, unknown>[]> {
+	const vertices = await readOneOver(store, input, bound);
+	if (vertices.length > bound)
+		throw new Error(`the read of ${input.label === undefined ? "records" : input.label} holds more than its bound of ${bound} records; narrow it by a field, an edge or a level`);
+	return vertices;
+}
+
+/** Reads the records of a read, a page at a time, up to `bound` records and one more where the store holds more, so a caller finds
+ *  that the read holds more than its bound from the extra record. The count of a page is capped, so it doesn't state that. */
+export async function readOneOver(store: TRecordReader, input: TGraphQueryFieldsInput, bound: number): Promise<Record<string, unknown>[]> {
 	const query = GraphQueryFieldsSchema.parse(input);
 	const after = query.after === undefined ? FIRST_ID : query.after;
 	const { vertices } =
@@ -245,8 +254,6 @@ export async function readUpTo(store: TRecordReader, input: TGraphQueryFieldsInp
 					bound + 1,
 					MAX_PAGE_ROWS,
 				);
-	if (vertices.length > bound)
-		throw new Error(`the read of ${query.label === undefined ? "records" : query.label} holds more than its bound of ${bound} records; narrow it by a field, an edge or a level`);
 	return vertices;
 }
 

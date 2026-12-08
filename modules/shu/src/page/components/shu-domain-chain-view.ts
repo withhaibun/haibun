@@ -21,6 +21,7 @@ import { deepLinkOf, followDeepLink, openRef, paneHref } from "./ref-navigation.
 import { domainRef, sourceRef, stepRef } from "./shu-ref.js";
 import { openDeclaration } from "../controllers/file-controller.js";
 import type { TOpenDeclaration } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import type { TSuiteFeature, TSuiteRuns } from "@haibun/core/lib/records/domains/suite.js";
 import { LINT_FINDING, ShownUnificationSchema, type TLintFinding } from "@haibun/core/lib/domains/goal-resolution.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { noteActualityFeature } from "../client-cache/controllers/device-controller.js";
@@ -46,7 +47,7 @@ const declarationTpl = (remedy: TOpenDeclaration | null): TemplateResult | typeo
 export const CHAIN_GRAPH = { slot: "domain-chain-graph", scope: "domain-chain" } as const;
 
 export class ShuDomainChainView extends ShuElement<typeof DomainChainViewSchema> {
-	static override persistFields = ["explanationOpen", "findingsOpen"];
+	static override persistFields = ["explanationOpen", "findingsOpen", "suiteOpen"];
 
 	/** What the embedded graph shows of the chain. */
 	summarizeForContext(): TLinkedData | null {
@@ -86,6 +87,7 @@ export class ShuDomainChainView extends ShuElement<typeof DomainChainViewSchema>
 		const snapshot = this.productsAs(ShownUnificationSchema, p);
 		noteActualityFeature(snapshot.actuality);
 		this.findings = snapshot.findings;
+		this.suiteRuns = snapshot.suite;
 		this.#given = { offered: p, snapshot };
 		this.requestUpdate();
 	}
@@ -97,7 +99,7 @@ export class ShuDomainChainView extends ShuElement<typeof DomainChainViewSchema>
 	private graph: TGraph | null = null;
 
 	constructor() {
-		super(DomainChainViewSchema, { explanationOpen: false, findingsOpen: true });
+		super(DomainChainViewSchema, { explanationOpen: false, findingsOpen: true, suiteOpen: true });
 		provideGraphScope(this, persistingUnder(CHAIN_GRAPH.scope));
 	}
 
@@ -138,6 +140,7 @@ export class ShuDomainChainView extends ShuElement<typeof DomainChainViewSchema>
 
 	/** The ways the steps' chain is incomplete, as the unification's lint finds them. */
 	private findings: TLintFinding[] = [];
+	private suiteRuns: TSuiteRuns = { configs: [], features: [], waypoints: [] };
 
 	/** One finding, its step and its domain each a link to its view. */
 	private findingTpl(f: TLintFinding): TemplateResult {
@@ -196,7 +199,26 @@ export class ShuDomainChainView extends ShuElement<typeof DomainChainViewSchema>
 						)
 					: ""
 			}
+			${
+				this.suiteRuns.features.length
+					? disclosure(
+							"Suite runs",
+							html`<ul>${this.suiteRuns.features.map((run) => html`<li data-concern=${SHU_CONCERNS["domain-chain-suite-run"]}>${this.suiteRunTpl(run)}</li>`)}</ul>`,
+							this.state.suiteOpen,
+							{ count: this.suiteRuns.features.length, onToggle: (suiteOpen) => this.setState({ suiteOpen }), concern: pageConcern("domain-chain-suite") },
+						)
+					: ""
+			}
 		`;
+	}
+
+	/** A feature of a suite's config: the config's file, the feature, how it ended, and its cause. A cause that names a feature links to the
+	 *  feature's declaration where this actuality holds the feature, and a cause that names a source or an input states its key. */
+	private suiteRunTpl({ config, path, outcome, cause }: TSuiteFeature): TemplateResult {
+		const named = cause !== null && "of" in cause ? cause.of : undefined;
+		const declared = this.unification?.features.find((feature) => feature.path === named)?.declaration;
+		const of = named === undefined ? nothing : html` of ${declared ? sourceRef(declared, pageConcern("domain-chain-cause")) : named}`;
+		return html`${config.split("/").slice(-2).join("/")} ${path}: ${outcome}, ${cause === null ? "no cause" : cause.kind}${of}`;
 	}
 
 	/** The chain is projected from each snapshot and given to the presenter, mounted once. */

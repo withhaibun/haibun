@@ -169,7 +169,15 @@ export class Executor {
 				const failedStep = featureResult.steps.failed;
 				await doStepperCycle(steppers, "onFailure", { featureResult, failedStep });
 			}
-			await moveActuality(world, featureEvent(featureNum, { path: feature.path, name: featureName }, endWith(featureEnd(featureResult)), world.clock.now()));
+			await moveActuality(
+				world,
+				featureEvent(
+					featureNum,
+					{ path: feature.path, name: featureName, cause: world.runtime.featureCauses?.[feature.path] },
+					endWith(featureEnd(featureResult)),
+					world.clock.now(),
+				),
+			);
 			okSoFar = okSoFar && thisFeatureOK;
 			if (!thisFeatureOK) failed.push(featureResult);
 			// The feature that finished keeps its payloads for the caller that receives this result. The previous feature's

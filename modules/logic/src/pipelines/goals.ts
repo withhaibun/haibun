@@ -19,6 +19,7 @@ import { itemAt, valueAt } from "@haibun/core/lib/domains/item-at.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { waypointTestCase } from "@haibun/core/lib/domains/earl.js";
 import { actionRefused } from "@haibun/core/lib/rpc-wire.js";
+import { readSuiteRuns } from "@haibun/core/lib/records/pipelines/suite-runs.js";
 import { readConformedBy, type TTaskStatesPorts } from "@haibun/core/lib/records/pipelines/task-states.js";
 import { inCall, readCeiling } from "@haibun/core/lib/domains/capability-context.js";
 import { DOMAIN_DOMAIN_KEY, refTargetOf } from "@haibun/core/lib/domains/domains.js";
@@ -256,8 +257,15 @@ async function snapshotOf(scope: TGoalScope, asOf: readonly number[] | undefined
 
 /** The unification over the facts that held at `asOf` where it is stated, with each stepper's waypoints, the features of this actuality and the chain lint's findings where it isn't.
  *  Each waypoint lists the records that state dcterms:conformsTo to its EARL TestCase with their task states, in one bounded read of task
- *  states over every waypoint through `taskStates`, or the unification is refused with that read's refusal. */
-export async function unificationAt(scope: TGoalScope, parent: TFeatureStep, asOf: readonly number[] | undefined, taskStates: TTaskStatesPorts): Promise<TActionResult> {
+ *  states over every waypoint through `taskStates`, or the unification is refused with that read's refusal. The runs of a suite are read
+ *  through `suiteRuns` over the store that holds them, and its refusal refuses the unification too. */
+export async function unificationAt(
+	scope: TGoalScope,
+	parent: TFeatureStep,
+	asOf: readonly number[] | undefined,
+	taskStates: TTaskStatesPorts,
+	suiteRuns: TTaskStatesPorts,
+): Promise<TActionResult> {
 	const waypointers = asOf === undefined ? scope.ctx.steppers.filter(providesWaypoints) : [];
 	const entries = (await Promise.all(waypointers.map((stepper) => stepper.waypointEntries(parent)))).flat();
 	const conformedBy = await readConformedBy(
@@ -265,12 +273,14 @@ export async function unificationAt(scope: TGoalScope, parent: TFeatureStep, asO
 		entries.map(({ outcome }) => waypointTestCase(outcome)),
 	);
 	if ("refused" in conformedBy) return actionRefused(conformedBy.refused, conformedBy.remedy);
+	const suite = await readSuiteRuns(suiteRuns);
+	if ("refused" in suite) return actionRefused(suite.refused, suite.remedy);
 	const waypoints = entries.map((entry) => ({ ...entry, conformedBy: conformedBy.get(waypointTestCase(entry.outcome).id) ?? [] }));
 	const features = (await Promise.all(waypointers.map((stepper) => stepper.featureEntries()))).flat();
 	const linted = await lintFindings(scope.reasoner, scope.ctx.steppers, scope.ctx.world.domains, heldDerivations(scope.ctx.registry));
 	const impure = impureProofs(impureProofLines(waypointers), declaredLineLink(scope.ctx.world));
 	const findings = [...linted, ...impure, ...waypointers.flatMap((stepper) => stepper.chainFindings(features))];
-	return actionOKWithProducts(UnificationSchema.parse({ ...(await snapshotOf(scope, asOf)), waypoints, features, findings }));
+	return actionOKWithProducts(UnificationSchema.parse({ ...(await snapshotOf(scope, asOf)), waypoints, features, findings, suite }));
 }
 
 /** The step graph's lint findings, as the reasoner derives them from the steps' signatures and the domains. */

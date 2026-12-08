@@ -8,6 +8,7 @@ import { isSecretName } from "../../steps/domains/secrets.js";
 import { errorDetail } from "../../domains/util.js";
 import { sanitizeObjectSecrets } from "../../domains/secret-utils.js";
 import { formatSeqPath } from "../domains/seq-path.js";
+import type { TCause } from "../domains/feature-trace.js";
 import type { TLevelEnd } from "../machines/actuality.js";
 
 type TStage = "start" | "end";
@@ -29,9 +30,18 @@ export const scenarioEventId = (featureNum: number, scenarioNum: number): string
 export const actualityEvent = (at: TAtStage, timestamp: number, heading?: string): TLifecycleEvent =>
 	LifecycleEvent.parse({ id: ACTUALITY_EVENT_ID, timestamp, kind: "lifecycle", type: "actuality", ...(heading === undefined ? {} : { in: heading }), ...statusAt(at) });
 
-/** A feature's event at a stage. */
-export const featureEvent = (featureNum: number, feature: { path: string; name: string }, at: TAtStage, timestamp: number): TLifecycleEvent =>
-	LifecycleEvent.parse({ id: featureEventId(featureNum), timestamp, kind: "lifecycle", type: "feature", featurePath: feature.path, featureName: feature.name, ...statusAt(at) });
+/** A feature's event at a stage, which states why the feature ran where `feature` states its cause. */
+export const featureEvent = (featureNum: number, feature: { path: string; name: string; cause?: TCause }, at: TAtStage, timestamp: number): TLifecycleEvent =>
+	LifecycleEvent.parse({
+		id: featureEventId(featureNum),
+		timestamp,
+		kind: "lifecycle",
+		type: "feature",
+		featurePath: feature.path,
+		featureName: feature.name,
+		cause: feature.cause,
+		...statusAt(at),
+	});
 
 /** A scenario's event at a stage. */
 export const scenarioEvent = (featureNum: number, scenarioNum: number, scenarioName: string, at: TAtStage, timestamp: number): TLifecycleEvent =>

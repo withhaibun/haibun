@@ -8,6 +8,8 @@ import { LIFECYCLE_STAGE, STATUS, VERDICT_MARK, type TStepEvent, type TVerdict }
 import { READING } from "@haibun/core/lib/steps/domains/stepper.js";
 import type { AccessLevel } from "@haibun/core/lib/domains/access-levels.js";
 import { WAYFARE_STEPPER } from "@haibun/core/lib/steps/domains/waypoint-call.js";
+import { causeInfo } from "@haibun/core/lib/records/derivations/suite-runs.js";
+import type { TCause } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { ACTUALITY_PRINCIPAL } from "@haibun/core/lib/steps/domains/contract.js";
 
 /** The assertor of a supervised run's results: the actuality that ran the config's features and proved their waypoints. */
@@ -28,9 +30,9 @@ export const OUTCOME_OF_FEATURE_END = {
 /** The test subject of a config's run: the config, by the URL of its file. */
 export const configSubject = (configUrl: string) => ({ id: configUrl, url: configUrl });
 
-/** A feature a run ended: the record of its level, its path, its name and how it ended, and, for a feature a run skipped, the instant
- *  (milliseconds since the epoch) of the actuality its decision compared against. */
-export type TFeatureEnded = { record: string; path: string; name: string; status: TFeatureEnd; comparedAgainst?: number };
+/** A feature a run ended: the record of its level, its path, its name and how it ended, and why it ran or was skipped where the process
+ *  that states its features planned it. */
+export type TFeatureEnded = { record: string; path: string; name: string; status: TFeatureEnd; cause?: TCause };
 
 /** A waypoint a run reached: the seqPath of the line that applied its rule, its outcome as the line states it, its verdict, why where it
  *  didn't hold, and each line beneath it, its proof and its wayfare, with the verdict it gave as it ran. */
@@ -48,7 +50,7 @@ export const featureAssertions = (subject: ReturnType<typeof configSubject>, fea
 	results: [
 		{
 			test: { id: `${subject.id}#${feature.path}`, name: feature.name },
-			result: { outcome: OUTCOME_OF_FEATURE_END[feature.status], ...(feature.comparedAgainst === undefined ? {} : { info: new Date(feature.comparedAgainst).toISOString() }) },
+			result: { outcome: OUTCOME_OF_FEATURE_END[feature.status], ...(feature.cause === undefined ? {} : { info: causeInfo(feature.cause) }) },
 		},
 	],
 });

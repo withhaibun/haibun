@@ -1,6 +1,6 @@
 import type { TRefusalCause } from "./refusal.js";
 import type { TIndividualAddress } from "./typed-links.js";
-import type { TStoreTrace } from "../actuality/domains/feature-trace.js";
+import { CauseSchema, type TStoreTrace } from "../actuality/domains/feature-trace.js";
 import { MEDIA_TYPE } from "./media-types.js";
 import * as z from "zod";
 import { AccessLevelSchema } from "./resources.js";
@@ -588,6 +588,7 @@ const FeatureEvent = LifecycleEventCommon.extend({
 	type: z.literal(EVENT_TYPE.feature),
 	featurePath: z.string().describe("Feature file path"),
 	featureName: z.string().describe("Feature display name"),
+	cause: CauseSchema.optional().describe("Why the feature ran or was skipped, which its end states where its process planned it"),
 });
 
 const ScenarioEvent = LifecycleEventCommon.extend({ type: z.literal(EVENT_TYPE.scenario), scenarioName: z.string().describe("Scenario name"), featurePath: z.string().optional() });

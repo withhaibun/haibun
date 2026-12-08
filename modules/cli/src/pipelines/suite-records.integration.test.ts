@@ -11,6 +11,7 @@ import { PassThrough } from "node:stream";
 import { pathToFileURL } from "node:url";
 import type { ChildProcess } from "node:child_process";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { CAUSE, type TCause } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { gitEnv } from "@haibun/core/lib/adapters/listed-files.js";
 import { EARL_LABEL, EARL_OUTCOME, earlDomainDefinitions } from "@haibun/core/lib/domains/earl.js";
 import { registerDomains } from "@haibun/core/lib/domains/domains.js";
@@ -24,6 +25,23 @@ import { READING } from "@haibun/core/lib/steps/domains/stepper.js";
 import { WAYFARE_STEPPER } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
+import { passWithDefaults, failWithDefaults, DEF_PROTO_OPTIONS } from "@haibun/core/lib/test/lib.js";
+import Haibun from "@haibun/core/steps/haibun-stepper.js";
+import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
+import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
+import LogicStepper from "@haibun/logic/logic-stepper.js";
+import type { TUnification } from "@haibun/core/lib/domains/goal-resolution.js";
+import { SUITE_STORE } from "@haibun/core/lib/records/domains/suite.js";
+import { openedSuiteStore } from "@haibun/core/lib/records/pipelines/suite-store.js";
+import { readSuiteRuns } from "@haibun/core/lib/records/pipelines/suite-runs.js";
+import { staleRecordsPorts, suiteFiles, suiteRunsPorts } from "@haibun/core/lib/records/root.js";
+import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
+import { runAsInstance, runReadingAt } from "@haibun/core/lib/domains/capability-context.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
+import { ACTUALITY_ASSERTOR } from "../derivations/run-assertions.js";
+import { writeAll } from "@haibun/core/lib/records/pipelines/write-many.js";
+import { referenceTo, WRITE_VERB, type TUnitWrite } from "@haibun/core/lib/records/domains/unit.js";
+import { EARL_ASSERTION_EDGE, EARL_MODE } from "@haibun/core/lib/domains/earl.js";
 import InstanceStepper from "../instance-stepper.js";
 import { cliPorts, supervisorPorts } from "../root.js";
 import { runCli } from "./run-cli.js";
@@ -31,6 +49,8 @@ import { runCli } from "./run-cli.js";
 /** Where the suite of these tests states its records, by the path from its directory, and the most quads the store holds. */
 const RECORDS = { store: "capture/suite-records.sqlite", quads: 10_000 };
 const FEATURE = "/features/a.feature";
+/** Why the feature of RUN_OF_A_WAYPOINT ran: a source it read changed. */
+const CAUSE_OF_FEATURE: TCause = { kind: CAUSE.source, of: "src/a.ts", was: "old", now: "new", age: 1_700_000_000_000 };
 
 /** A line of a run's output that states one event, as a run that writes its events emits it. */
 const event = (fields: Record<string, unknown>) => `${JSON.stringify({ kind: "lifecycle", timestamp: 1_700_000_000_000, ...fields })}\n`;
@@ -47,7 +67,7 @@ const RUN_OF_A_WAYPOINT = [
 	event({ ...stepAt("0.1.1.2.3", 'variable runs is "1"', "VariablesStepper", "is"), stage: "end", status: STATUS.completed, verdict: VERDICT.proved }),
 	event({ ...stepAt("0.1.1.2", "Runs are counted", WAYFARE_STEPPER, READING.apply), stage: "end", status: STATUS.completed, verdict: VERDICT.proved }),
 	event({ id: "feat-1.scen-1", type: "scenario", stage: "end", status: STATUS.completed, scenarioName: "ensure" }),
-	event({ id: "feat-1", type: "feature", stage: "end", status: STATUS.completed, featurePath: FEATURE, featureName: "/features/a" }),
+	event({ id: "feat-1", type: "feature", stage: "end", status: STATUS.completed, featurePath: FEATURE, featureName: "/features/a", cause: CAUSE_OF_FEATURE }),
 	event({ id: "actuality", type: "actuality", stage: "end", status: STATUS.completed }),
 ].join("");
 
@@ -128,4 +148,86 @@ describe("a suite's records", () => {
 		expect(await runTheSuite(suite)).toBe(1);
 		expect(said.mock.calls.flat().join("\n")).toMatch(/holds 10 quads, its stated bound/);
 	});
+});
+
+describe("a suite's records read by the unification", () => {
+	afterEach(() => vi.restoreAllMocks());
+
+	it("state each config's features with their causes and its waypoints, read read-only from the store the suite names", async () => {
+		const { suite, config } = aSuite();
+		expect(await runTheSuite(suite)).toBe(0);
+		const result = await passWithDefaults("set unification from show unification", [Haibun, VariablesStepper, WayfareStepper, LogicStepper], {
+			...DEF_PROTO_OPTIONS,
+			moduleOptions: { HAIBUN_O_LOGICSTEPPER_SUITE: suite },
+		});
+		const { suite: runs } = (await result.world.shared.get("unification")) as TUnification;
+		const configUrl = pathToFileURL(config).href;
+		expect(runs.configs).toEqual([configUrl]);
+		expect(runs.features).toMatchObject([{ config: configUrl, path: FEATURE, name: "/features/a", outcome: EARL_OUTCOME.passed, cause: CAUSE_OF_FEATURE }]);
+		expect(runs.waypoints).toMatchObject([{ config: configUrl, waypoint: "Runs are counted", outcome: EARL_OUTCOME.passed }]);
+	});
+
+	it("are empty for an actuality that opens no suite", async () => {
+		const result = await passWithDefaults("set unification from show unification", [Haibun, VariablesStepper, WayfareStepper, LogicStepper]);
+		expect(((await result.world.shared.get("unification")) as TUnification).suite).toEqual({ configs: [], features: [], waypoints: [] });
+	});
+
+	it("refuse a suite whose store the supervisor hasn't written, with a remedy that edits the option", async () => {
+		const { suite } = aSuite();
+		const result = await failWithDefaults("show unification", [Haibun, VariablesStepper, WayfareStepper, LogicStepper], {
+			...DEF_PROTO_OPTIONS,
+			moduleOptions: { HAIBUN_O_LOGICSTEPPER_SUITE: suite },
+		});
+		expect(result.failure?.error.message).toMatch(/isn't there/);
+	});
+
+	it("are read at the level the caller holds, and a write to the store is refused", async () => {
+		const { suite } = aSuite();
+		expect(await runTheSuite(suite)).toBe(0);
+		const world = getDefaultWorld({});
+		registerDomains(world, [earlDomainDefinitions]);
+		const close = openedSuiteStore(world, suite, "SUITE", suiteFiles);
+		const ports = suiteRunsPorts(world);
+		const held = await readSuiteRuns(ports);
+		expect("refused" in held ? 0 : held.features.length).toBe(1);
+		const below = await runReadingAt(Access.public, () => readSuiteRuns(ports));
+		expect(below, "a caller below the records' level reads none of them").toEqual({ configs: [], features: [], waypoints: [] });
+		await expect(world.shared.getStore(SUITE_STORE).merge({ "@type": EARL_LABEL.testSubject, id: "x", generatedAtTime: "t" })).rejects.toThrow(/read-only/);
+		close();
+	});
+
+	it("refuse a read of more than MAX_PAGE_ROWS assertions, with the exceeded bound and a remedy that opens the type", async () => {
+		const dir = testTempDir("haibun-suite-bound-");
+		const file = path.join(dir, "records.sqlite");
+		const layer = new SqliteQuadLayer({ path: file, wal: false, readOnly: false, bound: 10_000_000 });
+		const world = getDefaultWorld({});
+		registerDomains(world, [earlDomainDefinitions]);
+		const store = new FeatureVariables(world, layer).getStore();
+		const config = pathToFileURL(path.join(dir, "config.json")).href;
+		const at = "2026-01-01T00:00:00Z";
+		const assertion = (n: number): TUnitWrite => ({
+			verb: WRITE_VERB.create,
+			node: {
+				"@type": EARL_LABEL.assertion,
+				id: `a${n}`,
+				mode: EARL_MODE.automatic,
+				generatedAtTime: at,
+				[EARL_ASSERTION_EDGE.assertedBy]: referenceTo(EARL_LABEL.assertor, ACTUALITY_ASSERTOR.id),
+				[EARL_ASSERTION_EDGE.subject]: referenceTo(EARL_LABEL.testSubject, config),
+				[EARL_ASSERTION_EDGE.test]: referenceTo(EARL_LABEL.testCase, `${config}#/f.feature`),
+			},
+		});
+		await runAsInstance(async () => {
+			await store.merge({ "@type": EARL_LABEL.assertor, ...ACTUALITY_ASSERTOR, generatedAtTime: at });
+			await store.merge({ "@type": EARL_LABEL.testSubject, id: config, url: config, generatedAtTime: at });
+			await store.merge({ "@type": EARL_LABEL.testCase, id: `${config}#/f.feature`, name: "f", generatedAtTime: at });
+			await writeAll(
+				store,
+				Array.from({ length: MAX_PAGE_ROWS + 1 }, (_, n) => assertion(n)),
+			);
+		});
+		const read = await readSuiteRuns(staleRecordsPorts(store, world.domains));
+		expect(read).toMatchObject({ refused: { cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.records }, remedy: expect.anything() });
+		layer.close();
+	}, 120_000);
 });

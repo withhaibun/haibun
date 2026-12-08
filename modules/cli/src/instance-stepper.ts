@@ -58,6 +58,7 @@ import { requestSigner } from "@haibun/core/lib/domains/session-authority.js";
 import { runRegistry } from "@haibun/core/lib/step-registry.js";
 import { OK, ACTUALITY_LEVELS, RECORDED_STATUS, EVENT_TYPE, CHECK_NO, CHECK_YES } from "@haibun/core/lib/domains/protocol.js";
 import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js";
+import { CAUSE, type TCause } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { DEFAULT_HOST_ID } from "@haibun/core/lib/domains/host-id.js";
 import { type TRunOutcome, emptyOutcome, firstFailure, isEvent, readRunOutput } from "./pipelines/run-outcome.js";
@@ -639,7 +640,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 
 	/** Writes the record of a config that --once skipped, as of a run that ended without a feature running: the config as the test subject, a
 	 *  level for the actuality and for each feature its last actuality ran, each ended untested, and the assertion of each feature, whose
-	 *  info is the instant of the actuality the decision compared against. */
+	 *  result states the cause `unchanged` with the instant of the actuality the decision compared against. */
 	// X-DECISION: a feature skipped as unchanged ends untested, EARL's outcome of a test that wasn't carried out.
 	private async writeSkipped(config: string, naming: TLevelNaming, verification: NonNullable<Awaited<ReturnType<typeof launchReadOf>>["verification"]>): Promise<void> {
 		const evidence = supervisorPorts.actualities.evidenceAgainst(verification);
@@ -649,18 +650,19 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		this.thenWrite(recording, () => writeRunSubject(this.getWorld().shared.getStore(), subject, recordTime(this.getWorld())));
 		const ids = supervisorPorts.actualities.lastResultsAgainst(verification).map(({ path: featurePath }, i) => ({ id: `feature ${i + 1}`, featurePath }));
 		const ended = { status: LEVEL_STATUS.untested };
+		const cause: TCause = { kind: CAUSE.unchanged, age: evidence.age };
 		const moves: TActualityMove[] = [
 			{ type: EVENT_TYPE.actuality, stage: "start", id: "actuality", in: verification.bases },
 			...ids.flatMap(({ id, featurePath }): TActualityMove[] => [
 				{ type: EVENT_TYPE.feature, stage: "start", id, featurePath, featureName: featurePath },
-				{ type: EVENT_TYPE.feature, stage: "end", id, ...ended },
+				{ type: EVENT_TYPE.feature, stage: "end", id, ...ended, cause },
 			]),
 			{ type: EVENT_TYPE.actuality, stage: "end", id: "actuality", ...ended },
 		];
 		let actuality = INITIAL_ACTUALITY;
 		for (const move of moves) {
 			actuality = transition(actuality, move);
-			this.writeLevel(recording, { move, after: actuality, timestamp: this.getWorld().clock.now() }, evidence.age);
+			this.writeLevel(recording, { move, after: actuality, timestamp: this.getWorld().clock.now() });
 		}
 		await recording.writing;
 	}
@@ -680,11 +682,11 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	/** Writes the record of the actuality level that a run's move started or ended into this process's store, and, where it
 	 *  ended a feature, the assertion of how the feature ended, after the records of the moves before it. A read of a run awaits
 	 *  the writes, so a write that fails fails the read with its cause. */
-	private writeLevel(held: TRecording, moved: TLevelMoved, comparedAgainst?: number): void {
+	private writeLevel(held: TRecording, moved: TLevelMoved): void {
 		const stated = moved.move.type === EVENT_TYPE.actuality ? held.stated : undefined;
 		const store = this.getWorld().shared.getStore();
 		this.thenWrite(held, async () =>
-			writeFeatureAssertion(store, held.subject, moved, await writeLevelRecord(store, held.levels, moved, held.naming, stated), recordTime(this.getWorld()), comparedAgainst),
+			writeFeatureAssertion(store, held.subject, moved, await writeLevelRecord(store, held.levels, moved, held.naming, stated), recordTime(this.getWorld())),
 		);
 	}
 
