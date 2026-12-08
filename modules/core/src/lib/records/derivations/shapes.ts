@@ -104,10 +104,12 @@ function propertyShape(typeShape: Quad_Subject, field: string, path: string, con
 	];
 }
 
-/** Returns the IRI of each relation the served context names as an edge that any type may hold, as `wasGeneratedBy` is. */
-export const vocabularyEdgeIris = (context: Record<string, unknown>): string[] =>
-	Object.entries(context).flatMap(([term, entry]) =>
-		isVocabularyEdge(term) && typeof entry === "object" && entry !== null && "@id" in entry ? [iriIn(context, String(entry["@id"]))] : [],
+/** Returns the relation, by its IRI, of each term the served context names as an edge that any type may hold, as `wasGeneratedBy` is. */
+export const vocabularyEdgesOf = (context: Record<string, unknown>): Map<string, string> =>
+	new Map(
+		Object.entries(context).flatMap(([term, entry]) =>
+			isVocabularyEdge(term) && typeof entry === "object" && entry !== null && "@id" in entry ? [[iriIn(context, String(entry["@id"])), term] as const] : [],
+		),
 	);
 
 /** Returns the quads of one type's shape. */
@@ -140,7 +142,7 @@ function typeShapeQuads(
 	});
 	const ignored = listOf(
 		`${shape.value}-ignored`,
-		[RDF.type, ...vocabularyEdgeIris(context)].map((iri) => namedNode(iri)),
+		[RDF.type, ...vocabularyEdgesOf(context).keys()].map((iri) => namedNode(iri)),
 	);
 	return [
 		quad(shape, namedNode(RDF.type), namedNode(SH.NodeShape)),
