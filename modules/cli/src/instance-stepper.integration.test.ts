@@ -14,7 +14,7 @@ import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { z } from "zod";
 import InstanceStepper, { type TRun } from "./instance-stepper.js";
-import { RUN_TAIL_CHARS, RunTail, featureFilterDomainDefinition, runEnvironment, runReadSchema, unreadInherited } from "./domains/run.js";
+import { KEY_ENV, RUN_TAIL_CHARS, RunTail, featureFilterDomainDefinition, runEnvironment, runReadSchema, unreadInherited } from "./domains/run.js";
 import { inheritedBaseOptionNames } from "./domains/base-options.js";
 import { recordedOutcome } from "./pipelines/run-conditions.js";
 import { launchReadOf, runCommandOf, runStartOf, VERIFICATION_HANDOFF } from "./pipelines/run-command.js";
@@ -234,6 +234,23 @@ describe("watching a run", () => {
 		})) as TResult;
 		expect(result.ok).toBe(false);
 		expect(result.errorMessage).toMatch(/already holds a run named "a-run"/);
+	});
+
+	it("gives each run a key later than every key before it, so the names of its records exist before its first event and don't collide", async () => {
+		const { dir, config } = aGroup();
+		vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() =>
+			aChild({ stdout: new PassThrough().end(), stderr: new PassThrough().end(), exitCode: 0, signalCode: null }),
+		);
+		const supervisor = stepper();
+		const keys: string[] = [];
+		for (const label of ["[one]", "[two]"]) {
+			await supervisor.runToEnd([config], dir, label, {});
+			keys.push(String(forkedKeys().at(-1)));
+		}
+		expect(Number(keys[1])).toBeGreaterThan(Number(keys[0]));
+		function forkedKeys() {
+			return vi.mocked(supervisorPorts.processes.forkCli).mock.calls.map(([, { env }]) => env?.[KEY_ENV]);
+		}
 	});
 
 	it("refuses to start a run where the runs that haven't ended reach MAX_RUNNING, and names them without a run that ended", async () => {

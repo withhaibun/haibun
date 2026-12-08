@@ -13,6 +13,10 @@ import { SUITE_KEY, SuiteSchema, type TSuiteRecords } from "@haibun/core/lib/rec
 import { lanesCollide, OPTION_LIST, rehearses, type TLane } from "../domains/suite.js";
 import type { TCliPorts, TConfigFiles, TSuiteRun } from "../ports.js";
 import { configFileFrom, getConfigFromBase, locatedBases, namedConfig } from "./specl.js";
+import { staysAfterActuality } from "@haibun/core/lib/actuality/derivations/actuality-end.js";
+import { STAY } from "@haibun/core/lib/domains/protocol.js";
+import { getDefaultOptions } from "@haibun/core/lib/domains/util.js";
+import { processBaseEnvToOptionsAndErrors } from "../domains/base-options.js";
 import { offsetPorts } from "../domains/listening-ports.js";
 
 /** A suite as a run reads it: each config it lists and the file of its records' store, each by its path from the working directory, and the
@@ -171,3 +175,7 @@ export function suiteConfigFiles(file: string, fs: TConfigFiles): string[] {
 	if (suite === undefined) throw new Error(`${file} isn't a suite: it doesn't state "${SUITE_KEY}". Name a suite.`);
 	return suite.configs.map((config) => configFileFrom([config], fs));
 }
+
+/** Whether the supervisor of a suite keeps serving once the suite's configs end, as `HAIBUN_STAY` in the environment `shell` states for
+ *  a config: always, or after a failure of one of them (`ok` is false). */
+export const suiteStays = (shell: NodeJS.ProcessEnv, ok: boolean): boolean => staysAfterActuality(processBaseEnvToOptionsAndErrors(shell, getDefaultOptions()).options[STAY], ok);

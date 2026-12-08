@@ -8,6 +8,7 @@
  * The store is an in-memory QuadStore. The tests assert the agent's own bookkeeping and the Principal it writes. The
  * supervisor's tests assert the records of a test run's levels. They don't test a graph engine. A consumer's agent feature tests the agent loop against a live model.
  */
+import { formatSeqPath, parseSeqPath } from "@haibun/core/lib/seq-path.js";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
 import { describe, expect, it, beforeEach } from "vitest";
@@ -419,6 +420,8 @@ describe("examining a finished test run", () => {
 			features: 1,
 			failures: [{ id: "0.1.1.2", step: "another", message: "it logged no" }],
 		});
+		const [failure] = (examined.products as unknown as { failures: { id: string }[] }).failures;
+		expect(formatSeqPath(parseSeqPath(String(failure?.id)) ?? []), "a failure's id is the step's seqPath, which names its record").toBe("0.1.1.2");
 	});
 
 	describe("running a test as a goal", () => {
