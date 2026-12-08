@@ -3,7 +3,7 @@ import * as z from "zod";
 import { FeatureVariables } from "./feature-variables.js";
 import type { TWorld } from "../domains/world.js";
 import { TFeatureStep } from "../../steps/domains/stepper.js";
-import { LOG_LEVEL_INFO, Origin, RECORDED_STATUS, TStepValue, EVENT_TYPE } from "../../domains/protocol.js";
+import { HYPERMEDIA, LOG_LEVEL_INFO, Origin, RECORDED_STATUS, TRACE_SEQ_PATH, TStepValue, EVENT_TYPE } from "../../domains/protocol.js";
 import { getDefaultWorld } from "../../test/lib.js";
 import { DOMAIN_JSON, DOMAIN_NUMBER, DOMAIN_STRING, registerDomains } from "../../domains/domains.js";
 import { Access, AccessQuery, DOMAIN_PERSISTED_TYPE, LinkRelations, SEQ_PATH_LABEL } from "../../domains/resources.js";
@@ -226,6 +226,13 @@ describe("FeatureVariables", () => {
 			expect(retrieved).toEqual(complex);
 			expect(retrieved?.array).toEqual([1, 2, 3]);
 			expect(retrieved?.nested.deep.value).toBe("deeply nested");
+		});
+
+		it("fills a template's placeholder of a JSON variable with the JSON text of its own data, and of a field that holds an object with that object's", async () => {
+			const obj = { foo: "bar", nested: { value: true } };
+			await variables.setJSON("myJson", { ...obj, [TRACE_SEQ_PATH]: [1, 2], [HYPERMEDIA.TYPE]: "test-domain", [HYPERMEDIA.LINKS]: {} }, Origin.var, mockFeatureStep);
+			const filled = await variables.interpolate('{"carried":{myJson},"inner":{myJson.nested}}', mockFeatureStep);
+			expect("value" in filled ? JSON.parse(filled.value) : filled).toEqual({ carried: obj, inner: obj.nested });
 		});
 
 		it("should preserve origin for JSON variables", async () => {

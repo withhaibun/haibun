@@ -6,7 +6,7 @@ import { type TNavigateResult, parseDotPath, navigateValue } from "../../domains
 import { readSourceProperty, sourcePropertyOf } from "../../domains/source-properties.js";
 import { itemAt } from "../../domains/item-at.js";
 import { runEnvEntries, runEnvVariable, type TWorld } from "../domains/world.js";
-import { Origin, TOrigin, TProvenanceIdentifier, TStepValue } from "../../domains/protocol.js";
+import { Origin, productData, TOrigin, TProvenanceIdentifier, TStepValue } from "../../domains/protocol.js";
 import {
 	DOMAIN_JSON,
 	DOMAIN_NUMBER,
@@ -304,7 +304,7 @@ export class FeatureVariables {
 	}
 
 	/** `template` with each `{name}` given the value `name` resolves to, as a bare term resolves: a runtime argument, an
-	 *  environment variable or a variable. A lenient caller matches text, so a placeholder that doesn't resolve stays. */
+	 *  environment variable or a variable, with a structured value given as the JSON text of its own data (`productData`). A lenient caller matches text, so a placeholder that doesn't resolve stays. */
 	async interpolate(template: string, featureStep?: TFeatureStep, options?: { lenient?: boolean }): Promise<{ value: string; secret: boolean } | { error: string }> {
 		let value = template;
 		let secret = false;
@@ -317,7 +317,11 @@ export class FeatureVariables {
 			}
 			// A value built from a secret is a secret.
 			if (resolved.secret === true || this.isSecret(name)) secret = true;
-			value = value.replace(match[0], () => String(resolved.value));
+			// A structured value, such as a statement's products, is written as the JSON text of its own data, without the markers dispatch
+			// adds to products, so a domain that reads JSON parses the data the step returned.
+			const { value: filled } = resolved;
+			const text = typeof filled !== "object" || filled === null ? String(filled) : JSON.stringify(Array.isArray(filled) ? filled : productData(filled as Record<string, unknown>));
+			value = value.replace(match[0], () => text);
 		}
 		return { value, secret };
 	}
