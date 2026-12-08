@@ -8,29 +8,33 @@
 			"actuality": {
 				"text": "e2e-tests/tests, node_modules/@haibun/web-playwright/waypoints, node_modules/@haibun/cli/waypoints, node_modules/@haibun/web-server-hono/waypoints",
 				"status": "passed",
-				"tookMs": 27300,
+				"tookMs": 20400,
 				"digest": {
-					"sources": "21f332a2c86575dfde74f9f37691d7b5055f5914b7d202df5e5f92c9731d7fd8"
+					"sources": "8299d475c37459e6f98febb0a233d6feaa50fc3bf6d612c1d0c89f58c4f447f3"
 				}
 			},
 			"features": {
 				"/features/a11y-fail.feature": {
 					"text": "/features/a11y-fail",
 					"status": "passed",
-					"tookMs": 1100,
+					"tookMs": 800,
 					"digest": {
 						"source": "78aa8ffcfe2f4f190c22b0f09d7274668175366d"
 					},
 					"steps": 13,
 					"cause": {
-						"kind": "requested"
+						"kind": "input",
+						"of": "WebPlaywright",
+						"was": "c6edbd36410d28856b5580475acc2dd9cd7d547e7ae47e1e6c94f6eb2c6467d3",
+						"now": "487f7e5fdbb7abfa0201d9887bc0ac5927a80497a91d704acd6dbae8ed9687c1",
+						"age": 1796713294645.346
 					},
 					"sources": {
 						"e2e-tests/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"e2e-tests/tests": "0d9dafca3613dee403f02bbeb0a20eb5b45b883c74955a7f92dd2d3bab5315ca",
 						"modules/cli/src": "f9f60012c3a3edc747174d8d8626969e25d4e2dcb163314fedc2321984e3f469",
 						"modules/cli/waypoints": "d19aad72a9395a60e30763d16e84f53ab8e5b9cba151303e567bbb5626e099d5",
-						"modules/core/src": "328f6603ac8b780f8032d3a7d14f024e3ee8320d816f77e9b135f407f75c429a",
+						"modules/core/src": "8bcdab989e86c515a84982fd2b800182ab6d868f31da3bc5b47f8cfef05b9318",
 						"modules/domain-storage/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
 						"modules/monitor-otel/src": "271df54361bd716c8f1d6176d5824ff70e9b94ac84910433c4adf0c6d3656a5b",
@@ -46,35 +50,51 @@
 						"modules/web-playwright/waypoints": "d77f54ce0dacbd5a55afe9a4cbbaec08f3172740201a848f0dcd600674892099",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
 						"modules/web-server-hono/waypoints": "201f72a3dd97e7d494d51f3f9d60bc447ef83372f7a461d7b265f81e2f06a6f4",
-						"VariablesStepper": "c042ac495d7ae57948e928c32fd1b95fd471363f35f104124bcdfb4177b2e487",
-						"LogicStepper": "a0748a0991482794fdc3acee3abf9a93234f70c442b5d74acb66ff2da523889d",
-						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672",
-						"WebPlaywright": "f429ba63c0e8010fc554a3e1fa0d14b4ed333809681fb4979de6e94e7e378ab8",
-						"WebServerStepper": "030c00164d009dae4d4ce56ee390510c8149a83a34331403fba25077bb1f4586",
-						"A11yStepper": "b216d906114ba00c452ecbac46030e8617e2a6a91d395dd673aa8090114392cd",
-						"WayfareStepper": "da0c4e65f4de8655498df73af271c1d3f0f494c43510f01c2c65f572b398c30e"
+						"VariablesStepper": "7b8f8ca926fdca783d6996490b0c2b772ba465a3aaaeedda6efee7cd4dd15c08",
+						"LogicStepper": "53d3d48f43b7755fbff999aef2b1f75fc85a911469a69ff838d07e737bfd0f25",
+						"Haibun": "ecaf631f983f6bb4dddb9dba98867a0ec0afc7694953545e89d339e435ad9062",
+						"WebPlaywright": "487f7e5fdbb7abfa0201d9887bc0ac5927a80497a91d704acd6dbae8ed9687c1",
+						"WebServerStepper": "9e138c0a1c2dbb442b0315e070c526430f094036fb5cd6f99d9cfda89cd5ed87",
+						"A11yStepper": "5dfec546bf3258a73a7228e967254e4ed880b12814edd6f9b5013c896239cc42",
+						"WayfareStepper": "23af5a92ab8dca6e1bdb418dae4825e2aa8ec1d1b5e15c17825d5dc67594b75b"
 					},
 					"used": {
 						"FeatureWaypoints": "",
-						"SavedDeclaration": ""
+						"SavedDeclaration": "",
+						"Assertor:https://github.com/dequelabs/axe-core/releases/tag/v4.14.0": "",
+						"TestSubject:http://localhost:8123/a11y.html": "",
+						"TestCase:https://dequeuniversity.com/rules/axe/4.14/document-title": "",
+						"TestCase:https://dequeuniversity.com/rules/axe/4.14/html-has-lang": "",
+						"TestCase:https://dequeuniversity.com/rules/axe/4.14/label": "",
+						"TestCase:https://dequeuniversity.com/rules/axe/4.14/landmark-one-main": "",
+						"TestCase:https://dequeuniversity.com/rules/axe/4.14/region": "",
+						"TestCase:https://dequeuniversity.com/rules/axe/4.14/aria-hidden-body": "",
+						"TestCase:https://dequeuniversity.com/rules/axe/4.14/button-name": "",
+						"TestCase:https://dequeuniversity.com/rules/axe/4.14/color-contrast": "",
+						"TestCase:https://dequeuniversity.com/rules/axe/4.14/empty-heading": "",
+						"TestCase:https://dequeuniversity.com/rules/axe/4.14/form-field-multiple-labels": "",
+						"TestCase:https://dequeuniversity.com/rules/axe/4.14/heading-order": "",
+						"TestCase:https://dequeuniversity.com/rules/axe/4.14/label-title-only": "",
+						"TestCase:https://dequeuniversity.com/rules/axe/4.14/nested-interactive": "",
+						"TestCase:https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one": ""
 					},
 					"generated": [
 						"*",
 						"Assertion",
-						"Assertion:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/aria-hidden-body",
-						"Assertion:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/button-name",
-						"Assertion:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/color-contrast",
-						"Assertion:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/document-title",
-						"Assertion:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/empty-heading",
-						"Assertion:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/form-field-multiple-labels",
-						"Assertion:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/heading-order",
-						"Assertion:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/html-has-lang",
-						"Assertion:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/label",
-						"Assertion:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/label-title-only",
-						"Assertion:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/landmark-one-main",
-						"Assertion:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/nested-interactive",
-						"Assertion:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one",
-						"Assertion:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/region",
+						"Assertion:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/aria-hidden-body",
+						"Assertion:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/button-name",
+						"Assertion:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/color-contrast",
+						"Assertion:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/document-title",
+						"Assertion:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/empty-heading",
+						"Assertion:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/form-field-multiple-labels",
+						"Assertion:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/heading-order",
+						"Assertion:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/html-has-lang",
+						"Assertion:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/label",
+						"Assertion:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/label-title-only",
+						"Assertion:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/landmark-one-main",
+						"Assertion:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/nested-interactive",
+						"Assertion:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one",
+						"Assertion:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/region",
 						"Assertor",
 						"Assertor:https://github.com/dequelabs/axe-core/releases/tag/v4.14.0",
 						"FeatureWaypoints",
@@ -104,29 +124,29 @@
 						"FeatureWaypoints:/features/workflow.feature.ts",
 						"FeatureWaypoints:/features/xss.feature",
 						"Pointer",
-						"Pointer:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/aria-hidden-body pointer 0",
-						"Pointer:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/button-name pointer 0",
-						"Pointer:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/color-contrast pointer 0",
-						"Pointer:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/color-contrast pointer 1",
-						"Pointer:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/color-contrast pointer 2",
-						"Pointer:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/color-contrast pointer 3",
-						"Pointer:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/color-contrast pointer 4",
-						"Pointer:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/document-title pointer 0",
-						"Pointer:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/empty-heading pointer 0",
-						"Pointer:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/form-field-multiple-labels pointer 0",
-						"Pointer:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/form-field-multiple-labels pointer 1",
-						"Pointer:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/heading-order pointer 0",
-						"Pointer:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/html-has-lang pointer 0",
-						"Pointer:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/label pointer 0",
-						"Pointer:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/label-title-only pointer 0",
-						"Pointer:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/label-title-only pointer 1",
-						"Pointer:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/landmark-one-main pointer 0",
-						"Pointer:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/nested-interactive pointer 0",
-						"Pointer:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one pointer 0",
-						"Pointer:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/region pointer 0",
-						"Pointer:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/region pointer 1",
-						"Pointer:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/region pointer 2",
-						"Pointer:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/region pointer 3",
+						"Pointer:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/aria-hidden-body pointer 0",
+						"Pointer:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/button-name pointer 0",
+						"Pointer:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/color-contrast pointer 0",
+						"Pointer:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/color-contrast pointer 1",
+						"Pointer:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/color-contrast pointer 2",
+						"Pointer:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/color-contrast pointer 3",
+						"Pointer:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/color-contrast pointer 4",
+						"Pointer:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/document-title pointer 0",
+						"Pointer:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/empty-heading pointer 0",
+						"Pointer:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/form-field-multiple-labels pointer 0",
+						"Pointer:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/form-field-multiple-labels pointer 1",
+						"Pointer:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/heading-order pointer 0",
+						"Pointer:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/html-has-lang pointer 0",
+						"Pointer:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/label pointer 0",
+						"Pointer:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/label-title-only pointer 0",
+						"Pointer:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/label-title-only pointer 1",
+						"Pointer:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/landmark-one-main pointer 0",
+						"Pointer:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/nested-interactive pointer 0",
+						"Pointer:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one pointer 0",
+						"Pointer:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/region pointer 0",
+						"Pointer:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/region pointer 1",
+						"Pointer:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/region pointer 2",
+						"Pointer:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/region pointer 3",
 						"TestCase",
 						"TestCase:https://dequeuniversity.com/rules/axe/4.14/aria-hidden-body",
 						"TestCase:https://dequeuniversity.com/rules/axe/4.14/button-name",
@@ -143,42 +163,46 @@
 						"TestCase:https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one",
 						"TestCase:https://dequeuniversity.com/rules/axe/4.14/region",
 						"TestResult",
-						"TestResult:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/aria-hidden-body result",
-						"TestResult:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/button-name result",
-						"TestResult:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/color-contrast result",
-						"TestResult:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/document-title result",
-						"TestResult:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/empty-heading result",
-						"TestResult:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/form-field-multiple-labels result",
-						"TestResult:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/heading-order result",
-						"TestResult:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/html-has-lang result",
-						"TestResult:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/label result",
-						"TestResult:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/label-title-only result",
-						"TestResult:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/landmark-one-main result",
-						"TestResult:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/nested-interactive result",
-						"TestResult:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one result",
-						"TestResult:1796684148278-1.0.1.2.10.1 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/region result",
+						"TestResult:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/aria-hidden-body result",
+						"TestResult:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/button-name result",
+						"TestResult:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/color-contrast result",
+						"TestResult:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/document-title result",
+						"TestResult:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/empty-heading result",
+						"TestResult:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/form-field-multiple-labels result",
+						"TestResult:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/heading-order result",
+						"TestResult:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/html-has-lang result",
+						"TestResult:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/label result",
+						"TestResult:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/label-title-only result",
+						"TestResult:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/landmark-one-main result",
+						"TestResult:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/nested-interactive result",
+						"TestResult:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one result",
+						"TestResult:1796732678901-1.0.1.2.10.1 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/region result",
 						"TestSubject",
-						"TestSubject:http://localhost:14123/a11y.html"
+						"TestSubject:http://localhost:8123/a11y.html"
 					],
 					"recorded": true
 				},
 				"/features/a11y-pass.feature": {
 					"text": "/features/a11y-pass",
 					"status": "passed",
-					"tookMs": 600,
+					"tookMs": 500,
 					"digest": {
 						"source": "dca1160325696091b569f8b2f34d21357f787366"
 					},
 					"steps": 13,
 					"cause": {
-						"kind": "requested"
+						"kind": "input",
+						"of": "WebPlaywright",
+						"was": "c6edbd36410d28856b5580475acc2dd9cd7d547e7ae47e1e6c94f6eb2c6467d3",
+						"now": "487f7e5fdbb7abfa0201d9887bc0ac5927a80497a91d704acd6dbae8ed9687c1",
+						"age": 1796713294645.346
 					},
 					"sources": {
 						"e2e-tests/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"e2e-tests/tests": "0d9dafca3613dee403f02bbeb0a20eb5b45b883c74955a7f92dd2d3bab5315ca",
 						"modules/cli/src": "f9f60012c3a3edc747174d8d8626969e25d4e2dcb163314fedc2321984e3f469",
 						"modules/cli/waypoints": "d19aad72a9395a60e30763d16e84f53ab8e5b9cba151303e567bbb5626e099d5",
-						"modules/core/src": "328f6603ac8b780f8032d3a7d14f024e3ee8320d816f77e9b135f407f75c429a",
+						"modules/core/src": "8bcdab989e86c515a84982fd2b800182ab6d868f31da3bc5b47f8cfef05b9318",
 						"modules/domain-storage/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
 						"modules/monitor-otel/src": "271df54361bd716c8f1d6176d5824ff70e9b94ac84910433c4adf0c6d3656a5b",
@@ -194,31 +218,48 @@
 						"modules/web-playwright/waypoints": "d77f54ce0dacbd5a55afe9a4cbbaec08f3172740201a848f0dcd600674892099",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
 						"modules/web-server-hono/waypoints": "201f72a3dd97e7d494d51f3f9d60bc447ef83372f7a461d7b265f81e2f06a6f4",
-						"VariablesStepper": "c042ac495d7ae57948e928c32fd1b95fd471363f35f104124bcdfb4177b2e487",
-						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672",
-						"WebPlaywright": "f429ba63c0e8010fc554a3e1fa0d14b4ed333809681fb4979de6e94e7e378ab8",
-						"WebServerStepper": "030c00164d009dae4d4ce56ee390510c8149a83a34331403fba25077bb1f4586",
-						"A11yStepper": "b216d906114ba00c452ecbac46030e8617e2a6a91d395dd673aa8090114392cd",
-						"WayfareStepper": "da0c4e65f4de8655498df73af271c1d3f0f494c43510f01c2c65f572b398c30e"
+						"VariablesStepper": "7b8f8ca926fdca783d6996490b0c2b772ba465a3aaaeedda6efee7cd4dd15c08",
+						"Haibun": "ecaf631f983f6bb4dddb9dba98867a0ec0afc7694953545e89d339e435ad9062",
+						"WebPlaywright": "487f7e5fdbb7abfa0201d9887bc0ac5927a80497a91d704acd6dbae8ed9687c1",
+						"WebServerStepper": "9e138c0a1c2dbb442b0315e070c526430f094036fb5cd6f99d9cfda89cd5ed87",
+						"A11yStepper": "5dfec546bf3258a73a7228e967254e4ed880b12814edd6f9b5013c896239cc42",
+						"WayfareStepper": "23af5a92ab8dca6e1bdb418dae4825e2aa8ec1d1b5e15c17825d5dc67594b75b"
 					},
-					"used": {},
+					"used": {
+						"Assertor:https://github.com/dequelabs/axe-core/releases/tag/v4.14.0": "/features/a11y-fail.feature",
+						"TestSubject:http://localhost:8123/a11y.html": "/features/a11y-fail.feature",
+						"TestCase:https://dequeuniversity.com/rules/axe/4.14/document-title": "/features/a11y-fail.feature",
+						"TestCase:https://dequeuniversity.com/rules/axe/4.14/html-has-lang": "/features/a11y-fail.feature",
+						"TestCase:https://dequeuniversity.com/rules/axe/4.14/label": "/features/a11y-fail.feature",
+						"TestCase:https://dequeuniversity.com/rules/axe/4.14/landmark-one-main": "/features/a11y-fail.feature",
+						"TestCase:https://dequeuniversity.com/rules/axe/4.14/region": "/features/a11y-fail.feature",
+						"TestCase:https://dequeuniversity.com/rules/axe/4.14/aria-hidden-body": "/features/a11y-fail.feature",
+						"TestCase:https://dequeuniversity.com/rules/axe/4.14/button-name": "/features/a11y-fail.feature",
+						"TestCase:https://dequeuniversity.com/rules/axe/4.14/color-contrast": "/features/a11y-fail.feature",
+						"TestCase:https://dequeuniversity.com/rules/axe/4.14/empty-heading": "/features/a11y-fail.feature",
+						"TestCase:https://dequeuniversity.com/rules/axe/4.14/form-field-multiple-labels": "/features/a11y-fail.feature",
+						"TestCase:https://dequeuniversity.com/rules/axe/4.14/heading-order": "/features/a11y-fail.feature",
+						"TestCase:https://dequeuniversity.com/rules/axe/4.14/label-title-only": "/features/a11y-fail.feature",
+						"TestCase:https://dequeuniversity.com/rules/axe/4.14/nested-interactive": "/features/a11y-fail.feature",
+						"TestCase:https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one": "/features/a11y-fail.feature"
+					},
 					"generated": [
 						"*",
 						"Assertion",
-						"Assertion:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/aria-hidden-body",
-						"Assertion:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/button-name",
-						"Assertion:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/color-contrast",
-						"Assertion:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/document-title",
-						"Assertion:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/empty-heading",
-						"Assertion:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/form-field-multiple-labels",
-						"Assertion:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/heading-order",
-						"Assertion:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/html-has-lang",
-						"Assertion:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/label",
-						"Assertion:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/label-title-only",
-						"Assertion:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/landmark-one-main",
-						"Assertion:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/nested-interactive",
-						"Assertion:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one",
-						"Assertion:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/region",
+						"Assertion:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/aria-hidden-body",
+						"Assertion:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/button-name",
+						"Assertion:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/color-contrast",
+						"Assertion:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/document-title",
+						"Assertion:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/empty-heading",
+						"Assertion:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/form-field-multiple-labels",
+						"Assertion:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/heading-order",
+						"Assertion:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/html-has-lang",
+						"Assertion:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/label",
+						"Assertion:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/label-title-only",
+						"Assertion:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/landmark-one-main",
+						"Assertion:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/nested-interactive",
+						"Assertion:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one",
+						"Assertion:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/region",
 						"Assertor",
 						"Assertor:https://github.com/dequelabs/axe-core/releases/tag/v4.14.0",
 						"FeatureWaypoints",
@@ -248,29 +289,29 @@
 						"FeatureWaypoints:/features/workflow.feature.ts",
 						"FeatureWaypoints:/features/xss.feature",
 						"Pointer",
-						"Pointer:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/aria-hidden-body pointer 0",
-						"Pointer:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/button-name pointer 0",
-						"Pointer:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/color-contrast pointer 0",
-						"Pointer:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/color-contrast pointer 1",
-						"Pointer:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/color-contrast pointer 2",
-						"Pointer:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/color-contrast pointer 3",
-						"Pointer:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/color-contrast pointer 4",
-						"Pointer:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/document-title pointer 0",
-						"Pointer:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/empty-heading pointer 0",
-						"Pointer:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/form-field-multiple-labels pointer 0",
-						"Pointer:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/form-field-multiple-labels pointer 1",
-						"Pointer:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/heading-order pointer 0",
-						"Pointer:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/html-has-lang pointer 0",
-						"Pointer:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/label pointer 0",
-						"Pointer:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/label-title-only pointer 0",
-						"Pointer:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/label-title-only pointer 1",
-						"Pointer:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/landmark-one-main pointer 0",
-						"Pointer:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/nested-interactive pointer 0",
-						"Pointer:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one pointer 0",
-						"Pointer:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/region pointer 0",
-						"Pointer:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/region pointer 1",
-						"Pointer:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/region pointer 2",
-						"Pointer:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/region pointer 3",
+						"Pointer:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/aria-hidden-body pointer 0",
+						"Pointer:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/button-name pointer 0",
+						"Pointer:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/color-contrast pointer 0",
+						"Pointer:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/color-contrast pointer 1",
+						"Pointer:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/color-contrast pointer 2",
+						"Pointer:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/color-contrast pointer 3",
+						"Pointer:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/color-contrast pointer 4",
+						"Pointer:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/document-title pointer 0",
+						"Pointer:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/empty-heading pointer 0",
+						"Pointer:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/form-field-multiple-labels pointer 0",
+						"Pointer:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/form-field-multiple-labels pointer 1",
+						"Pointer:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/heading-order pointer 0",
+						"Pointer:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/html-has-lang pointer 0",
+						"Pointer:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/label pointer 0",
+						"Pointer:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/label-title-only pointer 0",
+						"Pointer:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/label-title-only pointer 1",
+						"Pointer:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/landmark-one-main pointer 0",
+						"Pointer:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/nested-interactive pointer 0",
+						"Pointer:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one pointer 0",
+						"Pointer:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/region pointer 0",
+						"Pointer:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/region pointer 1",
+						"Pointer:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/region pointer 2",
+						"Pointer:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/region pointer 3",
 						"TestCase",
 						"TestCase:https://dequeuniversity.com/rules/axe/4.14/aria-hidden-body",
 						"TestCase:https://dequeuniversity.com/rules/axe/4.14/button-name",
@@ -287,22 +328,22 @@
 						"TestCase:https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one",
 						"TestCase:https://dequeuniversity.com/rules/axe/4.14/region",
 						"TestResult",
-						"TestResult:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/aria-hidden-body result",
-						"TestResult:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/button-name result",
-						"TestResult:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/color-contrast result",
-						"TestResult:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/document-title result",
-						"TestResult:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/empty-heading result",
-						"TestResult:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/form-field-multiple-labels result",
-						"TestResult:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/heading-order result",
-						"TestResult:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/html-has-lang result",
-						"TestResult:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/label result",
-						"TestResult:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/label-title-only result",
-						"TestResult:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/landmark-one-main result",
-						"TestResult:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/nested-interactive result",
-						"TestResult:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one result",
-						"TestResult:1796684148278-2.0.2.2.10 http://localhost:14123/a11y.html https://dequeuniversity.com/rules/axe/4.14/region result",
+						"TestResult:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/aria-hidden-body result",
+						"TestResult:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/button-name result",
+						"TestResult:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/color-contrast result",
+						"TestResult:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/document-title result",
+						"TestResult:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/empty-heading result",
+						"TestResult:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/form-field-multiple-labels result",
+						"TestResult:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/heading-order result",
+						"TestResult:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/html-has-lang result",
+						"TestResult:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/label result",
+						"TestResult:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/label-title-only result",
+						"TestResult:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/landmark-one-main result",
+						"TestResult:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/nested-interactive result",
+						"TestResult:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one result",
+						"TestResult:1796732678901-2.0.2.2.10 http://localhost:8123/a11y.html https://dequeuniversity.com/rules/axe/4.14/region result",
 						"TestSubject",
-						"TestSubject:http://localhost:14123/a11y.html"
+						"TestSubject:http://localhost:8123/a11y.html"
 					],
 					"recorded": true
 				},
@@ -315,14 +356,16 @@
 					},
 					"steps": 8,
 					"cause": {
-						"kind": "requested"
+						"kind": "provides",
+						"of": "/features/auth-basic.feature",
+						"age": 1796713294645.346
 					},
 					"sources": {
 						"e2e-tests/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"e2e-tests/tests": "0d9dafca3613dee403f02bbeb0a20eb5b45b883c74955a7f92dd2d3bab5315ca",
 						"modules/cli/src": "f9f60012c3a3edc747174d8d8626969e25d4e2dcb163314fedc2321984e3f469",
 						"modules/cli/waypoints": "d19aad72a9395a60e30763d16e84f53ab8e5b9cba151303e567bbb5626e099d5",
-						"modules/core/src": "328f6603ac8b780f8032d3a7d14f024e3ee8320d816f77e9b135f407f75c429a",
+						"modules/core/src": "8bcdab989e86c515a84982fd2b800182ab6d868f31da3bc5b47f8cfef05b9318",
 						"modules/domain-storage/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
 						"modules/monitor-otel/src": "271df54361bd716c8f1d6176d5824ff70e9b94ac84910433c4adf0c6d3656a5b",
@@ -338,9 +381,9 @@
 						"modules/web-playwright/waypoints": "d77f54ce0dacbd5a55afe9a4cbbaec08f3172740201a848f0dcd600674892099",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
 						"modules/web-server-hono/waypoints": "201f72a3dd97e7d494d51f3f9d60bc447ef83372f7a461d7b265f81e2f06a6f4",
-						"VariablesStepper": "c042ac495d7ae57948e928c32fd1b95fd471363f35f104124bcdfb4177b2e487",
-						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672",
-						"WayfareStepper": "da0c4e65f4de8655498df73af271c1d3f0f494c43510f01c2c65f572b398c30e"
+						"VariablesStepper": "7b8f8ca926fdca783d6996490b0c2b772ba465a3aaaeedda6efee7cd4dd15c08",
+						"Haibun": "ecaf631f983f6bb4dddb9dba98867a0ec0afc7694953545e89d339e435ad9062",
+						"WayfareStepper": "23af5a92ab8dca6e1bdb418dae4825e2aa8ec1d1b5e15c17825d5dc67594b75b"
 					},
 					"used": {},
 					"generated": [
@@ -389,14 +432,18 @@
 					},
 					"steps": 63,
 					"cause": {
-						"kind": "requested"
+						"kind": "input",
+						"of": "WebPlaywright",
+						"was": "c6edbd36410d28856b5580475acc2dd9cd7d547e7ae47e1e6c94f6eb2c6467d3",
+						"now": "487f7e5fdbb7abfa0201d9887bc0ac5927a80497a91d704acd6dbae8ed9687c1",
+						"age": 1796713294645.346
 					},
 					"sources": {
 						"e2e-tests/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"e2e-tests/tests": "0d9dafca3613dee403f02bbeb0a20eb5b45b883c74955a7f92dd2d3bab5315ca",
 						"modules/cli/src": "f9f60012c3a3edc747174d8d8626969e25d4e2dcb163314fedc2321984e3f469",
 						"modules/cli/waypoints": "d19aad72a9395a60e30763d16e84f53ab8e5b9cba151303e567bbb5626e099d5",
-						"modules/core/src": "328f6603ac8b780f8032d3a7d14f024e3ee8320d816f77e9b135f407f75c429a",
+						"modules/core/src": "8bcdab989e86c515a84982fd2b800182ab6d868f31da3bc5b47f8cfef05b9318",
 						"modules/domain-storage/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
 						"modules/monitor-otel/src": "271df54361bd716c8f1d6176d5824ff70e9b94ac84910433c4adf0c6d3656a5b",
@@ -412,12 +459,12 @@
 						"modules/web-playwright/waypoints": "d77f54ce0dacbd5a55afe9a4cbbaec08f3172740201a848f0dcd600674892099",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
 						"modules/web-server-hono/waypoints": "201f72a3dd97e7d494d51f3f9d60bc447ef83372f7a461d7b265f81e2f06a6f4",
-						"VariablesStepper": "c042ac495d7ae57948e928c32fd1b95fd471363f35f104124bcdfb4177b2e487",
-						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672",
-						"WebPlaywright": "f429ba63c0e8010fc554a3e1fa0d14b4ed333809681fb4979de6e94e7e378ab8",
-						"WebServerStepper": "030c00164d009dae4d4ce56ee390510c8149a83a34331403fba25077bb1f4586",
-						"WayfareStepper": "da0c4e65f4de8655498df73af271c1d3f0f494c43510f01c2c65f572b398c30e",
-						"TestServer": "aec657aeb77fc475b34b5bd455a522bc408cd4a3e0ee336272e0622d9ad2d522"
+						"VariablesStepper": "7b8f8ca926fdca783d6996490b0c2b772ba465a3aaaeedda6efee7cd4dd15c08",
+						"Haibun": "ecaf631f983f6bb4dddb9dba98867a0ec0afc7694953545e89d339e435ad9062",
+						"WebPlaywright": "487f7e5fdbb7abfa0201d9887bc0ac5927a80497a91d704acd6dbae8ed9687c1",
+						"WebServerStepper": "9e138c0a1c2dbb442b0315e070c526430f094036fb5cd6f99d9cfda89cd5ed87",
+						"WayfareStepper": "23af5a92ab8dca6e1bdb418dae4825e2aa8ec1d1b5e15c17825d5dc67594b75b",
+						"TestServer": "df4088095f61af5cc9bb0836c04c840c18ac219ffecb3cb5ca1d7528ea799962"
 					},
 					"used": {},
 					"generated": [
@@ -460,14 +507,18 @@
 					},
 					"steps": 91,
 					"cause": {
-						"kind": "requested"
+						"kind": "input",
+						"of": "WebPlaywright",
+						"was": "c6edbd36410d28856b5580475acc2dd9cd7d547e7ae47e1e6c94f6eb2c6467d3",
+						"now": "487f7e5fdbb7abfa0201d9887bc0ac5927a80497a91d704acd6dbae8ed9687c1",
+						"age": 1796713294645.346
 					},
 					"sources": {
 						"e2e-tests/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"e2e-tests/tests": "0d9dafca3613dee403f02bbeb0a20eb5b45b883c74955a7f92dd2d3bab5315ca",
 						"modules/cli/src": "f9f60012c3a3edc747174d8d8626969e25d4e2dcb163314fedc2321984e3f469",
 						"modules/cli/waypoints": "d19aad72a9395a60e30763d16e84f53ab8e5b9cba151303e567bbb5626e099d5",
-						"modules/core/src": "328f6603ac8b780f8032d3a7d14f024e3ee8320d816f77e9b135f407f75c429a",
+						"modules/core/src": "8bcdab989e86c515a84982fd2b800182ab6d868f31da3bc5b47f8cfef05b9318",
 						"modules/domain-storage/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
 						"modules/monitor-otel/src": "271df54361bd716c8f1d6176d5824ff70e9b94ac84910433c4adf0c6d3656a5b",
@@ -483,12 +534,12 @@
 						"modules/web-playwright/waypoints": "d77f54ce0dacbd5a55afe9a4cbbaec08f3172740201a848f0dcd600674892099",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
 						"modules/web-server-hono/waypoints": "201f72a3dd97e7d494d51f3f9d60bc447ef83372f7a461d7b265f81e2f06a6f4",
-						"VariablesStepper": "c042ac495d7ae57948e928c32fd1b95fd471363f35f104124bcdfb4177b2e487",
-						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672",
-						"WebPlaywright": "f429ba63c0e8010fc554a3e1fa0d14b4ed333809681fb4979de6e94e7e378ab8",
-						"WebServerStepper": "030c00164d009dae4d4ce56ee390510c8149a83a34331403fba25077bb1f4586",
-						"WayfareStepper": "da0c4e65f4de8655498df73af271c1d3f0f494c43510f01c2c65f572b398c30e",
-						"TestServer": "aec657aeb77fc475b34b5bd455a522bc408cd4a3e0ee336272e0622d9ad2d522"
+						"VariablesStepper": "7b8f8ca926fdca783d6996490b0c2b772ba465a3aaaeedda6efee7cd4dd15c08",
+						"Haibun": "ecaf631f983f6bb4dddb9dba98867a0ec0afc7694953545e89d339e435ad9062",
+						"WebPlaywright": "487f7e5fdbb7abfa0201d9887bc0ac5927a80497a91d704acd6dbae8ed9687c1",
+						"WebServerStepper": "9e138c0a1c2dbb442b0315e070c526430f094036fb5cd6f99d9cfda89cd5ed87",
+						"WayfareStepper": "23af5a92ab8dca6e1bdb418dae4825e2aa8ec1d1b5e15c17825d5dc67594b75b",
+						"TestServer": "df4088095f61af5cc9bb0836c04c840c18ac219ffecb3cb5ca1d7528ea799962"
 					},
 					"used": {},
 					"generated": [
@@ -525,20 +576,24 @@
 				"/features/auth-form.feature": {
 					"text": "/features/auth-form",
 					"status": "passed",
-					"tookMs": 1400,
+					"tookMs": 1100,
 					"digest": {
 						"source": "c2021a9dc4c5b0de6b474eec449780018a4c3f99"
 					},
 					"steps": 26,
 					"cause": {
-						"kind": "requested"
+						"kind": "input",
+						"of": "WebPlaywright",
+						"was": "c6edbd36410d28856b5580475acc2dd9cd7d547e7ae47e1e6c94f6eb2c6467d3",
+						"now": "487f7e5fdbb7abfa0201d9887bc0ac5927a80497a91d704acd6dbae8ed9687c1",
+						"age": 1796713294645.346
 					},
 					"sources": {
 						"e2e-tests/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"e2e-tests/tests": "0d9dafca3613dee403f02bbeb0a20eb5b45b883c74955a7f92dd2d3bab5315ca",
 						"modules/cli/src": "f9f60012c3a3edc747174d8d8626969e25d4e2dcb163314fedc2321984e3f469",
 						"modules/cli/waypoints": "d19aad72a9395a60e30763d16e84f53ab8e5b9cba151303e567bbb5626e099d5",
-						"modules/core/src": "328f6603ac8b780f8032d3a7d14f024e3ee8320d816f77e9b135f407f75c429a",
+						"modules/core/src": "8bcdab989e86c515a84982fd2b800182ab6d868f31da3bc5b47f8cfef05b9318",
 						"modules/domain-storage/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
 						"modules/monitor-otel/src": "271df54361bd716c8f1d6176d5824ff70e9b94ac84910433c4adf0c6d3656a5b",
@@ -554,12 +609,12 @@
 						"modules/web-playwright/waypoints": "d77f54ce0dacbd5a55afe9a4cbbaec08f3172740201a848f0dcd600674892099",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
 						"modules/web-server-hono/waypoints": "201f72a3dd97e7d494d51f3f9d60bc447ef83372f7a461d7b265f81e2f06a6f4",
-						"VariablesStepper": "c042ac495d7ae57948e928c32fd1b95fd471363f35f104124bcdfb4177b2e487",
-						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672",
-						"WebPlaywright": "f429ba63c0e8010fc554a3e1fa0d14b4ed333809681fb4979de6e94e7e378ab8",
-						"WebServerStepper": "030c00164d009dae4d4ce56ee390510c8149a83a34331403fba25077bb1f4586",
-						"WayfareStepper": "da0c4e65f4de8655498df73af271c1d3f0f494c43510f01c2c65f572b398c30e",
-						"TestServer": "aec657aeb77fc475b34b5bd455a522bc408cd4a3e0ee336272e0622d9ad2d522"
+						"VariablesStepper": "7b8f8ca926fdca783d6996490b0c2b772ba465a3aaaeedda6efee7cd4dd15c08",
+						"Haibun": "ecaf631f983f6bb4dddb9dba98867a0ec0afc7694953545e89d339e435ad9062",
+						"WebPlaywright": "487f7e5fdbb7abfa0201d9887bc0ac5927a80497a91d704acd6dbae8ed9687c1",
+						"WebServerStepper": "9e138c0a1c2dbb442b0315e070c526430f094036fb5cd6f99d9cfda89cd5ed87",
+						"WayfareStepper": "23af5a92ab8dca6e1bdb418dae4825e2aa8ec1d1b5e15c17825d5dc67594b75b",
+						"TestServer": "df4088095f61af5cc9bb0836c04c840c18ac219ffecb3cb5ca1d7528ea799962"
 					},
 					"used": {},
 					"generated": [
@@ -596,20 +651,22 @@
 				"/features/claims.feature": {
 					"text": "/features/claims",
 					"status": "passed",
-					"tookMs": 100,
+					"tookMs": 0,
 					"digest": {
 						"source": "a40a0403709447c0d71f52e83dfe6ef5a4b5a8fb"
 					},
 					"steps": 4,
 					"cause": {
-						"kind": "requested"
+						"kind": "informed",
+						"of": "/features/auth-basic.feature",
+						"age": 1796713294645.346
 					},
 					"sources": {
 						"e2e-tests/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"e2e-tests/tests": "0d9dafca3613dee403f02bbeb0a20eb5b45b883c74955a7f92dd2d3bab5315ca",
 						"modules/cli/src": "f9f60012c3a3edc747174d8d8626969e25d4e2dcb163314fedc2321984e3f469",
 						"modules/cli/waypoints": "d19aad72a9395a60e30763d16e84f53ab8e5b9cba151303e567bbb5626e099d5",
-						"modules/core/src": "328f6603ac8b780f8032d3a7d14f024e3ee8320d816f77e9b135f407f75c429a",
+						"modules/core/src": "8bcdab989e86c515a84982fd2b800182ab6d868f31da3bc5b47f8cfef05b9318",
 						"modules/domain-storage/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
 						"modules/monitor-otel/src": "271df54361bd716c8f1d6176d5824ff70e9b94ac84910433c4adf0c6d3656a5b",
@@ -625,8 +682,8 @@
 						"modules/web-playwright/waypoints": "d77f54ce0dacbd5a55afe9a4cbbaec08f3172740201a848f0dcd600674892099",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
 						"modules/web-server-hono/waypoints": "201f72a3dd97e7d494d51f3f9d60bc447ef83372f7a461d7b265f81e2f06a6f4",
-						"LogicStepper": "a0748a0991482794fdc3acee3abf9a93234f70c442b5d74acb66ff2da523889d",
-						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672"
+						"LogicStepper": "53d3d48f43b7755fbff999aef2b1f75fc85a911469a69ff838d07e737bfd0f25",
+						"Haibun": "ecaf631f983f6bb4dddb9dba98867a0ec0afc7694953545e89d339e435ad9062"
 					},
 					"used": {},
 					"generated": [
@@ -663,20 +720,24 @@
 				"/features/counter.feature": {
 					"text": "/features/counter",
 					"status": "passed",
-					"tookMs": 2500,
+					"tookMs": 600,
 					"digest": {
 						"source": "759fbc6459dc3c537c46c613d858a81087d2ef57"
 					},
 					"steps": 21,
 					"cause": {
-						"kind": "requested"
+						"kind": "input",
+						"of": "WebPlaywright",
+						"was": "c6edbd36410d28856b5580475acc2dd9cd7d547e7ae47e1e6c94f6eb2c6467d3",
+						"now": "487f7e5fdbb7abfa0201d9887bc0ac5927a80497a91d704acd6dbae8ed9687c1",
+						"age": 1796713294645.346
 					},
 					"sources": {
 						"e2e-tests/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"e2e-tests/tests": "0d9dafca3613dee403f02bbeb0a20eb5b45b883c74955a7f92dd2d3bab5315ca",
 						"modules/cli/src": "f9f60012c3a3edc747174d8d8626969e25d4e2dcb163314fedc2321984e3f469",
 						"modules/cli/waypoints": "d19aad72a9395a60e30763d16e84f53ab8e5b9cba151303e567bbb5626e099d5",
-						"modules/core/src": "328f6603ac8b780f8032d3a7d14f024e3ee8320d816f77e9b135f407f75c429a",
+						"modules/core/src": "8bcdab989e86c515a84982fd2b800182ab6d868f31da3bc5b47f8cfef05b9318",
 						"modules/domain-storage/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
 						"modules/monitor-otel/src": "271df54361bd716c8f1d6176d5824ff70e9b94ac84910433c4adf0c6d3656a5b",
@@ -692,12 +753,12 @@
 						"modules/web-playwright/waypoints": "d77f54ce0dacbd5a55afe9a4cbbaec08f3172740201a848f0dcd600674892099",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
 						"modules/web-server-hono/waypoints": "201f72a3dd97e7d494d51f3f9d60bc447ef83372f7a461d7b265f81e2f06a6f4",
-						"VariablesStepper": "c042ac495d7ae57948e928c32fd1b95fd471363f35f104124bcdfb4177b2e487",
-						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672",
-						"WebPlaywright": "f429ba63c0e8010fc554a3e1fa0d14b4ed333809681fb4979de6e94e7e378ab8",
-						"WebServerStepper": "030c00164d009dae4d4ce56ee390510c8149a83a34331403fba25077bb1f4586",
-						"WayfareStepper": "da0c4e65f4de8655498df73af271c1d3f0f494c43510f01c2c65f572b398c30e",
-						"TestServer": "aec657aeb77fc475b34b5bd455a522bc408cd4a3e0ee336272e0622d9ad2d522"
+						"VariablesStepper": "7b8f8ca926fdca783d6996490b0c2b772ba465a3aaaeedda6efee7cd4dd15c08",
+						"Haibun": "ecaf631f983f6bb4dddb9dba98867a0ec0afc7694953545e89d339e435ad9062",
+						"WebPlaywright": "487f7e5fdbb7abfa0201d9887bc0ac5927a80497a91d704acd6dbae8ed9687c1",
+						"WebServerStepper": "9e138c0a1c2dbb442b0315e070c526430f094036fb5cd6f99d9cfda89cd5ed87",
+						"WayfareStepper": "23af5a92ab8dca6e1bdb418dae4825e2aa8ec1d1b5e15c17825d5dc67594b75b",
+						"TestServer": "df4088095f61af5cc9bb0836c04c840c18ac219ffecb3cb5ca1d7528ea799962"
 					},
 					"used": {},
 					"generated": [
@@ -740,14 +801,18 @@
 					},
 					"steps": 21,
 					"cause": {
-						"kind": "requested"
+						"kind": "input",
+						"of": "WebPlaywright",
+						"was": "c6edbd36410d28856b5580475acc2dd9cd7d547e7ae47e1e6c94f6eb2c6467d3",
+						"now": "487f7e5fdbb7abfa0201d9887bc0ac5927a80497a91d704acd6dbae8ed9687c1",
+						"age": 1796713294645.346
 					},
 					"sources": {
 						"e2e-tests/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"e2e-tests/tests": "0d9dafca3613dee403f02bbeb0a20eb5b45b883c74955a7f92dd2d3bab5315ca",
 						"modules/cli/src": "f9f60012c3a3edc747174d8d8626969e25d4e2dcb163314fedc2321984e3f469",
 						"modules/cli/waypoints": "d19aad72a9395a60e30763d16e84f53ab8e5b9cba151303e567bbb5626e099d5",
-						"modules/core/src": "328f6603ac8b780f8032d3a7d14f024e3ee8320d816f77e9b135f407f75c429a",
+						"modules/core/src": "8bcdab989e86c515a84982fd2b800182ab6d868f31da3bc5b47f8cfef05b9318",
 						"modules/domain-storage/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
 						"modules/monitor-otel/src": "271df54361bd716c8f1d6176d5824ff70e9b94ac84910433c4adf0c6d3656a5b",
@@ -763,12 +828,12 @@
 						"modules/web-playwright/waypoints": "d77f54ce0dacbd5a55afe9a4cbbaec08f3172740201a848f0dcd600674892099",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
 						"modules/web-server-hono/waypoints": "201f72a3dd97e7d494d51f3f9d60bc447ef83372f7a461d7b265f81e2f06a6f4",
-						"VariablesStepper": "c042ac495d7ae57948e928c32fd1b95fd471363f35f104124bcdfb4177b2e487",
-						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672",
-						"WebPlaywright": "f429ba63c0e8010fc554a3e1fa0d14b4ed333809681fb4979de6e94e7e378ab8",
-						"WebServerStepper": "030c00164d009dae4d4ce56ee390510c8149a83a34331403fba25077bb1f4586",
-						"WayfareStepper": "da0c4e65f4de8655498df73af271c1d3f0f494c43510f01c2c65f572b398c30e",
-						"TestServer": "aec657aeb77fc475b34b5bd455a522bc408cd4a3e0ee336272e0622d9ad2d522"
+						"VariablesStepper": "7b8f8ca926fdca783d6996490b0c2b772ba465a3aaaeedda6efee7cd4dd15c08",
+						"Haibun": "ecaf631f983f6bb4dddb9dba98867a0ec0afc7694953545e89d339e435ad9062",
+						"WebPlaywright": "487f7e5fdbb7abfa0201d9887bc0ac5927a80497a91d704acd6dbae8ed9687c1",
+						"WebServerStepper": "9e138c0a1c2dbb442b0315e070c526430f094036fb5cd6f99d9cfda89cd5ed87",
+						"WayfareStepper": "23af5a92ab8dca6e1bdb418dae4825e2aa8ec1d1b5e15c17825d5dc67594b75b",
+						"TestServer": "df4088095f61af5cc9bb0836c04c840c18ac219ffecb3cb5ca1d7528ea799962"
 					},
 					"used": {},
 					"generated": [
@@ -811,14 +876,16 @@
 					},
 					"steps": 22,
 					"cause": {
-						"kind": "requested"
+						"kind": "informed",
+						"of": "/features/auth-basic.feature",
+						"age": 1796713294645.346
 					},
 					"sources": {
 						"e2e-tests/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"e2e-tests/tests": "0d9dafca3613dee403f02bbeb0a20eb5b45b883c74955a7f92dd2d3bab5315ca",
 						"modules/cli/src": "f9f60012c3a3edc747174d8d8626969e25d4e2dcb163314fedc2321984e3f469",
 						"modules/cli/waypoints": "d19aad72a9395a60e30763d16e84f53ab8e5b9cba151303e567bbb5626e099d5",
-						"modules/core/src": "328f6603ac8b780f8032d3a7d14f024e3ee8320d816f77e9b135f407f75c429a",
+						"modules/core/src": "8bcdab989e86c515a84982fd2b800182ab6d868f31da3bc5b47f8cfef05b9318",
 						"modules/domain-storage/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
 						"modules/monitor-otel/src": "271df54361bd716c8f1d6176d5824ff70e9b94ac84910433c4adf0c6d3656a5b",
@@ -834,9 +901,9 @@
 						"modules/web-playwright/waypoints": "d77f54ce0dacbd5a55afe9a4cbbaec08f3172740201a848f0dcd600674892099",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
 						"modules/web-server-hono/waypoints": "201f72a3dd97e7d494d51f3f9d60bc447ef83372f7a461d7b265f81e2f06a6f4",
-						"VariablesStepper": "c042ac495d7ae57948e928c32fd1b95fd471363f35f104124bcdfb4177b2e487",
-						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672",
-						"WayfareStepper": "da0c4e65f4de8655498df73af271c1d3f0f494c43510f01c2c65f572b398c30e"
+						"VariablesStepper": "7b8f8ca926fdca783d6996490b0c2b772ba465a3aaaeedda6efee7cd4dd15c08",
+						"Haibun": "ecaf631f983f6bb4dddb9dba98867a0ec0afc7694953545e89d339e435ad9062",
+						"WayfareStepper": "23af5a92ab8dca6e1bdb418dae4825e2aa8ec1d1b5e15c17825d5dc67594b75b"
 					},
 					"used": {},
 					"generated": [
@@ -873,20 +940,24 @@
 				"/features/elements.feature": {
 					"text": "/features/elements",
 					"status": "passed",
-					"tookMs": 800,
+					"tookMs": 700,
 					"digest": {
 						"source": "17d25c282833d70f06a9c8cd4c9a89772f4c3df8"
 					},
 					"steps": 15,
 					"cause": {
-						"kind": "requested"
+						"kind": "input",
+						"of": "WebPlaywright",
+						"was": "c6edbd36410d28856b5580475acc2dd9cd7d547e7ae47e1e6c94f6eb2c6467d3",
+						"now": "487f7e5fdbb7abfa0201d9887bc0ac5927a80497a91d704acd6dbae8ed9687c1",
+						"age": 1796713294645.346
 					},
 					"sources": {
 						"e2e-tests/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"e2e-tests/tests": "0d9dafca3613dee403f02bbeb0a20eb5b45b883c74955a7f92dd2d3bab5315ca",
 						"modules/cli/src": "f9f60012c3a3edc747174d8d8626969e25d4e2dcb163314fedc2321984e3f469",
 						"modules/cli/waypoints": "d19aad72a9395a60e30763d16e84f53ab8e5b9cba151303e567bbb5626e099d5",
-						"modules/core/src": "328f6603ac8b780f8032d3a7d14f024e3ee8320d816f77e9b135f407f75c429a",
+						"modules/core/src": "8bcdab989e86c515a84982fd2b800182ab6d868f31da3bc5b47f8cfef05b9318",
 						"modules/domain-storage/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
 						"modules/monitor-otel/src": "271df54361bd716c8f1d6176d5824ff70e9b94ac84910433c4adf0c6d3656a5b",
@@ -902,10 +973,10 @@
 						"modules/web-playwright/waypoints": "d77f54ce0dacbd5a55afe9a4cbbaec08f3172740201a848f0dcd600674892099",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
 						"modules/web-server-hono/waypoints": "201f72a3dd97e7d494d51f3f9d60bc447ef83372f7a461d7b265f81e2f06a6f4",
-						"VariablesStepper": "c042ac495d7ae57948e928c32fd1b95fd471363f35f104124bcdfb4177b2e487",
-						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672",
-						"WebPlaywright": "f429ba63c0e8010fc554a3e1fa0d14b4ed333809681fb4979de6e94e7e378ab8",
-						"WebServerStepper": "030c00164d009dae4d4ce56ee390510c8149a83a34331403fba25077bb1f4586"
+						"VariablesStepper": "7b8f8ca926fdca783d6996490b0c2b772ba465a3aaaeedda6efee7cd4dd15c08",
+						"Haibun": "ecaf631f983f6bb4dddb9dba98867a0ec0afc7694953545e89d339e435ad9062",
+						"WebPlaywright": "487f7e5fdbb7abfa0201d9887bc0ac5927a80497a91d704acd6dbae8ed9687c1",
+						"WebServerStepper": "9e138c0a1c2dbb442b0315e070c526430f094036fb5cd6f99d9cfda89cd5ed87"
 					},
 					"used": {},
 					"generated": [
@@ -948,14 +1019,16 @@
 					},
 					"steps": 8,
 					"cause": {
-						"kind": "requested"
+						"kind": "informed",
+						"of": "/features/auth-basic.feature",
+						"age": 1796713294645.346
 					},
 					"sources": {
 						"e2e-tests/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"e2e-tests/tests": "0d9dafca3613dee403f02bbeb0a20eb5b45b883c74955a7f92dd2d3bab5315ca",
 						"modules/cli/src": "f9f60012c3a3edc747174d8d8626969e25d4e2dcb163314fedc2321984e3f469",
 						"modules/cli/waypoints": "d19aad72a9395a60e30763d16e84f53ab8e5b9cba151303e567bbb5626e099d5",
-						"modules/core/src": "328f6603ac8b780f8032d3a7d14f024e3ee8320d816f77e9b135f407f75c429a",
+						"modules/core/src": "8bcdab989e86c515a84982fd2b800182ab6d868f31da3bc5b47f8cfef05b9318",
 						"modules/domain-storage/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
 						"modules/monitor-otel/src": "271df54361bd716c8f1d6176d5824ff70e9b94ac84910433c4adf0c6d3656a5b",
@@ -971,8 +1044,8 @@
 						"modules/web-playwright/waypoints": "d77f54ce0dacbd5a55afe9a4cbbaec08f3172740201a848f0dcd600674892099",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
 						"modules/web-server-hono/waypoints": "201f72a3dd97e7d494d51f3f9d60bc447ef83372f7a461d7b265f81e2f06a6f4",
-						"VariablesStepper": "c042ac495d7ae57948e928c32fd1b95fd471363f35f104124bcdfb4177b2e487",
-						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672"
+						"VariablesStepper": "7b8f8ca926fdca783d6996490b0c2b772ba465a3aaaeedda6efee7cd4dd15c08",
+						"Haibun": "ecaf631f983f6bb4dddb9dba98867a0ec0afc7694953545e89d339e435ad9062"
 					},
 					"used": {},
 					"generated": [
@@ -1015,14 +1088,16 @@
 					},
 					"steps": 19,
 					"cause": {
-						"kind": "requested"
+						"kind": "informed",
+						"of": "/features/auth-basic.feature",
+						"age": 1796713294645.346
 					},
 					"sources": {
 						"e2e-tests/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"e2e-tests/tests": "0d9dafca3613dee403f02bbeb0a20eb5b45b883c74955a7f92dd2d3bab5315ca",
 						"modules/cli/src": "f9f60012c3a3edc747174d8d8626969e25d4e2dcb163314fedc2321984e3f469",
 						"modules/cli/waypoints": "d19aad72a9395a60e30763d16e84f53ab8e5b9cba151303e567bbb5626e099d5",
-						"modules/core/src": "328f6603ac8b780f8032d3a7d14f024e3ee8320d816f77e9b135f407f75c429a",
+						"modules/core/src": "8bcdab989e86c515a84982fd2b800182ab6d868f31da3bc5b47f8cfef05b9318",
 						"modules/domain-storage/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
 						"modules/monitor-otel/src": "271df54361bd716c8f1d6176d5824ff70e9b94ac84910433c4adf0c6d3656a5b",
@@ -1038,9 +1113,9 @@
 						"modules/web-playwright/waypoints": "d77f54ce0dacbd5a55afe9a4cbbaec08f3172740201a848f0dcd600674892099",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
 						"modules/web-server-hono/waypoints": "201f72a3dd97e7d494d51f3f9d60bc447ef83372f7a461d7b265f81e2f06a6f4",
-						"VariablesStepper": "c042ac495d7ae57948e928c32fd1b95fd471363f35f104124bcdfb4177b2e487",
-						"LogicStepper": "a0748a0991482794fdc3acee3abf9a93234f70c442b5d74acb66ff2da523889d",
-						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672"
+						"VariablesStepper": "7b8f8ca926fdca783d6996490b0c2b772ba465a3aaaeedda6efee7cd4dd15c08",
+						"LogicStepper": "53d3d48f43b7755fbff999aef2b1f75fc85a911469a69ff838d07e737bfd0f25",
+						"Haibun": "ecaf631f983f6bb4dddb9dba98867a0ec0afc7694953545e89d339e435ad9062"
 					},
 					"used": {},
 					"generated": [
@@ -1083,14 +1158,16 @@
 					},
 					"steps": 15,
 					"cause": {
-						"kind": "requested"
+						"kind": "informed",
+						"of": "/features/auth-basic.feature",
+						"age": 1796713294645.346
 					},
 					"sources": {
 						"e2e-tests/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"e2e-tests/tests": "0d9dafca3613dee403f02bbeb0a20eb5b45b883c74955a7f92dd2d3bab5315ca",
 						"modules/cli/src": "f9f60012c3a3edc747174d8d8626969e25d4e2dcb163314fedc2321984e3f469",
 						"modules/cli/waypoints": "d19aad72a9395a60e30763d16e84f53ab8e5b9cba151303e567bbb5626e099d5",
-						"modules/core/src": "328f6603ac8b780f8032d3a7d14f024e3ee8320d816f77e9b135f407f75c429a",
+						"modules/core/src": "8bcdab989e86c515a84982fd2b800182ab6d868f31da3bc5b47f8cfef05b9318",
 						"modules/domain-storage/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
 						"modules/monitor-otel/src": "271df54361bd716c8f1d6176d5824ff70e9b94ac84910433c4adf0c6d3656a5b",
@@ -1106,9 +1183,9 @@
 						"modules/web-playwright/waypoints": "d77f54ce0dacbd5a55afe9a4cbbaec08f3172740201a848f0dcd600674892099",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
 						"modules/web-server-hono/waypoints": "201f72a3dd97e7d494d51f3f9d60bc447ef83372f7a461d7b265f81e2f06a6f4",
-						"VariablesStepper": "c042ac495d7ae57948e928c32fd1b95fd471363f35f104124bcdfb4177b2e487",
-						"LogicStepper": "a0748a0991482794fdc3acee3abf9a93234f70c442b5d74acb66ff2da523889d",
-						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672"
+						"VariablesStepper": "7b8f8ca926fdca783d6996490b0c2b772ba465a3aaaeedda6efee7cd4dd15c08",
+						"LogicStepper": "53d3d48f43b7755fbff999aef2b1f75fc85a911469a69ff838d07e737bfd0f25",
+						"Haibun": "ecaf631f983f6bb4dddb9dba98867a0ec0afc7694953545e89d339e435ad9062"
 					},
 					"used": {},
 					"generated": [
@@ -1145,20 +1222,24 @@
 				"/features/not.feature": {
 					"text": "/features/not",
 					"status": "passed",
-					"tookMs": 400,
+					"tookMs": 300,
 					"digest": {
 						"source": "dbaa0f0db2a8df95ad7b5ab435b37903d2db28b7"
 					},
 					"steps": 10,
 					"cause": {
-						"kind": "requested"
+						"kind": "input",
+						"of": "WebPlaywright",
+						"was": "c6edbd36410d28856b5580475acc2dd9cd7d547e7ae47e1e6c94f6eb2c6467d3",
+						"now": "487f7e5fdbb7abfa0201d9887bc0ac5927a80497a91d704acd6dbae8ed9687c1",
+						"age": 1796713294645.346
 					},
 					"sources": {
 						"e2e-tests/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"e2e-tests/tests": "0d9dafca3613dee403f02bbeb0a20eb5b45b883c74955a7f92dd2d3bab5315ca",
 						"modules/cli/src": "f9f60012c3a3edc747174d8d8626969e25d4e2dcb163314fedc2321984e3f469",
 						"modules/cli/waypoints": "d19aad72a9395a60e30763d16e84f53ab8e5b9cba151303e567bbb5626e099d5",
-						"modules/core/src": "328f6603ac8b780f8032d3a7d14f024e3ee8320d816f77e9b135f407f75c429a",
+						"modules/core/src": "8bcdab989e86c515a84982fd2b800182ab6d868f31da3bc5b47f8cfef05b9318",
 						"modules/domain-storage/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
 						"modules/monitor-otel/src": "271df54361bd716c8f1d6176d5824ff70e9b94ac84910433c4adf0c6d3656a5b",
@@ -1174,12 +1255,12 @@
 						"modules/web-playwright/waypoints": "d77f54ce0dacbd5a55afe9a4cbbaec08f3172740201a848f0dcd600674892099",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
 						"modules/web-server-hono/waypoints": "201f72a3dd97e7d494d51f3f9d60bc447ef83372f7a461d7b265f81e2f06a6f4",
-						"VariablesStepper": "c042ac495d7ae57948e928c32fd1b95fd471363f35f104124bcdfb4177b2e487",
-						"LogicStepper": "a0748a0991482794fdc3acee3abf9a93234f70c442b5d74acb66ff2da523889d",
-						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672",
-						"WebPlaywright": "f429ba63c0e8010fc554a3e1fa0d14b4ed333809681fb4979de6e94e7e378ab8",
-						"WebServerStepper": "030c00164d009dae4d4ce56ee390510c8149a83a34331403fba25077bb1f4586",
-						"WayfareStepper": "da0c4e65f4de8655498df73af271c1d3f0f494c43510f01c2c65f572b398c30e"
+						"VariablesStepper": "7b8f8ca926fdca783d6996490b0c2b772ba465a3aaaeedda6efee7cd4dd15c08",
+						"LogicStepper": "53d3d48f43b7755fbff999aef2b1f75fc85a911469a69ff838d07e737bfd0f25",
+						"Haibun": "ecaf631f983f6bb4dddb9dba98867a0ec0afc7694953545e89d339e435ad9062",
+						"WebPlaywright": "487f7e5fdbb7abfa0201d9887bc0ac5927a80497a91d704acd6dbae8ed9687c1",
+						"WebServerStepper": "9e138c0a1c2dbb442b0315e070c526430f094036fb5cd6f99d9cfda89cd5ed87",
+						"WayfareStepper": "23af5a92ab8dca6e1bdb418dae4825e2aa8ec1d1b5e15c17825d5dc67594b75b"
 					},
 					"used": {},
 					"generated": [
@@ -1216,20 +1297,22 @@
 				"/features/once.feature.ts": {
 					"text": "A group of features runs once per state of what it depends on",
 					"status": "passed",
-					"tookMs": 3100,
+					"tookMs": 2100,
 					"digest": {
 						"source": "b2926f93ad6a949a2cfd6e1977bb2cd65ab92d1d"
 					},
 					"steps": 23,
 					"cause": {
-						"kind": "requested"
+						"kind": "informed",
+						"of": "/features/a11y-fail.feature",
+						"age": 1796713294645.346
 					},
 					"sources": {
 						"e2e-tests/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"e2e-tests/tests": "0d9dafca3613dee403f02bbeb0a20eb5b45b883c74955a7f92dd2d3bab5315ca",
 						"modules/cli/src": "f9f60012c3a3edc747174d8d8626969e25d4e2dcb163314fedc2321984e3f469",
 						"modules/cli/waypoints": "d19aad72a9395a60e30763d16e84f53ab8e5b9cba151303e567bbb5626e099d5",
-						"modules/core/src": "328f6603ac8b780f8032d3a7d14f024e3ee8320d816f77e9b135f407f75c429a",
+						"modules/core/src": "8bcdab989e86c515a84982fd2b800182ab6d868f31da3bc5b47f8cfef05b9318",
 						"modules/domain-storage/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
 						"modules/monitor-otel/src": "271df54361bd716c8f1d6176d5824ff70e9b94ac84910433c4adf0c6d3656a5b",
@@ -1245,35 +1328,39 @@
 						"modules/web-playwright/waypoints": "d77f54ce0dacbd5a55afe9a4cbbaec08f3172740201a848f0dcd600674892099",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
 						"modules/web-server-hono/waypoints": "201f72a3dd97e7d494d51f3f9d60bc447ef83372f7a461d7b265f81e2f06a6f4",
-						"VariablesStepper": "c042ac495d7ae57948e928c32fd1b95fd471363f35f104124bcdfb4177b2e487",
-						"LogicStepper": "a0748a0991482794fdc3acee3abf9a93234f70c442b5d74acb66ff2da523889d",
-						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672",
-						"WayfareStepper": "da0c4e65f4de8655498df73af271c1d3f0f494c43510f01c2c65f572b398c30e",
-						"InstanceStepper": "b1d6ef5fc91bf473e870de11e7868bdb9397e608102ead7d8d818738c6f0e9f6",
-						"TestRunnerStepper": "18b631715e209572d8aeb09c66993fc0a8421335652d10bb90e9962be7817c79"
+						"VariablesStepper": "7b8f8ca926fdca783d6996490b0c2b772ba465a3aaaeedda6efee7cd4dd15c08",
+						"LogicStepper": "53d3d48f43b7755fbff999aef2b1f75fc85a911469a69ff838d07e737bfd0f25",
+						"Haibun": "ecaf631f983f6bb4dddb9dba98867a0ec0afc7694953545e89d339e435ad9062",
+						"WayfareStepper": "23af5a92ab8dca6e1bdb418dae4825e2aa8ec1d1b5e15c17825d5dc67594b75b",
+						"InstanceStepper": "80adaa302c58b7e4b863acf1df33081043a6c50aae166cd990a03d099d3161ba",
+						"TestRunnerStepper": "634ed23febe0dbc015736ecbd6fc017142bf1d81592e5ac74a77eeb33deb4b90"
 					},
-					"used": {},
+					"used": {
+						"Assertor:urn:haibun:actuality": "",
+						"TestCase:file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/once.feature": "",
+						"TestCase:file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/second.feature": ""
+					},
 					"generated": [
 						"*",
 						"Assertion",
-						"Assertion:1796684160110-1.0.1.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/once.feature",
-						"Assertion:1796684160110-2.0.2.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/second.feature",
-						"Assertion:1796684161437-1.0.1.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/once.feature",
-						"Assertion:1796684161437-2.0.2.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/second.feature",
-						"Assertion:1796684161762-1.0.1.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/once.feature",
-						"Assertion:1796684161762-2.0.2.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/second.feature",
+						"Assertion:1796732687460-1.0.1.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/once.feature",
+						"Assertion:1796732687460-2.0.2.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/second.feature",
+						"Assertion:1796732688404-1.0.1.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/once.feature",
+						"Assertion:1796732688404-2.0.2.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/second.feature",
+						"Assertion:1796732688580-1.0.1.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/once.feature",
+						"Assertion:1796732688580-2.0.2.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/second.feature",
 						"Assertor",
 						"Assertor:urn:haibun:actuality",
 						"Body",
-						"Body:body-1796684148278-16.0.-1.1-default-application-json",
-						"Body:body-1796684148278-16.0.-1.1-result-text-plain",
-						"Body:body-1796684148278-16.0.-1.2-default-application-json",
-						"Body:body-1796684148278-16.0.-1.2-result-text-plain",
-						"Body:body-1796684148278-16.0.-1.3-default-application-json",
-						"Body:body-1796684148278-16.0.-1.4-default-application-json",
-						"Body:body-1796684148278-16.0.-1.4-result-text-plain",
-						"Body:body-1796684148278-16.0.-1.5-default-application-json",
-						"Body:body-1796684148278-16.0.-1.5-result-text-plain",
+						"Body:body-1796732678901-16.0.-1.1-default-application-json",
+						"Body:body-1796732678901-16.0.-1.1-result-text-plain",
+						"Body:body-1796732678901-16.0.-1.2-default-application-json",
+						"Body:body-1796732678901-16.0.-1.2-result-text-plain",
+						"Body:body-1796732678901-16.0.-1.3-default-application-json",
+						"Body:body-1796732678901-16.0.-1.4-default-application-json",
+						"Body:body-1796732678901-16.0.-1.4-result-text-plain",
+						"Body:body-1796732678901-16.0.-1.5-default-application-json",
+						"Body:body-1796732678901-16.0.-1.5-result-text-plain",
 						"FeatureWaypoints",
 						"FeatureWaypoints:/features/a11y-fail.feature",
 						"FeatureWaypoints:/features/a11y-pass.feature",
@@ -1306,12 +1393,12 @@
 						"TestCase:file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/once.feature",
 						"TestCase:file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/second.feature",
 						"TestResult",
-						"TestResult:1796684160110-1.0.1.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/once.feature result",
-						"TestResult:1796684160110-2.0.2.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/second.feature result",
-						"TestResult:1796684161437-1.0.1.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/once.feature result",
-						"TestResult:1796684161437-2.0.2.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/second.feature result",
-						"TestResult:1796684161762-1.0.1.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/once.feature result",
-						"TestResult:1796684161762-2.0.2.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/second.feature result",
+						"TestResult:1796732687460-1.0.1.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/once.feature result",
+						"TestResult:1796732687460-2.0.2.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/second.feature result",
+						"TestResult:1796732688404-1.0.1.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/once.feature result",
+						"TestResult:1796732688404-2.0.2.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/second.feature result",
+						"TestResult:1796732688580-1.0.1.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/once.feature result",
+						"TestResult:1796732688580-2.0.2.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/second.feature result",
 						"TestSubject",
 						"TestSubject:file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json"
 					],
@@ -1320,20 +1407,24 @@
 				"/features/page-visits.feature.ts": {
 					"text": "Visit pages",
 					"status": "passed",
-					"tookMs": 1700,
+					"tookMs": 1200,
 					"digest": {
 						"source": "708121fa73e008d842b116f6d61a0720a81d29a7"
 					},
 					"steps": 65,
 					"cause": {
-						"kind": "requested"
+						"kind": "input",
+						"of": "WebPlaywright",
+						"was": "c6edbd36410d28856b5580475acc2dd9cd7d547e7ae47e1e6c94f6eb2c6467d3",
+						"now": "487f7e5fdbb7abfa0201d9887bc0ac5927a80497a91d704acd6dbae8ed9687c1",
+						"age": 1796713294645.346
 					},
 					"sources": {
 						"e2e-tests/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"e2e-tests/tests": "0d9dafca3613dee403f02bbeb0a20eb5b45b883c74955a7f92dd2d3bab5315ca",
 						"modules/cli/src": "f9f60012c3a3edc747174d8d8626969e25d4e2dcb163314fedc2321984e3f469",
 						"modules/cli/waypoints": "d19aad72a9395a60e30763d16e84f53ab8e5b9cba151303e567bbb5626e099d5",
-						"modules/core/src": "328f6603ac8b780f8032d3a7d14f024e3ee8320d816f77e9b135f407f75c429a",
+						"modules/core/src": "8bcdab989e86c515a84982fd2b800182ab6d868f31da3bc5b47f8cfef05b9318",
 						"modules/domain-storage/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
 						"modules/monitor-otel/src": "271df54361bd716c8f1d6176d5824ff70e9b94ac84910433c4adf0c6d3656a5b",
@@ -1349,16 +1440,16 @@
 						"modules/web-playwright/waypoints": "d77f54ce0dacbd5a55afe9a4cbbaec08f3172740201a848f0dcd600674892099",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
 						"modules/web-server-hono/waypoints": "201f72a3dd97e7d494d51f3f9d60bc447ef83372f7a461d7b265f81e2f06a6f4",
-						"VariablesStepper": "c042ac495d7ae57948e928c32fd1b95fd471363f35f104124bcdfb4177b2e487",
-						"LogicStepper": "a0748a0991482794fdc3acee3abf9a93234f70c442b5d74acb66ff2da523889d",
-						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672",
-						"WebPlaywright": "f429ba63c0e8010fc554a3e1fa0d14b4ed333809681fb4979de6e94e7e378ab8",
-						"WebServerStepper": "030c00164d009dae4d4ce56ee390510c8149a83a34331403fba25077bb1f4586",
-						"WayfareStepper": "da0c4e65f4de8655498df73af271c1d3f0f494c43510f01c2c65f572b398c30e"
+						"VariablesStepper": "7b8f8ca926fdca783d6996490b0c2b772ba465a3aaaeedda6efee7cd4dd15c08",
+						"LogicStepper": "53d3d48f43b7755fbff999aef2b1f75fc85a911469a69ff838d07e737bfd0f25",
+						"Haibun": "ecaf631f983f6bb4dddb9dba98867a0ec0afc7694953545e89d339e435ad9062",
+						"WebPlaywright": "487f7e5fdbb7abfa0201d9887bc0ac5927a80497a91d704acd6dbae8ed9687c1",
+						"WebServerStepper": "9e138c0a1c2dbb442b0315e070c526430f094036fb5cd6f99d9cfda89cd5ed87",
+						"WayfareStepper": "23af5a92ab8dca6e1bdb418dae4825e2aa8ec1d1b5e15c17825d5dc67594b75b"
 					},
 					"used": {
 						"StandingQuery": "",
-						"StandingQuery:ni:///sha-256;4W41kpNVkj2lfZqXZtFRgLUCa7fDLZQH3mkSgZd_edM": ""
+						"StandingQuery:ni:///sha-256;F2qt3mQnPhH_YM3VpyTM5bMYSzptMJIqa_ZQyRX3t_k": ""
 					},
 					"generated": [
 						"*",
@@ -1393,7 +1484,7 @@
 						"FeatureWaypoints:/features/xss.feature",
 						"Principal",
 						"StandingQuery",
-						"StandingQuery:ni:///sha-256;4W41kpNVkj2lfZqXZtFRgLUCa7fDLZQH3mkSgZd_edM",
+						"StandingQuery:ni:///sha-256;F2qt3mQnPhH_YM3VpyTM5bMYSzptMJIqa_ZQyRX3t_k",
 						"TestCase",
 						"TestResult",
 						"TestSubject"
@@ -1409,14 +1500,18 @@
 					},
 					"steps": 14,
 					"cause": {
-						"kind": "requested"
+						"kind": "input",
+						"of": "WebPlaywright",
+						"was": "c6edbd36410d28856b5580475acc2dd9cd7d547e7ae47e1e6c94f6eb2c6467d3",
+						"now": "487f7e5fdbb7abfa0201d9887bc0ac5927a80497a91d704acd6dbae8ed9687c1",
+						"age": 1796713294645.346
 					},
 					"sources": {
 						"e2e-tests/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"e2e-tests/tests": "0d9dafca3613dee403f02bbeb0a20eb5b45b883c74955a7f92dd2d3bab5315ca",
 						"modules/cli/src": "f9f60012c3a3edc747174d8d8626969e25d4e2dcb163314fedc2321984e3f469",
 						"modules/cli/waypoints": "d19aad72a9395a60e30763d16e84f53ab8e5b9cba151303e567bbb5626e099d5",
-						"modules/core/src": "328f6603ac8b780f8032d3a7d14f024e3ee8320d816f77e9b135f407f75c429a",
+						"modules/core/src": "8bcdab989e86c515a84982fd2b800182ab6d868f31da3bc5b47f8cfef05b9318",
 						"modules/domain-storage/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
 						"modules/monitor-otel/src": "271df54361bd716c8f1d6176d5824ff70e9b94ac84910433c4adf0c6d3656a5b",
@@ -1432,11 +1527,11 @@
 						"modules/web-playwright/waypoints": "d77f54ce0dacbd5a55afe9a4cbbaec08f3172740201a848f0dcd600674892099",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
 						"modules/web-server-hono/waypoints": "201f72a3dd97e7d494d51f3f9d60bc447ef83372f7a461d7b265f81e2f06a6f4",
-						"VariablesStepper": "c042ac495d7ae57948e928c32fd1b95fd471363f35f104124bcdfb4177b2e487",
-						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672",
-						"WebPlaywright": "f429ba63c0e8010fc554a3e1fa0d14b4ed333809681fb4979de6e94e7e378ab8",
-						"WebServerStepper": "030c00164d009dae4d4ce56ee390510c8149a83a34331403fba25077bb1f4586",
-						"WayfareStepper": "da0c4e65f4de8655498df73af271c1d3f0f494c43510f01c2c65f572b398c30e"
+						"VariablesStepper": "7b8f8ca926fdca783d6996490b0c2b772ba465a3aaaeedda6efee7cd4dd15c08",
+						"Haibun": "ecaf631f983f6bb4dddb9dba98867a0ec0afc7694953545e89d339e435ad9062",
+						"WebPlaywright": "487f7e5fdbb7abfa0201d9887bc0ac5927a80497a91d704acd6dbae8ed9687c1",
+						"WebServerStepper": "9e138c0a1c2dbb442b0315e070c526430f094036fb5cd6f99d9cfda89cd5ed87",
+						"WayfareStepper": "23af5a92ab8dca6e1bdb418dae4825e2aa8ec1d1b5e15c17825d5dc67594b75b"
 					},
 					"used": {},
 					"generated": [
@@ -1474,20 +1569,24 @@
 				"/features/qrcode.feature": {
 					"text": "/features/qrcode",
 					"status": "passed",
-					"tookMs": 2600,
+					"tookMs": 2500,
 					"digest": {
 						"source": "45756f4a734bb6bf9174b96a51e135f3941c44ce"
 					},
 					"steps": 20,
 					"cause": {
-						"kind": "requested"
+						"kind": "input",
+						"of": "WebPlaywright",
+						"was": "c6edbd36410d28856b5580475acc2dd9cd7d547e7ae47e1e6c94f6eb2c6467d3",
+						"now": "487f7e5fdbb7abfa0201d9887bc0ac5927a80497a91d704acd6dbae8ed9687c1",
+						"age": 1796713294645.346
 					},
 					"sources": {
 						"e2e-tests/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"e2e-tests/tests": "0d9dafca3613dee403f02bbeb0a20eb5b45b883c74955a7f92dd2d3bab5315ca",
 						"modules/cli/src": "f9f60012c3a3edc747174d8d8626969e25d4e2dcb163314fedc2321984e3f469",
 						"modules/cli/waypoints": "d19aad72a9395a60e30763d16e84f53ab8e5b9cba151303e567bbb5626e099d5",
-						"modules/core/src": "328f6603ac8b780f8032d3a7d14f024e3ee8320d816f77e9b135f407f75c429a",
+						"modules/core/src": "8bcdab989e86c515a84982fd2b800182ab6d868f31da3bc5b47f8cfef05b9318",
 						"modules/domain-storage/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
 						"modules/monitor-otel/src": "271df54361bd716c8f1d6176d5824ff70e9b94ac84910433c4adf0c6d3656a5b",
@@ -1503,13 +1602,13 @@
 						"modules/web-playwright/waypoints": "d77f54ce0dacbd5a55afe9a4cbbaec08f3172740201a848f0dcd600674892099",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
 						"modules/web-server-hono/waypoints": "201f72a3dd97e7d494d51f3f9d60bc447ef83372f7a461d7b265f81e2f06a6f4",
-						"VariablesStepper": "c042ac495d7ae57948e928c32fd1b95fd471363f35f104124bcdfb4177b2e487",
-						"LogicStepper": "a0748a0991482794fdc3acee3abf9a93234f70c442b5d74acb66ff2da523889d",
-						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672",
-						"WebPlaywright": "f429ba63c0e8010fc554a3e1fa0d14b4ed333809681fb4979de6e94e7e378ab8",
-						"WebServerStepper": "030c00164d009dae4d4ce56ee390510c8149a83a34331403fba25077bb1f4586",
-						"WayfareStepper": "da0c4e65f4de8655498df73af271c1d3f0f494c43510f01c2c65f572b398c30e",
-						"TestServer": "aec657aeb77fc475b34b5bd455a522bc408cd4a3e0ee336272e0622d9ad2d522"
+						"VariablesStepper": "7b8f8ca926fdca783d6996490b0c2b772ba465a3aaaeedda6efee7cd4dd15c08",
+						"LogicStepper": "53d3d48f43b7755fbff999aef2b1f75fc85a911469a69ff838d07e737bfd0f25",
+						"Haibun": "ecaf631f983f6bb4dddb9dba98867a0ec0afc7694953545e89d339e435ad9062",
+						"WebPlaywright": "487f7e5fdbb7abfa0201d9887bc0ac5927a80497a91d704acd6dbae8ed9687c1",
+						"WebServerStepper": "9e138c0a1c2dbb442b0315e070c526430f094036fb5cd6f99d9cfda89cd5ed87",
+						"WayfareStepper": "23af5a92ab8dca6e1bdb418dae4825e2aa8ec1d1b5e15c17825d5dc67594b75b",
+						"TestServer": "df4088095f61af5cc9bb0836c04c840c18ac219ffecb3cb5ca1d7528ea799962"
 					},
 					"used": {},
 					"generated": [
@@ -1546,20 +1645,22 @@
 				"/features/run-policy-refusals.feature.ts": {
 					"text": "A run refuses a statement nested in another that doesn't resolve",
 					"status": "passed",
-					"tookMs": 1400,
+					"tookMs": 900,
 					"digest": {
 						"source": "3e4fd3a1553983cf53912ef6756e4efd0e6416b2"
 					},
 					"steps": 16,
 					"cause": {
-						"kind": "requested"
+						"kind": "informed",
+						"of": "/features/a11y-fail.feature",
+						"age": 1796713294645.346
 					},
 					"sources": {
 						"e2e-tests/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"e2e-tests/tests": "0d9dafca3613dee403f02bbeb0a20eb5b45b883c74955a7f92dd2d3bab5315ca",
 						"modules/cli/src": "f9f60012c3a3edc747174d8d8626969e25d4e2dcb163314fedc2321984e3f469",
 						"modules/cli/waypoints": "d19aad72a9395a60e30763d16e84f53ab8e5b9cba151303e567bbb5626e099d5",
-						"modules/core/src": "328f6603ac8b780f8032d3a7d14f024e3ee8320d816f77e9b135f407f75c429a",
+						"modules/core/src": "8bcdab989e86c515a84982fd2b800182ab6d868f31da3bc5b47f8cfef05b9318",
 						"modules/domain-storage/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
 						"modules/monitor-otel/src": "271df54361bd716c8f1d6176d5824ff70e9b94ac84910433c4adf0c6d3656a5b",
@@ -1575,19 +1676,26 @@
 						"modules/web-playwright/waypoints": "d77f54ce0dacbd5a55afe9a4cbbaec08f3172740201a848f0dcd600674892099",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
 						"modules/web-server-hono/waypoints": "201f72a3dd97e7d494d51f3f9d60bc447ef83372f7a461d7b265f81e2f06a6f4",
-						"VariablesStepper": "c042ac495d7ae57948e928c32fd1b95fd471363f35f104124bcdfb4177b2e487",
-						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672",
-						"InstanceStepper": "b1d6ef5fc91bf473e870de11e7868bdb9397e608102ead7d8d818738c6f0e9f6"
+						"VariablesStepper": "7b8f8ca926fdca783d6996490b0c2b772ba465a3aaaeedda6efee7cd4dd15c08",
+						"Haibun": "ecaf631f983f6bb4dddb9dba98867a0ec0afc7694953545e89d339e435ad9062",
+						"InstanceStepper": "80adaa302c58b7e4b863acf1df33081043a6c50aae166cd990a03d099d3161ba"
 					},
-					"used": {},
+					"used": {
+						"Assertor:urn:haibun:actuality": "/features/once.feature.ts",
+						"TestCase:file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json#/features/api/a_profile.feature": "",
+						"TestCase:file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json#/features/api/r_list.feature": "",
+						"TestCase:file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json#/features/api/w_create.feature": "",
+						"TestCase:file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json#/features/smoke/a_auth_check.feature": "",
+						"TestCase:file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json#/features/smoke/r_health.feature": ""
+					},
 					"generated": [
 						"*",
 						"Assertion",
-						"Assertion:1796684169076-1.0.1.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json#/features/api/a_profile.feature",
-						"Assertion:1796684169076-2.0.2.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json#/features/api/r_list.feature",
-						"Assertion:1796684169076-3.0.3.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json#/features/api/w_create.feature",
-						"Assertion:1796684169076-4.0.4.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json#/features/smoke/a_auth_check.feature",
-						"Assertion:1796684169076-5.0.5.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json#/features/smoke/r_health.feature",
+						"Assertion:1796732694470-1.0.1.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json#/features/api/a_profile.feature",
+						"Assertion:1796732694470-2.0.2.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json#/features/api/r_list.feature",
+						"Assertion:1796732694470-3.0.3.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json#/features/api/w_create.feature",
+						"Assertion:1796732694470-4.0.4.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json#/features/smoke/a_auth_check.feature",
+						"Assertion:1796732694470-5.0.5.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json#/features/smoke/r_health.feature",
 						"Assertor",
 						"Assertor:urn:haibun:actuality",
 						"FeatureWaypoints",
@@ -1623,11 +1731,11 @@
 						"TestCase:file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json#/features/smoke/a_auth_check.feature",
 						"TestCase:file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json#/features/smoke/r_health.feature",
 						"TestResult",
-						"TestResult:1796684169076-1.0.1.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json#/features/api/a_profile.feature result",
-						"TestResult:1796684169076-2.0.2.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json#/features/api/r_list.feature result",
-						"TestResult:1796684169076-3.0.3.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json#/features/api/w_create.feature result",
-						"TestResult:1796684169076-4.0.4.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json#/features/smoke/a_auth_check.feature result",
-						"TestResult:1796684169076-5.0.5.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json#/features/smoke/r_health.feature result",
+						"TestResult:1796732694470-1.0.1.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json#/features/api/a_profile.feature result",
+						"TestResult:1796732694470-2.0.2.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json#/features/api/r_list.feature result",
+						"TestResult:1796732694470-3.0.3.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json#/features/api/w_create.feature result",
+						"TestResult:1796732694470-4.0.4.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json#/features/smoke/a_auth_check.feature result",
+						"TestResult:1796732694470-5.0.5.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-test/config-no-policy.json#/features/smoke/r_health.feature result",
 						"TestSubject",
 						"TestSubject:file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-refusals/without-schema/config.json",
 						"TestSubject:file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/policy-refusals/writes-to-prod/config.json",
@@ -1638,20 +1746,22 @@
 				"/features/trauma_center.feature": {
 					"text": "/features/trauma_center",
 					"status": "passed",
-					"tookMs": 700,
+					"tookMs": 500,
 					"digest": {
 						"source": "59dafd5d4a1d0c32cbb2176f23b8493779742a32"
 					},
 					"steps": 93,
 					"cause": {
-						"kind": "requested"
+						"kind": "informed",
+						"of": "/features/auth-basic.feature",
+						"age": 1796713294645.346
 					},
 					"sources": {
 						"e2e-tests/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"e2e-tests/tests": "0d9dafca3613dee403f02bbeb0a20eb5b45b883c74955a7f92dd2d3bab5315ca",
 						"modules/cli/src": "f9f60012c3a3edc747174d8d8626969e25d4e2dcb163314fedc2321984e3f469",
 						"modules/cli/waypoints": "d19aad72a9395a60e30763d16e84f53ab8e5b9cba151303e567bbb5626e099d5",
-						"modules/core/src": "328f6603ac8b780f8032d3a7d14f024e3ee8320d816f77e9b135f407f75c429a",
+						"modules/core/src": "8bcdab989e86c515a84982fd2b800182ab6d868f31da3bc5b47f8cfef05b9318",
 						"modules/domain-storage/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
 						"modules/monitor-otel/src": "271df54361bd716c8f1d6176d5824ff70e9b94ac84910433c4adf0c6d3656a5b",
@@ -1667,10 +1777,10 @@
 						"modules/web-playwright/waypoints": "d77f54ce0dacbd5a55afe9a4cbbaec08f3172740201a848f0dcd600674892099",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
 						"modules/web-server-hono/waypoints": "201f72a3dd97e7d494d51f3f9d60bc447ef83372f7a461d7b265f81e2f06a6f4",
-						"VariablesStepper": "c042ac495d7ae57948e928c32fd1b95fd471363f35f104124bcdfb4177b2e487",
-						"LogicStepper": "a0748a0991482794fdc3acee3abf9a93234f70c442b5d74acb66ff2da523889d",
-						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672",
-						"WayfareStepper": "da0c4e65f4de8655498df73af271c1d3f0f494c43510f01c2c65f572b398c30e"
+						"VariablesStepper": "7b8f8ca926fdca783d6996490b0c2b772ba465a3aaaeedda6efee7cd4dd15c08",
+						"LogicStepper": "53d3d48f43b7755fbff999aef2b1f75fc85a911469a69ff838d07e737bfd0f25",
+						"Haibun": "ecaf631f983f6bb4dddb9dba98867a0ec0afc7694953545e89d339e435ad9062",
+						"WayfareStepper": "23af5a92ab8dca6e1bdb418dae4825e2aa8ec1d1b5e15c17825d5dc67594b75b"
 					},
 					"used": {},
 					"generated": [
@@ -1714,14 +1824,18 @@
 					},
 					"steps": 21,
 					"cause": {
-						"kind": "requested"
+						"kind": "input",
+						"of": "WebPlaywright",
+						"was": "c6edbd36410d28856b5580475acc2dd9cd7d547e7ae47e1e6c94f6eb2c6467d3",
+						"now": "487f7e5fdbb7abfa0201d9887bc0ac5927a80497a91d704acd6dbae8ed9687c1",
+						"age": 1796713294645.346
 					},
 					"sources": {
 						"e2e-tests/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"e2e-tests/tests": "0d9dafca3613dee403f02bbeb0a20eb5b45b883c74955a7f92dd2d3bab5315ca",
 						"modules/cli/src": "f9f60012c3a3edc747174d8d8626969e25d4e2dcb163314fedc2321984e3f469",
 						"modules/cli/waypoints": "d19aad72a9395a60e30763d16e84f53ab8e5b9cba151303e567bbb5626e099d5",
-						"modules/core/src": "328f6603ac8b780f8032d3a7d14f024e3ee8320d816f77e9b135f407f75c429a",
+						"modules/core/src": "8bcdab989e86c515a84982fd2b800182ab6d868f31da3bc5b47f8cfef05b9318",
 						"modules/domain-storage/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
 						"modules/monitor-otel/src": "271df54361bd716c8f1d6176d5824ff70e9b94ac84910433c4adf0c6d3656a5b",
@@ -1737,13 +1851,13 @@
 						"modules/web-playwright/waypoints": "d77f54ce0dacbd5a55afe9a4cbbaec08f3172740201a848f0dcd600674892099",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
 						"modules/web-server-hono/waypoints": "201f72a3dd97e7d494d51f3f9d60bc447ef83372f7a461d7b265f81e2f06a6f4",
-						"VariablesStepper": "c042ac495d7ae57948e928c32fd1b95fd471363f35f104124bcdfb4177b2e487",
-						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672",
-						"WebPlaywright": "f429ba63c0e8010fc554a3e1fa0d14b4ed333809681fb4979de6e94e7e378ab8",
-						"WebServerStepper": "030c00164d009dae4d4ce56ee390510c8149a83a34331403fba25077bb1f4586",
-						"StorageFS": "083818bfa28d8bc4269b06f7e3241b0d8613cd42040e56adb4e369aab307893e",
-						"WayfareStepper": "da0c4e65f4de8655498df73af271c1d3f0f494c43510f01c2c65f572b398c30e",
-						"TestServer": "aec657aeb77fc475b34b5bd455a522bc408cd4a3e0ee336272e0622d9ad2d522"
+						"VariablesStepper": "7b8f8ca926fdca783d6996490b0c2b772ba465a3aaaeedda6efee7cd4dd15c08",
+						"Haibun": "ecaf631f983f6bb4dddb9dba98867a0ec0afc7694953545e89d339e435ad9062",
+						"WebPlaywright": "487f7e5fdbb7abfa0201d9887bc0ac5927a80497a91d704acd6dbae8ed9687c1",
+						"WebServerStepper": "9e138c0a1c2dbb442b0315e070c526430f094036fb5cd6f99d9cfda89cd5ed87",
+						"StorageFS": "44ef7f07870d39d3445602ba91a719781e6f8f05363246996a50444c2efbfa8e",
+						"WayfareStepper": "23af5a92ab8dca6e1bdb418dae4825e2aa8ec1d1b5e15c17825d5dc67594b75b",
+						"TestServer": "df4088095f61af5cc9bb0836c04c840c18ac219ffecb3cb5ca1d7528ea799962"
 					},
 					"used": {},
 					"generated": [
@@ -1780,20 +1894,24 @@
 				"/features/visited-pages.feature": {
 					"text": "/features/visited-pages",
 					"status": "passed",
-					"tookMs": 1000,
+					"tookMs": 900,
 					"digest": {
 						"source": "ad96a2f1d3b5b162d865dce7665c70868c61db44"
 					},
 					"steps": 36,
 					"cause": {
-						"kind": "requested"
+						"kind": "input",
+						"of": "WebPlaywright",
+						"was": "c6edbd36410d28856b5580475acc2dd9cd7d547e7ae47e1e6c94f6eb2c6467d3",
+						"now": "487f7e5fdbb7abfa0201d9887bc0ac5927a80497a91d704acd6dbae8ed9687c1",
+						"age": 1796713294645.346
 					},
 					"sources": {
 						"e2e-tests/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"e2e-tests/tests": "0d9dafca3613dee403f02bbeb0a20eb5b45b883c74955a7f92dd2d3bab5315ca",
 						"modules/cli/src": "f9f60012c3a3edc747174d8d8626969e25d4e2dcb163314fedc2321984e3f469",
 						"modules/cli/waypoints": "d19aad72a9395a60e30763d16e84f53ab8e5b9cba151303e567bbb5626e099d5",
-						"modules/core/src": "328f6603ac8b780f8032d3a7d14f024e3ee8320d816f77e9b135f407f75c429a",
+						"modules/core/src": "8bcdab989e86c515a84982fd2b800182ab6d868f31da3bc5b47f8cfef05b9318",
 						"modules/domain-storage/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
 						"modules/monitor-otel/src": "271df54361bd716c8f1d6176d5824ff70e9b94ac84910433c4adf0c6d3656a5b",
@@ -1809,12 +1927,12 @@
 						"modules/web-playwright/waypoints": "d77f54ce0dacbd5a55afe9a4cbbaec08f3172740201a848f0dcd600674892099",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
 						"modules/web-server-hono/waypoints": "201f72a3dd97e7d494d51f3f9d60bc447ef83372f7a461d7b265f81e2f06a6f4",
-						"VariablesStepper": "c042ac495d7ae57948e928c32fd1b95fd471363f35f104124bcdfb4177b2e487",
-						"LogicStepper": "a0748a0991482794fdc3acee3abf9a93234f70c442b5d74acb66ff2da523889d",
-						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672",
-						"WebPlaywright": "f429ba63c0e8010fc554a3e1fa0d14b4ed333809681fb4979de6e94e7e378ab8",
-						"WebServerStepper": "030c00164d009dae4d4ce56ee390510c8149a83a34331403fba25077bb1f4586",
-						"WayfareStepper": "da0c4e65f4de8655498df73af271c1d3f0f494c43510f01c2c65f572b398c30e"
+						"VariablesStepper": "7b8f8ca926fdca783d6996490b0c2b772ba465a3aaaeedda6efee7cd4dd15c08",
+						"LogicStepper": "53d3d48f43b7755fbff999aef2b1f75fc85a911469a69ff838d07e737bfd0f25",
+						"Haibun": "ecaf631f983f6bb4dddb9dba98867a0ec0afc7694953545e89d339e435ad9062",
+						"WebPlaywright": "487f7e5fdbb7abfa0201d9887bc0ac5927a80497a91d704acd6dbae8ed9687c1",
+						"WebServerStepper": "9e138c0a1c2dbb442b0315e070c526430f094036fb5cd6f99d9cfda89cd5ed87",
+						"WayfareStepper": "23af5a92ab8dca6e1bdb418dae4825e2aa8ec1d1b5e15c17825d5dc67594b75b"
 					},
 					"used": {},
 					"generated": [
@@ -1857,14 +1975,16 @@
 					},
 					"steps": 64,
 					"cause": {
-						"kind": "requested"
+						"kind": "informed",
+						"of": "/features/auth-basic.feature",
+						"age": 1796713294645.346
 					},
 					"sources": {
 						"e2e-tests/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"e2e-tests/tests": "0d9dafca3613dee403f02bbeb0a20eb5b45b883c74955a7f92dd2d3bab5315ca",
 						"modules/cli/src": "f9f60012c3a3edc747174d8d8626969e25d4e2dcb163314fedc2321984e3f469",
 						"modules/cli/waypoints": "d19aad72a9395a60e30763d16e84f53ab8e5b9cba151303e567bbb5626e099d5",
-						"modules/core/src": "328f6603ac8b780f8032d3a7d14f024e3ee8320d816f77e9b135f407f75c429a",
+						"modules/core/src": "8bcdab989e86c515a84982fd2b800182ab6d868f31da3bc5b47f8cfef05b9318",
 						"modules/domain-storage/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
 						"modules/monitor-otel/src": "271df54361bd716c8f1d6176d5824ff70e9b94ac84910433c4adf0c6d3656a5b",
@@ -1880,10 +2000,10 @@
 						"modules/web-playwright/waypoints": "d77f54ce0dacbd5a55afe9a4cbbaec08f3172740201a848f0dcd600674892099",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
 						"modules/web-server-hono/waypoints": "201f72a3dd97e7d494d51f3f9d60bc447ef83372f7a461d7b265f81e2f06a6f4",
-						"VariablesStepper": "c042ac495d7ae57948e928c32fd1b95fd471363f35f104124bcdfb4177b2e487",
-						"LogicStepper": "a0748a0991482794fdc3acee3abf9a93234f70c442b5d74acb66ff2da523889d",
-						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672",
-						"WayfareStepper": "da0c4e65f4de8655498df73af271c1d3f0f494c43510f01c2c65f572b398c30e"
+						"VariablesStepper": "7b8f8ca926fdca783d6996490b0c2b772ba465a3aaaeedda6efee7cd4dd15c08",
+						"LogicStepper": "53d3d48f43b7755fbff999aef2b1f75fc85a911469a69ff838d07e737bfd0f25",
+						"Haibun": "ecaf631f983f6bb4dddb9dba98867a0ec0afc7694953545e89d339e435ad9062",
+						"WayfareStepper": "23af5a92ab8dca6e1bdb418dae4825e2aa8ec1d1b5e15c17825d5dc67594b75b"
 					},
 					"used": {},
 					"generated": [
@@ -1920,20 +2040,24 @@
 				"/features/xss.feature": {
 					"text": "/features/xss",
 					"status": "passed",
-					"tookMs": 600,
+					"tookMs": 500,
 					"digest": {
 						"source": "e99b9446f8a8cba71df1cb333b1096abcceecdf4"
 					},
 					"steps": 13,
 					"cause": {
-						"kind": "requested"
+						"kind": "input",
+						"of": "WebPlaywright",
+						"was": "c6edbd36410d28856b5580475acc2dd9cd7d547e7ae47e1e6c94f6eb2c6467d3",
+						"now": "487f7e5fdbb7abfa0201d9887bc0ac5927a80497a91d704acd6dbae8ed9687c1",
+						"age": 1796713294645.346
 					},
 					"sources": {
 						"e2e-tests/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"e2e-tests/tests": "0d9dafca3613dee403f02bbeb0a20eb5b45b883c74955a7f92dd2d3bab5315ca",
 						"modules/cli/src": "f9f60012c3a3edc747174d8d8626969e25d4e2dcb163314fedc2321984e3f469",
 						"modules/cli/waypoints": "d19aad72a9395a60e30763d16e84f53ab8e5b9cba151303e567bbb5626e099d5",
-						"modules/core/src": "328f6603ac8b780f8032d3a7d14f024e3ee8320d816f77e9b135f407f75c429a",
+						"modules/core/src": "8bcdab989e86c515a84982fd2b800182ab6d868f31da3bc5b47f8cfef05b9318",
 						"modules/domain-storage/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
 						"modules/monitor-otel/src": "271df54361bd716c8f1d6176d5824ff70e9b94ac84910433c4adf0c6d3656a5b",
@@ -1949,12 +2073,12 @@
 						"modules/web-playwright/waypoints": "d77f54ce0dacbd5a55afe9a4cbbaec08f3172740201a848f0dcd600674892099",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
 						"modules/web-server-hono/waypoints": "201f72a3dd97e7d494d51f3f9d60bc447ef83372f7a461d7b265f81e2f06a6f4",
-						"VariablesStepper": "c042ac495d7ae57948e928c32fd1b95fd471363f35f104124bcdfb4177b2e487",
-						"LogicStepper": "a0748a0991482794fdc3acee3abf9a93234f70c442b5d74acb66ff2da523889d",
-						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672",
-						"WebPlaywright": "f429ba63c0e8010fc554a3e1fa0d14b4ed333809681fb4979de6e94e7e378ab8",
-						"WebServerStepper": "030c00164d009dae4d4ce56ee390510c8149a83a34331403fba25077bb1f4586",
-						"WayfareStepper": "da0c4e65f4de8655498df73af271c1d3f0f494c43510f01c2c65f572b398c30e"
+						"VariablesStepper": "7b8f8ca926fdca783d6996490b0c2b772ba465a3aaaeedda6efee7cd4dd15c08",
+						"LogicStepper": "53d3d48f43b7755fbff999aef2b1f75fc85a911469a69ff838d07e737bfd0f25",
+						"Haibun": "ecaf631f983f6bb4dddb9dba98867a0ec0afc7694953545e89d339e435ad9062",
+						"WebPlaywright": "487f7e5fdbb7abfa0201d9887bc0ac5927a80497a91d704acd6dbae8ed9687c1",
+						"WebServerStepper": "9e138c0a1c2dbb442b0315e070c526430f094036fb5cd6f99d9cfda89cd5ed87",
+						"WayfareStepper": "23af5a92ab8dca6e1bdb418dae4825e2aa8ec1d1b5e15c17825d5dc67594b75b"
 					},
 					"used": {},
 					"generated": [

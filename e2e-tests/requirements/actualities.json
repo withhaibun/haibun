@@ -8,29 +8,33 @@
 			"actuality": {
 				"text": "e2e-tests/requirements, node_modules/@haibun/cli/waypoints, node_modules/@haibun/logic/waypoints, node_modules/@haibun/core/waypoints",
 				"status": "passed",
-				"tookMs": 56300,
+				"tookMs": 37200,
 				"digest": {
-					"sources": "aeb0653827a3914dba0db29304f4c7c3418dde96f3f93b39830fd86e80f3fa98"
+					"sources": "55dab3c62058fa8297bdee3831a0b9a2cf10ff330fe77871209a859a9f305847"
 				}
 			},
 			"features": {
 				"/features/01-prose-and-steps.feature.ts": {
 					"text": "Prose and steps",
 					"status": "passed",
-					"tookMs": 900,
+					"tookMs": 400,
 					"digest": {
 						"source": "9caabbab4736188952b4dbc2912f8945f35d2093"
 					},
 					"steps": 26,
 					"cause": {
-						"kind": "requested"
+						"kind": "input",
+						"of": "modules/core/src",
+						"was": "8c569b90ad45306fda87471a51d71c56d13ceec59f8d5a2c85534d8fd18b6263",
+						"now": "ed0809a2e98021790e8125bccea425aa2a01ecbe9ab79e56e839e02da63814d8",
+						"age": 1796694732874.9272
 					},
 					"sources": {
 						"e2e-tests/requirements": "1ddaaa361780acd9fa5dbd8c7944860b32ff426bca7c91677cc87b6824f1b3c8",
 						"e2e-tests/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/cli/src": "f9f60012c3a3edc747174d8d8626969e25d4e2dcb163314fedc2321984e3f469",
 						"modules/cli/waypoints": "d19aad72a9395a60e30763d16e84f53ab8e5b9cba151303e567bbb5626e099d5",
-						"modules/core/src": "8c569b90ad45306fda87471a51d71c56d13ceec59f8d5a2c85534d8fd18b6263",
+						"modules/core/src": "ed0809a2e98021790e8125bccea425aa2a01ecbe9ab79e56e839e02da63814d8",
 						"modules/core/waypoints": "2481ca0e93093087003d0c782754d222f129453bd6bee5ea61ca8abff0d510c8",
 						"modules/domain-storage/src": "03c802491e477b5bff822adbe7e9208ed8233563dcadc3f136840ecf24193918",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
@@ -46,16 +50,16 @@
 						"modules/web-accessibility-axe/src": "605dae725e54d3be23c5612507aa2feed63550ce85d93e364d097dd21b6afc8c",
 						"modules/web-playwright/src": "2331b5f4c36c3f6cfadd8e8c9d5382fb0e34d604f9e313e3a2d34f426c05eaa8",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
-						"VariablesStepper": "c042ac495d7ae57948e928c32fd1b95fd471363f35f104124bcdfb4177b2e487",
-						"LogicStepper": "a0748a0991482794fdc3acee3abf9a93234f70c442b5d74acb66ff2da523889d",
-						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672",
-						"WayfareStepper": "da0c4e65f4de8655498df73af271c1d3f0f494c43510f01c2c65f572b398c30e"
+						"VariablesStepper": "7b8f8ca926fdca783d6996490b0c2b772ba465a3aaaeedda6efee7cd4dd15c08",
+						"LogicStepper": "53d3d48f43b7755fbff999aef2b1f75fc85a911469a69ff838d07e737bfd0f25",
+						"Haibun": "ecaf631f983f6bb4dddb9dba98867a0ec0afc7694953545e89d339e435ad9062",
+						"WayfareStepper": "23af5a92ab8dca6e1bdb418dae4825e2aa8ec1d1b5e15c17825d5dc67594b75b"
 					},
 					"used": {
 						"FeatureWaypoints": "",
 						"SavedDeclaration": "",
 						"StandingQuery": "",
-						"StandingQuery:ni:///sha-256;24JojEN0Jy4eKDCde1xfxSRLhIZHysMNdkoIMoWkDjQ": ""
+						"StandingQuery:ni:///sha-256;R91M1zjeDjJsO5QcQMuadX2Q4INFW6Ad0wWEunNyh2g": ""
 					},
 					"generated": [
 						"*",
@@ -77,27 +81,31 @@
 						"FeatureWaypoints:/features/15-combined-statements.feature.ts",
 						"FeatureWaypoints:/features/16-class-expressions.feature.ts",
 						"StandingQuery",
-						"StandingQuery:ni:///sha-256;24JojEN0Jy4eKDCde1xfxSRLhIZHysMNdkoIMoWkDjQ"
+						"StandingQuery:ni:///sha-256;R91M1zjeDjJsO5QcQMuadX2Q4INFW6Ad0wWEunNyh2g"
 					],
 					"recorded": true
 				},
 				"/features/02-authority.feature.ts": {
 					"text": "Capabilities authorize every call",
 					"status": "passed",
-					"tookMs": 800,
+					"tookMs": 300,
 					"digest": {
 						"source": "3085c7ea13c70f1f2c9ac85aa04e2d6dad946ad4"
 					},
 					"steps": 60,
 					"cause": {
-						"kind": "requested"
+						"kind": "input",
+						"of": "modules/core/src",
+						"was": "8c569b90ad45306fda87471a51d71c56d13ceec59f8d5a2c85534d8fd18b6263",
+						"now": "ed0809a2e98021790e8125bccea425aa2a01ecbe9ab79e56e839e02da63814d8",
+						"age": 1796694732874.9272
 					},
 					"sources": {
 						"e2e-tests/requirements": "1ddaaa361780acd9fa5dbd8c7944860b32ff426bca7c91677cc87b6824f1b3c8",
 						"e2e-tests/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/cli/src": "f9f60012c3a3edc747174d8d8626969e25d4e2dcb163314fedc2321984e3f469",
 						"modules/cli/waypoints": "d19aad72a9395a60e30763d16e84f53ab8e5b9cba151303e567bbb5626e099d5",
-						"modules/core/src": "8c569b90ad45306fda87471a51d71c56d13ceec59f8d5a2c85534d8fd18b6263",
+						"modules/core/src": "ed0809a2e98021790e8125bccea425aa2a01ecbe9ab79e56e839e02da63814d8",
 						"modules/core/waypoints": "2481ca0e93093087003d0c782754d222f129453bd6bee5ea61ca8abff0d510c8",
 						"modules/domain-storage/src": "03c802491e477b5bff822adbe7e9208ed8233563dcadc3f136840ecf24193918",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
@@ -113,21 +121,21 @@
 						"modules/web-accessibility-axe/src": "605dae725e54d3be23c5612507aa2feed63550ce85d93e364d097dd21b6afc8c",
 						"modules/web-playwright/src": "2331b5f4c36c3f6cfadd8e8c9d5382fb0e34d604f9e313e3a2d34f426c05eaa8",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
-						"VariablesStepper": "c042ac495d7ae57948e928c32fd1b95fd471363f35f104124bcdfb4177b2e487",
-						"LogicStepper": "a0748a0991482794fdc3acee3abf9a93234f70c442b5d74acb66ff2da523889d",
-						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672",
-						"AuthorityStepper": "edcd4201c8ff7bc273bef18f7e3855e93810b577fd59752a3dbd5791b4f07e1d",
-						"FakeAuthorityStepper": "f7654d2437cf94f100b5e5b59fe1ad021d6c6c1a858f2d7571e74d6ab36a9c07",
-						"WebServerStepper": "030c00164d009dae4d4ce56ee390510c8149a83a34331403fba25077bb1f4586",
-						"TestServer": "aec657aeb77fc475b34b5bd455a522bc408cd4a3e0ee336272e0622d9ad2d522"
+						"VariablesStepper": "7b8f8ca926fdca783d6996490b0c2b772ba465a3aaaeedda6efee7cd4dd15c08",
+						"LogicStepper": "53d3d48f43b7755fbff999aef2b1f75fc85a911469a69ff838d07e737bfd0f25",
+						"Haibun": "ecaf631f983f6bb4dddb9dba98867a0ec0afc7694953545e89d339e435ad9062",
+						"AuthorityStepper": "6a79bdf3500372c4d3113a70325b263ac0c66e45a66be1ffe0f9b6f790a3e896",
+						"FakeAuthorityStepper": "61d780e03972098144a453a695e1cf9d9f43849e8d1b57096700a88f7b901cf8",
+						"WebServerStepper": "9e138c0a1c2dbb442b0315e070c526430f094036fb5cd6f99d9cfda89cd5ed87",
+						"TestServer": "df4088095f61af5cc9bb0836c04c840c18ac219ffecb3cb5ca1d7528ea799962"
 					},
 					"used": {},
 					"generated": [
 						"*",
 						"Body",
-						"Body:body-1796684085239-2.0.-1.3-default-application-json",
-						"Body:body-1796684085239-2.0.-1.3-result-text-plain",
-						"Body:body-1796684085239-2.0.-1.5-default-application-json",
+						"Body:body-1796713232141-2.0.-1.3-default-application-json",
+						"Body:body-1796713232141-2.0.-1.3-result-text-plain",
+						"Body:body-1796713232141-2.0.-1.5-default-application-json",
 						"FeatureWaypoints",
 						"FeatureWaypoints:/features/01-prose-and-steps.feature.ts",
 						"FeatureWaypoints:/features/02-authority.feature.ts",
@@ -152,20 +160,24 @@
 				"/features/03-wayfares.feature.ts": {
 					"text": "Waypoints and ensure",
 					"status": "passed",
-					"tookMs": 600,
+					"tookMs": 200,
 					"digest": {
 						"source": "1231c2736f50e628560c952bb4a4fbec60f8fa31"
 					},
 					"steps": 65,
 					"cause": {
-						"kind": "requested"
+						"kind": "input",
+						"of": "modules/core/src",
+						"was": "8c569b90ad45306fda87471a51d71c56d13ceec59f8d5a2c85534d8fd18b6263",
+						"now": "ed0809a2e98021790e8125bccea425aa2a01ecbe9ab79e56e839e02da63814d8",
+						"age": 1796694732874.9272
 					},
 					"sources": {
 						"e2e-tests/requirements": "1ddaaa361780acd9fa5dbd8c7944860b32ff426bca7c91677cc87b6824f1b3c8",
 						"e2e-tests/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/cli/src": "f9f60012c3a3edc747174d8d8626969e25d4e2dcb163314fedc2321984e3f469",
 						"modules/cli/waypoints": "d19aad72a9395a60e30763d16e84f53ab8e5b9cba151303e567bbb5626e099d5",
-						"modules/core/src": "8c569b90ad45306fda87471a51d71c56d13ceec59f8d5a2c85534d8fd18b6263",
+						"modules/core/src": "ed0809a2e98021790e8125bccea425aa2a01ecbe9ab79e56e839e02da63814d8",
 						"modules/core/waypoints": "2481ca0e93093087003d0c782754d222f129453bd6bee5ea61ca8abff0d510c8",
 						"modules/domain-storage/src": "03c802491e477b5bff822adbe7e9208ed8233563dcadc3f136840ecf24193918",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
@@ -181,14 +193,14 @@
 						"modules/web-accessibility-axe/src": "605dae725e54d3be23c5612507aa2feed63550ce85d93e364d097dd21b6afc8c",
 						"modules/web-playwright/src": "2331b5f4c36c3f6cfadd8e8c9d5382fb0e34d604f9e313e3a2d34f426c05eaa8",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
-						"VariablesStepper": "c042ac495d7ae57948e928c32fd1b95fd471363f35f104124bcdfb4177b2e487",
-						"LogicStepper": "a0748a0991482794fdc3acee3abf9a93234f70c442b5d74acb66ff2da523889d",
-						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672",
-						"WayfareStepper": "da0c4e65f4de8655498df73af271c1d3f0f494c43510f01c2c65f572b398c30e"
+						"VariablesStepper": "7b8f8ca926fdca783d6996490b0c2b772ba465a3aaaeedda6efee7cd4dd15c08",
+						"LogicStepper": "53d3d48f43b7755fbff999aef2b1f75fc85a911469a69ff838d07e737bfd0f25",
+						"Haibun": "ecaf631f983f6bb4dddb9dba98867a0ec0afc7694953545e89d339e435ad9062",
+						"WayfareStepper": "23af5a92ab8dca6e1bdb418dae4825e2aa8ec1d1b5e15c17825d5dc67594b75b"
 					},
 					"used": {
 						"StandingQuery": "/features/02-authority.feature.ts",
-						"StandingQuery:ni:///sha-256;2n4knXKegdw2ke2nZwnnSpc0aziligrKPxbiRUJx9tE": "",
+						"StandingQuery:ni:///sha-256;LVZC8SzAkq0O8jqeSTuOJrMYf-d8o1oFyWAB0tUu92Y": "",
 						"SavedDeclaration:Knock twice": ""
 					},
 					"generated": [
@@ -214,27 +226,31 @@
 						"SavedDeclaration",
 						"SavedDeclaration:Knock twice",
 						"StandingQuery",
-						"StandingQuery:ni:///sha-256;2n4knXKegdw2ke2nZwnnSpc0aziligrKPxbiRUJx9tE"
+						"StandingQuery:ni:///sha-256;LVZC8SzAkq0O8jqeSTuOJrMYf-d8o1oFyWAB0tUu92Y"
 					],
 					"recorded": true
 				},
 				"/features/04-combinators.feature.ts": {
 					"text": "Combinators and quantifiers",
 					"status": "passed",
-					"tookMs": 300,
+					"tookMs": 100,
 					"digest": {
 						"source": "d6f61ec7711a862d6fea031624a6f4e23ccd7c2a"
 					},
 					"steps": 66,
 					"cause": {
-						"kind": "requested"
+						"kind": "input",
+						"of": "modules/core/src",
+						"was": "8c569b90ad45306fda87471a51d71c56d13ceec59f8d5a2c85534d8fd18b6263",
+						"now": "ed0809a2e98021790e8125bccea425aa2a01ecbe9ab79e56e839e02da63814d8",
+						"age": 1796694732874.9272
 					},
 					"sources": {
 						"e2e-tests/requirements": "1ddaaa361780acd9fa5dbd8c7944860b32ff426bca7c91677cc87b6824f1b3c8",
 						"e2e-tests/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/cli/src": "f9f60012c3a3edc747174d8d8626969e25d4e2dcb163314fedc2321984e3f469",
 						"modules/cli/waypoints": "d19aad72a9395a60e30763d16e84f53ab8e5b9cba151303e567bbb5626e099d5",
-						"modules/core/src": "8c569b90ad45306fda87471a51d71c56d13ceec59f8d5a2c85534d8fd18b6263",
+						"modules/core/src": "ed0809a2e98021790e8125bccea425aa2a01ecbe9ab79e56e839e02da63814d8",
 						"modules/core/waypoints": "2481ca0e93093087003d0c782754d222f129453bd6bee5ea61ca8abff0d510c8",
 						"modules/domain-storage/src": "03c802491e477b5bff822adbe7e9208ed8233563dcadc3f136840ecf24193918",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
@@ -250,10 +266,10 @@
 						"modules/web-accessibility-axe/src": "605dae725e54d3be23c5612507aa2feed63550ce85d93e364d097dd21b6afc8c",
 						"modules/web-playwright/src": "2331b5f4c36c3f6cfadd8e8c9d5382fb0e34d604f9e313e3a2d34f426c05eaa8",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
-						"VariablesStepper": "c042ac495d7ae57948e928c32fd1b95fd471363f35f104124bcdfb4177b2e487",
-						"LogicStepper": "a0748a0991482794fdc3acee3abf9a93234f70c442b5d74acb66ff2da523889d",
-						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672",
-						"WayfareStepper": "da0c4e65f4de8655498df73af271c1d3f0f494c43510f01c2c65f572b398c30e"
+						"VariablesStepper": "7b8f8ca926fdca783d6996490b0c2b772ba465a3aaaeedda6efee7cd4dd15c08",
+						"LogicStepper": "53d3d48f43b7755fbff999aef2b1f75fc85a911469a69ff838d07e737bfd0f25",
+						"Haibun": "ecaf631f983f6bb4dddb9dba98867a0ec0afc7694953545e89d339e435ad9062",
+						"WayfareStepper": "23af5a92ab8dca6e1bdb418dae4825e2aa8ec1d1b5e15c17825d5dc67594b75b"
 					},
 					"used": {},
 					"generated": [
@@ -283,20 +299,24 @@
 				"/features/05-goals.feature.ts": {
 					"text": "Goals over producer rules",
 					"status": "passed",
-					"tookMs": 2200,
+					"tookMs": 1300,
 					"digest": {
 						"source": "56d2279ba7989ba2eea0af297dbee8ad549860ec"
 					},
 					"steps": 41,
 					"cause": {
-						"kind": "requested"
+						"kind": "input",
+						"of": "modules/core/src",
+						"was": "8c569b90ad45306fda87471a51d71c56d13ceec59f8d5a2c85534d8fd18b6263",
+						"now": "ed0809a2e98021790e8125bccea425aa2a01ecbe9ab79e56e839e02da63814d8",
+						"age": 1796694732874.9272
 					},
 					"sources": {
 						"e2e-tests/requirements": "1ddaaa361780acd9fa5dbd8c7944860b32ff426bca7c91677cc87b6824f1b3c8",
 						"e2e-tests/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/cli/src": "f9f60012c3a3edc747174d8d8626969e25d4e2dcb163314fedc2321984e3f469",
 						"modules/cli/waypoints": "d19aad72a9395a60e30763d16e84f53ab8e5b9cba151303e567bbb5626e099d5",
-						"modules/core/src": "8c569b90ad45306fda87471a51d71c56d13ceec59f8d5a2c85534d8fd18b6263",
+						"modules/core/src": "ed0809a2e98021790e8125bccea425aa2a01ecbe9ab79e56e839e02da63814d8",
 						"modules/core/waypoints": "2481ca0e93093087003d0c782754d222f129453bd6bee5ea61ca8abff0d510c8",
 						"modules/domain-storage/src": "03c802491e477b5bff822adbe7e9208ed8233563dcadc3f136840ecf24193918",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
@@ -312,9 +332,9 @@
 						"modules/web-accessibility-axe/src": "605dae725e54d3be23c5612507aa2feed63550ce85d93e364d097dd21b6afc8c",
 						"modules/web-playwright/src": "2331b5f4c36c3f6cfadd8e8c9d5382fb0e34d604f9e313e3a2d34f426c05eaa8",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
-						"VariablesStepper": "c042ac495d7ae57948e928c32fd1b95fd471363f35f104124bcdfb4177b2e487",
-						"LogicStepper": "a0748a0991482794fdc3acee3abf9a93234f70c442b5d74acb66ff2da523889d",
-						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672"
+						"VariablesStepper": "7b8f8ca926fdca783d6996490b0c2b772ba465a3aaaeedda6efee7cd4dd15c08",
+						"LogicStepper": "53d3d48f43b7755fbff999aef2b1f75fc85a911469a69ff838d07e737bfd0f25",
+						"Haibun": "ecaf631f983f6bb4dddb9dba98867a0ec0afc7694953545e89d339e435ad9062"
 					},
 					"used": {
 						"StandingQuery": "/features/04-combinators.feature.ts",
@@ -323,8 +343,8 @@
 					"generated": [
 						"*",
 						"Body",
-						"Body:body-1796684085239-5.0.5.2.7.1.1-default-application-json",
-						"Body:body-1796684085239-5.0.5.2.7.1.1-result-text-plain",
+						"Body:body-1796713232141-5.0.5.2.7.1.1-default-application-json",
+						"Body:body-1796713232141-5.0.5.2.7.1.1-result-text-plain",
 						"FeatureWaypoints",
 						"FeatureWaypoints:/features/01-prose-and-steps.feature.ts",
 						"FeatureWaypoints:/features/02-authority.feature.ts",
@@ -343,27 +363,31 @@
 						"FeatureWaypoints:/features/15-combined-statements.feature.ts",
 						"FeatureWaypoints:/features/16-class-expressions.feature.ts",
 						"Plan",
-						"Plan:1796684085239-5.0.5.2.3.1"
+						"Plan:1796713232141-5.0.5.2.3.1"
 					],
 					"recorded": true
 				},
 				"/features/06-world-and-products.feature.ts": {
 					"text": "The world's data and a step's products",
 					"status": "passed",
-					"tookMs": 400,
+					"tookMs": 300,
 					"digest": {
 						"source": "9991db477cb396f74d9da126d436310fcf64a470"
 					},
 					"steps": 21,
 					"cause": {
-						"kind": "requested"
+						"kind": "input",
+						"of": "modules/core/src",
+						"was": "8c569b90ad45306fda87471a51d71c56d13ceec59f8d5a2c85534d8fd18b6263",
+						"now": "ed0809a2e98021790e8125bccea425aa2a01ecbe9ab79e56e839e02da63814d8",
+						"age": 1796694732874.9272
 					},
 					"sources": {
 						"e2e-tests/requirements": "1ddaaa361780acd9fa5dbd8c7944860b32ff426bca7c91677cc87b6824f1b3c8",
 						"e2e-tests/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/cli/src": "f9f60012c3a3edc747174d8d8626969e25d4e2dcb163314fedc2321984e3f469",
 						"modules/cli/waypoints": "d19aad72a9395a60e30763d16e84f53ab8e5b9cba151303e567bbb5626e099d5",
-						"modules/core/src": "8c569b90ad45306fda87471a51d71c56d13ceec59f8d5a2c85534d8fd18b6263",
+						"modules/core/src": "ed0809a2e98021790e8125bccea425aa2a01ecbe9ab79e56e839e02da63814d8",
 						"modules/core/waypoints": "2481ca0e93093087003d0c782754d222f129453bd6bee5ea61ca8abff0d510c8",
 						"modules/domain-storage/src": "03c802491e477b5bff822adbe7e9208ed8233563dcadc3f136840ecf24193918",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
@@ -379,9 +403,9 @@
 						"modules/web-accessibility-axe/src": "605dae725e54d3be23c5612507aa2feed63550ce85d93e364d097dd21b6afc8c",
 						"modules/web-playwright/src": "2331b5f4c36c3f6cfadd8e8c9d5382fb0e34d604f9e313e3a2d34f426c05eaa8",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
-						"VariablesStepper": "c042ac495d7ae57948e928c32fd1b95fd471363f35f104124bcdfb4177b2e487",
-						"LogicStepper": "a0748a0991482794fdc3acee3abf9a93234f70c442b5d74acb66ff2da523889d",
-						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672"
+						"VariablesStepper": "7b8f8ca926fdca783d6996490b0c2b772ba465a3aaaeedda6efee7cd4dd15c08",
+						"LogicStepper": "53d3d48f43b7755fbff999aef2b1f75fc85a911469a69ff838d07e737bfd0f25",
+						"Haibun": "ecaf631f983f6bb4dddb9dba98867a0ec0afc7694953545e89d339e435ad9062"
 					},
 					"used": {},
 					"generated": [
@@ -411,20 +435,24 @@
 				"/features/07-records.feature.ts": {
 					"text": "Records, events and actualities",
 					"status": "passed",
-					"tookMs": 1800,
+					"tookMs": 1200,
 					"digest": {
 						"source": "acdb47f554657d0329dfe2ed18f85c2059255f4e"
 					},
 					"steps": 33,
 					"cause": {
-						"kind": "requested"
+						"kind": "input",
+						"of": "modules/core/src",
+						"was": "8c569b90ad45306fda87471a51d71c56d13ceec59f8d5a2c85534d8fd18b6263",
+						"now": "ed0809a2e98021790e8125bccea425aa2a01ecbe9ab79e56e839e02da63814d8",
+						"age": 1796694732874.9272
 					},
 					"sources": {
 						"e2e-tests/requirements": "1ddaaa361780acd9fa5dbd8c7944860b32ff426bca7c91677cc87b6824f1b3c8",
 						"e2e-tests/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/cli/src": "f9f60012c3a3edc747174d8d8626969e25d4e2dcb163314fedc2321984e3f469",
 						"modules/cli/waypoints": "d19aad72a9395a60e30763d16e84f53ab8e5b9cba151303e567bbb5626e099d5",
-						"modules/core/src": "8c569b90ad45306fda87471a51d71c56d13ceec59f8d5a2c85534d8fd18b6263",
+						"modules/core/src": "ed0809a2e98021790e8125bccea425aa2a01ecbe9ab79e56e839e02da63814d8",
 						"modules/core/waypoints": "2481ca0e93093087003d0c782754d222f129453bd6bee5ea61ca8abff0d510c8",
 						"modules/domain-storage/src": "03c802491e477b5bff822adbe7e9208ed8233563dcadc3f136840ecf24193918",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
@@ -440,12 +468,12 @@
 						"modules/web-accessibility-axe/src": "605dae725e54d3be23c5612507aa2feed63550ce85d93e364d097dd21b6afc8c",
 						"modules/web-playwright/src": "2331b5f4c36c3f6cfadd8e8c9d5382fb0e34d604f9e313e3a2d34f426c05eaa8",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
-						"VariablesStepper": "c042ac495d7ae57948e928c32fd1b95fd471363f35f104124bcdfb4177b2e487",
-						"LogicStepper": "a0748a0991482794fdc3acee3abf9a93234f70c442b5d74acb66ff2da523889d",
-						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672",
-						"WayfareStepper": "da0c4e65f4de8655498df73af271c1d3f0f494c43510f01c2c65f572b398c30e",
-						"WebServerStepper": "030c00164d009dae4d4ce56ee390510c8149a83a34331403fba25077bb1f4586",
-						"TestServer": "aec657aeb77fc475b34b5bd455a522bc408cd4a3e0ee336272e0622d9ad2d522"
+						"VariablesStepper": "7b8f8ca926fdca783d6996490b0c2b772ba465a3aaaeedda6efee7cd4dd15c08",
+						"LogicStepper": "53d3d48f43b7755fbff999aef2b1f75fc85a911469a69ff838d07e737bfd0f25",
+						"Haibun": "ecaf631f983f6bb4dddb9dba98867a0ec0afc7694953545e89d339e435ad9062",
+						"WayfareStepper": "23af5a92ab8dca6e1bdb418dae4825e2aa8ec1d1b5e15c17825d5dc67594b75b",
+						"WebServerStepper": "9e138c0a1c2dbb442b0315e070c526430f094036fb5cd6f99d9cfda89cd5ed87",
+						"TestServer": "df4088095f61af5cc9bb0836c04c840c18ac219ffecb3cb5ca1d7528ea799962"
 					},
 					"used": {},
 					"generated": [
@@ -479,14 +507,18 @@
 					},
 					"steps": 19,
 					"cause": {
-						"kind": "requested"
+						"kind": "input",
+						"of": "modules/core/src",
+						"was": "8c569b90ad45306fda87471a51d71c56d13ceec59f8d5a2c85534d8fd18b6263",
+						"now": "ed0809a2e98021790e8125bccea425aa2a01ecbe9ab79e56e839e02da63814d8",
+						"age": 1796694732874.9272
 					},
 					"sources": {
 						"e2e-tests/requirements": "1ddaaa361780acd9fa5dbd8c7944860b32ff426bca7c91677cc87b6824f1b3c8",
 						"e2e-tests/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/cli/src": "f9f60012c3a3edc747174d8d8626969e25d4e2dcb163314fedc2321984e3f469",
 						"modules/cli/waypoints": "d19aad72a9395a60e30763d16e84f53ab8e5b9cba151303e567bbb5626e099d5",
-						"modules/core/src": "8c569b90ad45306fda87471a51d71c56d13ceec59f8d5a2c85534d8fd18b6263",
+						"modules/core/src": "ed0809a2e98021790e8125bccea425aa2a01ecbe9ab79e56e839e02da63814d8",
 						"modules/core/waypoints": "2481ca0e93093087003d0c782754d222f129453bd6bee5ea61ca8abff0d510c8",
 						"modules/domain-storage/src": "03c802491e477b5bff822adbe7e9208ed8233563dcadc3f136840ecf24193918",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
@@ -502,10 +534,10 @@
 						"modules/web-accessibility-axe/src": "605dae725e54d3be23c5612507aa2feed63550ce85d93e364d097dd21b6afc8c",
 						"modules/web-playwright/src": "2331b5f4c36c3f6cfadd8e8c9d5382fb0e34d604f9e313e3a2d34f426c05eaa8",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
-						"VariablesStepper": "c042ac495d7ae57948e928c32fd1b95fd471363f35f104124bcdfb4177b2e487",
-						"LogicStepper": "a0748a0991482794fdc3acee3abf9a93234f70c442b5d74acb66ff2da523889d",
-						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672",
-						"TestServer": "aec657aeb77fc475b34b5bd455a522bc408cd4a3e0ee336272e0622d9ad2d522"
+						"VariablesStepper": "7b8f8ca926fdca783d6996490b0c2b772ba465a3aaaeedda6efee7cd4dd15c08",
+						"LogicStepper": "53d3d48f43b7755fbff999aef2b1f75fc85a911469a69ff838d07e737bfd0f25",
+						"Haibun": "ecaf631f983f6bb4dddb9dba98867a0ec0afc7694953545e89d339e435ad9062",
+						"TestServer": "df4088095f61af5cc9bb0836c04c840c18ac219ffecb3cb5ca1d7528ea799962"
 					},
 					"used": {},
 					"generated": [
@@ -533,20 +565,24 @@
 				"/features/09-surfaces.feature.ts": {
 					"text": "One path for every surface",
 					"status": "passed",
-					"tookMs": 1100,
+					"tookMs": 600,
 					"digest": {
 						"source": "31c4f900979e48423a033625fa7d045b7edc6fcf"
 					},
 					"steps": 76,
 					"cause": {
-						"kind": "requested"
+						"kind": "input",
+						"of": "modules/core/src",
+						"was": "8c569b90ad45306fda87471a51d71c56d13ceec59f8d5a2c85534d8fd18b6263",
+						"now": "ed0809a2e98021790e8125bccea425aa2a01ecbe9ab79e56e839e02da63814d8",
+						"age": 1796694732874.9272
 					},
 					"sources": {
 						"e2e-tests/requirements": "1ddaaa361780acd9fa5dbd8c7944860b32ff426bca7c91677cc87b6824f1b3c8",
 						"e2e-tests/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/cli/src": "f9f60012c3a3edc747174d8d8626969e25d4e2dcb163314fedc2321984e3f469",
 						"modules/cli/waypoints": "d19aad72a9395a60e30763d16e84f53ab8e5b9cba151303e567bbb5626e099d5",
-						"modules/core/src": "8c569b90ad45306fda87471a51d71c56d13ceec59f8d5a2c85534d8fd18b6263",
+						"modules/core/src": "ed0809a2e98021790e8125bccea425aa2a01ecbe9ab79e56e839e02da63814d8",
 						"modules/core/waypoints": "2481ca0e93093087003d0c782754d222f129453bd6bee5ea61ca8abff0d510c8",
 						"modules/domain-storage/src": "03c802491e477b5bff822adbe7e9208ed8233563dcadc3f136840ecf24193918",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
@@ -562,14 +598,14 @@
 						"modules/web-accessibility-axe/src": "605dae725e54d3be23c5612507aa2feed63550ce85d93e364d097dd21b6afc8c",
 						"modules/web-playwright/src": "2331b5f4c36c3f6cfadd8e8c9d5382fb0e34d604f9e313e3a2d34f426c05eaa8",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
-						"VariablesStepper": "c042ac495d7ae57948e928c32fd1b95fd471363f35f104124bcdfb4177b2e487",
-						"LogicStepper": "a0748a0991482794fdc3acee3abf9a93234f70c442b5d74acb66ff2da523889d",
-						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672",
-						"WayfareStepper": "da0c4e65f4de8655498df73af271c1d3f0f494c43510f01c2c65f572b398c30e",
-						"FakeAuthorityStepper": "f7654d2437cf94f100b5e5b59fe1ad021d6c6c1a858f2d7571e74d6ab36a9c07",
-						"WebServerStepper": "030c00164d009dae4d4ce56ee390510c8149a83a34331403fba25077bb1f4586",
-						"McpStepper": "3f22bc6c12209d2333366532925a8e80d49131a892cc6dc121051ac947eb219d",
-						"TestServer": "aec657aeb77fc475b34b5bd455a522bc408cd4a3e0ee336272e0622d9ad2d522"
+						"VariablesStepper": "7b8f8ca926fdca783d6996490b0c2b772ba465a3aaaeedda6efee7cd4dd15c08",
+						"LogicStepper": "53d3d48f43b7755fbff999aef2b1f75fc85a911469a69ff838d07e737bfd0f25",
+						"Haibun": "ecaf631f983f6bb4dddb9dba98867a0ec0afc7694953545e89d339e435ad9062",
+						"WayfareStepper": "23af5a92ab8dca6e1bdb418dae4825e2aa8ec1d1b5e15c17825d5dc67594b75b",
+						"FakeAuthorityStepper": "61d780e03972098144a453a695e1cf9d9f43849e8d1b57096700a88f7b901cf8",
+						"WebServerStepper": "9e138c0a1c2dbb442b0315e070c526430f094036fb5cd6f99d9cfda89cd5ed87",
+						"McpStepper": "10deead5c7a0145cd853ca9462a3cc0a9be3bf8d6c51fbc9e5065aa8ad0d048f",
+						"TestServer": "df4088095f61af5cc9bb0836c04c840c18ac219ffecb3cb5ca1d7528ea799962"
 					},
 					"used": {
 						"StandingQuery": "/features/04-combinators.feature.ts",
@@ -578,8 +614,8 @@
 					"generated": [
 						"*",
 						"Body",
-						"Body:body-1796684085239-9.0.-1.9-default-application-json",
-						"Body:body-1796684085239-9.0.-1.9-result-text-plain",
+						"Body:body-1796713232141-9.0.-1.9-default-application-json",
+						"Body:body-1796713232141-9.0.-1.9-result-text-plain",
 						"FeatureWaypoints",
 						"FeatureWaypoints:/features/01-prose-and-steps.feature.ts",
 						"FeatureWaypoints:/features/02-authority.feature.ts",
@@ -603,20 +639,24 @@
 				"/features/10-cli.feature.ts": {
 					"text": "The command line",
 					"status": "passed",
-					"tookMs": 4100,
+					"tookMs": 2100,
 					"digest": {
 						"source": "318038b31a5edc5726ecb60792789949429d726f"
 					},
 					"steps": 23,
 					"cause": {
-						"kind": "requested"
+						"kind": "input",
+						"of": "modules/core/src",
+						"was": "8c569b90ad45306fda87471a51d71c56d13ceec59f8d5a2c85534d8fd18b6263",
+						"now": "ed0809a2e98021790e8125bccea425aa2a01ecbe9ab79e56e839e02da63814d8",
+						"age": 1796694732874.9272
 					},
 					"sources": {
 						"e2e-tests/requirements": "1ddaaa361780acd9fa5dbd8c7944860b32ff426bca7c91677cc87b6824f1b3c8",
 						"e2e-tests/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/cli/src": "f9f60012c3a3edc747174d8d8626969e25d4e2dcb163314fedc2321984e3f469",
 						"modules/cli/waypoints": "d19aad72a9395a60e30763d16e84f53ab8e5b9cba151303e567bbb5626e099d5",
-						"modules/core/src": "8c569b90ad45306fda87471a51d71c56d13ceec59f8d5a2c85534d8fd18b6263",
+						"modules/core/src": "ed0809a2e98021790e8125bccea425aa2a01ecbe9ab79e56e839e02da63814d8",
 						"modules/core/waypoints": "2481ca0e93093087003d0c782754d222f129453bd6bee5ea61ca8abff0d510c8",
 						"modules/domain-storage/src": "03c802491e477b5bff822adbe7e9208ed8233563dcadc3f136840ecf24193918",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
@@ -632,14 +672,17 @@
 						"modules/web-accessibility-axe/src": "605dae725e54d3be23c5612507aa2feed63550ce85d93e364d097dd21b6afc8c",
 						"modules/web-playwright/src": "2331b5f4c36c3f6cfadd8e8c9d5382fb0e34d604f9e313e3a2d34f426c05eaa8",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
-						"VariablesStepper": "c042ac495d7ae57948e928c32fd1b95fd471363f35f104124bcdfb4177b2e487",
-						"LogicStepper": "a0748a0991482794fdc3acee3abf9a93234f70c442b5d74acb66ff2da523889d",
-						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672",
-						"WayfareStepper": "da0c4e65f4de8655498df73af271c1d3f0f494c43510f01c2c65f572b398c30e",
-						"InstanceStepper": "b1d6ef5fc91bf473e870de11e7868bdb9397e608102ead7d8d818738c6f0e9f6",
-						"TestRunnerStepper": "18b631715e209572d8aeb09c66993fc0a8421335652d10bb90e9962be7817c79"
+						"VariablesStepper": "7b8f8ca926fdca783d6996490b0c2b772ba465a3aaaeedda6efee7cd4dd15c08",
+						"LogicStepper": "53d3d48f43b7755fbff999aef2b1f75fc85a911469a69ff838d07e737bfd0f25",
+						"Haibun": "ecaf631f983f6bb4dddb9dba98867a0ec0afc7694953545e89d339e435ad9062",
+						"WayfareStepper": "23af5a92ab8dca6e1bdb418dae4825e2aa8ec1d1b5e15c17825d5dc67594b75b",
+						"InstanceStepper": "80adaa302c58b7e4b863acf1df33081043a6c50aae166cd990a03d099d3161ba",
+						"TestRunnerStepper": "634ed23febe0dbc015736ecbd6fc017142bf1d81592e5ac74a77eeb33deb4b90"
 					},
 					"used": {
+						"Assertor:urn:haibun:actuality": "",
+						"TestCase:file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/once.feature": "",
+						"TestCase:file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/second.feature": "",
 						"Note": "",
 						"AssertionSet": "",
 						"StandingQuery": "/features/04-combinators.feature.ts"
@@ -647,25 +690,25 @@
 					"generated": [
 						"*",
 						"Assertion",
-						"Assertion:1796684095774-1.0.1.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/once.feature",
-						"Assertion:1796684095774-2.0.2.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/second.feature",
-						"Assertion:1796684097309-1.0.1.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/once.feature",
-						"Assertion:1796684097309-2.0.2.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/second.feature",
-						"Assertion:1796684097820-1.0.1.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/second.feature",
+						"Assertion:1796713237981-1.0.1.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/once.feature",
+						"Assertion:1796713237981-2.0.2.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/second.feature",
+						"Assertion:1796713238891-1.0.1.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/once.feature",
+						"Assertion:1796713238891-2.0.2.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/second.feature",
+						"Assertion:1796713239059-1.0.1.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/second.feature",
 						"Assertor",
 						"Assertor:urn:haibun:actuality",
 						"Body",
-						"Body:body-1796684085239-10.0.-1.10-default-application-json",
-						"Body:body-1796684085239-10.0.-1.10-result-text-plain",
-						"Body:body-1796684085239-10.0.-1.11-default-application-json",
-						"Body:body-1796684085239-10.0.-1.11-result-text-plain",
-						"Body:body-1796684085239-10.0.-1.12-default-application-json",
-						"Body:body-1796684085239-10.0.-1.13-default-application-json",
-						"Body:body-1796684085239-10.0.-1.13-result-text-plain",
-						"Body:body-1796684085239-10.0.-1.14-default-application-json",
-						"Body:body-1796684085239-10.0.-1.14-result-text-plain",
-						"Body:body-1796684085239-10.0.-1.15-default-application-json",
-						"Body:body-1796684085239-10.0.-1.15-result-text-plain",
+						"Body:body-1796713232141-10.0.-1.10-default-application-json",
+						"Body:body-1796713232141-10.0.-1.10-result-text-plain",
+						"Body:body-1796713232141-10.0.-1.11-default-application-json",
+						"Body:body-1796713232141-10.0.-1.11-result-text-plain",
+						"Body:body-1796713232141-10.0.-1.12-default-application-json",
+						"Body:body-1796713232141-10.0.-1.13-default-application-json",
+						"Body:body-1796713232141-10.0.-1.13-result-text-plain",
+						"Body:body-1796713232141-10.0.-1.14-default-application-json",
+						"Body:body-1796713232141-10.0.-1.14-result-text-plain",
+						"Body:body-1796713232141-10.0.-1.15-default-application-json",
+						"Body:body-1796713232141-10.0.-1.15-result-text-plain",
 						"FeatureWaypoints",
 						"FeatureWaypoints:/features/01-prose-and-steps.feature.ts",
 						"FeatureWaypoints:/features/02-authority.feature.ts",
@@ -689,11 +732,11 @@
 						"TestCase:file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/once.feature",
 						"TestCase:file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/second.feature",
 						"TestResult",
-						"TestResult:1796684095774-1.0.1.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/once.feature result",
-						"TestResult:1796684095774-2.0.2.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/second.feature result",
-						"TestResult:1796684097309-1.0.1.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/once.feature result",
-						"TestResult:1796684097309-2.0.2.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/second.feature result",
-						"TestResult:1796684097820-1.0.1.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/second.feature result",
+						"TestResult:1796713237981-1.0.1.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/once.feature result",
+						"TestResult:1796713237981-2.0.2.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/second.feature result",
+						"TestResult:1796713238891-1.0.1.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/once.feature result",
+						"TestResult:1796713238891-2.0.2.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/second.feature result",
+						"TestResult:1796713239059-1.0.1.0 file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json#/features/second.feature result",
 						"TestSubject",
 						"TestSubject:file:///home/vid/D/dev/withhaibun/haibun/e2e-tests/once/config.json"
 					],
@@ -702,20 +745,24 @@
 				"/features/11-performance.feature.ts": {
 					"text": "Performance",
 					"status": "passed",
-					"tookMs": 100,
+					"tookMs": 0,
 					"digest": {
 						"source": "c50db82d1d98ccb1a5189b3c0769bc16b790da34"
 					},
 					"steps": 7,
 					"cause": {
-						"kind": "requested"
+						"kind": "input",
+						"of": "modules/core/src",
+						"was": "8c569b90ad45306fda87471a51d71c56d13ceec59f8d5a2c85534d8fd18b6263",
+						"now": "ed0809a2e98021790e8125bccea425aa2a01ecbe9ab79e56e839e02da63814d8",
+						"age": 1796694732874.9272
 					},
 					"sources": {
 						"e2e-tests/requirements": "1ddaaa361780acd9fa5dbd8c7944860b32ff426bca7c91677cc87b6824f1b3c8",
 						"e2e-tests/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/cli/src": "f9f60012c3a3edc747174d8d8626969e25d4e2dcb163314fedc2321984e3f469",
 						"modules/cli/waypoints": "d19aad72a9395a60e30763d16e84f53ab8e5b9cba151303e567bbb5626e099d5",
-						"modules/core/src": "8c569b90ad45306fda87471a51d71c56d13ceec59f8d5a2c85534d8fd18b6263",
+						"modules/core/src": "ed0809a2e98021790e8125bccea425aa2a01ecbe9ab79e56e839e02da63814d8",
 						"modules/core/waypoints": "2481ca0e93093087003d0c782754d222f129453bd6bee5ea61ca8abff0d510c8",
 						"modules/domain-storage/src": "03c802491e477b5bff822adbe7e9208ed8233563dcadc3f136840ecf24193918",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
@@ -731,10 +778,10 @@
 						"modules/web-accessibility-axe/src": "605dae725e54d3be23c5612507aa2feed63550ce85d93e364d097dd21b6afc8c",
 						"modules/web-playwright/src": "2331b5f4c36c3f6cfadd8e8c9d5382fb0e34d604f9e313e3a2d34f426c05eaa8",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
-						"VariablesStepper": "c042ac495d7ae57948e928c32fd1b95fd471363f35f104124bcdfb4177b2e487",
-						"LogicStepper": "a0748a0991482794fdc3acee3abf9a93234f70c442b5d74acb66ff2da523889d",
-						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672",
-						"WayfareStepper": "da0c4e65f4de8655498df73af271c1d3f0f494c43510f01c2c65f572b398c30e"
+						"VariablesStepper": "7b8f8ca926fdca783d6996490b0c2b772ba465a3aaaeedda6efee7cd4dd15c08",
+						"LogicStepper": "53d3d48f43b7755fbff999aef2b1f75fc85a911469a69ff838d07e737bfd0f25",
+						"Haibun": "ecaf631f983f6bb4dddb9dba98867a0ec0afc7694953545e89d339e435ad9062",
+						"WayfareStepper": "23af5a92ab8dca6e1bdb418dae4825e2aa8ec1d1b5e15c17825d5dc67594b75b"
 					},
 					"used": {},
 					"generated": [
@@ -769,20 +816,24 @@
 				"/features/12-conversations.feature.ts": {
 					"text": "Conversations as features",
 					"status": "passed",
-					"tookMs": 100,
+					"tookMs": 0,
 					"digest": {
 						"source": "e9aa25b05196ad06a4a21351443db78859a03609"
 					},
 					"steps": 6,
 					"cause": {
-						"kind": "requested"
+						"kind": "input",
+						"of": "modules/core/src",
+						"was": "8c569b90ad45306fda87471a51d71c56d13ceec59f8d5a2c85534d8fd18b6263",
+						"now": "ed0809a2e98021790e8125bccea425aa2a01ecbe9ab79e56e839e02da63814d8",
+						"age": 1796694732874.9272
 					},
 					"sources": {
 						"e2e-tests/requirements": "1ddaaa361780acd9fa5dbd8c7944860b32ff426bca7c91677cc87b6824f1b3c8",
 						"e2e-tests/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/cli/src": "f9f60012c3a3edc747174d8d8626969e25d4e2dcb163314fedc2321984e3f469",
 						"modules/cli/waypoints": "d19aad72a9395a60e30763d16e84f53ab8e5b9cba151303e567bbb5626e099d5",
-						"modules/core/src": "8c569b90ad45306fda87471a51d71c56d13ceec59f8d5a2c85534d8fd18b6263",
+						"modules/core/src": "ed0809a2e98021790e8125bccea425aa2a01ecbe9ab79e56e839e02da63814d8",
 						"modules/core/waypoints": "2481ca0e93093087003d0c782754d222f129453bd6bee5ea61ca8abff0d510c8",
 						"modules/domain-storage/src": "03c802491e477b5bff822adbe7e9208ed8233563dcadc3f136840ecf24193918",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
@@ -798,9 +849,9 @@
 						"modules/web-accessibility-axe/src": "605dae725e54d3be23c5612507aa2feed63550ce85d93e364d097dd21b6afc8c",
 						"modules/web-playwright/src": "2331b5f4c36c3f6cfadd8e8c9d5382fb0e34d604f9e313e3a2d34f426c05eaa8",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
-						"VariablesStepper": "c042ac495d7ae57948e928c32fd1b95fd471363f35f104124bcdfb4177b2e487",
-						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672",
-						"AuthorityStepper": "edcd4201c8ff7bc273bef18f7e3855e93810b577fd59752a3dbd5791b4f07e1d"
+						"VariablesStepper": "7b8f8ca926fdca783d6996490b0c2b772ba465a3aaaeedda6efee7cd4dd15c08",
+						"Haibun": "ecaf631f983f6bb4dddb9dba98867a0ec0afc7694953545e89d339e435ad9062",
+						"AuthorityStepper": "6a79bdf3500372c4d3113a70325b263ac0c66e45a66be1ffe0f9b6f790a3e896"
 					},
 					"used": {},
 					"generated": [
@@ -828,20 +879,24 @@
 				"/features/13-conjunctions.feature.ts": {
 					"text": "Conjunctions",
 					"status": "passed",
-					"tookMs": 200,
+					"tookMs": 100,
 					"digest": {
 						"source": "c675445c1638f94fe86b7b42f3d0c99f285da10e"
 					},
 					"steps": 18,
 					"cause": {
-						"kind": "requested"
+						"kind": "input",
+						"of": "modules/core/src",
+						"was": "8c569b90ad45306fda87471a51d71c56d13ceec59f8d5a2c85534d8fd18b6263",
+						"now": "ed0809a2e98021790e8125bccea425aa2a01ecbe9ab79e56e839e02da63814d8",
+						"age": 1796694732874.9272
 					},
 					"sources": {
 						"e2e-tests/requirements": "1ddaaa361780acd9fa5dbd8c7944860b32ff426bca7c91677cc87b6824f1b3c8",
 						"e2e-tests/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/cli/src": "f9f60012c3a3edc747174d8d8626969e25d4e2dcb163314fedc2321984e3f469",
 						"modules/cli/waypoints": "d19aad72a9395a60e30763d16e84f53ab8e5b9cba151303e567bbb5626e099d5",
-						"modules/core/src": "8c569b90ad45306fda87471a51d71c56d13ceec59f8d5a2c85534d8fd18b6263",
+						"modules/core/src": "ed0809a2e98021790e8125bccea425aa2a01ecbe9ab79e56e839e02da63814d8",
 						"modules/core/waypoints": "2481ca0e93093087003d0c782754d222f129453bd6bee5ea61ca8abff0d510c8",
 						"modules/domain-storage/src": "03c802491e477b5bff822adbe7e9208ed8233563dcadc3f136840ecf24193918",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
@@ -857,13 +912,13 @@
 						"modules/web-accessibility-axe/src": "605dae725e54d3be23c5612507aa2feed63550ce85d93e364d097dd21b6afc8c",
 						"modules/web-playwright/src": "2331b5f4c36c3f6cfadd8e8c9d5382fb0e34d604f9e313e3a2d34f426c05eaa8",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
-						"VariablesStepper": "c042ac495d7ae57948e928c32fd1b95fd471363f35f104124bcdfb4177b2e487",
-						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672",
-						"WayfareStepper": "da0c4e65f4de8655498df73af271c1d3f0f494c43510f01c2c65f572b398c30e"
+						"VariablesStepper": "7b8f8ca926fdca783d6996490b0c2b772ba465a3aaaeedda6efee7cd4dd15c08",
+						"Haibun": "ecaf631f983f6bb4dddb9dba98867a0ec0afc7694953545e89d339e435ad9062",
+						"WayfareStepper": "23af5a92ab8dca6e1bdb418dae4825e2aa8ec1d1b5e15c17825d5dc67594b75b"
 					},
 					"used": {
 						"StandingQuery": "/features/04-combinators.feature.ts",
-						"StandingQuery:ni:///sha-256;sT79Qu3iwgaPcyIclX8UGRxStAyNcdYcm9Xrhpo7mkw": ""
+						"StandingQuery:ni:///sha-256;RjegtBOfwssusl3x5qVSzpdqETzTuOPanIxHXb7YOFI": ""
 					},
 					"generated": [
 						"*",
@@ -885,7 +940,7 @@
 						"FeatureWaypoints:/features/15-combined-statements.feature.ts",
 						"FeatureWaypoints:/features/16-class-expressions.feature.ts",
 						"StandingQuery",
-						"StandingQuery:ni:///sha-256;sT79Qu3iwgaPcyIclX8UGRxStAyNcdYcm9Xrhpo7mkw"
+						"StandingQuery:ni:///sha-256;RjegtBOfwssusl3x5qVSzpdqETzTuOPanIxHXb7YOFI"
 					],
 					"recorded": true
 				},
@@ -898,14 +953,18 @@
 					},
 					"steps": 10,
 					"cause": {
-						"kind": "requested"
+						"kind": "input",
+						"of": "modules/core/src",
+						"was": "8c569b90ad45306fda87471a51d71c56d13ceec59f8d5a2c85534d8fd18b6263",
+						"now": "ed0809a2e98021790e8125bccea425aa2a01ecbe9ab79e56e839e02da63814d8",
+						"age": 1796694732874.9272
 					},
 					"sources": {
 						"e2e-tests/requirements": "1ddaaa361780acd9fa5dbd8c7944860b32ff426bca7c91677cc87b6824f1b3c8",
 						"e2e-tests/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/cli/src": "f9f60012c3a3edc747174d8d8626969e25d4e2dcb163314fedc2321984e3f469",
 						"modules/cli/waypoints": "d19aad72a9395a60e30763d16e84f53ab8e5b9cba151303e567bbb5626e099d5",
-						"modules/core/src": "8c569b90ad45306fda87471a51d71c56d13ceec59f8d5a2c85534d8fd18b6263",
+						"modules/core/src": "ed0809a2e98021790e8125bccea425aa2a01ecbe9ab79e56e839e02da63814d8",
 						"modules/core/waypoints": "2481ca0e93093087003d0c782754d222f129453bd6bee5ea61ca8abff0d510c8",
 						"modules/domain-storage/src": "03c802491e477b5bff822adbe7e9208ed8233563dcadc3f136840ecf24193918",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
@@ -921,10 +980,10 @@
 						"modules/web-accessibility-axe/src": "605dae725e54d3be23c5612507aa2feed63550ce85d93e364d097dd21b6afc8c",
 						"modules/web-playwright/src": "2331b5f4c36c3f6cfadd8e8c9d5382fb0e34d604f9e313e3a2d34f426c05eaa8",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
-						"VariablesStepper": "c042ac495d7ae57948e928c32fd1b95fd471363f35f104124bcdfb4177b2e487",
-						"LogicStepper": "a0748a0991482794fdc3acee3abf9a93234f70c442b5d74acb66ff2da523889d",
-						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672",
-						"AuthorityStepper": "edcd4201c8ff7bc273bef18f7e3855e93810b577fd59752a3dbd5791b4f07e1d"
+						"VariablesStepper": "7b8f8ca926fdca783d6996490b0c2b772ba465a3aaaeedda6efee7cd4dd15c08",
+						"LogicStepper": "53d3d48f43b7755fbff999aef2b1f75fc85a911469a69ff838d07e737bfd0f25",
+						"Haibun": "ecaf631f983f6bb4dddb9dba98867a0ec0afc7694953545e89d339e435ad9062",
+						"AuthorityStepper": "6a79bdf3500372c4d3113a70325b263ac0c66e45a66be1ffe0f9b6f790a3e896"
 					},
 					"used": {},
 					"generated": [
@@ -953,20 +1012,24 @@
 				"/features/15-combined-statements.feature.ts": {
 					"text": "Combined statements",
 					"status": "passed",
-					"tookMs": 600,
+					"tookMs": 300,
 					"digest": {
 						"source": "05a988e8abbed453c5436e16f6df263507369f7d"
 					},
 					"steps": 44,
 					"cause": {
-						"kind": "requested"
+						"kind": "input",
+						"of": "modules/core/src",
+						"was": "8c569b90ad45306fda87471a51d71c56d13ceec59f8d5a2c85534d8fd18b6263",
+						"now": "ed0809a2e98021790e8125bccea425aa2a01ecbe9ab79e56e839e02da63814d8",
+						"age": 1796694732874.9272
 					},
 					"sources": {
 						"e2e-tests/requirements": "1ddaaa361780acd9fa5dbd8c7944860b32ff426bca7c91677cc87b6824f1b3c8",
 						"e2e-tests/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/cli/src": "f9f60012c3a3edc747174d8d8626969e25d4e2dcb163314fedc2321984e3f469",
 						"modules/cli/waypoints": "d19aad72a9395a60e30763d16e84f53ab8e5b9cba151303e567bbb5626e099d5",
-						"modules/core/src": "8c569b90ad45306fda87471a51d71c56d13ceec59f8d5a2c85534d8fd18b6263",
+						"modules/core/src": "ed0809a2e98021790e8125bccea425aa2a01ecbe9ab79e56e839e02da63814d8",
 						"modules/core/waypoints": "2481ca0e93093087003d0c782754d222f129453bd6bee5ea61ca8abff0d510c8",
 						"modules/domain-storage/src": "03c802491e477b5bff822adbe7e9208ed8233563dcadc3f136840ecf24193918",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
@@ -982,14 +1045,14 @@
 						"modules/web-accessibility-axe/src": "605dae725e54d3be23c5612507aa2feed63550ce85d93e364d097dd21b6afc8c",
 						"modules/web-playwright/src": "2331b5f4c36c3f6cfadd8e8c9d5382fb0e34d604f9e313e3a2d34f426c05eaa8",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
-						"VariablesStepper": "c042ac495d7ae57948e928c32fd1b95fd471363f35f104124bcdfb4177b2e487",
-						"LogicStepper": "a0748a0991482794fdc3acee3abf9a93234f70c442b5d74acb66ff2da523889d",
-						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672",
-						"WayfareStepper": "da0c4e65f4de8655498df73af271c1d3f0f494c43510f01c2c65f572b398c30e"
+						"VariablesStepper": "7b8f8ca926fdca783d6996490b0c2b772ba465a3aaaeedda6efee7cd4dd15c08",
+						"LogicStepper": "53d3d48f43b7755fbff999aef2b1f75fc85a911469a69ff838d07e737bfd0f25",
+						"Haibun": "ecaf631f983f6bb4dddb9dba98867a0ec0afc7694953545e89d339e435ad9062",
+						"WayfareStepper": "23af5a92ab8dca6e1bdb418dae4825e2aa8ec1d1b5e15c17825d5dc67594b75b"
 					},
 					"used": {
 						"StandingQuery": "/features/14-model-loop.feature.ts",
-						"StandingQuery:ni:///sha-256;aTUxeG32ICztdlmUVr5p6Cn15IP07H-asYSF7Cl2TfU": ""
+						"StandingQuery:ni:///sha-256;63jvHd1YBqrEQ8c3o3r_5a9WY_Krn5IZFP0OAHcFQEs": ""
 					},
 					"generated": [
 						"*",
@@ -1011,27 +1074,31 @@
 						"FeatureWaypoints:/features/15-combined-statements.feature.ts",
 						"FeatureWaypoints:/features/16-class-expressions.feature.ts",
 						"StandingQuery",
-						"StandingQuery:ni:///sha-256;aTUxeG32ICztdlmUVr5p6Cn15IP07H-asYSF7Cl2TfU"
+						"StandingQuery:ni:///sha-256;63jvHd1YBqrEQ8c3o3r_5a9WY_Krn5IZFP0OAHcFQEs"
 					],
 					"recorded": true
 				},
 				"/features/16-class-expressions.feature.ts": {
 					"text": "Class expressions",
 					"status": "passed",
-					"tookMs": 41600,
+					"tookMs": 29200,
 					"digest": {
 						"source": "6c09e9d2a63efff6eca2ea998c8751aa332fb9b7"
 					},
 					"steps": 91,
 					"cause": {
-						"kind": "requested"
+						"kind": "input",
+						"of": "modules/core/src",
+						"was": "8c569b90ad45306fda87471a51d71c56d13ceec59f8d5a2c85534d8fd18b6263",
+						"now": "ed0809a2e98021790e8125bccea425aa2a01ecbe9ab79e56e839e02da63814d8",
+						"age": 1796694732874.9272
 					},
 					"sources": {
 						"e2e-tests/requirements": "1ddaaa361780acd9fa5dbd8c7944860b32ff426bca7c91677cc87b6824f1b3c8",
 						"e2e-tests/src": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
 						"modules/cli/src": "f9f60012c3a3edc747174d8d8626969e25d4e2dcb163314fedc2321984e3f469",
 						"modules/cli/waypoints": "d19aad72a9395a60e30763d16e84f53ab8e5b9cba151303e567bbb5626e099d5",
-						"modules/core/src": "8c569b90ad45306fda87471a51d71c56d13ceec59f8d5a2c85534d8fd18b6263",
+						"modules/core/src": "ed0809a2e98021790e8125bccea425aa2a01ecbe9ab79e56e839e02da63814d8",
 						"modules/core/waypoints": "2481ca0e93093087003d0c782754d222f129453bd6bee5ea61ca8abff0d510c8",
 						"modules/domain-storage/src": "03c802491e477b5bff822adbe7e9208ed8233563dcadc3f136840ecf24193918",
 						"modules/logic/src": "71beacf4a87af4c545915adc5796f7153cd0096f836e30c74806f448e9fb5dd4",
@@ -1047,9 +1114,9 @@
 						"modules/web-accessibility-axe/src": "605dae725e54d3be23c5612507aa2feed63550ce85d93e364d097dd21b6afc8c",
 						"modules/web-playwright/src": "2331b5f4c36c3f6cfadd8e8c9d5382fb0e34d604f9e313e3a2d34f426c05eaa8",
 						"modules/web-server-hono/src": "44af358cb6d6bed621ef500d00f01c614759ed7c78fd6bbb06de4601282ef5bf",
-						"VariablesStepper": "c042ac495d7ae57948e928c32fd1b95fd471363f35f104124bcdfb4177b2e487",
-						"LogicStepper": "a0748a0991482794fdc3acee3abf9a93234f70c442b5d74acb66ff2da523889d",
-						"Haibun": "017469222f02b1d1dd8bcaa0ba74cdb7c1f82a342cbf5a1024b2cecd7015f672"
+						"VariablesStepper": "7b8f8ca926fdca783d6996490b0c2b772ba465a3aaaeedda6efee7cd4dd15c08",
+						"LogicStepper": "53d3d48f43b7755fbff999aef2b1f75fc85a911469a69ff838d07e737bfd0f25",
+						"Haibun": "ecaf631f983f6bb4dddb9dba98867a0ec0afc7694953545e89d339e435ad9062"
 					},
 					"used": {
 						"Principal": "/features/11-performance.feature.ts",
