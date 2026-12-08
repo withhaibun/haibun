@@ -22,15 +22,25 @@ type TNarrowing = (items: readonly TListItem[], products: Readonly<Record<string
 
 /** Which array field of a domain's products is its list, the field of each item that states its time, for a list of records,
  *  and how each companion field narrows to the items a combinator keeps. */
-export type TListDeclaration = Readonly<{ items: string; time?: string; narrows?: Readonly<Partial<Record<string, TNarrowing>>> }>;
+export type TListDeclaration = Readonly<{ items: string; fields?: readonly string[]; time?: string; narrows?: Readonly<Partial<Record<string, TNarrowing>>> }>;
 
-/** Declares the list a domain's products hold: the array field of the schema that is the list, and, where they apply, the
- *  field of each item that states its time and the companion fields that narrow with the items. */
+/** The fields the items of the array field `items` of `schema` declare, or undefined where the schema doesn't state an item shape. */
+const itemFieldsOf = (schema: z.ZodType, items: string): string[] | undefined => {
+	const list = schema instanceof z.ZodObject ? schema.shape[items] : undefined;
+	const item = list instanceof z.ZodArray ? list.element : undefined;
+	return item instanceof z.ZodObject && item.def.catchall === undefined ? Object.keys(item.shape) : undefined;
+};
+
+/** Declares the list a domain's products hold: the array field of the schema that is the list, the fields its items declare where the
+ *  schema states them, and, where they apply, the field of each item that states its time and the companion fields that narrow with the items. */
 export const listOf = <S extends z.ZodType<Record<string, unknown>>>(
-	_schema: S,
+	schema: S,
 	items: keyof z.infer<S> & string,
 	more?: { time?: string; narrows?: Partial<Record<keyof z.infer<S> & string, TNarrowing>> },
-): TListDeclaration => ({ items, ...more });
+): TListDeclaration => {
+	const fields = itemFieldsOf(schema, items);
+	return { items, ...(fields === undefined ? {} : { fields }), ...more };
+};
 
 /** The entries of a record whose keys are in `kept`. A companion field keyed by its items' ids narrows with it. */
 export const keptEntries = <T>(record: Record<string, T>, kept: ReadonlySet<string>): Record<string, T> =>
@@ -38,7 +48,7 @@ export const keptEntries = <T>(record: Record<string, T>, kept: ReadonlySet<stri
 
 /** A list as a listing reads it: its items, how many there are, whether that count is a floor, and the field of each item
  *  that states its time, where its domain declares one. */
-export type TList = { items: TListItem[]; total: number; saturated: boolean; time?: string };
+export type TList = { items: TListItem[]; total: number; saturated: boolean; time?: string; fields?: readonly string[] };
 /** What a combinator makes of a list: another list, or why it can't. */
 export type TListing = (list: TList) => TList | { refused: string };
 
@@ -149,11 +159,16 @@ const heldAt = (item: TListItem, field: string): unknown =>
  *  store's read compares an edge by the id it reaches. */
 const comparedValues = (held: unknown): unknown[] => (Array.isArray(held) ? held : [held]).map(referencedId);
 
-/** The refusal of a field the list's items don't hold, naming the fields they hold, where the list holds an item. */
+/** The refusal of a field the list's items don't hold, naming the fields they hold, where the list holds an item. Where the list's
+ *  domain declares its items' fields, the field is the first of a field path they declare, whether or not the list holds an item. */
 const unheldField = (list: TList, field: string, combinator: string): { refused: string } | undefined =>
-	list.items.length > 0 && !list.items.some((item) => holds(item, field))
-		? { refused: `the list's items don't hold ${field}; ${combinator} a field they hold: ${[...new Set(list.items.flatMap(Object.keys))].sort().join(", ")}` }
-		: undefined;
+	list.fields !== undefined
+		? list.fields.includes(field.split(FIELD_PATH)[0] ?? field)
+			? undefined
+			: { refused: `the list's items don't declare ${field}; ${combinator} a field they declare: ${list.fields.join(", ")}` }
+		: list.items.length > 0 && !list.items.some((item) => holds(item, field))
+			? { refused: `the list's items don't hold ${field}; ${combinator} a field they hold: ${[...new Set(list.items.flatMap(Object.keys))].sort().join(", ")}` }
+			: undefined;
 
 /** The value a comparison names as whoever calls the step, written bare: `is the caller`. */
 export const CALLER_TERM = "the caller";
@@ -244,13 +259,15 @@ export const atLeastItems =
 
 /** The query that states `query` and then the stage's query. Returns undefined where the stage doesn't have a query, or
  *  where it orders a list whose order, offset or limit `query` already states. */
-function joinedQuery(query: TListQuery, { query: next }: TListStage): TListQuery | undefined {
+function joinedQuery(query: TListQuery, { query: next }: TListStage, pushesFilters: boolean): TListQuery | undefined {
 	if (next === undefined) return undefined;
 	// A filter narrows the whole list, so it joins a query that doesn't yet page it.
 	if (next.filters !== undefined)
-		return query.skip === undefined && query.limit === undefined
-			? { ...query, filters: query.filters === undefined ? next.filters : [...query.filters, ...next.filters] }
-			: undefined;
+		return !pushesFilters
+			? undefined
+			: query.skip === undefined && query.limit === undefined
+				? { ...query, filters: query.filters === undefined ? next.filters : [...query.filters, ...next.filters] }
+				: undefined;
 	if (next.order !== undefined) return Object.keys(query).length === 0 ? { order: next.order } : undefined;
 	if (next.skip !== undefined)
 		return { ...query, skip: query.skip === undefined ? next.skip : query.skip + next.skip, ...(query.limit === undefined ? {} : { limit: Math.max(query.limit - next.skip, 0) }) };
@@ -258,12 +275,13 @@ function joinedQuery(query: TListQuery, { query: next }: TListStage): TListQuery
 	return undefined;
 }
 
-/** Each query a read may take in place of the first of `stages`, the longest first, with how many stages it states. */
-export function listQueries(stages: readonly TListStage[]): { query: TListQuery; stated: number }[] {
+/** Each query a read may take in place of the first of `stages`, the longest first, with how many stages it states. A list whose items
+ *  declare their fields compares them itself, since a store's filter names its stored fields, so its filters don't join a query. */
+export function listQueries(stages: readonly TListStage[], pushesFilters = true): { query: TListQuery; stated: number }[] {
 	const queries: { query: TListQuery; stated: number }[] = [];
 	let query: TListQuery = {};
 	for (const stage of stages) {
-		const joined = joinedQuery(query, stage);
+		const joined = joinedQuery(query, stage, pushesFilters);
 		if (joined === undefined) break;
 		query = joined;
 		queries.unshift({ query, stated: queries.length + 1 });
@@ -282,12 +300,12 @@ export function listedProducts(
 	declared: TListDeclaration,
 	stages: readonly TListStage[],
 ): { products: Record<string, unknown> } | { refused: string } {
-	const { items: field, time, narrows } = declared;
+	const { items: field, fields, time, narrows } = declared;
 	const items = ItemsSchema.safeParse(products[field]);
 	const counted = CountedSchema.safeParse(products);
 	if (!items.success || !counted.success)
 		return { refused: `the statement's products don't hold the counted list ${field} their domain declares; its step returns products its domain doesn't state` };
-	const list = listed({ items: items.data, ...counted.data, ...(time === undefined ? {} : { time }) }, stages);
+	const list = listed({ items: items.data, ...counted.data, ...(time === undefined ? {} : { time }), ...(fields === undefined ? {} : { fields }) }, stages);
 	if ("refused" in list) return list;
 	const kept = list.items;
 	const companions = (narrows === undefined ? [] : Object.entries(narrows)).flatMap(([companion, narrow]) => (narrow === undefined ? [] : [[companion, narrow(kept, products)]]));

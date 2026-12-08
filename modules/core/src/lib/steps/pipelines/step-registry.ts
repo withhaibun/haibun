@@ -222,7 +222,7 @@ function listedCall(world: TWorld, stepDef: TStepperStep, featureStep: TFeatureS
 	}
 	const declared = stepList(world, stepDef);
 	if (declared === undefined) return { refused: NOT_A_LIST };
-	for (const { query, stated } of listQueries(stages)) {
+	for (const { query, stated } of listQueries(stages, declared.fields === undefined)) {
 		const queried = stepDef.takesListQuery?.(args, query);
 		if (queried !== undefined) return { args: queried, declared, stages: stages.slice(stated) };
 	}

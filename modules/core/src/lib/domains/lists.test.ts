@@ -235,3 +235,25 @@ describe("a list a step's products hold", () => {
 		expect(listedProducts(products, declared, [{ listing: limitedItems(-2) }])).toEqual({ refused: "can't limit a list to -2 items; state a count of 0 or more" });
 	});
 });
+
+describe("a list whose products declare an item schema", () => {
+	const ChangesSchema = z.object({ changes: z.array(z.object({ noteId: z.string(), step: z.string().optional() })), total: z.number(), saturated: z.boolean() });
+	const declared = listOf(ChangesSchema, "changes");
+	const changes = [{ noteId: "a" }, { noteId: "b", step: "show" }];
+	const products = { changes, ...counted(changes.length) };
+	const comparing = (written: string): TFieldComparison => fieldComparisonSchema.parse(written);
+	const whose = (field: string, text: string) => [{ listing: whoseItems(field, comparing(text)), query: whoseQuery(field, comparing(text)) }];
+
+	it("compares by a field its items declare, which the list applies and no store read takes", () => {
+		expect(declared.fields).toEqual(["noteId", "step"]);
+		expect(listedProducts(products, declared, whose("noteId", 'is "b"'))).toEqual({ products: { changes: [changes[1]], total: 1, saturated: false } });
+		expect(listQueries(whose("noteId", 'is "b"'), false)).toEqual([]);
+		expect(listQueries(whose("noteId", 'is "b"'))).toHaveLength(1);
+	});
+
+	it("refuses a field its items don't declare, naming the fields they declare, where the list is empty too", () => {
+		const refused = { refused: "the list's items don't declare id; compare a field they declare: noteId, step" };
+		expect(listedProducts(products, declared, whose("id", 'is "b"'))).toEqual(refused);
+		expect(listedProducts({ changes: [], ...counted(0) }, declared, whose("id", 'is "b"'))).toEqual(refused);
+	});
+});
