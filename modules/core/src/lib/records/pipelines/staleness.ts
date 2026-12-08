@@ -17,6 +17,7 @@ import { EARL_ASSERTION_EDGE, EARL_LABEL, waypointAssertions, waypointTestCase }
 import { NOTE_LABEL, SEQ_PATH_LABEL } from "../../domains/resources.js";
 import { NoteSchema } from "../../domains/note-domain.js";
 import { sharedTestCaseLevel, writeEarlAssertions } from "./earl-assertions.js";
+import { assertionsOfTests } from "./corrections.js";
 import { runAsInstance, runWritingAt, writtenLevel } from "../../domains/capability-context.js";
 import type { TStatedStatement } from "../../steps/domains/statement-value.js";
 import type { TRegisteredDomain } from "../../domains/domain-definition.js";
@@ -58,7 +59,7 @@ import {
 import { attemptDue, type TQueueAt, type TQueueStore } from "./queue.js";
 import { writeAll, writeUnlessChanged } from "./write-many.js";
 import { readUpTo, recordOf, type TRecordReader } from "./record-reads.js";
-import { pageBound, type TSearchCondition } from "../../steps/domains/quad-types.js";
+import { holdsOneOf, pageBound, type TSearchCondition } from "../../steps/domains/quad-types.js";
 import type { TRefusalCause } from "../../domains/refusal.js";
 import type { TRemedy } from "../../transport/domains/rpc-wire.js";
 import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
@@ -157,9 +158,10 @@ async function latestInvalidation(store: TRecordReader, record: TRecordName): Pr
 	return (await latestInvalidations(store, [record])).get(curieOf(record));
 }
 
-/** The record of the standing query `name` for `statement`, at the level the store writes a standing query of the call in force, due at
- *  `now`. */
-export const watchedQuery = (name: string, statement: TStatedStatement, now: Date): TNode => registeredQuery(name, statement, writtenLevel(STANDING_QUERY_LEVELS), now);
+/** The record of the standing query `subscriber` registers as `name` for `statement`, at the level the store writes a standing query of the
+ *  call in force, due at `now`. */
+export const watchedQuery = (name: string, statement: TStatedStatement, subscriber: string, now: Date): TNode =>
+	registeredQuery(name, statement, writtenLevel(STANDING_QUERY_LEVELS), subscriber, now);
 
 /** Whether `latest`, the latest invalidation of a record, states the record stale: a write of a record it depends on started it, and
  *  the record's own write didn't. */
@@ -314,7 +316,8 @@ export async function attemptStandingQuery(ports: TStalenessPorts, query: TStand
 		if (declaredWaypointStatement(declared, query) === undefined) return { completed: false, ...undeclaredWaypointRefused(query, declared), again: false };
 	}
 	const evaluation = await ports.evaluate(query);
-	const { verdict, readKeys, step } = evaluation;
+	const { verdict, step } = evaluation;
+	const readKeys = waypoint ? await withoutOwnAssertions(ports, query, evaluation.readKeys) : evaluation.readKeys;
 	const cause = evaluation.verdict === VERDICT.proved ? undefined : evaluation.cause;
 	// The evaluation reached its fixpoint: its record and its assertion already state it, so it writes neither again.
 	if (evaluatedAlike(query, { verdict, cause, readKeys })) return { completed: true };
@@ -330,6 +333,18 @@ export async function attemptStandingQuery(ports: TStalenessPorts, query: TStand
 		completed: true,
 		fields: { verdict, cause: cause === undefined ? null : cause, readKeys: [...readKeys], [STANDING_QUERY_EDGE.evaluatedBy]: referenceTo(SEQ_PATH_LABEL, step) },
 	};
+}
+
+// X-DECISION: the keys an evaluation states leave out the assertions the engine wrote of the waypoint query itself. An evaluation that reads
+// the records which reference a passage, as the annotations of a record do, reads the assertions whose `prov:used` names that passage, so
+// each evaluation would read one assertion more than the last, state other keys, and write another assertion, without a fixpoint.
+/** The keys `readKeys` holds, less the keys of the assertions the engine wrote of the waypoint query `query`, which its own evaluations
+ *  wrote and which state nothing its next evaluation reads of others. */
+async function withoutOwnAssertions(ports: TStalenessPorts, query: TStandingQuery, readKeys: readonly string[]): Promise<readonly string[]> {
+	const [test, subject] = [waypointTestCase(query.name).id, curieOf({ label: STANDING_QUERY_LABEL, id: query.id })];
+	const own = await ports.asInstance(() => assertionsOfTests(ports.store, [test], [holdsOneOf(EARL_ASSERTION_EDGE.subject, [subject])]));
+	const keys = new Set((own.get(test) ?? []).map(({ assertion }) => curieOf({ label: EARL_LABEL.assertion, id: assertion })));
+	return readKeys.filter((key) => !keys.has(key));
 }
 
 /** Whether `query`'s last evaluation stated the verdict, the cause and the set of read keys `evaluation` states. */

@@ -57,6 +57,8 @@ import { pageBound } from "../../steps/domains/quad-types.js";
 import { AccessQuery } from "../../domains/access-levels.js";
 import { EARL_ASSERTION_EDGE, EARL_LABEL, EARL_OUTCOME, earlDomainDefinitions, waypointAssertions, waypointTestCase } from "../../domains/earl.js";
 import { writeEarlAssertions } from "./earl-assertions.js";
+import { assertionsOfTests } from "./corrections.js";
+import { holdsOneOf } from "../../steps/domains/quad-types.js";
 import { SEQ_PATH_LABEL } from "../../domains/record-labels.js";
 import { seqPathDomainDefinition } from "../../actuality/domains/seq-path.js";
 import { recordOf } from "./record-reads.js";
@@ -321,7 +323,7 @@ describe("the staleness engine", () => {
 	it("asserts a waypoint's standing query alone, where a declared rule of the waypoint states its statement, and refuses one no rule states", async () => {
 		const [WAYPOINT, WATCHED, FORGED] = [
 			waypointQueryIdOf(WAYPOINT_QUERY, Access.public),
-			standingQueryIdOf(WAYPOINT_QUERY, Access.public),
+			standingQueryIdOf(WAYPOINT_QUERY, Access.public, "did:key:subscriber"),
 			waypointQueryIdOf(OTHER_OUTCOME, Access.public),
 		];
 		const verdicts = new Map<string, TVerdict>([WAYPOINT, WATCHED, FORGED].map((id) => [id, VERDICT.proved]));
@@ -379,6 +381,34 @@ describe("the staleness engine", () => {
 		expect(evaluated, "another writer's assertion that it read makes it due again").toHaveLength(2);
 		const asserted = await store.readRecords({ label: EARL_LABEL.assertion, bound: pageBound(10), accessLevel: AccessQuery.all });
 		expect(asserted.total, "its unchanged evaluation writes no assertion again").toBe(2);
+	});
+
+	it("states the same keys for an evaluation that reads its own earlier assertions, and writes no assertion for it again", async () => {
+		const { store, ports, evaluated } = engine(new Map([[waypointQueryIdOf(WAYPOINT_QUERY, Access.public), VERDICT.proved]]));
+		const wrote = writesOf(store);
+		const [test, subject] = [waypointTestCase(WAYPOINT_QUERY).id, curieOf({ label: STANDING_QUERY_LABEL, id: waypointQueryIdOf(WAYPOINT_QUERY, Access.public) })];
+		const readsOwn: TStalenessPorts = {
+			...ports,
+			evaluate: async (query) => {
+				const own = (await assertionsOfTests(store, [test], [holdsOneOf(EARL_ASSERTION_EDGE.subject, [subject])])).get(test) ?? [];
+				const read = own.map(({ assertion }) => curieOf({ label: EARL_LABEL.assertion, id: assertion }));
+				return { ...(await ports.evaluate(query)), readKeys: [EARL_LABEL.assertion, ...read] };
+			},
+		};
+		await runEngineWrite(() => writeAll(store, [{ verb: WRITE_VERB.merge, node: registeredWaypointQuery(WAYPOINT_QUERY, PAGES_READ, Access.public, AT) }]));
+		await stalenessTick(readsOwn, at);
+		await joined(ports, wrote);
+		const other = waypointAssertions(
+			STANDING_QUERY_ASSERTOR,
+			{ id: "another subject" },
+			{ step: evaluationStep(9), outcome: OTHER_OUTCOME, verdict: VERDICT.proved, info: "read", used: [], testCaseLevel: Access.public },
+		);
+		await runAsInstance(() => runWritingAt(Access.public, () => writeEarlAssertions(store, other, AT.toISOString())));
+		await joined(ports, wrote);
+		await stalenessTick(readsOwn, at);
+		expect(evaluated, "another writer's assertion makes it due again").toHaveLength(2);
+		const asserted = await store.readRecords({ label: EARL_LABEL.assertion, bound: pageBound(10), accessLevel: AccessQuery.all });
+		expect(asserted.total, "the evaluation that read its own assertion states the keys the first stated, so it asserts nothing again").toBe(2);
 	});
 
 	it("settles two standing queries that read each other's assertions", async () => {
