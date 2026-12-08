@@ -49,6 +49,7 @@ export function catalogOf(spec: TCatalogSpec): TConcernCatalog {
 			domainKey: label,
 			label,
 			idField: spec.idFields?.[label] ?? "id",
+			keys: [],
 			asType: spec.classIris?.[label],
 			subClassOf: spec.subClassOf?.[label] ?? [],
 			jsonSchema: {},

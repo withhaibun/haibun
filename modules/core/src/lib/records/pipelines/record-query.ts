@@ -18,15 +18,16 @@ import {
 import { allOf, manchesterOf } from "../domains/class-expression.js";
 import { parseClassExpression } from "../derivations/class-expression.js";
 import { compiledExpression } from "../derivations/compiled-expression.js";
-import { filterableOf, readDeclarationsOf } from "../derivations/read-records.js";
+import { filterableOf, readDeclarationsOf, recordKeyOf } from "../derivations/read-records.js";
 import { readIdOf } from "../derivations/record-iri.js";
 import { NODE_KEY } from "../domains/unit.js";
 import { TASK_STATES_FIELD, type TTaskReadRefusal } from "../domains/task-state.js";
 import { itemAt } from "../../domains/item-at.js";
 import { readTaskStates, type TTaskStatesPorts } from "./task-states.js";
+import { recordsWithEdges } from "./record-reads.js";
 import { rowsWithStale } from "./stale-reads.js";
 import { correctionsOfRecords } from "./corrections.js";
-import { CORRECTED_FIELD, correctionRead } from "../domains/individual-with-edges.js";
+import { CORRECTED_FIELD, correctionRead, EDGES_FIELD } from "../domains/individual-with-edges.js";
 import { curieOf } from "../domains/unit.js";
 
 /** A store's read of a compiled query: its page, or why the store refuses it. */
@@ -89,14 +90,33 @@ export async function readRecordQuery(
 	const compiled = await compiledRead(world, query);
 	if ("refused" in compiled) return compiled;
 	if ("none" in compiled) return { vertices: [], ...counted(0), ran: compiled.none };
-	const { taskStates, corrections, ...stated } = compiled.query;
+	const { taskStates, corrections, withEdges, ...stated } = compiled.query;
 	const page = await read(stated);
 	if ("refused" in page) return page;
 	const stale = await rowsWithStale(ports, page.vertices);
 	const rows = corrections === true ? await withCorrections(ports, stale) : stale;
-	const vertices = taskStates === true ? await withTaskStates(ports, rows) : rows;
+	const withStates = taskStates === true ? await withTaskStates(ports, rows) : rows;
+	if ("refused" in withStates) return withStates;
+	const vertices = withEdges === undefined ? withStates : await withOutgoingEdges(ports, withStates, withEdges, stated.accessLevel);
 	if ("refused" in vertices) return vertices;
 	return { ...page, vertices, ...(compiled.floor ? { saturated: true } : {}), ...(compiled.ran === undefined ? {} : { ran: compiled.ran }) };
+}
+
+/** Returns `vertices`, the first `count` of them each with its outgoing edges under `EDGES_FIELD`, read in one read of their records, or why
+ *  the records hold more edges than one read follows. */
+async function withOutgoingEdges(
+	ports: TTaskStatesPorts,
+	vertices: TGraphQueryResult["vertices"],
+	count: number,
+	accessLevel: TGraphQuery["accessLevel"],
+): Promise<TGraphQueryResult["vertices"] | { refused: string }> {
+	const named = vertices.slice(0, count).map((vertex) => ({ label: String(vertex[NODE_KEY.type]), id: readIdOf(vertex) }));
+	try {
+		const held = await recordsWithEdges(ports.store, named, accessLevel);
+		return vertices.map((vertex, n) => (n < count ? { ...vertex, [EDGES_FIELD]: held.get(recordKeyOf(String(vertex[NODE_KEY.type]), readIdOf(vertex)))?.edges ?? [] } : vertex));
+	} catch (caught) {
+		return { refused: `withEdges: ${errorDetail(caught)}` };
+	}
 }
 
 /** Returns `vertices`, each with its held correction under `CORRECTED_FIELD`. */

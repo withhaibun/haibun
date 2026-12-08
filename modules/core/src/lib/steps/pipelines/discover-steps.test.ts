@@ -12,6 +12,7 @@ import { declareDomain, declareTargets } from "../../domains/declared-at.js";
 import { AStepper, declareSteps } from "../domains/stepper.js";
 import { SHU_VOCABULARY } from "../../domains/vocabularies.js";
 import { STEP_DEFINITIONS_LIST } from "./discover-steps.js";
+import { listedProducts, matchingItems } from "../../domains/lists.js";
 
 describe("the concern catalog discovery reads", () => {
 	it("is built once while the registered domains don't change, and again once a domain is registered", () => {
@@ -36,6 +37,12 @@ describe("the concern catalog discovery reads", () => {
 		const rebuilt = concernCatalogOf(world);
 		expect(rebuilt).not.toBe(catalog);
 		expect(Object.keys(rebuilt.persisted)).toContain("Gadget");
+		expect(rebuilt.persisted.Gadget?.keys, "a type without keys states none").toEqual([]);
+		const products = { steps: [], steppers: [], domains: {}, concerns: rebuilt, predicates: [], total: 0, saturated: false };
+		const read = (text: string) => listedProducts(products, STEP_DEFINITIONS_LIST, [{ listing: matchingItems(text) }]);
+		expect(read("gadget"), "a caller that names a type reads its concern").toMatchObject({ products: { concerns: { persisted: { Gadget: expect.anything() } } } });
+		expect(Object.keys((read("gadget") as { products: { concerns: typeof rebuilt } }).products.concerns.persisted)).toEqual(["Gadget"]);
+		expect((read("no such type") as { products: { concerns: typeof rebuilt } }).products.concerns.persisted).toEqual({});
 	});
 });
 
@@ -68,7 +75,7 @@ describe("the page targets of the concern catalog", () => {
 		const world = getDefaultWorld();
 		world.runtime.steppers = [new TargetsStepper()];
 		const { persisted, references, targets } = concernCatalogOf(world);
-		const narrowed = STEP_DEFINITIONS_LIST.narrows?.concerns?.([], { steps: [], domains: {}, concerns: { persisted, references, targets } });
+		const narrowed = STEP_DEFINITIONS_LIST.narrows?.concerns?.([], { steps: [], domains: {}, concerns: { persisted, references, targets } }, []);
 		expect(narrowed).toEqual({ persisted: {}, references: {}, targets: {} });
 	});
 });

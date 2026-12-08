@@ -11,7 +11,7 @@
 					},
 					"protocol": {
 						"type": "number",
-						"const": 24
+						"const": 25
 					},
 					"id": {
 						"type": "string"
@@ -97,7 +97,7 @@
 					},
 					"protocol": {
 						"type": "number",
-						"const": 24
+						"const": 25
 					},
 					"id": {
 						"type": "string"
@@ -187,7 +187,7 @@
 		"properties": {
 			"protocol": {
 				"type": "number",
-				"const": 24
+				"const": 25
 			},
 			"hostId": {
 				"type": "number"
@@ -3100,6 +3100,40 @@
 						"idField": {
 							"type": "string"
 						},
+						"keys": {
+							"type": "array",
+							"items": {
+								"anyOf": [
+									{
+										"type": "object",
+										"properties": {
+											"inverseFunctional": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"inverseFunctional"
+										],
+										"additionalProperties": false
+									},
+									{
+										"type": "object",
+										"properties": {
+											"address": {
+												"type": "array",
+												"items": {
+													"type": "string"
+												}
+											}
+										},
+										"required": [
+											"address"
+										],
+										"additionalProperties": false
+									}
+								]
+							}
+						},
 						"asType": {
 							"type": "string"
 						},
@@ -3793,6 +3827,7 @@
 						"domainKey",
 						"label",
 						"idField",
+						"keys",
 						"subClassOf",
 						"jsonSchema",
 						"properties",

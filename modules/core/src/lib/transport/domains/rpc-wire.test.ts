@@ -24,6 +24,8 @@ import {
 	callFailed,
 	rpcRefusalSaid,
 	OPEN_DECLARATION,
+	ACTION_BEGIN,
+	REMEDY,
 } from "./rpc-wire.js";
 import type { TProveRequest } from "../ports.js";
 import { buildRpcCall, CALL_TIMEOUT_MS, handshakeAt, holdSignIn, releaseSignIn } from "../adapters/rpc-call.js";
@@ -105,7 +107,11 @@ describe("a call a host parses", () => {
 		expect(refusal({ protocol: RPC_PROTOCOL - 1, actualityId: newActualityId() }), "an older client is refused for its version whatever actuality it reads").toEqual(
 			protocolRefusal(RPC_PROTOCOL - 1, RPC_PROTOCOL),
 		);
-		expect(refusal({})?.remedy, "a call at this version that doesn't name an actuality is malformed").toBeUndefined();
+		expect(refusal({})?.remedy, "a call at this version that doesn't state an actuality is refused with the handshake as its remedy").toEqual({
+			do: REMEDY.call,
+			step: ACTION_BEGIN,
+		});
+		expect(refusal({})?.error).toContain(ACTION_BEGIN);
 	});
 
 	it("is refused for another reason without a remedy where it states the actuality the host holds", () => {
@@ -173,6 +179,7 @@ const WIRE_AT: Record<number, string> = {
 	22: "35fda7a3a566b058",
 	23: "c0ef2c5cb427e057",
 	24: "bd7386a17cdb5fe8",
+	25: "6f5a949424297b71",
 };
 const wireShape = (): string =>
 	createHash("sha256")

@@ -15,6 +15,10 @@ import { HeldCorrectionSchema, type THeldCorrection } from "./correction.js";
 /** The key under which a record of a page carries its staleness. A view reads it as a projection key, so it isn't a field of the record. */
 export const STALE_FIELD = "_stale";
 
+/** The key under which a record of a page whose read states `withEdges` carries its outgoing edges, each with the relation and the record it
+ *  reaches. A view reads it as a projection key, so it isn't a field of the record. */
+export const EDGES_FIELD = "_edges";
+
 /** Why a read doesn't state a record's staleness or its held correction: it read the page's held copy, which doesn't run the read as
  *  the instance that each takes. */
 export const STALENESS_UNREAD = { heldCopy: "held-copy" } as const;

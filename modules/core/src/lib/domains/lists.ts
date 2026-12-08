@@ -17,8 +17,9 @@ import { referencedId } from "../records/domains/unit.js";
 /** An item of a list. */
 export type TListItem = Record<string, unknown>;
 
-/** Returns a companion field's value for the items a combinator kept, from the products that held the whole list. */
-type TNarrowing = (items: readonly TListItem[], products: Readonly<Record<string, unknown>>) => unknown;
+/** Returns a companion field's value for the items a combinator kept, from the products that held the whole list and the texts the
+ *  list was matched against. */
+type TNarrowing = (items: readonly TListItem[], products: Readonly<Record<string, unknown>>, matched: readonly string[]) => unknown;
 
 /** Which array field of a domain's products is its list, the field of each item that states its time, for a list of records,
  *  and how each companion field narrows to the items a combinator keeps. */
@@ -48,7 +49,7 @@ export const keptEntries = <T>(record: Record<string, T>, kept: ReadonlySet<stri
 
 /** A list as a listing reads it: its items, how many there are, whether that count is a floor, and the field of each item
  *  that states its time, where its domain declares one. */
-export type TList = { items: TListItem[]; total: number; saturated: boolean; time?: string; fields?: readonly string[] };
+export type TList = { items: TListItem[]; total: number; saturated: boolean; time?: string; fields?: readonly string[]; matched?: readonly string[] };
 /** What a combinator makes of a list: another list, or why it can't. */
 export type TListing = (list: TList) => TList | { refused: string };
 
@@ -82,7 +83,7 @@ export const matchingItems =
 	(text: string): TListing =>
 	(list) => {
 		const items = list.items.filter((item) => containsText(valueTexts(item), text));
-		return { ...list, items, total: items.length };
+		return { ...list, items, total: items.length, matched: [...(list.matched ?? []), text] };
 	};
 
 /** The count of the list without its items. */
@@ -308,6 +309,8 @@ export function listedProducts(
 	const list = listed({ items: items.data, ...counted.data, ...(time === undefined ? {} : { time }), ...(fields === undefined ? {} : { fields }) }, stages);
 	if ("refused" in list) return list;
 	const kept = list.items;
-	const companions = (narrows === undefined ? [] : Object.entries(narrows)).flatMap(([companion, narrow]) => (narrow === undefined ? [] : [[companion, narrow(kept, products)]]));
+	const companions = (narrows === undefined ? [] : Object.entries(narrows)).flatMap(([companion, narrow]) =>
+		narrow === undefined ? [] : [[companion, narrow(kept, products, list.matched ?? [])]],
+	);
 	return { products: { ...products, ...Object.fromEntries(companions), [field]: kept, total: list.total, saturated: list.saturated } };
 }

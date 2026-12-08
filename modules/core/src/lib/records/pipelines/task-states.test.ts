@@ -21,7 +21,8 @@ import { NODE_KEY, referenceTo } from "../domains/unit.js";
 import { TASK_STATE, TASK_STATES_FIELD } from "../domains/task-state.js";
 import { readRecordQuery } from "./record-query.js";
 import { getDefaultWorld } from "../../test/lib.js";
-import { PAGE_ROWS, pageBound } from "../../steps/domains/quad-types.js";
+import { GraphQuerySchema, MAX_REACHING_RECORDS, PAGE_ROWS, pageBound } from "../../steps/domains/quad-types.js";
+import { EDGES_FIELD } from "../domains/individual-with-edges.js";
 import { writeEarlAssertions } from "./earl-assertions.js";
 import { TASK_READ_BOUND, readConformedBy, readTaskStates, type TTaskStatesPorts } from "./task-states.js";
 import { directStaleRecordsPorts } from "../../test/stale-records-ports.js";
@@ -197,6 +198,41 @@ describe("readRecordQuery's derived column", () => {
 		const plain = await read(query());
 		if (!("vertices" in plain)) throw new Error(`the page is refused: ${JSON.stringify(plain)}`);
 		expect(plain.vertices.every((vertex) => !(TASK_STATES_FIELD in vertex))).toBe(true);
+	});
+});
+
+describe("readRecordQuery's withEdges", () => {
+	const read = (withEdges?: number) => {
+		const { store, ports } = storeWithPorts();
+		return {
+			store,
+			run: () =>
+				readRecordQuery(
+					getDefaultWorld(),
+					{ label: TASK, bound: pageBound(PAGE_ROWS), accessLevel: AccessQuery.all, ...(withEdges === undefined ? {} : { withEdges }) },
+					(compiled) => store.readRecords(compiled),
+					ports,
+				),
+		};
+	};
+	it("returns the outgoing edges of the page's first records in the same read, and leaves the others as the store read them", async () => {
+		const { store, run } = read(1);
+		await store.merge(taskNode("a-done", QUEUED_STATUS.completed));
+		await store.merge(taskNode("b-waiting", QUEUED_STATUS.potential, { [LinkRelations.REQUIRES.rel]: referenceTo(TASK, "a-done") }));
+		const page = await run();
+		if (!("vertices" in page)) throw new Error(`the page is refused: ${JSON.stringify(page)}`);
+		const edged = page.vertices.filter((vertex) => EDGES_FIELD in vertex);
+		expect(edged, "only the first record of the page states its edges").toHaveLength(1);
+		expect(edged[0]?.[EDGES_FIELD]).toEqual(expect.any(Array));
+	});
+
+	it("is refused by the schema past the records one read follows, and a query without it returns no edges", async () => {
+		expect(GraphQuerySchema.safeParse({ label: TASK, bound: pageBound(1), accessLevel: AccessQuery.all, withEdges: MAX_REACHING_RECORDS + 1 }).success).toBe(false);
+		const { store, run } = read();
+		await store.merge(taskNode("c", QUEUED_STATUS.completed));
+		const page = await run();
+		if (!("vertices" in page)) throw new Error("the page is refused");
+		expect(page.vertices.every((vertex) => !(EDGES_FIELD in vertex))).toBe(true);
 	});
 });
 

@@ -43,7 +43,7 @@ export const OF_FEATURE_ACTION: TAction = ActionSchema.parse("Actuality:featureS
 /** The RPC protocol version this code implements. Every call states it. The handshake response holds it. An instance
  *  refuses a call at another version. A client refuses a handshake response at another version. A change to the wire
  *  requires a higher version. rpc-wire.test.ts compares the wire's shape with the shape recorded for this version. */
-export const RPC_PROTOCOL = 24;
+export const RPC_PROTOCOL = 25;
 
 /** What every call's envelope holds. */
 export const RpcEnvelopeSchema = z.object({
@@ -184,6 +184,14 @@ export function actualityRefusal(stated: unknown, held: TActualityId): TRpcRefus
 		verdict: VERDICT.refuted,
 	};
 }
+
+/** The refusal of a call that doesn't state `actualityId`. The handshake returns it. */
+// X-DECISION: the remedy is `call` with the handshake's method, which the remedy schema states for a step to call, since a handshake is the one call that returns the id.
+const actualityUnstated: TRpcRefusal = {
+	error: `This call doesn't state actualityId. Call ${ACTION_BEGIN}, whose response holds the actualityId, and state it in each call.`,
+	remedy: { do: REMEDY.call, step: ACTION_BEGIN },
+	verdict: VERDICT.refuted,
+};
 
 /** Matches only the host's `actualityId`. A call that states another actualityId fails with the actuality refusal's
  *  message. A call that doesn't state one fails to parse. */
@@ -419,6 +427,7 @@ export function parseRpcRequest(raw: unknown, actualityId: TActualityId): { succ
 	if (parsed.success) return { success: true, data: parsed.data };
 	const notHeld = stated?.method === ACTION_BEGIN ? undefined : actualityRefusal(stated?.actualityId, actualityId);
 	if (notHeld) return { success: false, refusal: notHeld };
+	if (stated?.method !== ACTION_BEGIN && stated?.actualityId === undefined) return { success: false, refusal: actualityUnstated };
 	return { success: false, refusal: { error: z.prettifyError(parsed.error), verdict: VERDICT.refuted } };
 }
 let held: { actualityId: TActualityId; schema: TRpcRequestSchema } | undefined;

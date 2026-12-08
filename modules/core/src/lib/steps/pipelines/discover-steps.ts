@@ -157,7 +157,7 @@ export const STEP_DEFINITIONS_LIST = listOf(StepDefinitionsSchema, "steps", {
 	narrows: {
 		steppers: keptSteppers,
 		domains: keptDomains,
-		concerns: (items, products) => {
+		concerns: (items, products, matched) => {
 			const named = namedDomains(items);
 			const domains = StepDefinitionsSchema.shape.domains.parse(products.domains);
 			const { persisted, references } = ConcernCatalogSchema.parse(products.concerns);
@@ -165,6 +165,8 @@ export const STEP_DEFINITIONS_LIST = listOf(StepDefinitionsSchema, "steps", {
 			const types = new Set(
 				[...[...named].map((key) => domains[key]?.persistedAs), ...Object.values(kept).map(({ targetPersistedAs }) => targetPersistedAs)].filter((type) => type !== undefined),
 			);
+			// A caller that matches a persisted type's label reads that type's concern, whether or not a kept step names the type.
+			for (const type of Object.keys(persisted)) if (matched.some((text) => text.toLowerCase() === type.toLowerCase())) types.add(type);
 			// A step doesn't name a page target, so a narrowed read doesn't hold one.
 			return { persisted: Object.fromEntries(Object.entries(persisted).filter(([type]) => types.has(type))), references: kept, targets: {} };
 		},

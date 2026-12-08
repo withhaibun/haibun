@@ -292,6 +292,7 @@ describe("the catalog declarations used offline", () => {
 					domainKey: "task",
 					label: "Task",
 					idField: "id",
+					keys: [],
 					subClassOf: [],
 					jsonSchema: {},
 					properties: {
