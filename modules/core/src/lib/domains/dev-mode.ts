@@ -10,11 +10,11 @@
  */
 
 /** The value of NODE_ENV that selects production. */
-import { heldEnvironment } from "../actuality/domains/held-module-options.js";
+import { heldNodeEnv } from "../actuality/domains/held-module-options.js";
 export const PRODUCTION = "production";
 
 /** Whether the process runs in development: every NODE_ENV but production. */
-export const isDev = (): boolean => heldEnvironment().NODE_ENV !== PRODUCTION;
+export const isDev = (): boolean => heldNodeEnv() !== PRODUCTION;
 
 /**
  * Called inside a catch. Throws `err` again in development, so the developer sees the failure. Logs `label` and `err` in

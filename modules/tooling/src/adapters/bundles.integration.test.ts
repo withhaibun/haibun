@@ -3,7 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { build } from "esbuild";
-import { buildInMemory, lazyLoadsStatic } from "./bundles.ts";
+import { runInNewContext } from "node:vm";
+import { buildInMemory, lazyLoadsStatic, nodeEnvDefine } from "./bundles.ts";
+
+const DEV_MODE = join(import.meta.dirname, "../../../core/src/lib/domains/dev-mode.ts");
 
 let dir: string;
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
@@ -54,5 +57,15 @@ describe("an entry that records its own module URL", () => {
 		const script = await recording("iife");
 		expect(script).not.toContain("import.meta");
 		expect(script).toContain("recorded=void 0");
+	});
+});
+
+describe("a browser bundle's development check", () => {
+	it("reads the NODE_ENV the build carries, in a page that has no process", async () => {
+		const entry = `import { isDev } from ${JSON.stringify(DEV_MODE)}; globalThis.result = isDev();`;
+		const { outputFiles } = await build({ stdin: { contents: entry, resolveDir: import.meta.dirname }, bundle: true, write: false, format: "iife", define: nodeEnvDefine() });
+		const page: { result?: boolean } = {};
+		runInNewContext(outputFiles.map((file) => file.text).join("\n"), page);
+		expect(page.result).toBe(process.env.NODE_ENV !== "production");
 	});
 });

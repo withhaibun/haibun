@@ -51,6 +51,10 @@ export function holdEnvironment(env: Record<string, string | undefined>): void {
  *  start, such as a test runner's, whose environment is the shell's alone. */
 export const heldEnvironment = (): Record<string, string | undefined> => (heldEnvironmentOfRun === undefined ? process.env : heldEnvironmentOfRun);
 
+/** Returns the NODE_ENV this process runs with, as `heldEnvironment` does. It names `process.env.NODE_ENV` itself, which a browser bundle's
+ *  build replaces with its own value, where a read of `process.env` as a whole has no `process` to read in a page. */
+export const heldNodeEnv = (): string | undefined => (heldEnvironmentOfRun === undefined ? process.env.NODE_ENV : heldEnvironmentOfRun.NODE_ENV);
+
 /** The environment the shell gave this process, which the command line holds. */
 let heldShellOfRun: Record<string, string | undefined> | undefined;
 
