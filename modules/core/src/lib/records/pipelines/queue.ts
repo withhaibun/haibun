@@ -180,7 +180,7 @@ async function holdEach<T extends TQueued>(store: TQueueStore, queue: TQueue<T>,
 	});
 	const written = await writeUnlessChanged(
 		store,
-		candidates.map(({ record, version }) => versionedUpdate(queue.label, record.id, heldAs(record, holdEnds), version)),
+		candidates.map(({ record, version }) => versionedUpdate(queue.label, record, heldAs(record, holdEnds), version)),
 	);
 	const taken = candidates.flatMap(({ record }, at) => (written[at] === true ? [{ ...record, ...heldAs(record, holdEnds) }] : []));
 	return await withVersions(store, queue, taken);
@@ -208,10 +208,10 @@ const endedAs = <T extends TQueued>(queue: TQueue<T>, record: T, status: TQueued
 	endedAtTime: ended,
 });
 
-/** The update of `fields` of the `label` record `id` from `version`. */
-const versionedUpdate = (label: string, id: string, fields: Record<string, unknown>, version: TReadVersion): TUnitWrite => ({
+/** The update of `fields` of the `label` record `record` read at `version`, at the level it is held at. */
+const versionedUpdate = (label: string, { id, accessLevel }: TQueued, fields: Record<string, unknown>, version: TReadVersion): TUnitWrite => ({
 	verb: WRITE_VERB.update,
-	node: { [NODE_KEY.type]: label, id, ...fields },
+	node: { [NODE_KEY.type]: label, id, accessLevel, ...fields },
 	version,
 });
 
@@ -219,7 +219,7 @@ const versionedUpdate = (label: string, id: string, fields: Record<string, unkno
  *  them has ended, and else waits one hold. The part that ends last makes it due sooner, and a whole whose last part's end another
  *  process wrote is due again once the hold passes. */
 async function outcomeNode<T extends TQueued>(store: TQueueStore, queue: TQueue<T>, record: T, outcome: TAttemptOutcome, now: Date): Promise<{ node: TNode; count: TCount }> {
-	const node = { [NODE_KEY.type]: queue.label, id: record.id };
+	const node = { [NODE_KEY.type]: queue.label, id: record.id, accessLevel: record.accessLevel };
 	const ended = now.toISOString();
 	const completed = endedAs(queue, record, QUEUED_STATUS.completed, ended);
 	if (outcome.completed) return { node: { ...node, ...outcome.fields, ...completed }, count: COUNT.ended };
@@ -274,6 +274,6 @@ async function wakeWholes<T extends TQueued>(store: TQueueStore, queue: TQueue<T
 	const waking = await withVersions(store, queue, settled.flat());
 	await writeUnlessChanged(
 		store,
-		waking.map(({ record, version }) => versionedUpdate(queue.label, record.id, { [QUEUE_ORDER]: now.toISOString() }, version)),
+		waking.map(({ record, version }) => versionedUpdate(queue.label, record, { [QUEUE_ORDER]: now.toISOString() }, version)),
 	);
 }

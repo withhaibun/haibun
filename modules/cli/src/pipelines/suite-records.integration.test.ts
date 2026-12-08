@@ -237,7 +237,9 @@ describe("a suite's records read by the unification", () => {
 		expect("refused" in held ? 0 : held.features.length).toBe(1);
 		const below = await runReadingAt(Access.public, () => readSuiteRuns(ports));
 		expect(below, "a caller below the records' level reads none of them").toEqual({ configs: [], features: [], waypoints: [] });
-		await expect(world.shared.getStore(SUITE_STORE).merge({ "@type": EARL_LABEL.testSubject, id: "x", generatedAtTime: "t" })).rejects.toThrow(/read-only/);
+		await expect(world.shared.getStore(SUITE_STORE).merge({ accessLevel: Access.private, "@type": EARL_LABEL.testSubject, id: "x", generatedAtTime: "t" })).rejects.toThrow(
+			/read-only/,
+		);
 		close();
 	});
 
@@ -253,6 +255,7 @@ describe("a suite's records read by the unification", () => {
 		const assertion = (n: number): TUnitWrite => ({
 			verb: WRITE_VERB.create,
 			node: {
+				accessLevel: Access.private,
 				"@type": EARL_LABEL.assertion,
 				id: `a${n}`,
 				mode: EARL_MODE.automatic,
@@ -263,9 +266,9 @@ describe("a suite's records read by the unification", () => {
 			},
 		});
 		await runAsInstance(async () => {
-			await store.merge({ "@type": EARL_LABEL.assertor, ...ACTUALITY_ASSERTOR, generatedAtTime: at });
-			await store.merge({ "@type": EARL_LABEL.testSubject, id: config, url: config, generatedAtTime: at });
-			await store.merge({ "@type": EARL_LABEL.testCase, id: `${config}#/f.feature`, name: "f", generatedAtTime: at });
+			await store.merge({ accessLevel: Access.private, "@type": EARL_LABEL.assertor, ...ACTUALITY_ASSERTOR, generatedAtTime: at });
+			await store.merge({ accessLevel: Access.private, "@type": EARL_LABEL.testSubject, id: config, url: config, generatedAtTime: at });
+			await store.merge({ accessLevel: Access.private, "@type": EARL_LABEL.testCase, id: `${config}#/f.feature`, name: "f", generatedAtTime: at });
 			await writeAll(
 				store,
 				Array.from({ length: MAX_PAGE_ROWS + 1 }, (_, n) => assertion(n)),

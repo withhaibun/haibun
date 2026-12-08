@@ -877,7 +877,7 @@ describe("step-dispatch", () => {
 						description: TEST_STEP,
 						gwta: "write a notice",
 						contract: { products: TEST_DOMAIN.echoed },
-						action: async () => actionOKWithProducts({ echoed: await world.shared.getStore().merge({ "@type": NOTICE_LABEL, id: NOTICE_ID }) }),
+						action: async () => actionOKWithProducts({ echoed: await world.shared.getStore().merge({ accessLevel: Access.opened, "@type": NOTICE_LABEL, id: NOTICE_ID }) }),
 					},
 					readsAtCeiling: {
 						description: TEST_STEP,

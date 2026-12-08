@@ -23,12 +23,12 @@ import { readDeclarationsOf } from "../../records/derivations/read-records.js";
 import { readUpTo } from "../../records/pipelines/record-reads.js";
 import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 import { declaredRecordsReader } from "../../records/pipelines/declared-records.js";
-import { VARIABLE_FIELD, VariableSchema, type TVariable } from "../../records/domains/variables.js";
+import { VARIABLE_FIELD, VARIABLE_LEVELS, VariableSchema, type TVariable } from "../../records/domains/variables.js";
 import { QuadStore, newStoreChain } from "../../steps/pipelines/quad-store.js";
 import { OBSCURED_VALUE, isSecretName } from "../../steps/domains/secrets.js";
 import type { TSecrets } from "../../steps/ports.js";
 import { obscuredText } from "../../steps/derivations/obscured.js";
-import { accessBound, callStoreName, readingAsStated, writeBound, writesInFlight } from "../../domains/capability-context.js";
+import { accessBound, callLevelOf, callStoreName, readingAsStated, writeBound, writesInFlight } from "../../domains/capability-context.js";
 import { stepRecordInFlight } from "../domains/step-in-flight.js";
 import { EDGE, SEQ_PATH_LABEL, declaredLevels, isPersisted, AccessQuery } from "../../domains/resources.js";
 import { recordTime } from "../domains/record-time.js";
@@ -608,6 +608,7 @@ export class FeatureVariables {
 		else this.secretValues.delete(name);
 		await this.store.merge({
 			"@type": SHARED_GRAPH,
+			accessLevel: callLevelOf(VARIABLE_LEVELS),
 			[VARIABLE_FIELD.name]: name,
 			[VARIABLE_FIELD.domain]: normalizeDomainKey(sv.domain),
 			[VARIABLE_FIELD.value]: statedValue(sv.value, secret),

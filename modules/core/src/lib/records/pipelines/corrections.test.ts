@@ -10,7 +10,7 @@ import { bodyDomainDefinition } from "../../domains/resource-domains.js";
 import { conceptDomainDefinition, taggingDomainDefinition } from "../../domains/taxonomy-domains.js";
 import { EARL_LABEL, EARL_MODE, EARL_OUTCOME, earlDomainDefinitions } from "../../domains/earl.js";
 import { OA_TAGGING } from "../../domains/vocabularies.js";
-import { attributedCall, callerAt, readerAt, runAsInstance, runInCall, runNested, runOutsideStep, runWritingAt, verifiedCallerAt } from "../../domains/capability-context.js";
+import { attributedCall, callerAt, readerAt, runAsInstance, runInCall, runNested, runOutsideStep, verifiedCallerAt } from "../../domains/capability-context.js";
 import { EVERY_ACTION } from "../../domains/actions.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { individualRemedy, typeCollectionRemedy } from "../../domains/typed-links.js";
@@ -126,9 +126,14 @@ describe("a person's correction of a claim", () => {
 			const declaration = claimDeclarationOf(at.ports.domains, TAGGING_LABEL);
 			const test = declaration && recordClaimTestCase(TAGGING_LABEL, declaration, (await recordOf(at.store, TAGGING_LABEL, claim.id, AccessQuery.all)) ?? {});
 			if (test === undefined) throw new Error("the tagging states its claim");
-			const stated = { subject: { id: curieOf(claim), accessLevel: Access.public }, step: `${STEP}.1`, assertor: { id: TAGGER, name: TAGGER, accessLevel: Access.public } };
-			const passed = { test: { ...test, name: "the tagging's claim", accessLevel: Access.public }, result: { outcome: EARL_OUTCOME.passed, accessLevel: Access.public } };
-			await runInCall(callOf(TAGGER), () => runWritingAt(Access.public, () => writeEarlAssertions(at.store, { ...stated, results: [passed] }, AT)));
+			const stated = {
+				accessLevel: Access.public,
+				subject: { id: curieOf(claim), accessLevel: Access.public },
+				step: `${STEP}.1`,
+				assertor: { id: TAGGER, name: TAGGER, accessLevel: Access.public },
+			};
+			const passed = { test: { ...test, name: "the tagging's claim", accessLevel: Access.public }, result: { outcome: EARL_OUTCOME.passed } };
+			await runInCall(callOf(TAGGER), () => writeEarlAssertions(at.store, { ...stated, results: [passed] }, AT));
 			const correction = await within(() => writeCorrection(at.ports, { claim, reason: REASON, at: LATER, step: STEP }));
 			expect(await recordOf(at.store, EARL_LABEL.assertion, correction.id, AccessQuery.all), name).toMatchObject({ mode: EARL_MODE.automatic });
 			expect((await recordOf(at.store, TAGGING_LABEL, claim.id, AccessQuery.all))?.invalidatedAtTime, `${name}: the claim isn't marked`).toBeUndefined();

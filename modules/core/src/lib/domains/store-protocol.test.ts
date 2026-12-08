@@ -43,20 +43,26 @@ describe("handleStoreCall", () => {
 		await expect(handleStoreCall(store, "store.getClusteredQuads", { perTypeLimit: 10 })).rejects.toThrow();
 	});
 
-	it("returns the level the store wrote each unit at and a refused unit's cause and remedy, and a transport refuses an outcome without its level", async () => {
+	it("returns the level the store wrote each unit at, and a transport refuses an outcome without its level", async () => {
 		const store = new QuadStore(newStoreChain());
+		const { result } = await handleStoreCall(store, "store.writeMany", { units: [{ verb: "merge", node: { "@type": "Widget", id: "w-1", accessLevel: Access.opened } }] });
+		const [written] = UnitsWrittenSchema.parse(JSON.parse(JSON.stringify(result)).value);
+		expect(written, "a written unit states its level").toEqual({ id: "w-1", accessLevel: Access.opened });
+		expect(UnitsWrittenSchema.safeParse([{ id: "w-1" }]).success, "an outcome without its level").toBe(false);
+	});
+
+	it("refuses a write whose node doesn't state its level, naming the node's level field, with its edit as the remedy, and writes nothing", async () => {
+		const store = new QuadStore(newStoreChain());
+		const unleveled = { "@type": "Widget", id: "w-2" };
+		const refusalAt = (field: string) => ({ refused: { cause: REFUSAL_CAUSE.invalid, field, issue: "invalid_value" }, remedy: { do: REMEDY.edit, field } });
+		const LEVEL = LinkRelations.ACCESS_LEVEL.rel;
 		const units = [
 			{ verb: "merge", node: { "@type": "Widget", id: "w-1", accessLevel: Access.opened } },
-			{ verb: "merge", node: { "@type": "Widget", id: "w-2" } },
+			{ verb: "merge", node: unleveled },
 		];
-		const { result } = await handleStoreCall(store, "store.writeMany", { units });
-		const [written, refused] = UnitsWrittenSchema.parse(JSON.parse(JSON.stringify(result)).value);
-		expect(written, "a written unit states its level").toEqual({ id: "w-1", accessLevel: Access.opened });
-		const LEVEL = LinkRelations.ACCESS_LEVEL.rel;
-		expect(refused, "a unit without a level of a type that doesn't declare one").toMatchObject({
-			caused: { refused: { cause: REFUSAL_CAUSE.invalid, field: LEVEL }, remedy: { do: REMEDY.edit, field: LEVEL } },
-		});
-		expect(UnitsWrittenSchema.safeParse([{ id: "w-1" }]).success, "an outcome without its level").toBe(false);
+		expect(await rejectionOf(() => handleStoreCall(store, "store.writeMany", { units })), "a unit of a batch").toEqual(refusalAt(`units.1.node.${LEVEL}`));
+		expect(await rejectionOf(() => handleStoreCall(store, "store.merge", { node: unleveled })), "a merge").toEqual(refusalAt(`node.${LEVEL}`));
+		expect(await store.query({ subject: "w-1" }), "a refused batch writes none of its units").toEqual([]);
 	});
 
 	it("writes a unit's edge, which a read returns with its target's type", async () => {
@@ -70,12 +76,12 @@ describe("handleStoreCall", () => {
 	it("checks a write against the writes of the caller's step, returns each record it wrote, and returns the refusal of a write outside them", async () => {
 		const store = storeDeclaring({ Widget: {} }, TEST_LEVELS);
 		const writes = { step: "Widgets-make", products: [], changes: [{ persistedAs: "Widget", key: "name" }], unitsGiven: false };
-		expect((await handleStoreCall(store, "store.merge", { node: { "@type": "Widget", id: "w-1", name: "One" }, writes })).result).toEqual({
+		expect((await handleStoreCall(store, "store.merge", { node: { "@type": "Widget", id: "w-1", name: "One", accessLevel: Access.private }, writes })).result).toEqual({
 			value: "w-1",
 			written: [{ label: "Widget", id: "w-1" }],
 			refused: [],
 		});
-		const refused = await handleStoreCall(store, "store.merge", { node: { "@type": "Widget", id: "w-1", colour: "red" }, writes });
+		const refused = await handleStoreCall(store, "store.merge", { node: { "@type": "Widget", id: "w-1", colour: "red", accessLevel: Access.private }, writes });
 		expect(refused.result).toEqual({ refusal: { outsideContract: { step: "Widgets-make", outside: ["Widget.colour"] } }, written: [], refused: ["Widget.colour"] });
 		expect(await store.get("w-1", "colour", "Widget")).toBeUndefined();
 	});

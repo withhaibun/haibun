@@ -2,11 +2,15 @@ import { describe, expect, it } from "vitest";
 import { readAction, writeAction, type TAccessBound } from "../../domains/actions.js";
 import { REFUSAL_CAUSE, REMEDY } from "../../domains/refusal-terms.js";
 import { Access, BODY_LABEL, LinkRelations, type AccessLevel } from "../../domains/resources.js";
-import { leveledParts, leveledUnit, SERVED_LEVELS, statedLevel, type TLeveledPart, type TLevelRule } from "./write-levels.js";
-import { statesOnlyId, type TPart } from "./unit-parts.js";
+import { assertWrittenAt, SERVED_LEVELS, type TLevelRule } from "./write-levels.js";
+import { unitParts, type TPart } from "./unit-parts.js";
+import { withBodies } from "./unit-bodies.js";
+import { WRITE_VERB, type TNode } from "../domains/unit.js";
+import type { TEdgeDeclaration, TPartDeclaration } from "./edge-declarations.js";
+import { MEDIA_TYPE } from "../../domains/media-types.js";
 
 const LEVEL = LinkRelations.ACCESS_LEVEL.rel;
-const [NOTE, PUBLISHED] = ["Note", "Published"];
+const [NOTE, PUBLISHED, FOLDER] = ["Note", "Published", "Folder"];
 const DECLARED: Record<string, readonly AccessLevel[]> = {
 	[NOTE]: [Access.private, Access.opened, Access.public],
 	[PUBLISHED]: [Access.public],
@@ -14,53 +18,57 @@ const DECLARED: Record<string, readonly AccessLevel[]> = {
 };
 const ruleOf = (bound: TAccessBound): TLevelRule => ({ declared: (type) => (DECLARED[type] === undefined ? undefined : { type, levels: DECLARED[type] }), bound });
 const UNBOUNDED = ruleOf({ ceiling: undefined, held: undefined });
-const PRIVATE_READER = ruleOf({ ceiling: Access.private, held: [readAction(Access.private)] });
-const PUBLIC_READER = ruleOf({ ceiling: Access.public, held: [readAction(Access.public)] });
-const partOf = (label: string, id: string, fields: Record<string, unknown>): TPart => ({ label, id, fields, edges: [] });
-const levelsOf = (rule: TLevelRule, parts: readonly TPart[], unstated: AccessLevel | undefined = undefined) =>
-	leveledParts(
-		parts.map((part) => ({ part })),
-		rule,
-		() => unstated,
-	).map(({ part }) => part.fields[LEVEL]);
+const PRIVATE_WRITER = ruleOf({ ceiling: Access.private, held: [readAction(Access.private)] });
+const partOf = (label: string, id: string, level: AccessLevel): TPart => ({ label, id, fields: { [LEVEL]: level }, edges: [] });
+const UNHELD = () => undefined;
+const LEVEL_REFUSAL = expect.objectContaining({ refused: expect.objectContaining({ cause: REFUSAL_CAUSE.invalid, field: LEVEL }), remedy: { do: REMEDY.edit, field: LEVEL } });
 
-describe("the level a store writes each part at", () => {
-	it("writes a part at the level it states, else the level the store holds or the call writes, else its type's level within the writer's bound", () => {
-		expect(levelsOf(UNBOUNDED, [partOf(NOTE, "n1", { [LEVEL]: Access.opened })]), "a stated level").toEqual([Access.opened]);
-		expect(levelsOf(UNBOUNDED, [partOf(NOTE, "n1", {})], Access.private), "a held level, where the part doesn't state one").toEqual([Access.private]);
-		expect(levelsOf(UNBOUNDED, [partOf(NOTE, "n1", {})]), "a type's broadest level, for actuality's own write").toEqual([Access.private]);
-		expect(levelsOf(PUBLIC_READER, [partOf(NOTE, "n1", {})]), "a type's level within a public reader's ceiling").toEqual([Access.public]);
+/** A Note holds its text in a Body, and a Folder owns the Notes it embeds. */
+const OWNS: TEdgeDeclaration = { ranges: [NOTE], owns: true, reference: false, functional: false, boundsLevel: false, recallBy: false, observesActuality: false, composed: false };
+const DECLARATIONS: Record<string, TPartDeclaration> = {
+	[NOTE]: { id: "id", fields: new Set(["id", "says"]), lists: new Set(), edges: {}, contents: [{ field: "says", mediaType: MEDIA_TYPE.plain }] },
+	[FOLDER]: { id: "id", fields: new Set(["id"]), lists: new Set(), edges: { holds: OWNS } },
+};
+const partsOf = (node: TNode): readonly TPart[] =>
+	withBodies(
+		unitParts(WRITE_VERB.merge, node, undefined, (label) => DECLARATIONS[label], undefined),
+		(label) => DECLARATIONS[label],
+	).parts;
+
+describe("the level a store checks of each part", () => {
+	it("admits a part at the level it states, within its type's levels and the writer's bound", () => {
+		expect(() => assertWrittenAt([partOf(NOTE, "n1", Access.opened)], UNBOUNDED, UNHELD)).not.toThrow();
+		expect(() => assertWrittenAt([partOf(NOTE, "n1", Access.private)], PRIVATE_WRITER, UNHELD)).not.toThrow();
+		expect(() => assertWrittenAt([partOf("Undeclared", "u1", Access.public)], SERVED_LEVELS, UNHELD), "what a site served, at the level it states").not.toThrow();
 	});
 
-	it("writes a Body at the level of the record that owns it, where the Body doesn't state its own", () => {
-		const body: TPart = { ...partOf(BODY_LABEL, "b1", { text: "says" }), contentOf: { label: NOTE, id: "n1", changed: ["says"] } };
-		expect(levelsOf(UNBOUNDED, [body, partOf(NOTE, "n1", { [LEVEL]: Access.opened })])).toEqual([Access.opened, Access.opened]);
+	it("refuses a stated level above the writer's bound, and a level the part's type doesn't declare", () => {
+		expect(() => assertWrittenAt([partOf(NOTE, "n1", Access.public)], PRIVATE_WRITER, UNHELD)).toThrow(writeAction(Access.public));
+		expect(() => assertWrittenAt([partOf(PUBLISHED, "p1", Access.private)], UNBOUNDED, UNHELD)).toThrow(/declares its records at public/);
 	});
 
-	it("refuses a part above the writer's capability, a level its type doesn't declare, and a part without a level of a type that doesn't declare one", () => {
-		expect(() => levelsOf(PRIVATE_READER, [partOf(NOTE, "n1", { [LEVEL]: Access.public })]), "a stated level above the ceiling").toThrow(writeAction(Access.public));
-		expect(() => levelsOf(PRIVATE_READER, [partOf(NOTE, "n1", {})], Access.public), "a held level above the ceiling").toThrow(writeAction(Access.public));
-		expect(() => levelsOf(PRIVATE_READER, [partOf(PUBLISHED, "p1", {})]), "a type's one level above the ceiling").toThrow(writeAction(Access.public));
-		expect(() => levelsOf(UNBOUNDED, [partOf(PUBLISHED, "p1", { [LEVEL]: Access.private })]), "an undeclared level").toThrow(/declares its records at public/);
-		expect(() => levelsOf(SERVED_LEVELS, [partOf("Undeclared", "u1", {})])).toThrow(
-			expect.objectContaining({ refused: expect.objectContaining({ cause: REFUSAL_CAUSE.invalid, field: LEVEL }), remedy: { do: REMEDY.edit, field: LEVEL } }),
+	it("refuses a change of a held record's level where the writer doesn't hold the write action of the held level", () => {
+		const heldPublic = () => Access.public;
+		expect(() => assertWrittenAt([partOf(NOTE, "n1", Access.private)], PRIVATE_WRITER, heldPublic), "a private writer that states private on a public record").toThrow(
+			writeAction(Access.public),
 		);
+		expect(() => assertWrittenAt([partOf(NOTE, "n1", Access.private)], UNBOUNDED, heldPublic), "a writer that may write at the held level").not.toThrow();
+		expect(() => assertWrittenAt([partOf(NOTE, "n1", Access.private)], PRIVATE_WRITER, () => Access.private), "a level the record is held at").not.toThrow();
 	});
 
-	it("holds what a site served at the level each record states, or the level the store holds it at", () => {
-		expect(levelsOf(SERVED_LEVELS, [partOf("Undeclared", "u1", { [LEVEL]: Access.public })])).toEqual([Access.public]);
-		expect(levelsOf(SERVED_LEVELS, [partOf("Undeclared", "u1", {})], Access.opened)).toEqual([Access.opened]);
+	it("refuses a node that doesn't state its level with the cause and the remedy that name the level, an embedded owned node included", () => {
+		// @ts-expect-error a node states the level its record is written at
+		const unleveled: TNode = { "@type": NOTE, id: "n1" };
+		expect(() => partsOf(unleveled)).toThrow(LEVEL_REFUSAL);
+		expect(() => partsOf({ "@type": NOTE, id: "n1", [LEVEL]: null as unknown as AccessLevel })).toThrow(LEVEL_REFUSAL);
+		expect(() => partsOf({ "@type": FOLDER, id: "f1", [LEVEL]: Access.private, holds: [{ "@type": NOTE, id: "n1" }] })).toThrow(LEVEL_REFUSAL);
 	});
 
-	it("reads a reference that states its level alone as a reference, and a null as a part that doesn't state a level", () => {
-		const [reference] = leveledUnit({ verb: "merge", version: undefined, record: { label: NOTE, id: "n1" }, parts: [partOf(NOTE, "n1", {})] }, UNBOUNDED, () => undefined).parts;
-		expect(reference && statesOnlyId(reference)).toBe(true);
-		expect(statedLevel(null)).toBeUndefined();
-	});
-
-	it("requires a level of each part a store writes", () => {
-		// @ts-expect-error a part a store writes states its level
-		const unleveled: TLeveledPart = partOf(NOTE, "n1", {});
-		expect(unleveled.fields).toEqual({});
+	it("writes a Body a record's content derives at the record's level", () => {
+		const parts = partsOf({ "@type": NOTE, id: "n1", [LEVEL]: Access.opened, says: "hello" });
+		expect(parts.map(({ label, fields }) => [label, fields[LEVEL]])).toEqual([
+			[BODY_LABEL, Access.opened],
+			[NOTE, Access.opened],
+		]);
 	});
 });

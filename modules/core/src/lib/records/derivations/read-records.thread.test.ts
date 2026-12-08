@@ -45,7 +45,8 @@ const THREADED = ["d1", "c1", "c2", "a1", "a2", "b1", "b2"];
 async function storeOfPosts() {
 	const store = storeOfDomains([POST_DOMAIN, ITEM_DOMAIN]);
 	for (const { id, published } of POSTS) await store.merge({ [NODE_KEY.type]: POST, id, published, accessLevel: Access.private });
-	for (const { id, inReplyTo } of POSTS) if (inReplyTo !== undefined) await store.merge({ [NODE_KEY.type]: POST, id, inReplyTo: referenceTo(POST, inReplyTo) });
+	for (const { id, inReplyTo } of POSTS)
+		if (inReplyTo !== undefined) await store.merge({ accessLevel: Access.private, [NODE_KEY.type]: POST, id, inReplyTo: referenceTo(POST, inReplyTo) });
 	return store;
 }
 

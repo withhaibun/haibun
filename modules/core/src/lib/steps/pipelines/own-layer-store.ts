@@ -17,7 +17,6 @@ import { ownedEdges, type TReadDeclaration, type TReadDeclarations } from "../..
 import { QuadLayer } from "../../records/machines/quad-layer.js";
 import { NotUnique, REFERENCE_MARK, uniqueValuesOf, type TRecordName } from "../../records/domains/unit.js";
 import { changedFields, partDeclarationOf, restatesHeld, statesOnlyId, wholeFields, UNDECLARED_ID_FIELD, type TPart } from "../../records/derivations/unit-parts.js";
-import type { TLeveledPart } from "../../records/derivations/write-levels.js";
 import { contractChangesOf, type TPartChanges } from "../../records/derivations/contract-writes.js";
 import { callAssuming } from "../../domains/capability-context.js";
 import { EARL_LABEL } from "../../domains/earl.js";
@@ -148,7 +147,7 @@ export abstract class OwnLayerStore {
 
 	/** Returns a Body part as it writes over the Body this store's own layer holds: it keeps each held form the part doesn't state.
 	 *  A write of one form of a Body of several then keeps the others. Any other part is returned as it is. */
-	protected keepingForms(part: TLeveledPart): TLeveledPart {
+	protected keepingForms(part: TPart): TPart {
 		if (part.label !== BODY_LABEL || !this.holds(part)) return part;
 		const held = Object.fromEntries([...this.quads.ofSubject(part.label, part.id)].filter((q) => !q.objectType).map((q) => [q.predicate, q.object]));
 		return { ...part, fields: { ...keptBodyFields(part.fields, formsOfBody(held), `Body "${part.id}"`), accessLevel: part.fields.accessLevel } };
@@ -221,7 +220,7 @@ export abstract class OwnLayerStore {
 
 	/** Returns the changes one part's record and edges make in this store's own layer: the record whole where the layer doesn't
 	 *  hold it, or else each field it states. Throws for a record its type refuses. */
-	protected changesOf(part: TLeveledPart, held: boolean): TChange[] {
+	protected changesOf(part: TPart, held: boolean): TChange[] {
 		const { label, id } = part;
 		const { accessLevel } = part.fields;
 		const records = held ? this.fieldChanges(part) : statesOnlyId(part) ? this.referenceChanges(part) : this.recordChanges(part);
@@ -246,7 +245,7 @@ export abstract class OwnLayerStore {
 	 *  part's level. A reference the layer holds keeps the level it was first written at, so a write from a text read more widely
 	 *  doesn't widen the reference another text made. */
 	// X-DECISION: a held reference keeps its first level, so no reading widens what another reading wrote.
-	private referenceChanges({ label, id, fields }: TLeveledPart): TChange[] {
+	private referenceChanges({ label, id, fields }: TPart): TChange[] {
 		if (this.holdsReference({ label, id })) return [];
 		return [holding({ subject: id, predicate: REFERENCE_MARK, object: true, namedGraph: label, accessLevel: fields.accessLevel }, marksReference)];
 	}
@@ -257,7 +256,7 @@ export abstract class OwnLayerStore {
 	 * that level. A type that declares its schema writes the fields its schema parsed and the edges its topology declares; a type a
 	 * store holds without a declaration, such as a test's own, is a record of fields. A null states a field the record doesn't hold.
 	 */
-	private recordChanges(part: TLeveledPart): TChange[] {
+	private recordChanges(part: TPart): TChange[] {
 		const { label, id } = part;
 		const { accessLevel } = part.fields;
 		const held = Object.fromEntries(Object.entries(wholeFields(part, this.idFieldOf(label))).filter(([, value]) => value !== null));
@@ -275,7 +274,7 @@ export abstract class OwnLayerStore {
 	/** Returns the changes of the fields of a held record: a value replaces the field, and a null removes it. Each field is held at the
 	 *  part's level. A field of a declared type is one its schema parses or an edge its topology declares, so a field written alone fits
 	 *  the type as a whole record does. */
-	private fieldChanges({ label, id, fields }: TLeveledPart): TChange[] {
+	private fieldChanges({ label, id, fields }: TPart): TChange[] {
 		const declaration = this.declarations?.().of(label);
 		// The level a type's schema doesn't declare as a field is the level of the quads alone, as a whole record's is.
 		const levelField = declaration?.schema === undefined || fieldSchemaOf(declaration.schema, LinkRelations.ACCESS_LEVEL.rel) !== undefined;

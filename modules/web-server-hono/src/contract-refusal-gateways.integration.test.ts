@@ -15,6 +15,7 @@ import { DEF_PROTO_OPTIONS, freePort, passWithDefaults } from "@haibun/core/lib/
 import { AStepper, type IHasCycles, type IStepperCycles, declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { doesntHold, parameter } from "@haibun/core/lib/steps/domains/contract.js";
 import { GRANT, GrantSchema, REVOKED_GRANT } from "@haibun/core/lib/test/contract-grants.js";
+import { Access } from "@haibun/core/lib/resources.js";
 import { actionNotOK, actionOKWithProducts, getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import { OK, VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { DOMAIN_LINK } from "@haibun/core/lib/domains/domains.js";
@@ -33,7 +34,9 @@ declare module "@haibun/core/lib/domains/domains.js" {
 }
 const DELEGATION_DOMAIN = "rpc-contract-delegation";
 /** The grants a call states, by name. */
-const GRANTS: Record<string, z.input<typeof GrantSchema>> = { revoked: { id: "urn:grant:revoked", generatedAtTime: "2026-10-01T00:00:00Z", revoked: "2026-11-01T00:00:00Z" } };
+const GRANTS: Record<string, z.input<typeof GrantSchema>> = {
+	revoked: { id: "urn:grant:revoked", accessLevel: Access.private, generatedAtTime: "2026-10-01T00:00:00Z", revoked: "2026-11-01T00:00:00Z" },
+};
 const METHOD = "Delegating-delegate";
 
 /** Delegates from a grant under a contract that requires the grant isn't revoked. */

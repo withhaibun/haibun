@@ -116,7 +116,7 @@ describe("RemoteQuadStore", () => {
 		}) as typeof fetch;
 		const denied = new RemoteQuadStore({ url: "http://main:1", sign, graphs: ["Widget"], fetchImpl: denyingFetch });
 		await denied.connect();
-		await expect(denied.merge({ "@type": "Widget", id: "w-1" })).rejects.toThrow(/capability store.write required/);
+		await expect(denied.merge({ accessLevel: Access.private, "@type": "Widget", id: "w-1" })).rejects.toThrow(/capability store.write required/);
 	});
 
 	it("lists each record a batch writes and each change it refuses within the writes of the step in progress, as a local batch does", async () => {
@@ -133,8 +133,8 @@ describe("RemoteQuadStore", () => {
 			written: [],
 		};
 		const units: TUnitWrite[] = [
-			{ verb: WRITE_VERB.merge, node: { "@type": "Widget", id: "w-2", colour: "red" } },
-			{ verb: WRITE_VERB.merge, node: { "@type": "Widget", id: "w-3", name: "Three" } },
+			{ verb: WRITE_VERB.merge, node: { accessLevel: Access.private, "@type": "Widget", id: "w-2", colour: "red" } },
+			{ verb: WRITE_VERB.merge, node: { accessLevel: Access.private, "@type": "Widget", id: "w-3", name: "Three" } },
 		];
 		const ended = await runInCall({ ...callOfTest(), delegatedWrites: writes }, () => remote.writeMany(units));
 		expect(ended[0], "the unit within the contract, at the level the serving store wrote it at").toEqual({ id: "w-2", accessLevel: Access.private });
@@ -148,10 +148,12 @@ describe("RemoteQuadStore", () => {
 		const remote = new RemoteQuadStore({ url: "http://main:1", sign, graphs: ["Widget"], fetchImpl: servingPeer(backing).fetchImpl });
 		await remote.connect();
 		const writes: TStepWrites = { step: "WidgetStepper-colour", products: [], changes: [], typeOf: [], unitsGiven: false, refused: [], written: [] };
-		await expect(runInCall({ ...callOfTest(), delegatedWrites: writes }, () => remote.merge({ "@type": "Widget", id: "w-4", name: "Four" }))).rejects.toThrow(WriteOutsideContract);
+		await expect(
+			runInCall({ ...callOfTest(), delegatedWrites: writes }, () => remote.merge({ accessLevel: Access.private, "@type": "Widget", id: "w-4", name: "Four" })),
+		).rejects.toThrow(WriteOutsideContract);
 		expect(writes.refused).toEqual(["Widget.name"]);
-		await remote.merge({ "@type": "Widget", id: "w-5", name: "Five" });
-		await expect(remote.update({ "@type": "Widget", id: "w-5", name: "Six" }, null)).rejects.toThrow(ChangedSinceRead);
+		await remote.merge({ accessLevel: Access.private, "@type": "Widget", id: "w-5", name: "Five" });
+		await expect(remote.update({ accessLevel: Access.private, "@type": "Widget", id: "w-5", name: "Six" }, null)).rejects.toThrow(ChangedSinceRead);
 	});
 
 	it("lists each record an assumed step writes through it, and the step's record holds the check of each one", async () => {
@@ -178,7 +180,7 @@ describe("RemoteQuadStore", () => {
 					contract: { assumed: true, changes: [field(WIDGET, "colour")] },
 					action: async () => {
 						const world = this.getWorld();
-						await world.shared.getStore().merge({ "@type": "Widget", id: "w-7", colour: "red", generatedAtTime: recordTime(world) });
+						await world.shared.getStore().merge({ accessLevel: Access.private, "@type": "Widget", id: "w-7", colour: "red", generatedAtTime: recordTime(world) });
 						return actionOK();
 					},
 				},

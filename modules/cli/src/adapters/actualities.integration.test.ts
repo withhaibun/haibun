@@ -12,6 +12,8 @@ import { obscuredText } from "@haibun/core/lib/steps/derivations/obscured.js";
 import { OBSCURED_VALUE } from "@haibun/core/lib/steps/domains/secrets.js";
 import { FEATURE_SOURCE, digestFields } from "@haibun/core/lib/domains/digest.js";
 import { CAUSE } from "@haibun/core/lib/actuality/domains/feature-trace.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
+import type { TStepRecord } from "@haibun/core/lib/actuality/derivations/step-records.js";
 import { outcomeOf, planOf } from "../pipelines/plan-features.js";
 import {
 	forgetOutcome,
@@ -67,7 +69,7 @@ const level = (actualityLevel: string, id: string, stepText: string, status: str
 	id,
 	stepText,
 	actionStatus: status,
-	accessLevel: "private",
+	accessLevel: Access.private,
 	level: "info",
 	actualityLevel,
 	generatedAtTime: new Date(0).toISOString(),
@@ -79,7 +81,7 @@ const requestedFor = (paths: readonly string[]) => Object.fromEntries(paths.map(
 /** Records an actuality of features, each by its path and how long it took and reading each source `v` read, whose own record states the
  *  digests `v` read. */
 function recordFeatures(v: Awaited<ReturnType<typeof verified>>, status: string, features: Record<string, number>, featureStatus = status, left: string[] = []) {
-	const levels = new Map<string, Record<string, unknown>>([["actuality", level("actuality", "1-0", "tests", status, 9000, digestFields(v.digest))]]);
+	const levels = new Map<string, TStepRecord>([["actuality", level("actuality", "1-0", "tests", status, 9000, digestFields(v.digest))]]);
 	const featureResults = Object.entries(features).map(([featurePath, ms], at) => {
 		levels.set(`feat-${at + 1}`, level("feature", `1-${at + 1}.0.${at + 1}.0`, featurePath, featureStatus, ms, { path: featurePath }));
 		return { path: featurePath, ok: true, steps: { count: 2 }, stepResults: [], pending: [], trace: { ...UNRECORDED, sources: v.digest } };
@@ -131,7 +133,7 @@ describe("how a group last ran against its state", () => {
 		const v = await verified(dir, config);
 		const url = "https://private.example/apps/haibun";
 		const secret = "nc-pass-secret";
-		const levels = new Map<string, Record<string, unknown>>([
+		const levels = new Map<string, TStepRecord>([
 			["actuality", level("actuality", "1-0", "tests", RECORDED_STATUS.failed, 9000, { ...digestFields(v.digest), error: `get ${url} failed with ${secret}` })],
 			["feat-1", level("feature", "1-1.0.1.0", "/features/a.feature", RECORDED_STATUS.failed, 1000, { path: "/features/a.feature", error: `post ${url} failed` })],
 		]);

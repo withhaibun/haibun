@@ -11,7 +11,7 @@
 					},
 					"protocol": {
 						"type": "number",
-						"const": 27
+						"const": 28
 					},
 					"id": {
 						"type": "string"
@@ -97,7 +97,7 @@
 					},
 					"protocol": {
 						"type": "number",
-						"const": 27
+						"const": 28
 					},
 					"id": {
 						"type": "string"
@@ -187,7 +187,7 @@
 		"properties": {
 			"protocol": {
 				"type": "number",
-				"const": 27
+				"const": 28
 			},
 			"hostId": {
 				"type": "number"
@@ -4000,7 +4000,7 @@
 													"public",
 													"opened"
 												],
-												"description": "How widely the record is shared. A store writes each record at a level, which a writer states or its type declares."
+												"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
 											},
 											"sameAs": {
 												"description": "IRIs that identify the same resource, such as a file:// address of its JSON-LD document.",

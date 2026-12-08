@@ -87,7 +87,9 @@ describe("a waypoint as a standing query", () => {
 		const queries = await waypointQueries(store, ["The door is open", "The door is painted"]);
 		expect([...queries.keys()]).toEqual(["The door is open"]);
 		expect(queries.get("The door is open")).toEqual({ address: { persistedAs: STANDING_QUERY_LABEL, id: held?.id }, statement: query.statement, evaluatedBy: null, verdict: null });
-		await runEngineWrite(() => store.merge({ [NODE_KEY.type]: STANDING_QUERY_LABEL, id: held?.id, verdict: VERDICT.refuted, cause: "the door is shut", readKeys: [] }));
+		await runEngineWrite(() =>
+			store.merge({ accessLevel: Access.private, [NODE_KEY.type]: STANDING_QUERY_LABEL, id: held?.id, verdict: VERDICT.refuted, cause: "the door is shut", readKeys: [] }),
+		);
 		const evaluated = (await waypointQueries(store, ["The door is open"])).get("The door is open");
 		expect(evaluated?.verdict, "the verdict of its last evaluation, with its cause").toEqual({ verdict: VERDICT.refuted, cause: "the door is shut" });
 	});

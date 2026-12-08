@@ -29,7 +29,8 @@ import { assertFacts, type TProduct } from "../../records/pipelines/facts.js";
 import { entailmentRecorded } from "../../records/derivations/claim.js";
 import { doStepperCycle } from "../../steps/pipelines/stepper-cycles.js";
 import { runAsWork } from "../../domains/event-loop.js";
-import { attributedAgentOf, inCall, isNested, nestedOf, recordingTheCall, runInCall, writeBound, type TCallContext } from "../../domains/capability-context.js";
+import { attributedAgentOf, callLevelOf, inCall, isNested, nestedOf, recordingTheCall, runInCall, writeBound, type TCallContext } from "../../domains/capability-context.js";
+import { EARL_ASSERTION_LEVELS } from "../../domains/earl.js";
 import { heldAuthority } from "../../domains/session-authority.js";
 import { authorityRefusal, RefusedCall } from "../../transport/domains/rpc-wire.js";
 import { SEQ_PATH_LABEL } from "../../domains/resources.js";
@@ -307,7 +308,7 @@ export async function dispatchStep(ctx: DispatchContext, featureStep: TFeatureSt
 	if (claims !== undefined)
 		await writeEachEarlAssertions(
 			world.shared.defaultStore(),
-			claimAssertions(formatRecordName({ actuality: actualityFeatureOf(world.tag), path: featureStep.seqPath }), claims),
+			claimAssertions(formatRecordName({ actuality: actualityFeatureOf(world.tag), path: featureStep.seqPath }), claims, callLevelOf(EARL_ASSERTION_LEVELS)),
 			recordTime(world),
 		);
 	return lastStepResult;

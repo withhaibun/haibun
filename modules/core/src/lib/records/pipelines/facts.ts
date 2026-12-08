@@ -6,19 +6,21 @@
 import { EDGE, FACT_LABEL, SEQ_PATH_LABEL } from "../../domains/resources.js";
 import { type IQuadStore } from "../../steps/ports.js";
 import { factIdOf, formatRecordName, type TRecordName } from "../../actuality/domains/seq-path.js";
-import { FACT_FIELD } from "../domains/facts.js";
+import { FACT_FIELD, FACT_LEVELS } from "../domains/facts.js";
+import { callLevelOf } from "../../domains/capability-context.js";
 import { referenceTo, WRITE_VERB, type TUnitWrite } from "../domains/unit.js";
 import { writeAll } from "./write-many.js";
 
 /** One product of a step: its domain, its value, and the field of the product where the step declares a domain for each field. */
 export type TProduct = { domain: string; value: unknown; field?: string };
 
-/** The unit that writes the fact of one product of a step, produced at `at` (an ISO time), with its edge to the step's record.
- *  The fact is actuality's record of the step. */
+/** The unit that writes the fact of one product of a step, produced at `at` (an ISO time), with its edge to the step's record, at the
+ *  level the call writes a fact at. The fact is actuality's record of the step. */
 const factWrite = (step: TRecordName, product: TProduct, at: string): TUnitWrite => ({
 	verb: WRITE_VERB.merge,
 	node: {
 		"@type": FACT_LABEL,
+		accessLevel: callLevelOf(FACT_LEVELS),
 		[FACT_FIELD.id]: factIdOf(step, product.field),
 		[FACT_FIELD.domain]: product.domain,
 		[FACT_FIELD.value]: product.value,

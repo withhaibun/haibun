@@ -72,9 +72,13 @@ describe("the client cache view", () => {
 		clearStoredFields(SHU_TAG.CLIENT_CACHE_COLUMN);
 		// The actuality feature being recorded, and an earlier actuality's this device still holds, each named by the feature it ran.
 		const store = actualityStore();
-		await store.merge({ "@type": SEQ_PATH_LABEL, ...step(EARLIER, 0, { stepText: "An earlier actuality", actualityLevel: EVENT_TYPE.feature, generatedAtTime: iso(500) }) });
-		await store.merge({ "@type": SEQ_PATH_LABEL, ...step(RUN, 0, { stepText: "The actuality being recorded", actualityLevel: EVENT_TYPE.feature }) });
-		for (let i = 1; i < STEPS; i++) await store.merge({ "@type": SEQ_PATH_LABEL, ...step(RUN, i) });
+		await store.merge({
+			accessLevel: Access.private,
+			"@type": SEQ_PATH_LABEL,
+			...step(EARLIER, 0, { stepText: "An earlier actuality", actualityLevel: EVENT_TYPE.feature, generatedAtTime: iso(500) }),
+		});
+		await store.merge({ accessLevel: Access.private, "@type": SEQ_PATH_LABEL, ...step(RUN, 0, { stepText: "The actuality being recorded", actualityLevel: EVENT_TYPE.feature }) });
+		for (let i = 1; i < STEPS; i++) await store.merge({ accessLevel: Access.private, "@type": SEQ_PATH_LABEL, ...step(RUN, i) });
 		installGraph(store);
 	});
 	afterEach(() => {

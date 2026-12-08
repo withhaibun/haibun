@@ -8,6 +8,7 @@
 import type { AxeResults, Result } from "axe-core";
 import { isWebAddress } from "@haibun/core/lib/domains/web-address.js";
 import { EARL_OUTCOME, type TEarlAssertions } from "@haibun/core/lib/domains/earl.js";
+import type { AccessLevel } from "@haibun/core/lib/domains/access-levels.js";
 
 /** Each list of rules axe states that is recorded, by the EARL outcome it is, the most severe first. */
 const OUTCOME_OF = { violations: EARL_OUTCOME.failed, incomplete: EARL_OUTCOME.cantTell, passes: EARL_OUTCOME.passed } as const;
@@ -29,10 +30,11 @@ const resultOf = (rule: Result, outcome: (typeof OUTCOME_OF)[keyof typeof OUTCOM
 	return { outcome, ...(summaries.length ? { info: summaries.join("\n\n") } : {}), ...(pointers.length ? { pointers } : {}), ...(rule.impact ? { impact: rule.impact } : {}) };
 };
 
-/** The assertions an axe check of a page states, made by the step whose record is named `step`. */
-export function axeAssertions(results: AxeResults, step: string): TEarlAssertions {
+/** The assertions an axe check of a page states, made by the step whose record is named `step`, held at `accessLevel`. */
+export function axeAssertions(results: AxeResults, step: string, accessLevel: AccessLevel): TEarlAssertions {
 	const { version } = results.testEngine;
 	return {
+		accessLevel,
 		assertor: { id: `https://github.com/dequelabs/axe-core/releases/tag/v${version}`, name: `axe-core ${version}` },
 		subject: { id: results.url, ...webAddress(results.url) },
 		step,

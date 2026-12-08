@@ -1,7 +1,7 @@
 /**
  * What actuality logs and produces, written as records under the step in which it happened. A reader receives a statement as
  * actuality logs it, over the stream; the record is the durable copy a reader reads afterwards. A record's type declares
- * that writing it isn't announced, so a statement logged once is announced once.
+ * that writing it isn't announced, so a statement logged once is announced once. Each record is written at private, the one level its type declares.
  */
 import type { TTag } from "@haibun/core/lib/domains/ttag.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
@@ -9,6 +9,7 @@ import type { TArtifactEvent, THaibunEvent } from "@haibun/core/lib/domains/prot
 import { actualityFeatureOf, extractSeqPathPrefix, formatRecordName, parseSeqPath } from "@haibun/core/lib/seq-path.js";
 import { LOG_MESSAGE_EDGE, LOG_MESSAGE_FIELD, LOG_MESSAGE_LABEL } from "@haibun/core/lib/domains/log-message.js";
 import { RUN_ARTIFACT_EDGE, RUN_ARTIFACT_FIELD, RUN_ARTIFACT_LABEL } from "@haibun/core/lib/domains/run-artifact.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 /** The step an event happened in, as the path actuality walks. An event that doesn't name a step has an empty path. */
 function stepOf(e: THaibunEvent): number[] {
@@ -36,6 +37,7 @@ export async function recordSaid(world: TWorld, e: Extract<THaibunEvent, { kind:
 		.getStore()
 		.create({
 			"@type": LOG_MESSAGE_LABEL,
+			accessLevel: Access.private,
 			[LOG_MESSAGE_FIELD.id]: recordName(world.tag, e, ordinal),
 			[LOG_MESSAGE_FIELD.actuality]: actualityFeatureOf(world.tag),
 			[LOG_MESSAGE_FIELD.recordedAtTime]: new Date().toISOString(),
@@ -58,6 +60,7 @@ export async function recordProduced(world: TWorld, e: TArtifactEvent, ordinal: 
 		.getStore()
 		.create({
 			"@type": RUN_ARTIFACT_LABEL,
+			accessLevel: Access.private,
 			[RUN_ARTIFACT_FIELD.id]: recordName(world.tag, e, ordinal),
 			[RUN_ARTIFACT_FIELD.actuality]: actualityFeatureOf(world.tag),
 			[RUN_ARTIFACT_FIELD.recordedAtTime]: new Date().toISOString(),

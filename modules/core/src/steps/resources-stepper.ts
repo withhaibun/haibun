@@ -8,6 +8,8 @@
  * It also implements the reads of what a text states. It reads a feature's prose as facts, checks that every cited
  * passage still resolves, and reads the statements made with a predicate.
  */
+import { callLevelOf } from "../lib/domains/capability-context.js";
+import { NOTE_LEVELS } from "../lib/domains/note-domain.js";
 import { RDF_STATEMENT } from "../lib/domains/vocabularies.js";
 import { HYPERMEDIA } from "../lib/domains/protocol.js";
 import { listOf } from "../lib/domains/lists.js";
@@ -75,11 +77,11 @@ import type { TActionResult } from "../lib/domains/protocol.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS, typeCollectionRemedy, type TIndividualAddress } from "../lib/domains/typed-links.js";
 import { recallClaim } from "../lib/records/pipelines/earl-assertions.js";
 import { declareDomain } from "../lib/domains/declared-at.js";
+import { FEATURE_WAYPOINTS_LABEL } from "../lib/actuality/domains/feature-waypoints.js";
+import { declaresType } from "../lib/records/pipelines/stale-reads.js";
 
 /** The records each note and annotate step writes beyond its products: the note, the anchor of each passage it states,
  *  each selector that resolves an anchor, and the Reading that records the statements its links state. */
-import { FEATURE_WAYPOINTS_LABEL } from "../lib/actuality/domains/feature-waypoints.js";
-import { declaresType } from "../lib/records/pipelines/stale-reads.js";
 const DISCOURSE_CHANGES = [
 	recordChange(NOTE_LABEL),
 	recordChange(READING_LABEL),
@@ -132,12 +134,12 @@ const AnnotationCreatedSchema = z.union([
 ]);
 
 const cycles = (stepper: ResourcesStepper): IStepperCycles => ({
-	beforeStep: (beforeStep) => stepper.readFeatureProse(beforeStep),
-	getConcerns: () => ({
-		domains: [
 	startFeature: ({ resolvedFeature }) => {
 		stepper.feature = resolvedFeature.path;
 	},
+	beforeStep: (beforeStep) => stepper.readFeatureProse(beforeStep),
+	getConcerns: () => ({
+		domains: [
 			bodyDomainDefinition,
 			revisionDomainDefinition,
 			noteDomainDefinition,
@@ -185,12 +187,12 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 
 	cycles = cycles(this);
 
-	/** Returns the link vocabulary of the registered domains. A note's links are read with it, so a note can use a consumer's vocabulary. */
-	private get linkVocabulary() {
-		return linkVocabularyFor(this.getWorld().domains);
 	/** The path of the feature that runs, which names the record of its waypoints, or undefined before a feature starts. */
 	feature: string | undefined;
 
+	/** Returns the link vocabulary of the registered domains. A note's links are read with it, so a note can use a consumer's vocabulary. */
+	private get linkVocabulary() {
+		return linkVocabularyFor(this.getWorld().domains);
 	}
 
 	/**
@@ -208,11 +210,11 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 		await readProseLinks(shared.getStore(), this.linkVocabulary, { label: SEQ_PATH_LABEL, id: named }, text, named, recordTime(this.getWorld()), feature);
 	}
 
-	/** Returns who writes a note of a step in progress: the instance's principal, the record name of the step, and the time on
-	 *  actuality's clock. */
+	/** Returns who writes a note of a step in progress: the instance's principal, the record name of the step, the time on actuality's
+	 *  clock, and the level the call writes a note at. */
 	private noteWriter(): TNoteWriter {
 		const world = this.getWorld();
-		return { author: requirePrincipal(world), step: stepRecordWriting(actualityFeatureOf(world.tag), "A note"), at: recordTime(world) };
+		return { author: requirePrincipal(world), step: stepRecordWriting(actualityFeatureOf(world.tag), "A note"), at: recordTime(world), accessLevel: callLevelOf(NOTE_LEVELS) };
 	}
 
 	/** Writes the annotation of every `annotate` step, a note or a tagging of a passage, resolves its conversation root, and returns

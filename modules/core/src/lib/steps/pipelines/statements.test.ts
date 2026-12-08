@@ -53,7 +53,7 @@ describe("statementsWith", () => {
 			...SEQ_PATH_STATED,
 		});
 		// The cited document. The statement references a record that exists.
-		await store.merge({ "@type": REPORT, id: "spec-1", generatedAtTime: "2026-07-01T00:00:00.000Z", text: "Each report shall be signed." });
+		await store.merge({ accessLevel: Access.private, "@type": REPORT, id: "spec-1", generatedAtTime: "2026-07-01T00:00:00.000Z", text: "Each report shall be signed." });
 		await readTypedLinks(
 			store,
 			vocab,
@@ -79,7 +79,7 @@ describe("statementsWith", () => {
 	});
 
 	it("reads a statement made by hand as a row without provenance, since a reading's stated records don't hold it", async () => {
-		await store.merge({ "@type": REPORT, "@id": "report-2", [LinkRelations.CITES_AS_EVIDENCE.rel]: referenceTo(REPORT, "spec-1") });
+		await store.merge({ accessLevel: Access.private, "@type": REPORT, "@id": "report-2", [LinkRelations.CITES_AS_EVIDENCE.rel]: referenceTo(REPORT, "spec-1") });
 		const rows = await statementsWith(store, LinkRelations.CITES_AS_EVIDENCE.rel);
 		const byHand = rows.find((r) => r.subject["@id"] === "report-2");
 		expect(byHand?.reading).toBeUndefined();

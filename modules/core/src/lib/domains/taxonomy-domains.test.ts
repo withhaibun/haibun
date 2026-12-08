@@ -46,7 +46,7 @@ describe("a tag's concept and the tagging that tags a record with it", () => {
 		const removal = { label: TAGGING_LABEL, id: tagged };
 		await expect(as("did:example:other", () => store.remove(removal))).rejects.toThrow("Recall it by stating its invalidatedAtTime");
 		await runInCall(callerAt({ held: [EVERY_ACTION], principal: "did:example:other" }), async () =>
-			store.update({ "@type": TAGGING_LABEL, id: tagged, [LinkRelations.INVALIDATED_AT_TIME.rel]: AT }, await store.versionOf(removal)),
+			store.update({ accessLevel: Access.opened, "@type": TAGGING_LABEL, id: tagged, [LinkRelations.INVALIDATED_AT_TIME.rel]: AT }, await store.versionOf(removal)),
 		);
 		expect(await recordOf(store, TAGGING_LABEL, tagged, AccessQuery.all), "another caller's recall keeps the tagging, stating when it stopped holding").toMatchObject({
 			invalidatedAtTime: AT,
@@ -64,7 +64,9 @@ describe("a tag's concept and the tagging that tags a record with it", () => {
 		const tagged = await as(TAGGER, () => store.create(tagging(note, Access.private)));
 		const removal = { label: TAGGING_LABEL, id: tagged };
 		const recallAt = async (at: string) =>
-			as("did:example:other", async () => store.update({ "@type": TAGGING_LABEL, id: tagged, [LinkRelations.INVALIDATED_AT_TIME.rel]: at }, await store.versionOf(removal)));
+			as("did:example:other", async () =>
+				store.update({ accessLevel: Access.opened, "@type": TAGGING_LABEL, id: tagged, [LinkRelations.INVALIDATED_AT_TIME.rel]: at }, await store.versionOf(removal)),
+			);
 		await expect(recallAt('yesterday", "accessLevel": "public')).rejects.toThrow();
 		await recallAt(AT);
 		expect(await recordOf(store, TAGGING_LABEL, tagged, AccessQuery.all)).toMatchObject({ invalidatedAtTime: AT });

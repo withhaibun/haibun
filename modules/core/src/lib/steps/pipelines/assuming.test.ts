@@ -50,7 +50,11 @@ async function held() {
 	const store = storeOfDomains(DEFINITIONS, OPEN_TEST_LEVELS);
 	const results = [CRITERION, OTHER_CRITERION].map((id) => ({ test: { id, name: id, accessLevel: Access.public }, result: { outcome: EARL_OUTCOME.passed, info: "stored" } }));
 	await runInCall(callOf(PERSON), () =>
-		writeEarlAssertions(store, { assertor: { id: PERSON, name: PERSON }, subject: { id: SUBJECT, accessLevel: Access.public }, step: STEP, results }, AT),
+		writeEarlAssertions(
+			store,
+			{ accessLevel: Access.public, assertor: { id: PERSON, name: PERSON }, subject: { id: SUBJECT, accessLevel: Access.public }, step: STEP, results },
+			AT,
+		),
 	);
 	return store;
 }
@@ -100,15 +104,21 @@ describe("an assertion set", () => {
 			[LinkRelations.ATTRIBUTED_TO.rel]: [referenceTo(PRINCIPAL_LABEL, PERSON)],
 		});
 		const modelCall = { ...callOf(PERSON), attributedTo: MODEL };
-		expect(await refusalOf(() => runInCall(modelCall, () => store.create({ [NODE_KEY.type]: EARL_LABEL.assertionSet, testMode: EARL_MODE.manual })))).toMatchObject({
-			refused: { cause: REFUSAL_CAUSE.mismatch, field: "testMode", expected: EARL_MODE.automatic, stated: EARL_MODE.manual },
-		});
+		expect(
+			await refusalOf(() => runInCall(modelCall, () => store.create({ accessLevel: Access.private, [NODE_KEY.type]: EARL_LABEL.assertionSet, testMode: EARL_MODE.manual }))),
+		).toMatchObject({ refused: { cause: REFUSAL_CAUSE.mismatch, field: "testMode", expected: EARL_MODE.automatic, stated: EARL_MODE.manual } });
 	});
 
 	it("refuses an Assertion that states the set it is a member of, since a member is never written as an Assertion", async () => {
 		const store = await held();
 		const id = await setOf(store, ASSUMING_MODE.inAdditionTo, Access.public);
-		const member = { [NODE_KEY.type]: EARL_LABEL.assertion, id: "a1", generatedAtTime: AT, [EARL_ASSERTION_EDGE.assumedIn]: referenceTo(EARL_LABEL.assertionSet, id) };
+		const member = {
+			[NODE_KEY.type]: EARL_LABEL.assertion,
+			id: "a1",
+			accessLevel: Access.public,
+			generatedAtTime: AT,
+			[EARL_ASSERTION_EDGE.assumedIn]: referenceTo(EARL_LABEL.assertionSet, id),
+		};
 		expect(await refusalOf(() => runInCall(callOf(PERSON), () => store.create(member)))).toMatchObject({
 			refused: { cause: REFUSAL_CAUSE.invalid, field: EARL_ASSERTION_EDGE.assumedIn, issue: COMPOSED_EDGE_ISSUE },
 			remedy: { do: REMEDY.edit, field: EARL_ASSERTION_EDGE.assumedIn },
@@ -173,7 +183,7 @@ describe("a call under assuming", () => {
 			refused: { cause: REFUSAL_CAUSE.invalid, field: ASSUMING_FIELD, issue: ASSUMING_ISSUE.writes },
 			remedy: { do: REMEDY.edit, field: ASSUMING_PLACEHOLDER.statements },
 		};
-		const note = { [NODE_KEY.type]: NOTE_LABEL, author: PERSON, generatedAtTime: AT, body: "under a hypothesis" };
+		const note = { [NODE_KEY.type]: NOTE_LABEL, author: PERSON, accessLevel: Access.public, generatedAtTime: AT, body: "under a hypothesis" };
 		expect(await refusalOf(() => under(assumed, () => store.create(note)))).toMatchObject(refused);
 		expect(await refusalOf(() => under(assumed, () => store.remove({ label: EARL_LABEL.assertionSet, id: assumed.set.id })))).toMatchObject(refused);
 		expect(await under(assumed, () => Promise.resolve(inCall()))).toMatchObject({ principal: PERSON, held: [readAction(Access.private)], unrecorded: true, assuming: assumed });

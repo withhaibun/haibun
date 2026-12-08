@@ -7,6 +7,7 @@ import * as z from "zod";
 import { ACCESS_BROADEST_FIRST, EDGE, HELD_BY, LinkRelations, PersistedVertexSchema, SEQ_PATH_LABEL, type TDomainDefinition } from "../../domains/resources.js";
 import { SHARED_GRAPH } from "../../steps/domains/quad-types.js";
 import { declareDomain } from "../../domains/declared-at.js";
+import type { TTypeLevels } from "../../domains/domain-topology.js";
 
 const VARIABLE_DOMAIN = "variable";
 
@@ -34,6 +35,9 @@ export const VariableSchema = PersistedVertexSchema.extend({
 
 export type TVariable = z.infer<typeof VariableSchema>;
 
+/** The levels a variable is written at: the read ceiling of the step that set it, which can be any level. */
+export const VARIABLE_LEVELS: TTypeLevels = { type: SHARED_GRAPH, levels: ACCESS_BROADEST_FIRST };
+
 export const variableDomainDefinition: TDomainDefinition = declareDomain({
 	selectors: [VARIABLE_DOMAIN],
 	schema: VariableSchema,
@@ -45,8 +49,7 @@ export const variableDomainDefinition: TDomainDefinition = declareDomain({
 		heldBy: HELD_BY.inMemoryStore,
 		instrumentation: true,
 		observesActuality: true,
-		// A variable is written at the read ceiling of the step that set it, which can be any level.
-		accessLevel: ACCESS_BROADEST_FIRST,
+		accessLevel: VARIABLE_LEVELS.levels,
 		displayLabel: VARIABLE_FIELD.name,
 		properties: {
 			[VARIABLE_FIELD.name]: LinkRelations.IDENTIFIER.rel,

@@ -4,13 +4,14 @@
  * declares, as a check states the facts of the records it reads.
  */
 import * as z from "zod";
-import { Access, GeneratedAtTimeTextSchema, LinkRelations } from "../domains/resources.js";
+import { Access, AccessLevelSchema, GeneratedAtTimeTextSchema, LinkRelations } from "../domains/resources.js";
 import { declaredFieldIri } from "../domains/hypermedia.js";
 import { RELATION_NAMESPACE, type TRelation } from "../steps/domains/contract.js";
 
-/** A grant's fields: when it was made, the action it allows, when it was revoked, and the principal that controls it. */
+/** A grant's fields: its level, when it was made, the action it allows, when it was revoked, and the principal that controls it. */
 export const GrantSchema = z.object({
 	id: z.string(),
+	accessLevel: AccessLevelSchema,
 	generatedAtTime: GeneratedAtTimeTextSchema,
 	allowedAction: z.string().optional(),
 	revoked: z.string().optional(),

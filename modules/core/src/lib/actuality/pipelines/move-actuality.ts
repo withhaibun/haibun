@@ -24,7 +24,13 @@ const levelNode = (record: TStepRecord) => ({ "@type": SEQ_PATH_LABEL, ...record
 
 /** Writes the record of the level a move starts or ends, with the fields `stated` adds to it, at the level the call in progress
  *  writes a SeqPath record at, and returns it. A step's move doesn't write a record here, since dispatchStep writes a step's record. */
-export async function writeLevelRecord(store: IQuadStore, levels: TLevelRecords, { move, after, timestamp }: TLevelMoved, naming: TLevelNaming, stated?: TStepRecord) {
+export async function writeLevelRecord(
+	store: IQuadStore,
+	levels: TLevelRecords,
+	{ move, after, timestamp }: TLevelMoved,
+	naming: TLevelNaming,
+	stated?: Readonly<Record<string, unknown>>,
+) {
 	const level = writtenAt(undefined, SEQ_PATH_LEVELS, writeBound());
 	const record = levelRecord(move, after, naming, move.stage === LIFECYCLE_STAGE.end ? levels.get(move.id) : undefined, timestamp, level);
 	if (record === undefined) return undefined;
@@ -36,7 +42,7 @@ export async function writeLevelRecord(store: IQuadStore, levels: TLevelRecords,
 
 /** Moves the actuality machine with a level's event, writes the level's record with the fields `stated` adds, and emits the
  *  event. Throws where the machine refuses it: the Executor moves each level in order, so a refused move is a fault. */
-export async function moveActuality(world: TWorld, event: TLifecycleEvent, stated?: TStepRecord): Promise<void> {
+export async function moveActuality(world: TWorld, event: TLifecycleEvent, stated?: Readonly<Record<string, unknown>>): Promise<void> {
 	const held = world.runtime.actuality;
 	const before = held.state.get();
 	const after = held.dispatch(event);

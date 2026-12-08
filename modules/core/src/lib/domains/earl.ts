@@ -51,6 +51,7 @@ import {
 	type TDomainDefinition,
 } from "./resources.js";
 import { declareDomain } from "./declared-at.js";
+import type { TTypeLevels } from "./domain-topology.js";
 import { MAX_PAGE_ROWS } from "./counted-pages.js";
 
 /** The types the EARL classes are recorded as, and the type of a set of assertions a hypothesis states (`prov:Bundle`). */
@@ -196,6 +197,9 @@ type TTestSubject = z.infer<typeof TestSubjectSchema>;
 export type TTestCase = z.infer<typeof TestCaseSchema>;
 type TTestResult = z.infer<typeof TestResultSchema>;
 
+/** The levels an EARL assertion is written at: the level its writer states, which can be any level. */
+export const EARL_ASSERTION_LEVELS: TTypeLevels = { type: EARL_LABEL.assertion, levels: ACCESS_BROADEST_FIRST };
+
 export const earlDomainDefinitions: TDomainDefinition[] = [
 	declareDomain({
 		selectors: ["earl-assertor"],
@@ -293,7 +297,7 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 		topology: {
 			persistedAs: EARL_LABEL.assertion,
 			observesActuality: true,
-			accessLevel: ACCESS_BROADEST_FIRST,
+			accessLevel: EARL_ASSERTION_LEVELS.levels,
 			type: EARL_ASSERTION,
 			id: "id",
 			properties: {
@@ -358,13 +362,14 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 
 /** The results one assertor states of one subject, each against a test case. `assertor` is the instance's declared assertor, which
  *  the assertions name where the instance acts as itself; a delegated call's assertions name its principal, and the call states
- *  their mode (`assertionAttribution`). */
+ *  their mode (`assertionAttribution`). `accessLevel` is the level of the assertions and the results and pointers they own. */
 export type TEarlAssertions = {
+	accessLevel: AccessLevel;
 	assertor: TUnleveledRecord<Omit<TAssertor, "generatedAtTime">>;
 	subject: TUnleveledRecord<Omit<TTestSubject, "generatedAtTime">>;
 	/** The record of the step that made the assertions, which names each of them. */
 	step: string;
-	results: { test: TAssertedTest; result: TUnleveledRecord<Omit<TTestResult, "id" | "generatedAtTime">> & { pointers?: string[] }; used?: readonly TReference[] }[];
+	results: { test: TAssertedTest; result: Omit<TTestResult, "id" | "generatedAtTime" | "accessLevel"> & { pointers?: string[] }; used?: readonly TReference[] }[];
 };
 
 /** A test case an assertion names. */
@@ -372,9 +377,17 @@ type TAssertedTest = TUnleveledRecord<Omit<TTestCase, "generatedAtTime">>;
 
 /** What an assertion of a waypoint's verdict states: the step that proved it, the waypoint's outcome, its verdict, what its result
  *  states, the references of the records its proof read, which the assertion holds at its own level (an empty list where its assertor
- *  holds no reads), and the level of the waypoint's test case, which states the outcome alone and which every assertion of the waypoint
- *  shares, as `sharedTestCaseLevel` states it. */
-export type TWaypointAsserted = { step: string; outcome: string; verdict: TVerdict; info: string; used: readonly TReference[]; testCaseLevel: AccessLevel };
+ *  holds no reads), the assertion's level, and the level of the waypoint's test case, which states the outcome alone and which every
+ *  assertion of the waypoint shares, as `sharedTestCaseLevel` states it. */
+export type TWaypointAsserted = {
+	step: string;
+	outcome: string;
+	verdict: TVerdict;
+	info: string;
+	used: readonly TReference[];
+	accessLevel: AccessLevel;
+	testCaseLevel: AccessLevel;
+};
 
 /** Returns the assertion `assertor` states of `subject`: the verdict of a waypoint's proof, against the waypoint's test case, with what
  *  the result states and the records the proof read. A supervisor's assertion of a run and a standing query's
@@ -382,8 +395,9 @@ export type TWaypointAsserted = { step: string; outcome: string; verdict: TVerdi
 export const waypointAssertions = (
 	assertor: TEarlAssertions["assertor"],
 	subject: TEarlAssertions["subject"],
-	{ step, outcome, verdict, info, used, testCaseLevel }: TWaypointAsserted,
+	{ step, outcome, verdict, info, used, accessLevel, testCaseLevel }: TWaypointAsserted,
 ): TEarlAssertions => ({
+	accessLevel,
 	assertor,
 	subject,
 	step,
@@ -417,5 +431,5 @@ export const attestationAssertions = (
 ): TEarlAssertions => {
 	const subject = curieOf(record);
 	const test = { id: quorumTestCase(record).id, name: `the quorum of ${subject}`, accessLevel: testCaseLevel };
-	return { assertor, subject: { id: subject, accessLevel }, step, results: [{ test, result: { outcome, info, accessLevel }, used }] };
+	return { accessLevel, assertor, subject: { id: subject, accessLevel }, step, results: [{ test, result: { outcome, info }, used }] };
 };

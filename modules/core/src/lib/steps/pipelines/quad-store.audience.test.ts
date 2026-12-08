@@ -6,7 +6,7 @@ import { ACCESS_BROADEST_FIRST, HAIBUN_RECORD_NAMESPACE } from "../../domains/re
 import { readDeclarationsOf } from "../../records/derivations/read-records.js";
 import { QuadStore, newStoreChain } from "./quad-store.js";
 import { describe, expect, it } from "vitest";
-import { Access, AccessQuery, LinkRelations } from "../../domains/resources.js";
+import { Access, AccessQuery, LinkRelations, type AccessLevel } from "../../domains/resources.js";
 import { ACCESS_SCOPE } from "../../records/domains/access-ring.js";
 import { readAction, writeAction } from "../../domains/actions.js";
 import { accessBound, callerAt, runInCall } from "../../domains/capability-context.js";
@@ -35,7 +35,7 @@ const TYPES = { Note: { edges: edgeDeclarationsOf({ [AUDIENCE]: { range: "Group"
  *  Note outside any audience. */
 async function held() {
 	const store = storeDeclaring(TYPES, { ...TEST_LEVELS, declared: (type) => ({ type, levels: [Access.public, Access.opened, Access.private] }) });
-	const note = (id: string, accessLevel: string, audience?: string, part?: string) =>
+	const note = (id: string, accessLevel: AccessLevel, audience?: string, part?: string) =>
 		store.merge({
 			"@type": "Note",
 			id,

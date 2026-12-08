@@ -43,7 +43,8 @@ export type TApplying = ReadonlyMap<string, TWaypointReached["lines"]>;
 
 /** Returns the assertion of how a feature of the config `subject` ran, made by the record of the feature's level. U-DECISION: the
  *  feature's test case is named by the config's URL with the feature's path as its fragment, since one path names a feature in each config. */
-export const featureAssertions = (subject: TEarlAssertions["subject"], feature: TFeatureEnded, testCaseLevel: AccessLevel): TEarlAssertions => ({
+export const featureAssertions = (subject: TEarlAssertions["subject"], feature: TFeatureEnded, accessLevel: AccessLevel, testCaseLevel: AccessLevel): TEarlAssertions => ({
+	accessLevel,
 	assertor: ACTUALITY_ASSERTOR,
 	subject,
 	step: feature.record,
@@ -59,13 +60,20 @@ export const featureAssertions = (subject: TEarlAssertions["subject"], feature: 
  *  whose record is `record`. Its test case is the waypoint by its outcome, which every config that reaches it shares, held at
  *  `testCaseLevel`, and its result states why it didn't hold and each line beneath it with the mark of its verdict. The supervisor holds
  *  no reads of the child's proof, so the assertion states none. */
-export const waypointAssertions = (subject: TEarlAssertions["subject"], reached: TWaypointReached, record: string, testCaseLevel: AccessLevel): TEarlAssertions =>
+export const waypointAssertions = (
+	subject: TEarlAssertions["subject"],
+	reached: TWaypointReached,
+	record: string,
+	accessLevel: AccessLevel,
+	testCaseLevel: AccessLevel,
+): TEarlAssertions =>
 	assertedWaypoint(ACTUALITY_ASSERTOR, subject, {
 		step: record,
 		outcome: reached.outcome,
 		verdict: reached.verdict,
 		info: [...(reached.error === undefined ? [] : [reached.error]), ...reached.lines.map((line) => `${VERDICT_MARK[line.verdict]} ${line.in}`)].join("\n"),
 		used: [],
+		accessLevel,
 		testCaseLevel,
 	});
 

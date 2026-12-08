@@ -13,6 +13,7 @@ import { actualityWindow } from "./actuality-window.js";
 import { producedUnderSteps, type TActualityRow } from "../derivations/actuality-rows.js";
 import type { TActualityGraph } from "../ports.js";
 import { actualityGraphOver, actualityStore } from "../actuality-store.test-fake.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 const RUN = "1700000000000-1";
 
@@ -37,6 +38,7 @@ async function anActualityOf(steps: number, saying: string = "info"): Promise<Qu
 			recordedAtTime: iso(1001 + i * 2),
 		});
 		await store.merge({
+			accessLevel: Access.private,
 			"@type": LOG_MESSAGE_LABEL,
 			id: `${RUN}.0.${i}@${i}`,
 			message: `said ${i}`,
@@ -154,6 +156,7 @@ describe("what an actuality reports outside every step", () => {
 				generatedAtTime: iso(1000 + i),
 			});
 		await store.merge({
+			accessLevel: Access.private,
 			"@type": LOG_MESSAGE_LABEL,
 			id: `${actualityFeature}.log.1700000009999`,
 			message: 'create: "ee" is not a declared type',
@@ -179,7 +182,14 @@ describe("what an actuality reports outside every step", () => {
 			level: "info",
 			generatedAtTime: iso(1000),
 		});
-		await store.merge({ "@type": LOG_MESSAGE_LABEL, id: "log.1700000009999", message: "said by nothing in particular", level: "warn", generatedAtTime: iso(1010) });
+		await store.merge({
+			accessLevel: Access.private,
+			"@type": LOG_MESSAGE_LABEL,
+			id: "log.1700000009999",
+			message: "said by nothing in particular",
+			level: "warn",
+			generatedAtTime: iso(1010),
+		});
 		const graph = actualityGraphOver(store);
 		const window = await windowOn(graph, { size: 10 });
 		expect(window.rows.map((r) => r.text)).toEqual(["a step", "said by nothing in particular"]);
@@ -228,6 +238,7 @@ describe("following an actuality that is still happening", () => {
 		const first = await windowOn(graph, { size: 10 });
 		expect(first.rows.map((r) => r.text)).toEqual(["step 1", "step 2"]);
 		await store.merge({
+			accessLevel: Access.private,
 			"@type": LOG_MESSAGE_LABEL,
 			id: `${RUN}.0.1@0`,
 			message: "said during step 1, recorded late",
@@ -270,6 +281,7 @@ describe("following an actuality that is still happening", () => {
 			recordedAtTime: iso(1001),
 		});
 		await store.merge({
+			accessLevel: Access.private,
 			"@type": RUN_ARTIFACT_LABEL,
 			id: `${RUN}.0.1.-1@0`,
 			isPartOf: `${RUN}.0.1.-1`,
@@ -307,6 +319,7 @@ describe("following an actuality that is still happening", () => {
 				recordedAtTime: iso(1001),
 			});
 			await store.merge({
+				accessLevel: Access.private,
 				"@type": RUN_ARTIFACT_LABEL,
 				id: `${id}@0`,
 				isPartOf: id,

@@ -12,7 +12,7 @@ import { ACCESS_BROADEST_FIRST } from "./access-levels.js";
 import { PersistedVertexSchema, RESOURCE_LABEL } from "./resource-identity.js";
 import { ASSERTION_SET_LABEL, HAS_BODY_EDGE, NOTE_DOMAIN, NOTE_LABEL, OWNED_BODY, SPECIFIC_RESOURCE_LABEL } from "./record-labels.js";
 import { LinkRelations } from "./link-relations.js";
-import { EDIT_REVISIONS, type THypermediaTopology } from "./domain-topology.js";
+import { EDIT_REVISIONS, type THypermediaTopology, type TTypeLevels } from "./domain-topology.js";
 
 import type { TDomainDefinition } from "./domain-definition.js";
 
@@ -87,12 +87,14 @@ export const TEXT_COLUMN = "TEXT";
 /** The media type of the Body that holds a response's context lines, the Note's `sentContext`, one line to a context line. */
 export const NOTE_CONTEXT_MEDIA = MEDIA_TYPE.plain;
 
+/** The levels of a Note: any level, which its writer states. A writer whose input doesn't state one states the call's level (`callLevelOf`). */
+export const NOTE_LEVELS: TTypeLevels = { type: NOTE_LABEL, levels: ACCESS_BROADEST_FIRST };
+
 export const NOTE_TOPOLOGY: THypermediaTopology = {
 	persistedAs: NOTE_LABEL,
 	// A note is an ActivityStreams Note, which a federated message is, so a Note another server sends reads as a Note.
 	type: AS_NOTE,
-	// A note is written at its author's read ceiling, or at the level it states, which can be any level.
-	accessLevel: ACCESS_BROADEST_FIRST,
+	accessLevel: NOTE_LEVELS.levels,
 	// A Note carries oa:hasBody and oa:hasTarget in the W3C Web Annotation shape. The class relationship is an
 	// RDFS axiom and doesn't make @type multi-valued. A comment is a PROV entity, so PROV-O's disjointness of entities and
 	// activities applies to it.

@@ -50,7 +50,7 @@ import {
 import { bodyDomainDefinition } from "../../domains/resource-domains.js";
 import { conceptDomainDefinition, taggingDomainDefinition } from "../../domains/taxonomy-domains.js";
 import { OA_TAGGING } from "../../domains/vocabularies.js";
-import { callerAt, readerAt, runAsInstance, runInCall, runWritingAt } from "../../domains/capability-context.js";
+import { callerAt, readerAt, runAsInstance, runInCall } from "../../domains/capability-context.js";
 import { EVERY_ACTION } from "../../domains/actions.js";
 import { EXPR } from "../../steps/domains/statement-ast.js";
 import { pageBound } from "../../steps/domains/quad-types.js";
@@ -373,9 +373,9 @@ describe("the staleness engine", () => {
 		const other = waypointAssertions(
 			STANDING_QUERY_ASSERTOR,
 			{ id: "another subject" },
-			{ step: evaluationStep(9), outcome: OTHER_OUTCOME, verdict: VERDICT.proved, info: "read", used: [], testCaseLevel: Access.public },
+			{ step: evaluationStep(9), outcome: OTHER_OUTCOME, verdict: VERDICT.proved, info: "read", used: [], accessLevel: Access.public, testCaseLevel: Access.public },
 		);
-		await runAsInstance(() => runWritingAt(Access.public, () => writeEarlAssertions(store, other, AT.toISOString())));
+		await runAsInstance(() => writeEarlAssertions(store, other, AT.toISOString()));
 		await joined(ports, wrote);
 		await stalenessTick(readsAssertions, at);
 		expect(evaluated, "another writer's assertion that it read makes it due again").toHaveLength(2);
@@ -401,9 +401,9 @@ describe("the staleness engine", () => {
 		const other = waypointAssertions(
 			STANDING_QUERY_ASSERTOR,
 			{ id: "another subject" },
-			{ step: evaluationStep(9), outcome: OTHER_OUTCOME, verdict: VERDICT.proved, info: "read", used: [], testCaseLevel: Access.public },
+			{ step: evaluationStep(9), outcome: OTHER_OUTCOME, verdict: VERDICT.proved, info: "read", used: [], accessLevel: Access.public, testCaseLevel: Access.public },
 		);
-		await runAsInstance(() => runWritingAt(Access.public, () => writeEarlAssertions(store, other, AT.toISOString())));
+		await runAsInstance(() => writeEarlAssertions(store, other, AT.toISOString()));
 		await joined(ports, wrote);
 		await stalenessTick(readsOwn, at);
 		expect(evaluated, "another writer's assertion makes it due again").toHaveLength(2);
@@ -553,7 +553,7 @@ describe("the staleness engine", () => {
 		const sibling = await cell("0.3", "another answer", root);
 		const later = await cell("0.4", "a step after the answer", branch);
 		const read = await store.versionOf({ label: NOTE_LABEL, id: branch });
-		await inTestStep("0.2", () => store.update({ [NODE_KEY.type]: NOTE_LABEL, id: branch, body: "the answer, edited" }, read));
+		await inTestStep("0.2", () => store.update({ accessLevel: Access.public, [NODE_KEY.type]: NOTE_LABEL, id: branch, body: "the answer, edited" }, read));
 		expect(await written(ports, WRITE_VERB.update, NOTE_LABEL, branch)).toBe(1);
 		await settled(ports);
 		const { vertices } = await store.readRecords({ label: INVALIDATION_LABEL, bound: pageBound(10), accessLevel: AccessQuery.all });
@@ -587,7 +587,7 @@ describe("the staleness engine", () => {
 		/** Edits the cell `id`, as a person edits an earlier cell of a thread, and joins the write's invalidation to the queue. */
 		const edit = async (id: string, body: string) => {
 			const read = await held.store.versionOf({ label: NOTE_LABEL, id });
-			await inTestStep(`0.${++steps}`, () => held.store.update({ [NODE_KEY.type]: NOTE_LABEL, id, body }, read));
+			await inTestStep(`0.${++steps}`, () => held.store.update({ accessLevel: Access.public, [NODE_KEY.type]: NOTE_LABEL, id, body }, read));
 			return await written(held.ports, WRITE_VERB.update, NOTE_LABEL, id);
 		};
 		const stale = (id: string) => staleInvalidation(held.ports, { label: NOTE_LABEL, id });

@@ -12,7 +12,7 @@ import type { TActuality, TActualityMove } from "../machines/actuality.js";
 import type { TStepFailure } from "../domains/step-failure.js";
 import { actsAsItself, isNested, type TCallContext } from "../../domains/capability-context.js";
 import { actionsOf, capabilityAllows } from "../../domains/actions.js";
-import { referenceTo } from "../../records/domains/unit.js";
+import { referenceTo, type TLeveledFields } from "../../records/domains/unit.js";
 
 /** The authorization a step's own record states: the call's capabilityAction where the caller named the step, the held action
  *  that allowed the step, the principal that proved its identity, and the record of the delegation the call was made under. */
@@ -56,8 +56,8 @@ function paramsOf(featureStep: TFeatureStep): string | undefined {
 /** How a step reached what ran it: in this process, or on another instance at its origin. */
 export type TStepRan = { ranVia: string; ranOn?: string };
 
-/** A step's record as its start writes it, and as its end writes it again with how it ended. */
-export type TStepRecord = Record<string, unknown>;
+/** A step's record as its start writes it, and as its end writes it again with how it ended, at the level it states. */
+export type TStepRecord = Record<string, unknown> & TLeveledFields;
 
 /** A step's record at its start, written at `at` (an ISO time), which is also its `generatedAtTime`. It states every field the
  *  SeqPath schema requires, so a reader that reads the record during the step reads a whole record. */

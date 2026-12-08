@@ -1,14 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { SEQ_PATH_FIELD } from "@haibun/core/lib/seq-path.js";
 import { actualityDifferences } from "./actuality-join.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 const DIGEST = { sources: "a" };
 const own = (status: string, digest: unknown) => ({
+	accessLevel: Access.private,
 	[SEQ_PATH_FIELD.actualityLevel]: "actuality",
 	[SEQ_PATH_FIELD.actionStatus]: status,
 	[SEQ_PATH_FIELD.digest]: JSON.stringify(digest),
 });
-const feature = (path: string, status: string) => ({ [SEQ_PATH_FIELD.actualityLevel]: "feature", [SEQ_PATH_FIELD.path]: path, [SEQ_PATH_FIELD.actionStatus]: status });
+const feature = (path: string, status: string) => ({
+	accessLevel: Access.private,
+	[SEQ_PATH_FIELD.actualityLevel]: "feature",
+	[SEQ_PATH_FIELD.path]: path,
+	[SEQ_PATH_FIELD.actionStatus]: status,
+});
 
 describe("the differences of an actuality's records from its actualities file's line", () => {
 	const recorded = { actuality: { status: "passed", digest: DIGEST }, features: { "/a.feature": "passed" } };

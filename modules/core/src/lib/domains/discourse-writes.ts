@@ -10,6 +10,9 @@ import type { IQuadStore } from "../steps/ports.js";
 import { referenceTo, type TRecordName } from "../records/domains/unit.js";
 import { BODY_LABEL, FRAGMENT_SELECTOR_LABEL, NOTE_LABEL, SPECIFIC_RESOURCE_LABEL, TEXT_QUOTE_SELECTOR_LABEL } from "./record-labels.js";
 import { isReplyEdge, LinkRelations } from "./link-relations.js";
+import type { AccessLevel } from "./access-levels.js";
+
+const LEVEL = LinkRelations.ACCESS_LEVEL.rel;
 import { SOURCE_DIGEST, type TPart } from "./web-annotation.js";
 
 /** The store surface the discourse write helpers call: the writes and the removal of units, and the read of quads. Every
@@ -53,22 +56,22 @@ const selectorOf = (part: TPart): { label: string; fields: Record<string, string
  *  is the name a reader gave this part where it was referenced, so it reads as more than its selector, and `generatedBy` names the
  *  record that generated the anchor, such as the reading of a text. Both ids are content addresses of what the anchor states, its source's
  *  digest among it, so anchoring the same part of the same text again writes the same records, and anchoring it after an edit of
- *  the source writes a new anchor beside the stale one. Both records state `at` (an ISO time) as their `generatedAtTime`. */
+ *  the source writes a new anchor beside the stale one. Both records state `at` (an ISO time) as their `generatedAtTime`, and the level `stated` names, the level of the record that writes the anchor. */
 export async function anchorPart(
 	store: TAnchorStore,
 	source: TAnchorSource,
 	part: TPart,
 	at: string,
-	stated?: { label?: string; generatedBy?: TRecordName },
+	stated: { accessLevel: AccessLevel; label?: string; generatedBy?: TRecordName },
 ): Promise<{ specificResourceId: string; selectorId: string; selectorLabel: string }> {
 	const selector = selectorOf(part);
 	// An anchor reads as the part it represents. Its id is a content address. Resolving the title through its selector is a hop through
 	// a second proxy, and that hop ends at the id. A node without a label reads as that string.
 	const anchor = {
-		label: stated?.label ?? selector.reads,
+		label: stated.label ?? selector.reads,
 		[LinkRelations.HAS_SOURCE.rel]: referenceTo(BODY_LABEL, source.id),
 		[SOURCE_DIGEST]: source.digest,
-		...(stated?.generatedBy === undefined ? {} : { [LinkRelations.WAS_GENERATED_BY.rel]: referenceTo(stated.generatedBy.label, stated.generatedBy.id) }),
+		...(stated.generatedBy === undefined ? {} : { [LinkRelations.WAS_GENERATED_BY.rel]: referenceTo(stated.generatedBy.label, stated.generatedBy.id) }),
 	};
 	const specificResourceId = contentAddress(SPECIFIC_RESOURCE_LABEL, [anchor, selector.label, selector.fields]);
 	const selectorId = contentAddress(selector.label, [specificResourceId, selector.fields]);
@@ -76,8 +79,9 @@ export async function anchorPart(
 		"@type": SPECIFIC_RESOURCE_LABEL,
 		id: specificResourceId,
 		...anchor,
+		[LEVEL]: stated.accessLevel,
 		[LinkRelations.GENERATED_AT_TIME.rel]: at,
-		[LinkRelations.HAS_SELECTOR.rel]: { "@type": selector.label, id: selectorId, ...selector.fields, [LinkRelations.GENERATED_AT_TIME.rel]: at },
+		[LinkRelations.HAS_SELECTOR.rel]: { "@type": selector.label, id: selectorId, ...selector.fields, [LEVEL]: stated.accessLevel, [LinkRelations.GENERATED_AT_TIME.rel]: at },
 	});
 	return { specificResourceId, selectorId, selectorLabel: selector.label };
 }
@@ -91,13 +95,13 @@ export const EVIDENCE_EDGE = { rel: LinkRelations.CITES_AS_EVIDENCE.rel, range: 
  *  occurrence it read. Each anchor
  *  states what is around the passage, up to its length, so it resolves to its one occurrence, and names the step in progress as
  *  what generated it, the store's own provenance stamp, so each extracted passage names the call that extracted it. A value the
- *  Body doesn't quote isn't anchored. Each anchor states `at` (an ISO time) as its `generatedAtTime`. */
-export async function quotedEvidence(store: TAnchorStore, body: TQuotedBody, values: readonly (string | undefined)[], at: string) {
+ *  Body doesn't quote isn't anchored. Each anchor states `at` (an ISO time) as its `generatedAtTime`, and `accessLevel`, the level of the record that cites the evidence. */
+export async function quotedEvidence(store: TAnchorStore, body: TQuotedBody, values: readonly (string | undefined)[], at: string, accessLevel: AccessLevel) {
 	const parts = values.flatMap((exact) => {
 		const form = exact === undefined || exact === "" ? undefined : body.forms.find((text) => text.includes(exact));
 		return exact === undefined || form === undefined ? [] : apart(quoteOccurrences(form, exact), PASSAGES_OF_A_VALUE).map((at) => ({ exact, ...surround(form, at) }));
 	});
-	const passages = await Promise.all(parts.map(async (part) => (await anchorPart(store, body, part, at)).specificResourceId));
+	const passages = await Promise.all(parts.map(async (part) => (await anchorPart(store, body, part, at, { accessLevel })).specificResourceId));
 	return passages.length === 0 ? {} : { [EVIDENCE_EDGE.rel]: passages.map((id) => referenceTo(SPECIFIC_RESOURCE_LABEL, id)) };
 }
 

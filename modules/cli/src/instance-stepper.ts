@@ -72,7 +72,7 @@ import type { TRootHashes } from "@haibun/core/lib/adapters/dependency-state.js"
 import { configFileFrom } from "./pipelines/specl.js";
 import { actualityEnded, INITIAL_ACTUALITY, transition, type TActuality, type TActualityMove } from "@haibun/core/lib/actuality/machines/actuality.js";
 import { writeLevelRecord, type TLevelMoved, type TLevelRecords } from "@haibun/core/lib/actuality/pipelines/move-actuality.js";
-import type { TLevelNaming, TStepRecord } from "@haibun/core/lib/actuality/derivations/step-records.js";
+import type { TLevelNaming } from "@haibun/core/lib/actuality/derivations/step-records.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, actualityFeatureOf, formatRecordName } from "@haibun/core/lib/seq-path.js";
 import { admitOpening, inCall, runAsInstance, stepAttributedTo } from "@haibun/core/lib/domains/capability-context.js";
 import { recordedOutcome, signInOf } from "./pipelines/run-conditions.js";
@@ -165,7 +165,7 @@ export type TRun = TRecording & {
 
 /** What a run's records are written from: the names of its levels' records, what its actuality's record states of how it started, the
  *  config its EARL assertions name, the records of its levels, and the writes of those records and assertions in the order of the moves. */
-type TRecording = { naming: TLevelNaming; stated: TStepRecord; subject: TRunSubject; levels: TLevelRecords; writing: Promise<unknown> };
+type TRecording = { naming: TLevelNaming; stated: Readonly<Record<string, unknown>>; subject: TRunSubject; levels: TLevelRecords; writing: Promise<unknown> };
 
 /** A run this process starts: its name, its child's command line and starting directory, its port and host id, whether it stays up
  *  after its features end, the environment its child receives, whether a recorded outcome against its present dependencies refuses

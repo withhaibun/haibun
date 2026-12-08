@@ -311,7 +311,8 @@ describe("the level each quad a run holds is written and read at", () => {
 		store = storeDeclaring({ [NOTICE]: {} }, levels);
 	});
 
-	it("refuses a write that doesn't state a level to a graph that doesn't declare one", async () => {
+	it("refuses a write that doesn't state a level with the cause and the remedy that name the level", async () => {
+		// @ts-expect-error a write states the level its record is written at
 		await expect(store.merge({ "@type": "undeclared", "@id": "note-1", says: "kept" })).rejects.toMatchObject({
 			refused: { cause: REFUSAL_CAUSE.invalid, field: LinkRelations.ACCESS_LEVEL.rel },
 			remedy: { do: REMEDY.edit, field: LinkRelations.ACCESS_LEVEL.rel },
@@ -319,15 +320,17 @@ describe("the level each quad a run holds is written and read at", () => {
 	});
 
 	it("doesn't return actuality's own facts to a public reader", async () => {
-		await store.merge({ "@type": FACTS, "@id": "fact-1", says: "kept" });
+		await store.merge({ accessLevel: Access.private, "@type": FACTS, "@id": "fact-1", says: "kept" });
 		expect(await as(publicReader, () => store.query({ namedGraph: FACTS }))).toEqual([]);
 		expect((await store.getClusteredQuads({ perTypeLimit: 10, accessLevel: Access.public })).quads, "nor to a read at public").toEqual([]);
 		expect(await as(reader, () => store.get("fact-1", "says", FACTS)), "and to a private reader").toBe("kept");
 	});
 
-	it("refuses a private reader a record of a public type that doesn't state a level, and writes actuality's at public", async () => {
-		await expect(as(reader, () => store.merge({ "@type": NOTICE, id: "notice-1", text: "read privately" }))).rejects.toThrow(writeAction(Access.public));
-		await store.merge({ "@type": NOTICE, id: "notice-2", text: "actuality's" });
+	it("refuses a private reader a record it states at public, and writes actuality's at the public level it states", async () => {
+		await expect(as(reader, () => store.merge({ accessLevel: Access.public, "@type": NOTICE, id: "notice-1", text: "read privately" }))).rejects.toThrow(
+			writeAction(Access.public),
+		);
+		await store.merge({ accessLevel: Access.public, "@type": NOTICE, id: "notice-2", text: "actuality's" });
 		const read = await as(publicReader, () => readUpTo(store, { accessLevel: AccessQuery.all, label: NOTICE }, MAX_PAGE_ROWS));
 		expect(read.map(({ id, accessLevel }) => [id, accessLevel])).toEqual([["notice-2", Access.public]]);
 	});
@@ -345,16 +348,30 @@ describe("the level each quad a run holds is written and read at", () => {
 
 	it("refuses a record, a field and an edge at a level the record's type doesn't declare", async () => {
 		await expect(store.merge({ "@type": NOTICE, id: "notice-1", text: "kept", accessLevel: Access.private })).rejects.toThrow("Notice is written at private");
-		await store.merge({ "@type": NOTICE, id: "notice-2", text: "published" });
+		await store.merge({ accessLevel: Access.public, "@type": NOTICE, id: "notice-2", text: "published" });
 		await expect(store.merge({ "@type": NOTICE, "@id": "notice-2", accessLevel: Access.private })).rejects.toThrow("Notice is written at private");
 		expect(await store.query({ subject: "notice-1", namedGraph: NOTICE }), "and the refused record isn't held").toEqual([]);
 	});
 
 	it("refuses a private reader a write into a public record, and a removal from one", async () => {
-		await store.merge({ "@type": NOTICE, id: "notice-1", text: "published" });
-		await expect(as(reader, () => store.merge({ "@type": NOTICE, "@id": "notice-1", text: "read privately" }))).rejects.toThrow(writeAction(Access.public));
+		await store.merge({ accessLevel: Access.public, "@type": NOTICE, id: "notice-1", text: "published" });
+		await expect(as(reader, () => store.merge({ accessLevel: Access.public, "@type": NOTICE, "@id": "notice-1", text: "read privately" }))).rejects.toThrow(
+			writeAction(Access.public),
+		);
 		await expect(as(reader, () => store.remove({ label: NOTICE, id: "notice-1" }))).rejects.toThrow(writeAction(Access.public));
 		expect(await store.get("notice-1", "text", NOTICE), "and the record is as it was published").toBe("published");
+	});
+
+	it("refuses a private reader a change of a public record's level to private, and keeps the record at public", async () => {
+		const levelled = storeDeclaring({ [NOTICE]: {} }, { ...levels, declared: (type: string) => ({ type, levels: [Access.private, Access.public] }) });
+		await levelled.merge({ accessLevel: Access.public, "@type": NOTICE, id: "notice-1", text: "published" });
+		await expect(as(reader, () => levelled.merge({ accessLevel: Access.private, "@type": NOTICE, "@id": "notice-1", text: "read privately" }))).rejects.toThrow(
+			writeAction(Access.public),
+		);
+		expect(new Set((await levelled.query({ subject: "notice-1", namedGraph: NOTICE })).map(({ accessLevel }) => accessLevel)), "the level of each of its quads").toEqual(
+			new Set([Access.public]),
+		);
+		expect(await levelled.get("notice-1", "text", NOTICE)).toBe("published");
 	});
 });
 
@@ -374,8 +391,8 @@ describe("the provenance a store states for each record a unit writes", () => {
 
 	it("links a record's first write to the step in progress, and not a later write", async () => {
 		const store = storeDeclaring({ [NOTICE]: {} }, levels);
-		await store.merge({ "@type": NOTICE, id: "notice-1", text: "first" });
-		await store.merge({ "@type": NOTICE, id: "notice-1", text: "second" });
+		await store.merge({ accessLevel: Access.public, "@type": NOTICE, id: "notice-1", text: "first" });
+		await store.merge({ accessLevel: Access.public, "@type": NOTICE, id: "notice-1", text: "second" });
 		expect((await generatedBy(store, NOTICE, "notice-1")).map(({ object, objectType }) => [object, objectType])).toEqual([[STEP, SEQ_PATH_LABEL]]);
 	});
 
@@ -387,15 +404,15 @@ describe("the provenance a store states for each record a unit writes", () => {
 
 	it("doesn't link a write outside a step", async () => {
 		const store = storeDeclaring({ [NOTICE]: {} }, { ...levels, currentStep: () => undefined });
-		await store.merge({ "@type": NOTICE, id: "notice-1", text: "outside a step" });
+		await store.merge({ accessLevel: Access.public, "@type": NOTICE, id: "notice-1", text: "outside a step" });
 		expect(await generatedBy(store, NOTICE, "notice-1")).toEqual([]);
 	});
 
 	it("holds the time a record states as its generatedAtTime, and doesn't state a time the writer doesn't state", async () => {
 		const store = storeDeclaring({ [NOTICE]: {}, [MESSAGE]: { time: "receivedAt" } }, levels);
-		await store.merge({ "@type": NOTICE, id: "notice-1", text: "unstated" });
-		await store.merge({ "@type": NOTICE, id: "notice-2", text: "stated", generatedAtTime: "2026-01-01T00:00:00.000Z" });
-		await store.merge({ "@type": MESSAGE, id: "message-1", receivedAt: "2026-02-01T00:00:00.000Z" });
+		await store.merge({ accessLevel: Access.public, "@type": NOTICE, id: "notice-1", text: "unstated" });
+		await store.merge({ accessLevel: Access.public, "@type": NOTICE, id: "notice-2", text: "stated", generatedAtTime: "2026-01-01T00:00:00.000Z" });
+		await store.merge({ accessLevel: Access.public, "@type": MESSAGE, id: "message-1", receivedAt: "2026-02-01T00:00:00.000Z" });
 		expect(await store.get("notice-1", LinkRelations.GENERATED_AT_TIME.rel, NOTICE), "a time the writer doesn't state").toBeUndefined();
 		expect(await store.get("notice-2", LinkRelations.GENERATED_AT_TIME.rel, NOTICE), "the time the record states").toBe("2026-01-01T00:00:00.000Z");
 		expect(await store.get("message-1", LinkRelations.GENERATED_AT_TIME.rel, MESSAGE), "a record placed in time by its domain time field").toBeUndefined();
@@ -407,8 +424,10 @@ describe("the time a record states it was generated", () => {
 	const DATED = { Dated: { schema: SCHEMA } };
 	it("refuses a write of a type whose schema holds generatedAtTime where the record doesn't state it", async () => {
 		const store = storeDeclaring(DATED, OPEN_TEST_LEVELS);
-		await expect(store.merge({ "@type": "Dated", id: "d1", title: "undated" })).rejects.toThrow("A write of a Dated record is refused: generatedAtTime is an absent value");
-		await store.merge({ "@type": "Dated", id: "d2", title: "dated", generatedAtTime: "2026-07-01T00:00:00.000Z" });
+		await expect(store.merge({ accessLevel: Access.private, "@type": "Dated", id: "d1", title: "undated" })).rejects.toThrow(
+			"A write of a Dated record is refused: generatedAtTime is an absent value",
+		);
+		await store.merge({ accessLevel: Access.private, "@type": "Dated", id: "d2", title: "dated", generatedAtTime: "2026-07-01T00:00:00.000Z" });
 		expect(await store.get("d2", LinkRelations.GENERATED_AT_TIME.rel, "Dated")).toBe("2026-07-01T00:00:00.000Z");
 	});
 	it("refuses a stored record without it on read", async () => {

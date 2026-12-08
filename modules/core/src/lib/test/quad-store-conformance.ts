@@ -29,7 +29,7 @@ import { carriedRefusal, REMEDY } from "../transport/domains/rpc-wire.js";
 import { REFUSAL_CAUSE } from "../domains/refusal.js";
 import { type IQuadStore } from "../steps/ports.js";
 import { COUNT_CEILING, MAX_PAGE_ROWS, readInPages } from "../domains/hypermedia.js";
-import { Access, ACCESS_BROADEST_FIRST, PersistedVertexSchema, EDGE, LinkRelations, type TRegisteredDomain, AccessQuery } from "../domains/resources.js";
+import { Access, ACCESS_BROADEST_FIRST, PersistedVertexSchema, EDGE, LinkRelations, type TRegisteredDomain, type AccessLevel, AccessQuery } from "../domains/resources.js";
 import { ChangedSinceRead, NotUnique, referenceTo } from "../records/domains/unit.js";
 import { rereadAndRetry } from "../records/pipelines/record-versions.js";
 import { readIdOf } from "../records/derivations/record-iri.js";
@@ -147,7 +147,7 @@ export function describeQuadStore(
 
 		it("reads back what it was given, by subject and by named graph", async () => {
 			await store.merge({ "@type": GRAPH, id: "c1", generatedAtTime: CREATED_AT, content: "hello", accessLevel: Access.public });
-			await store.merge({ "@type": GRAPH, "@id": "c1", author: "did:example:a" });
+			await store.merge({ "@type": GRAPH, accessLevel: Access.public, "@id": "c1", author: "did:example:a" });
 			expect(await store.get("c1", "content", GRAPH)).toBe("hello");
 			// A store with a schema holds the fields the type declares, and a store without one holds the fields written. Both
 			// hold the facts set here.
@@ -167,10 +167,10 @@ export function describeQuadStore(
 				store.create({ "@type": GRAPH, id: "versioned", generatedAtTime: CREATED_AT, content: "again", accessLevel: Access.public }),
 				"a unit written as if the record weren't held",
 			).rejects.toThrow(ChangedSinceRead);
-			await store.update({ "@type": GRAPH, "@id": "versioned", content: "second" }, read);
+			await store.update({ "@type": GRAPH, accessLevel: Access.public, "@id": "versioned", content: "second" }, read);
 			const held = await store.versionOf(name);
 			expect(held).not.toBe(read);
-			const refused = store.update({ "@type": GRAPH, "@id": "versioned", content: "stale" }, read);
+			const refused = store.update({ "@type": GRAPH, accessLevel: Access.public, "@id": "versioned", content: "stale" }, read);
 			await expect(refused).rejects.toThrow(`${GRAPH} "versioned" changed since it was read: the write states version ${read}, and the store holds version ${held}`);
 			expect(await store.get("versioned", "content", GRAPH), "the refused unit isn't written").toBe("second");
 		});
@@ -182,11 +182,11 @@ export function describeQuadStore(
 			const read = await store.versionOf(name);
 			const held = sorted(await store.query({ subject: "restated", namedGraph: GRAPH }));
 			await store.merge(node);
-			await store.merge({ "@type": GRAPH, "@id": "restated", content: "same" });
+			await store.merge({ "@type": GRAPH, accessLevel: Access.public, "@id": "restated", content: "same" });
 			expect(await store.versionOf(name), "a merge that restates the held fields").toBe(read);
 			expect(sorted(await store.query({ subject: "restated", namedGraph: GRAPH })), "writes no quad or row").toEqual(held);
-			await store.update({ "@type": GRAPH, "@id": "restated", content: "same" }, read);
-			await store.merge({ "@type": GRAPH, "@id": "restated", content: "changed" });
+			await store.update({ "@type": GRAPH, accessLevel: Access.public, "@id": "restated", content: "same" }, read);
+			await store.merge({ "@type": GRAPH, accessLevel: Access.public, "@id": "restated", content: "changed" });
 			expect(await store.versionOf(name), "a merge that changes a field").not.toBe(read);
 			expect(await store.get("restated", "content", GRAPH)).toBe("changed");
 		});
@@ -198,7 +198,7 @@ export function describeQuadStore(
 					// The version is read before the record, as `readVersioned` reads it.
 					const version = await store.versionOf({ label: GRAPH, id: "counted" });
 					const content = String(await store.get("counted", "content", GRAPH));
-					await store.update({ "@type": GRAPH, "@id": "counted", content: `${content}${mark}` }, version);
+					await store.update({ "@type": GRAPH, accessLevel: Access.public, "@id": "counted", content: `${content}${mark}` }, version);
 				});
 			await Promise.all([append("a"), append("b")]);
 			expect(
@@ -213,7 +213,7 @@ export function describeQuadStore(
 				await store.merge({ "@type": OTHER, id: "u1", generatedAtTime: CREATED_AT, author: "did:example:a", status: "open", accessLevel: Access.public });
 				await store.merge({ "@type": OTHER, id: "u2", generatedAtTime: CREATED_AT, author: "did:example:a", accessLevel: Access.public });
 				await store.merge({ "@type": OTHER, id: "u3", generatedAtTime: CREATED_AT, author: "did:example:b", status: "open", accessLevel: Access.public });
-				await expect(store.merge({ "@type": OTHER, "@id": "u2", status: "open" })).rejects.toThrow(
+				await expect(store.merge({ "@type": OTHER, accessLevel: Access.public, "@id": "u2", status: "open" })).rejects.toThrow(
 					`${OTHER} "u2" isn't written: another ${OTHER} holds author "did:example:a" and status "open", which its type declares unique`,
 				);
 				expect(await store.get("u2", "status", OTHER), "the refused unit isn't written").toBeUndefined();
@@ -226,7 +226,7 @@ export function describeQuadStore(
 
 		it("replaces a fact set again, and doesn't add a second row for it", async () => {
 			await store.merge({ "@type": GRAPH, id: "c1", generatedAtTime: CREATED_AT, content: "first", accessLevel: Access.public });
-			await store.merge({ "@type": GRAPH, "@id": "c1", content: "second" });
+			await store.merge({ "@type": GRAPH, accessLevel: Access.public, "@id": "c1", content: "second" });
 			expect((await store.query({ subject: "c1", predicate: "content", namedGraph: GRAPH })).length).toBe(1);
 			expect(await store.get("c1", "content", GRAPH)).toBe("second");
 		});
@@ -256,7 +256,7 @@ export function describeQuadStore(
 			keyed ? "matches a pattern by its key, and refuses one without a key or a read of every quad" : "matches a pattern on any of subject, predicate, object and named graph",
 			async () => {
 				await store.merge({ "@type": GRAPH, id: "a", generatedAtTime: CREATED_AT, content: "one", accessLevel: Access.public });
-				await store.merge({ "@type": GRAPH, "@id": "a", author: "did:example:a" });
+				await store.merge({ "@type": GRAPH, accessLevel: Access.public, "@id": "a", author: "did:example:a" });
 				await store.merge({ "@type": OTHER, id: "b", generatedAtTime: CREATED_AT, content: "one", accessLevel: Access.public });
 				expect((await store.query({ subject: "a", predicate: "author" })).length).toBe(1);
 				expect((await store.query({ subject: "b", namedGraph: OTHER, predicate: "content" })).length).toBe(1);
@@ -276,14 +276,14 @@ export function describeQuadStore(
 			await store.merge({ "@type": ISSUE, id: "i1", generatedAtTime: CREATED_AT, accessLevel: Access.public });
 			await store.merge({ "@type": MEMO, id: "c1", generatedAtTime: CREATED_AT, content: "about it", accessLevel: Access.public });
 			await store.merge({ "@type": MEMO, id: "c2", generatedAtTime: CREATED_AT, content: "about something else", accessLevel: Access.public });
-			await store.merge({ "@type": MEMO, "@id": "c1", [ABOUT]: referenceTo(ISSUE, "i1") });
+			await store.merge({ "@type": MEMO, accessLevel: Access.public, "@id": "c1", [ABOUT]: referenceTo(ISSUE, "i1") });
 			expect((await store.query({ predicate: ABOUT, object: "i1", namedGraph: MEMO })).map((q) => q.subject)).toEqual(["c1"]);
 		});
 
 		describe("holds a reference in place of a record it doesn't hold yet", () => {
 			// A reader reads a reference at its level, as it reads a record, and the suite's stores read at the public level.
 			/** Writes the reference to an issue: its type, its id and its level alone. */
-			const reference = (id: string, accessLevel: string): Promise<string> => store.merge({ "@type": ISSUE, "@id": id, accessLevel });
+			const reference = (id: string, accessLevel: AccessLevel): Promise<string> => store.merge({ "@type": ISSUE, "@id": id, accessLevel });
 			/** Writes a public issue whose edge declared a reference reaches the issue `whole`. */
 			const partOf = async (part: string, whole: string): Promise<void> => {
 				await store.merge({ "@type": ISSUE, id: part, generatedAtTime: CREATED_AT, accessLevel: Access.public, [PART_OF]: referenceTo(ISSUE, whole) });
@@ -414,7 +414,8 @@ export function describeQuadStore(
 			const hold = (label: string, id: string, minute: number): Promise<string> => store.merge({ "@type": label, id, generatedAtTime: at(minute), accessLevel: Access.public });
 			/** Writes the edge from an issue to the issue that contains it. The type declares the edge a reference, so a store that keeps
 			 *  edges strictly holds a reference in place of an issue it doesn't hold. */
-			const partOf = (part: string, whole: string): Promise<string> => store.merge({ "@type": ISSUE, "@id": part, [PART_OF]: referenceTo(ISSUE, whole) });
+			const partOf = (part: string, whole: string): Promise<string> =>
+				store.merge({ "@type": ISSUE, accessLevel: Access.public, "@id": part, [PART_OF]: referenceTo(ISSUE, whole) });
 
 			it("holds each issue after the issue it is part of, the issues with parts before the leaves, and counts the parts it leaves out under each", async () => {
 				const parts = { "part-1": { minute: 1, leaves: [2, 3, 4] }, "part-2": { minute: 5, leaves: [6, 7, 8] } };
@@ -458,7 +459,8 @@ export function describeQuadStore(
 					await store.merge({ "@type": MEMO, id, generatedAtTime: CREATED_AT, status: "open", accessLevel: privately.includes(id) ? Access.private : Access.public });
 			};
 			/** Writes an edge from a note to the issue. */
-			const relate = (from: string, relation: string): Promise<string> => store.merge({ "@type": MEMO, "@id": from, [relation]: referenceTo(ISSUE, "i1") });
+			const relate = (from: string, relation: string): Promise<string> =>
+				store.merge({ "@type": MEMO, accessLevel: Access.public, "@id": from, [relation]: referenceTo(ISSUE, "i1") });
 
 			it("refuses a read without a bound, a bound that isn't one closed object, and a bound outside 1 to MAX_PAGE_ROWS, and a count ceiling above COUNT_CEILING", async () => {
 				expect(GraphQuerySchema.safeParse({ label: MEMO, accessLevel: AccessQuery.all }).success, "a read states its bound").toBe(false);
@@ -592,7 +594,7 @@ export function describeQuadStore(
 				await relate("c1", ABOUT);
 				await relate("c1", MENTIONS);
 				await relate("c2", MENTIONS);
-				await store.merge({ "@type": MEMO, "@id": "c2", [ABOUT]: referenceTo(ISSUE, "i2") });
+				await store.merge({ "@type": MEMO, accessLevel: Access.public, "@id": "c2", [ABOUT]: referenceTo(ISSUE, "i2") });
 				const records = ["c2", "c1", "absent"].map((id) => ({ label: MEMO, id }));
 				const reached = await store.readRecords(query({ accessLevel: AccessQuery.all, reachedFrom: { records } }));
 				expect(idsOf(reached.vertices), "a record two records reach, once").toEqual(["i1", "i2"]);

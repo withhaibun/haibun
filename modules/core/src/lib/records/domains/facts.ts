@@ -8,6 +8,7 @@ import { ACTUALITY_FIELD } from "../../actuality/domains/seq-path.js";
 import * as z from "zod";
 import { ACCESS_BROADEST_FIRST, EDGE, FACT_LABEL, LinkRelations, PersistedVertexSchema, SEQ_PATH_LABEL, type TDomainDefinition } from "../../domains/resources.js";
 import { declareDomain } from "../../domains/declared-at.js";
+import type { TTypeLevels } from "../../domains/domain-topology.js";
 
 const FACT_DOMAIN = "fact";
 
@@ -25,6 +26,9 @@ export const FactSchema = PersistedVertexSchema.extend({
 /** A fact as a reader of facts reads it: its id, its domain and its value. */
 export type TFact = { id: string; domain: string; value: unknown };
 
+/** The levels a fact is written at: the read ceiling of the step that produced it, which can be any level. */
+export const FACT_LEVELS: TTypeLevels = { type: FACT_LABEL, levels: ACCESS_BROADEST_FIRST };
+
 export const factDomainDefinition: TDomainDefinition = declareDomain({
 	selectors: [FACT_DOMAIN],
 	schema: FactSchema,
@@ -35,8 +39,7 @@ export const factDomainDefinition: TDomainDefinition = declareDomain({
 		id: FACT_FIELD.id,
 		instrumentation: true,
 		observesActuality: true,
-		// A fact is written at the read ceiling of the step that produced it, which can be any level.
-		accessLevel: ACCESS_BROADEST_FIRST,
+		accessLevel: FACT_LEVELS.levels,
 		displayLabel: FACT_FIELD.domain,
 		properties: {
 			[FACT_FIELD.id]: LinkRelations.IDENTIFIER.rel,

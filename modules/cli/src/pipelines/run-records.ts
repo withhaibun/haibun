@@ -47,7 +47,7 @@ export async function writeFeatureAssertion(store: IQuadStore, subject: TRunSubj
 	const { [SEQ_PATH_FIELD.id]: record, [SEQ_PATH_FIELD.path]: path, [SEQ_PATH_FIELD.stepText]: name } = level.data;
 	await writeEachEarlAssertions(
 		store,
-		[featureAssertions(leveledSubject(subject), { record, path, name, status: status.data, cause: move.cause }, levelOf(EARL_LABEL.testCase))],
+		[featureAssertions(leveledSubject(subject), { record, path, name, status: status.data, cause: move.cause }, levelOf(EARL_LABEL.assertion), levelOf(EARL_LABEL.testCase))],
 		at,
 	);
 }
@@ -62,7 +62,7 @@ export async function writeWaypointAssertions(store: IQuadStore, subject: TRunSu
 		if (path === null || featureNum === undefined) throw new Error(`the line ${seqPath} reached a waypoint, and its seqPath doesn't state its feature`);
 		return stepRecordOf({ key: naming.key, featureNum }, path);
 	};
-	// An assertion that doesn't state its level is written at its writer's, which `writtenAt` derives from the levels EARL's types declare.
+	// An assertion is written at its writer's level, which `writtenAt` derives from the levels EARL's types declare.
 	const level = levelOf(EARL_LABEL.assertion);
 	const asserted = await Promise.all(
 		reached.map(async (one) =>
@@ -70,6 +70,7 @@ export async function writeWaypointAssertions(store: IQuadStore, subject: TRunSu
 				leveledSubject(subject),
 				one,
 				recordOf(one.seqPath),
+				level,
 				await sharedTestCaseLevel(store, { label: EARL_LABEL.testCase, id: waypointTestCase(one.outcome).id }, level),
 			),
 		),

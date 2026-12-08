@@ -134,9 +134,9 @@ describe("one individual with its edges, from the store this instance holds", ()
 		world.domains = { ...world.domains, ...mapDefinitionsToDomains([declared(EMAIL), declared(MESSAGE, { about: { rel: ABOUT, range: EMAIL } })], resolveOrigin) };
 		await stepper.setWorld(world, []);
 		const store = world.shared.getStore();
-		await store.merge({ "@type": EMAIL, id: "a@test.com", address: "a@test.com" });
-		await store.merge({ "@type": MESSAGE, id: "m1" });
-		await store.merge({ "@type": MESSAGE, "@id": "m1", [ABOUT]: referenceTo(EMAIL, "a@test.com") });
+		await store.merge({ accessLevel: Access.private, "@type": EMAIL, id: "a@test.com", address: "a@test.com" });
+		await store.merge({ accessLevel: Access.private, "@type": MESSAGE, id: "m1" });
+		await store.merge({ accessLevel: Access.private, "@type": MESSAGE, "@id": "m1", [ABOUT]: referenceTo(EMAIL, "a@test.com") });
 		return stepper;
 	};
 
@@ -241,7 +241,7 @@ describe("the axioms of what a graph view shows", () => {
 		world.domains = { ...world.domains, ...mapDefinitionsToDomains([EMAIL_TYPE], resolveOrigin) };
 		const store = storeOfDomains([EMAIL_TYPE], TEST_LEVELS);
 		await inTestStep("0.1", async () => {
-			for (const id of [A, B, C]) await store.create({ "@type": EMAIL, id, subject: id, generatedAtTime: "2026-01-01T00:00:00Z" });
+			for (const id of [A, B, C]) await store.create({ accessLevel: Access.private, "@type": EMAIL, id, subject: id, generatedAtTime: "2026-01-01T00:00:00Z" });
 		});
 		world.shared.getStore = () => store;
 		const axioms = await graphAxiomsOf(world, { perTypeLimit, accessLevel: Access.private, overrides: {}, hiddenPredicates: [], prune: false });
@@ -292,8 +292,8 @@ describe("the axioms of what a graph view shows", () => {
 		await stepper.setWorld(world, world.runtime.steppers);
 		const store = storeOfDomains([EMAIL_TYPE], TEST_LEVELS);
 		await inTestStep("0.1", async () => {
-			await store.create({ "@type": EMAIL, id: A, subject: "Roadmap", generatedAtTime: "2026-01-01T00:00:00Z" });
-			await store.create({ "@type": EMAIL, id: B, subject: "Re: Roadmap", generatedAtTime: "2026-01-02T00:00:00Z", inReplyTo: referenceTo(EMAIL, A) });
+			await store.create({ accessLevel: Access.private, "@type": EMAIL, id: A, subject: "Roadmap", generatedAtTime: "2026-01-01T00:00:00Z" });
+			await store.create({ accessLevel: Access.private, "@type": EMAIL, id: B, subject: "Re: Roadmap", generatedAtTime: "2026-01-02T00:00:00Z", inReplyTo: referenceTo(EMAIL, A) });
 		});
 		world.shared.getStore = () => store;
 		const presented = {

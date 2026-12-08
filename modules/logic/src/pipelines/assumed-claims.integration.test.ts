@@ -135,7 +135,7 @@ class ReadsWidgets extends AStepper implements IHasCycles {
 			contract: { assumed: true, changes: [field(WIDGET, "colour")] },
 			action: async () => {
 				const world = this.getWorld();
-				await world.shared.getStore().merge({ "@type": "Widget", id: "w-1", colour: "red", generatedAtTime: recordTime(world) });
+				await world.shared.getStore().merge({ accessLevel: Access.private, "@type": "Widget", id: "w-1", colour: "red", generatedAtTime: recordTime(world) });
 				return actionOK();
 			},
 		},

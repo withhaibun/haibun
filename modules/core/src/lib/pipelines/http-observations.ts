@@ -9,7 +9,17 @@ import { RPC_ROUTE, SSE_ROUTE } from "../transport/domains/rpc-wire.js";
 import * as z from "zod";
 import type { TWorld } from "../actuality/domains/world.js";
 import { recordTime } from "../actuality/domains/record-time.js";
-import { ENDPOINT_CLASS, ENDPOINT_LABEL, HTTP_CLIENT_LABEL, HTTP_HOST_LABEL, HTTP_REQUEST_BLIP, HTTP_REQUEST_LABEL, LinkRelations, AccessQuery } from "../domains/resources.js";
+import {
+	ENDPOINT_CLASS,
+	ENDPOINT_LABEL,
+	HTTP_CLIENT_LABEL,
+	HTTP_HOST_LABEL,
+	HTTP_REQUEST_BLIP,
+	HTTP_REQUEST_LABEL,
+	LinkRelations,
+	Access,
+	AccessQuery,
+} from "../domains/resources.js";
 import { activeSitePrincipal } from "../domains/host-id.js";
 import { declareBlips } from "../domains/blips.js";
 import { recordBlip } from "./record-blip.js";
@@ -88,7 +98,7 @@ const NO_ROUTES: Set<string> = new Set();
  * request it makes outbound (origin="site"). The destination is the registered Endpoint the request reached, or the
  * external HttpHost. The web server persists each Endpoint vertex when it mounts the route. Every endpoint links
  * `isPartOf` to the site's host node. The graph then connects the whole exchange: client → request → endpoint → site,
- * or client/site → request → host.
+ * or client/site → request → host. Each record is written at private, the one level its type declares.
  */
 /** Records the blip of an observed request, without its record. A read from outside isn't recorded as actuality's activity, and its
  *  blip, which actuality doesn't retain, still states how often a page reads, so a check counts a page that reads in a loop. */
@@ -115,7 +125,14 @@ export async function trackHttpRequest(world: TWorld, observation: THttpRequestO
 		let count = memo.counts.get(id);
 		if (count === undefined) count = HostCountSchema.parse((await recordOf(store, HTTP_HOST_LABEL, id, AccessQuery.all)) ?? {}).requestCount;
 		memo.counts.set(id, count + delta);
-		await store.merge({ "@type": HTTP_HOST_LABEL, id, name: id === site ? SITE_NAME : id, requestCount: count + delta, generatedAtTime: recordTime(world) });
+		await store.merge({
+			"@type": HTTP_HOST_LABEL,
+			id,
+			name: id === site ? SITE_NAME : id,
+			requestCount: count + delta,
+			generatedAtTime: recordTime(world),
+			accessLevel: Access.private,
+		});
 	};
 	const once = async (key: string, write: () => Promise<unknown>) => {
 		if (memo.ensured.has(key)) return;
@@ -127,7 +144,7 @@ export async function trackHttpRequest(world: TWorld, observation: THttpRequestO
 	await Promise.all([
 		upsertHost(hostId, 1),
 		origin === "client"
-			? once(CLIENT_ID, () => store.merge({ "@type": HTTP_CLIENT_LABEL, id: CLIENT_ID, name: "Client", generatedAtTime: recordTime(world) }))
+			? once(CLIENT_ID, () => store.merge({ "@type": HTTP_CLIENT_LABEL, id: CLIENT_ID, name: "Client", generatedAtTime: recordTime(world), accessLevel: Access.private }))
 			: hostId === site
 				? Promise.resolve()
 				: once(`host:${site}`, () => upsertHost(site, 0)),
@@ -146,6 +163,7 @@ export async function trackHttpRequest(world: TWorld, observation: THttpRequestO
 		url: observation.url,
 		endpointClass,
 		generatedAtTime: recordTime(world),
+		accessLevel: Access.private,
 		[LinkRelations.PERFORMED_BY.rel]: referenceTo(sourceLabel, sourceId),
 		[LinkRelations.AS_TARGET.rel]: referenceTo(targetLabel, targetId),
 	});
@@ -153,6 +171,7 @@ export async function trackHttpRequest(world: TWorld, observation: THttpRequestO
 		await once(`endpoint:${endpointPath}`, async () => {
 			// An earlier scenario's carried quads may already hold the link, so the store is checked once per endpoint.
 			const linked = await store.query({ subject: endpointPath, predicate: LinkRelations.PART_OF.rel, namedGraph: ENDPOINT_LABEL });
-			if (linked.length === 0) await store.merge({ "@type": ENDPOINT_LABEL, "@id": endpointPath, [LinkRelations.PART_OF.rel]: referenceTo(HTTP_HOST_LABEL, site) });
+			if (linked.length === 0)
+				await store.merge({ "@type": ENDPOINT_LABEL, "@id": endpointPath, accessLevel: Access.private, [LinkRelations.PART_OF.rel]: referenceTo(HTTP_HOST_LABEL, site) });
 		});
 }

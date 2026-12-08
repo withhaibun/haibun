@@ -9,7 +9,7 @@ const TARGET = { label: "Email", id: "e1" };
 const tagging = (boundsLevel: boolean): TPart => ({
 	label: "Tagging",
 	id: "t1",
-	fields: {},
+	fields: { accessLevel: Access.private },
 	edges: [{ rel: "hasTarget", ...TARGET, target: EDGE_TARGET.held, replaces: true, ...(boundsLevel ? { boundsLevel: true } : {}) }],
 });
 const levels = (tag: AccessLevel, target: AccessLevel | undefined) => (name: { label: string }) => Promise.resolve(name.label === "Tagging" ? tag : target);

@@ -5,6 +5,7 @@
  */
 import * as z from "zod";
 import { LinkRelations } from "../../domains/resources.js";
+import { PersistedVertexSchema } from "../../domains/resource-identity.js";
 import {
 	REFUSAL_TERMS,
 	SCHEMA_ACTIVE_ACTION_STATUS,
@@ -44,6 +45,8 @@ export const dueAgainAt = (now: Date) => ({ ...dueAt(now), endedAtTime: null });
 /** The fields of a queued record, which its type's schema extends. */
 export const QueuedFields = {
 	id: z.string(),
+	/** The level the record is held at, which each write of the record's attempts states again. */
+	accessLevel: PersistedVertexSchema.shape.accessLevel,
 	[QUEUE_STATUS_FIELD]: z.enum(QUEUED_STATUS),
 	/** How many attempts held the record. An attempt counts as it begins, so a process that ends during one counts it. */
 	attempts: z.number().int().nonnegative(),

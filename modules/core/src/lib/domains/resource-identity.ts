@@ -50,7 +50,7 @@ export const SameAsSchema = z.union([z.string().min(1), z.array(z.string().min(1
  * whose schema doesn't derive from this base (`derivesFromPersistedVertex`).
  */
 export const PersistedVertexSchema = z.object({
-	accessLevel: AccessLevelSchema.describe("How widely the record is shared. A store writes each record at a level, which a writer states or its type declares."),
+	accessLevel: AccessLevelSchema.describe("How widely the record is shared. A store writes each record at the level its writer states, one its type declares."),
 	sameAs: SameAsSchema.optional().describe("IRIs that identify the same resource, such as a file:// address of its JSON-LD document."),
 });
 /** Whether a type's schema derives from `PersistedVertexSchema`: its `accessLevel` is the base's required field, by its description,

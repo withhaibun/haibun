@@ -25,6 +25,7 @@ import {
 	type TStatedRecord,
 	CONCEPT_LABEL,
 	TAGGING_LABEL,
+	Access,
 	AccessQuery,
 	broadestOf,
 } from "../../domains/resources.js";
@@ -45,14 +46,14 @@ import { ACCESS_BROADEST_FIRST, readMoreWidely } from "../../domains/access-leve
 import { recordOf, type TRecordReader } from "./record-reads.js";
 import { anchorSourceOf, quotedBodiesOf } from "./anchor-digests.js";
 import type { IQuadStore } from "../../steps/ports.js";
-import { runWritingAt } from "../../domains/capability-context.js";
 import { curieOf, referenceTo, type TRecordName } from "../domains/unit.js";
 
 /** The store a reading writes and reads: the discourse writes and the read of records. */
 type TReadingStore = TDiscourseStore & TRecordReader & Pick<IQuadStore, "readRecord">;
 
-/** Who writes a note: its author, the record name of the step that writes it, and the time it is written at (an ISO time). */
-export type TNoteWriter = { readonly author: string; readonly step: string; readonly at: string };
+/** Who writes a note: its author, the record name of the step that writes it, the time it is written at (an ISO time), and the level
+ *  it is written at. */
+export type TNoteWriter = { readonly author: string; readonly step: string; readonly at: string; readonly accessLevel: AccessLevel };
 
 /** Returns a stable reading id per source, so reading the source again replaces the previous reading and doesn't add one per run. */
 export function readingIdFor(sourceLabel: string, sourceId: string): string {
@@ -147,6 +148,8 @@ function fieldOfTerm(type: TLinkedType, persistedAs: string, term: string): stri
  * A Reading records what it read (`prov:used`), the step that read it and every statement it made, and each anchor it wrote
  * links it through `prov:wasGeneratedBy`. Reading a rewritten text then undoes the previous reading and leaves statements
  * asserted by hand unchanged. The Reading, each anchor and each declared record state `at` (an ISO time) as their `generatedAtTime`.
+ * The Reading is held at private, the one level its type declares, each anchor at the text's level, and an edge a link writes from a
+ * record states the level the store holds the record at.
  */
 export async function readTypedLinks(
 	store: TReadingStore,
@@ -175,16 +178,18 @@ export async function readTypedLinks(
 	if (declared.length === 0 && facts.length === 0) return undefined;
 	const stated: TStatedRecord[] = [];
 	const reading = { label: READING_LABEL, id: readingId };
-	// The text's level is read once, where the reading writes a record at a level of its own.
-	let textLevel: AccessLevel | undefined;
-	const levelFor = async (persistedAs: string): Promise<AccessLevel> => {
-		if (textLevel === undefined) {
-			const text = await recordOf(store, source.label, source.id, AccessQuery.all);
-			if (text === undefined) throw new Error(`the text ${curieOf(source)} isn't a record the store holds, so its reading doesn't state a level for what it writes`);
-			textLevel = statedLevel(text[LinkRelations.ACCESS_LEVEL.rel]);
-		}
-		return levelWithin(textLevel, linkedType(vocab, persistedAs).levels);
+	// The level of each record the reading reads or writes, by its typed CURIE, which a write of an edge from it passes back.
+	const levels = new Map<string, AccessLevel>();
+	const heldLevel = async (name: TRecordName): Promise<AccessLevel> => {
+		const known = levels.get(curieOf(name));
+		if (known !== undefined) return known;
+		const held = await recordOf(store, name.label, name.id, AccessQuery.all);
+		if (held === undefined) throw new Error(`${curieOf(name)} isn't a record the store holds, so a reading doesn't write an edge from it`);
+		const level = statedLevel(held[LinkRelations.ACCESS_LEVEL.rel]);
+		levels.set(curieOf(name), level);
+		return level;
 	};
+	const levelFor = async (persistedAs: string): Promise<AccessLevel> => levelWithin(await heldLevel(source), linkedType(vocab, persistedAs).levels);
 	for (const record of declared) {
 		const type = linkedType(vocab, record.persistedAs);
 		const field = (term: string) => fieldOfTerm(type, record.persistedAs, term);
@@ -203,6 +208,7 @@ export async function readTypedLinks(
 			[LinkRelations.ACCESS_LEVEL.rel]: await levelFor(record.persistedAs),
 			[LinkRelations.WAS_GENERATED_BY.rel]: referenceTo(READING_LABEL, readingId),
 		});
+		levels.set(curieOf({ label: record.persistedAs, id: record.id }), await levelFor(record.persistedAs));
 		stated.push({ kind: "individual", label: record.persistedAs, id: record.id });
 		if (record.partOf !== undefined)
 			stated.push({ kind: "edge", s: record.id, sLabel: record.persistedAs, rel: field(DECLARED_ROW_TERMS.partOf), o: record.partOf.id, oLabel: record.partOf.persistedAs });
@@ -220,6 +226,7 @@ export async function readTypedLinks(
 	};
 	const anchored = async (base: { label: string; id: string }, part: TPart, linkText?: string): Promise<{ label: string; id: string }> => {
 		const { specificResourceId } = await anchorPart(store, anchorSourceOf(base, await bodiesOf(base), part), part, at, {
+			accessLevel: await heldLevel(source),
 			...(linkText ? { label: linkText } : {}),
 			generatedBy: reading,
 		});
@@ -241,19 +248,21 @@ export async function readTypedLinks(
 					`typed link "${fact.linkText ?? fact.rel}" names a part of ${named.label} "${named.id}", which isn't a record that exists, so the part isn't anchored in its text. Write that record first`,
 				);
 			await store.merge({ "@type": named.label, "@id": named.id, [LinkRelations.ACCESS_LEVEL.rel]: await levelFor(named.label) });
+			levels.set(curieOf(named), await levelFor(named.label));
 			stated.push({ kind: "reference", ...named });
 		}
 		// Only a typed link anchors its passage. An untyped link derives only the record-level edge, and its passage stays
 		// in the link, so plain cross-references don't add anchor records.
 		const target = fact.typed && fact.target.anchor ? await anchored(named, fact.target.anchor, fact.linkText) : named;
 		const subject = fact.subject === undefined ? source : { label: fact.subject.persistedAs, id: fact.subject.id };
-		await store.merge({ "@type": subject.label, "@id": subject.id, [fact.rel]: referenceTo(target.label, target.id) });
+		await store.merge({ "@type": subject.label, "@id": subject.id, [LinkRelations.ACCESS_LEVEL.rel]: await heldLevel(subject), [fact.rel]: referenceTo(target.label, target.id) });
 		stated.push({ kind: "edge", s: subject.id, sLabel: subject.label, rel: fact.rel, o: target.id, oLabel: target.label });
 	}
 	// The reading records its statements and the text it read once it has made them.
 	await store.create({
 		"@type": READING_LABEL,
 		id: readingId,
+		[LinkRelations.ACCESS_LEVEL.rel]: Access.private,
 		[LinkRelations.GENERATED_AT_TIME.rel]: at,
 		...(provenance?.seqPath ? { seqPath: provenance.seqPath } : {}),
 		stated: stated.map((record) => JSON.stringify(record)),
@@ -261,6 +270,12 @@ export async function readTypedLinks(
 	});
 	return { readingId, statements: stated.filter((d) => d.kind === "edge").length };
 }
+
+/** The records that conform to `feature` (a `conformsTo` edge reaches it), each as its type and id. */
+const conformingTo = async (store: Pick<TDiscourseStore, "query">, feature: TRecordName): Promise<TIndividualAddress[]> =>
+	(await store.query({ predicate: LinkRelations.CONFORMS_TO.rel, object: feature.id }))
+		.filter(({ objectType }) => objectType === feature.label)
+		.map(({ namedGraph, subject }) => ({ persistedAs: namedGraph, id: subject }));
 
 /** Reads a feature's prose line as a text at `at` (an ISO time): its links become facts about the prose step, whose record `step`
  *  names. A prerequisite or a conformance the line states is stated again of `feature`, the record of the feature's waypoints, and of
@@ -281,12 +296,6 @@ export async function readProseLinks(
 	await readTypedLinks(store, vocab, source, prose, at, { seqPath: step, statements: { declared, facts: [...facts, ...featureScopeFacts(facts, holders)] } });
 }
 
-/** The records that conform to `feature` (a `conformsTo` edge reaches it), each as its type and id. */
-const conformingTo = async (store: Pick<TDiscourseStore, "query">, feature: TRecordName): Promise<TIndividualAddress[]> =>
-	(await store.query({ predicate: LinkRelations.CONFORMS_TO.rel, object: feature.id }))
-		.filter(({ objectType }) => objectType === feature.label)
-		.map(({ namedGraph, subject }) => ({ persistedAs: namedGraph, id: subject }));
-
 /** Creates a Note individual that owns its markdown body as a Body, with the period it describes and the edges `stated` adds,
  *  and returns its id. `step` is the record name of the step that writes it, which with its author and its text is the Note's
  *  key, and `at` (an ISO time) is the Note's `generatedAtTime`. The `note` and `annotate` acts both call it. `name` titles the node by the truncated note text and not by its id. The
@@ -302,6 +311,7 @@ export async function createNote(
 	const noteId = await store.create({
 		"@type": NOTE_LABEL,
 		author: written.author,
+		[LinkRelations.ACCESS_LEVEL.rel]: written.accessLevel,
 		[LinkRelations.GENERATED_AT_TIME.rel]: written.at,
 		[LinkRelations.WAS_GENERATED_BY.rel]: referenceTo(SEQ_PATH_LABEL, written.step),
 		body: text,
@@ -347,19 +357,19 @@ async function anchorPassages(
 	a: TAnnotatedPassage,
 	links: readonly TQuoteAnchor[],
 	at: string,
-	label?: string,
+	stated: { accessLevel: AccessLevel; label?: string },
 ): Promise<{ specificResourceId: string; linkedSpecificResourceIds: string[] }> {
 	// A part's own fields, without the annotation's, are what its anchor's selector states.
 	const part = { exact: a.exact, ...(a.prefix === undefined ? {} : { prefix: a.prefix }), ...(a.suffix === undefined ? {} : { suffix: a.suffix }) };
 	const bodies = await quotedBodiesOf(store, a);
 	const [source, ...linked] = [part, ...links].map((quoted) => anchorSourceOf(a, bodies, quoted, a.quoted));
 	if (source === undefined) throw new Error(`the annotation of ${a.label} "${a.id}" doesn't state the passage it anchors`);
-	const { specificResourceId } = await anchorPart(store, source, part, at, label === undefined ? undefined : { label });
+	const { specificResourceId } = await anchorPart(store, source, part, at, stated);
 	const linkedSpecificResourceIds: string[] = [];
 	for (const [index, link] of links.entries()) {
 		const linkSource = linked[index];
 		if (linkSource === undefined) throw new Error(`the annotation of ${a.label} "${a.id}" doesn't read the Body of its link ${index}`);
-		linkedSpecificResourceIds.push((await anchorPart(store, linkSource, link, at)).specificResourceId);
+		linkedSpecificResourceIds.push((await anchorPart(store, linkSource, link, at, { accessLevel: stated.accessLevel })).specificResourceId);
 	}
 	return { specificResourceId, linkedSpecificResourceIds };
 }
@@ -378,14 +388,18 @@ export async function writeAnnotation(
 	// holds the time the record was written. The two are different facts.
 	// The anchored passage is titled by the note's text, by the same rule that titles a Note. Every view then shows
 	// the anchor as the note's statement and not as the bare quote.
-	const { specificResourceId, linkedSpecificResourceIds } = await anchorPassages(store, a, a.links === undefined ? [] : a.links, written.at, textName(a.text));
+	// A reply posted in an audience is held at the level of the record it replies to, so it reaches that audience's readers alone. Its
+	// anchors are held at the note's level.
+	const posted = a.audience === undefined ? undefined : await audienceOfAnnotated(store, a.label, a.id, a.audience);
+	const accessLevel = posted === undefined ? written.accessLevel : posted.level;
+	const { specificResourceId, linkedSpecificResourceIds } = await anchorPassages(store, a, a.links === undefined ? [] : a.links, written.at, {
+		accessLevel,
+		label: textName(a.text),
+	});
 	const reference = (id: string) => referenceTo(SPECIFIC_RESOURCE_LABEL, id);
 	const links = linkedSpecificResourceIds.length === 0 ? {} : { [LinkRelations.LINKS_TO.rel]: linkedSpecificResourceIds.map(reference) };
-	const posted = a.audience === undefined ? undefined : await audienceOfAnnotated(store, a.label, a.id, a.audience);
 	const edges = { [LinkRelations.TARGET.rel]: reference(specificResourceId), ...links, ...(posted === undefined ? {} : posted.edge) };
-	// A reply posted in an audience is held at the level of the record it replies to, so it reaches that audience's readers alone.
-	const write = () => createNote(store, vocab, written, a.text, { start: a.at, end: a.until, edges });
-	const noteId = await (posted === undefined ? write() : runWritingAt(posted.level, write));
+	const noteId = await createNote(store, vocab, { ...written, accessLevel }, a.text, { start: a.at, end: a.until, edges });
 	await assertNoteGrounded(store, noteId);
 	return { noteId, specificResourceId, ...(linkedSpecificResourceIds.length > 0 ? { linkedSpecificResourceIds } : {}) };
 }
@@ -397,16 +411,14 @@ export async function writeTagging(store: TReadingStore, a: TAnnotatedPassage & 
 	const record = await recordOf(store, a.label, a.id, AccessQuery.all);
 	if (record === undefined) throw new Error(`the tag of a passage of ${a.label} "${a.id}" names a record the store doesn't hold. Write the record first`);
 	const level = statedLevel(record[LinkRelations.ACCESS_LEVEL.rel]);
-	return runWritingAt(level, async () => {
-		const { specificResourceId } = await anchorPassages(store, a, [], at);
-		const taggingId = await store.merge({
-			"@type": TAGGING_LABEL,
-			[LinkRelations.GENERATED_AT_TIME.rel]: at,
-			motivatedBy: OA_TAGGING,
-			[LinkRelations.ACCESS_LEVEL.rel]: level,
-			[LinkRelations.TARGET.rel]: referenceTo(SPECIFIC_RESOURCE_LABEL, specificResourceId),
-			[LinkRelations.HAS_BODY.rel]: referenceTo(CONCEPT_LABEL, a.concept),
-		});
-		return { taggingId, specificResourceId };
+	const { specificResourceId } = await anchorPassages(store, a, [], at, { accessLevel: level });
+	const taggingId = await store.merge({
+		"@type": TAGGING_LABEL,
+		[LinkRelations.GENERATED_AT_TIME.rel]: at,
+		motivatedBy: OA_TAGGING,
+		[LinkRelations.ACCESS_LEVEL.rel]: level,
+		[LinkRelations.TARGET.rel]: referenceTo(SPECIFIC_RESOURCE_LABEL, specificResourceId),
+		[LinkRelations.HAS_BODY.rel]: referenceTo(CONCEPT_LABEL, a.concept),
 	});
+	return { taggingId, specificResourceId };
 }

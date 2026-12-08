@@ -15,11 +15,15 @@ import type { TRemedy } from "../../transport/domains/rpc-wire.js";
 /** The JSON-LD keywords a node states: the type of its record, and the id of a record a reference names. */
 export const NODE_KEY = { type: "@type", id: "@id" } as const;
 
-/** A record as a caller states it: one JSON-LD node. A field holds its value, and a null removes the field; a field that holds the
- *  id of a record an edge field of the type's schema reaches is written as that edge as well. An edge holds a reference to each
- *  record it reaches, whose `@id` is the record's typed CURIE (`referenceTo`), and an edge the type declares `owns` holds the node
- *  of each record it owns. */
-export type TNode = { readonly [NODE_KEY.type]: string; readonly [key: string]: unknown };
+/** The fields of a record as a write states them: its fields, a null removing a field, and the level its record is written at. */
+export type TLeveledFields = Readonly<Record<string, unknown>> & { readonly accessLevel: AccessLevel };
+
+/** A record as a caller states it: one JSON-LD node, which states the level its record is written at. A field holds its value, and a
+ *  null removes the field; a field that holds the id of a record an edge field of the type's schema reaches is written as that edge as
+ *  well. An edge holds a reference to each record it reaches, whose `@id` is the record's typed CURIE (`referenceTo`), and an edge the
+ *  type declares `owns` holds the node of each record it owns, which states its own level. A caller that read a record states the
+ *  level it read, and a level that differs from the held one changes the record's level. */
+export type TNode = TLeveledFields & { readonly [NODE_KEY.type]: string };
 
 /** The verbs that write a node to a store. */
 export const WRITE_VERB = { create: "create", update: "update", merge: "merge" } as const;

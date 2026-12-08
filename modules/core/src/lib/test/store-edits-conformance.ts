@@ -58,8 +58,14 @@ export const EDITS_DOMAINS: Record<string, TRegisteredDomain> = mapDefinitionsTo
 );
 
 const DRAFT_TYPE = { label: DRAFT, schema: DraftSchema };
-/** The author of a Note the suite writes, the step that writes it, which its key reads, and the time it is written at. */
-export const WRITER = { author: "did:example:a", generatedAtTime: WRITTEN, [LinkRelations.WAS_GENERATED_BY.rel]: referenceTo(SEQ_PATH_LABEL, "actuality-1:0.1") };
+/** The author of a Note the suite writes, the step that writes it, which its key reads, the time it is written at, and its level: public,
+ *  which a Note declares and each store under the suite declares for every type. An edit of the Note states the level the suite wrote it at. */
+export const WRITER = {
+	author: "did:example:a",
+	generatedAtTime: WRITTEN,
+	accessLevel: Access.public,
+	[LinkRelations.WAS_GENERATED_BY.rel]: referenceTo(SEQ_PATH_LABEL, "actuality-1:0.1"),
+};
 
 /** The clock of a store under the suite, whose time a case sets. */
 export type TEditClock = { now: string };
@@ -85,7 +91,7 @@ export function describeStoreEdits(
 			expect([written?.name, written?.updated], "a written Note is named from its text, and isn't stamped").toEqual(["The first text", undefined]);
 			clock.now = EDITED;
 			const { version } = await readVersioned(store, NoteRecord, id);
-			await store.update({ "@type": NOTE_LABEL, "@id": id, body: "The edited text" }, version);
+			await store.update({ "@type": NOTE_LABEL, "@id": id, accessLevel: WRITER.accessLevel, body: "The edited text" }, version);
 			const edited = await store.readRecord(NoteRecord, id, AccessQuery.all);
 			expect([edited?.name, edited?.updated, edited?.generatedAtTime]).toEqual(["The edited text", EDITED, WRITTEN]);
 			expect(await revisionsIn(store), "a Note's edit replaces its text").toEqual([]);
@@ -94,8 +100,8 @@ export function describeStoreEdits(
 
 		it("doesn't stamp a write that restates what the store holds, or changes the record's level alone", async () => {
 			const { store } = await opened();
-			await store.create({ "@type": DRAFT, id: "d1", title: "Held", generatedAtTime: WRITTEN });
-			await store.merge({ "@type": DRAFT, id: "d1", title: "Held" });
+			await store.create({ "@type": DRAFT, id: "d1", title: "Held", generatedAtTime: WRITTEN, accessLevel: Access.public });
+			await store.merge({ "@type": DRAFT, id: "d1", title: "Held", accessLevel: Access.public });
 			await store.merge({ "@type": DRAFT, id: "d1", accessLevel: Access.public });
 			expect((await store.readRecord(DRAFT_TYPE, "d1", AccessQuery.all))?.updated).toBeUndefined();
 			expect(await revisionsIn(store)).toEqual([]);
@@ -104,9 +110,9 @@ export function describeStoreEdits(
 
 		it("keeps each earlier state of a type that keeps its revisions, at the record's level, naming the record", async () => {
 			const { clock, store } = await opened();
-			await store.create({ "@type": DRAFT, id: "d1", title: "First", generatedAtTime: WRITTEN });
+			await store.create({ "@type": DRAFT, id: "d1", title: "First", generatedAtTime: WRITTEN, accessLevel: Access.public });
 			clock.now = EDITED;
-			await store.merge({ "@type": DRAFT, id: "d1", title: "Second" });
+			await store.merge({ "@type": DRAFT, id: "d1", title: "Second", accessLevel: Access.public });
 			const revisions = await revisionsIn(store);
 			expect(revisions.map(({ accessLevel, generatedAtTime }) => [accessLevel, generatedAtTime])).toEqual([[Access.public, EDITED]]);
 			expect(JSON.parse(revisions[0]?.fields ?? "{}")).toMatchObject({ title: "First" });
@@ -120,8 +126,8 @@ export function describeStoreEdits(
 			const { store } = await opened();
 			const id = await store.create({ "@type": NOTE_LABEL, ...WRITER, body: "The first text" });
 			const { version } = await readVersioned(store, NoteRecord, id);
-			await store.update({ "@type": NOTE_LABEL, "@id": id, body: "One edit" }, version);
-			await expect(store.update({ "@type": NOTE_LABEL, "@id": id, body: "Another edit" }, version)).rejects.toThrow(ChangedSinceRead);
+			await store.update({ "@type": NOTE_LABEL, "@id": id, accessLevel: WRITER.accessLevel, body: "One edit" }, version);
+			await expect(store.update({ "@type": NOTE_LABEL, "@id": id, accessLevel: WRITER.accessLevel, body: "Another edit" }, version)).rejects.toThrow(ChangedSinceRead);
 			await done?.();
 		});
 

@@ -13,14 +13,14 @@ const IDENTITY_REFUSED = /is identified by its "(id|path)" field or its "@id", a
 describe("the identity of a written record", () => {
 	it('refuses a record without a value in its identity field, rather than writing it under "undefined"', async () => {
 		const store = new QuadStore(newStoreChain());
-		await expect(store.merge({ "@type": "Thing", path: "src/a.ts", name: "a" })).rejects.toThrow(IDENTITY_REFUSED);
+		await expect(store.merge({ accessLevel: Access.private, "@type": "Thing", path: "src/a.ts", name: "a" })).rejects.toThrow(IDENTITY_REFUSED);
 		expect(await store.query({ namedGraph: "Thing" })).toHaveLength(0);
 	});
 
 	it("refuses an empty or whitespace identity, which doesn't address a record either", async () => {
 		const store = new QuadStore(newStoreChain());
-		await expect(store.merge({ "@type": "Thing", id: "" })).rejects.toThrow(IDENTITY_REFUSED);
-		await expect(store.merge({ "@type": "Thing", id: "   " })).rejects.toThrow(IDENTITY_REFUSED);
+		await expect(store.merge({ accessLevel: Access.private, "@type": "Thing", id: "" })).rejects.toThrow(IDENTITY_REFUSED);
+		await expect(store.merge({ accessLevel: Access.private, "@type": "Thing", id: "   " })).rejects.toThrow(IDENTITY_REFUSED);
 	});
 
 	it("writes each record of a type it doesn't declare under its id", async () => {

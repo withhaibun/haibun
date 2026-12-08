@@ -105,8 +105,9 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 			await store.merge({ "@type": LEDGER, id: SECRET, name: "Secret", generatedAtTime: WRITTEN, accessLevel: Access.private });
 			return { store, ids };
 		}
-		/** Writes `body` into the Note `id`, from the version a read without an audience returns, as the caller in progress. */
-		const edit = async (store: IQuadStore, id: string, body: string) => store.update({ "@type": NOTE_LABEL, "@id": id, body }, await store.versionOf({ label: NOTE_LABEL, id }));
+		/** Writes `body` into the Note `id` held at `accessLevel`, from the version a read without an audience returns, as the caller in progress. */
+		const edit = async (store: IQuadStore, id: string, accessLevel: AccessLevel, body: string) =>
+			store.update({ "@type": NOTE_LABEL, "@id": id, accessLevel, body }, await store.versionOf({ label: NOTE_LABEL, id }));
 		/** The ids of the records of `label` a read as `audience` returns. */
 		const idsOf = async (store: IQuadStore, label: string, audience: string | undefined): Promise<string[]> =>
 			(await callingAs(audience, () => readUpTo(store, { accessLevel: AccessQuery.all, label }, MAX_PAGE_ROWS))).map((record) => String(record.id)).sort();
@@ -130,8 +131,8 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 		it("writes into the records of its audience and public records, creates records, and removes a Note with the Body it owns", async () => {
 			const { store, ids } = await held();
 			await callingAs(CIRCLE, async () => {
-				await edit(store, ids.inCircle, "edited in the circle");
-				await edit(store, ids.public, "edited for everyone");
+				await edit(store, ids.inCircle, Access.private, "edited in the circle");
+				await edit(store, ids.public, Access.public, "edited for everyone");
 				await store.merge({ "@type": LEDGER, id: "new", name: "New", generatedAtTime: WRITTEN, accessLevel: Access.private });
 			});
 			expect(await idsOf(store, LEDGER, undefined), "the new record").toEqual(["new", SECRET]);
@@ -151,7 +152,9 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 			).rejects.toThrow(refused(LEDGER, SECRET));
 			const version = await store.versionOf({ label: NOTE_LABEL, id: ids.inOther });
 			// An edit writes the Note and the Body it owns, and the refusal names the first of them that the audience doesn't hold.
-			await expect(callingAs(CIRCLE, () => store.update({ "@type": NOTE_LABEL, "@id": ids.inOther, body: "overwritten" }, version))).rejects.toThrow(`isn't a record of ${CIRCLE}`);
+			await expect(callingAs(CIRCLE, () => store.update({ "@type": NOTE_LABEL, "@id": ids.inOther, accessLevel: Access.private, body: "overwritten" }, version))).rejects.toThrow(
+				`isn't a record of ${CIRCLE}`,
+			);
 			await expect(callingAs(CIRCLE, () => store.remove({ label: LEDGER, id: SECRET }))).rejects.toThrow(refused(LEDGER, SECRET));
 			const absentVersion = await store.versionOf({ label: LEDGER, id: "absent" });
 			await expect(
@@ -159,7 +162,7 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 				"a removal of a record the store doesn't hold",
 			).rejects.toThrow(refused(LEDGER, "absent"));
 			await expect(
-				callingAs(CIRCLE, () => store.update({ "@type": LEDGER, "@id": "absent", name: "Absent" }, absentVersion)),
+				callingAs(CIRCLE, () => store.update({ "@type": LEDGER, "@id": "absent", accessLevel: Access.private, name: "Absent" }, absentVersion)),
 				"an update of one",
 			).rejects.toThrow(refused(LEDGER, "absent"));
 			expect(await idsOf(store, LEDGER, undefined), "the records after the refusals").toEqual([SECRET]);
@@ -182,14 +185,13 @@ export function describeAudience(name: string, make: (domains: Record<string, TR
 
 		it("refuses a write into, and a removal of, a public or an opened Note of another audience", async () => {
 			const { store } = await held();
-			const notes = [
-				await store.merge(noteOf("public in another group", Access.public, OTHER, {})),
-				await store.merge(noteOf("opened in another group", Access.opened, OTHER, {})),
-			];
-			for (const id of notes) {
+			const notes: string[] = [];
+			for (const accessLevel of [Access.public, Access.opened]) {
+				const id = await store.merge(noteOf(`${accessLevel} in another group`, accessLevel, OTHER, {}));
+				notes.push(id);
 				const version = await store.versionOf({ label: NOTE_LABEL, id });
 				await expect(
-					callingAs(CIRCLE, () => store.update({ "@type": NOTE_LABEL, "@id": id, body: "overwritten" }, version)),
+					callingAs(CIRCLE, () => store.update({ "@type": NOTE_LABEL, "@id": id, accessLevel, body: "overwritten" }, version)),
 					id,
 				).rejects.toThrow(`isn't a record of ${CIRCLE}`);
 				// A store refuses the Note or the Body it owns, as the store removes them.

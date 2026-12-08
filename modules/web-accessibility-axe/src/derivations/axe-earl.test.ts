@@ -3,6 +3,7 @@ import { EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
 import { axeAssertions } from "./axe-earl.js";
 import { axeResults, axeRule } from "./axe-results.test-fake.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 const STEP = "1791034142780-1.0.1.2";
 const SUMMARY = "Fix any of the following:\n  Element does not have an alt attribute";
@@ -17,7 +18,7 @@ const results = axeResults("https://example.com/page", {
 });
 
 describe("axeAssertions", () => {
-	const earl = axeAssertions(results, STEP);
+	const earl = axeAssertions(results, STEP, Access.private);
 	it("states the assertor at its version, the page as the subject, and the step that made them", () => {
 		expect(earl.assertor).toEqual({ id: "https://github.com/dequelabs/axe-core/releases/tag/v4.13.0", name: "axe-core 4.13.0" });
 		expect(earl.subject).toEqual({ id: results.url, url: results.url });
@@ -39,6 +40,7 @@ describe("axeAssertions", () => {
 		const scripted = axeAssertions(
 			axeResults(SCRIPT, { violations: [{ ...axeRule("image-alt", "serious", WCAG, [at("#hero")]), helpUrl: SCRIPT }], incomplete: [], passes: [], inapplicable: [] }),
 			STEP,
+			Access.private,
 		);
 		expect(scripted.subject).toEqual({ id: SCRIPT });
 		expect(itemAt(scripted.results, 0).test.url).toBeUndefined();

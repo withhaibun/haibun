@@ -10,6 +10,7 @@ import type { TWorld } from "@haibun/core/lib/world.js";
 import { HttpTraceArtifact } from "@haibun/core/lib/domains/protocol.js";
 import { WEBSERVER } from "@haibun/web-server-hono/domains/web-server.js";
 import { VISITED_PAGE_LABEL } from "../domains/web-playwright.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 import { asksToRead, isHttpExchange, isRecorded } from "../derivations/http-exchange.js";
 import type { TPageObserver, TPageRequest } from "../ports.js";
 
@@ -56,11 +57,11 @@ export function pageObserver(world: TWorld, pageKey: string): TPageObserver {
 			// A page event's listener doesn't wait, so each record is written in the background.
 			// One VisitedPage per navigation, identified by its page, its ordinal and its time rather than its address, so the record
 			// never shares an id with shu's address-keyed columns; its name is the address without the view's hash, which names the
-			// page itself.
+			// page itself. It is written at private, the one level its type declares.
 			const [name] = url.split("#");
 			void world.shared
 				.getStore()
-				.create({ "@type": VISITED_PAGE_LABEL, page: pageKey, navigation: navigateCount, name, generatedAtTime: recordTime(world) })
+				.create({ "@type": VISITED_PAGE_LABEL, accessLevel: Access.private, page: pageKey, navigation: navigateCount, name, generatedAtTime: recordTime(world) })
 				.catch(failed(`the visit to ${url}`));
 			navigateCount++;
 		},

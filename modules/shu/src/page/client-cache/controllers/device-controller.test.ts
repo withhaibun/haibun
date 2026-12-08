@@ -21,6 +21,7 @@ import {
 } from "./device-controller.js";
 import { actualitiesHeld, deleteActuality, holdOnDevice, type THeldActuality } from "./held-actualities-controller.js";
 import { actualityStore } from "../actuality-store.test-fake.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 const OLDER_ACTUALITY = "1700000000000";
 const NEWER_ACTUALITY = "1700000009000";
@@ -31,10 +32,11 @@ const iso = (n: number): string => new Date(n).toISOString();
 
 /** Writes an actuality feature: its record, a step, and what that step logged. */
 const aFeature = async (store: QuadStore, actualityFeature: string, feature: string, at: number): Promise<void> => {
-	const record = { actionStatus: "passed", accessLevel: "private", level: "info", [ACTUALITY_FIELD]: actualityFeature };
+	const record = { actionStatus: "passed", accessLevel: Access.private, level: "info", [ACTUALITY_FIELD]: actualityFeature };
 	await store.merge({ "@type": SEQ_PATH_LABEL, ...record, id: `${actualityFeature}.0`, stepText: feature, actualityLevel: EVENT_TYPE.feature, generatedAtTime: iso(at) });
 	await store.merge({ "@type": SEQ_PATH_LABEL, ...record, id: `${actualityFeature}.0.1`, stepText: "a step", called: "Stepper.act", generatedAtTime: iso(at + 100) });
 	await store.merge({
+		accessLevel: Access.private,
 		"@type": LOG_MESSAGE_LABEL,
 		id: `${actualityFeature}.0.1@0`,
 		message: "it said this",
@@ -143,7 +145,7 @@ describe("what a device holds of the actualities it has read", () => {
 		const setMany = vi.spyOn(store, "setMany").mockRejectedValueOnce(new DOMException("the device is full", "QuotaExceededError"));
 		const [, quads] = individualAsQuads(
 			SEQ_PATH_LABEL,
-			{ [SEQ_PATH_FIELD.id]: `${NEWER}.0.2`, stepText: "a later step", actionStatus: "passed", accessLevel: "private", level: "info", generatedAtTime: iso(20000) },
+			{ [SEQ_PATH_FIELD.id]: `${NEWER}.0.2`, stepText: "a later step", actionStatus: "passed", accessLevel: Access.private, level: "info", generatedAtTime: iso(20000) },
 			20000,
 		);
 		await holdOnDevice(quads);
@@ -158,7 +160,14 @@ describe("what a device holds of the actualities it has read", () => {
 		readHeldGraph(actualityStore());
 		const [, quads] = individualAsQuads(
 			SEQ_PATH_LABEL,
-			{ [SEQ_PATH_FIELD.id]: `${OLDER}.0.2`, stepText: "a step of the held actuality", actionStatus: "passed", accessLevel: "private", level: "info", generatedAtTime: iso(2000) },
+			{
+				[SEQ_PATH_FIELD.id]: `${OLDER}.0.2`,
+				stepText: "a step of the held actuality",
+				actionStatus: "passed",
+				accessLevel: Access.private,
+				level: "info",
+				generatedAtTime: iso(2000),
+			},
 			20000,
 		);
 		await holdOnDevice(quads);
@@ -175,7 +184,14 @@ describe("what a device holds of the actualities it has read", () => {
 		vi.spyOn(store, "setMany").mockRejectedValue(new DOMException("the device is full", "QuotaExceededError"));
 		const [, quads] = individualAsQuads(
 			SEQ_PATH_LABEL,
-			{ [SEQ_PATH_FIELD.id]: `${NEWER}.0.3`, stepText: "a step nothing could hold", actionStatus: "passed", accessLevel: "private", level: "info", generatedAtTime: iso(30000) },
+			{
+				[SEQ_PATH_FIELD.id]: `${NEWER}.0.3`,
+				stepText: "a step nothing could hold",
+				actionStatus: "passed",
+				accessLevel: Access.private,
+				level: "info",
+				generatedAtTime: iso(30000),
+			},
 			20000,
 		);
 		// The failure is reported rather than discarded: a development build throws it, a built page logs it and goes on reading.

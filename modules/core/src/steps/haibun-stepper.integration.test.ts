@@ -522,7 +522,7 @@ describe("assuming", () => {
 				action: async ({ maker, mode }) => {
 					const store = this.getWorld().shared.getStore();
 					const results = [{ test: { id: CRITERION, name: CRITERION, accessLevel: Access.public }, result: { outcome: EARL_OUTCOME.passed } }];
-					await writeEarlAssertions(store, { assertor: ASSERTOR, subject: { id: PAGE, accessLevel: Access.public }, step: "0.1", results }, AT);
+					await writeEarlAssertions(store, { accessLevel: Access.public, assertor: ASSERTOR, subject: { id: PAGE, accessLevel: Access.public }, step: "0.1", results }, AT);
 					const members = [{ subject: PAGE, test: CRITERION, outcome: EARL_OUTCOME.failed, info: "assumed" }];
 					const set = { "@type": EARL_LABEL.assertionSet, name: "fails", mode, members, generatedAtTime: AT, accessLevel: Access.public };
 					const id =

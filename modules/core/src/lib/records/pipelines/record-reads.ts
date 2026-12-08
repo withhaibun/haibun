@@ -31,9 +31,10 @@ import {
 	type TReachingWindow,
 } from "../../steps/domains/quad-types.js";
 import { type IQuadStore } from "../../steps/ports.js";
-import { isPersisted, type AccessQueryLevel, type TDomainDefinition, type TDomainMembers, AccessQuery } from "../../domains/resources.js";
+import { isPersisted, type AccessLevel, type AccessQueryLevel, type TDomainDefinition, type TDomainMembers, AccessQuery, LinkRelations } from "../../domains/resources.js";
+import { statedLevel } from "../../domains/access-levels.js";
 import { keysetRefusal, ownedEdges, readFromRecords, recordKeyOf, recordsOfQuads, type TReadDeclarations } from "../derivations/read-records.js";
-import type { TRecordName } from "../domains/unit.js";
+import { curieOf, type TRecordName } from "../domains/unit.js";
 import { readIdOf } from "../derivations/record-iri.js";
 
 /** The store port's read function. */
@@ -139,6 +140,20 @@ export async function outgoingEdgesOf(
 /** Returns the read of one record by its type and id, with the records it owns embedded where `owned` holds. */
 const namedRead = (label: string, id: string, accessLevel: AccessQueryLevel, owned: boolean): TGraphQuery =>
 	GraphQuerySchema.parse({ label, named: [id], bound: pageBound(1), skipCount: true, ...(owned ? { owned } : {}), accessLevel });
+
+/** Returns the level `store` holds the record `name` at, or undefined where it doesn't hold the record. */
+export async function heldLevelIn(store: Pick<IQuadStore, "get">, name: TRecordName): Promise<AccessLevel | undefined> {
+	const held = await store.get(name.id, LinkRelations.ACCESS_LEVEL.rel, name.label);
+	return held === undefined || held === null ? undefined : statedLevel(held);
+}
+
+/** Returns the level `store` holds the record `name` at, which a writer that changes the record and doesn't read it whole states as the
+ *  level it read. Throws where the store doesn't hold the record. */
+export async function heldLevelOf(store: Pick<IQuadStore, "get">, name: TRecordName): Promise<AccessLevel> {
+	const held = await heldLevelIn(store, name);
+	if (held === undefined) throw new Error(`the store doesn't hold ${curieOf(name)}, so a write of it doesn't read a level to state`);
+	return held;
+}
 
 /** Reads one record by its type and id. Returns undefined where the store doesn't hold the record at the level. */
 export async function recordOf(store: TRecordReader, label: string, id: string, accessLevel: AccessQueryLevel): Promise<Record<string, unknown> | undefined> {

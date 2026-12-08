@@ -18,7 +18,7 @@ import { NOTE_LABEL, SEQ_PATH_LABEL } from "../../domains/resources.js";
 import { NoteSchema } from "../../domains/note-domain.js";
 import { sharedTestCaseLevel, writeEarlAssertions } from "./earl-assertions.js";
 import { assertionsOfTests } from "./corrections.js";
-import { runAsInstance, runWritingAt, writeBound } from "../../domains/capability-context.js";
+import { runAsInstance, writeBound } from "../../domains/capability-context.js";
 import { writtenAt } from "../../domains/actions.js";
 import type { TStatedStatement } from "../../steps/domains/statement-value.js";
 import type { TRegisteredDomain } from "../../domains/domain-definition.js";
@@ -326,9 +326,17 @@ export async function attemptStandingQuery(ports: TStalenessPorts, query: TStand
 		const info = evaluation.verdict === VERDICT.proved ? query.statement.line : evaluation.cause;
 		const subject = { id: curieOf({ label: STANDING_QUERY_LABEL, id: query.id }) };
 		const testCaseLevel = await sharedTestCaseLevel(ports.store, { label: EARL_LABEL.testCase, id: waypointTestCase(query.name).id }, query.accessLevel);
-		const asserted = waypointAssertions(STANDING_QUERY_ASSERTOR, subject, { step, outcome: query.name, verdict, info, used: usedRecords(readKeys), testCaseLevel });
 		// The engine's assertion is the instance's own, made by its declared assertor, written at the query's level.
-		await runAsInstance(() => runWritingAt(query.accessLevel, () => writeEarlAssertions(ports.store, asserted, ports.now().toISOString())));
+		const asserted = waypointAssertions(STANDING_QUERY_ASSERTOR, subject, {
+			step,
+			outcome: query.name,
+			verdict,
+			info,
+			used: usedRecords(readKeys),
+			accessLevel: query.accessLevel,
+			testCaseLevel,
+		});
+		await runAsInstance(() => writeEarlAssertions(ports.store, asserted, ports.now().toISOString()));
 	}
 	return {
 		completed: true,

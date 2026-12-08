@@ -236,7 +236,7 @@ describe("a saved declaration after a restart", () => {
 					if (!(store instanceof QuadStore)) throw new Error("the world's store isn't a QuadStore, which routes a graph to a backing store");
 					const { domains } = this.getWorld();
 					await store.registerStore(new QuadStore(newStoreChain(), undefined, () => readDeclarationsOf(domains, HAIBUN_RECORD_NAMESPACE)), [SAVED_DECLARATION_LABEL]);
-					for (const record of held) await store.merge({ "@type": SAVED_DECLARATION_LABEL, ...record });
+					for (const record of held) await store.merge({ accessLevel: Access.private, "@type": SAVED_DECLARATION_LABEL, ...record });
 				},
 			};
 		}

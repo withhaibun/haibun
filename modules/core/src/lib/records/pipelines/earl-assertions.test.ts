@@ -65,6 +65,7 @@ const PAGE = "https://example.com/page";
 const IMAGE_ALT = { id: "https://example.com/rules/image-alt", name: "Images must have alternative text", tags: ["wcag2a", "wcag111"] };
 const TITLE = { id: "https://example.com/rules/document-title", name: "Documents must have a title" };
 const assertions = (step: string): TEarlAssertions => ({
+	accessLevel: Access.private,
 	assertor: { id: "https://example.com/checker/1.0", name: "checker 1.0" },
 	subject: { id: PAGE, url: PAGE },
 	step,
@@ -128,7 +129,7 @@ describe("writeEarlAssertions", () => {
 		const read = await store.versionOf(test);
 		await runAsInstance(() => writeEarlAssertions(store, assertions(`${STEP}.1`), "2026-12-01T00:00:00.000Z"));
 		expect(await store.versionOf(test)).toBe(read);
-		await store.update({ "@type": EARL_LABEL.testCase, "@id": IMAGE_ALT.id, name: "Images need alternative text" }, read);
+		await store.update({ accessLevel: Access.private, "@type": EARL_LABEL.testCase, "@id": IMAGE_ALT.id, name: "Images need alternative text" }, read);
 		expect(await recordOf(store, EARL_LABEL.testCase, IMAGE_ALT.id, AccessQuery.all)).toMatchObject({ name: "Images need alternative text", generatedAtTime: AT });
 	});
 
@@ -168,10 +169,11 @@ describe("writeEarlAssertions", () => {
 			writeEarlAssertions(
 				store,
 				{
+					accessLevel,
 					assertor: { id: "urn:test:inbox", name: "an inbox", accessLevel },
 					subject: { id: PAGE, url: PAGE, accessLevel },
 					step: STEP,
-					results: [{ test: { ...TITLE, accessLevel }, result: { outcome: EARL_OUTCOME.failed, accessLevel } }],
+					results: [{ test: { ...TITLE, accessLevel }, result: { outcome: EARL_OUTCOME.failed } }],
 				},
 				AT,
 			),
@@ -257,6 +259,7 @@ describe("an attestation", () => {
 		});
 		const asGrantor = asPrincipal(REQUESTER, () =>
 			store.create({
+				accessLevel: Access.private,
 				"@type": EARL_LABEL.assertion,
 				id: attestationId(SUBJECT, TEST, GRANTOR, EARL_MODE.manual),
 				generatedAtTime: AT,

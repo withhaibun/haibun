@@ -60,6 +60,7 @@ import { TEMPLATE_UNREAD } from "./pipelines/peer-spaces.js";
 import { INSTANCE_ORIGINS_ENV, INSTANCE_PORT_ENV } from "./domains/run.js";
 import { grantFlags, grantsOf } from "./domains/permission.js";
 import { causeInfo } from "@haibun/core/lib/records/derivations/suite-runs.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 /** The feature each group of these tests holds. */
 const FEATURE = "/features/a.feature";
@@ -69,7 +70,7 @@ const levelRecord = (actualityLevel: string, id: string, status: string, stated:
 	id,
 	stepText: "a run",
 	actionStatus: status,
-	accessLevel: "private",
+	accessLevel: Access.private,
 	level: "info",
 	actualityLevel,
 	generatedAtTime: new Date(0).toISOString(),

@@ -26,9 +26,11 @@ import {
 	narrowedAudience,
 	readAction,
 	readCeilingOf,
+	writtenAt,
 	type TAccessBound,
 	type TCalled,
 } from "./actions.js";
+import type { TTypeLevels } from "./domain-topology.js";
 import { RestsOnSchema, SignedRequestSchema, type TActingFor, type TRestsOn, type TSignedRequest } from "./authority-types.js";
 import { isRefusal } from "./util.js";
 import { VERDICT, type THaibunLogLevel } from "./protocol.js";
@@ -136,8 +138,12 @@ const ACTUALITY_CALL: TCallContext = { callerKind: CALLER_KIND.instance };
 const callInForce = (): TCallContext => inCall() ?? ACTUALITY_CALL;
 
 /** The level the call in progress writes its records at, where a combinator states it (`at {accessLevel}, {statement}`), or undefined
- *  where each record is written at the level its write or its type states. */
+ *  where it doesn't. */
 export const callWriteLevel = (): AccessLevel | undefined => inCall()?.writeLevel;
+
+/** Returns the level a writer states on a record of `declared`'s type where the writer's input doesn't state one: the level the call
+ *  writes at, where a combinator states it (`at access`), else the type's level within the writer's bound (`writtenAt`). */
+export const callLevelOf = (declared: TTypeLevels): AccessLevel => writtenAt(callWriteLevel(), declared, writeBound());
 
 /** The named store targeted by `at store {store}, {statement}`, or undefined when using the default store. */
 export const callStoreName = (): string | undefined => inCall()?.storeName;
@@ -150,8 +156,9 @@ export function runAtStore<T>(name: string | undefined, within: () => T): T {
 	return runInCall({ ...call, storeName: name }, within);
 }
 
-/** Runs `within` with each record it writes, that doesn't state its level and isn't held, written at `level`, where a combinator or a
- *  call's envelope states one; outside that, in the call in force. The type's levels and the caller's write bound still apply. */
+/** Runs `within` with `level` as the level its call writes at, where a combinator or a call's envelope states one; outside that, in the
+ *  call in force. A writer whose input doesn't state a record's level states this level (`callLevelOf`), within the type's levels and
+ *  the caller's write bound. */
 export function runWritingAt<T>(level: AccessLevel | undefined, within: () => T): T {
 	if (level === undefined) return within();
 	const call = inCall();

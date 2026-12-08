@@ -20,6 +20,7 @@ import { makeGraphActualitySource, type TGraphActualitySource } from "../pipelin
 import { ACTUALITY_WINDOW_SIZE } from "../derivations/actuality-rows.js";
 import { timeCursor } from "../../root.js";
 import { endPage } from "../../adapters/page-held.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 const iso = (n: number): string => new Date(n).toISOString();
 const RUN = "1700000000000-1";
@@ -66,6 +67,7 @@ describe("the actuality a view reads, over the records it wrote", () => {
 			recordedAtTime: iso(1300),
 		});
 		await store.merge({
+			accessLevel: Access.private,
 			"@type": LOG_MESSAGE_LABEL,
 			actuality: RUN,
 			id: `${RUN}.0.1@0`,
@@ -76,6 +78,7 @@ describe("the actuality a view reads, over the records it wrote", () => {
 			isPartOf: `${RUN}.0.1`,
 		});
 		await store.merge({
+			accessLevel: Access.private,
 			"@type": LOG_MESSAGE_LABEL,
 			actuality: RUN,
 			id: `${RUN}.0.1@1`,
@@ -192,6 +195,7 @@ describe("the actuality a view reads, over the records it wrote", () => {
 		const each = 1000;
 		for (let i = 0; i < PAST_THE_WINDOW; i++) {
 			await store.merge({
+				accessLevel: Access.private,
 				"@type": LOG_MESSAGE_LABEL,
 				actuality: RUN,
 				id: `${RUN}.1.${i}@0`,

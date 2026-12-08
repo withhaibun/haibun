@@ -55,7 +55,7 @@ import { testStepRecord, storeOfDomains, TEST_LEVELS } from "../test/declared-ty
 import { recordOf } from "../records/pipelines/record-reads.js";
 import { RelSchema, getJsonLdContext, buildConcernCatalog } from "./hypermedia.js";
 import { mapDefinitionsToDomains } from "./domains.js";
-import { writeAnnotation } from "../records/pipelines/discourse-writes.js";
+import { writeAnnotation, type TNoteWriter } from "../records/pipelines/discourse-writes.js";
 import { callerAt, runInCall } from "./capability-context.js";
 import { EVERY_ACTION } from "./actions.js";
 import {
@@ -784,14 +784,21 @@ describe("writeAnnotation, self-contained on a store of the discourse types", ()
 	const discourseStore = () =>
 		storeOfDomains([noteDomainDefinition, bodyDomainDefinition, specificResourceDomainDefinition, textQuoteSelectorDomainDefinition, readingDomainDefinition], TEST_LEVELS);
 	/** The Body the note annotates, and the store holding it. */
-	const DOC = { "@type": BODY_LABEL, id: "doc-1", content: "Here is a passage of the document.", mediaType: MEDIA_TYPE.plain, generatedAtTime: "2026-07-01T00:00:00.000Z" };
+	const DOC = {
+		"@type": BODY_LABEL,
+		id: "doc-1",
+		accessLevel: Access.private,
+		content: "Here is a passage of the document.",
+		mediaType: MEDIA_TYPE.plain,
+		generatedAtTime: "2026-07-01T00:00:00.000Z",
+	};
 	const holdingDoc = async () => {
 		const store = discourseStore();
 		await store.merge(DOC);
 		return store;
 	};
 	const note = { label: BODY_LABEL, id: DOC.id, exact: "a passage", suffix: " of the document", text: "A note." };
-	const written = { author: "did:site:0", step: testStepRecord("0.1"), at: DOC.generatedAtTime };
+	const written = { author: "did:site:0", step: testStepRecord("0.1"), at: DOC.generatedAtTime, accessLevel: Access.private };
 	const edgeOf = async (store: QuadStore, label: string, subject: string, predicate: string) => (await store.query({ subject, predicate, namedGraph: label })).at(0)?.object;
 
 	it("writes a grounded Note, hasTarget→ SpecificResource, hasSource→ the Body and hasSelector→ TextQuoteSelector without editing the Body", async () => {
@@ -826,18 +833,19 @@ describe("writeAnnotation, self-contained on a store of the discourse types", ()
 		expect(edited.specificResourceId, "an anchor into the edited text").not.toBe(first.specificResourceId);
 	});
 
-	it("writes a note and its anchor at the level its call states, and refuses a level broader than the quoted Body's", async () => {
+	it("writes a note and its anchor at the level its writer states, and refuses a level broader than the quoted Body's", async () => {
 		const leveled = storeOfDomains([noteDomainDefinition, bodyDomainDefinition, specificResourceDomainDefinition, textQuoteSelectorDomainDefinition, readingDomainDefinition], {
 			...TEST_LEVELS,
 			declared: (type) => ({ type, levels: ACCESS_BROADEST_FIRST }),
 		});
 		await leveled.merge({ ...DOC, accessLevel: Access.opened });
-		const atLevel = <T>(writeLevel: AccessLevel, write: () => Promise<T>) => runInCall({ ...callerAt({ held: [EVERY_ACTION], principal: undefined }), writeLevel }, write);
-		const { noteId, specificResourceId } = await atLevel(Access.opened, () => writeAnnotation(leveled, noLinkVocabulary, written, note));
+		const atLevel = <T>(accessLevel: AccessLevel, write: (at: TNoteWriter) => Promise<T>) =>
+			runInCall(callerAt({ held: [EVERY_ACTION], principal: undefined }), () => write({ ...written, accessLevel }));
+		const { noteId, specificResourceId } = await atLevel(Access.opened, (at) => writeAnnotation(leveled, noLinkVocabulary, at, note));
 		expect((await recordOf(leveled, NOTE_LABEL, noteId, AccessQuery.all))?.accessLevel).toBe(Access.opened);
 		expect((await recordOf(leveled, SPECIFIC_RESOURCE_LABEL, specificResourceId, AccessQuery.all))?.accessLevel).toBe(Access.opened);
 		await expect(
-			atLevel(Access.public, () => writeAnnotation(leveled, noLinkVocabulary, written, { ...note, text: "A public remark on the passage." })),
+			atLevel(Access.public, (at) => writeAnnotation(leveled, noLinkVocabulary, at, { ...note, text: "A public remark on the passage." })),
 			"a public note of an opened Body",
 		).rejects.toThrow("read more widely than");
 	});
@@ -846,7 +854,7 @@ describe("writeAnnotation, self-contained on a store of the discourse types", ()
 		const store = await holdingDoc();
 		const GROUP = "https://a.example/actors/circle";
 		const { noteId: posted } = await writeAnnotation(store, noLinkVocabulary, written, note);
-		await store.merge({ "@type": NOTE_LABEL, "@id": posted, [LinkRelations.AUDIENCE.rel]: referenceTo(NOTE_LABEL, GROUP) });
+		await store.merge({ accessLevel: Access.private, "@type": NOTE_LABEL, "@id": posted, [LinkRelations.AUDIENCE.rel]: referenceTo(NOTE_LABEL, GROUP) });
 		const reply = { label: NOTE_LABEL, id: posted, exact: "A note", text: "A reply in the group." };
 		const asCaller = <T>(write: () => Promise<T>) => runInCall(callerAt({ held: [EVERY_ACTION], principal: undefined }), write);
 		const { noteId } = await asCaller(() => writeAnnotation(store, noLinkVocabulary, { ...written, step: testStepRecord("0.2") }, { ...reply, audience: GROUP }));
@@ -872,9 +880,9 @@ describe("writeAnnotation, self-contained on a store of the discourse types", ()
 	it("is refused for a write of an anchor's digest without its source, so the digest it states is compared with the Body's", async () => {
 		const store = await holdingDoc();
 		const { specificResourceId } = await writeAnnotation(store, noLinkVocabulary, written, note);
-		await expect(store.merge({ "@type": SPECIFIC_RESOURCE_LABEL, "@id": specificResourceId, [SOURCE_DIGEST]: "a digest a caller chose" })).rejects.toThrow(
-			`the anchor "${specificResourceId}" is written with a digest and without its source`,
-		);
+		await expect(
+			store.merge({ accessLevel: Access.private, "@type": SPECIFIC_RESOURCE_LABEL, "@id": specificResourceId, [SOURCE_DIGEST]: "a digest a caller chose" }),
+		).rejects.toThrow(`the anchor "${specificResourceId}" is written with a digest and without its source`);
 	});
 
 	it("anchors at most eight passages of a value a text repeats, each apart from the one before", async () => {
@@ -882,7 +890,7 @@ describe("writeAnnotation, self-contained on a store of the discourse types", ()
 		const repeated = { ...DOC, id: "doc-repeated", content: "a ".repeat(20) };
 		await store.merge(repeated);
 		const digest = String((await recordOf(store, BODY_LABEL, repeated.id, AccessQuery.all))?.[BODY_DIGEST]);
-		const evidence = await quotedEvidence(store, { id: repeated.id, digest, forms: [repeated.content] }, ["a"], DOC.generatedAtTime);
+		const evidence = await quotedEvidence(store, { id: repeated.id, digest, forms: [repeated.content] }, ["a"], DOC.generatedAtTime, Access.private);
 		expect(evidence[EVIDENCE_EDGE.rel], "a passage for each of the first eight occurrences").toHaveLength(8);
 	});
 
@@ -891,7 +899,7 @@ describe("writeAnnotation, self-contained on a store of the discourse types", ()
 		const part = { exact: "a passage" };
 		// The refusal names the anchor and the Body, which differ between the two writes, so each name is read as a placeholder.
 		const refusalOf = (source: TAnchorSource) =>
-			anchorPart(store, source, part, DOC.generatedAtTime).then(
+			anchorPart(store, source, part, DOC.generatedAtTime, { accessLevel: Access.private }).then(
 				() => "written",
 				(e: unknown) => errorDetail(e).replaceAll(/"[^"]*"/g, '"{name}"'),
 			);

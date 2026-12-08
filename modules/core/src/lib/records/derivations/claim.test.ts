@@ -6,6 +6,7 @@ import { endRecord } from "../../actuality/derivations/step-records.js";
 import { REASONING_TASK } from "../domains/claim.js";
 import { parseClassExpression } from "./class-expression.js";
 import { UNDETERMINED, claimResult, claimText, entailmentOf, entailmentRecorded } from "./claim.js";
+import { Access } from "../../domains/access-levels.js";
 
 const parsed = parseClassExpression;
 
@@ -100,7 +101,7 @@ describe("a claim's result", () => {
 
 	it("is stated on the step's record, and a step without a claim doesn't state one", () => {
 		const claim = { ...entailment, verdict: VERDICT.proved, proof: "p" } as const;
-		const start = { [SEQ_PATH_FIELD.id]: "s" };
+		const start = { [SEQ_PATH_FIELD.id]: "s", accessLevel: Access.private };
 		expect(endRecord(start, { status: RECORDED_STATUS.completed, ...entailmentRecorded({ claim }) }, "t")[SEQ_PATH_FIELD.entailment]).toBe(claimText(claim));
 		expect(entailmentRecorded({ members: [] })).toEqual({});
 	});

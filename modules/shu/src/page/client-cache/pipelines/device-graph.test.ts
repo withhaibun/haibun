@@ -115,7 +115,7 @@ describe("an individual in the page's cache", () => {
 		const store = servedGraph();
 		await store.merge({ "@type": "Note", "@id": heldRecordIri("Note", "c1"), content: "hello", author: "did:example:a", accessLevel: Access.public });
 		expect(await recordOf(store, "Note", "c1", AccessQuery.all)).toMatchObject({ "@id": heldRecordIri("Note", "c1"), "@type": "Note", content: "hello", author: "did:example:a" });
-		await store.merge({ "@type": "Note", "@id": heldRecordIri("Note", "c1"), content: "changed" });
+		await store.merge({ accessLevel: Access.public, "@type": "Note", "@id": heldRecordIri("Note", "c1"), content: "changed" });
 		expect(await recordOf(store, "Note", "c1", AccessQuery.all)).toMatchObject({ content: "changed", author: "did:example:a" });
 		await store.remove({ label: "Note", id: "c1" });
 		expect(await recordOf(store, "Note", "c1", AccessQuery.all)).toBeUndefined();
@@ -136,12 +136,14 @@ describe("an individual in the page's cache", () => {
 		await store.create({ "@type": "Note", "@id": heldRecordIri("Note", "c1"), content: "first", accessLevel: Access.public });
 		const read = await store.versionOf({ label: "Note", id: "c1" });
 		await store.setMany([{ accessLevel: Access.private, subject: "c1", predicate: "content", object: "from the site", namedGraph: "Note", timestamp: 1 }]);
-		await expect(store.update({ "@type": "Note", "@id": heldRecordIri("Note", "c1"), content: "stale" }, read)).rejects.toThrow(ChangedSinceRead);
+		await expect(store.update({ accessLevel: Access.public, "@type": "Note", "@id": heldRecordIri("Note", "c1"), content: "stale" }, read)).rejects.toThrow(ChangedSinceRead);
 		expect(await store.get("c1", "content", "Note")).toBe("from the site");
 	});
 
 	it("refuses a record that doesn't state an identity, since a view can't read it again", async () => {
-		await expect(servedGraph().merge({ "@type": "Note", content: "no id" })).rejects.toThrow(/a Note record is identified by its "id" field or its "@id"/);
+		await expect(servedGraph().merge({ accessLevel: Access.private, "@type": "Note", content: "no id" })).rejects.toThrow(
+			/a Note record is identified by its "id" field or its "@id"/,
+		);
 	});
 
 	it("holds a record by the identity it states, whether that is its record IRI or the id it records", async () => {

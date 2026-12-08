@@ -19,7 +19,6 @@ import { curieOf, referencedNames, type TRecordName } from "../domains/unit.js";
 import { claimTestCaseOf, heldCorrection, outcomeVerdict, standingAssertions, recordClaimTestCase, type TClaimDeclaration } from "../derivations/corrections.js";
 import { readIdOf } from "../derivations/record-iri.js";
 import type { TPart } from "../derivations/unit-parts.js";
-import type { TLeveledPart } from "../derivations/write-levels.js";
 import type { TPartDeclaration } from "../derivations/edge-declarations.js";
 import { writesManually, type TWriter } from "../derivations/recall.js";
 import type { TRecordReader } from "./record-reads.js";
@@ -158,7 +157,7 @@ export async function refuseCorrectedClaims(
 	reader: TRecordReader,
 	writer: TWriter,
 	call: TCallAttribution,
-	parts: readonly TLeveledPart[],
+	parts: readonly TPart[],
 	declarationOf: (label: string) => Pick<TPartDeclaration, "claim" | "edges"> | undefined,
 ): Promise<void> {
 	if (writesManually(writer, call)) return;

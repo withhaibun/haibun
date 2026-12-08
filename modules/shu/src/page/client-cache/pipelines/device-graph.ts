@@ -28,9 +28,9 @@ import {
 	type TWriteVerb,
 } from "@haibun/core/lib/records/domains/unit.js";
 import { removeEach, writeRouted } from "@haibun/core/lib/records/pipelines/write-many.js";
-import { partDeclarationOf, restatesHeld, statesOnlyId, UNDECLARED_ID_FIELD, unitParts } from "@haibun/core/lib/records/derivations/unit-parts.js";
+import { partDeclarationOf, restatesHeld, statesOnlyId, UNDECLARED_ID_FIELD, unitParts, type TPart } from "@haibun/core/lib/records/derivations/unit-parts.js";
 import { RecordVersions } from "@haibun/core/lib/records/pipelines/record-versions.js";
-import { leveledParts, SERVED_LEVELS, writtenRecordOf, type TLeveledPart } from "@haibun/core/lib/records/derivations/write-levels.js";
+import { assertWrittenAt, SERVED_LEVELS, writtenRecordOf } from "@haibun/core/lib/records/derivations/write-levels.js";
 import type { TDeviceChange } from "../ports.js";
 
 /** Whether a quad marks its subject as a reference, which a read doesn't return. */
@@ -43,7 +43,7 @@ const facts = (quads: readonly TQuad[]): TQuad[] => quads.filter((q) => !marksRe
  *  the `@id` a node states, as it holds the `@id` of a record a site served. Each quad is held at the part's level. A part that states
  *  its record's id alone, of a record the device doesn't hold, holds a reference's mark where the device doesn't hold one, and a
  *  record's write removes the mark. */
-function changeOf({ label, id, fields, edges, iri }: TLeveledPart, held: readonly TQuad[]): TDeviceChange {
+function changeOf({ label, id, fields, edges, iri }: TPart, held: readonly TQuad[]): TDeviceChange {
 	const level = fields.accessLevel;
 	const reference = statesOnlyId({ label, id, fields, edges }) && !facts(held).some((q) => q.objectType === undefined);
 	const marked = held.some(marksReference);
@@ -197,17 +197,16 @@ export class DeviceGraph implements TDeviceGraph {
 					);
 		this.versions.check([{ name: unit.record, version: unit.version, held: held.length > 0, taken }]);
 		const read = await Promise.all(unit.parts.map(async (part) => ({ part, held: await this.quads.query({ subject: part.id, namedGraph: part.label }) })));
-		// A part is held at the level it states, else at the level of the record the device holds, and a part without either is refused: a
-		// page doesn't write within a call of actuality.
-		const leveled = leveledParts(read, SERVED_LEVELS, ({ held }) => facts(held).at(0)?.accessLevel);
+		// Each part states its level: a page writes a record at the level it read, and doesn't write within a call of actuality.
+		assertWrittenAt(unit.parts, SERVED_LEVELS, (part) => read.find((r) => r.part === part)?.held[0]?.accessLevel);
 		// X-DECISION: a part that states what the device holds of its record writes nothing and leaves the record's version.
-		const written = leveled.filter(({ part, held }) => !restatesHeld(part, facts(held), this.declarations().of(part.label)?.id ?? UNDECLARED_ID_FIELD));
+		const written = read.filter(({ part, held }) => !restatesHeld(part, facts(held), this.declarations().of(part.label)?.id ?? UNDECLARED_ID_FIELD));
 		const changes = written.map(({ part, held }) => changeOf(part, held));
 		await this.quads.change({ removes: changes.flatMap(({ removes }) => removes), adds: changes.flatMap(({ adds }) => adds) });
 		for (const { part } of written) this.versions.changed(part);
 		return writtenRecordOf(
 			unit.record,
-			leveled.map(({ part }) => part),
+			read.map(({ part }) => part),
 		);
 	}
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LinkRelations } from "../../domains/resources.js";
+import { Access, LinkRelations } from "../../domains/resources.js";
 import { EDGE_TARGET } from "./edge-declarations.js";
 import { audienceWrites } from "./audience-writes.js";
 import type { TPart, TUnitEdge } from "./unit-parts.js";
@@ -10,7 +10,7 @@ const OWNED_REL = "ownsBody";
 const LINK_REL = "citesNote";
 
 const edge = (rel: string, label: string, id: string): TUnitEdge => ({ rel, label, id, target: EDGE_TARGET.held, replaces: false });
-const partOf = (id: string, edges: readonly TUnitEdge[], label = "Note"): TPart => ({ label, id, fields: {}, edges });
+const partOf = (id: string, edges: readonly TUnitEdge[], label = "Note"): TPart => ({ label, id, fields: { accessLevel: Access.private }, edges });
 const owns = (_label: string, rel: string): boolean => rel === OWNED_REL;
 
 describe("audienceWrites", () => {

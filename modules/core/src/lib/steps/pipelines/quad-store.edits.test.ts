@@ -47,7 +47,7 @@ describe("a record a store without levels holds", () => {
 	it("is held as it was served, without a stamp or a Revision", async () => {
 		const store = new QuadStore(newStoreChain(), undefined, () => readDeclarationsOf(EDITS_DOMAINS, HAIBUN_RECORD_NAMESPACE));
 		await store.merge({ "@type": DRAFT, id: "d1", title: "First", generatedAtTime: WRITTEN, accessLevel: Access.private });
-		await store.merge({ "@type": DRAFT, id: "d1", title: "Second" });
+		await store.merge({ accessLevel: Access.private, "@type": DRAFT, id: "d1", title: "Second" });
 		expect((await store.readRecord({ label: DRAFT, schema: DraftSchema }, "d1", AccessQuery.all))?.updated).toBeUndefined();
 		expect(await store.query({ namedGraph: REVISION_LABEL })).toEqual([]);
 	});

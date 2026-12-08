@@ -20,7 +20,7 @@ import type { TClock } from "@haibun/core/lib/actuality/ports.js";
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { ACTION_BEGIN, RPC_ROUTE } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { describePortOccupant, PROBE_TIMEOUT_MS } from "@haibun/core/lib/adapters/port-occupant.js";
-import { ENDPOINT_CLASS } from "@haibun/core/lib/domains/resources.js";
+import { Access, ENDPOINT_CLASS } from "@haibun/core/lib/domains/resources.js";
 import { COMPONENTS_PATH, isUnderComponents } from "@haibun/core/lib/domains/authority-types.js";
 import type { TRpcMethod } from "@haibun/core/lib/transport/ports.js";
 import { type TRouteTypes, ROUTE, ROUTE_TYPES, EndpointLabels, admitsHost, misdirected, bodyLimitOf, PRESENTED_AUTHORITY_HEADER } from "../domains/web-server.js";
@@ -348,12 +348,13 @@ export class ServerHono implements IWebServer {
 	}
 
 	/** Persist the mounted route as an Endpoint vertex: the existing object that an observed HttpRequest edges toward, identified
-	 *  by its `url`. */
+	 *  by its `url`, at private, the one level its type declares. */
 	private persistEndpoint(type: TRouteTypes, path: string, purpose: TRoutePurpose): void {
 		// fire-and-forget from this sync mount path; a persist failure is a real error and must surface.
 		this.getStore()
 			.merge({
 				"@type": EndpointLabels.Endpoint,
+				accessLevel: Access.private,
 				url: path,
 				method: type.toUpperCase(),
 				description: purpose.description,

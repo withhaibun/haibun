@@ -80,10 +80,10 @@ describe("a unit the in-memory store writes", () => {
 	it("writes the edges of a node that names a record the store doesn't hold by its id alone, without the provenance of a record", async () => {
 		const store = storeDeclaring(NOTES, TEST_LEVELS);
 		const after = { after: referenceTo(NOTE, "n9") };
-		expect(await store.merge({ "@type": NOTE, "@id": "n0", ...after })).toBe("n0");
+		expect(await store.merge({ accessLevel: Access.private, "@type": NOTE, "@id": "n0", ...after })).toBe("n0");
 		expect(await edgesOf(store, NOTE, "n0", "after")).toEqual([["n9", NOTE]]);
 		expect(await edgesOf(store, NOTE, "n0", LinkRelations.GENERATED_AT_TIME.rel), "a reference doesn't state a time of writing").toEqual([]);
-		await store.merge({ "@type": NOTE, id: "n0", title: "later" });
+		await store.merge({ accessLevel: Access.private, "@type": NOTE, id: "n0", title: "later" });
 		expect(await recordOf(store, NOTE, "n0", AccessQuery.all), "a later write of the record holds its fields beside the edge").toMatchObject({ title: "later" });
 		expect(await edgesOf(store, NOTE, "n0", "after")).toEqual([["n9", NOTE]]);
 	});
@@ -92,7 +92,14 @@ describe("a unit the in-memory store writes", () => {
 		const store = storeOfDomains([noteDomainDefinition, bodyDomainDefinition], TEST_LEVELS);
 		await expect(
 			inTestStep("0.1", () =>
-				store.create({ "@type": NOTE_LABEL, author: "did:example:a", generatedAtTime: AT, body: "the note", [LinkRelations.HAS_BODY.rel]: { id: "body-c1", content: 7 } }),
+				store.create({
+					accessLevel: Access.private,
+					"@type": NOTE_LABEL,
+					author: "did:example:a",
+					generatedAtTime: AT,
+					body: "the note",
+					[LinkRelations.HAS_BODY.rel]: { id: "body-c1", content: 7 },
+				}),
 			),
 		).rejects.toThrow();
 		expect(await store.query({ namedGraph: NOTE_LABEL }), "the Note").toEqual([]);

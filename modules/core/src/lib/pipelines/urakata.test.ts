@@ -498,6 +498,7 @@ describe("UrakataRegistry persistence of transitions", () => {
 		await world.shared
 			.getStore()
 			.merge({
+				accessLevel: Access.private,
 				"@type": URAKATA_LABEL,
 				id: "worker.idle.acct/queue",
 				targetCollection: TICKED,
@@ -537,6 +538,7 @@ describe("UrakataRegistry persistence of transitions", () => {
 		await world.shared
 			.getStore()
 			.merge({
+				accessLevel: Access.private,
 				"@type": URAKATA_LABEL,
 				id: "ended.task",
 				targetCollection: TICKED,

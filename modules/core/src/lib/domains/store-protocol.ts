@@ -11,7 +11,7 @@ import { parseRefused, RemedySchema } from "../transport/domains/rpc-wire.js";
 import { RefusalCauseSchema } from "./refusal.js";
 import { DensityQuerySchema, GraphQuerySchema } from "../steps/domains/quad-types.js";
 import * as z from "zod";
-import { AccessLevelSchema } from "./resources.js";
+import { AccessLevelSchema, LinkRelations } from "./resources.js";
 import type { IQuadStore } from "../steps/ports.js";
 import type { TRpcMethod } from "../transport/ports.js";
 import {
@@ -37,8 +37,8 @@ const PatternSchema = z.object({ subject: z.string().optional(), predicate: z.st
 
 const RecordNameSchema = z.object({ label: z.string(), id: z.string() });
 
-/** A node as a transport carries it: the type of its record, and its fields and edges. */
-const NodeSchema: z.ZodType<TNode> = z.object({ [NODE_KEY.type]: z.string() }).catchall(z.unknown());
+/** A node as a transport carries it: the type of its record, the level it is written at, and its fields and edges. */
+const NodeSchema: z.ZodType<TNode> = z.object({ [NODE_KEY.type]: z.string(), [LinkRelations.ACCESS_LEVEL.rel]: AccessLevelSchema }).catchall(z.unknown());
 
 /** The writes the contract of the caller's step in progress allows, which the serving store checks a write against. */
 const StepWritesSchema = z.object({

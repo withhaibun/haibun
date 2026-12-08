@@ -30,6 +30,7 @@ import { ICON_LOG_INFO, ICON_LOG_WARN, ICON_STEP_COMPLETED } from "@haibun/core/
 import { endPage } from "../adapters/page-held.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 30));
 const iso = (n: number): string => new Date(n).toISOString();
@@ -67,9 +68,9 @@ const SEQ_PATH_OPENS = { [SEQ_PATH_LABEL]: { component: SHU_TAG.STEP_DETAIL } };
 
 async function anActuality(records: Array<Record<string, unknown>>, said: Array<Record<string, unknown>> = [], produced: Array<Record<string, unknown>> = []): Promise<void> {
 	const store = actualityStore();
-	for (const record of records) await store.merge({ "@type": SEQ_PATH_LABEL, ...record });
-	for (const record of said) await store.merge({ "@type": LOG_MESSAGE_LABEL, ...record });
-	for (const record of produced) await store.merge({ "@type": RUN_ARTIFACT_LABEL, ...record });
+	for (const record of records) await store.merge({ accessLevel: Access.private, "@type": SEQ_PATH_LABEL, ...record });
+	for (const record of said) await store.merge({ accessLevel: Access.private, "@type": LOG_MESSAGE_LABEL, ...record });
+	for (const record of produced) await store.merge({ accessLevel: Access.private, "@type": RUN_ARTIFACT_LABEL, ...record });
 	installGraph(store);
 	declareGraphSpec({ types: [SEQ_PATH_LABEL, LOG_MESSAGE_LABEL, RUN_ARTIFACT_LABEL], rels: ACTUALITY_RELS, ui: SEQ_PATH_OPENS });
 }

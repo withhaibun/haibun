@@ -22,6 +22,7 @@ import {
 	statedVersion,
 	WRITE_VERB,
 	type TNode,
+	type TLeveledFields,
 	type TReadVersion,
 	type TRecordName,
 	type TReference,
@@ -31,20 +32,46 @@ import { contentAddress } from "../../domains/content-address.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { CausedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
 import { textDigestOf } from "../../domains/body-digest.js";
-import { LinkRelations, SEQ_PATH_LABEL, textName, type TRecordKey } from "../../domains/resources.js";
+import { AccessLevelSchema, LinkRelations, SEQ_PATH_LABEL, textName, type AccessLevel, type TRecordKey } from "../../domains/resources.js";
+import { ACCESS_BROADEST_FIRST } from "../../domains/access-levels.js";
 
 /** The field that names a record, which a type that names its records from a text states from it. */
 const NAME = LinkRelations.NAME.rel;
+
+/** The field that states the level a record is written at. */
+const LEVEL = LinkRelations.ACCESS_LEVEL.rel;
+
+/** The refusal of a node that doesn't state the level its record is written at. */
+export const unleveledRefusal = (label: string, id: string, stated: unknown): CausedRefusal =>
+	new CausedRefusal(
+		{ cause: REFUSAL_CAUSE.invalid, field: LEVEL, issue: "invalid_type" },
+		{ do: REMEDY.edit, field: LEVEL },
+		`${label} ${id} states ${LEVEL} ${JSON.stringify(stated)}, and every write states the level its record is written at, one of ${ACCESS_BROADEST_FIRST.join(", ")}. State ${LEVEL} on the record`,
+	);
+
+/** Returns the level a node states. Throws `unleveledRefusal` where it doesn't state a level. */
+function levelOf(node: Readonly<Record<string, unknown>>, label: string, id: string): AccessLevel {
+	const stated = AccessLevelSchema.safeParse(node[LEVEL]);
+	if (!stated.success) throw unleveledRefusal(label, id, node[LEVEL]);
+	return stated.data;
+}
+
+/** Returns a node a caller holds as data, such as a step's products or a node of a document, as a write states it. Throws
+ *  `unleveledRefusal` where the node doesn't state its level. */
+export function leveledNode(node: Readonly<Record<string, unknown>> & { readonly [NODE_KEY.type]: string }): TNode {
+	const named = node[NODE_KEY.id];
+	return { ...node, [LEVEL]: levelOf(node, node[NODE_KEY.type], typeof named === "string" ? named : "a record") };
+}
 
 /** An edge a part writes from its record: the relation, the type and the id of the record it reaches, whether that record is held
  *  or a reference, and whether the edge replaces the record's earlier edges of the relation. */
 export type TUnitEdge = TEdgeWrite & { readonly rel: string; readonly label: string; readonly id: string };
 
-/** One record a unit writes: its type, its id, the fields the node states, a null removing a field, and its edges. A part whose
- *  node names its record by `@id` alone writes its edges, and a store that doesn't hold the record holds a reference in its place
+/** One record a unit writes: its type, its id, the fields the node states with its level, and its edges. A part whose node names its
+ *  record by `@id` and its level alone writes its edges, and a store that doesn't hold the record holds a reference in its place
  *  until a write of the record replaces it. `iri` is the `@id` the node states, which a page holds with the record it served. */
 export type TPart = TRecordName & {
-	readonly fields: Readonly<Record<string, unknown>>;
+	readonly fields: TLeveledFields;
 	readonly edges: readonly TUnitEdge[];
 	readonly iri?: string;
 	/** The record and the content fields a Body holds, for a Body the unit writes from a record's content fields. */
@@ -165,7 +192,7 @@ function idOf(node: Readonly<Record<string, unknown>>, label: string, declaratio
 				field === NODE_KEY.type ||
 				field === NODE_KEY.id ||
 				field === idField ||
-				field === LinkRelations.ACCESS_LEVEL.rel ||
+				field === LEVEL ||
 				edgeOf(declaration, field, value) !== undefined ||
 				[value].flat().every(isReference),
 		);
@@ -244,7 +271,13 @@ function partsOf(
 	const declaration = declarationOf(label);
 	const id = idOf(node, label, declaration, verb, step);
 	const iri = node[NODE_KEY.id];
-	const part = { label, id, fields: {} as Record<string, unknown>, edges: [] as TUnitEdge[], ...(typeof iri === "string" ? { iri } : {}) };
+	const part = {
+		label,
+		id,
+		fields: { [LEVEL]: levelOf(node, label, id) } as Record<string, unknown> & TLeveledFields,
+		edges: [] as TUnitEdge[],
+		...(typeof iri === "string" ? { iri } : {}),
+	};
 	const owned: TPart[] = [];
 	for (const [key, value] of Object.entries(node)) {
 		if (key === NODE_KEY.type || key === NODE_KEY.id || value === undefined) continue;
@@ -340,7 +373,7 @@ export function changedFields({ fields }: TPart, held: Readonly<Record<string, u
 export function restatesHeld(part: TPart, held: readonly TQuad[], idField: string): boolean {
 	const [first] = held;
 	if (first === undefined) return false;
-	const fields = { ...Object.fromEntries(held.filter((q) => !q.objectType).map((q) => [q.predicate, q.object])), [LinkRelations.ACCESS_LEVEL.rel]: first.accessLevel };
+	const fields = { ...Object.fromEntries(held.filter((q) => !q.objectType).map((q) => [q.predicate, q.object])), [LEVEL]: first.accessLevel };
 	const edges = held.filter((q) => q.objectType !== undefined);
 	const edgeHeld = ({ rel, id }: TUnitEdge) => edges.some((q) => q.predicate === rel && q.object === id);
 	const otherEdge = ({ rel, id }: TUnitEdge) => edges.some((q) => q.predicate === rel && q.object !== id);
@@ -348,7 +381,7 @@ export function restatesHeld(part: TPart, held: readonly TQuad[], idField: strin
 }
 
 /** Returns the node of a record a store holds: its type and its fields, as a write of it states them. */
-export const nodeOf = (label: string, fields: Readonly<Record<string, unknown>>): TNode => ({ ...fields, [NODE_KEY.type]: label });
+export const nodeOf = (label: string, fields: TLeveledFields): TNode => ({ ...fields, [NODE_KEY.type]: label });
 
 /** Returns edges as a node states them: the references to each relation's targets, by relation. */
 export const edgesAsNode = (edges: ReadonlyArray<Pick<TUnitEdge, "rel" | "label" | "id">>): Record<string, TReference[]> =>
@@ -369,7 +402,7 @@ export function recordNode(fields: Readonly<Record<string, unknown>>, edges: Rea
 
 /** Returns whether a part's node names its record by `@id` alone, without a field but the level a store writes it at, so it writes
  *  only its edges. */
-export const statesOnlyId = ({ fields }: TPart): boolean => Object.keys(fields).every((field) => field === LinkRelations.ACCESS_LEVEL.rel);
+export const statesOnlyId = ({ fields }: TPart): boolean => Object.keys(fields).every((field) => field === LEVEL);
 
 /** Returns a part's fields as a record written whole states them: with its id in the type's id field. */
 export const wholeFields = ({ id, fields }: TPart, idField: string): Readonly<Record<string, unknown>> => ({ ...fields, [idField]: id });

@@ -88,8 +88,9 @@ describe("the waypoints a run's lines reached", () => {
 
 describe("a supervised run's assertions", () => {
 	it("state how each feature ended against the feature in its config, made by the feature's level record", () => {
-		const assertions = featureAssertions(SUBJECT, { record: "17-1.0", path: "/features/a.feature", name: "/features/a", status: STATUS.untested }, Access.public);
+		const assertions = featureAssertions(SUBJECT, { record: "17-1.0", path: "/features/a.feature", name: "/features/a", status: STATUS.untested }, Access.public, Access.public);
 		expect(assertions).toEqual({
+			accessLevel: Access.public,
 			assertor: ACTUALITY_ASSERTOR,
 			subject: SUBJECT,
 			step: "17-1.0",
@@ -111,7 +112,7 @@ describe("a supervised run's assertions", () => {
 				{ in: "not that variable served exists", verdict: VERDICT.refuted },
 			],
 		};
-		const { step, results } = waypointAssertions(SUBJECT, reached, "17-1.0.1.1.2", Access.public);
+		const { step, results } = waypointAssertions(SUBJECT, reached, "17-1.0.1.1.2", Access.public, Access.public);
 		expect(step).toBe("17-1.0.1.1.2");
 		expect(results).toEqual([
 			{
@@ -120,7 +121,7 @@ describe("a supervised run's assertions", () => {
 				used: [],
 			},
 		]);
-		expect(waypointAssertions(SUBJECT, { ...reached, verdict: VERDICT.unknown }, "r", Access.public).results[0]?.result.outcome).toBe(EARL_OUTCOME.cantTell);
-		expect(waypointAssertions(SUBJECT, { ...reached, verdict: VERDICT.refuted }, "r", Access.public).results[0]?.result.outcome).toBe(EARL_OUTCOME.failed);
+		expect(waypointAssertions(SUBJECT, { ...reached, verdict: VERDICT.unknown }, "r", Access.public, Access.public).results[0]?.result.outcome).toBe(EARL_OUTCOME.cantTell);
+		expect(waypointAssertions(SUBJECT, { ...reached, verdict: VERDICT.refuted }, "r", Access.public, Access.public).results[0]?.result.outcome).toBe(EARL_OUTCOME.failed);
 	});
 });

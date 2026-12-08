@@ -134,6 +134,7 @@ async function generateReport(
 	// Each step that showed a view, as actuality records it: what the report reads to determine which columns were open.
 	for (const [at, view] of shown.entries())
 		await store.merge({
+			accessLevel: Access.private,
 			"@type": SEQ_PATH_LABEL,
 			id: `1700000000000-1.0.${at + 1}`,
 			stepText: "show it",
