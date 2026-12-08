@@ -17,6 +17,7 @@ import {
 	getRels,
 	getTypes,
 	instrumentationTypes,
+	typeGroups,
 	toActorEdgeLabels,
 } from "../../controllers/catalog-controller.js";
 import type { TCallOutcome } from "../../pipelines/call-step.js";
@@ -27,6 +28,7 @@ import { callStep, listRecords } from "../../controllers/read-controller.js";
 import { PROV_WAS_ASSOCIATED_WITH } from "@haibun/core/lib/domains/vocabularies.js";
 import { VIEW } from "../domains/views.js";
 import { MAX_PER_TYPE_LIMIT } from "../domains/snapshot.js";
+import { typesOfGroups } from "../derivations/graph-filter.js";
 
 /** Read the durable options of the given views, keyed by tag: what a scene saves. */
 export function captureScene(views: Array<ShuElement<never> | (Element & { captureSceneState(): Record<string, unknown> })>): TSceneState {
@@ -152,13 +154,13 @@ export function actualitySceneTypes(): string[] {
 }
 
 /**
- * The types the built-in tasks Gantt scene shows, derived from the site's declarations: non-instrumentation types with
- * dependency edges beneath `ganttDepends`, or with `ganttStart`+`ganttEnd` alongside `actionStatus`; falls back to any
- * non-instrumentation types with both `ganttStart` and `ganttEnd` when none declare task state or dependencies.
+ * The types the built-in tasks Gantt scene shows, derived from the site's declarations: types outside the hidden groups
+ * (instrumentation and configuration) with dependency edges beneath `ganttDepends`, or with `ganttStart`+`ganttEnd` alongside
+ * `actionStatus`; falls back to any such types with both `ganttStart` and `ganttEnd` when none declare task state or dependencies.
  */
 export function ganttSceneTypes(): string[] {
-	const inst = instrumentationTypes();
-	const nonInst = getTypes().filter((label) => !inst.has(label));
+	const grouped = typesOfGroups(typeGroups());
+	const nonInst = getTypes().filter((label) => !grouped.has(label));
 	const candidates = nonInst.map((label) => {
 		const propRels = Object.values(getRels(label) ?? {});
 		const edgeRels = edgeEntriesOf(label)

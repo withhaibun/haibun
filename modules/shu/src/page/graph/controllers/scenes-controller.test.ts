@@ -209,6 +209,17 @@ describe("the tasks gantt scene every deployment with scheduled or dependency-li
 		expect(GANTT_SCENE).toBe("tasks-gantt");
 	});
 
+	it("leaves out a configuration type that states a schedule and dependencies, as it leaves out instrumentation", () => {
+		declareSpec({
+			...ganttSite,
+			types: ["Action", "Binding"],
+			configurationTypes: ["Binding"],
+			rels: { Action: ganttSite.rels?.Action ?? {}, Binding: { startTime: "startedAtTime", endTime: "endedAtTime", requires: "requires", actionStatus: "actionStatus" } },
+			edgeRanges: { Action: { requires: ["Action"] }, Binding: { requires: ["Binding"] } },
+		} as unknown as TCatalogSpec);
+		expect(ganttSceneTypes()).toEqual(["Action"]);
+	});
+
 	it("selects edge-only dependency types without start/end fields", () => {
 		declareSpec({
 			...ganttSite,

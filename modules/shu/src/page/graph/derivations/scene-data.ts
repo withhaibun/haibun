@@ -5,7 +5,9 @@
  */
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import type { GraphModel } from "../../../domains/graph-model.js";
-import { buildGraphModelFromQuads } from "../../../derivations/graph-model.js";
+import { buildGraphModelFromQuads, isEdgeQuad } from "../../../derivations/graph-model.js";
+import { REFERENCE_MARK } from "@haibun/core/lib/records/domains/unit.js";
+import type { TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
 import { stableHash } from "./model-hash.js";
 
 /** What the visible model reads: the quads and clusters, the types and predicates hidden, the prune, and the site. */
@@ -21,6 +23,8 @@ type TVisibleModelInput = {
 	prune: boolean;
 	site?: string;
 	roleRels: readonly string[];
+	/** The records the quads name that the store doesn't hold, which the graph draws as reference nodes beside the records that name them. */
+	references: readonly TIndividualAddress[];
 };
 
 /** The scene's inputs: what the visible model reads, and what places it, the view, its layout options and the time cursor. */
@@ -31,19 +35,42 @@ export type TSceneData = TVisibleModelInput & {
 	timeCursor: number | null;
 };
 
+/**
+ * Returns `model` with a node for each record of `references` that a visible edge points at, and with those edges. A reference node
+ * is typed by its record's type, titled by its id and marked `REFERENCE_MARK`, which a view reads to offer the remedy that opens the
+ * type's records. A reference of a hidden type isn't drawn.
+ */
+function withReferences(model: GraphModel, quads: readonly TQuad[], references: readonly TIndividualAddress[], hidden: ReadonlySet<string>): GraphModel {
+	const held = new Set(model.nodes.map((node) => node.id));
+	const shown = references.filter(({ persistedAs, id }) => !hidden.has(persistedAs) && !held.has(id));
+	if (shown.length === 0) return model;
+	const edges = quads.filter((q) => isEdgeQuad(q) && held.has(q.subject as string) && shown.some(({ id }) => id === q.object) && !hidden.has(q.namedGraph));
+	const pointedAt = new Set(edges.map((q) => q.object as string));
+	const nodes = shown.filter(({ id }) => pointedAt.has(id)).map(({ persistedAs, id }) => ({ id, type: persistedAs, displayLabel: id, properties: { [REFERENCE_MARK]: true } }));
+	return {
+		nodes: [...model.nodes, ...nodes],
+		edges: [...model.edges, ...edges.map((q) => ({ from: q.subject as string, to: q.object as string, predicate: q.predicate, graph: q.namedGraph }))],
+	};
+}
+
 /** The visible model and how many nodes prune took out of it. */
 type TVisibleGraph = { model: GraphModel; pruned: number };
 
 /**
- * The one derivation of what is shown, in the order the filters compose: hidden types out, hidden predicates out,
+ * The one derivation of what is shown, in the order the filters compose: hidden types out, the reference nodes in, hidden predicates out,
  * then the prune over what is left. Every consumer reads it (the draw, the sequence mapper, the still image, the
  * JSON-LD, the accessible document), so one filter shows the same graph in every medium.
  */
-export function visibleGraph({ quads, clusters, hiddenGraphs, hiddenPredicates, prune, site, roleRels }: TVisibleModelInput): TVisibleGraph {
+export function visibleGraph({ quads, clusters, hiddenGraphs, hiddenPredicates, prune, site, roleRels, references }: TVisibleModelInput): TVisibleGraph {
 	const hidden = new Set(hiddenGraphs);
-	let built = buildGraphModelFromQuads(
-		quads.filter((q) => !hidden.has(q.namedGraph)),
-		{ clusters: clusters.filter((c) => !hidden.has(c.type)), roleRels, site },
+	let built = withReferences(
+		buildGraphModelFromQuads(
+			quads.filter((q) => !hidden.has(q.namedGraph)),
+			{ clusters: clusters.filter((c) => !hidden.has(c.type)), roleRels, site },
+		),
+		quads,
+		references,
+		hidden,
 	);
 	if (hiddenPredicates.length) {
 		const hiddenPred = new Set(hiddenPredicates);
@@ -73,6 +100,6 @@ export function sceneDataHash(data: TSceneData): number {
 	return stableHash((mix) => {
 		for (const q of data.quads) if (!hidden.has(q.namedGraph)) mix(JSON.stringify(q));
 		for (const c of data.clusters) if (!hidden.has(c.type)) mix(JSON.stringify(c));
-		mix(JSON.stringify([data.hiddenGraphs, data.hiddenPredicates, data.prune, data.site, data.roleRels, data.viewType, data.options, data.timeCursor]));
+		mix(JSON.stringify([data.hiddenGraphs, data.hiddenPredicates, data.prune, data.site, data.roleRels, data.references, data.viewType, data.options, data.timeCursor]));
 	});
 }

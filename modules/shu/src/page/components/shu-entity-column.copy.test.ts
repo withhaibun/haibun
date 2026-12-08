@@ -33,11 +33,11 @@ describe("shu-entity-column copying its body", () => {
 		const el = document.body.appendChild(new ShuEntityColumn());
 		await el.open("t1", "Task");
 		await bodyRendered(el);
-		const frame = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["email-body-iframe"]));
+		const frame = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["body-frame"]));
 		expect(frame, "the body frame").toBeTruthy();
 		el.requestUpdate();
 		await bodyRendered(el);
-		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["email-body-iframe"])), "the same frame after drawing again").toBe(frame);
+		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["body-frame"])), "the same frame after drawing again").toBe(frame);
 		const copyContainer = el.shadowRoot?.querySelector<HTMLElement>(".body-container");
 		if (!copyContainer) throw new Error("the body container doesn't show");
 		expect(el.copyOf(copyContainer.getAttribute("data-copy") ?? "")).toBe(BODY);

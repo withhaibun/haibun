@@ -95,6 +95,42 @@ describe("shu-graph-query → viewQuery", () => {
 		}
 	});
 
+	describe("an address that names neither a type nor a search", () => {
+		/** The types of the catalog, with the second marked as instrumentation, which the index hides behind a chip. */
+		const held = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition("Memo"), persistedTypeDefinition("Audit")], resolveOrigin), []);
+		const catalog = {
+			...held,
+			persisted: Object.fromEntries(Object.entries(held.persisted).map(([label, concern]) => [label, { ...concern, instrumentation: label === "Audit" }])),
+		};
+
+		it("lists the types as links to them, hides the instrumentation group behind a chip, and doesn't refuse", async () => {
+			const services = setupShuTest({ dispatch: declaringSteps(() => stepsShown([], {}, catalog)) });
+			const read = vi.spyOn(QueryController.prototype, "run");
+			viewQuery.hydrate("#?");
+			const el = document.body.appendChild(make());
+			const listed = () =>
+				[...(el.shadowRoot?.querySelectorAll(targetSelector(SHU_TARGETS["address-type"]("Memo")) + "," + targetSelector(SHU_TARGETS["address-type"]("Audit"))) ?? [])].map((link) =>
+					link.getAttribute("data-concern-key"),
+				);
+			try {
+				await el.loadMetadata();
+				await el.executeQuery();
+				await el.updateComplete;
+				expect(read, "no query is sent").not.toHaveBeenCalled();
+				expect(el.shadowRoot?.querySelector(SHU_TAG.REFUSAL), "the index doesn't refuse").toBeNull();
+				expect(listed()).toEqual(["Memo"]);
+				const chip = el.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["index-type-group"]("instrumentation")));
+				expect(chip?.getAttribute("aria-pressed")).toBe("false");
+				chip?.click();
+				await el.updateComplete;
+				expect(listed()).toEqual(["Memo", "Audit"]);
+			} finally {
+				el.remove();
+				services.teardown();
+			}
+		});
+	});
+
 	describe("its Index settings", () => {
 		/** The folder each record is filed in, whose values the sub-searches offer, and a subject a written expression names. */
 		const FILED = { folder: LinkRelations.CONTEXT.rel, subject: LinkRelations.NAME.rel };

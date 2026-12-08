@@ -22,6 +22,7 @@ import type { TAccessEntry, TAccessScope } from "@haibun/core/lib/records/domain
 import { ACCESS_RING_CAPACITY } from "@haibun/core/lib/records/domains/access-ring.js";
 import { isSchemaType } from "../../../derivations/ontology-projection.js";
 import { isEdgeQuad } from "../../../derivations/graph-model.js";
+import type { TTypeGroup } from "@haibun/core/lib/domains/hypermedia.js";
 
 /** Recency preset value that disables recency filtering and shows every record. */
 export const RECENCY_ALL = "all";
@@ -118,8 +119,8 @@ export function projectFilterClusters(opts: {
 
 /**
  * Returns the effective hidden-type set. A person's explicit override takes precedence. Without an override,
- * instrumentation and the schema types (`isSchemaType`) are hidden by default, and every other type is visible.
- * Instrumentation is a type whose declaration states it (`instrumentation`, from the catalog), as the facts and the variables do.
+ * the types of the hidden groups (`grouped`: instrumentation and configuration, from the catalog's declarations) and the schema types
+ * (`isSchemaType`) are hidden by default, and every other type is visible.
  * `overrides[type]`: true = shown, false = hidden, absent = the predicate determines it. This function is the one place
  * that combines the default with the overrides. The filter (chip state) and the host views (which graphs render) call it,
  * so a live page and an offline report hide the same types. The rule applies the same way to a type that arrives only
@@ -130,16 +131,38 @@ export function projectFilterClusters(opts: {
  * A domain type isn't hidden by default because its title is hard to compute. A type names the property or edge that
  * titles it (`topology.displayLabel`), so it draws with a title instead of its id.
  */
-export function effectiveHiddenTypes(types: Iterable<string>, overrides: Record<string, boolean>, instrumentation: ReadonlySet<string>): string[] {
+export function effectiveHiddenTypes(types: Iterable<string>, overrides: Record<string, boolean>, grouped: ReadonlySet<string>): string[] {
 	const hidden = new Set<string>();
 	for (const type of types) {
 		const choice = overrides[type];
-		if (choice === undefined ? instrumentation.has(type) || isSchemaType(type) : !choice) hidden.add(type);
+		if (choice === undefined ? grouped.has(type) || isSchemaType(type) : !choice) hidden.add(type);
 	}
 	// An explicit hide applies before its type appears in `types`, such as a control-product hide of a type without data.
 	// An explicit show of an absent type doesn't change the view until the type arrives. The type shows then.
 	for (const type of explicitlyHidden(overrides)) hidden.add(type);
 	return [...hidden];
+}
+
+/** Returns the types that every group of `groups` holds, which a view hides until a reader shows their group. */
+export const typesOfGroups = (groups: readonly Pick<TTypeGroup, "types">[]): ReadonlySet<string> => new Set(groups.flatMap(({ types }) => types));
+
+/** A hidden group as the one chip that shows it: the group's key and label, the types of it the graph reads, and whether it shows them all. */
+export type TGroupChip = { group: TTypeGroup["group"]; label: string; types: string[]; shown: boolean };
+
+/** Returns the chip of each group that holds a type in `read`, with the types of it that `read` holds. `hidden` is the set of types the
+ *  graph hides, and a group shows where it hides none of those types. */
+export function groupChips(groups: readonly TTypeGroup[], read: ReadonlySet<string>, hidden: ReadonlySet<string>): TGroupChip[] {
+	return groups.flatMap(({ group, label, types }) => {
+		const held = types.filter((type) => read.has(type));
+		return held.length === 0 ? [] : [{ group, label, types: held, shown: held.every((type) => !hidden.has(type)) }];
+	});
+}
+
+/** Returns `overrides` with the choice that scopes a graph to the type an index states as its subject: the subject shows and every other
+ *  type in `types` hides, except where a reader's own choice in `overrides` states otherwise. A graph without a subject keeps `overrides`. */
+export function subjectScopedOverrides(types: Iterable<string>, subject: string | null, overrides: Record<string, boolean>): Record<string, boolean> {
+	if (subject === null) return overrides;
+	return { ...Object.fromEntries([...types].map((type) => [type, type === subject])), ...overrides };
 }
 
 /** Returns the edge predicates in `quads` in predicate order, with the number of edges each draws. The count applies

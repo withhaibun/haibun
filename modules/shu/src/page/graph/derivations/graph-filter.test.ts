@@ -8,7 +8,16 @@ import { seqPathDomainDefinition } from "@haibun/core/lib/seq-path.js";
 import { factDomainDefinition } from "@haibun/core/lib/records/domains/facts.js";
 import { NOTE_LABEL, PRINCIPAL_LABEL, SPECIFIC_RESOURCE_LABEL, TEXT_QUOTE_SELECTOR_LABEL, noteDomainDefinition, Access } from "@haibun/core/lib/domains/resources.js";
 import { principalDomainDefinition, bodyDomainDefinition, specificResourceDomainDefinition, textQuoteSelectorDomainDefinition } from "@haibun/core/lib/domains/resource-domains.js";
-import { projectFilterClusters, effectiveHiddenTypes, parseRecencyPreset, filterQuadsByAccess, accessKeysOf } from "./graph-filter.js";
+import {
+	projectFilterClusters,
+	effectiveHiddenTypes,
+	groupChips,
+	parseRecencyPreset,
+	filterQuadsByAccess,
+	accessKeysOf,
+	subjectScopedOverrides,
+	typesOfGroups,
+} from "./graph-filter.js";
 import { getTitledBy, instrumentationTypes } from "../../controllers/catalog-controller.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
@@ -94,6 +103,36 @@ describe("projectFilterClusters", () => {
 		});
 		expect(result.find((c) => c.type === "Class")?.totalCount).toBe(2);
 		expect(result.find((c) => c.type === "Property")?.totalCount).toBe(1);
+	});
+});
+
+describe("the hidden groups and the subject a graph is scoped to", () => {
+	const groups = [
+		{ group: "instrumentation", label: "Instrumentation", types: ["SeqPath"] },
+		{ group: "configuration", label: "Configuration", types: ["Binding", "Capability"] },
+	] as const;
+
+	it("hides the types of every group by default, and shows another type", () => {
+		const hidden = effectiveHiddenTypes(["Action", "Binding", "SeqPath"], {}, typesOfGroups(groups));
+		expect(hidden.sort()).toEqual(["Binding", "SeqPath"]);
+	});
+
+	it("scopes a graph to its subject: the subject shows, every other type hides, and a reader's choice outranks the scope", () => {
+		const types = ["Action", "Person", "Binding"];
+		expect(subjectScopedOverrides(types, "Action", {})).toEqual({ Action: true, Person: false, Binding: false });
+		expect(subjectScopedOverrides(types, "Action", { Person: true })).toEqual({ Action: true, Person: true, Binding: false });
+		expect(subjectScopedOverrides(types, null, { Person: false })).toEqual({ Person: false });
+	});
+
+	it("shows the group of a subject that is itself in a hidden group", () => {
+		const types = ["SeqPath", "Action"];
+		expect(effectiveHiddenTypes(types, subjectScopedOverrides(types, "SeqPath", {}), typesOfGroups(groups))).toEqual(["Action"]);
+	});
+
+	it("offers a chip for each group the graph reads a type of, shown where none of those types is hidden", () => {
+		const read = new Set(["Binding", "Action"]);
+		expect(groupChips(groups, read, new Set(["Binding"]))).toEqual([{ group: "configuration", label: "Configuration", types: ["Binding"], shown: false }]);
+		expect(groupChips(groups, read, new Set())).toEqual([{ group: "configuration", label: "Configuration", types: ["Binding"], shown: true }]);
 	});
 });
 

@@ -99,6 +99,7 @@ export const views = {
 	openActiveGraphNode: (view: string) => `open the active node in graph ${targetTerm(view)}`,
 	graphNodeIsActive: (view: string, id: string) => `node ${id} of graph ${targetTerm(view)} is active`,
 	graphShowsActiveNode: (view: string) => `graph ${targetTerm(view)} shows an active node`,
+	graphNodeHoldsState: (view: string, id: string, state: string) => `node ${id} of graph ${targetTerm(view)} holds state ${state}`,
 	graphNodeIsDimmed: (view: string, id: string) => `node ${id} of graph ${targetTerm(view)} is dimmed`,
 	graphDimsNodes: (view: string) => `graph ${targetTerm(view)} dims the nodes outside its focus`,
 	graphNodeReads: (view: string, id: string, label: string) => `node ${id} of graph ${targetTerm(view)} reads ${label}`,
@@ -171,12 +172,14 @@ const READING_SHOWN = "data-shown";
 /** The text a wayfare expects, composed where it holds a placeholder among other words, which a quoted text doesn't fill. */
 const EXPECTED = "shu expected text";
 const expecting = (template: string): string => `compose ${EXPECTED} as string with ${template}`;
-/** The start of a node's line in a graph's reading, which reads its chip's label before its state. */
-const NODE_LABEL = "{label} (";
+/** The label of a node's entry in a graph's reading, which reads its chip's label. */
+const NODE_LABEL = "{label}";
 /** The start of an edge's line in a graph's reading, which reads its predicate before its target. */
 const EDGE_LABEL = "{predicate} → ";
-/** A node's line of the reading names it with its state after its chip's text, as "a@test.com (…, dimmed)". */
-const DIMMED_STATE = `, ${READ_STATE.dimmed})`;
+/** A node's entry of the reading states each state as a chip after its chip's text, as "a@test.com dimmed". */
+const DIMMED_STATE = READ_STATE.dimmed;
+/** The chip of the state `{state}` in the entry of the node `{id}` of a graph's reading. */
+const STATE_LOCATOR = `${NODE_LOCATOR} [data-state='{state}']`;
 /** Proves `statements` about the reading of the graph in `{view}`, stated as the waypoint whose outcome is `outcome`, with `proof`
  *  where one is stated. Its entries' page targets are unique on the page, so the statements read them directly. */
 const inReading = (wayfare: string, statements: readonly string[], outcome: string, proof?: string): string[] => proved(wayfare, statements, outcome, proof);
@@ -342,6 +345,12 @@ export const backgrounds: TKirejiExport = {
 		"A graph view's DL view draws the same nodes and edges with the axioms the ontology states of them: a class its superclasses, an edge its property's domain and range, and a record the type it asserts (∈) and the types the ontology entails (⊨ ∈). A node or an edge a reader chooses in it opens the frame that states it in the axioms pane.",
 		...toggled("Show a graph's DL view", T["polymorphic-dl"], SHU_ATTR.ARIA_PRESSED, false, views.showGraphDL(VIEW)),
 		...toggled("Put a graph's DL view away", T["polymorphic-dl"], SHU_ATTR.ARIA_PRESSED, true, views.putAwayGraphDL(VIEW)),
+		...inReading(
+			"Read a node's state",
+			[`compose ${TARGET} as page-locator with ${STATE_LOCATOR}`, `wait for ${TARGET}`],
+			views.graphNodeHoldsState(VIEW, "{id}", "{state}"),
+			readAtOnce.present(targetInPlace(DOMAIN_PAGE_LOCATOR, STATE_LOCATOR)),
+		),
 		...inReading("Read a node's axiom", [NODE_NAMED, holdsText(NODE, "{axiom}")], views.graphNodeCarries(VIEW, "{id}", "{axiom}")),
 
 		"A graph view reads its graph as a document beside the picture: an entry for each node it draws, which names the node as its chip reads, opens it, and states the node active, dimmed or pinned as the picture shows it, the title of each box it draws around a group, and each lifeline a view built on actors draws. The document is busy while what the graph shows still changes.",

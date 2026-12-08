@@ -41,7 +41,8 @@ import { PaneDock } from "./pane-dock.js";
 import type { ShuScrollbar } from "./shu-scrollbar.js";
 import { getUiDeclarationOfComponent, hasCatalog } from "../controllers/catalog-controller.js";
 import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
-import { domainRef, originLink, sourceRef } from "./shu-ref.js";
+import { domainRef, originLink, sourceRef, typeRef } from "./shu-ref.js";
+import { paneTypeOf } from "../derivations/pane-kinds.js";
 import { queryComposed } from "../domains/element-shapes.js";
 import { provideColumnPane } from "../controllers/column-pane-context.js";
 import type * as z from "zod";
@@ -710,6 +711,8 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 			label,
 			PANE_STATE_ACTIONS.filter((action) => this.isTapActionApplied(action)),
 		);
+		// The head links to the type of the records the pane shows, so a reader reaches the type from any record's column.
+		const type = this.dataset.columnKey === undefined ? undefined : paneTypeOf(this.dataset.columnKey);
 		const spine = html`<div class=${CLASS.SPINE} data-concern=${SHU_CONCERNS["pane-spine"]}>
 			<slot name=${ownSpine ? "" : SPINE_SLOT} @slotchange=${this.onSlotChange}></slot>
 		</div>`;
@@ -728,6 +731,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 				}
 				<button type="button" class=${CLASS.LABEL} data-concern=${SHU_CONCERNS["pane-label"]} ${controlState(ARIA_PARTS.expanded, !collapsed)}
 					title=${stateTitle} @click=${this.onTitlePress}>${label}</button>
+				${type === undefined || type === label ? nothing : typeRef(type)}
 				${this.state.active ? this.renderTapUndoButtons() : nothing}
 			</div>
 			${collapsed ? spine : html`<div class=${CLASS.CONTENT}>${this.declarationDetails(view)}<slot @slotchange=${this.onSlotChange}></slot></div>`}

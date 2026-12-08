@@ -280,6 +280,18 @@ export function parseColEntry(raw: string, context: TPaneContext): DesiredPane |
 	return parsedPane({ paneType: "component", tag: body, label: context.componentTitle(body), ...placement });
 }
 
+/** Returns the type of the records a pane's column entry names, or undefined where its kind doesn't show a type's records, as a view pane
+ *  doesn't. A pane's head links to it. */
+export function paneTypeOf(raw: string): string | undefined {
+	const { id: body } = splitPaneEntry(raw);
+	for (const kind of Object.values(PANE_KINDS) as TAnyPaneKind[]) {
+		if (!kind.prefix || !kind.parse || !body.startsWith(kind.prefix)) continue;
+		const parsed: { persistedAs?: unknown } | null = kind.parse(body.slice(kind.prefix.length));
+		return typeof parsed?.persistedAs === "string" ? parsed.persistedAs : undefined;
+	}
+	return undefined;
+}
+
 /** Returns the pane `input` states, or null where the schema refuses it. */
 function parsedPane(input: unknown): DesiredPane | null {
 	const r = DesiredPaneSchema.safeParse(input);

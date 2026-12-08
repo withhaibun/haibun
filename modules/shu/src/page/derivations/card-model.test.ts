@@ -4,7 +4,7 @@ import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { Access, LinkRelations, NOTE_LABEL, noteDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { bodyDomainDefinition } from "@haibun/core/lib/domains/resource-domains.js";
 import { CARD_KEY, type TCardProjection } from "@haibun/core/lib/steps/domains/card-projection.js";
-import { cardModel, cardOf, MAX_SUMMARY_FIELDS } from "./card-model.js";
+import { cardModel, cardOf, incomingGroupOf, MAX_SUMMARY_FIELDS } from "./card-model.js";
 import { ACCESS_STATE } from "./access.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
@@ -87,5 +87,15 @@ describe("a record's card", () => {
 
 	it("refuses a record that doesn't carry its card", () => {
 		expect(() => cardOf({ "@id": "record:note/n1" })).toThrow(`carries its card under ${CARD_KEY}`);
+	});
+});
+
+describe("a group of the records that reach a record", () => {
+	it("states the relation, the count and the card of each record, and is absent where no record reaches the record", () => {
+		const relation = { edge: "mentions", phrase: "mentions" };
+		const group = incomingGroupOf(relation, { vertices: [note({})], total: 7, saturated: true }, NOTE);
+		expect(group).toMatchObject({ from: NOTE_LABEL, edge: "mentions", phrase: "mentions", counts: { total: 7, saturated: true } });
+		expect(group?.cards.map((card) => card.address)).toEqual([{ persistedAs: NOTE_LABEL, id: "n1" }]);
+		expect(incomingGroupOf(relation, { vertices: [], total: 0, saturated: false }, NOTE)).toBeUndefined();
 	});
 });

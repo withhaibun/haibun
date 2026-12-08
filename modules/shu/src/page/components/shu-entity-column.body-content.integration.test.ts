@@ -53,7 +53,7 @@ describe("entity body content renders for every type and view that should show i
 			{ id: "b-html", content: "<p>hello</p>", mediaType: "text/html" },
 			{ id: "b-text", content: "hello", mediaType: "text/plain" },
 		]);
-		expect(html).toContain(`data-concern="${SHU_CONCERNS["email-body-iframe"]}"`);
+		expect(html).toContain(`data-concern="${SHU_CONCERNS["body-frame"]}"`);
 		expect(html).toContain('class="content-toolbar"'); // the rendered switcher container, not the CSS rule
 		expect(html).toContain("text/html");
 		expect(html).toContain("text/plain");
@@ -83,32 +83,32 @@ describe("entity body content renders for every type and view that should show i
 
 	it("file with a single markdown body: shows the iframe (one type doesn't need a switcher)", async () => {
 		const html = await render("File", { id: "f1", name: "notes.md" }, [{ id: "fb", content: "# Notes", mediaType: "text/markdown" }]);
-		expect(html).toContain(`data-concern="${SHU_CONCERNS["email-body-iframe"]}"`);
+		expect(html).toContain(`data-concern="${SHU_CONCERNS["body-frame"]}"`);
 		expect(html).not.toContain('class="content-toolbar"');
 	});
 
 	it("note with a markdown body shows its content", async () => {
 		const html = await render("Note", { id: "c1", attributedTo: "did:web:x" }, [{ id: "cb", content: "looks good", mediaType: "text/markdown" }]);
-		expect(html).toContain(`data-concern="${SHU_CONCERNS["email-body-iframe"]}"`);
+		expect(html).toContain(`data-concern="${SHU_CONCERNS["body-frame"]}"`);
 	});
 
 	it("document with a json body shows its content under a disclosure that starts closed, as the record's Data does", async () => {
 		const html = await render("Document", { id: "doc1", issuer: "did:web:i", subject: "did:web:s" }, [
 			{ id: "vb", content: '{"age_over_18":true}', mediaType: "application/json" },
 		]);
-		expect(html).toContain(`data-concern="${SHU_CONCERNS["email-body-iframe"]}"`);
+		expect(html).toContain(`data-concern="${SHU_CONCERNS["body-frame"]}"`);
 		expect(html).toContain(`<details class="shu-disclosure" data-concern="${SHU_CONCERNS["body-document"]}"`);
 	});
 
 	it("REGRESSION: an entity with only an id plus a body still renders the content (not hidden as a stub)", async () => {
 		const html = await render("File", { id: "only-id" }, [{ id: "ob", content: "# Body is the substance", mediaType: "text/markdown" }]);
-		expect(html).toContain(`data-concern="${SHU_CONCERNS["email-body-iframe"]}"`);
+		expect(html).toContain(`data-concern="${SHU_CONCERNS["body-frame"]}"`);
 		expect(html).not.toContain(`data-concern="${SHU_CONCERNS["entity-stub"]}"`);
 	});
 
 	it("skips bodies without content or mediaType (doesn't render an empty iframe)", async () => {
 		const html = await render("File", { id: "f2", name: "x" }, [{ id: "empty", content: "", mediaType: "text/markdown" }]);
-		expect(html).not.toContain(`data-concern="${SHU_CONCERNS["email-body-iframe"]}"`);
+		expect(html).not.toContain(`data-concern="${SHU_CONCERNS["body-frame"]}"`);
 	});
 
 	it("REGRESSION: a literal body-presentation field (content) renders as an inline block, not dropped and not a stub", async () => {

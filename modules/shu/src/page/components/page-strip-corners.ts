@@ -10,14 +10,15 @@ import { html, nothing, type ReactiveController, type TemplateResult } from "lit
 import { customElementsHtml, safeHTML } from "../derivations/safe-html.js";
 import { AccessQueryLevelSchema, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
 import { AuthorityController } from "../controllers/authority-controller.js";
-import { AWAITING_DECISION, PAGE_SETTINGS_TITLE, PERMISSIONS_SLOT, SHU_TAG, SHU_VIEW_TITLE } from "../../domains/elements.js";
+import { PAGE_SETTINGS_TITLE, PERMISSIONS_SLOT, SHU_TAG, SHU_VIEW_TITLE } from "../../domains/elements.js";
 import { actualitySpan } from "../client-cache/controllers/actuality-controller.js";
-import { getUiExtensionTags } from "../controllers/catalog-controller.js";
+import { followCatalog, getConcernCatalog, getUiExtensionTags, hasCatalog } from "../controllers/catalog-controller.js";
 import { PERMISSIONS_SUMMARY, summaryOf, type TPermissionsSummary } from "./shu-permissions.js";
 import type { TControllerHost } from "./controller-host.js";
 import { reportToRun } from "../controllers/client-log-controller.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
-import { refOf, type TRef } from "../derivations/markdown.js";
+import { awaitingOf, type TAwaiting } from "../derivations/target-counts.js";
+import { TargetCountsController } from "../controllers/target-counts-controller.js";
 import { requestPane, showsPane } from "../controllers/pane-controller.js";
 import { SHU_EVENT, SHU_TAP_ACTION_ICONS, TAP_ACTIONS_DRAWER_ICON, type TTapAction } from "../../domains/elements.js";
 import { getPageTapAction, TAP_ACTION_EVENT, TAP_ACTION_RUNS, type TCopyResult } from "../controllers/tap-action-controller.js";
@@ -76,19 +77,6 @@ const CORNER_DISMISS: Record<TCorner, typeof CLICK_AWAY | "panel"> = {
 	[CORNER.COLUMN_ACTIONS]: CLICK_AWAY,
 	[CORNER.VIEW_SETTINGS]: CLICK_AWAY,
 };
-
-/** What an extension in the permissions area reports awaits the reader's decision: how many, and the reference that leads
- *  to them. */
-type TAwaiting = { count: number; ref: TRef | null };
-
-/** The awaiting mark an event's detail states, or null for a detail whose count is not a number, which doesn't state a mark.
- *  A count below zero is zero, and a reference of a kind a ref cannot open isn't a reference. */
-export function awaitingOf(detail: { count?: unknown; kind?: string; target?: Record<string, unknown> } | undefined): TAwaiting | null {
-	const count = Number(detail?.count ?? 0);
-	if (!Number.isFinite(count)) return null;
-	const ref = refOf(detail?.kind, detail?.target);
-	return { count: Math.max(0, count), ref: ref === undefined ? null : ref };
-}
 
 /** A span in seconds or minutes, whichever reads shorter. */
 const spanLabel = (ms: number): { n: number; unit: "s" | "m" } => {
@@ -164,10 +152,12 @@ export class PageStripCorners implements ReactiveController {
 	}
 	#status = "";
 	#summary: TPermissionsSummary = { holds: 0, principals: 0 };
-	#awaiting: TAwaiting = { count: 0, ref: null };
+	/** The counts of the records of each type that states its status, which state what awaits the reader's decision. */
+	readonly #targets: TargetCountsController;
 	#timeOffset: TTimeOffset = LIVE_OFFSET;
 	#unsubTapAction?: () => void;
 	#unsubDrawer?: () => void;
+	#unsubRegistry?: () => void;
 	#trigger: HTMLElement | null = null;
 	#viewDrawer: Extract<TViewDrawerUpdate, { shown: true }> | null = null;
 
@@ -175,6 +165,7 @@ export class PageStripCorners implements ReactiveController {
 		this.#host = host;
 		this.#deps = deps;
 		this.#authority = new AuthorityController(host);
+		this.#targets = new TargetCountsController(host);
 		this.#notice = new AnnounceController(host, POLITENESS.polite);
 		host.addController(this);
 	}
@@ -195,12 +186,12 @@ export class PageStripCorners implements ReactiveController {
 		document.addEventListener("keydown", this.#onDocumentKey);
 		document.addEventListener(SHU_EVENT.STATE_CHANGE, this.#onColumnState);
 		document.addEventListener(SHU_EVENT.VIEW_DRAWER, this.#onViewDrawer);
-		// An extension in the permissions area reports what awaits from anywhere in the page, so the mark shows before the
-		// popover has been opened.
-		document.addEventListener(AWAITING_DECISION, this.#onAwaiting);
 		this.#host.addEventListener(PERMISSIONS_SUMMARY, this.#onSummary);
 		// Read once so the numbers are there before the panel is opened, and taken from the panel after, since the panel
 		// reads again whenever what holds changes.
+		// The targets are followed as the registry holds actuality's concerns, which a page reads after the strip connects.
+		this.#unsubRegistry = followCatalog(this.#followTargets);
+		this.#followTargets();
 		void this.#authority
 			.read()
 			.then((held) => this.#setSummary(summaryOf(held)))
@@ -210,13 +201,13 @@ export class PageStripCorners implements ReactiveController {
 	hostDisconnected(): void {
 		this.#unsubTapAction?.();
 		this.#unsubDrawer?.();
+		this.#unsubRegistry?.();
 		this.#viewDrawer?.close();
 		this.#viewDrawer = null;
 		document.removeEventListener("pointerdown", this.#onDocumentPress, true);
 		document.removeEventListener("keydown", this.#onDocumentKey);
 		document.removeEventListener(SHU_EVENT.STATE_CHANGE, this.#onColumnState);
 		document.removeEventListener(SHU_EVENT.VIEW_DRAWER, this.#onViewDrawer);
-		document.removeEventListener(AWAITING_DECISION, this.#onAwaiting);
 		this.#host.removeEventListener(PERMISSIONS_SUMMARY, this.#onSummary);
 	}
 
@@ -462,16 +453,20 @@ export class PageStripCorners implements ReactiveController {
 		this.#host.requestUpdate();
 	}
 
+	/** Follows the types the catalog declares, once the page holds the catalog. */
+	#followTargets = (): void => {
+		if (hasCatalog()) this.#targets.follow(Object.keys(getConcernCatalog().persisted));
+	};
+
 	#onSummary = (e: Event): void => {
 		this.#setSummary((e as CustomEvent<TPermissionsSummary>).detail);
 	};
 
-	#onAwaiting = (e: Event): void => {
-		const awaiting = awaitingOf((e as CustomEvent).detail);
-		if (!awaiting) return;
-		this.#awaiting = awaiting;
-		this.#host.requestUpdate();
-	};
+	/** What awaits the reader's decision: the records of any type that states its status as potential, so the mark shows before the
+	 *  popover has been opened and leads to the type that holds them. */
+	get #awaiting(): TAwaiting {
+		return awaitingOf(this.#targets.counts);
+	}
 
 	/** The access indicator, above which the authority panel opens. Throws before the strip renders it. */
 	#accessIndicator(): HTMLElement {

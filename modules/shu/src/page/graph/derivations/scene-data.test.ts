@@ -28,7 +28,7 @@ const quads: TQuad[] = [
 ];
 
 const model = (over: Partial<Parameters<typeof visibleGraphModel>[0]> = {}) =>
-	visibleGraphModel({ quads, clusters: [], hiddenGraphs: [], hiddenPredicates: [], prune: false, roleRels: [], ...over });
+	visibleGraphModel({ quads, clusters: [], hiddenGraphs: [], hiddenPredicates: [], prune: false, roleRels: [], references: [], ...over });
 
 const ids = (m: ReturnType<typeof visibleGraphModel>): string[] => m.nodes.map((n) => n.id).sort();
 const rels = (m: ReturnType<typeof visibleGraphModel>): string[] => m.edges.map((e) => e.predicate).sort();
@@ -64,6 +64,39 @@ describe("the prune, which reads what is left rather than what was there", () =>
 	});
 });
 
+describe("a record the store doesn't hold, which a visible edge points at", () => {
+	const absent = { persistedAs: "Action", id: "heat-oven" };
+	const tasks = [quad("bake", "requires", "heat-oven", "Action", "Action"), quad("bake", "name", "Bake", "Action")];
+
+	it("is a node marked as a reference of its type, with the edge that points at it", () => {
+		const shown = model({ quads: tasks, references: [absent] });
+		expect(shown.nodes.find((node) => node.id === "heat-oven")).toMatchObject({ type: "Action", displayLabel: "heat-oven", properties: { _reference: true } });
+		expect(shown.edges.map((edge) => [edge.from, edge.predicate, edge.to])).toEqual([["bake", "requires", "heat-oven"]]);
+	});
+
+	it("isn't drawn where no visible edge points at it, where its type is hidden, or where the store holds the record", () => {
+		expect(ids(model({ quads: [quad("bake", "name", "Bake", "Action")], references: [absent] }))).toEqual(["bake"]);
+		expect(ids(model({ quads: [...tasks, quad("heat-oven", "name", "Oven", "Action")], references: [absent] })), "the record is held").toEqual(["bake", "heat-oven"]);
+		expect(ids(model({ quads: tasks, references: [absent], hiddenGraphs: ["Action"] }))).toEqual([]);
+	});
+
+	it("changes the hash of the scene's inputs", () => {
+		const data = (references: TSceneData["references"]): TSceneData => ({
+			quads: tasks,
+			clusters: [],
+			hiddenGraphs: [],
+			hiddenPredicates: [],
+			prune: false,
+			roleRels: [],
+			references,
+			viewType: "gantt",
+			options: {},
+			timeCursor: null,
+		});
+		expect(sceneDataHash(data([absent]))).not.toBe(sceneDataHash(data([])));
+	});
+});
+
 describe("the hash a repaint compares before it builds a model (PF31)", () => {
 	const data = (over: Partial<TSceneData> = {}): TSceneData => ({
 		quads,
@@ -72,6 +105,7 @@ describe("the hash a repaint compares before it builds a model (PF31)", () => {
 		hiddenPredicates: [],
 		prune: false,
 		roleRels: [],
+		references: [],
 		viewType: "force",
 		options: { flatten: false },
 		timeCursor: null,
@@ -97,8 +131,8 @@ describe("the hash a repaint compares before it builds a model (PF31)", () => {
 
 describe("how many nodes prune takes out", () => {
 	it("counts the nodes without an edge, and counts zero when prune is off", () => {
-		expect(visibleGraph({ quads, clusters: [], hiddenGraphs: [], hiddenPredicates: [], prune: false, roleRels: [] }).pruned).toBe(0);
-		const pruned = visibleGraph({ quads, clusters: [], hiddenGraphs: ["Email", "File"], hiddenPredicates: [], prune: true, roleRels: [] });
+		expect(visibleGraph({ quads, clusters: [], hiddenGraphs: [], hiddenPredicates: [], prune: false, roleRels: [], references: [] }).pruned).toBe(0);
+		const pruned = visibleGraph({ quads, clusters: [], hiddenGraphs: ["Email", "File"], hiddenPredicates: [], prune: true, roleRels: [], references: [] });
 		expect(ids(pruned.model), "the one linked node is the Principal, whose edges went with the hidden types").toEqual([]);
 		expect(pruned.pruned).toBe(1);
 	});

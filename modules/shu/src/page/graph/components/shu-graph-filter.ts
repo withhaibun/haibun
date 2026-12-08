@@ -3,7 +3,7 @@
  * shared by every graph view. Hosts publish their raw data via `setSource`;
  * on change, the component dispatches `graph-filter-change` with
  * `{ overrides, perTypeLimit }` (the user's explicit per-type show/hide choices;
- * hosts combine them with the instrumentation-default predicate). Bubbles +
+ * hosts combine them with the hidden groups' types). Bubbles +
  * composed so any ancestor can listen.
  *
  * Time-aware. The filter is itself a `ShuElement`, so it receives TIME_SYNC
@@ -16,7 +16,7 @@
  * settings toggle is the single switch for revealing every settings surface.
  */
 import { SHU_CONCERNS } from "../../../domains/concern-targets.js";
-import { html, css, unsafeCSS, type TemplateResult } from "lit";
+import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import * as z from "zod";
 import { ariaOnControl } from "../../../domains/aria.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
@@ -29,10 +29,13 @@ import { defineElement } from "../../controllers/element-controller.js";
 import { DEFAULT_PER_TYPE_LIMIT, MAX_PER_TYPE_LIMIT } from "../domains/snapshot.js";
 import { colorForType } from "../derivations/type-colors.js";
 import { storedFields } from "../../controllers/setting-controller.js";
-import { instrumentationTypes } from "../../controllers/catalog-controller.js";
+import { typeGroups } from "../../controllers/catalog-controller.js";
 import {
 	projectFilterClusters,
 	effectiveHiddenTypes,
+	groupChips,
+	subjectScopedOverrides,
+	typesOfGroups,
 	derivePredicates,
 	explicitlyHidden,
 	RECENCY_ALL,
@@ -53,7 +56,7 @@ import { errorDetail } from "@haibun/core/lib/domains/util.js";
 
 const StateSchema = z.object({
 	// The user's EXPLICIT per-type visibility choices (true = shown, false = hidden). A type absent here follows the
-	// instrumentation-default predicate. Persisted, and combined with that default via effectiveHiddenTypes.
+	// hidden groups of types. Persisted, and combined with that default via effectiveHiddenTypes.
 	// Storing only deliberate choices, never a seeded default, is what lets a default change re-apply and prevents
 	// writing the default irreversibly into the user's cookie.
 	overrides: z.record(z.string(), z.boolean()),
@@ -121,7 +124,7 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 
 	/** Hosts read this before their first fetch so the persisted overrides apply on initial load (without a second round-trip).
 	 * Reads the same persistFields store the instance restores from (per `scope`, the persist scope its graph scope states). Hosts
-	 * combine these overrides with the instrumentation-default predicate via `effectiveHiddenTypes`: the default is
+	 * combine these overrides with the hidden groups via `effectiveHiddenTypes`: the default is
 	 * never persisted here. A field the store doesn't hold keeps its initial state; stored fields the schema refuses throw,
 	 * as the instance's own restore does. */
 	static getPersistedFilter(scope: string): { overrides: Record<string, boolean>; hiddenPredicates: string[]; perTypeLimit: number; recency: TRecencyFilter } {
@@ -138,6 +141,8 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 	private knownClusters = new Map<string, TCluster>();
 	private quads: TQuad[] = [];
 	private activeAccessKeys: ReadonlySet<string> | null = null;
+	/** The type an index states as the host's subject, which scopes the legend as it scopes the graph, or null for the whole store. */
+	private subject: string | null = null;
 
 	constructor() {
 		// persistFields restores overrides/perTypeLimit on connect; the initial state holds until then.
@@ -149,10 +154,11 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 	 * arrives or the quad set changes; the filter takes it from there and
 	 * re-derives its legend on every TIME_SYNC.
 	 */
-	setSource(knownClusters: Map<string, TCluster>, quads: TQuad[], activeAccessKeys: ReadonlySet<string> | null): void {
+	setSource(knownClusters: Map<string, TCluster>, quads: TQuad[], activeAccessKeys: ReadonlySet<string> | null, subject: string | null): void {
 		this.knownClusters = knownClusters;
 		this.quads = quads;
 		this.activeAccessKeys = activeAccessKeys;
+		this.subject = subject;
 		this.requestUpdate();
 	}
 
@@ -196,7 +202,7 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 
 	private dispatchChange(): void {
 		// overrides/perTypeLimit persist automatically via setState (persistFields); the dispatch just notifies hosts, which
-		// combine the overrides with the instrumentation-default predicate (effectiveHiddenTypes) to derive what renders.
+		// combine the overrides with the hidden groups (effectiveHiddenTypes) to derive what renders.
 		this.dispatchEvent(
 			new CustomEvent(SHU_EVENT.GRAPH_FILTER_CHANGE, {
 				detail: {
@@ -307,14 +313,11 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 		const clusters = this.deriveClusters(visibleQuads)
 			.slice()
 			.sort((a, b) => a.type.localeCompare(b.type));
-		// Chip checked = effectively visible: the user's explicit override, else the instrumentation-default predicate. One source.
-		const hiddenTypes = new Set(
-			effectiveHiddenTypes(
-				clusters.map((c) => c.type),
-				this.state.overrides,
-				instrumentationTypes(),
-			),
-		);
+		// Chip checked = effectively visible: the user's explicit override, else the scope of the subject and the hidden groups. One source.
+		const types = clusters.map((c) => c.type);
+		const groups = typeGroups();
+		const grouped = typesOfGroups(groups);
+		const hiddenTypes = new Set(effectiveHiddenTypes(types, subjectScopedOverrides(types, this.subject, this.state.overrides), grouped));
 		const typeChip = (c: TCluster): TChip => ({
 			id: c.type,
 			label: c.type,
@@ -334,11 +337,21 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 		const schemaClusters = clusters.filter((c) => isSchemaType(c.type));
 		const schemaShown = schemaClusters.length > 0 && schemaClusters.every((c) => !hiddenTypes.has(c.type));
 		const hiddenPreds = new Set(this.hiddenPredicates());
+		const hiddenGroups = groupChips(groups, new Set(types), hiddenTypes);
+		const groupChipsTpl =
+			hiddenGroups.length === 0
+				? nothing
+				: html`<shu-chip-group
+						name="groups"
+						.chips=${hiddenGroups.map(({ group, label, types: held, shown }): TChip => ({ id: group, label, checked: shown, count: counted(held.length) }))}
+						.onToggle=${(group: string, checked: boolean) => this.setTypeVisibility(hiddenGroups.find((hidden) => hidden.group === group)?.types ?? [], checked)}
+					></shu-chip-group>`;
 		const predicateChips = derivePredicates(visibleQuads).map(
 			(p): TChip => ({ id: p.predicate, label: p.predicate, checked: !hiddenPreds.has(p.predicate), count: counted(p.count) }),
 		);
 		return this.rows([
-			html`<shu-chip-group name="types" .chips=${clusters.filter((c) => !isSchemaType(c.type)).map(typeChip)} .onToggle=${this.onChipToggle} .onPreview=${this.onChipPreview}></shu-chip-group>
+			html`<shu-chip-group name="types" .chips=${clusters.filter((c) => !isSchemaType(c.type) && !grouped.has(c.type)).map(typeChip)} .onToggle=${this.onChipToggle} .onPreview=${this.onChipPreview}></shu-chip-group>
+				${groupChipsTpl}
 				<button type="button" class="solo" data-concern=${SHU_CONCERNS["graph-filter-solo"]} ${this.controlOf("soloWaiting")} @click=${this.toggleSolo}>1️⃣</button>`,
 			html`<shu-chip-group name="properties" .chips=${predicateChips} .onToggle=${this.onPredicateToggle}></shu-chip-group>`,
 			html`<shu-field label="classes &amp; predicates" trailing>

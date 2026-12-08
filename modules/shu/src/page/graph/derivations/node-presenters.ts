@@ -9,8 +9,11 @@ import { colorForType } from "./type-colors.js";
 import { CLASS_LABEL, LinkRelations, PROPERTY_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { SEQ_PATH_FIELD } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import { eventMarkerStyle } from "../../derivations/event-marker.js";
-import { taskStateMark } from "../../derivations/status-mark.js";
+import { REFERENCE_MARK_STYLE, taskStateMark } from "../../derivations/status-mark.js";
+import { REFERENCE_MARK } from "@haibun/core/lib/records/domains/unit.js";
 import { TASK_STATES_FIELD, TaskStatesSchema, type TTaskState } from "@haibun/core/lib/records/domains/task-state.js";
+import { typeCollectionRemedy } from "@haibun/core/lib/domains/typed-links.js";
+import type { TOpenRef } from "@haibun/core/lib/rpc-wire.js";
 import { assertNodeMark, type NodeMark } from "../domains/graph-scene.js";
 
 /** The slice of a node a presenter reads, identity + display name + @type. */
@@ -30,12 +33,19 @@ export const taskStatesOf = (n: Pick<SceneNode, "properties">): readonly TTaskSt
 	return Array.isArray(states) ? TaskStatesSchema.shape.states.parse(states) : [];
 };
 
+/** Whether the node stands for a record the store doesn't hold, which another record names. */
+export const isReference = (n: Pick<SceneNode, "properties">): boolean => n.properties?.[REFERENCE_MARK] === true;
+
+/** The remedy of a node that stands for a record the store doesn't hold: it opens the type's records, where the record is created. Undefined for a node of a held record. */
+export const referenceRemedyOf = (n: Pick<SceneNode, "type" | "properties">): TOpenRef | undefined => (isReference(n) ? typeCollectionRemedy(n.type) : undefined);
+
 /** The mark of the task states a node's record holds, or undefined where it holds none. */
 const taskMarkOf = (n: SceneNode): ReturnType<typeof taskStateMark> => taskStateMark(taskStatesOf(n));
 
-/** A node's label: its name, after the symbol of its task states' mark where its record holds any, so colour isn't the only signal of
- *  a state. The words of each state are read in the node's line of the reading, beside its type and what the picture shows of it. */
+/** A node's label: its name, after the symbol of its task states' mark where its record holds any, or of the reference mark where the store
+ *  doesn't hold its record, so colour isn't the only signal of a state. The words of each state are read in the node's line of the reading. */
 export const labelOf = (n: SceneNode): string => {
+	if (isReference(n)) return `${REFERENCE_MARK_STYLE.icon} ${n.name}`;
 	const mark = taskMarkOf(n);
 	return mark === undefined ? n.name : `${mark.style.icon} ${n.name}`;
 };
@@ -44,6 +54,7 @@ export const labelOf = (n: SceneNode): string => {
  *  type's colour. The record's id and level read as its step's event does, so a node marks a nested call's failure or a handed-out
  *  call as its timeline row does, and not as a fault. */
 const colourOf = (n: SceneNode): string => {
+	if (isReference(n)) return REFERENCE_MARK_STYLE.color;
 	const mark = taskMarkOf(n);
 	if (mark !== undefined) return mark.style.color;
 	const status = n.properties?.[LinkRelations.ACTION_STATUS.rel];

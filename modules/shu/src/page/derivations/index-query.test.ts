@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { THREAD_ORDER } from "@haibun/core/lib/domains/hypermedia.js";
 import { ViewQuerySchema } from "../domains/view-query.js";
 import { THREAD_ORDER_STATED } from "../../domains/elements.js";
-import { INDEX_ORDER, indexOrder, ORDER_DIRECTION, orderText, queryOfType, RANKED_ORDER, searchExpression, subSearchesOf } from "./index-query.js";
+import { INDEX_ORDER, indexOrder, ORDER_DIRECTION, listedTypes, orderText, queryOfType, RANKED_ORDER, searchExpression, subSearchesOf } from "./index-query.js";
 
 const FIELDS = ["folder", "account"];
 const query = (fields: Record<string, unknown>) => ViewQuerySchema.parse(fields);
@@ -64,5 +64,22 @@ describe("the order of the index", () => {
 		expect(orderText(indexOrder(query({ order: "asc" }), EMAIL, "thread"))).toBe(THREAD_ORDER_STATED);
 		expect(orderText(indexOrder(query({}), EMAIL, "table"))).toBe(`receivedAt ${ORDER_DIRECTION.desc}`);
 		expect(orderText(indexOrder(query({ q: "minutes" }), EMAIL, "table"))).toBe(RANKED_ORDER);
+	});
+});
+
+describe("the types the index lists where it holds no query", () => {
+	const persisted = {
+		SeqPath: { label: "SeqPath", instrumentation: true, configuration: false },
+		Binding: { label: "Binding", instrumentation: false, configuration: true },
+		Email: { label: "Email", instrumentation: false, configuration: false },
+	};
+
+	it("hides the instrumentation and configuration groups by default", () => {
+		expect(listedTypes(persisted, new Set())).toEqual(["Email"]);
+	});
+
+	it("adds the types of each group that is shown, in the declared order", () => {
+		expect(listedTypes(persisted, new Set(["configuration"]))).toEqual(["Binding", "Email"]);
+		expect(listedTypes(persisted, new Set(["instrumentation", "configuration"]))).toEqual(["SeqPath", "Binding", "Email"]);
 	});
 });

@@ -5,6 +5,10 @@
 import * as z from "zod";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import type { TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
+import { QUEUED_STATUS } from "@haibun/core/lib/records/domains/queue.js";
+import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
+import type { TCounted } from "@haibun/core/lib/domains/hypermedia.js";
+import { refOf, type TRef } from "./markdown.js";
 import { hasValue, manchesterOf } from "@haibun/core/lib/records/domains/class-expression.js";
 
 /** A type a ticker works over, the field that states each record's status, and the values the field holds. */
@@ -31,3 +35,16 @@ export function targetStatuses(catalog: TConcernCatalog, relsOf: (type: string) 
 
 /** Returns the expression of the records whose `statusField` holds `status`, in Manchester syntax, which a count and a type's pane read. */
 export const statusExpression = (statusField: string, status: string): string => manchesterOf(hasValue(statusField, status));
+
+/** What awaits a reader's decision: how many records hold the status that states they await one, and the reference to the first type whose records do. */
+export type TAwaiting = { count: number; ref: TRef | null };
+
+/** Returns what awaits a decision among the counts of the types that state their status: the records of each type whose status is
+ *  potential. A type whose count wasn't read adds none and the reference is the first type, in the catalog's order, that has records waiting. */
+export function awaitingOf(counted: ReadonlyArray<{ type: string; counts: ReadonlyArray<{ status: string; count: TCounted | undefined }> }>): TAwaiting {
+	const waiting = counted
+		.map(({ type, counts }) => ({ type, total: counts.find(({ status }) => status === QUEUED_STATUS.potential)?.count?.total ?? 0 }))
+		.filter(({ total }) => total > 0);
+	const first = waiting[0];
+	return { count: waiting.reduce((sum, { total }) => sum + total, 0), ref: first === undefined ? null : (refOf(REF_DENOTES.type, { domain: first.type }) ?? null) };
+}

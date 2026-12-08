@@ -3,7 +3,17 @@
  * registry the page holds. Each reader throws before the page reads actuality's steps, and names what it read. The dropdown
  * values each type offers are held in the root, across the page's bundles.
  */
-import { threadEdgesOf, type TConcernCatalog, type TTitledBy } from "@haibun/core/lib/domains/hypermedia.js";
+import {
+	landingTypeOf,
+	primaryFieldsOf,
+	threadEdgesOf,
+	typeGroupOf,
+	typeGroupsOf,
+	type TConcernCatalog,
+	type THypermediaConcern,
+	type TTitledBy,
+	type TTypeGroup,
+} from "@haibun/core/lib/domains/hypermedia.js";
 import { isSubPropertyOf, LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { pageRegistry, selectValues } from "../root.js";
 import * as Catalog from "../derivations/catalog.js";
@@ -18,13 +28,15 @@ const catalog = (what: string): Catalog.TCatalog => heldCatalog(pageRegistry(), 
 /** Whether the page holds a catalog, which a page that carries a record without the site's registry doesn't. */
 export const hasCatalog = (): boolean => holdsCatalog(pageRegistry());
 
-/** Returns the first type the catalog declares, which a view that isn't given a type reads. Throws where the catalog
- *  doesn't declare a type. */
-export function firstDeclaredType(): string {
-	const [first] = getTypes();
-	if (first === undefined) throw new Error("the catalog doesn't declare a type, so a view that isn't given one doesn't read one");
-	return first;
-}
+/** Calls `listener` each time the page's read of actuality's steps changes, which is when the catalog the page holds changes. Returns the call that stops it. */
+export const followCatalog = (listener: () => void): (() => void) => pageRegistry().state.subscribe(listener);
+
+/** Returns the type the index opens on where the address doesn't name one (`landingTypeOf`). Throws where every type the catalog declares is
+ *  in a hidden group and none states `index.landing`. */
+export const landingType = (): string => landingTypeOf(getConcernCatalog().persisted);
+
+/** Returns each group of types a view hides until a reader shows it, with its label and its types (`typeGroupsOf`). */
+export const typeGroups = (): TTypeGroup[] => typeGroupsOf(getConcernCatalog().persisted);
 
 /** Returns the label and declaration of each UI extension the concerns mount in one of `slots` from a script. */
 export const slotExtensions = (slots: ReadonlyArray<string>): Array<[string, Record<string, unknown>]> =>
@@ -200,4 +212,29 @@ export function ganttTimeFieldsFor(label: string): { startField: string; endFiel
 	const startField = entries.find(([, rel]) => isSubPropertyOf(rel, LinkRelations.GANTT_START.rel))?.[0];
 	const endField = entries.find(([, rel]) => isSubPropertyOf(rel, LinkRelations.GANTT_END.rel))?.[0];
 	return { startField: startField === undefined ? LinkRelations.STARTED_AT_TIME.rel : startField, ...(endField === undefined ? {} : { endField }) };
+}
+
+/** Returns the declaration of the type `label`. Throws where the catalog doesn't declare it. */
+export function concernOfType(label: string): THypermediaConcern {
+	const concern = getConcernCatalog().persisted[label];
+	if (concern === undefined) throw new Error(`the catalog doesn't declare the type ${label}`);
+	return concern;
+}
+
+/** Returns the properties and edges a record pane of `label` shows first, in order (`primaryFieldsOf`). */
+export const primaryFieldsOfType = (label: string): readonly string[] => primaryFieldsOf(concernOfType(label));
+
+/** An edge of a type that points at records of another: the type it starts from, the edge, and the phrase the edge reads as. */
+export type TIncomingRelation = { from: string; edge: string; phrase: string };
+
+/** Returns the relations that reach records of `label`: each edge of a type outside the hidden groups whose range names `label`, in the
+ *  catalog's declared order, with the phrase its declaration gives it, else its name. */
+export function incomingRelationsOf(label: string): TIncomingRelation[] {
+	return Object.values(getConcernCatalog().persisted).flatMap((concern) =>
+		typeGroupOf(concern) !== undefined
+			? []
+			: Object.entries(getEdgeRanges(concern.label) ?? {}).flatMap(([edge, range]) =>
+					range.includes(label) ? [{ from: concern.label, edge, phrase: getDeclaredEdgeLabel(edge) ?? edge }] : [],
+				),
+	);
 }

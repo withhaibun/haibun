@@ -1,5 +1,5 @@
 /**
- * Every symbol of DL notation a graph's label draws is drawn by a font shu serves: the math font holds a glyph for each, as
+ * Every symbol of DL notation and every mark of a task's state or a reference that a graph's label draws is drawn by a font shu serves: the math font holds a glyph for each, as
  * troika's parser, which draws the labels, reads the font.
  */
 import { readFileSync } from "node:fs";
@@ -7,6 +7,10 @@ import { describe, expect, it } from "vitest";
 import { DL_SYMBOL } from "@haibun/core/lib/records/domains/axioms.js";
 import { MATH_FONT_FILE } from "./bundle-file.js";
 import { MATH_CODE_POINTS } from "../derivations/label-font-fallback.js";
+import { REFERENCE_MARK_STYLE, TASK_STATE_MARKS } from "../page/derivations/status-mark.js";
+
+/** The symbols the labels draw from the math font. */
+const SYMBOLS = [...Object.values(DL_SYMBOL), ...Object.values(TASK_STATE_MARKS).map(({ icon }) => icon), REFERENCE_MARK_STYLE.icon];
 
 /** troika's parser of a font and its conversion of WOFF, as its worker loads them. Its parser names the worker's global. */
 async function fontParser(): Promise<(woff: Buffer) => (point: number) => boolean> {
@@ -23,9 +27,9 @@ async function fontParser(): Promise<(woff: Buffer) => (point: number) => boolea
 }
 
 describe("the fonts of the graph's labels", () => {
-	it("draw every symbol of DL notation, which the resolver gives the math font", async () => {
+	it("draw every symbol of DL notation and every mark of a state, which the resolver gives the math font", async () => {
 		const holds = (await fontParser())(readFileSync(MATH_FONT_FILE));
-		expect(MATH_CODE_POINTS, "the resolver gives the math font every DL symbol").toEqual(Object.values(DL_SYMBOL).map((symbol) => symbol.codePointAt(0)));
+		expect(MATH_CODE_POINTS, "the resolver gives the math font every symbol").toEqual([...new Set(SYMBOLS)].map((symbol) => symbol.codePointAt(0)));
 		expect(
 			MATH_CODE_POINTS.filter((point) => !holds(point)).map((point) => String.fromCodePoint(point)),
 			"the symbols the math font doesn't hold",

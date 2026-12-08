@@ -20,12 +20,16 @@ import { ARIA_PART } from "../../../domains/aria.js";
 import { setAccessible } from "../../components/accessible-attributes.js";
 import { linkEndId, type FGNode } from "../domains/graph-types.js";
 import { READ_STATE } from "../domains/views.js";
+import { render } from "lit";
+import { REFERENCE_MARK_STYLE, TASK_STATE_MARKS, type TEventMarkerStyle } from "../../derivations/status-mark.js";
+import { refTpl } from "../../components/shu-ref.js";
+import { refOf } from "../../derivations/markdown.js";
 import { graphSummary } from "./renderer.js";
 import type { TDrawn, TGraphRenderer } from "../ports.js";
 import type { FocusState } from "../derivations/focus-policy.js";
-import { taskStatesOf } from "../derivations/node-presenters.js";
+import { isReference, referenceRemedyOf, taskStatesOf } from "../derivations/node-presenters.js";
 import { SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
-import { graphEdgeKey, SHU_CONCERNS, SHU_TARGETS } from "../../../domains/concern-targets.js";
+import { graphEdgeKey, pageConcern, SHU_CONCERNS, SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { CONCERN_ATTRIBUTE, concernSelector, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 const HTML_BUTTON = "button";
@@ -118,25 +122,65 @@ const idOfEvent = (e: Event): string | null => (e.target as Element | null)?.clo
 /** How far one press of a reschedule control moves a task's start and end: one day, in milliseconds. */
 export const RESCHEDULE_STEP_MS = 24 * 60 * 60 * 1000;
 
-/** The reschedule controls of a task's line: each by its concern, the direction it moves the task, and the words that name it. */
+/** The reschedule controls of a task's line: each by its concern, the direction it moves the task, and the words on the control. */
 const RESCHEDULE_CONTROLS = [
 	{ concern: SHU_CONCERNS["graph-task-earlier"], sign: -1, words: "a day earlier" },
 	{ concern: SHU_CONCERNS["graph-task-later"], sign: 1, words: "a day later" },
 ] as const;
 
-/** The controls that move task `n`'s start and end, each a press at a time, each named by its text after the task it moves. */
+/** The class of the group that holds a task's reschedule controls, and of the control that opens a reference's type. */
+const CONTROLS_CLASS = "reading-controls";
+
+/** The controls that move task `n`'s start and end, each a press at a time. Each one's label states its effect, and its accessible name adds the task it moves. */
 function rescheduleControls(doc: Document, n: FGNode, name: string, onReschedule: TA11yRendererDeps["onReschedule"]): HTMLSpanElement {
 	const group = doc.createElement("span");
+	group.className = CONTROLS_CLASS;
 	for (const { concern, sign, words } of RESCHEDULE_CONTROLS) {
 		const control = doc.createElement(HTML_BUTTON);
 		control.type = HTML_BUTTON;
 		control.setAttribute(CONCERN_ATTRIBUTE.concern, concern);
 		control.setAttribute(CONCERN_ATTRIBUTE.key, n.id);
-		control.textContent = `move ${name} ${words}`;
+		control.setAttribute(SHU_ATTR.ARIA_LABEL, `move ${name} ${words}`);
+		control.textContent = words;
 		control.addEventListener(CLICK_EVENT, () => onReschedule(n, sign * RESCHEDULE_STEP_MS));
 		group.append(control);
 	}
 	return group;
+}
+
+/** The control that performs the remedy of a reference node, which opens its type's records, in a span the reading holds beside the node's entry. */
+function referenceRemedyControl(doc: Document, n: FGNode): HTMLSpanElement | undefined {
+	const remedy = referenceRemedyOf(n);
+	if (remedy === undefined) return undefined;
+	const ref = refOf(remedy.ref.kind, remedy.ref.target);
+	if (ref === undefined) throw new Error(`A11yRenderer: the remedy of reference ${n.id} opens a reference of the kind ${remedy.ref.kind}, which doesn't name its target`);
+	const holder = doc.createElement("span");
+	holder.className = CONTROLS_CLASS;
+	// The control names its target: the type the remedy opens and the record that the store doesn't hold.
+	render(refTpl(ref, `Open ${n.type} ${n.id}`, pageConcern("refusal-remedy")), holder);
+	return holder;
+}
+
+/** One state of a node's entry: the word, and the mark the state has where it has one. */
+type TReadState = { state: string; mark?: TEventMarkerStyle };
+
+/** The attribute of a state's chip that names the state, by which a feature and a style read it. */
+const STATE_ATTR = "data-state";
+
+/** The chip of one state: its mark, hidden from assistive technology, and its word, which assistive technology reads as part of the entry. */
+function stateChip(doc: Document, { state, mark }: TReadState): HTMLSpanElement {
+	const chip = doc.createElement("span");
+	chip.className = "reading-state";
+	chip.setAttribute(STATE_ATTR, state);
+	if (mark !== undefined) {
+		const symbol = doc.createElement("span");
+		setAccessible(symbol, { "aria-hidden": "true" });
+		symbol.style.color = mark.color;
+		symbol.textContent = mark.icon;
+		chip.append(symbol, " ");
+	}
+	chip.append(state);
+	return chip;
 }
 
 /** How many lines a reading states at a time. Not a limit on what can be read: the reading goes on from where it
@@ -340,6 +384,8 @@ export class A11yRenderer implements TGraphRenderer {
 				li.append(controls);
 				if (focusedReschedule?.key === n.id) refocus = controls.querySelector<HTMLElement>(concernSelector(focusedReschedule)) ?? refocus;
 			}
+			const remedy = isReference(n) ? referenceRemedyControl(doc, n) : undefined;
+			if (remedy !== undefined) li.append(remedy);
 			const { shown, rest } = linesFor(edgesOf.get(n.id));
 			if (shown.length) {
 				const ul = doc.createElement("ul");
@@ -408,18 +454,25 @@ export class A11yRenderer implements TGraphRenderer {
 		if (drawn === undefined || content === undefined) return;
 		const { active, tierOf, pinned, ego } = this.deps.marks();
 		const byId = new Map(drawn.nodes.map((n) => [n.id, n]));
+		const doc = content.ownerDocument;
 		for (const entry of content.querySelectorAll<HTMLElement>(`ol > li > [${NODE_ID_ATTR}]`)) {
 			const id = entry.getAttribute(NODE_ID_ATTR);
 			const n = id === null ? undefined : byId.get(id);
 			if (n === undefined) throw new Error(`A11yRenderer: an entry names node ${id}, which the last draw doesn't hold`);
-			const states = [
-				n.type,
-				...taskStatesOf(n),
-				...(pinned(n.id) ? [READ_STATE.pinned] : []),
-				...(tierOf(n) === DIMMED ? [READ_STATE.dimmed] : []),
-				...(ego?.center === n.id ? [READ_STATE.egoCenter] : ego?.neighbours.has(n.id) ? [READ_STATE.egoNeighbour] : []),
+			const states: TReadState[] = [
+				...taskStatesOf(n).map((state) => ({ state, mark: TASK_STATE_MARKS[state] })),
+				...(isReference(n) ? [{ state: READ_STATE.reference, mark: REFERENCE_MARK_STYLE }] : []),
+				...(pinned(n.id) ? [{ state: READ_STATE.pinned }] : []),
+				...(tierOf(n) === DIMMED ? [{ state: READ_STATE.dimmed }] : []),
+				...(ego?.center === n.id ? [{ state: READ_STATE.egoCenter }] : ego?.neighbours.has(n.id) ? [{ state: READ_STATE.egoNeighbour }] : []),
 			];
-			entry.textContent = `${this.deps.labelOf(n)} (${states.join(", ")})`;
+			const label = doc.createElement("span");
+			label.className = "reading-label";
+			label.textContent = this.deps.labelOf(n);
+			const chips = doc.createElement("span");
+			chips.className = "reading-states";
+			chips.append(...states.map((state) => stateChip(doc, state)));
+			entry.replaceChildren(label, ...(states.length === 0 ? [] : [chips]));
 			const li = entry.parentElement;
 			if (n.id === active) entry.setAttribute(SHU_ATTR.ARIA_CURRENT, "true");
 			else entry.removeAttribute(SHU_ATTR.ARIA_CURRENT);

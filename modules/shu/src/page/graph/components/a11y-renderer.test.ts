@@ -50,7 +50,8 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 		renderer.draw({ nodes, links });
 		const later = region.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["graph-task-later"]("c1")));
 		const earlier = region.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["graph-task-earlier"]("c2")));
-		expect(later?.textContent, "a control names the task it moves").toBe("move a note a day later");
+		expect(later?.textContent).toBe("a day later");
+		expect(later?.getAttribute("aria-label"), "its accessible name adds the task it moves").toBe("move a note a day later");
 		expect(region.querySelector(targetSelector(SHU_TARGETS["graph-task-later"]("p1"))), "a node the view doesn't place as a task has none").toBeNull();
 		later?.click();
 		earlier?.click();
@@ -142,8 +143,8 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 		const acting = [...region.querySelectorAll("ol > li > button")];
 		expect(
 			acting.map((b) => b.textContent),
-			"one for each drawn node, named with its type; undated records read by name",
-		).toEqual(["a note (Note)", "a reply (Note)", "the agent (Principal)"]);
+			"one for each drawn node, named by its label alone; undated records read by name",
+		).toEqual(["a note", "a reply", "the agent"]);
 		expect(
 			acting.every((b) => b.hasAttribute("data-node-id")),
 			"and each states which node it opens",
@@ -258,11 +259,28 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 		expect(current()).toEqual([]);
 	});
 
-	it("states a task's states in the one list of its line, after its type and before what the picture shows of it", () => {
+	/** The states an entry holds as chips, in order, and the label that names it. */
+	const statesOf = (region: Element, id: string): string[] =>
+		[...region.querySelectorAll(`ol > li > [data-node-id="${id}"] [data-state]`)].map((chip) => chip.getAttribute("data-state") ?? "");
+	const labelOf = (region: Element, id: string): string | null | undefined => region.querySelector(`ol > li > [data-node-id="${id}"] .reading-label`)?.textContent;
+
+	it("states a task's states as one chip each in its entry, before what the picture shows of it, and names the entry by its label alone", () => {
 		const task: FGNode = { id: "t1", name: "mix", type: "Action", z: 0, properties: { [TASK_STATES_FIELD]: [TASK_STATE.open, TASK_STATE.blocked] } };
 		const { renderer, region } = harness({ marks: () => ({ active: null, tierOf: () => "dimmed", pinned: () => false, ego: undefined }) });
 		renderer.draw({ nodes: [task], links: [] });
-		expect(region.querySelector('ol > li > [data-node-id="t1"]')?.textContent).toBe(`mix (Action, ${TASK_STATE.open}, ${TASK_STATE.blocked}, ${READ_STATE.dimmed})`);
+		expect(statesOf(region, "t1")).toEqual([TASK_STATE.open, TASK_STATE.blocked, READ_STATE.dimmed]);
+		expect(labelOf(region, "t1")).toBe("mix");
+	});
+
+	it("states a record the store doesn't hold as a reference, with the control that opens its type's records and names its target", () => {
+		const absent: FGNode = { id: "heat-oven", name: "heat-oven", type: "Action", properties: { _reference: true } };
+		const { renderer, region } = harness();
+		renderer.draw({ nodes: [absent], links: [] });
+		expect(statesOf(region, "heat-oven")).toEqual([READ_STATE.reference]);
+		const control = region.querySelector(`${targetSelector(SHU_TARGETS["graph-node-line"])} shu-ref`);
+		expect(control?.getAttribute("kind")).toBe("domain");
+		expect(JSON.parse(control?.getAttribute("linkTarget") ?? "null")).toEqual({ domain: "Action" });
+		expect(control?.textContent).toBe("Open Action heat-oven");
 	});
 
 	it("states a node a focus or a preview dims, and a node the reader dropped, and stops stating either once it doesn't hold", () => {
@@ -272,26 +290,24 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 			marks: () => ({ active: null, tierOf: (n) => (dimmed.has(n.id) ? "dimmed" : "full"), pinned: (id) => pinned.has(id), ego: undefined }),
 		});
 		renderer.draw({ nodes, links });
-		const entry = (id: string) => region.querySelector(`ol > li > [data-node-id="${id}"]`)?.textContent;
-		expect(entry("c2")).toBe(`a reply (Note, ${READ_STATE.dimmed})`);
-		expect(entry("p1")).toBe(`the agent (Principal, ${READ_STATE.pinned})`);
-		expect(entry("c1")).toBe("a note (Note)");
+		expect(statesOf(region, "c2")).toEqual([READ_STATE.dimmed]);
+		expect(statesOf(region, "p1")).toEqual([READ_STATE.pinned]);
+		expect(statesOf(region, "c1")).toEqual([]);
 		[dimmed, pinned] = [new Set(), new Set()];
 		renderer.mark();
-		expect([entry("c2"), entry("p1")]).toEqual(["a reply (Note)", "the agent (Principal)"]);
+		expect([statesOf(region, "c2"), statesOf(region, "p1")]).toEqual([[], []]);
 	});
 
 	it("states the node the ego overlay shows, and the neighbours it shows at the viewport's edge", () => {
 		const { renderer, region } = harness({ marks: () => ({ active: null, tierOf: () => "full", pinned: () => false, ego: { center: "c1", neighbours: new Set(["p1"]) } }) });
 		renderer.draw({ nodes, links });
-		const entry = (id: string) => region.querySelector(`ol > li > [data-node-id="${id}"]`)?.textContent;
-		expect([entry("c1"), entry("p1"), entry("c2")]).toEqual([`a note (Note, ${READ_STATE.egoCenter})`, `the agent (Principal, ${READ_STATE.egoNeighbour})`, "a reply (Note)"]);
+		expect([statesOf(region, "c1"), statesOf(region, "p1"), statesOf(region, "c2")]).toEqual([[READ_STATE.egoCenter], [READ_STATE.egoNeighbour], []]);
 	});
 
 	it("names each node by what its chip reads, which is the value that places its depth where chips read that", () => {
 		const { renderer, region } = harness({ labelOf: (n) => `${n.z}` });
 		renderer.draw({ nodes, links });
-		expect([...region.querySelectorAll("ol > li > [data-node-id]")].map((b) => b.textContent)).toEqual(["36 (Note)", "72 (Note)", "0 (Principal)"]);
+		expect([...region.querySelectorAll("ol > li > [data-node-id]")].map((b) => b.textContent)).toEqual(["36", "72", "0"]);
 		expect(region.querySelector("ol ul li")?.textContent, "and the way to a node names it the same").toBe("attributedTo → 0");
 	});
 

@@ -77,8 +77,9 @@ test("keeps each entry of the reading on one line within its width, so a change 
 			// A focused entry shows the reading, as a reader's press or keyboard does.
 			const entry = document.querySelector(selector) as HTMLElement;
 			entry.focus();
-			const { whiteSpace, maxWidth, textOverflow } = getComputedStyle(entry);
-			return { whiteSpace, maxWidth, textOverflow };
+			const label = getComputedStyle(entry.querySelector(".reading-label") as HTMLElement);
+			const { whiteSpace, textOverflow } = label;
+			return { whiteSpace, maxWidth: getComputedStyle(entry).maxWidth, textOverflow };
 		},
 		`${VIEW} ${targetSelector(SHU_TARGETS["polymorphic-a11y"])} ol > li > [data-node-id="e-1"]`,
 	);

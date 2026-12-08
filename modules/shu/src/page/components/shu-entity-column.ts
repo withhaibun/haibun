@@ -51,10 +51,11 @@ import {
 	toActorEdgeLabels,
 	declaresEdge,
 	threadEdgesOfType,
+	primaryFieldsOfType,
 } from "../controllers/catalog-controller.js";
 import { formatInstant, isDateValue, readerZone } from "../derivations/time-format.js";
 import { propertyVocabulary } from "../../derivations/ontology-projection.js";
-import { linkTpl, paneHref, refHref } from "./ref-navigation.js";
+import { linkTpl, openRef, paneHref, refHref } from "./ref-navigation.js";
 import { passageTpl } from "./passage-link.js";
 import { ANCHOR_STATE } from "@haibun/core/lib/domains/quote-anchor.js";
 import { REF_DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
@@ -74,10 +75,13 @@ import { correctionBadgeTpl, stalenessBadgeTpl, stateBadgeTpl } from "./state-ba
 import { assumedBadge, claimBadge, revokedBadge } from "../derivations/state-badge.js";
 import type { TCorrectionRead, TStaleness } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { utf8ToBase64, refsInContent } from "../derivations/markdown.js";
-import { recordRef, refTpl } from "./shu-ref.js";
+import { recordRef, refTpl, typeRef } from "./shu-ref.js";
+import { IncomingGroupsController } from "../controllers/incoming-groups-controller.js";
+import type { TIncomingGroup } from "../derivations/card-model.js";
+import "./shu-record-card.js";
 import { recordAccessTpl } from "./shu-access-level.js";
 import { buildBodyIframeDoc } from "../derivations/body-frame.js";
-import { idOf, instanceLabel, isVisibleKey, extractFieldEntries, extractBodyLiterals, governanceFields, recordTime } from "../controllers/record-controller.js";
+import { idOf, instanceLabel, isVisibleKey, extractFieldEntries, extractBodyLiterals, governanceFields, recordTime, titleFields } from "../controllers/record-controller.js";
 import { isReferenceEdge, isReferenceList, persistedTypeOf, referenceOf } from "../derivations/record-fields.js";
 import { preferredReading, readingsOf, type TReading } from "@haibun/core/lib/records/derivations/bodies.js";
 import type { TWritten } from "../pipelines/call-step.js";
@@ -102,7 +106,7 @@ type EdgeData = { type: string; target: VertexData; direction?: "out" | "in" };
  *  element upgrades once its module loads, with the properties the column set on it. A single-file bundle holds the
  *  module, and reads it without a fetch. */
 /** The label of the control that picks which reading of a record's body shows. */
-const READING_LABEL = "Body readings";
+const READING_LABEL = "Readings";
 const annotatedBody = loadedOnFirstUse(() => import("./shu-annotated-body.js").then(() => undefined));
 
 /** The frame of a Class or Property record: its axioms in DL notation, one to a line, and then its Manchester syntax. A record of
@@ -307,6 +311,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		this.annotationsList = [];
 		this.setState({ individualId: String(products[HYPERMEDIA.SUMMARY] || ""), persistedAs: label, loading: false, fromStore: undefined });
 		this.#statedError = this.statedError();
+		void this.#incoming.follow(undefined);
 	}
 
 	/** Write a note the reader authored in the body, and re-resolve so it reads back anchored. The body reports what was
@@ -335,10 +340,16 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	/** The passages the record cites as evidence of its values, read with its claims. */
 	#evidence: readonly TEvidence[] = [];
 	#claimsOf: string | undefined = undefined;
+	/** The claims the fields shown don't carry as their status: those of the whole record, and of a field the column doesn't show. Set as
+	 *  each render lays out the fields. */
+	#unplaced: readonly TRecordClaim[] = [];
 
 	/** The counts by status of the records of each type a ticker's record names in its target collection, which follow the records as
 	 *  the event stream reports them. */
 	readonly #targets = new TargetCountsController(this);
+
+	/** The records that reach the record the column shows, in a group for each relation that points at its type. */
+	readonly #incoming = new IncomingGroupsController(this);
 
 	/** Returns the types the open record names in the field its type maps to `targetCollection`, or an empty list where its type
 	 *  doesn't map one, as a record other than a ticker's doesn't. */
@@ -349,9 +360,9 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	}
 
 	/** Reads the claims about the record `label` `id` once, and holds them where the column still shows that record. */
-	private async readClaims(label: string, id: string): Promise<void> {
+	private async readClaims(label: string, id: string, again = false): Promise<void> {
 		const curie = `${label}:${id}`;
-		if (this.#claimsOf === curie) return;
+		if (this.#claimsOf === curie && !again) return;
 		this.#claimsOf = curie;
 		[this.#claims, this.#claimsRefusal, this.#evidence] = [[], undefined, []];
 		const [read, cited] = await Promise.all([recordClaimsRead(label, id), recordEvidenceRead(label, this.edges)]);
@@ -379,6 +390,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		if (persistedAs !== "" && individualId !== "" && persistedAs !== PRODUCTS_LABEL) {
 			void this.readClaims(persistedAs, individualId);
 			this.#targets.follow(this.targetTypes(persistedAs));
+			void this.#incoming.follow(result.incomingCount.total > 0 ? { label: persistedAs, id: individualId } : undefined);
 		}
 	}
 
@@ -489,6 +501,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		// A record with a body reads as its body under its header, as a message does, and what else it states is in its details.
 		// A record without one reads as its fields.
 		const readsAsBody = contentIframe !== undefined || bodyLiterals.length > 0;
+		this.#identifiedByField(persistedAs, fields);
 		const header = this.renderHeader(persistedAs, fields);
 		const headed = new Set(header.fields);
 
@@ -498,38 +511,24 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		if (isStub) {
 			identity = html`<div class="entity-header" data-concern=${SHU_CONCERNS["entity-stub"]}><span class="entity-type">${persistedAs}</span><span class="entity-id">${idOf(this.vertex)}</span>${this.readStatesTpl()}</div>`;
 			reading = html``;
-			stated = html`${this.renderRoles()}${this.renderClaims()}`;
+			stated = html`${this.renderRoles()}`;
+			this.#unplaced = this.#claims;
 		} else {
-			const summaryFields = getSummaryFields(persistedAs);
-			// Every non-summary, non-edge scalar field the header doesn't show, in full. Object values render as formatted JSON.
-			// Body-presentation content (a SeqPath's stepText) renders below via bodyLiterals.
-			const detailRows = Object.entries(fields)
-				.filter(([k]) => !getEdgeTargetLabels(k, persistedAs) && !summaryFields.has(k) && !headed.has(k))
-				.map(([k, v]) => {
-					if (this.isTypeField(k)) return this.typeRow(k, v);
-					const value = listed(
-						[v].flat().map((item) => this.fieldValueTpl(item, k)),
-						LIST_SEPARATOR,
-					);
-					return html`<tr><td class="field-name">${this.predicateLink(k)}</td><td data-concern=${SHU_CONCERNS["entity-field"]} data-concern-key=${k} data-copy=${k}>${value}${this.fieldEvidence(k, v)}${this.fieldStatus(k, v)}</td></tr>`;
-				});
-			const fieldsTpl = detailRows.length === 0 ? nothing : html`<table class="detail-table fields-table" data-concern=${SHU_CONCERNS["entity-fields"]}>${detailRows}</table>`;
-			const summarySpans = Array.from(summaryFields).flatMap((k) => {
-				const v = fields[k];
-				if (headed.has(k) || !v || (Array.isArray(v) && v.length === 0)) return [];
-				const value = listed(
-					[v].flat().map((item) => this.fieldValueTpl(item, k)),
-					LIST_SEPARATOR,
-				);
-				return [
-					html`<span class="summary-field" data-concern=${SHU_CONCERNS["entity-field"]} data-concern-key=${k} data-copy=${k}>${this.predicateLink(k)} ${value}${this.fieldEvidence(k, v)}${this.fieldStatus(k, v)}</span>`,
-				];
-			});
-			const summaryTpl = summarySpans.length > 0 ? html`<div class="entity-summary">${listed(summarySpans, " ")}</div>` : nothing;
-			const fieldsStated = html`${summaryTpl}${this.renderRoles()}${fieldsTpl}${this.renderClaims()}`;
+			// The fields the type's declaration states first, in its order, read as the record's reading, and each other field of the record
+			// is in its details. A field that a claim names reads with the claim's status, where the record lacks its value.
+			const edgeField = (k: string): boolean => getEdgeTargetLabels(k, persistedAs) !== undefined;
+			const hasValue = (k: string): boolean => copyTextOf(fields[k]) !== "" || this.#claims.some((claim) => claim.field === k);
+			const first = this.#primaryFields(persistedAs, fields).filter((k) => !headed.has(k) && !edgeField(k) && hasValue(k));
+			const ofRecord = (keys: readonly string[]): TemplateResult | typeof nothing =>
+				keys.length === 0
+					? nothing
+					: html`<table class="detail-table fields-table" data-concern=${SHU_CONCERNS["entity-fields"]}>${keys.map((k) => this.#fieldRow(k, fields[k]))}</table>`;
+			const others = Object.keys(fields).filter((k) => !first.includes(k) && !headed.has(k) && !edgeField(k) && k !== this.#idHidden);
+			this.#unplaced = this.#claims.filter(({ field }) => field === undefined || !(first.includes(field) || others.includes(field) || headed.has(field)));
 			identity = html`${header.template}${this.readStatesTpl()}`;
-			reading = html`${readsAsBody ? nothing : fieldsStated}${this.renderTargetCounts()}${this.renderItemsTable()}${bodyLiterals}`;
-			stated = readsAsBody ? fieldsStated : html``;
+			const primary = html`${this.renderRoles()}${ofRecord(first)}`;
+			reading = html`${readsAsBody ? nothing : primary}${this.renderTargetCounts()}${this.renderItemsTable()}${bodyLiterals}`;
+			stated = html`${readsAsBody ? primary : nothing}${ofRecord(others)}`;
 		}
 
 		// What the record states beyond its reading, which the pane shows while it shows its details. A Class or Property record states
@@ -546,14 +545,44 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		// where it states that, its reading (its body, or its fields where it doesn't hold one), what links it, and then its details,
 		// so opening the details doesn't move the body below the metadata.
 		const refused = this.#statedError === undefined ? nothing : html`<shu-refusal .refusal=${this.#statedError}></shu-refusal>`;
-		return html`${safeHTML(this.emitHypermediaScript(this.#augmentedProducts() ?? this.products))}${this.renderColumnSettings()}<div class="entity-content ${this.#isFuture() ? TIME_SYNC_CLASS.FUTURE : ""}" data-concern=${SHU_CONCERNS["entity-details"]}>${this.renderFromStore()}${identity}${recordStepsBar}${refused}${reading}${this.renderBodyArea(contentIframe)}${this.renderLinks(true)}${details}</div>`;
+		return html`${safeHTML(this.emitHypermediaScript(this.#augmentedProducts() ?? this.products))}${this.renderColumnSettings()}<div class="entity-content ${this.#isFuture() ? TIME_SYNC_CLASS.FUTURE : ""}" data-concern=${SHU_CONCERNS["entity-details"]}>${this.renderFromStore()}${identity}${recordStepsBar}${refused}${reading}${this.renderBodyArea(contentIframe)}${this.renderIncoming()}${this.renderLinks(true)}${details}</div>`;
+	}
+
+	/** The field that shows the record's id as a link to the record, and the id field where another field shows it. A record whose id field and
+	 *  another field hold one value, as a Person's id and its mailbox do, shows the value once, in the other field. Set as each render begins. */
+	#idShownIn: string | undefined = undefined;
+	#idHidden: string | undefined = undefined;
+
+	#identifiedByField(persistedAs: string, fields: Record<string, string | string[]>): void {
+		const idField = getIdField(persistedAs);
+		const id = idField === undefined ? "" : copyTextOf(fields[idField]);
+		const twin = id === "" ? undefined : this.#primaryFields(persistedAs, fields).find((k) => k !== idField && copyTextOf(fields[k]) === id);
+		[this.#idShownIn, this.#idHidden] = twin === undefined ? [idField, undefined] : [twin, idField];
+	}
+
+	/** The fields of the record that its type's declaration states first, in the declaration's order: its properties and edges
+	 *  (`primaryFieldsOf`). A record of a name that isn't a declared type, as a step's products are, states its own fields in their order. */
+	#primaryFields(persistedAs: string, fields: Record<string, string | string[]>): readonly string[] {
+		return getRels(persistedAs) === undefined ? Object.keys(fields) : primaryFieldsOfType(persistedAs);
+	}
+
+	/** The row of the field `k`, which holds `value`, in a record's field table: its name, its value and its status. A field the record
+	 *  lacks reads as an empty value with the status of the claim that names it. */
+	#fieldRow(k: string, value: string | string[] | undefined): TemplateResult {
+		if (value !== undefined && this.isTypeField(k)) return this.typeRow(k, value);
+		const shown = value === undefined ? [] : [value].flat();
+		return html`<tr><td class="field-name">${this.predicateLink(k)}</td><td data-concern=${SHU_CONCERNS["entity-field"]} data-concern-key=${k} data-copy=${k}>${listed(
+			shown.map((item) => this.fieldValueTpl(item, k)),
+			LIST_SEPARATOR,
+		)}${value === undefined ? nothing : this.fieldEvidence(k, value)}${this.fieldStatus(k, shown)}</td></tr>`;
 	}
 
 	/** The record's header, as a message's: its name as its title, then who it is from and to, and when it was published, each
 	 *  as the type's declaration maps it, with the fields it shows. */
 	private renderHeader(persistedAs: string, fields: Record<string, string | string[]>): { template: TemplateResult; fields: string[] } {
 		const withRel = (rel: string): string[] => Object.keys(fields).filter((k) => getFieldRel(persistedAs, k) === rel && copyTextOf(fields[k]) !== "");
-		const titles = withRel(LinkRelations.NAME.rel);
+		const [titleField] = titleFields(persistedAs).filter((k) => copyTextOf(fields[k]) !== "");
+		const titles = titleField === undefined ? [] : [titleField];
 		const published = withRel(LinkRelations.PUBLISHED.rel);
 		const zone = readerZone();
 		const now = new Date();
@@ -570,7 +599,8 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 			),
 		];
 		const titled = titles.map(
-			(k) => html`<h2 class="entity-title" data-concern=${SHU_CONCERNS["entity-field"]} data-concern-key=${k} data-copy=${k}>${copyTextOf(fields[k])}</h2>`,
+			(k) =>
+				html`<h2 class="entity-title" data-concern=${SHU_CONCERNS["entity-field"]} data-concern-key=${k} data-copy=${k}>${copyTextOf(fields[k])}${this.fieldEvidence(k, fields[k] ?? [])}${this.fieldStatus(k, fields[k] ?? [])}</h2>`,
 		);
 		// The record's level marks its header, beside its title, so a reader sees how widely it is shared before reading it, and
 		// whether that is the level its type declares.
@@ -727,6 +757,32 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		return html`<div class="roles-explanation"><span class="section-label">Roles</span>${rows}</div>`;
 	}
 
+	/** The records that reach the record, in a group for each relation that points at its type: the relation, how many records reach it
+	 *  through the relation, and the card of the first. The count links to every record that reaches the record, where it holds more than
+	 *  the cards show. A refusal of a group's read reads again with its control. */
+	private renderIncoming(): TemplateResult | typeof nothing {
+		const { persistedAs, individualId: subject } = this.state;
+		const { groups, refusal } = this.#incoming;
+		if (groups.length === 0 && refusal === undefined) return nothing;
+		const all = paneHref({ paneType: "filter-incoming", persistedAs, subject });
+		const groupTpl = (group: TIncomingGroup): TemplateResult => {
+			const total = statedTotal(group.counts);
+			const count = group.counts.total > group.cards.length || group.counts.saturated ? linkTpl(all, `(${total})`) : html`<span class="ref-count">(${total})</span>`;
+			return html`<section class="incoming-group" data-concern=${SHU_CONCERNS["entity-incoming"]} data-concern-key=${`${group.from}:${group.edge}`}>
+				<h3 class="section-label">${typeRef(group.from)} ${group.phrase} ${count}</h3>
+				${group.cards.map((model) => html`<shu-record-card .model=${model} @row-click=${this.#onCardPress}></shu-record-card>`)}
+			</section>`;
+		};
+		return html`<div class="incoming">${groups.map(groupTpl)}${refusal === undefined ? nothing : refusalTpl(refusal, { run: () => this.#incoming.again() })}</div>`;
+	}
+
+	/** Opens the record of the card a reader pressed, as a press on a card of the index opens it. */
+	#onCardPress = (e: Event): void => {
+		const { individualId, label } = (e as CustomEvent<{ individualId: string; label: string }>).detail;
+		e.stopPropagation();
+		openRef(e, { kind: REF_DENOTES.individual, target: { persistedAs: label, id: individualId } });
+	};
+
 	/** The record's outgoing links. `declared` takes the links its type declares, with what links here and its replies, which
 	 *  close its reading; otherwise the links the store adds to every record, such as its provenance, which its details hold. */
 	private renderLinks(declared: boolean): TemplateResult | typeof nothing {
@@ -810,7 +866,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		if (renderer === undefined) return reading;
 		const content = renderer.renderContentHtml(raw, active.media, refContext);
 		const encoded = utf8ToBase64(buildBodyIframeDoc(content, active.media, pageAddress()));
-		const iframe = html`<iframe title=${BODY_FRAME_TITLE} class=${active.media === MEDIA_TYPE.html ? "body-iframe" : "body-iframe invertible"} data-reading=${active.key} sandbox="allow-same-origin allow-top-navigation-by-user-activation" src=${`data:text/html;base64,${encoded}`} data-concern=${SHU_CONCERNS["email-body-iframe"]}></iframe>`;
+		const iframe = html`<iframe title=${BODY_FRAME_TITLE} class=${active.media === MEDIA_TYPE.html ? "body-iframe" : "body-iframe invertible"} data-reading=${active.key} sandbox="allow-same-origin allow-top-navigation-by-user-activation" src=${`data:text/html;base64,${encoded}`} data-concern=${SHU_CONCERNS["body-frame"]}></iframe>`;
 
 		// References don't work inside the sandbox, so the ones the body makes are listed beside it.
 		const refs = refsInContent(content, refContext);
@@ -852,14 +908,24 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		this.setState({ showAnnotations: show, annotateMode: show && held === 0 });
 	}
 
-	/** Presents products about the open record: the annotations the record's annotations step returned show in its body, which
-	 *  enters authoring where they are empty. */
+	/** How the column presents the products of each domain a step returns about its record, by the domain. The annotations the record's
+	 *  annotations step returned show in its body, which enters authoring where they are empty. A domain the column doesn't present
+	 *  isn't a domain of this table. */
+	readonly #presenters: Readonly<Record<string, (products: Record<string, unknown>) => void>> = {
+		[DOMAIN_ANNOTATIONS]: (products) => {
+			// U-DECISION: the step's annotations replace the list the column read as it opened. The step read them last, so a press of
+			// Get annotations refreshes the notes shown; the entity controller's next view replaces them again from the same store.
+			this.annotationsList = AnnotationListSchema.parse(productData(products)).annotations;
+			this.toggleAnnotationGutter(true, this.annotationsList.length);
+		},
+	};
+
+	/** Presents products about the open record through the presenter of their domain. */
 	presentAbout(products: Record<string, unknown>): void {
-		if (products[HYPERMEDIA.TYPE] !== DOMAIN_ANNOTATIONS) throw new Error(`<shu-entity-column> doesn't present ${String(products[HYPERMEDIA.TYPE])} about its record`);
-		// U-DECISION: the step's annotations replace the list the column read as it opened. The step read them last, so a press of
-		// Get annotations refreshes the notes shown; the entity controller's next view replaces them again from the same store.
-		this.annotationsList = AnnotationListSchema.parse(productData(products)).annotations;
-		this.toggleAnnotationGutter(true, this.annotationsList.length);
+		const domain = String(products[HYPERMEDIA.TYPE]);
+		const present = this.#presenters[domain];
+		if (present === undefined) throw new Error(`<shu-entity-column> doesn't present ${domain} about its record`);
+		present(products);
 	}
 
 	/** The body area. A text body (markdown / plain) that carries annotations, with the gutter on (the default when any
@@ -952,7 +1018,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		const label = this.state.persistedAs;
 		const level = (getFieldRel(label, propertyName) ?? propertyName) === LinkRelations.ACCESS_LEVEL.rel && this.vertex !== null ? recordAccessTpl(label, this.vertex) : undefined;
 		if (level !== undefined) return level;
-		if (propertyName === getIdField(label)) return linkTpl(refHref({ kind: REF_DENOTES.individual, target: { persistedAs: label, id: value } }), value);
+		if (propertyName === this.#idShownIn) return linkTpl(refHref({ kind: REF_DENOTES.individual, target: { persistedAs: label, id: value } }), value);
 		if (rangeOf(label, propertyName) === "iri" || getQueryableFields(label).includes(propertyName)) return this.valueLink(value, propertyName);
 		return value;
 	}
@@ -1002,7 +1068,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	private fieldStatus(field: string, value: string | string[]): TemplateResult | typeof nothing {
 		const concern = pageConcern("entity-field-status", field);
 		const claim = this.#claims.find((held) => held.field === field);
-		if (claim !== undefined) return html` ${stateBadgeTpl({ badge: claimBadge(claim), concern, sentence: claim.test, about: this.address() })}`;
+		if (claim !== undefined) return html` ${this.#claimBadgeTpl(claim)}`;
 		const values = new Set([value].flat());
 		const quoted = this.#evidence.find(({ quote, state }) => values.has(quote.exact) && state === ANCHOR_STATE.current);
 		if (quoted === undefined) return nothing;
@@ -1017,7 +1083,25 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	/** The badges of the states the record's read states beside its fields: its staleness and its held correction. */
 	private readStatesTpl(): TemplateResult {
 		const corrected = this.#corrected === undefined ? nothing : correctionBadgeTpl(this.#corrected, this.address(), pageConcern("record-correction", this.state.individualId));
-		return html`${this.staleTpl()}${corrected}`;
+		return html`${this.staleTpl()}${corrected}${this.#claimsTpl()}`;
+	}
+
+	/** The claims the record's fields don't show, each as a badge beside the record's heading: a claim of the whole record, as its consistency
+	 *  with the ontology, and a claim of a field the record doesn't show. Where the claims weren't read, the refusal, which reads them again. */
+	#claimsTpl(): TemplateResult | typeof nothing {
+		if (this.#claimsRefusal !== undefined) return refusalTpl(this.#claimsRefusal, { run: () => this.readClaims(this.state.persistedAs, this.state.individualId, true) });
+		const seen = new Set<string>();
+		const claims = this.#unplaced.filter(({ field, test, verdict }) => {
+			const key = JSON.stringify([field, test, verdict]);
+			return seen.has(key) ? false : (seen.add(key), true);
+		});
+		return html`${claims.map((claim) => html` ${this.#claimBadgeTpl(claim)}`)}`;
+	}
+
+	/** The badge of `claim`, which opens the derivation of the step that made it, under the status of its field where it is of one. */
+	#claimBadgeTpl(claim: TRecordClaim): TemplateResult {
+		const concern = claim.field === undefined ? pageConcern("entity-claim-status") : pageConcern("entity-field-status", claim.field);
+		return stateBadgeTpl({ badge: claimBadge(claim), concern, sentence: claim.test, about: this.address() });
 	}
 
 	/** The staleness badge of the record, where its read states it isn't current, and the control that evaluates a stale cell again. */
@@ -1060,31 +1144,6 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 			concern,
 			onToggle: (open) => this.setState({ openDisclosures: listWith(this.state.openDisclosures, key, open) }),
 		});
-	}
-
-	/** The claims the reasoner made about the record, each with its status, its sentence and its proof, under a link to the step that
-	 *  made it, so the claims of each step that wrote the record read apart: a claim of a field the record doesn't hold, such as an
-	 *  Email's missing subject, reads here as unknown, since the open world doesn't read it as false. */
-	private renderClaims(): TemplateResult | typeof nothing {
-		if (this.#claimsRefusal !== undefined)
-			return html`<section class="claims" data-concern=${SHU_CONCERNS["entity-claims"]}><h3>Claims</h3><p>the claims about the record weren't read: ${this.#claimsRefusal.error}</p></section>`;
-		if (this.#claims.length === 0) return nothing;
-		const claimTpl = ({ test, verdict, proof, madeBy }: TRecordClaim): TemplateResult =>
-			html`<li data-concern=${SHU_CONCERNS["entity-claim"]}>${stateBadgeTpl({ badge: claimBadge({ verdict, madeBy }), concern: pageConcern("entity-claim-status"), sentence: test, about: this.address() })} ${test}${this.recordDisclosure(
-				JSON.stringify([SHU_CONCERNS["entity-claim-proof"], madeBy.label, madeBy.id, test]),
-				pageConcern("entity-claim-proof"),
-				"Proof",
-				html`${proof}`,
-			)}</li>`;
-		const stepOf = ({ madeBy }: TRecordClaim): string => `${madeBy.label}:${madeBy.id}`;
-		const steps = new Map(this.#claims.map((claim) => [stepOf(claim), claim.madeBy]));
-		const bySteps = [...steps].map(([key, madeBy]) => {
-			const step = linkTpl(refHref({ kind: REF_DENOTES.individual, target: { persistedAs: madeBy.label, id: madeBy.id } }), madeBy.title, {
-				concern: pageConcern("entity-claim-made-by"),
-			});
-			return html`<li>by ${step}<ul>${this.#claims.filter((claim) => stepOf(claim) === key).map(claimTpl)}</ul></li>`;
-		});
-		return html`<section class="claims" data-concern=${SHU_CONCERNS["entity-claims"]}><h3>Claims</h3><ul>${bySteps}</ul></section>`;
 	}
 
 	/** True when the served @context aliases this field to the JSON-LD `@type` keyword, whose values are the entity's

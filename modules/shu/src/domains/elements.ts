@@ -237,12 +237,6 @@ export const ACTION_BAR_ASK_SLOT = "action-bar-ask";
  *  by a question. Such a control is placed with the permissions that govern the decision, not beside the conversation. */
 export const PERMISSIONS_SLOT = "permissions";
 
-/** An extension in the permissions area dispatches this event with how many items await the reader's decision and
- *  where to read them. The access indicator marks the waiting items without depending on their kind. The mark is a
- *  reference, so the reader follows it to the items.
- *  Detail: `{ count, kind, target }`, with the reference kind and link target a `shu-ref` takes. */
-export const AWAITING_DECISION = "awaiting-decision";
-
 /** The element that holds a page's hydration: its settings, and the actuality a record of the page carries. */
 export const HYDRATION_ID = "shu-hydration";
 

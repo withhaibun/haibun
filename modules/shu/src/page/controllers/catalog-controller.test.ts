@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
-import { actorTypesFor, getEdgeRelMap, getSelectValues, getTypes, hasSelectValues } from "./catalog-controller.js";
+import { actorTypesFor, getEdgeRelMap, getSelectValues, getTypes, hasSelectValues, landingType, typeGroups } from "./catalog-controller.js";
 import { declareSpec } from "../../test/catalog-fixture.js";
 import { newPage } from "../../test/setup.js";
 
@@ -51,5 +51,25 @@ describe("the types an exchange is between", () => {
 
 	it("doesn't name actor types for an empty list of shown types, so a view brings back only the parties of the types it shows", () => {
 		expect(actorTypesFor([])).toEqual([]);
+	});
+});
+
+describe("the type the index opens on and the groups of types a view hides", () => {
+	it("opens on the first declared type that isn't instrumentation or configuration", () => {
+		declareSpec({ types: ["SeqPath", "Binding", "Email", "Person"], instrumentationTypes: ["SeqPath"], configurationTypes: ["Binding"] });
+		expect(landingType()).toBe("Email");
+	});
+
+	it("lists each group that holds a type, with its types in declared order", () => {
+		declareSpec({ types: ["SeqPath", "Binding", "Email", "Capability"], instrumentationTypes: ["SeqPath"], configurationTypes: ["Binding", "Capability"] });
+		expect(typeGroups()).toEqual([
+			{ group: "instrumentation", label: "Instrumentation", types: ["SeqPath"] },
+			{ group: "configuration", label: "Configuration", types: ["Binding", "Capability"] },
+		]);
+	});
+
+	it("throws where every declared type is in a hidden group", () => {
+		declareSpec({ types: ["SeqPath"], instrumentationTypes: ["SeqPath"] });
+		expect(() => landingType()).toThrow("every declared type is instrumentation or configuration");
 	});
 });

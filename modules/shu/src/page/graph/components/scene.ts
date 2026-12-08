@@ -28,6 +28,7 @@ import { CameraController } from "../controllers/camera-controller.js";
 import { PickController, type TPickThree } from "../controllers/pick-controller.js";
 import { GanttOverlay, type GanttThree } from "./gantt-overlay.js";
 import { EgoOverlay, type EgoThree } from "./ego-overlay.js";
+import { REFERENCE_MARK } from "@haibun/core/lib/records/domains/unit.js";
 import { sceneDataHash, type TSceneData } from "../derivations/scene-data.js";
 import { DEFAULT_SPINE_RELATIONS, spineRelationsFrom } from "../derivations/spine-layout.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
@@ -1266,12 +1267,12 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		const omitted = { total: left.reduce((sum, c) => sum + c.total, 0), saturated: left.some((c) => c.saturated) };
 		const relTypes = new Set(links.map((l) => l.predicate)).size;
 		// Building the visible model sets the prune count, so the count matches the nodes drawn.
-		this.visibleModel();
+		const references = this.visibleModel().nodes.filter((node) => node.properties[REFERENCE_MARK] === true).length;
 		const detail: GraphSceneChangedDetail = {
 			groupByAxes: this.groupByAxes,
 			forces: this.renderType.forces,
 			paintOptions: availablePaints(this.model.visibleQuads, relationOfPredicate),
-			counts: { nodes: this.nodeMap.size, edges: links.length, relTypes, omitted, pruned: this.visible.pruned },
+			counts: { nodes: this.nodeMap.size - references, references, edges: links.length, relTypes, omitted, pruned: this.visible.pruned },
 			latestStep: latestStep(this.model.clusters, this.model.visibleQuads),
 			axisLegend: this.renderType.axisLegend(),
 			pins: this.getUserPins(),
@@ -1334,7 +1335,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 
 	/** The inputs the visible model and its placement read, which a repaint hashes before it builds the model. */
 	private sceneData(): TSceneData {
-		const { visibleQuads, clusters, hiddenGraphs, hiddenPredicates, site, timeCursor } = this.model;
+		const { visibleQuads, clusters, hiddenGraphs, hiddenPredicates, site, timeCursor, references } = this.model;
 		const options = { flatten: this.flatten, grouped: this.groupingActive(), groupBy: this.groupBy, zBasis: this.config.zBasis, labelAsZ: this.labelAsZ };
 		return {
 			quads: visibleQuads,
@@ -1344,6 +1345,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			prune: this.config.prune,
 			site,
 			roleRels: roleEdgeLabels(),
+			references,
 			viewType: this.viewType,
 			options,
 			timeCursor,

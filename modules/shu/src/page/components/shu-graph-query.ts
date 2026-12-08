@@ -4,7 +4,16 @@
  */
 import { holdsTaskStates, taskStatesReads } from "../derivations/task-states.js";
 import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
-import { getConcernCatalog, getSelectValues, getTypes, hasCatalog, hasSelectValues, hasUsableSelectValues, setSelectValues } from "../controllers/catalog-controller.js";
+import {
+	getConcernCatalog,
+	getSelectValues,
+	getTypes,
+	hasCatalog,
+	typeGroups,
+	hasSelectValues,
+	hasUsableSelectValues,
+	setSelectValues,
+} from "../controllers/catalog-controller.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { ref, createRef } from "lit/directives/ref.js";
 import { SHU_EVENT, SHU_TAG, THREAD_ORDER_STATED } from "../../domains/elements.js";
@@ -20,10 +29,11 @@ import {
 	THREAD_ORDER,
 	cardReadsOf,
 	counted,
-	statedRecords,
 	viewCollection,
 	type TCounted,
 	type THypermediaConcern,
+	type TTypeGroup,
+	type TTypeGroupKey,
 } from "@haibun/core/lib/domains/hypermedia.js";
 import { QueryViewSchema } from "../../domains/schemas.js";
 import { ViewQuerySchema } from "../domains/view-query.js";
@@ -39,7 +49,8 @@ import type { ShuRecordStream, TStreamLayout } from "./shu-record-stream.js";
 import { selectedAfter } from "../derivations/row-selection.js";
 import { rowTypeOf } from "../derivations/record-fields.js";
 import { availableLayouts, resolveLayout } from "../derivations/index-layout.js";
-import { SHU_VIEWPORT_CSS, shuBaseStyles, shuIconButtonStyles } from "./styles.js";
+import { SHU_VIEWPORT_CSS, listWith, shuBaseStyles, shuIconButtonStyles } from "./styles.js";
+import { emptyState, waitingTpl } from "./empty-state.js";
 import type { ShuResultTable } from "./shu-result-table.js";
 import "./shu-result-table.js";
 import "./shu-refusal.js";
@@ -56,7 +67,7 @@ import { readOutcome, selectValuesFor } from "../controllers/read-controller.js"
 import { reportToRun } from "../controllers/client-log-controller.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { eventsAffectLabel, extractQuadsFromEvents } from "@haibun/core/lib/steps/derivations/quad-events.js";
-import { countRef } from "./shu-ref.js";
+import { typeRef } from "./shu-ref.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
 import type { TPageQuery } from "../pipelines/read-records.js";
 import type { TGraphQueryResult } from "@haibun/core/lib/quad-types.js";
@@ -64,8 +75,8 @@ import { OPEN_ADDRESS, type TPageRefusal } from "../domains/refusal.js";
 import "./shu-field.js";
 import "./shu-combobox.js";
 import "./shu-index-summary.js";
-import { joinedParts, subSearchFields, summaryParts, summaryPartKey } from "./shu-index-summary.js";
-import { INDEX_ORDER, indexOrder, ORDER_DIRECTION, orderText, queryOfType, searchExpression, subSearchesOf, type TIndexOrder } from "../derivations/index-query.js";
+import { foundRef, joinedParts, subSearchFields, summaryParts, summaryPartKey } from "./shu-index-summary.js";
+import { INDEX_ORDER, indexOrder, listedTypes, ORDER_DIRECTION, orderText, queryOfType, searchExpression, subSearchesOf, type TIndexOrder } from "../derivations/index-query.js";
 import { accessOf, accessScope, accessScopeText, type TAccessScope } from "../derivations/access.js";
 import { segmentedGroup, type TSegmentedChoice } from "./segmented-group.js";
 import { shuSegmentedStyles } from "./segmented-styles.js";
@@ -111,6 +122,8 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		.index-summary { padding: var(--shu-space-1) var(--shu-space-2); font-size: var(--shu-font-sm); color: var(--shu-fg-muted); overflow-wrap: anywhere; }
 		.index-summary .summary-control { font: inherit; color: var(--shu-fg); background: none; border: none; padding: 0; cursor: pointer; text-decoration: underline dotted; }
 		.index-summary .count { color: var(--shu-fg); font-weight: 500; }
+		.empty { padding: var(--shu-space-3); display: flex; flex-direction: column; gap: var(--shu-space-3); align-items: flex-start; }
+		.type-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--shu-space-2) var(--shu-space-4); }
 	`,
 	];
 
@@ -123,6 +136,8 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	private labels: string[] = [];
 	/** The types the Index settings offer, each by its label, grouped declared first. */
 	#typeOptions: TComboboxOption[] = [];
+	/** The groups of types the list of types shows, which the group chips choose. */
+	#shownGroups: ReadonlySet<TTypeGroupKey> = new Set();
 	/** The access of the records the index read, against their type's declared levels. */
 	#accessScope: TAccessScope = accessScope([]);
 	/** The read of actuality's types, which a query awaits: a query names a type only where actuality holds it. */
@@ -259,7 +274,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	 *  The Index settings' type control calls it. */
 	chooseType(label: string): void {
 		const concern = getConcernCatalog().persisted[label];
-		if (concern === undefined) return this.#refuse(typeNotHeld(label, this.labels));
+		if (concern === undefined) return this.#hold(typeNotHeld(label, this.labels));
 		this.#apply(queryOfType(viewQuery.current, concern));
 		this.#loadSubSearchValues(true);
 	}
@@ -374,14 +389,15 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		const label = this.qLabel;
 		const textQuery = this.qText;
 		// The server rejects a query that doesn't name a type or text, or a type actuality doesn't hold; querying anyway fails
-		// identically on every retrigger (each SSE batch fires one), flooding the server and actuality log. Report why once
-		// instead. An address outlives the actuality it was made in, so it keeps the type it names.
-		if (!label && !textQuery?.trim()) return this.#refuse({ error: "a query needs a record type or search text" });
-		if (label && !this.labels.includes(label)) return this.#refuse(typeNotHeld(label, this.labels));
+		// identically on every retrigger (each SSE batch fires one), flooding the server and actuality log. An address that names
+		// neither holds no query, which the index shows as its list of types. A type actuality doesn't hold is refused once, with the
+		// types it holds, since an address outlives the actuality it was made in and keeps the type it names.
+		if (!label && !textQuery?.trim()) return this.#hold(undefined);
+		if (label && !this.labels.includes(label)) return this.#hold(typeNotHeld(label, this.labels));
 		// An address that names a layout the type doesn't have is refused with a link to each layout it has.
 		const layout = resolveLayout(viewQuery.signals.layout.get(), this.indexedType);
 		if (!layout.ok)
-			return this.#refuse({
+			return this.#hold({
 				error: layout.reason,
 				remedy: {
 					do: OPEN_ADDRESS,
@@ -567,13 +583,15 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 			openRef(e.target as Element, { kind: REF_DENOTES.individual, target: { persistedAs: rowTypeOf(vid, label, this.qLabel), id: vid } }, ctrlKey === true);
 	};
 
-	/** Shows why the query wasn't sent, with its remedy, and clears the rows. */
-	#refuse(refusal: TPageRefusal): void {
+	/** Clears the rows and the count, and states them to the page's strip. Shows why the query wasn't sent, with its remedy, where it was
+	 *  refused, and the list of types where the address holds no query. */
+	#hold(refusal: TPageRefusal | undefined): void {
 		this.#refusal = refusal;
 		this.results = [];
 		this.#counted = counted(0);
 		this.#source = arrayWindowedSource<VertexRow>([], []);
 		this.requestUpdate();
+		this.dispatchContextChange();
 	}
 
 	/** Gives the table the query's sort, selection mode, type and rows, or the stream the type's concern, layout and records. */
@@ -614,6 +632,8 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		const refusal = this.#refusal;
 		if (refusal !== undefined)
 			return html`<div class="results-pane" data-concern=${SHU_CONCERNS["query"]}>${this.#summary()}${this.#indexHead()}<shu-refusal .refusal=${refusal} .readAgain=${() => void this.executeQuery()}></shu-refusal></div>`;
+		if (this.qLabel === undefined && !this.qText?.trim())
+			return html`<div class="results-pane" data-concern=${SHU_CONCERNS["query"]}>${this.#summary()}${this.#indexHead()}${this.#typeChoices()}</div>`;
 		// A stream shows one type's records, so a text query across every type shows the table.
 		const streamed = this.#layout !== INDEX_LAYOUT.table && this.indexedType !== undefined;
 		// The stream's element upgrades once its module loads, and its host then gives it its records.
@@ -622,6 +642,29 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 			? html`<shu-record-stream ${ref(this.#stream)} .layout=${this.#layout as TStreamLayout} @row-click=${this.onRowClick}></shu-record-stream>`
 			: html`<shu-result-table ${ref(this.#table)} @sort-change=${this.onSortChange} @row-click=${this.onRowClick}></shu-result-table>`;
 		return html`<div class="results-pane" data-concern=${SHU_CONCERNS["query"]}>${this.#summary()}${this.#indexHead()}${shown}</div>`;
+	}
+
+	/** The index where the address holds no query: each type a reader opens as a link to it, and one chip for each group of types the index
+	 *  hides until it is shown. */
+	#typeChoices(): TemplateResult {
+		if (!hasCatalog()) return waitingTpl(html`Reading actuality's types…`);
+		const groups = typeGroups();
+		const shown = this.#shownGroups;
+		const chip = ({ group, label, types }: TTypeGroup) =>
+			html`<button type="button" aria-pressed=${String(shown.has(group))} data-concern=${SHU_CONCERNS["index-type-group"]} data-concern-key=${group} @click=${() => this.#showGroup(group, !shown.has(group))}>${label} (${types.length})</button>`;
+		const listed = listedTypes(getConcernCatalog().persisted, shown);
+		return emptyState({
+			message: "The address doesn't name a type or a search. Open a type to list its records.",
+			concern: pageConcern("index-types"),
+			next: html`<ul class="type-list">${listed.map((type) => html`<li>${typeRef(type, pageConcern("address-type", type))}</li>`)}</ul>
+				${groups.length === 0 ? nothing : html`<span class="group" role="group" aria-label="Hidden types">${groups.map(chip)}</span>`}`,
+		});
+	}
+
+	/** Shows or hides the types of a group in the list of types. */
+	#showGroup(group: TTypeGroupKey, shows: boolean): void {
+		this.#shownGroups = new Set(listWith([...this.#shownGroups], group, shows));
+		this.requestUpdate();
 	}
 
 	/** Shows the index in `layout`. */
@@ -658,7 +701,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		// U-DECISION: a page in thread order holds whole threads and isn't windowed, so the summary states how many of the counted
 		// records it shows ("3 of 40 records"); a windowed layout reads each row as the reader reaches it, so it states the count alone.
 		const shown = this.#reading?.threaded === true ? this.results.length : undefined;
-		const count = countRef(statedRecords(this.#counted, shown), viewQuery.hashWith({ offset: 0 }));
+		const count = foundRef(this.#counted, shown);
 		return html`<div class="index-summary" data-concern=${SHU_CONCERNS["query-summary"]}>${joinedParts([...summaryParts(viewQuery.current, control), ...access, count])}</div>`;
 	}
 

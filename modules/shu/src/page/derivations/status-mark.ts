@@ -45,13 +45,16 @@ export const STATUS_MARKS: ReadonlyMap<string | undefined, TEventMarkerStyle> = 
  *  unblocked one as ready, a stale one as pending, and an open or superseded one as undecided. Each mark has a symbol beside its word, so
  *  colour isn't its only signal. */
 export const TASK_STATE_MARKS: Readonly<Record<TTaskState, TEventMarkerStyle>> = {
-	[TASK_STATE.verified]: { color: MARK_COLOUR.ok, icon: "✔" },
-	[TASK_STATE.blocked]: { color: MARK_COLOUR.fault, icon: "⏸" },
+	[TASK_STATE.verified]: { color: MARK_COLOUR.ok, icon: "✓" },
+	[TASK_STATE.blocked]: { color: MARK_COLOUR.fault, icon: "⊘" },
 	[TASK_STATE.unblocked]: { color: MARK_COLOUR.info, icon: "▶" },
-	[TASK_STATE.stale]: { color: MARK_COLOUR.pending, icon: "⚠" },
+	[TASK_STATE.stale]: { color: MARK_COLOUR.pending, icon: "△" },
 	[TASK_STATE.superseded]: { color: MARK_COLOUR.undecided, icon: "↷" },
 	[TASK_STATE.open]: { color: MARK_COLOUR.undecided, icon: "○" },
 };
+
+/** The mark of a record the store doesn't hold, which another record names: the warning colour with a symbol, so colour isn't its only signal. */
+export const REFERENCE_MARK_STYLE: TEventMarkerStyle = { color: MARK_COLOUR.pending, icon: "◌" };
 
 /** The order in which a task's states take its mark: the first state of this order the task holds. */
 const TASK_STATE_PRECEDENCE: readonly TTaskState[] = [TASK_STATE.superseded, TASK_STATE.stale, TASK_STATE.blocked, TASK_STATE.verified, TASK_STATE.unblocked, TASK_STATE.open];

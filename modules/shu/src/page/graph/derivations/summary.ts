@@ -11,6 +11,9 @@ import { reads, type TLink } from "../../domains/links.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { REFUSAL_CAUSE, type TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
+import { statedRecords } from "@haibun/core/lib/domains/hypermedia.js";
+import { accessScopeText, type TAccessScope } from "../../derivations/access.js";
+import type { GraphSceneChangedDetail } from "../domains/scene-model.js";
 
 /** What the refusal of a step the sample holds without its label names as the holder of the labelled steps. */
 const LABELLED_SAMPLE = "the labelled sample";
@@ -81,4 +84,21 @@ export function visibleGraphLd(
 		typesHeld: model.clusters.map((c) => ({ type: c.type, held: c.totalCount, drawn: hidden.has(c.type) ? 0 : c.sampledCount })),
 		items: quads.map(({ subject, predicate, object, namedGraph }) => ({ subject, predicate, object, namedGraph })),
 	};
+}
+
+/** What the status line states of what the graph shows: its nodes, the references among them that the store doesn't hold, its edges and
+ *  their types, what it omits, the nodes that prune removes where prune is set, and the access of its records, once for the graph. */
+export function statedCounts(c: GraphSceneChangedDetail["counts"], prune: boolean, access: TAccessScope): string {
+	const omitted = c.omitted.total > 0 ? [`${statedRecords(c.omitted)} omitted`] : [];
+	const references = c.references > 0 ? [`${c.references} ${c.references === 1 ? "reference" : "references"}`] : [];
+	const pruned = prune ? [`${c.pruned} pruned`] : [];
+	const levels = accessScopeText(access);
+	return [
+		`${c.nodes} nodes`,
+		...references,
+		`${c.edges} edges (${c.relTypes} ${c.relTypes === 1 ? "type" : "types"})`,
+		...omitted,
+		...pruned,
+		...(levels === "" ? [] : [levels]),
+	].join(" · ");
 }

@@ -8,7 +8,7 @@
  * other through the document.
  */
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
-import { firstDeclaredType, hasCatalog } from "../controllers/catalog-controller.js";
+import { hasCatalog, landingType } from "../controllers/catalog-controller.js";
 import { html, type TemplateResult } from "lit";
 import { ifDefined } from "lit/directives/if-defined.js";
 import { DOCK_FOOTPRINT, INDEX_PANE_KEY, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
@@ -30,7 +30,7 @@ import { readActualityAt } from "../client-cache/controllers/actuality-controlle
 import { reportFailure } from "../controllers/client-log-controller.js";
 import type { ShuColumnStrip } from "./shu-column-strip.js";
 import type { ShuGraphQuery } from "./shu-graph-query.js";
-import { appAccessLevel } from "../controllers/view-query-controller.js";
+import { appAccessLevel, viewQuery } from "../controllers/view-query-controller.js";
 import { ViewQuerySchema } from "../domains/view-query.js";
 import { PANE_ATTACH, activatePane, dismissNewestPane, dismissPane, relabelPane, openStrip, requestPane, requestPaneFrom, restorePanes } from "../controllers/pane-controller.js";
 import { PaneOpenSchema } from "../derivations/pane-kinds.js";
@@ -47,7 +47,8 @@ import "./shu-live-region.js";
  *  strip and doesn't take layout space. PaneDock sets the strip's footprint to the docked pane's closed height, so the columns
  *  end above the pane; it is 0 where a pane isn't docked. */
 const LAYOUT_STYLE = `.app-container { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; position: relative; }
-.app-container > shu-column-strip { flex: 1; min-height: 0; margin-bottom: var(${DOCK_FOOTPRINT}, 0px); }`;
+.app-container > shu-column-strip { flex: 1; min-height: 0; margin-bottom: var(${DOCK_FOOTPRINT}, 0px); }
+.keyed-page { padding: var(--shu-space-5); max-width: var(--shu-reading-w); }`;
 
 /** The id of the page's layout stylesheet in the document. */
 const LAYOUT_STYLE_ID = "shu-page-layout";
@@ -288,10 +289,13 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 		// the active pane; one that doesn't leaves the index pane active.
 		if (activePane.get() === null) activePane.set(INDEX_PANE_KEY);
 		restorePanes();
-		// The index pane minimizes to its spine to give actuality's views room, since a reader shown them didn't ask for a view.
-		if (shown.length > 0) {
+		// The index pane minimizes to its spine to give actuality's views room, since a reader shown them didn't ask for a view, and
+		// for an address that names panes without a type or a search, which holds no query to list. A press opens it again.
+		const { label, q } = viewQuery.current;
+		const namesPanesOnly = activePane.get() !== INDEX_PANE_KEY && label === null && q === null;
+		if (shown.length > 0 || namesPanesOnly) {
 			const index = this.#indexPane();
-			if (!index) throw new Error("the page opened on actuality's views without an index pane to minimize");
+			if (!index) throw new Error("the page opened on panes without an index pane to minimize");
 			index.setMinimized(true);
 		}
 	}
@@ -304,11 +308,12 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 	#content(): TemplateResult {
 		const opening = this.#opening();
 		if (opening.status === "keyed")
-			return html`<div style="padding:20px;max-width:48rem">
-				<p>This page doesn't have access. Give the key below to the person who controls this actuality. They delegate to the key, for example by naming it in the
-				actuality's configuration. Then reload this page.</p>
+			return html`<div class="keyed-page">
+				<p>This page doesn't have access. Give the key below to the person who controls this instance. They delegate to the key, for example by naming it in the
+				instance's configuration.</p>
 				<shu-page-key controller=${opening.controller}></shu-page-key>
 				<p>This browser keeps the key for ${location.origin}.</p>
+				<shu-refusal .refusal=${{ error: "The key isn't delegated a read yet.", remedy: { do: "reload", what: "client" } }}></shu-refusal>
 			</div>`;
 		if (opening.status === "failed")
 			return html`<div>
@@ -319,7 +324,7 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 		return html`<div class="app-container">
 				<shu-column-strip>
 					<shu-column-pane label="" column-type="query" closable="false" active data-column-key=${INDEX_PANE_KEY}>
-						<shu-graph-query api-base=${apiBase} label=${ifDefined(hasCatalog() ? firstDeclaredType() : undefined)} sort-order="desc"></shu-graph-query>
+						<shu-graph-query api-base=${apiBase} label=${ifDefined(hasCatalog() ? landingType() : undefined)} sort-order="desc"></shu-graph-query>
 						<shu-index-summary slot="spine"></shu-index-summary>
 					</shu-column-pane>
 				</shu-column-strip>

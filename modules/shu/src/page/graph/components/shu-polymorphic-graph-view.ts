@@ -3,8 +3,8 @@ import { SHOW_CONTROLS_FIELD } from "../../components/shu-element.js";
 import { html, nothing, type TemplateResult } from "lit";
 import * as z from "zod";
 import { ShuClusteredGraphView, clusteredGraphInitialState, clusteredGraphStateShape } from "./shu-clustered-graph-view.js";
-import { statedRecords, type TLinkedData } from "@haibun/core/lib/domains/hypermedia.js";
-import { accessScope, accessScopeText, quadsAccess, type TAccessScope } from "../../derivations/access.js";
+import type { TLinkedData } from "@haibun/core/lib/domains/hypermedia.js";
+import { accessScope, quadsAccess, type TAccessScope } from "../../derivations/access.js";
 import { getConcernCatalog, hasCatalog } from "../../controllers/catalog-controller.js";
 import { LOGIC_VIEW, logicViewLabel, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
@@ -18,15 +18,6 @@ import { sceneType, type TSceneState } from "../derivations/scenes.js";
 
 /** The time a reader is looking at, held in a scene beside the views' own options. It is not an element's option but the shared time signal, so it is recorded under its own key. */
 const TIME_CURSOR_KEY = "time-cursor";
-
-/** What the status line states of what the graph shows: its nodes, its edges and their types, what it omits, the nodes that prune
- *  removes where prune is set, and the access of its records, once for the graph. */
-function countsText(c: GraphSceneChangedDetail["counts"], prune: boolean, access: TAccessScope): string {
-	const omitted = c.omitted.total > 0 ? [`${statedRecords(c.omitted)} omitted`] : [];
-	const pruned = prune ? [`${c.pruned} pruned`] : [];
-	const levels = accessScopeText(access);
-	return [`${c.nodes} nodes`, `${c.edges} edges (${c.relTypes} ${c.relTypes === 1 ? "type" : "types"})`, ...omitted, ...pruned, ...(levels === "" ? [] : [levels])].join(" · ");
-}
 
 /** A step's end whose products hold a witness: a refused claim's, its own and those of `not that` and `unknown whether` over it, or the frames
  *  of the records a derivation's proof wrote. */
@@ -46,10 +37,9 @@ import { callStep } from "../../controllers/read-controller.js";
 import { reschedule } from "../controllers/reschedule-controller.js";
 import { READ_AGAIN, type TPageRefusal } from "../../domains/refusal.js";
 import { taskStatesShown } from "../../derivations/task-states.js";
-import { unresolvedTpl } from "../../components/task-states-mark.js";
-import type { TLatestStep } from "../derivations/summary.js";
+import { statedCounts, type TLatestStep } from "../derivations/summary.js";
 import { causeSaid } from "@haibun/core/lib/domains/refusal.js";
-import { appAccessLevel } from "../../controllers/view-query-controller.js";
+import { appAccessLevel, viewQuery } from "../../controllers/view-query-controller.js";
 import { ClockController } from "../../controllers/clock-controller.js";
 import { SOURCE_FORMATS } from "../domains/sources.js";
 import type { TDrawn } from "../derivations/source-lines.js";
@@ -223,6 +213,24 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		return this.hasAttribute("data-external");
 	}
 
+	/** The type the page's index states as its subject, which scopes the main graph to its records. A host's own graph states its
+	 *  records itself, so it has no subject. */
+	protected override get subjectType(): string | null {
+		return this.usesExternalData ? null : viewQuery.signals.label.get();
+	}
+
+	/** The subject the graph's records were last scoped to, undefined before the first render. */
+	#scopedTo: string | null | undefined = undefined;
+
+	/** Reads the graph's records again where the index's subject changed: the hidden types follow the subject, and so does the read
+	 *  that narrows to the visible types. The signal is read here, so a change of the index's type renders the view again. */
+	protected override willUpdate(): void {
+		const subject = this.subjectType;
+		const before = this.#scopedTo;
+		this.#scopedTo = subject;
+		if (before !== undefined && before !== subject) this.commitOverrides(this.cgState.perTypeLimit);
+	}
+
 	/** What the reader is on: the main graph marks its node as the active one. An external host states its own selection
 	 *  instead, and the machine's scopes reach here: when the scope a reader was on ends, the machine returns to the
 	 *  record the page opened, and the graph marks that one again. */
@@ -363,7 +371,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 
 	override render(): TemplateResult {
 		const open = this.state.openSettings;
-		const counts = this.counts === null ? "" : countsText(this.counts, this.state.prune, this.#access);
+		const counts = this.counts === null ? "" : statedCounts(this.counts, this.state.prune, this.#access);
 		return html`
 			${safeHTML(styleHtml(FISHEYE_CSS))}
 			<div class="view-root">
@@ -426,7 +434,6 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 				<div class="view-status">
 					${this.#axioms.render<TemplateResult | string>({ pending: () => "", running: () => "", completed: () => "", failed: (refusal) => html`<shu-refusal .refusal=${refusal} .readAgain=${() => this.readAxioms()}></shu-refusal>` })}
 					${this.refusalShown(taskStatesShown(this.taskStatesRead).refusal)}
-					${taskStatesShown(this.taskStatesRead).unresolved.map(unresolvedTpl)}
 					${this.refusalShown(this.rescheduleRefusal === null ? undefined : this.rescheduleRefusal)}
 					<span id="polymorphic-counts" data-concern=${SHU_CONCERNS["polymorphic-counts"]} title=${counts}>${counts}</span>
 					${"refused" in this.latestStep ? this.refusalShown({ error: causeSaid(this.latestStep.refused), remedy: READ_AGAIN }) : nothing}
@@ -573,6 +580,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 			perTypeLimit: this.cgState.perTypeLimit,
 			timeCursor: this.timeline.cursor,
 			taskStates: taskStatesShown(this.taskStatesRead).statesOf,
+			references: taskStatesShown(this.taskStatesRead).unresolved,
 		};
 	}
 
@@ -633,7 +641,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		return {
 			perTypeLimit: this.cgState.perTypeLimit,
 			accessLevel: appAccessLevel(),
-			overrides: this.filterOverrides,
+			overrides: this.shownTypes,
 			hiddenPredicates: this.cgState.hiddenPredicates,
 			prune: this.state.prune,
 			...(cursor === null ? {} : { timeCursor: cursor }),

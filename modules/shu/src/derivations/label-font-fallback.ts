@@ -7,6 +7,7 @@
  * service (CA3D10), and doesn't read the math font before a label holds a DL symbol.
  */
 import { DL_SYMBOL } from "@haibun/core/lib/records/domains/axioms.js";
+import { REFERENCE_MARK_STYLE, TASK_STATE_MARKS } from "../page/derivations/status-mark.js";
 
 /** The fonts the resolver names: the label font, where an index leaves a character uncovered, and the math font. */
 export const FALLBACK_FONT = { label: "latin", math: "math" } as const;
@@ -23,10 +24,14 @@ const INDEX_SIZE = 256;
 /** The bits each character of an index's coverage holds, above its base. */
 const COVERAGE = { bits: 6, base: 48 } as const;
 
-/** The code points the math font covers for the labels: the symbols of DL notation. */
-export const MATH_CODE_POINTS: readonly number[] = Object.values(DL_SYMBOL).map((symbol) => {
+/** The symbols the math font draws in the labels: those of DL notation and the marks of a task's states and of a reference. The label font
+ *  lacks them. */
+const MATH_SYMBOLS: readonly string[] = [...Object.values(DL_SYMBOL), ...Object.values(TASK_STATE_MARKS).map(({ icon }) => icon), REFERENCE_MARK_STYLE.icon];
+
+/** The code points the math font covers for the labels. */
+export const MATH_CODE_POINTS: readonly number[] = [...new Set(MATH_SYMBOLS)].map((symbol) => {
 	const point = symbol.codePointAt(0);
-	if (point === undefined) throw new Error("a DL symbol is empty");
+	if (point === undefined) throw new Error("a label symbol is empty");
 	return point;
 });
 

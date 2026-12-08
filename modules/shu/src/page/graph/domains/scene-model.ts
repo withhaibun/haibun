@@ -4,6 +4,7 @@
  */
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import type { TCounted } from "@haibun/core/lib/domains/hypermedia.js";
+import type { TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
 import type { TStatesOf } from "../derivations/gantt-model.js";
 import type { GroupKeyMode } from "../derivations/grouping.js";
 import type { TLatestStep } from "../derivations/summary.js";
@@ -26,6 +27,8 @@ export interface GraphSceneModel {
 	timeCursor: number | null;
 	/** The task states of each subject the host's read of the snapshot states, which a node's mark and a gantt task read. */
 	taskStates: TStatesOf;
+	/** The records the host's read of task states found that the store doesn't hold, which the scene draws as reference nodes. */
+	references: readonly TIndividualAddress[];
 }
 
 /** The layout choices, owned and persisted by the host, pushed down as a plain object so the scene doesn't hold persisted state. */
@@ -64,7 +67,7 @@ export interface GraphSceneChangedDetail {
 	/** The options the active view forces, so a host offers only the ones this view honours. */
 	forces: TViewForces;
 	paintOptions: Array<{ id: string; label: string }>;
-	counts: { nodes: number; edges: number; relTypes: number; omitted: TCounted; pruned: number };
+	counts: { nodes: number; references: number; edges: number; relTypes: number; omitted: TCounted; pruned: number };
 	latestStep: TLatestStep;
 	axisLegend: { from: string; to: string; count: number } | null;
 	/** The user's drag-pins (id → [x,y]) so the host can persist them across reloads. */
@@ -81,6 +84,7 @@ export const DEFAULT_MODEL: GraphSceneModel = {
 	perTypeLimit: DEFAULT_PER_TYPE_LIMIT,
 	timeCursor: null,
 	taskStates: new Map(),
+	references: [],
 };
 export const DEFAULT_CONFIG: GraphSceneConfig = {
 	viewType: VIEW.force,

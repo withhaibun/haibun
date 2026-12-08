@@ -7,13 +7,12 @@
 import { pageConcern, SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { html, render } from "lit";
-import { AWAITING_DECISION, SHU_ATTR, SHU_EVENT, TAP_ACTIONS_DRAWER_ICON } from "../../domains/elements.js";
-import { PageStripCorners, CORNERS, awaitingOf, timeOffsetDescription, timeOffsetLabel, timeOffsetName } from "./page-strip-corners.js";
+import { SHU_ATTR, SHU_EVENT, TAP_ACTIONS_DRAWER_ICON } from "../../domains/elements.js";
+import { PageStripCorners, CORNERS, timeOffsetDescription, timeOffsetLabel, timeOffsetName } from "./page-strip-corners.js";
 import { getPageTapAction, TAP_ACTION_EVENT } from "../controllers/tap-action-controller.js";
 import { aControllerHost, ControllerHostFake } from "./controller-host.test-fake.js";
 import { PERMISSIONS_SUMMARY } from "./shu-permissions.js";
 import { pageHolding } from "../controllers/authority-controller.test-fake.js";
-import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
 import { pageDrawer } from "../controllers/page-cell-controller.js";
 import { PAGE_DRAWER } from "../domains/settings.js";
 import { ShuColumnPane } from "./shu-column-pane.js";
@@ -27,7 +26,6 @@ import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 vi.mock("../controllers/catalog-controller.js", async (original) => ({ ...(await original<object>()), getUiExtensionTags: () => [] }));
 
 /** A reference a ref opens: an individual, by its address. */
-const OPENABLE = { kind: REF_DENOTES.individual, target: { persistedAs: "ChangeRequest", id: "a" } };
 
 /** The corner used beside the view, which only its own control closes; every other corner is a picker. */
 const PANEL = "playback";
@@ -359,21 +357,6 @@ describe("the page strip's corners", () => {
 			expect(page.corners.openCorner, `${corner}: a press elsewhere`).toBe(corner === PANEL ? corner : null);
 			page.corners.close();
 		}
-	});
-
-	it("mark what awaits the reader from the detail an extension reports, and ignore a detail without a count", () => {
-		expect(awaitingOf({ count: 2, ...OPENABLE })).toEqual({ count: 2, ref: OPENABLE });
-		expect(awaitingOf({ count: -1, kind: "elsewhere", target: OPENABLE.target }), "the count doesn't go below zero, and other kinds don't get a ref").toEqual({
-			count: 0,
-			ref: null,
-		});
-		expect(awaitingOf({ count: 1, kind: OPENABLE.kind, target: { id: "a" } }), "nor does a target its kind doesn't name").toEqual({ count: 1, ref: null });
-		expect(awaitingOf({ count: "several" })).toBeNull();
-		const page = aCornersPage();
-		document.dispatchEvent(new CustomEvent(AWAITING_DECISION, { detail: { count: 3, ...OPENABLE } }));
-		document.dispatchEvent(new CustomEvent(AWAITING_DECISION, { detail: { count: "several" } }));
-		renderControls(page);
-		expect(control(page.host, SHU_TARGETS["access-indicator"]).querySelector(".awaiting-count")?.textContent).toBe("3");
 	});
 
 	it("shows the read level alone and retains the authority counts in the tooltip", () => {

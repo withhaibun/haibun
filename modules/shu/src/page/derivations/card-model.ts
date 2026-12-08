@@ -5,7 +5,17 @@
  */
 import { LinkRelations, type TIncomingTally } from "@haibun/core/lib/domains/resources.js";
 import * as z from "zod";
-import { CallLinkSchema, cardSlotsOf, tallyEdgesOf, talliesOf, threadEdgesOf, type TCallLink, type THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
+import {
+	CallLinkSchema,
+	CountedSchema,
+	cardSlotsOf,
+	tallyEdgesOf,
+	talliesOf,
+	threadEdgesOf,
+	type TCallLink,
+	type TCounted,
+	type THypermediaConcern,
+} from "@haibun/core/lib/domains/hypermedia.js";
 import { CARD_ACTOR_RELS, CARD_SCOPE_RELS } from "@haibun/core/lib/steps/domains/card-edges.js";
 import { webOriginOf } from "@haibun/core/lib/domains/web-address.js";
 import { CARD_KEY, CardProjectionSchema, type TCardProjection } from "@haibun/core/lib/steps/domains/card-projection.js";
@@ -216,4 +226,19 @@ export function cardModel(record: Readonly<Record<string, unknown>>, concern: TH
 		stale: stalenessOfRow(record),
 		corrected: correctionOfRow(record),
 	};
+}
+
+/** The records of one type that reach a record through one of its edges, as the record's column shows them: the type, the edge, the
+ *  phrase the edge reads as, how many records there are, and the card of each record the read returned. */
+export type TIncomingGroup = { from: string; edge: string; phrase: string; counts: TCounted; cards: TCardModel[] };
+
+/** Returns the group of the records `page` returns, each a record of `concern`'s type whose edge `edge` reaches the record the group is of,
+ *  or undefined where no record does. A page read as cards states each record's card. */
+export function incomingGroupOf(
+	{ edge, phrase }: { edge: string; phrase: string },
+	page: TCounted & { vertices: readonly Readonly<Record<string, unknown>>[] },
+	concern: THypermediaConcern,
+): TIncomingGroup | undefined {
+	const counts = CountedSchema.parse(page);
+	return counts.total === 0 ? undefined : { from: concern.label, edge, phrase, counts, cards: page.vertices.map((record) => cardModel(record, concern)) };
 }

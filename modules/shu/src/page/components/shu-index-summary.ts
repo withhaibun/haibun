@@ -42,6 +42,11 @@ export const summaryPartKey = ({ concern, key }: TPageConcern): string => {
 /** What the index found, which the summary states after the search: the count, and the access of the records the index holds. */
 export type TIndexFound = { total: TCounted; access?: TAccessScope };
 
+/** The count of what the index found, in words with its unit, as a link to the query it counts. The index's head, its spine and the
+ *  settings read the count through this, so the one count states everywhere. `shown` is how many of the counted records a page holds
+ *  where it doesn't hold them all. */
+export const foundRef = (found: TCounted, shown?: number): TemplateResult => countRef(statedRecords(found, shown), viewQuery.hashWith({ offset: 0 }));
+
 /** Returns the parts of the summary of `query`: the type as a link to it, each sub-search, the text, the written expression, the order
  *  and a read scope other than every level. `control` renders a part that a setting changes, with the page target of the setting's own
  *  control, so it opens that control. */
@@ -107,7 +112,7 @@ export class ShuIndexSummary extends ShuElement<typeof EmptyStateSchema> {
 		// before it states what is in it, and still shows what it is before any search has been made.
 		const parts = [INDEX_NAME, ...summaryParts(viewQuery.current, (text) => text)];
 		return html`<span
-			>${joinedParts(parts)}${this.found === null ? nothing : html` · ${countRef(statedRecords(this.found), viewQuery.hashWith({ offset: 0 }))}`}</span
+			>${joinedParts(parts)}${this.found === null ? nothing : html` · ${foundRef(this.found)}`}</span
 		>`;
 	}
 }

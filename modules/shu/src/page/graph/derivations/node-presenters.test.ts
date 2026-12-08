@@ -2,7 +2,8 @@ import { describe, it, expect } from "vitest";
 import { CLASS_LABEL, LinkRelations, PROPERTY_LABEL, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { RECORDED_STATUS, SUBSTEP_LEVEL } from "@haibun/core/lib/domains/protocol.js";
 import { SEQ_PATH_FIELD } from "@haibun/core/lib/actuality/domains/seq-path.js";
-import { MARK_COLOUR, TASK_STATE_MARKS } from "../../derivations/status-mark.js";
+import { MARK_COLOUR, REFERENCE_MARK_STYLE, TASK_STATE_MARKS } from "../../derivations/status-mark.js";
+import { REFERENCE_MARK } from "@haibun/core/lib/records/domains/unit.js";
 import { TASK_STATE, TASK_STATES_FIELD } from "@haibun/core/lib/records/domains/task-state.js";
 import { colorForType } from "./type-colors.js";
 import { presenterForType, CAPABILITY_PRESENTER } from "./node-presenters.js";
@@ -23,6 +24,11 @@ describe("node presenters (per-@type, capability-driven default)", () => {
 	it("a record without task states keeps its type's colour and its name alone", () => {
 		const m = CAPABILITY_PRESENTER.present({ id: "a", name: "Alice", type: "Person", properties: { [TASK_STATES_FIELD]: [] } }, {});
 		expect(m).toMatchObject({ label: "Alice", color: colorForType("Person") });
+	});
+
+	it("marks a record the store doesn't hold with the warning colour and the reference symbol, a free chip even where tasks are placed", () => {
+		const m = CAPABILITY_PRESENTER.present({ id: "heat-oven", name: "heat-oven", type: "Action", properties: { [REFERENCE_MARK]: true } }, {});
+		expect(m).toMatchObject({ kind: "chip", label: `${REFERENCE_MARK_STYLE.icon} heat-oven`, color: REFERENCE_MARK_STYLE.color, role: { kind: "free" } });
 	});
 
 	it("default presenter renders a free chip when it doesn't have a time placement", () => {

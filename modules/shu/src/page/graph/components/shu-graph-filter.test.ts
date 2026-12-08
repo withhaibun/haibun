@@ -40,7 +40,7 @@ function chipLabels(el: ShuGraphFilter, group?: string): HTMLLabelElement[] {
 /** The name of each chip's box, by which a reader finds the chip. */
 const chipsOf = (el: ShuGraphFilter, group?: string): string[] => chipLabels(el, group).map((chip) => chip.querySelector("input")?.getAttribute("aria-label") ?? "");
 
-async function mount(schemaOnly: boolean, clusters: Map<string, TCluster> = CLUSTERS): Promise<ShuGraphFilter> {
+async function mount(schemaOnly: boolean, clusters: Map<string, TCluster> = CLUSTERS, subject: string | null = null): Promise<ShuGraphFilter> {
 	const el = document.createElement("shu-graph-filter") as ShuGraphFilter;
 	if (schemaOnly) {
 		el.setAttribute("data-schema-only", "");
@@ -48,7 +48,7 @@ async function mount(schemaOnly: boolean, clusters: Map<string, TCluster> = CLUS
 	}
 	el.setAttribute("show-controls", "");
 	document.body.appendChild(el);
-	el.setSource(clusters, QUADS, null);
+	el.setSource(clusters, QUADS, null, subject);
 	await flush();
 	return el;
 }
@@ -145,6 +145,56 @@ describe("shu-graph-filter host modes", () => {
 		await plain.updateComplete;
 		expect((plain as unknown as { persistKey: string }).persistKey).toBe(MAIN_GRAPH_SCOPE);
 		expect(plain.state.perTypeLimit, "the main graph's store holds its own").not.toBe(7);
+	});
+});
+
+describe("the legend of hidden groups and of a subject", () => {
+	const GROUPED = new Map<string, TCluster>([
+		...CLUSTERS,
+		["SeqPath", cluster("SeqPath")],
+		["Binding", cluster("Binding")],
+		["Capability", cluster("Capability")],
+		["Person", cluster("Person")],
+	]);
+	const SPEC = { types: ["Email", "Person", "SeqPath", "Binding", "Capability"], instrumentationTypes: ["SeqPath"], configurationTypes: ["Binding", "Capability"] };
+	const boxOf = (el: ShuGraphFilter, group: string, name: string): HTMLInputElement | undefined =>
+		chipLabels(el, group)
+			.map((chip) => chip.querySelector("input"))
+			.find((box) => box?.getAttribute("aria-label") === name) ?? undefined;
+
+	beforeEach(() => {
+		declareSpec(SPEC);
+		pagePreferences().write(SHU_TAG.GRAPH_FILTER, MAIN_GRAPH_SCOPE, () => ({ overrides: {} }));
+		document.body.innerHTML = "";
+	});
+
+	it("shows each hidden group as one labelled chip, and its types aren't type chips", async () => {
+		const el = await mount(false, GROUPED);
+		expect(chipsOf(el, "groups")).toEqual(["Instrumentation", "Configuration"]);
+		expect(chipsOf(el, "types").sort()).toEqual(["Email", "Person"]);
+		expect(boxOf(el, "groups", "Configuration")?.checked, "a group is hidden until a reader shows it").toBe(false);
+	});
+
+	it("reports the group's types as shown when a reader ticks its chip, and as hidden when the reader unticks it", async () => {
+		const el = await mount(false, GROUPED);
+		const changes: Array<Record<string, boolean>> = [];
+		el.addEventListener(SHU_EVENT.GRAPH_FILTER_CHANGE, (e) => changes.push((e as CustomEvent).detail.overrides));
+		boxOf(el, "groups", "Configuration")?.click();
+		await flush();
+		expect(changes.at(-1)).toEqual({ Binding: true, Capability: true });
+		expect(boxOf(el, "groups", "Configuration")?.checked).toBe(true);
+		boxOf(el, "groups", "Configuration")?.click();
+		await flush();
+		expect(changes.at(-1)).toEqual({ Binding: false, Capability: false });
+	});
+
+	it("scopes the type chips to the subject an index states, and shows the subject even where its group is hidden", async () => {
+		const scoped = await mount(false, GROUPED, "Person");
+		expect(boxOf(scoped, "types", "Person")?.checked).toBe(true);
+		expect(boxOf(scoped, "types", "Email")?.checked, "a type that isn't the subject is hidden").toBe(false);
+		document.body.innerHTML = "";
+		const inGroup = await mount(false, GROUPED, "SeqPath");
+		expect(boxOf(inGroup, "groups", "Instrumentation")?.checked, "the group of the subject shows").toBe(true);
 	});
 });
 

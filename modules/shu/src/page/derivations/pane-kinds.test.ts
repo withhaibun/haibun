@@ -3,7 +3,7 @@ import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { describe, expect, it } from "vitest";
 import type { TPart } from "@haibun/core/lib/domains/resources.js";
-import { columnEntryOf, parseColEntry, PANE_KINDS, paneIdOf, seedView, tagOf, updateView, type DesiredPane, type TPaneContext } from "./pane-kinds.js";
+import { columnEntryOf, paneTypeOf, parseColEntry, PANE_KINDS, paneIdOf, seedView, tagOf, updateView, type DesiredPane, type TPaneContext } from "./pane-kinds.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import type { TPageRefusal } from "../domains/refusal.js";
 
@@ -71,5 +71,14 @@ describe("the kinds of pane", () => {
 		expect(view.products).toBeUndefined();
 		seedView({ paneType: "component", tag: "shu-unification", label: "A", data: { goals: [] } }, view);
 		expect(view.products).toEqual({ goals: [] });
+	});
+});
+
+describe("paneTypeOf", () => {
+	it("names the type of the records each addressed pane shows, and none for a view, a step or an action", () => {
+		const typed = ADDRESSED.filter((pane) => "persistedAs" in pane);
+		expect(typed.length).toBeGreaterThan(0);
+		for (const pane of typed) expect(paneTypeOf(paneIdOf(pane))).toBe((pane as { persistedAs: string }).persistedAs);
+		for (const pane of ADDRESSED.filter((p) => !("persistedAs" in p))) expect(paneTypeOf(paneIdOf(pane))).toBeUndefined();
 	});
 });

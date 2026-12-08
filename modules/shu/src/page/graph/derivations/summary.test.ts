@@ -4,7 +4,8 @@
  * arrives first.
  */
 import { describe, expect, it } from "vitest";
-import { latestStep, readsEveryStatement, statedAboutFirst, visibleGraphLd } from "./summary.js";
+import { latestStep, readsEveryStatement, statedAboutFirst, statedCounts, visibleGraphLd } from "./summary.js";
+import { accessScope } from "../../derivations/access.js";
 import { SEQ_PATH_LABEL, Access } from "@haibun/core/lib/domains/resources.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
@@ -86,5 +87,20 @@ describe("the latest step the graph shows", () => {
 	});
 	it("states no step where the sample holds none", () => {
 		expect(latestStep([], [])).toEqual({ label: null });
+	});
+});
+
+describe("what the status line states of what the graph shows", () => {
+	const counts = { nodes: 4, references: 0, edges: 3, relTypes: 2, omitted: { total: 0, saturated: false }, pruned: 0 };
+
+	it("states the nodes without the references among them, so the count is the records the store holds", () => {
+		expect(statedCounts(counts, false, accessScope([]))).toBe("4 nodes · 3 edges (2 types)");
+		expect(statedCounts({ ...counts, references: 1 }, false, accessScope([]))).toBe("4 nodes · 1 reference · 3 edges (2 types)");
+		expect(statedCounts({ ...counts, references: 2 }, false, accessScope([]))).toContain("2 references");
+	});
+
+	it("states the pruned nodes only where prune is set", () => {
+		expect(statedCounts({ ...counts, pruned: 5 }, true, accessScope([]))).toContain("5 pruned");
+		expect(statedCounts({ ...counts, pruned: 5 }, false, accessScope([]))).not.toContain("pruned");
 	});
 });

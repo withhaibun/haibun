@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { REFERENCE_MARK_STYLE, TASK_STATE_MARKS } from "../page/derivations/status-mark.js";
 import { FALLBACK_FONT, MATH_CODE_POINTS, labelFontFallback } from "./label-font-fallback.js";
 
 /** Whether a resolver's coverage names `point`, as troika's resolver reads it: a character for each six code points of the
@@ -16,8 +17,22 @@ describe("labelFontFallback", () => {
 		const [, languages] = answer.body as [number, Record<string, Record<string, string>>];
 		const coverage = languages[""]?.[FALLBACK_FONT.math];
 		if (coverage === undefined) throw new Error("the index doesn't name the math font");
-		expect(MATH_CODE_POINTS.every((point) => covers(coverage, point))).toBe(true);
+		expect(MATH_CODE_POINTS.filter((point) => point >= 0x2200 && point <= 0x22ff).every((point) => covers(coverage, point))).toBe(true);
 		expect(covers(coverage, 0x2260), "≠ isn't a symbol the axioms write").toBe(false);
+	});
+	it("names the math font for the marks of a task's states and of a reference in the indexes that hold them", () => {
+		const covered = (path: string, point: number): boolean => {
+			const answer = labelFontFallback(path);
+			if (answer?.kind !== "json") throw new Error(`the resolver doesn't return ${path}`);
+			const [, languages] = answer.body as [number, Record<string, Record<string, string>>];
+			const coverage = languages[""]?.[FALLBACK_FONT.math];
+			return coverage !== undefined && covers(coverage, point);
+		};
+		const marks = [...Object.values(TASK_STATE_MARKS).map(({ icon }) => icon), REFERENCE_MARK_STYLE.icon].map((icon) => icon.codePointAt(0) ?? -1);
+		for (const point of marks) {
+			const start = (point & ~0xff).toString(16);
+			expect(covered(`codepoint-index/plane0/${start}-${(point | 0xff).toString(16)}.json`, point), `U+${point.toString(16)}`).toBe(true);
+		}
 	});
 	it("returns an empty coverage for an index without a DL symbol, which the resolver reads as the label font", () => {
 		expect(labelFontFallback("codepoint-index/plane0/0-ff.json")).toEqual({ kind: "json", body: [1, {}] });

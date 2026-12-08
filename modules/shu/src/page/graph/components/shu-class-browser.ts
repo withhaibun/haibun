@@ -1,9 +1,12 @@
 /**
- * shu-class-browser: the schema (T-Box) host for <shu-graph-scene>: the class/property vocabulary as a live 3D graph,
- * the view a #Type reference's column embeds. A second, minimal host beside shu-polymorphic-graph-view over the same scene:
+ * shu-class-browser: the type pane, the view a #Type reference's column embeds. It opens on the type's declaration (its description,
+ *  id, keys, access levels, properties and edges), and the other views are choices beside it: the type's individuals, and the schema
+ *  (T-Box) as a live 3D graph for <shu-graph-scene>, the class/property vocabulary. A second, minimal host beside
+ * shu-polymorphic-graph-view over the same scene:
  *
- *  - Three always-visible tabs pick the view: `type only` = the focus type's OWN vocabulary (its class, properties,
- *    superclass: scopeSchemaToType), the default; `all types` = every class and property, where the focus type stays
+ *  - The choice of view: `declaration` = the type's declaration, the default; `individuals` = the type's records;
+ *    `type only` = the focus type's OWN vocabulary (its class, properties,
+ *    superclass: scopeSchemaToType); `all types` = every class and property, where the focus type stays
  *    highlighted (its own focus, independent of the app-wide selection) while the rest dims; `context` = the focus type's
  *    JSON-LD @context, dereferenced from the served context document. The schema chips (Class, Property: each toggleable)
  *    stay behind the pane's view-settings control, persisted under an independent scope. It never reads or writes the
@@ -20,7 +23,7 @@ import { pageConcern, SHU_CONCERNS, type TShuConcern } from "../../../domains/co
 import { SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
-import { html, type TemplateResult } from "lit";
+import { html, nothing, type TemplateResult } from "lit";
 import { SHOW_CONTROLS_FIELD, type TLinkedData } from "../../components/shu-element.js";
 import * as z from "zod";
 import { ShuClusteredGraphView, clusteredGraphInitialState, clusteredGraphStateShape } from "./shu-clustered-graph-view.js";
@@ -30,7 +33,7 @@ import { contextOfType } from "../controllers/context-controller.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import { VIEW } from "../domains/views.js";
 import { viewHeadCss, viewActions } from "./view-head.js";
-import { JSON_DISCLOSURE_CSS, SHU_METADATA_CSS } from "../../components/styles.js";
+import { JSON_DISCLOSURE_CSS, SHU_METADATA_CSS, SHU_PANEL_HEADING_CSS } from "../../components/styles.js";
 import type { ShuGraphScene } from "./scene.js";
 import type { GraphSceneModel } from "../domains/scene-model.js";
 import { GRAPH_SCENE_EVENT } from "../domains/graph-types.js";
@@ -47,24 +50,35 @@ import { refusalTpl } from "../../components/load-renders.js";
 import { emptyState, waitingTpl } from "../../components/empty-state.js";
 import { typeRef } from "../../components/shu-ref.js";
 import { LOAD_STATUS } from "../../domains/load.js";
+import { getConcernCatalog, getTypes } from "../../controllers/catalog-controller.js";
+import { typeDeclarationOf, type TTypeDeclaration } from "../derivations/type-declaration.js";
 
 /** The product an embedding view hands the class browser: the type it fits the schema around, where it names one. */
 const FocusProductsSchema = z.looseObject({ focusType: z.string().optional() });
 
-const MODES = ["type", "connected", "all", "context", "individuals"] as const;
+const MODES = ["declaration", "individuals", "type", "connected", "all", "context"] as const;
 type ViewMode = (typeof MODES)[number];
 
 const BrowserStateSchema = z.object({
 	...clusteredGraphStateShape,
-	/** Which view: `type` = the focus type's own schema graph; `all` = every class and property; `context` = the focus
+	/** Which view: `declaration` = the focus type's declaration; `type` = the focus type's own schema graph; `all` = every class and property; `context` = the focus
 	 *  type's JSON-LD @context (dereferenced from the served context document, the standard way a context is fetched). */
 	viewMode: z.enum(MODES),
 	showControls: z.boolean(),
 });
 
-/** The browser before a reader picks a view: the focus type's own schema graph (CA4D7). */
-const BROWSER_INITIAL_STATE: z.input<typeof BrowserStateSchema> = { ...clusteredGraphInitialState, viewMode: "type", showControls: false };
-const MODE_LABELS: Record<ViewMode, string> = { type: "type only", connected: "connected", all: "all types", context: "vocabulary", individuals: "individuals" };
+/** The browser before a reader picks a view: the focus type's declaration. */
+const BROWSER_INITIAL_STATE: z.input<typeof BrowserStateSchema> = { ...clusteredGraphInitialState, viewMode: "declaration", showControls: false };
+const MODE_LABELS: Record<ViewMode, string> = {
+	declaration: "declaration",
+	individuals: "individuals",
+	type: "type only",
+	connected: "connected",
+	all: "all types",
+	context: "vocabulary",
+};
+/** The views that state text, which the scene isn't mounted for. */
+const TEXT_MODES: readonly ViewMode[] = ["declaration", "individuals", "context"];
 type VertexData = Record<string, unknown>;
 
 /** The browser's fixed layout: the schema is a small, timeless graph: one force layout, grouped by @type so the
@@ -82,12 +96,45 @@ const BROWSER_CSS = `
 	${viewHeadCss("shu-class-browser")}
 	shu-class-browser shu-graph-filter { flex: 0 0 auto; }
 	shu-class-browser .context-view { flex: 1 1 auto; min-height: 0; margin: 0; overflow: auto; padding: var(--shu-space-4); font-size: var(--shu-font-sm); color: var(--shu-fg); background: var(--shu-bg); }
+	shu-class-browser .declaration-view { flex: 1 1 auto; min-height: 0; overflow: auto; padding: var(--shu-space-3) var(--shu-space-4); display: flex; flex-direction: column; gap: var(--shu-space-3); font-family: var(--shu-font-reading); color: var(--shu-fg); }
+	shu-class-browser .declaration-view h3 { ${SHU_PANEL_HEADING_CSS} }
+	shu-class-browser .declaration-view p { margin: 0; max-width: var(--shu-reading-w); }
+	shu-class-browser .declaration-view dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--shu-space-1) var(--shu-space-4); margin: 0; }
+	shu-class-browser .declaration-view dt { ${SHU_METADATA_CSS} }
+	shu-class-browser .declaration-view dd { margin: 0; font-family: var(--shu-font-family); font-size: var(--shu-font-sm); }
+	shu-class-browser .declaration-view table { border-collapse: collapse; font-size: var(--shu-font-sm); }
+	shu-class-browser .declaration-view th { ${SHU_METADATA_CSS} text-align: left; font-weight: normal; }
+	shu-class-browser .declaration-view :is(th, td) { padding: var(--shu-space-1) var(--shu-space-3) var(--shu-space-1) 0; vertical-align: baseline; }
+	shu-class-browser .declaration-view td.code { font-family: var(--shu-font-family); }
 	shu-class-browser .individuals-view { flex: 1 1 auto; min-height: 0; overflow: auto; padding: var(--shu-space-3) var(--shu-space-4); }
 	shu-class-browser .individuals-view ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--shu-space-1); }
 	shu-class-browser .individuals-view .empty { ${SHU_METADATA_CSS} }
 	shu-class-browser .hidden { display: none; }
 	${JSON_DISCLOSURE_CSS}
 `;
+
+/** The markup of a type's declaration. */
+const declarationTpl = ({
+	description,
+	idField,
+	keys,
+	accessLevels,
+	properties,
+	edges,
+}: TTypeDeclaration): TemplateResult => html`<div class="declaration-view" data-concern=${SHU_CONCERNS["class-browser-declaration"]}>
+	<p>${description}</p>
+	<dl>
+		<dt>id</dt><dd>${idField}</dd>
+		${keys === undefined ? nothing : html`<dt>keys</dt><dd>${keys}</dd>`}
+		<dt>access levels</dt><dd>${accessLevels.join(", ")}</dd>
+	</dl>
+	<h3>Properties (${properties.length})</h3>
+	<table><thead><tr><th>field</th><th>term</th><th>relation</th></tr></thead>
+		<tbody>${properties.map(({ field, term, rel }) => html`<tr><td class="code">${field}</td><td class="code">${term}</td><td>${rel}</td></tr>`)}</tbody></table>
+	<h3>Edges (${edges.length})</h3>
+	<table><thead><tr><th>field</th><th>term</th><th>relation</th><th>points at</th></tr></thead>
+		<tbody>${edges.map(({ field, term, rel, targets }) => html`<tr><td class="code">${field}</td><td class="code">${term}</td><td>${rel}</td><td>${targets.map((target) => html`${typeRef(target, pageConcern("class-browser-edge-target", target))} `)}</td></tr>`)}</tbody></table>
+</div>`;
 
 class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 	static attributeFields = SHOW_CONTROLS_FIELD;
@@ -160,7 +207,7 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 		this.setState({ viewMode: mode });
 		if (mode === "context") void this.loadContext();
 		else if (mode === "individuals") void this.loadIndividuals();
-		else this.pushSceneModel(); // type/all change the scene's scope
+		else if (!TEXT_MODES.includes(mode)) this.pushSceneModel(); // type/all change the scene's scope
 	}
 
 	/** Read the served JSON-LD context narrowed to the focus type: a self-contained @context for this one type. */
@@ -177,7 +224,7 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 
 	override render(): TemplateResult {
 		const mode = this.state.viewMode;
-		const graphHidden = mode === "context" || mode === "individuals";
+		const graphHidden = TEXT_MODES.includes(mode);
 		return html`
 			${safeHTML(styleHtml(BROWSER_CSS))}
 			<div class="view-root">
@@ -205,9 +252,20 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 			<!-- The scene is mounted only on a graph tab (not CSS-hidden) so its render loop never runs on a text tab. -->
 			${!graphHidden ? html`<div class="graph-area"><shu-graph-scene></shu-graph-scene></div>` : ""}
 			${mode === "context" ? html`<div class="context-view" data-concern=${SHU_CONCERNS["class-browser-context"]}>${this.#context.render<TemplateResult | string>({ pending: () => "Loading context…", running: () => "Loading context…", completed: (context) => jsonTpl(context), failed: (refusal) => refusalTpl(refusal, this.#context) })}</div>` : ""}
+			${mode === "declaration" ? this.renderDeclaration() : ""}
 			${mode === "individuals" ? this.renderIndividuals() : ""}
 			</div>
 		`;
+	}
+
+	/** The type's declaration, read from the catalog the page holds: what the type is, how its records are named and shared, and the
+	 *  properties and edges each record states, with each edge's target types as links. A type the catalog doesn't declare lists the types
+	 *  it does. */
+	private renderDeclaration(): TemplateResult {
+		const concern = getConcernCatalog().persisted[this.focusType];
+		if (concern === undefined)
+			return html`<div class="declaration-view">${emptyState({ message: `The catalog doesn't declare the type ${this.focusType}.`, next: html`The types it declares: ${getTypes().map((type) => html`${typeRef(type)} `)}` })}</div>`;
+		return declarationTpl(typeDeclarationOf(concern));
 	}
 
 	// U-DECISION: the individuals read states what it reads while it reads, a refusal with the control that reads again where it was
@@ -281,8 +339,9 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 			site: this.cgState.site,
 			perTypeLimit: this.cgState.perTypeLimit,
 			timeCursor: this.timeline.cursor,
-			// The class browser draws the schema's types, not task records, so it reads no task states.
+			// The class browser draws the schema's types, not task records, so it reads no task states and has no reference to a record the store doesn't hold.
 			taskStates: new Map(),
+			references: [],
 		};
 	}
 

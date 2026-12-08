@@ -53,6 +53,7 @@ export const quotedTaskEntity = quotedTaskReads(B1_DIGEST);
 /** The catalog of the Task, its passage's types and its claims' assertions: the Task's evidence edge reaches its passages, and an
  *  assertion's edge to the step that made it reaches the step's record. */
 export const QUOTED_TASK_SPEC: TCatalogSpec = {
+	rels: { Task: { title: LinkRelations.NAME.rel, status: LinkRelations.CONTEXT.rel } },
 	types: ["Task", BODY_LABEL, SPECIFIC_RESOURCE_LABEL, SEQ_PATH_LABEL, EARL_LABEL.assertion],
 	edgeRanges: { Task: { [EVIDENCE_EDGE.rel]: [SPECIFIC_RESOURCE_LABEL] }, [EARL_LABEL.assertion]: { [EARL_ASSERTION_EDGE.wasGeneratedBy]: [SEQ_PATH_LABEL] } },
 };

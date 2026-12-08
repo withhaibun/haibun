@@ -17,7 +17,7 @@ import { reportToRun } from "../../controllers/client-log-controller.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { extractQuadsFromEvents } from "@haibun/core/lib/steps/derivations/quad-events.js";
 import { QuadSchema, type TCluster, type TQuad } from "@haibun/core/lib/quad-types.js";
-import { getRels, instrumentationTypes } from "../../controllers/catalog-controller.js";
+import { getRels, typeGroups } from "../../controllers/catalog-controller.js";
 import { DEFAULT_PER_TYPE_LIMIT, MAX_PER_TYPE_LIMIT } from "../domains/snapshot.js";
 import { GraphDataController, currentSnapshot, mergeIntoSnapshots } from "../controllers/graph-data-controller.js";
 import { SubjectController } from "../../controllers/subject-controller.js";
@@ -26,7 +26,16 @@ import { consumeGraphScope, heldGraphScope, type TGraphScope } from "../controll
 import "./scene.js";
 import type { ShuGraphScene } from "./scene.js";
 import type { GraphSceneModel } from "../domains/scene-model.js";
-import { accessKeysOf, effectiveHiddenTypes, filterQuadsByAccess, parseRecencyPreset, RECENCY_ALL, type TRecencyFilter } from "../derivations/graph-filter.js";
+import {
+	accessKeysOf,
+	effectiveHiddenTypes,
+	filterQuadsByAccess,
+	parseRecencyPreset,
+	RECENCY_ALL,
+	subjectScopedOverrides,
+	typesOfGroups,
+	type TRecencyFilter,
+} from "../derivations/graph-filter.js";
 import { ACCESS_SCOPE } from "@haibun/core/lib/records/domains/access-ring.js";
 import { ClockController } from "../../controllers/clock-controller.js";
 import { TimelineViewController } from "../../controllers/timeline-view-controller.js";
@@ -84,8 +93,8 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 	private graphInitialized = false;
 	private connecting = false;
 	// The user's explicit per-type visibility choices (from <shu-graph-filter>, persisted there). hiddenGraphs is DERIVED
-	// from these + the instrumentation-default predicate via effectiveHiddenTypes, never stored as the truth, so
-	// instrumentation's default-hidden is re-applied every load and a toggle is the only thing that sticks. A host reads them
+	// from these + the hidden groups via effectiveHiddenTypes, never stored as the truth, so
+	// a hidden group's default is re-applied every load and a toggle is the only thing that sticks. A host reads them
 	// for a read of its own that hides what the reader hid.
 	protected filterOverrides: Record<string, boolean> = {};
 	private recencyFilter: TRecencyFilter = { preset: RECENCY_ALL, scope: ACCESS_SCOPE.both };
@@ -166,7 +175,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 
 	/** Feed the scene the current data slice and refresh the filter's chip source (the filter is host-owned). */
 	protected pushSceneModel(): void {
-		this.filterEl?.setSource(this.knownClusters, this.cgState.quads, this.activeAccessKeys);
+		this.filterEl?.setSource(this.knownClusters, this.cgState.quads, this.activeAccessKeys, this.subjectType);
 		this.scene?.setModel(this.buildSceneModel());
 	}
 
@@ -312,11 +321,29 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		return all;
 	}
 
-	/** hiddenGraphs is DERIVED, never the stored truth: the instrumentation-default predicate combined with the user's
+	/** The type an index states as the graph's subject, which scopes the graph to its records, or null for a graph of the whole store. */
+	protected get subjectType(): string | null {
+		return null;
+	}
+
+	/** The reader's choices of the types in `types`, after the choice that scopes the graph to its subject, which the reader's own choices outrank. */
+	private overridesFor(types: Iterable<string>): Record<string, boolean> {
+		return subjectScopedOverrides(types, this.subjectType, this.filterOverrides);
+	}
+
+	/** Each type the view holds, as shown or hidden as the view shows it: a read of its own that hides what the view hides states these. */
+	protected get shownTypes(): Record<string, boolean> {
+		const known = [...this.allKnownGraphs()];
+		const hidden = new Set(this.hiddenGraphsFor(known));
+		return Object.fromEntries(known.map((type) => [type, !hidden.has(type)]));
+	}
+
+	/** hiddenGraphs is DERIVED, never the stored truth: the types of the hidden groups combined with the user's
 	 *  explicit overrides, applied to every known type (snapshot clusters AND types seen only in live quads, so a graph
 	 *  that streams in mid-run, without a server cluster yet, is classified the moment it appears). */
 	private hiddenGraphsFor(types: Iterable<string>): string[] {
-		return effectiveHiddenTypes(types, this.filterOverrides, instrumentationTypes());
+		const known = [...types];
+		return effectiveHiddenTypes(known, this.overridesFor(known), typesOfGroups(typeGroups()));
 	}
 	private computeHiddenGraphs(): string[] {
 		return this.hiddenGraphsFor(this.allKnownGraphs());
@@ -345,7 +372,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 	}
 
 	/** Commit the hidden set the current overrides state, read at `perTypeLimit`. */
-	private commitOverrides(perTypeLimit: number): void {
+	protected commitOverrides(perTypeLimit: number): void {
 		const hidden = this.computeHiddenGraphs();
 		const visibleTypes = [...this.allKnownGraphs()].filter((t) => !hidden.includes(t));
 		this.commitHidden(hidden, visibleTypes.length > 0 ? visibleTypes : undefined, perTypeLimit);

@@ -76,16 +76,15 @@ describe("shu-entity-column type and fields", () => {
 		expect(children.at(-1)?.getAttribute(CONCERN_ATTRIBUTE.concern), "the details close the record").toBe(SHU_CONCERNS["record-details"]);
 	});
 
-	it("shows non-summary fields in a visible fields section (not buried in the collapsed disclosure)", async () => {
-		const el = document.createElement("shu-entity-column") as ShuEntityColumn;
-		document.body.appendChild(el);
-		el.openProducts({ _type: "Widget", id: "x1", name: "Example", note: "what it was invoked for", meta: { a: 1 } });
-		await el.updateComplete;
+	it("shows the fields its type declares in a visible fields section, and each other field in its details", async () => {
+		const el = await open({ _type: "Widget", id: "x1", name: "Example", note: "what it was invoked for", meta: { a: 1 } });
 		const root = el.shadowRoot;
 		expect(root?.querySelector(targetSelector(SHU_TARGETS["entity-fields"]))).not.toBeNull();
 		expect(root?.querySelector(targetSelector(SHU_TARGETS["entity-field"]("note")))?.textContent).toContain("what it was invoked for");
+		expect(root?.querySelector(targetSelector(SHU_TARGETS["entity-field"]("meta"))), "an undeclared field is in the details, which are closed").toBeNull();
+		const detailed = await open({ _type: "Widget", id: "x1", name: "Example", note: "n", meta: { a: 1 } }, true);
 		// an object-valued field renders as formatted JSON
-		expect(root?.querySelector(targetSelector(SHU_TARGETS["field-json"]("meta")))).not.toBeNull();
+		expect(detailed.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["field-json"]("meta")))).not.toBeNull();
 	});
 
 	it("shows each field's value in full, and the whole record last in its details, as JSON in a disclosure", async () => {
@@ -101,7 +100,7 @@ describe("shu-entity-column type and fields", () => {
 		{ reference: { "@id": recordIri("record", SEQ_PATH_LABEL, GENERATING_STEP.local), "@type": SEQ_PATH_LABEL }, id: GENERATING_STEP.local },
 		{ reference: { "@id": GENERATING_STEP.external, "@type": SEQ_PATH_LABEL }, id: GENERATING_STEP.external },
 	])("links a resource-valued field to its record: $id", async ({ reference, id }) => {
-		const el = await open({ _type: "Widget", id: "x1", name: "Example", provenance: reference });
+		const el = await open({ _type: "Widget", id: "x1", name: "Example", provenance: reference }, true);
 		const field = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["entity-field"]("provenance")));
 		expect(field?.querySelector(SHU_TAG.REF)?.getAttribute("linkTarget")).toBe(JSON.stringify({ persistedAs: SEQ_PATH_LABEL, id }));
 		expect(field?.querySelector(".field-json")).toBeNull();
@@ -109,7 +108,10 @@ describe("shu-entity-column type and fields", () => {
 	});
 
 	it("lists reference-only arrays as resource links and retains literal objects in the items table", async () => {
-		const el = await open({ _type: "Widget", id: "x1", name: "Example", peers: [referenceTo("Widget", "x2"), referenceTo("Widget", "x3")], items: [{ note: "literal item" }] });
+		const el = await open(
+			{ _type: "Widget", id: "x1", name: "Example", peers: [referenceTo("Widget", "x2"), referenceTo("Widget", "x3")], items: [{ note: "literal item" }] },
+			true,
+		);
 		const field = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["entity-field"]("peers")));
 		expect([...(field?.querySelectorAll(SHU_TAG.REF) ?? [])].map((ref) => JSON.parse(ref.getAttribute("linkTarget") ?? "{}"))).toEqual([
 			{ persistedAs: "Widget", id: "x2" },
@@ -131,18 +133,18 @@ describe("shu-entity-column type and fields", () => {
 
 	it("heads a record with its name as its title and when it was published, and leaves both out of its fields", async () => {
 		const sent = "2026-11-30T09:15:00Z";
-		const el = await open({ _type: "Widget", id: "x1", name: "Example", sent, ...Object.fromEntries(Array.from({ length: 8 }, (_, at) => [`field${at}`, `value ${at}`])) });
+		const el = await open({ _type: "Widget", id: "x1", name: "Example", sent, ...Object.fromEntries(Array.from({ length: 8 }, (_, at) => [`field${at}`, `value ${at}`])) }, true);
 		const root = el.shadowRoot;
 		expect(root?.querySelector(`h2.entity-title${targetSelector(SHU_TARGETS["entity-field"]("name"))}`)?.textContent).toBe("Example");
 		const time = root?.querySelector(`${targetSelector(SHU_TARGETS["entity-heading"])} time`);
 		expect(time?.getAttribute("datetime")).toBe(sent);
 		expect(time?.textContent).not.toBe(sent);
-		const table = root?.querySelector(targetSelector(SHU_TARGETS["entity-fields"]));
-		expect(
-			[...(table?.querySelectorAll("td.field-name") ?? [])].map((td) => td.textContent?.trim()),
-			"every other field, in full",
-		).toEqual(["id", ...Array.from({ length: 8 }, (_, at) => `field${at}`)]);
-		expect(table?.textContent).not.toContain("Example");
+		const [declared, others] = [...(root?.querySelectorAll(targetSelector(SHU_TARGETS["entity-fields"])) ?? [])];
+		const namesIn = (table: Element | undefined): (string | undefined)[] => [...(table?.querySelectorAll("td.field-name") ?? [])].map((td) => td.textContent?.trim());
+		expect(namesIn(declared), "the declared fields the record states").toEqual(["id"]);
+		expect(namesIn(others), "every other field, in full, in the details").toEqual(Array.from({ length: 8 }, (_, at) => `field${at}`));
+		expect(root?.textContent).toContain("Example");
+		expect(declared?.textContent).not.toContain("Example");
 	});
 
 	it("shows a reference group's first targets and collapses the rest behind a disclosure naming how many", () => {

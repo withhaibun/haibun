@@ -76,6 +76,7 @@ export const modelIn = (quads: readonly TQuadFed[]): GraphSceneModel =>
 		clusters: [],
 		knownClusters: new Map(),
 		taskStates: new Map(),
+		references: [],
 		hiddenGraphs: [],
 		hiddenPredicates: [],
 		perTypeLimit: 1000,
@@ -88,7 +89,12 @@ export type TPixel = { x: number; y: number };
 export type TReadEntry = { id: string; active: boolean; dimmed: boolean };
 
 /** Selectors and names the page-side readers take, passed in since a function evaluated in the page sees only its argument. */
-const IN_PAGE = { view: "shu-polymorphic-graph-view", frame: "#polymorphic-canvas", reading: targetSelector(SHU_TARGETS["polymorphic-a11y"]), dimmed: `, ${READ_STATE.dimmed})` };
+const IN_PAGE = {
+	view: "shu-polymorphic-graph-view",
+	frame: "#polymorphic-canvas",
+	reading: targetSelector(SHU_TARGETS["polymorphic-a11y"]),
+	dimmed: `[data-state="${READ_STATE.dimmed}"]`,
+};
 type TInPage = typeof IN_PAGE;
 
 /** In the page: where each named node draws, through the library's camera and the library's own projection, once the
@@ -136,7 +142,7 @@ const readingIn = (at: TInPage): TReadEntry[] =>
 	[...document.querySelectorAll<HTMLElement>(`${at.view} ${at.reading} ol > li > [data-node-id]`)].map((entry) => ({
 		id: entry.dataset.nodeId ?? "",
 		active: entry.getAttribute("aria-current") === "true",
-		dimmed: entry.textContent?.includes(at.dimmed) ?? false,
+		dimmed: entry.querySelector(at.dimmed) !== null,
 	}));
 
 export type TMountedPage = {

@@ -14,6 +14,7 @@ import { PageKeySchema } from "../../domains/schemas.js";
 import { recordRef } from "./shu-ref.js";
 import { principalAddress } from "@haibun/core/lib/domains/resources.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
+import { copyText } from "../controllers/clipboard-controller.js";
 
 export class ShuPageKey extends ShuElement<typeof PageKeySchema> {
 	static attributeFields = { controller: "controller" };
@@ -40,7 +41,8 @@ export class ShuPageKey extends ShuElement<typeof PageKeySchema> {
 		const { controller } = this.state;
 		// The key a delegation names is recorded as the Principal it is, so it opens as that record.
 		return html`<p>This is the page's public key, to which a holder delegates. It isn't a secret: the private key stays in this browser and isn't sent.</p>
-			<div class="key"><code data-concern=${SHU_CONCERNS["page-key-did"]} data-copy=${controller}>${recordRef(principalAddress(controller), controller)}</code></div>`;
+			<div class="key"><code data-concern=${SHU_CONCERNS["page-key-did"]} data-copy=${controller}>${recordRef(principalAddress(controller), controller)}</code
+				><button type="button" data-concern=${SHU_CONCERNS["page-key-copy"]} @click=${() => void copyText(controller)}>Copy</button></div>`;
 	}
 }
 

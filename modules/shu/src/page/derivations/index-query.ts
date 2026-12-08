@@ -7,7 +7,7 @@ import { allOf, hasValue, manchesterOf, type TClassExpression } from "@haibun/co
 import { namesOf, parseClassExpression } from "@haibun/core/lib/records/derivations/class-expression.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { INDEX_LAYOUT, type TIndexLayout } from "@haibun/core/lib/domains/resources.js";
-import { THREAD_ORDER, type THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
+import { THREAD_ORDER, typeGroupOf, type THypermediaConcern, type TTypeGroupKey } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TViewQuery } from "../domains/view-query.js";
 import { THREAD_ORDER_STATED } from "../../domains/elements.js";
 
@@ -97,3 +97,16 @@ export function indexOrder(query: Pick<TViewQuery, "q" | "sort" | "order">, conc
 	if (layout === INDEX_LAYOUT.thread) return { kind: INDEX_ORDER.thread, field: THREAD_ORDER };
 	return { kind: INDEX_ORDER.field, field: query.sort === null ? concern.defaultOrder.field : query.sort, order: query.order };
 }
+
+/** Returns the types the index lists where it holds no query, in the catalog's declared order: each type outside every hidden group,
+ *  and each type of a group that `shown` holds. */
+export const listedTypes = (
+	persisted: Readonly<Record<string, Pick<THypermediaConcern, "label" | "instrumentation" | "configuration">>>,
+	shown: ReadonlySet<TTypeGroupKey>,
+): string[] =>
+	Object.values(persisted)
+		.filter((concern) => {
+			const group = typeGroupOf(concern);
+			return group === undefined || shown.has(group);
+		})
+		.map(({ label }) => label);

@@ -35,6 +35,7 @@ test("states each type's records held and drawn, and a hidden type doesn't draw 
 				clusters,
 				knownClusters: new Map(),
 				taskStates: new Map(),
+				references: [],
 				hiddenGraphs: [hidden],
 				hiddenPredicates: [],
 				perTypeLimit: 2,

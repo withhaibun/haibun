@@ -5,8 +5,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { STATEMENT_STATUS, STATUS_MARK, VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
 import { clearStoredFields, setupShuTest, makeEntityDispatch, type TShuTestHandle } from "../../test/setup.js";
-import { pagePreferences } from "../root.js";
-import { SHU_TAG } from "../../domains/elements.js";
+import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { endPage } from "../adapters/page-held.js";
 import { catalogOf } from "../../test/catalog-fixture.js";
 import type { TRecordClaim } from "../domains/claims.js";
@@ -45,65 +44,39 @@ describe("shu-entity-column claims", () => {
 	});
 	afterEach(() => handle.teardown());
 
-	it("lists each claim with its status and proof, a claim of a field the record lacks among them", async () => {
-		const el = document.body.appendChild(new ShuEntityColumn());
-		await el.open("t1", "Task");
-		const claims = await vi.waitFor(() => {
-			const listed = [...(el.shadowRoot?.querySelectorAll(targetSelector(SHU_TARGETS["entity-claim"])) ?? [])];
-			if (listed.length === 0) throw new Error("the claims aren't shown yet");
-			return listed;
-		});
-		expect(claims.map((claim) => claim.querySelector(targetSelector(SHU_TARGETS["entity-claim-status"]))?.getAttribute("aria-label"))).toEqual([
-			`${VERDICT.proved}: ${TITLED}`,
-			`${VERDICT.unknown}: ${OWNED}`,
-			`${VERDICT.proved}: ${CONSISTENT}`,
-			`${VERDICT.proved}: ${CONSISTENT}`,
-		]);
-		expect(claims.map((claim) => claim.querySelector(targetSelector(SHU_TARGETS["entity-claim-status"]))?.textContent?.trim())).toEqual([
-			"✓ proved",
-			"? unknown",
-			"✓ proved",
-			"✓ proved",
-		]);
-		expect(claims[1]?.querySelector("details")?.textContent, "the proof of the missing field's claim").toContain("don't derive the owner");
-	});
+	const badges = (el: ShuEntityColumn, concern: string): Element[] => [...(el.shadowRoot?.querySelectorAll(concern) ?? [])];
 
-	it("lists the claims of each step that wrote the record under a link to the step", async () => {
+	it("states each claim as a status badge: the heading's, a missing field's and the whole record's, each once", async () => {
 		const el = document.body.appendChild(new ShuEntityColumn());
 		await el.open("t1", "Task");
-		const steps = await vi.waitFor(() => {
-			const listed = [...(el.shadowRoot?.querySelectorAll(targetSelector(SHU_TARGETS["entity-claim-made-by"])) ?? [])];
-			if (listed.length === 0) throw new Error("the claims' steps aren't shown yet");
-			return listed;
+		const title = await vi.waitFor(() => {
+			const found = badges(el, targetSelector(SHU_TARGETS["entity-field-status"]("title")));
+			if (found.length === 0) throw new Error("the claims aren't shown yet");
+			return found;
 		});
-		expect(steps.map((step) => step.textContent)).toEqual([WROTE.title, WROTE_AGAIN.title]);
+		expect(title.map((badge) => badge.getAttribute("data-state"))).toEqual([VERDICT.proved]);
+		expect(title[0]?.closest("h2"), "the title's status is the heading's").not.toBeNull();
+		expect(badges(el, targetSelector(SHU_TARGETS["entity-field-status"]("owner"))).map((badge) => badge.getAttribute("data-state"))).toEqual([VERDICT.unknown]);
+		const whole = badges(el, targetSelector(SHU_TARGETS["entity-claim-status"]));
 		expect(
-			steps.map((step) => step.closest("li")?.querySelectorAll(targetSelector(SHU_TARGETS["entity-claim"])).length),
-			"each step's claims",
-		).toEqual([3, 1]);
+			whole.map((badge) => badge.getAttribute("aria-label")),
+			"the claim two steps made reads once",
+		).toEqual([`${VERDICT.proved}: ${CONSISTENT}`]);
+		expect(el.shadowRoot?.textContent, "the proof's wording isn't the column's").not.toContain("the reasoner doesn't entail");
 	});
 
-	it("retains an open proof per record and declaring step after remounting", async () => {
-		const open = async (): Promise<ShuEntityColumn> => {
-			const view = document.body.appendChild(new ShuEntityColumn());
-			await view.open("t1", "Task");
-			await vi.waitFor(() => expect(view.shadowRoot?.querySelectorAll(targetSelector(SHU_TARGETS["entity-claim-proof"]))).toHaveLength(CLAIMS.length));
-			return view;
-		};
-		const proofs = (view: ShuEntityColumn): HTMLDetailsElement[] => [
-			...(view.shadowRoot?.querySelectorAll<HTMLDetailsElement>(targetSelector(SHU_TARGETS["entity-claim-proof"])) ?? []),
-		];
-		const view = await open();
-		const proof = proofs(view)[2];
-		if (!proof) throw new Error("the record doesn't have its consistency proof");
-		proof.open = true;
-		proof.dispatchEvent(new Event("toggle"));
-		await view.updateComplete;
-		expect(proofs(view).map((held) => held.open)).toEqual([false, false, true, false]);
-		pagePreferences().flush();
-		view.remove();
-		const reopened = await open();
-		expect(proofs(reopened).map((held) => held.open)).toEqual([false, false, true, false]);
+	it("opens the derivation of the step that made a claim from its badge", async () => {
+		const el = document.body.appendChild(new ShuEntityColumn());
+		await el.open("t1", "Task");
+		const badge = await vi.waitFor(() => {
+			const found = el.shadowRoot?.querySelector<HTMLElement>(targetSelector(SHU_TARGETS["entity-field-status"]("title")));
+			if (found === null || found === undefined) throw new Error("the title's status isn't shown yet");
+			return found;
+		});
+		const opened: { pane: { data: unknown } }[] = [];
+		el.addEventListener(SHU_EVENT.PANE_OPEN, (e) => opened.push((e as CustomEvent).detail));
+		badge.click();
+		expect(opened.map(({ pane }) => pane.data)).toEqual([{ step: WROTE.id }]);
 	});
 
 	it("shows a field's status beside its value, described by the claim's sentence", async () => {

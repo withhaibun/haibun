@@ -34,5 +34,5 @@ const nodeShapeClass = (v: ViewType): string => (v === VIEW.gantt ? "gantt-bar" 
  *  the flag the actors keep stale chip objects on the first switch into the sequence: a pure decision, not a render fact. */
 export const viewChangeRebuildsNodes = (prev: ViewType, next: ViewType): boolean => nodeShapeClass(prev) !== nodeShapeClass(next);
 
-/** How an accessible reading states a node the reader dropped, and one a focus or a preview dims. */
-export const READ_STATE = { pinned: "pinned", dimmed: "dimmed", egoCenter: "ego centre", egoNeighbour: "shown at the edge" } as const;
+/** How an accessible reading states a node the reader dropped, one a focus or a preview dims, and one that stands for a record the store doesn't hold. */
+export const READ_STATE = { pinned: "pinned", dimmed: "dimmed", egoCenter: "ego centre", egoNeighbour: "shown at the edge", reference: "not held" } as const;
