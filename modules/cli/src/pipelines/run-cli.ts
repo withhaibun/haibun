@@ -95,20 +95,19 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 	// the same command line under them, and returns its status (review C1).
 	// X-DECISION: a rehearsal starts its permitted process too, since collecting features imports .feature.ts files, which run under the permissions the config grants.
 	if (!ports.permission.held()) {
+		// A supervisor that started this process handed over the verification it read, so this launcher doesn't read the dependencies again.
+		const share = { handed: handoff === undefined ? undefined : ports.actualities.handedOver(handoff) };
+		// The steppers load while the launcher reads the dependencies, which a worker does, so neither waits for the other.
+		const [loaded, launch] = await Promise.all([ports.steppers([...specl.steppers, ...parsed.withSteppers]), launchedAfterInformants(command, shell, ports, share)]);
+		if ("status" in launch) return launch.status;
 		const grants = grantsOf({
 			configDir: runDir,
 			clears: specl.clears === undefined ? [] : specl.clears,
 			writes: locatedBases(specl.writes === undefined ? [] : specl.writes, ports.fs, runDir),
 			codeRoots: ports.permission.codeRoots(shell),
 			scratch: ports.permission.scratch(shell),
-			declared: createSteppers(await ports.steppers([...specl.steppers, ...parsed.withSteppers])).flatMap((stepper) => stepper.processGrants),
+			declared: createSteppers(loaded).flatMap((stepper) => stepper.processGrants),
 		});
-		// A supervisor that started this process handed over the verification it read, so this launcher doesn't read the dependencies again.
-		const share = { handed: handoff === undefined ? undefined : ports.actualities.handedOver(handoff) };
-		const informed = await informantsRun(command, shell, ports, share);
-		if (informed !== undefined) return informed;
-		const launch = await launched(command, shell, ports, share);
-		if ("status" in launch) return launch.status;
 		const status = await ports.permission.run(fromRunDir(args, parsed, direct, runDir), grants, runDir, launch.env);
 		if (launch.verification !== undefined) {
 			const after = await heldThroughout(launch.verification, launch.verificationInput, ports);
@@ -323,6 +322,12 @@ async function heldThroughout(before: NonNullable<TVerified>, input: TVerificati
 		Object.keys(before.digest).length === Object.keys(after.digest).length &&
 		Object.entries(before.digest).every(([key, value]) => after.digest[key] === value);
 	return held ? after : undefined;
+}
+
+/** Runs the configs `r` is informed by, and then reads what the launcher of `r` reads: the status of an informant that fails, in place of a launch. */
+async function launchedAfterInformants(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: TCliPorts, share: TLaunchShare): Promise<TLaunch> {
+	const informed = await informantsRun(r, shell, ports, share);
+	return informed === undefined ? await launched(r, shell, ports, share) : { status: informed };
 }
 
 /** The launcher's part of a run under its permissions: it reads the dependencies, which takes git and so a child process, and the

@@ -12,7 +12,7 @@ import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { ActualityMoveSchema, INITIAL_ACTUALITY, transition, type TActuality } from "@haibun/core/lib/actuality/machines/actuality.js";
 import type { TLevelMoved } from "@haibun/core/lib/actuality/pipelines/move-actuality.js";
 import { failureText } from "@haibun/core/lib/actuality/derivations/step-records.js";
-import { EVENT_KIND, EVENT_TYPE, LifecycleEvent } from "@haibun/core/lib/domains/protocol.js";
+import { CHECK_NO, CHECK_YES, EVENT_KIND, EVENT_TYPE, LifecycleEvent } from "@haibun/core/lib/domains/protocol.js";
 import { type TApplying, type TWaypointReached, withStepEvent } from "../derivations/run-assertions.js";
 
 /**
@@ -62,6 +62,14 @@ export type TRunRead = { moved: TLevelMoved[]; reached: TWaypointReached[] };
 
 /** The first step of a run's actuality that failed as the actuality's own failure, as its id, its text and why it failed. */
 export const firstFailure = ({ failures }: TActuality): string | undefined => (failures[0] === undefined ? undefined : failureText(failures[0]));
+
+/** The line that states how a suite's config ended: its label, how many features ran, how many steps failed, the first failure, its exit status
+ *  and how long it took, in seconds with one decimal, from its start to its end. */
+export function endedLine(label: string, actuality: TActuality, ended: number, tookMs: number): string {
+	const failed = firstFailure(actuality);
+	const said = `${actuality.features.length} features ran, ${actuality.failures.length} steps failed${failed === undefined ? "" : `, first ${failed}`}, exit ${ended}`;
+	return `${label} ${ended === 0 ? CHECK_YES : CHECK_NO} ${said}, in ${(tookMs / 1000).toFixed(1)} s`;
+}
 
 /**
  * Reads a chunk of a run's output into its outcome, and returns each move of a level above a step that the machine took, and each

@@ -404,6 +404,12 @@ describe("a suite's run of a config to its end", () => {
 		).toEqual(["/tests"]);
 	});
 
+	it("prints a line for the config as it ends, with the time it took", async () => {
+		const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+		await runToEnd([], 0, `${ran}all passed\n`);
+		expect(info).toHaveBeenCalledWith(expect.stringMatching(/^\[tests\] \S+ \d+ features ran, 0 steps failed, exit 0, in \d+\.\d s$/));
+	});
+
 	it("returns 1 from a child that exits 1", async () => {
 		expect((await runToEnd([], 1, "a feature failed\n")).ended).toBe(1);
 	});
@@ -446,9 +452,10 @@ describe("a suite's run of a config to its end", () => {
 		const read = await launchReadOf(command, {}, supervisorPorts);
 		recordOutcome(read.verification as never, "passed");
 		const forked = vi.spyOn(supervisorPorts.processes, "forkCli");
-		vi.spyOn(console, "info").mockImplementation(() => undefined);
+		const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
 		const supervisor = stepper();
 		expect(await supervisor.runToEnd([config, "--once"], dir, LABEL, {})).toBe(0);
+		expect(info).toHaveBeenCalledWith(expect.stringMatching(/^\[tests\] planned: 0 stale, \d+ current$/));
 		expect(forked).not.toHaveBeenCalled();
 		const store = supervisor.getWorld().shared.getStore();
 		const [subject] = await readUpTo(store, { accessLevel: AccessQuery.all, label: EARL_LABEL.testSubject }, MAX_PAGE_ROWS);

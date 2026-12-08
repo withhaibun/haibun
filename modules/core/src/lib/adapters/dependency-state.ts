@@ -264,7 +264,7 @@ export type TSourceReach = { steppers: ReadonlyMap<string, ReadonlySet<string>>;
 
 /** Returns each stepper of `specl` that runs in this process as a feature's reads name it: by its name, with whether it loads pages. A remote
  *  stepper runs in another instance, which verifies its own dependencies. A stepper named by a relative path resolves against `cwd`. */
-export async function stepperSources(specl: TSpecl, cwd: string): Promise<TStepperSource[]> {
+export async function stepperSources(specl: Pick<TSpecl, "steppers">, cwd: string): Promise<TStepperSource[]> {
 	const entries = specl.steppers.filter((entry) => typeof entry === "string");
 	return await Promise.all(
 		entries.map(async (entry) => {

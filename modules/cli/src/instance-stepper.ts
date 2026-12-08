@@ -57,13 +57,14 @@ import type { TBasicAuthUser } from "@haibun/core/lib/domains/basic-auth.js";
 import { readRemoteHost, remoteTools } from "@haibun/core/lib/transport/pipelines/remote-host.js";
 import { requestSigner } from "@haibun/core/lib/domains/session-authority.js";
 import { runRegistry } from "@haibun/core/lib/step-registry.js";
-import { OK, ACTUALITY_LEVELS, RECORDED_STATUS, EVENT_TYPE, CHECK_NO, CHECK_YES } from "@haibun/core/lib/domains/protocol.js";
+import { OK, ACTUALITY_LEVELS, RECORDED_STATUS, EVENT_TYPE, CHECK_NO } from "@haibun/core/lib/domains/protocol.js";
 import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js";
 import { CAUSE, type TCause } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { DEFAULT_HOST_ID } from "@haibun/core/lib/domains/host-id.js";
-import { type TRunOutcome, emptyOutcome, firstFailure, isEvent, readRunOutput } from "./pipelines/run-outcome.js";
-import { launchReadOf, OPTION_ONCE, runCommandOf, type TRunCommand, type TVerified, VERIFICATION_HANDOFF } from "./pipelines/run-command.js";
+import { type TRunOutcome, emptyOutcome, endedLine, firstFailure, isEvent, readRunOutput } from "./pipelines/run-outcome.js";
+import { planOf } from "./pipelines/plan-features.js";
+import { launchReadOf, OPTION_ONCE, runCommandOf, runsOnce, type TRunCommand, type TVerified, VERIFICATION_HANDOFF } from "./pipelines/run-command.js";
 import type { TRootHashes } from "@haibun/core/lib/adapters/dependency-state.js";
 import { configFileFrom } from "./pipelines/specl.js";
 import { actualityEnded, INITIAL_ACTUALITY, transition, type TActuality, type TActualityMove } from "@haibun/core/lib/actuality/machines/actuality.js";
@@ -524,6 +525,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	 *  current, so its process doesn't start. The records of its levels are in this process's store once it returns. */
 	async runToEnd(args: readonly string[], cwd: string, label: string, shell: NodeJS.ProcessEnv): Promise<number> {
 		let started: TStarted;
+		const began = this.getWorld().clock.now();
 		try {
 			// U-DECISION: a suite's config reads the shell environment a person started the suite from, as it did when the suite spawned
 			// it, and not only the operating system's variables that runEnvironment passes a run a feature starts.
@@ -559,11 +561,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		}
 		const ended = held.ended === null ? EXIT_SIGNALLED : held.ended;
 		// A run's log is its monitor's, which a run that writes its events may leave out, so its outcome is stated from its events.
-		const { features, failures } = held.outcome.actuality;
-		const failed = firstFailure(held.outcome.actuality);
-		console.info(
-			`${label} ${ended === 0 ? CHECK_YES : CHECK_NO} ${features.length} features ran, ${failures.length} steps failed${failed === undefined ? "" : `, first ${failed}`}, exit ${ended}`,
-		);
+		console.info(endedLine(label, held.outcome.actuality, ended, this.getWorld().clock.now() - began));
 		return ended;
 	}
 
@@ -590,7 +588,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		// determines as that launcher would whether a run given --once starts, and a run that wouldn't start doesn't fork a process.
 		const command = runCommandOf(args, cwd, supervisorPorts.fs);
 		const config = configFileFrom(command.configBases, supervisorPorts.fs);
-		const refusal = await this.repeatRefusal(run, command, env, config, refusesRepeat, naming, hashed);
+		const refusal = await this.repeatRefusal(run, command, env, config, refusesRepeat, naming, hashed, label);
 		if ("refusal" in refusal) return refusal.refusal;
 		if (port > 0) this.holdSignInAt(port, signInOf(supervisorPorts, command.configBases, cwd, env));
 		// A standing run can outlive its feature, but not this process.
@@ -644,6 +642,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		refusesRepeat: boolean,
 		naming: TLevelNaming,
 		hashed?: TRootHashes,
+		label?: string,
 	): Promise<{ refusal: TStarted } | { handed: TVerified }> {
 		let read: Awaited<ReturnType<typeof launchReadOf>>;
 		try {
@@ -652,6 +651,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			return { handed: undefined };
 		}
 		const { start, verification, held } = read;
+		if (label !== undefined) this.saidPlanned(label, command, read);
 		const what = `${start.featureFilter === undefined ? "every feature" : start.featureFilter.join(",")} in ${path.dirname(config)}`;
 		// A test run's dependencies hold as they were, which a note that they changed moves, so the refusal states both and calls that note.
 		const unchanged = { cause: REFUSAL_CAUSE.lifecycle, record: { persistedAs: TEST_RUN, id: run }, state: RUN_DEPENDENCIES.unchanged, requires: [RUN_DEPENDENCIES.changed] };
@@ -668,6 +668,14 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 				refusal,
 			},
 		};
+	}
+
+	/** Prints how many of a suite's config's features its plan runs again and how many hold as they were, as soon as the plan is read, for a run given --once. */
+	private saidPlanned(label: string, command: TRunCommand, { start, planning }: Awaited<ReturnType<typeof launchReadOf>>): void {
+		const evidence = planning === undefined || !runsOnce(command.parsed, start.stated.options) ? undefined : supervisorPorts.actualities.evidenceAgainst(planning);
+		if (evidence === undefined) return;
+		const stale = planOf(evidence).length;
+		console.info(`${label} planned: ${stale} stale, ${evidence.listed.length - stale} current`);
 	}
 
 	/** Writes the record of a config that --once skipped, as of a run that ended without a feature running: the config as the test subject, a
