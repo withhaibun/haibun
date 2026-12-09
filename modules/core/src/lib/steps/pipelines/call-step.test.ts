@@ -5,14 +5,15 @@ import { actionNotOK, actionOK } from "../../domains/util.js";
 import { passWithDefaults } from "../../test/lib.js";
 import { TEST_STEP } from "../../test/test-step.js";
 import { Access } from "../../domains/resources.js";
-import { inCall } from "../../domains/capability-context.js";
+import { accessBound, inCall } from "../../domains/capability-context.js";
 import { readAction, writeAction } from "../../domains/actions.js";
 import { recordChange } from "../domains/contract.js";
 import { stepMethodName } from "../domains/step-method.js";
 import { heldAuthority } from "../../domains/session-authority.js";
 import { runSteppers } from "../../actuality/domains/world.js";
 import AuthorityStepper from "../../../steps/authority-stepper.js";
-import { callStepAsComponent, componentGrants } from "./call-step.js";
+import { callStepAsComponent, componentGrants, runAsComponent } from "./call-step.js";
+import { componentPath, componentTargetPath } from "../../domains/authority-types.js";
 import { declareDomain } from "../../domains/declared-at.js";
 import { HOLDER_KIND } from "../../domains/caveats.js";
 
@@ -123,5 +124,82 @@ describe("a component's call", () => {
 		expect(await refusal(["post as the poster"])).toContain(`the instance didn't record a delegation to ${POSTER}`);
 		expect(await refusal(["hold the poster's delegation", "revoke the poster's delegation", "post as the poster"])).toContain(`${DELEGATION} was revoked`);
 		expect(await refusal(["hold the poster's delegation", "call an undeclared step as the poster"])).toContain("doesn't call ComponentStepper-holdThePoster");
+	});
+});
+
+/** A record type a reading component reads, stored private, and the component. */
+const BULLETIN = "Bulletin";
+const READER = "bulletin-reader";
+/** The type the reader declares it reads, which a case names as a type that isn't declared. */
+let readerReads = BULLETIN;
+/** What the reader's call reads within. */
+let readBound: ReturnType<typeof accessBound> | undefined;
+
+class ReaderStepper extends AStepper implements IHasCycles {
+	description = "A component that reads one type's private records, and steps that hold its delegation over a target and read as it.";
+	cycles: IStepperCycles = {
+		getConcerns: () => ({
+			domains: [
+				declareDomain({
+					selectors: ["bulletin"],
+					schema: z.object({ id: z.string() }),
+					topology: { persistedAs: BULLETIN, id: "id", properties: {}, accessLevel: Access.private },
+					description: "A bulletin a component reads",
+				}),
+			],
+			components: [{ component: READER, allows: { actions: [readAction(Access.private)], reads: readerReads }, because: "the test's component reads bulletins" }],
+		}),
+	};
+	/** Holds the reader's delegation, whose verdict states `path` under the origin as its target. */
+	private holdOver(path: string) {
+		const [grant] = componentGrants(this.getWorld(), runSteppers(this.getWorld()));
+		if (grant === undefined) return actionNotOK("the stepper declares a component");
+		const restsOn = {
+			capabilities: [DELEGATION],
+			controllers: ["did:example:reader"],
+			expires: new Date(Date.now() + 60_000).toISOString(),
+			delegation: { label: "Capability", id: DELEGATION },
+			holder: HOLDER_KIND.agent,
+		};
+		const verdict = { ok: true as const, principal: "did:example:reader", allowedAction: [...grant.allowedAction], restsOn, invocationTarget: `http://reader.test${path}` };
+		heldAuthority(this.getWorld().runtime, "the test").holdComponent(grant, verdict);
+		return actionOK();
+	}
+	steps = declareSteps({
+		holdOverType: {
+			description: TEST_STEP,
+			gwta: "hold the reader's delegation over its type",
+			action: () => this.holdOver(componentTargetPath({ component: READER, reads: BULLETIN })),
+		},
+		holdOverOwnPath: { description: TEST_STEP, gwta: "hold the reader's delegation over its own path", action: () => this.holdOver(componentPath(READER)) },
+		readAsReader: {
+			description: TEST_STEP,
+			gwta: "read as the reader",
+			action: async () => {
+				readBound = await runAsComponent(this.getWorld(), READER, () => Promise.resolve(accessBound()));
+				return actionOK();
+			},
+		},
+	});
+}
+
+describe("a component that reads one type", () => {
+	const run = async (lines: string[]) => (await passWithDefaults(lines.join("\n"), [AuthorityStepper, ReaderStepper])).featureResults?.[0]?.stepResults.at(-1);
+	it("reads at private, confined to the type its delegation's target names under its own path", async () => {
+		const last = await run(["hold the reader's delegation over its type", "read as the reader"]);
+		expect(last?.ok, last?.errorMessage).toBe(true);
+		expect(readBound).toMatchObject({ ceiling: Access.private, reads: BULLETIN });
+	});
+
+	it("is refused a delegation over its own path, which doesn't name its type, and a type that isn't declared", async () => {
+		expect((await run(["hold the reader's delegation over its own path"]))?.errorMessage).toContain(
+			`declares that it reads ${BULLETIN} at ${componentTargetPath({ component: READER, reads: BULLETIN })}`,
+		);
+		readerReads = "Undeclared";
+		try {
+			expect((await run(["hold the reader's delegation over its type"]))?.errorMessage).toContain("reads Undeclared, which isn't a persisted type");
+		} finally {
+			readerReads = BULLETIN;
+		}
 	});
 });

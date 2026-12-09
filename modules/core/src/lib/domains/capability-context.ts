@@ -66,7 +66,10 @@ export type TStepInFlight = { seqPath: string; reportsAt: THaibunLogLevel | unde
  *  caller doesn't hold a read action holds `refusal` in place of a ceiling. `from` is the list of held actions the scope was derived
  *  from, so a dispatch under the same list doesn't derive it again. `audience` is the one audience whose private records it reads,
  *  where its boundary names one. */
-export type TReadScope = ({ ceiling: AccessLevel | undefined } | { refusal: TRpcRefusal }) & { from?: string | string[]; audience?: string };
+export type TReadScope = ({ ceiling: AccessLevel | undefined } | { refusal: TRpcRefusal }) & { from?: string | string[] } & TConfinement;
+/** What confines a scope's private reads: `audience`, the one audience whose private records it reads, and `reads`, the one type whose
+ *  private records a component's delegation names (`componentTargetPath`). */
+type TConfinement = { audience?: string; reads?: string };
 
 /**
  * The record of one call.
@@ -193,9 +196,9 @@ export const WITHOUT_READ_REFUSAL = rpcRefusalSaid(WITHOUT_READ);
 function heldScope(scope: TReadScope | undefined, held: TActions): TReadScope {
 	if (scope !== undefined && held !== undefined && scope.from === held) return scope;
 	const ceiling = readCeilingOf(held);
-	if (ceiling === undefined) return { refusal: WITHOUT_READ, from: held, ...audienceOf(scope) };
+	if (ceiling === undefined) return { refusal: WITHOUT_READ, from: held, ...confinementOf(scope) };
 	if (scope !== undefined && "refusal" in scope) return scope;
-	return { ceiling: narrowerCeiling(scope?.ceiling, ceiling), from: held, ...audienceOf(scope) };
+	return { ceiling: narrowerCeiling(scope?.ceiling, ceiling), from: held, ...confinementOf(scope) };
 }
 
 /** The functions of this module that set or widen what a call holds, reads or writes, or restore a call: its authority, the writes
@@ -227,6 +230,8 @@ export type TCallPrimitive = (typeof CALL_PRIMITIVES)[number];
 
 /** The audience a scope confines its reads to, as the fields of a scope that keeps it. */
 const audienceOf = (scope: TReadScope | undefined): { audience?: string } => audienceFields(scope?.audience);
+/** The audience and the type a scope confines its private reads to, as the fields of a scope that keeps them. */
+const confinementOf = (scope: TReadScope | undefined): TConfinement => ({ ...audienceOf(scope), ...(scope?.reads === undefined ? {} : { reads: scope.reads }) });
 
 /** Who a boundary states a call is: the actions it holds, the actions its request presented where they are narrower, as a
  *  transport's caller states them, the principal it acts as, the capabilities on which that principal's proof rests, and the
@@ -237,6 +242,8 @@ type TBoundaryCaller = {
 	principal: string | undefined;
 	restsOn?: TRestsOn;
 	audience?: string;
+	/** The one type whose private records the caller reads, which a component's delegation names. */
+	reads?: string;
 	remoteAsk?: string;
 	askedIn?: string;
 	caveats?: TOpeningCaveat[];
@@ -301,7 +308,7 @@ export function runSigningAs<T>(signer: string, within: () => T): T {
 
 /** The record of the caller `caller` a boundary states, made as `callerKind` states. */
 function boundaryCall(caller: TBoundaryCaller, callerKind: TCallerKind): TCallContext {
-	const { held, principal, restsOn, audience, remoteAsk, askedIn, caveats } = caller;
+	const { held, principal, restsOn, audience, reads, remoteAsk, askedIn, caveats } = caller;
 	return CallContextSchema.parse({
 		capabilityAction: caller.capabilityAction ?? held,
 		held,
@@ -312,7 +319,10 @@ function boundaryCall(caller: TBoundaryCaller, callerKind: TCallerKind): TCallCo
 		...(askedIn === undefined ? {} : { askedIn }),
 		...(caveats === undefined ? {} : { caveats }),
 		...(restsOn === undefined ? {} : { restsOn, delegation: restsOn.delegation }),
-		readScope: heldScope(audience === undefined ? undefined : { ceiling: undefined, audience }, held),
+		readScope: heldScope(
+			audience === undefined && reads === undefined ? undefined : { ceiling: undefined, ...audienceFields(audience), ...(reads === undefined ? {} : { reads }) },
+			held,
+		),
 	});
 }
 
@@ -467,7 +477,7 @@ export function runReadingAt<T>(ceiling: AccessLevel | undefined, within: () => 
 	const call = inCall();
 	const scope = call?.readScope;
 	if (scope !== undefined && "refusal" in scope) return within();
-	return runInCall({ ...callInForce(), readScope: { ceiling: narrowerCeiling(scope?.ceiling, ceiling), from: scope?.from, ...audienceOf(scope) } }, within);
+	return runInCall({ ...callInForce(), readScope: { ceiling: narrowerCeiling(scope?.ceiling, ceiling), from: scope?.from, ...confinementOf(scope) } }, within);
 }
 
 /** Returns the ceiling in force, or undefined where a ceiling doesn't bound the caller. A line of actuality's own
@@ -524,7 +534,7 @@ const turnAsk = (): string | undefined => {
  *  Throws the scope's refusal where the caller doesn't hold a read action. */
 export function accessBound(): TAccessBound {
 	const call = inCall();
-	return { ceiling: readingAt(), held: call?.held, ...audienceOf(call?.readScope) };
+	return { ceiling: readingAt(), held: call?.held, ...confinementOf(call?.readScope) };
 }
 
 /** Returns the access bound of the call in progress when it runs in a model's turn, and undefined outside a turn. The model writes its

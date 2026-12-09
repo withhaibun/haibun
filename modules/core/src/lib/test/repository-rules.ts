@@ -25,7 +25,7 @@ import { resolveOrigin } from "../adapters/source-files.js";
 import { constructorName } from "../domains/constructor-name.js";
 import { tickerRefusals } from "../steps/derivations/ticker-declarations.js";
 import { declaredComponents, declaredDomains, declaredTickers } from "../steps/domains/stepper.js";
-import { componentPath } from "../domains/authority-types.js";
+import { ComponentDelegationSchema, componentTargetPath } from "../domains/authority-types.js";
 import { proseFindings } from "./prose-baseline.js";
 import { isProseFile } from "./prose-sources.js";
 
@@ -38,9 +38,7 @@ export const GrantsFileSchema = z
 	.catchall(
 		z.union([
 			z.object({ admitsOwnRoot: z.string() }),
-			z.object({
-				component: z.object({ target: z.string(), allows: z.union([z.object({ actions: z.array(z.string()) }), z.object({ steps: z.array(z.string()) })]), because: z.string() }),
-			}),
+			z.object({ component: z.object({ target: z.string(), allows: ComponentDelegationSchema.shape.allows, because: z.string() }) }),
 		]),
 	);
 import { parsedSources, sourceFiles, TEST_MODULE, typescriptFiles, type TPackages } from "./repository-files.js";
@@ -321,9 +319,10 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 					),
 				);
 				const delegated = steppers.flatMap(({ stepper }) =>
-					declaredComponents(stepper).map(
-						({ component, allows, because }) => [`${constructorName(stepper)}.${component}`, { component: { target: componentPath(component), allows, because } }] as const,
-					),
+					declaredComponents(stepper).map(({ component, allows, because }) => {
+						const target = componentTargetPath({ component, reads: "reads" in allows ? allows.reads : undefined });
+						return [`${constructorName(stepper)}.${component}`, { component: { target, allows, because } }] as const;
+					}),
 				);
 				const targetFile = join(rules.baselines, "grants.json");
 				const schema = schemaHrefFor(targetFile, SCHEMA_PACKAGES.core, CORE_SCHEMAS.grants);

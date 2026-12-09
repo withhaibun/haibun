@@ -18,7 +18,7 @@ import { lineOfCall, mapInputToStepValues } from "../derivations/named-vars.js";
 import { validateToolInput } from "../derivations/tool-validation.js";
 import { actionNotOK } from "../../domains/util.js";
 import { constructorName } from "../../domains/constructor-name.js";
-import { DOMAIN_STATEMENT, registeredDomain } from "../../domains/domains.js";
+import { DOMAIN_STATEMENT, persistedDomainOf, registeredDomain } from "../../domains/domains.js";
 import { lineOfStatementValue, StatementValueSchema } from "../domains/statement-value.js";
 import { proveClaimed, type DispatchContext } from "../../actuality/pipelines/step-dispatch.js";
 import { callStatements } from "../../actuality/pipelines/resolver.js";
@@ -162,17 +162,27 @@ export function componentGrants(world: TWorld, steppers: readonly AStepper[]): T
 		declaredComponents(stepper).map((declared): TComponentGrant => {
 			const { component, allows, because } = ComponentDelegationSchema.parse(declared);
 			const name = constructorName(stepper);
-			if ("actions" in allows) return { component, stepper: name, steps: [], allowedAction: allows.actions, because };
+			if ("actions" in allows) {
+				if (persistedDomainOf(world.domains, allows.reads) === undefined)
+					throw new Error(`${name} declares that ${component} reads ${allows.reads}, which isn't a persisted type. Name the declared type whose records ${component} reads`);
+				return { component, stepper: name, steps: [], allowedAction: allows.actions, reads: allows.reads, because };
+			}
 			const steps = allows.steps.map((step): TComponentStep => {
 				const method = stepMethodName(name, step);
 				return { method, allowedAction: stepActions(world, method) };
 			});
-			return { component, stepper: name, steps, allowedAction: [...new Set(steps.flatMap(({ allowedAction }) => allowedAction))], because };
+			return { component, stepper: name, steps, allowedAction: [...new Set(steps.flatMap(({ allowedAction }) => allowedAction))], reads: undefined, because };
 		}),
 	);
 	const shared = grants.find((grant, i) => grants.findIndex((other) => other.component === grant.component) !== i);
 	if (shared !== undefined) throw new Error(`two steppers declare the component ${shared.component}, and each component's delegation targets its own name`);
 	return grants;
+}
+
+/** Runs `within` as `component`, under the delegation the instance recorded to it, holding the actions its declaration states and reading
+ *  the private records of the type it names alone. A route that serves public records calls it for the private reads it computes from. */
+export function runAsComponent<T>(world: TWorld, component: string, within: () => Promise<T>): Promise<T> {
+	return runInCall(heldAuthority(world.runtime, `a call of ${component}`).componentCall(component, undefined), within);
 }
 
 /**

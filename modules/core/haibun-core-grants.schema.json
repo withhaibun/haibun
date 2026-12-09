@@ -34,30 +34,39 @@
                   {
                     "type": "object",
                     "properties": {
-                      "actions": {
+                      "steps": {
+                        "minItems": 1,
                         "type": "array",
                         "items": {
-                          "type": "string"
+                          "type": "string",
+                          "minLength": 1
                         }
                       }
                     },
                     "required": [
-                      "actions"
+                      "steps"
                     ],
                     "additionalProperties": false
                   },
                   {
                     "type": "object",
                     "properties": {
-                      "steps": {
+                      "actions": {
+                        "minItems": 1,
                         "type": "array",
                         "items": {
-                          "type": "string"
+                          "type": "string",
+                          "minLength": 1
                         }
+                      },
+                      "reads": {
+                        "type": "string",
+                        "minLength": 1
                       }
                     },
                     "required": [
-                      "steps"
+                      "actions",
+                      "reads"
                     ],
                     "additionalProperties": false
                   }

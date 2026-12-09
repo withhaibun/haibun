@@ -63,13 +63,15 @@ export type TOwnRoot = z.infer<typeof OwnRootSchema>;
  * under the verdict on that delegation, so what a component does rests on a chain that can be read, revoked, and expires. The delegation
  * targets the component's own path, `componentPath`, narrowed from the origin's root as ZCAP-LD attenuates a target. `allows` names the
  * steps of its stepper that the component calls, and the delegation allows the actions each requires, or it names the actions the
- * component holds where it calls a store in place of a step. `because` states why the instance delegates to the component, which the
- * delegation's record and grants.json hold.
+ * component holds where it calls a store in place of a step, with `reads`, the one type whose private records it reads. That delegation
+ * targets `componentTargetPath`, a path under the component's own, so the component's root names the component and the target narrows
+ * what it reads without a caveat of another kind. `because` states why the instance delegates to the component, which the delegation's
+ * record and grants.json hold.
  */
 export const ComponentDelegationSchema = z
 	.object({
 		component: z.string().regex(/^[a-z][a-z0-9-]*$/, "a component's name is lower-case words joined by hyphens"),
-		allows: z.union([z.object({ steps: z.array(z.string().min(1)).min(1) }).strict(), z.object({ actions: z.array(z.string().min(1)).min(1) }).strict()]),
+		allows: z.union([z.object({ steps: z.array(z.string().min(1)).min(1) }).strict(), z.object({ actions: z.array(z.string().min(1)).min(1), reads: z.string().min(1) }).strict()]),
 		because: z.string().min(1),
 	})
 	.strict();
@@ -78,8 +80,14 @@ export type TComponentDelegation = z.infer<typeof ComponentDelegationSchema>;
 /** The first segment of the target of each component's delegation, under each origin. The server serves routes outside it, so the
  *  audience scope a route registers names a target outside every component's. */
 export const COMPONENTS_PATH = "/components";
-/** Returns the path under the origin that the delegation to `component` targets. */
+/** Returns the path under the origin that names `component`, which its root targets. */
 export const componentPath = (component: string): string => `${COMPONENTS_PATH}/${component}`;
+/** The segment under a component's path that names the type a component reads. */
+export const COMPONENT_READS_SEGMENT = "reads";
+/** Returns the path under the origin that the delegation to a component targets: its own path, or, for a component that reads one type's
+ *  private records, that type under its path. */
+export const componentTargetPath = ({ component, reads }: Pick<TComponentGrant, "component" | "reads">): string =>
+	reads === undefined ? componentPath(component) : `${componentPath(component)}/${COMPONENT_READS_SEGMENT}/${encodeURIComponent(reads)}`;
 /** Returns whether `path` is under COMPONENTS_PATH in any letter case, which a route and an audience scope stay outside. */
 export const isUnderComponents = (path: string): boolean => {
 	const lower = path.toLowerCase();
@@ -90,9 +98,16 @@ export const isUnderComponents = (path: string): boolean => {
  *  `readsAt` level and the write action of each level at which its contract writes. */
 export type TComponentStep = { method: string; allowedAction: readonly string[] };
 
-/** A component's delegation as the instance resolves it: the stepper that declares it, its reason, the steps it calls, and the actions
- *  its delegation allows, which are the actions of every step it calls or the actions it states. */
-export type TComponentGrant = { component: string; stepper: string; steps: readonly TComponentStep[]; allowedAction: readonly string[]; because: string };
+/** A component's delegation as the instance resolves it: the stepper that declares it, its reason, the steps it calls, the actions
+ *  its delegation allows, which are the actions of every step it calls or the actions it states, and the type it reads where it states actions. */
+export type TComponentGrant = {
+	component: string;
+	stepper: string;
+	steps: readonly TComponentStep[];
+	allowedAction: readonly string[];
+	reads: string | undefined;
+	because: string;
+};
 
 /** A step a component calls, acting as `principal`: the party its protocol proved, such as an activity's signer, or undefined where its
  *  protocol doesn't prove a party. */

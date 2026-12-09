@@ -24,7 +24,7 @@ import type {
 	TRestsOn,
 	TVerdict,
 } from "../domains/authority-types.js";
-import { COMPONENTS_PATH, isUnderComponents } from "../domains/authority-types.js";
+import { COMPONENTS_PATH, componentTargetPath, isUnderComponents } from "../domains/authority-types.js";
 import { AllowedActionsSchema, audienceFields } from "../domains/actions.js";
 import { REFUSAL_CAUSE } from "../domains/refusal.js";
 import { RELOAD } from "../transport/domains/rpc-wire.js";
@@ -196,6 +196,10 @@ export class SessionAuthority implements IAuthority {
 		if (restsOn?.expires === undefined) throw new Error(`the delegation to ${component} doesn't rest on a chain that expires, and every delegation to a component expires`);
 		if (verdict.audience !== undefined)
 			throw new Error(`the delegation to ${component} is confined to the audience ${verdict.audience}, and a component's delegation targets its own path, outside every audience`);
+		// A component that reads one type holds a delegation over that type under its own path, from which its calls' reads are confined.
+		const target = verdict.invocationTarget === undefined ? undefined : new URL(verdict.invocationTarget).pathname;
+		if (grant.reads !== undefined && target !== componentTargetPath(grant))
+			throw new Error(`the delegation to ${component} targets ${String(target)}, and ${grant.stepper} declares that it reads ${grant.reads} at ${componentTargetPath(grant)}`);
 		const allowed = [...new Set(allowedAction)].sort();
 		const declared = [...new Set(grant.allowedAction)].sort();
 		if (allowed.join(" ") !== declared.join(" "))
@@ -220,7 +224,7 @@ export class SessionAuthority implements IAuthority {
 		const declared = grant.steps.map(({ method }) => method).join(", ");
 		if (step === undefined) {
 			if (grant.steps.length > 0) throw new Error(`${component} calls ${declared}, as ${grant.stepper} declares, so each of its calls names its step`);
-			return callerAt({ held: [...grant.allowedAction], principal: undefined, restsOn });
+			return callerAt({ held: [...grant.allowedAction], principal: undefined, restsOn, ...(grant.reads === undefined ? {} : { reads: grant.reads }) });
 		}
 		const called = grant.steps.find(({ method }) => method === step.method);
 		if (called === undefined)
