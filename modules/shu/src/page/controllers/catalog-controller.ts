@@ -48,6 +48,9 @@ export const conversationTargetTypes = (): string[] => targetTypes(getConcernCat
 /** Returns the concern catalog the page holds. */
 export const getConcernCatalog = (): TConcernCatalog => heldSteps(pageRegistry(), "the concern catalog").concerns;
 
+/** Returns each type the catalog declares with its fields by relation. */
+export const getTypeRels = (): Record<string, Record<string, string>> => catalog("the fields of each type").rels;
+
 /** Returns a type's fields by relation, or undefined where the catalog doesn't declare the type. */
 export const getRels = (label: string): Record<string, string> | undefined => catalog(`the fields of ${label}`).rels[label];
 

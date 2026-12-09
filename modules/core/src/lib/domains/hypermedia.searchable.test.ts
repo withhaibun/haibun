@@ -41,6 +41,12 @@ describe("the fields a text search reads", () => {
 		expect(queryableFields({ schema, topology })).toContain("unread");
 	});
 
+	it("is refused where a type's schema isn't an object, rather than reading as a type without fields", () => {
+		const schema = z.union([z.object({ a: z.string() }), z.object({ b: z.string() })]);
+		const topology: THypermediaTopology = { persistedAs: "Either", accessLevel: Access.private, id: "a", properties: { a: LinkRelations.IDENTIFIER.rel } };
+		expect(() => queryableFields({ schema, topology })).toThrow(/schema is a union/);
+	});
+
 	it("leaves out a record's time, seqPath, access level and media type", () => {
 		const schema = z.object({ title: z.string(), seqPath: z.string(), accessLevel: z.string(), startedAtTime: z.string(), mediaType: z.string() });
 		const topology: THypermediaTopology = {

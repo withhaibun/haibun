@@ -114,9 +114,13 @@ export function boundedPrimitiveKind(field: z.ZodType): TBoundedPrimitiveKind | 
 	return def?.type !== undefined && (BOUNDED_PRIMITIVE_KINDS as Set<string>).has(def.type) ? (def.type as TBoundedPrimitiveKind) : undefined;
 }
 
-/** A persisted type's fields as its schema declares them, and empty where it doesn't declare a schema. */
+/** A persisted type's fields as its schema declares them, and empty where it doesn't declare a schema. Throws where the schema
+ *  isn't an object, since its fields would otherwise read as none. */
 function schemaShape(schema: z.ZodType | undefined): Record<string, z.ZodType> {
-	return (schema && unwrapToShape(schema)) || {};
+	if (schema === undefined) return {};
+	const shape = unwrapToShape(schema);
+	if (shape === null) throw new Error(`a persisted type's schema declares its fields as an object, and this schema is a ${zodTypeLabel(schema)}`);
+	return shape;
 }
 
 /** The queryable surface of a persisted type, from its declaration alone: declared sortColumns, CONTEXT facets,

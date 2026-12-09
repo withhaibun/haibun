@@ -42,25 +42,22 @@ const reportOpensAt = (queriedLabel: string | undefined, sceneId: string | undef
 	return params.size === 0 ? undefined : hashOf(params);
 };
 
-/** Returns the id of the newest saved Scene record in `quads`, or undefined where none is present. */
-function latestSceneId(quads: readonly TQuad[]): string | undefined {
-	const bySubject = new Map<string, { at: string; timestamp: number }>();
+/** Returns the id of the newest saved Scene record in `quads`, or undefined where none is present. Throws where a Scene doesn't state
+ *  when it was saved, since its place among the Scenes would otherwise be a guess. */
+export function latestSceneId(quads: readonly TQuad[]): string | undefined {
+	const bySubject = new Map<string, { at: string | undefined; timestamp: number }>();
 	for (const quad of quads) {
 		if (quad.namedGraph !== SCENE_LABEL) continue;
 		const held = bySubject.get(quad.subject);
 		const timestamp = held === undefined || quad.timestamp > held.timestamp ? quad.timestamp : held.timestamp;
-		const at = quad.predicate === LinkRelations.GENERATED_AT_TIME.rel && typeof quad.object === "string" ? quad.object : (held?.at ?? "");
+		const at = quad.predicate === LinkRelations.GENERATED_AT_TIME.rel && typeof quad.object === "string" ? quad.object : held?.at;
 		bySubject.set(quad.subject, { at, timestamp });
 	}
 	let chosen: { id: string; at: string; timestamp: number } | undefined;
-	for (const [id, entry] of bySubject) {
-		if (
-			chosen === undefined ||
-			entry.at > chosen.at ||
-			(entry.at === chosen.at && (entry.timestamp > chosen.timestamp || (entry.timestamp === chosen.timestamp && id > chosen.id)))
-		) {
-			chosen = { id, ...entry };
-		}
+	for (const [id, { at, timestamp }] of bySubject) {
+		if (at === undefined) throw new Error(`the ${SCENE_LABEL} ${id} doesn't state its ${LinkRelations.GENERATED_AT_TIME.rel}`);
+		if (chosen === undefined || at > chosen.at || (at === chosen.at && (timestamp > chosen.timestamp || (timestamp === chosen.timestamp && id > chosen.id))))
+			chosen = { id, at, timestamp };
 	}
 	return chosen?.id;
 }

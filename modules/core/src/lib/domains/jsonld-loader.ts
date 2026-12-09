@@ -39,12 +39,18 @@ export function clearKeyDocuments(): void {
 	keyDocuments.clear();
 }
 
-/** Returns the key document registered for a URL, else the context registered for it. Rejects an unregistered URL. */
-export function documentLoader(url: string): Promise<LoaderResult> {
+/** Returns the key document registered for a URL, else the context registered for it, or undefined where neither is registered. */
+export function registeredDocument(url: string): LoaderResult | undefined {
 	const held = keyDocuments.get(url) ?? contexts.get(url);
+	return held === undefined ? undefined : { contextUrl: null, documentUrl: url, document: held };
+}
+
+/** Returns the document `registeredDocument` returns for a URL. Rejects an unregistered URL. */
+export function documentLoader(url: string): Promise<LoaderResult> {
+	const held = registeredDocument(url);
 	if (held === undefined)
 		return Promise.reject(new Error(`a JSON-LD document for ${url} isn't registered. Register it with registerContext or registerKeyDocument before loading it`));
-	return Promise.resolve({ contextUrl: null, documentUrl: url, document: held });
+	return Promise.resolve(held);
 }
 
 /** The jsonld processor (expand, compact, toRDF, processContext). A caller passes documentLoader in its options to resolve external references. */

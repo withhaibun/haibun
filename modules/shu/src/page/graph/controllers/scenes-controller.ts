@@ -15,7 +15,7 @@ import {
 	getConcernCatalog,
 	getFieldRel,
 	getPropertyDefinition,
-	getRels,
+	getTypeRels,
 	getTypes,
 	instrumentationTypes,
 	typeGroups,
@@ -101,17 +101,13 @@ const EXCHANGE_IRIS = (iri: string): boolean => iri.startsWith("sec:") || iri ==
  * carries (its bodies, its selectors) does not. This module doesn't name a type: a deployment's own vocabulary selects them.
  */
 export function networkSceneTypes(): string[] {
-	// A type the catalog states without rels doesn't declare a rel of the exchange.
-	const declares = (label: string): boolean => {
-		const rels = getRels(label);
-		if (rels === undefined) return false;
-		return Object.values(rels).some((rel) => {
+	const declares = (rels: Record<string, string>): boolean =>
+		Object.values(rels).some((rel) => {
 			const iri = getPropertyDefinition(rel)?.iri;
 			return !!iri && EXCHANGE_IRIS(iri);
 		});
-	};
 	const actorEdges = new Set([...fromActorEdgeLabels(), ...toActorEdgeLabels()]);
-	const seed = getTypes().filter(declares);
+	const seed = Object.entries(getTypeRels()).flatMap(([label, rels]) => (declares(rels) ? [label] : []));
 	// A seed type without edges doesn't reach another type.
 	const reached = seed.flatMap((label) => {
 		const edges = getEdgeRanges(label);
@@ -172,18 +168,19 @@ export function actualitySceneTypes(): string[] {
  */
 export function ganttSceneTypes(): string[] {
 	const grouped = typesOfGroups(typeGroups());
-	const nonInst = getTypes().filter((label) => !grouped.has(label));
-	const candidates = nonInst.map((label) => {
-		const propRels = Object.values(getRels(label) ?? {});
-		const edgeRels = edgeEntriesOf(label)
-			.map(([edgeName]) => getFieldRel(label, edgeName))
-			.filter((r): r is string => r !== undefined);
-		const allRels = [...propRels, ...edgeRels];
-		const hasStartAndEnd = allRels.some((r) => isSubPropertyOf(r, LinkRelations.GANTT_START.rel)) && allRels.some((r) => isSubPropertyOf(r, LinkRelations.GANTT_END.rel));
-		const hasDepends = allRels.some((r) => isSubPropertyOf(r, LinkRelations.GANTT_DEPENDS.rel));
-		const hasStatus = allRels.some((r) => isSubPropertyOf(r, LinkRelations.ACTION_STATUS.rel));
-		return { label, isTask: hasDepends || (hasStartAndEnd && hasStatus), hasStartAndEnd };
-	});
+	const candidates = Object.entries(getTypeRels())
+		.filter(([label]) => !grouped.has(label))
+		.map(([label, rels]) => {
+			const propRels = Object.values(rels);
+			const edgeRels = edgeEntriesOf(label)
+				.map(([edgeName]) => getFieldRel(label, edgeName))
+				.filter((r): r is string => r !== undefined);
+			const allRels = [...propRels, ...edgeRels];
+			const hasStartAndEnd = allRels.some((r) => isSubPropertyOf(r, LinkRelations.GANTT_START.rel)) && allRels.some((r) => isSubPropertyOf(r, LinkRelations.GANTT_END.rel));
+			const hasDepends = allRels.some((r) => isSubPropertyOf(r, LinkRelations.GANTT_DEPENDS.rel));
+			const hasStatus = allRels.some((r) => isSubPropertyOf(r, LinkRelations.ACTION_STATUS.rel));
+			return { label, isTask: hasDepends || (hasStartAndEnd && hasStatus), hasStartAndEnd };
+		});
 	const taskTypes = candidates.filter((c) => c.isTask).map((c) => c.label);
 	if (taskTypes.length > 0) return taskTypes.sort();
 	return candidates
