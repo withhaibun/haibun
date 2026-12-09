@@ -1,19 +1,19 @@
 /**
  * Project quads into the renderer-agnostic Gantt model. A node is a task when it carries a `schema:startTime` property, or when the read of
  * task states names it; its fields are recognised by their declared upper concept (isSubPropertyOf), so ANY concrete vocabulary under
- * `schema:startTime`/`schema:endTime`/`ganttDuration`/`ganttEffort`/`time:intervalAfter` is picked up, not a fixed predicate list. A task whose record
+ * `schema:startTime`/`schema:endTime`/`schema:duration`/`hbn:estimatedDuration`/`time:intervalAfter` is picked up, not a fixed predicate list. A task whose record
  * states no start, such as a row of a plan document, is placed after its prerequisites for `UNDATED_TASK_MS`, as a schedule without dates
  * is drawn.
  */
 import { LinkRelations, isSubPropertyOf } from "@haibun/core/lib/domains/resources.js";
+import { timeAfter } from "@haibun/core/lib/actuality/domains/record-time.js";
 import type { RescheduleUpdate } from "../domains/scene-model.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import type { TTaskState } from "@haibun/core/lib/records/domains/task-state.js";
 
-/** A schedulable node: an id + label, a start/end on the calendar (epoch ms), optional effort (work, in the same unit
- *  as the elapsed span), the ids of the tasks that precede it, and the task states its record holds (core `task-state.ts`), empty where
+/** A schedulable node: an id + label, a start/end on the calendar (epoch ms), the ISO 8601 duration it is estimated to take to complete, the ids of the tasks that precede it, and the task states its record holds (core `task-state.ts`), empty where
  *  it holds none. Consumed by the 3D gantt layout (positions + duration widths). */
-export type TGanttTask = { id: string; label: string; start: number; end: number; effort?: number; dependsOn?: string[]; states: readonly TTaskState[] };
+export type TGanttTask = { id: string; label: string; start: number; end: number; estimatedDuration?: string; dependsOn?: string[]; states: readonly TTaskState[] };
 
 /** The task states of each subject, by its id, as the read of task states returns them. A subject it doesn't name holds none. */
 export type TStatesOf = ReadonlyMap<string, readonly TTaskState[]>;
@@ -21,8 +21,8 @@ type TGanttModel = { tasks: TGanttTask[] };
 
 const G_START = LinkRelations.START_TIME.rel;
 const G_END = LinkRelations.END_TIME.rel;
-const G_DURATION = LinkRelations.GANTT_DURATION.rel;
-const G_EFFORT = LinkRelations.GANTT_EFFORT.rel;
+const G_DURATION = LinkRelations.DURATION.rel;
+const G_ESTIMATED = LinkRelations.ESTIMATED_DURATION.rel;
 const G_DEPENDS = LinkRelations.INTERVAL_AFTER.rel;
 const GENERATED = LinkRelations.GENERATED_AT_TIME.rel;
 
@@ -39,10 +39,6 @@ export const canonicalRel: RelOf = (predicate) => predicate;
 const parseTime = (v: unknown): number => {
 	const ms = Date.parse(String(v));
 	return Number.isNaN(ms) ? Number(v) : ms;
-};
-const parseNum = (v: unknown): number | undefined => {
-	const n = Number(v);
-	return Number.isFinite(n) ? n : undefined;
 };
 
 /** Build the Gantt model from quads, each task labelled by its subject and carrying the states `statesOf` holds for it. A subject without a
@@ -61,21 +57,21 @@ export function quadsToGanttModel(quads: TQuad[], relOf: RelOf, statesOf: TState
 		const starts: number[] = [];
 		const ends: number[] = [];
 		const generated: number[] = [];
-		let duration: number | undefined;
-		let effort: number | undefined;
+		let duration: string | undefined;
+		let estimatedDuration: string | undefined;
 		const dependsOn: string[] = [];
 		for (const q of sq) {
 			const rel = relOf(q.predicate, q.namedGraph);
 			if (isSubPropertyOf(rel, G_START)) starts.push(parseTime(q.object));
 			else if (isSubPropertyOf(rel, G_END)) ends.push(parseTime(q.object));
-			else if (isSubPropertyOf(rel, G_DURATION)) duration = parseNum(q.object);
-			else if (isSubPropertyOf(rel, G_EFFORT)) effort = parseNum(q.object);
+			else if (isSubPropertyOf(rel, G_DURATION)) duration = String(q.object);
+			else if (isSubPropertyOf(rel, G_ESTIMATED)) estimatedDuration = String(q.object);
 			else if (isSubPropertyOf(rel, G_DEPENDS) && typeof q.object === "string") dependsOn.push(q.object);
 			else if (rel === GENERATED) generated.push(parseTime(q.object));
 		}
 		// A subject the read of task states doesn't name holds no task state.
 		const states = statesOf.get(subject) ?? [];
-		const task = { id: subject, label: subject, effort, dependsOn: dependsOn.length > 0 ? dependsOn : undefined, states };
+		const task = { id: subject, label: subject, estimatedDuration, dependsOn: dependsOn.length > 0 ? dependsOn : undefined, states };
 		// A subject can carry several start-kind times (an activity's startedAtTime plus its record's generatedAtTime);
 		// min/max keeps the true interval regardless of quad order.
 		const start = Math.min(...starts.filter((t) => !Number.isNaN(t)));
@@ -86,7 +82,7 @@ export function quadsToGanttModel(quads: TQuad[], relOf: RelOf, statesOf: TState
 		const endCandidates = ends.filter((t) => !Number.isNaN(t));
 		// The subject is a dated instant where it doesn't have an end-kind time or a duration (a milestone note, a generated record):
 		// a zero-length task placed at its moment, so every dated record shows in the calendar, point or bar.
-		const end = endCandidates.length > 0 ? Math.max(...endCandidates) : duration !== undefined ? start + duration : start;
+		const end = endCandidates.length > 0 ? Math.max(...endCandidates) : ((duration === undefined ? undefined : timeAfter(start, duration)) ?? start);
 		tasks.push({ ...task, start, end });
 	}
 	tasks.push(...placedAfterPrerequisites(undated, tasks));

@@ -153,8 +153,6 @@ const PARENT_REL = {
 	cites: "cites",
 	startTime: "startTime",
 	endTime: "endTime",
-	ganttDuration: "ganttDuration",
-	ganttEffort: "ganttEffort",
 	intervalAfter: "intervalAfter",
 } as const;
 
@@ -271,19 +269,19 @@ export const LinkRelations = {
 	TARGET_COLLECTION: { rel: "targetCollection", uri: SCHEMA_TARGET_COLLECTION, range: REL_RANGE.literal },
 	PART_OF: { rel: "isPartOf", uri: SCHEMA_IS_PART_OF, range: REL_RANGE.iri },
 	PRECEDED_BY: { rel: "precededBy", uri: "hbn:precededBy", range: REL_RANGE.iri },
-	// Scheduling and Gantt rels for task timing, effort and dependencies. Concrete rels declare a gantt-* upper concept as
-	// their parent, so a paint recognises schedulable data through isSubPropertyOf. The concrete vocabulary (PROV, schema,
-	// hbn) that supplied each field doesn't matter.
+	// Scheduling rels for a task's times, durations and prerequisites. A calendar reads each through isSubPropertyOf, so a rel of any vocabulary
+	// (PROV, schema, hbn) that names one of these as its parent is read as it.
 	/** When a thing starts and ends, a DateTime literal (https://schema.org/startTime, https://schema.org/endTime): the times the calendar
 	 *  places a record at, which a record states through these or a subproperty, such as prov:startedAtTime. */
 	START_TIME: { rel: PARENT_REL.startTime, uri: SCHEMA_START_TIME, range: REL_RANGE.literal },
 	END_TIME: { rel: PARENT_REL.endTime, uri: SCHEMA_END_TIME, range: REL_RANGE.literal },
-	GANTT_DURATION: { rel: PARENT_REL.ganttDuration, uri: "hbn:ganttDuration", range: REL_RANGE.literal },
-	GANTT_EFFORT: { rel: PARENT_REL.ganttEffort, uri: "hbn:ganttEffort", range: REL_RANGE.literal },
+	/** How long a thing lasts, an ISO 8601 duration (https://schema.org/duration): the span a calendar places a record for where it states no end. */
+	DURATION: { rel: "duration", uri: SCHEMA_DURATION, range: REL_RANGE.literal },
+	/** How long a task is estimated to take to complete, an ISO 8601 duration: iCalendar's ESTIMATED-DURATION (https://www.rfc-editor.org/rfc/rfc10051.html#section-10.1),
+	 *  which no RDF vocabulary names. */
+	ESTIMATED_DURATION: { rel: "estimatedDuration", uri: "hbn:estimatedDuration", range: REL_RANGE.literal },
 	// A task that starts only after another ends: the order a prerequisite states, which a calendar reads.
 	INTERVAL_AFTER: { rel: PARENT_REL.intervalAfter, uri: TIME_INTERVAL_AFTER, range: REL_RANGE.iri },
-	DURATION: { rel: "duration", uri: SCHEMA_DURATION, range: REL_RANGE.literal, subPropertyOf: PARENT_REL.ganttDuration },
-	EFFORT: { rel: "effort", uri: "hbn:effort", range: REL_RANGE.literal, subPropertyOf: PARENT_REL.ganttEffort },
 	DEPENDS_ON: { rel: "dependsOn", uri: "hbn:dependsOn", range: REL_RANGE.iri, subPropertyOf: PARENT_REL.intervalAfter },
 	// haibun-native discourse speech acts. Each is a sub-property of inReplyTo.
 	MEASURE: { rel: "measure", uri: "hbn:measure", range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo, label: "Measure", icon: "📊" },

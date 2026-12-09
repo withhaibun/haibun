@@ -144,9 +144,7 @@ describe("LinkRelations extensions", () => {
 		expect(isSubPropertyOf(LinkRelations.STARTED_AT_TIME.rel, LinkRelations.IN_REPLY_TO.rel)).toBe(false);
 	});
 
-	it("single-parent gantt rels reach their declared upper concept", () => {
-		expect(isSubPropertyOf(LinkRelations.DURATION.rel, LinkRelations.GANTT_DURATION.rel)).toBe(true);
-		expect(isSubPropertyOf(LinkRelations.EFFORT.rel, LinkRelations.GANTT_EFFORT.rel)).toBe(true);
+	it("a prerequisite rel reaches the order it names as its parent", () => {
 		expect(isSubPropertyOf(LinkRelations.DEPENDS_ON.rel, LinkRelations.INTERVAL_AFTER.rel)).toBe(true);
 	});
 
