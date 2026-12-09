@@ -237,6 +237,14 @@ describe("the graph a page caches, without a server to query", () => {
 		installGraph(pageCache());
 		await expect(new GraphDataController(() => "empty").readSnapshot(10, undefined)).rejects.toThrow();
 	});
+
+	it("reports the site's failure, and doesn't read the graph it caches, where the site responds with an error", async () => {
+		const store = pageCache();
+		await store.setMany([{ accessLevel: Access.private, subject: "c1", predicate: "content", object: "one", namedGraph: "Note", timestamp: 1 }]);
+		installGraph(store);
+		globalThis.fetch = () => Promise.resolve(new Response("the site failed", { status: 500 }));
+		await expect(new GraphDataController(() => "faulted").readSnapshot(10, undefined)).rejects.toThrow();
+	});
 });
 
 describe("the dropdown values a reader is offered, without a server to query", () => {

@@ -1,19 +1,23 @@
 /**
  * The read of a scope's graph snapshot: the site's clustered sample of each type, with the true totals and an "+N more"
- * cluster per type, held per scope and extended by the live stream. Where the site doesn't respond, the graph the page
- * holds returns the sample, its totals and its clusters as the site would have.
+ * cluster per type, held per scope and extended by the live stream. Where the site doesn't respond, or actuality's steps don't
+ * hold the read, the graph the page holds returns the sample, its totals and its clusters as the site would have.
  */
 import type { QuadGraphModel } from "@haibun/core/lib/derivations/quad-graph-model.js";
 import type { AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import type { TClusteredQuads } from "@haibun/core/lib/quad-types.js";
-import type { TTaskStatesRead } from "@haibun/core/lib/records/domains/task-state.js";
-import { methodOf } from "../../derivations/steps.js";
+import { isServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
+import { stepNamed } from "../../derivations/steps.js";
 import { reads } from "../../domains/links.js";
 import type { TStepList } from "../../machines/registry.js";
 import type { TConduit } from "../../ports.js";
 import type { TCachedGraph } from "../../client-cache/ports.js";
 import type { SnapshotStore } from "../machines/snapshot-store.js";
 import { ServedSnapshotSchema, type TReadSnapshot, type TSnapshotKey } from "../domains/snapshot.js";
+import type * as z from "zod";
+
+/** The step that reads the site's clustered sample. */
+const CLUSTERED_READ = "getClusteredQuads";
 
 /** What a snapshot read reads: actuality's steps, the conduit, the graph the page serves from (which keeps what the site
  *  returns), the graph the page reads where the site doesn't respond, a fresh model for a limit, and the visibility ceiling. */
@@ -45,30 +49,30 @@ export function readSnapshot(scope: TSnapshotScope, store: SnapshotStore, ask: T
 	return read(scope, store, ask, key);
 }
 
+/** The site's read of its clustered sample, or why the site doesn't serve it: actuality's steps don't hold the read, or the site
+ *  doesn't respond. Any other failure is thrown. */
+async function siteRead(scope: TSnapshotScope, ask: TSnapshotAsk, types: string[] | undefined): Promise<z.infer<typeof ServedSnapshotSchema> | { unread: unknown }> {
+	try {
+		const step = stepNamed(await scope.steps(), CLUSTERED_READ);
+		if (step === undefined) return { unread: new Error(`actuality's steps don't hold a step named "${CLUSTERED_READ}"`) };
+		const params = { perTypeLimit: ask.perTypeLimit, types, accessLevel: scope.accessLevel };
+		return await scope.conduit().follow(reads(step.method, params), "the graph's clustered sample", ServedSnapshotSchema);
+	} catch (err) {
+		if (isServerUnreachable(err)) return { unread: err };
+		throw err;
+	}
+}
+
 async function read(scope: TSnapshotScope, store: SnapshotStore, ask: TSnapshotAsk, key: TSnapshotKey): Promise<TReadSnapshot> {
 	const priorPinned = store.pinned(ask.scope);
 	const model = scope.model(ask.perTypeLimit);
 	const types = ask.types === undefined ? undefined : [...ask.types];
-	let clustered: TClusteredQuads;
-	let taskStates: TTaskStatesRead | undefined;
-	try {
-		const list = await scope.steps();
-		const served = await scope
-			.conduit()
-			.follow(
-				reads(methodOf(list, "getClusteredQuads"), { perTypeLimit: ask.perTypeLimit, types, accessLevel: scope.accessLevel }),
-				"the graph's clustered sample",
-				ServedSnapshotSchema,
-			);
-		clustered = served;
-		taskStates = served.taskStates;
-		void scope.served().setMany(clustered.quads); // the page keeps what the site returned, for a later read without the site
-	} catch (err) {
-		clustered = await scope.held().getClusteredQuads({ perTypeLimit: ask.perTypeLimit, types, accessLevel: scope.accessLevel });
-		if (clustered.quads.length === 0) throw err;
-	}
+	const site = await siteRead(scope, ask, types);
+	const clustered: TClusteredQuads = "unread" in site ? await scope.held().getClusteredQuads({ perTypeLimit: ask.perTypeLimit, types, accessLevel: scope.accessLevel }) : site;
+	if ("unread" in site && clustered.quads.length === 0) throw site.unread;
+	if (!("unread" in site)) void scope.served().setMany(clustered.quads); // the page keeps what the site returned, for a later read without the site
 	model.seed({ quads: clustered.quads, clusters: clustered.clusters, site: clustered.site });
 	if (priorPinned !== undefined) model.pin(priorPinned);
 	store.adopt(ask.scope, model, key);
-	return taskStates === undefined ? model.snapshot : { ...model.snapshot, taskStates };
+	return "unread" in site ? model.snapshot : { ...model.snapshot, taskStates: site.taskStates };
 }
