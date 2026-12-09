@@ -3,7 +3,7 @@ import { VERDICT } from "../../domains/protocol.js";
 import { WITH_THE_SITES_SIGN_IN, newActualityId, notFromActuality, provesNothing, rpcRefusalSaid, unprovenRefusal } from "../domains/rpc-wire.js";
 import { describe, it, expect, onTestFinished, vi } from "vitest";
 import { remoteSteps } from "../root.js";
-import { CALL_TIMEOUT_MS, getFromSite, postRpc } from "./rpc-call.js";
+import { CALL_TIMEOUT_MS, getFromSite, postBuilt, postRpc } from "./rpc-call.js";
 import * as z from "zod";
 import { HOST_CALL_TIMING, RpcCallFailed, RpcClient } from "./rpc-client.js";
 import type { TOutgoingRequest, TRequestSigner } from "../../domains/authority-types.js";
@@ -11,6 +11,7 @@ import { itemAt } from "../../domains/item-at.js";
 import { callerAt, runInCall } from "../../domains/capability-context.js";
 import { readAction } from "../../domains/actions.js";
 import { Access } from "../../domains/resources.js";
+import { PRESENTED_ASSERTION_HEADER } from "../../domains/signature-header.js";
 
 /**
  * Builds a fake fetch that records calls and returns scripted responses. Each call takes the next response from the
@@ -342,6 +343,23 @@ describe("getFromSite", () => {
 		const [init] = sent;
 		expect(init?.headers).toEqual({ accept: "image/png" });
 		expect(init?.credentials).toBe(WITH_THE_SITES_SIGN_IN);
+		expect(init?.signal).toBeInstanceOf(AbortSignal);
+	});
+});
+
+describe("postBuilt", () => {
+	it("sends a built call unchanged, with the headers beside its proof, and aborts after CALL_TIMEOUT_MS", async () => {
+		const sent: Array<{ url: unknown; init?: RequestInit }> = [];
+		vi.stubGlobal("fetch", (url: unknown, init?: RequestInit) => (sent.push({ url, init }), Promise.resolve(rpcAnswer({}, 200))));
+		const call = { url: "http://host/rpc/S-step", init: { method: "POST", headers: { signature: "signed" }, body: "{}", credentials: WITH_THE_SITES_SIGN_IN } } as const;
+		try {
+			await postBuilt(call, { [PRESENTED_ASSERTION_HEADER]: "{}" });
+		} finally {
+			vi.unstubAllGlobals();
+		}
+		const [{ url, init } = { url: undefined }] = sent;
+		expect(url).toBe(call.url);
+		expect(init).toMatchObject({ method: "POST", body: "{}", credentials: WITH_THE_SITES_SIGN_IN, headers: { signature: "signed", [PRESENTED_ASSERTION_HEADER]: "{}" } });
 		expect(init?.signal).toBeInstanceOf(AbortSignal);
 	});
 });

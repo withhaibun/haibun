@@ -77,8 +77,13 @@ export async function postRpc(
 	stream?: { signal: AbortSignal },
 ): Promise<Response> {
 	const call = await buildRpcCall(base, { id: `${method}-${Date.now()}`, method, params, actualityId, ...(stream ? { stream: true } : {}) }, prove);
-	return await fetch(call.url, { ...call.init, signal: stream === undefined ? AbortSignal.timeout(CALL_TIMEOUT_MS) : stream.signal });
+	return await postBuilt(call, {}, stream === undefined ? AbortSignal.timeout(CALL_TIMEOUT_MS) : stream.signal);
 }
+
+/** Posts a call `buildRpcCall` built, unchanged, with `beside`: headers its proof doesn't cover, such as a person's assertion of the whole
+ *  signed request, whose challenge binds the call as it was built. Aborts once `signal` does, after `CALL_TIMEOUT_MS` where it isn't stated. */
+export const postBuilt = (call: TRpcCall, beside: Record<string, string>, signal = AbortSignal.timeout(CALL_TIMEOUT_MS)): Promise<Response> =>
+	fetch(call.url, { ...call.init, headers: { ...call.init.headers, ...beside }, signal });
 
 /** Reads `url` from the site that served the page, with `headers` and the site's sign-in, and aborts after `CALL_TIMEOUT_MS`. A page reads each address that isn't a call
  *  here, so a read states its time limit and the page's one egress carries it. */
