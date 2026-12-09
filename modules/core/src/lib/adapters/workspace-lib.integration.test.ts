@@ -69,6 +69,17 @@ describe("packageLocation", () => {
 		expect(TFileSystemJs.packageLocation("@scope/lib/stepper", root, nodeFS)).toBe(join(root, "node_modules/@scope/lib/build/stepper"));
 	});
 
+	it("follows a condition whose target is itself a map of conditions, and states the code of a subpath the exports don't cover", () => {
+		const root = workspace();
+		mkdirSync(join(root, "node_modules/@scope/nested"), { recursive: true });
+		writeFileSync(
+			join(root, "node_modules/@scope/nested/package.json"),
+			JSON.stringify({ name: "@scope/nested", exports: { "./x": { import: { types: "./x.d.ts", default: "./x.js" } } } }),
+		);
+		expect(TFileSystemJs.packageLocation("@scope/nested/x", root, nodeFS)).toBe(join(root, "node_modules/@scope/nested/x.js"));
+		expect(() => TFileSystemJs.packageLocation("@scope/nested/y", root, nodeFS)).toThrow(expect.objectContaining({ code: TFileSystemJs.UNRESOLVED_PACKAGE.notExported }));
+	});
+
 	it("exports every path of a package without an exports map", () => {
 		const root = workspace();
 		expect(TFileSystemJs.packageLocation("@scope/app-group/config.shared.json", join(root, "group", "instance"), nodeFS)).toBe(join(root, "group/config.shared.json"));

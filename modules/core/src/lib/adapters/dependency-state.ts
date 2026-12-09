@@ -25,7 +25,7 @@ import { gitEnv } from "./listed-files.js";
 import { createSteppers, errorDetail } from "../domains/util.js";
 import { constructorName } from "../domains/constructor-name.js";
 import { StepperKinds } from "../steps/domains/stepper.js";
-import { getModuleLocation, getSteppers, packageLocation } from "./workspace-lib.js";
+import { getModuleLocation, getSteppers, isUnresolvedPackage, packageLocation } from "./workspace-lib.js";
 import { itemAt } from "../domains/item-at.js";
 import { sha256, type TDigest } from "../domains/digest.js";
 
@@ -242,9 +242,10 @@ function importedFiles(file: string, resolved: Map<string, string[]>): string[] 
 			const loc = packageLocation(specifier, fromDir, nodeFS);
 			const mod = moduleRootOf(whereItIs(loc));
 			return mod === undefined || mod.split(path.sep).includes(NODE_MODULES) ? [] : [toSourceFile(loc, mod)].filter((at) => at !== undefined);
-		} catch {
-			// An external or unexported package is outside the state, as an installed package is.
-			return [];
+		} catch (err) {
+			// A package that isn't installed, or doesn't export the subpath, is outside the state, as an installed package is.
+			if (isUnresolvedPackage(err)) return [];
+			throw err;
 		}
 	};
 	return importSpecifiersOf(nodeFS.readFileSync(file, UTF8)).flatMap((specifier) => {

@@ -83,7 +83,8 @@ const CORE_STEPS_DIR = path.resolve(getPackageLocation(import.meta), "../../step
 /** Where core's remote stepper proxy is, which the stepper of a remote entry extends. The loader reads it as it reads every stepper. */
 const REMOTE_PROXY = path.join(CORE_STEPS_DIR, "../lib/transport/remote-proxy-stepper");
 
-type TExportTarget = string | Record<string, string>;
+/** An export's target: a path, or a map of conditions, each to a target, which may itself be a map of conditions. */
+type TExportTarget = string | { [condition: string]: TExportTarget };
 type TPackageJson = { name?: string; exports?: Record<string, TExportTarget> };
 
 function packageJsonAt(dir: string, fs: Pick<TFileSystem, "existsSync" | "readFileSync">): TPackageJson | undefined {
@@ -109,27 +110,36 @@ function packageNameAt(at: string, fs: Pick<TFileSystem, "existsSync" | "readFil
 /** Returns the name of the nearest package at or above the directory of the file `at`, read from this process's file system. */
 export const packageNameOf = (at: string): string | undefined => packageNameAt(at, nodeFS);
 
+/** The codes Node states where a package isn't installed and where its exports don't cover a subpath, which `packageLocation` states alike. */
+export const UNRESOLVED_PACKAGE = { notFound: "ERR_MODULE_NOT_FOUND", notExported: "ERR_PACKAGE_PATH_NOT_EXPORTED" } as const;
+const unresolved = (message: string, code: (typeof UNRESOLVED_PACKAGE)[keyof typeof UNRESOLVED_PACKAGE]) => Object.assign(new Error(message), { code });
+
+/** Whether `err` states that a package isn't installed or doesn't export a subpath. */
+export const isUnresolvedPackage = (err: unknown): boolean => err instanceof Error && Object.values<unknown>(UNRESOLVED_PACKAGE).includes(Reflect.get(err, "code"));
+
 /** Returns the directory of the package `pkgName`, as Node finds it from `from`: the nearest directory at or above `from` that is that
  *  package, since a package names itself from inside it, or that holds it in its node_modules. Throws where a directory at or above
- *  `from` doesn't hold it. */
+ *  `from` doesn't hold it, with the code `UNRESOLVED_PACKAGE.notFound`. */
 function packageDir(pkgName: string, from: string, fs: Pick<TFileSystem, "existsSync" | "readFileSync">): string {
 	for (let dir = path.resolve(from); ; dir = path.dirname(dir)) {
 		if (packageJsonAt(dir, fs)?.name === pkgName) return dir;
 		const installed = path.join(dir, "node_modules", pkgName);
 		if (packageJsonAt(installed, fs) !== undefined) return installed;
-		if (path.dirname(dir) === dir) throw new Error(`the package ${pkgName} isn't installed at or above ${from}, and isn't a package there; install it in the workspace`);
+		if (path.dirname(dir) === dir)
+			throw unresolved(`the package ${pkgName} isn't installed at or above ${from}, and isn't a package there; install it in the workspace`, UNRESOLVED_PACKAGE.notFound);
 	}
 }
 
 /** Returns where a package exports `subpath`, as Node maps it: the exact export, else the pattern with the longest prefix, each at its
  *  `default` branch, which the compiled output takes where the `haibun-source` condition is inactive. A package without an exports map
- *  exports every path in its directory. Throws where the exports map doesn't cover the subpath. */
+ *  exports every path in its directory. Throws where the exports map doesn't cover the subpath, with the code `UNRESOLVED_PACKAGE.notExported`. */
 function exportedPath(pkgDir: string, pkgName: string, subpath: string, exports: Record<string, TExportTarget> | undefined): string {
 	if (exports === undefined) return path.join(pkgDir, subpath);
 	const target = (t: TExportTarget): string => {
-		const chosen = typeof t === "string" ? t : (t.default ?? t.node ?? t.require ?? t.import ?? Object.values(t)[0]);
+		if (typeof t === "string") return t;
+		const chosen = t.default ?? t.node ?? t.require ?? t.import ?? Object.values(t)[0];
 		if (chosen === undefined) throw new Error(`package ${pkgName} exports a condition map without a target for subpath ${subpath}`);
-		return chosen;
+		return target(chosen);
 	};
 	const exact = exports[subpath] || exports[`${subpath}.js`];
 	if (exact) return path.join(pkgDir, target(exact));
@@ -137,7 +147,7 @@ function exportedPath(pkgDir: string, pkgName: string, subpath: string, exports:
 		.filter(([pattern]) => pattern.endsWith("/*") && subpath.startsWith(pattern.slice(0, -1)))
 		.sort(([a], [b]) => b.length - a.length);
 	const [matched] = patterns;
-	if (matched === undefined) throw new Error(`package ${pkgName} exports map does not cover subpath ${subpath}`);
+	if (matched === undefined) throw unresolved(`package ${pkgName} exports map does not cover subpath ${subpath}`, UNRESOLVED_PACKAGE.notExported);
 	const [pattern, patternTarget] = matched;
 	return path.join(pkgDir, target(patternTarget).replace("*", subpath.slice(pattern.length - 1)));
 }

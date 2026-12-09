@@ -363,6 +363,16 @@ describe("the sources a config's bases reach", () => {
 		expect([...bases].map((file) => path.relative(repo, file))).toEqual([path.join("src", "a.ts")]);
 	});
 
+	it("leaves out a package that isn't installed, and throws where a package's exports don't read, rather than leaving its files out", () => {
+		const repo = aModule();
+		nodeFS.writeFileSync(path.join(repo, "src/a.ts"), 'import "@t/absent";\nexport const a = 1;\n');
+		expect([...sourceReach([], [repo], repo).bases].map((file) => path.relative(repo, file))).toEqual([path.join("src", "a.ts")]);
+		nodeFS.mkdirSync(path.join(repo, "node_modules/@t/broken"), { recursive: true });
+		nodeFS.writeFileSync(path.join(repo, "node_modules/@t/broken/package.json"), JSON.stringify({ name: "@t/broken", exports: { "./x": {} } }));
+		nodeFS.writeFileSync(path.join(repo, "src/a.ts"), 'import "@t/broken/x";\nexport const a = 1;\n');
+		expect(() => sourceReach([], [repo], repo)).toThrow(/without a target/);
+	});
+
 	it("reads each module's tsconfig once and resolves each directory's module once, however often either is requested", () => {
 		const repo = aModule();
 		const read = vitest.spyOn(nodeFS, "readFileSync");
