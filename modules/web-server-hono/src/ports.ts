@@ -10,6 +10,8 @@ import type { TRestsOn, TSignedRequest } from "@haibun/core/lib/domains/authorit
 import type { TRouteTypes } from "./domains/web-server.js";
 import type { Access } from "@haibun/core/lib/domains/resources.js";
 import type { TOpeningCaveat } from "@haibun/core/lib/domains/caveats.js";
+import type { TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
+import type { TRemedy } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 
 export type { Context, MiddlewareHandler, Hono };
 
@@ -95,6 +97,9 @@ export type TRequestAuthority = {
 	principal?: string;
 	restsOn?: TRestsOn;
 	refused?: string;
+	/** The cause and remedy of a refused proof, where the verifier states them as data, such as a person's assertion that doesn't bind the
+	 *  request it arrived with. */
+	cause?: { refused: TRefusalCause; remedy: TRemedy };
 	audience?: string;
 	/** The caveats of the capability the proof rests on, which narrow what a step of the request opens (review C2). */
 	caveats?: TOpeningCaveat[];

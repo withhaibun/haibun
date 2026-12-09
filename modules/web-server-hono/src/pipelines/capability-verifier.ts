@@ -72,7 +72,10 @@ export async function grantedCapabilityForRequest(request: TAuthorizedRequest | 
 	const covered = addressCoveredByProof(headers, originalUrlSecret, request.url);
 	if ("error" in covered) return { allowedAction: [], held: [], refused: covered.error };
 	const verdict = await authority.verifyEvidence({ kind: "request", method: request.method, url: covered.url, headers, body: request.body });
-	if (!verdict.ok) return { allowedAction: [], held: [], refused: `the presented authority failed verification: ${verdict.error}` };
+	if (!verdict.ok) {
+		const cause = "refused" in verdict ? { cause: { refused: verdict.refused, remedy: verdict.remedy } } : {};
+		return { allowedAction: [], held: [], refused: `the presented authority failed verification: ${verdict.error}`, ...cause };
+	}
 	if (!verdict.invoked) return { allowedAction: [], held: [], refused: "the verified request doesn't name the action it invokes" };
 	const { body } = request;
 	// X-DECISION: the request an attestation stores as its proof keeps only the headers its signature covers, so a proxy's Authorization,

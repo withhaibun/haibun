@@ -23,6 +23,8 @@ import type { IAuthorityVerifier, TAuthorityEvidence, TVerdict } from "@haibun/c
 import { stubVerifier } from "@haibun/core/lib/test/fake-authority.js";
 import { actualityClock } from "@haibun/core/lib/actuality/root.js";
 import { PRESENTED_ASSERTION_HEADER } from "../domains/web-server.js";
+import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
+import { REMEDY } from "@haibun/core/lib/domains/refusal-terms.js";
 
 const READER = "did:key:zReader";
 const ACTION = "note.grant";
@@ -79,6 +81,15 @@ describe("what a request carries to a boundary", () => {
 		const carried = await grantedCapabilityForRequest(arrived, runtimeWith(authority), NOBODY);
 		const kept = { "capability-invocation": signedRequest(ACTION).headers["capability-invocation"], signature, host: "site.test:8123" };
 		expect(carried.signedRequest?.headers, "with a person's assertion of the request, which a count verifies again").toEqual({ ...kept, ...assertion });
+	});
+
+	it("carries the cause and remedy a verifier states as data, so the call's refusal links them", async () => {
+		const refused = { cause: REFUSAL_CAUSE.mismatch, field: "digest", expected: "the request the person approved", stated: "another" } as const;
+		const remedy = { do: REMEDY.call, step: "DelegationStepper-requestCallChallenge" } as const;
+		const authority = new SessionAuthority(actualityClock());
+		authority.registerVerifier(stubVerifier({ verify: () => Promise.resolve({ ok: false, error: "the request changed", refused, remedy }) }));
+		const carried = await grantedCapabilityForRequest(signedRequest(ACTION), runtimeWith(authority), NOBODY);
+		expect(carried.cause).toEqual({ refused, remedy });
 	});
 
 	it("carries the audience of a narrowed capability, and omits it for a capability over its root's target", async () => {

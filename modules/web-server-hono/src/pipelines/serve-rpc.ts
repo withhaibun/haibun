@@ -59,6 +59,8 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 		if (method === ACTION_BEGIN) return handshakeOf(world, webserver.lastRequestAt);
 
 		const authority = await verifier.authorityOf(request);
+		// A proof the verifier refused for a cause it states as data is refused with that cause and its remedy.
+		if (authority.cause !== undefined) return callRefused(method, authority.cause.refused, authority.cause.remedy);
 		// The path and the envelope can each state an audience beside the capability's. The envelope states one for a confined caller on
 		// another instance, and states `ask` for a model's turn there, which the call's posts are checked against.
 		const proved = boundaryCaller(verifier, authority, [audience, msg.audience], msg.ask);
