@@ -25,7 +25,7 @@ import * as z from "zod";
 import { fromJsonText, JsonObjectTextSchema } from "@haibun/core/lib/domains/json-text.js";
 import { CountedFields } from "@haibun/core/lib/domains/hypermedia.js";
 import { listOf } from "@haibun/core/lib/domains/lists.js";
-import { PROCESS_GRANT, AStepper, type IHasCycles, type IHasOptions, type IStepperCycles } from "@haibun/core/lib/astepper.js";
+import { AStepper, type IHasCycles, type IHasOptions, type IStepperCycles } from "@haibun/core/lib/astepper.js";
 import { actionNotOK, actionOK, actionOKWithProducts, boolOrError, getStepperOption, intOrError } from "@haibun/core/lib/domains/util.js";
 import { actionRefused, REMEDY, type TRemedy } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { REFUSAL_CAUSE, type TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
@@ -46,6 +46,7 @@ import { locatedBase, supervisorPorts } from "./root.js";
 import { DOMAIN_FILE_PATH } from "@haibun/core/lib/domains/domains.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
+import { FORKS_HAIBUN } from "./domains/permission.js";
 
 /** A call of the supervisor that didn't return its products: why, and the refusal its step stated, where it stated one. */
 type TNotCalled = { ok: false; why: string; refusal?: { refused: TRefusalCause; remedy: TRemedy } };
@@ -206,9 +207,6 @@ const DOMAIN_TEST_RUN_ANSWER = "test-run-answer";
 const runId = (filter: string, startedAt: string): string => `run:${filter}:${startedAt}`;
 
 export default class TestRunnerStepper extends AStepper implements IHasOptions, IHasCycles {
-	/** It starts a child process: each run of a suite it starts. Node gives a child the grants of the process that starts it, and a child can't
-	 *  widen them, so it holds the addons grant an instance's steppers may declare too. */
-	processGrants = [PROCESS_GRANT.childProcess, PROCESS_GRANT.addons];
 	description = "An agent that starts named test runs, follows them, calls steps of the test runs left standing, and reports its findings in the discourse";
 
 	cycles: IStepperCycles = {
@@ -291,6 +289,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 
 	steps = declareSteps({
 		runTest: {
+			processGrants: FORKS_HAIBUN,
 			gwta: `run the tests in {where: ${DOMAIN_FILE_PATH}} matching {filter: ${RUN_DOMAIN.featureFilter}}`,
 			capability: SUPERVISOR_CAPABILITIES.run,
 			description:
@@ -301,6 +300,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 			action: async ({ where, filter }) => await this.askedToRun(where, filter),
 		},
 		runAllTests: {
+			processGrants: FORKS_HAIBUN,
 			gwta: `run all the tests in {where: ${DOMAIN_FILE_PATH}}`,
 			capability: SUPERVISOR_CAPABILITIES.run,
 			description:

@@ -117,12 +117,14 @@ const ANSWERED_BY_THE_PAGE = { answeredBy: READS_THE_PAGE };
 const DEVTOOLS_ARGS = ["--auto-open-devtools-for-tabs", "--devtools-flags=panel-network", "--remote-debugging-port=9223"];
 const ARGS_SEPARATOR = ";";
 
+/** The grant of a step that opens a page: the child process of the browser it launches where no browser runs. A step that connects to a
+ *  running browser, drives a person's attached browser or sets what a later launch reads doesn't launch one. */
+const LAUNCHES_BROWSER = [PROCESS_GRANT.childProcess];
+
 /** Configuration option key to start the WebSocket relay for external browser attachment. */
 const BROWSER_RELAY = "BROWSER_RELAY";
 
 export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
-	/** It starts a child process: a browser it launches. */
-	processGrants = [PROCESS_GRANT.childProcess];
 	/** It loads pages, so a feature that runs its steps reads the browser bundles a page loads. */
 	kind = StepperKinds.BROWSER;
 	static readonly PERSISTENT_DIRECTORY = "PERSISTENT_DIRECTORY";
@@ -188,6 +190,8 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 		this.#storage = findStepperFromOptionOrKind(steppers, this, world.moduleOptions, StepperKinds.STORAGE);
 		this.headless = option("HEADLESS") === "true";
 		this.twin = option("TWIN") === "true";
+		// The twin page's browser launches as actuality starts, whatever steps the features state.
+		if (this.twin) this.processGrants = LAUNCHES_BROWSER;
 		this.captureVideo = option("CAPTURE_VIDEO") === "true";
 		this.servesRelay = option(BROWSER_RELAY) === "true";
 		const devtools = option("DEVTOOLS") === "true";
@@ -314,6 +318,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 	steps = declareSteps({
 		// INPUT
 		press: {
+			processGrants: LAUNCHES_BROWSER,
 			capability: WEB_PLAYWRIGHT_ACTIONS.act,
 			gwta: `press {key: ${DOMAIN_KEYBOARD_KEY}}`,
 			description: "Presses the key on the page's keyboard.",
@@ -322,6 +327,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			action: ({ key }) => press(this.session, key),
 		},
 		type: {
+			processGrants: LAUNCHES_BROWSER,
 			capability: WEB_PLAYWRIGHT_ACTIONS.act,
 			gwta: `type {text: ${DOMAIN_TEXT}}`,
 			description: "Types the text with the page's keyboard, so the element the page holds focused receives it.",
@@ -332,6 +338,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			},
 		},
 		setValue: {
+			processGrants: LAUNCHES_BROWSER,
 			capability: WEB_PLAYWRIGHT_ACTIONS.act,
 			gwta: `enter {what: ${DOMAIN_TEXT}} into {field: ${DOMAIN_PAGE_TARGET}}`,
 			description: "Fills the field the target locates with the text, replacing what it held.",
@@ -340,6 +347,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			action: ({ what, field }) => enterInto(this.session, what, field),
 		},
 		hoverOver: {
+			processGrants: LAUNCHES_BROWSER,
 			capability: WEB_PLAYWRIGHT_ACTIONS.act,
 			gwta: `hover over {target: ${DOMAIN_PAGE_TARGET}}`,
 			description: "Moves the pointer over the element the target locates.",
@@ -348,6 +356,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			action: ({ target }) => hoverOver(this.session, target),
 		},
 		waitFor: {
+			processGrants: LAUNCHES_BROWSER,
 			capability: WEB_PLAYWRIGHT_ACTIONS.act,
 			gwta: `wait for {target: ${DOMAIN_PAGE_TARGET}}`,
 			description: "Waits for the first element the target locates: a page target the concern catalog declares until it is attached, every other target until it is visible.",
@@ -356,6 +365,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			action: ({ target }) => waitFor(this.session, target),
 		},
 		waitGone: {
+			processGrants: LAUNCHES_BROWSER,
 			capability: WEB_PLAYWRIGHT_ACTIONS.act,
 			gwta: `wait until {target: ${DOMAIN_PAGE_TARGET}} is gone`,
 			description: "Waits until the first element the target locates is detached or hidden.",
@@ -364,6 +374,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			action: ({ target }) => waitGone(this.session, target),
 		},
 		scrollUpAScreen: {
+			processGrants: LAUNCHES_BROWSER,
 			capability: WEB_PLAYWRIGHT_ACTIONS.act,
 			gwta: `scroll {target: ${DOMAIN_PAGE_TARGET}} up a screen`,
 			description: "Scrolls the element the target locates up by the height of the viewport.",
@@ -372,6 +383,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			action: ({ target }) => scrollUpAScreen(this.session, target),
 		},
 		selectionOption: {
+			processGrants: LAUNCHES_BROWSER,
 			capability: WEB_PLAYWRIGHT_ACTIONS.act,
 			gwta: `select {option: ${DOMAIN_PAGE_TEXT}} for {field: ${DOMAIN_PAGE_TARGET}}`,
 			description: "Selects the option for the select field the target locates.",
@@ -382,6 +394,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 
 		// TABS
 		onNewTab: {
+			processGrants: LAUNCHES_BROWSER,
 			capability: WEB_PLAYWRIGHT_ACTIONS.act,
 			gwta: "on a new tab",
 			description:
@@ -393,6 +406,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			},
 		},
 		makePageCurrent: {
+			processGrants: LAUNCHES_BROWSER,
 			capability: WEB_PLAYWRIGHT_ACTIONS.act,
 			gwta: `make the page {page: ${DOMAIN_BROWSER_PAGE}} current`,
 			description: "Makes the tab the page numbers current, so the steps that follow act on it, and the session opens its page where the tab doesn't hold one.",
@@ -410,6 +424,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 
 		// CLICK
 		click: {
+			processGrants: LAUNCHES_BROWSER,
 			capability: WEB_PLAYWRIGHT_ACTIONS.act,
 			gwta: `click {target: ${DOMAIN_PAGE_TARGET}}( using {mode: ${DOMAIN_CLICK_MODE}})?`,
 			description: "Clicks the located element with the pointer unless accessibility activation is named, which preserves pointer position and keyboard focus.",
@@ -418,6 +433,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			action: ({ target, mode }) => click(this.session, target, mode),
 		},
 		inElement: {
+			processGrants: LAUNCHES_BROWSER,
 			capability: WEB_PLAYWRIGHT_ACTIONS.read,
 			gwta: `in {container: ${DOMAIN_PAGE_TARGET}}, {what: ${DOMAIN_STATEMENT}}`,
 			description:
@@ -427,6 +443,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			context: ({ container }) => Promise.resolve(<T>(run: () => Promise<T>) => withinContainer(this.session, container, run)),
 		},
 		clickBy: {
+			processGrants: LAUNCHES_BROWSER,
 			precludes: [`${constructorName(this)}.click`],
 			gwta: `click {target: ${DOMAIN_PAGE_TARGET}} by {method: ${DOMAIN_FIND_WAY}}`,
 			description: "Clicks the element found by the way named, such as its role, its label or its text.",
@@ -437,6 +454,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 
 		// NAVIGATION
 		gotoPage: {
+			processGrants: LAUNCHES_BROWSER,
 			capability: WEB_PLAYWRIGHT_ACTIONS.act,
 			gwta: `go to the {name: ${DOMAIN_LINK}} ${WEB_PAGE}`,
 			description: "Opens the address in the current tab, and waits for its document to parse.",
@@ -445,6 +463,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			action: ({ name }) => goTo(this.session, name),
 		},
 		pageHasSettled: {
+			processGrants: LAUNCHES_BROWSER,
 			capability: WEB_PLAYWRIGHT_ACTIONS.read,
 			gwta: "page has settled",
 			description: "Waits for the page's document to parse, then gives the page a moment to render. A page that isn't parsed in time fails the step.",
@@ -455,6 +474,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			},
 		},
 		reloadPage: {
+			processGrants: LAUNCHES_BROWSER,
 			capability: WEB_PLAYWRIGHT_ACTIONS.act,
 			gwta: "reload page",
 			description: "Reloads the page, and waits for it as a navigation does, for its document to parse and a moment to render.",
@@ -462,6 +482,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			action: () => reload(this.session),
 		},
 		goBack: {
+			processGrants: LAUNCHES_BROWSER,
 			capability: WEB_PLAYWRIGHT_ACTIONS.act,
 			gwta: "go back",
 			description: "Navigates the tab to the previous page of its history.",
@@ -470,6 +491,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			action: () => goBack(this.session),
 		},
 		blur: {
+			processGrants: LAUNCHES_BROWSER,
 			capability: WEB_PLAYWRIGHT_ACTIONS.act,
 			gwta: `blur {what: ${DOMAIN_PAGE_TARGET}}`,
 			description: "Blurs the element the target locates, so the page's focus leaves it.",
@@ -513,6 +535,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			},
 		},
 		showBrowserExtension: {
+			processGrants: LAUNCHES_BROWSER,
 			capability: WEB_PLAYWRIGHT_ACTIONS.read,
 			gwta: "show the browser extension",
 			description:
@@ -570,6 +593,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 
 		// FILES
 		uploadFile: {
+			processGrants: LAUNCHES_BROWSER,
 			capability: WEB_PLAYWRIGHT_ACTIONS.act,
 			gwta: `upload file {file: ${DOMAIN_FILE_PATH}} using {selector: ${DOMAIN_PAGE_TARGET}}`,
 			description: "Uploads the file at the path to the input the selector locates.",
@@ -580,6 +604,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			},
 		},
 		expectDownload: {
+			processGrants: LAUNCHES_BROWSER,
 			capability: WEB_PLAYWRIGHT_ACTIONS.act,
 			gwta: "expect a download",
 			description:
@@ -588,6 +613,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			action: () => expectDownload(this.session),
 		},
 		receiveDownload: {
+			processGrants: LAUNCHES_BROWSER,
 			capability: WEB_PLAYWRIGHT_ACTIONS.act,
 			gwta: `receive download as {file: ${DOMAIN_FILE_PATH}}`,
 			description:
@@ -598,6 +624,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 
 		// DIALOGS, CANVAS, SCREENSHOTS AND CONTENTS
 		captureDialog: {
+			processGrants: LAUNCHES_BROWSER,
 			capability: WEB_PLAYWRIGHT_ACTIONS.act,
 			gwta: `accept next dialog to {where: ${DOMAIN_VARIABLE_NAME}}`,
 			description: "Accepts each dialog the page opens from the step, and keeps its message, type and default value into the variable named.",
@@ -613,6 +640,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			},
 		},
 		canvasIsEmpty: {
+			processGrants: LAUNCHES_BROWSER,
 			// The page is the person's own, so reading its canvas is a private read.
 			readsAt: Access.private,
 			gwta: `canvas {what: ${DOMAIN_PAGE_LOCATOR}} is empty`,
@@ -622,6 +650,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			action: ({ what }) => canvasIsEmpty(this.session, what),
 		},
 		takeScreenshotOf: {
+			processGrants: LAUNCHES_BROWSER,
 			...PAGE_READ,
 			gwta: `take a screenshot of {what: ${DOMAIN_PAGE_TARGET}} to {where: ${DOMAIN_FILE_PATH}}`,
 			description: "Saves a screenshot of the element the target locates to the file.",
@@ -629,6 +658,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			action: ({ what, where }) => screenshotOf(this.session, what, where),
 		},
 		takeScreenshot: {
+			processGrants: LAUNCHES_BROWSER,
 			...PAGE_READ,
 			gwta: "take a screenshot",
 			description: "Screenshots the page into actuality's storage, and returns where the image's bytes are kept and their media type.",
@@ -639,6 +669,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				),
 		},
 		takeAccessibilitySnapshot: {
+			processGrants: LAUNCHES_BROWSER,
 			...PAGE_READ,
 			gwta: "take an accessibility snapshot",
 			description:
@@ -647,6 +678,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			action: async () => actionOKWithProducts(await readThePage(this.session, this.snapshotLinks())),
 		},
 		resizeWindow: {
+			processGrants: LAUNCHES_BROWSER,
 			capability: WEB_PLAYWRIGHT_ACTIONS.act,
 			gwta: `resize window to {width: ${DOMAIN_NUMBER}}x{height: ${DOMAIN_NUMBER}}`,
 			description: "Sets the page's viewport to the width and height named.",
@@ -657,6 +689,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			},
 		},
 		requestsMatching: {
+			processGrants: LAUNCHES_BROWSER,
 			capability: WEB_PLAYWRIGHT_ACTIONS.read,
 			gwta: `requests matching {pattern: ${DOMAIN_URL_GLOB}} are {state: ${DOMAIN_REQUEST_STATE}}`,
 			description: `Blocks, holds or allows the requests this page makes, by URL glob, for the rest of the feature: what a view does when its server is unreachable, and what it does when the server responds again. ${Object.values(REQUEST_STATE).join(" or ")}.`,
@@ -667,6 +700,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			},
 		},
 		usingTimeout: {
+			processGrants: LAUNCHES_BROWSER,
 			gwta: `using timeout of {timeout: ${DOMAIN_NUMBER}}ms`,
 			description: "Sets the page's default timeout and its default navigation timeout to the milliseconds, for the steps that follow.",
 			contract: { changes: [] },
@@ -688,6 +722,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			},
 		},
 		useAuthorization: {
+			processGrants: LAUNCHES_BROWSER,
 			capability: WEB_PLAYWRIGHT_ACTIONS.fetch,
 			gwta: `use Authorization {scheme: ${DOMAIN_AUTHORIZATION_SCHEME}} header with {credentials: ${DOMAIN_AUTHORIZATION_CREDENTIALS}}`,
 			description: "Sets the page's context to carry an Authorization header of the scheme with the credentials, on every request it makes from the step.",
@@ -698,6 +733,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			},
 		},
 		restTokenRequest: {
+			processGrants: LAUNCHES_BROWSER,
 			capability: WEB_PLAYWRIGHT_ACTIONS.fetch,
 			gwta: `request OAuth 2.0 access token from {endpoint: ${DOMAIN_LINK}}`,
 			description:
@@ -706,6 +742,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			action: ({ endpoint }, featureStep) => requestToken(this.#rest, featureStep, endpoint),
 		},
 		restTokenLogout: {
+			processGrants: LAUNCHES_BROWSER,
 			capability: WEB_PLAYWRIGHT_ACTIONS.fetch,
 			gwta: `perform OAuth 2.0 logout from {endpoint: ${DOMAIN_LINK}}`,
 			description:
@@ -714,6 +751,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			action: ({ endpoint }, featureStep) => logout(this.#rest, featureStep, endpoint),
 		},
 		acceptEndpointRequest: {
+			processGrants: LAUNCHES_BROWSER,
 			capability: WEB_PLAYWRIGHT_ACTIONS.fetch,
 			gwta: `accept {accept: ${DOMAIN_MEDIA_TYPE}} using ${HTTP} {method: ${DOMAIN_HTTP_METHOD_WITHOUT_BODY}} to {endpoint: ${DOMAIN_LINK}}( as {name: ${DOMAIN_FILE_PATH}})?`,
 			description:
@@ -725,6 +763,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				request(this.#rest, featureStep, endpoint, method, { headers: { accept }, ...(name !== undefined ? { saveAs: name } : {}) }),
 		},
 		restEndpointRequest: {
+			processGrants: LAUNCHES_BROWSER,
 			capability: WEB_PLAYWRIGHT_ACTIONS.fetch,
 			gwta: `make an ${HTTP} {method: ${DOMAIN_HTTP_METHOD}} to {endpoint: ${DOMAIN_LINK}}`,
 			description:
@@ -733,6 +772,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			action: ({ method, endpoint }, featureStep) => request(this.#rest, featureStep, endpoint, method),
 		},
 		readEndpoint: {
+			processGrants: LAUNCHES_BROWSER,
 			capability: WEB_PLAYWRIGHT_ACTIONS.fetch,
 			precludes: [`${constructorName(this)}.restEndpointRequest`],
 			gwta: `make an ${HTTP} {method: ${DOMAIN_HTTP_SAFE_METHOD}} to {endpoint: ${DOMAIN_LINK}}`,
@@ -742,6 +782,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			action: ({ method, endpoint }, featureStep) => request(this.#rest, featureStep, endpoint, method),
 		},
 		restEndpointRequestWithPayload: {
+			processGrants: LAUNCHES_BROWSER,
 			capability: WEB_PLAYWRIGHT_ACTIONS.fetch,
 			precludes: [`${constructorName(this)}.restEndpointRequest`],
 			gwta: `make an ${HTTP} {method: ${DOMAIN_HTTP_METHOD_WITH_BODY}} to {endpoint: ${DOMAIN_LINK}} with {payload: ${DOMAIN_JSON}}`,

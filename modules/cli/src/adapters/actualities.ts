@@ -148,6 +148,10 @@ const VerificationSchema = z.object({
 });
 type TVerification = z.infer<typeof VerificationSchema>;
 
+/** The name of a run that `v` verifies, by the digest of its conditions, the state of its dependencies and its features' sources, which a
+ *  launcher names the process grants of its features by, so a run whose inputs hold as they were reads the grants found then. */
+export const verifiedRunKey = (v: TVerification): string => sha256(stable({ machine: v.machine, conditions: v.conditions, digest: v.digest, sources: v.sources }));
+
 /** Writes a verification to a file of its own in `dir`, for the process a launcher starts, and returns the file's path. */
 export function handOver(v: TVerification, dir: string): string {
 	const file = path.join(dir, `haibun-verification-${process.pid}-${randomUUID()}.json`);

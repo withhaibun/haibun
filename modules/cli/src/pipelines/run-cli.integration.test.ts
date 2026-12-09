@@ -440,9 +440,10 @@ describe("the dependencies a launcher reads for the process it starts", () => {
 				...cliPorts().permission,
 				held: () => false,
 				run: (_args: readonly string[], _grants: TGrants, _cwd: string, env: NodeJS.ProcessEnv) => {
-					started.push(env);
+					if (env[command.GRANTS_REPORT] === undefined) started.push(env);
 					return Promise.resolve(0);
 				},
+				reportedGrants: () => [],
 			},
 		};
 		const status = await lib.runCli([path.relative(process.cwd(), dir), ...args], given, ports);
@@ -485,7 +486,7 @@ describe("the dependencies a launcher reads for the process it starts", () => {
 		expect(forgot, "a rehearsal records nothing, though a dependency changed").toEqual([]);
 	});
 
-	it("loads no steppers to find the directories they keep where its launcher handed it the verification", async () => {
+	it("loads no steppers to find the directories they keep, since its launcher reads the dependencies and hands over what it read", async () => {
 		const dir = testTempDir("handed-");
 		writeFileSync(join(dir, "config.json"), JSON.stringify({ steppers: [] }));
 		mkdirSync(join(dir, "features"));
@@ -503,8 +504,7 @@ describe("the dependencies a launcher reads for the process it starts", () => {
 		process.chdir(dir);
 		try {
 			await expect(lib.runCli([".", OPTION_DRY_RUN], {}, ports)).resolves.toBe(0);
-			expect(loaded, "a rehearsal without a handoff reads the directories the steppers keep").toHaveLength(1);
-			loaded.length = 0;
+			expect(loaded, "a rehearsal without a handoff reads no dependency").toEqual([]);
 			await expect(lib.runCli([".", OPTION_DRY_RUN], { [command.VERIFICATION_HANDOFF]: "/scratch/handed.json" }, ports)).resolves.toBe(0);
 			expect(loaded).toEqual([]);
 		} finally {
@@ -576,10 +576,11 @@ describe("a config informed by another, which leaves what it reads in a director
 			permission: {
 				...cliPorts().permission,
 				held: () => false,
-				run: (_args: readonly string[], _grants: TGrants, cwd: string) => {
-					started.push(path.basename(cwd));
+				run: (_args: readonly string[], _grants: TGrants, cwd: string, env: NodeJS.ProcessEnv) => {
+					if (env[command.GRANTS_REPORT] === undefined) started.push(path.basename(cwd));
 					return Promise.resolve(0);
 				},
+				reportedGrants: () => [],
 			},
 		};
 		const status = await lib.runCli([join(root, "reader", "config.json"), "--once"], {}, ports);
@@ -609,6 +610,7 @@ describe("a run's permissions", () => {
 		const ports = {
 			...cliPorts(),
 			permission: {
+				...cliPorts().permission,
 				held: () => false,
 				stated: () => [],
 				codeRoots: () => ["/code"],
@@ -623,7 +625,7 @@ describe("a run's permissions", () => {
 		const [run] = started;
 		expect(run?.args).toEqual(s("--config modules/cli/test --show-steppers"));
 		expect(run?.cwd, "a command without --cwd starts in the working directory").toBe(process.cwd());
-		expect(run?.grants, "the test config's steppers don't declare a child process or an addon").toMatchObject({ childProcess: false, worker: true, addons: false });
+		expect(run?.grants, "a listing of steppers runs no feature, so it starts no process and loads no addon").toMatchObject({ childProcess: false, worker: false, addons: false });
 		expect(run?.grants.read).toEqual(expect.arrayContaining(["/code", "/scratch", process.cwd()]));
 		expect(run?.grants.write).toEqual(expect.arrayContaining(["/scratch", process.cwd()]));
 		expect(run?.grants.write).not.toContain("/code");
@@ -649,20 +651,39 @@ describe("a run's permissions", () => {
 		expect(started, "a filter that spells the config's name stays a filter").toEqual([{ args: [join(dir, "config.json"), named, OPTION_DRY_RUN], cwd: dir }]);
 	});
 
-	it("includes steppers from --with-steppers when collecting processGrants", async () => {
-		const started: { grants: TGrants }[] = [];
+	/** Runs the features of a config in `dir` that state `lines`, each a feature, under a launcher whose permitted processes run in this
+	 *  process where they report a run's grants, and returns the grants of each process it started: the report's, then its run's. */
+	async function launchedGrants(features: Record<string, string>, filter: string[] = []) {
+		const dir = testTempDir("granted-");
+		writeFileSync(join(dir, "config.json"), JSON.stringify({ steppers: ["variables-stepper", "haibun-stepper", "@haibun/cli/container-stepper"] }));
+		mkdirSync(join(dir, "features"));
+		for (const [name, content] of Object.entries(features)) writeFileSync(join(dir, "features", `${name}.feature`), content);
+		const started: TGrants[] = [];
 		const ports = {
 			...cliPorts(),
 			permission: {
 				...cliPorts().permission,
 				held: () => false,
-				run: (_args: readonly string[], grants: TGrants) => {
-					started.push({ grants });
-					return Promise.resolve(0);
+				run: async (args: readonly string[], grants: TGrants, _cwd: string, env: NodeJS.ProcessEnv) => {
+					started.push(grants);
+					return env[command.GRANTS_REPORT] === undefined ? 0 : await lib.runCli([...args], env, heldPorts());
 				},
 			},
 		};
-		await expect(lib.runCli(s("--config modules/cli/test --with-steppers=@haibun/cli/container-stepper --show-steppers"), {}, ports)).resolves.toBe(0);
-		expect(started[0]?.grants.childProcess).toBe(true);
+		await expect(lib.runCli(["--config", dir, dir, ...filter], {}, ports)).resolves.toBe(0);
+		return started;
+	}
+	const UNGRANTED = { childProcess: false, worker: false, addons: false };
+
+	it("holds no process grant where the features its filter selects state no step that declares one", async () => {
+		const [report, run] = await launchedGrants({ plain: 'set x to "1"', engine: "container engine responds" }, ["plain"]);
+		expect(report, "the process that reports the grants holds none").toMatchObject(UNGRANTED);
+		expect(run, "a run of the plain feature holds none").toMatchObject(UNGRANTED);
+	});
+
+	it("holds exactly the grant of the step its features state", async () => {
+		const [report, run] = await launchedGrants({ plain: 'set x to "1"', engine: "container engine responds" });
+		expect(report).toMatchObject(UNGRANTED);
+		expect(run, "the engine's step starts docker, and nothing else is granted").toMatchObject({ ...UNGRANTED, childProcess: true });
 	});
 });

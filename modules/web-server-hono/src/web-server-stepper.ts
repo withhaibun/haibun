@@ -126,6 +126,8 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 		this.hostname = settings.hostname;
 		this.serving = settings.serving;
 		this.rpc = settings.rpc;
+		// Each feature's server serves RPC calls to actuality's steps where the option states it.
+		this.servesStepCalls = settings.rpc;
 	}
 
 	steps = declareSteps({

@@ -2,7 +2,10 @@
  * A run of the cli: it parses the command line and the environment, reads the configuration its bases name, and runs their
  * features or statements, each through the ports the program's entry point builds.
  */
-import { grantsOf } from "../domains/permission.js";
+import { randomUUID } from "node:crypto";
+import { grantsOf, PERMITTED_OUTPUT, type TGrantSources } from "../domains/permission.js";
+import { everyStepGrant, stepperGrants } from "@haibun/core/lib/actuality/pipelines/process-grants.js";
+import type { TProcessGrant } from "@haibun/core/lib/steps/domains/stepper.js";
 import path from "node:path";
 import { holdEnvironment, holdShellEnvironment } from "@haibun/core/lib/actuality/domains/held-module-options.js";
 import { newActualityId } from "@haibun/core/lib/rpc-wire.js";
@@ -45,7 +48,6 @@ import { runSuite, suiteOf, suiteStays, type TSuiteRead } from "./suite.js";
 import {
 	commandOf,
 	heldStatus,
-	plannedAgainst,
 	launchReadOf,
 	onceOf,
 	OPTION_CONFIG,
@@ -61,7 +63,9 @@ import {
 	runStartOf,
 	type TLaunchShare,
 	VERIFICATION_HANDOFF,
+	GRANTS_REPORT,
 	type TRunCommand,
+	type TRunStart,
 	type TVerificationInput,
 	type TVerified,
 } from "./run-command.js";
@@ -73,8 +77,8 @@ const DEPENDENCIES_CHANGED = "dependencies changed while the group ran, so actua
  *  own directory with the bases, filter and clears it states; or, after `--config`, the bases a run reads with that config. */
 export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TCliPorts): Promise<number> {
 	const started = process.cwd();
-	// A launcher hands this process alone its verification, so an instance this process launches doesn't read it.
-	const { [VERIFICATION_HANDOFF]: handoff, ...shell } = given;
+	// A launcher hands this process alone its verification and the file for its report of grants, so an instance this process launches doesn't read them.
+	const { [VERIFICATION_HANDOFF]: handoff, [GRANTS_REPORT]: report, ...shell } = given;
 	holdShellEnvironment(shell);
 	const line = commandOf(args, started, ports.fs);
 	const { parsed, direct, runDir, configBases } = line;
@@ -100,15 +104,16 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		// The steppers load while the launcher reads the dependencies, which a worker does, so neither waits for the other.
 		const [loaded, launch] = await Promise.all([ports.steppers([...specl.steppers, ...parsed.withSteppers]), launchedAfterInformants(command, shell, ports, share)]);
 		if ("status" in launch) return launch.status;
-		const grants = grantsOf({
+		const sources = {
 			configDir: runDir,
 			clears: specl.clears === undefined ? [] : specl.clears,
 			writes: locatedBases(specl.writes === undefined ? [] : specl.writes, ports.fs, runDir),
 			codeRoots: ports.permission.codeRoots(shell),
 			scratch: ports.permission.scratch(shell),
-			declared: createSteppers(loaded).flatMap((stepper) => stepper.processGrants),
-		});
-		const status = await ports.permission.run(fromRunDir(args, parsed, direct, runDir), grants, runDir, launch.env);
+		};
+		const permitted = fromRunDir(args, parsed, direct, runDir);
+		const declared = await processGrantsOf(command, permitted, sources, createSteppers(loaded), launch, shell, ports);
+		const status = await ports.permission.run(permitted, grantsOf({ ...sources, declared }), runDir, launch.env, PERMITTED_OUTPUT.all);
 		if (launch.verification !== undefined) {
 			const after = await heldThroughout(launch.verification, launch.verificationInput, ports);
 			if (after === undefined) {
@@ -122,6 +127,7 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		console.error(`\n${CHECK_NO} a run that holds Node's permissions starts from its directory, ${runDir}; start it there, or without --permission`);
 		return 1;
 	}
+	if (report !== undefined) return await reportedGrants(command, shell, ports, report);
 	if (parsed.showHelp) return await usageStatus(specl, ports.steppers);
 	if (parsed.showSteppers) return await showSteppers(specl, ports.steppers);
 	if (parsed.envExample) {
@@ -139,25 +145,14 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		if (direct !== undefined && specl.clears !== undefined) clear(specl.clears, ports.fs, parsed.dryRun);
 		const pr = new PhaseRunner();
 		// A direct run reads its bases and filter from its config, and a filter the command line states replaces the config's.
-		const start = await pr.tryPhase("processBaseEnvToOptionsAndErrors", () => runStartOf(command, shell, ports, handoff === undefined));
-		const { bases, featureFilter, env, stated, policyConfig, verificationInput } = start;
-		const offset = stated.options[PORT_OFFSET];
-		// A feature reads its ports from the held module options, so the offset moves them before they are held.
-		protoOptions =
-			offset === undefined
-				? stated
-				: { ...stated, moduleOptions: offsetPorts(stated.moduleOptions, declaredPorts(await ports.steppers([...specl.steppers, ...parsed.withSteppers])), offset) };
-		holdModuleOptions(protoOptions.moduleOptions);
-		if (offset !== undefined) holdPortOffset(offset);
-		// The site key may name its port relative to the web server's, which only the merged options state, and the site principal is read
-		// from the environment.
-		const siteKey = env[HAIBUN_SITE_KEY_ENV];
-		if (siteKey !== undefined) env[HAIBUN_SITE_KEY_ENV] = resolvedSiteKey(siteKey, protoOptions.moduleOptions);
-		holdEnvironment(env);
+		const start = await pr.tryPhase("processBaseEnvToOptionsAndErrors", () => runStartOf(command, shell, ports, false));
+		const { bases, featureFilter, env, policyConfig } = start;
+		protoOptions = await heldOptions(command, start, ports);
 
-		// X-DECISION: a direct run keeps its level records, with the digest each states, in the store its config names, so the graph's reader holds them without a supervisor. A supervised child leaves its records to its supervisor.
+		// X-DECISION: a direct run keeps its level records, with the digest each states, in the store its config names, so the graph's reader holds them without a supervisor. A supervised child, which writes its events as NDJSON for its supervisor, leaves its records to its supervisor; a launcher hands every run a verification, so a handoff doesn't name a supervised child.
 		const { records: store } = specl;
-		if (store !== undefined && direct !== undefined && handoff === undefined && !parsed.dryRun) records = ports.suiteRecords(path.resolve(runDir, store.store), store.quads);
+		if (store !== undefined && direct !== undefined && protoOptions.options[NDJSON] !== true && !parsed.dryRun)
+			records = ports.suiteRecords(path.resolve(runDir, store.store), store.quads);
 		world = getCliWorld(protoOptions, bases, ports, records);
 		if (records !== undefined) world.runtime.kept = world.shared.defaultStore();
 		pr.world = world;
@@ -172,13 +167,16 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		// The record file, the conditions key and the present digest of each dependency of a run of features, which the actuality's record
 		// states: the launcher's where it handed them over, since reading them takes git. It is undefined for a run of statements, a
 		// rehearsal, which plans against what it reads or was handed and records nothing, or a run whose dependencies can't be read.
+		// X-DECISION: this process reads no dependency itself, since the read takes git and a worker, which it holds only where its features
+		// need them: its launcher hands over the verification it read, or the plan of a rehearsal, and reads the dependencies again once
+		// its features end.
 		const handed = handoff === undefined ? undefined : ports.actualities.handedOver(handoff);
-		verification = parsed.dryRun ? undefined : (handed ?? (verificationInput === undefined ? undefined : await ports.actualities.verificationOf(verificationInput)));
+		verification = parsed.dryRun ? undefined : handed;
 		if (verification) world.runtime.digest = verification.digest;
 		// The plan of a run given --once: each feature whose source and whose reads hold as they were runs again only where a feature that
 		// runs again needs it, so a group whose features all hold exits as passed without running. A feature that failed runs again, so a
 		// person can retry a failure whose cause is outside the sources without changing anything.
-		const once = onceOf(parsed, start, await plannedAgainst(start, verification ?? (parsed.dryRun ? handed : undefined), ports), ports);
+		const once = onceOf(parsed, start, handed, ports);
 		const { evidence, regardless } = once;
 		if (regardless) console.info(`${OPTION_ONCE}: ${regardless}, so it runs`);
 		const held = heldStatus(once, bases, ports);
@@ -213,13 +211,9 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		// holds the file, so its history holds the durations at each commit.
 		if (verification && result.featureResults.length === 0) ports.actualities.forgetOutcome(verification);
 		else if (verification) {
-			// A launcher that handed the verification over reads the dependencies again once this process ends, and removes the record where one changed.
-			const after = handoff !== undefined || verificationInput === undefined ? undefined : await heldThroughout(verification, verificationInput, ports);
-			if (handoff !== undefined || after !== undefined) {
-				const redactions = [...new Set([...world.shared.secretTexts(), ...start.dotenvRedactions])];
-				ports.actualities.recordActuality(verification, result, world.runtime.levels, left, causes, (text) => obscuredText(text, redactions));
-				if (after !== undefined) ports.actualities.recordExternal(after);
-			} else world.eventLogger.warn(DEPENDENCIES_CHANGED);
+			// The launcher that handed the verification over reads the dependencies again once this process ends, and removes the record where one changed.
+			const redactions = [...new Set([...world.shared.secretTexts(), ...start.dotenvRedactions])];
+			ports.actualities.recordActuality(verification, result, world.runtime.levels, left, causes, (text) => obscuredText(text, redactions));
 		}
 
 		return await reported(result, world, protoOptions, ports, loop);
@@ -372,6 +366,74 @@ async function launched(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: TCliPor
 	if (verification === undefined || verificationInput === undefined) return { env: shell };
 	const handoff = ports.actualities.handOver(verification, itemAt(ports.permission.scratch(shell), 0));
 	return { env: { ...shell, [VERIFICATION_HANDOFF]: handoff }, verification, verificationInput };
+}
+
+/** Holds the options of a run's start for its steppers and features to read, with its ports moved by its offset and its site key resolved,
+ *  and returns them. */
+async function heldOptions({ specl, parsed }: TRunCommand, { stated, env }: TRunStart, ports: TCliPorts): Promise<TProtoOptions> {
+	const offset = stated.options[PORT_OFFSET];
+	// A feature reads its ports from the held module options, so the offset moves them before they are held.
+	const protoOptions =
+		offset === undefined
+			? stated
+			: { ...stated, moduleOptions: offsetPorts(stated.moduleOptions, declaredPorts(await ports.steppers([...specl.steppers, ...parsed.withSteppers])), offset) };
+	holdModuleOptions(protoOptions.moduleOptions);
+	if (offset !== undefined) holdPortOffset(offset);
+	// The site key may name its port relative to the web server's, which only the merged options state, and the site principal is read
+	// from the environment.
+	const siteKey = env[HAIBUN_SITE_KEY_ENV];
+	if (siteKey !== undefined) env[HAIBUN_SITE_KEY_ENV] = resolvedSiteKey(siteKey, protoOptions.moduleOptions);
+	holdEnvironment(env);
+	return protoOptions;
+}
+
+/** The prefix of the name of a file that reports the process grants of a run's features. */
+const GRANTS_FILE = "haibun-grants";
+
+/** Returns the process grants a run of `r` needs, which the launcher grants the permitted process `permitted` names. A run that runs no
+ *  feature needs none. A run of features needs those its permitted process, started first with none, reports from its features' steps,
+ *  or, where its verification names a report of a run whose inputs held as they are, that report's. */
+// X-DECISION: a report of a run's grants is kept in the scratch directory under the digest of its conditions, dependencies and
+// feature sources, which its verification states, so a run whose inputs hold as they were doesn't start the process that reads them again.
+async function processGrantsOf(
+	r: TRunCommand,
+	permitted: readonly string[],
+	sources: Omit<TGrantSources, "declared">,
+	steppers: readonly AStepper[],
+	{ verification }: Exclude<TLaunch, { status: number }>,
+	shell: NodeJS.ProcessEnv,
+	ports: TCliPorts,
+): Promise<TProcessGrant[]> {
+	if (r.parsed.dryRun || r.parsed.showHelp || r.parsed.showSteppers || r.parsed.envExample) return [];
+	const scratch = itemAt(sources.scratch, 0);
+	const kept = verification === undefined ? undefined : path.join(scratch, `${GRANTS_FILE}-${ports.actualities.verifiedRunKey(verification)}.json`);
+	const held = kept === undefined ? undefined : ports.permission.reportedGrants(kept);
+	if (held !== undefined) return held;
+	const report = kept === undefined ? path.join(scratch, `${GRANTS_FILE}-${process.pid}-${randomUUID()}.json`) : kept;
+	const status = await ports.permission.run(permitted, grantsOf({ ...sources, declared: [] }), r.runDir, { ...shell, [GRANTS_REPORT]: report }, PERMITTED_OUTPUT.errors);
+	const reported = status === 0 ? ports.permission.reportedGrants(report) : undefined;
+	if (kept === undefined) ports.fs.rmSync(report, { force: true });
+	if (reported !== undefined) return reported;
+	// X-DECISION: where the process that reads the features' grants fails, a run holds every grant its steppers and their steps declare,
+	// and states the failure itself as it runs.
+	console.warn(`the process that reads the process grants of ${r.runDir}'s features ended with status ${status}, so it runs with every grant its steppers and their steps declare`);
+	return [...new Set([...stepperGrants(steppers), ...everyStepGrant(steppers)])];
+}
+
+/** The permitted process a launcher starts first: it resolves the features a run's filter selects, without running a step, writes the
+ *  process grants their steps need to `report`, and returns its exit status. */
+async function reportedGrants(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: TCliPorts, report: string): Promise<number> {
+	try {
+		const start = await runStartOf(r, shell, ports, false);
+		const world = getCliWorld(await heldOptions(r, start, ports), start.bases, ports, undefined);
+		const featuresBackgrounds = await collect(ports, start.bases, start.featureFilter, r.parsed.statements, start.policyConfig);
+		const csteppers = await ports.steppers([...r.specl.steppers, ...r.parsed.withSteppers]);
+		ports.permission.reportGrants(report, await new Runner(world).processGrants(csteppers, featuresBackgrounds));
+		return 0;
+	} catch (error) {
+		console.error(`\n${CHECK_NO} the process grants of the features weren't read: ${PhaseRunner.formatError(error)}`);
+		return 1;
+	}
 }
 
 /** Lists the features a run collected, each with whether it runs and why where `causes` states the plan of a run given --once, and returns the exit status 0. */

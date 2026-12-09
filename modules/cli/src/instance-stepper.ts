@@ -37,7 +37,7 @@ import type { ChildProcess } from "node:child_process";
 import os from "node:os";
 import path from "path";
 import * as z from "zod";
-import { PROCESS_GRANT, AStepper, type IHasCycles, type IHasOptions, type IStepperCycles, type TEndFeature } from "@haibun/core/lib/astepper.js";
+import { AStepper, type IHasCycles, type IHasOptions, type IStepperCycles, type TEndFeature } from "@haibun/core/lib/astepper.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import {
 	actionNotOK,
@@ -119,6 +119,7 @@ import {
 import { peerSpaceTransition, SPACE_EVENT, type TSpaceEvent } from "./machines/peer-space.js";
 import { idleSpaces, isSpaceRefusal, provisionSpace, TEMPLATE_UNREAD } from "./pipelines/peer-spaces.js";
 import type { TWakeListener } from "./ports.js";
+import { FORKS_HAIBUN } from "./domains/permission.js";
 
 const READY_POLL_MS = 300;
 /** How long a launched instance or run has to respond to action.begin as ready, in ms, which the BEGIN_WITHIN_MS option declares as its default. */
@@ -276,9 +277,6 @@ function templateIn(template: string): TBases {
 }
 
 export default class InstanceStepper extends AStepper implements IHasCycles, IHasOptions {
-	/** It starts a child process: each instance it launches, and git, which reads the state of the code it runs. Node gives a child the grants of the process that starts it, and a child can't
-	 *  widen them, so it holds the addons grant an instance's steppers may declare too. */
-	processGrants = [PROCESS_GRANT.childProcess, PROCESS_GRANT.addons];
 	description = "Start and supervise sibling haibun instances (forked cli.js, readiness via action.begin, terminated at endFeature)";
 
 	options = {
@@ -413,6 +411,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 
 	steps = declareSteps({
 		startInstance: {
+			processGrants: FORKS_HAIBUN,
 			gwta: `start a haibun instance from {where: ${DOMAIN_FILE_PATH}} on port {port: ${DOMAIN_NUMBER}} as host {hostId: ${DOMAIN_NUMBER}}`,
 			description:
 				"Starts an instance that serves, in a child of this process: it forks the CLI from a config `where` names, on the given port as the given host id, and waits until the instance responds to the action.begin handshake as serving. The products carry the instance's url, its site principal and its host id; the step fails where the config isn't there, the child exits, a step of the child's actuality fails, its features end before the instance serves, or the instance reports a different host id.",
@@ -421,6 +420,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			action: async ({ where, port, hostId }, step) => launchResult(await this.launchedBy(step, { ...configIn("start instance", where), port, hostId, own: {} })),
 		},
 		startInstances: {
+			processGrants: FORKS_HAIBUN,
 			gwta: `start haibun instances {launches: ${INSTANCE_DOMAIN.launches}} together`,
 			description:
 				"Starts each instance the list names as `start a haibun instance` starts one, all at once, so their starts take as long as the slowest. It waits until every instance serves. The products carry each instance's url, site principal and host id; the step fails naming each instance that doesn't serve, and each that serves stays until the feature closes.",
@@ -435,6 +435,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			},
 		},
 		provisionSpace: {
+			processGrants: FORKS_HAIBUN,
 			gwta: `provision the space {space: ${PEER_SPACE_DOMAIN.request}} from {template: ${DOMAIN_FILE_PATH}}`,
 			capability: SUPERVISOR_CAPABILITIES.launch,
 			description:
@@ -443,6 +444,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			action: ({ space, template }) => this.provisioned(space, template),
 		},
 		restartInstance: {
+			processGrants: FORKS_HAIBUN,
 			gwta: `restart the haibun instance on port {port: number}`,
 			capability: SUPERVISOR_CAPABILITIES.launch,
 			description:
@@ -468,6 +470,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			},
 		},
 		startRun: {
+			processGrants: FORKS_HAIBUN,
 			gwta: `start a haibun run of {where: ${DOMAIN_FILE_PATH}} matching {filter: ${RUN_DOMAIN.featureFilter}} from {from: ${DOMAIN_FILE_PATH}} on port {port: ${DOMAIN_NUMBER}} as run {run: ${RUN_DOMAIN.name}} host {hostId: ${DOMAIN_NUMBER}}`,
 			capability: SUPERVISOR_CAPABILITIES.run,
 			description:

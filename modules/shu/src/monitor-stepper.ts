@@ -141,6 +141,8 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 		this.effectsStayInStore = true;
 		this.steppers = steppers;
 		this.storage = findStepperFromOptionOrKind(steppers, this, world.moduleOptions, StepperKinds.STORAGE);
+		// The monitor's server serves RPC calls to actuality's steps where the option names its port.
+		this.servesStepCalls = getStepperOption(this, "PORT", world.moduleOptions) !== undefined;
 	}
 
 	/** Serve the shu views of actuality on the monitor's own port, on a server of the instance's that lasts the whole of

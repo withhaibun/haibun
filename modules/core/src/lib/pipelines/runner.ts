@@ -1,9 +1,10 @@
 import type { TWorld } from "../actuality/domains/world.js";
 import { TExecutorResult } from "../domains/protocol.js";
-import { AStepper, StepperKinds, CStepper } from "../steps/domains/stepper.js";
+import { AStepper, StepperKinds, CStepper, type TProcessGrant } from "../steps/domains/stepper.js";
 import { expand } from "../domains/features.js";
 import { createSteppers, setStepperWorldsAndDomains } from "../domains/util.js";
-import type { TFeaturesBackgrounds } from "../actuality/domains/actuality.js";
+import type { TExpandedFeature, TFeaturesBackgrounds } from "../actuality/domains/actuality.js";
+import { reachedGrants, runGrants } from "../actuality/pipelines/process-grants.js";
 import { Executor, addStepperConcerns } from "../actuality/pipelines/executor.js";
 import { Resolver } from "../actuality/pipelines/resolver.js";
 import { EXECUTE_PHASE } from "../actuality/derivations/actuality-end.js";
@@ -19,27 +20,7 @@ export class Runner {
 		const phaseRunner = new PhaseRunner(this.world);
 
 		try {
-			this.steppers = await phaseRunner.tryPhase("Steppers", () => createSteppers(csteppers));
-			phaseRunner.steppers = this.steppers;
-
-			await phaseRunner.tryPhase("WorldsAndDomains", () => setStepperWorldsAndDomains(this.steppers, this.world));
-
-			// The Executor reads the domains that addStepperConcerns registers.
-			await phaseRunner.tryPhase("Concerns", () => addStepperConcerns(this.world, this.steppers));
-			await phaseRunner.tryPhase("Tickers", () => requireStartableTickers(this.steppers, this.world.domains));
-
-			// The phase sets suppressConsole when a monitor stepper is loaded. The event logger doesn't write NDJSON events to the console while suppressConsole is set.
-			// The phase doesn't set suppressConsole when ndjsonForced is true. The NDJSON option sets ndjsonForced for a calling process that reads the events.
-			await phaseRunner.tryPhase("Options", () => {
-				if (this.steppers.some((s) => s.kind === StepperKinds.MONITOR) && this.world.eventLogger && !this.world.eventLogger.ndjsonForced) {
-					this.world.eventLogger.suppressConsole = true;
-				}
-				// findFeatureStepsFromStatement reads runtime.backgrounds to expand an inline `Backgrounds:` line while a feature runs.
-				this.world.runtime.backgrounds = featuresBackgrounds.backgrounds;
-			});
-
-			const expandedFeatures = await phaseRunner.tryPhase("Expand", () => expand(featuresBackgrounds));
-
+			const expandedFeatures = await this.prepared(phaseRunner, csteppers, featuresBackgrounds);
 			const resolver = new Resolver(this.steppers, featuresBackgrounds.backgrounds);
 			const resolvedFeatures = await phaseRunner.tryPhase("Resolve", () => resolver.resolveStepsFromFeatures(expandedFeatures));
 
@@ -52,5 +33,47 @@ export class Runner {
 			}
 			throw error;
 		}
+	}
+
+	/** Returns the process grants a run of the features needs, as `runGrants` reads them, from the steps each feature reaches as its scope
+	 *  holds, without running a step. Throws where a phase fails. */
+	async processGrants(csteppers: CStepper[], featuresBackgrounds: TFeaturesBackgrounds): Promise<TProcessGrant[]> {
+		const phaseRunner = new PhaseRunner(this.world);
+		const expandedFeatures = await this.prepared(phaseRunner, csteppers, featuresBackgrounds);
+		const resolver = new Resolver(this.steppers, featuresBackgrounds.backgrounds);
+		// Each feature resolves alone and is read before the next, since a waypoint a feature states applies in that feature alone.
+		const reached = await phaseRunner.tryPhase("Resolve", async () => {
+			const each: ReturnType<typeof reachedGrants>[] = [];
+			for (const feature of expandedFeatures) {
+				const [resolved] = await resolver.resolveStepsFromFeatures([feature]);
+				each.push(reachedGrants(this.steppers, resolved === undefined ? [] : resolved.featureSteps));
+			}
+			return each;
+		});
+		return runGrants(this.steppers, reached);
+	}
+
+	/** Creates the steppers, sets their worlds, concerns and options, and returns the features expanded with their backgrounds. */
+	private async prepared(phaseRunner: PhaseRunner, csteppers: CStepper[], featuresBackgrounds: TFeaturesBackgrounds): Promise<TExpandedFeature[]> {
+		this.steppers = await phaseRunner.tryPhase("Steppers", () => createSteppers(csteppers));
+		phaseRunner.steppers = this.steppers;
+
+		await phaseRunner.tryPhase("WorldsAndDomains", () => setStepperWorldsAndDomains(this.steppers, this.world));
+
+		// The Executor reads the domains that addStepperConcerns registers.
+		await phaseRunner.tryPhase("Concerns", () => addStepperConcerns(this.world, this.steppers));
+		await phaseRunner.tryPhase("Tickers", () => requireStartableTickers(this.steppers, this.world.domains));
+
+		// The phase sets suppressConsole when a monitor stepper is loaded. The event logger doesn't write NDJSON events to the console while suppressConsole is set.
+		// The phase doesn't set suppressConsole when ndjsonForced is true. The NDJSON option sets ndjsonForced for a calling process that reads the events.
+		await phaseRunner.tryPhase("Options", () => {
+			if (this.steppers.some((s) => s.kind === StepperKinds.MONITOR) && this.world.eventLogger && !this.world.eventLogger.ndjsonForced) {
+				this.world.eventLogger.suppressConsole = true;
+			}
+			// findFeatureStepsFromStatement reads runtime.backgrounds to expand an inline `Backgrounds:` line while a feature runs.
+			this.world.runtime.backgrounds = featuresBackgrounds.backgrounds;
+		});
+
+		return await phaseRunner.tryPhase("Expand", () => expand(featuresBackgrounds));
 	}
 }

@@ -3,7 +3,7 @@
  * config's run in a process of its own, since a run ends its process and holds its own options and steppers, and a suite runs as many
  * at once as this host's processors hold.
  */
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, spawn, type StdioOptions } from "node:child_process";
 import { superviseChild } from "@haibun/core/lib/adapters/owned-children.js";
 import nodeFS from "node:fs";
 import { createRequire } from "node:module";
@@ -11,8 +11,10 @@ import os from "node:os";
 import path from "node:path";
 import { getSteppers } from "@haibun/core/lib/adapters/workspace-lib.js";
 import { workspaceRoot } from "@haibun/core/lib/adapters/workspace-lib.js";
+import * as z from "zod";
+import { PROCESS_GRANT } from "@haibun/core/lib/steps/domains/stepper.js";
 import type { TPermission, TSuite } from "../ports.js";
-import { grantFlags, PERMISSION_FLAG } from "../domains/permission.js";
+import { grantFlags, PERMISSION_FLAG, PERMITTED_OUTPUT } from "../domains/permission.js";
 import { compileCacheDir } from "../domains/compile-cache.js";
 import { declaredPorts } from "../domains/listening-ports.js";
 
@@ -30,6 +32,11 @@ const exitOf = (child: ChildProcess, args: readonly string[]): Promise<number> =
 
 /** A child's stream that is this process's own. */
 const INHERITED = "inherit";
+/** A child's stream that this process doesn't connect. */
+const IGNORED = "ignore";
+
+/** The process grants a report states. */
+const ProcessGrantsSchema = z.array(z.enum(Object.values(PROCESS_GRANT)));
 
 export const suiteLanes: TSuite = {
 	concurrency: concurrencyFor(PROCESSORS_PER_CONFIG),
@@ -76,10 +83,13 @@ export const permission: TPermission = {
 	},
 	// The host's shared temporary directory, where a tool or a feature writes by its name, beside the one TMPDIR names.
 	scratch: (env) => [...new Set([os.tmpdir(), SHARED_TMP])].concat(compileCacheDir(env, os.homedir())),
-	run: (args, grants, cwd, env) => {
+	run: (args, grants, cwd, env, output) => {
 		// The permitted process ends with this one, as every child this process starts does, so a launcher that ends it leaves its ports free.
-		const child = spawn(process.execPath, [...grantFlags(grants), cliEntry(), ...args], { cwd, env, stdio: INHERITED });
+		const stdio: StdioOptions = output === PERMITTED_OUTPUT.all ? INHERITED : [IGNORED, IGNORED, INHERITED];
+		const child = spawn(process.execPath, [...grantFlags(grants), cliEntry(), ...args], { cwd, env, stdio });
 		superviseChild(child);
 		return exitOf(child, args);
 	},
+	reportGrants: (file, grants) => nodeFS.writeFileSync(file, JSON.stringify(grants)),
+	reportedGrants: (file) => (nodeFS.existsSync(file) ? ProcessGrantsSchema.parse(JSON.parse(nodeFS.readFileSync(file, "utf-8"))) : undefined),
 };

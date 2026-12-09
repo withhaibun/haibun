@@ -10,6 +10,11 @@ import { PROCESS_GRANT, type TProcessGrant } from "@haibun/core/lib/steps/domain
  *  addons. */
 export type TGrants = { read: readonly string[]; write: readonly string[]; childProcess: boolean; worker: boolean; addons: boolean };
 
+/** What a permitted process shows of its output: all of it, as a run does, or its errors alone, as the process that reports a run's grants
+ *  does, which reads no input, so a run that serves on its standard streams, such as a language server, has them to itself. */
+export const PERMITTED_OUTPUT = { all: "all", errors: "errors" } as const;
+export type TPermittedOutput = (typeof PERMITTED_OUTPUT)[keyof typeof PERMITTED_OUTPUT];
+
 /** Node's flag that turns its permission model on, which a run under it states on its command line. */
 export const PERMISSION_FLAG = "--permission";
 
@@ -28,7 +33,7 @@ export const HOST_FACTS = [
 
 /** What a run's grants come from: its config's directory, the paths its config clears and writes outside that directory, by their
  *  paths from it, the directories every run reads (the code it loads), the directories every run reads and writes (the temporary
- *  directory and the compile cache), and the process grants its config's steppers declare. */
+ *  directory and the compile cache), and the process grants it needs. */
 export type TGrantSources = {
 	configDir: string;
 	clears: readonly string[];
@@ -39,18 +44,24 @@ export type TGrantSources = {
 };
 
 /** Returns the grants of a run. A run writes its config's directory, the paths it clears or writes and its scratch directories, and reads
- *  those and its code. It starts worker threads, in which the logic engine proves. It starts child processes and loads native addons
- *  only where a stepper its config loads declares the need, since a child process and an addon run outside the model. */
+ *  those and its code. It starts child processes and worker threads and loads native addons only where `declared` states the need: the
+ *  grants of the steppers its config loads and of the steps its features reach, since a child process, a worker and an addon run outside
+ *  the model. */
 export function grantsOf({ configDir, clears, writes, codeRoots, scratch, declared }: TGrantSources): TGrants {
 	const written = [configDir, ...[...clears, ...writes].map((stated) => path.resolve(configDir, stated)), ...scratch];
 	return {
 		read: unique([...codeRoots, ...written, ...HOST_FACTS]),
 		write: unique(written),
 		childProcess: declared.includes(PROCESS_GRANT.childProcess),
-		worker: true,
+		worker: declared.includes(PROCESS_GRANT.worker),
 		addons: declared.includes(PROCESS_GRANT.addons),
 	};
 }
+
+// X-DECISION: a haibun process a step forks holds the grants of the process that forks it, and a child can't widen them, so a step that
+// forks one declares every process grant, which the child's features may need: a browser's launch, the logic engine's workers and an addon.
+/** The grants of a step that forks a haibun process, an instance or a run. */
+export const FORKS_HAIBUN = [PROCESS_GRANT.childProcess, PROCESS_GRANT.addons, PROCESS_GRANT.worker];
 
 /** Returns the flags of Node's command line that grant `grants`. */
 export const grantFlags = ({ read, write, childProcess, worker, addons }: TGrants): string[] => [

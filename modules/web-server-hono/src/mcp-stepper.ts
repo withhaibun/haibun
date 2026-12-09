@@ -21,6 +21,8 @@ const MCP_PATH = "/mcp";
  * the web server's port, which it then shares.
  */
 export default class McpStepper extends AStepper implements IHasOptions, IHasCycles, IStepTransport {
+	/** It serves MCP tool calls to actuality's steps. */
+	servesStepCalls = true;
 	/** Its step serves the tools on the feature's web server, which the feature's end closes; a tool runs the step of another stepper, which states its own effects. */
 	effectsStayInStore = true;
 	description = "Expose all Haibun steps as callable MCP tools for LLM agents";

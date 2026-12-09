@@ -1,6 +1,6 @@
 import { earlDomainDefinitions } from "@haibun/core/lib/domains/earl.js";
 import { ANCHOR_RELATIONS } from "./domains/anchor-relations.js";
-import { AStepper, READING, type IHasCycles, type IHasOptions, type IStepperCycles, declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
+import { AStepper, PROCESS_GRANT, READING, type IHasCycles, type IHasOptions, type IStepperCycles, declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import type { TWorld } from "@haibun/core/lib/actuality/domains/world.js";
 import {
 	DOMAIN_STATEMENT,
@@ -75,6 +75,8 @@ const CLAIM_TERMS = "the terms of a claim's line";
 const QUANTIFIED = `{what: ${DOMAIN_VARIABLE_NAME}} in {domain: ${DOMAIN_DOMAIN_NAME}} is {statement: ${DOMAIN_STATEMENT}}`;
 
 export default class LogicStepper extends AStepper implements IHasCycles, IHasOptions {
+	/** It starts worker threads: the reasoner's sessions, which prove a waypoint's goal and a permission's containment as any step runs. */
+	processGrants = [PROCESS_GRANT.worker];
 	/** Its steps read and prove over the store; a combinator's statements run the steps of their own steppers, which state their own effects. */
 	effectsStayInStore = true;
 	description = "The logic engine that proves every step, and the readings it evaluates: negation, the unknown, implication, disjunction, the quantifiers and repetition";

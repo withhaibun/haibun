@@ -9,6 +9,8 @@ import { lspPorts } from "./root.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 
 export default class LspStepper extends AStepper {
+	/** Its language server runs a step an editor's tool call names. */
+	servesStepCalls = true;
 	description = "Provides completion, hover, diagnostics and semantic highlighting for haibun features in an IDE.";
 
 	steps = declareSteps({});

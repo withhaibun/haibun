@@ -4,7 +4,7 @@ import { grantFlags, grantsOf, HOST_FACTS, PERMISSION_FLAG } from "./permission.
 
 describe("the grants of a run", () => {
 	const sources = { configDir: "/repo/tests", clears: ["capture"], writes: ["../once"], codeRoots: ["/repo"], scratch: ["/tmp"] };
-	const grants = grantsOf({ ...sources, declared: [PROCESS_GRANT.childProcess, PROCESS_GRANT.addons] });
+	const grants = grantsOf({ ...sources, declared: [PROCESS_GRANT.childProcess, PROCESS_GRANT.addons, PROCESS_GRANT.worker] });
 
 	it("write the config's directory, the paths it clears and writes, and the scratch directories, and read those and the code", () => {
 		expect(grants.write).toEqual(["/repo/tests", "/repo/tests/capture", "/repo/once", "/tmp"]);
@@ -30,10 +30,13 @@ describe("the grants of a run", () => {
 		]);
 	});
 
-	it("start a child process and load an addon only where a stepper the config loads declares the need", () => {
+	it("start a child process or a worker and load an addon only where a stepper or a step a run states declares the need", () => {
 		const undeclared = grantsOf({ ...sources, declared: [] });
-		expect(undeclared).toMatchObject({ childProcess: false, worker: true, addons: false });
-		expect(grantFlags(undeclared)).not.toContain("--allow-child-process");
-		expect(grantsOf({ ...sources, declared: [PROCESS_GRANT.childProcess] })).toMatchObject({ childProcess: true, addons: false });
+		expect(undeclared).toMatchObject({ childProcess: false, worker: false, addons: false });
+		expect(grantFlags(undeclared), "a run that declares no grant holds none, so Node prints no SecurityWarning").toEqual(
+			expect.not.arrayContaining(["--allow-child-process", "--allow-worker", "--allow-addons"]),
+		);
+		expect(grantsOf({ ...sources, declared: [PROCESS_GRANT.childProcess] })).toMatchObject({ childProcess: true, worker: false, addons: false });
+		expect(grantsOf({ ...sources, declared: [PROCESS_GRANT.worker] })).toMatchObject({ childProcess: false, worker: true, addons: false });
 	});
 });

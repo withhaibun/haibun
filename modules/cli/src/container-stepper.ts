@@ -13,9 +13,10 @@ import { commandIn, removeContainers, startContainer } from "./pipelines/contain
 import { containerPorts } from "./root.js";
 import type { TContainerPorts } from "./ports.js";
 
+/** The grant of each step: the child process of docker, which runs its containers. */
+const RUNS_DOCKER = [PROCESS_GRANT.childProcess];
+
 export default class ContainerStepper extends AStepper implements IHasCycles {
-	/** It starts a child process: docker, which runs its containers. */
-	processGrants = [PROCESS_GRANT.childProcess];
 	description = "Starts containers on the host's network from their images, runs commands in them, and removes them as the feature closes";
 
 	/** Protected so a test subclass holds containers without `docker`. */
@@ -34,6 +35,7 @@ export default class ContainerStepper extends AStepper implements IHasCycles {
 
 	steps = declareSteps({
 		startContainer: {
+			processGrants: RUNS_DOCKER,
 			gwta: `start container {name: ${CONTAINER_DOMAIN.name}} from image {image: ${CONTAINER_DOMAIN.image}} on the host's network with {environment: ${CONTAINER_DOMAIN.environment}} once {ready: ${DOMAIN_LINK}} answers`,
 			description:
 				"Starts a container from the image, on the host's network with the environment, and waits until a GET of the address returns a success status. The feature removes the container, with its storage, as it closes. Fails where the image doesn't start, a container of the name exists, or a GET of the address fails until the time runs out, which removes the container.",
@@ -46,6 +48,7 @@ export default class ContainerStepper extends AStepper implements IHasCycles {
 			},
 		},
 		engineResponds: {
+			processGrants: RUNS_DOCKER,
 			gwta: "container engine responds",
 			description:
 				"Reads the version the container engine's server states. It reads, so a waypoint's proof states it, and an engine that doesn't respond fails it as unknown, with the cause.",
@@ -58,6 +61,7 @@ export default class ContainerStepper extends AStepper implements IHasCycles {
 				),
 		},
 		runInContainer: {
+			processGrants: RUNS_DOCKER,
 			gwta: `run {command: ${CONTAINER_DOMAIN.command}} in container {name: ${CONTAINER_DOMAIN.name}}`,
 			description: "Runs the command, given as its arguments, in a container this feature started, and returns what it wrote to its output. Fails where the command fails.",
 			capability: CONTAINER_CAPABILITIES.run,

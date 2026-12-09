@@ -170,7 +170,10 @@ describe("a direct run's records", () => {
 		const started = process.cwd();
 		process.chdir(path.dirname(config));
 		try {
-			return await runCli([config], {}, { ...cliPorts(), permission: { ...cliPorts().permission, held: () => true } });
+			// The launcher reads the dependencies and hands them to its permitted process, which runs in this process.
+			const permitted = { ...cliPorts(), permission: { ...cliPorts().permission, held: () => true } };
+			const run = (args: readonly string[], _grants: unknown, _cwd: string, env: NodeJS.ProcessEnv) => runCli([...args], env, permitted);
+			return await runCli([config], {}, { ...cliPorts(), permission: { ...cliPorts().permission, held: () => false, run } });
 		} finally {
 			process.chdir(started);
 		}

@@ -47,10 +47,11 @@ export const StepperKinds = {
 
 type TStepperKind = keyof typeof StepperKinds;
 
-/** The grants of Node's permission model a stepper declares it needs beyond files and workers, named as Node's flags name them
- *  (`--allow-child-process`, `--allow-addons`): starting a child process, as a browser's or an instance's launch does, and loading a
- *  native addon. A run holds each only where a stepper its config loads declares it (review C1). */
-export const PROCESS_GRANT = { childProcess: "child-process", addons: "addons" } as const;
+/** The grants of Node's permission model a step or a stepper declares it needs beyond files, named as Node's flags name them
+ *  (`--allow-child-process`, `--allow-addons`, `--allow-worker`): starting a child process, as a browser's or an instance's launch does,
+ *  loading a native addon, and starting a worker thread. A run holds each only where a step its features state, or a stepper its config
+ *  loads, declares it (review C1). */
+export const PROCESS_GRANT = { childProcess: "child-process", addons: "addons", worker: "worker" } as const;
 export type TProcessGrant = (typeof PROCESS_GRANT)[keyof typeof PROCESS_GRANT];
 
 export abstract class AStepper {
@@ -58,8 +59,12 @@ export abstract class AStepper {
 	abstract description: string;
 	world?: TWorld;
 	kind?: TStepperKind;
-	/** The process grants this stepper needs. A stepper that starts a child process or loads a native addon states it here. */
+	/** The process grants every run that loads this stepper needs, whatever steps its features state: a grant its cycles, its tickers or
+	 *  its handlers need, or one each of its steps needs. A grant only some of its steps need is declared on those steps. */
 	processGrants: readonly TProcessGrant[] = [];
+	/** Whether this stepper runs steps a caller names while actuality runs, which no feature line states, such as an RPC or MCP request or a
+	 *  model's tool call. A run that loads such a stepper holds the process grants of every step its steppers declare. */
+	servesStepCalls = false;
 	/** Whether each effect of this stepper's steps that outlives its feature stays in actuality's store, so a feature's trace of the store
 	 *  holds all it read and wrote (L5). A stepper that changes anything else a later feature reads, such as a kept browser profile or a mail
 	 *  server, leaves it unset, and a feature that runs it states its trace as unrecorded. */
@@ -222,6 +227,9 @@ export type TStepComparison = { part: string; operator: TComparisonOperator };
 
 type TStepperStepBase = TStepReads & {
 	description: string;
+	/** The process grants a run of this step needs, such as the child process a browser's launch starts. A run holds them where its
+	 *  features state the step, or a statement, a waypoint or a stepper that serves step calls reaches it (`processGrantsOf`). */
+	processGrants?: readonly TProcessGrant[];
 	/** A kaname step of the types it takes (Japanese: the rivet at the pivot of a fan, the vital point): a record's column shows
 	 *  its type's kaname steps first, then its other steps that take the type, and the actions bar and MCP list them first. A type has a
 	 *  few. */

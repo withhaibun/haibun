@@ -5,7 +5,8 @@
  * its event loop, and the hosts a supervisor calls.
  */
 import type { TResolveOrigin } from "@haibun/core/lib/domains/declared-at.js";
-import type { TGrants } from "./domains/permission.js";
+import type { TGrants, TPermittedOutput } from "./domains/permission.js";
+import type { TProcessGrant } from "@haibun/core/lib/steps/domains/stepper.js";
 import type { ChildProcess } from "node:child_process";
 import type nodeFS from "node:fs";
 import type { getSteppers, TFileSystem } from "@haibun/core/lib/adapters/workspace-lib.js";
@@ -28,6 +29,7 @@ type TActualities = Pick<
 	| "rootHashes"
 	| "handOver"
 	| "handedOver"
+	| "verifiedRunKey"
 	| "evidenceAgainst"
 	| "lastResultsAgainst"
 	| "lastLinesAgainst"
@@ -77,7 +79,11 @@ export type TPermission = {
 	stated(): string[];
 	codeRoots(env: NodeJS.ProcessEnv): string[];
 	scratch(env: NodeJS.ProcessEnv): string[];
-	run(args: readonly string[], grants: TGrants, cwd: string, env: NodeJS.ProcessEnv): Promise<number>;
+	run(args: readonly string[], grants: TGrants, cwd: string, env: NodeJS.ProcessEnv, output: TPermittedOutput): Promise<number>;
+	/** Writes the process grants a run's features need to `file`, as the process a launcher starts first reports them. */
+	reportGrants(file: string, grants: readonly TProcessGrant[]): void;
+	/** The process grants `file` reports, or undefined where it doesn't exist. */
+	reportedGrants(file: string): TProcessGrant[] | undefined;
 };
 
 /** A supervised run of one config of a suite, by the arguments of its command line, from a directory, with each line of its output

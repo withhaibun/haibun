@@ -40,6 +40,9 @@ export const OPTION_ONCE = "--once";
 /** The variable by which a launcher, or the supervisor that starts it, names the file of the verification it hands the process it starts. That process takes it out of its
  *  shell's environment before it reads its options, so an instance it launches doesn't read it. */
 export const VERIFICATION_HANDOFF = "HAIBUN_VERIFICATION_HANDOFF";
+/** The variable by which a launcher names the file where the process it starts first writes the process grants a run's features need,
+ *  in place of running them. That process takes it out of its shell's environment, so an instance it launches doesn't read it. */
+export const GRANTS_REPORT = "HAIBUN_GRANTS_REPORT";
 
 type TCommandPorts = Pick<TCliPorts, "fs" | "actualities" | "steppers">;
 
