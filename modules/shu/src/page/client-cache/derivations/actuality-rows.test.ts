@@ -35,4 +35,8 @@ describe("a record of actuality read from what the site served and from what the
 	it("is refused, naming the field the schema refuses, where a field isn't what the type states", () => {
 		expect(() => rowOfRecord(SEQ_PATH_LABEL, { ...served, actionStatus: "nonsense" })).toThrow(/actionStatus/);
 	});
+
+	it("is refused, as a time it happened at is, where the time it was recorded at doesn't read as an instant", () => {
+		expect(() => rowOfRecord(SEQ_PATH_LABEL, { ...served, recordedAtTime: "yesterday" })).toThrow(/doesn't read as an instant/);
+	});
 });

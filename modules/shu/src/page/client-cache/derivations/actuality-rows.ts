@@ -93,11 +93,8 @@ function happenedAt(value: unknown, id: string): number {
 	return at;
 }
 
-/** When a record was written, where it states. */
-const recorded = (at: string | undefined): { recordedAt?: number } => {
-	const instantOf = instant(at);
-	return Number.isNaN(instantOf) ? {} : { recordedAt: instantOf };
-};
+/** When a record was written, where it states. A time it states that doesn't read as an instant is refused, as `happenedAt` refuses it. */
+const recorded = (at: string | undefined, id: string): { recordedAt?: number } => (at === undefined ? {} : { recordedAt: happenedAt(at, id) });
 
 /** The id a record's edge reaches. A record the site served states an edge as the id; a record the device returns states it as the
  *  reference a read states for the edge, in a list of the one it reaches. Either is the one id, and an edge that reaches more than one
@@ -166,7 +163,7 @@ function stepRow(held: Record<string, unknown>): TActualityRow {
 		under,
 		step: step.id,
 		at: happenedAt(step[SEQ_PATH_FIELD.generatedAtTime], step.id),
-		...recorded(step[SEQ_PATH_FIELD.recordedAtTime]),
+		...recorded(step[SEQ_PATH_FIELD.recordedAtTime], step.id),
 		level,
 		...(partOf === undefined ? {} : { partOf }),
 		text: step[SEQ_PATH_FIELD.stepText],
@@ -194,7 +191,7 @@ function saidRow(held: Record<string, unknown>): TActualityRow {
 		under,
 		step,
 		at: happenedAt(said[LOG_MESSAGE_FIELD.generatedAtTime], id),
-		...recorded(said[LOG_MESSAGE_FIELD.recordedAtTime]),
+		...recorded(said[LOG_MESSAGE_FIELD.recordedAtTime], id),
 		level: said[LOG_MESSAGE_FIELD.level],
 		text: said[LOG_MESSAGE_FIELD.message],
 	};
@@ -220,7 +217,7 @@ function producedRow(held: Record<string, unknown>): TActualityRow {
 		under,
 		step,
 		at: happenedAt(made[RUN_ARTIFACT_FIELD.generatedAtTime], id),
-		...recorded(made[RUN_ARTIFACT_FIELD.recordedAtTime]),
+		...recorded(made[RUN_ARTIFACT_FIELD.recordedAtTime], id),
 		level: made[RUN_ARTIFACT_FIELD.level],
 		text: made[RUN_ARTIFACT_FIELD.artifactType],
 		artifactType: made[RUN_ARTIFACT_FIELD.artifactType],
