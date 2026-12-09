@@ -10,7 +10,8 @@ import { getStepperOptionName, actionNotOK, inheritedOptionNames } from "@haibun
 import WebServerStepper from "./web-server-stepper.js";
 import { BASIC_AUTH_OPTION } from "@haibun/core/lib/domains/basic-auth.js";
 import { DOMAIN_LINK, DOMAIN_TEXT } from "@haibun/core/lib/domains/domains.js";
-import { READS_A_SERVED_FOLDER } from "@haibun/core/lib/domains/actions.js";
+import { READS_A_SERVED_FOLDER, readAction } from "@haibun/core/lib/domains/actions.js";
+import { Access } from "@haibun/core/lib/domains/resources.js";
 import { ARTIFACT_POLICY } from "@haibun/core/lib/domains/run-artifact.js";
 import { REFUSED_INVOCATION } from "@haibun/core/lib/rpc-wire.js";
 import { servedFileRefusal } from "./pipelines/served-folder.js";
@@ -100,15 +101,16 @@ describe("the web server's basic auth option", () => {
 });
 
 describe("WebServerStepper Integration", () => {
-	it("refuses every action to every caller of a server other hosts reach without basic auth, and allows it on this machine or behind basic auth", async () => {
-		const options = (moduleOptions: Record<string, string>) => ({
-			...DEF_PROTO_OPTIONS,
-			moduleOptions: { [getStepperOptionName(WebServerStepper, "ALLOW_WITHOUT_DELEGATION")]: "*", ...moduleOptions },
-		});
+	it("refuses a wildcard or a read wider than public to every caller of a server other hosts reach without basic auth, and allows it on this machine or behind basic auth", async () => {
+		const ALLOW = getStepperOptionName(WebServerStepper, "ALLOW_WITHOUT_DELEGATION");
+		const options = (moduleOptions: Record<string, string>) => ({ ...DEF_PROTO_OPTIONS, moduleOptions: { [ALLOW]: "*", ...moduleOptions } });
 		const INTERFACE = getStepperOptionName(WebServerStepper, "INTERFACE");
-		const open = await passWithDefaults("", [WebServerStepper, LogicStepper], options({ [INTERFACE]: "0.0.0.0" }));
-		expect(open.ok).toBe(false);
-		expect(JSON.stringify(open.failure)).toContain("ALLOW_WITHOUT_DELEGATION allows every action");
+		for (const allowed of ["*", "Read:*", readAction(Access.private)]) {
+			const open = await passWithDefaults("", [WebServerStepper, LogicStepper], options({ [INTERFACE]: "0.0.0.0", [ALLOW]: allowed }));
+			expect(open.ok, allowed).toBe(false);
+			expect(JSON.stringify(open.failure)).toContain("ALLOW_WITHOUT_DELEGATION allows every action a wildcard names or a read wider than public");
+		}
+		expect((await passWithDefaults("", [WebServerStepper, LogicStepper], options({ [INTERFACE]: "0.0.0.0", [ALLOW]: readAction(Access.public) }))).ok, "a public read").toBe(true);
 		expect((await passWithDefaults("", [WebServerStepper, LogicStepper], options({ [INTERFACE]: "127.0.0.1" }))).ok, "on this machine").toBe(true);
 		expect((await passWithDefaults("", [WebServerStepper, LogicStepper], options({ [INTERFACE]: "0.0.0.0", [BASIC_AUTH_OPTION]: "reader:secret" }))).ok, "behind basic auth").toBe(
 			true,
