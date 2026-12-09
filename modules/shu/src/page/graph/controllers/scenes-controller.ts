@@ -7,11 +7,12 @@
  * gate that carries every other write.
  */
 import * as z from "zod";
-import { AccessLevelSchema, isSubPropertyOf, LinkRelations, RESOURCE_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { AccessLevelSchema, isSubPropertyOf, LinkRelations, RESOURCE_LABEL, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { sceneRecord, sceneType, scenesOf, type TScene, type TSceneState } from "../derivations/scenes.js";
 import {
 	fromActorEdgeLabels,
 	getEdgeRanges,
+	getConcernCatalog,
 	getFieldRel,
 	getPropertyDefinition,
 	getRels,
@@ -20,7 +21,7 @@ import {
 	typeGroups,
 	toActorEdgeLabels,
 } from "../../controllers/catalog-controller.js";
-import type { TCallOutcome } from "../../pipelines/call-step.js";
+import { outcomeOf, type TCallOutcome } from "../../pipelines/call-step.js";
 import { SHU_TAG } from "../../../domains/elements.js";
 import type { ShuElement } from "../../components/shu-element.js";
 import { appAccessLevel } from "../../controllers/view-query-controller.js";
@@ -48,21 +49,32 @@ export function applyScene(views: Array<Element & { applySceneState(fields: Reco
 }
 
 /**
- * The level that stores a new record, given the level the reader is viewing. `all` relaxes the READ ceiling and is not a
- * level anything can be stored at, so it maps to undefined: saving under it wrote a record the schemas don't accept,
- * and the page didn't show the failure, so saving didn't appear to act.
+ * Returns the level a saved scene states, one its type declares: the type's one level where it declares one, else the level the
+ * reader views where the type declares it. Throws where the reader views a level the type doesn't declare, such as `all`, which
+ * relaxes the read ceiling and is not a level a record is stored at.
  */
-export function storedAccessLevel(viewing: string): string | undefined {
-	return AccessLevelSchema.safeParse(viewing).success ? viewing : undefined;
+export function storedAccessLevel(viewing: string, declared: readonly AccessLevel[]): AccessLevel {
+	const [only, ...others] = declared;
+	if (only !== undefined && others.length === 0) return only;
+	const level = AccessLevelSchema.safeParse(viewing);
+	if (level.success && declared.includes(level.data)) return level.data;
+	throw new Error(`a scene is saved at a level its type declares (${declared.join(", ")}), and the page views ${viewing}. View one of those levels to save it.`);
 }
 
 /** The step that creates a record of a type it names, which the store's stepper offers for every declared type. */
 const CREATE_A_RECORD = "createTyped";
 
+/** Returns the levels the catalog declares for a scene. Throws where the catalog doesn't declare the type. */
+function sceneLevels(): readonly AccessLevel[] {
+	const concern = getConcernCatalog().persisted[sceneType()];
+	if (concern === undefined) throw new Error(`the catalog doesn't declare ${sceneType()}, so a scene can't be saved`);
+	return concern.accessLevels;
+}
+
 /** Save a scene under `name`, replacing one of that name. Writes through the step RPC, as every write does. */
-export function saveScene(name: string, state: TSceneState, why: string): Promise<TCallOutcome<unknown>> {
-	const accessLevel = storedAccessLevel(appAccessLevel());
-	return callStep(CREATE_A_RECORD, sceneRecord(name, state, accessLevel, new Date().toISOString()), why, z.unknown());
+export async function saveScene(name: string, state: TSceneState, why: string): Promise<TCallOutcome<unknown>> {
+	const level = await outcomeOf(async () => storedAccessLevel(appAccessLevel(), sceneLevels()));
+	return level.ok ? callStep(CREATE_A_RECORD, sceneRecord(name, state, level.value, new Date().toISOString()), why, z.unknown()) : level;
 }
 
 /** The scene every deployment has: what it exchanged with what, and under what authority. */

@@ -6,6 +6,7 @@
 import { type TCatalogSpec, declareSpec } from "../../../test/catalog-fixture.js";
 import { beforeEach, describe, it, expect } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
+import { Access, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { html, type TemplateResult } from "lit";
 import * as z from "zod";
 import { ShuElement } from "../../components/shu-element.js";
@@ -54,14 +55,16 @@ customElements.define("test-scene-view", TestView);
 const mount = (): TestView => document.body.appendChild(new TestView());
 
 describe("what a saved scene is stored at", () => {
-	it("stores at the level the reader is looking at, when that is a level anything can be stored at", () => {
-		expect(storedAccessLevel("private")).toBe("private");
-		expect(storedAccessLevel("public")).toBe("public");
+	it("states the one level its type declares, whatever level the reader views", () => {
+		for (const viewing of ["all", "public", "private"]) expect(storedAccessLevel(viewing, [Access.private])).toBe(Access.private);
 	});
 
-	it("doesn't store at a level when the reader is looking at everything, which a record can't be stored at", () => {
-		// `all` relaxes the READ ceiling; saving under it wrote a record that the schemas don't accept, and the save silently didn't store it.
-		expect(storedAccessLevel("all")).toBeUndefined();
+	it("states the level the reader views where its type declares several and that one among them", () => {
+		expect(storedAccessLevel(Access.public, [Access.public, Access.private])).toBe(Access.public);
+	});
+
+	it("refuses a level its type declares several of where the reader views all, which a record isn't stored at", () => {
+		expect(() => storedAccessLevel(AccessQuery.all, [Access.public, Access.private])).toThrow(/views all/);
 	});
 });
 

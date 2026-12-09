@@ -1,7 +1,7 @@
 /**
  * A saved scene as the graph holds it: the record a save writes, and the scenes among the records a read returns.
  */
-import { SCENE_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { SCENE_LABEL, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
 
 /** The options of every view a scene holds, keyed by element tag. Opaque to the graph; each view validates its own. */
 export type TSceneState = Record<string, Record<string, unknown>>;
@@ -13,9 +13,9 @@ export type TScene = { id: string; state: TSceneState };
 export const sceneType = (): string => SCENE_LABEL;
 
 /** The record a save of the scene `name` writes, at `accessLevel` where one is stated, made at `now`. */
-export const sceneRecord = (name: string, state: TSceneState, accessLevel: string | undefined, now: string) => ({
+export const sceneRecord = (name: string, state: TSceneState, accessLevel: AccessLevel, now: string) => ({
 	label: SCENE_LABEL,
-	data: { id: name, generatedAtTime: now, ...(accessLevel ? { accessLevel } : {}), state: JSON.stringify(state) },
+	data: { id: name, generatedAtTime: now, accessLevel, state: JSON.stringify(state) },
 });
 
 /** The saved scenes among a read's records: each record with an id and its options as text. */
