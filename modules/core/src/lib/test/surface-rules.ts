@@ -10,6 +10,7 @@ import { dirname, join, relative, sep } from "node:path";
 import ts from "typescript";
 import type { TFound } from "./baseline.js";
 import { filesUnder } from "./prose-rules.js";
+import { declaredKeys, unfollowedTarget } from "../records/derivations/typed-link-facts.js";
 import { lineOf, type TSources } from "./repository-files.js";
 
 /** The files that implement the call the prover performs: dispatch, the registry's handler, and the prover itself. */
@@ -116,8 +117,9 @@ function decodedPath(path: string): string {
 	}
 }
 
-/** Each relative link of a Markdown document under the roots whose path, read from the document's directory, is missing from the
- *  repository, by its line. A link to a fragment of another document is checked for the document alone. */
+/** Each link of a Markdown document under the roots that a markdown renderer doesn't follow (`unfollowedTarget`), and each relative link
+ *  whose path, read from the document's directory, is missing from the repository, by its line. A link to a fragment of another document
+ *  is checked for the document alone. */
 export function unresolvedLinkFindings(repository: string, roots: readonly string[], exclude: readonly RegExp[]): TFound[] {
 	const files = roots.flatMap((root) => filesUnder(repository, join(repository, root))).map((file) => relative(repository, file).split(sep).join("/"));
 	return [...new Set(files)]
@@ -125,8 +127,11 @@ export function unresolvedLinkFindings(repository: string, roots: readonly strin
 		.flatMap((file) => {
 			// Quoted code keeps its line breaks, so a finding's line is the document's.
 			const text = readFileSync(join(repository, file), "utf8").replace(QUOTED_CODE, (code) => code.replace(/[^\n]/g, " "));
+			const declared = declaredKeys(text);
 			return text.split("\n").flatMap((line, at) =>
 				[...line.matchAll(MARKDOWN_LINK)].flatMap(([, target = ""]) => {
+					const unfollowed = unfollowedTarget(target, declared);
+					if (unfollowed !== undefined) return [{ file, finding: unfollowed, line: at + 1 }];
 					const path = target.split("#")[0] ?? "";
 					if (path === "" || NOT_A_PATH.test(target)) return [];
 					return existsSync(join(repository, dirname(file), decodedPath(path))) ? [] : [{ file, finding: UNRESOLVED_LINK, line: at + 1 }];

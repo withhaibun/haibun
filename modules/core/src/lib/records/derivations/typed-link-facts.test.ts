@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { linkMentions, textStatements } from "./typed-link-facts.js";
+import { linkMentions, textStatements, unfollowedTarget } from "./typed-link-facts.js";
 import { DECLARED_ROW_TERMS, type TLinkVocabulary } from "../../domains/typed-links.js";
 import { Access, LinkRelations } from "../../domains/resources.js";
-import { SCHEMA_POTENTIAL_ACTION_STATUS } from "../../domains/vocabularies.js";
+import { SCHEMA_ACTIVE_ACTION_STATUS, SCHEMA_POTENTIAL_ACTION_STATUS } from "../../domains/vocabularies.js";
 
 const TYPES = new Set(["Document", "Note", "FieldReport"]);
 /** The declared ontology as a consumer's registration would supply it: core rels plus one consumer edge. */
@@ -104,5 +104,38 @@ describe("the rows a text declares", () => {
 			actionStatus: "ActiveActionStatus",
 		});
 		expect(() => textStatements("- [in progress:actionStatus](ActiveActionStatus)", declaring)).toThrow(/states a value/);
+	});
+	it("states a document's status link, written as its term's IRI, by the term's compact IRI", () => {
+		const row = '- <a id="Note:n"></a> **N** [in progress:actionStatus](https://schema.org/ActiveActionStatus)';
+		expect(textStatements(row, declaring, DOCUMENT).declared[0]?.fields).toMatchObject({ actionStatus: SCHEMA_ACTIVE_ACTION_STATUS });
+		expect(() => textStatements('- <a id="Note:n"></a> **N** [due:actionStatus](2026-08-01)', declaring, DOCUMENT)).toThrow(/IRI of its term/);
+	});
+});
+
+/** A document at docs/plan/todo.md, whose paths and web addresses name Document records by their location. */
+const DOCUMENT = { path: "docs/plan/todo.md", recordAt: (location: string) => ({ persistedAs: "Document", id: location }) };
+
+describe("textStatements of a document", () => {
+	const targets = (markdown: string) => textStatements(markdown, vocab, DOCUMENT).facts.map(({ target }) => target);
+	it("names the record of a path from the document, with the passage its fragment names, and of a web address", () => {
+		expect(targets("[the design:cites](../design.md) [a clause:cites](../../src/a.ts#:~:text=a%20clause) [the model:cites](https://www.w3.org/TR/annotation-model/)")).toEqual([
+			{ kind: "individual", persistedAs: "Document", id: "docs/design.md" },
+			{ kind: "individual", persistedAs: "Document", id: "src/a.ts", anchor: { exact: "a clause" } },
+			{ kind: "individual", persistedAs: "Document", id: "https://www.w3.org/TR/annotation-model/" },
+		]);
+	});
+	it("names a record the document declares by its anchor, and leaves an untyped link to a path as prose", () => {
+		expect(targets('<a id="Document:d"></a> [the row:cites](#Document:d) and [the design](../design.md)')).toEqual([{ kind: "individual", persistedAs: "Document", id: "d" }]);
+	});
+	it("refuses a typed link a markdown renderer doesn't follow: a record the document doesn't declare, and a compact IRI", () => {
+		expect(() => targets("[the design:cites](#Document:docs/design.md)")).toThrow(/doesn't declare/);
+		expect(() => targets("[the term:cites](schema:Action)")).toThrow(/https:\/\/schema.org\/Action/);
+	});
+});
+
+describe("unfollowedTarget", () => {
+	it("follows a path, a web address, a heading's fragment and a declared record's anchor", () => {
+		const declared = new Set(["Document:d"]);
+		for (const href of ["../a.md#part", "https://schema.org/Action", "#links", "#Document:d", "did:key:z6Mk"]) expect(unfollowedTarget(href, declared)).toBeUndefined();
 	});
 });

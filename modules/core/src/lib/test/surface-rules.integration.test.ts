@@ -129,6 +129,16 @@ describe("the rules over a repository's text", () => {
 		expect(unresolvedLinkFindings(repository, ["docs"], []).map(({ line, finding }) => `${line} ${finding}`)).toEqual([`1 ${UNRESOLVED_LINK}`, `6 ${UNRESOLVED_LINK}`]);
 	});
 
+	it("finds a link a markdown renderer doesn't follow: a compact IRI, and a record the document doesn't declare", () => {
+		mkdirSync(join(repository, "docs"), { recursive: true });
+		const links = ["[a row:requires](#Action:a)", "[done:actionStatus](schema:CompletedActionStatus)", "[spec:cites](#File:docs/a.md)"];
+		writeFileSync(join(repository, "docs", "a.md"), `<a id="Action:a"></a> ${links.join("\n")}`);
+		expect(unresolvedLinkFindings(repository, ["docs"], []).map(({ line, finding }) => `${line} ${finding.split(",")[0]}`)).toEqual([
+			'2 "schema:CompletedActionStatus" is a compact IRI',
+			'3 "#File:docs/a.md" names a record this document doesn\'t declare',
+		]);
+	});
+
 	it("finds a downstream name apart from the file that states the names", () => {
 		const found = downstreamNameFindings(repository, ["features"], { names: ["Acme"], statedIn: "features/rules.test.ts" }, []);
 		expect(found.map(({ file, line }) => `${file}:${line}`)).toEqual(["features/a.feature:4"]);

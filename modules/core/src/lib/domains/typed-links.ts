@@ -14,12 +14,14 @@
  * Fragment directive names a passage. It is written `text=[prefix-,]exact[,-suffix]` and maps one-to-one to a Web
  * Annotation TextQuoteSelector. A media fragment names a part of the record's media as a Web Annotation
  * FragmentSelector does: `page=N` of a PDF (RFC 8118), `t=` of audio or video and `xywh=` of an image (Media
- * Fragments). A page anchor, a relative path, a web address or any other href doesn't state a fact.
+ * Fragments). A page anchor, a relative path, a web address or any other href doesn't state a fact, apart from a typed link in a
+ * document read in place, whose links a markdown renderer follows: it names a file by its path from the document and a record by the
+ * address that serves it, and `#Type:id` only of a record the document declares (`typed-link-facts.ts`).
  *
  * A text declares a record of a persisted type in a list item or a heading that holds the anchor `<a id="Type:id"></a>`
  * (`declaredRow`). The row states the record's fields: its name in bold, its description in the rest of the row, its status in a
  * checkbox (`[ ]` potential, `[x]` completed), and each value a typed link of a literal-ranged rel states, such as
- * `[in progress:actionStatus](ActiveActionStatus)`. The typed links of the row state facts about the record it declares.
+ * `[in progress:actionStatus](https://schema.org/ActiveActionStatus)`, which the record holds as its compact IRI. The typed links of the row state facts about the record it declares.
  *
  * This module implements only the grammar of a link and of a declared row. `records/derivations/typed-link-facts.ts` reads a text's links with markdown-it and returns
  * their facts, apart from this module, so a page that reads a reference doesn't load the parser. `readTypedLinks` in
@@ -98,7 +100,7 @@ type TLinkTarget = TAddressableTarget | { kind: typeof DENOTES.type; persistedAs
 
 /**
  * One fact that a link states about the text containing it. `typed` marks a typed link. `linkText` is the link text
- * before the colon. `readTypedLinks` writes it as the label of a typed link's anchor. For an untyped link,
+ * before the colon, display text that doesn't name a record. `readTypedLinks` writes it as the label of a typed link's anchor. For an untyped link,
  * `readTypedLinks` writes only the record-level edge and doesn't anchor the passage.
  */
 export type TTypedLinkFact = { rel: string; typed?: true; linkText?: string; target: TAddressableTarget; subject?: TIndividualAddress };
@@ -133,7 +135,8 @@ const CHECKBOX_STATUS: Readonly<Record<string, string>> = { " ": SCHEMA_POTENTIA
 /** The anchor that declares a record in a row, by its type and its id. `declaredRow` reads it back, and a reader opens the row by it. */
 export const declarationAnchor = (address: TIndividualAddress): string => `<a id="${address.persistedAs}:${address.id}"></a>`;
 
-const DECLARATION_ANCHOR = /<a id="(?<key>[^"]+)"><\/a>/;
+/** The anchor `declarationAnchor` writes, by the `Type:id` it declares. */
+export const DECLARATION_ANCHOR = /<a id="(?<key>[^"]+)"><\/a>/;
 const ROW_CHECKBOX = /^\[(?<box>[ xX])\]\s+/;
 const ROW_NAME = /\*\*(?<name>[^*]+)\*\*/;
 /** The separators between a row's name and its description. */

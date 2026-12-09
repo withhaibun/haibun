@@ -30,7 +30,7 @@ import {
 	broadestOf,
 } from "../../domains/resources.js";
 import { OA_TAGGING } from "../../domains/vocabularies.js";
-import { featureScopeFacts, textPrerequisites, textStatements, type TTextStatements } from "../derivations/typed-link-facts.js";
+import { featureScopeFacts, textPrerequisites, textStatements, type TDocumentLocation, type TTextStatements } from "../derivations/typed-link-facts.js";
 import {
 	DECLARED_ROW_TERMS,
 	declarationAnchor,
@@ -149,7 +149,7 @@ function fieldOfTerm(type: TLinkedType, persistedAs: string, term: string): stri
  * links it through `prov:wasGeneratedBy`. Reading a rewritten text then undoes the previous reading and leaves statements
  * asserted by hand unchanged. The Reading, each anchor and each declared record state `at` (an ISO time) as their `generatedAtTime`.
  * The Reading is held at private, the one level its type declares, each anchor at the text's level, and an edge a link writes from a
- * record states the level the store holds the record at.
+ * record states the level the store holds the record at. A text read as a `document` names records by links a markdown renderer follows.
  */
 export async function readTypedLinks(
 	store: TReadingStore,
@@ -157,11 +157,11 @@ export async function readTypedLinks(
 	source: { label: string; id: string },
 	markdown: string | undefined,
 	at: string,
-	provenance?: { seqPath?: string; statements?: TTextStatements },
+	provenance?: { seqPath?: string; statements?: TTextStatements; document?: TDocumentLocation },
 ): Promise<{ readingId: string; statements: number } | undefined> {
 	const readingId = readingIdFor(source.label, source.id);
 	// A caller that already parsed the text passes its statements, so a prose line is parsed once.
-	const { declared, facts } = provenance?.statements ?? (markdown ? textStatements(markdown, vocab) : { declared: [], facts: [] });
+	const { declared, facts } = provenance?.statements ?? (markdown ? textStatements(markdown, vocab, provenance?.document) : { declared: [], facts: [] });
 	const declaredNames = declared.map(({ persistedAs, id }) => ({ label: persistedAs, id }));
 	for (const name of declaredNames) {
 		const writer = await declaringText(store, name);

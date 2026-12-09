@@ -5,11 +5,15 @@
 import MarkdownIt from "markdown-it";
 import { itemAt } from "../../domains/item-at.js";
 import { LinkRelations, REL_RANGE, isSubPropertyOf } from "../../domains/resources.js";
+import { iriIn, nameIn, namespacesOfType } from "../../domains/context-terms.js";
 import {
+	DECLARATION_ANCHOR,
 	DENOTES,
+	PART_DIRECTIVE,
 	classifyLinkText,
 	declaredRow,
 	resolveLinkTarget,
+	splitPart,
 	type TDeclaredRecord,
 	type TIndividualAddress,
 	type TLinkVocabulary,
@@ -57,16 +61,69 @@ const markdownLinks = (markdown: string): Array<{ text: string; href: string }> 
 /** A link of a row: the fact it states, or the value a literal-ranged rel states of the record the row declares. */
 type TRowLink = { fact: TTypedLinkFact } | { rel: string; value: string; text: string } | undefined;
 
+/** Where a document is kept: its path, and the record each path or web address its typed links name. */
+export type TDocumentLocation = { readonly path: string; recordAt(location: string): TIndividualAddress };
+/** A document as its links are read: where it is, and the records its anchors declare, by their `Type:id`. */
+type TDocumentAt = TDocumentLocation & { readonly declared: ReadonlySet<string> };
+
+/** What a markdown renderer follows a link by (CommonMark, https://spec.commonmark.org/0.31.2/#links). */
+const LINKS_SPEC = "https://spec.commonmark.org/0.31.2/#links";
+/** The prefixes a compact IRI is written with: the standards the served context binds, and haibun's. */
+const TERM_NAMESPACES = namespacesOfType({});
+const COMPACT_IRI = /^([A-Za-z][\w-]*):(?!\/\/)/;
+const WEB_ADDRESS = /^https?:\/\//;
+const PATH_FRAGMENT = /#.*$/;
+
+/** Returns the `Type:id` of each record a text's anchors declare. */
+export const declaredKeys = (markdown: string): Set<string> => new Set([...markdown.matchAll(new RegExp(DECLARATION_ANCHOR, "g"))].flatMap((anchor) => anchor.groups?.key ?? []));
+
+/** Returns why a markdown renderer, such as GitHub's or an editor's preview, doesn't follow `href` in a document whose anchors declare
+ *  `declared`, or undefined where it follows it: a compact IRI, and a record's `#Type:id` the document doesn't declare, aren't addresses. */
+export function unfollowedTarget(href: string, declared: ReadonlySet<string>): string | undefined {
+	const prefix = COMPACT_IRI.exec(href)?.[1];
+	const iri = prefix !== undefined && prefix in TERM_NAMESPACES ? iriIn(TERM_NAMESPACES, href) : undefined;
+	if (iri !== undefined) return `"${href}" is a compact IRI, which a markdown renderer doesn't follow (${LINKS_SPEC}). Write its IRI, ${iri}`;
+	const key = href.startsWith("#") ? href.slice(1).split(PART_DIRECTIVE)[0] : undefined;
+	if (key?.includes(":") && !declared.has(key))
+		return `"${href}" names a record this document doesn't declare, which a markdown renderer doesn't follow (${LINKS_SPEC}). Link a file by its path from this document, or the address that serves the record`;
+	return undefined;
+}
+
+/** Returns the path `relative` names from the directory of the document at `path`, with its `.` and `..` segments resolved. */
+function pathFrom(path: string, relative: string): string {
+	const resolved: string[] = [];
+	for (const segment of [...path.split("/").slice(0, -1), ...relative.split("/")]) {
+		if (segment === ".." && resolved.length > 0 && resolved.at(-1) !== "..") resolved.pop();
+		else if (segment !== "." && segment !== "") resolved.push(segment);
+	}
+	return resolved.join("/");
+}
+
+/** Returns the record a document's typed link names by a path from the document or a web address, with the part it names. */
+function locatedTarget(href: string, document: TDocumentLocation): TTypedLinkFact["target"] {
+	const { base, anchor } = splitPart(href);
+	const location = WEB_ADDRESS.test(base) ? base : pathFrom(document.path, decodeURI(base.replace(PATH_FRAGMENT, "")));
+	return { kind: DENOTES.individual, ...document.recordAt(location), ...(anchor ? { anchor } : {}) };
+}
+
 /** Returns what a link states. Throws for a typed link with an undeclared rel, or a target other than a `#Type:id` reference to a
- *  persisted type. An untyped link to any other target is prose and doesn't state a fact. */
-function linkStatement(link: { text: string; href: string }, vocab: TLinkVocabulary): TRowLink {
+ *  persisted type, or, in a document, a path from it or a web address. In a document, a typed link's target is one a markdown renderer
+ *  follows (`unfollowedTarget`), and a value is a term's IRI, which the record states by its compact IRI. An untyped link to any other
+ *  target is prose and doesn't state a fact. */
+function linkStatement(link: { text: string; href: string }, vocab: TLinkVocabulary, document: TDocumentAt | undefined): TRowLink {
 	const typed = classifyLinkText(link.text, vocab);
 	const rel = typed === null ? LinkRelations.MENTIONS.rel : typed.rel;
 	const range = vocab.relRange(rel);
-	if (typed && range === REL_RANGE.literal) return { rel, value: link.href, text: link.text };
+	const unfollowed = typed && document ? unfollowedTarget(link.href, document.declared) : undefined;
+	if (unfollowed !== undefined) throw new Error(`typed link "[${link.text}](${link.href})": ${unfollowed}`);
+	if (typed && range === REL_RANGE.literal) {
+		if (document && !WEB_ADDRESS.test(link.href))
+			throw new Error(`typed link "[${link.text}](${link.href})": a document states a value by the IRI of its term, which a markdown renderer follows (${LINKS_SPEC})`);
+		return { rel, value: nameIn(TERM_NAMESPACES, link.href), text: link.text };
+	}
 	if (typed && range !== REL_RANGE.iri)
 		throw new Error(`typed link "[${link.text}]": "${rel}" holds neither a resource nor a value and cannot be a link's rel. Use a rel whose range is a resource or a value.`);
-	const target = resolveLinkTarget(link.href, vocab.isType);
+	const target = resolveLinkTarget(link.href, vocab.isType) ?? (typed && document ? locatedTarget(link.href, document) : null);
 	if (!target || target.kind === DENOTES.type) {
 		if (!typed) return undefined;
 		const why = target ? `"${target.persistedAs}" is a type. Link to one of its records as #Type:id.` : "a fact's target is a record. Write the href as #Type:id.";
@@ -88,9 +145,10 @@ const addressOf = ({ persistedAs, id }: TDeclaredRecord): TIndividualAddress => 
  * The links of a declared row state facts about its record, and each other link states a fact about the text itself. A literal-ranged
  * rel states a value of the record its row declares, in the row's first line. Throws for a typed link with an undeclared rel, a
  * literal-ranged rel outside a declared row's first line, a target other than a `#Type:id` reference to a persisted type, and a row
- * `declaredRow` refuses.
+ * `declaredRow` refuses. A `document` reads the text as the document at its location, whose typed links are ordinary markdown links.
  */
-export function textStatements(markdown: string, vocab: TLinkVocabulary): TTextStatements {
+export function textStatements(markdown: string, vocab: TLinkVocabulary, document?: TDocumentLocation): TTextStatements {
+	const at = document === undefined ? undefined : { ...document, declared: declaredKeys(markdown) };
 	const declared: TDeclaredRecord[] = [];
 	const facts: TTypedLinkFact[] = [];
 	const items: Array<TOpenRow & { read: boolean }> = [];
@@ -113,7 +171,7 @@ export function textStatements(markdown: string, vocab: TLinkVocabulary): TTextS
 			const isRow = heading !== undefined || (item !== undefined && !item.read);
 			if (item !== undefined) item.read = true;
 			const partOf = enclosing();
-			const links = inlineLinks(block).map((link) => ({ link, stated: linkStatement(link, vocab) }));
+			const links = inlineLinks(block).map((link) => ({ link, stated: linkStatement(link, vocab, at) }));
 			const values = Object.fromEntries(links.flatMap(({ stated }) => (stated !== undefined && "value" in stated ? [[stated.rel, stated.value]] : [])));
 			const record = isRow ? declaredRow(block.content, values, partOf, vocab) : undefined;
 			if (record !== undefined) declared.push(record);
