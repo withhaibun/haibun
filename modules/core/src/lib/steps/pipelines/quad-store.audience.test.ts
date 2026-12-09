@@ -8,11 +8,10 @@ import { QuadStore, newStoreChain } from "./quad-store.js";
 import { describe, expect, it } from "vitest";
 import { Access, AccessQuery, LinkRelations, type AccessLevel } from "../../domains/resources.js";
 import { ACCESS_SCOPE } from "../../records/domains/access-ring.js";
-import { readAction, writeAction } from "../../domains/actions.js";
+import { readAction } from "../../domains/actions.js";
 import { accessBound, callerAt, runInCall } from "../../domains/capability-context.js";
 import { edgeDeclarationsOf } from "../../records/derivations/edge-declarations.js";
 import { referenceTo } from "../../records/domains/unit.js";
-import { widenedInAudience } from "../../domains/actions.js";
 import { storeDeclaring, TEST_LEVELS } from "../../test/declared-types.js";
 import { pageBound } from "../domains/quad-types.js";
 
@@ -69,16 +68,5 @@ describe("a read confined to an audience", () => {
 			entries.map(({ accessLevel }) => accessLevel).filter((level) => level === Access.private),
 			"the private entries a confined read reads",
 		).toEqual([]);
-	});
-});
-
-describe("a quad written at a level", () => {
-	it("doesn't open a private record of an audience, and opens a private record outside every audience", async () => {
-		const store = await held();
-		const quad = (subject: string) => ({ subject, predicate: "content", object: "a field", namedGraph: "Note", accessLevel: Access.public, timestamp: 1 });
-		await expect(readingAs(undefined, () => store.setMany([quad("in-circle")]))).rejects.toThrow(widenedInAudience("Note", "in-circle", Access.public));
-		await expect(readingAs(undefined, () => store.setMany([quad("in-other")]))).rejects.toThrow(widenedInAudience("Note", "in-other", Access.public));
-		const writer = callerAt({ held: [readAction(Access.private), writeAction(Access.public)], principal: undefined });
-		await runInCall(writer, () => store.setMany([quad("public")]));
 	});
 });

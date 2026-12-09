@@ -9,7 +9,10 @@ import { indexCompiled, type TFilterable } from "@haibun/core/lib/records/deriva
 import type { TClassExpression } from "@haibun/core/lib/records/domains/class-expression.js";
 import { DensityQuerySchema, GraphQuerySchema } from "@haibun/core/lib/quad-types.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
-import type { TActualityGraph } from "./ports.js";
+import type { TActualityGraph, TCachedGraph } from "./ports.js";
+import type { TQuad } from "@haibun/core/lib/quad-types.js";
+import { WRITE_VERB, isWritten, referenceTo, type TNode } from "@haibun/core/lib/records/domains/unit.js";
+import type { QuadStore } from "@haibun/core/lib/quad-store.js";
 import { OPEN_TEST_LEVELS, storeOfDomains } from "@haibun/core/lib/test/declared-types.js";
 import { seqPathDomainDefinition } from "@haibun/core/lib/seq-path.js";
 import { logMessageDomainDefinition } from "@haibun/core/lib/domains/log-message.js";
@@ -48,4 +51,27 @@ export function actualityGraphOver(store: IQuadStore): TActualityGraph {
 		density: ({ expression, ...stated }) => store.density(DensityQuerySchema.parse({ ...stated, ...filtersOf(expression, stated.label) })),
 		declares: (label) => filterable.types.includes(label),
 	};
+}
+
+/** A graph the page caches over a store a test wrote: what the page holds in one write is written to the store through its one write path, a
+ *  merge of each record at the level its quads state, and every other call is the store's. */
+export function cachedGraphOver(store: QuadStore): TCachedGraph {
+	const setMany = async (quads: TQuad[]): Promise<void> => {
+		const nodes = new Map<string, TNode>();
+		for (const { namedGraph, subject, predicate, object, objectType, accessLevel } of quads) {
+			if (accessLevel === undefined) throw new Error(`the page held ${namedGraph} ${subject} without the level it was read at`);
+			const node: Record<string, unknown> = nodes.get(`${namedGraph}\0${subject}`) ?? { "@type": namedGraph, id: subject, accessLevel };
+			node[predicate] = objectType === undefined ? object : referenceTo(objectType, String(object));
+			nodes.set(`${namedGraph}\0${subject}`, node as TNode);
+		}
+		const written = await store.writeMany([...nodes.values()].map((node) => ({ verb: WRITE_VERB.merge, node })));
+		const refused = written.find((outcome) => !isWritten(outcome));
+		if (refused !== undefined) throw new Error(`a test's store refused a record the page held: ${JSON.stringify(refused)}`);
+	};
+	const held = (target: QuadStore, key: string | symbol): unknown => {
+		const value = Reflect.get(target, key);
+		return typeof value === "function" ? value.bind(target) : value;
+	};
+	const own: Record<string | symbol, unknown> = { setMany };
+	return new Proxy(own, { get: (target, key) => (key in target ? target[key] : held(store, key)) }) as unknown as TCachedGraph;
 }

@@ -40,7 +40,9 @@ import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import { readUpTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import { SEQ_PATH_LABEL, AccessQuery } from "@haibun/core/lib/domains/resources.js";
-import { EARL_LABEL, EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
+import { EARL_LABEL, EARL_OUTCOME, waypointTestCase } from "@haibun/core/lib/domains/earl.js";
+import { INSTANCE_LABEL, instanceServes } from "./domains/instance.js";
+import { RpcRefusalSchema } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD } from "@haibun/core/lib/seq-path.js";
 import { ACTUALITY_LEVELS, RECORDED_STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js";
@@ -705,6 +707,9 @@ describe("a run's feature filter", () => {
 	});
 });
 
+/** The line of a feature that launches an instance, as the step receives it. */
+const LAUNCHING_LINE = { seqPath: [0, 1, 1, 1] };
+
 describe("launching an instance", () => {
 	afterEach(() => vi.restoreAllMocks());
 	const HOST_ID = 9;
@@ -724,8 +729,8 @@ describe("launching an instance", () => {
 		vi.spyOn(supervisorPorts.hosts, "begin").mockImplementation(begin);
 		const where = testTempDir("haibun-launch-");
 		nodeFS.writeFileSync(path.join(where, "config.json"), JSON.stringify({ steppers: [] }));
-		const action = supervisor.steps.startInstance.action as (a: { where: string; port: number; hostId: number }) => Promise<TResult>;
-		const started = action({ where: [where, ...named(where)].join(","), port: 8297, hostId: HOST_ID });
+		const action = supervisor.steps.startInstance.action as (a: { where: string; port: number; hostId: number }, step: { seqPath: number[] }) => Promise<TResult>;
+		const started = action({ where: [where, ...named(where)].join(","), port: 8297, hostId: HOST_ID }, LAUNCHING_LINE);
 		return { started, where, forked, say: (fields: Record<string, unknown>) => stdout.emit("data", event(fields)) };
 	};
 	const notListening = () => Promise.reject(new Error("connect ECONNREFUSED"));
@@ -779,6 +784,55 @@ describe("launching an instance", () => {
 		expect(await started).toMatchObject({ ok: true, products: { url: "http://localhost:8297", site: "did:key:site", hostId: HOST_ID } });
 	});
 
+	const SERVES = (hostId: number): THandshake => ({ protocol: RPC_PROTOCOL, hostId, site: "did:key:site", actualityId: newActualityId(), serving: true, lastRequestAt: null });
+	const ORIGIN = "http://localhost:8297";
+	/** The assertions of the waypoint an instance at `ORIGIN` proves, as the supervisor's store holds them, with the outcome of each result. */
+	const assertedServes = async (supervisor: InstanceStepper) => {
+		const store = supervisor.getWorld().shared.getStore();
+		const tests = await readUpTo(store, { accessLevel: AccessQuery.all, label: EARL_LABEL.testCase }, MAX_PAGE_ROWS);
+		const results = await readUpTo(store, { accessLevel: AccessQuery.all, label: EARL_LABEL.testResult }, MAX_PAGE_ROWS);
+		return { tests: tests.map(({ id }) => id), outcomes: results.map(({ outcome }) => outcome) };
+	};
+
+	it("writes the verdict of the waypoint an instance proves from its handshake, and the instance's record", async () => {
+		const supervisor = stepper();
+		const { started } = launchingBy(
+			supervisor,
+			() => Promise.resolve(SERVES(HOST_ID)),
+			() => [],
+		);
+		expect(await started).toMatchObject({ ok: true });
+		expect(await assertedServes(supervisor)).toEqual({ tests: [waypointTestCase(instanceServes(ORIGIN)).id], outcomes: [EARL_OUTCOME.passed] });
+		const instances = await readUpTo(supervisor.getWorld().shared.getStore(), { accessLevel: AccessQuery.all, label: INSTANCE_LABEL }, MAX_PAGE_ROWS);
+		expect(instances.map(({ origin, hostId, site }) => ({ origin, hostId, site }))).toEqual([{ origin: ORIGIN, hostId: HOST_ID, site: "did:key:site" }]);
+	});
+
+	it("returns a refuted refusal with the field to correct where the handshake states another host id, and writes the failed verdict without an instance record", async () => {
+		const supervisor = stepper();
+		const { started } = launchingBy(
+			supervisor,
+			() => Promise.resolve(SERVES(HOST_ID + 1)),
+			() => [],
+		);
+		const result = await started;
+		expect(result).toMatchObject({ ok: false, remedy: { do: "edit", field: "port" } });
+		expect(await assertedServes(supervisor)).toEqual({ tests: [waypointTestCase(instanceServes(ORIGIN)).id], outcomes: [EARL_OUTCOME.failed] });
+		const instances = await readUpTo(supervisor.getWorld().shared.getStore(), { accessLevel: AccessQuery.all, label: INSTANCE_LABEL }, MAX_PAGE_ROWS);
+		expect(instances).toEqual([]);
+	});
+
+	it("returns a launch's refusal as a refusal of the wire, refuted, in place of the text of why the instance didn't serve", async () => {
+		const supervisor = stepper();
+		const { where } = launchingBy(
+			supervisor,
+			() => Promise.resolve(SERVES(HOST_ID + 1)),
+			() => [],
+		);
+		const launched = await supervisor["launch"]({ dir: where, config: path.join(where, "config.json"), bases: [where], port: 8297, hostId: HOST_ID, own: {} }, null);
+		if (!("refused" in launched)) throw new Error("the launch served where its handshake states another host id");
+		expect(RpcRefusalSchema.parse(launched.refused)).toMatchObject({ verdict: "refuted", remedy: { do: "edit", field: "port" } });
+	});
+
 	it("starts instances together, each forked before any serves, and returns each once every one serves", async () => {
 		const LAUNCHES = [
 			{ port: 8295, hostId: 12 },
@@ -800,8 +854,8 @@ describe("launching an instance", () => {
 		});
 		const where = testTempDir("haibun-launch-together-");
 		nodeFS.writeFileSync(path.join(where, "config.json"), JSON.stringify({ steppers: [] }));
-		const action = stepper().steps.startInstances.action as (a: { launches: { where: string; port: number; hostId: number }[] }) => Promise<TResult>;
-		const started = await action({ launches: LAUNCHES.map((launch) => ({ where, ...launch })) });
+		const action = stepper().steps.startInstances.action as (a: { launches: { where: string; port: number; hostId: number }[] }, step: { seqPath: number[] }) => Promise<TResult>;
+		const started = await action({ launches: LAUNCHES.map((launch) => ({ where, ...launch })) }, LAUNCHING_LINE);
 		expect(started).toMatchObject({ ok: true, products: { instances: LAUNCHES.map(({ port, hostId }) => ({ url: `http://localhost:${port}`, hostId })), total: 2 } });
 	});
 });

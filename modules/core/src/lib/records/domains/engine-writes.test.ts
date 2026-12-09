@@ -30,7 +30,7 @@ const refusalOf = async (write: () => Promise<unknown>) => {
 };
 
 describe("the engine's write path", () => {
-	it("refuses a generic write, merge, quad write and removal of a standing query or an invalidation, and writes each on the engine's path", async () => {
+	it("refuses a generic write, merge and removal of a standing query or an invalidation, and writes each on the engine's path", async () => {
 		const store = storeOfDomains(INVALIDATION_DOMAINS, OPEN_TEST_LEVELS);
 		await runEngineWrite(() => writeAll(store, [{ verb: WRITE_VERB.merge, node: registeredWaypointQuery(OUTCOME, STATEMENT, Access.private, AT) }]));
 		const forged = { [NODE_KEY.type]: STANDING_QUERY_LABEL, id: ID, accessLevel: Access.private, verdict: VERDICT.proved, readKeys: [] };
@@ -38,12 +38,6 @@ describe("the engine's write path", () => {
 		expect(await refusalOf(() => store.merge(forged)), "a merge of a verdict").toEqual(refused);
 		const [written] = await store.writeMany([{ verb: WRITE_VERB.merge, node: forged }]);
 		expect(written, "a unit of a write of several").toMatchObject({ caused: refused });
-		expect(
-			await refusalOf(() =>
-				store.setMany([{ subject: ID, predicate: "verdict", object: VERDICT.proved, namedGraph: STANDING_QUERY_LABEL, timestamp: 0, accessLevel: Access.private }]),
-			),
-			"a quad",
-		).toEqual(refused);
 		expect(await refusalOf(() => store.remove({ label: STANDING_QUERY_LABEL, id: ID })), "a removal").toEqual(refused);
 		expect(await refusalOf(() => store.merge(rootInvalidation({ label: "Page", id: "p1" }, AT, Access.private))), "an invalidation").toMatchObject({
 			remedy: typeCollectionRemedy(INVALIDATION_LABEL),

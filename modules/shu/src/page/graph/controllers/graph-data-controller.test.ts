@@ -25,13 +25,15 @@ import { GRAPH_SLOT_KEY } from "../../client-cache/root.js";
 import { cachedGraph, installGraph } from "../../client-cache/controllers/device-controller.js";
 import { PAGE_ROWS, type TQuad, pageBound } from "@haibun/core/lib/quad-types.js";
 import { Access, BODY_LABEL, AccessQuery } from "@haibun/core/lib/domains/resources.js";
-import { QuadStore, newStoreChain } from "@haibun/core/lib/quad-store.js";
+import { DeviceGraph } from "../../client-cache/pipelines/device-graph.js";
+import { MemoryQuads } from "../../client-cache/pipelines/memory-quads.js";
+import { cachedGraphOver } from "../../client-cache/actuality-store.test-fake.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { installServedConduit } from "../../root.js";
 import { ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { installCarriedEventStream } from "../../root.js";
 import { pagePinned } from "../../adapters/page-held.js";
-import { storeDeclaring } from "@haibun/core/lib/test/declared-types.js";
+import { servedTypes, storeDeclaring } from "@haibun/core/lib/test/declared-types.js";
 import { selectValuesFor, queryGraph, readIndividual } from "../../controllers/read-controller.js";
 import { STALE_FIELD, STALENESS_UNREAD } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 
@@ -41,6 +43,9 @@ function feedSubject(type: string, subject: string, props: number): void {
 	for (let p = 0; p < props; p++) batch.push({ accessLevel: Access.private, subject, predicate: `p${p}`, object: `v${p}`, namedGraph: type, timestamp: 1 });
 	mergeIntoSnapshots(batch);
 }
+
+/** What the page caches, held in memory: the one place that holds quads a site wrote as they were written. */
+const pageCache = (): DeviceGraph => new DeviceGraph(new MemoryQuads("graph-data-test", 1000), () => servedTypes({ Email: { filters: ["folder"] }, Note: {} }));
 
 describe("the page's one store of graph snapshots", () => {
 	beforeEach(() => {
@@ -209,7 +214,7 @@ describe("the graph a page caches, without a server to query", () => {
 	});
 
 	it("holds the store on the page, so a view in another bundle reads the graph the app installed", () => {
-		const store = new QuadStore(newStoreChain());
+		const store = pageCache();
 		installGraph(store);
 		// A second bundle has its own copy of this module's bindings and reaches the store through the page, as here.
 		expect(pagePinned(GRAPH_SLOT_KEY, () => ({})).installed).toBe(store);
@@ -217,7 +222,7 @@ describe("the graph a page caches, without a server to query", () => {
 	});
 
 	it("groups what it caches by type, as the site would have", async () => {
-		const store = new QuadStore(newStoreChain());
+		const store = pageCache();
 		await store.setMany([
 			{ accessLevel: Access.private, subject: "c1", predicate: "content", object: "one", namedGraph: "Note", timestamp: 1 },
 			{ accessLevel: Access.private, subject: "c2", predicate: "content", object: "two", namedGraph: "Note", timestamp: 2 },
@@ -229,7 +234,7 @@ describe("the graph a page caches, without a server to query", () => {
 	});
 
 	it("reports that the graph is not available when it doesn't cache one and a server doesn't respond", async () => {
-		installGraph(new QuadStore(newStoreChain()));
+		installGraph(pageCache());
 		await expect(new GraphDataController(() => "empty").readSnapshot(10, undefined)).rejects.toThrow();
 	});
 });
@@ -248,7 +253,7 @@ describe("the dropdown values a reader is offered, without a server to query", (
 	});
 
 	it("offers the distinct values its context fields hold, and doesn't offer a field the type does not declare as one", async () => {
-		const store = new QuadStore(newStoreChain());
+		const store = pageCache();
 		await store.setMany([
 			{ accessLevel: Access.private, subject: "a", predicate: "folder", object: "INBOX", namedGraph: "Email", timestamp: 1 },
 			{ accessLevel: Access.private, subject: "b", predicate: "folder", object: "Sent", namedGraph: "Email", timestamp: 2 },
@@ -260,7 +265,7 @@ describe("the dropdown values a reader is offered, without a server to query", (
 
 	it("doesn't offer a dropdown for a declared type that doesn't have a context field, and reports the failure for a type the site never declared", async () => {
 		declareCatalog(catalogOf({ types: ["Email", "Note"], rels: { Email: { folder: LinkRelations.CONTEXT.rel }, Note: { body: "hasBody" } } }));
-		installGraph(new QuadStore(newStoreChain()));
+		installGraph(pageCache());
 		expect(await selectValuesFor("Note")).toEqual({});
 		await expect(selectValuesFor("NeverDeclared")).rejects.toThrow();
 	});
@@ -280,23 +285,27 @@ describe("the rows a graph query names, without a server to query", () => {
 
 	it("lists what it caches of the type, narrowed by the same filters", async () => {
 		const store = storeDeclaring({ Email: { filters: ["folder"] } });
-		await store.setMany([
-			{ accessLevel: Access.private, subject: "a", predicate: "messageId", object: "a", namedGraph: "Email", timestamp: 1 },
-			{ accessLevel: Access.private, subject: "a", predicate: "folder", object: "INBOX", namedGraph: "Email", timestamp: 1 },
-			{ accessLevel: Access.private, subject: "b", predicate: "messageId", object: "b", namedGraph: "Email", timestamp: 2 },
-			{ accessLevel: Access.private, subject: "b", predicate: "folder", object: "Sent", namedGraph: "Email", timestamp: 2 },
-		]);
-		installGraph(store);
+		await store.merge({ "@type": "Email", id: "a", messageId: "a", folder: "INBOX", accessLevel: Access.private });
+		await store.merge({ "@type": "Email", id: "b", messageId: "b", folder: "Sent", accessLevel: Access.private });
+		installGraph(cachedGraphOver(store));
 		expect((await queryGraph({ label: "Email", accessLevel: AccessQuery.all, bound: pageBound(PAGE_ROWS) })).total).toBe(2);
 		// The row carries its @id, its type and the type's own id field. A reader opens the record from the list by that id. The held copy
 		// doesn't read staleness, so the row states that its read didn't.
 		expect((await queryGraph({ label: "Email", accessLevel: AccessQuery.all, expression: hasValue("folder", "Sent"), bound: pageBound(PAGE_ROWS) })).vertices).toEqual([
-			{ "@id": heldRecordIri("Email", "b"), "@type": "Email", messageId: "b", folder: "Sent", [STALE_FIELD]: { unread: STALENESS_UNREAD.heldCopy } },
+			{
+				"@id": heldRecordIri("Email", "b"),
+				"@type": "Email",
+				id: "b",
+				accessLevel: Access.private,
+				messageId: "b",
+				folder: "Sent",
+				[STALE_FIELD]: { unread: STALENESS_UNREAD.heldCopy },
+			},
 		]);
 	});
 
 	it("reports the failure for a type the site never declared, rather than an empty list", async () => {
-		installGraph(new QuadStore(newStoreChain()));
+		installGraph(pageCache());
 		await expect(queryGraph({ label: "NeverDeclared", accessLevel: AccessQuery.all, bound: pageBound(PAGE_ROWS) })).rejects.toThrow();
 	});
 });
@@ -315,7 +324,7 @@ describe("an individual the page holds a copy of", () => {
 		setupShuTest({ dispatch: answer });
 		const store = storeDeclaring({ Email: { filters: ["folder"] } });
 		await store.merge({ "@type": "Email", id: "a", folder: "INBOX", accessLevel: Access.private });
-		installGraph(store);
+		installGraph(cachedGraphOver(store));
 		declareRegistry(stepsShown([read], {}, catalogOf({ types: ["Email"], rels: { Email: { folder: LinkRelations.CONTEXT.rel } } })));
 	};
 	beforeEach(() => {

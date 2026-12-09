@@ -65,7 +65,7 @@ import {
 } from "../../records/domains/unit.js";
 import { removeEach, writeRouted, writeRoutedOne, type TRoutedUnit } from "../../records/pipelines/write-many.js";
 import { assertWrittenAt, SERVED_LEVELS, writtenRecordOf, type TLevelRule } from "../../records/derivations/write-levels.js";
-import { EDGE_TARGET, edgeWriteOf } from "../../records/derivations/edge-declarations.js";
+import { EDGE_TARGET } from "../../records/derivations/edge-declarations.js";
 import { nodeOf, unitParts, type TPart, type TUnitEdge, type TUnitParts } from "../../records/derivations/unit-parts.js";
 import { refuseEngineWrite } from "../../records/domains/engine-writes.js";
 import { RecordVersions } from "../../records/pipelines/record-versions.js";
@@ -81,7 +81,7 @@ import {
 	type TAccessScope,
 	type TRecentAccessOpts,
 } from "../../records/domains/access-ring.js";
-import { declaredField, holding, marksReference, OwnLayerStore, subjectKey, type TStoreChain } from "./own-layer-store.js";
+import { marksReference, OwnLayerStore, subjectKey, type TStoreChain } from "./own-layer-store.js";
 
 export { newStoreChain } from "./own-layer-store.js";
 
@@ -102,15 +102,6 @@ function unheldTarget(record: TRecordName, edge: TUnitEdge): never {
 		`${record.label} "${record.id}" holds an edge ${edge.rel} to ${curieOf(edge)}, which the store doesn't hold. Write the target first, or declare the edge a reference`,
 	);
 }
-
-/** Returns `quad` as the part of a unit that writes it: its subject, and its edge where the quad states one. */
-const quadPart = (quad: TQuad): TPart => ({
-	label: quad.namedGraph,
-	id: quad.subject,
-	fields: { [LinkRelations.ACCESS_LEVEL.rel]: quad.accessLevel },
-	edges:
-		quad.objectType === undefined ? [] : [{ rel: quad.predicate, label: String(quad.objectType), id: String(quad.object), ...edgeWriteOf({ reference: true, functional: false }) }],
-});
 
 /** A unit of a batch as a quad store routes it: through the backing store that holds it, or into its own layer at its levels. */
 type TPlannedUnit = { write: TUnitWrite; through: IQuadStore } | { own: TUnitParts };
@@ -255,38 +246,6 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 
 	private get allStores(): IQuadStore[] {
 		return [...new Set(this.chain.routing.values())];
-	}
-
-	/** Holds a batch of quads a site served: each quad replaces any prior quad with the same subject, predicate and named graph,
-	 *  so caching a batch keeps one row per fact rather than appending. A quad of a declared type is a field its schema parses
-	 *  or an edge its topology declares. The client's store does the same in one transaction. */
-	// biome-ignore lint/suspicious/useAwait: a write, so a refused level rejects rather than throws, as every write here does
-	async setMany(quads: TQuad[]): Promise<void> {
-		for (const { namedGraph, subject } of quads) {
-			this.refuseAssumedWrite(namedGraph, subject);
-			refuseEngineWrite(this.partDeclaration(namedGraph), namedGraph, subject);
-		}
-		const audience = this.levels?.writeBound().audience;
-		if (audience !== undefined) this.assertWritesInAudience(audienceWrites(quads.map(quadPart), audience, this.ownsEdge));
-		// A quad that states its level writes its record's field at that level, so a quad of a private record of an audience doesn't open it.
-		this.assertOpensOutsideAudiences(
-			quads.flatMap(({ namedGraph, subject, accessLevel }) => {
-				if (accessLevel === undefined) return [];
-				const part: TPart = { label: namedGraph, id: subject, fields: { [LinkRelations.ACCESS_LEVEL.rel]: accessLevel }, edges: [] };
-				return [{ part, held: this.holds(part) }];
-			}),
-		);
-		const changes = quads.map(({ timestamp: _, ...quad }) => {
-			this.refuseDerived(quad.namedGraph);
-			const declaration = this.declarations?.().of(quad.namedGraph);
-			if (declaration?.schema !== undefined) declaredField(declaration.schema, declaration, quad);
-			return holding(this.classified(quad), (q) => q.predicate === quad.predicate);
-		});
-		this.apply(changes);
-		for (const { namedGraph, subject } of changes) {
-			this.versions.changed({ label: namedGraph, id: subject });
-			this.observer?.wrote(namedGraph, subject);
-		}
 	}
 
 	create(node: TNode): Promise<string> {

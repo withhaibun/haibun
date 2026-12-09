@@ -34,7 +34,7 @@ import {
 } from "@haibun/core/lib/domains/earl.js";
 import { curieOf } from "@haibun/core/lib/records/domains/unit.js";
 import { MAX_PAGE_ROWS, type TCounted } from "@haibun/core/lib/domains/hypermedia.js";
-import { pageConduit, pageHydration, pageRegistry, registryScope } from "../root.js";
+import { loadedOnFirstUse, pageConduit, pageHydration, pageRegistry, registryScope } from "../root.js";
 import { readSteps } from "../pipelines/read-steps.js";
 import { heldCatalog } from "../pipelines/held-catalog.js";
 import * as Reads from "../pipelines/read-records.js";
@@ -49,12 +49,14 @@ import type { TActualityGraph } from "../client-cache/ports.js";
 import type { TIndividualWithEdges } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 
 /** What a read reads. A page that carries a record of actuality, or reads another actuality's records, reads what it holds. */
+const compiler = loadedOnFirstUse(() => import("@haibun/core/lib/records/derivations/compiled-expression.js"));
 const scope = (): Reads.TReadScope => ({
 	readsSite: pageHydration().carried() === undefined && !readsHeldGraph(),
 	steps: () => readSteps(registryScope()),
 	conduit: pageConduit,
 	catalog: () => heldCatalog(pageRegistry(), "the catalog a read of the records reads"),
 	held: cachedGraph,
+	compiler,
 });
 
 /** What a call reads: actuality's steps, the conduit, and what a carried record of actuality's step produced. */

@@ -7,7 +7,7 @@
 import { declareGraphSpec } from "../../test/catalog-fixture.js";
 import { requiredActionOf } from "../controllers/registry-controller.js";
 import { serveThePage, newPage } from "../../test/setup.js";
-import { ACTUALITY_RELS, actualityStore } from "../client-cache/actuality-store.test-fake.js";
+import { ACTUALITY_RELS, actualityStore, cachedGraphOver } from "../client-cache/actuality-store.test-fake.js";
 import { describe, it, expect, beforeEach } from "vitest";
 import "./shu-step-detail.js"; // the module defines the element
 import { SHU_TAG } from "../../domains/elements.js";
@@ -56,7 +56,7 @@ describe("shu-step-detail", () => {
 			generatedAtTime: new Date(1000).toISOString(),
 			endedAtTime: new Date(1005).toISOString(),
 		});
-		installGraph(store);
+		installGraph(cachedGraphOver(store));
 		declareGraphSpec({ types: [SEQ_PATH_LABEL], rels: ACTUALITY_RELS, ui: { [SEQ_PATH_LABEL]: { component: SHU_TAG.STEP_DETAIL } } });
 		noteActualityFeature(ACTUALITY_FEATURE);
 		globalThis.fetch = (input: unknown): Promise<Response> => {
@@ -104,8 +104,8 @@ describe("shu-step-detail", () => {
 			await el.updateComplete;
 			return el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["step-contract"]))?.textContent?.replace(/\s+/g, " ").trim();
 		};
-		expect(await contractOf("0.3")).toBe(`Contract: ${VERDICT_MARK.proved} ${VERDICT.proved} Discuss contract holds`);
-		expect(await contractOf("0.4")).toBe(`Contract: ${VERDICT_MARK.refuted} ${VERDICT.refuted} Discuss contract refused`);
+		expect(await contractOf("0.3")).toBe(`Contract: ${VERDICT_MARK.proved} ${VERDICT.proved} contract holds`);
+		expect(await contractOf("0.4")).toBe(`Contract: ${VERDICT_MARK.refuted} ${VERDICT.refuted} contract refused`);
 		expect(await contractOf("0.1"), "a step without a contract doesn't state one").toBeUndefined();
 	});
 

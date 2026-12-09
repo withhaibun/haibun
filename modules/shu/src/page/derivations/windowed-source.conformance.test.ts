@@ -12,7 +12,7 @@ import { arrayWindowedSource, lazyWindowedSource, MAX_RESIDENT_PAGES, readWindow
 import { describeWindowedSource, CONFORMANCE_ROWS } from "../../test/windowed-source-conformance.js";
 import { installGraph } from "../client-cache/controllers/device-controller.js";
 import { setupShuTest } from "../../test/setup.js";
-import { ACTUALITY_RELS, actualityStore } from "../client-cache/actuality-store.test-fake.js";
+import { ACTUALITY_RELS, actualityStore, cachedGraphOver } from "../client-cache/actuality-store.test-fake.js";
 import { graphActualitySource } from "../client-cache/controllers/actuality-controller.js";
 import { endPage } from "../adapters/page-held.js";
 
@@ -81,7 +81,7 @@ describeWindowedSource("the window of a run", async () => {
 			recordedAtTime: iso(1000 + i),
 		});
 	}
-	installGraph(store);
+	installGraph(cachedGraphOver(store));
 	const source = graphActualitySource("info", false);
 	await source.ready();
 	return { source, named: (row: Record<string, unknown>): string => String(row.in), shouldName, done: () => handle.teardown() };

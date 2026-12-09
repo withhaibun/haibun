@@ -16,7 +16,7 @@ import "../../components/shu-monitor-column.js";
 import { CLIENT_CACHE_SECTION, SHU_TAG } from "../../../domains/elements.js";
 import { clearStoredFields, setupShuTest, stepsShown, type TShuTestHandle } from "../../../test/setup.js";
 import { pagePreferences } from "../../root.js";
-import { ACTUALITY_DOMAIN_DEFINITIONS, ACTUALITY_RELS, actualityStore } from "../actuality-store.test-fake.js";
+import { ACTUALITY_DOMAIN_DEFINITIONS, ACTUALITY_RELS, actualityStore, cachedGraphOver } from "../actuality-store.test-fake.js";
 import { timeCursor } from "../../controllers/page-cell-controller.js";
 import { currentActualityFeature, deviceGraph, installGraph } from "../controllers/device-controller.js";
 import { servedDatabase } from "../root.js";
@@ -79,7 +79,7 @@ describe("the client cache view", () => {
 		});
 		await store.merge({ accessLevel: Access.private, "@type": SEQ_PATH_LABEL, ...step(RUN, 0, { stepText: "The actuality being recorded", actualityLevel: EVENT_TYPE.feature }) });
 		for (let i = 1; i < STEPS; i++) await store.merge({ accessLevel: Access.private, "@type": SEQ_PATH_LABEL, ...step(RUN, i) });
-		installGraph(store);
+		installGraph(cachedGraphOver(store));
 	});
 	afterEach(() => {
 		handle.teardown();
@@ -124,7 +124,7 @@ describe("the client cache view", () => {
 	});
 
 	it("reports what it hasn't read as pending, never as absent", async () => {
-		installGraph(actualityStore());
+		installGraph(cachedGraphOver(actualityStore()));
 		const view = document.body.appendChild(new ShuClientCacheColumn());
 		await view.updateComplete; // before what the device holds has been read once
 		expect(text(view), "what this device holds has not been read yet, so the view doesn't make a claim about it").toContain("Reading the actualities this device holds…");

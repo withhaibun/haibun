@@ -14,6 +14,7 @@ import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { decorative, labelledAs } from "./accessible-attributes.js";
 import { openStepDerivation } from "./why.js";
 import { openRef } from "./ref-navigation.js";
+import { offersAsk } from "../controllers/registry-controller.js";
 import { refOf } from "../derivations/markdown.js";
 import { correctionBadge, discussionOf, stalenessBadge } from "../derivations/state-badge.js";
 import type { TCorrectionRead, TStaleness } from "@haibun/core/lib/records/domains/individual-with-edges.js";
@@ -53,7 +54,7 @@ const turnAround = (e: Event): string | undefined =>
 /** The page target of a badge's Discuss control: the badge's target and its key. */
 const discussKey = ({ concern, key }: TPageConcern): string => (key === undefined ? concern : `${concern}/${key}`);
 
-/** Returns the badge `shown` describes, with its Discuss control. */
+/** Returns the badge `shown` describes, with its Discuss control where actuality offers the step that sends a turn. */
 export function stateBadgeTpl({ badge, concern, sentence, about, assertion }: TBadgeShown): TemplateResult {
 	const { state, derivation } = badge;
 	// A row, a card or a line that holds a badge selects on a press, so a press on the badge's controls stops at them.
@@ -68,9 +69,13 @@ export function stateBadgeTpl({ badge, concern, sentence, about, assertion }: TB
 	return html`<span class="state-badge badge-${state}"
 		><button type="button" class="badge" data-state=${state} data-concern=${concern.concern} data-concern-key=${concern.key ?? nothing} ${labelledAs(`${state}: ${sentence}`)} @click=${open}
 			><span ${decorative()}>${BADGE_MARK[state]}</span> ${state}</button
-		> <button type="button" class="badge-discuss" data-concern=${SHU_CONCERNS["state-badge-discuss"]} data-concern-key=${discussKey(concern)} ${labelledAs(`Discuss ${state}: ${sentence}`)} @click=${discuss}
+		>${
+			offersAsk()
+				? html` <button type="button" class="badge-discuss" data-concern=${SHU_CONCERNS["state-badge-discuss"]} data-concern-key=${discussKey(concern)} ${labelledAs(`Discuss ${state}: ${sentence}`)} @click=${discuss}
 			>Discuss</button
-		></span
+		>`
+				: nothing
+		}</span
 	>`;
 }
 

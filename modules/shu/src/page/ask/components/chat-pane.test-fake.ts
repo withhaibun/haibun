@@ -86,6 +86,19 @@ export const MODELS_ONLY = buildConcernCatalog(mapDefinitionsToDomains([MODEL_TY
 /** The domains the steps name, as a read of the steps lists them. */
 export const CHAT_DOMAINS = Object.fromEntries([...Object.values(CONVERSATION_DOMAIN), MODEL_DOMAIN, "text"].map((key) => [key, { description: key }]));
 
+/** What a run that offers the step that sends a turn adds to the steps another fixture lists: the conversation's steps, their domains and the model type. */
+export const ASKING = {
+	steps: Object.entries(CHAT_DECLARED).map(([stepName, declared]) => ({
+		method: stepMethodName(CHAT_STEPPER, stepName),
+		stepperName: CHAT_STEPPER,
+		stepName,
+		pattern: stepName,
+		...declared,
+	})),
+	domains: CHAT_DOMAINS,
+	concerns: MODELS_ONLY,
+};
+
 /**
  * A dispatch that responds to the pane as an actuality that offers the steps named: the show steps step lists them with the types the
  * catalog declares, a call to one of them returns what `respond` gives under the step's name, the page's reports to actuality are

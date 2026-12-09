@@ -4,7 +4,7 @@
  * loads, and renders again once it has.
  */
 import type { ReactiveControllerHost } from "lit";
-import { loadedOnFirstUse } from "../root.js";
+import { loadedOnFirstUse, refusalShown } from "../root.js";
 import type * as MarkdownRender from "../derivations/markdown-render.js";
 
 const loading = loadedOnFirstUse(() => import("../derivations/markdown-render.js"));
@@ -23,7 +23,7 @@ export class MarkdownRendererController {
 			void loading().then((loaded) => {
 				this.#loaded = loaded;
 				this.#host.requestUpdate();
-			});
+			}, refusalShown);
 		return this.#loaded;
 	}
 }

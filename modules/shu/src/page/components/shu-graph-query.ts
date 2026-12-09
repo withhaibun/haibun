@@ -19,7 +19,7 @@ import { ref, createRef } from "lit/directives/ref.js";
 import { SHU_EVENT, SHU_TAG, THREAD_ORDER_STATED } from "../../domains/elements.js";
 import { fieldLabel } from "../../domains/aria.js";
 import type { TComboboxOption } from "../../domains/schemas.js";
-import { defineElement, loadedOnFirstUse } from "../controllers/element-controller.js";
+import { defineElement, loadedOnFirstUse, refusalShown } from "../controllers/element-controller.js";
 import { openRef } from "./ref-navigation.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData, type TAnyShuElement } from "./shu-element.js";
@@ -637,7 +637,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		// A stream shows one type's records, so a text query across every type shows the table.
 		const streamed = this.#layout !== INDEX_LAYOUT.table && this.indexedType !== undefined;
 		// The stream's element upgrades once its module loads, and its host then gives it its records.
-		if (streamed && !streamLoaded()) void recordStream().then(() => this.requestUpdate());
+		if (streamed && !streamLoaded()) void recordStream().then(() => this.requestUpdate(), refusalShown);
 		const shown = streamed
 			? html`<shu-record-stream ${ref(this.#stream)} .layout=${this.#layout as TStreamLayout} @row-click=${this.onRowClick}></shu-record-stream>`
 			: html`<shu-result-table ${ref(this.#table)} @sort-change=${this.onSortChange} @row-click=${this.onRowClick}></shu-result-table>`;

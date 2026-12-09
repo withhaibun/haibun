@@ -15,6 +15,7 @@ import { REGISTRY_EVENT, REGISTRY_STATUS, type TRegistryOrigin, type TStepList }
 import * as Steps from "../derivations/steps.js";
 import { recordSteps as deriveRecordSteps } from "../derivations/record-steps.js";
 import { conversationsOf, type TConversation } from "../ask/derivations/ask-steps.js";
+import { isOffline } from "./hydration-controller.js";
 import type { TCallLink, TRecordStep } from "@haibun/core/lib/domains/hypermedia.js";
 
 /** Reads actuality's steps where the page doesn't hold them, and returns them. */
@@ -61,6 +62,10 @@ export function conversations(): TConversation[] {
 	const list = heldList();
 	return list === undefined ? [] : conversationsOf(list, list.concerns);
 }
+
+/** Whether actuality offers the step that sends a turn, which the Ask mode and each badge's Discuss control are offered on. A page that carries a
+ *  record of actuality has no deployment to send a turn to, so it doesn't offer one. */
+export const offersAsk = (): boolean => conversations().length > 0 && !isOffline();
 
 /** The conversation target type the reader chose, whose conversation carries a turn. */
 let chosenTarget: string | undefined;
@@ -129,19 +134,27 @@ export const onStepsChanged = (listener: () => Promise<void> | void): (() => voi
 		if (move.event.type === REGISTRY_EVENT.READ_AGAIN) void listener();
 	});
 
-/** A view's handle on actuality's steps: the view reads them again each time the page reads them again. */
+/** Calls `listener` each time the page holds actuality's steps anew: its first read of them and each read again. Returns the call that stops it. */
+export const onStepsHeld = (listener: () => Promise<void> | void): (() => void) =>
+	pageRegistry().follow((move) => {
+		if (move.event.type === REGISTRY_EVENT.READ || move.event.type === REGISTRY_EVENT.READ_AGAIN) void listener();
+	});
+
+/** A view's handle on actuality's steps: the view reads them again each time the page reads them again, or, where it names `follow` as
+ *  {@link onStepsHeld}, each time the page holds them anew, as a view that draws from them before the page's first read does. */
 export class StepsChangedController implements ReactiveController {
 	private stop: (() => void) | undefined;
 
 	constructor(
 		host: ReactiveControllerHost,
 		private readonly readAgain: () => Promise<void> | void,
+		private readonly follow: typeof onStepsChanged = onStepsChanged,
 	) {
 		host.addController(this);
 	}
 
 	hostConnected(): void {
-		this.stop = onStepsChanged(this.readAgain);
+		this.stop = this.follow(this.readAgain);
 	}
 
 	hostDisconnected(): void {

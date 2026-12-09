@@ -9,12 +9,12 @@
  */
 import { SHU_CONCERNS, pageConcern } from "../../domains/concern-targets.js";
 import { hasCatalog, landingType } from "../controllers/catalog-controller.js";
-import { html, type TemplateResult } from "lit";
+import { html, nothing, type TemplateResult } from "lit";
 import { ifDefined } from "lit/directives/if-defined.js";
 import { DOCK_FOOTPRINT, INDEX_PANE_KEY, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { ShuElement, EmptyStateSchema, applyTapTarget, findTapTarget, withinTapToolbar, type TLinkedData } from "./shu-element.js";
 import { getPageTapAction, TAP_ACTION_EVENT, type TTapActionState } from "../controllers/tap-action-controller.js";
-import { defineElement, loadComponent } from "../controllers/element-controller.js";
+import { defineElement, loadComponent, unloadedPart } from "../controllers/element-controller.js";
 import { subscribeBatchedEvents } from "../controllers/event-stream-controller.js";
 import { activePane, pageContext, stripPanes, timeCursor } from "../controllers/page-cell-controller.js";
 import { paneOpsFor } from "../derivations/affordances.js";
@@ -146,6 +146,7 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 	}
 
 	protected override onConnected(): void {
+		this.autoTeardown(unloadedPart().subscribe(() => this.requestUpdate()));
 		// The layout styles the document's elements, as the page renders into light DOM, so it is a stylesheet of the document.
 		if (document.getElementById(LAYOUT_STYLE_ID) === null) {
 			const style = document.createElement("style");
@@ -305,7 +306,9 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 	}
 
 	render(): TemplateResult {
-		return html`<shu-live-region politeness="polite"></shu-live-region><shu-live-region politeness="assertive"></shu-live-region>${this.#content()}`;
+		const unloaded = unloadedPart().get();
+		const refusal = unloaded === undefined ? nothing : html`<shu-refusal data-concern=${SHU_CONCERNS["part-unloaded"]} .refusal=${unloaded}></shu-refusal>`;
+		return html`<shu-live-region politeness="polite"></shu-live-region><shu-live-region politeness="assertive"></shu-live-region>${refusal}${this.#content()}`;
 	}
 
 	/** What the page shows: the key to give where the reader may not read, why the page didn't start, or the page's columns. */

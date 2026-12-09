@@ -27,7 +27,11 @@ import { recordSteps } from "../controllers/registry-controller.js";
 import { ShuElement, EmptyStateSchema, type TLinkedData } from "./shu-element.js";
 import { SHU_LINK_CSS } from "./link-styles.js";
 import { reportToRun } from "../controllers/client-log-controller.js";
+import { loadedOnFirstUse } from "../controllers/element-controller.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
+
+/** The reads of a ref's file, which a page that shows no file ref doesn't load. */
+const fileController = loadedOnFirstUse(() => import("../controllers/file-controller.js"));
 
 export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 	/** A reference is part of the view that shows it, so it doesn't contribute to a conversation's context on its own. */
@@ -92,7 +96,7 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 	async #loadInlineImage(): Promise<void> {
 		const step = this.#contentStep(this.parsedRef());
 		if (step === undefined) return;
-		const { loadStepImage } = await import("../controllers/file-controller.js");
+		const { loadStepImage } = await fileController();
 		// A ref whose image isn't read stays a link, and the page reports why.
 		const url = await loadStepImage(step).catch((err: unknown) => {
 			reportToRun("warn", "shu-ref", `the image of ${this.linkTarget} wasn't read: ${errorDetail(err)}`);
@@ -110,7 +114,7 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 		e.preventDefault();
 		const step = this.#contentStep(this.parsedRef());
 		if (step === undefined) return;
-		const { downloadStep } = await import("../controllers/file-controller.js");
+		const { downloadStep } = await fileController();
 		await downloadStep(step);
 	};
 

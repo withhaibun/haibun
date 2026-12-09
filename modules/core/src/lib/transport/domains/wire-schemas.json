@@ -4187,23 +4187,6 @@
 												],
 												"description": "How widely the record is shared. A store writes each record at the level its writer states, one its type declares."
 											},
-											"sameAs": {
-												"description": "IRIs that identify the same resource, such as a file:// address of its JSON-LD document.",
-												"anyOf": [
-													{
-														"type": "string",
-														"minLength": 1
-													},
-													{
-														"minItems": 1,
-														"type": "array",
-														"items": {
-															"type": "string",
-															"minLength": 1
-														}
-													}
-												]
-											},
 											"id": {
 												"type": "string"
 											},

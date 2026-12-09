@@ -3,7 +3,8 @@
  * browser extension's background worker doesn't load, so it is apart from the authority area's root. The suite loads at the
  * page's first delegation, since a reader rarely delegates and the suite is a sixth of the page's bundle.
  */
-import { loadedOnFirstUse, pagePinned } from "../../adapters/page-held.js";
+import { pagePinned } from "../../adapters/page-held.js";
+import { loadedOnFirstUse } from "../../adapters/loaded-on-first-use.js";
 import type { TDelegationSigner } from "./ports.js";
 
 const DELEGATIONS_KEY = "__SHU_DELEGATION_SIGNER__";

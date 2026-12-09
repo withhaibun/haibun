@@ -5,6 +5,7 @@
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { viewScriptAt } from "../domains/view-script.js";
 import { slotExtensions } from "../controllers/catalog-controller.js";
+import { scriptLoaded } from "../controllers/element-controller.js";
 import { getAvailableSteps } from "../controllers/registry-controller.js";
 import { reportToRun } from "../controllers/client-log-controller.js";
 import type { THaibunLogLevel } from "@haibun/core/lib/domains/protocol.js";
@@ -31,7 +32,7 @@ export async function loadSlotExtensions(source: string, slots: ReadonlyArray<st
 		const js = String(ui.js);
 		try {
 			const jsUrl = viewScriptAt(js, location.href);
-			await import(jsUrl);
+			await scriptLoaded(jsUrl);
 			onLoaded();
 			report("debug", `loaded slot extension for ${label}`, { label, jsUrl });
 		} catch (e) {

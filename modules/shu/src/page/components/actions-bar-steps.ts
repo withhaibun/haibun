@@ -12,10 +12,9 @@ import { prettifyGwta, VALIDATE_STEP_METHOD, waypointMark, type TPredicate, type
 import { contractLines, contractProducts } from "@haibun/core/lib/contract.js";
 import type { TEntailment } from "@haibun/core/lib/records/domains/claim.js";
 import { callStep } from "../controllers/read-controller.js";
-import { isOffline } from "../controllers/hydration-controller.js";
 import type { TPageRefusal } from "../domains/refusal.js";
 import type { ShuRefusal } from "./shu-refusal.js";
-import { conversations, getAvailablePredicates, getAvailableSteps, requireStep, stepsForContext, StepsChangedController } from "../controllers/registry-controller.js";
+import { offersAsk, getAvailablePredicates, getAvailableSteps, requireStep, stepsForContext, StepsChangedController } from "../controllers/registry-controller.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import type { TComboboxOption } from "../../domains/schemas.js";
 import type { TControllerHost } from "./controller-host.js";
@@ -138,7 +137,7 @@ export class ActionsBarSteps implements ReactiveController {
 	async load(): Promise<void> {
 		this.#steps = await getAvailableSteps();
 		this.#outcomes = waypointOptions(await getAvailablePredicates());
-		this.#asks = !isOffline() && conversations().length > 0;
+		this.#asks = offersAsk();
 		this.#optionsHeld = undefined;
 		this.#host.requestUpdate();
 	}

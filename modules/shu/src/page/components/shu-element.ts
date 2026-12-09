@@ -84,6 +84,7 @@ export type TTapActions = Partial<Record<TTapAction, { applied: () => boolean; a
  *  and its press. */
 export type TColumnAction = { concern: TPageConcern; label: string; title: string; asks: TRecordStep["asks"]; locked: boolean; press: () => void };
 import { PreferencesController } from "../controllers/preferences-controller.js";
+import { onStepsHeld, StepsChangedController } from "../controllers/registry-controller.js";
 import type { TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { jsonScriptHtml, type TSafeHtml } from "../derivations/safe-html.js";
 import { closestComposed } from "../domains/element-shapes.js";
@@ -158,6 +159,8 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 	#dirtyFields = new Set<string>();
 	#restoring = false;
 	readonly #preferences = new PreferencesController(this, this.#storedFields());
+	/** Renders the view again as the page holds actuality's steps anew, by which a badge offers its Discuss control and a link's control names its call. */
+	readonly #steps = new StepsChangedController(this, () => this.requestUpdate(), onStepsHeld);
 
 	#collapsedColumn = false;
 	#activeColumn = true;

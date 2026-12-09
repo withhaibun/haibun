@@ -9,7 +9,7 @@ import { MEDIA_TYPE } from "./media-types.js";
 import { declareDomain } from "./declared-at.js";
 import type { TRecordType } from "../steps/domains/quad-types.js";
 import { ACCESS_BROADEST_FIRST } from "./access-levels.js";
-import { PersistedVertexSchema, RESOURCE_LABEL } from "./resource-identity.js";
+import { OutsideIdentityPart, PersistedVertexSchema, RESOURCE_LABEL } from "./resource-identity.js";
 import { ASSERTION_SET_LABEL, HAS_BODY_EDGE, NOTE_DOMAIN, NOTE_LABEL, OWNED_BODY, SPECIFIC_RESOURCE_LABEL } from "./record-labels.js";
 import { LinkRelations } from "./link-relations.js";
 import { EDIT_REVISIONS, type THypermediaTopology, type TTypeLevels } from "./domain-topology.js";
@@ -37,7 +37,7 @@ export type TDiscourseRel = (typeof DISCOURSE_RELS)[number];
 // Persisted schemas don't use strict mode, so they accept extra fields. Callers attach edge-construction rels
 // (`discourse`, `inReplyTo`, …) that the store's write partitions into edges and not into the individual's
 // properties. Strict mode would reject those fields before the partition runs.
-export const NoteSchema = PersistedVertexSchema.extend({
+export const NoteSchema = PersistedVertexSchema.extend(OutsideIdentityPart.shape).extend({
 	id: z.string(),
 	author: z.string(),
 	generatedAtTime: z.string(),

@@ -18,7 +18,7 @@ import { html } from "lit";
 import { timeCursor } from "../controllers/page-cell-controller.js";
 import { setupShuTest, storeFields, type TShuTestHandle } from "../../test/setup.js";
 import { PAGE_SETTING_KEY } from "../domains/settings.js";
-import { ACTUALITY_RELS, actualityStore } from "../client-cache/actuality-store.test-fake.js";
+import { ACTUALITY_RELS, actualityStore, cachedGraphOver } from "../client-cache/actuality-store.test-fake.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { LOG_MESSAGE_LABEL } from "@haibun/core/lib/domains/log-message.js";
@@ -71,7 +71,7 @@ async function anActuality(records: Array<Record<string, unknown>>, said: Array<
 	for (const record of records) await store.merge({ accessLevel: Access.private, "@type": SEQ_PATH_LABEL, ...record });
 	for (const record of said) await store.merge({ accessLevel: Access.private, "@type": LOG_MESSAGE_LABEL, ...record });
 	for (const record of produced) await store.merge({ accessLevel: Access.private, "@type": RUN_ARTIFACT_LABEL, ...record });
-	installGraph(store);
+	installGraph(cachedGraphOver(store));
 	declareGraphSpec({ types: [SEQ_PATH_LABEL, LOG_MESSAGE_LABEL, RUN_ARTIFACT_LABEL], rels: ACTUALITY_RELS, ui: SEQ_PATH_OPENS });
 }
 

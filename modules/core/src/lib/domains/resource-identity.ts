@@ -51,6 +51,12 @@ export const SameAsSchema = z.union([z.string().min(1), z.array(z.string().min(1
  */
 export const PersistedVertexSchema = z.object({
 	accessLevel: AccessLevelSchema.describe("How widely the record is shared. A store writes each record at the level its writer states, one its type declares."),
+});
+
+/** The part a type composes where its records have identities outside the store: a file's address, an activity's id another server sent.
+ *  A type without outside identities doesn't state `sameAs`, so a write that states it is refused, and an identity value is read by value
+ *  from the types that state it. */
+export const OutsideIdentityPart = z.object({
 	sameAs: SameAsSchema.optional().describe("IRIs that identify the same resource, such as a file:// address of its JSON-LD document."),
 });
 /** Whether a type's schema derives from `PersistedVertexSchema`: its `accessLevel` is the base's required field, by its description,

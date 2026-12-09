@@ -15,6 +15,7 @@ import { SHU_CONCERNS, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { clearStoredFields, makeEntityDispatch, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
 import { catalogOf } from "../../test/catalog-fixture.js";
 import { endPage } from "../adapters/page-held.js";
+import { ASKING } from "../ask/components/chat-pane.test-fake.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
 
 const AT = "2026-12-07T00:00:00.000Z";
@@ -44,7 +45,7 @@ describe("a record's refuted badge", () => {
 			stale: { invalidation: null },
 			corrected,
 		});
-		handle = setupShuTest({ dispatch: makeEntityDispatch({ entity, concerns: catalogOf({ types: [TAGGING_LABEL] }) }) });
+		handle = setupShuTest({ dispatch: makeEntityDispatch({ entity, concerns: catalogOf({ types: [TAGGING_LABEL] }), asks: ASKING }) });
 		clearStoredFields(SHU_TAG.ENTITY_COLUMN);
 	});
 	afterEach(() => handle.teardown());

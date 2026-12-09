@@ -19,7 +19,7 @@ import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js
 import { shuBaseStyles } from "./styles.js";
 import { statedCount, type TCardCount } from "../derivations/card-model.js";
 import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
-import { findStep, StepsChangedController } from "../controllers/registry-controller.js";
+import { findStep } from "../controllers/registry-controller.js";
 import { filledCall, openInputsOf } from "../derivations/record-steps.js";
 import { pageMay } from "../controllers/authority-controller.js";
 import { StepCallController } from "../controllers/step-call-controller.js";
@@ -82,8 +82,6 @@ export class ShuRecordCounts extends ShuElement<typeof EmptyStateSchema> {
 	/** The call a press makes: under way, which disables the counts so a press doesn't make it twice, returned, or refused, which the
 	 *  counts show until the next press. */
 	readonly #call = new StepCallController(this);
-	/** Renders the counts again as the page reads its steps, by which a count's control names its call. */
-	readonly #steps = new StepsChangedController(this, () => this.requestUpdate());
 
 	constructor() {
 		super(EmptyStateSchema);

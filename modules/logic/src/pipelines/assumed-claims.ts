@@ -122,7 +122,8 @@ async function identities(scope: TClaimScope, label: string, written: readonly T
 	const keys = own === undefined ? [] : fieldIris(own).filter((iri) => inverseFunctional.has(iri));
 	if (keys.length === 0) return { claims: [], checks: [] };
 	// U-DECISION: a record of what actuality did, such as a step's record or a message it logged, isn't a feature's data, so the claim
-	// doesn't read those types. Every type states `sameAs`, so a claim that read them would read every message actuality logged.
+	// doesn't read those types. Only a type with outside identities (`OutsideIdentityPart`) states `sameAs`, so the claim reads those types alone, and a type
+	// without them is never read for an identity.
 	const sharing = persisted
 		.filter((topology) => topology.observesActuality !== true && fieldIris(topology).some((iri) => keys.includes(iri)))
 		.map(({ persistedAs }) => persistedAs);

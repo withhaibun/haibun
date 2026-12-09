@@ -20,7 +20,16 @@ import {
 	registrationOf,
 	toRegisteredDomain,
 } from "./domains.js";
-import { Access, HAIBUN_RECORD_NAMESPACE, LinkRelations, PersistedVertexSchema, type THypermediaTopology, type TPropertyDef, type TDomainDefinition } from "./resources.js";
+import {
+	Access,
+	HAIBUN_RECORD_NAMESPACE,
+	LinkRelations,
+	OutsideIdentityPart,
+	PersistedVertexSchema,
+	type THypermediaTopology,
+	type TPropertyDef,
+	type TDomainDefinition,
+} from "./resources.js";
 import { resolveOrigin } from "../adapters/source-files.js";
 import { declareDomain } from "./declared-at.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS } from "./typed-links.js";
@@ -148,6 +157,43 @@ describe("a persisted type's keys", () => {
 			},
 		});
 		expect(() => toRegisteredDomain(punned, resolveOrigin)).toThrow(/the type Note declares author as a property and as an edge/);
+	});
+});
+
+describe("a persisted type's outside identities", () => {
+	const typeOf = (schema: z.ZodType, properties: Record<string, string>) =>
+		declareDomain({
+			selectors: ["memo"],
+			schema,
+			description: "A memo.",
+			topology: { persistedAs: "Memo", accessLevel: Access.private, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel, ...properties } },
+		});
+	const SAME_AS = { sameAs: LinkRelations.SAME_AS.rel };
+
+	it("registers a type that composes the part and declares sameAs, whose records state it", () => {
+		const taking = typeOf(PersistedVertexSchema.extend(OutsideIdentityPart.shape).extend({ id: z.string() }), SAME_AS);
+		expect(toRegisteredDomain(taking, resolveOrigin).topology).toMatchObject({ properties: SAME_AS });
+	});
+
+	it("registers a type without outside identities, which doesn't state sameAs and doesn't declare it", () => {
+		const without = typeOf(PersistedVertexSchema.extend({ id: z.string() }), {});
+		expect((toRegisteredDomain(without, resolveOrigin).topology as THypermediaTopology).properties.sameAs).toBeUndefined();
+	});
+
+	it("refuses a type without outside identities that declares sameAs, so a write that states it has no property to land in", () => {
+		expect(() => toRegisteredDomain(typeOf(PersistedVertexSchema.extend({ id: z.string() }), SAME_AS), resolveOrigin)).toThrow(
+			/the type Memo declares sameAs and doesn't state it/i,
+		);
+	});
+
+	it("refuses a type that states sameAs without declaring it", () => {
+		expect(() => toRegisteredDomain(typeOf(PersistedVertexSchema.extend(OutsideIdentityPart.shape).extend({ id: z.string() }), {}), resolveOrigin)).toThrow(
+			/the type Memo states sameAs and doesn't declare it/i,
+		);
+	});
+
+	it("doesn't give sameAs to every persisted type through the base", () => {
+		expect(PersistedVertexSchema.shape).not.toHaveProperty("sameAs");
 	});
 });
 

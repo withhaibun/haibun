@@ -12,7 +12,7 @@ import { clearStoredFields, setupShuTest, storeFields, type TShuTestHandle } fro
 import { SHU_TAG } from "../../../domains/elements.js";
 import { PAGE_SETTING_KEY } from "../../domains/settings.js";
 import "../../components/shu-window-size.js";
-import { ACTUALITY_RELS, actualityStore } from "../actuality-store.test-fake.js";
+import { ACTUALITY_RELS, actualityStore, cachedGraphOver } from "../actuality-store.test-fake.js";
 import { ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { installGraph } from "./device-controller.js";
 import { graphActualitySource as readingAt, readActualityAt, ActualityController, actualityReadingAt, actualitySourceScope, type ActualitySource } from "./actuality-controller.js";
@@ -100,7 +100,7 @@ describe("the actuality a view reads, over the records it wrote", () => {
 			endedAtTime: iso(1500),
 			recordedAtTime: iso(1500),
 		});
-		installGraph(store);
+		installGraph(cachedGraphOver(store));
 	});
 	afterEach(() => {
 		for (const source of made.splice(0)) source.close();

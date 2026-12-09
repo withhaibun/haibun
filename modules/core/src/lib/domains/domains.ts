@@ -440,6 +440,16 @@ export const createEnumDomainDefinition = ({ name, values, description, ordered 
 	});
 };
 
+/** What refuses a persisted type whose schema and topology disagree about `sameAs`: a type states it in its schema and declares its relation together,
+ *  by composing `OutsideIdentityPart`, or states neither, so a write that names an outside identity for a type without any is refused. */
+function outsideIdentityError(topology: THypermediaTopology, schema: z.ZodType): string | undefined {
+	const SAME_AS = LinkRelations.SAME_AS.rel;
+	const inSchema = unwrapToShape(schema)?.[SAME_AS] !== undefined;
+	const declared = topology.properties?.[SAME_AS] !== undefined || topology.edges?.[SAME_AS] !== undefined;
+	if (inSchema === declared) return undefined;
+	return `The type ${topology.persistedAs} ${inSchema ? "states" : "declares"} ${SAME_AS} and doesn't ${inSchema ? "declare" : "state"} it. A type with outside identities composes OutsideIdentityPart and declares ${SAME_AS} as a property; a type without them does neither.`;
+}
+
 /**
  * A persisted type's topology with the properties every record states: its level and when it was generated. Every
  * persisted type states both, as fields and as these properties, so the properties are added here, where every type is
@@ -447,19 +457,13 @@ export const createEnumDomainDefinition = ({ name, values, description, ordered 
  */
 function withRecordProperties(topology: TDomainTopology | undefined): TDomainTopology | undefined {
 	if (!isPersisted(topology)) return topology;
-	return {
-		...topology,
-		properties: {
-			...topology.properties,
-			...(topology.edges?.sameAs === undefined ? { sameAs: LinkRelations.SAME_AS.rel } : {}),
-			accessLevel: LinkRelations.ACCESS_LEVEL.rel,
-			generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,
-		},
-	};
+	return { ...topology, properties: { ...topology.properties, accessLevel: LinkRelations.ACCESS_LEVEL.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel } };
 }
 
 /** Registers a definition: checks its description, its source properties and its type's keys, and resolves its origin through `resolve`. */
 export const toRegisteredDomain = (definition: TDomainDefinition, resolve: TResolveOrigin): TRegisteredDomain => {
+	const identityError = isPersisted(definition.topology) ? outsideIdentityError(definition.topology, definition.schema) : undefined;
+	if (identityError !== undefined) throw new Error(identityError);
 	// A declaration registers only with a description, which states what its records' values are.
 	if (definition.description.trim() === "")
 		throw new Error(`the domain ${definition.selectors.map((selector) => `"${selector}"`).join(" | ")} has an empty description. State what its values are in its description.`);

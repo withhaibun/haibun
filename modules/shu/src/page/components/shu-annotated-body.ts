@@ -67,7 +67,7 @@ import { SHU_METADATA_CSS } from "./styles.js";
 import { RECORD_REL, type TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
 import { consumeRecord } from "../controllers/record-context.js";
 import { StepCallController } from "../controllers/step-call-controller.js";
-import { findStep, StepsChangedController } from "../controllers/registry-controller.js";
+import { findStep } from "../controllers/registry-controller.js";
 import { pageMay } from "../controllers/authority-controller.js";
 import { refreshAnnotations } from "../controllers/entity-controller.js";
 import { filledCall, openInputsOf } from "../derivations/record-steps.js";
@@ -265,8 +265,6 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 	/** A call the view makes through a link of the record: under way, which disables its controls, returned, or refused, which the view
 	 *  shows until the next call. */
 	readonly #call = new StepCallController(this);
-	/** Renders again as the page reads its steps, by which a link's control names its call. */
-	readonly #steps = new StepsChangedController(this, () => this.requestUpdate());
 	/** Optimistic annotations just authored here, shown immediately while the write and reload are in flight. Cleared when
 	 *  the reloaded `annotations` property arrives (which then carries the real ones). */
 	@state() private accessor pending: TAnnotationView[] = [];

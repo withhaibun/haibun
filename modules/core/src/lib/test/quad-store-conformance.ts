@@ -29,7 +29,17 @@ import { carriedRefusal, REMEDY } from "../transport/domains/rpc-wire.js";
 import { REFUSAL_CAUSE } from "../domains/refusal.js";
 import { type IQuadStore } from "../steps/ports.js";
 import { COUNT_CEILING, MAX_PAGE_ROWS, readInPages } from "../domains/hypermedia.js";
-import { Access, ACCESS_BROADEST_FIRST, PersistedVertexSchema, EDGE, LinkRelations, type TRegisteredDomain, type AccessLevel, AccessQuery } from "../domains/resources.js";
+import {
+	Access,
+	ACCESS_BROADEST_FIRST,
+	PersistedVertexSchema,
+	OutsideIdentityPart,
+	EDGE,
+	LinkRelations,
+	type TRegisteredDomain,
+	type AccessLevel,
+	AccessQuery,
+} from "../domains/resources.js";
 import { ChangedSinceRead, NotUnique, referenceTo } from "../records/domains/unit.js";
 import { rereadAndRetry } from "../records/pipelines/record-versions.js";
 import { readIdOf } from "../records/derivations/record-iri.js";
@@ -49,13 +59,9 @@ const MEMO = CONFORMANCE_TYPES.memo;
 const ISSUE = CONFORMANCE_TYPES.issue;
 const { about: ABOUT, mentions: MENTIONS, partOf: PART_OF } = CONFORMANCE_RELATIONS;
 
-const RecordSchema = PersistedVertexSchema.extend({
-	id: z.string(),
-	content: z.string().optional(),
-	author: z.string().optional(),
-	status: z.string().optional(),
-	generatedAtTime: z.string(),
-}).strict();
+const RecordSchema = PersistedVertexSchema.extend(OutsideIdentityPart.shape)
+	.extend({ id: z.string(), content: z.string().optional(), author: z.string().optional(), status: z.string().optional(), generatedAtTime: z.string() })
+	.strict();
 
 /** Returns the declaration of one of the suite's types. `edges` are its relations, and `unique` the sets of its properties that
  *  two of its records don't share. */

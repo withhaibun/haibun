@@ -518,7 +518,9 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 			// is in its details. A field that a claim names reads with the claim's status, where the record lacks its value.
 			const edgeField = (k: string): boolean => getEdgeTargetLabels(k, persistedAs) !== undefined;
 			const hasValue = (k: string): boolean => copyTextOf(fields[k]) !== "" || this.#claims.some((claim) => claim.field === k);
-			const first = this.#primaryFields(persistedAs, fields).filter((k) => !headed.has(k) && !edgeField(k) && hasValue(k));
+			const first = this.#primaryFields(persistedAs, fields).filter(
+				(k) => !headed.has(k) && !edgeField(k) && k !== this.#idHidden && !this.#isProvenance(persistedAs, k) && hasValue(k),
+			);
 			const ofRecord = (keys: readonly string[]): TemplateResult | typeof nothing =>
 				keys.length === 0
 					? nothing
@@ -558,6 +560,12 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		const id = idField === undefined ? "" : copyTextOf(fields[idField]);
 		const twin = id === "" ? undefined : this.#primaryFields(persistedAs, fields).find((k) => k !== idField && copyTextOf(fields[k]) === id);
 		[this.#idShownIn, this.#idHidden] = twin === undefined ? [idField, undefined] : [twin, idField];
+	}
+
+	/** Whether the field `k` states where the record came from or when it was written, which its details hold. */
+	#isProvenance(persistedAs: string, k: string): boolean {
+		const rel = getFieldRel(persistedAs, k);
+		return rel === LinkRelations.GENERATED_AT_TIME.rel || rel === LinkRelations.WAS_GENERATED_BY.rel;
 	}
 
 	/** The fields of the record that its type's declaration states first, in the declaration's order: its properties and edges
@@ -1095,7 +1103,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 			const key = JSON.stringify([field, test, verdict]);
 			return seen.has(key) ? false : (seen.add(key), true);
 		});
-		return html`${claims.map((claim) => html` ${this.#claimBadgeTpl(claim)}`)}`;
+		return html`${claims.map((claim) => html`<div class="claim">${this.#claimBadgeTpl(claim)} <span class="claim-test">${claim.test}</span></div>`)}`;
 	}
 
 	/** The badge of `claim`, which opens the derivation of the step that made it, under the status of its field where it is of one. */

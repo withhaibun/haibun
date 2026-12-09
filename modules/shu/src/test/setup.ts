@@ -326,12 +326,17 @@ export function makeEntityDispatch(over: {
 	/** The verdict of each claim the page evaluates, and the refusal a reading returns where the claim doesn't hold. */
 	evaluated?: { verdict: TVerdict; refused: TRefusal };
 	concerns?: TConcernCatalog;
+	/** The steps of a conversation actuality offers, with their domains and the conversation target type that a turn is sent to. */
+	asks?: { steps: ReadonlyArray<Parameters<typeof stepsShown>[0][number]>; domains: TStepDefinitions["domains"]; concerns: TConcernCatalog };
 }): TDispatch {
 	const claimsOf = (subject: string) => (over.claims === undefined ? [] : over.claims(subject));
-	const steps = [...ENTITY_STEPS, ...(over.derivation === undefined ? [] : [DERIVATION_STEP]), ...(over.evaluated === undefined ? [] : CLAIM_STEPS)];
+	const { asks } = over;
+	const steps = [...ENTITY_STEPS, ...(over.derivation === undefined ? [] : [DERIVATION_STEP]), ...(over.evaluated === undefined ? [] : CLAIM_STEPS), ...(asks?.steps ?? [])];
+	const concerns =
+		asks === undefined ? over.concerns : { ...(over.concerns ?? buildConcernCatalog({}, [])), persisted: { ...over.concerns?.persisted, ...asks.concerns.persisted } };
 	return (method, params) => {
 		if (method === SHOW_STEP_DEFINITIONS_METHOD)
-			return steps.length === ENTITY_STEPS.length && over.concerns === undefined ? ENTITY_STEP_LIST : stepsShown(steps, {}, over.concerns);
+			return steps.length === ENTITY_STEPS.length && concerns === undefined ? ENTITY_STEP_LIST : stepsShown(steps, asks?.domains, concerns);
 		if (method === RPC_METHOD.RECORDED_DERIVATION && over.derivation !== undefined) return over.derivation(params);
 		if (over.evaluated !== undefined) {
 			const { verdict, refused } = over.evaluated;

@@ -4,9 +4,11 @@
  */
 import * as z from "zod";
 import { pagePinned } from "./adapters/page-held.js";
+import { loadedOnFirstUse } from "./adapters/loaded-on-first-use.js";
 
 /** A load made at its first use: a view loads a module it rarely needs with it. */
-export { loadedOnFirstUse, pagePinned } from "./adapters/page-held.js";
+export { pagePinned } from "./adapters/page-held.js";
+export { loadedOnFirstUse, refusalShown, scriptLoaded, unloadedPart, UnloadedPartError } from "./adapters/loaded-on-first-use.js";
 import { type Machine, machine } from "@haibun/core/lib/machines/machine.js";
 export { pagePreferences, pageClipboard } from "./browser/root.js";
 export {
@@ -411,7 +413,9 @@ export function reportFailure(source: string, what: string, err: unknown): void 
 /** The page's diagnostic channel to actuality, as the pipelines that report take it. */
 export const pageLog: TClientLog = { report: reportToRun, failure: reportFailure };
 
+const artifactRead = loadedOnFirstUse(() => import("./adapters/artifact-read.js"));
+
 /** Reads an artifact at `url` of actuality's artifact route under the page's delegation, and returns an object URL of its content.
  *  A page that doesn't show an artifact doesn't load the adapter that reads one. */
 export const readArtifact = async (url: string): Promise<string> =>
-	(await import("./adapters/artifact-read.js")).fetchArtifact(url, await pageAuthorityPort().readingHeaders(new URL(url, location.href).toString(), READS_THE_RUNS_ARTIFACTS));
+	(await artifactRead()).fetchArtifact(url, await pageAuthorityPort().readingHeaders(new URL(url, location.href).toString(), READS_THE_RUNS_ARTIFACTS));

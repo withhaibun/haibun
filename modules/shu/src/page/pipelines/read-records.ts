@@ -44,7 +44,14 @@ import {
 
 /** What a read reads: whether the page reads the site, actuality's steps, the conduit, the catalog, and the graph the page
  *  holds. A page that carries a record of actuality, or reads another actuality's records, reads only what it holds. */
-export type TReadScope = { readsSite: boolean; steps: () => Promise<TStepList>; conduit: () => TConduit; catalog: () => TCatalog; held: () => IQuadStore };
+export type TReadScope = {
+	readsSite: boolean;
+	steps: () => Promise<TStepList>;
+	conduit: () => TConduit;
+	catalog: () => TCatalog;
+	held: () => IQuadStore;
+	compiler: () => Promise<typeof import("@haibun/core/lib/records/derivations/compiled-expression.js")>;
+};
 
 /** The step by which a site offers a type's select values. */
 const SELECT_VALUES_STEP = "getSelectValues";
@@ -96,7 +103,7 @@ export type TPageQuery = Omit<TRecordQueryFields, "expression"> & { bound: TPage
 /** Returns a page-built expression compiled within `label` by what the catalog declares. The graph the page holds is read only
  *  where the site doesn't respond, so its compiler loads on that path. */
 async function heldCompiled(scope: TReadScope, expression: TClassExpression, label: string | undefined): Promise<TCompiledExpression> {
-	const { indexCompiled } = await import("@haibun/core/lib/records/derivations/compiled-expression.js");
+	const { indexCompiled } = await scope.compiler();
 	return indexCompiled(expression, label, heldFilterable(scope.catalog()), "the graph the page holds");
 }
 

@@ -520,7 +520,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 	/** The input of a list of texts, one item a line. */
 	#linesInput(name: string, placeholder: string): TemplateResult {
 		const saved = this.formValues[name] ?? "";
-		return html`<textarea name=${name} class="lines-input" placeholder=${placeholder} rows=${Math.max(saved.split("\n").length, 2)} .value=${saved} ${controlState("invalid", name === this.#correcting)} data-concern=${SHU_CONCERNS["step-input"]} data-concern-key=${this.#concernKey(name)}></textarea>${this.#fieldError(name)}`;
+		return html`<textarea name=${name} class="lines-input" placeholder=${placeholder} rows=${Math.max(saved.split("\n").length, 2)} .value=${saved} ${controlState("invalid", name === this.#correcting)} data-concern=${SHU_CONCERNS["step-input"]} data-concern-key=${this.#concernKey(name.replaceAll(".", "-"))}></textarea>${this.#fieldError(name)}`;
 	}
 
 	/** The input of one parameter, by what its schema and domain declare. */

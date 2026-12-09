@@ -5,6 +5,7 @@ import { newPage } from "../../../test/setup.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import type { QuadStore } from "@haibun/core/lib/quad-store.js";
+import type { TCachedGraph } from "../ports.js";
 import { LOG_MESSAGE_LABEL } from "@haibun/core/lib/domains/log-message.js";
 import { ACTUALITY_FIELD, SEQ_PATH_FIELD, actualityFeatureOf } from "@haibun/core/lib/seq-path.js";
 import { EVENT_TYPE } from "@haibun/core/lib/domains/protocol.js";
@@ -20,7 +21,7 @@ import {
 	subscribeActualityFeatureSwitch,
 } from "./device-controller.js";
 import { actualitiesHeld, deleteActuality, holdOnDevice, type THeldActuality } from "./held-actualities-controller.js";
-import { actualityStore } from "../actuality-store.test-fake.js";
+import { actualityStore, cachedGraphOver } from "../actuality-store.test-fake.js";
 import { Access } from "@haibun/core/lib/domains/access-levels.js";
 
 const OLDER_ACTUALITY = "1700000000000";
@@ -48,7 +49,7 @@ const aFeature = async (store: QuadStore, actualityFeature: string, feature: str
 
 /** A device holding two actualities: the older ran one feature, and the newer ran two. Each actuality's own record is
  *  the record of its feature 0. */
-const aDevice = async (): Promise<QuadStore> => {
+const aDevice = async (): Promise<TCachedGraph> => {
 	const store = actualityStore();
 	for (const [key, at] of [
 		[OLDER_ACTUALITY, 900],
@@ -68,8 +69,9 @@ const aDevice = async (): Promise<QuadStore> => {
 	await aFeature(store, OLDER, "the older one", 1000);
 	await aFeature(store, NEWER, "the first of the newer", 10000);
 	await aFeature(store, NEWER_SECOND, "the second of the newer", 11000);
-	installGraph(store);
-	return store;
+	const graph = cachedGraphOver(store);
+	installGraph(graph);
+	return graph;
 };
 
 /** One actuality as the device lists it. */
@@ -80,7 +82,7 @@ const held = async (actuality: string): Promise<THeldActuality> => {
 };
 
 /** The records of one actuality the device still holds, over every type an actuality writes. */
-const heldOf = async (store: QuadStore, actuality: string): Promise<number> => {
+const heldOf = async (store: TCachedGraph, actuality: string): Promise<number> => {
 	const quads = await store.query({});
 	return new Set(quads.filter((q) => q.subject.startsWith(`${actuality}-`)).map((q) => q.subject)).size;
 };
@@ -157,7 +159,7 @@ describe("what a device holds of the actualities it has read", () => {
 	it("doesn't copy a window it read from another graph the device holds into the graph of the actuality the site serves", async () => {
 		const served = await aDevice();
 		const setMany = vi.spyOn(served, "setMany");
-		readHeldGraph(actualityStore());
+		readHeldGraph(cachedGraphOver(actualityStore()));
 		const [, quads] = individualAsQuads(
 			SEQ_PATH_LABEL,
 			{
