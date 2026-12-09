@@ -23,6 +23,7 @@ const data = (prune: boolean): TSceneData => ({
 	prune,
 	site: undefined,
 	roleRels: [],
+	containerRels: [],
 	references: [],
 	viewType: VIEW.force,
 	options: { flatten: false, grouped: false, groupBy: "type", zBasis: "valid", labelAsZ: false },

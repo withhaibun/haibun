@@ -10,7 +10,8 @@
 // caches (gantt/swimlane), the group anchors and the magnify pop; the pipeline reads/writes them through these deps
 // rather than owning render-type state the rest of the component also reads.
 
-import { groupKeyOf, type GroupKeyMode, type GroupAnchor } from "../derivations/grouping.js";
+import { containerLabelOf, groupKeyOf, type GroupKeyMode, type GroupAnchor } from "../derivations/grouping.js";
+import type { TLaneSection } from "../domains/graph-scene.js";
 import { timeZScale, timeZ, spanZScale, spanZ, subjectValidTimes, type TimeZScale, type TSubjectTimes } from "../derivations/time-axis.js";
 import { quadsToGanttModel, type RelOf, type TStatesOf } from "../derivations/gantt-model.js";
 import { TASK_STATES_FIELD } from "@haibun/core/lib/records/domains/task-state.js";
@@ -45,6 +46,7 @@ export type DataPipelineDeps = {
 	flatten: () => boolean;
 	grouped: () => boolean;
 	groupBy: () => GroupKeyMode;
+	sectionAxis: () => GroupKeyMode | undefined; // the axis a calendar sections its rows by: the reader's grouping, which a lane view keeps without drawing enclosures
 	quads: () => TQuad[]; // cgState.quads
 	visibleQuads: () => TQuad[];
 	hiddenGraphs: () => string[]; // cgState.hiddenGraphs
@@ -153,16 +155,24 @@ export class DataPipeline {
 			this.deps.setGanttShapeSig("");
 			return;
 		}
-		// A task's section is the record it is part of, titled as the graph titles that record's node.
-		const titles = new Map(this.deps.visibleModel().nodes.map((n) => [n.id, n.displayLabel ?? n.id]));
-		const sectionOf = (id: string | undefined) => (id === undefined ? undefined : { id, title: titles.get(id) ?? id });
+		// A calendar groups its rows as the reader groups the graph: a row's section is its group on the chosen axis, titled as its enclosure is.
+		const axis = this.deps.sectionAxis();
+		const shown = this.deps.visibleModel().nodes;
+		const byId = new Map(shown.map((n) => [n.id, n]));
+		const labelById = new Map(shown.map((n) => [n.id, n.displayLabel ?? n.id]));
+		const sectionOf = (id: string): TLaneSection | undefined => {
+			const node = byId.get(id);
+			if (axis === undefined || node === undefined) return undefined;
+			const key = groupKeyOf(node, axis);
+			return { id: key, title: containerLabelOf(key, axis, labelById) };
+		};
 		const taskIds = new Set(tasks.map((t) => t.id));
 		const undated = this.deps
 			.visibleModel()
 			.nodes.filter((n) => !taskIds.has(n.id))
 			.map((n) => ({ id: n.id, role: { kind: "free" } as const }));
 		const { placements, scale, adornment } = computeLayout([
-			...tasks.map((t) => ({ id: t.id, role: { kind: "time", start: t.start, end: t.end, section: sectionOf(t.section) } as const })),
+			...tasks.map((t) => ({ id: t.id, role: { kind: "time", start: t.start, end: t.end, section: sectionOf(t.id) } as const })),
 			...undated,
 		]);
 		this.deps.setGanttScale(scale);

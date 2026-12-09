@@ -20,10 +20,12 @@ import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/step-discovery.js
 import { DOMAIN_GRAPH_QUERY } from "@haibun/core/lib/quad-types.js";
 import { QuadStore, newStoreChain } from "@haibun/core/lib/quad-store.js";
 import { Access, LinkRelations, PersistedVertexSchema, SCENE_LABEL, SEQ_PATH_LABEL, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
-import type { TNode } from "@haibun/core/lib/records/domains/unit.js";
+import { referenceTo, type TNode } from "@haibun/core/lib/records/domains/unit.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { TEST_LEVELS } from "@haibun/core/lib/test/declared-types.js";
 import { GANTT_SCENE } from "./page/graph/controllers/scenes-controller.js";
+import { SHU_CONCERNS } from "./domains/concern-targets.js";
+import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import MonitorStepper from "./monitor-stepper.js";
 import StorageMem from "@haibun/storage-mem/storage-mem-stepper.js";
 import ShuStepper from "./shu-stepper.js";
@@ -88,6 +90,7 @@ const scheduledTaskDomain: TDomainDefinition = declareDomain({
 	}),
 	topology: {
 		persistedAs: SCHEDULED_TASK_LABEL,
+		edges: { isPartOf: { rel: LinkRelations.PART_OF.rel, range: SCHEDULED_TASK_LABEL } },
 		id: "id",
 		displayLabel: "name",
 		accessLevel: Access.private,
@@ -253,8 +256,10 @@ describe("a report opens on the type the reader was looking at", () => {
 		expect(viewHash(withSaved)).toBe("#?scene=rye-tasks-gantt");
 	});
 
-	it("opens offline directly into the gantt scene with displayLabels resolved from the carried catalog", { timeout: 60_000 }, async () => {
+	it("opens offline directly into the gantt scene, whose reading heads each task with the task it is part of and names each bar", { timeout: 60_000 }, async () => {
 		const fileKey = "offline-tasks-gantt";
+		const BAKE = { id: "https://example.org/tasks/bake", name: "Bake the rye bread" };
+		const partOfBake = { isPartOf: referenceTo(SCHEDULED_TASK_LABEL, BAKE.id) };
 		await generateReport(
 			[GRAPH_VIEW],
 			1,
@@ -264,6 +269,16 @@ describe("a report opens on the type the reader was looking at", () => {
 			[
 				{
 					"@type": SCHEDULED_TASK_LABEL,
+					...BAKE,
+					actionStatus: "schema:PotentialActionStatus",
+					startTime: "2026-12-07T06:00:00.000Z",
+					endTime: "2026-12-07T14:00:00.000Z",
+					generatedAtTime: "2026-12-06T08:55:00.000Z",
+					accessLevel: Access.private,
+				},
+				{
+					"@type": SCHEDULED_TASK_LABEL,
+					...partOfBake,
 					id: "https://example.org/tasks/mill",
 					name: "Mill the rye flour",
 					actionStatus: "schema:ActiveActionStatus",
@@ -274,6 +289,7 @@ describe("a report opens on the type the reader was looking at", () => {
 				},
 				{
 					"@type": SCHEDULED_TASK_LABEL,
+					...partOfBake,
 					id: "https://example.org/tasks/dough",
 					name: "Mix the rye dough",
 					actionStatus: "schema:PotentialActionStatus",
@@ -294,7 +310,7 @@ describe("a report opens on the type the reader was looking at", () => {
 			await page.waitForFunction((expectedScene) => {
 				const poly = document.querySelector("shu-polymorphic-graph-view");
 				const scene = document.querySelector("shu-graph-scene") as (Element & { nodeMap?: Map<string, { name?: string }>; config?: { viewType?: string } }) | null;
-				return poly?.getAttribute("data-scene") === expectedScene && (scene?.nodeMap?.size ?? 0) === 2;
+				return poly?.getAttribute("data-scene") === expectedScene && (scene?.nodeMap?.size ?? 0) === 3;
 			}, GANTT_SCENE);
 			const state = await page.evaluate(() => {
 				const poly = document.querySelector("shu-polymorphic-graph-view");
@@ -303,7 +319,12 @@ describe("a report opens on the type the reader was looking at", () => {
 			});
 			expect(state.dataScene).toBe(GANTT_SCENE);
 			expect(state.viewType).toBe("gantt");
-			expect(state.labels).toEqual(["Mill the rye flour", "Mix the rye dough"]);
+			expect(state.labels).toEqual([BAKE.name, "Mill the rye flour", "Mix the rye dough"]);
+			// What a person reads: the reading lists the section heading the chart draws, and a line naming each bar.
+			await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-read"] })).click();
+			expect(await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-a11y-groups"] })).innerText()).toContain(BAKE.name);
+			const reading = await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-a11y"] })).innerText();
+			for (const bar of ["Mill the rye flour", "Mix the rye dough"]) expect(reading).toContain(bar);
 			expect(errors).toEqual([]);
 		} finally {
 			await browser.close();

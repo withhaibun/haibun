@@ -57,6 +57,7 @@ import {
 	hasCatalog,
 	relationOfPredicate,
 	roleEdgeLabels,
+	containerEdgeLabels,
 	roleNounFor,
 	toActorEdgeLabels,
 	validTimeFieldOf,
@@ -246,19 +247,19 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		return this.config.groupBy;
 	}
 
-	/** The group-by axes offered: `@type` and the highest-priority actor always, plus each actor predicate that
-	 *  appears on a visible node, plus the serving site once the view holds data from MORE than one site (a single-site
+	/** The group-by axes offered: `@type` and the highest-priority actor always, plus each actor predicate and each edge to the
+	 *  record a node is part of that appears on a visible node, plus the serving site once the view holds data from MORE than one site (a single-site
 	 *  graph doesn't have sites to separate): all derived from the data, so an axis the graph does not carry never shows. */
 	private get groupByAxes(): string[] {
-		const roleLabels = roleEdgeLabels();
+		const groupLabels = [...roleEdgeLabels(), ...containerEdgeLabels()];
 		const present = new Set<string>();
 		const sites = new Set<unknown>();
 		for (const n of this.visibleModel().nodes)
 			if (n.properties) {
-				for (const rel of roleLabels) if (n.properties[rel] !== undefined) present.add(rel);
+				for (const rel of groupLabels) if (n.properties[rel] !== undefined) present.add(rel);
 				if (n.properties[SITE_KEY] !== undefined) sites.add(n.properties[SITE_KEY]);
 			}
-		return ["type", "role", ...roleLabels.filter((rel) => present.has(rel)), ...(sites.size > 1 ? [SITE_KEY] : [])];
+		return ["type", "role", ...groupLabels.filter((rel) => present.has(rel)), ...(sites.size > 1 ? [SITE_KEY] : [])];
 	}
 	/** Grouping/enclosures only apply when the user turned grouping on AND the active view is NOT a lane view (a lane view
 	 *  IS its own grouping: its lanes are the axis; role/type enclosure boxes would overlap the lanes). The
@@ -317,6 +318,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		// choice must not place its nodes in container cells: that overrides the lane placement and the diagram is lost.
 		grouped: () => this.groupingActive(),
 		groupBy: () => this.groupBy,
+		sectionAxis: () => (this.config.grouped ? this.groupBy : undefined),
 		quads: () => this.model.quads,
 		visibleQuads: () => this.model.visibleQuads,
 		hiddenGraphs: () => this.model.hiddenGraphs,
@@ -1368,6 +1370,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			prune: this.config.prune,
 			site,
 			roleRels: roleEdgeLabels(),
+			containerRels: containerEdgeLabels(),
 			references,
 			viewType: this.viewType,
 			options,

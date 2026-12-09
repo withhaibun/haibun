@@ -28,7 +28,7 @@ const quads: TQuad[] = [
 ];
 
 const model = (over: Partial<Parameters<typeof visibleGraphModel>[0]> = {}) =>
-	visibleGraphModel({ quads, clusters: [], hiddenGraphs: [], hiddenPredicates: [], prune: false, roleRels: [], references: [], ...over });
+	visibleGraphModel({ quads, clusters: [], hiddenGraphs: [], hiddenPredicates: [], prune: false, roleRels: [], containerRels: [], references: [], ...over });
 
 const ids = (m: ReturnType<typeof visibleGraphModel>): string[] => m.nodes.map((n) => n.id).sort();
 const rels = (m: ReturnType<typeof visibleGraphModel>): string[] => m.edges.map((e) => e.predicate).sort();
@@ -88,6 +88,7 @@ describe("a record the store doesn't hold, which a held task requires", () => {
 			hiddenPredicates: [],
 			prune: false,
 			roleRels: [],
+			containerRels: [],
 			references,
 			viewType: "gantt",
 			options: {},
@@ -105,6 +106,7 @@ describe("the hash a repaint compares before it builds a model (PF31)", () => {
 		hiddenPredicates: [],
 		prune: false,
 		roleRels: [],
+		containerRels: [],
 		references: [],
 		viewType: "force",
 		options: { flatten: false },
@@ -131,8 +133,8 @@ describe("the hash a repaint compares before it builds a model (PF31)", () => {
 
 describe("how many nodes prune takes out", () => {
 	it("counts the nodes without an edge, and counts zero when prune is off", () => {
-		expect(visibleGraph({ quads, clusters: [], hiddenGraphs: [], hiddenPredicates: [], prune: false, roleRels: [], references: [] }).pruned).toBe(0);
-		const pruned = visibleGraph({ quads, clusters: [], hiddenGraphs: ["Email", "File"], hiddenPredicates: [], prune: true, roleRels: [], references: [] });
+		expect(visibleGraph({ quads, clusters: [], hiddenGraphs: [], hiddenPredicates: [], prune: false, roleRels: [], containerRels: [], references: [] }).pruned).toBe(0);
+		const pruned = visibleGraph({ quads, clusters: [], hiddenGraphs: ["Email", "File"], hiddenPredicates: [], prune: true, roleRels: [], containerRels: [], references: [] });
 		expect(ids(pruned.model), "the one linked node is the Principal, whose edges went with the hidden types").toEqual([]);
 		expect(pruned.pruned).toBe(1);
 	});

@@ -20,6 +20,8 @@ export type TBuildGraphModelOptions = {
 	clusters?: TCluster[];
 	/** Lists the predicates, in priority order, whose target is the node's HypermediaRole. The build merges each node's role onto `properties[HYPERMEDIA_ROLE_KEY]` where this is set, so a pure group-key selector reads the role without walking the edges again. */
 	roleRels?: readonly string[];
+	/** Lists the predicates that name the record a node is part of. The build records each one's target on `properties[predicate]`, as it does an actor's, so a group-key selector reads it. */
+	containerRels?: readonly string[];
 	/** Names the responding instance's site principal. It is the serving site of every node that a cluster's `sites` doesn't override. The build merges each node's serving site onto `properties[SITE_KEY]` where this is set. */
 	site?: string;
 };

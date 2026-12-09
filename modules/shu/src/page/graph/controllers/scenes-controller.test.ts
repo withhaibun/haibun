@@ -24,6 +24,10 @@ import {
 } from "./scenes-controller.js";
 import { MAX_PER_TYPE_LIMIT } from "../domains/snapshot.js";
 import { clearStoredFields } from "../../../test/setup.js";
+import { FORCE_LAYOUT, SceneLayout, type TLayoutOptions } from "../../../test/scene-layout.js";
+import { containerEdgeLabels } from "../../controllers/catalog-controller.js";
+import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import type { TQuad } from "@haibun/core/lib/quad-types.js";
 
 const StateSchema = z.object({ overrides: z.record(z.string(), z.boolean()).default({}), limit: z.number().default(10), hovered: z.string().optional() });
 
@@ -256,5 +260,40 @@ describe("the tasks gantt scene every deployment with scheduled or dependency-li
 		expect(scene).toBeDefined();
 		expect(scene?.state["shu-polymorphic-graph-view"]).toEqual({ viewType: "gantt", nodeLabels: true, edgeLabels: true });
 		expect(scene?.state["shu-graph-filter"]).toEqual({ overrides: { Action: true, Email: false, Note: false, SeqPath: false } });
+	});
+
+	it("draws what the tasks gantt scene opens on: each task on its own row under the heading of the task it is part of, and an undated record below", () => {
+		const partOf = "isPartOf";
+		declareSpec({
+			...ganttSite,
+			rels: { ...ganttSite.rels, Action: { ...ganttSite.rels?.Action, [partOf]: LinkRelations.PART_OF.rel } },
+			edgeRanges: { Action: { requires: ["Action"], [partOf]: ["Action"] } },
+		});
+		const view = builtInScenes().find((s) => s.id === GANTT_SCENE)?.state["shu-polymorphic-graph-view"] as Pick<TLayoutOptions, "viewType" | "grouped" | "groupBy">;
+		expect(view).toMatchObject({ grouped: true, groupBy: partOf });
+		const quad = (subject: string, predicate: string, object: string, objectType?: string): TQuad => ({
+			subject,
+			namedGraph: "Action",
+			predicate,
+			object,
+			timestamp: 0,
+			accessLevel: Access.private,
+			objectType,
+		});
+		const task = (id: string, start: string, parent?: string): TQuad[] => [
+			quad(id, LinkRelations.STARTED_AT_TIME.rel, `2026-12-07T${start}:00:00.000Z`),
+			quad(id, LinkRelations.ENDED_AT_TIME.rel, "2026-12-07T14:00:00.000Z"),
+			...(parent === undefined ? [] : [quad(id, partOf, parent, "Action")]),
+		];
+		const layout = new SceneLayout({ ...FORCE_LAYOUT, ...view, containerRels: containerEdgeLabels() });
+		const bake = "Bake the rye bread";
+		layout.feed([...task(bake, "06"), ...task("Mill the rye flour", "07", bake), ...task("Mix the rye dough", "09", bake), quad("A note", LinkRelations.CONTENT.rel, "text")]);
+		const sections = layout.adornment?.sections ?? [];
+		expect(sections.map(({ title }) => title)).toContain(bake);
+		const rowOf = new Map(layout.nodes.map((n) => [n.id, n.y]));
+		expect(new Set(rowOf.values()).size).toBe(rowOf.size);
+		const bakeHeading = sections.find(({ title }) => title === bake)?.y ?? Number.NEGATIVE_INFINITY;
+		for (const bar of ["Mill the rye flour", "Mix the rye dough"]) expect(rowOf.get(bar)).toBeLessThan(bakeHeading);
+		expect(rowOf.get("A note")).toBeLessThan(Math.min(...["Mill the rye flour", "Mix the rye dough", bake].map((name) => rowOf.get(name) ?? Number.NaN)));
 	});
 });

@@ -13,7 +13,7 @@ import type { TTaskState } from "@haibun/core/lib/records/domains/task-state.js"
 /** A schedulable node: an id + label, a start/end on the calendar (epoch ms), optional effort (work, in the same unit
  *  as the elapsed span), the ids of the tasks that precede it, and the task states its record holds (core `task-state.ts`), empty where
  *  it holds none. Consumed by the 3D gantt layout (positions + duration widths). */
-export type TGanttTask = { id: string; label: string; start: number; end: number; effort?: number; dependsOn?: string[]; section?: string; states: readonly TTaskState[] };
+export type TGanttTask = { id: string; label: string; start: number; end: number; effort?: number; dependsOn?: string[]; states: readonly TTaskState[] };
 
 /** The task states of each subject, by its id, as the read of task states returns them. A subject it doesn't name holds none. */
 export type TStatesOf = ReadonlyMap<string, readonly TTaskState[]>;
@@ -25,7 +25,6 @@ const G_DURATION = LinkRelations.GANTT_DURATION.rel;
 const G_EFFORT = LinkRelations.GANTT_EFFORT.rel;
 const G_DEPENDS = LinkRelations.GANTT_DEPENDS.rel;
 const GENERATED = LinkRelations.GENERATED_AT_TIME.rel;
-const PART_OF = LinkRelations.PART_OF.rel;
 
 /** The length of a task whose record states neither a start nor an end: one day, placed after its prerequisites. */
 export const UNDATED_TASK_MS = 86_400_000;
@@ -65,7 +64,6 @@ export function quadsToGanttModel(quads: TQuad[], relOf: RelOf, statesOf: TState
 		let duration: number | undefined;
 		let effort: number | undefined;
 		const dependsOn: string[] = [];
-		let section: string | undefined;
 		for (const q of sq) {
 			const rel = relOf(q.predicate, q.namedGraph);
 			if (isSubPropertyOf(rel, G_START)) starts.push(parseTime(q.object));
@@ -74,11 +72,10 @@ export function quadsToGanttModel(quads: TQuad[], relOf: RelOf, statesOf: TState
 			else if (isSubPropertyOf(rel, G_EFFORT)) effort = parseNum(q.object);
 			else if (isSubPropertyOf(rel, G_DEPENDS) && typeof q.object === "string") dependsOn.push(q.object);
 			else if (rel === GENERATED) generated.push(parseTime(q.object));
-			else if (isSubPropertyOf(rel, PART_OF) && typeof q.object === "string") section = q.object;
 		}
 		// A subject the read of task states doesn't name holds no task state.
 		const states = statesOf.get(subject) ?? [];
-		const task = { id: subject, label: subject, effort, dependsOn: dependsOn.length > 0 ? dependsOn : undefined, ...(section === undefined ? {} : { section }), states };
+		const task = { id: subject, label: subject, effort, dependsOn: dependsOn.length > 0 ? dependsOn : undefined, states };
 		// A subject can carry several start-kind times (an activity's startedAtTime plus its record's generatedAtTime);
 		// min/max keeps the true interval regardless of quad order.
 		const start = Math.min(...starts.filter((t) => !Number.isNaN(t)));

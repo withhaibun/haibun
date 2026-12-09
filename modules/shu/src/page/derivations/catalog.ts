@@ -53,6 +53,8 @@ export type TCatalog = {
 	/** Each edge's relation, by the edge's name. */
 	edgeRels: Record<string, string>;
 	roleEdgeLabels: readonly string[];
+	/** The edges that name the record a record is part of: each edge whose relation is a subproperty of isPartOf, by name. */
+	containerEdgeLabels: readonly string[];
 	roleEdgeLabelSet: ReadonlySet<string>;
 	fromActorEdgeLabels: ReadonlySet<string>;
 	toActorEdgeLabels: ReadonlySet<string>;
@@ -128,6 +130,7 @@ function derive({ concerns, domains }: TCatalogSource): TCatalog {
 		instrumentationTypes: new Set(),
 		edgeRels: {},
 		roleEdgeLabels: [],
+		containerEdgeLabels: [],
 		roleEdgeLabelSet: new Set(),
 		fromActorEdgeLabels: new Set(),
 		toActorEdgeLabels: new Set(),
@@ -187,6 +190,10 @@ function derive({ concerns, domains }: TCatalogSource): TCatalog {
 		...catalog,
 		roleEdgeLabels,
 		roleEdgeLabelSet: new Set(roleEdgeLabels),
+		containerEdgeLabels: Object.entries(catalog.edgeRels)
+			.filter(([, rel]) => isSubPropertyOf(rel, LinkRelations.PART_OF.rel))
+			.map(([edge]) => edge)
+			.sort(),
 		fromActorEdgeLabels: new Set(actorEdgeWeights(concerns, LinkRelations.FROM_ACTOR.rel, fromActorRels()).keys()),
 		toActorEdgeLabels: new Set(actorEdgeWeights(concerns, LinkRelations.TO_ACTOR.rel, toActorRels()).keys()),
 		roleNouns,

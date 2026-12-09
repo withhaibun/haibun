@@ -120,6 +120,8 @@ export type TLayoutOptions = {
 	hiddenGraphs: string[];
 	hiddenPredicates: string[];
 	prune: boolean;
+	/** The edges that name the record a node is part of, which a grouping axis may name. */
+	containerRels: readonly string[];
 };
 
 export const FORCE_LAYOUT: TLayoutOptions = {
@@ -131,6 +133,7 @@ export const FORCE_LAYOUT: TLayoutOptions = {
 	hiddenGraphs: [],
 	hiddenPredicates: [],
 	prune: false,
+	containerRels: [],
 };
 
 /** The scene's layout of a graph: the parts the scene composes, composed the same way. */
@@ -147,6 +150,8 @@ export class SceneLayout {
 	#ganttTargets = new Map<string, GanttTarget>();
 	#lanePlaces = new Map<string, TLanePlace>();
 	#ganttScale?: GanttScale;
+	/** The axis and section headings a calendar draws, null off a calendar. */
+	adornment: Adornment = null;
 	#anchors = new Map<string, GroupAnchor>();
 	#sizes = new Map<string, { w: number; h: number }>();
 	readonly #renderTypes = buildRenderTypeRegistry(
@@ -170,6 +175,7 @@ export class SceneLayout {
 			flatten: () => this.#effective().flatten,
 			grouped: () => this.#effective().grouped,
 			groupBy: () => this.options.groupBy,
+			sectionAxis: () => (this.options.grouped ? this.options.groupBy : undefined),
 			quads: () => this.#quads,
 			visibleQuads: () => this.#quads,
 			hiddenGraphs: () => this.options.hiddenGraphs,
@@ -188,7 +194,9 @@ export class SceneLayout {
 			setGanttScale: (scale) => {
 				this.#ganttScale = scale;
 			},
-			setGanttAdornment: (_adornment: Adornment) => undefined,
+			setGanttAdornment: (adornment) => {
+				this.adornment = adornment;
+			},
 			setGanttShapeSig: () => undefined,
 			zFactor: () => this.renderType.zFactor,
 			laneZ: (id) => this.renderType.lanePlacement(id)?.z,
@@ -326,6 +334,7 @@ export class SceneLayout {
 			hiddenPredicates: this.options.hiddenPredicates,
 			prune: this.options.prune,
 			roleRels: [],
+			containerRels: this.options.containerRels,
 			references: [],
 		});
 		return this.#model;

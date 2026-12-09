@@ -17,6 +17,7 @@ import {
 	getPropertyDefinition,
 	getTypeRels,
 	getTypes,
+	containerEdgeLabels,
 	instrumentationTypes,
 	typeGroups,
 	toActorEdgeLabels,
@@ -218,9 +219,15 @@ export function builtInScenes(): TScene[] {
 	}
 	const ganttTypes = ganttSceneTypes();
 	if (ganttTypes.length > 0) {
+		// The calendar sections its rows by the record each is part of, where the task types declare an edge to one.
+		const partOf = containerEdgeLabels().find((edge) => ganttTypes.some((type) => edgeEntriesOf(type).some(([name]) => name === edge)));
+		const sections = partOf === undefined ? {} : { grouped: true, groupBy: partOf };
 		scenes.push({
 			id: GANTT_SCENE,
-			state: { [SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: { viewType: VIEW.gantt, nodeLabels: true, edgeLabels: true }, [SHU_TAG.GRAPH_FILTER]: { overrides: typeOverrides(ganttTypes) } },
+			state: {
+				[SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: { viewType: VIEW.gantt, nodeLabels: true, edgeLabels: true, ...sections },
+				[SHU_TAG.GRAPH_FILTER]: { overrides: typeOverrides(ganttTypes) },
+			},
 		});
 	}
 	return scenes;

@@ -151,6 +151,13 @@ export function buildGraphModelFromQuads(quads: TQuad[], options?: TBuildGraphMo
 		}
 	}
 
+	// Records the record each node is part of on `properties[predicate]`, which a "group by <predicate>" axis reads, as it reads an actor.
+	const containerRels = new Set(options?.containerRels);
+	for (const e of edges) {
+		const node = nodeMap.get(e.from);
+		if (node !== undefined && containerRels.has(e.predicate)) node.properties[e.predicate] ??= e.to;
+	}
+
 	const dedup = new Map<string, GraphEdge>();
 	for (const e of edges) dedup.set(`${e.graph}|${e.from}|${e.predicate}|${e.to}`, e);
 	return { nodes: Array.from(nodeMap.values()), edges: Array.from(dedup.values()) };
