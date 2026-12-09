@@ -59,7 +59,7 @@ describe("contract.products", () => {
 		expect(writeLevels({ contract: written("cart") }, domains)).toEqual([Access.public]);
 		expect(writeLevels({ contract: written({ order: "order", receipt: "receipt" }) }, domains), "a receipt isn't a stored type").toEqual([Access.private]);
 		expect(writeLevels({ contract: { products: "cart" } }, domains), "a step that writes its own records doesn't have its products written").toEqual([]);
-		expect(writeLevels({ contract: { read: true, products: "cart" } }, domains), "a read doesn't write").toEqual([]);
+		expect(writeLevels({ contract: { products: "cart" } }, domains), "a read doesn't write").toEqual([]);
 		expect(
 			writeLevels({ contract: { products: "receipt", changes: [recordChange("Audit"), { persistedAs: "Order", key: "total" }] } }, domains),
 			"the types its changes name",
@@ -69,15 +69,16 @@ describe("contract.products", () => {
 	});
 
 	it("carries each form in a descriptor, reading a lone `of` as the statement form", () => {
-		for (const products of ["cart", { of: "statement" }, { order: "order", receipt: "receipt" }]) expect(StepContractSchema.parse({ products })).toEqual({ products });
-		expect(contractProducts({ contract: StepContractSchema.parse({ products: { of: "statement" } }) })).toEqual({ of: "statement" });
+		for (const products of ["cart", { of: "statement" }, { order: "order", receipt: "receipt" }])
+			expect(StepContractSchema.parse({ read: false, products })).toEqual({ read: false, products });
+		expect(contractProducts({ contract: StepContractSchema.parse({ read: true, products: { of: "statement" } }) })).toEqual({ of: "statement" });
 	});
 
 	it("carries products that rest on outside input as assumed, and states the assumption to a reader", () => {
-		const contract = StepContractSchema.parse({ assumed: true, products: "entities", states: ["the entities are named"] });
+		const contract = StepContractSchema.parse({ read: false, assumed: true, products: "entities", states: ["the entities are named"] });
 		expect(contract.assumed).toBe(true);
 		expect(contractLines(contract)).toEqual(["After the call: the entities are named.", ASSUMED_SAID]);
-		expect(contractLines(StepContractSchema.parse({ products: "entities" }))).toEqual([]);
+		expect(contractLines(StepContractSchema.parse({ read: false, products: "entities" }))).toEqual([]);
 	});
 });
 
@@ -119,7 +120,8 @@ describe("contract terms", () => {
 			stepWrites({ contract: { products: "text", changes: [recordChange(CAPABILITY.topology.persistedAs), revoked] } }, "S-sync", persistedAs),
 			"a type the changes list whole",
 		).toEqual({ step: "S-sync", products: ["Capability"], changes: [revoked], typeOf: [], unitsGiven: false, refused: [], written: [] });
-		expect(stepWrites({ contract: { products: "capability" } }, "S-delegate", persistedAs)).toBeUndefined();
+		expect(stepWrites({ contract: { written: "create", products: "capability" } }, "S-delegate", persistedAs), "a write that lists no changes").toBeUndefined();
+		expect(stepWrites({ contract: { products: "capability" } }, "S-read", persistedAs), "a read allows no write").toMatchObject({ products: [], changes: [] });
 		const naming = stepWrites({ contract: { products: "text", changes: [typeOfChange("label"), UNITS_GIVEN] } }, "S-create", persistedAs);
 		expect(naming, "the parameters whose named type the step writes, and whether it writes the types of the units it gives").toMatchObject({
 			products: [],

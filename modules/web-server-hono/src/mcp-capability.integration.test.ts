@@ -43,7 +43,7 @@ class ProtectedStepper extends AStepper {
 			description: TEST_STEP,
 			exact: "mcp read level",
 			readsAt: Access.public,
-			contract: { read: true as const, products: TEST_DOMAIN.readAt },
+			contract: { products: TEST_DOMAIN.readAt },
 			action: async () => actionOKWithProducts({ at: readingAt() ?? "unbounded" }),
 		},
 		echoesItsCaller: {
@@ -204,7 +204,7 @@ class AudienceConfinedStepper extends AStepper {
 			description: TEST_STEP,
 			exact: "read mcp audience notes",
 			readsAt: Access.private,
-			contract: { read: true as const, products: CONFINED_DOMAIN },
+			contract: { products: CONFINED_DOMAIN },
 			action: async () => {
 				const found = await this.getWorld()
 					.shared.getStore()

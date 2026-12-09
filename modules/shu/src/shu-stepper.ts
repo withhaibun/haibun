@@ -28,6 +28,7 @@ import type { TServedAsset } from "./ports.js";
 import { BUNDLE_NAMES, bundleFileName } from "./domains/bundle-files.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
+import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 
 /** The domain of where a graph view placed each node. */
 const DOMAIN_GRAPH_LAYOUT = "graph-layout";
@@ -85,8 +86,6 @@ function validateMountPath(path: string): string | undefined {
 }
 
 export default class ShuStepper extends AStepper implements IHasOptions {
-	/** Its steps serve apps on the feature's web server, which the feature's start clears, and open views. */
-	effectsStayInStore = true;
 	/** The path of each app this feature's web server serves. */
 	private readonly appPaths = new Set<string>();
 	description = "Serves the @haibun/shu hypermedia SPA at a given path";
@@ -216,7 +215,7 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 			description:
 				"Mounts the shu app on the feature's web server at the path, with the page's bundles, their chunks and source maps, and the JSON-LD context the page reads. Fails when the web server isn't loaded, or the path doesn't start with a slash, or the path ends with one.",
 			// A mount is the server's in-memory state; the step doesn't write a store record.
-			contract: { changes: [] },
+			contract: { actionType: OUTSIDE_ACTION.activate, changes: [] },
 			action: ({ path }) => {
 				const webserver = getFromRuntime(this.getWorld().runtime, WEBSERVER) as IWebServer;
 				if (!webserver) return actionNotOK("webserver not available, load web-server-stepper before shu");
@@ -231,18 +230,16 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 			readsAt: Access.public,
 			gwta: "show shu apps",
 			description: "Where this instance serves shu: the path of each app it mounted, which a reader opens under the instance's address.",
-			contract: { read: true, products: DOMAIN_SHU_APPS },
+			contract: { products: DOMAIN_SHU_APPS },
 			action: () => actionOKWithProducts({ apps: [...this.appPaths].map((path) => ({ path })), ...counted(this.appPaths.size) }),
 		},
 		showPolymorphicGraphView: {
-			readsAt: Access.private,
 			gwta: "show polymorphic graph view",
 			description:
 				"Opens the polymorphic graph view of the shu app: one graph as a force cloud, a layered flow, a gantt or a sequence. The dispatcher injects the markers that mount the view from the domain's declaration.",
 			// Opened through the same affordance path as every other view: the products domain is the view's own, and the
 			// step-hypermedia projection injects what mounts it from the registered declaration.
-			// A read at the level of the records the graph shows, as `show monitor` is.
-			contract: { read: true, products: SHU_TAG.POLYMORPHIC_GRAPH_VIEW },
+			contract: { products: SHU_TAG.POLYMORPHIC_GRAPH_VIEW, changes: [] },
 			action: () => actionOKWithProducts({}),
 		},
 		getGraphLayout: {
@@ -250,7 +247,7 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 			description:
 				"Returns where the graph view placed each node: the nodes and edges as pipe-delimited tokens, and the clusters with the count of each type's records and the count sampled. Fails, stating why the layout wasn't read, where the read throws.",
 			readsAt: Access.public,
-			contract: { read: true, products: DOMAIN_GRAPH_LAYOUT },
+			contract: { products: DOMAIN_GRAPH_LAYOUT },
 			action: async () => {
 				try {
 					return actionOKWithProducts(await graphLayout(this.getWorld()));

@@ -19,6 +19,8 @@ import { PROVE_KEY } from "@haibun/core/lib/rpc-wire.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { HOLDER_KIND } from "@haibun/core/lib/domains/caveats.js";
 
+import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
+
 const RELAY = "Relay:run";
 const GUARDED = "Relay:guarded";
 
@@ -30,7 +32,8 @@ class RelayStepper extends AStepper {
 			description: TEST_STEP,
 			gwta: "relay {what: statement}",
 			capability: RELAY,
-			contract: { products: { of: "what" } },
+			// It acts on actuality, so dispatch records the call and its nested steps.
+			contract: { products: { of: "what" }, actionType: OUTSIDE_ACTION.control },
 			reading: READING.within,
 			context: () => Promise.resolve(<T>(run: () => Promise<T>) => run()),
 		},

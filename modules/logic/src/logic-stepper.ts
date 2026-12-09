@@ -59,6 +59,7 @@ import { DOMAIN_REFUSAL } from "@haibun/core/lib/domains/refusal.js";
 import { NOT_THAT_GWTA } from "@haibun/core/lib/steps/domains/contract.js";
 import { PLAN_CHANGES } from "./domains/plan.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
+import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 
 /** The feature's step records, as the members of the steps domain. */
 const steps: TDomainDefinition = declareDomain({
@@ -77,8 +78,6 @@ const QUANTIFIED = `{what: ${DOMAIN_VARIABLE_NAME}} in {domain: ${DOMAIN_DOMAIN_
 export default class LogicStepper extends AStepper implements IHasCycles, IHasOptions {
 	/** It starts worker threads: the reasoner's sessions, which prove a waypoint's goal and a permission's containment as any step runs. */
 	processGrants = [PROCESS_GRANT.worker];
-	/** Its steps read and prove over the store; a combinator's statements run the steps of their own steppers, which state their own effects. */
-	effectsStayInStore = true;
 	description = "The logic engine that proves every step, and the readings it evaluates: negation, the unknown, implication, disjunction, the quantifiers and repetition";
 	steppers: AStepper[] = [];
 
@@ -195,7 +194,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 
 	steps = declareSteps({
 		whenever: {
-			contract: { changes: [] },
+			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
 			gwta: `whenever {condition:${DOMAIN_STATEMENT}}, {action:${DOMAIN_STATEMENT}}`,
 			description: "Proves the action again while the condition holds, within the engine's bound.",
 			reading: READING.whenever,
@@ -287,7 +286,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			gwta: "unification",
 			readsAt: Access.public,
 			description: "Reads the unification, as a page does after a step, now, or, under `as of`, at a step; a read from outside isn't recorded as actuality's step.",
-			contract: { read: true, products: DOMAIN_UNIFICATION },
+			contract: { products: DOMAIN_UNIFICATION },
 			action: (_args, featureStep) => unificationAt(this.goalScope(), featureStep, inCall()?.asOf, taskStatesPorts(this.getWorld()), suiteRunsPorts(this.getWorld())),
 		},
 		showDerivation: {
@@ -305,7 +304,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			gwta: `derivation of step {step: ${DOMAIN_INDIVIDUAL_ADDRESS}}`,
 			description:
 				"Reads the derivation of a step actuality recorded, from the records its proof wrote, without proving it again: its verdict, the frames of its records, the calls among them with the actions that allowed each, and the line of the first goal it couldn't prove.",
-			contract: { read: true, products: DOMAIN_DERIVATION },
+			contract: { products: DOMAIN_DERIVATION },
 			action: async ({ step }) => actionOKWithProducts(await derivationOfRecord(this.getWorld(), this.steppers, reasoner(), step)),
 		},
 		individualsOf: {
@@ -313,7 +312,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			gwta: `individuals of {expression: ${DOMAIN_CLASS_EXPRESSION}}`,
 			description:
 				"Returns the records a class expression entails as its members, through the reasoner over the ontology and the records an expression's names reach, under the caller's authority. A member the records don't entail may exist.",
-			contract: { read: true, products: DOMAIN_ENTAILED_MEMBERS },
+			contract: { products: DOMAIN_ENTAILED_MEMBERS },
 			action: async ({ expression }) => {
 				return actionOKWithProducts(countedMembers(await this.members(expression)));
 			},
@@ -323,7 +322,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			gwta: `individual {address: ${DOMAIN_INDIVIDUAL_ADDRESS}} is a {expression: ${DOMAIN_CLASS_EXPRESSION}}`,
 			description:
 				"An instance check: holds where the reasoner entails ClassAssertion(E X), the record at an address as a member of a class expression, and is refuted where the membership implies two classes an axiom states disjoint, naming the axioms. A membership the records don't entail and don't contradict is unknown, which isn't false in the open world, so the claim fails closed.",
-			contract: { read: true, products: DOMAIN_CLAIM },
+			contract: { products: DOMAIN_CLAIM },
 			entails: (terms) => claimEntailment({ individual: valueAt(terms, "address", CLAIM_TERMS), expression: valueAt(terms, "expression", CLAIM_TERMS) }, this.getWorld().domains),
 			action: ({ address, expression }) => instanceChecked(this.claimScope(), address, expression),
 		},
@@ -332,7 +331,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			gwta: `every {sub: ${DOMAIN_CLASS_EXPRESSION}} is a {sup: ${DOMAIN_CLASS_EXPRESSION}}`,
 			description:
 				"A subsumption check: holds where the ontology entails SubClassOf(E1 E2), that every member of the first class expression is a member of the second, and is refuted where the records entail a member of the first and the two expressions are entailed disjoint. Fails closed otherwise, and its products hold the witness as data: the subsumption that isn't entailed and the entailed members of the first that the second doesn't hold.",
-			contract: { read: true, products: DOMAIN_CLAIM },
+			contract: { products: DOMAIN_CLAIM },
 			entails: (terms) => claimEntailment({ sub: valueAt(terms, "sub", CLAIM_TERMS), sup: valueAt(terms, "sup", CLAIM_TERMS) }, this.getWorld().domains),
 			action: ({ sub, sup }) => subsumptionChecked(this.claimScope(), sub, sup),
 		},
@@ -341,7 +340,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			gwta: `some {expression: ${DOMAIN_CLASS_EXPRESSION}}`,
 			description:
 				"An instance retrieval: holds where the reasoner entails a named individual as a member of a class expression, which its products name as the witness. Without one the claim is unknown, which isn't false in the open world, so it fails closed.",
-			contract: { read: true, products: DOMAIN_ENTAILED_MEMBERS },
+			contract: { products: DOMAIN_ENTAILED_MEMBERS },
 			entails: (terms) => claimEntailment({ some: valueAt(terms, "expression", CLAIM_TERMS) }, this.getWorld().domains),
 			action: ({ expression }) => retrievalChecked(this.claimScope(), expression),
 		},
@@ -350,7 +349,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			gwta: `feature {feature: ${DOMAIN_CLAIMED_FEATURE}} entails {claim: ${DOMAIN_CONTRACT_CLAIM}}`,
 			description:
 				"A claim over a background's contracts: binds each parameter of its steps that an earlier step's products don't supply to a fresh individual of its declared domain, chains the steps' `requires` and `states` in order, and holds where the relations' rules derive the claim, a statement as `relation(variable, …)`, for every value of those domains. It is refuted where a contract states the claim's negation, and unknown otherwise, naming the first fact between the claim's individuals that the chain doesn't derive.",
-			contract: { read: true, products: DOMAIN_CLAIM },
+			contract: { products: DOMAIN_CLAIM },
 			action: ({ feature, claim }) => featureClaim(this.getWorld(), this.steppers, reasoner(), feature, claim),
 		},
 		lineRendersAsWritten: {
@@ -358,7 +357,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			gwta: `line {line: ${DOMAIN_TEXT}} renders from its term as written`,
 			description:
 				"Parses a line to its statement through the step it resolves to, renders the statement as its canonical line through the same step's pattern, and holds where the line is its canonical line.",
-			contract: { read: true, products: DOMAIN_LINE_STATEMENT },
+			contract: { products: DOMAIN_LINE_STATEMENT },
 			action: ({ line }) => {
 				const world = this.getWorld();
 				const statement = lineAst(world, this.steppers, line);
@@ -370,7 +369,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			},
 		},
 		callIsLine: {
-			contract: { read: true },
+			contract: {},
 			readsAt: Access.public,
 			gwta: `call {method: ${DOMAIN_STEP_METHOD}} with {input: ${DOMAIN_JSON_OBJECT}} is the line {line: ${DOMAIN_TEXT}}`,
 			description: "Holds where a call a transport carries, a method with its named parameters, and a line parse to the same statement, as a model's tool call and a line do.",

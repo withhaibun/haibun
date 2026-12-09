@@ -19,6 +19,7 @@ import type { TReasoner } from "../ports.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
+import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 
 const action = async () => OK;
 /** A composite domain whose key holds a slash, as a namespaced domain's does. */
@@ -46,15 +47,18 @@ const domains = mapDefinitionsToDomains(
 
 class Shop extends AStepper {
 	description = "Fills a cart, places an order from it, and prints its receipt.";
-	steps = declareSteps({
-		fillCart: { description: TEST_STEP, gwta: "fill a cart", contract: { products: "cart" }, action },
-		placeOrder: { description: TEST_STEP, gwta: "place an order from {cart: cart}", contract: { products: "order" }, action },
-		printReceipt: { description: TEST_STEP, gwta: "print a receipt for {order: order}", contract: { products: "receipt" }, action },
-		loopA: { description: TEST_STEP, gwta: "turn {b: loop-b} to a", contract: { products: "loop-a" }, action },
-		loopB: { description: TEST_STEP, gwta: "turn {a: loop-a} to b", contract: { products: "loop-b" }, action },
-		audit: { description: TEST_STEP, gwta: "audit {ledger: ledger}", action },
-		ship: { description: TEST_STEP, gwta: "ship {shipment: shipment}", contract: { products: "delivery" }, action },
-	});
+	steps = declareSteps(
+		{
+			fillCart: { description: TEST_STEP, gwta: "fill a cart", contract: { products: "cart" }, action },
+			placeOrder: { description: TEST_STEP, gwta: "place an order from {cart: cart}", contract: { products: "order" }, action },
+			printReceipt: { description: TEST_STEP, gwta: "print a receipt for {order: order}", contract: { products: "receipt" }, action },
+			loopA: { description: TEST_STEP, gwta: "turn {b: loop-b} to a", contract: { products: "loop-a" }, action },
+			loopB: { description: TEST_STEP, gwta: "turn {a: loop-a} to b", contract: { products: "loop-b" }, action },
+			audit: { description: TEST_STEP, gwta: "audit {ledger: ledger}", action },
+			ship: { description: TEST_STEP, gwta: "ship {shipment: shipment}", contract: { products: "delivery" }, action },
+		},
+		OUTSIDE_ACTION.create,
+	);
 }
 
 const signatures = stepSignatures([new Shop()]);

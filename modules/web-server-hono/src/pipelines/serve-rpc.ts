@@ -26,7 +26,7 @@ import {
 import { runWithRequestContext, requestBaseIri } from "@haibun/core/lib/request-context.js";
 import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import { runRegistry, type StepRegistry } from "@haibun/core/lib/step-registry.js";
-import { isRead, mayCall } from "@haibun/core/lib/domains/actions.js";
+import { leavesRecord, mayCall } from "@haibun/core/lib/domains/actions.js";
 import { activeSitePrincipal, allocateSyntheticSeqPath } from "@haibun/core/lib/domains/host-id.js";
 import { SERVING } from "@haibun/core/lib/domains/serving.js";
 import { streamContext } from "@haibun/core/lib/step-stream-context.js";
@@ -109,14 +109,14 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 			const hr = await runWithRequestContext({ baseIri }, () => dispatchCall(within, caller, featureStep, { readingAt: msg.readingAt, writingAt: msg.writingAt }));
 			// A step that isn't a read leaves its record, from which a reader reads why it was refused.
 			if (!hr.ok) {
-				const step = isRead(tool.descriptor) ? undefined : stepRecordOf(world.tag, featureStep.seqPath);
+				const step = leavesRecord(tool.descriptor) ? stepRecordOf(world.tag, featureStep.seqPath) : undefined;
 				return hr.refused !== undefined && hr.remedy !== undefined
 					? callRefused(method, hr.refused, hr.remedy, step, hr.contract?.statement, verdictOf(hr))
 					: callFailed(method, hr.errorMessage, hr.remedy, step, hr.contract?.statement, verdictOf(hr));
 			}
 			// A step that isn't a read states the path and the id of its record, from which a reader reads why it holds and names what it did.
 			const answered = hr.products === undefined ? ANSWERED_WITHOUT_PRODUCTS : hr.products;
-			if (isRead(tool.descriptor)) return answered;
+			if (!leavesRecord(tool.descriptor)) return answered;
 			const record = { persistedAs: SEQ_PATH_LABEL, id: stepRecordOf(world.tag, featureStep.seqPath) };
 			return { ...answered, [TRACE_SEQ_PATH]: featureStep.seqPath, [TRACE_RECORD]: record };
 		} catch (err) {

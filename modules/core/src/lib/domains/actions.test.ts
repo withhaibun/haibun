@@ -18,6 +18,10 @@ import {
 	readAction,
 	readCeilingOf,
 	requiredAction,
+	isRead,
+	isSafe,
+	leavesRecord,
+	outlivesFeature,
 	seenAt,
 	visibleInAudience,
 	writeAction,
@@ -27,6 +31,8 @@ import {
 } from "./actions.js";
 import { Access, levelsWithin, withinAccess } from "./resources.js";
 import { REFUSAL_CAUSE } from "./refusal.js";
+import { OUTSIDE_ACTION } from "./vocabularies.js";
+import { recordChange } from "../steps/domains/contract.js";
 import { refusalOf } from "../test/refusals.js";
 
 /** The time the tests read delegations at: after every expiry in the past the tests state, and before every expiry in the future. */
@@ -37,18 +43,59 @@ describe("what a step requires", () => {
 		expect(requiredAction("Pool", "swim", { capability: ActionSchema.parse("Pool:enter") })).toBe("Pool:enter");
 	});
 
-	it("is a read at the level a read states", () => {
-		expect(requiredAction("Pool", "hours", { contract: { read: true }, readsAt: Access.public })).toBe("Read:public");
-		expect(requiredAction("Pool", "hours", { contract: { read: true }, readsAt: Access.private })).toBe("Read:private");
+	it("is a read at the level a read of records states, and the least read for a read that reads no records itself", () => {
+		expect(requiredAction("Pool", "hours", { contract: {}, readsAt: Access.private })).toBe("Read:private");
+		expect(requiredAction("Pool", "showPool", { contract: { products: "pool-view", changes: [] } }), "a view whose data loads through its own reads").toBe("Read:public");
 	});
 
-	it("is the step's own name for a step that doesn't declare a requirement, so a gate refuses that step to a caller that doesn't hold its name", () => {
+	it("is the step's own name for a step without a contract, or one that writes or acts outside the store", () => {
 		expect(requiredAction("Pool", "drain", {})).toBe("Pool:drain");
+		expect(requiredAction("Pool", "hours", { readsAt: Access.public }), "a step without a contract").toBe("Pool:hours");
+		expect(requiredAction("Pool", "fill", { contract: { written: "create", products: "water" } })).toBe("Pool:fill");
+	});
+});
+
+describe("whether a step is a read", () => {
+	const VIEW = { contract: { products: "pool-view", changes: [] } } as const;
+	it("is derived: a step that writes nothing and does nothing outside the store, such as a view opener, is a read", () => {
+		expect(isRead(VIEW)).toBe(true);
+		expect(isRead({ contract: { actionType: OUTSIDE_ACTION.read } }), "a ReadAction of a page").toBe(true);
 	});
 
-	it("is the step's own name for a step whose contract doesn't state read, since a step is a read only where its contract states it", () => {
-		expect(requiredAction("Pool", "hours", { readsAt: Access.public }), "a step without a contract writes").toBe("Pool:hours");
-		expect(requiredAction("Pool", "hours", { readsAt: Access.public, contract: { products: "hours" } }), "a contract that doesn't state read is a write's").toBe("Pool:hours");
+	it("isn't a read where the step writes the store, acts outside it, or starts a process", () => {
+		expect(isRead({ contract: { changes: [recordChange("Lane")] } }), "a store write").toBe(false);
+		expect(isRead({ contract: { written: "merge", products: "lane" } }), "products written").toBe(false);
+		expect(isRead({ contract: { changes: [], actionType: OUTSIDE_ACTION.control } }), "a click on actuality's page").toBe(false);
+		expect(isRead({ contract: { changes: [], actionType: OUTSIDE_ACTION.send } }), "a mail send with changes: []").toBe(false);
+		expect(isRead({ contract: {}, processGrants: ["child-process"] }), "a step that starts a process").toBe(false);
+		expect(isRead({}), "a step without a contract").toBe(false);
+	});
+
+	it("is the read a descriptor carries, which the derivation set, so a page and an RPC call read the same value", () => {
+		expect(isRead({ contract: { read: true } })).toBe(true);
+		expect(isRead({ contract: { read: false } }), "a descriptor whose step writes, though its contract lists no write").toBe(false);
+	});
+
+	it("is safe for a CheckAction, which a waypoint's proof may run and which a caller holding a read may not call", () => {
+		const probe = { contract: { actionType: OUTSIDE_ACTION.check } };
+		expect([isSafe(probe), isRead(probe)]).toEqual([true, false]);
+		expect(isSafe({ contract: { actionType: OUTSIDE_ACTION.send } })).toBe(false);
+	});
+
+	it("leaves a record unless it is a read or a page's report, whose record would prompt another report", () => {
+		expect([leavesRecord(VIEW), leavesRecord({ contract: { actionType: OUTSIDE_ACTION.inform } }), leavesRecord({ contract: { actionType: OUTSIDE_ACTION.control } })]).toEqual([
+			false,
+			false,
+			true,
+		]);
+	});
+
+	it("outlives its feature where it acts outside the store other than on actuality itself", () => {
+		const outlives = [OUTSIDE_ACTION.control, OUTSIDE_ACTION.activate, OUTSIDE_ACTION.send, OUTSIDE_ACTION.create].map((actionType) =>
+			outlivesFeature({ contract: { actionType } }),
+		);
+		expect(outlives).toEqual([false, false, true, true]);
+		expect(outlivesFeature({ contract: { changes: [recordChange("Lane")] } }), "a store write stays in the store").toBe(false);
 	});
 });
 

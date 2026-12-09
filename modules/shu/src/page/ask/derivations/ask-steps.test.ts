@@ -22,7 +22,7 @@ const conversationSteps = (stepperName: string): Parameters<typeof stepsShown>[0
 		stepName: "ask",
 		pattern: `ask ${stepperName}`,
 		paramDomains: { [ASK_PARAM.model]: "text", [ASK_PARAM.readLevel]: "text", [ASK_PARAM.prompt]: "text", [ASK_PARAM.question]: CONVERSATION_DOMAIN.QUESTION },
-		contract: { products: CONVERSATION_DOMAIN.RESPONSE },
+		contract: { read: false, products: CONVERSATION_DOMAIN.RESPONSE },
 	},
 	{
 		method: stepMethodName(stepperName, "session"),
@@ -30,7 +30,7 @@ const conversationSteps = (stepperName: string): Parameters<typeof stepsShown>[0
 		stepName: "session",
 		pattern: `read ${stepperName} session`,
 		paramDomains: { [SESSION_PARAM]: "text" },
-		contract: { products: CONVERSATION_DOMAIN.SESSION },
+		contract: { read: false, products: CONVERSATION_DOMAIN.SESSION },
 	},
 ];
 /** A target type that states itself a conversation target and links the step of `stepperName` that sends its records a turn. */
@@ -68,7 +68,7 @@ describe("the conversations a page offers", () => {
 			stepperName: "FileStepper",
 			stepName: "keep",
 			pattern: "keep a question's file",
-			contract: { products: CONVERSATION_DOMAIN.FILE },
+			contract: { read: false, products: CONVERSATION_DOMAIN.FILE },
 		};
 		const catalog = buildConcernCatalog(mapDefinitionsToDomains([targetType("Model", "ModelStepper"), targetType("Group", "GroupStepper")], resolveOrigin), []);
 		const list = stepListOf(stepsShown([...["ModelStepper", "GroupStepper"].flatMap(conversationSteps), keepsFile], CHAT_DOMAINS, catalog));

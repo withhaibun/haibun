@@ -100,7 +100,7 @@ export class StalenessStepper extends AStepper implements IHasOptions, IHasCycle
 			fallback: true,
 			description:
 				"Holds where a write of a record this record depends on flagged it stale and the record wasn't written again since, and returns the latest invalidation that names it at the caller's read level. Is refuted where the record is current, or the caller doesn't read an invalidation of it.",
-			contract: { read: true, products: DOMAIN_INVALIDATION },
+			contract: { products: DOMAIN_INVALIDATION },
 			action: ({ record }) => this.stale(record),
 		},
 	});

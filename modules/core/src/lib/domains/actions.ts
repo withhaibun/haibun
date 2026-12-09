@@ -8,6 +8,8 @@ import * as z from "zod";
 import { base64url } from "./content-address.js";
 import { ACCESS_BROADEST_FIRST, Access, AccessLevelSchema, LinkRelations, narrowerAccess, broadestOf, type AccessLevel, type TTypeLevels } from "./resources.js";
 import type { TContractSentences, TStatedContract, TStepContract } from "../steps/domains/contract.js";
+import type { TProcessGrant } from "../steps/domains/stepper.js";
+import { OUTSIDE_ACTION, type TOutsideAction } from "./vocabularies.js";
 import { REFUSAL_CAUSE, RefusalError, RELOAD } from "./refusal-terms.js";
 import type { TRefusalCause } from "./refusal.js";
 import type { TRemedy } from "../transport/domains/rpc-wire.js";
@@ -59,37 +61,86 @@ function readLevelOf(action: string): AccessLevel | undefined {
 	return parsed.success ? parsed.data : undefined;
 }
 
-/** A contract as a step declares it, as its descriptor carries it or as a page's fixture states it, which states whether the step is a read. */
-type TReadStated = { contract?: TStepContract | TContractSentences | TStatedContract };
+/** A step as `isRead` reads it: its contract as the step declares it, as its descriptor carries it or as a page's fixture states
+ *  it, and the process grants it declares. */
+type TReadStated = { contract?: TStepContract | TContractSentences | TStatedContract; processGrants?: readonly TProcessGrant[] };
 
 /** The action a step requires, and what it reads.
  *  - `capability`: the action a caller must hold to run the step, where it differs from the step's own name. A group of
  *    steps declares one action, so a delegation can name them together.
- *  - `readsAt`: the level of the content the step reads. A gate refuses the step to a caller that doesn't hold a read at
- *    this level. A read step states it, or states the capability that gates it.
- *  - `contract`: whether the step is a read, which `isRead` returns. */
+ *  - `readsAt`: the level of the store's records the step reads. A gate refuses the step to a caller that doesn't hold a read at
+ *    this level. A read that reads no records doesn't state it. */
 export type TStepReads = TReadStated & { capability?: string; readsAt?: AccessLevel };
 
-/** Returns whether a step is a read: its contract states `read`, that the step reads and doesn't change a record. A step
- *  without a contract, or with a contract that doesn't state `read`, is a write. A read's call into a running instance from
- *  outside actuality runs it and doesn't record it: it doesn't leave a step record, an announcement, a usage count or a kept
- *  result. Reading actuality isn't a step of actuality, so an instance read for a year doesn't write a year of records of
- *  those reads. A feature runs it as it runs any other step. */
-export const isRead = (step: TReadStated): boolean => step.contract?.read === true;
+/** The grant of a step that starts a process, which acts outside the store. */
+const STARTS_A_PROCESS: TProcessGrant = "child-process";
+
+/** The schema.org Action types of a step that reads what it acts on and changes nothing, as an HTTP safe method does. A CheckAction
+ *  inspects something outside actuality, so it isn't a read a caller holding a read may call, and a waypoint's proof may run it. */
+const SAFE_ACTIONS: readonly TOutsideAction[] = [OUTSIDE_ACTION.read, OUTSIDE_ACTION.check];
+
+/** The schema.org Action types whose effects end with the feature: a ControlAction acts on actuality itself or its browser, whose
+ *  page closes with the feature, and an ActivateAction serves routes of actuality. */
+const RUN_ACTIONS: readonly TOutsideAction[] = [OUTSIDE_ACTION.control, OUTSIDE_ACTION.activate];
+
+/** Returns whether a declared contract does something outside the store: it states an Action type that isn't safe, or its step
+ *  starts a process. */
+const actsOutside = ({ contract, processGrants }: { contract: TStepContract; processGrants?: readonly TProcessGrant[] }): boolean =>
+	(contract.actionType !== undefined && contract.actionType !== OUTSIDE_ACTION.read) || (processGrants?.includes(STARTS_A_PROCESS) ?? false);
+
+/** Returns whether a declared contract writes nothing to the store. */
+const writesNothing = (contract: TStepContract): boolean => contract.written === undefined && (contract.changes === undefined || contract.changes.length === 0);
+
+/** Returns whether a step is a read: it states a contract, writes nothing (`written`, `changes`) and does nothing outside the store.
+ *  A descriptor and a page's fixture carry this as their contract's `read`, so a page and an RPC call read the same derivation. A
+ *  step without a contract is a write. A read's call into a running instance from outside actuality runs it and doesn't record it:
+ *  it doesn't leave a step record, an announcement, a usage count or a kept result. Reading actuality isn't a step of actuality, so
+ *  an instance read for a year doesn't write a year of records of those reads. A feature runs it as it runs any other step. */
+export function isRead({ contract, processGrants }: TReadStated): boolean {
+	if (contract === undefined) return false;
+	if ("read" in contract && contract.read !== undefined) return contract.read;
+	const declared = contract as TStepContract;
+	return writesNothing(declared) && !actsOutside({ contract: declared, processGrants });
+}
+
+/** Returns whether a step changes nothing, as an HTTP safe method doesn't: a read, or a step that writes nothing and whose Action type
+ *  is safe, such as a CheckAction that inspects something outside actuality or a ReadAction of a page a browser it starts shows. A
+ *  waypoint's proof runs only such steps. */
+export function isSafe(step: TReadStated): boolean {
+	if (isRead(step)) return true;
+	const { contract } = step;
+	if (contract === undefined || "read" in contract) return false;
+	const declared = contract as TStepContract;
+	return writesNothing(declared) && declared.actionType !== undefined && SAFE_ACTIONS.includes(declared.actionType);
+}
+
+/** Returns whether actuality records a call of the step from outside a feature: a read isn't recorded, and neither is an
+ *  InformAction, a page's report to actuality's log or telemetry, whose record would reach the page and prompt another report. */
+export const leavesRecord = (step: TReadStated): boolean => !isRead(step) && step.contract?.actionType !== OUTSIDE_ACTION.inform;
+
+/** Returns whether a step's effects outlive its feature outside the store, so a feature that runs it states its trace of the store
+ *  as unrecorded: it acts outside the store, and its Action type isn't one whose effects end with the feature. */
+export function outlivesFeature({ contract, processGrants }: TReadStated): boolean {
+	if (contract === undefined || "read" in contract) return false;
+	const declared = contract as TStepContract;
+	return actsOutside({ contract: declared, processGrants }) && (declared.actionType === undefined || !RUN_ACTIONS.includes(declared.actionType));
+}
 
 /** The action of a step by its own name, which a step that doesn't declare a capability and doesn't read requires. */
 export const namedStepAction = (stepperName: string, stepName: string): TAction => `${stepperName}:${stepName}` as TAction;
 
 /**
  * Returns the action a step requires. A step that declares a capability requires that action. A read without one requires a
- * read at its `readsAt` level. Any other step requires its own name, so a gate refuses a step that doesn't declare a
- * requirement to every caller that doesn't hold that name.
+ * read at its `readsAt` level, or the least read where it reads no records itself, as a view whose data loads through its own
+ * gated reads. Any other step requires its own name, so a gate refuses a step that doesn't declare a requirement to every caller
+ * that doesn't hold that name.
  */
 export function requiredAction(stepperName: string, stepName: string, step: TStepReads): TAction {
 	if (step.capability !== undefined) return ActionSchema.parse(step.capability);
 	if (!isRead(step)) return namedStepAction(stepperName, stepName);
-	if (step.readsAt === undefined) throw new Error(`${stepperName}.${stepName} reads and doesn't state readsAt or a capability. State readsAt as the level of its read.`);
-	return readAction(step.readsAt);
+	// X-DECISION: a read that reads no records itself requires the least read, so any caller holding a read may call it; a read of
+	// records states readsAt, and the store bounds every read to the caller's read ceiling besides.
+	return readAction(step.readsAt === undefined ? Access.public : step.readsAt);
 }
 
 /** The fields a gate or a listing reads from a step: the action the step requires, and its `readsAt` level where it states one. */

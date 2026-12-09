@@ -367,7 +367,7 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 		written: true,
 		statements: true,
 		description:
-			"Statements that read and don't act, separated by commas: each a step whose contract states `read: true`, a combinator over such steps, or a waypoint read through its proof alone. A record holds one for a later evaluation, as a standing query does.",
+			"Statements that read and don't act, separated by commas: each a step that writes nothing and acts on nothing outside the store, a combinator over such steps, or a waypoint read through its proof alone. A record holds one for a later evaluation, as a standing query does.",
 	}),
 ];
 

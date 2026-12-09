@@ -2,7 +2,7 @@
  * Whether a statement is a read, which the `read-statement` domain requires of each statement a line or a call gives it. A statement a
  * record holds for a later evaluation, as a standing query does, is evaluated without its subscriber present, so it reads and doesn't
  * act:
- *  - a step with an action is a read where its contract states `read: true` and each statement it holds is a read. A contract that
+ *  - a step with an action is a read where it changes nothing, as `isSafe` derives from its contract, and each statement it holds is a read. A contract that
  *    states empty `changes` isn't a read, since a step that sends a request, drives a page or starts a process changes no record;
  *  - a combinator the logic engine proves by its reading (`not that`, `where`, `any of`, `all of`, `unknown whether`, `some`, `every`,
  *    `whenever`) acts through its statements alone, so it is a read where each statement it holds is one. `until` waits between its
@@ -13,7 +13,7 @@
  * The refusal of a statement that isn't a read is its cause, `invalid` at the placeholder that holds the statement with the issue, and
  * the remedy that opens the declaration of the step or the waypoint that determined it.
  */
-import { isRead } from "../../domains/actions.js";
+import { isSafe } from "../../domains/actions.js";
 import { REFUSAL_CAUSE, type TRefusalCause } from "../../domains/refusal.js";
 import type { TSourceLink } from "../../domains/source-link.js";
 import { CausedRefusal, OPEN_DECLARATION, REMEDY, type TRemedy } from "../../transport/domains/rpc-wire.js";
@@ -21,7 +21,7 @@ import { READING, isUnresolved, ruleStatedAt, type TFeatureStep, type TReading, 
 import { stepMethodName } from "../domains/step-method.js";
 
 /** Why a statement isn't a read, as the `issue` of its refusal's cause states it:
- *  - `not-read`: its step's contract doesn't state `read: true`, and its step isn't a combinator over statements that read;
+ *  - `not-read`: its step changes something, and its step isn't a combinator over statements that read;
  *  - `waits`: its step proves its statements again over a duration;
  *  - `runs-wayfare`: its step ensures a waypoint, or applies one that states a wayfare where its proof isn't read alone;
  *  - `unproved`: its waypoint doesn't state a proof;
@@ -93,7 +93,7 @@ function unreadOf(step: TFeatureStep, scope: TScope): TUnread | undefined {
 	if (declared.rule !== undefined) return unreadWaypoint(step, declared.rule, scope);
 	if (declared.assumes === true) return { line: step.in, step, issue: UNREAD_ISSUE.assumes, path };
 	if (declared.reading === undefined) {
-		if (!isRead(declared)) return { line: step.in, step, issue: UNREAD_ISSUE.notRead, path };
+		if (!isSafe(declared)) return { line: step.in, step, issue: UNREAD_ISSUE.notRead, path };
 		// An action that proves the statements it holds starts their proof apart from the proof above it, which doesn't state a negation.
 		return unreadHeld(step, { ...scope, proofAlone: false });
 	}
@@ -140,7 +140,7 @@ export function unreadRemedy(unread: TUnread, link: TLinkUnread): TRemedy {
 
 /** What each issue states of the step or the waypoint that determined it, for the detail of the refusal's error. */
 const ISSUE_SAID: Record<TUnreadIssue, string> = {
-	[UNREAD_ISSUE.notRead]: "its contract doesn't state `read: true`, and it isn't a combinator over statements that read",
+	[UNREAD_ISSUE.notRead]: "it writes or acts outside the store, and it isn't a combinator over statements that read",
 	[UNREAD_ISSUE.waits]: "it proves its statements again over a duration",
 	[UNREAD_ISSUE.runsWayfare]: "it runs a waypoint's wayfare where the waypoint's proof doesn't hold",
 	[UNREAD_ISSUE.unproved]: "its waypoint doesn't state a proof",
@@ -160,5 +160,5 @@ export const unreadRefusal = (line: string, unread: TUnread, link: TLinkUnread):
 	new CausedRefusal(
 		unreadCause(unread),
 		unreadRemedy(unread, link),
-		`\`${line}\` takes a statement that reads, and \`${unread.line}\` isn't one: ${determinedBy(unread)}, ${ISSUE_SAID[unread.issue]}. State a step whose contract states \`read: true\`, or a waypoint that states a proof, beneath \`not that\` where it states a wayfare.`,
+		`\`${line}\` takes a statement that reads, and \`${unread.line}\` isn't one: ${determinedBy(unread)}, ${ISSUE_SAID[unread.issue]}. State a step that changes nothing, or a waypoint that states a proof, beneath \`not that\` where it states a wayfare.`,
 	);

@@ -18,6 +18,7 @@ import { Access } from "@haibun/core/lib/domains/resources.js";
 import { CountedFields, counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
+import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 
 const FileContentsSchema = z.object({ contents: z.string() });
 /** The most bytes a property read of a file's text may copy into Node. A larger text is checked at the file, or read in
@@ -189,7 +190,7 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 			gwta: `create directory at {where: ${DOMAIN_FILE_PATH}}`,
 			description: "Creates the directory at the path, with its parents where they don't exist.",
 			// The directory is the file system's, never a record: the step doesn't write a store record.
-			contract: { changes: [] },
+			contract: { actionType: OUTSIDE_ACTION.create, changes: [] },
 			action: async ({ where }) => {
 				await this.mkdirp(where);
 				return OK;
@@ -199,7 +200,7 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 			gwta: `list files from {where: ${DOMAIN_FILE_PATH}}`,
 			description: 'Lists the files a directory holds, by name. Count them with `exactly` or `at least`, as in `exactly 2, list files from "tmp"`.',
 			readsAt: Access.public,
-			contract: { read: true, products: DOMAIN_FILE_LIST },
+			contract: { products: DOMAIN_FILE_LIST },
 			action: async ({ where }) => {
 				const files = await this.readdir(where);
 				return actionOKWithProducts({ files: files.map((name) => ({ name })), ...counted(files.length) });
@@ -209,7 +210,7 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 			gwta: `{what: ${DOMAIN_FILE_PATH}} has the contents of {where: ${DOMAIN_FILE_PATH}}`,
 			description: "Reads the two files as bytes and passes when the files hold the same contents. Fails, stating both paths, when the contents differ.",
 			readsAt: Access.public,
-			contract: { read: true },
+			contract: {},
 			action: ({ what, where }) => {
 				const c1 = this.readFile(what, "binary");
 				const c2 = this.readFile(where, "binary");
@@ -220,7 +221,7 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 			gwta: `read file {where: ${DOMAIN_FILE_PATH}}`,
 			description: "Reads the file at the path as text and returns the file's contents in the file-contents domain.",
 			readsAt: Access.public,
-			contract: { read: true, products: DOMAIN_FILE_CONTENTS },
+			contract: { products: DOMAIN_FILE_CONTENTS },
 			action: ({ where }) => {
 				const contents = this.readFile(where, "utf-8");
 				return actionOKWithProducts({ contents });
@@ -230,7 +231,7 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 			gwta: `file {where: ${DOMAIN_FILE_PATH}} is recent within {minutes: ${DOMAIN_NUMBER}} minutes`,
 			description: "Checks that the file at the path was created within the given number of minutes. Fails, stating the file's age in seconds, when the file is older.",
 			readsAt: Access.public,
-			contract: { read: true },
+			contract: {},
 			action: async ({ where, minutes }) => {
 				const file = await this.lstatToIFile(where);
 				const now = Date.now();

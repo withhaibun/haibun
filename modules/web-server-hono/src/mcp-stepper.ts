@@ -11,6 +11,7 @@ import { capabilityVerifier } from "./pipelines/capability-verifier.js";
 import { serveMcp, type TMcpParts } from "./pipelines/mcp.js";
 import { heldServer, listeningPorts, servedVersion } from "./root.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
+import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 
 /** The path of the MCP endpoint, which its MCP_PATH option declares as its default. */
 const MCP_PATH = "/mcp";
@@ -23,8 +24,6 @@ const MCP_PATH = "/mcp";
 export default class McpStepper extends AStepper implements IHasOptions, IHasCycles, IStepTransport {
 	/** It serves MCP tool calls to actuality's steps. */
 	servesStepCalls = true;
-	/** Its step serves the tools on the feature's web server, which the feature's end closes; a tool runs the step of another stepper, which states its own effects. */
-	effectsStayInStore = true;
 	description = "Expose all Haibun steps as callable MCP tools for LLM agents";
 	readonly name = "McpStepper";
 
@@ -112,7 +111,7 @@ export default class McpStepper extends AStepper implements IHasOptions, IHasCyc
 			description:
 				"Serves each of actuality's steps the caller holds as a tool on the feature's web server at the path, a tool's call running through the server's dispatch, verified as an `/rpc` call is. The endpoint listens on its own PORT, else on the web server's port, which it then shares, else on its own port.",
 			// The endpoint is the server's in-memory state; the step doesn't write a store record.
-			contract: { changes: [] },
+			contract: { actionType: OUTSIDE_ACTION.activate, changes: [] },
 			action: async ({ path }) => {
 				this.path = path;
 				await this.serve();

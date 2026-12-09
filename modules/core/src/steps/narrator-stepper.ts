@@ -11,6 +11,7 @@ import type { TRenderedAudioMap } from "./ports.js";
 import { captureLocator } from "../lib/domains/capture-locator.js";
 import { SpeechArtifact, VideoArtifact } from "../lib/domains/protocol.js";
 import { DOMAIN_TITLE } from "../lib/domains/domains.js";
+import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 
 /** How long the capture holds the feature's last frame before its stop command runs. */
 const CAPTURE_TAIL_MS = 2000;
@@ -73,29 +74,32 @@ class Narrator extends AStepper implements IHasOptions, IHasCycles {
 		return this.maybeSay(featureStep);
 	}
 
-	steps = declareSteps({
-		prose: {
-			prose: true,
-			description: "Plays the rendered narration of the prose line and emits a speech artifact.",
-			precludes: [`Haibun.prose`],
-			action: async (_args, featureStep) => this.maybeSay(featureStep),
+	steps = declareSteps(
+		{
+			prose: {
+				prose: true,
+				description: "Plays the rendered narration of the prose line and emits a speech artifact.",
+				precludes: [`Haibun.prose`],
+				action: async (_args, featureStep) => this.maybeSay(featureStep),
+			},
+			feature: {
+				precludes: [`Haibun.feature`],
+				gwta: `Feature: {feature: ${DOMAIN_TITLE}}`,
+				description: "Sets the variable feature to the feature's title and narrates the line.",
+				// The title is held as a variable and the narration as an artifact event, outside the store's records.
+				contract: { changes: [] },
+				action: async ({ feature }, featureStep) => this.rememberAndSay("feature", feature, featureStep),
+			},
+			scenario: {
+				precludes: [`Haibun.scenario`],
+				gwta: SCENARIO_HEADING,
+				description: "Sets the variable scenario to the scenario's title and narrates the line, and passes where the heading is pending.",
+				contract: { changes: [] },
+				action: async ({ scenario }, featureStep) => (isPendingScenario(featureStep.in) ? OK : this.rememberAndSay("scenario", scenario, featureStep)),
+			},
 		},
-		feature: {
-			precludes: [`Haibun.feature`],
-			gwta: `Feature: {feature: ${DOMAIN_TITLE}}`,
-			description: "Sets the variable feature to the feature's title and narrates the line.",
-			// The title is held as a variable and the narration as an artifact event, outside the store's records.
-			contract: { changes: [] },
-			action: async ({ feature }, featureStep) => this.rememberAndSay("feature", feature, featureStep),
-		},
-		scenario: {
-			precludes: [`Haibun.scenario`],
-			gwta: SCENARIO_HEADING,
-			description: "Sets the variable scenario to the scenario's title and narrates the line, and passes where the heading is pending.",
-			contract: { changes: [] },
-			action: async ({ scenario }, featureStep) => (isPendingScenario(featureStep.in) ? OK : this.rememberAndSay("scenario", scenario, featureStep)),
-		},
-	});
+		OUTSIDE_ACTION.control,
+	);
 
 	async maybeSay(featureStep: TFeatureStep) {
 		const transcript = featureStep.in;

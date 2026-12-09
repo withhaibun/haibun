@@ -162,7 +162,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 				"Returns the record of the given type and id, the edges either way, how many edges point at it, the invalidation that states it stale or null where it reads as current, and the frame of a Class or Property record, from the store this instance holds. Fails where the record isn't held, stating the collection that lists the records the instance holds.",
 			recordIds: { id: "label" },
 			fallback: true,
-			contract: { read: true, products: DOMAIN_INDIVIDUAL_WITH_EDGES },
+			contract: { products: DOMAIN_INDIVIDUAL_WITH_EDGES },
 			// A page reads an individual with its edges the same way whatever serves the read. This step reads the store
 			// this instance holds, which is what a site without a graph engine of its own has; a deployment that gates a
 			// read by what a reader may see declares its own step, and the page reads through that one instead.
@@ -177,7 +177,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 			readsAt: Access.public,
 			gwta: `get select values for {label: ${DOMAIN_PERSISTED_TYPE}}`,
 			description: "Returns, for each field of the type, the values a filter selects. Fails where a filter topology isn't registered for the type.",
-			contract: { read: true, products: DOMAIN_SELECT_VALUES },
+			contract: { products: DOMAIN_SELECT_VALUES },
 			action: async ({ label }) => {
 				const values = await selectValues(this.getWorld(), label);
 				return values === undefined ? actionNotOK(`a filter topology isn't registered for ${label}`) : actionOKWithProducts({ values });
@@ -188,7 +188,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 			gwta: `get clustered quads of {perTypeLimit: ${DOMAIN_NUMBER}} of each type at {accessLevel: ${DOMAIN_ACCESS_QUERY_LEVEL}}( of {types: ${DOMAIN_TYPE_NAMES}})?( over {scope: ${DOMAIN_READ_SCOPE}})?`,
 			description:
 				"Returns the clustered sample a graph view draws, of at most the count of records of each type at the access level: the quads, and per type what was sampled and what was left out, with the site that serves each sampled subject, and the task states of each sampled record of a type that states actionStatus. Reads only the types named where the line names them, and only what the instance serves to a peer where the scope is own. Fails, stating why the read failed, where the read throws.",
-			contract: { read: true, products: DOMAIN_CLUSTERED_QUADS },
+			contract: { products: DOMAIN_CLUSTERED_QUADS },
 			// The sampled graph is the RPC response; keeping it on the event too holds a second copy of it per call.
 			retainProducts: false,
 			action: async (asked) => {
@@ -208,7 +208,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 			gwta: `show axioms of {view: ${DOMAIN_VIEW_SHOWN}}`,
 			description:
 				"Returns the axioms of what a view shows: an individual frame for each record with its class and facts, a class frame for each type with its superclasses, and a property frame for each link relation with the unions of its domain and range, each in Manchester syntax and DL notation. A graph view's axioms state what it reads; the axioms of the records a view presents state those records and each record their edges reach, read in one windowed read. Either is returned beside what it states.",
-			contract: { read: true, products: DOMAIN_LOGIC_VIEW },
+			contract: { products: DOMAIN_LOGIC_VIEW },
 			// The description is the RPC response; keeping it on the event too holds a second copy of it per call.
 			retainProducts: false,
 			action: async ({ view }) => actionOKWithProducts("records" in view ? await logicOf(this.getWorld(), view) : await graphAxiomsOf(this.getWorld(), view)),
@@ -219,7 +219,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 				"Checks that this instance's merged view holds the individual of the given type and subject, served by the given site, over the same clustered surface a graph view draws, and returns the subject with the site that serves it. Fails where the view doesn't hold the subject, or where the subject is served by a different site.",
 			recordIds: { subject: "type" },
 			readsAt: Access.public,
-			contract: { read: true, products: DOMAIN_SUBJECT_SERVED },
+			contract: { products: DOMAIN_SUBJECT_SERVED },
 			// Federation-health inspection: does this instance's merged view hold {subject} (a {type} individual)
 			// SERVED BY {site}? Reads the same clustered surface the views render from, so it asserts exactly what a
 			// user would see, including that the subject's stamp names the site that serves it.
@@ -253,7 +253,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 			description:
 				"Returns how many records fall in each division of the span the query states. The step computes the same counts a page computes over its own copy of the graph, so the two never drift.",
 			fallback: true,
-			contract: { read: true, products: DOMAIN_DENSITY },
+			contract: { products: DOMAIN_DENSITY },
 			// The counts are the products; keeping them on the event too is the per-read bloat.
 			retainProducts: false,
 			// The same counts a page computes over its own copy of the graph, so the two never drift.
@@ -271,7 +271,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 			description:
 				"Returns the rows the graph query matched, with the count of them. The step reads the same records a page reads from its own copy of the graph, so the two never drift.",
 			fallback: true,
-			contract: { read: true, products: DOMAIN_GRAPH_ROWS },
+			contract: { products: DOMAIN_GRAPH_ROWS },
 			takesListQuery: ({ query }: { query: TRecordQuery }, listQuery: TListQuery) => queriedList(query, listQuery, QUERY_BOUND.stated),
 			// The same records a page reads from its own copy of the graph, so the two never drift.
 			action: async ({ query }) => {

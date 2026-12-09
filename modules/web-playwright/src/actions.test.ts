@@ -21,8 +21,8 @@ const step = (name: string) => {
 describe("what a delegation names to use the browser", () => {
 	it("groups reading the page, acting on it and fetching from it, each under one action", () => {
 		expect(wp.constructor.name, "the name its steps' methods begin with").toBe(WEB_PLAYWRIGHT);
-		for (const name of [READS_THE_PAGE, "pageHasSettled", "inElement", "requestsMatching"]) expect(step(name).capability, name).toBe(WEB_PLAYWRIGHT_ACTIONS.read);
-		for (const name of ["click", "gotoPage", "setValue", "onNewTab", "makePageCurrent"]) expect(step(name).capability, name).toBe(WEB_PLAYWRIGHT_ACTIONS.act);
+		for (const name of [READS_THE_PAGE, "pageHasSettled", "inElement"]) expect(step(name).capability, name).toBe(WEB_PLAYWRIGHT_ACTIONS.read);
+		for (const name of ["click", "gotoPage", "setValue", "onNewTab", "makePageCurrent", "requestsMatching"]) expect(step(name).capability, name).toBe(WEB_PLAYWRIGHT_ACTIONS.act);
 		for (const name of ["restEndpointRequest", "useAuthorization", "restTokenRequest"]) expect(step(name).capability, name).toBe(WEB_PLAYWRIGHT_ACTIONS.fetch);
 	});
 

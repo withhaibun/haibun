@@ -47,6 +47,7 @@ import { DOMAIN_FILE_PATH } from "@haibun/core/lib/domains/domains.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { FORKS_HAIBUN } from "./domains/permission.js";
+import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 
 /** A call of the supervisor that didn't return its products: why, and the refusal its step stated, where it stated one. */
 type TNotCalled = { ok: false; why: string; refusal?: { refused: TRefusalCause; remedy: TRemedy } };
@@ -287,180 +288,183 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 		this.steppers = steppers;
 	}
 
-	steps = declareSteps({
-		runTest: {
-			processGrants: FORKS_HAIBUN,
-			gwta: `run the tests in {where: ${DOMAIN_FILE_PATH}} matching {filter: ${RUN_DOMAIN.featureFilter}}`,
-			capability: SUPERVISOR_CAPABILITIES.run,
-			description:
-				"Start a test run of the named features. The products name it and the id of its actuality's record, which the supervisor writes from the test run's moves, so later findings can reference it. One test run at a time: a start while a test run is in flight is refused with the id of that test run. Features that ran against the present state of their dependencies don't run again until a dependency changes or a caller notes a change.",
-			// The products are the started test run, so `run-started` is a goal. Resolving it selects this step as a plan,
-			// so the resolver offers starting a test run as a step.
-			contract: { products: RUN_DOMAIN.started, changes: [recordChange(PRINCIPAL_LABEL)] },
-			action: async ({ where, filter }) => await this.askedToRun(where, filter),
-		},
-		runAllTests: {
-			processGrants: FORKS_HAIBUN,
-			gwta: `run all the tests in {where: ${DOMAIN_FILE_PATH}}`,
-			capability: SUPERVISOR_CAPABILITIES.run,
-			description:
-				"Start a test run of every feature in a directory. The products name it and its actuality's record. The limits of a filtered test run apply: one at a time, and not again until a dependency of the features changes.",
-			contract: { products: RUN_DOMAIN.started, changes: [recordChange(PRINCIPAL_LABEL)] },
-			action: async ({ where }) => await this.askedToRun(where, ""),
-		},
-		readTestRun: {
-			gwta: `read the test run`,
-			capability: SUPERVISOR_CAPABILITIES.read,
-			description:
-				"Read the output of the test run in flight since the last read, and its status. This step clears the test run in flight when the test run has exited or its actuality has ended, so the next test run can start. The status comes from the exit code, or from the actuality's status of a standing test run.",
-			contract: { products: DOMAIN_TEST_RUN_READ, changes: [] },
-			action: async () => {
-				const tracked = this.inFlight;
-				if (!tracked) return actionNotOK(this.nothingToRead("read"));
-				const read = await this.callSupervisor(runReadSchema, SUPERVISOR.read, { run: tracked.id, cursor: tracked.cursor });
-				if (read.ok === false) return actionNotOK(read.why);
-				const { status, exitCode, cursor, output, actuality } = read.products;
-				tracked.cursor = cursor;
-				if (status === "ended" || isLevelEnd(actuality)) this.finishRun();
-				return actionOKWithProducts({ run: tracked.id, status, exitCode: exitCode ?? null, output });
+	steps = declareSteps(
+		{
+			runTest: {
+				processGrants: FORKS_HAIBUN,
+				gwta: `run the tests in {where: ${DOMAIN_FILE_PATH}} matching {filter: ${RUN_DOMAIN.featureFilter}}`,
+				capability: SUPERVISOR_CAPABILITIES.run,
+				description:
+					"Start a test run of the named features. The products name it and the id of its actuality's record, which the supervisor writes from the test run's moves, so later findings can reference it. One test run at a time: a start while a test run is in flight is refused with the id of that test run. Features that ran against the present state of their dependencies don't run again until a dependency changes or a caller notes a change.",
+				// The products are the started test run, so `run-started` is a goal. Resolving it selects this step as a plan,
+				// so the resolver offers starting a test run as a step.
+				contract: { products: RUN_DOMAIN.started, changes: [recordChange(PRINCIPAL_LABEL)] },
+				action: async ({ where, filter }) => await this.askedToRun(where, filter),
+			},
+			runAllTests: {
+				processGrants: FORKS_HAIBUN,
+				gwta: `run all the tests in {where: ${DOMAIN_FILE_PATH}}`,
+				capability: SUPERVISOR_CAPABILITIES.run,
+				description:
+					"Start a test run of every feature in a directory. The products name it and its actuality's record. The limits of a filtered test run apply: one at a time, and not again until a dependency of the features changes.",
+				contract: { products: RUN_DOMAIN.started, changes: [recordChange(PRINCIPAL_LABEL)] },
+				action: async ({ where }) => await this.askedToRun(where, ""),
+			},
+			readTestRun: {
+				gwta: `read the test run`,
+				capability: SUPERVISOR_CAPABILITIES.read,
+				description:
+					"Read the output of the test run in flight since the last read, and its status. This step clears the test run in flight when the test run has exited or its actuality has ended, so the next test run can start. The status comes from the exit code, or from the actuality's status of a standing test run.",
+				contract: { actionType: OUTSIDE_ACTION.check, products: DOMAIN_TEST_RUN_READ, changes: [] },
+				action: async () => {
+					const tracked = this.inFlight;
+					if (!tracked) return actionNotOK(this.nothingToRead("read"));
+					const read = await this.callSupervisor(runReadSchema, SUPERVISOR.read, { run: tracked.id, cursor: tracked.cursor });
+					if (read.ok === false) return actionNotOK(read.why);
+					const { status, exitCode, cursor, output, actuality } = read.products;
+					tracked.cursor = cursor;
+					if (status === "ended" || isLevelEnd(actuality)) this.finishRun();
+					return actionOKWithProducts({ run: tracked.id, status, exitCode: exitCode ?? null, output });
+				},
+			},
+			awaitTestRun: {
+				gwta: `wait until the test run ends within {seconds: number} seconds`,
+				capability: SUPERVISOR_CAPABILITIES.read,
+				description:
+					"Wait for the test run in flight to end, and return its status and the end of its output. The supervisor responds when the test run exits or its features finish, so this is one call for any duration. A test run that doesn't pass fails this step with its last output. The wait is bounded: reaching the limit fails the step with the seconds waited, so a test run that hangs fails this step and doesn't block the process.",
+				contract: { actionType: OUTSIDE_ACTION.check, products: DOMAIN_TEST_RUN_READ, changes: [] },
+				action: async ({ seconds }) => {
+					const tracked = this.inFlight;
+					if (!tracked) return actionNotOK(this.nothingToRead("await"));
+					// The supervisor holds the child process and responds when the test run ends, so this step doesn't poll.
+					const waited = await this.callSupervisor(runReadSchema, SUPERVISOR.wait, { run: tracked.id, seconds, cursor: tracked.cursor });
+					if (waited.ok === false) return actionNotOK(waited.why);
+					const seen = waited.products;
+					tracked.cursor = seen.cursor;
+					const said = lastOf(seen.output);
+					// A standing test run's actuality ends and its process keeps serving, so it is done without an exit. Its status then
+					// comes from its actuality's status, not from an exit code.
+					const { actuality } = seen;
+					if (seen.status !== "ended" && !isLevelEnd(actuality))
+						return actionNotOK(`the test run "${tracked.filter}" had not ended after ${seconds} seconds; read it or stop it instead of waiting again`);
+					const status = outcomeOf(seen);
+					this.finishRun();
+					// A test run that doesn't pass fails this step. An OK result would report a passing suite for a test run
+					// that didn't collect a feature.
+					if (status !== RECORDED_STATUS.completed) {
+						this.getWorld().eventLogger.info(`the test run "${tracked.filter}" ${status} (exit ${seen.exitCode}). Its last output:\n${said}`);
+						const record = { persistedAs: TEST_RUN, id: tracked.id };
+						return actionRefused({ cause: REFUSAL_CAUSE.lifecycle, record, state: status, requires: [RECORDED_STATUS.completed] }, { do: REMEDY.call, step: EXAMINE_TEST_RUN });
+					}
+					return actionOKWithProducts({ run: tracked.id, status, exitCode: seen.exitCode ?? null, output: said });
+				},
+			},
+			examineTestRun: {
+				gwta: `examine the test run`,
+				capability: SUPERVISOR_CAPABILITIES.read,
+				description:
+					"Examine the test run in flight or else the last test run started since beginAsk: how it ended, each step it recorded as failed with the seqPath of the failure, and the path of its report. Each field comes from the test run's own events, as the supervisor read them. Output formatted for a person doesn't carry step events, so its feature and step counts are zero, and the report shows the outcome.",
+				contract: { actionType: OUTSIDE_ACTION.check, products: DOMAIN_TEST_RUN_EXAMINED, changes: [] },
+				action: async () => {
+					const tracked = this.inFlight ?? this.runsThisAsk.at(-1);
+					if (!tracked) return actionNotOK(this.nothingToRead("examine"));
+					const read = await this.callSupervisor(runReadSchema, SUPERVISOR.read, { run: tracked.id, cursor: tracked.cursor });
+					if (read.ok === false) return actionNotOK(read.why);
+					const { failures, report, steps, features, total, saturated } = read.products;
+					return actionOKWithProducts({ run: tracked.id, status: outcomeOf(read.products), failures, report, steps, features, total, saturated });
+				},
+			},
+			askTestRun: {
+				gwta: `ask the test run to {method: ${DOMAIN_ASKED_STEP}} with {params: ${DOMAIN_ASKED_PARAMS}}`,
+				capability: SUPERVISOR_CAPABILITIES.read,
+				// Offered to a model only after a test run has started. A model offered it earlier calls it on a test run that
+				// doesn't exist instead of starting one.
+				offeredBeforeDiscovery: () => this.startedARun(),
+				description:
+					"Call one of the standing test run's own steps by its method name on the test run's host. Calling showSteps on that host returns those names, and a wrong name fails with names that host registers. The step runs on the test run under the same capability check as any step, and returns what the test run holds, not what actuality holds. Parameters are name=value pairs or JSON. A step that takes one parameter also accepts a bare value or a bare object, and an object parameter accepts its JSON text. Use this for each question about the test and not about actuality. Every other step reads from actuality.",
+				// A model receives the `text` product of a tool call, so `text` holds the summary. `answer` holds the full
+				// response and a listing's entries for a caller that requests them.
+				contract: { actionType: OUTSIDE_ACTION.send, products: DOMAIN_TEST_RUN_ANSWER, changes: [] },
+				action: async ({ method, params }) => {
+					const tracked = this.inFlight ?? [...this.standing.values()].at(-1) ?? this.runsThisAsk.at(-1) ?? this.lastRun;
+					if (!tracked)
+						return actionNotOK(
+							"a test run hasn't been started here, so askTestRun can't call a step; start one first with TestRunnerStepper-runTest or TestRunnerStepper-runAllTests",
+						);
+					// A test run that doesn't stand or has ended doesn't register steps here, and the store holds its record. A
+					// message that states a test run wasn't started would be false, so this message names the steps that read it.
+					if (!tracked.host || (!this.inFlight && !this.standing.has(tracked.id)))
+						return actionNotOK(
+							`the test run "${tracked.filter}" in "${tracked.where}" doesn't stand or is no longer up, so askTestRun can't call its steps; examine it with TestRunnerStepper-examineTestRun, or read its ${SEQ_PATH_LABEL} record ${tracked.record}`,
+						);
+					const atRun = this.stepsAtRun(tracked.host);
+					const target = stepAtRun(atRun, tracked.host, unquote(method));
+					const scoped = target?.method ?? hostScopedMethodName(tracked.host, unquote(method));
+					if (atRun.length && !target)
+						return actionNotOK(
+							`the test run at host ${tracked.host} doesn't register a step named ${method}. ${recipeAtRun(atRun)}Its steps include ${atRun
+								.map((step) => bareMethodName(step.method))
+								.slice(0, 12)
+								.join(", ")}`,
+						);
+					const takes = target?.inputSchema.properties === undefined ? [] : Object.keys(target?.inputSchema.properties);
+					const given = askParams(params, target?.inputSchema.properties);
+					// A step called without a required parameter fails inside the test run with a message that appears to describe
+					// a fault of the test run. This message names the step's own parameters so the caller can correct the call.
+					const missing = (target?.inputSchema.required ?? takes).filter((name) => given[name] === undefined);
+					if (missing.length)
+						return actionNotOK(
+							`${method} at host ${tracked.host} takes ${takes.join(", ")}, and ${Object.keys(given).length > 0 ? `was given ${Object.keys(given).join(", ")}` : "wasn't given a parameter"}: ${missing.map((name) => `${name}${whatItTakes(target?.inputSchema.properties[name])}`).join(", ")} missing`,
+						);
+					const asked = await this.callSupervisor(z.object({}).passthrough(), scoped, given);
+					// This message states that the test run is up and includes the reason for the refusal. A model treats a bare
+					// refusal as an unreachable test run and calls steps on the wrong instance. `list: "Step" is not a declared type`
+					// is one such refusal.
+					if (asked.ok === false) return actionNotOK(`the test run at host ${tracked.host} refused ${method}, so it is up: ${asked.why}`);
+					return actionOKWithProducts({ run: tracked.id, host: String(tracked.host), method, ...answerOfRun(asked.products) });
+				},
+			},
+			noteSourceChanged: {
+				gwta: `note that {filter: ${RUN_DOMAIN.featureFilter}} in {where: ${DOMAIN_FILE_PATH}} has changed`,
+				description:
+					"Note that a change was applied to the named features, so they run again whatever their dependencies show, with each feature that reads what they write. The supervisor refuses a test run of features against their present state until their state changes or a caller notes a change, since that test run would repeat the last outcome whether it passed or failed.",
+				// The note clears the recorded outcomes from the group's actualities file, leaving the store as it is.
+				contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
+				action: ({ filter, where }) => {
+					this.noteApplied(filter, where);
+					return Promise.resolve(actionOK());
+				},
+			},
+			noteEverythingChanged: {
+				gwta: `note that the tests in {where: ${DOMAIN_FILE_PATH}} have changed`,
+				description: "The same note for a test run of every feature in a base. It has its own line because an empty argument doesn't name every feature.",
+				contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
+				action: ({ where }) => {
+					this.noteApplied("", where);
+					return Promise.resolve(actionOK());
+				},
+			},
+			stopTestRun: {
+				gwta: `stop the test run`,
+				capability: SUPERVISOR_CAPABILITIES.stop,
+				description:
+					"End the test run in flight or else the last standing test run, and release its port. A standing test run holds its port after its features finish, so stop it when the caller doesn't have another step to call on it.",
+				contract: { actionType: OUTSIDE_ACTION.update, changes: [] },
+				action: async () => {
+					// A test run whose features have finished can still stand and hold its port for askTestRun. Stopping ends it,
+					// so this step also stops a standing test run that isn't in flight.
+					const tracked = this.inFlight ?? [...this.standing.values()].at(-1);
+					if (!tracked) return actionNotOK("a test run isn't in flight or standing, so this step doesn't have a test run to stop");
+					const stopped = await this.callSupervisor(z.object({ run: z.string() }), SUPERVISOR.stop, { run: tracked.id });
+					if (stopped.ok === false) return actionNotOK(stopped.why);
+					this.standing.delete(tracked.id);
+					this.inFlight = this.inFlight === tracked ? undefined : this.inFlight;
+					return actionOK();
+				},
 			},
 		},
-		awaitTestRun: {
-			gwta: `wait until the test run ends within {seconds: number} seconds`,
-			capability: SUPERVISOR_CAPABILITIES.read,
-			description:
-				"Wait for the test run in flight to end, and return its status and the end of its output. The supervisor responds when the test run exits or its features finish, so this is one call for any duration. A test run that doesn't pass fails this step with its last output. The wait is bounded: reaching the limit fails the step with the seconds waited, so a test run that hangs fails this step and doesn't block the process.",
-			contract: { products: DOMAIN_TEST_RUN_READ, changes: [] },
-			action: async ({ seconds }) => {
-				const tracked = this.inFlight;
-				if (!tracked) return actionNotOK(this.nothingToRead("await"));
-				// The supervisor holds the child process and responds when the test run ends, so this step doesn't poll.
-				const waited = await this.callSupervisor(runReadSchema, SUPERVISOR.wait, { run: tracked.id, seconds, cursor: tracked.cursor });
-				if (waited.ok === false) return actionNotOK(waited.why);
-				const seen = waited.products;
-				tracked.cursor = seen.cursor;
-				const said = lastOf(seen.output);
-				// A standing test run's actuality ends and its process keeps serving, so it is done without an exit. Its status then
-				// comes from its actuality's status, not from an exit code.
-				const { actuality } = seen;
-				if (seen.status !== "ended" && !isLevelEnd(actuality))
-					return actionNotOK(`the test run "${tracked.filter}" had not ended after ${seconds} seconds; read it or stop it instead of waiting again`);
-				const status = outcomeOf(seen);
-				this.finishRun();
-				// A test run that doesn't pass fails this step. An OK result would report a passing suite for a test run
-				// that didn't collect a feature.
-				if (status !== RECORDED_STATUS.completed) {
-					this.getWorld().eventLogger.info(`the test run "${tracked.filter}" ${status} (exit ${seen.exitCode}). Its last output:\n${said}`);
-					const record = { persistedAs: TEST_RUN, id: tracked.id };
-					return actionRefused({ cause: REFUSAL_CAUSE.lifecycle, record, state: status, requires: [RECORDED_STATUS.completed] }, { do: REMEDY.call, step: EXAMINE_TEST_RUN });
-				}
-				return actionOKWithProducts({ run: tracked.id, status, exitCode: seen.exitCode ?? null, output: said });
-			},
-		},
-		examineTestRun: {
-			gwta: `examine the test run`,
-			capability: SUPERVISOR_CAPABILITIES.read,
-			description:
-				"Examine the test run in flight or else the last test run started since beginAsk: how it ended, each step it recorded as failed with the seqPath of the failure, and the path of its report. Each field comes from the test run's own events, as the supervisor read them. Output formatted for a person doesn't carry step events, so its feature and step counts are zero, and the report shows the outcome.",
-			contract: { products: DOMAIN_TEST_RUN_EXAMINED, changes: [] },
-			action: async () => {
-				const tracked = this.inFlight ?? this.runsThisAsk.at(-1);
-				if (!tracked) return actionNotOK(this.nothingToRead("examine"));
-				const read = await this.callSupervisor(runReadSchema, SUPERVISOR.read, { run: tracked.id, cursor: tracked.cursor });
-				if (read.ok === false) return actionNotOK(read.why);
-				const { failures, report, steps, features, total, saturated } = read.products;
-				return actionOKWithProducts({ run: tracked.id, status: outcomeOf(read.products), failures, report, steps, features, total, saturated });
-			},
-		},
-		askTestRun: {
-			gwta: `ask the test run to {method: ${DOMAIN_ASKED_STEP}} with {params: ${DOMAIN_ASKED_PARAMS}}`,
-			capability: SUPERVISOR_CAPABILITIES.read,
-			// Offered to a model only after a test run has started. A model offered it earlier calls it on a test run that
-			// doesn't exist instead of starting one.
-			offeredBeforeDiscovery: () => this.startedARun(),
-			description:
-				"Call one of the standing test run's own steps by its method name on the test run's host. Calling showSteps on that host returns those names, and a wrong name fails with names that host registers. The step runs on the test run under the same capability check as any step, and returns what the test run holds, not what actuality holds. Parameters are name=value pairs or JSON. A step that takes one parameter also accepts a bare value or a bare object, and an object parameter accepts its JSON text. Use this for each question about the test and not about actuality. Every other step reads from actuality.",
-			// A model receives the `text` product of a tool call, so `text` holds the summary. `answer` holds the full
-			// response and a listing's entries for a caller that requests them.
-			contract: { products: DOMAIN_TEST_RUN_ANSWER, changes: [] },
-			action: async ({ method, params }) => {
-				const tracked = this.inFlight ?? [...this.standing.values()].at(-1) ?? this.runsThisAsk.at(-1) ?? this.lastRun;
-				if (!tracked)
-					return actionNotOK(
-						"a test run hasn't been started here, so askTestRun can't call a step; start one first with TestRunnerStepper-runTest or TestRunnerStepper-runAllTests",
-					);
-				// A test run that doesn't stand or has ended doesn't register steps here, and the store holds its record. A
-				// message that states a test run wasn't started would be false, so this message names the steps that read it.
-				if (!tracked.host || (!this.inFlight && !this.standing.has(tracked.id)))
-					return actionNotOK(
-						`the test run "${tracked.filter}" in "${tracked.where}" doesn't stand or is no longer up, so askTestRun can't call its steps; examine it with TestRunnerStepper-examineTestRun, or read its ${SEQ_PATH_LABEL} record ${tracked.record}`,
-					);
-				const atRun = this.stepsAtRun(tracked.host);
-				const target = stepAtRun(atRun, tracked.host, unquote(method));
-				const scoped = target?.method ?? hostScopedMethodName(tracked.host, unquote(method));
-				if (atRun.length && !target)
-					return actionNotOK(
-						`the test run at host ${tracked.host} doesn't register a step named ${method}. ${recipeAtRun(atRun)}Its steps include ${atRun
-							.map((step) => bareMethodName(step.method))
-							.slice(0, 12)
-							.join(", ")}`,
-					);
-				const takes = target?.inputSchema.properties === undefined ? [] : Object.keys(target?.inputSchema.properties);
-				const given = askParams(params, target?.inputSchema.properties);
-				// A step called without a required parameter fails inside the test run with a message that appears to describe
-				// a fault of the test run. This message names the step's own parameters so the caller can correct the call.
-				const missing = (target?.inputSchema.required ?? takes).filter((name) => given[name] === undefined);
-				if (missing.length)
-					return actionNotOK(
-						`${method} at host ${tracked.host} takes ${takes.join(", ")}, and ${Object.keys(given).length > 0 ? `was given ${Object.keys(given).join(", ")}` : "wasn't given a parameter"}: ${missing.map((name) => `${name}${whatItTakes(target?.inputSchema.properties[name])}`).join(", ")} missing`,
-					);
-				const asked = await this.callSupervisor(z.object({}).passthrough(), scoped, given);
-				// This message states that the test run is up and includes the reason for the refusal. A model treats a bare
-				// refusal as an unreachable test run and calls steps on the wrong instance. `list: "Step" is not a declared type`
-				// is one such refusal.
-				if (asked.ok === false) return actionNotOK(`the test run at host ${tracked.host} refused ${method}, so it is up: ${asked.why}`);
-				return actionOKWithProducts({ run: tracked.id, host: String(tracked.host), method, ...answerOfRun(asked.products) });
-			},
-		},
-		noteSourceChanged: {
-			gwta: `note that {filter: ${RUN_DOMAIN.featureFilter}} in {where: ${DOMAIN_FILE_PATH}} has changed`,
-			description:
-				"Note that a change was applied to the named features, so they run again whatever their dependencies show, with each feature that reads what they write. The supervisor refuses a test run of features against their present state until their state changes or a caller notes a change, since that test run would repeat the last outcome whether it passed or failed.",
-			// The note clears the recorded outcomes from the group's actualities file, leaving the store as it is.
-			contract: { changes: [] },
-			action: ({ filter, where }) => {
-				this.noteApplied(filter, where);
-				return Promise.resolve(actionOK());
-			},
-		},
-		noteEverythingChanged: {
-			gwta: `note that the tests in {where: ${DOMAIN_FILE_PATH}} have changed`,
-			description: "The same note for a test run of every feature in a base. It has its own line because an empty argument doesn't name every feature.",
-			contract: { changes: [] },
-			action: ({ where }) => {
-				this.noteApplied("", where);
-				return Promise.resolve(actionOK());
-			},
-		},
-		stopTestRun: {
-			gwta: `stop the test run`,
-			capability: SUPERVISOR_CAPABILITIES.stop,
-			description:
-				"End the test run in flight or else the last standing test run, and release its port. A standing test run holds its port after its features finish, so stop it when the caller doesn't have another step to call on it.",
-			contract: { changes: [] },
-			action: async () => {
-				// A test run whose features have finished can still stand and hold its port for askTestRun. Stopping ends it,
-				// so this step also stops a standing test run that isn't in flight.
-				const tracked = this.inFlight ?? [...this.standing.values()].at(-1);
-				if (!tracked) return actionNotOK("a test run isn't in flight or standing, so this step doesn't have a test run to stop");
-				const stopped = await this.callSupervisor(z.object({ run: z.string() }), SUPERVISOR.stop, { run: tracked.id });
-				if (stopped.ok === false) return actionNotOK(stopped.why);
-				this.standing.delete(tracked.id);
-				this.inFlight = this.inFlight === tracked ? undefined : this.inFlight;
-				return actionOK();
-			},
-		},
-	});
+		OUTSIDE_ACTION.create,
+	);
 
 	/** Starts a test run for runTest and runAllTests, and checks the limits for both. An empty filter runs every feature
 	 *  of the base. */

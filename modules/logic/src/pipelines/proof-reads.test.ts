@@ -1,5 +1,5 @@
 /**
- * A waypoint's proof reads: a line that runs a step that doesn't declare `read: true`, alone or inside a combinator, is an
+ * A waypoint's proof reads: a line that runs a step that changes something, alone or inside a combinator, is an
  * `impure-proof` finding that names the waypoint and the line, and a run whose waypoints state one doesn't start. A proof whose
  * lines each read passes the check.
  */

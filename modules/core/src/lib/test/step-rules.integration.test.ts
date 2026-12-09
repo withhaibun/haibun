@@ -43,7 +43,7 @@ class DemoStepper extends AStepper {
 	steps = declareSteps({
 		openStore: { gwta: "open the store", ...ACTS },
 		openKey: { gwta: "open a key", contract: { products: "key" }, ...ACTS },
-		readStore: { description: TEST_STEP, gwta: "show the store", contract: { read: true }, readsAt: Access.public, action: () => OK },
+		readStore: { description: TEST_STEP, gwta: "show the store", contract: {}, readsAt: Access.public, action: () => OK },
 		watchEvery: { gwta: "watch every {seconds: number} seconds", ...ACTS },
 		fetchPage: { gwta: "fetch page {page: string}", ...ACTS },
 		fetchPageAgain: { gwta: "fetch page {page: string} again", ...ACTS },
@@ -145,19 +145,13 @@ class ListingStepper extends AStepper {
 		}),
 	};
 	steps = declareSteps({
-		firstRows: { description: TEST_STEP, gwta: "show the first {n: number} rows", readsAt: Access.public, contract: { read: true, products: "rows" }, action: () => OK },
-		rowsMatching: { description: TEST_STEP, gwta: "show rows matching {text: string}", readsAt: Access.public, contract: { read: true, products: "counted" }, action: () => OK },
-		rowsSince: { description: TEST_STEP, gwta: "show rows since {at: date}", readsAt: Access.public, contract: { read: true, products: "listed" }, action: () => OK },
-		linesFromTo: {
-			description: TEST_STEP,
-			gwta: "show lines from {from: number} to {to: number}",
-			readsAt: Access.public,
-			contract: { read: true, products: "names" },
-			action: () => OK,
-		},
-		showTally: { description: TEST_STEP, gwta: "show the tally", readsAt: Access.public, contract: { read: true, products: "tally" }, action: () => OK },
-		showIndividual: { description: TEST_STEP, gwta: "show the individual", readsAt: Access.public, contract: { read: true, products: "individual" }, action: () => OK },
-		showReport: { description: TEST_STEP, gwta: "show the report", readsAt: Access.public, contract: { read: true, products: "report" }, action: () => OK },
+		firstRows: { description: TEST_STEP, gwta: "show the first {n: number} rows", readsAt: Access.public, contract: { products: "rows" }, action: () => OK },
+		rowsMatching: { description: TEST_STEP, gwta: "show rows matching {text: string}", readsAt: Access.public, contract: { products: "counted" }, action: () => OK },
+		rowsSince: { description: TEST_STEP, gwta: "show rows since {at: date}", readsAt: Access.public, contract: { products: "listed" }, action: () => OK },
+		linesFromTo: { description: TEST_STEP, gwta: "show lines from {from: number} to {to: number}", readsAt: Access.public, contract: { products: "names" }, action: () => OK },
+		showTally: { description: TEST_STEP, gwta: "show the tally", readsAt: Access.public, contract: { products: "tally" }, action: () => OK },
+		showIndividual: { description: TEST_STEP, gwta: "show the individual", readsAt: Access.public, contract: { products: "individual" }, action: () => OK },
+		showReport: { description: TEST_STEP, gwta: "show the report", readsAt: Access.public, contract: { products: "report" }, action: () => OK },
 		resize: { gwta: "resize to {width: number}", ...ACTS },
 		delegate: { gwta: "delegate reading until {expires: date}", ...ACTS },
 		combine: { gwta: "limited to {count: number}, {statement: statement}", transformsList: () => (list: TList) => list, ...ACTS },
@@ -209,13 +203,13 @@ class StoringStepper extends AStepper {
 	steps = declareSteps({
 		writtenByDispatch: { gwta: "note {id: string} through dispatch", contract: { products: "note", written: WRITE_VERB.create }, ...ACTS },
 		writtenItself: { gwta: "note {id: string} itself", contract: { products: "note" }, ...ACTS },
-		readNote: { gwta: "read note {id: string}", readsAt: Access.public, contract: { read: true, products: "note" }, ...ACTS },
+		readNote: { gwta: "read note {id: string}", readsAt: Access.public, contract: { products: "note" }, ...ACTS },
 		draft: { gwta: "draft {id: string}", contract: { products: "draft" }, ...ACTS },
 	});
 }
 
 describe("the products a step writes", () => {
-	it("flag a step that returns records of a stored type without contract.written, apart from a read and a type that isn't stored", () => {
+	it("flag a step that returns records of a stored type without contract.written, apart from a read of stored records and a type that isn't stored", () => {
 		const stepper = new StoringStepper();
 		expect(keysOf(ownProducts([{ stepper }], declaredSteps([{ file: STEPPER_FILE, stepper }])), OWN_PRODUCTS)).toEqual(["StoringStepper.writtenItself"]);
 	});

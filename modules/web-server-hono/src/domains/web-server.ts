@@ -123,7 +123,7 @@ export const WEB_SERVER_CAPABILITIES = { stop: "WebServer:stop" } as const;
  * a call its caller may make is refused this way, on every transport.
  */
 export const notARead = (method: string): string =>
-	`${method} was called as a read, and its contract doesn't state read: a read doesn't leave a record, so state contract.read on a step a page reads`;
+	`${method} was called as a read, and it isn't one: a read writes nothing and does nothing outside the store, so its contract states no write and no Action type but a ReadAction`;
 
 /** The runtime key that holds the web server of the feature in progress. */
 export const WEBSERVER = "webserver";

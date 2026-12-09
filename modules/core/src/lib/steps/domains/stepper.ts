@@ -34,6 +34,7 @@ import { constructorName } from "../../domains/constructor-name.js";
 import { declaringCaller, type TCallSite } from "../../domains/declared-at.js";
 import { DOMAIN_TITLE, type DOMAIN_STRING, type DOMAIN_UNION, type DomainTypes } from "../../domains/domains.js";
 import type { TTickerDeclaration } from "../../domains/urakata.js";
+import type { TOutsideAction } from "../../domains/vocabularies.js";
 
 export const StepperKinds = {
 	MONITOR: "MONITOR",
@@ -65,10 +66,6 @@ export abstract class AStepper {
 	/** Whether this stepper runs steps a caller names while actuality runs, which no feature line states, such as an RPC or MCP request or a
 	 *  model's tool call. A run that loads such a stepper holds the process grants of every step its steppers declare. */
 	servesStepCalls = false;
-	/** Whether each effect of this stepper's steps that outlives its feature stays in actuality's store, so a feature's trace of the store
-	 *  holds all it read and wrote (L5). A stepper that changes anything else a later feature reads, such as a kept browser profile or a mail
-	 *  server, leaves it unset, and a feature that runs it states its trace as unrecorded. */
-	effectsStayInStore = false;
 
 	setWorld(world: TWorld, _steppers: AStepper[]): Promise<void> {
 		this.world = world;
@@ -496,10 +493,20 @@ type TListArgsOf<Q> = { [K in keyof Q]: { takesListQuery?: (args: never, query: 
  * is what each `takesListQuery` returns, which its action also receives. TypeScript infers it where `takesListQuery` states
  * its parameters' types, and checks those types against the pattern. `S` is each step as written, so a caller reads a step's
  * action, or its reading, by the step's name. An exact line doesn't state placeholders, so its action receives `{}`.
+ * `actionType` is the schema.org Action type of what every step does outside the store, which a step's contract states instead
+ * where it differs, so a stepper states its effect once.
  */
 export const declareSteps = <const T extends Record<string, unknown>, Q, S extends Record<keyof T, object>>(
 	steps: TDeclaredSteps<T, Q> & TListArgsOf<Q> & S,
-): TDeclaredStepsOf<T, Q> & S => ({ ...steps, [STEPS_SOURCE]: declaringCaller("declareSteps", new Error().stack) });
+	actionType?: TOutsideAction,
+): TDeclaredStepsOf<T, Q> & S => ({
+	...(actionType === undefined ? steps : (Object.fromEntries(Object.entries(steps).map(([key, step]) => [key, typedStep(step, actionType)])) as typeof steps)),
+	[STEPS_SOURCE]: declaringCaller("declareSteps", new Error().stack),
+});
+
+/** Returns a step whose contract states `actionType` where it doesn't state an Action type of its own. */
+const typedStep = (step: { contract?: TStepContract }, actionType: TOutsideAction) =>
+	step.contract === undefined || step.contract.actionType !== undefined ? step : { ...step, contract: { ...step.contract, actionType } };
 
 /** Returns where a stepper's steps were declared: the call site of its declareSteps. */
 export const stepsSource = (steps: AStepper["steps"]): TCallSite => steps[STEPS_SOURCE];

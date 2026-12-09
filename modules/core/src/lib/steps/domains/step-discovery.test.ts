@@ -13,7 +13,7 @@ class DescribedSteps extends AStepper {
 	description = "Steps of each kind a stepper declares.";
 	steps = declareSteps({
 		exactStep: { description: TEST_STEP, exact: "do something", action: async () => OK },
-		gwtaStep: { gwta: "set {name} to {value}", description: "Sets a value.", contract: { read: true as const }, readsAt: Access.private, action: async () => OK },
+		gwtaStep: { gwta: "set {name} to {value}", description: "Sets a value.", contract: {}, readsAt: Access.private, action: async () => OK },
 		numberStep: { description: TEST_STEP, gwta: "wait {seconds: number} seconds", capability: "DescribedSteps:wait", action: async () => OK },
 		fallbackStep: { description: TEST_STEP, gwta: "do {what} with {how}", fallback: true, action: async () => OK },
 	});
@@ -81,7 +81,7 @@ describe("a step as a tool", () => {
 	});
 
 	it("states its contract's sentences after its description, and its products' schema where they state an object", () => {
-		const contract = { requires: ["not that value is revoked"], states: ["products is placed under value", "products is held"] };
+		const contract = { read: true, requires: ["not that value is revoked"], states: ["products is placed under value", "products is held"] };
 		const outputSchema = { type: "object", properties: { id: { type: "string" } } };
 		const tool = toolDefinition({ ...describedAs("gwtaStep"), contract, outputSchema });
 		expect(tool.description).toBe(

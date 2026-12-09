@@ -15,6 +15,7 @@ import {
 } from "@haibun/core/lib/rpc-wire.js";
 import { actualityAt } from "@haibun/core/lib/transport/adapters/rpc-call.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
+import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 import { ActionSchema, FOLLOWS_THE_RUN, readAction } from "@haibun/core/lib/domains/actions.js";
 import { STORE_METHOD_PREFIX, STORE_READ } from "@haibun/core/lib/domains/store-protocol.js";
 import { GraphQuerySchema, PAGE_ROWS, pageBound } from "@haibun/core/lib/quad-types.js";
@@ -82,12 +83,17 @@ class PingStepper extends AStepper {
 	description = "Steps that respond to a ping, one of them protected and one gated by an admin capability.";
 	cycles = declaresTestDomains();
 	steps = declareSteps({
-		ping: { description: TEST_STEP, gwta: "ping", contract: { products: TEST_DOMAIN.pong }, action: async () => actionOKWithProducts({ pong: true }) },
+		ping: {
+			description: TEST_STEP,
+			gwta: "ping",
+			contract: { products: TEST_DOMAIN.pong, actionType: OUTSIDE_ACTION.send },
+			action: async () => actionOKWithProducts({ pong: true }),
+		},
 		protectedPing: {
 			description: TEST_STEP,
 			gwta: "protected ping",
 			capability: "PingStepper:protected",
-			contract: { products: TEST_DOMAIN.pong },
+			contract: { products: TEST_DOMAIN.pong, actionType: OUTSIDE_ACTION.send },
 			action: async () => actionOKWithProducts({ pong: true }),
 		},
 		adminPing: { description: TEST_STEP, gwta: "admin ping", capability: "PingStepper:admin", action: async () => OK },
@@ -102,7 +108,7 @@ class PingStepper extends AStepper {
 			description: TEST_STEP,
 			gwta: "level this reads at",
 			readsAt: Access.public,
-			contract: { read: true as const, products: TEST_DOMAIN.readAt },
+			contract: { products: TEST_DOMAIN.readAt },
 			action: async () => actionOKWithProducts({ at: readingAt() ?? "unbounded" }),
 		},
 		serveProbe: {
@@ -643,7 +649,7 @@ class ReadStepper extends AStepper {
 	}
 
 	steps = declareSteps({
-		asked: { description: TEST_STEP, gwta: "run is asked what it holds", contract: { read: true as const }, readsAt: Access.public, action: () => Promise.resolve(OK) },
+		asked: { description: TEST_STEP, gwta: "run is asked what it holds", contract: {}, readsAt: Access.public, action: () => Promise.resolve(OK) },
 		narratedCalls: {
 			description: TEST_STEP,
 			gwta: "run narrated the call that acted on it and not the call that read it",

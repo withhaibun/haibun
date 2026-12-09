@@ -17,7 +17,7 @@ import { allocateCallPath } from "@haibun/core/lib/domains/host-id.js";
 import { verifiedCallerAt, mayRun, runInCall, runReadingAt, runWritingAt } from "@haibun/core/lib/domains/capability-context.js";
 import type { AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { notARead } from "../domains/web-server.js";
-import { isRead, narrowedAudience } from "@haibun/core/lib/domains/actions.js";
+import { isRead, leavesRecord, narrowedAudience } from "@haibun/core/lib/domains/actions.js";
 import { isRefusal } from "@haibun/core/lib/domains/util.js";
 import type { z } from "zod";
 import type { TCapabilityVerifier, TRequestAuthority } from "../ports.js";
@@ -86,7 +86,7 @@ export function calledStep({ registry, world, steppers }: DispatchContext, call:
 	const built = (step: StepTool) => validatedFeatureStep(step, params, allocateCallPath(world, under), world, steppers);
 	// The refusal of a caller that didn't prove a key reads the same for every method, so its refused call isn't built or recorded: a
 	// record, or an input that validates, would show that the step exists.
-	const recorded = tool !== undefined && lacked !== undefined && caller.delegate !== undefined && !isRead(tool.descriptor);
+	const recorded = tool !== undefined && lacked !== undefined && caller.delegate !== undefined && leavesRecord(tool.descriptor);
 	if (!tool || lacked) return { refused: refusal(method, lacked, caller.delegate), ...(recorded ? gatedOf(() => built(tool)) : {}) };
 	if (asks === "read" && !isRead(tool.descriptor)) return { refused: { error: notARead(method), verdict: VERDICT.refuted } };
 	return { tool, featureStep: built(tool) };

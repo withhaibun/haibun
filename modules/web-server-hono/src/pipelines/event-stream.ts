@@ -25,7 +25,7 @@ import {
 import type { TRuntime } from "@haibun/core/lib/world.js";
 import type { THaibunEvent, TLogEvent } from "@haibun/core/lib/domains/protocol.js";
 import { serializedEvent } from "@haibun/core/lib/steps/derivations/serialized-event.js";
-import { FOLLOWS_THE_RUN, isRead, mayReadAt } from "@haibun/core/lib/domains/actions.js";
+import { FOLLOWS_THE_RUN, leavesRecord, mayReadAt } from "@haibun/core/lib/domains/actions.js";
 import type { AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { pathParam } from "../domains/web-server.js";
 import type { IWebServer, TAuthorizedRequest, TCapabilityVerifier } from "../ports.js";
@@ -242,7 +242,7 @@ export class SSETransport implements ITransport, IStepTransport {
 	 */
 	private servesARead(method: string): boolean {
 		const tool = this.registry?.get(method);
-		return tool !== undefined && isRead(tool.descriptor);
+		return tool !== undefined && !leavesRecord(tool.descriptor);
 	}
 
 	/** Clears the handlers as the server closes. */

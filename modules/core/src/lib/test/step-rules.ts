@@ -7,8 +7,8 @@
  * list).
  */
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import ts from "typescript";
 import { itemAt } from "../domains/item-at.js";
 import { gitEnv } from "../adapters/listed-files.js";
@@ -21,15 +21,17 @@ import type { TFound } from "./baseline.js";
 import { sourceFiles, TEST_MODULE } from "./repository-files.js";
 import { productDomains } from "../steps/domains/contract.js";
 import { isRead } from "../domains/actions.js";
+import { OUTSIDE_ACTION } from "../domains/vocabularies.js";
 
 export const UNEXERCISED = "isn't exercised by a feature line, a kireji call, a waypoint or a unit test";
 export const DECLARED_STEPS = "declares steps";
 export const UNLISTED_CHANGES = "writes without listing its writes beyond its products in contract.changes";
-export const OWN_PRODUCTS = "returns records of a stored type without contract.written, so it writes them itself";
+export const OWN_PRODUCTS = "returns records of a stored type without contract.written or readsAt, so it writes them itself";
 export const LIST_OPERATION = "filters, bounds, pages, orders or counts its own list";
 export const UNDECLARED_LIST = "returns a list of records or a count its domain doesn't declare as a list";
 export const UNINDEXED_FILTER = "filters or orders a quantifier's members by a field its domain doesn't index";
 export const UNUSED_SELECTION = "names as a selection a step whose pattern doesn't operate on a list";
+export const UNDECLARED_EFFECT = "is a read in a stepper whose file reaches outside the store, and doesn't state a ReadAction";
 /** The file a repository's count of declared steps is recorded under: the repository itself. */
 export const REPOSITORY_FILE = ".";
 
@@ -44,6 +46,8 @@ export type TDeclaredStep = {
 	pattern: string;
 	parameters: boolean;
 	read: boolean;
+	/** Whether it states the level of the store records it reads. */
+	readsRecords: boolean;
 	products: boolean;
 	precludes: readonly string[];
 	/** Whether the step applies a listing to its statement's list: a list combinator. */
@@ -94,7 +98,17 @@ export function declaredSteps(steppers: readonly { file: string; stepper: AStepp
 			const kind: TPatternKind = step.gwta === undefined ? "exact" : "gwta";
 			const declaredDomains = productDomains(step);
 			const combinator = step.transformsList !== undefined;
-			const declared = { file, stepper: declaredBy, key, kind, pattern, parameters: pattern.includes("{"), read: isRead(step), products: declaredDomains.length > 0 };
+			const declared = {
+				file,
+				stepper: declaredBy,
+				key,
+				kind,
+				pattern,
+				parameters: pattern.includes("{"),
+				read: isRead(step),
+				readsRecords: step.readsAt !== undefined,
+				products: declaredDomains.length > 0,
+			};
 			return [
 				{
 					...declared,
@@ -283,8 +297,40 @@ export function actualityContracts(steppers: readonly { stepper: AStepper }[], s
 export function ownProducts(steppers: readonly { stepper: AStepper }[], steps: readonly TDeclaredStep[]): TFound[] {
 	const definitions = definitionsOf(steppers);
 	return steps
-		.filter(({ read, written, productDomains }) => !read && !written && productDomains.some((domain) => isPersisted(definitions.get(domain)?.topology)))
+		.filter(({ readsRecords, written, productDomains }) => !readsRecords && !written && productDomains.some((domain) => isPersisted(definitions.get(domain)?.topology)))
 		.map(({ file, stepper, key }) => ({ file, finding: `${OWN_PRODUCTS}: ${stepper}.${key}` }));
+}
+
+/** A module a step reaches outside the store through: a process, the network, a browser or mail. */
+const OUTSIDE_MODULE = /^(?:node:)?(?:child_process|net|http|https|http2|dgram|tls)$|^(?:playwright|playwright-core|nodemailer|imapflow|ws|undici)$/;
+/** A call that reaches the network without an import. */
+const OUTSIDE_CALL = /\bfetch\(/;
+const IMPORTED = /\bfrom\s+"([^"]+)"|\bimport\("([^"]+)"\)/g;
+
+/** Whether the source of `file`, or of a module of its repository it imports, imports a module that reaches outside the store or calls
+ *  fetch. A step whose work lies deeper reaches outside through a stepper whose file names that module, which this reads. */
+function reachesOutside(repository: string, file: string): boolean {
+	const text = readFileSync(join(repository, file), "utf-8");
+	const imported = [...text.matchAll(IMPORTED)].map((found) => found[1] ?? found[2] ?? "");
+	const local = imported.filter((name) => name.startsWith(".")).map((name) => join(dirname(file), name.replace(/\.js$/, ".ts")));
+	const texts = [text, ...local.filter((path) => existsSync(join(repository, path))).map((path) => readFileSync(join(repository, path), "utf-8"))];
+	return (
+		imported.some((name) => OUTSIDE_MODULE.test(name)) ||
+		texts.some((source) => OUTSIDE_CALL.test(source) || [...source.matchAll(IMPORTED)].some((found) => OUTSIDE_MODULE.test(found[1] ?? found[2] ?? "")))
+	);
+}
+
+/** Each step that is a read in a stepper whose file reaches outside the store, and that doesn't state a ReadAction: such a stepper
+ *  states the Action type of its steps in its declareSteps, and a step of it that only reads states a ReadAction, so a step that
+ *  acts outside the store is a read only where its declaration states one. */
+export function undeclaredEffects(repository: string, steppers: readonly { file: string; stepper: AStepper }[]): TFound[] {
+	return steppers
+		.filter(({ file }) => reachesOutside(repository, file))
+		.flatMap(({ file, stepper }) =>
+			Object.entries(stepper.steps)
+				.filter(([, step]) => isRead(step) && step.contract?.actionType !== OUTSIDE_ACTION.read)
+				.map(([key]) => ({ file, finding: `${UNDECLARED_EFFECT}: ${constructorName(stepper)}.${key}` })),
+		);
 }
 
 /** One finding for each declared step, under the repository, so its baseline holds the count of steps, which only falls. */

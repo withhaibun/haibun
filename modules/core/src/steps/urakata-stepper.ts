@@ -31,8 +31,6 @@ const URAKATA_ID_ATTRIBUTE = "haibun.urakata.id";
 const UrakataListSchema = z.object({ urakata: z.array(UrakataSchema), ...CountedFields });
 
 class UrakataStepper extends AStepper implements IHasCycles, IHasUrakata {
-	/** Its steps stop and remove the tickers of the feature's registry, which each feature starts anew, and write each stop's record through actuality's store. */
-	effectsStayInStore = true;
 	description = "Steps that run outside the feature flow: tickers, with introspection and clean shutdown";
 
 	private registry?: UrakataRegistry;
@@ -101,7 +99,7 @@ class UrakataStepper extends AStepper implements IHasCycles, IHasUrakata {
 			gwta: "show urakata",
 			description: "Returns the urakata running in the feature, each with what it is, when it started, its tick and error counts, and its stop time.",
 			readsAt: Access.private,
-			contract: { read: true, products: DOMAIN_URAKATA_LIST },
+			contract: { products: DOMAIN_URAKATA_LIST },
 			action: () => {
 				const urakata = this.urakata().list();
 				return actionOKWithProducts({ urakata, ...counted(urakata.length) });
@@ -133,7 +131,7 @@ class UrakataStepper extends AStepper implements IHasCycles, IHasUrakata {
 			gwta: `urakata is running {id: ${URAKATA_ID_DOMAIN}}`,
 			description: "Holds where the urakata of the id is running, and refuses where it was stopped. It fails where the id isn't registered.",
 			readsAt: Access.private,
-			contract: { read: true },
+			contract: {},
 			action: ({ id }) => {
 				const u = this.urakata().get(id);
 				return u.stoppedAt === undefined ? actionOK() : actionNotOK(`urakata "${id}" was stopped at ${u.stoppedAt}, not running`);

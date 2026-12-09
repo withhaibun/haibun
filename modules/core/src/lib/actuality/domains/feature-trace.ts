@@ -106,8 +106,8 @@ export type TEvidence = {
 export const STORE_WIDE = "*";
 
 /** What a feature recorded of its sources and its store, its trace's `sources`, `used`, `generated` and `recorded`: each source it read with
- *  its digest; each store key it read with the feature that wrote what it read, or `READ_AS_STARTED`; each key it wrote; and whether each
- *  stepper whose steps acted declares that its effects stay in the store. A store key names a record by its typed CURIE, every record of a
+ *  its digest; each store key it read with the feature that wrote what it read, or `READ_AS_STARTED`; each key it wrote; and whether none
+ *  of its steps did something outside the store that outlives the feature. A store key names a record by its typed CURIE, every record of a
  *  type by the type's label, or the whole store by `STORE_WIDE`. */
 export type TStoreTrace = Pick<TFeatureTrace, "sources" | "used" | "generated" | "recorded">;
 
@@ -115,12 +115,10 @@ export type TStoreTrace = Pick<TFeatureTrace, "sources" | "used" | "generated" |
  *  `id` is absent, and that the store opened empty of the records of `labels`, as a store does whose records don't outlive a feature. */
 export type TStoreObserver = { read(key: string): void; wrote(label: string, id: string | undefined): void; openedEmpty(labels: readonly string[]): void };
 
-/** A stepper of actuality as a feature's trace reads it: its name, which keys its sources' digest, and whether its effects stay in the store. */
-export type TTracedStepper = { name: string; effectsStayInStore: boolean };
-
-/** The trace of a feature in flight: its store's observer, the steppers whose steps it ran, whether each acted, and the trace it states once
- *  it ends from actuality's steppers and the digest of each source, where its caller read them. */
+/** The trace of a feature in flight: its store's observer, the steppers whose steps it ran, whether a step's effects outlive the feature
+ *  outside the store, and the trace it states once it ends from the names of actuality's steppers, which key their sources' digest, and
+ *  the digest of each source, where its caller read them. */
 export type TFeatureEffects = TStoreObserver & {
-	ran(stepperName: string, acted: boolean): void;
-	trace(steppers: readonly TTracedStepper[], digest: Readonly<Record<string, string>> | undefined): TStoreTrace;
+	ran(stepperName: string, outlives: boolean): void;
+	trace(stepperNames: readonly string[], digest: Readonly<Record<string, string>> | undefined): TStoreTrace;
 };

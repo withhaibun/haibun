@@ -55,12 +55,12 @@ describe("recording in the browser: the page holds occurrences and sends them in
 		expect(sentBatch().blips).toHaveLength(60);
 	});
 
-	it("sends a batch as a read: actuality doesn't retain a blip, so it doesn't record the batch", async () => {
+	it("sends a batch as a page's report, which the step's InformAction keeps from a record", async () => {
 		recordClientBlip("haibun.shu.view.scroll", 1, { view: "a" });
 		await vi.runAllTimersAsync();
 		const link = sent.at(-1);
 		expect(link?.method).toBe("MonitorStepper-recordClientBlips");
-		expect(link?.asks, "an act is recorded as a step whose events reach the page; a read is not").toBe("read");
+		expect(link?.asks, "a report isn't a read").toBe("act");
 	});
 
 	it("sends the occurrences in the order they happened", async () => {
@@ -113,7 +113,7 @@ describe("recording in the browser: the page holds occurrences and sends them in
 		expect(pageBlipChannel().ring.recorded()).toBe(1);
 	});
 
-	it("keeps its occurrences where the page doesn't hold the read of what actuality records", async () => {
+	it("keeps its occurrences where the page holds the report's action and not the read of what actuality records", async () => {
 		await openReportingPage();
 		recordClientBlip("haibun.shu.view.scroll", 1, { view: "a" });
 		await flushClientBlips(pageBlipChannel());

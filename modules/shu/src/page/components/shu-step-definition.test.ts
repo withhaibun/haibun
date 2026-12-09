@@ -27,7 +27,7 @@ const VERIFY = {
 	stepName: "verify",
 	pattern: "verify {record}",
 	paramDomains: { record: RECORD },
-	contract: { products: CHECK },
+	contract: { read: false, products: CHECK },
 };
 const SOURCE = { package: "@haibun/core", path: "modules/core/src/steps/example.ts", line: 42, href: "https://example.test/steps/example.ts#L42" };
 const STATEMENT_PARAM = "what";
@@ -55,7 +55,7 @@ const HOLDING = {
 	stepName: "holdingOnly",
 	pattern: `holding only {actions}, {${STATEMENT_PARAM}: statement}`,
 	paramDomains: { actions: "string", [STATEMENT_PARAM]: "statement" },
-	contract: { products: { of: STATEMENT_PARAM } },
+	contract: { read: false, products: { of: STATEMENT_PARAM } },
 };
 
 describe("a step's view", () => {

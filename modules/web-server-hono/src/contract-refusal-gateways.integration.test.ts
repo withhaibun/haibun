@@ -3,6 +3,7 @@
  * and the triple that determined it. A call over RPC reads it from the RPC protocol's refusal, and a model's tool call over MCP
  * from the failed tool's structured content, so each caller reads the same record of why its call was refused.
  */
+import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
 import { RpcRefusalSchema, StatementRefusalSchema, type TRpcRefusal, type TStatementRefusal } from "@haibun/core/lib/rpc-wire.js";
@@ -55,7 +56,7 @@ class Delegating extends AStepper implements IHasCycles {
 		delegate: {
 			description: TEST_STEP,
 			gwta: `delegate from {grant: ${GRANT_DOMAIN}}`,
-			contract: { products: DELEGATION_DOMAIN, requires: [doesntHold(REVOKED_GRANT, parameter("grant"))] },
+			contract: { products: DELEGATION_DOMAIN, requires: [doesntHold(REVOKED_GRANT, parameter("grant"))], actionType: OUTSIDE_ACTION.create },
 			action: ({ grant }) => Promise.resolve(actionOKWithProducts({ id: `${grant.id}:delegated` })),
 		},
 	});

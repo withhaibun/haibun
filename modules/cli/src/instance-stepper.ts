@@ -120,6 +120,7 @@ import { peerSpaceTransition, SPACE_EVENT, type TSpaceEvent } from "./machines/p
 import { idleSpaces, isSpaceRefusal, provisionSpace, TEMPLATE_UNREAD } from "./pipelines/peer-spaces.js";
 import type { TWakeListener } from "./ports.js";
 import { FORKS_HAIBUN } from "./domains/permission.js";
+import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 
 const READY_POLL_MS = 300;
 /** How long a launched instance or run has to respond to action.begin as ready, in ms, which the BEGIN_WITHIN_MS option declares as its default. */
@@ -409,167 +410,170 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		},
 	};
 
-	steps = declareSteps({
-		startInstance: {
-			processGrants: FORKS_HAIBUN,
-			gwta: `start a haibun instance from {where: ${DOMAIN_FILE_PATH}} on port {port: ${DOMAIN_NUMBER}} as host {hostId: ${DOMAIN_NUMBER}}`,
-			description:
-				"Starts an instance that serves, in a child of this process: it forks the CLI from a config `where` names, on the given port as the given host id, and waits until the instance responds to the action.begin handshake as serving. The products carry the instance's url, its site principal and its host id; the step fails where the config isn't there, the child exits, a step of the child's actuality fails, its features end before the instance serves, or the instance reports a different host id.",
-			capability: SUPERVISOR_CAPABILITIES.launch,
-			contract: { products: INSTANCE_DOMAIN.started, changes: [] },
-			action: async ({ where, port, hostId }, step) => launchResult(await this.launchedBy(step, { ...configIn("start instance", where), port, hostId, own: {} })),
-		},
-		startInstances: {
-			processGrants: FORKS_HAIBUN,
-			gwta: `start haibun instances {launches: ${INSTANCE_DOMAIN.launches}} together`,
-			description:
-				"Starts each instance the list names as `start a haibun instance` starts one, all at once, so their starts take as long as the slowest. It waits until every instance serves. The products carry each instance's url, site principal and host id; the step fails naming each instance that doesn't serve, and each that serves stays until the feature closes.",
-			capability: SUPERVISOR_CAPABILITIES.launch,
-			contract: { products: INSTANCE_DOMAIN.startedTogether, changes: [] },
-			action: async ({ launches }, step) => {
-				const launched = await Promise.all(launches.map(({ where, port, hostId }) => this.launchedBy(step, { ...configIn("start instances", where), port, hostId, own: {} })));
-				const refused = launched.filter(isRefused);
-				if (refused.length > 0) return actionNotOK(refused.map((one) => one.refused.error).join("; "));
-				const instances = launched.filter((one) => !isRefused(one));
-				return actionOKWithProducts({ instances, ...counted(instances.length) });
+	steps = declareSteps(
+		{
+			startInstance: {
+				processGrants: FORKS_HAIBUN,
+				gwta: `start a haibun instance from {where: ${DOMAIN_FILE_PATH}} on port {port: ${DOMAIN_NUMBER}} as host {hostId: ${DOMAIN_NUMBER}}`,
+				description:
+					"Starts an instance that serves, in a child of this process: it forks the CLI from a config `where` names, on the given port as the given host id, and waits until the instance responds to the action.begin handshake as serving. The products carry the instance's url, its site principal and its host id; the step fails where the config isn't there, the child exits, a step of the child's actuality fails, its features end before the instance serves, or the instance reports a different host id.",
+				capability: SUPERVISOR_CAPABILITIES.launch,
+				contract: { products: INSTANCE_DOMAIN.started, changes: [] },
+				action: async ({ where, port, hostId }, step) => launchResult(await this.launchedBy(step, { ...configIn("start instance", where), port, hostId, own: {} })),
+			},
+			startInstances: {
+				processGrants: FORKS_HAIBUN,
+				gwta: `start haibun instances {launches: ${INSTANCE_DOMAIN.launches}} together`,
+				description:
+					"Starts each instance the list names as `start a haibun instance` starts one, all at once, so their starts take as long as the slowest. It waits until every instance serves. The products carry each instance's url, site principal and host id; the step fails naming each instance that doesn't serve, and each that serves stays until the feature closes.",
+				capability: SUPERVISOR_CAPABILITIES.launch,
+				contract: { products: INSTANCE_DOMAIN.startedTogether, changes: [] },
+				action: async ({ launches }, step) => {
+					const launched = await Promise.all(launches.map(({ where, port, hostId }) => this.launchedBy(step, { ...configIn("start instances", where), port, hostId, own: {} })));
+					const refused = launched.filter(isRefused);
+					if (refused.length > 0) return actionNotOK(refused.map((one) => one.refused.error).join("; "));
+					const instances = launched.filter((one) => !isRefused(one));
+					return actionOKWithProducts({ instances, ...counted(instances.length) });
+				},
+			},
+			provisionSpace: {
+				processGrants: FORKS_HAIBUN,
+				gwta: `provision the space {space: ${PEER_SPACE_DOMAIN.request}} from {template: ${DOMAIN_FILE_PATH}}`,
+				capability: SUPERVISOR_CAPABILITIES.launch,
+				description:
+					"Provisions a space for its owners from a template, a config file that spaces extend and that isn't run itself, such as space.base.json, beside the features each space runs, and starts it: it writes the space's directory under SPACES_DIR by its name, with a config that extends the template's and states the space's owners, origins, port and quorum, and starts an instance there, which writes its data in that directory alone. The products carry the space's instance as `start a haibun instance` returns it, and this process's store holds the space's record, serving. The step refuses where SPACES_DIR isn't stated, the template isn't a config file or doesn't read or its steppers don't load, the space's quorum is larger than its distinct owners or than one where the template's steppers don't declare QUORUM, or this process holds the space and it isn't stopped. The space stops once it serves no request for IDLE_STOP_SECONDS, and a request to its port starts it again.",
+				contract: { products: INSTANCE_DOMAIN.started, changes: [] },
+				action: ({ space, template }) => this.provisioned(space, template),
+			},
+			restartInstance: {
+				processGrants: FORKS_HAIBUN,
+				gwta: `restart the haibun instance on port {port: number}`,
+				capability: SUPERVISOR_CAPABILITIES.launch,
+				description:
+					"Stop an instance this process launched, and launch it again with the same bases, config, port and host id. The step waits until the instance serves. An instance serves its source as it was when the instance started, so a change to that source takes effect after a restart. The process that restarts an instance is never the instance it restarts.",
+				contract: { products: INSTANCE_DOMAIN.started, changes: [] },
+				action: async ({ port }, step) => {
+					const held = this.launchedInstance("restart instance", port);
+					if (held.space !== null) return actionNotOK(`restart instance: port ${port} serves the space ${held.space}, which the spaces ticker stops and a request starts`);
+					await supervisorPorts.processes.terminate(held.child);
+					this.children = this.children.filter((c) => c !== held);
+					return launchResult(await this.launchedBy(step, held.launch));
+				},
+			},
+			reachInstance: {
+				gwta: `reach the steps of the haibun instance on port {port: number}`,
+				description:
+					"Register the steps of an instance this process launched, under the instance's host id. A caller then calls one as `on host {id}, <step>`, and it is dispatched and gated as a local step is. The instance lists only the steps that this process's capabilities at the instance allow. Reading the steps requires a read capability, and the instance delegates that capability to its launcher's key. The steps stay registered across a restart, since a restart keeps the instance's port and host id.",
+				contract: { actionType: OUTSIDE_ACTION.send, changes: [] },
+				action: async ({ port }) => {
+					this.launchedInstance("reach instance", port);
+					await this.registerHost(localOrigin(port));
+					return OK;
+				},
+			},
+			startRun: {
+				processGrants: FORKS_HAIBUN,
+				gwta: `start a haibun run of {where: ${DOMAIN_FILE_PATH}} matching {filter: ${RUN_DOMAIN.featureFilter}} from {from: ${DOMAIN_FILE_PATH}} on port {port: ${DOMAIN_NUMBER}} as run {run: ${RUN_DOMAIN.name}} host {hostId: ${DOMAIN_NUMBER}}`,
+				capability: SUPERVISOR_CAPABILITIES.run,
+				description:
+					"Run features from a directory in a child of this process. The filter selects the features. The step doesn't await the child, so the caller can watch it while it executes (see `read the haibun run`). The child starts in the `from` directory, because a config's relative stepper paths and a base's served files resolve against the directory in which a run starts. That directory is usually the base itself. For a base whose runs start in its parent directory, it is that parent. The child's web server takes the given port, so two runs can execute at once without both taking a default port. Port zero leaves a run on the ports its features declare. With host zero, a run ends when its features finish. With a host above zero, a run stays up and takes that host id, and this process registers its steps. A caller then calls one of those steps as `on host {id}, <step>`, without a second calling mechanism. A run that stays up needs a port of its own, since a caller can't reach a run that doesn't have an address.",
+				contract: { products: RUN_DOMAIN.started, changes: [] },
+				action: async ({ where, filter, from, port, run, hostId }) => {
+					const standing = hostId > 0;
+					if (standing && port <= 0) return actionNotOK("start run: a run with a host above 0 stays up and needs a port above 0. Pass a port, or use host 0");
+					const named = this.heldName(run);
+					if (named !== undefined) return actionNotOK(`start run: ${named}`);
+					const { dir, config, bases } = configIn("start run", where);
+					const runHost = standing ? hostId : DEFAULT_HOST_ID;
+					// A run's starting directory determines how its relative paths resolve, so the caller passes it. An empty `from` uses this
+					// process's directory.
+					const cwd = from ? locatedBase(from, process.cwd()) : process.cwd();
+					// A port above zero makes a run addressable. A standing run also gets STAY, so its endpoint stays up after its features finish.
+					// Port 0 leaves a run on the ports its features declare. A feature that asserts a default port needs port 0. A run that isn't
+					// standing ends when its features end.
+					const env = runEnvironment(shellEnvironment(), port, standing, runHost, this.inheritedOptions());
+					// The started process reads its features' last traces. It runs each feature whose reads changed, and each feature that read its output.
+					const args = ["-c", config, bases.join(","), filter, OPTION_ONCE];
+					const started = await this.startRun({ run, args, cwd, port, standing, hostId: runHost, env, refusesRepeat: true });
+					if (notStarted(started)) return started.refusal === undefined ? actionNotOK(`start run: ${started.why}`) : actionRefused(started.refusal.refused, started.refusal.remedy);
+					const { held } = started;
+					const products = actionOKWithProducts({
+						run,
+						where: dir,
+						filter,
+						record: formatRecordName({ actuality: actualityFeatureOf({ key: held.naming.key, featureNum: 0 }), path: [] }),
+					});
+					if (!standing) return products;
+					// Callers call a standing run's steps. A standing run whose steps don't register fails at start rather than at a
+					// later call. The child is terminated so it doesn't hold a port that a caller can't reach.
+					const unregistered = await this.registerRunHost(held, port);
+					if (unregistered === undefined) return products;
+					const said = held.tail.since(0).output.slice(-STDERR_TAIL_CHARS);
+					await supervisorPorts.processes.terminate(held.child);
+					this.runs.delete(run);
+					return actionNotOK(
+						`start run: "${run}" didn't complete the handshake as host ${hostId} on port ${port}: ${unregistered}. This process stopped it. Correct the cause its output reports${said ? `\n${said}` : ""}`,
+					);
+				},
+			},
+			showInstances: {
+				capability: SUPERVISOR_CAPABILITIES.read,
+				gwta: "show the haibun instances",
+				description:
+					"List the instances this process launched, its spaces among them, and the runs it started. Each instance entry holds its host id, its origin, its label, which is a space's name, and its status: a space's, or serving. Each run entry holds its status: running or ended.",
+				contract: { actionType: OUTSIDE_ACTION.read, products: DOMAIN_INSTANCES },
+				action: () =>
+					Promise.resolve(
+						actionOKWithProducts({
+							instances: [
+								...this.children
+									.filter(({ space }) => space === null)
+									.map(({ label, launch }) => ({ hostId: launch.hostId, origin: localOrigin(launch.port), label, status: SPACE_STATUS.serving })),
+								...[...this.spaces.values()].map(({ space }) => ({ hostId: space.hostId, origin: localOrigin(space.port), label: space.name, status: space.status })),
+							],
+							runs: [...this.runs].map(([run, held]) => ({ run, status: runStatus(held) })),
+							...counted(this.children.filter(({ space }) => space === null).length + this.spaces.size),
+						}),
+					),
+			},
+			readRun: {
+				gwta: `read the haibun run {run: ${RUN_DOMAIN.name}} since {cursor: number}`,
+				capability: SUPERVISOR_CAPABILITIES.read,
+				// The caller receives the output in the products. The retained event records the output's length rather than
+				// writing the text again.
+				retainProducts: (products: Record<string, unknown>) => ({ ...products, output: `${typeof products.output === "string" ? products.output.length : 0} chars` }),
+				description:
+					"A run's process output since a cursor, whether it is still running, and the counts and first failure accrued from its events. The process output is the only record of a run that fails before it serves. A serving run's events carry seqPaths and outcomes. The returned cursor is where the next read starts, so a read doesn't return the same output twice.",
+				contract: { actionType: OUTSIDE_ACTION.check, products: RUN_DOMAIN.read, changes: [] },
+				action: ({ run, cursor }) => this.readRun(run, cursor),
+			},
+			waitRun: {
+				gwta: `wait for the haibun run {run: ${RUN_DOMAIN.name}} since {cursor: number} to end within {seconds: number} seconds`,
+				precludes: ["WebPlaywright.waitFor"],
+				capability: SUPERVISOR_CAPABILITIES.read,
+				description:
+					"Wait until a run exits or reports that its features finished, or until the timeout passes, then return. This process receives the child's exit event and its report that its features finished, so the step returns as soon as either arrives and the caller doesn't poll. The products have the same shape as readRun's. At the timeout the step returns the same products with a status of running. A timeout isn't a failure. The caller then waits again or stops it with `stop the haibun run`.",
+				contract: { actionType: OUTSIDE_ACTION.check, products: RUN_DOMAIN.read, changes: [] },
+				action: ({ run, seconds, cursor }) => this.waitRun(run, seconds, cursor),
+			},
+			stopRun: {
+				gwta: `stop the haibun run {run: ${RUN_DOMAIN.name}}`,
+				capability: SUPERVISOR_CAPABILITIES.stop,
+				description:
+					"Ends a run this process started, whether or not it has finished. A run left standing holds its port until it is stopped. The records of its levels that hadn't ended state that they stopped.",
+				contract: { actionType: OUTSIDE_ACTION.update, products: RUN_DOMAIN.stopped, changes: [] },
+				action: async ({ run }) => {
+					const held = this.startedRun("stop run", run);
+					await supervisorPorts.processes.terminate(held.child);
+					await this.stopLevels(held);
+					await held.writing;
+					this.runs.delete(run);
+					return actionOKWithProducts({ run });
+				},
 			},
 		},
-		provisionSpace: {
-			processGrants: FORKS_HAIBUN,
-			gwta: `provision the space {space: ${PEER_SPACE_DOMAIN.request}} from {template: ${DOMAIN_FILE_PATH}}`,
-			capability: SUPERVISOR_CAPABILITIES.launch,
-			description:
-				"Provisions a space for its owners from a template, a config file that spaces extend and that isn't run itself, such as space.base.json, beside the features each space runs, and starts it: it writes the space's directory under SPACES_DIR by its name, with a config that extends the template's and states the space's owners, origins, port and quorum, and starts an instance there, which writes its data in that directory alone. The products carry the space's instance as `start a haibun instance` returns it, and this process's store holds the space's record, serving. The step refuses where SPACES_DIR isn't stated, the template isn't a config file or doesn't read or its steppers don't load, the space's quorum is larger than its distinct owners or than one where the template's steppers don't declare QUORUM, or this process holds the space and it isn't stopped. The space stops once it serves no request for IDLE_STOP_SECONDS, and a request to its port starts it again.",
-			contract: { products: INSTANCE_DOMAIN.started, changes: [] },
-			action: ({ space, template }) => this.provisioned(space, template),
-		},
-		restartInstance: {
-			processGrants: FORKS_HAIBUN,
-			gwta: `restart the haibun instance on port {port: number}`,
-			capability: SUPERVISOR_CAPABILITIES.launch,
-			description:
-				"Stop an instance this process launched, and launch it again with the same bases, config, port and host id. The step waits until the instance serves. An instance serves its source as it was when the instance started, so a change to that source takes effect after a restart. The process that restarts an instance is never the instance it restarts.",
-			contract: { products: INSTANCE_DOMAIN.started, changes: [] },
-			action: async ({ port }, step) => {
-				const held = this.launchedInstance("restart instance", port);
-				if (held.space !== null) return actionNotOK(`restart instance: port ${port} serves the space ${held.space}, which the spaces ticker stops and a request starts`);
-				await supervisorPorts.processes.terminate(held.child);
-				this.children = this.children.filter((c) => c !== held);
-				return launchResult(await this.launchedBy(step, held.launch));
-			},
-		},
-		reachInstance: {
-			gwta: `reach the steps of the haibun instance on port {port: number}`,
-			description:
-				"Register the steps of an instance this process launched, under the instance's host id. A caller then calls one as `on host {id}, <step>`, and it is dispatched and gated as a local step is. The instance lists only the steps that this process's capabilities at the instance allow. Reading the steps requires a read capability, and the instance delegates that capability to its launcher's key. The steps stay registered across a restart, since a restart keeps the instance's port and host id.",
-			contract: { changes: [] },
-			action: async ({ port }) => {
-				this.launchedInstance("reach instance", port);
-				await this.registerHost(localOrigin(port));
-				return OK;
-			},
-		},
-		startRun: {
-			processGrants: FORKS_HAIBUN,
-			gwta: `start a haibun run of {where: ${DOMAIN_FILE_PATH}} matching {filter: ${RUN_DOMAIN.featureFilter}} from {from: ${DOMAIN_FILE_PATH}} on port {port: ${DOMAIN_NUMBER}} as run {run: ${RUN_DOMAIN.name}} host {hostId: ${DOMAIN_NUMBER}}`,
-			capability: SUPERVISOR_CAPABILITIES.run,
-			description:
-				"Run features from a directory in a child of this process. The filter selects the features. The step doesn't await the child, so the caller can watch it while it executes (see `read the haibun run`). The child starts in the `from` directory, because a config's relative stepper paths and a base's served files resolve against the directory in which a run starts. That directory is usually the base itself. For a base whose runs start in its parent directory, it is that parent. The child's web server takes the given port, so two runs can execute at once without both taking a default port. Port zero leaves a run on the ports its features declare. With host zero, a run ends when its features finish. With a host above zero, a run stays up and takes that host id, and this process registers its steps. A caller then calls one of those steps as `on host {id}, <step>`, without a second calling mechanism. A run that stays up needs a port of its own, since a caller can't reach a run that doesn't have an address.",
-			contract: { products: RUN_DOMAIN.started, changes: [] },
-			action: async ({ where, filter, from, port, run, hostId }) => {
-				const standing = hostId > 0;
-				if (standing && port <= 0) return actionNotOK("start run: a run with a host above 0 stays up and needs a port above 0. Pass a port, or use host 0");
-				const named = this.heldName(run);
-				if (named !== undefined) return actionNotOK(`start run: ${named}`);
-				const { dir, config, bases } = configIn("start run", where);
-				const runHost = standing ? hostId : DEFAULT_HOST_ID;
-				// A run's starting directory determines how its relative paths resolve, so the caller passes it. An empty `from` uses this
-				// process's directory.
-				const cwd = from ? locatedBase(from, process.cwd()) : process.cwd();
-				// A port above zero makes a run addressable. A standing run also gets STAY, so its endpoint stays up after its features finish.
-				// Port 0 leaves a run on the ports its features declare. A feature that asserts a default port needs port 0. A run that isn't
-				// standing ends when its features end.
-				const env = runEnvironment(shellEnvironment(), port, standing, runHost, this.inheritedOptions());
-				// The started process reads its features' last traces. It runs each feature whose reads changed, and each feature that read its output.
-				const args = ["-c", config, bases.join(","), filter, OPTION_ONCE];
-				const started = await this.startRun({ run, args, cwd, port, standing, hostId: runHost, env, refusesRepeat: true });
-				if (notStarted(started)) return started.refusal === undefined ? actionNotOK(`start run: ${started.why}`) : actionRefused(started.refusal.refused, started.refusal.remedy);
-				const { held } = started;
-				const products = actionOKWithProducts({
-					run,
-					where: dir,
-					filter,
-					record: formatRecordName({ actuality: actualityFeatureOf({ key: held.naming.key, featureNum: 0 }), path: [] }),
-				});
-				if (!standing) return products;
-				// Callers call a standing run's steps. A standing run whose steps don't register fails at start rather than at a
-				// later call. The child is terminated so it doesn't hold a port that a caller can't reach.
-				const unregistered = await this.registerRunHost(held, port);
-				if (unregistered === undefined) return products;
-				const said = held.tail.since(0).output.slice(-STDERR_TAIL_CHARS);
-				await supervisorPorts.processes.terminate(held.child);
-				this.runs.delete(run);
-				return actionNotOK(
-					`start run: "${run}" didn't complete the handshake as host ${hostId} on port ${port}: ${unregistered}. This process stopped it. Correct the cause its output reports${said ? `\n${said}` : ""}`,
-				);
-			},
-		},
-		showInstances: {
-			capability: SUPERVISOR_CAPABILITIES.read,
-			gwta: "show the haibun instances",
-			description:
-				"List the instances this process launched, its spaces among them, and the runs it started. Each instance entry holds its host id, its origin, its label, which is a space's name, and its status: a space's, or serving. Each run entry holds its status: running or ended.",
-			contract: { read: true, products: DOMAIN_INSTANCES },
-			action: () =>
-				Promise.resolve(
-					actionOKWithProducts({
-						instances: [
-							...this.children
-								.filter(({ space }) => space === null)
-								.map(({ label, launch }) => ({ hostId: launch.hostId, origin: localOrigin(launch.port), label, status: SPACE_STATUS.serving })),
-							...[...this.spaces.values()].map(({ space }) => ({ hostId: space.hostId, origin: localOrigin(space.port), label: space.name, status: space.status })),
-						],
-						runs: [...this.runs].map(([run, held]) => ({ run, status: runStatus(held) })),
-						...counted(this.children.filter(({ space }) => space === null).length + this.spaces.size),
-					}),
-				),
-		},
-		readRun: {
-			gwta: `read the haibun run {run: ${RUN_DOMAIN.name}} since {cursor: number}`,
-			capability: SUPERVISOR_CAPABILITIES.read,
-			// The caller receives the output in the products. The retained event records the output's length rather than
-			// writing the text again.
-			retainProducts: (products: Record<string, unknown>) => ({ ...products, output: `${typeof products.output === "string" ? products.output.length : 0} chars` }),
-			description:
-				"A run's process output since a cursor, whether it is still running, and the counts and first failure accrued from its events. The process output is the only record of a run that fails before it serves. A serving run's events carry seqPaths and outcomes. The returned cursor is where the next read starts, so a read doesn't return the same output twice.",
-			contract: { products: RUN_DOMAIN.read, changes: [] },
-			action: ({ run, cursor }) => this.readRun(run, cursor),
-		},
-		waitRun: {
-			gwta: `wait for the haibun run {run: ${RUN_DOMAIN.name}} since {cursor: number} to end within {seconds: number} seconds`,
-			precludes: ["WebPlaywright.waitFor"],
-			capability: SUPERVISOR_CAPABILITIES.read,
-			description:
-				"Wait until a run exits or reports that its features finished, or until the timeout passes, then return. This process receives the child's exit event and its report that its features finished, so the step returns as soon as either arrives and the caller doesn't poll. The products have the same shape as readRun's. At the timeout the step returns the same products with a status of running. A timeout isn't a failure. The caller then waits again or stops it with `stop the haibun run`.",
-			contract: { products: RUN_DOMAIN.read, changes: [] },
-			action: ({ run, seconds, cursor }) => this.waitRun(run, seconds, cursor),
-		},
-		stopRun: {
-			gwta: `stop the haibun run {run: ${RUN_DOMAIN.name}}`,
-			capability: SUPERVISOR_CAPABILITIES.stop,
-			description:
-				"Ends a run this process started, whether or not it has finished. A run left standing holds its port until it is stopped. The records of its levels that hadn't ended state that they stopped.",
-			contract: { products: RUN_DOMAIN.stopped, changes: [] },
-			action: async ({ run }) => {
-				const held = this.startedRun("stop run", run);
-				await supervisorPorts.processes.terminate(held.child);
-				await this.stopLevels(held);
-				await held.writing;
-				this.runs.delete(run);
-				return actionOKWithProducts({ run });
-			},
-		},
-	});
+		OUTSIDE_ACTION.create,
+	);
 
 	/** Runs a config of a suite to its end: the command line `args` from `cwd`, with the shell's environment `shell`, as a run of this
 	 *  process named and its output's prose marked with `label`. Returns its exit code, or 0 where --once finds each of its features

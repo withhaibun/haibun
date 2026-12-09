@@ -181,8 +181,6 @@ const cycles = (stepper: ResourcesStepper): IStepperCycles => ({
 });
 
 class ResourcesStepper extends AStepper implements IHasCycles {
-	/** Its steps write notes and annotations through actuality's store and read the rest. */
-	effectsStayInStore = true;
 	description = "Graph-resource steps: note on vertices, annotate passages, get annotations, check citations and read statements";
 
 	cycles = cycles(this);
@@ -245,7 +243,7 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 			description:
 				"Re-anchors every stored anchored passage against its source's current text and returns how many citations it checked. It fails and lists each passage that doesn't resolve, including one whose source doesn't hold text. It is refused while a reading's reference names a record the store doesn't hold, and lists each with its remedies.",
 			readsAt: Access.private,
-			contract: { read: true, products: DOMAIN_CITATIONS_CHECKED },
+			contract: { products: DOMAIN_CITATIONS_CHECKED },
 			action: async () => {
 				const store = this.getWorld().shared.getStore();
 				const unresolved: string[] = [];
@@ -291,7 +289,7 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 			description:
 				"Returns the statements made with the stated relation, each with the reading that asserted it and the line that contains that reading. A coverage table is this read with the citation relation.",
 			readsAt: Access.private,
-			contract: { read: true, products: DOMAIN_STATEMENTS },
+			contract: { products: DOMAIN_STATEMENTS },
 			action: async ({ rel }) => {
 				const statements = (await statementsWith(this.getWorld().shared.getStore(), rel)) as TStatementRow[];
 				return actionOKWithProducts({ statements, ...counted(statements.length) });
@@ -362,7 +360,7 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 			description:
 				"Returns each record that links to a passage of the record by a relation its type declares, such as a Note's hasTarget or an extraction's citesAsEvidence, with the passage's quote, the record, its text where it has one, and the passages it links. The products state each kind, a type and its relation, with its count, which a view offers as the kinds it shows.",
 			recordIds: { id: "label" },
-			contract: { read: true, products: DOMAIN_ANNOTATIONS },
+			contract: { products: DOMAIN_ANNOTATIONS },
 			action: async ({ label, id }) => {
 				const { annotations, kinds } = await readAnnotations(this.getWorld().shared.getStore(), label, id);
 				return actionOKWithProducts({ annotations, kinds, ...counted(annotations.length), [HYPERMEDIA.ABOUT]: { persistedAs: label, id } });

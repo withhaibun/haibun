@@ -67,11 +67,11 @@ const MODEL_DOMAIN = "asking-model";
 export const CHAT_DECLARED: Record<string, { paramDomains: Record<string, string>; contract?: TStatedContract }> = {
 	[CHAT_STEP.ask]: {
 		paramDomains: { [ASK_PARAM.model]: MODEL_DOMAIN, [ASK_PARAM.readLevel]: "text", [ASK_PARAM.prompt]: "text", [ASK_PARAM.question]: CONVERSATION_DOMAIN.QUESTION },
-		contract: { products: CONVERSATION_DOMAIN.RESPONSE },
+		contract: { read: false, products: CONVERSATION_DOMAIN.RESPONSE },
 	},
-	[CHAT_STEP.keepFile]: { paramDomains: { [FILE_PARAM.file]: "text", [FILE_PARAM.name]: "text" }, contract: { products: CONVERSATION_DOMAIN.FILE } },
-	[CHAT_STEP.sessions]: { paramDomains: {}, contract: { products: CONVERSATION_DOMAIN.SESSIONS } },
-	[CHAT_STEP.session]: { paramDomains: { [SESSION_PARAM]: "text" }, contract: { products: CONVERSATION_DOMAIN.SESSION } },
+	[CHAT_STEP.keepFile]: { paramDomains: { [FILE_PARAM.file]: "text", [FILE_PARAM.name]: "text" }, contract: { read: false, products: CONVERSATION_DOMAIN.FILE } },
+	[CHAT_STEP.sessions]: { paramDomains: {}, contract: { read: false, products: CONVERSATION_DOMAIN.SESSIONS } },
+	[CHAT_STEP.session]: { paramDomains: { [SESSION_PARAM]: "text" }, contract: { read: false, products: CONVERSATION_DOMAIN.SESSION } },
 	[CHAT_STEP.catalog]: { paramDomains: {} },
 	[RECORD_READ_STEP]: { paramDomains: { label: "text", id: "text", accessLevel: "text" } },
 };

@@ -20,10 +20,10 @@ class Processes extends AStepper {
 			gwta: "process responds",
 			description: "Reads whether the process responds",
 			processGrants: [PROCESS_GRANT.childProcess],
-			contract: { read: true },
+			contract: {},
 			action: () => actionOK(),
 		},
-		readClock: { gwta: "read the clock", description: "Reads the clock", contract: { read: true }, action: () => actionOK() },
+		readClock: { gwta: "read the clock", description: "Reads the clock", contract: {}, action: () => actionOK() },
 	});
 }
 

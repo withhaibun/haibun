@@ -21,6 +21,7 @@ import { stepMethodName } from "../../steps/domains/step-method.js";
 import { declareDomain } from "../../domains/declared-at.js";
 import { resolveOrigin } from "../../adapters/source-files.js";
 import * as z from "zod";
+import { OUTSIDE_ACTION } from "../../domains/vocabularies.js";
 
 const action = async () => Promise.resolve(OK);
 const SOURCE = { path: "library.feature" };
@@ -45,19 +46,19 @@ const RULES = [
 ];
 
 class Reads extends AStepper {
-	description = "A step that takes a read statement, a read, a step that changes no record, the combinators and the waypoints.";
+	description = "A step that takes a read statement, a read, a step that changes no record and sends a request, the combinators and the waypoints.";
 	steps = declareSteps({
 		watching: { description: TEST_STEP, gwta: `watching {statement: ${DOMAIN_READ_STATEMENT}}`, action },
-		read: { description: TEST_STEP, gwta: "read pages", contract: { read: true }, action },
-		readOf: { description: TEST_STEP, gwta: "read page {id} of {type}( newest)?", contract: { read: true }, action },
-		readThrough: { description: TEST_STEP, gwta: `read through {statement: ${DOMAIN_STATEMENT}}`, contract: { read: true }, action },
-		send: { description: TEST_STEP, gwta: "send a request", contract: { changes: [] }, action },
+		read: { description: TEST_STEP, gwta: "read pages", contract: {}, action },
+		readOf: { description: TEST_STEP, gwta: "read page {id} of {type}( newest)?", contract: {}, action },
+		readThrough: { description: TEST_STEP, gwta: `read through {statement: ${DOMAIN_STATEMENT}}`, contract: {}, action },
+		send: { description: TEST_STEP, gwta: "send a request", contract: { changes: [], actionType: OUTSIDE_ACTION.send }, action },
 		notThat: { description: TEST_STEP, gwta: NOT_THAT_GWTA, contract: { changes: [] }, reading: READING.notThat },
 		unknownWhether: { description: TEST_STEP, gwta: `unknown whether {statements: ${DOMAIN_STATEMENT}}`, contract: { changes: [] }, reading: READING.unknownWhether },
 		until: { description: TEST_STEP, gwta: `until {statements: ${DOMAIN_STATEMENT}} within {${UNTIL_DURATION}}`, contract: { changes: [] }, reading: READING.until },
 		ensure: { description: TEST_STEP, gwta: `ensure {outcome: ${DOMAIN_STATEMENT}}`, unique: true, contract: { changes: [] }, reading: READING.ensure },
 		within: { description: TEST_STEP, gwta: `inside the page {statement: ${DOMAIN_STATEMENT}}`, contract: { changes: [] }, reading: READING.within },
-		assuming: { description: TEST_STEP, gwta: `assuming {set}, {statements: ${DOMAIN_STATEMENT}}`, contract: { read: true }, reading: READING.within, assumes: true },
+		assuming: { description: TEST_STEP, gwta: `assuming {set}, {statements: ${DOMAIN_STATEMENT}}`, contract: {}, reading: READING.within, assumes: true },
 		apply: { description: TEST_STEP, rules: () => RULES, fallback: true, reading: READING.apply },
 	});
 }
@@ -92,7 +93,7 @@ describe("a line that takes a read statement", () => {
 	});
 
 	it.each([
-		["a step whose contract states empty changes and not a read", "watching send a request", "statement", UNREAD_ISSUE.notRead],
+		["a step whose contract states empty changes and a SendAction", "watching send a request", "statement", UNREAD_ISSUE.notRead],
 		["a negation of a step that isn't a read", "watching not that send a request", "statement.statements", UNREAD_ISSUE.notRead],
 		["a combinator over a negation of a step that isn't a read", "watching unknown whether not that send a request", "statement.statements.statements", UNREAD_ISSUE.notRead],
 		["a read that holds a statement that isn't a read", "watching read through send a request", "statement.statement", UNREAD_ISSUE.notRead],

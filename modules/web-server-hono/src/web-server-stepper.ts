@@ -22,6 +22,7 @@ import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { admitOpening } from "@haibun/core/lib/domains/capability-context.js";
 import { CAVEATED_ACTION } from "@haibun/core/lib/domains/caveats.js";
 import { LOOPBACK_INTERFACE } from "@haibun/core/lib/domains/local-origin.js";
+import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 
 const cycles = (wss: WebServerStepper): IStepperCycles => ({
 	getConcerns: () => ({ domains: [endpointDomainDefinition] }),
@@ -60,9 +61,6 @@ const cycles = (wss: WebServerStepper): IStepperCycles => ({
 
 class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 	description = "Serve static files, create directory indexes, and host web content";
-	/** Its steps mount and listen on the feature's web server, which the feature's end closes. A feature whose step stops the process
-	 *  states its trace as unrecorded, and each feature starts as recorded. */
-	effectsStayInStore = true;
 	/** Each feature's server is made before another stepper starts its feature, so a stepper serves on it as its feature starts. */
 	cyclesWhen = { startFeature: CycleWhen.FIRST - 2 };
 
@@ -119,7 +117,6 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 
 	async setWorld(world: TWorld, steppers: AStepper[]) {
 		await super.setWorld(world, steppers);
-		this.effectsStayInStore = true;
 		this.steppers = steppers;
 		const settings = serverSettings(this, world.moduleOptions);
 		this.port = settings.port;
@@ -136,10 +133,9 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 			capability: WEB_SERVER_CAPABILITIES.stop,
 			description: "Ends this instance's process, stating why, so its log records what stopped it.",
 			// Stopping the process doesn't write a store record; the log statement reaches the event hub, not the store.
-			contract: { changes: [] },
+			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
 			action: ({ reason }) => {
 				this.getWorld().eventLogger.info(`stopping this instance: ${reason}`);
-				this.effectsStayInStore = false;
 				stopProcess();
 				return OK;
 			},
@@ -148,7 +144,7 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 			gwta: `every visitor to {address: ${DOMAIN_LINK}} is asked to sign in`,
 			description: "Check that an address refuses a request that doesn't sign in, as a site behind basic auth does. It fails with what the address returned and what to change.",
 			readsAt: Access.public,
-			contract: { read: true },
+			contract: {},
 			action: async ({ address }) => {
 				const why = await whyNotSignedIn(address);
 				return why ? actionNotOK(why) : OK;
@@ -159,7 +155,7 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 			description:
 				"Starts the feature's web server listening on its port, and passes where the port is held, since the server already listens. The step records why the server listens, which a call that finds the port held states.",
 			// Listening is the server's in-memory state; the step doesn't write a store record.
-			contract: { changes: [] },
+			contract: { actionType: OUTSIDE_ACTION.activate, changes: [] },
 			action: async ({ why }) => {
 				await this.listen(why);
 				return OK;
@@ -171,7 +167,7 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 				"Serves the files of the directory on the feature's web server under the route, with the read each file requires and the artifact policy while the server dispatches `/rpc` calls, as the RPC option states. Fails, stating why the files weren't served, where the mount is refused.",
 			// A mount is the server's in-memory state, and the Endpoint recording it is actuality's own
 			// bookkeeping, which a type holding `observesActuality` states, so the contract's list stays empty.
-			contract: { changes: [] },
+			contract: { actionType: OUTSIDE_ACTION.activate, changes: [] },
 			action: ({ where, loc }) =>
 				this.mounting(`the files of ${loc} at ${where}`, (server) => server.checkAddStaticFolder(loc, where, filesFrom(loc), ...this.servedFolderGates(server))),
 		},
@@ -181,7 +177,7 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 				"Serves an index of the files in the directory on the feature's web server at the root, with the read each file requires and the artifact policy while the server dispatches `/rpc` calls, as the RPC option states. Fails, stating why the index wasn't served, where the mount is refused.",
 			// A mount is the server's in-memory state, and the Endpoint recording it is actuality's own
 			// bookkeeping, which the type's `observesActuality` states, so the contract's list stays empty.
-			contract: { changes: [] },
+			contract: { actionType: OUTSIDE_ACTION.activate, changes: [] },
 			action: ({ loc }) =>
 				this.mounting(`an index of ${loc}`, (server) =>
 					server.checkAddIndexFolder(loc, "/", { description: `An index of the files in ${loc}` }, ...this.servedFolderGates(server)),

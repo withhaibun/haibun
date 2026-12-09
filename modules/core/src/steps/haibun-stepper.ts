@@ -101,6 +101,7 @@ import { heldOfCall, writingPrincipal } from "../lib/pipelines/principal.js";
 import { conceptComparison } from "../lib/pipelines/concepts.js";
 import { Access, AccessLevelSchema, storeScopeFor } from "../lib/domains/resources.js";
 import { declareDomain } from "../lib/domains/declared-at.js";
+import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 
 /** The store `use store at` mounts: the site that serves it, and the types routed to it. */
 const StoreInUseSchema = z.object({ site: z.string(), types: z.array(z.string()) });
@@ -125,9 +126,6 @@ declare module "../lib/domains/domains.js" {
 
 class Haibun extends AStepper implements IHasCycles {
 	description = "Core steps for features, scenarios, backgrounds, and prose";
-	/** Its steps scope and run other steppers' steps, which state their own effects. A feature whose step mounts another instance's store or
-	 *  runs a statement on another host states its trace as unrecorded, and each feature starts as recorded. */
-	effectsStayInStore = true;
 
 	steppers: AStepper[] = [];
 	options = {
@@ -174,7 +172,6 @@ class Haibun extends AStepper implements IHasCycles {
 
 	async setWorld(world: TWorld, steppers: AStepper[]) {
 		await super.setWorld(world, steppers);
-		this.effectsStayInStore = true;
 		this.steppers = steppers;
 		const bases = getStepperOption(this, "SOURCE_BASES", world.moduleOptions);
 		world.runtime.declaredSources = declaredSources(steppers, bases === undefined ? {} : SourceBasesTextSchema.parse(String(bases)));
@@ -212,13 +209,7 @@ class Haibun extends AStepper implements IHasCycles {
 
 	/** A read of actuality's declarations, which every caller may make before it reads any step's declaration. */
 	private declarationRead(gwta: string, description: string, domain: string, read: () => Record<string, unknown>) {
-		return {
-			capability: SHOW_STEPS_ACTION,
-			gwta,
-			description,
-			contract: { read: true, products: domain },
-			action: () => actionOKWithProducts(read()),
-		} as const satisfies TStepperStep;
+		return { capability: SHOW_STEPS_ACTION, gwta, description, contract: { products: domain }, action: () => actionOKWithProducts(read()) } as const satisfies TStepperStep;
 	}
 
 	/** A list combinator: a read that proves its statement and returns the statement's products with the list its listing makes
@@ -237,7 +228,7 @@ class Haibun extends AStepper implements IHasCycles {
 			readsAt: Access.public,
 			gwta,
 			description,
-			contract: { read: true, products: STATEMENT_PRODUCTS },
+			contract: { products: STATEMENT_PRODUCTS },
 			...stage,
 			action: ({ statement }: { statement: TFeatureStep[] }, featureStep: TFeatureStep) => proveStatements(stepperContext(this.getWorld(), this.steppers), featureStep, statement),
 		} as const satisfies TStepperStep;
@@ -255,7 +246,6 @@ class Haibun extends AStepper implements IHasCycles {
 			// store. Each record has one store. requestSigner signs each call with actuality's invoker, under a delegation
 			// the serving site issued to this process.
 			action: async ({ where, types: graphs }) => {
-				this.effectsStayInStore = false;
 				const store = this.getWorld().shared.getStore();
 				if (!(store instanceof QuadStore)) return actionNotOK("use store at: the world store does not support backing registration");
 				const remote = remoteQuadStore({ url: where, sign: requestSigner(this.getWorld().runtime), graphs });
@@ -271,9 +261,8 @@ class Haibun extends AStepper implements IHasCycles {
 				"Proves the statement at the host by the host's id: each step of the statement, with the contexts and combinators it states, is sent to that host, which opens each context against its own store under the caller's verified call. A waypoint's outcome is applied here, with the lines of its proof sent to the host. It returns the statement's products.",
 			// A proof judges the step by its statement, but the step itself is a write: it requires its own action, and it is dispatched and recorded as one.
 			purityOfStatement: true,
-			contract: { products: STATEMENT_PRODUCTS, changes: [] },
+			contract: { actionType: OUTSIDE_ACTION.send, products: STATEMENT_PRODUCTS, changes: [] },
 			action: ({ hostId, statement }, featureStep) => {
-				this.effectsStayInStore = false;
 				return proveStatements(stepperContext(this.getWorld(), this.steppers), featureStep, statement, hostId);
 			},
 		},
@@ -355,7 +344,7 @@ class Haibun extends AStepper implements IHasCycles {
 			readsAt: Access.public,
 			gwta: `as of {asOf: ${DOMAIN_STEP_PATH}}, {statement: ${DOMAIN_STATEMENT}}`,
 			description: "Proves the statement as of a step of actuality, so a read the statement makes that reads actuality at a step, such as the affordances, reads it at that step.",
-			contract: { read: true, products: STATEMENT_PRODUCTS },
+			contract: { products: STATEMENT_PRODUCTS },
 			reading: READING.within,
 			context: ({ asOf }) => Promise.resolve(<T>(run: () => Promise<T>) => runAsOf(StepPathValueSchema.parse(asOf), run)),
 		},
@@ -372,7 +361,7 @@ class Haibun extends AStepper implements IHasCycles {
 			description:
 				"Proves the statements under the hypothesis an AssertionSet states: each read of EARL assertions returns the set's members as assertions, in addition to the stored ones or in place of those of the same subject and test case, as the set's mode states. The statements are reads, run as a caller that holds read actions alone, write no record and aren't recorded. Refuses a set the caller doesn't read, and an assuming inside another.",
 			readsAt: Access.public,
-			contract: { read: true, products: { of: ASSUMING_PLACEHOLDER.statements } },
+			contract: { products: { of: ASSUMING_PLACEHOLDER.statements } },
 			reading: READING.within,
 			assumes: true,
 			context: ({ set }, featureStep) => this.assumingContext(set, featureStep),
@@ -385,13 +374,13 @@ class Haibun extends AStepper implements IHasCycles {
 			description:
 				"Holds where the EARL assertions of the subject and the test case the caller reads state the outcome, of the assertions that prevail: a manual one over an automatic one. Is refuted where they state another outcome, unknown where none states the test, and a contradiction where the prevailing assertions state different outcomes. Under assuming, it reads the set's members with the stored assertions.",
 			readsAt: Access.public,
-			contract: { read: true },
+			contract: {},
 			action: async ({ subject, outcome, test }) => this.statesOutcome(String(subject), EarlOutcomeSchema.parse(outcome), String(test)),
 		},
 		atStore: {
 			gwta: `at store {store: ${DOMAIN_TEXT}}, {statement: ${DOMAIN_STATEMENT}}`,
 			description: "Proves the statement against the named store instead of the default store, keeping the caller's capabilities and access bounds.",
-			contract: { products: STATEMENT_PRODUCTS, changes: [] },
+			contract: { actionType: OUTSIDE_ACTION.send, products: STATEMENT_PRODUCTS, changes: [] },
 			reading: READING.within,
 			context: ({ store }) => Promise.resolve(<T>(run: () => Promise<T>) => runAtStore(String(store), run)),
 		},
@@ -417,7 +406,7 @@ class Haibun extends AStepper implements IHasCycles {
 			gwta: `validate step {text: ${DOMAIN_TEXT}}`,
 			description:
 				"Whether a line resolves to exactly one of the steps the caller may call, and which method that step is, with the reading of each value whose domain states one and, for a claim, the reasoning task, the axiom in OWL 2 functional and Manchester syntax and the entailment in DL notation; otherwise why the line doesn't resolve to one of them or resolves to more than one.",
-			contract: { read: true, products: DOMAIN_STEP_VALIDATION },
+			contract: { products: DOMAIN_STEP_VALIDATION },
 			action: ({ text }) => {
 				const validation = validateStep(text, this.steppers, shownTo(), actingFor() !== undefined);
 				const domains = this.getWorld().domains;
@@ -467,7 +456,7 @@ class Haibun extends AStepper implements IHasCycles {
 				}
 				return false;
 			},
-			contract: { changes: [] },
+			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
 			action: async (_names, featureStep) => {
 				const world = this.getWorld();
 				const lines = heldToDomains(this.steppers, parsedStatement(featureStep, "names"));
@@ -481,7 +470,7 @@ class Haibun extends AStepper implements IHasCycles {
 		feature: {
 			gwta: `${FEATURE_HEADING.feature}: {feature: ${DOMAIN_TITLE}}`,
 			description: "Heads a feature, setting its title in actuality so the lines that follow are part of it.",
-			contract: { changes: [] },
+			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
 			action: ({ feature }) => {
 				this.getWorld().runtime.feature = feature;
 				return OK;
@@ -491,7 +480,7 @@ class Haibun extends AStepper implements IHasCycles {
 			gwta: SCENARIO_HEADING,
 			description:
 				"Heads a scenario. A heading that starts with Pending states a requirement the steppers don't provide yet: its lines don't resolve or run, and actuality's summary counts the scenario as pending until its heading is Scenario:.",
-			contract: { changes: [] },
+			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
 			action: ({ scenario }) => {
 				this.getWorld().runtime.scenario = scenario;
 				return OK;
@@ -500,13 +489,13 @@ class Haibun extends AStepper implements IHasCycles {
 		endsWith: {
 			gwta: `ends with {result: ${DOMAIN_ENDING}}`,
 			description: "Ends the feature with the stated result: it passes where the result is OK and fails where the result is not OK.",
-			contract: { changes: [] },
+			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
 			action: ({ result }) => (result === ENDING.ok ? actionOK() : actionNotOK(`the feature states that it ends with ${result}, so this step fails`)),
 		},
 		pause: {
 			description: 'Pause for a duration. Accepts seconds or milliseconds with an optional space, e.g. `pause for "2s"` or `pause for "30 ms"`.',
 			gwta: `pause for {duration: ${DOMAIN_DURATION}}`,
-			contract: { changes: [] },
+			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
 			action: async ({ duration }) => {
 				await this.getWorld().clock.wait(duration);
 				return OK;

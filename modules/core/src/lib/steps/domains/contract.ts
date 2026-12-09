@@ -11,6 +11,7 @@ import { DOMAIN_STATEMENT, DomainKeySchema, normalizeDomainKey } from "../../dom
 import type { TVerdict } from "../../domains/protocol.js";
 import type { TRecordName, WRITE_VERB } from "../../records/domains/unit.js";
 import { isRead } from "../../domains/actions.js";
+import { OUTSIDE_ACTION, type TOutsideAction } from "../../domains/vocabularies.js";
 import { isPersisted, levelsOf, topologyEdges, type AccessLevel, type TDomainTopology, type THypermediaTopology } from "../../domains/resources.js";
 
 /** The key of the form that names the statement parameter whose products a step returns as its own. */
@@ -121,25 +122,25 @@ type TContractParts<D extends string> = {
 	readonly complete?: readonly TField[];
 };
 
-/** The contract of a read: the step reads and doesn't change a record, so it doesn't state `written` or `changes`. A gate
- *  requires a read at the step's `readsAt` level of a read that doesn't state a capability. */
-type TReadContract<D extends string> = TContractParts<D> & { readonly read: true; readonly written?: never; readonly changes?: never };
+/** A step's contract. `changes` lists the fields of the writes beyond the products, empty where its only writes are its products.
+ *  `written` names the verb dispatch writes the products with, as one record of the stored type of their domain, once `states`
+ *  holds over them; a step that writes its own products declares it too. `actionType` states the schema.org Action type of what the
+ *  step does outside the store, where it differs from the type its stepper's `declareSteps` states. A step is a read where it writes
+ *  nothing and does nothing outside the store, which `isRead` derives. */
+export type TStepContract<D extends string = string> = TContractParts<D> & {
+	readonly read?: never;
+	readonly written?: TProductsVerb;
+	readonly changes?: readonly TChange[];
+	readonly actionType?: TOutsideAction;
+};
 
-/** The contract of a write. `changes` lists the fields of the writes beyond the products, empty where its only writes are its
- *  products. `written` names the verb dispatch writes the products with, as one record of the stored type of their domain,
- *  once `states` holds over them; a step that declares it doesn't write its products itself. */
-type TWriteContract<D extends string> = TContractParts<D> & { readonly read?: never; readonly written?: TProductsVerb; readonly changes?: readonly TChange[] };
-
-/** A step's contract: a read's or a write's. A step is a read only where its contract states `read`, so a step without a
- *  contract, or with a contract that doesn't state `read`, is a write. */
-export type TStepContract<D extends string = string> = TReadContract<D> | TWriteContract<D>;
-
-/** A contract as a descriptor carries it: its products, its `requires` and `states` statements as their sentences, `read`
- *  where the step is a read, and `assumed` where its products rest on outside input. A call that requests a read names such a
+/** A contract as a descriptor carries it: its products, its `requires` and `states` statements as their sentences, `read`, which
+ *  states whether the step is a read as `isRead` derives it, its `actionType` outside the store, and `assumed` where its products rest on outside input. A call that requests a read names such a
  *  step, and actuality returns the result of a read over a transport without recording a step. The statement form of the
  *  products has the shape of a map of one field, `of`, which `contractProducts` reads as the statement form. */
 export const StepContractSchema = z.object({
-	read: z.literal(true).optional(),
+	read: z.boolean(),
+	actionType: z.enum(Object.values(OUTSIDE_ACTION)).optional(),
 	assumed: z.literal(true).optional(),
 	products: z.union([DomainKeySchema, z.record(z.string(), DomainKeySchema)]).optional(),
 	requires: z.array(z.string().min(1)).optional(),
@@ -147,7 +148,13 @@ export const StepContractSchema = z.object({
 });
 export type TContractSentences = z.infer<typeof StepContractSchema>;
 /** A contract as a page's fixture states it: its products, and its statements' sentences, without the domain keys' brand. */
-export type TStatedContract = { readonly read?: true; readonly products?: TContractProducts; readonly requires?: readonly string[]; readonly states?: readonly string[] };
+export type TStatedContract = {
+	readonly read: boolean;
+	readonly actionType?: TOutsideAction;
+	readonly products?: TContractProducts;
+	readonly requires?: readonly string[];
+	readonly states?: readonly string[];
+};
 
 /** The heading of each kind of a contract's statements, as a reader reads it: what holds before a call, and what holds after it. */
 const CONTRACT_SAID = { requires: "Before the call", states: "After the call" } as const;
@@ -320,13 +327,14 @@ export type TStepWrites = {
 };
 
 /** Returns the writes a step's contract allows, or undefined for a write that doesn't declare `changes`, whose writes aren't
- *  checked, and which the repository rules refuse. A read changes only its products, so it is checked as `changes: []`. */
+ *  checked, and which the repository rules refuse. A read writes nothing, so it is checked as allowing no write. */
 export function stepWrites(step: { readonly contract?: TStepContract }, name: string, persistedAsOf: (domain: string) => string | undefined): TStepWrites | undefined {
 	const declared = step.contract?.changes;
-	if (declared === undefined && !isRead(step)) return undefined;
+	const read = isRead(step);
+	if (declared === undefined && !read) return undefined;
 	const changes = declared === undefined ? [] : declared;
 	const whole = changes.filter(isRecordChange).map(({ persistedAs }) => persistedAs);
-	const products = [...contractWrites({ contract: { products: step.contract?.products } }, persistedAsOf), ...whole];
+	const products = read ? [] : [...contractWrites({ contract: { products: step.contract?.products } }, persistedAsOf), ...whole];
 	const typeOf = changes.flatMap((change) => ("typeOf" in change ? [change.typeOf] : []));
 	return { step: name, products, changes: changes.filter(isListedChange), typeOf, unitsGiven: changes.some((change) => "unitsGiven" in change), refused: [], written: [] };
 }

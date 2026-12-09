@@ -56,8 +56,6 @@ const signedCapabilitySchema = z.looseObject({
 const HeldCallsListSchema = HeldCallsSchema.extend(CountedFields);
 
 class AuthorityStepper extends AStepper implements IHasCycles {
-	/** Its steps write the principals of the sites that connect here through actuality's store, and narrow the steps they scope; each feature starts a new session authority. */
-	effectsStayInStore = true;
 	description = "Narrow what a statement may do, present a signed capability for one, read what was delegated to a key, and name the sites that connect here";
 
 	private authority?: IAuthority;
@@ -135,7 +133,7 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 		delegationsTo: {
 			capability: DELEGATIONS_READ_ACTION,
 			gwta: "delegations to the caller",
-			contract: { read: true, products: DOMAIN_DELEGATIONS },
+			contract: { products: DOMAIN_DELEGATIONS },
 			description:
 				"Returns the signed delegations that this instance recorded to the key that signs the call, as the documents a holder presents. The step omits a revoked delegation. A key's holder reads the delegations to determine what the key may do here. The step returns only the calling key's delegations.",
 			action: async () => {
@@ -150,7 +148,7 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 			capability: readAction(Access.private),
 			gwta: "show held calls",
 			description: "Returns the calls held open at this instance, by the capability on which each rests. Revoking a capability ends the calls that rest on it.",
-			contract: { read: true, products: DOMAIN_HELD_CALLS },
+			contract: { products: DOMAIN_HELD_CALLS },
 			action: () => {
 				const { capabilities } = this.getAuthority().heldCalls();
 				return Promise.resolve(actionOKWithProducts({ capabilities, ...counted(capabilities.length) }));

@@ -76,7 +76,7 @@ describe("holding only", () => {
 	it("never widens: a statement inside a narrower one holds only what both list", async () => {
 		expect(
 			await holds(
-				`set refused from unknown whether holding only "Ping:other,AuthorityStepper:holdingOnly", holding only "Ping:protected", protected ping\nvariable refused.action is "Ping:protected"`,
+				`set refused from unknown whether holding only "Ping:other,${readAction(Access.public)}", holding only "Ping:protected", protected ping\nvariable refused.action is "Ping:protected"`,
 			),
 		).toBe(true);
 	});

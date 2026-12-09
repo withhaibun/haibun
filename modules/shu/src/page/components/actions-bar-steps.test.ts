@@ -45,7 +45,7 @@ const step = (
 		...rest,
 	} as TStepDefinition;
 };
-const SHOW = step("GraphStepper-showGraph", "show graph {name}", { paramDomains: { name: "string" }, contract: { products: "graph" } });
+const SHOW = step("GraphStepper-showGraph", "show graph {name}", { paramDomains: { name: "string" }, contract: { read: false, products: "graph" } });
 const LIST = step("GraphStepper-listTypes", "list types");
 const ASK = step(stepMethodName(CHAT_STEPPER, CHAT_STEP.ask), "ask {prompt}", CHAT_DECLARED[CHAT_STEP.ask]);
 

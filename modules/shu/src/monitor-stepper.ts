@@ -4,7 +4,7 @@
  * The shu frontend receives events via SSE for live updates and fetches history via RPC.
  * At endFeature, writes a standalone HTML file with embedded events, quads, and concerns.
  */
-import { CLIENT_LOG_ACTION } from "./page/domains/page-calls.js";
+import { CLIENT_LOG_ACTION, RECORD_BLIPS_ACTION, RECORD_BLIPS_READS_AT } from "./page/domains/page-calls.js";
 import { resolve } from "node:path";
 import * as z from "zod";
 
@@ -26,7 +26,6 @@ import type WebServerStepper from "@haibun/web-server-hono/web-server-stepper.js
 import { WEBSERVER } from "@haibun/web-server-hono/domains/web-server.js";
 import type { IWebServer } from "@haibun/web-server-hono/defs.js";
 import { AStorage } from "@haibun/domain-storage/domains/storage.js";
-import { Access } from "@haibun/core/lib/domains/resources.js";
 import { CLIENT_RING, SHU_TAG } from "./domains/elements.js";
 import { MONITOR_OPENS_AT, openedSceneOf, reportHtml } from "./pipelines/monitor-report.js";
 import { recordProduced, recordSaid } from "./pipelines/run-records.js";
@@ -41,6 +40,7 @@ import { DOMAIN_GRAPH_QUERY } from "@haibun/core/lib/quad-types.js";
 import { DOMAIN_FILE_PATH } from "@haibun/core/lib/domains/domains.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
+import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 
 // The monitor holds a window of what actuality sends, never actuality itself: an unbounded buffer exhausts the process's
 // heap over months. The store holds the graph and the disk log holds the events.
@@ -103,9 +103,6 @@ const UNCOMPRESSED = /\bshu uncompressed to\b/i;
 
 export default class MonitorStepper extends AStepper implements IHasCycles, IHasOptions {
 	description = "Records what a run logs and produces, and serves the shu views what it holds";
-	/** Its steps open views and read what a page sends. A feature whose step writes the report to a file states its trace as unrecorded,
-	 *  and each feature starts as recorded. */
-	effectsStayInStore = true;
 	/** The type a reader is looking at: the last one a graph query named, so a record of this actuality opens where
 	 *  actuality left off. Per feature, like everything else a report carries. */
 	private queriedLabel: string | undefined = undefined;
@@ -138,7 +135,6 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 
 	async setWorld(world: TWorld, steppers: AStepper[]): Promise<void> {
 		await super.setWorld(world, steppers);
-		this.effectsStayInStore = true;
 		this.steppers = steppers;
 		this.storage = findStepperFromOptionOrKind(steppers, this, world.moduleOptions, StepperKinds.STORAGE);
 		// The monitor's server serves RPC calls to actuality's steps where the option names its port.
@@ -298,9 +294,8 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 			description:
 				"Write the standalone shu HTML report to the given path. Invokable any time during a feature; endFeature writes once more so the final file always reflects all of actuality. Uncompressed, the report's payload is plain JSON, so the redacted text can be read and audited directly, and the write is a one-off that doesn't become the feature's output.",
 			// The report is a file, and the artifact branch's paths the storage derives; the step doesn't write a store record.
-			contract: { products: DOMAIN_SHU_REPORT, changes: [] },
+			contract: { actionType: OUTSIDE_ACTION.create, products: DOMAIN_SHU_REPORT, changes: [] },
 			action: async ({ where }, featureStep) => {
-				this.effectsStayInStore = false;
 				const compressed = !UNCOMPRESSED.test(featureStep.in);
 				if (compressed) this.outputPath = where;
 				const written = await this.writeStandaloneReport({ fixedPath: where, compressed });
@@ -311,28 +306,26 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 		// + `_summary`) are injected by the dispatcher from each domain's `ui.component`,
 		// so every view-opening step shares the same single mechanism.
 		showMonitor: {
-			readsAt: Access.private,
 			gwta: "show monitor",
 			description:
 				"Opens the monitor column of the shu app, which draws actuality's monitor and event log. The dispatcher injects the markers that mount the view from the domain's declaration.",
-			// X-DECISION: opening a view changes nothing, so it is a read at the level the view shows; a page that may read private records opens it without an action of its own.
-			contract: { read: true, products: SHU_TAG.MONITOR_COLUMN },
+			// The view's own domain: the dispatcher mounts it from the declaration, and the step doesn't write a store record.
+			contract: { products: SHU_TAG.MONITOR_COLUMN, changes: [] },
 			action: () => actionOKWithProducts({}),
 		},
 		showDocument: {
-			readsAt: Access.private,
 			gwta: "show document",
 			description:
 				"Opens the document column of the shu app, the document and artifact viewer. The dispatcher injects the markers that mount the view from the domain's declaration.",
-			// The view's own domain, opened as a read at the level of the documents it shows, as `show monitor` is.
-			contract: { read: true, products: SHU_TAG.DOCUMENT_COLUMN },
+			// The view's own domain: the dispatcher mounts it from the declaration, and the step doesn't write a store record.
+			contract: { products: SHU_TAG.DOCUMENT_COLUMN, changes: [] },
 			action: () => actionOKWithProducts({}),
 		},
 		logClient: {
 			gwta: `log client {event: ${DOMAIN_LOG_EVENT}}`,
 			description:
-				"Receive a diagnostic the page states and write it to actuality's event log at the level the page states, its source before its message. A read: a page's diagnostic reaches actuality's event log, and observing the running system isn't actuality's own activity, so the call isn't recorded as a step. A recorded diagnostic would be a step whose events reach the page and prompt the page to log the step it is logging.",
-			contract: { read: true },
+				"Receive a diagnostic the page states and write it to actuality's event log at the level the page states, its source before its message. A page's report to actuality isn't recorded as a step: observing the running system isn't actuality's own activity. A recorded diagnostic would be a step whose events reach the page and prompt the page to log the step it is logging.",
+			contract: { actionType: OUTSIDE_ACTION.inform, changes: [] },
 			// A page is delegated the report's own action, which a read of what actuality records would widen.
 			capability: CLIENT_LOG_ACTION,
 			action: ({ event }) => {
@@ -346,10 +339,12 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 		recordClientBlips: {
 			gwta: `record client blips {batch: ${DOMAIN_CLIENT_BLIPS}}`,
 			description:
-				"Receive a batch of fine-grained occurrences the SPA recorded and put each into actuality's blip channel, in the order the browser recorded them. A read: actuality doesn't retain a blip, so it doesn't record a batch's arrival either. A recorded batch would be a step whose events reach the page and repaint a scene that then records what it drew.",
-			contract: { read: true },
-			// A blip reaches actuality's telemetry, so a caller holds the read of what actuality records, as its own page does.
-			readsAt: Access.private,
+				"Receive a batch of fine-grained occurrences the SPA recorded and put each into actuality's blip channel, in the order the browser recorded them. A page's report to actuality: actuality doesn't retain a blip, so it doesn't record a batch's arrival either. A recorded batch would be a step whose events reach the page and repaint a scene that then records what it drew.",
+			contract: { actionType: OUTSIDE_ACTION.inform, changes: [] },
+			// A blip reaches actuality's telemetry, so a caller holds the report's own action and the read of what actuality records, as its
+			// own page does.
+			capability: RECORD_BLIPS_ACTION,
+			readsAt: RECORD_BLIPS_READS_AT,
 			action: ({ batch }) => {
 				const world = this.getWorld();
 				for (const blip of batch.blips) recordBlip(world, blip.name, blip.value, { ...blip.attributes, at: blip.at });

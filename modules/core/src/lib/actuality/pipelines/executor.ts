@@ -299,14 +299,7 @@ export class FeatureExecutor {
 			stepResults: world.runtime.stepResults,
 			pending,
 			...(untested === undefined ? {} : { untested }),
-			...(digest === undefined
-				? {}
-				: {
-						trace: effects.trace(
-							this.steppers.map((stepper) => ({ name: constructorName(stepper), effectsStayInStore: stepper.effectsStayInStore })),
-							digest,
-						),
-					}),
+			...(digest === undefined ? {} : { trace: effects.trace(this.steppers.map(constructorName), digest) }),
 		};
 		if (running) await endScenario(featureEnd(result));
 		return result;

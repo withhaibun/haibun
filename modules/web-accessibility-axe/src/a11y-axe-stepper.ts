@@ -10,16 +10,13 @@ import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import type { AStorage } from "@haibun/domain-storage/domains/storage.js";
 import { HtmlArtifact } from "@haibun/core/lib/domains/protocol.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
+import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 
 type TGetsPage = { getPage: () => Promise<Page> };
 
 class A11yStepper extends AStepper implements IHasOptions, IHasCycles {
 	description =
 		"Checks the current page with axe, records the result of each rule that applies to it as an EARL assertion, and passes when the page's serious and moderate accessibility violations are within the given counts.";
-	/** Its step writes each rule's EARL assertion through actuality's store. */
-	// U-DECISION: the step saves its report as an artifact of actuality's capture, which a reviewer reads and a feature doesn't, as
-	// WebPlaywright's screenshots are, so the report doesn't make the trace unrecorded.
-	effectsStayInStore = true;
 	cycles = { getConcerns: () => ({ domains: earlDomainDefinitions }) };
 	options = { [StepperKinds.STORAGE]: { desc: "Storage for results", parse: stringOrError } };
 	pageGetter?: TGetsPage;
@@ -30,22 +27,25 @@ class A11yStepper extends AStepper implements IHasOptions, IHasCycles {
 		this.storage = findStepperFromOptionOrKind(steppers, this, world.moduleOptions, StepperKinds.STORAGE);
 	}
 
-	steps = declareSteps({
-		checkA11yRuntime: {
-			gwta: `page is accessible accepting serious {serious:number} and moderate {moderate:number}`,
-			description:
-				"Checks the page the runtime holds with axe, records the result of each rule that applies to it as an EARL assertion, saves the report as an HTML artifact where a storage stepper keeps artifacts, and passes when the page's serious and moderate violations are within the given counts. Fails where the runtime doesn't hold a page, and where the page's serious or moderate violations exceed the counts accepted, stating the counts found and the counts accepted.",
-			// The check's EARL assertions record a check actuality made, which actuality writes in any step, so the contract's changes are empty.
-			contract: { changes: [] },
-			action: async ({ serious, moderate }, featureStep) => {
-				const page = await this.pageGetter?.getPage();
-				if (!page) {
-					return actionNotOK(`the runtime doesn't hold a page`);
-				}
-				return await this.checkA11y(page, serious, moderate, featureStep);
+	steps = declareSteps(
+		{
+			checkA11yRuntime: {
+				gwta: `page is accessible accepting serious {serious:number} and moderate {moderate:number}`,
+				description:
+					"Checks the page the runtime holds with axe, records the result of each rule that applies to it as an EARL assertion, saves the report as an HTML artifact where a storage stepper keeps artifacts, and passes when the page's serious and moderate violations are within the given counts. Fails where the runtime doesn't hold a page, and where the page's serious or moderate violations exceed the counts accepted, stating the counts found and the counts accepted.",
+				// The check's EARL assertions record a check actuality made, which actuality writes in any step, so the contract's changes are empty.
+				contract: { changes: [] },
+				action: async ({ serious, moderate }, featureStep) => {
+					const page = await this.pageGetter?.getPage();
+					if (!page) {
+						return actionNotOK(`the runtime doesn't hold a page`);
+					}
+					return await this.checkA11y(page, serious, moderate, featureStep);
+				},
 			},
 		},
-	});
+		OUTSIDE_ACTION.control,
+	);
 	/** Check the page with axe, record the result of each rule that applies to it as an assertion the step made, save the report, and pass where
 	 *  the page's serious and moderate violations are within the counts accepted. A check that fails to run fails the
 	 *  step, stating why. */

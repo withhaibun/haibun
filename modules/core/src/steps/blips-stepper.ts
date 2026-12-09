@@ -17,6 +17,7 @@ import type { TBlipEvent } from "../lib/domains/protocol.js";
 import * as z from "zod";
 import { listedSchema } from "../lib/domains/domains.js";
 import { declareDomain } from "../lib/domains/declared-at.js";
+import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 
 const WatchSchema = z.object({ watching: z.array(z.string()), window: z.number() });
 const SeriesSchema = z.object({ name: z.string(), labels: z.record(z.string(), z.string()), count: z.number(), sum: z.number().optional(), max: z.number().optional() });
@@ -145,7 +146,7 @@ export default class BlipsStepper extends AStepper implements IHasCycles {
 			gwta: `watch blips {names: ${DOMAIN_BLIP_NAMES}}`,
 			description:
 				"Start collecting occurrences with the given names, in order. Names are comma separated. A dotted namespace matches every name under it (`haibun.http` matches `haibun.http.request`). Each name must be declared. Replaces any earlier watch. Read with `show watched blips`.",
-			contract: { products: DOMAIN_BLIP_WATCH, changes: [] },
+			contract: { actionType: OUTSIDE_ACTION.control, products: DOMAIN_BLIP_WATCH, changes: [] },
 			action: async ({ names: watching }) => {
 				await Promise.resolve();
 				const declared = blipDeclarations().map((d) => d.name);
@@ -161,7 +162,7 @@ export default class BlipsStepper extends AStepper implements IHasCycles {
 		stopWatchingBlips: {
 			gwta: "stop watching blips",
 			description: "Stop collecting. The window already collected stays readable until a new watch replaces it.",
-			contract: { changes: [] },
+			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
 			action: async () => {
 				await Promise.resolve();
 				blipWatch.stop();
@@ -173,7 +174,7 @@ export default class BlipsStepper extends AStepper implements IHasCycles {
 			description:
 				"Show the watched occurrences as text. The text states the total recorded, then a count for each name and each value of its declared dimensions over every recorded occurrence. A measured series adds its total and its largest value. The text then lists the window oldest first. Each line holds an occurrence's position, name, value, step path and attributes. The products hold the total recorded and the number of occurrences the window holds.",
 			readsAt: Access.private,
-			contract: { read: true, products: DOMAIN_WATCHED_BLIPS },
+			contract: { products: DOMAIN_WATCHED_BLIPS },
 			action: async () => {
 				await Promise.resolve();
 				const held = blipWatch.occurrences();
@@ -194,7 +195,7 @@ export default class BlipsStepper extends AStepper implements IHasCycles {
 			description:
 				"List every blip name actuality can record, with its description. A declaration that uses `origin` adds the `path:line` that declares it. Use it to find a name to watch and the code that declares it.",
 			readsAt: Access.private,
-			contract: { read: true, products: DOMAIN_DECLARED_BLIPS },
+			contract: { products: DOMAIN_DECLARED_BLIPS },
 			action: async () => {
 				await Promise.resolve();
 				const declared = blipDeclarations();

@@ -9,6 +9,7 @@ import { DOMAIN_FILE_PATH } from "@haibun/core/lib/domains/domains.js";
 import { startRecording, type TRecording } from "./pipelines/recording.js";
 import { recordingPorts } from "./root.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
+import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 
 const OUTPUT_OPTION = "OUTPUT";
 const TITLE_OPTION = "TITLE";
@@ -48,33 +49,36 @@ export class RecorderStepper extends AStepper implements IHasOptions, IHasCycles
 		}
 	}
 
-	steps = declareSteps({
-		startRecording: {
-			gwta: `record interactions to {file: ${DOMAIN_FILE_PATH}}`,
-			description:
-				"Starts a recording of the page's interactions to the feature file at the path, with the title the TITLE option states. Each interaction is logged and appended to the file as the step that reproduces it, and a navigation to the address the page is at, or to an about: page, isn't recorded.",
-			// The recording is an in-memory value that the feature file accumulates; the step doesn't write a store record.
-			contract: { changes: [] },
-			action: async ({ file }): Promise<TActionResult> => {
-				const title = getStepperOption(this, TITLE_OPTION, this.getWorld().moduleOptions);
-				this.recording = await startRecording(recordingPorts(this.getWorld().eventLogger), String(file), title);
-				await this.instrumentCurrentPage();
-				return OK;
+	steps = declareSteps(
+		{
+			startRecording: {
+				gwta: `record interactions to {file: ${DOMAIN_FILE_PATH}}`,
+				description:
+					"Starts a recording of the page's interactions to the feature file at the path, with the title the TITLE option states. Each interaction is logged and appended to the file as the step that reproduces it, and a navigation to the address the page is at, or to an about: page, isn't recorded.",
+				// The recording is an in-memory value that the feature file accumulates; the step doesn't write a store record.
+				contract: { changes: [] },
+				action: async ({ file }): Promise<TActionResult> => {
+					const title = getStepperOption(this, TITLE_OPTION, this.getWorld().moduleOptions);
+					this.recording = await startRecording(recordingPorts(this.getWorld().eventLogger), String(file), title);
+					await this.instrumentCurrentPage();
+					return OK;
+				},
 			},
-		},
 
-		stopRecording: {
-			gwta: "stop recording",
-			description: "Ends the recording, clearing its captured steps, and logs the count of the steps the recording captured.",
-			contract: { changes: [] },
-			action: (): Promise<TActionResult> => {
-				const count = this.recording ? this.recording.steps.length : 0;
-				this.recording = undefined;
-				this.getWorld().eventLogger.info(`RecorderStepper: Stopped recording. ${count} steps captured.`);
-				return Promise.resolve(OK);
+			stopRecording: {
+				gwta: "stop recording",
+				description: "Ends the recording, clearing its captured steps, and logs the count of the steps the recording captured.",
+				contract: { changes: [] },
+				action: (): Promise<TActionResult> => {
+					const count = this.recording ? this.recording.steps.length : 0;
+					this.recording = undefined;
+					this.getWorld().eventLogger.info(`RecorderStepper: Stopped recording. ${count} steps captured.`);
+					return Promise.resolve(OK);
+				},
 			},
 		},
-	});
+		OUTSIDE_ACTION.create,
+	);
 }
 
 export default RecorderStepper;

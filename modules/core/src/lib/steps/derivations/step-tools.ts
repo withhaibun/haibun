@@ -7,7 +7,7 @@ import { DomainKeySchema } from "../../domains/domains.js";
 import { jsonSchemaFor } from "../../domains/json-schema-of.js";
 import type { AStepper, TStepperStep } from "../domains/stepper.js";
 import { DOMAIN_PERSISTED_TYPE } from "../../domains/resources.js";
-import { requiredAction } from "../../domains/actions.js";
+import { isRead, requiredAction } from "../../domains/actions.js";
 import { constructorName } from "../../domains/constructor-name.js";
 import { stepMethodName } from "../domains/step-method.js";
 import { requiredNames, stepParts } from "../domains/phrase.js";
@@ -18,14 +18,16 @@ import { resolveOutputSchema } from "./tool-validation.js";
 import { CONTRACT_CHECK, contractProducts, StepContractSchema, type TContractSentences, type TStepContract } from "../domains/contract.js";
 import { statementSentence } from "./predicate-registry.js";
 
-/** A contract as a descriptor carries it: whether it is a read, whether its products are assumed, its products, and the sentence
- *  of each statement it requires and states. */
-function contractSentences({ products, ...contract }: TStepContract): TContractSentences {
+/** A contract as a descriptor carries it: whether the step is a read, as `isRead` derives it, its Action type outside the store,
+ *  whether its products are assumed, its products, and the sentence of each statement it requires and states. */
+function contractSentences(step: TStepperStep & { contract: TStepContract }): TContractSentences {
+	const { products, actionType, ...contract } = step.contract;
 	const sentences = Object.values(CONTRACT_CHECK).flatMap((check) => {
 		const statements = contract[check];
 		return statements === undefined || statements.length === 0 ? [] : [[check, statements.map(statementSentence)]];
 	});
-	return StepContractSchema.parse({ ...(contract.read ? { read: true } : {}), ...(contract.assumed ? { assumed: true } : {}), products, ...Object.fromEntries(sentences) });
+	const typed = actionType === undefined ? {} : { actionType };
+	return StepContractSchema.parse({ read: isRead(step), ...typed, ...(contract.assumed ? { assumed: true } : {}), products, ...Object.fromEntries(sentences) });
 }
 
 /** A step's descriptor and the domain key of each of its parameters, by parameter name. */
@@ -63,7 +65,7 @@ export function stepDeclaration(stepper: AStepper, stepName: string, stepDef: TS
 		pattern: patternOf(stepName, stepDef),
 		description: stepDef.description,
 		paramDomains: Object.fromEntries([...paramDomainKeys].map(([name, key]) => [name, DomainKeySchema.parse(key)])),
-		...(stepDef.contract === undefined ? {} : { contract: contractSentences(stepDef.contract) }),
+		...(stepDef.contract === undefined ? {} : { contract: contractSentences({ ...stepDef, contract: stepDef.contract }) }),
 		...(stepDef.recordIds ? { recordIds: stepDef.recordIds } : {}),
 		...(stepDef.recordData ? { recordData: stepDef.recordData } : {}),
 		capability: requiredAction(stepperName, stepName, stepDef),

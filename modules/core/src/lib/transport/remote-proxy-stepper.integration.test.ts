@@ -224,7 +224,7 @@ describe("RemoteStepperProxy", () => {
 		expect(tool.descriptor.capability).toBe("EchoStepper:admin");
 	});
 
-	it("signs each call for the step's declared action, for the step's own name where it doesn't declare one, and for a public read of the step list", async () => {
+	it("signs each call for the step's declared action, for the step's own name where it acts and declares none, and for a public read where it changes nothing", async () => {
 		const proxy = new RemoteStepperProxy(`http://localhost:${port}`);
 		await proxy.setWorld(world, []);
 		const registry = new StepRegistry([], world);
@@ -232,13 +232,15 @@ describe("RemoteStepperProxy", () => {
 		for (const [method, input] of [
 			["host7_EchoStepper-protectedPing", {}],
 			["host7_EchoStepper-echo", { message: "hi" }],
+			["host7_EchoStepper-acts", {}],
 		] as const) {
 			const tool = registry.get(method);
 			if (!tool) throw new Error(`Expected ${method} to be registered`);
 			expect((await tool.handler(buildFeatureStepForTransport(tool, input, [0, 1]), world)).ok).toBe(true);
 		}
 		expect(presented.get("EchoStepper-protectedPing")).toBe('fake action="EchoStepper:admin"');
-		expect(presented.get("EchoStepper-echo")).toBe('fake action="EchoStepper:echo"');
+		expect(presented.get("EchoStepper-echo"), "a step that changes nothing is a read").toBe('fake action="Read:public"');
+		expect(presented.get("EchoStepper-acts")).toBe('fake action="EchoStepper:acts"');
 		expect(presented.get("Haibun-showStepDefinitions"), "the host shows the steps the proxy holds there").toBe('fake action="Read:public"');
 		expect(presented.get(ACTION_BEGIN), "and the handshake doesn't require an action").toBeUndefined();
 	});

@@ -23,7 +23,7 @@ import {
 } from "../../domains/protocol.js";
 import { streamContext } from "../../transport/domains/step-stream-context.js";
 import { actionNotOK } from "../../domains/util.js";
-import { isRead, writtenAt } from "../../domains/actions.js";
+import { isRead, leavesRecord, outlivesFeature, writtenAt } from "../../domains/actions.js";
 import { normalizeDomainKey } from "../../domains/domains.js";
 import { assertFacts, type TProduct } from "../../records/pipelines/facts.js";
 import { entailmentRecorded } from "../../records/derivations/claim.js";
@@ -154,7 +154,7 @@ export async function dispatchStep(ctx: DispatchContext, featureStep: TFeatureSt
 	// a read beneath a combinator is also a substep, and actuality records it. A read a transport carries within a step, such
 	// as a model's tool call during a turn, is that step's act, so actuality records it too.
 	// A step beneath such a read, such as a waypoint's proof the read evaluates, is part of the read, so it isn't recorded either.
-	const recorded = call?.unrecorded !== true && !(isRead(action.step) && featureStep.programmatic === true && call?.step === undefined);
+	const recorded = call?.unrecorded !== true && !(!leavesRecord(action.step) && featureStep.programmatic === true && call?.step === undefined);
 	// Actuality holds two records of the steps a feature has finished. `world.runtime.steps` holds how many ran, when they
 	// began and ended, and which one failed. foldStep updates it as each step settles. `world.runtime.stepResults` holds
 	// the most recent RESULTS_READ_IN_FULL results in full, since a reader of the result reads what those steps produced.
@@ -163,10 +163,10 @@ export async function dispatchStep(ctx: DispatchContext, featureStep: TFeatureSt
 	// `place` adds a step's result when the handler returns, so the step precedes the steps its cycles run. `settle` counts
 	// the outcome the cycles determine and writes it in the same position.
 	// Each step but a prose line records its stepper in the feature's trace, whose sources the feature then read, a read a page makes for the
-	// feature among them. A step that acts also states whether its effects stay in the store, as the stepper's declaration does; a read and a
-	// heading, which names the feature or scenario that follows, don't act.
+	// feature among them. A step that acts also states whether its effects outlive the feature outside the store, as its contract does; a
+	// read and a heading, which names the feature or scenario that follows, don't act.
 	const acts = recorded && !isRead(action.step) && !HEADINGS.includes(action.actionName);
-	if (!isProseStep({ actionName: action.actionName, in: featureStep.in })) world.runtime.featureEffects?.ran(action.stepperName, acts);
+	if (!isProseStep({ actionName: action.actionName, in: featureStep.in })) world.runtime.featureEffects?.ran(action.stepperName, acts && outlivesFeature(action.step));
 	const place = (result: TStepResult): void => {
 		if (!recorded) return;
 		const held = world.runtime.stepResults;

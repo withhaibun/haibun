@@ -12,7 +12,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import type { DispatchContext } from "@haibun/core/lib/actuality/pipelines/step-dispatch.js";
 import { dispatchStep, nextSeqPath, proveStep } from "@haibun/core/lib/actuality/pipelines/step-dispatch.js";
 import { resumingCall, runNested } from "@haibun/core/lib/domains/capability-context.js";
-import { isRead } from "@haibun/core/lib/domains/actions.js";
+import { isSafe } from "@haibun/core/lib/domains/actions.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { ACTUALITY_PRINCIPAL } from "@haibun/core/lib/steps/domains/contract.js";
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
@@ -176,7 +176,7 @@ class Proof {
 		// X-DECISION: a waypoint's outcome under `on host` stays applied here, since its rule is this host's declaration; each other step
 		// is sent to the host whole, and the host resolves the terms of the statements it holds, as it does a list combinator's statement.
 		if (reading === undefined || (this.placed?.targetHostId !== undefined && reading !== READING.apply))
-			return `${isRead(declared) ? CALL_TERM.read : CALL_TERM.call}(${this.add({ step })})`;
+			return `${isSafe(declared) ? CALL_TERM.read : CALL_TERM.call}(${this.add({ step })})`;
 		if (reading === READING.apply) {
 			const { rule } = declared;
 			if (rule === undefined) throw new Error(`\`${step.in}\` doesn't match a waypoint's outcome. State a line that matches one, or ensure the waypoint by its outcome.`);

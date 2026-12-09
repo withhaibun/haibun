@@ -110,7 +110,7 @@ import { CACHE_SHAPE } from "../page/client-cache/ports.js";
 import { installMemoryDeviceStore } from "../page/client-cache/root.js";
 import { hydrateFromDom } from "../page/controllers/hydration-controller.js";
 import { onStepsChanged } from "../page/controllers/registry-controller.js";
-import { CLIENT_LOG_ACTION, CLIENT_LOG_METHOD } from "../page/domains/page-calls.js";
+import { CLIENT_LOG_METHOD, PAGE_REPORT_ACTIONS } from "../page/domains/page-calls.js";
 import { authorityPort, openPageAuthority, type TPageAuthority } from "../page/authority/controllers/page-authority-controller.js";
 import type { TDelegations } from "@haibun/core/lib/domains/authority-types.js";
 import {
@@ -399,7 +399,7 @@ export type TReportedToRun = { level: THaibunLogLevel; source: string; message: 
 /** Open the page's authority as a page actuality lets report to it: it holds what reporting requires, beside
  *  `withoutDelegation` and what `read` delegates. A test that opens one needs an IndexedDB for the page's key. */
 export const openReportingPage = (read?: () => Promise<TDelegations>, withoutDelegation: string[] = []): Promise<TPageAuthority> =>
-	openPageAuthority(read, [CLIENT_LOG_ACTION, ...withoutDelegation]);
+	openPageAuthority(read, [...PAGE_REPORT_ACTIONS, ...withoutDelegation]);
 
 /** A dispatch that receives the page's reports to actuality as the monitor's client-log step does, holding each in `reported`;
  *  any other call throws. */

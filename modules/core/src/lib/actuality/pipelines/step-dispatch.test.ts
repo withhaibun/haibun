@@ -51,8 +51,12 @@ import { WRITE_VERB } from "../../records/domains/unit.js";
 import { bodyByMediaType } from "../../records/pipelines/body-reads.js";
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 import { declareSteps } from "../../steps/domains/stepper.js";
-import { typeOfChange } from "../../steps/domains/contract.js";
+import { recordChange, typeOfChange } from "../../steps/domains/contract.js";
 import { declareDomain } from "../../domains/declared-at.js";
+import { OUTSIDE_ACTION } from "../../domains/vocabularies.js";
+
+/** The contract part of a test step that acts outside the store, so it is a write that dispatch records and a caller calls by its name. */
+const ACTS_OUTSIDE = { actionType: OUTSIDE_ACTION.update } as const;
 
 // --- Test Steppers ---
 
@@ -76,7 +80,7 @@ class ProductStepper extends AStepper {
 		getCount: {
 			description: TEST_STEP,
 			gwta: "get the count",
-			contract: { products: TEST_DOMAIN.count },
+			contract: { ...ACTS_OUTSIDE, products: TEST_DOMAIN.count },
 			action: () => {
 				return actionOKWithProducts({ count: 42 });
 			},
@@ -439,7 +443,7 @@ describe("step-dispatch", () => {
 		class ShadeStepper extends AStepper {
 			description = "Reads and writes shades, for a domain's preview.";
 			steps = declareSteps({
-				shadesOf: { description: TEST_STEP, readsAt: Access.public, contract: { read: true }, gwta: "shades of {shade: shade}", action: () => OK },
+				shadesOf: { description: TEST_STEP, readsAt: Access.public, contract: {}, gwta: "shades of {shade: shade}", action: () => OK },
 				paint: { description: TEST_STEP, gwta: "paint {shade: shade}", action: () => OK },
 			});
 		}
@@ -539,7 +543,7 @@ describe("step-dispatch", () => {
 						description: TEST_STEP,
 						gwta: "protected echo {message}",
 						capability: "Remote:invoke",
-						contract: { products: TEST_DOMAIN.echoed },
+						contract: { ...ACTS_OUTSIDE, products: TEST_DOMAIN.echoed },
 						action: async ({ message }) => actionOKWithProducts({ echoed: message }),
 					},
 				});
@@ -807,7 +811,7 @@ describe("step-dispatch", () => {
 					importNotes: {
 						description: TEST_STEP,
 						gwta: "import notes",
-						contract: { products: TEST_DOMAIN.count, changes: [] },
+						contract: { ...ACTS_OUTSIDE, products: TEST_DOMAIN.count, changes: [] },
 						action: async () => {
 							const refusal = await world.shared
 								.getStore()
@@ -876,22 +880,22 @@ describe("step-dispatch", () => {
 					writesNotice: {
 						description: TEST_STEP,
 						gwta: "write a notice",
-						contract: { products: TEST_DOMAIN.echoed },
+						contract: { products: TEST_DOMAIN.echoed, changes: [recordChange(NOTICE_LABEL)] },
 						action: async () => actionOKWithProducts({ echoed: await world.shared.getStore().merge({ accessLevel: Access.opened, "@type": NOTICE_LABEL, id: NOTICE_ID }) }),
 					},
 					readsAtCeiling: {
 						description: TEST_STEP,
 						gwta: "read at the ceiling",
-						contract: { products: TEST_DOMAIN.readAt },
+						contract: { ...ACTS_OUTSIDE, products: TEST_DOMAIN.readAt },
 						action: async () => actionOKWithProducts({ at: readingAt() ?? "unbounded" }),
 					},
 					readsRecords: {
 						description: TEST_STEP,
 						gwta: "count the records",
-						contract: { products: TEST_DOMAIN.count },
+						contract: { ...ACTS_OUTSIDE, products: TEST_DOMAIN.count },
 						action: async () => actionOKWithProducts({ count: (await world.shared.getStore().all()).length }),
 					},
-					describesItself: { description: TEST_STEP, gwta: "describe this", contract: { read: true as const }, readsAt: Access.private, action: async () => OK },
+					describesItself: { description: TEST_STEP, gwta: "describe this", contract: {}, readsAt: Access.private, action: async () => OK },
 				});
 			}
 			const held = () => {
@@ -966,7 +970,7 @@ describe("step-dispatch", () => {
 						description: TEST_STEP,
 						gwta: "how many",
 						readsAt: Access.private,
-						contract: { read: true as const, products: TEST_DOMAIN.count },
+						contract: { products: TEST_DOMAIN.count },
 						action: async () => actionOKWithProducts({ count: 3 }),
 					},
 				});
@@ -1028,7 +1032,7 @@ describe("step-dispatch", () => {
 						description: TEST_STEP,
 						gwta: "proves",
 						readsAt: Access.private,
-						contract: { read: true as const, products: TEST_DOMAIN.count },
+						contract: { products: TEST_DOMAIN.count },
 						action: async () => {
 							for (const [name, at] of [
 								["holds", 1],
@@ -1244,7 +1248,9 @@ describe("step-dispatch", () => {
 			]);
 			class ShowsAView extends AStepper {
 				description = "A step that shows a view.";
-				steps = declareSteps({ showIt: { description: TEST_STEP, gwta: "show the view", contract: { products: "test-view" }, action: () => actionOKWithProducts({}) } });
+				steps = declareSteps({
+					showIt: { description: TEST_STEP, gwta: "show the view", contract: { ...ACTS_OUTSIDE, products: "test-view" }, action: () => actionOKWithProducts({}) },
+				});
 			}
 			const steppers = [new ShowsAView()];
 			const registry = new StepRegistry(steppers, world);
@@ -1295,19 +1301,19 @@ describe("step-dispatch", () => {
 				issueDemoPermit: {
 					description: TEST_STEP,
 					gwta: "issue demo permit",
-					contract: { products: "demo-permit" },
+					contract: { ...ACTS_OUTSIDE, products: "demo-permit" },
 					action: () => actionOKWithProducts({ id: "permit-1", subject: "did:example:alice" }),
 				},
 				revokeDemo: {
 					description: TEST_STEP,
 					gwta: "revoke {permit: demo-permit}",
-					contract: { products: "demo-permit" },
+					contract: { ...ACTS_OUTSIDE, products: "demo-permit" },
 					action: () => actionOKWithProducts({ id: "permit-1", subject: "did:example:alice" }),
 				},
 				suspendDemo: {
 					description: TEST_STEP,
 					gwta: "suspend {permit: demo-permit}",
-					contract: { products: "demo-permit" },
+					contract: { ...ACTS_OUTSIDE, products: "demo-permit" },
 					action: () => actionOKWithProducts({ id: "permit-1", subject: "did:example:alice" }),
 				},
 				unrelatedStep: { description: TEST_STEP, gwta: "do unrelated thing {name: string}", action: () => OK },
@@ -1384,11 +1390,16 @@ describe("step-dispatch", () => {
 			class VertexRefStepper extends AStepper {
 				description = "Steps that produce a permit vertex and revoke it by reference.";
 				steps = declareSteps({
-					producePermit: { description: TEST_STEP, gwta: "produce a permit", contract: { products: "permit-vertex" }, action: () => actionOKWithProducts({ id: "permit-1" }) },
+					producePermit: {
+						description: TEST_STEP,
+						gwta: "produce a permit",
+						contract: { ...ACTS_OUTSIDE, products: "permit-vertex" },
+						action: () => actionOKWithProducts({ id: "permit-1" }),
+					},
 					revokePermit: {
 						description: TEST_STEP,
 						gwta: "revoke {permit: permit-ref}",
-						contract: { products: "permit-revocation" },
+						contract: { ...ACTS_OUTSIDE, products: "permit-revocation" },
 						action: () => actionOKWithProducts({ revoked: true }),
 					},
 				});

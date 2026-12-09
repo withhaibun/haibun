@@ -42,8 +42,8 @@ const PROBE = { a: "Probe:a", b: "Probe:b" } as const;
 /** Each holder the launcher signs as, and what the host grants it. Each holds the read of the host's steps and the statement of a feature's step. */
 const HOLDER = {
 	every: { name: "launcher", grant: ["*"] },
-	withoutNarrowing: { name: "without-narrowing", grant: [SHOW_STEPS_ACTION, OF_FEATURE_ACTION, "Haibun:atAccess"] },
-	probeA: { name: "probe-a", grant: [SHOW_STEPS_ACTION, OF_FEATURE_ACTION, "AuthorityStepper:holdingOnly", PROBE.a] },
+	readsOnly: { name: "reads-only", grant: [SHOW_STEPS_ACTION, OF_FEATURE_ACTION] },
+	probeA: { name: "probe-a", grant: [SHOW_STEPS_ACTION, OF_FEATURE_ACTION, PROBE.a] },
 } as const;
 type THolder = (typeof HOLDER)[keyof typeof HOLDER];
 
@@ -190,9 +190,9 @@ describe("a statement on another host", () => {
 		expect(verdictOf(last)).toBe(VERDICT.proved);
 	});
 
-	it("refuses a context the caller's capability doesn't allow at the host, which authorizes it against the verified request", async () => {
-		const last = await lastOf(HOLDER.withoutNarrowing, [`on host ${HOST}, at access "${Access.public}", holding only "${PROBE.a}", passes`]);
-		expect(last).toMatchObject({ ok: false, refused: { cause: REFUSAL_CAUSE.lacksAction, action: "AuthorityStepper:holdingOnly" } });
+	it("runs a context that changes nothing as a public read at the host, and refuses the statement inside it an action the caller lacks", async () => {
+		const last = await lastOf(HOLDER.readsOnly, [`on host ${HOST}, at access "${Access.public}", holding only "${PROBE.a}", passes`]);
+		expect(last).toMatchObject({ ok: false, refused: { cause: REFUSAL_CAUSE.lacksAction, action: "TestSteps:passes" } });
 	});
 
 	it("refuses a key the statement names to sign with at the host, since a caller outside it doesn't select its keys", async () => {

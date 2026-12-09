@@ -51,6 +51,7 @@ import {
 	stepCount,
 	unlistedChanges,
 	ownProducts,
+	undeclaredEffects,
 	actualityContracts,
 	steppersUnder,
 	undeclaredLists,
@@ -352,13 +353,14 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				expect(tickerRefusals(tickers, true, domains)).toEqual([]);
 			});
 
-			it("list each write beyond a step's products in its contract's changes, and have dispatch write each step's stored products", async () => {
+			it("list each write beyond a step's products in its contract's changes, have dispatch write each step's stored products, and state what a step does outside the store", async () => {
 				if (!touchesStepSurface) return;
 				const steppers = await steppersUnder(repository, rules.stepperRoots);
 				const steps = declaredSteps(steppers);
 				const fix =
-					"declare contract.changes on the step: the field of each record type it writes beyond its products, or an empty list where it writes only its products; and declare contract.written where the step returns its stored products for dispatch to write";
-				expect(described([...unlistedChanges(steps), ...ownProducts(steppers, steps), ...actualityContracts(steppers, steps)]), fix).toEqual([]);
+					"declare contract.changes on the step: the field of each record type it writes beyond its products, or an empty list where it writes only its products; declare contract.written where the step returns its stored products for dispatch to write; and state the schema.org Action type of what a stepper's steps do outside the store in its declareSteps, with a ReadAction on a step that only reads";
+				const found = [...unlistedChanges(steps), ...ownProducts(steppers, steps), ...actualityContracts(steppers, steps), ...undeclaredEffects(repository, steppers)];
+				expect(described(found), fix).toEqual([]);
 			});
 		},
 		REPOSITORY_SCAN_MS,

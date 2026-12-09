@@ -1,6 +1,6 @@
 /**
  * A feature's trace (L5): the sources it read, what its steps read and wrote of the store with the feature that wrote what each read, and
- * whether its steppers each declare that their effects stay in the store, so the trace is whole.
+ * whether a step it ran did something outside the store that outlives it, so the trace is whole.
  */
 import { describe, expect, it } from "vitest";
 import { getDefaultWorld, getTestWorldWithOptions, testWithWorld } from "../../test/lib.js";
@@ -10,14 +10,13 @@ import TestSteps from "../../test/TestSteps.js";
 import VariablesStepper from "../../../steps/variables-stepper.js";
 import Haibun from "../../../steps/haibun-stepper.js";
 import { READ_AS_STARTED, STORE_WIDE } from "../domains/feature-trace.js";
+import { OUTSIDE_ACTION } from "../../domains/vocabularies.js";
+import { OK } from "../../domains/protocol.js";
 import { FeatureEffects } from "./feature-effects.js";
 import { FeatureVariables } from "./feature-variables.js";
 
 const LABEL = "Note";
-const STEPPERS = [
-	{ name: "Graph", effectsStayInStore: true },
-	{ name: "Mail", effectsStayInStore: true },
-];
+const STEPPERS = ["Graph", "Mail"];
 
 describe("a feature's trace", () => {
 	it("states each key read once, with the feature that wrote it, leaves out a read of its own write, and states each record written", async () => {
@@ -62,7 +61,6 @@ describe("a feature's trace", () => {
 	it("records a write a stepper's start cycle makes as the starting feature's own", async () => {
 		class StartWrites extends AStepper implements IHasCycles {
 			description = "Writes a record as each feature starts.";
-			effectsStayInStore = true;
 			cycles: IStepperCycles = { startFeature: () => this.getWorld().shared.getStore().clear(LABEL) };
 			steps = declareSteps({});
 		}
@@ -79,13 +77,22 @@ describe("a feature's trace", () => {
 		expect(effects.trace(STEPPERS, digest).sources).toEqual({ src: "s1", Graph: "g1" });
 	});
 
-	it("is whole where each stepper whose steps acted declares that its effects stay in the store, and isn't where one doesn't", async () => {
+	it("is whole where no step it ran did something outside the store that outlives it, and isn't where one did", async () => {
+		class Outside extends AStepper {
+			description = "Sends a message and pauses the feature.";
+			steps = declareSteps({
+				sends: { exact: "send a note", description: "Sends a note.", contract: { actionType: OUTSIDE_ACTION.send }, action: () => OK },
+				pauses: { exact: "pause the feature", description: "Pauses the feature.", contract: { actionType: OUTSIDE_ACTION.control }, action: () => OK },
+			});
+		}
 		const traced = async (content: string, steppers: CStepper[]) => {
 			const world = getTestWorldWithOptions();
 			world.runtime.digest = {};
 			return (await testWithWorld(world, [{ path: "/features/traced", content }], steppers)).featureResults[0]?.trace?.recorded;
 		};
 		expect(await traced("The value is noted.\nset noted to 1\nvariable noted is 1", [Haibun, VariablesStepper])).toBe(true);
-		expect(await traced("set noted to 1\npasses", [VariablesStepper, TestSteps]), "TestSteps doesn't declare that its effects stay in the store").toBe(false);
+		expect(await traced("set noted to 1\npasses", [VariablesStepper, TestSteps]), "a step that states no effect outside the store").toBe(true);
+		expect(await traced("pause the feature", [Outside]), "a ControlAction ends with the feature").toBe(true);
+		expect(await traced("send a note", [Outside]), "a SendAction outlives the feature").toBe(false);
 	});
 });

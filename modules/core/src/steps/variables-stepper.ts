@@ -62,6 +62,7 @@ import { recordTime } from "../lib/actuality/domains/record-time.js";
 import { WRITE_VERB } from "../lib/records/domains/unit.js";
 import { AccessQuery } from "../lib/domains/access-levels.js";
 import { VARIABLES_ACTIONS } from "./domains/variables-actions.js";
+import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 
 const clearVars = (vars: VariablesStepper) => async () => {
 	await vars.getWorld().shared.clear();
@@ -124,8 +125,6 @@ const cycles = (variablesStepper: VariablesStepper): IStepperCycles => ({
 });
 
 class VariablesStepper extends AStepper implements IHasCycles {
-	/** Its steps set and read variables, which are records of the store. */
-	effectsStayInStore = true;
 	description = "Set, get, and compare variables; define domains and check membership";
 
 	cycles = cycles(this);
@@ -138,14 +137,14 @@ class VariablesStepper extends AStepper implements IHasCycles {
 	steps = declareSteps({
 		defineOpenSet: {
 			capability: VARIABLES_ACTIONS.defineOpenSet,
-			contract: { changes: [] },
+			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
 			gwta: `set of {domain: ${DOMAIN_DOMAIN_NAME}} as {superdomains: ${DOMAIN_STATEMENT}}`,
 			description:
 				"Registers the domain as a set whose values it inherits from the listed superdomains, by the union of their values where they are sets or the union of their schemas otherwise. It refuses where a superdomain isn't registered or the domain already is.",
 			action: ({ domain, superdomains }, featureStep) => this.registerSubdomainFromStatement(domain, superdomains, featureStep),
 		},
 		defineValuesSet: {
-			contract: { changes: [] },
+			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
 			gwta: `(${SET_OPTION.ordered} )?set of {domain: ${DOMAIN_DOMAIN_NAME}} is {values:${DOMAIN_STATEMENT}}`,
 			description:
 				"Registers the domain as a set holding the stated values, so a variable of it takes one of them, and for an `ordered set` line orders its members by their position. It refuses where the domain is already registered or the values can't be read from the line.",
@@ -167,13 +166,13 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		},
 		statementSetValues: {
 			readsAt: Access.private,
-			contract: { read: true },
+			contract: {},
 			gwta: `\\[{items: ${DOMAIN_SET_VALUES}}\\]`,
 			description: "Matches the bracketed values of a set declaration and passes.",
 			action: () => OK,
 		},
 		compose: {
-			contract: { changes: [] },
+			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
 			gwta: `compose {what: ${DOMAIN_VARIABLE_NAME}}( as {domain: ${DOMAIN_DOMAIN_KEY}})? with {template: ${DOMAIN_TEMPLATE}}`,
 			description:
 				"Sets the variable to the template with each placeholder filled by the value it names, in the stated domain, or as a string where the line doesn't state a domain. It refuses where a placeholder doesn't resolve or the domain rejects the value.",
@@ -193,14 +192,14 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			gwta: `parse URL {url: ${DOMAIN_LINK}}`,
 			description:
 				"Reads a URL into its parts, as the URL Standard names them: its href, origin, protocol, host, hostname, port, pathname, search and hash, and each query parameter by its name. `set {what} from` holds them, so a line reads a parameter a redirect carries. Refuses text that isn't a URL.",
-			contract: { products: DOMAIN_URL_PARTS, changes: [] },
+			contract: { actionType: OUTSIDE_ACTION.control, products: DOMAIN_URL_PARTS, changes: [] },
 			action: ({ url }) => {
 				const parsed = ParsedUrlSchema.safeParse(url);
 				return parsed.success ? actionOKWithProducts(parsed.data) : actionNotOK(`${url} isn't a URL, so it isn't read into its parts`);
 			},
 		},
 		setFromStatement: {
-			contract: { changes: [] },
+			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
 			gwta: `set {what: ${DOMAIN_VARIABLE_NAME}} from {statement: ${DOMAIN_STATEMENT}}`,
 			description:
 				"Proves the statement and sets the variable to the products it returns, as a structured value with dot-path access. It refuses where the statement fails or doesn't return products.",
@@ -218,14 +217,14 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			gwta: "show vars",
 			description: "Returns every feature variable and its value.",
 			readsAt: Access.private,
-			contract: { read: true, products: DOMAIN_VARS_SNAPSHOT },
+			contract: { products: DOMAIN_VARS_SNAPSHOT },
 			action: async () => {
 				const vars = Object.fromEntries(Object.entries(await this.getWorld().shared.all()).map(([key, variable]) => [key, variable.value]));
 				return actionOKWithProducts({ vars });
 			},
 		},
 		set: {
-			contract: { changes: [] },
+			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
 			gwta: `set( ${SET_OPTION.empty})? {what: ${DOMAIN_VARIABLE_NAME}} to {value: ${DOMAIN_VALUE_TERM}}`,
 			description:
 				"Sets the variable to the value, or to the value a value term computes: x + n or x - n over numbers and variables, or the value after x, the next member of x's ordered set, which stays at the last member. The variable keeps the domain it already holds, and for a `set empty` line passes where the variable is already set. It refuses where a variable the term reads isn't set, a value it adds isn't a number, a value isn't a member of its ordered set, or the domain rejects the value.",
@@ -244,7 +243,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			},
 		},
 		setAs: {
-			contract: { changes: [] },
+			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
 			gwta: `set( ${SET_OPTION.empty})? {what: ${DOMAIN_VARIABLE_NAME}} as( ${SET_OPTION.readOnly})? {domain: ${DOMAIN_DOMAIN_KEY}} to {value: ${DOMAIN_VARIABLE_VALUE}}`,
 			description:
 				"Sets the variable to the value in the stated domain, read-only where the line states it, and for a `set empty` line passes where the variable is already set. It refuses where the domain rejects the value.",
@@ -263,7 +262,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			},
 		},
 		unset: {
-			contract: { changes: [] },
+			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
 			gwta: `unset {what: ${DOMAIN_VARIABLE_NAME}}`,
 			description: "Removes the variable from the feature, so a later read of it is refused as unset.",
 			action: async ({ what }) => {
@@ -272,7 +271,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			},
 		},
 		setRandom: {
-			contract: { changes: [] },
+			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
 			precludes: [`${VariablesStepper.name}.set`],
 			gwta: `set( ${SET_OPTION.empty})? {what: ${DOMAIN_VARIABLE_NAME}} to {length: number} random characters`,
 			description: "Sets the variable to a random string of the stated length. It refuses where the length is under 1 or over 100.",
@@ -297,7 +296,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 
 		is: {
 			readsAt: Access.private,
-			contract: { read: true },
+			contract: {},
 			gwta: `variable {what: ${DOMAIN_VARIABLE_NAME}} is {value: ${DOMAIN_VARIABLE_VALUE}}`,
 			compares: COMPARES.is,
 			description: "Holds where the variable's value equals the value, comparing them by the variable's domain. It refuses where the variable isn't set or the values differ.",
@@ -318,7 +317,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		},
 		isLessThan: {
 			readsAt: Access.private,
-			contract: { read: true },
+			contract: {},
 			gwta: `variable {what: ${DOMAIN_VARIABLE_NAME}} is less than {value: ${DOMAIN_VARIABLE_VALUE}}`,
 			compares: COMPARES.lessThan,
 			precludes: ["VariablesStepper.is"],
@@ -327,7 +326,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		},
 		isMoreThan: {
 			readsAt: Access.private,
-			contract: { read: true },
+			contract: {},
 			gwta: `variable {what: ${DOMAIN_VARIABLE_NAME}} is more than {value: ${DOMAIN_VARIABLE_VALUE}}`,
 			compares: COMPARES.moreThan,
 			precludes: ["VariablesStepper.is"],
@@ -336,7 +335,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		},
 		exists: {
 			readsAt: Access.private,
-			contract: { read: true },
+			contract: {},
 			gwta: `variable {what: ${DOMAIN_VARIABLE_NAME}} exists`,
 			description: "Holds where the variable is set, or the environment holds a variable of the same name, and refuses otherwise.",
 			action: async ({ what: term }, featureStep) => {
@@ -353,7 +352,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		},
 		contains: {
 			readsAt: Access.private,
-			contract: { read: true },
+			contract: {},
 			gwta: `variable {what: ${DOMAIN_VARIABLE_NAME}} contains {text: ${DOMAIN_TEXT}}`,
 			compares: COMPARES.contains,
 			description:
@@ -371,7 +370,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			gwta: `show var {what: ${DOMAIN_VARIABLE_NAME}}`,
 			description: "Returns the variable's value and domain, and marks it a secret where it is one. It returns the variable with an undefined value where it isn't set.",
 			readsAt: Access.private,
-			contract: { read: true, products: DOMAIN_VAR_SNAPSHOT },
+			contract: { products: DOMAIN_VAR_SNAPSHOT },
 			action: async ({ what: term }, featureStep) => {
 				const shared = this.getWorld().shared;
 				const stepValue = await shared.resolveVariable({ term, origin: Origin.defined }, featureStep);
@@ -386,7 +385,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		},
 		isIn: {
 			readsAt: Access.private,
-			contract: { read: true },
+			contract: {},
 			gwta: `{value: ${DOMAIN_VARIABLE_VALUE}} is in {domain: ${DOMAIN_DOMAIN_KEY}}`,
 			predicate: PREDICATE.memberOf,
 			// A quantifier's line, such as every x in D is S, matches this pattern too, and a quantifier takes the line.
@@ -406,7 +405,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		// Variables in pattern are interpolated: "{counter URI}*" resolves to actual value
 		matches: {
 			readsAt: Access.private,
-			contract: { read: true },
+			contract: {},
 			gwta: `matches {value: ${DOMAIN_VARIABLE_VALUE}} with {pattern: ${DOMAIN_GLOB}}`,
 			description:
 				"Holds where the value matches the glob pattern, with a `*` wildcard and the pattern's placeholders filled by their values. A list matches where one of its items does. It refuses where the value doesn't match the pattern, and a refusal, whose cause a feature reads as fields.",

@@ -76,6 +76,7 @@ import { STANDING_QUERY_LABEL, standingQueryDomainDefinition } from "../lib/reco
 import { recordChange } from "../lib/steps/domains/contract.js";
 import { AccessQuery } from "../lib/domains/access-levels.js";
 import type { TNode } from "../lib/records/domains/unit.js";
+import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 
 /** The fields of a saved declaration a refusal of its save names. */
 const SAVED_FIELD = { statements: "statements", origin: "origin" } as const;
@@ -133,8 +134,6 @@ function outcomePattern(outcome: string): Pick<TStatedRule, "outcome" | "pattern
  * rule. The logic engine proves `ensure H` as P ∨ (¬P ∧ [A]P): either the proof P holds, or the wayfare A runs and then P holds.
  */
 export class WayfareStepper extends AStepper implements IHasCycles {
-	/** Its steps prove and record waypoints in the store; a waypoint's lines run the steps of their own steppers, which state their own effects. */
-	effectsStayInStore = true;
 	description = "Define and reuse wayfares with waypoints and proofs";
 
 	steppers: AStepper[] = [];
@@ -220,118 +219,121 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 		this.rules = this.rules.filter(({ scope, saved }) => scope !== undefined || saved === true);
 	}
 
-	readonly steps = declareSteps({
-		saveDeclaration: {
-			description:
-				"Saves a declaration: its lines as a feature states them, the lines of a waypoint's wayfare and then its waypoint line, with its proof where the line states one. Each line is parsed once, as it is saved, and the waypoint's rule is stated at once and applies in every feature. One list of lines holds every part a feature declares, read through the waypoint line's own pattern, so the step doesn't state a placeholder of its own for the outcome or the proof, and the word `declaration` keeps its pattern apart from other steps whose lines start with `save`. It refuses a line that doesn't resolve to one step, a list whose last line isn't its one waypoint line, an outcome that is already a rule's and a rule that applies itself again. Saving the same lines again returns the existing record.",
-			gwta: `save declaration {statements: ${DOMAIN_STATEMENT_LINES}}`,
-			capability: WAYFARE_ACTIONS.saveDeclaration,
-			contract: { products: SAVED_DECLARATION_DOMAIN, written: WRITE_VERB.merge, changes: [] },
-			action: async ({ statements }, featureStep) => actionOKWithProducts(await this.saveDeclaration(statements, originOf(featureStep))),
-		},
-		runSavedWaypoint: {
-			description:
-				"Runs a saved waypoint's wayfare in order under this step, by the waypoint's outcome. A line written before the waypoint was saved, or resolved on a host that doesn't hold the waypoint, uses this step in place of the outcome.",
-			gwta: `run the saved waypoint {waypoint: ${refDomainKey(SAVED_DECLARATION_DOMAIN)}}`,
-			capability: WAYFARE_ACTIONS.runSavedWaypoint,
-			contract: { changes: [] },
-			action: async ({ waypoint }, featureStep): Promise<TActionResult> => {
-				const rule = this.rules.find(({ outcome, saved }) => saved === true && outcome === waypoint.id);
-				if (rule === undefined)
-					return actionRefused({ cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: SAVED_DECLARATION_LABEL, id: waypoint.id } }, typeCollectionRemedy(SAVED_DECLARATION_LABEL));
-				const lines = heldToDomains(this.steppers, parsedRule(this.steps.apply, rule).wayfare);
-				const ran = await proveStatements(stepperContext(this.getWorld(), this.steppers), featureStep, lines);
-				return ran.ok ? OK : ran;
+	readonly steps = declareSteps(
+		{
+			saveDeclaration: {
+				description:
+					"Saves a declaration: its lines as a feature states them, the lines of a waypoint's wayfare and then its waypoint line, with its proof where the line states one. Each line is parsed once, as it is saved, and the waypoint's rule is stated at once and applies in every feature. One list of lines holds every part a feature declares, read through the waypoint line's own pattern, so the step doesn't state a placeholder of its own for the outcome or the proof, and the word `declaration` keeps its pattern apart from other steps whose lines start with `save`. It refuses a line that doesn't resolve to one step, a list whose last line isn't its one waypoint line, an outcome that is already a rule's and a rule that applies itself again. Saving the same lines again returns the existing record.",
+				gwta: `save declaration {statements: ${DOMAIN_STATEMENT_LINES}}`,
+				capability: WAYFARE_ACTIONS.saveDeclaration,
+				contract: { products: SAVED_DECLARATION_DOMAIN, written: WRITE_VERB.merge, changes: [] },
+				action: async ({ statements }, featureStep) => actionOKWithProducts(await this.saveDeclaration(statements, originOf(featureStep))),
+			},
+			runSavedWaypoint: {
+				description:
+					"Runs a saved waypoint's wayfare in order under this step, by the waypoint's outcome. A line written before the waypoint was saved, or resolved on a host that doesn't hold the waypoint, uses this step in place of the outcome.",
+				gwta: `run the saved waypoint {waypoint: ${refDomainKey(SAVED_DECLARATION_DOMAIN)}}`,
+				capability: WAYFARE_ACTIONS.runSavedWaypoint,
+				contract: { changes: [] },
+				action: async ({ waypoint }, featureStep): Promise<TActionResult> => {
+					const rule = this.rules.find(({ outcome, saved }) => saved === true && outcome === waypoint.id);
+					if (rule === undefined)
+						return actionRefused({ cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: SAVED_DECLARATION_LABEL, id: waypoint.id } }, typeCollectionRemedy(SAVED_DECLARATION_LABEL));
+					const lines = heldToDomains(this.steppers, parsedRule(this.steps.apply, rule).wayfare);
+					const ran = await proveStatements(stepperContext(this.getWorld(), this.steppers), featureStep, lines);
+					return ran.ok ? OK : ran;
+				},
+			},
+			wayfare: {
+				gwta: `${FEATURE_HEADING.wayfare}: {wayfare: ${DOMAIN_TITLE}}`,
+				description: "Marks a wayfare heading. Its lines define the steps of each waypoint it states, and don't run where the feature reaches the heading.",
+				contract: { changes: [] },
+				action: () => OK,
+				// A wayfare's lines are the wayfare of each waypoint it states, and don't run where the feature reaches them.
+				resolveFeatureLine: (line: string, path: string, _stepper: AStepper, _backgrounds: unknown, allLines?: string[], lineIndex?: number, actualSourcePath?: string) => {
+					if (allLines === undefined || lineIndex === undefined) return false;
+					const block = wayfareBlocks(allLines).find(({ start, end }) => start <= lineIndex && lineIndex <= end);
+					if (block === undefined) return false;
+					if (block.waypoints.includes(lineIndex)) this.state(this.ruleOf(this.declaredIn(line), path, allLines, block.start, lineIndex, actualSourcePath));
+					return true;
+				},
+			},
+			waypointWithProof: {
+				gwta: WAYPOINT_WITH_PROOF_PATTERN,
+				precludes: [`${WAYFARE_STEPPER}.waypointLabel`],
+				description: "States a waypoint's rule, whose outcome holds where its proof holds. Where a feature reaches the line, its proof is proved.",
+				contract: { changes: [] },
+				reading: READING.waypoint,
+			},
+			waypointLabel: {
+				gwta: WAYPOINT_LABEL_PATTERN,
+				description: "States a waypoint whose wayfare runs where its line is proved.",
+				contract: { changes: [] },
+				reading: READING.waypoint,
+			},
+			forEvery: {
+				gwta: UNIVERSAL_PATTERN,
+				description: "States the rule H ← B, for every {x: D} where B, H: a line that unifies with the outcome H proves the body B, with x a member of D.",
+				contract: { changes: [] },
+				reading: READING.waypoint,
+				// A universal states the rule of the waypoint line it reads as, its outcome's variable ranging over the domain. Like a waypoint
+				// line of a wayfare, the line states its rule as the feature loads and doesn't run where the feature reaches it, since its
+				// body is proved where a line binds its variable.
+				resolveFeatureLine: (line: string, path: string, _stepper: AStepper, _backgrounds: unknown, _allLines?: string[], at?: number, actualSourcePath?: string) => {
+					const universal = universalDeclared(line);
+					if (universal === undefined || at === undefined) return false;
+					this.state(this.ruleOf(universal, path, [], at, at, actualSourcePath, line));
+					return true;
+				},
+			},
+			afterEvery: {
+				gwta: `after every {stepperName: ${DOMAIN_STEPPER_NAME}}, {statement: ${DOMAIN_STATEMENT}}`,
+				description:
+					"States a rule over step records: after each step of the stepper that a feature's line states, the statement is proved under that step, apart from a step of the statement's own action.",
+				contract: { changes: [] },
+				action: ({ stepperName }, featureStep) => {
+					const statement = getStepTerm(featureStep, "statement");
+					if (statement === undefined) return actionNotOK(`${featureStep.in} doesn't state the statement its rule proves`);
+					const source = featureStep.source === undefined ? { path: this.feature } : featureStep.source;
+					const rule: TStatedRule = {
+						outcome: `after every ${stepperName}`,
+						description: featureStep.in,
+						pattern: "",
+						proof: [{ in: statement, source }],
+						wayfare: [],
+						source,
+						library: this.feature,
+						scope: this.feature,
+						after: stepperName,
+					};
+					// The rule's proof is the statement the line holds, parsed as its feature loaded.
+					if (this.state(rule) === rule) holdParsedRule(this.steps.afterEvery, rule, parsedStatement(featureStep, "statement"), []);
+					return OK;
+				},
+			},
+			ensure: {
+				description:
+					"Proves a waypoint's outcome: where its proof doesn't hold, its wayfare runs and its proof is proved again, P ∨ (¬P ∧ [A]P). The record of the waypoint states each part of the proof.",
+				gwta: `ensure {${WAYPOINT_OUTCOME_PARAM}:${DOMAIN_STATEMENT}}`,
+				unique: true,
+				// An ensure of a waypoint whose proof reads registers the proof as the waypoint's standing query within its own call.
+				contract: { changes: [recordChange(STANDING_QUERY_LABEL)] },
+				reading: READING.ensure,
+			},
+			apply: {
+				description:
+					"Applies the rule of a waypoint whose outcome a line unifies with: the outcome's pattern parses the line, and each placeholder takes the line's term. The line alone proves the rule's proof and runs its wayfare where the proof doesn't hold, P ∨ [A]. In a proof, the line is a goal that the rule's proof proves.",
+				rules: () => this.inScope().filter(({ after }) => after === undefined),
+				// A step's own pattern takes a line that an outcome starting with a placeholder also parses, such as not {outcome}.
+				fallback: true,
+				capability: WAYFARE_ACTIONS.applyWaypoint,
+				reading: READING.apply,
+				// A line that applies a waypoint whose proof reads registers the proof as the waypoint's standing query within its own call.
+				contract: { changes: [recordChange(STANDING_QUERY_LABEL)] },
 			},
 		},
-		wayfare: {
-			gwta: `${FEATURE_HEADING.wayfare}: {wayfare: ${DOMAIN_TITLE}}`,
-			description: "Marks a wayfare heading. Its lines define the steps of each waypoint it states, and don't run where the feature reaches the heading.",
-			contract: { changes: [] },
-			action: () => OK,
-			// A wayfare's lines are the wayfare of each waypoint it states, and don't run where the feature reaches them.
-			resolveFeatureLine: (line: string, path: string, _stepper: AStepper, _backgrounds: unknown, allLines?: string[], lineIndex?: number, actualSourcePath?: string) => {
-				if (allLines === undefined || lineIndex === undefined) return false;
-				const block = wayfareBlocks(allLines).find(({ start, end }) => start <= lineIndex && lineIndex <= end);
-				if (block === undefined) return false;
-				if (block.waypoints.includes(lineIndex)) this.state(this.ruleOf(this.declaredIn(line), path, allLines, block.start, lineIndex, actualSourcePath));
-				return true;
-			},
-		},
-		waypointWithProof: {
-			gwta: WAYPOINT_WITH_PROOF_PATTERN,
-			precludes: [`${WAYFARE_STEPPER}.waypointLabel`],
-			description: "States a waypoint's rule, whose outcome holds where its proof holds. Where a feature reaches the line, its proof is proved.",
-			contract: { changes: [] },
-			reading: READING.waypoint,
-		},
-		waypointLabel: {
-			gwta: WAYPOINT_LABEL_PATTERN,
-			description: "States a waypoint whose wayfare runs where its line is proved.",
-			contract: { changes: [] },
-			reading: READING.waypoint,
-		},
-		forEvery: {
-			gwta: UNIVERSAL_PATTERN,
-			description: "States the rule H ← B, for every {x: D} where B, H: a line that unifies with the outcome H proves the body B, with x a member of D.",
-			contract: { changes: [] },
-			reading: READING.waypoint,
-			// A universal states the rule of the waypoint line it reads as, its outcome's variable ranging over the domain. Like a waypoint
-			// line of a wayfare, the line states its rule as the feature loads and doesn't run where the feature reaches it, since its
-			// body is proved where a line binds its variable.
-			resolveFeatureLine: (line: string, path: string, _stepper: AStepper, _backgrounds: unknown, _allLines?: string[], at?: number, actualSourcePath?: string) => {
-				const universal = universalDeclared(line);
-				if (universal === undefined || at === undefined) return false;
-				this.state(this.ruleOf(universal, path, [], at, at, actualSourcePath, line));
-				return true;
-			},
-		},
-		afterEvery: {
-			gwta: `after every {stepperName: ${DOMAIN_STEPPER_NAME}}, {statement: ${DOMAIN_STATEMENT}}`,
-			description:
-				"States a rule over step records: after each step of the stepper that a feature's line states, the statement is proved under that step, apart from a step of the statement's own action.",
-			contract: { changes: [] },
-			action: ({ stepperName }, featureStep) => {
-				const statement = getStepTerm(featureStep, "statement");
-				if (statement === undefined) return actionNotOK(`${featureStep.in} doesn't state the statement its rule proves`);
-				const source = featureStep.source === undefined ? { path: this.feature } : featureStep.source;
-				const rule: TStatedRule = {
-					outcome: `after every ${stepperName}`,
-					description: featureStep.in,
-					pattern: "",
-					proof: [{ in: statement, source }],
-					wayfare: [],
-					source,
-					library: this.feature,
-					scope: this.feature,
-					after: stepperName,
-				};
-				// The rule's proof is the statement the line holds, parsed as its feature loaded.
-				if (this.state(rule) === rule) holdParsedRule(this.steps.afterEvery, rule, parsedStatement(featureStep, "statement"), []);
-				return OK;
-			},
-		},
-		ensure: {
-			description:
-				"Proves a waypoint's outcome: where its proof doesn't hold, its wayfare runs and its proof is proved again, P ∨ (¬P ∧ [A]P). The record of the waypoint states each part of the proof.",
-			gwta: `ensure {${WAYPOINT_OUTCOME_PARAM}:${DOMAIN_STATEMENT}}`,
-			unique: true,
-			// An ensure of a waypoint whose proof reads registers the proof as the waypoint's standing query within its own call.
-			contract: { changes: [recordChange(STANDING_QUERY_LABEL)] },
-			reading: READING.ensure,
-		},
-		apply: {
-			description:
-				"Applies the rule of a waypoint whose outcome a line unifies with: the outcome's pattern parses the line, and each placeholder takes the line's term. The line alone proves the rule's proof and runs its wayfare where the proof doesn't hold, P ∨ [A]. In a proof, the line is a goal that the rule's proof proves.",
-			rules: () => this.inScope().filter(({ after }) => after === undefined),
-			// A step's own pattern takes a line that an outcome starting with a placeholder also parses, such as not {outcome}.
-			fallback: true,
-			capability: WAYFARE_ACTIONS.applyWaypoint,
-			reading: READING.apply,
-			// A line that applies a waypoint whose proof reads registers the proof as the waypoint's standing query within its own call.
-			contract: { changes: [recordChange(STANDING_QUERY_LABEL)] },
-		},
-	});
+		OUTSIDE_ACTION.control,
+	);
 
 	/** Returns the waypoints whose rules apply, for the affordances snapshot (the ProvidesWaypoints capability), each with the
 	 *  features of this actuality that use and establish it, the standing query it is registered as, the read rule's cause where its
