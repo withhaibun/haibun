@@ -167,8 +167,8 @@ export function actualitySceneTypes(): string[] {
 
 /**
  * The types the built-in tasks Gantt scene shows, derived from the site's declarations: types outside the hidden groups
- * (instrumentation and configuration) with dependency edges beneath `time:intervalAfter`, or with `ganttStart`+`ganttEnd` alongside
- * `actionStatus`; falls back to any such types with both `ganttStart` and `ganttEnd` when none declare task state or dependencies.
+ * (instrumentation and configuration) with dependency edges beneath `time:intervalAfter`, or with `schema:startTime`+`schema:endTime` alongside
+ * `actionStatus`; falls back to any such types with both `schema:startTime` and `schema:endTime` when none declare task state or dependencies.
  */
 export function ganttSceneTypes(): string[] {
 	const grouped = typesOfGroups(typeGroups());
@@ -180,7 +180,7 @@ export function ganttSceneTypes(): string[] {
 				.map(([edgeName]) => getFieldRel(label, edgeName))
 				.filter((r): r is string => r !== undefined);
 			const allRels = [...propRels, ...edgeRels];
-			const hasStartAndEnd = allRels.some((r) => isSubPropertyOf(r, LinkRelations.GANTT_START.rel)) && allRels.some((r) => isSubPropertyOf(r, LinkRelations.GANTT_END.rel));
+			const hasStartAndEnd = allRels.some((r) => isSubPropertyOf(r, LinkRelations.START_TIME.rel)) && allRels.some((r) => isSubPropertyOf(r, LinkRelations.END_TIME.rel));
 			const hasDepends = allRels.some((r) => isSubPropertyOf(r, LinkRelations.INTERVAL_AFTER.rel));
 			const hasStatus = allRels.some((r) => isSubPropertyOf(r, LinkRelations.ACTION_STATUS.rel));
 			return { label, isTask: hasDepends || (hasStartAndEnd && hasStatus), hasStartAndEnd };

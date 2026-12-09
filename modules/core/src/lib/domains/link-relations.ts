@@ -97,6 +97,8 @@ import {
 	SOSA_PHENOMENON_TIME,
 	SOSA_RESULT_TIME,
 	DID_SERVICE,
+	SCHEMA_END_TIME,
+	SCHEMA_START_TIME,
 } from "./vocabularies.js";
 
 /**
@@ -149,8 +151,8 @@ const PARENT_REL = {
 	fromActor: "fromActor",
 	toActor: "toActor",
 	cites: "cites",
-	ganttStart: "ganttStart",
-	ganttEnd: "ganttEnd",
+	startTime: "startTime",
+	endTime: "endTime",
 	ganttDuration: "ganttDuration",
 	ganttEffort: "ganttEffort",
 	intervalAfter: "intervalAfter",
@@ -167,7 +169,7 @@ export const LinkRelations = {
 	ALTERNATE_NAME: { rel: "alternateName", uri: SCHEMA_ALTERNATE_NAME, range: REL_RANGE.literal },
 	// schema.org: the ordered steps of a HowTo. A saved waypoint's wayfare holds the lines it runs in this rel.
 	STEP: { rel: "step", uri: SCHEMA_STEP, range: REL_RANGE.container },
-	PUBLISHED: { rel: "published", uri: AS_PUBLISHED, range: REL_RANGE.literal, subPropertyOf: PARENT_REL.ganttStart },
+	PUBLISHED: { rel: "published", uri: AS_PUBLISHED, range: REL_RANGE.literal, subPropertyOf: PARENT_REL.startTime },
 	ATTRIBUTED_TO: { rel: "attributedTo", uri: AS_ATTRIBUTED_TO, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.fromActor, rolePriority: 10 },
 	// The addressee of an act: a message's recipients, a question's addressee, or the requester to whom a decision responds.
 	// It is a toActor member, so an addressed act reads as a message from its attributed agent to its addressee.
@@ -246,8 +248,8 @@ export const LinkRelations = {
 	WAS_STARTED_BY: { rel: "wasStartedBy", uri: PROV_WAS_STARTED_BY, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo },
 	// The activity that ended another: the step of a start-up that ended a record an interrupted actuality left without an end.
 	WAS_ENDED_BY: { rel: "wasEndedBy", uri: PROV_WAS_ENDED_BY, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo },
-	STARTED_AT_TIME: { rel: "startedAtTime", uri: PROV_STARTED_AT_TIME, range: REL_RANGE.literal, subPropertyOf: PARENT_REL.ganttStart },
-	ENDED_AT_TIME: { rel: "endedAtTime", uri: PROV_ENDED_AT_TIME, range: REL_RANGE.literal, subPropertyOf: PARENT_REL.ganttEnd },
+	STARTED_AT_TIME: { rel: "startedAtTime", uri: PROV_STARTED_AT_TIME, range: REL_RANGE.literal, subPropertyOf: PARENT_REL.startTime },
+	ENDED_AT_TIME: { rel: "endedAtTime", uri: PROV_ENDED_AT_TIME, range: REL_RANGE.literal, subPropertyOf: PARENT_REL.endTime },
 	// The time the system generated this entity's representation. Every persisted object requires it. as:published holds the content's own time.
 	GENERATED_AT_TIME: { rel: "generatedAtTime", uri: PROV_GENERATED_AT_TIME, range: REL_RANGE.literal },
 	/** The time a record was written, or last rewritten. A reader following actuality orders its records by this time. */
@@ -272,8 +274,10 @@ export const LinkRelations = {
 	// Scheduling and Gantt rels for task timing, effort and dependencies. Concrete rels declare a gantt-* upper concept as
 	// their parent, so a paint recognises schedulable data through isSubPropertyOf. The concrete vocabulary (PROV, schema,
 	// hbn) that supplied each field doesn't matter.
-	GANTT_START: { rel: PARENT_REL.ganttStart, uri: "hbn:ganttStart", range: REL_RANGE.literal },
-	GANTT_END: { rel: PARENT_REL.ganttEnd, uri: "hbn:ganttEnd", range: REL_RANGE.literal },
+	/** When a thing starts and ends, a DateTime literal (https://schema.org/startTime, https://schema.org/endTime): the times the calendar
+	 *  places a record at, which a record states through these or a subproperty, such as prov:startedAtTime. */
+	START_TIME: { rel: PARENT_REL.startTime, uri: SCHEMA_START_TIME, range: REL_RANGE.literal },
+	END_TIME: { rel: PARENT_REL.endTime, uri: SCHEMA_END_TIME, range: REL_RANGE.literal },
 	GANTT_DURATION: { rel: PARENT_REL.ganttDuration, uri: "hbn:ganttDuration", range: REL_RANGE.literal },
 	GANTT_EFFORT: { rel: PARENT_REL.ganttEffort, uri: "hbn:ganttEffort", range: REL_RANGE.literal },
 	// A task that starts only after another ends: the order a prerequisite states, which a calendar reads.

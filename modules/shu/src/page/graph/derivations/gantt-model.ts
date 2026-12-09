@@ -1,7 +1,7 @@
 /**
- * Project quads into the renderer-agnostic Gantt model. A node is a task when it carries a `ganttStart` property, or when the read of
+ * Project quads into the renderer-agnostic Gantt model. A node is a task when it carries a `schema:startTime` property, or when the read of
  * task states names it; its fields are recognised by their declared upper concept (isSubPropertyOf), so ANY concrete vocabulary under
- * `ganttStart`/`ganttEnd`/`ganttDuration`/`ganttEffort`/`time:intervalAfter` is picked up, not a fixed predicate list. A task whose record
+ * `schema:startTime`/`schema:endTime`/`ganttDuration`/`ganttEffort`/`time:intervalAfter` is picked up, not a fixed predicate list. A task whose record
  * states no start, such as a row of a plan document, is placed after its prerequisites for `UNDATED_TASK_MS`, as a schedule without dates
  * is drawn.
  */
@@ -19,8 +19,8 @@ export type TGanttTask = { id: string; label: string; start: number; end: number
 export type TStatesOf = ReadonlyMap<string, readonly TTaskState[]>;
 type TGanttModel = { tasks: TGanttTask[] };
 
-const G_START = LinkRelations.GANTT_START.rel;
-const G_END = LinkRelations.GANTT_END.rel;
+const G_START = LinkRelations.START_TIME.rel;
+const G_END = LinkRelations.END_TIME.rel;
 const G_DURATION = LinkRelations.GANTT_DURATION.rel;
 const G_EFFORT = LinkRelations.GANTT_EFFORT.rel;
 const G_DEPENDS = LinkRelations.INTERVAL_AFTER.rel;
@@ -46,8 +46,8 @@ const parseNum = (v: unknown): number | undefined => {
 };
 
 /** Build the Gantt model from quads, each task labelled by its subject and carrying the states `statesOf` holds for it. A subject without a
- *  `ganttStart` is a task where `statesOf` names it, placed at the latest end of its prerequisites, or at the first start the tasks state,
- *  else at the first time a record of them was generated, for `UNDATED_TASK_MS`. Any other subject without a `ganttStart` isn't a task. */
+ *  `schema:startTime` is a task where `statesOf` names it, placed at the latest end of its prerequisites, or at the first start the tasks state,
+ *  else at the first time a record of them was generated, for `UNDATED_TASK_MS`. Any other subject without a `schema:startTime` isn't a task. */
 export function quadsToGanttModel(quads: TQuad[], relOf: RelOf, statesOf: TStatesOf): TGanttModel {
 	const bySubject = new Map<string, [TQuad, ...TQuad[]]>();
 	for (const q of quads) {
@@ -118,7 +118,7 @@ function placedAfterPrerequisites(undated: ReadonlyArray<Omit<TGanttTask, "start
 	});
 }
 
-/** True when any subject carries a `ganttStart`-kind property, or holds task states: the cue a paint-picker uses to offer the Gantt view. */
+/** True when any subject carries a `schema:startTime`-kind property, or holds task states: the cue a paint-picker uses to offer the Gantt view. */
 export function isGanttable(quads: TQuad[], relOf: RelOf, statesOf: TStatesOf): boolean {
 	return quads.some((q) => statesOf.has(q.subject) || isSubPropertyOf(relOf(q.predicate, q.namedGraph), G_START));
 }

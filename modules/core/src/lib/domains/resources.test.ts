@@ -135,12 +135,12 @@ describe("LinkRelations extensions", () => {
 		// wasAttributedTo → fromActor → inRoleOf: the walk must reach the grandparent, not stop at the direct parent.
 		expect(isSubPropertyOf(LinkRelations.WAS_ATTRIBUTED_TO.rel, LinkRelations.FROM_ACTOR.rel)).toBe(true); // direct parent
 		expect(isSubPropertyOf(LinkRelations.WAS_ATTRIBUTED_TO.rel, LinkRelations.IN_ROLE_OF.rel)).toBe(true); // two hops up
-		expect(isSubPropertyOf(LinkRelations.STARTED_AT_TIME.rel, LinkRelations.GANTT_START.rel)).toBe(true); // a gantt time rel reaches its upper concept
-		expect(isSubPropertyOf(LinkRelations.ENDED_AT_TIME.rel, LinkRelations.GANTT_END.rel)).toBe(true);
+		expect(isSubPropertyOf(LinkRelations.STARTED_AT_TIME.rel, LinkRelations.START_TIME.rel)).toBe(true); // a gantt time rel reaches its upper concept
+		expect(isSubPropertyOf(LinkRelations.ENDED_AT_TIME.rel, LinkRelations.END_TIME.rel)).toBe(true);
 	});
 
 	it("isSubPropertyOf doesn't reach an unrelated concept through a sibling parent", () => {
-		expect(isSubPropertyOf(LinkRelations.STARTED_AT_TIME.rel, LinkRelations.GANTT_END.rel)).toBe(false);
+		expect(isSubPropertyOf(LinkRelations.STARTED_AT_TIME.rel, LinkRelations.END_TIME.rel)).toBe(false);
 		expect(isSubPropertyOf(LinkRelations.STARTED_AT_TIME.rel, LinkRelations.IN_REPLY_TO.rel)).toBe(false);
 	});
 

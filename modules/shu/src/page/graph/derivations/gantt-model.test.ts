@@ -30,7 +30,7 @@ describe("quadsToGanttModel / isGanttable (fields recognised via the gantt upper
 		expect(t2?.end).toBe(day("2026-01-05") + 4 * DAY_MS);
 		expect(t2?.effort).toBe(2 * DAY_MS);
 		expect(t2?.dependsOn).toEqual(["t1"]);
-		expect(m.tasks.find((t) => t.id === "x")).toBeUndefined(); // without ganttStart → not a task
+		expect(m.tasks.find((t) => t.id === "x")).toBeUndefined(); // without schema:startTime → not a task
 	});
 
 	it("sorts tasks by start then id", () => {
@@ -50,7 +50,7 @@ describe("quadsToGanttModel / isGanttable (fields recognised via the gantt upper
 
 	it("several start-kind/end-kind times aggregate to the true interval (min start, max end), regardless of quad order", () => {
 		const m = quadsToGanttModel(
-			[q("s", LinkRelations.ENDED_AT_TIME.rel, "2026-01-05"), q("s", LinkRelations.GANTT_START.rel, "2026-01-03"), q("s", LinkRelations.STARTED_AT_TIME.rel, "2026-01-01")],
+			[q("s", LinkRelations.ENDED_AT_TIME.rel, "2026-01-05"), q("s", LinkRelations.START_TIME.rel, "2026-01-03"), q("s", LinkRelations.STARTED_AT_TIME.rel, "2026-01-01")],
 			canonicalRel,
 			NO_STATES,
 		);
@@ -90,7 +90,7 @@ describe("quadsToGanttModel / isGanttable (fields recognised via the gantt upper
 		expect(spans(quadsToGanttModel(dated, canonicalRel, states)).slice(1, 2), "after a prerequisite's recorded end").toEqual([["write", day("2026-01-03"), day("2026-01-04")]]);
 	});
 
-	it("isGanttable is true iff some subject carries a ganttStart-kind property or holds task states", () => {
+	it("isGanttable is true iff some subject carries a schema:startTime-kind property or holds task states", () => {
 		expect(isGanttable(quads, canonicalRel, NO_STATES)).toBe(true);
 		expect(isGanttable([q("x", "name", "y")], canonicalRel, NO_STATES)).toBe(false);
 		expect(isGanttable([q("x", "name", "y")], canonicalRel, new Map([["x", []]]))).toBe(true);
