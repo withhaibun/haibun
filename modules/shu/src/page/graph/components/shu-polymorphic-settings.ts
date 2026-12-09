@@ -12,6 +12,7 @@
  * The orientation group holds only actions (the two head-on aims), so the host renders it directly.
  */
 import type { TPageRefusal } from "../../domains/refusal.js";
+import "../../components/shu-refusal.js";
 import { SHU_CONCERNS, SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
