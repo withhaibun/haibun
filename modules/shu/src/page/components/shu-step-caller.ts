@@ -42,6 +42,7 @@ import { validateStepInput, type TFieldError } from "../derivations/step-input.j
 import {
 	INPUT_KIND,
 	PAIR,
+	PATH_SEPARATOR,
 	inputKindOf,
 	itemsOf,
 	paramsFromValues,
@@ -501,10 +502,11 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		return remedy?.do === REMEDY.edit ? remedy.field : undefined;
 	}
 
-	/** The key of this form's part as its page target states it: the call's prefix, and `part` after a hyphen where it states one. */
+	/** The key of this form's part as its page target states it: the call's prefix, and `part` after a hyphen where it states one. A part
+	 *  of a path states it with hyphens, since haibun's variable resolver reads `foo.bar` as a path. */
 	#concernKey(part?: string): string {
 		const prefix = stepCallKey(normalizeStepKey(this.step), this.callIndex);
-		return part === undefined ? prefix : `${prefix}-${part}`;
+		return part === undefined ? prefix : `${prefix}-${part.replaceAll(PATH_SEPARATOR, "-")}`;
 	}
 
 	#fieldError(name: string): TemplateResult | typeof nothing {
@@ -520,7 +522,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 	/** The input of a list of texts, one item a line. */
 	#linesInput(name: string, placeholder: string): TemplateResult {
 		const saved = this.formValues[name] ?? "";
-		return html`<textarea name=${name} class="lines-input" placeholder=${placeholder} rows=${Math.max(saved.split("\n").length, 2)} .value=${saved} ${controlState("invalid", name === this.#correcting)} data-concern=${SHU_CONCERNS["step-input"]} data-concern-key=${this.#concernKey(name.replaceAll(".", "-"))}></textarea>${this.#fieldError(name)}`;
+		return html`<textarea name=${name} class="lines-input" placeholder=${placeholder} rows=${Math.max(saved.split("\n").length, 2)} .value=${saved} ${controlState("invalid", name === this.#correcting)} data-concern=${SHU_CONCERNS["step-input"]} data-concern-key=${this.#concernKey(name)}></textarea>${this.#fieldError(name)}`;
 	}
 
 	/** The input of one parameter, by what its schema and domain declare. */
@@ -551,7 +553,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 	 *  doesn't describe it. */
 	#inputFor(path: string, prop: TInputProperty | undefined, named: string, onInput?: (e: Event) => void): TemplateResult {
 		const kind = inputKindOf(prop);
-		const testName = path.replaceAll(".", "-");
+		const testName = path;
 		if (kind === INPUT_KIND.lines) return this.#linesInput(path, describedAs(resolved(prop), named));
 		if (kind === INPUT_KIND.composite) return this.#composite(path, prop);
 		if (kind === INPUT_KIND.rows) return this.#rowsInput(path, prop);

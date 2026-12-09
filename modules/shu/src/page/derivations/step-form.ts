@@ -25,7 +25,7 @@ export const INPUT_KIND = { text: "text", number: "number", lines: "lines", comp
 export type TInputKind = (typeof INPUT_KIND)[keyof typeof INPUT_KIND];
 
 /** The fields of a form key's path, which are an object's property names and a list's row numbers. */
-const PATH_SEPARATOR = ".";
+export const PATH_SEPARATOR = ".";
 /** The names of the two inputs of a row that pairs a name with its value. */
 export const PAIR = { name: "name", value: "value" } as const;
 
