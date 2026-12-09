@@ -439,12 +439,10 @@ describe("a suite's run of a config to its end", () => {
 	};
 	const ran = event({ id: ACTUALITY, type: ACTUALITY, stage: "start", status: LEVEL_STATUS.running, in: "/tests" });
 
-	it("returns 1 from a run whose steppers don't read, stating the error where it is read, and doesn't fork a child", async () => {
-		const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
-		const { ended, forked } = await runToEnd(["--with-steppers", "no-such-stepper"], 0, ran);
+	it("forks a child whose steppers this process doesn't read, so the child's launcher states the error, and returns the child's exit", async () => {
+		const { ended, forked } = await runToEnd(["--with-steppers", "no-such-stepper"], 1, "the steppers weren't read\n");
+		expect(forked).toHaveBeenCalledOnce();
 		expect(ended).toBe(1);
-		expect(forked).not.toHaveBeenCalled();
-		expect(error).toHaveBeenCalledWith(expect.stringMatching(/^\[tests\] .*no-such-stepper/));
 	});
 
 	it("returns 0 from a child that exits 0, prints its prose marked with its label and not its events, and holds the records of its levels", async () => {
