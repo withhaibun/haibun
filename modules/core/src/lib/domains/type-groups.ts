@@ -42,11 +42,11 @@ export function statedLandings(persisted: Readonly<Record<string, Pick<THypermed
 }
 
 /** Returns the type the index opens on: the type whose index states `landing`, or the first declared type that isn't in a hidden
- *  group. Throws where two types state `landing`, or where every type is in a hidden group. */
-export function landingTypeOf(persisted: Readonly<Record<string, TGroupedConcern & Pick<THypermediaConcern, "index">>>): string {
+ *  group, or undefined where every type is in a hidden group, as for a catalog that declares no feature's data (the index then lists
+ *  the types and their groups). Throws where two types state `landing`. */
+export function landingTypeOf(persisted: Readonly<Record<string, TGroupedConcern & Pick<THypermediaConcern, "index">>>): string | undefined {
 	const concerns = Object.values(persisted);
 	const stated = statedLandings(persisted);
 	const [landing] = stated.length === 1 ? stated : concerns.filter((concern) => typeGroupOf(concern) === undefined).map(({ label }) => label);
-	if (landing === undefined) throw new Error("every declared type is instrumentation or configuration, so the index doesn't have a type to open on; state index.landing on one");
 	return landing;
 }

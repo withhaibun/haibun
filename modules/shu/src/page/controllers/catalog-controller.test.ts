@@ -68,8 +68,8 @@ describe("the type the index opens on and the groups of types a view hides", () 
 		]);
 	});
 
-	it("throws where every declared type is in a hidden group", () => {
+	it("is none where every declared type is in a hidden group", () => {
 		declareSpec({ types: ["SeqPath"], instrumentationTypes: ["SeqPath"] });
-		expect(() => landingType()).toThrow("every declared type is instrumentation or configuration");
+		expect(landingType()).toBeUndefined();
 	});
 });

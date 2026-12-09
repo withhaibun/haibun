@@ -25,6 +25,7 @@ import { NOTE_DOMAIN, NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 import { DOMAIN_PAGE_CONCERN, DOMAIN_PAGE_LOCATOR } from "@haibun/web-playwright/domains.js";
 import { domains } from "@haibun/shu/waypoints/backgrounds/domains.feature.ts";
+import { captures } from "@haibun/shu/waypoints/backgrounds/capture.feature.ts";
 import { headingAnchor } from "@haibun/core/lib/domains/document-content.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { WAYFARE_STEPPER } from "@haibun/core/lib/steps/domains/waypoint-call.js";
@@ -221,7 +222,7 @@ export const features: TKirejiExport = {
 		setAs({ what: "greeted-call", domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(inGreeted(ensureFormPart(SHU_CONCERNS["step-call"]))) }),
 		stateIs("greeted-call", SHU_ATTR.CALL_OUTCOME, CALL_OUTCOME.result),
 		'variable greeted is "Ada"',
-		"take a screenshot",
+		captures.inEachTheme(),
 		"The reader opens the actions bar's step input again.",
 		...enterStepMode,
 

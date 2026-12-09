@@ -38,10 +38,10 @@ describe("the type the index opens on", () => {
 		expect(landingTypeOf(catalog(SEQ_PATH, ACTION, concern("Note", { landing: true })))).toBe("Note");
 	});
 
-	it("is refused where two types state landing, or where every type is hidden", () => {
+	it("is refused where two types state landing, and is none where every type is hidden", () => {
 		const twice = catalog(concern("Action", { landing: true }), concern("Note", { landing: true }));
 		expect(() => statedLandings(twice)).toThrow("the types Action, Note each state index.landing; state it on one type");
 		expect(() => landingTypeOf(twice)).toThrow("state it on one type");
-		expect(() => landingTypeOf(catalog(SEQ_PATH, BINDING))).toThrow("every declared type is instrumentation or configuration");
+		expect(landingTypeOf(catalog(SEQ_PATH, BINDING)), "a catalog that declares no feature's data has no landing type").toBeUndefined();
 	});
 });

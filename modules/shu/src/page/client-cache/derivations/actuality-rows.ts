@@ -4,11 +4,12 @@
  */
 import { referencedName } from "@haibun/core/lib/records/domains/unit.js";
 import { HAIBUN_LOG_LEVELS, SUBSTEP_LEVEL, type THaibunLogLevel } from "@haibun/core/lib/domains/protocol.js";
-import { LOG_MESSAGE_FIELD, LOG_MESSAGE_LABEL, LogMessageSchema } from "@haibun/core/lib/domains/log-message.js";
-import { RUN_ARTIFACT_FIELD, RUN_ARTIFACT_LABEL, RunArtifactSchema } from "@haibun/core/lib/domains/run-artifact.js";
-import { SEQ_PATH_FIELD, SeqPathSchema, compareSeqPath, parseRecordName, type TRecordName } from "@haibun/core/lib/seq-path.js";
+import { LOG_MESSAGE_EDGE, LOG_MESSAGE_FIELD, LOG_MESSAGE_LABEL, LogMessageSchema } from "@haibun/core/lib/domains/log-message.js";
+import { RUN_ARTIFACT_EDGE, RUN_ARTIFACT_FIELD, RUN_ARTIFACT_LABEL, RunArtifactSchema } from "@haibun/core/lib/domains/run-artifact.js";
+import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, SeqPathSchema, compareSeqPath, type TSeqPath, parseRecordName, type TRecordName } from "@haibun/core/lib/seq-path.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
+import * as z from "zod";
 import { CachedRecordRefused } from "../../domains/refusal.js";
 
 /** How many records a reader is shown around where they are. */
@@ -98,15 +99,20 @@ const recorded = (at: string | undefined): { recordedAt?: number } => {
 	return Number.isNaN(instantOf) ? {} : { recordedAt: instantOf };
 };
 
+/** The id a record's edge reaches. A record the site served states an edge as the id; a record the device returns states it as the
+ *  reference a read states for the edge, in a list of the one it reaches. Either is the one id, and an edge that reaches more than one
+ *  isn't a step's position, so a record that states one is refused. */
+function edgeId(record: Record<string, unknown>, edge: string): string | undefined {
+	if (record[edge] === undefined) return undefined;
+	const [reached, ...more] = [record[edge]].flat().map((value) => (typeof value === "string" ? value : referencedName(value)?.id));
+	if (reached === undefined || more.length > 0)
+		throw new CachedRecordRefused(`the record ${String(record.id)} names what its ${edge} reaches as ${JSON.stringify(record[edge])}, not one id`);
+	return reached;
+}
+
 /** The step a logged or produced record names as its own, else the record itself: what is logged outside every step,
  *  which is where an actuality reports what went wrong after a step ended, is a record of its actuality feature by its own name. */
-const stepOf = (record: Record<string, unknown>, id: string): string => {
-	if (record.isPartOf === undefined) return id;
-	// A record names the step by its id, or by the reference a read states for the edge to it.
-	const [partOf, ...more] = [record.isPartOf].flat().map((value) => (typeof value === "string" ? value : referencedName(value)?.id));
-	if (partOf === undefined || more.length > 0) throw new Error(`the record ${id} names the step it is part of as ${JSON.stringify(record.isPartOf)}, not one id`);
-	return partOf;
-};
+const stepOf = (record: Record<string, unknown>, id: string): string => edgeId(record, SEQ_PATH_EDGE.isPartOf) ?? id;
 
 /** A record's name and its path: the path of the step it names where it names one, else its own. */
 const named = (id: string, step: string): { name?: TRecordName; under: number[] } => {
@@ -116,9 +122,30 @@ const named = (id: string, step: string): { name?: TRecordName; under: number[] 
 	return { name, under: of === undefined ? name.path : of.path };
 };
 
+/** A record with each of its edges stated as the id it reaches, which is how every reader of a row reads the record the row holds. */
+const withEdgeIds = (edges: readonly string[], record: Record<string, unknown>): Record<string, unknown> => ({
+	...record,
+	...Object.fromEntries(edges.flatMap((edge) => (record[edge] === undefined ? [] : [[edge, edgeId(record, edge)]]))),
+});
+
+/** A record as its type's schema states it, or a refusal that names the type, the record and each field the schema refuses, so a
+ *  record a device cached that the schema doesn't read is refused with the remedy that deletes the device's cache. */
+function parsedRecord<S extends z.ZodType>(schema: S, label: string, record: Record<string, unknown>): z.output<S> {
+	const parsed = schema.safeParse(record);
+	if (parsed.success) return parsed.data;
+	throw new CachedRecordRefused(`the ${label} record ${String(record.id)} doesn't state what a ${label} states: ${z.prettifyError(parsed.error)}`);
+}
+
+/** A step's record, its edges as the ids they reach, whichever way the record states them. Everything that reads a step's record reads it here. */
+export const stepRecord = (record: Record<string, unknown>): Record<string, unknown> => withEdgeIds(Object.values(SEQ_PATH_EDGE), record);
+
+/** A step's record as its type states it. */
+export const parsedStep = (record: Record<string, unknown>): TSeqPath => parsedRecord(SeqPathSchema, SEQ_PATH_LABEL, stepRecord(record));
+
 /** A step, as a row. */
-function stepRow(record: Record<string, unknown>): TActualityRow {
-	const step = SeqPathSchema.parse(record);
+function stepRow(held: Record<string, unknown>): TActualityRow {
+	const record = stepRecord(held);
+	const step = parsedRecord(SeqPathSchema, SEQ_PATH_LABEL, record);
 	const ended = instant(step[SEQ_PATH_FIELD.endedAtTime]);
 	const level = step[SEQ_PATH_FIELD.level];
 	const { name, under } = named(step.id, step.id);
@@ -152,8 +179,9 @@ function stepRow(record: Record<string, unknown>): TActualityRow {
 }
 
 /** Something logged, as a row. */
-function saidRow(record: Record<string, unknown>): TActualityRow {
-	const said = LogMessageSchema.parse(record);
+function saidRow(held: Record<string, unknown>): TActualityRow {
+	const record = withEdgeIds(Object.values(LOG_MESSAGE_EDGE), held);
+	const said = parsedRecord(LogMessageSchema, LOG_MESSAGE_LABEL, record);
 	const id = said[LOG_MESSAGE_FIELD.id];
 	const step = stepOf(record, id);
 	const { name, under } = named(id, step);
@@ -174,8 +202,9 @@ function saidRow(record: Record<string, unknown>): TActualityRow {
 
 /** Something produced, as a row. What an actuality produced as its work reports where its steps do; a trace of its own
  *  machinery reports under them, which is what its level states. */
-function producedRow(record: Record<string, unknown>): TActualityRow {
-	const made = RunArtifactSchema.parse(record);
+function producedRow(held: Record<string, unknown>): TActualityRow {
+	const record = withEdgeIds(Object.values(RUN_ARTIFACT_EDGE), held);
+	const made = parsedRecord(RunArtifactSchema, RUN_ARTIFACT_LABEL, record);
 	const id = made[RUN_ARTIFACT_FIELD.id];
 	const step = stepOf(record, id);
 	const { name, under } = named(id, step);

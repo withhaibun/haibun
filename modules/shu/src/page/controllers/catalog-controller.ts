@@ -31,9 +31,9 @@ export const hasCatalog = (): boolean => holdsCatalog(pageRegistry());
 /** Calls `listener` each time the page's read of actuality's steps changes, which is when the catalog the page holds changes. Returns the call that stops it. */
 export const followCatalog = (listener: () => void): (() => void) => pageRegistry().state.subscribe(listener);
 
-/** Returns the type the index opens on where the address doesn't name one (`landingTypeOf`). Throws where every type the catalog declares is
- *  in a hidden group and none states `index.landing`. */
-export const landingType = (): string => landingTypeOf(getConcernCatalog().persisted);
+/** Returns the type the index opens on where the address doesn't name one, or undefined where every type the catalog declares is in a
+ *  hidden group and none states `index.landing` (`landingTypeOf`). */
+export const landingType = (): string | undefined => landingTypeOf(getConcernCatalog().persisted);
 
 /** Returns each group of types a view hides until a reader shows it, with its label and its types (`typeGroupsOf`). */
 export const typeGroups = (): TTypeGroup[] => typeGroupsOf(getConcernCatalog().persisted);

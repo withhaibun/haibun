@@ -5,7 +5,7 @@
  * separate what a device holds of many actualities, rather than a second index beside them. The actualities are read from
  * records of its features, each of which names a feature of an actuality for a reader.
  */
-import { ACTUALITY_FIELD, SEQ_PATH_FIELD, SeqPathSchema, actualityFeatureOf, actualityOf, parseRecordName } from "@haibun/core/lib/seq-path.js";
+import { ACTUALITY_FIELD, SEQ_PATH_FIELD, actualityFeatureOf, actualityOf, parseRecordName } from "@haibun/core/lib/seq-path.js";
 import { EVENT_TYPE } from "@haibun/core/lib/domains/protocol.js";
 import { AccessQuery, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { GraphQuerySchema, pageBound, type TGraphQuery, type TQuad } from "@haibun/core/lib/quad-types.js";
@@ -13,7 +13,7 @@ import { equalTo } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import type { TCachedGraph, TDeviceReport } from "../ports.js";
-import { ACTUALITY_TYPES } from "../derivations/actuality-rows.js";
+import { ACTUALITY_TYPES, parsedStep } from "../derivations/actuality-rows.js";
 
 /** An actuality as this device holds it: its key, the graph of its records, the features it ran, the actuality feature of its
  *  newest feature, the moments its features span, and the actuality features its records state, its own first. */
@@ -42,9 +42,7 @@ async function actualitiesIn(store: TCachedGraph): Promise<THeldActuality[]> {
 		sortBy: SEQ_PATH_FIELD.generatedAtTime,
 		sortOrder: "desc",
 	};
-	const declared = (await store.readRecords(GraphQuerySchema.parse({ ...read, bound: pageBound(FEATURES_READ), skipCount: true }))).vertices.map((record) =>
-		SeqPathSchema.parse(record),
-	);
+	const declared = (await store.readRecords(GraphQuerySchema.parse({ ...read, bound: pageBound(FEATURES_READ), skipCount: true }))).vertices.map((record) => parsedStep(record));
 	const byActuality = new Map<string, THeldActuality>();
 	for (const step of declared) {
 		const name = parseRecordName(step.id);
