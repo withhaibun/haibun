@@ -1,8 +1,9 @@
 /**
  * A recording relay: a listener on its own port that forwards each request unchanged to the origin it relays, and holds the request
- * and the response. The request keeps its `Host`, so the origin reads the relay's origin as where a peer reaches it. A body is held
- * decoded from its content encoding, and an encoding the relay doesn't decode is refused rather than held unread, since a value inside
- * it wouldn't read in the exchange.
+ * and the response. The request keeps its `Host`, so the origin reads the relay's origin as where a peer reaches it. The response
+ * passes to the requester as it arrives, so an event stream reaches a page through the relay, and the exchange is held once the
+ * response ends. A body is held decoded from its content encoding, and an encoding the relay doesn't decode is refused before the
+ * response passes, rather than held unread, since a value inside it wouldn't read in the exchange.
  */
 import { createServer, request, type IncomingHttpHeaders, type IncomingMessage, type Server } from "node:http";
 import { brotliDecompressSync, gunzipSync, inflateSync } from "node:zlib";
@@ -24,15 +25,16 @@ export type TRecordingRelay = { readonly origin: string; readonly exchanges: rea
 const headersOf = (headers: IncomingHttpHeaders): Record<string, string> =>
 	Object.fromEntries(Object.entries(headers).flatMap(([name, value]) => (value === undefined ? [] : [[name, Array.isArray(value) ? value.join(", ") : value]])));
 
-/** Reads a message's body whole. Refuses a body past `RELAY_BODY_BYTES` once the message ends, and doesn't hold its bytes past the
- *  bound, so the requester receives the refusal on its connection. */
-const bodyOf = (message: IncomingMessage, what: string): Promise<Buffer> =>
+/** Reads a message's body whole, passing each piece to `passed` as it arrives. Refuses a body past `RELAY_BODY_BYTES` once the message
+ *  ends, and doesn't hold its bytes past the bound. */
+const bodyOf = (message: IncomingMessage, what: string, passed: (piece: Buffer) => void = () => undefined): Promise<Buffer> =>
 	new Promise((resolve, reject) => {
 		const pieces: Buffer[] = [];
 		let bytes = 0;
 		message.on("data", (piece: Buffer) => {
 			bytes += piece.length;
 			if (bytes <= RELAY_BODY_BYTES) pieces.push(piece);
+			passed(piece);
 		});
 		message.on("end", () =>
 			bytes > RELAY_BODY_BYTES ? reject(new Error(`${what} holds more than ${RELAY_BODY_BYTES} bytes, which a relay holds of a body`)) : resolve(Buffer.concat(pieces)),
@@ -40,14 +42,21 @@ const bodyOf = (message: IncomingMessage, what: string): Promise<Buffer> =>
 		message.on(ERROR_EVENT, reject);
 	});
 
+/** The decoder of each content encoding `headers` state, the last applied first. Throws for an encoding the relay doesn't decode. */
+function decodersOf(headers: Record<string, string>): Array<[string, (body: Buffer) => Buffer]> {
+	const stated = headers["content-encoding"];
+	const encodings = (stated === undefined ? [] : stated.split(",")).map((encoding) => encoding.trim().toLowerCase()).filter((encoding) => encoding !== "");
+	return encodings.reverse().map((encoding) => {
+		const decode = DECODERS[encoding];
+		if (decode === undefined) throw new Error(`the relay doesn't decode the content encoding ${encoding}, so a value inside the body wouldn't read in its exchange`);
+		return [encoding, decode];
+	});
+}
+
 /** A body as text, decoded from each content encoding its headers state, the last applied first. Throws for an encoding the relay
  *  doesn't decode. */
 export function decodedBody(body: Buffer, headers: Record<string, string>): string {
-	const stated = headers["content-encoding"];
-	const encodings = (stated === undefined ? [] : stated.split(",")).map((encoding) => encoding.trim().toLowerCase()).filter((encoding) => encoding !== "");
-	const decoded = encodings.reverse().reduce((held, encoding) => {
-		const decode = DECODERS[encoding];
-		if (decode === undefined) throw new Error(`the relay doesn't decode the content encoding ${encoding}, so a value inside the body wouldn't read in its exchange`);
+	const decoded = decodersOf(headers).reduce((held, [encoding, decode]) => {
 		const opened = decode(held);
 		if (opened.length > RELAY_BODY_BYTES) throw new Error(`the body decoded from ${encoding} holds more than ${RELAY_BODY_BYTES} bytes, which a relay holds of a body`);
 		return opened;
@@ -72,10 +81,12 @@ export async function startRecordingRelay(port: number, target: string): Promise
 				sent.on(ERROR_EVENT, reject);
 				sent.end(requestBody);
 			});
-			const responseBody = await bodyOf(answered, `the response of ${target}`);
 			const responseHeaders = headersOf(answered.headers);
 			const status = answered.statusCode;
 			if (status === undefined) throw new Error(`the response of the origin ${target} is refused: an HTTP response states its status`);
+			decodersOf(responseHeaders);
+			outgoing.writeHead(status, answered.headers);
+			const responseBody = await bodyOf(answered, `the response of ${target}`, (piece) => outgoing.write(piece));
 			const parts = {
 				relay: origin,
 				method,
@@ -89,9 +100,10 @@ export async function startRecordingRelay(port: number, target: string): Promise
 			};
 			relayed += 1;
 			exchanges = heldExchanges(exchanges, heldExchange(parts, relayed), parts.at);
-			outgoing.writeHead(status, answered.headers);
-			outgoing.end(responseBody);
+			outgoing.end();
 		})().catch((err: unknown) => {
+			// A response that began passing to the requester ends its connection, since its status was sent.
+			if (outgoing.headersSent) return void outgoing.destroy(err instanceof Error ? err : new Error(String(err)));
 			outgoing.writeHead(502, { "content-type": "text/plain" });
 			outgoing.end(`the recording relay at ${origin} didn't relay the request: ${err instanceof Error ? err.message : String(err)}`);
 		});

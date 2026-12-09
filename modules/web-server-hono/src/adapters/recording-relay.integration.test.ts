@@ -11,6 +11,8 @@ let received: { headers: IncomingHttpHeaders; body: string } | undefined;
 let origin: Server;
 let target: string;
 let relay: TRecordingRelay;
+/** Ends the event stream the origin holds open, once the requester read its first event. */
+let endStream: () => void = () => undefined;
 
 beforeEach(async () => {
 	origin = createServer((incoming, outgoing) => {
@@ -21,6 +23,12 @@ beforeEach(async () => {
 			if (incoming.url === "/compressed") {
 				outgoing.writeHead(200, { "content-encoding": "gzip", "content-type": "application/json" });
 				outgoing.end(gzipSync(JSON.stringify({ held: MARKER })));
+				return;
+			}
+			if (incoming.url === "/stream") {
+				outgoing.writeHead(200, { "content-type": "text/event-stream" });
+				outgoing.write(`data: ${MARKER}\n\n`);
+				endStream = () => outgoing.end();
 				return;
 			}
 			if (incoming.url === "/unread") {
@@ -55,6 +63,18 @@ const throughRelay = (path: string, body: string): Promise<{ status: number; hea
 	});
 
 describe("a recording relay", () => {
+	it("passes an event stream to the requester as it arrives, and holds the exchange once the stream ends", async () => {
+		const first = await new Promise<string>((resolve, reject) => {
+			const sent = request(`${relay.origin}/stream`, { method: "GET" }, (answer) => answer.once("data", (piece: Buffer) => resolve(piece.toString())));
+			sent.on("error", reject);
+			sent.end();
+		});
+		expect(first, "the event reaches the requester while the origin holds the stream open").toContain(MARKER);
+		expect(relay.exchanges).toHaveLength(0);
+		endStream();
+		await expect.poll(() => relay.exchanges[0]?.responseBody).toContain(MARKER);
+	});
+
 	it("forwards a request unchanged with its Host, returns the response unchanged, and holds both", async () => {
 		const answer = await throughRelay("/inbox", `{"note":"${MARKER}"}`);
 		expect(answer.status).toBe(201);
