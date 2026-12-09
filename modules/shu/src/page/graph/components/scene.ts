@@ -20,7 +20,7 @@ import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { type GroupKeyMode, groupKeyOf, groupTitles } from "../derivations/grouping.js";
 import { linkKey, type KindTiers, type TGraphPreview } from "../derivations/focus-policy.js";
 import { withAxioms, type TAxiomOverlay } from "../derivations/axiom-overlay.js";
-import { quadsToGanttModel, rescheduleWrites, type TGanttTask } from "../derivations/gantt-model.js";
+import { quadsToGanttModel, rescheduleWrites, clusterOmittingTasks, type TGanttTask } from "../derivations/gantt-model.js";
 import { availablePaints } from "../derivations/paint-select.js";
 import { ganttBarSpan, ganttExtentOf, type GanttTarget } from "../derivations/gantt-layout.js";
 import type { Adornment } from "../derivations/graph-layout.js";
@@ -473,6 +473,8 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	// next feed (via setGanttShapeSig, the bar-width fingerprint) to re-bind the accessor: a full node rebuild.
 	private nodeRebuildPending = false;
 	private ganttShapeSig = "";
+	// The sample, its type and size, of which a view that reads whole last requested the next page, so a repaint of that sample doesn't request it again.
+	private pagedSample: string | undefined;
 	// The gantt calendar ruler and a dragged bar's ghost, parented like the enclosures.
 	private ganttOverlay = new GanttOverlay({
 		three: () => aframeThree(),
@@ -629,6 +631,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	setModel(model: GraphSceneModel): void {
 		this.model = model;
 		this.revealEmbedScope();
+		this.readTasksWhole();
 		this.repainter.scheduleData();
 	}
 
@@ -665,6 +668,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			// A view built on ACTORS needs its actors: a hidden actor type leaves the exchange without a participant, so
 			// choosing the view reveals them, exactly as it settles the layout options it cannot honour.
 			if (this.renderType.needsActors) this.revealActorTypes();
+			this.readTasksWhole();
 			// The new view may force options the old one honoured (a lane view settles grouping, flatten and label-as-depth),
 			// so the enclosures and the chip text both still show the view being left.
 			if (this.renderType.forces.grouped === false) this.enclosureCtl.clearEnclosures();
@@ -1232,6 +1236,17 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	scopeToType(focusType: string): void {
 		this.embedScope = { focusType, revealed: false };
 		this.revealEmbedScope();
+	}
+
+	/** In a view that reads whole the types it places, requests the next page of a type whose sample leaves tasks out, once per sample:
+	 *  the host raises the limit to its ceiling, past which the counts state what the sample omits. */
+	private readTasksWhole(): void {
+		if (!this.renderType.readsWhole) return;
+		const omitting = clusterOmittingTasks(this.model.clusters, this.ganttTasks());
+		const sample = omitting && `${omitting.type}:${omitting.sampledCount}`;
+		if (omitting === undefined || sample === this.pagedSample) return;
+		this.pagedSample = sample;
+		this.dispatchEvent(new CustomEvent(GRAPH_SCENE_EVENT.CLUSTER_EXPAND, { detail: { type: omitting.type }, bubbles: true, composed: true }));
 	}
 
 	/** The first stage, read from the model as it arrives rather than from a repaint: once the model holds the schema's

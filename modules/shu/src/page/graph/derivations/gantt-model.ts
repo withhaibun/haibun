@@ -7,7 +7,7 @@
  */
 import { LinkRelations, isSubPropertyOf } from "@haibun/core/lib/domains/resources.js";
 import type { RescheduleUpdate } from "../domains/scene-model.js";
-import type { TQuad } from "@haibun/core/lib/quad-types.js";
+import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import type { TTaskState } from "@haibun/core/lib/records/domains/task-state.js";
 
 /** A schedulable node: an id + label, a start/end on the calendar (epoch ms), optional effort (work, in the same unit
@@ -168,3 +168,10 @@ export function rescheduleWrites(
 		return { label, id, data: { [startField]: new Date(start).toISOString(), ...(endField === undefined ? {} : { [endField]: new Date(end).toISOString() }) } };
 	});
 }
+
+/** The cluster whose sample omits records while its sampled records include one of `tasks`, so the tasks it leaves out aren't placed;
+ *  undefined where every type of a task is read whole. */
+export const clusterOmittingTasks = (clusters: readonly TCluster[], tasks: readonly TGanttTask[]): TCluster | undefined => {
+	const ids = new Set(tasks.map(({ id }) => id));
+	return clusters.find(({ omittedCount, sampledSubjects }) => omittedCount > 0 && sampledSubjects.some((subject) => ids.has(subject)));
+};

@@ -36,6 +36,12 @@ describe("what each view type declares about its own drawing", () => {
 		expect(r.get(VIEW.gantt)?.drawsCalendarAxis).toBe(true);
 		for (const v of [VIEW.force, VIEW.td, VIEW.lr, VIEW.sequence, VIEW.spine]) expect(r.get(v)?.drawsCalendarAxis).toBe(false);
 	});
+
+	it("only gantt reads whole the types it places: it places a task after its prerequisites, which a sample may leave out", () => {
+		const r = registry();
+		expect(r.get(VIEW.gantt)?.readsWhole).toBe(true);
+		for (const v of [VIEW.force, VIEW.td, VIEW.lr, VIEW.sequence, VIEW.spine]) expect(r.get(v)?.readsWhole).toBe(false);
+	});
 });
 
 describe("the axis legend names what the axes mean, and only gantt's do", () => {

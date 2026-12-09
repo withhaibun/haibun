@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { quadsToGanttModel, isGanttable, cascadeReschedule, canonicalRel, rescheduleWrites, UNDATED_TASK_MS } from "./gantt-model.js";
+import { quadsToGanttModel, isGanttable, cascadeReschedule, canonicalRel, rescheduleWrites, clusterOmittingTasks, UNDATED_TASK_MS } from "./gantt-model.js";
 import type { TGanttTask } from "./gantt-model.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
-import type { TQuad } from "@haibun/core/lib/quad-types.js";
+import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import { TASK_STATE } from "@haibun/core/lib/records/domains/task-state.js";
 
 const DAY_MS = 86400000;
@@ -133,5 +133,22 @@ describe("rescheduleWrites (the writes a dragged task's cascade states)", () => 
 
 	it("writes nothing where the dragged task isn't among the tasks", () => {
 		expect(rescheduleWrites("missing", "Task", DAY_MS, tasks, () => undefined, fields)).toEqual([]);
+	});
+});
+
+describe("clusterOmittingTasks (the type a gantt reads further)", () => {
+	const task: TGanttTask = { id: "a", label: "a", start: 0, end: DAY_MS, states: [] };
+	const cluster = (type: string, omittedCount: number, sampledSubjects: string[]): TCluster => ({
+		type,
+		totalCount: sampledSubjects.length + omittedCount,
+		sampledCount: sampledSubjects.length,
+		omittedCount,
+		sampledSubjects,
+		displayLabels: {},
+	});
+
+	it("names a type whose sample leaves out records beside a task, and none where the omitting type holds no task or the task's type is whole", () => {
+		expect(clusterOmittingTasks([cluster("Note", 5, ["n"]), cluster("Action", 294, ["a"])], [task])?.type).toBe("Action");
+		expect(clusterOmittingTasks([cluster("Note", 5, ["n"]), cluster("Action", 0, ["a"])], [task])).toBeUndefined();
 	});
 });

@@ -103,6 +103,9 @@ export interface RenderType {
 	readonly capsNodeLabels: boolean;
 	/** This view draws the calendar ruler along its time axis (the baseline, its ticks and their dates). */
 	readonly drawsCalendarAxis: boolean;
+	/** This view places each record after the records it depends on, so a sample that leaves some out misplaces the rest: while
+	 *  the sample omits records of a type it places, the view reads that type's next page. */
+	readonly readsWhole: boolean;
 	/** What this view's axes mean, for the reader: gantt's z is a linear calendar span and its y is one row per task, so
 	 *  the legend names that span and that count. null = the axes don't carry a meaning of their own. */
 	axisLegend(): { from: string; to: string; count: number } | null;
@@ -153,6 +156,7 @@ abstract class BaseRenderType implements RenderType {
 	readonly lanePlaneX: number | undefined = undefined;
 	readonly capsNodeLabels: boolean = false;
 	readonly drawsCalendarAxis: boolean = false;
+	readonly readsWhole: boolean = false;
 	axisLegend(): { from: string; to: string; count: number } | null {
 		return null;
 	}
@@ -252,6 +256,7 @@ export class GanttRenderType extends BaseRenderType {
 	override readonly hashFoldsZ = true;
 	override readonly forces: TViewForces = LANE_FORCES;
 	override readonly drawsCalendarAxis = true;
+	override readonly readsWhole = true;
 	override axisLegend(): { from: string; to: string; count: number } | null {
 		const { scale, count } = this.deps.ganttPlacement();
 		if (!scale || count === 0) return null;

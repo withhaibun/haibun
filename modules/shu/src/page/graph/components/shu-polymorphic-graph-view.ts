@@ -497,10 +497,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 
 	protected override async onGraphConnected(): Promise<void> {
 		await super.onGraphConnected();
-		// The scene outputs this view relays beyond the ones every host does.
-		this.autoListen(this, GRAPH_SCENE_EVENT.CLUSTER_EXPAND, ((e: CustomEvent<{ type: string }>) => {
-			this.dispatchEvent(new CustomEvent(SHU_EVENT.GRAPH_CLUSTER_EXPAND, { detail: e.detail, bubbles: true, composed: true }));
-		}) as EventListener);
+		// The scene outputs this view takes beyond the ones every host does.
 		this.autoListen(this, GRAPH_SCENE_EVENT.RESCHEDULE_REQUEST, ((e: CustomEvent<{ updates: RescheduleUpdate[] }>) => {
 			void this.applyReschedule(e.detail.updates);
 		}) as EventListener);
