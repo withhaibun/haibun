@@ -67,7 +67,7 @@ describe("the event stream's followers", () => {
 
 	beforeEach(() => {
 		world = getDefaultWorld();
-		const store = storeDeclaring({ [EndpointLabels.Endpoint]: {} });
+		const store = storeDeclaring({ [EndpointLabels.Endpoint]: { id: "url" } });
 		server = new ServerHono(
 			eventHubOfTest(),
 			"/tmp",
@@ -113,7 +113,7 @@ describe("the event stream's followers", () => {
 describe("a follower confined to an audience", () => {
 	it("receives the public and opened events alone, since an event doesn't state the audience of its record", async () => {
 		const world = getDefaultWorld();
-		const store = storeDeclaring({ [EndpointLabels.Endpoint]: {} });
+		const store = storeDeclaring({ [EndpointLabels.Endpoint]: { id: "url" } });
 		const server = new ServerHono(
 			eventHubOfTest(),
 			"/tmp",
@@ -145,7 +145,7 @@ describe("the calls served under a scoped path", () => {
 
 	beforeEach(() => {
 		const world = getDefaultWorld();
-		const store = storeDeclaring({ [EndpointLabels.Endpoint]: {} });
+		const store = storeDeclaring({ [EndpointLabels.Endpoint]: { id: "url" } });
 		server = new ServerHono(
 			eventHubOfTest(),
 			"/tmp",

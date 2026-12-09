@@ -8,7 +8,7 @@
 import { AStepper, IHasCycles, IHasOptions, StepperKinds, IStepperCycles } from "@haibun/core/lib/astepper.js";
 import { NESTED_FAILURE, STATUS, type TBlipEvent, THaibunEvent, EventFormatter, EVENT_KIND, EVENT_TYPE, LIFECYCLE_STAGE } from "@haibun/core/lib/domains/protocol.js";
 import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js";
-import { stringOrError, getStepperOption } from "@haibun/core/lib/domains/util.js";
+import { errorDetail, stringOrError, getStepperOption } from "@haibun/core/lib/domains/util.js";
 import { actualityMachine, runningFeature, type TActualityMove } from "@haibun/core/lib/actuality/machines/actuality.js";
 
 import { trace, Tracer, Span, SpanStatusCode, context } from "@opentelemetry/api";
@@ -20,6 +20,16 @@ import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 /** The OTLP endpoint and the service name the stepper reports to where its options don't state them, as the options document. */
 const OTLP_ENDPOINT = "http://localhost:4318";
 const SERVICE_NAME = "haibun";
+
+/** Flushes a provider and shuts it down, and returns why the flush failed, or undefined where it exported. */
+async function flushFailure(provider: { forceFlush(): Promise<void>; shutdown(): Promise<void> }, what: string): Promise<string | undefined> {
+	const failure = await provider.forceFlush().then(
+		() => undefined,
+		(e: unknown) => `flushing ${what} failed: ${errorDetail(e)}`,
+	);
+	await provider.shutdown();
+	return failure;
+}
 
 export default class MonitorOtelStepper extends AStepper implements IHasCycles, IHasOptions {
 	description = "Exports actuality's features, steps and artifacts as OpenTelemetry spans and its logs as log records.";
@@ -221,26 +231,17 @@ export default class MonitorOtelStepper extends AStepper implements IHasCycles, 
 		return undefined;
 	}
 
+	/** Exports pending spans and log records, then shuts each provider down. Throws where an export fails, stating each failure. */
 	private async shutdown() {
-		// forceFlush exports pending spans and log records before each provider shuts down.
-		if (this.tracerProvider) {
-			try {
-				await this.tracerProvider.forceFlush();
-			} catch (e) {
-				console.error("[monitor-otel] Flushing traces failed. Check the OTEL_ENDPOINT option:", e);
-			}
-			await this.tracerProvider.shutdown();
-			this.tracerProvider = undefined;
-		}
-		if (this.loggerProvider) {
-			try {
-				await this.loggerProvider.forceFlush();
-			} catch (e) {
-				console.error("[monitor-otel] Flushing logs failed. Check the OTEL_ENDPOINT option:", e);
-			}
-			await this.loggerProvider.shutdown();
-			this.loggerProvider = undefined;
-		}
+		const closing = [
+			{ provider: this.tracerProvider, what: "traces" },
+			{ provider: this.loggerProvider, what: "logs" },
+		];
+		this.tracerProvider = undefined;
+		this.loggerProvider = undefined;
+		const failed = await Promise.all(closing.map(({ provider, what }) => (provider === undefined ? undefined : flushFailure(provider, what))));
+		const stated = failed.filter((failure) => failure !== undefined);
+		if (stated.length > 0) throw new Error(`[monitor-otel] ${stated.join("; ")}; check the OTEL_ENDPOINT option`);
 		this.getWorld().eventLogger.info("[monitor-otel] Shutdown complete");
 	}
 

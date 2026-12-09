@@ -11,15 +11,16 @@ import type { TRecordingPorts } from "../ports.js";
 /** The prefix of an address the browser shows without a page. */
 const BLANK_SCHEME = "about:";
 
-/** A recording in progress: what it captured, and the page it captures. */
-export type TRecording = { steps: TRecordedStep[]; instrument(page: Page): Promise<void> };
+/** A recording in progress: what it captured, each captured step its file didn't take with why, and the page it captures. */
+export type TRecording = { steps: TRecordedStep[]; unwritten: string[]; instrument(page: Page): Promise<void> };
 
-/** Starts a recording to the feature file at `path`, titled `title`. */
+/** Starts a recording to the feature file at `path`, titled `title`. Throws where the file isn't created. */
 export async function startRecording(ports: TRecordingPorts, path: string, title: string): Promise<TRecording> {
 	const { pages, file, clock, log } = ports;
-	await file.start(path, title).catch((e: unknown) => log.error(`RecorderStepper: Failed to create output file: ${errorDetail(e)}`));
+	await file.start(path, title);
 	log.info(`RecorderStepper: Recording to ${path}`);
 	const steps: TRecordedStep[] = [];
+	const unwritten: string[] = [];
 	let lastUrl: string | undefined;
 	const record = (interaction: TInteraction): void => {
 		if (interaction.type === "navigation") {
@@ -29,10 +30,11 @@ export async function startRecording(ports: TRecordingPorts, path: string, title
 		const generatedStep = interactionToStep(interaction);
 		steps.push({ timestamp: clock.now(), interaction, generatedStep });
 		log.info(`[RECORDED] ${generatedStep}`);
-		void file.append(path, generatedStep).catch((e: unknown) => log.error(`RecorderStepper: Failed to write step: ${errorDetail(e)}`));
+		void file.append(path, generatedStep).catch((e: unknown) => unwritten.push(`${generatedStep}: ${errorDetail(e)}`));
 	};
 	return {
 		steps,
+		unwritten,
 		async instrument(page) {
 			await pages.instrument(page, record);
 			log.info("RecorderStepper: Page instrumented for recording");

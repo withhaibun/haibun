@@ -3,7 +3,7 @@
  */
 import { AStepper, IHasCycles, IHasOptions, CycleWhen } from "@haibun/core/lib/astepper.js";
 import { OK, TActionResult } from "@haibun/core/lib/domains/protocol.js";
-import { errorDetail, getStepperOption, stringOrError } from "@haibun/core/lib/domains/util.js";
+import { actionNotOK, getStepperOption, stringOrError } from "@haibun/core/lib/domains/util.js";
 import type { WebPlaywright } from "@haibun/web-playwright";
 import { DOMAIN_FILE_PATH } from "@haibun/core/lib/domains/domains.js";
 import { startRecording, type TRecording } from "./pipelines/recording.js";
@@ -42,11 +42,7 @@ export class RecorderStepper extends AStepper implements IHasOptions, IHasCycles
 	/** Captures the interactions of web-playwright's page, where web-playwright runs. */
 	private async instrumentCurrentPage(): Promise<void> {
 		if (!this.webPlaywright || !this.recording) return;
-		try {
-			await this.recording.instrument(await this.webPlaywright.getPage());
-		} catch (e) {
-			this.getWorld().eventLogger.error(`RecorderStepper: Failed to instrument page: ${errorDetail(e)}`);
-		}
+		await this.recording.instrument(await this.webPlaywright.getPage());
 	}
 
 	steps = declareSteps(
@@ -67,13 +63,15 @@ export class RecorderStepper extends AStepper implements IHasOptions, IHasCycles
 
 			stopRecording: {
 				gwta: "stop recording",
-				description: "Ends the recording, clearing its captured steps, and logs the count of the steps the recording captured.",
+				description:
+					"Ends the recording, clearing its captured steps, and logs the count of the steps the recording captured. Fails where the file didn't take a captured step, stating each.",
 				contract: { changes: [] },
 				action: (): Promise<TActionResult> => {
 					const count = this.recording ? this.recording.steps.length : 0;
+					const unwritten = this.recording ? this.recording.unwritten : [];
 					this.recording = undefined;
 					this.getWorld().eventLogger.info(`RecorderStepper: Stopped recording. ${count} steps captured.`);
-					return Promise.resolve(OK);
+					return Promise.resolve(unwritten.length === 0 ? OK : actionNotOK(`the recording's file didn't take ${unwritten.length} steps: ${unwritten.join("; ")}`));
 				},
 			},
 		},

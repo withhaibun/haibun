@@ -48,6 +48,8 @@ export class ServerHono implements IWebServer {
 	private servers = new Map<number, ServerType>();
 	private _app!: Hono;
 	private _mounted: TRouteMap = EMPTY_MOUNTS();
+	/** Each route whose Endpoint record the store refused, with why, which close() states. */
+	private unrecorded: string[] = [];
 	/** The `/rpc` method families served, by their prefix. */
 	private rpcFamilies = new Map<string, Record<string, TRpcMethod>>();
 	private _port?: number;
@@ -162,7 +164,7 @@ export class ServerHono implements IWebServer {
 
 	/** Closes each server and ends its connections. It resolves after each server has closed and the event loop has polled
 	 *  once more, so a client in this process sees its pooled connections end and doesn't send a later server's first call
-	 *  on a socket the closed server ended ("other side closed"). */
+	 *  on a socket the closed server ended ("other side closed"). Throws where the Endpoint of a route it served wasn't recorded. */
 	async close(): Promise<void> {
 		const closing = [...this.servers].map(([port, server]) => {
 			this.eventLogger.debug(`ServerHono closing on port ${port}`);
@@ -176,6 +178,8 @@ export class ServerHono implements IWebServer {
 		this.resetMounts();
 		await Promise.all(closing);
 		await new Promise<void>((resolve) => setImmediate(resolve));
+		const unrecorded = this.unrecorded.splice(0);
+		if (unrecorded.length > 0) throw new Error(`the web server didn't record the Endpoint of ${unrecorded.length} routes it served: ${unrecorded.join("; ")}`);
 	}
 
 	/** What is served ends with the feature that served it: its routes and its `/rpc` method families. */
@@ -354,7 +358,7 @@ export class ServerHono implements IWebServer {
 	/** Persist the mounted route as an Endpoint vertex: the existing object that an observed HttpRequest edges toward, identified
 	 *  by its `url`, at private, the one level its type declares. */
 	private persistEndpoint(type: TRouteTypes, path: string, purpose: TRoutePurpose): void {
-		// fire-and-forget from this sync mount path; a persist failure is a real error and must surface.
+		// The mount path is synchronous, so a failed write is held, and close() states it.
 		this.getStore()
 			.merge({
 				"@type": EndpointLabels.Endpoint,
@@ -367,7 +371,7 @@ export class ServerHono implements IWebServer {
 				component: purpose.component,
 				generatedAtTime: recordTime({ clock: this.clock }),
 			})
-			.catch((e) => this.eventLogger.error(`persistEndpoint ${type} ${path}: ${String(e)}`));
+			.catch((e: unknown) => this.unrecorded.push(`${type} ${path}: ${errorDetail(e)}`));
 	}
 
 	private generateDirectoryListing(dirPath: string, files: string[], mountAt: string): string {

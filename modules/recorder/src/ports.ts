@@ -9,7 +9,7 @@ export type TPageRecorder = { instrument(page: Page, onInteraction: (interaction
 /** The feature file a recording writes at `path`: its title, then each step as a line. */
 export type TFeatureFile = { start(path: string, title: string): Promise<void>; append(path: string, step: string): Promise<void> };
 
-/** The log of what a recording captured and of a write that failed. */
-export type TRecordingLog = { info(message: string): void; error(message: string): void };
+/** The log of what a recording captured. */
+export type TRecordingLog = { info(message: string): void };
 
 export type TRecordingPorts = { pages: TPageRecorder; file: TFeatureFile; clock: TClock; log: TRecordingLog };
