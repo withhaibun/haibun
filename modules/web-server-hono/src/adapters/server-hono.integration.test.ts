@@ -2,6 +2,7 @@ import { LOOPBACK_INTERFACE } from "@haibun/core/lib/domains/local-origin.js";
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { tmpdir } from "node:os";
+import { request } from "node:http";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ServerHono } from "./server-hono.js";
@@ -260,6 +261,13 @@ describe("ServerHono", () => {
 			]);
 			const refused = await named.app.request("http://rebound.example/here");
 			expect(await refused.text(), "the refusal names the hosts served and the remedy").toBe(misdirected([NAMED], "rebound.example"));
+			const overSocket = (host: string) =>
+				new Promise<number | undefined>((done, failed) =>
+					request({ host: LOOPBACK_INTERFACE, port, path: "/here", headers: { host } }, (res) => done(res.resume().statusCode))
+						.on("error", failed)
+						.end(),
+				);
+			expect([await overSocket(`localhost:${port}`), await overSocket(`rebound.example:${port}`)], "over a loopback connection").toEqual([200, 421]);
 			await named.close();
 		});
 

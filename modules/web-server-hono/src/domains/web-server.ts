@@ -75,15 +75,16 @@ export const ORIGINS_REQUIRED = `${WEB_SERVER_ORIGINS_OPTION} isn't set, and in 
 const addressedHost = (host: string | undefined): string | undefined => (host && URL.canParse(`http://${host}`) ? new URL(`http://${host}`).hostname : undefined);
 
 /**
- * Whether a server reached at `origins` serves a request addressed to `host`: the host of one of its origins, or, in
- * development, a loopback name. A page another site serves can rebind its own name to this machine's address, and its
- * requests then reach the server as same-origin requests addressed to that name, so the name a request is addressed to
- * shows whether it was sent for this server.
+ * Whether a server reached at `origins` serves a request addressed to `host` that `fromThisMachine` states came from this machine
+ * or not: the host of one of its origins, or, in development, a loopback name on a request from this machine. A page another site
+ * serves can rebind its own name to this machine's address, and its requests then reach the server as same-origin requests
+ * addressed to that name, so the name a request is addressed to shows whether it was sent for this server. Another host names
+ * whatever host it likes, so a loopback name counts only where the connection's own address is loopback.
  */
-export function admitsHost(origins: readonly string[], host: string | undefined): boolean {
+export function admitsHost(origins: readonly string[], host: string | undefined, fromThisMachine: boolean): boolean {
 	if (namedOrigin(origins, host) !== undefined) return true;
 	const addressed = addressedHost(host);
-	return isDev() && addressed !== undefined && isLoopback(addressed);
+	return isDev() && fromThisMachine && addressed !== undefined && isLoopback(addressed);
 }
 
 /** Whether a page at `origin` may call a server reached at `origins` across origins: one of its origins, or, in
@@ -93,7 +94,7 @@ export const admitsOrigin = (origins: readonly string[], origin: string): boolea
 
 /** The refusal of a request addressed to a host the server doesn't serve, naming the hosts it serves and the remedy. */
 export function misdirected(origins: readonly string[], host: string | undefined): string {
-	const served = [...(isDev() ? ["localhost", "127.0.0.1", "[::1]"] : []), ...origins.map((origin) => new URL(origin).host)];
+	const served = [...(isDev() ? ["localhost, 127.0.0.1 or [::1] from this machine"] : []), ...origins.map((origin) => new URL(origin).host)];
 	const addressed = host === undefined ? "an unnamed host" : host;
 	return `This server serves requests addressed to ${served.join(", ")}, and this one is addressed to ${addressed}. Open it at one of those, or name its address in ${WEB_SERVER_ORIGINS_OPTION}.`;
 }
@@ -156,8 +157,8 @@ export const bodyLimitOf = (presentsProof: boolean): number => (presentsProof ? 
 
 /** Whether a host name or address is this machine's loopback. */
 export const isLoopback = (host: string): boolean => host === "localhost" || host === "::1" || host === "[::1]" || IPV4_LOOPBACK.test(host);
-/** An IPv4 address within 127.0.0.0/8. */
-const IPV4_LOOPBACK = /^127(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
+/** An IPv4 address within 127.0.0.0/8, written as such or mapped into IPv6, as a dual-stack socket states its peer. */
+const IPV4_LOOPBACK = /^(::ffff:)?127(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
 
 /** Whether `url` addresses the server that listens on `server.port` and is reached at `server.origins`: its origin is one of those
  *  origins, or its host is a loopback address and its port is the server's port. A URL that doesn't parse, or a loopback URL that

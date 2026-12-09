@@ -23,7 +23,7 @@ import { describePortOccupant, PROBE_TIMEOUT_MS } from "@haibun/core/lib/adapter
 import { Access, ENDPOINT_CLASS } from "@haibun/core/lib/domains/resources.js";
 import { COMPONENTS_PATH, isUnderComponents } from "@haibun/core/lib/domains/authority-types.js";
 import type { TRpcMethod } from "@haibun/core/lib/transport/ports.js";
-import { type TRouteTypes, ROUTE, ROUTE_TYPES, EndpointLabels, admitsHost, misdirected, bodyLimitOf, PRESENTED_AUTHORITY_HEADER } from "../domains/web-server.js";
+import { type TRouteTypes, ROUTE, ROUTE_TYPES, EndpointLabels, admitsHost, misdirected, bodyLimitOf, PRESENTED_AUTHORITY_HEADER, isLoopback } from "../domains/web-server.js";
 import type { TServing } from "../pipelines/server-settings.js";
 import type { Context, IWebServer, MiddlewareHandler, TRouteMap, TRoutePurpose, TRequestHandler } from "../ports.js";
 import { admitOpening } from "@haibun/core/lib/domains/capability-context.js";
@@ -40,6 +40,8 @@ const INDEX_FILE = "index.html";
 const TOO_LARGE = 413;
 /** Misdirected Request: the request names a host this server doesn't serve. */
 const MISDIRECTED = 421;
+/** Whether a request arrived over a connection: the Node server states its incoming message, and a request this process sends to the app directly states none. */
+const hasConnection = (c: Context): boolean => "incoming" in Object(c.env);
 
 export class ServerHono implements IWebServer {
 	static listeningPorts: Map<number, string> = new Map();
@@ -77,10 +79,12 @@ export class ServerHono implements IWebServer {
 		this._app = new Hono({ router: new LinearRouter() });
 		// On every interface, the server serves only requests addressed to a host it serves (admitsHost), so a page whose
 		// name rebinds to this machine doesn't reach it as a page of its own. The request's address holds the host its Host
-		// header names, since the Node server builds the address from that header.
+		// header names, since the Node server builds the address from that header. A request comes from this machine where its
+		// connection's address is loopback, or where it has no connection: only code in this process sends a request without one.
 		this._app.use("*", async (c, next) => {
 			const host = new URL(c.req.url).host;
-			if (!admitsHost(this.origins, host)) return c.text(misdirected(this.origins, host), MISDIRECTED);
+			const fromThisMachine = !hasConnection(c) || isLoopback(this.remoteAddressOf(c) ?? "");
+			if (!admitsHost(this.origins, host, fromThisMachine)) return c.text(misdirected(this.origins, host), MISDIRECTED);
 			await next();
 		});
 		// A body is refused past its limit as it arrives, before a gate reads it whole to check what it proves. A request that doesn't

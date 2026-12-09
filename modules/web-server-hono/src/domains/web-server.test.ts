@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addressesServer } from "./web-server.js";
+import { addressesServer, admitsHost, isLoopback } from "./web-server.js";
 
 const SERVER = { origins: ["https://service.example"], port: 8350 };
 
@@ -16,5 +16,19 @@ describe("addressesServer", () => {
 		["text that isn't a URL", "not a url", false],
 	])("%s, %s, addresses it: %s", (_case, url, addressed) => {
 		expect(addressesServer(url, SERVER)).toBe(addressed);
+	});
+});
+
+describe("admitsHost", () => {
+	it.each([
+		["a named origin's host, from another machine", "service.example", false, true],
+		["a loopback name, from this machine", "localhost:8350", true, true],
+		["a loopback name, from another machine that names it", "localhost:8350", false, false],
+		["a name that rebinds to this machine, from this machine", "rebound.example", true, false],
+	])("in development, a request addressed to %s is served: %s", (_, host, fromThisMachine, served) => {
+		expect(admitsHost(SERVER.origins, host, fromThisMachine)).toBe(served);
+	});
+	it("reads a peer's IPv4 loopback address mapped into IPv6 as loopback, and no other mapped address", () => {
+		expect([isLoopback("::ffff:127.0.0.1"), isLoopback("::ffff:192.168.1.5")]).toEqual([true, false]);
 	});
 });
