@@ -14,9 +14,6 @@
 		"enabled": true,
 		"rules": {
 			"preset": "none",
-			"nursery": {
-				"noFloatingPromises": "error"
-			},
 			"complexity": {
 				"noAdjacentSpacesInRegex": "error",
 				"noExtraBooleanCast": "error",

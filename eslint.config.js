@@ -1,5 +1,6 @@
-/** typescript-eslint's type-aware check that refuses a template literal's expression that isn't text, a number, a boolean or absent,
- *  such as a function, whose source the literal would hold. Biome reads everything else. */
+/** typescript-eslint's type-aware checks, which read types through the TypeScript checker: a template literal's expression that isn't text,
+ *  a number, a boolean or absent, such as a function, whose source the literal would hold; and a promise that isn't awaited, returned or
+ *  handled. Biome reads everything else, with no type-aware rule, so its editor server doesn't hold the project's types. */
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
@@ -10,6 +11,7 @@ export default tseslint.config(
 		plugins: { "@typescript-eslint": tseslint.plugin },
 		linterOptions: { reportUnusedDisableDirectives: "off" },
 		rules: {
+			"@typescript-eslint/no-floating-promises": "error",
 			"@typescript-eslint/restrict-template-expressions": [
 				"error",
 				{ allowNumber: true, allowBoolean: true, allowNullish: true, allowAny: false, allowRegExp: false, allowNever: false, allowArray: false },
