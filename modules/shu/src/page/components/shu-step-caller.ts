@@ -26,7 +26,7 @@ import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import type { TEntailment } from "@haibun/core/lib/records/domains/claim.js";
 import { JsonObjectTextSchema, RecordSchema, RecordsSchema } from "@haibun/core/lib/domains/json-text.js";
 import { itemAt, valueAt } from "@haibun/core/lib/domains/item-at.js";
-import { DOMAIN_STATEMENT } from "@haibun/core/lib/domains/domains.js";
+import { DOMAIN_STATEMENT, STATEMENT_STEPS_DOMAINS } from "@haibun/core/lib/domains/domains.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS, IndividualAddressSchema, type TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
 import { phraseParts } from "@haibun/core/lib/steps/domains/phrase.js";
 import { lineOfCall } from "@haibun/core/lib/steps/derivations/named-vars.js";
@@ -287,6 +287,9 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		const schema = desc.inputSchema as TInputSchema;
 		const properties = { ...schema.properties };
 		const fixed = this.#fixed;
+		// A statement is written as text, though its domain's schema is the structure the line parses to.
+		for (const [param, domain] of Object.entries(desc.paramDomains))
+			if (STATEMENT_STEPS_DOMAINS.includes(domain) && properties[param] !== undefined) properties[param] = { type: "string", description: properties[param].description };
 		for (const [data, typeParam] of desc.recordData === undefined ? [] : Object.entries(desc.recordData)) {
 			const chosen = typeParam in fixed ? fixed[typeParam] : this.formValues[typeParam];
 			if (typeof chosen !== "string" || chosen === "") continue;

@@ -463,6 +463,31 @@ describe("shu-step-caller", () => {
 		).toContain(JSON.stringify(record));
 	});
 
+	it("takes a statement as text, though its domain's schema is the structure its line parses to, and calls with the text as written", async () => {
+		const STATEMENT = 'The label "Note" is valid, and "x" holds';
+		const APPLY: TStepSpec = {
+			method: "WayfareStepper-ensure",
+			stepperName: "WayfareStepper",
+			stepName: "ensure",
+			pattern: "ensure {outcome: statement}",
+			paramDomains: { outcome: "statement" },
+			inputSchema: {
+				type: "object",
+				properties: { outcome: { type: "array", items: { type: "object", properties: { source: { type: "object", properties: { path: { type: "string" } } } } } } },
+				required: ["outcome"],
+			},
+		};
+		const sent: unknown[] = [];
+		restore = siteAnswering((method, params) => {
+			if (method === APPLY.method) sent.push(params);
+			return rpcAnswer({}, 200);
+		});
+		const caller = await aCaller(APPLY, {}, undefined, { outcome: STATEMENT });
+		expect(caller.shadowRoot?.querySelector<HTMLInputElement>('input[name="outcome"]')?.value).toBe(STATEMENT);
+		await called(caller, { outcome: STATEMENT });
+		expect(sent).toEqual([{ outcome: STATEMENT }]);
+	});
+
 	it("generates the inputs of a list of objects and a record from the schema, adds and removes rows, and calls with the structures they hold", async () => {
 		const ISSUE: TStepSpec = {
 			method: "IssueStepper-issue",

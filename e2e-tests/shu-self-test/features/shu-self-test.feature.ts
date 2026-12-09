@@ -221,6 +221,7 @@ export const features: TKirejiExport = {
 		setAs({ what: "greeted-call", domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(inGreeted(ensureFormPart(SHU_CONCERNS["step-call"]))) }),
 		stateIs("greeted-call", SHU_ATTR.CALL_OUTCOME, CALL_OUTCOME.result),
 		'variable greeted is "Ada"',
+		"take a screenshot",
 		"The reader opens the actions bar's step input again.",
 		...enterStepMode,
 
