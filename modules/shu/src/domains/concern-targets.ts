@@ -62,6 +62,8 @@ export const {
 	// The conversation with a model.
 	"question-settings": plain("The control that opens the settings of the question being written"),
 	"chat-input": plain("The field a reader writes a question in"),
+	"link-completion": plain("The records a typed link a reader writes can name, which a pick completes the link to"),
+	"link-completion-unread": plain("Why a typed link a reader writes is offered no record"),
 	"chat-submit": plain("The control that sends the question a reader wrote"),
 	"ask-attach": plain("The icon that opens the file input, to add files to the question being written"),
 	"ask-file": plain("The control that adds a file to the question being written"),
@@ -90,6 +92,7 @@ export const {
 	"chat-discussing": plain("The statement of the records a badge's Discuss control added to the next question, with the control that removes them"),
 	"chat-assume-otherwise": plain("The control of a discussion of a badge whose state rests on an assertion, which writes the hypothesis that states the assertion's other outcome"),
 	"chat-assuming": plain("The statement of the hypothesis a discussion's branch runs its steps under"),
+	"pairing-page": plain("The link a page without access shows to the page this site serves that pairs the browser's key, such as with a passkey"),
 	"part-unloaded": plain("The refusal that states a part of the page didn't load and why, with the control that reloads the page"),
 	"chat-assume-refusal": plain("Why the hypothesis of a discussion wasn't written"),
 	"turn-run": plain("The control that runs a refused call with the page's key"),

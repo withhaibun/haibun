@@ -42,7 +42,7 @@ const GraphLayoutSchema = z.object({
 });
 
 /** What a deployment sets for the pages a ShuStepper serves, from its options. */
-type TOptionSettings = Pick<TDeploymentSettings, "responseTimeoutMs" | "streamReconnectAfterMs" | "embedderOrigin" | "askToolLimit">;
+type TOptionSettings = Pick<TDeploymentSettings, "responseTimeoutMs" | "streamReconnectAfterMs" | "embedderOrigin" | "askToolLimit" | "pairingPage">;
 
 /** The page's response. `no-store` forbids a cached copy, since the page carries the hydration of its request. */
 function createSpaHandler(basePath: string, hydration: () => TServedHydration) {
@@ -94,6 +94,7 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 		await super.setWorld(world, steppers);
 		const count = (option: "STREAM_RECONNECT_AFTER_MS" | "RESPONSE_TIMEOUT_MS" | "ASK_TOOL_LIMIT"): number => Number(getStepperOption(this, option, world.moduleOptions));
 		const embedderOrigin = getStepperOption(this, "EMBEDDER_ORIGIN", world.moduleOptions);
+		const pairingPage = getStepperOption(this, "PAIRING_PAGE", world.moduleOptions);
 		// A served page loads the page's bundle, so a stepper without a built bundle refuses to start.
 		servedBuild(servedBundles, servedVersion);
 		this.settings = {
@@ -101,6 +102,7 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 			streamReconnectAfterMs: count("STREAM_RECONNECT_AFTER_MS"),
 			askToolLimit: count("ASK_TOOL_LIMIT"),
 			...(embedderOrigin === undefined ? {} : { embedderOrigin }),
+			...(pairingPage === undefined ? {} : { pairingPage }),
 		};
 	}
 
@@ -199,6 +201,10 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 				const rounds = parsed.result;
 				return rounds !== undefined && (rounds < 0 || rounds > ASK_TOOL_LIMIT_MOST) ? { parseError: `${input} isn't from 0 to ${ASK_TOOL_LIMIT_MOST}` } : parsed;
 			},
+		},
+		PAIRING_PAGE: {
+			desc: "The path of a page this site serves that pairs a browser's key, such as by a passkey, which a page without access links. Unset, a page without access states only its key, for the reader to give to the instance's owner",
+			parse: (input: string) => (input.startsWith("/") ? { result: input } : { parseError: `${input} isn't a path on this site, such as /passkey` }),
 		},
 		EMBEDDER_ORIGIN: {
 			desc: "The origin of a page that embeds shu in a frame and posts it the page the reader is on, such as a browser extension's panel (`chrome-extension://<id>`). Unset, only this site frames shu",

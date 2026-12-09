@@ -7,6 +7,7 @@
  * Light DOM: the query renders its results into the index pane from outside the pane, and the strip's panes find each
  * other through the document.
  */
+import { deploymentPairingPage } from "../controllers/hydration-controller.js";
 import { SHU_CONCERNS, pageConcern } from "../../domains/concern-targets.js";
 import { hasCatalog, landingType } from "../controllers/catalog-controller.js";
 import { html, nothing, type TemplateResult } from "lit";
@@ -314,6 +315,12 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 		return html`<shu-live-region politeness="polite"></shu-live-region><shu-live-region politeness="assertive"></shu-live-region>${refusal}${this.#content()}`;
 	}
 
+	/** The link to the page this site serves that pairs the page's key, where the deployment names one. */
+	#pairing(): TemplateResult | typeof nothing {
+		const page = deploymentPairingPage();
+		return page === undefined ? nothing : html`<p><a href=${page} data-concern=${SHU_CONCERNS["pairing-page"]}>Pair this browser</a>, such as with a passkey.</p>`;
+	}
+
 	/** What the page shows: the key to give where the reader may not read, why the page didn't start, or the page's columns. */
 	#content(): TemplateResult {
 		const opening = this.#opening();
@@ -321,6 +328,7 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 			return html`<div class="keyed-page">
 				<p>This page doesn't have access. Give the key below to the person who controls this instance. They delegate to the key, for example by naming it in the
 				instance's configuration.</p>
+				${this.#pairing()}
 				<shu-page-key controller=${opening.controller}></shu-page-key>
 				<p>This browser keeps the key for ${location.origin}.</p>
 				<button type="button" data-concern=${REFUSAL_REMEDY.concern} @click=${() => reloadFor("client")}>Reload the page</button>

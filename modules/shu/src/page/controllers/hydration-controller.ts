@@ -42,6 +42,8 @@ export const deploymentAskToolLimit = (): number => pageHydration().settings().a
 
 /** Returns the origin of the page this deployment lets embed shu, or undefined where it doesn't let one. */
 export const deploymentEmbedderOrigin = (): string | undefined => pageHydration().settings().embedderOrigin;
+/** The path of the page this site serves that pairs the page's key, where the deployment names one. */
+export const deploymentPairingPage = (): string | undefined => pageHydration().settings().pairingPage;
 
 /** Whether this deployment verifies a delegation. */
 export const deploymentVerifiesDelegations = (): boolean => pageHydration().settings().verifiesDelegations;

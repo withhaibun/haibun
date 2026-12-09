@@ -48,6 +48,8 @@ const DeploymentSettingsSchema = z
 		/** The origin of a page that embeds shu in a frame and posts it the page the reader has open, where the deployment
 		 *  lets one embed shu. */
 		embedderOrigin: z.string().optional(),
+		/** The path of a page this site serves that pairs the page's key, such as by a passkey, which a page without access links. */
+		pairingPage: z.string().startsWith("/").optional(),
 		/** The rounds of tool calls an ask starts with, before the reader chooses. */
 		askToolLimit: z.number().int().min(0).max(ASK_TOOL_LIMIT_MOST),
 	})

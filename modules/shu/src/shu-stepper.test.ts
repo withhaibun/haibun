@@ -158,6 +158,19 @@ describe("the app a deployment serves", () => {
 		expect(getStepperOptionName(ShuStepper, "EMBEDDER_ORIGIN"), "a page that can't frame shu names the option").toBe(EMBEDDER_ORIGIN_OPTION);
 	});
 
+	it("writes the page that pairs a browser's key into each page where the deployment names one, which a page without access links", async () => {
+		const served = new ShuStepper();
+		const w = getDefaultWorld();
+		w.moduleOptions = { ...w.moduleOptions, [getStepperOptionName(ShuStepper, "PAIRING_PAGE")]: "/passkey" };
+		const routes: TAddRoute = vi.fn();
+		w.runtime[WEBSERVER] = fakeServer(routes, []);
+		await served.setWorld(w, []);
+		await served.steps.serveShuApp.action({ path: "/spa" });
+		const serve = routes.mock.calls.find(([, path]) => path === "/spa")?.[3] as (c: unknown) => string;
+		expect(serve({ header: () => undefined, html: (body: string) => body })).toContain(`"pairingPage":"/passkey"`);
+		expect(served.options.PAIRING_PAGE.parse("passkey").parseError, "a path on this site").toMatch(/isn't a path/);
+	});
+
 	it("serves the page's bundle with an ETag, gzipped where the request accepts gzip, a 304 for an unchanged one, and a 404 for a file the build didn't write", async () => {
 		await stepper.steps.serveShuApp.action({ path: "/spa" });
 		const serve = addRoute.mock.calls.find(([, path]) => path === `${PAGE_ASSETS}/:file`)?.[3] as (c: unknown) => Promise<Response>;
