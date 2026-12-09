@@ -10,7 +10,7 @@ import type { Context } from "hono";
 import { Access, ENDPOINT_CLASS, ENDPOINT_LABEL, HTTP_HOST_LABEL, LinkRelations, PersistedVertexSchema, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { fromJsonText } from "@haibun/core/lib/domains/json-text.js";
 import { MODULE_OPTION_PREFIX } from "@haibun/core/lib/domains/protocol.js";
-import { SIGNATURE_HEADER } from "@haibun/core/lib/domains/signature-header.js";
+import { PRESENTED_ASSERTION_HEADER, SIGNATURE_HEADER } from "@haibun/core/lib/domains/signature-header.js";
 import { isDev, PRODUCTION } from "@haibun/core/lib/domains/dev-mode.js";
 import { namedOrigin } from "@haibun/core/lib/request-context.js";
 import { withSelfPorts } from "@haibun/core/lib/domains/self-port.js";
@@ -174,9 +174,7 @@ export function addressesServer(url: string, server: { origins: readonly string[
 /** The header a caller presenting proven authority carries, rather than a secret to be looked up. */
 export const PRESENTED_AUTHORITY_HEADER = "capability-invocation";
 
-/** The header a request carries a person's assertion of the request in, whose challenge binds the whole signed request (WebAuthn Level 3
- *  `AuthenticationResponseJSON`), where a step requires the person's verification per call. */
-export const PRESENTED_ASSERTION_HEADER = "webauthn-assertion";
+export { PRESENTED_ASSERTION_HEADER };
 
 /** The headers a request presenting authority carries: its signature, the capability it invokes, its body's digest, and a person's assertion
  *  of the request. */

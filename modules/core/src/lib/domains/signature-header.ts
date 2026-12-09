@@ -10,6 +10,10 @@
 type THeaders = Record<string, string | undefined>;
 
 export const SIGNATURE_HEADER = "signature";
+/** The header a request carries a person's assertion of the request in, whose challenge binds the whole signed request (WebAuthn Level 3
+ *  `AuthenticationResponseJSON`), where a step requires the person's verification per call. A page sends it, and a server keeps it with
+ *  the signed request it stores. */
+export const PRESENTED_ASSERTION_HEADER = "webauthn-assertion";
 const AUTHORIZATION_HEADER = "authorization";
 export const SIGNATURE_SCHEME = "Signature ";
 
