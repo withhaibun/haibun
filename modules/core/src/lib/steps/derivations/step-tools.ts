@@ -15,12 +15,13 @@ import type { TWorld } from "../../actuality/domains/world.js";
 import { DOMAIN_DOMAIN_KEY, DOMAIN_RECORD_ID, DOMAIN_STATEMENT, registeredDomain } from "../../domains/domains.js";
 import type { TInputSchema, TStepDescriptor } from "../domains/step-discovery.js";
 import { resolveOutputSchema } from "./tool-validation.js";
-import { CONTRACT_CHECK, contractProducts, StepContractSchema, type TContractSentences, type TStepContract } from "../domains/contract.js";
+import { CONTRACT_CHECK, contractProducts, StepContractSchema, type TContractSentences } from "../domains/contract.js";
 import { statementSentence } from "./predicate-registry.js";
 
-/** A contract as a descriptor carries it: whether the step is a read, as `isRead` derives it, its Action type outside the store,
+/** A contract as a descriptor and a step's link carry it: whether the step is a read, as `isRead` derives it, its Action type outside the store,
  *  whether its products are assumed, its products, and the sentence of each statement it requires and states. */
-function contractSentences(step: TStepperStep & { contract: TStepContract }): TContractSentences {
+export function contractSentences(step: TStepperStep): TContractSentences | undefined {
+	if (step.contract === undefined) return undefined;
 	const { products, actionType, ...contract } = step.contract;
 	const sentences = Object.values(CONTRACT_CHECK).flatMap((check) => {
 		const statements = contract[check];
@@ -65,7 +66,7 @@ export function stepDeclaration(stepper: AStepper, stepName: string, stepDef: TS
 		pattern: patternOf(stepName, stepDef),
 		description: stepDef.description,
 		paramDomains: Object.fromEntries([...paramDomainKeys].map(([name, key]) => [name, DomainKeySchema.parse(key)])),
-		...(stepDef.contract === undefined ? {} : { contract: contractSentences({ ...stepDef, contract: stepDef.contract }) }),
+		...(stepDef.contract === undefined ? {} : { contract: contractSentences(stepDef) }),
 		...(stepDef.recordIds ? { recordIds: stepDef.recordIds } : {}),
 		...(stepDef.recordData ? { recordData: stepDef.recordData } : {}),
 		capability: requiredAction(stepperName, stepName, stepDef),

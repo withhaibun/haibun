@@ -25,7 +25,7 @@ import type { TWorld } from "../domains/world.js";
 import { Access, NOTE_LABEL, DOMAIN_PERSISTED_TYPE, FACT_LABEL, LinkRelations, PersistedVertexSchema, SEQ_PATH_LABEL, AccessQuery } from "../../domains/resources.js";
 import { SEQ_PATH_EDGE, SEQ_PATH_FIELD, actualityFeatureOf, factIdOf, formatRecordName } from "../domains/seq-path.js";
 import { readUpTo, equalTo } from "../../records/pipelines/record-reads.js";
-import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
+import { MAX_PAGE_ROWS, type TStepLink } from "../../domains/hypermedia.js";
 import { factDomainDefinition } from "../../records/domains/facts.js";
 import { streamContext, streamOver } from "../../transport/domains/step-stream-context.js";
 import { capabilityAllows } from "../../domains/actions.js";
@@ -51,9 +51,9 @@ import { WRITE_VERB } from "../../records/domains/unit.js";
 import { bodyByMediaType } from "../../records/pipelines/body-reads.js";
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 import { declareSteps } from "../../steps/domains/stepper.js";
-import { recordChange, typeOfChange } from "../../steps/domains/contract.js";
+import { RECORDED_READ_SAID, recordChange, typeOfChange } from "../../steps/domains/contract.js";
 import { declareDomain } from "../../domains/declared-at.js";
-import { OUTSIDE_ACTION } from "../../domains/vocabularies.js";
+import { OUTSIDE_ACTION, type TOutsideAction } from "../../domains/vocabularies.js";
 
 /** The contract part of a test step that acts outside the store, so it is a write that dispatch records and a caller calls by its name. */
 const ACTS_OUTSIDE = { actionType: OUTSIDE_ACTION.update } as const;
@@ -1384,6 +1384,26 @@ describe("step-dispatch", () => {
 				asks: "act",
 				capability: "IssuerStepper:suspendDemo",
 			});
+		});
+
+		it("states in a link's summary that actuality records each call of a ViewAction step, and not of a ReadAction step", async () => {
+			const reads = (actionType: TOutsideAction) => ({ description: TEST_STEP, contract: { actionType, products: "demo-permit" }, action: () => OK });
+			class ReaderStepper extends AStepper {
+				description = "Steps that view and read a demo permit.";
+				steps = declareSteps({
+					issueDemoPermit: new IssuerStepper().steps.issueDemoPermit,
+					viewDemo: { ...reads(OUTSIDE_ACTION.view), gwta: "view {permit: demo-permit}" },
+					readDemo: { ...reads(OUTSIDE_ACTION.read), gwta: "read {permit: demo-permit}" },
+				});
+			}
+			const steppers = [new ReaderStepper()];
+			const registry = new StepRegistry(steppers, world);
+			const tool = registry.get("ReaderStepper-issueDemoPermit");
+			if (!tool) throw new Error("Expected ReaderStepper-issueDemoPermit to be registered");
+			const result = await runAuthorizedWith(RUN_AUTHORITY, () => dispatchStep({ registry, world, steppers }, buildFeatureStepForTransport(tool, {}, [0, 1])));
+			const links = (result.products as Record<string, unknown>)._links as Record<string, TStepLink>;
+			expect(links.viewDemo?.summary).toBe(`${TEST_STEP} ${RECORDED_READ_SAID}`);
+			expect(links.readDemo?.summary).toBe(TEST_STEP);
 		});
 
 		it("doesn't emit `_links` when the other steps don't accept this product's domain", async () => {

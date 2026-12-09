@@ -12,6 +12,7 @@ import { declaredSteps } from "./predicate-registry.js";
 import { normalizeDomainKey } from "../../domains/domains.js";
 import type { TListDeclaration } from "../../domains/lists.js";
 import { contractProducts } from "../domains/contract.js";
+import { contractSentences } from "./step-tools.js";
 
 /** The list a step's products domain declares, where it declares one. */
 export const stepList = (world: TWorld, step: TStepperStep): TListDeclaration | undefined => productDomainOf(world, step)?.list;
@@ -69,7 +70,7 @@ export function augmentViewHypermedia(world: TWorld, step: TStepperStep, actionR
 		markers[HYPERMEDIA.COMPONENT] = component;
 		markers[HYPERMEDIA.VIEW] = productDomain;
 	}
-	// Next-action affordances: every step whose parameter domains take this product's domain. A model or an agent reads `_links` to find follow-on steps without calling show steps. Each entry is a step link: the method and the record as its params, the step's description as its summary, whether it reads or acts, the action it requires, and whether it is a kaname step. Each rel is the step name without its stepper prefix, so it names the action rather than the method address.
+	// Next-action affordances: every step whose parameter domains take this product's domain. A model or an agent reads `_links` to find follow-on steps without calling show steps. Each entry is a step link: the method and the record as its params, the step's description with its contract's lines as its summary, whether it reads or acts, the action it requires, and whether it is a kaname step. Each rel is the step name without its stepper prefix, so it names the action rather than the method address.
 	const links = deriveActionLinks(productDomain, products, steppers, world);
 	if (Object.keys(links).length > 0) markers[HYPERMEDIA.LINKS] = links;
 	return { ...actionResult, products: { ...products, ...markers } };
@@ -100,9 +101,10 @@ function deriveActionLinks(productDomain: string, products: Record<string, unkno
 	const matchesProduct = (paramDomain: string): boolean => paramDomain === productDomain || world.domains[paramDomain]?.topology?.ranges?.id === productDomain;
 	for (const { stepperName, actionName, step } of declaredSteps(steppers)) {
 		const matching = stepParts(step).flatMap(({ name, domain }) => (matchesProduct(domain) ? [name] : []));
-		const method = stepMethodName(stepperName, actionName);
-		const link = { method, description: step.description, read: isRead(step), capability: requiredAction(stepperName, actionName, step), kaname: step.kaname === true };
-		if (matching.length > 0) out[actionName] = stepLinkOf(link, productId === undefined ? undefined : Object.fromEntries(matching.map((name) => [name, { id: productId }])));
+		if (matching.length === 0) continue;
+		const declared = { description: step.description, read: isRead(step), capability: requiredAction(stepperName, actionName, step), kaname: step.kaname === true };
+		const link = { ...declared, method: stepMethodName(stepperName, actionName), contract: contractSentences(step) };
+		out[actionName] = stepLinkOf(link, productId === undefined ? undefined : Object.fromEntries(matching.map((name) => [name, { id: productId }])));
 	}
 	return out;
 }
