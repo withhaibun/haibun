@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { RefusedCall } from "../transport/domains/rpc-wire.js";
-import { admitOpening, callerAt, runInCall } from "./capability-context.js";
+import { admitOpening, callerAt, confinedCall, runInCall } from "./capability-context.js";
 import { CAVEAT_TYPE, CAVEATED_ACTION, CaveatsSchema, chainHolder, exercises, HOLDER_KIND, holderCaveat, refusingCaveat, type TCaveat, type TOpeningCaveat } from "./caveats.js";
 
 const LOOPBACK: TOpeningCaveat = { type: CAVEAT_TYPE.host, host: ["127.0.0.1"] };
@@ -43,6 +43,15 @@ describe("a caveat of a capability (review C2)", () => {
 		expect(() => runInCall(caveated, () => admitOpening(opening))).toThrow(
 			"the web server for a test (Listen of host 0.0.0.0, port 8080) is refused by the capability's HostCaveat",
 		);
+	});
+
+	it("applies a caveat of the enclosing call and one of a capability presented inside it, each refusing what it doesn't admit", () => {
+		const within = confinedCall(callerAt({ held: [CAVEATED_ACTION.listen], principal: "did:key:holder", caveats: [LOOPBACK] }), { caveats: [PORTS] });
+		if ("refused" in within) throw new Error(within.refused);
+		const listen = (host: string, port: number) => () => runInCall(within, () => admitOpening({ action: CAVEATED_ACTION.listen, what: "a server", host, port }));
+		expect(listen("127.0.0.1", 8080)).not.toThrow();
+		expect(listen("0.0.0.0", 8080), "the enclosing call's host caveat").toThrow("HostCaveat");
+		expect(listen("127.0.0.1", 9000), "the presented capability's port caveat").toThrow("PortRangeCaveat");
 	});
 });
 

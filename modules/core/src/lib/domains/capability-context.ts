@@ -539,14 +539,15 @@ export function writeBound(): TAccessBound {
 	return { ceiling: scope !== undefined && "ceiling" in scope ? scope.ceiling : undefined, held, ...audienceOf(scope) };
 }
 
-/** Returns `call` with its reads also confined to `audience`, or a refusal when the call already has another audience. A capability
- *  presented inside a call reaches at most as far as the call. */
-export function confinedCall(call: TCallContext | undefined, audience: string | undefined): TCallContext | { refused: string } {
+/** Returns `call` with its reads also confined to the `audience` a presented capability states, and its openings also bounded by the
+ *  capability's `caveats`, or a refusal when the call already has another audience. A capability presented inside a call reaches at most
+ *  as far as the call, so the call's caveats and the capability's each apply. */
+export function confinedCall(call: TCallContext | undefined, { audience, caveats }: { audience?: string; caveats?: TOpeningCaveat[] }): TCallContext | { refused: string } {
 	const narrowed = narrowedAudience(call?.readScope?.audience, audience);
 	if (isRefusal(narrowed)) return narrowed;
 	const scope = call?.readScope;
-	const confined = call ?? ACTUALITY_CALL;
-	return narrowed.audience === undefined ? { ...confined } : { ...confined, readScope: { ...(scope === undefined ? { ceiling: undefined } : scope), audience: narrowed.audience } };
+	const confined = { ...(call ?? ACTUALITY_CALL), ...(caveats === undefined ? {} : { caveats: [...(call?.caveats ?? []), ...caveats] }) };
+	return narrowed.audience === undefined ? confined : { ...confined, readScope: { ...(scope === undefined ? { ceiling: undefined } : scope), audience: narrowed.audience } };
 }
 
 /** A request as a server receives it: it holds an empty list of actions, acts as an unnamed principal outside any step, and

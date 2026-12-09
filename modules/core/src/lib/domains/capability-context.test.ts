@@ -244,12 +244,12 @@ describe("the audience a call reads and writes within", () => {
 	});
 
 	it("narrows to the audience of a presented capability, and refuses a second audience", () => {
-		expect(confinedCall(callerAt({ held: [readAction(Access.private)], principal: undefined }), CIRCLE)).toMatchObject({
+		expect(confinedCall(callerAt({ held: [readAction(Access.private)], principal: undefined }), { audience: CIRCLE })).toMatchObject({
 			readScope: { ceiling: Access.private, audience: CIRCLE },
 		});
-		expect(confinedCall(confined, undefined), "a capability over every audience").toMatchObject({ readScope: { audience: CIRCLE } });
-		expect(confinedCall(confined, CIRCLE)).toMatchObject({ readScope: { audience: CIRCLE } });
-		expect(confinedCall(confined, "https://a.example/actors/other")).toEqual({
+		expect(confinedCall(confined, {}), "a capability over every audience").toMatchObject({ readScope: { audience: CIRCLE } });
+		expect(confinedCall(confined, { audience: CIRCLE })).toMatchObject({ readScope: { audience: CIRCLE } });
+		expect(confinedCall(confined, { audience: "https://a.example/actors/other" })).toEqual({
 			refused: `the call is confined to ${CIRCLE} and https://a.example/actors/other. A call reads the private records of one audience. Make the call within one of them`,
 		});
 	});
@@ -361,7 +361,7 @@ describe("how a call was made", () => {
 	};
 	/** The call `confinedCall` returns, which a test that confines to one audience reads. */
 	const confined = (call: TCallContext | undefined): TCallContext => {
-		const within = confinedCall(call, "circle");
+		const within = confinedCall(call, { audience: "circle" });
 		if ("refused" in within) throw new Error(within.refused);
 		return within;
 	};

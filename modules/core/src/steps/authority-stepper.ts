@@ -204,8 +204,9 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 		// The statements run with the actions the verifier allows. They run as the principal the verifier returns, or as the capability's controller.
 		const allowed = verified.allowedAction;
 		const principal = verified.principal ?? capability.controller;
-		// A capability over one audience confines the statements' reads to that audience. The enclosing call's audience also applies.
-		const confined = confinedCall(inCall(), verified.audience);
+		// A capability over one audience confines the statements' reads to that audience, and its caveats bound what they open. The
+		// enclosing call's audience and caveats also apply.
+		const confined = confinedCall(inCall(), verified);
 		if (isRefusal(confined)) return { refused: `holding capability: ${confined.refused}` };
 		return <T>(run: () => Promise<T>) =>
 			runInCall({ ...confined, capabilityAction: allowed, held: allowed, outside: true, principal, restsOn: verified.restsOn, step: undefined }, run);

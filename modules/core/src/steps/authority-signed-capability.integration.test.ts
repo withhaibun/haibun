@@ -23,6 +23,10 @@ import AuthorityStepper from "./authority-stepper.js";
 import ResourcesStepper from "./resources-stepper.js";
 import VariablesStepper from "./variables-stepper.js";
 import { declareDomain } from "../lib/domains/declared-at.js";
+import { admitOpening } from "../lib/domains/capability-context.js";
+import { CAVEAT_TYPE, CAVEATED_ACTION, type TOpeningCaveat } from "../lib/domains/caveats.js";
+import { actionOK } from "../lib/domains/util.js";
+import { TEST_STEP } from "../lib/test/test-step.js";
 
 const TEST_NODE_LABEL = "TestNode";
 const testNodeDomain = declareDomain({
@@ -33,17 +37,23 @@ const testNodeDomain = declareDomain({
 });
 
 class TestNodeStepper extends AStepper implements IHasCycles {
-	description = "Declares a minimal persisted type for attribution tests.";
+	description = "Declares a minimal persisted type for attribution tests, and a server's bind that the call's caveats admit.";
 	cycles: IStepperCycles = { getConcerns: () => ({ domains: [testNodeDomain] }) };
-	steps = declareSteps({});
+	steps = declareSteps({
+		listens: {
+			description: TEST_STEP,
+			gwta: "listen on port {port: number}",
+			action: ({ port }) => (admitOpening({ action: CAVEATED_ACTION.listen, what: "a test's server", port }), Promise.resolve(actionOK())),
+		},
+	});
 }
 
 /** Holds the evidence the registered verifier last received, and the result it returns. StubVerifierStepper registers
  *  the verifier after AuthorityStepper installs the authority. */
-const verifierState: { lastEvidence?: TAuthorityEvidence; ok: boolean; error?: string } = { ok: true };
-/** Sets the result the verifier returns next, and clears the evidence it last received. */
-const verifierDecides = (ok: boolean, error?: string) => {
-	Object.assign(verifierState, { ok, error, lastEvidence: undefined });
+const verifierState: { lastEvidence?: TAuthorityEvidence; ok: boolean; error?: string; caveats?: TOpeningCaveat[] } = { ok: true };
+/** Sets the result the verifier returns next, with the caveats its chain states, and clears the evidence it last received. */
+const verifierDecides = (ok: boolean, error?: string, caveats?: TOpeningCaveat[]) => {
+	Object.assign(verifierState, { ok, error, caveats, lastEvidence: undefined });
 };
 
 class StubVerifierStepper extends AStepper implements IHasCycles {
@@ -53,7 +63,11 @@ class StubVerifierStepper extends AStepper implements IHasCycles {
 			const verifier = stubVerifier({
 				verify: (evidence) => {
 					verifierState.lastEvidence = evidence;
-					return Promise.resolve(verifierState.ok ? { ok: true, allowedAction: [EVERY_ACTION] } : { ok: false, error: verifierState.error ?? "bad signature" });
+					return Promise.resolve(
+						verifierState.ok
+							? { ok: true, allowedAction: [EVERY_ACTION], ...(verifierState.caveats && { caveats: verifierState.caveats }) }
+							: { ok: false, error: verifierState.error ?? "bad signature" },
+					);
 				},
 			});
 			getAuthority(this.getWorld().runtime)?.registerVerifier(verifier);
@@ -124,6 +138,21 @@ holding capability cap at "urn:res:2", note on "${TEST_NODE_LABEL}" "node-1" wit
 		const refusals = result.featureResults?.flatMap((fr) => fr.stepResults.flatMap((sr) => (sr.ok ? [] : [sr.errorMessage]))) ?? [];
 		expect(refusals.join("\n")).toContain("the call exceeds the capability by target: it states urn:res:2");
 		expect(await readUpTo(world.shared.getStore(), { accessLevel: AccessQuery.all, label: NOTE_LABEL }, MAX_PAGE_ROWS)).toHaveLength(0);
+	});
+
+	it("refuses an opening outside a caveat the verified capability's chain states", async () => {
+		verifierDecides(true, undefined, [{ type: CAVEAT_TYPE.portRange, from: 8000, to: 8099 }]);
+		const holding = (port: number) => {
+			const world = getDefaultWorld({ HAIBUN_LOG_LEVEL: "none" });
+			world.runtime.keys = { ...world.runtime.keys, principal: resolveSitePrincipal({}) };
+			const content = `set cap as json to ${CAP_JSON}\nholding capability cap at "urn:res:1", listen on port ${port}`;
+			return testWithWorld(world, [{ path: `/features/caveat-${port}.feature`, content }], STEPPERS);
+		};
+		expect((await holding(8080)).ok, "a port within the caveat's range").toBe(true);
+		const result = await holding(9000);
+		expect(result.ok).toBe(false);
+		const refusals = result.featureResults?.flatMap((fr) => fr.stepResults.flatMap((sr) => (sr.ok ? [] : [sr.errorMessage]))) ?? [];
+		expect(refusals.join("\n")).toContain("is refused by the capability's PortRangeCaveat");
 	});
 
 	it("fails the step and doesn't write a record when the registered verifier rejects the signed capability", async () => {
