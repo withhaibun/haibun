@@ -52,12 +52,7 @@ export function grantsOf({ configDir, clears, writes, codeRoots, scratch, declar
 	};
 }
 
-/** The flag that keeps Node from printing its SecurityWarning for a grant outside its permission model. */
-export const QUIET_GRANT_WARNING = "--disable-warning=SecurityWarning";
-
-/** Returns the flags of Node's command line that grant `grants`. Where a run grants a child process or an addon, Node prints a
- *  SecurityWarning at each start, so the flags quiet it: a stepper the config loads declares the grant (`processGrants`). */
-// X-DECISION: the SecurityWarning restates a grant a loaded stepper declares, so a run that holds it doesn't print it at each start.
+/** Returns the flags of Node's command line that grant `grants`. */
 export const grantFlags = ({ read, write, childProcess, worker, addons }: TGrants): string[] => [
 	PERMISSION_FLAG,
 	...read.map((at) => `--allow-fs-read=${at}`),
@@ -65,7 +60,6 @@ export const grantFlags = ({ read, write, childProcess, worker, addons }: TGrant
 	...(childProcess ? ["--allow-child-process"] : []),
 	...(worker ? ["--allow-worker"] : []),
 	...(addons ? ["--allow-addons"] : []),
-	...(childProcess || addons ? [QUIET_GRANT_WARNING] : []),
 ];
 
 const unique = (paths: readonly string[]): string[] => [...new Set(paths)];
