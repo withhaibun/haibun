@@ -8,7 +8,8 @@ import { LinkCompletionController } from "./link-completion-controller.js";
 import { linkCompletionTemplate } from "../components/link-completion.js";
 import { catalogVocabulary } from "../derivations/link-vocabulary.js";
 
-const vocab = () => catalogVocabulary({ types: ["Action"], idFields: { Action: "id" }, fieldRels: { Action: { id: "identifier", name: LinkRelations.NAME.rel } }, edgeRels: {} });
+const fieldRels = { Action: { id: "identifier", name: LinkRelations.NAME.rel } };
+const vocab = () => catalogVocabulary({ types: ["Action"], idFields: { Action: "id" }, fieldRels, edgeRels: {}, instrumentationTypes: new Set() });
 const OVEN = { persistedAs: "Action", id: "heat-oven", title: "Heat the oven" };
 const host = () => ({ addController: () => undefined, removeController: () => undefined, requestUpdate: () => undefined, updateComplete: Promise.resolve(true) });
 

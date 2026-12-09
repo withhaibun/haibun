@@ -105,16 +105,21 @@ type TLinkTarget = TAddressableTarget | { kind: typeof DENOTES.type; persistedAs
  */
 export type TTypedLinkFact = { rel: string; typed?: true; linkText?: string; target: TAddressableTarget; subject?: TIndividualAddress };
 
-/** A persisted type as the grammar reads it: the levels it declares its records at, the field that identifies a record, and the field
- *  or edge each vocabulary term maps to, by the term's rel or its IRI. */
-export type TLinkedType = { readonly levels: readonly AccessLevel[]; readonly id: string; fieldOf(term: string): string | undefined };
+/** A persisted type as the grammar reads it: the levels it declares its records at, the field that identifies a record, the field
+ *  or edge each vocabulary term maps to, by the term's rel or its IRI, and whether its records record actuality itself (`instrumentation`). */
+export type TLinkedType = { readonly levels: readonly AccessLevel[]; readonly id: string; readonly instrumentation: boolean; fieldOf(term: string): string | undefined };
 
 /**
- * The declared ontology as the grammar reads it: whether a name is a rel, the rel's range, whether a name is a persisted type, and
- * the type a name persists. `linkVocabularyFromDomains` builds it from the registered domains. A consumer's own rels and types work
+ * The declared ontology as the grammar reads it: whether a name is a rel, the rel's range, whether a name is a persisted type, the
+ * persisted types, and the type a name persists. `linkVocabularyFromDomains` builds it from the registered domains. A consumer's own rels and types work
  * in links without this module naming them.
  */
-export type TLinkVocabulary = { relRange(rel: string): TRelRange | undefined; isType(name: string): boolean; typeOf(name: string): TLinkedType | undefined };
+export type TLinkVocabulary = {
+	relRange(rel: string): TRelRange | undefined;
+	isType(name: string): boolean;
+	types(): readonly string[];
+	typeOf(name: string): TLinkedType | undefined;
+};
 
 /** A record a text declares in a row: its type, its id, each field the row states by the field's name, and the record the enclosing row
  *  declares, which the record is part of. */

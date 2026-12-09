@@ -26,6 +26,7 @@ const TYPES = new Set(["Document", "Note", "FieldReport"]);
 const vocab: TLinkVocabulary = {
 	relRange: (rel) => (rel === "permitHolder" ? "iri" : Object.values(LinkRelations).find((e) => e.rel === rel && !(e as { abstract?: boolean }).abstract)?.range),
 	isType: (name) => TYPES.has(name),
+	types: () => [...TYPES],
 	typeOf: () => undefined,
 };
 const isType = vocab.isType;
@@ -157,7 +158,8 @@ describe("classifyLinkText", () => {
 
 describe("declaredRow", () => {
 	const FIELDS: Record<string, string> = { [DECLARED_ROW_TERMS.name]: "name", [DECLARED_ROW_TERMS.description]: "description", [DECLARED_ROW_TERMS.status]: "actionStatus" };
-	const declaring: TLinkVocabulary = { ...vocab, typeOf: (name) => (name === "Note" ? { levels: [Access.private], id: "id", fieldOf: (term) => FIELDS[term] } : undefined) };
+	const NOTE_TYPE = { levels: [Access.private], id: "id", instrumentation: false, fieldOf: (term: string) => FIELDS[term] };
+	const declaring: TLinkVocabulary = { ...vocab, typeOf: (name) => (name === "Note" ? NOTE_TYPE : undefined) };
 	const anchor = declarationAnchor({ persistedAs: "Note", id: "n1" });
 	const partOf = { persistedAs: "Note", id: "stage" };
 

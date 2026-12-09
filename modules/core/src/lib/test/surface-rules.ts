@@ -5,13 +5,15 @@
  * class expression as an absence (positive checks).
  */
 import { CALL_PRIMITIVES, type TCallPrimitive } from "../domains/capability-context.js";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import ts from "typescript";
 import type { TFound } from "./baseline.js";
 import { filesUnder } from "./prose-rules.js";
 import { declaredKeys, unfollowedTarget } from "../records/derivations/typed-link-facts.js";
 import { lineOf, type TSources } from "./repository-files.js";
+import { gitEnv } from "../adapters/listed-files.js";
 
 /** The files that implement the call the prover performs: dispatch, the registry's handler, and the prover itself. */
 const PROVER_FILES = [/lib\/actuality\/pipelines\/step-dispatch\.ts$/, /lib\/steps\/pipelines\/step-registry\.ts$/, /modules\/logic\/src\/pipelines\/prove\.ts$/];
@@ -101,6 +103,11 @@ function wordFindings(
 
 export const UNRESOLVED_LINK = "links a relative path that doesn't resolve";
 export const UNHELD_LINK = "links a path the repository doesn't hold, through a symbolic link or outside it, which GitHub doesn't follow; link its web address";
+export const UNHELD_ON_BRANCH = "links a file on GitHub that its branch doesn't hold, as a local checkout's remote branch holds it";
+/** A link to a file on GitHub: its repository, its branch, which names no slash, and the file's path. */
+const GITHUB_FILE = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/(?:blob|tree)\/([^/]+)\/([^#?]+)/;
+/** A remote's address on GitHub, over HTTPS or SSH, and the repository it names. */
+const GITHUB_REMOTE = /github\.com[:/]([^/]+\/[^/]+?)(?:\.git)?$/;
 /** A Markdown link's target: `[text](target)`, with an optional fragment after `#`. */
 const MARKDOWN_LINK = /\]\(([^)\s]+)\)/g;
 /** A target that isn't a path in the repository: a URL with a scheme, or a fragment of the document itself. */
@@ -118,12 +125,37 @@ function decodedPath(path: string): string {
 	}
 }
 
-/** Each link of a Markdown document under the roots that a markdown renderer doesn't follow (`unfollowedTarget`), and each relative link
+/** Returns whether the branch a GitHub link names holds its file, read offline from the remote branch of a checkout that has the link's
+ *  repository as a remote: `repository`, or a checkout beside it. Returns undefined for a link to another address, or where no such
+ *  checkout has fetched the branch, so the link isn't read. */
+function githubFileHeld(repository: string): (target: string) => boolean | undefined {
+	const parent = dirname(realpathSync(repository));
+	const checkouts = [repository, ...readdirSync(parent).map((name) => join(parent, name))].filter((dir) => existsSync(join(dir, ".git")));
+	const remotes = new Map<string, { cwd: string; remote: string }>();
+	for (const cwd of checkouts) {
+		const listed = execFileSync("git", ["remote", "-v"], { cwd, encoding: "utf8", env: gitEnv() }).split("\n");
+		for (const [remote = "", url = ""] of listed.map((line) => line.split(/\s+/))) {
+			const name = GITHUB_REMOTE.exec(url)?.[1]?.toLowerCase();
+			if (name !== undefined && !remotes.has(name)) remotes.set(name, { cwd, remote });
+		}
+	}
+	const git = (cwd: string, args: string[]) => spawnSync("git", args, { cwd, env: gitEnv() }).status === 0;
+	return (target) => {
+		const [, name = "", branch = "", path = ""] = GITHUB_FILE.exec(target) ?? [];
+		const held = remotes.get(name.toLowerCase());
+		if (held === undefined || !git(held.cwd, ["rev-parse", "-q", "--verify", `refs/remotes/${held.remote}/${branch}`])) return undefined;
+		return git(held.cwd, ["cat-file", "-e", `${held.remote}/${branch}:${decodedPath(path)}`]);
+	};
+}
+
+/** Each link of a Markdown document under the roots that a markdown renderer doesn't follow (`unfollowedTarget`), each link to a file on
+ *  GitHub whose branch doesn't hold it (`githubFileHeld`), and each relative link
  *  whose path, read from the document's directory, is missing from the repository or reaches past it, through a symbolic link or a
  *  parent of its root, by its line. A link to a fragment of another document
  *  is checked for the document alone. */
 export function unresolvedLinkFindings(repository: string, roots: readonly string[], exclude: readonly RegExp[]): TFound[] {
 	const held = realpathSync(repository);
+	let onGithub: ReturnType<typeof githubFileHeld> | undefined;
 	const files = roots.flatMap((root) => filesUnder(repository, join(repository, root))).map((file) => relative(repository, file).split(sep).join("/"));
 	return [...new Set(files)]
 		.filter((file) => file.endsWith(".md") && !exclude.some((pattern) => pattern.test(file)))
@@ -135,6 +167,7 @@ export function unresolvedLinkFindings(repository: string, roots: readonly strin
 				[...line.matchAll(MARKDOWN_LINK)].flatMap(([, target = ""]) => {
 					const unfollowed = unfollowedTarget(target, declared);
 					if (unfollowed !== undefined) return [{ file, finding: unfollowed, line: at + 1 }];
+					if (GITHUB_FILE.test(target)) return (onGithub ??= githubFileHeld(repository))(target) === false ? [{ file, finding: UNHELD_ON_BRANCH, line: at + 1 }] : [];
 					const path = target.split("#")[0] ?? "";
 					if (path === "" || NOT_A_PATH.test(target)) return [];
 					const linked = relative(repository, join(repository, dirname(file), decodedPath(path)));

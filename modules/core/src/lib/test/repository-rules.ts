@@ -374,9 +374,9 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				await expectWithinBaseline({ baselineFile: baseline("prose"), found, testFile, fix, ...scopedOpt });
 			});
 
-			it("links each relative path a document names to a file that holds it (D4)", () => {
+			it("links each path a document names, relative or on a GitHub branch, to a file that holds it (D4)", () => {
 				const found = unresolvedLinkFindings(repository, proseRoots, rules.prose.exclude);
-				expect(described(found), "correct the link's path, or remove the link where its file was removed").toEqual([]);
+				expect(described(found), "correct the link's path, push the branch that holds its file, or remove the link where its file was removed").toEqual([]);
 			});
 		},
 		REPOSITORY_SCAN_MS,

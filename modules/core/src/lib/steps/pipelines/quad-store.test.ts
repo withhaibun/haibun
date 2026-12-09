@@ -93,6 +93,17 @@ describe("backing routing is shared along the store chain, and a registration ne
 		expect(await first.query({ namedGraph: "Person" })).toHaveLength(1);
 	});
 
+	it("a term's types read in the store that routes them, a type that holds no record aside, and a type this store's own layer holds refused", async () => {
+		const page = { vertices: [], edges: [] };
+		const backing = { merge: async () => undefined, readRecords: async () => page } as unknown as import("../ports.js").IQuadStore;
+		const store = new QuadStore(newStoreChain());
+		await store.registerStore(backing, ["Letter"]);
+		const term = (types: string[]) => store.readRecords(GraphQuerySchema.parse({ textQuery: "hello", types, accessLevel: Access.private, bound: pageBound(PAGE_ROWS) }));
+		expect(await term(["Letter", "Unwritten"]), "a type before its first write holds no record").toBe(page);
+		await store.merge({ "@type": "Draft", "@id": "d1", subject: "hello", accessLevel: Access.private });
+		await expect(term(["Letter", "Draft"])).rejects.toThrow("the types Letter, Draft are held by 2 stores");
+	});
+
 	it("a backing that refuses a record isn't registered, and the records stay where they were", async () => {
 		const store = new QuadStore(newStoreChain());
 		await store.merge({ "@type": "Letter", "@id": "e1", subject: "hello", accessLevel: Access.private });

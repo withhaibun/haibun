@@ -17,10 +17,12 @@ export function instanceLinkTargets(base: string | undefined, remedy: string, si
 		const sign = signer();
 		if (sign === undefined)
 			return { unread: `link completion reads no store at ${base}, since this process holds no authority that signs a call: load a stepper that registers one` };
+		const linked = vocab();
+		const query = linkSearch(draft, linked);
 		try {
-			const answer = await callShownStep(base, GRAPH_QUERY_STEP, (steps) => steps.find(({ stepName }) => stepName === GRAPH_QUERY_STEP), { query: linkSearch(draft) }, sign);
+			const answer = await callShownStep(base, GRAPH_QUERY_STEP, (steps) => steps.find(({ stepName }) => stepName === GRAPH_QUERY_STEP), { query }, sign);
 			if (answer.kind === "refused") return { unread: `${base} refused link completion's search: ${answer.error}` };
-			return { hits: linkHitsOf(GraphQueryResultSchema.parse(answer.body).vertices, vocab()) };
+			return { hits: linkHitsOf(GraphQueryResultSchema.parse(answer.body).vertices, linked) };
 		} catch (err) {
 			return { unread: `link completion reads no store, since the instance at ${base} doesn't respond: ${errorDetail(err)}` };
 		}

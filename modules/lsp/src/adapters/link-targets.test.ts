@@ -4,7 +4,7 @@ import type { TLinkVocabulary } from "@haibun/core/lib/domains/typed-links.js";
 import { instanceLinkTargets } from "./link-targets.js";
 
 const DRAFT = { from: 0, words: "oven", rel: LinkRelations.MENTIONS.rel };
-const vocab = (): TLinkVocabulary => ({ relRange: () => undefined, isType: () => false, typeOf: () => undefined });
+const vocab = (): TLinkVocabulary => ({ relRange: () => undefined, isType: () => false, types: () => [], typeOf: () => undefined });
 const signs = () => () => Promise.resolve({});
 /** An address no instance serves: port 1 refuses each connection. */
 const UNSERVED = "http://localhost:1";

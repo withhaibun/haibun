@@ -73,7 +73,7 @@ describe("anchor_current", () => {
 	 *  the anchor and the note. */
 	const written = async (note: string): Promise<{ anchor: TRecordName; note: TRecordName }> => {
 		await store.merge(BODY);
-		const vocabulary = { relRange: () => undefined, isType: () => false, typeOf: () => undefined };
+		const vocabulary = { relRange: () => undefined, isType: () => false, types: () => [], typeOf: () => undefined };
 		const { noteId, specificResourceId } = await writeAnnotation(
 			store,
 			vocabulary,

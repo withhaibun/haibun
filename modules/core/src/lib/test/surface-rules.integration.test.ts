@@ -26,6 +26,7 @@ import {
 	READS_PROCESS_ENV,
 	routeSurfaceFindings,
 	UNHELD_LINK,
+	UNHELD_ON_BRANCH,
 	UNRESOLVED_LINK,
 	unresolvedLinkFindings,
 } from "./surface-rules.js";
@@ -138,6 +139,28 @@ describe("the rules over a repository's text", () => {
 		writeFileSync(join(repository, "docs", "a.md"), `[held](a.md)\n[linked](../linked/b.md)\n[outside](${relative(join(repository, "docs"), join(outside, "b.md"))})`);
 		expect(unresolvedLinkFindings(repository, ["docs"], []).map(({ line, finding }) => `${line} ${finding}`)).toEqual([`2 ${UNHELD_LINK}`, `3 ${UNHELD_LINK}`]);
 		rmSync(outside, { recursive: true });
+	});
+
+	it("finds a link to a file on GitHub that its branch doesn't hold, read from a checkout beside the repository, and leaves a branch no checkout fetched", () => {
+		const parent = mkdtempSync(join(tmpdir(), "haibun-checkouts-"));
+		const linking = join(parent, "linking");
+		const linked = join(parent, "linked");
+		const author = ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"];
+		const git = (cwd: string, ...args: string[]) => execFileSync("git", [...author, ...args], { cwd, env: gitEnv() });
+		for (const dir of [linking, linked]) {
+			mkdirSync(join(dir, "docs"), { recursive: true });
+			git(dir, "init", "-q");
+		}
+		writeFileSync(join(linked, "held.md"), "");
+		git(linked, "add", "held.md");
+		git(linked, "commit", "-q", "-m", "held");
+		git(linked, "remote", "add", "origin", "git@github.com:acme/linked.git");
+		git(linked, "update-ref", "refs/remotes/origin/main", "HEAD");
+		const at = (branch: string, path: string) => `[${path}](https://github.com/acme/linked/blob/${branch}/${path})`;
+		const links = [at("main", "held.md"), at("main", "gone.md"), at("unfetched", "gone.md"), "[x](https://github.com/acme/other/blob/main/x.md)"];
+		writeFileSync(join(linking, "docs", "a.md"), links.join("\n"));
+		expect(unresolvedLinkFindings(linking, ["docs"], []).map(({ line, finding }) => `${line} ${finding}`)).toEqual([`2 ${UNHELD_ON_BRANCH}`]);
+		rmSync(parent, { recursive: true });
 	});
 
 	it("finds a link a markdown renderer doesn't follow: a compact IRI, and a record the document doesn't declare", () => {

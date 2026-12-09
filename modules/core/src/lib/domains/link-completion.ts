@@ -18,8 +18,13 @@ export type TLinkTargets = { readonly hits: readonly TLinkHit[] } | { readonly u
 /** The port a writer's surface searches a link's targets through. */
 export type TSearchLinkTargets = (draft: TLinkDraft) => Promise<TLinkTargets>;
 
-/** The search for a draft's target: the records of every type that hold each of its words, at every level its reader holds. */
-export const linkSearch = (draft: TLinkDraft): TRecordQuery => ({ textQuery: draft.words, accessLevel: AccessQuery.all, bound: pageBound(LINK_HITS) });
+/** The search for a draft's target: the records that hold each of its words, at every level its reader holds, of every type apart from
+ *  one whose records record actuality itself (`instrumentation`), unless a word of the draft names that type. */
+export function linkSearch(draft: TLinkDraft, vocab: TLinkVocabulary): TRecordQuery {
+	const words = new Set(draft.words.toLowerCase().split(/\s+/));
+	const types = vocab.types().filter((type) => vocab.typeOf(type)?.instrumentation !== true || words.has(type.toLowerCase()));
+	return { textQuery: draft.words, types, accessLevel: AccessQuery.all, bound: pageBound(LINK_HITS) };
+}
 
 /** The records a search's rows hold, each of a type the vocabulary declares, by the id field its type declares, titled by its name, or by
  *  its id where its type maps no name, with the address its type maps to `url`. A row of another type, or without an id, isn't a target. */

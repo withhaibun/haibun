@@ -117,7 +117,8 @@ export const linkVocabulary = (): TLinkVocabulary => catalogVocabulary(scope().c
  *  Where the search is refused or the site doesn't respond, it reads nothing and states why. */
 export const searchLinkTargets: TSearchLinkTargets = async (draft) => {
 	try {
-		return { hits: linkHitsOf((await queryGraph(linkSearch(draft))).vertices, linkVocabulary()) };
+		const vocab = linkVocabulary();
+		return { hits: linkHitsOf((await queryGraph(linkSearch(draft, vocab))).vertices, vocab) };
 	} catch (err) {
 		return { unread: `link completion reads no store: ${errorDetail(err)}` };
 	}

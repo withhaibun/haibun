@@ -61,7 +61,8 @@ const reportBody = (id: string): string => bodyIdOf(id, DEFAULT_BODY_KIND, [REPO
 const vocab: TLinkVocabulary = {
 	relRange: (rel) => Object.values(LinkRelations).find((e) => e.rel === rel && !(e as { abstract?: boolean }).abstract)?.range,
 	isType: (name) => TYPES.has(name),
-	typeOf: (name) => (TYPES.has(name) ? { levels: [Access.private], id: "id", fieldOf: () => undefined } : undefined),
+	types: () => [...TYPES],
+	typeOf: (name) => (TYPES.has(name) ? { levels: [Access.private], id: "id", instrumentation: false, fieldOf: () => undefined } : undefined),
 };
 
 /** The store as the derivation writes it: every edge is a quad in the subject's own named graph. */

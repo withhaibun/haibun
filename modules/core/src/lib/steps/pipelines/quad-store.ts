@@ -787,10 +787,13 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 			return readers[0];
 		}
 		if (query.textQuery === undefined) return undefined;
-		const stores = query.types ? [...new Set(query.types.map((type) => this.storeFor(type)))] : this.allStores;
+		// A type no store routes and this store's own layer holds no quad of holds no record, as a domain's type before its first write.
+		const owned = new Set(this.quads.graphs());
+		const types = query.types?.filter((type) => this.storeFor(type) !== undefined || owned.has(type));
+		const stores = types ? [...new Set(types.map((type) => this.storeFor(type)))] : this.allStores;
 		if (stores.length > 1)
 			throw new Error(
-				`a term reads the types of one store, and ${query.types ? `the types ${query.types.join(", ")}` : "the types this store routes"} are held by ${stores.length} stores: name the types of one store in types`,
+				`a term reads the types of one store, and ${types ? `the types ${types.join(", ")}` : "the types this store routes"} are held by ${stores.length} stores: name the types of one store in types`,
 			);
 		return stores[0];
 	}

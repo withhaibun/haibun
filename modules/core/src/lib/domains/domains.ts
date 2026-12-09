@@ -610,7 +610,7 @@ export function linkVocabularyFromDomains(domains: Record<string, TRegisteredDom
 		types.set(domain.topology.persistedAs, linkedTypeOf(domain.topology));
 		for (const key of domain.topology.edges === undefined ? [] : Object.keys(domain.topology.edges)) ranges.set(key, "iri");
 	}
-	return { relRange: (rel) => ranges.get(rel), isType: (name) => types.has(name), typeOf: (name) => types.get(name) };
+	return { relRange: (rel) => ranges.get(rel), isType: (name) => types.has(name), types: () => [...types.keys()], typeOf: (name) => types.get(name) };
 }
 
 /** Returns a persisted type as the link grammar reads it: its levels, its id field, and the field or edge each term maps to, by the
@@ -629,7 +629,7 @@ function linkedTypeOf(topology: THypermediaTopology): TLinkedType {
 		map(edge.rel, key);
 		map(edge.iri, key);
 	}
-	return { levels: levelsOf(topology), id: topology.id, fieldOf: (term) => terms.get(term) };
+	return { levels: levelsOf(topology), id: topology.id, instrumentation: topology.instrumentation === true, fieldOf: (term) => terms.get(term) };
 }
 
 /** Get all persisted domains (those whose topology marks them as persisted) as an array. */
