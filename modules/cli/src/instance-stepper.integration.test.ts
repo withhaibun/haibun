@@ -439,6 +439,14 @@ describe("a suite's run of a config to its end", () => {
 	};
 	const ran = event({ id: ACTUALITY, type: ACTUALITY, stage: "start", status: LEVEL_STATUS.running, in: "/tests" });
 
+	it("returns 1 from a run whose steppers don't read, stating the error where it is read, and doesn't fork a child", async () => {
+		const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+		const { ended, forked } = await runToEnd(["--with-steppers", "no-such-stepper"], 0, ran);
+		expect(ended).toBe(1);
+		expect(forked).not.toHaveBeenCalled();
+		expect(error).toHaveBeenCalledWith(expect.stringMatching(/^\[tests\] .*no-such-stepper/));
+	});
+
 	it("returns 0 from a child that exits 0, prints its prose marked with its label and not its events, and holds the records of its levels", async () => {
 		const { ended, supervisor, lines } = await runToEnd([], 0, `${ran}all passed\n`);
 		expect(ended).toBe(0);
@@ -488,9 +496,9 @@ describe("a suite's run of a config to its end", () => {
 	});
 
 	it("forks the config named directly, so the child clears what its config clears, with the command's options and the shell's variables, its events requested", async () => {
-		const { forked, config } = await runToEnd(["a-filter", "--with-steppers", "x"], 0, "", { HAIBUN_O_ASTEPPER_SHOWN: "yes" });
+		const { forked, config } = await runToEnd(["a-filter", "--with-steppers", "variables-stepper"], 0, "", { HAIBUN_O_ASTEPPER_SHOWN: "yes" });
 		const [args, { env }] = itemAt(forked.mock.calls, 0);
-		expect(args).toEqual([config, "a-filter", "--with-steppers", "x"]);
+		expect(args).toEqual([config, "a-filter", "--with-steppers", "variables-stepper"]);
 		expect(env).toMatchObject({ HAIBUN_O_ASTEPPER_SHOWN: "yes", HAIBUN_NDJSON: "true" });
 	});
 

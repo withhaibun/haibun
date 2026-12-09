@@ -705,9 +705,9 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	}
 
 	/** Returns why a run of `command` with `env` doesn't start, with the exit status it takes, or the verification it starts with: --once finds
-	 *  each feature current, or, where `refusesRepeat` holds, the features have a recorded outcome against their present dependencies. The run's
-	 *  launcher takes that verification in place of reading it again. Where an option or its run policy doesn't read,
-	 *  a supervised run starts, and its child reports why, as it does under its launcher. */
+	 *  each feature current, or, where `refusesRepeat` holds, the features have a recorded outcome against their present dependencies. The child's
+	 *  launcher takes that verification in place of reading it again. Throws where an option or its run policy doesn't read, so the
+	 *  child isn't forked, as its launcher states the error and returns 1. */
 	private async repeatRefusal(
 		run: string,
 		command: TRunCommand,
@@ -718,12 +718,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		hashed?: TRootHashes,
 		label?: string,
 	): Promise<{ refusal: TStarted } | { handed: TVerified }> {
-		let read: Awaited<ReturnType<typeof launchReadOf>>;
-		try {
-			read = await launchReadOf(command, env, supervisorPorts, { hashed });
-		} catch {
-			return { handed: undefined };
-		}
+		const read = await launchReadOf(command, env, supervisorPorts, { hashed });
 		const { start, verification, held } = read;
 		if (label !== undefined) this.saidPlanned(label, command, read);
 		const what = `${start.featureFilter === undefined ? "every feature" : start.featureFilter.join(",")} in ${path.dirname(config)}`;
