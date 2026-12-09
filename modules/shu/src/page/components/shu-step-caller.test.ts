@@ -17,7 +17,7 @@ import { rpcAnswer, HANDSHAKE_PATH } from "@haibun/core/lib/test/rpc-answer.js";
 import { declareRegistry } from "../../test/catalog-fixture.js";
 import { provideLayout } from "../../test/jsdom-layout.js";
 import { persistedTypeDefinition, serveThePage, newPage, stepsShown } from "../../test/setup.js";
-import { requiredActionOf } from "../controllers/registry-controller.js";
+import { heldOwnRootActions, requiredActionOf } from "../controllers/registry-controller.js";
 import { installCarriedEventStream, installServedConduit } from "../root.js";
 import "./shu-step-caller.js";
 import type { ShuStepCaller } from "./shu-step-caller.js";
@@ -115,7 +115,7 @@ describe("shu-step-caller", () => {
 		newPage();
 		document.body.innerHTML = "";
 		// The conduit reads through the `fetch` each test replaces; the carried event stream stands in for the SSE source.
-		installServedConduit("", requiredActionOf);
+		installServedConduit("", requiredActionOf, heldOwnRootActions);
 		serveThePage();
 		installCarriedEventStream();
 	});

@@ -8,7 +8,7 @@ import { declareRegistry } from "../../test/catalog-fixture.js";
 import { installAuthority, installConduit, installServedConduit } from "../root.js";
 import { TestConduit } from "../../test/setup.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
-import { recordSteps } from "../controllers/registry-controller.js";
+import { heldOwnRootActions, recordSteps } from "../controllers/registry-controller.js";
 import { RefusedCall } from "@haibun/core/lib/rpc-wire.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { UNDECLARED_STEP } from "../derivations/record-steps.js";
@@ -29,7 +29,7 @@ describe("<shu-record-steps>", () => {
 		document.body.innerHTML = "";
 		serveThePage();
 		installAuthority({ ...authorityPort(), may: (action: string) => action !== "Read:public" });
-		installServedConduit("", () => undefined);
+		installServedConduit("", () => undefined, heldOwnRootActions);
 
 		const catalog = { ...catalogOf({ types: [PERMIT] }), references: { "permit-ref": { refDomain: "permit-ref", targetDomain: "permit", targetPersistedAs: PERMIT } } };
 

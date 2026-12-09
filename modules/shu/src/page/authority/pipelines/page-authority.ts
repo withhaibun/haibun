@@ -5,7 +5,7 @@
  * needs the key.
  */
 import { ActionSchema, actionUnder, capabilityAllows, delegatedActions, type TAction, type TDelegation } from "@haibun/core/lib/domains/actions.js";
-import { DELEGATIONS_READ_ACTION, DELEGATIONS_READ_METHOD, provesDelegation, type TDelegationRecord, type TDelegations } from "@haibun/core/lib/domains/authority-types.js";
+import { provesDelegation, type TDelegationRecord, type TDelegations } from "@haibun/core/lib/domains/authority-types.js";
 import type { TProveRequest } from "@haibun/core/lib/transport/ports.js";
 import { didKeyOf } from "../derivations/did-key.js";
 import type { TInvocationSigner, TKeyStore, TProvedRequest, TSigningKey } from "../ports.js";
@@ -23,9 +23,9 @@ export type TPageAuthority = {
 	withoutDelegation: string[];
 };
 
-/** What the page holds of its authority, across its bundles: its key while it reads its delegations, what it holds once it
- *  read them, and the read under way. A bundle that signs a request waits on the read the page started. */
-export type TAuthorityHeld = { key: TSigningKey | undefined; held: { authority: TPageAuthority; key: TSigningKey } | undefined; opening: Promise<TPageAuthority> | undefined };
+/** What the page holds of its authority, across its bundles: what it holds once it read its delegations, and the read under way.
+ *  A bundle that signs a request waits on the read the page started. */
+export type TAuthorityHeld = { held: { authority: TPageAuthority; key: TSigningKey } | undefined; opening: Promise<TPageAuthority> | undefined };
 
 /** What the page's authority reads and writes: its key store, its invocation signer, and what it holds. */
 export type TAuthorityScope = { keys: TKeyStore; invocations: TInvocationSigner; held: TAuthorityHeld };
@@ -37,12 +37,11 @@ async function signingKey(keys: TKeyStore): Promise<TSigningKey> {
 }
 
 /** Reads what the page holds here: its key, and what `read` returns as delegated to it. `read` is the call of the
- *  deployment's delegation read, which the page signs with `keyHeaders`, or undefined where the deployment doesn't verify a
+ *  deployment's delegation read, which the page signs with `ownRootHeaders`, or undefined where the deployment doesn't verify a
  *  delegation, which leaves the page what doesn't need one. */
 export function openPageAuthority({ keys, held }: TAuthorityScope, read: (() => Promise<TDelegations>) | undefined, withoutDelegation: string[]): Promise<TPageAuthority> {
 	const opening = (async () => {
 		const key = await signingKey(keys);
-		held.key = key;
 		const delegated: TDelegations = read === undefined ? { delegations: [] } : await read();
 		const authority: TPageAuthority = { controller: key.controller, delegations: delegated.delegations, records: delegated.records, withoutDelegation };
 		held.held = { authority, key };
@@ -95,21 +94,13 @@ export function holdGiven({ held }: TAuthorityScope, delegation: TDelegation, re
 
 /** Lets go of what the page holds, so it reads it again. The key stays in the key store. */
 export function forgetPageAuthority({ held }: TAuthorityScope): void {
-	held.key = undefined;
 	held.held = undefined;
 	held.opening = undefined;
 }
 
-/** Returns the headers that prove only that the page holds its key: an invocation of the key's own root, which the
- *  deployment resolves as controlled by whoever signs it, and which allows only the delegation read. Throws outside the
- *  read of the page's delegations. */
-export async function keyHeaders({ held, invocations }: TAuthorityScope, request: TProvedRequest): Promise<Record<string, string>> {
-	if (held.key === undefined) throw new Error("the page proves its key while it reads what was delegated to it, and it isn't reading");
-	return await invocations.headers(request, undefined, DELEGATIONS_READ_ACTION, held.key);
-}
-
-/** Returns the headers that prove `request` as `action`, an action a key invokes with its own root, such as an invite's redemption
- *  (`admitsOwnRoot`): an invocation of the key's own root, signed with the page's key, before the page holds a delegation. */
+/** Returns the headers that prove `request` as `action`, an action a key invokes with its own root (`ownRootActions`), such as the read
+ *  of its delegations or an invite's redemption: an invocation of the key's own root, which the deployment resolves as controlled by
+ *  whoever signs it, signed with the page's key, before the page holds a delegation. */
 export async function ownRootHeaders({ keys, invocations }: TAuthorityScope, request: TProvedRequest, action: string): Promise<Record<string, string>> {
 	return await invocations.headers(request, undefined, action, await signingKey(keys));
 }
@@ -142,16 +133,15 @@ export async function readingHeaders(scope: TAuthorityScope, url: string, action
 }
 
 /**
- * Returns how a call of `method` is proven, where the call requires `required`, or undefined where the registry doesn't
- * name an action the step requires. The read of the page's delegations proves the key alone, since the page reads its
- * delegations through it. A call that requires an action waits for the page's authority, and is signed under a delegation
- * that allows the action. A call for which the page doesn't hold a delegation carries its headers as they are, and the
- * deployment may allow it without one.
+ * Returns how a call that requires `required` is proven, where `required` is undefined for a call whose step the page doesn't
+ * hold. An action of `ownRoot`, such as the read of the page's delegations, proves the key alone. Any other call waits for the
+ * page's authority, and is signed under a delegation that allows the action. A call for which the page doesn't hold a delegation
+ * carries its headers as they are, and the deployment may allow it without one.
  */
-export function callProof(scope: TAuthorityScope, method: string, required: string | undefined): TProveRequest {
+export function callProof(scope: TAuthorityScope, required: string | undefined, ownRoot: readonly string[]): TProveRequest {
 	return async (request) => {
-		if (method === DELEGATIONS_READ_METHOD) return await keyHeaders(scope, request);
 		if (required === undefined) return request.headers;
+		if (ownRoot.includes(required)) return await ownRootHeaders(scope, request, required);
 		await pageAuthorityReady(scope);
 		const signed = await signedHeaders(scope, { ...request, action: required });
 		return signed === undefined ? request.headers : signed;

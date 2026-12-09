@@ -9,7 +9,6 @@ import { describe, it, expect, afterEach } from "vitest";
 import {
 	forgetPageAuthority,
 	holdGiven,
-	keyHeaders,
 	openPageAuthority,
 	pageAuthority,
 	pageAuthorityReady,
@@ -18,7 +17,8 @@ import {
 	signedHeaders,
 	authorityPort,
 } from "../controllers/page-authority-controller.js";
-import { requiredActionOf } from "../../controllers/registry-controller.js";
+import { heldOwnRootActions, requiredActionOf } from "../../controllers/registry-controller.js";
+import { DELEGATIONS_READ_METHOD } from "@haibun/core/lib/domains/authority-types.js";
 import { holdInvocationSigner } from "../root.js";
 import { httpInvocationSigner } from "../adapters/invocation-signer.js";
 import { CLIENT_LOG_METHOD, RECORD_BLIPS_METHOD } from "../../domains/page-calls.js";
@@ -62,7 +62,8 @@ describe("the key a page controls", () => {
 	it("proves its key alone while it reads its delegations, and holds those delegations beside the actions that don't need one", async () => {
 		let proof: Record<string, string> | undefined;
 		const authority = await openPageAuthority(async () => {
-			proof = await keyHeaders({ url: `${SITE}/rpc/AuthorityStepper-delegationsTo`, method: "POST", headers: { host: "localhost:8123" }, body: "{}" });
+			const request = { url: `${SITE}/rpc/${DELEGATIONS_READ_METHOD}`, method: "POST", headers: { host: "localhost:8123" }, body: "{}" };
+			proof = await authorityPort().prove(requiredActionOf(DELEGATIONS_READ_METHOD), heldOwnRootActions())(request);
 			return { delegations: [delegatedReading], records };
 		}, ["Read:public"]);
 		expect(proof?.["capability-invocation"], "an invocation of a root, which the deployment resolves as the signer's own").toContain('zcap id="urn:zcap:root:');
@@ -78,7 +79,7 @@ describe("the key a page controls", () => {
 		const { controller } = await opened([delegatedAll]);
 		for (const method of [CLIENT_LOG_METHOD, RECORD_BLIPS_METHOD]) {
 			const request = { url: `${SITE}/rpc/${method}`, method: "POST", headers: { host: "localhost:8123" }, body: "{}" };
-			const headers = await authorityPort().prove(method, requiredActionOf(method))(request);
+			const headers = await authorityPort().prove(requiredActionOf(method), heldOwnRootActions())(request);
 			expect(headers[SIGNATURE_HEADER], `${method} is signed by the page's key`).toContain(controller);
 		}
 	});
@@ -89,12 +90,6 @@ describe("the key a page controls", () => {
 		expect(proof["capability-invocation"], "an invocation of the key's own root").toContain('zcap id="urn:zcap:root:');
 		expect(proof["capability-invocation"], "for the action it names").toContain(`action="${REDEEM}"`);
 		expect(pageAuthority(), "a proof of its own root leaves what was delegated unread").toBeUndefined();
-	});
-
-	it("doesn't prove a key it hasn't opened", async () => {
-		await expect(keyHeaders({ url: `${SITE}/rpc/AuthorityStepper-delegationsTo`, method: "POST", headers: {}, body: "{}" })).rejects.toThrow(
-			/while it reads what was delegated to it/,
-		);
 	});
 
 	it("reports why where the browser withholds its key store, which is how a page served over plain http is reached", async () => {

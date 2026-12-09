@@ -23,8 +23,9 @@ describe("the actions a key's own root admits", () => {
 		const stepper = new JoinStepper();
 		await stepper.setWorld(world, [stepper]);
 		const registry = new StepRegistry([stepper], world);
-		expect(ownRootActions(registry.list())).toEqual([DELEGATIONS_READ_ACTION, "JoinStepper:redeem"]);
-		expect(registry.ownRootActions(), "as the registry's list states them").toEqual(ownRootActions(registry.list()));
+		const descriptors = registry.list().map(({ descriptor }) => descriptor);
+		expect(ownRootActions(descriptors)).toEqual([DELEGATIONS_READ_ACTION, "JoinStepper:redeem"]);
+		expect(registry.ownRootActions(), "as the registry's list states them").toEqual(ownRootActions(descriptors));
 		expect(registry.list().find(({ descriptor }) => descriptor.stepName === "redeem")?.descriptor.admitsOwnRoot, "the descriptor serves the reason").toEqual({
 			because: "a key redeems an invite before it holds a delegation",
 		});

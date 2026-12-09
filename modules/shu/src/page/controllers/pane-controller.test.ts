@@ -11,7 +11,7 @@ import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { seqPathDomainDefinition } from "@haibun/core/lib/seq-path.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { SHU_TAG } from "../../domains/elements.js";
-import { requiredActionOf } from "./registry-controller.js";
+import { heldOwnRootActions, requiredActionOf } from "./registry-controller.js";
 import { describe, it, expect, beforeEach } from "vitest";
 import { FRAGMENT_SPEC } from "@haibun/core/lib/domains/media-fragments.js";
 import { getHash, HASH_WRITE, writeHash } from "./hash-controller.js";
@@ -727,7 +727,7 @@ describe("the page's panes", () => {
 		// Online: the arrival path is a real location change, canonicalized by view-hash's ingress listener
 		// (registered at import, so it runs before the pane controller's) before any consumer reads the hash.
 		reloadPage();
-		installServedConduit("", requiredActionOf);
+		installServedConduit("", requiredActionOf, heldOwnRootActions);
 		writeHash("#?label=File&sort=dateModified&col=shu-monitor-column&active=shu-monitor-column", HASH_WRITE.replacement);
 		restorePanes();
 		await flush();

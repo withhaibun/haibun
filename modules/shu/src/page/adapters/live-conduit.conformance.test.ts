@@ -2,7 +2,7 @@
 // Runs one specification against both implementations of the page's conduit. LiveConduit sends each call over /rpc.
 // TestConduit returns results from a function the test supplies.
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
-import { requiredActionOf } from "../controllers/registry-controller.js";
+import { heldOwnRootActions, requiredActionOf } from "../controllers/registry-controller.js";
 import { ACTION_BEGIN } from "@haibun/core/lib/rpc-wire.js";
 import { hostHandshake } from "@haibun/core/lib/test/rpc-answer.js";
 import { installServedConduit } from "../root.js";
@@ -71,7 +71,7 @@ describeConduit("over a running service", () => {
 		return Promise.resolve(rpcAnswer(one.answer, 200));
 	}) as unknown as typeof globalThis.fetch;
 	return {
-		conduit: installServedConduit("", requiredActionOf),
+		conduit: installServedConduit("", requiredActionOf, heldOwnRootActions),
 		...arranged,
 		done: () => {
 			globalThis.fetch = fetchWas;

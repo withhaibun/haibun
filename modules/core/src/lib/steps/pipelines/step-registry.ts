@@ -81,7 +81,7 @@ export class StepRegistry {
 	 *  replacement with the same descriptors doesn't call the listeners. */
 	private replace(next: Map<string, StepTool>): void {
 		this.tools = next;
-		this.ownRoot = ownRootActions([...next.values()]);
+		this.ownRoot = ownRootActions([...next.values()].map(({ descriptor }) => descriptor));
 		const described = JSON.stringify(this.descriptors());
 		if (described === this.described) return;
 		this.described = described;

@@ -37,9 +37,6 @@ export const holdGiven = (delegation: TDelegation, replacing: TDelegation | unde
 /** Lets go of what the page holds, so it reads it again. */
 export const forgetPageAuthority = (): void => Authority.forgetPageAuthority(authorityScope());
 
-/** Returns the headers that prove only that the page holds its key. */
-export const keyHeaders = (request: TProvedRequest): Promise<Record<string, string>> => Authority.keyHeaders(authorityScope(), request);
-
 /** Returns the headers that prove `request` as its action, or undefined where the page doesn't hold a delegation that allows it. */
 export const signedHeaders = (request: TProvedRequest & { action: string }): Promise<Record<string, string> | undefined> => Authority.signedHeaders(authorityScope(), request);
 
@@ -57,7 +54,7 @@ export const authorityPort = (): TAuthority => ({
 	ready: pageAuthorityReady,
 	hold: holdGiven,
 	forget: forgetPageAuthority,
-	prove: (method, required): TProveRequest => Authority.callProof(authorityScope(), method, required),
+	prove: (required, ownRoot): TProveRequest => Authority.callProof(authorityScope(), required, ownRoot),
 	readingHeaders: (url, action) => Authority.readingHeaders(authorityScope(), url, action),
 	open: openPageAuthority,
 	proveOwnRoot:

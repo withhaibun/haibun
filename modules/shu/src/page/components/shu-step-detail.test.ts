@@ -5,7 +5,7 @@
  * the graph; the variables' quads come from a stubbed RPC behind LiveConduit.
  */
 import { declareGraphSpec } from "../../test/catalog-fixture.js";
-import { requiredActionOf } from "../controllers/registry-controller.js";
+import { heldOwnRootActions, requiredActionOf } from "../controllers/registry-controller.js";
 import { serveThePage, newPage } from "../../test/setup.js";
 import { ACTUALITY_RELS, actualityStore, cachedGraphOver } from "../client-cache/actuality-store.test-fake.js";
 import { describe, it, expect, beforeEach } from "vitest";
@@ -38,7 +38,7 @@ describe("shu-step-detail", () => {
 	beforeEach(async () => {
 		newPage();
 		document.body.innerHTML = "";
-		installServedConduit("", requiredActionOf);
+		installServedConduit("", requiredActionOf, heldOwnRootActions);
 		serveThePage();
 		installCarriedEventStream();
 		if (!customElements.get("shu-spinner")) customElements.define("shu-spinner", class extends HTMLElement {});

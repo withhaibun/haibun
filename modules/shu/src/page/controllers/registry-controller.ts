@@ -7,6 +7,8 @@ import type { ReactiveController, ReactiveControllerHost } from "lit";
 import type { TDomainDiscoveryInfo, TPredicate, TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import { SHOW_STEP_DEFINITIONS_METHOD, SHOW_STEPS_ACTION } from "@haibun/core/lib/step-discovery.js";
 import { PAGE_CALL_ACTIONS } from "../domains/page-calls.js";
+import { DELEGATIONS_READ_ACTION, DELEGATIONS_READ_METHOD } from "@haibun/core/lib/domains/authority-types.js";
+import { ownRootActions } from "@haibun/core/lib/steps/derivations/own-root.js";
 import { pageRegistry, registryScope } from "../root.js";
 import { readSteps } from "../pipelines/read-steps.js";
 import { heldSteps } from "../pipelines/held-catalog.js";
@@ -120,13 +122,21 @@ export function registryOrigin(): TRegistryOrigin | undefined {
 	return read.from === "site" ? { from: "site" } : { from: "device", savedAt: read.savedAt };
 }
 
-/** The actions of the page's own calls, discovery's among them. */
-const OWN_CALL_ACTIONS: Readonly<Record<string, string>> = { [SHOW_STEP_DEFINITIONS_METHOD]: SHOW_STEPS_ACTION, ...PAGE_CALL_ACTIONS };
+/** The actions of the page's own calls, the read of its delegations and discovery's among them. */
+const OWN_CALL_ACTIONS: Readonly<Record<string, string>> = {
+	[DELEGATIONS_READ_METHOD]: DELEGATIONS_READ_ACTION,
+	[SHOW_STEP_DEFINITIONS_METHOD]: SHOW_STEPS_ACTION,
+	...PAGE_CALL_ACTIONS,
+};
 
-/** Returns the action a call of `method` requires: the action the page states for a call of its own (discovery, a diagnostic,
- *  its occurrences), which it holds without a read of actuality's steps, and the action the step declares otherwise, or
- *  undefined where the page doesn't hold the step. */
+/** Returns the action a call of `method` requires: the action the page states for a call of its own (its delegations, discovery,
+ *  a diagnostic, its occurrences), which it holds without a read of actuality's steps, and the action the step declares otherwise,
+ *  or undefined where the page doesn't hold the step. */
 export const requiredActionOf = (method: string): string | undefined => (method in OWN_CALL_ACTIONS ? OWN_CALL_ACTIONS[method] : findStep(method)?.capability);
+
+/** Returns the actions a key invokes with its own root, among the steps the page holds: before the page's first read of them, the read of
+ *  its delegations alone. */
+export const heldOwnRootActions = (): string[] => ownRootActions(heldList()?.steps ?? []);
 
 /** Calls `listener` each time the page reads actuality's steps again. Returns the call that stops it. */
 export const onStepsChanged = (listener: () => Promise<void> | void): (() => void) =>

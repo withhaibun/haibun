@@ -3,7 +3,7 @@
  * A page open on actuality reads actuality's steps again when actuality adds to them: actuality signals the change on its
  * stream, and the page reads its steps again over RPC. Actuality adds steps while a page is open when it starts another host.
  */
-import { requiredActionOf } from "../controllers/registry-controller.js";
+import { heldOwnRootActions, requiredActionOf } from "../controllers/registry-controller.js";
 import { SSE_ROUTE } from "@haibun/core/lib/rpc-wire.js";
 import { describe, it } from "vitest";
 import { AStepper } from "@haibun/core/lib/astepper.js";
@@ -42,7 +42,7 @@ class StepsPage extends AStepper {
 			action: async ({ base }) => {
 				endPage();
 				await serveThePageFrom(base);
-				installServedConduit(base, requiredActionOf);
+				installServedConduit(base, requiredActionOf, heldOwnRootActions);
 				installServedEventStream(`${base}${SSE_ROUTE}`);
 				// The stream is open before the page reads, so the page reads its steps once and then once for the change.
 				await new Promise<void>((resolve) => {

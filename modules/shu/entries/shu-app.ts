@@ -67,7 +67,7 @@ import {
 	pageBuild,
 	responseTimeoutMs,
 } from "../src/page/controllers/hydration-controller.js";
-import { getAvailableSteps, requiredActionOf } from "../src/page/controllers/registry-controller.js";
+import { getAvailableSteps, heldOwnRootActions, requiredActionOf } from "../src/page/controllers/registry-controller.js";
 import { hydrateClientCache } from "../src/page/client-cache/controllers/device-controller.js";
 import { viewsShown } from "../src/page/client-cache/controllers/actuality-controller.js";
 import { followRunningTurns } from "../src/page/ask/controllers/conversation-controller.js";
@@ -110,7 +110,7 @@ async function start(): Promise<void> {
 	// mount path, so the prefix is the address up to the mount path: empty where the site serves the app at its origin, and the
 	// reverse proxy's prefix where the page is addressed under it, so the page's calls to the site go through the proxy.
 	const routeBase = location.pathname.slice(0, Math.max(0, location.pathname.length - apiBase.length));
-	startPage(authorityPort(), requiredActionOf, routeBase);
+	startPage(authorityPort(), requiredActionOf, heldOwnRootActions, routeBase);
 	// The page that embeds shu at the deployment's embedder origin posts the page the reader has open and a delegation to
 	// shu's key.
 	const embedder = carried === undefined && window.parent !== window ? deploymentEmbedderOrigin() : undefined;

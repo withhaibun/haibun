@@ -318,8 +318,8 @@ export function installConduit(conduit: TConduit): TConduit {
 
 /** Installs the conduit that calls the site at `basePath`, signed with the page's authority under the action `required`
  *  returns for each method. A served page installs it. */
-export function installServedConduit(basePath: string, required: (method: string) => string | undefined): TConduit {
-	const prove = (method: string): TProveRequest => pageAuthorityPort().prove(method, required(method));
+export function installServedConduit(basePath: string, required: (method: string) => string | undefined, ownRoot: () => readonly string[]): TConduit {
+	const prove = (method: string): TProveRequest => pageAuthorityPort().prove(required(method), ownRoot());
 	const forgetAuthority = (): void => pageAuthorityPort().forget();
 	return installConduit(
 		new LiveConduit(
@@ -339,13 +339,13 @@ export const installCarriedConduit = (): TConduit => installConduit(carriedCondu
  *  site serves under `routeBase`, or of a page that carries a record of actuality. `routeBase` is the path prefix below the
  *  site's origin the app's routes are served under: the empty string where the site serves them at its origin, and the prefix
  *  of a reverse proxy where the page is addressed under it, so the page's calls to the site pass through the proxy. */
-export function startPage(authority: TAuthority, required: (method: string) => string | undefined, routeBase: string): void {
+export function startPage(authority: TAuthority, required: (method: string) => string | undefined, ownRoot: () => readonly string[], routeBase: string): void {
 	installAuthority(authority);
 	if (pageHydration().carried() !== undefined) {
 		installCarriedConduit();
 		installCarriedEventStream();
 	} else {
-		installServedConduit(routeBase, required);
+		installServedConduit(routeBase, required, ownRoot);
 		installServedEventStream(`${routeBase}${SSE_ROUTE}`);
 	}
 }

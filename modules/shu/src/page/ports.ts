@@ -129,8 +129,8 @@ export type TAuthority = {
 	hold(delegation: TDelegation, replacing: TDelegation | undefined): void;
 	/** Lets go of what the page holds, so it reads it again. */
 	forget(): void;
-	/** Returns how a call of `method` is proven, where the call requires `required`. */
-	prove(method: string, required: string | undefined): TProveRequest;
+	/** Returns how a call is proven, where the call requires `required`, and a key invokes the actions of `ownRoot` with its own root. */
+	prove(required: string | undefined, ownRoot: readonly string[]): TProveRequest;
 	/** Returns the headers of a GET of the absolute address `url` as `action`. */
 	readingHeaders(url: string, action: string): Promise<Record<string, string>>;
 	/** Reads what the page holds: its key, and what `read` returns as delegated to it, beside what `withoutDelegation` allows. */

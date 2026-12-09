@@ -15,7 +15,7 @@
 import { hasValue } from "@haibun/core/lib/records/domains/class-expression.js";
 import { heldRecordIri } from "@haibun/core/lib/test/declared-types.js";
 import { catalogOf, declareCatalog, declareRegistry, declareSpec, declareGraphSpec } from "../../../test/catalog-fixture.js";
-import { requiredActionOf } from "../../controllers/registry-controller.js";
+import { heldOwnRootActions, requiredActionOf } from "../../controllers/registry-controller.js";
 import { serveThePage, setupShuTest, stepsShown, newPage, type TDispatch } from "../../../test/setup.js";
 import { describe, it, expect, beforeEach } from "vitest";
 import { GraphDataController, currentSnapshot, mergeIntoSnapshots, pinSubjects, setActiveViewId, subscribeSnapshot, viewContext } from "./graph-data-controller.js";
@@ -207,7 +207,7 @@ describe("the graph a page caches, without a server to query", () => {
 	beforeEach(() => {
 		newPage();
 		serveThePage();
-		installServedConduit("", requiredActionOf);
+		installServedConduit("", requiredActionOf, heldOwnRootActions);
 		serveThePage();
 		installCarriedEventStream();
 		globalThis.fetch = () => Promise.reject(new TypeError("this page lacks a server"));
@@ -245,7 +245,7 @@ describe("the dropdown values a reader is offered, without a server to query", (
 	beforeEach(() => {
 		newPage();
 		serveThePage();
-		installServedConduit("", requiredActionOf);
+		installServedConduit("", requiredActionOf, heldOwnRootActions);
 		serveThePage();
 		installCarriedEventStream();
 		globalThis.fetch = () => Promise.reject(new TypeError("this page lacks a server"));
@@ -276,7 +276,7 @@ describe("the rows a graph query names, without a server to query", () => {
 	beforeEach(() => {
 		newPage();
 		serveThePage();
-		installServedConduit("", requiredActionOf);
+		installServedConduit("", requiredActionOf, heldOwnRootActions);
 		serveThePage();
 		installCarriedEventStream();
 		globalThis.fetch = () => Promise.reject(new TypeError("this page lacks a server"));
