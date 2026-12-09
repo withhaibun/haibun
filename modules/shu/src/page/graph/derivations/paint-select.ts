@@ -5,7 +5,7 @@
  * render the chosen paint inline. As map/image/mesh paints land, they register here under their own upper concepts.
  */
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
-import { isGanttable } from "./gantt-model.js";
+import { isGanttable, type TStatesOf } from "./gantt-model.js";
 import type { TCatalog } from "../../derivations/catalog.js";
 import { edgeRel as coreEdgeRel } from "@haibun/core/lib/domains/resources.js";
 
@@ -24,9 +24,9 @@ export function browserRelOf(catalog: TCatalog, predicate: string, graph: string
 }
 
 /** Paint view-types the data supports, offered in the graph's view-type control alongside the layout choices (force /
- *  left-right / top-down). Each is a layout the graph morphs into in place, start-time data ⇒ the gantt layout. */
-export function availablePaints(quads: TQuad[], relOf: (predicate: string, graph: string) => string): TPaintView[] {
+ *  left-right / top-down). Each is a layout the graph morphs into in place, start-time data or tasks ⇒ the gantt layout. */
+export function availablePaints(quads: TQuad[], relOf: (predicate: string, graph: string) => string, statesOf: TStatesOf): TPaintView[] {
 	const paints: TPaintView[] = [];
-	if (isGanttable(quads, relOf)) paints.push({ id: "gantt", label: "Gantt" });
+	if (isGanttable(quads, relOf, statesOf)) paints.push({ id: "gantt", label: "Gantt" });
 	return paints;
 }

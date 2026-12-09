@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { quadsToGanttModel, isGanttable, cascadeReschedule, canonicalRel, rescheduleWrites } from "./gantt-model.js";
+import { quadsToGanttModel, isGanttable, cascadeReschedule, canonicalRel, rescheduleWrites, UNDATED_TASK_MS } from "./gantt-model.js";
 import type { TGanttTask } from "./gantt-model.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
@@ -65,9 +65,35 @@ describe("quadsToGanttModel / isGanttable (fields recognised via the gantt upper
 		]);
 	});
 
-	it("isGanttable is true iff some subject carries a ganttStart-kind property", () => {
-		expect(isGanttable(quads, canonicalRel)).toBe(true);
-		expect(isGanttable([q("x", "name", "y")], canonicalRel)).toBe(false);
+	it("places a task that states no start after its prerequisites for a day, from the first start, else the first time a record was generated", () => {
+		const open = [TASK_STATE.open];
+		const states = new Map([
+			["read", open],
+			["write", open],
+			["ship", open],
+		]);
+		const plan = [
+			q("read", LinkRelations.GENERATED_AT_TIME.rel, "2026-03-04"),
+			q("write", LinkRelations.REQUIRES.rel, "read"),
+			q("write", LinkRelations.GENERATED_AT_TIME.rel, "2026-03-04"),
+			q("ship", LinkRelations.REQUIRES.rel, "write"),
+			q("ship", LinkRelations.REQUIRES.rel, "read"),
+		];
+		const spans = (m: ReturnType<typeof quadsToGanttModel>) => m.tasks.map(({ id, start, end }) => [id, start, end]);
+		const from = day("2026-03-04");
+		expect(spans(quadsToGanttModel(plan, canonicalRel, states))).toEqual([
+			["read", from, from + UNDATED_TASK_MS],
+			["write", from + UNDATED_TASK_MS, from + 2 * UNDATED_TASK_MS],
+			["ship", from + 2 * UNDATED_TASK_MS, from + 3 * UNDATED_TASK_MS],
+		]);
+		const dated = [q("read", LinkRelations.STARTED_AT_TIME.rel, "2026-01-01"), q("read", LinkRelations.ENDED_AT_TIME.rel, "2026-01-03"), ...plan];
+		expect(spans(quadsToGanttModel(dated, canonicalRel, states)).slice(1, 2), "after a prerequisite's recorded end").toEqual([["write", day("2026-01-03"), day("2026-01-04")]]);
+	});
+
+	it("isGanttable is true iff some subject carries a ganttStart-kind property or holds task states", () => {
+		expect(isGanttable(quads, canonicalRel, NO_STATES)).toBe(true);
+		expect(isGanttable([q("x", "name", "y")], canonicalRel, NO_STATES)).toBe(false);
+		expect(isGanttable([q("x", "name", "y")], canonicalRel, new Map([["x", []]]))).toBe(true);
 	});
 });
 

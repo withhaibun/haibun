@@ -9,12 +9,12 @@ const idRel = (p: string): string => p;
 
 describe("availablePaints", () => {
 	it("offers the Gantt view-type when a node carries a start-time rel", () => {
-		const paints = availablePaints([q("t1", LinkRelations.STARTED_AT_TIME.rel, "2026-01-01"), q("t1", "name", "Design")], idRel);
+		const paints = availablePaints([q("t1", LinkRelations.STARTED_AT_TIME.rel, "2026-01-01"), q("t1", "name", "Design")], idRel, new Map());
 		expect(paints.map((p) => p.id)).toEqual(["gantt"]);
 		expect(itemAt(paints, 0).label).toBe("Gantt");
 	});
 
 	it("doesn't offer paint view-types for data without their rels", () => {
-		expect(availablePaints([q("x", "name", "y")], idRel)).toEqual([]);
+		expect(availablePaints([q("x", "name", "y")], idRel, new Map())).toEqual([]);
 	});
 });

@@ -1271,7 +1271,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		const detail: GraphSceneChangedDetail = {
 			groupByAxes: this.groupByAxes,
 			forces: this.renderType.forces,
-			paintOptions: availablePaints(this.model.visibleQuads, relationOfPredicate),
+			paintOptions: availablePaints(this.model.visibleQuads, relationOfPredicate, this.model.taskStates),
 			counts: { nodes: this.nodeMap.size - references, references, edges: links.length, relTypes, omitted, pruned: this.visible.pruned },
 			latestStep: latestStep(this.model.clusters, this.model.visibleQuads),
 			axisLegend: this.renderType.axisLegend(),
