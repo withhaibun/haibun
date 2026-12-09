@@ -64,6 +64,7 @@ const settingsGroup = (group: (typeof SETTINGS_GROUP)[keyof typeof SETTINGS_GROU
 /** The outcomes of shu's view waypoints, which a feature states and each waypoint below declares. A feature states that an outcome
  *  doesn't hold as `untilNotThat(<outcome>)`, which reads the waypoint's proof. */
 export const views = {
+	pageFollowsActuality: () => "the page follows actuality",
 	focusWithTab: (view: string) => `element ${targetTerm(view)} holds keyboard focus`,
 	showsRowFirst: (view: string, row: string) => `view ${targetTerm(view)} shows row ${row} first`,
 	showsRowContaining: (view: string, text: string) => `view ${targetTerm(view)} shows a row containing ${text}`,
@@ -230,6 +231,8 @@ const runLastStepForm = (outcome: string): string[] => [
 
 export const backgrounds: TKirejiExport = {
 	"Shu views": [
+		"A page that a site serves follows actuality once its stream of actuality's events opens: its main area is busy until then. A view a step shows reaches only a page that follows, since the stream sends the events after the page connects.",
+		...proved("Read that the page follows actuality", [stateIs(T.main, SHU_ATTR.ARIA_BUSY, "false")], views.pageFollowsActuality()),
 		wayfareHeading("Move keyboard focus with Tab"),
 		'press "Tab"',
 		`waypoint ${views.focusWithTab(VIEW)} with variable ${targetInPlace(DOMAIN_PAGE_LOCATOR, VIEW)}.focused is "true"`,

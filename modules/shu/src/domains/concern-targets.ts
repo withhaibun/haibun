@@ -34,7 +34,7 @@ export const {
 	// The page and its strip.
 	"page-root": plain("The root of the page's HTML, which holds its header and its main area"),
 	header: plain("The page's header"),
-	main: plain("The page's main area, which holds its columns"),
+	main: plain("The page's main area, which holds its columns, and is busy until the page's stream of actuality's events opens"),
 	"dock-toggle": plain("The page strip's control that opens and closes the pane docked along the bottom of the page"),
 	"page-settings": plain("The page strip's control that opens the page's settings"),
 	status: plain("The page strip's statement of the page's connection to actuality"),

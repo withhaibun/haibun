@@ -16,7 +16,10 @@ import { DOCK_FOOTPRINT, INDEX_PANE_KEY, SHU_ATTR, SHU_EVENT, SHU_TAG } from "..
 import { ShuElement, EmptyStateSchema, applyTapTarget, findTapTarget, withinTapToolbar, type TLinkedData } from "./shu-element.js";
 import { getPageTapAction, TAP_ACTION_EVENT, type TTapActionState } from "../controllers/tap-action-controller.js";
 import { defineElement, loadComponent, unloadedPart } from "../controllers/element-controller.js";
-import { subscribeBatchedEvents } from "../controllers/event-stream-controller.js";
+import { follows, hasEventStream, streamStatus, subscribeBatchedEvents } from "../controllers/event-stream-controller.js";
+import { setAccessible } from "./accessible-attributes.js";
+import { ARIA_PART } from "../../domains/aria.js";
+import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { activePane, pageContext, stripPanes, timeCursor } from "../controllers/page-cell-controller.js";
 import { paneOpsFor } from "../derivations/affordances.js";
 import { BreadcrumbNavSchema, FilterChangeSchema } from "../domains/page-state.js";
@@ -158,6 +161,12 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 		}
 		const opening = this.#opening();
 		if (opening.status !== "opened") return;
+		// The page's main area is busy until actuality's events reach the page, so what a step shows once the page opens reaches it.
+		if (hasEventStream()) {
+			const main = this.closest(concernSelector({ concern: SHU_CONCERNS.main }));
+			if (main === null) throw new Error("<shu-page> follows actuality inside the page's main area");
+			this.watchSignal(streamStatus().state, (status) => setAccessible(main, { [ARIA_PART.busy]: String(!follows(status)) }));
+		}
 		this.watchSignal(getPageTapAction().state, ({ primed }: TTapActionState) => {
 			if (primed !== null) return this.setAttribute(SHU_ATTR.TAP_ACTION, primed);
 			this.#clearActiveTapElement();
