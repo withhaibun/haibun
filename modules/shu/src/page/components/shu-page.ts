@@ -35,6 +35,7 @@ import { appAccessLevel, viewQuery } from "../controllers/view-query-controller.
 import { ViewQuerySchema } from "../domains/view-query.js";
 import { PANE_ATTACH, activatePane, dismissNewestPane, dismissPane, relabelPane, openStrip, requestPane, requestPaneFrom, restorePanes } from "../controllers/pane-controller.js";
 import { PaneOpenSchema } from "../derivations/pane-kinds.js";
+import { indexMinimizedAtOpening } from "../derivations/address.js";
 import "./shu-page-key.js";
 import "./shu-column-strip.js";
 import "./shu-column-pane.js";
@@ -294,14 +295,16 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 		// the active pane; one that doesn't leaves the index pane active.
 		if (activePane.get() === null) activePane.set(INDEX_PANE_KEY);
 		restorePanes();
-		// The index pane minimizes to its spine to give actuality's views room, since a reader shown them didn't ask for a view, and
-		// for an address that names panes without a type or a search, which holds no query to list. A press opens it again.
+		// The index pane minimizes to its spine to give actuality's views room, and opens for an address that names a type or a search.
+		// A press opens or minimizes it again.
+		// X-DECISION: an address that names a type or a search opens the index, whose minimized state an earlier page kept, since the
+		// pane persists it and that address names the list the index shows.
 		const { label, q } = viewQuery.current;
-		const namesPanesOnly = activePane.get() !== INDEX_PANE_KEY && label === null && q === null;
-		if (shown.length > 0 || namesPanesOnly) {
+		const minimized = indexMinimizedAtOpening({ shown: shown.length, indexActive: activePane.get() === INDEX_PANE_KEY, label, q });
+		if (minimized !== undefined) {
 			const index = this.#indexPane();
-			if (!index) throw new Error("the page opened on panes without an index pane to minimize");
-			index.setMinimized(true);
+			if (!index) throw new Error("the page opened without an index pane");
+			index.setMinimized(minimized);
 		}
 	}
 

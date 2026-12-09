@@ -30,6 +30,27 @@ export function panesLast(params: URLSearchParams): URLSearchParams {
 	return params;
 }
 
+/** Returns the hash of `arrival` with the columns and the active pane that `layout` names in place of its own. The arrival's other
+ *  parameters, such as the type and the search a reader's address names, stay as the arrival states them. */
+export function withPanesOf(arrival: string, layout: string): string {
+	const params = hashParams(arrival);
+	const panes = hashParams(layout);
+	for (const name of [COLUMN_PARAM, ACTIVE_PARAM]) {
+		params.delete(name);
+		for (const value of panes.getAll(name)) params.append(name, value);
+	}
+	return hashOf(params);
+}
+
+/** Returns whether the index pane opens minimized for an opening: minimized where the page opens on actuality's views or on an address
+ *  that names panes without a type or a search, since that address holds no query to list, and open where the address names a type
+ *  or a search, whose list the index shows. Returns undefined where the address states neither, so the pane keeps the reader's state. */
+export function indexMinimizedAtOpening({ shown, indexActive, label, q }: { shown: number; indexActive: boolean; label: string | null; q: string | null }): boolean | undefined {
+	const listsQuery = label !== null || q !== null;
+	if (shown > 0 || (!indexActive && !listsQuery)) return true;
+	return listsQuery ? false : undefined;
+}
+
 /** Returns the hash that names `columns` in their order, and sets each parameter of `state` where it is stated. A page that
  *  starts on actuality's views is given it, and a link to a view opened with its state addresses it. */
 export function hashWithColumns(columns: readonly string[], state?: Readonly<Record<string, string>>): string {

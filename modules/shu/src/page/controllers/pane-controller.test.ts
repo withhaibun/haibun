@@ -312,6 +312,21 @@ describe("the page's panes", () => {
 		expect(document.querySelector("shu-column-pane > shu-unification")).not.toBeNull();
 	});
 
+	it("restores the saved layout's panes onto an arrival that names a type and no pane, and keeps the type", async () => {
+		pagePreferences().write(SHU_TAG.COLUMN_PANE, LAYOUT_KEY, () => ({ hash: "#?label=StandingQuery&col=shu-unification&active=shu-unification" }));
+		writeHash("#?label=Invalidation", HASH_WRITE.replacement);
+		const arrived = document.createElement("shu-column-strip");
+		document.body.appendChild(arrived);
+		// biome-ignore lint/suspicious/noExplicitAny: test-only, strip facade is narrower than real ShuColumnStrip.
+		openStrip(arrived as any, IMPORTED_VIEWS, []);
+		restorePanes();
+		await flush();
+		const params = new URLSearchParams(getHash().slice(2));
+		expect(params.get("label")).toBe("Invalidation");
+		expect(params.getAll("col")).toEqual(["shu-unification"]);
+		expect(params.get("active")).toBe("shu-unification");
+	});
+
 	it("a boot column activation BEFORE fromHash must not strip the restored col= views (regression)", async () => {
 		// A reloaded URL carries two restored views and a remembered active pane.
 		writeHash("#?col=shu-polymorphic-graph-view&col=shu-unification&active=shu-unification", HASH_WRITE.replacement);

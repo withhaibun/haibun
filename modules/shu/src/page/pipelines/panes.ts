@@ -107,7 +107,8 @@ export function restoreFromAddress(scope: TPanesScope): void {
 	let hash = live;
 	let seeded = false;
 	if (scope.held.restoreFrom !== undefined) {
-		const saved = scope.held.restoreFrom;
+		// The persisted layout supplies the panes alone, so a type or a search the arrival names stays in the address.
+		const saved = Address.withPanesOf(live, scope.held.restoreFrom);
 		scope.held.restoreFrom = undefined;
 		if (saved !== live) {
 			hash = saved;
