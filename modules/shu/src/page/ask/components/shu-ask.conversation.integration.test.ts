@@ -10,7 +10,6 @@
  */
 import { fileDataParts } from "@haibun/core/lib/domains/media-object.js";
 import { DENOTES } from "@haibun/core/lib/domains/typed-links.js";
-import { CALLED_BY } from "@haibun/core/lib/domains/called.js";
 import type { TStreamChunk } from "@haibun/core/lib/step-stream-context.js";
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
@@ -448,7 +447,7 @@ describe("the model a question is sent to", () => {
 
 describe("what a turn states about itself", () => {
 	it("keeps the context it sent and the calls it made on its response, each in order, and the spinner shows its latest progress", async () => {
-		const call = { name: "GraphStepper-graphQuery", ok: true, record: { persistedAs: "ToolCall", id: "tcall-1" }, by: CALLED_BY.model };
+		const call = { name: "GraphStepper-graphQuery", ok: true, record: { persistedAs: "ToolCall", id: "tcall-1" }, performer: { persistedAs: "Kihan", id: "openai:a-model" } };
 		stated.push({ context: "Email -> total -> 2" }, { status: "dispatching GraphStepper-graphQuery, reading the emails" }, { called: call }, { status: "generated 40 chars" });
 		const { pane, history } = await aPage();
 		await submit(pane, "what do these have in common");
@@ -567,7 +566,7 @@ describe("the ask and the active record", () => {
 
 	it("activates each call its turn makes after its question, so the record the turn reached last leads", async () => {
 		dispatchSubjectEvent({ type: "open", scope: SCOPE.actionsBar });
-		const call = { name: "GraphStepper-getIndividual", ok: true, record: { persistedAs: "ToolCall", id: "tcall-1" }, by: CALLED_BY.model };
+		const call = { name: "GraphStepper-getIndividual", ok: true, record: { persistedAs: "ToolCall", id: "tcall-1" }, performer: { persistedAs: "Kihan", id: "openai:a-model" } };
 		stated.push({ called: call });
 		const { pane } = await aPage();
 		await submit(pane, "what does this say");

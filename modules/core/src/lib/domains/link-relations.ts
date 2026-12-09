@@ -41,6 +41,7 @@ import {
 	OA_PREFIX,
 	OA_SUFFIX,
 	OWL_DISJOINT_WITH,
+	PROV_ACTED_ON_BEHALF_OF,
 	PROV_ENDED_AT_TIME,
 	PROV_GENERATED_AT_TIME,
 	PROV_INVALIDATED,
@@ -230,6 +231,8 @@ export const LinkRelations = {
 	// broad role super-property inRoleOf below. The polymorphic view's HypermediaRole grouping axis therefore derives it
 	// (see roleRels).
 	WAS_ATTRIBUTED_TO: { rel: "wasAttributedTo", uri: PROV_WAS_ATTRIBUTED_TO, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.fromActor, rolePriority: 20 },
+	// Agent → the agent it acts for: a key a delegation names acts for the key that signed the delegation.
+	ACTED_ON_BEHALF_OF: { rel: "actedOnBehalfOf", uri: PROV_ACTED_ON_BEHALF_OF, range: REL_RANGE.iri },
 	WAS_GENERATED_BY: { rel: "wasGeneratedBy", uri: PROV_WAS_GENERATED_BY, range: REL_RANGE.iri },
 	// The record from whose content a record was derived: the document or the message that names a person.
 	WAS_DERIVED_FROM: { rel: "wasDerivedFrom", uri: PROV_WAS_DERIVED_FROM, range: REL_RANGE.iri },

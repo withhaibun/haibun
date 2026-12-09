@@ -19,7 +19,7 @@ import { SHU_ATTR, SHU_EVENT, SHU_TAG, ChatRoleSchema, type TChatRole } from "..
 import { defineElement } from "../../controllers/element-controller.js";
 import { MarkdownRendererController } from "../../controllers/markdown-renderer-controller.js";
 import { patternRef, recordRef, stepRef } from "../../components/shu-ref.js";
-import { CALLED_BY, CalledSchema } from "@haibun/core/lib/domains/called.js";
+import { CalledSchema } from "@haibun/core/lib/domains/called.js";
 import { ICON_STEP_COMPLETED, RETURNED_TO_CALLER } from "@haibun/core/lib/domains/protocol.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { BundleSchema, ChatMessageViewSchema, type TBundle, type TQuestionFork } from "../../../domains/schemas.js";
@@ -254,7 +254,7 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 						m.calls.length > 0
 							? disclosure(
 									"Calls",
-									html`<ol>${m.calls.map(({ name, ok, record, by }) => html`<li>${stepRef(StepMethodSchema.parse(name), `${ok ? ICON_STEP_COMPLETED : RETURNED_TO_CALLER} ${name}`)} ${recordRef(record, "call record")}${by === CALLED_BY.reader ? html` <span data-concern=${SHU_CONCERNS["chat-call-by-reader"]}>run by the reader</span>` : ""}</li>`)}</ol>`,
+									html`<ol>${m.calls.map(({ name, ok, record, performer }) => html`<li>${stepRef(StepMethodSchema.parse(name), `${ok ? ICON_STEP_COMPLETED : RETURNED_TO_CALLER} ${name}`)} ${recordRef(record, "call record")} ${recordRef(performer, undefined, pageConcern("chat-call-performer"))}</li>`)}</ol>`,
 									this.state.callsOpen,
 									{ count: m.calls.length, onToggle: (callsOpen) => this.setState({ callsOpen }), concern: pageConcern("chat-calls") },
 								)

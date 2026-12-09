@@ -6,7 +6,18 @@
  * module of their own that page bundles don't include.
  */
 import * as z from "zod";
-import { OA_FRAGMENT_SELECTOR, OA_SPECIFIC_RESOURCE, OA_TEXT_QUOTE_SELECTOR, PROV_ACTIVITY, PROV_AGENT, PROV_ENTITY, SCHEMA_ENCODING, SEC_CONTROLLER } from "./vocabularies.js";
+import {
+	NAMESPACE,
+	OA_FRAGMENT_SELECTOR,
+	OA_SPECIFIC_RESOURCE,
+	OA_TEXT_QUOTE_SELECTOR,
+	PROV_ACTIVITY,
+	PROV_AGENT,
+	PROV_ENTITY,
+	SCHEMA_ADDITIONAL_TYPE,
+	SCHEMA_ENCODING,
+	SEC_CONTROLLER,
+} from "./vocabularies.js";
 import { fromJsonText } from "./json-text.js";
 import {
 	Access,
@@ -70,8 +81,19 @@ export const principalDomainDefinition: TDomainDefinition = declareDomain({
 		// A published identity is public. A key that a private record names, such as a private capability's controller, is
 		// private, so a reader who can't read that record can't list the key either.
 		accessLevel: [Access.public, Access.private],
-		properties: { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel, controller: LinkRelations.CONTROLLER.rel, publicKey: LinkRelations.PUBLIC_KEY.rel },
-		edges: { service: { rel: LinkRelations.SERVICE.rel, range: ENDPOINT_LABEL } },
+		// The kind of agent a Principal is names a PROV class, so the view of a Principal shows it as that class's term.
+		properties: {
+			id: LinkRelations.IDENTIFIER.rel,
+			name: LinkRelations.NAME.rel,
+			controller: LinkRelations.CONTROLLER.rel,
+			publicKey: LinkRelations.PUBLIC_KEY.rel,
+			kind: { rel: LinkRelations.ADDITIONAL_TYPE.rel, iri: SCHEMA_ADDITIONAL_TYPE, vocab: NAMESPACE.prov },
+		},
+		// The key a delegation names acts for the key that signed it, which can be recorded after it, so the edge reaches a reference.
+		edges: {
+			service: { rel: LinkRelations.SERVICE.rel, range: ENDPOINT_LABEL },
+			[LinkRelations.ACTED_ON_BEHALF_OF.rel]: { rel: LinkRelations.ACTED_ON_BEHALF_OF.rel, range: PRINCIPAL_LABEL, reference: true },
+		},
 		sortColumns: { name: TEXT_COLUMN, controller: TEXT_COLUMN, generatedAtTime: TIME_COLUMN },
 	},
 });

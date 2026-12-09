@@ -3,7 +3,6 @@
  * A chat message reads in the order its turn was made: what the response was made of comes before the response. A question
  * links to the records it carries, so a reader opens what was asked about from the message itself.
  */
-import { CALLED_BY } from "@haibun/core/lib/domains/called.js";
 import { declareSpec } from "../../../test/catalog-fixture.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { anIndividual, aType } from "@haibun/core/lib/conversation/domains/context-patterns.js";
@@ -16,7 +15,7 @@ import { ChatMessageSchema, FORK_CONTROLS, ROLE_TITLE, ShuChatMessage } from "./
 import { rendererLoaded } from "../../controllers/markdown-renderer-controller.js";
 import { SHU_EVENT } from "../../../domains/elements.js";
 import "../../components/shu-ref-element.js";
-import { NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { NOTE_LABEL, PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { REF_DENOTES, markdownRef } from "@haibun/core/lib/domains/typed-links.js";
 import { ICON_STEP_COMPLETED, RETURNED_TO_CALLER } from "@haibun/core/lib/domains/protocol.js";
 import { followPaneRequests } from "../../../test/pane-requests.js";
@@ -24,6 +23,9 @@ import { pagePreferences } from "../../root.js";
 import { SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
+/** The agents that perform a turn's calls: its model, and the reader's key that ran a call the turn was refused. */
+const MODEL = { persistedAs: "Kihan", id: "openai:a-model" };
+const READER_KEY = { persistedAs: PRINCIPAL_LABEL, id: "did:key:z6MkReader" };
 const BUNDLE = { patterns: [anIndividual("Email", "a@test.com"), aType("Email")], accessLevel: "private" };
 
 /** A message's fields that a case doesn't vary: a settled message without text, context or calls, that carries an empty bundle. */
@@ -65,7 +67,7 @@ afterEach(() => document.removeEventListener("click", followPaneLink, { capture:
 
 describe("the order a chat message reads in", () => {
 	it("puts the context sent and the calls made above the response, each closed until a reader opens it", async () => {
-		const calls = [{ name: "GraphStepper-getIndividual", ok: true, record: { persistedAs: "ToolCall", id: "tcall-1" }, by: CALLED_BY.model }];
+		const calls = [{ name: "GraphStepper-getIndividual", ok: true, record: { persistedAs: "ToolCall", id: "tcall-1" }, performer: MODEL }];
 		const el = await rendered({ id: "m1", role: "llm", text: "an answer", status: "completed", context: ["Email -> total -> 1"], calls });
 		const [context, called] = [SHU_TARGETS["chat-context"], SHU_TARGETS["chat-calls"]].map((id) => el.querySelector<HTMLDetailsElement>(targetSelector(id)));
 		const answer = el.querySelector(".chat-text");
@@ -76,7 +78,7 @@ describe("the order a chat message reads in", () => {
 	});
 
 	it.each(["chat-context", "chat-calls"] as const)("keeps a message's %s disclosure open after an update and remount without opening another message's", async (disclosure) => {
-		const calls = [{ name: "GraphStepper-getIndividual", ok: true, record: { persistedAs: "ToolCall", id: "tcall-1" }, by: CALLED_BY.model }];
+		const calls = [{ name: "GraphStepper-getIndividual", ok: true, record: { persistedAs: "ToolCall", id: "tcall-1" }, performer: MODEL }];
 		const message = { id: "disclosure-turn:say", turn: "disclosure-turn", role: "llm", text: "First response", context: ["A source"], calls };
 		const target = targetSelector(SHU_TARGETS[disclosure]);
 		const el = await rendered(message);
@@ -197,23 +199,27 @@ describe("the records a message names", () => {
 
 	it("links each call to its record, marked as a handed-out call is, and each context line to what it is about, and its spinner shows the words that name a record", async () => {
 		const line = markdownRef(CALLED, TOOL_CALL, CALL_ID);
-		const calls = [true, false].map((ok) => ({ name: CALLED, ok, record: { persistedAs: TOOL_CALL, id: CALL_ID }, by: ok ? CALLED_BY.model : CALLED_BY.reader }));
+		const calls = [true, false].map((ok, at) => ({ name: CALLED, ok, record: { persistedAs: TOOL_CALL, id: CALL_ID }, performer: [MODEL, READER_KEY][at] }));
 		const context = [markdownRef("ask-1 -> self -> the question", NOTE_LABEL, "ask-1")];
 		const el = await rendered({ id: "a1", role: "llm", status: "running", context, calls, spinnerStatus: line, spinnerVisible: true });
 		const within = (id: string) => el.querySelector(targetSelector(id)) as ParentNode;
 		expect(refs(within(SHU_TARGETS["chat-calls"]))).toEqual(
-			calls.flatMap(() => [
+			calls.flatMap(({ performer }) => [
 				["step", { method: CALLED }],
 				[REF_DENOTES.individual, { persistedAs: TOOL_CALL, id: CALL_ID }],
+				[REF_DENOTES.individual, performer],
 			]),
 		);
 		expect([...within(SHU_TARGETS["chat-calls"]).querySelectorAll("shu-ref")].map((ref) => ref.textContent)).toEqual([
 			`${ICON_STEP_COMPLETED} ${CALLED}`,
 			"call record",
+			MODEL.id,
 			`${RETURNED_TO_CALLER} ${CALLED}`,
 			"call record",
+			READER_KEY.id,
 		]);
-		expect(within(SHU_TARGETS["chat-calls"]).querySelectorAll(targetSelector(SHU_TARGETS["chat-call-by-reader"])), "the call the reader ran is marked as theirs").toHaveLength(1);
+		const performers = within(SHU_TARGETS["chat-calls"]).querySelectorAll(targetSelector(SHU_TARGETS["chat-call-performer"]));
+		expect(performers, "each call links the agent that performed it").toHaveLength(calls.length);
 		const opened = followPaneRequests();
 		within(SHU_TARGETS["chat-calls"]).querySelector('shu-ref[kind="step"]')?.shadowRoot?.querySelector("a")?.click();
 		expect(opened.requested).toEqual([{ paneType: "step", method: CALLED }]);

@@ -70,7 +70,7 @@ export const {
 	"chat-text": plain("A message's text"),
 	"chat-context": plain("The context a question carries to the model"),
 	"chat-calls": plain("The calls a turn made"),
-	"chat-call-by-reader": plain("The mark of a call the reader ran under the page's key, rather than the turn's model"),
+	"chat-call-performer": plain("The link to the agent that performed a call: the turn's model, or the reader's key that ran it"),
 	"chat-record": plain("A message's link to the Note actuality recorded for it"),
 	"chat-arrived": plain("The control that states what arrived after a reader scrolled away from the end, and returns them to it"),
 	"chat-other-branch": plain("The control that follows another branch of the conversation from a reply"),

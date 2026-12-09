@@ -273,6 +273,8 @@ export const OA_SUFFIX = "oa:suffix" as const;
 export const OA_TAGGING = "oa:tagging" as const;
 export const OA_TEXT_QUOTE_SELECTOR = "oa:TextQuoteSelector" as const;
 export const OWL_DISJOINT_WITH = "owl:disjointWith" as const;
+/** PROV-O's delegation: an agent that acts for another agent, as a key that a delegation names acts for the key that delegated to it. */
+export const PROV_ACTED_ON_BEHALF_OF = "prov:actedOnBehalfOf" as const;
 export const PROV_ENDED_AT_TIME = "prov:endedAtTime" as const;
 export const PROV_GENERATED = "prov:generated" as const;
 export const PROV_GENERATED_AT_TIME = "prov:generatedAtTime" as const;

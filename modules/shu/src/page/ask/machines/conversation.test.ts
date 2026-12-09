@@ -8,7 +8,7 @@
  * turn once. The transcript cases read a session that branches. The transcript shows the branch from the first turn through
  * `onTurn` to the newest leaf below `onTurn`. It offers the newest other branch at each turn where other branches leave.
  */
-import { CALLED_BY, type TCalled } from "@haibun/core/lib/domains/called.js";
+import type { TCalled } from "@haibun/core/lib/domains/called.js";
 import type { TRefusedCall } from "@haibun/core/lib/step-stream-context.js";
 import { describe, expect, it } from "vitest";
 import { NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
@@ -53,7 +53,7 @@ const readBack = (turn: string, inReplyTo?: string): TSessionTurn => aReadBack(t
 const DELEGATED = [ActionSchema.parse("Read:private"), ActionSchema.parse("Example:ask")];
 const REFUSED: TRefusedCall = { step: StepMethodSchema.parse("Example-act"), action: ActionSchema.parse("Example:act"), args: { target: "a" } };
 /** A call the page's turn made and the record that call wrote. */
-const CALL: TCalled = { name: "Example-read", ok: true, record: { persistedAs: "ToolCall", id: "tcall-1" }, by: CALLED_BY.model };
+const CALL: TCalled = { name: "Example-read", ok: true, record: { persistedAs: "ToolCall", id: "tcall-1" }, performer: { persistedAs: "Kihan", id: "openai:a-model" } };
 
 /** One event of each type. Each event that takes a session names SESSION. The `ask` event starts a turn in SESSION. That turn replies to the first turn. */
 const EVENT: Record<TConversationEventType, TConversationEvent> = {

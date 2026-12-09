@@ -1,3 +1,4 @@
+import { SOFTWARE_AGENT_KIND } from "../lib/domains/principal-record.js";
 import { describe, expect, it } from "vitest";
 import { callStoreName } from "../lib/domains/capability-context.js";
 import { mapDefinitionsToDomains } from "../lib/domains/domains.js";
@@ -39,7 +40,13 @@ describe("named stores and at store combinator", () => {
 			undefined,
 			new SqliteQuadLayer({ path: ":memory:", wal: false, readOnly: false, bound: 1_000 }),
 		);
-		await archive.create({ "@type": PRINCIPAL_LABEL, id: "did:example:arch-1", generatedAtTime: "2026-07-01T00:00:00.000Z", accessLevel: Access.private });
+		await archive.create({
+			"@type": PRINCIPAL_LABEL,
+			id: "did:example:arch-1",
+			kind: SOFTWARE_AGENT_KIND,
+			generatedAtTime: "2026-07-01T00:00:00.000Z",
+			accessLevel: Access.private,
+		});
 
 		world.shared.registerNamedStore("archive", archive);
 		expect(world.shared.storeNames()).toEqual(["archive"]);

@@ -17,7 +17,16 @@ import { PRINCIPAL_LABEL } from "./record-labels.js";
  * the Principal.
  *
  * Only public material persists, and the schema doesn't have a private-key field.
+ *
+ * A Principal states its kind of agent as PROV names it. A key is software that signs, so each Principal is a `prov:SoftwareAgent`, and
+ * the agent it acts for is the Principal its `actedOnBehalfOf` edge reaches: the key that delegated to it.
  */
+/** The kind of agent every Principal is: PROV's `prov:SoftwareAgent`, as a term of the prov vocabulary that the type's `kind` field declares. */
+export const SOFTWARE_AGENT_KIND = "SoftwareAgent";
+
+// X-DECISION: the kind admits only prov:SoftwareAgent, so a Principal can't be written as a person. A prov:Person is stated only from a
+// verified proof that a person holds the key, such as a WebAuthn assertion with user verification, which no pairing verifies yet. Until then the
+// kind a view shows can differ from the holder a delegation's caveat states, and the authority reads the caveat, not this kind.
 
 export const PrincipalSchema = PersistedVertexSchema.extend({
 	id: z.string(),
@@ -25,6 +34,7 @@ export const PrincipalSchema = PersistedVertexSchema.extend({
 	name: z.string().optional(),
 	controller: z.string().optional(),
 	publicKey: z.string().optional(),
+	kind: z.literal(SOFTWARE_AGENT_KIND),
 	generatedAtTime: z.string(),
 });
 
