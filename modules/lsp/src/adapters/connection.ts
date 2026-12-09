@@ -28,6 +28,7 @@ function lspConnection(connection: Connection): TLspConnection {
 		},
 		sendDiagnostics: (uri, diagnostics) => void connection.sendDiagnostics({ uri, diagnostics }),
 		sendWorkspaceInfo: (info) => void connection.sendNotification(WORKSPACE_INFO, info),
+		showWarning: (message) => void connection.window.showWarningMessage(message),
 		document: (uri) => documents.get(uri),
 		documents: () => documents.all(),
 	};

@@ -24,6 +24,8 @@ import { LanguageServer } from "./language-server.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { FEATURE_HEADING } from "@haibun/core/lib/domains/feature-headings.js";
+import type { TSearchLinkTargets } from "@haibun/core/lib/domains/link-completion.js";
+import type { TLinkDraft } from "@haibun/core/lib/domains/typed-links.js";
 
 class SampleStepper extends AStepper {
 	description = "Steps that set a variable and take one argument, for the language server to resolve.";
@@ -37,15 +39,17 @@ class SampleStepper extends AStepper {
 function fakeConnection(open: TextDocument[] = []) {
 	const sent: { uri: string; diagnostics: Diagnostic[] }[] = [];
 	const statuses: Parameters<TLspConnection["sendWorkspaceInfo"]>[0][] = [];
+	const warnings: string[] = [];
 	const registered: TLspHandlers[] = [];
 	const connection: TLspConnection = {
 		listen: (handlers) => void registered.push(handlers),
 		sendDiagnostics: (uri, diagnostics) => void sent.push({ uri, diagnostics }),
 		sendWorkspaceInfo: (info) => void statuses.push(info),
+		showWarning: (message) => void warnings.push(message),
 		document: (uri) => open.find((document) => document.uri === uri),
 		documents: () => open,
 	};
-	return { connection, sent, statuses, registered };
+	return { connection, sent, statuses, registered, warnings };
 }
 
 /** Workspaces where every document is outside one. */
@@ -63,12 +67,24 @@ async function wayfareStepper(): Promise<WayfareStepper> {
 /** The outcomes of the waypoints whose rules apply. */
 const outcomes = (stepper: WayfareStepper) => stepper.steps.apply.rules().map(({ outcome }) => outcome);
 
-function serverOver(steppers: AStepper[], options: { open?: TextDocument[]; workspaces?: TWorkspaces; backgrounds?: TFeature[]; log?: TLspLog; world?: TWorld } = {}) {
+/** A store's search that reads nothing, as where no instance is named. */
+const NO_STORE = "no running instance is named";
+const readsNoStore: TSearchLinkTargets = () => Promise.resolve({ unread: NO_STORE });
+
+function serverOver(
+	steppers: AStepper[],
+	options: { open?: TextDocument[]; workspaces?: TWorkspaces; backgrounds?: TFeature[]; log?: TLspLog; world?: TWorld; searchLinkTargets?: TSearchLinkTargets } = {},
+) {
 	const fake = fakeConnection(options.open);
 	const later: (() => void)[] = [];
 	const log = options.log ?? quietLog();
 	const server = new LanguageServer({
-		ports: { connection: fake.connection, workspaces: options.workspaces ?? outsideAWorkspace, clock: { later: (task) => void later.push(task) } },
+		ports: {
+			connection: fake.connection,
+			workspaces: options.workspaces ?? outsideAWorkspace,
+			clock: { later: (task) => void later.push(task) },
+			searchLinkTargets: options.searchLinkTargets ?? readsNoStore,
+		},
 		world: options.world ?? getDefaultWorld(),
 		steppers,
 		backgrounds: options.backgrounds ?? [],
@@ -161,10 +177,12 @@ describe("the language server's completion", () => {
 		const { server, registered } = serverOver(steppers, { open: [document], world });
 		await server.processDocument(featureDocument("/tmp/backgrounds/table.feature", `${FEATURE_HEADING.wayfare}: Lay\nwaypoint Table is laid`));
 		await server.processDocument(document);
-		const labels = registered[0]?.completion({ textDocument: { uri: document.uri }, position: { line: 0, character: 0 } }).map(({ label }) => label);
+		const labels = (await registered[0]?.completion({ textDocument: { uri: document.uri }, position: { line: 0, character: 0 } }))?.map(({ label }) => label);
 		expect(labels).toEqual(expect.arrayContaining(["Knocked twice", "Table is laid", "{m:meal} is ready", "set {name} to {value}"]));
 		expect(labels).not.toContain("apply");
-		const elsewhere = registered[0]?.completion({ textDocument: { uri: "file:///tmp/features/other.feature" }, position: { line: 0, character: 0 } }).map(({ label }) => label);
+		const elsewhere = (await registered[0]?.completion({ textDocument: { uri: "file:///tmp/features/other.feature" }, position: { line: 0, character: 0 } }))?.map(
+			({ label }) => label,
+		);
 		expect(elsewhere).not.toContain("{m:meal} is ready");
 	});
 });
@@ -263,5 +281,52 @@ describe("the language server's output", () => {
 		server.semanticTokens(document.uri);
 		expect(stdout).not.toHaveBeenCalled();
 		expect(log.error).toHaveBeenCalledWith(expect.stringContaining("broken.feature"));
+	});
+});
+
+describe("the language server's completion of a typed link", () => {
+	const OVEN = { persistedAs: "Action", id: "heat-oven", title: "Heat the oven" };
+	const completeAt = async (line: string, searchLinkTargets: TSearchLinkTargets) => {
+		const document = featureDocument("/tmp/links.feature", line);
+		const steppers = [new SampleStepper()];
+		const world = getDefaultWorld();
+		openRunRegistry(world, steppers);
+		const { registered, warnings } = serverOver(steppers, { open: [document], searchLinkTargets, world });
+		const items = await registered[0]?.completion({ textDocument: { uri: document.uri }, position: { line: 0, character: line.length } });
+		return { items, warnings };
+	};
+
+	it("replaces the link's text with a link to each record the store's search finds, by its title, typed where the text states a rel", async () => {
+		const drafts: TLinkDraft[] = [];
+		const finds: TSearchLinkTargets = (draft) => {
+			drafts.push(draft);
+			return Promise.resolve({ hits: [OVEN] });
+		};
+		const mentions = await completeAt("Bake once [oven", finds);
+		expect(mentions.items).toMatchObject([
+			{
+				label: "Heat the oven",
+				filterText: "[oven",
+				textEdit: { range: { start: { line: 0, character: 10 }, end: { line: 0, character: 15 } }, newText: "[Heat the oven](#Action:heat-oven)" },
+			},
+		]);
+		const requires = await completeAt("Bake once [the oven:requires", finds);
+		expect(requires.items?.map(({ textEdit }) => textEdit && "newText" in textEdit && textEdit.newText)).toEqual(["[Heat the oven:requires](#Action:heat-oven)"]);
+		expect(drafts.map(({ words }) => words)).toEqual(["oven", "the oven"]);
+	});
+
+	it("offers nothing where the search reads no store, and shows why once", async () => {
+		const document = featureDocument("/tmp/links.feature", "Bake once [oven");
+		const { registered, warnings } = serverOver([new SampleStepper()], { open: [document] });
+		const at = { textDocument: { uri: document.uri }, position: { line: 0, character: "Bake once [oven".length } };
+		expect(await registered[0]?.completion(at)).toEqual([]);
+		expect(await registered[0]?.completion(at)).toEqual([]);
+		expect(warnings).toEqual([NO_STORE]);
+	});
+
+	it("completes steps outside a link's text, without a search", async () => {
+		const { items, warnings } = await completeAt("Bake once [oven](#Action:heat-oven) and ", readsNoStore);
+		expect(items?.map(({ label }) => label)).toContain("set {name} to {value}");
+		expect(warnings).toEqual([]);
 	});
 });

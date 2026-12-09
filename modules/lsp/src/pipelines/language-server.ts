@@ -16,7 +16,10 @@ import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { constructorName } from "@haibun/core/lib/domains/constructor-name.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { OUTSIDE_A_WORKSPACE, TOKEN_TYPES, type TExecuteToolParams, type TPlacedStep, type TToken, type TWorkspaceStatus } from "../domains/lsp.js";
-import { completionItems } from "../derivations/completion.js";
+import { completionItems, linkCompletionItem } from "../derivations/completion.js";
+import { linkDraft, type TLinkDraft } from "@haibun/core/lib/domains/typed-links.js";
+import { linkVocabularyFor } from "@haibun/core/lib/domains.js";
+import type { CompletionItem, Position } from "vscode-languageserver/node.js";
 import { backgroundNotFound, unresolvedLine, unresolvedString } from "../derivations/diagnostics.js";
 import { fileNameOf, isBackgroundPath, isTypeScript, namesKirejiType, pathOf, samePath } from "../derivations/documents.js";
 import { hoverOf, stepAt } from "../derivations/hover.js";
@@ -72,6 +75,8 @@ export class LanguageServer {
 	readonly #workspaceBackgrounds = new Map<string, TFeature[]>();
 	/** Each document's resolved steps, by its path, which its hover and its semantic tokens read. */
 	readonly #placed = new Map<string, TPlacedStep[]>();
+	/** Why the last search for a link's targets read nothing, which the editor's user was shown. */
+	#unread: string | undefined;
 
 	constructor({ ports, world, steppers, backgrounds, log }: TLanguageServerContext) {
 		this.#ports = ports;
@@ -87,12 +92,18 @@ export class LanguageServer {
 			initialize: () => CAPABILITIES,
 			// A step another process runs isn't listed: the editor completes the steps this process resolves. The document's
 			// resolution starts first, so the waypoints it states complete beside the backgrounds' and the saved ones.
-			completion: ({ textDocument }) => {
+			// Within a typed link's text, the editor completes the records of the running instance's store the link can name.
+			completion: ({ textDocument, position }) => {
+				const before = this.#ports.connection.document(textDocument.uri)?.getText({ start: { line: position.line, character: 0 }, end: position });
+				const draft = before === undefined ? undefined : linkDraft(before, linkVocabularyFor(this.#world.domains));
+				if (before !== undefined && draft !== undefined) return this.#linkCompletions(draft, position, before.slice(draft.from));
 				this.#startResolution(pathOf(textDocument.uri));
-				return runRegistry(this.#world)
-					.list()
-					.filter((tool) => tool.transport === "local")
-					.flatMap((tool) => completionItems(tool.descriptor, tool.stepDef));
+				return Promise.resolve(
+					runRegistry(this.#world)
+						.list()
+						.filter((tool) => tool.transport === "local")
+						.flatMap((tool) => completionItems(tool.descriptor, tool.stepDef)),
+				);
 			},
 			hover: ({ textDocument, position }) => {
 				const placed = this.#placed.get(pathOf(textDocument.uri));
@@ -104,6 +115,19 @@ export class LanguageServer {
 			changed: (document) => void this.processDocument(document),
 		};
 		this.#ports.connection.listen(handlers);
+	}
+
+	/** The records the running instance's store holds that the link `typed` up to `cursor` can name. Where the search reads none, the
+	 *  editor's user is shown why, once for each reason, and nothing is offered. */
+	async #linkCompletions(draft: TLinkDraft, cursor: Position, typed: string): Promise<CompletionItem[]> {
+		const read = await this.#ports.searchLinkTargets(draft);
+		if ("unread" in read) {
+			if (read.unread !== this.#unread) this.#ports.connection.showWarning(read.unread);
+			this.#unread = read.unread;
+			return [];
+		}
+		this.#unread = undefined;
+		return read.hits.map((hit) => linkCompletionItem(draft, hit, cursor, typed));
 	}
 
 	/** The steps a document resolved, by its path, where it was processed. */

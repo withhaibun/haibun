@@ -37,6 +37,10 @@ import { MAX_PAGE_ROWS, type TCounted } from "@haibun/core/lib/domains/hypermedi
 import { loadedOnFirstUse, pageConduit, pageHydration, pageRegistry, registryScope } from "../root.js";
 import { readSteps } from "../pipelines/read-steps.js";
 import { heldCatalog } from "../pipelines/held-catalog.js";
+import { catalogVocabulary } from "../derivations/link-vocabulary.js";
+import { errorDetail } from "@haibun/core/lib/domains/util.js";
+import { linkHitsOf, linkSearch, type TSearchLinkTargets } from "@haibun/core/lib/domains/link-completion.js";
+import type { TLinkVocabulary } from "@haibun/core/lib/domains/typed-links.js";
 import * as Reads from "../pipelines/read-records.js";
 import * as CallStep from "../pipelines/call-step.js";
 import type { TLink } from "../domains/links.js";
@@ -105,6 +109,19 @@ const LIST_LIMIT = 100;
 
 /** Returns the rows a graph query names. */
 export const queryGraph = (query: Reads.TPageQuery): Promise<TGraphQueryResult> => Reads.queryGraph(scope(), query);
+
+/** The link grammar's vocabulary as the page's catalog states it. */
+export const linkVocabulary = (): TLinkVocabulary => catalogVocabulary(scope().catalog());
+
+/** Searches the site's store for the records a typed link's draft can name, as every read of the page reads it, signed by the page's key.
+ *  Where the search is refused or the site doesn't respond, it reads nothing and states why. */
+export const searchLinkTargets: TSearchLinkTargets = async (draft) => {
+	try {
+		return { hits: linkHitsOf((await queryGraph(linkSearch(draft))).vertices, linkVocabulary()) };
+	} catch (err) {
+		return { unread: `link completion reads no store: ${errorDetail(err)}` };
+	}
+};
 
 /** Returns a record with its edges, at `accessLevel`. */
 export const readIndividual = (label: string, id: string, accessLevel: TAccessQueryLevel): Promise<TIndividualWithEdges> => Reads.readIndividual(scope(), label, id, accessLevel);

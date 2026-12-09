@@ -1,7 +1,9 @@
 import { describe, it, expect } from "vitest";
 import {
 	classifyLinkText,
+	completedLink,
 	declarationAnchor,
+	linkDraft,
 	declaredRow,
 	DECLARED_ROW_TERMS,
 	markdownRef,
@@ -180,5 +182,31 @@ describe("declaredRow", () => {
 		expect(() => declaredRow('<a id="Unknown:n1"></a> **Write it**', {}, undefined, declaring)).toThrow(/doesn't declare a record/);
 		expect(() => declaredRow(`${anchor} the store contract`, {}, undefined, declaring)).toThrow(/doesn't name it/);
 		expect(() => declaredRow(`${anchor} **Write it**`, { [LinkRelations.GENERATED_AT_TIME.rel]: "now" }, undefined, declaring)).toThrow(/doesn't declare a field/);
+	});
+});
+
+describe("linkDraft and completedLink (a typed link a writer types, completed to a record)", () => {
+	const OVEN = { persistedAs: "Note", id: "heat (oven)", title: "Heat the [oven]" };
+
+	it("reads the words after a line's last open bracket, and the rel a typed text states, else mentions", () => {
+		expect(linkDraft("Bake once [the oven", vocab)).toEqual({ from: 10, words: "the oven", rel: LinkRelations.MENTIONS.rel });
+		expect(linkDraft("Bake once [the oven:requires", vocab)).toEqual({ from: 10, words: "the oven", rel: LinkRelations.REQUIRES.rel });
+		expect(linkDraft("Bake once [the oven:requi", vocab), "a rel not yet declared").toEqual({ from: 10, words: "the oven", rel: LinkRelations.MENTIONS.rel });
+	});
+
+	it("reads no draft outside a link's text, or where its text holds no word", () => {
+		expect(linkDraft("Bake once", vocab)).toBeUndefined();
+		expect(linkDraft("[the oven](#Note:oven) and", vocab)).toBeUndefined();
+		expect(linkDraft("Bake once [ ", vocab)).toBeUndefined();
+		expect(linkDraft("Bake once [:requires", vocab)).toBeUndefined();
+	});
+
+	it("completes a link to the record by its title, untyped for mentions and typed for any other rel, as the grammar reads it back", () => {
+		const mentions = completedLink({ from: 0, words: "oven", rel: LinkRelations.MENTIONS.rel }, OVEN);
+		expect(mentions).toBe("[Heat the \\[oven\\]](#Note:heat%20%28oven%29)");
+		const requires = completedLink({ from: 0, words: "oven", rel: LinkRelations.REQUIRES.rel }, OVEN);
+		expect(classifyLinkText("Heat the oven:requires", vocab)).toEqual({ rel: LinkRelations.REQUIRES.rel, linkText: "Heat the oven" });
+		expect(requires.endsWith(":requires](#Note:heat%20%28oven%29)")).toBe(true);
+		expect(resolveLinkTarget("#Note:heat%20%28oven%29", isType)).toMatchObject({ persistedAs: "Note", id: "heat (oven)" });
 	});
 });

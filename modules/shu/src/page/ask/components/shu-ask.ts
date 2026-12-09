@@ -86,6 +86,9 @@ import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { readerZone } from "../../derivations/time-format.js";
 import { sessionLabel, type TListedSession } from "../derivations/session-label.js";
 import "../../components/shu-combobox.js";
+import { LinkCompletionController } from "../../controllers/link-completion-controller.js";
+import { linkVocabulary, searchLinkTargets } from "../../controllers/read-controller.js";
+import { linkCompletionTemplate } from "../../components/link-completion.js";
 import "../../components/shu-field.js";
 import { LoadController } from "../../controllers/load-controller.js";
 import { readOutcome } from "../../controllers/read-controller.js";
@@ -220,6 +223,11 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		}
 		::slotted([slot="mode-toggle"]), ::slotted(.mode-select) { flex: 0 0 auto; }
 		.refusal { flex-basis: 100%; font-size: var(--shu-font-sm); color: var(--shu-error); }
+		.link-completion { flex-basis: 100%; list-style: none; margin: 0; padding: 0; border: var(--shu-border-w) solid var(--shu-border); border-radius: var(--shu-radius); }
+		.link-completion li { padding: var(--shu-space-1) var(--shu-space-3); cursor: pointer; }
+		.link-completion li[aria-selected="true"], .link-completion li:hover { background: var(--shu-bg-hover); }
+		.link-completion .secondary, .link-unread { font-size: var(--shu-font-sm); color: var(--shu-fg-faded); }
+		.link-unread { flex-basis: 100%; }
 		.ask-files, .turn-authority { flex: 0 0 auto; padding: 0 var(--shu-space-4); margin: 0; ${unsafeCSS(SHU_METADATA_CSS)} }
 		.ask-files > .shu-disclosure > summary { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 		.ask-files img { max-height: 4rem; }
@@ -261,6 +269,8 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 	#againRefused: TPageRefusal | null = null;
 	/** Why the question wasn't sent, announced at once as the pane shows it. */
 	readonly #refused = new AnnounceController(this, POLITENESS.assertive);
+	/** The records of the site's store a typed link in the question can name. */
+	readonly #links = new LinkCompletionController(this, searchLinkTargets, linkVocabulary);
 	/** The files the reader added to the question being written: the record actuality keeps each as, which the question
 	 *  names among the records it is about, and the page's own copy of an image, which it shows. */
 	#files: TAddedFile[] = [];
@@ -482,6 +492,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 				${this.#settings.inPane || !this.columnActive ? nothing : iconToggle(this.#settings.settingsToggle)}
 				${this.forkingTemplate()}${this.discussingTemplate()}
 				<textarea class="chat-input" placeholder=${this.inputPlaceholder()} data-concern=${SHU_CONCERNS["chat-input"]} rows="1" autofocus @input=${this.onChatInput} @keydown=${this.onChatKeydown}></textarea>
+				${linkCompletionTemplate(this.#links)}
 				${this.attachTemplate()}
 				${safeHTML(customElementsHtml(uiExtensionTags))}
 				<button type="button" class="send-btn" data-concern=${SHU_CONCERNS["chat-submit"]} style=${running ? "display:none" : ""} @click=${this.submitChat}>Send</button>
@@ -738,6 +749,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		const el = e.target as HTMLTextAreaElement;
 		askDraft.set(el.value);
 		fitToText(el);
+		void this.#links.read(el);
 	};
 
 	protected override firstUpdated(): void {
@@ -756,6 +768,7 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		fitToText(input);
 	}
 	private onChatKeydown = (e: KeyboardEvent): void => {
+		if (this.#links.keydown(e)) return;
 		if (e.key === "Enter" && !e.shiftKey) {
 			e.preventDefault();
 			void this.submitChat();

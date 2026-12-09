@@ -1,0 +1,36 @@
+/**
+ * Completion of a typed link's target: the one search a writer's surface (an editor through the language server, or shu) runs for the
+ * words of a link it types, over every type the store searches, and the records it offers. A surface reads the running instance's store
+ * through its own signed call, and states why it offers nothing where it reads none.
+ */
+import { AccessQuery } from "./access-levels.js";
+import { LinkRelations } from "./link-relations.js";
+import { pageBound, type TRecordQuery } from "../steps/domains/quad-types.js";
+import type { TLinkDraft, TLinkHit, TLinkVocabulary } from "./typed-links.js";
+
+/** How many records a search for a link's target reads. */
+export const LINK_HITS = 20;
+
+/** What a search for a link's target reads: the records it offers, or why it read none, as where no instance responds or nothing
+ *  signs the call. */
+export type TLinkTargets = { readonly hits: readonly TLinkHit[] } | { readonly unread: string };
+
+/** The port a writer's surface searches a link's targets through. */
+export type TSearchLinkTargets = (draft: TLinkDraft) => Promise<TLinkTargets>;
+
+/** The search for a draft's target: the records of every type that hold each of its words, at every level its reader holds. */
+export const linkSearch = (draft: TLinkDraft): TRecordQuery => ({ textQuery: draft.words, accessLevel: AccessQuery.all, bound: pageBound(LINK_HITS) });
+
+/** The records a search's rows hold, each of a type the vocabulary declares, by the id field its type declares, titled by its name, or by
+ *  its id where its type maps no name. A row of another type, or without an id, isn't a target. */
+export function linkHitsOf(rows: readonly Record<string, unknown>[], vocab: TLinkVocabulary): TLinkHit[] {
+	return rows.flatMap((row) => {
+		const persistedAs = row["@type"];
+		const type = typeof persistedAs === "string" ? vocab.typeOf(persistedAs) : undefined;
+		const id = type === undefined ? undefined : row[type.id];
+		if (typeof persistedAs !== "string" || type === undefined || (typeof id !== "string" && typeof id !== "number")) return [];
+		const nameField = type.fieldOf(LinkRelations.NAME.rel);
+		const name = nameField === undefined ? undefined : row[nameField];
+		return [{ persistedAs, id: String(id), title: typeof name === "string" && name !== "" ? name : String(id) }];
+	});
+}

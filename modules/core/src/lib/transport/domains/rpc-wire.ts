@@ -224,7 +224,7 @@ export const RpcRefusalSchema = z.union([StructuredRefusalSchema, FailedCallSche
 export type TRpcRefusal = z.infer<typeof RpcRefusalSchema>;
 
 /** A host's response to a call: its body, or its refusal. */
-type TRpcAnswer = { kind: "answered"; body: unknown } | ({ kind: "refused" } & TRpcRefusal);
+export type TRpcAnswer = { kind: "answered"; body: unknown } | ({ kind: "refused" } & TRpcRefusal);
 
 /** Formats a remedy as text: a place that can't offer it as a control states it so, and a control discloses it as its detail. */
 export function remedySaid(remedy: TRemedy): string {

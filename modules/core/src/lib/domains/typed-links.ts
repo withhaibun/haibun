@@ -300,6 +300,30 @@ export function parseRefHref(href: string | null | undefined, isType: (name: str
 	return null;
 }
 
+/** A typed link as a writer types it, before its `]`: the offset of its `[` in the line, the words of its link text, which a search for
+ *  its target reads, and the rel its text states, `mentions` where it states none or a rel the vocabulary doesn't declare yet. */
+export type TLinkDraft = { readonly from: number; readonly words: string; readonly rel: string };
+
+/** A record a draft's link can name: its type, its id and its title. */
+export type TLinkHit = TIndividualAddress & { readonly title: string };
+
+/** Returns the link a writer types at the end of `before`, the line up to the cursor: the text after its last `[` where no `]` follows,
+ *  and the words of a typed text before its colon. Undefined where the line ends outside a link's text, or its text holds no word. */
+export function linkDraft(before: string, vocab: TLinkVocabulary): TLinkDraft | undefined {
+	const from = before.lastIndexOf("[");
+	const text = before.slice(from + 1);
+	if (from === -1 || text.includes("]")) return undefined;
+	const groups = TYPED_TEXT.exec(text.trim())?.groups;
+	const rel = groups?.rel !== undefined && vocab.relRange(groups.rel) !== undefined ? groups.rel : LinkRelations.MENTIONS.rel;
+	const words = (groups === undefined ? text : (groups.linkText ?? "")).trim();
+	return words === "" ? undefined : { from, words, rel };
+}
+
+/** Returns the link that completes `draft` to `hit`: the hit's title as its text, typed with the draft's rel unless the rel is `mentions`,
+ *  which an untyped link states. */
+export const completedLink = (draft: TLinkDraft, hit: TLinkHit): string =>
+	markdownRef(draft.rel === LinkRelations.MENTIONS.rel ? hit.title : `${hit.title}:${draft.rel}`, hit.persistedAs, hit.id);
+
 /**
  * Returns the rel and link text of a typed link, or null for an untyped link. Only the colon form is typed. Throws for
  * a rel the ontology doesn't declare, because the colon marks the text after it as a rel.

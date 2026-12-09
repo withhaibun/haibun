@@ -1,5 +1,6 @@
-/** A step as the editor completes it: its pattern, or the outcome of each waypoint rule it holds, inserted as a snippet whose placeholders are tab stops. */
-import { CompletionItemKind, InsertTextFormat, type CompletionItem } from "vscode-languageserver/node.js";
+/** A step and a typed link's target as the editor completes them: a step its pattern, or the outcome of each waypoint rule it holds, inserted as a snippet whose placeholders are tab stops. */
+import { CompletionItemKind, InsertTextFormat, type CompletionItem, type Position } from "vscode-languageserver/node.js";
+import { completedLink, type TLinkDraft, type TLinkHit } from "@haibun/core/lib/domains/typed-links.js";
 import { ruleStatedAt, type TStepperStep } from "@haibun/core/lib/astepper.js";
 import { waypointMark, type TStepDescriptor } from "@haibun/core/lib/step-discovery.js";
 import { renderStepLine } from "@haibun/core/lib/steps/derivations/named-vars.js";
@@ -25,3 +26,13 @@ export function completionItems(descriptor: TStepDescriptor, stepDef: TStepperSt
 	if (stepDef?.rules === undefined) return [completionItem(descriptor.pattern, `From ${descriptor.stepperName}`, `Internal Name: ${descriptor.stepName}`)];
 	return stepDef.rules().map((rule) => completionItem(rule.outcome, waypointMark(rule.description, rule.library), `Waypoint stated at ${ruleStatedAt(rule)}`));
 }
+
+/** A record a typed link's draft can name, as a completion item: labelled by its title, it replaces the draft, from its `[` to `cursor`,
+ *  with the completed link. The editor filters items by the text the edit replaces, `typed`, which the search already read. */
+export const linkCompletionItem = (draft: TLinkDraft, hit: TLinkHit, cursor: Position, typed: string): CompletionItem => ({
+	label: hit.title,
+	kind: CompletionItemKind.Reference,
+	detail: `${hit.persistedAs}:${hit.id}`,
+	filterText: typed,
+	textEdit: { range: { start: { line: cursor.line, character: draft.from }, end: cursor }, newText: completedLink(draft, hit) },
+});

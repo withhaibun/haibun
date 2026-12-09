@@ -13,6 +13,7 @@ import {
 	provesNothing,
 	RefusedCall,
 	RPC_PROTOCOL,
+	readRpcAnswer,
 	RPC_ROUTE,
 	rpcEnvelope,
 	StatedProtocolSchema,
@@ -20,8 +21,12 @@ import {
 	type TActualityId,
 	type THandshake,
 	type TRpcCall,
+	type TRpcAnswer,
 	type TRpcEnvelope,
 } from "../domains/rpc-wire.js";
+import { readStepDefinitions, SHOW_STEP_DEFINITIONS_METHOD, SHOW_STEPS_ACTION, type TStepDescriptor } from "../../steps/domains/step-discovery.js";
+import { VERDICT } from "../../domains/protocol.js";
+import type { TRequestSigner } from "../../domains/authority-types.js";
 import type { TProveRequest } from "../ports.js";
 
 /** The sign-ins this process holds by origin, as a browser holds a sign-in for a site. Every call to an origin carries
@@ -97,3 +102,23 @@ export async function handshakeAt(base: string, send: typeof fetch, timeoutMs: n
 
 /** Returns the actualityId of the records the host at `base` holds. */
 export const actualityAt = async (base: string): Promise<TActualityId> => (await handshakeAt(base, fetch, HANDSHAKE_TIMEOUT_MS)).actualityId;
+
+/** Calls, at the host at `base`, the step `pick` chooses among the steps the host shows, proved by `sign` for the action the step requires:
+ *  the handshake, the host's step definitions, then the call. Where the host shows no such step, the call is refused as the step `wanted`. */
+export async function callShownStep(
+	base: string,
+	wanted: string,
+	pick: (steps: readonly TStepDescriptor[]) => TStepDescriptor | undefined,
+	params: Record<string, unknown>,
+	sign: TRequestSigner,
+): Promise<TRpcAnswer> {
+	const actualityId = await actualityAt(base);
+	const shown = await readRpcAnswer(
+		SHOW_STEP_DEFINITIONS_METHOD,
+		await postRpc(base, actualityId, SHOW_STEP_DEFINITIONS_METHOD, {}, (request) => sign(request, SHOW_STEPS_ACTION)),
+	);
+	if (shown.kind === "refused") return shown;
+	const step = pick(readStepDefinitions(shown.body).steps);
+	if (step === undefined) return { kind: "refused", error: `${base} shows no step ${wanted} to the key that signed the call`, verdict: VERDICT.refuted };
+	return readRpcAnswer(step.method, await postRpc(base, actualityId, step.method, params, (request) => sign(request, step.capability)));
+}

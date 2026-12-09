@@ -4,6 +4,7 @@ import type { TextDocument } from "vscode-languageserver-textdocument";
 import type { TFeature } from "@haibun/core/lib/actuality.js";
 import type { findHaibunWorkspace } from "@haibun/core/lib/adapters/workspace-discovery.js";
 import type { TExecuteToolParams, TWorkspaceStatus } from "./domains/lsp.js";
+import type { TSearchLinkTargets } from "@haibun/core/lib/domains/link-completion.js";
 
 /** A painted span as the protocol encodes it: its line, where it starts, how long it is, and its type's index in the legend. */
 type TEncodedToken = { line: number; char: number; length: number; typeIndex: number };
@@ -11,7 +12,7 @@ type TEncodedToken = { line: number; char: number; length: number; typeIndex: nu
 /** The handlers of the editor's requests. */
 export type TLspHandlers = {
 	initialize(): InitializeResult;
-	completion(params: CompletionParams): CompletionItem[];
+	completion(params: CompletionParams): Promise<CompletionItem[]>;
 	hover(params: HoverParams): Hover | null;
 	/** The tokens a document paints, each type as its index in the legend `initialize` states. */
 	semanticTokens(uri: string): TEncodedToken[];
@@ -26,6 +27,8 @@ export type TLspConnection = {
 	listen(handlers: TLspHandlers): void;
 	sendDiagnostics(uri: string, diagnostics: Diagnostic[]): void;
 	sendWorkspaceInfo(info: TWorkspaceStatus & { stepperCount: number; mcpTools: unknown[] }): void;
+	/** Shows the editor's user a warning. */
+	showWarning(message: string): void;
 	document(uri: string): TextDocument | undefined;
 	documents(): TextDocument[];
 };
@@ -42,5 +45,5 @@ export type TClock = { later(task: () => void): void };
 /** What the language server logs: the world's logger. */
 export type TLspLog = { debug(message: string): void; warn(message: string): void; error(message: string): void };
 
-/** The ports the root builds for the language server. */
-export type TLspPorts = { connection: TLspConnection; workspaces: TWorkspaces; clock: TClock };
+/** The ports the root builds for the language server. `searchLinkTargets` reads the store of the running instance a typed link names a record of. */
+export type TLspPorts = { connection: TLspConnection; workspaces: TWorkspaces; clock: TClock; searchLinkTargets: TSearchLinkTargets };

@@ -1,0 +1,28 @@
+/** The store of a running instance as a typed link's completion reads it: a search over RPC, each call proved as `npm run rpc` proves its calls. */
+import type { TRequestSigner } from "@haibun/core/lib/domains/authority-types.js";
+import { linkHitsOf, linkSearch, type TSearchLinkTargets } from "@haibun/core/lib/domains/link-completion.js";
+import type { TLinkVocabulary } from "@haibun/core/lib/domains/typed-links.js";
+import { errorDetail } from "@haibun/core/lib/domains/util.js";
+import { GraphQueryResultSchema } from "@haibun/core/lib/steps/domains/quad-types.js";
+import { callShownStep } from "@haibun/core/lib/transport/adapters/rpc-call.js";
+
+/** The step the search calls, by its name, which every store's stepper that reads a graph query declares. */
+const GRAPH_QUERY_STEP = "graphQuery";
+
+/** Searches the store of the instance at `base` for a draft's targets, each call proved by the signer `signer` returns where this process
+ *  holds one. Where no instance is named, none responds, or no signer is held, the search reads nothing and states why, with `remedy`. */
+export function instanceLinkTargets(base: string | undefined, remedy: string, signer: () => TRequestSigner | undefined, vocab: () => TLinkVocabulary): TSearchLinkTargets {
+	return async (draft) => {
+		if (base === undefined) return { unread: `link completion reads no store, since no running instance is named: ${remedy}` };
+		const sign = signer();
+		if (sign === undefined)
+			return { unread: `link completion reads no store at ${base}, since this process holds no authority that signs a call: load a stepper that registers one` };
+		try {
+			const answer = await callShownStep(base, GRAPH_QUERY_STEP, (steps) => steps.find(({ stepName }) => stepName === GRAPH_QUERY_STEP), { query: linkSearch(draft) }, sign);
+			if (answer.kind === "refused") return { unread: `${base} refused link completion's search: ${answer.error}` };
+			return { hits: linkHitsOf(GraphQueryResultSchema.parse(answer.body).vertices, vocab()) };
+		} catch (err) {
+			return { unread: `link completion reads no store, since the instance at ${base} doesn't respond: ${errorDetail(err)}` };
+		}
+	};
+}
