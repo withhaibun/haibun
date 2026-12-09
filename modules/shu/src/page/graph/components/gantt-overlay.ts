@@ -24,6 +24,8 @@ type TGanttOverlayDeps = {
 	unitEdges: (three: GanttThree) => Disposable | undefined;
 	/** The overlays' text colour and the ruler's and outline's accent. */
 	colors: () => { text: string; accent: string };
+	/** A label's measured text arrived, so a resting scene draws it. */
+	laidOut: () => void;
 };
 
 type TGhost = { group: Obj3D; edges: Obj3D; label: LabelVisual };
@@ -123,6 +125,13 @@ export class GanttOverlay {
 
 	/** An overlay label: drawn on top, never hidden by depth, never picked. */
 	#label(text: string, anchor: TTextAnchor = { x: "center", y: "middle" }): LabelVisual {
-		return makeTroikaText(text, { fontSize: ENCLOSURE_LABEL_HEIGHT, color: this.deps.colors().text, renderOrder: ENCLOSURE_LABEL_RENDER_ORDER, anchor, emphasis: false });
+		return makeTroikaText(text, {
+			fontSize: ENCLOSURE_LABEL_HEIGHT,
+			color: this.deps.colors().text,
+			renderOrder: ENCLOSURE_LABEL_RENDER_ORDER,
+			anchor,
+			emphasis: false,
+			laidOut: this.deps.laidOut,
+		});
 	}
 }

@@ -79,8 +79,16 @@ describe("a chip's measured text", () => {
 });
 
 describe("a plain text label", () => {
+	it("is drawn once its measured text arrives, so a resting scene, as a calendar's headings and ruler, shows it", () => {
+		let drawn = 0;
+		landings.length = 0;
+		makeTroikaText("12-10", { fontSize: 2, color: "#fff", renderOrder: 15, anchor: { x: "center", y: "middle" }, emphasis: false, laidOut: () => drawn++ });
+		for (const landed of landings) landed();
+		expect(drawn).toBe(1);
+	});
+
 	it("hides its mesh at zero opacity and reveals it when opacity turns positive", () => {
-		const label = makeTroikaText("predicate", { fontSize: 2, color: "#fff", renderOrder: 15, anchor: { x: "center", y: "middle" }, emphasis: false });
+		const label = makeTroikaText("predicate", { fontSize: 2, color: "#fff", renderOrder: 15, anchor: { x: "center", y: "middle" }, emphasis: false, laidOut: () => undefined });
 		const obj = label.object as unknown as { visible: boolean };
 		expect(obj.visible).toBe(true);
 		label.opacity = 0;

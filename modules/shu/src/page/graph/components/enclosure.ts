@@ -66,6 +66,7 @@ type EnclosureDeps = {
 	edgeLabelColor: () => string;
 	enclosureParent: () => Obj3D | undefined; // the forcegraph object3D the box group parents into (shared node coordinate space)
 	applyEnclosureFocus: () => void; // re-assert the active dim state on boxes created this pass
+	laidOut: () => void; // a title's measured text arrived, so a resting scene draws it
 };
 
 export class EnclosureController {
@@ -151,6 +152,7 @@ export class EnclosureController {
 			renderOrder: ENCLOSURE_LABEL_RENDER_ORDER,
 			anchor: { x: "left", y: "bottom" },
 			emphasis: true,
+			laidOut: this.deps.laidOut,
 		});
 		// Box + border draw behind the graph.
 		for (const o of [box, edges]) {

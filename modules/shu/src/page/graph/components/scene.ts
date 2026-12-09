@@ -398,6 +398,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		edgeLabelColor: () => this.palette.edgeLabel,
 		enclosureParent: () => this.enclosureParent(),
 		applyEnclosureFocus: () => this.focusCtl.applyEnclosureFocus(),
+		laidOut: () => this.markDirty(WAKE_LABEL),
 	});
 	// The render-type subsystem: one RenderType per layout (force, td/lr layered, gantt, sequence), each owning BOTH sides
 	// of every layout dispatch (the shared pin placement, mark time, drag mode, z included in the model hash) so the force config and the
@@ -492,6 +493,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			return this.enclosureCtl.unitEdges;
 		},
 		colors: () => ({ text: this.palette.compass.fg, accent: this.palette.compass.accent }),
+		laidOut: () => this.markDirty(WAKE_LABEL),
 	});
 
 	// The virtual ego-neighborhood hover overlay in 3D (WebGL / WebXR).

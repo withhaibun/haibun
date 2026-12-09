@@ -182,6 +182,7 @@ export class EgoOverlay {
 				renderOrder: EGO_OVERLAY_RENDER_ORDER + 2,
 				anchor: { x: "center", y: "middle" },
 				emphasis: false,
+				laidOut: () => this.deps.markDirty("label"),
 			});
 			group.add?.(predicate.object);
 			return { placed: p, label, visual: chip(label, mark.color, `${VIRTUAL_BADGE}${typeAvatar(mark.type)}`), predicate };
