@@ -40,7 +40,7 @@ export const instanceRecordDomainDefinition: TDomainDefinition = declareDomain({
 		accessLevel: INSTANCE_LEVEL,
 		id: "origin",
 		properties: {
-			origin: LinkRelations.URL.rel,
+			origin: LinkRelations.IDENTIFIER.rel,
 			hostId: LinkRelations.HOST_ID.rel,
 			site: LinkRelations.CONTROLLER.rel,
 			directory: LinkRelations.SOURCE_PATH.rel,
