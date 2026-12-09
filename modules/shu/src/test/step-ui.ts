@@ -45,6 +45,9 @@ export function readTerm(target: string): string {
 	if (written.key === undefined) return targetInPlace(DOMAIN_PAGE_CONCERN, target);
 	return targetInPlace(DOMAIN_PAGE_LOCATOR, concernLocator(written.concern, { text: written.key, op: "=" }));
 }
+/** The outcome of shu's "Shu views" waypoint that the page follows actuality: its stream of actuality's events is open, so a view a step
+ *  shows reaches it. A feature waits for it after it opens or reloads a page and before a step drives the view. */
+export const pageFollowsActuality = (): string => "the page follows actuality";
 /** Sets the variable `what` to the page target `target`, so a statement reads a keyed target by the variable's name. */
 export const namedTarget = (what: string, target: string): TKirejiStep => setAs({ what: `"${what}"`, domain: DOMAIN_PAGE_CONCERN, value: JSON.stringify(target) });
 

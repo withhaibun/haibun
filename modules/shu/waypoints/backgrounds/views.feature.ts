@@ -11,6 +11,7 @@ import {
 	holdsTextOf,
 	inState,
 	lacks,
+	pageFollowsActuality,
 	readAtOnce,
 	readsTextOf,
 	shown,
@@ -64,7 +65,7 @@ const settingsGroup = (group: (typeof SETTINGS_GROUP)[keyof typeof SETTINGS_GROU
 /** The outcomes of shu's view waypoints, which a feature states and each waypoint below declares. A feature states that an outcome
  *  doesn't hold as `untilNotThat(<outcome>)`, which reads the waypoint's proof. */
 export const views = {
-	pageFollowsActuality: () => "the page follows actuality",
+	pageFollowsActuality,
 	focusWithTab: (view: string) => `element ${targetTerm(view)} holds keyboard focus`,
 	showsRowFirst: (view: string, row: string) => `view ${targetTerm(view)} shows row ${row} first`,
 	showsRowContaining: (view: string, text: string) => `view ${targetTerm(view)} shows a row containing ${text}`,
