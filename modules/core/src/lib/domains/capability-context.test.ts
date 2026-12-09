@@ -340,13 +340,14 @@ describe("how a call was made", () => {
 	const KEY = "did:key:keiko";
 	const MODEL = "did:example:model";
 	const ROOT = "urn:zcap:root:instance";
-	/** A verified chain from the instance's root through `capabilities`, which states `holder` as its holder. */
-	const chainOf = (holder: THolderKind, ...capabilities: string[]): TRestsOn => ({
-		capabilities: [ROOT, ...capabilities],
-		controllers: [ROOT, ...capabilities].map((capability) => `${capability}#controller`),
-		delegation: { label: "Capability", id: capabilities.at(-1) ?? ROOT },
-		holder,
-	});
+	/** A verified chain from the instance's root through `capabilities`: a person's, proven by a passkey's assertion, or a software agent's. */
+	const chainOf = (holder: THolderKind, ...capabilities: string[]): TRestsOn => {
+		const links = { capabilities: [ROOT, ...capabilities], controllers: [ROOT, ...capabilities].map((capability) => `${capability}#controller`) };
+		const delegation = { label: "Capability", id: capabilities.at(-1) ?? ROOT };
+		return holder === HOLDER_KIND.agent
+			? { ...links, delegation, holder }
+			: { ...links, delegation, holder, person: "did:key:zDnaePasskey", provenBy: "urn:webauthn:assertion:keiko" };
+	};
 	const chain = (...capabilities: string[]) => chainOf(HOLDER_KIND.person, ...capabilities);
 	const agentChain = (...capabilities: string[]) => chainOf(HOLDER_KIND.agent, ...capabilities);
 	const person = writerOf({ root: false, controller: KEY }, () => undefined);

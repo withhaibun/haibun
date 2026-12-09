@@ -195,7 +195,7 @@ export const freePort = (): Promise<number> =>
 export const callOfTest = (): TCallContext => inCall() ?? { callerKind: CALLER_KIND.instance };
 
 /** The call of a person's request that the request-verification boundary verified: `principal` signed it under the instance root's
- *  delegation to its key, which states a person as its holder, holding `held`, so the call is `direct`. */
+ *  delegation to its key, which states a person whose passkey's assertion verified, holding `held`, so the call is `direct`. */
 export const personCall = (principal: string, held: string[]): TCallContext =>
 	verifiedCallerAt({
 		held,
@@ -205,8 +205,13 @@ export const personCall = (principal: string, held: string[]): TCallContext =>
 			controllers: [PERSON_INSTANCE, principal],
 			delegation: { label: "Capability", id: `${PERSON_ROOT}:${principal}` },
 			holder: HOLDER_KIND.person,
+			person: PERSON_PASSKEY,
+			provenBy: PERSON_ASSERTION,
 		},
 	});
+/** The did:key of the passkey a person's call is proven by, and the record of its verified assertion. */
+const PERSON_PASSKEY = "did:key:zDnaePersonPasskey";
+const PERSON_ASSERTION = "urn:webauthn:assertion:person";
 const PERSON_ROOT = "urn:zcap:root:test-instance";
 /** The controller of the root a person's call rests on. */
 const PERSON_INSTANCE = "did:web:test-instance";

@@ -1,7 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { RefusedCall } from "../transport/domains/rpc-wire.js";
 import { admitOpening, callerAt, confinedCall, runInCall } from "./capability-context.js";
-import { CAVEAT_TYPE, CAVEATED_ACTION, CaveatsSchema, chainHolder, exercises, HOLDER_KIND, holderCaveat, refusingCaveat, type TCaveat, type TOpeningCaveat } from "./caveats.js";
+import {
+	CAVEAT_TYPE,
+	CAVEATED_ACTION,
+	CaveatsSchema,
+	chainHolder,
+	exercises,
+	HOLDER_KIND,
+	holderCaveat,
+	provenByOf,
+	refusingCaveat,
+	type TCaveat,
+	type TOpeningCaveat,
+	type TPresenceRead,
+} from "./caveats.js";
 
 const LOOPBACK: TOpeningCaveat = { type: CAVEAT_TYPE.host, host: ["127.0.0.1"] };
 const PORTS: TOpeningCaveat = { type: CAVEAT_TYPE.portRange, from: 8000, to: 8099 };
@@ -56,37 +69,61 @@ describe("a caveat of a capability (review C2)", () => {
 });
 
 describe("the kind of agent that holds a chain", () => {
-	const PERSON = holderCaveat(HOLDER_KIND.person);
+	const PASSKEY = "did:key:zDnaePasskey";
+	const PAGE = "did:key:zDnaePage";
+	const ASSERTION = "urn:webauthn:assertion:page";
+	const PERSON: TCaveat = { type: CAVEAT_TYPE.holder, holder: HOLDER_KIND.person, provenBy: ASSERTION };
 	const AGENT = holderCaveat(HOLDER_KIND.agent);
-	const link = (id: string, ...caveats: TCaveat[]) => ({ id, caveats });
+	const link = (id: string, controller: string, ...caveats: TCaveat[]) => ({ id, controller, caveats });
+	const VERIFIED = new Map<string, TPresenceRead>([[ASSERTION, { person: PASSKEY, controller: PAGE }]]);
 
-	it("is a person's key where each delegation states a person, as a paired page key, an owner key and a second device's key do", () => {
-		expect(chainHolder([link("urn:cap:page", PERSON)]), "a paired page key or an owner key").toEqual({ holder: HOLDER_KIND.person });
-		expect(chainHolder([link("urn:cap:owner", PERSON), link("urn:cap:second-device", PERSON, LOOPBACK)]), "a second device beneath a person's key").toEqual({
+	it("is a person's where each delegation states a person whose assertion verifies now for the key it names", () => {
+		expect(provenByOf([link("urn:cap:page", PAGE, PERSON)])).toEqual([ASSERTION]);
+		expect(chainHolder([link("urn:cap:page", PAGE, PERSON)], VERIFIED), "a page paired with a passkey").toEqual({
 			holder: HOLDER_KIND.person,
+			person: PASSKEY,
+			provenBy: ASSERTION,
 		});
+	});
+
+	it("is a software agent's, stating why, where a person's assertion doesn't verify now or bound another key", () => {
+		const revoked = new Map<string, TPresenceRead>([[ASSERTION, { unproven: "whose credential was revoked" }]]);
+		expect(chainHolder([link("urn:cap:page", PAGE, PERSON)], revoked), "a revoked credential").toEqual({
+			holder: HOLDER_KIND.agent,
+			unproven: `capability urn:cap:page states a person proven by ${ASSERTION}, whose credential was revoked`,
+		});
+		expect(chainHolder([link("urn:cap:other", "did:key:zDnaeOther", PERSON)], VERIFIED), "a delegation to a key the assertion didn't bind").toEqual({
+			holder: HOLDER_KIND.agent,
+			unproven: `capability urn:cap:other names did:key:zDnaeOther, and the assertion ${ASSERTION} bound ${PAGE}`,
+		});
+		expect(chainHolder([link("urn:cap:page", PAGE, PERSON)], new Map()), "a proof that wasn't read").toMatchObject({ holder: HOLDER_KIND.agent });
 	});
 
 	it("is a software agent's where a delegation doesn't state a holder, where the chain doesn't hold a delegation, or where a delegation states software", () => {
-		expect(chainHolder([link("urn:cap:unstated")]), "a delegation that doesn't state a holder").toEqual({ holder: HOLDER_KIND.agent });
-		expect(chainHolder([link("urn:cap:unstated"), link("urn:cap:device", PERSON)]), "a person beneath a delegation that doesn't state one").toEqual({ holder: HOLDER_KIND.agent });
-		expect(chainHolder([]), "a key's own root").toEqual({ holder: HOLDER_KIND.agent });
-		expect(chainHolder([link("urn:cap:page", PERSON), link("urn:cap:turn", AGENT)]), "a turn's key beneath a person's key").toEqual({ holder: HOLDER_KIND.agent });
-		expect(chainHolder([link("urn:cap:instance", AGENT)]), "the instance's own key").toEqual({ holder: HOLDER_KIND.agent });
+		expect(chainHolder([link("urn:cap:unstated", PAGE)], VERIFIED), "a delegation that doesn't state a holder").toEqual({ holder: HOLDER_KIND.agent });
+		expect(chainHolder([link("urn:cap:unstated", PAGE), link("urn:cap:device", PAGE, PERSON)], VERIFIED), "a person beneath one that doesn't state one").toEqual({
+			holder: HOLDER_KIND.agent,
+		});
+		expect(chainHolder([], VERIFIED), "a key's own root").toEqual({ holder: HOLDER_KIND.agent });
+		expect(chainHolder([link("urn:cap:page", PAGE, PERSON), link("urn:cap:turn", "did:key:turn", AGENT)], VERIFIED), "a turn's key beneath a person's").toEqual({
+			holder: HOLDER_KIND.agent,
+		});
+		expect(chainHolder([link("urn:cap:instance", PAGE, AGENT)], VERIFIED), "the instance's own key").toEqual({ holder: HOLDER_KIND.agent });
 	});
 
 	it("refuses a chain where a delegation states a person beneath a software agent, or one delegation states both", () => {
-		expect(chainHolder([link("urn:cap:page", PERSON), link("urn:cap:turn", AGENT), link("urn:cap:again", PERSON)])).toEqual({
+		expect(chainHolder([link("urn:cap:page", PAGE, PERSON), link("urn:cap:turn", "did:key:turn", AGENT), link("urn:cap:again", PAGE, PERSON)], VERIFIED)).toEqual({
 			refused: "capability urn:cap:again states a person as its holder beneath urn:cap:turn, which states a software agent, and a delegation only narrows",
 		});
-		expect(chainHolder([link("urn:cap:both", PERSON, AGENT)])).toEqual({
+		expect(chainHolder([link("urn:cap:both", PAGE, PERSON, AGENT)], VERIFIED)).toEqual({
 			refused: "capability urn:cap:both states both a person and a software agent as its holder, and a delegation states one",
 		});
 	});
 
-	it("reads a holder's caveat under every action", () => {
+	it("reads a holder's caveat under every action, and refuses a person without the proof of an assertion", () => {
 		expect(exercises(["read"], CAVEAT_TYPE.holder)).toBe(true);
 		expect(CaveatsSchema.parse([PERSON])).toEqual([PERSON]);
+		expect(CaveatsSchema.safeParse({ type: CAVEAT_TYPE.holder, holder: HOLDER_KIND.person }).success, "a person stated without a proof").toBe(false);
 		expect(CaveatsSchema.safeParse({ type: CAVEAT_TYPE.holder, holder: "prov:Organization" }).success).toBe(false);
 	});
 });

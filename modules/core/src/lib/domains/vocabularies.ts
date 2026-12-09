@@ -307,6 +307,9 @@ export const CAVEAT_TERMS = {
 	to: "hbn:caveatPortTo",
 	executable: "hbn:caveatExecutable",
 	holder: "hbn:caveatHolder",
+	/** The record of the verified WebAuthn assertion that proves a holder is a person: a sub-property of `prov:wasDerivedFrom`, since no
+	 *  standard term states the proof of an agent's kind. */
+	provenBy: "hbn:provenBy",
 } as const;
 
 /**

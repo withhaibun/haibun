@@ -18,15 +18,15 @@ import { PRINCIPAL_LABEL } from "./record-labels.js";
  *
  * Only public material persists, and the schema doesn't have a private-key field.
  *
- * A Principal states its kind of agent as PROV names it. A key is software that signs, so each Principal is a `prov:SoftwareAgent`, and
- * the agent it acts for is the Principal its `actedOnBehalfOf` edge reaches: the key that delegated to it.
+ * A Principal states its kind of agent as PROV names it. A key is software that signs, so a key's Principal is a `prov:SoftwareAgent`, and
+ * the agent it acts for is the Principal its `actedOnBehalfOf` edge reaches. A person is a `prov:Person` Principal identified by the
+ * did:key of a passkey's public key, and it states the record of the WebAuthn registration, verified with user verification, that
+ * proved it (`provenBy`, a `prov:wasDerivedFrom`). A persisted type's schema is an object, so the kind and its proof are refined together.
  */
-/** The kind of agent every Principal is: PROV's `prov:SoftwareAgent`, as a term of the prov vocabulary that the type's `kind` field declares. */
-export const SOFTWARE_AGENT_KIND = "SoftwareAgent";
-
-// X-DECISION: the kind admits only prov:SoftwareAgent, so a Principal can't be written as a person. A prov:Person is stated only from a
-// verified proof that a person holds the key, such as a WebAuthn assertion with user verification, which no pairing verifies yet. Until then the
-// kind a view shows can differ from the holder a delegation's caveat states, and the authority reads the caveat, not this kind.
+/** The kinds of agent a Principal is, as terms of the prov vocabulary that the type's `kind` field declares. */
+export const PRINCIPAL_KIND = { softwareAgent: "SoftwareAgent", person: "Person" } as const;
+/** The kind of a key's Principal: PROV's `prov:SoftwareAgent`. */
+export const SOFTWARE_AGENT_KIND = PRINCIPAL_KIND.softwareAgent;
 
 export const PrincipalSchema = PersistedVertexSchema.extend({
 	id: z.string(),
@@ -34,8 +34,13 @@ export const PrincipalSchema = PersistedVertexSchema.extend({
 	name: z.string().optional(),
 	controller: z.string().optional(),
 	publicKey: z.string().optional(),
-	kind: z.literal(SOFTWARE_AGENT_KIND),
+	kind: z.enum(PRINCIPAL_KIND),
+	/** The record of the verified registration that proves a person: required of a person, and refused of a software agent. */
+	provenBy: z.string().min(1).optional(),
 	generatedAtTime: z.string(),
+}).refine(({ kind, provenBy }) => (kind === PRINCIPAL_KIND.person) === (provenBy !== undefined), {
+	message: "a person's Principal states the verified registration that proves it, and a software agent's doesn't state one",
+	path: ["provenBy"],
 });
 
 export type TPrincipal = z.infer<typeof PrincipalSchema>;

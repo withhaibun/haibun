@@ -3,7 +3,7 @@ import * as z from "zod";
 import { AccessLevelSchema } from "./resources.js";
 import type { TRemedy, TRpcRefusal } from "../transport/domains/rpc-wire.js";
 import type { TCallContext } from "./capability-context.js";
-import { HolderKindSchema, type TOpeningCaveat } from "./caveats.js";
+import { HOLDER_KIND, type TOpeningCaveat } from "./caveats.js";
 import type { TRefusalCause } from "./refusal.js";
 
 /**
@@ -139,17 +139,21 @@ export function provesDelegation(held: readonly string[], withoutDelegation: rea
  * The capabilities on which a verified proof rests. `capabilities` lists the capabilities of its chain from the root
  * down. `expires` is the earliest expiry among them. `delegation` names the record of the delegation the proof presents,
  * the last of its chain, by the type the deployment records it as and its id. `holder` is the kind of agent that holds the chain,
- * as `chainHolder` reads it from its delegations. `controllers` lists the controller of each capability of `capabilities`, in its
- * order, so the key the root delegated to, which delegated the rest of the chain, is its second. A call held open ends once one of
- * these capabilities is revoked or expires.
+ * as `chainHolder` reads it from its delegations: a person's states the person, the did:key of the passkey, and the record of the assertion
+ * that proved it, and a software agent's states why a person its chain states isn't proven now, where it states one. `controllers` lists
+ * the controller of each capability of `capabilities`, in its order, so the key the root delegated to, which delegated the rest of the
+ * chain, is its second. A call held open ends once one of these capabilities is revoked or expires.
  */
-export const RestsOnSchema = z.object({
+export const RestsOnChainSchema = z.object({
 	capabilities: z.array(z.string()),
 	controllers: z.array(z.string()),
 	expires: z.string().optional(),
 	delegation: z.object({ label: z.string(), id: z.string() }),
-	holder: HolderKindSchema,
 });
+export const RestsOnSchema = z.discriminatedUnion("holder", [
+	RestsOnChainSchema.extend({ holder: z.literal(HOLDER_KIND.agent), unproven: z.string().optional() }),
+	RestsOnChainSchema.extend({ holder: z.literal(HOLDER_KIND.person), person: z.string(), provenBy: z.string() }),
+]);
 export type TRestsOn = z.infer<typeof RestsOnSchema>;
 /** The chain a held call watches: its capabilities and its earliest expiry. */
 export type TChain = Pick<TRestsOn, "capabilities" | "expires">;

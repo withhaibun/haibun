@@ -3,10 +3,10 @@
  * capability, and the kind of agent that holds it. A caveat only narrows: a chain without one isn't attenuated, and each caveat in a
  * chain applies. A caveat of a type outside these four, or of a kind its capability's actions can't exercise, refuses the chain.
  *
- * A call is a person's own only where every delegation of its chain states that its holder is a person's key: pairing a page key and
- * delegating to an owner's key state it, and a person's key passes it on to the person's other keys. A delegation to software, such as
- * a turn's key, the instance's own key or a forwarding signer's, states that its holder is a software agent, and nothing beneath it
- * states a person again. A chain that states neither is a software agent's.
+ * A call is a person's own only where every delegation of its chain states that its holder is a person, with the record of the verified
+ * WebAuthn assertion that proves it (`provenBy`), and each such record verifies now for the key the delegation names. Only pairing a page
+ * key with a passkey states it. A delegation to software, such as a page key paired without a passkey, a turn's key, the instance's own key
+ * or a forwarding signer's, states that its holder is a software agent, and nothing beneath it states a person again.
  */
 import * as z from "zod";
 import { HAIBUN_NS, HAIBUN_PREFIX } from "./resource-identity.js";
@@ -25,14 +25,29 @@ export const PortRangeCaveatSchema = z
 	.refine(({ from, to }) => from <= to, { message: "a port range's from is at most its to" });
 export const ExecutableCaveatSchema = z.object({ type: z.literal(CAVEAT_TYPE.executable), executable: z.array(z.string().min(1)).min(1) });
 
-/** The kinds of agent a delegation states holds it, as PROV names them: a person's key, or software's. */
+/** The kinds of agent a delegation states holds it, as PROV names them: a person, or software. */
 export const HOLDER_KIND = { person: PROV_PERSON, agent: PROV_SOFTWARE_AGENT } as const;
 export type THolderKind = (typeof HOLDER_KIND)[keyof typeof HOLDER_KIND];
 export const HolderKindSchema = z.enum(HOLDER_KIND);
-export const HolderCaveatSchema = z.object({ type: z.literal(CAVEAT_TYPE.holder), holder: HolderKindSchema });
+/** A holder that is a person states the record of the verified WebAuthn assertion that proves it, and a software agent's states no proof. */
+export const HolderCaveatSchema = z.discriminatedUnion("holder", [
+	z.object({ type: z.literal(CAVEAT_TYPE.holder), holder: z.literal(HOLDER_KIND.agent) }),
+	z.object({ type: z.literal(CAVEAT_TYPE.holder), holder: z.literal(HOLDER_KIND.person), provenBy: z.string().min(1) }),
+]);
 export type THolderCaveat = z.infer<typeof HolderCaveatSchema>;
-/** The caveat by which a delegation states the kind of agent that holds it. */
-export const holderCaveat = (holder: THolderKind): THolderCaveat => ({ type: CAVEAT_TYPE.holder, holder });
+
+declare const VERIFIED_USER_PRESENCE: unique symbol;
+/** A WebAuthn assertion verified with user verification (WebAuthn Level 3, sections 7.2 and 6.1): the person, as the did:key of the
+ *  passkey's public key, the record of the assertion, and the key its challenge bound. One verifier constructs it, so a person holder is
+ *  stated only from a verified assertion. */
+export type TVerifiedUserPresence = { readonly person: string; readonly provenBy: string; readonly controller: string; readonly [VERIFIED_USER_PRESENCE]: true };
+
+/** What an issuer states of a delegation's holder: a software agent, or the person a verified assertion proves. */
+export type THolderStatement = typeof HOLDER_KIND.agent | TVerifiedUserPresence;
+
+/** The caveat by which a delegation states the kind of agent that holds it: a software agent, or the person a verified assertion proves. */
+export const holderCaveat = (holder: THolderStatement): THolderCaveat =>
+	holder === HOLDER_KIND.agent ? { type: CAVEAT_TYPE.holder, holder } : { type: CAVEAT_TYPE.holder, holder: HOLDER_KIND.person, provenBy: holder.provenBy };
 
 /** A caveat that narrows what a step opens: each but the holder's, which a call states as its caveats. */
 export const OpeningCaveatSchema = z.discriminatedUnion("type", [HostCaveatSchema, PortRangeCaveatSchema, ExecutableCaveatSchema]);
@@ -47,21 +62,13 @@ export const CaveatsSchema = z.union([CaveatSchema, z.array(CaveatSchema)]).tran
 /** The zcap property by which a capability states a caveat, a condition on its use beyond its actions, target and expiry. */
 export const ZCAP_CAVEAT = "caveat";
 
-/** What an issuer states of a delegation's holder: a kind, or `HOLDER_PASSED_ON`, the kind the delegation it delegates from states, as a
- *  person's key passes a person's on to the person's other keys. */
-export const HOLDER_PASSED_ON = "passedOn" as const;
-export type THolderStated = THolderKind | typeof HOLDER_PASSED_ON;
-
-/** The kind of agent a capability document states holds it: a person's key where each holder its caveats state is a person, and a
- *  software agent's where one isn't or where it doesn't state a holder. */
+/** The kind of agent a capability document states holds it: a person where each holder its caveats state is a person, and a software
+ *  agent where one isn't or where it doesn't state a holder. */
 export function statedHolder(capability: Record<string, unknown>): THolderKind {
 	const read = CaveatsSchema.safeParse(capability[ZCAP_CAVEAT]);
 	const stated = read.success ? read.data.flatMap((caveat) => (caveat.type === CAVEAT_TYPE.holder ? [caveat.holder] : [])) : [];
 	return stated.length > 0 && stated.every((holder) => holder === HOLDER_KIND.person) ? HOLDER_KIND.person : HOLDER_KIND.agent;
 }
-
-/** The kind of agent a delegation from `parent` states holds it, where its issuer states `stated`. */
-export const holderUnder = (parent: Record<string, unknown>, stated: THolderStated): THolderKind => (stated === HOLDER_PASSED_ON ? statedHolder(parent) : stated);
 
 /** The actions that open something outside the process, which a caveat narrows: a bind, a process start and a connection out. */
 export const CAVEATED_ACTION = { listen: "Listen", spawn: "Spawn", egress: "Egress" } as const;
@@ -94,7 +101,10 @@ export const CAVEAT_CONTEXT = {
 		[CAVEAT_TYPE.host]: { "@id": CAVEAT_TERMS.HostCaveat, "@context": { "@protected": true, host: { "@id": CAVEAT_TERMS.host, "@container": "@set" } } },
 		[CAVEAT_TYPE.portRange]: { "@id": CAVEAT_TERMS.PortRangeCaveat, "@context": { "@protected": true, from: CAVEAT_TERMS.from, to: CAVEAT_TERMS.to } },
 		[CAVEAT_TYPE.executable]: { "@id": CAVEAT_TERMS.ExecutableCaveat, "@context": { "@protected": true, executable: { "@id": CAVEAT_TERMS.executable, "@container": "@set" } } },
-		[CAVEAT_TYPE.holder]: { "@id": CAVEAT_TERMS.HolderCaveat, "@context": { "@protected": true, holder: { "@id": CAVEAT_TERMS.holder, "@type": "@id" } } },
+		[CAVEAT_TYPE.holder]: {
+			"@id": CAVEAT_TERMS.HolderCaveat,
+			"@context": { "@protected": true, holder: { "@id": CAVEAT_TERMS.holder, "@type": "@id" }, provenBy: { "@id": CAVEAT_TERMS.provenBy, "@type": "@id" } },
+		},
 	},
 };
 
@@ -126,25 +136,49 @@ export function refusingCaveat(caveats: readonly TOpeningCaveat[], { action, hos
 /** The caveats of a delegation that doesn't narrow what its holder opens beyond its actions and target. */
 export const UNCAVEATED: readonly TOpeningCaveat[] = [];
 
-/** A delegation of a verified chain, by its id and the caveats it states. */
-export type TChainDelegation = { id: string; caveats: readonly TCaveat[] };
+/** A delegation of a verified chain, by its id, the key it names and the caveats it states. */
+export type TChainDelegation = { id: string; controller: string; caveats: readonly TCaveat[] };
+
+/** The proof a person holder names, as its verifier reads it now: the person and the key the assertion's challenge bound, or why it
+ *  doesn't prove a person now, such as a revoked credential. */
+export type TPresenceRead = { person: string; controller: string } | { unproven: string };
+
+/** The kind of agent that holds a verified chain. A person's states the person and the proof's record. A software agent's states why
+ *  a person holder its chain states isn't proven now, where it states one. */
+export type TChainHolder = { holder: typeof HOLDER_KIND.agent; unproven?: string } | { holder: typeof HOLDER_KIND.person; person: string; provenBy: string };
+
+/** The records of the proofs each person holder of `delegations` names, which its verifier reads before `chainHolder`. */
+export const provenByOf = (delegations: readonly TChainDelegation[]): string[] =>
+	delegations.flatMap(({ caveats }) => caveats.flatMap((caveat) => (caveat.type === CAVEAT_TYPE.holder && caveat.holder === HOLDER_KIND.person ? [caveat.provenBy] : [])));
 
 /**
- * The kind of agent that holds a verified chain, from its delegations, root first: a person's key where each delegation states that
- * its holder is a person's, and a software agent's otherwise, so a chain without a delegation, or with one that states no holder, is a
- * software agent's. A software agent's caveat attenuates the person's, so the chain is refused where a delegation beneath one states a
- * person, or where one delegation states both kinds.
+ * The kind of agent that holds a verified chain, from its delegations, root first, and `proofs`, each person holder's proof as read now.
+ * A chain is a person's where each delegation states a person whose proof holds now for the key it names, and each names one person. A
+ * chain without a delegation, with one that states no holder or a software agent, or with a person whose proof doesn't hold now, such
+ * as one from a revoked credential, is a software agent's. A software agent's caveat attenuates the person's, so the chain is refused
+ * where a delegation beneath one states a person, or where one delegation states both kinds.
  */
-export function chainHolder(delegations: readonly TChainDelegation[]): { holder: THolderKind } | { refused: string } {
+export function chainHolder(delegations: readonly TChainDelegation[], proofs: ReadonlyMap<string, TPresenceRead>): TChainHolder | { refused: string } {
 	let agentAbove: string | undefined;
-	let person = delegations.length > 0;
-	for (const { id, caveats } of delegations) {
-		const stated = new Set(caveats.flatMap((caveat) => (caveat.type === CAVEAT_TYPE.holder ? [caveat.holder] : [])));
-		if (stated.size > 1) return { refused: `capability ${id} states both a person and a software agent as its holder, and a delegation states one` };
-		if (stated.has(HOLDER_KIND.person) && agentAbove !== undefined)
+	let unproven: string | undefined;
+	const proven: { person: string; provenBy: string }[] = [];
+	for (const { id, controller, caveats } of delegations) {
+		const stated = caveats.flatMap((caveat) => (caveat.type === CAVEAT_TYPE.holder ? [caveat] : []));
+		if (new Set(stated.map(({ holder }) => holder)).size > 1)
+			return { refused: `capability ${id} states both a person and a software agent as its holder, and a delegation states one` };
+		const person = stated.find((caveat) => caveat.holder === HOLDER_KIND.person);
+		if (person !== undefined && agentAbove !== undefined)
 			return { refused: `capability ${id} states a person as its holder beneath ${agentAbove}, which states a software agent, and a delegation only narrows` };
-		if (stated.has(HOLDER_KIND.agent)) agentAbove = agentAbove ?? id;
-		if (!stated.has(HOLDER_KIND.person)) person = false;
+		if (stated.some(({ holder }) => holder === HOLDER_KIND.agent)) agentAbove = agentAbove ?? id;
+		if (person === undefined) continue;
+		const read = proofs.get(person.provenBy);
+		if (read === undefined || "unproven" in read) unproven = unproven ?? `capability ${id} states a person proven by ${person.provenBy}, ${read?.unproven ?? "which wasn't read"}`;
+		else if (read.controller !== controller) unproven = unproven ?? `capability ${id} names ${controller}, and the assertion ${person.provenBy} bound ${read.controller}`;
+		else proven.push({ person: read.person, provenBy: person.provenBy });
 	}
-	return { holder: person ? HOLDER_KIND.person : HOLDER_KIND.agent };
+	const [first] = proven;
+	if (first === undefined || proven.length !== delegations.length) return unproven === undefined ? { holder: HOLDER_KIND.agent } : { holder: HOLDER_KIND.agent, unproven };
+	if (proven.some(({ person }) => person !== first.person)) return { holder: HOLDER_KIND.agent, unproven: `the chain's delegations state the proofs of more than one person` };
+	const last = proven.at(-1) ?? first;
+	return { holder: HOLDER_KIND.person, person: first.person, provenBy: last.provenBy };
 }

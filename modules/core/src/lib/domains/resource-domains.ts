@@ -88,6 +88,7 @@ export const principalDomainDefinition: TDomainDefinition = declareDomain({
 			controller: LinkRelations.CONTROLLER.rel,
 			publicKey: LinkRelations.PUBLIC_KEY.rel,
 			kind: { rel: LinkRelations.ADDITIONAL_TYPE.rel, iri: SCHEMA_ADDITIONAL_TYPE, vocab: NAMESPACE.prov },
+			provenBy: LinkRelations.WAS_DERIVED_FROM.rel,
 		},
 		// The key a delegation names acts for the key that signed it, which can be recorded after it, so the edge reaches a reference.
 		edges: {

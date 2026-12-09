@@ -31,7 +31,7 @@ import {
 	type TCalled,
 } from "./actions.js";
 import type { TTypeLevels } from "./domain-topology.js";
-import { RestsOnSchema, SignedRequestSchema, type TActingFor, type TRestsOn, type TSignedRequest } from "./authority-types.js";
+import { RestsOnChainSchema, RestsOnSchema, SignedRequestSchema, type TActingFor, type TRestsOn, type TSignedRequest } from "./authority-types.js";
 import { isRefusal } from "./util.js";
 import { VERDICT, type THaibunLogLevel } from "./protocol.js";
 import { stepWrites, type TChange, type TStepWrites } from "../steps/domains/contract.js";
@@ -97,7 +97,7 @@ const CallContextSchema = z
 		outside: z.literal(true).optional(),
 		principal: z.string().optional(),
 		restsOn: RestsOnSchema.optional(),
-		delegation: RestsOnSchema.shape.delegation.optional(),
+		delegation: RestsOnChainSchema.shape.delegation.optional(),
 		attributedTo: z.string().optional(),
 		readScope: z.custom<TReadScope>().optional(),
 		stated: z.object({ scope: z.custom<TReadScope>().optional() }).optional(),
