@@ -11,7 +11,7 @@ export const TYPE_GROUP = { instrumentation: "instrumentation", configuration: "
 export type TTypeGroupKey = (typeof TYPE_GROUP)[keyof typeof TYPE_GROUP];
 
 /** The label of each group, which the control that shows the group names. */
-const TYPE_GROUP_LABEL: Readonly<Record<TTypeGroupKey, string>> = { instrumentation: "Instrumentation", configuration: "Configuration" };
+export const TYPE_GROUP_LABEL: Readonly<Record<TTypeGroupKey, string>> = { instrumentation: "Instrumentation", configuration: "Configuration" };
 
 /** A group of hidden types: its key, its label and the types it holds, in the catalog's declared order. */
 export type TTypeGroup = { group: TTypeGroupKey; label: string; types: readonly string[] };

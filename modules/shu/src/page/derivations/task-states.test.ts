@@ -18,7 +18,11 @@ const quad = (namedGraph: string) => ({ accessLevel: Access.private, subject: "x
 
 describe("taskStatesShown", () => {
 	it("states each record's states by its id", () => {
-		expect(taskStatesShown(READ)).toEqual({ statesOf: new Map([["a1", [TASK_STATE.blocked]]]), unresolved: [ABSENT], refusal: undefined });
+		expect(taskStatesShown(READ)).toEqual({
+			statesOf: new Map([["a1", [TASK_STATE.blocked]]]),
+			unresolved: [{ ...ABSENT, requiredBy: [{ persistedAs: "Action", id: "a1" }] }],
+			refusal: undefined,
+		});
 	});
 	it("shows a refused read as the page's refusal, with its typed cause and remedy and their text", () => {
 		if (!("refused" in REFUSED)) throw new Error("the refused read states a refusal");
@@ -33,7 +37,15 @@ describe("taskStatesShown", () => {
 				{ persistedAs: "Action", id: "a2", states: [TASK_STATE.blocked], unresolved: [ABSENT] },
 			],
 		};
-		expect(taskStatesShown(read).unresolved).toEqual([ABSENT]);
+		expect(taskStatesShown(read).unresolved).toEqual([
+			{
+				...ABSENT,
+				requiredBy: [
+					{ persistedAs: "Action", id: "a1" },
+					{ persistedAs: "Action", id: "a2" },
+				],
+			},
+		]);
 		const refused = { cause: REFUSAL_CAUSE.unheld, ref: ABSENT };
 		expect(unresolvedRefusal(ABSENT)).toEqual({ refused, remedy: typeCollectionRemedy("Action"), error: refusalSaid(refused, typeCollectionRemedy("Action")) });
 	});

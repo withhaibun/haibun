@@ -119,6 +119,7 @@ export const standingQueryDomainDefinition: TDomainDefinition = declareDomain({
 	topology: {
 		persistedAs: STANDING_QUERY_LABEL,
 		plumbing: true,
+		configuration: true,
 		writtenByEngine: true,
 		type: STANDING_QUERY_TERMS.StandingQuery,
 		id: "id",
@@ -157,6 +158,7 @@ export const INVALIDATION_DOMAINS: TDomainDefinition[] = [
 		topology: {
 			persistedAs: INVALIDATION_LABEL,
 			plumbing: true,
+			configuration: true,
 			writtenByEngine: true,
 			type: PROV_INVALIDATION,
 			id: "id",

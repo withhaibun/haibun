@@ -5,9 +5,10 @@
  */
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import type { GraphModel } from "../../../domains/graph-model.js";
-import { buildGraphModelFromQuads, isEdgeQuad } from "../../../derivations/graph-model.js";
+import { buildGraphModelFromQuads } from "../../../derivations/graph-model.js";
 import { REFERENCE_MARK } from "@haibun/core/lib/records/domains/unit.js";
-import type { TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
+import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import type { TUnresolved } from "../../derivations/task-states.js";
 import { stableHash } from "./model-hash.js";
 
 /** What the visible model reads: the quads and clusters, the types and predicates hidden, the prune, and the site. */
@@ -24,7 +25,7 @@ type TVisibleModelInput = {
 	site?: string;
 	roleRels: readonly string[];
 	/** The records the quads name that the store doesn't hold, which the graph draws as reference nodes beside the records that name them. */
-	references: readonly TIndividualAddress[];
+	references: readonly TUnresolved[];
 };
 
 /** The scene's inputs: what the visible model reads, and what places it, the view, its layout options and the time cursor. */
@@ -36,21 +37,21 @@ export type TSceneData = TVisibleModelInput & {
 };
 
 /**
- * Returns `model` with a node for each record of `references` that a visible edge points at, and with those edges. A reference node
+ * Returns `model` with a node for each record of `references` that a held task requires, and an edge from each such task to it. A reference node
  * is typed by its record's type, titled by its id and marked `REFERENCE_MARK`, which a view reads to offer the remedy that opens the
  * type's records. A reference of a hidden type isn't drawn.
  */
-function withReferences(model: GraphModel, quads: readonly TQuad[], references: readonly TIndividualAddress[], hidden: ReadonlySet<string>): GraphModel {
+function withReferences(model: GraphModel, references: readonly TUnresolved[], hidden: ReadonlySet<string>): GraphModel {
 	const held = new Set(model.nodes.map((node) => node.id));
 	const shown = references.filter(({ persistedAs, id }) => !hidden.has(persistedAs) && !held.has(id));
-	if (shown.length === 0) return model;
-	const edges = quads.filter((q) => isEdgeQuad(q) && held.has(q.subject as string) && shown.some(({ id }) => id === q.object) && !hidden.has(q.namedGraph));
-	const pointedAt = new Set(edges.map((q) => q.object as string));
+	const edges = shown.flatMap(({ id, requiredBy }) =>
+		requiredBy
+			.filter((task) => held.has(task.id) && !hidden.has(task.persistedAs))
+			.map((task) => ({ from: task.id, to: id, predicate: LinkRelations.GANTT_DEPENDS.rel, graph: task.persistedAs })),
+	);
+	const pointedAt = new Set(edges.map((edge) => edge.to));
 	const nodes = shown.filter(({ id }) => pointedAt.has(id)).map(({ persistedAs, id }) => ({ id, type: persistedAs, displayLabel: id, properties: { [REFERENCE_MARK]: true } }));
-	return {
-		nodes: [...model.nodes, ...nodes],
-		edges: [...model.edges, ...edges.map((q) => ({ from: q.subject as string, to: q.object as string, predicate: q.predicate, graph: q.namedGraph }))],
-	};
+	return nodes.length === 0 ? model : { nodes: [...model.nodes, ...nodes], edges: [...model.edges, ...edges] };
 }
 
 /** The visible model and how many nodes prune took out of it. */
@@ -68,7 +69,6 @@ export function visibleGraph({ quads, clusters, hiddenGraphs, hiddenPredicates, 
 			quads.filter((q) => !hidden.has(q.namedGraph)),
 			{ clusters: clusters.filter((c) => !hidden.has(c.type)), roleRels, site },
 		),
-		quads,
 		references,
 		hidden,
 	);

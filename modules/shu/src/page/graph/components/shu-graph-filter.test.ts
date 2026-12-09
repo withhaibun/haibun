@@ -188,6 +188,17 @@ describe("the legend of hidden groups and of a subject", () => {
 		expect(changes.at(-1)).toEqual({ Binding: false, Capability: false });
 	});
 
+	it("shows the types of a group alone when the solo tool is pressed before the group's chip", async () => {
+		const el = await mount(false, GROUPED);
+		const changes: Array<Record<string, boolean>> = [];
+		el.addEventListener(SHU_EVENT.GRAPH_FILTER_CHANGE, (e) => changes.push((e as CustomEvent).detail.overrides));
+		el.shadowRoot?.querySelector<HTMLButtonElement>("button.solo")?.click();
+		await flush();
+		boxOf(el, "groups", "Configuration")?.click();
+		await flush();
+		expect(changes.at(-1)).toMatchObject({ Email: false, Person: false, SeqPath: false, Binding: true, Capability: true });
+	});
+
 	it("scopes the type chips to the subject an index states, and shows the subject even where its group is hidden", async () => {
 		const scoped = await mount(false, GROUPED, "Person");
 		expect(boxOf(scoped, "types", "Person")?.checked).toBe(true);

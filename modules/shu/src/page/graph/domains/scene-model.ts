@@ -4,7 +4,7 @@
  */
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import type { TCounted } from "@haibun/core/lib/domains/hypermedia.js";
-import type { TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
+import type { TUnresolved } from "../../derivations/task-states.js";
 import type { TStatesOf } from "../derivations/gantt-model.js";
 import type { GroupKeyMode } from "../derivations/grouping.js";
 import type { TLatestStep } from "../derivations/summary.js";
@@ -28,7 +28,7 @@ export interface GraphSceneModel {
 	/** The task states of each subject the host's read of the snapshot states, which a node's mark and a gantt task read. */
 	taskStates: TStatesOf;
 	/** The records the host's read of task states found that the store doesn't hold, which the scene draws as reference nodes. */
-	references: readonly TIndividualAddress[];
+	references: readonly TUnresolved[];
 }
 
 /** The layout choices, owned and persisted by the host, pushed down as a plain object so the scene doesn't hold persisted state. */

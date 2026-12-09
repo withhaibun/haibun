@@ -17,7 +17,7 @@ import type { THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js"
  *  as a record, and the read's refusal where it was refused. */
 export type TTaskStatesShown = {
 	readonly statesOf: ReadonlyMap<string, readonly TTaskState[]>;
-	readonly unresolved: readonly TIndividualAddress[];
+	readonly unresolved: readonly TUnresolved[];
 	readonly refusal: TPageRefusal | undefined;
 };
 
@@ -33,10 +33,20 @@ export function unresolvedRefusal(prerequisite: TIndividualAddress): TPageRefusa
 export const unresolvedOfRow = (row: Readonly<Record<string, unknown>>): TIndividualAddress[] =>
 	row[TASK_UNRESOLVED_FIELD] === undefined ? [] : IndividualAddressSchema.array().parse(row[TASK_UNRESOLVED_FIELD]);
 
-/** Each distinct address of `tasks`' unresolved prerequisites, in the order the tasks state them. */
-const distinctUnresolved = (tasks: readonly TTaskStates[]): TIndividualAddress[] => [
-	...new Map(tasks.flatMap(({ unresolved }) => unresolved).map((address) => [`${address.persistedAs}:${address.id}`, address])).values(),
-];
+/** A prerequisite the store doesn't hold as a record, with the tasks that require it. */
+export type TUnresolved = TIndividualAddress & { requiredBy: readonly TIndividualAddress[] };
+
+/** Each distinct address of `tasks`' unresolved prerequisites, in the order the tasks state them, with the tasks that state each. */
+function distinctUnresolved(tasks: readonly TTaskStates[]): TUnresolved[] {
+	const held = new Map<string, TUnresolved>();
+	for (const { persistedAs, id, unresolved } of tasks)
+		for (const address of unresolved) {
+			const key = `${address.persistedAs}:${address.id}`;
+			const prior = held.get(key);
+			held.set(key, { ...address, requiredBy: [...(prior?.requiredBy ?? []), { persistedAs, id }] });
+		}
+	return [...held.values()];
+}
 
 /** Returns what a view shows of `read`. A read that didn't take place, as where the graph the page holds returned the snapshot, states
  *  no record's states and no refusal. */

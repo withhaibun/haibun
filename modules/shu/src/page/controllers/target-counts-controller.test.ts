@@ -6,6 +6,8 @@ import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
 import type { TEvent } from "../ports.js";
 
 const DELIVERY = "Delivery";
+const LOGGED = "HttpRequest";
+const INVOICE = "Invoice";
 const STATUSES = ["schema:PotentialActionStatus", "schema:CompletedActionStatus"];
 /** The batches the controller's stream subscription receives, which a test sends. */
 const subscribed: Array<(events: TEvent[]) => void> = [];
@@ -18,8 +20,11 @@ vi.mock("./event-stream-controller.js", () => ({
 	subscribeBatchedEvents: ({ onBatch }: { onBatch: (events: TEvent[]) => void }) => (subscribed.push(onBatch), () => undefined),
 }));
 vi.mock("./catalog-controller.js", () => ({
-	getConcernCatalog: () => ({ persisted: { [DELIVERY]: { jsonSchema: { properties: { actionStatus: { enum: STATUSES } } } } } }),
-	getRels: (type: string) => (type === DELIVERY ? { actionStatus: LinkRelations.ACTION_STATUS.rel } : undefined),
+	getConcernCatalog: () => ({
+		persisted: Object.fromEntries([DELIVERY, LOGGED, INVOICE].map((type) => [type, { jsonSchema: { properties: { actionStatus: { enum: STATUSES } } } }])),
+	}),
+	typeGroups: () => [{ group: "instrumentation", label: "Instrumentation", types: [LOGGED] }],
+	getRels: (type: string) => (type === DELIVERY || type === LOGGED || type === INVOICE ? { actionStatus: LinkRelations.ACTION_STATUS.rel } : undefined),
 }));
 const { TargetCountsController } = await import("./target-counts-controller.js");
 
@@ -36,14 +41,17 @@ describe("TargetCountsController", () => {
 	it("counts each status the type's schema states, states a count that reached its ceiling, and counts again as a record of the type changes", async () => {
 		const host = document.createElement("test-targets-host") as TargetsHost;
 		document.body.appendChild(host);
-		host.targets.follow([DELIVERY]);
-		await vi.waitFor(() => expect(host.targets.counts).toHaveLength(1));
+		host.targets.follow([DELIVERY, LOGGED, INVOICE]);
+		await vi.waitFor(() => expect(host.targets.counts).toHaveLength(2));
 		expect(host.targets.counts[0]?.counts.map(({ status }) => status)).toEqual(STATUSES);
-		expect(counted).toHaveBeenCalledTimes(STATUSES.length);
+		expect(counted, "each status of each type is counted once").toHaveBeenCalledTimes(STATUSES.length * 2);
 		held.saturated = true;
 		for (const onBatch of subscribed) onBatch([writeOf("Note")]);
-		expect(counted, "a change of another type doesn't count again").toHaveBeenCalledTimes(STATUSES.length);
+		expect(counted, "a change of another type doesn't count again").toHaveBeenCalledTimes(STATUSES.length * 2);
+		for (const onBatch of subscribed) onBatch([writeOf(LOGGED)]);
+		expect(counted, "a change of a type a group holds back doesn't count again, nor is it counted").toHaveBeenCalledTimes(STATUSES.length * 2);
 		for (const onBatch of subscribed) onBatch([writeOf(DELIVERY)]);
+		await vi.waitFor(() => expect(counted, "a write of one type counts that type's statuses alone").toHaveBeenCalledTimes(STATUSES.length * 3));
 		await vi.waitFor(() => expect(host.targets.counts[0]?.counts[0]?.count).toEqual({ total: 3, saturated: true }));
 		host.remove();
 	});

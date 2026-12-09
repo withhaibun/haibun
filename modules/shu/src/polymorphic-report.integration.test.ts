@@ -176,7 +176,8 @@ describe("serialized report bundles an external component's JS iff its view is u
 describe("a report opened from its file", () => {
 	it("draws the graph view where the graph view isn't the report's last view, without a page error", { timeout: 60_000 }, async () => {
 		const shown = [GRAPH_VIEW, SHU_TAG.CLASS_BROWSER];
-		await generateReport(shown);
+		// The index opens on a type a deployment's data declares, so the report's catalog holds one.
+		await generateReport(shown, 1, [], [], [scheduledTaskDomain]);
 		const browser = await chromium.launch();
 		try {
 			const page = await browser.newPage();

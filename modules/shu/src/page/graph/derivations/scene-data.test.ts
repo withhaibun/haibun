@@ -6,7 +6,7 @@
 import { describe, it, expect } from "vitest";
 import { sceneDataHash, visibleGraph, visibleGraphModel, type TSceneData } from "./scene-data.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
-import { Access } from "@haibun/core/lib/domains/resources.js";
+import { Access, LinkRelations } from "@haibun/core/lib/domains/resources.js";
 
 const quad = (subject: string, predicate: string, object: string, namedGraph: string, objectType?: string): TQuad => ({
 	accessLevel: Access.private,
@@ -64,18 +64,18 @@ describe("the prune, which reads what is left rather than what was there", () =>
 	});
 });
 
-describe("a record the store doesn't hold, which a visible edge points at", () => {
-	const absent = { persistedAs: "Action", id: "heat-oven" };
-	const tasks = [quad("bake", "requires", "heat-oven", "Action", "Action"), quad("bake", "name", "Bake", "Action")];
+describe("a record the store doesn't hold, which a held task requires", () => {
+	const absent = { persistedAs: "Action", id: "heat-oven", requiredBy: [{ persistedAs: "Action", id: "bake" }] };
+	const tasks = [quad("bake", "name", "Bake", "Action")];
 
-	it("is a node marked as a reference of its type, with the edge that points at it", () => {
+	it("is a node marked as a reference of its type, with an edge from the task that requires it", () => {
 		const shown = model({ quads: tasks, references: [absent] });
 		expect(shown.nodes.find((node) => node.id === "heat-oven")).toMatchObject({ type: "Action", displayLabel: "heat-oven", properties: { _reference: true } });
-		expect(shown.edges.map((edge) => [edge.from, edge.predicate, edge.to])).toEqual([["bake", "requires", "heat-oven"]]);
+		expect(shown.edges.map((edge) => [edge.from, edge.predicate, edge.to])).toEqual([["bake", LinkRelations.GANTT_DEPENDS.rel, "heat-oven"]]);
 	});
 
-	it("isn't drawn where no visible edge points at it, where its type is hidden, or where the store holds the record", () => {
-		expect(ids(model({ quads: [quad("bake", "name", "Bake", "Action")], references: [absent] }))).toEqual(["bake"]);
+	it("isn't drawn where no held task requires it, where its type is hidden, or where the store holds the record", () => {
+		expect(ids(model({ quads: [quad("other", "name", "Other", "Action")], references: [absent] }))).toEqual(["other"]);
 		expect(ids(model({ quads: [...tasks, quad("heat-oven", "name", "Oven", "Action")], references: [absent] })), "the record is held").toEqual(["bake", "heat-oven"]);
 		expect(ids(model({ quads: tasks, references: [absent], hiddenGraphs: ["Action"] }))).toEqual([]);
 	});

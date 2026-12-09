@@ -34,6 +34,7 @@ import {
 	projectFilterClusters,
 	effectiveHiddenTypes,
 	groupChips,
+	type TGroupChip,
 	subjectScopedOverrides,
 	typesOfGroups,
 	derivePredicates,
@@ -344,7 +345,7 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 				: html`<shu-chip-group
 						name="groups"
 						.chips=${hiddenGroups.map(({ group, label, types: held, shown }): TChip => ({ id: group, label, checked: shown, count: counted(held.length) }))}
-						.onToggle=${(group: string, checked: boolean) => this.setTypeVisibility(hiddenGroups.find((hidden) => hidden.group === group)?.types ?? [], checked)}
+						.onToggle=${this.onGroupToggle(hiddenGroups)}
 					></shu-chip-group>`;
 		const predicateChips = derivePredicates(visibleQuads).map(
 			(p): TChip => ({ id: p.predicate, label: p.predicate, checked: !hiddenPreds.has(p.predicate), count: counted(p.count) }),
@@ -397,6 +398,16 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 		}
 		this.setTypeVisibility([type], checked);
 	};
+
+	/** A group chip: it shows or hides the types the group holds, and the solo tool shows those types alone, as it does a type. */
+	private onGroupToggle =
+		(groups: readonly TGroupChip[]) =>
+		(group: string, checked: boolean): void => {
+			const types = groups.find((held) => held.group === group)?.types ?? [];
+			if (!this.state.soloWaiting) return this.setTypeVisibility(types, checked);
+			this.endSoloWait();
+			this.setVisibleTypes(types);
+		};
 
 	private onChipPreview = (type: string | null): void => this.previewType(type);
 
