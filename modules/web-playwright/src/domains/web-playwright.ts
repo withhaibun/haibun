@@ -442,6 +442,9 @@ export const SOFTWARE_GL_ARGS: readonly string[] = ["--enable-unsafe-swiftshader
 /** The fate of the requests a page makes to a URL: refused, held without a response, or allowed. */
 export const REQUEST_STATE = { blocked: "blocked", unanswered: "unanswered", allowed: "allowed" } as const;
 export const DOMAIN_REQUEST_STATE = "request-state";
+/** Whether a virtual authenticator's user verification passes or fails (WebAuthn Level 3, section 11.2, `isUserVerified`). */
+export const USER_VERIFICATION_OUTCOME = { passes: "passes", fails: "fails" } as const;
+export const DOMAIN_USER_VERIFICATION_OUTCOME = "user-verification-outcome";
 /** The browsers actuality drives. */
 const BROWSER_TYPES = ["firefox", "chromium", "webkit"] as const;
 export type TBrowserTypes = (typeof BROWSER_TYPES)[number];
@@ -486,6 +489,7 @@ declare module "@haibun/core/lib/domains/domains.js" {
 		[DOMAIN_FIND_WAY]: TFindWay;
 		[DOMAIN_CLICK_MODE]: TClickMode;
 		[DOMAIN_REQUEST_STATE]: (typeof REQUEST_STATE)[keyof typeof REQUEST_STATE];
+		[DOMAIN_USER_VERIFICATION_OUTCOME]: (typeof USER_VERIFICATION_OUTCOME)[keyof typeof USER_VERIFICATION_OUTCOME];
 		[DOMAIN_BROWSER_TYPE]: TBrowserTypes;
 		[DOMAIN_BROWSER_PAGE]: number;
 		[DOMAIN_AUTHORIZATION_SCHEME]: TAuthorizationScheme;
@@ -530,6 +534,11 @@ export const WebPlaywrightDomains: TDomainDefinition[] = [
 		name: DOMAIN_REQUEST_STATE,
 		values: Object.values(REQUEST_STATE),
 		description: "Whether the requests a page makes are refused, held without a response, or allowed",
+	}),
+	createEnumDomainDefinition({
+		name: DOMAIN_USER_VERIFICATION_OUTCOME,
+		values: Object.values(USER_VERIFICATION_OUTCOME),
+		description: "Whether a virtual authenticator's check of the person, such as a fingerprint or a PIN, passes or fails",
 	}),
 	createEnumDomainDefinition({ name: DOMAIN_BROWSER_TYPE, values: [...BROWSER_TYPES], description: "A browser actuality drives" }),
 	createEnumDomainDefinition({

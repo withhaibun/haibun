@@ -43,14 +43,14 @@ describe("a virtual authenticator", () => {
 		const at = (name: string, selector: string) => `set ${name} as ${DOMAIN_PAGE_LOCATOR} to "${selector}"`;
 		const content = [
 			`go to the "http://localhost:${port}/" webpage`,
-			`add a virtual authenticator whose user verification "${USER_VERIFICATION_OUTCOME.passes}"`,
+			`add a virtual authenticator where user verification "${USER_VERIFICATION_OUTCOME.passes}"`,
 			at("create", "#create"),
 			"click create",
 			at("created", "#created"),
 			"wait for created",
 			// 0x45: user present, user verified, attested credential data.
 			`variable created.text is "flags 69"`,
-			`add a virtual authenticator whose user verification "${USER_VERIFICATION_OUTCOME.fails}"`,
+			`add a virtual authenticator where user verification "${USER_VERIFICATION_OUTCOME.fails}"`,
 			at("get", "#get"),
 			"click get",
 			at("got", "#got"),

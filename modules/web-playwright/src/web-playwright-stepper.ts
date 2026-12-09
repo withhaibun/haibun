@@ -38,6 +38,7 @@ import type { AStorage } from "@haibun/domain-storage/domains/storage.js";
 import { WEBSERVER } from "@haibun/web-server-hono/domains/web-server.js";
 import type { IWebServer } from "@haibun/web-server-hono/defs.js";
 import type { Page } from "playwright";
+import { virtualAuthenticator, type TVirtualAuthenticator } from "./pipelines/virtual-authenticator.js";
 import { PAGE_READ, READS_THE_PAGE, WEB_PLAYWRIGHT_ACTIONS } from "./domains/actions.js";
 import { DOMAIN_BROWSER_TAB, DOMAIN_BROWSER_TABS, DOMAIN_BROWSER_TAB_TEXT, DOMAIN_RELAY_ATTACHMENT } from "./domains/relay.js";
 import {
@@ -61,6 +62,7 @@ import {
 	DOMAIN_PAGE_TARGET,
 	DOMAIN_PAGE_TEXT,
 	DOMAIN_REQUEST_STATE,
+	DOMAIN_USER_VERIFICATION_OUTCOME,
 	DOMAIN_RUNNING_BROWSER_EXTENSION,
 	DOMAIN_URL_GLOB,
 	REQUEST_STATE,
@@ -227,6 +229,9 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 
 	/** The current tab's page. */
 	/** The links an accessibility snapshot carries: each step that acts on what it read, by its method. */
+	/** The virtual authenticator each page holds, which a later step on the page changes. */
+	private readonly authenticators = new WeakMap<Page, TVirtualAuthenticator>();
+
 	private snapshotLinks(): Record<string, { method: string }> {
 		return Object.fromEntries(SNAPSHOT_ACTIONS.map((step) => [step, { method: stepMethodName(constructorName(this), step) }]));
 	}
@@ -687,6 +692,18 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				contract: { changes: [] },
 				action: async ({ width, height }) => {
 					await resizeWindow(this.session, width, height);
+					return OK;
+				},
+			},
+			addVirtualAuthenticator: {
+				processGrants: LAUNCHES_BROWSER,
+				capability: WEB_PLAYWRIGHT_ACTIONS.act,
+				gwta: `add a virtual authenticator where user verification {outcome: ${DOMAIN_USER_VERIFICATION_OUTCOME}}`,
+				description:
+					"Adds a virtual authenticator (WebAuthn Level 3, section 11.2) to the page over the DevTools protocol: CTAP2 over the internal transport, with discoverable credentials and user verification, the person's presence simulated, and its check of the person passing or failing. On a page that holds one, it sets whether the check passes, so a passkey made before asserts with the check failing. A test of a relying party's passkey ceremonies uses it; a production page never does.",
+				contract: { changes: [] },
+				action: async ({ outcome }) => {
+					await virtualAuthenticator(this.session, this.authenticators, outcome);
 					return OK;
 				},
 			},

@@ -171,6 +171,7 @@
 	"WayfareStepper.waypointLabel": "WayfareStepper:waypointLabel",
 	"WayfareStepper.waypointWithProof": "WayfareStepper:waypointWithProof",
 	"WebPlaywright.acceptEndpointRequest": "WebPlaywright:fetch",
+	"WebPlaywright.addVirtualAuthenticator": "WebPlaywright:act",
 	"WebPlaywright.blur": "WebPlaywright:act",
 	"WebPlaywright.canvasIsEmpty": "WebPlaywright:canvasIsEmpty",
 	"WebPlaywright.captureDialog": "WebPlaywright:act",
