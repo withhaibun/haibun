@@ -8,10 +8,10 @@ import { declaredSteps } from "../../steps/derivations/predicate-registry.js";
 import { parsedRule } from "./stated-rules.js";
 
 /** The grants the steppers `steppers` declare for every run that loads them. */
-export const stepperGrants = (steppers: readonly AStepper[]): TProcessGrant[] => unique(steppers.flatMap((stepper) => stepper.processGrants));
+const stepperGrants = (steppers: readonly AStepper[]): TProcessGrant[] => unique(steppers.flatMap((stepper) => stepper.processGrants));
 
 /** The grants every step of `steppers` declares. */
-export const everyStepGrant = (steppers: readonly AStepper[]): TProcessGrant[] => unique(declaredSteps(steppers).flatMap(({ step }) => grantsOfStep(step)));
+const everyStepGrant = (steppers: readonly AStepper[]): TProcessGrant[] => unique(declaredSteps(steppers).flatMap(({ step }) => grantsOfStep(step)));
 
 /** The grants of the steps one feature reaches from its resolved steps `steps`, read while the feature's scope of rules holds, and whether
  *  it reaches a line that resolves only while actuality runs: a Resolver error step, which actuality parses again where it runs. */

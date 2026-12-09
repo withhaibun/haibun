@@ -675,6 +675,19 @@ describe("a run's permissions", () => {
 	}
 	const UNGRANTED = { childProcess: false, worker: false, addons: false };
 
+	it("doesn't start the features where the process that reads their grants fails, and returns a failed status", async () => {
+		const dir = testTempDir("refused-");
+		writeFileSync(join(dir, "config.json"), JSON.stringify({ steppers: ["@haibun/cli/container-stepper"] }));
+		mkdirSync(join(dir, "features"));
+		writeFileSync(join(dir, "features", "engine.feature"), "container engine responds");
+		const started: NodeJS.ProcessEnv[] = [];
+		const run = (_args: readonly string[], _grants: TGrants, _cwd: string, env: NodeJS.ProcessEnv) => Promise.resolve(started.push(env) && 1);
+		const ports = { ...cliPorts(), permission: { ...cliPorts().permission, held: () => false, run } };
+		await expect(lib.runCli(["--config", dir, dir], {}, ports)).resolves.toBe(1);
+		expect(started.length, "only the process that reads the grants started").toBe(1);
+		expect(started[0]?.[command.GRANTS_REPORT]).toBeDefined();
+	});
+
 	it("holds no process grant where the features its filter selects state no step that declares one", async () => {
 		const [report, run] = await launchedGrants({ plain: 'set x to "1"', engine: "container engine responds" }, ["plain"]);
 		expect(report, "the process that reports the grants holds none").toMatchObject(UNGRANTED);

@@ -4,7 +4,6 @@
  */
 import { randomUUID } from "node:crypto";
 import { grantsOf, PERMITTED_OUTPUT, type TGrantSources } from "../domains/permission.js";
-import { everyStepGrant, stepperGrants } from "@haibun/core/lib/actuality/pipelines/process-grants.js";
 import type { TProcessGrant } from "@haibun/core/lib/steps/domains/stepper.js";
 import path from "node:path";
 import { holdEnvironment, holdShellEnvironment } from "@haibun/core/lib/actuality/domains/held-module-options.js";
@@ -101,8 +100,7 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 	if (!ports.permission.held()) {
 		// A supervisor that started this process handed over the verification it read, so this launcher doesn't read the dependencies again.
 		const share = { handed: handoff === undefined ? undefined : ports.actualities.handedOver(handoff) };
-		// The steppers load while the launcher reads the dependencies, which a worker does, so neither waits for the other.
-		const [loaded, launch] = await Promise.all([ports.steppers([...specl.steppers, ...parsed.withSteppers]), launchedAfterInformants(command, shell, ports, share)]);
+		const launch = await launchedAfterInformants(command, shell, ports, share);
 		if ("status" in launch) return launch.status;
 		const sources = {
 			configDir: runDir,
@@ -112,7 +110,8 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 			scratch: ports.permission.scratch(shell),
 		};
 		const permitted = fromRunDir(args, parsed, direct, runDir);
-		const declared = await processGrantsOf(command, permitted, sources, createSteppers(loaded), launch, shell, ports);
+		const declared = await processGrantsOf(command, permitted, sources, launch, shell, ports);
+		if (declared === undefined) return 1;
 		const status = await ports.permission.run(permitted, grantsOf({ ...sources, declared }), runDir, launch.env, PERMITTED_OUTPUT.all);
 		if (launch.verification !== undefined) {
 			const after = await heldThroughout(launch.verification, launch.verificationInput, ports);
@@ -392,18 +391,18 @@ const GRANTS_FILE = "haibun-grants";
 
 /** Returns the process grants a run of `r` needs, which the launcher grants the permitted process `permitted` names. A run that runs no
  *  feature needs none. A run of features needs those its permitted process, started first with none, reports from its features' steps,
- *  or, where its verification names a report of a run whose inputs held as they are, that report's. */
+ *  or, where its verification names a report of a run whose inputs held as they are, that report's. It returns undefined where that process
+ *  fails, and its features then don't start (fail closed). */
 // X-DECISION: a report of a run's grants is kept in the scratch directory under the digest of its conditions, dependencies and
 // feature sources, which its verification states, so a run whose inputs hold as they were doesn't start the process that reads them again.
 async function processGrantsOf(
 	r: TRunCommand,
 	permitted: readonly string[],
 	sources: Omit<TGrantSources, "declared">,
-	steppers: readonly AStepper[],
 	{ verification }: Exclude<TLaunch, { status: number }>,
 	shell: NodeJS.ProcessEnv,
 	ports: TCliPorts,
-): Promise<TProcessGrant[]> {
+): Promise<TProcessGrant[] | undefined> {
 	if (r.parsed.dryRun || r.parsed.showHelp || r.parsed.showSteppers || r.parsed.envExample) return [];
 	const scratch = itemAt(sources.scratch, 0);
 	const kept = verification === undefined ? undefined : path.join(scratch, `${GRANTS_FILE}-${ports.actualities.verifiedRunKey(verification)}.json`);
@@ -413,11 +412,8 @@ async function processGrantsOf(
 	const status = await ports.permission.run(permitted, grantsOf({ ...sources, declared: [] }), r.runDir, { ...shell, [GRANTS_REPORT]: report }, PERMITTED_OUTPUT.errors);
 	const reported = status === 0 ? ports.permission.reportedGrants(report) : undefined;
 	if (kept === undefined) ports.fs.rmSync(report, { force: true });
-	if (reported !== undefined) return reported;
-	// X-DECISION: where the process that reads the features' grants fails, a run holds every grant its steppers and their steps declare,
-	// and states the failure itself as it runs.
-	console.warn(`the process that reads the process grants of ${r.runDir}'s features ended with status ${status}, so it runs with every grant its steppers and their steps declare`);
-	return [...new Set([...stepperGrants(steppers), ...everyStepGrant(steppers)])];
+	if (reported === undefined) console.error(`\n${CHECK_NO} ${r.runDir}'s features don't start: the process that reads their grants ended with status ${status}`);
+	return reported;
 }
 
 /** The permitted process a launcher starts first: it resolves the features a run's filter selects, without running a step, writes the
