@@ -63,6 +63,9 @@ export type TTaskRead = z.infer<typeof TaskReadSchema>;
 
 /** A task, the states it holds in the order `TASK_STATE` states them, and each prerequisite it states that the store doesn't hold as a
  *  record, which a view shows with the remedy that creates or opens it. */
+/** A prerequisite that isn't a completed task: the record, with its actionStatus where the store holds it as a task. */
+export type TIncompleteTask = { readonly prerequisite: TIndividualAddress; readonly actionStatus?: TTaskRecord["actionStatus"] };
+
 export const TaskStatesSchema = IndividualAddressSchema.extend({ states: z.array(TaskStateSchema), unresolved: z.array(IndividualAddressSchema) });
 export type TTaskStates = z.infer<typeof TaskStatesSchema>;
 
@@ -86,3 +89,8 @@ export type TTaskReadRefusal = z.infer<typeof TaskReadRefusalSchema>;
 /** The states of the records a view shows, each record with its states, or the refusal of the read. */
 export const TaskStatesReadSchema = z.union([z.object({ tasks: z.array(TaskStatesSchema) }).strict(), TaskReadRefusalSchema]);
 export type TTaskStatesRead = z.infer<typeof TaskStatesReadSchema>;
+
+/** Returns why a feature whose prose requires `incomplete` is untested: each prerequisite, with its actionStatus where the store holds it
+ *  as a task. */
+export const incompleteSaid = (incomplete: readonly TIncompleteTask[]): string =>
+	`it requires ${incomplete.map(({ prerequisite, actionStatus }) => `${curieOf({ label: prerequisite.persistedAs, id: prerequisite.id })}, ${actionStatus === undefined ? "which the store doesn't hold as a task" : `whose actionStatus is ${actionStatus}`}`).join(", and ")}`;

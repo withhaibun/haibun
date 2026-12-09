@@ -159,3 +159,9 @@ export const featureScopeFacts = (facts: readonly TTypedLinkFact[], holders: rea
 	facts
 		.filter(({ rel, subject }) => subject === undefined && FEATURE_SCOPE_RELS.some((scoped) => isSubPropertyOf(rel, scoped)))
 		.flatMap((fact) => holders.map((subject) => ({ ...fact, subject })));
+
+/** Returns the records the facts of `facts` state as prerequisites of the text itself, outside a row that declares a record. */
+export const textPrerequisites = (facts: readonly TTypedLinkFact[]): TIndividualAddress[] =>
+	facts
+		.filter(({ rel, subject }) => subject === undefined && isSubPropertyOf(rel, LinkRelations.GANTT_DEPENDS.rel))
+		.map(({ target }) => ({ persistedAs: target.persistedAs, id: target.id }));

@@ -34,8 +34,8 @@ const append = (lists: Map<string, string[]>, key: string, value: string): void 
 };
 
 // X-DECISION: a task whose prerequisite the store doesn't hold as a record is blocked, and the state result lists that prerequisite with
-// the task, so a view shows the remedy that creates or opens it, and the planner (the `untested` outcome of a blocked task) reads the
-// same list as its cause: one field serves both, as the Later row on a waypoint that states its proof reads the environment needs.
+// the task, so a view shows the remedy that creates or opens it. A planned feature whose prose requires such a task stops untested
+// (`incompleteTasks`), through the result's `untested` field that a service that doesn't respond states as well.
 // X-DECISION: the read is closed-world over the bounded set the caller passes, so a record or an edge the read doesn't return counts as
 // absent. A task without a prerequisite edge in the set is unblocked, and a prerequisite the set doesn't hold isn't completed, so its
 // task isn't unblocked. The open-world reasoner would leave `unblocked` unknown, since an edge the read didn't return may exist.

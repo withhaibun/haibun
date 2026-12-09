@@ -24,7 +24,7 @@ import { getDefaultWorld } from "../../test/lib.js";
 import { GraphQuerySchema, MAX_REACHING_RECORDS, PAGE_ROWS, pageBound } from "../../steps/domains/quad-types.js";
 import { EDGES_FIELD } from "../domains/individual-with-edges.js";
 import { writeEarlAssertions } from "./earl-assertions.js";
-import { TASK_READ_BOUND, readConformedBy, readTaskStates, type TTaskStatesPorts } from "./task-states.js";
+import { TASK_READ_BOUND, incompleteTasks, readConformedBy, readTaskStates, type TTaskStatesPorts } from "./task-states.js";
 import { directStaleRecordsPorts } from "../../test/stale-records-ports.js";
 
 const TASK = "Task";
@@ -204,6 +204,17 @@ describe("readTaskStates", () => {
 			remedy: typeCollectionRemedy(TASK),
 		});
 		expect(reads.count).toBe(0);
+	});
+});
+
+describe("incompleteTasks", () => {
+	it("returns each required record that isn't a completed task, in order: an open one with its status, a reference and an absent one", async () => {
+		const { store, ports } = storeWithPorts();
+		await store.merge(taskNode("done", QUEUED_STATUS.completed));
+		await store.merge(taskNode("active", QUEUED_STATUS.active, { [LinkRelations.REQUIRES.rel]: referenceTo(TASK, "referenced") }));
+		const read = await incompleteTasks(ports, ["done", "active", "referenced", "absent"].map(task));
+		expect(read).toEqual([{ prerequisite: task("active"), actionStatus: QUEUED_STATUS.active }, { prerequisite: task("referenced") }, { prerequisite: task("absent") }]);
+		expect(await incompleteTasks(ports, [task("done")])).toEqual([]);
 	});
 });
 

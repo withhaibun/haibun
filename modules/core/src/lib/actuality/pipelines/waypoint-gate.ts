@@ -19,7 +19,7 @@ export const gatedRules = (steps: readonly TFeatureStep[]): TWaypointRule[] => {
 
 /**
  * Proves each gated rule of the feature at `path` under `parent`, and returns the instruction that fails `parent` for the first waypoint that isn't
- * proved: refuted, or unknown where `unresponsive` is true, a read beneath `parent` having a service that doesn't respond. Returns undefined where each is
+ * proved: refuted, or unknown where `untested` is true, a read beneath `parent` having a service that doesn't respond. Returns undefined where each is
  * proved, or unknown for another cause, such as a line the loaded steppers don't resolve, which the feature's own lines state.
  */
 export async function gateOf(
@@ -27,14 +27,14 @@ export async function gateOf(
 	parent: TFeatureStep,
 	rules: readonly TWaypointRule[],
 	path: string,
-	unresponsive: () => boolean,
+	untested: () => boolean,
 ): Promise<TAfterStepResult | undefined> {
 	for (const rule of rules) {
 		const proved = await proveWaypoint(ctx, parent, rule);
 		if (proved.verdict === VERDICT.proved) continue;
 		const failed = `the waypoint "${rule.outcome}" is ${proved.verdict} before ${path} runs: ${proved.cause}`;
 		if (proved.verdict === VERDICT.refuted) return { failed };
-		if (proved.verdict === VERDICT.unknown && unresponsive()) return { failed, verdict: VERDICT.unknown };
+		if (proved.verdict === VERDICT.unknown && untested()) return { failed, verdict: VERDICT.unknown };
 	}
 	return undefined;
 }

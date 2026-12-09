@@ -50,6 +50,6 @@ describe("the containers a feature starts", () => {
 		await stepper.setWorld(getDefaultWorld(), [stepper]);
 		expect((await stepper.steps.engineResponds.action()).ok).toBe(true);
 		stepper.engineDown = true;
-		expect(await stepper.steps.engineResponds.action()).toMatchObject({ ok: false, verdict: VERDICT.unknown, unresponsive: true, errorMessage: "the engine is down" });
+		expect(await stepper.steps.engineResponds.action()).toMatchObject({ ok: false, verdict: VERDICT.unknown, untested: true, errorMessage: "the engine is down" });
 	});
 });

@@ -16,9 +16,18 @@ import { EARL_ASSERTION_EDGE, EARL_LABEL, TestResultSchema, VERDICT_OF_OUTCOME }
 import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { typeCollectionRemedy, type TIndividualAddress } from "../../domains/typed-links.js";
 import { holdsOneOf, type TGraphQueryFields } from "../../steps/domains/quad-types.js";
-import { itemAt } from "../../domains/item-at.js";
+import { itemAt, valueAt } from "../../domains/item-at.js";
 import { curieOf, referencedNames, type TRecordName } from "../domains/unit.js";
-import { TaskReadSchema, type TTaskEdge, type TTaskReadRefusal, type TTaskRecord, type TTaskStates, type TTaskStatesRead, type TWaypointVerdict } from "../domains/task-state.js";
+import {
+	TaskReadSchema,
+	type TIncompleteTask,
+	type TTaskEdge,
+	type TTaskReadRefusal,
+	type TTaskRecord,
+	type TTaskStates,
+	type TTaskStatesRead,
+	type TWaypointVerdict,
+} from "../domains/task-state.js";
 import { readOneOver } from "./record-reads.js";
 import { taskStates } from "../derivations/task-state.js";
 import { readIdOf } from "../derivations/record-iri.js";
@@ -267,4 +276,24 @@ export async function readConformedBy(ports: TTaskStatesPorts, waypoints: readon
 				.flatMap(({ subject }) => [statesOf.get(keyOf(subject))].flatMap((task) => (task === undefined ? [] : [task]))),
 		]),
 	);
+}
+
+/** Returns each record of `required`, in its order, that isn't a completed task: one the store doesn't hold as a task, a reference or an
+ *  absent record, and one whose actionStatus isn't completed, with that status. One read of each type, or the refusal of a read past the
+ *  bound. */
+export async function incompleteTasks(ports: TTaskStatesPorts, required: readonly TIndividualAddress[]): Promise<TIncompleteTask[] | TTaskReadRefusal> {
+	const fields = statusFields(ports.domains);
+	const reads = await readNamed(
+		ports,
+		required.filter(({ persistedAs }) => fields.has(persistedAs)),
+	);
+	if ("refused" in reads) return reads;
+	const tasks = reads.flatMap((read) =>
+		[taskOf(read, valueAt(fields, read.address.persistedAs, "a type that states actionStatus"))].flatMap((task) => (task === undefined ? [] : [task])),
+	);
+	const statusOf = new Map(tasks.map((task) => [keyOf(task), task.actionStatus]));
+	return required.flatMap((prerequisite) => {
+		const actionStatus = statusOf.get(keyOf(prerequisite));
+		return actionStatus === QUEUED_STATUS.completed ? [] : [{ prerequisite, ...(actionStatus === undefined ? {} : { actionStatus }) }];
+	});
 }

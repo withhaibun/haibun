@@ -139,7 +139,7 @@ describe("HTTP requests without a browser", () => {
 			moduleOptions,
 		});
 		const failed = result.featureResults?.[0]?.stepResults?.find((step) => !step.ok);
-		expect(failed).toMatchObject({ verdict: VERDICT.unknown, unresponsive: true });
+		expect(failed).toMatchObject({ verdict: VERDICT.unknown, untested: true });
 		expect(failed?.errorMessage).toContain(`the fetch of GET ${endpoint} failed`);
 	});
 });

@@ -446,8 +446,10 @@ export const LOGIC_STEPPER = "@haibun/logic/logic-stepper";
  * The one result type of a step's action. Step actions, the logic engine's proofs, the feature loop and RPC transports use
  * it. A proof's result states the verdict of its goal.
  */
-/** What a result carries beside its outcome. `unresponsive` marks a read whose service outside the actuality doesn't respond (`actionUnresponsive`). */
-type TActionResultCarries = { products?: THypermediaProducts; controlSignal?: TDebugSignal; artifact?: TArtifactEvent; verdict?: TVerdict; unresponsive?: true };
+/** What a result carries beside its outcome. `untested` (`earl:untested`) marks an unknown result whose cause is outside the actuality: a read
+ *  whose service doesn't respond (`actionUnresponsive`), or a feature whose prose requires a task that isn't completed. A feature that stops on
+ *  it is untested, and a plan states the one cause for both. */
+type TActionResultCarries = { products?: THypermediaProducts; controlSignal?: TDebugSignal; artifact?: TArtifactEvent; verdict?: TVerdict; untested?: true };
 /** The checks of a step's contract a call ran, as the N3 facts each check read, which the step's record holds and from which a
  *  why view requests the check's proof, and, for a step whose products are assumed, the claims about each record it wrote. */
 type TContractChecks = { checks: string; assumed?: readonly TAssumedClaim[] };

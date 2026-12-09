@@ -36,10 +36,11 @@ export function actualityFailure(featureResults: readonly TFeatureResult[]): TEx
 	return { stage: EXECUTE_PHASE, error: { message: failedStep.errorMessage, details: { step: failedStep.in, path: failedStep.path, seqPath: failedStep.seqPath } } };
 }
 
-/** Whether a line's failed `result` is unknown because a read beneath it, or the line itself, found its service outside the actuality
- *  not responding (`actionUnresponsive`), as a waypoint whose environment is down gives through each proof and wayfare that reaches it. */
-export const unresponsiveBeneath = (result: TStepResult, line: readonly number[], stepResults: readonly TStepResult[]): boolean =>
-	verdictOf(result) === VERDICT.unknown && [result, ...stepResults].some(({ unresponsive, seqPath }) => unresponsive === true && line.every((part, at) => seqPath[at] === part));
+/** Whether a line's failed `result` is unknown for a cause outside the actuality (`untested`), the line's own or a read's beneath it: a service
+ *  that doesn't respond (`actionUnresponsive`), as a waypoint whose environment is down gives through each proof and wayfare that reaches it,
+ *  or a task the feature requires that isn't completed. */
+export const untestedBeneath = (result: TStepResult, line: readonly number[], stepResults: readonly TStepResult[]): boolean =>
+	verdictOf(result) === VERDICT.unknown && [result, ...stepResults].some(({ untested, seqPath }) => untested === true && line.every((part, at) => seqPath[at] === part));
 
 /** How a feature ended: untested where it stopped at a line whose service doesn't respond, else completed or failed. */
 export const featureEnd = ({ ok, untested }: TFeatureResult): TLevelEnd => (untested !== undefined ? STATUS.untested : ok ? STATUS.completed : STATUS.failed);

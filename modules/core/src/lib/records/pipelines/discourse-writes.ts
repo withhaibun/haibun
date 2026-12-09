@@ -30,7 +30,7 @@ import {
 	broadestOf,
 } from "../../domains/resources.js";
 import { OA_TAGGING } from "../../domains/vocabularies.js";
-import { featureScopeFacts, textStatements, type TTextStatements } from "../derivations/typed-link-facts.js";
+import { featureScopeFacts, textPrerequisites, textStatements, type TTextStatements } from "../derivations/typed-link-facts.js";
 import {
 	DECLARED_ROW_TERMS,
 	declarationAnchor,
@@ -280,7 +280,8 @@ const conformingTo = async (store: Pick<TDiscourseStore, "query">, feature: TRec
 /** Reads a feature's prose line as a text at `at` (an ISO time): its links become facts about the prose step, whose record `step`
  *  names. A prerequisite or a conformance the line states is stated again of `feature`, the record of the feature's waypoints, and of
  *  each record that conforms to it, so a traversal from the feature or from such a record reaches it in one edge. A run that holds no
- *  record of the feature's waypoints states them of the step alone. Prose without a statement leaves the records as they are, and the statements parsed here pass to `readTypedLinks`, so the text is parsed once. */
+ *  record of the feature's waypoints states them of the step alone. Prose without a statement leaves the records as they are, and the statements parsed here pass to `readTypedLinks`, so the text is parsed once.
+ *  Returns the records the line states as prerequisites of the feature as a whole. */
 export async function readProseLinks(
 	store: TReadingStore,
 	vocab: TLinkVocabulary,
@@ -289,11 +290,12 @@ export async function readProseLinks(
 	step: string,
 	at: string,
 	feature?: TRecordName,
-): Promise<void> {
+): Promise<TIndividualAddress[]> {
 	const { declared, facts } = textStatements(prose, vocab);
-	if (facts.length === 0 && declared.length === 0) return;
+	if (facts.length === 0 && declared.length === 0) return [];
 	const holders = feature === undefined ? [] : [{ persistedAs: feature.label, id: feature.id }, ...(await conformingTo(store, feature))];
 	await readTypedLinks(store, vocab, source, prose, at, { seqPath: step, statements: { declared, facts: [...facts, ...featureScopeFacts(facts, holders)] } });
+	return textPrerequisites(facts);
 }
 
 /** Creates a Note individual that owns its markdown body as a Body, with the period it describes and the edges `stated` adds,

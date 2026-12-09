@@ -9,7 +9,7 @@ import { itemAt } from "../../domains/item-at.js";
 import { WAYPOINT_NAMESPACE } from "../../domains/vocabularies.js";
 import { QUEUED_STATUS, type TQueuedStatus } from "../domains/queue.js";
 import { InvalidationSchema } from "../domains/invalidation.js";
-import { TASK_STATE, TaskReadSchema, TaskRecordSchema, type TTaskEdge, type TTaskRead, type TTaskRecord, type TTaskStatesResult } from "../domains/task-state.js";
+import { TASK_STATE, incompleteSaid, TaskReadSchema, TaskRecordSchema, type TTaskEdge, type TTaskRead, type TTaskRecord, type TTaskStatesResult } from "../domains/task-state.js";
 import { taskStates } from "./task-state.js";
 
 const ACTION = "Action";
@@ -116,5 +116,15 @@ describe("taskStates", () => {
 		const tasks = [task("a", QUEUED_STATUS.completed)];
 		expect(statesOf(taskStates(read(tasks, conforms, [{ persistedAs: EARL_LABEL.testCase, id: waypoint, verdict: VERDICT.refuted, stale: false }])))).toEqual({ a: [] });
 		expect(statesOf(taskStates(read(tasks, conforms)))).toEqual({ a: [] });
+	});
+});
+
+describe("incompleteSaid", () => {
+	it("states each prerequisite, with its actionStatus where the store holds it as a task", () => {
+		const said = incompleteSaid([
+			{ prerequisite: { persistedAs: "Task", id: "oven" }, actionStatus: QUEUED_STATUS.active },
+			{ prerequisite: { persistedAs: "Task", id: "flour" } },
+		]);
+		expect(said).toBe(`it requires Task:oven, whose actionStatus is ${QUEUED_STATUS.active}, and Task:flour, which the store doesn't hold as a task`);
 	});
 });

@@ -28,7 +28,7 @@ import {
 	everyUntested,
 	featureEnd,
 	reachedWaypoints,
-	unresponsiveBeneath,
+	untestedBeneath,
 	scenarioDigest,
 	scenarioEndDigest,
 	staysAfterActuality,
@@ -281,9 +281,9 @@ export class FeatureExecutor {
 			};
 
 			const result = await proveStep({ registry: this.registry, world, steppers: this.steppers }, augmentedStep);
-			// A line that is unknown because a service outside the actuality doesn't respond leaves the feature open: it stops, untested. Any other
-			// unknown, such as an exception or a wayfare that failed, fails it.
-			if (!result.ok && unresponsiveBeneath(result, augmentedStep.seqPath, world.runtime.stepResults)) untested = { line: step.in, why: result.errorMessage };
+			// A line that is unknown for a cause outside the actuality, a service that doesn't respond or a required task that isn't completed,
+			// leaves the feature open: it stops, untested. Any other unknown, such as an exception or a wayfare that failed, fails it.
+			if (!result.ok && untestedBeneath(result, augmentedStep.seqPath, world.runtime.stepResults)) untested = { line: step.in, why: result.errorMessage };
 			ok = ok && (result.ok || untested !== undefined);
 			if (!result.ok) break;
 

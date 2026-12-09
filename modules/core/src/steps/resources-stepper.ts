@@ -11,11 +11,11 @@
 import { callLevelOf } from "../lib/domains/capability-context.js";
 import { NOTE_LEVELS } from "../lib/domains/note-domain.js";
 import { RDF_STATEMENT } from "../lib/domains/vocabularies.js";
-import { HYPERMEDIA } from "../lib/domains/protocol.js";
+import { HYPERMEDIA, VERDICT } from "../lib/domains/protocol.js";
 import { listOf } from "../lib/domains/lists.js";
 import { CountedFields, counted, MAX_PAGE_ROWS } from "../lib/domains/hypermedia.js";
 import * as z from "zod";
-import { AStepper, IHasCycles, IStepperCycles, type TBeforeStep, declareSteps } from "../lib/steps/domains/stepper.js";
+import { AStepper, IHasCycles, IStepperCycles, type TAfterStepResult, type TBeforeStep, declareSteps } from "../lib/steps/domains/stepper.js";
 import { actionNotOK, actionOKWithProducts } from "../lib/domains/util.js";
 import { requirePrincipal, writingPrincipal } from "../lib/pipelines/principal.js";
 import {
@@ -79,6 +79,10 @@ import { recallClaim } from "../lib/records/pipelines/earl-assertions.js";
 import { declareDomain } from "../lib/domains/declared-at.js";
 import { FEATURE_WAYPOINTS_LABEL } from "../lib/actuality/domains/feature-waypoints.js";
 import { declaresType } from "../lib/records/pipelines/stale-reads.js";
+import { incompleteTasks } from "../lib/records/pipelines/task-states.js";
+import { incompleteSaid } from "../lib/records/domains/task-state.js";
+import { CAUSE } from "../lib/actuality/domains/feature-trace.js";
+import { refusalSaid } from "../lib/transport/domains/rpc-wire.js";
 
 /** The records each note and annotate step writes beyond its products: the note, the anchor of each passage it states,
  *  each selector that resolves an anchor, and the Reading that records the statements its links state. */
@@ -138,6 +142,7 @@ const cycles = (stepper: ResourcesStepper): IStepperCycles => ({
 		stepper.feature = resolvedFeature.path;
 	},
 	beforeStep: (beforeStep) => stepper.readFeatureProse(beforeStep),
+	afterStep: () => stepper.requiredGate(),
 	getConcerns: () => ({
 		domains: [
 			bodyDomainDefinition,
@@ -187,6 +192,8 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 
 	/** The path of the feature that runs, which names the record of its waypoints, or undefined before a feature starts. */
 	feature: string | undefined;
+	/** The records the prose line in progress states as prerequisites of the feature, which the line's afterStep reads. */
+	private required: readonly TIndividualAddress[] = [];
 
 	/** Returns the link vocabulary of the registered domains. A note's links are read with it, so a note can use a consumer's vocabulary. */
 	private get linkVocabulary() {
@@ -199,13 +206,29 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 	 * so running the step again restates its facts instead of adding more. The step's status states how it ended.
 	 */
 	async readFeatureProse({ featureStep }: TBeforeStep): Promise<void> {
+		this.required = [];
 		if (!featureStep.action.step.prose) return;
 		const text = featureStep.in;
 		// The prose step's record id: its path within its actuality feature.
 		const named = formatRecordName({ actuality: actualityFeatureOf(this.getWorld().tag), path: featureStep.seqPath });
 		const { domains, shared } = this.getWorld();
 		const feature = this.feature !== undefined && declaresType(domains, FEATURE_WAYPOINTS_LABEL) ? { label: FEATURE_WAYPOINTS_LABEL, id: this.feature } : undefined;
-		await readProseLinks(shared.getStore(), this.linkVocabulary, { label: SEQ_PATH_LABEL, id: named }, text, named, recordTime(this.getWorld()), feature);
+		this.required = await readProseLinks(shared.getStore(), this.linkVocabulary, { label: SEQ_PATH_LABEL, id: named }, text, named, recordTime(this.getWorld()), feature);
+	}
+
+	// X-DECISION: a feature's prerequisites gate a run of planned features (--once) alone, and a feature a person runs directly runs on demand
+	// (knowledge-environment.md §6.4).
+	/** Returns the instruction that stops a planned feature untested at a prose line that requires a task that isn't completed, with each
+	 *  such task as the cause, which a plan states as it states a service that doesn't respond. Undefined for a feature run directly. */
+	async requiredGate(): Promise<TAfterStepResult | undefined> {
+		const { required } = this;
+		this.required = [];
+		const world = this.getWorld();
+		const cause = this.feature === undefined ? undefined : world.runtime.featureCauses?.[this.feature];
+		if (required.length === 0 || cause === undefined || cause.kind === CAUSE.requested) return undefined;
+		const incomplete = await incompleteTasks(world.recordStatesPorts(world.shared.getStore(), world.domains), required);
+		if ("refused" in incomplete) return { failed: `the read of the tasks the feature requires is refused: ${refusalSaid(incomplete.refused, incomplete.remedy)}` };
+		return incomplete.length === 0 ? undefined : { failed: incompleteSaid(incomplete), verdict: VERDICT.unknown, untested: true };
 	}
 
 	/** Returns who writes a note of a step in progress: the instance's principal, the record name of the step, the time on actuality's

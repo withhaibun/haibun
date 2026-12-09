@@ -204,7 +204,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 		const world = this.getWorld();
 		const beneath = (seqPath: readonly number[]) => featureStep.seqPath.every((part, at) => seqPath[at] === part);
 		return gateOf(stepperContext(world, this.steppers), featureStep, gatedRules(gate.resolved.featureSteps), gate.resolved.path, () =>
-			world.runtime.stepResults.some(({ unresponsive, seqPath }) => unresponsive === true && beneath(seqPath)),
+			world.runtime.stepResults.some(({ untested, seqPath }) => untested === true && beneath(seqPath)),
 		);
 	}
 
