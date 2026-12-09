@@ -346,7 +346,7 @@ describe("how a call was made", () => {
 		const delegation = { label: "Capability", id: capabilities.at(-1) ?? ROOT };
 		return holder === HOLDER_KIND.agent
 			? { ...links, delegation, holder }
-			: { ...links, delegation, holder, person: "did:key:zDnaePasskey", provenBy: "urn:webauthn:assertion:keiko" };
+			: { ...links, delegation, holder, person: "did:key:zDnaePasskey", provenBy: "urn:webauthn:assertion:keiko", perCall: false };
 	};
 	const chain = (...capabilities: string[]) => chainOf(HOLDER_KIND.person, ...capabilities);
 	const agentChain = (...capabilities: string[]) => chainOf(HOLDER_KIND.agent, ...capabilities);

@@ -139,8 +139,9 @@ export function provesDelegation(held: readonly string[], withoutDelegation: rea
  * The capabilities on which a verified proof rests. `capabilities` lists the capabilities of its chain from the root
  * down. `expires` is the earliest expiry among them. `delegation` names the record of the delegation the proof presents,
  * the last of its chain, by the type the deployment records it as and its id. `holder` is the kind of agent that holds the chain,
- * as `chainHolder` reads it from its delegations: a person's states the person, the did:key of the passkey, and the record of the assertion
- * that proved it, and a software agent's states why a person its chain states isn't proven now, where it states one. `controllers` lists
+ * as `chainHolder` reads it from its delegations: a person's states the person, the did:key of the passkey, the record of the assertion
+ * that proved it, and `perCall`, whether the request carried an assertion of its own whose challenge binds the whole signed request, which a
+ * quorum attestation and a change request's grant require; a software agent's states why a person its chain states isn't proven now, where it states one. `controllers` lists
  * the controller of each capability of `capabilities`, in its order, so the key the root delegated to, which delegated the rest of the
  * chain, is its second. A call held open ends once one of these capabilities is revoked or expires.
  */
@@ -152,7 +153,7 @@ export const RestsOnChainSchema = z.object({
 });
 export const RestsOnSchema = z.discriminatedUnion("holder", [
 	RestsOnChainSchema.extend({ holder: z.literal(HOLDER_KIND.agent), unproven: z.string().optional() }),
-	RestsOnChainSchema.extend({ holder: z.literal(HOLDER_KIND.person), person: z.string(), provenBy: z.string() }),
+	RestsOnChainSchema.extend({ holder: z.literal(HOLDER_KIND.person), person: z.string(), provenBy: z.string(), perCall: z.boolean() }),
 ]);
 export type TRestsOn = z.infer<typeof RestsOnSchema>;
 /** The chain a held call watches: its capabilities and its earliest expiry. */

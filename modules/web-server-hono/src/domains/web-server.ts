@@ -174,8 +174,13 @@ export function addressesServer(url: string, server: { origins: readonly string[
 /** The header a caller presenting proven authority carries, rather than a secret to be looked up. */
 export const PRESENTED_AUTHORITY_HEADER = "capability-invocation";
 
-/** The headers a request presenting authority carries: its signature, the capability it invokes, and its body's digest. */
-export const PRESENTED_REQUEST_HEADERS = [SIGNATURE_HEADER, PRESENTED_AUTHORITY_HEADER, "digest"] as const;
+/** The header a request carries a person's assertion of the request in, whose challenge binds the whole signed request (WebAuthn Level 3
+ *  `AuthenticationResponseJSON`), where a step requires the person's verification per call. */
+export const PRESENTED_ASSERTION_HEADER = "webauthn-assertion";
+
+/** The headers a request presenting authority carries: its signature, the capability it invokes, its body's digest, and a person's assertion
+ *  of the request. */
+export const PRESENTED_REQUEST_HEADERS = [SIGNATURE_HEADER, PRESENTED_AUTHORITY_HEADER, "digest", PRESENTED_ASSERTION_HEADER] as const;
 
 /** The Endpoint type: a route the web server registers, part of the host that serves it. */
 export const endpointDomainDefinition: TDomainDefinition = declareDomain({

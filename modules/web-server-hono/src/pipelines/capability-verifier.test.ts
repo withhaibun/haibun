@@ -22,6 +22,7 @@ import { getDefaultWorld, callOfTest } from "@haibun/core/lib/test/lib.js";
 import type { IAuthorityVerifier, TAuthorityEvidence, TVerdict } from "@haibun/core/lib/domains/authority-types.js";
 import { stubVerifier } from "@haibun/core/lib/test/fake-authority.js";
 import { actualityClock } from "@haibun/core/lib/actuality/root.js";
+import { PRESENTED_ASSERTION_HEADER } from "../domains/web-server.js";
 
 const READER = "did:key:zReader";
 const ACTION = "note.grant";
@@ -73,9 +74,11 @@ describe("what a request carries to a boundary", () => {
 		authority.registerVerifier(readerVerifier());
 		const signature = 'keyId="did:key:zReader#zReader",headers="(request-target) capability-invocation",signature="abc"';
 		const admitting = { authorization: "Basic cmVhZGVyOnNlY3JldA==", cookie: "session=secret", "x-forwarded-for": "10.0.0.1" };
-		const arrived = { ...signedRequest(ACTION), headers: { ...signedRequest(ACTION).headers, signature, host: "site.test:8123", ...admitting } };
+		const assertion = { [PRESENTED_ASSERTION_HEADER]: '{"id":"credential"}' };
+		const arrived = { ...signedRequest(ACTION), headers: { ...signedRequest(ACTION).headers, signature, host: "site.test:8123", ...assertion, ...admitting } };
 		const carried = await grantedCapabilityForRequest(arrived, runtimeWith(authority), NOBODY);
-		expect(carried.signedRequest?.headers).toEqual({ "capability-invocation": signedRequest(ACTION).headers["capability-invocation"], signature, host: "site.test:8123" });
+		const kept = { "capability-invocation": signedRequest(ACTION).headers["capability-invocation"], signature, host: "site.test:8123" };
+		expect(carried.signedRequest?.headers, "with a person's assertion of the request, which a count verifies again").toEqual({ ...kept, ...assertion });
 	});
 
 	it("carries the audience of a narrowed capability, and omits it for a capability over its root's target", async () => {

@@ -207,6 +207,7 @@ export const personCall = (principal: string, held: string[]): TCallContext =>
 			holder: HOLDER_KIND.person,
 			person: PERSON_PASSKEY,
 			provenBy: PERSON_ASSERTION,
+			perCall: false,
 		},
 	});
 /** The did:key of the passkey a person's call is proven by, and the record of its verified assertion. */

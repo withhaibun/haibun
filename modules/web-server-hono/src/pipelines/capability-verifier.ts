@@ -14,7 +14,7 @@ import { getAuthority, heldAuthority } from "@haibun/core/lib/domains/session-au
 import { provesDelegation, type TRestsOn } from "@haibun/core/lib/domains/authority-types.js";
 import { carriedSignature, SIGNATURE_HEADER } from "@haibun/core/lib/domains/signature-header.js";
 import { ORIGIN_HEADER } from "@haibun/core/lib/request-context.js";
-import { PRESENTED_AUTHORITY_HEADER } from "../domains/web-server.js";
+import { PRESENTED_ASSERTION_HEADER, PRESENTED_AUTHORITY_HEADER } from "../domains/web-server.js";
 import type { Context, TAuthorizedRequest, TCapabilityVerifier, TRequestAuthority, TRequestHeaders, TServed } from "../ports.js";
 
 /** The headers a trusted proxy that re-addresses a request states the address its caller actually used with: the address,
@@ -165,13 +165,14 @@ export function capabilityVerifier(runtime: TRuntime, served: TServed): TCapabil
 /** The parameter of a carried signature that names the headers it covers, separated by spaces (draft-cavage-http-signatures §2.1.3). */
 const COVERED_PARAMETER = /(?:^|,)\s*headers="([^"]*)"/;
 
-/** The headers of a signed request that its carried signature covers, with the signature and the headers that name the origin the
- *  request arrived on (`ORIGIN_HEADER`), so a request stored as a proof keeps what verifies it again and none of what admitted it to the
+/** The headers of a signed request that its carried signature covers, with the signature, the headers that name the origin the
+ *  request arrived on (`ORIGIN_HEADER`) and a person's assertion of the request, which binds the rest, so a request stored as a proof keeps what verifies it again and none of what admitted it to the
  *  site, such as a proxy's `Authorization` or a cookie. A signature that doesn't name its headers covers none (`(created)` alone). */
 function signedHeadersOf(headers: TRequestHeaders): Record<string, string> {
 	const signature = carriedSignature(headers);
 	if (signature === undefined) return {};
-	const covered = new Set([SIGNATURE_HEADER, ...Object.values(ORIGIN_HEADER), ...(COVERED_PARAMETER.exec(signature)?.[1] ?? "").toLowerCase().split(/\s+/)]);
+	const named = (COVERED_PARAMETER.exec(signature)?.[1] ?? "").toLowerCase().split(/\s+/);
+	const covered = new Set([SIGNATURE_HEADER, PRESENTED_ASSERTION_HEADER, ...Object.values(ORIGIN_HEADER), ...named]);
 	return Object.fromEntries(Object.entries(headers).flatMap(([name, value]) => (value !== undefined && covered.has(name.toLowerCase()) ? [[name, value]] : [])));
 }
 
