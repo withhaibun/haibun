@@ -12,6 +12,11 @@ export function pathOf(uriOrPath: string): string {
 	return decodeURIComponent(uriOrPath.startsWith(FILE_SCHEME) ? uriOrPath.slice(FILE_SCHEME.length) : uriOrPath);
 }
 
+/** Whether a document is markdown, whose typed links the editor completes and which holds no steps. */
+export const isMarkdown = (languageId: string, path: string): boolean => languageId === MARKDOWN || path.toLowerCase().endsWith(MARKDOWN_EXTENSION);
+const MARKDOWN = "markdown";
+const MARKDOWN_EXTENSION = ".md";
+
 /** Whether a text names a kireji type, which marks a TypeScript document as a feature. */
 export const namesKirejiType = (text: string): boolean => KIREJI_TYPE_NAMES.some((name) => text.includes(name));
 

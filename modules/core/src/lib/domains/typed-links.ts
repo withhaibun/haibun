@@ -272,7 +272,10 @@ export function typedHref(persistedAs: string, id?: string): string {
 
 /** Returns a markdown link to a type or to one of its records. Square brackets in the link text are escaped. A reader
  *  opens the type or the record from the link. */
-export const markdownRef = (text: string, persistedAs: string, id?: string): string => `[${text.replace(/[[\]]/g, "\\$&")}](${typedHref(persistedAs, id)})`;
+export const markdownRef = (text: string, persistedAs: string, id?: string): string => markdownLink(text, typedHref(persistedAs, id));
+
+/** Returns a markdown link to `href`, with square brackets in the link text escaped. */
+const markdownLink = (text: string, href: string): string => `[${text.replace(/[[\]]/g, "\\$&")}](${href})`;
 
 /**
  * Resolves an href to the type or the record it names. Returns null for an empty href, a plain in-page `#anchor`, a
@@ -307,8 +310,8 @@ export function parseRefHref(href: string | null | undefined, isType: (name: str
  *  its target reads, and the rel its text states, `mentions` where it states none or a rel the vocabulary doesn't declare yet. */
 export type TLinkDraft = { readonly from: number; readonly words: string; readonly rel: string };
 
-/** A record a draft's link can name: its type, its id and its title. */
-export type TLinkHit = TIndividualAddress & { readonly title: string };
+/** A record a draft's link can name: its type, its id, its title, and its address where its type maps one, a path or a web address. */
+export type TLinkHit = TIndividualAddress & { readonly title: string; readonly url?: string };
 
 /** Returns the link a writer types at the end of `before`, the line up to the cursor: the text after its last `[` where no `]` follows,
  *  and the words of a typed text before its colon. Undefined where the line ends outside a link's text, or its text holds no word. */
@@ -322,10 +325,10 @@ export function linkDraft(before: string, vocab: TLinkVocabulary): TLinkDraft | 
 	return words === "" ? undefined : { from, words, rel };
 }
 
-/** Returns the link that completes `draft` to `hit`: the hit's title as its text, typed with the draft's rel unless the rel is `mentions`,
- *  which an untyped link states. */
-export const completedLink = (draft: TLinkDraft, hit: TLinkHit): string =>
-	markdownRef(draft.rel === LinkRelations.MENTIONS.rel ? hit.title : `${hit.title}:${draft.rel}`, hit.persistedAs, hit.id);
+/** Returns the link that completes `draft` to `hit` at `href`, by default the hit's `#Type:id`: the hit's title as its text, typed with the
+ *  draft's rel unless the rel is `mentions`, which an untyped link states. */
+export const completedLink = (draft: TLinkDraft, hit: TLinkHit, href = typedHref(hit.persistedAs, hit.id)): string =>
+	markdownLink(draft.rel === LinkRelations.MENTIONS.rel ? hit.title : `${hit.title}:${draft.rel}`, href);
 
 /**
  * Returns the rel and link text of a typed link, or null for an untyped link. Only the colon form is typed. Throws for

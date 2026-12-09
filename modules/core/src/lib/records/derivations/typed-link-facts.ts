@@ -14,6 +14,8 @@ import {
 	declaredRow,
 	resolveLinkTarget,
 	splitPart,
+	typedHref,
+	type TLinkHit,
 	type TDeclaredRecord,
 	type TIndividualAddress,
 	type TLinkVocabulary,
@@ -64,7 +66,7 @@ type TRowLink = { fact: TTypedLinkFact } | { rel: string; value: string; text: s
 /** Where a document is kept: its path, and the record each path or web address its typed links name. */
 export type TDocumentLocation = { readonly path: string; recordAt(location: string): TIndividualAddress };
 /** A document as its links are read: where it is, and the records its anchors declare, by their `Type:id`. */
-type TDocumentAt = TDocumentLocation & { readonly declared: ReadonlySet<string> };
+export type TDocumentAt = TDocumentLocation & { readonly declared: ReadonlySet<string> };
 
 /** What a markdown renderer follows a link by (CommonMark, https://spec.commonmark.org/0.31.2/#links). */
 const LINKS_SPEC = "https://spec.commonmark.org/0.31.2/#links";
@@ -97,6 +99,25 @@ function pathFrom(path: string, relative: string): string {
 		else if (segment !== "." && segment !== "") resolved.push(segment);
 	}
 	return resolved.join("/");
+}
+
+/** Returns the path from the directory of the document at `path` to `target`, both read from the same root: the inverse of `pathFrom`. */
+function pathTo(path: string, target: string): string {
+	const from = path.split("/").slice(0, -1);
+	const to = target.split("/");
+	const shared = from.findIndex((segment, at) => segment !== to[at]);
+	const common = shared === -1 ? from.length : shared;
+	return [...from.slice(common).map(() => ".."), ...to.slice(common)].join("/");
+}
+
+/** Returns the href that names `hit` in the document at `document`, one a markdown renderer follows (`unfollowedTarget`): its `#Type:id`
+ *  where the document declares it, else its address, a web address as itself and a path from the document. Undefined where the hit has
+ *  neither, so a completion doesn't write a link the document's reading refuses. */
+export function documentHref(hit: TLinkHit, document: Pick<TDocumentAt, "path" | "declared">): string | undefined {
+	const anchor = typedHref(hit.persistedAs, hit.id);
+	if (unfollowedTarget(anchor, document.declared) === undefined) return anchor;
+	if (hit.url === undefined) return undefined;
+	return WEB_ADDRESS.test(hit.url) ? hit.url : pathTo(document.path, hit.url);
 }
 
 /** Returns the record a document's typed link names by a path from the document or a web address, with the part it names. */

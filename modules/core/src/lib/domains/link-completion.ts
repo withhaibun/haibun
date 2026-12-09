@@ -22,7 +22,7 @@ export type TSearchLinkTargets = (draft: TLinkDraft) => Promise<TLinkTargets>;
 export const linkSearch = (draft: TLinkDraft): TRecordQuery => ({ textQuery: draft.words, accessLevel: AccessQuery.all, bound: pageBound(LINK_HITS) });
 
 /** The records a search's rows hold, each of a type the vocabulary declares, by the id field its type declares, titled by its name, or by
- *  its id where its type maps no name. A row of another type, or without an id, isn't a target. */
+ *  its id where its type maps no name, with the address its type maps to `url`. A row of another type, or without an id, isn't a target. */
 export function linkHitsOf(rows: readonly Record<string, unknown>[], vocab: TLinkVocabulary): TLinkHit[] {
 	return rows.flatMap((row) => {
 		const persistedAs = row["@type"];
@@ -31,6 +31,8 @@ export function linkHitsOf(rows: readonly Record<string, unknown>[], vocab: TLin
 		if (typeof persistedAs !== "string" || type === undefined || (typeof id !== "string" && typeof id !== "number")) return [];
 		const nameField = type.fieldOf(LinkRelations.NAME.rel);
 		const name = nameField === undefined ? undefined : row[nameField];
-		return [{ persistedAs, id: String(id), title: typeof name === "string" && name !== "" ? name : String(id) }];
+		const urlField = type.fieldOf(LinkRelations.URL.rel);
+		const url = urlField === undefined ? undefined : row[urlField];
+		return [{ persistedAs, id: String(id), title: typeof name === "string" && name !== "" ? name : String(id), ...(typeof url === "string" && url !== "" ? { url } : {}) }];
 	});
 }

@@ -28,11 +28,12 @@ export function completionItems(descriptor: TStepDescriptor, stepDef: TStepperSt
 }
 
 /** A record a typed link's draft can name, as a completion item: labelled by its title, it replaces the draft, from its `[` to `cursor`,
- *  with the completed link. The editor filters items by the text the edit replaces, `typed`, which the search already read. */
-export const linkCompletionItem = (draft: TLinkDraft, hit: TLinkHit, cursor: Position, typed: string): CompletionItem => ({
+ *  with the completed link to `href`, by default the record's `#Type:id`. The editor filters items by the text the edit replaces, `typed`,
+ *  which the search already read. */
+export const linkCompletionItem = (draft: TLinkDraft, hit: TLinkHit, cursor: Position, typed: string, href?: string): CompletionItem => ({
 	label: hit.title,
 	kind: CompletionItemKind.Reference,
 	detail: `${hit.persistedAs}:${hit.id}`,
 	filterText: typed,
-	textEdit: { range: { start: { line: cursor.line, character: draft.from }, end: cursor }, newText: completedLink(draft, hit) },
+	textEdit: { range: { start: { line: cursor.line, character: draft.from }, end: cursor }, newText: completedLink(draft, hit, href) },
 });

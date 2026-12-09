@@ -33,12 +33,19 @@ function sourceFileOf(module: string): string {
 	return source;
 }
 
-/** Returns the top of the git checkout that holds a directory. */
-function checkoutTopOf(dir: string): string {
+/** Returns the top of the git checkout that holds `dir`, the nearest directory above it that holds `.git`, or undefined outside a checkout. */
+export function checkoutOf(dir: string): string | undefined {
 	for (let at = dir; ; at = path.dirname(at)) {
 		if (nodeFS.existsSync(path.join(at, GIT_DIR))) return at;
-		if (path.dirname(at) === at) throw new Error(`${dir} isn't inside a git checkout, so a step's path from its repository's top can't be stated.`);
+		if (path.dirname(at) === at) return undefined;
 	}
+}
+
+/** Returns the top of the git checkout that holds a directory. */
+function checkoutTopOf(dir: string): string {
+	const top = checkoutOf(dir);
+	if (top === undefined) throw new Error(`${dir} isn't inside a git checkout, so a step's path from its repository's top can't be stated.`);
+	return top;
 }
 
 /** The lines of each file the adapter read, by the file. A file's text doesn't change while actuality runs. */

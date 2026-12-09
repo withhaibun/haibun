@@ -5,6 +5,7 @@
  */
 import { type ChildProcess, spawn, type StdioOptions } from "node:child_process";
 import { superviseChild } from "@haibun/core/lib/adapters/owned-children.js";
+import { checkoutOf } from "@haibun/core/lib/adapters/source-files.js";
 import nodeFS from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
@@ -48,12 +49,7 @@ export const suiteLanes: TSuite = {
 const cliEntry = (): string => createRequire(import.meta.url).resolve("@haibun/cli");
 
 /** Returns the repository that holds `dir`: the nearest directory above it that holds `.git`, or `dir` itself, outside a repository. */
-function repositoryOf(dir: string): string {
-	for (let at = dir; ; at = path.dirname(at)) {
-		if (nodeFS.existsSync(path.join(at, ".git"))) return at;
-		if (path.dirname(at) === at) return dir;
-	}
-}
+const repositoryOf = (dir: string): string => checkoutOf(dir) ?? dir;
 
 /** Returns the packages a directory of node_modules links to elsewhere, each by its real path, scoped packages among them. */
 function linkedPackages(nodeModules: string): string[] {

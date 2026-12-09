@@ -36,8 +36,14 @@ export type TLspConnection = {
 /** A workspace a document is in: its base, its config and its backgrounds directory, where it has them. */
 export type TWorkspace = NonNullable<ReturnType<typeof findHaibunWorkspace>>;
 
-/** The workspaces on disk: the one a document is in, its backgrounds, and how many features it holds. */
-export type TWorkspaces = { find(path: string): TWorkspace | undefined; backgrounds(backgroundsPath: string): Promise<TFeature[]>; countFeatures(base: string): Promise<number> };
+/** The workspaces on disk: the one a document is in, its backgrounds, how many features it holds, and a file's path from the top of the git
+ *  checkout that holds it, from which a document names a file, or undefined outside a checkout. */
+export type TWorkspaces = {
+	find(path: string): TWorkspace | undefined;
+	backgrounds(backgroundsPath: string): Promise<TFeature[]>;
+	countFeatures(base: string): Promise<number>;
+	pathInCheckout(path: string): string | undefined;
+};
 
 /** A clock that runs a task in a later turn of the event loop. */
 export type TClock = { later(task: () => void): void };

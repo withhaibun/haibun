@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { linkMentions, textStatements, unfollowedTarget } from "./typed-link-facts.js";
+import { documentHref, linkMentions, textStatements, unfollowedTarget } from "./typed-link-facts.js";
 import { DECLARED_ROW_TERMS, type TLinkVocabulary } from "../../domains/typed-links.js";
 import { Access, LinkRelations } from "../../domains/resources.js";
 import { SCHEMA_ACTIVE_ACTION_STATUS, SCHEMA_POTENTIAL_ACTION_STATUS } from "../../domains/vocabularies.js";
@@ -137,5 +137,18 @@ describe("unfollowedTarget", () => {
 	it("follows a path, a web address, a heading's fragment and a declared record's anchor", () => {
 		const declared = new Set(["Document:d"]);
 		for (const href of ["../a.md#part", "https://schema.org/Action", "#links", "#Document:d", "did:key:z6Mk"]) expect(unfollowedTarget(href, declared)).toBeUndefined();
+	});
+});
+
+describe("documentHref", () => {
+	const at = { path: "docs/plan/todo.md", declared: new Set(["Document:d"]) };
+	it("names a record the document declares by its anchor, else by its address: a web address as itself, a path from the document", () => {
+		expect(documentHref({ persistedAs: "Document", id: "d", title: "D" }, at)).toBe("#Document:d");
+		expect(documentHref({ persistedAs: "Document", id: "e", title: "E", url: "src/a.ts" }, at)).toBe("../../src/a.ts");
+		expect(documentHref({ persistedAs: "Document", id: "f", title: "F", url: "docs/plan/next.md" }, at)).toBe("next.md");
+		expect(documentHref({ persistedAs: "Document", id: "g", title: "G", url: "https://example.org/g" }, at)).toBe("https://example.org/g");
+	});
+	it("names no record the document doesn't declare and that states no address, so a completion doesn't write a link the reading refuses", () => {
+		expect(documentHref({ persistedAs: "Document", id: "h", title: "H" }, at)).toBeUndefined();
 	});
 });

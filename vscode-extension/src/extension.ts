@@ -314,6 +314,8 @@ async function startClient(context: ExtensionContext) {
 		documentSelector: [
 			{ scheme: "file", language: "haibun" },
 			{ scheme: "file", pattern: "**/*.feature.ts" },
+			// A markdown document's typed links complete to the records of the running instance, as links a markdown renderer follows.
+			{ scheme: "file", language: "markdown" },
 		],
 		synchronize: { fileEvents: workspace.createFileSystemWatcher("**/config.json") },
 		outputChannel,

@@ -5,7 +5,7 @@ import { AccessQuery } from "./access-levels.js";
 import { pageBound } from "../steps/domains/quad-types.js";
 import type { TLinkVocabulary } from "./typed-links.js";
 
-/** A vocabulary of an Action, whose id field is `id` and whose name is `name`, and a File, which maps no name. */
+/** A vocabulary of an Action, whose id field is `id` and whose name is `name`, and a File, which maps no name and states its address in `path`. */
 const vocab: TLinkVocabulary = {
 	relRange: () => undefined,
 	isType: (name) => name === "Action" || name === "File",
@@ -13,7 +13,7 @@ const vocab: TLinkVocabulary = {
 		name === "Action"
 			? { levels: [], id: "id", fieldOf: (term) => (term === LinkRelations.NAME.rel ? "name" : undefined) }
 			: name === "File"
-				? { levels: [], id: "path", fieldOf: () => undefined }
+				? { levels: [], id: "path", fieldOf: (term) => (term === LinkRelations.URL.rel ? "path" : undefined) }
 				: undefined,
 };
 
@@ -26,7 +26,7 @@ describe("link completion's search", () => {
 		});
 	});
 
-	it("offers each row of a declared type by its id field, titled by its name or else its id, and no row of another type or without an id", () => {
+	it("offers each row of a declared type by its id field, titled by its name or else its id, with its address, and no row of another type or without an id", () => {
 		const rows = [
 			{ "@type": "Action", id: "heat-oven", name: "Heat the oven" },
 			{ "@type": "File", path: "docs/oven.md" },
@@ -35,7 +35,7 @@ describe("link completion's search", () => {
 		];
 		expect(linkHitsOf(rows, vocab)).toEqual([
 			{ persistedAs: "Action", id: "heat-oven", title: "Heat the oven" },
-			{ persistedAs: "File", id: "docs/oven.md", title: "docs/oven.md" },
+			{ persistedAs: "File", id: "docs/oven.md", title: "docs/oven.md", url: "docs/oven.md" },
 		]);
 	});
 });

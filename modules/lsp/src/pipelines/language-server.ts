@@ -21,7 +21,8 @@ import { linkDraft, type TLinkDraft } from "@haibun/core/lib/domains/typed-links
 import { linkVocabularyFor } from "@haibun/core/lib/domains.js";
 import type { CompletionItem, Position } from "vscode-languageserver/node.js";
 import { backgroundNotFound, unresolvedLine, unresolvedString } from "../derivations/diagnostics.js";
-import { fileNameOf, isBackgroundPath, isTypeScript, namesKirejiType, pathOf, samePath } from "../derivations/documents.js";
+import { fileNameOf, isBackgroundPath, isMarkdown, isTypeScript, namesKirejiType, pathOf, samePath } from "../derivations/documents.js";
+import { declaredKeys, documentHref, type TDocumentAt } from "@haibun/core/lib/records/derivations/typed-link-facts.js";
 import { hoverOf, stepAt } from "../derivations/hover.js";
 import { kirejiLines } from "../derivations/kireji-lines.js";
 import { classifyDocument } from "../derivations/semantic-tokens.js";
@@ -92,11 +93,15 @@ export class LanguageServer {
 			initialize: () => CAPABILITIES,
 			// A step another process runs isn't listed: the editor completes the steps this process resolves. The document's
 			// resolution starts first, so the waypoints it states complete beside the backgrounds' and the saved ones.
-			// Within a typed link's text, the editor completes the records of the running instance's store the link can name.
+			// Within a typed link's text, the editor completes the records of the running instance's store the link can name. A markdown
+			// document holds no steps, and its links are ones a markdown renderer follows.
 			completion: ({ textDocument, position }) => {
-				const before = this.#ports.connection.document(textDocument.uri)?.getText({ start: { line: position.line, character: 0 }, end: position });
+				const document = this.#ports.connection.document(textDocument.uri);
+				const before = document?.getText({ start: { line: position.line, character: 0 }, end: position });
 				const draft = before === undefined ? undefined : linkDraft(before, linkVocabularyFor(this.#world.domains));
-				if (before !== undefined && draft !== undefined) return this.#linkCompletions(draft, position, before.slice(draft.from));
+				const at = document === undefined ? undefined : this.#documentAt(document);
+				if (before !== undefined && draft !== undefined) return this.#linkCompletions(draft, position, before.slice(draft.from), at);
+				if (document !== undefined && isMarkdown(document.languageId, pathOf(textDocument.uri))) return Promise.resolve([]);
 				this.#startResolution(pathOf(textDocument.uri));
 				return Promise.resolve(
 					runRegistry(this.#world)
@@ -117,9 +122,18 @@ export class LanguageServer {
 		this.#ports.connection.listen(handlers);
 	}
 
+	/** A markdown document as its links are read: its path from the top of its checkout, from which the running instance names a file, and
+	 *  the records its anchors declare. Undefined for any other document, or one outside a checkout. */
+	#documentAt(document: TextDocument): Pick<TDocumentAt, "path" | "declared"> | undefined {
+		const path = pathOf(document.uri);
+		const inCheckout = isMarkdown(document.languageId, path) ? this.#ports.workspaces.pathInCheckout(path) : undefined;
+		return inCheckout === undefined ? undefined : { path: inCheckout, declared: declaredKeys(document.getText()) };
+	}
+
 	/** The records the running instance's store holds that the link `typed` up to `cursor` can name. Where the search reads none, the
-	 *  editor's user is shown why, once for each reason, and nothing is offered. */
-	async #linkCompletions(draft: TLinkDraft, cursor: Position, typed: string): Promise<CompletionItem[]> {
+	 *  editor's user is shown why, once for each reason, and nothing is offered. In a markdown document `at`, a record is offered only by a
+	 *  link a markdown renderer follows (`documentHref`), so a completion doesn't write a link the document's reading refuses. */
+	async #linkCompletions(draft: TLinkDraft, cursor: Position, typed: string, at: Pick<TDocumentAt, "path" | "declared"> | undefined): Promise<CompletionItem[]> {
 		const read = await this.#ports.searchLinkTargets(draft);
 		if ("unread" in read) {
 			if (read.unread !== this.#unread) this.#ports.connection.showWarning(read.unread);
@@ -127,7 +141,8 @@ export class LanguageServer {
 			return [];
 		}
 		this.#unread = undefined;
-		return read.hits.map((hit) => linkCompletionItem(draft, hit, cursor, typed));
+		if (at === undefined) return read.hits.map((hit) => linkCompletionItem(draft, hit, cursor, typed));
+		return read.hits.flatMap((hit) => [documentHref(hit, at)].flatMap((href) => (href === undefined ? [] : [linkCompletionItem(draft, hit, cursor, typed, href)])));
 	}
 
 	/** The steps a document resolved, by its path, where it was processed. */
@@ -138,8 +153,8 @@ export class LanguageServer {
 	/** The tokens a document paints: its resolved steps as calls with their arguments, and a `.feature`'s unresolved capitalized lines as prose. */
 	semanticTokens(uri: string): TToken[] {
 		const document = this.#ports.connection.document(uri);
-		if (document === undefined) return [];
 		const path = pathOf(uri);
+		if (document === undefined || isMarkdown(document.languageId, path)) return [];
 		const stepsByLine = new Map<number, TPlacedStep[]>();
 		const held = this.#placed.get(path);
 		for (const placed of held === undefined ? [] : held) {
@@ -171,6 +186,7 @@ export class LanguageServer {
 	async processDocument(document: TextDocument): Promise<void> {
 		const text = document.getText();
 		const path = pathOf(document.uri);
+		if (isMarkdown(document.languageId, path)) return this.#ports.connection.sendDiagnostics(document.uri, []);
 		if (isTypeScript(document.languageId, path, text)) return this.#processKireji(document, path, text);
 		const isBackground = await this.#updateBackgrounds(path, text);
 		// A background's change validates every other open document, in a later turn, so a validation doesn't recurse within this one.

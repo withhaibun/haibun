@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { TextDocument } from "vscode-languageserver-textdocument";
-import type { Diagnostic } from "vscode-languageserver/node.js";
+import type { CompletionItem, Diagnostic } from "vscode-languageserver/node.js";
 import { AStepper } from "@haibun/core/lib/astepper.js";
 import type { TFeature } from "@haibun/core/lib/actuality.js";
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
@@ -53,7 +53,7 @@ function fakeConnection(open: TextDocument[] = []) {
 }
 
 /** Workspaces where every document is outside one. */
-const outsideAWorkspace: TWorkspaces = { find: () => undefined, backgrounds: () => Promise.resolve([]), countFeatures: () => Promise.resolve(0) };
+const outsideAWorkspace: TWorkspaces = { find: () => undefined, backgrounds: () => Promise.resolve([]), countFeatures: () => Promise.resolve(0), pathInCheckout: () => undefined };
 
 const quietLog = (): TLspLog => ({ debug: vi.fn(), warn: vi.fn(), error: vi.fn() });
 
@@ -214,7 +214,7 @@ describe("the language server's workspace status", () => {
 	const workspace: TWorkspace = { base: "/w", configPath: "/w/config.json", backgroundsPath: "/w/backgrounds" };
 
 	it("counts a workspace's features once per document and reads its backgrounds once", async () => {
-		const workspaces = { find: vi.fn(() => workspace), backgrounds: vi.fn(() => Promise.resolve([])), countFeatures: vi.fn(() => Promise.resolve(3)) };
+		const workspaces = { ...outsideAWorkspace, find: vi.fn(() => workspace), backgrounds: vi.fn(() => Promise.resolve([])), countFeatures: vi.fn(() => Promise.resolve(3)) };
 		const { server, statuses } = serverOver([new SampleStepper()], { workspaces });
 		await server.processDocument(featureDocument("/w/features/a.feature", "set a to 1"));
 		await server.processDocument(featureDocument("/w/features/b.feature", "set b to 2"));
@@ -227,7 +227,7 @@ describe("the language server's workspace status", () => {
 	});
 
 	it("leaves out a feature count it can't read, and logs why through the world's logger", async () => {
-		const workspaces: TWorkspaces = { find: () => workspace, backgrounds: () => Promise.resolve([]), countFeatures: () => Promise.reject(new Error("unreadable")) };
+		const workspaces: TWorkspaces = { ...outsideAWorkspace, find: () => workspace, countFeatures: () => Promise.reject(new Error("unreadable")) };
 		const { server, statuses, log } = serverOver([new SampleStepper()], { workspaces });
 		await server.processDocument(featureDocument("/w/features/a.feature", "set a to 1"));
 		expect(statuses[0]).not.toHaveProperty("featureCount");
@@ -286,15 +286,16 @@ describe("the language server's output", () => {
 
 describe("the language server's completion of a typed link", () => {
 	const OVEN = { persistedAs: "Action", id: "heat-oven", title: "Heat the oven" };
-	const completeAt = async (line: string, searchLinkTargets: TSearchLinkTargets) => {
-		const document = featureDocument("/tmp/links.feature", line);
+	const completeAt = async (line: string, searchLinkTargets: TSearchLinkTargets, document = featureDocument("/tmp/links.feature", line)) => {
 		const steppers = [new SampleStepper()];
 		const world = getDefaultWorld();
 		openRunRegistry(world, steppers);
-		const { registered, warnings } = serverOver(steppers, { open: [document], searchLinkTargets, world });
+		const workspaces = { ...outsideAWorkspace, pathInCheckout: (path: string) => path.replace("/repo/", "") };
+		const { registered, warnings } = serverOver(steppers, { open: [document], searchLinkTargets, world, workspaces });
 		const items = await registered[0]?.completion({ textDocument: { uri: document.uri }, position: { line: 0, character: line.length } });
 		return { items, warnings };
 	};
+	const newTexts = (items: CompletionItem[] | undefined) => items?.map(({ textEdit }) => textEdit && "newText" in textEdit && textEdit.newText);
 
 	it("replaces the link's text with a link to each record the store's search finds, by its title, typed where the text states a rel", async () => {
 		const drafts: TLinkDraft[] = [];
@@ -311,8 +312,17 @@ describe("the language server's completion of a typed link", () => {
 			},
 		]);
 		const requires = await completeAt("Bake once [the oven:requires", finds);
-		expect(requires.items?.map(({ textEdit }) => textEdit && "newText" in textEdit && textEdit.newText)).toEqual(["[Heat the oven:requires](#Action:heat-oven)"]);
+		expect(newTexts(requires.items)).toEqual(["[Heat the oven:requires](#Action:heat-oven)"]);
 		expect(drafts.map(({ words }) => words)).toEqual(["oven", "the oven"]);
+	});
+
+	it("completes a markdown document's link only as one a markdown renderer follows: a record it declares, a file's path from it, or an address", async () => {
+		const spec = { ...OVEN, id: "spec", title: "Spec", url: "docs/spec.md" };
+		const hits = [OVEN, { ...OVEN, id: "elsewhere", title: "Elsewhere" }, spec, { ...OVEN, id: "w", title: "W", url: "https://example.org/w" }];
+		const line = '<a id="Action:heat-oven"></a> once [the oven:requires';
+		const plan = TextDocument.create("file:///repo/docs/planning/plan.md", "markdown", 1, line);
+		const { items } = await completeAt(line, () => Promise.resolve({ hits }), plan);
+		expect(newTexts(items)).toEqual(["[Heat the oven:requires](#Action:heat-oven)", "[Spec:requires](../spec.md)", "[W:requires](https://example.org/w)"]);
 	});
 
 	it("offers nothing where the search reads no store, and shows why once", async () => {
