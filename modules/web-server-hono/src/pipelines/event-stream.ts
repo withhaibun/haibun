@@ -81,6 +81,9 @@ export class SSETransport implements ITransport, IStepTransport {
 			if (notFollowing) return c.json(notFollowing, 400);
 			eventLogger.debug("SSE Client connected");
 			return await streamSSE(c, async (sseStream) => {
+				// The stream's first bytes, an SSE comment a reader skips, open the follower's stream at once: a server sends a response's
+				// head with its first chunk, so a quiet actuality would otherwise leave a page that follows it waiting to open.
+				await sseStream.write(": following\n\n");
 				// The stream announces what happens from here: what happened before is in the graph, which a connecting page
 				// reads, so the stream doesn't replay it. A follower receives each announcement its read level allows, so one
 				// holding a public read follows the public part of actuality. The stream ends once the follower leaves, once

@@ -87,6 +87,13 @@ describe("the event stream's followers", () => {
 		return res.body.getReader();
 	};
 
+	it("opens a follower's stream at once, before actuality sends an event", async () => {
+		const reader = await follow();
+		const first = await Promise.race([reader.read(), settled().then(() => undefined)]);
+		expect(first?.done, "the stream sends its first bytes without an event").toBe(false);
+		await reader.cancel();
+	});
+
 	it("keeps a follower that reads late, within the count of writes in flight, and sends it every event in order", async () => {
 		const reader = await follow();
 		const sent = Array.from({ length: WRITES_IN_FLIGHT }, (_, at) => `late-${at}`);
