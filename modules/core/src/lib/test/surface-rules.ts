@@ -5,7 +5,7 @@
  * class expression as an absence (positive checks).
  */
 import { CALL_PRIMITIVES, type TCallPrimitive } from "../domains/capability-context.js";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import ts from "typescript";
 import type { TFound } from "./baseline.js";
@@ -100,6 +100,7 @@ function wordFindings(
 }
 
 export const UNRESOLVED_LINK = "links a relative path that doesn't resolve";
+export const UNHELD_LINK = "links a path the repository doesn't hold, through a symbolic link or outside it, which GitHub doesn't follow; link its web address";
 /** A Markdown link's target: `[text](target)`, with an optional fragment after `#`. */
 const MARKDOWN_LINK = /\]\(([^)\s]+)\)/g;
 /** A target that isn't a path in the repository: a URL with a scheme, or a fragment of the document itself. */
@@ -118,9 +119,11 @@ function decodedPath(path: string): string {
 }
 
 /** Each link of a Markdown document under the roots that a markdown renderer doesn't follow (`unfollowedTarget`), and each relative link
- *  whose path, read from the document's directory, is missing from the repository, by its line. A link to a fragment of another document
+ *  whose path, read from the document's directory, is missing from the repository or reaches past it, through a symbolic link or a
+ *  parent of its root, by its line. A link to a fragment of another document
  *  is checked for the document alone. */
 export function unresolvedLinkFindings(repository: string, roots: readonly string[], exclude: readonly RegExp[]): TFound[] {
+	const held = realpathSync(repository);
 	const files = roots.flatMap((root) => filesUnder(repository, join(repository, root))).map((file) => relative(repository, file).split(sep).join("/"));
 	return [...new Set(files)]
 		.filter((file) => file.endsWith(".md") && !exclude.some((pattern) => pattern.test(file)))
@@ -134,7 +137,9 @@ export function unresolvedLinkFindings(repository: string, roots: readonly strin
 					if (unfollowed !== undefined) return [{ file, finding: unfollowed, line: at + 1 }];
 					const path = target.split("#")[0] ?? "";
 					if (path === "" || NOT_A_PATH.test(target)) return [];
-					return existsSync(join(repository, dirname(file), decodedPath(path))) ? [] : [{ file, finding: UNRESOLVED_LINK, line: at + 1 }];
+					const linked = relative(repository, join(repository, dirname(file), decodedPath(path)));
+					if (!existsSync(join(repository, linked))) return [{ file, finding: UNRESOLVED_LINK, line: at + 1 }];
+					return !linked.startsWith("..") && realpathSync(join(repository, linked)) === join(held, linked) ? [] : [{ file, finding: UNHELD_LINK, line: at + 1 }];
 				}),
 			);
 		});

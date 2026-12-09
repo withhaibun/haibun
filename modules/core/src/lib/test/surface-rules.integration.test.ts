@@ -4,9 +4,9 @@
  * declareSteps.
  */
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import ts from "typescript";
 import { gitEnv } from "../adapters/listed-files.js";
@@ -25,6 +25,7 @@ import {
 	RE_EXPORTS_CALL_CONTEXT,
 	READS_PROCESS_ENV,
 	routeSurfaceFindings,
+	UNHELD_LINK,
 	UNRESOLVED_LINK,
 	unresolvedLinkFindings,
 } from "./surface-rules.js";
@@ -127,6 +128,16 @@ describe("the rules over a repository's text", () => {
 		].join("\n");
 		writeFileSync(join(repository, "docs", "a.md"), document);
 		expect(unresolvedLinkFindings(repository, ["docs"], []).map(({ line, finding }) => `${line} ${finding}`)).toEqual([`1 ${UNRESOLVED_LINK}`, `6 ${UNRESOLVED_LINK}`]);
+	});
+
+	it("finds a link to a path the repository doesn't hold, through a symbolic link or outside its root", () => {
+		mkdirSync(join(repository, "docs"), { recursive: true });
+		const outside = mkdtempSync(join(tmpdir(), "outside-"));
+		writeFileSync(join(outside, "b.md"), "");
+		symlinkSync(outside, join(repository, "linked"));
+		writeFileSync(join(repository, "docs", "a.md"), `[held](a.md)\n[linked](../linked/b.md)\n[outside](${relative(join(repository, "docs"), join(outside, "b.md"))})`);
+		expect(unresolvedLinkFindings(repository, ["docs"], []).map(({ line, finding }) => `${line} ${finding}`)).toEqual([`2 ${UNHELD_LINK}`, `3 ${UNHELD_LINK}`]);
+		rmSync(outside, { recursive: true });
 	});
 
 	it("finds a link a markdown renderer doesn't follow: a compact IRI, and a record the document doesn't declare", () => {
