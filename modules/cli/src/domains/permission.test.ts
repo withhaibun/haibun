@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PROCESS_GRANT } from "@haibun/core/lib/steps/domains/stepper.js";
-import { grantFlags, grantsOf, HOST_FACTS, PERMISSION_FLAG } from "./permission.js";
+import { grantFlags, grantsOf, HOST_FACTS, PERMISSION_FLAG, QUIET_GRANT_WARNING } from "./permission.js";
 
 describe("the grants of a run", () => {
 	const sources = { configDir: "/repo/tests", clears: ["capture"], writes: ["../once"], codeRoots: ["/repo"], scratch: ["/tmp"] };
@@ -27,6 +27,7 @@ describe("the grants of a run", () => {
 			"--allow-child-process",
 			"--allow-worker",
 			"--allow-addons",
+			QUIET_GRANT_WARNING,
 		]);
 	});
 
@@ -34,6 +35,7 @@ describe("the grants of a run", () => {
 		const undeclared = grantsOf({ ...sources, declared: [] });
 		expect(undeclared).toMatchObject({ childProcess: false, worker: true, addons: false });
 		expect(grantFlags(undeclared)).not.toContain("--allow-child-process");
+		expect(grantFlags(undeclared), "a run that grants neither keeps Node's SecurityWarning").not.toContain(QUIET_GRANT_WARNING);
 		expect(grantsOf({ ...sources, declared: [PROCESS_GRANT.childProcess] })).toMatchObject({ childProcess: true, addons: false });
 	});
 });
