@@ -122,6 +122,23 @@ variable lastUser is "Bob"
 	});
 });
 
+describe("a quoted placeholder of a waypoint's argument", () => {
+	it("is filled in a statement nested in another statement, as a bare one is", async () => {
+		const recipe = {
+			path: "/backgrounds/nested-recipe.feature",
+			content: `${FEATURE_HEADING.wayfare}: Nested placeholder
+set lastUser to "{user}"
+waypoint Is nested as {user} with not that not that variable lastUser is "{user}"`,
+		};
+		const main = {
+			path: "/features/tests/main.feature",
+			content: `Feature: Nested\nScenario: An argument reaches a nested statement\nensure Is nested as "Alice"\nvariable lastUser is "Alice"\n`,
+		};
+		const result = await passWithDefaults([main], [WayfareStepper, Haibun, VariablesSteppers, LogicStepper], DEF_PROTO_OPTIONS, [recipe]);
+		expect(result.ok).toBe(true);
+	});
+});
+
 describe("outcomes between features", () => {
 	it("background outcomes available in all features", async () => {
 		const background = {
