@@ -1,6 +1,6 @@
 /**
  * The states of a task (a schema.org Action), which `task-state.ts` derives from the predicates a bounded read of records states: the
- * task's `actionStatus`, its prerequisites through `ganttDepends` and its subproperties (`dcterms:requires`, `dependsOn`), the records
+ * task's `actionStatus`, its prerequisites through `time:intervalAfter` and its subproperties (`dcterms:requires`, `dependsOn`), the records
  * that replace it (`dcterms:replaces`), its latest `prov:Invalidation`, and the latest verdict of each waypoint it conforms to
  * (`dcterms:conformsTo`), read from its latest EARL assertion, with whether an invalidation flags that assertion. The caller reads the
  * records, the edges, the invalidations, the assertions and the verdicts at the reader's level.

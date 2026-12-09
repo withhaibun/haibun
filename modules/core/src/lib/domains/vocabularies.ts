@@ -20,6 +20,8 @@ export const NAMESPACE = {
 	as: "https://www.w3.org/ns/activitystreams#",
 	foaf: "http://xmlns.com/foaf/0.1/",
 	dcterms: "http://purl.org/dc/terms/",
+	/** OWL-Time, whose interval relations state an order in time, such as a task that starts after another ends. */
+	time: "http://www.w3.org/2006/time#",
 	prov: "http://www.w3.org/ns/prov#",
 	http: "http://www.w3.org/2011/http#",
 	didv: "https://www.w3.org/ns/did#",
@@ -242,6 +244,8 @@ export const DCTERMS_IDENTIFIER = "dcterms:identifier" as const;
 export const DCTERMS_REPLACES = "dcterms:replaces" as const;
 export const DCTERMS_IS_VERSION_OF = "dcterms:isVersionOf" as const;
 export const DCTERMS_REQUIRES = "dcterms:requires" as const;
+/** OWL-Time's `intervalAfter`: the subject's interval begins after the object's ends (https://www.w3.org/TR/owl-time/#time:intervalAfter). */
+export const TIME_INTERVAL_AFTER = "time:intervalAfter" as const;
 export const EARL_ASSERTED_BY = "earl:assertedBy" as const;
 export const EARL_ASSERTION = "earl:Assertion" as const;
 export const EARL_ASSERTOR = "earl:Assertor" as const;

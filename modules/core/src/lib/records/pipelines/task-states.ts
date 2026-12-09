@@ -208,8 +208,8 @@ export async function readTaskStates(ports: TTaskStatesPorts, records: readonly 
 	const namedTasks = tasksOf(namedReads);
 	const named = namedTasks.map(({ read }) => read);
 	const held = new Set(named.map(({ address }) => keyOf(address)));
-	const outgoing = [LinkRelations.GANTT_DEPENDS.rel, LinkRelations.CONFORMS_TO.rel].flatMap((rel) => edgesThrough(named, edges, rel));
-	const prerequisites = outgoing.filter(({ rel, object }) => isSubPropertyOf(rel, LinkRelations.GANTT_DEPENDS.rel) && fields.has(object.persistedAs) && !held.has(keyOf(object)));
+	const outgoing = [LinkRelations.INTERVAL_AFTER.rel, LinkRelations.CONFORMS_TO.rel].flatMap((rel) => edgesThrough(named, edges, rel));
+	const prerequisites = outgoing.filter(({ rel, object }) => isSubPropertyOf(rel, LinkRelations.INTERVAL_AFTER.rel) && fields.has(object.persistedAs) && !held.has(keyOf(object)));
 	const beyondReads = await readNamed(
 		ports,
 		prerequisites.map(({ object }) => object),

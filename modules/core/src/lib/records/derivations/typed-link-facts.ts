@@ -150,7 +150,7 @@ export function linkMentions(markdown: string, vocab: TLinkVocabulary): TTypedLi
 }
 
 /** The relations whose facts a feature's text states of the feature as a whole: its prerequisites and the waypoints it conforms to. */
-const FEATURE_SCOPE_RELS = [LinkRelations.GANTT_DEPENDS.rel, LinkRelations.CONFORMS_TO.rel];
+const FEATURE_SCOPE_RELS = [LinkRelations.INTERVAL_AFTER.rel, LinkRelations.CONFORMS_TO.rel];
 
 /** Returns each fact of `facts` that states a prerequisite or a conformance of the text itself, stated again of each of `holders`, the
  *  records the feature's scope holds: the feature's own record, and each record that conforms to it. A fact a row states of the record
@@ -163,5 +163,5 @@ export const featureScopeFacts = (facts: readonly TTypedLinkFact[], holders: rea
 /** Returns the records the facts of `facts` state as prerequisites of the text itself, outside a row that declares a record. */
 export const textPrerequisites = (facts: readonly TTypedLinkFact[]): TIndividualAddress[] =>
 	facts
-		.filter(({ rel, subject }) => subject === undefined && isSubPropertyOf(rel, LinkRelations.GANTT_DEPENDS.rel))
+		.filter(({ rel, subject }) => subject === undefined && isSubPropertyOf(rel, LinkRelations.INTERVAL_AFTER.rel))
 		.map(({ target }) => ({ persistedAs: target.persistedAs, id: target.id }));

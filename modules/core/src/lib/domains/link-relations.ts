@@ -27,6 +27,7 @@ import {
 	DCTERMS_REPLACES,
 	DCTERMS_IS_VERSION_OF,
 	DCTERMS_REQUIRES,
+	TIME_INTERVAL_AFTER,
 	EARL_OUTCOME_PROPERTY,
 	OA_EXACT,
 	OA_HAS_BODY,
@@ -152,7 +153,7 @@ const PARENT_REL = {
 	ganttEnd: "ganttEnd",
 	ganttDuration: "ganttDuration",
 	ganttEffort: "ganttEffort",
-	ganttDepends: "ganttDepends",
+	intervalAfter: "intervalAfter",
 } as const;
 
 export const LinkRelations = {
@@ -275,10 +276,11 @@ export const LinkRelations = {
 	GANTT_END: { rel: PARENT_REL.ganttEnd, uri: "hbn:ganttEnd", range: REL_RANGE.literal },
 	GANTT_DURATION: { rel: PARENT_REL.ganttDuration, uri: "hbn:ganttDuration", range: REL_RANGE.literal },
 	GANTT_EFFORT: { rel: PARENT_REL.ganttEffort, uri: "hbn:ganttEffort", range: REL_RANGE.literal },
-	GANTT_DEPENDS: { rel: PARENT_REL.ganttDepends, uri: "hbn:ganttDependsOn", range: REL_RANGE.iri },
+	// A task that starts only after another ends: the order a prerequisite states, which a calendar reads.
+	INTERVAL_AFTER: { rel: PARENT_REL.intervalAfter, uri: TIME_INTERVAL_AFTER, range: REL_RANGE.iri },
 	DURATION: { rel: "duration", uri: SCHEMA_DURATION, range: REL_RANGE.literal, subPropertyOf: PARENT_REL.ganttDuration },
 	EFFORT: { rel: "effort", uri: "hbn:effort", range: REL_RANGE.literal, subPropertyOf: PARENT_REL.ganttEffort },
-	DEPENDS_ON: { rel: "dependsOn", uri: "hbn:dependsOn", range: REL_RANGE.iri, subPropertyOf: PARENT_REL.ganttDepends },
+	DEPENDS_ON: { rel: "dependsOn", uri: "hbn:dependsOn", range: REL_RANGE.iri, subPropertyOf: PARENT_REL.intervalAfter },
 	// haibun-native discourse speech acts. Each is a sub-property of inReplyTo.
 	MEASURE: { rel: "measure", uri: "hbn:measure", range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo, label: "Measure", icon: "📊" },
 	NARRATE: { rel: "narrate", uri: "hbn:narrate", range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo, label: "Narrate", icon: "💬" },
@@ -378,7 +380,7 @@ export const LinkRelations = {
 	// The actor that performs an activity, such as the follower of a Follow, whose object is the actor it follows.
 	AS_ACTOR: { rel: "actor", uri: AS_ACTOR, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.fromActor, rolePriority: 40 },
 	SAME_AS: { rel: "sameAs", uri: SCHEMA_SAME_AS, range: REL_RANGE.iri },
-	REQUIRES: { rel: "requires", uri: DCTERMS_REQUIRES, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.ganttDepends },
+	REQUIRES: { rel: "requires", uri: DCTERMS_REQUIRES, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.intervalAfter },
 	REPLACES: { rel: "replaces", uri: DCTERMS_REPLACES, range: REL_RANGE.iri },
 	// A revision's record: the earlier state of a record, which an edit of a type that keeps its revisions writes.
 	REVISION_OF: { rel: "revisionOf", uri: DCTERMS_IS_VERSION_OF, range: REL_RANGE.iri },

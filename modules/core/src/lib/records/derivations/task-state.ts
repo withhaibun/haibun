@@ -1,6 +1,6 @@
 /**
  * The states of each task of a bounded read (`records/domains/task-state.ts`), derived from the predicates the read states. A task's
- * prerequisites are the objects of its edges whose rel is `ganttDepends` or a subproperty of it, such as `dcterms:requires` and
+ * prerequisites are the objects of its edges whose rel is `time:intervalAfter` or a subproperty of it, such as `dcterms:requires` and
  * `dependsOn`; a record replaces a task through `dcterms:replaces` or a subproperty; and a task conforms to a waypoint through
  * `dcterms:conformsTo` or a subproperty. Each rel is read through `isSubPropertyOf`, so a relation a vocabulary declares under one of
  * them is read without a change here.
@@ -15,7 +15,7 @@ import { curieOf } from "../domains/unit.js";
 import { TASK_STATE, type TTaskRead, type TTaskRecord, type TTaskState, type TTaskStatesResult } from "../domains/task-state.js";
 import { stronglyConnected } from "./strongly-connected.js";
 
-const DEPENDS = LinkRelations.GANTT_DEPENDS.rel;
+const DEPENDS = LinkRelations.INTERVAL_AFTER.rel;
 const REPLACES = LinkRelations.REPLACES.rel;
 const CONFORMS_TO = LinkRelations.CONFORMS_TO.rel;
 

@@ -71,7 +71,7 @@ describe("a record the store doesn't hold, which a held task requires", () => {
 	it("is a node marked as a reference of its type, with an edge from the task that requires it", () => {
 		const shown = model({ quads: tasks, references: [absent] });
 		expect(shown.nodes.find((node) => node.id === "heat-oven")).toMatchObject({ type: "Action", displayLabel: "heat-oven", properties: { _reference: true } });
-		expect(shown.edges.map((edge) => [edge.from, edge.predicate, edge.to])).toEqual([["bake", LinkRelations.GANTT_DEPENDS.rel, "heat-oven"]]);
+		expect(shown.edges.map((edge) => [edge.from, edge.predicate, edge.to])).toEqual([["bake", LinkRelations.INTERVAL_AFTER.rel, "heat-oven"]]);
 	});
 
 	it("isn't drawn where no held task requires it, where its type is hidden, or where the store holds the record", () => {

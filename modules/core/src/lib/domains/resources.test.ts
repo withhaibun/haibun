@@ -147,7 +147,7 @@ describe("LinkRelations extensions", () => {
 	it("single-parent gantt rels reach their declared upper concept", () => {
 		expect(isSubPropertyOf(LinkRelations.DURATION.rel, LinkRelations.GANTT_DURATION.rel)).toBe(true);
 		expect(isSubPropertyOf(LinkRelations.EFFORT.rel, LinkRelations.GANTT_EFFORT.rel)).toBe(true);
-		expect(isSubPropertyOf(LinkRelations.DEPENDS_ON.rel, LinkRelations.GANTT_DEPENDS.rel)).toBe(true);
+		expect(isSubPropertyOf(LinkRelations.DEPENDS_ON.rel, LinkRelations.INTERVAL_AFTER.rel)).toBe(true);
 	});
 
 	it("range is declared on every entry", () => {

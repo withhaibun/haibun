@@ -48,7 +48,7 @@ function withReferences(model: GraphModel, references: readonly TUnresolved[], h
 	const edges = shown.flatMap(({ id, requiredBy }) =>
 		requiredBy
 			.filter((task) => held.has(task.id) && !hidden.has(task.persistedAs))
-			.map((task) => ({ from: task.id, to: id, predicate: LinkRelations.GANTT_DEPENDS.rel, graph: task.persistedAs })),
+			.map((task) => ({ from: task.id, to: id, predicate: LinkRelations.INTERVAL_AFTER.rel, graph: task.persistedAs })),
 	);
 	const pointedAt = new Set(edges.map((edge) => edge.to));
 	const nodes = shown.filter(({ id }) => pointedAt.has(id)).map(({ persistedAs, id }) => ({ id, type: persistedAs, displayLabel: id, properties: { [REFERENCE_MARK]: true } }));

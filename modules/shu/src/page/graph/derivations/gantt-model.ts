@@ -1,7 +1,7 @@
 /**
  * Project quads into the renderer-agnostic Gantt model. A node is a task when it carries a `ganttStart` property, or when the read of
  * task states names it; its fields are recognised by their declared upper concept (isSubPropertyOf), so ANY concrete vocabulary under
- * `ganttStart`/`ganttEnd`/`ganttDuration`/`ganttEffort`/`ganttDepends` is picked up, not a fixed predicate list. A task whose record
+ * `ganttStart`/`ganttEnd`/`ganttDuration`/`ganttEffort`/`time:intervalAfter` is picked up, not a fixed predicate list. A task whose record
  * states no start, such as a row of a plan document, is placed after its prerequisites for `UNDATED_TASK_MS`, as a schedule without dates
  * is drawn.
  */
@@ -23,7 +23,7 @@ const G_START = LinkRelations.GANTT_START.rel;
 const G_END = LinkRelations.GANTT_END.rel;
 const G_DURATION = LinkRelations.GANTT_DURATION.rel;
 const G_EFFORT = LinkRelations.GANTT_EFFORT.rel;
-const G_DEPENDS = LinkRelations.GANTT_DEPENDS.rel;
+const G_DEPENDS = LinkRelations.INTERVAL_AFTER.rel;
 const GENERATED = LinkRelations.GENERATED_AT_TIME.rel;
 
 /** The length of a task whose record states neither a start nor an end: one day, placed after its prerequisites. */

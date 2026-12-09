@@ -33,7 +33,7 @@ function statesOf(result: TTaskStatesResult): Record<string, readonly string[]> 
 }
 
 describe("taskStates", () => {
-	it("reads a prerequisite through dcterms:requires and through dependsOn, each a subproperty of ganttDepends", () => {
+	it("reads a prerequisite through dcterms:requires and through dependsOn, each a subproperty of intervalAfter", () => {
 		const tasks = [task("a", QUEUED_STATUS.potential), task("b", QUEUED_STATUS.active), task("c", QUEUED_STATUS.completed), task("d", QUEUED_STATUS.potential)];
 		const states = statesOf(taskStates(read(tasks, [edge("a", LinkRelations.REQUIRES.rel, "b"), edge("d", LinkRelations.DEPENDS_ON.rel, "c")])));
 		expect(states).toEqual({ a: [TASK_STATE.open, TASK_STATE.blocked], b: [TASK_STATE.open, TASK_STATE.unblocked], c: [], d: [TASK_STATE.open, TASK_STATE.unblocked] });
@@ -71,14 +71,14 @@ describe("taskStates", () => {
 		const tasks = [task("free", QUEUED_STATUS.potential), task("a", QUEUED_STATUS.potential), task("b", QUEUED_STATUS.potential), task("c", QUEUED_STATUS.potential)];
 		const edges = [edge("c", LinkRelations.REQUIRES.rel, "a"), edge("a", LinkRelations.DEPENDS_ON.rel, "b"), edge("b", LinkRelations.REQUIRES.rel, "c")];
 		const records = ["a", "b", "c"].map((id) => ({ persistedAs: ACTION, id }));
-		const refused = { cause: REFUSAL_CAUSE.cycle, rel: LinkRelations.GANTT_DEPENDS.rel, records };
+		const refused = { cause: REFUSAL_CAUSE.cycle, rel: LinkRelations.INTERVAL_AFTER.rel, records };
 		expect(taskStates(read(tasks, edges))).toEqual({ refused, remedy: individualRemedy(itemAt(records, 0)) });
 	});
 
 	it("refuses a task that requires itself", () => {
 		const result = taskStates(read([task("a", QUEUED_STATUS.potential)], [edge("a", LinkRelations.REQUIRES.rel, "a")]));
 		const a = { persistedAs: ACTION, id: "a" };
-		expect(result).toEqual({ refused: { cause: REFUSAL_CAUSE.cycle, rel: LinkRelations.GANTT_DEPENDS.rel, records: [a] }, remedy: individualRemedy(a) });
+		expect(result).toEqual({ refused: { cause: REFUSAL_CAUSE.cycle, rel: LinkRelations.INTERVAL_AFTER.rel, records: [a] }, remedy: individualRemedy(a) });
 	});
 
 	it("reads a task whose invalidation the caller passes as stale", () => {
