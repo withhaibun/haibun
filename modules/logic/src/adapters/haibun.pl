@@ -131,7 +131,9 @@ reading(all_of, _, [Statements], T, P, B, A, D, V, Why) :- each(T, Statements, P
 % unknown_whether: proved where its statements are unknown, and refuted where they have any other verdict, with the part that
 % determined that verdict.
 reading(unknown_whether, _, [Xs], T, P, B, A, D, V, Why) :- conj(T, all, Xs, P, B, A, D, V0, Why0), ( V0 == unknown -> V = proved, Why = none ; V = refuted, Why = Why0 ).
-reading(waypoint, _, [], _, _, _, _, _, proved, none).
+% A waypoint line that doesn't state a proof is unknown, as a waypoint without a proof is where a line applies it (prove.ts) and where
+% its verdict is read without its wayfare (prove-waypoint.ts): only its wayfare reaches its state.
+reading(waypoint, _, [], _, _, _, _, _, unknown, no_proof).
 reading(waypoint, _, [Xs], T, P, B, A, D, V, Why) :- conj(T, all, Xs, P, B, [proving|A], D, V, Why).
 reading(within, N, [Xs], T, Q, B, A, D, V, Why) :- Q = P-_, conj(T, all, Xs, Q, [N-within(P)|B], A, D, V, Why).
 reading(some, N, [Xs], T, P, B, A, D, V, Why) :-

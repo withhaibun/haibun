@@ -1,12 +1,19 @@
 /**
  * The engine's program in its runtime: it consults with autoload off, it negates only through naf/2, and the proofs of two
- * lines are held apart, so they interleave at each effect.
+ * lines are held apart, so they interleave at each effect. A waypoint line without a proof has the verdict the TypeScript prover
+ * states for a waypoint without a proof.
  */
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { VERDICT, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
 import { CALL_OUTCOME, EFFECT } from "../domains/logic.js";
+import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
+import { proveWaypoint } from "@haibun/core/lib/actuality/pipelines/prove-waypoint.js";
+import { StepRegistry } from "@haibun/core/lib/steps/pipelines/step-registry.js";
+import type { TFeatureStep, TWaypointRule } from "@haibun/core/lib/steps/domains/stepper.js";
+import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
 import type { TLogicEngine } from "../ports.js";
+import { whyText } from "../derivations/terms.js";
 import { startSwipl } from "./swipl.js";
 
 const { passed, failed, refused, contradicted } = CALL_OUTCOME;
@@ -89,5 +96,29 @@ describe("the engine's program", () => {
 		engine.forget("first");
 		engine.forget("second");
 		expect(() => engine.resume("first", "passed"), "a line's proof goes once it completes").toThrow(/failed in the step program/);
+	});
+});
+
+describe("a waypoint without a proof", () => {
+	it("is unknown on the engine, with the reason its close states, as the TypeScript prover states it", async () => {
+		const engine = await startSwipl();
+		const outcome = "Made";
+		expect(engine.prove("proof-less", "waypoint(n1)")).toMatchObject({ need: EFFECT.open, path: [] });
+		expect(engine.resume("proof-less", "opened")).toMatchObject({ need: EFFECT.close, request: { verdict: VERDICT.unknown, why: "no_proof" } });
+		expect(engine.resume("proof-less", "closed")).toEqual({ verdict: VERDICT.unknown });
+		engine.forget("proof-less");
+		expect(whyText(`waypoint ${outcome}`, VERDICT.unknown, "no_proof")).toBe(`\`waypoint ${outcome}\` is unknown: its waypoint doesn't have a proof`);
+
+		const wayfare = new WayfareStepper();
+		const line: TFeatureStep = {
+			in: `waypoint ${outcome}`,
+			seqPath: [0, 1],
+			action: { stepperName: "WayfareStepper", actionName: "waypointLabel", step: wayfare.steps.waypointLabel },
+			statements: new Map(),
+		};
+		const rule: TWaypointRule = { outcome, description: outcome, pattern: outcome, proof: [], wayfare: [], source: { path: "/proof-less.feature" }, library: "proof-less" };
+		const world = getDefaultWorld();
+		const { verdict } = await proveWaypoint({ registry: new StepRegistry([], world), world, steppers: [] }, line, rule);
+		expect(verdict).toBe(VERDICT.unknown);
 	});
 });

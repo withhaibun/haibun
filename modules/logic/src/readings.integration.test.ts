@@ -164,6 +164,11 @@ describe("the readings of the logic engine", () => {
 		expect(typed.ok, JSON.stringify(typed.failure)).toBe(true);
 	});
 
+	it("leaves a waypoint line without a proof unknown where the feature reaches it outside a wayfare", async () => {
+		const result = await failWithDefaults("waypoint Made", STEPPERS);
+		expect(result.failure?.error.message).toContain("`waypoint Made` is unknown: its waypoint doesn't have a proof");
+	});
+
 	it.each(READINGS)("%s", async (_, content, passes) => {
 		const result = passes ? await passWithDefaults(content, STEPPERS) : await failWithDefaults(content, STEPPERS);
 		expect(result.ok).toBe(passes);

@@ -276,11 +276,14 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 			description: "States the rule H ← B, for every {x: D} where B, H: a line that unifies with the outcome H proves the body B, with x a member of D.",
 			contract: { changes: [] },
 			reading: READING.waypoint,
-			// A universal states the rule of the waypoint line it reads as, its outcome's variable ranging over the domain.
+			// A universal states the rule of the waypoint line it reads as, its outcome's variable ranging over the domain. Like a waypoint
+			// line of a wayfare, the line states its rule as the feature loads and doesn't run where the feature reaches it, since its
+			// body is proved where a line binds its variable.
 			resolveFeatureLine: (line: string, path: string, _stepper: AStepper, _backgrounds: unknown, _allLines?: string[], at?: number, actualSourcePath?: string) => {
 				const universal = universalDeclared(line);
-				if (universal !== undefined && at !== undefined) this.state(this.ruleOf(universal, path, [], at, at, actualSourcePath, line));
-				return false;
+				if (universal === undefined || at === undefined) return false;
+				this.state(this.ruleOf(universal, path, [], at, at, actualSourcePath, line));
+				return true;
 			},
 		},
 		afterEvery: {
