@@ -22,7 +22,6 @@
 import { pageConcern, SHU_CONCERNS, type TShuConcern } from "../../../domains/concern-targets.js";
 import { SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
-import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
 import { html, nothing, type TemplateResult } from "lit";
 import { SHOW_CONTROLS_FIELD, type TLinkedData } from "../../components/shu-element.js";
 import * as z from "zod";
@@ -37,9 +36,9 @@ import { JSON_DISCLOSURE_CSS, SHU_METADATA_CSS, SHU_PANEL_HEADING_CSS } from "..
 import type { ShuGraphScene } from "./scene.js";
 import type { GraphSceneModel } from "../domains/scene-model.js";
 import { GRAPH_SCENE_EVENT } from "../domains/graph-types.js";
-import { renderRef } from "../../derivations/markdown.js";
 import { idOf, instanceLabel } from "../../controllers/record-controller.js";
 import { listRecords } from "../../controllers/read-controller.js";
+import { TypeChangesController } from "../../controllers/type-changes-controller.js";
 import "./shu-graph-filter.js";
 import "./scene.js";
 import { safeHTML, styleHtml } from "../../derivations/safe-html.js";
@@ -48,7 +47,7 @@ import { LoadController } from "../../controllers/load-controller.js";
 import { readOutcome } from "../../controllers/read-controller.js";
 import { refusalTpl } from "../../components/load-renders.js";
 import { emptyState, waitingTpl } from "../../components/empty-state.js";
-import { typeRef } from "../../components/shu-ref.js";
+import { recordRef, typeRef } from "../../components/shu-ref.js";
 import { LOAD_STATUS } from "../../domains/load.js";
 import { getConcernCatalog, getTypes } from "../../controllers/catalog-controller.js";
 import { typeDeclarationOf, type TTypeDeclaration } from "../derivations/type-declaration.js";
@@ -154,6 +153,12 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 	});
 	/** The focus type whose individuals the read holds. */
 	#individualsFocus = "";
+	/** Reads the individuals again as the stream reports a record of the focus type, once they were read for it. */
+	readonly #typeChanges = new TypeChangesController(
+		this,
+		() => (this.#individualsFocus === this.focusType && this.focusType !== "" ? this.focusType : undefined),
+		() => void this.#individuals.refresh(),
+	);
 
 	/** The scene is only in the DOM on a graph tab; this tracks the mounted element so each fresh mount is configured once. */
 	private configuredSceneEl: ShuGraphScene | null = null;
@@ -278,7 +283,7 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 			completed: (list) => html`<div class="individuals-view" data-concern=${SHU_CONCERNS["class-browser-individuals"]}>
 				${
 					list.length
-						? html`<ul>${list.map((v) => html`<li>${safeHTML(renderRef({ kind: REF_DENOTES.individual, target: { persistedAs: this.focusType, id: idOf(v) } }, instanceLabel(v)))}</li>`)}</ul>`
+						? html`<ul>${list.map((v) => html`<li>${recordRef({ persistedAs: this.focusType, id: idOf(v) }, instanceLabel(v), pageConcern("class-browser-individual", idOf(v)))}</li>`)}</ul>`
 						: emptyState({ message: "The store doesn't hold an individual of this type.", next: html`The type's declaration: ${typeRef(this.focusType)}.` })
 				}
 			</div>`,
