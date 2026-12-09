@@ -2,9 +2,10 @@
 	"$schema": "../../node_modules/@haibun/core/haibun-core-specl.schema.json",
 	"bases": [".", "@haibun/web-playwright/waypoints", "@haibun/cli/waypoints", "@haibun/web-server-hono/waypoints"],
 	"extends": "@haibun/e2e-tests/tests/config.json",
-	"description": "The tests group's steppers on a server that serves RPC, apart from the tests group's pages, which run scripts that the artifact policy of a server serving RPC refuses.",
-	"steppers": [],
+	"description": "The tests group's steppers, with the authority, stand-in authority and MCP steppers its features call, on a server that serves RPC, apart from the tests group's pages, which run scripts that the artifact policy of a server serving RPC refuses.",
+	"steppers": ["@haibun/core/steps/authority-stepper", "@haibun/core/lib/test/fake-authority", "@haibun/web-server-hono/mcp-stepper"],
 	"moduleOptions": {
-		"HAIBUN_O_WEBSERVERSTEPPER_RPC": "true"
+		"HAIBUN_O_WEBSERVERSTEPPER_RPC": "true",
+		"HAIBUN_O_MCPSTEPPER_PORT": "8138"
 	}
 }
