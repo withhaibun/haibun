@@ -24,7 +24,7 @@ import { NODE_KEY } from "../domains/unit.js";
 import { TASK_STATES_FIELD, TASK_UNRESOLVED_FIELD, type TTaskReadRefusal } from "../domains/task-state.js";
 import { itemAt } from "../../domains/item-at.js";
 import { readTaskStates, type TTaskStatesPorts } from "./task-states.js";
-import { recordsWithEdges } from "./record-reads.js";
+import { recordsWithEdges, type TUnitWithEdges } from "./record-reads.js";
 import { rowsWithStale } from "./stale-reads.js";
 import { correctionsOfRecords } from "./corrections.js";
 import { CORRECTED_FIELD, correctionRead, EDGES_FIELD } from "../domains/individual-with-edges.js";
@@ -103,7 +103,7 @@ export async function readRecordQuery(
 }
 
 /** Returns `vertices`, the first `count` of them each with its outgoing edges under `EDGES_FIELD`, read in one read of their records, or why
- *  the records hold more edges than one read follows. */
+ *  the records hold more edges than one read follows, or that the store doesn't hold one of them at the page's level. */
 async function withOutgoingEdges(
 	ports: TTaskStatesPorts,
 	vertices: TGraphQueryResult["vertices"],
@@ -113,7 +113,13 @@ async function withOutgoingEdges(
 	const named = vertices.slice(0, count).map((vertex) => ({ label: String(vertex[NODE_KEY.type]), id: readIdOf(vertex) }));
 	try {
 		const held = await recordsWithEdges(ports.store, named, accessLevel);
-		return vertices.map((vertex, n) => (n < count ? { ...vertex, [EDGES_FIELD]: held.get(recordKeyOf(String(vertex[NODE_KEY.type]), readIdOf(vertex)))?.edges ?? [] } : vertex));
+		const edges: TUnitWithEdges["edges"][] = [];
+		for (const { label, id } of named) {
+			const unit = held.get(recordKeyOf(label, id));
+			if (unit === undefined) return { refused: `withEdges: the store doesn't hold ${label} ${id} at the page's level, though the page read it; read the page again` };
+			edges.push(unit.edges);
+		}
+		return vertices.map((vertex, n) => (n < count ? { ...vertex, [EDGES_FIELD]: itemAt(edges, n) } : vertex));
 	} catch (caught) {
 		return { refused: `withEdges: ${errorDetail(caught)}` };
 	}

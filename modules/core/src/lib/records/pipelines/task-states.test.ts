@@ -248,6 +248,15 @@ describe("readRecordQuery's withEdges", () => {
 		expect(edged[0]?.[EDGES_FIELD]).toEqual(expect.any(Array));
 	});
 
+	it("is refused where the store doesn't hold a record the page read, rather than stating that it has no edges", async () => {
+		const { ports } = storeWithPorts();
+		const elsewhere = storeWithPorts().store;
+		await elsewhere.merge(taskNode("gone", QUEUED_STATUS.completed));
+		const query = { label: TASK, bound: pageBound(PAGE_ROWS), accessLevel: AccessQuery.all, withEdges: 1 };
+		const page = await readRecordQuery(getDefaultWorld(), query, (compiled) => elsewhere.readRecords(compiled), ports);
+		expect(page).toEqual({ refused: expect.stringContaining(`doesn't hold ${TASK} gone`) });
+	});
+
 	it("is refused by the schema past the records one read follows, and a query without it returns no edges", async () => {
 		expect(GraphQuerySchema.safeParse({ label: TASK, bound: pageBound(1), accessLevel: AccessQuery.all, withEdges: MAX_REACHING_RECORDS + 1 }).success).toBe(false);
 		const { store, run } = read();
