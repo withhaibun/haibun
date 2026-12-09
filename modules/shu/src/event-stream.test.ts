@@ -4,10 +4,14 @@
  * hold one. `test/event-stream-conformance.ts` holds the one specification of what a stream sends a subscriber, and
  * `event-stream.conformance.integration.test.ts` runs both adapters against it. The stream's status follows the stream.
  */
-import { describe, it, expect, beforeEach } from "vitest";
-import { hasEventStream, installCarriedEventStream, pageEventStream, streamStatus } from "./page/root.js";
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import { SSE_ROUTE } from "@haibun/core/lib/rpc-wire.js";
+import { hasEventStream, installCarriedEventStream, installServedEventStream, pageEventStream, streamRefusal, streamStatus } from "./page/root.js";
 import { STREAM_STATUS } from "./page/machines/event-stream.js";
 import { endPage } from "./page/adapters/page-held.js";
+import { awaitsStream } from "./page/controllers/event-stream-controller.js";
+import { PAGE_ACTUALITY, hydrate, newPage, servedWith } from "./test/setup.js";
+import { hydrateFromDom } from "./page/controllers/hydration-controller.js";
 
 beforeEach(() => {
 	endPage();
@@ -35,5 +39,18 @@ describe("the page's event stream", () => {
 		expect(streamStatus().state.get()).toBe(STREAM_STATUS.OPEN);
 		stream.close();
 		expect(streamStatus().state.get()).toBe(STREAM_STATUS.CLOSED);
+	});
+
+	it("states the site's refusal and its reason, and isn't awaited, so a page whose stream is refused states it in place of staying busy", async () => {
+		newPage();
+		const hydration = hydrate({ actualityId: PAGE_ACTUALITY, settings: servedWith({ streamReconnectAfterMs: 1 }) });
+		hydrateFromDom();
+		vi.stubGlobal("fetch", () => Promise.resolve(Response.json({ error: "the caller doesn't hold a read" }, { status: 403 })));
+		installServedEventStream(SSE_ROUTE).connect();
+		await vi.waitFor(() => expect(streamStatus().state.get()).toBe(STREAM_STATUS.REFUSED));
+		expect(streamRefusal().get()).toBe(`the stream at ${SSE_ROUTE} was refused: HTTP 403, {"error":"the caller doesn't hold a read"}`);
+		expect(awaitsStream(streamStatus().state.get())).toBe(false);
+		vi.unstubAllGlobals();
+		hydration.remove();
 	});
 });

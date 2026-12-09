@@ -232,8 +232,8 @@ const runLastStepForm = (outcome: string): string[] => [
 
 export const backgrounds: TKirejiExport = {
 	"Shu views": [
-		"A page that a site serves follows actuality once its stream of actuality's events opens: its main area is busy until then. A view a step shows reaches only a page that follows, since the stream sends the events after the page connects.",
-		...proved("Read that the page follows actuality", [stateIs(T.main, SHU_ATTR.ARIA_BUSY, "false")], views.pageFollowsActuality()),
+		"A page that a site serves follows actuality once its stream of actuality's events opens: its main area is busy until then, or until the page states the site's refusal of its stream and why. A view a step shows reaches only a page that follows, since the stream sends the events after the page connects.",
+		...proved("Read that the page follows actuality", [stateIs(T.main, SHU_ATTR.ARIA_BUSY, "false"), `wait until ${T["stream-refused"]} is gone`], views.pageFollowsActuality()),
 		wayfareHeading("Move keyboard focus with Tab"),
 		'press "Tab"',
 		`waypoint ${views.focusWithTab(VIEW)} with variable ${targetInPlace(DOMAIN_PAGE_LOCATOR, VIEW)}.focused is "true"`,

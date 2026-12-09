@@ -200,7 +200,7 @@ export type TEvent = Record<string, unknown>;
 export type TEventFilter = (event: TEvent) => boolean;
 
 /** What an event stream reports of its connection: it opened (first or again), it broke, or it closed. */
-export type TStreamReports = { opened(): void; broke(): void; closed(): void };
+export type TStreamReports = { opened(): void; refused(reason: string): void; broke(): void; closed(): void };
 
 /** The events actuality sends the page. A live page reads them from actuality's stream, and a page that carries a record
  *  of actuality reads them from that record. */

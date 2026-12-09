@@ -39,6 +39,7 @@ import { ACTUALITY_HEADER, type TActualityId } from "../domains/rpc-wire.js";
 import * as z from "zod";
 import { HaibunEvent, type THaibunEvent } from "../../domains/protocol.js";
 import { failFastOrLog } from "../../domains/dev-mode.js";
+import { errorDetail } from "../../domains/util.js";
 import { REPLAY_BUFFER_LIMIT, StreamListeners } from "./stream-listeners.js";
 
 /** The longest delay before a broken stream connects again, which the delay doubles to after each break that follows a break. */
@@ -91,6 +92,7 @@ export class SseSubscriber {
 	private connectedAt: number | null = null;
 	private reconnectAttempts = 0;
 	private readonly followers: StreamListeners<THaibunEvent>;
+	private readonly refusals = new Set<(reason: string) => void>();
 
 	constructor(config: SseSubscriberConfig) {
 		this.url = config.url;
@@ -128,6 +130,9 @@ export class SseSubscriber {
 			// stays down, and this subscriber doesn't retry. A later connect() requests the stream again. That request
 			// succeeds once the caller holds the authority the stream requires or follows the actuality the host holds.
 			if (res.status === 400 || res.status === 401 || res.status === 403) {
+				const body = await res.text().catch((unread: unknown) => `its body didn't read: ${errorDetail(unread)}`);
+				const reason = `the stream at ${this.url} was refused: HTTP ${res.status}, ${body}`;
+				for (const fn of this.refusals) fn(reason);
 				this.broke(STAYS_DOWN);
 				return;
 			}
@@ -179,6 +184,12 @@ export class SseSubscriber {
 
 	disconnected(fn: () => void): () => void {
 		return this.followers.disconnected(fn);
+	}
+
+	/** Calls `fn` with the host's reason each time it refuses the stream, which then stays down. Returns the call that stops it. */
+	refused(fn: (reason: string) => void): () => void {
+		this.refusals.add(fn);
+		return () => this.refusals.delete(fn);
 	}
 
 	/** Tag for log correlation. */

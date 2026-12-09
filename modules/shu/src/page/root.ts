@@ -10,6 +10,7 @@ import { loadedOnFirstUse } from "./adapters/loaded-on-first-use.js";
 export { pagePinned } from "./adapters/page-held.js";
 export { loadedOnFirstUse, refusalShown, scriptLoaded, unloadedPart, UnloadedPartError } from "./adapters/loaded-on-first-use.js";
 import { type Machine, machine } from "@haibun/core/lib/machines/machine.js";
+import { Cell, type ICell } from "@haibun/core/lib/machines/cell.js";
 export { pagePreferences, pageClipboard } from "./browser/root.js";
 export {
 	subjectMachine,
@@ -88,6 +89,7 @@ const PRESENTER_MOUNT_KEY = "__SHU_PRESENTER_MOUNT__";
 const BLIPS_KEY = "__SHU_CLIENT_BLIPS__";
 const EVENT_STREAM_KEY = "__SHU_EVENT_STREAM__";
 const STREAM_STATUS_KEY = "__SHU_STREAM_STATUS__";
+const STREAM_REFUSAL_KEY = "__SHU_STREAM_REFUSAL__";
 const CONDUIT_KEY = "__SHU_CONDUIT__";
 const CONDUIT_HELD_KEY = "__SHU_CONDUIT_HELD__";
 const AUTHORITY_PORT_KEY = "__SHU_AUTHORITY_PORT__";
@@ -115,6 +117,7 @@ declare global {
 		[BLIPS_KEY]: { ring: TBlipRing; sending: TBlipSending };
 		[EVENT_STREAM_KEY]: { stream?: TEventStream };
 		[STREAM_STATUS_KEY]: Machine<TStreamStatus, TStreamEvent>;
+		[STREAM_REFUSAL_KEY]: ICell<string | null>;
 		[CONDUIT_KEY]: { conduit?: TConduit };
 		[CONDUIT_HELD_KEY]: TConduitHeld;
 		[AUTHORITY_PORT_KEY]: { authority: TAuthority | undefined };
@@ -231,11 +234,21 @@ export const registryScope = (): TReadStepsScope => ({
 /** Returns the status of the page's event stream, which its adapter moves as the stream opens, breaks and closes. */
 export const streamStatus = (): Machine<TStreamStatus, TStreamEvent> => pagePinned(STREAM_STATUS_KEY, () => machine(INITIAL_STREAM_STATUS, streamTransition));
 
-/** The reports of the page's event stream, each an event of its status machine. */
+/** The reason the site refused the page's event stream, while it stays refused, or null. */
+export const streamRefusal = (): ICell<string | null> => pagePinned(STREAM_REFUSAL_KEY, () => new Cell<string | null>(null));
+
+/** The reports of the page's event stream, each an event of its status machine; a refusal also states its reason, until the stream opens. */
 const streamReports = (): TStreamReports => {
 	const status = streamStatus();
 	return {
-		opened: () => status.dispatch({ type: STREAM_EVENT.OPENED }),
+		opened: () => {
+			streamRefusal().set(null);
+			status.dispatch({ type: STREAM_EVENT.OPENED });
+		},
+		refused: (reason) => {
+			streamRefusal().set(reason);
+			status.dispatch({ type: STREAM_EVENT.REFUSED });
+		},
 		broke: () => status.dispatch({ type: STREAM_EVENT.BROKE }),
 		closed: () => status.dispatch({ type: STREAM_EVENT.CLOSE }),
 	};

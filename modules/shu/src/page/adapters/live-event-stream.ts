@@ -19,6 +19,7 @@ export function liveEventStream(source: () => TLiveStreamSource, reports: TStrea
 		// The page's own fetch reads its stream from the page's origin.
 		const made = new SseSubscriber({ url, actualityId, headers, fetchImpl: fetch, reconnectDelayMs, replayBufferLimit: STREAM_FOLLOWING.replayBufferLimit });
 		made.opened(() => reports.opened());
+		made.refused((reason) => reports.refused(reason));
 		made.disconnected(() => reports.broke());
 		subscriber = made;
 		return made;

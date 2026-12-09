@@ -509,8 +509,10 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 	/** React to a {@link ICell} for this element's lifetime: THE one way a component tracks shared reactive
 	 * state RELIABLY regardless of the bundle that holds it. A SignalWatcher's auto-tracking does not cross an esbuild
 	 * IIFE boundary, so an external view (a separately-bundled viewer) would silently never re-render on a `get()` read;
-	 * the cell's subscribers this adds to does cross it. Auto-torn-down on disconnect. Default handler re-renders. */
+	 * the cell's subscribers this adds to does cross it. Auto-torn-down on disconnect. Default handler re-renders. The handler
+	 * reads the cell's value at once and then each change, so a value the cell held before this element connected is applied. */
 	protected watchSignal<V>(signal: ICell<V>, handler: (value: V) => void = () => this.requestUpdate()): void {
+		handler(signal.get());
 		this.autoTeardown(signal.subscribe(handler));
 	}
 
@@ -532,7 +534,6 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 			if (primed === null) this.removeAttribute(SHU_ATTR.TAP_ACTION);
 			else this.setAttribute(SHU_ATTR.TAP_ACTION, primed);
 		};
-		update(getPageTapAction().state.get());
 		this.watchSignal(getPageTapAction().state, update);
 		this.autoTeardown(restoreTabStop);
 		this.autoListen(this, "keydown", (event) => {

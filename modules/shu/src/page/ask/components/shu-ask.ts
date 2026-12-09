@@ -756,7 +756,6 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		// The input holds its own text, so a keystroke writes the page's draft without drawing the pane again. A question written
 		// before the pane last closed is back in the input, at the height its lines take, and a draft another view writes, as a
 		// fork's question, replaces the input's text.
-		this.showDraft(askDraft.get());
 		this.watchSignal(askDraft, (draft) => this.showDraft(draft));
 	}
 

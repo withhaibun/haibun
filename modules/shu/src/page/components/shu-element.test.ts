@@ -25,6 +25,7 @@ import { pagePreferences } from "../root.js";
 import { installTestMediaQueries, provideLayout } from "../../test/jsdom-layout.js";
 import { shuBaseStyles } from "./styles.js";
 import { getPageTapAction, TAP_ACTION_EVENT } from "../controllers/tap-action-controller.js";
+import { Cell } from "@haibun/core/lib/machines/cell.js";
 
 const S = z.object({ x: z.string().default("") });
 
@@ -95,6 +96,33 @@ customElements.define("shu-sealed-override-probe", SealedOverrideProbe);
 describe("ShuElement sealed-lifecycle guard", () => {
 	it("throws at construction if a subclass overrides a sealed lifecycle method instead of the hook", () => {
 		expect(() => new SealedOverrideProbe()).toThrow(/overrides sealed ShuElement\.connectedCallback\(\), override protected onConnected/);
+	});
+});
+
+const watched = new Cell("before the element connected");
+class WatchProbe extends ShuElement<typeof S> {
+	read: string[] = [];
+	summarizeForContext() {
+		return null;
+	}
+	constructor() {
+		super(S, { x: "" });
+	}
+	protected override onConnected(): void {
+		this.watchSignal(watched, (value) => this.read.push(value));
+	}
+	render(): TemplateResult {
+		return html``;
+	}
+}
+customElements.define("shu-watch-probe", WatchProbe);
+
+describe("ShuElement watchSignal", () => {
+	it("reads the value a cell held before the element connected, then each change, as a page's stream that opened before the page mounted", () => {
+		const probe = document.body.appendChild(new WatchProbe());
+		watched.set("changed");
+		expect(probe.read).toEqual(["before the element connected", "changed"]);
+		probe.remove();
 	});
 });
 

@@ -107,9 +107,12 @@ describe("SseSubscriber reconnection after a break", () => {
 		};
 		const sub = new SseSubscriber({ ...STREAM_FOLLOWING, url: "/sse", actualityId: ACTUALITY, reconnectDelayMs: 0, fetchImpl: counting });
 		let down = 0;
+		const reasons: string[] = [];
 		sub.disconnected(() => down++);
+		sub.refused((reason) => reasons.push(reason));
 		sub.connect();
 		await vi.waitFor(() => expect(down).toBe(1));
+		expect(reasons, "states the host's reason").toEqual(["the stream at /sse was refused: HTTP 401, refused"]);
 		// One turn of the event loop. A retry with a zero delay would request the stream again within it.
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		expect(asked, "requested once").toBe(1);

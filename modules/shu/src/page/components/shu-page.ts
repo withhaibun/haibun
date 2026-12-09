@@ -16,7 +16,7 @@ import { DOCK_FOOTPRINT, INDEX_PANE_KEY, SHU_ATTR, SHU_EVENT, SHU_TAG } from "..
 import { ShuElement, EmptyStateSchema, applyTapTarget, findTapTarget, withinTapToolbar, type TLinkedData } from "./shu-element.js";
 import { getPageTapAction, TAP_ACTION_EVENT, type TTapActionState } from "../controllers/tap-action-controller.js";
 import { defineElement, loadComponent, unloadedPart } from "../controllers/element-controller.js";
-import { follows, hasEventStream, streamStatus, subscribeBatchedEvents } from "../controllers/event-stream-controller.js";
+import { awaitsStream, hasEventStream, streamRefusal, streamStatus, subscribeBatchedEvents } from "../controllers/event-stream-controller.js";
 import { setAccessible } from "./accessible-attributes.js";
 import { ARIA_PART } from "../../domains/aria.js";
 import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
@@ -161,11 +161,13 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 		}
 		const opening = this.#opening();
 		if (opening.status !== "opened") return;
-		// The page's main area is busy until actuality's events reach the page, so what a step shows once the page opens reaches it.
+		// The page's main area is busy until actuality's events reach the page, so what a step shows once the page opens reaches it, or
+		// until the page states the site's refusal of its stream.
 		if (hasEventStream()) {
 			const main = this.closest(concernSelector({ concern: SHU_CONCERNS.main }));
 			if (main === null) throw new Error("<shu-page> follows actuality inside the page's main area");
-			this.watchSignal(streamStatus().state, (status) => setAccessible(main, { [ARIA_PART.busy]: String(!follows(status)) }));
+			this.watchSignal(streamRefusal());
+			this.watchSignal(streamStatus().state, (status) => setAccessible(main, { [ARIA_PART.busy]: String(awaitsStream(status)) }));
 		}
 		this.watchSignal(getPageTapAction().state, ({ primed }: TTapActionState) => {
 			if (primed !== null) return this.setAttribute(SHU_ATTR.TAP_ACTION, primed);
@@ -321,7 +323,12 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 	render(): TemplateResult {
 		const unloaded = unloadedPart().get();
 		const refusal = unloaded === undefined ? nothing : html`<shu-refusal data-concern=${SHU_CONCERNS["part-unloaded"]} .refusal=${unloaded}></shu-refusal>`;
-		return html`<shu-live-region politeness="polite"></shu-live-region><shu-live-region politeness="assertive"></shu-live-region>${refusal}${this.#content()}`;
+		const streamRefused = hasEventStream() ? streamRefusal().get() : null;
+		const stream =
+			streamRefused === null
+				? nothing
+				: html`<shu-refusal data-concern=${SHU_CONCERNS["stream-refused"]} .refusal=${{ error: streamRefused, remedy: { do: "reload", what: "client" } }}></shu-refusal>`;
+		return html`<shu-live-region politeness="polite"></shu-live-region><shu-live-region politeness="assertive"></shu-live-region>${refusal}${stream}${this.#content()}`;
 	}
 
 	/** The link to the page this site serves that pairs the page's key, where the deployment names one. */

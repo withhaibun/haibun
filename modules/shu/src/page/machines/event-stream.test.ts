@@ -5,18 +5,19 @@ import { STREAM_EVENT, STREAM_STATUS, streamTransition, type TStreamEvent, type 
 
 const EVENTS = Object.values(STREAM_EVENT);
 type TType = TStreamEvent["type"];
-const { UNCONNECTED, OPEN, RECONNECTING, CLOSED } = STREAM_STATUS;
+const { UNCONNECTED, OPEN, RECONNECTING, REFUSED, CLOSED } = STREAM_STATUS;
 
 const TABLE: Record<TStreamStatus, Record<TType, TStreamStatus>> = {
-	[UNCONNECTED]: staying(EVENTS, UNCONNECTED, { opened: OPEN, close: CLOSED }),
-	[OPEN]: staying(EVENTS, OPEN, { broke: RECONNECTING, close: CLOSED }),
-	[RECONNECTING]: staying(EVENTS, RECONNECTING, { opened: OPEN, close: CLOSED }),
+	[UNCONNECTED]: staying(EVENTS, UNCONNECTED, { opened: OPEN, refused: REFUSED, close: CLOSED }),
+	[OPEN]: staying(EVENTS, OPEN, { broke: RECONNECTING, refused: REFUSED, close: CLOSED }),
+	[RECONNECTING]: staying(EVENTS, RECONNECTING, { opened: OPEN, refused: REFUSED, close: CLOSED }),
+	[REFUSED]: staying(EVENTS, REFUSED, { opened: OPEN, close: CLOSED }),
 	[CLOSED]: staying(EVENTS, CLOSED, {}),
 };
 
 describe("the event stream's statuses", () => {
 	it("move as the table states", () => {
-		const at = { [UNCONNECTED]: UNCONNECTED, [OPEN]: OPEN, [RECONNECTING]: RECONNECTING, [CLOSED]: CLOSED };
+		const at = { [UNCONNECTED]: UNCONNECTED, [OPEN]: OPEN, [RECONNECTING]: RECONNECTING, [REFUSED]: REFUSED, [CLOSED]: CLOSED };
 		assertTable(TABLE, at, { events: EVENTS, statusOf: (status) => status, event: (type) => ({ type }), transition: streamTransition });
 	});
 
@@ -30,6 +31,7 @@ describe("the event stream's statuses", () => {
 				context.closed ||= type === STREAM_EVENT.CLOSE;
 				if (context.closed) expect(context.status, label(type)).toBe(CLOSED);
 				else if (type === STREAM_EVENT.OPENED) expect(context.status, label(type)).toBe(OPEN);
+				else if (type === STREAM_EVENT.REFUSED) expect(context.status, label(type)).toBe(REFUSED);
 				else if (type === STREAM_EVENT.BROKE) expect(context.status, label(type)).toBe(before === OPEN ? RECONNECTING : before);
 			},
 		);
