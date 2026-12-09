@@ -3,7 +3,7 @@ import { gatedRules } from "./waypoint-gate.js";
 import type { TFeatureStep } from "../../steps/domains/stepper.js";
 
 const rule = (outcome: string, over: Record<string, unknown> = {}) => ({ outcome, pattern: outcome, proof: [{}], wayfare: [], ...over });
-const applying = (stated: Record<string, unknown>) => ({ in: `ensure ${stated.outcome}`, seqPath: [0, 1], action: { step: { rule: stated } } }) as unknown as TFeatureStep;
+const applying = (stated: { outcome: string }) => ({ in: `ensure ${stated.outcome}`, seqPath: [0, 1], action: { step: { rule: stated } } }) as unknown as TFeatureStep;
 
 describe("the rules a feature's gate reads", () => {
 	it("states no rule for a feature that applies no waypoint", () => {
