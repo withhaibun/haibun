@@ -47,15 +47,7 @@ describe("a call to a host's rpc", () => {
 		const prove: TProveRequest = (request) => (proven.push(request), Promise.resolve({ ...request.headers, proof: "signed" }));
 		const call = await buildRpcCall(BASE, { id: "call-1", actualityId: ACTUALITY, method: METHOD, params: { what: 1 }, under: [0, 1] }, prove);
 		expect(call.url).toBe(`${BASE}rpc/${METHOD}`);
-		expect(JSON.parse(call.init.body)).toEqual({
-			jsonrpc: "2.0",
-			protocol: RPC_PROTOCOL,
-			id: "call-1",
-			actualityId: ACTUALITY,
-			method: METHOD,
-			params: { what: 1 },
-			under: [0, 1],
-		});
+		expect(JSON.parse(call.init.body)).toEqual({ jsonrpc: "2.0", id: "call-1", actualityId: ACTUALITY, method: METHOD, params: { what: 1 }, under: [0, 1] });
 		expect(proven, "the proof covers the request as it is sent, including its host").toEqual([
 			{ url: call.url, method: "POST", headers: { "content-type": "application/json", host: "site.test:8123" }, body: call.init.body },
 		]);
@@ -89,12 +81,16 @@ describe("a call to a host's rpc", () => {
 describe("a call a host parses", () => {
 	const held = newActualityId();
 	const refusal = (raw: Record<string, unknown>) => {
-		const parsed = parseRpcRequest({ jsonrpc: "2.0", protocol: RPC_PROTOCOL, id: "call", method: METHOD, params: {}, ...raw }, held);
+		const parsed = parseRpcRequest({ jsonrpc: "2.0", id: "call", method: METHOD, params: {}, ...raw }, held);
 		return parsed.success ? undefined : parsed.refusal;
 	};
 
-	it("is parsed where it states the actuality the host holds", () => {
+	it("is parsed where it states the actuality the host holds, and states no version", () => {
 		expect(refusal({ actualityId: held })).toBeUndefined();
+	});
+
+	it("is parsed as the handshake without a version or an actuality", () => {
+		expect(refusal({ method: ACTION_BEGIN })).toBeUndefined();
 	});
 
 	it("is refused where it states another actuality, with a remedy that reads the host's actuality", () => {
@@ -105,11 +101,7 @@ describe("a call a host parses", () => {
 		expect(refused?.remedy).toEqual(RELOAD.actuality);
 	});
 
-	it("is refused for another protocol version before the rest of the call is parsed", () => {
-		expect(refusal({ protocol: undefined }), "a client that doesn't state a version").toEqual(protocolRefusal(undefined, RPC_PROTOCOL));
-		expect(refusal({ protocol: RPC_PROTOCOL - 1, actualityId: newActualityId() }), "an older client is refused for its version whatever actuality it reads").toEqual(
-			protocolRefusal(RPC_PROTOCOL - 1, RPC_PROTOCOL),
-		);
+	it("is refused where it doesn't state an actuality, with the handshake as its remedy", () => {
 		expect(refusal({})?.remedy, "a call at this version that doesn't state an actuality is refused with the handshake as its remedy").toEqual({
 			do: REMEDY.call,
 			step: ACTION_BEGIN,
@@ -191,6 +183,7 @@ const WIRE_AT: Record<number, string> = {
 	27: "d8233300f78e1be8",
 	28: "2b8eea581037817a",
 	29: "e486794f430797a7",
+	30: "8abde071221483ef",
 };
 const wireShape = (): string =>
 	createHash("sha256")

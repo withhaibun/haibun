@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
-import { RPC_PROTOCOL, RpcRefusalSchema, StatementRefusalSchema, type TRpcRefusal, type TStatementRefusal } from "@haibun/core/lib/rpc-wire.js";
+import { RpcRefusalSchema, StatementRefusalSchema, type TRpcRefusal, type TStatementRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
@@ -71,14 +71,7 @@ class Calling extends AStepper {
 			description: TEST_STEP,
 			gwta: `call delegate from the revoked grant at {url: ${DOMAIN_LINK}}`,
 			action: async ({ url }) => {
-				const body = {
-					jsonrpc: "2.0",
-					protocol: RPC_PROTOCOL,
-					id: "1",
-					method: METHOD,
-					params: { grant: GRANTS.revoked },
-					actualityId: await actualityAt(new URL(String(url)).origin),
-				};
+				const body = { jsonrpc: "2.0", id: "1", method: METHOD, params: { grant: GRANTS.revoked }, actualityId: await actualityAt(new URL(String(url)).origin) };
 				const response = await fetch(String(url), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 				const parsed = RpcRefusalSchema.safeParse(await response.json());
 				if (!parsed.success) return actionNotOK(`the response to ${METHOD} doesn't state a refusal: ${parsed.error.message}`);

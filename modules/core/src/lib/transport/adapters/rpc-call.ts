@@ -15,7 +15,7 @@ import {
 	RPC_PROTOCOL,
 	RPC_ROUTE,
 	rpcEnvelope,
-	StatedSchema,
+	StatedProtocolSchema,
 	WITH_THE_SITES_SIGN_IN,
 	type TActualityId,
 	type THandshake,
@@ -90,7 +90,7 @@ export async function handshakeAt(base: string, send: typeof fetch, timeoutMs: n
 	const bounded = AbortSignal.any([AbortSignal.timeout(timeoutMs), ...(signal === undefined ? [] : [signal])]);
 	const answered = await answerBody(ACTION_BEGIN, await send(call.url, { ...call.init, signal: bounded }));
 	// A response at another protocol version is refused for its version before the rest of the response is parsed.
-	const otherProtocol = protocolRefusal(RPC_PROTOCOL, StatedSchema.safeParse(answered).data?.protocol);
+	const otherProtocol = protocolRefusal(RPC_PROTOCOL, StatedProtocolSchema.safeParse(answered).data?.protocol);
 	if (otherProtocol) throw new RefusedCall(otherProtocol);
 	return HandshakeSchema.parse(answered);
 }

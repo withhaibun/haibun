@@ -19,7 +19,7 @@ import { createDynamicAuthMiddleware, authSchemes, type TSchemeType, type AuthSc
 import { AStepper } from "@haibun/core/lib/astepper.js";
 import { FakeInvoker, DOMAIN_FAKE_HOLDER, SIGNING_AS_ITSELF } from "@haibun/core/lib/test/fake-authority.js";
 import { TEST_DOMAIN, testDomainDefinitions } from "@haibun/core/lib/test/test-domains.js";
-import { PROVE_KEY, REFUSED_CALL_STATUS, REFUSED_INVOCATION, RPC_PROTOCOL, requestRemedy, rpcRefusalSaid, StructuredRefusalSchema } from "@haibun/core/lib/rpc-wire.js";
+import { PROVE_KEY, REFUSED_CALL_STATUS, REFUSED_INVOCATION, requestRemedy, rpcRefusalSaid, StructuredRefusalSchema } from "@haibun/core/lib/rpc-wire.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
@@ -49,7 +49,6 @@ type TSigner = { holder: string; action: string } | undefined;
 
 /** Builds an RPC message that calls `method` with empty params. The message carries the actuality id that a handshake with the origin of `url` returns. */
 const rpcCall = async (url: string, id: string, method: string, params: Record<string, unknown> = {}) => ({
-	protocol: RPC_PROTOCOL,
 	id,
 	method,
 	params,

@@ -9,10 +9,6 @@
 						"type": "string",
 						"const": "2.0"
 					},
-					"protocol": {
-						"type": "number",
-						"const": 29
-					},
 					"id": {
 						"type": "string"
 					},
@@ -82,7 +78,6 @@
 				},
 				"required": [
 					"jsonrpc",
-					"protocol",
 					"id",
 					"params",
 					"method"
@@ -94,10 +89,6 @@
 					"jsonrpc": {
 						"type": "string",
 						"const": "2.0"
-					},
-					"protocol": {
-						"type": "number",
-						"const": 29
 					},
 					"id": {
 						"type": "string"
@@ -172,7 +163,6 @@
 				},
 				"required": [
 					"jsonrpc",
-					"protocol",
 					"id",
 					"params",
 					"method",
@@ -187,7 +177,7 @@
 		"properties": {
 			"protocol": {
 				"type": "number",
-				"const": 29
+				"const": 30
 			},
 			"hostId": {
 				"type": "number"

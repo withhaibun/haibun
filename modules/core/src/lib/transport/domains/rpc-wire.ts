@@ -41,15 +41,14 @@ export const ACTION_BEGIN = "action.begin";
  *  hold it through the authority that lets them call, and a page's key, delegated what its reader may do, doesn't. */
 export const OF_FEATURE_ACTION: TAction = ActionSchema.parse("Actuality:featureStep");
 
-/** The RPC protocol version this code implements. Every call states it. The handshake response holds it. An instance
- *  refuses a call at another version. A client refuses a handshake response at another version. A change to the wire
- *  requires a higher version. rpc-wire.test.ts compares the wire's shape with the shape recorded for this version. */
-export const RPC_PROTOCOL = 29;
+/** The RPC protocol version this code implements. The handshake response states it, and a client refuses a handshake response at
+ *  another version. A call doesn't state it: the actualityId a call states names one process, which runs one version. A change to
+ *  the wire requires a higher version. rpc-wire.test.ts compares the wire's shape with the shape recorded for this version. */
+export const RPC_PROTOCOL = 30;
 
 /** What every call's envelope holds. */
 export const RpcEnvelopeSchema = z.object({
 	jsonrpc: z.literal("2.0"),
-	protocol: z.literal(RPC_PROTOCOL),
 	id: z.string(),
 	/** The step's arguments. A call to a step without arguments states an empty record. */
 	params: z.record(z.string(), z.unknown()),
@@ -86,6 +85,7 @@ export const RpcEnvelopeSchema = z.object({
 
 /** Incoming JSON-RPC 2.0 request (POST /rpc/:method): the handshake, or a call that states `actualityId`. The
  *  `actualityId` names the actuality whose records the call reads. */
+// X-DECISION: a request states no version; the handshake response states it and the client checks it there, and a call's actualityId names one process, which runs one version
 export const rpcRequestSchema = (actualityId: z.ZodType<TActualityId>) =>
 	z.union([RpcEnvelopeSchema.extend({ method: z.literal(ACTION_BEGIN) }), RpcEnvelopeSchema.extend({ actualityId })], {
 		// Reports the first issue of the last branch. That branch parses every call except the handshake.
@@ -412,17 +412,18 @@ export async function answerBody(method: string, res: Response): Promise<unknown
 	return answer.body;
 }
 
-/** The method, protocol version and actualityId a call states. They are parsed before the rest of the call, so a refusal
- *  of the version or the actuality carries its remedy. */
-export const StatedSchema = z.object({ method: z.unknown(), protocol: z.unknown(), actualityId: z.unknown() }).partial().loose();
+/** The method and actualityId a call states. They are parsed before the rest of the call, so a refusal of the actuality
+ *  carries its remedy. */
+export const StatedSchema = z.object({ method: z.unknown(), actualityId: z.unknown() }).partial().loose();
+
+/** The protocol version a handshake response states. It is parsed before the rest of the response, so a response at another
+ *  version is refused for its version. */
+export const StatedProtocolSchema = z.object({ protocol: z.unknown() }).partial().loose();
 
 /** Parses an incoming RPC request for a host that holds actuality `actualityId`. Returns the request, or a refusal with
  *  its remedy where one exists. */
 export function parseRpcRequest(raw: unknown, actualityId: TActualityId): { success: true; data: TRpcRequest } | { success: false; refusal: TRpcRefusal } {
-	// A call at another protocol version is refused for its version before the rest of the call is parsed.
 	const stated = StatedSchema.safeParse(raw).data;
-	const otherProtocol = protocolRefusal(stated?.protocol, RPC_PROTOCOL);
-	if (otherProtocol) return { success: false, refusal: otherProtocol };
 	// The schema is built once per held actuality. The held actuality changes only when the host's records are replaced.
 	if (held?.actualityId !== actualityId) held = { actualityId, schema: rpcRequestSchema(heldActuality(actualityId)) };
 	const parsed = held.schema.safeParse(raw);
@@ -436,11 +437,11 @@ let held: { actualityId: TActualityId; schema: TRpcRequestSchema } | undefined;
 
 /** Serializes a JSON-RPC request body in the shape the server parses. JSON.stringify drops undefined fields, so the body holds only the fields the caller stated. */
 export function rpcEnvelope(e: TRpcEnvelope): string {
-	return JSON.stringify({ jsonrpc: "2.0", protocol: RPC_PROTOCOL, ...e });
+	return JSON.stringify({ jsonrpc: "2.0", ...e });
 }
 
-/** The fields of a call's envelope that its caller states, as the schema reads them. `rpcEnvelope` adds `jsonrpc` and `protocol`. */
-export type TRpcEnvelope = z.input<TRpcRequestSchema> extends infer R ? (R extends unknown ? Omit<R, "jsonrpc" | "protocol"> : never) : never;
+/** The fields of a call's envelope that its caller states, as the schema reads them. `rpcEnvelope` adds `jsonrpc`. */
+export type TRpcEnvelope = z.input<TRpcRequestSchema> extends infer R ? (R extends unknown ? Omit<R, "jsonrpc"> : never) : never;
 
 /** The fetch credentials mode under which a browser sends its sign-in for the target site with each call. That sign-in
  *  can be a proxy's basic auth. The call carries its own proof beside it. A page on the same site sends that sign-in

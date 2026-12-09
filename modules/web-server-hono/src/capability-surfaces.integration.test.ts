@@ -14,7 +14,7 @@ import { runAuthorizedWith } from "@haibun/core/lib/domains/capability-context.j
 import { runRegistry } from "@haibun/core/lib/steps/pipelines/step-registry.js";
 import { callStepFrom } from "@haibun/core/lib/steps/pipelines/call-step.js";
 import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
-import { REFUSED_CALL_STATUS, RPC_PROTOCOL, RefusedCall } from "@haibun/core/lib/rpc-wire.js";
+import { REFUSED_CALL_STATUS, RefusedCall } from "@haibun/core/lib/rpc-wire.js";
 import { actualityAt } from "@haibun/core/lib/transport/adapters/rpc-call.js";
 import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
 import AuthorityStepper from "@haibun/core/steps/authority-stepper.js";
@@ -73,11 +73,7 @@ class SurfacesStepper extends AStepper {
 					const input = Object.fromEntries(Object.keys(descriptor.paramDomains).map((name) => [name, "x"]));
 					const inProcess = await refusedFor(() => runAuthorizedWith(undefined, () => callStepFrom(this, method, input)));
 					if (inProcess?.includes(`the caller doesn't hold ${descriptor.capability}`) !== true) unrefused.push(`${method} in process`);
-					const rpc = await posted(
-						`${base}/rpc/${method}`,
-						{ "content-type": "application/json" },
-						{ jsonrpc: "2.0", protocol: RPC_PROTOCOL, id: "1", method, params: input, actualityId },
-					);
+					const rpc = await posted(`${base}/rpc/${method}`, { "content-type": "application/json" }, { jsonrpc: "2.0", id: "1", method, params: input, actualityId });
 					if (rpc.status !== REFUSED_CALL_STATUS || rpc.data.error !== refusal(method, undefined, undefined).error) unrefused.push(`${method} over rpc`);
 					const tool = await posted(mcp, MCP_HEADERS, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: method, arguments: input } });
 					if ((tool.data.result as { isError?: boolean } | undefined)?.isError !== true) unrefused.push(`${method} over mcp`);

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ACTION_BEGIN, ActualityIdSchema, RPC_PROTOCOL, actualityRefusal, parseRpcRequest, rpcRequestSchema } from "./rpc-wire.js";
+import { ACTION_BEGIN, ActualityIdSchema, actualityRefusal, parseRpcRequest, rpcRequestSchema } from "./rpc-wire.js";
 
 const ACTUALITY = crypto.randomUUID();
 /** A request as a host of any actuality parses it. */
@@ -7,14 +7,7 @@ const RpcRequestSchema = rpcRequestSchema(ActualityIdSchema);
 
 describe("JSON-RPC 2.0 schema compliance", () => {
 	it("accepts valid jsonrpc 2.0 request", () => {
-		const result = RpcRequestSchema.safeParse({
-			jsonrpc: "2.0",
-			protocol: RPC_PROTOCOL,
-			id: "1",
-			method: "RemoteSteps-getLabelRels",
-			params: { label: "Letter" },
-			actualityId: ACTUALITY,
-		});
+		const result = RpcRequestSchema.safeParse({ jsonrpc: "2.0", id: "1", method: "RemoteSteps-getLabelRels", params: { label: "Letter" }, actualityId: ACTUALITY });
 		expect(result.success).toBe(true);
 	});
 
@@ -33,32 +26,32 @@ describe("JSON-RPC 2.0 schema compliance", () => {
 	});
 
 	it("parses a call that states the actuality the host holds, and a handshake that doesn't state an actuality", () => {
-		const parsed = parseRpcRequest({ jsonrpc: "2.0", protocol: RPC_PROTOCOL, id: "1", method: "test", params: {}, actualityId: ACTUALITY }, ACTUALITY);
+		const parsed = parseRpcRequest({ jsonrpc: "2.0", id: "1", method: "test", params: {}, actualityId: ACTUALITY }, ACTUALITY);
 		expect(parsed.success && parsed.data.method).toBe("test");
-		expect(parseRpcRequest({ jsonrpc: "2.0", protocol: RPC_PROTOCOL, id: "1", method: ACTION_BEGIN, params: {} }, ACTUALITY).success).toBe(true);
+		expect(parseRpcRequest({ jsonrpc: "2.0", id: "1", method: ACTION_BEGIN, params: {} }, ACTUALITY).success).toBe(true);
 	});
 
 	it("refuses a call that doesn't state the host's actuality, with a refusal that names the host's actuality", () => {
-		expect(parseRpcRequest({ jsonrpc: "2.0", protocol: RPC_PROTOCOL, id: "1", method: "test" }, ACTUALITY).success, "a call that doesn't state one").toBe(false);
+		expect(parseRpcRequest({ jsonrpc: "2.0", id: "1", method: "test" }, ACTUALITY).success, "a call that doesn't state one").toBe(false);
 		const stated = crypto.randomUUID();
-		const other = parseRpcRequest({ jsonrpc: "2.0", protocol: RPC_PROTOCOL, id: "1", method: "test", actualityId: stated }, ACTUALITY);
+		const other = parseRpcRequest({ jsonrpc: "2.0", id: "1", method: "test", actualityId: stated }, ACTUALITY);
 		expect(other.success ? undefined : other.refusal.error).toContain(actualityRefusal(stated, ACTUALITY)?.error);
 	});
 
 	it("accepts request with stream flag", () => {
-		const result = RpcRequestSchema.safeParse({ jsonrpc: "2.0", protocol: RPC_PROTOCOL, id: "1", method: "test", params: {}, stream: true, actualityId: ACTUALITY });
+		const result = RpcRequestSchema.safeParse({ jsonrpc: "2.0", id: "1", method: "test", params: {}, stream: true, actualityId: ACTUALITY });
 		expect(result.success).toBe(true);
 		if (result.success) expect(result.data.stream).toBe(true);
 	});
 
 	it("accepts request with capability", () => {
-		const result = RpcRequestSchema.safeParse({ jsonrpc: "2.0", protocol: RPC_PROTOCOL, id: "1", method: "test", params: {}, capability: "Test:*", actualityId: ACTUALITY });
+		const result = RpcRequestSchema.safeParse({ jsonrpc: "2.0", id: "1", method: "test", params: {}, capability: "Test:*", actualityId: ACTUALITY });
 		expect(result.success).toBe(true);
 		if (result.success) expect(result.data.capability).toBe("Test:*");
 	});
 
 	it("refuses a call that doesn't state its params, since a call to a step without arguments states an empty record", () => {
-		expect(RpcRequestSchema.safeParse({ jsonrpc: "2.0", protocol: RPC_PROTOCOL, id: "1", method: "test", actualityId: ACTUALITY }).success).toBe(false);
-		expect(RpcRequestSchema.safeParse({ jsonrpc: "2.0", protocol: RPC_PROTOCOL, id: "1", method: "test", params: {}, actualityId: ACTUALITY }).success).toBe(true);
+		expect(RpcRequestSchema.safeParse({ jsonrpc: "2.0", id: "1", method: "test", actualityId: ACTUALITY }).success).toBe(false);
+		expect(RpcRequestSchema.safeParse({ jsonrpc: "2.0", id: "1", method: "test", params: {}, actualityId: ACTUALITY }).success).toBe(true);
 	});
 });

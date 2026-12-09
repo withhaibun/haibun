@@ -10,7 +10,6 @@ import {
 	RELOAD,
 	OF_FEATURE_ACTION,
 	PROVE_KEY,
-	RPC_PROTOCOL,
 	RpcRefusalSchema,
 	rpcEnvelope,
 } from "@haibun/core/lib/rpc-wire.js";
@@ -140,7 +139,7 @@ const following = async (base: string): Promise<Record<string, string>> => ({ [A
 
 /** A call's envelope to `url`, stating the actuality that the handshake of the host at `url` returns. */
 async function rpcBody(url: string, fields: { method: string } & Record<string, unknown>): Promise<string> {
-	return JSON.stringify({ jsonrpc: "2.0", protocol: RPC_PROTOCOL, id: "1", params: {}, ...fields, actualityId: await actualityAt(new URL(url).origin) });
+	return JSON.stringify({ jsonrpc: "2.0", id: "1", params: {}, ...fields, actualityId: await actualityAt(new URL(url).origin) });
 }
 
 /** The steps a read of actuality's declarations at `url` shows as callable to its caller, signed by `holder` where one is named. */
