@@ -52,8 +52,9 @@ export const collideRadius = (n: LayoutNode): number => {
 	return h * 0.6 + Math.min(n.name.length, MAX_LABEL_CHARS) * h * 0.28;
 };
 
-/** Sprite-sized collision force: the exact force the browser sim and a headless test both register. */
-export const collideForce = () =>
+/** Sprite-sized collision force: the exact force the browser sim and a headless test both register. A node `onLane` places on a
+ *  calendar's lane doesn't collide: the lanes keep the marks apart, and a label's width would push a mark off its lane. */
+export const collideForce = (onLane: (n: unknown) => boolean = () => false) =>
 	forceCollide()
-		.radius((n: unknown) => collideRadius(n as LayoutNode))
+		.radius((n: unknown) => (onLane(n) ? 0 : collideRadius(n as LayoutNode)))
 		.strength(COLLIDE_STRENGTH);

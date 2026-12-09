@@ -42,6 +42,13 @@ describe("where a layout puts the nodes", () => {
 		expect([held.x, held.y]).toEqual([120, -40]);
 	});
 
+	it("holds each mark a calendar places on its own lane, however long the labels of the marks on the lanes beside it", () => {
+		const rows = ["a", "b", "c"].map((id, i) => ({ ...node(id, { x: 0, y: -i * 2, z: 0 }), name: id.repeat(60) }));
+		const lane = (id: string) => ({ y: -["a", "b", "c"].indexOf(id) * 2, z: 0 });
+		forceLayout(context(rows, { suppressesGrouping: true, lanePlacement: lane })).place(rows, [], { damped: false });
+		for (const [i, n] of rows.entries()) expect(n.y).toBeCloseTo(-i * 2, 1);
+	});
+
 	it("moves a damped placement's newcomers less than a full one, which is how a streamed clump stays readable", () => {
 		const seeded = (): FGNode[] => ["a", "b", "c"].map((id, i) => node(id, { x: i * 4, y: 0, z: 0 }));
 		const span = (nodes: FGNode[]): number => Math.max(...nodes.map((n) => Math.abs(n.x ?? 0)));

@@ -10,7 +10,7 @@
  */
 import { forceLink, forceManyBody, forceSimulation, type Simulation } from "d3-force-3d";
 import { ALPHA_DECAY, VELOCITY_DECAY } from "./layout-forces.js";
-import { configureForces, type ForceContext } from "./force-layout.js";
+import { calendarPlace, configureForces, type ForceContext } from "./force-layout.js";
 import { linkEndId, type FGLink, type FGNode } from "../domains/graph-types.js";
 
 /** How a scene places its nodes. */
@@ -74,6 +74,8 @@ export function forceLayout(ctx: ForceContext): IGraphLayout {
 			const ticks = placeTicksFor(nodes.length, damped);
 			for (let i = 0; i < ticks; i++) sim.tick();
 			sim.stop();
+			// A calendar's mark ends on its lane, whatever the ticks a damped or short placement leaves it short of.
+			for (const n of nodes) Object.assign(n, calendarPlace(ctx, n.id));
 		},
 	};
 }

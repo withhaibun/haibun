@@ -6,7 +6,7 @@
  * keeping the nearest-z node in front of the lens. This pins the distance the fit reaches.
  */
 import { describe, it, expect } from "vitest";
-import { PolymorphicCamera, clearStripOffset, coveredTogether, type CameraDeps } from "./camera.js";
+import { PolymorphicCamera, clearStripOffset, coveredTogether, type CameraDeps, type GanttExtent } from "./camera.js";
 import { FRAME, REFRAME, type ReframeMode } from "../domains/views.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { NDC_SPAN } from "../derivations/project.js";
@@ -296,7 +296,7 @@ describe("clearStripOffset, an overlay along the bottom of the canvas", () => {
 
 /** A camera whose orbit, axes and canvas are live: its matrix is derived from where it stands and what it looks at, as three.js
  *  derives a camera's, so a pan reads the camera's own screen axes and a resize changes the height on which the zoom is measured. */
-function liveHarness(nodes: XYZ[], view?: { mode: ReframeMode; extent: { cy: number; cz: number; halfW: number; halfH: number } }) {
+function liveHarness(nodes: XYZ[], view?: { mode: ReframeMode; extent: GanttExtent }) {
 	const target = settableVector(0, 0, 0);
 	const position = settableVector(0, 0, 400);
 	const up = settableVector(0, 1, 0);
@@ -350,6 +350,16 @@ describe("the gantt view's frame", () => {
 		expect(cam.frame(FRAME.gantt), "the gantt frame applies once its bars are placed").toBe(true);
 		expect(Math.abs(position.x - target.x), "the camera stands off along x").toBeGreaterThan(Math.abs(position.z - target.z));
 		expect(position.x).toBeLessThan(target.x);
+	});
+
+	it("frames a window of the lanes on its centre, wherever the nodes outside it stand", () => {
+		const window = { cy: -50, cz: 20, halfW: 110, halfH: 35 };
+		const { cam, target } = liveHarness(SPREAD_OUT, { mode: REFRAME.gantt, extent: { ...window, window: true } });
+		cam.frame(FRAME.gantt);
+		expect({ y: target.y, z: target.z }).toEqual({ y: window.cy, z: window.cz });
+		const whole = liveHarness(SPREAD_OUT, { mode: REFRAME.gantt, extent: window });
+		whole.cam.frame(FRAME.gantt);
+		expect({ y: whole.target.y, z: whole.target.z }, "a frame of every lane takes in the nodes").not.toEqual({ y: window.cy, z: window.cz });
 	});
 });
 

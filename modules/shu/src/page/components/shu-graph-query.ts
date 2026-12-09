@@ -2,6 +2,7 @@
  * <shu-graph-query>: the query of the graph store, as the address states it, and its rows in a result table: sorted,
  * read a window at a time, and selected one or several at a time.
  */
+import { controlState, roleOf } from "./accessible-attributes.js";
 import { holdsTaskStates, taskStatesReads } from "../derivations/task-states.js";
 import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
 import {
@@ -651,13 +652,13 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		const groups = typeGroups();
 		const shown = this.#shownGroups;
 		const chip = ({ group, label, types }: TTypeGroup) =>
-			html`<button type="button" aria-pressed=${String(shown.has(group))} data-concern=${SHU_CONCERNS["index-type-group"]} data-concern-key=${group} @click=${() => this.#showGroup(group, !shown.has(group))}>${label} (${types.length})</button>`;
+			html`<button type="button" ${controlState("pressed", shown.has(group))} data-concern=${SHU_CONCERNS["index-type-group"]} data-concern-key=${group} @click=${() => this.#showGroup(group, !shown.has(group))}>${label} (${types.length})</button>`;
 		const listed = listedTypes(getConcernCatalog().persisted, shown);
 		return emptyState({
 			message: "The address doesn't name a type or a search. Open a type to list its records.",
 			concern: pageConcern("index-types"),
 			next: html`<ul class="type-list">${listed.map((type) => html`<li>${typeRef(type, pageConcern("address-type", type))}</li>`)}</ul>
-				${groups.length === 0 ? nothing : html`<span class="group" role="group" aria-label="Hidden types">${groups.map(chip)}</span>`}`,
+				${groups.length === 0 ? nothing : html`<span class="group" ${roleOf("group", "Hidden types")}>${groups.map(chip)}</span>`}`,
 		});
 	}
 

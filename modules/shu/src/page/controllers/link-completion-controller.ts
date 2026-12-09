@@ -6,6 +6,7 @@
 import type { ReactiveController, ReactiveControllerHost } from "lit";
 import { completedLink, linkDraft, type TLinkDraft, type TLinkHit, type TLinkVocabulary } from "@haibun/core/lib/domains/typed-links.js";
 import type { TLinkTargets, TSearchLinkTargets } from "@haibun/core/lib/domains/link-completion.js";
+import { indexAfterKey } from "../derivations/item-steps.js";
 /** A text field a reader writes in. */
 type TField = HTMLTextAreaElement | HTMLInputElement;
 
@@ -59,7 +60,9 @@ export class LinkCompletionController implements ReactiveController {
 	keydown(e: KeyboardEvent): boolean {
 		const count = this.hits.length;
 		if (count === 0) return false;
-		if (e.key === "ArrowDown" || e.key === "ArrowUp") this.#focus = (this.#focus + (e.key === "ArrowDown" ? 1 : count - 1)) % count;
+		// The field keeps Home and End for its caret; the other keys a list takes move the focus among the offered records.
+		const moved = e.key === "Home" || e.key === "End" ? undefined : indexAfterKey(this.#focus, count, e.key);
+		if (moved !== undefined) this.#focus = moved;
 		else if (e.key === "Enter" || e.key === "Tab") this.pick(this.#focus);
 		else if (e.key === "Escape") this.#draft = undefined;
 		else return false;

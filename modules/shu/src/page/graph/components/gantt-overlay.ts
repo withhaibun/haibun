@@ -7,7 +7,7 @@ import { formatInstant, readerZone } from "../../derivations/time-format.js";
 import { ganttBarSpan, GANTT_BAR_D, GANTT_BAR_H, GANTT_GHOST_PAD, GANTT_MIN_BAR_W, GANTT_ROW_H, type GanttScale, type GanttTarget } from "../derivations/gantt-layout.js";
 import type { Adornment } from "../derivations/graph-layout.js";
 import { isPlaced, type FGNode, type LabelVisual } from "../domains/graph-types.js";
-import { makeTroikaText } from "./troika-label.js";
+import { makeTroikaText, type TTextAnchor } from "./troika-label.js";
 import { ENCLOSURE_LABEL_HEIGHT, ENCLOSURE_LABEL_RENDER_ORDER, ENCLOSURE_RENDER_ORDER, disposeGroup, type Disposable, type EnclosureThree, type Obj3D } from "./enclosure.js";
 
 /** The enclosures' slice of THREE and the line geometry the ruler builds. */
@@ -40,14 +40,15 @@ export class GanttOverlay {
 		return this.#ghost === undefined ? this.#axisLabels : [...this.#axisLabels, this.#ghost.label];
 	}
 
-	/** Draw the calendar ruler the layout produced: a baseline along z, the time axis, with a tick and a date at each mark.
+	/** Draw the calendar ruler the layout produced: a baseline along z, the time axis, with a tick and a date at each mark, and each
+	 *  section's heading on its lane, from the axis's start.
 	 *  The ruler is rebuilt, since its marks change with the data and the scale; a layout without a calendar clears it. */
 	drawAxis(adornment: Adornment): void {
 		this.clearAxis();
 		const T = this.deps.three();
 		const parent = this.deps.parent();
 		if (!T || !adornment || !parent) return;
-		const { baseY, zMin, zMax, ticks } = adornment;
+		const { baseY, zMin, zMax, ticks, sections } = adornment;
 		const tickH = GANTT_ROW_H * 0.5;
 		const group = new T.Group();
 		(group as Obj3D & { name: string }).name = "shu-gantt-axis";
@@ -61,7 +62,13 @@ export class GanttOverlay {
 		group.add(lines);
 		for (const tick of ticks) {
 			const label = this.#label(tick.label);
-			label.object.position.set(0, baseY - tickH, tick.z);
+			label.object.position.set(0, baseY + 2 * tickH, tick.z); // above the ruler, which stands above the first lane
+			group.add(label.object);
+			this.#axisLabels.push(label);
+		}
+		for (const { y, title } of sections) {
+			const label = this.#label(title, { x: "left", y: "middle" });
+			label.object.position.set(0, y, zMin);
 			group.add(label.object);
 			this.#axisLabels.push(label);
 		}
@@ -115,13 +122,7 @@ export class GanttOverlay {
 	}
 
 	/** An overlay label: drawn on top, never hidden by depth, never picked. */
-	#label(text: string): LabelVisual {
-		return makeTroikaText(text, {
-			fontSize: ENCLOSURE_LABEL_HEIGHT,
-			color: this.deps.colors().text,
-			renderOrder: ENCLOSURE_LABEL_RENDER_ORDER,
-			anchor: { x: "center", y: "middle" },
-			emphasis: false,
-		});
+	#label(text: string, anchor: TTextAnchor = { x: "center", y: "middle" }): LabelVisual {
+		return makeTroikaText(text, { fontSize: ENCLOSURE_LABEL_HEIGHT, color: this.deps.colors().text, renderOrder: ENCLOSURE_LABEL_RENDER_ORDER, anchor, emphasis: false });
 	}
 }

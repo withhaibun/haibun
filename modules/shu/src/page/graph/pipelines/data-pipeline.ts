@@ -14,7 +14,6 @@ import { groupKeyOf, type GroupKeyMode, type GroupAnchor } from "../derivations/
 import { timeZScale, timeZ, spanZScale, spanZ, subjectValidTimes, type TimeZScale, type TSubjectTimes } from "../derivations/time-axis.js";
 import { quadsToGanttModel, type RelOf, type TStatesOf } from "../derivations/gantt-model.js";
 import { TASK_STATES_FIELD } from "@haibun/core/lib/records/domains/task-state.js";
-import type { GanttTarget } from "../derivations/gantt-layout.js";
 import { isSchemaType } from "../../../derivations/ontology-projection.js";
 import { computeLayout, type Adornment } from "../derivations/graph-layout.js";
 import { hashModel, linkKey } from "../derivations/model-hash.js";
@@ -31,7 +30,7 @@ import type { ViewType } from "../domains/views.js";
 import { VIEW, isLaneView } from "../domains/views.js";
 import { truncateLabel } from "../derivations/layout-forces.js";
 import { gridSlot } from "../derivations/group-grid.js";
-export type GanttScale = { min: number; span: number };
+import type { GanttScale, GanttTarget, TLanePlace } from "../derivations/gantt-layout.js";
 
 /** A node's degree, read from a map `degrees` seeds with every visible node. */
 const degreeOf = (degrees: ReadonlyMap<string, number>, id: string): number => {
@@ -58,7 +57,7 @@ export type DataPipelineDeps = {
 	validTimeFieldFor: (type: string) => string | undefined; // the catalog's validTimeField per label, undefined for a name it doesn't declare
 	groupAnchors: () => Map<string, GroupAnchor>;
 	groupSizes: () => Map<string, { w: number; h: number }>;
-	setGanttTargets: (targets: Map<string, GanttTarget>) => void;
+	setGanttTargets: (targets: Map<string, GanttTarget>, places: Map<string, TLanePlace>) => void; // the tasks' bars, and the lane place of every shown node
 	setGanttScale: (scale: GanttScale | undefined) => void;
 	setGanttAdornment: (adornment: Adornment) => void;
 	setGanttShapeSig: (sig: string) => void;
@@ -140,7 +139,7 @@ export class DataPipeline {
 	 *  forces/z/paint/ghost/drag read. Only populated in "gantt" view-type; non-task nodes don't get an entry. */
 	private recomputeGanttTargets(): void {
 		if (this.deps.viewType() !== VIEW.gantt) {
-			this.deps.setGanttTargets(new Map());
+			this.deps.setGanttTargets(new Map(), new Map());
 			this.deps.setGanttScale(undefined);
 			this.deps.setGanttAdornment(null);
 			this.deps.setGanttShapeSig(""); // leaving gantt → boxes revert to chips on the next feed
@@ -148,13 +147,24 @@ export class DataPipeline {
 		}
 		const tasks = quadsToGanttModel(this.renderableQuads(), this.deps.relationOf, this.deps.taskStates()).tasks;
 		if (tasks.length === 0) {
-			this.deps.setGanttTargets(new Map());
+			this.deps.setGanttTargets(new Map(), new Map());
 			this.deps.setGanttScale(undefined);
 			this.deps.setGanttAdornment(null);
 			this.deps.setGanttShapeSig("");
 			return;
 		}
-		const { placements, scale, adornment } = computeLayout(tasks.map((t) => ({ id: t.id, role: { kind: "time", start: t.start, end: t.end } as const })));
+		// A task's section is the record it is part of, titled as the graph titles that record's node.
+		const titles = new Map(this.deps.visibleModel().nodes.map((n) => [n.id, n.displayLabel ?? n.id]));
+		const sectionOf = (id: string | undefined) => (id === undefined ? undefined : { id, title: titles.get(id) ?? id });
+		const taskIds = new Set(tasks.map((t) => t.id));
+		const undated = this.deps
+			.visibleModel()
+			.nodes.filter((n) => !taskIds.has(n.id))
+			.map((n) => ({ id: n.id, role: { kind: "free" } as const }));
+		const { placements, scale, adornment } = computeLayout([
+			...tasks.map((t) => ({ id: t.id, role: { kind: "time", start: t.start, end: t.end, section: sectionOf(t.section) } as const })),
+			...undated,
+		]);
 		this.deps.setGanttScale(scale);
 		this.deps.setGanttAdornment(adornment);
 		const targets = new Map<string, GanttTarget>(
@@ -165,7 +175,8 @@ export class DataPipeline {
 				return [t.id, { y: p.y, z: p.z, zLen: p.zExtent, start: t.start, end: t.end }];
 			}),
 		);
-		this.deps.setGanttTargets(targets);
+		const places = new Map([...placements].flatMap(([id, p]) => (p.y === undefined || p.z === undefined ? [] : [[id, { y: p.y, z: p.z }]])));
+		this.deps.setGanttTargets(targets, places);
 		// Bar widths (zLen, ∝ duration / span) are global: any change resizes every box, which the lib only honours on a
 		// rebuild. Fingerprint the widths (full precision) so a span/duration/task-set change flags the next feed.
 		this.deps.setGanttShapeSig([...targets].map(([id, t]) => `${id}:${t.zLen}`).join("|"));

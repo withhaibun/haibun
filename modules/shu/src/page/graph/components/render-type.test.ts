@@ -1,3 +1,4 @@
+import { ganttScale } from "../derivations/gantt-layout.js";
 import { describe, it, expect } from "vitest";
 import { buildRenderTypeRegistry, DEFAULT_LINK_WIDTH, type RenderTypeDeps, type SeqRenderDeps } from "./render-type.js";
 import { GRAPH_LINK_CURVATURE } from "../derivations/ego-layout.js";
@@ -14,7 +15,7 @@ const target = (start: number, len: number): GanttTarget => ({ y: 10, z: start +
 
 const registry = (deps: Partial<RenderTypeDeps> = {}, seq: Partial<SeqRenderDeps> = {}) =>
 	buildRenderTypeRegistry(
-		{ ganttTarget: () => undefined, ganttPlacement: () => ({ count: 0 }), ...deps },
+		{ ganttTarget: () => undefined, lanePlace: () => undefined, ganttPlacement: () => ({ count: 0 }), ...deps },
 		{ seqNodes: () => [], seqEdges: () => [], seqOptions: () => ({ labelOf: (id) => id, actorEdges: { from: new Set(), to: new Set() } }), ...seq },
 	);
 
@@ -45,7 +46,7 @@ describe("what each view type declares about its own drawing", () => {
 });
 
 describe("the axis legend names what the axes mean, and only gantt's do", () => {
-	const scale = { min: Date.UTC(2026, 0, 5), span: 3 * DAY };
+	const scale = ganttScale(Date.UTC(2026, 0, 5), Date.UTC(2026, 0, 5) + 3 * DAY);
 
 	it("gantt names the calendar span it placed its bars on and how many it placed", () => {
 		const gantt = registry({ ganttPlacement: () => ({ scale, count: 4 }) }).get(VIEW.gantt);
@@ -127,7 +128,8 @@ describe("depth factor and per-link geometry defaults vs spine overrides", () =>
 
 describe("a gantt bar's placement and its span come from the one target", () => {
 	const start = Date.UTC(2026, 0, 5);
-	const r = registry({ ganttTarget: (id) => (id === "task-1" ? target(start, 2 * DAY) : undefined) });
+	const t = target(start, 2 * DAY);
+	const r = registry({ ganttTarget: (id) => (id === "task-1" ? t : undefined), lanePlace: (id) => (id === "task-1" ? { y: t.y, z: t.z } : undefined) });
 
 	it("the lane the force pulls to and the depth the node is placed at are the same reading", () => {
 		expect(r.get(VIEW.gantt)?.lanePlacement("task-1")).toEqual({ y: 10, z: start + DAY });

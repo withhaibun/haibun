@@ -28,7 +28,8 @@ type FgRenderer = { setSize(w: number, h: number, updateStyle: boolean): void; g
  *  the controller never reaches into render-type state. */
 const RAD_PER_DEG = Math.PI / 180;
 
-export type GanttExtent = { cy: number; cz: number; halfH: number; halfW: number };
+/** The extent a lane view frames. A `window` frames part of the lanes, which a reader pans along, so the nodes outside it don't widen it. */
+export type GanttExtent = { cy: number; cz: number; halfH: number; halfW: number; window?: true };
 
 /** Live refs + queries the component exposes; every getter is read at CALL time so a ref set late (scene-load) or a
  *  collection mutated each repaint (nodeMap) is always current, never copied. */
@@ -325,7 +326,9 @@ export class PolymorphicCamera {
 		// in y and z, while x is the axis the camera looks along, unioning that would let depth inflate the frame.
 		const b = boundsOf(this.nodePoints(this.deps.nodePositions()));
 		const span = (lo: number, hi: number, other: [number, number] | undefined): [number, number] => (other ? [Math.min(lo, other[0]), Math.max(hi, other[1])] : [lo, hi]);
-		this.fitPoints(cornersOf({ x: [0, 0], y: span(ext.cy - ext.halfH, ext.cy + ext.halfH, b?.y), z: span(ext.cz - ext.halfW, ext.cz + ext.halfW, b?.z) }), aim);
+		// A window frames its part of the lanes alone: the nodes outside it, which a reader pans to, don't widen it.
+		const along = (lo: number, hi: number, other: [number, number] | undefined): [number, number] => (ext.window ? [lo, hi] : span(lo, hi, other));
+		this.fitPoints(cornersOf({ x: [0, 0], y: along(ext.cy - ext.halfH, ext.cy + ext.halfH, b?.y), z: along(ext.cz - ext.halfW, ext.cz + ext.halfW, b?.z) }), aim);
 		return true;
 	}
 

@@ -338,7 +338,7 @@ export const {
 	"polymorphic-graph-container": plain("The element that holds the graph's drawing"),
 	"polymorphic-a11y": plain("The graph's accessible reading"),
 	"polymorphic-a11y-read-on": plain("The control that continues the graph's reading from where it stopped"),
-	"polymorphic-a11y-groups": plain("The reading's list of the titles of the boxes drawn around groups"),
+	"polymorphic-a11y-groups": plain("The reading's list of the titles of the groups the picture draws: its boxes, or a calendar's section headings"),
 	"polymorphic-a11y-lanes": plain("The reading's list of the lifelines a view built on actors draws"),
 	"polymorphic-edge": keyed("A relation button in the graph's reading, by its source, predicate and target, each after its length"),
 	"polymorphic-axis-legend": plain("What the axes mean where a view gives them a meaning"),

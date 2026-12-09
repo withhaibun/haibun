@@ -6,7 +6,11 @@
 import type { GanttExtent } from "../machines/camera.js";
 
 // Gantt sizing/layout constants (the gantt module owns them; the 3D paint + view import these from here).
-export const GANTT_WORLD_W = 220; // world-units the calendar time axis spans
+export const GANTT_WORLD_W = 220; // the least world-units the calendar time axis spans
+/** The world-units a day spans on the calendar, so a one-day bar holds its label and the days of a long span stay apart. */
+export const GANTT_DAY_W = 80;
+/** The rows a gantt's frame shows from its top, so a bar's label is readable; a reader pans down the rest. */
+export const GANTT_FRAME_ROWS = 24;
 export const GANTT_ROW_H = 14; // world-units between task rows
 export const GANTT_BAR_H = 8; // duration-bar height (< GANTT_ROW_H so rows stay distinct)
 export const GANTT_BAR_D = 6; // duration-bar depth: a genuine 3D box (orbits to real volume), not a flat slab
@@ -14,10 +18,14 @@ export const GANTT_MIN_BAR_W = 4; // floor so a zero/short-duration task still s
 export const GANTT_LABEL_INSET = 2; // nudge the label in from the bar's start edge so the text stays inside the box
 export const GANTT_GHOST_PAD = 1.5; // drag-outline grows the bar dims by this so the wireframe reads around (not on) the bar
 
-export type GanttScale = { min: number; span: number };
+/** The calendar's scale: its first time, its span in ms, and the world-units the span covers. */
+const DAY_MS = 86400000;
+export type GanttScale = { min: number; span: number; width: number };
 
 /** Where a task's bar is placed: y its lane, z the centre of its span on the time axis, zLen that span, and the times it covers. */
-export type GanttTarget = { y: number; z: number; zLen: number; start: number; end: number };
+/** A node's place on a calendar's plane: its lane (y) and its place on the time axis (z). */
+export type TLanePlace = { y: number; z: number };
+export type GanttTarget = TLanePlace & { zLen: number; start: number; end: number };
 
 /** A mark placed on a lane: its lane (y) and the part of the time axis (z) it spans. */
 type TLaneSpan = { y: number; zFrom: number; zTo: number };
@@ -40,26 +48,35 @@ export function laneExtent(spans: Iterable<TLaneSpan>, pad: { lane: number; time
 	return { cy: (minY + maxY) / 2, cz: (minZ + maxZ) / 2, halfH: Math.max((maxY - minY) / 2 + pad.lane, 1), halfW: Math.max((maxZ - minZ) / 2 + pad.time, 1) };
 }
 
-/** The extent of the placed gantt bars, a lane of room on the lane axis. */
+/** The extent a gantt's frame shows: the whole span in time, and its top `GANTT_FRAME_ROWS` rows, a window a reader pans down where the
+ *  chart holds more, with a lane of room on the lane axis. */
 export function ganttExtentOf(targets: Iterable<GanttTarget>): GanttExtent | null {
-	return laneExtent(
+	const whole = laneExtent(
 		[...targets].map(({ y, z, zLen }) => ({ y, zFrom: z - zLen / 2, zTo: z + zLen / 2 })),
 		{ lane: GANTT_ROW_H, time: 0 },
 	);
+	const half = (GANTT_FRAME_ROWS * GANTT_ROW_H) / 2;
+	if (whole === null || whole.halfH <= half) return whole;
+	return { ...whole, cy: whole.cy + whole.halfH - half, halfH: half, window: true };
 }
 
-/** A time (epoch ms) → its x on the calendar axis (origin-centred, spanning ±GANTT_WORLD_W/2). */
-export const timeToGanttX = (timeMs: number, scale: GanttScale): number => ((timeMs - scale.min) / scale.span - 0.5) * GANTT_WORLD_W;
+/** The scale of a calendar from `min` to `max`: `GANTT_DAY_W` for each day, and `GANTT_WORLD_W` at least. */
+export function ganttScale(min: number, max: number): GanttScale {
+	const span = Math.max(max - min, 1);
+	return { min, span, width: Math.max(GANTT_WORLD_W, (span / DAY_MS) * GANTT_DAY_W) };
+}
+
+/** A time (epoch ms) → its x on the calendar axis (origin-centred, spanning ±width/2). */
+export const timeToGanttX = (timeMs: number, scale: GanttScale): number => ((timeMs - scale.min) / scale.span - 0.5) * scale.width;
 
 /** Inverse: a bar's centre x + its world width → the [start, end] it now covers, preserving the width as elapsed time. */
 export function ganttBarSpan(centerX: number, barWidth: number, scale: GanttScale): { start: number; end: number } {
-	const durMs = (barWidth / GANTT_WORLD_W) * scale.span;
-	const midMs = scale.min + (centerX / GANTT_WORLD_W + 0.5) * scale.span;
+	const durMs = (barWidth / scale.width) * scale.span;
+	const midMs = scale.min + (centerX / scale.width + 0.5) * scale.span;
 	return { start: Math.round(midMs - durMs / 2), end: Math.round(midMs + durMs / 2) };
 }
 
 export type GanttTick = { ms: number; z: number; label: string };
-const DAY_MS = 86400000;
 const TARGET_TICKS = 8; // aim for roughly this many marks across the span
 
 /** Calendar tick marks across the gantt time axis: a step sized to the span (so a drag has a date reference), each

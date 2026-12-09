@@ -1,8 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { computeLayout } from "./graph-layout.js";
 import type { NodeMark } from "../domains/graph-scene.js";
-import { timeToGanttX } from "./gantt-layout.js";
-import { GANTT_ROW_H, GANTT_WORLD_W } from "./gantt-layout.js";
+import { ganttScale, timeToGanttX, GANTT_DAY_W, GANTT_ROW_H } from "./gantt-layout.js";
 
 const DAY = 86400000;
 const mark = (id: string, role: NodeMark["role"], over: Partial<NodeMark> = {}): NodeMark => ({
@@ -45,38 +44,48 @@ describe("computeLayout (backend-neutral layout pass)", () => {
 		];
 		const r = computeLayout(marks);
 		const span = 10 * DAY;
-		const scale = r.scale ?? { min: 0, span: 1 };
-		expect(scale).toEqual({ min: day("2026-06-01"), span });
-		// Lanes are assigned in start order (t1, t2, t3), top → down by GANTT_ROW_H.
-		const top = GANTT_ROW_H; // (3-1)/2 * ROW_H
-		expect(r.placements.get("t1")?.y).toBeCloseTo(top);
-		expect(r.placements.get("t2")?.y).toBeCloseTo(top - GANTT_ROW_H);
-		expect(r.placements.get("t3")?.y).toBeCloseTo(top - 2 * GANTT_ROW_H);
-		// z is the bar centre on the calendar axis; zExtent ∝ duration (2/10, 4/10, 1/10 of GANTT_WORLD_W).
+		const scale = r.scale ?? ganttScale(0, 1);
+		expect(scale).toEqual(ganttScale(day("2026-06-01"), day("2026-06-01") + span));
+		// Lanes are assigned in start order (t1, t2, t3), from the top lane down by GANTT_ROW_H.
+		expect(r.placements.get("t1")?.y).toBeCloseTo(0);
+		expect(r.placements.get("t2")?.y).toBeCloseTo(-GANTT_ROW_H);
+		expect(r.placements.get("t3")?.y).toBeCloseTo(-2 * GANTT_ROW_H);
+		// z is the bar centre on the calendar axis; zExtent ∝ duration, a day GANTT_DAY_W wide.
 		expect(r.placements.get("t1")?.z).toBeCloseTo(timeToGanttX((day("2026-06-01") + day("2026-06-03")) / 2, scale));
-		expect(r.placements.get("t1")?.zExtent).toBeCloseTo((2 / 10) * GANTT_WORLD_W);
-		expect(r.placements.get("t2")?.zExtent).toBeCloseTo((4 / 10) * GANTT_WORLD_W);
-		expect(r.placements.get("t3")?.zExtent).toBeCloseTo((1 / 10) * GANTT_WORLD_W);
+		expect(r.placements.get("t1")?.zExtent).toBeCloseTo(2 * GANTT_DAY_W);
+		expect(r.placements.get("t2")?.zExtent).toBeCloseTo(4 * GANTT_DAY_W);
+		expect(r.placements.get("t3")?.zExtent).toBeCloseTo(1 * GANTT_DAY_W);
 		// All time bars share x = 0 (the lane axis); time is z.
 		expect(r.placements.get("t2")?.x).toBe(0);
 	});
 
-	it("emits a calendar-axis adornment below the lowest lane spanning the scale, with ticks", () => {
+	it("emits a calendar-axis adornment above the first lane spanning the scale, with ticks", () => {
 		const marks = [
 			mark("t1", { kind: "time", start: day("2026-06-01"), end: day("2026-06-05") }, { kind: "box" }),
 			mark("t2", { kind: "time", start: day("2026-06-05"), end: day("2026-06-09") }, { kind: "box" }),
 		];
 		const r = computeLayout(marks);
 		expect(r.adornment?.kind).toBe("calendar-axis");
-		expect(r.adornment?.baseY).toBeCloseTo(GANTT_ROW_H / 2 - GANTT_ROW_H - GANTT_ROW_H); // top(=ROW_H/2) - (n-1)*ROW_H - ROW_H
-		expect(r.adornment?.zMin).toBeCloseTo(-GANTT_WORLD_W / 2);
-		expect(r.adornment?.zMax).toBeCloseTo(GANTT_WORLD_W / 2);
+		expect(r.adornment?.baseY).toBeCloseTo(GANTT_ROW_H);
+		expect(r.adornment?.zMin).toBeCloseTo(-4 * GANTT_DAY_W);
+		expect(r.adornment?.zMax).toBeCloseTo(4 * GANTT_DAY_W);
 		expect(r.adornment?.ticks.length ?? 0).toBeGreaterThan(0);
 	});
 
-	it("places only the time marks in a mixed set; free ones stay unplaced", () => {
-		const r = computeLayout([mark("task", { kind: "time", start: 0, end: DAY }, { kind: "box" }), mark("person", { kind: "free" })]);
-		expect(r.placements.has("task")).toBe(true);
-		expect(r.placements.has("person")).toBe(false);
+	it("groups the lanes by section, in the order of each section's first start, under a heading lane titled by its record", () => {
+		const inSection = (id: string, start: string, section: string) =>
+			mark(id, { kind: "time", start: day(start), end: day(start) + DAY, section: { id: section, title: `the ${section}` } }, { kind: "box" });
+		const r = computeLayout([inSection("b1", "2026-06-02", "b"), inSection("a1", "2026-06-01", "a"), inSection("b2", "2026-06-01", "b"), inSection("a2", "2026-06-03", "a")]);
+		const lanes = ["a1", "a2", "b2", "b1"].map((id) => r.placements.get(id)?.y);
+		expect(lanes).toEqual([-1, -2, -4, -5].map((lane) => lane * GANTT_ROW_H));
+		expect(r.adornment?.sections).toEqual([
+			{ y: -0, title: "the a" },
+			{ y: -3 * GANTT_ROW_H, title: "the b" },
+		]);
+	});
+
+	it("places a free mark in a mixed set on the calendar's plane, in a lane below the dated ones at the axis start", () => {
+		const r = computeLayout([mark("person", { kind: "free" }), mark("task", { kind: "time", start: 0, end: DAY }, { kind: "box" })]);
+		expect(r.placements.get("person")).toEqual({ x: 0, y: -GANTT_ROW_H, z: r.adornment?.zMin });
 	});
 });

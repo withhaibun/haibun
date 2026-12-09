@@ -13,9 +13,12 @@ type MarkKind = (typeof MARK_KINDS)[number];
 /** A node's position, declared by its type's presenter. A backend-neutral layout pass resolves roles to coordinates
  *  (shared scales across all nodes of a role) so both paints place marks identically. `free` leaves x/y to the force
  *  layout (z is the recorded-time depth); `xyz` pins explicit 3D coordinates. */
+/** The record a lane's mark is part of, by its id and its title: a calendar groups its lanes under a heading for each. */
+export type TLaneSection = { id: string; title: string };
+
 export type LayoutRole =
 	| { kind: "free" }
-	| { kind: "time"; start: number; end: number } // calendar: an epoch-ms span → a z time-axis + a lane
+	| { kind: "time"; start: number; end: number; section?: TLaneSection } // calendar: an epoch-ms span → a z time-axis + a lane, in its section
 	| { kind: "geo"; lat: number; lon: number } // map: lat/long → x/y
 	| { kind: "xyz"; x: number; y: number; z: number }; // explicit 3D coordinates
 

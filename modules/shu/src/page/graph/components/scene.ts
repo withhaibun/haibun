@@ -22,7 +22,7 @@ import { linkKey, type KindTiers, type TGraphPreview } from "../derivations/focu
 import { withAxioms, type TAxiomOverlay } from "../derivations/axiom-overlay.js";
 import { quadsToGanttModel, rescheduleWrites, clusterOmittingTasks, type TGanttTask } from "../derivations/gantt-model.js";
 import { availablePaints } from "../derivations/paint-select.js";
-import { ganttBarSpan, ganttExtentOf, type GanttTarget } from "../derivations/gantt-layout.js";
+import { ganttBarSpan, ganttExtentOf, type GanttScale, type GanttTarget, type TLanePlace } from "../derivations/gantt-layout.js";
 import type { Adornment } from "../derivations/graph-layout.js";
 import { CameraController } from "../controllers/camera-controller.js";
 import { PickController, type TPickThree } from "../controllers/pick-controller.js";
@@ -329,8 +329,9 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		validTimeFieldFor: (type) => validTimeFieldOf(type),
 		groupAnchors: () => this.enclosureCtl.anchors,
 		groupSizes: () => this.enclosureCtl.sizes,
-		setGanttTargets: (t) => {
+		setGanttTargets: (t, places) => {
 			this.ganttTargets = t;
+			this.lanePlaces = places;
 		},
 		setGanttScale: (s) => {
 			this.ganttScale = s;
@@ -402,7 +403,11 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	// model deps (nodes + edges + label resolvers) the sequence and the layered flow read. `renderType` resolves the
 	// active one from state.viewType, so switching the view-type select swaps it.
 	private renderTypes = buildRenderTypeRegistry(
-		{ ganttTarget: (id) => this.ganttTargets.get(id), ganttPlacement: () => ({ scale: this.ganttScale, count: this.ganttTargets.size }) },
+		{
+			ganttTarget: (id) => this.ganttTargets.get(id),
+			lanePlace: (id) => this.lanePlaces.get(id),
+			ganttPlacement: () => ({ scale: this.ganttScale, count: this.ganttTargets.size }),
+		},
 		{
 			seqNodes: () => this.visible.seqNodes,
 			seqEdges: () => this.visibleModel().edges.map((e) => ({ from: e.from, to: e.to, predicate: e.predicate })),
@@ -463,8 +468,9 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	// axis (data-assigned in toGraphData), zLen = its duration as a z-span (the box depth). Time is the z axis; the
 	// camera pivots so z lies flat/horizontal on screen.
 	private ganttTargets = new Map<string, GanttTarget>();
+	private lanePlaces = new Map<string, TLanePlace>(); // every node the calendar placed, a task or not: the lane pin each reads
 	// Calendar scale for the gantt layout: drag maps a node's new x back to a time through this (inverse of timeX).
-	private ganttScale: { min: number; span: number } | undefined;
+	private ganttScale: GanttScale | undefined;
 	// The calendar ruler the layout pass produced (baseline z-range + tick marks + baseline y); null off-gantt.
 	private ganttAdornment: Adornment = null;
 	// three-forcegraph caches each node's 3D object and only rebuilds when the nodeThreeObject accessor reference
@@ -795,7 +801,9 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			bars: () => this.actorBars(),
 			labelOf: (n) => this.chipLabelOf(n, this.markFor(n)),
 			marks: () => ({ active: this.activeSubject, tierOf: this.focusCtl.tierOf(), pinned: (id) => this.userPins.has(id), ego: this.egoOverlay.shown }),
-			groups: () => (this.groupingActive() ? [...groupTitles(this.nodeMap.values(), this.groupBy, roleNounFor).values()] : []),
+			// The groups the picture draws: the boxes around groups, or the headings a calendar draws over its sections.
+			groups: () =>
+				this.groupingActive() ? [...groupTitles(this.nodeMap.values(), this.groupBy, roleNounFor).values()] : (this.ganttAdornment?.sections.map(({ title }) => title) ?? []),
 			onActivate: (id) => this.openNode(id),
 			onEdgeActivate: (sourceId, predicate, targetId) => this.onEdgeChosen(sourceId, predicate, targetId),
 			onFocus: (id) => this.setHoveredNode(id),

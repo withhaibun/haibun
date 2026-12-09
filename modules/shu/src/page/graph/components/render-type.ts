@@ -23,7 +23,7 @@ import { GRAPH_LINK_CURVATURE } from "../derivations/ego-layout.js";
 import { linkKey } from "../derivations/model-hash.js";
 import { DEFAULT_SPINE_RELATIONS, spineLayout, spineLinkCurvature, spineLinkWidth, type TSpineModel, type TSpineRelations } from "../derivations/spine-layout.js";
 import { truncateLabel } from "../derivations/layout-forces.js";
-import type { GanttTarget } from "../derivations/gantt-layout.js";
+import type { GanttScale, GanttTarget, TLanePlace } from "../derivations/gantt-layout.js";
 import { linkEndId, type FGLink } from "../domains/graph-types.js";
 import { VIEW, type ViewType, REFRAME, type ReframeMode, FRAME, type FrameMove } from "../domains/views.js";
 
@@ -49,8 +49,9 @@ type MarkTime = { start: number; end: number; zExtent: number };
 /** Live caches the component exposes; every getter is read at CALL time so a per-repaint-refreshed map is current. */
 export type RenderTypeDeps = {
 	ganttTarget: (id: string) => GanttTarget | undefined;
+	lanePlace: (id: string) => TLanePlace | undefined; // where the calendar placed a shown node, a task or not
 	/** The calendar the bars were placed on and how many were placed: what the gantt axis legend names. */
-	ganttPlacement: () => { scale?: { min: number; span: number }; count: number };
+	ganttPlacement: () => { scale?: GanttScale; count: number };
 };
 
 /** The data the SequenceRenderType reads to derive its actors/messages + lane layout: the visible graph (nodes + edges,
@@ -244,8 +245,7 @@ export class GanttRenderType extends BaseRenderType {
 		return REFRAME.gantt;
 	}
 	override lanePlacement(id: string): LanePlacement | undefined {
-		const t = this.deps.ganttTarget(id);
-		return t ? { y: t.y, z: t.z } : undefined;
+		return this.deps.lanePlace(id);
 	}
 	override markTime(id: string): MarkTime | undefined {
 		const t = this.deps.ganttTarget(id);

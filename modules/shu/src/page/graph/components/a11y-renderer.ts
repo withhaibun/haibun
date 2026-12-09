@@ -331,13 +331,13 @@ export class A11yRenderer implements TGraphRenderer {
 		let refocus: HTMLElement | undefined;
 		// ONE reading, in the order things were made: a script of what happened, each line naming its actor and
 		// what it is. Grouping split the same events into piles a reader had to reassemble; a script does not. Before it,
-		// the titles of the boxes the picture draws around groups, and the lifelines of a view built on actors, each of which
+		// the titles of the groups the picture draws (its boxes, or a calendar's section headings), and the lifelines of a view built on actors, each of which
 		// the picture labels whether or not a line stands on it.
 		const actorOf = new Map<string, string>();
 		const bars = this.deps.bars(); // null off a view built on actors, where a line doesn't name one
 		if (bars !== null) for (const bar of bars) for (const id of bar.nodeIds) actorOf.set(id, bar.label);
 		const titled: Array<[string, string, readonly string[]]> = [
-			[SHU_CONCERNS["polymorphic-a11y-groups"], "the boxes drawn around groups", groups],
+			[SHU_CONCERNS["polymorphic-a11y-groups"], "the groups the picture draws", groups],
 			[SHU_CONCERNS["polymorphic-a11y-lanes"], "the lifelines the view draws", bars === null ? [] : bars.map((bar) => bar.label)],
 		];
 		for (const [concern] of titled) content.querySelector(`:scope > ${concernSelector({ concern })}`)?.remove();

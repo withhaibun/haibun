@@ -25,16 +25,28 @@ export type ForceContext = {
 	groupBy: GroupKeyMode;
 	anchors: Map<string, GroupAnchor>; // each group's pack anchor, by group key
 	nodeMap: Map<string, FGNode>; // resolves a link endpoint id to its node for the collide-aware link distance
-	lanePlacement: (id: string) => { x?: number; y: number } | undefined; // gantt/sequence lane {y} or the td/lr layered {x,y}; the free force returns undefined
+	lanePlacement: (id: string) => { x?: number; y: number; z?: number } | undefined; // gantt/sequence lane {y,z} or the td/lr layered {x,y}; the free force returns undefined
+};
+
+/** Where a calendar's lane holds node `id`: its lane's place on the plane, for a placement on the time axis; undefined for any other node. */
+export const calendarPlace = (ctx: ForceContext, id: string): { x: number; y: number } | undefined => {
+	const lp = ctx.lanePlacement(id);
+	return lp?.z === undefined ? undefined : { x: lp.x ?? LANE_AXIS_X, y: lp.y };
 };
 
 export function configureForces(graph: ForceConfigurable, ctx: ForceContext): void {
 	const { grouped } = ctx;
-	const charge = graph.d3Force("charge");
+	// The pinned target (a gantt/sequence lane, or the td/lr layered flow). For a lane view it is the SAME placement the
+	// pipeline reads for node-z, so the force target and the data-assigned z can never diverge mid-settle; the layered flow
+	// sets only {x,y} (its z stays the recorded-time depth). The free force returns undefined.
+	const lanePlace = (n: unknown): { x?: number; y: number; z?: number } | undefined => ctx.lanePlacement((n as FGNode).id);
+	// A calendar's lanes (a placement on the time axis) keep their marks apart: neither repulsion nor collision moves a mark off its lane.
+	const onLane = (n: unknown): boolean => calendarPlace(ctx, (n as FGNode).id) !== undefined;
 	// Grouped: softer repulsion, so each group settles into a compact disc the ring layout's footprint estimate
-	// matches: full-strength charge inflates the discs ~3× and the enclosure boxes overlap.
-	if (charge && typeof charge === "object" && "strength" in charge) (charge as { strength: (fn: () => number) => unknown }).strength(() => (grouped ? GROUPED_CHARGE : CHARGE));
-	graph.d3Force("collide", collideForce());
+	// matches: full-strength charge inflates the discs ~3× and the enclosure boxes overlap. A d3 force is a function, never a plain object.
+	const charge = graph.d3Force("charge") as { strength?: (fn: (n: unknown) => number) => unknown } | undefined;
+	charge?.strength?.((n) => (onLane(n) ? 0 : grouped ? GROUPED_CHARGE : CHARGE));
+	graph.d3Force("collide", collideForce(onLane));
 	// Grouping wins over the wiring: cross-group links (hundreds of seqPath/addressedTo edges) would otherwise drag whole
 	// groups through each other, so while grouped the link force is nearly off and cohesion owns the layout. A lane view
 	// likewise lets the lane discipline (not the springs) own positions, so its link force is nearly off too.
@@ -55,10 +67,6 @@ export function configureForces(graph: ForceConfigurable, ctx: ForceContext): vo
 	}
 	// Cohesion toward each group's pack anchor.
 	const anchorOf = (n: unknown): GroupAnchor | undefined => ctx.anchors.get(groupKeyOf(n as FGNode, ctx.groupBy));
-	// The pinned target (a gantt/sequence lane, or the td/lr layered flow). For a lane view it is the SAME placement the
-	// pipeline reads for node-z, so the force target and the data-assigned z can never diverge mid-settle; the layered flow
-	// sets only {x,y} (its z stays the recorded-time depth). The free force returns undefined.
-	const lanePlace = (n: unknown): { x?: number; y: number } | undefined => ctx.lanePlacement((n as FGNode).id);
 	// A pinned view holds each node firmly at its placement: a gantt/sequence lane on {y} at x=0, or the td/lr layered flow
 	// on {x,y}. Grouped: pull each node to its group's pack anchor (cohesion). Otherwise a gentle pull to the origin so the
 	// layout stays bounded.
