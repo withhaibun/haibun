@@ -7,6 +7,7 @@
 import * as z from "zod";
 import { AStepper, type IHasCycles, type IStepperCycles } from "@haibun/core/lib/astepper.js";
 import { actionOKWithProducts } from "@haibun/core/lib/domains/util.js";
+import { Access } from "@haibun/core/lib/domains/resources.js";
 import { SHU_TAG, SHU_VIEW_INSPECTS, SHU_VIEW_TITLE } from "./domains/elements.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
@@ -30,10 +31,11 @@ export default class ClientCacheStepper extends AStepper implements IHasCycles {
 
 	steps = declareSteps({
 		showClientCache: {
+			readsAt: Access.private,
 			gwta: "show client cache",
 			description: "Open the client cache view: what the page caches of actuality, every value under its own page target.",
-			// The view's own domain: the dispatcher mounts it from the declaration, and the step doesn't write a store record.
-			contract: { products: SHU_TAG.CLIENT_CACHE_COLUMN, changes: [] },
+			// The view's own domain, opened as a read at the level of what the page caches, as `show monitor` is.
+			contract: { read: true, products: SHU_TAG.CLIENT_CACHE_COLUMN },
 			action: () => actionOKWithProducts({}),
 		},
 	});

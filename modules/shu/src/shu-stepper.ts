@@ -235,12 +235,14 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 			action: () => actionOKWithProducts({ apps: [...this.appPaths].map((path) => ({ path })), ...counted(this.appPaths.size) }),
 		},
 		showPolymorphicGraphView: {
+			readsAt: Access.private,
 			gwta: "show polymorphic graph view",
 			description:
 				"Opens the polymorphic graph view of the shu app: one graph as a force cloud, a layered flow, a gantt or a sequence. The dispatcher injects the markers that mount the view from the domain's declaration.",
 			// Opened through the same affordance path as every other view: the products domain is the view's own, and the
 			// step-hypermedia projection injects what mounts it from the registered declaration.
-			contract: { products: SHU_TAG.POLYMORPHIC_GRAPH_VIEW, changes: [] },
+			// A read at the level of the records the graph shows, as `show monitor` is.
+			contract: { read: true, products: SHU_TAG.POLYMORPHIC_GRAPH_VIEW },
 			action: () => actionOKWithProducts({}),
 		},
 		getGraphLayout: {

@@ -311,19 +311,21 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 		// + `_summary`) are injected by the dispatcher from each domain's `ui.component`,
 		// so every view-opening step shares the same single mechanism.
 		showMonitor: {
+			readsAt: Access.private,
 			gwta: "show monitor",
 			description:
 				"Opens the monitor column of the shu app, which draws actuality's monitor and event log. The dispatcher injects the markers that mount the view from the domain's declaration.",
-			// The view's own domain: the dispatcher mounts it from the declaration, and the step doesn't write a store record.
-			contract: { products: SHU_TAG.MONITOR_COLUMN, changes: [] },
+			// X-DECISION: opening a view changes nothing, so it is a read at the level the view shows; a page that may read private records opens it without an action of its own.
+			contract: { read: true, products: SHU_TAG.MONITOR_COLUMN },
 			action: () => actionOKWithProducts({}),
 		},
 		showDocument: {
+			readsAt: Access.private,
 			gwta: "show document",
 			description:
 				"Opens the document column of the shu app, the document and artifact viewer. The dispatcher injects the markers that mount the view from the domain's declaration.",
-			// The view's own domain: the dispatcher mounts it from the declaration, and the step doesn't write a store record.
-			contract: { products: SHU_TAG.DOCUMENT_COLUMN, changes: [] },
+			// The view's own domain, opened as a read at the level of the documents it shows, as `show monitor` is.
+			contract: { read: true, products: SHU_TAG.DOCUMENT_COLUMN },
 			action: () => actionOKWithProducts({}),
 		},
 		logClient: {
