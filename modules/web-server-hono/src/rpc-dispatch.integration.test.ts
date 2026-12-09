@@ -650,13 +650,15 @@ class ReadStepper extends AStepper {
 
 	steps = declareSteps({
 		asked: { description: TEST_STEP, gwta: "run is asked what it holds", contract: {}, readsAt: Access.public, action: () => Promise.resolve(OK) },
+		viewed: { description: TEST_STEP, gwta: "run is viewed", contract: { actionType: OUTSIDE_ACTION.view }, action: () => Promise.resolve(OK) },
 		narratedCalls: {
 			description: TEST_STEP,
-			gwta: "run narrated the call that acted on it and not the call that read it",
+			gwta: "run narrated the calls that acted on it or viewed it and not the call that read it",
 			action: () => {
 				const named = (method: string) => narrated.filter((line) => line.includes(method)).length;
 				if (named("ReadStepper-asked") > 0) return Promise.resolve(actionNotOK(`serving a read was narrated: ${JSON.stringify(narrated)}`));
-				return Promise.resolve(named("PingStepper-ping") > 0 ? OK : actionNotOK(`serving an act was not narrated: ${JSON.stringify(narrated)}`));
+				const recorded = named("PingStepper-ping") > 0 && named("ReadStepper-viewed") > 0;
+				return Promise.resolve(recorded ? OK : actionNotOK(`serving an act or a view was not narrated: ${JSON.stringify(narrated)}`));
 			},
 		},
 	});
@@ -793,7 +795,8 @@ rpc call to "http://localhost:${port}/rpc/PingStepper-ping" and its event stream
 webserver is listening for "rpc-read-narration"
 rpc call to "http://localhost:${port}/rpc/ReadStepper-asked" with method "ReadStepper-asked" succeeds
 rpc call to "http://localhost:${port}/rpc/PingStepper-ping" with method "PingStepper-ping" succeeds
-run narrated the call that acted on it and not the call that read it
+rpc read at "http://localhost:${port}/rpc/ReadStepper-viewed" of "ReadStepper-viewed" is answered
+run narrated the calls that acted on it or viewed it and not the call that read it
 `,
 		};
 		const result = await passWithDefaults([feature], steppers, makeOptions(port, "PingStepper:ping,Read:public"));

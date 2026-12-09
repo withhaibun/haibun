@@ -43,7 +43,7 @@ import {
 	WITHOUT_READ_REFUSAL,
 	type TCallContext,
 } from "../../domains/capability-context.js";
-import { ActionSchema } from "../../domains/actions.js";
+import { ActionSchema, readAction } from "../../domains/actions.js";
 import { DomainKeySchema } from "../../domains/domains.js";
 import { StepMethodSchema } from "../../steps/domains/step-method.js";
 import { TEST_STEP } from "../../test/test-step.js";
@@ -1019,6 +1019,30 @@ describe("step-dispatch", () => {
 			expect((await recordOf([0, 9, 3])).length, "a read a feature states is a step of actuality").toBeGreaterThan(0);
 			expect(await countFact(world, [0, 9, 3]), "whose products are a fact of actuality").toMatchObject({ count: 3 });
 			expect(world.runtime.stepResults?.length ?? 0, "and is kept with actuality's other steps").toBe(kept + 1);
+		});
+
+		it("records a ViewAction over a transport, which a caller holding only the least read calls, as a page opens a view", async () => {
+			const stepper = new (class extends AStepper {
+				description = "A view a person opens.";
+				steps = declareSteps({
+					showCount: {
+						description: TEST_STEP,
+						gwta: "show count",
+						contract: { actionType: OUTSIDE_ACTION.view, products: TEST_DOMAIN.count },
+						action: async () => actionOKWithProducts({ count: 3 }),
+					},
+				});
+			})();
+			const steppers = [stepper];
+			const registry = new StepRegistry(steppers, world);
+			const tool = registry.get(`${stepper.constructor.name}-showCount`);
+			if (!tool) throw new Error("Expected the view to be registered");
+			const opening = buildFeatureStepForTransport(tool, {}, [0, 9, 5]);
+			const opened = await runAuthorizedWith([readAction(Access.public)], () => dispatchStep({ registry, world, steppers }, opening));
+			expect(opened.ok, "a read at public allows it").toBe(true);
+			const subject = formatRecordName({ actuality: actualityFeatureOf(world.tag), path: [0, 9, 5] });
+			const record = await world.shared.getStore().query({ subject, namedGraph: SEQ_PATH_LABEL });
+			expect(record.length, "and actuality records the call").toBeGreaterThan(0);
 		});
 
 		it("doesn't record the steps a read over a transport runs beneath it, such as a waypoint's proof, and keeps their verdicts", async () => {

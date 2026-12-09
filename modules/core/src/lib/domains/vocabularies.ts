@@ -395,13 +395,15 @@ export const SCHEMA_THING = "schema:Thing" as const;
 export const SCHEMA_WEB_PAGE = "schema:WebPage" as const;
 /** The schema.org Action type of what a step does outside actuality's store, as Hydra types an operation with one. A read of the
  *  store's records and a write of them are stated by a contract's products, `written` and `changes`; a step states one of these
- *  where it acts on something else: a ReadAction reads it and changes nothing, a ControlAction acts on actuality itself or its
- *  browser, an ActivateAction starts serving routes, a CreateAction makes a file or a process, an UpdateAction changes something
- *  actuality doesn't hold, a SendAction sends a message or a request, a SubscribeAction subscribes to a peer, a CheckAction inspects
- *  something outside actuality and changes nothing, so a waypoint's proof may run it, and an InformAction reports what a page observed
- *  to actuality's log or telemetry. */
+ *  where it acts on something else: a ReadAction reads it and changes nothing, a ViewAction opens a view a person reads, changes
+ *  nothing and leaves actuality's record of the call, a ControlAction acts on actuality itself or its browser, an ActivateAction
+ *  starts serving routes, a CreateAction makes a file or a process, an UpdateAction changes something actuality doesn't hold, a
+ *  SendAction sends a message or a request, a SubscribeAction subscribes to a peer, a CheckAction inspects something outside
+ *  actuality and changes nothing, so a waypoint's proof may run it, and an InformAction reports what a page observed to actuality's
+ *  log or telemetry. */
 export const OUTSIDE_ACTION = {
 	read: "schema:ReadAction",
+	view: "schema:ViewAction",
 	control: "schema:ControlAction",
 	activate: "schema:ActivateAction",
 	create: "schema:CreateAction",

@@ -279,7 +279,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 		showUnification: {
 			gwta: "show unification",
 			description: "Returns the steps the caller may call next and the resolution of each goal a step returns, over the facts that hold now, or, under `as of`, at a step.",
-			contract: { products: DOMAIN_UNIFICATION, changes: [] },
+			contract: { actionType: OUTSIDE_ACTION.view, products: DOMAIN_UNIFICATION },
 			action: (_args, featureStep) => unificationAt(this.goalScope(), featureStep, inCall()?.asOf, taskStatesPorts(this.getWorld()), suiteRunsPorts(this.getWorld())),
 		},
 		unification: {
@@ -293,7 +293,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			gwta: `show derivation of {statement: ${DOMAIN_STATEMENT}}`,
 			description:
 				"Proves a statement of one step under this step, and returns its verdict, the records its proof wrote, the calls among them with the actions that allowed each, and the line of the first goal it couldn't prove.",
-			contract: { products: DOMAIN_DERIVATION, changes: [] },
+			contract: { actionType: OUTSIDE_ACTION.view, products: DOMAIN_DERIVATION },
 			action: async ({ statement }, featureStep) => {
 				if (statement.length !== 1) return actionNotOK(`\`${featureStep.in}\` states ${statement.length} steps. State one step to show its derivation.`);
 				return actionOKWithProducts(await derivationUnder(stepperContext(this.getWorld(), this.steppers), reasoner(), featureStep, itemAt(statement, 0)));

@@ -357,9 +357,8 @@ export const features: TKirejiExport = {
 		"The uncompressed copy holds the same content as plain text. A person can check this copy for secrets without unpacking it.",
 		'saves shu uncompressed to "/tmp/shu-audit.html"',
 
-		"The Unification view has been open since a step showed it. The panel reads the unification after each step to stay current. `show unification` and the panel's reads change nothing, so actuality doesn't record them. The report holds actuality's records, so it names the ensure the page ran for Greeted and doesn't name showUnification or unification.",
-		'variable FilePath:"/tmp/shu-audit.html".text contains "WayfareStepper.ensure"',
-		'not that variable FilePath:"/tmp/shu-audit.html".text contains "LogicStepper.showUnification"',
+		"The Unification view has been open since a step showed it. The panel reads the unification after each step to stay current. `show unification` is a ViewAction, a read that actuality records, and the panel's reads aren't recorded. The report holds actuality's records, so it names showUnification and doesn't name unification.",
+		'variable FilePath:"/tmp/shu-audit.html".text contains "LogicStepper.showUnification"',
 		'not that variable FilePath:"/tmp/shu-audit.html".text contains "LogicStepper.unification"',
 
 		scenario({ scenario: "A reload with the server unreachable reads actuality from the device" }),
@@ -439,7 +438,7 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "A page without a layout of its own starts on the views actuality showed" }),
 
-		"An address that names views holds a person's own arrangement. Two addresses can therefore show different views of one actuality. An address that doesn't name a view doesn't hold an arrangement. The page then reads actuality's records and shows the views that actuality's steps showed. Actuality doesn't replay events to the page. The page reads actuality's records as it reads everything else. The page's address then names every view that a step of actuality showed, in the order the site declares them. Those views include the monitor, the graph, the document and the client cache. Only the records state which views those are. An address that names them was built from the records.",
+		"An address that names views holds a person's own arrangement. Two addresses can therefore show different views of one actuality. An address that doesn't name a view doesn't hold an arrangement. The page then reads actuality's records and shows the views that actuality's steps showed. Actuality doesn't replay events to the page. The page reads actuality's records as it reads everything else. The page's address then names every view that a step of actuality showed, in the order the site declares them. Those views include the monitor, the graph, the document, the client cache and the Unification view. Only the records state which views those are. An address that names them was built from the records.",
 		gotoPage({ name: `"${host}/haibun"` }),
 		page.waitFor(T["monitor-log-stream"]),
 		page.waitFor(T["document-view"]),
@@ -449,10 +448,10 @@ export const features: TKirejiExport = {
 		`matches BrowserPage:0.uri with "*col=${SHU_TAG.POLYMORPHIC_GRAPH_VIEW}*"`,
 		`matches BrowserPage:0.uri with "*col=${SHU_TAG.DOCUMENT_COLUMN}*"`,
 		`matches BrowserPage:0.uri with "*col=${SHU_TAG.CLIENT_CACHE_COLUMN}*"`,
+		`matches BrowserPage:0.uri with "*col=${SHU_TAG.UNIFICATION}*"`,
 
-		"The address doesn't name a view that actuality's steps didn't show. This deployment declares the thread column. Actuality's steps didn't open it. An address that named the thread column wouldn't match the records. The page showed the Unification view through its own call of `show unification`, which changes nothing, so actuality doesn't record it and the address doesn't name that view.",
+		"The address doesn't name a view that actuality's steps didn't show. This deployment declares the thread column. Actuality's steps didn't open it. An address that named the thread column wouldn't match the records.",
 		`not that matches BrowserPage:0.uri with "*${SHU_TAG.THREAD_COLUMN}*"`,
-		`not that matches BrowserPage:0.uri with "*col=${SHU_TAG.UNIFICATION}*"`,
 
 		"The index beside the views opens on a type that holds the reader's data. A type that records actuality itself, such as the sequence paths of its steps, is hidden until a reader shows it.",
 		page.waitFor(T["query-summary"]),

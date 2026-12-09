@@ -75,6 +75,9 @@ export type TStepReads = TReadStated & { capability?: string; readsAt?: AccessLe
 /** The grant of a step that starts a process, which acts outside the store. */
 const STARTS_A_PROCESS: TProcessGrant = "child-process";
 
+/** The schema.org Action types of a read, both ConsumeActions: a ReadAction, and a ViewAction, which opens a view a person reads. */
+const READ_ACTIONS: readonly TOutsideAction[] = [OUTSIDE_ACTION.read, OUTSIDE_ACTION.view];
+
 /** The schema.org Action types of a step that reads what it acts on and changes nothing, as an HTTP safe method does. A CheckAction
  *  inspects something outside actuality, so it isn't a read a caller holding a read may call, and a waypoint's proof may run it. */
 const SAFE_ACTIONS: readonly TOutsideAction[] = [OUTSIDE_ACTION.read, OUTSIDE_ACTION.check];
@@ -86,16 +89,16 @@ const RUN_ACTIONS: readonly TOutsideAction[] = [OUTSIDE_ACTION.control, OUTSIDE_
 /** Returns whether a declared contract does something outside the store: it states an Action type that isn't safe, or its step
  *  starts a process. */
 const actsOutside = ({ contract, processGrants }: { contract: TStepContract; processGrants?: readonly TProcessGrant[] }): boolean =>
-	(contract.actionType !== undefined && contract.actionType !== OUTSIDE_ACTION.read) || (processGrants?.includes(STARTS_A_PROCESS) ?? false);
+	(contract.actionType !== undefined && !READ_ACTIONS.includes(contract.actionType)) || (processGrants?.includes(STARTS_A_PROCESS) ?? false);
 
 /** Returns whether a declared contract writes nothing to the store. */
 const writesNothing = (contract: TStepContract): boolean => contract.written === undefined && (contract.changes === undefined || contract.changes.length === 0);
 
 /** Returns whether a step is a read: it states a contract, writes nothing (`written`, `changes`) and does nothing outside the store.
  *  A descriptor and a page's fixture carry this as their contract's `read`, so a page and an RPC call read the same derivation. A
- *  step without a contract is a write. A read's call into a running instance from outside actuality runs it and doesn't record it:
- *  it doesn't leave a step record, an announcement, a usage count or a kept result. Reading actuality isn't a step of actuality, so
- *  an instance read for a year doesn't write a year of records of those reads. A feature runs it as it runs any other step. */
+ *  step without a contract is a write. A read's call into a running instance from outside actuality runs it and doesn't record it
+ *  unless it states a ViewAction (`leavesRecord`): it doesn't leave a step record, an announcement, a usage count or a kept result.
+ *  Reading actuality isn't a step of actuality, so an instance read for a year doesn't write a year of records of those reads. A feature runs it as it runs any other step. */
 export function isRead({ contract, processGrants }: TReadStated): boolean {
 	if (contract === undefined) return false;
 	if ("read" in contract && contract.read !== undefined) return contract.read;
@@ -114,9 +117,14 @@ export function isSafe(step: TReadStated): boolean {
 	return writesNothing(declared) && declared.actionType !== undefined && SAFE_ACTIONS.includes(declared.actionType);
 }
 
-/** Returns whether actuality records a call of the step from outside a feature: a read isn't recorded, and neither is an
- *  InformAction, a page's report to actuality's log or telemetry, whose record would reach the page and prompt another report. */
-export const leavesRecord = (step: TReadStated): boolean => !isRead(step) && step.contract?.actionType !== OUTSIDE_ACTION.inform;
+/** Returns whether actuality records a call of the step from outside a feature: a step that isn't a read, and a ViewAction, which
+ *  stays a read. A read of another Action type isn't recorded, and neither is an InformAction, a page's report to actuality's log
+ *  or telemetry, whose record would reach the page and prompt another report. */
+// X-DECISION: safety and recording are separate, as an HTTP GET is safe where the server logs it. A ViewAction, the ConsumeAction of
+// a view a person opens, states a recorded read, and the descriptor's contract carries it to a page and an RPC caller. A page's view
+// is restored from its record, and an audited read such as an unseal states a ViewAction too, so a record type doesn't add a rule.
+export const leavesRecord = (step: TReadStated): boolean =>
+	step.contract?.actionType === OUTSIDE_ACTION.view || (!isRead(step) && step.contract?.actionType !== OUTSIDE_ACTION.inform);
 
 /** Returns whether a step's effects outlive its feature outside the store, so a feature that runs it states its trace of the store
  *  as unrecorded: it acts outside the store, and its Action type isn't one whose effects end with the feature. */

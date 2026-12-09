@@ -90,6 +90,13 @@ describe("whether a step is a read", () => {
 		]);
 	});
 
+	it("leaves a record of a ViewAction, which stays a read that a caller holding a read calls, as its descriptor states", () => {
+		const opened = { contract: { actionType: OUTSIDE_ACTION.view, products: "pool-view" } } as const;
+		expect([isRead(opened), isSafe(opened), leavesRecord(opened), outlivesFeature(opened)]).toEqual([true, true, true, false]);
+		expect(requiredAction("Pool", "showPool", opened), "the least read, as an unrecorded view's").toBe("Read:public");
+		expect(leavesRecord({ contract: { read: true, actionType: OUTSIDE_ACTION.view } }), "the descriptor a page and an RPC caller read").toBe(true);
+	});
+
 	it("outlives its feature where it acts outside the store other than on actuality itself", () => {
 		const outlives = [OUTSIDE_ACTION.control, OUTSIDE_ACTION.activate, OUTSIDE_ACTION.send, OUTSIDE_ACTION.create].map((actionType) =>
 			outlivesFeature({ contract: { actionType } }),

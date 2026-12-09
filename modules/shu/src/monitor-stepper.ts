@@ -310,7 +310,7 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 			description:
 				"Opens the monitor column of the shu app, which draws actuality's monitor and event log. The dispatcher injects the markers that mount the view from the domain's declaration.",
 			// The view's own domain: the dispatcher mounts it from the declaration, and the step doesn't write a store record.
-			contract: { products: SHU_TAG.MONITOR_COLUMN, changes: [] },
+			contract: { actionType: OUTSIDE_ACTION.view, products: SHU_TAG.MONITOR_COLUMN },
 			action: () => actionOKWithProducts({}),
 		},
 		showDocument: {
@@ -318,7 +318,7 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 			description:
 				"Opens the document column of the shu app, the document and artifact viewer. The dispatcher injects the markers that mount the view from the domain's declaration.",
 			// The view's own domain: the dispatcher mounts it from the declaration, and the step doesn't write a store record.
-			contract: { products: SHU_TAG.DOCUMENT_COLUMN, changes: [] },
+			contract: { actionType: OUTSIDE_ACTION.view, products: SHU_TAG.DOCUMENT_COLUMN },
 			action: () => actionOKWithProducts({}),
 		},
 		logClient: {

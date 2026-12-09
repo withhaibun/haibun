@@ -10,7 +10,7 @@ import * as z from "zod";
 import { DOMAIN_STATEMENT, DomainKeySchema, normalizeDomainKey } from "../../domains/domains.js";
 import type { TVerdict } from "../../domains/protocol.js";
 import type { TRecordName, WRITE_VERB } from "../../records/domains/unit.js";
-import { isRead } from "../../domains/actions.js";
+import { isRead, leavesRecord } from "../../domains/actions.js";
 import { OUTSIDE_ACTION, type TOutsideAction } from "../../domains/vocabularies.js";
 import { isPersisted, levelsOf, topologyEdges, type AccessLevel, type TDomainTopology, type THypermediaTopology } from "../../domains/resources.js";
 
@@ -162,13 +162,17 @@ const CONTRACT_SAID = { requires: "Before the call", states: "After the call" } 
 /** What a contract states of products that rest on outside input. */
 export const ASSUMED_SAID = "Its products rest on outside input, and each fact they hold is assumed.";
 
-/** The lines that state a descriptor's contract: the sentences of what it requires, of what it states, and its assumption. */
+/** What a contract states of a read that actuality records, a ViewAction. */
+export const RECORDED_READ_SAID = "Actuality records each call.";
+
+/** The lines that state a descriptor's contract: what it requires and states, its assumption, and that actuality records a read. */
 export const contractLines = (contract: TContractSentences | undefined): string[] => [
 	...(["requires", "states"] as const).flatMap((check) => {
 		const sentences = contract?.[check];
 		return sentences === undefined ? [] : [`${CONTRACT_SAID[check]}: ${sentences.join("; ")}.`];
 	}),
 	...(contract?.assumed ? [ASSUMED_SAID] : []),
+	...(contract?.read && leavesRecord({ contract }) ? [RECORDED_READ_SAID] : []),
 ];
 
 /** A step's description with its contract's sentences, as a control's tooltip and accessible description state it. */

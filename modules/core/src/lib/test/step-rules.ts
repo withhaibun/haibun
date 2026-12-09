@@ -21,7 +21,6 @@ import type { TFound } from "./baseline.js";
 import { sourceFiles, TEST_MODULE } from "./repository-files.js";
 import { productDomains } from "../steps/domains/contract.js";
 import { isRead } from "../domains/actions.js";
-import { OUTSIDE_ACTION } from "../domains/vocabularies.js";
 
 export const UNEXERCISED = "isn't exercised by a feature line, a kireji call, a waypoint or a unit test";
 export const DECLARED_STEPS = "declares steps";
@@ -31,7 +30,7 @@ export const LIST_OPERATION = "filters, bounds, pages, orders or counts its own 
 export const UNDECLARED_LIST = "returns a list of records or a count its domain doesn't declare as a list";
 export const UNINDEXED_FILTER = "filters or orders a quantifier's members by a field its domain doesn't index";
 export const UNUSED_SELECTION = "names as a selection a step whose pattern doesn't operate on a list";
-export const UNDECLARED_EFFECT = "is a read in a stepper whose file reaches outside the store, and doesn't state a ReadAction";
+export const UNDECLARED_EFFECT = "is a read in a stepper whose file reaches outside the store, and doesn't state a ReadAction or a ViewAction";
 /** The file a repository's count of declared steps is recorded under: the repository itself. */
 export const REPOSITORY_FILE = ".";
 
@@ -320,15 +319,15 @@ function reachesOutside(repository: string, file: string): boolean {
 	);
 }
 
-/** Each step that is a read in a stepper whose file reaches outside the store, and that doesn't state a ReadAction: such a stepper
- *  states the Action type of its steps in its declareSteps, and a step of it that only reads states a ReadAction, so a step that
- *  acts outside the store is a read only where its declaration states one. */
+/** Each step that is a read in a stepper whose file reaches outside the store, and that doesn't state a ReadAction or a ViewAction:
+ *  such a stepper states the Action type of its steps in its declareSteps, and a step of it that only reads states one of them, so a
+ *  step that acts outside the store is a read only where its declaration states one. */
 export function undeclaredEffects(repository: string, steppers: readonly { file: string; stepper: AStepper }[]): TFound[] {
 	return steppers
 		.filter(({ file }) => reachesOutside(repository, file))
 		.flatMap(({ file, stepper }) =>
 			Object.entries(stepper.steps)
-				.filter(([, step]) => isRead(step) && step.contract?.actionType !== OUTSIDE_ACTION.read)
+				.filter(([, step]) => isRead(step) && step.contract?.actionType === undefined)
 				.map(([key]) => ({ file, finding: `${UNDECLARED_EFFECT}: ${constructorName(stepper)}.${key}` })),
 		);
 }

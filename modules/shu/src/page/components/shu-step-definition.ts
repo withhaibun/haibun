@@ -18,7 +18,7 @@ import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { declaredStepRead } from "../controllers/registry-controller.js";
 import { holderOf, pageHolds, type THolder } from "../controllers/authority-controller.js";
-import { isRead, lackedAction, type TAction } from "@haibun/core/lib/domains/actions.js";
+import { isRead, lackedAction, leavesRecord, type TAction } from "@haibun/core/lib/domains/actions.js";
 import { LoadController } from "../controllers/load-controller.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
 import { actionRef, domainRef, originLink, sourceRef } from "./shu-ref.js";
@@ -113,7 +113,7 @@ export class ShuStepDefinition extends ShuElement<typeof StateSchema> {
 		)}
 			${products.domain ? html`<dt>Returns</dt><dd data-concern=${SHU_CONCERNS["step-definition-products"]}>${domainRef(products.domain)}</dd>` : ""}
 			${products.of ? html`<dt>Returns</dt><dd data-concern=${SHU_CONCERNS["step-definition-products"]}>what its <code>{${products.of}}</code> returns</dd>` : ""}
-			<dt>Does</dt><dd>${isRead(step) ? "reads, and actuality doesn't record the reading" : "acts, and actuality records it"}</dd>
+			<dt>Does</dt><dd>${isRead(step) ? "reads" : "acts"}, and actuality ${leavesRecord(step) ? "records each call" : "doesn't record a call"}</dd>
 			${step.remoteOrigin ? html`<dt>Runs at</dt><dd>${originLink(step.remoteOrigin)}</dd>` : ""}`;
 	}
 

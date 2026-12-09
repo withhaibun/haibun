@@ -7,6 +7,7 @@ import * as z from "zod";
 import {
 	ASSUMED_SAID,
 	contractLines,
+	RECORDED_READ_SAID,
 	contractProducts,
 	contractWrites,
 	doesntHold,
@@ -31,6 +32,7 @@ import {
 } from "./contract.js";
 import { Access, type AccessLevel } from "../../domains/resources.js";
 import { WRITE_VERB } from "../../records/domains/unit.js";
+import { OUTSIDE_ACTION } from "../../domains/vocabularies.js";
 
 /** A record type as a stepper declares one, and two relations its statements share. */
 const CAPABILITY = { schema: z.object({ id: z.string(), revoked: z.string() }), topology: { persistedAs: "Capability" } };
@@ -79,6 +81,11 @@ describe("contract.products", () => {
 		expect(contract.assumed).toBe(true);
 		expect(contractLines(contract)).toEqual(["After the call: the entities are named.", ASSUMED_SAID]);
 		expect(contractLines(StepContractSchema.parse({ read: false, products: "entities" }))).toEqual([]);
+	});
+
+	it("states to a reader that actuality records each call of a ViewAction, and doesn't state it of another read", () => {
+		expect(contractLines(StepContractSchema.parse({ read: true, actionType: OUTSIDE_ACTION.view }))).toEqual([RECORDED_READ_SAID]);
+		expect(contractLines(StepContractSchema.parse({ read: true, actionType: OUTSIDE_ACTION.read }))).toEqual([]);
 	});
 });
 
