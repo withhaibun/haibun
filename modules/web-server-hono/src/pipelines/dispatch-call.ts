@@ -7,13 +7,13 @@
 import type { TFeatureStep } from "@haibun/core/lib/astepper.js";
 import { VERDICT, type TStepResult } from "@haibun/core/lib/domains/protocol.js";
 import type { TRestsOn, TSignedRequest } from "@haibun/core/lib/domains/authority-types.js";
-import { refusalCarried, type TRpcRefusal } from "@haibun/core/lib/rpc-wire.js";
+import { ACTION_BEGIN, refusalCarried, type TRpcRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { stepRecordOf } from "@haibun/core/lib/seq-path.js";
 import { proveClaimed, type DispatchContext } from "@haibun/core/lib/step-dispatch.js";
 import { validatedFeatureStep } from "@haibun/core/lib/call-step.js";
 import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import type { StepTool } from "@haibun/core/lib/step-registry.js";
-import { allocateCallPath } from "@haibun/core/lib/domains/host-id.js";
+import { allocateCallPath, allocateSyntheticSeqPath } from "@haibun/core/lib/domains/host-id.js";
 import { verifiedCallerAt, mayRun, runInCall, runReadingAt, runWritingAt } from "@haibun/core/lib/domains/capability-context.js";
 import type { AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { notARead } from "../domains/web-server.js";
@@ -64,8 +64,9 @@ export function boundaryCaller(
 	} as TCaller;
 }
 
-/** A call as its transport states it: the method, its arguments, whether it requests a read, and the path of the step it acts under. */
-export type TStepCall = { method: string; params: Record<string, unknown>; asks: "read" | "act" | undefined; under: number[] | undefined };
+/** A call as its transport states it: the method, its arguments, whether it requests a read, and the path of the step it acts under, or
+ *  ACTION_BEGIN where the call begins an action. */
+export type TStepCall = { method: string; params: Record<string, unknown>; asks: "read" | "act" | undefined; under: number[] | typeof ACTION_BEGIN | undefined };
 
 /** The step a call runs, built at the path this host allocated, or the refusal of the call, with the step its gate refused where actuality records it. */
 type TCalledStep = { tool: StepTool; featureStep: TFeatureStep } | { refused: TRpcRefusal; gated?: TFeatureStep };
@@ -73,8 +74,9 @@ type TCalledStep = { tool: StepTool; featureStep: TFeatureStep } | { refused: TR
 /**
  * The step a call runs, or its refusal: a call is refused where its step isn't registered or its caller lacks what the
  * step requires, and where it requests a read of a step that doesn't declare itself one. The step runs at the path this host
- * allocates under the step the call acts under, or at a synthetic path where the call, such as an external caller's or
- * MCP's, doesn't act under one. Throws where the input doesn't validate. A call of a step that isn't a read, refused for an
+ * allocates under the step the call acts under, under an action's path it allocates where the call begins the action, or at a
+ * synthetic path where the call, such as an external caller's or MCP's, doesn't act under one. Only a caller the gate admitted
+ * reaches this function, so a refused caller doesn't allocate a path. Throws where the input doesn't validate. A call of a step that isn't a read, refused for an
  * action a caller that proved its key lacks, states the step its gate refused where its input validates, which `recordedRefusal`
  * records; its refusal reads the same whether or not the input validates. A caller that didn't prove a key receives the same
  * refusal for any method.
@@ -83,7 +85,7 @@ export function calledStep({ registry, world, steppers }: DispatchContext, call:
 	const { method, params, asks, under } = call;
 	const tool = registry.get(method);
 	const lacked = tool && mayRun(verifiedCallerAt(caller), tool.descriptor);
-	const built = (step: StepTool) => validatedFeatureStep(step, params, allocateCallPath(world, under), world, steppers);
+	const built = (step: StepTool) => validatedFeatureStep(step, params, allocateCallPath(world, under === ACTION_BEGIN ? allocateSyntheticSeqPath(world) : under), world, steppers);
 	// The refusal of a caller that didn't prove a key reads the same for every method, so its refused call isn't built or recorded: a
 	// record, or an input that validates, would show that the step exists.
 	const recorded = tool !== undefined && lacked !== undefined && caller.delegate !== undefined && leavesRecord(tool.descriptor);

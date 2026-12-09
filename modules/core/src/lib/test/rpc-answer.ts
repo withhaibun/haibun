@@ -8,8 +8,7 @@ export const rpcAnswer = (body: unknown, status: number): Response => new Respon
 export const HANDSHAKE_PATH = `${RPC_ROUTE}${ACTION_BEGIN}`;
 
 /** Returns the handshake a stand-in host sends as host `hostId` of `site`. */
-export const hostHandshake = (hostId: number, site: string): THandshake & { seqPath: number[] } => ({
-	seqPath: [hostId, -1, 1],
+export const hostHandshake = (hostId: number, site: string): THandshake => ({
 	protocol: RPC_PROTOCOL,
 	hostId,
 	site,

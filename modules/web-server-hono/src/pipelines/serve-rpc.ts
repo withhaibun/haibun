@@ -7,7 +7,6 @@ import { stepRecordOf } from "@haibun/core/lib/seq-path.js";
 import { AccessQuery, LinkRelations, NOTE_LABEL, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { recordOf } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { TRACE_RECORD, TRACE_SEQ_PATH, verdictOf } from "@haibun/core/lib/domains/protocol.js";
-import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { errorDetail, isRefusal } from "@haibun/core/lib/domains/util.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import type { AStepper } from "@haibun/core/lib/astepper.js";
@@ -27,7 +26,7 @@ import { runWithRequestContext, requestBaseIri } from "@haibun/core/lib/request-
 import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import { runRegistry, type StepRegistry } from "@haibun/core/lib/step-registry.js";
 import { leavesRecord, mayCall } from "@haibun/core/lib/domains/actions.js";
-import { activeSitePrincipal, allocateSyntheticSeqPath } from "@haibun/core/lib/domains/host-id.js";
+import { activeSitePrincipal } from "@haibun/core/lib/domains/host-id.js";
 import { SERVING } from "@haibun/core/lib/domains/serving.js";
 import { streamContext } from "@haibun/core/lib/step-stream-context.js";
 import { verifiedCallerAt, runInCall, runReadingAt, runWritingAt } from "@haibun/core/lib/domains/capability-context.js";
@@ -55,12 +54,9 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 		if (!parsed.success) return parsed.refusal;
 		const msg = parsed.data;
 		const { method, params } = msg;
-		// A client begins an action by requesting a path of its own, which its calls within the action state as the step they
-		// act under, so this host dispatches each of them at a path it allocates under the action.
-		if (method === ACTION_BEGIN) {
-			const seqPath = allocateSyntheticSeqPath(world);
-			return { seqPath, ...handshakeOf(world, itemAt(seqPath, 0), webserver.lastRequestAt) };
-		}
+		// The handshake is open to every caller and allocates nothing: a path is allocated only in `calledStep`, which reads the caller
+		// the gate admitted. An action's path is allocated by its first admitted call, which states ACTION_BEGIN as the step it acts under.
+		if (method === ACTION_BEGIN) return handshakeOf(world, webserver.lastRequestAt);
 
 		const authority = await verifier.authorityOf(request);
 		// The path and the envelope can each state an audience beside the capability's. The envelope states one for a confined caller on
@@ -151,7 +147,7 @@ async function refusedReplyTo(world: TWorld, caller: TCaller, question: string):
  * runtime key), so a caller waits for the instance rather than for its port. `lastRequestAt` states when the server last served a
  * request from outside, which a supervisor reads to stop an idle instance.
  */
-function handshakeOf(world: TWorld, hostId: number, lastRequestAt: string | null): THandshake {
-	const { runtime } = world;
-	return { protocol: RPC_PROTOCOL, hostId, site: activeSitePrincipal(world), actualityId: runtime.actualityId, serving: runtime[SERVING] === true, lastRequestAt };
+function handshakeOf(world: TWorld, lastRequestAt: string | null): THandshake {
+	const { runtime, tag } = world;
+	return { protocol: RPC_PROTOCOL, hostId: tag.hostId, site: activeSitePrincipal(world), actualityId: runtime.actualityId, serving: runtime[SERVING] === true, lastRequestAt };
 }

@@ -5,7 +5,7 @@
  * `fetch`: a server that doesn't respond, the timeout, the retry interval and refusals. A regression in the contract
  * fails in this file. The component integration tests exercise `LiveConduit` against a running RPC service.
  */
-import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import { TRACE_SEQ_PATH, VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import * as z from "zod";
 import { heldOwnRootActions, requiredActionOf } from "../controllers/registry-controller.js";
 import "fake-indexeddb/auto";
@@ -74,33 +74,35 @@ describe("conduit accessor", () => {
 });
 
 describe("the place a call acts under", () => {
-	it("isn't stated by a page's act, which actuality places, and is the group's place for each act of a group", async () => {
+	it("isn't stated by a page's act, which actuality places, and a group's first act begins its place, under which each later act acts", async () => {
 		const fetchWas = globalThis.fetch;
 		newPage();
 		serveThePage();
 		const GROUP_PLACE = [0, -1, 7];
-		const sent: Array<{ method: string; under?: number[]; seqPath?: unknown }> = [];
+		const sent: Array<{ method: string; under?: unknown; seqPath?: unknown }> = [];
 		globalThis.fetch = fakeFetch((_url, init) => {
-			const envelope = JSON.parse(String(init?.body)) as { method: string; under?: number[]; seqPath?: unknown };
+			const envelope = JSON.parse(String(init?.body)) as { method: string; under?: unknown; seqPath?: unknown };
 			sent.push(envelope);
-			return Promise.resolve(rpcAnswer(envelope.method === ACTION_BEGIN ? { seqPath: GROUP_PLACE } : { ok: true }, 200));
+			return Promise.resolve(rpcAnswer(envelope.under === ACTION_BEGIN ? { ok: true, [TRACE_SEQ_PATH]: [...GROUP_PLACE, 8] } : { ok: true }, 200));
 		});
 		try {
 			const served = installServedConduit("", requiredActionOf, heldOwnRootActions);
 			await served.follow(acts(SHOW_STEPS_METHOD), "an act", z.unknown());
-			await served.group("two acts", async (g) => {
-				await g.follow(acts(SHOW_STEPS_METHOD), "the first", z.unknown());
+			await served.group("three acts", async (g) => {
+				await Promise.all([g.follow(acts(SHOW_STEPS_METHOD), "the first", z.unknown()), g.follow(acts(SHOW_STEPS_METHOD), "sent before the first returned", z.unknown())]);
 				await g.follow(reads(SHOW_STEPS_METHOD), "a read in the group", z.unknown());
+				await g.follow(acts(SHOW_STEPS_METHOD), "the last", z.unknown());
 			});
 			expect(sent.map(({ method, under }) => [method, under])).toEqual([
 				[SHOW_STEPS_METHOD, undefined],
-				[ACTION_BEGIN, undefined],
+				[SHOW_STEPS_METHOD, ACTION_BEGIN],
 				[SHOW_STEPS_METHOD, GROUP_PLACE],
 				[SHOW_STEPS_METHOD, undefined],
+				[SHOW_STEPS_METHOD, GROUP_PLACE],
 			]);
 			expect(
-				sent.some((envelope) => "seqPath" in envelope),
-				"a call doesn't state its own path",
+				sent.some((envelope) => "seqPath" in envelope || envelope.method === ACTION_BEGIN),
+				"a call doesn't state its own path, and a group doesn't send the handshake",
 			).toBe(false);
 		} finally {
 			globalThis.fetch = fetchWas;

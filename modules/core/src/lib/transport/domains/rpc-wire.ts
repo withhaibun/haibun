@@ -44,7 +44,7 @@ export const OF_FEATURE_ACTION: TAction = ActionSchema.parse("Actuality:featureS
 /** The RPC protocol version this code implements. The handshake response states it, and a client refuses a handshake response at
  *  another version. A call doesn't state it: the actualityId a call states names one process, which runs one version. A change to
  *  the wire requires a higher version. rpc-wire.test.ts compares the wire's shape with the shape recorded for this version. */
-export const RPC_PROTOCOL = 30;
+export const RPC_PROTOCOL = 31;
 
 /** What every call's envelope holds. */
 export const RpcEnvelopeSchema = z.object({
@@ -55,8 +55,10 @@ export const RpcEnvelopeSchema = z.object({
 	capability: z.string().optional(),
 	stream: z.boolean().optional(),
 	/** The path of the step the call acts under. The server dispatches the call's step at a path it assigns under it, or at a
-	 *  path of its own where the call doesn't state one. A caller doesn't state the path of the step itself. */
-	under: z.array(z.number()).min(1).optional(),
+	 *  path of its own where the call doesn't state one. A caller doesn't state the path of the step itself. A call that states
+	 *  ACTION_BEGIN begins an action: the server allocates the action's path once its gate admits the call, dispatches the step
+	 *  under it, and states the step's path, under which the action's later calls act. */
+	under: z.union([z.array(z.number()).min(1), z.literal(ACTION_BEGIN)]).optional(),
 	/** The call runs a step of the caller's feature, as `on host {hostId}, <step>` does. The server logs that step at the level of a
 	 *  feature's own step. It logs the step of every other call, such as a page's polling, at trace. A call states it only where its
 	 *  capability allows OF_FEATURE_ACTION. */

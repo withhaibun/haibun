@@ -2,7 +2,8 @@
  * Calls actuality's steps at the site that served the page. The adapter writes each call's envelope (JSON-RPC with the
  * place in actuality's sequence it acts under), signs it where the step requires authority, sends it with `fetch`, reads a
  * streamed response as NDJSON, and states a failure to reach the site as `ServerUnreachable`. Actuality allocates each act's
- * place. A group begins with `action.begin`, which allocates the group's place, and each of its calls acts under it.
+ * place. A group's first act states ACTION_BEGIN, so actuality allocates the group's place once its gate admits the act, and each
+ * later act of the group acts under that place.
  */
 import * as z from "zod";
 import {
@@ -19,6 +20,7 @@ import {
 } from "@haibun/core/lib/rpc-wire.js";
 import type { TProveRequest } from "@haibun/core/lib/transport/ports.js";
 import { buildRpcCall, handshakeAt } from "@haibun/core/lib/transport/adapters/rpc-call.js";
+import { TRACE_SEQ_PATH, TracedSchema } from "@haibun/core/lib/domains/protocol.js";
 import type { TConduit } from "../ports.js";
 import type { TLink, TStreamChunk } from "../domains/links.js";
 
@@ -41,31 +43,38 @@ export const initialConduitHeld = (): TConduitHeld => ({ issued: 0, respondedAt:
  *  out the timeout, where the page reads the device's store. After the interval, the next read is sent. */
 export const UNREACHABLE_RETRY_AFTER_MS = 2_000;
 
-/** What actuality returns for `action.begin`: the place in its sequence that a group's calls act under. */
-const ActionBeganSchema = z.object({ seqPath: z.array(z.number()).min(1) });
+/** A group's place: the response to the act that began the group, which states the place, or undefined before the group's first act. */
+type TGroupPlace = { begun: Promise<number[] | undefined> | undefined };
+
+/** What a call states as the place it acts under. */
+type TUnder = TRpcEnvelope["under"];
 
 /** The arguments a link's call states: a link without params calls its step without arguments, as an empty record. */
 const argumentsOf = (link: TLink): Record<string, unknown> => (link.params === undefined ? {} : link.params);
 
-/** The conduit of a served page. `held` is what the page holds of its calls. `under` is the place a group's calls act under,
+/** The conduit of a served page. `held` is what the page holds of its calls. `place` holds the place a group's calls act under,
  *  and is undefined for the page's own conduit, whose acts actuality places. */
 export class LiveConduit implements TConduit {
 	constructor(
 		private readonly source: TConduitSource,
 		private readonly held: TConduitHeld,
 		private readonly basePath: string,
-		private readonly under: readonly number[] | undefined,
+		private readonly place: TGroupPlace | undefined,
 	) {}
 
 	async follow<S extends z.ZodType>(link: TLink, why: string, schema: S, signal?: AbortSignal): Promise<z.output<S>> {
 		const inReply = link.askedIn === undefined ? {} : { askedIn: link.askedIn };
-		const res = await this.post(link.method, { method: link.method, params: argumentsOf(link), under: this.underOf(link), asks: link.asks, ...inReply }, signal);
-		return parsedAnswer(link.method, res.url, schema, await this.answerOf(link.method, res, why));
+		const { res, body } = await this.placed(link, async (under) => {
+			const res = await this.post(link.method, { method: link.method, params: argumentsOf(link), under, asks: link.asks, ...inReply }, signal);
+			return { res, body: await this.answerOf(link.method, res, why) };
+		});
+		return parsedAnswer(link.method, res.url, schema, body);
 	}
 
 	async followStream(link: TLink, onChunk: (chunk: TStreamChunk) => void, opts: { why: string; signal?: AbortSignal; onStart?: () => void }): Promise<void> {
 		opts.onStart?.();
-		const res = await this.post(link.method, { method: link.method, params: argumentsOf(link), under: this.underOf(link), stream: true, asks: link.asks }, opts.signal);
+		const sent = (under: TUnder) => this.post(link.method, { method: link.method, params: argumentsOf(link), under, stream: true, asks: link.asks }, opts.signal);
+		const { res } = await this.placed(link, async (under) => ({ res: await sent(under), body: undefined }));
 		// A refused stream returns its refusal, as any refused call does.
 		if (!res.ok) await this.answerOf(link.method, res, opts.why);
 		if (!res.body) throw new Error(`${link.method}: stream RPC didn't return a body`);
@@ -75,13 +84,27 @@ export class LiveConduit implements TConduit {
 		}
 	}
 
-	async group<T>(why: string, fn: (g: TConduit) => Promise<T>): Promise<T> {
-		return fn(new LiveConduit(this.source, this.held, this.basePath, await this.beginAction(why)));
+	group<T>(_why: string, fn: (g: TConduit) => Promise<T>): Promise<T> {
+		return fn(new LiveConduit(this.source, this.held, this.basePath, { begun: undefined }));
 	}
 
-	/** The place a call acts under: its group's, for an act. A read doesn't act under a place, since actuality doesn't record a read. */
-	private underOf(link: TLink): number[] | undefined {
-		return link.asks === "read" || this.under === undefined ? undefined : [...this.under];
+	/** Sends a call under its place. A read, and a call outside a group, doesn't act under a place, since actuality doesn't record a read
+	 *  and places a page's own act. A group's first act states ACTION_BEGIN, and the group's place is the parent of the step path its
+	 *  response states. An act sent while that response is pending waits for it, and an act after a first act that didn't state a path
+	 *  begins the group again. */
+	private async placed<R extends { body: unknown }>(link: TLink, send: (under: TUnder) => Promise<R>): Promise<R> {
+		const group = this.place;
+		if (link.asks === "read" || group === undefined) return send(undefined);
+		const waited = group.begun;
+		if (waited === undefined) {
+			const sent = send(ACTION_BEGIN);
+			group.begun = sent.then(({ body }) => TracedSchema.safeParse(body).data?.[TRACE_SEQ_PATH].slice(0, -1)).catch(() => undefined);
+			return sent;
+		}
+		const place = await waited;
+		if (place !== undefined) return send(place);
+		if (group.begun === waited) group.begun = undefined;
+		return this.placed(link, send);
 	}
 
 	// Writes every request: the envelope, the headers (signed where the step requires authority) and the POST.
@@ -147,11 +170,5 @@ export class LiveConduit implements TConduit {
 	private nextRpcId(): string {
 		this.held.issued += 1;
 		return `rpc-${this.held.issued}-${Date.now().toString(36)}`;
-	}
-
-	private async beginAction(why: string): Promise<number[]> {
-		// `action.begin` is part of the group: it allocates the place its calls act under.
-		const res = await this.post(ACTION_BEGIN, { method: ACTION_BEGIN, params: { why }, asks: "act" });
-		return ActionBeganSchema.parse(await this.answerOf(ACTION_BEGIN, res, why)).seqPath;
 	}
 }

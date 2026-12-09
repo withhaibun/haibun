@@ -26,11 +26,19 @@
 						"type": "boolean"
 					},
 					"under": {
-						"minItems": 1,
-						"type": "array",
-						"items": {
-							"type": "number"
-						}
+						"anyOf": [
+							{
+								"minItems": 1,
+								"type": "array",
+								"items": {
+									"type": "number"
+								}
+							},
+							{
+								"type": "string",
+								"const": "action.begin"
+							}
+						]
 					},
 					"ofFeature": {
 						"type": "boolean",
@@ -107,11 +115,19 @@
 						"type": "boolean"
 					},
 					"under": {
-						"minItems": 1,
-						"type": "array",
-						"items": {
-							"type": "number"
-						}
+						"anyOf": [
+							{
+								"minItems": 1,
+								"type": "array",
+								"items": {
+									"type": "number"
+								}
+							},
+							{
+								"type": "string",
+								"const": "action.begin"
+							}
+						]
 					},
 					"ofFeature": {
 						"type": "boolean",
@@ -177,7 +193,7 @@
 		"properties": {
 			"protocol": {
 				"type": "number",
-				"const": 30
+				"const": 31
 			},
 			"hostId": {
 				"type": "number"

@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import {
 	ACTION_BEGIN,
 	ACTUALITY_HEADER,
+	HandshakeSchema,
 	SSE_ROUTE,
 	actualityRefusal,
 	readNdjson,
@@ -25,7 +26,7 @@ import LogicStepper from "@haibun/logic/logic-stepper.js";
 import { TEST_DOMAIN, declaresTestDomains, testDomainDefinitions } from "@haibun/core/lib/test/test-domains.js";
 import { AStepper } from "@haibun/core/lib/astepper.js";
 import { nextSeqPath } from "@haibun/core/lib/step-dispatch.js";
-import { LogEvent, OK, SUBSTEP_LEVEL, VERDICT, stepLevel } from "@haibun/core/lib/domains/protocol.js";
+import { LogEvent, OK, SUBSTEP_LEVEL, TRACE_SEQ_PATH, VERDICT, stepLevel } from "@haibun/core/lib/domains/protocol.js";
 import { actionNotOK, actionOKWithProducts, getFromRuntime, getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 import AuthorityStepper from "@haibun/core/steps/authority-stepper.js";
 import FakeAuthorityStepper, { DOMAIN_FAKE_HOLDER, FakeInvoker, SIGNING_AS_ITSELF, fakeGrant } from "@haibun/core/lib/test/fake-authority.js";
@@ -1106,43 +1107,43 @@ rpc call to "http://localhost:${port}/rpc/Injected-ping" with method "Injected-p
 		expect(observed.afterWaiting, "the counts of the steps each call nested go when it ends").toEqual([]);
 	});
 
-	it("action.begin allocates a unique seqPath root per call", async () => {
+	it("allocates a path only for a call its gate admits: the handshake and a refused call allocate none, and a call that begins an action allocates its place", async () => {
 		const port = await freePort();
-		let first: number[] | undefined;
-		let second: number[] | undefined;
+		const observed: { handshake?: Record<string, unknown>; allocatedBy: Record<string, number>; began?: unknown; later?: unknown } = { allocatedBy: {} };
 
 		class BeginActionStepper extends AStepper {
-			description = "Begins an action over RPC twice, keeping the seqPath each response states.";
+			description = "Sends the handshake, a refused call and the calls of an action, keeping what each allocates.";
 			steps = declareSteps({
-				callBeginActionTwice: {
+				beginAction: {
 					description: TEST_STEP,
-					gwta: `begin action twice at {url: ${DOMAIN_LINK}}`,
+					gwta: `begin an action at {url: ${DOMAIN_LINK}}`,
 					action: async ({ url }) => {
-						const u = String(url);
-						const body = rpcEnvelope({ id: "1", method: ACTION_BEGIN, params: {} });
-						const headers = { "Content-Type": "application/json" };
-						const r1 = (await (await fetch(u, { method: "POST", headers, body })).json()) as Record<string, unknown>;
-						const r2 = (await (await fetch(u, { method: "POST", headers, body })).json()) as Record<string, unknown>;
-						first = Array.isArray(r1.seqPath) ? (r1.seqPath as number[]) : undefined;
-						second = Array.isArray(r2.seqPath) ? (r2.seqPath as number[]) : undefined;
+						const runtime = this.getWorld().runtime;
+						const sent = async (named: string, method: string, body: string) => {
+							const was = runtime.adHocSeq ?? 0;
+							const res = await fetch(`${String(url)}/${method}`, { method: "POST", headers: { "Content-Type": "application/json" }, body });
+							const answer = (await res.json()) as Record<string, unknown>;
+							observed.allocatedBy[named] = (runtime.adHocSeq ?? 0) - was;
+							return answer;
+						};
+						observed.handshake = await sent("handshake", ACTION_BEGIN, rpcEnvelope({ id: "1", method: ACTION_BEGIN, params: {} }));
+						await sent("refused", "PingStepper-protectedPing", await rpcBody(String(url), { method: "PingStepper-protectedPing", under: ACTION_BEGIN }));
+						observed.began = (await sent("began", "PingStepper-ping", await rpcBody(String(url), { method: "PingStepper-ping", under: ACTION_BEGIN })))[TRACE_SEQ_PATH];
+						const place = Array.isArray(observed.began) ? observed.began.slice(0, -1) : [];
+						observed.later = (await sent("later", "PingStepper-ping", await rpcBody(String(url), { method: "PingStepper-ping", under: place })))[TRACE_SEQ_PATH];
 						return OK;
 					},
 				},
 			});
 		}
 
-		const feature = {
-			path: "/features/begin-action.feature",
-			content: `
-webserver is listening for "rpc-begin-action"
-begin action twice at "http://localhost:${port}/rpc/${ACTION_BEGIN}"
-`,
-		};
-		const r = await passWithDefaults([feature], [WebServerStepper, PingStepper, BeginActionStepper, LogicStepper], makeOptions(port));
-		expect(r.ok).toBe(true);
-		if (!first || !second) throw new Error("begin action did not return seqPaths");
-		expect(first.length).toBeGreaterThan(0);
-		expect(first.join(".")).not.toBe(second.join("."));
+		const feature = { path: "/features/begin-action.feature", content: `webserver is listening for "rpc-begin-action"\nbegin an action at "http://localhost:${port}/rpc"\n` };
+		const r = await passWithDefaults([feature], [WebServerStepper, PingStepper, BeginActionStepper, LogicStepper], makeOptions(port, "PingStepper:ping"));
+		expect(r.ok, JSON.stringify(r.failure)).toBe(true);
+		expect(Object.keys(observed.handshake ?? {}).sort(), "the handshake states discovery alone").toEqual(Object.keys(HandshakeSchema.shape).sort());
+		expect(observed.allocatedBy, "the action's place and its first call's path, then the later call's path").toEqual({ handshake: 0, refused: 0, began: 2, later: 1 });
+		expect(observed.began).toEqual([0, -1, expect.any(Number), expect.any(Number)]);
+		expect(Array.isArray(observed.later) && observed.later.slice(0, -1)).toEqual(Array.isArray(observed.began) && observed.began.slice(0, -1));
 	});
 
 	it("synthesises a seqPath when the caller omits one", async () => {
