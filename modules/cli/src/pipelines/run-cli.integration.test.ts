@@ -239,6 +239,15 @@ describe("runCli", () => {
 		const unresolved = ["--config", "modules/cli/test", "modules/cli/test/tests", "--statement", "no step states this line"];
 		await expect(lib.runCli(unresolved, { [`HAIBUN_${STAY}`]: STAY_ALWAYS }, heldPorts())).resolves.toBe(1);
 	});
+	it("doesn't start the permitted process where its launcher's read of an option fails, and reports the option", async () => {
+		const run = vitest.fn();
+		const launcher = { ...cliPorts(), permission: { ...cliPorts().permission, held: () => false, run } };
+		const error = vitest.spyOn(console, "error").mockImplementation(() => undefined);
+		await expect(lib.runCli(s("--config modules/cli/test modules/cli/test/tests"), { HAIBUN_NOT_AN_OPTION: "1" }, launcher)).resolves.toBe(1);
+		expect(run).not.toHaveBeenCalled();
+		expect(error.mock.calls.flat().join("\n")).toContain("NOT_AN_OPTION isn't an option");
+		error.mockRestore();
+	});
 	it("runs a basic test", async () => {
 		await expect(lib.runCli(s("--config modules/cli/test modules/cli/test/tests"), {}, heldPorts())).resolves.toBe(0);
 	});

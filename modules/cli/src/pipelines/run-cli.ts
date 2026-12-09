@@ -285,12 +285,8 @@ function clear(clears: readonly string[], fs: TConfigFiles, rehearsal: boolean):
  *  that fails, and undefined where none fails or none runs. A run that holds as it was, or that isn't given --once, runs none. */
 async function informantsRun(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: TCliPorts, share: TLaunchShare): Promise<number | undefined> {
 	if (r.specl.informedBy === undefined || r.parsed.showHelp || r.parsed.showSteppers || r.parsed.envExample) return undefined;
-	let read: Awaited<ReturnType<typeof launchReadOf>>;
-	try {
-		read = await launchReadOf(r, shell, ports, share);
-	} catch {
-		return undefined;
-	}
+	const read = await launchRead(r, shell, ports, share);
+	if ("status" in read) return read.status;
 	const { verification, held, start } = read;
 	if (held !== undefined || verification === undefined || !runsOnce(r.parsed, start.stated.options)) return undefined;
 	for (const informant of r.specl.informedBy) {
@@ -334,22 +330,28 @@ async function launchedAfterInformants(r: TRunCommand, shell: NodeJS.ProcessEnv,
 	return informed === undefined ? await launched(r, shell, ports, share) : { status: informed };
 }
 
+/** Returns what the launcher of `r` reads, or, where an option, its run policy or the dependencies don't read, the exit status 1 once it reports why. */
+async function launchRead(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: TCliPorts, share: TLaunchShare) {
+	try {
+		return await launchReadOf(r, shell, ports, share);
+	} catch (error) {
+		console.error(`\n${CHECK_NO} the options, run policy and dependencies of the config in ${r.runDir} weren't read: ${PhaseRunner.formatError(error)}`);
+		return { status: 1 };
+	}
+}
+
 /** The launcher's part of a run under its permissions: it reads the dependencies, which takes git and so a child process, and the
  *  permitted process reads them from the file the handoff variable names. It returns the exit status where --once finds each feature
- *  current, so that process doesn't start, and otherwise the environment it starts with and the verification handed over. Where an
- *  option doesn't read, that process starts without a handoff and reports it. */
+ *  current or where its read fails, so that process doesn't start, and otherwise the environment it starts with and the verification
+ *  handed over. */
 type TLaunch =
 	| { status: number }
 	| { env: NodeJS.ProcessEnv; verification?: undefined }
 	| { env: NodeJS.ProcessEnv; verification: NonNullable<TVerified>; verificationInput: TVerificationInput };
 async function launched(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: TCliPorts, share: TLaunchShare): Promise<TLaunch> {
 	if (r.parsed.showHelp || r.parsed.showSteppers || r.parsed.envExample) return { env: shell };
-	let read: Awaited<ReturnType<typeof launchReadOf>>;
-	try {
-		read = await launchReadOf(r, shell, ports, share);
-	} catch {
-		return { env: shell };
-	}
+	const read = await launchRead(r, shell, ports, share);
+	if ("status" in read) return read;
 	const {
 		held,
 		verification,
