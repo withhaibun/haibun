@@ -273,11 +273,13 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "Repeated `show unification` invocations must not duplicate the pane" }),
 
-		"A view-open product is a request to mount a pane. Running the same show step twice reuses the open pane, and the pane's open chain section stays open. Each refresh of the unification stream would add another pane without that reuse. This scenario invokes the step a second time and waits for the chain view's root and graph. Each wait reads the first match, so the scenario doesn't count the panes.",
+		"A view-open product is a request to mount a pane. Running the same show step twice reuses the open pane, and the pane's open chain section stays open. Each refresh of the unification stream would add another pane without that reuse. This scenario invokes the step a second time, waits for the chain view's root and graph, and counts the Unification panes. A wait reads the first match alone, so the count is what shows that the step didn't add a second pane (workaround W2-11).",
 		...enterStepMode,
 		...passesStepForm("LogicStepper-showUnification"),
 		page.waitFor(CHAIN_CONCERN),
 		page.waitFor(T["domain-chain-graph"]),
+		setAs({ what: "unification-panes", domain: DOMAIN_PAGE_LOCATOR, value: JSON.stringify(attributeSelector(CONCERN_ATTRIBUTE.concern, UNIFICATION_CONCERN)) }),
+		`variable unification-panes.count is "1"`,
 
 		scenario({ scenario: "Reload while the Unification view is open: it must restore, with its domain chain" }),
 
