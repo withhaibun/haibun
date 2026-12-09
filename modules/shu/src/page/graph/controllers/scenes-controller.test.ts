@@ -21,6 +21,7 @@ import {
 	networkSceneTypes,
 	storedAccessLevel,
 	NETWORK_SCENE,
+	sceneUnoffered,
 } from "./scenes-controller.js";
 import { MAX_PER_TYPE_LIMIT } from "../domains/snapshot.js";
 import { clearStoredFields } from "../../../test/setup.js";
@@ -252,6 +253,21 @@ describe("the tasks gantt scene every deployment with scheduled or dependency-li
 			ui: {},
 		} as unknown as TCatalogSpec);
 		expect(ganttSceneTypes()).toEqual(["Schedule"]);
+	});
+
+	it("isn't offered where no type states a start and an end or a dependency, and a request for it states why, linking each term's definition", () => {
+		declareSpec({ ...ganttSite, types: ["Email"], rels: { Email: { subject: "name", published: "published" } }, edgeRanges: {} } as unknown as TCatalogSpec);
+		expect(builtInScenes().map((scene) => scene.id)).not.toContain(GANTT_SCENE);
+		const refusal = sceneUnoffered(GANTT_SCENE);
+		expect(refusal.error).toBe(
+			"the tasks-gantt scene shows the types that state a start and an end, or a relation beneath time:intervalAfter, and no type this page reads states them",
+		);
+		expect(refusal.remedy?.do === "open-address" ? refusal.remedy.addresses.map(({ label, href }) => [label, href]) : []).toEqual([
+			["prov:startedAtTime", "http://www.w3.org/ns/prov#startedAtTime"],
+			["prov:endedAtTime", "http://www.w3.org/ns/prov#endedAtTime"],
+			["time:intervalAfter", "http://www.w3.org/2006/time#intervalAfter"],
+		]);
+		expect(sceneUnoffered("mine").error, "a name no built-in scene has is one nobody saved").toBe(`a scene isn't saved as "mine"`);
 	});
 
 	it("offers the built-in tasks gantt scene showing only task types in gantt layout", () => {

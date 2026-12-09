@@ -118,6 +118,7 @@ export const {
 	"index-types": plain("The index's list of the types to open, shown where the address doesn't name a type or a search"),
 	"index-type-group": keyed("The chip that shows or hides a group of types the index lists, by the group"),
 	"address-index": plain("A link to the index, offered where the address names a record without its type"),
+	"term-definition": keyed("A link to the definition of a term a refusal names, by the term"),
 	"address-type": keyed("A link to the view of a type the page reads, by the type, offered where the address names a record without its type"),
 	"query-held-type": keyed("A link to the query of a type actuality holds, by the type, offered where the address names a type it doesn't hold"),
 	"query-layout": keyed("The control or the link that shows the index in a layout, by the layout"),
@@ -366,7 +367,7 @@ export const {
 	"polymorphic-scene-picker": plain("The choice of a saved scene"),
 	"polymorphic-scene-name": plain("The field that names a scene to save"),
 	"polymorphic-scene-save": plain("The control that saves a scene"),
-	"polymorphic-scene-error": plain("Why a scene wasn't saved"),
+	"polymorphic-scene-error": plain("Why a scene wasn't saved, or why the page doesn't offer a scene a reader asked for"),
 
 	// The axioms pane.
 	"graph-source-lines": plain("The axioms pane's list of lines"),

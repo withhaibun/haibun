@@ -13,7 +13,7 @@ export const RemedyAddressSchema = z.object({ label: z.string().min(1), href: z.
 export type TRemedyAddress = z.infer<typeof RemedyAddressSchema>;
 
 /** The remedy of a query the page refuses before it reads: one of the page's own addresses, each the page's state with the refused
- *  part replaced, such as the index of each type actuality holds. */
+ *  part replaced, such as the index of each type actuality holds, or the definition of each term the refusal names. */
 export const OPEN_ADDRESS = "open-address";
 
 /** The remedy of a record the device cached that doesn't state what every row of actuality states: the page deletes what the

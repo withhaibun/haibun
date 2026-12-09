@@ -28,6 +28,9 @@ import type { ShuElement } from "../../components/shu-element.js";
 import { appAccessLevel } from "../../controllers/view-query-controller.js";
 import { callStep, listRecords } from "../../controllers/read-controller.js";
 import { PROV_WAS_ASSOCIATED_WITH } from "@haibun/core/lib/domains/vocabularies.js";
+import { iriIn, namespacesOfType } from "@haibun/core/lib/domains/context-terms.js";
+import { OPEN_ADDRESS, type TPageRefusal } from "../../domains/refusal.js";
+import { pageConcern } from "../../../domains/concern-targets.js";
 import { VIEW } from "../domains/views.js";
 import { MAX_PER_TYPE_LIMIT } from "../domains/snapshot.js";
 import { typesOfGroups } from "../derivations/graph-filter.js";
@@ -231,6 +234,26 @@ export function builtInScenes(): TScene[] {
 		});
 	}
 	return scenes;
+}
+
+/** What the types each built-in scene shows state, by the terms that define it: a page whose types don't state them isn't offered the
+ *  scene, and a request for it is refused with the terms, each linked to its definition. */
+const BUILT_IN_TERMS: Record<string, { states: string; terms: string[] }> = {
+	[NETWORK_SCENE]: { states: "who acted, by prov:wasAssociatedWith or a term of the sec: vocabulary", terms: [PROV_WAS_ASSOCIATED_WITH] },
+	[ACTUALITY_SCENE]: { states: "the record each follows or is part of", terms: [LinkRelations.PRECEDED_BY.uri, LinkRelations.PART_OF.uri] },
+	[GANTT_SCENE]: {
+		states: "a start and an end, or a relation beneath time:intervalAfter",
+		terms: [LinkRelations.STARTED_AT_TIME.uri, LinkRelations.ENDED_AT_TIME.uri, LinkRelations.INTERVAL_AFTER.uri],
+	},
+};
+
+/** The refusal of a scene the page doesn't offer under `name`: a built-in one states what its types state and links each term's definition. */
+export function sceneUnoffered(name: string): TPageRefusal {
+	const builtIn = BUILT_IN_TERMS[name];
+	if (builtIn === undefined) return { error: `a scene isn't saved as "${name}"` };
+	const served = namespacesOfType({});
+	const addresses = builtIn.terms.map((term) => ({ label: term, href: iriIn(served, term), concern: pageConcern("term-definition", term) }));
+	return { error: `the ${name} scene shows the types that state ${builtIn.states}, and no type this page reads states them`, remedy: { do: OPEN_ADDRESS, addresses } };
 }
 
 /** The scenes saved here, newest first, which a reader picks among. */

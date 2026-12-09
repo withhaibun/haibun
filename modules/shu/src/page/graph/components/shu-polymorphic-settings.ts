@@ -11,6 +11,7 @@
  * `fit` and `copy graph` are NOT here: they are actions, not options, and stay directly reachable on the view head.
  * The orientation group holds only actions (the two head-on aims), so the host renders it directly.
  */
+import type { TPageRefusal } from "../../domains/refusal.js";
 import { SHU_CONCERNS, SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
@@ -74,7 +75,7 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 	/** The scene currently applied to the view, or empty when modified away from any scene. */
 	declare activeScene: string;
 	/** What went wrong with the last scene requested, shown beside the controls. Null when the last one succeeded. */
-	declare sceneError: string | null;
+	declare sceneError: TPageRefusal | null;
 	/** Reports that the reader picked a saved scene, to return the view to it. */
 	declare onApplyScene: (name: string) => void;
 	/** Reports that the reader named this view and saved it. */
@@ -197,7 +198,7 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 				<input type="text" data-concern=${SHU_CONCERNS["polymorphic-scene-name"]} @keydown=${(e: KeyboardEvent) => e.key === "Enter" && this.saveNamed()}>
 				<button type="button" data-concern=${SHU_CONCERNS["polymorphic-scene-save"]} @click=${() => this.saveNamed()}>save</button>
 			</shu-field>
-			${this.sceneError ? html`<span class="error" data-concern=${SHU_CONCERNS["polymorphic-scene-error"]}>${this.sceneError}</span>` : ""}
+			${this.sceneError ? html`<shu-refusal data-concern=${SHU_CONCERNS["polymorphic-scene-error"]} .refusal=${this.sceneError}></shu-refusal>` : ""}
 		`;
 	}
 

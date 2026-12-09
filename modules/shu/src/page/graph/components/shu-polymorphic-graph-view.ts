@@ -13,7 +13,7 @@ import { subscribeBatchedEvents } from "../../controllers/event-stream-controlle
 import type { TPresenterNodeClick } from "../../ports.js";
 import { HASH_WRITE, hashParam, mergeHashParams } from "../../controllers/hash-controller.js";
 import { SCENE_PARAM } from "../../derivations/address.js";
-import { applyScene, captureScene, listScenes, readScene, saveScene } from "../controllers/scenes-controller.js";
+import { applyScene, captureScene, listScenes, readScene, saveScene, sceneUnoffered } from "../controllers/scenes-controller.js";
 import { sceneType, type TSceneState } from "../derivations/scenes.js";
 
 /** The time a reader is looking at, held in a scene beside the views' own options. It is not an element's option but the shared time signal, so it is recorded under its own key. */
@@ -198,7 +198,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	/** The scene currently applied, or empty when options were changed away from it. */
 	private activeScene = "";
 	/** What went wrong with the last scene a reader asked to save or return to, shown beside the controls; null when the last one succeeded. */
-	private sceneError: string | null = null;
+	private sceneError: TPageRefusal | null = null;
 	/** The refusal of the last reschedule a reader dragged, shown on the status line; null when the last one was written. */
 	private rescheduleRefusal: TPageRefusal | null = null;
 
@@ -333,7 +333,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	 *  exactly like a save that worked until the reader comes back for the scene. */
 	private async saveSceneAs(name: string): Promise<void> {
 		const written = await saveScene(name, this.captureScene(), "polymorphic: save this view as a scene");
-		this.sceneError = written.ok === false ? `could not save "${name}": ${written.refusal.error}` : null;
+		this.sceneError = written.ok === false ? { error: `could not save "${name}": ${written.refusal.error}` } : null;
 		if (written.ok !== false) {
 			this.activeScene = name;
 			this.setAttribute(SHU_ATTR.SCENE, name);
@@ -351,7 +351,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		this.removeAttribute(SHU_ATTR.SCENE);
 		const scene = await readScene(name, "polymorphic: return to a saved scene");
 		if (!scene) {
-			this.sceneError = `a scene isn't saved as "${name}"`;
+			this.sceneError = sceneUnoffered(name);
 			this.requestUpdate();
 			return;
 		}
