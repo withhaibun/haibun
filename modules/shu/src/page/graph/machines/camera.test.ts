@@ -43,6 +43,8 @@ function harness(nodes: Array<{ x: number; y: number; z: number }>) {
 		ganttExtent: () => null,
 		sequenceExtent: () => null,
 		refreshPickBounds: () => undefined,
+		devicePixelRatio: () => 1,
+		readableWorldPerPx: () => Number.POSITIVE_INFINITY,
 	};
 	return { cam: new PolymorphicCamera(deps), getCameraZ: () => cameraZ };
 }
@@ -85,6 +87,7 @@ function orbitedHarness(
 	nodes: Array<{ x: number; y: number; z: number }>,
 	camAt: { x: number; y: number; z: number },
 	view?: { mode: ReframeMode; extent: { cy: number; cz: number; halfW: number; halfH: number } },
+	screen?: { width: number; height: number; readableWorldPerPx: number },
 ) {
 	const target = settableVector(0, 0, 0);
 	const position = settableVector(camAt.x, camAt.y, camAt.z);
@@ -93,7 +96,7 @@ function orbitedHarness(
 	const deps = {
 		camera: () => camera,
 		controls: () => ({ target, object: { position }, update: () => undefined }),
-		container: () => undefined,
+		container: () => (screen === undefined ? undefined : { clientWidth: screen.width, clientHeight: screen.height }),
 		renderer: () => undefined,
 		canvas: () => undefined,
 		nodePositions: () => nodes,
@@ -102,6 +105,8 @@ function orbitedHarness(
 		ganttExtent: () => (view?.mode === REFRAME.gantt ? view.extent : null),
 		sequenceExtent: () => (view?.mode === REFRAME.sequence ? view.extent : null),
 		refreshPickBounds: () => undefined,
+		devicePixelRatio: () => 1,
+		readableWorldPerPx: () => screen?.readableWorldPerPx ?? Number.POSITIVE_INFINITY,
 	} as unknown as CameraDeps;
 	const viewDir = () => {
 		const d = { x: position.x - target.x, y: position.y - target.y, z: position.z - target.z };
@@ -110,6 +115,24 @@ function orbitedHarness(
 	};
 	return { cam: new PolymorphicCamera(deps), camera, target, position, up, viewDir };
 }
+
+describe("PolymorphicCamera.frame of a lane view wider than the canvas shows at a readable scale", () => {
+	const screen = { width: 400, height: 300, readableWorldPerPx: 0.5 };
+	const shown = (screen.width * screen.readableWorldPerPx) / 1.1;
+
+	it("frames the start of the time axis, at the screen's left, where labels read at the theme's text size", () => {
+		const { cam, target } = orbitedHarness([], { x: -300, y: 0, z: 0 }, { mode: REFRAME.gantt, extent: { cy: 0, cz: 0, halfW: 500, halfH: 10 } }, screen);
+		expect(cam.frame(FRAME.gantt)).toBe(true);
+		expect(target.z).toBeCloseTo(-500 + shown / 2, 6);
+		expect(target.y, "the lanes fit, so they stay centred").toBeCloseTo(0, 6);
+	});
+
+	it("frames the whole span where it fits", () => {
+		const { cam, target } = orbitedHarness([], { x: -300, y: 0, z: 0 }, { mode: REFRAME.gantt, extent: { cy: 0, cz: 40, halfW: 50, halfH: 10 } }, screen);
+		cam.frame(FRAME.gantt);
+		expect(target.z).toBeCloseTo(40, 6);
+	});
+});
 
 describe("PolymorphicCamera.frame, fit keeps the user's orbit, the view aims reset it", () => {
 	const nodes = [
@@ -238,6 +261,8 @@ describe("PolymorphicCamera.centerOn with an aim offset: the followed node lands
 			ganttExtent: () => null,
 			sequenceExtent: () => null,
 			refreshPickBounds: () => undefined,
+			devicePixelRatio: () => 1,
+			readableWorldPerPx: () => Number.POSITIVE_INFINITY,
 		} as unknown as CameraDeps;
 		return { cam: new PolymorphicCamera(deps), target, position };
 	}
@@ -331,6 +356,8 @@ function liveHarness(nodes: XYZ[], view?: { mode: ReframeMode; extent: GanttExte
 		ganttExtent: () => (view?.mode === REFRAME.gantt ? view.extent : null),
 		sequenceExtent: () => null,
 		refreshPickBounds: () => undefined,
+		devicePixelRatio: () => 1,
+		readableWorldPerPx: () => Number.POSITIVE_INFINITY,
 	} as unknown as CameraDeps;
 	const cam = new PolymorphicCamera(deps);
 	const distance = (): number => Math.hypot(position.x - target.x, position.y - target.y, position.z - target.z);
@@ -401,5 +428,37 @@ describe("what the camera doesn't change on its own", () => {
 		cam.takeControl();
 		cam.keepFitted(false);
 		expect(position).toMatchObject({ x: before.x, y: before.y, z: before.z });
+	});
+});
+
+describe("PolymorphicCamera.syncViewport", () => {
+	it("draws at the device's pixel ratio as it changes, as a browser zoom or another screen changes it", () => {
+		let ratio = 1;
+		const sized: number[][] = [];
+		const renderer = { getPixelRatio: () => ratio, setPixelRatio: (r: number) => (ratio = r), setSize: (w: number, h: number) => sized.push([w, h]) };
+		const canvas = { width: 400, height: 300 } as HTMLCanvasElement;
+		const camera = { aspect: 1, updateProjectionMatrix: () => undefined };
+		let device = 1;
+		const cam = new PolymorphicCamera({
+			camera: () => camera as unknown as ReturnType<CameraDeps["camera"]>,
+			controls: () => undefined,
+			container: () => ({ clientWidth: 400, clientHeight: 300 }) as HTMLElement,
+			renderer: () => renderer,
+			canvas: () => canvas,
+			nodePositions: () => [],
+			hasNodes: () => false,
+			reframeMode: () => REFRAME.front,
+			ganttExtent: () => null,
+			sequenceExtent: () => null,
+			refreshPickBounds: () => undefined,
+			devicePixelRatio: () => device,
+			readableWorldPerPx: () => Number.POSITIVE_INFINITY,
+		});
+		cam.syncViewport();
+		expect(sized, "a buffer at the device's ratio isn't sized again").toEqual([]);
+		device = 2;
+		cam.syncViewport();
+		expect(ratio).toBe(device);
+		expect(sized).toEqual([[400, 300]]);
 	});
 });

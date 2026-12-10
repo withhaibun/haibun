@@ -83,6 +83,7 @@ import { EVERY_FRAME, type NodeMark } from "../domains/graph-scene.js";
 import { appAccessLevel } from "../../controllers/view-query-controller.js";
 import { PaneOpenSchema, addsToSelection, type DesiredPane, type TPaneOpen } from "../../derivations/pane-kinds.js";
 import { drawCompass } from "./compass.js";
+import { chipTextHeight } from "../derivations/layout-forces.js";
 import { INITIAL_PALETTE, scenePalette, type TScenePalette } from "./scene-theme.js";
 import { nodeOpens } from "../derivations/node-pane.js";
 
@@ -296,6 +297,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			const layout = this.renderType.seqLayout?.();
 			return layout === undefined ? null : sequenceExtentOf(layout);
 		},
+		readableWorldPerPx: () => chipTextHeight({}) / this.palette.focusTextPx,
 		layoutRests: () => this.#parts.engine.mode === "frozen",
 		activeId: () => this.activeSubject,
 		follows: () => this.config.follow,

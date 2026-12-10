@@ -23,7 +23,7 @@ type FgCamera = {
 	updateMatrixWorld?(force?: boolean): void;
 	matrixWorld?: { elements: TMatrix4Elements };
 };
-type FgRenderer = { setSize(w: number, h: number, updateStyle: boolean): void; getPixelRatio(): number; xr?: { isPresenting?: boolean } };
+type FgRenderer = { setSize(w: number, h: number, updateStyle: boolean): void; getPixelRatio(): number; setPixelRatio(ratio: number): void; xr?: { isPresenting?: boolean } };
 /** The placed-gantt extent the camera frames, computed by the active gantt view from its bars, kept out of here so
  *  the controller never reaches into render-type state. */
 const RAD_PER_DEG = Math.PI / 180;
@@ -46,6 +46,10 @@ export type CameraDeps = {
 	ganttExtent: () => GanttExtent | null;
 	sequenceExtent: () => GanttExtent | null;
 	refreshPickBounds: () => void;
+	/** The device's pixels per CSS pixel, which a browser zoom and a move to another screen change. */
+	devicePixelRatio: () => number;
+	/** The world units per CSS pixel at which a label is drawn at the theme's text size, the farthest a lane frame backs off. */
+	readableWorldPerPx: () => number;
 };
 
 /** A fit places the node with the widest projection at 1/FIT_MARGIN of the way from the canvas centre to its edge. */
@@ -132,10 +136,11 @@ export function clearStripOffset(canvas: TRect, overlay: TRect): { dxPx: number;
 /** The aim that preserves the camera's current direction and up axis. */
 const KEEP_AIM = "keep";
 /** An explicit camera aim: the target→camera direction and the up axis the fit establishes; KEEP_AIM preserves both. */
-type Aim = typeof KEEP_AIM | { dir: XYZ; up: XYZ };
-const FRONT_AIM: Aim = { dir: { x: 0, y: 0, z: 1 }, up: { x: 0, y: 1, z: 0 } }; // face the xy layout plane, upright
-const LANE_AIM: Aim = { dir: { x: -1, y: 0, z: 0 }, up: { x: 0, y: 1, z: 0 } }; // gantt: look along +x, z (time) reading left to right and y (the task rows) stacked
-const SEQUENCE_AIM: Aim = { dir: { x: -1, y: 0, z: 0 }, up: { x: 0, y: 0, z: -1 } }; // the same plane, quarter-turned: time reads DOWN and the lifelines stand, as a sequence diagram is read
+type TAimed = { dir: XYZ; up: XYZ };
+type Aim = typeof KEEP_AIM | TAimed;
+const FRONT_AIM: TAimed = { dir: { x: 0, y: 0, z: 1 }, up: { x: 0, y: 1, z: 0 } }; // face the xy layout plane, upright
+const LANE_AIM: TAimed = { dir: { x: -1, y: 0, z: 0 }, up: { x: 0, y: 1, z: 0 } }; // gantt: look along +x, z (time) reading left to right and y (the task rows) stacked
+const SEQUENCE_AIM: TAimed = { dir: { x: -1, y: 0, z: 0 }, up: { x: 0, y: 0, z: -1 } }; // the same plane, quarter-turned: time reads DOWN and the lifelines stand, as a sequence diagram is read
 
 export class PolymorphicCamera {
 	private lastViewH = 0; // genuine viewport height baseline (onContainerResize only), adjusts fov on a height change to hold the zoom level. Per-instance (resets on reload) so a transient boot height never seeds a wrong fov.
@@ -170,7 +175,9 @@ export class PolymorphicCamera {
 		const w = c.clientWidth;
 		const h = c.clientHeight;
 		if (!w || !h) return;
-		const pr = r.getPixelRatio();
+		// The drawing buffer follows the device's pixel ratio as it changes, so text is drawn at the resolution the screen shows it.
+		const pr = this.deps.devicePixelRatio();
+		if (r.getPixelRatio() !== pr) r.setPixelRatio(pr);
 		const want = Math.round(w * pr);
 		const canvas = this.deps.canvas();
 		if (canvas && canvas.width === want && canvas.height === Math.round(h * pr)) return;
@@ -319,7 +326,7 @@ export class PolymorphicCamera {
 	 *  it shows, so the extent and the bounds match in the lane axis and time; only x: the axis the camera looks along:
 	 *  is left out, since depth would inflate the frame and shrink the diagram to a speck.
 	 *  False until the extent is placed: the caller keeps the move pending for the settle that has the placements. */
-	private frameLane(ext: GanttExtent | null, aim: Aim): boolean {
+	private frameLane(ext: GanttExtent | null, aim: TAimed): boolean {
 		if (!ext) return false;
 		// The extent is where the view PUT things; the node bounds are where they ended up. Union them ON THE PLANE only
 		// (the lane axis and time), never across it: a lane view pins every node it shows to the plane, so the two match
@@ -328,8 +335,24 @@ export class PolymorphicCamera {
 		const span = (lo: number, hi: number, other: [number, number] | undefined): [number, number] => (other ? [Math.min(lo, other[0]), Math.max(hi, other[1])] : [lo, hi]);
 		// A window frames its part of the lanes alone: the nodes outside it, which a reader pans to, don't widen it.
 		const along = (lo: number, hi: number, other: [number, number] | undefined): [number, number] => (ext.window ? [lo, hi] : span(lo, hi, other));
-		this.fitPoints(cornersOf({ x: [0, 0], y: along(ext.cy - ext.halfH, ext.cy + ext.halfH, b?.y), z: along(ext.cz - ext.halfW, ext.cz + ext.halfW, b?.z) }), aim);
+		const y = this.readable(along(ext.cy - ext.halfH, ext.cy + ext.halfH, b?.y), "y", aim);
+		const z = this.readable(along(ext.cz - ext.halfW, ext.cz + ext.halfW, b?.z), "z", aim);
+		this.fitPoints(cornersOf({ x: [0, 0], y, z }), aim);
 		return true;
+	}
+
+	/** Returns the part of the span `[lo, hi]` of the lane axis `axis` that the canvas shows with labels at the theme's text size: the
+	 *  whole span where it fits, else the part at the screen's left or top end, where a lane view starts, which a reader pans along. */
+	private readable([lo, hi]: [number, number], axis: "y" | "z", aim: TAimed): [number, number] {
+		const container = this.deps.container();
+		if (!container) return [lo, hi];
+		const right = cross(aim.up, aim.dir);
+		const across = Math.abs(right[axis]) > 0.5;
+		const shown = ((across ? container.clientWidth : container.clientHeight) * this.deps.readableWorldPerPx()) / FIT_MARGIN;
+		if (hi - lo <= shown) return [lo, hi];
+		// The screen's left end lies against `right`, its top along `up`.
+		const fromLow = across ? right[axis] > 0 : aim.up[axis] < 0;
+		return fromLow ? [lo, lo + shown] : [hi - shown, hi];
 	}
 
 	/** Called on every engine stop and every settled resize. Frames the whole graph as the active view defines fit, until the

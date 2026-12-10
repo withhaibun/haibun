@@ -41,7 +41,12 @@ export type TSceneCamera = {
 };
 
 /** The slice of the renderer the view sizes and reads: its sizing, its pixel ratio, and its XR state. */
-export type TGraphRendererSurface = { setSize(w: number, h: number, updateStyle: boolean): void; getPixelRatio(): number; xr?: { isPresenting?: boolean } };
+export type TGraphRendererSurface = {
+	setSize(w: number, h: number, updateStyle: boolean): void;
+	getPixelRatio(): number;
+	setPixelRatio(ratio: number): void;
+	xr?: { isPresenting?: boolean };
+};
 
 /** The scene element the view drives: an element that emits. */
 export type TGraphSceneEl = HTMLElement & { emit(name: string, detail?: unknown, bubbles?: boolean): void };

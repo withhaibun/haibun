@@ -12,7 +12,7 @@
  * - `geo`   → a naive equirectangular placement (lon→x, lat→y); a real map paint can refine the projection later.
  */
 import type { LayoutRole, TLaneSection } from "../domains/graph-scene.js";
-import { timeToGanttX, ganttAxisTicks, ganttScale, GANTT_ROW_H, type GanttScale, type GanttTick } from "./gantt-layout.js";
+import { timeToGanttX, ganttAxisTicks, ganttScale, GANTT_ROW_H, GANTT_RULER_Y, type GanttScale, type GanttTick } from "./gantt-layout.js";
 
 /** The slice of a node the layout needs: its identity + declared role. A NodeMark satisfies this. */
 type LayoutItem = { id: string; role: LayoutRole };
@@ -61,6 +61,6 @@ export function computeLayout(items: ReadonlyArray<LayoutItem>): LayoutResult {
 	return {
 		placements,
 		scale,
-		adornment: { kind: "calendar-axis", baseY: GANTT_ROW_H, zMin, zMax: timeToGanttX(scale.min + scale.span, scale), ticks: ganttAxisTicks(scale), sections },
+		adornment: { kind: "calendar-axis", baseY: GANTT_RULER_Y, zMin, zMax: timeToGanttX(scale.min + scale.span, scale), ticks: ganttAxisTicks(scale), sections },
 	};
 }

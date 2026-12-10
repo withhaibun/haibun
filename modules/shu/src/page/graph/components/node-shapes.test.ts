@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { paintMarkScene, boxShape, type NodeShapeDeps, type ShapeThree } from "./node-shapes.js";
+import { paintMarkScene, boxShape, MARK_LAYER, type NodeShapeDeps, type ShapeThree } from "./node-shapes.js";
 import type { TTextAnchor } from "./troika-label.js";
 import type { LabelVisual } from "../domains/graph-types.js";
 import type { NodeMark } from "../domains/graph-scene.js";
@@ -20,6 +20,7 @@ const boxMark = (zExtent: number, over: Partial<NodeMark> = {}): NodeMark => ({
 // Recording stubs for THREE and the label factory: a 3D object is just numbers, so the paint's geometry (box dimensions,
 // child offsets, colours) is asserted without a GPU. The scene injects the real AFRAME.THREE and makeTroikaText at runtime.
 type RecBox = { geometry: { w: number; h: number; d: number }; material: { color: string }; renderOrder: number; children: unknown[] };
+type RecOutline = { geometry: { of: { w: number; h: number } }; rotation: { x: number; y: number; z: number }; material: { color: string }; renderOrder: number };
 type RecLabel = LabelVisual & { anchor: TTextAnchor; height: number };
 
 const v3 = () => {
@@ -88,10 +89,18 @@ const harness = (): { deps: NodeShapeDeps; labels: RecLabel[] } => {
 		constructor(public params: Record<string, unknown>) {}
 	}
 	class CanvasTexture {}
-	class EdgesGeometry {
-		constructor(public of: BoxGeometry) {}
+	class PlaneGeometry {
+		constructor(
+			public w: number,
+			public h: number,
+		) {}
 	}
-	class LineSegments extends Mesh {}
+	class EdgesGeometry {
+		constructor(public of: PlaneGeometry) {}
+	}
+	class LineSegments extends Mesh {
+		rotation = v3();
+	}
 	const three = {
 		Mesh,
 		BoxGeometry,
@@ -99,6 +108,7 @@ const harness = (): { deps: NodeShapeDeps; labels: RecLabel[] } => {
 		Sprite,
 		SpriteMaterial,
 		CanvasTexture,
+		PlaneGeometry,
 		EdgesGeometry,
 		LineSegments,
 		LineBasicMaterial: MeshBasicMaterial,
@@ -128,11 +138,22 @@ describe("polymorphic paint (mark → three.js geometry, GPU-free)", () => {
 		expect(box.material.color).toBe("colour:Task");
 		const [label] = labels;
 		expect(painted.labels).toEqual([label]); // the scene turns it to the camera
-		const [edge] = box.children as RecBox[];
-		expect(edge?.material.color).toBe("#ccc");
-		expect(box.children).toEqual([edge, label?.object]);
+		const [outline] = box.children;
+		expect(box.children).toEqual([outline, label?.object]);
+		expect(label?.object.renderOrder, "the text is drawn over the fill and the outline").toBe(box.renderOrder + MARK_LAYER.text);
 		expect(label?.object.position.z).toBe(-20 + GANTT_LABEL_INSET); // inset from the bar's start (earliest-z) face
 		expect(label?.color).toBe("#eee"); // off-chip text → the SCENE colour (white-on-black in dark), not the chip's dark
+	});
+
+	it("boxShape draws exactly one outline, the rectangle of the bar's face along its length, in the border colour", () => {
+		const box = boxShape(boxMark(40), harness().deps).object as unknown as RecBox;
+		const outlines = box.children.filter((child): child is RecOutline => child instanceof Object && "rotation" in child);
+		expect(outlines).toHaveLength(1);
+		const [outline] = outlines;
+		expect(outline?.geometry.of).toMatchObject({ w: 40, h: GANTT_BAR_H });
+		expect(outline?.rotation).toMatchObject({ x: 0, y: Math.PI / 2, z: 0 });
+		expect(outline?.material.color).toBe("#ccc");
+		expect(outline?.renderOrder).toBe(box.renderOrder + MARK_LAYER.outline);
 	});
 
 	it("boxShape floors a tiny zExtent to the minimum bar length", () => {
@@ -165,7 +186,7 @@ describe("polymorphic paint (mark → three.js geometry, GPU-free)", () => {
 		expect(box.material.color).toBe("colour:Task");
 		expect(painted.labels).toEqual([]);
 		expect(labels).toEqual([]);
-		expect(box.children).toHaveLength(1); // its edge
+		expect(box.children).toHaveLength(1); // its outline
 	});
 });
 

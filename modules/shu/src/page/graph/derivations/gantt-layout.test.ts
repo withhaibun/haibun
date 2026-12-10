@@ -1,6 +1,18 @@
 import { describe, it, expect } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { timeToGanttX, ganttBarSpan, ganttAxisTicks, ganttExtentOf, ganttScale, laneExtent, GANTT_DAY_W, GANTT_FRAME_ROWS, GANTT_ROW_H, GANTT_WORLD_W } from "./gantt-layout.js";
+import {
+	timeToGanttX,
+	ganttBarSpan,
+	ganttAxisTicks,
+	ganttExtentOf,
+	ganttScale,
+	laneExtent,
+	GANTT_DAY_W,
+	GANTT_FRAME_ROWS,
+	GANTT_ROW_H,
+	GANTT_RULER_LABEL_Y,
+	GANTT_WORLD_W,
+} from "./gantt-layout.js";
 
 const DAY = 86400000;
 const scale = ganttScale(Date.parse("2026-06-01T00:00:00.000Z"), Date.parse("2026-06-11T00:00:00.000Z"));
@@ -60,13 +72,15 @@ describe("the extent a camera frames over lane-placed marks", () => {
 		expect(laneExtent([], { lane: 2, time: 1 })).toBeNull();
 	});
 
-	it("reads a gantt bar's span from its centre and length, with a row of room on the lane axis", () => {
-		expect(ganttExtentOf([{ y: 0, z: 10, zLen: 20, start: 0, end: 1 }])).toEqual({ cy: 0, cz: 10, halfH: GANTT_ROW_H, halfW: 10 });
+	it("reads a gantt bar's span from its centre and length, with the ruler's dates above it and a row of room below", () => {
+		const top = GANTT_RULER_LABEL_Y + GANTT_ROW_H / 2;
+		expect(ganttExtentOf([{ y: 0, z: 10, zLen: 20, start: 0, end: 1 }])).toEqual({ cy: (top - GANTT_ROW_H) / 2, cz: 10, halfH: (top + GANTT_ROW_H) / 2, halfW: 10 });
 	});
 
-	it("frames the top rows of a chart that holds more, as a window a reader pans down", () => {
+	it("frames the ruler and the top rows of a chart that holds more, as a window a reader pans down", () => {
 		const rows = Array.from({ length: 100 }, (_, i) => ({ y: -i * GANTT_ROW_H, z: 0, zLen: 20, start: 0, end: 1 }));
+		const top = GANTT_RULER_LABEL_Y + GANTT_ROW_H / 2;
 		const half = (GANTT_FRAME_ROWS * GANTT_ROW_H) / 2;
-		expect(ganttExtentOf(rows)).toEqual({ cy: GANTT_ROW_H - half, cz: 0, halfH: half, halfW: 10, window: true });
+		expect(ganttExtentOf(rows)).toEqual({ cy: top - half, cz: 0, halfH: half, halfW: 10, window: true });
 	});
 });

@@ -24,8 +24,9 @@ export type ShapeThree = {
 	Sprite: new (material: unknown) => SpriteObj;
 	SpriteMaterial: new (params: Record<string, unknown>) => unknown;
 	CanvasTexture: new (canvas: unknown) => unknown;
+	PlaneGeometry: new (w: number, h: number) => unknown;
 	EdgesGeometry: new (geometry: unknown) => unknown;
-	LineSegments: new (geometry: unknown, material: unknown) => Obj3D;
+	LineSegments: new (geometry: unknown, material: unknown) => Obj3D & { rotation: V3 };
 	LineBasicMaterial: new (params: Record<string, unknown>) => unknown;
 };
 export type NodeShapeDeps = {
@@ -47,25 +48,38 @@ export type NodeShapeDeps = {
 /** What a mark paints: its object, and the labels the scene turns to the camera each frame. */
 type TPainted = { object: Obj3D; labels: LabelVisual[] };
 
-/** A type-coloured 3D duration box spanning z by mark.zExtent, edged in the mark's border colour, with a plain text label at its start face. */
+/** How a mark's parts layer over its render order: its fill, then its one outline, then its text, so the text is drawn over the fill
+ *  whatever the depth order of the two, as a focus pop that scales the mark toward the camera changes it. */
+export const MARK_LAYER = { fill: 0, outline: 1, text: 2 } as const;
+
+/** A type-coloured 3D duration box spanning z by mark.zExtent, with one outline in the mark's border colour around the face the lane
+ *  views look at, and a plain text label at its start face. */
 export function boxShape(mark: NodeMark, d: NodeShapeDeps): TPainted {
 	if (mark.zExtent === undefined) throw new Error(`boxShape: box mark ${mark.id} lacks the zExtent its presenter supplies (assertNodeMark)`);
 	const zLen = Math.max(mark.zExtent, GANTT_MIN_BAR_W);
 	// Time is the z axis: the box spans z by its duration (thin on x = depth, GANTT_BAR_H tall on y = its lane).
-	const geometry = new d.three.BoxGeometry(GANTT_BAR_D, GANTT_BAR_H, zLen);
-	const box = new d.three.Mesh(geometry, new d.three.MeshBasicMaterial({ color: d.surfaceOf(mark.color), transparent: true, depthWrite: false }));
-	box.renderOrder = d.renderOrder;
-	// The edge gives a bar its shape where its fill is near the scene's colour, as a pale type colour or a monochrome bar is.
-	const edge = new d.three.LineSegments(new d.three.EdgesGeometry(geometry), new d.three.LineBasicMaterial({ color: d.borderColor, transparent: true, depthWrite: false }));
-	edge.renderOrder = d.renderOrder;
-	box.add(edge);
+	const box = new d.three.Mesh(
+		new d.three.BoxGeometry(GANTT_BAR_D, GANTT_BAR_H, zLen),
+		new d.three.MeshBasicMaterial({ color: d.surfaceOf(mark.color), transparent: true, depthWrite: false }),
+	);
+	box.renderOrder = d.renderOrder + MARK_LAYER.fill;
+	// The outline gives a bar its shape where its fill is near the scene's colour, as a pale type colour or a monochrome bar is. It is
+	// the one rectangle of the plane through the bar's middle that the lane views face, since the edges of the whole box drew its front
+	// and back faces apart under perspective, as two outlines.
+	const outline = new d.three.LineSegments(
+		new d.three.EdgesGeometry(new d.three.PlaneGeometry(zLen, GANTT_BAR_H)),
+		new d.three.LineBasicMaterial({ color: d.borderColor, transparent: true, depthWrite: false }),
+	);
+	outline.rotation.set(0, Math.PI / 2, 0); // the plane's width, along x, turned onto z, the bar's length
+	outline.renderOrder = d.renderOrder + MARK_LAYER.outline;
+	box.add(outline);
 	if (!d.showLabel) return { object: box, labels: [] };
 	// The bar label is plain text that overflows a short bar onto the dark scene, use the scene foreground, not the
 	// on-chip dark text, so it reads (white on black in dark mode) instead of vanishing black-on-black.
 	// A sequence participant's name is an upright HEADER centred above its vertical lifeline (screen-up is earliest-z
 	// there), as a sequence diagram reads. The label faces the camera, so the name stays legible from any orbit.
 	const label = d.makeLabel(mark.label, chipTextHeight(mark), d.sceneTextColor, d.headerLabel ? { x: "center", y: "bottom" } : { x: "left", y: "middle" });
-	label.object.renderOrder = d.renderOrder;
+	label.object.renderOrder = d.renderOrder + MARK_LAYER.text;
 	// At the bar's start (earliest-z) face: a header caps the lifeline's top on screen, a gantt row's label reads along the bar.
 	label.object.position.set(0, 0, d.headerLabel ? -zLen / 2 : -zLen / 2 + GANTT_LABEL_INSET);
 	box.add(label.object as unknown as Obj3D);

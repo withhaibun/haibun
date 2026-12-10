@@ -4,7 +4,17 @@
  * from the scene's own THREE (SH21, CA3D5).
  */
 import { formatInstant, readerZone } from "../../derivations/time-format.js";
-import { ganttBarSpan, GANTT_BAR_D, GANTT_BAR_H, GANTT_GHOST_PAD, GANTT_MIN_BAR_W, GANTT_ROW_H, type GanttScale, type GanttTarget } from "../derivations/gantt-layout.js";
+import {
+	ganttBarSpan,
+	GANTT_BAR_D,
+	GANTT_BAR_H,
+	GANTT_GHOST_PAD,
+	GANTT_MIN_BAR_W,
+	GANTT_ROW_H,
+	GANTT_RULER_LABEL_Y,
+	type GanttScale,
+	type GanttTarget,
+} from "../derivations/gantt-layout.js";
 import type { Adornment } from "../derivations/graph-layout.js";
 import { isPlaced, type FGNode, type LabelVisual } from "../domains/graph-types.js";
 import { makeTroikaText, type TTextAnchor } from "./troika-label.js";
@@ -64,7 +74,7 @@ export class GanttOverlay {
 		group.add(lines);
 		for (const tick of ticks) {
 			const label = this.#label(tick.label);
-			label.object.position.set(0, baseY + 2 * tickH, tick.z); // above the ruler, which stands above the first lane
+			label.object.position.set(0, GANTT_RULER_LABEL_Y, tick.z); // above the ruler, which stands above the first lane
 			group.add(label.object);
 			this.#axisLabels.push(label);
 		}

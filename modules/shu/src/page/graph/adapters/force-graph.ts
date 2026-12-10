@@ -49,6 +49,7 @@ export interface FGInstance {
 export type TSceneRenderer = {
 	setSize(w: number, h: number, updateStyle: boolean): void;
 	getPixelRatio(): number;
+	setPixelRatio(ratio: number): void;
 	domElement: HTMLCanvasElement;
 	xr?: { isPresenting?: boolean };
 	/** The WebGL context a drawn frame is measured on, and what the last frame drew. */

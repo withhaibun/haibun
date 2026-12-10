@@ -12,6 +12,9 @@ export const GANTT_DAY_W = 80;
 /** The rows a gantt's frame shows from its top, so a bar's label is readable; a reader pans down the rest. */
 export const GANTT_FRAME_ROWS = 24;
 export const GANTT_ROW_H = 14; // world-units between task rows
+/** Where the calendar's ruler stands, a row above the first lane, and where its dates stand, a row above the ruler. */
+export const GANTT_RULER_Y = GANTT_ROW_H;
+export const GANTT_RULER_LABEL_Y = GANTT_RULER_Y + GANTT_ROW_H;
 export const GANTT_BAR_H = 8; // duration-bar height (< GANTT_ROW_H so rows stay distinct)
 export const GANTT_BAR_D = 6; // duration-bar depth: a genuine 3D box (orbits to real volume), not a flat slab
 export const GANTT_MIN_BAR_W = 4; // floor so a zero/short-duration task still shows a clickable bar
@@ -55,9 +58,11 @@ export function ganttExtentOf(targets: Iterable<GanttTarget>): GanttExtent | nul
 		[...targets].map(({ y, z, zLen }) => ({ y, zFrom: z - zLen / 2, zTo: z + zLen / 2 })),
 		{ lane: GANTT_ROW_H, time: 0 },
 	);
-	const half = (GANTT_FRAME_ROWS * GANTT_ROW_H) / 2;
-	if (whole === null || whole.halfH <= half) return whole;
-	return { ...whole, cy: whole.cy + whole.halfH - half, halfH: half, window: true };
+	if (whole === null) return null;
+	// The frame holds the ruler's dates above the first lane, which a frame of the lanes' top part keeps in view.
+	const top = Math.max(whole.cy + whole.halfH, GANTT_RULER_LABEL_Y + GANTT_ROW_H / 2);
+	const bottom = Math.max(whole.cy - whole.halfH, top - GANTT_FRAME_ROWS * GANTT_ROW_H);
+	return { ...whole, cy: (top + bottom) / 2, halfH: (top - bottom) / 2, ...(bottom > whole.cy - whole.halfH ? { window: true as const } : {}) };
 }
 
 /** The scale of a calendar from `min` to `max`: `GANTT_DAY_W` for each day, and `GANTT_WORLD_W` at least. */
