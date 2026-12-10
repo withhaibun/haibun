@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeAll, beforeEach } from "vitest";
 import * as z from "zod";
 
 import { dispatchStep, nextSeqPath, proveStatements, releaseSeqPaths, stepperContext } from "./step-dispatch.js";
@@ -17,7 +17,7 @@ import { AStepper, type IHasCycles, type TFeatureStep, type TStepperStep } from 
 import { OK, RECORDED_STATUS } from "../../domains/protocol.js";
 import { itemAt } from "../../domains/item-at.js";
 import { actionOK, actionOKWithProducts, actionNotOK } from "../../domains/util.js";
-import { getDefaultWorld, testWithWorld, callOfTest } from "../../test/lib.js";
+import { getDefaultWorld, testWithWorld, callOfTest, warmPipeline } from "../../test/lib.js";
 import { LogicStepper } from "../../test/logic-stepper.js";
 import { TEST_DOMAIN, declaresTestDomains, testDomainDefinitions } from "../../test/test-domains.js";
 import { DOMAIN_DOMAIN_KEY, DOMAIN_JSON, DOMAIN_NUMBER, DOMAIN_RECORD_ID, DOMAIN_STATEMENT, DOMAIN_STRING, individualRefDomain, registerDomains } from "../../domains/domains.js";
@@ -178,6 +178,8 @@ describe("the counts of a call's paths", () => {
 
 describe("step-dispatch", () => {
 	let world: TWorld;
+
+	beforeAll(warmPipeline);
 
 	beforeEach(() => {
 		world = getDefaultWorld();
@@ -622,16 +624,27 @@ describe("step-dispatch", () => {
 			expect(result.products).toMatchObject({ echoed: "" });
 		});
 
-		it("refuses products whose domain a step doesn't name, and checks what a step passes on against its statement's domain", async () => {
-			const said = async (line: string) => {
-				const res = await testWithWorld(getDefaultWorld(), line, [PassesOn, LogicStepper]);
-				return { ok: res.ok, error: res.failure?.error.message, products: res.featureResults?.[0]?.stepResults.find((r) => r.in === line)?.products };
-			};
+		/** Runs a line through a pipeline with the stepper that passes products on. */
+		const said = async (line: string) => {
+			const res = await testWithWorld(getDefaultWorld(), line, [PassesOn, LogicStepper]);
+			return { ok: res.ok, error: res.failure?.error.message, products: res.featureResults?.[0]?.stepResults.find((r) => r.in === line)?.products };
+		};
+
+		it("refuses products whose domain a step doesn't name", async () => {
 			expect((await said(COUNT_UNNAMED)).error, "a step returning products without a domain").toMatch(/returned products and doesn't name a domain/);
+			expect((await said(`${PASS_ON} ${COUNT}`)).error, "a step returning its statement's products without a domain").toMatch(/returned products and doesn't name a domain/);
+		});
+
+		it("passes on the products of its statement, through a step that also returns them", async () => {
 			expect(await said(`${ANSWER_AS} ${COUNT}`), "a step returning its statement's products").toMatchObject({ ok: true, products: { count: 1 } });
 			expect(await said(`${ANSWER_AS} ${ANSWER_AS} ${COUNT}`), "through a step that also returns its statement's products").toMatchObject({ ok: true, products: { count: 1 } });
-			expect((await said(`${PASS_ON} ${COUNT}`)).error, "a step returning its statement's products without a domain").toMatch(/returned products and doesn't name a domain/);
+		});
+
+		it("checks what a step passes on against its statement's domain", async () => {
 			expect((await said(`${ANSWER_WRONGLY} ${COUNT}`)).error, "products not in its statement's domain").toMatch(/passing on PassesOn\.counts products failed schema validation/);
+		});
+
+		it("refuses a step that names a parameter that isn't a statement", () => {
 			const naming = new (class extends AStepper {
 				description = "A step that passes on the products of a parameter that isn't a statement.";
 				steps = declareSteps({ names: { description: TEST_STEP, gwta: "name {n: number}", contract: { products: { of: "n" } }, action: async () => OK } });

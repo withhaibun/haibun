@@ -6,14 +6,14 @@
  * directory without a config.json. The supervisor's error about that directory shows that the call passed the gate. A
  * refused call fails with a capability error instead.
  */
-import { describe, expect, it, beforeEach } from "vitest";
+import { describe, expect, it, beforeAll, beforeEach } from "vitest";
 import TestRunnerStepper from "./test-runner-stepper.js";
 import InstanceStepper from "./instance-stepper.js";
 import { SUPERVISOR_CAPABILITIES } from "./domains/run.js";
 import { openRunRegistry } from "@haibun/core/lib/step-registry.js";
 import { callStepByName } from "@haibun/core/lib/call-step.js";
 import { runAuthorizedWith, runInCall } from "@haibun/core/lib/domains/capability-context.js";
-import { getDefaultWorld, callOfTest } from "@haibun/core/lib/test/lib.js";
+import { getDefaultWorld, callOfTest, warmPipeline } from "@haibun/core/lib/test/lib.js";
 import { addStepperConcerns } from "@haibun/core/phases/Executor.js";
 import { QuadStore, newStoreChain } from "@haibun/core/lib/quad-store.js";
 import { principalDomainDefinition } from "@haibun/core/lib/domains/resource-domains.js";
@@ -55,6 +55,7 @@ function harness() {
 
 describe("what a caller must hold to run a test", () => {
 	let h: ReturnType<typeof harness>;
+	beforeAll(warmPipeline);
 	beforeEach(() => {
 		h = harness();
 	});
