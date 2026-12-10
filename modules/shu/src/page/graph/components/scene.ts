@@ -75,7 +75,7 @@ import { resolvePageAsset } from "../../domains/view-script.js";
 import { DEFAULT_REGULATION_THRESHOLDS } from "../derivations/regulation.js";
 import { type TWakeCause } from "../../../domains/graph-blips.js";
 import { actorBars, seqLabelOf, sequenceExtentOf } from "../derivations/sequence-model.js";
-import { type FGNode, type FGLink, GRAPH_SCENE_EVENT, linkEndId, isPlaced, type TGraphEdgeChosen, type XYZ } from "../domains/graph-types.js";
+import { type FGNode, type FGLink, GRAPH_SCENE_EVENT, linkEndId, isPlaced, type TCameraPose, type TGraphEdgeChosen, type XYZ } from "../domains/graph-types.js";
 import { forceLayout, type IGraphLayout } from "../derivations/polymorphic-layout.js";
 import { markHalfExtent, type ShapeThree } from "./node-shapes.js";
 import { PolymorphicFocus } from "../controllers/focus-controller.js";
@@ -461,7 +461,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	private hoverSubject: string | null = null; // transient: the hovered node
 	private preview: TGraphPreview | null = null;
 	/** The camera's pose before a search framed its found nodes, so clearing the search restores it. */
-	#searchPose: { t: XYZ; p: XYZ } | undefined = undefined;
+	#searchPose: TCameraPose | undefined = undefined;
 	// Ontology (T-Box) mode: the view shows the SCHEMA that drives it: the Class + Property hierarchy from
 	// getOntologyQuads: instead of the live instance data. While on, the live feeders (refetch/SSE) are suspended so a
 	// streamed batch can't clobber the fixed ontology snapshot; toggling off refetches the live graph.
@@ -1549,7 +1549,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	}
 
 	/** The drawn nodes, as the scene holds them. */
-	nodeIds(): Iterable<FGNode> {
+	drawnNodes(): Iterable<FGNode> {
 		return this.nodeMap.values();
 	}
 
@@ -1563,7 +1563,9 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			if (pose !== undefined) this.cameraCtl.restorePose(pose);
 			return;
 		}
-		this.#searchPose = this.cameraCtl.capturePose() ?? this.#searchPose;
+		// The pose is taken once, on the search's first framing: a later keystroke frames the previous search's framing, and
+		// re-capturing then would leave the cleared field restoring that instead of the framing the reader had.
+		if (this.#searchPose === undefined) this.#searchPose = this.cameraCtl.capturePose() ?? undefined;
 		this.setPreview({ subjects: new Set(ids) });
 		this.cameraCtl.frameSubjects(ids);
 	}

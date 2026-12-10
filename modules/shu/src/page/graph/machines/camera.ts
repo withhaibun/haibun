@@ -2,7 +2,7 @@
 import type { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { FRAME, type FrameMove, type ReframeMode } from "../domains/views.js";
 import type { TMatrix4Elements } from "../ports.js";
-import type { XYZ } from "../domains/graph-types.js";
+import type { TCameraPose, XYZ } from "../domains/graph-types.js";
 
 /** Sole owner of camera CONTROL for the polymorphic view: every framing, viewport, and navigation move that mutates the
  * three.js camera + OrbitControls is here, so the zoom has one owner. The component keeps the leaf
@@ -280,19 +280,18 @@ export class PolymorphicCamera {
 	}
 
 	/** Frame exactly these points, keeping the aim: what a search frames when it frames the nodes it found. */
-	frameSubjects(points: readonly XYZ[]): boolean {
+	frameSubjects(points: readonly XYZ[]): void {
 		this.fitPoints(points, KEEP_AIM);
-		return true;
 	}
 
 	/** The orbit target and camera position now, so a framing can be undone. */
-	capturePose(): { t: XYZ; p: XYZ } | null {
+	capturePose(): TCameraPose | null {
 		const refs = this.orbitRefs();
 		return refs === null ? null : { t: { ...refs.t }, p: { ...refs.p } };
 	}
 
 	/** Put the camera back where capturePose held it. */
-	restorePose(pose: { t: XYZ; p: XYZ }): void {
+	restorePose(pose: TCameraPose): void {
 		const refs = this.orbitRefs();
 		if (refs === null) return;
 		refs.t.set(pose.t.x, pose.t.y, pose.t.z);

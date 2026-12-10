@@ -45,6 +45,10 @@ import { SOURCE_FORMATS } from "../domains/sources.js";
 import type { TDrawn } from "../derivations/source-lines.js";
 import { axiomOverlay, sameOverlay, type TAxiomOverlay, type TCarried, type TWitness } from "../derivations/axiom-overlay.js";
 import { linkEndId, type FGNode, type TGraphEdgeChosen } from "../domains/graph-types.js";
+
+/** Whether the node's chip label or the text its record states (its carried property values) holds `word`. */
+const nodeHolds = (n: FGNode, word: string): boolean =>
+	n.name.toLowerCase().includes(word) || Object.values(n.properties ?? {}).some((v) => typeof v === "string" && v.toLowerCase().includes(word));
 import "./shu-graph-source.js";
 import type { TGraphSourcePane } from "./shu-graph-source.js";
 import "../../components/shu-refusal.js";
@@ -270,12 +274,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 
 	/** A search's words: match them against each drawn node's label and stated text, light and frame the found, and report the count. */
 	onSearch(words: readonly string[]): void {
-		const matched =
-			words.length === 0
-				? []
-				: [...(this.scene?.nodeIds() ?? [])]
-						.filter((n) => words.some((w) => n.name.toLowerCase().includes(w) || ((n as FGNode & { text?: string }).text ?? "").toLowerCase().includes(w)))
-						.map((n) => n.id);
+		const matched = words.length === 0 ? [] : [...(this.scene?.drawnNodes() ?? [])].filter((n) => words.every((w) => nodeHolds(n, w))).map((n) => n.id);
 		this.scene?.setSearch(words.length === 0 ? null : matched);
 		this.filterEl?.setSearchCount(matched.length);
 	}

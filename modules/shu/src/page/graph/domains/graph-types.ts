@@ -139,5 +139,8 @@ export const neighboursOf = (nodeId: string, links: Iterable<FGLink>): Set<strin
 /** A position on the three axes. */
 export type XYZ = { x: number; y: number; z: number };
 
+/** The camera's framing: where its orbit looks from, and at what. */
+export type TCameraPose = { t: XYZ; p: XYZ };
+
 /** Whether the layout has placed a node: it holds a position on every axis. */
 export const isPlaced = <N extends { x?: number; y?: number; z?: number }>(n: N): n is N & XYZ => n.x !== undefined && n.y !== undefined && n.z !== undefined;

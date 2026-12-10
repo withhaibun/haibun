@@ -97,3 +97,19 @@ test("a search frames a found set wider than the viewport: the camera zooms out 
 		expect(after[id]?.y ?? -1, `${id} fits the canvas`).toBeLessThanOrEqual(box.y + box.h);
 	}
 }, 180_000);
+
+test("a search also matches the text a node's record states, not only its label", async () => {
+	await mounted.feed([
+		...quadsNamed([...IDS, "quiet-1"]),
+		{ subject: "quiet-1", namedGraph: "Note", predicate: "body", object: "the hiddenword note", timestamp: 0, accessLevel: "private" as const },
+	]);
+	await mounted.draws(4);
+	await mounted.page.locator('shu-graph-filter [data-concern="shu:graph-filter-search"]').fill("hiddenword");
+	await mounted.page.waitForFunction(
+		() => (document.querySelector("shu-graph-filter")?.shadowRoot?.querySelector('[data-concern="shu:graph-filter-search-count"]')?.textContent ?? "").startsWith("1 found"),
+		undefined,
+		{ timeout: 60_000 },
+	);
+	const glowing = await mounted.scene((scene) => (scene as unknown as { glowIds(): string[] }).glowIds());
+	expect(glowing).toEqual(["quiet-1"]);
+}, 180_000);

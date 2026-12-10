@@ -9,7 +9,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { pageClock } from "../../root.js";
 import { SHU_ATTR } from "../../../domains/elements.js";
 import { FRAME, type FrameMove, type ReframeMode } from "../domains/views.js";
-import { isPlaced, type FGLink, type FGNode, type XYZ } from "../domains/graph-types.js";
+import { isPlaced, type FGLink, type FGNode, type TCameraPose, type XYZ } from "../domains/graph-types.js";
 import { PolymorphicCamera, clearStripOffset, coveredTogether, type GanttExtent, type TRect } from "../machines/camera.js";
 import type { TClientPoint } from "../derivations/project.js";
 import type { TWakeCause } from "../../../domains/graph-blips.js";
@@ -261,12 +261,12 @@ export class CameraController {
 	}
 
 	/** The camera's pose now, so a framing can be undone when the search clears. */
-	capturePose(): { t: XYZ; p: XYZ } | null {
+	capturePose(): TCameraPose | null {
 		return this.camera.capturePose();
 	}
 
 	/** Put the camera back where capturePose held it. */
-	restorePose(pose: { t: XYZ; p: XYZ }): void {
+	restorePose(pose: TCameraPose): void {
 		this.camera.restorePose(pose);
 	}
 
