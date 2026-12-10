@@ -42,7 +42,26 @@
 		"compile": "tsc -b",
 		"lint": "biome check . && npm run compile && eslint .",
 		"depcruise": "depcruise -c .dependency-cruiser.cjs -T dot modules | dot -T svg | depcruise-wrap-stream-in-html > dependency-graph.html",
-		"prepare": "haibun-install-hooks"
+		"prepare": "haibun-install-hooks",
+		"test:cli": "wireit",
+		"test:core": "wireit",
+		"test:domain-storage": "wireit",
+		"test:logic": "wireit",
+		"test:lsp": "wireit",
+		"test:monitor-otel": "wireit",
+		"test:monitor-tui": "wireit",
+		"test:out-junit": "wireit",
+		"test:recorder": "wireit",
+		"test:shu": "wireit",
+		"test:storage-fs": "wireit",
+		"test:storage-mem": "wireit",
+		"test:tooling": "wireit",
+		"test:utils": "wireit",
+		"test:web-accessibility-axe": "wireit",
+		"test:web-playwright": "wireit",
+		"test:web-server-hono": "wireit",
+		"test:rules": "wireit",
+		"test:scripts": "wireit"
 	},
 	"version": "4.0.0-alpha.3",
 	"overrides": {
@@ -56,9 +75,336 @@
 	},
 	"wireit": {
 		"test": {
-			"command": "vitest run --project unit --project rules --reporter=default --reporter=junit --outputFile.junit=build-local/test-results/unit.xml",
-			"files": ["**", "!.git/**", "!**/node_modules/**", "!**/build/**", "!**/build-local/**", "!**/capture/**", "!**/*.tsbuildinfo", "!.wireit/**", "!**/.wireit/**"],
-			"output": ["build-local/test-results/unit.xml"]
+			"dependencies": [
+				"test:rules",
+				"test:scripts",
+				"test:cli",
+				"test:core",
+				"test:domain-storage",
+				"test:logic",
+				"test:lsp",
+				"test:monitor-otel",
+				"test:monitor-tui",
+				"test:out-junit",
+				"test:recorder",
+				"test:shu",
+				"test:storage-fs",
+				"test:storage-mem",
+				"test:tooling",
+				"test:utils",
+				"test:web-accessibility-axe",
+				"test:web-playwright",
+				"test:web-server-hono"
+			]
+		},
+		"test:rules": {
+			"command": "vitest run --project rules --passWithNoTests --reporter=default --reporter=junit --outputFile.junit=build-local/test-results/rules.xml",
+			"files": ["**", "!.git/**", "!**/.wireit/**", "!**/node_modules/**", "!**/build/**", "!**/build-local/**", "!**/capture/**", "!**/*.tsbuildinfo"],
+			"output": ["build-local/test-results/rules.xml"]
+		},
+		"test:scripts": {
+			"command": "vitest run --project unit --passWithNoTests --reporter=default --reporter=junit --outputFile.junit=build-local/test-results/scripts.xml scripts/",
+			"files": ["**", "!.git/**", "!**/.wireit/**", "!**/node_modules/**", "!**/build/**", "!**/build-local/**", "!**/capture/**", "!**/*.tsbuildinfo"],
+			"output": ["build-local/test-results/scripts.xml"]
+		},
+		"test:cli": {
+			"command": "vitest run --project unit --passWithNoTests --reporter=default --reporter=junit --outputFile.junit=build-local/test-results/cli.xml modules/cli/",
+			"dependencies": ["test:core", "test:logic"],
+			"files": [
+				"modules/cli/**",
+				"vite.config.ts",
+				"tsconfig*.json",
+				"modules/tsconfig.settings.json",
+				"!**/node_modules/**",
+				"!**/build/**",
+				"!**/build-local/**",
+				"!**/capture/**",
+				"!**/*.tsbuildinfo",
+				"!**/actualities.json"
+			],
+			"output": ["build-local/test-results/cli.xml"]
+		},
+		"test:core": {
+			"command": "vitest run --project unit --passWithNoTests --reporter=default --reporter=junit --outputFile.junit=build-local/test-results/core.xml modules/core/",
+			"dependencies": [],
+			"files": [
+				"modules/core/**",
+				"vite.config.ts",
+				"tsconfig*.json",
+				"modules/tsconfig.settings.json",
+				"!**/node_modules/**",
+				"!**/build/**",
+				"!**/build-local/**",
+				"!**/capture/**",
+				"!**/*.tsbuildinfo",
+				"!**/actualities.json"
+			],
+			"output": ["build-local/test-results/core.xml"]
+		},
+		"test:domain-storage": {
+			"command": "vitest run --project unit --passWithNoTests --reporter=default --reporter=junit --outputFile.junit=build-local/test-results/domain-storage.xml modules/domain-storage/",
+			"dependencies": ["test:core"],
+			"files": [
+				"modules/domain-storage/**",
+				"vite.config.ts",
+				"tsconfig*.json",
+				"modules/tsconfig.settings.json",
+				"!**/node_modules/**",
+				"!**/build/**",
+				"!**/build-local/**",
+				"!**/capture/**",
+				"!**/*.tsbuildinfo",
+				"!**/actualities.json"
+			],
+			"output": ["build-local/test-results/domain-storage.xml"]
+		},
+		"test:logic": {
+			"command": "vitest run --project unit --passWithNoTests --reporter=default --reporter=junit --outputFile.junit=build-local/test-results/logic.xml modules/logic/",
+			"dependencies": ["test:core"],
+			"files": [
+				"modules/logic/**",
+				"vite.config.ts",
+				"tsconfig*.json",
+				"modules/tsconfig.settings.json",
+				"!**/node_modules/**",
+				"!**/build/**",
+				"!**/build-local/**",
+				"!**/capture/**",
+				"!**/*.tsbuildinfo",
+				"!**/actualities.json"
+			],
+			"output": ["build-local/test-results/logic.xml"]
+		},
+		"test:lsp": {
+			"command": "vitest run --project unit --passWithNoTests --reporter=default --reporter=junit --outputFile.junit=build-local/test-results/lsp.xml modules/lsp/",
+			"dependencies": ["test:core", "test:logic"],
+			"files": [
+				"modules/lsp/**",
+				"vite.config.ts",
+				"tsconfig*.json",
+				"modules/tsconfig.settings.json",
+				"!**/node_modules/**",
+				"!**/build/**",
+				"!**/build-local/**",
+				"!**/capture/**",
+				"!**/*.tsbuildinfo",
+				"!**/actualities.json"
+			],
+			"output": ["build-local/test-results/lsp.xml"]
+		},
+		"test:monitor-otel": {
+			"command": "vitest run --project unit --passWithNoTests --reporter=default --reporter=junit --outputFile.junit=build-local/test-results/monitor-otel.xml modules/monitor-otel/",
+			"dependencies": ["test:core", "test:logic"],
+			"files": [
+				"modules/monitor-otel/**",
+				"vite.config.ts",
+				"tsconfig*.json",
+				"modules/tsconfig.settings.json",
+				"!**/node_modules/**",
+				"!**/build/**",
+				"!**/build-local/**",
+				"!**/capture/**",
+				"!**/*.tsbuildinfo",
+				"!**/actualities.json"
+			],
+			"output": ["build-local/test-results/monitor-otel.xml"]
+		},
+		"test:monitor-tui": {
+			"command": "vitest run --project unit --passWithNoTests --reporter=default --reporter=junit --outputFile.junit=build-local/test-results/monitor-tui.xml modules/monitor-tui/",
+			"dependencies": ["test:core"],
+			"files": [
+				"modules/monitor-tui/**",
+				"vite.config.ts",
+				"tsconfig*.json",
+				"modules/tsconfig.settings.json",
+				"!**/node_modules/**",
+				"!**/build/**",
+				"!**/build-local/**",
+				"!**/capture/**",
+				"!**/*.tsbuildinfo",
+				"!**/actualities.json"
+			],
+			"output": ["build-local/test-results/monitor-tui.xml"]
+		},
+		"test:out-junit": {
+			"command": "vitest run --project unit --passWithNoTests --reporter=default --reporter=junit --outputFile.junit=build-local/test-results/out-junit.xml modules/out-junit/",
+			"dependencies": ["test:core", "test:domain-storage", "test:logic", "test:storage-mem"],
+			"files": [
+				"modules/out-junit/**",
+				"vite.config.ts",
+				"tsconfig*.json",
+				"modules/tsconfig.settings.json",
+				"!**/node_modules/**",
+				"!**/build/**",
+				"!**/build-local/**",
+				"!**/capture/**",
+				"!**/*.tsbuildinfo",
+				"!**/actualities.json"
+			],
+			"output": ["build-local/test-results/out-junit.xml"]
+		},
+		"test:recorder": {
+			"command": "vitest run --project unit --passWithNoTests --reporter=default --reporter=junit --outputFile.junit=build-local/test-results/recorder.xml modules/recorder/",
+			"dependencies": ["test:core", "test:logic", "test:web-playwright"],
+			"files": [
+				"modules/recorder/**",
+				"vite.config.ts",
+				"tsconfig*.json",
+				"modules/tsconfig.settings.json",
+				"!**/node_modules/**",
+				"!**/build/**",
+				"!**/build-local/**",
+				"!**/capture/**",
+				"!**/*.tsbuildinfo",
+				"!**/actualities.json"
+			],
+			"output": ["build-local/test-results/recorder.xml"]
+		},
+		"test:shu": {
+			"command": "vitest run --project unit --passWithNoTests --reporter=default --reporter=junit --outputFile.junit=build-local/test-results/shu.xml modules/shu/",
+			"dependencies": [
+				"test:cli",
+				"test:core",
+				"test:domain-storage",
+				"test:logic",
+				"test:storage-fs",
+				"test:storage-mem",
+				"test:tooling",
+				"test:web-playwright",
+				"test:web-server-hono"
+			],
+			"files": [
+				"modules/shu/**",
+				"vite.config.ts",
+				"tsconfig*.json",
+				"modules/tsconfig.settings.json",
+				"!**/node_modules/**",
+				"!**/build/**",
+				"!**/build-local/**",
+				"!**/capture/**",
+				"!**/*.tsbuildinfo",
+				"!**/actualities.json"
+			],
+			"output": ["build-local/test-results/shu.xml"]
+		},
+		"test:storage-fs": {
+			"command": "vitest run --project unit --passWithNoTests --reporter=default --reporter=junit --outputFile.junit=build-local/test-results/storage-fs.xml modules/storage-fs/",
+			"dependencies": ["test:core", "test:domain-storage", "test:logic"],
+			"files": [
+				"modules/storage-fs/**",
+				"vite.config.ts",
+				"tsconfig*.json",
+				"modules/tsconfig.settings.json",
+				"!**/node_modules/**",
+				"!**/build/**",
+				"!**/build-local/**",
+				"!**/capture/**",
+				"!**/*.tsbuildinfo",
+				"!**/actualities.json"
+			],
+			"output": ["build-local/test-results/storage-fs.xml"]
+		},
+		"test:storage-mem": {
+			"command": "vitest run --project unit --passWithNoTests --reporter=default --reporter=junit --outputFile.junit=build-local/test-results/storage-mem.xml modules/storage-mem/",
+			"dependencies": ["test:core", "test:domain-storage", "test:logic"],
+			"files": [
+				"modules/storage-mem/**",
+				"vite.config.ts",
+				"tsconfig*.json",
+				"modules/tsconfig.settings.json",
+				"!**/node_modules/**",
+				"!**/build/**",
+				"!**/build-local/**",
+				"!**/capture/**",
+				"!**/*.tsbuildinfo",
+				"!**/actualities.json"
+			],
+			"output": ["build-local/test-results/storage-mem.xml"]
+		},
+		"test:tooling": {
+			"command": "vitest run --project unit --passWithNoTests --reporter=default --reporter=junit --outputFile.junit=build-local/test-results/tooling.xml modules/tooling/",
+			"dependencies": [],
+			"files": [
+				"modules/tooling/**",
+				"vite.config.ts",
+				"tsconfig*.json",
+				"modules/tsconfig.settings.json",
+				"!**/node_modules/**",
+				"!**/build/**",
+				"!**/build-local/**",
+				"!**/capture/**",
+				"!**/*.tsbuildinfo",
+				"!**/actualities.json"
+			],
+			"output": ["build-local/test-results/tooling.xml"]
+		},
+		"test:utils": {
+			"command": "vitest run --project unit --passWithNoTests --reporter=default --reporter=junit --outputFile.junit=build-local/test-results/utils.xml modules/utils/",
+			"dependencies": ["test:core"],
+			"files": [
+				"modules/utils/**",
+				"vite.config.ts",
+				"tsconfig*.json",
+				"modules/tsconfig.settings.json",
+				"!**/node_modules/**",
+				"!**/build/**",
+				"!**/build-local/**",
+				"!**/capture/**",
+				"!**/*.tsbuildinfo",
+				"!**/actualities.json"
+			],
+			"output": ["build-local/test-results/utils.xml"]
+		},
+		"test:web-accessibility-axe": {
+			"command": "vitest run --project unit --passWithNoTests --reporter=default --reporter=junit --outputFile.junit=build-local/test-results/web-accessibility-axe.xml modules/web-accessibility-axe/",
+			"dependencies": ["test:core", "test:domain-storage", "test:logic", "test:storage-mem", "test:web-playwright"],
+			"files": [
+				"modules/web-accessibility-axe/**",
+				"vite.config.ts",
+				"tsconfig*.json",
+				"modules/tsconfig.settings.json",
+				"!**/node_modules/**",
+				"!**/build/**",
+				"!**/build-local/**",
+				"!**/capture/**",
+				"!**/*.tsbuildinfo",
+				"!**/actualities.json"
+			],
+			"output": ["build-local/test-results/web-accessibility-axe.xml"]
+		},
+		"test:web-playwright": {
+			"command": "vitest run --project unit --passWithNoTests --reporter=default --reporter=junit --outputFile.junit=build-local/test-results/web-playwright.xml modules/web-playwright/",
+			"dependencies": ["test:core", "test:domain-storage", "test:logic", "test:storage-mem", "test:web-server-hono"],
+			"files": [
+				"modules/web-playwright/**",
+				"vite.config.ts",
+				"tsconfig*.json",
+				"modules/tsconfig.settings.json",
+				"!**/node_modules/**",
+				"!**/build/**",
+				"!**/build-local/**",
+				"!**/capture/**",
+				"!**/*.tsbuildinfo",
+				"!**/actualities.json"
+			],
+			"output": ["build-local/test-results/web-playwright.xml"]
+		},
+		"test:web-server-hono": {
+			"command": "vitest run --project unit --passWithNoTests --reporter=default --reporter=junit --outputFile.junit=build-local/test-results/web-server-hono.xml modules/web-server-hono/",
+			"dependencies": ["test:core", "test:logic"],
+			"files": [
+				"modules/web-server-hono/**",
+				"vite.config.ts",
+				"tsconfig*.json",
+				"modules/tsconfig.settings.json",
+				"!**/node_modules/**",
+				"!**/build/**",
+				"!**/build-local/**",
+				"!**/capture/**",
+				"!**/*.tsbuildinfo",
+				"!**/actualities.json"
+			],
+			"output": ["build-local/test-results/web-server-hono.xml"]
 		}
 	}
 }

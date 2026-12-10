@@ -55,6 +55,9 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      # wireit keeps each test script's result in the GitHub Actions cache under the hash of its inputs, and skips a script that passed with them.
+      - uses: google/wireit@setup-github-actions-caching/v2
+
       - name: Run unit tests
         run: npm test
 

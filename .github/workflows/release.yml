@@ -37,8 +37,11 @@ jobs:
       - name: Build
         run: npm run build
 
+      # A release runs every test, without a cached result.
       - name: Test
         run: npm test
+        env:
+          WIREIT_CACHE: none
 
       - name: Integration test
         run: npm run test:integration
