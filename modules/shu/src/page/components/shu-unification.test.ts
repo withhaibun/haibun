@@ -104,6 +104,9 @@ describe("shu-unification", () => {
 		handle = setupShuTest();
 		clearStoredFields(SHU_TAG.UNIFICATION);
 		provideLayout();
+		// The panel renders each goal's description through fieldRef, which reads the catalog: hold one, empty, so the lookup
+		// reads a catalog before the page reads actuality's steps.
+		declareRegistry(stepsShown([]));
 		// The view hash holds the deep link, which is module state: clear it the way the app does, or one test's
 		// open goal is the next one's starting point.
 		PageHash.mergeHashParams({ [UNIFICATION_PARAM.GOAL]: undefined, [UNIFICATION_PARAM.WAYPOINT]: undefined }, PageHash.HASH_WRITE.replacement);
@@ -199,6 +202,7 @@ describe("shu-unification", () => {
 		const ISSUE = { method: "Issue-issueReport", stepperName: "Issue", stepName: "issueReport", pattern: "issue report" };
 		handle.teardown();
 		handle = setupShuTest({ dispatch: (method) => (method === SHOW_STEP_DEFINITIONS_METHOD ? stepsShown([ISSUE]) : undefined) });
+		declareRegistry(stepsShown([ISSUE]));
 		const plan: TOfferedPlan = { steps: [{ stepperName: ISSUE.stepperName, stepName: ISSUE.stepName, gwta: ISSUE.pattern, produces: "report" }], bindings: [] };
 		const panel = await offeredPanel({
 			goals: [{ domain: "report", description: "Audit report", resolution: { verdict: "unknown", goal: "report", factIds: [], plans: [plan] } }],

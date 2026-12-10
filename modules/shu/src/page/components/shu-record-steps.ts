@@ -31,7 +31,9 @@ import { unaddressedRecord } from "../controllers/pane-controller.js";
 import type { TPageRefusal } from "../domains/refusal.js";
 import { disclosure, SHU_SOFT_SELECTION_CSS, shuBaseStyles } from "./styles.js";
 import { SentFileSchema, fileDataBlob } from "@haibun/core/lib/domains/media-object.js";
-import { viewedInBrowser } from "@haibun/core/lib/domains/media-types.js";
+import { MEDIA_TYPE, viewedInBrowser } from "@haibun/core/lib/domains/media-types.js";
+import { fieldMediaOf } from "../controllers/catalog-controller.js";
+import { markdownTpl } from "./shu-markdown.js";
 import { saveFile, showFile } from "../controllers/file-controller.js";
 import { STEP_ASKS, type TCallLink, type TRecordStep } from "@haibun/core/lib/domains/hypermedia.js";
 import { onStepsChanged } from "../controllers/registry-controller.js";
@@ -68,11 +70,13 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 			.record-step-btn {
 				display: inline-flex; align-items: center; gap: var(--shu-space-2); padding: var(--shu-space-1) var(--shu-space-4); font-size: var(--shu-font-sm);
 				background: var(--shu-bg-input); color: var(--shu-fg); border: var(--shu-border-w) solid var(--shu-border-strong);
-				border-radius: var(--shu-radius); cursor: pointer; text-decoration: none; user-select: none;
+				border-radius: var(--shu-radius); cursor: pointer; text-decoration: none; user-select: none; position: relative;
 			}
 			.record-step-btn:hover { background: var(--shu-bg-hover); }
 			.record-step-btn.act { border-color: var(--shu-accent); font-weight: 500; }
 			.record-step-btn.active { ${unsafeCSS(SHU_SOFT_SELECTION_CSS)} }
+			.btn-tooltip { display: none; position: absolute; left: 0; top: 100%; z-index: 1; max-width: 40ch; padding: var(--shu-space-2); background: var(--shu-bg-elevated); border: var(--shu-border-w) solid var(--shu-border); border-radius: var(--shu-radius); text-align: left; font-weight: 400; white-space: normal; }
+			.record-step-btn:hover .btn-tooltip { display: block; }
 			.lock-mark { font-size: var(--shu-font-xs); }
 			.record-steps-bar > .shu-disclosure { border: 0; padding: 0; margin: 0; }
 			.record-steps-bar > .shu-disclosure[open] { flex-basis: 100%; }
@@ -189,6 +193,9 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 		const active = this.state.activeStep === key;
 		const tooltip = this.#titleOf(step, allowed);
 		const normalized = normalizeStepKey(key);
+		// The step's summary is its description's text: where the record's type declares that field markdown, the tooltip renders it
+		// through <shu-markdown>, as every other surface of a markdown field does.
+		const markdown = fieldMediaOf(this.#address().label, "description") === MEDIA_TYPE.markdown;
 
 		return html`
 			<button
@@ -205,6 +212,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 			>
 				${allowed ? nothing : html`<span class="lock-mark" ${decorative()}>🔒</span>`}
 				<span class="btn-text">${this.#labelOf(step)}</span>
+				${markdown ? html`<span class="btn-tooltip" ${decorative()}>${markdownTpl(tooltip)}</span>` : nothing}
 			</button>
 		`;
 	}

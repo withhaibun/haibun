@@ -30,7 +30,7 @@ import { graphToQuads } from "../derivations/graph-quads.js";
 import { mountGraphPresenter, presenterIn } from "../controllers/presenter-controller.js";
 import { persistingUnder, provideGraphScope } from "../graph/controllers/graph-scope.js";
 import type { TGraphPresenter, TPresenterNodeClick } from "../ports.js";
-import { domainRef, factIdRef, recordRef, stepRef } from "./shu-ref.js";
+import { domainRef, factIdRef, fieldRef, recordRef, stepRef } from "./shu-ref.js";
 import { whyTpl } from "./why.js";
 import { stateBadgeTpl } from "./state-badge.js";
 import { stepDerivation, type TBadgeDerivation } from "@haibun/core/lib/domains/state-badge.js";
@@ -603,7 +603,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		return html`<div class=${cls} data-concern=${SHU_CONCERNS.goal} data-concern-key=${g.domain} data-goal-domain=${g.domain}>
 			<button class="goal-header" type="button" data-goal-domain=${g.domain} ${this.controlOf("openGoal", g.domain)} data-concern=${SHU_CONCERNS["goal-toggle"]} data-concern-key=${g.domain} @click=${(e: Event): void => this.onGoalHeaderClick(e, g.domain)}>
 				<div class="goal-heading">
-					<span class="goal-description" data-concern=${SHU_CONCERNS["goal-description"]} data-concern-key=${g.domain}>${g.description}</span>
+					<span class="goal-description" data-concern=${SHU_CONCERNS["goal-description"]} data-concern-key=${g.domain}>${fieldRef(g.domain, "description", g.description)}</span>
 					<code class="goal-name" data-concern=${SHU_CONCERNS["goal-name"]} data-concern-key=${g.domain}>${g.domain}</code>
 				</div>
 				<span class="finding" data-concern=${SHU_CONCERNS["goal-finding"]} data-concern-key=${g.domain}>${verdict}</span>
