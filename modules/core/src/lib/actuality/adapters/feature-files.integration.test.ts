@@ -1,9 +1,9 @@
 import { testTempDir } from "../../test/temp-dir.js";
-import nodeFS, { readFileSync, writeFileSync } from "node:fs";
+import nodeFS, { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it, expect } from "vitest";
 
-import { basesFrom } from "../../domains/util.js";
+import { basesFrom, Refused } from "../../domains/util.js";
 import { TFileSystem } from "../../adapters/workspace-lib.js";
 import { featureFiles, shouldProcess } from "./feature-files.js";
 
@@ -93,6 +93,33 @@ describe("the feature files of a file system", () => {
 	it("names the filter where it doesn't match a feature a base holds, so the base doesn't read as empty", async () => {
 		const collecting = featureFiles(nfs({ "/b/features": { "graph.feature": "#" } })).collect(["/b"], ["ask-vc"], undefined);
 		await expect(collecting).rejects.toThrow('"/b" doesn\'t hold a feature or a background that matches "ask-vc"');
+	});
+});
+
+describe("the name a kireji module exports for its directory", () => {
+	/** A base that holds a feature, and a kireji module in its `dir` directory that exports `exported`. */
+	const baseWith = (dir: "features" | "backgrounds", exported: string): string => {
+		const base = testTempDir("kireji-export-");
+		for (const name of ["features", "backgrounds"]) mkdirSync(join(base, name));
+		writeFileSync(join(base, "features", "plain.feature"), "#");
+		writeFileSync(join(base, dir, "one.feature.ts"), `export const ${exported} = { "A feature": ["a step"] };\n`);
+		return base;
+	};
+
+	it.each(["features", "backgrounds"] as const)("takes a %s directory's module that exports %s", async (dir) => {
+		const collected = await featureFiles(nodeFS).collect([baseWith(dir, dir)], undefined, undefined);
+		expect(collected[dir].map(({ path }) => path)).toContain(`/${dir}/one.feature.ts`);
+	});
+
+	it.each([
+		["backgrounds", "features"],
+		["features", "backgrounds"],
+	] as const)("refuses a %s directory's module that exports %s, naming the export its directory takes", async (dir, exported) => {
+		const refusal = await featureFiles(nodeFS)
+			.collect([baseWith(dir, exported)], undefined, undefined)
+			.catch((e: unknown) => e);
+		expect(refusal).toBeInstanceOf(Refused);
+		expect((refusal as Refused).message).toContain(`must export '${dir}': it exports '${exported}', which names the other directory`);
 	});
 });
 
