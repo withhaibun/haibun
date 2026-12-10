@@ -304,6 +304,27 @@ describe("how long a group's features took", () => {
 	});
 });
 
+describe("an entry written before its features stated their traces", () => {
+	it("is refused with its remedy by the one schema that reads the file, where a looser reader dropped it with a warning", async () => {
+		const { dir, config } = aGroup();
+		const v = await verified(dir, config);
+		const file = path.join(dir, ACTUALITIES_FILE);
+		const feature = { text: "a", status: RECORDED_STATUS.completed, tookMs: 1, steps: 2 };
+		nodeFS.writeFileSync(
+			file,
+			JSON.stringify({
+				[v.machine]: { [v.conditions]: { filter: "", actuality: { text: "tests", status: RECORDED_STATUS.completed, tookMs: 1 }, features: { "/a.feature": feature } } },
+			}),
+		);
+		const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+		expect(() => recordFeatures(v, RECORDED_STATUS.completed, { "/a.feature": 100 })).toThrow(
+			/doesn't hold actualities by machine and conditions: .*\. Restore it from git or remove it\./s,
+		);
+		expect(warned, "the entry isn't read as missing evidence").not.toHaveBeenCalled();
+		warned.mockRestore();
+	});
+});
+
 describe("the key of an actuality's conditions", () => {
 	it("is the same for a run whose ports move by an offset, since the ports don't change what it runs or reports", () => {
 		const conditions = { configPath: "tests/config.json", specl, bases: [], cwd: "/", filter: [], options: {}, moduleOptions: {} };
