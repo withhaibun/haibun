@@ -43,7 +43,7 @@ beforeAll(async () => {
 
 afterAll(() => opened?.close());
 test(
-	"the column's menu offers Information, and the main view holds no verdict badge",
+	"the verdict shows in the pane's shared Details view, not in the column's main view",
 	async () => {
 		await opened.page
 			.waitForFunction(() => (document.querySelector("shu-entity-column")?.shadowRoot?.innerHTML ?? "").length > 0, undefined, { timeout: SHOWS_MS })
@@ -51,9 +51,18 @@ test(
 				throw new Error("no column: " + String(e));
 			});
 		const main = await opened.page.evaluate(() => document.querySelector("shu-entity-column")?.shadowRoot?.querySelector('[data-concern="shu:state-badge"]')?.textContent ?? null);
-		expect(main, "the main view holds no verdict badge").toBeNull();
+		expect(main, "the column's main view holds no verdict badge").toBeNull();
 		const menu = await opened.page.evaluate(() => (globalThis as unknown as { menu: () => string[] }).menu());
-		expect(menu).toContain("Information");
+		expect(menu, "the menu offers no Information of its own").not.toContain("Information");
+		await opened.page.evaluate(() => (globalThis as unknown as { details: () => void }).details());
+		await opened.page
+			.waitForFunction(
+				() => (document.querySelector("shu-column-pane")?.shadowRoot?.querySelector('[data-concern="shu:pane-declaration"]')?.textContent ?? "").includes("Schema"),
+				{ timeout: SHOWS_MS },
+			)
+			.catch((e: unknown) => {
+				throw new Error("no shared Details view: " + String(e));
+			});
 	},
 	3 * SHOWS_MS,
 );

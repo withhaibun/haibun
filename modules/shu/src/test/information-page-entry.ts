@@ -44,7 +44,7 @@ const mount = (): void => {
 	const column = document.createElement(SHU_TAG.ENTITY_COLUMN) as ShuEntityColumn;
 	pane.append(column);
 	document.body.append(pane);
-	Object.assign(globalThis, { information: () => column.columnActions()[0]?.press(), menu: () => column.columnActions().map((a) => a.label) });
+	Object.assign(globalThis, { details: () => pane.applyTapAction("inspect"), menu: () => column.columnActions().map((a) => a.label) });
 	void column.open("t1", "Task");
 };
 void customElements.whenDefined(SHU_TAG.ENTITY_COLUMN).then(mount);

@@ -18,6 +18,8 @@ import { catalogOf } from "../../test/catalog-fixture.js";
 import { endPage } from "../adapters/page-held.js";
 import { CELL_KIND } from "../derivations/cell-again.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
+import { ShuColumnPane } from "./shu-column-pane.js";
+import { provideLayout } from "../../test/jsdom-layout.js";
 import { ShuCellAgain } from "./shu-cell-again.js";
 
 const AT = "2026-12-06T00:00:00.000Z";
@@ -42,6 +44,7 @@ const control = (root: ParentNode | null | undefined, id: string) => root?.query
 describe("a stale cell's control", () => {
 	let handle: TShuTestHandle;
 	beforeEach(() => {
+		provideLayout();
 		endPage();
 		if (!customElements.get("shu-spinner")) customElements.define("shu-spinner", class extends HTMLElement {});
 		const entity = () => ({
@@ -57,11 +60,12 @@ describe("a stale cell's control", () => {
 	afterEach(() => handle.teardown());
 
 	it("shows a stale step cell's control beside its stale badge", async () => {
-		const el = document.body.appendChild(new ShuEntityColumn());
+		const pane = document.body.appendChild(new ShuColumnPane());
+		const el = pane.appendChild(new ShuEntityColumn());
+		pane.applyTapAction("inspect");
 		await el.open(CELL.id, NOTE_LABEL);
-		el.columnActions()[0]?.press();
 		const cell = await vi.waitFor(() => {
-			const found = el.shadowRoot?.querySelector<ShuCellAgain>(SHU_TAG.CELL_AGAIN);
+			const found = pane.shadowRoot?.querySelector<ShuCellAgain>(SHU_TAG.CELL_AGAIN);
 			if (!found) throw new Error("the cell's control isn't shown yet");
 			return found;
 		});

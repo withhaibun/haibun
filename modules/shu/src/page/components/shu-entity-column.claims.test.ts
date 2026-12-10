@@ -4,6 +4,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { STATEMENT_STATUS, STATUS_MARK, VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
+import { ShuColumnPane } from "./shu-column-pane.js";
+import { provideLayout } from "../../test/jsdom-layout.js";
 import { clearStoredFields, setupShuTest, makeEntityDispatch, type TShuTestHandle } from "../../test/setup.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { endPage } from "../adapters/page-held.js";
@@ -37,6 +39,7 @@ const taskDispatch = (claims: readonly TRecordClaim[]) =>
 describe("shu-entity-column claims", () => {
 	let handle: TShuTestHandle;
 	beforeEach(() => {
+		provideLayout();
 		endPage();
 		if (!customElements.get("shu-spinner")) customElements.define("shu-spinner", class extends HTMLElement {});
 		handle = setupShuTest({ dispatch: taskDispatch(CLAIMS) });
@@ -44,30 +47,34 @@ describe("shu-entity-column claims", () => {
 	});
 	afterEach(() => handle.teardown());
 
-	const badges = (el: ShuEntityColumn, concern: string): Element[] => [...(el.shadowRoot?.querySelectorAll(concern) ?? [])];
+	const badges = (el: { shadowRoot: ShadowRoot | null }, concern: string): Element[] => [...(el.shadowRoot?.querySelectorAll(concern) ?? [])];
 
 	it("states each claim as a status badge: the heading's, a missing field's and the whole record's, each once", async () => {
-		const el = document.body.appendChild(new ShuEntityColumn());
+		const pane = document.body.appendChild(new ShuColumnPane());
+		const el = pane.appendChild(new ShuEntityColumn());
+		pane.applyTapAction("inspect");
 		await el.open("t1", "Task");
-		el.columnActions()[0]?.press();
 		const title = await vi.waitFor(() => {
 			const found = badges(el, targetSelector(SHU_TARGETS["entity-field-status"]("title")));
 			if (found.length === 0) throw new Error("the claims aren't shown yet");
 			return found;
-		});
+		}, 5000);
+
 		expect(title.map((badge) => badge.getAttribute("data-state"))).toEqual([VERDICT.proved]);
 		expect(title[0]?.closest("h2"), "the title's status is the heading's").not.toBeNull();
-		expect(badges(el, targetSelector(SHU_TARGETS["entity-field-status"]("owner"))).map((badge) => badge.getAttribute("data-state"))).toEqual([VERDICT.unknown]);
-		const whole = badges(el, targetSelector(SHU_TARGETS["entity-claim-status"]));
+		expect(badges(pane, targetSelector(SHU_TARGETS["entity-field-status"]("owner"))).map((badge) => badge.getAttribute("data-state"))).toEqual([VERDICT.unknown]);
+		const whole = badges(pane, targetSelector(SHU_TARGETS["entity-claim-status"]));
 		expect(
 			whole.map((badge) => badge.getAttribute("aria-label")),
 			"the claim two steps made reads once",
 		).toEqual([`${VERDICT.proved}: ${CONSISTENT}`]);
-		expect(el.shadowRoot?.textContent, "the proof's wording isn't the column's").not.toContain("the reasoner doesn't entail");
-	});
+		expect(pane.shadowRoot?.textContent, "the proof's wording isn't the column's").not.toContain("the reasoner doesn't entail");
+	}, 10_000);
 
 	it("opens the derivation of the step that made a claim from its badge", async () => {
-		const el = document.body.appendChild(new ShuEntityColumn());
+		const pane = document.body.appendChild(new ShuColumnPane());
+		const el = pane.appendChild(new ShuEntityColumn());
+		pane.applyTapAction("inspect");
 		await el.open("t1", "Task");
 		const badge = await vi.waitFor(() => {
 			const found = el.shadowRoot?.querySelector<HTMLElement>(targetSelector(SHU_TARGETS["entity-field-status"]("title")));
@@ -81,7 +88,9 @@ describe("shu-entity-column claims", () => {
 	});
 
 	it("shows a field's status beside its value, described by the claim's sentence", async () => {
-		const el = document.body.appendChild(new ShuEntityColumn());
+		const pane = document.body.appendChild(new ShuColumnPane());
+		const el = pane.appendChild(new ShuEntityColumn());
+		pane.applyTapAction("inspect");
 		await el.open("t1", "Task");
 		const status = await vi.waitFor(() => {
 			const found = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["entity-field-status"]("title")));
@@ -93,7 +102,9 @@ describe("shu-entity-column claims", () => {
 	});
 
 	it("links a field to the passage that quotes its value, named by where it is quoted and the step that extracted it", async () => {
-		const el = document.body.appendChild(new ShuEntityColumn());
+		const pane = document.body.appendChild(new ShuColumnPane());
+		const el = pane.appendChild(new ShuEntityColumn());
+		pane.applyTapAction("inspect");
 		await el.open("t1", "Task");
 		const link = await vi.waitFor(() => {
 			const found = el.shadowRoot?.querySelector<HTMLAnchorElement>(targetSelector(SHU_TARGETS["entity-field-evidence"]("title")));
@@ -117,7 +128,9 @@ describe("shu-entity-column assumed field", () => {
 	afterEach(() => handle.teardown());
 
 	it("shows a field a passage of outside input quotes as assumed where a claim hasn't determined it", async () => {
-		const el = document.body.appendChild(new ShuEntityColumn());
+		const pane = document.body.appendChild(new ShuColumnPane());
+		const el = pane.appendChild(new ShuEntityColumn());
+		pane.applyTapAction("inspect");
 		await el.open("t1", "Task");
 		const status = await vi.waitFor(() => {
 			const found = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["entity-field-status"]("title")));
@@ -140,7 +153,9 @@ describe("shu-entity-column passage of an edited Body", () => {
 	afterEach(() => handle.teardown());
 
 	it("marks the passage stale in place of its link, and doesn't show the field as resting on it", async () => {
-		const el = document.body.appendChild(new ShuEntityColumn());
+		const pane = document.body.appendChild(new ShuColumnPane());
+		const el = pane.appendChild(new ShuEntityColumn());
+		pane.applyTapAction("inspect");
 		await el.open("t1", "Task");
 		const stale = await vi.waitFor(() => {
 			const found = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["entity-field-evidence-stale"]("title")));

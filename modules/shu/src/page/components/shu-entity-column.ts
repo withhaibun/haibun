@@ -74,7 +74,6 @@ import { fieldOfRel, statusExpression } from "../derivations/target-counts.js";
 import type { TEvidence, TRecordClaim } from "../domains/claims.js";
 import { correctionBadgeTpl, stalenessBadgeTpl, stateBadgeTpl } from "./state-badge.js";
 import { assumedBadge, claimBadge, revokedBadge } from "../derivations/state-badge.js";
-import { STEP_ASKS } from "@haibun/core/lib/domains/call-links.js";
 import type { TCorrectionRead, TStaleness } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { BODY_READING_STYLE } from "../derivations/markdown.js";
 import { nameTpl, recordRef, typeRef } from "./shu-ref.js";
@@ -97,6 +96,7 @@ import { conversations, recordSteps } from "../controllers/registry-controller.j
 import { cellAgainOf } from "../derivations/cell-again.js";
 import "./shu-cell-again.js";
 import { normalizeStepKey } from "../derivations/steps.js";
+import type { ShuColumnPane } from "./shu-column-pane.js";
 import type { ShuRecordSteps } from "./shu-record-steps.js";
 import "./shu-record-steps.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
@@ -376,6 +376,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		if (cited.ok) this.#evidence = cited.value;
 		else this.#claimsRefusal = cited.refusal;
 		this.requestUpdate();
+		(this.closest(SHU_TAG.COLUMN_PANE) as ShuColumnPane | null)?.requestUpdate();
 	}
 
 	/** Apply one entity result (from the shared store or a fresh fetch) to the render fields. */
@@ -469,18 +470,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	/** The record's steps, which the column actions drawer lists while this column is active. */
 	override columnActions(): TColumnAction[] {
 		const steps = this.renderRoot.querySelector<ShuRecordSteps>(SHU_TAG.RECORD_STEPS);
-		const information: TColumnAction = {
-			concern: pageConcern("entity-information"),
-			label: "Information",
-			title: "The record's information: what the reasoner proved of it",
-			asks: STEP_ASKS.read,
-			locked: false,
-			press: () => {
-				this.#information = !this.#information;
-				this.requestUpdate();
-			},
-		};
-		return [information, ...(steps === null ? [] : steps.offers())];
+		return steps === null ? [] : steps.offers();
 	}
 
 	/** Provides the record the column shows, by its address and the calls it offers, where it shows one record. */
@@ -575,15 +565,11 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		// where it states that, its reading (its body, or its fields where it doesn't hold one), what links it, and then its details,
 		// so opening the details doesn't move the body below the metadata.
 		const refused = this.#statedError === undefined ? nothing : html`<shu-refusal .refusal=${this.#statedError}></shu-refusal>`;
-		const information = this.#information
-			? html`<section class="entity-information" ${labelledAs("Record information")} data-concern=${pageConcern("entity-information")}>${this.readStatesTpl()}</section>`
-			: nothing;
-		return html`${safeHTML(this.emitHypermediaScript(this.#augmentedProducts() ?? this.products))}${this.renderColumnSettings()}<div class="entity-content ${this.#isFuture() ? TIME_SYNC_CLASS.FUTURE : ""}" data-concern=${SHU_CONCERNS["entity-details"]}>${this.renderFromStore()}${identity}${information}${recordStepsBar}${refused}${reading}${this.renderBodyArea(contentIframe)}${this.renderIncoming()}${this.renderLinks(true)}${details}</div>`;
+		return html`${safeHTML(this.emitHypermediaScript(this.#augmentedProducts() ?? this.products))}${this.renderColumnSettings()}<div class="entity-content ${this.#isFuture() ? TIME_SYNC_CLASS.FUTURE : ""}" data-concern=${SHU_CONCERNS["entity-details"]}>${this.renderFromStore()}${identity}${recordStepsBar}${refused}${reading}${this.renderBodyArea(contentIframe)}${this.renderIncoming()}${this.renderLinks(true)}${details}</div>`;
 	}
 
 	/** The field that shows the record's id as a link to the record, and the id field where another field shows it. A record whose id field and
 	 *  another field hold one value, as a Person's id and its mailbox do, shows the value once, in the other field. Set as each render begins. */
-	#information = false;
 	#idShownIn: string | undefined = undefined;
 	#idHidden: string | undefined = undefined;
 
@@ -1118,6 +1104,11 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	}
 
 	/** The badges of the states the record's read states beside its fields: its staleness and its held correction. */
+	/** The record's stated states, which the pane's shared Details view shows beside the view's declaration. */
+	override inspectionStates(): TemplateResult {
+		return this.readStatesTpl();
+	}
+
 	private readStatesTpl(): TemplateResult {
 		const corrected = this.#corrected === undefined ? nothing : correctionBadgeTpl(this.#corrected, this.address(), pageConcern("record-correction", this.state.individualId));
 		return html`${this.staleTpl()}${corrected}${this.#claimsTpl()}`;
