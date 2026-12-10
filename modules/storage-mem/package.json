@@ -13,9 +13,7 @@
 	"scripts": {
 		"build": "tsc -b .",
 		"build:watch": "tsc -b . --watch",
-		"prepublishOnly": "tsc -b .",
-		"test": "vitest run",
-		"test:watch": "vitest"
+		"prepublishOnly": "tsc -b ."
 	},
 	"keywords": [],
 	"author": "",
