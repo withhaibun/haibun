@@ -2,13 +2,14 @@ import { LOOPBACK_INTERFACE } from "@haibun/core/lib/domains/local-origin.js";
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { tmpdir } from "node:os";
-import { request } from "node:http";
+import { createServer, request } from "node:http";
+import { once } from "node:events";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ServerHono } from "./server-hono.js";
 import { systemClock } from "@haibun/core/lib/actuality/adapters/system-clock.js";
 import { QuadStore, newStoreChain } from "@haibun/core/lib/quad-store.js";
-import { EndpointLabels, misdirected, PRESENTED_AUTHORITY_HEADER, REQUEST_BODY_LIMIT_BYTES, UNPROVED_BODY_LIMIT_BYTES } from "../domains/web-server.js";
+import { EndpointLabels, WEB_SERVER_PORT_OPTION, misdirected, PRESENTED_AUTHORITY_HEADER, REQUEST_BODY_LIMIT_BYTES, UNPROVED_BODY_LIMIT_BYTES } from "../domains/web-server.js";
 import type { TServing } from "../pipelines/server-settings.js";
 import { PRODUCTION } from "@haibun/core/lib/domains/dev-mode.js";
 import { whyNotSignedInOnly } from "./auth.js";
@@ -179,6 +180,19 @@ describe("ServerHono", () => {
 		it("throws on invalid port", () => {
 			expect(() => server.listen("test", -1, LOOPBACK_INTERFACE)).toThrow("takes a port above 0");
 			expect(() => server.listen("test", NaN, LOOPBACK_INTERFACE)).toThrow("takes a port above 0");
+		});
+
+		it("refuses a port that another server of the process or another process holds, and states how to serve elsewhere", async () => {
+			const port = await freePort();
+			const occupant = createServer().listen(port, LOOPBACK_INTERFACE);
+			await once(occupant, "listening");
+			await expect(server.listen("test", port, LOOPBACK_INTERFACE)).rejects.toThrow(WEB_SERVER_PORT_OPTION);
+			occupant.close();
+			await server.listen("test", port, LOOPBACK_INTERFACE);
+			await expect(new ServerHono(mockLogger, "/tmp", () => store, systemClock, OPEN, componentCallOf).listen("again", port, LOOPBACK_INTERFACE)).rejects.toThrow(
+				WEB_SERVER_PORT_OPTION,
+			);
+			await server.close();
 		});
 
 		it("listens on a free port and closes", async () => {
