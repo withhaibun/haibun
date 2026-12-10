@@ -319,7 +319,8 @@ export type THypermediaTopology = {
 	/**
 	 * Where core holds the records of a type that core writes or derives. A backing store registers each persisted type
 	 * that doesn't state `heldBy`. `in-memory store` states that core's in-memory store holds the records. `declarations`
-	 * states that core derives the records from the declarations and rejects a write.
+	 * states that core derives the records from the declarations and rejects a write. `access ring` states that the store's ring of
+	 * recent reads and writes holds them, as `StoreAccess` records.
 	 */
 	heldBy?: THeldBy;
 	/** The default sort field when a query doesn't specify one. It must be one of this type's sort columns. Declare it for a type whose event or content time differs from its record creation time, such as an email's received time and its import time. Queries sort by generatedAtTime where a type doesn't declare it. */
@@ -371,7 +372,7 @@ export const EDIT_REVISIONS = { kept: "kept", replaced: "replaced" } as const;
 export type TEditRevisions = (typeof EDIT_REVISIONS)[keyof typeof EDIT_REVISIONS];
 
 /** Where core holds the records of a type that core writes or derives (`THypermediaTopology.heldBy`). */
-export const HELD_BY = { inMemoryStore: "in-memory store", declarations: "declarations" } as const;
+export const HELD_BY = { inMemoryStore: "in-memory store", declarations: "declarations", accessRing: "access ring" } as const;
 export type THeldBy = (typeof HELD_BY)[keyof typeof HELD_BY];
 
 /**

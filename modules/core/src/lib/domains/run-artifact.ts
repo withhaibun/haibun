@@ -109,7 +109,7 @@ export const runArtifactDomainDefinition: TDomainDefinition = declareDomain({
 			[RUN_ARTIFACT_FIELD.id]: LinkRelations.IDENTIFIER.rel,
 			// The type offers each artifact type as a filter because this field is `groupedAs`. A reader doesn't write a condition for it.
 			[RUN_ARTIFACT_FIELD.artifactType]: LinkRelations.CONTEXT.rel,
-			[RUN_ARTIFACT_FIELD.path]: LinkRelations.SOURCE_PATH.rel,
+			[RUN_ARTIFACT_FIELD.path]: LinkRelations.ARTIFACT_PATH.rel,
 			[RUN_ARTIFACT_FIELD.featureRelativePath]: LinkRelations.SOURCE_PATH.rel,
 			[RUN_ARTIFACT_FIELD.mediaType]: LinkRelations.MEDIA_TYPE.rel,
 			[RUN_ARTIFACT_FIELD.level]: LinkRelations.CONTEXT.rel,
