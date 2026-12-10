@@ -4,7 +4,6 @@
  */
 import * as z from "zod";
 import { CountedFields } from "@haibun/core/lib/domains/hypermedia.js";
-import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
 /** The domain of where an instance serves shu. */
 export const DOMAIN_SHU_APPS = "shu-apps";
@@ -13,5 +12,3 @@ export const ShuAppsSchema = z.object({
 	apps: z.array(z.object({ path: z.string() })).describe("The path of each app this instance serves shu at, under its address."),
 	...CountedFields,
 });
-/** The step that states where an instance serves shu. */
-export const SHU_APPS_METHOD = stepMethodName("ShuStepper", "showShuApps");

@@ -9,7 +9,7 @@ export default tseslint.config(
 		files: ["**/*.ts"],
 		languageOptions: { parser: tseslint.parser, parserOptions: { projectService: true } },
 		plugins: { "@typescript-eslint": tseslint.plugin },
-		linterOptions: { reportUnusedDisableDirectives: "off" },
+		linterOptions: { reportUnusedDisableDirectives: "error" },
 		rules: {
 			"@typescript-eslint/no-floating-promises": "error",
 			"@typescript-eslint/restrict-template-expressions": [
