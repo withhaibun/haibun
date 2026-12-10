@@ -68,7 +68,7 @@ export async function readAnnotations(store: TAnnotationStore, label: string, id
 	);
 	const objectsOf = async (subject: string, predicate: string, namedGraph: string): Promise<string[]> =>
 		(await store.query({ subject, predicate, namedGraph })).map((q) => String(q.object));
-	// The passages each linking record links besides the one it annotates, where its record states them.
+	// The passages each linking record links, where its record states them.
 	const linksToOf = new Map(
 		await Promise.all(
 			uniqueBy(linking.filter(({ record }) => record[LinkRelations.LINKS_TO.rel] !== undefined)).map(
@@ -100,7 +100,8 @@ export async function readAnnotations(store: TAnnotationStore, label: string, id
 		if (quote === undefined || source === undefined || digest === undefined) return [];
 		const body = texts.get(type)?.get(id);
 		const linked = linksToOf.get(keyOf(type, id));
-		const links = (linked === undefined ? [] : linked).flatMap((linked) => [quoteOf.get(linked)].flatMap((q) => (q === undefined ? [] : [q])));
+		// The view at a passage the record links is of that passage, so its links are the record's other linked passages.
+		const links = (linked === undefined ? [] : linked).flatMap((other) => (other === srId ? [] : [quoteOf.get(other)].flatMap((q) => (q === undefined ? [] : [q]))));
 		return [
 			{
 				type,
