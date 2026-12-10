@@ -27,6 +27,7 @@ import type { TWakeCause } from "../../../domains/graph-blips.js";
 import type { NodeMark } from "../domains/graph-scene.js";
 import type { FGLink, FGNode, LabelVisual, NodeVisual, Obj3D, XYZ } from "../domains/graph-types.js";
 import { disposeGroup } from "./enclosure.js";
+import { NODE_RENDER_ORDER } from "../controllers/focus-controller.js";
 import { makeTroikaChip, makeTroikaText, type ChipThree } from "./troika-label.js";
 
 const EGO_OVERLAY_RENDER_ORDER = 800;
@@ -188,7 +189,8 @@ export class EgoOverlay {
 			return { placed: p, label, visual: chip(label, mark.color, `${VIRTUAL_BADGE}${typeAvatar(mark.type)}`), predicate };
 		});
 		const spokePoints = placed.flatMap(({ spokePoints: s }) => s.slice(1).flatMap((b, i) => [s[i], b].flatMap((p) => (p === undefined ? [] : [p.x, p.y, p.z]))));
-		const spoke = lines(spokePoints, EGO_OVERLAY_RENDER_ORDER).line;
+		// A spoke is drawn behind the marks, as an edge is, so it doesn't cross a bar's text.
+		const spoke = lines(spokePoints, NODE_RENDER_ORDER - 1).line;
 		group.add?.(spoke);
 		const rest = ego.totalNeighbours - ego.neighbours.length;
 		const counted = rest > 0 ? [chip(`+${rest}`, colors.accent, VIRTUAL_BADGE)] : [];

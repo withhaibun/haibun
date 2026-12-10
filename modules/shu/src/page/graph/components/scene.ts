@@ -947,13 +947,13 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		return edge.object;
 	}
 
-	/** Draws the edge `l` between its marks, whose centres are `start` and `end`. In a lane view it runs as an elbow from the end of its
-	 *  source's mark to the start of its target's, and its arrowhead's point stands at the target's start. The library's particles follow its route. */
+	/** Draws the edge `l` between its marks, whose centres are `start` and `end`. In a lane view it runs as an elbow between the sides of its
+	 *  marks that face each other along time, and its arrowhead's point stands at the target's side. The library's particles follow its route. */
 	private placeEdge(l: FGLink, start: XYZ, end: XYZ): void {
 		const lane = this.renderType.timeIsHorizontal;
-		const ends = lane ? laneEdgeEnds({ ...start, halfLength: this.halfLengthOf(l.source) }, { ...end, halfLength: this.halfLengthOf(l.target) }) : { start, end };
-		const shape = lane ? laneElbow(ends.start, ends.end) : edgeShape(ends.start, ends.end, this.renderType.linkCurvature(l));
-		l.__curve = l.__edge?.place(ends.start, ends.end, shape, arrowAt(lane));
+		const ends = lane ? laneEdgeEnds({ ...start, halfLength: this.halfLengthOf(l.source) }, { ...end, halfLength: this.halfLengthOf(l.target) }) : undefined;
+		const shape = ends ? laneElbow(ends) : edgeShape(start, end, this.renderType.linkCurvature(l));
+		l.__curve = l.__edge?.place(ends?.start ?? start, ends?.end ?? end, shape, arrowAt(lane));
 	}
 
 	/** Returns the height in px the picture draws node `id` at, from its mark's extent, its focus scale and the camera's scale at it, or null

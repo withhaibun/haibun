@@ -15,13 +15,21 @@ const LOOP_REACH = 70;
 /** How far an elbow runs along the time axis out of its source's end and into its target's start, longer than an arrowhead. */
 const ELBOW_RUN = 4;
 
-/** Returns the elbow a lane view draws an edge as, the usual connector of a gantt chart: out of the source's end along the time axis, across
- *  to the target's row, and into the target's start. Where the target starts before the source's run ends, the elbow crosses back in the gap
- *  between the rows, below the source's row where both share it, so it stays off the bars. */
-export function laneElbow(start: XYZ, end: XYZ): TEdgeShape {
-	const [out, into] = [start.z + ELBOW_RUN, end.z - ELBOW_RUN];
+/** The direction along the time axis (z) an edge's route leaves its source: later where the target follows it, earlier where the target
+ *  precedes it. */
+export type TAlong = 1 | -1;
+
+/** The points an edge's line joins in a lane view, and the direction along time its route leaves the source. */
+export type TLaneEnds = { start: XYZ; end: XYZ; along: TAlong };
+
+/** Returns the elbow a lane view draws an edge as, the usual connector of a gantt chart: out of the source along the time axis `along`,
+ *  across to the target's row, and into the target. The segment across the rows stands in the gap along time between the two marks. Where
+ *  the marks overlap in time, so the segment out of the source passes the target's side, the elbow crosses back in the gap between the
+ *  rows, below the source's row where both share it, so it stays off the bars. */
+export function laneElbow({ start, end, along }: TLaneEnds): TEdgeShape {
+	const [out, into] = [start.z + along * ELBOW_RUN, end.z - along * ELBOW_RUN];
 	const at = (p: XYZ, y: number, z: number): XYZ => ({ x: p.x, y, z });
-	if (out <= into) return { kind: "elbow", corners: [at(start, start.y, out), at(end, end.y, out)] };
+	if (along * (into - out) >= 0) return { kind: "elbow", corners: [at(start, start.y, out), at(end, end.y, out)] };
 	const gap = start.y === end.y ? start.y - GANTT_ROW_H / 2 : (start.y + end.y) / 2;
 	return { kind: "elbow", corners: [at(start, start.y, out), at(start, gap, out), at(end, gap, into), at(end, end.y, into)] };
 }
@@ -29,14 +37,16 @@ export function laneElbow(start: XYZ, end: XYZ): TEdgeShape {
 /** Where the point of an edge's arrowhead stands along its route in a free view, past the middle toward the target's centre. */
 const FREE_ARROW_AT = 0.68;
 
-/** Returns the points an edge's line joins in a lane view, where time runs along z: the end of its source's mark and the start of its
- *  target's, so the line doesn't cross either. A free view joins the marks' centres. */
-export const laneEdgeEnds = (source: TEdgeEnd, target: TEdgeEnd): { start: XYZ; end: XYZ } => ({
-	start: { x: source.x, y: source.y, z: source.z + source.halfLength },
-	end: { x: target.x, y: target.y, z: target.z - target.halfLength },
-});
+/** Returns the points an edge's line joins in a lane view, where time runs along z, and the direction its route leaves the source: the side
+ *  of each mark that faces the other, so the line runs in the gap along time between them and doesn't cross either. Where the target
+ *  precedes the source, as an Action a later one requires does, that is the source's start and the target's end; otherwise the source's
+ *  end and the target's start. A free view joins the marks' centres. */
+export const laneEdgeEnds = (source: TEdgeEnd, target: TEdgeEnd): TLaneEnds => {
+	const along: TAlong = target.z + target.halfLength <= source.z - source.halfLength ? -1 : 1;
+	return { start: { x: source.x, y: source.y, z: source.z + along * source.halfLength }, end: { x: target.x, y: target.y, z: target.z - along * target.halfLength }, along };
+};
 
-/** Returns where the point of an edge's arrowhead stands along its route, from 0 to 1: at the target's start in a lane view, whose
+/** Returns where the point of an edge's arrowhead stands along its route, from 0 to 1: at the target's side in a lane view, whose
  *  line ends there, and past the middle in a free view, whose line ends under the target's mark. */
 export const arrowAt = (lane: boolean): number => (lane ? 1 : FREE_ARROW_AT);
 

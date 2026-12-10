@@ -3,24 +3,37 @@ import { arrowAt, edgeShape, laneEdgeEnds, laneElbow } from "./edge-route.js";
 import { GANTT_ROW_H } from "./gantt-layout.js";
 
 describe("an edge's route", () => {
-	it("in a lane view, leaves the end of its source's bar and reaches the start of its target's bar", () => {
+	it("in a lane view, leaves the end of its source's bar and reaches the start of its target's bar where the target follows", () => {
 		const source = { x: 0, y: 10, z: 100, halfLength: 20 };
 		const target = { x: 0, y: -5, z: 200, halfLength: 30 };
-		expect(laneEdgeEnds(source, target)).toEqual({ start: { x: 0, y: 10, z: 120 }, end: { x: 0, y: -5, z: 170 } });
+		expect(laneEdgeEnds(source, target)).toEqual({ start: { x: 0, y: 10, z: 120 }, end: { x: 0, y: -5, z: 170 }, along: 1 });
 	});
 
-	it("in a lane view, runs as an elbow out of the source's end, across to the target's row, and into the target's start", () => {
-		expect(laneElbow({ x: 0, y: 10, z: 0 }, { x: 0, y: -4, z: 40 })).toEqual({
+	it("in a lane view, leaves the start of its source's bar and reaches the end of its target's bar where the target precedes, as a prerequisite does", () => {
+		const source = { x: 0, y: 10, z: 200, halfLength: 30 };
+		const target = { x: 0, y: -5, z: 100, halfLength: 20 };
+		expect(laneEdgeEnds(source, target)).toEqual({ start: { x: 0, y: 10, z: 170 }, end: { x: 0, y: -5, z: 120 }, along: -1 });
+	});
+
+	it("in a lane view, runs as an elbow across the rows in the gap along time between its marks", () => {
+		expect(laneElbow({ start: { x: 0, y: 10, z: 0 }, end: { x: 0, y: -4, z: 40 }, along: 1 })).toEqual({
 			kind: "elbow",
 			corners: [
 				{ x: 0, y: 10, z: 4 },
 				{ x: 0, y: -4, z: 4 },
 			],
 		});
+		expect(laneElbow({ start: { x: 0, y: 10, z: 40 }, end: { x: 0, y: -4, z: 0 }, along: -1 }), "toward a target that precedes").toEqual({
+			kind: "elbow",
+			corners: [
+				{ x: 0, y: 10, z: 36 },
+				{ x: 0, y: -4, z: 36 },
+			],
+		});
 	});
 
-	it("in a lane view, crosses back in the gap between the rows where the target starts before the source's run ends", () => {
-		expect(laneElbow({ x: 0, y: 10, z: 20 }, { x: 0, y: -4, z: 0 })).toEqual({
+	it("in a lane view, crosses back in the gap between the rows where the marks overlap in time", () => {
+		expect(laneElbow({ start: { x: 0, y: 10, z: 20 }, end: { x: 0, y: -4, z: 0 }, along: 1 })).toEqual({
 			kind: "elbow",
 			corners: [
 				{ x: 0, y: 10, z: 24 },
@@ -29,7 +42,7 @@ describe("an edge's route", () => {
 				{ x: 0, y: -4, z: -4 },
 			],
 		});
-		expect(laneElbow({ x: 0, y: 10, z: 20 }, { x: 0, y: 10, z: 0 }), "below a row both share").toMatchObject({
+		expect(laneElbow({ start: { x: 0, y: 10, z: 20 }, end: { x: 0, y: 10, z: 0 }, along: 1 }), "below a row both share").toMatchObject({
 			corners: [{ y: 10 }, { y: 10 - GANTT_ROW_H / 2 }, { y: 10 - GANTT_ROW_H / 2 }, { y: 10 }],
 		});
 	});
