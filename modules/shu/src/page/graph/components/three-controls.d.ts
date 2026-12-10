@@ -9,8 +9,8 @@ declare module "three/examples/jsm/controls/OrbitControls.js" {
 		/** Whether a wheel zooms toward the point under the cursor, moving the target with it, rather than toward the target. */
 		zoomToCursor: boolean;
 		mouseButtons: { LEFT: number; MIDDLE: number; RIGHT: number };
-		target: { set(x: number, y: number, z: number): void };
-		object: { position: { set(x: number, y: number, z: number): void } };
+		target: { x: number; y: number; z: number; set(x: number, y: number, z: number): void };
+		object: { position: { x: number; y: number; z: number; set(x: number, y: number, z: number): void } };
 		update(): boolean;
 		dispose(): void;
 		addEventListener(type: "start" | "change" | "end", listener: () => void): void;

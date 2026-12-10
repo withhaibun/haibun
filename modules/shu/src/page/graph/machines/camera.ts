@@ -357,14 +357,16 @@ export class PolymorphicCamera {
 		if (this.frame(this.pendingFrame)) this.pendingFrame = null;
 	}
 
-	/** World units per screen pixel at `pos`: the zoom signal. A function of fov, camera distance, AND viewport height. */
+	/** World units per screen pixel at `pos`: the zoom signal. A function of fov, the depth of `pos` along the camera's view, and the
+	 *  viewport height. A perspective camera draws every point at one depth at one scale, so a point away from the picture's centre is
+	 *  drawn as large as one at its centre; null where `pos` is behind the camera. */
 	worldPerPxAt(pos: XYZ): number | null {
 		const cam = this.deps.camera();
 		const container = this.deps.container();
 		if (!cam?.position || container === undefined || !container.clientHeight) return null;
-		const viewH = container.clientHeight;
-		const dist = Math.hypot(pos.x - cam.position.x, pos.y - cam.position.y, pos.z - cam.position.z);
-		const fov = cam.fov * RAD_PER_DEG;
-		return (2 * dist * Math.tan(fov / 2)) / viewH;
+		const view = this.viewDir();
+		const depth = (cam.position.x - pos.x) * view.x + (cam.position.y - pos.y) * view.y + (cam.position.z - pos.z) * view.z;
+		if (depth <= 0) return null;
+		return (2 * depth * Math.tan((cam.fov * RAD_PER_DEG) / 2)) / container.clientHeight;
 	}
 }

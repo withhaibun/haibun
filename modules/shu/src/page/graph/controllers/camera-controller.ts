@@ -9,7 +9,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { pageClock } from "../../root.js";
 import { SHU_ATTR } from "../../../domains/elements.js";
 import { FRAME, type FrameMove, type ReframeMode } from "../domains/views.js";
-import { isPlaced, type FGLink, type FGNode } from "../domains/graph-types.js";
+import { isPlaced, type FGLink, type FGNode, type XYZ } from "../domains/graph-types.js";
 import { PolymorphicCamera, clearStripOffset, coveredTogether, type GanttExtent, type TRect } from "../machines/camera.js";
 import type { TClientPoint } from "../derivations/project.js";
 import type { TWakeCause } from "../../../domains/graph-blips.js";
@@ -55,9 +55,23 @@ type TCameraControllerDeps = {
 	teardown: (end: () => void) => void;
 };
 
+/** Returns where the camera at `position` looking at `target` looks at the plane through `was.target` that faced the camera at
+ *  `was.position`: the target on that plane, or `target` where the camera looks along the plane or away from it. */
+export function targetOnPlane(was: { position: XYZ; target: XYZ }, position: XYZ, target: XYZ): XYZ {
+	const sub = (a: XYZ, b: XYZ): XYZ => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
+	const dot = (a: XYZ, b: XYZ): number => a.x * b.x + a.y * b.y + a.z * b.z;
+	const [normal, forward] = [sub(was.target, was.position), sub(target, position)];
+	const along = dot(forward, normal);
+	const share = along > 0 ? dot(sub(was.target, position), normal) / along : 0;
+	return share > 0 ? { x: position.x + forward.x * share, y: position.y + forward.y * share, z: position.z + forward.z * share } : target;
+}
+
 /** The reader's controls of `camera` over `canvas`, the same in every view: a drag pans in the screen's plane, a modified drag
  *  orbits, and a wheel zooms toward the point under the cursor. A zoom toward the orbit's target stalls at that point, so a reader
- *  couldn't zoom into a part of the graph away from the frame's centre; toward the cursor, the target moves with the zoom. */
+ *  couldn't zoom into a part of the graph away from the frame's centre; toward the cursor, the target moves with the zoom. The
+ *  controls place the target in front of the camera at the distance the zoom scales, which falls short of the plane the camera looked
+ *  at where the cursor is off the centre, so a series of zooms stalled short of it; each update places the target back on that plane,
+ *  so every zoom scales the camera's distance to what it shows, without a limit. */
 export function readerControls(camera: TSceneCamera, canvas: HTMLCanvasElement, reducedMotion: boolean): OrbitControls {
 	const controls = new OrbitControls(camera, canvas);
 	controls.enableDamping = !reducedMotion;
@@ -66,6 +80,15 @@ export function readerControls(camera: TSceneCamera, canvas: HTMLCanvasElement, 
 	controls.zoomToCursor = true;
 	// Ctrl/meta/shift-to-orbit is OrbitControls' own behaviour: with LEFT mapped to PAN, a modified press rotates.
 	controls.mouseButtons = { LEFT: ORBIT_PAN, MIDDLE: ORBIT_DOLLY, RIGHT: ORBIT_ROTATE };
+	const update = controls.update.bind(controls);
+	controls.update = () => {
+		const { position, target } = { position: controls.object.position, target: controls.target };
+		const was = { position: { x: position.x, y: position.y, z: position.z }, target: { x: target.x, y: target.y, z: target.z } };
+		const changed = update();
+		const on = targetOnPlane(was, position, target);
+		target.set(on.x, on.y, on.z);
+		return changed;
+	};
 	return controls;
 }
 

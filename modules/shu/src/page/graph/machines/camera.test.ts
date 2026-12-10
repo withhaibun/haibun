@@ -390,6 +390,16 @@ describe("the gantt view's frame", () => {
 	});
 });
 
+describe("the scale the camera draws a point at", () => {
+	it("is the same for every point at one depth along the view, as a perspective camera draws them, so a pan doesn't change it", () => {
+		const { cam, target } = liveHarness(SPREAD_OUT);
+		cam.onContainerResize();
+		cam.frame(FRAME.front);
+		const centre = cam.worldPerPxAt(target) as number;
+		expect(cam.worldPerPxAt({ x: target.x + 500, y: target.y - 300, z: target.z }) as number).toBeCloseTo(centre, 9);
+	});
+});
+
 describe("what the camera doesn't change on its own", () => {
 	it("keeps the zoom a reader sees when the canvas becomes shorter, by narrowing the lens as the height shrinks", () => {
 		const { cam, container, target } = liveHarness(SPREAD_OUT);
