@@ -142,3 +142,36 @@ describe("a field whose declared media is markdown", () => {
 		},
 	);
 });
+
+describe("a surface whose declaration states no media", () => {
+	beforeEach(() => {
+		newPage();
+		// The catalog declares the Action description markdown, while the goal's domain and the step state no description media,
+		// so a surface that reads the catalog's media shows markdown where its own declaration states none.
+		declareRegistry(stepsShown([{ ...STEP, descriptionMedia: undefined }], { ...domainsOf(SPEC), [ACTION]: { description: GOAL_STORED } }, catalogOf(SPEC)));
+		installCarriedEventStream();
+	});
+	afterEach(() => {
+		document.body.innerHTML = "";
+	});
+
+	it("leaves the Unification view's goal description plain, where the domain states no description media", async () => {
+		const host = document.body.appendChild(document.createElement("div"));
+		render(html`<shu-unification .products=${unificationWithGoal(ACTION, GOAL_STORED)}></shu-unification>`, host);
+		await rendererLoaded();
+		await Promise.all([...host.querySelectorAll<HTMLElement & { updateComplete?: Promise<unknown> }>("*")].map((el) => el.updateComplete));
+		expect(markdownsUnder(host)).toEqual([]);
+		const view = host.querySelector("shu-unification");
+		expect(view?.shadowRoot?.textContent).toContain("A goal's description");
+	});
+
+	it("leaves a step's button without a tooltip, where the step states no description media", async () => {
+		const host = document.body.appendChild(document.createElement("div"));
+		render(html`<shu-record-steps compact label=${ACTION} record-id="a1"></shu-record-steps>`, host);
+		await rendererLoaded();
+		await Promise.all([...host.querySelectorAll<HTMLElement & { updateComplete?: Promise<unknown> }>("*")].map((el) => el.updateComplete));
+		const steps = host.querySelector("shu-record-steps");
+		expect(steps?.shadowRoot?.querySelector(SHU_TAG.TOOLTIP)).toBeNull();
+		expect(markdownsUnder(host)).toEqual([]);
+	});
+});

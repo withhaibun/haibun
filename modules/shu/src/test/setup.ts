@@ -257,6 +257,8 @@ export function stepsShown(
 			stepName: string;
 			pattern: string;
 			description?: string;
+			/** The media type of the step's description, where the step declares one. */
+			descriptionMedia?: string;
 			fallback?: boolean;
 			kaname?: boolean;
 			answersTheTurn?: boolean;
