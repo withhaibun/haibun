@@ -99,9 +99,16 @@ async function runTheSuite(suite: string): Promise<number> {
 		return child;
 	});
 	vi.spyOn(supervisorPorts.processes, "print").mockImplementation(() => undefined);
-	vi.spyOn(console, "info").mockImplementation(() => undefined);
+	const printed = vi.spyOn(console, "info").mockImplementation(() => undefined);
 	const ports = { ...cliPorts(), steppers: () => Promise.resolve([InstanceStepper]) };
-	return await runCli([suite], {}, ports);
+	const code = await runCli([suite], {}, ports);
+	// What a supervised suite prints is the suite and config as a heading, then its process's line: the config in brackets, then how it ended.
+	const lines = printed.mock.calls
+		.flat()
+		.map((line) => String(line).trim())
+		.filter((line) => line !== "");
+	expect(lines.length > 0 && lines.every((line) => /^(.+e2e\.json: .+|\[.+\] .*exit \d+.*)$/.test(line)), lines.join("\n")).toBe(true);
+	return code;
 }
 
 /** Reads the records of each type `labels` names from the store's file, opened read-only once the suites that wrote it ended. */
@@ -180,7 +187,6 @@ describe("a direct run's records", () => {
 	};
 
 	it("are in the store its config states once the config ends, its actuality and its feature with the edge to the level that contains it and the digest of its dependencies", async () => {
-		vi.spyOn(console, "info").mockImplementation(() => undefined);
 		const { config, store } = aConfig(RECORDS);
 		expect(await runDirect(config)).toBe(0);
 		const records = (await recordsIn(store, [SEQ_PATH_LABEL]))[SEQ_PATH_LABEL] ?? [];
@@ -191,7 +197,6 @@ describe("a direct run's records", () => {
 	});
 
 	it("leaves no store where its config states none", async () => {
-		vi.spyOn(console, "info").mockImplementation(() => undefined);
 		const { config, store } = aConfig(undefined);
 		expect(await runDirect(config)).toBe(0);
 		expect(nodeFS.existsSync(store)).toBe(false);
