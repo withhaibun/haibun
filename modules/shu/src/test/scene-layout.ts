@@ -288,7 +288,7 @@ export class SceneLayout {
 		}
 		return new Map(
 			[...byKey].flatMap(([key, members]) => {
-				const box = groupBounds(members, ENCLOSURE_PAD, (n) => ({ rx: collideRadius(n), ry: chipTextHeight(n) }));
+				const box = groupBounds(members, ENCLOSURE_PAD, (n) => ({ rx: collideRadius(n), ry: chipTextHeight(n), rz: 0 }));
 				return box === null ? [] : [[key, box] as const];
 			}),
 		);

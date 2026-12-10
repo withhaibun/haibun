@@ -10,7 +10,7 @@ import { collideRadius, chipTextHeight } from "./layout-forces.js";
 // live view cannot overlap by construction; if the live view DOES overlap, the bundle being served is stale.
 const member = (id: string, label: string) => ({ id, name: label, x: 0, y: 0, z: 0, isCluster: false });
 // The extent of a member as the renderer measures it: its collision half-width and its chip height.
-const ext = (m: { x?: number; y?: number; z?: number }) => ({ rx: collideRadius(m as ReturnType<typeof member>), ry: chipTextHeight(m as ReturnType<typeof member>) });
+const ext = (m: { x?: number; y?: number; z?: number }) => ({ rx: collideRadius(m as ReturnType<typeof member>), ry: chipTextHeight(m as ReturnType<typeof member>), rz: 0 });
 
 const boxesFor = (groups: ReadonlyMap<string, ReadonlyArray<ReturnType<typeof member>>>) => {
 	const sizes = new Map([...groups].map(([k, members]) => [k, groupCellSize(members)]));

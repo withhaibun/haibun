@@ -8,7 +8,8 @@
  */
 import type { NodeMark } from "../domains/graph-scene.js";
 import { GANTT_BAR_H, GANTT_BAR_D, GANTT_MIN_BAR_W, GANTT_LABEL_INSET } from "../derivations/gantt-layout.js";
-import { chipTextHeight } from "../derivations/layout-forces.js";
+import { chipTextHeight, collideRadius, type LayoutNode } from "../derivations/layout-forces.js";
+import type { THalfExtent } from "../derivations/grouping.js";
 import type { LabelVisual } from "../domains/graph-types.js";
 import type { TTextAnchor } from "./troika-label.js";
 
@@ -51,6 +52,11 @@ type TPainted = { object: Obj3D; labels: LabelVisual[] };
 /** How a mark's parts layer over its render order: its fill, then its one outline, then its text, so the text is drawn over the fill
  *  whatever the depth order of the two, as a focus pop that scales the mark toward the camera changes it. */
 export const MARK_LAYER = { fill: 0, outline: 1, text: 2 } as const;
+
+/** Returns the half-extents of the mark `mark` draws for the node `n`: a bar's height and half its time on the plane its outline is drawn
+ *  on, and a chip's half-width and text height, which a billboard shows without depth. */
+export const markHalfExtent = (mark: NodeMark, n: LayoutNode): THalfExtent =>
+	mark.kind === "box" ? { rx: 0, ry: GANTT_BAR_H / 2, rz: Math.max(mark.zExtent ?? 0, GANTT_MIN_BAR_W) / 2 } : { rx: collideRadius(n), ry: chipTextHeight(n), rz: 0 };
 
 /** A type-coloured 3D duration box spanning z by mark.zExtent, with one outline in the mark's border colour around the face the lane
  *  views look at, and a plain text label at its start face. */

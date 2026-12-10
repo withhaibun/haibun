@@ -61,9 +61,11 @@ export const COHESION_STRENGTH = 0.6;
 export const GROUP_SPREAD = 24;
 /** Clear space between adjacent groups' estimated footprints on the ring. */
 export const GROUP_GAP = 80;
-/** Enclosure box margin from the outermost member, and a floor on every dimension so a flat (2D/dag) layout still yields a visible slab. */
+/** Enclosure box margin from the outermost member, and a floor on each dimension its members spread along. */
 export const ENCLOSURE_PAD = 6;
 export const ENCLOSURE_MIN_THICK = 1;
+/** The thickness of a group box across the plane its members lie on: near none, so its front and back outlines coincide as one. */
+export const ENCLOSURE_FLAT = 1e-3;
 
 export type GroupAnchor = { x: number; y: number };
 
@@ -129,10 +131,17 @@ export function shelfPack(sizes: ReadonlyMap<string, { w: number; h: number }>, 
 
 export type GroupBox = { cx: number; cy: number; cz: number; sx: number; sy: number; sz: number };
 
+/** Returns a group box's size on an axis its members span by `span`: padded where they spread or stand out along it, and the least
+ *  thickness where they lie on one plane across it, as a lane view's marks do, so the box is drawn flat on that plane, as one outline. */
+const padded = (span: number, pad: number): number => (span > 0 ? Math.max(span + 2 * pad, ENCLOSURE_MIN_THICK) : ENCLOSURE_FLAT);
+
+/** A member's half-extents on each axis about its position. */
+export type THalfExtent = { rx: number; ry: number; rz: number };
+
 /** Padded axis-aligned bounding box (centre + size) of a set of placed members; null when the set is empty.
- * `extentOf` supplies each member's own half-extents (a node CHIP is a wide billboard, not a point, bounds over
- * bare positions leave chips poking outside their box). */
-export function groupBounds<M extends XYZ>(members: ReadonlyArray<M>, pad: number, extentOf: (m: M) => { rx: number; ry: number }): GroupBox | null {
+ * `extentOf` supplies each member's own half-extents (a node CHIP is a wide billboard and a calendar's bar spans its time, not a
+ * point, so bounds over bare positions leave them poking outside their box). */
+export function groupBounds<M extends XYZ>(members: ReadonlyArray<M>, pad: number, extentOf: (m: M) => THalfExtent): GroupBox | null {
 	if (members.length === 0) return null;
 	let minX = Infinity,
 		minY = Infinity,
@@ -147,17 +156,10 @@ export function groupBounds<M extends XYZ>(members: ReadonlyArray<M>, pad: numbe
 		maxX = Math.max(maxX, x + e.rx);
 		minY = Math.min(minY, y - e.ry);
 		maxY = Math.max(maxY, y + e.ry);
-		minZ = Math.min(minZ, z);
-		maxZ = Math.max(maxZ, z);
+		minZ = Math.min(minZ, z - e.rz);
+		maxZ = Math.max(maxZ, z + e.rz);
 	}
-	return {
-		cx: (minX + maxX) / 2,
-		cy: (minY + maxY) / 2,
-		cz: (minZ + maxZ) / 2,
-		sx: Math.max(maxX - minX + 2 * pad, ENCLOSURE_MIN_THICK),
-		sy: Math.max(maxY - minY + 2 * pad, ENCLOSURE_MIN_THICK),
-		sz: Math.max(maxZ - minZ + 2 * pad, ENCLOSURE_MIN_THICK),
-	};
+	return { cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, cz: (minZ + maxZ) / 2, sx: padded(maxX - minX, pad), sy: padded(maxY - minY, pad), sz: padded(maxZ - minZ, pad) };
 }
 
 /** easeInOutCubic: slow-in, slow-out: a calm transition that's easy to follow. */

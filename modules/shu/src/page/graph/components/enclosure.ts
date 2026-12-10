@@ -12,9 +12,19 @@ import { roleNounFor } from "../../controllers/catalog-controller.js";
 import { valueAt } from "@haibun/core/lib/domains/item-at.js";
 import { makeTroikaText } from "./troika-label.js";
 import { colorForType } from "../derivations/type-colors.js";
-import { groupKeyOf, groupTitles, shelfPack, groupBounds, type GroupAnchor, type GroupKeyMode, ENCLOSURE_PAD, GROUP_GAP } from "../derivations/grouping.js";
-import { type FGNode, type LabelVisual, isPlaced } from "../domains/graph-types.js";
-import { chipTextHeight, collideRadius } from "../derivations/layout-forces.js";
+import {
+	groupKeyOf,
+	groupTitles,
+	shelfPack,
+	groupBounds,
+	type GroupAnchor,
+	type GroupBox,
+	type GroupKeyMode,
+	type THalfExtent,
+	ENCLOSURE_PAD,
+	GROUP_GAP,
+} from "../derivations/grouping.js";
+import { type FGNode, type LabelVisual, type XYZ, isPlaced } from "../domains/graph-types.js";
 import { groupCellSize } from "../derivations/group-grid.js";
 import { FOCUS_RENDER_ORDER } from "../controllers/focus-controller.js";
 
@@ -66,10 +76,24 @@ type EnclosureDeps = {
 	edgeLabelColor: () => string;
 	/** The colour a group's box is drawn in, given its type's colour. */
 	strokeOf: (typeColor: string) => string;
+	/** The half-extents of the mark a member is drawn as, which its group's box holds. */
+	extentOf: (n: FGNode) => THalfExtent;
+	/** The camera's screen axes in the world, right and up, where the camera is placed. */
+	screenAxes: () => { right: XYZ; up: XYZ } | undefined;
 	enclosureParent: () => Obj3D | undefined; // the forcegraph object3D the box group parents into (shared node coordinate space)
 	applyEnclosureFocus: () => void; // re-assert the active dim state on boxes created this pass
 	laidOut: () => void; // a title's measured text arrived, so a resting scene draws it
 };
+
+/** The upward world axis and the rightward one of a camera that faces the layout plane. */
+const FRONT_AXES = { right: { x: 1, y: 0, z: 0 }, up: { x: 0, y: 1, z: 0 } };
+
+/** Returns the point of the box `b` at the screen's upper left under the screen axes `axes`: on each world axis, the side the screen's
+ *  up and left lean to, and the middle on the axis the camera looks along. */
+export function titleCorner(b: GroupBox, axes = FRONT_AXES): XYZ {
+	const at = (c: number, size: number, right: number, up: number): number => c + (Math.sign(Math.round((up - right) * 1e6)) * size) / 2;
+	return { x: at(b.cx, b.sx, axes.right.x, axes.up.x), y: at(b.cy, b.sy, axes.right.y, axes.up.y), z: at(b.cz, b.sz, axes.right.z, axes.up.z) };
+}
 
 export class EnclosureController {
 	private groupAnchorsMap = new Map<string, GroupAnchor>();
@@ -197,7 +221,7 @@ export class EnclosureController {
 		for (const [key, members] of byKey) {
 			// Chips are centred on the node (sprite.center = (0.5, 0.5)), so the footprint is symmetric (± rx about node.x)
 			// groupBounds' own ± rx computation covers it directly, without a per-member x shift.
-			const b = groupBounds(members.filter(isPlaced), ENCLOSURE_PAD, (n) => ({ rx: collideRadius(n), ry: chipTextHeight(n) }));
+			const b = groupBounds(members.filter(isPlaced), ENCLOSURE_PAD, this.deps.extentOf);
 			if (!b) continue;
 			const title = valueAt(titles, key, "the group titles");
 			let e = this.enclosuresMap.get(key);
@@ -210,9 +234,10 @@ export class EnclosureController {
 			e.box.scale.set(b.sx, b.sy, b.sz);
 			e.edges.position.set(b.cx, b.cy, b.cz);
 			e.edges.scale.set(b.sx, b.sy, b.sz);
-			// The title stands on the box's WORLD upper-left corner: a fixed point ON the box, so orbiting moves it exactly with
-			// its group, and it faces the camera, so the text always reads.
-			e.label.object.position.set(b.cx - b.sx / 2, b.cy + b.sy / 2, b.cz);
+			// The title stands on the box's corner at the screen's upper left, where the view starts: a point ON the box, so it moves
+			// with its group, and it faces the camera, so the text always reads.
+			const corner = titleCorner(b, this.deps.screenAxes());
+			e.label.object.position.set(corner.x, corner.y, corner.z);
 		}
 		for (const [key, e] of this.enclosuresMap) {
 			if (byKey.has(key)) continue;

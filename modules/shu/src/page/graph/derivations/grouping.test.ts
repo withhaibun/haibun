@@ -1,6 +1,17 @@
 import { describe, it, expect } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { groupKeyOf, containerLabelOf, groupTitles, ringAnchors, shelfPack, groupBounds, ENCLOSURE_MIN_THICK, easeInOutCubic, UNATTRIBUTED_ROLE } from "./grouping.js";
+import {
+	groupKeyOf,
+	containerLabelOf,
+	groupTitles,
+	ringAnchors,
+	shelfPack,
+	groupBounds,
+	ENCLOSURE_FLAT,
+	ENCLOSURE_MIN_THICK,
+	easeInOutCubic,
+	UNATTRIBUTED_ROLE,
+} from "./grouping.js";
 import { isPlaced } from "../domains/graph-types.js";
 import { SITE_KEY, HYPERMEDIA_ROLE_KEY, HYPERMEDIA_ROLE_REL_KEY } from "../../../domains/graph-model.js";
 
@@ -156,7 +167,7 @@ describe("shelfPack, compact rectangle packing on real {w,h} (without isotropic 
 });
 
 /** A member without an extent of its own: a point. */
-const point = () => ({ rx: 0, ry: 0 });
+const point = () => ({ rx: 0, ry: 0, rz: 0 });
 
 describe("isPlaced", () => {
 	it("holds for a node with a position on every axis, and not for one the layout hasn't placed", () => {
@@ -182,21 +193,21 @@ describe("groupBounds", () => {
 		expect(b).toMatchObject({ cx: 5, cy: 10, cz: 2, sx: 20, sy: 30, sz: 14 });
 	});
 
-	it("floors every dimension to the minimum thickness where the members coincide", () => {
+	it("floors a dimension the members spread along to the minimum thickness, and draws the box flat across the plane they lie on", () => {
 		const b = groupBounds(
 			[
 				{ x: 3, y: 0, z: 0 },
-				{ x: 3, y: 0, z: 0 },
+				{ x: 3, y: 0.5, z: 0 },
 			],
 			0,
 			point,
 		);
-		expect(b).toMatchObject({ cx: 3, cy: 0, cz: 0, sx: ENCLOSURE_MIN_THICK, sy: ENCLOSURE_MIN_THICK, sz: ENCLOSURE_MIN_THICK });
+		expect(b).toMatchObject({ cx: 3, cy: 0.25, cz: 0, sx: ENCLOSURE_FLAT, sy: ENCLOSURE_MIN_THICK, sz: ENCLOSURE_FLAT });
 	});
 
-	it("expands the box by each member's own extents (chips are wide billboards, not points)", () => {
-		const b = groupBounds([{ x: 0, y: 0, z: 0 }], 0, () => ({ rx: 20, ry: 4 }));
-		expect(b).toMatchObject({ sx: 40, sy: 8 });
+	it("expands the box by each member's own extents (chips are wide billboards and bars span their time, not points)", () => {
+		const b = groupBounds([{ x: 0, y: 0, z: 0 }], 0, () => ({ rx: 20, ry: 4, rz: 30 }));
+		expect(b).toMatchObject({ sx: 40, sy: 8, sz: 60 });
 	});
 
 	it("contains every member within the padded box (the 'exclusive area' invariant)", () => {

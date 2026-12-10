@@ -75,7 +75,7 @@ import { type TWakeCause } from "../../../domains/graph-blips.js";
 import { actorBars, seqLabelOf, sequenceExtentOf } from "../derivations/sequence-model.js";
 import { type FGNode, type FGLink, GRAPH_SCENE_EVENT, linkEndId, isPlaced, type TGraphEdgeChosen } from "../domains/graph-types.js";
 import { forceLayout, type IGraphLayout } from "../derivations/polymorphic-layout.js";
-import { type ShapeThree } from "./node-shapes.js";
+import { markHalfExtent, type ShapeThree } from "./node-shapes.js";
 import { PolymorphicFocus } from "../controllers/focus-controller.js";
 import { EnclosureController, type EnclosureThree, ENCLOSURE_FILL_OPACITY, ENCLOSURE_EDGE_OPACITY, type Obj3D } from "./enclosure.js";
 import { presentationForType } from "../derivations/type-presentation.js";
@@ -268,6 +268,11 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	private groupingActive(): boolean {
 		return this.effective.grouped;
 	}
+	/** Whether the picture draws a box around each group: where the layout places nodes in groups, and where a calendar sections its
+	 *  rows by the same groups, so one group mechanism draws them in every view. */
+	private drawsGroups(): boolean {
+		return this.groupingActive() || (this.ganttAdornment?.sections.length ?? 0) > 0;
+	}
 	/** The colours and the focus text size the scene draws with, as the live theme states them. */
 	private palette: TScenePalette = INITIAL_PALETTE;
 	/** The DL view's axioms on the nodes and edges the scene draws; null outside the DL view. */
@@ -397,7 +402,12 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		three: () => aframeThree() as EnclosureThree | undefined,
 		nodeMap: () => this.nodeMap,
 		groupBy: () => this.groupBy,
-		grouped: () => this.groupingActive(), // a lane/2D view (gantt/sequence) suppresses enclosures: its lanes/actors ARE the grouping
+		grouped: () => this.drawsGroups(),
+		extentOf: (n) => markHalfExtent(this.markFor(n), n),
+		screenAxes: () => {
+			const e = this.ctx.camera?.matrixWorld?.elements;
+			return e === undefined ? undefined : { right: { x: e[0], y: e[1], z: e[2] }, up: { x: e[4], y: e[5], z: e[6] } };
+		},
 		edgeLabelColor: () => this.palette.edgeLabel,
 		strokeOf: (typeColor) => this.palette.strokeOf(typeColor),
 		enclosureParent: () => this.enclosureParent(),
@@ -709,7 +719,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			this.markDirty(WAKE_LABEL);
 		}
 		// Tear the boxes down at once when grouping turns off or its axis changes; the next geometry pass draws the new set.
-		if ((patch.grouped !== undefined && !this.groupingActive()) || patch.groupBy !== undefined) this.enclosureCtl.clearEnclosures();
+		if ((patch.grouped !== undefined && !this.drawsGroups()) || patch.groupBy !== undefined) this.enclosureCtl.clearEnclosures();
 		const flattenChanged = patch.flatten !== undefined && patch.flatten !== prev.flatten;
 		const groupedChanged = patch.grouped !== undefined && patch.grouped !== prev.grouped;
 		const groupByChanged = patch.groupBy !== undefined && patch.groupBy !== prev.groupBy;
@@ -817,9 +827,8 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 				shows: (id) => this.cameraCtl.shows(id),
 				ego: this.egoOverlay.shown,
 			}),
-			// The groups the picture draws: the boxes around groups, or the headings a calendar draws over its sections.
-			groups: () =>
-				this.groupingActive() ? [...groupTitles(this.nodeMap.values(), this.groupBy, roleNounFor).values()] : (this.ganttAdornment?.sections.map(({ title }) => title) ?? []),
+			// The groups the picture draws a box around.
+			groups: () => (this.drawsGroups() ? [...groupTitles(this.nodeMap.values(), this.groupBy, roleNounFor).values()] : []),
 			monochrome: () => this.effective.monochrome,
 			onActivate: (id) => this.openNode(id),
 			onEdgeActivate: (sourceId, predicate, targetId) => this.onEdgeChosen(sourceId, predicate, targetId),
@@ -962,7 +971,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		// After a data settle (not a layout solve: those tween independently), draw enclosures and run the settle
 		// hook (queued re-aim + gantt ruler) on the frame the nodes came to rest, not while they were still moving.
 		if (!this.#parts.tween.running) {
-			if (this.groupingActive()) this.#parts.clock.frame(() => this.enclosureCtl.updateEnclosureGeometry());
+			if (this.drawsGroups()) this.#parts.clock.frame(() => this.enclosureCtl.updateEnclosureGeometry());
 			this.onLayoutSettled();
 		}
 	}
@@ -1231,7 +1240,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.#parts.frame.add(
 			"enclosure-track",
 			() => {
-				if (this.groupingActive() && this.#parts.engine.mode !== "frozen" && !this.pick.drag.dragging) this.enclosureCtl.updateEnclosureGeometry();
+				if (this.drawsGroups() && this.#parts.engine.mode !== "frozen" && !this.pick.drag.dragging) this.enclosureCtl.updateEnclosureGeometry();
 			},
 			8,
 		);

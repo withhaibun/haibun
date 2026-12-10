@@ -345,7 +345,7 @@ export function spriteVisual(painted: { object: Obj3D; labels: LabelVisual[] }, 
 
 /** The outline that emphasises a label, in the label's own colour, as a share of its font size: troika reads one font, so
  *  weight is drawn rather than read from a bold face. */
-const EMPHASIS_OUTLINE = "6%";
+const EMPHASIS_OUTLINE = "3%";
 
 /** A plain text label: troika's SDF text in `color`, `fontSize` world units tall, standing at `anchor` against its position,
  *  drawn over the scene without depth and not picked. `emphasis` draws it heavier, as a heading. The scene turns it to the
