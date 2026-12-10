@@ -74,6 +74,7 @@ import {
 	SCHEMA_IS_PART_OF,
 	SCHEMA_IS_RELATED_TO,
 	SCHEMA_MENTIONS,
+	SCHEMA_INSTRUMENT,
 	SCHEMA_OBJECT,
 	SCHEMA_RANGE_INCLUDES,
 	SCHEMA_REPLACEE,
@@ -99,6 +100,7 @@ import {
 	DID_SERVICE,
 	SCHEMA_END_TIME,
 	SCHEMA_START_TIME,
+	TASK_TERMS,
 } from "./vocabularies.js";
 
 /**
@@ -261,6 +263,10 @@ export const LinkRelations = {
 	// schema.org: action outcomes
 	SCHEMA_OBJECT: { rel: "schemaObject", uri: SCHEMA_OBJECT, range: REL_RANGE.literal },
 	SCHEMA_RESULT: { rel: "schemaResult", uri: SCHEMA_RESULT, range: REL_RANGE.literal },
+	// schema.org: what an action needs to be performed with, such as a browser.
+	INSTRUMENT: { rel: "instrument", uri: SCHEMA_INSTRUMENT, range: REL_RANGE.literal },
+	// haibun: the command that shows a task done.
+	CHECK: { rel: "check", uri: TASK_TERMS.check, range: REL_RANGE.literal },
 	// schema.org: the reason an action failed, stated on that action.
 	ERROR: { rel: "error", uri: SCHEMA_ERROR, range: REL_RANGE.literal },
 	REPLACEE: { rel: "replacee", uri: SCHEMA_REPLACEE, range: REL_RANGE.literal },

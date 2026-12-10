@@ -9,7 +9,7 @@
  */
 import { LinkRelations } from "../../domains/link-relations.js";
 import { REL_RANGE } from "../../domains/resources.js";
-import { iriIn, nameIn, namespacesOfType } from "../../domains/context-terms.js";
+import { iriIn, namespacesOfType } from "../../domains/context-terms.js";
 import type { TIndividualAddress } from "../../domains/references.js";
 import {
 	CHECKBOX_STATUS,
@@ -51,7 +51,8 @@ export function rowLabelOf(link: { text: string; href: string }, vocab: TLinkVoc
 	const typed = classifyLinkText(link.text, vocab);
 	const term = typed === null ? undefined : REL_TERMS.get(typed.rel);
 	if (typed === null || typed.linkText === undefined || vocab.relRange(typed.rel) !== REL_RANGE.literal || term === undefined) return undefined;
-	return nameIn(TERM_NAMESPACES, link.href) === term ? { label: typed.linkText, rel: typed.rel, iri: iriIn(TERM_NAMESPACES, term) } : undefined;
+	const iri = iriIn(TERM_NAMESPACES, term);
+	return link.href === iri ? { label: typed.linkText, rel: typed.rel, iri } : undefined;
 }
 
 /** Returns the field of `type` that the term `term` maps to. Throws where the type doesn't map the term, since the row states it. */

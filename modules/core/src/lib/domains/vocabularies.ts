@@ -355,6 +355,9 @@ export const CONTEXT_STATUS_TERMS = {
 /** The terms of a refusal a queued record states as data: the cause of the refusal, and what a person does about it. schema.org's
  *  `error` holds their text, and neither schema.org nor PROV names the two as data, so haibun names them. */
 export const REFUSAL_TERMS = { refused: "hbn:refused", remedy: "hbn:remedy" } as const;
+/** The term of the command that shows a task done, which a reviewer runs; schema.org's Action names its outcome (`result`) and not how
+ *  the outcome is checked, so haibun names it. */
+export const TASK_TERMS = { check: "hbn:check" } as const;
 export const RDF_VALUE = "rdf:value" as const;
 export const RDFS_COMMENT = "rdfs:comment" as const;
 export const RDFS_IS_DEFINED_BY = "rdfs:isDefinedBy" as const;
@@ -380,6 +383,7 @@ export const SCHEMA_END_TIME = "schema:endTime" as const;
 export const SCHEMA_ERROR = "schema:error" as const;
 export const SCHEMA_FAILED_ACTION_STATUS = "schema:FailedActionStatus" as const;
 export const SCHEMA_HOW_TO = "schema:HowTo" as const;
+export const SCHEMA_INSTRUMENT = "schema:instrument" as const;
 export const SCHEMA_IS_PART_OF = "schema:isPartOf" as const;
 export const SCHEMA_IS_RELATED_TO = "schema:isRelatedTo" as const;
 export const SCHEMA_MENTIONS = "schema:mentions" as const;
