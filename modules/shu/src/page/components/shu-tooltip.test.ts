@@ -12,6 +12,7 @@ import { rendererLoaded } from "../controllers/markdown-renderer-controller.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import type { ShuMarkdown } from "./shu-markdown.js";
 import type { ShuTooltip } from "./shu-tooltip.js";
+import "./shu-ref-element.js";
 import "./shu-tooltip.js";
 
 /** A description as the import stores it: a code span, and a link to the File its path names. */
@@ -47,5 +48,12 @@ describe("shu-tooltip", () => {
 		expect(shown).toContain('<shu-ref kind="entity"');
 		expect(shown).toContain("<code>Create</code>");
 		expect(markdown.shadowRoot?.textContent).not.toContain("#File:");
+		// The description's link is the page's link component, and the anchor it holds takes focus, so a keyboard reaches it.
+		const ref = markdown.shadowRoot?.querySelector("shu-ref");
+		if (ref == null) throw new Error("the description's link isn't the page's link component");
+		const link = ref.shadowRoot?.querySelector("a");
+		if (link == null) throw new Error("the link component doesn't hold an anchor, which the keyboard reaches");
+		link.focus();
+		expect(ref.shadowRoot?.activeElement).toBe(link);
 	});
 });
