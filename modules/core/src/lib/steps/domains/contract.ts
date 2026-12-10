@@ -80,9 +80,14 @@ export type TDerivation = (...values: string[]) => string;
 /** The record of a type whose id a derivation returns over the call's values of its arguments. */
 export type TDerived = { readonly persistedAs: string; readonly derivation: TDerivation; readonly args: readonly TContractArgument[] };
 
-/** What a statement's argument names: a parameter of the step by its name, the call's products, the call's principal, a field, or
- *  the record a derivation names. */
-export type TContractArgument = { readonly parameter: string } | { readonly products: true } | { readonly principal: true } | TField | { readonly derived: TDerived };
+/** What a statement's argument names: a parameter of the step by its name, the call's products, the call's principal by its IRI or as
+ *  its record, a field, or the record a derivation names. */
+export type TContractArgument =
+	| { readonly parameter: string }
+	| { readonly products: true }
+	| { readonly principal: true; readonly asRecord?: true }
+	| TField
+	| { readonly derived: TDerived };
 
 /** A statement: a relation applied to its arguments, or its negation. */
 export type TStatement = { readonly relation: TRelation; readonly args: readonly TContractArgument[]; readonly negated: boolean };
@@ -96,6 +101,9 @@ export const parameter = (name: string): TContractArgument => ({ parameter: name
 /** The argument that names the call's products, and the one that names the call's principal. */
 export const PRODUCTS: TContractArgument = { products: true };
 export const PRINCIPAL: TContractArgument = { principal: true };
+/** The argument that names the call's principal as the Principal record its DID names, which an edge to a Principal reaches, such as
+ *  a capability's controller. Actuality acting as itself is `ACTUALITY_PRINCIPAL`, which a rule states by its IRI. */
+export const PRINCIPAL_RECORD: TContractArgument = { principal: true, asRecord: true };
 /** Returns the argument that names the record of the type `definition` declares whose id `derivation` returns over the call's
  *  values of `args`, which a check reads by its typed CURIE. Throws where the derivation is anonymous. */
 export function derived(definition: { readonly topology: { readonly persistedAs: string } }, derivation: TDerivation, ...args: TContractArgument[]): TContractArgument {

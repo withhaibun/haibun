@@ -13,6 +13,7 @@ import { curieOf, NODE_KEY, recordOfCurie, referenceTo, type TRecordName } from 
 import { declaredFieldIri } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TRegisteredDomain } from "@haibun/core/lib/domains/resources.js";
 import {
+	ACTUALITY_PRINCIPAL,
 	FIELD_NAMESPACE,
 	RELATION_NAMESPACE,
 	type TContractArgument,
@@ -26,6 +27,7 @@ import type { TNamedRecord } from "../pipelines/reads.js";
 import { persistedDomainOf } from "@haibun/core/lib/domains/domains.js";
 import type { TFact } from "../domains/logic.js";
 import { ABSOLUTE_IRI } from "@haibun/core/lib/records/derivations/term-definitions.js";
+import { PRINCIPAL_LABEL } from "@haibun/core/lib/domains/record-labels.js";
 import { listItems, literalOf, pattern, quadsOf, quadsText, ruleText, type TN3List, type TN3Part, type TN3Pattern, type TRecordTerms } from "./n3.js";
 
 const { namedNode } = DataFactory;
@@ -74,13 +76,18 @@ function principalOf(call: TContractCall): string {
 }
 
 /** Returns a value of a call that is an IRI by declaration as a named node, so a rule compares it with a field whose values are
- *  IRIs, such as a grant's controller. A principal is the IRI of the party a call acts as: the DID of the key the caller proved, or
- *  `ACTUALITY_PRINCIPAL`. A parameter the step declares in the link domain holds an IRI. Throws where the value isn't an absolute IRI. */
+ *  IRIs. A principal and a parameter the step declares in the link domain hold an IRI. Throws where the value isn't an absolute IRI. */
 function iriTerm(value: unknown, what: string): NamedNode {
 	if (typeof value !== "string" || !ABSOLUTE_IRI.test(value))
 		throw new Error(`a call's ${what} ${JSON.stringify(value)} isn't an absolute IRI, so its check doesn't have a term for it. State it by its IRI.`);
 	return namedNode(value);
 }
+
+/** Returns the term of the party a call acts as: the IRI of the key the caller proved, which a rule compares with a field whose values
+ *  are IRIs, such as a grant's controller, or, `asRecord`, the Principal record the IRI names, which a rule compares with an edge to a
+ *  Principal, such as a capability's controller. Actuality acting as itself is `ACTUALITY_PRINCIPAL`, which a rule states by its IRI. */
+const principalTerm = (principal: NamedNode, asRecord: boolean, individualOf: TIndividualOf): NamedNode =>
+	!asRecord || principal.value === ACTUALITY_PRINCIPAL ? principal : individualOf({ label: PRINCIPAL_LABEL, id: principal.value });
 
 /** Returns the value of a derived argument from the derivation and the call's values of its arguments. In a dispatch check it is the
  *  reference to the record whose id the derivation returns. */
@@ -111,7 +118,7 @@ function argumentValueOf(call: TContractCall, argument: TContractArgument, deriv
 function argumentTermOf(call: TContractCall, argument: TContractArgument, derive: TDerive, individualOf: TIndividualOf): TCallTerm {
 	if ("key" in argument) return namedNode(`${FIELD_NAMESPACE}${argument.persistedAs}.${argument.key}`);
 	const value = argumentValueOf(call, argument, derive);
-	if ("principal" in argument) return iriTerm(value, "principal");
+	if ("principal" in argument) return principalTerm(iriTerm(value, "principal"), argument.asRecord === true, individualOf);
 	return "parameter" in argument && call.links?.includes(argument.parameter) ? iriTerm(value, `parameter {${argument.parameter}}`) : callTermOf(value, individualOf);
 }
 
