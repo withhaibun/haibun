@@ -10,12 +10,12 @@ import { SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { MarkdownRendererController } from "../controllers/markdown-renderer-controller.js";
 import { refContext } from "../controllers/catalog-controller.js";
-import { safeHTML } from "../derivations/safe-html.js";
+import { safeHTML, type TSafeHtml } from "../derivations/safe-html.js";
 import { ShuElement, EmptyStateSchema, type TLinkedData } from "./shu-element.js";
 import { shuBaseStyles } from "./styles.js";
 
 export class ShuMarkdown extends ShuElement<typeof EmptyStateSchema> {
-	static styles = [shuBaseStyles, css`:host { display: inline; } code { font-size: 0.95em; }`];
+	static styles = [shuBaseStyles, css`:host { display: inline; } code { font-size: 0.95em; padding: 0; }`];
 
 	/** The markdown text the element renders. */
 	@property({ attribute: false }) accessor text = "";
@@ -32,7 +32,11 @@ export class ShuMarkdown extends ShuElement<typeof EmptyStateSchema> {
 
 	render(): TemplateResult {
 		const renderer = this.#markdown.renderer;
-		return renderer === undefined ? html`${this.text}` : html`${safeHTML(renderer.sanitizeInlineBody(renderer.renderRefProse(this.text, refContext)))}`;
+		// A code span carries no padding of its own, so the punctuation around it stays as the source writes it, and a soft line break
+		// keeps the line break the source writes rather than collapsing to a space.
+		return renderer === undefined
+			? html`${this.text}`
+			: html`${safeHTML(renderer.sanitizeInlineBody(renderer.renderRefProse(this.text, refContext)).replaceAll("\n", "<br>") as TSafeHtml)}`;
 	}
 }
 
