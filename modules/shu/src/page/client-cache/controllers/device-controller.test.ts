@@ -23,6 +23,7 @@ import {
 import { actualitiesHeld, deleteActuality, holdOnDevice, type THeldActuality } from "./held-actualities-controller.js";
 import { actualityStore, cachedGraphOver } from "../actuality-store.test-fake.js";
 import { Access } from "@haibun/core/lib/domains/access-levels.js";
+import { pageLog } from "../../root.js";
 
 const OLDER_ACTUALITY = "1700000000000";
 const NEWER_ACTUALITY = "1700000009000";
@@ -143,7 +144,7 @@ describe("what a device holds of the actualities it has read", () => {
 	it("makes room by deleting the oldest actuality it is not reading, and holds what it was given", async () => {
 		const store = await aDevice();
 		readActualityFeature(NEWER);
-		vi.spyOn(console, "warn").mockImplementation(() => undefined);
+		const reported = vi.spyOn(pageLog, "report");
 		const setMany = vi.spyOn(store, "setMany").mockRejectedValueOnce(new DOMException("the device is full", "QuotaExceededError"));
 		const [, quads] = individualAsQuads(
 			SEQ_PATH_LABEL,
@@ -154,6 +155,11 @@ describe("what a device holds of the actualities it has read", () => {
 		expect(await heldOf(store, OLDER_ACTUALITY), "the actuality it was not reading is what made room").toBe(0);
 		expect(setMany, "what it was given is written once the room is there").toHaveBeenCalledTimes(2);
 		expect(await heldOf(store, NEWER_ACTUALITY), "the actuality of the actuality feature being read, with every feature's records").toBe(8);
+		expect(reported, "the device reports that it is full and which actuality it deleted").toHaveBeenCalledWith(
+			"warn",
+			expect.any(String),
+			expect.stringMatching(new RegExp(`this device is full, so actuality ${OLDER_ACTUALITY} and its \\d+ records were deleted`)),
+		);
 	});
 
 	it("doesn't copy a window it read from another graph the device holds into the graph of the actuality the site serves", async () => {
