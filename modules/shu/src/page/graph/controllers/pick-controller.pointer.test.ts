@@ -5,7 +5,7 @@
  * through a stand-in for the scene's THREE that hits every pick target, so each case is the event handling alone.
  */
 import { describe, expect, it } from "vitest";
-import { PickController, type TPickScene, type TPickThree } from "./pick-controller.js";
+import { PickController, type TPickThree } from "./pick-controller.js";
 import { RenderContext } from "../components/render-context.js";
 import type { FGLink, FGNode } from "../domains/graph-types.js";
 import type { TSceneCamera } from "../ports.js";
@@ -89,7 +89,7 @@ function attached() {
 		markDirty: () => undefined,
 		teardown: () => undefined,
 	});
-	pick.attach(document.createElement("div") as unknown as TPickScene, canvas);
+	pick.attach(canvas);
 	const press = (init: PointerEventInit) => canvas.dispatchEvent(new PointerEvent("pointerdown", { button: 0, clientX: 5, clientY: 5, ...init }));
 	return { pick, node, canvas, press, getHovered: () => hoveredNode };
 }

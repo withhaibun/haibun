@@ -88,7 +88,7 @@ describe("NodeDrag", () => {
 	});
 
 	it("a reschedule (gantt) drag slides z, keeps the lane (x/y) pinned, and commits on release", () => {
-		const { nodes, calls, drag } = setup({ dragReschedules: () => true, planeHit: (e) => ({ x: e.clientX, y: e.clientY, z: e.clientY }) });
+		const { nodes, calls, drag } = setup({ dragReschedules: () => true, selectedId: () => "X", planeHit: (e) => ({ x: e.clientX, y: e.clientY, z: e.clientY }) });
 		drag.down(evt(0, 0)); // hit0 z=0 → off.z = 0
 		drag.move(evt(20, 30)); // hit1 z=30 → node.z = 30
 		expect(itemAt(nodes, 0).z).toBe(30); // slid along the time axis
@@ -97,5 +97,12 @@ describe("NodeDrag", () => {
 		drag.up();
 		expect(calls.committed).toBe("X"); // the new schedule is committed
 		expect(calls.cleared).toBe(1);
+	});
+
+	it("a press on a bar the reader hasn't opened, in a view whose drag reschedules, leaves the camera's controls to pan", () => {
+		const { calls, drag } = setup({ dragReschedules: () => true, selectedId: () => "Y" });
+		drag.down(evt(0, 0));
+		expect(drag.pendingId, "the press isn't taken as a drag").toBeNull();
+		expect(calls.controls, "the camera's controls stay on").toBe(true);
 	});
 });

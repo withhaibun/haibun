@@ -27,7 +27,7 @@ function harness(over: Partial<TA11yRendererDeps> = {}) {
 	const onEdgeActivate = vi.fn();
 	const onFocus = vi.fn();
 	const onReschedule = vi.fn<TA11yRendererDeps["onReschedule"]>();
-	const marks: TReadingMarks = { active: null, tierOf: () => "resting", pinned: () => false, ego: undefined };
+	const marks: TReadingMarks = { active: null, tierOf: () => "resting", pinned: () => false, shows: () => true, ego: undefined };
 	const deps: TA11yRendererDeps = {
 		region: () => region,
 		bars: () => null,
@@ -251,7 +251,7 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 
 	it("states the active node as the current entry, moves it to the next node made active, and doesn't state an entry current while the active node isn't drawn", () => {
 		let active: string | null = "c1";
-		const { renderer, region } = harness({ marks: () => ({ active, tierOf: () => "resting", pinned: () => false, ego: undefined }) });
+		const { renderer, region } = harness({ marks: () => ({ active, tierOf: () => "resting", pinned: () => false, shows: () => true, ego: undefined }) });
 		renderer.draw({ nodes, links });
 		const current = () => [...region.querySelectorAll('ol > li > [aria-current="true"]')].map((b) => b.getAttribute("data-node-id"));
 		expect(current()).toEqual(["c1"]);
@@ -270,7 +270,7 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 
 	it("states a task's states as one chip each in its entry, before what the picture shows of it, and names the entry by its label alone", () => {
 		const task: FGNode = { id: "t1", name: "mix", type: "Action", z: 0, properties: { [TASK_STATES_FIELD]: [TASK_STATE.open, TASK_STATE.blocked] } };
-		const { renderer, region } = harness({ marks: () => ({ active: null, tierOf: () => "dimmed", pinned: () => false, ego: undefined }) });
+		const { renderer, region } = harness({ marks: () => ({ active: null, tierOf: () => "dimmed", pinned: () => false, shows: () => true, ego: undefined }) });
 		renderer.draw({ nodes: [task], links: [] });
 		expect(statesOf(region, "t1")).toEqual([TASK_STATE.open, TASK_STATE.blocked, READ_STATE.dimmed]);
 		expect(labelOf(region, "t1")).toBe("mix");
@@ -291,7 +291,7 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 		let dimmed = new Set(["c2"]);
 		let pinned = new Set(["p1"]);
 		const { renderer, region } = harness({
-			marks: () => ({ active: null, tierOf: (n) => (dimmed.has(n.id) ? "dimmed" : "full"), pinned: (id) => pinned.has(id), ego: undefined }),
+			marks: () => ({ active: null, tierOf: (n) => (dimmed.has(n.id) ? "dimmed" : "full"), pinned: (id) => pinned.has(id), shows: () => true, ego: undefined }),
 		});
 		renderer.draw({ nodes, links });
 		expect(statesOf(region, "c2")).toEqual([READ_STATE.dimmed]);
@@ -302,8 +302,20 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 		expect([statesOf(region, "c2"), statesOf(region, "p1")]).toEqual([[], []]);
 	});
 
+	it("states a node the picture doesn't show, as a pan or a zoom leaves it, and stops once the picture shows it again", () => {
+		let shown = new Set(["c1", "p1"]);
+		const { renderer, region } = harness({ marks: () => ({ active: null, tierOf: () => "full", pinned: () => false, shows: (id) => shown.has(id), ego: undefined }) });
+		renderer.draw({ nodes, links });
+		expect([statesOf(region, "c1"), statesOf(region, "c2")]).toEqual([[], [READ_STATE.outOfPicture]]);
+		shown = new Set(["c2"]);
+		renderer.mark();
+		expect([statesOf(region, "c1"), statesOf(region, "c2")]).toEqual([[READ_STATE.outOfPicture], []]);
+	});
+
 	it("states the node the ego overlay shows, and the neighbours it shows at the viewport's edge", () => {
-		const { renderer, region } = harness({ marks: () => ({ active: null, tierOf: () => "full", pinned: () => false, ego: { center: "c1", neighbours: new Set(["p1"]) } }) });
+		const { renderer, region } = harness({
+			marks: () => ({ active: null, tierOf: () => "full", pinned: () => false, shows: () => true, ego: { center: "c1", neighbours: new Set(["p1"]) } }),
+		});
 		renderer.draw({ nodes, links });
 		expect([statesOf(region, "c1"), statesOf(region, "p1"), statesOf(region, "c2")]).toEqual([[READ_STATE.egoCenter], [READ_STATE.egoNeighbour], []]);
 	});

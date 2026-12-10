@@ -67,9 +67,6 @@ export function restorePickTarget(object: TPickObject, scale: TScaleRestore): vo
 	object.updateMatrixWorld?.(true);
 }
 
-/** The a-scene slice a pick reads: its raycasting entities, the camera A-Frame makes active, and the events it emits. */
-export type TPickScene = HTMLElement & { camera?: unknown; emit(name: string, detail?: unknown, bubbles?: boolean): void };
-
 type TPickControllerDeps = {
 	world: RenderContext<FGNode, FGLink>;
 	three: () => TPickThree | undefined;
@@ -113,8 +110,7 @@ export class PickController {
 	}
 
 	/** Attach the pointer's events to the canvas: a click opens the node its press picked, and a press on a node drags it. */
-	attach(scene: TPickScene, canvas: HTMLCanvasElement): void {
-		this.#enableSpriteRaycast(scene);
+	attach(canvas: HTMLCanvasElement): void {
 		let pressed: { x: number; y: number; node: FGNode | undefined } | null = null;
 		// The pick runs at the press, because document click listeners run before this one and can move the camera.
 		const onPress = (e: PointerEvent) => {
@@ -282,21 +278,5 @@ export class PickController {
 		const plane = new T.Plane();
 		plane.setFromNormalAndCoplanarPoint(dir, new T.Vector3(node.x, node.y, node.z));
 		return plane;
-	}
-
-	/** A-Frame's raycaster aims by origin and direction and never sets its THREE raycaster's camera, which a sprite's raycast
-	 *  needs: point every cursor's raycaster at the active camera. */
-	#enableSpriteRaycast(scene: TPickScene): void {
-		type RaycasterEl = HTMLElement & { components?: { raycaster?: { raycaster: { camera: unknown } } } };
-		const apply = (camera: unknown) => {
-			for (const el of Array.from(scene.querySelectorAll<RaycasterEl>("[raycaster]"))) {
-				const rc = el.components?.raycaster?.raycaster;
-				if (rc) rc.camera = camera;
-			}
-		};
-		apply(scene.camera);
-		const onCameraSet = (e: Event) => apply((e as CustomEvent<{ cameraEl: { components: { camera: { camera: unknown } } } }>).detail.cameraEl.components.camera.camera);
-		scene.addEventListener("camera-set-active", onCameraSet);
-		this.deps.teardown(() => scene.removeEventListener("camera-set-active", onCameraSet));
 	}
 }

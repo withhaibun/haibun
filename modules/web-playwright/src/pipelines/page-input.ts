@@ -5,7 +5,7 @@ import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { CLICK_MODE, REQUEST_STATE, type TClickMode, type TFindWay } from "../domains/web-playwright.js";
 import { locatorOf, wayLocator } from "../derivations/locators.js";
 import { pageTargetOf } from "../derivations/page-target.js";
-import type { BrowserSession } from "./browser-session.js";
+import type { BrowserSession, TPageScope } from "./browser-session.js";
 import { attempted, locateByDomain, locateWith } from "./locate.js";
 
 /** What a dialog the page opened holds, as the step that accepts it keeps it. */
@@ -47,6 +47,42 @@ export const click = (session: BrowserSession, target: TStepValue, mode?: TClick
 				if (!(element instanceof HTMLElement)) throw new Error("accessibility activation requires an HTML element");
 				element.click();
 			});
+		}),
+	);
+
+/** A point of an element, as the shares of its width and of its height from its top left corner. */
+export type TPointIn = { across: number; down: number };
+
+/** Returns the page's pixel at `at` in the first element a target locates, and the element. Throws where the element isn't shown. */
+async function pointerAt(session: BrowserSession, scope: TPageScope, target: TStepValue, at: TPointIn) {
+	const located = locateByDomain(scope, target, session.targets).first();
+	const box = await located.boundingBox();
+	if (box === null) throw new Error(`${String(target.value)} isn't shown, so the pointer doesn't reach it`);
+	return { mouse: located.page().mouse, x: box.x + box.width * at.across, y: box.y + box.height * at.down };
+}
+
+/** Turns the wheel by `deltaY` pixels with the pointer at `at` in the element a target locates, as a reader zooming toward that point does. */
+export const wheelOver = (session: BrowserSession, target: TStepValue, deltaY: number, at: TPointIn): Promise<TActionResult> =>
+	attempted(`wheel ${deltaY} over ${String(target.value)}`, () =>
+		session.withScope(async (scope) => {
+			const { mouse, x, y } = await pointerAt(session, scope, target, at);
+			await mouse.move(x, y);
+			await mouse.wheel(0, deltaY);
+		}),
+	);
+
+/** The pointer moves a drag makes between its press and its release, so a page that follows the pointer reads a drag, not a jump. */
+const DRAG_MOVES = 10;
+
+/** Presses at `at` in the element a target locates, moves the pointer by `dx` and `dy` pixels, and releases, as a reader dragging does. */
+export const dragOver = (session: BrowserSession, target: TStepValue, at: TPointIn, dx: number, dy: number): Promise<TActionResult> =>
+	attempted(`drag ${String(target.value)} by ${dx},${dy}`, () =>
+		session.withScope(async (scope) => {
+			const { mouse, x, y } = await pointerAt(session, scope, target, at);
+			await mouse.move(x, y);
+			await mouse.down();
+			await mouse.move(x + dx, y + dy, { steps: DRAG_MOVES });
+			await mouse.up();
 		}),
 	);
 

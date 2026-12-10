@@ -83,7 +83,7 @@ function cornersOf(b: Bbox): XYZ[] {
 	return b.x.flatMap((x) => b.y.flatMap((y) => b.z.map((z) => ({ x, y, z }))));
 }
 
-type TRect = { left: number; top: number; right: number; bottom: number };
+export type TRect = { left: number; top: number; right: number; bottom: number };
 
 /** What several overlays cover together: the box around the ones that reach the canvas at all, so a framing aims clear
  *  of all of them at once rather than out from under one and under the next. Null when the overlays don't reach it. */

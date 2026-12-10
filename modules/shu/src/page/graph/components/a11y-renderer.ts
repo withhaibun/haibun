@@ -67,6 +67,8 @@ export type TReadingMarks = {
 	active: string | null;
 	tierOf: (n: FGNode) => FocusState;
 	pinned: (id: string) => boolean;
+	/** Whether the picture shows the node, inside the canvas and clear of what covers it. */
+	shows: (id: string) => boolean;
 	ego: { center: string; neighbours: ReadonlySet<string> } | undefined;
 };
 
@@ -452,7 +454,7 @@ export class A11yRenderer implements TGraphRenderer {
 		const drawn = this.lastDrawn;
 		const content = this.contentEl;
 		if (drawn === undefined || content === undefined) return;
-		const { active, tierOf, pinned, ego } = this.deps.marks();
+		const { active, tierOf, pinned, shows, ego } = this.deps.marks();
 		const byId = new Map(drawn.nodes.map((n) => [n.id, n]));
 		const doc = content.ownerDocument;
 		for (const entry of content.querySelectorAll<HTMLElement>(`ol > li > [${NODE_ID_ATTR}]`)) {
@@ -464,6 +466,7 @@ export class A11yRenderer implements TGraphRenderer {
 				...(isReference(n) ? [{ state: READ_STATE.reference, mark: REFERENCE_MARK_STYLE }] : []),
 				...(pinned(n.id) ? [{ state: READ_STATE.pinned }] : []),
 				...(tierOf(n) === DIMMED ? [{ state: READ_STATE.dimmed }] : []),
+				...(shows(n.id) ? [] : [{ state: READ_STATE.outOfPicture }]),
 				...(ego?.center === n.id ? [{ state: READ_STATE.egoCenter }] : ego?.neighbours.has(n.id) ? [{ state: READ_STATE.egoNeighbour }] : []),
 			];
 			const label = doc.createElement("span");

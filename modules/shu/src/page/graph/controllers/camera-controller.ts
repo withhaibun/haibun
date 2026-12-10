@@ -10,7 +10,7 @@ import { pageClock } from "../../root.js";
 import { SHU_ATTR } from "../../../domains/elements.js";
 import { FRAME, type FrameMove, type ReframeMode } from "../domains/views.js";
 import { isPlaced, type FGLink, type FGNode } from "../domains/graph-types.js";
-import { PolymorphicCamera, clearStripOffset, coveredTogether, type GanttExtent } from "../machines/camera.js";
+import { PolymorphicCamera, clearStripOffset, coveredTogether, type GanttExtent, type TRect } from "../machines/camera.js";
 import type { TClientPoint } from "../derivations/project.js";
 import type { TWakeCause } from "../../../domains/graph-blips.js";
 import type { TSceneCamera } from "../ports.js";
@@ -50,8 +50,24 @@ type TCameraControllerDeps = {
 	sizeRenderer: (width: number, height: number) => void;
 	refreshPickBounds: () => void;
 	markDirty: (cause: TWakeCause, grace?: number) => void;
+	/** The camera rested after it moved, so what the picture shows changed. */
+	rested: () => void;
 	teardown: (end: () => void) => void;
 };
+
+/** The reader's controls of `camera` over `canvas`, the same in every view: a drag pans in the screen's plane, a modified drag
+ *  orbits, and a wheel zooms toward the point under the cursor. A zoom toward the orbit's target stalls at that point, so a reader
+ *  couldn't zoom into a part of the graph away from the frame's centre; toward the cursor, the target moves with the zoom. */
+export function readerControls(camera: TSceneCamera, canvas: HTMLCanvasElement, reducedMotion: boolean): OrbitControls {
+	const controls = new OrbitControls(camera, canvas);
+	controls.enableDamping = !reducedMotion;
+	controls.dampingFactor = 0.12;
+	controls.screenSpacePanning = true;
+	controls.zoomToCursor = true;
+	// Ctrl/meta/shift-to-orbit is OrbitControls' own behaviour: with LEFT mapped to PAN, a modified press rotates.
+	controls.mouseButtons = { LEFT: ORBIT_PAN, MIDDLE: ORBIT_DOLLY, RIGHT: ORBIT_ROTATE };
+	return controls;
+}
 
 export class CameraController {
 	/** The arithmetic of every framing, viewport and navigation move. */
@@ -119,12 +135,7 @@ export class CameraController {
 		rigEl?.setAttribute("movement-controls", "enabled", false);
 		rigEl?.setAttribute("position", "0 0 0");
 		camera.position.set(0, 0, 300);
-		const controls = new OrbitControls(camera, renderer.domElement);
-		controls.enableDamping = !this.deps.reducedMotion();
-		controls.dampingFactor = 0.12;
-		controls.screenSpacePanning = true;
-		// Ctrl/meta/shift-to-orbit is OrbitControls' own behaviour: with LEFT mapped to PAN, a modified press rotates.
-		controls.mouseButtons = { LEFT: ORBIT_PAN, MIDDLE: ORBIT_DOLLY, RIGHT: ORBIT_ROTATE };
+		const controls = readerControls(camera, renderer.domElement, this.deps.reducedMotion());
 		this.#controls = controls;
 		// Camera motion wakes the on-demand loop: `change` fires each frame the camera still moves, so the scene draws through
 		// the damping, then idles. Following checks the node is in view once the camera rests, never during a gesture.
@@ -143,6 +154,7 @@ export class CameraController {
 			this.#restTimer = pageClock().after(CAMERA_REST_MS, () => {
 				this.#restTimer = undefined;
 				if (!gesturing) this.keepFollowedInView();
+				this.deps.rested();
 			});
 		});
 		const enterVr = () => {
@@ -188,7 +200,7 @@ export class CameraController {
 	keepFollowedInView(): void {
 		const id = this.deps.activeId();
 		if (!this.deps.follows() || id === null) return;
-		if (this.#aimedAt !== id || !this.#inClearView(id)) this.follow(id);
+		if (this.#aimedAt !== id || !this.shows(id)) this.follow(id);
 	}
 
 	/** Centre a node, holding the reader's zoom level, in the clear part of the canvas. A node the layout hasn't placed is
@@ -228,26 +240,25 @@ export class CameraController {
 		this.camera.frame(aim === "xy" ? FRAME.front : FRAME.side);
 	}
 
-	/** Whether a node draws inside the canvas and outside everything covering it. A node the scene can't project yet counts
-	 *  as in view, so the camera doesn't move. */
-	#inClearView(id: string): boolean {
+	/** Whether the picture shows a node: it draws inside the canvas and outside each thing that covers it. A node the scene can't
+	 *  project yet counts as shown, so the camera doesn't move. */
+	shows(id: string): boolean {
 		const at = this.deps.project(id);
 		const canvas = this.deps.world.canvas?.getBoundingClientRect();
 		if (!at || !canvas) return true;
-		if (at.x < canvas.left || at.x > canvas.right || at.y < canvas.top || at.y > canvas.bottom) return false;
-		const covered = this.#coveredRect(canvas);
-		return !covered || at.x < covered.left || at.x > covered.right || at.y < covered.top || at.y > covered.bottom;
+		const within = (r: TRect) => at.x >= r.left && at.x <= r.right && at.y >= r.top && at.y <= r.bottom;
+		return within(canvas) && !this.#covers().some(within);
 	}
 
-	/** The part of the canvas something covers: the reading guide while it shows, and every overlay on the page that declares
-	 *  it covers the views, boxed together. */
-	#coveredRect(canvas: DOMRect): ReturnType<typeof coveredTogether> {
+	/** What covers the canvas: the reading guide while it shows, and every overlay on the page that declares it covers the views. */
+	#covers(): TRect[] {
 		const guide = this.deps.guide();
 		const showing = guide && (guide.hasAttribute("data-shown") || guide.matches(":focus-within")) ? [guide] : [];
-		const declared = Array.from(document.querySelectorAll<HTMLElement>(`[${SHU_ATTR.DATA_COVERS_VIEWS}]`));
-		return coveredTogether(
-			canvas,
-			[...showing, ...declared].map((el) => el.getBoundingClientRect()),
-		);
+		return [...showing, ...document.querySelectorAll<HTMLElement>(`[${SHU_ATTR.DATA_COVERS_VIEWS}]`)].map((el) => el.getBoundingClientRect());
+	}
+
+	/** The part of the canvas the things that cover it take, boxed together, which a framing aims beside. */
+	#coveredRect(canvas: DOMRect): ReturnType<typeof coveredTogether> {
+		return coveredTogether(canvas, this.#covers());
 	}
 }

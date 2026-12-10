@@ -103,6 +103,9 @@ export const views = {
 	graphShowsActiveNode: (view: string) => `graph ${targetTerm(view)} shows an active node`,
 	graphNodeHoldsState: (view: string, id: string, state: string) => `node ${id} of graph ${targetTerm(view)} holds state ${state}`,
 	graphNodeIsDimmed: (view: string, id: string) => `node ${id} of graph ${targetTerm(view)} is dimmed`,
+	graphNodeIsOutOfPicture: (view: string, id: string) => `node ${id} of graph ${targetTerm(view)} is out of the picture`,
+	turnWheelOverGraph: (view: string, deltaY: string, across: string, down: string) => `turn the wheel ${deltaY} over graph ${targetTerm(view)} at ${across},${down}`,
+	dragGraph: (view: string, across: string, down: string, dx: string, dy: string) => `drag graph ${targetTerm(view)} at ${across},${down} by ${dx},${dy}`,
 	graphDimsNodes: (view: string) => `graph ${targetTerm(view)} dims the nodes outside its focus`,
 	graphNodeReads: (view: string, id: string, label: string) => `node ${id} of graph ${targetTerm(view)} reads ${label}`,
 	graphShowsGroup: (view: string, title: string) => `graph ${targetTerm(view)} shows group ${title}`,
@@ -180,6 +183,10 @@ const NODE_LABEL = "{label}";
 const EDGE_LABEL = "{predicate} → ";
 /** A node's entry of the reading states each state as a chip after its chip's text, as "a@test.com dimmed". */
 const DIMMED_STATE = READ_STATE.dimmed;
+/** The state a node's entry of the reading states while the picture doesn't show the node. */
+const OUT_OF_PICTURE = READ_STATE.outOfPicture;
+/** The canvas a graph draws its picture on, in the variable `TARGET`, which a wheel and a drag reach as a reader's pointer does. */
+const GRAPH_CANVAS = `compose ${TARGET} as page-locator with ${SHU_TAG.GRAPH_SCENE} canvas`;
 /** The chip of the state `{state}` in the entry of the node `{id}` of a graph's reading. */
 const STATE_LOCATOR = `${NODE_LOCATOR} [data-state='{state}']`;
 /** Proves `statements` about the reading of the graph in `{view}`, stated as the waypoint whose outcome is `outcome`, with `proof`
@@ -382,6 +389,19 @@ export const backgrounds: TKirejiExport = {
 			[NODE_NAMED, holdsText(NODE, DIMMED_STATE)],
 			views.graphNodeIsDimmed(VIEW, "{id}"),
 			readAtOnce.holdsText(NODE_IN_PLACE, `"${DIMMED_STATE}"`),
+		),
+		"A reader moves the camera with the pointer: the wheel zooms toward the point under the pointer, and a drag pans, apart from a drag of the bar a view that reschedules has open, which moves the bar. The reading states each node the picture doesn't show once the camera rests.",
+		...proved(
+			"Turn the wheel over a graph",
+			[GRAPH_CANVAS, ...inView(VIEW, `wheel {deltaY} over ${TARGET} at {across},{down}`)],
+			views.turnWheelOverGraph(VIEW, "{deltaY}", "{across}", "{down}"),
+		),
+		...proved("Drag a graph", [GRAPH_CANVAS, ...inView(VIEW, `drag ${TARGET} at {across},{down} by {dx},{dy}`)], views.dragGraph(VIEW, "{across}", "{down}", "{dx}", "{dy}")),
+		...inReading(
+			"Read a node the picture doesn't show",
+			[NODE_NAMED, holdsText(NODE, OUT_OF_PICTURE)],
+			views.graphNodeIsOutOfPicture(VIEW, "{id}"),
+			readAtOnce.holdsText(NODE_IN_PLACE, `"${OUT_OF_PICTURE}"`),
 		),
 		...inReading("Read that a graph dims what is outside its focus", [holdsText(T["polymorphic-a11y"], DIMMED_STATE)], views.graphDimsNodes(VIEW)),
 		...inReading(

@@ -305,6 +305,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		sizeRenderer: (w, h) => this.renderer?.size(w, h),
 		refreshPickBounds: () => this.pick.refreshBounds(),
 		markDirty: (cause, grace) => this.markDirty(cause, grace),
+		rested: () => this.#reading?.mark(),
 		teardown: (end) => this.autoTeardown(end),
 	});
 	// The data-flow subsystem: owns the per-id node/link maps + parked positions + the sqrt-age depth scale, and turns
@@ -804,7 +805,13 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			region: () => this.querySelector<HTMLElement>("#polymorphic-a11y"),
 			bars: () => this.actorBars(),
 			labelOf: (n) => this.chipLabelOf(n, this.markFor(n)),
-			marks: () => ({ active: this.activeSubject, tierOf: this.focusCtl.tierOf(), pinned: (id) => this.userPins.has(id), ego: this.egoOverlay.shown }),
+			marks: () => ({
+				active: this.activeSubject,
+				tierOf: this.focusCtl.tierOf(),
+				pinned: (id) => this.userPins.has(id),
+				shows: (id) => this.cameraCtl.shows(id),
+				ego: this.egoOverlay.shown,
+			}),
 			// The groups the picture draws: the boxes around groups, or the headings a calendar draws over its sections.
 			groups: () =>
 				this.groupingActive() ? [...groupTitles(this.nodeMap.values(), this.groupBy, roleNounFor).values()] : (this.ganttAdornment?.sections.map(({ title }) => title) ?? []),
@@ -1094,7 +1101,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.fgContainer = container;
 		this.fgSceneEl = scene;
 		if (this.fgCanvas === undefined) throw new Error("shu-graph-scene: the scene lacks the canvas a pick reads");
-		this.pick.attach(scene, this.fgCanvas);
+		this.pick.attach(this.fgCanvas);
 		this.cameraCtl.fitFrame(container);
 		this.cameraCtl.camera.onContainerResize();
 		this.#observers.resizes(container, () => {

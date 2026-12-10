@@ -47,6 +47,9 @@ export class NodeDrag {
 	down(e: PointerEvent): void {
 		const node = this.d.pick(e);
 		if (!node || !isPlaced(node)) return; // a node the layout hasn't placed isn't drawn, so it isn't dragged
+		// In a view whose drag reschedules, the bars cover most of the plane, so a press on a bar the reader hasn't opened pans the
+		// camera, as one on the empty plane does; the bar the reader opened, whose record its column reads, drags.
+		if (this.d.dragReschedules() && node.id !== this.d.selectedId()) return;
 		const plane = this.d.makePlane(node);
 		const hit = this.d.planeHit(e, plane);
 		if (!hit) return;

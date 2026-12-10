@@ -96,6 +96,8 @@ import {
 	waitFor,
 	waitGone,
 	withinContainer,
+	wheelOver,
+	dragOver,
 } from "./pipelines/page-input.js";
 import { canvasIsEmpty, readThePage, screenshotOf } from "./pipelines/page-reads.js";
 import { listTabs, openTab, readTab } from "./pipelines/relay-tabs.js";
@@ -360,6 +362,24 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				contract: { changes: [] },
 				...ANSWERED_BY_THE_PAGE,
 				action: ({ target }) => hoverOver(this.session, target),
+			},
+			wheelOver: {
+				processGrants: LAUNCHES_BROWSER,
+				capability: WEB_PLAYWRIGHT_ACTIONS.act,
+				gwta: `wheel {deltaY: ${DOMAIN_NUMBER}} over {target: ${DOMAIN_PAGE_TARGET}} at {across: ${DOMAIN_NUMBER}},{down: ${DOMAIN_NUMBER}}`,
+				description: "Turns the wheel by deltaY pixels, a negative one forward, with the pointer at the point the shares across and down of the element the target locates name.",
+				contract: { changes: [] },
+				...ANSWERED_BY_THE_PAGE,
+				action: ({ deltaY, target, across, down }) => wheelOver(this.session, target, deltaY, { across, down }),
+			},
+			dragOver: {
+				processGrants: LAUNCHES_BROWSER,
+				capability: WEB_PLAYWRIGHT_ACTIONS.act,
+				gwta: `drag {target: ${DOMAIN_PAGE_TARGET}} at {across: ${DOMAIN_NUMBER}},{down: ${DOMAIN_NUMBER}} by {dx: ${DOMAIN_NUMBER}},{dy: ${DOMAIN_NUMBER}}`,
+				description: "Presses at the point the shares across and down of the element the target locates name, moves the pointer by dx and dy pixels, and releases.",
+				contract: { changes: [] },
+				...ANSWERED_BY_THE_PAGE,
+				action: ({ target, across, down, dx, dy }) => dragOver(this.session, target, { across, down }, dx, dy),
 			},
 			waitFor: {
 				processGrants: LAUNCHES_BROWSER,
