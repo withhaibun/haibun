@@ -7,7 +7,8 @@ import { ShuUnification } from "./shu-unification.js";
 import type { ShuRefusal } from "./shu-refusal.js";
 import { unresolvedRefusal } from "../derivations/task-states.js";
 import { installConduit, pagePreferences } from "../root.js";
-import { clearStoredFields, TestConduit, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
+import { clearStoredFields, stepsShown, TestConduit, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
+import { declareRegistry } from "../../test/catalog-fixture.js";
 import { installCarriedEventStream } from "../root.js";
 import { type TEvent } from "../ports.js";
 import * as PageHash from "../controllers/hash-controller.js";
@@ -20,8 +21,6 @@ import { readingActualityFeature } from "../client-cache/controllers/device-cont
 import { declareFakeGraphPresenter, mountedPresenter } from "../../graph-presenter.test-fake.js";
 import { presenterIn } from "../controllers/presenter-controller.js";
 import { provideLayout } from "../../test/jsdom-layout.js";
-import { declareRegistry } from "../../test/catalog-fixture.js";
-import { stepsShown } from "../../test/setup.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { desiredPaneFor } from "./ref-navigation.js";

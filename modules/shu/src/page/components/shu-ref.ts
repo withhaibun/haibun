@@ -40,9 +40,8 @@ export const nameTpl = (name: string, media: string | undefined): TemplateResult
 /** A pane's title: its label, rendered through <shu-markdown> where the pane's type declares its name markdown. */
 export const paneTitleTpl = (label: string, columnType: string): TemplateResult | string => nameTpl(label, nameMediaOf(columnType));
 
-/** A type, as a link to its pane: its name rendered through <shu-markdown> where its declaration states that media. */
-export const typeRef = (label: string, concern?: TPageConcern): TemplateResult =>
-	refTpl({ kind: REF_DENOTES.type, target: { domain: label } }, nameTpl(label, nameMediaOf(label)), concern);
+/** A type, as a link to its pane: its label stays text, as a type's label is not a name that holds markdown. */
+export const typeRef = (label: string, concern?: TPageConcern): TemplateResult => refTpl({ kind: REF_DENOTES.type, target: { domain: label } }, label, concern);
 
 /** A count, stated in words with its unit (`statedRecords`), as a link to what it counts. */
 export const countRef = (stated: string, href: string, concern?: TPageConcern): TemplateResult =>

@@ -16,8 +16,10 @@ import { openRef } from "./ref-navigation.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { anIndividual, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { ellipsize } from "@haibun/core/lib/domains/util.js";
-import { getFieldRel, getValidTimeField, threadEdgesOfType } from "../controllers/catalog-controller.js";
-import { fieldRef, recordRef, typeRef } from "./shu-ref.js";
+import { getFieldRel, getValidTimeField, nameMediaOf, threadEdgesOfType } from "../controllers/catalog-controller.js";
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
+import { fieldRef, nameTpl, recordRef, typeRef } from "./shu-ref.js";
+import "./shu-tooltip.js";
 import { graphPresenterTag, mountGraphPresenter, presenterIn } from "../controllers/presenter-controller.js";
 import { persistingUnder, provideGraphScope } from "../graph/controllers/graph-scope.js";
 import type { TGraphPresenter, TPresenterNodeClick } from "../ports.js";
@@ -318,7 +320,7 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 		return html`<div class=${`thread-card${isCurrent ? " current" : ""}`} data-id=${id} data-label=${label} tabindex="-1" @click=${this.onCardClick(id, label)} @keydown=${this.onCardKey(id, label)}>
 			${label ? html`<span class="type-badge">${typeRef(label, pageConcern("thread-item-type"))}</span>` : ""}
 			${hasKnownContent ? html`<div class="meta"><span class="sender">${senderField && sender ? fieldRef(label, senderField, sender, pageConcern("thread-sender")) : isNoteType(label) ? label : ""}</span><span>${date}</span>${edited ? html`<span class="edited" data-concern=${SHU_CONCERNS["thread-edited"]} title=${edited}>edited ${edited}</span>` : ""}</div>` : ""}
-			<div class="subject">${title}</div>
+			<div class="subject">${nameMediaOf(label) === MEDIA_TYPE.markdown ? html`<shu-tooltip .text=${title}>${nameTpl(title, MEDIA_TYPE.markdown)}</shu-tooltip>` : title}</div>
 			${preview ? html`<div class="preview">${ellipsize(preview, 120)}</div>` : ""}
 			${
 				extraFields.length > 0

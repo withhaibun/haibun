@@ -152,10 +152,6 @@ export function foldedTargets(targets: readonly TShown[], more: (content: Templa
 	return html`${listed(targets.slice(0, TARGETS_FOLD_AT), LIST_SEPARATOR)}${more(html`${listed(rest, LIST_SEPARATOR)}`, rest.length)}`;
 }
 
-/** A column's header row: each field's name, rendered through <shu-markdown> where the type declares that field's media markdown. */
-export const itemsHeaderTpl = (records: boolean, keys: readonly string[], persistedAs: string): TemplateResult =>
-	html`<tr>${records ? html`<th>@id</th>` : nothing}${keys.map((key) => html`<th>${nameTpl(key, fieldMediaOf(persistedAs, key))}</th>`)}</tr>`;
-
 export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	static attributeFields = SHOW_CONTROLS_FIELD;
 	/** The instant the column shows. A record after it dims. */
@@ -628,7 +624,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		];
 		const titled = titles.map(
 			(k) =>
-				html`<h2 class="entity-title" data-concern=${SHU_CONCERNS["entity-field"]} data-concern-key=${k} data-copy=${k}>${copyTextOf(fields[k])}${this.fieldEvidence(k, fields[k] ?? [])}${this.fieldStatus(k, fields[k] ?? [])}</h2>`,
+				html`<h2 class="entity-title" data-concern=${SHU_CONCERNS["entity-field"]} data-concern-key=${k} data-copy=${k}>${nameTpl(copyTextOf(fields[k]), fieldMediaOf(persistedAs, k))}${this.fieldEvidence(k, fields[k] ?? [])}${this.fieldStatus(k, fields[k] ?? [])}</h2>`,
 		);
 		// The record's level marks its header, beside its title, so a reader sees how widely it is shared before reading it, and
 		// whether that is the level its type declares.
@@ -708,7 +704,9 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 			const recordCell = (item: Record<string, unknown>): TShown =>
 				linkTpl(typeof item["@type"] === "string" ? refHref({ kind: REF_DENOTES.individual, target: { persistedAs: item["@type"], id: idOf(item) } }) : undefined, idOf(item));
 			const rows = items.map((item) => html`<tr>${records ? html`<td>${recordCell(item)}</td>` : nothing}${keys.map((key) => html`<td>${cell(item[key])}</td>`)}</tr>`);
-			return [html`<table class="detail-table items-table"><thead>${itemsHeaderTpl(records, keys, persistedAs)}</thead><tbody>${rows}</tbody></table>`];
+			return [
+				html`<table class="detail-table items-table"><thead><tr>${records ? html`<th>@id</th>` : nothing}${keys.map((key) => html`<th>${key}</th>`)}</tr></thead><tbody>${rows}</tbody></table>`,
+			];
 		});
 	}
 

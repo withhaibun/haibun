@@ -12,8 +12,10 @@ import { rendererLoaded } from "../controllers/markdown-renderer-controller.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { HYPERMEDIA, VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { SHU_TAG } from "../../domains/elements.js";
-import { fieldRef, paneTitleTpl, typeRef } from "./shu-ref.js";
-import { itemsHeaderTpl } from "./shu-entity-column.js";
+import { fieldRef } from "./shu-ref.js";
+import { provideLayout } from "../../test/jsdom-layout.js";
+import "./shu-column-pane.js";
+import { ShuThreadColumn } from "./shu-thread-column.js";
 import type { ShuMarkdown } from "./shu-markdown.js";
 import { productsTpl } from "./shu-step-caller.js";
 import "./shu-record-card.js";
@@ -40,8 +42,9 @@ const NAME_TYPE = "a `Create` [type](#File:docs%2Freactions-and-tags.md) type";
 /** The catalog the surfaces' fields are declared in: a row's description is a markdown content field, and a name field's name is markdown. */
 const SPEC = {
 	types: [ACTION, "File", NAME_TYPE],
-	rels: { [ACTION]: { [DESCRIPTION]: "content", [NAME_KEY]: "name" }, [NAME_TYPE]: { [NAME_KEY]: "name" } },
+	rels: { [ACTION]: { [DESCRIPTION]: "content", [NAME_KEY]: "name" }, [NAME_TYPE]: { [NAME_KEY]: "name", id: "identifier" } },
 	fieldMedia: { [ACTION]: { [DESCRIPTION]: MEDIA_TYPE.markdown, [NAME_KEY]: MEDIA_TYPE.markdown }, [NAME_TYPE]: { [NAME_KEY]: MEDIA_TYPE.markdown } },
+	validTimeFields: { [NAME_TYPE]: "generatedAtTime" },
 };
 /** The step the record's steps bar offers, whose description is the stored text: a step that takes any record by its type and id. */
 const STEP = {
@@ -115,10 +118,7 @@ const SURFACES: ReadonlyArray<{ surface: string; prefix: string; render: () => T
 		prefix: "The step’s products",
 		render: () => productsTpl(STEP.method, "note-0", { [HYPERMEDIA.TYPE]: ACTION, [HYPERMEDIA.DESCRIPTION]: PRODUCTS_STORED }),
 	},
-	{ surface: "a column's header", prefix: "a Create name", render: () => html`${itemsHeaderTpl(false, [NAME_KEY], ACTION)}` },
-	{ surface: "a pane's title", prefix: "A name", render: () => html`${paneTitleTpl(NAME_STORED, ACTION)}` },
-	{ surface: "the graph's reading", prefix: "a Create type", render: () => html`${typeRef(NAME_TYPE)}` },
-	{ surface: "the graph's hover", prefix: "a Create type", render: () => html`${typeRef(NAME_TYPE)}` },
+	{ surface: "a column pane's title", prefix: "A name:", render: () => html`<shu-column-pane label=${NAME_STORED} column-type=${ACTION} ?active=${true}></shu-column-pane>` },
 ];
 
 /** Returns each `<shu-markdown>` under `root`, through the shadow roots of the elements it holds. */
@@ -130,6 +130,7 @@ const markdownsUnder = (root: ParentNode): ShuMarkdown[] => {
 describe("a field whose declared media is markdown", () => {
 	beforeEach(() => {
 		newPage();
+		provideLayout();
 		declareRegistry(stepsShown([STEP], { ...domainsOf(SPEC), [ACTION]: { description: GOAL_STORED, descriptionMedia: MEDIA_TYPE.markdown } }, catalogOf(SPEC)));
 		installCarriedEventStream();
 	});
@@ -160,15 +161,18 @@ describe("a field whose declared media is markdown", () => {
 		},
 	);
 
-	it("shows a type's name's markdown on the hover of its link", async () => {
+	it("shows a type's name's markdown on the hover of the graph view's node label", async () => {
+		const column = document.body.appendChild(new ShuThreadColumn());
+		const item = { "@type": NAME_TYPE, "@id": "haibun:x/a1", [NAME_KEY]: NAME_TYPE };
+		// The column's card is the graph view's surface for a record; the method is private to the class, so name the cast.
+		const cardOf = column as unknown as { renderCardTemplate(v: Record<string, unknown>): TemplateResult };
+		const card = cardOf.renderCardTemplate(item);
 		const host = document.body.appendChild(document.createElement("div"));
-		render(html`${typeRef(NAME_TYPE)}`, host);
+		render(card, host);
 		await rendererLoaded();
 		await Promise.all([...host.querySelectorAll<HTMLElement & { updateComplete?: Promise<unknown> }>("*")].map((el) => el.updateComplete));
-		const ref = host.querySelector("shu-ref");
-		if (ref === null) throw new Error("the reading doesn't hold the link component");
-		const tooltip = ref.shadowRoot?.querySelector<HTMLElement & { updateComplete?: Promise<unknown> }>(SHU_TAG.TOOLTIP);
-		if (tooltip == null) throw new Error("the link doesn't hold a tooltip for its name's hover");
+		const tooltip = host.querySelector<HTMLElement & { updateComplete?: Promise<unknown> }>(SHU_TAG.TOOLTIP);
+		if (tooltip == null) throw new Error("the node label doesn't hold a tooltip for its name's hover");
 		await tooltip.updateComplete;
 		const [markdown] = markdownsUnder(tooltip.shadowRoot ?? tooltip);
 		if (markdown === undefined) throw new Error("the hover doesn't show the name through <shu-markdown>");
