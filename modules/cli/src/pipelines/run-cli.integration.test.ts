@@ -452,7 +452,7 @@ describe("the dependencies a launcher reads for the process it starts", () => {
 					if (env[command.GRANTS_REPORT] === undefined) started.push(env);
 					return Promise.resolve(0);
 				},
-				reportedGrants: () => [],
+				reportedGrants: () => ({ grants: [] }),
 			},
 		};
 		const status = await lib.runCli([path.relative(process.cwd(), dir), ...args], given, ports);
@@ -589,7 +589,7 @@ describe("a config informed by another, which leaves what it reads in a director
 					if (env[command.GRANTS_REPORT] === undefined) started.push(path.basename(cwd));
 					return Promise.resolve(0);
 				},
-				reportedGrants: () => [],
+				reportedGrants: () => ({ grants: [] }),
 			},
 		};
 		const status = await lib.runCli([join(root, "reader", "config.json"), "--once"], {}, ports);
@@ -695,6 +695,20 @@ describe("a run's permissions", () => {
 		await expect(lib.runCli(["--config", dir, dir], {}, ports)).resolves.toBe(1);
 		expect(started.length, "only the process that reads the grants started").toBe(1);
 		expect(started[0]?.[command.GRANTS_REPORT]).toBeDefined();
+	});
+
+	it("states why the process that reads the grants failed, from that process's report", async () => {
+		const dir = testTempDir("unread-");
+		writeFileSync(join(dir, "config.json"), JSON.stringify({ steppers: ["variables-stepper"] }));
+		mkdirSync(join(dir, "features"));
+		writeFileSync(join(dir, "features", "unread.feature"), "no step states this line");
+		const run = (args: readonly string[], _grants: TGrants, _cwd: string, env: NodeJS.ProcessEnv) => lib.runCli([...args], env, heldPorts());
+		const ports = { ...cliPorts(), permission: { ...cliPorts().permission, held: () => false, run } };
+		const refused = vitest.spyOn(console, "error").mockImplementation(() => undefined);
+		await expect(lib.runCli(["--config", dir, dir], {}, ports)).resolves.toBe(1);
+		const refusal = refused.mock.calls.map(([line]) => String(line)).find((line) => line.includes("features don't start"));
+		refused.mockRestore();
+		expect(refusal).toMatch(/the process that reads their grants didn't read them: .*"no step states this line" doesn't match a step/);
 	});
 
 	it("holds no process grant where the features its filter selects state no step that declares one", async () => {

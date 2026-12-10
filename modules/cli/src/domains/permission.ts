@@ -15,6 +15,13 @@ export type TGrants = { read: readonly string[]; write: readonly string[]; child
 export const PERMITTED_OUTPUT = { all: "all", errors: "errors" } as const;
 export type TPermittedOutput = (typeof PERMITTED_OUTPUT)[keyof typeof PERMITTED_OUTPUT];
 
+/** The frame of `stack` that called process.exit, where a call did, which states where a library ended a process that hadn't reported. */
+export const exitCaller = (stack: string | undefined): string | undefined => {
+	const frames = stack === undefined ? [] : stack.split("\n");
+	const exit = frames.findIndex((frame) => frame.includes("at process.exit "));
+	return exit < 0 ? undefined : frames[exit + 1]?.trim();
+};
+
 /** Node's flag that turns its permission model on, which a run under it states on its command line. */
 export const PERMISSION_FLAG = "--permission";
 

@@ -36,8 +36,8 @@ const INHERITED = "inherit";
 /** A child's stream that this process doesn't connect. */
 const IGNORED = "ignore";
 
-/** The process grants a report states. */
-const ProcessGrantsSchema = z.array(z.enum(Object.values(PROCESS_GRANT)));
+/** What a report of a run's grants states: the process grants, or why they weren't read. */
+const GrantsReportSchema = z.union([z.object({ grants: z.array(z.enum(Object.values(PROCESS_GRANT))) }), z.object({ failure: z.string() })]);
 
 export const suiteLanes: TSuite = {
 	concurrency: concurrencyFor(PROCESSORS_PER_CONFIG),
@@ -86,6 +86,6 @@ export const permission: TPermission = {
 		superviseChild(child);
 		return exitOf(child, args);
 	},
-	reportGrants: (file, grants) => nodeFS.writeFileSync(file, JSON.stringify(grants)),
-	reportedGrants: (file) => (nodeFS.existsSync(file) ? ProcessGrantsSchema.parse(JSON.parse(nodeFS.readFileSync(file, "utf-8"))) : undefined),
+	reportGrants: (file, report) => nodeFS.writeFileSync(file, JSON.stringify(report)),
+	reportedGrants: (file) => (nodeFS.existsSync(file) ? GrantsReportSchema.parse(JSON.parse(nodeFS.readFileSync(file, "utf-8"))) : undefined),
 };

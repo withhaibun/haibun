@@ -1,15 +1,15 @@
 /**
  * The Language Server Protocol for haibun features in an editor: completion, hover, diagnostics and semantic highlighting.
- * Once the world is set, the stepper starts the language server over the connection the root builds.
+ * As actuality starts, the stepper starts the language server over the connection the root builds, so a process that reads the features
+ * without running them, such as the one that reads a run's grants, doesn't take the standard streams.
  */
-import { AStepper } from "@haibun/core/lib/astepper.js";
+import { AStepper, declareSteps, type IHasCycles, type IStepperCycles } from "@haibun/core/lib/astepper.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { LanguageServer } from "./pipelines/language-server.js";
 import { lspPorts } from "./root.js";
-import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { getStepperOption, getStepperOptionName, stringOrError } from "@haibun/core/lib/domains/util.js";
 
-export default class LspStepper extends AStepper {
+export default class LspStepper extends AStepper implements IHasCycles {
 	/** Its language server runs a step an editor's tool call names. */
 	servesStepCalls = true;
 	description = "Provides completion, hover, diagnostics and semantic highlighting for haibun features in an IDE.";
@@ -18,12 +18,22 @@ export default class LspStepper extends AStepper {
 
 	steps = declareSteps({});
 
+	private steppers: AStepper[] = [];
+
 	async setWorld(world: TWorld, steppers: AStepper[]) {
 		await super.setWorld(world, steppers);
+		this.steppers = steppers;
 		// The connection writes the protocol's messages to standard output, so the logger leaves the console to it.
 		world.eventLogger.suppressConsole = true;
-		const { backgrounds } = world.runtime;
-		const instance = { base: getStepperOption(this, "INSTANCE", world.moduleOptions), remedy: `set ${getStepperOptionName(this, "INSTANCE")} to its address` };
-		new LanguageServer({ ports: lspPorts(world, instance), world, steppers, backgrounds: backgrounds === undefined ? [] : [...backgrounds], log: world.eventLogger }).listen();
 	}
+
+	cycles: IStepperCycles = {
+		startActuality: () => {
+			const world = this.getWorld();
+			const { backgrounds } = world.runtime;
+			const instance = { base: getStepperOption(this, "INSTANCE", world.moduleOptions), remedy: `set ${getStepperOptionName(this, "INSTANCE")} to its address` };
+			const ports = lspPorts(world, instance);
+			new LanguageServer({ ports, world, steppers: this.steppers, backgrounds: backgrounds === undefined ? [] : [...backgrounds], log: world.eventLogger }).listen();
+		},
+	};
 }

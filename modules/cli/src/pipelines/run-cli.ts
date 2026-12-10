@@ -3,7 +3,7 @@
  * features or statements, each through the ports the program's entry point builds.
  */
 import { randomUUID } from "node:crypto";
-import { grantsOf, PERMITTED_OUTPUT, type TGrantSources } from "../domains/permission.js";
+import { exitCaller, grantsOf, PERMITTED_OUTPUT, type TGrantSources } from "../domains/permission.js";
 import type { TProcessGrant } from "@haibun/core/lib/steps/domains/stepper.js";
 import path from "node:path";
 import { holdEnvironment, holdShellEnvironment } from "@haibun/core/lib/actuality/domains/held-module-options.js";
@@ -393,8 +393,8 @@ const GRANTS_FILE = "haibun-grants";
 
 /** Returns the process grants a run of `r` needs, which the launcher grants the permitted process `permitted` names. A run that runs no
  *  feature needs none. A run of features needs those its permitted process, started first with none, reports from its features' steps,
- *  or, where its verification names a report of a run whose inputs held as they are, that report's. It returns undefined where that process
- *  fails, and its features then don't start (fail closed). */
+ *  or, where its verification names a report of a run whose inputs held as they are, that report's. It returns undefined, stating why,
+ *  where that process fails, and its features then don't start (fail closed). */
 // X-DECISION: a report of a run's grants is kept in the scratch directory under the digest of its conditions, dependencies and
 // feature sources, which its verification states, so a run whose inputs hold as they were doesn't start the process that reads them again.
 async function processGrantsOf(
@@ -409,28 +409,39 @@ async function processGrantsOf(
 	const scratch = itemAt(sources.scratch, 0);
 	const kept = verification === undefined ? undefined : path.join(scratch, `${GRANTS_FILE}-${ports.actualities.verifiedRunKey(verification)}.json`);
 	const held = kept === undefined ? undefined : ports.permission.reportedGrants(kept);
-	if (held !== undefined) return held;
+	if (held !== undefined && "grants" in held) return held.grants;
 	const report = kept === undefined ? path.join(scratch, `${GRANTS_FILE}-${process.pid}-${randomUUID()}.json`) : kept;
 	const status = await ports.permission.run(permitted, grantsOf({ ...sources, declared: [] }), r.runDir, { ...shell, [GRANTS_REPORT]: report }, PERMITTED_OUTPUT.errors);
-	const reported = status === 0 ? ports.permission.reportedGrants(report) : undefined;
-	if (kept === undefined) ports.fs.rmSync(report, { force: true });
-	if (reported === undefined) console.error(`\n${CHECK_NO} ${r.runDir}'s features don't start: the process that reads their grants ended with status ${status}`);
-	return reported;
+	const reported = ports.permission.reportedGrants(report);
+	const grants = status === 0 && reported !== undefined && "grants" in reported ? reported.grants : undefined;
+	if (kept === undefined || grants === undefined) ports.fs.rmSync(report, { force: true });
+	if (grants !== undefined) return grants;
+	const cause = reported !== undefined && "failure" in reported ? reported.failure : `ended with status ${status} without stating why`;
+	console.error(`\n${CHECK_NO} ${r.runDir}'s features don't start: the process that reads their grants ${cause}`);
+	return undefined;
 }
 
 /** The permitted process a launcher starts first: it resolves the features a run's filter selects, without running a step, writes the
- *  process grants their steps need to `report`, and returns its exit status. */
+ *  process grants their steps need to `report`, or why it didn't read them, and returns its exit status. A process that ends before it
+ *  reports, such as one a library ends, reports where it ended. */
 async function reportedGrants(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: TCliPorts, report: string): Promise<number> {
+	const ended = (status: number) => {
+		const caller = exitCaller(new Error().stack);
+		ports.permission.reportGrants(report, { failure: `ended with status ${status} before it reported them${caller === undefined ? "" : `, ${caller}`}` });
+	};
+	process.once("exit", ended);
 	try {
 		const start = await runStartOf(r, shell, ports, false);
 		const world = getCliWorld(await heldOptions(r, start, ports), start.bases, ports, undefined);
 		const featuresBackgrounds = await collect(ports, start.bases, start.featureFilter, r.parsed.statements, start.policyConfig);
 		const csteppers = await ports.steppers([...r.specl.steppers, ...r.parsed.withSteppers]);
-		ports.permission.reportGrants(report, await new Runner(world).processGrants(csteppers, featuresBackgrounds));
+		ports.permission.reportGrants(report, { grants: await new Runner(world).processGrants(csteppers, featuresBackgrounds) });
 		return 0;
 	} catch (error) {
-		console.error(`\n${CHECK_NO} the process grants of the features weren't read: ${PhaseRunner.formatError(error)}`);
+		ports.permission.reportGrants(report, { failure: `didn't read them: ${PhaseRunner.formatError(error)}` });
 		return 1;
+	} finally {
+		process.off("exit", ended);
 	}
 }
 

@@ -80,11 +80,14 @@ export type TPermission = {
 	codeRoots(env: NodeJS.ProcessEnv): string[];
 	scratch(env: NodeJS.ProcessEnv): string[];
 	run(args: readonly string[], grants: TGrants, cwd: string, env: NodeJS.ProcessEnv, output: TPermittedOutput): Promise<number>;
-	/** Writes the process grants a run's features need to `file`, as the process a launcher starts first reports them. */
-	reportGrants(file: string, grants: readonly TProcessGrant[]): void;
-	/** The process grants `file` reports, or undefined where it doesn't exist. */
-	reportedGrants(file: string): TProcessGrant[] | undefined;
+	/** Writes to `file` the process grants a run's features need, or why they weren't read, as the process a launcher starts first reports them. */
+	reportGrants(file: string, report: TGrantsReport): void;
+	/** What `file` reports, or undefined where it doesn't exist. */
+	reportedGrants(file: string): TGrantsReport | undefined;
 };
+
+/** What the process a launcher starts first reports: the process grants a run's features need, or why that process didn't read them. */
+export type TGrantsReport = { grants: TProcessGrant[] } | { failure: string };
 
 /** A supervised run of one config of a suite, by the arguments of its command line, from a directory, with each line of its output
  *  marked with its label, which returns its exit code. */

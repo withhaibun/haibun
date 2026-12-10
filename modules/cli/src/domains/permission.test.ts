@@ -1,6 +1,7 @@
+import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { PROCESS_GRANT } from "@haibun/core/lib/steps/domains/stepper.js";
-import { grantFlags, grantsOf, HOST_FACTS, PERMISSION_FLAG } from "./permission.js";
+import { exitCaller, grantFlags, grantsOf, HOST_FACTS, PERMISSION_FLAG } from "./permission.js";
 
 describe("the grants of a run", () => {
 	const sources = { configDir: "/repo/tests", clears: ["capture"], writes: ["../once"], codeRoots: ["/repo"], scratch: ["/tmp"] };
@@ -39,4 +40,13 @@ describe("the grants of a run", () => {
 		expect(grantsOf({ ...sources, declared: [PROCESS_GRANT.childProcess] })).toMatchObject({ childProcess: true, worker: false, addons: false });
 		expect(grantsOf({ ...sources, declared: [PROCESS_GRANT.worker] })).toMatchObject({ childProcess: false, worker: true, addons: false });
 	});
+});
+
+describe("the frame that ended a process", () => {
+	it("is the frame that called process.exit, as Node states it to an exit listener", () => {
+		const ends = 'process.once("exit", () => process.stdout.write(new Error().stack)); (function libraryEnds() { process.exit(1); })();';
+		const { stdout } = spawnSync(process.execPath, ["-e", ends], { encoding: "utf-8" });
+		expect(exitCaller(stdout)).toMatch(/^at libraryEnds /);
+	});
+	it("is unstated where nothing called process.exit", () => expect(exitCaller(new Error().stack)).toBeUndefined());
 });
