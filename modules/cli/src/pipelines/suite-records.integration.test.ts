@@ -100,14 +100,16 @@ async function runTheSuite(suite: string): Promise<number> {
 	});
 	vi.spyOn(supervisorPorts.processes, "print").mockImplementation(() => undefined);
 	const printed = vi.spyOn(console, "info").mockImplementation(() => undefined);
+	printed.mockClear();
 	const ports = { ...cliPorts(), steppers: () => Promise.resolve([InstanceStepper]) };
 	const code = await runCli([suite], {}, ports);
-	// What a supervised suite prints is the suite and config as a heading, then its process's line: the config in brackets, then how it ended.
+	// A supervised suite prints the suite and its config as a heading, and where it passes, the config's process line (the config in brackets, then how it ended) and the count of configs that passed.
 	const lines = printed.mock.calls
 		.flat()
 		.map((line) => String(line).trim())
 		.filter((line) => line !== "");
-	expect(lines.length > 0 && lines.every((line) => /^(.+e2e\.json: .+|\[.+\] .*exit \d+.*)$/.test(line)), lines.join("\n")).toBe(true);
+	expect(lines[0], "the suite names the config it runs").toMatch(/e2e\.json: .+\/tests$/);
+	if (code === 0) expect(lines.slice(1)).toEqual([expect.stringMatching(/^\[.+\/tests\] .*exit 0/), expect.stringMatching(/e2e\.json: each of 1 configs passed\.$/)]);
 	return code;
 }
 
