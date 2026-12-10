@@ -16,7 +16,7 @@ import { heldOutsideAudience, outsideAudience, seenAt, visibleInAudience, widene
 import { ownedEdges, type TReadDeclaration, type TReadDeclarations } from "../../records/derivations/read-records.js";
 import { QuadLayer } from "../../records/machines/quad-layer.js";
 import { NotUnique, REFERENCE_MARK, uniqueValuesOf, type TRecordName } from "../../records/domains/unit.js";
-import { changedFields, partDeclarationOf, restatesHeld, statesOnlyId, wholeFields, UNDECLARED_ID_FIELD, type TPart } from "../../records/derivations/unit-parts.js";
+import { changedFields, partDeclarationIn, restatesHeld, statesOnlyId, wholeFields, UNDECLARED_ID_FIELD, type TPart } from "../../records/derivations/unit-parts.js";
 import { contractChangesOf, type TPartChanges } from "../../records/derivations/contract-writes.js";
 import { callAssuming } from "../../domains/capability-context.js";
 import { EARL_LABEL } from "../../domains/earl.js";
@@ -120,10 +120,7 @@ export abstract class OwnLayerStore {
 
 	/** What a write reads of a type's declaration: its id field, its schema's fields and its edges, or the id field alone for a type
 	 *  the store's declarations don't name. */
-	protected readonly partDeclaration = (label: string) => {
-		const declaration = this.declarations?.().of(label);
-		return declaration === undefined ? undefined : partDeclarationOf(declaration);
-	};
+	protected readonly partDeclaration = (label: string) => (this.declarations === undefined ? undefined : partDeclarationIn(this.declarations(), label));
 
 	/** Returns the fields and relations a part changes in this store's own layer: each field whose value differs from the held
 	 *  value, and each relation of an edge the layer doesn't hold. */

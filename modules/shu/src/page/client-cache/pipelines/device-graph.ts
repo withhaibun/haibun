@@ -28,7 +28,7 @@ import {
 	type TWriteVerb,
 } from "@haibun/core/lib/records/domains/unit.js";
 import { removeEach, writeRouted } from "@haibun/core/lib/records/pipelines/write-many.js";
-import { partDeclarationOf, restatesHeld, statesOnlyId, UNDECLARED_ID_FIELD, unitParts, type TPart } from "@haibun/core/lib/records/derivations/unit-parts.js";
+import { partDeclarationIn, restatesHeld, statesOnlyId, UNDECLARED_ID_FIELD, unitParts, type TPart } from "@haibun/core/lib/records/derivations/unit-parts.js";
 import { RecordVersions } from "@haibun/core/lib/records/pipelines/record-versions.js";
 import { assertWrittenAt, SERVED_LEVELS, writtenRecordOf } from "@haibun/core/lib/records/derivations/write-levels.js";
 import type { TDeviceChange } from "../ports.js";
@@ -173,16 +173,7 @@ export class DeviceGraph implements TDeviceGraph {
 	 *  the record's one target of the relation. Returns the unit's record with the level it is held at. */
 	private async writeNow(verb: TWriteVerb, node: TNode, version: TReadVersion | undefined): Promise<TWrittenRecord> {
 		// A page's write isn't part of a step of actuality.
-		const unit = unitParts(
-			verb,
-			node,
-			version,
-			(label) => {
-				const declaration = this.declarations().of(label);
-				return declaration === undefined ? undefined : partDeclarationOf(declaration);
-			},
-			undefined,
-		);
+		const unit = unitParts(verb, node, version, (label) => partDeclarationIn(this.declarations(), label), undefined);
 		const recordPart = unit.parts.find(({ label, id }) => label === unit.record.label && id === unit.record.id);
 		const sets = this.declarations().of(unit.record.label)?.unique;
 		// One read of the record serves the version check and the values of its unique sets.

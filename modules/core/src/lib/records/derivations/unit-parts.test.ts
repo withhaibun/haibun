@@ -3,7 +3,7 @@ import * as z from "zod";
 import { referenceTo, WRITE_VERB } from "../domains/unit.js";
 import { EDGE_TARGET, edgeDeclarationsOf, type TPartDeclaration } from "./edge-declarations.js";
 import { Access, LinkRelations, RESOURCE_LABEL, SEQ_PATH_LABEL, type TRecordKey } from "../../domains/resources.js";
-import { changedFields, derivedId, edgesAsNode, partDeclarationOf, unitParts } from "./unit-parts.js";
+import { changedFields, derivedId, edgeFieldOf, edgesAsNode, partDeclarationOf, unitParts } from "./unit-parts.js";
 import { contentAddress, contentHash } from "../../domains/content-address.js";
 
 const MESSAGE = "Message";
@@ -334,6 +334,7 @@ describe("a literal under a declared field of an open-range edge", () => {
 			fields: { addressedTo: ["https://a.example/x", "https://a.example/y"] },
 			edges: [],
 		});
+		expect(edgeFieldOf(open, "audience"), "an open-range edge's field isn't an edge field").toBeUndefined();
 	});
 
 	it("is still the id of a record where the edge's range is one type", () => {
@@ -341,5 +342,7 @@ describe("a literal under a declared field of an open-range edge", () => {
 		expect(unitParts(WRITE_VERB.merge, { accessLevel: Access.private, "@type": "Open", id: "o1", from: "p1" }, undefined, () => closed, undefined).parts[0]?.edges).toEqual([
 			expect.objectContaining({ label: PERSON, id: "p1" }),
 		]);
+		expect(edgeFieldOf(closed, "from"), "the edge a reader of the type's records states the field's target by").toBe(closed.edges.from);
+		expect(edgeFieldOf(closed, "id"), "a field alone").toBeUndefined();
 	});
 });

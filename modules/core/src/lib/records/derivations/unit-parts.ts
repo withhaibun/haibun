@@ -11,7 +11,7 @@ import { isVocabularyEdge } from "../../domains/hypermedia.js";
 import { recordOfIri } from "./record-iri.js";
 import type { z } from "zod";
 import { unwrap, unwrapToShape, zodTypeLabel } from "../../domains/zod-unwrap.js";
-import type { TReadDeclaration } from "./read-records.js";
+import type { TReadDeclaration, TReadDeclarations } from "./read-records.js";
 import type { TQuad } from "../../steps/domains/quad-types.js";
 import { edgeWriteOf, type TEdgeDeclaration, type TEdgeWrite, type TPartDeclaration } from "./edge-declarations.js";
 import type { TPartChanges } from "./contract-writes.js";
@@ -227,9 +227,19 @@ function referencedBy(label: string, rel: string, { ranges }: TEdgeDeclaration, 
 	);
 }
 
+/** Returns the edge of a type's edge field: a key that names both a field of the type's schema and an edge that reaches declared
+ *  types, so each literal it holds is the id of a record of the edge's range (`namedByField`). Returns undefined for a key that is a
+ *  field alone or an edge alone. */
+// X-DECISION: a literal under a declared field of an open-range edge (no single target type) is an IRI the field keeps as its value, a
+// string or a list as the schema declares it, and isn't the id of a record. Only a closed edge resolves each literal to its range's record.
+export function edgeFieldOf(declaration: TPartDeclaration | undefined, key: string): TEdgeDeclaration | undefined {
+	const declared = declaration?.edges[key];
+	return declared !== undefined && declared.ranges.length > 0 && declaration?.fields?.has(key) === true ? declared : undefined;
+}
+
 /** Returns the record an edge field's literal names: the record of the edge's one range whose id the literal states. Throws where
  *  the literal isn't an id, or the edge reaches several types, so the literal doesn't name its target's type. */
-function namedByField(label: string, field: string, { ranges }: TEdgeDeclaration, literal: unknown): TRecordName {
+export function namedByField(label: string, field: string, { ranges }: TEdgeDeclaration, literal: unknown): TRecordName {
 	const [range, ...others] = ranges;
 	if (typeof literal === "string" && literal.trim() !== "" && range !== undefined && others.length === 0) return { label: range, id: literal };
 	throw new Error(`${label}'s field "${field}" names the id of its edge's one target type (${ranges.join(", ")}), and holds ${JSON.stringify(literal)}`);
@@ -286,10 +296,9 @@ function partsOf(
 		if (declared?.composed === true && value !== null) throw composedEdgeRefusal(label, key);
 		const records = targets.filter(isObject);
 		if (declared !== undefined && targets.length === 0 && declaration?.lists.has(key) !== true) continue;
-		// X-DECISION: a literal under a declared field of an open-range edge (no single target type) is an IRI the field keeps as its value, a string or a list as the schema
-		// declares it, and isn't the id of a record. Only a closed edge resolves each literal to its range's record.
-		if (declared !== undefined && declared.ranges.length > 0 && declaration?.fields?.has(key) === true && value !== null)
-			for (const named of targets.filter((target) => !isObject(target))) addEdge(part, { rel: key, ...namedByField(label, key, declared, named), ...edgeWriteOf(declared) });
+		const fieldEdge = edgeFieldOf(declaration, key);
+		if (fieldEdge !== undefined && value !== null)
+			for (const named of targets.filter((target) => !isObject(target))) addEdge(part, { rel: key, ...namedByField(label, key, fieldEdge, named), ...edgeWriteOf(fieldEdge) });
 		if (declared === undefined || records.length === 0) {
 			if (targets.some(isReference)) throw new Error(`${label} doesn't declare the edge ${key}. Declare it in the type's topology, or write an edge the type declares`);
 			part.fields[key] = value;
@@ -406,6 +415,12 @@ export const statesOnlyId = ({ fields }: TPart): boolean => Object.keys(fields).
 
 /** Returns a part's fields as a record written whole states them: with its id in the type's id field. */
 export const wholeFields = ({ id, fields }: TPart, idField: string): Readonly<Record<string, unknown>> => ({ ...fields, [idField]: id });
+
+/** Returns what a write reads of the declaration of the type `label` among `declarations`, or undefined for a type they don't hold. */
+export function partDeclarationIn(declarations: Pick<TReadDeclarations, "of">, label: string): TPartDeclaration | undefined {
+	const declaration = declarations.of(label);
+	return declaration === undefined ? undefined : partDeclarationOf(declaration);
+}
 
 /** Each schema's field names and the names of its fields that hold a list, read once. */
 const schemaFields = new WeakMap<z.ZodType, Pick<TPartDeclaration, "fields" | "lists">>();
