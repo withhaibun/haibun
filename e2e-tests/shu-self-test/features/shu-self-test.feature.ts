@@ -1,3 +1,4 @@
+import { OBSCURED_VALUE } from "@haibun/core/lib/steps/domains/secrets.js";
 import { withAction, type TKirejiExport } from "@haibun/core/kireji/derivations/withAction.js";
 import WebPlaywright from "@haibun/web-playwright";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
@@ -110,7 +111,7 @@ export const features: TKirejiExport = {
 		scenario({ scenario: "Start the server and write sample variables and notes" }),
 
 		"A haibun server serves the SPA and exposes each stepper step as an RPC method. This scenario sets variables and writes notes for the later scenarios to read.",
-		'saves shu to "/tmp/shu.html"',
+		'saves shu to "capture/shu.html"',
 		serveShuApp({ path: '"/haibun"' }),
 		`webserver is listening for "shu-self-test"`,
 		"The set steps write variables. Each note step writes a Note record and asserts a fact of its products domain. The graph view and the column browser show the Note records. The Unification view shows a goal as satisfied where the store holds a fact of the goal's domain.",
@@ -355,13 +356,17 @@ export const features: TKirejiExport = {
 		scenario({ scenario: "Write the standalone HTML report mid-feature" }),
 
 		"`saves shu to` writes a self-contained HTML report. The report holds the SPA bundle and a snapshot of each RPC response and SSE event captured during actuality. Running the step part way through the feature checks that the writer doesn't depend on endFeature.",
-		'saves shu to "/tmp/shu.html"',
+		'saves shu to "capture/shu.html"',
 		"The uncompressed copy holds the same content as plain text. A person can check this copy for secrets without unpacking it.",
-		'saves shu uncompressed to "/tmp/shu-audit.html"',
+		'saves shu uncompressed to "capture/shu-audit.html"',
 
 		"The Unification view has been open since a step showed it. The panel reads the unification after each step to stay current. `show unification` is a ViewAction, a read that actuality records, and the panel's reads aren't recorded. The report holds actuality's records, so it names showUnification and doesn't name unification.",
-		'variable FilePath:"/tmp/shu-audit.html".text contains "LogicStepper.showUnification"',
-		'not that variable FilePath:"/tmp/shu-audit.html".text contains "LogicStepper.unification"',
+		'variable FilePath:"capture/shu-audit.html".text contains "LogicStepper.showUnification"',
+		'not that variable FilePath:"capture/shu-audit.html".text contains "LogicStepper.unification"',
+
+		"The report is checked here, where this feature writes it, and not by a later feature that relies on running after this one. The first check requires the obscured marker, which shows that the report holds an obscured secret; a check of the secret's absence alone would also pass on a report that held no secret. The second checks the full secret value, since the redaction pass replaces each occurrence of each secret value with the marker.",
+		`variable FilePath:"capture/shu-audit.html".text contains "${OBSCURED_VALUE}"`,
+		`not that variable FilePath:"capture/shu-audit.html".text contains "${SECRETS.TEST_PASSWORD}"`,
 
 		scenario({ scenario: "A reload with the server unreachable reads actuality from the device" }),
 
