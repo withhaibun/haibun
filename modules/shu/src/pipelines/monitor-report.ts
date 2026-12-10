@@ -25,6 +25,7 @@ import { buildReportHtml, inlineScriptsForView } from "../derivations/page-html.
 import { NOT_CLUSTERED, clusters, graphSource, sampleTaskStates } from "./graph-source.js";
 import { CLUSTERED_READ, type TCarriedSnapshot } from "../page/graph/domains/snapshot.js";
 import { carriedLabelFont } from "../derivations/carried-label-font.js";
+import { MATH_CODE_POINTS } from "../derivations/label-font-fallback.js";
 import { BUNDLE_NAMES, bundleFileName } from "../domains/bundle-files.js";
 import type { TBundleFile, TGzipText } from "../ports.js";
 
@@ -172,7 +173,7 @@ export async function reportHtml(scope: TReportScope): Promise<string> {
 		viewHash: scope.pageHash ?? reportOpensAt(scope.queriedLabel, sceneId),
 		actualityId: world.runtime.actualityId,
 		cache: carriedActuality(actualityFeatureOf(world.tag), registry, graph === undefined ? [] : graph.quads),
-		labelFont: carriedLabelFont(scope.bundles.labelFont(), scope.bundles.labelFontRanges()),
+		labelFont: carriedLabelFont(scope.bundles.labelFont(), scope.bundles.labelFontRanges(), { font: scope.bundles.mathFont(), points: MATH_CODE_POINTS }),
 	} satisfies THydration);
 	const bundle = scope.bundles.whole(bundleFileName(BUNDLE_NAMES.report));
 	const payload = JSON.stringify({ bundle, hydration, scripts: inlineScriptsForView(world.domains, components) });

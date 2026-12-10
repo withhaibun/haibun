@@ -1,5 +1,5 @@
 /**
- * Every symbol of DL notation and every mark of a task's state or a reference that a graph's label draws is drawn by a font shu serves: the math font holds a glyph for each, as
+ * Every symbol of DL notation and every mark of a task's state, an ActionStatusType or a reference that a graph's label draws is drawn by a font shu serves: the math font holds a glyph for each, as
  * troika's parser, which draws the labels, reads the font.
  */
 import { readFileSync } from "node:fs";
@@ -7,10 +7,10 @@ import { describe, expect, it } from "vitest";
 import { DL_SYMBOL } from "@haibun/core/lib/records/domains/axioms.js";
 import { MATH_FONT_FILE } from "./bundle-file.js";
 import { MATH_CODE_POINTS } from "../derivations/label-font-fallback.js";
-import { REFERENCE_MARK_STYLE, TASK_STATE_MARKS } from "../page/derivations/status-mark.js";
+import { ACTION_STATUS_MARKS, REFERENCE_MARK_STYLE, TASK_STATE_MARKS } from "../page/derivations/status-mark.js";
 
 /** The symbols the labels draw from the math font. */
-const SYMBOLS = [...Object.values(DL_SYMBOL), ...Object.values(TASK_STATE_MARKS).map(({ icon }) => icon), REFERENCE_MARK_STYLE.icon];
+const SYMBOLS = [...Object.values(DL_SYMBOL), ...[...Object.values(TASK_STATE_MARKS), ...Object.values(ACTION_STATUS_MARKS), REFERENCE_MARK_STYLE].map(({ icon }) => icon)];
 
 /** troika's parser of a font and its conversion of WOFF, as its worker loads them. Its parser names the worker's global. */
 async function fontParser(): Promise<(woff: Buffer) => (point: number) => boolean> {

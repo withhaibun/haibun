@@ -1,7 +1,8 @@
 /**
- * The font a report carries for its labels: the label font as a data URL, and the characters it lacks as a pattern. A report opens from
- * a file, where the address a site serves the font at doesn't resolve and troika's lookup of a character the font lacks has
- * only its font service to read, so the report carries the font and draws a character it lacks as the replacement character.
+ * The fonts a report carries for its labels: the label font and the font of the symbols it lacks, as data URLs, with patterns of the
+ * characters each draws. A report opens from a file, where the address a site serves the fonts at doesn't resolve and troika's lookup of a
+ * character the label font lacks has only its font service to read, so the report carries both fonts, draws each symbol from the symbols'
+ * font, and draws any other character the label font lacks as the replacement character.
  */
 import type { TCarriedLabelFont } from "../domains/hydration.js";
 
@@ -34,9 +35,25 @@ const REPLACEMENT = "\uFFFD";
  *  character of the text in the carried font, and doesn't read its font service for a character the font lacks. */
 export const coveredText = (content: string, uncovered: RegExp): string => content.replace(uncovered, REPLACEMENT);
 
-/** Returns the font a report carries: `font`, the label font, as a data URL, and the source of a pattern that matches each
- *  character outside the code points `unicodeRange` names. */
-export function carriedLabelFont(font: ArrayBuffer, unicodeRange: string): TCarriedLabelFont {
-	const covered = codePointRanges(unicodeRange).map(([first, last]) => `\\u{${first.toString(16)}}-\\u{${last.toString(16)}}`);
-	return { font: `data:${WOFF};base64,${Buffer.from(font).toString("base64")}`, uncovered: `[^${covered.join("")}]` };
+/** The font of the symbols a label draws that the label font lacks, as a report carries it: its bytes and the code points it draws. */
+type TSymbolsFont = { font: ArrayBuffer; points: readonly number[] };
+
+/** Returns `font` as a WOFF data URL. */
+const woffDataUrl = (font: ArrayBuffer): string => `data:${WOFF};base64,${Buffer.from(font).toString("base64")}`;
+
+/** Returns `point` as a pattern's code point escape. */
+const escaped = (point: number): string => `\\u{${point.toString(16)}}`;
+
+/** Returns the fonts a report carries: `font`, the label font, as a data URL, and the source of a pattern that matches each character
+ *  outside the code points `unicodeRange` names and the points `symbols` draws, with the symbols' font as a data URL and the source of a
+ *  pattern that matches each character it draws. */
+export function carriedLabelFont(font: ArrayBuffer, unicodeRange: string, symbols: TSymbolsFont): TCarriedLabelFont {
+	const covered = codePointRanges(unicodeRange).map(([first, last]) => `${escaped(first)}-${escaped(last)}`);
+	const drawn = symbols.points.map(escaped).join("");
+	return { font: woffDataUrl(font), uncovered: `[^${covered.join("")}${drawn}]`, symbols: { font: woffDataUrl(symbols.font), drawn: `[${drawn}]` } };
 }
+
+/** Returns the font of each character of `drawn` that `symbols.drawn` matches, by its index, as troika's `styleRanges` reads it, so a
+ *  label draws each symbol the label font lacks from the font that holds it. */
+export const symbolFonts = (drawn: string, symbols: { font: string; drawn: RegExp }): Record<number, { font: string }> =>
+	Object.fromEntries([...drawn.matchAll(symbols.drawn)].map((match) => [match.index, { font: symbols.font }]));

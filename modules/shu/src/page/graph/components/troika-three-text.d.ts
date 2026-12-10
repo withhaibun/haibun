@@ -6,6 +6,8 @@ declare module "troika-three-text" {
 	export function configureTextBuilder(config: { defaultFontURL?: string; unicodeFontsURL?: string }): void;
 	export class Text {
 		text: string;
+		/** The style of each character of the text by its index: a character given a `font` is drawn from that font where it holds it. */
+		styleRanges?: Record<number, { font: string }>;
 		fontSize: number;
 		color: string | number;
 		anchorX: "center" | "left" | "right" | number | string;

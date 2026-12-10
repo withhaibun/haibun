@@ -9,7 +9,7 @@ import { colorForType } from "./type-colors.js";
 import { CLASS_LABEL, LinkRelations, PROPERTY_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { SEQ_PATH_FIELD } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import { eventMarkerStyle } from "../../derivations/event-marker.js";
-import { REFERENCE_MARK_STYLE, taskStateMark } from "../../derivations/status-mark.js";
+import { ACTION_STATUS_MARKS, REFERENCE_MARK_STYLE, actionStatusWord, taskStateMark, type TEventMarkerStyle } from "../../derivations/status-mark.js";
 import { REFERENCE_MARK } from "@haibun/core/lib/records/domains/unit.js";
 import { TASK_STATES_FIELD, TaskStatesSchema, type TTaskState } from "@haibun/core/lib/records/domains/task-state.js";
 import { typeCollectionRemedy } from "@haibun/core/lib/domains/typed-links.js";
@@ -39,24 +39,32 @@ export const isReference = (n: Pick<SceneNode, "properties">): boolean => n.prop
 /** The remedy of a node that stands for a record the store doesn't hold: it opens the type's records, where the record is created. Undefined for a node of a held record. */
 export const referenceRemedyOf = (n: Pick<SceneNode, "type" | "properties">): TOpenRef | undefined => (isReference(n) ? typeCollectionRemedy(n.type) : undefined);
 
-/** The mark of the task states a node's record holds, or undefined where it holds none. */
-const taskMarkOf = (n: SceneNode): ReturnType<typeof taskStateMark> => taskStateMark(taskStatesOf(n));
+/** The schema.org ActionStatusType a node's record states where it holds no task state, by its word, or undefined: a task's states
+ *  outrank its status, which they derive from. */
+export const actionStatusOf = (n: Pick<SceneNode, "properties">): ReturnType<typeof actionStatusWord> =>
+	taskStatesOf(n).length > 0 ? undefined : actionStatusWord(n.properties?.[LinkRelations.ACTION_STATUS.rel]);
 
-/** A node's label: its name, after the symbol of its task states' mark where its record holds any, or of the reference mark where the store
- *  doesn't hold its record, so colour isn't the only signal of a state. The words of each state are read in the node's line of the reading. */
-export const labelOf = (n: SceneNode): string => {
-	if (isReference(n)) return `${REFERENCE_MARK_STYLE.icon} ${n.name}`;
-	const mark = taskMarkOf(n);
-	return mark === undefined ? n.name : `${mark.style.icon} ${n.name}`;
+/** The mark of a node's record: of a record the store doesn't hold, else of the task states it holds, else of the schema.org
+ *  ActionStatusType it states, or undefined where it holds none of these. Its symbol leads the node's label and its colour is the node's,
+ *  so colour isn't the only signal of a state; the words of each state are read in the node's line of the reading. */
+const recordMarkOf = (n: SceneNode): TEventMarkerStyle | undefined => {
+	if (isReference(n)) return REFERENCE_MARK_STYLE;
+	const status = actionStatusOf(n);
+	return taskStateMark(taskStatesOf(n))?.style ?? (status === undefined ? undefined : ACTION_STATUS_MARKS[status]);
 };
 
-/** A node's colour: the mark colour of its record's task states, else of the outcome its record states as its action status, else its
- *  type's colour. The record's id and level read as its step's event does, so a node marks a nested call's failure or a handed-out
- *  call as its timeline row does, and not as a fault. */
+/** A node's label: its name, after the symbol of its record's mark where it has one. */
+export const labelOf = (n: SceneNode): string => {
+	const mark = recordMarkOf(n);
+	return mark === undefined ? n.name : `${mark.icon} ${n.name}`;
+};
+
+/** A node's colour: its record's mark colour, else of the outcome its record states as a step's status, else its type's colour. The
+ *  record's id and level read as its step's event does, so a node marks a nested call's failure or a handed-out call as its timeline row
+ *  does, and not as a fault. */
 const colourOf = (n: SceneNode): string => {
-	if (isReference(n)) return REFERENCE_MARK_STYLE.color;
-	const mark = taskMarkOf(n);
-	if (mark !== undefined) return mark.style.color;
+	const mark = recordMarkOf(n);
+	if (mark !== undefined) return mark.color;
 	const status = n.properties?.[LinkRelations.ACTION_STATUS.rel];
 	if (typeof status !== "string") return colorForType(n.type);
 	const level = n.properties?.[SEQ_PATH_FIELD.level];

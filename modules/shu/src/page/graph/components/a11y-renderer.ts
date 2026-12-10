@@ -21,13 +21,13 @@ import { setAccessible } from "../../components/accessible-attributes.js";
 import { linkEndId, type FGNode } from "../domains/graph-types.js";
 import { DRAWN_IN_MONOCHROME, READ_STATE } from "../domains/views.js";
 import { render } from "lit";
-import { REFERENCE_MARK_STYLE, TASK_STATE_MARKS, type TEventMarkerStyle } from "../../derivations/status-mark.js";
+import { ACTION_STATUS_MARKS, REFERENCE_MARK_STYLE, TASK_STATE_MARKS, type TEventMarkerStyle } from "../../derivations/status-mark.js";
 import { refTpl } from "../../components/shu-ref.js";
 import { refOf } from "../../derivations/markdown.js";
 import { graphSummary } from "./renderer.js";
 import type { TDrawn, TGraphRenderer } from "../ports.js";
 import type { FocusState } from "../derivations/focus-policy.js";
-import { isReference, referenceRemedyOf, taskStatesOf } from "../derivations/node-presenters.js";
+import { actionStatusOf, isReference, referenceRemedyOf, taskStatesOf } from "../derivations/node-presenters.js";
 import { SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
 import { graphEdgeKey, pageConcern, SHU_CONCERNS, SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { CONCERN_ATTRIBUTE, concernSelector, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
@@ -469,6 +469,7 @@ export class A11yRenderer implements TGraphRenderer {
 			if (n === undefined) throw new Error(`A11yRenderer: an entry names node ${id}, which the last draw doesn't hold`);
 			const states: TReadState[] = [
 				...taskStatesOf(n).map((state) => ({ state, mark: TASK_STATE_MARKS[state] })),
+				...[actionStatusOf(n)].flatMap((status) => (status === undefined ? [] : [{ state: status, mark: ACTION_STATUS_MARKS[status] }])),
 				...(isReference(n) ? [{ state: READ_STATE.reference, mark: REFERENCE_MARK_STYLE }] : []),
 				...(pinned(n.id) ? [{ state: READ_STATE.pinned }] : []),
 				...(tierOf(n) === DIMMED ? [{ state: READ_STATE.dimmed }] : []),

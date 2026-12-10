@@ -22,30 +22,38 @@
  */
 import { Text, configureTextBuilder } from "troika-three-text";
 import type { TCarriedLabelFont } from "../../../domains/hydration.js";
-import { UNCOVERED_FLAGS, coveredText } from "../../../derivations/carried-label-font.js";
+import { UNCOVERED_FLAGS, coveredText, symbolFonts } from "../../../derivations/carried-label-font.js";
 import { FULL_BURN, GLOW_SPREAD, type GlowThree, MarkGlow, makeGlow } from "../derivations/highlight.js";
 import type { LabelVisual, NodeVisual, Obj3D } from "../domains/graph-types.js";
 
 /** The font of a page's labels. A served page reads the font shu serves beside its bundle, and troika looks up a character
  *  that font lacks at `fallbacks`, an absolute address, since troika reads it in a worker. A page that carries a record of
- *  actuality opens from a file, where the two addresses don't resolve, so it holds the font as a data URL with the pattern
- *  of the characters the font lacks. */
+ *  actuality opens from a file, where the two addresses don't resolve, so it holds the label font and the symbols' font as data URLs
+ *  with the patterns of the characters each draws. */
 type TLabelFonts = { font: string; fallbacks: string } | TCarriedLabelFont;
 
-/** The pattern of the characters the carried font lacks, or undefined on a served page, whose site serves troika's lookup
- *  of each such character. */
-let carriedUncovered: RegExp | undefined;
+/** The patterns of the characters a page's carried fonts don't draw, and of the symbols its symbols' font draws, with that font, or
+ *  undefined on a served page, whose site serves troika's lookup of each character the label font lacks. */
+let carried: { uncovered: RegExp; symbols: { font: string; drawn: RegExp } } | undefined;
 
 /** Sets the font of every label, so the page draws its labels without a font service (CA3D10). troika's configuration holds
  *  for the page, so the scene sets it before it draws a label. */
 export function configureLabelFonts(fonts: TLabelFonts): void {
 	const served = "fallbacks" in fonts;
-	carriedUncovered = served ? undefined : new RegExp(fonts.uncovered, UNCOVERED_FLAGS);
+	carried = served
+		? undefined
+		: { uncovered: new RegExp(fonts.uncovered, UNCOVERED_FLAGS), symbols: { font: fonts.symbols.font, drawn: new RegExp(fonts.symbols.drawn, UNCOVERED_FLAGS) } };
 	configureTextBuilder(served ? { defaultFontURL: fonts.font, unicodeFontsURL: fonts.fallbacks } : { defaultFontURL: fonts.font });
 }
 
-/** Returns `content` as troika draws it: on a page that carries its font, with each character the font lacks replaced. */
-const drawnText = (content: string): string => (carriedUncovered === undefined ? content : coveredText(content, carriedUncovered));
+/** Returns `content` as troika draws it: on a page that carries its fonts, with each character they don't draw replaced. */
+const drawnText = (content: string): string => (carried === undefined ? content : coveredText(content, carried.uncovered));
+
+/** Sets `t` to draw `drawn`, a text as `drawnText` returns it: on a page that carries its fonts, each symbol from the symbols' font. */
+function drawInto(t: Text, drawn: string): void {
+	t.text = drawn;
+	if (carried !== undefined) t.styleRanges = symbolFonts(drawn, carried.symbols);
+}
 
 /** Where a label's text stands against its position. */
 export type TTextAnchor = { x: "left" | "center" | "right"; y: "top" | "middle" | "bottom" };
@@ -58,7 +66,7 @@ const CHIP_ANCHOR: TTextAnchor = { x: "left", y: "top" };
  *  drawn over the scene without depth. */
 function depthlessText(content: string, d: { fontSize: number; color: string; renderOrder: number; anchor: TTextAnchor }): Text {
 	const t = new Text();
-	t.text = drawnText(content);
+	drawInto(t, drawnText(content));
 	t.fontSize = d.fontSize;
 	t.color = d.color;
 	t.anchorX = d.anchor.x;
@@ -413,7 +421,7 @@ export function makeTroikaText(
 			const ellipsis = drawnText(LABEL_ELLIPSIS);
 			const kept = t.text.endsWith(ellipsis) ? t.text.length - ellipsis.length : undefined;
 			const ellipsisWidth = kept === undefined ? d.fontSize : (ends.at(-1) ?? 0) - (ends[kept - 1] ?? 0);
-			t.text = cutText(t.text, kept === undefined ? fittedLength(ends, d.fit, ellipsisWidth) : Math.min(fittedLength(ends.slice(0, kept), d.fit, ellipsisWidth), kept - 1));
+			drawInto(t, cutText(t.text, kept === undefined ? fittedLength(ends, d.fit, ellipsisWidth) : Math.min(fittedLength(ends.slice(0, kept), d.fit, ellipsisWidth), kept - 1)));
 			t.sync(measured);
 			return;
 		}
@@ -433,7 +441,7 @@ export function makeTroikaText(
 		set text(content: string) {
 			if (content === shown) return;
 			shown = content;
-			t.text = drawnText(content);
+			drawInto(t, drawnText(content));
 			t.sync(measured);
 		},
 		get color() {

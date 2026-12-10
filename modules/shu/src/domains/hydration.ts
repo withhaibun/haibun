@@ -61,9 +61,10 @@ export type TDeploymentSettings = z.infer<typeof DeploymentSettingsSchema>;
 const CachePayloadSchema = z.object({ shape: z.string(), actuality: z.string(), registry: z.unknown().optional(), quads: z.array(QuadSchema) }).strict();
 export type TCachePayload = z.infer<typeof CachePayloadSchema>;
 
-/** The font a page that carries a record of actuality draws its labels with, as a data URL, and the source of a pattern that
- *  matches each character the font lacks, so the page draws every label without a server or a font service. */
-const CarriedLabelFontSchema = z.object({ font: z.string(), uncovered: z.string() }).strict();
+/** The font a page that carries a record of actuality draws its labels with, as a data URL, the source of a pattern that matches each
+ *  character neither it nor the symbols' font draws, and the font of the symbols the label font lacks, as a data URL, with the source of a
+ *  pattern that matches each symbol it draws, so the page draws every label without a server or a font service. */
+const CarriedLabelFontSchema = z.object({ font: z.string(), uncovered: z.string(), symbols: z.object({ font: z.string(), drawn: z.string() }).strict() }).strict();
 export type TCarriedLabelFont = z.infer<typeof CarriedLabelFontSchema>;
 
 /** A page's hydration. A served page states the deployment's settings; a page that carries a record of actuality states the
