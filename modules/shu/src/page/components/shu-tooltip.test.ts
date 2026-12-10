@@ -11,9 +11,8 @@ import { declareSpec } from "../../test/catalog-fixture.js";
 import { rendererLoaded } from "../controllers/markdown-renderer-controller.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import type { ShuMarkdown } from "./shu-markdown.js";
-import type { ShuTooltip } from "./shu-tooltip.js";
+import { ShuTooltip } from "./shu-tooltip.js";
 import "./shu-ref-element.js";
-import "./shu-tooltip.js";
 
 /** A description as the import stores it: a code span, and a link to the File its path names. */
 const STORED = "Source: [reactions-and-tags.md](#File:docs%2Freactions-and-tags.md) step 5, as a `Create` does.";
@@ -55,5 +54,13 @@ describe("shu-tooltip", () => {
 		if (link == null) throw new Error("the link component doesn't hold an anchor, which the keyboard reaches");
 		link.focus();
 		expect(ref.shadowRoot?.activeElement).toBe(link);
+		// The anchor holds a href of its own, in the shadow box rather than the slotted button, so following it doesn't act on the button.
+		expect(link.getAttribute("href")).not.toBe("");
+		const button = tooltip.querySelector("button");
+		if (button == null) throw new Error("the tooltip doesn't hold the slotted button");
+		expect(button.contains(link)).toBe(false);
+		// With the anchor focused the box is shown: the host is :focus-within, and the component's styles show the box on :focus-within.
+		expect(tooltip.matches(":focus-within")).toBe(true);
+		expect(ShuTooltip.styles.map((style) => style.cssText).join(" ")).toContain(":host(:focus-within) .tooltip-box");
 	});
 });
