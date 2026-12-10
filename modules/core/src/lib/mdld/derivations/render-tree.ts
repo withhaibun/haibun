@@ -7,7 +7,7 @@
 import { itemAt } from "../../domains/item-at.js";
 import { REF_DENOTES } from "../../domains/references.js";
 import { LINK_TARGET, parseRefHref, typedHref, type TResolvedLink } from "../domains/typed-links.js";
-import { markdownOf, type TMarkdownProfile, type TMdldToken } from "./markdown.js";
+import { blockLinks, markdownOf, parsedText, type TMarkdownProfile, type TMdldToken } from "./markdown.js";
 import { resolvedLink, type TDocumentLocation, type TLinkLocator } from "./link-resolution.js";
 
 /** A link of a rendered text: what it denotes, its text as written, which a typed text writes as words, a colon and a rel, and whether
@@ -113,4 +113,24 @@ export function renderedText(markdown: string, profile: TMarkdownProfile, contex
 	const md = rendererOf(profile);
 	const env: TRenderEnv = { mdld: context };
 	return profile === "prose" ? md.renderInline(markdown, env) : md.render(markdown, env);
+}
+
+/** Returns `markdown` with each explicit link's destination replaced by the href `hrefOf` gives for what the link denotes, as the area's
+ *  one parse and resolver read it, so a copy of a stored text links what the text names where the copy is read. The rest of the text,
+ *  each link's words among it, stays as written. */
+export function relinkedText(markdown: string, profile: TMarkdownProfile, context: Omit<TRenderContext, "link">, hrefOf: (resolved: TResolvedLink) => string): string {
+	let relinked = "";
+	let from = 0;
+	for (const block of parsedText(markdown, profile)) {
+		const links = block.type === "inline" ? blockLinks(block, profile) : [];
+		const at = links.length === 0 ? -1 : markdown.indexOf(block.content, from);
+		if (at === -1) continue;
+		const content = links.reduceRight(
+			(text, { href, span }) => `${text.slice(0, span.destination.start)}${hrefOf(resolvedLink(href, context.vocab, context.document))}${text.slice(span.destination.end)}`,
+			block.content,
+		);
+		relinked += `${markdown.slice(from, at)}${content}`;
+		from = at + block.content.length;
+	}
+	return `${relinked}${markdown.slice(from)}`;
 }

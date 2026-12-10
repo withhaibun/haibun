@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { browserClipboard } from "./clipboard.js";
 
-const copyText = (text: string): Promise<boolean> => browserClipboard(window).copy(text);
+const copyText = (text: string): Promise<boolean> => browserClipboard(window).copy({ text });
 
 describe("copying text to the clipboard", () => {
 	beforeEach(() => {

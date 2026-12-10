@@ -7,8 +7,13 @@ import { endPage } from "../adapters/page-held.js";
 import { BODY_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
+import { declareSpec } from "../../test/catalog-fixture.js";
 
 const BODY = "the body a reader copies";
+const ACTION = "Action";
+/** An Action's description as the import stores it. */
+const DESCRIPTION = "Source: [reactions-and-tags.md](#File:docs%2Freactions-and-tags.md) step 5, as a `Create` does.";
 
 describe("shu-entity-column copying its body", () => {
 	let handle: TShuTestHandle;
@@ -28,6 +33,27 @@ describe("shu-entity-column copying its body", () => {
 		handle = setupShuTest({ dispatch: makeEntityDispatch({ entity: (params) => read(params.label === BODY_LABEL ? body : task) }) });
 	});
 	afterEach(() => handle.teardown());
+
+	it("copies the record as the column shows it: its name linked to its column, and its description with each link to what it names", async () => {
+		declareSpec({
+			types: [ACTION, "File"],
+			rels: { [ACTION]: { name: "name", description: "content" } },
+			fieldMedia: { [ACTION]: { description: MEDIA_TYPE.markdown } },
+			titledBy: { [ACTION]: { key: "name", through: false } },
+		});
+		const el = document.body.appendChild(new ShuEntityColumn());
+		el.openProducts({ _type: ACTION, _summary: "a1", id: "a1", name: "An arriving Update", description: DESCRIPTION });
+		await el.updateComplete;
+		const copied = await el.copied();
+		if (copied === null) throw new Error("the column copies nothing");
+		const page = window.location.href.replace(/#.*$/, "");
+		expect(copied.text).toContain(`# [An arriving Update](${page}#`);
+		expect(copied.text).toContain("## description");
+		expect(copied.text).toMatch(new RegExp(`Source: \\[reactions-and-tags\\.md\\]\\(${page.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}#[^)]+\\) step 5`));
+		expect(copied.text, "a copy links what the text names, not the href it stores").not.toContain("#File:");
+		expect(copied.html).toContain(`<a href="${page}#`);
+		expect(copied.html).toContain("<code>Create</code>");
+	});
 
 	it("copies the shown body, and keeps the same body element when the column draws again", async () => {
 		const el = document.body.appendChild(new ShuEntityColumn());

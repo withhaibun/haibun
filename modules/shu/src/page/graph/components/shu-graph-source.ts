@@ -55,6 +55,7 @@ import type { TGraphEdgeChosen } from "../domains/graph-types.js";
 import { AnnounceController } from "../../controllers/announce-controller.js";
 import { POLITENESS } from "../../../domains/announcement.js";
 import { RefusalSchema, refusalReason } from "@haibun/logic/domains/readings.js";
+import type { TCopied } from "../../ports.js";
 
 /** The axioms the pane shows, and the view they state where they state one. */
 const PaneAxiomsSchema = z.object({ ...GraphAxiomsSchema.shape, graphView: GraphViewSchema.optional() });
@@ -175,8 +176,9 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 		super(GraphSourceStateSchema, { format: SOURCE_FORMATS[0].id, openReasons: [] });
 	}
 
-	override copyText(): string | null {
-		return this.#axioms.page?.text ?? null;
+	override copied(): Promise<TCopied | null> {
+		const text = this.#axioms.page?.text;
+		return Promise.resolve(text === undefined ? null : { text });
 	}
 
 	protected override get copyable(): boolean {

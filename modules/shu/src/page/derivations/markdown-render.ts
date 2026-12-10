@@ -8,10 +8,12 @@ import { esc } from "@haibun/core/lib/domains/document-content.js";
 import { jsonCarried } from "@haibun/core/lib/domains/json-text.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { LINK_TARGET, typedText } from "@haibun/core/lib/mdld/domains/typed-links.js";
-import { renderedText, type TLinkNode } from "@haibun/core/lib/mdld/derivations/render-tree.js";
+import { relinkedText, renderedText, type TLinkNode } from "@haibun/core/lib/mdld/derivations/render-tree.js";
+import { storedHref } from "@haibun/core/lib/mdld/derivations/link-resolution.js";
 import type { TDocumentLocation } from "@haibun/core/lib/mdld/derivations/link-resolution.js";
 import type { TMarkdownProfile } from "@haibun/core/lib/mdld/derivations/markdown.js";
-import { renderRef, textOf, type TRef, type TRefContext } from "./markdown.js";
+import { externalOf, renderRef, textOf, type TRef, type TRefContext } from "./markdown.js";
+import type { TCopied } from "../ports.js";
 import { parsedHtml, type TSafeHtml } from "./safe-html.js";
 import { sanitizedHtml, sanitizedInlineHtml } from "./sanitized-html.js";
 import { FONT_STACK } from "../../domains/typography.js";
@@ -87,4 +89,31 @@ export function renderContentHtml(raw: string, mediaType: string, refs: TRefCont
 		return preBlock(carried === undefined ? raw : JSON.stringify(carried, null, 2)); // a text that isn't JSON shows as it reads
 	}
 	return preBlock(raw);
+}
+
+/** A record as a copy states it: its name, the address that opens its view, and its fields, each with whether its declared media is markdown. */
+export type TRecordCopy = {
+	readonly name: string;
+	readonly address: string;
+	readonly fields: ReadonlyArray<{ readonly field: string; readonly value: string; readonly markdown: boolean }>;
+};
+
+/** Returns a copy of a record as markdown and as its HTML, both from the mdld render tree: its name linked to its address, each field, and
+ *  each markdown field's text with each link to the address that opens what it denotes (`hrefOf`), so the copy reads as the view shows it
+ *  and its links open where it is pasted, each written by the caller's link markup. A link that opens no view keeps the href the text stores. */
+export function recordCopied(
+	{ name, address, fields }: TRecordCopy,
+	refs: TRefContext,
+	hrefOf: (ref: TRef) => string | undefined,
+	linkMarkup: (href: string | undefined, text: string) => string,
+	document?: TDocumentLocation,
+): TCopied {
+	const addressOf = (resolved: TLinkNode["resolved"]): string => {
+		const ref = refOfNode({ resolved, text: "" });
+		return externalOf(ref) ?? hrefOf(ref) ?? storedHref(resolved);
+	};
+	const linked = (value: string): string => relinkedText(value, "document", { vocab: refs, ...(document === undefined ? {} : { document }) }, addressOf);
+	const text = [`# [${name}](${address})`, ...fields.map(({ field, value, markdown }) => (markdown ? `## ${field}\n\n${linked(value)}` : `- ${field}: ${value}`))].join("\n\n");
+	const html = renderedText(text, "document", { vocab: refs, link: ({ resolved, text: words }) => linkMarkup(externalOf(refOfNode({ resolved, text: words })), words) });
+	return { text: `${text}\n`, html };
 }

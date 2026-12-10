@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { renderedText, type TLinkNode } from "./render-tree.js";
+import { relinkedText, renderedText, type TLinkNode } from "./render-tree.js";
 import { LINK_TARGET } from "../domains/typed-links.js";
 
 const TYPES = new Set(["File", "Action"]);
@@ -24,5 +24,22 @@ describe("renderedText", () => {
 	});
 	it("stamps each heading with its anchor, which an element fragment names", () => {
 		expect(renderedText("## Stage 5: measurement", "document", { vocab, link })).toContain('data-heading="stage-5-measurement"');
+	});
+});
+
+describe("relinkedText", () => {
+	it("replaces each link's destination by the href of what it denotes, and keeps the rest of the text as written", () => {
+		const stored =
+			"Source: [reactions-and-tags.md](#File:docs%2Freactions-and-tags.md) step 5, as a `Create` does. [Starts when:requires](#Action:a1): soon.\n\n- [web](https://example.com) and ![shown](#File:x.png)";
+		const relinked = relinkedText(stored, "document", { vocab }, (resolved) =>
+			resolved.kind === LINK_TARGET.record
+				? `https://page.test/#${resolved.address.persistedAs}/${resolved.address.id}`
+				: resolved.kind === LINK_TARGET.external
+					? resolved.href
+					: "#",
+		);
+		expect(relinked).toBe(
+			"Source: [reactions-and-tags.md](https://page.test/#File/docs/reactions-and-tags.md) step 5, as a `Create` does. [Starts when:requires](https://page.test/#Action/a1): soon.\n\n- [web](https://example.com) and ![shown](#File:x.png)",
+		);
 	});
 });

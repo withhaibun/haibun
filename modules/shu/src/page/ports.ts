@@ -160,9 +160,11 @@ export type THydrationRead = {
 
 /** The page's clipboard. */
 export type TClipboard = {
-	/** Copies `text` to the clipboard, and returns whether the clipboard holds it. */
-	copy(text: string): Promise<boolean>;
+	/** Copies a copy's text, and its HTML where it states one, to the clipboard, and returns whether the clipboard holds them. */
+	copy(copied: TCopied): Promise<boolean>;
 };
+/** What a copy puts on the clipboard: its text, and the HTML of the same content where a view renders one. */
+export type TCopied = { readonly text: string; readonly html?: string };
 
 /** The page's custom elements. */
 export type TElements = {

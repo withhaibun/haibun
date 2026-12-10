@@ -1,13 +1,24 @@
 /**
  * The page's clipboard. The asynchronous Clipboard API is absent or refused in a page outside a secure context, such as a
- * report opened from `file://`, and there the adapter copies through `execCommand("copy")` on a hidden text area.
+ * report opened from `file://`, and there the adapter copies the text through `execCommand("copy")` on a hidden text area. A copy that
+ * states HTML writes it beside its text, so a document it is pasted into keeps its links.
  */
 import type { TClipboard } from "../ports.js";
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 
 /** Returns the clipboard of `page`. */
 export function browserClipboard(page: Window): TClipboard {
 	return {
-		copy: async (text) => {
+		copy: async ({ text, html }) => {
+			if (html !== undefined && page.navigator.clipboard?.write && typeof ClipboardItem === "function") {
+				try {
+					const item = new ClipboardItem({ [MEDIA_TYPE.plain]: new Blob([text], { type: MEDIA_TYPE.plain }), [MEDIA_TYPE.html]: new Blob([html], { type: MEDIA_TYPE.html }) });
+					await page.navigator.clipboard.write([item]);
+					return true;
+				} catch {
+					// A page that refuses a write of HTML copies its text below.
+				}
+			}
 			if (page.navigator.clipboard?.writeText) {
 				try {
 					await page.navigator.clipboard.writeText(text);

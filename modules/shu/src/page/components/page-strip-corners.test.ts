@@ -323,7 +323,7 @@ describe("the page strip's corners", () => {
 		const copy = vi.spyOn(pageClipboard(), "copy").mockResolvedValue(true);
 		drawer.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["tap-action-copy"]))?.click();
 		expect(text).toHaveBeenCalledWith("subject");
-		expect(copy).toHaveBeenCalledWith("active column text");
+		await vi.waitFor(() => expect(copy).toHaveBeenCalledWith({ text: "active column text" }));
 		expect(pane.acceptsTapAction("copy")).toBe(false);
 		expect(getPageTapAction().state.get().primed).toBeNull();
 		await vi.waitFor(() => expect(getPageTapAction().state.get().copied).toBe("copied"));

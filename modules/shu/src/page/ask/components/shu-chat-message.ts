@@ -25,6 +25,7 @@ import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js"
 import { BundleSchema, ChatMessageViewSchema, type TBundle, type TQuestionFork } from "../../../domains/schemas.js";
 import { ChatStatusSchema, UNVERIFIED_TURN } from "@haibun/core/lib/conversation/domains/turn-status.js";
 import { safeHTML } from "../../derivations/safe-html.js";
+import type { TCopied } from "../../ports.js";
 
 /** Styles for a light-DOM chat message, exported for the shadow scope that hosts the activity history: the message
  *  renders in light DOM, so the scope that contains it declares the rules. */
@@ -137,8 +138,8 @@ export class ShuChatMessage extends ShuElement<typeof ChatMessageViewSchema> {
 		return null;
 	}
 
-	override copyText(): string | null {
-		return this.message?.text ?? null;
+	override copied(): Promise<TCopied | null> {
+		return Promise.resolve(this.message === undefined ? null : { text: this.message.text });
 	}
 
 	protected override get copyable(): boolean {

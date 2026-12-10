@@ -53,6 +53,7 @@ import {
 	tapUndoTitle,
 	type TTapAction,
 } from "../../domains/elements.js";
+import type { TCopied } from "../ports.js";
 import { copyToClipboard, getPageTapAction, TAP_ACTION_EVENT, type TTapActionState } from "../controllers/tap-action-controller.js";
 import { SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
 import type { ICell } from "@haibun/core/lib/machines/cell.js";
@@ -571,7 +572,7 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 				: undefined;
 		return {
 			...(settings && { settings }),
-			...(this.copyable && { copy: { applied: () => false, apply: () => copyToClipboard(this.copyText()) } }),
+			...(this.copyable && { copy: { applied: () => false, apply: () => copyToClipboard(this.copied()) } }),
 			...(this.presents().length > 0 && { inspect: { applied: () => false, apply: () => openAxiomsPane(this, EXPLAIN_LABEL, { records: this.presents() }) } }),
 		};
 	}
@@ -605,10 +606,14 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		this.tapActions()[action]?.apply();
 	}
 
-	/** Returns this view's content formatted as text for clipboard copy, or null when it doesn't hold any. */
-	copyText(): string | null {
+	/** Returns what a copy of this view takes, or null when it doesn't hold any: a view that shows one record copies the record as the
+	 *  view shows it, as markdown and HTML (`recordCopy`), and another view copies its summary as JSON. */
+	copied(): Promise<TCopied | null> {
 		const summary = this.summarizeForContext();
-		return summary ? JSON.stringify(summary, null, 2) : null;
+		if (summary === null) return Promise.resolve(null);
+		const [record] = this.presents();
+		if (record === undefined || this.presents().length > 1) return Promise.resolve({ text: JSON.stringify(summary, null, 2) });
+		return import("./record-copy.js").then(({ recordCopy }) => recordCopy(record, summary));
 	}
 
 	/** Returns the text a copy of the value this element marks `key` with `data-copy` takes. A key is its own text. */

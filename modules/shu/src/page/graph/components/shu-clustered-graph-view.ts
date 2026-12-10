@@ -39,6 +39,7 @@ import {
 import { ACCESS_SCOPE } from "@haibun/core/lib/records/domains/access-ring.js";
 import { ClockController } from "../../controllers/clock-controller.js";
 import { TimelineViewController } from "../../controllers/timeline-view-controller.js";
+import type { TCopied } from "../../ports.js";
 
 /** The name the trailing paint of a cursor burst is held under. */
 const CURSOR_PAINT = "cursor-paint";
@@ -154,8 +155,8 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 	}
 
 	/** A copy takes the graph's JSON-LD as the scene states it. */
-	override copyText(): string {
-		return this.mountedScene.graphCopyText();
+	override copied(): Promise<TCopied> {
+		return Promise.resolve({ text: this.mountedScene.graphCopyText() });
 	}
 
 	protected override get copyable(): boolean {

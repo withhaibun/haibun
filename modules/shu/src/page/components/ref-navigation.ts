@@ -163,5 +163,8 @@ export const elementLinkTpl = (id: string, content: string | TemplateResult, att
 export const externalLinkTpl = (href: string | DirectiveResult, content: string | TemplateResult, attributes?: TLinkAttributes): TemplateResult =>
 	html`<a class=${attributes?.linkClass ?? nothing} href=${href} target="_blank" rel="noopener" title=${attributes?.title ?? nothing} data-concern=${attributes?.concern?.concern ?? nothing} data-concern-key=${attributes?.concern?.key ?? nothing} ${labelledAs(attributes?.label)} @click=${(e: Event) => e.stopPropagation()}>${content}</a>`;
 
+/** The markup of a link in a copy, which a document the copy is pasted into follows: an anchor to `href`, or the text alone without one. */
+export const copiedLinkMarkup = (href: string | undefined, text: string): TSafeHtml => (href === undefined ? safeMarkup`${text}` : safeMarkup`<a href="${href}">${text}</a>`);
+
 /** The markup of `externalLinkTpl` for a view that writes markup: a link to an address outside the page's panes. */
 export const externalLinkMarkup = (href: string, text: string): TSafeHtml => safeMarkup`<a href="${href}" target="_blank" rel="noopener">${text}</a>`;
