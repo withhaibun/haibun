@@ -23,7 +23,18 @@ import { describePortOccupant, PROBE_TIMEOUT_MS } from "@haibun/core/lib/adapter
 import { Access, ENDPOINT_CLASS } from "@haibun/core/lib/domains/resources.js";
 import { COMPONENTS_PATH, isUnderComponents } from "@haibun/core/lib/domains/authority-types.js";
 import type { TRpcMethod } from "@haibun/core/lib/transport/ports.js";
-import { type TRouteTypes, ROUTE, ROUTE_TYPES, EndpointLabels, admitsHost, misdirected, bodyLimitOf, PRESENTED_AUTHORITY_HEADER, isLoopback } from "../domains/web-server.js";
+import {
+	WEB_SERVER_PORT_OPTION,
+	type TRouteTypes,
+	ROUTE,
+	ROUTE_TYPES,
+	EndpointLabels,
+	admitsHost,
+	misdirected,
+	bodyLimitOf,
+	PRESENTED_AUTHORITY_HEADER,
+	isLoopback,
+} from "../domains/web-server.js";
 import type { TServing } from "../pipelines/server-settings.js";
 import type { Context, IWebServer, MiddlewareHandler, TRouteMap, TRoutePurpose, TRequestHandler } from "../ports.js";
 import { admitOpening } from "@haibun/core/lib/domains/capability-context.js";
@@ -42,6 +53,9 @@ const TOO_LARGE = 413;
 const MISDIRECTED = 421;
 /** Whether a request arrived over a connection: the Node server states its incoming message, and a request this process sends to the app directly states none. */
 const hasConnection = (c: Context): boolean => "incoming" in Object(c.env);
+
+/** The remedy a refused port's message states: free the port, or state another for this server. */
+const PORT_REMEDY = `. Stop the process that holds the port, or serve this server elsewhere by stating ${WEB_SERVER_PORT_OPTION}`;
 
 export class ServerHono implements IWebServer {
 	static listeningPorts: Map<number, string> = new Map();
@@ -130,7 +144,7 @@ export class ServerHono implements IWebServer {
 		// The bind is the opening a call's caveats bound (review C2), checked before the port is taken, as listenOn checks a Node server's.
 		admitOpening({ action: CAVEATED_ACTION.listen, what: `the web server for ${why}`, host: hostname, port });
 		if (ServerHono.listeningPorts.has(port)) {
-			return Promise.reject(`ServerHono.listen for ${why}: port ${port} (${hostname}) already in use for ${ServerHono.listeningPorts.get(port)}`);
+			return Promise.reject(new Error(`ServerHono.listen for ${why}: port ${port} (${hostname}) already in use for ${ServerHono.listeningPorts.get(port)}${PORT_REMEDY}`));
 		}
 		return new Promise((resolve, reject) => {
 			try {
@@ -146,7 +160,7 @@ export class ServerHono implements IWebServer {
 					// A failed bind names the occupant where it can: "EADDRINUSE" alone reads as a dead server, when the
 					// situation is a held port and the recourse is to stop what holds it or serve elsewhere.
 					void describePortOccupant(port, PROBE_TIMEOUT_MS).then((answering) =>
-						reject(new Error(`ServerHono.listen: failed on port ${port} (${hostname}): ${e.message}${answering ? `, ${answering}` : ""}`)),
+						reject(new Error(`ServerHono.listen: failed on port ${port} (${hostname}): ${e.message}${answering ? `, ${answering}` : ""}${PORT_REMEDY}`)),
 					);
 				});
 			} catch (e) {
