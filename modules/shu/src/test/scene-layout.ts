@@ -24,9 +24,17 @@ import type { TDrawn } from "../page/graph/ports.js";
 
 export const MESSAGE = "Email";
 export const PERSON = "Person";
+export const FOLDER = "Folder";
+/** The edge that names the folder a message is part of: a container edge, which a grouping axis may name. */
+export const IN_FOLDER = "inFolder";
 const GENERATED = LinkRelations.GENERATED_AT_TIME.rel;
 /** A message's fields by their relations, as the store's catalog declares them. */
-const MESSAGE_RELS: Record<string, string> = { subject: LinkRelations.NAME.rel, dateSent: LinkRelations.PUBLISHED.rel, dateReceived: LinkRelations.UPDATED.rel };
+const MESSAGE_RELS: Record<string, string> = {
+	subject: LinkRelations.NAME.rel,
+	dateSent: LinkRelations.PUBLISHED.rel,
+	dateReceived: LinkRelations.UPDATED.rel,
+	[IN_FOLDER]: LinkRelations.PART_OF.rel,
+};
 /** The field that holds a message's valid time. Every other type's valid time is the time its record was made. */
 const MESSAGE_VALID_TIME = "dateReceived";
 
@@ -51,12 +59,20 @@ export const MAILBOX = {
 		{ from: "c@test.com", predicate: "references", to: "a@test.com" },
 		{ from: "d@test.com", predicate: "references", to: "e@test.com" },
 	],
+	/** The folders the messages are filed in, each message by its id. */
+	folders: { "folder:inbox": ["a@test.com", "b@test.com", "c@test.com"], "folder:archive": ["d@test.com", "e@test.com"] },
 	/** Messages that arrive while the graph is drawn: a reply to the limit, and a reply to the offsite. */
 	arriving: [
 		{ id: "f@test.com", subject: "Re: Limit", sent: "2024-12-01T10:00:00.000Z" },
 		{ id: "g@test.com", subject: "Re: Offsite", sent: "2025-01-15T10:00:00.000Z" },
 	],
-} as const satisfies { messages: TMessage[]; people: TPerson[]; edges: Array<{ from: string; predicate: string; to: string }>; arriving: TMessage[] };
+} as const satisfies {
+	messages: TMessage[];
+	people: TPerson[];
+	edges: Array<{ from: string; predicate: string; to: string }>;
+	folders: Record<string, string[]>;
+	arriving: TMessage[];
+};
 
 const quad = (subject: string, namedGraph: string, predicate: string, object: string, objectType?: string): TQuad => ({
 	subject,
@@ -90,6 +106,14 @@ export function mailboxQuads(made: string, { withPeople }: { withPeople: boolean
 		...MAILBOX.edges.map(({ from, predicate, to }) => quad(from, MESSAGE, predicate, to, MESSAGE)),
 	];
 }
+
+/** The mailbox's folders, each made at `made`, and the edge from each message to the folder it is filed in. */
+export const folderQuads = (made: string): TQuad[] =>
+	Object.entries(MAILBOX.folders).flatMap(([folder, messages]) => [
+		quad(folder, FOLDER, "name", folder),
+		quad(folder, FOLDER, GENERATED, made),
+		...messages.map((message) => quad(message, MESSAGE, IN_FOLDER, folder, FOLDER)),
+	]);
 
 /** The clusters a store serves beside `quads`: each type's records, titled as the store titles them. */
 export function clustersOf(quads: readonly TQuad[]): TCluster[] {
@@ -172,6 +196,7 @@ export class SceneLayout {
 			grouped: () => this.#effective().grouped,
 			groupBy: () => this.options.groupBy,
 			sectionAxis: () => (this.options.grouped ? this.options.groupBy : undefined),
+			containerRels: () => this.options.containerRels,
 			quads: () => this.#quads,
 			visibleQuads: () => this.#quads,
 			hiddenGraphs: () => this.options.hiddenGraphs,

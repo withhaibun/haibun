@@ -18,6 +18,7 @@ export interface FGInstance {
 	nodeLabel(fn: (n: FGNode) => string): FGInstance;
 	nodeThreeObject(fn: (n: FGNode) => unknown): FGInstance;
 	linkWidth(w: number | ((l: FGLink) => number)): FGInstance;
+	linkVisibility(fn: (l: FGLink) => boolean): FGInstance;
 	linkThreeObjectExtend(v: boolean): FGInstance;
 	linkThreeObject(fn: (l: FGLink) => unknown): FGInstance;
 	linkPositionUpdate(fn: (obj: unknown, coords: { start: { x: number; y: number; z: number }; end: { x: number; y: number; z: number } }, link: FGLink) => boolean): FGInstance;

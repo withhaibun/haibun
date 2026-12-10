@@ -10,7 +10,7 @@
 // caches (gantt/swimlane), the group anchors and the magnify pop; the pipeline reads/writes them through these deps
 // rather than owning render-type state the rest of the component also reads.
 
-import { containerLabelOf, groupKeyOf, type GroupKeyMode, type GroupAnchor } from "../derivations/grouping.js";
+import { containerLabelOf, drawnAsGroup, groupKeyOf, type GroupKeyMode, type GroupAnchor } from "../derivations/grouping.js";
 import type { TLaneSection } from "../domains/graph-scene.js";
 import { timeZScale, timeZ, spanZScale, spanZ, subjectValidTimes, type TimeZScale, type TSubjectTimes } from "../derivations/time-axis.js";
 import { quadsToGanttModel, type RelOf, type TStatesOf } from "../derivations/gantt-model.js";
@@ -47,6 +47,7 @@ export type DataPipelineDeps = {
 	grouped: () => boolean;
 	groupBy: () => GroupKeyMode;
 	sectionAxis: () => GroupKeyMode | undefined; // the axis a calendar sections its rows by: the reader's grouping, which a lane view keeps without drawing enclosures
+	containerRels: () => readonly string[]; // the edges that name the record a record is part of: a grouping axis among them draws its edges as the group boxes
 	quads: () => TQuad[]; // cgState.quads
 	visibleQuads: () => TQuad[];
 	hiddenGraphs: () => string[]; // cgState.hiddenGraphs
@@ -85,6 +86,10 @@ export class DataPipeline {
 	// graph rescaling. The scale is the documented "coarse now tick": it advances only on first load, a scrub-cursor
 	// change, or a deliberate relayout, never on a plain data arrival. Null until the first scale is built.
 	zScaleCache?: { scale: TimeZScale; cursorMs: number; cursor: number | null };
+	/** The links the group boxes draw, which the picture doesn't draw as lines: each names the container of its source under the grouping axis. */
+	asGroups = new Set<FGLink>();
+	/** The axis a calendar's drawn sections group its rows by, undefined where it doesn't draw sections. */
+	private sectionsDrawn?: GroupKeyMode;
 
 	/** The quads that render as nodes: the time-filtered slice minus any type the user hid: the SAME gate as
 	 *  visibleModel, so gantt and the force view never disagree about which graphs are shown. The gantt model MUST build
@@ -140,6 +145,7 @@ export class DataPipeline {
 	 *  source of the scale/lane/z/zExtent/ruler math, shared with the SVG paint). Cached in ganttTargets, which the
 	 *  forces/z/paint/ghost/drag read. Only populated in "gantt" view-type; non-task nodes don't get an entry. */
 	private recomputeGanttTargets(): void {
+		this.sectionsDrawn = undefined;
 		if (this.deps.viewType() !== VIEW.gantt) {
 			this.deps.setGanttTargets(new Map(), new Map());
 			this.deps.setGanttScale(undefined);
@@ -177,6 +183,7 @@ export class DataPipeline {
 		]);
 		this.deps.setGanttScale(scale);
 		this.deps.setGanttAdornment(adornment);
+		if (adornment !== null && adornment.sections.length > 0) this.sectionsDrawn = axis;
 		const targets = new Map<string, GanttTarget>(
 			tasks.map((t) => {
 				const p = placements.get(t.id);
@@ -346,6 +353,15 @@ export class DataPipeline {
 		const prevLinkMap = this.linkMap;
 		const freshLinks: FGLink[] = [];
 		const nextLinkMap = new Map<string, FGLink>();
+		// X-DECISION: the boxes draw a container edge axis's edges, the boxes of the grouped view or the sections of a calendar, so the picture doesn't also draw them as lines.
+		const boxAxis = grouped ? groupBy : this.sectionsDrawn;
+		const edgeAxis = boxAxis !== undefined && this.deps.containerRels().includes(boxAxis) ? boxAxis : undefined;
+		const source = (id: string): FGNode => {
+			const n = nextMap.get(id);
+			if (n === undefined) throw new Error(`data pipeline: edge source ${id} is outside the visible set`);
+			return n;
+		};
+		this.asGroups = new Set();
 		const links: FGLink[] = edges
 			.filter((ed) => ids.has(ed.from) && ids.has(ed.to))
 			.map((ed) => {
@@ -353,7 +369,9 @@ export class DataPipeline {
 				const reused = prevLinkMap.get(k);
 				const l = reused === undefined ? { source: ed.from, target: ed.to, predicate: ed.predicate } : reused;
 				nextLinkMap.set(k, l);
-				if (!isInitial && reused === undefined) freshLinks.push(l);
+				const asGroup = edgeAxis !== undefined && drawnAsGroup(ed, source(ed.from), edgeAxis, this.deps.relationOf);
+				if (asGroup) this.asGroups.add(l);
+				else if (!isInitial && reused === undefined) freshLinks.push(l);
 				return l;
 			});
 		this.linkMap = nextLinkMap;

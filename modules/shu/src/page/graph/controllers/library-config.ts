@@ -14,6 +14,8 @@ export type TLibraryGraphDeps = {
 	/** An edge's width, which its object is built with; a change of it builds each edge's object again. */
 	linkWidth: (l: FGLink) => number;
 	particleColor: () => string;
+	/** Whether the picture draws the edge `l` as a line, which an edge a group's box draws isn't. */
+	linkDrawn: (l: FGLink) => boolean;
 	/** Builds the object of an edge: its line, its arrowhead and its label. */
 	edgeObject: (l: FGLink) => unknown;
 	/** Draws the edge `l` between its source's position `start` and its target's `end`. */
@@ -29,6 +31,7 @@ export type TLibraryGraphDeps = {
 export function configureLibraryGraph(g: FGInstance, deps: TLibraryGraphDeps): void {
 	g.nodeLabel((n) => n.name)
 		.linkWidth(deps.linkWidth)
+		.linkVisibility(deps.linkDrawn)
 		.linkDirectionalParticleWidth(PARTICLE_WIDTH)
 		.linkDirectionalParticleColor(deps.particleColor)
 		// The scene's edge object replaces the library's line and arrowhead, so a line can end at a mark's edge rather than its centre.

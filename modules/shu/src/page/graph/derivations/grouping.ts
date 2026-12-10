@@ -5,6 +5,8 @@
 
 import { HYPERMEDIA_ROLE_KEY, HYPERMEDIA_ROLE_REL_KEY } from "../../../domains/graph-model.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
+import { isSubPropertyOf } from "@haibun/core/lib/domains/resources.js";
+import type { RelOf } from "./gantt-model.js";
 import type { XYZ } from "../domains/graph-types.js";
 
 /** A grouping/container axis. `"type"` groups by `@type`; `"role"` by the highest-priority actor a node is attributed to
@@ -14,6 +16,9 @@ import type { XYZ } from "../domains/graph-types.js";
  *  the federation merge). */
 export type GroupKeyMode = "type" | "role" | (string & {});
 
+/** A node as a grouping axis reads it: its type and its merged properties. */
+type TGroupable = { type: string; properties?: Record<string, unknown> };
+
 /** Container bucket for a node without an agent at the chosen actor axis. */
 export const UNATTRIBUTED_ROLE = "(unattributed)";
 
@@ -21,11 +26,16 @@ export const UNATTRIBUTED_ROLE = "(unattributed)";
  *  specific actor predicate. buildGraphModelFromQuads records each actor edge on `properties[predicate]` and the winner on
  *  `properties[HYPERMEDIA_ROLE_KEY]`, so this reads a plain property either way, without walking edges or enumerating a
  *  predicate here (the axis string IS the predicate). */
-export const groupKeyOf = (n: { type: string; properties?: Record<string, unknown> }, axis: GroupKeyMode): string => {
+export const groupKeyOf = (n: TGroupable, axis: GroupKeyMode): string => {
 	if (axis === "type") return n.type;
 	const agent = n.properties?.[axis === "role" ? HYPERMEDIA_ROLE_KEY : axis];
 	return agent === undefined || agent === null ? UNATTRIBUTED_ROLE : String(agent);
 };
+
+/** Returns whether the box of the group `axis` draws the edge `edge` from `source`, so the picture doesn't draw it as a line. The edge names the record
+ *  whose box holds its source, and its relation is the axis's relation or a subproperty of it. */
+export const drawnAsGroup = (edge: { predicate: string; graph: string; to: string }, source: TGroupable, axis: GroupKeyMode, relOf: RelOf): boolean =>
+	edge.to === groupKeyOf(source, axis) && isSubPropertyOf(relOf(edge.predicate, edge.graph), relOf(axis, edge.graph));
 
 /** The display label for a container of `key`: under any ACTOR axis (role or a specific predicate) the key is an agent id,
  *  so resolve it to that agent's own display label (e.g. "Coastal Fisheries Authority", not its DID), or its id where the

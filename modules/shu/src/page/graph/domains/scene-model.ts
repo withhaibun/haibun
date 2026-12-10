@@ -69,7 +69,7 @@ export interface GraphSceneChangedDetail {
 	/** The options the active view forces, so a host offers only the ones this view honours. */
 	forces: TViewForces;
 	paintOptions: Array<{ id: string; label: string }>;
-	counts: { nodes: number; references: number; edges: number; relTypes: number; omitted: TCounted; pruned: number };
+	counts: { nodes: number; references: number; edges: number; relTypes: number; asGroups: number; omitted: TCounted; pruned: number };
 	latestStep: TLatestStep;
 	axisLegend: { from: string; to: string; count: number } | null;
 	/** The user's drag-pins (id → [x,y]) so the host can persist them across reloads. */

@@ -7,7 +7,19 @@
 import { describe, expect, it } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { CLASS_LABEL, PROPERTY_LABEL, Access } from "@haibun/core/lib/domains/resources.js";
-import { settableVector, FORCE_LAYOUT, MAILBOX, MESSAGE, PERSON, SceneLayout, mailboxQuads, messageQuads, type TLayoutOptions } from "../../../test/scene-layout.js";
+import {
+	settableVector,
+	FORCE_LAYOUT,
+	IN_FOLDER,
+	MAILBOX,
+	MESSAGE,
+	PERSON,
+	SceneLayout,
+	folderQuads,
+	mailboxQuads,
+	messageQuads,
+	type TLayoutOptions,
+} from "../../../test/scene-layout.js";
 import { PolymorphicCamera, type CameraDeps } from "../machines/camera.js";
 import { framesGraph, screenShare, type TProjected } from "../../../test/screen-share.js";
 import { FRAME, REFRAME, VIEW } from "../domains/views.js";
@@ -153,6 +165,33 @@ describe("grouping the mailbox", () => {
 		const layout = laidOut({ grouped: true }, { withPeople: true });
 		expect(extentOf(layout)).toBeGreaterThan(SPREAD);
 		expect(layout.boxes().size).toBeGreaterThan(0);
+	});
+});
+
+describe("the edges a grouping by folder draws as its boxes", () => {
+	const filed = Object.values(MAILBOX.folders).flat().length;
+	const filedIn = (options: Partial<TLayoutOptions>): SceneLayout => {
+		const layout = new SceneLayout({ ...FORCE_LAYOUT, containerRels: [IN_FOLDER], groupBy: IN_FOLDER, ...options });
+		layout.feed([...mailboxQuads(MADE, { withPeople: false }), ...folderQuads(MADE)]);
+		return layout;
+	};
+	const predicatesOf = (layout: SceneLayout): string[] => [...layout.pipeline.asGroups].map((l) => l.predicate);
+
+	it("draws each message's edge to its folder as the folder's box in the grouped force view, and keeps it among the edges", () => {
+		const layout = filedIn({ grouped: true });
+		expect(predicatesOf(layout), "the edges the boxes draw").toEqual(Array(filed).fill(IN_FOLDER));
+		expect(layout.links.filter((l) => l.predicate === IN_FOLDER).length, "the edges the graph holds").toBe(filed);
+	});
+
+	it("draws the same edges as the sections of the gantt view", () => {
+		const layout = filedIn({ grouped: true, viewType: VIEW.gantt });
+		expect(layout.adornment?.sections.length, "a section for each folder").toBe(Object.keys(MAILBOX.folders).length);
+		expect(predicatesOf(layout)).toEqual(Array(filed).fill(IN_FOLDER));
+	});
+
+	it("draws every edge as a line where the view doesn't group by the folder", () => {
+		expect(predicatesOf(filedIn({ grouped: false })), "ungrouped").toEqual([]);
+		expect(predicatesOf(filedIn({ grouped: true, groupBy: "type" })), "grouped by type").toEqual([]);
 	});
 });
 

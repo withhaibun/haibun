@@ -91,12 +91,16 @@ describe("the latest step the graph shows", () => {
 });
 
 describe("what the status line states of what the graph shows", () => {
-	const counts = { nodes: 4, references: 0, edges: 3, relTypes: 2, omitted: { total: 0, saturated: false }, pruned: 0 };
+	const counts = { nodes: 4, references: 0, edges: 3, relTypes: 2, asGroups: 0, omitted: { total: 0, saturated: false }, pruned: 0 };
 
 	it("states the nodes without the references among them, so the count is the records the store holds", () => {
 		expect(statedCounts(counts, false, accessScope([]))).toBe("4 nodes · 3 edges (2 types)");
 		expect(statedCounts({ ...counts, references: 1 }, false, accessScope([]))).toBe("4 nodes · 1 reference · 3 edges (2 types)");
 		expect(statedCounts({ ...counts, references: 2 }, false, accessScope([]))).toContain("2 references");
+	});
+
+	it("states how many edges the group boxes draw, after the edges they are among", () => {
+		expect(statedCounts({ ...counts, asGroups: 2 }, false, accessScope([]))).toBe("4 nodes · 3 edges (2 types) · 2 drawn as groups");
 	});
 
 	it("states the pruned nodes only where prune is set", () => {
