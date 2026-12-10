@@ -1,10 +1,8 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { actorTypesFor, getEdgeRelMap, getSelectValues, getTypes, hasSelectValues, landingType, nameMediaOf, typeGroups } from "./catalog-controller.js";
-import { declareRegistry, declareSpec } from "../../test/catalog-fixture.js";
-import { newPage, stepsShown } from "../../test/setup.js";
-import { concernCatalogOf } from "@haibun/core/lib/steps/pipelines/discover-steps.js";
-import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
+import { declareSpec } from "../../test/catalog-fixture.js";
+import { newPage } from "../../test/setup.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 
 describe("a catalog read before actuality's steps", () => {
@@ -77,13 +75,12 @@ describe("the type the index opens on and the groups of types a view hides", () 
 	});
 });
 
-describe("a type's name field's media, read from the real catalog", () => {
+describe("a type's name field's media", () => {
 	beforeEach(() => newPage());
 
-	it("reads the markdown the domain that declares Action declares for its name field", () => {
-		newPage();
-		declareRegistry(stepsShown([], {}, concernCatalogOf(getDefaultWorld())));
-		expect(concernCatalogOf(getDefaultWorld()).persisted["Action"]?.properties["name"]?.mediaType).toBe(MEDIA_TYPE.markdown);
-		expect(nameMediaOf("Action")).toBe(MEDIA_TYPE.markdown);
+	it("is the media its name field declares, and none where the name field declares none", () => {
+		declareSpec({ types: ["Memo", "Tag"], rels: { Memo: { title: "name" }, Tag: { title: "name" } }, fieldMedia: { Memo: { title: MEDIA_TYPE.markdown } } });
+		expect(nameMediaOf("Memo")).toBe(MEDIA_TYPE.markdown);
+		expect(nameMediaOf("Tag")).toBeUndefined();
 	});
 });
