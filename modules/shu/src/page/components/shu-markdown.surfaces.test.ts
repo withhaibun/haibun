@@ -58,11 +58,16 @@ const unificationWithGoal = (domain: string, description: string) => ({
 	suite: { configs: [], features: [], waypoints: [] },
 });
 
-/** Each surface that shows a markdown field, as it renders a stored description. */
-const SURFACES: Readonly<Record<string, () => TemplateResult>> = {
-	"an index table's cell and a thread's field (fieldRef)": () => html`${fieldRef(ACTION, DESCRIPTION, STORED)}`,
-	"a card's body excerpt": () =>
-		html`<shu-record-card
+/** Each surface that shows a markdown field, as it renders the stored description its surface holds: the surface's name, the
+ *  prefix of that description, and how the surface renders it. Each surface holds its own description, so a test passes only
+ *  where the code reads that surface's declaration and shows that surface's text. */
+const SURFACES: ReadonlyArray<{ surface: string; prefix: string; render: () => TemplateResult }> = [
+	{ surface: "an index table's cell and a thread's field (fieldRef)", prefix: "Source", render: () => html`${fieldRef(ACTION, DESCRIPTION, STORED)}` },
+	{
+		surface: "a card's body excerpt",
+		prefix: "Source",
+		render: () =>
+			html`<shu-record-card
 			.model=${{
 				address: { persistedAs: ACTION, id: "a1" },
 				access: recordAccess(Access.private, expectedAccess([Access.private])),
@@ -72,8 +77,12 @@ const SURFACES: Readonly<Record<string, () => TemplateResult>> = {
 				counts: [],
 			}}
 		></shu-record-card>`,
-	"a card's field summary": () =>
-		html`<shu-record-card
+	},
+	{
+		surface: "a card's field summary",
+		prefix: "Source",
+		render: () =>
+			html`<shu-record-card
 			.model=${{
 				address: { persistedAs: ACTION, id: "a1" },
 				access: recordAccess(Access.private, expectedAccess([Access.private])),
@@ -81,10 +90,23 @@ const SURFACES: Readonly<Record<string, () => TemplateResult>> = {
 				counts: [],
 			}}
 		></shu-record-card>`,
-	"the Unification view's goal description": () => html`<shu-unification .products=${unificationWithGoal(ACTION, GOAL_STORED)}></shu-unification>`,
-	"a tooltip over a step's description": () => html`<shu-record-steps compact label=${ACTION} record-id="a1"></shu-record-steps>`,
-	"the step form's products": () => productsTpl(STEP.method, "note-0", { [HYPERMEDIA.TYPE]: ACTION, [HYPERMEDIA.DESCRIPTION]: PRODUCTS_STORED }),
-};
+	},
+	{
+		surface: "the Unification view's goal description",
+		prefix: "A goal’s description",
+		render: () => html`<shu-unification .products=${unificationWithGoal(ACTION, GOAL_STORED)}></shu-unification>`,
+	},
+	{
+		surface: "a tooltip over a step's description",
+		prefix: "A step’s description",
+		render: () => html`<shu-record-steps compact label=${ACTION} record-id="a1"></shu-record-steps>`,
+	},
+	{
+		surface: "the step form's products",
+		prefix: "The step’s products",
+		render: () => productsTpl(STEP.method, "note-0", { [HYPERMEDIA.TYPE]: ACTION, [HYPERMEDIA.DESCRIPTION]: PRODUCTS_STORED }),
+	},
+];
 
 /** Returns each `<shu-markdown>` under `root`, through the shadow roots of the elements it holds. */
 const markdownsUnder = (root: ParentNode): ShuMarkdown[] => {
@@ -102,17 +124,21 @@ describe("a field whose declared media is markdown", () => {
 		document.body.innerHTML = "";
 	});
 
-	it.each(Object.entries(SURFACES))("shows through <shu-markdown> in %s, with its link as the link component and its code span as code", async (_surface, surface) => {
-		const host = document.body.appendChild(document.createElement("div"));
-		render(surface(), host);
-		await rendererLoaded();
-		await Promise.all([...host.querySelectorAll<HTMLElement & { updateComplete?: Promise<unknown> }>("*")].map((el) => el.updateComplete));
-		const [markdown] = markdownsUnder(host);
-		if (markdown === undefined) throw new Error("the surface doesn't show the field through <shu-markdown>");
-		await markdown.updateComplete;
-		const shown = markdown.shadowRoot?.innerHTML ?? "";
-		expect(shown).toContain('<shu-ref kind="entity"');
-		expect(shown).toContain("<code>Create</code>");
-		expect(markdown.shadowRoot?.textContent).not.toContain("#File:");
-	});
+	it.each(SURFACES)(
+		"shows through <shu-markdown> in $surface, with its own text, its link as the link component and its code span as code",
+		async ({ prefix, render: surface }) => {
+			const host = document.body.appendChild(document.createElement("div"));
+			render(surface(), host);
+			await rendererLoaded();
+			await Promise.all([...host.querySelectorAll<HTMLElement & { updateComplete?: Promise<unknown> }>("*")].map((el) => el.updateComplete));
+			const [markdown] = markdownsUnder(host);
+			if (markdown === undefined) throw new Error("the surface doesn't show the field through <shu-markdown>");
+			await markdown.updateComplete;
+			const shown = markdown.shadowRoot?.innerHTML ?? "";
+			expect(markdown.shadowRoot?.textContent).toContain(prefix);
+			expect(shown).toContain('<shu-ref kind="entity"');
+			expect(shown).toContain("<code>Create</code>");
+			expect(markdown.shadowRoot?.textContent).not.toContain("#File:");
+		},
+	);
 });
