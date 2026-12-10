@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { paintMarkScene, boxShape, MARK_LAYER, type NodeShapeDeps, type ShapeThree } from "./node-shapes.js";
-import type { TTextAnchor } from "./troika-label.js";
+import { paintMarkScene, boxShape, labelStart, MARK_LAYER, type NodeShapeDeps, type ShapeThree, type TMarkLabel } from "./node-shapes.js";
+import { INITIAL_PALETTE } from "./scene-theme.js";
 import type { LabelVisual } from "../domains/graph-types.js";
 import type { NodeMark } from "../domains/graph-scene.js";
 import { GANTT_BAR_H, GANTT_BAR_D, GANTT_MIN_BAR_W, GANTT_LABEL_INSET } from "../derivations/gantt-layout.js";
@@ -19,9 +19,9 @@ const boxMark = (zExtent: number, over: Partial<NodeMark> = {}): NodeMark => ({
 
 // Recording stubs for THREE and the label factory: a 3D object is just numbers, so the paint's geometry (box dimensions,
 // child offsets, colours) is asserted without a GPU. The scene injects the real AFRAME.THREE and makeTroikaText at runtime.
-type RecBox = { geometry: { w: number; h: number; d: number }; material: { color: string }; renderOrder: number; children: unknown[] };
-type RecOutline = { geometry: { of: { w: number; h: number } }; rotation: { x: number; y: number; z: number }; material: { color: string }; renderOrder: number };
-type RecLabel = LabelVisual & { anchor: TTextAnchor; height: number };
+type RecBox = { geometry: { w: number; h: number; d?: number; turnedY?: number }; material: { color: string }; renderOrder: number; children: unknown[] };
+type RecOutline = { geometry: { of: { w: number; h: number; turnedY: number } }; material: { color: string }; renderOrder: number };
+type RecLabel = LabelVisual & Pick<TMarkLabel, "anchor" | "height" | "colors" | "renderOrder" | "measured"> & { width: number };
 
 const v3 = () => {
 	const v = {
@@ -39,17 +39,20 @@ const v3 = () => {
 
 const harness = (): { deps: NodeShapeDeps; labels: RecLabel[] } => {
 	const labels: RecLabel[] = [];
-	const makeLabel = (text: string, height: number, color: string, anchor: TTextAnchor): LabelVisual => {
+	const makeLabel = ({ text, height, colors, anchor, renderOrder, measured }: TMarkLabel): LabelVisual => {
 		const label: RecLabel = {
-			object: { position: v3(), scale: v3(), renderOrder: 0 },
+			object: { position: v3(), scale: v3(), renderOrder: renderOrder.text },
 			text,
-			color,
+			color: colors.text,
 			opacity: 1,
 			width: 0,
 			faceCamera: () => undefined,
 			dispose: () => undefined,
 			anchor,
 			height,
+			colors,
+			renderOrder,
+			measured,
 		};
 		labels.push(label);
 		return label;
@@ -90,17 +93,20 @@ const harness = (): { deps: NodeShapeDeps; labels: RecLabel[] } => {
 	}
 	class CanvasTexture {}
 	class PlaneGeometry {
+		turnedY = 0;
 		constructor(
 			public w: number,
 			public h: number,
 		) {}
+		rotateY(angle: number): PlaneGeometry {
+			this.turnedY += angle;
+			return this;
+		}
 	}
 	class EdgesGeometry {
 		constructor(public of: PlaneGeometry) {}
 	}
-	class LineSegments extends Mesh {
-		rotation = v3();
-	}
+	class LineSegments extends Mesh {}
 	const three = {
 		Mesh,
 		BoxGeometry,
@@ -112,18 +118,16 @@ const harness = (): { deps: NodeShapeDeps; labels: RecLabel[] } => {
 		EdgesGeometry,
 		LineSegments,
 		LineBasicMaterial: MeshBasicMaterial,
+		DoubleSide: 2,
 	} as unknown as ShapeThree;
 	return {
 		deps: {
 			three,
 			makeLabel,
-			textColor: "#111",
-			sceneTextColor: "#eee",
-			borderColor: "#ccc",
-			surfaceOf: (color: string) => color,
-			fontFamily: "Theme Sans",
+			palette: { ...INITIAL_PALETTE, chipText: "#111", sceneText: "#eee", nodeBorder: "#ccc", background: "#000", fontFamily: "Theme Sans" },
 			renderOrder: 20,
 			showLabel: true,
+			flat: false,
 		},
 		labels,
 	};
@@ -140,20 +144,47 @@ describe("polymorphic paint (mark → three.js geometry, GPU-free)", () => {
 		expect(painted.labels).toEqual([label]); // the scene turns it to the camera
 		const [outline] = box.children;
 		expect(box.children).toEqual([outline, label?.object]);
-		expect(label?.object.renderOrder, "the text is drawn over the fill and the outline").toBe(box.renderOrder + MARK_LAYER.text);
+		expect(label?.renderOrder, "the text is drawn on its plate, over the fill and the outline").toEqual({
+			plate: box.renderOrder + MARK_LAYER.plate,
+			text: box.renderOrder + MARK_LAYER.text,
+		});
 		expect(label?.object.position.z).toBe(-20 + GANTT_LABEL_INSET); // inset from the bar's start (earliest-z) face
-		expect(label?.color).toBe("#eee"); // off-chip text → the SCENE colour (white-on-black in dark), not the chip's dark
+		expect(label?.colors, "the scene's text on a plate in the scene's background").toMatchObject({ text: "#eee", plate: "#000" });
 	});
 
 	it("boxShape draws exactly one outline, the rectangle of the bar's face along its length, in the border colour", () => {
 		const box = boxShape(boxMark(40), harness().deps).object as unknown as RecBox;
-		const outlines = box.children.filter((child): child is RecOutline => child instanceof Object && "rotation" in child);
+		const outlines = box.children.filter((child): child is RecOutline => child instanceof Object && "geometry" in child);
 		expect(outlines).toHaveLength(1);
 		const [outline] = outlines;
-		expect(outline?.geometry.of).toMatchObject({ w: 40, h: GANTT_BAR_H });
-		expect(outline?.rotation).toMatchObject({ x: 0, y: Math.PI / 2, z: 0 });
+		expect(outline?.geometry.of).toMatchObject({ w: 40, h: GANTT_BAR_H, turnedY: Math.PI / 2 });
 		expect(outline?.material.color).toBe("#ccc");
 		expect(outline?.renderOrder).toBe(box.renderOrder + MARK_LAYER.outline);
+	});
+
+	it("boxShape draws a lane view's bar as the one face the camera looks at, without depth faces, and a free view's bar as a box", () => {
+		const flat = boxShape(boxMark(40), { ...harness().deps, flat: true }).object as unknown as RecBox;
+		expect(flat.geometry).toEqual({ w: 40, h: GANTT_BAR_H, turnedY: Math.PI / 2 });
+		const deep = boxShape(boxMark(40), harness().deps).object as unknown as RecBox;
+		expect(deep.geometry).toMatchObject({ w: GANTT_BAR_D, h: GANTT_BAR_H, d: 40 });
+	});
+
+	it("boxShape keeps a label that fits inside its bar, and places one that doesn't after the bar's end, once its text is measured", () => {
+		const { deps, labels } = harness();
+		boxShape(boxMark(40), deps);
+		const [label] = labels;
+		if (!label) throw new Error("boxShape drew no label");
+		label.width = 40 - 2 * GANTT_LABEL_INSET;
+		label.measured(label);
+		expect(label.object.position.z, "it fits: inset from the start face").toBe(-20 + GANTT_LABEL_INSET);
+		label.width = 41;
+		label.measured(label);
+		expect(label.object.position.z, "it doesn't fit: inset past the end face").toBe(20 + GANTT_LABEL_INSET);
+	});
+
+	it("labelStart starts a label inside a span it fits, and past the span's end where it doesn't", () => {
+		expect(labelStart(10, 8, 1)).toBe(1);
+		expect(labelStart(10, 8.5, 1)).toBe(11);
 	});
 
 	it("boxShape floors a tiny zExtent to the minimum bar length", () => {

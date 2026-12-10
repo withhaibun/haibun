@@ -887,6 +887,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			highlightColor: this.activeHighlightColor,
 			showLabel: this.nodeLabels,
 			headerLabel: this.renderType.capsNodeLabels,
+			flat: this.renderType.timeIsHorizontal,
 			laidOut: () => this.markDirty(WAKE_LABEL),
 		});
 		const obj = visual.object;

@@ -24,6 +24,8 @@ declare module "troika-three-text" {
 		textRenderInfo?: { blockBounds: [number, number, number, number] };
 		/** A label isn't a pick target, so its raycast is replaced with one that doesn't hit. */
 		raycast: () => void;
+		/** Parents `child`, which then follows the text's place, turn and scale. */
+		add(child: unknown): void;
 		sync(callback?: () => void): void;
 		dispose(): void;
 	}

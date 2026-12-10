@@ -85,7 +85,7 @@ export interface RenderType {
 	/** Does a node drag reschedule along the time z (gantt), or move the node in the x/y plane (everything else)? */
 	readonly dragReschedules: boolean;
 	/** Time reads left to right in this view, z is the calendar axis and the camera faces the lane plane, so any
-	 *  other medium showing this view (the SVG still) faces it too. */
+	 *  other medium showing this view (the SVG still) faces it too, and a bar is drawn as the one face the camera looks at. */
 	readonly timeIsHorizontal: boolean;
 	/** Gantt mixes the time z into the model hash (a reschedule moves bars without touching nodes/links). */
 	readonly hashFoldsZ: boolean;

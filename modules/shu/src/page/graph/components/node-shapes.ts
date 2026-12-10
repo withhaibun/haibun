@@ -11,6 +11,7 @@ import { GANTT_BAR_H, GANTT_BAR_D, GANTT_MIN_BAR_W, GANTT_LABEL_INSET } from "..
 import { chipTextHeight, collideRadius, type LayoutNode } from "../derivations/layout-forces.js";
 import type { THalfExtent } from "../derivations/grouping.js";
 import type { LabelVisual } from "../domains/graph-types.js";
+import { markColors, type TMarkColors, type TScenePalette } from "./scene-theme.js";
 import type { TTextAnchor } from "./troika-label.js";
 
 type V3 = { x: number; y: number; z: number; set(x: number, y: number, z: number): void };
@@ -25,69 +26,82 @@ export type ShapeThree = {
 	Sprite: new (material: unknown) => SpriteObj;
 	SpriteMaterial: new (params: Record<string, unknown>) => unknown;
 	CanvasTexture: new (canvas: unknown) => unknown;
-	PlaneGeometry: new (w: number, h: number) => unknown;
+	PlaneGeometry: new (w: number, h: number) => { rotateY(angle: number): unknown };
+	DoubleSide: number;
 	EdgesGeometry: new (geometry: unknown) => unknown;
 	LineSegments: new (geometry: unknown, material: unknown) => Obj3D & { rotation: V3 };
 	LineBasicMaterial: new (params: Record<string, unknown>) => unknown;
 };
+/** A mark's label: its text, its height in world units, its text and plate colours, where it stands against its position, and the render
+ *  orders of its plate and its text. */
+export type TMarkLabel = {
+	text: string;
+	height: number;
+	colors: Pick<TMarkColors, "text" | "plate">;
+	anchor: TTextAnchor;
+	renderOrder: { plate: number; text: number };
+	/** Places the label against its mark, each time its text is measured. */
+	measured: (label: LabelVisual) => void;
+};
 export type NodeShapeDeps = {
 	three: ShapeThree;
-	/** Builds a plain text label `height` world units tall in `color`, standing at `anchor` against its position. */
-	makeLabel: (text: string, height: number, color: string, anchor: TTextAnchor) => LabelVisual;
-	textColor: string; // text ON a token: dark on a light type colour, or the foreground in monochrome
-	sceneTextColor: string; // text OFF a token, on the scene background (the box label), foreground colour
-	borderColor: string;
-	/** The fill of a mark, given its type's colour. */
-	surfaceOf: (typeColor: string) => string;
-	/** The typeface a painted mark writes its name in: the theme's. */
-	fontFamily: string;
+	/** Builds a plain text label on its plate. */
+	makeLabel: (label: TMarkLabel) => LabelVisual;
+	/** The colours and the typeface the scene draws with. */
+	palette: TScenePalette;
 	renderOrder: number;
 	showLabel: boolean;
 	headerLabel?: boolean; // a box mark's label stands upright, centred above the bar's start face: a sequence participant's name over its vertical lifeline
+	/** The camera looks straight at the plane the marks lie on, so a bar is drawn as the one face it shows, without depth. */
+	flat: boolean;
 };
 
 /** What a mark paints: its object, and the labels the scene turns to the camera each frame. */
 type TPainted = { object: Obj3D; labels: LabelVisual[] };
 
-/** How a mark's parts layer over its render order: its fill, then its one outline, then its text, so the text is drawn over the fill
- *  whatever the depth order of the two, as a focus pop that scales the mark toward the camera changes it. */
-export const MARK_LAYER = { fill: 0, outline: 1, text: 2 } as const;
+/** How a mark's parts layer over its render order: its fill, then its one outline, then its label's plate, then its text, so the text
+ *  is drawn on its plate over the fill whatever their depth order, as a focus pop that scales the mark toward the camera changes it. */
+export const MARK_LAYER = { fill: 0, outline: 1, plate: 2, text: 3 } as const;
 
 /** Returns the half-extents of the mark `mark` draws for the node `n`: a bar's height and half its time on the plane its outline is drawn
  *  on, and a chip's half-width and text height, which a billboard shows without depth. */
 export const markHalfExtent = (mark: NodeMark, n: LayoutNode): THalfExtent =>
 	mark.kind === "box" ? { rx: 0, ry: GANTT_BAR_H / 2, rz: Math.max(mark.zExtent ?? 0, GANTT_MIN_BAR_W) / 2 } : { rx: collideRadius(n), ry: chipTextHeight(n), rz: 0 };
 
-/** A type-coloured 3D duration box spanning z by mark.zExtent, with one outline in the mark's border colour around the face the lane
- *  views look at, and a plain text label at its start face. */
+/** Returns where a label starts along a mark's span of `length`, from the span's start: `inset` inside the span where the label's
+ *  measured `width` fits, or `inset` past the span's end where it doesn't, so the label never crosses the mark's outline. */
+export const labelStart = (length: number, width: number, inset: number): number => (width + 2 * inset <= length ? inset : length + inset);
+
+/** A type-coloured duration bar spanning z by mark.zExtent, with one outline in the mark's border colour around the face the lane
+ *  views look at, and a plain text label on its plate at its start face. Where the camera looks straight at the marks' plane, the
+ *  bar is that face alone, since a box's side faces would show past its outline. */
 export function boxShape(mark: NodeMark, d: NodeShapeDeps): TPainted {
 	if (mark.zExtent === undefined) throw new Error(`boxShape: box mark ${mark.id} lacks the zExtent its presenter supplies (assertNodeMark)`);
 	const zLen = Math.max(mark.zExtent, GANTT_MIN_BAR_W);
-	// Time is the z axis: the box spans z by its duration (thin on x = depth, GANTT_BAR_H tall on y = its lane).
+	const colors = markColors(d.palette, mark.color, mark.kind);
+	// Time is the z axis: the bar spans z by its duration, GANTT_BAR_H tall on y (its lane). The face's width, along x, is turned onto z.
+	const face = new d.three.PlaneGeometry(zLen, GANTT_BAR_H).rotateY(Math.PI / 2);
 	const box = new d.three.Mesh(
-		new d.three.BoxGeometry(GANTT_BAR_D, GANTT_BAR_H, zLen),
-		new d.three.MeshBasicMaterial({ color: d.surfaceOf(mark.color), transparent: true, depthWrite: false }),
+		d.flat ? face : new d.three.BoxGeometry(GANTT_BAR_D, GANTT_BAR_H, zLen),
+		new d.three.MeshBasicMaterial({ color: colors.fill, transparent: true, depthWrite: false, side: d.three.DoubleSide }),
 	);
 	box.renderOrder = d.renderOrder + MARK_LAYER.fill;
 	// The outline gives a bar its shape where its fill is near the scene's colour, as a pale type colour or a monochrome bar is. It is
 	// the one rectangle of the plane through the bar's middle that the lane views face, since the edges of the whole box drew its front
 	// and back faces apart under perspective, as two outlines.
-	const outline = new d.three.LineSegments(
-		new d.three.EdgesGeometry(new d.three.PlaneGeometry(zLen, GANTT_BAR_H)),
-		new d.three.LineBasicMaterial({ color: d.borderColor, transparent: true, depthWrite: false }),
-	);
-	outline.rotation.set(0, Math.PI / 2, 0); // the plane's width, along x, turned onto z, the bar's length
+	const outline = new d.three.LineSegments(new d.three.EdgesGeometry(face), new d.three.LineBasicMaterial({ color: colors.outline, transparent: true, depthWrite: false }));
 	outline.renderOrder = d.renderOrder + MARK_LAYER.outline;
 	box.add(outline);
 	if (!d.showLabel) return { object: box, labels: [] };
-	// The bar label is plain text that overflows a short bar onto the dark scene, use the scene foreground, not the
-	// on-chip dark text, so it reads (white on black in dark mode) instead of vanishing black-on-black.
+	// The label stands on its plate, so it reads over the bar's fill, its outline, its glow and the scene past the bar's end.
 	// A sequence participant's name is an upright HEADER centred above its vertical lifeline (screen-up is earliest-z
-	// there), as a sequence diagram reads. The label faces the camera, so the name stays legible from any orbit.
-	const label = d.makeLabel(mark.label, chipTextHeight(mark), d.sceneTextColor, d.headerLabel ? { x: "center", y: "bottom" } : { x: "left", y: "middle" });
-	label.object.renderOrder = d.renderOrder + MARK_LAYER.text;
-	// At the bar's start (earliest-z) face: a header caps the lifeline's top on screen, a gantt row's label reads along the bar.
-	label.object.position.set(0, 0, d.headerLabel ? -zLen / 2 : -zLen / 2 + GANTT_LABEL_INSET);
+	// there), as a sequence diagram reads. The label faces the camera, so the name stays legible from any orbit. A gantt row's
+	// label reads along the bar from its start, or after its end where the bar is shorter than the name.
+	const anchor: TTextAnchor = d.headerLabel ? { x: "center", y: "bottom" } : { x: "left", y: "middle" };
+	const renderOrder = { plate: d.renderOrder + MARK_LAYER.plate, text: d.renderOrder + MARK_LAYER.text };
+	const place = (l: LabelVisual) => l.object.position.set(0, 0, -zLen / 2 + (d.headerLabel ? 0 : labelStart(zLen, l.width, GANTT_LABEL_INSET)));
+	const label = d.makeLabel({ text: mark.label, height: chipTextHeight(mark), colors, anchor, renderOrder, measured: place });
+	place(label);
 	box.add(label.object as unknown as Obj3D);
 	return { object: box, labels: [label] };
 }
@@ -100,10 +114,11 @@ const FAINT_FILL = 0.35;
  *  camera, sized so the name matches a chip's text height). */
 function lozengeShape(mark: NodeMark, d: NodeShapeDeps): TPainted {
 	const T = d.three;
+	const colors = markColors(d.palette, mark.color, mark.kind);
 	const font = 64; // canvas-space font; the sprite scale below maps the text back to chipTextHeight world units
 	const canvas = document.createElement("canvas");
 	const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
-	ctx.font = `bold ${font}px ${d.fontFamily}`;
+	ctx.font = `bold ${font}px ${d.palette.fontFamily}`;
 	const padX = font * 0.35,
 		padY = font * 0.22;
 	const rectW = d.showLabel ? ctx.measureText(mark.label).width + 2 * padX : 0; // the flat middle that holds the name
@@ -112,7 +127,7 @@ function lozengeShape(mark: NodeMark, d: NodeShapeDeps): TPainted {
 	const w = rectW + 2 * cap;
 	canvas.width = Math.ceil(w);
 	canvas.height = Math.ceil(h);
-	ctx.font = `bold ${font}px ${d.fontFamily}`; // resizing the canvas reset the 2D context state
+	ctx.font = `bold ${font}px ${d.palette.fontFamily}`; // resizing the canvas reset the 2D context state
 	ctx.textAlign = "center";
 	ctx.textBaseline = "middle";
 	ctx.beginPath();
@@ -126,14 +141,14 @@ function lozengeShape(mark: NodeMark, d: NodeShapeDeps): TPainted {
 	// A faint lozenge (a property the data doesn't use) fades its fill alone and writes its name in the scene's own text colour, so
 	// the name holds its contrast against the scene in either theme where dark text on a faded fill would sink into a dark scene.
 	ctx.globalAlpha = mark.faint ? FAINT_FILL : 1;
-	ctx.fillStyle = d.surfaceOf(mark.color);
+	ctx.fillStyle = colors.fill;
 	ctx.fill();
 	ctx.lineWidth = 2;
-	ctx.strokeStyle = d.borderColor;
+	ctx.strokeStyle = colors.outline;
 	ctx.stroke();
 	ctx.globalAlpha = 1;
 	if (d.showLabel) {
-		ctx.fillStyle = mark.faint ? d.sceneTextColor : d.textColor;
+		ctx.fillStyle = mark.faint ? d.palette.sceneText : colors.text;
 		ctx.fillText(mark.label, w / 2, h / 2 + font * 0.05);
 	}
 	const sprite = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(canvas), transparent: true, depthTest: false, depthWrite: false }));

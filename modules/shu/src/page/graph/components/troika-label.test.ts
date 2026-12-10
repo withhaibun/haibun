@@ -12,6 +12,10 @@ vi.mock("troika-three-text", () => ({
 		outlineOpacity = 1;
 		visible = true;
 		textRenderInfo = { blockBounds: [0, -1, 4, 0] };
+		children: unknown[] = [];
+		add(child: unknown) {
+			this.children.push(child);
+		}
 		sync(landed?: () => void) {
 			if (landed) landings.push(landed);
 		}
@@ -21,7 +25,7 @@ vi.mock("troika-three-text", () => ({
 	},
 }));
 
-import { compactChipGeometry, makeTroikaChip, makeTroikaText, type ChipThree } from "./troika-label.js";
+import { compactChipGeometry, makeTroikaChip, makeTroikaText, plateGeometry, type ChipThree } from "./troika-label.js";
 
 /** A scene object as the chip builds one; a constructor returning an object makes `new` return it. */
 function part() {
@@ -97,5 +101,40 @@ describe("a plain text label", () => {
 		label.opacity = 0.25;
 		expect(label.opacity).toBe(0.25);
 		expect(obj.visible).toBe(true);
+	});
+});
+
+describe("a label's plate", () => {
+	it("is sized to the measured text with a margin on every side, and centred on it", () => {
+		expect(plateGeometry([0, -1, 4, 0], 10)).toEqual({ w: 4 + 2.4, h: 1 + 2.4, cx: 2, cy: -0.5 });
+	});
+
+	it("is drawn behind the text once it is measured, and dims with it", () => {
+		landings.length = 0;
+		const label = makeTroikaText("bar", {
+			fontSize: 10,
+			color: "#fff",
+			renderOrder: 23,
+			anchor: { x: "left", y: "middle" },
+			emphasis: false,
+			laidOut: () => undefined,
+			plate: {
+				three: {
+					...three,
+					Mesh: function (_geometry: unknown, material: unknown) {
+						return { ...part(), material };
+					},
+				} as unknown as ChipThree,
+				color: "#000",
+				renderOrder: 22,
+			},
+		});
+		const [plate] = (label.object as unknown as { children: (ReturnType<typeof part> & { material: unknown })[] }).children;
+		expect(plate?.renderOrder).toBe(22);
+		expect(plate?.scaled.at(-1), "held at zero size until measured").toEqual([0, 0, 1]);
+		for (const landed of landings) landed();
+		expect(plate?.scaled.at(-1)).toEqual([4 + 2.4, 1 + 2.4, 1]);
+		label.opacity = 0.25;
+		expect(plate?.material).toMatchObject({ opacity: 0.25 });
 	});
 });

@@ -13,7 +13,7 @@ import { itemAt } from "@haibun/core/lib/domains/item-at.js";
  */
 
 /** 24-colour palette, broad enough that a typical schema (under ~20 node types) gets distinct colours, with collision-resistant spacing across the wheel. */
-const TYPE_PALETTE: readonly [string, ...string[]] = [
+export const TYPE_PALETTE: readonly [string, ...string[]] = [
 	"#8ecae6", // pale blue
 	"#ffb703", // amber
 	"#90be6d", // green

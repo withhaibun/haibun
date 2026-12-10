@@ -347,12 +347,29 @@ export function spriteVisual(painted: { object: Obj3D; labels: LabelVisual[] }, 
  *  weight is drawn rather than read from a bold face. */
 const EMPHASIS_OUTLINE = "3%";
 
+/** The plate's margin around a label's measured text, in fontSize units. */
+const PLATE_PAD = 0.12;
+
+/** The slice of THREE a label's plate is built from. */
+export type PlateThree = Pick<ChipThree, "Mesh" | "PlaneGeometry" | "MeshBasicMaterial">;
+
+/** A surface drawn behind a label's text in `color`, at `renderOrder`, so the text reads against it whatever is drawn under the label. */
+export type TLabelPlate = { three: PlateThree; color: string; renderOrder: number };
+
+/** Returns the size and centre of a label's plate, in the text's own space: its measured `textBounds` with a margin on every side. */
+export function plateGeometry(textBounds: readonly [number, number, number, number], fontSize: number): { w: number; h: number; cx: number; cy: number } {
+	const [minX, minY, maxX, maxY] = textBounds;
+	const pad = fontSize * PLATE_PAD;
+	return { w: maxX - minX + 2 * pad, h: maxY - minY + 2 * pad, cx: (minX + maxX) / 2, cy: (minY + maxY) / 2 };
+}
+
 /** A plain text label: troika's SDF text in `color`, `fontSize` world units tall, standing at `anchor` against its position,
- *  drawn over the scene without depth and not picked. `emphasis` draws it heavier, as a heading. The scene turns it to the
- *  camera each frame through `faceCamera`. `laidOut` runs once its measured text arrives, off the main thread, so a resting scene draws it. */
+ *  drawn over the scene without depth and not picked. `emphasis` draws it heavier, as a heading. A `plate` is drawn behind the text,
+ *  sized to its measured bounds. The scene turns it to the camera each frame through `faceCamera`. `laidOut` runs once its measured
+ *  text arrives, off the main thread, so a resting scene draws it. */
 export function makeTroikaText(
 	content: string,
-	d: { fontSize: number; color: string; renderOrder: number; anchor: TTextAnchor; emphasis: boolean; laidOut: () => void },
+	d: { fontSize: number; color: string; renderOrder: number; anchor: TTextAnchor; emphasis: boolean; laidOut: () => void; plate?: TLabelPlate },
 ): LabelVisual {
 	let shown = content;
 	const t = depthlessText(content, d);
@@ -361,7 +378,17 @@ export function makeTroikaText(
 		t.outlineColor = d.color;
 	}
 	t.raycast = () => undefined;
-	t.sync(d.laidOut);
+	const plate = d.plate === undefined ? undefined : platedBehind(t, d.plate);
+	const measured = () => {
+		const bounds = t.textRenderInfo?.blockBounds;
+		if (plate && bounds) {
+			const g = plateGeometry(bounds, d.fontSize);
+			plate.mesh.scale.set(g.w, g.h, 1);
+			plate.mesh.position.set(g.cx, g.cy, 0);
+		}
+		d.laidOut();
+	};
+	t.sync(measured);
 	return {
 		object: t as unknown as Obj3D,
 		get text() {
@@ -371,7 +398,7 @@ export function makeTroikaText(
 			if (content === shown) return;
 			shown = content;
 			t.text = drawnText(content);
-			t.sync(d.laidOut);
+			t.sync(measured);
 		},
 		get color() {
 			return String(t.color);
@@ -386,6 +413,7 @@ export function makeTroikaText(
 		set opacity(o: number) {
 			t.fillOpacity = o;
 			t.outlineOpacity = o; // troika drives the glyph alpha from fill and outline, not the material
+			if (plate) plate.material.opacity = o;
 			t.visible = o > 0;
 		},
 		get width() {
@@ -397,4 +425,16 @@ export function makeTroikaText(
 		},
 		dispose: () => t.dispose(),
 	};
+}
+
+/** Adds `plate` to the text `t` as its child, so it follows the text's place, turn and scale. It is held at zero size until the text is measured. */
+function platedBehind(t: Text, plate: TLabelPlate): { mesh: Obj3D; material: { opacity: number } } {
+	if (!sharedPlane) sharedPlane = new plate.three.PlaneGeometry(1, 1);
+	const material = new plate.three.MeshBasicMaterial({ color: plate.color, transparent: true, depthTest: false, depthWrite: false });
+	const mesh = new plate.three.Mesh(sharedPlane, material);
+	mesh.renderOrder = plate.renderOrder;
+	mesh.raycast = () => undefined;
+	mesh.scale.set(0, 0, 1);
+	t.add(mesh);
+	return { mesh, material };
 }

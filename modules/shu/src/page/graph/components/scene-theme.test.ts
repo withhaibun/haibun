@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { paletteOf, type TThemeToken } from "./scene-theme.js";
+import { markColors, paletteOf, type TThemeToken } from "./scene-theme.js";
+import { TYPE_PALETTE } from "../derivations/type-colors.js";
 import { THEMES, contrastRatio, hexTokens, themeBlock, type TTheme } from "../../components/theme-tokens.test-fake.js";
 
 /** WCAG 2.2's minimum contrast of text (1.4.3) and of a part of a graphic that shows its shape (1.4.11). */
@@ -48,5 +49,27 @@ describe("the palette in colour", () => {
 	it("draws each mark in its type's colour", () => {
 		const palette = paletteOf(tokenOf("light"), 13, false);
 		expect([palette.surfaceOf(TYPE_COLOR), palette.strokeOf(TYPE_COLOR)]).toEqual([TYPE_COLOR, TYPE_COLOR]);
+	});
+});
+
+/** The marks whose label text the contrast check reads: a chip writes on its fill, a bar on a plate. */
+const LABELLED_KINDS = ["chip", "box"] as const;
+
+describe.each(THEMES.flatMap((theme) => [false, true].flatMap((monochrome) => LABELLED_KINDS.map((kind) => ({ theme, monochrome, kind })))))(
+	"the $theme theme's $kind marks, monochrome $monochrome",
+	({ theme, monochrome, kind }) => {
+		const palette = paletteOf(tokenOf(theme), 13, monochrome);
+
+		it.each(TYPE_PALETTE)("keep label text at 4.5:1 on its plate in the type colour %s (WCAG 1.4.3)", (typeColor) => {
+			const { text, plate } = markColors(palette, typeColor, kind);
+			expect(contrastRatio(text, plate), `${text} on ${plate}`).toBeGreaterThanOrEqual(TEXT_CONTRAST);
+		});
+	},
+);
+
+describe("a bar's label", () => {
+	it("stands on a plate in the scene's background, written in the scene's text colour, over a fill in its type's colour", () => {
+		const palette = paletteOf(tokenOf("dark"), 13, false);
+		expect(markColors(palette, TYPE_COLOR, "box")).toEqual({ fill: TYPE_COLOR, plate: palette.background, text: palette.sceneText, outline: palette.nodeBorder });
 	});
 });
