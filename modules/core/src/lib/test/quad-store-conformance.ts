@@ -507,7 +507,7 @@ export function describeQuadStore(
 			});
 
 			it("refuses a filter on a field the type doesn't compare, and a sort on a field it doesn't declare a sort for, naming what it reads by", async () => {
-				const compared = `It compares accessLevel, generatedAtTime, status, ${ABOUT}, ${MENTIONS}.`;
+				const compared = `It compares accessLevel, generatedAtTime, id, status, ${ABOUT}, ${MENTIONS}.`;
 				await expect(store.readRecords(query({ accessLevel: AccessQuery.all, label: MEMO, filters: [{ predicate: "author", operator: "eq", value: "a" }] }))).rejects.toThrow(
 					`readRecords(${MEMO}) doesn't compare author. ${compared}`,
 				);
@@ -529,7 +529,7 @@ export function describeQuadStore(
 			if (hooks.nature?.searches !== true)
 				it("refuses a term, and names the filter, relation and id routes that reach the type", async () => {
 					await expect(store.readRecords(query({ accessLevel: AccessQuery.all, label: MEMO, textQuery: "open" }))).rejects.toThrow(
-						`readRecords(${MEMO}): this store doesn't search text. Compared by a filter: accessLevel, generatedAtTime, status. A filter names by its id the record at the other end of: ${ABOUT} (Issue), ${MENTIONS} (Issue). Addressed by: id.`,
+						`readRecords(${MEMO}): this store doesn't search text. Compared by a filter: accessLevel, generatedAtTime, id, status. A filter names by its id the record at the other end of: ${ABOUT} (Issue), ${MENTIONS} (Issue). Addressed by: id.`,
 					);
 				});
 
@@ -640,10 +640,30 @@ export function describeQuadStore(
 				expect(idsOf(page.vertices)).toEqual(["c1"]);
 			});
 
-			it("doesn't return a private record to a read at the public level", async () => {
+			it("doesn't return a private record to a read at the public level, read whole or by a prefix of its id", async () => {
 				await held(["c1", "c2"], ["c2"]);
 				const page = await store.readRecords(query({ label: MEMO, accessLevel: Access.public }));
 				expect(idsOf(page.vertices)).toEqual(["c1"]);
+				const prefixed = await store.readRecords(query({ label: MEMO, accessLevel: Access.public, filters: [{ predicate: "id", operator: "startsWith", value: "c" }] }));
+				expect(idsOf(prefixed.vertices)).toEqual(["c1"]);
+			});
+
+			it("compares contains and startsWith as plain text, with case, where `_`, `%` and `\\` are characters and not wildcards", async () => {
+				const STATUSES = { t1: "a_b", t2: "axb", t3: "a%b", t4: "a\\b", t5: "Ab_c", t6: "ab" };
+				for (const [id, status] of Object.entries(STATUSES)) await store.merge({ "@type": MEMO, id, generatedAtTime: CREATED_AT, status, accessLevel: Access.public });
+				const ids = async (operator: "contains" | "startsWith", value: string, predicate = "status") =>
+					idsOf((await store.readRecords(query({ label: MEMO, accessLevel: AccessQuery.all, filters: [{ predicate, operator, value }] }))).vertices).sort();
+				expect(await ids("contains", "_")).toEqual(["t1", "t5"]);
+				expect(await ids("contains", "%")).toEqual(["t3"]);
+				expect(await ids("contains", "\\")).toEqual(["t4"]);
+				expect(await ids("contains", "B")).toEqual([]);
+				expect(await ids("startsWith", "a_")).toEqual(["t1"]);
+				expect(await ids("startsWith", "a%")).toEqual(["t3"]);
+				expect(await ids("startsWith", "a\\")).toEqual(["t4"]);
+				expect(await ids("startsWith", "A")).toEqual(["t5"]);
+				expect(await ids("startsWith", "t")).toEqual([]);
+				expect(await ids("startsWith", "t", "id")).toEqual(["t1", "t2", "t3", "t4", "t5", "t6"]);
+				expect(await ids("startsWith", "T", "id")).toEqual([]);
 			});
 		});
 	});

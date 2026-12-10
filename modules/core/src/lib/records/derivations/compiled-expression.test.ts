@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { parseClassExpression } from "./class-expression.js";
 import { compiledExpression } from "./compiled-expression.js";
-import { manchesterOf, hasValue } from "../domains/class-expression.js";
+import { manchesterOf, hasValue, textComparison, textPattern } from "../domains/class-expression.js";
 import { PROV_ENTITY, XSD_INTEGER } from "../../domains/vocabularies.js";
 
 const FILTERABLE = { types: ["Email", "Person"], fieldsOf: (label: string) => (label === "Email" ? ["folder", "dateSent", "subject", "inReplyTo"] : ["name"]) };
@@ -26,14 +26,21 @@ describe("an expression's compilation to the index", () => {
 			{ predicate: "dateSent", operator: "lt", value: "2026-02-01T00:00:00Z" },
 		]);
 		expect(compiled('subject some xsd:string[pattern "invoice"]', "Email").filters).toEqual([{ predicate: "subject", operator: "contains", value: "invoice" }]);
+		expect(compiled('subject some xsd:string[pattern "^Re"]', "Email").filters).toEqual([{ predicate: "subject", operator: "startsWith", value: "Re" }]);
 		expect(compiled("inReplyTo value Email:m1", "Email").filters).toEqual([{ predicate: "inReplyTo", operator: "eq", value: "m1" }]);
 	});
 
+	it("states a text comparison as a pattern of plain text, which reads back as the comparison, a pattern's syntax and case kept", () => {
+		for (const operator of ["contains", "startsWith"] as const)
+			for (const value of ["a_b%c", "x\\y", "Mixed.Case*"]) expect(textComparison(textPattern(operator, value))).toEqual({ operator, value });
+		expect(textComparison("^Re.*:"), "a pattern that is more than plain text").toBeUndefined();
+	});
+
 	it("leaves to the reasoner what needs entailment, and states where each part ran", () => {
-		const { label, filters, entailed, ran } = compiled('Email and folder value "Drafts" and (inverse inReplyTo some Email) and subject some xsd:string[pattern "^Re"]');
+		const { label, filters, entailed, ran } = compiled('Email and folder value "Drafts" and (inverse inReplyTo some Email) and subject some xsd:string[pattern "^Re.*:"]');
 		expect({ label, filters }).toEqual({ label: "Email", filters: [{ predicate: "folder", operator: "eq", value: "Drafts" }] });
-		expect(entailed).toEqual(parseClassExpression('(inverse inReplyTo some Email) and subject some xsd:string[pattern "^Re"]'));
-		expect(ran).toEqual({ index: 'Email and folder value "Drafts"', reasoner: 'inverse inReplyTo some Email and subject some xsd:string[pattern "^Re"]' });
+		expect(entailed).toEqual(parseClassExpression('(inverse inReplyTo some Email) and subject some xsd:string[pattern "^Re.*:"]'));
+		expect(ran).toEqual({ index: 'Email and folder value "Drafts"', reasoner: 'inverse inReplyTo some Email and subject some xsd:string[pattern "^Re.*:"]' });
 		expect(compiled(PROV_ENTITY).ran).toEqual({ reasoner: PROV_ENTITY });
 		expect(compiled('folder value "Drafts" or name value "x"', "Email").entailed).toBeDefined();
 	});

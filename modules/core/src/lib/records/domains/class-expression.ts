@@ -80,6 +80,21 @@ function orderedDatatypeOf(lexical: string): string | undefined {
 	return /^\d{4}-\d{2}-\d{2}$/.test(lexical) ? DATATYPE.date : undefined;
 }
 
+/** A pattern's characters that aren't plain text, which a text comparison's pattern escapes. */
+const PATTERN_SYNTAX = /[\\^$.|?*+()[\]{}]/g;
+/** The comparisons of text a pattern states: a text held anywhere, or at the start. */
+type TTextOperator = Extract<TSearchCondition["operator"], "contains" | "startsWith">;
+/** Returns the pattern of a text comparison: `text` as plain text, held at the start where `operator` is `startsWith`. */
+export const textPattern = (operator: TTextOperator, text: string): string => `${operator === "startsWith" ? "^" : ""}${text.replace(PATTERN_SYNTAX, "\\$&")}`;
+/** Returns the text comparison `pattern` states, or undefined where it is more than plain text, held anywhere or at the start. */
+export function textComparison(pattern: string): { operator: TTextOperator; value: string } | undefined {
+	const operator = pattern.startsWith("^") ? "startsWith" : "contains";
+	const value = (operator === "startsWith" ? pattern.slice(1) : pattern).replace(/\\(.)/g, "$1");
+	return textPattern(operator, value) === pattern ? { operator, value } : undefined;
+}
+
+const patternFacet = (lexical: string) => ({ facet: FACET.pattern, literal: { lexical } });
+
 /** The facet of each ordering operator of a comparison, which a store's filter and a statement's comparison state alike. */
 const FACET_OF: Readonly<Record<TOrderingOperator, TFacet>> = { gte: FACET.atLeast, gt: FACET.above, lte: FACET.atMost, lt: FACET.below };
 
@@ -87,7 +102,7 @@ const FACET_OF: Readonly<Record<TOrderingOperator, TFacet>> = { gte: FACET.atLea
 export function conditionExpression({ predicate, operator, value, value2, values }: TSearchCondition): TClassExpression | undefined {
 	if (operator === "eq") return hasValue(predicate, value);
 	if (operator === "in") return anyOf((values === undefined ? [value] : values).map((each) => hasValue(predicate, each)));
-	if (operator === "contains") return rangeOf(predicate, DATATYPE.string, [{ facet: FACET.pattern, literal: { lexical: value } }]);
+	if (operator === "contains" || operator === "startsWith") return rangeOf(predicate, DATATYPE.string, [patternFacet(textPattern(operator, value))]);
 	const bounds =
 		operator === "between"
 			? [

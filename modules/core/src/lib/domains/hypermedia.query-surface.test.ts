@@ -58,10 +58,8 @@ describe("what a type offers a reader", () => {
 		expect(querySurface(message).properties.from).toBeUndefined();
 	});
 
-	it("omits a property that a primitive doesn't reach", () => {
-		// A type's identifier is held and shown, and a reader can't query it. The query surface omits it, so a reader sees
-		// that before trying a query.
-		expect(querySurface(message).properties.messageId).toBeUndefined();
+	it("states the id as one a filter compares, so the start of an id reads the records it names", () => {
+		expect(querySurface(message).properties.messageId).toEqual([REACHED_BY.filter]);
 	});
 });
 

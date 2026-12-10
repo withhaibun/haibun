@@ -1,13 +1,13 @@
 /**
  * Compiles a class expression to the filters a store's index runs: a named class that is a type the store holds is the type it
  * reads, a field's or a relation's `value` is `eq`, an `or` of one property's values is `in`, a facet is a comparison, and a
- * `pattern` of plain text is `contains`. The rest, a subclass, `some` over a relation, `inverse`, a field the type doesn't
+ * `pattern` of plain text is `contains`, or `startsWith` where it is anchored at the start. The rest, a subclass, `some` over a relation, `inverse`, a field the type doesn't
  * declare or a pattern that isn't plain text, needs entailment, so the reasoner reads it. The result states each part in
  * Manchester syntax, so a page and a proof name where it ran.
  */
 import { itemAt } from "../../domains/item-at.js";
 import type { TRan, TSearchCondition } from "../../steps/domains/quad-types.js";
-import { allOf, FACET, manchesterOf, type TClassExpression, type TFacet } from "../domains/class-expression.js";
+import { allOf, FACET, manchesterOf, textComparison, type TClassExpression, type TFacet } from "../domains/class-expression.js";
 
 /** A compiled expression: the type it reads, the filters the index runs, the part the reasoner entails, and where each ran. */
 export type TCompiledExpression = { label?: string; filters: TSearchCondition[]; entailed?: TClassExpression; ran: TRan };
@@ -21,8 +21,6 @@ const COMPARED: Record<Exclude<TFacet, typeof FACET.pattern>, TSearchCondition["
 	[FACET.atMost]: "lte",
 	[FACET.below]: "lt",
 };
-/** A pattern's characters that aren't plain text, which `contains` doesn't match as a pattern does. */
-const PATTERN_SYNTAX = /[\\^$.|?*+()[\]{}]/;
 
 /** Returns the id of a record's address, `Type:id`, which a relation's filter matches at its other end. */
 const idOfAddress = (address: string): string => address.slice(address.indexOf(":") + 1);
@@ -43,7 +41,8 @@ function filtersOf(part: TClassExpression, fields: readonly string[]): TSearchCo
 	if (!("range" in part)) return undefined;
 	const facets = part.range.facets.map(({ facet, literal }) => {
 		if (facet !== FACET.pattern) return { predicate: part.property, operator: COMPARED[facet], value: literal.lexical };
-		return PATTERN_SYNTAX.test(literal.lexical) ? undefined : { predicate: part.property, operator: "contains" as const, value: literal.lexical };
+		const text = textComparison(literal.lexical);
+		return text === undefined ? undefined : { predicate: part.property, ...text };
 	});
 	return facets.every((facet) => facet !== undefined) ? facets : undefined;
 }

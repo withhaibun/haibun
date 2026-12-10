@@ -212,10 +212,10 @@ export function searchableFields(domain: { schema: z.ZodType | undefined; topolo
 }
 
 /** Which primitive reaches each property of a type, and the type at which each of its relations points. A property reached two
- *  ways states both. */
+ *  ways states both. A filter compares the id field, as a prefix of an id reads the records it names. */
 export function querySurface(domain: { schema: z.ZodType | undefined; topology: THypermediaTopology }): TQuerySurface {
 	const reached: Array<[string, TReachedBy]> = [
-		...queryableFields(domain).map((field): [string, TReachedBy] => [field, REACHED_BY.filter]),
+		...[...queryableFields(domain), domain.topology.id].map((field): [string, TReachedBy] => [field, REACHED_BY.filter]),
 		...searchableFields(domain).map((field): [string, TReachedBy] => [field, REACHED_BY.search]),
 	];
 	const properties = Object.fromEntries([...Map.groupBy(reached, ([field]) => field)].map(([field, held]) => [field, held.map(([, by]) => by)]));

@@ -506,6 +506,8 @@ export function satisfies(held: unknown, condition: TSearchCondition): boolean {
 			return (condition.values === undefined ? [condition.value] : condition.values).includes(String(held));
 		case "contains":
 			return String(held).includes(condition.value);
+		case "startsWith":
+			return String(held).startsWith(condition.value);
 		case "gt":
 			return order(condition.value) > 0;
 		case "gte":
