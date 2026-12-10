@@ -31,8 +31,10 @@ import {
 import { BrowserFactory } from "./adapters/browser-factory.js";
 import { slottedContentNote } from "./pipelines/page-input.js";
 
-/** The bound of a page's waits in these features. */
-const TIMEOUT_MS = 500;
+/** The bound of a page's waits in these features. A page action waits within it for its target to be visible, enabled and still, and a bound of 500 ms
+ *  assumed a host that does so in that time: on a host that ran the whole file after a cold browser start, a click on a visible checkbox exceeded it in 4 of the 12 tests,
+ *  and none of them passed or failed on what it states. A refusal the features expect also takes the whole bound, so it is no longer than a test's own timeout allows. */
+const TIMEOUT_MS = 3000;
 /** The variable each inlined wayfare names, matching the waypoints' own. */
 const TARGET = "web page target";
 const asTarget = (way: string): string => `set ${TARGET} as ${way} to `;

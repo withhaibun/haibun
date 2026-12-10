@@ -36,7 +36,9 @@ beforeAll(async () => {
 
 afterAll(() => opened?.close());
 
-/** Shows rows of `fields` fields, and reads the table's layout once its rows are drawn. */
+/** Shows rows of `fields` fields, and reads the table's layout once its rows are drawn and the virtualizer has laid them out. A read at the moment the rows
+ *  are in the document assumed a layout that was already complete, which held on a fast host and read a transient scroll height on another (`scrollsDown` true in
+ *  2 of 3 runs here). */
 const layoutWith = async (fields: number) => {
 	await opened.page.evaluate(
 		({ call, fields }) => {
@@ -49,10 +51,13 @@ const layoutWith = async (fields: number) => {
 	await opened.page.waitForFunction((n) => document.querySelector("shu-result-table")?.shadowRoot?.querySelector(".clickable-row")?.children.length === n, fields, {
 		timeout: SHOWS_MS,
 	});
-	return opened.page.evaluate(() => {
+	return opened.page.evaluate(async () => {
 		const root = document.querySelector("shu-result-table")?.shadowRoot;
 		const area = root?.querySelector(".results-area");
 		if (!root || !area) throw new Error("the page doesn't hold a result table with its area");
+		// The rows are in the document before the virtualizer has laid them out, and a layout read then sees a transient scroll height. The virtualizer
+		// states when its layout is complete.
+		await Reflect.get(root.querySelector("lit-virtualizer") ?? {}, "layoutComplete");
 		const lefts = (cells: Iterable<Element>) => [...cells].map((cell) => Math.round(cell.getBoundingClientRect().left));
 		const scrollers = [...root.querySelectorAll("*")].filter((el) => el.localName !== "lit-virtualizer" && /auto|scroll/.test(getComputedStyle(el).overflowY));
 		return {
