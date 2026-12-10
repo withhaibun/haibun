@@ -119,8 +119,9 @@ export type TUnitWrite = { verb: typeof WRITE_VERB.create | typeof WRITE_VERB.me
 /** Why the store didn't write one unit of a batch, where it is the cause, that the unit's record changed since the version its update
  *  states, and the cause and the remedy of a refusal the store stated as data, such as the refusal of an attribution. */
 export type TUnitRefused = { refused: string; changedSinceRead?: true; caused?: { refused: TRefusalCause; remedy: TRemedy } };
-/** A record a store wrote: its id, and the level the store wrote it at. */
-export type TWrittenRecord = { id: string; accessLevel: AccessLevel };
+/** A record a store wrote: its id, the level the store wrote it at, and the version the store holds it at once the unit is written, which a
+ *  later update of the record states as an `If-Match` request states an `ETag`. */
+export type TWrittenRecord = { id: string; accessLevel: AccessLevel; version: TReadVersion };
 /** How one unit of a batch ended: the record the store wrote, or why the store didn't write it. */
 export type TUnitWritten = TWrittenRecord | TUnitRefused;
 

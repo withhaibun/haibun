@@ -467,7 +467,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		for (const { name, changes: of } of changes) this.assertUnique(name, of);
 		this.apply(changes.flatMap(({ changes: of }) => of));
 		for (const { name } of changes) this.versions.changed(name);
-		return writtenRecordOf(unit.record, unit.parts);
+		return writtenRecordOf(unit.record, unit.parts, this.versions.of(unit.record, this.holds(unit.record)));
 	}
 
 	/** Refuses a unit with an edge to a record that the unit doesn't write and this store's own layer doesn't hold, where the edge

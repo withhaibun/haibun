@@ -8,7 +8,7 @@ import { writtenAt, type TAccessBound } from "../../domains/actions.js";
 import type { AccessLevel } from "../../domains/access-levels.js";
 import type { TTypeLevels } from "../../domains/domain-topology.js";
 import { LinkRelations } from "../../domains/resources.js";
-import { curieOf, type TRecordName, type TWrittenRecord } from "../domains/unit.js";
+import { curieOf, type TReadVersion, type TRecordName, type TWrittenRecord } from "../domains/unit.js";
 import type { TPart } from "./unit-parts.js";
 
 const LEVEL = LinkRelations.ACCESS_LEVEL.rel;
@@ -31,9 +31,10 @@ export function assertWrittenAt(parts: readonly TPart[], rule: TLevelRule, heldL
 	}
 }
 
-/** Returns the record a unit wrote, with the level of its part among `parts`. Throws where the parts don't hold the record. */
-export function writtenRecordOf(record: TRecordName, parts: readonly TPart[]): TWrittenRecord {
+/** Returns the record a unit wrote, with the level of its part among `parts` and the `version` its store holds it at once the unit is
+ *  written. Throws where the parts don't hold the record. */
+export function writtenRecordOf(record: TRecordName, parts: readonly TPart[], version: TReadVersion): TWrittenRecord {
 	const written = parts.find((part) => part.label === record.label && part.id === record.id);
 	if (written === undefined) throw new Error(`the parts of the unit of ${curieOf(record)} don't hold the record`);
-	return { id: record.id, accessLevel: written.fields[LEVEL] };
+	return { id: record.id, accessLevel: written.fields[LEVEL], version };
 }

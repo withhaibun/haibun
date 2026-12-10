@@ -43,12 +43,17 @@ describe("handleStoreCall", () => {
 		await expect(handleStoreCall(store, "store.getClusteredQuads", { perTypeLimit: 10 })).rejects.toThrow();
 	});
 
-	it("returns the level the store wrote each unit at, and a transport refuses an outcome without its level", async () => {
+	it("returns the level and the version the store wrote each unit at, and a transport refuses an outcome without either", async () => {
 		const store = new QuadStore(newStoreChain());
 		const { result } = await handleStoreCall(store, "store.writeMany", { units: [{ verb: "merge", node: { "@type": "Widget", id: "w-1", accessLevel: Access.opened } }] });
 		const [written] = UnitsWrittenSchema.parse(JSON.parse(JSON.stringify(result)).value);
-		expect(written, "a written unit states its level").toEqual({ id: "w-1", accessLevel: Access.opened });
-		expect(UnitsWrittenSchema.safeParse([{ id: "w-1" }]).success, "an outcome without its level").toBe(false);
+		expect(written, "a written unit states its level, and the version a read after it returns").toEqual({
+			id: "w-1",
+			accessLevel: Access.opened,
+			version: await store.versionOf({ label: "Widget", id: "w-1" }),
+		});
+		expect(UnitsWrittenSchema.safeParse([{ id: "w-1", version: "1" }]).success, "an outcome without its level").toBe(false);
+		expect(UnitsWrittenSchema.safeParse([{ id: "w-1", accessLevel: Access.opened }]).success, "an outcome without its version").toBe(false);
 	});
 
 	it("refuses a write whose node doesn't state its level, naming the node's level field, with its edit as the remedy, and writes nothing", async () => {

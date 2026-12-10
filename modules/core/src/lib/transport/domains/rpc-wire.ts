@@ -44,7 +44,7 @@ export const OF_FEATURE_ACTION: TAction = ActionSchema.parse("Actuality:featureS
 /** The RPC protocol version this code implements. The handshake response states it, and a client refuses a handshake response at
  *  another version. A call doesn't state it: the actualityId a call states names one process, which runs one version. A change to
  *  the wire requires a higher version. rpc-wire.test.ts compares the wire's shape with the shape recorded for this version. */
-export const RPC_PROTOCOL = 34;
+export const RPC_PROTOCOL = 35;
 
 /** What every call's envelope holds. */
 export const RpcEnvelopeSchema = z.object({

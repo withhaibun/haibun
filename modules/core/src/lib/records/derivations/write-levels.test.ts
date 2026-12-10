@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readAction, writeAction, type TAccessBound } from "../../domains/actions.js";
 import { REFUSAL_CAUSE, REMEDY } from "../../domains/refusal-terms.js";
 import { Access, BODY_LABEL, LinkRelations, type AccessLevel } from "../../domains/resources.js";
-import { assertWrittenAt, SERVED_LEVELS, type TLevelRule } from "./write-levels.js";
+import { assertWrittenAt, SERVED_LEVELS, writtenRecordOf, type TLevelRule } from "./write-levels.js";
 import { unitParts, type TPart } from "./unit-parts.js";
 import { withBodies } from "./unit-bodies.js";
 import { WRITE_VERB, type TNode } from "../domains/unit.js";
@@ -70,5 +70,21 @@ describe("the level a store checks of each part", () => {
 			[BODY_LABEL, Access.opened],
 			[NOTE, Access.opened],
 		]);
+	});
+});
+
+describe("the record a unit wrote", () => {
+	const NAMED = { label: NOTE, id: "n1" };
+
+	it("states its id, the level of its part and the version it is given", () => {
+		expect(writtenRecordOf(NAMED, [partOf(BODY_LABEL, "b1", Access.private), partOf(NOTE, "n1", Access.opened)], "7")).toEqual({
+			id: "n1",
+			accessLevel: Access.opened,
+			version: "7",
+		});
+	});
+
+	it("throws where the unit's parts don't hold the record", () => {
+		expect(() => writtenRecordOf(NAMED, [partOf(NOTE, "n2", Access.opened)], "7")).toThrow(/don't hold the record/);
 	});
 });

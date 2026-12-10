@@ -17,6 +17,7 @@ import type { TRpcMethod } from "../transport/ports.js";
 import {
 	ChangedSinceRead,
 	NODE_KEY,
+	ReadVersionSchema,
 	WRITE_VERB,
 	WriteOutsideContract,
 	type TNode,
@@ -57,14 +58,14 @@ const WrittenSchema = z.array(RecordNameSchema);
 /** A refusal a serving store throws for a unit, as a transport carries it: the unit's record changed since its caller read it, or
  *  the unit is outside the contract of the caller's step. */
 const WriteRefusalSchema = z.union([
-	z.object({ changedSinceRead: z.object({ record: RecordNameSchema, read: z.string().nullable(), held: z.string().nullable() }) }),
+	z.object({ changedSinceRead: z.object({ record: RecordNameSchema, read: ReadVersionSchema, held: ReadVersionSchema }) }),
 	z.object({ outsideContract: z.object({ step: z.string(), outside: z.array(z.string()) }) }),
 ]);
 
-/** How a unit of a batch ended, as a transport carries it: the record written with the level the serving store wrote it at, or why it
- *  wasn't written, with the cause and the remedy of a refusal the serving store stated as data. */
+/** How a unit of a batch ended, as a transport carries it: the record written with the level the serving store wrote it at and the
+ *  version it holds it at, or why it wasn't written, with the cause and the remedy of a refusal the serving store stated as data. */
 const UnitWrittenSchema: z.ZodType<TUnitWritten> = z.union([
-	z.object({ id: z.string(), accessLevel: AccessLevelSchema }),
+	z.object({ id: z.string(), accessLevel: AccessLevelSchema, version: ReadVersionSchema }),
 	z.object({ refused: z.string(), changedSinceRead: z.literal(true).optional(), caused: z.object({ refused: RefusalCauseSchema, remedy: RemedySchema }).optional() }),
 ]);
 
@@ -89,7 +90,7 @@ export const sentWrites = (writes: TStepWrites | undefined) =>
 const UnitWriteSchema: z.ZodType<TUnitWrite> = z.discriminatedUnion("verb", [
 	z.object({ verb: z.literal(WRITE_VERB.create), node: NodeSchema }),
 	z.object({ verb: z.literal(WRITE_VERB.merge), node: NodeSchema }),
-	z.object({ verb: z.literal(WRITE_VERB.update), node: NodeSchema, version: z.string().nullable() }),
+	z.object({ verb: z.literal(WRITE_VERB.update), node: NodeSchema, version: ReadVersionSchema }),
 ]);
 
 /** A removal as a transport carries it. */
@@ -101,7 +102,7 @@ export const UnitsRemovedSchema: z.ZodType<TUnitRemoved[]> = z.array(z.union([z.
 /** Each method's param schema and read/write classification. This map is the one wire contract. */
 const STORE_METHODS = {
 	create: { write: true, params: WriteParamsSchema },
-	update: { write: true, params: WriteParamsSchema.extend({ version: z.string().nullable() }) },
+	update: { write: true, params: WriteParamsSchema.extend({ version: ReadVersionSchema }) },
 	merge: { write: true, params: WriteParamsSchema },
 	writeMany: { write: true, params: z.object({ units: z.array(UnitWriteSchema), writes: StepWritesSchema.optional() }) },
 	remove: { write: true, params: z.object({ removal: RemovalSchema }) },

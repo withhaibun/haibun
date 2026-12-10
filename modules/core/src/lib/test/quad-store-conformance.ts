@@ -41,7 +41,7 @@ import {
 	type AccessLevel,
 	AccessQuery,
 } from "../domains/resources.js";
-import { ChangedSinceRead, NotUnique, referenceTo } from "../records/domains/unit.js";
+import { ChangedSinceRead, NotUnique, referenceTo, WRITE_VERB } from "../records/domains/unit.js";
 import { rereadAndRetry } from "../records/pipelines/record-versions.js";
 import { readIdOf } from "../records/derivations/record-iri.js";
 import { declareDomain, withResolvedOrigin } from "../domains/declared-at.js";
@@ -196,6 +196,22 @@ export function describeQuadStore(
 			await store.merge({ "@type": GRAPH, accessLevel: Access.public, "@id": "restated", content: "changed" });
 			expect(await store.versionOf(name), "a merge that changes a field").not.toBe(read);
 			expect(await store.get("restated", "content", GRAPH)).toBe("changed");
+		});
+
+		it("returns each written unit's record with the version a read after it returns, which a later write of the record changes", async () => {
+			const name = { label: GRAPH, id: "returned" };
+			const written = async (content: string) => {
+				const [outcome] = await store.writeMany([
+					{ verb: WRITE_VERB.merge, node: { "@type": GRAPH, id: "returned", generatedAtTime: CREATED_AT, content, accessLevel: Access.public } },
+				]);
+				return outcome;
+			};
+			const first = await written("first");
+			expect(first).toEqual({ id: "returned", accessLevel: Access.public, version: await store.versionOf(name) });
+			expect(await written("first"), "a unit that restates the held fields").toEqual(first);
+			const second = await written("second");
+			expect(second).toEqual({ id: "returned", accessLevel: Access.public, version: await store.versionOf(name) });
+			expect(second, "a write that changes a field").not.toEqual(first);
 		});
 
 		it("keeps the change of each of two writers that read, change and write one record at once", async () => {

@@ -207,6 +207,7 @@ export class DeviceGraph implements TDeviceGraph {
 		return writtenRecordOf(
 			unit.record,
 			read.map(({ part }) => part),
+			await this.versionOf(unit.record),
 		);
 	}
 

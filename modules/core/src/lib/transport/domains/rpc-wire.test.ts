@@ -188,6 +188,7 @@ const WIRE_AT: Record<number, string> = {
 	32: "375b55baeefd8b7e",
 	33: "21aba1530cf0f61d",
 	34: "af29d58b937c7062",
+	35: "c9f6ed0c0e7c5d4c",
 };
 const wireShape = (): string =>
 	createHash("sha256")
