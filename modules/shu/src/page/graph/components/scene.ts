@@ -3,7 +3,7 @@ import { SHU_CONCERNS } from "../../../domains/concern-targets.js";
 import { CONCERN_ATTRIBUTE } from "@haibun/core/lib/domains/domain-definition.js";
 import "aframe";
 import ForceGraphVR from "3d-force-graph-vr";
-import { html, type TemplateResult } from "lit";
+import { html, nothing, type TemplateResult } from "lit";
 import * as z from "zod";
 import { ShuElement, type TLinkedData } from "../../components/shu-element.js";
 import { REDUCED_MOTION_QUERY } from "../../components/styles.js";
@@ -22,7 +22,7 @@ import { linkKey, type KindTiers, type TGraphPreview } from "../derivations/focu
 import { withAxioms, type TAxiomOverlay } from "../derivations/axiom-overlay.js";
 import { quadsToGanttModel, rescheduleWrites, clusterOmittingTasks, type TGanttTask } from "../derivations/gantt-model.js";
 import { availablePaints } from "../derivations/paint-select.js";
-import { ganttBarSpan, ganttExtentOf, type GanttScale, type GanttTarget, type TLanePlace } from "../derivations/gantt-layout.js";
+import { ganttBarSpan, ganttExtentOf, ganttPlacementOf, type GanttScale, type GanttTarget, type TLanePlace } from "../derivations/gantt-layout.js";
 import type { Adornment } from "../derivations/graph-layout.js";
 import { CameraController } from "../controllers/camera-controller.js";
 import { PickController, type TPickThree } from "../controllers/pick-controller.js";
@@ -38,7 +38,7 @@ import { ARIA_PART } from "../../../domains/aria.js";
 import { hoverText, linkText, zFactorOf } from "../derivations/node-info.js";
 import { SCENE_STYLES } from "./scene-styles.js";
 import { configureLibraryGraph } from "../controllers/library-config.js";
-import { arrowAt, edgeShape, laneEdgeEnds } from "../derivations/edge-route.js";
+import { arrowAt, edgeShape, laneEdgeEnds, laneElbow } from "../derivations/edge-route.js";
 import { makeEdgeVisual, type EdgeThree } from "./edge-visual.js";
 import { VisibleModel } from "../controllers/visible-model.js";
 import { nodeVisualOf } from "./node-visual.js";
@@ -421,11 +421,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	// model deps (nodes + edges + label resolvers) the sequence and the layered flow read. `renderType` resolves the
 	// active one from state.viewType, so switching the view-type select swaps it.
 	private renderTypes = buildRenderTypeRegistry(
-		{
-			ganttTarget: (id) => this.ganttTargets.get(id),
-			lanePlace: (id) => this.lanePlaces.get(id),
-			ganttPlacement: () => ({ scale: this.ganttScale, count: this.ganttTargets.size }),
-		},
+		{ ganttTarget: (id) => this.ganttTargets.get(id), lanePlace: (id) => this.lanePlaces.get(id), ganttPlacement: () => ganttPlacementOf(this.ganttScale, this.ganttTargets) },
 		{
 			seqNodes: () => this.visible.seqNodes,
 			seqEdges: () => this.visibleModel().edges.map((e) => ({ from: e.from, to: e.to, predicate: e.predicate })),
@@ -757,6 +753,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 					? html`<div id="polymorphic-axis-legend" data-concern=${SHU_CONCERNS["polymorphic-axis-legend"]}>
 							<div class="axis-row"><span class="axis-key">time</span><span>${legend.from} → ${legend.to}</span></div>
 							<div class="axis-row"><span class="axis-key">rows</span><span>${legend.count} tasks</span></div>
+							${legend.undated === 0 ? nothing : html`<div class="axis-row"><span class="axis-key">undated</span><span>${legend.undated} placed after their prerequisites</span></div>`}
 						</div>`
 					: ""
 			}
@@ -956,12 +953,13 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		return edge.object;
 	}
 
-	/** Draws the edge `l` between its marks, whose centres are `start` and `end`. In a lane view it runs from the end of its source's
-	 *  mark to the start of its target's, and its arrowhead's point stands at the target's start. The library's particles follow its route. */
+	/** Draws the edge `l` between its marks, whose centres are `start` and `end`. In a lane view it runs as an elbow from the end of its
+	 *  source's mark to the start of its target's, and its arrowhead's point stands at the target's start. The library's particles follow its route. */
 	private placeEdge(l: FGLink, start: XYZ, end: XYZ): void {
 		const lane = this.renderType.timeIsHorizontal;
 		const ends = lane ? laneEdgeEnds({ ...start, halfLength: this.halfLengthOf(l.source) }, { ...end, halfLength: this.halfLengthOf(l.target) }) : { start, end };
-		l.__curve = l.__edge?.place(ends.start, ends.end, edgeShape(ends.start, ends.end, this.renderType.linkCurvature(l)), arrowAt(lane));
+		const shape = lane ? laneElbow(ends.start, ends.end) : edgeShape(ends.start, ends.end, this.renderType.linkCurvature(l));
+		l.__curve = l.__edge?.place(ends.start, ends.end, shape, arrowAt(lane));
 	}
 
 	/** Returns half the extent along the time axis of the mark of an edge's end `end`. */

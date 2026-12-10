@@ -87,8 +87,9 @@ export type FGLink = {
 	__curve?: TEdgeCurve; // the route the edge was last drawn along, which the library's particles follow
 };
 
-/** How an edge's line bends between its ends: straight, a bend through one control point, or a loop that leaves and returns to one point. */
-export type TEdgeShape = { kind: "line" } | { kind: "bend"; control: XYZ } | { kind: "loop"; controls: [XYZ, XYZ] };
+/** How an edge's line runs between its ends: straight, a bend through one control point, a loop that leaves and returns to one point, or
+ *  an elbow of straight runs through its corners. */
+export type TEdgeShape = { kind: "line" } | { kind: "bend"; control: XYZ } | { kind: "loop"; controls: [XYZ, XYZ] } | { kind: "elbow"; corners: XYZ[] };
 
 /** An edge's colour and opacity under the focus. */
 export type TEdgeColor = { color: string; opacity: number };

@@ -4,12 +4,27 @@
  */
 
 import type { TEdgeShape, XYZ } from "../domains/graph-types.js";
+import { GANTT_ROW_H } from "./gantt-layout.js";
 
 /** A mark an edge joins: its centre, and half its extent along the time axis (z). */
 export type TEdgeEnd = XYZ & { halfLength: number };
 
 /** The share of a loop's reach per unit of curvature. */
 const LOOP_REACH = 70;
+
+/** How far an elbow runs along the time axis out of its source's end and into its target's start, longer than an arrowhead. */
+const ELBOW_RUN = 4;
+
+/** Returns the elbow a lane view draws an edge as, the usual connector of a gantt chart: out of the source's end along the time axis, across
+ *  to the target's row, and into the target's start. Where the target starts before the source's run ends, the elbow crosses back in the gap
+ *  between the rows, below the source's row where both share it, so it stays off the bars. */
+export function laneElbow(start: XYZ, end: XYZ): TEdgeShape {
+	const [out, into] = [start.z + ELBOW_RUN, end.z - ELBOW_RUN];
+	const at = (p: XYZ, y: number, z: number): XYZ => ({ x: p.x, y, z });
+	if (out <= into) return { kind: "elbow", corners: [at(start, start.y, out), at(end, end.y, out)] };
+	const gap = start.y === end.y ? start.y - GANTT_ROW_H / 2 : (start.y + end.y) / 2;
+	return { kind: "elbow", corners: [at(start, start.y, out), at(start, gap, out), at(end, gap, into), at(end, end.y, into)] };
+}
 
 /** Where the point of an edge's arrowhead stands along its route in a free view, past the middle toward the target's centre. */
 const FREE_ARROW_AT = 0.68;

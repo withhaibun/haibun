@@ -28,7 +28,14 @@ export type GanttScale = { min: number; span: number; width: number };
 /** Where a task's bar is placed: y its lane, z the centre of its span on the time axis, zLen that span, and the times it covers. */
 /** A node's place on a calendar's plane: its lane (y) and its place on the time axis (z). */
 export type TLanePlace = { y: number; z: number };
-export type GanttTarget = TLanePlace & { zLen: number; start: number; end: number };
+export type GanttTarget = TLanePlace & { zLen: number; start: number; end: number; dated: boolean };
+
+/** Returns what a calendar places: its scale, the rows it draws, and how many of those no record dates. */
+export const ganttPlacementOf = (scale: GanttScale | undefined, targets: ReadonlyMap<string, GanttTarget>): { scale?: GanttScale; count: number; undated: number } => ({
+	scale,
+	count: targets.size,
+	undated: [...targets.values()].filter((t) => !t.dated).length,
+});
 
 /** A mark placed on a lane: its lane (y) and the part of the time axis (z) it spans. */
 type TLaneSpan = { y: number; zFrom: number; zTo: number };

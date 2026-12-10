@@ -21,6 +21,7 @@ export type EdgeThree = {
 	LineCurve3: new (from: V3, to: V3) => TEdgeCurve;
 	QuadraticBezierCurve3: new (from: V3, control: V3, to: V3) => TEdgeCurve;
 	CubicBezierCurve3: new (from: V3, c1: V3, c2: V3, to: V3) => TEdgeCurve;
+	CurvePath: new () => TEdgeCurve & { add(curve: TEdgeCurve): void };
 };
 
 /** An arrowhead's length, sized to a chip's text (about 3). */
@@ -34,7 +35,11 @@ function curveOf(three: EdgeThree, start: XYZ, end: XYZ, shape: TEdgeShape): TEd
 	const v = (p: XYZ) => new three.Vector3(p.x, p.y, p.z);
 	if (shape.kind === "line") return new three.LineCurve3(v(start), v(end));
 	if (shape.kind === "bend") return new three.QuadraticBezierCurve3(v(start), v(shape.control), v(end));
-	return new three.CubicBezierCurve3(v(start), v(shape.controls[0]), v(shape.controls[1]), v(end));
+	if (shape.kind === "loop") return new three.CubicBezierCurve3(v(start), v(shape.controls[0]), v(shape.controls[1]), v(end));
+	const path = new three.CurvePath();
+	const points = [start, ...shape.corners, end];
+	for (let i = 1; i < points.length; i++) path.add(new three.LineCurve3(v(points[i - 1] as XYZ), v(points[i] as XYZ)));
+	return path;
 }
 
 /** Builds an edge `width` world units thick that carries `label`. Its tube and arrowhead share one material, which `paint` sets. */

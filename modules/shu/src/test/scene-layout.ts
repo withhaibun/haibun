@@ -15,7 +15,7 @@ import { forceLayout } from "../page/graph/derivations/polymorphic-layout.js";
 import { ENCLOSURE_PAD, GROUP_GAP, groupBounds, groupKeyOf, shelfPack, type GroupAnchor, type GroupBox, type GroupKeyMode } from "../page/graph/derivations/grouping.js";
 import { groupCellSize } from "../page/graph/derivations/group-grid.js";
 import { chipTextHeight, collideRadius } from "../page/graph/derivations/layout-forces.js";
-import type { GanttScale, GanttTarget, TLanePlace } from "../page/graph/derivations/gantt-layout.js";
+import { ganttPlacementOf, type GanttScale, type GanttTarget, type TLanePlace } from "../page/graph/derivations/gantt-layout.js";
 import type { Adornment } from "../page/graph/derivations/graph-layout.js";
 import { VIEW, type ViewType } from "../page/graph/domains/views.js";
 import { isPlaced, linkEndId, type FGLink, type FGNode, type XYZ } from "../page/graph/domains/graph-types.js";
@@ -155,11 +155,7 @@ export class SceneLayout {
 	#anchors = new Map<string, GroupAnchor>();
 	#sizes = new Map<string, { w: number; h: number }>();
 	readonly #renderTypes = buildRenderTypeRegistry(
-		{
-			ganttTarget: (id) => this.#ganttTargets.get(id),
-			lanePlace: (id) => this.#lanePlaces.get(id),
-			ganttPlacement: () => ({ scale: this.#ganttScale, count: this.#ganttTargets.size }),
-		},
+		{ ganttTarget: (id) => this.#ganttTargets.get(id), lanePlace: (id) => this.#lanePlaces.get(id), ganttPlacement: () => ganttPlacementOf(this.#ganttScale, this.#ganttTargets) },
 		{
 			seqNodes: () => this.#sequenceNodes(),
 			seqEdges: () => this.#visible().edges.map((e) => ({ from: e.from, to: e.to, predicate: e.predicate })),

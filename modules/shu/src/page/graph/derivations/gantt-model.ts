@@ -2,8 +2,8 @@
  * Project quads into the renderer-agnostic Gantt model. A node is a task when it carries a `schema:startTime` property, or when the read of
  * task states names it; its fields are recognised by their declared upper concept (isSubPropertyOf), so ANY concrete vocabulary under
  * `schema:startTime`/`schema:endTime`/`schema:duration`/`hbn:estimatedDuration`/`time:intervalAfter` is picked up, not a fixed predicate list. A task whose record
- * states no start, such as a row of a plan document, is placed after its prerequisites for `UNDATED_TASK_MS`, as a schedule without dates
- * is drawn.
+ * states no start, such as a row of a plan document, is placed after its prerequisites for its estimated duration, or `UNDATED_TASK_MS` where
+ * it states none, as a schedule without dates is drawn.
  */
 import { LinkRelations, isSubPropertyOf } from "@haibun/core/lib/domains/resources.js";
 import { timeAfter } from "@haibun/core/lib/actuality/domains/record-time.js";
@@ -11,9 +11,10 @@ import type { RescheduleUpdate } from "../domains/scene-model.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import type { TTaskState } from "@haibun/core/lib/records/domains/task-state.js";
 
-/** A schedulable node: an id + label, a start/end on the calendar (epoch ms), the ISO 8601 duration it is estimated to take to complete, the ids of the tasks that precede it, and the task states its record holds (core `task-state.ts`), empty where
- *  it holds none. Consumed by the 3D gantt layout (positions + duration widths). */
-export type TGanttTask = { id: string; label: string; start: number; end: number; estimatedDuration?: string; dependsOn?: string[]; states: readonly TTaskState[] };
+/** A schedulable node: an id + label, a start/end on the calendar (epoch ms), whether its record dates it or it is placed after its
+ *  prerequisites, the ISO 8601 duration it is estimated to take to complete, the ids of the tasks that precede it, and the task states its
+ *  record holds (core `task-state.ts`), empty where it holds none. Consumed by the 3D gantt layout (positions + duration widths). */
+export type TGanttTask = { id: string; label: string; start: number; end: number; dated: boolean; estimatedDuration?: string; dependsOn?: string[]; states: readonly TTaskState[] };
 
 /** The task states of each subject, by its id, as the read of task states returns them. A subject it doesn't name holds none. */
 export type TStatesOf = ReadonlyMap<string, readonly TTaskState[]>;
@@ -26,7 +27,7 @@ const G_ESTIMATED = LinkRelations.ESTIMATED_DURATION.rel;
 const G_DEPENDS = LinkRelations.INTERVAL_AFTER.rel;
 const GENERATED = LinkRelations.GENERATED_AT_TIME.rel;
 
-/** The length of a task whose record states neither a start nor an end: one day, placed after its prerequisites. */
+/** The length of a task whose record states neither a start, an end nor an estimated duration: one day, placed after its prerequisites. */
 export const UNDATED_TASK_MS = 86_400_000;
 
 /** Map a quad's (predicate, graph) to its link relation. A consumer passes a resolver (the page's catalog, which keys off
@@ -52,7 +53,7 @@ export function quadsToGanttModel(quads: TQuad[], relOf: RelOf, statesOf: TState
 		else bySubject.set(q.subject, [q]);
 	}
 	const tasks: TGanttTask[] = [];
-	const undated: Array<Omit<TGanttTask, "start" | "end"> & { generated: number[] }> = [];
+	const undated: Array<Omit<TGanttTask, "start" | "end" | "dated"> & { generated: number[] }> = [];
 	for (const [subject, sq] of bySubject) {
 		const starts: number[] = [];
 		const ends: number[] = [];
@@ -83,7 +84,7 @@ export function quadsToGanttModel(quads: TQuad[], relOf: RelOf, statesOf: TState
 		// The subject is a dated instant where it doesn't have an end-kind time or a duration (a milestone note, a generated record):
 		// a zero-length task placed at its moment, so every dated record shows in the calendar, point or bar.
 		const end = endCandidates.length > 0 ? Math.max(...endCandidates) : ((duration === undefined ? undefined : timeAfter(start, duration)) ?? start);
-		tasks.push({ ...task, start, end });
+		tasks.push({ ...task, start, end, dated: true });
 	}
 	tasks.push(...placedAfterPrerequisites(undated, tasks));
 	tasks.sort((a, b) => a.start - b.start || a.id.localeCompare(b.id));
@@ -91,27 +92,27 @@ export function quadsToGanttModel(quads: TQuad[], relOf: RelOf, statesOf: TState
 }
 
 /** Places each task of `undated` at the latest end of its prerequisites among `dated` and `undated`, or at the first start of `dated`, else
- *  at the first time a record of `undated` was generated, for `UNDATED_TASK_MS`. A prerequisite of a cycle, which the read of task states
- *  refuses, places at the origin. */
-function placedAfterPrerequisites(undated: ReadonlyArray<Omit<TGanttTask, "start" | "end"> & { generated: number[] }>, dated: readonly TGanttTask[]): TGanttTask[] {
+ *  at the first time a record of `undated` was generated, for its estimated duration, or `UNDATED_TASK_MS` where it states none. A
+ *  prerequisite of a cycle, which the read of task states refuses, places at the origin. */
+function placedAfterPrerequisites(undated: ReadonlyArray<Omit<TGanttTask, "start" | "end" | "dated"> & { generated: number[] }>, dated: readonly TGanttTask[]): TGanttTask[] {
 	const firstOf = (times: number[]): number | undefined => (times.length === 0 ? undefined : Math.min(...times));
 	const origin = firstOf(dated.map(({ start }) => start)) ?? firstOf(undated.flatMap(({ generated }) => generated.filter((t) => !Number.isNaN(t)))) ?? 0;
-	const ends = new Map(dated.map(({ id, end }) => [id, end]));
+	const spans = new Map(dated.map(({ id, start, end }) => [id, { start, end }]));
 	const byId = new Map(undated.map((task) => [task.id, task]));
 	const placing = new Set<string>();
-	const endOf = (id: string): number | undefined => {
-		const held = ends.get(id);
+	const endAfter = (task: { estimatedDuration?: string }, start: number): number =>
+		(task.estimatedDuration === undefined ? undefined : timeAfter(start, task.estimatedDuration)) ?? start + UNDATED_TASK_MS;
+	const spanOf = (id: string): { start: number; end: number } | undefined => {
+		const held = spans.get(id);
 		const task = byId.get(id);
 		if (held !== undefined || task === undefined || placing.has(id)) return held;
 		placing.add(id);
-		const start = Math.max(origin, ...(task.dependsOn ?? []).flatMap((prerequisite) => [endOf(prerequisite)].flatMap((end) => (end === undefined ? [] : [end]))));
-		ends.set(id, start + UNDATED_TASK_MS);
-		return start + UNDATED_TASK_MS;
+		const start = Math.max(origin, ...(task.dependsOn ?? []).flatMap((prerequisite) => [spanOf(prerequisite)?.end].flatMap((end) => (end === undefined ? [] : [end]))));
+		const span = { start, end: endAfter(task, start) };
+		spans.set(id, span);
+		return span;
 	};
-	return undated.map(({ generated: _, ...task }) => {
-		const end = endOf(task.id) ?? origin + UNDATED_TASK_MS;
-		return { ...task, start: end - UNDATED_TASK_MS, end };
-	});
+	return undated.map(({ generated: _, ...task }) => ({ ...task, ...(spanOf(task.id) ?? { start: origin, end: endAfter(task, origin) }), dated: false }));
 }
 
 /** True when any subject carries a `schema:startTime`-kind property, or holds task states: the cue a paint-picker uses to offer the Gantt view. */

@@ -47,11 +47,15 @@ type LanePlacement = { x?: number; y: number; z?: number };
 type MarkTime = { start: number; end: number; zExtent: number };
 
 /** Live caches the component exposes; every getter is read at CALL time so a per-repaint-refreshed map is current. */
+/** What a view's axes mean, for the reader: the span its time axis covers, the rows it draws, and how many of those rows no record dates,
+ *  which are placed after their prerequisites. */
+export type TAxisLegend = { from: string; to: string; count: number; undated: number };
+
 export type RenderTypeDeps = {
 	ganttTarget: (id: string) => GanttTarget | undefined;
 	lanePlace: (id: string) => TLanePlace | undefined; // where the calendar placed a shown node, a task or not
 	/** The calendar the bars were placed on and how many were placed: what the gantt axis legend names. */
-	ganttPlacement: () => { scale?: GanttScale; count: number };
+	ganttPlacement: () => { scale?: GanttScale; count: number; undated: number };
 };
 
 /** The data the SequenceRenderType reads to derive its actors/messages + lane layout: the visible graph (nodes + edges,
@@ -109,7 +113,7 @@ export interface RenderType {
 	readonly readsWhole: boolean;
 	/** What this view's axes mean, for the reader: gantt's z is a linear calendar span and its y is one row per task, so
 	 *  the legend names that span and that count. null = the axes don't carry a meaning of their own. */
-	axisLegend(): { from: string; to: string; count: number } | null;
+	axisLegend(): TAxisLegend | null;
 	/** The structural flow this view lays out along, for inspect() and its tests: which way the ranks read and along
 	 *  which axis they advance. null = the view is not a layered flow. */
 	layeredFlow(): { direction: "td" | "lr"; flowAxis: "x" | "y" } | null;
@@ -158,7 +162,7 @@ abstract class BaseRenderType implements RenderType {
 	readonly capsNodeLabels: boolean = false;
 	readonly drawsCalendarAxis: boolean = false;
 	readonly readsWhole: boolean = false;
-	axisLegend(): { from: string; to: string; count: number } | null {
+	axisLegend(): TAxisLegend | null {
 		return null;
 	}
 	layeredFlow(): { direction: "td" | "lr"; flowAxis: "x" | "y" } | null {
@@ -257,11 +261,11 @@ export class GanttRenderType extends BaseRenderType {
 	override readonly forces: TViewForces = LANE_FORCES;
 	override readonly drawsCalendarAxis = true;
 	override readonly readsWhole = true;
-	override axisLegend(): { from: string; to: string; count: number } | null {
-		const { scale, count } = this.deps.ganttPlacement();
+	override axisLegend(): TAxisLegend | null {
+		const { scale, count, undated } = this.deps.ganttPlacement();
 		if (!scale || count === 0) return null;
 		const day = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
-		return { from: day(scale.min), to: day(scale.min + scale.span), count };
+		return { from: day(scale.min), to: day(scale.min + scale.span), count, undated };
 	}
 }
 
