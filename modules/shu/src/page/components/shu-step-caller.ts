@@ -806,7 +806,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 			${this.#entailmentTpl()}
 			${call.calling ? html`<div class="loading" data-concern=${SHU_CONCERNS["step-loading"]} data-concern-key=${this.#concernKey()}>loading...</div>` : nothing}
 			${returned === undefined ? nothing : html`<div>${this.#renderOutput(desc, returned.result)}</div>${this.#why(returned.result)}`}
-			${refusal === undefined ? nothing : html`<div class="error"><shu-refusal .refusal=${refusal}></shu-refusal></div>`}
+			${refusal === undefined ? nothing : html`<div class="error"><shu-refusal .refusal=${refusal} .approval=${call.approval}></shu-refusal></div>`}
 		</div>`;
 	}
 }

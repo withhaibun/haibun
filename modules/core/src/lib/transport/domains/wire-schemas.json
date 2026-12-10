@@ -193,7 +193,7 @@
 		"properties": {
 			"protocol": {
 				"type": "number",
-				"const": 31
+				"const": 32
 			},
 			"hostId": {
 				"type": "number"
@@ -1197,6 +1197,29 @@
 								"properties": {
 									"do": {
 										"type": "string",
+										"const": "approve"
+									},
+									"step": {
+										"type": "string",
+										"minLength": 1
+									},
+									"page": {
+										"type": "string",
+										"format": "starts_with",
+										"pattern": "^\\/.*"
+									}
+								},
+								"required": [
+									"do",
+									"step",
+									"page"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"do": {
+										"type": "string",
 										"const": "edit"
 									},
 									"field": {
@@ -1516,6 +1539,29 @@
 								"required": [
 									"do",
 									"step"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"do": {
+										"type": "string",
+										"const": "approve"
+									},
+									"step": {
+										"type": "string",
+										"minLength": 1
+									},
+									"page": {
+										"type": "string",
+										"format": "starts_with",
+										"pattern": "^\\/.*"
+									}
+								},
+								"required": [
+									"do",
+									"step",
+									"page"
 								]
 							},
 							{
@@ -5125,6 +5171,29 @@
 														"required": [
 															"do",
 															"step"
+														]
+													},
+													{
+														"type": "object",
+														"properties": {
+															"do": {
+																"type": "string",
+																"const": "approve"
+															},
+															"step": {
+																"type": "string",
+																"minLength": 1
+															},
+															"page": {
+																"type": "string",
+																"format": "starts_with",
+																"pattern": "^\\/.*"
+															}
+														},
+														"required": [
+															"do",
+															"step",
+															"page"
 														]
 													},
 													{

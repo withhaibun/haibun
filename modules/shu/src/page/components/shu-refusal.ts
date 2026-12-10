@@ -13,7 +13,7 @@ import { html, css, nothing, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import { PAGE_KEY_CONTROL_LABEL, SHU_TAG } from "../../domains/elements.js";
 import { FORGET_CACHED, OPEN_ADDRESS, READ_AGAIN, type TPageRefusal, type TPageRemedy } from "../domains/refusal.js";
-import { OPEN_DECLARATION, PROVE_KEY, REMEDY, remedySaid, type TStatementRefusal } from "@haibun/core/lib/rpc-wire.js";
+import { APPROVE_CALL_LABEL, OPEN_DECLARATION, PROVE_KEY, REMEDY, remedySaid, type TStatementRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { refLabel, refOf } from "../derivations/markdown.js";
 import { defineElement } from "../controllers/element-controller.js";
@@ -59,6 +59,9 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 	@property({ attribute: false }) accessor refusal: TPageRefusal | undefined = undefined;
 	/** Reads the refused read again, which a read-again remedy performs. */
 	@property({ attribute: false }) accessor readAgain: (() => void) | undefined = undefined;
+	/** The address of the approval page on the refused call, held under the challenge an approve remedy's step issued, which the view that
+	 *  sent the call computes. Without it, an approve remedy opens its step. */
+	@property({ attribute: false }) accessor approval: string | undefined = undefined;
 	/** A refusal is announced at once, as the page shows it. */
 	readonly #said = new AnnounceController(this, POLITENESS.assertive);
 
@@ -90,6 +93,10 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 		if (remedy.do === "request") return refTpl({ kind: "action", target: { action: ActionSchema.parse(remedy.action) } }, `Request ${remedy.action}`, concern);
 		if (remedy.do === PROVE_KEY.do) return pageKeyControl(concern);
 		if (remedy.do === OPEN_DECLARATION) return sourceRef(remedy.source, concern);
+		if (remedy.do === REMEDY.approve)
+			return this.approval === undefined
+				? refTpl({ kind: "step", target: { method: StepMethodSchema.parse(remedy.step) } }, `Call ${remedy.step}`, concern)
+				: html`<a href=${this.approval} data-concern=${concern.concern}>${APPROVE_CALL_LABEL}</a>`;
 		if (remedy.do === REMEDY.call) return refTpl({ kind: "step", target: { method: StepMethodSchema.parse(remedy.step) } }, `Call ${remedy.step}`, concern);
 		// U-DECISION: an edit remedy names the input field the person corrects, which the form that sent the call holds, so the
 		// refusal states the field rather than a control of its own.

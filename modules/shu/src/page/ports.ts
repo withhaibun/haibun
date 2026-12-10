@@ -11,7 +11,7 @@ import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import type { TLinkedData } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TDelegation } from "@haibun/core/lib/domains/actions.js";
 import type { z } from "zod";
-import type { TActualityId } from "@haibun/core/lib/rpc-wire.js";
+import type { TActualityId, TRpcCall } from "@haibun/core/lib/rpc-wire.js";
 import type { TProveRequest } from "@haibun/core/lib/transport/ports.js";
 import type { TDelegations } from "@haibun/core/lib/domains/authority-types.js";
 import type { TPageAuthority } from "./authority/pipelines/page-authority.js";
@@ -236,6 +236,9 @@ export type TConduit = {
 	/** Calls `fn` with a conduit whose calls each act under one place in actuality's sequence, which `action.begin` allocates
 	 *  for the group and records `why` against. Each group holds its own place. */
 	group<T>(why: string, fn: (g: TConduit) => Promise<T>): Promise<T>;
+	/** Builds the call of the step `link` names, signed as `follow` signs it, and doesn't send it. A call that holds only with the person's
+	 *  verification of the whole signed request is signed here, held by the instance under a challenge, and sent once the person approves it. */
+	sign(link: TLink): Promise<TRpcCall>;
 };
 
 /** A pane element of the strip, as the pane strip drives it. */

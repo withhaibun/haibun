@@ -10,9 +10,12 @@ import { INITIAL_STEP_CALL, STEP_CALL_EVENT, STEP_CALL_STATUS, stepCallTransitio
 import type { TPageRefusal } from "../domains/refusal.js";
 import { outcomeOf } from "../pipelines/call-step.js";
 import { findStep, getAvailableSteps } from "./registry-controller.js";
-import { followCall } from "./read-controller.js";
+import { REMEDY } from "@haibun/core/lib/rpc-wire.js";
+import { followCall, heldForApproval } from "./read-controller.js";
 
 export class StepCallController {
+	/** The address of the approval page on the refused call, where its refusal's remedy is the person's approval of that very request. */
+	approval: string | undefined;
 	readonly #machine: Machine<TStepCallState, TStepCallEvent> = machine<TStepCallState, TStepCallEvent>(INITIAL_STEP_CALL, stepCallTransition);
 
 	constructor(host: ReactiveControllerHost) {
@@ -68,9 +71,18 @@ export class StepCallController {
 
 	/** Calls the step `method` names with `params`, and resolves once the call ends. */
 	async call(method: string, params: Record<string, unknown>): Promise<void> {
+		this.approval = undefined;
 		this.#machine.dispatch({ type: STEP_CALL_EVENT.CALL });
 		// A form calls any step, so the call keeps what it returns, which the result's view reads by its shape.
 		const outcome = await outcomeOf(() => followCall({ method, params }, `a call of ${method} from its form`, z.unknown()));
-		this.#machine.dispatch(outcome.ok ? { type: STEP_CALL_EVENT.RETURN, result: outcome.value } : { type: STEP_CALL_EVENT.FAIL, refusal: outcome.refusal });
+		if (outcome.ok) {
+			this.#machine.dispatch({ type: STEP_CALL_EVENT.RETURN, result: outcome.value });
+			return;
+		}
+		const remedy = outcome.refusal.remedy;
+		// A call that holds only with the person's approval of the whole signed request is signed again, unsent, and held for the approval page.
+		const held = remedy?.do === REMEDY.approve ? await outcomeOf(() => heldForApproval({ method, params }, remedy)) : undefined;
+		if (held?.ok === true) this.approval = held.value;
+		this.#machine.dispatch({ type: STEP_CALL_EVENT.FAIL, refusal: held?.ok === false ? held.refusal : outcome.refusal });
 	}
 }

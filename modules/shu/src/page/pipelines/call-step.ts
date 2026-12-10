@@ -6,7 +6,7 @@
  */
 import type { z } from "zod";
 import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
-import { parsedAnswer } from "@haibun/core/lib/rpc-wire.js";
+import { approvalAddress, APPROVAL_REQUEST_PARAM, CallChallengeSchema, parsedAnswer, type TApproveCall } from "@haibun/core/lib/rpc-wire.js";
 import * as Steps from "../derivations/steps.js";
 import { refusalOf } from "../derivations/refusal.js";
 import type { TPageRefusal } from "../domains/refusal.js";
@@ -50,6 +50,17 @@ export const callStep = <S extends z.ZodType>(
 export async function followCall<S extends z.ZodType>(scope: TCallScope, link: TCallLink, why: string, schema: S): Promise<z.output<S>> {
 	const list = await scope.steps();
 	return await scope.conduit().follow(Steps.linkOf(list, link.method, link.params, link.summary), why, schema);
+}
+
+/** Signs the call `link` names without sending it, calls the step of the approve remedy `remedy` with the signed request, which the
+ *  instance holds under a challenge, and returns the address of the approval page on that challenge. The person reviews and approves the
+ *  request there, which sends it unchanged. */
+export async function heldForApproval(scope: TCallScope, link: TCallLink, remedy: TApproveCall): Promise<string> {
+	const list = await scope.steps();
+	const signed = await scope.conduit().sign(Steps.linkOf(list, link.method, link.params, link.summary));
+	const why = `hold the call of ${link.method} for the person's approval`;
+	const { challenge } = await followCall(scope, { method: remedy.step, params: { [APPROVAL_REQUEST_PARAM]: JSON.stringify(signed) } }, why, CallChallengeSchema);
+	return approvalAddress(remedy.page, challenge);
 }
 
 /** Returns the outcome of a read that throws its failure: what it returned, or its failure as the page's refusal. */

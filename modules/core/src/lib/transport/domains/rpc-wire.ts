@@ -44,7 +44,7 @@ export const OF_FEATURE_ACTION: TAction = ActionSchema.parse("Actuality:featureS
 /** The RPC protocol version this code implements. The handshake response states it, and a client refuses a handshake response at
  *  another version. A call doesn't state it: the actualityId a call states names one process, which runs one version. A change to
  *  the wire requires a higher version. rpc-wire.test.ts compares the wire's shape with the shape recorded for this version. */
-export const RPC_PROTOCOL = 31;
+export const RPC_PROTOCOL = 32;
 
 /** What every call's envelope holds. */
 export const RpcEnvelopeSchema = z.object({
@@ -122,6 +122,22 @@ export const OpenRefSchema = z.object({ do: z.literal("open"), ref: OpenedRefSch
 export type TOpenRef = z.infer<typeof OpenRefSchema>;
 /** The remedy that names the step that reads further or acts next, by its method. */
 export const CallStepSchema = z.object({ do: z.literal(REMEDY.call), step: z.string().min(1) });
+/** The remedy of a call that holds only with the person's verification of that very request. The caller signs the call again without
+ *  sending it, and calls `step` with the signed request as its `request` parameter. The step holds the request under a challenge and
+ *  returns the challenge. The person then opens `page` at the challenge (`approvalAddress`), reviews the request the challenge binds, and
+ *  approves it, which sends it unchanged. */
+export const ApproveCallSchema = z.object({ do: z.literal(REMEDY.approve), step: z.string().min(1), page: z.string().startsWith("/") });
+export type TApproveCall = z.infer<typeof ApproveCallSchema>;
+/** The parameter of an approve remedy's step that holds the signed request, as the JSON of a `TRpcCall`. */
+export const APPROVAL_REQUEST_PARAM = "request";
+/** What an approve remedy's step returns: the challenge the request is held under. */
+export const CallChallengeSchema = z.object({ challenge: z.string().min(1) });
+/** The fragment parameter of an approval page that names the challenge a request is held under. A fragment isn't sent to the instance. */
+export const APPROVE_FRAGMENT = "approve";
+/** The label of the link a refusal offers to the approval page on the request it holds. */
+export const APPROVE_CALL_LABEL = "Approve this call";
+/** The address of the approval `page` on the request held under `challenge`. */
+export const approvalAddress = (page: string, challenge: string): string => `${page}#${APPROVE_FRAGMENT}=${encodeURIComponent(challenge)}`;
 
 /** What the person can do about a refused call or a refused step. A page offers each remedy as a control. `sign-in` holds
  *  the URL of the site where the person signs in. That site responded in front of the instance. `reload` names what the
@@ -142,6 +158,7 @@ export const RemedySchema = z.discriminatedUnion("do", [
 	OpenRefSchema,
 	OpenDeclarationSchema,
 	CallStepSchema,
+	ApproveCallSchema,
 	z.object({ do: z.literal(REMEDY.edit), field: z.string().min(1) }),
 ]);
 export type TRemedy = z.infer<typeof RemedySchema>;
@@ -236,6 +253,7 @@ export function remedySaid(remedy: TRemedy): string {
 	if (remedy.do === OPEN_DECLARATION) return `open the declaration ${sourceLinkSaid(remedy.source)} at ${remedy.source.href}`;
 	if (remedy.do === REMEDY.call) return `call ${remedy.step}`;
 	if (remedy.do === REMEDY.edit) return `correct ${remedy.field}`;
+	if (remedy.do === REMEDY.approve) return `sign the call again, hold it under a challenge from ${remedy.step}, and approve it on ${remedy.page}`;
 	return remedy.what === "client" ? "reload the client" : `read the ${remedy.what} again`;
 }
 
@@ -452,7 +470,11 @@ export type TRpcEnvelope = z.input<TRpcRequestSchema> extends infer R ? (R exten
 export const WITH_THE_SITES_SIGN_IN = "include" satisfies RequestCredentials;
 
 /** A call as it is sent: its URL, and the POST that holds its envelope and the headers computed over it. */
-export type TRpcCall = { url: string; init: { method: "POST"; headers: Record<string, string>; body: string; credentials: typeof WITH_THE_SITES_SIGN_IN } };
+export const RpcCallSchema = z.object({
+	url: z.url(),
+	init: z.object({ method: z.literal("POST"), headers: z.record(z.string(), z.string()), body: z.string(), credentials: z.literal(WITH_THE_SITES_SIGN_IN) }),
+});
+export type TRpcCall = z.infer<typeof RpcCallSchema>;
 
 /** Returns a request's headers unchanged, for a call that doesn't invoke an action. */
 export const provesNothing: TProveRequest = (request) => Promise.resolve(request.headers);

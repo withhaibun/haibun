@@ -24,8 +24,8 @@ export const REFUSAL_CAUSE = {
 	quorum: "quorum",
 } as const;
 
-/** The remedies that name a step to call and an input field to correct. */
-export const REMEDY = { call: "call", edit: "edit" } as const;
+/** The remedies that name a step to call, an input field to correct, and a call the person approves on the instance's approval page. */
+export const REMEDY = { call: "call", edit: "edit", approve: "approve" } as const;
 
 /** The remedies that reload, by what they read again. */
 export const RELOAD = {

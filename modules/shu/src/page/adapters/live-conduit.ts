@@ -10,6 +10,7 @@ import {
 	ACTION_BEGIN,
 	readNdjson,
 	type TActualityId,
+	type TRpcCall,
 	type TRpcEnvelope,
 	ServerUnreachable,
 	answerBody,
@@ -82,6 +83,12 @@ export class LiveConduit implements TConduit {
 			if (chunk.error) throw new Error(chunk.error);
 			onChunk(chunk);
 		}
+	}
+
+	async sign(link: TLink): Promise<TRpcCall> {
+		const base = new URL(`${this.basePath}/`, location.origin).href;
+		const envelope = { method: link.method, params: argumentsOf(link), asks: link.asks, id: this.nextRpcId(), actualityId: this.source.actualityId() };
+		return await buildRpcCall(base, envelope, this.source.prove(link.method));
 	}
 
 	group<T>(_why: string, fn: (g: TConduit) => Promise<T>): Promise<T> {

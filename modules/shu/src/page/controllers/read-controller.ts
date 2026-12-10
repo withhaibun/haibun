@@ -45,6 +45,7 @@ import * as Reads from "../pipelines/read-records.js";
 import * as CallStep from "../pipelines/call-step.js";
 import type { TLink } from "../domains/links.js";
 import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
+import type { TApproveCall } from "@haibun/core/lib/rpc-wire.js";
 import { RPC_METHOD } from "../../domains/elements.js";
 import { cachedGraph, readsHeldGraph } from "../client-cache/controllers/device-controller.js";
 import { appAccessLevel } from "./view-query-controller.js";
@@ -81,6 +82,10 @@ export const readOutcome = <T>(read: () => Promise<T>): Promise<CallStep.TCallOu
 
 /** Follows a call a record links, and returns what the call returned, parsed by `schema`. Throws the call's failure. */
 export const followCall = <S extends z.ZodType>(link: TCallLink, why: string, schema: S): Promise<z.output<S>> => CallStep.followCall(callScope(), link, why, schema);
+
+/** Signs the call `link` names without sending it, holds it under the challenge an approve remedy's step issues, and returns the address
+ *  of the approval page on it. */
+export const heldForApproval = (link: TCallLink, remedy: TApproveCall): Promise<string> => CallStep.heldForApproval(callScope(), link, remedy);
 
 /** Follows `link` through the conduit, and returns what the step returned, parsed by `schema`, or the refusal. `signal` stops
  *  the call. */

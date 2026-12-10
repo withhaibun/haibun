@@ -30,7 +30,7 @@ import { readHydration } from "../page/pipelines/hydrate.js";
 import type { TConduit, TEvent, TClock } from "../page/ports.js";
 import { VERDICT, type THaibunLogLevel, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
 import type { TLink, TStreamChunk } from "../page/domains/links.js";
-import { parsedAnswer } from "@haibun/core/lib/rpc-wire.js";
+import { parsedAnswer, RPC_ROUTE, WITH_THE_SITES_SIGN_IN, type TRpcCall } from "@haibun/core/lib/rpc-wire.js";
 import { installTestMediaQueries } from "./jsdom-layout.js";
 
 // ─── The conduit a test installs ─────────────────────────────────────────────
@@ -47,6 +47,8 @@ export class DrivenStream {
 	constructor(readonly run: (send: (chunk: TStreamChunk) => void, signal?: AbortSignal) => Promise<void>) {}
 }
 
+/** The host a test conduit addresses a call it signs to. */
+const TEST_HOST = "http://localhost";
 /** The site a test conduit names in a refusal: the dispatch the test supplies. */
 const TEST_DISPATCH = "the test's dispatch";
 
@@ -99,6 +101,12 @@ export class TestConduit implements TConduit {
 
 	group<T>(_why: string, fn: (g: TConduit) => Promise<T>): Promise<T> {
 		return fn(this);
+	}
+
+	/** The call unsigned, addressed to the test's host, since the test's dispatch reads no signature. */
+	sign(link: TLink): Promise<TRpcCall> {
+		const body = JSON.stringify({ method: link.method, params: link.params ?? {} });
+		return Promise.resolve({ url: `${TEST_HOST}${RPC_ROUTE}${link.method}`, init: { method: "POST", headers: {}, body, credentials: WITH_THE_SITES_SIGN_IN } });
 	}
 }
 
