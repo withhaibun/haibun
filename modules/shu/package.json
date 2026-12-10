@@ -48,7 +48,7 @@
 		"@lit/context": "^1.1.6",
 		"@recogito/text-annotator": "^4.3.7",
 		"3d-force-graph-vr": "^3.1.2",
-		"aframe": "~1.7.1",
+		"aframe": "^1.8.0",
 		"base58-universal": "^2.0.0",
 		"d3-force-3d": "^3.0.6",
 		"did-context": "^3.1.1",
@@ -56,7 +56,7 @@
 		"jsonld-signatures": "^11.6.0",
 		"lit": "^3.3.3",
 		"markdown-it": "^14.0.0",
-		"troika-three-text": "^0.52.5",
+		"troika-three-text": "^0.54.0",
 		"zod": "4.6.7"
 	},
 	"peerDependencies": {

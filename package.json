@@ -50,7 +50,7 @@
 		"got": "^11.8.6",
 		"react": "^19.3.1",
 		"@types/react": "^19.3.0",
-		"three": "npm:super-three@0.173.5",
+		"three": "npm:super-three@0.184.0",
 		"three-bmfont-text": "3.0.1"
 	}
 }
