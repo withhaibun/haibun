@@ -9,7 +9,7 @@ import { calledParts, factSeqPath } from "@haibun/core/lib/seq-path.js";
 import { DENOTES, REF_DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import type { TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { findDomain } from "../controllers/registry-controller.js";
-import { edgeRecordType, fieldMediaOf, getPropertyDefinition } from "../controllers/catalog-controller.js";
+import { edgeRecordType, fieldMediaOf, getPropertyDefinition, nameMediaOf } from "../controllers/catalog-controller.js";
 import { stepMethodName, type TStepMethod } from "@haibun/core/lib/steps/domains/step-method.js";
 import type { TAction } from "@haibun/core/lib/domains/actions.js";
 import type { TDomainKey } from "@haibun/core/lib/domains/domains.js";
@@ -28,12 +28,19 @@ import { safeMarkup, type TSafeHtml } from "../derivations/safe-html.js";
  * writes. The display text is also child text, as in the string form, so a surface where the element is undefined
  * shows the text rather than an empty element.
  */
-export const refTpl = (ref: TRef, text?: string, concern?: TPageConcern): TemplateResult => {
+export const refTpl = (ref: TRef, text?: string | TemplateResult, concern?: TPageConcern): TemplateResult => {
 	const display = text ?? refLabel(ref);
-	return html`<shu-ref data-concern=${concern?.concern ?? nothing} data-concern-key=${concern?.key ?? nothing} kind=${ref.kind} linkTarget=${JSON.stringify(ref.target)} text=${display}>${display}</shu-ref>`;
+	const stated = typeof display === "string" ? display : refLabel(ref);
+	return html`<shu-ref data-concern=${concern?.concern ?? nothing} data-concern-key=${concern?.key ?? nothing} kind=${ref.kind} linkTarget=${JSON.stringify(ref.target)} text=${stated}>${display}</shu-ref>`;
 };
 
-/** A type, as a link to its pane. */
+/** A name, as a surface shows it: its markdown rendered inline where its declaration states that media, and its text otherwise. */
+export const nameTpl = (name: string, media: string | undefined): TemplateResult | string => (media === MEDIA_TYPE.markdown ? markdownTpl(name) : name);
+
+/** A pane's title: its label, rendered through <shu-markdown> where the pane's type declares its name markdown. */
+export const paneTitleTpl = (label: string, columnType: string): TemplateResult | string => nameTpl(label, nameMediaOf(columnType));
+
+/** A type, as a link to its pane: its label stays text, as a type's label is not a name that holds markdown. */
 export const typeRef = (label: string, concern?: TPageConcern): TemplateResult => refTpl({ kind: REF_DENOTES.type, target: { domain: label } }, label, concern);
 
 /** A count, stated in words with its unit (`statedRecords`), as a link to what it counts. */

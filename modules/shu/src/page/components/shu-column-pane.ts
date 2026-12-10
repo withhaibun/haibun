@@ -41,7 +41,7 @@ import { PaneDock } from "./pane-dock.js";
 import type { ShuScrollbar } from "./shu-scrollbar.js";
 import { getUiDeclarationOfComponent, hasCatalog } from "../controllers/catalog-controller.js";
 import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
-import { domainRef, originLink, sourceRef, typeRef } from "./shu-ref.js";
+import { domainRef, originLink, paneTitleTpl, sourceRef, typeRef } from "./shu-ref.js";
 import { paneTypeOf } from "../derivations/pane-kinds.js";
 import { queryComposed } from "../domains/element-shapes.js";
 import { provideColumnPane } from "../controllers/column-pane-context.js";
@@ -730,7 +730,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 						: nothing
 				}
 				<button type="button" class=${CLASS.LABEL} data-concern=${SHU_CONCERNS["pane-label"]} ${controlState(ARIA_PARTS.expanded, !collapsed)}
-					title=${stateTitle} @click=${this.onTitlePress}>${label}</button>
+					title=${stateTitle} @click=${this.onTitlePress}>${paneTitleTpl(label, columnType)}</button>
 				${type === undefined || type === label ? nothing : typeRef(type)}
 				${this.state.active ? this.renderTapUndoButtons() : nothing}
 			</div>

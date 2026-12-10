@@ -95,7 +95,7 @@ export * from "./counted-pages.js";
 export { declaredFieldIri, fieldTermOf, HypermediaContextSchema, iriIn, nameIn, namespacesOfType, type THypermediaContext, type TLinkedData } from "./context-terms.js";
 export { jsonDocumentTitle, MAX_DISPLAY_LABEL_LEN, TITLE_RELS, type TDeclaredTitle, titledByOf, type TTitledBy } from "./title-sources.js";
 export { type ResourceRels, type TEnding, uniqueFieldsOf } from "./resource-rels.js";
-import { contentFieldsOf, edgeReach } from "./domain-topology.js";
+import { contentFieldsOf, edgeReach, nameMediaOfDef } from "./domain-topology.js";
 export { edgeReach, isOpenRange } from "./domain-topology.js";
 
 /** Schema field kinds that are queryable by their nature, bounded values a store can index and compare.
@@ -391,7 +391,7 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>, 
 		for (const [field, propDef] of Object.entries(topology.properties)) {
 			const rel = relOf(propDef);
 			if (!REL_CONTEXT[rel]) throw new Error(`persisted domain "${label}" property "${field}" has unknown rel "${rel}"`);
-			const mediaType = media.get(field);
+			const mediaType = media.get(field) ?? nameMediaOfDef(propDef);
 			properties[field] = { term: fieldTermOf(topology, field), rel, ...(mediaType === undefined ? {} : { mediaType }) };
 		}
 

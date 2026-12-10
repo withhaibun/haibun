@@ -216,6 +216,10 @@ export const refContext: TRefContext = {
 /** The media type a type declares for a content field, where the field is one. */
 export const fieldMediaOf = (persistedAs: string, field: string): string | undefined => catalog("the media type of a content field").fieldMedia[persistedAs]?.[field];
 
+/** The media type a type declares for its name, where its name field declares one, as a content field declares the media of its text. */
+export const nameMediaOf = (persistedAs: string): string | undefined =>
+	hasCatalog() ? fieldMediaOf(persistedAs, catalog("the media of a type's name").nameFields[persistedAs] ?? "") : undefined;
+
 export const locatingFieldOf = (persistedAs: string): string | undefined => catalog("the field that names a record by its path").locatingFields[persistedAs];
 
 /** Returns the component a product renders in, and the slot its type's UI names. */

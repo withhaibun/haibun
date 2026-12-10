@@ -24,6 +24,9 @@ import type { TRegisteredDomain } from "./domain-definition.js";
  * representations. Two texts are two kinds, such as a tool call's parameters and its result.
  */
 type TContentPropertyDef = { rel: "content"; mediaType: string; kind?: string; iri?: string };
+/** A name property definition: the field whose relation is name declares the media type of the name it holds, as a content field
+ *  declares the media type of the text it holds. */
+export type TNamePropertyDef = { rel: "name"; mediaType: string; iri?: string };
 
 /**
  * A property whose vocabulary IRI isn't its rel's default. The rel still determines behaviour (sort, facet,
@@ -33,7 +36,7 @@ type TContentPropertyDef = { rel: "content"; mediaType: string; kind?: string; i
  */
 export type TTermPropertyDef = { rel: TRel; iri: string; vocab?: string };
 
-export type TPropertyDef = TRel | TContentPropertyDef | TTermPropertyDef;
+export type TPropertyDef = TRel | TContentPropertyDef | TTermPropertyDef | TNamePropertyDef;
 
 function isContentPropertyDef(def: TPropertyDef | undefined): def is TContentPropertyDef {
 	return typeof def === "object" && def !== null && def.rel === "content" && "mediaType" in def;
@@ -49,6 +52,10 @@ export const contentFieldsOf = (properties: Readonly<Record<string, TPropertyDef
 	Object.entries(properties).flatMap(([field, def]) =>
 		isContentPropertyDef(def) ? [{ field, mediaType: def.mediaType, ...(def.kind === undefined ? {} : { kind: def.kind }) }] : [],
 	);
+
+/** The media type a name property declares, where it declares one. */
+export const nameMediaOfDef = (def: TPropertyDef | undefined): string | undefined =>
+	typeof def === "object" && def !== null && def.rel === "name" && "mediaType" in def ? def.mediaType : undefined;
 
 /** Returns why a type's claim declaration doesn't hold, or undefined where it holds or the type doesn't declare a claim: its key names
  *  one or more of the type's fields and edges, the type declares `invalidatedAtTime`, and an edge declared `recallBy` names its maker. */

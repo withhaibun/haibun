@@ -23,7 +23,9 @@ import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import type { TRecordStep } from "@haibun/core/lib/domains/hypermedia.js";
 import { elementLinkTpl, externalLinkTpl, linkTpl, refHref } from "./ref-navigation.js";
 import { elementOf, externalOf, refOf, unresolvedOf, type TRef } from "../derivations/markdown.js";
-import { hasCatalog } from "../controllers/catalog-controller.js";
+import { hasCatalog, nameMediaOf } from "../controllers/catalog-controller.js";
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
+import "./shu-tooltip.js";
 import { recordSteps } from "../controllers/registry-controller.js";
 import { ShuElement, EmptyStateSchema, type TLinkedData } from "./shu-element.js";
 import { SHU_LINK_CSS } from "./link-styles.js";
@@ -135,12 +137,15 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 					: unresolved !== undefined
 						? html`<span class="unresolved" title=${unresolved} ${labelledAs(`${this.text}: ${unresolved}`)}>${words}</span>`
 						: linkTpl(ref === undefined ? undefined : refHref(ref), words);
+		// A type whose name declares markdown shows the name's markdown on a hover, beside the link, as its reading shows it.
+		const named = ref !== undefined && ref.kind === REF_DENOTES.type && "domain" in ref.target && nameMediaOf(ref.target.domain) === MEDIA_TYPE.markdown;
+		const shown = named ? html`<shu-tooltip .text=${this.text}>${link}</shu-tooltip>` : link;
 		const downloadable = this.#contentStep(ref) !== undefined;
 		const downloadBtn = downloadable
 			? html`<button type="button" class="ref-download" title=${`Download ${this.text}`} ${labelledAs(`Download ${this.text}`)} @click=${this.#onDownload}>⬇</button>`
 			: nothing;
-		const image = this.inlineImage && this.imageUrl !== undefined ? html`<img class="ref-inline-image" src=${this.imageUrl} alt=${this.text} />` : nothing;
-		return downloadable || image !== nothing ? html`${image}<span class="ref-line">${link}${downloadBtn}</span>` : link;
+		const image = this.inlineImage && this.imageUrl !== undefined ? html`<img class="ref-inline-image" src=${this.text} alt=${this.text} />` : nothing;
+		return downloadable || image !== nothing ? html`${image}<span class="ref-line">${shown}${downloadBtn}</span>` : shown;
 	}
 }
 

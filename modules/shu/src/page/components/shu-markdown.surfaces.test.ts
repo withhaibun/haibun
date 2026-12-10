@@ -13,6 +13,9 @@ import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { HYPERMEDIA, VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { fieldRef } from "./shu-ref.js";
+import { provideLayout } from "../../test/jsdom-layout.js";
+import "./shu-column-pane.js";
+import { ShuThreadColumn } from "./shu-thread-column.js";
 import type { ShuMarkdown } from "./shu-markdown.js";
 import { productsTpl } from "./shu-step-caller.js";
 import "./shu-record-card.js";
@@ -31,9 +34,18 @@ const STORED = stored("Source");
 const GOAL_STORED = stored("A goal's description");
 const STEP_STORED = stored("A step's description");
 const PRODUCTS_STORED = stored("The step's products");
+/** A name as a surface shows it: a field's name and a type's name, each holding a code span, and a record's name as its pane titles it. */
+const NAME_KEY = "a `Create` [name](#File:docs%2Freactions-and-tags.md) name";
+const NAME_STORED = stored("A name");
+const NAME_TYPE = "a `Create` [type](#File:docs%2Freactions-and-tags.md) type";
 
-/** The catalog the surfaces' fields are declared in: a row's description is a markdown content field. */
-const SPEC = { types: [ACTION, "File"], rels: { [ACTION]: { [DESCRIPTION]: "content" } }, fieldMedia: { [ACTION]: { [DESCRIPTION]: MEDIA_TYPE.markdown } } };
+/** The catalog the surfaces' fields are declared in: a row's description is a markdown content field, and a name field's name is markdown. */
+const SPEC = {
+	types: [ACTION, "File", NAME_TYPE],
+	rels: { [ACTION]: { [DESCRIPTION]: "content", [NAME_KEY]: "name" }, [NAME_TYPE]: { [NAME_KEY]: "name", id: "identifier" } },
+	fieldMedia: { [ACTION]: { [DESCRIPTION]: MEDIA_TYPE.markdown, [NAME_KEY]: MEDIA_TYPE.markdown }, [NAME_TYPE]: { [NAME_KEY]: MEDIA_TYPE.markdown } },
+	validTimeFields: { [NAME_TYPE]: "generatedAtTime" },
+};
 /** The step the record's steps bar offers, whose description is the stored text: a step that takes any record by its type and id. */
 const STEP = {
 	method: "NoteStepper-note",
@@ -106,6 +118,7 @@ const SURFACES: ReadonlyArray<{ surface: string; prefix: string; render: () => T
 		prefix: "The step’s products",
 		render: () => productsTpl(STEP.method, "note-0", { [HYPERMEDIA.TYPE]: ACTION, [HYPERMEDIA.DESCRIPTION]: PRODUCTS_STORED }),
 	},
+	{ surface: "a column pane's title", prefix: "A name:", render: () => html`<shu-column-pane label=${NAME_STORED} column-type=${ACTION} ?active=${true}></shu-column-pane>` },
 ];
 
 /** Returns each `<shu-markdown>` under `root`, through the shadow roots of the elements it holds. */
@@ -117,6 +130,7 @@ const markdownsUnder = (root: ParentNode): ShuMarkdown[] => {
 describe("a field whose declared media is markdown", () => {
 	beforeEach(() => {
 		newPage();
+		provideLayout();
 		declareRegistry(stepsShown([STEP], { ...domainsOf(SPEC), [ACTION]: { description: GOAL_STORED, descriptionMedia: MEDIA_TYPE.markdown } }, catalogOf(SPEC)));
 		installCarriedEventStream();
 	});
@@ -131,7 +145,12 @@ describe("a field whose declared media is markdown", () => {
 			render(surface(), host);
 			await rendererLoaded();
 			await Promise.all([...host.querySelectorAll<HTMLElement & { updateComplete?: Promise<unknown> }>("*")].map((el) => el.updateComplete));
-			const [markdown] = markdownsUnder(host);
+			const under = markdownsUnder(host);
+			let markdown = under.find((m) => (m.shadowRoot?.textContent ?? "").includes(prefix));
+			for (let at = 0; markdown === undefined && at < 4; at++) {
+				await Promise.all(under.map((m) => m.updateComplete));
+				markdown = under.find((m) => (m.shadowRoot?.textContent ?? "").includes(prefix));
+			}
 			if (markdown === undefined) throw new Error("the surface doesn't show the field through <shu-markdown>");
 			await markdown.updateComplete;
 			const shown = markdown.shadowRoot?.innerHTML ?? "";
@@ -141,6 +160,26 @@ describe("a field whose declared media is markdown", () => {
 			expect(markdown.shadowRoot?.textContent).not.toContain("#File:");
 		},
 	);
+
+	it("shows a type's name's markdown on the hover of the graph view's node label", async () => {
+		const column = document.body.appendChild(new ShuThreadColumn());
+		const item = { "@type": NAME_TYPE, "@id": "haibun:x/a1", [NAME_KEY]: NAME_TYPE };
+		// The column's card is the graph view's surface for a record; the method is private to the class, so name the cast.
+		const cardOf = column as unknown as { renderCardTemplate(v: Record<string, unknown>): TemplateResult };
+		const card = cardOf.renderCardTemplate(item);
+		const host = document.body.appendChild(document.createElement("div"));
+		render(card, host);
+		await rendererLoaded();
+		await Promise.all([...host.querySelectorAll<HTMLElement & { updateComplete?: Promise<unknown> }>("*")].map((el) => el.updateComplete));
+		const tooltip = host.querySelector<HTMLElement & { updateComplete?: Promise<unknown> }>(SHU_TAG.TOOLTIP);
+		if (tooltip == null) throw new Error("the node label doesn't hold a tooltip for its name's hover");
+		await tooltip.updateComplete;
+		const [markdown] = markdownsUnder(tooltip.shadowRoot ?? tooltip);
+		if (markdown === undefined) throw new Error("the hover doesn't show the name through <shu-markdown>");
+		await markdown.updateComplete;
+		expect(markdown.shadowRoot?.textContent).toContain("a Create type");
+		expect(markdown.shadowRoot?.innerHTML).toContain("<code>Create</code>");
+	});
 });
 
 describe("a surface whose declaration states no media", () => {
