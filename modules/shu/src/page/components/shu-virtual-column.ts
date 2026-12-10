@@ -124,6 +124,22 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 	#lastScrollTop: number | undefined;
 	#lastWindowShort: number | undefined;
 	#readerInputAt = 0; // when the reader last touched the view, so a scroll can show who moved it
+	// A row whose markdown loads after it renders grows past the height the layout measured it at, and the rows below it
+	// keep their old positions over it. One observer over the rendered rows re-measures any that change size, so the
+	// virtualizer lays each row out below the one before in every column, not only where the first measure was right.
+	#rowHeights = new Map<Element, number>();
+	#rowGrowth: ResizeObserver | null =
+		typeof ResizeObserver === "undefined"
+			? null
+			: new ResizeObserver((entries) => {
+					for (const entry of entries) {
+						const el = entry.target;
+						const height = el.getBoundingClientRect().height;
+						const before = this.#rowHeights.get(el);
+						this.#rowHeights.set(el, height);
+						if (before !== undefined && before !== height) this.#virt.value?.requestUpdate();
+					}
+				});
 
 	protected override onConnected(): void {
 		this.#subscribe();
@@ -194,10 +210,13 @@ export class ShuVirtualColumn extends ShuElement<typeof EmptyStateSchema> {
 	protected override onDisconnected(): void {
 		this.#unsub?.();
 		this.#unsub = null;
+		this.#rowGrowth?.disconnect();
 	}
 
 	protected updated(changed: Map<string, unknown>): void {
 		if (changed.has("source")) this.#subscribe();
+		// The window moves, so new rows render; observe each so a row that grows after it renders is measured again.
+		for (const child of this.#virt.value?.children ?? []) this.#rowGrowth?.observe(child);
 		// Leaving the strip, the virtualizer is rendered again and starts at the top. The window survived in this
 		// element, so the rows are put back under it: expanding a column returns the reader to where they were rather
 		// than to the live edge.
