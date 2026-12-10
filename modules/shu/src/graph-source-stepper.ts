@@ -20,12 +20,11 @@ import { typeCollectionRemedy } from "@haibun/core/lib/domains/typed-links.js";
 import { DOMAIN_GRAPH_QUERY, GraphQueryResultSchema, type TRecordQuery, QUERY_BOUND, DOMAIN_DENSITY_QUERY, DensityResultSchema } from "@haibun/core/lib/quad-types.js";
 import { queriedList } from "@haibun/core/lib/steps/domains/query-bound.js";
 import { compiledDensity, readRecordQuery } from "@haibun/core/lib/records/pipelines/record-query.js";
-import { readTaskStates, taskTypes } from "@haibun/core/lib/records/pipelines/task-states.js";
 import { withReadStates } from "@haibun/core/lib/records/pipelines/read-states.js";
 import { TaskStatesReadSchema } from "@haibun/core/lib/records/domains/task-state.js";
 import { actionRefused } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { DOMAIN_RECORD_ID, DOMAIN_LINK, DOMAIN_NUMBER, DOMAIN_PRINCIPAL_REF } from "@haibun/core/lib/domains/domains.js";
-import { clusteredQuads, federate, graphAxiomsOf, logicOf, recordWithFrame, selectValues, servingSite } from "./pipelines/graph-source.js";
+import { clusteredQuads, federate, graphAxiomsOf, logicOf, recordWithFrame, sampleTaskStates, selectValues, servingSite } from "./pipelines/graph-source.js";
 import { DOMAIN_LOGIC_VIEW } from "@haibun/core/lib/records/domains/axioms.js";
 import { FramedIndividualSchema } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { ShownAxiomsSchema, ViewShownSchema } from "./domains/graph-view.js";
@@ -195,9 +194,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 				try {
 					const world = this.getWorld();
 					const sample = await clusteredQuads(world, asked);
-					const tasks = taskTypes(world.domains);
-					const sampled = sample.clusters.flatMap(({ type, sampledSubjects }) => (tasks.has(type) ? sampledSubjects.map((id) => ({ persistedAs: type, id })) : []));
-					return actionOKWithProducts({ ...sample, taskStates: await readTaskStates(taskStatesPorts(world), sampled) });
+					return actionOKWithProducts({ ...sample, taskStates: await sampleTaskStates(taskStatesPorts(world), world, sample.clusters) });
 				} catch (err) {
 					return actionNotOK(`the clustered sample wasn't read: ${errorDetail(err)}`);
 				}

@@ -3,6 +3,7 @@
  * standalone report of actuality.
  */
 import type { AStepper } from "@haibun/core/lib/astepper.js";
+import type { TTaskStatesPorts } from "@haibun/core/lib/records/pipelines/task-states.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { LinkRelations, SCENE_LABEL, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
@@ -21,7 +22,8 @@ import { hashOf, hashParams, hashWithColumns, SCENE_PARAM } from "../page/deriva
 import type { THaibunEvent } from "@haibun/core/lib/domains/protocol.js";
 import { carriedActuality } from "../page/client-cache/pipelines/carried-actuality.js";
 import { buildReportHtml, inlineScriptsForView } from "../derivations/page-html.js";
-import { NOT_CLUSTERED, clusters, graphSource } from "./graph-source.js";
+import { NOT_CLUSTERED, clusters, graphSource, sampleTaskStates } from "./graph-source.js";
+import { CLUSTERED_READ, type TCarriedSnapshot } from "../page/graph/domains/snapshot.js";
 import { carriedLabelFont } from "../derivations/carried-label-font.js";
 import { BUNDLE_NAMES, bundleFileName } from "../domains/bundle-files.js";
 import type { TBundleFile, TGzipText } from "../ports.js";
@@ -82,12 +84,16 @@ export function openedSceneOf(event: THaibunEvent): string | undefined {
 type TReadStep = () => Promise<unknown> | unknown;
 
 /** What a report is built from: actuality's world, the monitor's view steps by name, the type a graph query read last,
- *  any scene named by an opened page address, the built bundles (report bundle and label font), and whether the payload is compressed. */
+ *  any scene named by an opened page address, the hash the actuality's page held last, the built bundles (report bundle and label font), and whether the payload is compressed. */
 type TReportScope = {
 	world: TWorld;
 	viewSteps: [string, TReadStep][];
 	queriedLabel: string | undefined;
 	openedScene?: string;
+	/** The hash the actuality's page held last, where a page reported one. */
+	pageHash?: string;
+	/** The task-state reads through which the report carries the states of its graph's tasks. */
+	taskStates: TTaskStatesPorts;
 	bundles: TBundleFile;
 	gzip: TGzipText;
 	compressed: boolean;
@@ -140,8 +146,8 @@ function componentOfView(domains: TWorld["domains"], view: string): string {
 /**
  * The standalone report of actuality: its records and the graph in the client cache, the site's declarations as the
  * registry, what the views showed, the scripts of the views actuality showed, and the label font, with every secret
- * obscured. The report opens at the type a graph query read last. The font rides in the hydration rather than in the report
- * bundle, so a report opened from a file draws its labels offline while the bundle keeps its budget.
+ * obscured. The report opens where the actuality's page ended, or else at the type a graph query read last. The font rides in the
+ * hydration rather than in the report bundle, so a report opened from a file draws its labels offline while the bundle keeps its budget.
  */
 export async function reportHtml(scope: TReportScope): Promise<string> {
 	const { world } = scope;
@@ -152,13 +158,18 @@ export async function reportHtml(scope: TReportScope): Promise<string> {
 	const registry = stepDefinitions(world, runRegistry(world), shownTo());
 	const graph = clusters(world) ? await graphSource(world) : undefined;
 	if (graph === undefined) world.eventLogger.warn(`[shu report] ${NOT_CLUSTERED}, so a page that reads this report doesn't show a graph`);
+	// The report carries the task states of every record of its graph under the clustered read's method, so a view that places tasks
+	// reads them offline as it reads them from the site.
+	const clusteredRead = (world.runtime.steppers as AStepper[]).find((stepper) => stepper.steps?.[CLUSTERED_READ] !== undefined);
+	if (graph !== undefined && clusteredRead !== undefined)
+		viewProducts[stepMethodName(clusteredRead, CLUSTERED_READ)] = { taskStates: await sampleTaskStates(scope.taskStates, world, graph.clusters) } satisfies TCarriedSnapshot;
 	// Which views were open, the page reads from the records it carries. The report inlines the code those views need.
 	const shown = await world.shared.getStore().distinctPropertyValues(SEQ_PATH_LABEL, SEQ_PATH_FIELD.showed);
 	const components = new Set(shown.values.map((view) => componentOfView(world.domains, view)));
 	const sceneId = components.has(SHU_TAG.POLYMORPHIC_GRAPH_VIEW) ? ((graph !== undefined ? latestSceneId(graph.quads) : undefined) ?? scope.openedScene) : undefined;
 	const hydration = JSON.stringify({
 		viewProducts,
-		viewHash: reportOpensAt(scope.queriedLabel, sceneId),
+		viewHash: scope.pageHash ?? reportOpensAt(scope.queriedLabel, sceneId),
 		actualityId: world.runtime.actualityId,
 		cache: carriedActuality(actualityFeatureOf(world.tag), registry, graph === undefined ? [] : graph.quads),
 		labelFont: carriedLabelFont(scope.bundles.labelFont(), scope.bundles.labelFontRanges()),

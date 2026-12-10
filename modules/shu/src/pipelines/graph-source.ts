@@ -16,6 +16,8 @@ import { activeSitePrincipal, adoptSitePrincipal, hasDefaultSitePrincipal } from
 import { persistPrincipalIndividual } from "@haibun/core/lib/domains/principal-individual.js";
 import { requestSigner } from "@haibun/core/lib/domains/session-authority.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
+import { readTaskStates, taskTypes, type TTaskStatesPorts } from "@haibun/core/lib/records/pipelines/task-states.js";
+import type { TTaskStatesRead } from "@haibun/core/lib/records/domains/task-state.js";
 import { withOntologySchema } from "../derivations/ontology-projection.js";
 import { buildGraphModelFromQuads } from "../derivations/graph-model.js";
 import { recordFrame } from "../derivations/record-frame.js";
@@ -46,6 +48,16 @@ type TGraphSource = {
 
 /** The tokens a feature matches a graph's layout by: a node is `graph|subject|label`, an edge `source|predicate|target`. */
 type TGraphLayout = { nodes: string[]; edges: string[]; clusters: { type: string; total: number; sampled: number }[] };
+
+/** Returns the task states of each sampled record of a type that states actionStatus, read in one bounded read, as a clustered read
+ *  serves them beside its sample and a report carries them for the graph it holds. */
+export const sampleTaskStates = (ports: TTaskStatesPorts, world: TWorld, sampled: TClusters): Promise<TTaskStatesRead> => {
+	const tasks = taskTypes(world.domains);
+	return readTaskStates(
+		ports,
+		sampled.flatMap(({ type, sampledSubjects }) => (tasks.has(type) ? sampledSubjects.map((id) => ({ persistedAs: type, id })) : [])),
+	);
+};
 
 /** The refusal of a store that doesn't sample clusters. */
 export const NOT_CLUSTERED = "the store doesn't sample clusters (getClusteredQuads)";

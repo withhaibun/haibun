@@ -13,17 +13,16 @@ import type { TStepList } from "../../machines/registry.js";
 import type { TConduit } from "../../ports.js";
 import type { TCachedGraph } from "../../client-cache/ports.js";
 import type { SnapshotStore } from "../machines/snapshot-store.js";
-import { ServedSnapshotSchema, type TReadSnapshot, type TSnapshotKey } from "../domains/snapshot.js";
+import { CLUSTERED_READ, CarriedSnapshotSchema, ServedSnapshotSchema, type TReadSnapshot, type TSnapshotKey } from "../domains/snapshot.js";
 import type * as z from "zod";
 
-/** The step that reads the site's clustered sample. */
-const CLUSTERED_READ = "getClusteredQuads";
-
-/** What a snapshot read reads: actuality's steps, the conduit, the graph the page serves from (which keeps what the site
- *  returns), the graph the page reads where the site doesn't respond, a fresh model for a limit, and the visibility ceiling. */
+/** What a snapshot read reads: actuality's steps, the conduit, the products a report carries by a step's method, the graph the page
+ *  serves from (which keeps what the site returns), the graph the page reads where the site doesn't respond, a fresh model for a limit,
+ *  and the visibility ceiling. */
 type TSnapshotScope = {
 	steps: () => Promise<TStepList>;
 	conduit: () => TConduit;
+	carried: (method: string) => unknown;
 	served: () => TCachedGraph;
 	held: () => TCachedGraph;
 	model: (perTypeLimit: number) => QuadGraphModel;
@@ -50,16 +49,23 @@ export function readSnapshot(scope: TSnapshotScope, store: SnapshotStore, ask: T
 }
 
 /** The site's read of its clustered sample, or why the site doesn't serve it: actuality's steps don't hold the read, or the site
- *  doesn't respond. Any other failure is thrown. */
-async function siteRead(scope: TSnapshotScope, ask: TSnapshotAsk, types: string[] | undefined): Promise<z.infer<typeof ServedSnapshotSchema> | { unread: unknown }> {
+ *  doesn't respond. Where the site doesn't respond, the task states a report carries for its graph. Any other failure is thrown. */
+async function siteRead(
+	scope: TSnapshotScope,
+	ask: TSnapshotAsk,
+	types: string[] | undefined,
+): Promise<z.infer<typeof ServedSnapshotSchema> | { unread: unknown; carried?: z.infer<typeof CarriedSnapshotSchema> }> {
+	let method: string | undefined;
 	try {
 		const step = stepNamed(await scope.steps(), CLUSTERED_READ);
 		if (step === undefined) return { unread: new Error(`actuality's steps don't hold a step named "${CLUSTERED_READ}"`) };
+		method = step.method;
 		const params = { perTypeLimit: ask.perTypeLimit, types, accessLevel: scope.accessLevel };
 		return await scope.conduit().follow(reads(step.method, params), "the graph's clustered sample", ServedSnapshotSchema);
 	} catch (err) {
-		if (isServerUnreachable(err)) return { unread: err };
-		throw err;
+		if (!isServerUnreachable(err)) throw err;
+		const carried = method === undefined ? undefined : scope.carried(method);
+		return { unread: err, ...(carried === undefined ? {} : { carried: CarriedSnapshotSchema.parse(carried) }) };
 	}
 }
 
@@ -74,5 +80,6 @@ async function read(scope: TSnapshotScope, store: SnapshotStore, ask: TSnapshotA
 	model.seed({ quads: clustered.quads, clusters: clustered.clusters, site: clustered.site });
 	if (priorPinned !== undefined) model.pin(priorPinned);
 	store.adopt(ask.scope, model, key);
-	return "unread" in site ? model.snapshot : { ...model.snapshot, taskStates: site.taskStates };
+	const taskStates = "unread" in site ? site.carried?.taskStates : site.taskStates;
+	return taskStates === undefined ? model.snapshot : { ...model.snapshot, taskStates };
 }

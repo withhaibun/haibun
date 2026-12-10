@@ -11,7 +11,7 @@ import * as z from "zod";
 import { AStepper, type IHasCycles, type IHasOptions, StepperKinds, CycleWhen, type TEndFeature, type IStepperCycles } from "@haibun/core/lib/astepper.js";
 import { recordBlip } from "@haibun/core/lib/pipelines/record-blip.js";
 // The view vocabulary declares itself at import, so an arriving batch finds its names already declared here.
-import "./domains/blips.js";
+import { PAGE_ADDRESS_BLIP, PageAddressAttributesSchema } from "./domains/blips.js";
 import "./domains/graph-blips.js";
 import { type TWorld } from "@haibun/core/lib/world.js";
 import { OK, type THaibunEvent, EVENT_KIND, HAIBUN_LOG_LEVELS } from "@haibun/core/lib/domains/protocol.js";
@@ -29,7 +29,7 @@ import { AStorage } from "@haibun/domain-storage/domains/storage.js";
 import { CLIENT_RING, SHU_TAG } from "./domains/elements.js";
 import { MONITOR_OPENS_AT, openedSceneOf, reportHtml } from "./pipelines/monitor-report.js";
 import { recordProduced, recordSaid } from "./pipelines/run-records.js";
-import { reportGzip, reportWriter, servedBundles } from "./root.js";
+import { reportGzip, reportWriter, servedBundles, taskStatesPorts } from "./root.js";
 import { READS_THE_RUNS_ARTIFACTS } from "@haibun/core/lib/domains/actions.js";
 import { requiring } from "@haibun/web-server-hono/capability-auth.js";
 import { sandboxed } from "@haibun/web-server-hono/served-folder.js";
@@ -108,6 +108,8 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 	private queriedLabel: string | undefined = undefined;
 	/** The scene a navigation step opened last, carried into a standalone report when no saved Scene supersedes it. */
 	private openedScene: string | undefined = undefined;
+	/** The hash the actuality's page held last, as its address blips state it, at which a standalone report opens. */
+	private pageHash: string | undefined = undefined;
 	/** Occurrences accepted from the SPA, so a page whose buffer overflowed between batches is distinguished from a quiet one. */
 	private clientBlipsReceived = 0;
 	private storage!: AStorage;
@@ -209,6 +211,7 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 			this.producedCount = 0;
 			this.queriedLabel = undefined;
 			this.openedScene = undefined;
+			this.pageHash = undefined;
 		},
 	};
 
@@ -281,7 +284,17 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 			.filter(([, step]) => !step.gwta.includes("{"))
 			.map(([name, step]): [string, () => unknown] => [name, step.action as () => unknown]);
 		const world = this.getWorld();
-		const html = await reportHtml({ world, viewSteps, queriedLabel: this.queriedLabel, openedScene: this.openedScene, bundles: servedBundles, gzip: reportGzip, compressed });
+		const html = await reportHtml({
+			world,
+			viewSteps,
+			queriedLabel: this.queriedLabel,
+			openedScene: this.openedScene,
+			pageHash: this.pageHash,
+			taskStates: taskStatesPorts(world),
+			bundles: servedBundles,
+			gzip: reportGzip,
+			compressed,
+		});
 		const written = fixedPath === undefined ? (await this.storage.saveArtifact("shu.html", html)).absolutePath : fixedPath;
 		if (fixedPath !== undefined) reportWriter.write(fixedPath, html);
 		world.eventLogger.info(`shu standalone report: ${actualURI(world.options, written).href}`);
@@ -347,7 +360,10 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 			readsAt: RECORD_BLIPS_READS_AT,
 			action: ({ batch }) => {
 				const world = this.getWorld();
-				for (const blip of batch.blips) recordBlip(world, blip.name, blip.value, { ...blip.attributes, at: blip.at });
+				for (const blip of batch.blips) {
+					recordBlip(world, blip.name, blip.value, { ...blip.attributes, at: blip.at });
+					if (blip.name === PAGE_ADDRESS_BLIP) this.pageHash = PageAddressAttributesSchema.parse(blip.attributes).hash;
+				}
 				// A browser buffer that overflowed between batches would otherwise be invisible: actuality holds what it was
 				// given, and the page holds the truth about what it saw.
 				this.clientBlipsReceived += batch.blips.length;

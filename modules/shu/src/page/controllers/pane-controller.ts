@@ -7,6 +7,8 @@ import { recordComponent, uiOfComponent } from "../derivations/catalog.js";
 import * as Kinds from "../derivations/pane-kinds.js";
 import * as Address from "../derivations/address.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { PAGE_ADDRESS_BLIP } from "../../domains/blips.js";
+import { recordClientBlip } from "./blip-controller.js";
 import { pageConcern } from "../../domains/concern-targets.js";
 import { OPEN_ADDRESS, type TPageRefusal, type TRemedyAddress } from "../domains/refusal.js";
 import type { TPagePane } from "../machines/panes.js";
@@ -101,6 +103,8 @@ export function openStrip(strip: TStripElement, hooks: Panes.TPaneHooks, pagePan
 	// Each control and each arrival reads the page's panes as they are then.
 	paneStrip.onControl((id, change) => Panes.control(scope(), id, change));
 	PageHash.onHashChanged(pageHashScope(), restorePanes);
+	// Each address the page holds is reported, so a report of the actuality opens where the page ended.
+	PageHash.onHashChanged(pageHashScope(), () => recordClientBlip(PAGE_ADDRESS_BLIP, undefined, { hash: PageHash.getHash(pageHashScope()) }));
 }
 
 /** Reads the address into the panes it names. */

@@ -24,6 +24,8 @@ import { referenceTo, type TNode } from "@haibun/core/lib/records/domains/unit.j
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { TEST_LEVELS } from "@haibun/core/lib/test/declared-types.js";
 import { GANTT_SCENE } from "./page/graph/controllers/scenes-controller.js";
+import { DEFAULT_PER_TYPE_LIMIT } from "./page/graph/domains/snapshot.js";
+import { PAGE_ADDRESS_BLIP } from "./domains/blips.js";
 import { SHU_CONCERNS } from "./domains/concern-targets.js";
 import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import MonitorStepper from "./monitor-stepper.js";
@@ -118,6 +120,7 @@ async function generateReport(
 	extraDomains: TDomainDefinition[] = [],
 	records: TNode[] = [],
 	fileKey = shown.join("_"),
+	pageHash?: string,
 ): Promise<string> {
 	const world = getDefaultWorld();
 	const shu = new ShuStepper();
@@ -153,6 +156,11 @@ async function generateReport(
 	const out = reportPath(fileKey);
 	// Actuality writes its report as itself, as its feature line and its end do.
 	const line = { in: `saves shu to "${out}"` } as TFeatureStep;
+	// The actuality's page states each address it holds in its blips.
+	if (pageHash !== undefined)
+		await runAuthorizedWith(RUN_AUTHORITY, async () =>
+			monitor.steps.recordClientBlips.action({ batch: { blips: [{ name: PAGE_ADDRESS_BLIP, attributes: { hash: pageHash }, at: 0 }] } }, line),
+		);
 	for (let i = 0; i < writes; i++) await runAuthorizedWith(RUN_AUTHORITY, async () => monitor.steps.savesShuTo.action({ where: out }, line));
 	return readFileSync(out, "utf-8");
 }
@@ -213,12 +221,30 @@ describe("a report carries actuality and the site's declarations, and doesn't ca
 	});
 });
 
-/** Three rye-bread tasks a report carries: the bread, and milling its flour and mixing its dough, each part of it. */
+/** The rye-bread tasks a report carries: the bread, and milling its flour, mixing its dough and `proofs` batches of proofing, each part of it.
+ *  More proofs than a graph's first page reads leave the bars past that page to the chart's read of the rest. */
 const BAKE = { id: "https://example.org/tasks/bake", name: "Bake the rye bread" };
-const RYE_BARS = ["Mill the rye flour", "Mix the rye dough"];
-/** Writes a report of the rye tasks under `fileKey`, opened at `navigated`, the addresses a page opened. */
-const ryeReport = (fileKey: string, navigated: ReturnType<typeof navigationEvent>[]) => {
+const [MILL, DOUGH] = ["Mill the rye flour", "Mix the rye dough"];
+const RYE_BARS = [MILL, DOUGH];
+const proofName = (batch: number): string => `Proof batch ${batch}`;
+/** Writes a report of the rye tasks under `fileKey`, opened at `navigated`, the addresses a page opened, with `proofs` proofing tasks,
+ *  where the actuality's page held `pageHash` last. */
+const ryeReport = (fileKey: string, navigated: ReturnType<typeof navigationEvent>[], proofs = 0, pageHash?: string) => {
 	const partOfBake = { isPartOf: referenceTo(SCHEDULED_TASK_LABEL, BAKE.id) };
+	const task = (id: string, name: string, actionStatus: string, start: string, end: string) => ({
+		"@type": SCHEDULED_TASK_LABEL,
+		id,
+		name,
+		actionStatus,
+		startTime: `2026-12-07T${start}:00.000Z`,
+		endTime: `2026-12-07T${end}:00.000Z`,
+		generatedAtTime: "2026-12-06T09:00:00.000Z",
+		accessLevel: Access.private,
+	});
+	const proofing = Array.from({ length: proofs }, (_, batch) => ({
+		...task(`https://example.org/tasks/proof-${batch}`, proofName(batch), "schema:PotentialActionStatus", "12:00", "13:00"),
+		...partOfBake,
+	}));
 	return generateReport(
 		[GRAPH_VIEW],
 		1,
@@ -226,39 +252,13 @@ const ryeReport = (fileKey: string, navigated: ReturnType<typeof navigationEvent
 		[],
 		[scheduledTaskDomain],
 		[
-			{
-				"@type": SCHEDULED_TASK_LABEL,
-				...BAKE,
-				actionStatus: "schema:PotentialActionStatus",
-				startTime: "2026-12-07T06:00:00.000Z",
-				endTime: "2026-12-07T14:00:00.000Z",
-				generatedAtTime: "2026-12-06T08:55:00.000Z",
-				accessLevel: Access.private,
-			},
-			{
-				"@type": SCHEDULED_TASK_LABEL,
-				...partOfBake,
-				id: "https://example.org/tasks/mill",
-				name: "Mill the rye flour",
-				actionStatus: "schema:ActiveActionStatus",
-				startTime: "2026-12-07T06:00:00.000Z",
-				endTime: "2026-12-07T08:00:00.000Z",
-				generatedAtTime: "2026-12-06T09:00:00.000Z",
-				accessLevel: Access.private,
-			},
-			{
-				"@type": SCHEDULED_TASK_LABEL,
-				...partOfBake,
-				id: "https://example.org/tasks/dough",
-				name: "Mix the rye dough",
-				actionStatus: "schema:PotentialActionStatus",
-				startTime: "2026-12-07T09:00:00.000Z",
-				endTime: "2026-12-07T12:00:00.000Z",
-				generatedAtTime: "2026-12-06T09:05:00.000Z",
-				accessLevel: Access.private,
-			},
+			task(BAKE.id, BAKE.name, "schema:PotentialActionStatus", "06:00", "14:00"),
+			{ ...task("https://example.org/tasks/mill", MILL, "schema:ActiveActionStatus", "06:00", "08:00"), ...partOfBake },
+			{ ...task("https://example.org/tasks/dough", DOUGH, "schema:PotentialActionStatus", "09:00", "12:00"), ...partOfBake },
+			...proofing,
 		],
 		fileKey,
+		pageHash,
 	);
 };
 
@@ -314,16 +314,31 @@ describe("a report opens on the type the reader was looking at", () => {
 	it("draws the same gantt scene where a reader picks it from the graph's go-to menu", { timeout: 60_000 }, async () => {
 		const fileKey = "offline-tasks-gantt-menu";
 		await ryeReport(fileKey, []);
-		await readsRyeGantt(fileKey, async (page) => {
-			await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-settings"], key: SETTINGS_GROUP.scenes })).click();
-			await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-scene-picker"] })).selectOption(GANTT_SCENE);
-		});
+		await readsRyeGantt(fileKey, pickGantt);
+	});
+
+	it("opens where the actuality's page ended, and draws every task of a graph larger than its first page, by default and from the menu", { timeout: 90_000 }, async () => {
+		const proofs = DEFAULT_PER_TYPE_LIMIT;
+		const opened = "offline-tasks-gantt-paged";
+		expect(viewHash(await ryeReport(opened, [], proofs, `#?scene=${GANTT_SCENE}`))).toBe(`#?scene=${GANTT_SCENE}`);
+		await readsRyeGantt(opened, async () => undefined, proofs);
+		const picked = "offline-tasks-gantt-paged-menu";
+		await ryeReport(picked, [], proofs);
+		await readsRyeGantt(picked, pickGantt, proofs);
 	});
 });
 
+/** Picks the gantt scene from the graph's go-to menu, as a reader does. */
+const pickGantt = async (page: Page): Promise<void> => {
+	await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-settings"], key: SETTINGS_GROUP.scenes })).click();
+	await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-scene-picker"] })).selectOption(GANTT_SCENE);
+};
+
 /** Opens the rye report under `fileKey`, reaches the gantt scene through `goTo`, and reads what a person sees: the scene the graph
  *  states, a bar named for each task, the heading of the task each is part of, the axis legend's count, and no record left out. */
-async function readsRyeGantt(fileKey: string, goTo: (page: Page) => Promise<void>): Promise<void> {
+async function readsRyeGantt(fileKey: string, goTo: (page: Page) => Promise<void>, proofs = 0): Promise<void> {
+	const tasks = 3 + proofs;
+	const named = [BAKE.name, ...RYE_BARS, ...Array.from({ length: proofs }, (_, batch) => proofName(batch))].sort();
 	const browser = await chromium.launch();
 	try {
 		const page = await browser.newPage();
@@ -332,18 +347,22 @@ async function readsRyeGantt(fileKey: string, goTo: (page: Page) => Promise<void
 		await page.goto(`file://${reportPath(fileKey)}`);
 		await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-graph-view-root"] })).waitFor();
 		await goTo(page);
-		await page.waitForFunction((expectedScene) => {
-			const poly = document.querySelector("shu-polymorphic-graph-view");
-			const scene = document.querySelector("shu-graph-scene") as (Element & { nodeMap?: Map<string, { name?: string }> }) | null;
-			return poly?.getAttribute("data-scene") === expectedScene && (scene?.nodeMap?.size ?? 0) === 3;
-		}, GANTT_SCENE);
+		await page.waitForFunction(
+			(expected) => {
+				const poly = document.querySelector("shu-polymorphic-graph-view");
+				const scene = document.querySelector("shu-graph-scene") as (Element & { nodeMap?: Map<string, { name?: string }> }) | null;
+				return poly?.getAttribute("data-scene") === expected.scene && (scene?.nodeMap?.size ?? 0) === expected.tasks;
+			},
+			{ scene: GANTT_SCENE, tasks },
+			{ timeout: 60_000 },
+		);
 		const state = await page.evaluate(() => {
 			const scene = document.querySelector("shu-graph-scene") as Element & { nodeMap: Map<string, { id: string; name?: string }>; config?: { viewType?: string } };
 			return { viewType: scene.config?.viewType, labels: [...scene.nodeMap.values()].map((n) => n.name).sort() };
 		});
 		expect(state.viewType).toBe("gantt");
-		expect(state.labels).toEqual([BAKE.name, ...RYE_BARS]);
-		expect(await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-axis-legend"] })).innerText()).toContain("3 tasks");
+		expect(state.labels).toEqual(named);
+		expect(await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-axis-legend"] })).innerText()).toContain(`${tasks} tasks`);
 		expect(await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-counts"] })).innerText()).not.toContain("omitted");
 		// The reading lists the section heading the chart draws, and a line naming each bar.
 		await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-read"] })).click();

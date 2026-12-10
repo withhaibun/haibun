@@ -197,6 +197,8 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	private sceneNames: string[] = [];
 	/** The scene currently applied, or empty when options were changed away from it. */
 	private activeScene = "";
+	/** The options of this view the active scene states, which a change moves the view away from the scene. */
+	private sceneOptions: ReadonlySet<string> = new Set();
 	/** What went wrong with the last scene a reader asked to save or return to, shown beside the controls; null when the last one succeeded. */
 	private sceneError: TPageRefusal | null = null;
 	/** The refusal of the last reschedule a reader dragged, shown on the status line; null when the last one was written. */
@@ -336,6 +338,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		this.sceneError = written.ok === false ? { error: `could not save "${name}": ${written.refusal.error}` } : null;
 		if (written.ok !== false) {
 			this.activeScene = name;
+			this.sceneOptions = new Set(Object.keys(this.captureSceneState()));
 			this.setAttribute(SHU_ATTR.SCENE, name);
 			if (!this.usesExternalData) mergeHashParams({ [SCENE_PARAM]: name }, HASH_WRITE.replacement);
 			await this.loadScenes();
@@ -358,6 +361,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		this.sceneError = null;
 		this.applyScene(scene.state);
 		this.activeScene = name;
+		this.sceneOptions = new Set(Object.keys(scene.state[this.localName] ?? {}));
 		this.setAttribute(SHU_ATTR.SCENE, name);
 		if (!this.usesExternalData) mergeHashParams({ [SCENE_PARAM]: name }, HASH_WRITE.replacement);
 	}
@@ -742,16 +746,23 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	 *  the (persisted) state and pushes the whole config to the scene. */
 	private setOption(change: Partial<z.infer<typeof PolymorphicStateSchema>>): void {
 		const read = this.readsAxioms;
-		// A reader who changes an option moves the view away from the scene of its last return.
-		this.activeScene = "";
-		this.removeAttribute(SHU_ATTR.SCENE);
-		if (!this.usesExternalData && hashParam(SCENE_PARAM) !== undefined) mergeHashParams({ [SCENE_PARAM]: undefined }, HASH_WRITE.replacement);
+		// A reader who changes an option the scene of its last return states moves the view away from the scene; an option the scene doesn't
+		// state, such as showing the reading beside a built-in scene, keeps it, as a return keeps each option a scene doesn't name.
+		if (Object.keys(change).some((option) => this.sceneOptions.has(option))) this.leaveScene();
 		this.setState(change);
 		this.configureScene();
 		// The DL view reads its axioms at once as it starts, and again where prune changes what they state; leaving it draws the
 		// scene without them.
 		if (this.readsAxioms && (!read || "prune" in change)) this.readAxioms();
 		if (read && !this.readsAxioms) this.mapAxioms();
+	}
+
+	/** Moves the view away from the scene of its last return: it no longer states one, here or in the page's address. */
+	private leaveScene(): void {
+		this.activeScene = "";
+		this.sceneOptions = new Set();
+		this.removeAttribute(SHU_ATTR.SCENE);
+		if (!this.usesExternalData && hashParam(SCENE_PARAM) !== undefined) mergeHashParams({ [SCENE_PARAM]: undefined }, HASH_WRITE.replacement);
 	}
 
 	/** The settings element reports which option the reader touched. */

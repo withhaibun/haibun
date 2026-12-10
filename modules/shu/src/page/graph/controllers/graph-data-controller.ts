@@ -16,6 +16,7 @@ import { idOf } from "../../controllers/record-controller.js";
 import { incomingEdges, readIndividual, callStep } from "../../controllers/read-controller.js";
 import { StoreAccessPageSchema, storeAccessQueryJson, storeAccessToEntry, type TAccessEntry, type TRecentAccessParams } from "@haibun/core/lib/records/domains/access-ring.js";
 import { cachedGraph, servedGraph } from "../../client-cache/controllers/device-controller.js";
+import { carriedProducts } from "../../controllers/hydration-controller.js";
 import { appAccessLevel } from "../../controllers/view-query-controller.js";
 
 const accessLevel = (): AccessLevel => appAccessLevel() as AccessLevel;
@@ -53,7 +54,15 @@ export class GraphDataController {
 
 	/** Read the scope's snapshot again, at `perTypeLimit`, of `types` or of every type. */
 	readSnapshot(perTypeLimit: number, types: readonly string[] | undefined): Promise<TReadSnapshot> {
-		const scope = { steps: () => readSteps(registryScope()), conduit: pageConduit, served: servedGraph, held: cachedGraph, model, accessLevel: accessLevel() };
+		const scope = {
+			steps: () => readSteps(registryScope()),
+			conduit: pageConduit,
+			carried: carriedProducts,
+			served: servedGraph,
+			held: cachedGraph,
+			model,
+			accessLevel: accessLevel(),
+		};
 		return readSnapshot(scope, pageGraphSnapshots(), { scope: this.scope(), perTypeLimit, types, again: true });
 	}
 

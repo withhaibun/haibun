@@ -11,6 +11,11 @@ import type { TLongFrame } from "../page/domains/long-frame.js";
 /** A frame held the page's main thread past the browser's long-frame threshold: `value` is the frame's duration. */
 export const PAGE_LONG_FRAME_BLIP = "haibun.shu.page.long_frame";
 
+/** The page's address changed: `hash` is the hash it holds now, which names its columns, the view of each and the scene a graph shows.
+ *  A report opens at the last one its run's page held. */
+export const PAGE_ADDRESS_BLIP = "haibun.shu.page.address";
+export const PageAddressAttributesSchema = z.object({ hash: z.string(), at: z.number().optional() });
+
 /** The script a frame is attributed to where a script didn't run in it: the browser's own rendering held it. */
 export const RENDERING_ONLY = "(rendering)";
 
@@ -40,6 +45,14 @@ export const READER_INPUT_WINDOW_MS = 150;
 export const viewAttributes = z.object({ view: z.string(), at: z.number().optional() });
 
 const BLIPS: TBlipDeclaration[] = [
+	{
+		name: PAGE_ADDRESS_BLIP,
+		instrument: "span-event",
+		description: "The page's address changed. `hash` is the hash it holds now: its columns, the view of each and the scene a graph shows.",
+		unit: "1",
+		attributes: PageAddressAttributesSchema,
+		origin: true,
+	},
 	{
 		name: PAGE_LONG_FRAME_BLIP,
 		instrument: "histogram",
