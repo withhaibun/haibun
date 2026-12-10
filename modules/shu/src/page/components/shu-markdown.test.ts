@@ -35,6 +35,6 @@ describe("a markdown text as its source writes it", () => {
 	it("keeps a soft line break as the line break the source writes", async () => {
 		const shown = await renderedHtml("first\nsecond");
 		expect(shown).toContain("<br>");
-		expect(shown).toContain("first<br>second");
+		expect(shown).toMatch(/first<br>\s*second/);
 	});
 });

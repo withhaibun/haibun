@@ -20,7 +20,8 @@ export const MARKDOWN_PROFILE = {
 	statements: { html: false, linkify: false, typographer: false },
 	document: { html: true, linkify: true, typographer: true },
 	answer: { html: false, linkify: false, typographer: false },
-	prose: { html: false, linkify: false, typographer: true },
+	// A short text keeps each line break its source writes, since a row or a description breaks a line where it means one.
+	prose: { html: false, linkify: false, typographer: true, breaks: true },
 } as const;
 export type TMarkdownProfile = keyof typeof MARKDOWN_PROFILE;
 
