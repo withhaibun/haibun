@@ -42,20 +42,10 @@ describe("the reader's controls", () => {
 	});
 
 	it("zoom toward an off-centre point under the cursor: each wheel step brings the camera nearer it, past where a zoom toward the centre stalls", () => {
-		const canvas = document.createElement("canvas");
-		canvas.getBoundingClientRect = () => DOMRect.fromRect({ x: 0, y: 0, width: SIZE, height: SIZE });
-		Object.defineProperties(canvas, { clientWidth: { value: SIZE }, clientHeight: { value: SIZE } });
-		document.body.append(canvas);
-		const camera = new PerspectiveCamera(60, 1, 0.1, 10_000);
-		camera.position.set(0, 0, 300);
-		const controls = readerControls(camera, canvas, true);
-		controls.update();
-		const halfHeight = 300 * Math.tan(Math.PI / 6);
-		const pixel = { clientX: SIZE / 2 + (OFF_CENTRE.x / halfHeight) * (SIZE / 2), clientY: SIZE / 2 - (OFF_CENTRE.y / halfHeight) * (SIZE / 2) };
+		const { camera, wheel } = controlled();
 		const distance = () => Math.hypot(camera.position.x - OFF_CENTRE.x, camera.position.y - OFF_CENTRE.y, camera.position.z - OFF_CENTRE.z);
 		const distances = Array.from({ length: 60 }, () => {
-			canvas.dispatchEvent(new WheelEvent("wheel", { ...pixel, deltaY: -100, deltaMode: 0, cancelable: true }));
-			controls.update();
+			wheel(-100);
 			return distance();
 		});
 		for (const [at, held] of distances.slice(1).entries()) expect(held, `wheel step ${at + 2}`).toBeLessThan(itemAt(distances, at));
