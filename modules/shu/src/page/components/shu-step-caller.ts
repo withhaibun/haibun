@@ -34,7 +34,7 @@ import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { TRACE_SEQ_PATH, TracedSchema, VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { ADD_ROW_LABEL, CALL_OUTCOME, DISMISS_LABEL, REMOVE_ROW_LABEL, RERUN_LABEL, RUN_LABEL, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
-import { fieldMediaOf, getConcernCatalog } from "../controllers/catalog-controller.js";
+import { getConcernCatalog } from "../controllers/catalog-controller.js";
 import { listRecords } from "../controllers/read-controller.js";
 import { idOf, instanceLabel } from "../controllers/record-controller.js";
 import { StepCallController } from "../controllers/step-call-controller.js";
@@ -64,7 +64,7 @@ import { ariaFlag, ShuElement, EmptyStateSchema, type TLinkedData } from "./shu-
 import { jsonTpl } from "./json-disclosure.js";
 import { SHU_ACCENT_CONTROL_CSS, SHU_METADATA_CSS, disclosure, shuBaseStyles, shuIconButtonStyles } from "./styles.js";
 import { stateBadgeTpl } from "./state-badge.js";
-import { fieldRef, nameTpl, recordRef, typeRef } from "./shu-ref.js";
+import { fieldRef, recordRef, typeRef } from "./shu-ref.js";
 import { productsViewOf } from "../derivations/step-products.js";
 import { individualRemedy } from "@haibun/core/lib/domains/references.js";
 import { REMEDY } from "@haibun/core/lib/rpc-wire.js";
@@ -770,10 +770,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		const cols = [...new Set(rows.flatMap((r) => Object.keys(r)))];
 		const steps = rows.map((r) => recordStepsOf(r));
 		const hasSteps = steps.some((held) => held !== nothing);
-		// A column's header shows the field's name, rendered through <shu-markdown> where the row's type declares that field's media markdown.
-		const first = rows.at(0);
-		const type = first !== undefined && typeof first["@type"] === "string" ? first["@type"] : undefined;
-		return html`<table><thead><tr>${cols.map((c) => html`<th>${nameTpl(c, type === undefined ? undefined : fieldMediaOf(type, c))}</th>`)}${hasSteps ? html`<th></th>` : nothing}</tr></thead><tbody>${rows.map(
+		return html`<table><thead><tr>${cols.map((c) => html`<th>${c}</th>`)}${hasSteps ? html`<th></th>` : nothing}</tr></thead><tbody>${rows.map(
 			(r, at) => html`<tr>${cols.map((c) => html`<td>${this.#cell(r[c])}</td>`)}${hasSteps ? html`<td>${steps[at]}</td>` : nothing}</tr>`,
 		)}</tbody></table>`;
 	}
