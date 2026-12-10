@@ -20,8 +20,8 @@ declare module "troika-three-text" {
 		scale: { x: number; y: number; z: number; set(x: number, y: number, z: number): void };
 		position: { x: number; y: number; z: number; set(x: number, y: number, z: number): void };
 		quaternion: { copy(q: unknown): void };
-		/** The laid-out text's bounds, once a sync has measured it. */
-		textRenderInfo?: { blockBounds: [number, number, number, number] };
+		/** The laid-out text's bounds and each character's caret (start, end, bottom and top), once a sync has measured it. */
+		textRenderInfo?: { blockBounds: [number, number, number, number]; caretPositions: Float32Array };
 		/** A label isn't a pick target, so its raycast is replaced with one that doesn't hit. */
 		raycast: () => void;
 		/** Parents `child`, which then follows the text's place, turn and scale. */

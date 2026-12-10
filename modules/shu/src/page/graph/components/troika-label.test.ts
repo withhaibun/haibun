@@ -25,7 +25,7 @@ vi.mock("troika-three-text", () => ({
 	},
 }));
 
-import { compactChipGeometry, makeTroikaChip, makeTroikaText, plateGeometry, type ChipThree } from "./troika-label.js";
+import { compactChipGeometry, fittedLength, LABEL_ELLIPSIS, makeTroikaChip, makeTroikaText, plateGeometry, type ChipThree } from "./troika-label.js";
 
 /** A scene object as the chip builds one; a constructor returning an object makes `new` return it. */
 function part() {
@@ -101,6 +101,47 @@ describe("a plain text label", () => {
 		label.opacity = 0.25;
 		expect(label.opacity).toBe(0.25);
 		expect(obj.visible).toBe(true);
+	});
+});
+
+/** Lays out the text `t` as troika would in a font where each character is 1 unit wide and the ellipsis is 2. */
+const laidOutByCharacter = (t: { text: string }) => {
+	const widths = Array.from(t.text, (c) => (c === LABEL_ELLIPSIS ? 2 : 1));
+	const ends = widths.map((_, i) => widths.slice(0, i + 1).reduce((a, b) => a + b, 0));
+	return { blockBounds: [0, -1, ends.at(-1) ?? 0, 0], caretPositions: Float32Array.from(ends.flatMap((end, i) => [end - (widths[i] ?? 0), end, -1, 0])) };
+};
+const cutLabel = (content: string, fit: number) => {
+	landings.length = 0;
+	const label = makeTroikaText(content, { fontSize: 1, color: "#fff", renderOrder: 15, anchor: { x: "left", y: "middle" }, emphasis: false, laidOut: () => undefined, fit });
+	Object.defineProperty(label.object, "textRenderInfo", {
+		get: function (this: { text: string }) {
+			return laidOutByCharacter(this);
+		},
+	});
+	for (const landed of landings) landed();
+	return { label, drawn: (label.object as unknown as { text: string }).text };
+};
+
+describe("a label cut to its mark's width", () => {
+	it("keeps the characters whose end, with the ellipsis after them, is within the width", () => {
+		expect(fittedLength([1, 2, 3, 4, 5], 4, 1)).toBe(3);
+		expect(fittedLength([1, 2, 3], 10, 1)).toBe(3);
+		expect(fittedLength([1, 2, 3], 0.5, 1)).toBe(0);
+	});
+
+	it("is drawn whole where it fits", () => {
+		expect(cutLabel("abcdef", 6).drawn).toBe("abcdef");
+	});
+
+	it("ends with an ellipsis within the width, measured again until it fits, and still holds its whole text", () => {
+		const { label, drawn } = cutLabel("abcdefghij", 6);
+		expect(drawn).toBe(`abcd${LABEL_ELLIPSIS}`);
+		expect(label.width).toBe(6);
+		expect(label.text).toBe("abcdefghij");
+	});
+
+	it("is drawn empty where not even the ellipsis fits", () => {
+		expect(cutLabel("abcdefghij", 1).drawn).toBe("");
 	});
 });
 

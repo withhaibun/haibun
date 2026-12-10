@@ -52,7 +52,8 @@ describe("the palette in colour", () => {
 	});
 });
 
-/** The marks whose label text the contrast check reads: a chip writes on its fill, a bar on a plate. */
+/** The marks whose label text the contrast check reads: a chip writes on its fill, and a bar on a plate inside the bar, whole or cut to
+ *  the bar with an ellipsis in the same colour. */
 const LABELLED_KINDS = ["chip", "box"] as const;
 
 describe.each(THEMES.flatMap((theme) => [false, true].flatMap((monochrome) => LABELLED_KINDS.map((kind) => ({ theme, monochrome, kind })))))(

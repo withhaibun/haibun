@@ -37,21 +37,17 @@ export function nodeVisualOf(mark: NodeMark, chipLabel: string, three: ChipThree
 	return spriteVisual(
 		paintMarkScene(mark, {
 			three,
-			makeLabel: (label) => {
-				const text = makeTroikaText(label.text, {
+			makeLabel: (label) =>
+				makeTroikaText(label.text, {
 					fontSize: label.height,
 					color: label.colors.text,
 					renderOrder: label.renderOrder.text,
 					anchor: label.anchor,
 					emphasis: false,
-					laidOut: () => {
-						label.measured(text);
-						laidOut();
-					},
+					laidOut,
 					plate: { three, color: label.colors.plate, renderOrder: label.renderOrder.plate },
-				});
-				return text;
-			},
+					fit: label.fit,
+				}),
 			palette,
 			renderOrder: NODE_RENDER_ORDER,
 			showLabel,

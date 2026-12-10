@@ -367,13 +367,35 @@ export function plateGeometry(textBounds: readonly [number, number, number, numb
 	return { w: maxX - minX + 2 * pad, h: maxY - minY + 2 * pad, cx: (minX + maxX) / 2, cy: (minY + maxY) / 2 };
 }
 
+/** The character a label that is cut to its mark's width ends with. */
+export const LABEL_ELLIPSIS = "\u2026";
+
+/** Returns how many leading characters of a laid-out text end within `fit` with an ellipsis `ellipsisWidth` wide after them: 0 where not
+ *  even the ellipsis fits. `ends` holds each character's end, measured from the text's start. */
+export const fittedLength = (ends: readonly number[], fit: number, ellipsisWidth: number): number => {
+	const over = ends.findIndex((end) => end + ellipsisWidth > fit);
+	return over === -1 ? ends.length : over;
+};
+
+/** Returns the end of each character of troika's laid-out text, measured from the text's start, from its caret positions (start, end,
+ *  bottom and top of each character). */
+const caretEnds = (carets: Float32Array): number[] => Array.from({ length: carets.length / 4 }, (_, i) => (carets[i * 4 + 1] ?? 0) - (carets[0] ?? 0));
+
+/** Returns `drawn` cut to `length` characters, without a trailing space or half of a surrogate pair, followed by the ellipsis. */
+const cutText = (drawn: string, length: number): string => {
+	const kept = drawn.slice(0, /[\uD800-\uDBFF]/.test(drawn.charAt(length - 1)) ? length - 1 : length).trimEnd();
+	return length <= 0 ? "" : `${kept}${drawnText(LABEL_ELLIPSIS)}`;
+};
+
 /** A plain text label: troika's SDF text in `color`, `fontSize` world units tall, standing at `anchor` against its position,
  *  drawn over the scene without depth and not picked. `emphasis` draws it heavier, as a heading. A `plate` is drawn behind the text,
- *  sized to its measured bounds. The scene turns it to the camera each frame through `faceCamera`. `laidOut` runs once its measured
- *  text arrives, off the main thread, so a resting scene draws it. */
+ *  sized to its measured bounds. A label given a `fit` stands on a mark that wide: where its measured text is wider, it is cut and ends
+ *  with an ellipsis, measured again, and cut further until it is within `fit`, while `text` still returns the whole text. The scene turns
+ *  it to the camera each frame through `faceCamera`. `laidOut` runs once its measured text arrives, off the main thread, so a resting
+ *  scene draws it. */
 export function makeTroikaText(
 	content: string,
-	d: { fontSize: number; color: string; renderOrder: number; anchor: TTextAnchor; emphasis: boolean; laidOut: () => void; plate?: TLabelPlate },
+	d: { fontSize: number; color: string; renderOrder: number; anchor: TTextAnchor; emphasis: boolean; laidOut: () => void; plate?: TLabelPlate; fit?: number | undefined },
 ): LabelVisual {
 	let shown = content;
 	const t = depthlessText(content, d);
@@ -384,9 +406,19 @@ export function makeTroikaText(
 	t.raycast = () => undefined;
 	const plate = d.plate === undefined ? undefined : platedBehind(t, d.plate);
 	const measured = () => {
-		const bounds = t.textRenderInfo?.blockBounds;
-		if (plate && bounds) {
-			const g = plateGeometry(bounds, d.fontSize);
+		const info = t.textRenderInfo;
+		if (d.fit !== undefined && info !== undefined && t.text !== "" && info.blockBounds[2] - info.blockBounds[0] > d.fit) {
+			// A text cut before ends with its ellipsis, whose measured width the next cut uses, and loses at least one more character.
+			const ends = caretEnds(info.caretPositions);
+			const ellipsis = drawnText(LABEL_ELLIPSIS);
+			const kept = t.text.endsWith(ellipsis) ? t.text.length - ellipsis.length : undefined;
+			const ellipsisWidth = kept === undefined ? d.fontSize : (ends.at(-1) ?? 0) - (ends[kept - 1] ?? 0);
+			t.text = cutText(t.text, kept === undefined ? fittedLength(ends, d.fit, ellipsisWidth) : Math.min(fittedLength(ends.slice(0, kept), d.fit, ellipsisWidth), kept - 1));
+			t.sync(measured);
+			return;
+		}
+		if (plate && info) {
+			const g = t.text === "" ? { w: 0, h: 0, cx: 0, cy: 0 } : plateGeometry(info.blockBounds, d.fontSize);
 			plate.mesh.scale.set(g.w, g.h, 1);
 			plate.mesh.position.set(g.cx, g.cy, 0);
 		}

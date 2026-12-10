@@ -39,16 +39,15 @@ type TTurnable<G> = { rotateY(angle: number): G };
  *  group's box in a lane view are drawn as this face alone, since a box's side faces would show past its outline. */
 export const laneFace = <G>(three: { PlaneGeometry: new (w: number, h: number) => TTurnable<G> }, w: number, h: number): G => new three.PlaneGeometry(w, h).rotateY(Math.PI / 2);
 
-/** A mark's label: its text, its height in world units, its text and plate colours, where it stands against its position, and the render
- *  orders of its plate and its text. */
+/** A mark's label: its text, its height in world units, its text and plate colours, where it stands against its position, the render
+ *  orders of its plate and its text, and the width it is cut to on a mark with an extent, which a mark without one leaves undefined. */
 export type TMarkLabel = {
 	text: string;
 	height: number;
 	colors: Pick<TMarkColors, "text" | "plate">;
 	anchor: TTextAnchor;
 	renderOrder: { plate: number; text: number };
-	/** Places the label against its mark, each time its text is measured. */
-	measured: (label: LabelVisual) => void;
+	fit: number | undefined;
 };
 export type NodeShapeDeps = {
 	three: ShapeThree;
@@ -75,10 +74,6 @@ export const MARK_LAYER = { fill: 0, outline: 1, plate: 2, text: 3 } as const;
 export const markHalfExtent = (mark: NodeMark, n: LayoutNode): THalfExtent =>
 	mark.kind === "box" ? { rx: 0, ry: GANTT_BAR_H / 2, rz: Math.max(mark.zExtent ?? 0, GANTT_MIN_BAR_W) / 2 } : { rx: collideRadius(n), ry: chipTextHeight(n), rz: 0 };
 
-/** Returns where a label starts along a mark's span of `length`, from the span's start: `inset` inside the span where the label's
- *  measured `width` fits, or `inset` past the span's end where it doesn't, so the label never crosses the mark's outline. */
-export const labelStart = (length: number, width: number, inset: number): number => (width + 2 * inset <= length ? inset : length + inset);
-
 /** A type-coloured duration bar spanning z by mark.zExtent, with one outline in the mark's border colour around the face the lane
  *  views look at, and a plain text label on its plate at its start face. Where the camera looks straight at the marks' plane, the
  *  bar is that face alone, since a box's side faces would show past its outline. */
@@ -103,12 +98,12 @@ export function boxShape(mark: NodeMark, d: NodeShapeDeps): TPainted {
 	// The label stands on its plate, so it reads over the bar's fill, its outline, its glow and the scene past the bar's end.
 	// A sequence participant's name is an upright HEADER centred above its vertical lifeline (screen-up is earliest-z
 	// there), as a sequence diagram reads. The label faces the camera, so the name stays legible from any orbit. A gantt row's
-	// label reads along the bar from its start, or after its end where the bar is shorter than the name.
+	// label reads along the bar from its start, inset from both ends, and is cut to that width, so it never crosses the bar's outline.
 	const anchor: TTextAnchor = d.headerLabel ? { x: "center", y: "bottom" } : { x: "left", y: "middle" };
 	const renderOrder = { plate: d.renderOrder + MARK_LAYER.plate, text: d.renderOrder + MARK_LAYER.text };
-	const place = (l: LabelVisual) => l.object.position.set(0, 0, -zLen / 2 + (d.headerLabel ? 0 : labelStart(zLen, l.width, GANTT_LABEL_INSET)));
-	const label = d.makeLabel({ text: mark.label, height: chipTextHeight(mark), colors, anchor, renderOrder, measured: place });
-	place(label);
+	const fit = d.headerLabel ? undefined : zLen - 2 * GANTT_LABEL_INSET;
+	const label = d.makeLabel({ text: mark.label, height: chipTextHeight(mark), colors, anchor, renderOrder, fit });
+	label.object.position.set(0, 0, -zLen / 2 + (d.headerLabel ? 0 : GANTT_LABEL_INSET));
 	box.add(label.object as unknown as Obj3D);
 	return { object: box, labels: [label] };
 }

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { paintMarkScene, boxShape, labelStart, MARK_LAYER, type NodeShapeDeps, type ShapeThree, type TMarkLabel } from "./node-shapes.js";
-import { INITIAL_PALETTE } from "./scene-theme.js";
+import { paintMarkScene, boxShape, MARK_LAYER, type NodeShapeDeps, type ShapeThree, type TMarkLabel } from "./node-shapes.js";
+import { INITIAL_PALETTE, markColors } from "./scene-theme.js";
 import type { LabelVisual } from "../domains/graph-types.js";
 import type { NodeMark } from "../domains/graph-scene.js";
 import { GANTT_BAR_H, GANTT_BAR_D, GANTT_MIN_BAR_W, GANTT_LABEL_INSET } from "../derivations/gantt-layout.js";
@@ -21,7 +21,7 @@ const boxMark = (zExtent: number, over: Partial<NodeMark> = {}): NodeMark => ({
 // child offsets, colours) is asserted without a GPU. The scene injects the real AFRAME.THREE and makeTroikaText at runtime.
 type RecBox = { geometry: { w: number; h: number; d?: number; turnedY?: number }; material: { color: string }; renderOrder: number; children: unknown[] };
 type RecOutline = { geometry: { of: { w: number; h: number; turnedY: number } }; material: { color: string }; renderOrder: number };
-type RecLabel = LabelVisual & Pick<TMarkLabel, "anchor" | "height" | "colors" | "renderOrder" | "measured"> & { width: number };
+type RecLabel = LabelVisual & Pick<TMarkLabel, "anchor" | "height" | "colors" | "renderOrder" | "fit"> & { width: number };
 
 const v3 = () => {
 	const v = {
@@ -39,7 +39,7 @@ const v3 = () => {
 
 const harness = (): { deps: NodeShapeDeps; labels: RecLabel[] } => {
 	const labels: RecLabel[] = [];
-	const makeLabel = ({ text, height, colors, anchor, renderOrder, measured }: TMarkLabel): LabelVisual => {
+	const makeLabel = ({ text, height, colors, anchor, renderOrder, fit }: TMarkLabel): LabelVisual => {
 		const label: RecLabel = {
 			object: { position: v3(), scale: v3(), renderOrder: renderOrder.text },
 			text,
@@ -52,7 +52,7 @@ const harness = (): { deps: NodeShapeDeps; labels: RecLabel[] } => {
 			height,
 			colors,
 			renderOrder,
-			measured,
+			fit,
 		};
 		labels.push(label);
 		return label;
@@ -169,22 +169,27 @@ describe("polymorphic paint (mark → three.js geometry, GPU-free)", () => {
 		expect(deep.geometry).toMatchObject({ w: GANTT_BAR_D, h: GANTT_BAR_H, d: 40 });
 	});
 
-	it("boxShape keeps a label that fits inside its bar, and places one that doesn't after the bar's end, once its text is measured", () => {
+	it("boxShape cuts a bar's label to the bar's length inset from both ends, and starts it inside the bar, so it never crosses the outline", () => {
 		const { deps, labels } = harness();
-		boxShape(boxMark(40), deps);
-		const [label] = labels;
-		if (!label) throw new Error("boxShape drew no label");
-		label.width = 40 - 2 * GANTT_LABEL_INSET;
-		label.measured(label);
-		expect(label.object.position.z, "it fits: inset from the start face").toBe(-20 + GANTT_LABEL_INSET);
-		label.width = 41;
-		label.measured(label);
-		expect(label.object.position.z, "it doesn't fit: inset past the end face").toBe(20 + GANTT_LABEL_INSET);
+		boxShape(boxMark(40, { label: "Design" }), deps);
+		boxShape(boxMark(40, { label: "a name longer than its bar" }), deps);
+		expect(
+			labels.map((l) => [l.fit, l.object.position.z]),
+			"a short and a long name in one bar width stand alike",
+		).toEqual([
+			[40 - 2 * GANTT_LABEL_INSET, -20 + GANTT_LABEL_INSET],
+			[40 - 2 * GANTT_LABEL_INSET, -20 + GANTT_LABEL_INSET],
+		]);
+		labels.shift();
+		expect(labels[0]?.text, "the label holds the whole name, which the hover and the reading show").toBe("a name longer than its bar");
+		const { text, plate } = markColors(deps.palette, "colour:Task", "box");
+		expect(labels[0]?.colors, "a cut label is written in the pair the contrast check reads (scene-theme.test.ts)").toMatchObject({ text, plate });
 	});
 
-	it("labelStart starts a label inside a span it fits, and past the span's end where it doesn't", () => {
-		expect(labelStart(10, 8, 1)).toBe(1);
-		expect(labelStart(10, 8.5, 1)).toBe(11);
+	it("boxShape doesn't cut a header label, which stands above the bar rather than on it", () => {
+		const header = harness();
+		boxShape(boxMark(40), { ...header.deps, headerLabel: true });
+		expect(header.labels[0]?.fit).toBeUndefined();
 	});
 
 	it("boxShape floors a tiny zExtent to the minimum bar length", () => {
