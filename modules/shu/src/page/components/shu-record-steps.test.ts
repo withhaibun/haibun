@@ -7,6 +7,9 @@ import { catalogOf } from "../../test/catalog-fixture.js";
 import { declareRegistry } from "../../test/catalog-fixture.js";
 import { installAuthority, installConduit, installServedConduit } from "../root.js";
 import { TestConduit } from "../../test/setup.js";
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
+import { SHU_TAG } from "../../domains/elements.js";
+import { ARIA_PART } from "../../domains/aria.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { heldOwnRootActions, recordSteps } from "../controllers/registry-controller.js";
 import { RefusedCall } from "@haibun/core/lib/rpc-wire.js";
@@ -359,5 +362,66 @@ describe("<shu-record-steps>", () => {
 		inspect.press();
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		expect(followed.map((call) => call.method)).toEqual(["Permits-inspectPermit"]);
+	});
+
+	it("holds a step whose description is markdown in a tooltip, with the description as the button's accessible description and no title", async () => {
+		const catalog = { ...catalogOf({ types: [PERMIT] }), references: { "permit-ref": { refDomain: "permit-ref", targetDomain: "permit", targetPersistedAs: PERMIT } } };
+		const listed = stepsShown(
+			[
+				{
+					method: "Permits-describePermit",
+					stepperName: "Permits",
+					stepName: "describePermit",
+					pattern: "describe permit {permit}",
+					description: "Describes a permit.",
+					descriptionMedia: MEDIA_TYPE.markdown,
+					paramDomains: { permit: "permit-ref" },
+				},
+			],
+			{ "permit-ref": { description: "A reference to a permit.", persistedAs: PERMIT } },
+			catalog,
+		);
+		declareRegistry({ steps: listed.steps, domains: listed.domains, concerns: catalog, predicates: [] });
+		const el = new ShuRecordSteps();
+		el.setAttribute("compact", "");
+		el.setAttribute("label", PERMIT);
+		el.setAttribute("record-id", "permit-100");
+		document.body.appendChild(el);
+		await el.updateComplete;
+		const button = el.shadowRoot?.querySelector("button");
+		if (button == null) throw new Error("the steps bar doesn't hold a button");
+		expect(button.closest(SHU_TAG.TOOLTIP)).not.toBeNull();
+		expect(button.hasAttribute("title")).toBe(false);
+		expect(button.getAttribute(ARIA_PART.description)).toBe("Describes a permit.");
+	});
+
+	it("holds a step whose description states no media with its title and no tooltip", async () => {
+		const catalog = { ...catalogOf({ types: [PERMIT] }), references: { "permit-ref": { refDomain: "permit-ref", targetDomain: "permit", targetPersistedAs: PERMIT } } };
+		const listed = stepsShown(
+			[
+				{
+					method: "Permits-revokePermit",
+					stepperName: "Permits",
+					stepName: "revokePermit",
+					pattern: "revoke permit {permit}",
+					description: "Revokes a permit.",
+					kaname: true,
+					paramDomains: { permit: "permit-ref" },
+				},
+			],
+			{ "permit-ref": { description: "A reference to a permit.", persistedAs: PERMIT } },
+			catalog,
+		);
+		declareRegistry({ steps: listed.steps, domains: listed.domains, concerns: catalog, predicates: [] });
+		const el = new ShuRecordSteps();
+		el.setAttribute("compact", "");
+		el.setAttribute("label", PERMIT);
+		el.setAttribute("record-id", "permit-100");
+		document.body.appendChild(el);
+		await el.updateComplete;
+		const button = el.shadowRoot?.querySelector("button");
+		if (button == null) throw new Error("the steps bar doesn't hold a button");
+		expect(button.hasAttribute("title")).toBe(true);
+		expect(button.closest(SHU_TAG.TOOLTIP)).toBeNull();
 	});
 });
