@@ -105,6 +105,8 @@ const PolymorphicStateSchema = z.object({
 	nodeLabels: z.boolean(),
 	/** Draw edge predicate labels along links. */
 	edgeLabels: z.boolean(),
+	/** Draw in the theme's foreground and background alone, so labels read in any layout. */
+	monochrome: z.boolean(),
 	/** Positions the user pinned by dragging, id → [x,y]. Persisted so a dragged layout survives a reload (a page-wide layout choice). */
 	pins: z.record(z.string(), z.tuple([z.number(), z.number()])),
 	/** Keep the active (selected) node centred and readable through selection changes and re-layouts. */
@@ -132,6 +134,7 @@ const POLYMORPHIC_INITIAL_STATE: z.input<typeof PolymorphicStateSchema> = {
 	labelAsZ: false,
 	nodeLabels: true,
 	edgeLabels: true,
+	monochrome: false,
 	pins: {},
 	follow: false,
 	prune: false,
@@ -164,6 +167,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		"labelAsZ",
 		"nodeLabels",
 		"edgeLabels",
+		"monochrome",
 		"pins",
 		"follow",
 		"prune",
@@ -601,6 +605,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 			labelAsZ: s.labelAsZ,
 			nodeLabels: s.nodeLabels,
 			edgeLabels: s.edgeLabels,
+			monochrome: s.monochrome,
 			follow: s.follow,
 			prune: s.prune,
 			readAsDocument: s.readAsDocument,

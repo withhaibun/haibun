@@ -88,12 +88,39 @@ const harness = (): { deps: NodeShapeDeps; labels: RecLabel[] } => {
 		constructor(public params: Record<string, unknown>) {}
 	}
 	class CanvasTexture {}
-	const three = { Mesh, BoxGeometry, MeshBasicMaterial, Sprite, SpriteMaterial, CanvasTexture } as unknown as ShapeThree;
-	return { deps: { three, makeLabel, textColor: "#111", sceneTextColor: "#eee", borderColor: "#ccc", fontFamily: "Theme Sans", renderOrder: 20, showLabel: true }, labels };
+	class EdgesGeometry {
+		constructor(public of: BoxGeometry) {}
+	}
+	class LineSegments extends Mesh {}
+	const three = {
+		Mesh,
+		BoxGeometry,
+		MeshBasicMaterial,
+		Sprite,
+		SpriteMaterial,
+		CanvasTexture,
+		EdgesGeometry,
+		LineSegments,
+		LineBasicMaterial: MeshBasicMaterial,
+	} as unknown as ShapeThree;
+	return {
+		deps: {
+			three,
+			makeLabel,
+			textColor: "#111",
+			sceneTextColor: "#eee",
+			borderColor: "#ccc",
+			surfaceOf: (color: string) => color,
+			fontFamily: "Theme Sans",
+			renderOrder: 20,
+			showLabel: true,
+		},
+		labels,
+	};
 };
 
 describe("polymorphic paint (mark → three.js geometry, GPU-free)", () => {
-	it("boxShape spans z by mark.zExtent (time is the z axis), its label at the start face in the scene colour", () => {
+	it("boxShape spans z by mark.zExtent (time is the z axis), edged in the border colour, its label at the start face in the scene colour", () => {
 		const { deps, labels } = harness();
 		const painted = boxShape(boxMark(40), deps);
 		const box = painted.object as unknown as RecBox;
@@ -101,7 +128,9 @@ describe("polymorphic paint (mark → three.js geometry, GPU-free)", () => {
 		expect(box.material.color).toBe("colour:Task");
 		const [label] = labels;
 		expect(painted.labels).toEqual([label]); // the scene turns it to the camera
-		expect(box.children).toEqual([label?.object]);
+		const [edge] = box.children as RecBox[];
+		expect(edge?.material.color).toBe("#ccc");
+		expect(box.children).toEqual([edge, label?.object]);
 		expect(label?.object.position.z).toBe(-20 + GANTT_LABEL_INSET); // inset from the bar's start (earliest-z) face
 		expect(label?.color).toBe("#eee"); // off-chip text → the SCENE colour (white-on-black in dark), not the chip's dark
 	});
@@ -136,7 +165,7 @@ describe("polymorphic paint (mark → three.js geometry, GPU-free)", () => {
 		expect(box.material.color).toBe("colour:Task");
 		expect(painted.labels).toEqual([]);
 		expect(labels).toEqual([]);
-		expect(box.children).toEqual([]);
+		expect(box.children).toHaveLength(1); // its edge
 	});
 });
 

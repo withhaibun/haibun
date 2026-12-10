@@ -24,14 +24,19 @@ export type ShapeThree = {
 	Sprite: new (material: unknown) => SpriteObj;
 	SpriteMaterial: new (params: Record<string, unknown>) => unknown;
 	CanvasTexture: new (canvas: unknown) => unknown;
+	EdgesGeometry: new (geometry: unknown) => unknown;
+	LineSegments: new (geometry: unknown, material: unknown) => Obj3D;
+	LineBasicMaterial: new (params: Record<string, unknown>) => unknown;
 };
 export type NodeShapeDeps = {
 	three: ShapeThree;
 	/** Builds a plain text label `height` world units tall in `color`, standing at `anchor` against its position. */
 	makeLabel: (text: string, height: number, color: string, anchor: TTextAnchor) => LabelVisual;
-	textColor: string; // text ON a token (over the light type-colour fill), dark in both themes
+	textColor: string; // text ON a token: dark on a light type colour, or the foreground in monochrome
 	sceneTextColor: string; // text OFF a token, on the scene background (the box label), foreground colour
 	borderColor: string;
+	/** The fill of a mark, given its type's colour. */
+	surfaceOf: (typeColor: string) => string;
 	/** The typeface a painted mark writes its name in: the theme's. */
 	fontFamily: string;
 	renderOrder: number;
@@ -42,13 +47,18 @@ export type NodeShapeDeps = {
 /** What a mark paints: its object, and the labels the scene turns to the camera each frame. */
 type TPainted = { object: Obj3D; labels: LabelVisual[] };
 
-/** A type-coloured 3D duration box spanning z by mark.zExtent, with a plain text label at its start face. */
+/** A type-coloured 3D duration box spanning z by mark.zExtent, edged in the mark's border colour, with a plain text label at its start face. */
 export function boxShape(mark: NodeMark, d: NodeShapeDeps): TPainted {
 	if (mark.zExtent === undefined) throw new Error(`boxShape: box mark ${mark.id} lacks the zExtent its presenter supplies (assertNodeMark)`);
 	const zLen = Math.max(mark.zExtent, GANTT_MIN_BAR_W);
 	// Time is the z axis: the box spans z by its duration (thin on x = depth, GANTT_BAR_H tall on y = its lane).
-	const box = new d.three.Mesh(new d.three.BoxGeometry(GANTT_BAR_D, GANTT_BAR_H, zLen), new d.three.MeshBasicMaterial({ color: mark.color, transparent: true, depthWrite: false }));
+	const geometry = new d.three.BoxGeometry(GANTT_BAR_D, GANTT_BAR_H, zLen);
+	const box = new d.three.Mesh(geometry, new d.three.MeshBasicMaterial({ color: d.surfaceOf(mark.color), transparent: true, depthWrite: false }));
 	box.renderOrder = d.renderOrder;
+	// The edge gives a bar its shape where its fill is near the scene's colour, as a pale type colour or a monochrome bar is.
+	const edge = new d.three.LineSegments(new d.three.EdgesGeometry(geometry), new d.three.LineBasicMaterial({ color: d.borderColor, transparent: true, depthWrite: false }));
+	edge.renderOrder = d.renderOrder;
+	box.add(edge);
 	if (!d.showLabel) return { object: box, labels: [] };
 	// The bar label is plain text that overflows a short bar onto the dark scene, use the scene foreground, not the
 	// on-chip dark text, so it reads (white on black in dark mode) instead of vanishing black-on-black.
@@ -96,7 +106,7 @@ function lozengeShape(mark: NodeMark, d: NodeShapeDeps): TPainted {
 	// A faint lozenge (a property the data doesn't use) fades its fill alone and writes its name in the scene's own text colour, so
 	// the name holds its contrast against the scene in either theme where dark text on a faded fill would sink into a dark scene.
 	ctx.globalAlpha = mark.faint ? FAINT_FILL : 1;
-	ctx.fillStyle = mark.color;
+	ctx.fillStyle = d.surfaceOf(mark.color);
 	ctx.fill();
 	ctx.lineWidth = 2;
 	ctx.strokeStyle = d.borderColor;

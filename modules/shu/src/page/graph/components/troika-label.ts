@@ -88,7 +88,7 @@ export type ChipThree = GlowThree & {
 type ChipDeps = {
 	fontSize: number; // world height of the glyphs
 	renderOrder: number;
-	textColor: string; // dark, on the light type-colour background (the chip's text)
+	textColor: string; // the chip's text, on its background: dark on a light type colour, or the foreground in monochrome
 	borderColor: string; // the chip's own edge, so a pale type colour still has a shape against a light page
 	badge: { surface: string; text: string }; // the avatar badge's surface and its initials, a contrasting pair of the theme's
 	highlightColor: string; // the colour the active-node glow is drawn in when the chip wears one (setHighlighted)

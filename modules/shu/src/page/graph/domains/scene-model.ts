@@ -43,6 +43,8 @@ export interface GraphSceneConfig {
 	nodeLabels: boolean;
 	/** Draw predicate labels along edges; false hides them from the canvas. */
 	edgeLabels: boolean;
+	/** Draw in the theme's foreground and background alone, so labels read in any layout; a type is distinguished by its badge and group. */
+	monochrome: boolean;
 	/** Keep the active (selected) node centred and readable: every selection change and every settle re-frames its
 	 *  local context (the node + its 1-hop neighbours), keeping the user's orbit. */
 	follow: boolean;
@@ -95,6 +97,7 @@ export const DEFAULT_CONFIG: GraphSceneConfig = {
 	labelAsZ: false,
 	nodeLabels: true,
 	edgeLabels: true,
+	monochrome: false,
 	follow: false,
 	prune: false,
 	readAsDocument: false,

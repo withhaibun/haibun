@@ -21,7 +21,7 @@ export type TNodeLook = { palette: TScenePalette; highlightColor: string; showLa
 export function nodeVisualOf(mark: NodeMark, chipLabel: string, three: ChipThree & ShapeThree, look: TNodeLook): NodeVisual {
 	const { palette, highlightColor, showLabel, headerLabel, laidOut } = look;
 	if (mark.kind === "chip" || mark.kind === "square")
-		return makeTroikaChip(chipLabel, mark.color, three, {
+		return makeTroikaChip(chipLabel, palette.surfaceOf(mark.color), three, {
 			fontSize: chipTextHeight(mark),
 			renderOrder: NODE_RENDER_ORDER,
 			textColor: palette.chipText,
@@ -36,9 +36,10 @@ export function nodeVisualOf(mark: NodeMark, chipLabel: string, three: ChipThree
 		paintMarkScene(mark, {
 			three,
 			makeLabel: (text, h, color, anchor) => makeTroikaText(text, { fontSize: h, color, renderOrder: NODE_RENDER_ORDER, anchor, emphasis: false, laidOut }),
-			textColor: palette.chipText, // on a chip: dark on the light type colour
+			textColor: palette.chipText, // on a chip: dark on a light type colour, or the foreground in monochrome
 			sceneTextColor: palette.sceneText, // off a chip (box label): foreground on the scene background
 			borderColor: palette.nodeBorder,
+			surfaceOf: palette.surfaceOf,
 			fontFamily: palette.fontFamily,
 			renderOrder: NODE_RENDER_ORDER,
 			showLabel,

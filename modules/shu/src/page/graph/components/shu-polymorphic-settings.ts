@@ -173,7 +173,7 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 		return this.forces[option] === undefined;
 	}
 
-	/** Labels: whether node chips and edge predicates show text on the canvas. */
+	/** Labels: whether node chips and edge predicates show text on the canvas, and whether the graph is drawn in monochrome so they read. */
 	private renderLabels(): TemplateResult {
 		const o = this.options;
 		return html`
@@ -182,6 +182,9 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 			</shu-field>
 			<shu-field label="edge labels" trailing>
 				<input type="checkbox" data-concern=${SHU_CONCERNS["polymorphic-edge-labels"]} .checked=${o.edgeLabels} @change=${(e: Event) => this.onChange({ edgeLabels: (e.target as HTMLInputElement).checked })}>
+			</shu-field>
+			<shu-field label="monochrome" trailing>
+				<input type="checkbox" data-concern=${SHU_CONCERNS["polymorphic-monochrome"]} .checked=${o.monochrome} @change=${(e: Event) => this.onChange({ monochrome: (e.target as HTMLInputElement).checked })}>
 			</shu-field>
 		`;
 	}

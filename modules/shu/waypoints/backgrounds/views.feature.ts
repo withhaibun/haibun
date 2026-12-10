@@ -21,7 +21,7 @@ import {
 } from "@haibun/shu/test/step-ui.js";
 import { CLICK_MODE, DOMAIN_PAGE_LOCATOR, DOMAIN_PAGE_ROLE, roleTarget, TARGET_ORDINAL, targetInPlace, type TElementState } from "@haibun/web-playwright/domains.js";
 import { RAIL_POSITION_MAX } from "@haibun/shu/page/derivations/rail.js";
-import { READ_STATE } from "@haibun/shu/page/graph/domains/views.js";
+import { DRAWN_IN_MONOCHROME, READ_STATE } from "@haibun/shu/page/graph/domains/views.js";
 import { FRAME_KIND } from "@haibun/core/lib/records/domains/axioms.js";
 import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
 
@@ -113,6 +113,7 @@ export const views = {
 	graphReadsActor: (view: string, name: string) => `graph ${targetTerm(view)} reads actor ${name}`,
 	graphReadsEdge: (view: string, predicate: string) => `graph ${targetTerm(view)} reads an edge ${predicate}`,
 	graphIsAtRest: (view: string) => `graph ${targetTerm(view)} is at rest`,
+	graphIsMonochrome: (view: string) => `graph ${targetTerm(view)} is drawn in monochrome`,
 	graphPlacesTasks: (view: string, count: string) => `graph ${targetTerm(view)} places ${count} tasks on its calendar`,
 	graphFollows: (view: string) => `graph ${targetTerm(view)} follows its active node`,
 	openGraphSettings: (view: string, group: string) => `open the ${group} settings of graph ${targetTerm(view)}`,
@@ -420,6 +421,8 @@ export const backgrounds: TKirejiExport = {
 			readAtOnce.present(holdingInPlace(concernLocator(SHU_CONCERNS["polymorphic-a11y"]), EDGE_LABEL)),
 		),
 		...inReading("Read that a graph is at rest", [stateIs(T["polymorphic-a11y"], SHU_ATTR.ARIA_BUSY, "false")], views.graphIsAtRest(VIEW)),
+		"A graph drawn in monochrome shows each mark in the theme's foreground on its background, so its reading states the mode, as each type is then distinguished by its badge and its group.",
+		...inReading("Read that a graph is drawn in monochrome", [holdsText(T["polymorphic-a11y"], DRAWN_IN_MONOCHROME)], views.graphIsMonochrome(VIEW)),
 		"A view that gives its axes a meaning names it: the gantt names the calendar span its tasks are placed on and how many it places.",
 		...proved("Read the tasks a calendar places", [expecting("{count} tasks"), holdsTextOf(T["polymorphic-axis-legend"], EXPECTED)], views.graphPlacesTasks(VIEW, "{count}")),
 

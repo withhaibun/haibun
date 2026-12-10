@@ -4,8 +4,8 @@ import { NODE_TEXT_COLOR } from "../derivations/layout-forces.js";
 import type { TCompassColors } from "./compass.js";
 
 /** What the scene draws with: edge labels and lines, text on a chip and on the scene, a mark's border, a type badge's surface and
- *  text, the typeface a painted mark writes in, the warm ramp a glow burns through, a focused node's edges, a disjointness, a
- *  particle, the focus text size, the compass and the scene's background. */
+ *  text, the typeface a painted mark writes in, the ramp a glow burns through, a focused node's edges, a disjointness, a
+ *  particle, the focus text size, the compass, the scene's background, and the colours a type's marks are drawn in. */
 export type TScenePalette = {
 	edgeLabel: string;
 	edgeLine: string;
@@ -21,7 +21,14 @@ export type TScenePalette = {
 	focusTextPx: number;
 	compass: TCompassColors;
 	background: string;
+	/** The fill of a mark, a chip, a bar or a lozenge, given its type's colour. */
+	surfaceOf: (typeColor: string) => string;
+	/** The colour of a type's area, a group's box, given its type's colour. */
+	strokeOf: (typeColor: string) => string;
 };
+
+/** A type's own colour, which a palette in colour draws its marks in. */
+const typeColored = (typeColor: string): string => typeColor;
 
 /** The palette before the scene reads its theme. */
 export const INITIAL_PALETTE: TScenePalette = {
@@ -39,6 +46,8 @@ export const INITIAL_PALETTE: TScenePalette = {
 	focusTextPx: 13,
 	compass: { fg: "#e0e0e0", accent: "#4ac080", dim: "#666" },
 	background: "#ffffff",
+	surfaceOf: typeColored,
+	strokeOf: typeColored,
 };
 
 /** A theme colour token as `element` reads it, or `fallback` where the theme doesn't state it. */
@@ -59,27 +68,40 @@ function themeLengthPx(element: HTMLElement, token: string): number {
 	return px;
 }
 
-/** Returns the palette the live theme states where `element` renders. Text on a chip is dark on the light type colour in either
- *  theme, and a glow burns through the ramp of its surface: `--shu-invert` is the theme's own dark signal (1 in dark). */
-export const scenePalette = (element: HTMLElement): TScenePalette => ({
-	edgeLabel: themeColor(element, "--shu-fg-muted", INITIAL_PALETTE.edgeLabel),
-	edgeLine: themeColor(element, "--shu-fg-faded", INITIAL_PALETTE.edgeLine),
-	chipText: themeColor(element, "--shu-fg-on-swatch", INITIAL_PALETTE.chipText),
-	sceneText: themeColor(element, "--shu-fg", INITIAL_PALETTE.sceneText),
-	nodeBorder: themeColor(element, "--shu-border-strong", INITIAL_PALETTE.nodeBorder),
-	// A type badge is a surface of the page beside the type-coloured chip, with the page's own text on it, so the pair contrasts in
-	// either theme.
-	badge: { surface: themeColor(element, "--shu-bg-elevated", INITIAL_PALETTE.badge.surface), text: themeColor(element, "--shu-fg", INITIAL_PALETTE.badge.text) },
-	fontFamily: themeColor(element, "--shu-font-family", INITIAL_PALETTE.fontFamily),
-	glowRamp: themeColor(element, "--shu-invert", "0") === "1" ? GLOW_RAMP.dark : GLOW_RAMP.light,
-	focusEdge: themeColor(element, "--shu-fg", INITIAL_PALETTE.focusEdge),
-	disjointEdge: themeColor(element, "--shu-error", INITIAL_PALETTE.disjointEdge),
-	particle: themeColor(element, "--shu-accent", INITIAL_PALETTE.particle),
-	focusTextPx: themeLengthPx(element, "--shu-font-md"),
-	compass: {
-		fg: themeColor(element, "--shu-fg", INITIAL_PALETTE.compass.fg),
-		accent: themeColor(element, "--shu-accent", INITIAL_PALETTE.compass.accent),
-		dim: themeColor(element, "--shu-fg-faded", INITIAL_PALETTE.compass.dim),
-	},
-	background: themeColor(element, "--shu-bg", INITIAL_PALETTE.background),
-});
+/** A theme colour token's value, or `fallback` where the theme doesn't state it. */
+export type TThemeToken = (token: string, fallback: string) => string;
+
+/** Returns the palette a theme's tokens state, in colour or in monochrome. In colour, text on a chip is dark on the light type
+ *  colour in either theme, and a glow burns through the warm ramp of its surface: `--shu-invert` is the theme's own dark signal (1
+ *  in dark). In monochrome, a mark is the scene's background with the theme's foreground for its border and text, a group's area is
+ *  the strong border colour, and a glow breathes from the faded foreground to the foreground, so the light and dark themes swap
+ *  both and a type is distinguished by its badge's text and its group, not by hue (WCAG 1.4.1). */
+export const paletteOf = (token: TThemeToken, focusTextPx: number, monochrome: boolean): TScenePalette => {
+	const foreground = token("--shu-fg", INITIAL_PALETTE.sceneText);
+	const faded = token("--shu-fg-faded", INITIAL_PALETTE.edgeLine);
+	const border = token("--shu-border-strong", INITIAL_PALETTE.nodeBorder);
+	const background = token("--shu-bg", INITIAL_PALETTE.background);
+	return {
+		edgeLabel: token("--shu-fg-muted", INITIAL_PALETTE.edgeLabel),
+		edgeLine: faded,
+		chipText: monochrome ? foreground : token("--shu-fg-on-swatch", INITIAL_PALETTE.chipText),
+		sceneText: foreground,
+		nodeBorder: monochrome ? foreground : border,
+		// A type badge is a surface of the page beside the chip, with the page's own text on it, so the pair contrasts in either theme.
+		badge: { surface: token("--shu-bg-elevated", INITIAL_PALETTE.badge.surface), text: foreground },
+		fontFamily: token("--shu-font-family", INITIAL_PALETTE.fontFamily),
+		glowRamp: monochrome ? [faded, foreground] : token("--shu-invert", "0") === "1" ? GLOW_RAMP.dark : GLOW_RAMP.light,
+		focusEdge: foreground,
+		disjointEdge: token("--shu-error", INITIAL_PALETTE.disjointEdge),
+		particle: token("--shu-accent", INITIAL_PALETTE.particle),
+		focusTextPx,
+		compass: { fg: foreground, accent: token("--shu-accent", INITIAL_PALETTE.compass.accent), dim: faded },
+		background,
+		surfaceOf: monochrome ? () => background : typeColored,
+		strokeOf: monochrome ? () => border : typeColored,
+	};
+};
+
+/** Returns the palette the live theme states where `element` renders, in colour or in monochrome. */
+export const scenePalette = (element: HTMLElement, monochrome: boolean): TScenePalette =>
+	paletteOf((token, fallback) => themeColor(element, token, fallback), themeLengthPx(element, "--shu-font-md"), monochrome);

@@ -19,7 +19,7 @@
 import { ARIA_PART } from "../../../domains/aria.js";
 import { setAccessible } from "../../components/accessible-attributes.js";
 import { linkEndId, type FGNode } from "../domains/graph-types.js";
-import { READ_STATE } from "../domains/views.js";
+import { DRAWN_IN_MONOCHROME, READ_STATE } from "../domains/views.js";
 import { render } from "lit";
 import { REFERENCE_MARK_STYLE, TASK_STATE_MARKS, type TEventMarkerStyle } from "../../derivations/status-mark.js";
 import { refTpl } from "../../components/shu-ref.js";
@@ -49,6 +49,8 @@ export type TA11yRendererDeps = {
 	marks(): TReadingMarks;
 	/** The title of each box the picture draws around a group, empty while the view doesn't group its nodes. */
 	groups(): readonly string[];
+	/** Whether the picture is drawn in monochrome, which the reading states, since a type is then distinguished by its badge and group. */
+	monochrome(): boolean;
 	/** Open the node: the same entry a pointer click drives. */
 	onActivate(id: string): void;
 	/** Open an edge's source: the relation is a separate choice from following its target node. */
@@ -73,6 +75,8 @@ export type TReadingMarks = {
 };
 
 const NODE_ID_ATTR = "data-node-id";
+/** What the reading's status adds where the picture is drawn in monochrome. */
+export const MONOCHROME_STATED = `, ${DRAWN_IN_MONOCHROME}: each type is distinguished by its badge and its group`;
 const EDGE_KEY_ATTR = "data-edge-key";
 const DIMMED: FocusState = "dimmed";
 /** The attribute that names the record whose steps a `<shu-record-steps>` offers. */
@@ -322,7 +326,7 @@ export class A11yRenderer implements TGraphRenderer {
 		for (const id of ids) if (!this.lastIds.has(id)) added++;
 		let removed = 0;
 		for (const id of this.lastIds) if (!ids.has(id)) removed++;
-		const summary = graphSummary({ nodes, links });
+		const summary = `${graphSummary({ nodes, links })}${this.deps.monochrome() ? MONOCHROME_STATED : ""}`;
 		status.textContent = this.lastIds.size && (added || removed) ? `${added} added, ${removed} removed, ${summary}` : summary;
 		this.lastIds = ids;
 

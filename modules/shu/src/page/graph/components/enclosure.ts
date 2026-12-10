@@ -64,6 +64,8 @@ type EnclosureDeps = {
 	groupBy: () => GroupKeyMode;
 	grouped: () => boolean;
 	edgeLabelColor: () => string;
+	/** The colour a group's box is drawn in, given its type's colour. */
+	strokeOf: (typeColor: string) => string;
 	enclosureParent: () => Obj3D | undefined; // the forcegraph object3D the box group parents into (shared node coordinate space)
 	applyEnclosureFocus: () => void; // re-assert the active dim state on boxes created this pass
 	laidOut: () => void; // a title's measured text arrived, so a resting scene draws it
@@ -138,7 +140,7 @@ export class EnclosureController {
 	}
 
 	private createEnclosure(T: EnclosureThree, key: string, labelText: string): Enclosure {
-		const color = colorForType(key);
+		const color = this.deps.strokeOf(colorForType(key));
 		const boxMat = new T.MeshBasicMaterial({ color, transparent: true, opacity: ENCLOSURE_FILL_OPACITY, depthWrite: false, side: T.DoubleSide });
 		const box = new T.Mesh(this.unitBoxGeo, boxMat);
 		const edgeMat = new T.LineBasicMaterial({ color, transparent: true, opacity: ENCLOSURE_EDGE_OPACITY, depthWrite: false });
@@ -218,11 +220,6 @@ export class EnclosureController {
 			this.enclosuresMap.delete(key);
 		}
 		this.deps.applyEnclosureFocus(); // enclosures created this pass adopt the active dim state
-	}
-
-	/** Recolour the area titles in place under a theme change: a graphData re-feed would reheat the layout. */
-	recolorLabels(color: string): void {
-		for (const e of this.enclosuresMap.values()) e.label.color = color;
 	}
 
 	/** The area titles, which the scene turns to the camera each frame. */

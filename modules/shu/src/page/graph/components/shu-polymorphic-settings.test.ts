@@ -24,6 +24,7 @@ const OPTIONS: GraphSceneConfig = {
 	labelAsZ: false,
 	nodeLabels: true,
 	edgeLabels: true,
+	monochrome: false,
 	follow: false,
 	prune: false,
 	readAsDocument: false,
@@ -38,6 +39,7 @@ const LAYOUT = [
 	SHU_TARGETS["polymorphic-label-z"],
 	SHU_TARGETS["polymorphic-node-labels"],
 	SHU_TARGETS["polymorphic-edge-labels"],
+	SHU_TARGETS["polymorphic-monochrome"],
 ];
 const SCENES = [SHU_TARGETS["polymorphic-scene-picker"], SHU_TARGETS["polymorphic-scene-name"], SHU_TARGETS["polymorphic-scene-save"]];
 

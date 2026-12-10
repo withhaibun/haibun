@@ -6,7 +6,7 @@
  */
 import { describe, it, expect, vi } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { A11yRenderer, holdRecordSteps, RESCHEDULE_STEP_MS, type TA11yRendererDeps, type TReadingMarks } from "./a11y-renderer.js";
+import { A11yRenderer, holdRecordSteps, MONOCHROME_STATED, RESCHEDULE_STEP_MS, type TA11yRendererDeps, type TReadingMarks } from "./a11y-renderer.js";
 import { READ_STATE } from "../domains/views.js";
 import { TASK_STATE, TASK_STATES_FIELD } from "@haibun/core/lib/records/domains/task-state.js";
 import type { FGLink, FGNode } from "../domains/graph-types.js";
@@ -34,6 +34,7 @@ function harness(over: Partial<TA11yRendererDeps> = {}) {
 		labelOf: (n) => n.name,
 		marks: () => marks,
 		groups: () => [],
+		monochrome: () => false,
 		onActivate,
 		onEdgeActivate,
 		onFocus,
@@ -223,6 +224,12 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 		expect(status?.textContent).toBe("3 nodes (2 Note, 1 Principal) and 1 links");
 		renderer.draw({ nodes: [...nodes, { id: "p2", name: "a second agent", type: "Principal", z: 10 }], links });
 		expect(status?.textContent).toBe("1 added, 0 removed, 4 nodes (2 Note, 2 Principal) and 1 links");
+	});
+
+	it("the status line states that the picture is drawn in monochrome, where it is", () => {
+		const { renderer, region } = harness({ monochrome: () => true });
+		renderer.draw({ nodes, links });
+		expect(region.querySelector('[role="status"]')?.textContent).toBe(`3 nodes (2 Note, 1 Principal) and 1 links${MONOCHROME_STATED}`);
 	});
 
 	it("a repaint keeps the reader's place: the focused entry is focused again on the new document", () => {

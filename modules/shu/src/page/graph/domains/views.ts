@@ -43,3 +43,5 @@ export const READ_STATE = {
 	reference: "not held",
 	outOfPicture: "out of the picture",
 } as const;
+/** How an accessible reading states that the picture is drawn in monochrome. */
+export const DRAWN_IN_MONOCHROME = "drawn in monochrome";

@@ -355,6 +355,7 @@ export const {
 	"polymorphic-node-labels": plain("The control that shows the graph's node labels"),
 	"polymorphic-edge-labels": plain("The control that shows the graph's edge labels"),
 	"polymorphic-fit": plain("The control that fits the graph to its view"),
+	"polymorphic-monochrome": plain("The control that draws the graph in the theme's foreground and background alone"),
 	"polymorphic-follow": plain("The control that follows the latest step in the graph"),
 	"polymorphic-prune": plain("The control that prunes the graph"),
 	"polymorphic-read": plain("The control that reads the graph aloud"),

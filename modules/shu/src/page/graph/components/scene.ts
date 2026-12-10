@@ -397,6 +397,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		groupBy: () => this.groupBy,
 		grouped: () => this.groupingActive(), // a lane/2D view (gantt/sequence) suppresses enclosures: its lanes/actors ARE the grouping
 		edgeLabelColor: () => this.palette.edgeLabel,
+		strokeOf: (typeColor) => this.palette.strokeOf(typeColor),
 		enclosureParent: () => this.enclosureParent(),
 		applyEnclosureFocus: () => this.focusCtl.applyEnclosureFocus(),
 		laidOut: () => this.markDirty(WAKE_LABEL),
@@ -667,6 +668,8 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	setConfig(patch: Partial<GraphSceneConfig>): void {
 		const prev = this.config;
 		this.config = { ...prev, ...patch };
+		// A loaded scene draws every mark again in the palette of the mode; one that hasn't loaded reads the mode as it loads.
+		if (this.forcegraphEl !== undefined && patch.monochrome !== undefined && patch.monochrome !== prev.monochrome) this.applyTheme();
 		// Config seeded before the library laid out its first data: stored only; the first repaint reads it.
 		if (!this.libraryLaidOut) {
 			this.emitSceneChanged();
@@ -815,6 +818,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			// The groups the picture draws: the boxes around groups, or the headings a calendar draws over its sections.
 			groups: () =>
 				this.groupingActive() ? [...groupTitles(this.nodeMap.values(), this.groupBy, roleNounFor).values()] : (this.ganttAdornment?.sections.map(({ title }) => title) ?? []),
+			monochrome: () => this.effective.monochrome,
 			onActivate: (id) => this.openNode(id),
 			onEdgeActivate: (sourceId, predicate, targetId) => this.onEdgeChosen(sourceId, predicate, targetId),
 			onFocus: (id) => this.setHoveredNode(id),
@@ -1145,14 +1149,14 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 
 	/** Pull the scene background + edge colours from the live theme tokens. */
 	private applyTheme(): void {
-		this.palette = scenePalette(this);
+		this.palette = scenePalette(this, this.effective.monochrome);
 		this.graph?.backgroundColor(this.palette.background);
 		this.graph?.linkColor((l) => this.focusCtl.lineRgbaFor(l)); // re-pool line materials under the new theme colours
 		this.graph?.linkDirectionalArrowColor((l) => this.focusCtl.lineRgbaFor(l)); // arrows follow the same line rgba
 		// Labels keep their construction-time colour; recolour them in place: a graphData re-feed would
 		// reheat the layout (and the unchanged-model skip would suppress it anyway, leaving labels bg-on-bg).
 		for (const l of this.currentLinks) if (l.__label) l.__label.color = this.palette.edgeLabel;
-		this.enclosureCtl.recolorLabels(this.palette.edgeLabel);
+		this.enclosureCtl.clearEnclosures(); // the next geometry pass draws each box and its title in the new palette
 		if (this.focusId) this.applyFocus(); // re-assert focus colours under the new theme
 		this.egoOverlay.restyle();
 		// U-DECISION: a theme change rebuilds every node's object with the new palette, since a painted mark's canvas holds its

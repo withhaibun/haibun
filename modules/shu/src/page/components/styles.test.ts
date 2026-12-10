@@ -3,6 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 import { html, render } from "lit";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { iconToggle, shuBaseStyles, SHU_BASE, SHU_TOKENS, installShuTokens } from "./styles.js";
+import { THEMES, contrastRatio, hexTokens, themeBlock, type TTheme } from "./theme-tokens.test-fake.js";
 
 describe("shared icon controls", () => {
 	test("names glyphs and distinguishes actions, pressed toggles and expanded sections", () => {
@@ -54,11 +55,9 @@ describe("the base sheet", () => {
 		expect(controls).not.toMatch(/(?:background|border|color|padding|radius)\s*:/);
 	});
 
-	const paletteOf = (theme: string): Map<string, string> => {
-		const selector = theme === "light" ? /:host, :root\s*\{([^}]+)\}/ : /:root\[data-theme="dark"\]\s*\{([^}]+)\}/;
-		const block = SHU_TOKENS.match(selector)?.[1];
-		if (block === undefined) throw new Error(`The token sheet doesn't declare the ${theme} palette`);
-		const palette = new Map([...block.matchAll(/--shu-([\w-]+):\s*(#[\da-f]{6});/gi)].map(([, name, value]) => [String(name), String(value)]));
+	const paletteOf = (theme: TTheme): Map<string, string> => {
+		const block = themeBlock(theme);
+		const palette = hexTokens(block);
 		const hover = block
 			.match(/--shu-bg-hover:\s*rgba\(([\d.,\s]+)\)/)?.[1]
 			?.split(",")
@@ -78,24 +77,16 @@ describe("the base sheet", () => {
 		return palette;
 	};
 
-	const luminance = (hex: string): number =>
-		[0.2126, 0.7152, 0.0722].reduce((total, weight, index) => {
-			const channel = Number.parseInt(hex.slice(1 + index * 2, 3 + index * 2), 16) / 255;
-			return total + weight * (channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
-		}, 0);
-
-	describe.each(["light", "dark"])("%s token contrast", (theme) => {
+	describe.each(THEMES)("%s token contrast", (theme) => {
 		test("keeps text legible on reading surfaces and essential boundaries visible", () => {
 			const palette = paletteOf(theme);
-			const colour = (name: string): number => {
+			const colour = (name: string): string => {
 				const value = palette.get(name);
 				if (value === undefined) throw new Error(`The ${theme} palette doesn't declare --shu-${name}`);
-				return luminance(value);
+				return value;
 			};
 			const contrast = (foreground: string, background: string, minimum: number): void => {
-				const a = colour(foreground);
-				const b = colour(background);
-				expect((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), `${theme}: ${foreground} on ${background}`).toBeGreaterThanOrEqual(minimum);
+				expect(contrastRatio(colour(foreground), colour(background)), `${theme}: ${foreground} on ${background}`).toBeGreaterThanOrEqual(minimum);
 			};
 			const backgrounds = [
 				"bg",

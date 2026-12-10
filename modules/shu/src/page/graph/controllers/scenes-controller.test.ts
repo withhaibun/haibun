@@ -270,11 +270,11 @@ describe("the tasks gantt scene every deployment with scheduled or dependency-li
 		expect(sceneUnoffered("mine").error, "a name no built-in scene has is one nobody saved").toBe(`a scene isn't saved as "mine"`);
 	});
 
-	it("offers the built-in tasks gantt scene showing only task types in gantt layout", () => {
+	it("offers the built-in tasks gantt scene showing only task types in gantt layout, drawn in monochrome so its labels read", () => {
 		declareSpec(ganttSite);
 		const scene = builtInScenes().find((s) => s.id === GANTT_SCENE);
 		expect(scene).toBeDefined();
-		expect(scene?.state["shu-polymorphic-graph-view"]).toEqual({ viewType: "gantt", nodeLabels: true, edgeLabels: true });
+		expect(scene?.state["shu-polymorphic-graph-view"]).toEqual({ viewType: "gantt", nodeLabels: true, edgeLabels: true, monochrome: true });
 		expect(scene?.state["shu-graph-filter"]).toEqual({ overrides: { Action: true, Email: false, Note: false, SeqPath: false } });
 	});
 
