@@ -1,6 +1,5 @@
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { Access, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
-import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Page } from "playwright";
@@ -16,7 +15,9 @@ import { LABEL_FONT, LABEL_FONT_FALLBACKS } from "../domains/serving.js";
 import { labelFontResponse } from "../pipelines/served-page.js";
 import { bundleFile } from "../adapters/bundle-file.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
-import { builtEntry, openTestPage } from "./test-page.js";
+import { buildInMemory, HAIBUN_SOURCE } from "@haibun/tooling/bundles.js";
+import { openTestPage } from "./test-page.js";
+import { BUNDLE_DIRS } from "../ports.js";
 import { SHU_TARGETS } from "../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
@@ -29,15 +30,29 @@ import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
  */
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const BUNDLE_PATH = join(HERE, "..", "..", "build", "assets", "page", "shu-polymorphic-graph-view.js");
-const CHUNK_DIR = join(HERE, "..", "..", "build", "assets", "page", "chunks");
-const ENTRY_PATH = join(HERE, "polymorphic-page-entry.ts");
+const SHU_ROOT = join(HERE, "..", "..");
+const ENTRY_PATH = join("src", "test", "polymorphic-page-entry.ts");
+const BUNDLE_ENTRY = join("entries", "polymorphic-bundle.ts");
+/** The folder the build's outputs are served under: the route of the page's entry. */
+const SERVED_DIR = POLYMORPHIC_ROUTE.entry.slice(0, POLYMORPHIC_ROUTE.entry.lastIndexOf("/") + 1);
+const BUILT_DIR = join(BUNDLE_DIRS.page, "/");
 
-/** The page's entry, built once per test file: it starts the page and then loads the view's bundle. */
-let entry: Promise<string> | undefined;
-const pageEntry = (): Promise<string> => {
-	entry ??= builtEntry(ENTRY_PATH);
-	return entry;
+/** The page's entry and the view's bundle, built together as the app builds its page and its views, in one split build, so the
+ *  entry that starts the page and the bundle it loads share one copy of core, which refuses a second. Built once per test file. */
+let build: Promise<Record<string, string>> | undefined;
+const pageBuild = (): Promise<Record<string, string>> => {
+	build ??= buildInMemory(SHU_ROOT, {
+		entryPoints: [
+			{ out: "page", in: ENTRY_PATH },
+			{ out: "bundle", in: BUNDLE_ENTRY },
+		],
+		outdir: BUNDLE_DIRS.page,
+		format: "esm",
+		splitting: { chunkDir: "chunks" },
+		sourcemap: false,
+		conditions: [HAIBUN_SOURCE],
+	}).then(({ outputs }) => outputs);
+	return build;
 };
 
 type TBox = { width: number; height: number };
@@ -202,18 +217,13 @@ export type TOpenedPage = { page: Page; errors(): string[]; close(): Promise<voi
 /** Opens the page with the view mounted, and waits for its scene to hold a camera and a sized canvas. */
 export async function openPolymorphicPage(opts: { external: boolean; box: TBox; deviceScaleFactor: number }): Promise<TOpenedPage> {
 	const html = pageWith(opts.external, opts.box);
-	const bundle = readFileSync(BUNDLE_PATH, "utf-8"); // throws if not built: run `npm run bundle:polymorphic` first
-	const started = await pageEntry();
+	const built = await pageBuild();
 	const opened = await openTestPage(
 		(url, res) => {
+			const output = url.startsWith(SERVED_DIR) ? built[join(BUILT_DIR, url.slice(SERVED_DIR.length))] : undefined;
 			if (url === "/") res.writeHead(200, { "Content-Type": MEDIA_TYPE.html }).end(html);
-			else if (url === POLYMORPHIC_ROUTE.entry) res.writeHead(200, { "Content-Type": MEDIA_TYPE.javascript }).end(started);
-			else if (url === POLYMORPHIC_ROUTE.bundle) res.writeHead(200, { "Content-Type": MEDIA_TYPE.javascript }).end(bundle);
-			else if (url.startsWith(`${POLYMORPHIC_ROUTE.bundle.slice(0, POLYMORPHIC_ROUTE.bundle.lastIndexOf("/"))}/chunks/`)) {
-				const name = url.slice(url.lastIndexOf("/") + 1);
-				if (!/^[A-Za-z0-9._-]+$/.test(name)) return false;
-				res.writeHead(200, { "Content-Type": MEDIA_TYPE.javascript }).end(readFileSync(join(CHUNK_DIR, name), "utf-8"));
-			} else if (url === LABEL_FONT) res.writeHead(200, { "Content-Type": "font/woff" }).end(Buffer.from(bundleFile().labelFont()));
+			else if (output !== undefined) res.writeHead(200, { "Content-Type": MEDIA_TYPE.javascript }).end(output);
+			else if (url === LABEL_FONT) res.writeHead(200, { "Content-Type": "font/woff" }).end(Buffer.from(bundleFile().labelFont()));
 			else if (url.startsWith(`${LABEL_FONT_FALLBACKS}/`)) {
 				const response = labelFontResponse(bundleFile(), url.slice(LABEL_FONT_FALLBACKS.length + 1));
 				if (response === undefined) return false;
