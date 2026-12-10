@@ -6,7 +6,7 @@
  * records, the edges, the invalidations, the assertions and the verdicts at the reader's level.
  */
 import * as z from "zod";
-import { IndividualAddressSchema, type TIndividualAddress } from "../../domains/typed-links.js";
+import { IndividualAddressSchema, type TIndividualAddress } from "../../domains/references.js";
 import { VERDICT } from "../../domains/protocol.js";
 import { REFUSAL_CAUSE, RefusalCauseSchema, type TRefusalCause } from "../../domains/refusal.js";
 import { RemedySchema, type TRemedy } from "../../transport/domains/rpc-wire.js";

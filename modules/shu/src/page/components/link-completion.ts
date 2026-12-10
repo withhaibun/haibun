@@ -3,7 +3,7 @@ import { html, nothing, type TemplateResult } from "lit";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { optionPart, roleOf } from "./accessible-attributes.js";
 import type { LinkCompletionController } from "../controllers/link-completion-controller.js";
-import type { TLinkHit } from "@haibun/core/lib/domains/typed-links.js";
+import type { TLinkHit } from "@haibun/core/lib/mdld/domains/typed-links.js";
 import { TYPE_MORE } from "@haibun/core/lib/domains/link-completion.js";
 
 /** The accessible name of the list of records a link can name. */

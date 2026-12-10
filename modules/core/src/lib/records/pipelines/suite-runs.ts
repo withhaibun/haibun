@@ -7,7 +7,7 @@ import { EARL_ASSERTION_EDGE, EARL_LABEL } from "../../domains/earl.js";
 import { holdsOneOf } from "../../steps/domains/quad-types.js";
 import { readIdOf } from "../derivations/record-iri.js";
 import { ACTUALITY_PRINCIPAL } from "../../steps/domains/contract.js";
-import type { TIndividualAddress } from "../../domains/typed-links.js";
+import type { TIndividualAddress } from "../../domains/references.js";
 import { CONFIG_URL_SCHEME, suiteRunsOf } from "../derivations/suite-runs.js";
 import type { TSuiteRuns } from "../domains/suite.js";
 import type { TTaskReadRefusal } from "../domains/task-state.js";

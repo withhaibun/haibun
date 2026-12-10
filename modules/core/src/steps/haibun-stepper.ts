@@ -92,7 +92,7 @@ import {
 	shownTo,
 } from "../lib/domains/capability-context.js";
 import { readAction, requiredAction } from "../lib/domains/actions.js";
-import { DOMAIN_INDIVIDUAL_ADDRESS, type TIndividualAddress } from "../lib/domains/typed-links.js";
+import { DOMAIN_INDIVIDUAL_ADDRESS, type TIndividualAddress } from "../lib/domains/references.js";
 import { carriedRefusal } from "../lib/transport/domains/rpc-wire.js";
 import { assumedSetOf } from "../lib/records/pipelines/assertion-sets.js";
 import type { TContextRefusal, TStepContext } from "../lib/steps/domains/stepper.js";

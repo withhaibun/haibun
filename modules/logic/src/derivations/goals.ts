@@ -15,7 +15,7 @@ import { stepParts } from "@haibun/core/lib/steps/domains/phrase.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { heldPerSteps } from "@haibun/core/lib/steps/derivations/held-per-entries.js";
 import { unwrap, unwrapToShape } from "@haibun/core/lib/domains/zod-unwrap.js";
-import { DOMAIN_INDIVIDUAL_ADDRESS } from "@haibun/core/lib/domains/typed-links.js";
+import { DOMAIN_INDIVIDUAL_ADDRESS } from "@haibun/core/lib/domains/references.js";
 import { FieldDomainSchema, type TBinding, type TCompositeRanges, type TFieldBinding, type TForwardAffordance, type TPlan } from "@haibun/core/lib/domains/goal-resolution.js";
 import { DIFFERENT_BUILDS, type TGoalProof, type TProofNode } from "../domains/logic.js";
 import { UNMET_WHY, type TCompositeField, type TGoalFacts } from "./goal-rules.js";

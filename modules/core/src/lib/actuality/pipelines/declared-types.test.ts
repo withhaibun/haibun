@@ -7,7 +7,7 @@ import { getDefaultWorld } from "../../test/lib.js";
 import { DECLARATION_ISSUE, REGISTERED_DOMAIN, SET_OF_FIELD, declareType, originOf } from "./declared-types.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { REMEDY } from "../../transport/domains/rpc-wire.js";
-import { typeCollectionRemedy } from "../../domains/typed-links.js";
+import { typeCollectionRemedy } from "../../domains/references.js";
 import { ORIGIN_IN } from "../../domains/declared-at.js";
 
 const ORIGIN = { in: ORIGIN_IN.feature, path: "/features/types.feature", seqPath: "0.1" } as const;

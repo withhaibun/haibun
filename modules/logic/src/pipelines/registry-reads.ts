@@ -13,7 +13,7 @@ import type { AStepper, TFeatureStep } from "@haibun/core/lib/steps/domains/step
 import { derivationOf } from "../derivations/derivation.js";
 import { declaredSteps, predicatesOf } from "@haibun/core/lib/steps/derivations/predicate-registry.js";
 import type { TDerivation } from "../domains/logic.js";
-import type { TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
+import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { declarationFindings } from "../derivations/declarations.js";
 import { recordsWhere } from "./reads.js";
 import { claimProofs } from "./assumed-claims.js";

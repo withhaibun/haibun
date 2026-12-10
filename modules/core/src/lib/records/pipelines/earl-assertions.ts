@@ -30,7 +30,7 @@ import { canonicalJson } from "../../domains/content-address.js";
 import { assertionAttribution, recallRelsOf, writerOf, type TAssertionAttribution } from "../derivations/recall.js";
 import { claimValuesOf } from "../derivations/corrections.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
-import { individualRemedy, typeCollectionRemedy } from "../../domains/typed-links.js";
+import { individualRemedy, typeCollectionRemedy } from "../../domains/references.js";
 import { CausedRefusal } from "../../transport/domains/rpc-wire.js";
 import { recordOf, type TRecordReader } from "./record-reads.js";
 import { assertionsOfTests, claimDeclarationOf } from "./corrections.js";

@@ -58,7 +58,7 @@ import { propertyVocabulary } from "../../derivations/ontology-projection.js";
 import { linkTpl, openRef, paneHref, refHref } from "./ref-navigation.js";
 import { passageTpl } from "./passage-link.js";
 import { ANCHOR_STATE } from "@haibun/core/lib/domains/quote-anchor.js";
-import { REF_DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
+import { REF_DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { pageAddress } from "../controllers/hash-controller.js";
 import { counted, RECORD_REL, statedTotal, type TCallLink, type TCounted } from "@haibun/core/lib/domains/hypermedia.js";
 import { isJsonMedia, MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";

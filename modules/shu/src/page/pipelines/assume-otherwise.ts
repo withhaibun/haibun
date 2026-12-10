@@ -8,7 +8,7 @@ import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
 import { RECORD_REL, type TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
 import { REFUSAL_CAUSE, type TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
 import type { AccessLevel } from "@haibun/core/lib/domains/resources.js";
-import { individualRemedy, type TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
+import { individualRemedy, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import type { TIndividualWithEdges } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { refusalSaid } from "@haibun/core/lib/rpc-wire.js";
 import type { TBadgeAssertion } from "../../domains/schemas.js";

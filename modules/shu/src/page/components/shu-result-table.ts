@@ -21,7 +21,7 @@ import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { MAX_PAGE_ROWS, statedRecords, viewCollection } from "@haibun/core/lib/domains/hypermedia.js";
 import { curieOf, type TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { TASK_UNRESOLVED_FIELD } from "@haibun/core/lib/records/domains/task-state.js";
-import { IndividualAddressSchema } from "@haibun/core/lib/domains/typed-links.js";
+import { IndividualAddressSchema } from "@haibun/core/lib/domains/references.js";
 import { unresolvedTpl } from "./task-states-mark.js";
 import { SHU_EVENT, SHU_TAG, TIME_SYNC_CLASS } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";

@@ -6,7 +6,7 @@ import { ASSERTION_SET_EDGE, AssertionSetSchema, AssumedSetSchema, EARL_LABEL, t
 import { parsedRecord } from "../../domains/json-text.js";
 import { AccessQuery } from "../../domains/access-levels.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
-import { individualRemedy, type TIndividualAddress } from "../../domains/typed-links.js";
+import { individualRemedy, type TIndividualAddress } from "../../domains/references.js";
 import { ASSUMING_PLACEHOLDER } from "../../domains/capability-context.js";
 import { fieldsOfNode, GraphQuerySchema, pageBound } from "../../steps/domains/quad-types.js";
 import { CausedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";

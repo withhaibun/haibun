@@ -9,7 +9,7 @@ import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { getJsonLdContext, iriIn, nameIn } from "@haibun/core/lib/domains/hypermedia.js";
 import { CLASS_LABEL, HAIBUN_NS, PROPERTY_LABEL, isPersisted, type TRecordNamespace, type TRegisteredDomain } from "@haibun/core/lib/domains/resources.js";
 import type { TEntailed } from "@haibun/core/lib/actuality/ports.js";
-import type { TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
+import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { ancestorsWith, ontologyToQuads } from "@haibun/core/lib/records/derivations/ontology.js";
 import { ontologyOwl } from "@haibun/core/lib/records/derivations/owl.js";
 import { withVocabularyAxioms } from "@haibun/core/lib/records/derivations/vocabulary-axioms.js";

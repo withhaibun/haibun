@@ -17,7 +17,7 @@ import {
 } from "../domains/conversation.js";
 import type { TRefusedCall } from "@haibun/core/lib/step-stream-context.js";
 import { STATUS } from "@haibun/core/lib/domains/protocol.js";
-import type { TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
+import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { TURN_STATUS } from "@haibun/core/lib/conversation/domains/turn-status.js";
 
 /** The conversation before a reader opens one, and after the reader closes it: the machine's initial state. */

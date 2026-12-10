@@ -17,7 +17,7 @@
  */
 
 import { AsyncLocalStorage } from "node:async_hooks";
-import type { TIndividualAddress } from "../../domains/typed-links.js";
+import type { TIndividualAddress } from "../../domains/references.js";
 import type { TCalled } from "../../domains/called.js";
 import type { TStepMethod } from "../../steps/domains/step-method.js";
 import type { TAction } from "../../domains/actions.js";

@@ -16,7 +16,7 @@ import { AStepper, type IHasCycles, type IStepperCycles } from "@haibun/core/lib
 import { Access, AccessQuery, AccessQueryLevelSchema, DOMAIN_PERSISTED_TYPE, LinkRelations, PRINCIPAL_LABEL, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { recordChange } from "@haibun/core/lib/steps/domains/contract.js";
 import { actionNotOK, actionOKWithProducts, errorDetail } from "@haibun/core/lib/domains/util.js";
-import { typeCollectionRemedy } from "@haibun/core/lib/domains/typed-links.js";
+import { typeCollectionRemedy } from "@haibun/core/lib/domains/references.js";
 import { DOMAIN_GRAPH_QUERY, GraphQueryResultSchema, type TRecordQuery, QUERY_BOUND, DOMAIN_DENSITY_QUERY, DensityResultSchema } from "@haibun/core/lib/quad-types.js";
 import { queriedList } from "@haibun/core/lib/steps/domains/query-bound.js";
 import { compiledDensity, readRecordQuery } from "@haibun/core/lib/records/pipelines/record-query.js";

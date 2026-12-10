@@ -74,7 +74,7 @@ import { REFUSAL_CAUSE } from "../lib/domains/refusal-terms.js";
 import { referenceTo } from "../lib/records/domains/unit.js";
 import { recordChange, UNITS_GIVEN } from "../lib/steps/domains/contract.js";
 import type { TActionResult } from "../lib/domains/protocol.js";
-import { DOMAIN_INDIVIDUAL_ADDRESS, typeCollectionRemedy, type TIndividualAddress } from "../lib/domains/typed-links.js";
+import { DOMAIN_INDIVIDUAL_ADDRESS, typeCollectionRemedy, type TIndividualAddress } from "../lib/domains/references.js";
 import { recallClaim } from "../lib/records/pipelines/earl-assertions.js";
 import { declareDomain } from "../lib/domains/declared-at.js";
 import { FEATURE_WAYPOINTS_LABEL } from "../lib/actuality/domains/feature-waypoints.js";

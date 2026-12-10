@@ -9,7 +9,7 @@ import { linkCompletionTemplate } from "../components/link-completion.js";
 import { catalogVocabulary } from "../derivations/link-vocabulary.js";
 
 const fieldRels = { Action: { id: "identifier", name: LinkRelations.NAME.rel } };
-const vocab = () => catalogVocabulary({ types: ["Action"], idFields: { Action: "id" }, fieldRels, edgeRels: {}, instrumentationTypes: new Set() });
+const vocab = () => catalogVocabulary({ types: ["Action"], idFields: { Action: "id" }, fieldRels, edgeRels: {}, instrumentationTypes: new Set(), locatingTypes: [] });
 const OVEN = { persistedAs: "Action", id: "heat-oven", title: "Heat the oven" };
 const host = () => ({ addController: () => undefined, removeController: () => undefined, requestUpdate: () => undefined, updateComplete: Promise.resolve(true) });
 

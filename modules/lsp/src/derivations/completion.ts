@@ -1,6 +1,6 @@
 /** A step and a typed link's target as the editor completes them: a step its pattern, or the outcome of each waypoint rule it holds, inserted as a snippet whose placeholders are tab stops. */
 import { CompletionItemKind, InsertTextFormat, type CompletionItem, type Position } from "vscode-languageserver/node.js";
-import { completedLink, type TLinkDraft, type TLinkHit } from "@haibun/core/lib/domains/typed-links.js";
+import { completedLink, type TLinkDraft, type TLinkHit } from "@haibun/core/lib/mdld/domains/typed-links.js";
 import { ruleStatedAt, type TStepperStep } from "@haibun/core/lib/astepper.js";
 import { waypointMark, type TStepDescriptor } from "@haibun/core/lib/step-discovery.js";
 import { renderStepLine } from "@haibun/core/lib/steps/derivations/named-vars.js";

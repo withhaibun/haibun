@@ -39,7 +39,6 @@
 		"./steps/wayfare-actions.js": { "haibun-source": "./src/steps/domains/wayfare-actions.js", "default": "./build/steps/domains/wayfare-actions.js" },
 		"./lib/hypermedia.js": { "haibun-source": "./src/lib/domains/hypermedia.js", "default": "./build/lib/domains/hypermedia.js" },
 		"./lib/domains.js": { "haibun-source": "./src/lib/domains/domains.js", "default": "./build/lib/domains/domains.js" },
-		"./lib/typed-links.js": { "haibun-source": "./src/lib/domains/typed-links.js", "default": "./build/lib/domains/typed-links.js" },
 		"./lib/run-artifact.js": { "haibun-source": "./src/lib/domains/run-artifact.js", "default": "./build/lib/domains/run-artifact.js" },
 		"./lib/authority-types.js": { "haibun-source": "./src/lib/domains/authority-types.js", "default": "./build/lib/domains/authority-types.js" },
 		"./lib/media-types.js": { "haibun-source": "./src/lib/domains/media-types.js", "default": "./build/lib/domains/media-types.js" },

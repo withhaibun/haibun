@@ -8,7 +8,7 @@
  */
 import * as z from "zod";
 import { HYPERMEDIA, SUBSTEP_LEVEL, type THaibunEvent, type THypermediaProducts, EVENT_KIND, EVENT_TYPE, LIFECYCLE_STAGE } from "@haibun/core/lib/domains/protocol.js";
-import { IndividualAddressSchema, type TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
+import { IndividualAddressSchema, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import type { TEvent } from "../ports.js";
 
 /** The key of a `{ products }` envelope's products. */

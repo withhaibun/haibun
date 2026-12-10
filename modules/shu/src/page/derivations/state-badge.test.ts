@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { BADGE_STATE, stepDerivation } from "@haibun/core/lib/domains/state-badge.js";
-import { individualRemedy, partRemedy } from "@haibun/core/lib/domains/typed-links.js";
+import { individualRemedy, partRemedy } from "@haibun/core/lib/domains/references.js";
 import { noteAnnotation, SEQ_PATH_LABEL, SPECIFIC_RESOURCE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { CRED_CREDENTIAL_STATUS, NAMESPACE } from "@haibun/core/lib/domains/vocabularies.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";

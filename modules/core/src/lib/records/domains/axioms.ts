@@ -4,7 +4,7 @@
  * statement behind it, the record that asserted it, and the nodes and edges of the graph it states.
  */
 import * as z from "zod";
-import { IndividualAddressSchema } from "../../domains/typed-links.js";
+import { IndividualAddressSchema } from "../../domains/references.js";
 import { DeclarationOriginSchema, originSaid } from "../../domains/declared-at.js";
 
 /** The symbols of DL notation the axioms and a claim's witness write, which a graph's labels draw: subsumption and its failure,

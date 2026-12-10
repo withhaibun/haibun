@@ -9,7 +9,7 @@ import { CHAIN_GRAPH, ShuDomainChainView } from "./shu-domain-chain-view.js";
 import * as PageHash from "../controllers/hash-controller.js";
 import { UNIFICATION_PARAM, RPC_METHOD, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { DOMAIN_UNIFICATION, LINT_FINDING } from "@haibun/core/lib/domains/goal-resolution.js";
-import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
+import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { factIdOf } from "@haibun/core/lib/seq-path.js";
 import { readingActualityFeature } from "../client-cache/controllers/device-controller.js";
 import { declareFakeGraphPresenter, mountedPresenter } from "../../graph-presenter.test-fake.js";

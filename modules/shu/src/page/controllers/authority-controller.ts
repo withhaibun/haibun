@@ -1,5 +1,5 @@
 import type { TAction } from "@haibun/core/lib/domains/actions.js";
-import type { TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
+import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import type { ReactiveController, ReactiveControllerHost } from "lit";
 import { Access, AccessQuery, principalRow, principalsQuery, type TPrincipalRow } from "@haibun/core/lib/domains/resources.js";
 import { capabilityAllows, delegatedActions, readAction, recordReadAction } from "@haibun/core/lib/domains/actions.js";

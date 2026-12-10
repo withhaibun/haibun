@@ -9,7 +9,7 @@
 import type * as z from "zod";
 import type { TNote } from "@haibun/core/lib/domains/resources.js";
 import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
-import type { TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
+import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { TRACE_SEQ_PATH, type TracedSchema } from "@haibun/core/lib/domains/protocol.js";
 import { formatSeqPath } from "@haibun/core/lib/seq-path.js";
 import type { StepValidationSchema } from "@haibun/core/lib/step-discovery.js";

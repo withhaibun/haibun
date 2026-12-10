@@ -21,7 +21,7 @@ import { dispatchStep } from "../lib/actuality/pipelines/step-dispatch.js";
 import { buildFeatureStepForTransport } from "../lib/steps/pipelines/call-step.js";
 import { StepRegistry } from "../lib/steps/pipelines/step-registry.js";
 import { addStepperConcerns } from "../lib/actuality/pipelines/executor.js";
-import { typeCollectionRemedy } from "../lib/domains/typed-links.js";
+import { typeCollectionRemedy } from "../lib/domains/references.js";
 import { runAuthorizedWith } from "../lib/domains/capability-context.js";
 
 const steppers = [VariablesStepper, Haibun, LogicStepper];

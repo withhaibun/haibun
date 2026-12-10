@@ -6,7 +6,7 @@
 import { ContextConsumer, ContextProvider, createContext } from "@lit/context";
 import type { ReactiveControllerHost } from "lit";
 import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
-import type { TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
+import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 
 /** A record a view shows: its address, and the calls it offers (`_links`), by rel. */
 export type TShownRecord = { address: TIndividualAddress; links: Readonly<Record<string, TCallLink>> };

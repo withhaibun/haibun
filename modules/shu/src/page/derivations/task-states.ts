@@ -4,7 +4,7 @@
  */
 import { refusalSaid } from "@haibun/core/lib/rpc-wire.js";
 import { TASK_UNRESOLVED_FIELD, type TTaskState, type TTaskStates, type TTaskStatesRead } from "@haibun/core/lib/records/domains/task-state.js";
-import { IndividualAddressSchema, typeCollectionRemedy, type TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
+import { IndividualAddressSchema, typeCollectionRemedy, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import type { TPageRefusal } from "../domains/refusal.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";

@@ -8,7 +8,7 @@ import type { TRecordName } from "../domains/unit.js";
 import type { TPart, TUnitEdge } from "./unit-parts.js";
 import { EDGE_TARGET } from "./edge-declarations.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "../../domains/refusal.js";
-import { individualRemedy } from "../../domains/typed-links.js";
+import { individualRemedy } from "../../domains/references.js";
 import { CausedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
 
 /** A part a write would read more widely than a record its bounding edge reaches, or whose target's level a store can't read. */

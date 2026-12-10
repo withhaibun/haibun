@@ -1,0 +1,125 @@
+/**
+ * The one resolution of a link's href, which every surface that reads a link calls: a text's statements, link completion, the language
+ * server and the render tree. A link denotes a record or a type of the store (`#Type:id`, `#Type`, or a path from the document the text was
+ * read from), an address outside the store, or nothing a reader can follow, with the reason and the type whose collection a reader opens.
+ */
+import { DENOTES } from "../../domains/references.js";
+import { iriIn, namespacesOfType } from "../../domains/context-terms.js";
+import { elementFragment } from "../../domains/media-fragments.js";
+import {
+	DECLARATION_ANCHOR,
+	LINK_TARGET,
+	PART_DIRECTIVE,
+	partDirectiveFor,
+	resolveLinkTarget,
+	splitPart,
+	typedHref,
+	type TLinkHit,
+	type TLinkVocabulary,
+	type TResolvedLink,
+} from "../domains/typed-links.js";
+
+/** What a markdown renderer follows a link by (CommonMark, https://spec.commonmark.org/0.31.2/#links). */
+export const LINKS_SPEC = "https://spec.commonmark.org/0.31.2/#links";
+/** The prefixes a compact IRI is written with: the standards the served context binds, and haibun's. */
+const TERM_NAMESPACES = namespacesOfType({});
+const COMPACT_IRI = /^([A-Za-z][\w-]*):(?!\/\/)/;
+/** An address outside the store, which a reader opens apart from the page. */
+export const WEB_ADDRESS = /^(https?:\/\/|mailto:)/;
+const FRAGMENT = "#";
+
+/** Where a text was read from: its path from the root its links' paths are read from. The record a path names is the vocabulary's
+ *  (`TLinkVocabulary.locatedAt`). */
+export type TDocumentLocation = { readonly path: string };
+/** A document as its links are read: where it is, and the records its anchors declare, by their `Type:id`. */
+export type TDocumentAt = TDocumentLocation & { readonly declared: ReadonlySet<string> };
+
+/** What a resolution reads of the vocabulary: whether a name is a persisted type, and the record a path or a web address names. */
+export type TLinkLocator = Pick<TLinkVocabulary, "isType" | "locatedAt">;
+
+/** Returns the path `relative` names from the directory of the document at `path`, with its `.` and `..` segments resolved. */
+export function pathFrom(path: string, relative: string): string {
+	const resolved: string[] = [];
+	for (const segment of [...path.split("/").slice(0, -1), ...relative.split("/")]) {
+		if (segment === ".." && resolved.length > 0 && resolved.at(-1) !== "..") resolved.pop();
+		else if (segment !== "." && segment !== "") resolved.push(segment);
+	}
+	return resolved.join("/");
+}
+
+/** Returns the path from the directory of the document at `path` to `target`, both read from the same root: the inverse of `pathFrom`. */
+function pathTo(path: string, target: string): string {
+	const from = path.split("/").slice(0, -1);
+	const to = target.split("/");
+	const shared = from.findIndex((segment, at) => segment !== to[at]);
+	const common = shared === -1 ? from.length : shared;
+	return [...from.slice(common).map(() => ".."), ...to.slice(common)].join("/");
+}
+
+/** Returns the location a path from a document names, and the part of it its fragment names: a `:~:` directive, or an element by its id. */
+function locatedPart(href: string, document: TDocumentLocation): { location: string; anchor?: ReturnType<typeof splitPart>["anchor"] } {
+	const { base, anchor } = splitPart(href);
+	const at = base.indexOf(FRAGMENT);
+	const path = at === -1 ? base : base.slice(0, at);
+	const element = at === -1 ? "" : decodeURIComponent(base.slice(at + 1));
+	const location = path === "" ? document.path : pathFrom(document.path, decodeURI(path));
+	const part = anchor ?? (element === "" ? undefined : elementFragment(element));
+	return { location, ...(part === undefined ? {} : { anchor: part }) };
+}
+
+/**
+ * Returns what `href` denotes. A `#Type:id` or `#Type` of a persisted type names a record or a type. An address on the web and a compact
+ * IRI of a bound prefix are external. In a text read from `document`, a path from the document, or an in-page `#anchor`, names the record
+ * the vocabulary locates at that path (`locatedAt`), with the element its fragment names. Any other href is unresolved, with the reason a
+ * reader reads.
+ */
+export function resolvedLink(href: string, vocab: TLinkLocator, document?: TDocumentLocation): TResolvedLink {
+	const typed = resolveLinkTarget(href, vocab.isType);
+	if (typed?.kind === DENOTES.type) return { kind: LINK_TARGET.type, persistedAs: typed.persistedAs };
+	if (typed !== null) return { kind: LINK_TARGET.record, address: { persistedAs: typed.persistedAs, id: typed.id }, ...(typed.anchor ? { anchor: typed.anchor } : {}) };
+	if (WEB_ADDRESS.test(href)) return { kind: LINK_TARGET.external, href };
+	const prefix = COMPACT_IRI.exec(href)?.[1];
+	if (prefix !== undefined && prefix in TERM_NAMESPACES) return { kind: LINK_TARGET.external, href: iriIn(TERM_NAMESPACES, href) };
+	if (href === "" || COMPACT_IRI.test(href)) return { kind: LINK_TARGET.unresolved, href, reason: `"${href}" names neither a record of the store nor an address on the web` };
+	if (document === undefined)
+		return { kind: LINK_TARGET.unresolved, href, reason: `"${href}" is a path or an anchor, and the text doesn't state the document it was read from, which the path starts at` };
+	const { location, anchor } = locatedPart(href, document);
+	const address = vocab.locatedAt(location);
+	if (address === undefined) return { kind: LINK_TARGET.unresolved, href, reason: `"${href}" names ${location}, and no persisted type names its records by a path` };
+	return { kind: LINK_TARGET.record, address, ...(anchor === undefined ? {} : { anchor }) };
+}
+
+/** Returns the href that opens what a resolved link denotes in a text the store holds: a record's `#Type:id` with its part, a type's
+ *  `#Type`, or the href itself. */
+export function storedHref(resolved: TResolvedLink): string {
+	if (resolved.kind === LINK_TARGET.record) {
+		const href = typedHref(resolved.address.persistedAs, resolved.address.id);
+		return resolved.anchor === undefined ? href : `${href}${PART_DIRECTIVE}${partDirectiveFor(resolved.anchor)}`;
+	}
+	return resolved.kind === LINK_TARGET.type ? typedHref(resolved.persistedAs) : resolved.href;
+}
+
+/** Returns the `Type:id` of each record a text's anchors declare. */
+export const declaredKeys = (markdown: string): Set<string> => new Set([...markdown.matchAll(new RegExp(DECLARATION_ANCHOR, "g"))].flatMap((anchor) => anchor.groups?.key ?? []));
+
+/** Returns why a markdown renderer, such as GitHub's or an editor's preview, doesn't follow `href` in a document whose anchors declare
+ *  `declared`, or undefined where it follows it: a compact IRI, and a record's `#Type:id` the document doesn't declare, aren't addresses. */
+export function unfollowedTarget(href: string, declared: ReadonlySet<string>): string | undefined {
+	const prefix = COMPACT_IRI.exec(href)?.[1];
+	const iri = prefix !== undefined && prefix in TERM_NAMESPACES ? iriIn(TERM_NAMESPACES, href) : undefined;
+	if (iri !== undefined) return `"${href}" is a compact IRI, which a markdown renderer doesn't follow (${LINKS_SPEC}). Write its IRI, ${iri}`;
+	const key = href.startsWith(FRAGMENT) ? href.slice(1).split(PART_DIRECTIVE)[0] : undefined;
+	if (key?.includes(":") && !declared.has(key))
+		return `"${href}" names a record this document doesn't declare, which a markdown renderer doesn't follow (${LINKS_SPEC}). Link a file by its path from this document, or the address that serves the record`;
+	return undefined;
+}
+
+/** Returns the href that names `hit` in the document at `document`, one a markdown renderer follows (`unfollowedTarget`): its `#Type:id`
+ *  where the document declares it, else its address, a web address as itself and a path from the document. Undefined where the hit has
+ *  neither, so a completion doesn't write a link the document's reading refuses. */
+export function documentHref(hit: TLinkHit, document: Pick<TDocumentAt, "path" | "declared">): string | undefined {
+	const anchor = typedHref(hit.persistedAs, hit.id);
+	if (unfollowedTarget(anchor, document.declared) === undefined) return anchor;
+	if (hit.url === undefined) return undefined;
+	return WEB_ADDRESS.test(hit.url) ? hit.url : pathTo(document.path, hit.url);
+}

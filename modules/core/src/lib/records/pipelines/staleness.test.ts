@@ -32,7 +32,7 @@ import {
 } from "../domains/invalidation.js";
 import { invalidationOfWrite, staleInvalidation, stalenessTick, type TRedispatch, type TStalenessPorts } from "./staleness.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "../../domains/refusal.js";
-import { individualRemedy } from "../../domains/typed-links.js";
+import { individualRemedy } from "../../domains/references.js";
 import { refusalSaid } from "../../transport/domains/rpc-wire.js";
 import type { TQueueAt } from "./queue.js";
 import type { TDomainDefinition } from "../../domains/domain-definition.js";

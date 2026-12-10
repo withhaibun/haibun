@@ -6,7 +6,7 @@
 import { AccessQuery } from "./access-levels.js";
 import { LinkRelations } from "./link-relations.js";
 import { pageBound, type TGraphQueryResult, type TRecordQuery } from "../steps/domains/quad-types.js";
-import type { TLinkDraft, TLinkHit, TLinkVocabulary } from "./typed-links.js";
+import type { TLinkDraft, TLinkHit, TLinkVocabulary } from "../mdld/domains/typed-links.js";
 
 /** How many records a search for a link's target reads, and offers. */
 export const LINK_HITS = 20;

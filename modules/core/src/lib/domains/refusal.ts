@@ -6,7 +6,7 @@
  */
 import * as z from "zod";
 import { ClaimWitnessSchema, DisjointnessWitnessSchema, statedBySaid } from "../records/domains/axioms.js";
-import { IndividualAddressSchema, type TIndividualAddress } from "./typed-links.js";
+import { IndividualAddressSchema, type TIndividualAddress } from "./references.js";
 import { VERDICT } from "./protocol.js";
 import { REFUSAL_CAUSE } from "./refusal-terms.js";
 

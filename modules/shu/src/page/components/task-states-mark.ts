@@ -4,7 +4,7 @@
  */
 import { html, nothing, type TemplateResult } from "lit";
 import type { TTaskStates } from "@haibun/core/lib/records/domains/task-state.js";
-import type { TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
+import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { taskStateMark } from "../derivations/status-mark.js";
 import { unresolvedRefusal } from "../derivations/task-states.js";
 import "./shu-refusal.js";

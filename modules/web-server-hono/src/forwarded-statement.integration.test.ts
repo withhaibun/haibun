@@ -26,7 +26,7 @@ import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { SHOW_STEPS_ACTION } from "@haibun/core/lib/steps/domains/step-discovery.js";
 import { ASSUMING_MODE, EARL_LABEL, EARL_OUTCOME, earlDomainDefinitions } from "@haibun/core/lib/domains/earl.js";
 import { Access, PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
-import { DOMAIN_INDIVIDUAL_ADDRESS } from "@haibun/core/lib/domains/typed-links.js";
+import { DOMAIN_INDIVIDUAL_ADDRESS } from "@haibun/core/lib/domains/references.js";
 import { DOMAIN_STATEMENT, DOMAIN_TEXT } from "@haibun/core/lib/domains/domains.js";
 import { OK, VERDICT, verdictOf, type TStepResult } from "@haibun/core/lib/domains/protocol.js";
 import { UNITS_GIVEN } from "@haibun/core/lib/steps/domains/contract.js";

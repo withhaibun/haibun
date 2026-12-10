@@ -6,7 +6,7 @@
 import type { TPageConcern } from "../../domains/concern-targets.js";
 import { html, nothing, type TemplateResult } from "lit";
 import { calledParts, factSeqPath } from "@haibun/core/lib/seq-path.js";
-import { DENOTES, REF_DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
+import { DENOTES, REF_DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import type { TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { findDomain } from "../controllers/registry-controller.js";
 import { edgeRecordType, getPropertyDefinition } from "../controllers/catalog-controller.js";

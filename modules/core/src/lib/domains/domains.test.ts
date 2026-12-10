@@ -32,7 +32,7 @@ import {
 } from "./resources.js";
 import { resolveOrigin } from "../adapters/source-files.js";
 import { declareDomain } from "./declared-at.js";
-import { DOMAIN_INDIVIDUAL_ADDRESS } from "./typed-links.js";
+import { DOMAIN_INDIVIDUAL_ADDRESS } from "./references.js";
 
 const steppers = [VariablesStepper, Haibun, LogicStepper];
 

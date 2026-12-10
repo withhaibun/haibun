@@ -173,6 +173,11 @@ type TDomainRanges = Record<string, string>;
  *  state the same values are one record. */
 export type TRecordKey = { readonly inverseFunctional: string } | { readonly address: readonly string[] };
 
+/** Returns the field whose value, a path or a web address, alone names a record of a type: an inverse-functional key whose field the
+ *  type maps to `schema:url` (`relOf`). Such a record's id is that value, so a document's path names it. */
+export const locatingField = (keys: readonly TRecordKey[] | undefined, relOf: (field: string) => string | undefined): string | undefined =>
+	(keys === undefined ? [] : keys).flatMap((key) => ("inverseFunctional" in key && relOf(key.inverseFunctional) === LinkRelations.URL.rel ? [key.inverseFunctional] : [])).at(0);
+
 /**
  * The hypermedia topology that describes a persisted domain. `persistedAs`, `id` and `properties` are required
  * together. The hypermedia builder validates them, such as the presence of an identifier rel and a published rel.

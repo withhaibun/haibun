@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { documentHref, linkMentions, textStatements, unfollowedTarget } from "./typed-link-facts.js";
-import { DECLARED_ROW_TERMS, type TLinkVocabulary } from "../../domains/typed-links.js";
+import { documentHref, unfollowedTarget } from "./link-resolution.js";
+import { linkMentions, textStatements } from "./statements.js";
+import { DECLARED_ROW_TERMS, type TLinkVocabulary } from "../domains/typed-links.js";
 import { Access, LinkRelations } from "../../domains/resources.js";
 import { SCHEMA_ACTIVE_ACTION_STATUS, SCHEMA_POTENTIAL_ACTION_STATUS } from "../../domains/vocabularies.js";
 
@@ -11,6 +12,7 @@ const vocab: TLinkVocabulary = {
 	isType: (name) => TYPES.has(name),
 	types: () => [...TYPES],
 	typeOf: () => undefined,
+	locatedAt: (location) => ({ persistedAs: "Document", id: location }),
 };
 
 describe("linkMentions", () => {
@@ -107,6 +109,32 @@ describe("the rows a text declares", () => {
 		});
 		expect(() => textStatements("- [in progress:actionStatus](ActiveActionStatus)", declaring)).toThrow(/states a value/);
 	});
+	it("reads the description after the name's punctuation, so a name followed by a full stop doesn't start its description", () => {
+		expect(textStatements('- <a id="Note:n"></a> **N**. Source: the measurement', declaring).declared[0]?.fields).toMatchObject({ description: "Source: the measurement" });
+	});
+	it("reads a label the document declares as its field, up to the next label, and keeps a resource-ranged label's sentence", () => {
+		const labelled: TLinkVocabulary = {
+			...declaring,
+			typeOf: (name) => (name === "Note" ? { ...NOTE_TYPE, fieldOf: (term: string) => ({ ...FIELDS, schemaResult: "result" })[term] } : undefined),
+		};
+		const text = [
+			"Each row states its [State:schemaResult](https://schema.org/result).",
+			"",
+			'- <a id="Note:n"></a> **N**. Source: the measurement. State: Not measurable: no parser exists. [Starts when:requires](#Note:m): a parser exists.',
+		].join("\n");
+		const { declared, facts } = textStatements(text, labelled);
+		expect(declared[0]?.fields).toMatchObject({
+			result: "Not measurable: no parser exists.",
+			description: "Source: the measurement. [Starts when:requires](#Note:m): a parser exists.",
+		});
+		expect(facts.map(({ rel, target }) => [rel, target.id])).toEqual([["requires", "m"]]);
+	});
+	it("stores each link of a document's row as the href that opens its record, a heading's fragment as the element it names", () => {
+		const row = '- <a id="Note:n"></a> **N**: see [the measurement](../design.md#stage-5) and [the plan](#later)';
+		expect(textStatements(row, declaring, DOCUMENT).declared[0]?.fields.description).toBe(
+			"see [the measurement](#Document:docs%2Fdesign.md:~:id=stage-5) and [the plan](#Document:docs%2Fplan%2Ftodo.md:~:id=later)",
+		);
+	});
 	it("states a document's status link, written as its term's IRI, by the term's compact IRI", () => {
 		const row = '- <a id="Note:n"></a> **N** [in progress:actionStatus](https://schema.org/ActiveActionStatus)';
 		expect(textStatements(row, declaring, DOCUMENT).declared[0]?.fields).toMatchObject({ actionStatus: SCHEMA_ACTIVE_ACTION_STATUS });
@@ -114,8 +142,8 @@ describe("the rows a text declares", () => {
 	});
 });
 
-/** A document at docs/plan/todo.md, whose paths and web addresses name Document records by their location. */
-const DOCUMENT = { path: "docs/plan/todo.md", recordAt: (location: string) => ({ persistedAs: "Document", id: location }) };
+/** A document at docs/plan/todo.md, whose paths and web addresses name Document records by their location (the vocabulary's `locatedAt`). */
+const DOCUMENT = { path: "docs/plan/todo.md" };
 
 describe("textStatements of a document", () => {
 	const targets = (markdown: string) => textStatements(markdown, vocab, DOCUMENT).facts.map(({ target }) => target);

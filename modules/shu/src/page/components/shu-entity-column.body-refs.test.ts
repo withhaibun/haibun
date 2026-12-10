@@ -6,7 +6,7 @@
 import { type TCatalogSpec, declareSpec } from "../../test/catalog-fixture.js";
 import { bodyRendered, newPage } from "../../test/setup.js";
 import { beforeEach, describe, expect, it } from "vitest";
-import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
+import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
 import { provideLayout } from "../../test/jsdom-layout.js";

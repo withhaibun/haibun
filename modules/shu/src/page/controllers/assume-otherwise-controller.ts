@@ -2,7 +2,7 @@
  * The hypothesis of a badge's discussion as a view takes it: the pipeline over the page's calls, which read the assertion at its level
  * and write the set through the create call the read states.
  */
-import { IndividualAddressSchema, type TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
+import { IndividualAddressSchema, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import type { TBadgeAssertion } from "../../domains/schemas.js";
 import { assumeOtherwise, type TAssumeScope } from "../pipelines/assume-otherwise.js";
 import { outcomeOf, type TCallOutcome } from "../pipelines/call-step.js";

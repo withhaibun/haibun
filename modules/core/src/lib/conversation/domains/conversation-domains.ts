@@ -4,7 +4,7 @@
  */
 import * as z from "zod";
 import { listOf } from "../../domains/lists.js";
-import { IndividualAddressSchema } from "../../domains/typed-links.js";
+import { IndividualAddressSchema } from "../../domains/references.js";
 import type { TDomainDefinition } from "../../domains/resources.js";
 import { CONVERSATION_DOMAIN } from "./conversation-names.js";
 import { SessionListSchema, SessionReadSchema, TurnKeySchema } from "./conversation.js";

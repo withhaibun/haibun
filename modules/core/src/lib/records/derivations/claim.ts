@@ -7,7 +7,7 @@ import { actionRefused } from "../../transport/domains/rpc-wire.js";
 import { VERDICT, type TActionResult } from "../../domains/protocol.js";
 import { actionNotOK, actionOKWithProducts } from "../../domains/util.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
-import { individualRemedy, typeCollectionRemedy } from "../../domains/typed-links.js";
+import { individualRemedy, typeCollectionRemedy } from "../../domains/references.js";
 import type { TRemedy } from "../../transport/domains/rpc-wire.js";
 import { DL_SYMBOL, FRAME_KIND, type TClaimWitness, type TDisjointnessWitness } from "../domains/axioms.js";
 import { manchesterOf, type TClassExpression } from "../domains/class-expression.js";

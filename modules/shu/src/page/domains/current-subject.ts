@@ -3,7 +3,7 @@
  * of context patterns names.
  */
 import type { AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
-import { DENOTES } from "@haibun/core/lib/domains/typed-links.js";
+import { DENOTES } from "@haibun/core/lib/domains/references.js";
 import type { TBundle, TPageContext } from "../../domains/schemas.js";
 import type { TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 

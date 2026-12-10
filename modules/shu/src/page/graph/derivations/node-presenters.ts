@@ -12,7 +12,7 @@ import { eventMarkerStyle } from "../../derivations/event-marker.js";
 import { ACTION_STATUS_MARKS, REFERENCE_MARK_STYLE, actionStatusWord, taskStateMark, type TEventMarkerStyle } from "../../derivations/status-mark.js";
 import { REFERENCE_MARK } from "@haibun/core/lib/records/domains/unit.js";
 import { TASK_STATES_FIELD, TaskStatesSchema, type TTaskState } from "@haibun/core/lib/records/domains/task-state.js";
-import { typeCollectionRemedy } from "@haibun/core/lib/domains/typed-links.js";
+import { typeCollectionRemedy } from "@haibun/core/lib/domains/references.js";
 import type { TOpenRef } from "@haibun/core/lib/rpc-wire.js";
 import { assertNodeMark, type NodeMark } from "../domains/graph-scene.js";
 

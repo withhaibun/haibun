@@ -3,7 +3,7 @@
  * records without the schemas of a session.
  */
 import * as z from "zod";
-import { DENOTES, IndividualAddressSchema } from "../../domains/typed-links.js";
+import { DENOTES, IndividualAddressSchema } from "../../domains/references.js";
 
 /**
  * An individual is named by the type it is persisted as and its own id, the pair every surface names one by, so

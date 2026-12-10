@@ -9,6 +9,7 @@ import type { TConcernCatalog, TTitledBy } from "@haibun/core/lib/domains/hyperm
 import type { TDomainDiscoveryInfo } from "@haibun/core/lib/step-discovery.js";
 import type { TSourceLink } from "@haibun/core/lib/domains/source-link.js";
 import { DomainKeySchema, type TDomainKey } from "@haibun/core/lib/domains/domains.js";
+import { locatingField } from "@haibun/core/lib/domains/domain-topology.js";
 import { ACTION_BAR_ASK_SLOT, ACTION_BAR_CHAT_SLOT, SHU_TAG } from "../../domains/elements.js";
 import { propertyVocabulary } from "../../derivations/ontology-projection.js";
 
@@ -50,6 +51,8 @@ export type TCatalog = {
 	classIris: Record<string, string>;
 	titledBy: Record<string, TTitledBy>;
 	instrumentationTypes: Set<string>;
+	/** The types that name a record by its path or its web address (`locatingField`), which a document's link names. */
+	locatingTypes: string[];
 	/** Each edge's relation, by the edge's name. */
 	edgeRels: Record<string, string>;
 	roleEdgeLabels: readonly string[];
@@ -128,6 +131,7 @@ function derive({ concerns, domains }: TCatalogSource): TCatalog {
 		classIris: {},
 		titledBy: {},
 		instrumentationTypes: new Set(),
+		locatingTypes: [],
 		edgeRels: {},
 		roleEdgeLabels: [],
 		containerEdgeLabels: [],
@@ -143,6 +147,7 @@ function derive({ concerns, domains }: TCatalogSource): TCatalog {
 		catalog.types.push(label);
 		if (concern.displayLabel !== undefined) catalog.titledBy[label] = { key: concern.displayLabel, through: concern.edges[concern.displayLabel] !== undefined };
 		if (concern.instrumentation) catalog.instrumentationTypes.add(label);
+		if (locatingField(concern.keys, (field) => concern.properties[field]?.rel) !== undefined) catalog.locatingTypes.push(label);
 		catalog.idFields[label] = concern.idField;
 		if (concern.asType !== undefined) catalog.classIris[label] = concern.asType;
 		if (concern.queryable.length > 0) catalog.queryable[label] = concern.queryable;

@@ -4,7 +4,7 @@
  */
 import { NOTHING_SELECTED_LABEL } from "../../domains/elements.js";
 import type { TContextPattern, TContextIndividual } from "@haibun/core/lib/conversation/domains/context-patterns.js";
-import { DENOTES } from "@haibun/core/lib/domains/typed-links.js";
+import { DENOTES } from "@haibun/core/lib/domains/references.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { statedTotal, type TCounted } from "@haibun/core/lib/domains/hypermedia.js";
 

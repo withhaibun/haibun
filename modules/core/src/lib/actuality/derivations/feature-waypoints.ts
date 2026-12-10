@@ -10,7 +10,7 @@
 import { VERDICT } from "../../domains/protocol.js";
 import { LINT_FINDING, type TLintFinding } from "../../domains/goal-resolution.js";
 import { itemAt, valueAt } from "../../domains/item-at.js";
-import { typeCollectionRemedy } from "../../domains/typed-links.js";
+import { typeCollectionRemedy } from "../../domains/references.js";
 import { SAVED_DECLARATION_LABEL } from "../../domains/saved-declaration.js";
 import type { TDeclaredLine, TSourceLink } from "../../domains/source-link.js";
 import { OPEN_DECLARATION, type TRemedy, type TRpcRefusal } from "../../transport/domains/rpc-wire.js";

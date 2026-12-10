@@ -18,7 +18,8 @@ import {
 	type THypermediaTopology,
 	type TRelRange,
 } from "./resources.js";
-import type { TLinkedType, TLinkVocabulary } from "./typed-links.js";
+import { locatedAtOf, type TLinkedType, type TLinkVocabulary } from "../mdld/domains/typed-links.js";
+import { locatingField } from "./domain-topology.js";
 import type { TStepValue } from "./protocol.js";
 import type { TFieldComparison } from "./lists.js";
 import type { TFeatureStep } from "../steps/domains/stepper.js";
@@ -606,12 +607,24 @@ export function linkVocabularyFromDomains(domains: Record<string, TRegisteredDom
 		ranges.set(entry.rel, entry.range);
 	}
 	const types = new Map<string, TLinkedType>();
+	const locating: string[] = [];
 	for (const domain of getPersistedDomains(domains)) {
-		types.set(domain.topology.persistedAs, linkedTypeOf(domain.topology));
+		const { topology } = domain;
+		types.set(topology.persistedAs, linkedTypeOf(topology));
+		if (locatingField(topology.keys, (field) => relOfProperty(topology.properties[field])) !== undefined) locating.push(topology.persistedAs);
 		for (const key of domain.topology.edges === undefined ? [] : Object.keys(domain.topology.edges)) ranges.set(key, "iri");
 	}
-	return { relRange: (rel) => ranges.get(rel), isType: (name) => types.has(name), types: () => [...types.keys()], typeOf: (name) => types.get(name) };
+	return {
+		relRange: (rel) => ranges.get(rel),
+		isType: (name) => types.has(name),
+		types: () => [...types.keys()],
+		typeOf: (name) => types.get(name),
+		locatedAt: locatedAtOf(locating),
+	};
 }
+
+/** The rel a property declaration maps its field to. */
+const relOfProperty = (def: THypermediaTopology["properties"][string] | undefined): string | undefined => (def === undefined ? undefined : typeof def === "string" ? def : def.rel);
 
 /** Returns a persisted type as the link grammar reads it: its levels, its id field, and the field or edge each term maps to, by the
  *  term's rel or its IRI. A field the type's properties name maps first, then an edge by its key, its rel or its IRI. */

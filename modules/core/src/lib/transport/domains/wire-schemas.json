@@ -193,7 +193,7 @@
 		"properties": {
 			"protocol": {
 				"type": "number",
-				"const": 33
+				"const": 34
 			},
 			"hostId": {
 				"type": "number"
@@ -1077,13 +1077,14 @@
 																				"type": "string",
 																				"enum": [
 																					"http://tools.ietf.org/rfc/rfc8118",
-																					"http://www.w3.org/TR/media-frags/"
+																					"http://www.w3.org/TR/media-frags/",
+																					"http://tools.ietf.org/rfc/rfc3236"
 																				],
 																				"description": "The specification to which the value conforms."
 																			},
 																			"value": {
 																				"type": "string",
-																				"description": "The fragment, as `page=2`, `t=30,60` or `xywh=0,0,100,100`."
+																				"description": "The fragment, as `page=2`, `t=30,60`, `xywh=0,0,100,100` or `id=a-heading`."
 																			}
 																		},
 																		"required": [
@@ -1492,13 +1493,14 @@
 																				"type": "string",
 																				"enum": [
 																					"http://tools.ietf.org/rfc/rfc8118",
-																					"http://www.w3.org/TR/media-frags/"
+																					"http://www.w3.org/TR/media-frags/",
+																					"http://tools.ietf.org/rfc/rfc3236"
 																				],
 																				"description": "The specification to which the value conforms."
 																			},
 																			"value": {
 																				"type": "string",
-																				"description": "The fragment, as `page=2`, `t=30,60` or `xywh=0,0,100,100`."
+																				"description": "The fragment, as `page=2`, `t=30,60`, `xywh=0,0,100,100` or `id=a-heading`."
 																			}
 																		},
 																		"required": [
@@ -5190,13 +5192,14 @@
 																										"type": "string",
 																										"enum": [
 																											"http://tools.ietf.org/rfc/rfc8118",
-																											"http://www.w3.org/TR/media-frags/"
+																											"http://www.w3.org/TR/media-frags/",
+																											"http://tools.ietf.org/rfc/rfc3236"
 																										],
 																										"description": "The specification to which the value conforms."
 																									},
 																									"value": {
 																										"type": "string",
-																										"description": "The fragment, as `page=2`, `t=30,60` or `xywh=0,0,100,100`."
+																										"description": "The fragment, as `page=2`, `t=30,60`, `xywh=0,0,100,100` or `id=a-heading`."
 																									}
 																								},
 																								"required": [

@@ -8,7 +8,7 @@
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
-import { typeCollectionRemedy } from "../../domains/typed-links.js";
+import { typeCollectionRemedy } from "../../domains/references.js";
 import { CausedRefusal } from "../../transport/domains/rpc-wire.js";
 import { NODE_KEY } from "./unit.js";
 

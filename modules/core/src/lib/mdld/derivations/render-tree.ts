@@ -1,0 +1,116 @@
+/**
+ * A text rendered through the area's one parse, with each link a typed link node: what its href denotes (`resolvedLink`) and its text. The area doesn't write a link's markup: the caller's one link component renders each node, so
+ * every link of every text a surface renders opens what it denotes the same way, and no rendered text carries an href the area wrote.
+ * A link written `[text](href)`, an address markdown-it links (`linkify`), an image whose source names a record or a type, and a record
+ * a text names in brackets (`[Type:id]`, the form a model writes) are each one node.
+ */
+import { itemAt } from "../../domains/item-at.js";
+import { REF_DENOTES } from "../../domains/references.js";
+import { LINK_TARGET, parseRefHref, typedHref, type TResolvedLink } from "../domains/typed-links.js";
+import { markdownOf, type TMarkdownProfile, type TMdldToken } from "./markdown.js";
+import { resolvedLink, type TDocumentLocation, type TLinkLocator } from "./link-resolution.js";
+
+/** A link of a rendered text: what it denotes, its text as written, which a typed text writes as words, a colon and a rel, and whether
+ *  it is an image whose source names a record. */
+export type TLinkNode = { readonly resolved: TResolvedLink; readonly text: string; readonly image?: true };
+
+/** The markup the caller's link component writes for a node. */
+export type TLinkRender = (node: TLinkNode) => string;
+
+/** What a render reads: the vocabulary a link resolves against, the document the text was read from where it is one, and the caller's
+ *  link component. */
+export type TRenderContext = { readonly vocab: TLinkLocator; readonly document?: TDocumentLocation; readonly link: TLinkRender };
+
+/** The token a link becomes, which the link rule renders through the context's link component. */
+const LINK_NODE = "mdld_link";
+/** A record named in brackets, `[Type:id]`, without a link target. */
+const BRACKETED = /\[([^[\]\s]+:[^[\]\s]+)\]/g;
+
+/** The environment a render passes to markdown-it's rules. */
+type TRenderEnv = { readonly mdld: TRenderContext };
+const isRenderEnv = (env: unknown): env is TRenderEnv => typeof env === "object" && env !== null && "mdld" in env;
+
+/** Returns a node token for `node`. */
+function nodeToken(state: { Token: new (type: string, tag: string, nesting: -1 | 0 | 1) => TMdldToken }, node: TLinkNode): TMdldToken {
+	const token = new state.Token(LINK_NODE, "", 0);
+	token.meta = node;
+	return token;
+}
+
+/** Returns the parts of a text, each a run of its words or a node for a record it names in brackets, or undefined where it names none. */
+function bracketed(text: string, context: TRenderContext): Array<string | TLinkNode> | undefined {
+	const parts: Array<string | TLinkNode> = [];
+	let from = 0;
+	for (const match of text.matchAll(BRACKETED)) {
+		const ref = parseRefHref(`#${itemAt(match, 1)}`, context.vocab.isType);
+		if (ref?.kind !== REF_DENOTES.individual) continue;
+		if (match.index > from) parts.push(text.slice(from, match.index));
+		parts.push({ resolved: resolvedLink(typedHref(ref.target.persistedAs, ref.target.id), context.vocab), text: itemAt(match, 1) });
+		from = match.index + match[0].length;
+	}
+	if (parts.length === 0) return undefined;
+	if (from < text.length) parts.push(text.slice(from));
+	return parts;
+}
+
+/** Replaces each link of an inline token's children with a node token. */
+function nodesOf(state: { Token: new (type: string, tag: string, nesting: -1 | 0 | 1) => TMdldToken }, children: TMdldToken[], context: TRenderContext): void {
+	for (let i = 0; i < children.length; i++) {
+		const token = itemAt(children, i);
+		if (token.type === "text") {
+			const parts = bracketed(token.content, context);
+			if (parts === undefined) continue;
+			const made = parts.map((part) => {
+				if (typeof part !== "string") return nodeToken(state, part);
+				const text = new state.Token("text", "", 0);
+				text.content = part;
+				return text;
+			});
+			children.splice(i, 1, ...made);
+			i += made.length - 1;
+		} else if (token.type === "image") {
+			const resolved = resolvedLink(token.attrGet("src") ?? "", context.vocab, context.document);
+			if (resolved.kind !== LINK_TARGET.record && resolved.kind !== LINK_TARGET.type) continue;
+			const alt = token.children?.map((child) => child.content).join("") || token.content;
+			children.splice(i, 1, nodeToken(state, { resolved, text: alt, image: true }));
+		} else if (token.type === "link_open") {
+			let j = i + 1;
+			let text = "";
+			for (; j < children.length && itemAt(children, j).type !== "link_close"; j++) {
+				const child = itemAt(children, j);
+				if (child.type === "text" || child.type === "code_inline") text += child.content;
+			}
+			if (j >= children.length) continue;
+			const href = token.attrGet("href") ?? "";
+			children.splice(i, j - i + 1, nodeToken(state, { resolved: resolvedLink(href, context.vocab, context.document), text }));
+		}
+	}
+}
+
+/** The profiles whose instance holds the link rule, which is installed once each. */
+const withLinkRule = new Set<TMarkdownProfile>();
+
+/** Returns the instance of `profile` with the rule that makes each link a node and the renderer rule that renders a node through the
+ *  render's link component. A parse without a render's environment, as the statements' is, keeps its links. */
+function rendererOf(profile: TMarkdownProfile) {
+	const md = markdownOf(profile);
+	if (withLinkRule.has(profile)) return md;
+	md.core.ruler.push("mdld_link_nodes", (state) => {
+		if (!isRenderEnv(state.env)) return;
+		for (const block of state.tokens) if (block.type === "inline" && block.children !== null) nodesOf(state, block.children, state.env.mdld);
+	});
+	md.renderer.rules[LINK_NODE] = (tokens, at, _options, env: unknown) => {
+		if (!isRenderEnv(env)) throw new Error("a link node renders only within a render that states its link component");
+		return env.mdld.link(itemAt(tokens, at).meta as TLinkNode);
+	};
+	withLinkRule.add(profile);
+	return md;
+}
+
+/** Returns a text rendered in `profile`, each link through the context's link component. A `prose` text renders inline. The caller
+ *  sanitizes the result by its sink. */
+export function renderedText(markdown: string, profile: TMarkdownProfile, context: TRenderContext): string {
+	const md = rendererOf(profile);
+	const env: TRenderEnv = { mdld: context };
+	return profile === "prose" ? md.renderInline(markdown, env) : md.render(markdown, env);
+}

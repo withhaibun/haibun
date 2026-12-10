@@ -12,7 +12,7 @@
  */
 import { RDF_STATEMENT } from "../../domains/vocabularies.js";
 import { READING_LABEL, ReadingSchema, SEQ_PATH_LABEL, StatedRecordSchema, AccessQuery, type TStatedRecord } from "../../domains/resources.js";
-import { individualRemedy, typeCollectionRemedy } from "../../domains/typed-links.js";
+import { individualRemedy, typeCollectionRemedy } from "../../domains/references.js";
 import type { TOpenRef } from "../../transport/domains/rpc-wire.js";
 import { fromJsonText } from "../../domains/json-text.js";
 import { SEQ_PATH_FIELD, SeqPathSchema, formatRecordName, linePathOf, parseRecordName } from "../../actuality/domains/seq-path.js";

@@ -17,7 +17,7 @@ import { TURN_STATUS, type TChatStatus } from "@haibun/core/lib/conversation/dom
 import { type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
 import { STATUS } from "@haibun/core/lib/domains/protocol.js";
-import { DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
+import { DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import type { TRecord } from "../../domains/current-subject.js";
 
 /** What a turn emitted while it ran that its records don't hold. `progress` holds its latest status line, and its spinner

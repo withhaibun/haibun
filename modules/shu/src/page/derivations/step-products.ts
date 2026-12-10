@@ -5,7 +5,7 @@
  */
 import * as z from "zod";
 import { HYPERMEDIA, TRACE_RECORD, TRACE_SEQ_PATH, VERDICT, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
-import { IndividualAddressSchema, type TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
+import { IndividualAddressSchema, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { productData } from "@haibun/core/lib/domains/protocol.js";
 
 const ProductsMarkersSchema = z.looseObject({

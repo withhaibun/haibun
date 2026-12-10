@@ -16,7 +16,7 @@ import { UNITS_GIVEN } from "../lib/steps/domains/contract.js";
 import { DOMAIN_TEXT } from "../lib/domains/domains.js";
 import { REFUSAL_CAUSE } from "../lib/domains/refusal.js";
 import { UNREAD_ISSUE } from "../lib/steps/derivations/read-statement.js";
-import { DOMAIN_INDIVIDUAL_ADDRESS, individualRemedy } from "../lib/domains/typed-links.js";
+import { DOMAIN_INDIVIDUAL_ADDRESS, individualRemedy } from "../lib/domains/references.js";
 import { itemAt } from "../lib/domains/item-at.js";
 import { hostScopedMethodName } from "../lib/steps/domains/step-method.js";
 import { runRegistry, type StepRegistry } from "../lib/steps/pipelines/step-registry.js";

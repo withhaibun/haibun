@@ -13,7 +13,7 @@ import { ShuElement, type TLinkedData, type TAnyShuElement } from "./shu-element
 import { shuBaseStyles } from "./styles.js";
 import { openRef, paneHref } from "./ref-navigation.js";
 import type { DesiredPane } from "../derivations/pane-kinds.js";
-import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
+import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { FilterColumnSchema } from "../../domains/schemas.js";
 import { aType, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { getIdField, getQueryableFields } from "../controllers/catalog-controller.js";

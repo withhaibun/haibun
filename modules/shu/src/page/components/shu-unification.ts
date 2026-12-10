@@ -42,7 +42,7 @@ import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { noteActualityFeature } from "../client-cache/controllers/device-controller.js";
 import { revealInDocument } from "./reveal.js";
 import { ClockController } from "../controllers/clock-controller.js";
-import { individualRemedy, REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
+import { individualRemedy, REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { REMEDY } from "@haibun/core/lib/rpc-wire.js";
 import { typeShownIn } from "../controllers/catalog-controller.js";
 import "./shu-spinner.js";

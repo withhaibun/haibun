@@ -13,7 +13,7 @@ import { OA_TAGGING } from "../../domains/vocabularies.js";
 import { attributedCall, callerAt, readerAt, runAsInstance, runInCall, runNested, runOutsideStep, verifiedCallerAt } from "../../domains/capability-context.js";
 import { EVERY_ACTION } from "../../domains/actions.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
-import { individualRemedy, typeCollectionRemedy } from "../../domains/typed-links.js";
+import { individualRemedy, typeCollectionRemedy } from "../../domains/references.js";
 import { PROVE_KEY } from "../../transport/domains/rpc-wire.js";
 import { inTestStep, OPEN_TEST_LEVELS, storeOfDomains } from "../../test/declared-types.js";
 import { curieOf, NODE_KEY, referenceTo, type TRecordName } from "../domains/unit.js";

@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
-import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
+import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { ShuStepDefinition } from "./shu-step-definition.js";
 import "./shu-ref-element.js";
 

@@ -3,7 +3,7 @@
  * an assumed field, and of a statement's status, each with its derivation, and the records a discussion of a badge is about.
  */
 import { BADGE_STATE, STEP_DERIVATION, stepDerivation, type TBadgeDerivation, type TStateBadge } from "@haibun/core/lib/domains/state-badge.js";
-import { individualRemedy, partRemedy, REF_DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
+import { individualRemedy, partRemedy, REF_DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { SEQ_PATH_LABEL, type TAnnotationView } from "@haibun/core/lib/domains/resources.js";
 import { CRED_CREDENTIAL_STATUS, NAMESPACE } from "@haibun/core/lib/domains/vocabularies.js";
 import { INVALIDATION_LABEL } from "@haibun/core/lib/records/domains/invalidation.js";

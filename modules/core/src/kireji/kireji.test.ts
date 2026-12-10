@@ -11,7 +11,7 @@ import { FEATURE_HEADING, wayfareHeading } from "../lib/domains/feature-headings
 import { EXPR } from "../lib/steps/domains/statement-ast.js";
 import { DOMAIN_JSON_OBJECT, DOMAIN_NUMBER } from "../lib/domains/domains.js";
 import { DOMAIN_DENSITY_QUERY, DOMAIN_GRAPH_QUERY, pageBound } from "../lib/steps/domains/quad-types.js";
-import { DOMAIN_INDIVIDUAL_ADDRESS } from "../lib/domains/typed-links.js";
+import { DOMAIN_INDIVIDUAL_ADDRESS } from "../lib/domains/references.js";
 import { AccessQuery } from "@haibun/core/lib/domains/resources.js";
 
 /**

@@ -14,7 +14,7 @@ import { actionsToReadAndWrite, requiredAction, widening, type TAction } from ".
 import { writingAsCycle } from "../domains/capability-context.js";
 import { DOMAIN_READ_STATEMENT } from "../domains/domains.js";
 import { REFUSAL_CAUSE } from "../domains/refusal.js";
-import { DOMAIN_INDIVIDUAL_ADDRESS, individualRemedy, type TIndividualAddress } from "../domains/typed-links.js";
+import { DOMAIN_INDIVIDUAL_ADDRESS, individualRemedy, type TIndividualAddress } from "../domains/references.js";
 import { actionRefused, carriedRefusal, PROVE_KEY, REMEDY } from "../transport/domains/rpc-wire.js";
 import { writingPrincipal } from "../pipelines/principal.js";
 import { recordChange } from "../steps/domains/contract.js";

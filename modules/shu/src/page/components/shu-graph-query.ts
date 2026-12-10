@@ -22,7 +22,7 @@ import { fieldLabel } from "../../domains/aria.js";
 import type { TComboboxOption } from "../../domains/schemas.js";
 import { defineElement, loadedOnFirstUse, refusalShown } from "../controllers/element-controller.js";
 import { openRef } from "./ref-navigation.js";
-import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
+import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData, type TAnyShuElement } from "./shu-element.js";
 import {
 	CountedSchema,

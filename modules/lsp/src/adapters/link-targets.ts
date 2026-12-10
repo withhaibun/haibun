@@ -1,7 +1,7 @@
 /** The store of a running instance as a typed link's completion reads it: a search over RPC, each call proved as `npm run rpc` proves its calls. */
 import type { TRequestSigner } from "@haibun/core/lib/domains/authority-types.js";
 import { searchedLinkTargets, type TSearchLinkTargets } from "@haibun/core/lib/domains/link-completion.js";
-import type { TLinkVocabulary } from "@haibun/core/lib/domains/typed-links.js";
+import type { TLinkVocabulary } from "@haibun/core/lib/mdld/domains/typed-links.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { GraphQueryResultSchema } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { callShownStep } from "@haibun/core/lib/transport/adapters/rpc-call.js";

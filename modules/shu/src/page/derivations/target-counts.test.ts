@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { QUEUED_STATUS } from "@haibun/core/lib/records/domains/queue.js";
-import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
+import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { awaitingOf, fieldOfRel, statusExpression, targetStatuses } from "./target-counts.js";
 
 const [DELIVERY, NOTE] = ["Delivery", "Note"];

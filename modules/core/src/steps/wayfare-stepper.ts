@@ -11,7 +11,7 @@ import {
 import { DeclarationOriginSchema, ORIGIN_IN, type TDeclarationOrigin } from "../lib/domains/declared-at.js";
 import { REFUSAL_CAUSE } from "../lib/domains/refusal.js";
 import { CausedRefusal, REMEDY, actionRefused } from "../lib/transport/domains/rpc-wire.js";
-import { typeCollectionRemedy } from "../lib/domains/typed-links.js";
+import { typeCollectionRemedy } from "../lib/domains/references.js";
 import { declareType, originOf } from "../lib/actuality/pipelines/declared-types.js";
 import { VARIABLES_ACTIONS } from "./domains/variables-actions.js";
 import {

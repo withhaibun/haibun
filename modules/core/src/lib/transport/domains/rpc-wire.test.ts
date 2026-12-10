@@ -29,7 +29,7 @@ import {
 	remedySaid,
 	RemedySchema,
 } from "./rpc-wire.js";
-import { individualRemedy } from "../../domains/typed-links.js";
+import { individualRemedy } from "../../domains/references.js";
 import type { TProveRequest } from "../ports.js";
 import { buildRpcCall, CALL_TIMEOUT_MS, handshakeAt, holdSignIn, releaseSignIn } from "../adapters/rpc-call.js";
 import { createHash } from "node:crypto";
@@ -187,6 +187,7 @@ const WIRE_AT: Record<number, string> = {
 	31: "ccc4e00c2c7eded0",
 	32: "375b55baeefd8b7e",
 	33: "21aba1530cf0f61d",
+	34: "af29d58b937c7062",
 };
 const wireShape = (): string =>
 	createHash("sha256")

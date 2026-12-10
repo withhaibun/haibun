@@ -8,7 +8,7 @@ import { ASSUMING_MODE, EARL_ASSERTION_EDGE, EARL_LABEL, EARL_OUTCOME } from "@h
 import { counted, RECORD_REL } from "@haibun/core/lib/domains/hypermedia.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
-import { individualRemedy } from "@haibun/core/lib/domains/typed-links.js";
+import { individualRemedy } from "@haibun/core/lib/domains/references.js";
 import { EDGE_DIRECTION } from "@haibun/core/lib/quad-types.js";
 import type { TIndividualWithEdges } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { CREATE_PARAM } from "../domains/claims.js";

@@ -40,7 +40,7 @@ import {
 	type TDependent,
 } from "./dependencies.js";
 import { causeSaid, EXCEEDED_BOUND, REFUSAL_CAUSE } from "../../domains/refusal.js";
-import { individualRemedy } from "../../domains/typed-links.js";
+import { individualRemedy } from "../../domains/references.js";
 import { EXPR } from "../../steps/domains/statement-ast.js";
 import { mapDefinitionsToDomains } from "../../domains/domains.js";
 import { buildConcernCatalog } from "../../domains/hypermedia.js";

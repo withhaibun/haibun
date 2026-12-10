@@ -11,7 +11,7 @@ import { NODE_KEY, type TUnitWrite } from "../domains/unit.js";
 import { attemptDue, type TQueueAt } from "./queue.js";
 import { declareDomain } from "../../domains/declared-at.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE, type TRefusalCause } from "../../domains/refusal.js";
-import { individualRemedy } from "../../domains/typed-links.js";
+import { individualRemedy } from "../../domains/references.js";
 import { CausedRefusal, refusalSaid } from "../../transport/domains/rpc-wire.js";
 import { pageBound } from "../../steps/domains/quad-types.js";
 

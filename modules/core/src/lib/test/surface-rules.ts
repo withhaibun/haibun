@@ -11,7 +11,7 @@ import { dirname, join, relative, sep } from "node:path";
 import ts from "typescript";
 import type { TFound } from "./baseline.js";
 import { filesUnder } from "./prose-rules.js";
-import { declaredKeys, unfollowedTarget } from "../records/derivations/typed-link-facts.js";
+import { declaredKeys, unfollowedTarget } from "../mdld/derivations/link-resolution.js";
 import { lineOf, type TSources } from "./repository-files.js";
 import { gitEnv } from "../adapters/listed-files.js";
 

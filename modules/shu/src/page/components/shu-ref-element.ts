@@ -18,7 +18,7 @@ import { SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { JsonObjectTextSchema } from "@haibun/core/lib/domains/json-text.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
-import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
+import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import type { TRecordStep } from "@haibun/core/lib/domains/hypermedia.js";
 import { refHref } from "./ref-navigation.js";
 import { refOf, type TRef } from "../derivations/markdown.js";

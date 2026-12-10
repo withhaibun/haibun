@@ -9,7 +9,7 @@ import type { DispatchContext } from "./pipelines/step-dispatch.js";
 import type { TFeatureStep } from "../steps/domains/stepper.js";
 import type { TActionResult, TStepResult } from "../domains/protocol.js";
 import type { TExceeding, TPermission } from "../domains/actions.js";
-import type { TIndividualAddress } from "../domains/typed-links.js";
+import type { TIndividualAddress } from "../domains/references.js";
 import type { TRecordName } from "../records/domains/unit.js";
 import type { TRecordReader } from "../records/pipelines/record-reads.js";
 import type { TRegisteredDomain } from "../domains/resources.js";

@@ -8,7 +8,7 @@ import type { TemplateResult } from "lit";
 import { ANCHOR_STATE } from "@haibun/core/lib/domains/quote-anchor.js";
 import type { TEvidence } from "../domains/claims.js";
 import { BADGE_STATE } from "@haibun/core/lib/domains/state-badge.js";
-import { individualRemedy } from "@haibun/core/lib/domains/typed-links.js";
+import { individualRemedy } from "@haibun/core/lib/domains/references.js";
 import { linkTpl, passageHref, passageName } from "./ref-navigation.js";
 import { stateBadgeTpl } from "./state-badge.js";
 

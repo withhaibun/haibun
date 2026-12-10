@@ -46,7 +46,7 @@ import { frameOfNode, LITERAL_SHOWN_MAX, lineParts, linesOf, provenanceOf, statu
 import { classOfFrame, frameClaim, type TFrameClaim } from "../derivations/frame-claims.js";
 import { stateBadgeTpl } from "../../components/state-badge.js";
 import { stepDerivation, type TBadgeDerivation } from "@haibun/core/lib/domains/state-badge.js";
-import { individualRemedy } from "@haibun/core/lib/domains/typed-links.js";
+import { individualRemedy } from "@haibun/core/lib/domains/references.js";
 import { REMEDY } from "@haibun/core/lib/rpc-wire.js";
 import { VERDICT, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
 import { AS_DOCUMENT } from "@haibun/core/lib/domains/vocabularies.js";

@@ -9,7 +9,7 @@
 import { html, css, nothing, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
-import type { TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
+import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { liveStatus } from "./accessible-attributes.js";
 import { recordRef } from "./shu-ref.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";

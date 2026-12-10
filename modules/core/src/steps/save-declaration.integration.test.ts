@@ -31,7 +31,7 @@ import { QuadStore, newStoreChain } from "../lib/steps/pipelines/quad-store.js";
 import { readDeclarationsOf } from "../lib/records/derivations/read-records.js";
 import { TEST_STEP } from "../lib/test/test-step.js";
 import { wayfareHeading } from "../lib/domains/feature-headings.js";
-import { typeCollectionRemedy } from "../lib/domains/typed-links.js";
+import { typeCollectionRemedy } from "../lib/domains/references.js";
 import { REFUSAL_CAUSE } from "../lib/domains/refusal.js";
 import { DOMAIN_TEXT } from "../lib/domains/domains.js";
 import { REGISTERED_DOMAIN, SET_OF_FIELD } from "../lib/actuality/pipelines/declared-types.js";

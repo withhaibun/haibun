@@ -10,7 +10,7 @@ import { topologyEdges, type TEdgeDef } from "../../domains/domain-topology.js";
 import { EARL_ASSERTION_EDGE, EARL_LABEL, type TEarlOutcome } from "../../domains/earl.js";
 import type { TVerdict } from "../../domains/protocol.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "../../domains/refusal.js";
-import { individualRemedy, typeCollectionRemedy } from "../../domains/typed-links.js";
+import { individualRemedy, typeCollectionRemedy } from "../../domains/references.js";
 import { CausedRefusal } from "../../transport/domains/rpc-wire.js";
 import { runReadingAt, type TCallAttribution } from "../../domains/capability-context.js";
 import { holdsOneOf, pageBound, type TGraphQueryFields, type TSearchCondition } from "../../steps/domains/quad-types.js";

@@ -14,7 +14,7 @@ import { getPersistedDomains } from "../../domains/domains.js";
 import { edgeRanges, topologyEdges, type THypermediaTopology } from "../../domains/domain-topology.js";
 import { EARL_ASSERTION_EDGE, EARL_LABEL, TestResultSchema, VERDICT_OF_OUTCOME } from "../../domains/earl.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "../../domains/refusal.js";
-import { typeCollectionRemedy, type TIndividualAddress } from "../../domains/typed-links.js";
+import { typeCollectionRemedy, type TIndividualAddress } from "../../domains/references.js";
 import { holdsOneOf, type TGraphQueryFields } from "../../steps/domains/quad-types.js";
 import { itemAt, valueAt } from "../../domains/item-at.js";
 import { curieOf, referencedNames, type TRecordName } from "../domains/unit.js";

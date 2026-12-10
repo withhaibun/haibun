@@ -6,7 +6,7 @@
  * them is read without a change here.
  */
 import { LinkRelations, isSubPropertyOf } from "../../domains/link-relations.js";
-import { individualRemedy, type TIndividualAddress } from "../../domains/typed-links.js";
+import { individualRemedy, type TIndividualAddress } from "../../domains/references.js";
 import { VERDICT } from "../../domains/protocol.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { itemAt, valueAt } from "../../domains/item-at.js";

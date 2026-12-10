@@ -26,7 +26,8 @@ import { DECLARED_STATE, declaringText, levelWithin, readingIdFor, readProseLink
 import { recordOf } from "./record-reads.js";
 import { declaredTypeOf, storeDeclaring, TEST_LEVELS, type TDeclaredType } from "../../test/declared-types.js";
 import { edgeDeclarationsOf } from "../derivations/edge-declarations.js";
-import { declarationAnchor, individualRemedy, partRemedy, typeCollectionRemedy, type TLinkVocabulary } from "../../domains/typed-links.js";
+import { declarationAnchor, type TLinkVocabulary } from "../../mdld/domains/typed-links.js";
+import { individualRemedy, partRemedy, typeCollectionRemedy } from "../../domains/references.js";
 import { MEDIA_TYPE } from "../../domains/media-types.js";
 import { fromJsonText } from "../../domains/json-text.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal-terms.js";
@@ -101,6 +102,7 @@ const vocab: TLinkVocabulary = {
 	isType: (name) => TYPES.has(name),
 	types: () => [...TYPES],
 	typeOf: (name) => (TYPES.has(name) ? typed(name) : undefined),
+	locatedAt: () => undefined,
 };
 
 /** Runs `within` as a caller that holds `held`, reading at the broadest level it holds. */

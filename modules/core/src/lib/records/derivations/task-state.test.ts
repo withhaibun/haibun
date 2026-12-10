@@ -4,7 +4,7 @@ import { LinkRelations } from "../../domains/link-relations.js";
 import { EARL_LABEL } from "../../domains/earl.js";
 import { VERDICT } from "../../domains/protocol.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
-import { individualRemedy } from "../../domains/typed-links.js";
+import { individualRemedy } from "../../domains/references.js";
 import { itemAt } from "../../domains/item-at.js";
 import { WAYPOINT_NAMESPACE } from "../../domains/vocabularies.js";
 import { QUEUED_STATUS, type TQueuedStatus } from "../domains/queue.js";

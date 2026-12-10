@@ -16,7 +16,8 @@ import { rendererLoaded } from "../../controllers/markdown-renderer-controller.j
 import { SHU_EVENT } from "../../../domains/elements.js";
 import "../../components/shu-ref-element.js";
 import { NOTE_LABEL, PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
-import { REF_DENOTES, markdownRef } from "@haibun/core/lib/domains/typed-links.js";
+import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
+import { markdownRef } from "@haibun/core/lib/mdld/domains/typed-links.js";
 import { ICON_STEP_COMPLETED, RETURNED_TO_CALLER } from "@haibun/core/lib/domains/protocol.js";
 import { followPaneRequests } from "../../../test/pane-requests.js";
 import { pagePreferences } from "../../root.js";

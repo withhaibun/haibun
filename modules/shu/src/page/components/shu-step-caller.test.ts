@@ -12,7 +12,7 @@ import { buildConcernCatalog, type TConcernCatalog } from "@haibun/core/lib/doma
 import { deriveNamingDomains, mapDefinitionsToDomains, refDomainKey } from "@haibun/core/lib/domains/domains.js";
 import { Access, LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { readAction } from "@haibun/core/lib/domains/actions.js";
-import { DOMAIN_INDIVIDUAL_ADDRESS } from "@haibun/core/lib/domains/typed-links.js";
+import { DOMAIN_INDIVIDUAL_ADDRESS } from "@haibun/core/lib/domains/references.js";
 import { rpcAnswer, HANDSHAKE_PATH } from "@haibun/core/lib/test/rpc-answer.js";
 import { declareRegistry } from "../../test/catalog-fixture.js";
 import { provideLayout } from "../../test/jsdom-layout.js";

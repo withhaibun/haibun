@@ -14,7 +14,7 @@ import { storageFilesOf } from "../domains/storage-port.js";
 import { RDFS_DATATYPE } from "../domains/vocabularies.js";
 import { Access, AccessLevelSchema, AccessQueryLevelSchema, DOMAIN_PERSISTED_TYPE, HELD_BY, LinkRelations, type TDomainDefinition } from "../domains/resources.js";
 import type { TWorld } from "../actuality/domains/world.js";
-import { DOMAIN_INDIVIDUAL_ADDRESS, IndividualAddressSchema } from "../domains/typed-links.js";
+import { DOMAIN_INDIVIDUAL_ADDRESS, IndividualAddressSchema } from "../domains/references.js";
 import {
 	DOMAIN_ACTIONS,
 	DOMAIN_DATE,

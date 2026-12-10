@@ -14,7 +14,7 @@ import {
 	type TEarlOutcome,
 } from "@haibun/core/lib/domains/earl.js";
 import type { AccessLevel } from "@haibun/core/lib/domains/resources.js";
-import { type TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
+import { type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { EDGE_DIRECTION, type TQuadEdge } from "@haibun/core/lib/quad-types.js";
 import { ASSUMING_PARAM, RPC_METHOD } from "../../domains/elements.js";
 import type { TBadgeAssertion } from "../../domains/schemas.js";

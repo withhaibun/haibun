@@ -11,7 +11,7 @@ import { ASSUMING_MODE, EARL_ASSERTION_EDGE, EARL_LABEL, EARL_MODE, EARL_OUTCOME
 import { ASSUMING_FIELD, ASSUMING_ISSUE, ASSUMING_PLACEHOLDER, callerAt, inCall, runAssuming, runInCall } from "../../domains/capability-context.js";
 import { EVERY_ACTION, readAction } from "../../domains/actions.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "../../domains/refusal.js";
-import { individualRemedy } from "../../domains/typed-links.js";
+import { individualRemedy } from "../../domains/references.js";
 import { REMEDY } from "../../transport/domains/rpc-wire.js";
 import { inTestStep, OPEN_TEST_LEVELS, storeOfDomains } from "../../test/declared-types.js";
 import { NODE_KEY, referencedNames, referenceTo } from "../../records/domains/unit.js";

@@ -7,7 +7,7 @@ import * as z from "zod";
 import { PartSchema, type TPart } from "@haibun/core/lib/domains/resources.js";
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
-import { PART_DIRECTIVE, partDirectiveFor, splitPart } from "@haibun/core/lib/domains/typed-links.js";
+import { PART_DIRECTIVE, partDirectiveFor, splitPart } from "@haibun/core/lib/mdld/domains/typed-links.js";
 import { SHU_ATTR, SHU_TAG } from "../../domains/elements.js";
 import { splitPaneEntry } from "./address.js";
 import { objectId } from "./record-fields.js";

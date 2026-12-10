@@ -1,5 +1,5 @@
 import type { TRefusalCause } from "./refusal.js";
-import type { TIndividualAddress } from "./typed-links.js";
+import type { TIndividualAddress } from "./references.js";
 import { CauseSchema, type TStoreTrace } from "../actuality/domains/feature-trace.js";
 import { MEDIA_TYPE } from "./media-types.js";
 import * as z from "zod";

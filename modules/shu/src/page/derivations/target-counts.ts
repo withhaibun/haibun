@@ -6,7 +6,7 @@ import * as z from "zod";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import type { TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { QUEUED_STATUS } from "@haibun/core/lib/records/domains/queue.js";
-import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
+import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import type { TCounted } from "@haibun/core/lib/domains/hypermedia.js";
 import { refOf, type TRef } from "./markdown.js";
 import { hasValue, manchesterOf } from "@haibun/core/lib/records/domains/class-expression.js";

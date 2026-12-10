@@ -8,7 +8,7 @@
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { VERDICT, type TActionResult } from "@haibun/core/lib/domains/protocol.js";
 import type { TRecordNamespace, TRegisteredDomain } from "@haibun/core/lib/domains/resources.js";
-import type { TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
+import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import type { TEntailment } from "@haibun/core/lib/records/domains/claim.js";
 import type { TDisjointnessWitness } from "@haibun/core/lib/records/domains/axioms.js";
 import { UNDETERMINED, claimResult, entailmentOf } from "@haibun/core/lib/records/derivations/claim.js";

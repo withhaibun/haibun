@@ -9,7 +9,7 @@
  * the conversation activates the actions bar's scope with each note it records.
  */
 import { fileDataParts } from "@haibun/core/lib/domains/media-object.js";
-import { DENOTES } from "@haibun/core/lib/domains/typed-links.js";
+import { DENOTES } from "@haibun/core/lib/domains/references.js";
 import type { TStreamChunk } from "@haibun/core/lib/step-stream-context.js";
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
@@ -22,7 +22,7 @@ import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { CREATE_PARAM } from "../../domains/claims.js";
 import type { TPageRefusal } from "../../domains/refusal.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
-import { individualRemedy } from "@haibun/core/lib/domains/typed-links.js";
+import { individualRemedy } from "@haibun/core/lib/domains/references.js";
 import { A_CATALOG, CHAT_STEP, MODEL_TYPE, RECORD_READ_STEP, answer, captureViewDrawer, chatDispatch, question, readBack } from "./chat-pane.test-fake.js";
 import type { TDriven as Driven } from "../../../test/driven-ask.js";
 import { DrivenStream, STREAM_ABORTED, setupShuTest, type TDispatch, type TShuTestHandle } from "../../../test/setup.js";

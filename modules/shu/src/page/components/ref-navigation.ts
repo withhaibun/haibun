@@ -13,7 +13,7 @@ import { HASH_WRITE, mergeHashParams } from "../controllers/hash-controller.js";
 import { DEEP_LINK_PREFIX } from "../../domains/elements.js";
 import { formatRecordName } from "@haibun/core/lib/seq-path.js";
 import { readingActualityFeature } from "../client-cache/controllers/device-controller.js";
-import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
+import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { html, nothing, type TemplateResult } from "lit";
 import { stepPathOf, type TNamedRef, type TRef, type TRefTarget } from "../derivations/markdown.js";

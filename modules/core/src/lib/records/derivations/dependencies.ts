@@ -14,7 +14,7 @@ import { getPersistedDomains } from "../../domains/domains.js";
 import type { TRegisteredDomain } from "../../domains/domain-definition.js";
 import { topologyEdges, type TEdgeDef, type THypermediaTopology, type TTypeLevels } from "../../domains/domain-topology.js";
 import { ACCESS_BROADEST_FIRST, statedLevel, withinAccess, type AccessLevel } from "../../domains/access-levels.js";
-import { individualRemedy } from "../../domains/typed-links.js";
+import { individualRemedy } from "../../domains/references.js";
 import { canonicalJson, contentAddress } from "../../domains/content-address.js";
 import { EARL_LABEL, waypointTestCase } from "../../domains/earl.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE, type TRefusalCause } from "../../domains/refusal.js";

@@ -7,7 +7,8 @@ import { isJsonMedia, MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js
 import MarkdownIt from "markdown-it";
 import { esc, headingAnchor } from "@haibun/core/lib/domains/document-content.js";
 import { jsonCarried } from "@haibun/core/lib/domains/json-text.js";
-import { parseRefHref, REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
+import { parseRefHref } from "@haibun/core/lib/mdld/domains/typed-links.js";
+import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { renderRef, textOf, type TRef, type TRefContext } from "./markdown.js";
 import { parsedHtml, type TSafeHtml } from "./safe-html.js";

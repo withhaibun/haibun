@@ -8,7 +8,7 @@ import * as z from "zod";
 import { CountedFields, MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import { listOf } from "@haibun/core/lib/domains/lists.js";
 import type { AccessLevel, TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
-import { IndividualAddressSchema } from "@haibun/core/lib/domains/typed-links.js";
+import { IndividualAddressSchema } from "@haibun/core/lib/domains/references.js";
 import { ClaimProductsSchema } from "@haibun/core/lib/records/domains/claim.js";
 import { ClaimWitnessSchema, DisjointnessWitnessSchema } from "@haibun/core/lib/records/domains/axioms.js";
 import type { NamedNode, Quad, Term } from "@rdfjs/types";

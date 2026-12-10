@@ -8,7 +8,7 @@ import * as z from "zod";
 import { LinkRelations, NOTE_LABEL, NoteSchema } from "@haibun/core/lib/domains/resources.js";
 import { NOTE_EDGE } from "@haibun/core/lib/domains/note-domain.js";
 import { referencedNames } from "@haibun/core/lib/records/domains/unit.js";
-import type { TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
+import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import type { TStaleness } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import type { TStatedStatement } from "@haibun/core/lib/steps/domains/statement-value.js";
 import type { TQuestionAgain } from "../../domains/schemas.js";

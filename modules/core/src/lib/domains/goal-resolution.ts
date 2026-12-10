@@ -18,7 +18,7 @@ import { CauseSchema } from "../actuality/domains/feature-trace.js";
 import { SuiteRunsSchema } from "../records/domains/suite.js";
 import { OpenDeclarationSchema } from "../transport/domains/rpc-wire.js";
 import { TaskStatesSchema } from "../records/domains/task-state.js";
-import { IndividualAddressSchema } from "./typed-links.js";
+import { IndividualAddressSchema } from "./references.js";
 import { RefusalCauseSchema } from "./refusal.js";
 
 export const DOMAIN_GOAL_RESOLUTION = "goal-resolution";

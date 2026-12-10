@@ -3,7 +3,7 @@ import { LINK_HITS, linkHitsOf, linkReads, searchedLinkTargets, type TLinkRead }
 import { LinkRelations } from "./link-relations.js";
 import { AccessQuery } from "./access-levels.js";
 import { pageBound } from "../steps/domains/quad-types.js";
-import type { TLinkVocabulary } from "./typed-links.js";
+import type { TLinkVocabulary } from "../mdld/domains/typed-links.js";
 
 const TYPES = ["Action", "File", "LogMessage"];
 /** A vocabulary of a LogMessage, which records actuality itself, an Action, whose id field is `id` and whose name is `name`, and a File, which maps no name and states its address in `path`. */
@@ -19,6 +19,7 @@ const vocab: TLinkVocabulary = {
 				: name === "LogMessage"
 					? { levels: [], id: "id", instrumentation: true, fieldOf: () => undefined }
 					: undefined,
+	locatedAt: () => undefined,
 };
 
 const draft = (words: string) => ({ from: 0, words, rel: LinkRelations.MENTIONS.rel });

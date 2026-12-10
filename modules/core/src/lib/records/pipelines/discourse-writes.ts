@@ -30,17 +30,10 @@ import {
 	broadestOf,
 } from "../../domains/resources.js";
 import { OA_TAGGING } from "../../domains/vocabularies.js";
-import { featureScopeFacts, textPrerequisites, textStatements, type TDocumentLocation, type TTextStatements } from "../derivations/typed-link-facts.js";
-import {
-	DECLARED_ROW_TERMS,
-	declarationAnchor,
-	individualRemedy,
-	partRemedy,
-	typeCollectionRemedy,
-	type TIndividualAddress,
-	type TLinkedType,
-	type TLinkVocabulary,
-} from "../../domains/typed-links.js";
+import { featureScopeFacts, textPrerequisites, textStatements, type TTextStatements } from "../../mdld/derivations/statements.js";
+import { type TDocumentLocation } from "../../mdld/derivations/link-resolution.js";
+import { DECLARED_ROW_TERMS, declarationAnchor, type TLinkedType, type TLinkVocabulary } from "../../mdld/domains/typed-links.js";
+import { individualRemedy, partRemedy, typeCollectionRemedy, type TIndividualAddress } from "../../domains/references.js";
 import { REFUSAL_CAUSE, RefusalError } from "../../domains/refusal-terms.js";
 import { ACCESS_BROADEST_FIRST, readMoreWidely } from "../../domains/access-levels.js";
 import { recordOf, type TRecordReader } from "./record-reads.js";

@@ -24,7 +24,7 @@ import { disclosure, iconToggle, shuBaseStyles, shuIconButtonStyles, SHU_ACCENT_
 import { acts, actsInReplyTo, reads } from "../../domains/links.js";
 import { conduit } from "../../controllers/conduit-controller.js";
 import { isImageFormat } from "@haibun/core/lib/domains/media-types.js";
-import { DENOTES, IndividualAddressSchema, individualRemedy, type TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
+import { DENOTES, IndividualAddressSchema, individualRemedy, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { REFUSAL_CAUSE, type TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
 import { refusalSaid } from "@haibun/core/lib/rpc-wire.js";
 import type { TPageRefusal } from "../../domains/refusal.js";

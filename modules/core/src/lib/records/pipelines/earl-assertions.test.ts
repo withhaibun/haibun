@@ -19,7 +19,7 @@ import { EVERY_ACTION } from "../../domains/actions.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { carriedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
 import { curieOf, referenceTo } from "../domains/unit.js";
-import { individualRemedy } from "../../domains/typed-links.js";
+import { individualRemedy } from "../../domains/references.js";
 import { QUORUM_NAMESPACE } from "../../domains/vocabularies.js";
 import { PRINCIPAL_LABEL } from "../../domains/record-labels.js";
 import { buildConcernCatalog, getJsonLdContext, MAX_PAGE_ROWS } from "../../domains/hypermedia.js";

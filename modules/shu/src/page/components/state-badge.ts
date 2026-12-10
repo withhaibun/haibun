@@ -8,7 +8,7 @@
 import { html, nothing, type TemplateResult } from "lit";
 import { BADGE_MARK, STEP_DERIVATION, type TBadgeDerivation, type TStateBadge } from "@haibun/core/lib/domains/state-badge.js";
 import { OPEN_DECLARATION, REMEDY } from "@haibun/core/lib/rpc-wire.js";
-import type { TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
+import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { decorative, labelledAs } from "./accessible-attributes.js";

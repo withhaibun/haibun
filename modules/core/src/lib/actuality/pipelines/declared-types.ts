@@ -13,7 +13,7 @@ import { errorDetail } from "../../domains/util.js";
 import { itemAt } from "../../domains/item-at.js";
 import { normalizeDomainKey, registerDomains } from "../../domains/domains.js";
 import { fromJsonText } from "../../domains/json-text.js";
-import { typeCollectionRemedy } from "../../domains/typed-links.js";
+import { typeCollectionRemedy } from "../../domains/references.js";
 import { HypermediaContextSchema, hypermediaDomainFromContext, type THypermediaContext } from "../../domains/hypermedia.js";
 import { AccessLevelSchema, REL_CONTEXT, LinkRelations, isPersisted, type TRel, type TDomainDefinition } from "../../domains/resources.js";
 import { ORIGIN_IN, type TDeclarationOrigin } from "../../domains/declared-at.js";

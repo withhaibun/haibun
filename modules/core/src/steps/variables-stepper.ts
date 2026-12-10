@@ -45,7 +45,7 @@ import {
 import { DOMAIN_URL_PARTS, ParsedUrlSchema, UrlPartsSchema } from "../lib/domains/url-parts.js";
 import { WHOSE_OPERATOR, type TOrderingOperator } from "../lib/steps/domains/statement-ast.js";
 import { isRecord } from "../lib/domains/json-text.js";
-import { typeCollectionRemedy } from "../lib/domains/typed-links.js";
+import { typeCollectionRemedy } from "../lib/domains/references.js";
 import { Access, type TRegisteredDomain } from "../lib/domains/resources.js";
 import { declareDomain } from "../lib/domains/declared-at.js";
 import {

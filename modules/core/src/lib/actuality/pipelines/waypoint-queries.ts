@@ -14,7 +14,7 @@ import { AccessQuery } from "../../domains/access-levels.js";
 import { writeBound } from "../../domains/capability-context.js";
 import { writtenAt } from "../../domains/actions.js";
 import { getPersistedDomains } from "../../domains/domains.js";
-import type { TIndividualAddress } from "../../domains/typed-links.js";
+import type { TIndividualAddress } from "../../domains/references.js";
 import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 import { itemAt } from "../../domains/item-at.js";
 import type { IQuadStore } from "../../steps/ports.js";

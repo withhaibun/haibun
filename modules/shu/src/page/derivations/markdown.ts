@@ -9,7 +9,8 @@
  */
 import { esc } from "@haibun/core/lib/domains/document-content.js";
 import { JsonObjectTextSchema } from "@haibun/core/lib/domains/json-text.js";
-import { IndividualAddressSchema, REF_DENOTES, parseRefHref } from "@haibun/core/lib/domains/typed-links.js";
+import { IndividualAddressSchema, REF_DENOTES } from "@haibun/core/lib/domains/references.js";
+import { parseRefHref } from "@haibun/core/lib/mdld/domains/typed-links.js";
 import { PartSchema } from "@haibun/core/lib/domains/resources.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";

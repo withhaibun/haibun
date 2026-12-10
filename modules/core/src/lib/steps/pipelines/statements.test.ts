@@ -15,7 +15,7 @@ import { Access } from "../../domains/resources.js";
 import { SEQ_PATH_FIELD, seqPathDomainDefinition } from "../../actuality/domains/seq-path.js";
 import { statementsWith } from "./statements.js";
 import { itemAt } from "../../domains/item-at.js";
-import type { TLinkVocabulary } from "../../domains/typed-links.js";
+import type { TLinkVocabulary } from "../../mdld/domains/typed-links.js";
 import { referenceTo } from "../../records/domains/unit.js";
 
 const vocab: TLinkVocabulary = {
@@ -23,6 +23,7 @@ const vocab: TLinkVocabulary = {
 	isType: (name) => [REPORT, SEQ_PATH_LABEL, SPECIFIC_RESOURCE_LABEL].includes(name),
 	types: () => [REPORT, SEQ_PATH_LABEL, SPECIFIC_RESOURCE_LABEL],
 	typeOf: () => undefined,
+	locatedAt: () => undefined,
 };
 
 describe("statementsWith", () => {

@@ -40,7 +40,7 @@ import { heldCatalog } from "../pipelines/held-catalog.js";
 import { catalogVocabulary } from "../derivations/link-vocabulary.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { searchedLinkTargets, type TSearchLinkTargets } from "@haibun/core/lib/domains/link-completion.js";
-import type { TLinkVocabulary } from "@haibun/core/lib/domains/typed-links.js";
+import type { TLinkVocabulary } from "@haibun/core/lib/mdld/domains/typed-links.js";
 import * as Reads from "../pipelines/read-records.js";
 import * as CallStep from "../pipelines/call-step.js";
 import type { TLink } from "../domains/links.js";

@@ -27,7 +27,7 @@ import type { TEntailment } from "@haibun/core/lib/records/domains/claim.js";
 import { JsonObjectTextSchema, RecordSchema, RecordsSchema } from "@haibun/core/lib/domains/json-text.js";
 import { itemAt, valueAt } from "@haibun/core/lib/domains/item-at.js";
 import { DOMAIN_STATEMENT, STATEMENT_STEPS_DOMAINS } from "@haibun/core/lib/domains/domains.js";
-import { DOMAIN_INDIVIDUAL_ADDRESS, IndividualAddressSchema, type TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
+import { DOMAIN_INDIVIDUAL_ADDRESS, IndividualAddressSchema, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { phraseParts } from "@haibun/core/lib/steps/domains/phrase.js";
 import { lineOfCall } from "@haibun/core/lib/steps/derivations/named-vars.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
@@ -66,7 +66,7 @@ import { SHU_ACCENT_CONTROL_CSS, SHU_METADATA_CSS, disclosure, shuBaseStyles, sh
 import { stateBadgeTpl } from "./state-badge.js";
 import { recordRef, typeRef } from "./shu-ref.js";
 import { productsViewOf } from "../derivations/step-products.js";
-import { individualRemedy } from "@haibun/core/lib/domains/typed-links.js";
+import { individualRemedy } from "@haibun/core/lib/domains/references.js";
 import { REMEDY } from "@haibun/core/lib/rpc-wire.js";
 import "./shu-combobox.js";
 import { whyOfPathTpl } from "./why.js";

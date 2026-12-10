@@ -43,7 +43,7 @@ import { declareVocabularies, logicEngine, reasoner, suiteFiles, suiteRunsPorts,
 import { checkedExpression, countedMembers, entailedMembers, expressionCompletions, expressionReading, queryBasis } from "./pipelines/members.js";
 import { claimEntailment, instanceChecked, retrievalChecked, subsumptionChecked, type TClaimScope } from "./pipelines/claims.js";
 import { featureClaim } from "./pipelines/feature-claims.js";
-import { DOMAIN_INDIVIDUAL_ADDRESS } from "@haibun/core/lib/domains/typed-links.js";
+import { DOMAIN_INDIVIDUAL_ADDRESS } from "@haibun/core/lib/domains/references.js";
 import {
 	DOMAIN_CLAIM,
 	DOMAIN_CLAIMED_FEATURE,

@@ -4,7 +4,7 @@
  * states why and offers nothing.
  */
 import type { ReactiveController, ReactiveControllerHost } from "lit";
-import { completedLink, linkDraft, type TLinkDraft, type TLinkHit, type TLinkVocabulary } from "@haibun/core/lib/domains/typed-links.js";
+import { completedLink, linkDraft, type TLinkDraft, type TLinkHit, type TLinkVocabulary } from "@haibun/core/lib/mdld/domains/typed-links.js";
 import type { TLinkTargets, TSearchLinkTargets } from "@haibun/core/lib/domains/link-completion.js";
 import { indexAfterKey } from "../derivations/item-steps.js";
 /** A text field a reader writes in. */

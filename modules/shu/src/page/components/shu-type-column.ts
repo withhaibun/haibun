@@ -35,7 +35,7 @@ import { stepRef } from "./shu-ref.js";
 import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 
 import { openRef, paneHref } from "./ref-navigation.js";
-import { REF_DENOTES } from "@haibun/core/lib/domains/typed-links.js";
+import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { aType, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { ShuProductView } from "./shu-product-view.js";
 import { appAccessLevel } from "../controllers/view-query-controller.js";

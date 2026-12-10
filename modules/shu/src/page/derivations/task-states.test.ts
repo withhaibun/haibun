@@ -5,7 +5,7 @@ import { INVALIDATION_LABEL } from "@haibun/core/lib/records/domains/invalidatio
 import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
 import { LinkRelations, Access } from "@haibun/core/lib/domains/resources.js";
 import { refusalSaid } from "@haibun/core/lib/rpc-wire.js";
-import { typeCollectionRemedy } from "@haibun/core/lib/domains/typed-links.js";
+import { typeCollectionRemedy } from "@haibun/core/lib/domains/references.js";
 import { changesTaskStates, holdsTaskStates, taskStatesReads, taskStatesShown, unresolvedOfRow, unresolvedRefusal } from "./task-states.js";
 
 const ABSENT = { persistedAs: "Action", id: "absent" };

@@ -2,7 +2,7 @@
 // jsdom: refLinksPlugin imports renderRef from shu-ref, which defines a custom element (extends HTMLElement).
 import { describe, expect, it } from "vitest";
 import MarkdownIt from "markdown-it";
-import { parseRefHref } from "@haibun/core/lib/domains/typed-links.js";
+import { parseRefHref } from "@haibun/core/lib/mdld/domains/typed-links.js";
 import type { TRefContext } from "./markdown.js";
 import { refLinksPlugin, renderRefAnswer, renderRefBody, renderRefProse } from "./markdown-render.js";
 

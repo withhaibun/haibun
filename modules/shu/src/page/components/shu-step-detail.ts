@@ -23,7 +23,7 @@ import { anIndividual, type TContextPattern } from "@haibun/core/lib/conversatio
 import { CONTRACT_STATE, formatSeqPath, parseRecordName, stepLine, type TStepLine } from "@haibun/core/lib/seq-path.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { stepDerivation } from "@haibun/core/lib/domains/state-badge.js";
-import type { TIndividualAddress } from "@haibun/core/lib/domains/typed-links.js";
+import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { stateBadgeTpl } from "./state-badge.js";
 import { actionRef, calledRef, originLink, recordRef } from "./shu-ref.js";
 import { whyTpl } from "./why.js";

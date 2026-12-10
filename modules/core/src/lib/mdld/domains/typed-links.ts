@@ -1,5 +1,5 @@
 /**
- * Typed markdown links: markdown links as data.
+ * The mdld grammar: markdown links as data, and the rows of a text that declare records.
  *
  * A typed link's text ends with a colon and a rel. Only the link text before the colon renders:
  *
@@ -12,82 +12,27 @@
  *
  * A fact's target is a record of a persisted type. Its href is `#Type:id`. A part may follow `:~:`. A W3C/WICG Text
  * Fragment directive names a passage. It is written `text=[prefix-,]exact[,-suffix]` and maps one-to-one to a Web
- * Annotation TextQuoteSelector. A media fragment names a part of the record's media as a Web Annotation
- * FragmentSelector does: `page=N` of a PDF (RFC 8118), `t=` of audio or video and `xywh=` of an image (Media
- * Fragments). A page anchor, a relative path, a web address or any other href doesn't state a fact, apart from a typed link in a
- * document read in place, whose links a markdown renderer follows: it names a file by its path from the document and a record by the
- * address that serves it, and `#Type:id` only of a record the document declares (`typed-link-facts.ts`).
+ * Annotation TextQuoteSelector. A fragment names a part of the record's media as a Web Annotation FragmentSelector does:
+ * `page=N` of a PDF (RFC 8118), `t=` of audio or video and `xywh=` of an image (Media Fragments), and `id=` an element of an
+ * HTML or markdown document, such as a heading. A page anchor, a relative path, a web address or any other href doesn't state a
+ * fact, apart from a typed link in a document read in place, whose links a markdown renderer follows: it names a file by its path
+ * from the document and a record by the address that serves it, and `#Type:id` only of a record the document declares
+ * (`../derivations/link-resolution.ts`).
  *
  * A text declares a record of a persisted type in a list item or a heading that holds the anchor `<a id="Type:id"></a>`
- * (`declaredRow`). The row states the record's fields: its name in bold, its description in the rest of the row, its status in a
- * checkbox (`[ ]` potential, `[x]` completed), and each value a typed link of a literal-ranged rel states, such as
- * `[in progress:actionStatus](https://schema.org/ActiveActionStatus)`, which the record holds as its compact IRI. The typed links of the row state facts about the record it declares.
- *
- * This module implements only the grammar of a link and of a declared row. `records/derivations/typed-link-facts.ts` reads a text's links with markdown-it and returns
- * their facts, apart from this module, so a page that reads a reference doesn't load the parser. `readTypedLinks` in
- * records/pipelines/typed-link-reading.ts writes the facts and resolves each target against the store.
+ * (`../derivations/rows.ts`). This module holds the grammar of a link, of a part and of an anchor, and the schemas of the
+ * terms the area reads; `../derivations/markdown.ts` parses a text with markdown-it, apart from this module, so a page that
+ * reads a reference doesn't load the parser.
  */
 import * as z from "zod";
-import { itemAt } from "./item-at.js";
-import type { TPart, TQuoteAnchor, TRelRange } from "./resources.js";
-import type { AccessLevel } from "./access-levels.js";
-import { LinkRelations } from "./link-relations.js";
-import { SCHEMA_COMPLETED_ACTION_STATUS, SCHEMA_DESCRIPTION, SCHEMA_POTENTIAL_ACTION_STATUS } from "./vocabularies.js";
-import { MEDIA_FRAGMENTS, isFragment, type TFragment } from "./media-fragments.js";
-import type { TOpenRef } from "../transport/domains/rpc-wire.js";
-import { PartSchema } from "./web-annotation.js";
-
-/**
- * What a reference denotes: one persisted individual or a type. Every surface that distinguishes the two uses these
- * words, so a link, a pane, a statement and an ask name the distinction the same way.
- */
-export const DENOTES = { individual: "individual", type: "type" } as const;
-/**
- * The same distinction in rendered documents. `<shu-ref kind>` holds it and the ref navigation reads it. Stored
- * documents already contain these words, so the words don't change. Each place that tests them reads them from here.
- */
-export const REF_DENOTES = { individual: "entity", type: "domain" } as const;
-
-/** The remedy that opens the reference `ref`. */
-const openRemedy = (ref: TOpenedRef): TOpenRef => ({ do: "open", ref });
-
-/** The remedy that opens a domain. A refused read of a record that actuality doesn't hold opens the collection of the
- *  record's type, which lists the records actuality holds (CA1G6). A value that a domain rejects opens the domain, which
- *  states the values it takes. */
-export const typeCollectionRemedy = (persistedAs: string): TOpenRef => openRemedy({ kind: REF_DENOTES.type, target: { domain: persistedAs } });
-
-/** The remedy that opens an individual, such as a refusal's witness or a record whose state refused a step. */
-export const individualRemedy = (address: { persistedAs: string; id: string }): TOpenRef =>
-	openRemedy({ kind: REF_DENOTES.individual, target: { persistedAs: address.persistedAs, id: address.id } });
-
-/** The remedy that opens the individual `address` names with the part `selector` selected, such as a passage of a Body. */
-export const partRemedy = (address: { persistedAs: string; id: string }, selector: TPart): TOpenRef =>
-	openRemedy({ kind: REF_DENOTES.individual, target: { persistedAs: address.persistedAs, id: address.id, selector } });
-
-export const DOMAIN_INDIVIDUAL_ADDRESS = "individual-address";
-
-/** An individual's address: the type it is persisted as and its id. Every surface names an individual by this pair. A
- *  caller that holds the address reads the individual directly. */
-export const IndividualAddressSchema = z.object({
-	persistedAs: z.string().describe("The type the individual is persisted as."),
-	id: z.string().describe("The individual's id within that type."),
-});
-export type TIndividualAddress = z.infer<typeof IndividualAddressSchema>;
-
-/** A reference a remedy opens: a type by its name, or an individual by its address, with the part of it selected where one is. */
-export const OpenedRefSchema = z.discriminatedUnion("kind", [
-	z.object({ kind: z.literal(REF_DENOTES.type), target: z.object({ domain: z.string().min(1) }) }),
-	z.object({ kind: z.literal(REF_DENOTES.individual), target: IndividualAddressSchema.extend({ selector: PartSchema.optional() }) }),
-]);
-export type TOpenedRef = z.infer<typeof OpenedRefSchema>;
-
-/** Returns the words that name what a reference opens: a type's name, or an individual's type and id. */
-export const openedRefSaid = ({ kind, target }: TOpenedRef): string => (kind === REF_DENOTES.type ? target.domain : `${target.persistedAs} ${target.id}`);
-declare module "./domains.js" {
-	interface DomainTypes {
-		[DOMAIN_INDIVIDUAL_ADDRESS]: TIndividualAddress;
-	}
-}
+import { itemAt } from "../../domains/item-at.js";
+import type { TPart, TQuoteAnchor, TRelRange } from "../../domains/resources.js";
+import type { AccessLevel } from "../../domains/access-levels.js";
+import { LinkRelations } from "../../domains/link-relations.js";
+import { SCHEMA_COMPLETED_ACTION_STATUS, SCHEMA_DESCRIPTION, SCHEMA_POTENTIAL_ACTION_STATUS } from "../../domains/vocabularies.js";
+import { MEDIA_FRAGMENTS, isFragment, type TFragment } from "../../domains/media-fragments.js";
+import { PartSchema } from "../../domains/web-annotation.js";
+import { DENOTES, IndividualAddressSchema, REF_DENOTES, type TIndividualAddress } from "../../domains/references.js";
 
 /** An in-app reference to a type, an individual or a part of an individual. The SPA's renderer takes this shape. */
 type TRefHref = { kind: typeof REF_DENOTES.type; target: { domain: string } } | { kind: typeof REF_DENOTES.individual; target: TIndividualAddress & { selector?: TPart } };
@@ -119,11 +64,59 @@ export type TLinkVocabulary = {
 	isType(name: string): boolean;
 	types(): readonly string[];
 	typeOf(name: string): TLinkedType | undefined;
+	/** The record a path or a web address names: one of the type whose inverse-functional key is a field mapped to `schema:url`. */
+	locatedAt(location: string): TIndividualAddress | undefined;
 };
+
+/** Returns the vocabulary's `locatedAt` over the types that name a record by its location (`locatingField`): a location names the record
+ *  of that type whose id is the location. Throws where more than one type does, since a path would then name a record of each. */
+export function locatedAtOf(locating: readonly string[]): TLinkVocabulary["locatedAt"] {
+	if (locating.length > 1) throw new Error(`the types ${locating.join(", ")} each name a record by its path, so a document's path doesn't name one record. Declare one`);
+	const [persistedAs] = locating;
+	return (location) => (persistedAs === undefined ? undefined : { persistedAs, id: location });
+}
+
+/** A typed link as a text writes it: its link text, the rel its text states after a colon, the words before the colon, and its href. */
+export const TypedLinkSchema = z.object({
+	text: z.string().describe("The link text as written."),
+	rel: z.string().optional().describe("The rel the text states after its colon; an untyped link states `mentions`."),
+	linkText: z.string().optional().describe("The words before the colon, which render."),
+	href: z.string().describe("The link's destination."),
+});
+export type TTypedLink = z.infer<typeof TypedLinkSchema>;
+
+/** What a `#Type:id` href names: an individual, with the part of it `:~:` names, a Web Annotation selector. */
+export const RecordAnchorSchema = IndividualAddressSchema.extend({ anchor: PartSchema.optional().describe("The part of the record the href names.") });
 
 /** A record a text declares in a row: its type, its id, each field the row states by the field's name, and the record the enclosing row
  *  declares, which the record is part of. */
-export type TDeclaredRecord = TIndividualAddress & { readonly fields: Readonly<Record<string, string>>; readonly partOf?: TIndividualAddress };
+export const DeclaredRowSchema = IndividualAddressSchema.extend({
+	fields: z.record(z.string(), z.string()).describe("Each field the row states, by the field's name."),
+	partOf: IndividualAddressSchema.optional().describe("The record the enclosing row declares."),
+});
+export type TDeclaredRecord = Readonly<z.infer<typeof DeclaredRowSchema>>;
+
+/** A row label a document declares: the words a row writes before a colon, and the literal-ranged rel and the IRI of the term whose
+ *  value follows them. A document declares one with a typed link whose href is its rel's IRI, `[State:schemaResult](https://schema.org/result)`. */
+export const RowLabelSchema = z.object({
+	label: z.string().min(1).describe("The words a row writes before the colon."),
+	rel: z.string().min(1).describe("The literal-ranged rel whose value follows the label."),
+	iri: z.string().min(1).describe("The IRI of the rel's term."),
+});
+export type TRowLabel = z.infer<typeof RowLabelSchema>;
+
+/** The kinds of target a link resolves to: a record of the store, a type, an address outside the store, or nothing a reader follows. */
+export const LINK_TARGET = { record: "record", type: "type", external: "external", unresolved: "unresolved" } as const;
+
+/** What a link denotes: a record with the part it names, a type, an address outside the store, or nothing a reader follows, with why. A
+ *  record the store doesn't hold resolves as a record: a reader's read of it is refused with the remedy that opens its type's collection. */
+export const ResolvedLinkSchema = z.discriminatedUnion("kind", [
+	z.object({ kind: z.literal(LINK_TARGET.record), address: IndividualAddressSchema, anchor: PartSchema.optional() }),
+	z.object({ kind: z.literal(LINK_TARGET.type), persistedAs: z.string().min(1) }),
+	z.object({ kind: z.literal(LINK_TARGET.external), href: z.string().min(1) }),
+	z.object({ kind: z.literal(LINK_TARGET.unresolved), href: z.string(), reason: z.string().min(1) }),
+]);
+export type TResolvedLink = z.infer<typeof ResolvedLinkSchema>;
 
 /** The vocabulary terms a declared row states its record's fields by: the bold text is its name, the rest of the row its description,
  *  the checkbox its status, and the enclosing row's record the record it is part of. */
@@ -135,57 +128,13 @@ export const DECLARED_ROW_TERMS = {
 } as const;
 
 /** The status each checkbox of a row states: `[ ]` an action not started, and `[x]` one completed. */
-const CHECKBOX_STATUS: Readonly<Record<string, string>> = { " ": SCHEMA_POTENTIAL_ACTION_STATUS, x: SCHEMA_COMPLETED_ACTION_STATUS, X: SCHEMA_COMPLETED_ACTION_STATUS };
+export const CHECKBOX_STATUS: Readonly<Record<string, string>> = { " ": SCHEMA_POTENTIAL_ACTION_STATUS, x: SCHEMA_COMPLETED_ACTION_STATUS, X: SCHEMA_COMPLETED_ACTION_STATUS };
 
 /** The anchor that declares a record in a row, by its type and its id. `declaredRow` reads it back, and a reader opens the row by it. */
 export const declarationAnchor = (address: TIndividualAddress): string => `<a id="${address.persistedAs}:${address.id}"></a>`;
 
 /** The anchor `declarationAnchor` writes, by the `Type:id` it declares. */
 export const DECLARATION_ANCHOR = /<a id="(?<key>[^"]+)"><\/a>/;
-const ROW_CHECKBOX = /^\[(?<box>[ xX])\]\s+/;
-const ROW_NAME = /\*\*(?<name>[^*]+)\*\*/;
-/** The separators between a row's name and its description. */
-const LEADING_SEPARATOR = /^[\s:—–-]+/;
-
-/** Returns the field of `type` that the term `term` maps to. Throws where the type doesn't map the term, since the row states it. */
-function fieldStated(type: TLinkedType, persistedAs: string, term: string, stated: string): string {
-	const field = type.fieldOf(term);
-	if (field === undefined) throw new Error(`the row that declares a ${persistedAs} states its ${stated}, and ${persistedAs} doesn't declare a field for ${term}`);
-	return field;
-}
-
-/**
- * Returns the record a row declares, or undefined where the row's text, the source of a list item's or a heading's first line,
- * doesn't hold a declaration anchor of a persisted type. `values` holds the value each typed link of a literal-ranged rel in the row
- * states, by its rel, and `partOf` the record the enclosing row declares. Throws for an anchor of a type the vocabulary doesn't
- * declare, a row without a name, and a field the row states that its type doesn't map.
- */
-export function declaredRow(row: string, values: Readonly<Record<string, string>>, partOf: TIndividualAddress | undefined, vocab: TLinkVocabulary): TDeclaredRecord | undefined {
-	const anchored = DECLARATION_ANCHOR.exec(row);
-	const key = anchored?.groups?.key;
-	if (anchored === null || key === undefined) return undefined;
-	const colon = key.indexOf(":");
-	const persistedAs = key.slice(0, colon);
-	const id = key.slice(colon + 1);
-	const type = colon < 1 || id === "" ? undefined : vocab.typeOf(persistedAs);
-	if (type === undefined) throw new Error(`"${anchored[0]}" doesn't declare a record: its id is written Type:id, of a persisted type`);
-	const unanchored = row.replace(anchored[0], "").trim();
-	const box = ROW_CHECKBOX.exec(unanchored)?.groups?.box;
-	const unboxed = unanchored.replace(ROW_CHECKBOX, "");
-	const name = ROW_NAME.exec(unboxed)?.groups?.name?.trim();
-	if (name === undefined || name === "") throw new Error(`the row that declares ${key} doesn't name it: write its name in bold`);
-	const description = unboxed.replace(ROW_NAME, "").replace(LEADING_SEPARATOR, "").trim();
-	const field = (term: string, stated: string) => fieldStated(type, persistedAs, term, stated);
-	const status = box === undefined ? undefined : CHECKBOX_STATUS[box];
-	const fields: Record<string, string> = {
-		[field(DECLARED_ROW_TERMS.name, "name")]: name,
-		...(description === "" ? {} : { [field(DECLARED_ROW_TERMS.description, "description")]: description }),
-		...(status === undefined ? {} : { [field(DECLARED_ROW_TERMS.status, "status")]: status }),
-		...Object.fromEntries(Object.entries(values).map(([rel, value]) => [field(rel, rel), value])),
-	};
-	return { persistedAs, id, fields, ...(partOf === undefined ? {} : { partOf }) };
-}
-
 /** What separates a reference to a record from the part of it the reference names. */
 export const PART_DIRECTIVE = ":~:";
 /** The key of a part that quotes a passage. */

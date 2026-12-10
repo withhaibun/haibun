@@ -14,7 +14,7 @@ import { readerAt, runAsInstance, runInCall, runReadingAsTheInstance } from "../
 import { EARL_LABEL, EARL_OUTCOME, earlDomainDefinitions, waypointTestCase } from "../../domains/earl.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { RECORDED_STATUS } from "../../domains/protocol.js";
-import { typeCollectionRemedy } from "../../domains/typed-links.js";
+import { typeCollectionRemedy } from "../../domains/references.js";
 import { QUEUED_STATUS, type TQueuedStatus } from "../domains/queue.js";
 import { INVALIDATION_DOMAINS, INVALIDATION_LABEL } from "../domains/invalidation.js";
 import { NODE_KEY, referenceTo } from "../domains/unit.js";

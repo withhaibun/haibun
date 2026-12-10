@@ -25,7 +25,7 @@ import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { FEATURE_HEADING } from "@haibun/core/lib/domains/feature-headings.js";
 import { TYPE_MORE, type TSearchLinkTargets } from "@haibun/core/lib/domains/link-completion.js";
-import type { TLinkDraft } from "@haibun/core/lib/domains/typed-links.js";
+import type { TLinkDraft } from "@haibun/core/lib/mdld/domains/typed-links.js";
 
 class SampleStepper extends AStepper {
 	description = "Steps that set a variable and take one argument, for the language server to resolve.";

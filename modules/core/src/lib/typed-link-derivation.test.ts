@@ -27,7 +27,7 @@ import { MAX_PAGE_ROWS } from "./domains/hypermedia.js";
 import { declaredTypeOf, testStepRecord, storeDeclaring, TEST_LEVELS } from "./test/declared-types.js";
 import * as z from "zod";
 import { FRAGMENT_SPEC } from "./domains/media-fragments.js";
-import type { TLinkVocabulary } from "./domains/typed-links.js";
+import type { TLinkVocabulary } from "./mdld/domains/typed-links.js";
 import { itemAt } from "./domains/item-at.js";
 import { referenceTo } from "./records/domains/unit.js";
 
@@ -63,6 +63,7 @@ const vocab: TLinkVocabulary = {
 	isType: (name) => TYPES.has(name),
 	types: () => [...TYPES],
 	typeOf: (name) => (TYPES.has(name) ? { levels: [Access.private], id: "id", instrumentation: false, fieldOf: () => undefined } : undefined),
+	locatedAt: () => undefined,
 };
 
 /** The store as the derivation writes it: every edge is a quad in the subject's own named graph. */

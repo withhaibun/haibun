@@ -3,7 +3,7 @@ import { Access } from "../../domains/resources.js";
 import { AccessQuery } from "../../domains/access-levels.js";
 import { VERDICT } from "../../domains/protocol.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
-import { typeCollectionRemedy } from "../../domains/typed-links.js";
+import { typeCollectionRemedy } from "../../domains/references.js";
 import { EXPR } from "../../steps/domains/statement-ast.js";
 import { carriedRefusal } from "../../transport/domains/rpc-wire.js";
 import { OPEN_TEST_LEVELS, storeOfDomains } from "../../test/declared-types.js";
