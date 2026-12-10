@@ -369,6 +369,17 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 		description:
 			"Statements that read and don't act, separated by commas: each a step that writes nothing and acts on nothing outside the store, a combinator over such steps, or a waypoint read through its proof alone. A record holds one for a later evaluation, as a standing query does.",
 	}),
+	declareDomain({
+		selectors: ["Action"],
+		schema: z.object({ id: z.string().min(1), name: z.string().min(1), generatedAtTime: z.string().min(1) }),
+		description: "An action a caller holds or a delegation allows, such as `Read:public`.",
+		topology: {
+			persistedAs: "Action",
+			id: "id",
+			accessLevel: Access.private,
+			properties: { id: LinkRelations.IDENTIFIER.rel, name: { rel: LinkRelations.NAME.rel, mediaType: MEDIA_TYPE.markdown }, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },
+		},
+	}),
 ];
 
 // Returns the core domains as registered domains, with the naming domains that deriveNamingDomains adds.
