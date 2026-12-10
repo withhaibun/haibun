@@ -751,6 +751,16 @@ type LabelQuad = { predicate: string; object: unknown; objectType?: string };
 export const ownedEdgesOf = (edges: Readonly<Record<string, { owns?: boolean }>>): ReadonlySet<string> =>
 	new Set(Object.entries(edges).flatMap(([edge, { owns }]) => (owns ? [edge] : [])));
 
+/**
+ * Whether a type with the relations `rels` is a representation: it declares a `content` and a media type and no name of its own.
+ * X-DECISION: the text of an owned part that is a representation is its owner's, searched and read with the owner. An owned type with
+ * a name of its own keeps its own search rows, and File, which an Email owns as an attachment, is the case it keeps.
+ */
+export const isRepresentation = (rels: Readonly<Record<string, string>>): boolean => {
+	const held = new Set(Object.values(rels));
+	return held.has(LinkRelations.CONTENT.rel) && held.has(LinkRelations.MEDIA_TYPE.rel) && !held.has(LinkRelations.NAME.rel);
+};
+
 /** The types that some edge owns: the ranges of the edges declared `owns`, which a store holds as parts of their owners. */
 export const ownedParts = (edges: Iterable<{ owns?: boolean; ranges: readonly string[] }>): ReadonlySet<string> =>
 	new Set([...edges].flatMap(({ owns, ranges }) => (owns ? ranges : [])));
