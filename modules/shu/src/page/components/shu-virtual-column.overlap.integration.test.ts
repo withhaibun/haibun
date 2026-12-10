@@ -51,9 +51,16 @@ test(
 			await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 			const read = (globalThis as unknown as Record<string, (() => { top: number; bottom: number; height: number }[]) | undefined>)[call];
 			if (read == null) throw new Error("the page holds no reader of the rows");
-			const rects = read();
-			return { scrollHeight: virt.scrollHeight, rects };
+			const atTop = read();
+			virt.scrollTop = Math.max(0, virt.scrollHeight - 300);
+			await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+			return { scrollHeight: virt.scrollHeight, atTop, rects: read() };
 		}, OVERLAP_PAGE.rects);
+		// Before any scroll: a card the column renders at the top stays at the height the empty body gave it, above the body's
+		// end, unless the row that grew was measured again.
+		const bodyAtTop = seen.atTop.find((r) => r.height > 400);
+		expect(bodyAtTop, "the body renders longer than the viewport").toBeDefined();
+		for (const card of seen.atTop.filter((r) => r !== bodyAtTop)) expect(card.top, "a card starts below the body's end").toBeGreaterThanOrEqual((bodyAtTop?.bottom ?? 0) - 1);
 		const body = seen.rects.find((r) => r.height > 400);
 		expect(body, `the body renders longer than the viewport (scrollHeight ${seen.scrollHeight}, rows ${seen.rects.length})`).toBeDefined();
 		const cards = seen.rects.filter((r) => r !== body);
