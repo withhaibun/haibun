@@ -82,11 +82,26 @@ export type FGLink = {
 	source: string | FGNode;
 	target: string | FGNode;
 	predicate: string;
-	// Read-only handle to the lib's current line mesh, refreshed every tick in linkPositionUpdate (never cached-once,
-	// so it can't go stale). The line's colour AND opacity are owned by the lib via linkColor (see lineRgbaFor); this
-	// is only read, by inspect() and the behaviour tests, never mutated.
 	__label?: LabelVisual; // the edge's predicate, drawn at its midpoint
-	__curve?: { getPoint(t: number): { x: number; y: number; z: number } };
+	__edge?: TEdgeVisual; // the edge's drawn line, arrowhead and label
+	__curve?: TEdgeCurve; // the route the edge was last drawn along, which the library's particles follow
+};
+
+/** How an edge's line bends between its ends: straight, a bend through one control point, or a loop that leaves and returns to one point. */
+export type TEdgeShape = { kind: "line" } | { kind: "bend"; control: XYZ } | { kind: "loop"; controls: [XYZ, XYZ] };
+
+/** An edge's colour and opacity under the focus. */
+export type TEdgeColor = { color: string; opacity: number };
+
+/** An edge's route, as THREE's curves state one: a point at a share of its parameter or of its length, and its length. */
+export type TEdgeCurve = { getPoint(t: number): XYZ; getPointAt(u: number): XYZ; getLength(): number };
+
+/** The handle the scene holds for an edge's drawn parts. */
+export type TEdgeVisual = {
+	object: Obj3D;
+	/** Draws the edge from `start` to `end` in `shape`, with its arrowhead's point at `arrowAt` (0 to 1) along the route, and returns the route. */
+	place(start: XYZ, end: XYZ, shape: TEdgeShape, arrowAt: number): TEdgeCurve;
+	paint(color: TEdgeColor): void;
 };
 
 /** The neutral outputs the scene emits; the host re-dispatches or acts on each. */

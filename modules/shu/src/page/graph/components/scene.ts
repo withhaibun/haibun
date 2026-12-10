@@ -38,6 +38,8 @@ import { ARIA_PART } from "../../../domains/aria.js";
 import { hoverText, linkText, zFactorOf } from "../derivations/node-info.js";
 import { SCENE_STYLES } from "./scene-styles.js";
 import { configureLibraryGraph } from "../controllers/library-config.js";
+import { arrowAt, edgeShape, laneEdgeEnds } from "../derivations/edge-route.js";
+import { makeEdgeVisual, type EdgeThree } from "./edge-visual.js";
 import { VisibleModel } from "../controllers/visible-model.js";
 import { nodeVisualOf } from "./node-visual.js";
 import { DrawingGate } from "../controllers/drawing-gate.js";
@@ -73,7 +75,7 @@ import { resolvePageAsset } from "../../domains/view-script.js";
 import { DEFAULT_REGULATION_THRESHOLDS } from "../derivations/regulation.js";
 import { type TWakeCause } from "../../../domains/graph-blips.js";
 import { actorBars, seqLabelOf, sequenceExtentOf } from "../derivations/sequence-model.js";
-import { type FGNode, type FGLink, GRAPH_SCENE_EVENT, linkEndId, isPlaced, type TGraphEdgeChosen } from "../domains/graph-types.js";
+import { type FGNode, type FGLink, GRAPH_SCENE_EVENT, linkEndId, isPlaced, type TGraphEdgeChosen, type XYZ } from "../domains/graph-types.js";
 import { forceLayout, type IGraphLayout } from "../derivations/polymorphic-layout.js";
 import { markHalfExtent, type ShapeThree } from "./node-shapes.js";
 import { PolymorphicFocus } from "../controllers/focus-controller.js";
@@ -134,7 +136,7 @@ const PARTICLE_CROSSING_FRAMES = 100;
 // THREE instance (AFRAME.THREE), never a separately imported `three`, which would be a second copy whose objects
 // the scene can't render. Typed structurally so this view doesn't depend on a three .d.ts.
 /** The slices of THREE that the enclosures, a chip, a painted shape, the gantt overlays and a pick construct. */
-type ThreeNs = GanttThree & ChipThree & ShapeThree & TPickThree;
+type ThreeNs = GanttThree & ChipThree & ShapeThree & TPickThree & EdgeThree;
 const aframeThree = (): ThreeNs | undefined => (globalThis as { AFRAME?: { THREE?: ThreeNs } }).AFRAME?.THREE;
 
 /** The slice of A-Frame's component registry where the scene replaces a component. */
@@ -377,9 +379,6 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		nodeMap: () => this.nodeMap,
 		currentLinks: () => this.currentLinks,
 		enclosures: () => this.enclosureCtl.enclosures,
-		graph: () => this.graph,
-		engineFrozen: () => this.#parts.engine.mode === "frozen",
-		pinNode: (n) => this.dataPinnedIds.push(n.id),
 		worldPerPxAt: (pos) => this.cameraCtl.camera.worldPerPxAt(pos),
 		focusEdgeColor: () => this.palette.focusEdge,
 		disjointEdgeColor: () => this.palette.disjointEdge,
@@ -703,7 +702,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			// Crossing a node-shape boundary (chip ↔ gantt bar ↔ sequence activation bar) must rebuild the lib's identity-cached
 			// node objects; a force↔td↔lr↔spine switch keeps the chips and must not.
 			if (viewChangeRebuildsNodes(prev.viewType, nextView)) this.nodeRebuildPending = true;
-			this.graph?.linkWidth((l) => this.renderType.linkWidth(l)).linkCurvature((l) => this.renderType.linkCurvature(l));
+			this.graph?.linkWidth((l) => this.renderType.linkWidth(l)); // builds each edge again, at the new view's width, along its route
 		}
 		if (patch.follow !== undefined && patch.follow && !prev.follow && this.activeSubject) this.cameraCtl.follow(this.activeSubject); // turning follow on centres the active node at once
 		if (patch.readAsDocument !== undefined && patch.readAsDocument !== prev.readAsDocument) this.requestUpdate();
@@ -935,8 +934,10 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		for (const label of this.egoOverlay.labels()) label.faceCamera(q);
 	}
 
-	/** Builds the object of an edge's label: the predicate drawn at its midpoint, which the scene turns to face the camera. */
-	private edgeLabelObject(l: FGLink): unknown {
+	/** Builds the object of an edge: its line and arrowhead in the focus's colour, and its predicate at its midpoint, which the scene turns to face the camera. */
+	private edgeObject(l: FGLink): unknown {
+		const three = aframeThree();
+		if (!three) throw new Error("shu-graph-scene: an edge's object is built from A-Frame's THREE, which this page doesn't hold");
 		const label = makeTroikaText(this.edgeLabelOf(l), {
 			fontSize: EDGE_LABEL_TEXT_HEIGHT,
 			color: this.palette.edgeLabel,
@@ -947,7 +948,25 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		});
 		if (!this.edgeLabels) label.opacity = 0;
 		l.__label = label;
-		return label.object;
+		const edge = makeEdgeVisual(three, label, this.renderType.linkWidth(l));
+		edge.paint(this.focusCtl.lineColorFor(l));
+		l.__edge = edge;
+		return edge.object;
+	}
+
+	/** Draws the edge `l` between its marks, whose centres are `start` and `end`. In a lane view it runs from the end of its source's
+	 *  mark to the start of its target's, and its arrowhead's point stands at the target's start. The library's particles follow its route. */
+	private placeEdge(l: FGLink, start: XYZ, end: XYZ): void {
+		const lane = this.renderType.timeIsHorizontal;
+		const ends = lane ? laneEdgeEnds({ ...start, halfLength: this.halfLengthOf(l.source) }, { ...end, halfLength: this.halfLengthOf(l.target) }) : { start, end };
+		l.__curve = l.__edge?.place(ends.start, ends.end, edgeShape(ends.start, ends.end, this.renderType.linkCurvature(l)), arrowAt(lane));
+	}
+
+	/** Returns half the extent along the time axis of the mark of an edge's end `end`. */
+	private halfLengthOf(end: string | FGNode): number {
+		const n = this.nodeMap.get(linkEndId(end));
+		if (n === undefined) throw new Error(`shu-graph-scene: an edge ends at ${linkEndId(end)}, which the graph doesn't hold`);
+		return markHalfExtent(this.markFor(n), n).rz;
 	}
 
 	/** The engine came to rest: releases the data-feed pins, re-asserts an active focus, and draws the enclosures and the settle hook after a data settle. */
@@ -966,8 +985,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.dataPinnedIds = [];
 		// Re-assert an active focus at rest: a focus applied DURING the settle is skipped by the focus controller's
 		// settle guard (dimming an under-converged layout would pin it mid-motion), so the resting frame applies it.
-		// Only a stop that ended motion: applying the focus re-pools linkColor, which restarts the lib's countdown
-		// and reports another stop at rest, and re-asserting on that stop would keep the scene drawing.
+		// Only a stop that ended motion: re-asserting on every stop would keep the scene drawing.
 		if (cameToRest && (this.hoverSubject || this.selectedSubject)) this.requestFocusAtRest();
 		// After a data settle (not a layout solve: those tween independently), draw enclosures and run the settle
 		// hook (queued re-aim + gantt ruler) on the frame the nodes came to rest, not while they were still moving.
@@ -979,11 +997,10 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 
 	private configureGraph(g: FGInstance): void {
 		configureLibraryGraph(g, {
-			lineRgbaFor: (l) => this.focusCtl.lineRgbaFor(l),
 			linkWidth: (l) => this.renderType.linkWidth(l),
-			linkCurvature: (l) => this.renderType.linkCurvature(l),
 			particleColor: () => this.palette.particle,
-			edgeLabelObject: (l) => this.edgeLabelObject(l),
+			edgeObject: (l) => this.edgeObject(l),
+			placeEdge: (l, { start, end }) => this.placeEdge(l, start, end),
 			engineStopped: () => this.onEngineStop(),
 			linkHovered: (l) => {
 				if (this.#parts.tween.running || this.pick.drag.dragging || !this.pick.pointerOver || this.#parts.engine.mode === "settling") return;
@@ -1163,8 +1180,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	private applyTheme(): void {
 		this.palette = scenePalette(this, this.effective.monochrome);
 		this.graph?.backgroundColor(this.palette.background);
-		this.graph?.linkColor((l) => this.focusCtl.lineRgbaFor(l)); // re-pool line materials under the new theme colours
-		this.graph?.linkDirectionalArrowColor((l) => this.focusCtl.lineRgbaFor(l)); // arrows follow the same line rgba
+		for (const l of this.currentLinks) l.__edge?.paint(this.focusCtl.lineColorFor(l)); // each line and arrowhead in the new theme's colours
 		// Labels keep their construction-time colour; recolour them in place: a graphData re-feed would
 		// reheat the layout (and the unchanged-model skip would suppress it anyway, leaving labels bg-on-bg).
 		for (const l of this.currentLinks) if (l.__label) l.__label.color = this.palette.edgeLabel;

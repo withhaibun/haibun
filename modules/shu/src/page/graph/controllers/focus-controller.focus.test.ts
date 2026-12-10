@@ -66,9 +66,6 @@ function mailbox(over: { worldPerPx?: number; edgeLabels?: boolean } = {}) {
 		decorates: () => false,
 		currentLinks: () => links,
 		enclosures: () => new Map(),
-		graph: () => undefined,
-		engineFrozen: () => false,
-		pinNode: () => undefined,
 		worldPerPxAt: () => over.worldPerPx ?? 1,
 		focusEdgeColor: () => "#222222",
 		disjointEdgeColor: () => "#c00000",
@@ -91,7 +88,7 @@ function mailbox(over: { worldPerPx?: number; edgeLabels?: boolean } = {}) {
 		return n;
 	};
 	const opacity = (id: string): number => byId(id).__visual?.opacity ?? Number.NaN;
-	const lineAlpha = (l: FGLink): number => Number(focus.lineRgbaFor(l).match(/,([\d.]+)\)$/)?.[1]);
+	const lineAlpha = (l: FGLink): number => focus.lineColorFor(l).opacity;
 	const highlighted = (): string[] => nodes.filter((n) => n.__visual?.hasHighlight).map((n) => n.id);
 	return { focus, nodes, links, state, byId, opacity, lineAlpha, highlighted };
 }

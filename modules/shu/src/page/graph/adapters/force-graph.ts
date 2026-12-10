@@ -17,13 +17,10 @@ export interface FGInstance {
 	backgroundColor(color: string): FGInstance;
 	nodeLabel(fn: (n: FGNode) => string): FGInstance;
 	nodeThreeObject(fn: (n: FGNode) => unknown): FGInstance;
-	linkColor(fn: (l: FGLink) => string): FGInstance;
-	linkOpacity(o: number): FGInstance;
 	linkWidth(w: number | ((l: FGLink) => number)): FGInstance;
-	linkCurvature(c: number | ((l: FGLink) => number)): FGInstance;
 	linkThreeObjectExtend(v: boolean): FGInstance;
 	linkThreeObject(fn: (l: FGLink) => unknown): FGInstance;
-	linkPositionUpdate(fn: (obj: unknown, coords: { start: { x: number; y: number; z: number }; end: { x: number; y: number; z: number } }, link: FGLink) => void): FGInstance;
+	linkPositionUpdate(fn: (obj: unknown, coords: { start: { x: number; y: number; z: number }; end: { x: number; y: number; z: number } }, link: FGLink) => boolean): FGInstance;
 	numDimensions(n: number): FGInstance;
 	warmupTicks(n: number): FGInstance;
 	cooldownTicks(n: number): FGInstance;
@@ -37,9 +34,6 @@ export interface FGInstance {
 	linkDirectionalParticleWidth(w: number): FGInstance;
 	linkDirectionalParticleColor(fn: (l: FGLink) => string): FGInstance;
 	emitParticle(l: FGLink): FGInstance;
-	linkDirectionalArrowLength(n: number): FGInstance;
-	linkDirectionalArrowColor(fn: (l: FGLink) => string): FGInstance;
-	linkDirectionalArrowRelPos(n: number): FGInstance;
 	d3Force(name: string, force?: unknown): { strength(s: number | (() => number)): unknown } | undefined | FGInstance;
 	d3ReheatSimulation(): FGInstance;
 	getGraphBbox(): Bbox | null;

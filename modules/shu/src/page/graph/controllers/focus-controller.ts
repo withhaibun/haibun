@@ -11,7 +11,7 @@
 
 import { focusStateFor, opacityFor, isFullContrast, previewLights, previewLightsLink, type FocusState, type KindTiers, type TGraphPreview } from "../derivations/focus-policy.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
-import { type FGNode, type FGLink, type LabelVisual, type XYZ, isPlaced, linkEndId, neighboursOf } from "../domains/graph-types.js";
+import { type FGNode, type FGLink, type LabelVisual, type TEdgeColor, type XYZ, isPlaced, linkEndId, neighboursOf } from "../domains/graph-types.js";
 import { chipTextHeight } from "../derivations/layout-forces.js";
 import { FULL_BURN, NEWCOMER_GLOW_MS, RESTING_INTENSITY, glowColorAt, pulseAt } from "../derivations/highlight.js";
 /** The magnify multiplier of a chip at its natural size. */
@@ -37,40 +37,8 @@ const easeOutBack = (t: number): number => {
 	return 1 + c3 * (t - 1) ** 3 + c1 * (t - 1) ** 2;
 };
 
-/** Normalise any CSS colour to an "r,g,b" triplet (cached) so a per-link rgba() can carry the focus-state alpha
- *  through the lib's colour-alpha line-opacity path (line opacity = global linkOpacity × the colour's alpha). */
-const rgbTriplet = (() => {
-	let ctx: CanvasRenderingContext2D | null | undefined;
-	const cache = new Map<string, string>();
-	return (color: string): string => {
-		const hit = cache.get(color);
-		if (hit !== undefined) return hit;
-		if (ctx === undefined) ctx = document.createElement("canvas").getContext("2d");
-		let triplet = "136,136,136";
-		if (ctx) {
-			ctx.fillStyle = "#000";
-			ctx.fillStyle = color; // the canvas normalises any CSS colour to "#rrggbb" or "rgba(r, g, b, a)"
-			const norm = ctx.fillStyle;
-			if (norm.startsWith("#")) {
-				const n = Number.parseInt(norm.slice(1), 16);
-				triplet = `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`;
-			} else {
-				const m = norm.match(/\d+/g);
-				if (m && m.length >= 3) triplet = `${m[0]},${m[1]},${m[2]}`;
-			}
-		}
-		cache.set(color, triplet);
-		return triplet;
-	};
-})();
-
-/** Set transparency on a three object and its children (link group = line + label sprite). Nodes dim through their
- *  NodeVisual (see applyFocus); this covers the edge lines + labels + enclosures, which are plain sprites/meshes. */
 /** A group enclosure's adjustable materials + label: the focus dim touches these exactly as it dims a node. */
 type FocusEnclosure = { boxMat: { opacity: number }; edgeMat: { opacity: number }; label: LabelVisual };
-
-/** The graph-lib slice the focus re-pools through (per-link colour + arrow colour). */
-type FocusGraph = { linkColor(fn: (l: FGLink) => string): unknown; linkDirectionalArrowColor(fn: (l: FGLink) => string): unknown };
 
 /** Accessors the component supplies; every getter is read at CALL time so a late-bound graph ref, a per-repaint
  *  nodeMap, or a theme-recoloured colour field is always current, never copied. */
@@ -83,9 +51,6 @@ export type FocusDeps = {
 	decorates: () => boolean; // whether decorative motion may run now: the scene's regulator rests it when a frame takes more than decoration may take
 	currentLinks: () => FGLink[];
 	enclosures: () => Map<string, FocusEnclosure>;
-	graph: () => FocusGraph | undefined;
-	engineFrozen: () => boolean; // at REST: pin still-free nodes before the colour re-pool tick so it cannot jump an under-converged layout
-	pinNode: (n: FGNode) => void; // record the rest-time focus pin (rides the data-feed pin set; released at the next engine stop)
 	worldPerPxAt: (pos: XYZ) => number | null; // the zoom signal readableK scales from
 	focusEdgeColor: () => string; // full-contrast foreground a focused edge/label brightens to
 	disjointEdgeColor: () => string; // a disjointness a vocabulary states between two classes, in the theme's error colour
@@ -138,15 +103,13 @@ export class PolymorphicFocus {
 		return focusStateFor({ focusActive: focus !== null, isInFocus: incident, previewActive: preview !== null, matchesPreview });
 	}
 
-	/** The rgba a line carries: colour is full-contrast when focused, resting otherwise; the alpha IS the line's
-	 *  opacity (the lib multiplies it by the global linkOpacity of 1). This is the whole line dim/highlight mechanism. */
-	lineRgbaFor(l: FGLink): string {
+	/** The colour and opacity an edge's line and arrowhead are drawn in: the full-contrast foreground when focused, the resting line
+	 *  colour otherwise, at the opacity of the edge's focus tier. */
+	lineColorFor(l: FGLink): TEdgeColor {
 		const state = this.linkFocusState(l);
 		// A disjointness stands apart from every other edge, focused or not, since a claim it contradicts is refuted.
-		const rgb = rgbTriplet(
-			l.predicate === LinkRelations.DISJOINT_WITH.rel ? this.deps.disjointEdgeColor() : isFullContrast(state) ? this.deps.focusEdgeColor() : this.deps.edgeLineColor(),
-		);
-		return `rgba(${rgb},${opacityFor(state, this.deps.lineTiers)})`;
+		const color = l.predicate === LinkRelations.DISJOINT_WITH.rel ? this.deps.disjointEdgeColor() : isFullContrast(state) ? this.deps.focusEdgeColor() : this.deps.edgeLineColor();
+		return { color, opacity: opacityFor(state, this.deps.lineTiers) };
 	}
 
 	/** Each node's focus tier: under a preview what it lights is full and the rest dimmed, under a focus the focused node and
@@ -174,32 +137,11 @@ export class PolymorphicFocus {
 	applyFocus(): void {
 		const focus = this.deps.focusId();
 		const nodeMap = this.deps.nodeMap();
-		// A purely-visual focus must NOT move the layout. Re-pooling linkColor (below) makes the lib tick the sim once,
-		// and a force layout that froze before full convergence (a big graph capped by the warmup limit, so it happens
-		// only ~half the time, when the random layout didn't settle in limit) JUMPS on that one tick: "the graph
-		// rescales/moves on hover". So at REST, pin every still-free node at its position first: the reheat then moves
-		// the COLOUR only, never the positions. These pins ride the data-feed pin set, so the same engine-stop that ends
-		// the reheat releases them (so they don't freeze permanently); already-pinned nodes (the selection) are left as they are. Only
-		// at rest, during a genuine settle the engine owns the layout (and the hover is guarded then anyway).
-		if (this.deps.engineFrozen()) {
-			for (const n of nodeMap.values()) {
-				if (n.fx === undefined && n.x !== undefined && n.y !== undefined) {
-					n.fx = n.x;
-					n.fy = n.y;
-					this.deps.pinNode(n);
-				}
-			}
-		}
-		// Lines: re-assert the colour accessor so the lib re-pools every edge to its focus-state rgba. The lib owns
-		// line opacity (global × colour alpha); the code doesn't write a mesh or retry a write. The direction arrows
-		// ride the same rgba so they dim/brighten with their edge.
-		const graph = this.deps.graph();
-		graph?.linkColor((l) => this.lineRgbaFor(l));
-		graph?.linkDirectionalArrowColor((l) => this.lineRgbaFor(l));
-		// One pass over links for the consumer-owned label sprites.
+		// One pass over links paints each edge's line and arrowhead and dims its label. It writes materials alone, so the layout doesn't move.
 		const showEdgeLabels = this.deps.edgeLabels();
 		for (const l of this.deps.currentLinks()) {
 			const state = this.linkFocusState(l);
+			l.__edge?.paint(this.lineColorFor(l));
 			const label = l.__label;
 			if (label) {
 				label.opacity = showEdgeLabels ? opacityFor(state, this.deps.edgeLabelTiers) : 0;
