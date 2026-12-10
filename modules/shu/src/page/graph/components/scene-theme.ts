@@ -1,7 +1,6 @@
 /** The colours and the focus text size a graph scene draws with, read from the page's theme tokens where the scene renders. */
 import { GLOW_RAMP } from "../derivations/highlight.js";
 import { NODE_TEXT_COLOR } from "../derivations/layout-forces.js";
-import type { NodeMark } from "../domains/graph-scene.js";
 import type { TCompassColors } from "./compass.js";
 
 /** What the scene draws with: edge labels and lines, text on a chip and on the scene, a mark's border, a type badge's surface and
@@ -107,15 +106,9 @@ export const paletteOf = (token: TThemeToken, focusTextPx: number, monochrome: b
 export const scenePalette = (element: HTMLElement, monochrome: boolean): TScenePalette =>
 	paletteOf((token, fallback) => themeColor(element, token, fallback), themeLengthPx(element, "--shu-font-md"), monochrome);
 
-/** The colours a mark is drawn in: its fill, the plate its label's text stands on, the text, and its outline. */
-export type TMarkColors = { fill: string; plate: string; text: string; outline: string };
+/** The colours a mark is drawn in: its fill, its label's text, and its outline. */
+export type TMarkColors = { fill: string; text: string; outline: string };
 
-/** Returns the colours `palette` draws a mark of `kind` in, given its type's colour. A chip, a square and a lozenge write their name
- *  on their own fill, which is the plate. A bar's label reads along the bar and past its end, over the bar's fill, its outline and its
- *  glow, so it stands on a plate in the scene's background and is written in the scene's text colour. */
-export const markColors = (palette: TScenePalette, typeColor: string, kind: NodeMark["kind"]): TMarkColors => {
-	const fill = palette.surfaceOf(typeColor);
-	return kind === "box"
-		? { fill, plate: palette.background, text: palette.sceneText, outline: palette.nodeBorder }
-		: { fill, plate: fill, text: palette.chipText, outline: palette.nodeBorder };
-};
+/** Returns the colours `palette` draws a mark in, given its type's colour. Every mark writes its label on its own fill, in the theme's
+ *  text colour for a swatch, since a bar's label is cut to the bar as a chip's is sized to the chip. */
+export const markColors = (palette: TScenePalette, typeColor: string): TMarkColors => ({ fill: palette.surfaceOf(typeColor), text: palette.chipText, outline: palette.nodeBorder });

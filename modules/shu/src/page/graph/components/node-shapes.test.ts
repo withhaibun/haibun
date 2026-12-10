@@ -41,7 +41,7 @@ const harness = (): { deps: NodeShapeDeps; labels: RecLabel[] } => {
 	const labels: RecLabel[] = [];
 	const makeLabel = ({ text, height, colors, anchor, renderOrder, fit }: TMarkLabel): LabelVisual => {
 		const label: RecLabel = {
-			object: { position: v3(), scale: v3(), renderOrder: renderOrder.text },
+			object: { position: v3(), scale: v3(), renderOrder },
 			text,
 			color: colors.text,
 			opacity: 1,
@@ -144,12 +144,9 @@ describe("polymorphic paint (mark → three.js geometry, GPU-free)", () => {
 		expect(painted.labels).toEqual([label]); // the scene turns it to the camera
 		const [outline] = box.children;
 		expect(box.children).toEqual([outline, label?.object]);
-		expect(label?.renderOrder, "the text is drawn on its plate, over the fill and the outline").toEqual({
-			plate: box.renderOrder + MARK_LAYER.plate,
-			text: box.renderOrder + MARK_LAYER.text,
-		});
+		expect(label?.renderOrder, "the text is drawn over the fill and the outline").toBe(box.renderOrder + MARK_LAYER.text);
 		expect(label?.object.position.z).toBe(-20 + GANTT_LABEL_INSET); // inset from the bar's start (earliest-z) face
-		expect(label?.colors, "the scene's text on a plate in the scene's background").toMatchObject({ text: "#eee", plate: "#000" });
+		expect(label?.colors, "the swatch text colour, written on the bar's own fill").toEqual({ text: "#111" });
 	});
 
 	it("boxShape draws exactly one outline, the rectangle of the bar's face along its length, in the border colour", () => {
@@ -182,8 +179,8 @@ describe("polymorphic paint (mark → three.js geometry, GPU-free)", () => {
 		]);
 		labels.shift();
 		expect(labels[0]?.text, "the label holds the whole name, which the hover and the reading show").toBe("a name longer than its bar");
-		const { text, plate } = markColors(deps.palette, "colour:Task", "box");
-		expect(labels[0]?.colors, "a cut label is written in the pair the contrast check reads (scene-theme.test.ts)").toMatchObject({ text, plate });
+		const { text } = markColors(deps.palette, "colour:Task");
+		expect(labels[0]?.colors, "a cut label is written in the colour the contrast check reads on the fill (scene-theme.test.ts)").toEqual({ text });
 	});
 
 	it("boxShape doesn't cut a header label, which stands above the bar rather than on it", () => {

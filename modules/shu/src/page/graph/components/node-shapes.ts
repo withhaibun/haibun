@@ -39,16 +39,9 @@ type TTurnable<G> = { rotateY(angle: number): G };
  *  group's box in a lane view are drawn as this face alone, since a box's side faces would show past its outline. */
 export const laneFace = <G>(three: { PlaneGeometry: new (w: number, h: number) => TTurnable<G> }, w: number, h: number): G => new three.PlaneGeometry(w, h).rotateY(Math.PI / 2);
 
-/** A mark's label: its text, its height in world units, its text and plate colours, where it stands against its position, the render
- *  orders of its plate and its text, and the width it is cut to on a mark with an extent, which a mark without one leaves undefined. */
-export type TMarkLabel = {
-	text: string;
-	height: number;
-	colors: Pick<TMarkColors, "text" | "plate">;
-	anchor: TTextAnchor;
-	renderOrder: { plate: number; text: number };
-	fit: number | undefined;
-};
+/** A mark's label: its text, its height in world units, its text colour, where it stands against its position, the render order of
+ *  its text, and the width it is cut to on a mark with an extent, which a mark without one leaves undefined. */
+export type TMarkLabel = { text: string; height: number; colors: Pick<TMarkColors, "text">; anchor: TTextAnchor; renderOrder: number; fit: number | undefined };
 export type NodeShapeDeps = {
 	three: ShapeThree;
 	/** Builds a plain text label on its plate. */
@@ -65,8 +58,8 @@ export type NodeShapeDeps = {
 /** What a mark paints: its object, and the labels the scene turns to the camera each frame. */
 type TPainted = { object: Obj3D; labels: LabelVisual[] };
 
-/** How a mark's parts layer over its render order: its fill, then its one outline, then its label's plate, then its text, so the text
- *  is drawn on its plate over the fill whatever their depth order, as a focus pop that scales the mark toward the camera changes it. */
+/** How a mark's parts layer over its render order: its fill, then its one outline, then the plate a group's title stands on, then its
+ *  text, so text is drawn over the fill whatever their depth order, as a focus pop that scales the mark toward the camera changes it. */
 export const MARK_LAYER = { fill: 0, outline: 1, plate: 2, text: 3 } as const;
 
 /** Returns the half-extents of the mark `mark` draws for the node `n`: a bar's height and half its time on the plane its outline is drawn
@@ -80,7 +73,7 @@ export const markHalfExtent = (mark: NodeMark, n: LayoutNode): THalfExtent =>
 export function boxShape(mark: NodeMark, d: NodeShapeDeps): TPainted {
 	if (mark.zExtent === undefined) throw new Error(`boxShape: box mark ${mark.id} lacks the zExtent its presenter supplies (assertNodeMark)`);
 	const zLen = Math.max(mark.zExtent, GANTT_MIN_BAR_W);
-	const colors = markColors(d.palette, mark.color, mark.kind);
+	const colors = markColors(d.palette, mark.color);
 	// Time is the z axis: the bar spans z by its duration, GANTT_BAR_H tall on y (its lane).
 	const face = laneFace(d.three, zLen, GANTT_BAR_H);
 	const box = new d.three.Mesh(
@@ -95,14 +88,13 @@ export function boxShape(mark: NodeMark, d: NodeShapeDeps): TPainted {
 	outline.renderOrder = d.renderOrder + MARK_LAYER.outline;
 	box.add(outline);
 	if (!d.showLabel) return { object: box, labels: [] };
-	// The label stands on its plate, so it reads over the bar's fill, its outline, its glow and the scene past the bar's end.
 	// A sequence participant's name is an upright HEADER centred above its vertical lifeline (screen-up is earliest-z
 	// there), as a sequence diagram reads. The label faces the camera, so the name stays legible from any orbit. A gantt row's
 	// label reads along the bar from its start, inset from both ends, and is cut to that width, so it never crosses the bar's outline.
 	const anchor: TTextAnchor = d.headerLabel ? { x: "center", y: "bottom" } : { x: "left", y: "middle" };
-	const renderOrder = { plate: d.renderOrder + MARK_LAYER.plate, text: d.renderOrder + MARK_LAYER.text };
+	const renderOrder = d.renderOrder + MARK_LAYER.text;
 	const fit = d.headerLabel ? undefined : zLen - 2 * GANTT_LABEL_INSET;
-	const label = d.makeLabel({ text: mark.label, height: chipTextHeight(mark), colors, anchor, renderOrder, fit });
+	const label = d.makeLabel({ text: mark.label, height: chipTextHeight(mark), colors: { text: colors.text }, anchor, renderOrder, fit });
 	label.object.position.set(0, 0, -zLen / 2 + (d.headerLabel ? 0 : GANTT_LABEL_INSET));
 	box.add(label.object as unknown as Obj3D);
 	return { object: box, labels: [label] };
@@ -116,7 +108,7 @@ const FAINT_FILL = 0.35;
  *  camera, sized so the name matches a chip's text height). */
 function lozengeShape(mark: NodeMark, d: NodeShapeDeps): TPainted {
 	const T = d.three;
-	const colors = markColors(d.palette, mark.color, mark.kind);
+	const colors = markColors(d.palette, mark.color);
 	const font = 64; // canvas-space font; the sprite scale below maps the text back to chipTextHeight world units
 	const canvas = document.createElement("canvas");
 	const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;

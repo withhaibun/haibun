@@ -52,25 +52,21 @@ describe("the palette in colour", () => {
 	});
 });
 
-/** The marks whose label text the contrast check reads: a chip writes on its fill, and a bar on a plate inside the bar, whole or cut to
- *  the bar with an ellipsis in the same colour. */
-const LABELLED_KINDS = ["chip", "box"] as const;
-
-describe.each(THEMES.flatMap((theme) => [false, true].flatMap((monochrome) => LABELLED_KINDS.map((kind) => ({ theme, monochrome, kind })))))(
-	"the $theme theme's $kind marks, monochrome $monochrome",
-	({ theme, monochrome, kind }) => {
+describe.each(THEMES.flatMap((theme) => [false, true].map((monochrome) => ({ theme, monochrome }))))(
+	"the $theme theme's marks, monochrome $monochrome",
+	({ theme, monochrome }) => {
 		const palette = paletteOf(tokenOf(theme), 13, monochrome);
 
-		it.each(TYPE_PALETTE)("keep label text at 4.5:1 on its plate in the type colour %s (WCAG 1.4.3)", (typeColor) => {
-			const { text, plate } = markColors(palette, typeColor, kind);
-			expect(contrastRatio(text, plate), `${text} on ${plate}`).toBeGreaterThanOrEqual(TEXT_CONTRAST);
+		it.each(TYPE_PALETTE)("keep label text at 4.5:1 on the mark's own fill in the type colour %s (WCAG 1.4.3)", (typeColor) => {
+			const { text, fill } = markColors(palette, typeColor);
+			expect(contrastRatio(text, fill), `${text} on ${fill}`).toBeGreaterThanOrEqual(TEXT_CONTRAST);
 		});
 	},
 );
 
-describe("a bar's label", () => {
-	it("stands on a plate in the scene's background, written in the scene's text colour, over a fill in its type's colour", () => {
+describe("a mark's label", () => {
+	it("is written in the swatch text colour on the mark's own fill, with no plate between them", () => {
 		const palette = paletteOf(tokenOf("dark"), 13, false);
-		expect(markColors(palette, TYPE_COLOR, "box")).toEqual({ fill: TYPE_COLOR, plate: palette.background, text: palette.sceneText, outline: palette.nodeBorder });
+		expect(markColors(palette, TYPE_COLOR)).toEqual({ fill: TYPE_COLOR, text: palette.chipText, outline: palette.nodeBorder });
 	});
 });
