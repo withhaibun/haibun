@@ -57,6 +57,8 @@ export const getRels = (label: string): Record<string, string> | undefined => ca
 
 export const classIriOf = (label: string): string | undefined => catalog(`the standard class of ${label}`).classIris[label];
 
+const NO_OWNED_EDGES: ReadonlySet<string> = new Set();
+
 /** Whether records persist under `name`, which a `#Type` link names. */
 const isKnownType = (name: string): boolean => getRels(name) !== undefined;
 
@@ -74,6 +76,9 @@ export const isSystemSchemaType = (label: string): boolean => Catalog.isSystemSc
 
 /** Returns the property or edge that titles a type, where it declares one. */
 export const getTitledBy = (label: string): TTitledBy | undefined => catalog(`the title of ${label}`).titledBy[label];
+
+/** Returns the edges a type owns the targets of, empty where it declares none. */
+export const getOwnedEdges = (label: string): ReadonlySet<string> => catalog(`the owned edges of ${label}`).ownedEdges[label] ?? NO_OWNED_EDGES;
 
 /** The types whose declaration states they record actuality itself, which a graph hides until a reader shows them. */
 export const instrumentationTypes = (): ReadonlySet<string> => catalog("the instrumentation types").instrumentationTypes;

@@ -14,7 +14,7 @@
  */
 import type { TCluster, TClusteredQuads, TQuad } from "../steps/domains/quad-types.js";
 import { displayLabelForQuads, type TDeclaredTitle, type TTitledBy } from "../domains/hypermedia.js";
-import { BODY_LABEL, LinkRelations } from "../domains/resources.js";
+import { LinkRelations } from "../domains/resources.js";
 
 // A scalar property quad (without objectType) keys by named graph, subject and predicate. A later value for the same fact
 // replaces it in place, such as an updated `subject`, a rescheduled gantt `startedAtTime` or an `accessLevel` change. An
@@ -31,6 +31,9 @@ type RelsProvider = (type: string) => Record<string, string> | undefined;
 /** Returns the property or edge a type declares as its title (topology.displayLabel), or undefined where it doesn't declare
  *  one. The server reads the registry's titledBy and the client reads getTitledBy from the rels cache. */
 type TitledByProvider = (type: string) => TTitledBy | undefined;
+
+/** Returns the edges a type owns the targets of, whose targets' content titles the owner. */
+type OwnedEdgesProvider = (type: string) => ReadonlySet<string>;
 
 /** Returns the body preview text for a body subject. The client reads in-memory body quads by default, and the server reads SQL previews. */
 type BodyContentProvider = (subject: string) => string | undefined;
@@ -56,6 +59,7 @@ export class QuadGraphModel {
 		private readonly limit: number,
 		private readonly relsFor: RelsProvider,
 		private readonly titledByFor: TitledByProvider,
+		private readonly ownedEdgesFor: OwnedEdgesProvider,
 	) {}
 
 	get snapshot(): TClusteredQuads {
@@ -170,8 +174,10 @@ export class QuadGraphModel {
 		if (touched.size === 0) return;
 		const inMemoryBody = new Map<string, string>();
 		const quadsBySubject = new Map<string, TQuad[]>();
+		// An owned part is what a record owns through an edge its type declares owned, whatever type the part is.
+		const bodies = new Set(this.quads.flatMap((q) => (q.objectType !== undefined && this.ownedEdgesFor(q.namedGraph).has(q.predicate) ? [String(q.object)] : [])));
 		for (const q of this.quads) {
-			if (!bodyContentFor && q.namedGraph === BODY_LABEL && q.predicate === LinkRelations.CONTENT.rel && typeof q.object === "string") inMemoryBody.set(q.subject, q.object);
+			if (!bodyContentFor && bodies.has(q.subject) && q.predicate === LinkRelations.CONTENT.rel && typeof q.object === "string") inMemoryBody.set(q.subject, q.object);
 			let bucket = quadsBySubject.get(q.subject);
 			if (!bucket) {
 				bucket = [];
@@ -193,6 +199,7 @@ export class QuadGraphModel {
 					type,
 					subject,
 					typeQuads,
+					this.ownedEdgesFor(type),
 					bodyFor,
 					this.relsFor(type),
 					this.declaredLabelFor(type, subject, quadsBySubject, bodyFor, new Set()),
@@ -222,7 +229,15 @@ export class QuadGraphModel {
 		const targetType = String(edge.objectType);
 		const targetId = String(edge.object);
 		const targetDeclared = this.declaredLabelFor(targetType, targetId, quadsBySubject, bodyFor, new Set([...met, subject]));
-		const linkedLabel = displayLabelForQuads(targetType, targetId, quadsBySubject.get(targetId) ?? [], bodyFor, this.relsFor(targetType), targetDeclared);
+		const linkedLabel = displayLabelForQuads(
+			targetType,
+			targetId,
+			quadsBySubject.get(targetId) ?? [],
+			this.ownedEdgesFor(targetType),
+			bodyFor,
+			this.relsFor(targetType),
+			targetDeclared,
+		);
 		return { ...titledBy, linkedLabel };
 	}
 }
