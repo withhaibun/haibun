@@ -10,13 +10,13 @@
 		"waits on a timer in place of a state": 3
 	},
 	"modules/core/src/lib/pipelines/urakata.test.ts": {
-		"waits on a timer in place of a state": 2
+		"waits on a timer in place of a state": 4
 	},
 	"modules/core/src/lib/workers/adapters/piscina-pool.integration.test.ts": {
 		"waits on a timer in place of a state": 1
 	},
 	"modules/core/src/steps/urakata-stepper.test.ts": {
-		"waits on a timer in place of a state": 1
+		"waits on a timer in place of a state": 3
 	},
 	"modules/logic/src/adapters/eye.integration.test.ts": {
 		"waits on a timer in place of a state": 1
@@ -25,10 +25,10 @@
 		"waits on a timer in place of a state": 2
 	},
 	"modules/shu/src/page/ask/components/shu-ask.catalog.test.ts": {
-		"waits on a timer in place of a state": 1
+		"waits on a timer in place of a state": 4
 	},
 	"modules/shu/src/page/client-cache/components/shu-client-cache-column.integration.test.ts": {
-		"waits on a timer in place of a state": 3
+		"waits on a timer in place of a state": 16
 	},
 	"modules/shu/src/page/client-cache/controllers/actuality-controller.test.ts": {
 		"waits on a timer in place of a state": 3
@@ -37,31 +37,31 @@
 		"waits on a timer in place of a state": 1
 	},
 	"modules/shu/src/page/components/shu-entity-column.refresh.test.ts": {
-		"waits on a timer in place of a state": 1
+		"waits on a timer in place of a state": 4
 	},
 	"modules/shu/src/page/components/shu-event-consumers.integration.test.ts": {
-		"waits on a timer in place of a state": 1
+		"waits on a timer in place of a state": 6
 	},
 	"modules/shu/src/page/components/shu-field.test.ts": {
-		"waits on a timer in place of a state": 1
+		"waits on a timer in place of a state": 2
 	},
 	"modules/shu/src/page/components/shu-unification.test.ts": {
 		"waits on a timer in place of a state": 2
 	},
 	"modules/shu/src/page/controllers/entity-controller.records.test.ts": {
-		"waits on a timer in place of a state": 1
+		"waits on a timer in place of a state": 9
 	},
 	"modules/shu/src/page/controllers/entity-controller.test.ts": {
-		"waits on a timer in place of a state": 1
+		"waits on a timer in place of a state": 6
 	},
 	"modules/shu/src/page/graph/components/shu-graph-filter.test.ts": {
-		"waits on a timer in place of a state": 1
+		"waits on a timer in place of a state": 12
 	},
 	"modules/web-playwright/src/pipelines/browser-session.test.ts": {
-		"waits on a timer in place of a state": 1
+		"waits on a timer in place of a state": 2
 	},
 	"modules/web-server-hono/src/pipelines/event-stream.test.ts": {
-		"waits on a timer in place of a state": 1
+		"waits on a timer in place of a state": 4
 	},
 	"modules/web-server-hono/src/rpc-dispatch.integration.test.ts": {
 		"waits on a timer in place of a state": 1

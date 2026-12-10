@@ -246,20 +246,62 @@ export function adapterAssertionFindings(sources: TSources): TFound[] {
 /** The finding of a test that waits on a timer, where it would wait on exposed state, apart from a test of a timer itself. */
 export const WAITS_ON_A_TIMER = "waits on a timer in place of a state";
 
-/** Returns each `setTimeout` with a delay other than 0 in a test source: a wait on a span, which a test of a timer, or a check that something
- *  doesn't happen, keeps with its reason, and every other test replaces with a wait on state (review T3, T4). */
+/** Whether a `setTimeout` call yields a turn of the event loop: it states no delay or the delay 0. */
+const yieldsATurn = (call: ts.CallExpression): boolean => {
+	const delay = call.arguments[1];
+	return delay === undefined || (ts.isNumericLiteral(delay) && Number(delay.text) === 0);
+};
+/** Whether a call of a function that waits states the span 0. */
+const spansNothing = (call: ts.CallExpression): boolean => {
+	const [span] = call.arguments;
+	return span !== undefined && ts.isNumericLiteral(span) && Number(span.text) === 0;
+};
+/** The name a call's callee ends in, as `setTimeout` for `globalThis.setTimeout(...)` and `waitForTimeout` for `page.waitForTimeout(...)`. */
+const calleeName = (call: ts.CallExpression): string | undefined =>
+	ts.isIdentifier(call.expression) ? call.expression.text : ts.isPropertyAccessExpression(call.expression) ? call.expression.name.text : undefined;
+const SET_TIMEOUT = "setTimeout";
+/** Whether a call is of `setTimeout`, bare or on the global object. */
+const callsSetTimeout = (call: ts.CallExpression): boolean =>
+	ts.isIdentifier(call.expression)
+		? call.expression.text === SET_TIMEOUT
+		: ts.isPropertyAccessExpression(call.expression) &&
+			call.expression.name.text === SET_TIMEOUT &&
+			ts.isIdentifier(call.expression.expression) &&
+			GLOBAL_OBJECTS.has(call.expression.expression.text);
+
+/** The names a source binds to a function that waits on its argument's span: it calls `setTimeout` with a delay that isn't 0 (review T3). */
+function waitingWrappers(source: ts.SourceFile): Set<string> {
+	const names = new Set<string>();
+	const waits = (node: ts.Node): boolean => (ts.isCallExpression(node) && callsSetTimeout(node) && !yieldsATurn(node)) || ts.forEachChild(node, waits) === true;
+	const visit = (node: ts.Node): void => {
+		const bound = ts.isFunctionDeclaration(node)
+			? node.name
+			: ts.isVariableDeclaration(node) && node.initializer !== undefined && (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer))
+				? node.name
+				: undefined;
+		const body = ts.isFunctionDeclaration(node) ? node.body : ts.isVariableDeclaration(node) ? node.initializer : undefined;
+		if (bound !== undefined && ts.isIdentifier(bound) && body !== undefined && waits(body)) names.add(bound.text);
+		ts.forEachChild(node, visit);
+	};
+	visit(source);
+	return names;
+}
+
+/** Returns each fixed wait in a test source: a `setTimeout` or `globalThis.setTimeout` with a delay other than 0, a call of a function the source
+ *  defines that waits with its argument and a `waitForTimeout`. A `pause for` step a test states as text isn't counted: the text may be a line a parser reads, and not a feature that runs. A wait on a span is what a test of a timer, or a
+ *  check that something doesn't happen, keeps with its reason, and every other test replaces with a wait on state (review T3, T4). */
 export function testTimerWaitFindings(sources: TSources): TFound[] {
 	return [...sources].flatMap(([file, source]): TFound[] => {
-		const found: TFound[] = [];
+		const [found, wrappers] = [new Set<ts.Node>(), waitingWrappers(source)];
 		const visit = (node: ts.Node): void => {
-			if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "setTimeout") {
-				const delay = node.arguments[1];
-				const immediate = delay === undefined || (ts.isNumericLiteral(delay) && Number(delay.text) === 0);
-				if (!immediate) found.push({ file, finding: WAITS_ON_A_TIMER, line: lineOf(node) });
+			if (ts.isCallExpression(node)) {
+				const name = calleeName(node);
+				const waits = callsSetTimeout(node) ? !yieldsATurn(node) : name === "waitForTimeout" || (name !== undefined && wrappers.has(name) && !spansNothing(node));
+				if (waits) found.add(node);
 			}
 			ts.forEachChild(node, visit);
 		};
 		visit(source);
-		return found;
+		return [...found].map((node): TFound => ({ file, finding: WAITS_ON_A_TIMER, line: lineOf(node) }));
 	});
 }

@@ -246,4 +246,25 @@ describe("a timer wait in a test", () => {
 	it("is a setTimeout with a delay, and not one that yields a turn of the event loop", () => {
 		expect(waitsIn("await new Promise((r) => setTimeout(r, 50));\nawait new Promise((r) => setTimeout(r, 0));\nsetTimeout(done);\n")).toEqual([1]);
 	});
+
+	it.each([
+		["a call of globalThis.setTimeout", "await new Promise((r) => globalThis.setTimeout(r, 50));\n"],
+		["a page's waitForTimeout", "await page.waitForTimeout(100);\n"],
+		[
+			"a call of a function that wraps setTimeout with its delay",
+			"const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));\nawait sleep(40);\nawait sleep(0);\n",
+		],
+	])("is also %s", (_form, text) => {
+		expect(waitsIn(text).length).toBeGreaterThan(0);
+	});
+
+	it("doesn't count a pause for step a test states as text", () => {
+		expect(waitsIn("const line = 'pause for 30 ms';\n")).toEqual([]);
+	});
+
+	it("counts each call of a wrapper that waits, and not a wrapper that yields a turn", () => {
+		const waiting = "const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));\nawait sleep(40);\nawait sleep(10);\n";
+		expect(waitsIn(waiting)).toEqual([1, 2, 3]);
+		expect(waitsIn("const settle = () => new Promise((r) => setTimeout(r, 0));\nawait settle();\n")).toEqual([]);
+	});
 });
