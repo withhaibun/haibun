@@ -19,6 +19,12 @@ export function gitEnv(): NodeJS.ProcessEnv {
 	return env;
 }
 
+/** Runs `exe` with `args` in the repository at `root`, without a shell, and returns its stdout trimmed. The command reads the
+ *  repository it names through `gitEnv`, so a hook's git variables don't redirect it. */
+export function runInRepository(exe: string, root: string, args: readonly string[]): string {
+	return execFileSync(exe, args, { cwd: root, encoding: "utf-8", maxBuffer: 64 * 1024 * 1024, env: gitEnv() }).trim();
+}
+
 /** The files under `paths` of the repository at `root`, by their paths from `root`, sorted. Throws where git doesn't list them, naming
  *  the remedy. */
 export function listedFiles(root: string, paths: readonly string[]): string[] {
