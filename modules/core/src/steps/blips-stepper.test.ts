@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeAll, beforeEach } from "vitest";
 import * as z from "zod";
 import { declareBlips, blipWatch, WATCH_WINDOW } from "../lib/domains/blips.js";
 import { recordBlip } from "../lib/pipelines/record-blip.js";
@@ -7,7 +7,7 @@ import VariablesStepper from "./variables-stepper.js";
 import Haibun from "./haibun-stepper.js";
 import { AStepper, declareSteps } from "../lib/steps/domains/stepper.js";
 import { OK } from "../lib/domains/protocol.js";
-import { eventHubOfTest, failWithDefaults, passWithDefaults } from "../lib/test/lib.js";
+import { eventHubOfTest, failWithDefaults, passWithDefaults, warmPipeline } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import type { TWorld } from "../lib/actuality/domains/world.js";
 import { inCall, inStep, runInCall } from "../lib/domains/capability-context.js";
@@ -29,6 +29,7 @@ const make = () => {
 };
 
 describe("a watch: which occurrences, in what order", () => {
+	beforeAll(warmPipeline);
 	beforeEach(() => {
 		blipWatch.stop();
 	});

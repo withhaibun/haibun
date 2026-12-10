@@ -60,6 +60,14 @@ export async function passWithDefaults(
 	}
 	return res;
 }
+/** Runs a trivial feature, so the module graph a pipeline run loads lazily is loaded before the tests of a file measure their own work. A test
+ *  runs under a 2 second budget, and a first run that loads that graph on a machine in full parallel load exceeds it. Call it in `beforeAll`,
+ *  whose hook has a budget of its own. */
+export async function warmPipeline(): Promise<void> {
+	const [Logic] = await getSteppers([LOGIC_STEPPER]);
+	if (Logic === undefined) throw new Error(`${LOGIC_STEPPER} didn't load; install @haibun/logic`);
+	await testWithDefaults("", [Logic]);
+}
 export async function failWithDefaults(
 	featuresIn: TTestFeatures | string,
 	useSteppers: CStepper[],
