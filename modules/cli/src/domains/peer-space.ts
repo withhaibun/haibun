@@ -15,7 +15,7 @@ export const PEER_SPACE_LABEL = "PeerSpace";
 /** The level of every space's record: the supervisor's own. */
 export const PEER_SPACE_LEVEL = Access.private;
 /** The domains of a space's request, which the provisioning step takes as JSON, and of its record, which the step returns. */
-export const PEER_SPACE_DOMAIN = { request: "peer-space", record: "peer-space-record" } as const;
+export const PEER_SPACE_DOMAIN = { request: "peer-space", record: "peer-space-record", name: "peer-space-name" } as const;
 
 /** How a space stands: provisioned once its directory is written, starting while its instance starts, serving once its handshake states
  *  that it serves, stopping while its instance is terminated, and stopped while the supervisor holds its port for a wake. */
@@ -81,8 +81,35 @@ export type TPeerSpace = z.output<typeof PeerSpaceSchema>;
 declare module "@haibun/core/lib/domains/domains.js" {
 	interface DomainTypes {
 		[PEER_SPACE_DOMAIN.request]: TPeerSpaceRequest;
+		[PEER_SPACE_DOMAIN.name]: string;
 	}
 }
+
+/** The domain of a space's record, whose fields a step that writes it names. */
+export const PEER_SPACE_RECORD_DOMAIN = declareDomain({
+	selectors: [PEER_SPACE_DOMAIN.record],
+	schema: PeerSpaceSchema,
+	description: "A space a supervisor provisioned: its owners, origins, quorum, port and host id, the directory it runs in, its status, and when it last served a request",
+	topology: {
+		persistedAs: PEER_SPACE_LABEL,
+		// A space is an ActivityStreams Service: an instance that serves its owners at its origins.
+		type: AS_SERVICE,
+		accessLevel: PEER_SPACE_LEVEL,
+		id: "name",
+		properties: {
+			name: LinkRelations.IDENTIFIER.rel,
+			ownerKeys: LinkRelations.CONTROLLER.rel,
+			origins: LinkRelations.URL.rel,
+			quorum: LinkRelations.TAG.rel,
+			port: LinkRelations.TAG.rel,
+			hostId: LinkRelations.HOST_ID.rel,
+			dataDirectory: LinkRelations.SOURCE_PATH.rel,
+			status: LinkRelations.ACTION_STATUS.rel,
+			lastRequestAt: LinkRelations.UPDATED.rel,
+			generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,
+		},
+	},
+});
 
 export const peerSpaceDomainDefinitions: TDomainDefinition[] = [
 	declareDomain({
@@ -92,27 +119,9 @@ export const peerSpaceDomainDefinitions: TDomainDefinition[] = [
 			"A space to provision, as a JSON object: its name, its owners' did:keys, the origins it serves at, its quorum, which is no larger than its count of distinct owners, its port and its host id",
 	}),
 	declareDomain({
-		selectors: [PEER_SPACE_DOMAIN.record],
-		schema: PeerSpaceSchema,
-		description: "A space a supervisor provisioned: its owners, origins, quorum, port and host id, the directory it runs in, its status, and when it last served a request",
-		topology: {
-			persistedAs: PEER_SPACE_LABEL,
-			// A space is an ActivityStreams Service: an instance that serves its owners at its origins.
-			type: AS_SERVICE,
-			accessLevel: PEER_SPACE_LEVEL,
-			id: "name",
-			properties: {
-				name: LinkRelations.IDENTIFIER.rel,
-				ownerKeys: LinkRelations.CONTROLLER.rel,
-				origins: LinkRelations.URL.rel,
-				quorum: LinkRelations.TAG.rel,
-				port: LinkRelations.TAG.rel,
-				hostId: LinkRelations.HOST_ID.rel,
-				dataDirectory: LinkRelations.SOURCE_PATH.rel,
-				status: LinkRelations.ACTION_STATUS.rel,
-				lastRequestAt: LinkRelations.UPDATED.rel,
-				generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel,
-			},
-		},
+		selectors: [PEER_SPACE_DOMAIN.name],
+		schema: z.string().regex(SPACE_NAME),
+		description: "The name of a space, as its provision states it: lower-case letters, digits and hyphens, from a letter or digit",
 	}),
+	PEER_SPACE_RECORD_DOMAIN,
 ];

@@ -69,6 +69,7 @@
 	"InstanceStepper.startInstances": "Instance:launch",
 	"InstanceStepper.startRun": "Instance:run",
 	"InstanceStepper.stopRun": "Instance:stop",
+	"InstanceStepper.stopSpace": "Instance:stop",
 	"InstanceStepper.waitRun": "Instance:read",
 	"LogicStepper.advancePlan": "LogicStepper:advancePlan",
 	"LogicStepper.allOf": "Read:public",

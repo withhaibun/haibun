@@ -982,6 +982,22 @@ describe("provisioning a peer space", () => {
 		probe.close();
 	});
 
+	it("stops a space it provisioned, so a provision naming other owners starts it again, and refuses a space it didn't provision or that isn't serving", async () => {
+		const port = await freePort();
+		const { supervisor, space, forked, terminated, provision, listing } = supervising(port);
+		const stop = (name: string) => (supervisor.steps.stopSpace.action as (a: { space: string }) => Promise<TResult & { refused?: Record<string, unknown> }>)({ space: name });
+		const unheld = { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: PEER_SPACE_LABEL, id: space.name } };
+		expect((await stop(space.name)).refused, "a space this process didn't provision").toEqual(unheld);
+		await provision();
+		expect(await stop(space.name)).toMatchObject({ ok: true });
+		expect(await listing()).toContainEqual(expect.objectContaining({ label: space.name, status: SPACE_STATUS.stopped }));
+		expect(terminated).toHaveBeenCalledOnce();
+		expect((await stop(space.name)).refused, "a stopped space").toMatchObject({ cause: REFUSAL_CAUSE.lifecycle, state: SPACE_STATUS.stopped, requires: [SPACE_STATUS.serving] });
+		expect(await provision({ ...space, ownerKeys: [TAMPOPO] }), "the space with the owners the operator names").toMatchObject({ ok: true });
+		expect(forked).toHaveBeenCalledTimes(2);
+		expect(await listing()).toContainEqual(expect.objectContaining({ label: space.name, status: SPACE_STATUS.serving }));
+	});
+
 	it("ends a feature's serving space without holding its port, so the next feature provisions the space again", async () => {
 		const port = await freePort();
 		const { supervisor, space, forked, terminated, provision, listing } = supervising(port);

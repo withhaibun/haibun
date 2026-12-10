@@ -57,6 +57,7 @@ import type { TBasicAuthUser } from "@haibun/core/lib/domains/basic-auth.js";
 import { readRemoteHost, remoteTools } from "@haibun/core/lib/transport/pipelines/remote-host.js";
 import { requestSigner } from "@haibun/core/lib/domains/session-authority.js";
 import { runRegistry } from "@haibun/core/lib/step-registry.js";
+import { field } from "@haibun/core/lib/steps/domains/contract.js";
 import { OK, ACTUALITY_LEVELS, RECORDED_STATUS, EVENT_TYPE, CHECK_NO, VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js";
 import { CAUSE, type TCause } from "@haibun/core/lib/actuality/domains/feature-trace.js";
@@ -109,6 +110,7 @@ import type { TTickerDeclaration } from "@haibun/core/lib/domains/urakata.js";
 import {
 	PEER_SPACE_DOMAIN,
 	PEER_SPACE_LABEL,
+	PEER_SPACE_RECORD_DOMAIN,
 	peerSpaceDomainDefinitions,
 	SPACE_FIELD,
 	SPACE_STATUS,
@@ -444,6 +446,14 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 					"Provisions a space for its owners from a template, a config file that spaces extend and that isn't run itself, such as space.base.json, beside the features each space runs, and starts it: it writes the space's directory under SPACES_DIR by its name, with a config that extends the template's and states the space's owners, origins, port and quorum, and starts an instance there, which writes its data in that directory alone. The products carry the space's instance as `start a haibun instance` returns it, and this process's store holds the space's record, serving. The step refuses where SPACES_DIR isn't stated, the template isn't a config file or doesn't read or its steppers don't load, the space's quorum is larger than its distinct owners or than one where the template's steppers don't declare QUORUM, or this process holds the space and it isn't stopped. The space stops once it serves no request for IDLE_STOP_SECONDS, and a request to its port starts it again.",
 				contract: { products: INSTANCE_DOMAIN.started, changes: [] },
 				action: ({ space, template }) => this.provisioned(space, template),
+			},
+			stopSpace: {
+				gwta: `stop the space {space: ${PEER_SPACE_DOMAIN.name}}`,
+				capability: SUPERVISOR_CAPABILITIES.stop,
+				description:
+					"Stops a serving space this process provisioned: it ends the space's instance and holds its port, as a space that idles stops, so a provision of the space with another request, such as owners an operator names once they enrolled their passkeys, starts it again. The space's record states it stopped. Refused where this process didn't provision the space, or where the space isn't serving.",
+				contract: { actionType: OUTSIDE_ACTION.update, changes: [field(PEER_SPACE_RECORD_DOMAIN, "status"), field(PEER_SPACE_RECORD_DOMAIN, "generatedAtTime")] },
+				action: ({ space }) => this.stopped(space),
 			},
 			restartInstance: {
 				processGrants: FORKS_HAIBUN,
@@ -1039,6 +1049,21 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		await this.writeSpace(provisionedSpace);
 		const started = await this.startSpace(provisionedSpace);
 		return isRefused(started) ? actionNotOK(`provision the space ${space.name}: ${started.refused.error}`) : actionOKWithProducts(started);
+	}
+
+	/** Stops the serving space named `name` that this process provisioned. Refuses a space this process doesn't
+	 *  hold, and one that isn't serving. */
+	private async stopped(name: string): Promise<TActionResult> {
+		const held = this.spaces.get(name);
+		const remedy = { do: REMEDY.edit, field: SPACE_FIELD.space } as const;
+		if (held === undefined) return actionRefused({ cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: PEER_SPACE_LABEL, id: name } }, remedy);
+		if (held.space.status !== SPACE_STATUS.serving)
+			return actionRefused(
+				{ cause: REFUSAL_CAUSE.lifecycle, record: { persistedAs: PEER_SPACE_LABEL, id: name }, state: held.space.status, requires: [SPACE_STATUS.serving] },
+				remedy,
+			);
+		await this.stopSpace(held);
+		return OK;
 	}
 
 	/** Moves `held` by `event` and returns whether its status changed. The move is synchronous, so a second start of a starting space,
