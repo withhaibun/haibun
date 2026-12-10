@@ -1,11 +1,10 @@
 name: 'Haibun unit tests'
 
-# A pull request into main and a dispatch build, lint and run the unit and end-to-end tests. A push doesn't start a run. A pull request
+# A pull request and a dispatch build, lint and run the unit and end-to-end tests. A push doesn't start a run. A pull request
 # that changes only documents still runs, since the prose check reads them.
 on:
   workflow_dispatch:
   pull_request:
-    branches: [main]
 
 permissions:
   contents: read
