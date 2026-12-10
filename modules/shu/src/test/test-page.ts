@@ -42,7 +42,9 @@ export async function openTestPage(respond: TRespond, opts: { viewport: { width:
 	});
 	await listenOn(server, "a test page", 0, LOOPBACK_INTERFACE);
 	const own = opts.args === undefined ? [] : opts.args;
-	const browser: Browser = await launchRendering(process.platform, (glArgs) => chromium.launch({ args: [...glArgs, ...own] }));
+	// A run states HEADLESS=false to show the page in a visible browser, as an interactive debugging run does.
+	const headless = process.env.HAIBUN_O_WEBPLAYWRIGHT_HEADLESS !== "false";
+	const browser: Browser = await launchRendering(process.platform, (glArgs) => chromium.launch({ headless, args: [...glArgs, ...own] }));
 	const page = await browser.newPage({ viewport: opts.viewport, deviceScaleFactor: opts.deviceScaleFactor });
 	const pageErrors: string[] = [];
 	const consoleErrors: string[] = [];
