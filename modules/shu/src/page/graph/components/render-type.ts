@@ -51,13 +51,13 @@ type MarkTime = { start: number; end: number; zExtent: number };
 /** Live caches the component exposes; every getter is read at CALL time so a per-repaint-refreshed map is current. */
 /** What a view's axes mean, for the reader: the span its time axis covers, the rows it draws, and how many of those rows no record dates,
  *  which are placed after their prerequisites. */
-export type TAxisLegend = { from: string; to: string; count: number; undated: number };
+export type TAxisLegend = { from: string; to: string; count: number; undated: number; effortMs: number };
 
 export type RenderTypeDeps = {
 	ganttTarget: (id: string) => GanttTarget | undefined;
 	lanePlace: (id: string) => TLanePlace | undefined; // where the calendar placed a shown node, a task or not
 	/** The calendar the bars were placed on and how many were placed: what the gantt axis legend names. */
-	ganttPlacement: () => { scale?: GanttScale; count: number; undated: number };
+	ganttPlacement: () => { scale?: GanttScale; count: number; undated: number; effortMs: number };
 };
 
 /** The data the SequenceRenderType reads to derive its actors/messages + lane layout: the visible graph (nodes + edges,
@@ -270,10 +270,10 @@ export class GanttRenderType extends BaseRenderType {
 	override readonly drawsCalendarAxis = true;
 	override readonly readsWhole = true;
 	override axisLegend(): TAxisLegend | null {
-		const { scale, count, undated } = this.deps.ganttPlacement();
+		const { scale, count, undated, effortMs } = this.deps.ganttPlacement();
 		if (!scale || count === 0) return null;
 		const day = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
-		return { from: day(scale.min), to: day(scale.min + scale.span), count, undated };
+		return { from: day(scale.min), to: day(scale.min + scale.span), count, undated, effortMs };
 	}
 }
 

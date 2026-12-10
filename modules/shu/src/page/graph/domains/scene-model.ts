@@ -8,7 +8,7 @@ import type { TUnresolved } from "../../derivations/task-states.js";
 import type { TStatesOf } from "../derivations/gantt-model.js";
 import type { GroupKeyMode } from "../derivations/grouping.js";
 import type { TLatestStep } from "../derivations/summary.js";
-import type { TViewForces } from "../components/render-type.js";
+import type { TAxisLegend, TViewForces } from "../components/render-type.js";
 import { DEFAULT_PER_TYPE_LIMIT } from "./snapshot.js";
 import { VIEW, type ViewType } from "./views.js";
 
@@ -71,7 +71,7 @@ export interface GraphSceneChangedDetail {
 	paintOptions: Array<{ id: string; label: string }>;
 	counts: { nodes: number; references: number; edges: number; relTypes: number; asGroups: number; omitted: TCounted; pruned: number };
 	latestStep: TLatestStep;
-	axisLegend: { from: string; to: string; count: number } | null;
+	axisLegend: TAxisLegend | null;
 	/** The user's drag-pins (id → [x,y]) so the host can persist them across reloads. */
 	pins: Record<string, [number, number]>;
 }

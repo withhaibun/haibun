@@ -22,6 +22,7 @@ import { linkKey, type KindTiers, type TGraphPreview } from "../derivations/focu
 import { withAxioms, type TAxiomOverlay } from "../derivations/axiom-overlay.js";
 import { quadsToGanttModel, rescheduleWrites, clusterOmittingTasks, type TGanttTask } from "../derivations/gantt-model.js";
 import { availablePaints } from "../derivations/paint-select.js";
+import { effortText } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { ganttBarSpan, ganttExtentOf, ganttPlacementOf, type GanttScale, type GanttTarget, type TLanePlace } from "../derivations/gantt-layout.js";
 import { drawsGroups, type Adornment } from "../derivations/graph-layout.js";
 import { CameraController } from "../controllers/camera-controller.js";
@@ -747,6 +748,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 					? html`<div id="polymorphic-axis-legend" data-concern=${SHU_CONCERNS["polymorphic-axis-legend"]}>
 							<div class="axis-row"><span class="axis-key">time</span><span>${legend.from} → ${legend.to}</span></div>
 							<div class="axis-row"><span class="axis-key">rows</span><span>${legend.count} tasks</span></div>
+							${legend.effortMs === 0 ? nothing : html`<div class="axis-row"><span class="axis-key">effort</span><span>${effortText(legend.effortMs)}</span></div>`}
 							${legend.undated === 0 ? nothing : html`<div class="axis-row"><span class="axis-key">undated</span><span>${legend.undated} placed after their prerequisites</span></div>`}
 						</div>`
 					: ""
