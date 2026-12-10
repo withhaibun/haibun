@@ -19,6 +19,12 @@ export function gitEnv(): NodeJS.ProcessEnv {
 	return env;
 }
 
+/** Runs a command in a repository and returns its stdout, trimmed. The environment is gitEnv(), so a command run inside a hook
+ *  reads the repository the hook runs in, not the hook's own. */
+export function runInRepository(exe: string, cwd: string, args: string[]): string {
+	return execFileSync(exe, args, { cwd, encoding: "utf-8", env: gitEnv() }).trim();
+}
+
 /** The files under `paths` of the repository at `root`, by their paths from `root`, sorted. Throws where git doesn't list them, naming
  *  the remedy. */
 export function listedFiles(root: string, paths: readonly string[]): string[] {
