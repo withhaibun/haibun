@@ -12,9 +12,6 @@
 		"./*": "./build/*"
 	},
 	"scripts": {
-		"test": "vitest run",
-		"coverage": "vitest --coverage",
-		"test:watch": "vitest",
 		"build": "tsc -b .",
 		"build:watch": "tsc -b . --watch",
 		"tsc": "tsc",

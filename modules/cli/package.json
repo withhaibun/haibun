@@ -20,9 +20,7 @@
 	"scripts": {
 		"prepublishOnly": "tsc -b .",
 		"build": "tsc -b .",
-		"build:watch": "tsc -b --watch .",
-		"test": "vitest run",
-		"test:watch": "vitest"
+		"build:watch": "tsc -b --watch ."
 	},
 	"keywords": [],
 	"author": "",

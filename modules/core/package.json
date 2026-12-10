@@ -77,9 +77,6 @@
 	},
 	"files": ["bin/**", "build/**", "*.schema.json", "waypoints/**"],
 	"scripts": {
-		"test": "vitest run",
-		"coverage": "vitest --coverage",
-		"test:watch": "vitest",
 		"build": "tsc -b .",
 		"build:watch": "tsc -b . --watch",
 		"prepublishOnly": "tsc -b ."
