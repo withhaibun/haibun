@@ -111,3 +111,17 @@ function spanOf(md: MarkdownIt, src: string, from: number, href: string): TLinkS
 	}
 	return undefined;
 }
+
+/** Returns the explicit link at `line` and `character` of a text, both from zero, as an editor states a position, or undefined where none
+ *  is there. A block's text holds each of its lines without the line's indentation, which the position counts. */
+export function linkAt(markdown: string, line: number, character: number): TBlockLink | undefined {
+	const block = parsedText(markdown, "statements").find(({ type, map }) => type === "inline" && map !== null && line >= map[0] && line < map[1]);
+	if (block === undefined || block.map === null) return undefined;
+	const held = block.content.split("\n");
+	const row = line - block.map[0];
+	const written = held[row];
+	const column = written === undefined ? -1 : (markdown.split("\n")[line] ?? "").indexOf(written);
+	if (column === -1) return undefined;
+	const at = held.slice(0, row).reduce((offset, text) => offset + text.length + 1, 0) + character - column;
+	return blockLinks(block, "statements").find(({ span }) => at >= span.start && at < span.end);
+}

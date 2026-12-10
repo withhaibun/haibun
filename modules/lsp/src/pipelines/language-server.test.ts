@@ -284,6 +284,19 @@ describe("the language server's output", () => {
 	});
 });
 
+describe("the language server's hover over a markdown document's link", () => {
+	it("states what the link denotes, as the mdld area resolves it, or why it denotes nothing a reader follows", () => {
+		const text = "See [the model](https://www.w3.org/TR/annotation-model/) and [the spec](../spec.md).";
+		const plan = TextDocument.create("file:///repo/docs/planning/plan.md", "markdown", 1, text);
+		const workspaces = { ...outsideAWorkspace, pathInCheckout: (path: string) => path.replace("/repo/", "") };
+		const { registered } = serverOver([new SampleStepper()], { open: [plan], workspaces });
+		const hover = (character: number) => registered[0]?.hover({ textDocument: { uri: plan.uri }, position: { line: 0, character } });
+		expect(hover(6)?.contents).toMatchObject({ value: "Opens https://www.w3.org/TR/annotation-model/ outside the store" });
+		expect(hover(62)?.contents).toMatchObject({ value: expect.stringMatching(/^Doesn't open: .*no persisted type names its records by a path/) });
+		expect(hover(1)).toBeNull();
+	});
+});
+
 describe("the language server's completion of a typed link", () => {
 	const OVEN = { persistedAs: "Action", id: "heat-oven", title: "Heat the oven" };
 	const completeAt = async (line: string, searchLinkTargets: TSearchLinkTargets, document = featureDocument("/tmp/links.feature", line)) => {

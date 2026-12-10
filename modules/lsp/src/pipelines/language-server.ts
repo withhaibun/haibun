@@ -23,8 +23,9 @@ import { linkVocabularyFor } from "@haibun/core/lib/domains.js";
 import type { CompletionList, Position } from "vscode-languageserver/node.js";
 import { backgroundNotFound, unresolvedLine, unresolvedString } from "../derivations/diagnostics.js";
 import { fileNameOf, isBackgroundPath, isMarkdown, isTypeScript, namesKirejiType, pathOf, samePath } from "../derivations/documents.js";
-import { declaredKeys, documentHref, type TDocumentAt } from "@haibun/core/lib/mdld/derivations/link-resolution.js";
-import { hoverOf, stepAt } from "../derivations/hover.js";
+import { declaredKeys, documentHref, resolvedLink, type TDocumentAt } from "@haibun/core/lib/mdld/derivations/link-resolution.js";
+import { hoverOf, linkHoverOf, stepAt } from "../derivations/hover.js";
+import { linkAt } from "@haibun/core/lib/mdld/derivations/markdown.js";
 import { kirejiLines } from "../derivations/kireji-lines.js";
 import { classifyDocument } from "../derivations/semantic-tokens.js";
 import type { TLspHandlers, TLspLog, TLspPorts, TWorkspace } from "../ports.js";
@@ -113,6 +114,12 @@ export class LanguageServer {
 				return Promise.resolve({ isIncomplete: false, items: local.flatMap((tool) => completionItems(tool.descriptor, tool.stepDef)) });
 			},
 			hover: ({ textDocument, position }) => {
+				const document = this.#ports.connection.document(textDocument.uri);
+				const at = document === undefined ? undefined : this.#documentAt(document);
+				if (document !== undefined && at !== undefined) {
+					const link = linkAt(document.getText(), position.line, position.character);
+					return link === undefined ? null : linkHoverOf(resolvedLink(link.href, linkVocabularyFor(this.#world.domains), at));
+				}
 				const placed = this.#placed.get(pathOf(textDocument.uri));
 				const step = placed === undefined ? undefined : stepAt(placed, position.line, position.character);
 				return step === undefined ? null : hoverOf(step);

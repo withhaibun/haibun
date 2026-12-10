@@ -1,7 +1,8 @@
-/** What a hover over a placed step shows: its stepper, its pattern and its arguments. */
+/** What a hover shows: over a placed step, its stepper, its pattern and its arguments; over a markdown link, what it denotes. */
 import type { Hover } from "vscode-languageserver/node.js";
 import type { TStepperStep } from "@haibun/core/lib/astepper.js";
 import type { TPlacedStep } from "../domains/lsp.js";
+import { LINK_TARGET, partDirectiveFor, type TResolvedLink } from "@haibun/core/lib/mdld/domains/typed-links.js";
 
 /** The pattern a step is written by: the outcome of the waypoint rule it holds, its words or its exact text. */
 function patternOf({ rule, gwta, exact }: TStepperStep): string {
@@ -25,4 +26,18 @@ export function hoverOf({ step }: TPlacedStep): Hover {
 	const values = stepValuesMap === undefined ? [] : Object.entries(stepValuesMap);
 	const parameters = values.length === 0 ? "None" : values.map(([name, value]) => `- **${name}**: \`${value.term}\``).join("\n");
 	return { contents: { kind: "markdown", value: `### ${stepperName}\n\`${patternOf(step.action.step)}\`\n\n**Parameters:**\n${parameters}` } };
+}
+
+/** A hover's markdown for a link: what its href denotes, as the mdld area resolves it, a record by its type and id, a type, an address
+ *  outside the store, or why it denotes nothing a reader follows. */
+export function linkHoverOf(resolved: TResolvedLink): Hover {
+	const said =
+		resolved.kind === LINK_TARGET.record
+			? `Opens the ${resolved.address.persistedAs} \`${resolved.address.id}\`${resolved.anchor === undefined ? "" : `, at ${partDirectiveFor(resolved.anchor)}`}`
+			: resolved.kind === LINK_TARGET.type
+				? `Opens the type ${resolved.persistedAs}`
+				: resolved.kind === LINK_TARGET.external
+					? `Opens ${resolved.href} outside the store`
+					: `Doesn't open: ${resolved.reason}`;
+	return { contents: { kind: "markdown", value: said } };
 }
