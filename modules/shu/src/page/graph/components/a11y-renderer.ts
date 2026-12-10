@@ -71,6 +71,8 @@ export type TReadingMarks = {
 	pinned: (id: string) => boolean;
 	/** Whether the picture shows the node, inside the canvas and clear of what covers it. */
 	shows: (id: string) => boolean;
+	/** The height in px the picture draws the node at, or null before the camera can measure it. */
+	drawnHeightPx: (id: string) => number | null;
 	ego: { center: string; neighbours: ReadonlySet<string> } | undefined;
 };
 
@@ -458,7 +460,7 @@ export class A11yRenderer implements TGraphRenderer {
 		const drawn = this.lastDrawn;
 		const content = this.contentEl;
 		if (drawn === undefined || content === undefined) return;
-		const { active, tierOf, pinned, shows, ego } = this.deps.marks();
+		const { active, tierOf, pinned, shows, drawnHeightPx, ego } = this.deps.marks();
 		const byId = new Map(drawn.nodes.map((n) => [n.id, n]));
 		const doc = content.ownerDocument;
 		for (const entry of content.querySelectorAll<HTMLElement>(`ol > li > [${NODE_ID_ATTR}]`)) {
@@ -484,6 +486,9 @@ export class A11yRenderer implements TGraphRenderer {
 			type.textContent = n.type;
 			entry.replaceChildren(label, type, ...(states.length === 0 ? [] : [chips]));
 			const li = entry.parentElement;
+			const height = drawnHeightPx(n.id);
+			if (height === null) entry.removeAttribute(SHU_ATTR.DATA_DRAWN_HEIGHT);
+			else entry.setAttribute(SHU_ATTR.DATA_DRAWN_HEIGHT, String(Math.round(height)));
 			if (n.id === active) entry.setAttribute(SHU_ATTR.ARIA_CURRENT, "true");
 			else entry.removeAttribute(SHU_ATTR.ARIA_CURRENT);
 			if (li) holdRecordSteps(li, n.id === active ? n : undefined);

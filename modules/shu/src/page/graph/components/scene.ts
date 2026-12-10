@@ -823,6 +823,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 				tierOf: this.focusCtl.tierOf(),
 				pinned: (id) => this.userPins.has(id),
 				shows: (id) => this.cameraCtl.shows(id),
+				drawnHeightPx: (id) => this.drawnHeightPx(id),
 				ego: this.egoOverlay.shown,
 			}),
 			// The groups the picture draws a box around.
@@ -960,6 +961,15 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		const ends = lane ? laneEdgeEnds({ ...start, halfLength: this.halfLengthOf(l.source) }, { ...end, halfLength: this.halfLengthOf(l.target) }) : { start, end };
 		const shape = lane ? laneElbow(ends.start, ends.end) : edgeShape(ends.start, ends.end, this.renderType.linkCurvature(l));
 		l.__curve = l.__edge?.place(ends.start, ends.end, shape, arrowAt(lane));
+	}
+
+	/** Returns the height in px the picture draws node `id` at, from its mark's extent, its focus scale and the camera's scale at it, or null
+	 *  where the node isn't placed or the camera can't measure it. */
+	private drawnHeightPx(id: string): number | null {
+		const n = this.nodeMap.get(id);
+		if (n === undefined || !isPlaced(n)) return null;
+		const worldPerPx = this.cameraCtl.camera.worldPerPxAt(n);
+		return worldPerPx === null ? null : (2 * markHalfExtent(this.markFor(n), n).ry * (n.__k ?? 1)) / worldPerPx;
 	}
 
 	/** Returns half the extent along the time axis of the mark of an edge's end `end`. */

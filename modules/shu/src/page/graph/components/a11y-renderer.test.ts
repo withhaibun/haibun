@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { SHU_ATTR } from "../../../domains/elements.js";
 /**
  * The accessible document: the same draw feed every renderer gets, read as semantic HTML. These pin the reading
  * (type groups, or ONE time-ordered list in a lane view), the two-way wiring (activate opens, focus highlights),
@@ -27,7 +28,7 @@ function harness(over: Partial<TA11yRendererDeps> = {}) {
 	const onEdgeActivate = vi.fn();
 	const onFocus = vi.fn();
 	const onReschedule = vi.fn<TA11yRendererDeps["onReschedule"]>();
-	const marks: TReadingMarks = { active: null, tierOf: () => "resting", pinned: () => false, shows: () => true, ego: undefined };
+	const marks: TReadingMarks = { active: null, tierOf: () => "resting", pinned: () => false, shows: () => true, drawnHeightPx: () => null, ego: undefined };
 	const deps: TA11yRendererDeps = {
 		region: () => region,
 		bars: () => null,
@@ -258,7 +259,7 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 
 	it("states the active node as the current entry, moves it to the next node made active, and doesn't state an entry current while the active node isn't drawn", () => {
 		let active: string | null = "c1";
-		const { renderer, region } = harness({ marks: () => ({ active, tierOf: () => "resting", pinned: () => false, shows: () => true, ego: undefined }) });
+		const { renderer, region } = harness({ marks: () => ({ active, tierOf: () => "resting", pinned: () => false, shows: () => true, drawnHeightPx: () => null, ego: undefined }) });
 		renderer.draw({ nodes, links });
 		const current = () => [...region.querySelectorAll('ol > li > [aria-current="true"]')].map((b) => b.getAttribute("data-node-id"));
 		expect(current()).toEqual(["c1"]);
@@ -277,7 +278,9 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 
 	it("states a task's states as one chip each in its entry, before what the picture shows of it, and names the entry by its label alone", () => {
 		const task: FGNode = { id: "t1", name: "mix", type: "Action", z: 0, properties: { [TASK_STATES_FIELD]: [TASK_STATE.open, TASK_STATE.blocked] } };
-		const { renderer, region } = harness({ marks: () => ({ active: null, tierOf: () => "dimmed", pinned: () => false, shows: () => true, ego: undefined }) });
+		const { renderer, region } = harness({
+			marks: () => ({ active: null, tierOf: () => "dimmed", pinned: () => false, shows: () => true, drawnHeightPx: () => null, ego: undefined }),
+		});
 		renderer.draw({ nodes: [task], links: [] });
 		expect(statesOf(region, "t1")).toEqual([TASK_STATE.open, TASK_STATE.blocked, READ_STATE.dimmed]);
 		expect(labelOf(region, "t1")).toBe("mix");
@@ -298,7 +301,14 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 		let dimmed = new Set(["c2"]);
 		let pinned = new Set(["p1"]);
 		const { renderer, region } = harness({
-			marks: () => ({ active: null, tierOf: (n) => (dimmed.has(n.id) ? "dimmed" : "full"), pinned: (id) => pinned.has(id), shows: () => true, ego: undefined }),
+			marks: () => ({
+				active: null,
+				tierOf: (n) => (dimmed.has(n.id) ? "dimmed" : "full"),
+				pinned: (id) => pinned.has(id),
+				shows: () => true,
+				drawnHeightPx: () => null,
+				ego: undefined,
+			}),
 		});
 		renderer.draw({ nodes, links });
 		expect(statesOf(region, "c2")).toEqual([READ_STATE.dimmed]);
@@ -311,7 +321,9 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 
 	it("states a node the picture doesn't show, as a pan or a zoom leaves it, and stops once the picture shows it again", () => {
 		let shown = new Set(["c1", "p1"]);
-		const { renderer, region } = harness({ marks: () => ({ active: null, tierOf: () => "full", pinned: () => false, shows: (id) => shown.has(id), ego: undefined }) });
+		const { renderer, region } = harness({
+			marks: () => ({ active: null, tierOf: () => "full", pinned: () => false, shows: (id) => shown.has(id), drawnHeightPx: () => null, ego: undefined }),
+		});
 		renderer.draw({ nodes, links });
 		expect([statesOf(region, "c1"), statesOf(region, "c2")]).toEqual([[], [READ_STATE.outOfPicture]]);
 		shown = new Set(["c2"]);
@@ -319,9 +331,25 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 		expect([statesOf(region, "c1"), statesOf(region, "c2")]).toEqual([[READ_STATE.outOfPicture], []]);
 	});
 
+	it("states the height each node is drawn at, as the camera rests after a zoom, and drops it where the camera can't measure it", () => {
+		let height: number | null = 12.4;
+		const { renderer, region } = harness({
+			marks: () => ({ active: null, tierOf: () => "full", pinned: () => false, shows: () => true, drawnHeightPx: () => height, ego: undefined }),
+		});
+		renderer.draw({ nodes, links });
+		const drawn = () => region.querySelector(`[${SHU_ATTR.DATA_DRAWN_HEIGHT}]`)?.getAttribute(SHU_ATTR.DATA_DRAWN_HEIGHT) ?? null;
+		expect(drawn()).toBe("12");
+		height = 30;
+		renderer.mark();
+		expect(drawn()).toBe("30");
+		height = null;
+		renderer.mark();
+		expect(drawn()).toBeNull();
+	});
+
 	it("states the node the ego overlay shows, and the neighbours it shows at the viewport's edge", () => {
 		const { renderer, region } = harness({
-			marks: () => ({ active: null, tierOf: () => "full", pinned: () => false, shows: () => true, ego: { center: "c1", neighbours: new Set(["p1"]) } }),
+			marks: () => ({ active: null, tierOf: () => "full", pinned: () => false, shows: () => true, drawnHeightPx: () => null, ego: { center: "c1", neighbours: new Set(["p1"]) } }),
 		});
 		renderer.draw({ nodes, links });
 		expect([statesOf(region, "c1"), statesOf(region, "p1"), statesOf(region, "c2")]).toEqual([[READ_STATE.egoCenter], [READ_STATE.egoNeighbour], []]);

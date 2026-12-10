@@ -344,6 +344,8 @@ export const SHU_ATTR = {
 	/** Declared by an overlay while it covers the views beneath it. A framing positions its subject clear of every element
 	 *  that carries this attribute, and repositions when one is added or removed, so a node isn't rendered under a panel. */
 	DATA_COVERS_VIEWS: "data-covers-views",
+	/** The height in px a graph's node is drawn at now, which its entry in the graph's reading states. */
+	DATA_DRAWN_HEIGHT: "data-drawn-height",
 	DATA_MAXIMIZED: "data-maximized",
 	/** A pane docked along the bottom of the app, where every other pane is a column in the strip. */
 	DOCKED: "docked",
