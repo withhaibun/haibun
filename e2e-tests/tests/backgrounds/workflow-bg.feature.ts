@@ -12,7 +12,7 @@ export const effort = "effort";
 const { wayfare } = withAction(new WayfareStepper());
 const { showVar } = withAction(new VariablesStepper());
 
-export const features: TKirejiExport = {
+export const backgrounds: TKirejiExport = {
 	"Workflow backgrounds": [
 		wayfare({ wayfare: "Work through the phases" }),
 		"Advance the release phase by one step when it is before the requested phase.",

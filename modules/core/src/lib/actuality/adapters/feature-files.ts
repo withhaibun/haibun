@@ -112,6 +112,9 @@ const matching = (featureFilter: string[] | undefined): string => {
 	return filters.length === 0 ? "" : ` that matches ${filters.map((f) => `"${f}"`).join(" or ")}`;
 };
 
+/** The name a kireji module exports for the directory it is in. */
+const KIREJI_EXPORT = { backgrounds: "backgrounds", features: "features" } as const;
+
 async function recurse(
 	base: string,
 	dir: string,
@@ -131,20 +134,12 @@ async function recurse(
 			if (here.endsWith(KIREJI_FEATURE_EXTENSION)) {
 				const module = await import(path.resolve(here));
 				type TKirejiContent = Parameters<typeof toBdd>[0];
-				let kirejiContent: TKirejiContent | undefined;
-
-				if (type === "background") {
-					// For backgrounds directory: prefer 'backgrounds' export, fallback to 'features'
-					kirejiContent = module.backgrounds || module.features;
-					if (!kirejiContent) {
-						throw new Error(`.feature.ts file ${here} in backgrounds/ must export 'backgrounds' or 'features' object`);
-					}
-				} else {
-					// For features directory: can export either 'features' or 'backgrounds'
-					kirejiContent = module.features || module.backgrounds;
-					if (!kirejiContent) {
-						throw new Error(`.feature.ts file ${here} must export 'features' or 'backgrounds' object`);
-					}
+				const exportName = type === "background" ? KIREJI_EXPORT.backgrounds : KIREJI_EXPORT.features;
+				const kirejiContent: TKirejiContent | undefined = module[exportName];
+				if (!kirejiContent) {
+					const other = exportName === KIREJI_EXPORT.backgrounds ? KIREJI_EXPORT.features : KIREJI_EXPORT.backgrounds;
+					const found = module[other] ? `it exports '${other}', which names the other directory` : "it exports neither";
+					throw new Refused(`.feature.ts file ${here} in a ${exportName} directory must export '${exportName}': ${found}`);
 				}
 
 				// Each top-level key in a kireji export is a separate Feature with its own
