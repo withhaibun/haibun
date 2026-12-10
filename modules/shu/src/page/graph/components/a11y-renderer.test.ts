@@ -358,6 +358,14 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 		expect(drawn()).toBeNull();
 	});
 
+	it("states the work a node's record estimates, and nothing for a node that estimates none", () => {
+		const { renderer, region } = harness();
+		const estimated: FGNode = { id: "e1", name: "plan", type: "Action", z: 0, properties: { [LinkRelations.ESTIMATED_DURATION.rel]: "P1DT4H" } };
+		renderer.draw({ nodes: [estimated, nodes[0] as FGNode], links: [] });
+		const effortOf = (id: string) => region.querySelector(`[data-node-id="${id}"] .reading-effort`)?.textContent ?? null;
+		expect([effortOf("e1"), effortOf("c1")]).toEqual(["1 d 4 h", null]);
+	});
+
 	it("states the node the ego overlay shows, and the neighbours it shows at the viewport's edge", () => {
 		const { renderer, region } = harness({
 			marks: () => ({ active: null, tierOf: () => "full", pinned: () => false, shows: () => true, drawnHeightPx: () => null, ego: { center: "c1", neighbours: new Set(["p1"]) } }),

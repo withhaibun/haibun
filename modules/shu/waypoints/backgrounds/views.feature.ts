@@ -118,6 +118,7 @@ export const views = {
 	graphIsAtRest: (view: string) => `graph ${targetTerm(view)} is at rest`,
 	graphIsMonochrome: (view: string) => `graph ${targetTerm(view)} is drawn in monochrome`,
 	graphPlacesTasks: (view: string, count: string) => `graph ${targetTerm(view)} places ${count} tasks on its calendar`,
+	graphTotalsEffort: (view: string, effort: string) => `graph ${targetTerm(view)} totals ${effort} of effort`,
 	graphFollows: (view: string) => `graph ${targetTerm(view)} follows its active node`,
 	openGraphSettings: (view: string, group: string) => `open the ${group} settings of graph ${targetTerm(view)}`,
 	closeGraphSettings: (view: string, group: string) => `close the ${group} settings of graph ${targetTerm(view)}`,
@@ -444,6 +445,8 @@ export const backgrounds: TKirejiExport = {
 		...inReading("Read that a graph is drawn in monochrome", [holdsText(T["polymorphic-a11y"], DRAWN_IN_MONOCHROME)], views.graphIsMonochrome(VIEW)),
 		"A view that gives its axes a meaning names it: the gantt names the calendar span its tasks are placed on and how many it places.",
 		...proved("Read the tasks a calendar places", [expecting("{count} tasks"), holdsTextOf(T["polymorphic-axis-legend"], EXPECTED)], views.graphPlacesTasks(VIEW, "{count}")),
+		"A calendar of tasks whose records estimate their work states the total of those estimates, beside the tasks it places.",
+		...proved("Read the effort a calendar totals", [expecting("{effort}"), holdsTextOf(T["polymorphic-axis-legend"], EXPECTED)], views.graphTotalsEffort(VIEW, "{effort}")),
 
 		"A graph's head shows which of its toggles are on and which settings group is open, and a group's icon opens and closes its row of controls.",
 		...proved(

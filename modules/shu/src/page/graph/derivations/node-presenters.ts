@@ -8,6 +8,7 @@
 import { colorForType } from "./type-colors.js";
 import { CLASS_LABEL, LinkRelations, PROPERTY_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { SEQ_PATH_FIELD } from "@haibun/core/lib/actuality/domains/seq-path.js";
+import { effortText, timeAfter, totalEffortMs } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { eventMarkerStyle } from "../../derivations/event-marker.js";
 import { ACTION_STATUS_MARKS, REFERENCE_MARK_STYLE, actionStatusWord, taskStateMark, type TEventMarkerStyle } from "../../derivations/status-mark.js";
 import { REFERENCE_MARK } from "@haibun/core/lib/records/domains/unit.js";
@@ -43,6 +44,12 @@ export const referenceRemedyOf = (n: Pick<SceneNode, "type" | "properties">): TO
  *  outrank its status, which they derive from. */
 export const actionStatusOf = (n: Pick<SceneNode, "properties">): ReturnType<typeof actionStatusWord> =>
 	taskStatesOf(n).length > 0 ? undefined : actionStatusWord(n.properties?.[LinkRelations.ACTION_STATUS.rel]);
+
+/** The work a node's record estimates, in days, hours and minutes, or undefined where it estimates none. */
+export const estimatedEffortOf = (n: Pick<SceneNode, "properties">): string | undefined => {
+	const duration = n.properties?.[LinkRelations.ESTIMATED_DURATION.rel];
+	return typeof duration === "string" && timeAfter(0, duration) !== undefined ? effortText(totalEffortMs([duration])) : undefined;
+};
 
 /** The mark of a node's record: of a record the store doesn't hold, else of the task states it holds, else of the schema.org
  *  ActionStatusType it states, or undefined where it holds none of these. Its symbol leads the node's label and its colour is the node's,

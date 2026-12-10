@@ -15,7 +15,7 @@ const target = (start: number, len: number): GanttTarget => ({ y: 10, z: start +
 
 const registry = (deps: Partial<RenderTypeDeps> = {}, seq: Partial<SeqRenderDeps> = {}) =>
 	buildRenderTypeRegistry(
-		{ ganttTarget: () => undefined, lanePlace: () => undefined, ganttPlacement: () => ({ count: 0, undated: 0 }), ...deps },
+		{ ganttTarget: () => undefined, lanePlace: () => undefined, ganttPlacement: () => ({ count: 0, undated: 0, effortMs: 0 }), ...deps },
 		{ seqNodes: () => [], seqEdges: () => [], seqOptions: () => ({ labelOf: (id) => id, actorEdges: { from: new Set(), to: new Set() } }), ...seq },
 	);
 
@@ -49,25 +49,25 @@ describe("the axis legend names what the axes mean, and only gantt's do", () => 
 	const scale = ganttScale(Date.UTC(2026, 0, 5), Date.UTC(2026, 0, 5) + 3 * DAY);
 
 	it("gantt names the calendar span it placed its bars on, how many it placed, and how many no record dates", () => {
-		const gantt = registry({ ganttPlacement: () => ({ scale, count: 4, undated: 3 }) }).get(VIEW.gantt);
-		expect(gantt?.axisLegend()).toEqual({ from: "2026-01-05", to: "2026-01-08", count: 4, undated: 3 });
+		const gantt = registry({ ganttPlacement: () => ({ scale, count: 4, undated: 3, effortMs: 90 * 60_000 }) }).get(VIEW.gantt);
+		expect(gantt?.axisLegend()).toEqual({ from: "2026-01-05", to: "2026-01-08", count: 4, undated: 3, effortMs: 90 * 60_000 });
 	});
 
 	it("a gantt without placed tasks doesn't have a legend, since it doesn't have a span to name", () => {
 		expect(
-			registry({ ganttPlacement: () => ({ scale, count: 0, undated: 0 }) })
+			registry({ ganttPlacement: () => ({ scale, count: 0, undated: 0, effortMs: 0 }) })
 				.get(VIEW.gantt)
 				?.axisLegend(),
 		).toBeNull();
 		expect(
-			registry({ ganttPlacement: () => ({ count: 3, undated: 0 }) })
+			registry({ ganttPlacement: () => ({ count: 3, undated: 0, effortMs: 0 }) })
 				.get(VIEW.gantt)
 				?.axisLegend(),
 		).toBeNull();
 	});
 
 	it("every other view leaves its axes unnamed", () => {
-		const r = registry({ ganttPlacement: () => ({ scale, count: 4, undated: 0 }) });
+		const r = registry({ ganttPlacement: () => ({ scale, count: 4, undated: 0, effortMs: 0 }) });
 		for (const v of [VIEW.force, VIEW.td, VIEW.lr, VIEW.sequence, VIEW.spine]) expect(r.get(v)?.axisLegend()).toBeNull();
 	});
 });

@@ -18,3 +18,22 @@ export const timeAfter = (start: number, duration: string): number | undefined =
 	date.setUTCFullYear(date.getUTCFullYear() + years, date.getUTCMonth() + months);
 	return date.getTime() + (((weeks * 7 + days) * 24 + hours) * 60 + minutes) * 60_000 + seconds * 1000;
 };
+
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
+
+/** Returns the work, in ms, that the ISO 8601 durations `durations` state together, each a span from time zero. A text that isn't a duration adds nothing. */
+export const totalEffortMs = (durations: Iterable<string>): number => [...durations].reduce((total, duration) => total + (timeAfter(0, duration) ?? 0), 0);
+
+/** Returns the text of `ms` of work in 24-hour days, hours and minutes, such as `2 d 4 h`, and `0 h` where it is none. */
+export const effortText = (ms: number): string => {
+	const minutes = Math.round(ms / MINUTE_MS);
+	const parts = [
+		[Math.floor(minutes / (DAY_MS / MINUTE_MS)), "d"],
+		[Math.floor((minutes % (DAY_MS / MINUTE_MS)) / (HOUR_MS / MINUTE_MS)), "h"],
+		[minutes % (HOUR_MS / MINUTE_MS), "min"],
+	] as const;
+	const stated = parts.filter(([count]) => count > 0).map(([count, unit]) => `${count} ${unit}`);
+	return stated.length === 0 ? "0 h" : stated.join(" ");
+};

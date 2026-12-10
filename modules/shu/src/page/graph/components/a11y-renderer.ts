@@ -27,7 +27,7 @@ import { refOf } from "../../derivations/markdown.js";
 import { graphSummary } from "./renderer.js";
 import type { TDrawn, TGraphRenderer } from "../ports.js";
 import type { FocusState } from "../derivations/focus-policy.js";
-import { actionStatusOf, isReference, referenceRemedyOf, taskStatesOf } from "../derivations/node-presenters.js";
+import { actionStatusOf, estimatedEffortOf, isReference, referenceRemedyOf, taskStatesOf } from "../derivations/node-presenters.js";
 import { SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
 import { graphEdgeKey, pageConcern, SHU_CONCERNS, SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { CONCERN_ATTRIBUTE, concernSelector, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
@@ -176,6 +176,14 @@ type TReadState = { state: string; mark?: TEventMarkerStyle };
 const STATE_ATTR = "data-state";
 
 /** The chip of one state: its mark, hidden from assistive technology, and its word, which assistive technology reads as part of the entry. */
+/** A node's estimated effort, as the reading states it after the node's type. */
+function readingEffort(doc: Document, effort: string): HTMLSpanElement {
+	const span = doc.createElement("span");
+	span.className = "reading-effort";
+	span.textContent = effort;
+	return span;
+}
+
 function stateChip(doc: Document, { state, mark }: TReadState): HTMLSpanElement {
 	const chip = doc.createElement("span");
 	chip.className = "reading-state";
@@ -485,7 +493,8 @@ export class A11yRenderer implements TGraphRenderer {
 			const type = doc.createElement("span");
 			type.className = "reading-type";
 			type.textContent = n.type;
-			entry.replaceChildren(label, type, ...(states.length === 0 ? [] : [chips]));
+			const effort = estimatedEffortOf(n);
+			entry.replaceChildren(label, type, ...(effort === undefined ? [] : [readingEffort(doc, effort)]), ...(states.length === 0 ? [] : [chips]));
 			const li = entry.parentElement;
 			const height = drawnHeightPx(n.id);
 			if (height === null) entry.removeAttribute(SHU_ATTR.DATA_DRAWN_HEIGHT);
