@@ -18,6 +18,8 @@ export type ResourceRels = {
 	contentField(type: string): string | undefined;
 	/** The property or edge that titles this type, where it declares one. */
 	titledBy(type: string): TTitledBy | undefined;
+	/** The type's edges that own their target (`ownedEdgesOf`). */
+	ownedEdges(type: string): ReadonlySet<string>;
 	/** Whether the type records actuality itself (`topology.instrumentation`). */
 	instrumentation(type: string): boolean;
 	/** The fields a store counts the type's removed records by (`topology.countedBy`), empty where it doesn't declare them.

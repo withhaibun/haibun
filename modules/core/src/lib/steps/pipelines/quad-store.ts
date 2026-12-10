@@ -420,7 +420,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	 */
 	private async writeOwn(unit: TUnitParts): Promise<TWrittenRecord> {
 		const anchors = anchorWrites(unit);
-		if (anchors.length > 0) await assertAnchorsCurrent(unit, anchors, (bodyId) => heldDigestIn(this, bodyId));
+		if (anchors.length > 0) await assertAnchorsCurrent(unit, anchors, ({ id }) => heldDigestIn(this, id));
 		// A target a backing store holds is read there, so a unit whose targets this layer holds is applied without an await.
 		for (const edge of this.unheldTargets(unit)) if ((await this.storeFor(edge.label)?.versionOf(edge)) === null) unheldTarget(unit.record, edge);
 		await this.refuseCorrectedClaims(unit.parts);

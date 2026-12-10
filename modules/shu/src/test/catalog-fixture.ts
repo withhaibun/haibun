@@ -22,6 +22,8 @@ export type TCatalogSpec = {
 	idFields?: Record<string, string>;
 	rels?: Record<string, Record<string, string>>;
 	edgeRanges?: Record<string, Record<string, string[]>>;
+	/** The edges each type owns the targets of, as its topology states them. */
+	owned?: Record<string, string[]>;
 	queryable?: Record<string, string[]>;
 	validTimeFields?: Record<string, string>;
 	ui?: Record<string, Record<string, unknown>>;
@@ -68,7 +70,16 @@ export function catalogOf(spec: TCatalogSpec): TConcernCatalog {
 				Object.entries(rels).flatMap(([field, rel]) => (edgeRanges[field] === undefined ? [[field, { term: field, rel: rel as TRel, ...mediaOf(label, field, spec) }]] : [])),
 			),
 			edges: Object.fromEntries(
-				Object.entries(edgeRanges).map(([edge, targets]) => [edge, { term: edge, rel: (rels[edge] ?? SPEC_EDGE_REL) as TRel, targets, open: edgeReach(targets, []).open }]),
+				Object.entries(edgeRanges).map(([edge, targets]) => [
+					edge,
+					{
+						term: edge,
+						rel: (rels[edge] ?? SPEC_EDGE_REL) as TRel,
+						targets,
+						open: edgeReach(targets, []).open,
+						...(spec.owned?.[label]?.includes(edge) ? { owns: true as const } : {}),
+					},
+				]),
 			),
 			queryable: spec.queryable?.[label] ?? [],
 			// A test type orders by its time field and generatedAtTime, as a type without sort columns does.

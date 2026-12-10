@@ -14,7 +14,6 @@ import * as z from "zod";
 import { ConcernTargetSchema, type TConcernTargetDeclaration } from "./domain-definition.js";
 import { RDFS_CLASS, RDF_PROPERTY, XSD_BOOLEAN, XSD_DATE, XSD_DATE_TIME, XSD_DECIMAL, XSD_DOUBLE, XSD_INTEGER } from "./vocabularies.js";
 import {
-	BODY_LABEL,
 	DOMAIN_PERSISTED_TYPE,
 	declaredEdgeRel,
 	edgeRanges,
@@ -587,6 +586,8 @@ function countedFields(type: string, schema: z.ZodType | undefined, topology: TH
 	return fields;
 }
 
+const NO_EDGES: ReadonlySet<string> = new Set();
+
 /** Build ResourceRels from world.domains concern metadata. */
 export function buildResourceRels(domains: Record<string, TRegisteredDomain>): ResourceRels {
 	const types: string[] = [];
@@ -594,6 +595,7 @@ export function buildResourceRels(domains: Record<string, TRegisteredDomain>): R
 	const relMaps = new Map<string, Record<string, string>>();
 	const schemas = new Map<string, z.ZodType>();
 	const titledBy = new Map<string, TTitledBy>();
+	const ownedEdges = new Map<string, ReadonlySet<string>>();
 	const instrumentation = new Set<string>();
 	const countedBy = new Map<string, readonly string[]>();
 	const retentions = new Map<string, Readonly<Record<string, number>> | undefined>();
@@ -617,6 +619,7 @@ export function buildResourceRels(domains: Record<string, TRegisteredDomain>): R
 		schemas.set(type, domain.schema);
 		const title = titledByOf(topology);
 		if (title) titledBy.set(type, title);
+		ownedEdges.set(type, ownedEdgesOf(topologyEdges(topology)));
 		if (topology.instrumentation) instrumentation.add(type);
 		const counted = topology.countedBy === undefined ? [] : countedFields(type, domain.schema, topology, topology.countedBy);
 		countedBy.set(type, counted);
@@ -662,6 +665,7 @@ export function buildResourceRels(domains: Record<string, TRegisteredDomain>): R
 		nameField: (type) => fieldByRel(type, LinkRelations.NAME.rel),
 		contentField: (type) => fieldByRel(type, LinkRelations.CONTENT.rel),
 		titledBy: (type) => titledBy.get(type),
+		ownedEdges: (type) => ownedEdges.get(type) ?? NO_EDGES,
 		instrumentation: (type) => instrumentation.has(type),
 		countedBy: (type) => {
 			const fields = countedBy.get(type);
@@ -739,6 +743,19 @@ export function composeTitle(args: TTitleSource): string {
 type LabelQuad = { predicate: string; object: unknown; objectType?: string };
 
 /**
+ * The edges of a type that own their target (`owns: true`), by edge name.
+ * X-DECISION: an owned part is what its owner owns through an edge declared `owns`, not a type with a particular name, whatever the
+ * edge is named. A part has no search rows of its own, a search reads its text as its owner's and returns the owner, it is read with
+ * its owner, and a listing shows no content for it.
+ */
+export const ownedEdgesOf = (edges: Readonly<Record<string, { owns?: boolean }>>): ReadonlySet<string> =>
+	new Set(Object.entries(edges).flatMap(([edge, { owns }]) => (owns ? [edge] : [])));
+
+/** The types that some edge owns: the ranges of the edges declared `owns`, which a store holds as parts of their owners. */
+export const ownedParts = (edges: Iterable<{ owns?: boolean; ranges: readonly string[] }>): ReadonlySet<string> =>
+	new Set([...edges].flatMap(({ owns, ranges }) => (owns ? ranges : [])));
+
+/**
  * Display label for a subject from quads alone: the one quad-based label builder shared by every
  * quad-holding producer (the in-memory store and the live-snapshot merge), so they can't drift.
  * `bodyContentOf` resolves a linked Body subject to its content; `rels` is the field→rel map (absent
@@ -748,11 +765,12 @@ export function displayLabelForQuads(
 	type: string,
 	subject: string,
 	subjectQuads: ReadonlyArray<LabelQuad>,
+	ownedEdges: ReadonlySet<string>,
 	bodyContentOf: (bodySubject: string) => string | undefined,
 	rels: Record<string, string> | undefined,
 	declared?: TDeclaredTitle,
 ): string {
-	const bodyContents = type === BODY_LABEL ? [] : linkedBodyContents(subjectQuads, bodyContentOf, BODY_LABEL);
+	const bodyContents = linkedBodyContents(subjectQuads, ownedEdges, bodyContentOf);
 	// A list arrives as one quad holding it or as a quad for each member.
 	const getProperty = (field: string) => {
 		const values = subjectQuads

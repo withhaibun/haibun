@@ -2,17 +2,20 @@
  * A sample of a store's quads by type, and the division of a span of time into a fixed count of buckets. A store that
  * holds its quads in memory samples and counts them through these derivations.
  */
-import { displayLabelForQuads, isOpenRange, type TDeclaredTitle } from "../../domains/hypermedia.js";
+import { displayLabelForQuads, isOpenRange, ownedEdgesOf, type TDeclaredTitle } from "../../domains/hypermedia.js";
 import { readOrder, type TReadDeclaration } from "../../records/derivations/read-records.js";
 import { compareByOrder } from "../domains/quad-types.js";
-import { BODY_LABEL, LinkRelations, AccessQuery } from "../../domains/resources.js";
+import { LinkRelations, AccessQuery } from "../../domains/resources.js";
 import { ORDER_KEY, statedQuery, type TCluster, type TClusteredQuads, type TOrderKey, type TQuad } from "../domains/quad-types.js";
 
 /** What a sample reads of a type's declaration, where the type declares one: the property or edge that titles its records,
  *  its field relations, the field that orders its records, and the relations its records point through, with the types each reaches. */
 type TSampledDeclarationOf = (
 	type: string,
-) => (Pick<TReadDeclaration, "title" | "defaultSort"> & { surface?: TReadDeclaration["surface"]; rels?: TReadDeclaration["rels"] }) | undefined;
+) => (Pick<TReadDeclaration, "title" | "defaultSort"> & { surface?: TReadDeclaration["surface"]; rels?: TReadDeclaration["rels"]; edges?: TReadDeclaration["edges"] }) | undefined;
+
+/** The edges a type's declaration owns. */
+const ownedOf = (declared: TSampledDeclarationOf, type: string): ReadonlySet<string> => ownedEdgesOf(declared(type)?.edges ?? {});
 
 /** Resolves a type's declared title for `subject` from `quadsBySubject`, following `through` edges once per visited subject so cycles terminate. */
 function declaredLabelFor(
@@ -30,7 +33,15 @@ function declaredLabelFor(
 	const targetType = String(edge.objectType);
 	const targetId = String(edge.object);
 	const targetDeclared = declaredLabelFor(targetType, targetId, quadsBySubject, bodyFor, declared, new Set([...met, subject]));
-	const linkedLabel = displayLabelForQuads(targetType, targetId, quadsBySubject.get(targetId) ?? [], bodyFor, declared(targetType)?.rels, targetDeclared);
+	const linkedLabel = displayLabelForQuads(
+		targetType,
+		targetId,
+		quadsBySubject.get(targetId) ?? [],
+		ownedOf(declared, targetType),
+		bodyFor,
+		declared(targetType)?.rels,
+		targetDeclared,
+	);
 	return { ...title, linkedLabel };
 }
 
@@ -132,17 +143,19 @@ export function sliceQuadsPerType(quads: readonly TQuad[], perTypeLimit: number,
 	const subjectsByType = new Map<string, Set<string>>();
 	const quadsByType = new Map<string, TQuad[]>();
 	const quadsBySubject = new Map<string, TQuad[]>();
-	const bodyContentBySubject = new Map<string, string>();
+	const contentBySubject = new Map<string, string>();
+	const ownedSubjects = new Set<string>();
 	const parentOf = new Map<string, string>();
 	for (const held of quads) {
 		const q = asDeclared(held, declared);
 		heldSet(subjectsByType, q.namedGraph).add(q.subject);
 		heldList(quadsByType, q.namedGraph).push(q);
 		heldList(quadsBySubject, q.subject).push(q);
-		if (q.namedGraph === BODY_LABEL && q.predicate === LinkRelations.CONTENT.rel && typeof q.object === "string") bodyContentBySubject.set(q.subject, q.object);
+		if (q.predicate === LinkRelations.CONTENT.rel && typeof q.object === "string") contentBySubject.set(q.subject, q.object);
+		if (q.objectType !== undefined && ownedOf(declared, q.namedGraph).has(q.predicate)) ownedSubjects.add(String(q.object));
 		if (q.predicate === LinkRelations.PART_OF.rel && q.objectType === q.namedGraph && typeof q.object === "string") parentOf.set(q.subject, q.object);
 	}
-	const bodyFor = (b: string): string | undefined => bodyContentBySubject.get(b);
+	const bodyFor = (b: string): string | undefined => (ownedSubjects.has(b) ? contentBySubject.get(b) : undefined);
 	const sampledQuads: TQuad[] = [];
 	const clusters: TCluster[] = [];
 	for (const [type, subjectSet] of subjectsByType) {
@@ -166,6 +179,7 @@ export function sliceQuadsPerType(quads: readonly TQuad[], perTypeLimit: number,
 					type,
 					subject,
 					held,
+					ownedOf(declared, type),
 					bodyFor,
 					declaration?.rels,
 					declaredLabelFor(type, subject, quadsBySubject, bodyFor, declared, new Set()),

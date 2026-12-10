@@ -102,7 +102,7 @@ describe("the page's one store of graph snapshots", () => {
 describe("a merge into the snapshots is bounded by the limit (the OOM fix)", () => {
 	beforeEach(() => {
 		newPage();
-		declareSpec({ types: [] });
+		declareSpec({ types: ["Note", BODY_LABEL], edgeRanges: { Note: { hasBody: [BODY_LABEL] } }, owned: { Note: ["hasBody"] } });
 		serveThePage();
 	});
 

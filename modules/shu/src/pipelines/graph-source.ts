@@ -135,6 +135,7 @@ export async function clusteredQuads(world: TWorld, request: TClusteredRequest):
 		perTypeLimit,
 		(type) => rels.fields(type),
 		(type) => rels.titledBy(type),
+		(type) => rels.ownedEdges(type),
 	);
 	model.seed({ quads: result.quads as TQuad[], clusters: [...result.clusters] });
 	const quads = model.snapshot.quads.map(({ subject, predicate, object, objectType, namedGraph, timestamp, properties, accessLevel }) => ({

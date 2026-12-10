@@ -145,19 +145,18 @@ export function resolveDeclaredLabel(args: { getProperty: (field: string) => unk
 }
 
 /**
- * Contents of a subject's linked Body sub-resources, gathered from quads already in
- * memory: for each `hasBody` edge (object typed as the body label) look up that body's
- * content via `contentOfBody`. Feeds `composeDisplayLabel` where the preview must come
+ * Contents of a subject's owned parts, gathered from quads already in memory: for each edge the subject's type owns, whatever
+ * type the part is, look up that part's content via `contentOfBody`. Feeds `composeDisplayLabel` where the preview must come
  * from quads rather than a server-side index.
  */
 export function linkedBodyContents(
-	subjectQuads: ReadonlyArray<{ object: unknown; objectType?: string }>,
+	subjectQuads: ReadonlyArray<{ predicate: string; object: unknown; objectType?: string }>,
+	ownedEdges: ReadonlySet<string>,
 	contentOfBody: (bodySubject: string) => string | undefined,
-	bodyLabel: string,
 ): string[] {
 	const out: string[] = [];
 	for (const q of subjectQuads) {
-		if (q.objectType !== bodyLabel || typeof q.object !== "string") continue;
+		if (!ownedEdges.has(q.predicate) || q.objectType === undefined || typeof q.object !== "string") continue;
 		const c = contentOfBody(q.object);
 		if (typeof c === "string" && c.length > 0) out.push(c);
 	}

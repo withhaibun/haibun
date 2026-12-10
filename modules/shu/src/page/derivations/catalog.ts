@@ -5,7 +5,7 @@
  * out records. A new catalog is a new key, so the page derives it again.
  */
 import { LinkRelations, RESOURCE_LABEL, fromActorRels, getPropertyDefinitions, isSubPropertyOf, roleRels, toActorRels } from "@haibun/core/lib/domains/resources.js";
-import type { TConcernCatalog, TTitledBy } from "@haibun/core/lib/domains/hypermedia.js";
+import { ownedEdgesOf, type TConcernCatalog, type TTitledBy } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TDomainDiscoveryInfo } from "@haibun/core/lib/step-discovery.js";
 import type { TSourceLink } from "@haibun/core/lib/domains/source-link.js";
 import { DomainKeySchema, type TDomainKey } from "@haibun/core/lib/domains/domains.js";
@@ -50,6 +50,8 @@ export type TCatalog = {
 	propertyDefinitions: Record<string, TPropertyDefinition>;
 	classIris: Record<string, string>;
 	titledBy: Record<string, TTitledBy>;
+	/** The edges each type owns the targets of, by the type. */
+	ownedEdges: Record<string, ReadonlySet<string>>;
 	instrumentationTypes: Set<string>;
 	/** The field of each type that names a record by its path or its web address (`locatingField`), by the type, which a document's link names. */
 	locatingFields: Record<string, string>;
@@ -134,6 +136,7 @@ function derive({ concerns, domains }: TCatalogSource): TCatalog {
 		propertyDefinitions: propertyDefinitions(),
 		classIris: {},
 		titledBy: {},
+		ownedEdges: {},
 		instrumentationTypes: new Set(),
 		locatingFields: {},
 		fieldMedia: {},
@@ -152,6 +155,7 @@ function derive({ concerns, domains }: TCatalogSource): TCatalog {
 	for (const [label, concern] of Object.entries(concerns.persisted)) {
 		catalog.types.push(label);
 		if (concern.displayLabel !== undefined) catalog.titledBy[label] = { key: concern.displayLabel, through: concern.edges[concern.displayLabel] !== undefined };
+		catalog.ownedEdges[label] = ownedEdgesOf(concern.edges);
 		if (concern.instrumentation) catalog.instrumentationTypes.add(label);
 		const locating = locatingField(concern.keys, (field) => concern.properties[field]?.rel);
 		if (locating !== undefined) catalog.locatingFields[label] = locating;

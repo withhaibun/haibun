@@ -98,7 +98,7 @@ export const anchorWrites = (unit: TUnitParts): TAnchorWrite[] =>
  *  without its source or without that digest: an anchor's source and digest are written together, so a write can't state a digest
  *  the check doesn't compare. A source the store doesn't hold is refused as an edited one is. A Body the unit writes states its digest in the unit, as its write stamped it, and each other Body is
  *  read once, through `digestOf`, from the store that writes the unit. */
-export async function assertAnchorsCurrent(unit: TUnitParts, anchors: readonly TAnchorWrite[], digestOf: (bodyId: string) => Promise<string | undefined>): Promise<void> {
+export async function assertAnchorsCurrent(unit: TUnitParts, anchors: readonly TAnchorWrite[], digestOf: (source: TRecordName) => Promise<string | undefined>): Promise<void> {
 	const sourced = anchors.map(({ part, source }) => {
 		if (source === undefined) throw new Error(`the anchor "${part.id}" is written with a digest and without its source. Write an anchor's source with its digest`);
 		if (source.label !== BODY_LABEL)
@@ -108,8 +108,8 @@ export async function assertAnchorsCurrent(unit: TUnitParts, anchors: readonly T
 	const written = new Map(
 		unit.parts.flatMap(({ label, id, fields }) => (label === BODY_LABEL && fields[BODY_DIGEST] !== undefined ? [[id, heldBodyDigest(id, fields)] as const] : [])),
 	);
-	const unread = [...new Set(sourced.map(({ source }) => source.id))].filter((id) => !written.has(id));
-	const held = new Map([...written, ...(await Promise.all(unread.map(async (id) => [id, await digestOf(id)] as const)))]);
+	const unread = [...new Map(sourced.map(({ source }) => [source.id, source] as const)).values()].filter(({ id }) => !written.has(id));
+	const held = new Map([...written, ...(await Promise.all(unread.map(async (source) => [source.id, await digestOf(source)] as const)))]);
 	for (const { part, source } of sourced) {
 		const stated = part.fields[SOURCE_DIGEST];
 		if (typeof stated !== "string") throw new Error(`the anchor "${part.id}" into the Body "${source.id}" is written without the Body's digest. State the digest its writer read`);
