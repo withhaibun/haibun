@@ -49,6 +49,8 @@ const STYLES = css`
 	}
 	.tap-actions, .tap-actions-toolbar { display: inline-flex; align-items: stretch; gap: var(--shu-space-1); }
 	.tap-actions-toolbar { flex-wrap: wrap; min-width: 0; }
+	/* The column's controls hold the first row, and each group of steps (acts, reads) a row of its own under them. */
+	.tap-actions-toolbar > fieldset { flex: 0 0 100%; box-sizing: border-box; min-width: 0; margin: 0; }
 	.tap-notice { align-self: center; font-size: var(--shu-font-xs); }
 	.corner-controls .pane-icon { height: auto; }
 	.corner-controls .corner-toggle { width: auto; padding: 0 var(--shu-space-2); }
