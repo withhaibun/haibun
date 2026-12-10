@@ -45,6 +45,26 @@ export const NAMESPACE = {
 	untp: "https://vocabulary.uncefact.org/untp/",
 } as const;
 
+/** haibun's own URNs: the principals and assertors it names, and the namespace of each kind of term it coins, which a rule's proof and a
+ *  record name an individual, a relation, a field, a check and a test by. */
+export const HAIBUN_URN = {
+	namespace: "urn:haibun:",
+	actuality: "urn:haibun:actuality",
+	reasoner: "urn:haibun:reasoner",
+	stalenessEngine: "urn:haibun:staleness-engine",
+	individual: "urn:haibun:individual:",
+	relation: "urn:haibun:relation:",
+	field: "urn:haibun:field:",
+	check: "urn:haibun:check:",
+	test: "urn:haibun:test:",
+} as const;
+/** The namespace of N3's built-ins, `log:`, `math:`, `string:` and `r:`, which a rule reads and a record doesn't state. */
+export const N3_BUILT_INS = "http://www.w3.org/2000/10/swap/";
+/** The Web Annotation Data Model's JSON-LD context. */
+export const WEB_ANNOTATION_CONTEXT = "http://www.w3.org/ns/anno.jsonld";
+/** Each IRI this module declares that another module writes only through its constant: the namespaces above, with the vocabularies'. */
+export const COINED_IRI_ROOTS: readonly string[] = [...Object.values(NAMESPACE), HAIBUN_URN.namespace, N3_BUILT_INS, WEB_ANNOTATION_CONTEXT];
+
 /** A vocabulary by its prefix and the namespace the prefix binds, under which a module declares its terms. */
 export type TVocabularyBinding = { readonly prefix: string; readonly namespace: string };
 /** shu's vocabulary, under which shu declares its page targets. */
@@ -297,6 +317,11 @@ export const PROV_WAS_ENDED_BY = "prov:wasEndedBy" as const;
 export const PROV_WAS_GENERATED_BY = "prov:wasGeneratedBy" as const;
 export const PROV_WAS_INFORMED_BY = "prov:wasInformedBy" as const;
 export const PROV_WAS_STARTED_BY = "prov:wasStartedBy" as const;
+
+/** The prefix haibun's own terms are written under. */
+export const HBN_PREFIX = "hbn:" as const;
+/** haibun's term of a local name, written once here: a module names its terms through this, never as a literal under `hbn:`. */
+export const hbnTerm = <L extends string>(local: L): `${typeof HBN_PREFIX}${L}` => `${HBN_PREFIX}${local}`;
 
 /** The caveats a ZCAP-LD capability states (review C2): ZCAP-LD names the `caveat` property and leaves its types to each system, so
  *  haibun names its four and the terms each states: the hosts or origins a bind or a connection names, the range of its ports, the

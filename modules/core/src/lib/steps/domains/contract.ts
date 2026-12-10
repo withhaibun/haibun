@@ -11,7 +11,7 @@ import { DOMAIN_STATEMENT, DomainKeySchema, normalizeDomainKey } from "../../dom
 import type { TVerdict } from "../../domains/protocol.js";
 import type { TRecordName, WRITE_VERB } from "../../records/domains/unit.js";
 import { isRead, leavesRecord } from "../../domains/actions.js";
-import { OUTSIDE_ACTION, type TOutsideAction } from "../../domains/vocabularies.js";
+import { HAIBUN_URN, OUTSIDE_ACTION, type TOutsideAction } from "../../domains/vocabularies.js";
 import { isPersisted, levelsOf, topologyEdges, type AccessLevel, type TDomainTopology, type THypermediaTopology } from "../../domains/resources.js";
 
 /** The key of the form that names the statement parameter whose products a step returns as its own. */
@@ -111,7 +111,7 @@ export function derived(definition: { readonly topology: { readonly persistedAs:
 	return { derived: { persistedAs: definition.topology.persistedAs, derivation, args } };
 }
 /** The principal of a call that actuality makes as itself, which holds every action. */
-export const ACTUALITY_PRINCIPAL = "urn:haibun:actuality";
+export const ACTUALITY_PRINCIPAL = HAIBUN_URN.actuality;
 
 /** The verbs dispatch writes a step's products with: a record the store doesn't hold, or fields merged into what it holds. */
 export type TProductsVerb = typeof WRITE_VERB.create | typeof WRITE_VERB.merge;
@@ -252,9 +252,9 @@ export const argumentTerm = (argument: TContractArgument): string => {
 };
 
 /** The namespace of the predicate each relation names. */
-export const RELATION_NAMESPACE = "urn:haibun:relation:";
+export const RELATION_NAMESPACE = HAIBUN_URN.relation;
 /** The namespace of the term a field names in a statement, by its type's stored label and its key. */
-export const FIELD_NAMESPACE = "urn:haibun:field:";
+export const FIELD_NAMESPACE = HAIBUN_URN.field;
 
 /** Returns the N3 triple a statement asserts, with each argument as `termOf` writes it: the list of its arguments related to true by
  *  the relation's predicate. A negated statement asserts the same triple, which its check proves absent. */
@@ -291,7 +291,7 @@ export type TContractChecking = { readonly statements: readonly TStatement[]; re
 export type TContractChecked = { readonly verdicts: readonly TStatementVerdict[]; readonly facts: string };
 
 /** The namespace of the IRI of each check of a contract, and the predicate that relates a check to the formula of the facts it read. */
-export const CHECK_NAMESPACE = "urn:haibun:check:";
+export const CHECK_NAMESPACE = HAIBUN_URN.check;
 export const CHECK_READ = `${CHECK_NAMESPACE}read`;
 /** The check of the records an assumed step's call wrote, against the fields each one's type states every member has. */
 export const ASSUMED_CHECK = "assumed";

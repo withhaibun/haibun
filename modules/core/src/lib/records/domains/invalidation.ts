@@ -13,7 +13,7 @@ import { LinkRelations } from "../../domains/link-relations.js";
 import { declareDomain } from "../../domains/declared-at.js";
 import { contentAddress } from "../../domains/content-address.js";
 import { VERDICT } from "../../domains/protocol.js";
-import { EARL_INFO, PROV_AT_TIME, PROV_INVALIDATION, STANDING_QUERY_TERMS, WAYPOINT_TERMS } from "../../domains/vocabularies.js";
+import { EARL_INFO, HAIBUN_URN, PROV_AT_TIME, PROV_INVALIDATION, STANDING_QUERY_TERMS, WAYPOINT_TERMS } from "../../domains/vocabularies.js";
 import type { TDomainDefinition } from "../../domains/domain-definition.js";
 import type { TRecordType } from "../../steps/domains/quad-types.js";
 import { StatedStatementSchema } from "../../steps/domains/statement-value.js";
@@ -37,7 +37,7 @@ export const REDISPATCH_BOUND = 20;
 export const STANDING_QUERY_EDGE = { evaluatedBy: LinkRelations.WAS_GENERATED_BY.rel } as const;
 
 /** The assertor of a standing query's evaluations: the staleness engine, which evaluates each standing query again after a write it read. */
-export const STANDING_QUERY_ASSERTOR = { id: "urn:haibun:staleness-engine", name: "haibun's staleness engine, which evaluates each standing query again after a write it read" };
+export const STANDING_QUERY_ASSERTOR = { id: HAIBUN_URN.stalenessEngine, name: "haibun's staleness engine, which evaluates each standing query again after a write it read" };
 
 /** The edges an invalidation writes: the record it ended as current, and the invalidation whose attempt wrote it. */
 export const INVALIDATION_EDGE = { invalidated: LinkRelations.INVALIDATED.rel, wasInformedBy: LinkRelations.WAS_INFORMED_BY.rel } as const;

@@ -8,6 +8,7 @@
  * each of them.
  */
 import ts from "typescript";
+import { COINED_IRI_ROOTS } from "../domains/vocabularies.js";
 import * as VOCABULARY from "../domains/vocabularies.js";
 import type { TFound } from "./baseline.js";
 import { lineOf, type TSources } from "./repository-files.js";
@@ -18,14 +19,12 @@ const VOCABULARIES = /(?:^|\/)lib\/domains\/vocabularies\.ts$/;
  *  the DID vocabulary does, so a DID's method, such as `did:web`, reads as a compact IRI: a literal of such a prefix is a compact
  *  IRI where it is the value of a constant `vocabularies.ts` declares. */
 const UNREADABLE_PREFIXES: ReadonlySet<string> = new Set(["did"]);
-/** A literal written as a compact IRI of a prefix whose spelling distinguishes it. */
-const COMPACT_IRI = new RegExp(
-	`^(?:${Object.keys(VOCABULARY.NAMESPACE)
-		.filter((prefix) => !UNREADABLE_PREFIXES.has(prefix))
-		.join("|")}):[A-Za-z][\\w-]*$`,
-);
+/** haibun's own prefix, which names the terms haibun coins and which `NAMESPACE` doesn't bind. */
+const HAIBUN_PREFIX = VOCABULARY.HBN_PREFIX.slice(0, -1);
+/** A literal written as a compact IRI of a prefix whose spelling distinguishes it, haibun's included. */
+const COMPACT_IRI = new RegExp(`^(?:${[...Object.keys(VOCABULARY.NAMESPACE).filter((prefix) => !UNREADABLE_PREFIXES.has(prefix)), HAIBUN_PREFIX].join("|")}):[A-Za-z][\\w-]*$`);
 /** The compact IRIs `vocabularies.ts` declares a constant for: each string constant it exports that a prefix it declares begins. */
-const PREFIXED = new RegExp(`^(?:${Object.keys(VOCABULARY.NAMESPACE).join("|")}):[A-Za-z]`);
+const PREFIXED = new RegExp(`^(?:${[...Object.keys(VOCABULARY.NAMESPACE), HAIBUN_PREFIX].join("|")}):[A-Za-z]`);
 const DECLARED: ReadonlySet<string> = new Set(Object.values<unknown>(VOCABULARY).filter((value): value is string => typeof value === "string" && PREFIXED.test(value)));
 /** Whether a literal is a compact IRI that `vocabularies.ts` declares a constant for, or one of a prefix it declares. */
 const isCompactIri = (text: string): boolean => COMPACT_IRI.test(text) || DECLARED.has(text);
@@ -33,6 +32,7 @@ const isCompactIri = (text: string): boolean => COMPACT_IRI.test(text) || DECLAR
 const TYPEOF_NAMES: ReadonlySet<string> = new Set(["string", "number", "boolean", "function", "object", "undefined", "bigint", "symbol"]);
 
 export const WRITES_COMPACT_IRI = "writes a compact IRI that vocabularies.ts declares a constant for";
+export const WRITES_COINED_IRI = "writes an IRI under a namespace that vocabularies.ts declares, in place of the constant that names it";
 
 /** A string literal of a source, at its line. */
 type TLiteral = { readonly text: string; readonly line: number };
@@ -58,6 +58,7 @@ function literalsOf(source: ts.SourceFile): TLiteral[] {
 	const found: TLiteral[] = [];
 	const visit = (node: ts.Node): void => {
 		if ((ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) && !statedByTheLanguage(node)) found.push({ text: node.text, line: lineOf(node) });
+		else if (ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) found.push({ text: node.text, line: lineOf(node) });
 		ts.forEachChild(node, visit);
 	};
 	visit(source);
@@ -69,5 +70,15 @@ function literalsOf(source: ts.SourceFile): TLiteral[] {
 export function compactIriFindings(sources: TSources): TFound[] {
 	return [...sources].flatMap(([file, source]) =>
 		VOCABULARIES.test(file) ? [] : literalsOf(source).flatMap(({ text, line }) => (isCompactIri(text) ? [{ file, finding: `${WRITES_COMPACT_IRI}: ${text}`, line }] : [])),
+	);
+}
+
+/** Each literal a source writes under a namespace `vocabularies.ts` declares, an absolute IRI or URN, apart from `vocabularies.ts`,
+ *  which declares them. A term is written once, and a module names it through its constant. */
+export function coinedIriFindings(sources: TSources): TFound[] {
+	return [...sources].flatMap(([file, source]) =>
+		VOCABULARIES.test(file)
+			? []
+			: literalsOf(source).flatMap(({ text, line }) => (COINED_IRI_ROOTS.some((root) => text.startsWith(root)) ? [{ file, finding: `${WRITES_COINED_IRI}: ${text}`, line }] : [])),
 	);
 }

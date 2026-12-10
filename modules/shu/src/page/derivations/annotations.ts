@@ -18,16 +18,15 @@ import {
 import { referencedId } from "@haibun/core/lib/records/domains/unit.js";
 import type { TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
+import { WEB_ANNOTATION_CONTEXT } from "@haibun/core/lib/domains/vocabularies.js";
 
 /** The W3C Web Annotation the annotator library reads: a TextualBody, and a target that carries both a TextQuoteSelector
  *  (the content-anchored form the graph holds) and a TextPositionSelector (the offsets in the rendered text, which the
  *  library requires to anchor). `source` is the annotated content's IRI. */
-/** The Web Annotation Data Model's JSON-LD context. */
-const ANNOTATION_CONTEXT = "http://www.w3.org/ns/anno.jsonld";
 type TTextQuoteSelector = { type: "TextQuoteSelector"; exact: string; prefix?: string; suffix?: string };
 type TTextPositionSelector = { type: "TextPositionSelector"; start: number; end: number };
 export type TW3CTextAnnotation = {
-	"@context": typeof ANNOTATION_CONTEXT;
+	"@context": typeof WEB_ANNOTATION_CONTEXT;
 	id: string;
 	type: "Annotation";
 	body: Array<{ type: "TextualBody"; value: string; format?: string }>;
@@ -56,7 +55,7 @@ export function toW3CAnnotations(annotations: TAnnotationView[], source: string,
 		const pos = locate(a);
 		if (!pos) continue;
 		out.push({
-			"@context": ANNOTATION_CONTEXT,
+			"@context": WEB_ANNOTATION_CONTEXT,
 			id: annotationKey(a),
 			type: "Annotation",
 			// The annotator library reads every annotation's body as a list, so an annotation whose record doesn't state a text holds an empty one.

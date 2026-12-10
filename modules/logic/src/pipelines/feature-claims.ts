@@ -23,9 +23,10 @@ import { patternText, quadsOf, type TN3Pattern } from "../derivations/n3.js";
 import type { TReasoner } from "../ports.js";
 import { declaredRelations } from "../derivations/contract-declarations.js";
 import { derive } from "./reason.js";
+import { HAIBUN_URN } from "@haibun/core/lib/domains/vocabularies.js";
 
 /** The namespace of the individuals a feature's claim binds. */
-const INDIVIDUAL_NAMESPACE = "urn:haibun:individual:";
+const INDIVIDUAL_NAMESPACE = HAIBUN_URN.individual;
 /** The individual that stands for the principal of every call. */
 const PRINCIPAL_INDIVIDUAL = `${INDIVIDUAL_NAMESPACE}principal`;
 /** A claim as its line states it, `relation(individual, …)` with `¬` before a negation, as a contract's statement renders. */
