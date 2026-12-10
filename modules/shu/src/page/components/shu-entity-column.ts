@@ -76,7 +76,8 @@ import { correctionBadgeTpl, stalenessBadgeTpl, stateBadgeTpl } from "./state-ba
 import { assumedBadge, claimBadge, revokedBadge } from "../derivations/state-badge.js";
 import type { TCorrectionRead, TStaleness } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { BODY_READING_STYLE } from "../derivations/markdown.js";
-import { recordRef, typeRef } from "./shu-ref.js";
+import { nameTpl, recordRef, typeRef } from "./shu-ref.js";
+import { fieldMediaOf } from "../controllers/catalog-controller.js";
 import { IncomingGroupsController } from "../controllers/incoming-groups-controller.js";
 import type { TIncomingGroup } from "../derivations/card-model.js";
 import "./shu-record-card.js";
@@ -150,6 +151,10 @@ export function foldedTargets(targets: readonly TShown[], more: (content: Templa
 	const rest = targets.slice(TARGETS_FOLD_AT);
 	return html`${listed(targets.slice(0, TARGETS_FOLD_AT), LIST_SEPARATOR)}${more(html`${listed(rest, LIST_SEPARATOR)}`, rest.length)}`;
 }
+
+/** A column's header row: each field's name, rendered through <shu-markdown> where the type declares that field's media markdown. */
+export const itemsHeaderTpl = (records: boolean, keys: readonly string[], persistedAs: string): TemplateResult =>
+	html`<tr>${records ? html`<th>@id</th>` : nothing}${keys.map((key) => html`<th>${nameTpl(key, fieldMediaOf(persistedAs, key))}</th>`)}</tr>`;
 
 export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	static attributeFields = SHOW_CONTROLS_FIELD;
@@ -703,9 +708,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 			const recordCell = (item: Record<string, unknown>): TShown =>
 				linkTpl(typeof item["@type"] === "string" ? refHref({ kind: REF_DENOTES.individual, target: { persistedAs: item["@type"], id: idOf(item) } }) : undefined, idOf(item));
 			const rows = items.map((item) => html`<tr>${records ? html`<td>${recordCell(item)}</td>` : nothing}${keys.map((key) => html`<td>${cell(item[key])}</td>`)}</tr>`);
-			return [
-				html`<table class="detail-table items-table"><thead><tr>${records ? html`<th>@id</th>` : nothing}${keys.map((key) => html`<th>${key}</th>`)}</tr></thead><tbody>${rows}</tbody></table>`,
-			];
+			return [html`<table class="detail-table items-table"><thead>${itemsHeaderTpl(records, keys, persistedAs)}</thead><tbody>${rows}</tbody></table>`];
 		});
 	}
 

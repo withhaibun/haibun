@@ -55,6 +55,8 @@ export type TCatalog = {
 	locatingFields: Record<string, string>;
 	/** The media type of each content field of each type, by the type and the field, as its declaration states it. */
 	fieldMedia: Record<string, Record<string, string>>;
+	/** The field of each type whose relation is name, by the type, where its type has one: the field a surface shows a type's name by. */
+	nameFields: Record<string, string>;
 	/** Each edge's relation, by the edge's name. */
 	edgeRels: Record<string, string>;
 	roleEdgeLabels: readonly string[];
@@ -135,6 +137,7 @@ function derive({ concerns, domains }: TCatalogSource): TCatalog {
 		instrumentationTypes: new Set(),
 		locatingFields: {},
 		fieldMedia: {},
+		nameFields: {},
 		edgeRels: {},
 		roleEdgeLabels: [],
 		containerEdgeLabels: [],
@@ -153,6 +156,8 @@ function derive({ concerns, domains }: TCatalogSource): TCatalog {
 		const locating = locatingField(concern.keys, (field) => concern.properties[field]?.rel);
 		if (locating !== undefined) catalog.locatingFields[label] = locating;
 		catalog.fieldMedia[label] = Object.fromEntries(Object.entries(concern.properties).flatMap(([field, { mediaType }]) => (mediaType === undefined ? [] : [[field, mediaType]])));
+		const nameField = Object.entries(concern.properties).find(([, prop]) => prop.rel === LinkRelations.NAME.rel)?.[0];
+		if (nameField !== undefined) catalog.nameFields[label] = nameField;
 		catalog.idFields[label] = concern.idField;
 		if (concern.asType !== undefined) catalog.classIris[label] = concern.asType;
 		if (concern.queryable.length > 0) catalog.queryable[label] = concern.queryable;
