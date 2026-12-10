@@ -81,15 +81,7 @@ import { RecordVersions } from "../../records/pipelines/record-versions.js";
 import { assertWritesWithin } from "../../records/pipelines/step-writes.js";
 import { withProvenance, type TProvenance } from "../../records/derivations/provenance.js";
 import { editedParts } from "../../records/derivations/record-edits.js";
-import {
-	ACCESS_KIND,
-	ACCESS_SCOPE,
-	STORE_ACCESS_FIELD,
-	STORE_ACCESS_LABEL,
-	type TAccessEntry,
-	type TAccessScope,
-	type TRecentAccessOpts,
-} from "../../records/domains/access-ring.js";
+import { ACCESS_KIND, ACCESS_SCOPE, STORE_ACCESS_FIELD, type TAccessEntry, type TAccessScope, type TRecentAccessOpts } from "../../records/domains/access-ring.js";
 import { marksReference, OwnLayerStore, subjectKey, type TStoreChain } from "./own-layer-store.js";
 
 export { newStoreChain } from "./own-layer-store.js";
@@ -652,7 +644,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	 */
 	async readRecords(query: TGraphQuery): Promise<TRecordsPage> {
 		for (const key of readKeysOf(query)) this.observeRead(key);
-		if (query.label === STORE_ACCESS_LABEL) return await this.readStoreAccess(query);
+		if (query.label !== undefined && this.declarations?.().of(query.label)?.heldBy === HELD_BY.accessRing) return await this.readStoreAccess({ ...query, label: query.label });
 		if (query.idPrefix !== undefined && query.types !== undefined) return await this.idPrefixRecords({ ...query, types: query.types });
 		const routed = this.routeOf(query);
 		if (routed) return await routed.readRecords(query);
@@ -668,8 +660,8 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		return byReader.size === 1 ? itemAt(pages, 0) : idPrefixPageOf(pages, query);
 	}
 
-	/** Serves `StoreAccess` queries from the bounded in-memory access ring without recording self-reads. */
-	private async readStoreAccess(query: TGraphQuery): Promise<TRecordsPage> {
+	/** Serves the reads of a type declared `heldBy: access ring` (`StoreAccess`) from the bounded in-memory access ring without recording self-reads. */
+	private async readStoreAccess(query: TGraphQuery & { label: string }): Promise<TRecordsPage> {
 		const filters = query.filters === undefined ? [] : query.filters;
 		let scope: TAccessScope = ACCESS_SCOPE.both;
 		let since: number | undefined;
@@ -690,8 +682,8 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 			const id = `${entry.kind}:${entry.label}:${entry.id}:${entry.at}:${idx}`;
 			// A store that names its records states each access's record IRI, as it states every record's, so a reader names it.
 			return {
-				...(declarations === undefined ? {} : { "@id": declarations().idOf({ label: STORE_ACCESS_LABEL, id, fields: {}, edges: [], level: entry.accessLevel }) }),
-				"@type": STORE_ACCESS_LABEL,
+				...(declarations === undefined ? {} : { "@id": declarations().idOf({ label: query.label, id, fields: {}, edges: [], level: entry.accessLevel }) }),
+				"@type": query.label,
 				[STORE_ACCESS_FIELD.id]: id,
 				[STORE_ACCESS_FIELD.accessKind]: entry.kind,
 				[STORE_ACCESS_FIELD.accessedLabel]: entry.label,

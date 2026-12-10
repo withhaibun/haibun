@@ -102,7 +102,7 @@ export const storeAccessDomainDefinition: TDomainDefinition = declareDomain({
 		persistedAs: STORE_ACCESS_LABEL,
 		type: PROV_ACTIVITY,
 		id: STORE_ACCESS_FIELD.id,
-		heldBy: HELD_BY.inMemoryStore,
+		heldBy: HELD_BY.accessRing,
 		instrumentation: true,
 		observesActuality: true,
 		accessLevel: ACCESS_BROADEST_FIRST,

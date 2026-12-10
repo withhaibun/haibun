@@ -16,6 +16,7 @@ import {
 	OWNED_BODY,
 	type TContentField,
 	type TDomainDefinition,
+	type THeldBy,
 	type TOfferedCall,
 	type TRecordKey,
 } from "../domains/resources.js";
@@ -48,6 +49,8 @@ export type TDeclaredType = {
 	contents?: readonly TContentField[];
 	/** Set where the type's records record what actuality did. */
 	observesActuality?: true;
+	/** Where core holds the type's records, where it holds them. */
+	heldBy?: THeldBy;
 	/** The calls each record of the type offers, by the rel that names each, where the type declares one. */
 	links?: Readonly<Record<string, TOfferedCall>>;
 	/** The edges that thread a record of the type under another of its type, where it threads its records. */
@@ -92,6 +95,7 @@ export function declaredTypes(types: Record<string, TDeclaredType>): TReadDeclar
 				...(type.contents === undefined ? {} : { contents: type.contents }),
 				...(type.observesActuality === undefined ? {} : { observesActuality: type.observesActuality }),
 				...(type.links === undefined ? {} : { links: type.links }),
+				...(type.heldBy === undefined ? {} : { heldBy: type.heldBy }),
 			};
 		},
 	};
