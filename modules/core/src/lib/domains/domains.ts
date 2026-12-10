@@ -1,3 +1,4 @@
+import { assertSingleCopy } from "./single-copy.js";
 import { itemAt } from "./item-at.js";
 import { declareDomain, resolvedOrigin, type TResolveOrigin } from "./declared-at.js";
 import * as z from "zod";
@@ -28,8 +29,11 @@ import { parseJsonText, type JsonObjectTextSchema } from "./json-text.js";
 import { actionList } from "./actions.js";
 import { unwrapToShape } from "./zod-unwrap.js";
 import type { TWorld } from "../actuality/domains/world.js";
+
 import { isCustomElementName } from "./domain-definition.js";
 import { DomainUiSchema } from "./domain-preview.js";
+
+assertSingleCopy(import.meta.url);
 
 /** What a reference domain's key adds to the key of the type it references. */
 const REF_SUFFIX = "-ref";

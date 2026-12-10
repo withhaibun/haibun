@@ -22,7 +22,6 @@
 	"scripts": {
 		"build": "tsc -b . && npm run bundle",
 		"bundle": "node scripts/bundles.ts page",
-		"test": "vitest run",
 		"lint": "biome check .",
 		"format": "biome format --write .",
 		"build:watch": "concurrently \"tsc -b . --watch --preserveWatchOutput\" \"npm run bundle -- --watch\""

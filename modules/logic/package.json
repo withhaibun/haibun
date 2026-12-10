@@ -34,8 +34,7 @@
 		"build": "tsc -b .",
 		"bench": "node scripts/q6-cost.mjs",
 		"build:watch": "tsc -b . --watch",
-		"prepublishOnly": "npm run build",
-		"test": "vitest run"
+		"prepublishOnly": "npm run build"
 	},
 	"keywords": ["haibun", "logic", "prolog"],
 	"author": "",

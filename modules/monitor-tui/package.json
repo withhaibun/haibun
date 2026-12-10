@@ -12,8 +12,7 @@
 	},
 	"scripts": {
 		"build": "tsc -b .",
-		"start": "node build/index.js",
-		"test": "vitest run"
+		"start": "node build/index.js"
 	},
 	"dependencies": {
 		"@haibun/core": "*",
