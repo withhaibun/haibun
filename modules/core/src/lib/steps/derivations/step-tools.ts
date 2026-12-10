@@ -65,6 +65,7 @@ export function stepDeclaration(stepper: AStepper, stepName: string, stepDef: TS
 		stepName,
 		pattern: patternOf(stepName, stepDef),
 		description: stepDef.description,
+		...(stepDef.descriptionMedia === undefined ? {} : { descriptionMedia: stepDef.descriptionMedia }),
 		paramDomains: Object.fromEntries([...paramDomainKeys].map(([name, key]) => [name, DomainKeySchema.parse(key)])),
 		...(stepDef.contract === undefined ? {} : { contract: contractSentences(stepDef) }),
 		...(stepDef.recordIds ? { recordIds: stepDef.recordIds } : {}),

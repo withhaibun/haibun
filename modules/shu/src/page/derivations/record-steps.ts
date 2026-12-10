@@ -159,6 +159,7 @@ function stepLink(step: TStepList["steps"][number], link: TFollowed, label: stri
 		summary,
 		asks,
 		capability: step.capability,
+		...(step.descriptionMedia === undefined ? {} : { descriptionMedia: step.descriptionMedia }),
 		...(kaname ? { kaname: true as const } : {}),
 		unboundCount,
 		invoke: invokeOf({ method: step.method, asks, unboundCount }, invoke),

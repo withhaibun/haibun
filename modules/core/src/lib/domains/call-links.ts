@@ -51,6 +51,8 @@ export const RecordStepSchema = StepLinkSchema.extend({
 	verb: z.string().min(1),
 	unboundCount: z.number().int().nonnegative(),
 	rel: z.string().optional(),
+	/** The media type of the step's description, where the step declares one, carried onto the step a record offers. */
+	descriptionMedia: z.string().optional(),
 	invoke: CallInvokeSchema,
 	primary: z.literal(true).optional(),
 });
