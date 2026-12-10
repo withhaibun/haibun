@@ -3,6 +3,7 @@
  * an assertion the step made, linked to the assertor, the subject, the test case and the result. Each assertion names whoever made it
  * and its mode as the call in force attributes them (`assertionAttribution`), which the store checks again.
  */
+import { HAIBUN_URN } from "../../domains/vocabularies.js";
 import {
 	ATTESTATION_STATE,
 	attestationAssertions,
@@ -211,7 +212,7 @@ export async function writeEarlAssertions(store: Pick<IQuadStore, "writeMany" | 
 }
 
 /** The assertor of the claims about the records a step whose products are assumed wrote: actuality's reasoner. */
-const REASONER = { id: "urn:haibun:reasoner", name: "haibun's reasoner, under the rules of OWL 2 RL" };
+const REASONER = { id: HAIBUN_URN.reasoner, name: "haibun's reasoner, under the rules of OWL 2 RL" };
 
 /** Returns the claims about the records a step wrote as EARL assertions the step made, one set for each record: the record by its
  *  typed CURIE as the subject, each claim's test as its test case, its verdict as the outcome, its proof as what the result states,
@@ -223,7 +224,7 @@ export function claimAssertions(step: string, claims: readonly TAssumedClaim[], 
 		subject: { id: subject },
 		step,
 		results: held.map(({ test, field, verdict, proof }) => ({
-			test: { id: `urn:haibun:test:${encodeURIComponent(test)}`, name: test },
+			test: { id: `${HAIBUN_URN.test}${encodeURIComponent(test)}`, name: test },
 			result: { outcome: OUTCOME_OF_VERDICT[verdict], info: proof, ...(field === undefined ? {} : { pointers: [field] }) },
 		})),
 	}));

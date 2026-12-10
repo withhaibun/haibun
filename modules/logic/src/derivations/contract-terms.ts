@@ -8,7 +8,7 @@
  */
 import { DataFactory } from "n3";
 import type { NamedNode, Quad, Term } from "@rdfjs/types";
-import { LOG, RDF } from "@haibun/core/lib/domains/vocabularies.js";
+import { LOG, N3_BUILT_INS, RDF } from "@haibun/core/lib/domains/vocabularies.js";
 import { curieOf, NODE_KEY, recordOfCurie, referenceTo, type TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { declaredFieldIri } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TRegisteredDomain } from "@haibun/core/lib/domains/resources.js";
@@ -173,8 +173,6 @@ export function fieldPredicate(domains: Record<string, TRegisteredDomain>, { per
 	return declaredFieldIri(domain.topology, key);
 }
 
-/** The namespace of N3's built-ins, such as `log:notIncludes`, which a rule reads and a record doesn't state. */
-const N3_BUILT_INS = "http://www.w3.org/2000/10/swap/";
 /** The predicates that state a list's structure, as a rule states the list of a relation's arguments, which a record doesn't state. */
 const LIST_STRUCTURE: ReadonlySet<string> = new Set([RDF.first, RDF.rest]);
 /** Whether a premise of a rule reads a record's field: it isn't a built-in or a list's structure. */

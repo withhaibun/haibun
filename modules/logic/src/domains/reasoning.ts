@@ -13,10 +13,11 @@ import { ClaimProductsSchema } from "@haibun/core/lib/records/domains/claim.js";
 import { ClaimWitnessSchema, DisjointnessWitnessSchema } from "@haibun/core/lib/records/domains/axioms.js";
 import type { NamedNode, Quad, Term } from "@rdfjs/types";
 import type { TFact } from "./logic.js";
+import { HAIBUN_URN } from "@haibun/core/lib/domains/vocabularies.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
 /** The namespace of the built-ins and terms that haibun's N3 rules name. */
-export const REASONER_NAMESPACE = "urn:haibun:";
+export const REASONER_NAMESPACE = HAIBUN_URN.namespace;
 /** The built-ins a rule calls, by name: `(subject predicate) h:read object` reads the store through a read effect, and
  *  `(kind argument …) h:effect outcome` performs one of haibun's effects of a proof, whose request is the list. */
 export const REASONER_BUILTIN = { read: `${REASONER_NAMESPACE}read`, effect: `${REASONER_NAMESPACE}effect` } as const;

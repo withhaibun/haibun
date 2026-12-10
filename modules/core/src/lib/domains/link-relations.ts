@@ -23,6 +23,7 @@ import {
 	CITO_CITES,
 	CITO_CITES_AS_EVIDENCE,
 	DCTERMS_CONFORMS_TO,
+	HBN_ARTIFACT_PATH,
 	DCTERMS_IDENTIFIER,
 	DCTERMS_REPLACES,
 	DCTERMS_IS_VERSION_OF,
@@ -309,7 +310,7 @@ export const LinkRelations = {
 	SOURCE_PATH: { rel: "sourcePath", uri: "hbn:sourcePath", range: REL_RANGE.literal },
 	// The path of a file under which actuality serves a record's artifact, which a store that removes the record removes the file of
 	// where no other record names it. A type declares it on the field that holds the path.
-	ARTIFACT_PATH: { rel: "artifactPath", uri: "hbn:artifactPath", range: REL_RANGE.literal },
+	ARTIFACT_PATH: { rel: "artifactPath", uri: HBN_ARTIFACT_PATH, range: REL_RANGE.literal },
 	// The stepper and action that ran for a step, as `Stepper.action`. The step's text states the request, and this rel states the call.
 	CALLED: { rel: "called", uri: "hbn:called", range: REL_RANGE.literal },
 	HOST_ID: { rel: "hostId", uri: "hbn:hostId", range: REL_RANGE.literal },
