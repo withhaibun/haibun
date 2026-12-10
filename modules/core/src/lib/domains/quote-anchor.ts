@@ -17,14 +17,23 @@ export function quoteOccurrences(text: string, exact: string): TTextRange[] {
 	return found;
 }
 
-/** Locate a quote within a text, honouring an optional prefix/suffix to pick the right occurrence when the quote repeats.
- *  Null when the quote is not present: a reader anchors against the text it holds, so a quote that doesn't appear in it
- *  isn't located there. */
+/** `words` as a pattern that matches each run of whitespace in them by any run of whitespace, so a quote matches a text that breaks
+ *  or spaces its words otherwise, such as a heading an extraction wrote with two spaces after its number. */
+const wordsPattern = (words: string): string => literally(words).replace(/\s+/g, "\\s+");
+
+/** `characters` as a pattern that matches them literally. */
+const literally = (characters: string): string => characters.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Locate a quote within a text, honouring an optional prefix/suffix to pick the right occurrence when the quote repeats. Each run of
+ *  whitespace in the quote and its context matches any run of whitespace in the text, as a TextQuoteSelector matches rendered text.
+ *  Null when the quote is not present: a reader anchors against the text it holds, so a quote that doesn't appear in it isn't located
+ *  there. */
 export function locateQuoteOffsets(text: string, exact: string, prefix?: string, suffix?: string): TTextRange | null {
-	const located = quoteOccurrences(text, exact).find(
-		({ start, end }) => (!prefix || text.slice(Math.max(0, start - prefix.length), start).endsWith(prefix)) && (!suffix || text.slice(end, end + suffix.length).startsWith(suffix)),
-	);
-	return located ?? null;
+	if (exact === "") throw new Error(EMPTY_QUOTE);
+	const before = prefix ? `(?<=${wordsPattern(prefix)})` : "";
+	const after = suffix ? `(?=${wordsPattern(suffix)})` : "";
+	const found = new RegExp(`${before}${wordsPattern(exact)}${after}`).exec(text);
+	return found === null ? null : { start: found.index, end: found.index + found[0].length };
 }
 
 /** Whether an anchor quotes its Body as the Body reads now: current where the digest it states is the Body's, and stale where the
