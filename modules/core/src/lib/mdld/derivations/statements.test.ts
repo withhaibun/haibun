@@ -124,7 +124,7 @@ describe("the rows a text declares", () => {
 		].join("\n");
 		const { declared, facts } = textStatements(text, labelled);
 		expect(declared[0]?.fields).toMatchObject({
-			result: "Not measurable: no parser exists.",
+			result: "Not measurable: no parser exists",
 			description: "Source: the measurement. [Starts when:requires](#Note:m): a parser exists.",
 		});
 		expect(facts.map(({ rel, target }) => [rel, target.id])).toEqual([["requires", "m"]]);

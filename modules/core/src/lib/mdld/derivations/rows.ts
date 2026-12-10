@@ -2,7 +2,7 @@
  * The record a row of a text declares: a list item or a heading whose first line holds the anchor `<a id="Type:id"></a>`. The row's
  * bold text is the record's name, its checkbox its status (`[ ]` potential, `[x]` completed), and the rest of the line its description.
  * A label the document declares (`RowLabelSchema`) at the start of a sentence states the field of its rel: the text up to the next label
- * is that field's value, and leaves the description. A typed link of a resource-ranged rel followed by a colon is a label as well: it
+ * is that field's value, without the period that closes its sentence, and leaves the description. A typed link of a resource-ranged rel followed by a colon is a label as well: it
  * states its edge, and its sentence stays in the description, since that sentence states more than the name of the record it links. In a
  * document read in place, each link of the description is stored as the href that opens what it denotes (`storedHref`), so a reader of
  * the record follows it without the document.
@@ -89,6 +89,9 @@ function placedLabels(description: string, labels: readonly TRowLabel[], vocab: 
 	return [...declared, ...linked].sort((a, b) => a.start - b.start);
 }
 
+/** The period that closes a label's sentence, which ends the sentence rather than the value. */
+const CLOSING_PERIOD = /\.$/;
+
 /** Returns the description of a row without the part of each literal-ranged label, and the value each such label states, by its rel. */
 function labelledParts(description: string, labels: readonly TRowLabel[], vocab: TLinkVocabulary): { description: string; values: Record<string, string> } {
 	const placed = placedLabels(description, labels, vocab);
@@ -98,7 +101,7 @@ function labelledParts(description: string, labels: readonly TRowLabel[], vocab:
 	placed.forEach((label, at) => {
 		if (label.rel === undefined) return;
 		const end = at + 1 < placed.length ? (placed[at + 1] as TPlacedLabel).start : description.length;
-		const value = description.slice(label.from, end).trim();
+		const value = description.slice(label.from, end).trim().replace(CLOSING_PERIOD, "");
 		if (value === "") throw new Error(`the row's label "${label.label}:" doesn't state a value: write the value after the colon`);
 		values[label.rel] = value;
 		kept += description.slice(from, label.start);

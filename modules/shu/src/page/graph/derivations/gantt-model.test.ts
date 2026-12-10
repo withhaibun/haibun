@@ -65,6 +65,13 @@ describe("quadsToGanttModel / isGanttable (fields recognised via the gantt upper
 		]);
 	});
 
+	it("sizes a task that states no start by its effort, so an effort-only row's bar is its effort's length", () => {
+		const states = new Map([["plan", [TASK_STATE.open]]]);
+		const plan = [q("plan", LinkRelations.GENERATED_AT_TIME.rel, "2026-03-04"), q("plan", LinkRelations.ESTIMATED_DURATION.rel, "P3D")];
+		const from = day("2026-03-04");
+		expect(quadsToGanttModel(plan, canonicalRel, states).tasks.map(({ id, start, end }) => [id, start, end])).toEqual([["plan", from, from + 3 * DAY_MS]]);
+	});
+
 	it("places a task that states no start after its prerequisites for a day, from the first start, else the first time a record was generated", () => {
 		const open = [TASK_STATE.open];
 		const states = new Map([
