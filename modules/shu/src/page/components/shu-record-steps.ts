@@ -192,7 +192,9 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 		const normalized = normalizeStepKey(key);
 		// The step's summary is its description's text: where the step declares its description markdown, the tooltip renders it
 		// through <shu-tooltip>, as every other surface of a markdown description does. The tooltip renders outside the button, so
-		// its links can be pressed, and the button keeps its title, so a hover shows the native tooltip and this one.
+		// its links can be pressed. Where the markdown tooltip shows the description, the button leaves its title off, so a hover
+		// shows one tooltip; descriptionOf gives assistive technology the description either way.
+		const markdown = step.descriptionMedia === MEDIA_TYPE.markdown;
 		const button = html`
 			<button
 				type="button"
@@ -201,7 +203,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 				data-concern-key=${normalized}
 				data-step=${normalized}
 				${controlState(ARIA_PARTS.busy, this.#running.has(key))}
-				title=${tooltip}
+				title=${markdown ? nothing : tooltip}
 				${labelledAs(this.#labelOf(step))}
 				${descriptionOf(tooltip)}
 				@click=${() => this.#choose(step)}
@@ -210,7 +212,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 				<span class="btn-text">${this.#labelOf(step)}</span>
 			</button>
 		`;
-		return step.descriptionMedia === MEDIA_TYPE.markdown ? html`<shu-tooltip .text=${tooltip}>${button}</shu-tooltip>` : button;
+		return markdown ? html`<shu-tooltip .text=${tooltip}>${button}</shu-tooltip>` : button;
 	}
 
 	#renderMore(acts: TRecordStep[], reads: TRecordStep[]): TemplateResult {
