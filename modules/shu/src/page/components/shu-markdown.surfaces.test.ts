@@ -24,8 +24,13 @@ import { installCarriedEventStream } from "../root.js";
 
 const ACTION = "Action";
 const DESCRIPTION = "description";
-/** A row's description as the import stores it: a code span, and a link to the File its path names. */
-const STORED = "Source: [reactions-and-tags.md](#File:docs%2Freactions-and-tags.md) step 5, as a `Create` does.";
+/** A stored description as the import stores it: a code span, and a link to the File its path names. Each surface holds its own,
+ *  so a test passes only where the code reads that surface's declaration. */
+const stored = (what: string): string => `${what}: [reactions-and-tags.md](#File:docs%2Freactions-and-tags.md) step 5, as a \`Create\` does.`;
+const STORED = stored("Source");
+const GOAL_STORED = stored("A goal's description");
+const STEP_STORED = stored("A step's description");
+const PRODUCTS_STORED = stored("The step's products");
 
 /** The catalog the surfaces' fields are declared in: a row's description is a markdown content field. */
 const SPEC = { types: [ACTION, "File"], rels: { [ACTION]: { [DESCRIPTION]: "content" } }, fieldMedia: { [ACTION]: { [DESCRIPTION]: MEDIA_TYPE.markdown } } };
@@ -35,7 +40,8 @@ const STEP = {
 	stepperName: "NoteStepper",
 	stepName: "note",
 	pattern: "note {label} {id}",
-	description: STORED,
+	description: STEP_STORED,
+	descriptionMedia: MEDIA_TYPE.markdown,
 	paramDomains: { label: "string", id: "string" },
 };
 /** The unification the panel shows, with one goal of `domain` whose description is `description`. */
@@ -75,9 +81,9 @@ const SURFACES: Readonly<Record<string, () => TemplateResult>> = {
 				counts: [],
 			}}
 		></shu-record-card>`,
-	"the Unification view's goal description": () => html`<shu-unification .products=${unificationWithGoal(ACTION, STORED)}></shu-unification>`,
+	"the Unification view's goal description": () => html`<shu-unification .products=${unificationWithGoal(ACTION, GOAL_STORED)}></shu-unification>`,
 	"a tooltip over a step's description": () => html`<shu-record-steps compact label=${ACTION} record-id="a1"></shu-record-steps>`,
-	"the step form's products": () => productsTpl(STEP.method, "note-0", { [HYPERMEDIA.TYPE]: ACTION, [HYPERMEDIA.DESCRIPTION]: STORED }),
+	"the step form's products": () => productsTpl(STEP.method, "note-0", { [HYPERMEDIA.TYPE]: ACTION, [HYPERMEDIA.DESCRIPTION]: PRODUCTS_STORED }),
 };
 
 /** Returns each `<shu-markdown>` under `root`, through the shadow roots of the elements it holds. */
@@ -89,7 +95,7 @@ const markdownsUnder = (root: ParentNode): ShuMarkdown[] => {
 describe("a field whose declared media is markdown", () => {
 	beforeEach(() => {
 		newPage();
-		declareRegistry(stepsShown([STEP], domainsOf(SPEC), catalogOf(SPEC)));
+		declareRegistry(stepsShown([STEP], { ...domainsOf(SPEC), [ACTION]: { description: GOAL_STORED, descriptionMedia: MEDIA_TYPE.markdown } }, catalogOf(SPEC)));
 		installCarriedEventStream();
 	});
 	afterEach(() => {
