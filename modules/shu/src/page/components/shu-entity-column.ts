@@ -33,7 +33,7 @@ import { EntityController } from "../controllers/entity-controller.js";
 import { unread, type TEntityResult, type TEntityView, type TAnnotationDraft } from "../domains/entity.js";
 import { LOAD_STATUS } from "../domains/load.js";
 import type { TRecordFrame } from "@haibun/core/lib/records/domains/axioms.js";
-import { fragmentReads, isFragment, pageOfPassage, pdfPage, type TFragment } from "@haibun/core/lib/domains/media-fragments.js";
+import { elementIdOf, fragmentReads, isFragment, pageOfPassage, pdfPage, type TFragment } from "@haibun/core/lib/domains/media-fragments.js";
 import {
 	edgeRecordType,
 	rangeOf,
@@ -45,6 +45,7 @@ import {
 	getQueryableFields,
 	getRels,
 	refContext,
+	locatingFieldOf,
 	roleEdgeLabelSet,
 	getDeclaredEdgeLabel,
 	fromActorEdgeLabels,
@@ -55,7 +56,7 @@ import {
 } from "../controllers/catalog-controller.js";
 import { formatInstant, isDateValue, readerZone } from "../derivations/time-format.js";
 import { propertyVocabulary } from "../../derivations/ontology-projection.js";
-import { linkTpl, openRef, paneHref, refHref } from "./ref-navigation.js";
+import { linkTpl, revealNamedElement, openRef, paneHref, refHref } from "./ref-navigation.js";
 import { passageTpl } from "./passage-link.js";
 import { ANCHOR_STATE } from "@haibun/core/lib/domains/quote-anchor.js";
 import { REF_DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
@@ -74,13 +75,13 @@ import type { TEvidence, TRecordClaim } from "../domains/claims.js";
 import { correctionBadgeTpl, stalenessBadgeTpl, stateBadgeTpl } from "./state-badge.js";
 import { assumedBadge, claimBadge, revokedBadge } from "../derivations/state-badge.js";
 import type { TCorrectionRead, TStaleness } from "@haibun/core/lib/records/domains/individual-with-edges.js";
-import { utf8ToBase64, refsInContent } from "../derivations/markdown.js";
-import { recordRef, refTpl, typeRef } from "./shu-ref.js";
+import { BODY_READING_STYLE } from "../derivations/markdown.js";
+import { recordRef, typeRef } from "./shu-ref.js";
 import { IncomingGroupsController } from "../controllers/incoming-groups-controller.js";
 import type { TIncomingGroup } from "../derivations/card-model.js";
 import "./shu-record-card.js";
 import { recordAccessTpl } from "./shu-access-level.js";
-import { buildBodyIframeDoc } from "../derivations/body-frame.js";
+import { bodyFrameSource } from "../derivations/body-frame.js";
 import { idOf, instanceLabel, isVisibleKey, extractFieldEntries, extractBodyLiterals, governanceFields, recordTime, titleFields } from "../controllers/record-controller.js";
 import { isReferenceEdge, isReferenceList, persistedTypeOf, referenceOf } from "../derivations/record-fields.js";
 import { preferredReading, readingsOf, type TReading } from "@haibun/core/lib/records/derivations/bodies.js";
@@ -209,10 +210,9 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		.vocab-haibun { color: var(--shu-fg-faded); }
 		.body-container { display: flex; flex-direction: column; flex: 1; min-height: var(--shu-body-min-h); }
 		.body-iframe { flex: 1; width: 100%; min-height: 0; border: none; background: var(--shu-document-bg); }
-		.body-refs { padding: var(--shu-space-2) 0; font-size: var(--shu-font-sm); }
+		.body-content { ${unsafeCSS(BODY_READING_STYLE)} overflow-wrap: anywhere; }
 		/* U-DECISION: an inverted body takes the surface whose inversion is the theme's own, so a dark theme shows it on --shu-bg rather
 		   than on the black that an inverted white surface becomes. An original HTML document keeps its white surface. */
-		.body-iframe.invertible { background: var(--shu-inverted-document-bg); filter: invert(var(--shu-invert)) hue-rotate(calc(var(--shu-invert) * 180deg)); }
 		`,
 	];
 	static persistFields = ["showAnnotations", "showControls", "openDisclosures"] as const;
@@ -247,6 +247,8 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	private revealTarget: TQuoteAnchor | null = null;
 	/** A part of the individual's media a reference names, as a PDF's page, at which a file the individual offers opens. */
 	private fragment: TFragment | null = null;
+	/** The id of the element of the body a reference names, such as a heading's anchor, which the view scrolls to once the body shows it. */
+	private revealElement: string | undefined = undefined;
 	/** The reading a reader switched to, by its key. A record that does not list it shows its preferred reading. */
 	private chosenReading: string | null = null;
 	/** Full augmented products from getIndividualWithEdges (individual + edges + incomingCount + `_type/_summary/_description/_links/_seqPath`). Retained for the `<script type="application/ld+json">` block in render so an agent reading the page sees the same hypermedia, and returned on demand by `summarizeForContext`. */
@@ -423,6 +425,12 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	/** Show the part of the open individual a reference names: a quoted passage is revealed in its body, and a fragment of
 	 *  its media is where a file it offers opens. The re-request path of a reference to a part. */
 	revealPart(part: TPart): void {
+		const element = isFragment(part) ? elementIdOf(part) : undefined;
+		if (element !== undefined) {
+			this.revealElement = element;
+			this.requestUpdate();
+			return;
+		}
 		if (isFragment(part)) {
 			this.fragment = part;
 			this.requestUpdate();
@@ -472,6 +480,13 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		this.#providedFrom = { vertex, persistedAs, individualId };
 		const shows = vertex !== null && persistedAs !== "" && individualId !== "" && persistedAs !== PRODUCTS_LABEL;
 		this.#record.setValue(shows ? { address: { persistedAs, id: individualId }, links: callsAmongLinksOf(vertex) } : undefined);
+	}
+
+	/** Scrolls to the element of the body a reference names, once the body shows it. */
+	protected override updated(changed: PropertyValues): void {
+		super.updated(changed);
+		if (this.revealElement === undefined || this.shadowRoot === null) return;
+		if (revealNamedElement(this.shadowRoot, this.revealElement)) this.revealElement = undefined;
 	}
 
 	render(): TemplateResult {
@@ -828,14 +843,14 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		const incoming = paneHref({ paneType: "filter-incoming", persistedAs, subject });
 		const linksHere =
 			this.incomingCount.total > 0
-				? html`<a class="section-label links-here-link" href=${incoming}>What links here <span class="ref-count">(${statedTotal(this.incomingCount)})</span></a>`
+				? linkTpl(incoming, html`What links here <span class="ref-count">(${statedTotal(this.incomingCount)})</span>`, { linkClass: "section-label links-here-link" })
 				: nothing;
 		// U-DECISION: what links here counts every record that points at this one, and the replies link opens its thread, which a type
 		// holds where it declares the edges that thread its records. A record of a type that doesn't thread links its incoming records
 		// alone, so a reader doesn't read an incoming link as a reply.
 		const threads = threadEdgesOfType(persistedAs).length > 0;
 		const hasReplies = threads && (this.edges.some((e) => isReplyEdge(e.type)) || this.incomingCount.total > 0);
-		const replies = hasReplies ? html`<a class="section-label thread-link" href=${paneHref({ paneType: "thread", persistedAs, subject })}>View replies</a>` : nothing;
+		const replies = hasReplies ? linkTpl(paneHref({ paneType: "thread", persistedAs, subject }), "View replies", { linkClass: "section-label thread-link" }) : nothing;
 		const links = linksHere === nothing && replies === nothing ? nothing : html`<nav class="ref-links">${linksHere}${replies}</nav>`;
 
 		return html`<div class="references" data-concern=${SHU_CONCERNS["ref-section"]}>${groups}${links}</div>`;
@@ -872,20 +887,17 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		if (raw === "") return undefined; // an empty body leaves the body area out, rather than showing an empty frame
 		const renderer = this.#markdown.renderer;
 		if (renderer === undefined) return reading;
-		const content = renderer.renderContentHtml(raw, active.media, refContext);
-		const encoded = utf8ToBase64(buildBodyIframeDoc(content, active.media, pageAddress()));
-		const iframe = html`<iframe title=${BODY_FRAME_TITLE} class=${active.media === MEDIA_TYPE.html ? "body-iframe" : "body-iframe invertible"} data-reading=${active.key} sandbox="allow-same-origin allow-top-navigation-by-user-activation" src=${`data:text/html;base64,${encoded}`} data-concern=${SHU_CONCERNS["body-frame"]}></iframe>`;
-
-		// References don't work inside the sandbox, so the ones the body makes are listed beside it.
-		const refs = refsInContent(content, refContext);
-		const refsTpl = refs.length
-			? html`<div class="body-refs" data-concern=${SHU_CONCERNS["body-refs"]}>${listed(
-					refs.map(({ ref, text }) => refTpl(ref, text)),
-					LIST_SEPARATOR,
-				)}</div>`
-			: nothing;
+		// A body the page renders shows inline, so each of its links is the page's link component and opens a column. Only a foreign HTML
+		// document keeps a sandboxed frame, since its scripts and styles aren't the page's.
+		const located = locatingFieldOf(this.state.persistedAs);
+		const path = located === undefined ? undefined : vertex[located];
+		const document = typeof path === "string" ? { path } : undefined;
+		const shown =
+			active.media === MEDIA_TYPE.html
+				? html`<iframe title=${BODY_FRAME_TITLE} class="body-iframe" data-reading=${active.key} sandbox="allow-same-origin allow-top-navigation-by-user-activation" src=${bodyFrameSource(raw, pageAddress())} data-concern=${SHU_CONCERNS["body-frame"]}></iframe>`
+				: html`<div class="body-content" data-reading=${active.key} data-concern=${SHU_CONCERNS["body-content"]}>${safeHTML(renderer.sanitizeInlineBody(renderer.renderContentHtml(raw, active.media, refContext, document)))}</div>`;
 		this.#copiedBody = raw;
-		const body = html`<div class="body-container" data-copy=${BODY_COPY_KEY}>${switcher}${iframe}${refsTpl}</div>`;
+		const body = html`<div class="body-container" data-copy=${BODY_COPY_KEY}>${switcher}${shown}</div>`;
 		// A JSON body is a document's data, as a signed capability is, so it starts closed as the record's Data does.
 		return isJsonMedia(active.media) ? this.recordDisclosure(SHU_CONCERNS["body-document"], pageConcern("body-document"), "Document", body) : body;
 	}

@@ -1,13 +1,14 @@
 /**
- * <shu-ref>: a link to the view of a structured identifier (a seqPath, a record, a domain, a step or an action). Each panel
+ * <shu-ref>: the page's one link component: a link to the view of a structured identifier (a seqPath, a record, a domain, a step or an
+ * action), to an address outside the store, which opens in a tab of its own, or a link that opens nothing, which states why. Each panel
  * that shows one uses this element, so the links read one way: a panel writes `<shu-ref kind="…">` markup and doesn't wire
  * its own click handler. The link's href is the address of the referenced pane, which the page follows (`followPaneLink`),
  * opening it beside the pane that holds the link.
  *
  * Attributes, which `renderRef` and `refTpl` write:
- *   kind: "seqPath" | "entity" | "domain" | "step" | "action"
+ *   kind: "seqPath" | "entity" | "domain" | "step" | "action" | "element" | "external" | "unresolved"
  *   linkTarget: JSON that names the target, by kind: `{ "seqPath": [0,1,2] }`, `{ "persistedAs": "Issuer", "id": "…" }`,
- *               `{ "domain": "…" }`, `{ "method": "…" }` or `{ "action": "…" }`
+ *               `{ "domain": "…" }`, `{ "method": "…" }`, `{ "action": "…" }`, `{ "href": "…" }` or `{ "href": "…", "reason": "…" }`
  *   text: the words the link shows
  *   data-concern, data-concern-key: the page target the reference is, which the host keeps in place of its element's concern
  */
@@ -20,8 +21,8 @@ import { JsonObjectTextSchema } from "@haibun/core/lib/domains/json-text.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import type { TRecordStep } from "@haibun/core/lib/domains/hypermedia.js";
-import { refHref } from "./ref-navigation.js";
-import { refOf, type TRef } from "../derivations/markdown.js";
+import { elementLinkTpl, externalLinkTpl, linkTpl, refHref } from "./ref-navigation.js";
+import { elementOf, externalOf, refOf, unresolvedOf, type TRef } from "../derivations/markdown.js";
 import { hasCatalog } from "../controllers/catalog-controller.js";
 import { recordSteps } from "../controllers/registry-controller.js";
 import { ShuElement, EmptyStateSchema, type TLinkedData } from "./shu-element.js";
@@ -45,6 +46,7 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 		.ref-line { display: inline-flex; align-items: center; gap: var(--shu-space-2); }
 		${unsafeCSS(SHU_LINK_CSS)}
 		/* A view whose text a ref is part of states the ref's font through these, which cross the ref's shadow root. */
+		.unresolved { text-decoration: underline dotted; cursor: help; }
 		code { font-family: var(--shu-ref-font, var(--shu-font-family)); font-size: var(--shu-ref-font-size, var(--shu-font-sm)); }
 		.ref-download {
 			display: inline-flex; align-items: center; justify-content: center; padding: 0 var(--shu-space-2); font: inherit; font-size: var(--shu-font-sm);
@@ -121,8 +123,18 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 	render(): TemplateResult {
 		if (this.kind === "" || this.linkTarget === "") throw new Error("<shu-ref> renders without its kind and its linkTarget, which renderRef and refTpl write");
 		const ref = this.parsedRef();
-		const href = ref === undefined ? undefined : refHref(ref);
-		const link = href === undefined ? html`<code>${this.text}</code>` : html`<a href=${href}><code>${this.text}</code></a>`;
+		const element = ref === undefined ? undefined : elementOf(ref);
+		const external = ref === undefined ? undefined : externalOf(ref);
+		const unresolved = ref === undefined ? undefined : unresolvedOf(ref);
+		const words = html`<code>${this.text}</code>`;
+		const link =
+			element !== undefined
+				? elementLinkTpl(element, words)
+				: external !== undefined
+					? externalLinkTpl(external, words)
+					: unresolved !== undefined
+						? html`<span class="unresolved" title=${unresolved} ${labelledAs(`${this.text}: ${unresolved}`)}>${words}</span>`
+						: linkTpl(ref === undefined ? undefined : refHref(ref), words);
 		const downloadable = this.#contentStep(ref) !== undefined;
 		const downloadBtn = downloadable
 			? html`<button type="button" class="ref-download" title=${`Download ${this.text}`} ${labelledAs(`Download ${this.text}`)} @click=${this.#onDownload}>⬇</button>`

@@ -3,6 +3,7 @@
  * registry the page holds. Each reader throws before the page reads actuality's steps, and names what it read. The dropdown
  * values each type offers are held in the root, across the page's bundles.
  */
+import { locatedAtOf } from "@haibun/core/lib/mdld/domains/typed-links.js";
 import {
 	landingTypeOf,
 	primaryFieldsOf,
@@ -205,7 +206,14 @@ export function getSelectValues(label: string): Record<string, string[]> {
 export const hasUsableSelectValues = (label: string): boolean => hasSelectValues(label) && Object.values(getSelectValues(label)).some((v) => v.length > 0);
 
 /** The page's reference context: a text's references read the catalog the page holds. */
-export const refContext: TRefContext = { isType: isKnownType, propertyDefinition: getPropertyDefinition };
+export const refContext: TRefContext = {
+	isType: isKnownType,
+	propertyDefinition: getPropertyDefinition,
+	locatedAt: (location) => locatedAtOf(Object.keys(catalog("the types that name a record by its path").locatingFields))(location),
+};
+
+/** The field whose value, a path or a web address, names a record of `persistedAs`, where its type names its records so. */
+export const locatingFieldOf = (persistedAs: string): string | undefined => catalog("the field that names a record by its path").locatingFields[persistedAs];
 
 /** Returns the component a product renders in, and the slot its type's UI names. */
 export const resolveUi = (product: Record<string, unknown>): Catalog.TResolvedUi => Catalog.resolveUi(catalog("the component of a product"), product);

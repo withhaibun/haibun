@@ -20,6 +20,7 @@ import { defineElement } from "../controllers/element-controller.js";
 import { forgetCached, openAuthority, reloadFor } from "../controllers/remedy-controller.js";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
 import { refTpl, sourceRef } from "./shu-ref.js";
+import { linkTpl } from "./ref-navigation.js";
 import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { whyTpl } from "./why.js";
 import { disclosure, shuBaseStyles } from "./styles.js";
@@ -79,9 +80,8 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 	// pane, where a source link opens a file or a repository's page outside the page.
 	private remedyControl(remedy: TPageRemedy): TemplateResult {
 		const concern = pageConcern("refusal-remedy");
-		if (remedy.do === OPEN_ADDRESS)
-			return html`${remedy.addresses.map(({ label, href, concern }) => html`<a href=${href} data-concern=${concern.concern} data-concern-key=${concern.key ?? nothing}>${label}</a>`)}`;
-		if (remedy.do === "sign-in") return html`<a href=${remedy.at} data-concern=${concern.concern}>Sign in</a>`;
+		if (remedy.do === OPEN_ADDRESS) return html`${remedy.addresses.map(({ label, href, concern }) => linkTpl(href, label, { concern, linkClass: "" }))}`;
+		if (remedy.do === "sign-in") return linkTpl(remedy.at, "Sign in", { concern, linkClass: "" });
 		if (remedy.do === "reload") return html`<button type="button" data-concern=${concern.concern} @click=${() => reloadFor(remedy.what)}>${RELOAD_SAID[remedy.what]}</button>`;
 		if (remedy.do === FORGET_CACHED)
 			return html`<button type="button" data-concern=${concern.concern} @click=${() => void forgetCached()}>Delete this device's cache of actuality</button>`;
@@ -96,7 +96,7 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 		if (remedy.do === REMEDY.approve)
 			return this.approval === undefined
 				? refTpl({ kind: "step", target: { method: StepMethodSchema.parse(remedy.step) } }, `Call ${remedy.step}`, concern)
-				: html`<a href=${this.approval} data-concern=${concern.concern}>${APPROVE_CALL_LABEL}</a>`;
+				: linkTpl(this.approval, APPROVE_CALL_LABEL, { concern, linkClass: "" });
 		// A step form signs a delegate remedy's delegation and calls its step itself, so a refusal that offers the remedy links its step.
 		if (remedy.do === REMEDY.call || remedy.do === REMEDY.delegate)
 			return refTpl({ kind: "step", target: { method: StepMethodSchema.parse(remedy.step) } }, `Call ${remedy.step}`, concern);

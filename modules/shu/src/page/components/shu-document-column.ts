@@ -10,6 +10,7 @@
  */
 import { decorative } from "./accessible-attributes.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
+import { externalLinkMarkup } from "./ref-navigation.js";
 import { html, css, unsafeCSS, type TemplateResult } from "lit";
 import { ARTIFACT_SANDBOX } from "@haibun/core/lib/domains/run-artifact.js";
 import * as z from "zod";
@@ -475,7 +476,7 @@ export class ShuDocumentColumn extends ShuElement<typeof DocumentColumnSchema> {
 			return safeMarkup`<shu-artifact-frame data-step-id="${step}"><div class="json-block"><${JSON_TREE}>${JSON.stringify(artifact.json)}</${JSON_TREE}></div></shu-artifact-frame>`;
 		if (isArtifactOf(artifact, "file"))
 			return artifactPath
-				? safeMarkup`<shu-artifact-frame data-step-id="${step}" caption="${String(artifact.path)}"><a href="${artifactPath}">${String(artifact.path)}</a></shu-artifact-frame>`
+				? safeMarkup`<shu-artifact-frame data-step-id="${step}" caption="${String(artifact.path)}">${externalLinkMarkup(artifactPath, String(artifact.path))}</shu-artifact-frame>`
 				: safeMarkup`<shu-artifact-frame data-step-id="${step}" caption="${String(artifact.path)}">${String(artifact.path)}</shu-artifact-frame>`;
 		return NO_HTML;
 	}

@@ -17,7 +17,7 @@ import { graphToQuads } from "../derivations/graph-quads.js";
 import { SHU_EVENT, UNIFICATION_PARAM, SHU_TAG, SHU_VIEW_TITLE, VIEW_READING_LABEL } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import * as PageHash from "../controllers/hash-controller.js";
-import { deepLinkOf, followDeepLink, openRef, paneHref } from "./ref-navigation.js";
+import { deepLinkOf, followDeepLink, linkTpl, openRef, paneHref } from "./ref-navigation.js";
 import { domainRef, sourceRef, stepRef } from "./shu-ref.js";
 import { openDeclaration } from "../controllers/file-controller.js";
 import type { TOpenDeclaration } from "@haibun/core/lib/transport/domains/rpc-wire.js";
@@ -186,7 +186,7 @@ export class ShuDomainChainView extends ShuElement<typeof DomainChainViewSchema>
 					? html`<div class="graph" data-concern=${SHU_CONCERNS["domain-chain-graph"]}><slot name=${CHAIN_GRAPH.slot}></slot></div>`
 					: emptyState({
 							message: "The site doesn't declare a graph view that draws the chain.",
-							next: html`The <a href=${paneHref({ paneType: "component", tag: SHU_TAG.VIEWS_PICKER, label: SHU_VIEW_TITLE.views })}>views</a> it declares.`,
+							next: html`The ${linkTpl(paneHref({ paneType: "component", tag: SHU_TAG.VIEWS_PICKER, label: SHU_VIEW_TITLE.views }), "views")} it declares.`,
 						})
 			}
 			${

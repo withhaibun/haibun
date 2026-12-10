@@ -25,6 +25,8 @@ import {
 	RE_EXPORTS_CALL_CONTEXT,
 	READS_PROCESS_ENV,
 	routeSurfaceFindings,
+	HAND_BUILT_LINK,
+	handBuiltLinkFindings,
 	UNHELD_LINK,
 	UNHELD_ON_BRANCH,
 	UNRESOLVED_LINK,
@@ -210,6 +212,20 @@ describe("the rules over a repository's text", () => {
 			]),
 		);
 		expect(new Set(findings.map(({ finding }) => finding))).toEqual(new Set([MOUNTS_ROUTE_OUTSIDE_SURFACE]));
+	});
+
+	it("finds an anchor a view's template writes outside the link components, and none in a component, a test or a file outside the views", () => {
+		const texts: Record<string, string> = {
+			"views/link.ts": "export const link = (href) => html`<a href=${href}>here</a>`;",
+			"views/plain.ts": "export const plain = html`<a>words</a>`;",
+			"views/abbr.ts": "export const abbr = html`<abbr title=${t}>x</abbr>`;",
+			"views/component.ts": "export const linkTpl = (href) => html`<a href=${href}>here</a>`;",
+			"views/link.test.ts": 'const shown = `<a href="#x">x</a>`;',
+			"src/server.ts": 'const page = `<a href="/">home</a>`;',
+		};
+		const sources = new Map(Object.entries(texts).map(([file, text]) => [file, ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)]));
+		const findings = handBuiltLinkFindings(sources, { views: ["views"], homes: ["views/component.ts"] });
+		expect(findings.map(({ file, finding }) => `${file}: ${finding}`)).toEqual([`views/link.ts: ${HAND_BUILT_LINK}`, `views/plain.ts: ${HAND_BUILT_LINK}`]);
 	});
 
 	it("allows process.env reads only in envReaders and refuses mutations anywhere", () => {

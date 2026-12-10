@@ -34,7 +34,7 @@ import { SubjectController } from "../../controllers/subject-controller.js";
 import { ShuElement, type TLinkedData } from "../../components/shu-element.js";
 import { disclosure, listWith, shuBaseStyles, SHU_ACCENT_CSS, SHU_METADATA_CSS } from "../../components/styles.js";
 import { revealInDocument } from "../../components/reveal.js";
-import { paneHref } from "../../components/ref-navigation.js";
+import { linkTpl, paneHref } from "../../components/ref-navigation.js";
 import { domainRef, recordRef, relationRef, stepRef } from "../../components/shu-ref.js";
 import { emptyState } from "../../components/empty-state.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
@@ -87,9 +87,9 @@ const UNHELD_READINGS = [
 /** A link to the pane a frame's term opens: an individual's record, or a class's type. A property doesn't have a pane of its own. */
 function termRef({ kind, assertedBy, name }: TFrame): TemplateResult | typeof nothing {
 	if (kind === FRAME_KIND.individual && assertedBy !== undefined)
-		return html`<a href=${paneHref({ paneType: "entity", ...assertedBy })} title=${`open ${assertedBy.persistedAs} ${assertedBy.id}`}>↗</a>`;
+		return linkTpl(paneHref({ paneType: "entity", ...assertedBy }), "↗", { title: `open ${assertedBy.persistedAs} ${assertedBy.id}` });
 	const type = classOfFrame(name);
-	return kind === FRAME_KIND.class ? html`<a href=${paneHref({ paneType: "type", persistedAs: type })} title=${`open the type ${type}`}>↗</a>` : nothing;
+	return kind === FRAME_KIND.class ? linkTpl(paneHref({ paneType: "type", persistedAs: type }), "↗", { title: `open the type ${type}` }) : nothing;
 }
 
 /** A frame's Manchester text, where each literal longer than a line shows is a reference to the record whose field holds it, named

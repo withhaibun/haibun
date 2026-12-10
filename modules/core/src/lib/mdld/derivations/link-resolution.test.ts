@@ -22,6 +22,9 @@ describe("resolvedLink", () => {
 		});
 		expect(resolvedLink("#later", vocab, DOCUMENT)).toEqual({ kind: LINK_TARGET.record, address: { persistedAs: "File", id: DOCUMENT.path }, anchor: elementFragment("later") });
 	});
+	it("resolves an in-page anchor of a text that isn't a document to the element of the text it names", () => {
+		expect(resolvedLink("#contents", vocab)).toEqual({ kind: LINK_TARGET.element, id: "contents" });
+	});
 	it("doesn't resolve a path without its document, or where no type names a record by its path, and states why", () => {
 		expect(resolvedLink("../a.md", vocab)).toMatchObject({ kind: LINK_TARGET.unresolved, reason: expect.stringMatching(/doesn't state the document/) });
 		expect(resolvedLink("../a.md", { ...vocab, locatedAt: () => undefined }, DOCUMENT)).toMatchObject({

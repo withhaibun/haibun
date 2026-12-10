@@ -105,14 +105,17 @@ export const RowLabelSchema = z.object({
 });
 export type TRowLabel = z.infer<typeof RowLabelSchema>;
 
-/** The kinds of target a link resolves to: a record of the store, a type, an address outside the store, or nothing a reader follows. */
-export const LINK_TARGET = { record: "record", type: "type", external: "external", unresolved: "unresolved" } as const;
+/** The kinds of target a link resolves to: a record of the store, a type, an element of the text that holds the link, an address outside
+ *  the store, or nothing a reader follows. */
+export const LINK_TARGET = { record: "record", type: "type", element: "element", external: "external", unresolved: "unresolved" } as const;
 
-/** What a link denotes: a record with the part it names, a type, an address outside the store, or nothing a reader follows, with why. A
+/** What a link denotes: a record with the part it names, a type, an element of the text that holds the link by its id, as a heading's
+ *  anchor, an address outside the store, or nothing a reader follows, with why. A
  *  record the store doesn't hold resolves as a record: a reader's read of it is refused with the remedy that opens its type's collection. */
 export const ResolvedLinkSchema = z.discriminatedUnion("kind", [
 	z.object({ kind: z.literal(LINK_TARGET.record), address: IndividualAddressSchema, anchor: PartSchema.optional() }),
 	z.object({ kind: z.literal(LINK_TARGET.type), persistedAs: z.string().min(1) }),
+	z.object({ kind: z.literal(LINK_TARGET.element), id: z.string().min(1) }),
 	z.object({ kind: z.literal(LINK_TARGET.external), href: z.string().min(1) }),
 	z.object({ kind: z.literal(LINK_TARGET.unresolved), href: z.string(), reason: z.string().min(1) }),
 ]);
@@ -158,6 +161,14 @@ function parseFragment(directive: string): TFragment {
  * text such as "Section 3: Overview" isn't read as typed. The link text is optional (`:cites`).
  */
 const TYPED_TEXT = /^(?<linkText>\S(?:.*\S)?)?:(?<rel>[a-zA-Z][a-zA-Z0-9_]*)$/;
+
+/** Returns a link text's words and rel where it is written as a typed text (`words:rel`, or `:rel` without words), whether or not the
+ *  rel is declared, or undefined for a text that isn't. */
+export function typedText(text: string): { readonly rel: string; readonly linkText?: string } | undefined {
+	const groups = TYPED_TEXT.exec(text.trim())?.groups;
+	if (groups?.rel === undefined) return undefined;
+	return { rel: groups.rel, ...(groups.linkText ? { linkText: groups.linkText } : {}) };
+}
 
 /** Decodes an href to the text the author wrote, because markdown-it percent-encodes link destinations. */
 function decodeHref(href: string, context: string): string {
@@ -274,9 +285,9 @@ export function linkDraft(before: string, vocab: TLinkVocabulary): TLinkDraft | 
 	const from = before.lastIndexOf("[");
 	const text = before.slice(from + 1);
 	if (from === -1 || text.includes("]")) return undefined;
-	const groups = TYPED_TEXT.exec(text.trim())?.groups;
-	const rel = groups?.rel !== undefined && vocab.relRange(groups.rel) !== undefined ? groups.rel : LinkRelations.MENTIONS.rel;
-	const words = (groups === undefined ? text : (groups.linkText ?? "")).trim();
+	const typed = typedText(text);
+	const rel = typed !== undefined && vocab.relRange(typed.rel) !== undefined ? typed.rel : LinkRelations.MENTIONS.rel;
+	const words = (typed === undefined ? text : (typed.linkText ?? "")).trim();
 	return words === "" ? undefined : { from, words, rel };
 }
 
@@ -290,12 +301,9 @@ export const completedLink = (draft: TLinkDraft, hit: TLinkHit, href = typedHref
  * a rel the ontology doesn't declare, because the colon marks the text after it as a rel.
  */
 export function classifyLinkText(text: string, vocab: TLinkVocabulary): { rel: string; linkText?: string } | null {
-	const trimmed = text.trim();
-	const groups = TYPED_TEXT.exec(trimmed)?.groups;
-	if (!groups) return null;
-	const { rel } = groups;
-	if (rel === undefined) throw new Error(`typed link "[${trimmed}]": the typed-link pattern matched without capturing a rel`);
-	if (vocab.relRange(rel) === undefined)
-		throw new Error(`typed link "[${trimmed}]": "${rel}" is not a declared rel. Use a declared rel, or write a space after the colon so the link text is read as prose.`);
-	return { rel, ...(groups.linkText ? { linkText: groups.linkText } : {}) };
+	const typed = typedText(text);
+	if (typed === undefined) return null;
+	if (vocab.relRange(typed.rel) === undefined)
+		throw new Error(`typed link "[${text.trim()}]": "${typed.rel}" is not a declared rel. Use a declared rel, or write a space after the colon so the link text is read as prose.`);
+	return typed;
 }

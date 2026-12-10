@@ -1,13 +1,12 @@
 // @vitest-environment jsdom
-// jsdom: refLinksPlugin imports renderRef from shu-ref, which defines a custom element (extends HTMLElement).
+// jsdom: the renderers write the markup of shu-ref, which defines a custom element (extends HTMLElement).
 import { describe, expect, it } from "vitest";
-import MarkdownIt from "markdown-it";
 import { parseRefHref } from "@haibun/core/lib/mdld/domains/typed-links.js";
 import type { TRefContext } from "./markdown.js";
-import { refLinksPlugin, renderRefAnswer, renderRefBody, renderRefProse } from "./markdown-render.js";
+import { renderRefAnswer, renderRefBody, renderRefProse } from "./markdown-render.js";
 
 /** A reference context over the types `isType` names, which doesn't declare a relation. */
-const refsOf = (isType: (name: string) => boolean): TRefContext => ({ isType, propertyDefinition: () => undefined });
+const refsOf = (isType: (name: string) => boolean): TRefContext => ({ isType, propertyDefinition: () => undefined, locatedAt: () => undefined });
 
 const isType = (name: string) => name === "FieldReport" || name === "SiteSurvey";
 const refs = refsOf(isType);
@@ -54,21 +53,19 @@ describe("parseRefHref", () => {
 	});
 });
 
-describe("refLinksPlugin", () => {
-	const md = new MarkdownIt();
-	refLinksPlugin(md, refs);
-
-	it("rewrites a type-reference link into a shu-ref carrying the link text, leaving plain links untouched", () => {
-		const html = md.renderInline("A [Field Report](#FieldReport) and [an anchor](#intro) and [ext](https://x.test).");
+describe("each link of a rendered text", () => {
+	it("is a shu-ref carrying the link text: a type, an element of the text, and an address outside the store", () => {
+		const html = renderRefBody("A [Field Report](#FieldReport) and [an anchor](#intro) and [ext](https://x.test).", refs);
 		expect(html).toContain('<shu-ref kind="domain"');
 		expect(html).toContain('text="Field Report"');
 		expect(html).toContain("&quot;domain&quot;:&quot;FieldReport&quot;"); // the linkTarget JSON, attribute-escaped
-		expect(html).toContain('<a href="#intro">an anchor</a>'); // ordinary anchor preserved
-		expect(html).toContain('<a href="https://x.test">ext</a>');
+		expect(html).toContain('<shu-ref kind="element"');
+		expect(html).toContain('<shu-ref kind="external" linkTarget="{&quot;href&quot;:&quot;https://x.test&quot;}"');
+		expect(html).not.toContain("<a ");
 	});
 
-	it("rewrites an individual reference to an entity shu-ref", () => {
-		const html = md.renderInline("[this report](#FieldReport:did:example:report-1)");
+	it("is an entity shu-ref for an individual reference", () => {
+		const html = renderRefBody("[this report](#FieldReport:did:example:report-1)", refs);
 		expect(html).toContain('<shu-ref kind="entity"');
 		expect(html).toContain("&quot;persistedAs&quot;:&quot;FieldReport&quot;");
 		expect(html).toContain("&quot;id&quot;:&quot;did:example:report-1&quot;");
@@ -85,9 +82,9 @@ describe("renderRefProse", () => {
 		expect(html).toContain("party"); // the author's words, not the type name, are what the reader reads
 	});
 
-	it("leaves an ordinary anchor and a link to an unknown type as plain text", () => {
-		expect(renderRefProse("see [below](#notes)", refs)).not.toContain("shu-ref");
-		expect(renderRefProse("see [that](#Nonesuch)", refs)).not.toContain("shu-ref");
+	it("renders an in-page anchor as a link to the element of the text it names, and a path without its document as a link that opens nothing", () => {
+		expect(renderRefProse("see [below](#notes)", refs)).toContain('kind="element"');
+		expect(renderRefProse("see [that](../notes.md)", refs)).toContain('kind="unresolved"');
 	});
 
 	it("renders a description as one sentence, without a paragraph wrapper that breaks its line", () => {
@@ -136,9 +133,8 @@ describe("renderRefAnswer", () => {
 
 	it("leaves a record named in brackets within an external link as its text, so the link doesn't show a record's reference", () => {
 		const html = renderRefAnswer("See [[SiteSurvey:survey-1]](https://example.com/elsewhere), then [SiteSurvey:survey-2].", refs);
-		expect(html).toContain('href="https://example.com/elsewhere"');
-		expect(html).toContain("[SiteSurvey:survey-1]");
-		expect(html.match(/<shu-ref /g), "the reference after the link").toHaveLength(1);
+		expect(html).toContain('kind="external" linktarget="{&quot;href&quot;:&quot;https://example.com/elsewhere&quot;}" text="[SiteSurvey:survey-1]"');
+		expect(html.match(/<shu-ref kind="entity"/g), "the reference after the link").toHaveLength(1);
 	});
 });
 
@@ -146,7 +142,7 @@ describe("a renderer for each reference context", () => {
 	it("renders a reference by the context it is given, and not by the context of an earlier render", () => {
 		const knowsPrincipal = refsOf((name) => name === "Principal");
 		const knowsNothing = refsOf(() => false);
-		expect(renderRefProse("a [party](#Principal)", knowsPrincipal)).toContain("shu-ref");
-		expect(renderRefProse("a [party](#Principal)", knowsNothing)).not.toContain("shu-ref");
+		expect(renderRefProse("a [party](#Principal)", knowsPrincipal)).toContain('kind="domain"');
+		expect(renderRefProse("a [party](#Principal)", knowsNothing)).toContain('kind="element"');
 	});
 });

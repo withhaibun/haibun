@@ -3,7 +3,7 @@ import type { TRefContext } from "./markdown.js";
 import { renderContentHtml } from "./markdown-render.js";
 
 /** A reference context that doesn't name a type or a relation. */
-const REFS: TRefContext = { isType: () => false, propertyDefinition: () => undefined };
+const REFS: TRefContext = { isType: () => false, propertyDefinition: () => undefined, locatedAt: () => undefined };
 
 describe("renderContentHtml", () => {
 	it("renders markdown inline HTML (e.g. <br> from HTML-derived email markdown) instead of escaping it", () => {
@@ -15,8 +15,8 @@ describe("renderContentHtml", () => {
 	it("renders markdown emphasis and links, and linkifies bare URLs", () => {
 		const out = renderContentHtml("**bold** and [text](https://example.com) and https://bare.example", "text/markdown", REFS);
 		expect(out).toContain("<strong>bold</strong>");
-		expect(out).toContain('href="https://example.com"');
-		expect(out).toContain('href="https://bare.example"');
+		expect(out).toContain("{&quot;href&quot;:&quot;https://example.com&quot;}");
+		expect(out).toContain("{&quot;href&quot;:&quot;https://bare.example&quot;}");
 	});
 
 	it("passes text/html through unchanged", () => {

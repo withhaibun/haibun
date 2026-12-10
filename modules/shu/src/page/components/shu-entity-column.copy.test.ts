@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** A copy of the body container takes the body the column shows, and drawing the column again leaves the body's frame in place. */
+/** A copy of the body container takes the body the column shows, and drawing the column again leaves the body's element in place. */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { ShuEntityColumn } from "./shu-entity-column.js";
 import { bodyRendered, setupShuTest, makeEntityDispatch, type TShuTestHandle } from "../../test/setup.js";
@@ -29,15 +29,15 @@ describe("shu-entity-column copying its body", () => {
 	});
 	afterEach(() => handle.teardown());
 
-	it("copies the shown body, and keeps the same frame when the column draws again", async () => {
+	it("copies the shown body, and keeps the same body element when the column draws again", async () => {
 		const el = document.body.appendChild(new ShuEntityColumn());
 		await el.open("t1", "Task");
 		await bodyRendered(el);
-		const frame = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["body-frame"]));
-		expect(frame, "the body frame").toBeTruthy();
+		const shown = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["body-content"]));
+		expect(shown?.textContent, "the body, inline").toContain(BODY);
 		el.requestUpdate();
 		await bodyRendered(el);
-		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["body-frame"])), "the same frame after drawing again").toBe(frame);
+		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["body-content"])), "the same body element after drawing again").toBe(shown);
 		const copyContainer = el.shadowRoot?.querySelector<HTMLElement>(".body-container");
 		if (!copyContainer) throw new Error("the body container doesn't show");
 		expect(el.copyOf(copyContainer.getAttribute("data-copy") ?? "")).toBe(BODY);

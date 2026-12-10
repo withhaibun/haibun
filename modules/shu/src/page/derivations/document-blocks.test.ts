@@ -8,7 +8,7 @@
 import { describe, it, expect } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { splitDocumentBlocks, finalizeBlocks, blocksByEvent, blockIndexForHeading, type TArtifactResolver, type TDocBlock } from "./document-blocks.js";
-import { withHeadingAnchors } from "./markdown-render.js";
+import { renderRefBody } from "./markdown-render.js";
 import { screenshotLabel } from "../../domains/elements.js";
 import { NO_HTML, type TSafeHtml } from "./safe-html.js";
 import { sanitizedHtml } from "./sanitized-html.js";
@@ -142,15 +142,13 @@ describe("finalizeBlocks", () => {
 
 const b = (id: string, rawTime: number): TDocBlock => ({ html: markup(`<div class="log-row" data-id="${id}">x</div>`), id, rawTime });
 
-describe("withHeadingAnchors", () => {
+describe("a rendered markdown heading", () => {
 	// A prose block's markdown headings carry the same anchor as scenario headings. A link "skip to [the contents](#contents)"
 	// in a feature's introduction then targets that feature's own "## Contents" heading.
-	it("stamps a rendered markdown heading with its name as an anchor", async () => {
-		const { default: MarkdownIt } = await import("markdown-it");
-		const md = new MarkdownIt();
-		withHeadingAnchors(md);
-		expect(md.render("## Contents")).toContain('data-heading="contents"');
-		expect(md.render("## The graph and its views")).toContain('data-heading="the-graph-and-its-views"');
+	it("carries its name as an anchor", () => {
+		const refs = { isType: () => false, propertyDefinition: () => undefined, locatedAt: () => undefined };
+		expect(renderRefBody("## Contents", refs)).toContain('data-heading="contents"');
+		expect(renderRefBody("## The graph and its views", refs)).toContain('data-heading="the-graph-and-its-views"');
 	});
 });
 

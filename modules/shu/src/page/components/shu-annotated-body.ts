@@ -28,7 +28,6 @@ import { defineElement } from "../controllers/element-controller.js";
 import { html, nothing, type TemplateResult, type PropertyValues } from "lit";
 import { property, state } from "lit/decorators.js";
 import { safeHTML, setSafeHtml, type TSafeHtml } from "../derivations/safe-html.js";
-import { sanitizedInlineHtml } from "../derivations/sanitized-html.js";
 import { createTextAnnotator, W3CTextFormat, type TextAnnotator, type THighlightStyle } from "./recogito.js";
 import { stateBadgeTpl } from "./state-badge.js";
 import { noteStaleBadge } from "../derivations/state-badge.js";
@@ -57,7 +56,7 @@ import { railMarks, railTotalAndWindow } from "./annotation-rail.js";
 import { revealInDocument } from "./reveal.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { BODY_READING_STYLE } from "../derivations/markdown.js";
-import { renderContentHtml, refSanitizeOptions } from "../derivations/markdown-render.js";
+import { renderContentHtml, sanitizeInlineBody } from "../derivations/markdown-render.js";
 import { classIriOf, getIdField, getPropertyOrder, getRels, getTitledBy, hasCatalog, refContext } from "../controllers/catalog-controller.js";
 import { extractFieldEntries, titleFields } from "../controllers/record-controller.js";
 import { instanceLabel } from "../derivations/record-fields.js";
@@ -82,9 +81,6 @@ import "./shu-refusal.js";
 const QUOTE_SELECTED = "quote-selected";
 
 /** Characters of surrounding text captured as a selection's prefix/suffix, so a short or repeated quote re-anchors to the right spot. */
-/** The ref sanitize allowlist plus inline style, which the annotation gutter's highlight spans carry. */
-const STYLED_REF_SANITIZE = { ...refSanitizeOptions, ADD_ATTR: ["style", ...refSanitizeOptions.ADD_ATTR] };
-
 const CONTEXT_CHARS = 32;
 
 /** A pending author action: the passage the user selected, the context that makes it a reliable anchor, and the
@@ -168,9 +164,6 @@ const ANNOTATED_BODY_STYLE = `
 	shu-annotated-body .annotation-tag button { font: inherit; color: var(--shu-fg-muted); background: none; border: none; padding: 0; cursor: pointer; min-height: var(--shu-control-target); }
 	shu-annotated-body .annotation-compose input { width: 30ch; min-height: var(--shu-control-target); box-sizing: border-box; padding: var(--shu-space-1) var(--shu-space-2); border: var(--shu-border-w) solid var(--shu-accent); border-radius: var(--shu-radius); font: inherit; font-size: var(--shu-font-sm); background: var(--shu-bg-elevated); color: var(--shu-fg); box-shadow: 0 var(--shu-border-w) var(--shu-space-2) var(--shu-shadow); }
 `;
-
-/** A body's inline HTML, sanitized with its references' attributes and without a remote load. */
-const sanitizeInlineBody = (dirty: string): TSafeHtml => sanitizedInlineHtml(dirty, STYLED_REF_SANITIZE);
 
 /** A link of the record the view offers as a control: the link, what following it does, and the action its step requires. */
 type TOfferedControl = { link: TCallLink; summary: string; capability: string };

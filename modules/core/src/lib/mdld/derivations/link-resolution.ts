@@ -70,8 +70,8 @@ function locatedPart(href: string, document: TDocumentLocation): { location: str
 /**
  * Returns what `href` denotes. A `#Type:id` or `#Type` of a persisted type names a record or a type. An address on the web and a compact
  * IRI of a bound prefix are external. In a text read from `document`, a path from the document, or an in-page `#anchor`, names the record
- * the vocabulary locates at that path (`locatedAt`), with the element its fragment names. Any other href is unresolved, with the reason a
- * reader reads.
+ * the vocabulary locates at that path (`locatedAt`), with the element its fragment names; in another text an in-page `#anchor` names an
+ * element of the text itself. Any other href is unresolved, with the reason a reader reads.
  */
 export function resolvedLink(href: string, vocab: TLinkLocator, document?: TDocumentLocation): TResolvedLink {
 	const typed = resolveLinkTarget(href, vocab.isType);
@@ -81,8 +81,9 @@ export function resolvedLink(href: string, vocab: TLinkLocator, document?: TDocu
 	const prefix = COMPACT_IRI.exec(href)?.[1];
 	if (prefix !== undefined && prefix in TERM_NAMESPACES) return { kind: LINK_TARGET.external, href: iriIn(TERM_NAMESPACES, href) };
 	if (href === "" || COMPACT_IRI.test(href)) return { kind: LINK_TARGET.unresolved, href, reason: `"${href}" names neither a record of the store nor an address on the web` };
+	if (document === undefined && href.startsWith(FRAGMENT)) return { kind: LINK_TARGET.element, id: decodeURIComponent(href.slice(1)) };
 	if (document === undefined)
-		return { kind: LINK_TARGET.unresolved, href, reason: `"${href}" is a path or an anchor, and the text doesn't state the document it was read from, which the path starts at` };
+		return { kind: LINK_TARGET.unresolved, href, reason: `"${href}" is a path, and the text doesn't state the document it was read from, which the path starts at` };
 	const { location, anchor } = locatedPart(href, document);
 	const address = vocab.locatedAt(location);
 	if (address === undefined) return { kind: LINK_TARGET.unresolved, href, reason: `"${href}" names ${location}, and no persisted type names its records by a path` };
@@ -90,13 +91,14 @@ export function resolvedLink(href: string, vocab: TLinkLocator, document?: TDocu
 }
 
 /** Returns the href that opens what a resolved link denotes in a text the store holds: a record's `#Type:id` with its part, a type's
- *  `#Type`, or the href itself. */
+ *  `#Type`, an element's `#id`, or the href itself. */
 export function storedHref(resolved: TResolvedLink): string {
 	if (resolved.kind === LINK_TARGET.record) {
 		const href = typedHref(resolved.address.persistedAs, resolved.address.id);
 		return resolved.anchor === undefined ? href : `${href}${PART_DIRECTIVE}${partDirectiveFor(resolved.anchor)}`;
 	}
-	return resolved.kind === LINK_TARGET.type ? typedHref(resolved.persistedAs) : resolved.href;
+	if (resolved.kind === LINK_TARGET.type) return typedHref(resolved.persistedAs);
+	return resolved.kind === LINK_TARGET.element ? `${FRAGMENT}${encodeURIComponent(resolved.id)}` : resolved.href;
 }
 
 /** Returns the `Type:id` of each record a text's anchors declare. */

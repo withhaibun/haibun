@@ -16,12 +16,16 @@ import { readingActualityFeature } from "../client-cache/controllers/device-cont
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { html, nothing, type TemplateResult } from "lit";
-import { stepPathOf, type TNamedRef, type TRef, type TRefTarget } from "../derivations/markdown.js";
+import type { DirectiveResult } from "lit/directive.js";
+import { elementOf, externalOf, stepPathOf, unresolvedOf, type TNamedRef, type TRef, type TRefTarget } from "../derivations/markdown.js";
 import { paneOfEntry, requestPaneFrom } from "../controllers/pane-controller.js";
 import { addsToSelection, columnEntryOf, type DesiredPane } from "../derivations/pane-kinds.js";
 import { typeShownIn } from "../controllers/catalog-controller.js";
 import type { TEvidence } from "../domains/claims.js";
 import { SHU_TAG } from "../../domains/elements.js";
+import { safeMarkup, type TSafeHtml } from "../derivations/safe-html.js";
+import { revealInDocument } from "./reveal.js";
+import { HEADING_ANCHOR_ATTRIBUTE } from "@haibun/core/lib/mdld/derivations/markdown.js";
 
 /** The class of a link that opens a pane in the column browser. */
 const COL_LINK = "col-link";
@@ -42,6 +46,7 @@ const PANE_OF: { [K in TNamedRef["kind"]]: (target: TRefTarget<K>) => DesiredPan
  *  reference to a fact's step opens the step that produced it, and before the page reads an actuality feature a step's path
  *  doesn't name a record. */
 export function desiredPaneFor(ref: TRef): DesiredPane | null {
+	if (elementOf(ref) !== undefined || externalOf(ref) !== undefined || unresolvedOf(ref) !== undefined) return null;
 	const path = stepPathOf(ref);
 	if (path === undefined) return (PANE_OF[(ref as TNamedRef).kind] as (target: TRef["target"]) => DesiredPane)(ref.target);
 	const actualityFeature = readingActualityFeature();
@@ -114,13 +119,49 @@ export const passageHref = ({ quote, source }: TEvidence): string | undefined =>
 export const passageName = (what: string, { source, extractedBy }: TEvidence): string =>
 	`${what} as ${source.label} ${source.id} quotes it${extractedBy === undefined ? "" : `, which step ${extractedBy} extracted`}`;
 
-/** What a link to a pane states beside its address: its page target, its accessible name where its text alone doesn't state where it
- *  goes, and its class where it isn't a column link. */
-export type TLinkAttributes = { readonly concern?: TPageConcern; readonly label?: string; readonly linkClass?: string };
+/** What a link states beside its address: its page target, its accessible name where its text alone doesn't state where it goes, its
+ *  title, and its class where it isn't a column link. */
+export type TLinkAttributes = { readonly concern?: TPageConcern; readonly label?: string; readonly title?: string; readonly linkClass?: string };
 
-/** A link to a pane: an anchor whose href is the pane's address. Without an address, the text alone. */
-export const linkTpl = (href: string | undefined, text: string, attributes?: TLinkAttributes): TemplateResult | string => {
-	if (href === undefined) return text;
+/** A link the page follows in its own tab: an anchor whose href is a pane's address, which the page opens as a column
+ *  (`followPaneLink`), or another of the page's addresses, such as its sign-in. Without an address, the content alone. Every link of a view is this anchor, `elementLinkTpl`'s or `externalLinkTpl`'s. */
+export function linkTpl(href: string, content: string | TemplateResult, attributes?: TLinkAttributes): TemplateResult;
+export function linkTpl<C extends string | TemplateResult>(href: string | undefined, content: C, attributes?: TLinkAttributes): TemplateResult | C;
+export function linkTpl<C extends string | TemplateResult>(href: string | undefined, content: C, attributes?: TLinkAttributes): TemplateResult | C {
+	if (href === undefined) return content;
 	const linkClass = attributes?.linkClass === undefined ? COL_LINK : attributes.linkClass;
-	return html`<a class=${linkClass} href=${href} data-concern=${attributes?.concern?.concern ?? nothing} data-concern-key=${attributes?.concern?.key ?? nothing} ${labelledAs(attributes?.label)}>${text}</a>`;
+	return html`<a class=${linkClass} href=${href} title=${attributes?.title ?? nothing} data-concern=${attributes?.concern?.concern ?? nothing} data-concern-key=${attributes?.concern?.key ?? nothing} ${labelledAs(attributes?.label)}>${content}</a>`;
+}
+
+/** Reveals the element a text names by `id` (a heading's `data-heading`, or an element's id), found from `from` outward through each
+ *  shadow root that holds it, so a link in a text reveals the heading of the text it is in. Returns whether the text shows the element. */
+export function revealNamedElement(from: Node, id: string): boolean {
+	const selector = `[${HEADING_ANCHOR_ATTRIBUTE}="${CSS.escape(id)}"], [id="${CSS.escape(id)}"]`;
+	for (let root = from.getRootNode(); ; ) {
+		const found = (root as ParentNode).querySelector?.(selector);
+		if (found) {
+			revealInDocument(found, { block: "start", inline: "nearest", behavior: "smooth" });
+			return true;
+		}
+		if (!(root instanceof ShadowRoot)) return false;
+		root = root.host.getRootNode();
+	}
+}
+
+/** A link to an element of the text it is in, by the element's id: the click scrolls the element into view, and the event goes on to the
+ *  column, which may hold the text's element outside what it renders (`#goToHeading`). */
+export const elementLinkTpl = (id: string, content: string | TemplateResult, attributes?: TLinkAttributes): TemplateResult => {
+	const onClick = (e: Event): void => {
+		e.preventDefault();
+		revealNamedElement(e.currentTarget as Node, id);
+	};
+	return html`<a class=${attributes?.linkClass ?? nothing} href=${`#${id}`} title=${attributes?.title ?? nothing} ${labelledAs(attributes?.label)} @click=${onClick}>${content}</a>`;
 };
+
+/** A link to an address outside the page's panes: a web address, a served file or another page, which the browser opens in a tab of its
+ *  own, so the page the reader reads stays. The elements under the link don't take the click. */
+export const externalLinkTpl = (href: string | DirectiveResult, content: string | TemplateResult, attributes?: TLinkAttributes): TemplateResult =>
+	html`<a class=${attributes?.linkClass ?? nothing} href=${href} target="_blank" rel="noopener" title=${attributes?.title ?? nothing} data-concern=${attributes?.concern?.concern ?? nothing} data-concern-key=${attributes?.concern?.key ?? nothing} ${labelledAs(attributes?.label)} @click=${(e: Event) => e.stopPropagation()}>${content}</a>`;
+
+/** The markup of `externalLinkTpl` for a view that writes markup: a link to an address outside the page's panes. */
+export const externalLinkMarkup = (href: string, text: string): TSafeHtml => safeMarkup`<a href="${href}" target="_blank" rel="noopener">${text}</a>`;

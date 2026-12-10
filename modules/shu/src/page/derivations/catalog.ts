@@ -51,8 +51,8 @@ export type TCatalog = {
 	classIris: Record<string, string>;
 	titledBy: Record<string, TTitledBy>;
 	instrumentationTypes: Set<string>;
-	/** The types that name a record by its path or its web address (`locatingField`), which a document's link names. */
-	locatingTypes: string[];
+	/** The field of each type that names a record by its path or its web address (`locatingField`), by the type, which a document's link names. */
+	locatingFields: Record<string, string>;
 	/** Each edge's relation, by the edge's name. */
 	edgeRels: Record<string, string>;
 	roleEdgeLabels: readonly string[];
@@ -131,7 +131,7 @@ function derive({ concerns, domains }: TCatalogSource): TCatalog {
 		classIris: {},
 		titledBy: {},
 		instrumentationTypes: new Set(),
-		locatingTypes: [],
+		locatingFields: {},
 		edgeRels: {},
 		roleEdgeLabels: [],
 		containerEdgeLabels: [],
@@ -147,7 +147,8 @@ function derive({ concerns, domains }: TCatalogSource): TCatalog {
 		catalog.types.push(label);
 		if (concern.displayLabel !== undefined) catalog.titledBy[label] = { key: concern.displayLabel, through: concern.edges[concern.displayLabel] !== undefined };
 		if (concern.instrumentation) catalog.instrumentationTypes.add(label);
-		if (locatingField(concern.keys, (field) => concern.properties[field]?.rel) !== undefined) catalog.locatingTypes.push(label);
+		const locating = locatingField(concern.keys, (field) => concern.properties[field]?.rel);
+		if (locating !== undefined) catalog.locatingFields[label] = locating;
 		catalog.idFields[label] = concern.idField;
 		if (concern.asType !== undefined) catalog.classIris[label] = concern.asType;
 		if (concern.queryable.length > 0) catalog.queryable[label] = concern.queryable;

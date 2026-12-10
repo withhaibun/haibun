@@ -33,6 +33,7 @@ import { artifactAt, artifactUrl } from "../controllers/artifact-controller.js";
 import { readAgainControl, unavailableOrEmpty } from "./empty-state.js";
 import { actualityUnavailable } from "./actuality-states.js";
 import { actionRef, originLink, stepPathTpl, recordRef } from "./shu-ref.js";
+import { externalLinkTpl } from "./ref-navigation.js";
 import { StepLineSchema, type TStepLine } from "@haibun/core/lib/seq-path.js";
 import { stepPathOfEvent } from "../derivations/steps.js";
 import { artifactOf } from "@haibun/core/lib/domains/run-artifact.js";
@@ -434,7 +435,7 @@ export class ShuMonitorColumn extends ShuElement<typeof MonitorColumnSchema> {
 		// What the step produced, beside its words: the row of the step a reader sees is where a screenshot taken during it
 		// is shown, and pressing one opens the image itself.
 		const produced = r.produced?.length
-			? html`<span class="produced" data-concern=${SHU_CONCERNS["monitor-produced"]}>${r.produced.map((one) => html`<a href=${artifactAt(one.url, MONITOR_SOURCE)} target="_blank" rel="noreferrer" title=${one.what}><img src=${artifactAt(one.url, MONITOR_SOURCE)} alt=${one.what} loading="lazy" decoding="async" /></a>`)}</span>`
+			? html`<span class="produced" data-concern=${SHU_CONCERNS["monitor-produced"]}>${r.produced.map((one) => externalLinkTpl(artifactAt(one.url, MONITOR_SOURCE), html`<img src=${artifactAt(one.url, MONITOR_SOURCE)} alt=${one.what} loading="lazy" decoding="async" />`, { title: one.what }))}</span>`
 			: "";
 		// A substep names which step it was run to carry out, and reading that step from here is the same act as reading
 		// its own row: a reader shown a step of the machinery is one press from the step of the feature that ran it.

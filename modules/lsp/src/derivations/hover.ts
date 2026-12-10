@@ -28,16 +28,18 @@ export function hoverOf({ step }: TPlacedStep): Hover {
 	return { contents: { kind: "markdown", value: `### ${stepperName}\n\`${patternOf(step.action.step)}\`\n\n**Parameters:**\n${parameters}` } };
 }
 
-/** A hover's markdown for a link: what its href denotes, as the mdld area resolves it, a record by its type and id, a type, an address
- *  outside the store, or why it denotes nothing a reader follows. */
+/** A hover's markdown for a link: what its href denotes, as the mdld area resolves it, a record by its type and id, a type, an element
+ *  of the text, an address outside the store, or why it denotes nothing a reader follows. */
 export function linkHoverOf(resolved: TResolvedLink): Hover {
 	const said =
 		resolved.kind === LINK_TARGET.record
 			? `Opens the ${resolved.address.persistedAs} \`${resolved.address.id}\`${resolved.anchor === undefined ? "" : `, at ${partDirectiveFor(resolved.anchor)}`}`
 			: resolved.kind === LINK_TARGET.type
 				? `Opens the type ${resolved.persistedAs}`
-				: resolved.kind === LINK_TARGET.external
-					? `Opens ${resolved.href} outside the store`
-					: `Doesn't open: ${resolved.reason}`;
+				: resolved.kind === LINK_TARGET.element
+					? `Opens the element \`${resolved.id}\` of this text`
+					: resolved.kind === LINK_TARGET.external
+						? `Opens ${resolved.href} outside the store`
+						: `Doesn't open: ${resolved.reason}`;
 	return { contents: { kind: "markdown", value: said } };
 }

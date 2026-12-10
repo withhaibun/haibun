@@ -5,13 +5,13 @@
 import { html } from "lit";
 import { type TEmptyState, type TLeadsOn } from "./empty-state.js";
 import "./shu-refusal.js";
-import { paneHref } from "./ref-navigation.js";
+import { linkTpl, paneHref } from "./ref-navigation.js";
 import type { ActualitySource } from "../client-cache/ports.js";
 import { SHU_TAG, SHU_VIEW_TITLE } from "../../domains/elements.js";
 
 /** The monitor, which reads actuality. */
 export const actualityStepsNext = (): TLeadsOn =>
-	html`Read actuality in <a href=${paneHref({ paneType: "component", tag: SHU_TAG.MONITOR_COLUMN, label: SHU_VIEW_TITLE.monitor })}>the monitor</a>.`;
+	html`Read actuality in ${linkTpl(paneHref({ paneType: "component", tag: SHU_TAG.MONITOR_COLUMN, label: SHU_VIEW_TITLE.monitor }), "the monitor")}.`;
 
 /** Why a view couldn't read actuality, as the refusal with its remedy, or undefined where it was read. */
 export const actualityUnavailable = (run: ActualitySource): TEmptyState | undefined =>

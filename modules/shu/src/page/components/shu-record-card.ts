@@ -23,6 +23,7 @@ import { defineElement } from "../controllers/element-controller.js";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
 import { shuBaseStyles, SHU_METADATA_CSS } from "./styles.js";
 import { originLink, recordRef } from "./shu-ref.js";
+import { externalLinkTpl } from "./ref-navigation.js";
 import { accessMarkTpl } from "./shu-access-level.js";
 import { marksRecord } from "../derivations/access.js";
 import { formatInstant, readerZone } from "../derivations/time-format.js";
@@ -50,8 +51,7 @@ export type TCardPlace = Pick<
 /** Returns a slot that names a record as a link to it; a web address, as a link that shows it without its scheme; else its text. */
 function slotTpl(slot: TCardRef | { text: string; origin?: string }): TemplateResult {
 	if ("address" in slot) return html`${recordRef(slot.address, slot.text)}${slot.origin === undefined ? nothing : html` · ${originLink(slot.origin)}`}`;
-	if (slot.origin !== undefined && slot.text.startsWith(slot.origin))
-		return html`<a href=${slot.text} target="_blank" rel="noopener" @click=${(e: Event) => e.stopPropagation()}>${slot.text.replace(/^https?:\/\//, "")}</a>`;
+	if (slot.origin !== undefined && slot.text.startsWith(slot.origin)) return externalLinkTpl(slot.text, slot.text.replace(/^https?:\/\//, ""));
 	return html`<span>${slot.text}</span>`;
 }
 

@@ -5,7 +5,7 @@ import type { TCatalog } from "./catalog.js";
 
 /** The vocabulary of `catalog`: a declared rel's range, and an edge a type declares is a link to a record. A type maps a term to the field
  *  that declares it, and a page reads each level a type holds, so a type states no levels here. */
-export function catalogVocabulary(catalog: Pick<TCatalog, "types" | "idFields" | "fieldRels" | "edgeRels" | "instrumentationTypes" | "locatingTypes">): TLinkVocabulary {
+export function catalogVocabulary(catalog: Pick<TCatalog, "types" | "idFields" | "fieldRels" | "edgeRels" | "instrumentationTypes" | "locatingFields">): TLinkVocabulary {
 	const ranges = new Map<string, string>(Object.values(LinkRelations).flatMap((entry) => ((entry as { abstract?: boolean }).abstract ? [] : [[entry.rel, entry.range]])));
 	for (const edge of Object.keys(catalog.edgeRels)) ranges.set(edge, "iri");
 	const types = new Set(catalog.types);
@@ -19,6 +19,6 @@ export function catalogVocabulary(catalog: Pick<TCatalog, "types" | "idFields" |
 			const fields = Object.entries(catalog.fieldRels[name] ?? {});
 			return { levels: [], id, instrumentation: catalog.instrumentationTypes.has(name), fieldOf: (term) => fields.find(([, rel]) => rel === term)?.[0] };
 		},
-		locatedAt: locatedAtOf(catalog.locatingTypes),
+		locatedAt: locatedAtOf(Object.keys(catalog.locatingFields)),
 	};
 }

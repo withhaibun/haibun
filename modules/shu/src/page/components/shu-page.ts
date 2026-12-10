@@ -24,7 +24,7 @@ import { activePane, pageContext, stripPanes, timeCursor } from "../controllers/
 import { paneOpsFor } from "../derivations/affordances.js";
 import { BreadcrumbNavSchema, FilterChangeSchema } from "../domains/page-state.js";
 import type { TPageOpening } from "../pipelines/open-page.js";
-import { followPaneLink } from "./ref-navigation.js";
+import { followPaneLink, linkTpl } from "./ref-navigation.js";
 import { dispatchSubjectEvent } from "../controllers/subject-controller.js";
 import { SCOPE, entryOf, entryOfContext } from "../domains/current-subject.js";
 import { reloadFor } from "../controllers/remedy-controller.js";
@@ -334,7 +334,7 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 	/** The link to the page this site serves that pairs the page's key, where the deployment names one. */
 	#pairing(): TemplateResult | typeof nothing {
 		const page = deploymentPairingPage();
-		return page === undefined ? nothing : html`<p><a href=${page} data-concern=${SHU_CONCERNS["pairing-page"]}>Pair this browser</a>, such as with a passkey.</p>`;
+		return page === undefined ? nothing : html`<p>${linkTpl(page, "Pair this browser", { concern: pageConcern("pairing-page"), linkClass: "" })}, such as with a passkey.</p>`;
 	}
 
 	/** What the page shows: the key to give where the reader may not read, why the page didn't start, or the page's columns. */

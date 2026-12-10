@@ -44,7 +44,7 @@ const TARGET = "shu view target";
 const PAGE = "the page";
 const DOCUMENT = PANES.DOCUMENT;
 /** The roles the library finds elements by, with the name each states. */
-const ROLE = { button: "button", checkbox: "checkbox", option: "option", img: "img", dialog: "dialog" } as const;
+const ROLE = { button: "button", checkbox: "checkbox", option: "option", img: "img", dialog: "dialog", link: "link" } as const;
 /** The state of a chip's box that a reader ticks. */
 const CHECKED: TElementState = "checked";
 /** The entry of a graph's reading that states it is the active node, which a role target doesn't filter by its state. */
@@ -84,6 +84,7 @@ export const views = {
 	controlShows: (view: string, control: string, value: string) => `control ${targetTerm(control)} of view ${targetTerm(view)} shows ${value}`,
 	controlIsTicked: (view: string, control: string) => `control ${targetTerm(control)} of view ${targetTerm(view)} is ticked`,
 	columnIsActive: (match: string) => `column ${match} is active`,
+	linkOpensColumn: (text: string, match: string, target: string) => `link ${text} in column ${match} opens column ${target}`,
 	activateColumn: (match: string) => `activate column ${match}`,
 	closeColumn: (match: string) => `close column ${match}`,
 	showColumnDetails: (match: string) => `show the details of column ${match}`,
@@ -209,6 +210,9 @@ const paneMatching = [
 	`compose ${TARGET} as page-locator with ${TARGET_ORDINAL.first}${concernLocator(PANE_CONCERN, { text: "{match}", op: "*=" })}`,
 	`set ${PANE_LABEL} as page-concern to "${TARGET_ORDINAL.first}${T["pane-label"]}"`,
 ];
+/** The link named `{text}` within a column, which a wayfare presses in the column `paneMatching` names. */
+const LINK_NAMED = "shu link";
+const linkNamed = `compose ${LINK_NAMED} as page-role with ${roleTarget(ROLE.link, "{text}", { position: TARGET_ORDINAL.first })}`;
 /** The option of the scene picker named `{name}`, a scene a graph offers, in the variable `TARGET`. An option of a closed select
  *  isn't shown, so a wayfare counts it in place of waiting for it to show. */
 const SCENE_NAMED = `compose ${TARGET} as page-role with ${roleTarget(ROLE.option, "{name}", { exactly: true })}`;
@@ -326,6 +330,12 @@ export const backgrounds: TKirejiExport = {
 		"Every view shows in a column of the strip, which its address segment names. A press on a column's label makes it the active column, its close control removes it from the strip, and its inspect tap action shows its details, its schema and its summary, and what it states beyond its reading.",
 		...proved("Read the active column", [attributeMatches(STRIP, SHU_ATTR.ACTIVE_PANE, "*{match}*")], views.columnIsActive("{match}")),
 		...proved("Press a column's label", [...paneMatching, `in ${TARGET}, click ${PANE_LABEL}`], views.activateColumn("{match}")),
+		"A link in a column's text opens what it names as a column of the strip, which becomes the active column, so the page the reader reads stays.",
+		...proved(
+			"Follow a link in a column",
+			[...paneMatching, linkNamed, `in ${TARGET}, click ${LINK_NAMED}`, attributeMatches(STRIP, SHU_ATTR.ACTIVE_PANE, "*{target}*")],
+			views.linkOpensColumn("{text}", "{match}", "{target}"),
+		),
 		...proved(
 			"Close a column",
 			[...paneMatching, ...tapAction(T["tap-action-close"]), `in ${TARGET}, click ${PANE_LABEL}`, `wait until ${TARGET} is gone`],

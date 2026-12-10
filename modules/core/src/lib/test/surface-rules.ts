@@ -323,6 +323,32 @@ export function routeSurfaceFindings(sources: TSources, allowedFiles: readonly s
 		});
 }
 
+export const HAND_BUILT_LINK = "writes an anchor element outside the page's link components";
+/** An anchor's opening tag, as a template's text writes it. */
+const ANCHOR_TAG = /<a[\s>]/;
+/** A test module, whose templates state what a page shows rather than render it. */
+const TEST_SOURCE = /\.test\.ts$/;
+/** The roots of a repository's views and the files that are its link components, where it renders a page. */
+export type TLinkComponents = { readonly views: readonly string[]; readonly homes: readonly string[] };
+
+/** Each anchor element a view's template writes outside the link components `homes` lists, so every link of a page opens what it names
+ *  the one way its components do. A view is a file under a root `views` lists, apart from its tests. */
+export function handBuiltLinkFindings(sources: TSources, { views, homes }: TLinkComponents): TFound[] {
+	const home = new Set(homes);
+	return [...sources]
+		.filter(([file]) => views.some((root) => file.startsWith(`${root}/`)) && !home.has(file) && !TEST_SOURCE.test(file))
+		.flatMap(([file, source]) => {
+			const found: TFound[] = [];
+			const visit = (node: ts.Node): void => {
+				if ((ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateLiteralToken(node)) && ANCHOR_TAG.test(node.text))
+					found.push({ file, finding: HAND_BUILT_LINK, line: lineOf(node) });
+				ts.forEachChild(node, visit);
+			};
+			visit(source);
+			return found;
+		});
+}
+
 export const READS_PROCESS_ENV = "reads process.env outside the allowed entry readers";
 export const MUTATES_PROCESS_ENV = "mutates process.env";
 const PROCESS_MODULES = new Set(["process", "node:process"]);

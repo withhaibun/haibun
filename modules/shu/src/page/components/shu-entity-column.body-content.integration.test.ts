@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Body sub-resources MUST always render when present. Selecting a file, note, document, etc. shows its
-// content (one iframe per active type, a switcher when several types exist), even when the entity has few scalar
+// content (inline, or in a frame for foreign HTML, with a switcher when several types exist), even when the entity has few scalar
 // fields, which previously misclassified it as a "stub" and dropped the content. Regression guard for that.
 import { bodyRendered, newPage, stepsShown, TestConduit } from "../../test/setup.js";
 import { catalogOf, declareRegistry, declareSpec } from "../../test/catalog-fixture.js";
@@ -48,15 +48,21 @@ describe("entity body content renders for every type and view that should show i
 		provideLayout();
 	});
 
-	it("email with html + plain bodies: shows the body iframe and a switcher button per type", async () => {
+	it("email with html + plain bodies: shows the plain text inline and a switcher button per type", async () => {
 		const html = await render("Email", { id: "e1", from: "a@x", subject: "Hi" }, [
 			{ id: "b-html", content: "<p>hello</p>", mediaType: "text/html" },
 			{ id: "b-text", content: "hello", mediaType: "text/plain" },
 		]);
-		expect(html).toContain(`data-concern="${SHU_CONCERNS["body-frame"]}"`);
+		expect(html).toContain(`data-reading="${readingKey("b-text", "text/plain")}" data-concern="${SHU_CONCERNS["body-content"]}"`);
 		expect(html).toContain('class="content-toolbar"'); // the rendered switcher container, not the CSS rule
 		expect(html).toContain("text/html");
 		expect(html).toContain("text/plain");
+	});
+
+	it("email with only an html body: shows the foreign html in the sandboxed body frame", async () => {
+		const html = await render("Email", { id: "e2", subject: "Hi" }, [{ id: "h", content: "<p>hello</p>", mediaType: "text/html" }]);
+		expect(html).toContain(`<iframe`);
+		expect(html).toMatch(new RegExp(`<iframe[^>]*data-concern="${SHU_CONCERNS["body-frame"]}"`));
 	});
 
 	it("email with one Body whose text is markdown and whose representations are html and plain text: a switcher button per form", async () => {
@@ -81,34 +87,34 @@ describe("entity body content renders for every type and view that should show i
 		).toEqual([readingKey("b", "text/markdown")]);
 	});
 
-	it("file with a single markdown body: shows the iframe (one type doesn't need a switcher)", async () => {
+	it("file with a single markdown body: shows it inline (one type doesn't need a switcher)", async () => {
 		const html = await render("File", { id: "f1", name: "notes.md" }, [{ id: "fb", content: "# Notes", mediaType: "text/markdown" }]);
-		expect(html).toContain(`data-concern="${SHU_CONCERNS["body-frame"]}"`);
+		expect(html).toContain(`data-concern="${SHU_CONCERNS["body-content"]}"`);
 		expect(html).not.toContain('class="content-toolbar"');
 	});
 
 	it("note with a markdown body shows its content", async () => {
 		const html = await render("Note", { id: "c1", attributedTo: "did:web:x" }, [{ id: "cb", content: "looks good", mediaType: "text/markdown" }]);
-		expect(html).toContain(`data-concern="${SHU_CONCERNS["body-frame"]}"`);
+		expect(html).toContain(`data-concern="${SHU_CONCERNS["body-content"]}"`);
 	});
 
 	it("document with a json body shows its content under a disclosure that starts closed, as the record's Data does", async () => {
 		const html = await render("Document", { id: "doc1", issuer: "did:web:i", subject: "did:web:s" }, [
 			{ id: "vb", content: '{"age_over_18":true}', mediaType: "application/json" },
 		]);
-		expect(html).toContain(`data-concern="${SHU_CONCERNS["body-frame"]}"`);
+		expect(html).toContain(`data-concern="${SHU_CONCERNS["body-content"]}"`);
 		expect(html).toContain(`<details class="shu-disclosure" data-concern="${SHU_CONCERNS["body-document"]}"`);
 	});
 
 	it("REGRESSION: an entity with only an id plus a body still renders the content (not hidden as a stub)", async () => {
 		const html = await render("File", { id: "only-id" }, [{ id: "ob", content: "# Body is the substance", mediaType: "text/markdown" }]);
-		expect(html).toContain(`data-concern="${SHU_CONCERNS["body-frame"]}"`);
+		expect(html).toContain(`data-concern="${SHU_CONCERNS["body-content"]}"`);
 		expect(html).not.toContain(`data-concern="${SHU_CONCERNS["entity-stub"]}"`);
 	});
 
-	it("skips bodies without content or mediaType (doesn't render an empty iframe)", async () => {
+	it("skips bodies without content or mediaType (doesn't render an empty body)", async () => {
 		const html = await render("File", { id: "f2", name: "x" }, [{ id: "empty", content: "", mediaType: "text/markdown" }]);
-		expect(html).not.toContain(`data-concern="${SHU_CONCERNS["body-frame"]}"`);
+		expect(html).not.toContain(`data-concern="${SHU_CONCERNS["body-content"]}"`);
 	});
 
 	it("REGRESSION: a literal body-presentation field (content) renders as an inline block, not dropped and not a stub", async () => {

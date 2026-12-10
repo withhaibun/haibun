@@ -12,7 +12,7 @@ import { renderRefBody } from "../../derivations/markdown-render.js";
 import { asRendered } from "./rendered-rows.js";
 import { rowOfRecord, type TActualityRow } from "./actuality-rows.js";
 
-const refs = { isType: () => false, propertyDefinition: () => undefined };
+const refs = { isType: () => false, locatedAt: () => undefined, propertyDefinition: () => undefined };
 
 const RUN = "1700000000000-1";
 /** The row of a step's record: its text, and the stepper and action it called. */

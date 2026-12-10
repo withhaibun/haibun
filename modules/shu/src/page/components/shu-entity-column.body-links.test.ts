@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 /**
- * A record's body is shown in a sandboxed iframe, where a reference doesn't work, so the references the body makes are
- * listed beside it, once each: a markdown body's `#Type:id` links and an HTML body's.
+ * A record's body the page renders shows inline, and each of its links is the page's link component, `<shu-ref>`: a record, a type,
+ * an address outside the store, or a link that opens nothing, which states why.
  */
 import { type TCatalogSpec, declareSpec } from "../../test/catalog-fixture.js";
 import { bodyRendered, newPage } from "../../test/setup.js";
 import { beforeEach, describe, expect, it } from "vitest";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
+import { LINK_TARGET } from "@haibun/core/lib/mdld/domains/typed-links.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
 import { provideLayout } from "../../test/jsdom-layout.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
@@ -24,18 +25,18 @@ const META: TCatalogSpec = {
 	ui: {},
 };
 
-/** The references listed beside a body of this text and media type. */
-async function refsBeside(content: string, mediaType: string) {
+/** The links of a body of this text and media type, as the page shows them. */
+async function linksOf(content: string, mediaType: string) {
 	const column = document.body.appendChild(new ShuEntityColumn());
 	column.openProducts({ _type: NOTE, _summary: "n-1", id: "n-1", hasBody: [{ id: "b-1", content, mediaType }] });
 	await bodyRendered(column);
-	return [...(column.shadowRoot?.querySelectorAll(`${targetSelector(SHU_TARGETS["body-refs"])} shu-ref`) ?? [])].map((ref) => [
+	return [...(column.shadowRoot?.querySelectorAll(`${targetSelector(SHU_TARGETS["body-content"])} shu-ref`) ?? [])].map((ref) => [
 		ref.getAttribute("kind"),
 		JSON.parse(ref.getAttribute("linkTarget") ?? "{}"),
 	]);
 }
 
-describe("the references a record's body makes", () => {
+describe("the links of a record's body", () => {
 	beforeEach(() => {
 		newPage();
 		provideLayout();
@@ -43,16 +44,20 @@ describe("the references a record's body makes", () => {
 		document.body.innerHTML = "";
 	});
 
-	it("are listed beside the body, once each, from markdown and from HTML", async () => {
-		const survey = [REF_DENOTES.individual, { persistedAs: SURVEY, id: "s-1" }];
-		expect(await refsBeside(`See [the survey](#${SURVEY}:s-1), [again](#${SURVEY}:s-1) and [surveys](#${SURVEY}).`, MEDIA_TYPE.markdown)).toEqual([
-			survey,
+	it("are each the page's link component, in the body the page renders, so each opens its target", async () => {
+		const links = await linksOf(
+			`See [the survey](#${SURVEY}:s-1), [surveys](#${SURVEY}), [the model](https://www.w3.org/TR/annotation-model/) and [a path](../a.md).`,
+			MEDIA_TYPE.markdown,
+		);
+		expect(links.slice(0, 3)).toEqual([
+			[REF_DENOTES.individual, { persistedAs: SURVEY, id: "s-1" }],
 			[REF_DENOTES.type, { domain: SURVEY }],
+			[LINK_TARGET.external, { href: "https://www.w3.org/TR/annotation-model/" }],
 		]);
-		expect(await refsBeside(`<p>See <a href="#${SURVEY}:s-1">the survey</a> and <a href="#intro">below</a>.</p>`, MEDIA_TYPE.html)).toEqual([survey]);
+		expect(links[3]).toEqual([LINK_TARGET.unresolved, { href: "../a.md", reason: expect.stringMatching(/doesn't state the document/) }]);
 	});
 
-	it("are empty where the body doesn't make a reference", async () => {
-		expect(await refsBeside("Plain words.", MEDIA_TYPE.markdown)).toEqual([]);
+	it("are none where the body doesn't make a link", async () => {
+		expect(await linksOf("Plain words.", MEDIA_TYPE.markdown)).toEqual([]);
 	});
 });

@@ -66,6 +66,8 @@ import {
 	callPrimitiveFindings,
 	type TCallPrimitives,
 	routeSurfaceFindings,
+	handBuiltLinkFindings,
+	type TLinkComponents,
 } from "./surface-rules.js";
 
 /** What a repository's rules read, each path from its root. */
@@ -76,6 +78,8 @@ export type TRepositoryRules = {
 	testFile: string;
 	/** The source files that mount HTTP routes or touch the web server's app. */
 	routeMounters: readonly string[];
+	/** The roots of the views and the files of the link components every link of a page is written through, where the repository renders a page. */
+	linkComponents?: TLinkComponents;
 	/** The source files that read `process.env`. */
 	envReaders: readonly string[];
 	/** The source files that import each call primitive, which sets or widens a call's authority: the boundaries of a call. */
@@ -219,6 +223,16 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 					).toEqual([]);
 				expect(described(routeSurfaceFindings(sources, routeMounters)), "mount routes through IWebServer in a listed mounter").toEqual([]);
 			});
+			const { linkComponents } = rules;
+			if (linkComponents !== undefined)
+				it("writes every link of a view through the link components linkComponents lists", () => {
+					if (scoped === undefined)
+						expect(
+							linkComponents.homes.filter((path) => !sources.has(path)),
+							"each link component is a source the rules read",
+						).toEqual([]);
+					expect(described(handBuiltLinkFindings(sources, linkComponents)), "render the link with linkTpl, elementLinkTpl, externalLinkTpl or a <shu-ref>").toEqual([]);
+				});
 			it("never mutates process.env and reads it only in the files envReaders lists", () => {
 				if (scoped === undefined)
 					expect(

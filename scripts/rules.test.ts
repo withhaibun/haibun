@@ -107,5 +107,6 @@ describeRepositoryRules({
 	},
 	// The composition root and the module that holds the environment for every other reader, and a build tool, which runs in a process of
 	// its own that builds core, so it reads the environment its shell gave it (review C19).
+	linkComponents: { views: ["modules/shu/src/page"], homes: ["modules/shu/src/page/components/shu-ref.ts", "modules/shu/src/page/components/ref-navigation.ts"] },
 	envReaders: ["modules/cli/src/cli.ts", "modules/core/src/lib/actuality/domains/held-module-options.ts", "modules/tooling/src/adapters/bundles.ts"],
 });
