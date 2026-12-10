@@ -1,6 +1,6 @@
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
-import { HAIBUN_URN, HBN_ARTIFACT_PATH, N3_BUILT_INS, NAMESPACE, WEB_ANNOTATION_CONTEXT } from "../domains/vocabularies.js";
+import { HAIBUN_URN, hbnTerm, N3_BUILT_INS, NAMESPACE, WEB_ANNOTATION_CONTEXT } from "../domains/vocabularies.js";
 import { coinedIriFindings, compactIriFindings } from "./literal-rules.js";
 import type { TSources } from "./repository-files.js";
 
@@ -27,7 +27,8 @@ describe("the IRIs written under a namespace vocabularies.ts declares", () => {
 		expect(found({ "src/lib/domains/vocabularies.ts": `export const x = "${HAIBUN_URN.actuality}";`, "src/b.ts": "export const y = HAIBUN_URN.actuality;" })).toEqual([]);
 	});
 
-	it("refuses a compact IRI of haibun's prefix that vocabularies.ts declares a constant for", () => {
-		expect(compactIriFindings(sourcesOf({ "src/a.ts": `export const x = "${HBN_ARTIFACT_PATH}";` }))).toHaveLength(1);
+	it("refuses a term of haibun's prefix written as a literal, which a module coins through hbnTerm", () => {
+		expect(compactIriFindings(sourcesOf({ "src/a.ts": `export const x = "${hbnTerm("anything")}";` }))).toHaveLength(1);
+		expect(compactIriFindings(sourcesOf({ "src/a.ts": `export const x = hbnTerm("anything");` }))).toEqual([]);
 	});
 });

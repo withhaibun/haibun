@@ -318,8 +318,10 @@ export const PROV_WAS_GENERATED_BY = "prov:wasGeneratedBy" as const;
 export const PROV_WAS_INFORMED_BY = "prov:wasInformedBy" as const;
 export const PROV_WAS_STARTED_BY = "prov:wasStartedBy" as const;
 
-/** haibun's term for the path of a file under which actuality serves a record's artifact (the `artifactPath` rel). */
-export const HBN_ARTIFACT_PATH = "hbn:artifactPath" as const;
+/** The prefix haibun's own terms are written under. */
+export const HBN_PREFIX = "hbn:" as const;
+/** haibun's term of a local name, written once here: a module names its terms through this, never as a literal under `hbn:`. */
+export const hbnTerm = <L extends string>(local: L): `${typeof HBN_PREFIX}${L}` => `${HBN_PREFIX}${local}`;
 
 /** The caveats a ZCAP-LD capability states (review C2): ZCAP-LD names the `caveat` property and leaves its types to each system, so
  *  haibun names its four and the terms each states: the hosts or origins a bind or a connection names, the range of its ports, the

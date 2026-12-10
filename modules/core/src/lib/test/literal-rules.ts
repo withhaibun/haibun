@@ -19,14 +19,10 @@ const VOCABULARIES = /(?:^|\/)lib\/domains\/vocabularies\.ts$/;
  *  the DID vocabulary does, so a DID's method, such as `did:web`, reads as a compact IRI: a literal of such a prefix is a compact
  *  IRI where it is the value of a constant `vocabularies.ts` declares. */
 const UNREADABLE_PREFIXES: ReadonlySet<string> = new Set(["did"]);
-/** A literal written as a compact IRI of a prefix whose spelling distinguishes it. */
-const COMPACT_IRI = new RegExp(
-	`^(?:${Object.keys(VOCABULARY.NAMESPACE)
-		.filter((prefix) => !UNREADABLE_PREFIXES.has(prefix))
-		.join("|")}):[A-Za-z][\\w-]*$`,
-);
 /** haibun's own prefix, which names the terms haibun coins and which `NAMESPACE` doesn't bind. */
-const HAIBUN_PREFIX = "hbn";
+const HAIBUN_PREFIX = VOCABULARY.HBN_PREFIX.slice(0, -1);
+/** A literal written as a compact IRI of a prefix whose spelling distinguishes it, haibun's included. */
+const COMPACT_IRI = new RegExp(`^(?:${[...Object.keys(VOCABULARY.NAMESPACE).filter((prefix) => !UNREADABLE_PREFIXES.has(prefix)), HAIBUN_PREFIX].join("|")}):[A-Za-z][\\w-]*$`);
 /** The compact IRIs `vocabularies.ts` declares a constant for: each string constant it exports that a prefix it declares begins. */
 const PREFIXED = new RegExp(`^(?:${[...Object.keys(VOCABULARY.NAMESPACE), HAIBUN_PREFIX].join("|")}):[A-Za-z]`);
 const DECLARED: ReadonlySet<string> = new Set(Object.values<unknown>(VOCABULARY).filter((value): value is string => typeof value === "string" && PREFIXED.test(value)));

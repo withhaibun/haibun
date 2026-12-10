@@ -12,7 +12,7 @@
 
 import * as z from "zod";
 import { ConcernTargetSchema, type TConcernTargetDeclaration } from "./domain-definition.js";
-import { RDFS_CLASS, RDF_PROPERTY, XSD_BOOLEAN, XSD_DATE, XSD_DATE_TIME, XSD_DECIMAL, XSD_DOUBLE, XSD_INTEGER } from "./vocabularies.js";
+import { RDFS_CLASS, hbnTerm, RDF_PROPERTY, XSD_BOOLEAN, XSD_DATE, XSD_DATE_TIME, XSD_DECIMAL, XSD_DOUBLE, XSD_INTEGER } from "./vocabularies.js";
 import {
 	DOMAIN_PERSISTED_TYPE,
 	declaredEdgeRel,
@@ -854,7 +854,7 @@ export function getJsonLdContext(domains: Record<string, TRegisteredDomain>, hai
 	const propNodes = new Map<string, Record<string, unknown>>();
 	const declareProp = (iri: string, hbnRel: string, subProperty: string | string[] | undefined): void => {
 		if (propNodes.has(iri)) return;
-		const node: Record<string, unknown> = { "@id": iri, "@type": RDF_PROPERTY, "hbn:rel": hbnRel };
+		const node: Record<string, unknown> = { "@id": iri, "@type": RDF_PROPERTY, [hbnTerm("rel")]: hbnRel };
 		if (subProperty !== undefined) node[LinkRelations.SUB_PROPERTY_OF.uri] = iriRef(subProperty);
 		propNodes.set(iri, node);
 	};

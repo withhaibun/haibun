@@ -23,7 +23,7 @@ import {
 	CITO_CITES,
 	CITO_CITES_AS_EVIDENCE,
 	DCTERMS_CONFORMS_TO,
-	HBN_ARTIFACT_PATH,
+	hbnTerm,
 	DCTERMS_IDENTIFIER,
 	DCTERMS_REPLACES,
 	DCTERMS_IS_VERSION_OF,
@@ -197,7 +197,7 @@ export const LinkRelations = {
 	/** The SHA-256 of a Body's forms, which an anchor into the Body's record states as the text it quoted. */
 	CONTENT_DIGEST: { rel: "contentDigest", uri: SCHEMA_SHA256, range: REL_RANGE.literal },
 	/** The digest of the Bodies of an anchor's source as the anchor's writer read them, which a store compares with the Bodies it holds. */
-	SOURCE_DIGEST: { rel: "sourceDigest", uri: "hbn:sourceDigest", range: REL_RANGE.literal },
+	SOURCE_DIGEST: { rel: "sourceDigest", uri: hbnTerm("sourceDigest"), range: REL_RANGE.literal },
 	IN_REPLY_TO: { rel: PARENT_REL.inReplyTo, uri: AS_IN_REPLY_TO, range: REL_RANGE.iri },
 	ATTACHMENT: { rel: "attachment", uri: AS_ATTACHMENT, range: REL_RANGE.iri },
 	TAG: { rel: "tag", uri: AS_TAG, range: REL_RANGE.literal },
@@ -243,7 +243,7 @@ export const LinkRelations = {
 	// What an activity read to do its work. A Reading names the text whose links it turned into statements.
 	USED: { rel: "used", uri: PROV_USED, range: REL_RANGE.iri },
 	// The statements a reading asserted. A later reading of the same source retracts these statements.
-	STATED: { rel: "stated", uri: "hbn:stated", range: REL_RANGE.container },
+	STATED: { rel: "stated", uri: hbnTerm("stated"), range: REL_RANGE.container },
 	WAS_INFORMED_BY: { rel: "wasInformedBy", uri: PROV_WAS_INFORMED_BY, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo },
 	INVALIDATED: { rel: "invalidated", uri: PROV_INVALIDATED, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo },
 	WAS_STARTED_BY: { rel: "wasStartedBy", uri: PROV_WAS_STARTED_BY, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo },
@@ -254,7 +254,7 @@ export const LinkRelations = {
 	// The time the system generated this entity's representation. Every persisted object requires it. as:published holds the content's own time.
 	GENERATED_AT_TIME: { rel: "generatedAtTime", uri: PROV_GENERATED_AT_TIME, range: REL_RANGE.literal },
 	/** The time a record was written, or last rewritten. A reader following actuality orders its records by this time. */
-	RECORDED_AT_TIME: { rel: "recordedAtTime", uri: "hbn:recordedAtTime", range: REL_RANGE.literal },
+	RECORDED_AT_TIME: { rel: "recordedAtTime", uri: hbnTerm("recordedAtTime"), range: REL_RANGE.literal },
 	// SOSA / W3C SSN, observation and sensing
 	PHENOMENON_TIME: { rel: "phenomenonTime", uri: SOSA_PHENOMENON_TIME, range: REL_RANGE.literal },
 	RESULT_TIME: { rel: "resultTime", uri: SOSA_RESULT_TIME, range: REL_RANGE.literal },
@@ -277,7 +277,7 @@ export const LinkRelations = {
 	ACTION_STATUS: { rel: "actionStatus", uri: SCHEMA_ACTION_STATUS, range: REL_RANGE.literal },
 	TARGET_COLLECTION: { rel: "targetCollection", uri: SCHEMA_TARGET_COLLECTION, range: REL_RANGE.literal },
 	PART_OF: { rel: "isPartOf", uri: SCHEMA_IS_PART_OF, range: REL_RANGE.iri },
-	PRECEDED_BY: { rel: "precededBy", uri: "hbn:precededBy", range: REL_RANGE.iri },
+	PRECEDED_BY: { rel: "precededBy", uri: hbnTerm("precededBy"), range: REL_RANGE.iri },
 	// Scheduling rels for a task's times, durations and prerequisites. A calendar reads each through isSubPropertyOf, so a rel of any vocabulary
 	// (PROV, schema, hbn) that names one of these as its parent is read as it.
 	/** When a thing starts and ends, a DateTime literal (https://schema.org/startTime, https://schema.org/endTime): the times the calendar
@@ -288,42 +288,42 @@ export const LinkRelations = {
 	DURATION: { rel: "duration", uri: SCHEMA_DURATION, range: REL_RANGE.literal },
 	/** How long a task is estimated to take to complete, an ISO 8601 duration: iCalendar's ESTIMATED-DURATION (https://www.rfc-editor.org/rfc/rfc10051.html#section-10.1),
 	 *  which no RDF vocabulary names. */
-	ESTIMATED_DURATION: { rel: "estimatedDuration", uri: "hbn:estimatedDuration", range: REL_RANGE.literal },
+	ESTIMATED_DURATION: { rel: "estimatedDuration", uri: hbnTerm("estimatedDuration"), range: REL_RANGE.literal },
 	// A task that starts only after another ends: the order a prerequisite states, which a calendar reads.
 	INTERVAL_AFTER: { rel: PARENT_REL.intervalAfter, uri: TIME_INTERVAL_AFTER, range: REL_RANGE.iri },
-	DEPENDS_ON: { rel: "dependsOn", uri: "hbn:dependsOn", range: REL_RANGE.iri, subPropertyOf: PARENT_REL.intervalAfter },
+	DEPENDS_ON: { rel: "dependsOn", uri: hbnTerm("dependsOn"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.intervalAfter },
 	// haibun-native discourse speech acts. Each is a sub-property of inReplyTo.
-	MEASURE: { rel: "measure", uri: "hbn:measure", range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo, label: "Measure", icon: "📊" },
-	NARRATE: { rel: "narrate", uri: "hbn:narrate", range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo, label: "Narrate", icon: "💬" },
-	QUESTION: { rel: "question", uri: "hbn:question", range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo, label: "Question", icon: "❓" },
-	PLAY: { rel: "play", uri: "hbn:play", range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo, label: "Play", icon: "▶️" },
-	CHANGE_REQUEST: { rel: "changeRequest", uri: "hbn:changeRequest", range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo, label: "Change request", icon: "🙋" },
-	GRANT: { rel: "grant", uri: "hbn:grant", range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo, label: "Grant", icon: "🪪" },
-	DENY: { rel: "deny", uri: "hbn:deny", range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo, label: "Deny", icon: "⛔" },
-	INVOKE: { rel: "invoke", uri: "hbn:invoke", range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo, label: "Invoke", icon: "⚡" },
-	REVOKE: { rel: "revoke", uri: "hbn:revoke", range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo, label: "Revoke", icon: "↩️" },
+	MEASURE: { rel: "measure", uri: hbnTerm("measure"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo, label: "Measure", icon: "📊" },
+	NARRATE: { rel: "narrate", uri: hbnTerm("narrate"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo, label: "Narrate", icon: "💬" },
+	QUESTION: { rel: "question", uri: hbnTerm("question"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo, label: "Question", icon: "❓" },
+	PLAY: { rel: "play", uri: hbnTerm("play"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo, label: "Play", icon: "▶️" },
+	CHANGE_REQUEST: { rel: "changeRequest", uri: hbnTerm("changeRequest"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo, label: "Change request", icon: "🙋" },
+	GRANT: { rel: "grant", uri: hbnTerm("grant"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo, label: "Grant", icon: "🪪" },
+	DENY: { rel: "deny", uri: hbnTerm("deny"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo, label: "Deny", icon: "⛔" },
+	INVOKE: { rel: "invoke", uri: hbnTerm("invoke"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo, label: "Invoke", icon: "⚡" },
+	REVOKE: { rel: "revoke", uri: hbnTerm("revoke"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inReplyTo, label: "Revoke", icon: "↩️" },
 	// Other haibun-native rels
-	SEQ_PATH: { rel: "seqPath", uri: "hbn:seqPath", range: REL_RANGE.iri },
+	SEQ_PATH: { rel: "seqPath", uri: hbnTerm("seqPath"), range: REL_RANGE.iri },
 	// The feature document a step was written in, as a path a reader can open. It is a literal location and not the
 	// step's identity. The step's identity is its seqPath id. A second `identifier` on one record would state that the
 	// record has two names.
-	SOURCE_PATH: { rel: "sourcePath", uri: "hbn:sourcePath", range: REL_RANGE.literal },
+	SOURCE_PATH: { rel: "sourcePath", uri: hbnTerm("sourcePath"), range: REL_RANGE.literal },
 	// The path of a file under which actuality serves a record's artifact, which a store that removes the record removes the file of
 	// where no other record names it. A type declares it on the field that holds the path.
-	ARTIFACT_PATH: { rel: "artifactPath", uri: HBN_ARTIFACT_PATH, range: REL_RANGE.literal },
+	ARTIFACT_PATH: { rel: "artifactPath", uri: hbnTerm("artifactPath"), range: REL_RANGE.literal },
 	// The stepper and action that ran for a step, as `Stepper.action`. The step's text states the request, and this rel states the call.
-	CALLED: { rel: "called", uri: "hbn:called", range: REL_RANGE.literal },
-	HOST_ID: { rel: "hostId", uri: "hbn:hostId", range: REL_RANGE.literal },
+	CALLED: { rel: "called", uri: hbnTerm("called"), range: REL_RANGE.literal },
+	HOST_ID: { rel: "hostId", uri: hbnTerm("hostId"), range: REL_RANGE.literal },
 	/** Whether a step ran in this process or on another host. */
-	RAN_VIA: { rel: "ranVia", uri: "hbn:ranVia", range: REL_RANGE.literal },
+	RAN_VIA: { rel: "ranVia", uri: hbnTerm("ranVia"), range: REL_RANGE.literal },
 	/** The host that ran a step when another host ran it. */
-	RAN_ON: { rel: "ranOn", uri: "hbn:ranOn", range: REL_RANGE.literal },
-	ACCESS_LEVEL: { rel: "accessLevel", uri: "hbn:accessLevel", range: REL_RANGE.literal, presentation: PRESENTATION.governance },
-	MEASUREMENT_KIND: { rel: "measurementKind", uri: "hbn:measurementKind", range: REL_RANGE.literal },
-	SHAPE_DIGEST: { rel: "shapeDigest", uri: "hbn:shapeDigest", range: REL_RANGE.container },
+	RAN_ON: { rel: "ranOn", uri: hbnTerm("ranOn"), range: REL_RANGE.literal },
+	ACCESS_LEVEL: { rel: "accessLevel", uri: hbnTerm("accessLevel"), range: REL_RANGE.literal, presentation: PRESENTATION.governance },
+	MEASUREMENT_KIND: { rel: "measurementKind", uri: hbnTerm("measurementKind"), range: REL_RANGE.literal },
+	SHAPE_DIGEST: { rel: "shapeDigest", uri: hbnTerm("shapeDigest"), range: REL_RANGE.container },
 	/** A digest of a text field, by which a store indexes a text too long for an index entry. */
-	TEXT_DIGEST: { rel: "textDigest", uri: "hbn:textDigest", range: REL_RANGE.literal },
-	OUTCOME_REASON: { rel: "outcomeReason", uri: "hbn:outcomeReason", range: REL_RANGE.literal },
+	TEXT_DIGEST: { rel: "textDigest", uri: hbnTerm("textDigest"), range: REL_RANGE.literal },
+	OUTCOME_REASON: { rel: "outcomeReason", uri: hbnTerm("outcomeReason"), range: REL_RANGE.literal },
 	// EARL: how a test or a goal ended. A record states its goal's verdict in this rel.
 	OUTCOME: { rel: "outcome", uri: EARL_OUTCOME_PROPERTY, range: REL_RANGE.literal },
 	// RDFS terms. Property nodes describe rels with them.
@@ -339,8 +339,8 @@ export const LinkRelations = {
 	// statements would state their intersection.
 	DOMAIN: { rel: "domain", uri: SCHEMA_DOMAIN_INCLUDES, range: REL_RANGE.iri },
 	RANGE: { rel: "range", uri: SCHEMA_RANGE_INCLUDES, range: REL_RANGE.iri },
-	ICON: { rel: "icon", uri: "hbn:icon", range: REL_RANGE.literal },
-	PRESENTATION: { rel: "presentation", uri: "hbn:presentation", range: REL_RANGE.literal },
+	ICON: { rel: "icon", uri: hbnTerm("icon"), range: REL_RANGE.literal },
+	PRESENTATION: { rel: "presentation", uri: hbnTerm("presentation"), range: REL_RANGE.literal },
 	// W3C Security (sec:): controllers, delegation, key material and proofs (DID and zcap-LD vocabulary)
 	CONTROLLER: { rel: "controller", uri: SEC_CONTROLLER_PROPERTY, range: REL_RANGE.iri },
 	/** An endpoint a principal publishes. A reader reaches the deployment through it. DID Core states a controller's
@@ -357,15 +357,15 @@ export const LinkRelations = {
 	// A record's validity window in general haibun-native terms. Any record can carry one, such as a permit, an offer or a
 	// certificate. A consumer whose standard names its own validity terms keeps these rels for behaviour and overrides
 	// the served IRI per field (TTermPropertyDef).
-	VALID_FROM: { rel: "validFrom", uri: "hbn:validFrom", range: REL_RANGE.literal },
-	VALID_UNTIL: { rel: "validUntil", uri: "hbn:validUntil", range: REL_RANGE.literal },
+	VALID_FROM: { rel: "validFrom", uri: hbnTerm("validFrom"), range: REL_RANGE.literal },
+	VALID_UNTIL: { rel: "validUntil", uri: hbnTerm("validUntil"), range: REL_RANGE.literal },
 	// The role attribution super-property. It is the broad term over every predicate that names the party to which a node is
 	// attributed. It is broader than prov:wasAttributedTo because a role target need not be a prov:Agent. An artifact
 	// published to a registry groups under that registry, which is a publication target and not an agent. So
 	// prov:wasAttributedTo is a sub-property of inRoleOf and not the reverse. The role grouping axis derives its predicate
 	// set from every rel declared subPropertyOf inRoleOf (roleRels below) and every consumer edge declared with an actor
 	// rel. The ontology determines the set, and a hand-kept array doesn't.
-	IN_ROLE_OF: { rel: PARENT_REL.inRoleOf, uri: "hbn:inRoleOf", range: REL_RANGE.iri, abstract: true },
+	IN_ROLE_OF: { rel: PARENT_REL.inRoleOf, uri: hbnTerm("inRoleOf"), range: REL_RANGE.iri, abstract: true },
 	// Directional actor super-properties under inRoleOf. A sequence needs the direction, and the grouping axis doesn't.
 	// fromActor is the source actor of an entity: its creator, sender or responsible agent. toActor is the destination
 	// actor: its subject, recipient, addressee, audience or registry. Both are sub-properties of inRoleOf, so every concrete actor rel
@@ -375,8 +375,8 @@ export const LinkRelations = {
 	// Both are abstract. Each is a classification target like inRoleOf and never a written edge label. A consumer's domain
 	// declaration uses them as upper ontology pointers. An edge declared `{ rel: PARENT_REL.fromActor, iri: "<its own term>" }`
 	// classifies under the pointer and serves its own vocabulary IRI, so consumer vocabularies don't appear here.
-	FROM_ACTOR: { rel: PARENT_REL.fromActor, uri: "hbn:fromActor", range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inRoleOf, abstract: true },
-	TO_ACTOR: { rel: PARENT_REL.toActor, uri: "hbn:toActor", range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inRoleOf, abstract: true },
+	FROM_ACTOR: { rel: PARENT_REL.fromActor, uri: hbnTerm("fromActor"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inRoleOf, abstract: true },
+	TO_ACTOR: { rel: PARENT_REL.toActor, uri: hbnTerm("toActor"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.inRoleOf, abstract: true },
 	// Concrete general actor rels. The graph edge label a stepper writes is the rel string, because the role merge
 	// matches the quad predicate against the edge label. Each rel declares its direction (fromActor for the source,
 	// toActor for the destination) and its rolePriority. The highest-priority role edge names a node's container or lane
