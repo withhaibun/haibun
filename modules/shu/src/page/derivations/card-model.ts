@@ -5,6 +5,7 @@
  */
 import { LinkRelations, type TIncomingTally } from "@haibun/core/lib/domains/resources.js";
 import * as z from "zod";
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import {
 	CallLinkSchema,
 	CountedSchema,
@@ -57,8 +58,10 @@ export type TCardModel = {
 	access: TRecordAccess;
 	time?: { iso: string; edited: boolean };
 	headline?: string;
-	body?: { text: string; truncated: boolean };
-	summary: Array<{ field: string; value: string }>;
+	/** The excerpt of the record's body, and whether its media type is markdown. */
+	body?: { text: string; truncated: boolean; markdown: boolean };
+	/** The fields a card summarizes, each with whether its declared media is markdown. */
+	summary: Array<{ field: string; value: string; markdown: boolean }>;
 	counts: TCardCount[];
 	threadParents: NonNullable<TCardProjection["threadParents"]>;
 	threadParentsTruncated: boolean;
@@ -186,7 +189,7 @@ export function cardModel(record: Readonly<Record<string, unknown>>, concern: TH
 		card.body === undefined
 			? Object.entries(concern.properties).flatMap(([field, property]) => {
 					const value = shown.has(field) || CARD_TIME_RELS.has(property.rel) ? undefined : textOf(record[field]);
-					return value === undefined ? [] : [{ field, value }];
+					return value === undefined ? [] : [{ field, value, markdown: property.mediaType === MEDIA_TYPE.markdown }];
 				})
 			: [];
 	const threads = threadEdgesOf(concern);
@@ -217,7 +220,7 @@ export function cardModel(record: Readonly<Record<string, unknown>>, concern: TH
 		access: accessOf(concern, record),
 		...(at === undefined ? {} : { time: { iso: at, edited: updated !== undefined && updated !== at } }),
 		...(headline === undefined ? {} : { headline }),
-		...(card.body === undefined ? {} : { body: { text: card.body.text, truncated: card.body.truncated } }),
+		...(card.body === undefined ? {} : { body: { text: card.body.text, truncated: card.body.truncated, markdown: card.body.mediaType === MEDIA_TYPE.markdown } }),
 		summary: summary.slice(0, MAX_SUMMARY_FIELDS),
 		counts,
 		threadParents: card.threadParents === undefined ? [] : card.threadParents,

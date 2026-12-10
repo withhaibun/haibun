@@ -254,6 +254,8 @@ export const SHU_TAG = {
 	GRAPH_QUERY: "shu-graph-query",
 	RESULT_TABLE: "shu-result-table",
 	RECORD_CARD: "shu-record-card",
+	/** A record's markdown text, rendered inline from the mdld render tree: code spans, and each link as the page's link component. */
+	MARKDOWN: "shu-markdown",
 	/** The counts of the records that reach a record, which its card shows and a selected card offers as controls. */
 	RECORD_COUNTS: "shu-record-counts",
 	/** How widely a record is shared, as one mark wherever a record's level shows. */

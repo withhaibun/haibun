@@ -58,7 +58,7 @@ describe("a record's card", () => {
 			note({ body: { text: "Retries now record each attempt.", mediaType: "text/markdown", truncated: true, totalChars: 900 } }, { name: "Retries now record each…" }),
 			NOTE,
 		);
-		expect(withBody.body).toEqual({ text: "Retries now record each attempt.", truncated: true });
+		expect(withBody.body).toEqual({ text: "Retries now record each attempt.", truncated: true, markdown: true });
 		expect(withBody.headline, "the name the body opens with").toBeUndefined();
 		expect(withBody.summary).toEqual([]);
 		const bare = cardModel(note({}, { seqPath: "0.1.2", startedAtTime: AT, endedAtTime: AT }), NOTE);

@@ -24,6 +24,7 @@ import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js
 import { shuBaseStyles, SHU_METADATA_CSS } from "./styles.js";
 import { originLink, recordRef } from "./shu-ref.js";
 import { externalLinkTpl } from "./ref-navigation.js";
+import { markdownTpl } from "./shu-markdown.js";
 import { accessMarkTpl } from "./shu-access-level.js";
 import { marksRecord } from "../derivations/access.js";
 import { formatInstant, readerZone } from "../derivations/time-format.js";
@@ -35,6 +36,9 @@ import "./shu-record-counts.js";
 import type { TParentEdge, TThreadRow } from "../derivations/spanning-forest.js";
 import { provideRecord } from "../controllers/record-context.js";
 import { correctionBadgeTpl, stalenessBadgeTpl } from "./state-badge.js";
+
+/** The text between a card's headline and its body's excerpt, written as text so a copy of the card keeps it. */
+const CARD_TEXT_SEPARATOR = " — ";
 
 /** The event a thread's branch control dispatches, which collapses or opens the record's replies. */
 export const BRANCH_TOGGLE = "branch-toggle";
@@ -98,7 +102,6 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 				overflow: hidden;
 			}
 			.card-headline { font-weight: 600; color: var(--shu-fg); }
-			.card-headline + .card-body::before { content: " — "; }
 			.card-body { color: var(--shu-fg-muted); user-select: text; }
 			.relations, .summary { color: var(--shu-fg-faded); font-size: var(--shu-font-sm); display: flex; flex-wrap: wrap; gap: var(--shu-space-2); }
 			.card-footer { display: flex; flex-wrap: wrap; gap: var(--shu-space-3); ${unsafeCSS(SHU_METADATA_CSS)} font-variant-numeric: tabular-nums; }
@@ -201,7 +204,9 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 			model.headline === undefined && model.body === undefined
 				? nothing
 				: html`<p class="card-text">${model.headline === undefined ? nothing : html`<span class="card-headline" data-concern=${SHU_CONCERNS["card-headline"]}>${recordRef(model.address, model.headline)}</span>`}${
-						model.body === undefined ? nothing : html`<span class="card-body" data-concern=${SHU_CONCERNS["card-body"]}>${model.body.text}</span>`
+						model.body === undefined
+							? nothing
+							: html`${model.headline === undefined ? nothing : CARD_TEXT_SEPARATOR}<span class="card-body" data-concern=${SHU_CONCERNS["card-body"]}>${model.body.markdown ? markdownTpl(model.body.text) : model.body.text}</span>`
 					}</p>`;
 		return html`<article class="record ${this.selected ? "selected" : ""}" ${labelledAs(name)} data-concern=${SHU_CONCERNS.card} data-concern-key=${id} tabindex="-1" @click=${this.#onPress} @keydown=${this.#onKey}>
 			<header class="card-line">
@@ -220,7 +225,7 @@ export class ShuRecordCard extends ShuElement<typeof EmptyStateSchema> {
 			</header>
 			${text}
 			${place === undefined ? nothing : this.#relations(place, model)}
-			${model.summary.length === 0 ? nothing : html`<div class="summary">${model.summary.map(({ field, value }) => html`<span>${field}: ${value}</span>`)}</div>`}
+			${model.summary.length === 0 ? nothing : html`<div class="summary">${model.summary.map(({ field, value, markdown }) => html`<span>${field}: ${markdown ? markdownTpl(value) : value}</span>`)}</div>`}
 			${this.#footer(model, place)}
 		</article>`;
 	}

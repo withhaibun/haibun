@@ -9,7 +9,7 @@ import { calledParts, factSeqPath } from "@haibun/core/lib/seq-path.js";
 import { DENOTES, REF_DENOTES, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import type { TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { findDomain } from "../controllers/registry-controller.js";
-import { edgeRecordType, getPropertyDefinition } from "../controllers/catalog-controller.js";
+import { edgeRecordType, fieldMediaOf, getPropertyDefinition } from "../controllers/catalog-controller.js";
 import { stepMethodName, type TStepMethod } from "@haibun/core/lib/steps/domains/step-method.js";
 import type { TAction } from "@haibun/core/lib/domains/actions.js";
 import type { TDomainKey } from "@haibun/core/lib/domains/domains.js";
@@ -18,6 +18,8 @@ import { ICON_STEP_COMPLETED } from "@haibun/core/lib/domains/protocol.js";
 import { refLabel, renderRef, stepPathRef, type TRef } from "../derivations/markdown.js";
 import { whyOfPathTpl } from "./why.js";
 import "./shu-ref-element.js";
+import { markdownTpl } from "./shu-markdown.js";
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { safeMarkup, type TSafeHtml } from "../derivations/safe-html.js";
 
 /**
@@ -42,11 +44,12 @@ export const countRef = (stated: string, href: string, concern?: TPageConcern): 
 export const recordRef = (address: TIndividualAddress, text?: string, concern?: TPageConcern): TemplateResult =>
 	refTpl({ kind: REF_DENOTES.individual, target: address }, text ?? address.id, concern);
 
-/** What a field of `label` holds, as a link to the record it names where the type declares the field an edge, and as text
- *  where it doesn't. */
+/** What a field of `label` holds: a link to the record it names where the type declares the field an edge, its markdown rendered
+ *  inline where the type declares the field's media markdown, and its text otherwise. */
 export const fieldRef = (label: string, field: string, value: string, concern?: TPageConcern): TemplateResult | string => {
 	const persistedAs = edgeRecordType(label, field);
-	return persistedAs ? recordRef({ persistedAs, id: value }, value, concern) : value;
+	if (persistedAs) return recordRef({ persistedAs, id: value }, value, concern);
+	return fieldMediaOf(label, field) === MEDIA_TYPE.markdown ? markdownTpl(value) : value;
 };
 
 /** An instance's origin as a link to it: an address the browser opens, not a record a pane shows, so the elements under

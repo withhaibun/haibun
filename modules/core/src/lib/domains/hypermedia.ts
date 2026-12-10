@@ -95,7 +95,7 @@ export * from "./counted-pages.js";
 export { declaredFieldIri, fieldTermOf, HypermediaContextSchema, iriIn, nameIn, namespacesOfType, type THypermediaContext, type TLinkedData } from "./context-terms.js";
 export { jsonDocumentTitle, MAX_DISPLAY_LABEL_LEN, TITLE_RELS, type TDeclaredTitle, titledByOf, type TTitledBy } from "./title-sources.js";
 export { type ResourceRels, type TEnding, uniqueFieldsOf } from "./resource-rels.js";
-import { edgeReach } from "./domain-topology.js";
+import { contentFieldsOf, edgeReach } from "./domain-topology.js";
 export { edgeReach, isOpenRange } from "./domain-topology.js";
 
 /** Schema field kinds that are queryable by their nature, bounded values a store can index and compare.
@@ -241,7 +241,8 @@ const relValues = Object.values(LinkRelations).map((lr) => lr.rel) as [string, .
 export const RelSchema = z.enum(relValues);
 
 /** A single persisted-domain property mapped to its ActivityStreams predicate. */
-const PropertyConcernSchema = z.object({ term: z.string(), rel: RelSchema });
+/** A property with its vocabulary term, its rel, and the media type of the text it holds where it is a content field (`contentFieldsOf`). */
+const PropertyConcernSchema = z.object({ term: z.string(), rel: RelSchema, mediaType: z.string().optional() });
 type TPropertyConcern = z.infer<typeof PropertyConcernSchema>;
 
 /** An outgoing edge with its vocabulary term, classifying rel, and target persisted label. A consumer-declared edge
@@ -386,10 +387,12 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>, 
 			);
 
 		const properties: Record<string, TPropertyConcern> = {};
+		const media = new Map(contentFieldsOf(topology.properties).map(({ field, mediaType }) => [field, mediaType]));
 		for (const [field, propDef] of Object.entries(topology.properties)) {
 			const rel = relOf(propDef);
 			if (!REL_CONTEXT[rel]) throw new Error(`persisted domain "${label}" property "${field}" has unknown rel "${rel}"`);
-			properties[field] = { term: fieldTermOf(topology, field), rel };
+			const mediaType = media.get(field);
+			properties[field] = { term: fieldTermOf(topology, field), rel, ...(mediaType === undefined ? {} : { mediaType }) };
 		}
 
 		const edges: Record<string, TEdgeConcern> = {};

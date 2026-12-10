@@ -3673,6 +3673,9 @@
 											"revisionOf",
 											"isRelatedTo"
 										]
+									},
+									"mediaType": {
+										"type": "string"
 									}
 								},
 								"required": [

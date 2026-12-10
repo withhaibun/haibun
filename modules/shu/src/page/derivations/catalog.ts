@@ -53,6 +53,8 @@ export type TCatalog = {
 	instrumentationTypes: Set<string>;
 	/** The field of each type that names a record by its path or its web address (`locatingField`), by the type, which a document's link names. */
 	locatingFields: Record<string, string>;
+	/** The media type of each content field of each type, by the type and the field, as its declaration states it. */
+	fieldMedia: Record<string, Record<string, string>>;
 	/** Each edge's relation, by the edge's name. */
 	edgeRels: Record<string, string>;
 	roleEdgeLabels: readonly string[];
@@ -132,6 +134,7 @@ function derive({ concerns, domains }: TCatalogSource): TCatalog {
 		titledBy: {},
 		instrumentationTypes: new Set(),
 		locatingFields: {},
+		fieldMedia: {},
 		edgeRels: {},
 		roleEdgeLabels: [],
 		containerEdgeLabels: [],
@@ -149,6 +152,7 @@ function derive({ concerns, domains }: TCatalogSource): TCatalog {
 		if (concern.instrumentation) catalog.instrumentationTypes.add(label);
 		const locating = locatingField(concern.keys, (field) => concern.properties[field]?.rel);
 		if (locating !== undefined) catalog.locatingFields[label] = locating;
+		catalog.fieldMedia[label] = Object.fromEntries(Object.entries(concern.properties).flatMap(([field, { mediaType }]) => (mediaType === undefined ? [] : [[field, mediaType]])));
 		catalog.idFields[label] = concern.idField;
 		if (concern.asType !== undefined) catalog.classIris[label] = concern.asType;
 		if (concern.queryable.length > 0) catalog.queryable[label] = concern.queryable;

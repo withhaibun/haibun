@@ -5,6 +5,8 @@
  * branch and the selection a press makes.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { rendererLoaded } from "../controllers/markdown-renderer-controller.js";
+import type { ShuMarkdown } from "./shu-markdown.js";
 import { catalogOf, declareRegistry } from "../../test/catalog-fixture.js";
 import { buildConcernCatalog, REPLIES_TALLY_LABEL } from "@haibun/core/lib/domains/hypermedia.js";
 import { statedCount } from "../derivations/card-model.js";
@@ -102,7 +104,10 @@ describe("the records of the index as cards and threads", () => {
 		expect(shown(stream)).toEqual(["a", "bb"]);
 		const [first] = cardsOf(stream);
 		if (first === undefined) throw new Error("the stream shows the first card");
-		expect(within(first, targetSelector(SHU_TARGETS["card-body"])).textContent).toBe("the text of a");
+		await rendererLoaded();
+		const body = within(first, targetSelector(SHU_TARGETS["card-body"])).querySelector<ShuMarkdown>(SHU_TAG.MARKDOWN);
+		await body?.updateComplete;
+		expect(body?.shadowRoot?.textContent?.trimStart(), "the body's markdown, rendered").toMatch(/^the text of a\b/);
 		expect(
 			countsOf(first)
 				?.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["card-count"](cardCountKey(REPLY))))

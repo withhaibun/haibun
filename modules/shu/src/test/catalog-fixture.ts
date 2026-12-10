@@ -36,6 +36,14 @@ export type TCatalogSpec = {
 	subClassOf?: Record<string, string[]>;
 	/** The calls each type's records offer, by the rel that names each, as its topology states them. */
 	links?: Record<string, Record<string, { method: string; param: string; summary: string }>>;
+	/** The media type of each content field of each type, as its topology declares it. */
+	fieldMedia?: Record<string, Record<string, string>>;
+};
+
+/** The media type `spec` declares for the content field `field` of `label`, as a property's concern states it. */
+const mediaOf = (label: string, field: string, spec: TCatalogSpec): { mediaType?: string } => {
+	const mediaType = spec.fieldMedia?.[label]?.[field];
+	return mediaType === undefined ? {} : { mediaType };
 };
 
 /** Returns the concern catalog `spec` states. A type's id field is `id` and its valid time `generatedAtTime` where the spec
@@ -56,7 +64,9 @@ export function catalogOf(spec: TCatalogSpec): TConcernCatalog {
 			subClassOf: spec.subClassOf?.[label] ?? [],
 			jsonSchema: {},
 			// A spec's relations are a test's, which the type doesn't check against the ontology's.
-			properties: Object.fromEntries(Object.entries(rels).flatMap(([field, rel]) => (edgeRanges[field] === undefined ? [[field, { term: field, rel: rel as TRel }]] : []))),
+			properties: Object.fromEntries(
+				Object.entries(rels).flatMap(([field, rel]) => (edgeRanges[field] === undefined ? [[field, { term: field, rel: rel as TRel, ...mediaOf(label, field, spec) }]] : [])),
+			),
 			edges: Object.fromEntries(
 				Object.entries(edgeRanges).map(([edge, targets]) => [edge, { term: edge, rel: (rels[edge] ?? SPEC_EDGE_REL) as TRel, targets, open: edgeReach(targets, []).open }]),
 			),
