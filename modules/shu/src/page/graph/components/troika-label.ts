@@ -351,7 +351,11 @@ const EMPHASIS_OUTLINE = "3%";
 const PLATE_PAD = 0.12;
 
 /** The slice of THREE a label's plate is built from. */
-export type PlateThree = Pick<ChipThree, "Mesh" | "PlaneGeometry" | "MeshBasicMaterial">;
+export type PlateThree = {
+	Mesh: new (geometry: unknown, material: unknown) => Obj3D;
+	PlaneGeometry: new (w: number, h: number) => unknown;
+	MeshBasicMaterial: new (params: Record<string, unknown>) => { opacity: number };
+};
 
 /** A surface drawn behind a label's text in `color`, at `renderOrder`, so the text reads against it whatever is drawn under the label. */
 export type TLabelPlate = { three: PlateThree; color: string; renderOrder: number };

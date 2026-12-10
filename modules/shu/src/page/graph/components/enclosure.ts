@@ -11,6 +11,7 @@
 import { roleNounFor } from "../../controllers/catalog-controller.js";
 import { valueAt } from "@haibun/core/lib/domains/item-at.js";
 import { makeTroikaText } from "./troika-label.js";
+import { laneFace, MARK_LAYER } from "./node-shapes.js";
 import { colorForType } from "../derivations/type-colors.js";
 import {
 	groupKeyOf,
@@ -58,6 +59,7 @@ export interface EnclosureThree {
 	Mesh: new (geometry: unknown, material: unknown) => Obj3D;
 	LineSegments: new (geometry: unknown, material: unknown) => Obj3D;
 	BoxGeometry: new (w: number, h: number, d: number) => Disposable;
+	PlaneGeometry: new (w: number, h: number) => { rotateY(angle: number): Disposable };
 	EdgesGeometry: new (geometry: unknown) => Disposable;
 	MeshBasicMaterial: new (params: Record<string, unknown>) => EnclMaterial;
 	LineBasicMaterial: new (params: Record<string, unknown>) => EnclMaterial;
@@ -74,6 +76,10 @@ type EnclosureDeps = {
 	groupBy: () => GroupKeyMode;
 	grouped: () => boolean;
 	edgeLabelColor: () => string;
+	/** The scene's background, which a group's title is written on. */
+	background: () => string;
+	/** The camera looks straight at the plane the marks lie on, so a group's box is drawn as the one face it shows, as a bar is. */
+	flat: () => boolean;
 	/** The colour a group's box is drawn in, given its type's colour. */
 	strokeOf: (typeColor: string) => string;
 	/** The half-extents of the mark a member is drawn as, which its group's box holds. */
@@ -100,8 +106,10 @@ export class EnclosureController {
 	private groupSizesMap = new Map<string, { w: number; h: number }>(); // per-group footprint RECTANGLE, from recomputeGroupAnchors
 	private enclosuresMap = new Map<string, Enclosure>();
 	private enclosureGroup?: Obj3D;
-	private unitBoxGeo?: Disposable; // shared unit BoxGeometry; each enclosure scales it, so geometry is never rebuilt per frame
-	private unitEdgesGeo?: Disposable; // shared unit-box EdgesGeometry (the wire border)
+	/** The shared unit box and lane face, each with its outline; each enclosure scales one, so geometry is never rebuilt per frame. */
+	private unit?: Record<"box" | "face", { solid: Disposable; edges: Disposable }>;
+	/** Whether the enclosures drawn now are faces. */
+	private drawnFlat = false;
 
 	constructor(private deps: EnclosureDeps) {}
 
@@ -115,9 +123,9 @@ export class EnclosureController {
 	get enclosures(): Map<string, Enclosure> {
 		return this.enclosuresMap;
 	}
-	/** The shared unit edges, reused by the component's gantt drag ghost (kept here so there's one owner). */
-	get unitEdges(): Disposable | undefined {
-		return this.unitEdgesGeo;
+	/** The shared unit outline of a box, or of a lane face where `flat`, reused by the component's gantt drag ghost (kept here so there's one owner). */
+	unitEdges(flat: boolean): Disposable | undefined {
+		return this.unit?.[flat ? "face" : "box"].edges;
 	}
 
 	/** Each group's enclosure is placed by a RECTANGLE shelf-pack over its real {w,h} footprint, so the boxes can't
@@ -139,11 +147,12 @@ export class EnclosureController {
 		this.groupAnchorsMap = shelfPack(sizes, GROUP_GAP);
 	}
 
-	/** The shared unit box + its wire edges (1×1×1), scaled per use. Built once, reused by the enclosures and the gantt
+	/** The shared unit box and lane face with their outlines, scaled per use. Built once, reused by the enclosures and the gantt
 	 *  drag ghost; disposed on teardown. */
 	ensureUnitBox(T: EnclosureThree): void {
-		if (!this.unitBoxGeo) this.unitBoxGeo = new T.BoxGeometry(1, 1, 1);
-		if (!this.unitEdgesGeo) this.unitEdgesGeo = new T.EdgesGeometry(this.unitBoxGeo);
+		if (this.unit) return;
+		const [box, face] = [new T.BoxGeometry(1, 1, 1), laneFace(T, 1, 1)];
+		this.unit = { box: { solid: box, edges: new T.EdgesGeometry(box) }, face: { solid: face, edges: new T.EdgesGeometry(face) } };
 	}
 
 	/** Lazily build the shared geometries + the group that holds every enclosure, parented to the forcegraph object (re-attached if a relayout rebuilt it). Returns false until the scene is ready. */
@@ -165,12 +174,14 @@ export class EnclosureController {
 
 	private createEnclosure(T: EnclosureThree, key: string, labelText: string): Enclosure {
 		const color = this.deps.strokeOf(colorForType(key));
+		const unit = this.unit?.[this.drawnFlat ? "face" : "box"];
+		if (unit === undefined) throw new Error("enclosure: a group's box is drawn from the shared unit geometry, which ensureUnitBox builds first");
 		const boxMat = new T.MeshBasicMaterial({ color, transparent: true, opacity: ENCLOSURE_FILL_OPACITY, depthWrite: false, side: T.DoubleSide });
-		const box = new T.Mesh(this.unitBoxGeo, boxMat);
+		const box = new T.Mesh(unit.solid, boxMat);
 		const edgeMat = new T.LineBasicMaterial({ color, transparent: true, opacity: ENCLOSURE_EDGE_OPACITY, depthWrite: false });
-		const edges = new T.LineSegments(this.unitEdgesGeo, edgeMat);
+		const edges = new T.LineSegments(unit.edges, edgeMat);
 		// The group title is distinct from node chips by typography alone: larger, heavier text in the theme's label colour,
-		// without a fill or border: an area heading, quiet enough not to compete with the nodes. It stands on the box's
+		// on the scene's background without a border: an area heading, quiet enough not to compete with the nodes. It stands on the box's
 		// upper-left corner, reads above the box but under node chips, and never depth-hides.
 		const label = makeTroikaText(labelText, {
 			fontSize: ENCLOSURE_LABEL_HEIGHT,
@@ -179,6 +190,8 @@ export class EnclosureController {
 			anchor: { x: "left", y: "bottom" },
 			emphasis: true,
 			laidOut: this.deps.laidOut,
+			// The title stands on a plate in the scene's background, drawn over the edges, so an edge that passes under it doesn't cross its text.
+			plate: { three: T, color: this.deps.background(), renderOrder: ENCLOSURE_LABEL_RENDER_ORDER - MARK_LAYER.text + MARK_LAYER.plate },
 		});
 		// Box + border draw behind the graph.
 		for (const o of [box, edges]) {
@@ -210,6 +223,10 @@ export class EnclosureController {
 		}
 		const T = this.deps.three();
 		if (!T || !this.ensureEnclosureRoot() || !this.enclosureGroup) return;
+		if (this.deps.flat() !== this.drawnFlat) {
+			this.clearEnclosures();
+			this.drawnFlat = this.deps.flat();
+		}
 		const groupBy = this.deps.groupBy();
 		const byKey = new Map<string, FGNode[]>();
 		for (const n of this.deps.nodeMap().values()) {
@@ -255,8 +272,8 @@ export class EnclosureController {
 	/** Teardown: drop the boxes + the shared geometries (the component's overlays already disposed their own copies). */
 	dispose(): void {
 		this.clearEnclosures();
-		this.unitBoxGeo?.dispose();
-		this.unitEdgesGeo?.dispose();
+		for (const unit of Object.values(this.unit ?? {})) for (const geometry of [unit.solid, unit.edges]) geometry.dispose();
+		this.unit = undefined;
 	}
 }
 

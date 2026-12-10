@@ -408,6 +408,8 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			return e === undefined ? undefined : { right: { x: e[0], y: e[1], z: e[2] }, up: { x: e[4], y: e[5], z: e[6] } };
 		},
 		edgeLabelColor: () => this.palette.edgeLabel,
+		background: () => this.palette.background,
+		flat: () => this.renderType.timeIsHorizontal,
 		strokeOf: (typeColor) => this.palette.strokeOf(typeColor),
 		enclosureParent: () => this.enclosureParent(),
 		applyEnclosureFocus: () => this.focusCtl.applyEnclosureFocus(),
@@ -503,7 +505,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		parent: () => this.enclosureParent(),
 		unitEdges: (T) => {
 			this.enclosureCtl.ensureUnitBox(T);
-			return this.enclosureCtl.unitEdges;
+			return this.enclosureCtl.unitEdges(this.renderType.timeIsHorizontal);
 		},
 		colors: () => ({ text: this.palette.compass.fg, accent: this.palette.compass.accent }),
 		laidOut: () => this.markDirty(WAKE_LABEL),

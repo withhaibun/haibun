@@ -26,12 +26,19 @@ export type ShapeThree = {
 	Sprite: new (material: unknown) => SpriteObj;
 	SpriteMaterial: new (params: Record<string, unknown>) => unknown;
 	CanvasTexture: new (canvas: unknown) => unknown;
-	PlaneGeometry: new (w: number, h: number) => { rotateY(angle: number): unknown };
+	PlaneGeometry: new (w: number, h: number) => TTurnable<unknown>;
 	DoubleSide: number;
 	EdgesGeometry: new (geometry: unknown) => unknown;
 	LineSegments: new (geometry: unknown, material: unknown) => Obj3D & { rotation: V3 };
 	LineBasicMaterial: new (params: Record<string, unknown>) => unknown;
 };
+/** A plane geometry that turns about y, as THREE's does, returning itself. */
+type TTurnable<G> = { rotateY(angle: number): G };
+
+/** Returns the face a lane view's camera looks at, `w` long along time (z) and `h` tall: a plane turned from x onto z. A bar and a
+ *  group's box in a lane view are drawn as this face alone, since a box's side faces would show past its outline. */
+export const laneFace = <G>(three: { PlaneGeometry: new (w: number, h: number) => TTurnable<G> }, w: number, h: number): G => new three.PlaneGeometry(w, h).rotateY(Math.PI / 2);
+
 /** A mark's label: its text, its height in world units, its text and plate colours, where it stands against its position, and the render
  *  orders of its plate and its text. */
 export type TMarkLabel = {
@@ -79,8 +86,8 @@ export function boxShape(mark: NodeMark, d: NodeShapeDeps): TPainted {
 	if (mark.zExtent === undefined) throw new Error(`boxShape: box mark ${mark.id} lacks the zExtent its presenter supplies (assertNodeMark)`);
 	const zLen = Math.max(mark.zExtent, GANTT_MIN_BAR_W);
 	const colors = markColors(d.palette, mark.color, mark.kind);
-	// Time is the z axis: the bar spans z by its duration, GANTT_BAR_H tall on y (its lane). The face's width, along x, is turned onto z.
-	const face = new d.three.PlaneGeometry(zLen, GANTT_BAR_H).rotateY(Math.PI / 2);
+	// Time is the z axis: the bar spans z by its duration, GANTT_BAR_H tall on y (its lane).
+	const face = laneFace(d.three, zLen, GANTT_BAR_H);
 	const box = new d.three.Mesh(
 		d.flat ? face : new d.three.BoxGeometry(GANTT_BAR_D, GANTT_BAR_H, zLen),
 		new d.three.MeshBasicMaterial({ color: colors.fill, transparent: true, depthWrite: false, side: d.three.DoubleSide }),
