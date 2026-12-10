@@ -135,6 +135,28 @@ describe("wait for", () => {
 		}
 	});
 
+	it("orders an attribute's value by the number it states, and doesn't order one that states no number", { timeout: 20_000 }, async () => {
+		const page = '<p data-concern="t:drawn" data-drawn-height="48.5" data-name="tall">Row</p>';
+		const server = createServer((_request, response) => response.writeHead(200, { "content-type": "text/html" }).end(page));
+		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+		const { port } = server.address() as AddressInfo;
+		const holds = ['variable drawn.attribute.data-drawn-height is more than "40"', 'variable drawn.attribute.data-drawn-height is less than "100"'];
+		const refuted = ['variable drawn.attribute.data-drawn-height is more than "100"', 'variable drawn.attribute.data-name is more than "1"'];
+		const content = [
+			`go to the "http://127.0.0.1:${port}/" webpage`,
+			`set drawn as ${DOMAIN_PAGE_CONCERN} to "t:drawn"`,
+			`wait for drawn`,
+			...holds,
+			...refuted.map((line) => `not that ${line}`),
+		].join("\n");
+		try {
+			const res = await passWithDefaults([{ path: "/features/ordered.feature", content }], steppers, { options: TEST_BASE_OPTIONS, moduleOptions });
+			expect(res.ok, JSON.stringify(res.featureResults?.[0]?.stepResults.filter((step) => !step.ok))).toBe(true);
+		} finally {
+			server.close();
+		}
+	});
+
 	it("waits within the document an iframe shows, where the container is the iframe", { timeout: 20_000 }, async () => {
 		const server = createServer((_request, response) => response.end("<iframe srcdoc='<p data-concern=t:framed>In the frame</p>'></iframe>"));
 		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));

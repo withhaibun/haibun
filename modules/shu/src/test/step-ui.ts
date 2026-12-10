@@ -64,6 +64,8 @@ export const readAtOnce = {
 	present: (target: string): string => `variable ${readTerm(target)}.count is more than "0"`,
 	/** Holds where the element `target` names states `value` for `attribute`. */
 	stateIs: (target: string, attribute: string, value: string): string => `variable ${readTerm(target)}.attribute.${attribute} is "${value}"`,
+	/** Holds where the element `target` names states a number above `least` for `attribute`, as a graph's reading states the height it draws a node at. */
+	exceeds: (target: string, attribute: string, least: string): string => `variable ${readTerm(target)}.attribute.${attribute} is more than "${least}"`,
 	/** Holds where the element `target` names is in `state`, one of web-playwright's `ELEMENT_STATES`, where `holds`, or out of it. */
 	inState: (target: string, state: TElementState, holds: boolean): string => `variable ${readTerm(target)}.${state} is "${holds}"`,
 	/** Holds where the element `target` names is shown, where `holds`, or is hidden or absent. */
@@ -96,6 +98,8 @@ export const lacks = (target: string, attribute: string): string => settles(`not
 /** Waits until the element `target` names states `value` for `attribute`, within `container` where one is named, as a toggle
  *  states `aria-pressed`. */
 export const stateIs = (target: string, attribute: string, value: string, container?: string): string => settles(readAtOnce.stateIs(target, attribute, value), container);
+/** Waits until the element `target` names states a number above `least` for `attribute`. */
+export const exceeds = (target: string, attribute: string, least: string): string => settles(readAtOnce.exceeds(target, attribute, least));
 /** Waits until the element `target` names states a value for `attribute` that matches `glob`, with `*` wildcards. */
 export const attributeMatches = (target: string, attribute: string, glob: string): string => settles(`matches ${readTerm(target)}.attribute.${attribute} with "${glob}"`);
 /** Waits until the element `target` names is in `state`, one of web-playwright's `ELEMENT_STATES`, where `holds`, or out of it. */

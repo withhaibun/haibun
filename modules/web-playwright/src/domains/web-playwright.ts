@@ -189,6 +189,23 @@ const stateProperty = (modeFor: (subject: unknown) => TLocatorMode, state: TElem
 	read: (subject, world) => webPagesOf(world, subject).holdsState(modeFor(subject), String(subject), state),
 });
 
+/** Returns the number an attribute's value states, or undefined where it doesn't state one, which an ordered comparison doesn't hold for. */
+const numberIn = (value: string): number | undefined => (value.trim() === "" || Number.isNaN(Number(value)) ? undefined : Number(value));
+/** Whether an attribute's value holds against the expected text, by each comparison an attribute takes. An order compares the numbers both
+ *  state, as a reading's `data-drawn-height` or `aria-valuenow` states one. */
+const ATTRIBUTE_COMPARISONS = new Map<string, (value: string, expected: string) => boolean>([
+	[SOURCE_COMPARISON.is, (value, expected) => value === expected],
+	[SOURCE_COMPARISON.contains, (value, expected) => value.includes(expected)],
+	[SOURCE_COMPARISON.matches, (value, expected) => new RegExp(globSource(expected), "s").test(value)],
+	[SOURCE_COMPARISON.lessThan, (value, expected) => ordered(value, expected, (a, b) => a < b)],
+	[SOURCE_COMPARISON.moreThan, (value, expected) => ordered(value, expected, (a, b) => a > b)],
+]);
+/** Whether both texts state numbers and `holds` holds between them. */
+function ordered(value: string, expected: string, holds: (a: number, b: number) => boolean): boolean {
+	const [a, b] = [numberIn(value), numberIn(expected)];
+	return a !== undefined && b !== undefined && holds(a, b);
+}
+
 /** The properties of a locator domain, reading the elements located by the mode the subject selects. */
 function locatorProperties(modeFor: (subject: unknown) => TLocatorMode): Record<string, TSourceProperty> {
 	const text = async (subject: unknown, world: TWorld): Promise<{ text: string; byteLength: number } | undefined> => {
@@ -249,8 +266,7 @@ function locatorProperties(modeFor: (subject: unknown) => TLocatorMode): Record<
 			maxBytes: ATTRIBUTE_MAX_BYTES,
 			read: async (subject, world, subpath) => emptyOr(await webPagesOf(world, subject).attributeOf(modeFor(subject), String(subject), subkeyOf(subpath))),
 			evaluate: async (subject, operator, expected, world, subpath) => {
-				if (operator !== SOURCE_COMPARISON.exists && operator !== SOURCE_COMPARISON.is && operator !== SOURCE_COMPARISON.contains && operator !== SOURCE_COMPARISON.matches)
-					return undefined;
+				if (operator !== SOURCE_COMPARISON.exists && !ATTRIBUTE_COMPARISONS.has(operator)) return undefined;
 				const pages = webPagesOf(world, subject);
 				const mode = modeFor(subject);
 				const target = String(subject);
@@ -259,10 +275,7 @@ function locatorProperties(modeFor: (subject: unknown) => TLocatorMode): Record<
 				const byteLength = value === undefined ? 0 : new TextEncoder().encode(value).length;
 				if (operator === SOURCE_COMPARISON.exists) return { matches: value !== undefined, byteLength };
 				if (value === undefined) return { matches: false, byteLength };
-				const text = String(expected);
-				const matches =
-					operator === SOURCE_COMPARISON.is ? value === text : operator === SOURCE_COMPARISON.contains ? value.includes(text) : new RegExp(globSource(text), "s").test(value);
-				return { matches, byteLength };
+				return { matches: ATTRIBUTE_COMPARISONS.get(operator)?.(value, String(expected)) === true, byteLength, read: value };
 			},
 		},
 	};
