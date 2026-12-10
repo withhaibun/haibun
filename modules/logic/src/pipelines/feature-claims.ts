@@ -7,6 +7,7 @@
  * negation, and is unknown otherwise. An unknown claim names the first fact between its individuals that the chain doesn't derive,
  * and the step whose contract doesn't state it.
  */
+import { DataFactory } from "n3";
 import type { AStepper, TFeatureStep } from "@haibun/core/lib/steps/domains/stepper.js";
 import type { TWorld } from "@haibun/core/lib/actuality/domains/world.js";
 import { VERDICT, type TActionResult } from "@haibun/core/lib/domains/protocol.js";
@@ -49,8 +50,10 @@ const individual = (name: string): string => `${INDIVIDUAL_NAMESPACE}${encodeURI
 /** The individual a derived argument is: its derivation applied to its arguments' individuals, so one derivation of the same
  *  individuals is one individual. */
 const derivedIndividual: TDerive = ({ derivation }, values) => individual(`${derivation.name}(${values.join(", ")})`);
-/** A feature's claim names each value as an individual, and a stored record isn't among its values. */
+/** A feature's claim names each value as an individual, and a stored record isn't among its values. An individual, such as the
+ *  principal every call acts as, is the record a statement names by it, such as the Principal a capability's controller reaches. */
 const UNSTORED: TIndividualOf = ({ label, id }) => {
+	if (id.startsWith(INDIVIDUAL_NAMESPACE)) return DataFactory.namedNode(id);
 	throw new Error(`a feature's claim reads its steps' values as individuals, and one names the stored ${label} record ${id}`);
 };
 
