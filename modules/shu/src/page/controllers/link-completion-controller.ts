@@ -85,11 +85,11 @@ export class LinkCompletionController implements ReactiveController {
 		field.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
 	}
 
-	/** What the field offers: the records the search read with the one the keys focus, or why it reads none. Undefined outside a link's text
-	 *  and while a search is under way. */
-	get offered(): { readonly hits: readonly TLinkHit[]; readonly focus: number } | { readonly unread: string } | undefined {
+	/** What the field offers: the records the search read with the one the keys focus, and whether more ids start with the draft, or why it
+	 *  reads none. Undefined outside a link's text and while a search is under way. */
+	get offered(): { readonly hits: readonly TLinkHit[]; readonly focus: number; readonly more?: true } | { readonly unread: string } | undefined {
 		const read = this.#draft?.read;
 		if (read === undefined) return undefined;
-		return "unread" in read ? read : { hits: read.hits, focus: this.#focus };
+		return "unread" in read ? read : { ...read, focus: this.#focus };
 	}
 }

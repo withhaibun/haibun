@@ -34,13 +34,16 @@ export function listedLimit(ceiling: number, limit: number | undefined): number 
  * the store counts every row the query matches. A stated bound holds the list's offset and limit within its page, as the list
  * would read them from that page. A ceiling holds the list's limit to its own, so the lesser of the two applies. Undefined where
  * the query states the part the list query would replace, where it pages its rows before the filters would narrow them, where a
- * named, term or reference read orders its rows by its own keys, or where the limit is below a page's least. Throws the refusal of
+ * named, term, id prefix or reference read orders its rows by its own keys, or where the limit is below a page's least. Throws the refusal of
  * a list's limit above `MAX_PAGE_ROWS`.
  */
 export function queriedList(query: TRecordQuery, { filters, order, skip, limit }: TListQuery, bound: TQueryBound): { query: TRecordQuery } | undefined {
 	const ceiling = listedLimit(query.bound.limit, limit);
-	const ordersOwn = query.named !== undefined || query.textQuery !== undefined || query.references !== undefined || query.referencedBy !== undefined;
+	const ordersOwn =
+		query.named !== undefined || query.textQuery !== undefined || query.idPrefix !== undefined || query.references !== undefined || query.referencedBy !== undefined;
 	if (order !== undefined && (ordersOwn || query.sortBy !== undefined || query.sortOrder !== undefined)) return undefined;
+	// An id prefix read doesn't take a filter or an offset, so the list applies them to its page.
+	if (query.idPrefix !== undefined && (filters !== undefined || skip !== undefined)) return undefined;
 	if (query.bound.per === BOUND_PER.type) return filters === undefined && skip === undefined && limit === undefined ? { query: { ...query, ...listOrder(order) } } : undefined;
 	if ((filters !== undefined || skip !== undefined || limit !== undefined) && query.offset !== undefined) return undefined;
 	// A filter over a stated page narrows that page, which a store's filter over every row doesn't read.

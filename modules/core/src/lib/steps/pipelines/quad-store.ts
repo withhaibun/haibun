@@ -42,7 +42,16 @@ import { storedFieldsOf } from "../../records/derivations/bodies.js";
 import { withBodies } from "../../records/derivations/unit-bodies.js";
 import { anchorWrites, assertAnchorsCurrent, heldDigestIn } from "../../records/pipelines/anchor-digests.js";
 import { outsideAudience, seenAt } from "../../domains/actions.js";
-import { distinctOf, offeredLinksOf, ownedEdges, readFromRecords, recordsOfQuads, type THeldRecord, type TReadDeclarations } from "../../records/derivations/read-records.js";
+import {
+	distinctOf,
+	idPrefixPageOf,
+	offeredLinksOf,
+	ownedEdges,
+	readFromRecords,
+	recordsOfQuads,
+	type THeldRecord,
+	type TReadDeclarations,
+} from "../../records/derivations/read-records.js";
 import { quadsOfRead, readUpTo, type TRecordReader } from "../../records/pipelines/record-reads.js";
 import { densityOverQuadStore } from "../../records/pipelines/record-density.js";
 import { sliceQuadsPerType } from "../derivations/quad-sample.js";
@@ -644,9 +653,19 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 	async readRecords(query: TGraphQuery): Promise<TRecordsPage> {
 		for (const key of readKeysOf(query)) this.observeRead(key);
 		if (query.label === STORE_ACCESS_LABEL) return await this.readStoreAccess(query);
+		if (query.idPrefix !== undefined && query.types !== undefined) return await this.idPrefixRecords({ ...query, types: query.types });
 		const routed = this.routeOf(query);
 		if (routed) return await routed.readRecords(query);
 		return this.ownRecords(query, true);
+	}
+
+	/** Reads an `idPrefix` read from each store that holds some of its types, each over the types it holds, as one page in the read's order. */
+	private async idPrefixRecords(query: TGraphQuery & { types: string[] }): Promise<TRecordsPage> {
+		const byReader = Map.groupBy(query.types, (type) => this.readerOf(type));
+		const pages = await Promise.all(
+			[...byReader].map(([reader, types]) => (reader === undefined ? this.ownRecords({ ...query, types }, true) : reader.readRecords({ ...query, types }))),
+		);
+		return byReader.size === 1 ? itemAt(pages, 0) : idPrefixPageOf(pages, query);
 	}
 
 	/** Serves `StoreAccess` queries from the bounded in-memory access ring without recording self-reads. */

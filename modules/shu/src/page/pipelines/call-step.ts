@@ -6,7 +6,7 @@
  */
 import type { z } from "zod";
 import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
-import { approvalAddress, APPROVAL_REQUEST_PARAM, CallChallengeSchema, parsedAnswer, type TApproveCall } from "@haibun/core/lib/rpc-wire.js";
+import { approvalAddress, APPROVAL_REQUEST_PARAM, CallChallengeSchema, DELEGATION_PARAM, parsedAnswer, type TApproveCall, type TDelegate } from "@haibun/core/lib/rpc-wire.js";
 import * as Steps from "../derivations/steps.js";
 import { refusalOf } from "../derivations/refusal.js";
 import type { TPageRefusal } from "../domains/refusal.js";
@@ -62,6 +62,13 @@ export async function heldForApproval(scope: TCallScope, link: TCallLink, remedy
 	const { challenge } = await followCall(scope, { method: remedy.step, params: { [APPROVAL_REQUEST_PARAM]: JSON.stringify(signed) } }, why, CallChallengeSchema);
 	return approvalAddress(remedy.page, challenge);
 }
+
+/** Signs the delegation the delegate remedy `remedy` states with `sign`, the signature of the key that controls its parent, and returns the
+ *  call of the remedy's step with the signed document, which records it. */
+export const recordingCall = async (remedy: TDelegate, sign: (remedy: TDelegate) => Promise<Record<string, unknown>>): Promise<TCallLink> => ({
+	method: remedy.step,
+	params: { [DELEGATION_PARAM]: JSON.stringify(await sign(remedy)) },
+});
 
 /** Returns the outcome of a read that throws its failure: what it returned, or its failure as the page's refusal. */
 export async function outcomeOf<T>(read: () => Promise<T>): Promise<TCallOutcome<T>> {

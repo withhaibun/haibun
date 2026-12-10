@@ -15,6 +15,7 @@ import * as z from "zod";
 import {
 	FROM_FIELD,
 	GraphQuerySchema,
+	MAX_ID_PREFIX_ROWS,
 	MAX_REACHING_RECORDS,
 	PAGE_ROWS,
 	pageBound,
@@ -664,6 +665,63 @@ export function describeQuadStore(
 				expect(await ids("startsWith", "t")).toEqual([]);
 				expect(await ids("startsWith", "t", "id")).toEqual(["t1", "t2", "t3", "t4", "t5", "t6"]);
 				expect(await ids("startsWith", "T", "id")).toEqual([]);
+			});
+
+			describe("reads the records whose id starts with a prefix across types, in one read", () => {
+				/** Writes each record of `ids` by its type, public unless `privately` names it. */
+				const prefixed = async (ids: Readonly<Record<string, readonly string[]>>, privately: readonly string[] = []): Promise<void> => {
+					for (const [label, ofType] of Object.entries(ids))
+						for (const id of ofType) await store.merge({ "@type": label, id, generatedAtTime: CREATED_AT, accessLevel: privately.includes(id) ? Access.private : Access.public });
+				};
+				const typed = (vertices: ReadonlyArray<Record<string, unknown>>): string[] => vertices.map((vertex) => `${String(vertex["@type"])}:${String(vertex.id)}`);
+				const byPrefix = (idPrefix: string, accessLevel: TGraphQueryFieldsInput["accessLevel"], limit = PAGE_ROWS) =>
+					store.readRecords(bounded({ idPrefix, types: [MEMO, ISSUE], accessLevel }, pageBound(limit)));
+
+				it("ranks them by the length of the id, then the id, then the type, leaves out a private record at the public level, and counts every one", async () => {
+					await prefixed({ [MEMO]: ["oven-heated-up", "oven-heat-2", "oven-hea", "oven-heat", "oven-heat-0", "oven"], [ISSUE]: ["oven-heat-1", "oven-hea"] }, ["oven-heat-0"]);
+					const page = await byPrefix("oven-hea", Access.public);
+					expect(typed(page.vertices)).toEqual([
+						`${ISSUE}:oven-hea`,
+						`${MEMO}:oven-hea`,
+						`${MEMO}:oven-heat`,
+						`${ISSUE}:oven-heat-1`,
+						`${MEMO}:oven-heat-2`,
+						`${MEMO}:oven-heated-up`,
+					]);
+					expect({ total: page.total, saturated: page.saturated }).toEqual({ total: 6, saturated: false });
+					expect(page.order.map(({ key }) => key)).toEqual(["idLength", "@id", "@type"]);
+				});
+
+				it("returns the first limit of the records it ranks, and counts every one", async () => {
+					await prefixed({ [MEMO]: ["oven-heated-up", "oven-heat-2", "oven-hea", "oven-heat"], [ISSUE]: ["oven-heat-1", "oven-hea"] });
+					const page = await byPrefix("oven-hea", Access.public, 2);
+					expect(typed(page.vertices)).toEqual([`${ISSUE}:oven-hea`, `${MEMO}:oven-hea`]);
+					expect(page.total).toBe(6);
+				});
+
+				it("compares the prefix as plain text, with case, where `_`, `%` and `\\` are characters and not wildcards", async () => {
+					await prefixed({ [MEMO]: ["a_b", "axb", "a%b", "a\\b", "Ab"] });
+					const ids = async (idPrefix: string) => (await byPrefix(idPrefix, AccessQuery.all)).vertices.map((vertex) => vertex.id);
+					expect(await ids("a_")).toEqual(["a_b"]);
+					expect(await ids("a%")).toEqual(["a%b"]);
+					expect(await ids("a\\")).toEqual(["a\\b"]);
+					expect(await ids("A")).toEqual(["Ab"]);
+					expect(await ids("b")).toEqual([]);
+				});
+
+				it(`refuses a read without types, of a type the store doesn't hold, of more than ${MAX_ID_PREFIX_ROWS} records, or that narrows, orders or pages them`, async () => {
+					const refused = (fields: Omit<TGraphQueryFieldsInput, "accessLevel">, bound = pageBound(PAGE_ROWS)) =>
+						store.readRecords(bounded({ idPrefix: "c", accessLevel: AccessQuery.all, ...fields }, bound));
+					await expect(refused({})).rejects.toThrow("readRecords reads the records whose id starts with idPrefix across the types it names: name them in types");
+					await expect(refused({ types: [MEMO, "Unheld"] })).rejects.toThrow("readRecords reads types this store holds, and it doesn't hold Unheld");
+					await expect(refused({ types: [MEMO] }, pageBound(MAX_ID_PREFIX_ROWS + 1))).rejects.toThrow(
+						`readRecords reads 1 to ${MAX_ID_PREFIX_ROWS} records whose id starts with idPrefix, and this read states a limit of ${MAX_ID_PREFIX_ROWS + 1}`,
+					);
+					await expect(refused({ types: [MEMO], label: MEMO, filters: [{ predicate: "status", operator: "eq", value: "open" }], offset: 1 })).rejects.toThrow(
+						"readRecords reads one page of the records whose id starts with idPrefix, shortest id first, and this read states label, offset, filters",
+					);
+					await expect(refused({ types: [MEMO] }, typeBound(1))).rejects.toThrow("and this read states bound.per");
+				});
 			});
 		});
 	});

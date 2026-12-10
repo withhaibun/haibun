@@ -44,7 +44,7 @@ export const OF_FEATURE_ACTION: TAction = ActionSchema.parse("Actuality:featureS
 /** The RPC protocol version this code implements. The handshake response states it, and a client refuses a handshake response at
  *  another version. A call doesn't state it: the actualityId a call states names one process, which runs one version. A change to
  *  the wire requires a higher version. rpc-wire.test.ts compares the wire's shape with the shape recorded for this version. */
-export const RPC_PROTOCOL = 32;
+export const RPC_PROTOCOL = 33;
 
 /** What every call's envelope holds. */
 export const RpcEnvelopeSchema = z.object({
@@ -138,6 +138,18 @@ export const APPROVE_FRAGMENT = "approve";
 export const APPROVE_CALL_LABEL = "Approve this call";
 /** The address of the approval `page` on the request held under `challenge`. */
 export const approvalAddress = (page: string, challenge: string): string => `${page}#${APPROVE_FRAGMENT}=${encodeURIComponent(challenge)}`;
+/** The remedy of a delegation the instance doesn't sign, since it doesn't hold the key of `parent`'s controller, which is the caller (zcap-LD:
+ *  a capability's controller signs each delegation from it). The caller signs `delegation`, the document without its id and its proof, as a
+ *  child of `parent` with its own key, and calls `step` with the signed document as its `delegation` parameter, which records it. */
+export const DelegateSchema = z.object({
+	do: z.literal(REMEDY.delegate),
+	step: z.string().min(1),
+	parent: z.looseObject({ id: z.string().min(1), controller: z.string().min(1), invocationTarget: z.string().min(1) }),
+	delegation: z.looseObject({ controller: z.string().min(1), invocationTarget: z.string().min(1), expires: z.iso.datetime({ offset: true }) }),
+});
+export type TDelegate = z.infer<typeof DelegateSchema>;
+/** The parameter of a delegate remedy's step that holds the signed delegation, as its JSON. */
+export const DELEGATION_PARAM = "delegation";
 
 /** What the person can do about a refused call or a refused step. A page offers each remedy as a control. `sign-in` holds
  *  the URL of the site where the person signs in. That site responded in front of the instance. `reload` names what the
@@ -149,7 +161,8 @@ export const approvalAddress = (page: string, challenge: string): string => `${p
  *  remedy doesn't name an action, so it reads the same whether the step exists. `open` names a reference to open in place of
  *  what was refused, such as the collection of a type whose record actuality doesn't hold. `open-declaration` holds the source link
  *  of a refused declaration, which opens the file and line that state it. `call` names the step that reads further or acts next, by
- *  its method, such as the step that examines a failed test run. `edit` names the input field the person corrects. */
+ *  its method, such as the step that examines a failed test run. `approve` holds a call for the person's approval of that very request.
+ *  `delegate` names a delegation the caller signs with its own key. `edit` names the input field the person corrects. */
 export const RemedySchema = z.discriminatedUnion("do", [
 	z.object({ do: z.literal("sign-in"), at: z.url() }),
 	z.object({ do: z.literal("reload"), what: z.enum(["client", "actuality", "authority"]) }),
@@ -159,6 +172,7 @@ export const RemedySchema = z.discriminatedUnion("do", [
 	OpenDeclarationSchema,
 	CallStepSchema,
 	ApproveCallSchema,
+	DelegateSchema,
 	z.object({ do: z.literal(REMEDY.edit), field: z.string().min(1) }),
 ]);
 export type TRemedy = z.infer<typeof RemedySchema>;
@@ -254,6 +268,7 @@ export function remedySaid(remedy: TRemedy): string {
 	if (remedy.do === REMEDY.call) return `call ${remedy.step}`;
 	if (remedy.do === REMEDY.edit) return `correct ${remedy.field}`;
 	if (remedy.do === REMEDY.approve) return `sign the call again, hold it under a challenge from ${remedy.step}, and approve it on ${remedy.page}`;
+	if (remedy.do === REMEDY.delegate) return `sign the delegation from ${String(remedy.parent.id)} with the key of its controller, and call ${remedy.step} with it`;
 	return remedy.what === "client" ? "reload the client" : `read the ${remedy.what} again`;
 }
 

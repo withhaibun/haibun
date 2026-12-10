@@ -64,6 +64,7 @@ export const {
 	"chat-input": plain("The field a reader writes a question in"),
 	"link-completion": plain("The records a typed link a reader writes can name, which a pick completes the link to"),
 	"link-completion-unread": plain("Why a typed link a reader writes is offered no record"),
+	"link-completion-more": plain("That more records start with the id a typed link a reader writes types than it offers"),
 	"chat-submit": plain("The control that sends the question a reader wrote"),
 	"ask-attach": plain("The icon that opens the file input, to add files to the question being written"),
 	"ask-file": plain("The control that adds a file to the question being written"),

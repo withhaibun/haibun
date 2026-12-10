@@ -104,6 +104,18 @@ describe("backing routing is shared along the store chain, and a registration ne
 		await expect(term(["Letter", "Draft"])).rejects.toThrow("the types Letter, Draft are held by 2 stores");
 	});
 
+	it("an id prefix's types read in each store that holds them, as one page in the read's order with the count of every store's records", async () => {
+		const letter = (id: string) => ({ "@id": heldRecordIri("Letter", id), "@type": "Letter", id });
+		const asked: unknown[] = [];
+		const readRecords = async (query: { types?: string[] }) => (asked.push(query.types), { vertices: [letter("ab"), letter("abcd")], total: 2, saturated: false, order: [] });
+		const store = storeDeclaring({ Letter: { filters: [] }, Note: { filters: [] } });
+		await store.registerStore({ merge: async () => undefined, readRecords } as unknown as import("../ports.js").IQuadStore, ["Letter"]);
+		for (const id of ["abc", "a", "b"]) await store.merge({ "@type": "Note", id, accessLevel: Access.private });
+		const page = await store.readRecords(GraphQuerySchema.parse({ idPrefix: "a", types: ["Letter", "Note"], accessLevel: AccessQuery.all, bound: pageBound(3) }));
+		expect(page.vertices.map(({ id }) => id)).toEqual(["a", "ab", "abc"]);
+		expect({ total: page.total, asked }).toEqual({ total: 4, asked: [["Letter"]] });
+	});
+
 	it("a backing that refuses a record isn't registered, and the records stay where they were", async () => {
 		const store = new QuadStore(newStoreChain());
 		await store.merge({ "@type": "Letter", "@id": "e1", subject: "hello", accessLevel: Access.private });

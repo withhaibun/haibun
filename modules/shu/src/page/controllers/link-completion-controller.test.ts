@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { render } from "lit";
 import { LinkRelations } from "@haibun/core/lib/domains/link-relations.js";
-import type { TSearchLinkTargets } from "@haibun/core/lib/domains/link-completion.js";
+import { TYPE_MORE, type TSearchLinkTargets } from "@haibun/core/lib/domains/link-completion.js";
 import { LinkCompletionController } from "./link-completion-controller.js";
 import { linkCompletionTemplate } from "../components/link-completion.js";
 import { catalogVocabulary } from "../derivations/link-vocabulary.js";
@@ -38,6 +38,18 @@ describe("a typed link's completion in a field", () => {
 		expect(links.keydown(enter)).toBe(true);
 		expect(enter.defaultPrevented).toBe(true);
 		expect(field.value).toBe("Bake once [Heat the oven:requires](#Action:heat-oven)");
+	});
+
+	it("shows a record found by its id as its id, the part typed marked, states to type more where more ids start with it, and completes to the whole id", async () => {
+		const byId = { ...OVEN, id: "heat-oven-1", typed: "heat-ov" };
+		const { field, links } = writing("Bake once [heat-ov", () => Promise.resolve({ hits: [byId], more: true }));
+		await links.read(field);
+		const list = shown(links);
+		expect(list.querySelector('[role="option"] mark')?.textContent).toBe("heat-ov");
+		expect(list.querySelector('[role="option"]')?.textContent?.trim().replace(/\s+/g, " ")).toBe("heat-oven-1 Action");
+		expect(list.querySelector('[role="status"]')?.textContent).toBe(TYPE_MORE);
+		links.pick(0);
+		expect(field.value).toBe("Bake once [Heat the oven](#Action:heat-oven-1)");
 	});
 
 	it("states why it offers nothing where the search reads no store, and leaves the field's keys to the field", async () => {

@@ -10,7 +10,7 @@ import { AccessLevelSchema, AccessQueryLevelSchema, LinkRelations, type AccessLe
 import { itemAt } from "../../domains/item-at.js";
 import { REFUSAL_CAUSE, RefusalError, REMEDY } from "../../domains/refusal-terms.js";
 import { parsedRecord } from "../../domains/json-text.js";
-import { CountedFields, CountedSchema, DEFAULT_SORT_ORDER, MAX_PAGE_ROWS, SORT_ORDER } from "../../domains/hypermedia.js";
+import { COUNT_CEILING, CountedFields, CountedSchema, DEFAULT_SORT_ORDER, MAX_PAGE_ROWS, SORT_ORDER } from "../../domains/hypermedia.js";
 import type { TJsonArtifact } from "../../domains/protocol.js";
 import { ellipsize } from "../../domains/util.js";
 import { referencedName } from "../../records/domains/unit.js";
@@ -87,9 +87,16 @@ export const GraphQueryFieldsSchema = z
 		/** The conditions each record of the page satisfies. A read without conditions reads every record of its type. */
 		filters: z.array(SearchConditionSchema).optional(),
 		textQuery: z.string().optional(),
-		/** The types a text query without a label reads. A query that doesn't name one reads every type the store searches, as a
-		 *  query without a label doesn't name one type. */
+		/** The types a text query without a label reads, or the types an id prefix reads. A text query that doesn't name one reads every
+		 *  type the store searches, as a query without a label doesn't name one type. */
 		types: z.array(z.string()).optional(),
+		/** The start of the ids of the records to read across `types`, each type by the id field it declares, compared as a `startsWith`
+		 *  filter compares text: literally and with case. Each type reads its first `ID_PREFIX_REACH` such ids at the read's level, in the
+		 *  order of its ids, through its id index. The page ranks them across the types by the length of the id, then the id, then the type,
+		 *  so the record whose id it is comes first, and holds the first `bound.limit` of them, up to `MAX_ID_PREFIX_ROWS`. The count states every record whose id
+		 *  starts with it, to the ceiling. A read that states it reads one page from its first record, and doesn't state a label, a term,
+		 *  a sort, named records, a reference or a filter. */
+		idPrefix: z.string().min(1).optional(),
 		/** How the words of `textQuery` combine. A term that doesn't state it reads the records that hold every word. */
 		words: z.enum([TERM_WORDS.every, TERM_WORDS.any]).optional(),
 		/** Names the field that orders a page of one type. A page without it takes the type's default sort. */
@@ -184,6 +191,13 @@ export type TGraphQueryInput = TGraphQueryFieldsInput & { bound: TPageBound };
 
 /** The records of a page a reader states where it reads one page of a type for a person, such as a view's first page. */
 export const PAGE_ROWS = 50;
+/** The most records one `idPrefix` read returns. */
+export const MAX_ID_PREFIX_ROWS = PAGE_ROWS;
+/** The most ids of each type an `idPrefix` read ranks: the type's first ones in the order of its ids, read through its id index. A read
+ *  doesn't read every id that starts with a short prefix, and the count states that more start with it. */
+export const ID_PREFIX_REACH = COUNT_CEILING;
+/** Returns the length of an id in characters, each Unicode code point one, as SQL's `char_length` counts it, which orders an `idPrefix` page. */
+export const idLength = (id: string): number => [...id].length;
 /** The direction a page sorts in where its read doesn't state one. */
 const UNSTATED_SORT_ORDER: TSortOrder = DEFAULT_SORT_ORDER;
 
@@ -264,9 +278,9 @@ export type TDensityResult = z.infer<typeof DensityResultSchema>;
 export const DistinctValuesSchema = z.object({ values: z.array(z.string()), ...CountedFields });
 export type TDistinctValues = z.infer<typeof DistinctValuesSchema>;
 
-/** The keys that order a page besides a field: the record's id, its type, a search's score and the order of a named read. A
- *  type's sample also orders by a record's containment depth and by whether the type's records are part of it. */
-export const ORDER_KEY = { id: "@id", type: "@type", score: "score", named: "named", depth: "containmentDepth", hasParts: "hasParts" } as const;
+/** The keys that order a page besides a field: the record's id and its length in characters, its type, a search's score and the order
+ *  of a named read. A type's sample also orders by a record's containment depth and by whether the type's records are part of it. */
+export const ORDER_KEY = { id: "@id", idLength: "idLength", type: "@type", score: "score", named: "named", depth: "containmentDepth", hasParts: "hasParts" } as const;
 const OrderKeySchema = z.object({ key: z.string(), order: SortOrderSchema });
 export type TOrderKey = z.infer<typeof OrderKeySchema>;
 

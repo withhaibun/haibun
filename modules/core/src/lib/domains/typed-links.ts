@@ -315,8 +315,9 @@ export function parseRefHref(href: string | null | undefined, isType: (name: str
  *  its target reads, and the rel its text states, `mentions` where it states none or a rel the vocabulary doesn't declare yet. */
 export type TLinkDraft = { readonly from: number; readonly words: string; readonly rel: string };
 
-/** A record a draft's link can name: its type, its id, its title, and its address where its type maps one, a path or a web address. */
-export type TLinkHit = TIndividualAddress & { readonly title: string; readonly url?: string };
+/** A record a draft's link can name: its type, its id, its title, its address where its type maps one, a path or a web address, and the
+ *  part of its id the draft typed where the draft names it by its id. */
+export type TLinkHit = TIndividualAddress & { readonly title: string; readonly url?: string; readonly typed?: string };
 
 /** Returns the link a writer types at the end of `before`, the line up to the cursor: the text after its last `[` where no `]` follows,
  *  and the words of a typed text before its colon. Undefined where the line ends outside a link's text, or its text holds no word. */

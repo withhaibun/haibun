@@ -17,9 +17,10 @@ import { constructorName } from "@haibun/core/lib/domains/constructor-name.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { OUTSIDE_A_WORKSPACE, TOKEN_TYPES, type TExecuteToolParams, type TPlacedStep, type TToken, type TWorkspaceStatus } from "../domains/lsp.js";
 import { completionItems, linkCompletionItem } from "../derivations/completion.js";
-import { linkDraft, type TLinkDraft } from "@haibun/core/lib/domains/typed-links.js";
+import { linkDraft, type TLinkDraft, type TLinkHit } from "@haibun/core/lib/domains/typed-links.js";
+import { TYPE_MORE } from "@haibun/core/lib/domains/link-completion.js";
 import { linkVocabularyFor } from "@haibun/core/lib/domains.js";
-import type { CompletionItem, Position } from "vscode-languageserver/node.js";
+import type { CompletionList, Position } from "vscode-languageserver/node.js";
 import { backgroundNotFound, unresolvedLine, unresolvedString } from "../derivations/diagnostics.js";
 import { fileNameOf, isBackgroundPath, isMarkdown, isTypeScript, namesKirejiType, pathOf, samePath } from "../derivations/documents.js";
 import { declaredKeys, documentHref, type TDocumentAt } from "@haibun/core/lib/records/derivations/typed-link-facts.js";
@@ -66,6 +67,9 @@ type TLanguageServerContext = {
 	log: TLspLog;
 };
 
+/** The completions where none is offered. */
+const NO_COMPLETIONS: CompletionList = { isIncomplete: false, items: [] };
+
 export class LanguageServer {
 	readonly #ports: TLspPorts;
 	readonly #world: TWorld;
@@ -101,14 +105,12 @@ export class LanguageServer {
 				const draft = before === undefined ? undefined : linkDraft(before, linkVocabularyFor(this.#world.domains));
 				const at = document === undefined ? undefined : this.#documentAt(document);
 				if (before !== undefined && draft !== undefined) return this.#linkCompletions(draft, position, before.slice(draft.from), at);
-				if (document !== undefined && isMarkdown(document.languageId, pathOf(textDocument.uri))) return Promise.resolve([]);
+				if (document !== undefined && isMarkdown(document.languageId, pathOf(textDocument.uri))) return Promise.resolve(NO_COMPLETIONS);
 				this.#startResolution(pathOf(textDocument.uri));
-				return Promise.resolve(
-					runRegistry(this.#world)
-						.list()
-						.filter((tool) => tool.transport === "local")
-						.flatMap((tool) => completionItems(tool.descriptor, tool.stepDef)),
-				);
+				const local = runRegistry(this.#world)
+					.list()
+					.filter((tool) => tool.transport === "local");
+				return Promise.resolve({ isIncomplete: false, items: local.flatMap((tool) => completionItems(tool.descriptor, tool.stepDef)) });
 			},
 			hover: ({ textDocument, position }) => {
 				const placed = this.#placed.get(pathOf(textDocument.uri));
@@ -130,19 +132,25 @@ export class LanguageServer {
 		return inCheckout === undefined ? undefined : { path: inCheckout, declared: declaredKeys(document.getText()) };
 	}
 
-	/** The records the running instance's store holds that the link `typed` up to `cursor` can name. Where the search reads none, the
-	 *  editor's user is shown why, once for each reason, and nothing is offered. In a markdown document `at`, a record is offered only by a
-	 *  link a markdown renderer follows (`documentHref`), so a completion doesn't write a link the document's reading refuses. */
-	async #linkCompletions(draft: TLinkDraft, cursor: Position, typed: string, at: Pick<TDocumentAt, "path" | "declared"> | undefined): Promise<CompletionItem[]> {
+	/** The records the running instance's store holds that the link `typed` up to `cursor` can name. Where more ids start with the draft than
+	 *  it offers, each record offered by its id states `TYPE_MORE`, and the list is incomplete, so the editor reads it again as its user types
+	 *  more. Where the search reads none, the editor's user is shown why, once for each reason, and nothing is offered. In a markdown
+	 *  document `at`, a record is offered only by a link a markdown renderer follows (`documentHref`), so a completion doesn't write a link
+	 *  the document's reading refuses. */
+	async #linkCompletions(draft: TLinkDraft, cursor: Position, typed: string, at: Pick<TDocumentAt, "path" | "declared"> | undefined): Promise<CompletionList> {
 		const read = await this.#ports.searchLinkTargets(draft);
 		if ("unread" in read) {
 			if (read.unread !== this.#unread) this.#ports.connection.showWarning(read.unread);
 			this.#unread = read.unread;
-			return [];
+			return NO_COMPLETIONS;
 		}
 		this.#unread = undefined;
-		if (at === undefined) return read.hits.map((hit) => linkCompletionItem(draft, hit, cursor, typed));
-		return read.hits.flatMap((hit) => [documentHref(hit, at)].flatMap((href) => (href === undefined ? [] : [linkCompletionItem(draft, hit, cursor, typed, href)])));
+		const moreOf = (hit: TLinkHit) => (read.more === true && hit.typed !== undefined ? { labelDetails: { description: TYPE_MORE } } : {});
+		const items = read.hits.flatMap((hit) => {
+			const href = at === undefined ? undefined : documentHref(hit, at);
+			return at !== undefined && href === undefined ? [] : [{ ...linkCompletionItem(draft, hit, cursor, typed, href), ...moreOf(hit) }];
+		});
+		return { isIncomplete: read.more === true, items };
 	}
 
 	/** The steps a document resolved, by its path, where it was processed. */

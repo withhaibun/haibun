@@ -39,7 +39,7 @@ import { readSteps } from "../pipelines/read-steps.js";
 import { heldCatalog } from "../pipelines/held-catalog.js";
 import { catalogVocabulary } from "../derivations/link-vocabulary.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
-import { linkHitsOf, linkSearch, type TSearchLinkTargets } from "@haibun/core/lib/domains/link-completion.js";
+import { searchedLinkTargets, type TSearchLinkTargets } from "@haibun/core/lib/domains/link-completion.js";
 import type { TLinkVocabulary } from "@haibun/core/lib/domains/typed-links.js";
 import * as Reads from "../pipelines/read-records.js";
 import * as CallStep from "../pipelines/call-step.js";
@@ -122,8 +122,7 @@ export const linkVocabulary = (): TLinkVocabulary => catalogVocabulary(scope().c
  *  Where the search is refused or the site doesn't respond, it reads nothing and states why. */
 export const searchLinkTargets: TSearchLinkTargets = async (draft) => {
 	try {
-		const vocab = linkVocabulary();
-		return { hits: linkHitsOf((await queryGraph(linkSearch(draft, vocab))).vertices, vocab) };
+		return await searchedLinkTargets(draft, linkVocabulary(), queryGraph);
 	} catch (err) {
 		return { unread: `link completion reads no store: ${errorDetail(err)}` };
 	}

@@ -26,6 +26,9 @@ import {
 	FROM_FIELD,
 	MAX_REACHED_EDGES,
 	MAX_REACHING_RECORDS,
+	MAX_ID_PREFIX_ROWS,
+	ID_PREFIX_REACH,
+	idLength,
 	ORDER_KEY,
 	VIA_FIELD,
 	compareByOrder,
@@ -67,7 +70,7 @@ import {
 	declaredEdgeRel,
 } from "../../domains/resources.js";
 import { persistedDomainOf, registrationOf } from "../../domains/domains.js";
-import { recordIri } from "./record-iri.js";
+import { readIdOf, recordIri } from "./record-iri.js";
 import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "../../steps/domains/waypoint-call.js";
 import { MAX_CARD_PAGE_ROWS, READ_PRESENTATION } from "../../steps/domains/card-projection.js";
 import { edgeDeclarationsOf, type TEdgeDeclaration } from "./edge-declarations.js";
@@ -365,7 +368,7 @@ export const filterableOf = (declarations: Pick<TReadDeclarations, "types" | "of
 export const relationOperatorRefusal = (label: string, relation: string, operator: string): string =>
 	`${label}.${relation} is a relation: a filter names the record at its other end with eq or in, not ${operator}`;
 
-const NOTHING_NAMED = `${READ_RECORDS} reads one type, a term across the types a search reads, the records that reference a record or that records reference, or named records: name a label, a textQuery, references, referencedBy, reachedFrom or named`;
+const NOTHING_NAMED = `${READ_RECORDS} reads one type, a term across the types a search reads, the records whose id starts with a prefix, the records that reference a record or that records reference, or named records: name a label, a textQuery, an idPrefix, references, referencedBy, reachedFrom or named`;
 
 /** The text that refuses a `reachedFrom` read whose records hold more than `MAX_REACHED_EDGES` edges through its relations. */
 export const REACHED_EDGES_REFUSAL = `${READ_RECORDS} follows at most ${MAX_REACHED_EDGES} edges in one reachedFrom read, and its records hold more through the relations it follows. Name fewer records in each read, or name the relations to follow in via`;
@@ -388,6 +391,24 @@ function reachingRefusal(query: TStatedQuery): string | undefined {
 		: `${READ_RECORDS} reads every record that the records of reachedFrom reach, in the order of their types and ids, and this read states ${stated.join(", ")}. Leave them out of a reachedFrom read`;
 }
 
+/** Returns the text that refuses an `idPrefix` read, or undefined where the store reads it. The read names its types in `types`, each a
+ *  type the store holds, reads one page of 1 to `MAX_ID_PREFIX_ROWS` records from its first, ordered by the length of the id, and doesn't
+ *  state another selection, a narrowing or an order. */
+function idPrefixRefusal(query: TStatedQuery, reach: TReadReach): string | undefined {
+	const { idPrefix, types, label, filters, textQuery, sortBy, named, references, referencedBy, reachedFrom, after, offset, bound } = query;
+	if (idPrefix === undefined) return undefined;
+	if (types === undefined || types.length === 0) return `${READ_RECORDS} reads the records whose id starts with idPrefix across the types it names: name them in types`;
+	const perType = bound.per === BOUND_PER.type ? bound : undefined;
+	const others = { label, textQuery, sortBy, named, references, referencedBy, reachedFrom, after, [BOUND_PER_FIELD]: perType, ...(offset > 0 ? { offset } : {}) };
+	const stated = Object.entries({ ...others, ...(filters.length > 0 ? { filters } : {}) }).flatMap(([field, value]) => (value === undefined ? [] : [field]));
+	if (stated.length > 0)
+		return `${READ_RECORDS} reads one page of the records whose id starts with idPrefix, shortest id first, and this read states ${stated.join(", ")}. Leave them out of an idPrefix read`;
+	if (bound.limit > MAX_ID_PREFIX_ROWS)
+		return `${READ_RECORDS} reads 1 to ${MAX_ID_PREFIX_ROWS} records whose id starts with idPrefix, and this read states a limit of ${bound.limit}. State a smaller limit, or a longer idPrefix`;
+	const unheld = types.filter((type) => !reach.types.includes(type));
+	return unheld.length === 0 ? undefined : `${READ_RECORDS} reads types this store holds, and it doesn't hold ${unheld.join(", ")}. It holds ${[...reach.types].sort().join(", ")}`;
+}
+
 /** Returns the text that refuses a page of `label` in `THREAD_ORDER`, where the type doesn't thread its records. */
 export const unthreadedRefusal = (label: string): string =>
 	`${label} doesn't declare an edge that threads its records under each other, so its page isn't ordered by thread (${THREAD_ORDER})`;
@@ -404,9 +425,9 @@ export function readRefusal(query: TGraphQuery, declarations: Pick<TReadDeclarat
 	if (keyset !== undefined) return keyset;
 	const cards = cardPageRefusal(query);
 	if (cards !== undefined) return cards;
-	const reaching = reachingRefusal(stated);
+	const reaching = reachingRefusal(stated) ?? idPrefixRefusal(stated, reach);
 	if (reaching !== undefined) return reaching;
-	if (label === undefined && textQuery === undefined && !references && !referencedBy && !reachedFrom && !named) return NOTHING_NAMED;
+	if (label === undefined && textQuery === undefined && stated.idPrefix === undefined && !references && !referencedBy && !reachedFrom && !named) return NOTHING_NAMED;
 	if (named && label === undefined) return `${READ_RECORDS} reads the named records of one type: name their type in label`;
 	if (owned && !named) return `${READ_RECORDS} embeds the records that named records own: name the records in named`;
 	const unheld = [references, referencedBy, reachedFrom].flatMap((read) => (read?.via === undefined ? [] : read.via)).filter((relation) => !reach.relations.includes(relation));
@@ -490,15 +511,16 @@ const TYPE_ASCENDING: TOrderKey = { key: ORDER_KEY.type, order: "asc" };
 const SCORE_ASCENDING: TOrderKey = { key: ORDER_KEY.score, order: "asc" };
 
 /**
- * Returns the keys that order a read's page. The last key is the record's `@id`, so each record holds one position. A named
- * read orders by the order of `named`. A term orders by type and score, and a reference read by type, and then by score
+ * Returns the keys that order a read's page. The last key is the record's `@id`, so each record holds one position, or for an
+ * `idPrefix` read its type, which orders by the length of the id, then the id. A named read orders by the order of `named`. A term orders by type and score, and a reference read by type, and then by score
  * where a term narrows it. A page of one type orders by its sort field, or by `defaultSort`, with ties in the same direction.
  */
 export function readOrder(
-	query: Pick<TStatedQuery, "named" | "references" | "referencedBy" | "reachedFrom" | "textQuery" | "sortBy" | "sortOrder" | "after">,
+	query: Pick<TStatedQuery, "named" | "references" | "referencedBy" | "reachedFrom" | "textQuery" | "sortBy" | "sortOrder" | "after" | "idPrefix">,
 	defaultSort: string | undefined,
 ): TOrderKey[] {
 	if (query.after !== undefined) return [ID_ASCENDING];
+	if (query.idPrefix !== undefined) return [{ key: ORDER_KEY.idLength, order: "asc" }, ID_ASCENDING, TYPE_ASCENDING];
 	if (query.named) return [{ key: ORDER_KEY.named, order: "asc" }, ID_ASCENDING];
 	if (query.textQuery !== undefined) return [TYPE_ASCENDING, SCORE_ASCENDING, ID_ASCENDING];
 	if (query.references || query.referencedBy || query.reachedFrom) return [TYPE_ASCENDING, ID_ASCENDING];
@@ -617,6 +639,11 @@ function reached(records: readonly THeldRecord[], query: TGraphQuery): TReached[
 			from: inReachingOrder(held.map(({ source, edge }) => ({ rel: edge.rel, label: source.label, id: source.id }))),
 		}));
 	}
+	const { idPrefix, types } = query;
+	if (idPrefix !== undefined) {
+		const prefixed: TSearchCondition = { predicate: ORDER_KEY.id, operator: "startsWith", value: idPrefix };
+		return records.filter((record) => types?.includes(record.label) === true && satisfies(record.id, prefixed)).map((record) => ({ record }));
+	}
 	return records.filter((record) => record.label === label).map((record) => ({ record }));
 }
 
@@ -640,7 +667,30 @@ const inThreadOrder = (reachedRecords: readonly TReached[], declared: TReadDecla
 
 /** Returns a comparison of two reached records by the read's order keys. */
 const byOrder = (keys: readonly TOrderKey[]): ((a: TReached, b: TReached) => number) =>
-	compareByOrder<TReached>(keys, (key, { record }) => (key === ORDER_KEY.id ? record.id : key === ORDER_KEY.type ? record.label : record.fields[key]));
+	compareByOrder<TReached>(keys, (key, { record }) =>
+		key === ORDER_KEY.id ? record.id : key === ORDER_KEY.idLength ? idLength(record.id) : key === ORDER_KEY.type ? record.label : record.fields[key],
+	);
+
+/** Returns the records an `idPrefix` read ranks: each type's first `ID_PREFIX_REACH` reached records in the order of their ids. */
+const firstIdsOfEachType = (reachedRecords: readonly TReached[]): TReached[] =>
+	[...Map.groupBy(reachedRecords, ({ record }) => record.label).values()].flatMap((ofType) =>
+		ofType.sort((a, b) => compareHeld(a.record.id, b.record.id)).slice(0, ID_PREFIX_REACH),
+	);
+
+/** Returns the page of an `idPrefix` read from the pages that several stores returned for it, each over the types it holds: their records
+ *  in the read's order, the first `bound.limit` of them, and the count of every one, to the read's ceiling. */
+export function idPrefixPageOf(pages: readonly TRecordsPage[], read: TGraphQuery): TRecordsPage {
+	const query = statedQuery(read);
+	const order = readOrder(query, undefined);
+	const keyOf = (key: string, vertex: Record<string, unknown>): unknown =>
+		key === ORDER_KEY.type ? vertex[ORDER_KEY.type] : key === ORDER_KEY.idLength ? idLength(readIdOf(vertex)) : readIdOf(vertex);
+	const vertices = pages
+		.flatMap((page) => page.vertices)
+		.sort(compareByOrder(order, keyOf))
+		.slice(0, query.bound.limit);
+	const matched = pages.reduce((sum, page) => sum + page.total, 0);
+	return { vertices, ...(query.skipCount ? skippedCount(vertices.length, readPage(query)) : heldCount(matched, countCeiling(query))), order };
+}
 
 /**
  * Returns a page of the records a set of held records holds for a read. The in-memory store and the device store read
@@ -663,7 +713,8 @@ export function readFromRecords(records: readonly THeldRecord[], read: TGraphQue
 			readsAtLevel(record.level, query.accessLevel) &&
 			(query.after === undefined || compareHeld(record.id, query.after) > 0),
 	);
-	const matched = query.named ? narrowed : query.sortBy === THREAD_ORDER && declared !== undefined ? inThreadOrder(narrowed, declared) : narrowed.sort(byOrder(order));
+	const ranked = query.idPrefix === undefined ? narrowed : firstIdsOfEachType(narrowed);
+	const matched = query.named ? ranked : query.sortBy === THREAD_ORDER && declared !== undefined ? inThreadOrder(ranked, declared) : ranked.sort(byOrder(order));
 	const byKey = new Map(records.map((record) => [recordKeyOf(record.label, record.id), record]));
 	const nodeOf = (record: THeldRecord): Record<string, unknown> => ({
 		...recordNode(record.fields, record.edges),
@@ -682,8 +733,8 @@ export function readFromRecords(records: readonly THeldRecord[], read: TGraphQue
 		const perType = Object.fromEntries(
 			[...byType].map(([type, ofType]) => [type, query.skipCount ? skippedCount(Math.min(ofType.length, page.limit), page) : heldCount(ofType.length, ceiling)]),
 		);
-		return { vertices: kept.map(vertexOf), ...(query.skipCount ? skippedCount(kept.length, page) : heldCount(matched.length, ceiling)), order, perType };
+		return { vertices: kept.map(vertexOf), ...(query.skipCount ? skippedCount(kept.length, page) : heldCount(narrowed.length, ceiling)), order, perType };
 	}
 	const vertices = matched.slice(page.offset, page.offset + page.limit).map(vertexOf);
-	return { vertices, ...(query.skipCount ? skippedCount(vertices.length, page) : heldCount(matched.length, ceiling)), order };
+	return { vertices, ...(query.skipCount ? skippedCount(vertices.length, page) : heldCount(narrowed.length, ceiling)), order };
 }

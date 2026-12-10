@@ -1,29 +1,52 @@
 /**
- * Completion of a typed link's target: the one search a writer's surface (an editor through the language server, or shu) runs for the
+ * Completion of a typed link's target: the reads a writer's surface (an editor through the language server, or shu) runs for the
  * words of a link it types, over every type the store searches, and the records it offers. A surface reads the running instance's store
  * through its own signed call, and states why it offers nothing where it reads none.
  */
 import { AccessQuery } from "./access-levels.js";
 import { LinkRelations } from "./link-relations.js";
-import { pageBound, type TRecordQuery } from "../steps/domains/quad-types.js";
+import { pageBound, type TGraphQueryResult, type TRecordQuery } from "../steps/domains/quad-types.js";
 import type { TLinkDraft, TLinkHit, TLinkVocabulary } from "./typed-links.js";
 
-/** How many records a search for a link's target reads. */
+/** How many records a search for a link's target reads, and offers. */
 export const LINK_HITS = 20;
+/** What a writer reads where more records than `LINK_HITS` start with the id a draft types. */
+export const TYPE_MORE = "type more of the id";
 
-/** What a search for a link's target reads: the records it offers, or why it read none, as where no instance responds or nothing
- *  signs the call. */
-export type TLinkTargets = { readonly hits: readonly TLinkHit[] } | { readonly unread: string };
+/** What a search for a link's target reads: the records it offers, with `more` where more start with the id the draft types than it offers,
+ *  or why it read none, as where no instance responds or nothing signs the call. */
+export type TLinkTargets = { readonly hits: readonly TLinkHit[]; readonly more?: true } | { readonly unread: string };
 
 /** The port a writer's surface searches a link's targets through. */
 export type TSearchLinkTargets = (draft: TLinkDraft) => Promise<TLinkTargets>;
 
-/** The search for a draft's target: the records that hold each of its words, at every level its reader holds, of every type apart from
- *  one whose records record actuality itself (`instrumentation`), unless a word of the draft names that type. */
-export function linkSearch(draft: TLinkDraft, vocab: TLinkVocabulary): TRecordQuery {
-	const words = new Set(draft.words.toLowerCase().split(/\s+/));
-	const types = vocab.types().filter((type) => vocab.typeOf(type)?.instrumentation !== true || words.has(type.toLowerCase()));
-	return { textQuery: draft.words, types, accessLevel: AccessQuery.all, bound: pageBound(LINK_HITS) };
+/** One read of a surface's store, which returns the page or why the store refused it. */
+export type TLinkRead = (query: TRecordQuery) => Promise<TGraphQueryResult | { readonly refused: string }>;
+
+/** The reads of a draft's targets, each at every level its reader holds, of every type apart from one whose records record actuality itself
+ *  (`instrumentation`) unless a word of the draft names that type: the records that hold each of its words, and, for a draft of one word,
+ *  the records whose id starts with it, in one read across the types, shortest id first. */
+export function linkReads(draft: TLinkDraft, vocab: TLinkVocabulary): TRecordQuery[] {
+	const words = draft.words.split(/\s+/);
+	const named = new Set(words.map((word) => word.toLowerCase()));
+	const types = vocab.types().filter((type) => vocab.typeOf(type)?.instrumentation !== true || named.has(type.toLowerCase()));
+	const text = { textQuery: draft.words, types, accessLevel: AccessQuery.all, bound: pageBound(LINK_HITS) };
+	return words.length === 1 ? [text, { idPrefix: draft.words, types, accessLevel: AccessQuery.all, bound: pageBound(LINK_HITS), countTo: LINK_HITS + 1 }] : [text];
+}
+
+/** Searches for a draft's targets through `read`: the records whose id the draft starts, in the order the store ranks them, each marked
+ *  with the part it typed, and then the other records that hold its words, the first `LINK_HITS` of them. Where a read is refused, it
+ *  reads none and states why. */
+export async function searchedLinkTargets(draft: TLinkDraft, vocab: TLinkVocabulary, read: TLinkRead): Promise<TLinkTargets> {
+	const pages = await Promise.all(linkReads(draft, vocab).map(read));
+	const refused = pages.find((page) => "refused" in page);
+	if (refused !== undefined && "refused" in refused) return { unread: `the store refused link completion's search: ${refused.refused}` };
+	const [text, byId] = pages.flatMap((page) => ("refused" in page ? [] : [page]));
+	const ids = linkHitsOf(byId?.vertices ?? [], vocab).map((hit) => ({ ...hit, typed: draft.words }));
+	const named = new Set(ids.map(({ persistedAs, id }) => `${persistedAs}:${id}`));
+	const words = linkHitsOf(text?.vertices ?? [], vocab).filter(({ persistedAs, id }) => !named.has(`${persistedAs}:${id}`));
+	const more = byId !== undefined && byId.total > byId.vertices.length;
+	return { hits: [...ids, ...words].slice(0, LINK_HITS), ...(more ? { more: true } : {}) };
 }
 
 /** The records a search's rows hold, each of a type the vocabulary declares, by the id field its type declares, titled by its name, or by

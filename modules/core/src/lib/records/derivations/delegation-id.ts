@@ -7,7 +7,7 @@ import { CAPABILITY_KEYS, CAPABILITY_LABEL, type TDelegation } from "../../domai
 import { derivedId } from "./unit-parts.js";
 
 /** What a delegation's id is derived from: the document it states. */
-type TDelegated = TDelegation & { parentCapability: string; controller: string; invocationTarget: string; expires: string };
+export type TDelegated = TDelegation & { parentCapability: string; controller: string; invocationTarget: string; expires: string };
 
 /** Returns the id of a delegation `delegator` signs with the proof nonce `nonce` from `parentCapability` to `controller` over
  *  `invocationTarget` until `expires`, allowing `allowedAction`. */

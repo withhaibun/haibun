@@ -79,7 +79,7 @@ async function quadsOfParts(quads: readonly TQuad[], read: TPatternRead, owns: (
 
 /**
  * Reads the quads a read of a store of quads needs: the named records' quads, the quads of the records that reference a
- * record or that a record references, or the quads of a type. A read that doesn't name one of them doesn't read a quad,
+ * record or that a record references, the quads of each type an `idPrefix` read names, or the quads of a type. A read that doesn't name one of them doesn't read a quad,
  * and `readFromRecords` refuses it.
  */
 export async function quadsOfRead(query: TGraphQuery, read: TPatternRead, owns: (label: string) => readonly string[]): Promise<TQuad[]> {
@@ -101,6 +101,7 @@ export async function quadsOfRead(query: TGraphQuery, read: TPatternRead, owns: 
 		const targets = held.flatMap((quad) => (quad.objectType ? [{ graph: quad.objectType, subject: String(quad.object) }] : []));
 		return [...held, ...(await quadsOfSubjects(targets, read))];
 	}
+	if (query.idPrefix !== undefined) return (await Promise.all((query.types ?? []).map((namedGraph) => read({ namedGraph })))).flat();
 	return label === undefined ? [] : read({ namedGraph: label });
 }
 

@@ -3,12 +3,15 @@
  * delegation by the exact actions its parent lists, so for each requested action the page delegates the action of its own
  * delegation that allows it, and a delegation it gives expires at or before its parent's expiry. It states that a software agent holds it,
  * since only a verified passkey assertion states a person, and restates each caveat of its parent. Its id is the one its record's keys derive.
+ * The page also signs a delegation an instance doesn't sign, since the page's key controls its parent (a delegate remedy).
  */
-import { documentActions, isWidening, narrowing, newProofNonce } from "@haibun/core/lib/domains/actions.js";
-import { CausedRefusal } from "@haibun/core/lib/transport/domains/rpc-wire.js";
-import { delegationIdOf } from "@haibun/core/lib/records/derivations/delegation-id.js";
+import { delegatedActions, documentActions, isWidening, narrowing, newProofNonce, type TDelegation } from "@haibun/core/lib/domains/actions.js";
+import { CausedRefusal, type TDelegate } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { REFUSAL_CAUSE, REMEDY } from "@haibun/core/lib/domains/refusal-terms.js";
+import { delegationIdOf, type TDelegated } from "@haibun/core/lib/records/derivations/delegation-id.js";
 import { HOLDER_KIND, holderCaveat, openingCaveatsOf, ZCAP_CAVEAT } from "@haibun/core/lib/domains/caveats.js";
-import { pageAuthority, pageSigner, type TAuthorityScope } from "../../pipelines/page-authority.js";
+import { pageAuthority, pageAuthorityReady, pageSigner, type TAuthorityScope } from "../../pipelines/page-authority.js";
+import type { TSigningKey } from "../../ports.js";
 import type { TDelegationSigner } from "../ports.js";
 
 /** What a delegation names: the key that receives it, the requested actions, its expiry and the address of its target. */
@@ -33,6 +36,37 @@ export async function delegateFromPage(scope: TAuthorityScope, signer: TDelegati
 		expires,
 		[ZCAP_CAVEAT]: [...openingCaveatsOf(parent), holderCaveat(HOLDER_KIND.agent)],
 	};
+	return await signedBy(signer, key, parent, delegation, allowedAction);
+}
+
+/** The field of a delegation that names the key that controls it. */
+const CONTROLLER_FIELD = "controller";
+
+/** Signs the delegation a delegate remedy states as a child of its parent with the page's key, as zcap-LD has a capability's controller sign
+ *  each delegation from it. Refuses a parent the page's key doesn't control, naming both keys, and throws for a page that hasn't read what it
+ *  holds. */
+export async function signRemedied(scope: TAuthorityScope, signer: TDelegationSigner, { parent, delegation }: TDelegate): Promise<Record<string, unknown>> {
+	await pageAuthorityReady(scope);
+	const key = pageSigner(scope);
+	if (key === undefined) throw new Error("a page signs a delegation once it has read what it holds, and this one hasn't");
+	if (parent.controller !== key.controller)
+		throw new CausedRefusal(
+			{ cause: REFUSAL_CAUSE.mismatch, field: CONTROLLER_FIELD, expected: parent.controller, stated: key.controller },
+			{ do: REMEDY.edit, field: CONTROLLER_FIELD },
+		);
+	const child = { ...delegation, parentCapability: parent.id };
+	return await signedBy(signer, key, parent, child, delegatedActions(child));
+}
+
+/** Returns `delegation`, which allows `allowedAction`, signed by `key` as a child of `parent`, stating the id its record's keys derive from
+ *  its terms, its signer and the nonce its proof states. */
+async function signedBy(
+	signer: TDelegationSigner,
+	key: TSigningKey,
+	parent: TDelegation,
+	delegation: TDelegated,
+	allowedAction: readonly string[],
+): Promise<Record<string, unknown>> {
 	const nonce = newProofNonce();
 	return await signer.sign({ id: delegationIdOf(delegation, allowedAction, key.controller, nonce), ...delegation }, parent, key, nonce);
 }

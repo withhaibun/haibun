@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cardPageRefusal, offeredLinksOf, readFromRecords, REACHED_EDGES_REFUSAL, type THeldRecord } from "./read-records.js";
 import { declaredTypes } from "../../test/declared-types.js";
-import { GraphQuerySchema, MAX_REACHED_EDGES, pageBound, typeBound } from "../../steps/domains/quad-types.js";
+import { GraphQuerySchema, ID_PREFIX_REACH, MAX_REACHED_EDGES, pageBound, typeBound } from "../../steps/domains/quad-types.js";
 import { MAX_CARD_PAGE_ROWS } from "../../steps/domains/card-projection.js";
 import { CALL_INVOKE, OfferedCallSchema } from "../../domains/index-view.js";
 import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "../../steps/domains/waypoint-call.js";
@@ -110,5 +110,21 @@ describe("a read of the records that several records reach", () => {
 		const held = [source("s-1", MAX_REACHED_EDGES, "refers"), source("s-2", 1, "cites")];
 		expect(() => read(held)).toThrow(REACHED_EDGES_REFUSAL);
 		expect(read(held, ["cites"]).vertices.length, "the edges of the relations it names").toBe(1);
+	});
+});
+
+describe("a read of the records whose id starts with a prefix", () => {
+	const NOTE = "Note";
+	const declarations = declaredTypes({ [NOTE]: {} });
+	const note = (id: string): THeldRecord => ({ id, label: NOTE, fields: { id }, edges: [], level: undefined });
+
+	it(`ranks each type's first ${ID_PREFIX_REACH} ids in the order of its ids, so a shorter id past them isn't read, and counts them to the ceiling`, () => {
+		const longer = Array.from({ length: ID_PREFIX_REACH }, (_, n) => note(`a-${String(n).padStart(4, "0")}`));
+		const page = readFromRecords(
+			[note("a~"), ...longer],
+			GraphQuerySchema.parse({ accessLevel: AccessQuery.all, idPrefix: "a", types: [NOTE], bound: pageBound(1) }),
+			declarations,
+		);
+		expect({ first: page.vertices.map(({ id }) => id), total: page.total, saturated: page.saturated }).toEqual({ first: ["a-0000"], total: ID_PREFIX_REACH, saturated: true });
 	});
 });

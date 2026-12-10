@@ -1,6 +1,6 @@
 /** The store of a running instance as a typed link's completion reads it: a search over RPC, each call proved as `npm run rpc` proves its calls. */
 import type { TRequestSigner } from "@haibun/core/lib/domains/authority-types.js";
-import { linkHitsOf, linkSearch, type TSearchLinkTargets } from "@haibun/core/lib/domains/link-completion.js";
+import { searchedLinkTargets, type TSearchLinkTargets } from "@haibun/core/lib/domains/link-completion.js";
 import type { TLinkVocabulary } from "@haibun/core/lib/domains/typed-links.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { GraphQueryResultSchema } from "@haibun/core/lib/steps/domains/quad-types.js";
@@ -17,12 +17,12 @@ export function instanceLinkTargets(base: string | undefined, remedy: string, si
 		const sign = signer();
 		if (sign === undefined)
 			return { unread: `link completion reads no store at ${base}, since this process holds no authority that signs a call: load a stepper that registers one` };
-		const linked = vocab();
-		const query = linkSearch(draft, linked);
+		const find = <T extends { stepName: string }>(steps: readonly T[]) => steps.find(({ stepName }) => stepName === GRAPH_QUERY_STEP);
 		try {
-			const answer = await callShownStep(base, GRAPH_QUERY_STEP, (steps) => steps.find(({ stepName }) => stepName === GRAPH_QUERY_STEP), { query }, sign);
-			if (answer.kind === "refused") return { unread: `${base} refused link completion's search: ${answer.error}` };
-			return { hits: linkHitsOf(GraphQueryResultSchema.parse(answer.body).vertices, linked) };
+			return await searchedLinkTargets(draft, vocab(), async (query) => {
+				const answer = await callShownStep(base, GRAPH_QUERY_STEP, find, { query }, sign);
+				return answer.kind === "refused" ? { refused: `${base} refused it: ${answer.error}` } : GraphQueryResultSchema.parse(answer.body);
+			});
 		} catch (err) {
 			return { unread: `link completion reads no store, since the instance at ${base} doesn't respond: ${errorDetail(err)}` };
 		}

@@ -24,7 +24,7 @@ import { LanguageServer } from "./language-server.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { FEATURE_HEADING } from "@haibun/core/lib/domains/feature-headings.js";
-import type { TSearchLinkTargets } from "@haibun/core/lib/domains/link-completion.js";
+import { TYPE_MORE, type TSearchLinkTargets } from "@haibun/core/lib/domains/link-completion.js";
 import type { TLinkDraft } from "@haibun/core/lib/domains/typed-links.js";
 
 class SampleStepper extends AStepper {
@@ -177,10 +177,10 @@ describe("the language server's completion", () => {
 		const { server, registered } = serverOver(steppers, { open: [document], world });
 		await server.processDocument(featureDocument("/tmp/backgrounds/table.feature", `${FEATURE_HEADING.wayfare}: Lay\nwaypoint Table is laid`));
 		await server.processDocument(document);
-		const labels = (await registered[0]?.completion({ textDocument: { uri: document.uri }, position: { line: 0, character: 0 } }))?.map(({ label }) => label);
+		const labels = (await registered[0]?.completion({ textDocument: { uri: document.uri }, position: { line: 0, character: 0 } }))?.items.map(({ label }) => label);
 		expect(labels).toEqual(expect.arrayContaining(["Knocked twice", "Table is laid", "{m:meal} is ready", "set {name} to {value}"]));
 		expect(labels).not.toContain("apply");
-		const elsewhere = (await registered[0]?.completion({ textDocument: { uri: "file:///tmp/features/other.feature" }, position: { line: 0, character: 0 } }))?.map(
+		const elsewhere = (await registered[0]?.completion({ textDocument: { uri: "file:///tmp/features/other.feature" }, position: { line: 0, character: 0 } }))?.items.map(
 			({ label }) => label,
 		);
 		expect(elsewhere).not.toContain("{m:meal} is ready");
@@ -292,8 +292,8 @@ describe("the language server's completion of a typed link", () => {
 		openRunRegistry(world, steppers);
 		const workspaces = { ...outsideAWorkspace, pathInCheckout: (path: string) => path.replace("/repo/", "") };
 		const { registered, warnings } = serverOver(steppers, { open: [document], searchLinkTargets, world, workspaces });
-		const items = await registered[0]?.completion({ textDocument: { uri: document.uri }, position: { line: 0, character: line.length } });
-		return { items, warnings };
+		const list = await registered[0]?.completion({ textDocument: { uri: document.uri }, position: { line: 0, character: line.length } });
+		return { items: list?.items, list, warnings };
 	};
 	const newTexts = (items: CompletionItem[] | undefined) => items?.map(({ textEdit }) => textEdit && "newText" in textEdit && textEdit.newText);
 
@@ -325,12 +325,19 @@ describe("the language server's completion of a typed link", () => {
 		expect(newTexts(items)).toEqual(["[Heat the oven:requires](#Action:heat-oven)", "[Spec:requires](../spec.md)", "[W:requires](https://example.org/w)"]);
 	});
 
+	it("offers a record found by its id under its id, and states where more ids start with the draft than it offers, so the editor reads again", async () => {
+		const byId = { ...OVEN, id: "heat-oven-1", typed: "heat-ov" };
+		const { list } = await completeAt("Bake once [heat-ov", () => Promise.resolve({ hits: [byId, OVEN], more: true }));
+		expect(list?.isIncomplete).toBe(true);
+		expect(list?.items.map(({ label, labelDetails }) => `${label} ${labelDetails?.description ?? ""}`.trim())).toEqual([`heat-oven-1 ${TYPE_MORE}`, "Heat the oven"]);
+	});
+
 	it("offers nothing where the search reads no store, and shows why once", async () => {
 		const document = featureDocument("/tmp/links.feature", "Bake once [oven");
 		const { registered, warnings } = serverOver([new SampleStepper()], { open: [document] });
 		const at = { textDocument: { uri: document.uri }, position: { line: 0, character: "Bake once [oven".length } };
-		expect(await registered[0]?.completion(at)).toEqual([]);
-		expect(await registered[0]?.completion(at)).toEqual([]);
+		expect((await registered[0]?.completion(at))?.items).toEqual([]);
+		expect((await registered[0]?.completion(at))?.items).toEqual([]);
 		expect(warnings).toEqual([NO_STORE]);
 	});
 
