@@ -226,6 +226,12 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 		return null;
 	}
 
+	/** What the view states of its record beyond its declaration, which the pane's shared Details view shows beside it: null for a view
+	 *  that states none. */
+	inspectionStates(): TemplateResult | null {
+		return null;
+	}
+
 	/** A view that acts on its column collapsing takes it here, at the moment the pane's attribute changes, before any
 	 *  render: the actions bar closes its scope of the active record this way, which a later render may otherwise drop. */
 	protected onColumnCollapse(_collapsed: boolean): void {

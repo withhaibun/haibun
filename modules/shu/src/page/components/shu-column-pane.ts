@@ -540,6 +540,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 				${typeof ui?.js === "string" ? html`<dt>Component</dt><dd><span>Source: </span>${originLink(ui.js, pageConcern("pane-component-source"))}</dd>` : nothing}
 				${declaration?.source ? html`<dt>Declaration</dt><dd>${sourceRef(declaration.source, pageConcern("pane-declaration-source"))}</dd>` : nothing}
 				${view instanceof ShuElement ? this.viewInspection(view) : nothing}
+			${view instanceof ShuElement ? (view.inspectionStates() ?? nothing) : nothing}
 			</dl>
 		</section>`;
 	}

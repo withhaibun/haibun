@@ -17,6 +17,8 @@ import { catalogOf } from "../../test/catalog-fixture.js";
 import { endPage } from "../adapters/page-held.js";
 import { ASKING } from "../ask/components/chat-pane.test-fake.js";
 import { ShuEntityColumn } from "./shu-entity-column.js";
+import { ShuColumnPane } from "./shu-column-pane.js";
+import { provideLayout } from "../../test/jsdom-layout.js";
 
 const AT = "2026-12-07T00:00:00.000Z";
 const TAGGING = { persistedAs: TAGGING_LABEL, id: "t1" };
@@ -30,12 +32,13 @@ const CORRECTION = {
 	generatedAtTime: AT,
 	accessLevel: Access.private,
 };
-const badgeOf = (el: ShuEntityColumn) => el.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["record-correction"](TAGGING.id)));
+const badgeOf = (el: ShuColumnPane) => el.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["record-correction"](TAGGING.id)));
 
 describe("a record's refuted badge", () => {
 	let handle: TShuTestHandle;
 	let corrected: TCorrectionRead;
 	beforeEach(() => {
+		provideLayout();
 		endPage();
 		if (!customElements.get("shu-spinner")) customElements.define("shu-spinner", class extends HTMLElement {});
 		const entity = () => ({
@@ -51,14 +54,16 @@ describe("a record's refuted badge", () => {
 	afterEach(() => handle.teardown());
 
 	/** Opens the tagging's view, and returns it once it shows the record. */
-	const opened = async (): Promise<ShuEntityColumn> => {
-		const el = document.body.appendChild(new ShuEntityColumn());
+	const opened = async (): Promise<ShuColumnPane> => {
+		const pane = document.body.appendChild(new ShuColumnPane());
+		const el = pane.appendChild(new ShuEntityColumn());
+		pane.applyTapAction("inspect");
 		await el.open(TAGGING.id, TAGGING_LABEL);
 		await vi.waitFor(() => {
 			if (el.shadowRoot?.querySelector(".entity-header, .entity-content") === null) throw new Error("the record isn't shown yet");
 		});
 		await el.updateComplete;
-		return el;
+		return pane;
 	};
 
 	it("shows refuted for a held correction, states who corrected the claim and why, and discusses with the assertion it rests on", async () => {

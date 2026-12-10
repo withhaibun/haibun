@@ -96,6 +96,7 @@ import { conversations, recordSteps } from "../controllers/registry-controller.j
 import { cellAgainOf } from "../derivations/cell-again.js";
 import "./shu-cell-again.js";
 import { normalizeStepKey } from "../derivations/steps.js";
+import type { ShuColumnPane } from "./shu-column-pane.js";
 import type { ShuRecordSteps } from "./shu-record-steps.js";
 import "./shu-record-steps.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
@@ -375,6 +376,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		if (cited.ok) this.#evidence = cited.value;
 		else this.#claimsRefusal = cited.refusal;
 		this.requestUpdate();
+		(this.closest(SHU_TAG.COLUMN_PANE) as ShuColumnPane | null)?.requestUpdate();
 	}
 
 	/** Apply one entity result (from the shared store or a fresh fetch) to the render fields. */
@@ -525,7 +527,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		let reading: TemplateResult;
 		let stated: TemplateResult;
 		if (isStub) {
-			identity = html`<div class="entity-header" data-concern=${SHU_CONCERNS["entity-stub"]}><span class="entity-type">${persistedAs}</span><span class="entity-id">${idOf(this.vertex)}</span>${this.readStatesTpl()}</div>`;
+			identity = html`<div class="entity-header" data-concern=${SHU_CONCERNS["entity-stub"]}><span class="entity-type">${persistedAs}</span><span class="entity-id">${idOf(this.vertex)}</span></div>`;
 			reading = html``;
 			stated = html`${this.renderRoles()}`;
 			this.#unplaced = this.#claims;
@@ -543,7 +545,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 					: html`<table class="detail-table fields-table" data-concern=${SHU_CONCERNS["entity-fields"]}>${keys.map((k) => this.#fieldRow(k, fields[k]))}</table>`;
 			const others = Object.keys(fields).filter((k) => !first.includes(k) && !headed.has(k) && !edgeField(k) && k !== this.#idHidden);
 			this.#unplaced = this.#claims.filter(({ field }) => field === undefined || !(first.includes(field) || others.includes(field) || headed.has(field)));
-			identity = html`${header.template}${this.readStatesTpl()}`;
+			identity = html`${header.template}`;
 			const primary = html`${this.renderRoles()}${ofRecord(first)}`;
 			reading = html`${readsAsBody ? nothing : primary}${this.renderTargetCounts()}${this.renderItemsTable()}${bodyLiterals}`;
 			stated = html`${readsAsBody ? primary : nothing}${ofRecord(others)}`;
@@ -1102,6 +1104,11 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	}
 
 	/** The badges of the states the record's read states beside its fields: its staleness and its held correction. */
+	/** The record's stated states, which the pane's shared Details view shows beside the view's declaration. */
+	override inspectionStates(): TemplateResult {
+		return this.readStatesTpl();
+	}
+
 	private readStatesTpl(): TemplateResult {
 		const corrected = this.#corrected === undefined ? nothing : correctionBadgeTpl(this.#corrected, this.address(), pageConcern("record-correction", this.state.individualId));
 		return html`${this.staleTpl()}${corrected}${this.#claimsTpl()}`;
