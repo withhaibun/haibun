@@ -31,6 +31,9 @@ import { mountGraphPresenter, presenterIn } from "../controllers/presenter-contr
 import { persistingUnder, provideGraphScope } from "../graph/controllers/graph-scope.js";
 import type { TGraphPresenter, TPresenterNodeClick } from "../ports.js";
 import { domainRef, factIdRef, recordRef, stepRef } from "./shu-ref.js";
+import { findDomain } from "../controllers/registry-controller.js";
+import { markdownTpl } from "./shu-markdown.js";
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { whyTpl } from "./why.js";
 import { stateBadgeTpl } from "./state-badge.js";
 import { stepDerivation, type TBadgeDerivation } from "@haibun/core/lib/domains/state-badge.js";
@@ -600,10 +603,14 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		const isOpen = openGoal === g.domain;
 		const { verdict, factIds } = g.resolution;
 		const cls = `goal goal-${verdict}${g.resolution.unmet === undefined ? "" : " goal-unplanned"}${isOpen ? " goal-open" : ""}`;
+		// A goal's description is its domain's declaration, not a record field: where the domain registry declares that description's
+		// media markdown, the view renders it through <shu-markdown>, as every other surface of a markdown description does. The
+		// registry reads hold no catalog, so the view renders before the page reads actuality's steps.
+		const description = findDomain(g.domain)?.descriptionMedia === MEDIA_TYPE.markdown ? markdownTpl(g.description) : g.description;
 		return html`<div class=${cls} data-concern=${SHU_CONCERNS.goal} data-concern-key=${g.domain} data-goal-domain=${g.domain}>
 			<button class="goal-header" type="button" data-goal-domain=${g.domain} ${this.controlOf("openGoal", g.domain)} data-concern=${SHU_CONCERNS["goal-toggle"]} data-concern-key=${g.domain} @click=${(e: Event): void => this.onGoalHeaderClick(e, g.domain)}>
 				<div class="goal-heading">
-					<span class="goal-description" data-concern=${SHU_CONCERNS["goal-description"]} data-concern-key=${g.domain}>${g.description}</span>
+					<span class="goal-description" data-concern=${SHU_CONCERNS["goal-description"]} data-concern-key=${g.domain}>${description}</span>
 					<code class="goal-name" data-concern=${SHU_CONCERNS["goal-name"]} data-concern-key=${g.domain}>${g.domain}</code>
 				</div>
 				<span class="finding" data-concern=${SHU_CONCERNS["goal-finding"]} data-concern-key=${g.domain}>${verdict}</span>

@@ -224,6 +224,9 @@ export type TStepComparison = { part: string; operator: TComparisonOperator };
 
 type TStepperStepBase = TStepReads & {
 	description: string;
+	/** The media type of the step's description, where the step declares one. A surface that shows the description renders it in
+	 *  that media, as a markdown description renders through `<shu-markdown>`. */
+	descriptionMedia?: string;
 	/** The process grants a run of this step needs, such as the child process a browser's launch starts. A run holds them where its
 	 *  features state the step, or a statement, a waypoint or a stepper that serves step calls reaches it (`processGrantsOf`). */
 	processGrants?: readonly TProcessGrant[];

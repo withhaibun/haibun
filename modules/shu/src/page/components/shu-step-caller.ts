@@ -64,7 +64,7 @@ import { ariaFlag, ShuElement, EmptyStateSchema, type TLinkedData } from "./shu-
 import { jsonTpl } from "./json-disclosure.js";
 import { SHU_ACCENT_CONTROL_CSS, SHU_METADATA_CSS, disclosure, shuBaseStyles, shuIconButtonStyles } from "./styles.js";
 import { stateBadgeTpl } from "./state-badge.js";
-import { recordRef, typeRef } from "./shu-ref.js";
+import { fieldRef, recordRef, typeRef } from "./shu-ref.js";
 import { productsViewOf } from "../derivations/step-products.js";
 import { individualRemedy } from "@haibun/core/lib/domains/references.js";
 import { REMEDY } from "@haibun/core/lib/rpc-wire.js";
@@ -127,6 +127,34 @@ function recordStepsOf(data: unknown): TemplateResult | typeof nothing {
 	if (typeof label !== "string" || label === "" || typeof id !== "string" || id === "") return nothing;
 	return html`<shu-record-steps compact label=${label} record-id=${id} .links=${obj._links as Record<string, import("@haibun/core/lib/domains/hypermedia.js").TCallLink> | undefined}></shu-record-steps>`;
 }
+
+/** Products by their domain, as the step form presents them: the summary as the heading with the domain and the records the call
+ *  is of and about as links, the verdict the call states, the fields that hold one value, and the structures, which a disclosure
+ *  holds. A call that returned proved its statement, so the verdict is proved where the products don't state another. A field whose
+ *  declared media is markdown, and the products' description where the domain declares it so, render through `<shu-markdown>`. */
+export const productsTpl = (step: string, key: string, result: unknown): TemplateResult => {
+	const view = productsViewOf(result);
+	const { domain, summary, description, record, about, fields, structures } = view;
+	const verdict = view.verdict ?? VERDICT.proved;
+	const badge = stateBadgeTpl({
+		badge: { state: verdict, derivation: record === undefined ? { do: REMEDY.call, step } : individualRemedy(record) },
+		concern: { concern: SHU_CONCERNS["step-verdict"], key },
+		sentence: summary === undefined ? `${step} returned` : `${step} returned ${summary}`,
+		about: record ?? null,
+	});
+	const related = [
+		domain === undefined ? nothing : typeRef(domain),
+		about === undefined ? nothing : recordRef(about, `about ${about.id}`),
+		record === undefined ? nothing : recordRef(record, "the step's record"),
+	];
+	return html`<div class="products" data-concern=${SHU_CONCERNS["step-success"]} data-concern-key=${key}>
+		<h4 class="products-heading">${summary === undefined ? step : summary}</h4>
+		<div class="products-about">${badge}${related}</div>
+		${description === undefined ? nothing : html`<p class="description">${domain === undefined ? description : fieldRef(domain, "description", description)}</p>`}
+		${fields.length === 0 ? nothing : html`<dl>${fields.map(({ name, value }) => html`<dt>${name}</dt><dd>${domain === undefined ? value : fieldRef(domain, name, value)}</dd>`)}</dl>`}
+		${Object.keys(structures).length === 0 ? nothing : disclosure("Details", jsonTpl(structures), false, { concern: { concern: SHU_CONCERNS["step-details"], key } })}
+	</div>`;
+};
 
 export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 	/** A form doesn't contribute to a conversation's context; what its call returned does, through the step's products. */
@@ -712,36 +740,8 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 	/** What the call returned, by the step's output schema, or by the domain its products state. */
 	#renderOutput(desc: TStepDefinition, result: unknown): TemplateResult {
 		const steps = recordStepsOf(result);
-		const body = desc.outputSchema === undefined ? this.#productsTpl(result) : this.#bySchema(result, desc.outputSchema);
+		const body = desc.outputSchema === undefined ? productsTpl(this.step, this.#concernKey(), result) : this.#bySchema(result, desc.outputSchema);
 		return html`${body}${steps}`;
-	}
-
-	/** Products by their domain: the summary as the heading with the domain and the records the call is of and about as links, the
-	 *  verdict the call states, the fields that hold one value, and the structures, which a disclosure holds. A call that returned proved
-	 *  its statement, so the verdict is proved where the products don't state another. */
-	#productsTpl(result: unknown): TemplateResult {
-		const view = productsViewOf(result);
-		const { domain, summary, description, record, about, fields, structures } = view;
-		const verdict = view.verdict ?? VERDICT.proved;
-		const key = this.#concernKey();
-		const badge = stateBadgeTpl({
-			badge: { state: verdict, derivation: record === undefined ? { do: REMEDY.call, step: this.step } : individualRemedy(record) },
-			concern: { concern: SHU_CONCERNS["step-verdict"], key },
-			sentence: summary === undefined ? `${this.step} returned` : `${this.step} returned ${summary}`,
-			about: record ?? null,
-		});
-		const related = [
-			domain === undefined ? nothing : typeRef(domain),
-			about === undefined ? nothing : recordRef(about, `about ${about.id}`),
-			record === undefined ? nothing : recordRef(record, "the step's record"),
-		];
-		return html`<div class="products" data-concern=${SHU_CONCERNS["step-success"]} data-concern-key=${key}>
-			<h4 class="products-heading">${summary === undefined ? this.step : summary}</h4>
-			<div class="products-about">${badge}${related}</div>
-			${description === undefined ? nothing : html`<p class="description">${description}</p>`}
-			${fields.length === 0 ? nothing : html`<dl>${fields.map(({ name, value }) => html`<dt>${name}</dt><dd>${value}</dd>`)}</dl>`}
-			${Object.keys(structures).length === 0 ? nothing : disclosure("Details", jsonTpl(structures), false, { concern: { concern: SHU_CONCERNS["step-details"], key } })}
-		</div>`;
 	}
 
 	#bySchema(data: unknown, schema: Record<string, unknown>): TemplateResult {

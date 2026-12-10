@@ -154,6 +154,9 @@ export type TDomainDefinition = {
 	 *  in a step's line, events and record, such as a file's bytes. */
 	recordedAs?: (value: unknown) => string;
 	description: string;
+	/** The media type of the domain's description, where the domain declares one. A surface that shows the description renders it
+	 *  in that media, as a markdown description renders through `<shu-markdown>`. */
+	descriptionMedia?: string;
 	/** The stepper that registered this domain. registerDomains sets it. */
 	stepperName?: string;
 	/** The hypermedia topology (label, id, property rels, edges, indexes) or a ranges-only topology. Undefined for a domain that doesn't declare a topology. */

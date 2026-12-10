@@ -197,6 +197,7 @@ function domainDiscoveryInfo(key: string, domain: TRegisteredDomain, source: TSo
 	}
 	return {
 		description: domain.description,
+		...(domain.descriptionMedia === undefined ? {} : { descriptionMedia: domain.descriptionMedia }),
 		values: valuesOf(key, domain),
 		stepperName: domain.stepperName,
 		persistedAs: isPersisted(domain.topology) ? domain.topology.persistedAs : undefined,

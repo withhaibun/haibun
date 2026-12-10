@@ -20,6 +20,7 @@ import { ActionSchema } from "../../domains/actions.js";
 import { TEST_STEP } from "../../test/test-step.js";
 import { declareSteps } from "../domains/stepper.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
+import { MEDIA_TYPE } from "../../domains/media-types.js";
 
 /** A domain with date fields and a defaulted field. A persisted type's generatedAtTime is a defaulted date field. */
 const RecordSchema = z.object({ subject: z.string(), dateSent: z.coerce.date(), generatedAtTime: z.coerce.date().default(() => new Date()) }).strict();
@@ -32,6 +33,12 @@ const stepDef = { description: TEST_STEP, gwta: "create record {data: test-recor
 class RecordSteps extends AStepper {
 	description = "steps that create records";
 	steps = declareSteps({ createRecord: stepDef });
+}
+
+/** A stepper whose step's description is markdown, as a domain's description may be. */
+class MediaSteps extends AStepper {
+	description = "steps whose description is markdown";
+	steps = declareSteps({ describeRecord: { ...stepDef, description: "Creates a record.", descriptionMedia: MEDIA_TYPE.markdown } });
 }
 
 describe("step tool input schemas", () => {
@@ -343,5 +350,17 @@ describe("a step's refusal", () => {
 		expect(stated).toMatchObject({ ok: false, stated: { status: 410, message: "the invite ended" } });
 		const thrown = await createStepHandler("RefusingStepper", "throwsAnError", stepper.steps.throwsAnError)(featureStepOf("throwsAnError"), world);
 		expect(thrown.ok === false && thrown.stated).toBeUndefined();
+	});
+});
+
+describe("a read of actuality's declarations states a declared description media", () => {
+	it("reads back the media a step and a domain declare, from the declarations a read states", () => {
+		const world = {
+			domains: { "test-record": { selectors: ["test-record"], schema: RecordSchema, description: "A dated test record.", descriptionMedia: MEDIA_TYPE.markdown } },
+			runtime: { steppers: [] },
+		} as unknown as TWorld;
+		const definitions = stepDefinitions(world, new StepRegistry([new MediaSteps()], world), RUN_AUTHORITY);
+		expect(definitions.steps.find(({ method }) => method.includes("describeRecord"))?.descriptionMedia).toBe(MEDIA_TYPE.markdown);
+		expect(definitions.domains["test-record"]?.descriptionMedia).toBe(MEDIA_TYPE.markdown);
 	});
 });

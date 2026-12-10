@@ -127,6 +127,13 @@ describe("shu-unification", () => {
 		expect(root?.querySelector("shu-spinner")).toBeNull();
 	});
 
+	it("renders a goal's description as its domain's declaration before the page reads actuality's steps", async () => {
+		const panel = await offeredPanel({ goals: [{ domain: "g", description: "Goal g", resolution: { verdict: "proved", goal: "g", factIds: [], plans: [] } }] });
+		const root = panel.shadowRoot;
+		expect(root?.querySelector(".goal-description")?.textContent).toBe("Goal g");
+		expect(root?.querySelector(SHU_TAG.MARKDOWN)).toBeNull();
+	});
+
 	it("holds the domain chain while its section is open, gives it the unification it reads, and states how many findings the lint has", async () => {
 		const offered = snapshot({ findings: [{ kind: LINT_FINDING.UNREACHABLE_DOMAIN, domain: "dead" }] });
 		const panel = document.body.appendChild(new ShuUnification());

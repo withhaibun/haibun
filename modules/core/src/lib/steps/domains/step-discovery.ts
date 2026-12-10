@@ -77,6 +77,9 @@ export const StepDescriptorSchema = z
 		pattern: z.string().min(1),
 		/** What the step does, which every step's declaration states. */
 		description: z.string().min(1),
+		/** The media type of the step's description, where the step declares one. A surface that shows the description renders it
+		 *  in that media, as a markdown description renders through `<shu-markdown>`. */
+		descriptionMedia: OptionalText,
 		/** The domain of each parameter. */
 		paramDomains: z.record(z.string(), DomainKeySchema),
 		/** What a call of the step produces, and whether it is a read, where the step declares a contract (`contract.ts`). */
@@ -118,6 +121,9 @@ const DomainDiscoveryInfoSchema = z
 		description: OptionalText,
 		values: z.array(z.string()).optional(),
 		stepperName: OptionalText,
+		/** The media type of the domain's description, where the domain declares one. A surface that shows the description renders
+		 *  it in that media, as a markdown description renders through `<shu-markdown>`. */
+		descriptionMedia: OptionalText,
 		persistedAs: OptionalText,
 		/** The domain's presentation: the component that renders it, the URL of the component's source, its labels and its preview. It
 		 *  doesn't contain the component's source. A client loads the source from the URL. */
