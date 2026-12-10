@@ -167,6 +167,7 @@ export const {
 	"ref-section": plain("A record's section of references"),
 	"entity-incoming": keyed("The records of one type that reach a record through one of its edges, by the type and the edge"),
 	"entity-more-references": plain("The control that shows more of a record's references"),
+	"entity-information": plain("The record's information: what the reasoner proved of it, when it was corrected and when it went stale"),
 	"entity-provenance": plain("The links the store adds to every record, such as its provenance, which the record's details hold"),
 	"record-vocabulary": plain("The disclosure of the vocabulary term of each of a record's fields, in its details"),
 	"record-json": plain("The disclosure that holds the whole record as JSON, last in its details"),

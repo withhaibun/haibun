@@ -74,6 +74,7 @@ import { fieldOfRel, statusExpression } from "../derivations/target-counts.js";
 import type { TEvidence, TRecordClaim } from "../domains/claims.js";
 import { correctionBadgeTpl, stalenessBadgeTpl, stateBadgeTpl } from "./state-badge.js";
 import { assumedBadge, claimBadge, revokedBadge } from "../derivations/state-badge.js";
+import { STEP_ASKS } from "@haibun/core/lib/domains/call-links.js";
 import type { TCorrectionRead, TStaleness } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { BODY_READING_STYLE } from "../derivations/markdown.js";
 import { nameTpl, recordRef, typeRef } from "./shu-ref.js";
@@ -468,7 +469,18 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	/** The record's steps, which the column actions drawer lists while this column is active. */
 	override columnActions(): TColumnAction[] {
 		const steps = this.renderRoot.querySelector<ShuRecordSteps>(SHU_TAG.RECORD_STEPS);
-		return steps === null ? [] : steps.offers();
+		const information: TColumnAction = {
+			concern: pageConcern("entity-information"),
+			label: "Information",
+			title: "The record's information: what the reasoner proved of it",
+			asks: STEP_ASKS.read,
+			locked: false,
+			press: () => {
+				this.#information = !this.#information;
+				this.requestUpdate();
+			},
+		};
+		return [information, ...(steps === null ? [] : steps.offers())];
 	}
 
 	/** Provides the record the column shows, by its address and the calls it offers, where it shows one record. */
@@ -525,7 +537,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		let reading: TemplateResult;
 		let stated: TemplateResult;
 		if (isStub) {
-			identity = html`<div class="entity-header" data-concern=${SHU_CONCERNS["entity-stub"]}><span class="entity-type">${persistedAs}</span><span class="entity-id">${idOf(this.vertex)}</span>${this.readStatesTpl()}</div>`;
+			identity = html`<div class="entity-header" data-concern=${SHU_CONCERNS["entity-stub"]}><span class="entity-type">${persistedAs}</span><span class="entity-id">${idOf(this.vertex)}</span></div>`;
 			reading = html``;
 			stated = html`${this.renderRoles()}`;
 			this.#unplaced = this.#claims;
@@ -543,7 +555,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 					: html`<table class="detail-table fields-table" data-concern=${SHU_CONCERNS["entity-fields"]}>${keys.map((k) => this.#fieldRow(k, fields[k]))}</table>`;
 			const others = Object.keys(fields).filter((k) => !first.includes(k) && !headed.has(k) && !edgeField(k) && k !== this.#idHidden);
 			this.#unplaced = this.#claims.filter(({ field }) => field === undefined || !(first.includes(field) || others.includes(field) || headed.has(field)));
-			identity = html`${header.template}${this.readStatesTpl()}`;
+			identity = html`${header.template}`;
 			const primary = html`${this.renderRoles()}${ofRecord(first)}`;
 			reading = html`${readsAsBody ? nothing : primary}${this.renderTargetCounts()}${this.renderItemsTable()}${bodyLiterals}`;
 			stated = html`${readsAsBody ? primary : nothing}${ofRecord(others)}`;
@@ -563,11 +575,15 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		// where it states that, its reading (its body, or its fields where it doesn't hold one), what links it, and then its details,
 		// so opening the details doesn't move the body below the metadata.
 		const refused = this.#statedError === undefined ? nothing : html`<shu-refusal .refusal=${this.#statedError}></shu-refusal>`;
-		return html`${safeHTML(this.emitHypermediaScript(this.#augmentedProducts() ?? this.products))}${this.renderColumnSettings()}<div class="entity-content ${this.#isFuture() ? TIME_SYNC_CLASS.FUTURE : ""}" data-concern=${SHU_CONCERNS["entity-details"]}>${this.renderFromStore()}${identity}${recordStepsBar}${refused}${reading}${this.renderBodyArea(contentIframe)}${this.renderIncoming()}${this.renderLinks(true)}${details}</div>`;
+		const information = this.#information
+			? html`<section class="entity-information" ${labelledAs("Record information")} data-concern=${pageConcern("entity-information")}>${this.readStatesTpl()}</section>`
+			: nothing;
+		return html`${safeHTML(this.emitHypermediaScript(this.#augmentedProducts() ?? this.products))}${this.renderColumnSettings()}<div class="entity-content ${this.#isFuture() ? TIME_SYNC_CLASS.FUTURE : ""}" data-concern=${SHU_CONCERNS["entity-details"]}>${this.renderFromStore()}${identity}${information}${recordStepsBar}${refused}${reading}${this.renderBodyArea(contentIframe)}${this.renderIncoming()}${this.renderLinks(true)}${details}</div>`;
 	}
 
 	/** The field that shows the record's id as a link to the record, and the id field where another field shows it. A record whose id field and
 	 *  another field hold one value, as a Person's id and its mailbox do, shows the value once, in the other field. Set as each render begins. */
+	#information = false;
 	#idShownIn: string | undefined = undefined;
 	#idHidden: string | undefined = undefined;
 

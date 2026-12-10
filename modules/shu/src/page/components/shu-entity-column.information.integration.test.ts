@@ -1,0 +1,59 @@
+/**
+ * A record's column shows its verdict only in its information view: the main view holds no verdict, and the column's menu (≡)
+ * offers Information, which shows the verdict with the column's information. Each needs a layout, which only a browser computes.
+ */
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { builtEntry, openTestPage, type TTestPage } from "../../test/test-page.js";
+
+const ENTRY_PATH = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "test", "information-page-entry.ts");
+const PAGE = `<!doctype html><html><head><meta charset="utf-8"><script type="module" src="/page.js"></script></head>
+<body style="margin:0;display:flex;flex-direction:column;width:600px;height:400px"></body></html>`;
+const SHOWS_MS = 10_000;
+
+let opened: TTestPage;
+
+beforeAll(async () => {
+	const entry = await builtEntry(ENTRY_PATH);
+	opened = await openTestPage(
+		(url, res) => {
+			if (url === "/") res.writeHead(200, { "Content-Type": "text/html" }).end(PAGE);
+			else if (url === "/page.js") res.writeHead(200, { "Content-Type": MEDIA_TYPE.javascript }).end(entry);
+			else return false;
+			return true;
+		},
+		{ viewport: { width: 600, height: 400 }, deviceScaleFactor: 1 },
+	);
+	await opened.page.goto(opened.url);
+	await opened.page
+		.waitForFunction(() => (document.querySelector("shu-entity-column")?.shadowRoot?.querySelector("shu-refusal")?.shadowRoot?.innerHTML ?? "").length > 0, undefined, {
+			timeout: SHOWS_MS,
+		})
+		.catch(async (e) => {
+			throw new Error(
+				"no column: " +
+					String(e) +
+					" body: " +
+					(await opened.page.evaluate(() => (document.querySelector("shu-entity-column")?.shadowRoot?.innerHTML ?? document.body.innerHTML).slice(0, 300))),
+			);
+		});
+}, 60_000);
+
+afterAll(() => opened?.close());
+test(
+	"the column's menu offers Information, and the main view holds no verdict badge",
+	async () => {
+		await opened.page
+			.waitForFunction(() => (document.querySelector("shu-entity-column")?.shadowRoot?.innerHTML ?? "").length > 0, undefined, { timeout: SHOWS_MS })
+			.catch((e: unknown) => {
+				throw new Error("no column: " + String(e));
+			});
+		const main = await opened.page.evaluate(() => document.querySelector("shu-entity-column")?.shadowRoot?.querySelector('[data-concern="shu:state-badge"]')?.textContent ?? null);
+		expect(main, "the main view holds no verdict badge").toBeNull();
+		const menu = await opened.page.evaluate(() => (globalThis as unknown as { menu: () => string[] }).menu());
+		expect(menu).toContain("Information");
+	},
+	3 * SHOWS_MS,
+);

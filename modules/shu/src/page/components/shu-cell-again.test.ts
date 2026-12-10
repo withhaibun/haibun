@@ -59,6 +59,7 @@ describe("a stale cell's control", () => {
 	it("shows a stale step cell's control beside its stale badge", async () => {
 		const el = document.body.appendChild(new ShuEntityColumn());
 		await el.open(CELL.id, NOTE_LABEL);
+		el.columnActions()[0]?.press();
 		const cell = await vi.waitFor(() => {
 			const found = el.shadowRoot?.querySelector<ShuCellAgain>(SHU_TAG.CELL_AGAIN);
 			if (!found) throw new Error("the cell's control isn't shown yet");

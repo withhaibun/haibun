@@ -49,6 +49,7 @@ describe("shu-entity-column claims", () => {
 	it("states each claim as a status badge: the heading's, a missing field's and the whole record's, each once", async () => {
 		const el = document.body.appendChild(new ShuEntityColumn());
 		await el.open("t1", "Task");
+		el.columnActions()[0]?.press();
 		const title = await vi.waitFor(() => {
 			const found = badges(el, targetSelector(SHU_TARGETS["entity-field-status"]("title")));
 			if (found.length === 0) throw new Error("the claims aren't shown yet");

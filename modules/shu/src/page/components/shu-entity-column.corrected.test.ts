@@ -58,6 +58,7 @@ describe("a record's refuted badge", () => {
 			if (el.shadowRoot?.querySelector(".entity-header, .entity-content") === null) throw new Error("the record isn't shown yet");
 		});
 		await el.updateComplete;
+		el.columnActions()[0]?.press();
 		return el;
 	};
 
