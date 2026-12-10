@@ -37,8 +37,6 @@ type TCameraControllerDeps = {
 	reframeMode: () => ReframeMode;
 	ganttExtent: () => GanttExtent | null;
 	sequenceExtent: () => GanttExtent | null;
-	/** The world units per CSS pixel at which a label is drawn at the theme's text size. */
-	readableWorldPerPx: () => number;
 	/** Whether the layout rests, so a framing now frames where the nodes stop. */
 	layoutRests: () => boolean;
 	/** The selected node where the graph shows it, else null. */
@@ -96,7 +94,6 @@ export class CameraController {
 			sequenceExtent: deps.sequenceExtent,
 			refreshPickBounds: deps.refreshPickBounds,
 			devicePixelRatio: () => window.devicePixelRatio,
-			readableWorldPerPx: deps.readableWorldPerPx,
 		});
 	}
 

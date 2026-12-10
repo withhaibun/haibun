@@ -24,6 +24,9 @@ export type Placement = { x?: number; y?: number; z?: number; zExtent?: number }
  *  calendar tick marks, just above the first lane, and the heading of each section on the lane above its first mark. Null when the
  *  layout doesn't have an axis to draw. */
 export type Adornment = { kind: "calendar-axis"; baseY: number; zMin: number; zMax: number; ticks: GanttTick[]; sections: { y: number; title: string }[] } | null;
+/** Returns whether the picture draws a box around each group: where the layout places nodes in groups, and where a calendar sections its
+ *  rows by the same groups, so one group mechanism draws them in every view. */
+export const drawsGroups = (grouped: boolean, adornment: Adornment): boolean => grouped || (adornment?.sections.length ?? 0) > 0;
 type LayoutResult = { placements: Map<string, Placement>; scale?: GanttScale; adornment: Adornment };
 
 const GEO_DEG_TO_WORLD = 2; // naive equirectangular scale until a real map projection lands

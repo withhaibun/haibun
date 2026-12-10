@@ -24,7 +24,9 @@ import { linkKey } from "../derivations/model-hash.js";
 import { DEFAULT_SPINE_RELATIONS, spineLayout, spineLinkCurvature, spineLinkWidth, type TSpineModel, type TSpineRelations } from "../derivations/spine-layout.js";
 import { truncateLabel } from "../derivations/layout-forces.js";
 import type { GanttScale, GanttTarget, TLanePlace } from "../derivations/gantt-layout.js";
-import { linkEndId, type FGLink } from "../domains/graph-types.js";
+import { linkEndId, type FGLink, type FGNode } from "../domains/graph-types.js";
+import { presentationForType } from "../derivations/type-presentation.js";
+import type { NodeMark } from "../domains/graph-scene.js";
 import { VIEW, type ViewType, REFRAME, type ReframeMode, FRAME, type FrameMove } from "../domains/views.js";
 
 /** Default line width for views that draw uniform edges. */
@@ -86,6 +88,8 @@ export interface RenderType {
 	lanePlacement(id: string): LanePlacement | undefined;
 	/** The duration-mark calendar context for a node's @type presenter (gantt bars); undefined for a point-in-time chip. */
 	markTime(id: string): MarkTime | undefined;
+	/** The mark the node's type presents it as in this view. */
+	markOf(n: FGNode): NodeMark;
 	/** Does a node drag reschedule along the time z (gantt), or move the node in the x/y plane (everything else)? */
 	readonly dragReschedules: boolean;
 	/** Time reads left to right in this view, z is the calendar axis and the camera faces the lane plane, so any
@@ -155,6 +159,10 @@ abstract class BaseRenderType implements RenderType {
 	}
 	markTime(_id: string): MarkTime | undefined {
 		return undefined;
+	}
+	markOf(n: FGNode): NodeMark {
+		const t = this.markTime(n.id);
+		return presentationForType(n.type).mark(n, t ? { time: t } : {});
 	}
 	readonly forces: TViewForces = {};
 	readonly needsActors: boolean = false;

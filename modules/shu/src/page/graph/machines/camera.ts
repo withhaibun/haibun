@@ -48,8 +48,6 @@ export type CameraDeps = {
 	refreshPickBounds: () => void;
 	/** The device's pixels per CSS pixel, which a browser zoom and a move to another screen change. */
 	devicePixelRatio: () => number;
-	/** The world units per CSS pixel at which a label is drawn at the theme's text size, the farthest a lane frame backs off. */
-	readableWorldPerPx: () => number;
 };
 
 /** A fit places the node with the widest projection at 1/FIT_MARGIN of the way from the canvas centre to its edge. */
@@ -335,24 +333,8 @@ export class PolymorphicCamera {
 		const span = (lo: number, hi: number, other: [number, number] | undefined): [number, number] => (other ? [Math.min(lo, other[0]), Math.max(hi, other[1])] : [lo, hi]);
 		// A window frames its part of the lanes alone: the nodes outside it, which a reader pans to, don't widen it.
 		const along = (lo: number, hi: number, other: [number, number] | undefined): [number, number] => (ext.window ? [lo, hi] : span(lo, hi, other));
-		const y = this.readable(along(ext.cy - ext.halfH, ext.cy + ext.halfH, b?.y), "y", aim);
-		const z = this.readable(along(ext.cz - ext.halfW, ext.cz + ext.halfW, b?.z), "z", aim);
-		this.fitPoints(cornersOf({ x: [0, 0], y, z }), aim);
+		this.fitPoints(cornersOf({ x: [0, 0], y: along(ext.cy - ext.halfH, ext.cy + ext.halfH, b?.y), z: along(ext.cz - ext.halfW, ext.cz + ext.halfW, b?.z) }), aim);
 		return true;
-	}
-
-	/** Returns the part of the span `[lo, hi]` of the lane axis `axis` that the canvas shows with labels at the theme's text size: the
-	 *  whole span where it fits, else the part at the screen's left or top end, where a lane view starts, which a reader pans along. */
-	private readable([lo, hi]: [number, number], axis: "y" | "z", aim: TAimed): [number, number] {
-		const container = this.deps.container();
-		if (!container) return [lo, hi];
-		const right = cross(aim.up, aim.dir);
-		const across = Math.abs(right[axis]) > 0.5;
-		const shown = ((across ? container.clientWidth : container.clientHeight) * this.deps.readableWorldPerPx()) / FIT_MARGIN;
-		if (hi - lo <= shown) return [lo, hi];
-		// The screen's left end lies against `right`, its top along `up`.
-		const fromLow = across ? right[axis] > 0 : aim.up[axis] < 0;
-		return fromLow ? [lo, lo + shown] : [hi - shown, hi];
 	}
 
 	/** Called on every engine stop and every settled resize. Frames the whole graph as the active view defines fit, until the

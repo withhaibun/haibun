@@ -23,7 +23,7 @@ import { withAxioms, type TAxiomOverlay } from "../derivations/axiom-overlay.js"
 import { quadsToGanttModel, rescheduleWrites, clusterOmittingTasks, type TGanttTask } from "../derivations/gantt-model.js";
 import { availablePaints } from "../derivations/paint-select.js";
 import { ganttBarSpan, ganttExtentOf, ganttPlacementOf, type GanttScale, type GanttTarget, type TLanePlace } from "../derivations/gantt-layout.js";
-import type { Adornment } from "../derivations/graph-layout.js";
+import { drawsGroups, type Adornment } from "../derivations/graph-layout.js";
 import { CameraController } from "../controllers/camera-controller.js";
 import { PickController, type TPickThree } from "../controllers/pick-controller.js";
 import { GanttOverlay, type GanttThree } from "./gantt-overlay.js";
@@ -80,12 +80,10 @@ import { forceLayout, type IGraphLayout } from "../derivations/polymorphic-layou
 import { markHalfExtent, type ShapeThree } from "./node-shapes.js";
 import { PolymorphicFocus } from "../controllers/focus-controller.js";
 import { EnclosureController, type EnclosureThree, ENCLOSURE_FILL_OPACITY, ENCLOSURE_EDGE_OPACITY, type Obj3D } from "./enclosure.js";
-import { presentationForType } from "../derivations/type-presentation.js";
 import { EVERY_FRAME, type NodeMark } from "../domains/graph-scene.js";
 import { appAccessLevel } from "../../controllers/view-query-controller.js";
 import { PaneOpenSchema, addsToSelection, type DesiredPane, type TPaneOpen } from "../../derivations/pane-kinds.js";
 import { drawCompass } from "./compass.js";
-import { chipTextHeight } from "../derivations/layout-forces.js";
 import { INITIAL_PALETTE, scenePalette, type TScenePalette } from "./scene-theme.js";
 import { nodeOpens } from "../derivations/node-pane.js";
 
@@ -264,16 +262,12 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			}
 		return ["type", "role", ...groupLabels.filter((rel) => present.has(rel)), ...(sites.size > 1 ? [SITE_KEY] : [])];
 	}
-	/** Grouping/enclosures only apply when the user turned grouping on AND the active view is NOT a lane view (a lane view
-	 *  IS its own grouping: its lanes are the axis; role/type enclosure boxes would overlap the lanes). The
-	 *  enclosure controller and the settle-time geometry pass both read this so a lane view never draws boxes. */
+	/** Whether the layout places nodes in groups: where the reader turned grouping on and the active view's forces don't turn it off. */
 	private groupingActive(): boolean {
 		return this.effective.grouped;
 	}
-	/** Whether the picture draws a box around each group: where the layout places nodes in groups, and where a calendar sections its
-	 *  rows by the same groups, so one group mechanism draws them in every view. */
 	private drawsGroups(): boolean {
-		return this.groupingActive() || (this.ganttAdornment?.sections.length ?? 0) > 0;
+		return drawsGroups(this.groupingActive(), this.ganttAdornment);
 	}
 	/** The colours and the focus text size the scene draws with, as the live theme states them. */
 	private palette: TScenePalette = INITIAL_PALETTE;
@@ -304,7 +298,6 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			const layout = this.renderType.seqLayout?.();
 			return layout === undefined ? null : sequenceExtentOf(layout);
 		},
-		readableWorldPerPx: () => chipTextHeight({}) / this.palette.focusTextPx,
 		layoutRests: () => this.#parts.engine.mode === "frozen",
 		activeId: () => this.activeSubject,
 		follows: () => this.config.follow,
@@ -869,8 +862,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	/** Hand a node off to its @type presenter for a backend-neutral mark: the single place the calendar placement (the
 	 *  bar's span) becomes presenter context. nodeObject paints it, and the reading names it as its chip reads. */
 	private markFor(n: FGNode): NodeMark {
-		const t = this.renderType.markTime(n.id); // the active view's calendar context for the presenter (a gantt bar's span); undefined → a point-in-time chip
-		return presentationForType(n.type).mark(n, t ? { time: t } : {});
+		return this.renderType.markOf(n);
 	}
 
 	/** Build a node's 3D object: hand the node off to its @type presenter for a backend-neutral mark, then paint it for

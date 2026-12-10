@@ -189,6 +189,27 @@ describe("the edges a grouping by folder draws as its boxes", () => {
 		expect(predicatesOf(layout)).toEqual(Array(filed).fill(IN_FOLDER));
 	});
 
+	it("draws a box around each folder's bars in the gantt view, under the folder's heading, apart from the other folder's box", () => {
+		const layout = filedIn({ grouped: true, viewType: VIEW.gantt });
+		const boxes = layout.boxes();
+		const folders = Object.keys(MAILBOX.folders);
+		const folderBoxes = new Map([...boxes].filter(([key]) => folders.includes(key)));
+		expect([...folderBoxes.keys()].sort(), "a box for each folder").toEqual([...folders].sort());
+		expect(overlapping(folderBoxes), "the folder boxes that overlap").toEqual([]);
+		for (const [folder, ids] of Object.entries(MAILBOX.folders)) {
+			const box = boxes.get(folder);
+			if (box === undefined) throw new Error(`the gantt view drew no box for ${folder}`);
+			for (const n of layout.nodes.filter((m) => (ids as readonly string[]).includes(m.id))) {
+				const half = (layout.renderType.markOf(n).zExtent ?? 0) / 2;
+				expect(Math.abs(n.y - box.cy) <= box.sy / 2 && n.z - half >= box.cz - box.sz / 2 && n.z + half <= box.cz + box.sz / 2, `${n.id}'s bar is inside ${folder}'s box`).toBe(
+					true,
+				);
+			}
+			const heading = layout.adornment?.sections.find((section) => section.title === folder);
+			expect(heading?.y, `${folder}'s heading stands above its box`).toBeGreaterThanOrEqual(box.cy + box.sy / 2);
+		}
+	});
+
 	it("draws every edge as a line where the view doesn't group by the folder", () => {
 		expect(predicatesOf(filedIn({ grouped: false })), "ungrouped").toEqual([]);
 		expect(predicatesOf(filedIn({ grouped: true, groupBy: "type" })), "grouped by type").toEqual([]);

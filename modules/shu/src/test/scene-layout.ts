@@ -14,9 +14,9 @@ import { seqNodesOf, type SeqNode } from "../page/graph/derivations/sequence-mod
 import { forceLayout } from "../page/graph/derivations/polymorphic-layout.js";
 import { ENCLOSURE_PAD, GROUP_GAP, groupBounds, groupKeyOf, shelfPack, type GroupAnchor, type GroupBox, type GroupKeyMode } from "../page/graph/derivations/grouping.js";
 import { groupCellSize } from "../page/graph/derivations/group-grid.js";
-import { chipTextHeight, collideRadius } from "../page/graph/derivations/layout-forces.js";
 import { ganttPlacementOf, type GanttScale, type GanttTarget, type TLanePlace } from "../page/graph/derivations/gantt-layout.js";
-import type { Adornment } from "../page/graph/derivations/graph-layout.js";
+import { drawsGroups, type Adornment } from "../page/graph/derivations/graph-layout.js";
+import { markHalfExtent } from "../page/graph/components/node-shapes.js";
 import { VIEW, type ViewType } from "../page/graph/domains/views.js";
 import { isPlaced, linkEndId, type FGLink, type FGNode, type XYZ } from "../page/graph/domains/graph-types.js";
 import type { GraphModel } from "../domains/graph-model.js";
@@ -299,9 +299,9 @@ export class SceneLayout {
 		return { nodes, links };
 	}
 
-	/** The box the enclosures draw around each group, by the group's key, while the view groups its nodes. */
+	/** The box the enclosures draw around each group, by the group's key, where the view draws its groups, each around its members' marks. */
 	boxes(): Map<string, GroupBox> {
-		if (!this.#effective().grouped) return new Map();
+		if (!drawsGroups(this.#effective().grouped, this.adornment)) return new Map();
 		const byKey = new Map<string, Array<FGNode & XYZ>>();
 		for (const n of this.nodes) {
 			const key = groupKeyOf(n, this.options.groupBy);
@@ -309,7 +309,7 @@ export class SceneLayout {
 		}
 		return new Map(
 			[...byKey].flatMap(([key, members]) => {
-				const box = groupBounds(members, ENCLOSURE_PAD, (n) => ({ rx: collideRadius(n), ry: chipTextHeight(n), rz: 0 }));
+				const box = groupBounds(members, ENCLOSURE_PAD, (n) => markHalfExtent(this.renderType.markOf(n), n));
 				return box === null ? [] : [[key, box] as const];
 			}),
 		);
