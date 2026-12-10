@@ -104,9 +104,6 @@ describe("shu-unification", () => {
 		handle = setupShuTest();
 		clearStoredFields(SHU_TAG.UNIFICATION);
 		provideLayout();
-		// The panel renders each goal's description through fieldRef, which reads the catalog: hold one, empty, so the lookup
-		// reads a catalog before the page reads actuality's steps.
-		declareRegistry(stepsShown([]));
 		// The view hash holds the deep link, which is module state: clear it the way the app does, or one test's
 		// open goal is the next one's starting point.
 		PageHash.mergeHashParams({ [UNIFICATION_PARAM.GOAL]: undefined, [UNIFICATION_PARAM.WAYPOINT]: undefined }, PageHash.HASH_WRITE.replacement);
@@ -128,6 +125,13 @@ describe("shu-unification", () => {
 		expect(root?.querySelector(targetSelector(SHU_TARGETS["unification-goals"]))).toBeTruthy();
 		expect(root?.querySelector(targetSelector(SHU_TARGETS["goal-facts"]("g")))?.textContent).toContain("fact-1");
 		expect(root?.querySelector("shu-spinner")).toBeNull();
+	});
+
+	it("renders a goal's description as its domain's declaration before the page reads actuality's steps", async () => {
+		const panel = await offeredPanel({ goals: [{ domain: "g", description: "Goal g", resolution: { verdict: "proved", goal: "g", factIds: [], plans: [] } }] });
+		const root = panel.shadowRoot;
+		expect(root?.querySelector(".goal-description")?.textContent).toBe("Goal g");
+		expect(root?.querySelector(SHU_TAG.MARKDOWN)).toBeNull();
 	});
 
 	it("holds the domain chain while its section is open, gives it the unification it reads, and states how many findings the lint has", async () => {
