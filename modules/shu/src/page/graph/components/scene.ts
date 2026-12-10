@@ -965,9 +965,10 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		return worldPerPx === null ? null : (2 * markHalfExtent(this.markFor(n), n).ry * (n.__k ?? 1)) / worldPerPx;
 	}
 
-	/** Returns half the extent along the time axis of the mark of an edge's end `end`. */
+	/** Returns half the extent along the time axis of the mark of an edge's end `end`: the node the library holds the edge to, which until
+	 *  the library applies a feed is the previous feed's node, a node the new feed may leave out, or the node the graph holds by its id. */
 	private halfLengthOf(end: string | FGNode): number {
-		const n = this.nodeMap.get(linkEndId(end));
+		const n = typeof end === "string" ? this.nodeMap.get(end) : end;
 		if (n === undefined) throw new Error(`shu-graph-scene: an edge ends at ${linkEndId(end)}, which the graph doesn't hold`);
 		return markHalfExtent(this.markFor(n), n).rz;
 	}
