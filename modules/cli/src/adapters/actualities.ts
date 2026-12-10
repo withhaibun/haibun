@@ -190,45 +190,12 @@ export async function verificationOf(c: TActualityConditions, hashed = rootHashe
 	return { file, machine, conditions, filter, digest, bases, sources: sources.digests, external, inputs };
 }
 
-/** The file as it is read: entries by machine and conditions, each parsed on its own, so an entry written before its lines stated their
- *  traces is read as missing evidence rather than failing the file. */
-const ActualityFileReadSchema = z.object({ [SCHEMA_KEY]: z.string().optional() }).catchall(z.record(z.string(), z.unknown()));
-/** The fields an entry and its features' lines state of their traces and causes, which an entry written before them doesn't hold. */
-const TRACE_FIELDS: ReadonlySet<PropertyKey> = new Set(["sources", "used", "generated", "recorded", "cause", "external"]);
-/** Whether an entry fails only where it and its features' lines don't hold those fields, as an entry written before traces. */
-const statesTraceAlone = (error: z.ZodError): boolean =>
-	error.issues.every((issue) => {
-		const field = issue.path[issue.path.length - 1];
-		return issue.code === "invalid_type" && issue.input === undefined && field !== undefined && TRACE_FIELDS.has(field);
-	});
-/** The files whose entries written before traces were reported in this process, so each is reported once. */
-const reportedPredating = new Set<string>();
-
 function readActualitiesRecord(file: string): { actualities: TActualityFile; schema?: string } {
 	if (!nodeFS.existsSync(file) || nodeFS.statSync(file).size === 0) return { actualities: {} };
-	const parsed = ActualityFileReadSchema.safeParse(JSON.parse(nodeFS.readFileSync(file, TEXT_ENCODING)));
+	const parsed = ActualityFileWithSchema.safeParse(JSON.parse(nodeFS.readFileSync(file, TEXT_ENCODING)));
 	if (!parsed.success) throw new Error(`${file} doesn't hold actualities by machine and conditions: ${z.prettifyError(parsed.error)}. Restore it from git or remove it.`);
-	const schema = typeof parsed.data.$schema === "string" ? parsed.data.$schema : undefined;
-	const predating: string[] = [];
-	const machines = Object.entries(parsed.data).flatMap(([machine, entries]): [string, TActualityFile[string]][] => {
-		if (machine === SCHEMA_KEY || typeof entries !== "object" || entries === null) return [];
-		const held = Object.entries(entries).flatMap(([conditions, entry]): [string, TActualityEntry][] => {
-			const read = ActualityEntrySchema.safeParse(entry);
-			if (read.success) return [[conditions, read.data]];
-			if (!statesTraceAlone(read.error))
-				throw new Error(`${file} doesn't hold actualities by machine and conditions: ${z.prettifyError(read.error)}. Restore it from git or remove it.`);
-			predating.push(`${machine} ${conditions}`);
-			return [];
-		});
-		return [[machine, Object.fromEntries(held)]];
-	});
-	if (predating.length > 0 && !reportedPredating.has(file)) {
-		reportedPredating.add(file);
-		console.warn(
-			`${file}: ${predating.length} actualities don't state their features' traces, so they aren't evidence; the next run under each of their conditions writes it again.`,
-		);
-	}
-	return { actualities: Object.fromEntries(machines), schema };
+	const { [SCHEMA_KEY]: schema, ...actualities } = parsed.data;
+	return { actualities, schema };
 }
 
 /** Reads the actualities file, or an empty record where the file doesn't exist or is empty, as git states the base of a file
