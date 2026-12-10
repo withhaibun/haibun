@@ -279,6 +279,27 @@ export class PolymorphicCamera {
 		return d && Number.isFinite(len) && len > 1e-9 ? { x: d.x / len, y: d.y / len, z: d.z / len } : { x: 0, y: 0, z: 1 };
 	}
 
+	/** Frame exactly these points, keeping the aim: what a search frames when it frames the nodes it found. */
+	frameSubjects(points: readonly XYZ[]): boolean {
+		this.fitPoints(points, KEEP_AIM);
+		return true;
+	}
+
+	/** The orbit target and camera position now, so a framing can be undone. */
+	capturePose(): { t: XYZ; p: XYZ } | null {
+		const refs = this.orbitRefs();
+		return refs === null ? null : { t: { ...refs.t }, p: { ...refs.p } };
+	}
+
+	/** Put the camera back where capturePose held it. */
+	restorePose(pose: { t: XYZ; p: XYZ }): void {
+		const refs = this.orbitRefs();
+		if (refs === null) return;
+		refs.t.set(pose.t.x, pose.t.y, pose.t.z);
+		refs.p.set(pose.p.x, pose.p.y, pose.p.z);
+		this.deps.controls()?.update();
+	}
+
 	/** The ONE fit kernel every framing move runs through: recentre on the points' bounds and back the camera off along
 	 *  the view direction: the current one for KEEP_AIM, the explicit aim's otherwise (which also owns the roll: an
 	 *  explicit aim writes its up axis, undoing the sequence's z-up). Each point is projected onto the camera's screen

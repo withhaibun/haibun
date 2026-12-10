@@ -102,6 +102,8 @@ export const {
 
 	// The graph's filter.
 	"graph-filter-solo": plain("The graph filter's control that shows one type alone"),
+	"graph-filter-search": plain("The graph filter's field of the words a search matches against the drawn nodes"),
+	"graph-filter-search-count": plain("How many nodes the search found"),
 	"graph-filter-schema": plain("The graph filter's control that shows the types' schema"),
 	"graph-filter-limit": plain("The graph filter's control of how many records of each type the graph reads"),
 	"graph-filter-limit-value": plain("The number of records of each type the graph reads"),

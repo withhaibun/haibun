@@ -459,7 +459,9 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	// pin geometry. After release the dragged node's pin persists until the next layout change re-solves and releases it.
 	private selectedSubject: string | null = null; // sticky: the current column-view node (via the shared selection system)
 	private hoverSubject: string | null = null; // transient: the hovered node
-	private preview: TGraphPreview | null = null; // what a preview lights: a type hovered in the filter legend, or nodes a host points at
+	private preview: TGraphPreview | null = null;
+	/** The camera's pose before a search framed its found nodes, so clearing the search restores it. */
+	#searchPose: { t: XYZ; p: XYZ } | undefined = undefined;
 	// Ontology (T-Box) mode: the view shows the SCHEMA that drives it: the Class + Property hierarchy from
 	// getOntologyQuads: instead of the live instance data. While on, the live feeders (refetch/SSE) are suspended so a
 	// streamed batch can't clobber the fixed ontology snapshot; toggling off refetches the live graph.
@@ -1539,6 +1541,31 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	setPreview(preview: TGraphPreview | null): void {
 		this.preview = preview;
 		this.reassertFocus();
+	}
+
+	/** The nodes whose mark wears the glow now. */
+	glowIds(): string[] {
+		return [...this.nodeMap.values()].filter((n) => n.__visual?.hasHighlight === true).map((n) => n.id);
+	}
+
+	/** The drawn nodes, as the scene holds them. */
+	nodeIds(): Iterable<FGNode> {
+		return this.nodeMap.values();
+	}
+
+	/** A search's found nodes: lit and glowing, the rest dimmed, and the camera framed on the found nodes' bounds. Null
+	 *  clears the search, restores the camera's last framing and the view. */
+	setSearch(ids: readonly string[] | null): void {
+		if (ids === null) {
+			const pose = this.#searchPose;
+			this.#searchPose = undefined;
+			this.setPreview(null);
+			if (pose !== undefined) this.cameraCtl.restorePose(pose);
+			return;
+		}
+		this.#searchPose = this.cameraCtl.capturePose() ?? this.#searchPose;
+		this.setPreview({ subjects: new Set(ids) });
+		this.cameraCtl.frameSubjects(ids);
 	}
 
 	/** A mode/dimensionality change (flatten/dag/group): coalesce into one debounced ghost tween (see repaintLayout). */

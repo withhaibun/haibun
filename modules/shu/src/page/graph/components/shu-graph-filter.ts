@@ -71,6 +71,9 @@ const StateSchema = z.object({
 	// Transient UI for the 1️⃣ tool: while it waits, the next chip press, a type or a property, shows ONLY that one instead of
 	// toggling it. One press's state, not a durable choice, so it is kept off persistFields.
 	soloWaiting: z.boolean().describe("Solo: press this, then a type or property chip, to show only that one").meta(ariaOnControl("pressed")),
+	// The words the search field holds, and how many nodes the graph found for them: transient, never persisted.
+	searchWords: z.string(),
+	searchCount: z.number().int(),
 });
 
 /** The filter's state before a reader chooses: every type and predicate follows its default, at the default sample limit (CA4D7). */
@@ -82,6 +85,8 @@ const FILTER_INITIAL_STATE: z.input<typeof StateSchema> = {
 	recencyScope: ACCESS_SCOPE.both,
 	showControls: false,
 	soloWaiting: false,
+	searchWords: "",
+	searchCount: 0,
 };
 
 export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
@@ -352,6 +357,10 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 		);
 		return this.rows([
 			html`<shu-chip-group name="types" .chips=${clusters.filter((c) => !isSchemaType(c.type) && !grouped.has(c.type)).map(typeChip)} .onToggle=${this.onChipToggle} .onPreview=${this.onChipPreview}></shu-chip-group>
+				<shu-field label="search">
+					<input type="search" data-concern=${SHU_CONCERNS["graph-filter-search"]} .value=${this.state.searchWords} @input=${this.onSearch} />
+					<span class="meta" data-concern=${SHU_CONCERNS["graph-filter-search-count"]}>${this.state.searchCount} found</span>
+				</shu-field>
 				${groupChipsTpl}
 				<button type="button" class="solo" data-concern=${SHU_CONCERNS["graph-filter-solo"]} ${this.controlOf("soloWaiting")} @click=${this.toggleSolo}>1️⃣</button>`,
 			html`<shu-chip-group name="properties" .chips=${predicateChips} .onToggle=${this.onPredicateToggle}></shu-chip-group>`,
@@ -410,6 +419,21 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 		};
 
 	private onChipPreview = (type: string | null): void => this.previewType(type);
+
+	/** The count the graph found for the search's words, stated by the field. */
+	setSearchCount(count: number): void {
+		this.setState({ searchCount: count });
+	}
+
+	/** The search field's words: broadcast so the graph matches them against its drawn nodes and reports the count back. */
+	private onSearch = (e: Event): void => {
+		const words = (e.target as HTMLInputElement).value
+			.toLowerCase()
+			.split(/\s+/)
+			.filter((w) => w.length > 0);
+		this.setState({ searchWords: (e.target as HTMLInputElement).value });
+		this.dispatchEvent(new CustomEvent(SHU_EVENT.GRAPH_SEARCH, { detail: { words }, bubbles: true, composed: true }));
+	};
 
 	/** The one classes-&-predicates toggle: the two schema term kinds reveal together or hide together. */
 	private onSchemaToggle = (e: Event): void => {
