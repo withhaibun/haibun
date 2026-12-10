@@ -195,6 +195,8 @@ const stepRun = (method: string, callIndex: number) => T["step-run"](callKey(met
 /** The target of the `callIndex`th form of `method`, counted from 0, which states its call's outcome and which a feature names as a container. */
 export const stepCall = (method: string, callIndex: number) => T["step-call"](callKey(method, callIndex));
 const stepInput = (method: string, callIndex: number, param: string) => T["step-input"](`${callKey(method, callIndex)}-${param}`);
+/** An entry of a row of a list input, `<list>-<row>-<field>`, as the form keys each input of a row. */
+const ROW_ENTRY = /^(.+)-(\d+)-[^-]+$/;
 
 /**
  * Encode a JS-literal composite sub-field value for the gwta form-input
@@ -210,6 +212,9 @@ const stepInput = (method: string, callIndex: number, param: string) => T["step-
  * top level of `params`, not nested inside a composite, since composite
  * sub-fields here are always literal.
  */
+/** A list of scalars, which the step form enters as a lines input, one item a line, as its `inputKindOf` states. */
+const isLines = (value: unknown): value is unknown[] => Array.isArray(value) && value.length > 0 && value.every((item) => item === null || typeof item !== "object");
+
 function encodeCompositeFieldLiteral(value: unknown): string {
 	const text = typeof value === "string" ? value : JSON.stringify(value);
 	if (text.includes('"')) return text;
@@ -220,7 +225,7 @@ function encodeCompositeFieldLiteral(value: unknown): string {
 export const SETTLES_WITHIN = '"30s"';
 
 export function createStepUI(wp: WebPlaywright) {
-	const { waitFor, click, setValue, selectionOption, press } = withAction(wp);
+	const { waitFor, click, setValue, selectionOption, press, type } = withAction(wp);
 
 	/** Wait for the bar's pane to attach. The bar opens its pane from the address as the pane attaches, so once the pane's
 	 *  header is on the page, whether the bar is open is settled, and a check of it doesn't race the address. */
@@ -343,7 +348,8 @@ export function createStepUI(wp: WebPlaywright) {
 
 	function buildStepBody(method: string, passes: boolean, params: Record<string, unknown> = {}, chosen: TByParam = {}, picked: TByParam = {}): TKirejiStep[] {
 		const callIndex = nextCallIndex(method);
-		const expandedEntries: Array<[string, string]> = [];
+		// An entry holds the text set into its input, or the lines of a list of scalars, which the form enters as a lines input.
+		const expandedEntries: Array<[string, string | string[]]> = [];
 		for (const [name, rawValue] of Object.entries(params)) {
 			// Composite params (plain objects) decompose into one entry per
 			// sub-field. Scalars in the composite are JSON-quoted (haibun
@@ -354,7 +360,7 @@ export function createStepUI(wp: WebPlaywright) {
 			const isComposite = rawValue !== null && typeof rawValue === "object" && !Array.isArray(rawValue);
 			if (isComposite) {
 				for (const [subName, subValue] of Object.entries(rawValue as Record<string, unknown>)) {
-					expandedEntries.push([`${name}-${subName}`, encodeCompositeFieldLiteral(subValue)]);
+					expandedEntries.push([`${name}-${subName}`, isLines(subValue) ? subValue.map(encodeCompositeFieldLiteral) : encodeCompositeFieldLiteral(subValue)]);
 				}
 			} else if (typeof rawValue === "string") {
 				expandedEntries.push([name, rawValue]);
@@ -362,6 +368,22 @@ export function createStepUI(wp: WebPlaywright) {
 				expandedEntries.push([name, encodeCompositeFieldLiteral(rawValue)]);
 			}
 		}
+		// A list's form shows one row, so an entry of a later row, `<list>-<row>-<field>`, first adds rows with the list's add control, as a
+		// person does, until the list holds that row.
+		const rowsHeld = new Map<string, number>();
+		const rowsFor = (name: string): TKirejiStep[] => {
+			const [, list, row] = ROW_ENTRY.exec(name) ?? [];
+			if (list === undefined || row === undefined) return [];
+			const held = rowsHeld.get(list) ?? 1;
+			rowsHeld.set(list, Math.max(held, Number(row) + 1));
+			return Array.from({ length: Math.max(0, Number(row) + 1 - held) }, () => click({ target: T["step-row"](`${callKey(method, callIndex)}-${list}`) }));
+		};
+		// Lines are entered as a person types them: the first set into the input, each further one after a new line.
+		const enterLine =
+			(field: string) =>
+			(line: string, at: number): TKirejiStep[] =>
+				at === 0 ? [setValue({ what: line, field })] : [press({ key: '"Enter"' }), type({ text: line })];
+		const enter = (field: string, value: string | string[]): TKirejiStep[] => (typeof value === "string" ? [setValue({ what: value, field })] : value.flatMap(enterLine(field)));
 		const runTarget = stepRun(method, callIndex);
 		const callTarget = stepCall(method, callIndex);
 		// The call's outcome is read through a variable, since the call's target is keyed.
@@ -383,7 +405,7 @@ export function createStepUI(wp: WebPlaywright) {
 			...(expandedEntries.length > 0
 				? [
 						waitFor({ target: stepInput(method, callIndex, itemAt(expandedEntries, 0)[0]) }),
-						...expandedEntries.map(([name, value]) => setValue({ what: value, field: stepInput(method, callIndex, name) })),
+						...expandedEntries.flatMap(([name, value]) => [...rowsFor(name), ...enter(stepInput(method, callIndex, name), value)]),
 					]
 				: [waitFor({ target: runTarget })]),
 			click({ target: runTarget }),
