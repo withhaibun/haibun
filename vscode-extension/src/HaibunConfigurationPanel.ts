@@ -464,14 +464,14 @@ export class HaibunConfigurationTreeProvider implements vscode.TreeDataProvider<
 			if (element.isSpecificationsRoot) {
 				if (this._bases.length === 1) {
 					// Single base: show features/backgrounds directly
-					const baseEntry = this._bases[0];
+					const [baseEntry] = this._bases;
 					const items: TreeNode[] = [];
-					if (baseEntry.features) {
+					if (baseEntry?.features) {
 						const sectionKey = `${baseEntry.name}:features`;
 						const node = this._sectionNodeCache.get(sectionKey);
 						if (node) items.push(node);
 					}
-					if (baseEntry.backgrounds) {
+					if (baseEntry?.backgrounds) {
 						const sectionKey = `${baseEntry.name}:backgrounds`;
 						const node = this._sectionNodeCache.get(sectionKey);
 						if (node) items.push(node);
@@ -518,7 +518,7 @@ export class HaibunConfigurationTreeProvider implements vscode.TreeDataProvider<
 			if (element.isMcpToolsRoot) {
 				const groups = new Map<string, McpTool[]>();
 				for (const tool of this._mcpTools) {
-					const stepperName = tool.name.split("-")[0];
+					const [stepperName = tool.name] = tool.name.split("-");
 					const list = groups.get(stepperName) || [];
 					list.push(tool);
 					groups.set(stepperName, list);

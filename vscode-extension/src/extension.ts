@@ -179,7 +179,7 @@ function parseServerError(error: unknown): { type: string; message: string; acti
 
 	if (errorStr.includes("ERR_MODULE_NOT_FOUND") || errorStr.includes("Cannot find")) {
 		const moduleMatch = errorStr.match(/Cannot find module '([^']+)'/);
-		const module = moduleMatch ? path.basename(moduleMatch[1]) : "module";
+		const module = moduleMatch?.[1] === undefined ? "module" : path.basename(moduleMatch[1]);
 		return { type: "missing-module", message: `Missing ${String(module)}`, action: "Run npm install or check paths" };
 	}
 
