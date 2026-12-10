@@ -11,8 +11,6 @@
 		"run-vcapture": "bin/run-vcapture.js"
 	},
 	"scripts": {
-		"test": "vitest run",
-		"test:watch": "vitest",
 		"build:watch": "tsc -b tsconfig.json --watch",
 		"build": "tsc -b tsconfig.json"
 	},
