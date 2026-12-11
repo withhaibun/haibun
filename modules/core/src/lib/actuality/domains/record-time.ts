@@ -19,6 +19,13 @@ export const timeAfter = (start: number, duration: string): number | undefined =
 	return date.getTime() + (((weeks * 7 + days) * 24 + hours) * 60 + minutes) * 60_000 + seconds * 1000;
 };
 
+/** Returns the time `value` states as a record holds it, in ms since the epoch: its ISO 8601 text, or the number it holds where the
+ *  record states one. A text that states no time returns NaN. */
+export const recordTimeMs = (value: unknown): number => {
+	const ms = Date.parse(String(value));
+	return Number.isNaN(ms) ? Number(value) : ms;
+};
+
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
