@@ -3,7 +3,8 @@
  * same compile and the same store reads as a graph query, within the caller's reach.
  */
 import { readingAt } from "../../domains/capability-context.js";
-import { readMoreWidely, storeScopeFor, type AccessQueryLevel } from "../../domains/access-levels.js";
+import { readMoreWidely, type AccessQueryLevel } from "../../domains/access-levels.js";
+import { AccessQuery } from "../../domains/resources.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { CausedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
 import { pageBound, type TOnlyRecords } from "../../steps/domains/quad-types.js";
@@ -16,12 +17,13 @@ import { readIdOf } from "../derivations/record-iri.js";
 /** The field that states a read's level. */
 const LEVEL_FIELD = "accessLevel";
 
-/** Throws the refusal of a read stated at a level the caller doesn't reach. */
+/** Throws the refusal of a read stated at a level the caller doesn't reach. A read at every level (`AccessQuery.all`) states no level of
+ *  its own: it reads every level the caller reaches, which the store's read bounds by the call's ceiling, as every other read does. */
 function assertReached(accessLevel: AccessQueryLevel): void {
+	if (accessLevel === AccessQuery.all) return;
 	const reach = readingAt();
-	const stated = storeScopeFor(accessLevel);
-	if (reach !== undefined && readMoreWidely(reach, stated))
-		throw new CausedRefusal({ cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.accessLevel, stated, held: reach }, { do: REMEDY.edit, field: LEVEL_FIELD });
+	if (reach !== undefined && readMoreWidely(reach, accessLevel))
+		throw new CausedRefusal({ cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.accessLevel, stated: accessLevel, held: reach }, { do: REMEDY.edit, field: LEVEL_FIELD });
 }
 
 /** Returns the ids of the records of each type that `queries` states a class expression of, within `perTypeLimit`, compiled through the
