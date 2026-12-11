@@ -15,6 +15,7 @@ export type TColumnPane = HTMLElement & {
 	readonly updateComplete: Promise<boolean>;
 	readonly renderRoot: HTMLElement | DocumentFragment;
 	open(): void;
+	requestUpdate(): void;
 };
 
 export const ColumnPaneContext = createContext<TColumnPane>(Symbol.for("haibun.shu.column-pane"));

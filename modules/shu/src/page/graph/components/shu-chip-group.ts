@@ -11,7 +11,7 @@
  * body opens its controls beneath the group, one chip's at a time, and again closes them. The host supplies the controls as the group's
  * children in the `detail` slot and holds which chip is open, so every group offers a chip's controls the same way.
  */
-import { descriptionOf, labelledAs } from "../../components/accessible-attributes.js";
+import { controlState, descriptionOf, labelledAs } from "../../components/accessible-attributes.js";
 import { ifDefined } from "lit/directives/if-defined.js";
 import { SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
@@ -146,7 +146,7 @@ class ShuChipGroup extends ShuElement<z.ZodObject> {
 						@mouseleave=${events.mouseleave}
 						@focusin=${events.focusin}
 						@focusout=${events.focusout}
-						>${this.box(c)}<button type="button" class="body" ${labelledAs(c.label)} aria-expanded=${String(this.open === c.id)} @click=${() => this.onOpen?.(this.open === c.id ? null : c.id)}>${this.text(c)} ${this.marker(sub)}</button></span
+						>${this.box(c)}<button type="button" class="body" ${controlState("expanded", this.open === c.id, c.label)} @click=${() => this.onOpen?.(this.open === c.id ? null : c.id)}>${this.text(c)} ${this.marker(sub)}</button></span
 					>`;
 		};
 		return html`<span class="name" title=${ifDefined(this.description)} ${descriptionOf(this.description)}>${this.name}:</span>
