@@ -10,6 +10,9 @@ import { ifDefined } from "lit/directives/if-defined.js";
 import { css } from "lit";
 import { statedTotal, type TCounted } from "@haibun/core/lib/domains/hypermedia.js";
 import { ARIA_PART } from "../../domains/aria.js";
+import { SHU_CONCERNS } from "../../domains/concern-targets.js";
+import { FOLDER_TAB } from "./folder-tab-styles.js";
+import "./shu-tooltip.js";
 import { CHIP_COUNT, CHIP_STATE, CHIP_STATES, type TChipCount, type TChipState, type TStateMark } from "../../domains/chip-states.js";
 import { accessibleAttributes, decorative, descriptionOf, labelledAs } from "./accessible-attributes.js";
 
@@ -48,9 +51,12 @@ export const chipStateStyles = (): CSSResult =>
 			.join("\n"),
 	);
 
-/** The styles a chip takes apart from its states: a swatch fill in colour, none in monochrome, and the box and the body as one control. */
+/** The class each state draws a chip with, where it draws as more than its mark: an opened chip is its panel's folder tab. */
+const STATE_CLASS: Partial<Record<TChipState, string>> = { [CHIP_STATE.opened]: FOLDER_TAB.tab };
+
+/** The styles a chip takes apart from its states: its swatch fill, and the box and the body as one control. */
 export const chipStyles = css`
-	.chip { display: inline-flex; align-items: center; gap: var(--shu-space-1); cursor: pointer; font-size: var(--shu-font-sm); padding: var(--shu-space-1) var(--shu-space-2); border-radius: var(--shu-radius); border: var(--shu-border-w) solid var(--shu-border); color: var(--shu-fg); }
+	.chip { --folder-color: var(--chip-color); display: inline-flex; align-items: center; gap: var(--shu-space-1); cursor: pointer; font-size: var(--shu-font-sm); padding: var(--shu-space-1) var(--shu-space-2); border-radius: var(--shu-radius); border: var(--shu-border-w) solid var(--shu-border); color: var(--shu-fg); }
 	.chip[data-swatch] { color: var(--shu-fg-on-swatch); background: var(--chip-color); }
 	.chip:hover { filter: brightness(0.95); }
 	.chip input[type="checkbox"] { margin: 0; flex-shrink: 0; }
@@ -69,7 +75,8 @@ export function chipStatesOf(chip: TChip, open: boolean): TChipState[] {
 	return (Object.keys(CHIP_STATES) as TChipState[]).filter((state) => held.has(state));
 }
 
-/** Returns the count `chip` states as `shows` declares it: how many it draws of how many it stands for, or how many it stands for. */
+/** Returns the bare count `chip` states as `shows` declares it, which its row's name column names: how many it draws of how many it stands for, or
+ *  how many it stands for. */
 export const chipCountText = (chip: TChip, shows: TChipCount): string | undefined => {
 	if (chip.count === undefined) return undefined;
 	const total = statedTotal(chip.count);
@@ -82,12 +89,8 @@ export const chipCountText = (chip: TChip, shows: TChipCount): string | undefine
 export type TChipEvents = { toggle: (chip: TChip, e: Event) => void; open: (chip: TChip) => void; preview?: (id: string | null) => void };
 
 /** Renders `chip` with the states it is in: its box, which toggles it, and its body, which opens its panel, whose id `panelId` names while it
- *  is open. `monochrome` draws it without its swatch, and `shows` states which count it reads. */
-export function renderChip(
-	chip: TChip,
-	{ open, panelId, monochrome, shows }: { open: boolean; panelId: string; monochrome: boolean; shows: TChipCount },
-	on: TChipEvents,
-): TemplateResult {
+ *  is open. `shows` states which count it reads, and `order` its place in its row. A chip that states a description shows it on hover and focus. */
+export function renderChip(chip: TChip, { open, panelId, shows, order }: { open: boolean; panelId: string; shows: TChipCount; order: number }, on: TChipEvents): TemplateResult {
 	const states = chipStatesOf(chip, open);
 	const parts = Object.fromEntries(
 		(Object.entries(CHIP_STATES) as [TChipState, TStateMark][]).flatMap(([state, mark]) =>
@@ -99,12 +102,13 @@ export function renderChip(
 		return symbol === undefined || state === CHIP_STATE.narrowed ? [] : [html`<span class="mark" title=${means} ${decorative()}>${symbol}</span>`];
 	});
 	const count = chipCountText(chip, shows);
-	const swatch = !monochrome && chip.color !== undefined;
-	return html`<span
-		class="chip"
+	const classes = ["chip", ...states.flatMap((state) => STATE_CLASS[state] ?? [])].join(" ");
+	const rendered = html`<span
+		class=${classes}
 		data-states=${states.join(" ")}
-		?data-swatch=${swatch}
-		style=${swatch ? `--chip-color:${chip.color}` : ""}
+		?data-swatch=${chip.color !== undefined}
+		data-chip=${chip.id}
+		style=${`${chip.description === undefined ? `order:${order};` : ""}${chip.color === undefined ? "" : `--chip-color:${chip.color}`}`}
 		@mouseenter=${() => on.preview?.(chip.id)}
 		@mouseleave=${() => on.preview?.(null)}
 		@focusin=${() => on.preview?.(chip.id)}
@@ -118,9 +122,10 @@ export function renderChip(
 			.checked=${chip.checked}
 			@change=${(e: Event) => on.toggle(chip, e)}
 		/><button type="button" class="body" ${accessibleAttributes({ ...parts, [ARIA_PART.label]: chip.label })} aria-controls=${ifDefined(open ? panelId : undefined)} @click=${() => on.open(chip)}
-			>${symbols}${chip.label}${count === undefined ? nothing : html` <span class="count">${count}</span>`} ${disclosure(chip, open)}</button
+			>${symbols}${chip.label}${count === undefined ? nothing : html` <span class="count" data-concern=${SHU_CONCERNS["chip-group-count"]} data-concern-key=${chip.id}>${count}</span>`} ${disclosure(chip, open)}</button
 		></span
 	>`;
+	return chip.description === undefined ? rendered : html`<shu-tooltip style="order:${order}" .text=${chip.description}>${rendered}</shu-tooltip>`;
 }
 
 /** The caret of a chip whose panel holds controls, pointing at the panel, and the narrowed mark with the number of the fields among those

@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 /** A chip previews what it names while the pointer is over it or its box holds the keyboard's focus, and ends the preview after. Every chip's
- *  whole body opens its panel in the group's one sub-row, which is headed by the chip's label and its counts. */
+ *  whole body opens its panel, which the chip heads as its folder tab. */
 import { describe, expect, it, vi } from "vitest";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { CHIP_CARET, type TChip } from "./shu-chip-group.js";
-import { CHIP_COUNT, CHIP_STATE, CHIP_STATES } from "../../domains/chip-states.js";
+import { CHIP_COUNT, CHIP_COUNT_HEAD, CHIP_STATE, CHIP_STATES } from "../../domains/chip-states.js";
+import { FOLDER_TAB } from "./folder-tab-styles.js";
 import "./shu-chip-group.js";
 
 type TGroup = HTMLElement & {
@@ -16,8 +17,8 @@ type TGroup = HTMLElement & {
 	onOpen?: (id: string | null) => void;
 	renderPanel?: (chip: TChip) => unknown;
 	open: string | null;
-	monochrome: boolean;
 	countShows: string;
+	name: string | undefined;
 	updateComplete: Promise<unknown>;
 };
 
@@ -28,10 +29,9 @@ const CHIPS: TChip[] = [
 ];
 
 /** A group whose host holds the open chip as the filter does: a body press reports the chip, and the host sets it open. */
-async function mount(chips: TChip[] = CHIPS, monochrome = false): Promise<{ el: TGroup; toggled: Array<[string, boolean]>; panels: TChip[] }> {
+async function mount(chips: TChip[] = CHIPS): Promise<{ el: TGroup; toggled: Array<[string, boolean]>; panels: TChip[] }> {
 	document.body.innerHTML = "";
 	const el = document.createElement(SHU_TAG.CHIP_GROUP) as TGroup;
-	el.monochrome = monochrome;
 	el.countShows = CHIP_COUNT.drawnOfTotal;
 	const toggled: Array<[string, boolean]> = [];
 	const panels: TChip[] = [];
@@ -52,8 +52,7 @@ async function mount(chips: TChip[] = CHIPS, monochrome = false): Promise<{ el: 
 const chipOf = (el: TGroup, id: string): Element | null | undefined =>
 	Array.from(el.shadowRoot?.querySelectorAll(".chip") ?? []).find((c) => c.querySelector("input")?.getAttribute("aria-label") === id);
 const bodyOf = (el: TGroup, id: string): HTMLButtonElement | null | undefined => chipOf(el, id)?.querySelector<HTMLButtonElement>("button.body");
-const panelOf = (el: TGroup): Element | null | undefined => el.shadowRoot?.querySelector(".panel");
-const headingOf = (el: TGroup): string | undefined => panelOf(el)?.querySelector(".heading")?.textContent?.trim();
+const panelOf = (el: TGroup): Element | null | undefined => el.shadowRoot?.querySelector(`.${FOLDER_TAB.body}`);
 async function pressChip(el: TGroup, id: string): Promise<void> {
 	bodyOf(el, id)?.click();
 	await el.updateComplete;
@@ -115,36 +114,34 @@ describe("a chip's two controls", () => {
 	});
 });
 
-describe("the group's one sub-row", () => {
-	it("holds one panel whichever chip is open, and none is drawn while no chip is open", async () => {
+describe("the open chip's panel", () => {
+	it("draws one panel, for the open chip alone, and none while no chip is open", async () => {
 		const { el, panels } = await mount();
-		expect([panelOf(el)?.hasAttribute("hidden"), panels.length], "the panel is there but holds nothing").toEqual([true, 0]);
+		expect([panelOf(el), panels.length], "no chip is open").toEqual([null, 0]);
 		await pressChip(el, "Email");
 		await pressChip(el, "Person");
-		expect(el.shadowRoot?.querySelectorAll(".panel")).toHaveLength(1);
-		expect(panelOf(el)?.hasAttribute("hidden"), "the open chip's panel shows").toBe(false);
-		expect(
-			panels.map((chip) => chip.id),
-			"the panel is drawn for the open chip alone",
-		).toEqual(["Email", "Person"]);
+		expect(el.shadowRoot?.querySelectorAll(`.${FOLDER_TAB.body}`)).toHaveLength(1);
+		expect([...new Set(panels.map((chip) => chip.id))], "the panel follows its tab's line once it is placed, so it is drawn again then").toEqual(["Email", "Person"]);
 	});
 
-	it("names the panel by the open chip's aria-controls and heads it by the chip's label and the records it draws of the records it holds", async () => {
+	it("draws the open chip as the tab of its panel, which its aria-controls names and which follows the chip's line", async () => {
 		const { el } = await mount();
 		expect(bodyOf(el, "Email")?.hasAttribute("aria-controls"), "a closed chip controls no panel").toBe(false);
 		await pressChip(el, "Email");
 		const panel = panelOf(el);
 		expect(bodyOf(el, "Email")?.getAttribute("aria-controls"), "the open chip names the panel it opened").toBe(panel?.id);
-		expect([panel?.getAttribute("data-chip-panel"), headingOf(el)]).toEqual(["Email", "Email: 20 of 523 drawn"]);
-		await pressChip(el, "Note");
-		expect(headingOf(el), "a chip that states no count is headed by its label").toBe("Note");
+		expect([chipOf(el, "Email")?.classList.contains(FOLDER_TAB.tab), chipOf(el, "Person")?.classList.contains(FOLDER_TAB.tab)]).toEqual([true, false]);
+		expect([panel?.getAttribute("data-chip-panel"), panel?.getAttribute("aria-label")], "the panel is named by its chip").toEqual(["Email", "Email"]);
+		expect(Number((panel as HTMLElement | null)?.style.order), "jsdom lays every chip on one line, so the panel follows the last chip").toBe(2 * (CHIPS.length - 1) + 1);
 	});
 
-	it("heads the panel with the concern a feature reads it by, keyed by its chip", async () => {
+	it("carries the concern a feature reads a chip's count by, keyed by its chip, and names the count once in the row's name column", async () => {
 		const { el } = await mount();
-		await pressChip(el, "Person");
-		const heading = panelOf(el)?.querySelector(".heading");
-		expect([heading?.getAttribute("data-concern"), heading?.getAttribute("data-concern-key")]).toEqual([SHU_CONCERNS["chip-group-panel"], "Person"]);
+		el.name = "classes";
+		await el.updateComplete;
+		const count = chipOf(el, "Person")?.querySelector(".count");
+		expect([count?.getAttribute("data-concern"), count?.getAttribute("data-concern-key"), count?.textContent]).toEqual([SHU_CONCERNS["chip-group-count"], "Person", "3/7"]);
+		expect(el.shadowRoot?.querySelector(".name")?.textContent?.trim()).toBe(`classes \u00B7 ${CHIP_COUNT_HEAD[CHIP_COUNT.drawnOfTotal]}`);
 	});
 });
 
@@ -160,8 +157,8 @@ describe("a host that names its group of chips in its own words", () => {
 });
 
 describe("a chip's states, each read without colour", () => {
-	// Each state reads by a mark and by its accessible state: drawn by the box's native checked state, selected by aria-current on the body,
-	// opened by aria-expanded, and narrowed by the description of its count. A graph in monochrome draws no swatch, and every state still reads.
+	// Each state reads by a mark and by its accessible state: shown by the box's native checked state, selected by aria-current on the body,
+	// opened by aria-expanded, and narrowed by the description of its count. A chip keeps its type's swatch, and every state reads without it.
 	const STATED: TChip[] = [
 		{
 			id: "Action",
@@ -173,14 +170,14 @@ describe("a chip's states, each read without colour", () => {
 			color: "#a33",
 			controls: { narrowedBy: [{ field: "actionStatus", value: "completed" }] },
 		},
-		{ id: "Agent", label: "Agent", checked: false, count: counted(7), drawn: 7, color: "#3a3" },
+		{ id: "Agent", label: "Agent", checked: false, count: counted(7), drawn: 7, color: "#3a3", description: "A person or a program that acts." },
 	];
 	const statesOf = (el: TGroup, id: string): string[] => (chipOf(el, id)?.getAttribute("data-states") ?? "").split(" ");
 
-	it.each([false, true])("reads drawn, hidden, selected, opened and narrowed through the accessible state, with monochrome %s", async (monochrome) => {
-		const { el } = await mount(STATED, monochrome);
+	it("reads shown, hidden, selected, opened and narrowed through the accessible state", async () => {
+		const { el } = await mount(STATED);
 		const box = (id: string) => chipOf(el, id)?.querySelector("input");
-		expect([box("Action")?.checked, box("Agent")?.checked], "drawn is the box's checked state").toEqual([true, false]);
+		expect([box("Action")?.checked, box("Agent")?.checked], "shown is the box's checked state").toEqual([true, false]);
 		expect([bodyOf(el, "Action")?.getAttribute("aria-current"), bodyOf(el, "Agent")?.getAttribute("aria-current")], "selected").toEqual(["true", "false"]);
 		await pressChip(el, "Action");
 		expect([bodyOf(el, "Action")?.getAttribute("aria-expanded"), bodyOf(el, "Agent")?.getAttribute("aria-expanded")], "opened").toEqual(["true", "false"]);
@@ -189,13 +186,15 @@ describe("a chip's states, each read without colour", () => {
 		expect(statesOf(el, "Agent")).toEqual([CHIP_STATE.hidden]);
 	});
 
-	it.each([false, true])("states each state in text and symbol, and fills a swatch only in colour, with monochrome %s", async (monochrome) => {
-		const { el } = await mount(STATED, monochrome);
+	it("states the type's name and a bare count, keeps its swatch, and shows its description on hover and focus", async () => {
+		const { el } = await mount(STATED);
 		const text = (id: string): string | undefined => bodyOf(el, id)?.textContent?.replace(/\s+/g, " ").trim();
-		expect(text("Action"), "the selected mark, the drawn of the total and the narrowed mark").toBe(
+		expect(text("Action"), "the selected mark, the shown of the total and the narrowed mark").toBe(
 			`${CHIP_STATES.selected.symbol}Action 20/523 ${CHIP_CARET.closed}${CHIP_STATES.narrowed.symbol}1`,
 		);
-		expect(text("Agent"), "a hidden chip draws none of its records").toBe("Agent 0/7");
-		expect(chipOf(el, "Action")?.hasAttribute("data-swatch"), "a swatch fills the chip in colour only").toBe(!monochrome);
+		expect(text("Agent"), "a hidden chip shows none of its records").toBe("Agent 0/7");
+		expect([chipOf(el, "Action")?.hasAttribute("data-swatch"), chipOf(el, "Agent")?.hasAttribute("data-swatch")]).toEqual([true, true]);
+		const tooltip = chipOf(el, "Agent")?.closest(SHU_TAG.TOOLTIP) as (Element & { text: string }) | null | undefined;
+		expect(tooltip?.text, "the description shows on hover and focus").toBe("A person or a program that acts.");
 	});
 });

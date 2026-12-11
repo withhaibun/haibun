@@ -101,7 +101,7 @@ export const {
 	"turn-held": plain("The statement of the actions the last turn held"),
 
 	// A row of toggle chips, which every group of chips renders through.
-	"chip-group-panel": keyed("A chip group's open panel, which heads its chip's label and the records it draws of the records it holds, by the chip"),
+	"chip-group-count": keyed("A chip's count, which states how many of its records the host shows of how many it holds, by the chip"),
 
 	// The graph's filter.
 	"filter-draw-graph": plain("The filter column's control that opens the graph on the records its field value selects"),

@@ -245,11 +245,9 @@ describe("the controls the filter offers for the types the graph draws, each nam
 	const FIELD = "actuality";
 	/** The sub-searches a chip's panel shows: each keyed by the type and the field. */
 	const queriesOf = (el: ShuGraphFilter): string[] => inChips(el, `[data-concern="${SHU_CONCERNS["graph-filter-query"]}"]`).map((s) => s.getAttribute("data-concern-key") ?? "");
-	/** The open panel's heading: the chip it stands for, and what the graph draws of that chip. */
-	const headingOf = (el: ShuGraphFilter): [string | null, string | undefined] => {
-		const [heading] = inChips(el, `[data-concern="${SHU_CONCERNS["chip-group-panel"]}"]`);
-		return [heading?.getAttribute("data-concern-key") ?? null, heading?.textContent?.trim()];
-	};
+	/** The count of the chip `type`: the records the graph draws of that type, of the records it holds. */
+	const countOf = (el: ShuGraphFilter, type: string): string | undefined =>
+		inChips(el, `[data-concern="${SHU_CONCERNS["chip-group-count"]}"][data-concern-key="${type}"]`)[0]?.textContent?.trim();
 	/** Waits until the filter and its chip groups have drawn what the last change states. */
 	const settle = async (el: ShuGraphFilter): Promise<void> => {
 		await el.updateComplete;
@@ -286,7 +284,7 @@ describe("the controls the filter offers for the types the graph draws, each nam
 		for (const type of CLUSTERS_OF_THREE.keys()) setSelectValues(type, {});
 	});
 
-	it("opens a type's sub-searches in its own chip's panel, which the chip's label and the records the graph draws head", async () => {
+	it("opens a type's sub-searches in its own chip's panel, whose tab states the records the graph draws of the records it holds", async () => {
 		const el = await mount(false, CLUSTERS_OF_THREE);
 		el.setQueries(queried);
 		await settle(el);
@@ -295,10 +293,7 @@ describe("the controls the filter offers for the types the graph draws, each nam
 		expect(caretOf(el, "Note"), "Note draws no record").toBeUndefined();
 		await press(el, FILTER_TERM.types, "Email");
 		expect(queriesOf(el)).toEqual([`Email-${FIELD}`]);
-		expect(headingOf(el), "the panel heads its chip with the records the graph draws of the records it holds").toEqual([
-			"Email",
-			`Email: ${cluster("Email").sampledCount} of ${cluster("Email").totalCount} drawn`,
-		]);
+		expect(countOf(el, "Email")).toBe(`${cluster("Email").sampledCount}/${cluster("Email").totalCount}`);
 		expect(el.shadowRoot?.textContent).not.toContain("not read yet");
 		await press(el, FILTER_TERM.types, "Person");
 		expect(queriesOf(el), "opening a chip closes the one open").toEqual([`Person-${FIELD}`]);
@@ -333,7 +328,9 @@ describe("the controls the filter offers for the types the graph draws, each nam
 				throw new Error(`the filter renders no ${selector}`);
 			})();
 		const chipGroup = (term: TTerm): Element => named(`shu-chip-group[name="${term.label}"]`);
-		for (const term of [FILTER_TERM.groups, FILTER_TERM.types, FILTER_TERM.properties]) expect(chipGroup(term).getAttribute("description"), term.label).toBe(term.iri);
+		// A row's name shows what the row holds on hover and focus, with a link to the term's IRI.
+		const aboutOf = (term: TTerm): string => (chipGroup(term) as Element & { description: string }).description;
+		for (const term of [FILTER_TERM.groups, FILTER_TERM.types, FILTER_TERM.properties]) expect(aboutOf(term), term.label).toContain(`](${term.iri})`);
 		const field = (term: TTerm): Element => named(`shu-field[label="${term.label}"]`);
 		for (const term of [FILTER_TERM.perTypeLimit, FILTER_TERM.activity]) expect(field(term).getAttribute("description"), term.label).toBe(term.iri);
 		const solo = named(`[data-concern="${SHU_CONCERNS["graph-filter-solo"]}"]`);
