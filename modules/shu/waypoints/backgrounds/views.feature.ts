@@ -87,6 +87,7 @@ export const views = {
 	linkOpensColumn: (text: string, match: string, target: string) => `link ${text} in column ${match} opens column ${target}`,
 	activateColumn: (match: string) => `activate column ${match}`,
 	closeColumn: (match: string) => `close column ${match}`,
+	drawColumnAsGraph: (match: string) => `draw the records of column ${match} as a graph`,
 	showColumnDetails: (match: string) => `show the details of column ${match}`,
 	queryLists: (type: string, id: string) => `query lists the ${type} individual ${id}`,
 	readAnEarlierTurn: () => "read an earlier turn in the chat",
@@ -115,6 +116,8 @@ export const views = {
 	graphGroupsNodes: (view: string) => `graph ${targetTerm(view)} groups its nodes`,
 	graphReadsActor: (view: string, name: string) => `graph ${targetTerm(view)} reads actor ${name}`,
 	graphReadsEdge: (view: string, predicate: string) => `graph ${targetTerm(view)} reads an edge ${predicate}`,
+	graphFilterReads: (view: string, type: string, text: string) => `the filter of graph ${targetTerm(view)} reads ${type} as ${text}`,
+	showEveryRecord: (view: string) => `show every record in graph ${targetTerm(view)}`,
 	graphIsAtRest: (view: string) => `graph ${targetTerm(view)} is at rest`,
 	graphIsMonochrome: (view: string) => `graph ${targetTerm(view)} is drawn in monochrome`,
 	graphPlacesTasks: (view: string, count: string) => `graph ${targetTerm(view)} places ${count} tasks on its calendar`,
@@ -175,6 +178,13 @@ const CHIP = roleTarget(ROLE.checkbox, "{name}", { exactly: true });
 const CHIP_NAMED = `compose ${TARGET} as page-role with ${CHIP}`;
 /** The variable that holds the entry of the node `{id}` in a graph's reading, set by `NODE_NAMED`. */
 const NODE = "shu graph node";
+/** The variable that holds what the graph's filter states of a type narrowed to a query, set by `REST_NAMED`. */
+const REST = "shu graph filter rest";
+const REST_LOCATOR = concernLocator(SHU_CONCERNS["graph-filter-queried-rest"], { text: "{type}", op: "=" });
+const REST_NAMED = `compose ${REST} as page-locator with ${REST_LOCATOR}`;
+/** The variables that hold the controls a filter column and a graph's filter press, to draw a column's records and to draw every record. */
+const DRAW = "shu graph draw control";
+const CLEAR = "shu graph clear control";
 const NODE_NAMED = `compose ${NODE} as page-locator with ${NODE_LOCATOR}`;
 const EDGE_NAMED = `compose ${TARGET} as page-role with ${roleTarget(ROLE.button, "read edge {predicate} from {source} to {target}", { exactly: true })}`;
 /** The attribute a graph's reading carries while it is shown. */
@@ -337,6 +347,12 @@ export const backgrounds: TKirejiExport = {
 			[...paneMatching, linkNamed, `in ${TARGET}, click ${LINK_NAMED}`, attributeMatches(STRIP, SHU_ATTR.ACTIVE_PANE, "*{target}*")],
 			views.linkOpensColumn("{text}", "{match}", "{target}"),
 		),
+		"A filter column offers its records as a graph: the control draws the graph's sample of the column's type narrowed to the records its field value selects.",
+		...proved(
+			"Draw a column's records as a graph",
+			[...paneMatching, `set ${DRAW} as page-concern to "${T["filter-draw-graph"]}"`, `in ${TARGET}, click ${DRAW}`],
+			views.drawColumnAsGraph("{match}"),
+		),
 		...proved(
 			"Close a column",
 			[...paneMatching, ...tapAction(T["tap-action-close"]), `in ${TARGET}, click ${PANE_LABEL}`, `wait until ${TARGET} is gone`],
@@ -447,6 +463,15 @@ export const backgrounds: TKirejiExport = {
 		...proved("Read the tasks a calendar places", [expecting("{count} tasks"), holdsTextOf(T["polymorphic-axis-legend"], EXPECTED)], views.graphPlacesTasks(VIEW, "{count}")),
 		"A calendar of tasks whose records estimate their work states the total of those estimates, beside the tasks it places.",
 		...proved("Read the effort a calendar totals", [expecting("{effort}"), holdsTextOf(T["polymorphic-axis-legend"], EXPECTED)], views.graphTotalsEffort(VIEW, "{effort}")),
+
+		"A graph's filter states, for each type narrowed to a query, how many of its records the graph draws and how many it leaves out, and its control draws every record again.",
+		...proved(
+			"Read a narrowed type",
+			[REST_NAMED, expecting("{text}"), holdsTextOf(REST, EXPECTED)],
+			views.graphFilterReads(VIEW, "{type}", "{text}"),
+			readAtOnce.present(holdingInPlace(REST_LOCATOR, "{text}")),
+		),
+		...proved("Show every record", [named(CLEAR, T["graph-filter-queries-clear"]), ...inView(VIEW, `click ${CLEAR}`)], views.showEveryRecord(VIEW)),
 
 		"A graph's head shows which of its toggles are on and which settings group is open, and a group's icon opens and closes its row of controls.",
 		...proved(

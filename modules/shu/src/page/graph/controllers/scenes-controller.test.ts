@@ -18,6 +18,7 @@ import {
 	captureScene,
 	GANTT_SCENE,
 	ganttSceneTypes,
+	workingSetOf,
 	networkSceneTypes,
 	storedAccessLevel,
 	NETWORK_SCENE,
@@ -275,7 +276,16 @@ describe("the tasks gantt scene every deployment with scheduled or dependency-li
 		const scene = builtInScenes().find((s) => s.id === GANTT_SCENE);
 		expect(scene).toBeDefined();
 		expect(scene?.state["shu-polymorphic-graph-view"]).toEqual({ viewType: "gantt", nodeLabels: true, edgeLabels: true, monochrome: true });
-		expect(scene?.state["shu-graph-filter"]).toEqual({ overrides: { Action: true, Email: false, Note: false, SeqPath: false } });
+		expect(scene?.state["shu-graph-filter"]).toMatchObject({ overrides: { Action: true, Email: false, Note: false, SeqPath: false } });
+	});
+
+	it("opens on each task type's working set: the records whose status is open and the records an open one requires, named from the type's declarations", () => {
+		declareSpec(ganttSite);
+		const open = 'actionStatus value "schema:PotentialActionStatus" or actionStatus value "schema:ActiveActionStatus"';
+		const expected = `(${open}) or inverse requires some (${open})`;
+		expect(workingSetOf("Action")).toBe(expected);
+		expect(builtInScenes().find((s) => s.id === GANTT_SCENE)?.state["shu-graph-filter"]).toMatchObject({ queries: { Action: expected } });
+		expect(workingSetOf("Email"), "a type that declares no status has no working set").toBeUndefined();
 	});
 
 	it("draws what the tasks gantt scene opens on: each task on its own row under the heading of the task it is part of, and an undated record below", () => {

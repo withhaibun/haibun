@@ -101,6 +101,11 @@ export const {
 	"turn-held": plain("The statement of the actions the last turn held"),
 
 	// The graph's filter.
+	"filter-draw-graph": plain("The filter column's control that opens the graph on the records its field value selects"),
+	"graph-filter-query": keyed("A sub-search of a type in the graph filter, by the type, a hyphen and its field, narrowing the records the graph draws of the type"),
+	"graph-filter-query-option": keyed("A value of a graph filter sub-search, by its type, a hyphen, the field, a hyphen, `option`, a hyphen and the value"),
+	"graph-filter-queried-rest": keyed("What the graph filter states of a type it narrows to a query: the records drawn and the records not drawn, by type"),
+	"graph-filter-queries-clear": plain("The graph filter's control that draws every record of each type, clearing the sub-searches"),
 	"graph-filter-solo": plain("The graph filter's control that shows one type alone"),
 	"graph-filter-search": plain("The graph filter's field of the words a search matches against the drawn nodes"),
 	"graph-filter-search-count": plain("How many nodes the search found"),

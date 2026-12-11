@@ -5,16 +5,7 @@
 import { controlState, roleOf } from "./accessible-attributes.js";
 import { holdsTaskStates, taskStatesReads } from "../derivations/task-states.js";
 import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
-import {
-	getConcernCatalog,
-	getSelectValues,
-	getTypes,
-	hasCatalog,
-	typeGroups,
-	hasSelectValues,
-	hasUsableSelectValues,
-	setSelectValues,
-} from "../controllers/catalog-controller.js";
+import { getConcernCatalog, getTypes, hasCatalog, typeGroups, hasUsableSelectValues, setSelectValues } from "../controllers/catalog-controller.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { ref, createRef } from "lit/directives/ref.js";
 import { SHU_EVENT, SHU_TAG, THREAD_ORDER_STATED } from "../../domains/elements.js";
@@ -75,8 +66,9 @@ import { OPEN_ADDRESS, type TPageRefusal } from "../domains/refusal.js";
 import "./shu-field.js";
 import "./shu-combobox.js";
 import "./shu-index-summary.js";
-import { foundRef, joinedParts, subSearchFields, summaryParts, summaryPartKey } from "./shu-index-summary.js";
-import { INDEX_ORDER, indexOrder, listedTypes, ORDER_DIRECTION, orderText, queryOfType, searchExpression, subSearchesOf, type TIndexOrder } from "../derivations/index-query.js";
+import { INDEX_SUB_SEARCH, subSearchSelects, subSearchesOfType, withSubSearch } from "./sub-search-selects.js";
+import { foundRef, joinedParts, summaryParts, summaryPartKey } from "./shu-index-summary.js";
+import { INDEX_ORDER, indexOrder, listedTypes, ORDER_DIRECTION, orderText, queryOfType, searchExpression, type TIndexOrder } from "../derivations/index-query.js";
 import { accessOf, accessScope, accessScopeText, type TAccessScope } from "../derivations/access.js";
 import { segmentedGroup, type TSegmentedChoice } from "./segmented-group.js";
 import { shuSegmentedStyles } from "./segmented-styles.js";
@@ -290,14 +282,12 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 
 	/** The sub-searches the query's class expression holds for the fields of the query's type, and the rest of it. */
 	#subSearches() {
-		const label = this.qLabel;
-		return subSearchesOf(viewQuery.signals.x.get(), label === undefined ? [] : subSearchFields(label));
+		return subSearchesOfType(this.qLabel, viewQuery.signals.x.get());
 	}
 
 	/** Sets the sub-search of `field` to `value`, or clears it where `value` is empty, keeping the rest of the expression. */
 	#applySubSearch(field: string, value: string): void {
-		const { selected, written } = this.#subSearches();
-		this.#apply({ x: searchExpression({ ...selected, [field]: value }, written) });
+		this.#apply({ x: withSubSearch(this.qLabel, viewQuery.signals.x.get(), field, value) });
 	}
 
 	/** Sets the expression a reader wrote, keeping the sub-searches. */
@@ -724,22 +714,13 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		const concern = this.indexedType;
 		const shown = resolveLayout(viewQuery.signals.layout.get(), concern);
 		const label = this.qLabel;
-		const { selected, written } = this.#subSearches();
-		const fields = label !== undefined && hasSelectValues(label) ? Object.entries(getSelectValues(label)).filter(([, values]) => values.length > 0) : [];
+		const { written } = this.#subSearches();
 		return html`<div class="index-settings" data-concern=${SHU_CONCERNS["index-settings"]}>
 			<shu-field label=${fieldLabel(ViewQuerySchema.shape.label)}
 				><shu-combobox concern=${SHU_CONCERNS["type-select"]} label=${fieldLabel(ViewQuerySchema.shape.label)} placeholder="type..." .options=${this.#typeOptions} .value=${label === undefined ? "" : label}
 					@combo-change=${(e: CustomEvent<{ value: string }>) => this.chooseType(e.detail.value)}></shu-combobox
 			></shu-field>
-			${fields.map(([field, values]) => {
-				const current = selected[field];
-				return html`<shu-field label=${field}
-					><select data-concern=${SHU_CONCERNS["sub-search"]} data-concern-key=${field} @change=${(e: Event) => this.#applySubSearch(field, (e.target as HTMLSelectElement).value)}>
-						<option value="" ?selected=${current === undefined}>all ${field}s</option>
-						${values.map((v) => html`<option value=${v} ?selected=${v === current} data-concern=${SHU_CONCERNS["sub-search-option"]} data-concern-key=${`${field}-option-${v}`}>${v}</option>`)}
-					</select></shu-field
-				>`;
-			})}
+			${subSearchSelects(label, viewQuery.signals.x.get(), INDEX_SUB_SEARCH, (field, value) => this.#applySubSearch(field, value))}
 			<shu-field label=${fieldLabel(ViewQuerySchema.shape.x)}
 				><input type="text" class="expression" data-concern=${SHU_CONCERNS["expression"]} .value=${written === undefined ? "" : written} placeholder="such as folder value &quot;Drafts&quot;"
 					@change=${(e: Event) => this.#applyWritten((e.target as HTMLInputElement).value)}

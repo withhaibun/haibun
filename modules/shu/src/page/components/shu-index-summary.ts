@@ -16,7 +16,7 @@ import { shuBaseStyles } from "./styles.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { viewQuery } from "../controllers/view-query-controller.js";
-import { getConcernCatalog, getSelectValues, hasCatalog, hasSelectValues } from "../controllers/catalog-controller.js";
+import { getConcernCatalog, hasCatalog, subSearchFields } from "../controllers/catalog-controller.js";
 import { CountedSchema, statedRecords, type TCounted } from "@haibun/core/lib/domains/hypermedia.js";
 import { countRef, typeRef } from "./shu-ref.js";
 import { resolveLayout } from "../derivations/index-layout.js";
@@ -28,9 +28,6 @@ import { pageConcern, type TPageConcern } from "../../domains/concern-targets.js
 /** What the strip shows the column is. The index pane doesn't carry a label, and an open index doesn't show a header, so the strip
  *  would otherwise be the only column that does not show what it is. */
 const INDEX_NAME = "Index";
-
-/** The fields whose sub-searches the page holds values of, for the type `label`. */
-export const subSearchFields = (label: string): string[] => (hasSelectValues(label) ? Object.keys(getSelectValues(label)) : []);
 
 /** The key of a part of the summary that the setting whose control states `setting` changes: the control's local name, and its key
  *  after a hyphen where its target is keyed. */

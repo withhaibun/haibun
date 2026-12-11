@@ -5,7 +5,9 @@
  * identity across updates via the `data-key` attribute so its inner DOM
  * survives.
  */
-import { SHU_TAG } from "../../domains/elements.js";
+import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { SHU_CONCERNS } from "../../domains/concern-targets.js";
+import type { TPaneOpen } from "../derivations/pane-kinds.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { html, css, nothing, type TemplateResult } from "lit";
 import { ref, createRef } from "lit/directives/ref.js";
@@ -27,7 +29,7 @@ import { queryGraph, queryRead, incomingEdges, incomingRead } from "../controlle
 import { LoadController } from "../controllers/load-controller.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
 import type { TPageQuery } from "../pipelines/read-records.js";
-import { hasValue } from "@haibun/core/lib/records/domains/class-expression.js";
+import { hasValue, manchesterOf } from "@haibun/core/lib/records/domains/class-expression.js";
 import { loadRenders } from "./load-renders.js";
 import "./shu-spinner.js";
 import "./shu-result-table.js";
@@ -125,6 +127,19 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 		await this.#page.run();
 	}
 
+	/** Opens the graph on the records this column's field value selects: its type's sample narrows to them. */
+	private drawAsGraph = (): void => {
+		const { persistedAs, property, value } = this.state;
+		if (persistedAs === undefined || property === undefined || value === undefined) throw new Error("the column isn't opened at a field's value, which the graph is drawn of");
+		const pane: TPaneOpen["pane"] = {
+			paneType: "component",
+			tag: SHU_TAG.POLYMORPHIC_GRAPH_VIEW,
+			label: "graph",
+			data: { queries: { [persistedAs]: manchesterOf(hasValue(property, value)) } },
+		};
+		this.dispatchEvent(new CustomEvent(SHU_EVENT.PANE_OPEN, { detail: { pane, addToSelection: false } satisfies TPaneOpen, bubbles: true, composed: true }));
+	};
+
 	private onRowClick = (e: Event): void => {
 		const { individualId: vid, label: rowLabel, ctrlKey } = (e as CustomEvent<{ individualId: string | null; label?: string; ctrlKey?: boolean }>).detail;
 		if (vid) openRef(e, { kind: REF_DENOTES.individual, target: { persistedAs: rowTypeOf(vid, rowLabel, this.state.persistedAs), id: vid } }, ctrlKey === true);
@@ -170,6 +185,7 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 		const shown = this.#page.completed;
 		return html`
 			${this.#page.render<TemplateResult | typeof nothing>({ ...loadRenders(html`Reading the records`, this.#page), completed: () => nothing })}
+			${this.state.value === undefined ? nothing : html`<button type="button" data-concern=${SHU_CONCERNS["filter-draw-graph"]} @click=${this.drawAsGraph}>draw as graph</button>`}
 			${shown ? html`<shu-result-table ${ref(this.tableRef)} style="flex:1" @row-click=${this.onRowClick} @sort-change=${this.onSortChange}></shu-result-table>` : nothing}
 		`;
 	}

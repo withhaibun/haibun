@@ -11,6 +11,7 @@ import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
 import type { TClusteredQuads, TQuad } from "@haibun/core/lib/quad-types.js";
 import { QuadGraphModel } from "@haibun/core/lib/derivations/quad-graph-model.js";
 import { QuadStore } from "@haibun/core/lib/quad-store.js";
+import { queriedRecords } from "@haibun/core/lib/records/pipelines/sample-queries.js";
 import { enumerateStandardVocab } from "@haibun/core/lib/records/pipelines/standard-vocabulary.js";
 import { activeSitePrincipal, adoptSitePrincipal, hasDefaultSitePrincipal } from "@haibun/core/lib/domains/host-id.js";
 import { persistPrincipalIndividual } from "@haibun/core/lib/domains/principal-individual.js";
@@ -107,8 +108,9 @@ export async function graphLayout(world: TWorld): Promise<TGraphLayout> {
 	};
 }
 
-/** What a page requests of the clustered sample: records per type, the types, the query level and the read's scope. */
-type TClusteredRequest = { perTypeLimit: number; types?: string[]; accessLevel: AccessQueryLevel; scope?: "own" | "federated" };
+/** What a page requests of the clustered sample: records per type, the types, the query level and the read's scope, and a class expression
+ *  for each type whose sample is the records it selects. */
+type TClusteredRequest = { perTypeLimit: number; types?: string[]; accessLevel: AccessQueryLevel; scope?: "own" | "federated"; queries?: Readonly<Record<string, string>> };
 
 /** The resource relations of a world's domains, built once for each count of them, so a domain declared at runtime builds
  *  them again. Building them walks every domain. */
@@ -129,7 +131,9 @@ function resourceRels(world: TWorld): ReturnType<typeof buildResourceRels> {
  */
 export async function clusteredQuads(world: TWorld, request: TClusteredRequest): Promise<TClusteredQuads> {
 	const perTypeLimit = pageLimit("getClusteredQuads", request.perTypeLimit);
-	const result = await clustered(world)({ perTypeLimit, types: request.types, accessLevel: storeScopeFor(request.accessLevel), scope: request.scope });
+	const { queries } = request;
+	const only = queries === undefined ? undefined : await queriedRecords(world, world.shared.getStore(), { perTypeLimit, accessLevel: request.accessLevel, queries });
+	const result = await clustered(world)({ perTypeLimit, types: request.types, accessLevel: storeScopeFor(request.accessLevel), scope: request.scope, only });
 	const rels = resourceRels(world);
 	const model = new QuadGraphModel(
 		perTypeLimit,
