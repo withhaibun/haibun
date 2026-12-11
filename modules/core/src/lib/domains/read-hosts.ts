@@ -11,8 +11,9 @@
 /** Whether the Node that runs this code narrows `--allow-net` by the entries its value names. Node v26.13.1 doesn't: node(1) and
  *  `node --help` state the flag as a boolean with no value grammar, and its `=value` form is accepted and read as nothing, so
  *  `--allow-net=example.com` holds every host. `permission.test.ts` measures the flag on the Node that runs the suite and fails
- *  where this constant states otherwise, so the day Node scopes the grant the constant flips, the config's entries ride the flag,
- *  and the egress gate defers to `process.permission.has` instead of reading the entries itself. */
+ *  where this constant states otherwise, so the day Node scopes the grant the constant flips and the config's entries ride the flag.
+ *  The egress gate reads the config's entries itself whatever this constant states, since Node's grant is a second limit that reaches a
+ *  process under --permission alone, and so is never a widening of that check. */
 export const NET_NARROWS_BY_HOST = false;
 
 /** The addresses of this machine alone: where a run reaches the instance it started, the store it keeps and the browser it drives. The

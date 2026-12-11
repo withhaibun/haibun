@@ -5,7 +5,7 @@ import net from "node:net";
 import { Worker } from "node:worker_threads";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { endpointAt, endpointOn } from "../domains/egress.js";
-import { LOOPBACK_HOSTS, namesHost } from "../domains/read-hosts.js";
+import { LOOPBACK_HOSTS, namesHost, NET_NARROWS_BY_HOST } from "../domains/read-hosts.js";
 import {
 	egress,
 	EgressRefused,
@@ -251,6 +251,20 @@ describe("the hosts a run's config names", () => {
 		expect(refusal?.message).toContain(`its config's readsHosts names nextcloud.example`);
 		expect(accepted - before, "the refused request opened no connection").toBe(0);
 		expect(await egress(endpointOn({ host: ELSEWHERE, port: 9999 }, OPTION), () => attempted(() => net.connect(9999, ELSEWHERE)))).toBeInstanceOf(ReadsHostRefused);
+	});
+
+	it("refuses an unlisted host in a process that holds no grant of its own, where the config's entries are the whole limit", async () => {
+		// Where the gate is installed by code that runs without --permission, as a test runner, a worker or a direct run do, the process
+		// holds no grant at all, so a check of Node's grant alone would admit every host here. The gate reads the config's entries itself,
+		// and so refuses the same host whether or not this Node narrows its grant by host (NET_NARROWS_BY_HOST).
+		expect(process.permission, "this case is a process that runs with no --permission").toBeUndefined();
+		holdReadsHosts(["nextcloud.example"]);
+		const before = accepted;
+		const refusal = await egress(endpointAt(ELSEWHERE_URL, OPTION), () => refusedHost(() => fetch(ELSEWHERE_URL)));
+		expect(refusal, `the gate holds to the config's entries whatever NET_NARROWS_BY_HOST (${NET_NARROWS_BY_HOST}) states`).toBeInstanceOf(ReadsHostRefused);
+		expect(refusal?.host).toBe(ELSEWHERE);
+		expect(refusal?.readsHosts, "the list to correct is the config's, never a grant this process doesn't hold").toEqual(["nextcloud.example"]);
+		expect(accepted - before, "the refused request opened no connection").toBe(0);
 	});
 
 	it("refuses a host for the port it states, where the config names the host for another", async () => {

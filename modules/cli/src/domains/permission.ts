@@ -28,7 +28,8 @@ export const exitCaller = (stack: string | undefined): string | undefined => {
 export const PERMISSION_FLAG = "--permission";
 
 /** Node's flag that grants a permitted process the network. Where Node scopes it by host it carries the actuality's entries; where it
- *  doesn't (`NET_NARROWS_BY_HOST`, read from core, where the egress gate's check reads it too) it carries no value Node reads as nothing. */
+ *  doesn't (`NET_NARROWS_BY_HOST`, read from core) it carries no value Node reads as nothing, and the actuality's egress gate is the
+ *  host check. */
 export const NET_FLAG = "--allow-net";
 
 /** The files a library reads for facts of its host, such as Playwright's checks of whether it runs under WSL or in a container, which a

@@ -15,7 +15,8 @@
  * a connect, so serving is outside the gate. A DNS lookup isn't a connection, so the gate holds it to the name the lookup states.
  *
  * Where a run's config names the hosts its features read, `holdReadsHosts` narrows the gate to those hosts and this machine's loopback
- * alone, which is where a run reaches the instance and store of its own.
+ * alone, which is where a run reaches the instance and store of its own. The gate reads that list itself as its one host check, so the
+ * refusal holds in every process that installs it; Node's grant is a second limit, one that reaches a process under --permission alone.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import dns from "node:dns";
@@ -37,7 +38,7 @@ import {
 	type TDestination,
 } from "../domains/egress.js";
 import { siblingModule } from "../workers/domains/worker-task.js";
-import { LOOPBACK_HOSTS, namesHost, NET_NARROWS_BY_HOST, readHost } from "../domains/read-hosts.js";
+import { LOOPBACK_HOSTS, namesHost, readHost } from "../domains/read-hosts.js";
 import { EGRESS_BLOCK, REFUSAL_CAUSE } from "../domains/refusal.js";
 import { CausedRefusal, REMEDY } from "../transport/domains/rpc-wire.js";
 
@@ -120,16 +121,6 @@ export const hostResolvedTo = (address: string): string | undefined => {
 	return holdsResolvedNames(held) ? held.names[readHost(address)] : undefined;
 };
 
-/** Whether Node's own grant holds `host` at `port`: where the flag narrows by host, the config's entries ride it, so Node's own check is
- *  the check. A Node that determines nothing of its grant leaves the grant itself as the limit. */
-function grantHolds(host: string, port: number | undefined): boolean {
-	try {
-		return process.permission.has("net", port === undefined ? host : `${host}:${port}`);
-	} catch {
-		return true;
-	}
-}
-
 /** The addresses a lookup returned, each as the text a connect states it by: one address, or the records a lookup of every family returns with. */
 function addressesOf(returned: unknown): string[] {
 	if (typeof returned === "string") return [returned];
@@ -143,7 +134,9 @@ function hostRefusal(host: string, port: number | undefined, through: string): R
 	const named = readsHostsHeld();
 	if (named === undefined) return undefined;
 	const stated = readHost(host);
-	if (NET_NARROWS_BY_HOST ? grantHolds(stated, port) : holdsReadHost(named, stated, port)) return undefined;
+	// The config's entries are the gate's one check, whatever this Node narrows its grant by: Node's grant reaches only a process under
+	// --permission, so every process that installs this gate outside one is held to these entries and this machine's loopback alone.
+	if (holdsReadHost(named, stated, port)) return undefined;
 	return new ReadsHostRefused(
 		stated,
 		port,
