@@ -366,6 +366,20 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 		expect([effortOf("e1"), effortOf("c1")]).toEqual(["1 d 4 h", null]);
 	});
 
+	it("states the start and end a node's record forecasts, and nothing for a node that forecasts none", () => {
+		const { renderer, region } = harness();
+		const forecast: FGNode = {
+			id: "f1",
+			name: "row",
+			type: "Action",
+			z: 0,
+			properties: { [LinkRelations.FORECAST_START.rel]: "2026-12-10T09:00:00.000Z", [LinkRelations.FORECAST_END.rel]: "2026-12-10T11:00:00.000Z" },
+		};
+		renderer.draw({ nodes: [forecast, nodes[0] as FGNode], links: [] });
+		const forecastOf = (id: string) => region.querySelector(`[data-node-id="${id}"] .reading-forecast`)?.textContent ?? null;
+		expect([forecastOf("f1"), forecastOf("c1")]).toEqual(["forecast 2026-12-10T09:00:00.000Z to 2026-12-10T11:00:00.000Z", null]);
+	});
+
 	it("states the node the ego overlay shows, and the neighbours it shows at the viewport's edge", () => {
 		const { renderer, region } = harness({
 			marks: () => ({ active: null, tierOf: () => "full", pinned: () => false, shows: () => true, drawnHeightPx: () => null, ego: { center: "c1", neighbours: new Set(["p1"]) } }),
