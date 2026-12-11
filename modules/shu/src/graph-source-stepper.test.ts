@@ -34,6 +34,8 @@ import { RecordsAxiomsProductsSchema, ViewAxiomsProductsSchema, type TGraphView,
 import { augmentViewHypermedia } from "@haibun/core/lib/steps/derivations/step-hypermedia.js";
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { graphAxiomsOf } from "./pipelines/graph-source.js";
+import { SUB_SEARCH_BOUND, type TSelectOption } from "./page/derivations/catalog.js";
+import type { TPropertyDef } from "@haibun/core/lib/domains/domain-topology.js";
 import { declareDomain, withResolvedOrigin } from "@haibun/core/lib/domains/declared-at.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
@@ -59,9 +61,11 @@ function mockQuadStore(overrides: Partial<IQuadStore> = {}): IQuadStore {
 	};
 }
 
-function selectProducts(result: Awaited<ReturnType<GraphSourceStepper["steps"]["getSelectValues"]["action"]>>): { values: Record<string, string[]> } {
-	return result.products as { values: Record<string, string[]> };
+function selectProducts(result: Awaited<ReturnType<GraphSourceStepper["steps"]["getSelectValues"]["action"]>>): { values: Record<string, TSelectOption[]> } {
+	return result.products as { values: Record<string, TSelectOption[]> };
 }
+/** A field's options as a property's are: each labelled by its own text. */
+const textOptions = (values: string[]): TSelectOption[] => values.map((value) => ({ value, label: value }));
 
 describe("the values a filter offers", () => {
 	let stepper: GraphSourceStepper;
@@ -78,7 +82,7 @@ describe("the values a filter offers", () => {
 
 		const result = await stepper.steps.getSelectValues.action({ label: "Note" });
 		expect(result.ok).toBe(true);
-		expect(selectProducts(result).values).toEqual({ accessLevel: [...AccessLevelSchema.options], [LinkRelations.CONTEXT.rel]: [] });
+		expect(selectProducts(result).values).toEqual({ accessLevel: textOptions([...AccessLevelSchema.options]), [LinkRelations.CONTEXT.rel]: [] });
 	});
 
 	it("fails when a filter topology isn't registered for the label", async () => {
@@ -113,8 +117,42 @@ describe("the values a filter offers", () => {
 
 		const result = await stepper.steps.getSelectValues.action({ label: "Email" });
 		expect(result.ok).toBe(true);
-		expect(selectProducts(result).values).toEqual({ account: ["primary"], accessLevel: [...AccessLevelSchema.options], folder: ["INBOX", "Sent"] });
+		expect(selectProducts(result).values).toEqual({
+			account: textOptions(["primary"]),
+			accessLevel: textOptions([...AccessLevelSchema.options]),
+			folder: textOptions(["INBOX", "Sent"]),
+		});
 		expect(distinctPropertyValues, "an enum field reads no stored value").toHaveBeenCalledTimes(2);
+	});
+
+	it("offers the records an edge reaches, each valued by its address and labelled by the name its type declares", async () => {
+		const world = stepper.getWorld();
+		const type = (persistedAs: string, properties: Record<string, TPropertyDef>, edges: Record<string, { range: string }> = {}) =>
+			withResolvedOrigin(
+				declareDomain({
+					selectors: [`test-${persistedAs.toLowerCase()}`],
+					schema: z.looseObject({ id: z.string() }),
+					description: `A ${persistedAs} a test reads`,
+					topology: { persistedAs, id: "id", accessLevel: Access.private, properties, edges },
+				}),
+				resolveOrigin,
+			);
+		world.domains = {
+			...world.domains,
+			...mapDefinitionsToDomains(
+				[type("Action", { id: LinkRelations.IDENTIFIER.rel }, { agent: { range: "Agent" } }), type("Agent", { id: LinkRelations.IDENTIFIER.rel, name: LinkRelations.NAME.rel })],
+				resolveOrigin,
+			),
+		};
+		const readRecords = vi.fn(async () => ({ vertices: [{ id: "did:key:zWorker", name: "local/1" }], total: 1, saturated: false, order: [] }));
+		world.shared.getStore = vi.fn(() => mockQuadStore({ readRecords }));
+
+		const result = await stepper.steps.getSelectValues.action({ label: "Action" });
+		expect(result.ok).toBe(true);
+		expect(selectProducts(result).values).toEqual({ agent: [{ value: "Agent:did:key:zWorker", label: "local/1" }] });
+		expect(readRecords, "the range is read to the sub-search's bound, not whole").toHaveBeenCalledWith(
+			expect.objectContaining({ label: "Agent", bound: pageBound(SUB_SEARCH_BOUND + 1) }),
+		);
 	});
 });
 

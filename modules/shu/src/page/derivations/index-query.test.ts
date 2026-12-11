@@ -33,6 +33,12 @@ describe("the sub-searches of the index's class expression", () => {
 	it("keeps an expression that doesn't parse as written, so the instance refuses it with its cause", () => {
 		expect(subSearchesOf("folder value", FIELDS)).toEqual({ selected: {}, written: "folder value" });
 	});
+
+	it("restricts an edge to the record it reaches, and reads that restriction back as the sub-search's choice", () => {
+		const x = searchExpression({ agent: "Agent:local/1", folder: "" }, undefined, ["agent"]);
+		expect(x, "an edge's sub-search names the individual, which the store matches at the edge's other end").toBe("agent value Agent:local/1");
+		expect(subSearchesOf(x, ["agent", "folder"])).toEqual({ selected: { agent: "Agent:local/1" }, written: undefined });
+	});
 });
 
 describe("a change of the index's type", () => {

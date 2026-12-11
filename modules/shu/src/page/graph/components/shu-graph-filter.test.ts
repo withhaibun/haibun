@@ -14,6 +14,7 @@ import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import "../../components/shu-chip-group.js";
 import { CHIP_STATES } from "../../../domains/chip-states.js";
 import { setSelectValues } from "../../controllers/catalog-controller.js";
+import type { TSelectOption } from "../../derivations/catalog.js";
 import { INSTANCE_OF } from "../../../domains/ontology.js";
 import { FILTER_TERM, type TTerm } from "../../../domains/filter-terms.js";
 import { COUNT_CEILING, statedTotal } from "@haibun/core/lib/domains/hypermedia.js";
@@ -21,6 +22,8 @@ import { SHU_CONCERNS, SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 const cluster = (type: string): TCluster => ({ type, totalCount: 2, sampledCount: 2, omittedCount: 0, sampledSubjects: [`${type}-1`, `${type}-2`], displayLabels: {} });
+/** A sub-search's options, each labelled by its own text, as a property's are. */
+const valuesOf = (...values: string[]): TSelectOption[] => values.map((value) => ({ value, label: value }));
 
 const CLUSTERS = new Map<string, TCluster>([
 	["Email", cluster("Email")],
@@ -279,7 +282,7 @@ describe("the controls the filter offers for the types the graph draws, each nam
 	beforeEach(() => {
 		declareSpec({ types: ["Email", "Person", "Note", "SeqPath"], instrumentationTypes: ["SeqPath"] });
 		pagePreferences().write(SHU_TAG.GRAPH_FILTER, MAIN_GRAPH_SCOPE, () => ({ overrides: {} }));
-		for (const type of CLUSTERS_OF_THREE.keys()) setSelectValues(type, { [FIELD]: ["a", "b"] });
+		for (const type of CLUSTERS_OF_THREE.keys()) setSelectValues(type, { [FIELD]: valuesOf("a", "b") });
 		document.body.innerHTML = "";
 	});
 	afterEach(() => {
@@ -353,6 +356,94 @@ describe("the controls the filter offers for the types the graph draws, each nam
 		await settle(el);
 		expect(narrowedOf(el, "Email")).toEqual([`${CHIP_STATES.narrowed.symbol}1`, `${FIELD} a`]);
 		expect(narrowedOf(el, "Person"), "a field of another type doesn't narrow this chip").toBeUndefined();
+	});
+});
+
+describe("a chip's sub-search of the records one of its edges reaches", () => {
+	// The panel offers the records an edge reaches, each named by its own display label, and choosing one narrows the type to
+	// that record, the same class expression a filter link states, with no case for an Action, an Agent or a lane.
+	const WORKER = "did:key:zWorker";
+	const COORDINATOR = "did:key:zCoordinator";
+	const LANE = "later-a-plan-feature-shows-a-gantt-chart";
+	const OPTIONS = {
+		agent: [
+			{ value: `Agent:${WORKER}`, label: "local/1" },
+			{ value: `Agent:${COORDINATOR}`, label: "coordinator" },
+		],
+		isPartOf: [{ value: `Action:${LANE}`, label: "The plan's Gantt chart" }],
+	};
+	const chipBodyOf = (el: ShuGraphFilter, name: string): HTMLButtonElement | undefined =>
+		Array.from(el.shadowRoot?.querySelectorAll(`shu-chip-group[name="${FILTER_TERM.types.label}"]`) ?? [])
+			.flatMap((group) => Array.from(group.shadowRoot?.querySelectorAll(".chip") ?? []))
+			.find((chip) => chip.querySelector("input")?.getAttribute("aria-label") === name)
+			?.querySelector<HTMLButtonElement>("button.body") ?? undefined;
+	/** The open panel's sub-search of `field` of Action. */
+	const selectOf = (el: ShuGraphFilter, field: string): HTMLSelectElement | undefined =>
+		inChips<HTMLSelectElement>(el, `[data-concern="${SHU_CONCERNS["graph-filter-query"]}"][data-concern-key="Action-${field}"]`)[0];
+	/** Draws what the last change states: the filter and each of its chip groups. */
+	const drawn = async (el: ShuGraphFilter): Promise<void> => {
+		await el.updateComplete;
+		await Promise.all(
+			Array.from(el.shadowRoot?.querySelectorAll("shu-chip-group") ?? []).map((group) => (group as unknown as { updateComplete: Promise<unknown> }).updateComplete),
+		);
+	};
+	/** Chooses `value` in `select` as a reader does, and waits for the filter and its chip group to draw it. */
+	async function choose(el: ShuGraphFilter, select: HTMLSelectElement, value: string): Promise<void> {
+		select.value = value;
+		select.dispatchEvent(new Event("change"));
+		await drawn(el);
+	}
+
+	beforeEach(() => {
+		declareSpec({ types: ["Action", "Agent"], rels: { Action: { name: "name" }, Agent: { name: "name" } }, edgeRanges: { Action: { agent: ["Agent"], isPartOf: ["Action"] } } });
+		pagePreferences().write(SHU_TAG.GRAPH_FILTER, MAIN_GRAPH_SCOPE, () => ({ overrides: {} }));
+		setSelectValues("Action", OPTIONS);
+		document.body.innerHTML = "";
+	});
+	afterEach(() => setSelectValues("Action", {}));
+
+	/** The graph filter with the Action chip's panel open, and each query it reports to its host. */
+	async function openActionPanel(): Promise<{ el: ShuGraphFilter; queries: Array<Record<string, string>> }> {
+		const el = await mount(false, new Map([["Action", cluster("Action")]]));
+		const queries: Array<Record<string, string>> = [];
+		el.addEventListener(SHU_EVENT.GRAPH_FILTER_CHANGE, (e) => queries.push((e as CustomEvent<{ queries: Record<string, string> }>).detail.queries));
+		chipBodyOf(el, "Action")?.click();
+		await drawn(el);
+		return { el, queries };
+	}
+	const selectNamed = (el: ShuGraphFilter, field: string): HTMLSelectElement => {
+		const select = selectOf(el, field);
+		if (!select) throw new Error(`the Action chip's panel offers no sub-search of ${field}`);
+		return select;
+	};
+
+	it("offers the agents its rows are assigned to by name, and narrows the type to the one a reader chooses", async () => {
+		const { el, queries } = await openActionPanel();
+		const agent = selectNamed(el, "agent");
+		expect(
+			Array.from(agent.options).map((option) => option.textContent?.trim()),
+			"each record is offered by its own name",
+		).toEqual(["any agent", "local/1", "coordinator"]);
+		await choose(el, agent, `Agent:${WORKER}`);
+		expect(queries.at(-1), "the type narrows to the record the edge reaches, as a filter link's query states it").toEqual({ Action: `agent value Agent:${WORKER}` });
+		expect(selectNamed(el, "agent").selectedOptions[0]?.textContent?.trim(), "the panel still states the row the reader chose").toBe("local/1");
+		await choose(el, selectNamed(el, "agent"), "");
+		expect(queries.at(-1), "the empty option draws every record again").toEqual({});
+	});
+
+	it("narrows the type to one lane's rows by the edge it is part of", async () => {
+		const { el, queries } = await openActionPanel();
+		await choose(el, selectNamed(el, "isPartOf"), `Action:${LANE}`);
+		expect(queries.at(-1)).toEqual({ Action: `isPartOf value Action:${LANE}` });
+	});
+
+	it("keeps the record a link narrowed the type to selected in the chip's panel", async () => {
+		const el = await mount(false, new Map([["Action", cluster("Action")]]));
+		el.setQueries({ Action: `agent value Agent:${COORDINATOR}` });
+		await el.updateComplete;
+		chipBodyOf(el, "Action")?.click();
+		await drawn(el);
+		expect(selectNamed(el, "agent").selectedOptions[0]?.textContent?.trim()).toBe("coordinator");
 	});
 });
 

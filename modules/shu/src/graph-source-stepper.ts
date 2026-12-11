@@ -36,8 +36,10 @@ import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { storeAccessDomainDefinition } from "@haibun/core/lib/records/domains/access-ring.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
-/** The values a filter offers for each field of a type that names one. */
-const ShuSelectValuesSchema = z.object({ values: z.record(z.string(), z.array(z.string())) });
+/** The options a sub-search offers for each field of a type that names one: a property's text, or an edge's records by address
+ *  and display label. */
+const ShuSelectOptionSchema = z.union([z.string(), z.object({ value: z.string(), label: z.string() })]);
+const ShuSelectValuesSchema = z.object({ values: z.record(z.string(), z.array(ShuSelectOptionSchema)) });
 
 /** The clustered sample a graph view draws: the quads, and per type what was sampled and what was left out. */
 const ClusteredQuadsSchema = z.object({
@@ -106,7 +108,7 @@ const GRAPH_SOURCE_DOMAINS: TDomainDefinition[] = [
 		schema: FramedIndividualSchema,
 		description: "A record, the edges either way, how many edges point at it, the invalidation that states it stale, and the frame of a Class or Property record",
 	}),
-	declareDomain({ selectors: [DOMAIN_SELECT_VALUES], schema: ShuSelectValuesSchema, description: "The values a field of a type holds, which a filter selects from" }),
+	declareDomain({ selectors: [DOMAIN_SELECT_VALUES], schema: ShuSelectValuesSchema, description: "The options a field of a type offers, which a sub-search selects from" }),
 	declareDomain({ selectors: [DOMAIN_CLUSTERED_QUADS], schema: ClusteredQuadsSchema, description: "The clustered sample a graph view draws" }),
 	declareDomain({ selectors: [DOMAIN_SUBJECT_SERVED], schema: SubjectServedSchema, description: "A subject the merged graph holds, and the site that serves it" }),
 	declareDomain({ selectors: [DOMAIN_SITE_FEDERATED], schema: SiteFederatedSchema, description: "The site a peer's reads were federated from" }),
@@ -185,7 +187,8 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 		getSelectValues: {
 			readsAt: Access.public,
 			gwta: `get select values for {label: ${DOMAIN_PERSISTED_TYPE}}`,
-			description: "Returns, for each field of the type, the values a filter selects. Fails where a filter topology isn't registered for the type.",
+			description:
+				"Returns, for each field of the type, the options a sub-search selects from: an enum's values, the values a field holds, and the records of the one type an edge reaches, each valued by its address and labelled by its display name; a field whose values are more than the sub-search's bound is left out. Fails where a filter topology isn't registered for the type.",
 			contract: { products: DOMAIN_SELECT_VALUES },
 			action: async ({ label }) => {
 				const values = await selectValues(this.getWorld(), label);

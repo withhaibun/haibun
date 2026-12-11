@@ -68,9 +68,9 @@ import "./shu-combobox.js";
 import "./shu-index-summary.js";
 import "./shu-chip-group.js";
 import type { TChip } from "./shu-chip-group.js";
-import { INDEX_SUB_SEARCH, subSearchSelects, subSearchesOfType, withSubSearch } from "./sub-search-selects.js";
+import { INDEX_SUB_SEARCH, subSearchSelects, subSearchesOfType, withSubSearch, withWritten } from "./sub-search-selects.js";
 import { foundRef, joinedParts, summaryParts, summaryPartKey } from "./shu-index-summary.js";
-import { INDEX_ORDER, indexOrder, listedTypes, ORDER_DIRECTION, orderText, queryOfType, searchExpression, type TIndexOrder } from "../derivations/index-query.js";
+import { INDEX_ORDER, indexOrder, listedTypes, ORDER_DIRECTION, orderText, queryOfType, type TIndexOrder } from "../derivations/index-query.js";
 import { accessOf, accessScope, accessScopeText, type TAccessScope } from "../derivations/access.js";
 import { segmentedGroup, type TSegmentedChoice } from "./segmented-group.js";
 import { shuSegmentedStyles } from "./segmented-styles.js";
@@ -292,9 +292,9 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		this.#apply({ x: withSubSearch(this.qLabel, viewQuery.signals.x.get(), field, value) });
 	}
 
-	/** Sets the expression a reader wrote, keeping the sub-searches. */
+	/** Sets the expression a reader wrote, keeping the sub-searches, each as the restriction its field takes. */
 	#applyWritten(written: string): void {
-		this.#apply({ x: searchExpression(this.#subSearches().selected, written) });
+		this.#apply({ x: withWritten(this.qLabel, viewQuery.signals.x.get(), written) });
 	}
 
 	/** Reads the distinct values the fields of the query's type take, which its sub-searches offer. Values the page already holds are

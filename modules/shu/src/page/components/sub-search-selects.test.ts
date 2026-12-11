@@ -6,7 +6,7 @@ import { anyOf, INDEX_SUB_SEARCH, subSearchSelects } from "./sub-search-selects.
 
 describe("the empty option of a sub-search", () => {
 	it("reads any and the field the sub-search restricts, as the Index offers it, with no plural made by appending s", () => {
-		setSelectValues("Actuality", { actuality: ["a"], ranVia: ["x"], showed: ["y"] });
+		setSelectValues("Actuality", { actuality: [{ value: "a", label: "a" }], ranVia: [{ value: "x", label: "x" }], showed: [{ value: "y", label: "y" }] });
 		const host = document.createElement("div");
 		render(
 			subSearchSelects("Actuality", null, INDEX_SUB_SEARCH, () => undefined),

@@ -336,16 +336,71 @@ export const uiExtensionTags = (catalog: TCatalog, slot: string): string[] =>
 /** The slots of the actions bar: its input line in every mode, and the ask's own row. */
 export const ACTION_BAR_SLOTS = { chat: ACTION_BAR_CHAT_SLOT, ask: ACTION_BAR_ASK_SLOT } as const;
 
-/** Returns the fields a type offers as dropdowns: those it declares as context, and those its schema states as an enum, which offer the enum's
- *  values (`enumValuesIn`). A type the catalog doesn't declare doesn't offer one. */
+/** One option a sub-search offers: the value its restriction runs on (a property's text, or an edge the address of the record
+ *  it reaches), and the label the option shows, which is the record's display label where its type declares one. */
+export type TSelectOption = { value: string; label: string };
+
+/** The most options a sub-search will hold: a field whose found values are more than this offers no sub-search at all, rather
+ *  than a truncated list, so no reader is handed a hundred thousand records to pick one from (haibun#197, "not where there's
+ *  going to be a zillion objects"). One bound for every field, enum, property or edge: the rule names no type and no edge. */
+export const SUB_SEARCH_BOUND = 20;
+
+/** X-DECISION: a chip's sub-searches are the records its edges reach, offered from the records the surface found and bounded
+ *  by `SUB_SEARCH_BOUND`. A sub-search stays a `value` restriction among the conjuncts of the address's one class expression
+ *  (`page/derivations/index-query.ts`): a property restricts to a literal, an edge to the reached record's address
+ *  (`agent value Agent:local/1`), which `compiled-expression.ts` already runs as the same store filter a filter link runs, so
+ *  no second filter language is written. Which edges a type offers comes from its declared topology (`edgeRanges`, one
+ *  declared record type as the range), and which values from the records of that range the reading found, as the type chips
+ *  offer only found types (`selectValuesFor`, `pipelines/graph-source.ts`). */
+
+/** Returns the fields a type offers as dropdowns: those it declares as context, those its schema states as an enum, which
+ *  offer the enum's values (`enumValuesIn`), and those it declares as an edge to one record type, which offer the records of
+ *  that range the reading found (`edgeSubSearchRanges`). A type the catalog doesn't declare doesn't offer one. */
 export function selectFields(catalog: TCatalog, label: string): string[] {
 	const rels = catalog.rels[label];
 	if (rels === undefined) return [];
 	const facets = Object.entries(rels)
 		.filter(([, rel]) => rel === LinkRelations.CONTEXT.rel)
 		.map(([property]) => property);
-	return [...new Set([...facets, ...Object.keys(catalog.enums[label] ?? {})])].sort();
+	return [...new Set([...facets, ...Object.keys(catalog.enums[label] ?? {}), ...Object.keys(edgeSubSearchRanges(catalog, label))])].sort();
 }
+
+/** Where an edge's sub-search reads its options from: the one record type it reaches, and the fields that hold such a record's
+ *  id and, where its type declares one, its display name. */
+export type TSubSearchRange = { range: string; idField: string; nameField?: string };
+
+/** Returns the fields of `label` it declares as an edge to exactly one declared record type, each by the type it reaches and
+ *  the fields that identify and name such a record. An edge with more than one possible range, or a range the catalog doesn't
+ *  declare as a record type, offers no sub-search: its options would name records of a type the reader can't see, or of more
+ *  than one. */
+export function edgeSubSearchRanges(catalog: TCatalog, label: string): Record<string, TSubSearchRange> {
+	const ranges = catalog.edgeRanges[label];
+	if (ranges === undefined) return {};
+	return Object.fromEntries(
+		Object.keys(ranges).flatMap((edge) => {
+			const range = edgeRecordType(catalog, label, edge);
+			const idField = range === undefined ? undefined : catalog.idFields[range];
+			return range === undefined || idField === undefined ? [] : [[edge, { range, idField, nameField: catalog.nameFields[range] }] as const];
+		}),
+	);
+}
+
+/** Returns the options the records `records` of one edge's range offer, each labelled by the reached type's name field where it
+ *  declares one and by its id otherwise, and valued by the address a class expression names the record by
+ *  (`Agent:local/1`), which the store matches at the edge's other end. Undefined where they are more than `SUB_SEARCH_BOUND`,
+ *  which offers no sub-search at all. */
+export function edgeOptions({ range, idField, nameField }: TSubSearchRange, records: readonly Record<string, unknown>[]): TSelectOption[] | undefined {
+	if (records.length > SUB_SEARCH_BOUND) return undefined;
+	return records.flatMap((record) => {
+		const id = record[idField];
+		if (typeof id !== "string") return [];
+		const named = nameField === undefined ? undefined : record[nameField];
+		return [{ value: `${range}:${id}`, label: typeof named === "string" && named !== "" ? named : id }];
+	});
+}
+
+/** Returns an option's value and label, whether a supply wrote it as text or as a labelled record. */
+export const selectOption = (option: string | TSelectOption): TSelectOption => (typeof option === "string" ? { value: option, label: option } : option);
 
 /** Returns the values the schema of `label` states for `field` as an enum, or undefined where the field isn't an enum. */
 export const enumValuesIn = (catalog: TCatalog, label: string, field: string): string[] | undefined => catalog.enums[label]?.[field];

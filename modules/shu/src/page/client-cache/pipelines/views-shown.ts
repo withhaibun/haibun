@@ -7,16 +7,17 @@
  */
 import { SEQ_PATH_FIELD } from "@haibun/core/lib/seq-path.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import type { TSelectOption } from "../../derivations/catalog.js";
 
-/** What finding the views shown reads: a type's select values by field, the views the site declares in its order, and the
- *  element that shows each. */
-type TViewsShownScope = { selectValues: (label: string) => Promise<Record<string, string[]>>; declared: () => string[]; componentOf: (view: string) => string };
+/** What finding the views shown reads: a type's sub-search options by field, the views the site declares in its order, and
+ *  the element that shows each. */
+type TViewsShownScope = { selectValues: (label: string) => Promise<Record<string, TSelectOption[]>>; declared: () => string[]; componentOf: (view: string) => string };
 
 /** Returns the elements of the views an actuality has shown, in the order the site declares the views. */
 export async function viewsShown(scope: TViewsShownScope): Promise<string[]> {
 	const values = await scope.selectValues(SEQ_PATH_LABEL);
 	const listed = values[SEQ_PATH_FIELD.showed];
-	const shown = new Set(listed === undefined ? [] : listed);
+	const shown = new Set(listed === undefined ? [] : listed.map((option) => option.value));
 	return scope
 		.declared()
 		.filter((view) => shown.has(view))

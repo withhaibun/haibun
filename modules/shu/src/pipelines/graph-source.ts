@@ -4,11 +4,13 @@
  * merged into this instance's.
  */
 import { MAX_PAGE_ROWS, buildResourceRels, isVocabularyEdge, pageLimit, enumValuesOf, selectFieldsOf } from "@haibun/core/lib/domains/hypermedia.js";
-import { hypermediaDomainMap } from "@haibun/core/lib/domains/domains.js";
-import { Access, storeScopeFor, type AccessLevel, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
+import { hypermediaDomainMap, linkVocabularyFor } from "@haibun/core/lib/domains/domains.js";
+import { Access, AccessQuery, LinkRelations, RESOURCE_LABEL, storeScopeFor, type AccessLevel, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
+import { topologyEdges, type THypermediaTopology } from "@haibun/core/lib/domains/domain-topology.js";
+import type { TLinkVocabulary } from "@haibun/core/lib/mdld/domains/typed-links.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
-import type { TClusteredQuads, TQuad } from "@haibun/core/lib/quad-types.js";
+import { pageBound, recordFieldsOf, type TClusteredQuads, type TQuad } from "@haibun/core/lib/quad-types.js";
 import { QuadGraphModel } from "@haibun/core/lib/derivations/quad-graph-model.js";
 import { QuadStore } from "@haibun/core/lib/quad-store.js";
 import { queriedRecords } from "@haibun/core/lib/records/pipelines/sample-queries.js";
@@ -36,6 +38,7 @@ import { concernCatalogOf } from "@haibun/core/lib/steps/pipelines/discover-step
 import { graphAxioms } from "../derivations/graph-axioms.js";
 import type { TGraphView, TPresentedRecords, TRecordsAxioms, TViewAxioms } from "../domains/graph-view.js";
 import { effectiveHiddenTypes } from "../page/graph/derivations/graph-filter.js";
+import { edgeOptions, selectOption, SUB_SEARCH_BOUND, type TSubSearchRange, type TSelectOption } from "../page/derivations/catalog.js";
 
 type TClusters = Awaited<ReturnType<NonNullable<IQuadStore["getClusteredQuads"]>>>["clusters"];
 
@@ -266,16 +269,48 @@ export async function federate(world: TWorld, open: TOpenPeerGraphSource, url: s
 	return peer;
 }
 
-/** The values a filter offers for each field of `label` that its topology relates by context or its schema states as an enum, read at once: the
- *  enum's values, and for a facet the values the store holds. Undefined where actuality doesn't declare the type's topology. */
-export async function selectValues(world: TWorld, label: string): Promise<Record<string, string[]> | undefined> {
+/** Returns each edge of `topology` that reaches exactly one declared record type, by the type it reaches and the fields that
+ *  identify and name such a record. The site reads its own declarations the way the page reads its catalog
+ *  (`page/derivations/catalog.ts:edgeSubSearchRanges`), so either supply offers the same edges: an edge of more than one range,
+ *  or one that reaches the generic resource, offers no sub-search. */
+function edgeRangesOf(vocabulary: TLinkVocabulary, topology: THypermediaTopology): Record<string, TSubSearchRange> {
+	const reaching = vocabulary.typeOf(topology.persistedAs);
+	if (reaching === undefined) return {};
+	return Object.fromEntries(
+		Object.keys(topologyEdges(topology)).flatMap((edge) => {
+			const range = reaching.rangeOf(edge);
+			const reached = range === undefined || range === RESOURCE_LABEL ? undefined : vocabulary.typeOf(range);
+			return range === undefined || reached === undefined ? [] : [[edge, { range, idField: reached.id, nameField: reached.fieldOf(LinkRelations.NAME.rel) }] as const];
+		}),
+	);
+}
+
+/** The options each sub-search field of `label` offers: an enum's values, the values the store holds for a facet, and for an edge the
+ *  records of the one type it reaches, each valued by its address and labelled by its display name. A field whose values are more than
+ *  `SUB_SEARCH_BOUND` offers no sub-search at all, so no reader is handed the store's whole collection. Undefined where actuality doesn't
+ *  declare the type's topology. */
+export async function selectValues(world: TWorld, label: string): Promise<Record<string, TSelectOption[]> | undefined> {
 	const domain = hypermediaDomainMap(world.domains).get(label);
 	if (domain?.topology === undefined) return undefined;
 	const enums = enumValuesOf(domain.schema);
 	const store = world.shared.getStore();
-	return Object.fromEntries(
-		await Promise.all(selectFieldsOf(domain.topology, enums).map(async (field) => [field, enums[field] ?? (await store.distinctPropertyValues(label, field)).values] as const)),
+	const reached = edgeRangesOf(linkVocabularyFor(world.domains), domain.topology);
+	const offered = await Promise.all(
+		[...new Set([...selectFieldsOf(domain.topology, enums), ...Object.keys(reached)])].map(async (field) => {
+			const range = reached[field];
+			if (range === undefined) {
+				const values = enums[field] ?? (await store.distinctPropertyValues(label, field)).values;
+				return values.length > SUB_SEARCH_BOUND ? undefined : ([field, values.map(selectOption)] as const);
+			}
+			const page = await store.readRecords({ label: range.range, accessLevel: AccessQuery.all, bound: pageBound(SUB_SEARCH_BOUND + 1) });
+			const options = edgeOptions(
+				range,
+				page.vertices.map((vertex) => recordFieldsOf(vertex)),
+			);
+			return options === undefined || options.length === 0 ? undefined : ([field, options] as const);
+		}),
 	);
+	return Object.fromEntries(offered.flatMap((entry) => (entry === undefined ? [] : [entry])));
 }
 
 /** Returns the record of `label` and `id` in `store` with its edges either way, how many edges point at it, and the frame of a
