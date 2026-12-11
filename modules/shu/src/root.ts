@@ -2,6 +2,8 @@
  * Serving's composition root: the bundles the steppers serve, how a report's payload is gzipped, the file a report is written to,
  * and how a peer's graph is opened.
  */
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { endpointFetch } from "@haibun/core/lib/transport/adapters/endpoint-fetch.js";
 import { currentVersion } from "@haibun/core/lib/adapters/current-version.js";
 import { bundleFile } from "./adapters/bundle-file.js";
@@ -12,6 +14,9 @@ import type { TBundleFile, TGzipText, TOpenPeerGraphSource, TReportFile } from "
 
 /** The bundles under `build/`, one reader for the process. */
 export const servedBundles: TBundleFile = bundleFile();
+
+/** The bundles in a deployment's own build, from the module path its PAGE_BUNDLES option names, resolved from the working directory. */
+export const deploymentBundles = (modulePath: string): TBundleFile => bundleFile(dirname(createRequire(join(process.cwd(), "shu-stepper")).resolve(modulePath)));
 
 /** The version of the page the steppers serve: haibun's, at which its modules release together. */
 export const servedVersion = currentVersion;
