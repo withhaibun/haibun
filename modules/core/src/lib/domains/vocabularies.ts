@@ -382,7 +382,7 @@ export const CONTEXT_STATUS_TERMS = {
 export const REFUSAL_TERMS = { refused: "hbn:refused", remedy: "hbn:remedy" } as const;
 /** The terms of a task: the command that shows it done, which a reviewer runs, and the work branch an agent claims it on. schema.org's
  *  Action names its outcome (`result`) and not how the outcome is checked or where its work is done, so haibun names them. */
-export const TASK_TERMS = { check: "hbn:check", branch: "hbn:branch" } as const;
+export const TASK_TERMS = { check: "hbn:check", branch: "hbn:branch", agentKind: "hbn:agentKind" } as const;
 export const RDF_VALUE = "rdf:value" as const;
 export const RDFS_COMMENT = "rdfs:comment" as const;
 export const RDFS_IS_DEFINED_BY = "rdfs:isDefinedBy" as const;

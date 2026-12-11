@@ -67,6 +67,7 @@ import {
 	RDF_VALUE,
 	SCHEMA_ACTION_STATUS,
 	SCHEMA_ADDITIONAL_TYPE,
+	SCHEMA_AGENT,
 	SCHEMA_ALTERNATE_NAME,
 	SCHEMA_AUTHOR,
 	SCHEMA_DOMAIN_INCLUDES,
@@ -270,6 +271,8 @@ export const LinkRelations = {
 	CHECK: { rel: "check", uri: TASK_TERMS.check, range: REL_RANGE.literal },
 	// haibun: the work branch an agent claims a task on, which a row states after its `Branch:` label.
 	BRANCH: { rel: "branch", uri: TASK_TERMS.branch, range: REL_RANGE.literal },
+	// haibun: the kind an agent is, `prov:Person` or `prov:SoftwareAgent`, which a row states after its `Kind:` label.
+	AGENT_KIND: { rel: "agentKind", uri: TASK_TERMS.agentKind, range: REL_RANGE.literal },
 	// schema.org: the reason an action failed, stated on that action.
 	ERROR: { rel: "error", uri: SCHEMA_ERROR, range: REL_RANGE.literal },
 	REPLACEE: { rel: "replacee", uri: SCHEMA_REPLACEE, range: REL_RANGE.literal },
@@ -384,6 +387,8 @@ export const LinkRelations = {
 	// in their domain declarations.
 	PERFORMED_BY: { rel: "performedBy", uri: PROV_WAS_ASSOCIATED_WITH, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.fromActor, rolePriority: 40 },
 	AUTHOR: { rel: "author", uri: SCHEMA_AUTHOR, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.fromActor, rolePriority: 30 },
+	// The agent a planned row names as its owner, whose address the row's `Agent:` label states as the did of an Agent record.
+	AGENT: { rel: "agent", uri: SCHEMA_AGENT, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.fromActor, rolePriority: 40 },
 	// The general destination actor: the party or point that receives an activity, such as the endpoint a request calls.
 	// Consumers declare their own `toActor` rels (recipient, …). A sequence reads it as the lifeline that
 	// receives a message.

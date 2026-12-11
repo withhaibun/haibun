@@ -228,6 +228,10 @@ export type THypermediaTopology = {
 	 */
 	disjointWith?: readonly string[];
 	id: string;
+	/** The address scheme whose addresses name a record of this type by its id, such as `did:` for an agent whose id is its did.
+	 *  The link grammar's `locatedAt` reads it, so a resource-ranged label whose value is such an address names the record. Absent
+	 *  means the type is located by a path or web address alone, where it declares a `schema:url` key (`locatingField`). */
+	idScheme?: string;
 	/** What identifies a record of the type, each key an owl:hasKey of its own. A store derives a record's id from the first key
 	 *  whose fields the record states, and refuses a write that states another id. Absent means a record's id is the value its id
 	 *  field states, as a source outside the store names it. */

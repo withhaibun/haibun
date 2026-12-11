@@ -19,6 +19,6 @@ export function catalogVocabulary(catalog: Pick<TCatalog, "types" | "idFields" |
 			const fields = Object.entries(catalog.fieldRels[name] ?? {});
 			return { levels: [], id, instrumentation: catalog.instrumentationTypes.has(name), fieldOf: (term) => fields.find(([, rel]) => rel === term)?.[0] };
 		},
-		locatedAt: locatedAtOf(Object.keys(catalog.locatingFields)),
+		locatedAt: locatedAtOf(Object.keys(catalog.locatingFields).map((persistedAs) => ({ scheme: "", persistedAs }))),
 	};
 }
