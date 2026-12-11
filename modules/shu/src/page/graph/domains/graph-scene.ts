@@ -34,6 +34,9 @@ export type NodeMark = {
 	role: LayoutRole;
 	isCluster?: boolean;
 	zExtent?: number;
+	/** The room on the time axis from this bar's end to where the next bar of its lane starts, which a bar whose lane holds no later bar
+	 *  holds none of; a name that runs past the bar is cut to it. Carried by, and read only of, a "box". */
+	laneGap?: number;
 	image?: string;
 	/** Drawn ghosted (reduced opacity): a schema Property a standard vocabulary declares but the type's data never uses,
 	 *  so the full vocabulary reads as present-vs-declared at a glance, not only on hover. */
@@ -67,6 +70,7 @@ export function assertNodeMark(m: NodeMark): NodeMark {
 	if (!MARK_KINDS.includes(m.kind)) throw new Error(`NodeMark ${m.id}: unknown kind "${m.kind}"`);
 	if (!m.color) throw new Error(`NodeMark ${m.id}: missing color`);
 	if (m.kind === "box" && !(finite(m.zExtent) && (m.zExtent as number) >= 0)) throw new Error(`NodeMark ${m.id}: box requires a finite zExtent >= 0`);
+	if (m.laneGap !== undefined && !finite(m.laneGap)) throw new Error(`NodeMark ${m.id}: laneGap must be finite where the lane holds a later bar`);
 	if (m.kind === "image" && !m.image) throw new Error(`NodeMark ${m.id}: image requires a src`);
 	assertLayoutRole(m.role, m.id);
 	return m;

@@ -20,8 +20,8 @@ import { assertNodeMark, type NodeMark } from "../domains/graph-scene.js";
 /** The slice of a node a presenter reads, identity + display name + @type. */
 export type SceneNode = { id: string; name: string; type: string; isCluster?: boolean; properties?: Record<string, unknown> };
 /** Capabilities the layout has detected for this node (from its declared rels), passed as context to the presenter.
- *  `time` = a placed calendar task (epoch-ms span + the bar's world length); absent when not time-laid-out. */
-export type PresentContext = { time?: { start: number; end: number; zExtent: number } };
+ *  `time` = a placed calendar task (epoch-ms span, the bar's world length, and the room to its lane's next bar); absent when not time-laid-out. */
+export type PresentContext = { time?: { start: number; end: number; zExtent: number; laneGap?: number } };
 
 interface NodePresenter {
 	/** A node's mark: what it looks like + its layout role. Must return an assertNodeMark()-validated mark. */
@@ -92,6 +92,7 @@ export const CAPABILITY_PRESENTER: NodePresenter = {
 				color,
 				isCluster: n.isCluster,
 				zExtent: ctx.time.zExtent,
+				...(ctx.time.laneGap === undefined ? {} : { laneGap: ctx.time.laneGap }),
 				role: { kind: "time", start: ctx.time.start, end: ctx.time.end },
 			});
 		}

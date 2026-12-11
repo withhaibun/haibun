@@ -67,9 +67,29 @@ export const MARK_LAYER = { fill: 0, outline: 1, plate: 2, text: 3 } as const;
 export const markHalfExtent = (mark: NodeMark, n: LayoutNode): THalfExtent =>
 	mark.kind === "box" ? { rx: 0, ry: GANTT_BAR_H / 2, rz: Math.max(mark.zExtent ?? 0, GANTT_MIN_BAR_W) / 2 } : { rx: collideRadius(n), ry: chipTextHeight(n), rz: 0 };
 
+/** The size in pixels a mark's name is measured at: a canvas rounds a name measured at the few world units a label stands at, so the
+ *  measured width scales back from this size to the label's height. */
+const MEASURE_FONT = 100;
+
+/** The world-units `text` is wide when drawn `height` tall in the scene's `fontFamily`. */
+function measuredLabelWidth(text: string, height: number, fontFamily: string): number {
+	const canvas = document.createElement("canvas");
+	const ctx = canvas.getContext("2d") as CanvasRenderingContext2D;
+	ctx.font = `${MEASURE_FONT}px ${fontFamily}`;
+	return (ctx.measureText(text).width * height) / MEASURE_FONT;
+}
+
+/** Where a duration bar's name stands on the time axis, and the width it is cut to: a name the bar holds reads from the bar's start face,
+ *  inset and cut to the bar's length so it never crosses the bar's outline; a name the bar is shorter than stands after the bar's end at its
+ *  full size, cut only where it would reach the next bar of its lane, and uncut where its lane holds no later bar. */
+function barLabelPlacement(mark: NodeMark, zLen: number, nameWidth: number): { z: number; fit: number | undefined } {
+	if (nameWidth <= zLen - 2 * GANTT_LABEL_INSET) return { z: -zLen / 2 + GANTT_LABEL_INSET, fit: Math.max(zLen - 2 * GANTT_LABEL_INSET, GANTT_LABEL_MIN_W) };
+	return { z: zLen / 2 + GANTT_LABEL_INSET, ...(mark.laneGap === undefined ? { fit: undefined } : { fit: Math.max(mark.laneGap - 2 * GANTT_LABEL_INSET, GANTT_LABEL_MIN_W) }) };
+}
+
 /** A type-coloured duration bar spanning z by mark.zExtent, with one outline in the mark's border colour around the face the lane
- *  views look at, and a plain text label on its plate at its start face. Where the camera looks straight at the marks' plane, the
- *  bar is that face alone, since a box's side faces would show past its outline. */
+ *  views look at, and its name on its plate at its start face, or past its end where the bar is shorter than the name. Where the camera
+ *  looks straight at the marks' plane, the bar is that face alone, since a box's side faces would show past its outline. */
 export function boxShape(mark: NodeMark, d: NodeShapeDeps): TPainted {
 	if (mark.zExtent === undefined) throw new Error(`boxShape: box mark ${mark.id} lacks the zExtent its presenter supplies (assertNodeMark)`);
 	const zLen = Math.max(mark.zExtent, GANTT_MIN_BAR_W);
@@ -89,13 +109,14 @@ export function boxShape(mark: NodeMark, d: NodeShapeDeps): TPainted {
 	box.add(outline);
 	if (!d.showLabel) return { object: box, labels: [] };
 	// A sequence participant's name is an upright HEADER centred above its vertical lifeline (screen-up is earliest-z
-	// there), as a sequence diagram reads. The label faces the camera, so the name stays legible from any orbit. A gantt row's
-	// label reads along the bar from its start, inset from both ends, and is cut to that width, so it never crosses the bar's outline.
+	// there), as a sequence diagram reads. The label faces the camera, so the name stays legible from any orbit. A gantt row's name
+	// reads along its bar where the bar holds it, and stands past the bar's end where the bar is shorter than the name.
 	const anchor: TTextAnchor = d.headerLabel ? { x: "center", y: "bottom" } : { x: "left", y: "middle" };
 	const renderOrder = d.renderOrder + MARK_LAYER.text;
-	const fit = d.headerLabel ? undefined : Math.max(zLen - 2 * GANTT_LABEL_INSET, GANTT_LABEL_MIN_W);
-	const label = d.makeLabel({ text: mark.label, height: chipTextHeight(mark), colors: { text: colors.text }, anchor, renderOrder, fit });
-	label.object.position.set(0, 0, -zLen / 2 + (d.headerLabel ? 0 : GANTT_LABEL_INSET));
+	const height = chipTextHeight(mark);
+	const name = d.headerLabel ? { z: -zLen / 2, fit: undefined } : barLabelPlacement(mark, zLen, measuredLabelWidth(mark.label, height, d.palette.fontFamily));
+	const label = d.makeLabel({ text: mark.label, height, colors: { text: colors.text }, anchor, renderOrder, fit: name.fit });
+	label.object.position.set(0, 0, name.z);
 	box.add(label.object as unknown as Obj3D);
 	return { object: box, labels: [label] };
 }
