@@ -629,10 +629,12 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	/** Passes the layout choices to the scene. */
 	private configureScene(): void {
 		this.scene?.setConfig(this.buildSceneConfig());
+		this.filterEl?.setMonochrome(this.state.monochrome);
 	}
 
 	protected override onGraphData(): void {
 		this.pushSceneModel();
+		this.filterEl?.setMonochrome(this.state.monochrome);
 		this.offerNewScenes();
 		this.scheduleAxiomsRead();
 	}

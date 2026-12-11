@@ -1,0 +1,136 @@
+/**
+ * A chip: one member of a chip row. A chip has a box, which shows or hides what it stands for, and a body, which opens its panel. Each state a
+ * chip is in reads by a mark in text, a symbol, its border or its weight, and by its accessible state, so a state never reads by colour alone,
+ * and a graph drawn in monochrome states the same as one drawn in colour. `CHIP_STATES` declares each state's mark once: the chip renders its
+ * symbols and accessible state from that table, and `chipStateStyles` builds the styles from it, so a change of a state's mark is an edit to
+ * the table rather than to the template.
+ */
+import { html, nothing, unsafeCSS, type CSSResult, type TemplateResult } from "lit";
+import { ifDefined } from "lit/directives/if-defined.js";
+import { css } from "lit";
+import { statedTotal, type TCounted } from "@haibun/core/lib/domains/hypermedia.js";
+import { ARIA_PART } from "../../domains/aria.js";
+import { CHIP_COUNT, CHIP_STATE, CHIP_STATES, type TChipCount, type TChipState, type TStateMark } from "../../domains/chip-states.js";
+import { accessibleAttributes, decorative, descriptionOf, labelledAs } from "./accessible-attributes.js";
+
+/** One chip: its identity, what it shows, whether it is drawn, and (optionally) how many it stands for, how many of those the host draws, its
+ *  swatch, the controls its panel holds, its description, the page target its box is, and whether it is the page's selected one. A count that
+ *  stopped at its ceiling renders as a floor. The chip's box is named by its label alone, so a reader finds a chip by the name of what it
+ *  shows, whatever its count. */
+export type TChip = {
+	id: string;
+	label: string;
+	checked: boolean;
+	count?: TCounted;
+	drawn?: number;
+	color?: string;
+	controls?: TChipControls;
+	description?: string;
+	concern?: TChipConcern;
+	selected?: boolean;
+};
+
+/** The controls a chip's panel holds: the fields among them that narrow what the chip stands for, which the chip states as a number beside its
+ *  caret, named by each field and the value that narrows it. */
+export type TChipControls = { narrowedBy: readonly { field: string; value: string }[] };
+/** The page target a host keeps for its chip, which its box carries: the concern and the host's own key of it. */
+export type TChipConcern = { concern: string; key: string };
+
+/** The caret of a chip whose panel holds controls, which states whether that panel is open. */
+export const CHIP_CARET = { closed: "▸", open: "▾" };
+
+/** The styles of each state's mark, built from `CHIP_STATES`, each matching the chips whose `data-states` holds the state. */
+export const chipStateStyles = (): CSSResult =>
+	unsafeCSS(
+		Object.entries(CHIP_STATES)
+			.filter(([, mark]) => mark.style !== "")
+			.map(([state, mark]) => `.chip[data-states~="${state}"] { ${mark.style} }`)
+			.join("\n"),
+	);
+
+/** The styles a chip takes apart from its states: a swatch fill in colour, none in monochrome, and the box and the body as one control. */
+export const chipStyles = css`
+	.chip { display: inline-flex; align-items: center; gap: var(--shu-space-1); cursor: pointer; font-size: var(--shu-font-sm); padding: var(--shu-space-1) var(--shu-space-2); border-radius: var(--shu-radius); border: var(--shu-border-w) solid var(--shu-border); color: var(--shu-fg); }
+	.chip[data-swatch] { color: var(--shu-fg-on-swatch); background: var(--chip-color); }
+	.chip:hover { filter: brightness(0.95); }
+	.chip input[type="checkbox"] { margin: 0; flex-shrink: 0; }
+	.chip button.body { all: unset; display: inline-flex; align-items: center; gap: var(--shu-space-1); cursor: pointer; }
+	.chip button.body:focus-visible { outline: var(--shu-focus-ring, 2px solid currentColor); }
+	.mark, .caret, .narrowed { font-size: var(--shu-font-xs); }
+	.count { font-size: var(--shu-font-xs); }
+`;
+
+/** Returns the states `chip` is in, where `open` states whether its panel is open, in the order `CHIP_STATES` declares them. */
+export function chipStatesOf(chip: TChip, open: boolean): TChipState[] {
+	const held = new Set<TChipState>([chip.checked ? CHIP_STATE.drawn : CHIP_STATE.hidden]);
+	if (chip.selected === true) held.add(CHIP_STATE.selected);
+	if (open) held.add(CHIP_STATE.opened);
+	if ((chip.controls?.narrowedBy.length ?? 0) > 0) held.add(CHIP_STATE.narrowed);
+	return (Object.keys(CHIP_STATES) as TChipState[]).filter((state) => held.has(state));
+}
+
+/** Returns the count `chip` states as `shows` declares it: how many it draws of how many it stands for, or how many it stands for. */
+export const chipCountText = (chip: TChip, shows: TChipCount): string | undefined => {
+	if (chip.count === undefined) return undefined;
+	const total = statedTotal(chip.count);
+	// A hidden chip draws none of its records, whatever the host sampled for it.
+	const drawn = chip.checked ? (chip.drawn ?? total) : 0;
+	return shows === CHIP_COUNT.drawnOfTotal ? `${drawn}/${total}` : total;
+};
+
+/** What a chip reports to its row: its box ticked or cleared, its body pressed, and the pointer or the focus on it or leaving it. */
+export type TChipEvents = { toggle: (chip: TChip, e: Event) => void; open: (chip: TChip) => void; preview?: (id: string | null) => void };
+
+/** Renders `chip` with the states it is in: its box, which toggles it, and its body, which opens its panel, whose id `panelId` names while it
+ *  is open. `monochrome` draws it without its swatch, and `shows` states which count it reads. */
+export function renderChip(
+	chip: TChip,
+	{ open, panelId, monochrome, shows }: { open: boolean; panelId: string; monochrome: boolean; shows: TChipCount },
+	on: TChipEvents,
+): TemplateResult {
+	const states = chipStatesOf(chip, open);
+	const parts = Object.fromEntries(
+		(Object.entries(CHIP_STATES) as [TChipState, TStateMark][]).flatMap(([state, mark]) =>
+			mark.part === undefined ? [] : [[ARIA_PART[mark.part], String(states.includes(state))]],
+		),
+	);
+	const symbols = states.flatMap((state) => {
+		const { symbol, means } = CHIP_STATES[state];
+		return symbol === undefined || state === CHIP_STATE.narrowed ? [] : [html`<span class="mark" title=${means} ${decorative()}>${symbol}</span>`];
+	});
+	const count = chipCountText(chip, shows);
+	const swatch = !monochrome && chip.color !== undefined;
+	return html`<span
+		class="chip"
+		data-states=${states.join(" ")}
+		?data-swatch=${swatch}
+		style=${swatch ? `--chip-color:${chip.color}` : ""}
+		@mouseenter=${() => on.preview?.(chip.id)}
+		@mouseleave=${() => on.preview?.(null)}
+		@focusin=${() => on.preview?.(chip.id)}
+		@focusout=${() => on.preview?.(null)}
+		><input
+			type="checkbox"
+			${labelledAs(chip.label)}
+			${descriptionOf(chip.description)}
+			data-concern=${ifDefined(chip.concern?.concern)}
+			data-concern-key=${ifDefined(chip.concern?.key)}
+			.checked=${chip.checked}
+			@change=${(e: Event) => on.toggle(chip, e)}
+		/><button type="button" class="body" ${accessibleAttributes({ ...parts, [ARIA_PART.label]: chip.label })} aria-controls=${ifDefined(open ? panelId : undefined)} @click=${() => on.open(chip)}
+			>${symbols}${chip.label}${count === undefined ? nothing : html` <span class="count">${count}</span>`} ${disclosure(chip, open)}</button
+		></span
+	>`;
+}
+
+/** The caret of a chip whose panel holds controls, pointing at the panel, and the narrowed mark with the number of the fields among those
+ *  controls that narrow the chip, each field and its value as the number's description. Nothing for a chip whose panel states its counts alone. */
+function disclosure(chip: TChip, open: boolean): TemplateResult | typeof nothing {
+	if (chip.controls === undefined) return nothing;
+	const { narrowedBy } = chip.controls;
+	const description = narrowedBy.length === 0 ? undefined : narrowedBy.map(({ field, value }) => `${field} ${value}`).join(", ");
+	const narrowed = CHIP_STATES[CHIP_STATE.narrowed];
+	return html`<span class="caret" ${decorative()}>${open ? CHIP_CARET.open : CHIP_CARET.closed}</span>${
+		description === undefined ? nothing : html`<span class="narrowed" title=${description} ${descriptionOf(description)}>${narrowed.symbol}${narrowedBy.length}</span>`
+	}`;
+}

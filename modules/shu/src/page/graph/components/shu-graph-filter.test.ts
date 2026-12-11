@@ -12,6 +12,7 @@ import { pagePreferences } from "../../browser/root.js";
 import { declareSpec } from "../../../test/catalog-fixture.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import "../../components/shu-chip-group.js";
+import { CHIP_STATES } from "../../../domains/chip-states.js";
 import { setSelectValues } from "../../controllers/catalog-controller.js";
 import { INSTANCE_OF } from "../../../domains/ontology.js";
 import { FILTER_TERM, type TTerm } from "../../../domains/filter-terms.js";
@@ -75,7 +76,7 @@ describe("shu-graph-filter host modes", () => {
 		// A property chip stands for the edges of one predicate: the typed references in the data.
 		expect(chipsOf(el, FILTER_TERM.properties.label)).toEqual(["inReplyTo", "references"]);
 		const email = chipLabels(el, FILTER_TERM.types.label).find((chip) => chip.querySelector("input")?.getAttribute("aria-label") === "Email");
-		expect(email?.textContent?.replace(/\s+/g, " ").trim(), "a chip shows its count beside the name its box is named by").toBe("Email (2)");
+		expect(email?.textContent?.replace(/\s+/g, " ").trim(), "a chip shows its drawn records of its total beside its name").toBe("Email 2/2");
 		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["graph-filter-limit-value"]))).not.toBeNull();
 		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["graph-filter-solo"]))).not.toBeNull();
 	});
@@ -350,7 +351,7 @@ describe("the controls the filter offers for the types the graph draws, each nam
 		expect(narrowedOf(el, "Email"), "no field narrows it yet").toBeUndefined();
 		el.setQueries({ Email: `${FIELD} value "a"` });
 		await settle(el);
-		expect(narrowedOf(el, "Email")).toEqual(["1", `${FIELD} a`]);
+		expect(narrowedOf(el, "Email")).toEqual([`${CHIP_STATES.narrowed.symbol}1`, `${FIELD} a`]);
 		expect(narrowedOf(el, "Person"), "a field of another type doesn't narrow this chip").toBeUndefined();
 	});
 });
@@ -390,7 +391,7 @@ describe("a type chip's count", () => {
 		const el = await mount(false, new Map([["Email", saturated]]));
 		const group = Array.from(el.shadowRoot?.querySelectorAll("shu-chip-group") ?? []).find((g) => g.getAttribute("name") === FILTER_TERM.types.label);
 		const count = group?.shadowRoot?.querySelector(".chip .count")?.textContent;
-		expect(count).toBe(`(${statedTotal({ total: COUNT_CEILING, saturated: true })})`);
+		expect(count, "the graph draws the 2 sampled of a total that stopped at its ceiling").toBe(`2/${statedTotal({ total: COUNT_CEILING, saturated: true })}`);
 	});
 
 	it("offers a recency window/last-N control and dispatches graph-filter-change with recency", async () => {

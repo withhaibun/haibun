@@ -217,6 +217,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 	 *  the graph does not hold it yet. */
 	#subject = new SubjectController(this, (record) => {
 		if (this.usesExternalData) return;
+		this.filterEl?.setSelectedType(record?.label ?? null);
 		this.onGraphSelection(record?.id ?? null, record?.label ?? null);
 		if (record) void this.fetchIfMissing(record.id, record.label);
 	});

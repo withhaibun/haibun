@@ -6,6 +6,7 @@ import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { CHIP_CARET, type TChip } from "./shu-chip-group.js";
+import { CHIP_COUNT, CHIP_STATE, CHIP_STATES } from "../../domains/chip-states.js";
 import "./shu-chip-group.js";
 
 type TGroup = HTMLElement & {
@@ -15,6 +16,8 @@ type TGroup = HTMLElement & {
 	onOpen?: (id: string | null) => void;
 	renderPanel?: (chip: TChip) => unknown;
 	open: string | null;
+	monochrome: boolean;
+	countShows: string;
 	updateComplete: Promise<unknown>;
 };
 
@@ -25,9 +28,11 @@ const CHIPS: TChip[] = [
 ];
 
 /** A group whose host holds the open chip as the filter does: a body press reports the chip, and the host sets it open. */
-async function mount(chips: TChip[] = CHIPS): Promise<{ el: TGroup; toggled: Array<[string, boolean]>; panels: TChip[] }> {
+async function mount(chips: TChip[] = CHIPS, monochrome = false): Promise<{ el: TGroup; toggled: Array<[string, boolean]>; panels: TChip[] }> {
 	document.body.innerHTML = "";
 	const el = document.createElement(SHU_TAG.CHIP_GROUP) as TGroup;
+	el.monochrome = monochrome;
+	el.countShows = CHIP_COUNT.drawnOfTotal;
 	const toggled: Array<[string, boolean]> = [];
 	const panels: TChip[] = [];
 	el.chips = chips;
@@ -100,7 +105,7 @@ describe("a chip's two controls", () => {
 			return span === null || span === undefined ? undefined : [span.textContent?.trim() ?? null, span.getAttribute("aria-description")];
 		};
 		expect([caret("Email"), caret("Person")], "both chips offer controls").toEqual([CHIP_CARET.closed, CHIP_CARET.closed]);
-		expect([narrowed("Email"), narrowed("Person")], "only Person is narrowed").toEqual([undefined, ["1", "folder Drafts"]]);
+		expect([narrowed("Email"), narrowed("Person")], "only Person is narrowed").toEqual([undefined, [`${CHIP_STATES.narrowed.symbol}1`, "folder Drafts"]]);
 		expect([chipOf(el, "Note")?.querySelector(".caret"), chipOf(el, "Note")?.querySelector(".narrowed")], "a chip whose panel states counts alone shows neither").toEqual([
 			null,
 			null,
@@ -151,5 +156,46 @@ describe("a host that names its group of chips in its own words", () => {
 		const box = el.shadowRoot?.querySelector("input");
 		expect([box?.getAttribute("data-concern"), box?.getAttribute("data-concern-key")]).toEqual([SHU_CONCERNS["index-type-group"], "instrumentation"]);
 		expect(el.shadowRoot?.querySelector(".name"), "the host labels the chips itself, so the group states no name").toBeNull();
+	});
+});
+
+describe("a chip's states, each read without colour", () => {
+	// Each state reads by a mark and by its accessible state: drawn by the box's native checked state, selected by aria-current on the body,
+	// opened by aria-expanded, and narrowed by the description of its count. A graph in monochrome draws no swatch, and every state still reads.
+	const STATED: TChip[] = [
+		{
+			id: "Action",
+			label: "Action",
+			checked: true,
+			selected: true,
+			count: counted(523),
+			drawn: 20,
+			color: "#a33",
+			controls: { narrowedBy: [{ field: "actionStatus", value: "completed" }] },
+		},
+		{ id: "Agent", label: "Agent", checked: false, count: counted(7), drawn: 7, color: "#3a3" },
+	];
+	const statesOf = (el: TGroup, id: string): string[] => (chipOf(el, id)?.getAttribute("data-states") ?? "").split(" ");
+
+	it.each([false, true])("reads drawn, hidden, selected, opened and narrowed through the accessible state, with monochrome %s", async (monochrome) => {
+		const { el } = await mount(STATED, monochrome);
+		const box = (id: string) => chipOf(el, id)?.querySelector("input");
+		expect([box("Action")?.checked, box("Agent")?.checked], "drawn is the box's checked state").toEqual([true, false]);
+		expect([bodyOf(el, "Action")?.getAttribute("aria-current"), bodyOf(el, "Agent")?.getAttribute("aria-current")], "selected").toEqual(["true", "false"]);
+		await pressChip(el, "Action");
+		expect([bodyOf(el, "Action")?.getAttribute("aria-expanded"), bodyOf(el, "Agent")?.getAttribute("aria-expanded")], "opened").toEqual(["true", "false"]);
+		expect(chipOf(el, "Action")?.querySelector(".narrowed")?.getAttribute("aria-description"), "narrowed").toBe("actionStatus completed");
+		expect(statesOf(el, "Action")).toEqual([CHIP_STATE.drawn, CHIP_STATE.selected, CHIP_STATE.opened, CHIP_STATE.narrowed]);
+		expect(statesOf(el, "Agent")).toEqual([CHIP_STATE.hidden]);
+	});
+
+	it.each([false, true])("states each state in text and symbol, and fills a swatch only in colour, with monochrome %s", async (monochrome) => {
+		const { el } = await mount(STATED, monochrome);
+		const text = (id: string): string | undefined => bodyOf(el, id)?.textContent?.replace(/\s+/g, " ").trim();
+		expect(text("Action"), "the selected mark, the drawn of the total and the narrowed mark").toBe(
+			`${CHIP_STATES.selected.symbol}Action 20/523 ${CHIP_CARET.closed}${CHIP_STATES.narrowed.symbol}1`,
+		);
+		expect(text("Agent"), "a hidden chip draws none of its records").toBe("Agent 0/7");
+		expect(chipOf(el, "Action")?.hasAttribute("data-swatch"), "a swatch fills the chip in colour only").toBe(!monochrome);
 	});
 });
