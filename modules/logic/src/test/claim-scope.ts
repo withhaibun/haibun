@@ -35,8 +35,7 @@ const typeOf = (persistedAs: string, subClassOf: string, edges: Record<string, {
 			...(disjointWith === undefined ? {} : { disjointWith }),
 		},
 	});
-/** The types the claim scope declares: a Step, the Note it generated, and a Person whose email is FOAF's mailbox. */
-export const claimTypes = [typeOf(STEP, PROV_ACTIVITY), typeOf(NOTE, PROV_ENTITY, { [LinkRelations.WAS_GENERATED_BY.rel]: { range: STEP } }), typeOf(PERSON, PROV_AGENT)];
+const definitions = [typeOf(STEP, PROV_ACTIVITY), typeOf(NOTE, PROV_ENTITY, { [LinkRelations.WAS_GENERATED_BY.rel]: { range: STEP } }), typeOf(PERSON, PROV_AGENT)];
 
 /** A type a feature declares disjoint with a Step, a disjointness a standard vocabulary doesn't state. */
 export const TICKET = "Ticket";
@@ -51,7 +50,7 @@ export const SHARED_MAILBOX = "alice@example.org";
 /** Returns the claim scope over `reasoner` and the types `declared` beside the scope's own, with a Step s1 and a Note n1 it generated
  *  recorded, and Persons p1 and p2 with one mailbox. */
 export async function scopeWith(reasoner: TReasoner, ...declared: TDomainDefinition[]): Promise<TClaimScope> {
-	const typed = [...claimTypes, ...declared];
+	const typed = [...definitions, ...declared];
 	const store = storeOfDomains(typed);
 	const generatedAtTime = "2026-07-01T00:00:00.000Z";
 	await store.merge({ "@type": STEP, id: "s1", generatedAtTime, accessLevel: Access.private });
