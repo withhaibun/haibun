@@ -1,16 +1,16 @@
 /**
  * The permissions a run holds under Node's permission model (review C1): the files it reads and writes, the hosts it reaches over the
- * network, and whether it starts child processes and worker threads. A run's grants come from its config, which states its directory, the
- * paths it clears, the paths outside its directory it writes and the hosts its features read, so the config stays the one source of what a
- * run touches.
+ * network, whether it binds a port of its own, and whether it starts child processes and worker threads. A run's grants come from its
+ * config, which states its directory, the paths it clears, the paths outside its directory it writes, the hosts its features read and the
+ * steppers that open its ports, so the config stays the one source of what a run touches.
  */
 import path from "node:path";
 import { LOOPBACK_HOSTS, NET_NARROWS_BY_HOST } from "@haibun/core/lib/domains/read-hosts.js";
 import { PROCESS_GRANT, type TProcessGrant } from "@haibun/core/lib/steps/domains/stepper.js";
 
-/** What a run holds: the paths it reads, the paths it writes, the hosts its features reach, and whether it starts child processes and
- *  worker threads and loads native addons. */
-export type TGrants = { read: readonly string[]; write: readonly string[]; net: readonly string[]; childProcess: boolean; worker: boolean; addons: boolean };
+/** What a run holds: the paths it reads, the paths it writes, the hosts its features reach, whether it serves on a port of its own, and
+ *  whether it starts child processes and worker threads and loads native addons. */
+export type TGrants = { read: readonly string[]; write: readonly string[]; net: readonly string[]; serves: boolean; childProcess: boolean; worker: boolean; addons: boolean };
 
 /** What a permitted process shows of its output: all of it, as a run does, or its errors alone, as the process that reports a run's grants
  *  does, which reads no input, so a run that serves on its standard streams, such as a language server, has them to itself. */
@@ -46,28 +46,32 @@ export const HOST_FACTS = [
 ];
 
 /** What a run's grants come from: its config's directory, the paths its config clears and writes outside that directory, by their
- *  paths from it, the hosts its features reach, the directories every run reads (the code it loads), the directories every run reads and
- *  writes (the temporary directory and the compile cache), and the process grants it needs. */
+ *  paths from it, the hosts its features reach, whether its steppers state a server it opens a port for, the directories every run reads
+ *  (the code it loads), the directories every run reads and writes (the temporary directory and the compile cache), and the process grants
+ *  it needs. */
 export type TGrantSources = {
 	configDir: string;
 	clears: readonly string[];
 	writes: readonly string[];
 	hosts: readonly string[];
+	serves: boolean;
 	codeRoots: readonly string[];
 	scratch: readonly string[];
 	declared: readonly TProcessGrant[];
 };
 
 /** Returns the grants of a run. A run writes its config's directory, the paths it clears or writes and its scratch directories, and reads
- *  those and its code. It reaches the network only where its config names a host, and starts child processes and worker threads and loads
- *  native addons only where `declared` states the need: the grants of the steppers its config loads and of the steps its features reach,
- *  since a child process, a worker and an addon run outside the model. */
-export function grantsOf({ configDir, clears, writes, hosts, codeRoots, scratch, declared }: TGrantSources): TGrants {
+ *  those and its code. It holds the network where its config names a host for it to reach, and where `serves` states that its steppers
+ *  open a port, since binding one is a call the model holds. It starts child processes and worker threads and loads native addons only
+ *  where `declared` states the need: the grants of the steppers its config loads and of the steps its features reach, since a child
+ *  process, a worker and an addon run outside the model. */
+export function grantsOf({ configDir, clears, writes, hosts, serves, codeRoots, scratch, declared }: TGrantSources): TGrants {
 	const written = [configDir, ...[...clears, ...writes].map((stated) => path.resolve(configDir, stated)), ...scratch];
 	return {
 		read: unique([...codeRoots, ...written, ...HOST_FACTS]),
 		write: unique(written),
 		net: unique(hosts),
+		serves,
 		childProcess: declared.includes(PROCESS_GRANT.childProcess),
 		worker: declared.includes(PROCESS_GRANT.worker),
 		addons: declared.includes(PROCESS_GRANT.addons),
@@ -79,25 +83,33 @@ export function grantsOf({ configDir, clears, writes, hosts, codeRoots, scratch,
 /** The grants of a step that forks a haibun process, an instance or a run. */
 export const FORKS_HAIBUN = [PROCESS_GRANT.childProcess, PROCESS_GRANT.addons, PROCESS_GRANT.worker];
 
-/** What a run states of the network its config names: that a config naming no host is granted none, and the widening a Node that can't
- *  scope its flag forces on a config that names hosts. An actuality states it beside the permissions it holds, so an operator reads the
- *  remedy, naming the host in the config's `readsHosts`, rather than a raw `ERR_ACCESS_DENIED` from inside a feature, and reads that its
- *  egress gate is what holds the widened grant to the hosts the config states. */
-export const NET_GRANT_NOTE = (hosts: readonly string[]): string =>
-	hosts.length === 0
-		? "its config names no host, so the actuality is granted no network; a feature that dials an address names its host in the config's readsHosts"
-		: NET_NARROWS_BY_HOST
-			? `its config names the hosts it reaches: ${hosts.join(", ")}, and this machine's loopback, which its egress gate holds to the same list`
-			: `its config names ${hosts.join(", ")} for the network, but Node ${process.versions.node}'s ${NET_FLAG} narrows by no host, so the actuality holds network beyond what its config states, and its egress gate refuses every host these don't name`;
+/** What a run states of the network it holds: that a config naming no host and opening no port is granted none, that one whose steppers
+ *  open a port is granted the flag alone so its server has something to bind with, and the widening a Node that can't scope its flag
+ *  forces on a config that names hosts. An actuality states it beside the permissions it holds, so an operator reads the remedy, naming
+ *  the host in the config's `readsHosts`, rather than a raw `ERR_ACCESS_DENIED` from inside a feature, and reads that its egress gate is
+ *  what holds the widened grant to the hosts the config states. */
+export const NET_GRANT_NOTE = (hosts: readonly string[], serves: boolean): string => {
+	const binds = serves ? ", and its server binds its port with the grant this states" : "";
+	if (hosts.length === 0)
+		return serves
+			? `its config names no host, but its steppers open a port, so ${NET_FLAG} carries no host list and the actuality holds network beyond what its config states: Node ${process.versions.node} admits a bind by this flag alone, and its egress gate refuses every host its readsHosts don't name`
+			: "its config names no host and its steppers open no port, so the actuality is granted no network; a feature that dials an address names its host in the config's readsHosts";
+	return NET_NARROWS_BY_HOST
+		? `its config names the hosts it reaches: ${hosts.join(", ")}, and this machine's loopback, which its egress gate holds to the same list${binds}`
+		: `its config names ${hosts.join(", ")} for the network, but Node ${process.versions.node}'s ${NET_FLAG} narrows by no host, so the actuality holds network beyond what its config states, and its egress gate refuses every host these don't name${binds}`;
+};
 
 /** Returns the flags of Node's command line that grant `grants`. */
-export const grantFlags = ({ read, write, net, childProcess, worker, addons }: TGrants): string[] => [
+export const grantFlags = ({ read, write, net, serves, childProcess, worker, addons }: TGrants): string[] => [
 	PERMISSION_FLAG,
 	...read.map((at) => `--allow-fs-read=${at}`),
 	...write.map((at) => `--allow-fs-write=${at}`),
-	// A Node that narrows by host is given the config's entries and this machine's loopback, the same list its egress gate checks
-	// against; one that doesn't is given the boolean alone, never a value it would read as nothing.
-	...(net.length === 0 ? [] : [NET_NARROWS_BY_HOST ? `${NET_FLAG}=${[...net, ...LOOPBACK_HOSTS].join(",")}` : NET_FLAG]),
+	// A run that serves binds a port, which the model refuses a process that holds no network, so a config whose steppers open a port holds
+	// the flag where its config names no host too. It holds the flag alone, since a value names the hosts a run reaches, not an address it
+	// binds. Where the config names hosts the value stays the list its egress gate checks, which is also what its server binds with on the
+	// Node that reads the flag as a boolean; NET_NARROWS_BY_HOST flipping is where a scoped value and a bind are weighed again, and
+	// permission.test.ts's probe of this Node fails there.
+	...(net.length === 0 ? (serves ? [NET_FLAG] : []) : [NET_NARROWS_BY_HOST ? `${NET_FLAG}=${[...net, ...LOOPBACK_HOSTS].join(",")}` : NET_FLAG]),
 	...(childProcess ? ["--allow-child-process"] : []),
 	...(worker ? ["--allow-worker"] : []),
 	...(addons ? ["--allow-addons"] : []),

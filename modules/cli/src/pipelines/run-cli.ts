@@ -23,7 +23,7 @@ import { holdModuleOptions, holdPortOffset } from "@haibun/core/lib/held-module-
 import { listedSteppers } from "@haibun/core/lib/steps/pipelines/discover-steps.js";
 import { getPre, getDefaultOptions, verifyRequiredOptions, verifyExtraOptions, errorDetail, createSteppers } from "@haibun/core/lib/domains/util.js";
 import { BaseOptions, processBaseEnvToOptionsAndErrors } from "../domains/base-options.js";
-import { declaredPorts, offsetPorts } from "../domains/listening-ports.js";
+import { declaredPorts, offsetPorts, opensAPort } from "../domains/listening-ports.js";
 import { getDefaultTag } from "@haibun/core/lib/domains/ttag.js";
 import { Runner } from "@haibun/core/lib/pipelines/runner.js";
 import { addStepperConcerns } from "@haibun/core/phases/Executor.js";
@@ -94,6 +94,10 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 	const specl = await speclOf(configBases, ports);
 	if (typeof specl === "number") return specl;
 	const command: TRunCommand = { ...line, specl };
+	// Whether a config's steppers open a port is whether it serves, and a run that serves binds one, which the model refuses a process that
+	// holds no network. The launcher reads it from the same declarations PORT_OFFSET moves, so a config's grant and its server state one
+	// thing about its port.
+	const serves = opensAPort(await ports.steppers([...specl.steppers, ...parsed.withSteppers]));
 	// A run holds the permissions its config grants it under Node's permission model: this process, which holds every permission, starts
 	// the same command line under them, and returns its status (review C1).
 	// X-DECISION: a rehearsal starts its permitted process too, since collecting features imports .feature.ts files, which run under the permissions the config grants.
@@ -107,6 +111,7 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 			clears: specl.clears === undefined ? [] : specl.clears,
 			writes: locatedBases(specl.writes === undefined ? [] : specl.writes, ports.fs, runDir),
 			hosts: specl.readsHosts === undefined ? [] : specl.readsHosts,
+			serves,
 			codeRoots: ports.permission.codeRoots(shell),
 			scratch: ports.permission.scratch(shell),
 		};
@@ -162,7 +167,7 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 
 		// A process states the permissions it holds, so its log shows what it may read, write, reach and start (review C6), and what the
 		// hosts its config names did to the network it was granted.
-		world.eventLogger.info(`this process holds Node's permissions ${ports.permission.stated().join(" ")}; ${NET_GRANT_NOTE(specl.readsHosts ?? [])}`);
+		world.eventLogger.info(`this process holds Node's permissions ${ports.permission.stated().join(" ")}; ${NET_GRANT_NOTE(specl.readsHosts ?? [], serves)}`);
 		const warnedWorld = world;
 		loop = ports.eventLoop((heldMs, work) =>
 			warnedWorld.eventLogger.warn(

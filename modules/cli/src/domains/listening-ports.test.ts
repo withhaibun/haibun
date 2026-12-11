@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { AStepper } from "@haibun/core/lib/astepper.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { intOrError } from "@haibun/core/lib/domains/util.js";
-import { declaredPorts, offsetPorts } from "./listening-ports.js";
+import { declaredPorts, offsetPorts, opensAPort } from "./listening-ports.js";
 
 /** A stepper with a port it opens unset, a port it doesn't open unset, and an option that isn't a port. */
 class ListeningStepper extends AStepper {
@@ -12,6 +12,13 @@ class ListeningStepper extends AStepper {
 		PEER_PORT: { desc: "a peer's port", port: {}, parse: (input: string) => intOrError(input) },
 		LIMIT: { desc: "not a port", parse: (input: string) => intOrError(input) },
 	};
+	steps = declareSteps({});
+}
+
+/** A stepper that opens no port: an option it reads, and none declared as a port. */
+class SilentStepper extends AStepper {
+	description = "opens no port";
+	options = { LIMIT: { desc: "not a port", parse: (input: string) => intOrError(input) } };
 	steps = declareSteps({});
 }
 
@@ -36,5 +43,11 @@ describe("the ports a run's steppers open", () => {
 
 	it("refuses a port option that doesn't state a port", () => {
 		expect(() => offsetPorts({ HAIBUN_O_LISTENINGSTEPPER_PORT: "self" }, declared, 4000)).toThrow(`HAIBUN_O_LISTENINGSTEPPER_PORT states "self", which isn't a port`);
+	});
+
+	it("mark an actuality that states one as serving, and leave one that states none unserved", () => {
+		expect(opensAPort([ListeningStepper]), "a stepper that declares a port opens one, whether its option is set or not").toBe(true);
+		expect(opensAPort([SilentStepper]), "a stepper that declares no port opens none").toBe(false);
+		expect(opensAPort([]), "a run that loads no stepper serves nothing").toBe(false);
 	});
 });
