@@ -292,6 +292,12 @@ export const LinkRelations = {
 	/** How long a task is estimated to take to complete, an ISO 8601 duration: iCalendar's ESTIMATED-DURATION (https://www.rfc-editor.org/rfc/rfc10051.html#section-10.1),
 	 *  which no RDF vocabulary names. */
 	ESTIMATED_DURATION: { rel: "estimatedDuration", uri: hbnTerm("estimatedDuration"), range: REL_RANGE.literal },
+	/** When a task is forecast to start and end, an ISO 8601 DateTime literal: where a schedule places a task that states no start, which a calendar draws
+	 *  as a forecast beside the dated tasks. */
+	FORECAST_START: { rel: "forecastStart", uri: hbnTerm("forecastStart"), range: REL_RANGE.literal },
+	FORECAST_END: { rel: "forecastEnd", uri: hbnTerm("forecastEnd"), range: REL_RANGE.literal },
+	/** The worker a schedule forecasts a task on, the lane a calendar draws its bar in when it groups by this relation. */
+	FORECAST_AGENT: { rel: "forecastAgent", uri: hbnTerm("forecastAgent"), range: REL_RANGE.iri },
 	// A task that starts only after another ends: the order a prerequisite states, which a calendar reads.
 	INTERVAL_AFTER: { rel: PARENT_REL.intervalAfter, uri: TIME_INTERVAL_AFTER, range: REL_RANGE.iri },
 	DEPENDS_ON: { rel: "dependsOn", uri: hbnTerm("dependsOn"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.intervalAfter },

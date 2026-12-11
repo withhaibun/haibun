@@ -110,6 +110,26 @@ describe("quadsToGanttModel / isGanttable (fields recognised via the gantt upper
 		]);
 	});
 
+	it("draws a row that states a forecast at its forecast start and end, still undated, whatever its prerequisites end", () => {
+		const states = new Map([
+			["a", []],
+			["b", []],
+		]);
+		const start = day("2026-03-05T09:00:00Z");
+		const forecast = [
+			q("a", LinkRelations.FORECAST_START.rel, "2026-03-05T09:00:00.000Z"),
+			q("a", LinkRelations.FORECAST_END.rel, "2026-03-05T12:00:00.000Z"),
+			q("a", LinkRelations.ESTIMATED_DURATION.rel, "PT3H"),
+			q("b", LinkRelations.FORECAST_START.rel, "2026-03-05T12:00:00.000Z"),
+			q("b", LinkRelations.FORECAST_END.rel, "2026-03-05T14:00:00.000Z"),
+		];
+		const tasks = quadsToGanttModel(forecast, canonicalRel, states).tasks;
+		expect(tasks.map(({ id, start: from, end, dated }) => [id, from, end, dated])).toEqual([
+			["a", start, start + 3 * 3_600_000, false],
+			["b", start + 3 * 3_600_000, start + 5 * 3_600_000, false],
+		]);
+	});
+
 	it("isGanttable is true iff some subject carries a schema:startTime-kind property or holds task states", () => {
 		expect(isGanttable(quads, canonicalRel, NO_STATES)).toBe(true);
 		expect(isGanttable([q("x", "name", "y")], canonicalRel, NO_STATES)).toBe(false);
