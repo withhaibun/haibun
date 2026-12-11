@@ -24,6 +24,7 @@ import { referenceTo, type TNode } from "@haibun/core/lib/records/domains/unit.j
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { TEST_LEVELS } from "@haibun/core/lib/test/declared-types.js";
 import { GANTT_SCENE } from "./page/graph/controllers/scenes-controller.js";
+import { hashWithColumns, SCENE_PARAM } from "./page/derivations/address.js";
 import { DEFAULT_PER_TYPE_LIMIT } from "./page/graph/domains/snapshot.js";
 import { PAGE_ADDRESS_BLIP } from "./domains/blips.js";
 import { SHU_CONCERNS } from "./domains/concern-targets.js";
@@ -229,7 +230,7 @@ const RYE_BARS = [MILL, DOUGH];
 const proofName = (batch: number): string => `Proof batch ${batch}`;
 /** Writes a report of the rye tasks under `fileKey`, opened at `navigated`, the addresses a page opened, with `proofs` proofing tasks,
  *  where the actuality's page held `pageHash` last. */
-const ryeReport = (fileKey: string, navigated: ReturnType<typeof navigationEvent>[], proofs = 0, pageHash?: string) => {
+const ryeReport = (fileKey: string, navigated: ReturnType<typeof navigationEvent>[], proofs = 0, pageHash?: string, shown: readonly string[] = [GRAPH_VIEW]) => {
 	const partOfBake = { isPartOf: referenceTo(SCHEDULED_TASK_LABEL, BAKE.id) };
 	const task = (id: string, name: string, actionStatus: string, start: string, end: string) => ({
 		"@type": SCHEDULED_TASK_LABEL,
@@ -246,7 +247,7 @@ const ryeReport = (fileKey: string, navigated: ReturnType<typeof navigationEvent
 		...partOfBake,
 	}));
 	return generateReport(
-		[GRAPH_VIEW],
+		shown,
 		1,
 		navigated,
 		[],
@@ -308,6 +309,17 @@ describe("a report opens on the type the reader was looking at", () => {
 	it("opens offline directly into the gantt scene, whose reading heads each task with the task it is part of and names each bar", { timeout: 60_000 }, async () => {
 		const fileKey = "offline-tasks-gantt";
 		await ryeReport(fileKey, [navigationEvent(`http://localhost:1234/app?scene=${GANTT_SCENE}`)]);
+		await readsRyeGantt(fileKey, async () => undefined);
+	});
+
+	it("opens offline at the address a navigation step opened, with each view it names, where no step showed the view and the page didn't state its address", {
+		timeout: 60_000,
+	}, async () => {
+		const fileKey = "offline-tasks-gantt-navigated";
+		const opened = hashWithColumns([GRAPH_VIEW], { [SCENE_PARAM]: GANTT_SCENE });
+		const html = await ryeReport(fileKey, [navigationEvent(`http://localhost:1234/app${opened}`)], 0, undefined, []);
+		expect(viewHash(html)).toBe(opened);
+		expect(reportScripts(html).some((script) => script.includes(GRAPH_VIEW))).toBe(true);
 		await readsRyeGantt(fileKey, async () => undefined);
 	});
 

@@ -18,7 +18,7 @@ import { viewShown } from "@haibun/core/lib/actuality/derivations/step-records.j
 import { runOutsideStep, shownTo } from "@haibun/core/lib/domains/capability-context.js";
 import { SHU_TAG } from "../domains/elements.js";
 import type { THydration } from "../domains/hydration.js";
-import { hashOf, hashParams, hashWithColumns, SCENE_PARAM } from "../page/derivations/address.js";
+import { COLUMN_PARAM, hashOf, hashParams, hashWithColumns, SCENE_PARAM, splitPaneEntry } from "../page/derivations/address.js";
 import type { THaibunEvent } from "@haibun/core/lib/domains/protocol.js";
 import { carriedActuality } from "../page/client-cache/pipelines/carried-actuality.js";
 import { buildReportHtml, inlineScriptsForView } from "../derivations/page-html.js";
@@ -45,6 +45,14 @@ const reportOpensAt = (queriedLabel: string | undefined, sceneId: string | undef
 	return params.size === 0 ? undefined : hashOf(params);
 };
 
+/** Returns the address a navigation step opened, with the newest saved Scene in place of the scene it named, where one was saved. */
+function openedAt(address: string | undefined, savedScene: string | undefined): string | undefined {
+	if (address === undefined || savedScene === undefined) return address;
+	const params = hashParams(address);
+	params.set(SCENE_PARAM, savedScene);
+	return hashOf(params);
+}
+
 /** Returns the id of the newest saved Scene record in `quads`, or undefined where none is present. Throws where a Scene doesn't state
  *  when it was saved, since its place among the Scenes would otherwise be a guess. */
 export function latestSceneId(quads: readonly TQuad[]): string | undefined {
@@ -66,17 +74,20 @@ export function latestSceneId(quads: readonly TQuad[]): string | undefined {
 }
 
 /**
- * The scene a navigation step opened, read off a URL argument's query or hash (`?scene=...` or `#?scene=...`).
+ * The page address a navigation step opened, as a hash, read off a URL argument that names a column or a scene: its hash
+ * (`#?col=...&scene=...`), or its query's scene (`?scene=...`).
  */
-export function openedSceneOf(event: THaibunEvent): string | undefined {
+export function openedAddressOf(event: THaibunEvent): string | undefined {
 	const values = (event as { stepValuesMap?: Record<string, { term?: unknown; value?: unknown }> }).stepValuesMap;
 	if (values === undefined) return undefined;
 	for (const held of Object.values(values)) {
 		const raw = held?.value ?? held?.term;
 		if (typeof raw !== "string" || !URL.canParse(raw)) continue;
 		const url = new URL(raw);
-		const scene = url.searchParams.get(SCENE_PARAM) ?? hashParams(url.hash).get(SCENE_PARAM);
-		if (scene) return scene;
+		const params = hashParams(url.hash);
+		if (params.has(COLUMN_PARAM) || params.has(SCENE_PARAM)) return hashOf(params);
+		const scene = url.searchParams.get(SCENE_PARAM);
+		if (scene) return hashOf(new URLSearchParams({ [SCENE_PARAM]: scene }));
 	}
 	return undefined;
 }
@@ -85,12 +96,13 @@ export function openedSceneOf(event: THaibunEvent): string | undefined {
 type TReadStep = () => Promise<unknown> | unknown;
 
 /** What a report is built from: actuality's world, the monitor's view steps by name, the type a graph query read last,
- *  any scene named by an opened page address, the hash the actuality's page held last, the built bundles (report bundle and label font), and whether the payload is compressed. */
+ *  the page address a navigation step opened last, the hash the actuality's page held last, the built bundles (report bundle and label font), and whether the payload is compressed. */
 type TReportScope = {
 	world: TWorld;
 	viewSteps: [string, TReadStep][];
 	queriedLabel: string | undefined;
-	openedScene?: string;
+	/** The page address a navigation step opened last, as a hash. */
+	openedAddress?: string;
 	/** The hash the actuality's page held last, where a page reported one. */
 	pageHash?: string;
 	/** The task-state reads through which the report carries the states of its graph's tasks. */
@@ -166,11 +178,20 @@ export async function reportHtml(scope: TReportScope): Promise<string> {
 		viewProducts[stepMethodName(clusteredRead, CLUSTERED_READ)] = { taskStates: await sampleTaskStates(scope.taskStates, world, graph.clusters) } satisfies TCarriedSnapshot;
 	// Which views were open, the page reads from the records it carries. The report inlines the code those views need.
 	const shown = await world.shared.getStore().distinctPropertyValues(SEQ_PATH_LABEL, SEQ_PATH_FIELD.showed);
-	const components = new Set(shown.values.map((view) => componentOfView(world.domains, view)));
-	const sceneId = components.has(SHU_TAG.POLYMORPHIC_GRAPH_VIEW) ? ((graph !== undefined ? latestSceneId(graph.quads) : undefined) ?? scope.openedScene) : undefined;
+	const savedScene = graph === undefined ? undefined : latestSceneId(graph.quads);
+	const graphShown = shown.values.some((view) => componentOfView(world.domains, view) === SHU_TAG.POLYMORPHIC_GRAPH_VIEW);
+	const viewHash = scope.pageHash ?? openedAt(scope.openedAddress, savedScene) ?? reportOpensAt(scope.queriedLabel, graphShown ? savedScene : undefined);
+	// The report carries the script of each view actuality showed, and of each view its address opens, so each opens from the file.
+	const opened =
+		viewHash === undefined
+			? []
+			: hashParams(viewHash)
+					.getAll(COLUMN_PARAM)
+					.map((entry) => splitPaneEntry(entry).id);
+	const components = new Set([...shown.values, ...opened].map((view) => componentOfView(world.domains, view)));
 	const hydration = JSON.stringify({
 		viewProducts,
-		viewHash: scope.pageHash ?? reportOpensAt(scope.queriedLabel, sceneId),
+		viewHash,
 		actualityId: world.runtime.actualityId,
 		cache: carriedActuality(actualityFeatureOf(world.tag), registry, graph === undefined ? [] : graph.quads),
 		labelFont: carriedLabelFont(scope.bundles.labelFont(), scope.bundles.labelFontRanges(), { font: scope.bundles.mathFont(), points: MATH_CODE_POINTS }),
