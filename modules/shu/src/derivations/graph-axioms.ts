@@ -16,7 +16,7 @@ import { NAMESPACE } from "@haibun/core/lib/domains/vocabularies.js";
 import { BETWEEN_AXIOMS, BETWEEN_FRAMES, classAxioms, individualAxioms, propertyAxioms, type TIndividualFact } from "@haibun/core/lib/records/derivations/axioms.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import type { GraphEdge, GraphModel, GraphNode } from "../domains/graph-model.js";
-import { INSTANCE_OF } from "./ontology-projection.js";
+import { INSTANCE_OF } from "../domains/ontology.js";
 
 /** The haibun statement behind a record's frame: the line a step's record states, or the record by its type and id. */
 const statementOf = (node: GraphNode): string => {

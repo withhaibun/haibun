@@ -13,6 +13,7 @@ import { declareSpec } from "../../../test/catalog-fixture.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import "./shu-chip-group.js";
 import { setSelectValues } from "../../controllers/catalog-controller.js";
+import { INSTANCE_OF } from "../../../domains/ontology.js";
 import { FILTER_TERM, type TTerm } from "../../../domains/filter-terms.js";
 import { COUNT_CEILING, statedTotal } from "@haibun/core/lib/domains/hypermedia.js";
 import { SHU_CONCERNS, SHU_TARGETS } from "../../../domains/concern-targets.js";
@@ -332,6 +333,29 @@ describe("the controls the filter offers for the types the graph draws, each nam
 		expect(markerOf("Email")?.hasAttribute("data-narrowed")).toBe(true);
 		expect(markerOf("Email")?.getAttribute("aria-description")).toBe(FIELD);
 		expect(markerOf("Person")?.hasAttribute("data-narrowed")).toBe(false);
+	});
+});
+
+describe("the property chip of the predicate that states a record's type", () => {
+	beforeEach(() => {
+		declareSpec({ types: [] });
+		document.body.innerHTML = "";
+	});
+
+	it("reads rdf:type with its IRI as the description, where the graph writes the predicate as a, and keeps another predicate's own name", async () => {
+		const el = document.createElement("shu-graph-filter") as ShuGraphFilter;
+		document.body.appendChild(el);
+		const typed: TQuad = { accessLevel: Access.private, subject: "Email-1", predicate: INSTANCE_OF, object: "Email", objectType: CLASS_LABEL, namedGraph: "Email", timestamp: 1 };
+		el.setSource(CLUSTERS, [...QUADS, typed], null, null);
+		await el.updateComplete;
+		const group = el.shadowRoot?.querySelector(`shu-chip-group[name="${FILTER_TERM.properties.label}"]`) as (HTMLElement & { updateComplete: Promise<unknown> }) | null;
+		await group?.updateComplete;
+		const boxes = Array.from(group?.shadowRoot?.querySelectorAll("input") ?? []);
+		const named = (label: string): Element | undefined => boxes.find((box) => box.getAttribute("aria-label") === label);
+		expect(named(FILTER_TERM.instanceOf.label)?.getAttribute("aria-description")).toBe(FILTER_TERM.instanceOf.iri);
+		expect(FILTER_TERM.instanceOf.label).toBe("rdf:type");
+		expect(named(INSTANCE_OF), "no chip is named a").toBeUndefined();
+		expect(named("inReplyTo"), "another predicate keeps its name").toBeDefined();
 	});
 });
 
