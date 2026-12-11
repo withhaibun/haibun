@@ -129,8 +129,8 @@ export const views = {
 	graphOffersScene: (view: string, name: string) => `graph ${targetTerm(view)} offers scene ${name}`,
 	returnGraphToScene: (view: string, name: string) => `return graph ${targetTerm(view)} to scene ${name}`,
 	toggleGraphChip: (view: string, name: string) => `toggle chip ${name} of graph ${targetTerm(view)}`,
-	openGraphChip: (view: string, name: string) => `open the sub-searches of chip ${name} of graph ${targetTerm(view)}`,
-	closeGraphChip: (view: string, name: string) => `close the sub-searches of chip ${name} of graph ${targetTerm(view)}`,
+	openGraphChip: (view: string, name: string) => `open the panel of chip ${name} of graph ${targetTerm(view)}`,
+	closeGraphChip: (view: string, name: string) => `close the panel of chip ${name} of graph ${targetTerm(view)}`,
 	graphChipIsTicked: (view: string, name: string) => `chip ${name} of graph ${targetTerm(view)} is ticked`,
 	pointAtGraphChip: (view: string, name: string) => `point at chip ${name} of graph ${targetTerm(view)}`,
 	pointAtGraphHead: (view: string) => `point at the head of graph ${targetTerm(view)}`,
@@ -182,10 +182,10 @@ const CHIP_BODY_NAMED = `compose ${TARGET} as page-role with ${roleTarget(ROLE.b
 const CHIP_NAMED = `compose ${TARGET} as page-role with ${CHIP}`;
 /** The variable that holds the entry of the node `{id}` in a graph's reading, set by `NODE_NAMED`. */
 const NODE = "shu graph node";
-/** The variable that holds what the graph's filter states of a type narrowed to a query, set by `REST_NAMED`. */
-const REST = "shu graph filter rest";
-const REST_LOCATOR = concernLocator(SHU_CONCERNS["graph-filter-queried-rest"], { text: "{type}", op: "=" });
-const REST_NAMED = `compose ${REST} as page-locator with ${REST_LOCATOR}`;
+/** The variable that holds the heading of the panel of the chip `{name}`, which the graph's filter opens beneath the chip's group, set by `PANEL_NAMED`. */
+const PANEL = "shu graph chip panel";
+const PANEL_LOCATOR = concernLocator(SHU_CONCERNS["chip-group-panel"], { text: "{type}", op: "=" });
+const PANEL_NAMED = `compose ${PANEL} as page-locator with ${PANEL_LOCATOR}`;
 /** The variables that hold the controls a filter column and a graph's filter press, to draw a column's records and to draw every record. */
 const DRAW = "shu graph draw control";
 const CLEAR = "shu graph clear control";
@@ -468,12 +468,12 @@ export const backgrounds: TKirejiExport = {
 		"A calendar of tasks whose records estimate their work states the total of those estimates, beside the tasks it places.",
 		...proved("Read the effort a calendar totals", [expecting("{effort}"), holdsTextOf(T["polymorphic-axis-legend"], EXPECTED)], views.graphTotalsEffort(VIEW, "{effort}")),
 
-		"A graph's filter states, for each type narrowed to a query, how many of its records the graph draws and how many it leaves out, and its control draws every record again.",
+		"A graph's filter heads each chip's panel with the chip and states how many records of it the graph draws of how many it holds, and its control draws every record again.",
 		...proved(
-			"Read a narrowed type",
-			[REST_NAMED, expecting("{text}"), holdsTextOf(REST, EXPECTED)],
+			"Read what a chip's panel states",
+			[PANEL_NAMED, expecting("{text}"), holdsTextOf(PANEL, EXPECTED)],
 			views.graphFilterReads(VIEW, "{type}", "{text}"),
-			readAtOnce.present(holdingInPlace(REST_LOCATOR, "{text}")),
+			readAtOnce.present(holdingInPlace(PANEL_LOCATOR, "{text}")),
 		),
 		...proved("Show every record", [named(CLEAR, T["graph-filter-queries-clear"]), ...inView(VIEW, `click ${CLEAR}`)], views.showEveryRecord(VIEW)),
 
@@ -502,7 +502,7 @@ export const backgrounds: TKirejiExport = {
 			views.returnGraphToScene(VIEW, "{name}"),
 		),
 
-		"A graph's filter shows a chip for each type and predicate it draws, which a press toggles and the pointer previews, lighting what it names and dimming the rest.",
+		"A graph's filter shows a chip for each type and predicate it draws: ticking its box shows or hides what it stands for, the pointer previews it, and pressing its body opens the chip's panel.",
 		...proved("Toggle a chip", [CHIP_NAMED, ...inView(VIEW, `click ${TARGET}`)], views.toggleGraphChip(VIEW, "{name}")),
 		...proved(
 			"Read a ticked chip",
@@ -510,10 +510,10 @@ export const backgrounds: TKirejiExport = {
 			views.graphChipIsTicked(VIEW, "{name}"),
 			inViewAtOnce(readAtOnce.inState(targetInPlace(DOMAIN_PAGE_ROLE, CHIP), CHECKED, true)),
 		),
-		"A chip of a type that offers sub-searches opens them beneath its group when its body is pressed, one chip's at a time, and a second press closes them; its box is a control of its own.",
+		"A chip's body opens its panel in the one sub-row beneath its group's chips, one chip's at a time, and a second press closes it; its box is a control of its own, and only a chip whose panel holds controls shows a caret.",
 		...[false, true].flatMap((open) =>
 			proved(
-				`${open ? "Close" : "Open"} a chip's sub-searches`,
+				`${open ? "Close" : "Open"} a chip's panel`,
 				[CHIP_BODY_NAMED, ...inView(VIEW, stateIs(TARGET, SHU_ATTR.ARIA_EXPANDED, String(open)), `click ${TARGET}`, stateIs(TARGET, SHU_ATTR.ARIA_EXPANDED, String(!open)))],
 				open ? views.closeGraphChip(VIEW, "{name}") : views.openGraphChip(VIEW, "{name}"),
 			),
