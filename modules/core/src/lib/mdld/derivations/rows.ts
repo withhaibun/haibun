@@ -94,6 +94,8 @@ function placedLabels(description: string, labels: readonly TRowLabel[], vocab: 
 
 /** The period that closes a label's sentence, which ends the sentence rather than the value. */
 const CLOSING_PERIOD = /\.$/;
+/** The backticks that wrap a code span: a row writes a literal value, such as a record's address, in backticks, and the reader reads the value between them. */
+const CODE_SPAN = /^`+|`+$/g;
 
 /** Returns the description of a row without the part of each literal-ranged label, and the value each such label states, by its rel. */
 function labelledParts(description: string, labels: readonly TRowLabel[], vocab: TLinkVocabulary): { description: string; values: Record<string, string> } {
@@ -158,16 +160,11 @@ export function declaredRow(row: string, context: TRowContext): TDeclaredRecord 
 			literal[rel] = value;
 			continue;
 		}
-		const located = vocab.locatedAt(
-			value
-				.trim()
-				.replace(/^`+|`+$/g, "")
-				.trim(),
-		);
+		const located = vocab.locatedAt(value.trim().replace(CODE_SPAN, "").trim());
 		const edge = field(rel, rel);
 		if (located === undefined)
 			throw new Error(`the row that declares ${key} states "${value}" for ${rel}, which no persisted type names by an address. Write the address of a record`);
-		const range = type.rangeOf?.(edge);
+		const range = type.rangeOf(edge);
 		if (range !== located.persistedAs) throw new Error(`the row that declares ${key} states "${value}" for ${rel}, which names a ${located.persistedAs}, not a ${range}`);
 		links[rel] = located;
 	}

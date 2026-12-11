@@ -13,11 +13,11 @@ const vocab: TLinkVocabulary = {
 	types: () => TYPES,
 	typeOf: (name) =>
 		name === "Action"
-			? { levels: [], id: "id", instrumentation: false, fieldOf: (term) => (term === LinkRelations.NAME.rel ? "name" : undefined) }
+			? { levels: [], id: "id", instrumentation: false, fieldOf: (term) => (term === LinkRelations.NAME.rel ? "name" : undefined), rangeOf: () => undefined }
 			: name === "File"
-				? { levels: [], id: "path", instrumentation: false, fieldOf: (term) => (term === LinkRelations.URL.rel ? "path" : undefined) }
+				? { levels: [], id: "path", instrumentation: false, fieldOf: (term) => (term === LinkRelations.URL.rel ? "path" : undefined), rangeOf: () => undefined }
 				: name === "LogMessage"
-					? { levels: [], id: "id", instrumentation: true, fieldOf: () => undefined }
+					? { levels: [], id: "id", instrumentation: true, fieldOf: () => undefined, rangeOf: () => undefined }
 					: undefined,
 	locatedAt: () => undefined,
 };

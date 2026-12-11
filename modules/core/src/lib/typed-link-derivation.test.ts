@@ -62,7 +62,7 @@ const vocab: TLinkVocabulary = {
 	relRange: (rel) => Object.values(LinkRelations).find((e) => e.rel === rel && !(e as { abstract?: boolean }).abstract)?.range,
 	isType: (name) => TYPES.has(name),
 	types: () => [...TYPES],
-	typeOf: (name) => (TYPES.has(name) ? { levels: [Access.private], id: "id", instrumentation: false, fieldOf: () => undefined } : undefined),
+	typeOf: (name) => (TYPES.has(name) ? { levels: [Access.private], id: "id", instrumentation: false, fieldOf: () => undefined, rangeOf: () => undefined } : undefined),
 	locatedAt: () => undefined,
 };
 

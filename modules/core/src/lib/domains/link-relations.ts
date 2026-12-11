@@ -271,8 +271,6 @@ export const LinkRelations = {
 	CHECK: { rel: "check", uri: TASK_TERMS.check, range: REL_RANGE.literal },
 	// haibun: the work branch an agent claims a task on, which a row states after its `Branch:` label.
 	BRANCH: { rel: "branch", uri: TASK_TERMS.branch, range: REL_RANGE.literal },
-	// haibun: the kind an agent is, `prov:Person` or `prov:SoftwareAgent`, which a row states after its `Kind:` label.
-	AGENT_KIND: { rel: "agentKind", uri: TASK_TERMS.agentKind, range: REL_RANGE.literal },
 	// schema.org: the reason an action failed, stated on that action.
 	ERROR: { rel: "error", uri: SCHEMA_ERROR, range: REL_RANGE.literal },
 	REPLACEE: { rel: "replacee", uri: SCHEMA_REPLACEE, range: REL_RANGE.literal },

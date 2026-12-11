@@ -57,7 +57,7 @@ export type TLinkedType = {
 	readonly id: string;
 	readonly instrumentation: boolean;
 	fieldOf(term: string): string | undefined;
-	rangeOf?(field: string): string | undefined;
+	rangeOf(field: string): string | undefined;
 };
 
 /**

@@ -70,7 +70,7 @@ describe("textStatements", () => {
 
 describe("the rows a text declares", () => {
 	const FIELDS: Record<string, string> = { [DECLARED_ROW_TERMS.name]: "name", [DECLARED_ROW_TERMS.description]: "description", [DECLARED_ROW_TERMS.status]: "actionStatus" };
-	const NOTE_TYPE = { levels: [Access.private], id: "id", instrumentation: false, fieldOf: (term: string) => FIELDS[term] };
+	const NOTE_TYPE = { levels: [Access.private], id: "id", instrumentation: false, fieldOf: (term: string) => FIELDS[term], rangeOf: () => undefined };
 	const declaring: TLinkVocabulary = { ...vocab, typeOf: (name) => (name === "Note" ? NOTE_TYPE : undefined) };
 	const note = (id: string) => ({ persistedAs: "Note", id });
 	const PLAN = [
@@ -235,7 +235,12 @@ describe("a resource-ranged label's value", () => {
 	it("reads an Agent: did as an edge to the record its address names", () => {
 		const { declared, facts } = textStatements(`${HEADER}- [ ] <a id="Action:a"></a> **A**. Agent: \`did:key:zAgent\`.`, locatingVocab(true));
 		expect(declared[0]?.links).toEqual({ agent: { persistedAs: "Agent", id: "did:key:zAgent" } });
-		expect(facts).toContainEqual({ rel: "agent", typed: true, subject: { persistedAs: "Action", id: "a" }, target: { kind: "individual", persistedAs: "Agent", id: "did:key:zAgent" } });
+		expect(facts).toContainEqual({
+			rel: "agent",
+			typed: true,
+			subject: { persistedAs: "Action", id: "a" },
+			target: { kind: "individual", persistedAs: "Agent", id: "did:key:zAgent" },
+		});
 	});
 	it("refuses an Agent: whose address names a record of another type than the edge's range", () => {
 		expect(() => textStatements(`${HEADER}- [ ] <a id="Action:a"></a> **A**. Agent: \`docs/not-a-did\`.`, locatingVocab(true))).toThrow(/Agent/);
