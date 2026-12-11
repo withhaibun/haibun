@@ -118,7 +118,7 @@ export function textStatements(markdown: string, vocab: TLinkVocabulary, documen
 			const record = isRow ? declaredRow(block.content, { values, partOf, labels, vocab, ...(document === undefined ? {} : { document }) }) : undefined;
 			if (record !== undefined) {
 				declared.push(record);
-				for (const [rel, address] of Object.entries(record.links ?? {})) facts.push({ rel, subject: addressOf(record), target: { kind: DENOTES.individual, ...address } });
+				for (const [rel, address] of Object.entries(record.links ?? {})) facts.push({ rel, typed: true, subject: addressOf(record), target: { kind: DENOTES.individual, ...address } });
 			}
 			const row: TOpenRow = record === undefined ? {} : { declared: addressOf(record) };
 			if (heading !== undefined) headings.push({ ...row, level: heading });
