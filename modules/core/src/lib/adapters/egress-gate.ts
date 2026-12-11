@@ -12,9 +12,13 @@
  * - each request of a dispatcher a caller states through `holdDispatch`, such as undici's, which holds its pooled connections.
  *
  * The zone is the asynchronous context, so it passes to each continuation of the code it runs. A connection a server accepts isn't
- * a connect, so serving is outside the gate. A DNS lookup isn't a connection either.
+ * a connect, so serving is outside the gate. A DNS lookup isn't a connection, so the gate holds it to the name the lookup states.
+ *
+ * Where a run's config names the hosts its features read, `holdReadsHosts` narrows the gate to those hosts and this machine's loopback
+ * alone, which is where a run reaches the instance and store of its own.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
+import dns from "node:dns";
 import http from "node:http";
 import https from "node:https";
 import net from "node:net";
@@ -33,6 +37,7 @@ import {
 	type TDestination,
 } from "../domains/egress.js";
 import { siblingModule } from "../workers/domains/worker-task.js";
+import { LOOPBACK_HOSTS, namesHost, NET_NARROWS_BY_HOST, readHost } from "../domains/read-hosts.js";
 import { EGRESS_BLOCK, REFUSAL_CAUSE } from "../domains/refusal.js";
 import { CausedRefusal, REMEDY } from "../transport/domains/rpc-wire.js";
 
@@ -48,6 +53,118 @@ export const WHOLE_PROCESS_MARK = Symbol.for("haibun.egress-gate.whole-process")
 
 /** The destination of a connection that doesn't state a host and port, as one to a socket file doesn't. */
 const UNSTATED_DESTINATION = "a socket file";
+/** The field a refused host corrects: the config's list of the hosts its features read. */
+const READS_HOSTS_FIELD = "readsHosts";
+/** The hosts an actuality's config names, as the gate holds them: unset where no config stated any host, which is a process no
+ *  actuality started, where Node's grant alone determines what network it holds. */
+export const READS_HOSTS_MARK = Symbol.for("haibun.egress-gate.reads-hosts");
+/** The name behind each address a lookup of this process returned, as the gate holds it: nodejs/node#67115's lookup token. Node holds
+ *  one per socket, which JS can't reach, so the gate holds the name behind each address a lookup this process made returned. A connect
+ *  to one of those addresses reads as the name its own lookup stated; an address reached without that lookup is checked as an address. */
+export const RESOLVED_MARK = Symbol.for("haibun.egress-gate.resolved");
+const NamedHostsSchema = z.object({ hosts: z.array(z.string()) });
+const ResolvedNamesSchema = z.object({ names: z.record(z.string(), z.string()) });
+/** Whether `held` is the mark of the hosts a config names, read by its schema, which is how a second copy of this module reads the list
+ *  the first wrote. */
+const holdsNamedHosts = (held: unknown): held is { hosts: string[] } => NamedHostsSchema.safeParse(held).success;
+/** Whether `held` is the mark of the names behind this process's resolved addresses. */
+const holdsResolvedNames = (held: unknown): held is { names: Record<string, string> } => ResolvedNamesSchema.safeParse(held).success;
+
+/** A connection to a host the actuality's config doesn't name in its `readsHosts`. Its fields name the host, the port and the hosts the
+ *  config states; its remedy names the list. X-DECISION: the Node grant is the limit and this check is the check: code that reaches a
+ *  host outside the layers the gate holds isn't stopped here. */
+export class ReadsHostRefused extends CausedRefusal {
+	constructor(
+		readonly host: string,
+		readonly port: number | undefined,
+		readonly readsHosts: readonly string[],
+		detail: string,
+	) {
+		super(
+			{ cause: REFUSAL_CAUSE.egress, destination: port === undefined ? host : `${host}:${port}`, block: EGRESS_BLOCK.unlisted },
+			{ do: REMEDY.edit, field: READS_HOSTS_FIELD },
+			detail,
+		);
+	}
+}
+
+/** A connection the gate refuses: one opened outside an exit or for another destination, or one to a host the config doesn't name. */
+type TGateRefusal = EgressRefused | ReadsHostRefused;
+
+/** Holds the gate's host check to the hosts an actuality's config names: every connection to a host these don't name is refused, and so
+ *  is the lookup of one. A worker's isolate installs the gate but not this list, since only the config of the actuality that starts it
+ *  states what it reads, and Node's grant is the limit there. */
+export const holdReadsHosts = (hosts: readonly string[]): void => {
+	Reflect.set(globalThis, READS_HOSTS_MARK, { hosts: [...hosts] });
+};
+
+/** The hosts the config names, or undefined where no config stated any. */
+const readsHostsHeld = (): readonly string[] | undefined => {
+	const held = Reflect.get(globalThis, READS_HOSTS_MARK);
+	return holdsNamedHosts(held) ? held.hosts : undefined;
+};
+
+/** The record of the name behind each address this process resolved, held in the one place every copy of this module writes. */
+function resolvedNames(): Record<string, string> {
+	const held = Reflect.get(globalThis, RESOLVED_MARK);
+	if (holdsResolvedNames(held)) return held.names;
+	const started: { names: Record<string, string> } = { names: {} };
+	Reflect.set(globalThis, RESOLVED_MARK, started);
+	return started.names;
+}
+
+/** The name a held lookup resolved `address` from, or undefined where this process resolved no name to it: the gate's own tie of an
+ *  address to its name, which a test of that tie reads. */
+export const hostResolvedTo = (address: string): string | undefined => {
+	const held = Reflect.get(globalThis, RESOLVED_MARK);
+	return holdsResolvedNames(held) ? held.names[readHost(address)] : undefined;
+};
+
+/** Whether Node's own grant holds `host` at `port`: where the flag narrows by host, the config's entries ride it, so Node's own check is
+ *  the check. A Node that determines nothing of its grant leaves the grant itself as the limit. */
+function grantHolds(host: string, port: number | undefined): boolean {
+	try {
+		return process.permission.has("net", port === undefined ? host : `${host}:${port}`);
+	} catch {
+		return true;
+	}
+}
+
+/** The addresses a lookup returned, each as the text a connect states it by: one address, or the records a lookup of every family returns with. */
+function addressesOf(returned: unknown): string[] {
+	if (typeof returned === "string") return [returned];
+	if (Array.isArray(returned)) return returned.flatMap(addressesOf);
+	return typeof returned === "object" && returned !== null && "address" in returned ? [String(returned.address)] : [];
+}
+
+/** Why a connection to, or a lookup of, `host` is refused as a host the config doesn't name, or undefined where it is held. A lookup
+ *  states no port, so the check reads its name alone and the connect that follows reads the port. */
+function hostRefusal(host: string, port: number | undefined, through: string): ReadsHostRefused | undefined {
+	const named = readsHostsHeld();
+	if (named === undefined) return undefined;
+	const stated = readHost(host);
+	if (NET_NARROWS_BY_HOST ? grantHolds(stated, port) : holdsReadHost(named, stated, port)) return undefined;
+	return new ReadsHostRefused(
+		stated,
+		port,
+		named,
+		[
+			`a connection to ${port === undefined ? stated : `${stated}:${port}`} through ${through} is refused: its config's ${READS_HOSTS_FIELD} names ${named.length === 0 ? "no host" : named.join(", ")},`,
+			`and the gate holds every connection and lookup to those hosts and this machine's loopback alone.`,
+			`State ${stated} in the config's ${READS_HOSTS_FIELD}, or reach a host it names.`,
+		].join(" "),
+	);
+}
+
+/** Whether `named`, widened by this machine's loopback, holds `host` at `port`, or holds the name one of this process's own lookups
+ *  resolved that address from. */
+function holdsReadHost(named: readonly string[], host: string, port: number | undefined): boolean {
+	const hosts = [...named, ...LOOPBACK_HOSTS];
+	if (namesHost(hosts, host, port)) return true;
+	const resolvedFrom = resolvedNames()[host];
+	return resolvedFrom !== undefined && namesHost(hosts, resolvedFrom, port);
+}
+
 /** The field a refused connection's opener corrects: the destination of the exit it opens the connection inside. */
 const EXIT_DESTINATION = "destination";
 
@@ -102,12 +219,15 @@ function opener(): string {
 }
 
 /** Returns why a connection to `to` through `through` is refused, or undefined where it is admitted: outside the zone, or inside an
- *  exit whose destination it reaches. `to` is undefined where the connection doesn't state a host and port, as one to a socket file doesn't. */
-function refusalOf(to: TConnection | undefined, through: string): EgressRefused | undefined {
+ *  exit whose destination it reaches and whose host the config names. `to` is undefined where the connection doesn't state a host and
+ *  port, as one to a socket file doesn't. */
+function refusalOf(to: TConnection | undefined, through: string): TGateRefusal | undefined {
 	const at = zoneNow();
 	if (at === undefined) return undefined;
 	const { destination } = at;
-	if (destination !== undefined && to !== undefined && admits(destination, to)) return undefined;
+	// A connection the exit admits is still held to the hosts the config names; one that states no host and port, as one to a socket
+	// file does, the exit alone determines.
+	if (destination !== undefined && to !== undefined && admits(destination, to)) return hostRefusal(to.host, to.port, through);
 	const refused = to === undefined ? "a connection that doesn't state a host and port" : `a connection to ${to.host}:${to.port}`;
 	const why = destination === undefined ? "it is outside an exit" : `the exit it is in admits ${destinationText(destination)} alone`;
 	return new EgressRefused(
@@ -122,7 +242,7 @@ function held<T extends (...args: never[]) => unknown>(
 	call: T,
 	through: string,
 	to: (args: readonly unknown[]) => TOpens,
-	refuse: (refusal: EgressRefused, self: unknown) => unknown,
+	refuse: (refusal: TGateRefusal, self: unknown) => unknown,
 ): T {
 	return new Proxy(call, {
 		apply: (target, self, args) => {
@@ -136,7 +256,7 @@ function held<T extends (...args: never[]) => unknown>(
 const IN_PROCESS = Symbol("in process");
 /** What a call opens: a connection, one that doesn't state a host and port (undefined), or `IN_PROCESS`. */
 type TOpens = TConnection | undefined | typeof IN_PROCESS;
-const throwing = (refusal: EgressRefused): never => {
+const throwing = (refusal: TGateRefusal): never => {
 	throw refusal;
 };
 
@@ -191,6 +311,38 @@ const dispatchConnection = ([options]: readonly unknown[]): TConnection | undefi
 	return stated.success ? connectionOf(stated.data.origin) : undefined;
 };
 
+/** Returns `lookup` held to the hosts the config names: a name these don't name is refused before its query leaves, and the addresses of
+ *  a name they do are recorded, so the connect that states one of them reads as that name. Node's own client resolves inside its C++
+ *  lookup, which this layer doesn't see; its request is held by the host its address states. */
+function heldLookup<T extends (...args: never[]) => unknown>(lookup: T, through: string): T {
+	return new Proxy(lookup, {
+		apply: (target, self, args) => {
+			const [name] = args;
+			if (typeof name !== "string" || name === "") return Reflect.apply(target, self, args);
+			const refusal = hostRefusal(name, undefined, through);
+			if (refusal !== undefined) throw refusal;
+			const holds = (returned: unknown): unknown => {
+				for (const address of addressesOf(returned)) resolvedNames()[readHost(address)] = name;
+				return returned;
+			};
+			const at = args.findIndex((arg) => typeof arg === "function");
+			if (at < 0) {
+				const asked = Reflect.apply(target, self, args);
+				return asked instanceof Promise ? asked.then(holds) : asked;
+			}
+			const callback = args[at];
+			return Reflect.apply(target, self, [
+				...args.slice(0, at),
+				(err: unknown, returned: unknown) => {
+					if (err === null || err === undefined) holds(returned);
+					return typeof callback === "function" ? Reflect.apply(callback, null, [err, returned]) : callback;
+				},
+				...args.slice(at + 1),
+			]);
+		},
+	});
+}
+
 /** Holds a dispatcher's requests to the gate: undici's base dispatcher, or the process's global one. A caller states each, since a
  *  process may load more than one copy of undici. */
 export function holdDispatch<T extends { dispatch: (...args: never[]) => unknown }>(dispatcher: T, through: string): void {
@@ -212,5 +364,7 @@ function gate(): void {
 	http.get = held(http.get, "http.get", requestConnection(HTTP_PORT), throwing);
 	https.request = held(https.request, "https.request", requestConnection(HTTPS_PORT), throwing);
 	https.get = held(https.get, "https.get", requestConnection(HTTPS_PORT), throwing);
+	dns.lookup = heldLookup(dns.lookup, "a DNS lookup");
+	dns.promises.lookup = heldLookup(dns.promises.lookup, "a DNS lookup");
 }
 gate();

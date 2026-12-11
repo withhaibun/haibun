@@ -1,9 +1,25 @@
+import dns from "node:dns";
 import http, { createServer, type Server } from "node:http";
+import os from "node:os";
 import net from "node:net";
 import { Worker } from "node:worker_threads";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { endpointAt } from "../domains/egress.js";
-import { egress, EgressRefused, guardProcess, inEgressZone, WHOLE_PROCESS_MARK, withinEgressZone, workerGuard } from "./egress-gate.js";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { endpointAt, endpointOn } from "../domains/egress.js";
+import { LOOPBACK_HOSTS, namesHost } from "../domains/read-hosts.js";
+import {
+	egress,
+	EgressRefused,
+	guardProcess,
+	holdReadsHosts,
+	hostResolvedTo,
+	inEgressZone,
+	READS_HOSTS_MARK,
+	ReadsHostRefused,
+	RESOLVED_MARK,
+	WHOLE_PROCESS_MARK,
+	withinEgressZone,
+	workerGuard,
+} from "./egress-gate.js";
 
 /** The option a test's destination names. */
 const OPTION = "a test's server";
@@ -172,5 +188,129 @@ describe("a worker of a guarded process", () => {
 		const said = await new Promise<unknown>((resolve) => worker.once("message", resolve));
 		await worker.terminate();
 		expect(said).toBe(EgressRefused.name);
+	});
+});
+
+/** An address of another machine, from RFC 5737's documentation range: no machine of this test's, so the gate's host check, and no
+ *  network, determines whether a connection to it is attempted at all. */
+const ELSEWHERE = "198.51.100.7";
+const ELSEWHERE_URL = `http://${ELSEWHERE}:9999/`;
+/** This machine's own name and the address it resolves to, which the token test resolves through the gate's own lookup layer. */
+const machine = { name: os.hostname(), address: (await dns.promises.lookup(os.hostname())).address };
+/** Where the machine's name resolves to an address off its loopback, the token has an address to tie; where it resolves to loopback
+ *  alone, the case would state what the loopback already states and doesn't run. */
+const TOKEN_TIES_AN_OFF_LOOPBACK_ADDRESS = !namesHost(LOOPBACK_HOSTS, machine.address);
+
+describe("the hosts a run's config names", () => {
+	afterEach(() => {
+		Reflect.deleteProperty(globalThis, READS_HOSTS_MARK);
+		Reflect.deleteProperty(globalThis, RESOLVED_MARK);
+	});
+
+	/** The refusal of `request` as a host the config doesn't name, through its error or the error's cause, or undefined where the gate
+	 *  admitted it. */
+	const refusedHost = async (request: () => Promise<unknown>): Promise<ReadsHostRefused | undefined> => {
+		try {
+			await request();
+			return undefined;
+		} catch (err) {
+			return err instanceof ReadsHostRefused ? err : err instanceof Error && err.cause instanceof ReadsHostRefused ? err.cause : undefined;
+		}
+	};
+	/** What the gate returned for a connection: its refusal, or undefined where the gate admitted the attempt. The gate refuses on the
+	 *  tick it opens the socket, so the next tick states the outcome, and this test reads no refusal as a connection the gate admitted,
+	 *  which it ends there once its point is made. */
+	const attempted = (open: () => net.Socket): Promise<ReadsHostRefused | undefined> => {
+		const { promise, resolve } = Promise.withResolvers<ReadsHostRefused | undefined>();
+		const socket = open();
+		socket.on("error", (err: Error) => {
+			socket.destroy();
+			resolve(err instanceof ReadsHostRefused ? err : undefined);
+		});
+		socket.on("connect", () => {
+			socket.destroy();
+			resolve(undefined);
+		});
+		setImmediate(() => {
+			socket.destroy();
+			resolve(undefined);
+		});
+		return promise;
+	};
+
+	it("refuses a host off this machine its readsHosts doesn't name, with the host and port it refused and the list to correct", async () => {
+		holdReadsHosts(["nextcloud.example"]);
+		const before = accepted;
+		const refusal = await egress(endpointAt(ELSEWHERE_URL, OPTION), () => refusedHost(() => fetch(ELSEWHERE_URL)));
+		expect(refusal).toBeInstanceOf(ReadsHostRefused);
+		expect(refusal?.host, "the refused host").toBe(ELSEWHERE);
+		expect(refusal?.port, "the refused port").toBe(9999);
+		expect(refusal?.readsHosts, "the list the config states").toEqual(["nextcloud.example"]);
+		expect(refusal?.refused).toEqual({ cause: "egress", destination: `${ELSEWHERE}:9999`, block: "unlisted" });
+		expect(refusal?.remedy).toEqual({ do: "edit", field: "readsHosts" });
+		expect(refusal?.message).toContain(`its config's readsHosts names nextcloud.example`);
+		expect(accepted - before, "the refused request opened no connection").toBe(0);
+		expect(await egress(endpointOn({ host: ELSEWHERE, port: 9999 }, OPTION), () => attempted(() => net.connect(9999, ELSEWHERE)))).toBeInstanceOf(ReadsHostRefused);
+	});
+
+	it("refuses a host for the port it states, where the config names the host for another", async () => {
+		holdReadsHosts([`${ELSEWHERE}:8443`]);
+		const refusal = await egress(endpointOn({ host: ELSEWHERE, port: 9999 }, OPTION), () => attempted(() => net.connect(9999, ELSEWHERE)));
+		expect(refusal?.host).toBe(ELSEWHERE);
+		expect(refusal?.port, "the config names the host at 8443 alone").toBe(9999);
+	});
+
+	it("admits the address a range the config names holds, which is the same connect it refuses for a list that names another host", async () => {
+		holdReadsHosts(["198.51.100.0/24"]);
+		const admitted = await egress(endpointOn({ host: ELSEWHERE, port: 9999 }, OPTION), () => attempted(() => net.connect(9999, ELSEWHERE)));
+		expect(admitted, "the gate let the attempt reach the network, where a list naming another host refused it").toBeUndefined();
+	});
+
+	it("holds this machine's loopback whatever the config names, which is where a run reaches the instance and store of its own", async () => {
+		holdReadsHosts(["elsewhere.example"]);
+		await withinEgressZone(async () => {
+			await egress(endpointAt(url, OPTION), async () => {
+				for (const [client, request] of Object.entries(CLIENTS)) expect(await request(), client).toMatch(/reached|connected/);
+			});
+		});
+	});
+
+	it("refuses the lookup of a name the config doesn't name, before a query leaves, and holds the lookup of one it does", async () => {
+		holdReadsHosts(["localhost"]);
+		expect(() => dns.lookup("elsewhere.example", () => undefined)).toThrow(ReadsHostRefused);
+		expect(() => dns.promises.lookup("elsewhere.example")).toThrow(ReadsHostRefused);
+		const refused = ((): ReadsHostRefused | undefined => {
+			try {
+				dns.lookup("elsewhere.example", () => undefined);
+				return undefined;
+			} catch (err) {
+				return err instanceof ReadsHostRefused ? err : undefined;
+			}
+		})();
+		expect(refused?.host, "a lookup states no port, so its refusal names the host alone").toBe("elsewhere.example");
+		expect(refused?.port).toBeUndefined();
+		expect((await dns.promises.lookup("localhost")).address).toMatch(/^(\[?::1\]?|127\.0\.0\.1)$/);
+	});
+
+	it.runIf(TOKEN_TIES_AN_OFF_LOOPBACK_ADDRESS)("holds a connect by the address a held lookup resolved, which is the name the config names", async () => {
+		holdReadsHosts([machine.name]);
+		const { address } = await dns.promises.lookup(machine.name);
+		expect(address, "the lookup of the name the config names is the lookup that ties the address to it").toBe(machine.address);
+		const admitted = await egress(endpointOn({ host: machine.address, port: 9999 }, OPTION), () => attempted(() => net.connect(9999, machine.address)));
+		expect(admitted, `the connect states ${machine.address}, which this process resolved for ${machine.name}`).toBeUndefined();
+		expect(hostResolvedTo(machine.address)).toBe(machine.name);
+	});
+
+	it("stores nothing of a host it refuses: no connection, and no address tied to a name it refused to look up", async () => {
+		holdReadsHosts(["nextcloud.example"]);
+		const before = accepted;
+		await withinEgressZone(async () => {
+			await egress(endpointAt(url, OPTION), async () => expect(await refusedHost(() => fetch(url).then(text)), "loopback is held").toBeUndefined());
+			await egress(endpointAt(ELSEWHERE_URL, OPTION), async () => expect(await refusedHost(() => fetch(ELSEWHERE_URL))).toBeInstanceOf(ReadsHostRefused));
+			await egress(endpointAt("http://refused.test/", OPTION), () => expect(() => dns.promises.lookup("refused.test")).toThrow(ReadsHostRefused));
+		});
+		expect(accepted - before, "the refused requests opened no connection").toBe(0);
+		expect(hostResolvedTo(ELSEWHERE), "a refused lookup tied no address to any name").toBeUndefined();
+		expect(hostResolvedTo("refused.test"), "a refused lookup of a name stored no name").toBeUndefined();
 	});
 });

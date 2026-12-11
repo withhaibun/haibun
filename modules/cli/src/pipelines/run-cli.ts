@@ -3,7 +3,7 @@
  * features or statements, each through the ports the program's entry point builds.
  */
 import { randomUUID } from "node:crypto";
-import { exitCaller, grantsOf, PERMITTED_OUTPUT, type TGrantSources } from "../domains/permission.js";
+import { exitCaller, grantsOf, NET_GRANT_NOTE, PERMITTED_OUTPUT, type TGrantSources } from "../domains/permission.js";
 import type { TProcessGrant } from "@haibun/core/lib/steps/domains/stepper.js";
 import path from "node:path";
 import { holdEnvironment, holdShellEnvironment } from "@haibun/core/lib/actuality/domains/held-module-options.js";
@@ -106,6 +106,7 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 			configDir: runDir,
 			clears: specl.clears === undefined ? [] : specl.clears,
 			writes: locatedBases(specl.writes === undefined ? [] : specl.writes, ports.fs, runDir),
+			hosts: specl.readsHosts === undefined ? [] : specl.readsHosts,
 			codeRoots: ports.permission.codeRoots(shell),
 			scratch: ports.permission.scratch(shell),
 		};
@@ -155,8 +156,13 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 		world = getCliWorld(protoOptions, bases, ports, records);
 		if (records !== undefined) world.runtime.kept = world.shared.defaultStore();
 		pr.world = world;
-		// A process states the permissions it holds, so its log shows what it may read, write and start (review C6).
-		world.eventLogger.info(`this process holds Node's permissions ${ports.permission.stated().join(" ")}`);
+		// The hosts the config names are the network its features reach, so the one gate that holds every connection this process opens
+		// refuses every other host, which a Node that can't scope its flag would otherwise hold.
+		ports.permission.holdReadsHosts(specl.readsHosts ?? []);
+
+		// A process states the permissions it holds, so its log shows what it may read, write, reach and start (review C6), and what the
+		// hosts its config names did to the network it was granted.
+		world.eventLogger.info(`this process holds Node's permissions ${ports.permission.stated().join(" ")}; ${NET_GRANT_NOTE(specl.readsHosts ?? [])}`);
 		const warnedWorld = world;
 		loop = ports.eventLoop((heldMs, work) =>
 			warnedWorld.eventLogger.warn(

@@ -2,6 +2,7 @@ import type { z } from "zod";
 import * as zr from "zod";
 
 import { MODULE_OPTION_PREFIX } from "../../domains/protocol.js";
+import { READ_HOST_ENTRY, READ_HOST_GRAMMAR } from "../../domains/read-hosts.js";
 import { SuiteRecordsSchema } from "../../records/domains/suite.js";
 
 // ============================================================================
@@ -45,6 +46,12 @@ export const SpeclSchema = zr.looseObject({
 	 *  group's files a test-runner step changes, `@haibun/e2e-tests/once`. A run under Node's permission model writes its directory, the
 	 *  paths it clears and these alone (review C1). */
 	writes: zr.array(zr.string()).optional(),
+	/** The hosts a run reaches over the network, each an entry of the grammar Node's scoped `--allow-net` states: a name, an IPv4
+	 *  address, a bracketed IPv6 address, a CIDR range or a `*.` wildcard, each with an optional port. A run under Node's permission
+	 *  model holds the network alone where its config names these, its egress gate refuses every connection and lookup of a host these
+	 *  don't name, and a Node that scopes no more than every host or none holds the whole network and states that widening on the
+	 *  actuality's log (`@haibun/cli`'s domains/permission.ts). */
+	readsHosts: zr.array(zr.string().regex(READ_HOST_ENTRY, READ_HOST_GRAMMAR)).optional(),
 	/** Whether a run reads the .env file of its starting directory, which holds the values of the external services its features
 	 *  use, such as a mail server or a model. Without it, a run skips the file, so it runs the same with or without one. */
 	dotenv: zr.boolean().optional(),
