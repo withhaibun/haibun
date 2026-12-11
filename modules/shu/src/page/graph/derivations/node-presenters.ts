@@ -51,6 +51,13 @@ export const estimatedEffortOf = (n: Pick<SceneNode, "properties">): string | un
 	return typeof duration === "string" && timeAfter(0, duration) !== undefined ? effortText(totalEffortMs([duration])) : undefined;
 };
 
+/** The start and end a node's record forecasts, as it states them, or undefined where it states both of neither. */
+export const forecastOf = (n: Pick<SceneNode, "properties">): { start: string; end: string } | undefined => {
+	const start = n.properties?.[LinkRelations.FORECAST_START.rel];
+	const end = n.properties?.[LinkRelations.FORECAST_END.rel];
+	return typeof start === "string" && typeof end === "string" ? { start, end } : undefined;
+};
+
 /** The mark of a node's record: of a record the store doesn't hold, else of the task states it holds, else of the schema.org
  *  ActionStatusType it states, or undefined where it holds none of these. Its symbol leads the node's label and its colour is the node's,
  *  so colour isn't the only signal of a state; the words of each state are read in the node's line of the reading. */

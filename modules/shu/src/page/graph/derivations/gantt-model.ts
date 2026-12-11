@@ -3,7 +3,7 @@
  * task states names it; its fields are recognised by their declared upper concept (isSubPropertyOf), so ANY concrete vocabulary under
  * `schema:startTime`/`schema:endTime`/`schema:duration`/`hbn:estimatedDuration`/`time:intervalAfter` is picked up, not a fixed predicate list. A task whose record
  * states no start, such as a row of a plan document, is placed after its prerequisites for its estimated duration, or `UNDATED_TASK_MS` where
- * it states none, as a schedule without dates is drawn.
+ * it states none, as a schedule without dates is drawn. A task that states a forecast start and end, as a schedule places it, is drawn at them, still undated.
  */
 import { LinkRelations, isSubPropertyOf } from "@haibun/core/lib/domains/resources.js";
 import { timeAfter } from "@haibun/core/lib/actuality/domains/record-time.js";
@@ -24,6 +24,8 @@ const G_START = LinkRelations.START_TIME.rel;
 const G_END = LinkRelations.END_TIME.rel;
 const G_DURATION = LinkRelations.DURATION.rel;
 const G_ESTIMATED = LinkRelations.ESTIMATED_DURATION.rel;
+const G_FORECAST_START = LinkRelations.FORECAST_START.rel;
+const G_FORECAST_END = LinkRelations.FORECAST_END.rel;
 const G_DEPENDS = LinkRelations.INTERVAL_AFTER.rel;
 const GENERATED = LinkRelations.GENERATED_AT_TIME.rel;
 
@@ -53,13 +55,15 @@ export function quadsToGanttModel(quads: TQuad[], relOf: RelOf, statesOf: TState
 		else bySubject.set(q.subject, [q]);
 	}
 	const tasks: TGanttTask[] = [];
-	const undated: Array<Omit<TGanttTask, "start" | "end" | "dated"> & { generated: number[] }> = [];
+	const undated: Array<Omit<TGanttTask, "start" | "end" | "dated"> & { generated: number[]; forecast?: { start: number; end: number } }> = [];
 	for (const [subject, sq] of bySubject) {
 		const starts: number[] = [];
 		const ends: number[] = [];
 		const generated: number[] = [];
 		let duration: string | undefined;
 		let estimatedDuration: string | undefined;
+		let forecastStart: number | undefined;
+		let forecastEnd: number | undefined;
 		const dependsOn: string[] = [];
 		for (const q of sq) {
 			const rel = relOf(q.predicate, q.namedGraph);
@@ -67,6 +71,8 @@ export function quadsToGanttModel(quads: TQuad[], relOf: RelOf, statesOf: TState
 			else if (isSubPropertyOf(rel, G_END)) ends.push(parseTime(q.object));
 			else if (isSubPropertyOf(rel, G_DURATION)) duration = String(q.object);
 			else if (isSubPropertyOf(rel, G_ESTIMATED)) estimatedDuration = String(q.object);
+			else if (rel === G_FORECAST_START) forecastStart = parseTime(q.object);
+			else if (rel === G_FORECAST_END) forecastEnd = parseTime(q.object);
 			else if (isSubPropertyOf(rel, G_DEPENDS) && typeof q.object === "string") dependsOn.push(q.object);
 			else if (rel === GENERATED) generated.push(parseTime(q.object));
 		}
@@ -77,7 +83,11 @@ export function quadsToGanttModel(quads: TQuad[], relOf: RelOf, statesOf: TState
 		// min/max keeps the true interval regardless of quad order.
 		const start = Math.min(...starts.filter((t) => !Number.isNaN(t)));
 		if (!Number.isFinite(start)) {
-			if (statesOf.has(subject)) undated.push({ ...task, generated });
+			const forecast =
+				forecastStart === undefined || forecastEnd === undefined || Number.isNaN(forecastStart) || Number.isNaN(forecastEnd)
+					? undefined
+					: { start: forecastStart, end: forecastEnd };
+			if (statesOf.has(subject)) undated.push({ ...task, generated, forecast });
 			continue;
 		}
 		const endCandidates = ends.filter((t) => !Number.isNaN(t));
@@ -94,7 +104,10 @@ export function quadsToGanttModel(quads: TQuad[], relOf: RelOf, statesOf: TState
 /** Places each task of `undated` at the latest end of its prerequisites among `dated` and `undated`, or at the first start of `dated`, else
  *  at the first time a record of `undated` was generated, for its estimated duration, or `UNDATED_TASK_MS` where it states none. A
  *  prerequisite of a cycle, which the read of task states refuses, places at the origin. */
-function placedAfterPrerequisites(undated: ReadonlyArray<Omit<TGanttTask, "start" | "end" | "dated"> & { generated: number[] }>, dated: readonly TGanttTask[]): TGanttTask[] {
+function placedAfterPrerequisites(
+	undated: ReadonlyArray<Omit<TGanttTask, "start" | "end" | "dated"> & { generated: number[]; forecast?: { start: number; end: number } }>,
+	dated: readonly TGanttTask[],
+): TGanttTask[] {
 	const firstOf = (times: number[]): number | undefined => (times.length === 0 ? undefined : Math.min(...times));
 	const origin = firstOf(dated.map(({ start }) => start)) ?? firstOf(undated.flatMap(({ generated }) => generated.filter((t) => !Number.isNaN(t)))) ?? 0;
 	const spans = new Map(dated.map(({ id, start, end }) => [id, { start, end }]));
@@ -107,12 +120,16 @@ function placedAfterPrerequisites(undated: ReadonlyArray<Omit<TGanttTask, "start
 		const task = byId.get(id);
 		if (held !== undefined || task === undefined || placing.has(id)) return held;
 		placing.add(id);
+		if (task.forecast !== undefined) {
+			spans.set(id, task.forecast);
+			return task.forecast;
+		}
 		const start = Math.max(origin, ...(task.dependsOn ?? []).flatMap((prerequisite) => [spanOf(prerequisite)?.end].flatMap((end) => (end === undefined ? [] : [end]))));
 		const span = { start, end: endAfter(task, start) };
 		spans.set(id, span);
 		return span;
 	};
-	return undated.map(({ generated: _, ...task }) => ({ ...task, ...(spanOf(task.id) ?? { start: origin, end: endAfter(task, origin) }), dated: false }));
+	return undated.map(({ generated: _, forecast: __, ...task }) => ({ ...task, ...(spanOf(task.id) ?? { start: origin, end: endAfter(task, origin) }), dated: false }));
 }
 
 /** True when any subject carries a `schema:startTime`-kind property, or holds task states: the cue a paint-picker uses to offer the Gantt view. */

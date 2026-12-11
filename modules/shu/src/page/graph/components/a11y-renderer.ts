@@ -27,7 +27,7 @@ import { refOf } from "../../derivations/markdown.js";
 import { graphSummary } from "./renderer.js";
 import type { TDrawn, TGraphRenderer } from "../ports.js";
 import type { FocusState } from "../derivations/focus-policy.js";
-import { actionStatusOf, estimatedEffortOf, isReference, referenceRemedyOf, taskStatesOf } from "../derivations/node-presenters.js";
+import { actionStatusOf, estimatedEffortOf, forecastOf, isReference, referenceRemedyOf, taskStatesOf } from "../derivations/node-presenters.js";
 import { SHU_ATTR } from "../../../domains/elements.js";
 import { graphEdgeKey, pageConcern, SHU_CONCERNS, SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { CONCERN_ATTRIBUTE, concernSelector, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
@@ -163,6 +163,14 @@ function readingEffort(doc: Document, effort: string): HTMLSpanElement {
 	const span = doc.createElement("span");
 	span.className = "reading-effort";
 	span.textContent = effort;
+	return span;
+}
+
+/** A node's forecast start and end, as the reading states them after its effort. */
+function readingForecast(doc: Document, { start, end }: { start: string; end: string }): HTMLSpanElement {
+	const span = doc.createElement("span");
+	span.className = "reading-forecast";
+	span.textContent = `forecast ${start} to ${end}`;
 	return span;
 }
 
@@ -476,7 +484,14 @@ export class A11yRenderer implements TGraphRenderer {
 			type.className = "reading-type";
 			type.textContent = n.type;
 			const effort = estimatedEffortOf(n);
-			entry.replaceChildren(label, type, ...(effort === undefined ? [] : [readingEffort(doc, effort)]), ...(states.length === 0 ? [] : [chips]));
+			const forecast = forecastOf(n);
+			entry.replaceChildren(
+				label,
+				type,
+				...(effort === undefined ? [] : [readingEffort(doc, effort)]),
+				...(forecast === undefined ? [] : [readingForecast(doc, forecast)]),
+				...(states.length === 0 ? [] : [chips]),
+			);
 			const height = drawnHeightPx(n.id);
 			if (height === null) entry.removeAttribute(SHU_ATTR.DATA_DRAWN_HEIGHT);
 			else entry.setAttribute(SHU_ATTR.DATA_DRAWN_HEIGHT, String(Math.round(height)));
