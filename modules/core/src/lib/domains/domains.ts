@@ -19,7 +19,7 @@ import {
 	type THypermediaTopology,
 	type TRelRange,
 } from "./resources.js";
-import { locatedAtOf, type TLinkedType, type TLinkVocabulary } from "../mdld/domains/typed-links.js";
+import { locatedAtOf, type TLinkedType, type TLinkVocabulary, type TLocator } from "../mdld/domains/typed-links.js";
 import { locatingField } from "./domain-topology.js";
 import type { TStepValue } from "./protocol.js";
 import type { TFieldComparison } from "./lists.js";
@@ -611,11 +611,12 @@ export function linkVocabularyFromDomains(domains: Record<string, TRegisteredDom
 		ranges.set(entry.rel, entry.range);
 	}
 	const types = new Map<string, TLinkedType>();
-	const locating: string[] = [];
+	const locating: TLocator[] = [];
 	for (const domain of getPersistedDomains(domains)) {
 		const { topology } = domain;
 		types.set(topology.persistedAs, linkedTypeOf(topology));
-		if (locatingField(topology.keys, (field) => relOfProperty(topology.properties[field])) !== undefined) locating.push(topology.persistedAs);
+		if (locatingField(topology.keys, (field) => relOfProperty(topology.properties[field])) !== undefined) locating.push({ scheme: "", persistedAs: topology.persistedAs });
+		if (topology.idScheme !== undefined) locating.push({ scheme: topology.idScheme, persistedAs: topology.persistedAs });
 		for (const key of domain.topology.edges === undefined ? [] : Object.keys(domain.topology.edges)) ranges.set(key, "iri");
 	}
 	return {
@@ -634,6 +635,7 @@ const relOfProperty = (def: THypermediaTopology["properties"][string] | undefine
  *  term's rel or its IRI. A field the type's properties name maps first, then an edge by its key, its rel or its IRI. */
 function linkedTypeOf(topology: THypermediaTopology): TLinkedType {
 	const terms = new Map<string, string>();
+	const ranges = new Map<string, string>();
 	const map = (term: string | undefined, field: string) => {
 		if (term !== undefined && !terms.has(term)) terms.set(term, field);
 	};
@@ -645,8 +647,15 @@ function linkedTypeOf(topology: THypermediaTopology): TLinkedType {
 		map(key, key);
 		map(edge.rel, key);
 		map(edge.iri, key);
+		if (typeof edge.range === "string") ranges.set(key, edge.range);
 	}
-	return { levels: levelsOf(topology), id: topology.id, instrumentation: topology.instrumentation === true, fieldOf: (term) => terms.get(term) };
+	return {
+		levels: levelsOf(topology),
+		id: topology.id,
+		instrumentation: topology.instrumentation === true,
+		fieldOf: (term) => terms.get(term),
+		rangeOf: (field) => ranges.get(field),
+	};
 }
 
 /** Get all persisted domains (those whose topology marks them as persisted) as an array. */

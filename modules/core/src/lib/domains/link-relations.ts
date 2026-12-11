@@ -67,6 +67,7 @@ import {
 	RDF_VALUE,
 	SCHEMA_ACTION_STATUS,
 	SCHEMA_ADDITIONAL_TYPE,
+	SCHEMA_AGENT,
 	SCHEMA_ALTERNATE_NAME,
 	SCHEMA_AUTHOR,
 	SCHEMA_DOMAIN_INCLUDES,
@@ -384,6 +385,8 @@ export const LinkRelations = {
 	// in their domain declarations.
 	PERFORMED_BY: { rel: "performedBy", uri: PROV_WAS_ASSOCIATED_WITH, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.fromActor, rolePriority: 40 },
 	AUTHOR: { rel: "author", uri: SCHEMA_AUTHOR, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.fromActor, rolePriority: 30 },
+	// The agent a planned row names as its owner, whose address the row's `Agent:` label states as the did of an Agent record.
+	AGENT: { rel: "agent", uri: SCHEMA_AGENT, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.fromActor, rolePriority: 40 },
 	// The general destination actor: the party or point that receives an activity, such as the endpoint a request calls.
 	// Consumers declare their own `toActor` rels (recipient, …). A sequence reads it as the lifeline that
 	// receives a message.

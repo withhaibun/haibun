@@ -217,7 +217,8 @@ export const hasUsableSelectValues = (label: string): boolean => hasSelectValues
 export const refContext: TRefContext = {
 	isType: isKnownType,
 	propertyDefinition: getPropertyDefinition,
-	locatedAt: (location) => locatedAtOf(Object.keys(catalog("the types that name a record by its path").locatingFields))(location),
+	locatedAt: (location) =>
+		locatedAtOf(Object.keys(catalog("the types that name a record by its path").locatingFields).map((persistedAs) => ({ scheme: "", persistedAs })))(location),
 };
 
 /** The field whose value, a path or a web address, names a record of `persistedAs`, where its type names its records so. */

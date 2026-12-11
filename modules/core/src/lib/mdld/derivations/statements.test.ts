@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { documentHref, unfollowedTarget } from "./link-resolution.js";
 import { linkMentions, textStatements } from "./statements.js";
-import { DECLARED_ROW_TERMS, type TLinkVocabulary } from "../domains/typed-links.js";
+import { DECLARED_ROW_TERMS, locatedAtOf, type TLinkVocabulary, type TLinkedType } from "../domains/typed-links.js";
 import { Access, LinkRelations } from "../../domains/resources.js";
 import { SCHEMA_ACTIVE_ACTION_STATUS, SCHEMA_POTENTIAL_ACTION_STATUS } from "../../domains/vocabularies.js";
 
@@ -70,7 +70,7 @@ describe("textStatements", () => {
 
 describe("the rows a text declares", () => {
 	const FIELDS: Record<string, string> = { [DECLARED_ROW_TERMS.name]: "name", [DECLARED_ROW_TERMS.description]: "description", [DECLARED_ROW_TERMS.status]: "actionStatus" };
-	const NOTE_TYPE = { levels: [Access.private], id: "id", instrumentation: false, fieldOf: (term: string) => FIELDS[term] };
+	const NOTE_TYPE = { levels: [Access.private], id: "id", instrumentation: false, fieldOf: (term: string) => FIELDS[term], rangeOf: () => undefined };
 	const declaring: TLinkVocabulary = { ...vocab, typeOf: (name) => (name === "Note" ? NOTE_TYPE : undefined) };
 	const note = (id: string) => ({ persistedAs: "Note", id });
 	const PLAN = [
@@ -180,5 +180,72 @@ describe("documentHref", () => {
 	});
 	it("names no record the document doesn't declare and that states no address, so a completion doesn't write a link the reading refuses", () => {
 		expect(documentHref({ persistedAs: "Document", id: "h", title: "H" }, at)).toBeUndefined();
+	});
+});
+
+/** An Action that maps the Agent: label to its `agent` edge, whose range is Agent. */
+const ACTION_TYPE: TLinkedType = {
+	levels: [],
+	id: "id",
+	instrumentation: false,
+	fieldOf: (term) =>
+		term === DECLARED_ROW_TERMS.name
+			? "name"
+			: term === DECLARED_ROW_TERMS.status
+				? "status"
+				: term === DECLARED_ROW_TERMS.description
+					? "description"
+					: term === "agent"
+						? "agent"
+						: undefined,
+	rangeOf: (field) => (field === "agent" ? "Agent" : undefined),
+};
+/** The ontology as a consumer would build it: `agent` is resource-ranged, and a `did:` locates an Agent, a path a File. */
+const locatingVocab = (fallback: boolean): TLinkVocabulary => ({
+	relRange: (rel) => (rel === "agent" ? "iri" : Object.values(LinkRelations).find((e) => e.rel === rel && !(e as { abstract?: boolean }).abstract)?.range),
+	isType: (name) => name === "Action" || name === "Agent",
+	types: () => ["Action", "Agent"],
+	typeOf: (name) => (name === "Action" ? ACTION_TYPE : undefined),
+	locatedAt: locatedAtOf(
+		fallback
+			? [
+					{ scheme: "did:", persistedAs: "Agent" },
+					{ scheme: "", persistedAs: "File" },
+				]
+			: [{ scheme: "did:", persistedAs: "Agent" }],
+	),
+});
+const HEADER = "[Agent:agent](https://schema.org/agent) are labels.\n\n";
+
+describe("locatedAtOf", () => {
+	const locate = locatedAtOf([
+		{ scheme: "did:", persistedAs: "Agent" },
+		{ scheme: "", persistedAs: "File" },
+	]);
+	it("locates a did: address as an Agent and a path as a File, each named by the whole address", () => {
+		expect(locate("did:key:z1")).toEqual({ persistedAs: "Agent", id: "did:key:z1" });
+		expect(locate("docs/a.md")).toEqual({ persistedAs: "File", id: "docs/a.md" });
+	});
+	it("names no record where no scheme locates and the vocabulary declares no path locator", () => {
+		expect(locatedAtOf([{ scheme: "did:", persistedAs: "Agent" }])("docs/a.md")).toBeUndefined();
+	});
+});
+
+describe("a resource-ranged label's value", () => {
+	it("reads an Agent: did as an edge to the record its address names", () => {
+		const { declared, facts } = textStatements(`${HEADER}- [ ] <a id="Action:a"></a> **A**. Agent: \`did:key:zAgent\`.`, locatingVocab(true));
+		expect(declared[0]?.links).toEqual({ agent: { persistedAs: "Agent", id: "did:key:zAgent" } });
+		expect(facts).toContainEqual({
+			rel: "agent",
+			typed: true,
+			subject: { persistedAs: "Action", id: "a" },
+			target: { kind: "individual", persistedAs: "Agent", id: "did:key:zAgent" },
+		});
+	});
+	it("refuses an Agent: whose address names a record of another type than the edge's range", () => {
+		expect(() => textStatements(`${HEADER}- [ ] <a id="Action:a"></a> **A**. Agent: \`docs/not-a-did\`.`, locatingVocab(true))).toThrow(/Agent/);
+	});
+	it("refuses an Agent: address no locator locates", () => {
+		expect(() => textStatements(`${HEADER}- [ ] <a id="Action:a"></a> **A**. Agent: \`docs/not-a-did\`.`, locatingVocab(false))).toThrow(/docs\/not-a-did/);
 	});
 });

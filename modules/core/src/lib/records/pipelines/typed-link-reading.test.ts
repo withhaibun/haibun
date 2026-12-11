@@ -96,7 +96,13 @@ const levelsOf = (type: string): readonly AccessLevel[] => LEVELS[type] ?? ACCES
 /** The store's levels: every type at every level, but a Secret at private alone. */
 const STORE_LEVELS = { ...TEST_LEVELS, declared: (type: string) => ({ type, levels: levelsOf(type) }) };
 const TYPES = new Set(Object.keys(DECLARED));
-const typed = (name: string) => ({ levels: levelsOf(name), id: "id", instrumentation: false, fieldOf: (term: string) => (name === TASK ? TASK_FIELDS[term] : undefined) });
+const typed = (name: string) => ({
+	levels: levelsOf(name),
+	id: "id",
+	instrumentation: false,
+	fieldOf: (term: string) => (name === TASK ? TASK_FIELDS[term] : undefined),
+	rangeOf: () => undefined,
+});
 const vocab: TLinkVocabulary = {
 	relRange: (rel) => Object.values(LinkRelations).find((e) => e.rel === rel && !(e as { abstract?: boolean }).abstract)?.range,
 	isType: (name) => TYPES.has(name),

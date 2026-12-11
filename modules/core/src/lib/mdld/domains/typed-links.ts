@@ -52,7 +52,13 @@ export type TTypedLinkFact = { rel: string; typed?: true; linkText?: string; tar
 
 /** A persisted type as the grammar reads it: the levels it declares its records at, the field that identifies a record, the field
  *  or edge each vocabulary term maps to, by the term's rel or its IRI, and whether its records record actuality itself (`instrumentation`). */
-export type TLinkedType = { readonly levels: readonly AccessLevel[]; readonly id: string; readonly instrumentation: boolean; fieldOf(term: string): string | undefined };
+export type TLinkedType = {
+	readonly levels: readonly AccessLevel[];
+	readonly id: string;
+	readonly instrumentation: boolean;
+	fieldOf(term: string): string | undefined;
+	rangeOf(field: string): string | undefined;
+};
 
 /**
  * The declared ontology as the grammar reads it: whether a name is a rel, the rel's range, whether a name is a persisted type, the
@@ -64,16 +70,29 @@ export type TLinkVocabulary = {
 	isType(name: string): boolean;
 	types(): readonly string[];
 	typeOf(name: string): TLinkedType | undefined;
-	/** The record a path or a web address names: one of the type whose inverse-functional key is a field mapped to `schema:url`. */
+	/** The record an address names: one of the types that locate by an address's scheme, a path or web address or a `did:`. */
 	locatedAt(location: string): TIndividualAddress | undefined;
 };
 
-/** Returns the vocabulary's `locatedAt` over the types that name a record by its location (`locatingField`): a location names the record
- *  of that type whose id is the location. Throws where more than one type does, since a path would then name a record of each. */
-export function locatedAtOf(locating: readonly string[]): TLinkVocabulary["locatedAt"] {
-	if (locating.length > 1) throw new Error(`the types ${locating.join(", ")} each name a record by its path, so a document's path doesn't name one record. Declare one`);
-	const [persistedAs] = locating;
-	return (location) => (persistedAs === undefined ? undefined : { persistedAs, id: location });
+/** A locator: the address scheme it locates by and the type it locates. An empty scheme locates by a path or a web address. */
+export type TLocator = { readonly scheme: string; readonly persistedAs: string };
+
+/** Returns the vocabulary's `locatedAt` over its locators: an address whose scheme matches a locator names the record of that type
+ *  whose id is the address. The empty scheme locates a path or a web address. Throws where two locators share a scheme, since an
+ *  address would then name a record of each. */
+export function locatedAtOf(locating: readonly TLocator[]): TLinkVocabulary["locatedAt"] {
+	const byScheme = new Map<string, string>();
+	for (const { scheme, persistedAs } of locating) {
+		const held = byScheme.get(scheme);
+		if (held !== undefined)
+			throw new Error(`the types ${held} and ${persistedAs} each locate by ${scheme === "" ? "a path or web address" : scheme}, so an address names a record of each. Declare one`);
+		byScheme.set(scheme, persistedAs);
+	}
+	const fallback = byScheme.get("");
+	return (location) => {
+		for (const [scheme, persistedAs] of byScheme) if (scheme !== "" && location.startsWith(scheme)) return { persistedAs, id: location };
+		return fallback === undefined ? undefined : { persistedAs: fallback, id: location };
+	};
 }
 
 /** A typed link as a text writes it: its link text, the rel its text states after a colon, the words before the colon, and its href. */
@@ -92,6 +111,7 @@ export const RecordAnchorSchema = IndividualAddressSchema.extend({ anchor: PartS
  *  declares, which the record is part of. */
 export const DeclaredRowSchema = IndividualAddressSchema.extend({
 	fields: z.record(z.string(), z.string()).describe("Each field the row states, by the field's name."),
+	links: z.record(z.string(), IndividualAddressSchema).optional().describe("Each resource-ranged label's value, by its rel, as the record address it names."),
 	partOf: IndividualAddressSchema.optional().describe("The record the enclosing row declares."),
 });
 export type TDeclaredRecord = Readonly<z.infer<typeof DeclaredRowSchema>>;

@@ -116,7 +116,10 @@ export function textStatements(markdown: string, vocab: TLinkVocabulary, documen
 			const links = blockLinks(block, "statements").flatMap((link) => (rowLabelOf(link, vocab) === undefined ? [{ link, stated: linkStatement(link, vocab, at) }] : []));
 			const values = Object.fromEntries(links.flatMap(({ stated }) => (stated !== undefined && "value" in stated ? [[stated.rel, stated.value]] : [])));
 			const record = isRow ? declaredRow(block.content, { values, partOf, labels, vocab, ...(document === undefined ? {} : { document }) }) : undefined;
-			if (record !== undefined) declared.push(record);
+			if (record !== undefined) {
+				declared.push(record);
+				for (const [rel, address] of Object.entries(record.links ?? {})) facts.push({ rel, typed: true, subject: addressOf(record), target: { kind: DENOTES.individual, ...address } });
+			}
 			const row: TOpenRow = record === undefined ? {} : { declared: addressOf(record) };
 			if (heading !== undefined) headings.push({ ...row, level: heading });
 			else if (item !== undefined && isRow) item.declared = row.declared;

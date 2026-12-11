@@ -46,11 +46,14 @@ export type TRowContext = {
 	readonly document?: TDocumentLocation;
 };
 
-/** Returns the label a typed link declares, where its href is the IRI of its literal-ranged rel's term: `[State:schemaResult](https://schema.org/result)`. */
+/** Returns the label a typed link declares, where its href is the IRI of its rel's term and the rel's range is a value or a resource:
+ *  `[State:schemaResult](https://schema.org/result)` states a value's label, `[Agent:agent](https://schema.org/agent)` a resource's, whose
+ *  value the row writes as the address of the record it names. */
 export function rowLabelOf(link: { text: string; href: string }, vocab: TLinkVocabulary): TRowLabel | undefined {
 	const typed = classifyLinkText(link.text, vocab);
 	const term = typed === null ? undefined : REL_TERMS.get(typed.rel);
-	if (typed === null || typed.linkText === undefined || vocab.relRange(typed.rel) !== REL_RANGE.literal || term === undefined) return undefined;
+	const range = typed === null ? undefined : vocab.relRange(typed.rel);
+	if (typed === null || typed.linkText === undefined || (range !== REL_RANGE.literal && range !== REL_RANGE.iri) || term === undefined) return undefined;
 	const iri = iriIn(TERM_NAMESPACES, term);
 	return link.href === iri ? { label: typed.linkText, rel: typed.rel, iri } : undefined;
 }
@@ -91,6 +94,8 @@ function placedLabels(description: string, labels: readonly TRowLabel[], vocab: 
 
 /** The period that closes a label's sentence, which ends the sentence rather than the value. */
 const CLOSING_PERIOD = /\.$/;
+/** The backticks that wrap a code span: a row writes a literal value, such as a record's address, in backticks, and the reader reads the value between them. */
+const CODE_SPAN = /^`+|`+$/g;
 
 /** Returns the description of a row without the part of each literal-ranged label, and the value each such label states, by its rel. */
 function labelledParts(description: string, labels: readonly TRowLabel[], vocab: TLinkVocabulary): { description: string; values: Record<string, string> } {
@@ -147,11 +152,27 @@ export function declaredRow(row: string, context: TRowContext): TDeclaredRecord 
 	const description = document === undefined ? labelled.description : storedLinks(labelled.description, vocab, document);
 	const field = (term: string, stated: string) => fieldStated(type, persistedAs, term, stated);
 	const status = box === undefined ? undefined : CHECKBOX_STATUS[box];
+	const stated = { ...context.values, ...labelled.values };
+	const literal: Record<string, string> = {};
+	const links: Record<string, TIndividualAddress> = {};
+	for (const [rel, value] of Object.entries(stated)) {
+		if (vocab.relRange(rel) !== REL_RANGE.iri) {
+			literal[rel] = value;
+			continue;
+		}
+		const located = vocab.locatedAt(value.trim().replace(CODE_SPAN, "").trim());
+		const edge = field(rel, rel);
+		if (located === undefined)
+			throw new Error(`the row that declares ${key} states "${value}" for ${rel}, which no persisted type names by an address. Write the address of a record`);
+		const range = type.rangeOf(edge);
+		if (range !== located.persistedAs) throw new Error(`the row that declares ${key} states "${value}" for ${rel}, which names a ${located.persistedAs}, not a ${range}`);
+		links[rel] = located;
+	}
 	const fields: Record<string, string> = {
 		[field(DECLARED_ROW_TERMS.name, "name")]: name,
 		...(description === "" ? {} : { [field(DECLARED_ROW_TERMS.description, "description")]: description }),
 		...(status === undefined ? {} : { [field(DECLARED_ROW_TERMS.status, "status")]: status }),
-		...Object.fromEntries(Object.entries({ ...context.values, ...labelled.values }).map(([rel, value]) => [field(rel, rel), value])),
+		...Object.fromEntries(Object.entries(literal).map(([rel, value]) => [field(rel, rel), value])),
 	};
-	return { persistedAs, id, fields, ...(partOf === undefined ? {} : { partOf }) };
+	return { persistedAs, id, fields, ...(Object.keys(links).length === 0 ? {} : { links }), ...(partOf === undefined ? {} : { partOf }) };
 }
