@@ -28,7 +28,7 @@ import { graphSummary } from "./renderer.js";
 import type { TDrawn, TGraphRenderer } from "../ports.js";
 import type { FocusState } from "../derivations/focus-policy.js";
 import { actionStatusOf, estimatedEffortOf, isReference, referenceRemedyOf, taskStatesOf } from "../derivations/node-presenters.js";
-import { SHU_ATTR, SHU_TAG } from "../../../domains/elements.js";
+import { SHU_ATTR } from "../../../domains/elements.js";
 import { graphEdgeKey, pageConcern, SHU_CONCERNS, SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { CONCERN_ATTRIBUTE, concernSelector, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
@@ -81,24 +81,6 @@ const NODE_ID_ATTR = "data-node-id";
 export const MONOCHROME_STATED = `, ${DRAWN_IN_MONOCHROME}: each type is distinguished by its badge and its group`;
 const EDGE_KEY_ATTR = "data-edge-key";
 const DIMMED: FocusState = "dimmed";
-/** The attribute that names the record whose steps a `<shu-record-steps>` offers. */
-const RECORD_ID_ATTR = "record-id";
-
-/** Holds the steps offered on `node` in `holder`, or removes them where `node` is undefined or a cluster, which isn't a record.
- *  The reading's line of the active node and the scene's visual selection both hold them through this, so a keyboard reader and
- *  a pointer reader reach the same steps of the same record. A holder keeps its element while its record stays the same. */
-export function holdRecordSteps(holder: Element, node: Pick<FGNode, "id" | "type" | "isCluster"> | undefined): void {
-	const held = holder.querySelector(`:scope > ${SHU_TAG.RECORD_STEPS}`);
-	const record = node === undefined || node.isCluster ? undefined : node;
-	if (held !== null && held.getAttribute(RECORD_ID_ATTR) === record?.id) return;
-	held?.remove();
-	if (record === undefined) return;
-	const steps = holder.ownerDocument.createElement(SHU_TAG.RECORD_STEPS);
-	steps.setAttribute("compact", "true");
-	if (record.type !== undefined) steps.setAttribute("label", record.type);
-	steps.setAttribute(RECORD_ID_ATTR, record.id);
-	holder.append(steps);
-}
 
 /** A button that is the way to node `id`: activating it opens the node, focusing it hovers the node. */
 const wayTo = (doc: Document, id: string): HTMLButtonElement => {
@@ -495,13 +477,11 @@ export class A11yRenderer implements TGraphRenderer {
 			type.textContent = n.type;
 			const effort = estimatedEffortOf(n);
 			entry.replaceChildren(label, type, ...(effort === undefined ? [] : [readingEffort(doc, effort)]), ...(states.length === 0 ? [] : [chips]));
-			const li = entry.parentElement;
 			const height = drawnHeightPx(n.id);
 			if (height === null) entry.removeAttribute(SHU_ATTR.DATA_DRAWN_HEIGHT);
 			else entry.setAttribute(SHU_ATTR.DATA_DRAWN_HEIGHT, String(Math.round(height)));
 			if (n.id === active) entry.setAttribute(SHU_ATTR.ARIA_CURRENT, "true");
 			else entry.removeAttribute(SHU_ATTR.ARIA_CURRENT);
-			if (li) holdRecordSteps(li, n.id === active ? n : undefined);
 		}
 	}
 

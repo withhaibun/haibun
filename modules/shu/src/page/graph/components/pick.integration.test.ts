@@ -86,14 +86,3 @@ test("between frames: after the engine moves nodes and before any render, a pres
 	expect(mounted.errors(), `page errors: ${mounted.errors().join("; ")}`).toEqual([]);
 	for (const p of picked) expect(p.opened, `${p.id} at (${p.x.toFixed(0)},${p.y.toFixed(0)}), stale sprite transform?`).toBe(p.id);
 });
-
-test("a selected record shows its steps beside the picture, the same record whose steps the reading's active line holds", { timeout: 30_000 }, async () => {
-	const id = "n-b";
-	await mounted.select(id);
-	const held = await mounted.page.evaluate(() => {
-		const recordOf = (selector: string): string | null | undefined => document.querySelector(`${selector} > shu-record-steps`)?.getAttribute("record-id");
-		const panel = document.querySelector<HTMLElement>("#polymorphic-selection");
-		return { panel: recordOf("#polymorphic-selection"), shown: panel?.hidden === false, reading: recordOf("#polymorphic-a11y li:has(> [aria-current='true'])") };
-	});
-	expect(held).toEqual({ panel: id, shown: true, reading: id });
-});

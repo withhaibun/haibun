@@ -7,7 +7,7 @@ import { SHU_ATTR } from "../../../domains/elements.js";
  */
 import { describe, it, expect, vi } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { A11yRenderer, holdRecordSteps, MONOCHROME_STATED, RESCHEDULE_STEP_MS, type TA11yRendererDeps, type TReadingMarks } from "./a11y-renderer.js";
+import { A11yRenderer, MONOCHROME_STATED, RESCHEDULE_STEP_MS, type TA11yRendererDeps, type TReadingMarks } from "./a11y-renderer.js";
 import { READ_STATE } from "../domains/views.js";
 import { TASK_STATE, TASK_STATES_FIELD } from "@haibun/core/lib/records/domains/task-state.js";
 import { QUEUED_STATUS } from "@haibun/core/lib/records/domains/queue.js";
@@ -414,27 +414,16 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 	});
 });
 
-describe("holdRecordSteps", () => {
-	const stepsIn = (holder: Element): Element[] => [...holder.querySelectorAll("shu-record-steps")];
-
-	it("holds the steps of a record, keeps the same element for the same record, and replaces it for another", () => {
-		const holder = document.createElement("section");
-		holdRecordSteps(holder, { id: "c1", type: "Note" });
-		const [held] = stepsIn(holder);
-		expect([held?.getAttribute("record-id"), held?.getAttribute("label"), held?.getAttribute("compact")]).toEqual(["c1", "Note", "true"]);
-		holdRecordSteps(holder, { id: "c1", type: "Note" });
-		expect(stepsIn(holder)).toEqual([held]);
-		holdRecordSteps(holder, { id: "p1", type: "Principal" });
-		expect(stepsIn(holder).map((el) => el.getAttribute("record-id"))).toEqual(["p1"]);
-	});
-
-	it("removes the steps where the selection ends or is a cluster, which isn't a record", () => {
-		const holder = document.createElement("section");
-		holdRecordSteps(holder, { id: "c1", type: "Note" });
-		holdRecordSteps(holder, { id: "Note", type: "Note", isCluster: true });
-		expect(stepsIn(holder)).toEqual([]);
-		holdRecordSteps(holder, { id: "c1", type: "Note" });
-		holdRecordSteps(holder, undefined);
-		expect(stepsIn(holder)).toEqual([]);
+describe("the steps of the active record", () => {
+	it("offers none in the reading, and opens the record's column when its keyboard reader activates the entry", () => {
+		const { renderer, region, onActivate } = harness({
+			marks: () => ({ active: "c1", tierOf: () => "full", pinned: () => false, shows: () => true, drawnHeightPx: () => null, ego: undefined }),
+		});
+		renderer.draw({ nodes, links });
+		renderer.mark();
+		expect(region.querySelector(`[${SHU_ATTR.ARIA_CURRENT}="true"]`)?.getAttribute("data-node-id"), "the reading states the active node").toBe("c1");
+		expect([...region.querySelectorAll("shu-record-steps")], "the reading holds no steps of its own; the record's column offers them").toEqual([]);
+		region.querySelector<HTMLButtonElement>(`[data-node-id="c1"]`)?.click();
+		expect(onActivate).toHaveBeenCalledWith("c1");
 	});
 });
