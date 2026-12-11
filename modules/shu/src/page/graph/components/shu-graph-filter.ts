@@ -47,6 +47,10 @@ import {
 import { ACCESS_SCOPE, AccessScopeSchema } from "@haibun/core/lib/records/domains/access-ring.js";
 import { isSchemaType } from "../../../derivations/ontology-projection.js";
 import { SCHEMA_TYPES } from "../../../domains/ontology.js";
+import { subSearchSelects, withSubSearch, type TSubSearchControls } from "../../components/sub-search-selects.js";
+import { hasUsableSelectValues, setSelectValues } from "../../controllers/catalog-controller.js";
+import { selectValuesFor } from "../../controllers/read-controller.js";
+import { reportToRun } from "../../controllers/client-log-controller.js";
 import "./shu-chip-group.js";
 import "../../components/shu-field.js";
 import type { TChip } from "./shu-chip-group.js";
@@ -54,6 +58,14 @@ import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { TimelineViewController } from "../../controllers/timeline-view-controller.js";
 import { clamp } from "../../derivations/layout.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
+
+/** The filter's sub-search controls of `type`: keyed by the type, a hyphen and the field, and named by the type and the field. */
+const subSearchesOfFilter = (type: string): TSubSearchControls => ({
+	control: SHU_CONCERNS["graph-filter-query"],
+	option: SHU_CONCERNS["graph-filter-query-option"],
+	keyOf: (field) => `${type}-${field}`,
+	nameOf: (field) => `${type} ${field}`,
+});
 
 const StateSchema = z.object({
 	// The user's EXPLICIT per-type visibility choices (true = shown, false = hidden). A type absent here follows the
@@ -65,6 +77,9 @@ const StateSchema = z.object({
 	// A predicate absent here is shown; only deliberate choices are stored, exactly as with the type overrides.
 	predicateOverrides: z.record(z.string(), z.boolean()),
 	perTypeLimit: z.number().int().positive(),
+	// The class expression that narrows each type's sample to the records it selects (a type absent here draws its sample as it is).
+	// Persisted, kept in a saved scene and written by a link that opens the graph on the records of a field's value.
+	queries: z.record(z.string(), z.string()),
 	recency: z.string(),
 	recencyScope: AccessScopeSchema,
 	showControls: z.boolean(),
@@ -78,6 +93,7 @@ const FILTER_INITIAL_STATE: z.input<typeof StateSchema> = {
 	overrides: {},
 	predicateOverrides: {},
 	perTypeLimit: DEFAULT_PER_TYPE_LIMIT,
+	queries: {},
 	recency: RECENCY_ALL,
 	recencyScope: ACCESS_SCOPE.both,
 	showControls: false,
@@ -115,7 +131,7 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 	/** The hidden/limit choice persists across reloads (ShuElement.persistFields). The main graph's key is shared by every
 	 *  embedded filter of the main graph; a host whose choices stay independent (a class browser scoped to the schema) provides
 	 *  its own graph scope, giving its filter its own store. */
-	static persistFields = ["overrides", "predicateOverrides", "perTypeLimit", "recency", "recencyScope"] as const;
+	static persistFields = ["overrides", "predicateOverrides", "perTypeLimit", "queries", "recency", "recencyScope"] as const;
 	/** The graph scope the host above it provides. */
 	readonly #scope = consumeGraphScope(this);
 
@@ -128,18 +144,26 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 	 * combine these overrides with the hidden groups via `effectiveHiddenTypes`: the default is
 	 * never persisted here. A field the store doesn't hold keeps its initial state; stored fields the schema refuses throw,
 	 * as the instance's own restore does. */
-	static getPersistedFilter(scope: string): { overrides: Record<string, boolean>; hiddenPredicates: string[]; perTypeLimit: number; recency: TRecencyFilter } {
+	static getPersistedFilter(scope: string): {
+		overrides: Record<string, boolean>;
+		hiddenPredicates: string[];
+		perTypeLimit: number;
+		queries: Record<string, string>;
+		recency: TRecencyFilter;
+	} {
 		const parsed = StateSchema.safeParse({ ...FILTER_INITIAL_STATE, ...storedFields(SHU_TAG.GRAPH_FILTER, scope) });
 		if (!parsed.success) throw new Error(`the fields stored for <${SHU_TAG.GRAPH_FILTER}> don't match its schema (${errorDetail(parsed.error)}). Remove its cookie.`);
 		return {
 			overrides: parsed.data.overrides,
 			hiddenPredicates: explicitlyHidden(parsed.data.predicateOverrides),
 			perTypeLimit: parsed.data.perTypeLimit,
+			queries: parsed.data.queries,
 			recency: { preset: parsed.data.recency, scope: parsed.data.recencyScope },
 		};
 	}
 
 	private knownClusters = new Map<string, TCluster>();
+	private valuesRequested = new Set<string>();
 	private quads: TQuad[] = [];
 	private activeAccessKeys: ReadonlySet<string> | null = null;
 	/** The type an index states as the host's subject, which scopes the legend as it scopes the graph, or null for the whole store. */
@@ -210,6 +234,7 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 					overrides: this.state.overrides,
 					hiddenPredicates: this.hiddenPredicates(),
 					perTypeLimit: this.state.perTypeLimit,
+					queries: this.state.queries,
 					recency: { preset: this.state.recency, scope: this.state.recencyScope },
 				},
 				bubbles: true,
@@ -301,6 +326,50 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 		this.dispatchChange();
 	}
 
+	/** Narrows the sample of `type` to the records the sub-search of `field` selects, or draws it whole where `value` is empty. */
+	private onSubSearch(type: string, field: string, value: string): void {
+		const { [type]: _, ...others } = this.state.queries;
+		const x = withSubSearch(type, this.state.queries[type] ?? null, field, value);
+		this.setState({ queries: x === null ? others : { ...others, [type]: x } });
+		this.dispatchChange();
+	}
+
+	/** Narrows the samples to `queries`, each type's class expression, as a link that opens the graph on a field's value states them. */
+	setQueries(queries: Record<string, string>): void {
+		this.setState({ queries });
+		this.dispatchChange();
+	}
+
+	/** States how many records of a queried type the graph draws and how many it leaves out. */
+	private restOf(type: string): TemplateResult {
+		const cluster = this.knownClusters.get(type);
+		const text = cluster === undefined ? `${type}: not read yet` : `${type}: ${cluster.sampledCount} drawn, ${cluster.omittedCount} not drawn`;
+		return html`<span class="meta" data-concern=${SHU_CONCERNS["graph-filter-queried-rest"]} data-concern-key=${type}>${text}</span>`;
+	}
+
+	/** Draws every record of each type's sample: the queries are cleared. */
+	private clearQueries = (): void => {
+		this.setState({ queries: {} });
+		this.dispatchChange();
+	};
+
+	/** Reads the values the fields of `type` take, which its sub-searches offer, once for each type the filter draws. */
+	private loadSubSearchValues(types: readonly string[]): void {
+		for (const type of types) {
+			if (this.valuesRequested.has(type) || hasUsableSelectValues(type)) continue;
+			this.valuesRequested.add(type);
+			void Promise.resolve()
+				.then(() => selectValuesFor(type))
+				.then(
+					(values) => {
+						setSelectValues(type, values);
+						this.requestUpdate();
+					},
+					(err: unknown) => reportToRun("warn", SHU_TAG.GRAPH_FILTER, "the sub-searches' values were not read", { error: errorDetail(err) }),
+				);
+		}
+	}
+
 	/** The "solo" tool: press it, then a type or property chip, and only that one shows (the rest hide). */
 	private toggleSolo = (): void => {
 		const soloWaiting = !this.state.soloWaiting;
@@ -350,11 +419,19 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 		const predicateChips = derivePredicates(visibleQuads).map(
 			(p): TChip => ({ id: p.predicate, label: p.predicate, checked: !hiddenPreds.has(p.predicate), count: counted(p.count) }),
 		);
+		const shownDataTypes = types.filter((t) => !isSchemaType(t) && !hiddenTypes.has(t));
+		if (this.state.showControls) this.loadSubSearchValues(shownDataTypes);
+		const queried = Object.keys(this.state.queries).length > 0;
 		return this.rows([
 			html`<shu-chip-group name="types" .chips=${clusters.filter((c) => !isSchemaType(c.type) && !grouped.has(c.type)).map(typeChip)} .onToggle=${this.onChipToggle} .onPreview=${this.onChipPreview}></shu-chip-group>
 				${groupChipsTpl}
 				<button type="button" class="solo" data-concern=${SHU_CONCERNS["graph-filter-solo"]} ${this.controlOf("soloWaiting")} @click=${this.toggleSolo}>1️⃣</button>`,
 			html`<shu-chip-group name="properties" .chips=${predicateChips} .onToggle=${this.onPredicateToggle}></shu-chip-group>`,
+			html`${shownDataTypes.flatMap((type) =>
+				subSearchSelects(type, this.state.queries[type] ?? null, subSearchesOfFilter(type), (field, value) => this.onSubSearch(type, field, value)),
+			)}
+				${Object.keys(this.state.queries).map((type) => this.restOf(type))}
+				<button type="button" data-concern=${SHU_CONCERNS["graph-filter-queries-clear"]} ?disabled=${!queried} @click=${this.clearQueries}>show every record</button>`,
 			html`<shu-field label="classes &amp; predicates" trailing>
 					<input type="checkbox" data-concern=${SHU_CONCERNS["graph-filter-schema"]} .checked=${schemaShown} @change=${this.onSchemaToggle} />
 				</shu-field>

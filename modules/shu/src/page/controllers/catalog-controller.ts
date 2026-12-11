@@ -207,6 +207,9 @@ export function getSelectValues(label: string): Record<string, string[]> {
 	return values;
 }
 
+/** The fields whose sub-searches the page holds values of, for the type `label`. */
+export const subSearchFields = (label: string): string[] => (hasSelectValues(label) ? Object.keys(getSelectValues(label)) : []);
+
 /** Whether a type's dropdown values hold an option, where an empty list was read before the data existed. */
 export const hasUsableSelectValues = (label: string): boolean => hasSelectValues(label) && Object.values(getSelectValues(label)).some((v) => v.length > 0);
 

@@ -431,7 +431,11 @@ export function matchesQuadPattern(q: TQuad, p: TQuadPattern): boolean {
  * serves to a peer: its own layer and its backing stores. A federated read states `"own"`, since a peer is authoritative
  * for what it hosts, and a view of views would recurse on a federation cycle.
  */
-export type TClusteredQuadsOpts = { perTypeLimit: number; types?: string[]; accessLevel: AccessLevel; scope?: "own" | "federated" };
+export type TClusteredQuadsOpts = { perTypeLimit: number; types?: string[]; accessLevel: AccessLevel; scope?: "own" | "federated"; only?: TOnlyRecords };
+
+/** The records a clustered read samples of a type, by the ids of each type it names: a type named here samples those records alone, and its
+ *  cluster still counts every record the type holds. A type it doesn't name samples as it does without it. */
+export type TOnlyRecords = Readonly<Record<string, readonly string[]>>;
 
 /** A type's part of a clustered read: how many individuals it holds, which the sample includes, and how each is titled and served. */
 const ClusterSchema = z.object({

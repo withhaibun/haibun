@@ -98,6 +98,8 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 	// a hidden group's default is re-applied every load and a toggle is the only thing that sticks. A host reads them
 	// for a read of its own that hides what the reader hid.
 	protected filterOverrides: Record<string, boolean> = {};
+	/** The class expression of each type whose sample the filter narrows to the records it selects (from <shu-graph-filter>). */
+	protected filterQueries: Record<string, string> = {};
 	private recencyFilter: TRecencyFilter = { preset: RECENCY_ALL, scope: ACCESS_SCOPE.both };
 	private activeAccessKeys: ReadonlySet<string> | null = null;
 
@@ -170,6 +172,17 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		return scene;
 	}
 
+	/** The queries a pane opened on the graph carries (a filter link's records): the filter narrows each type's sample to them. A pane
+	 *  that carries a step's products instead leaves the queries as they are. */
+	set products(data: Record<string, unknown>) {
+		const { queries } = this.productsAs(z.looseObject({ queries: z.record(z.string(), z.string()).optional() }), data);
+		if (queries === undefined) return; // the products of a step's end, which the graph reads from its carrier
+		const filter = this.filterEl;
+		if (filter) filter.setQueries(queries);
+		else this.pendingQueries = queries; // a pane opens its view before the view renders its filter
+	}
+	private pendingQueries: Record<string, string> | undefined;
+
 	protected get filterEl(): ShuGraphFilter | null {
 		return this.querySelector("shu-graph-filter");
 	}
@@ -184,6 +197,8 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 	 *  same way are wired here. A host adds its own outputs after awaiting this. */
 	protected async onGraphConnected(): Promise<void> {
 		await this.updateComplete; // renders the filter and creates the <shu-graph-scene> child
+		if (this.pendingQueries) this.filterEl?.setQueries(this.pendingQueries);
+		this.pendingQueries = undefined;
 		// A graph a host embeds is found by the host's page target, so a page holding it beside the main graph finds one of each.
 		if (!this.usesExternalData) this.dataset.concern = this.rootConcern;
 		// Hovering a type chip previews its cluster: every other type dims while the pointer is on it.
@@ -250,10 +265,11 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		this.graphInitialized = true;
 
 		this.autoListen(this, SHU_EVENT.GRAPH_FILTER_CHANGE, ((
-			e: CustomEvent<{ overrides: Record<string, boolean>; hiddenPredicates: string[]; perTypeLimit: number; recency?: TRecencyFilter }>,
+			e: CustomEvent<{ overrides: Record<string, boolean>; hiddenPredicates: string[]; perTypeLimit: number; queries: Record<string, string>; recency?: TRecencyFilter }>,
 		) => {
 			// The filter reports the user's explicit overrides; hidden = those combined with each cluster's declared default.
 			this.filterOverrides = e.detail.overrides;
+			this.filterQueries = e.detail.queries;
 			if (e.detail.recency) this.recencyFilter = e.detail.recency;
 			this.setGraphState({ hiddenPredicates: e.detail.hiddenPredicates, perTypeLimit: e.detail.perTypeLimit });
 			if (this.connecting) return;
@@ -276,6 +292,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		// shares the main graph's choices. hiddenGraphs is computed (defaults + overrides) as the data arrives.
 		const initial = ShuGraphFilter.getPersistedFilter(this.graphScope().persist);
 		this.filterOverrides = initial.overrides;
+		this.filterQueries = initial.queries;
 		this.recencyFilter = initial.recency;
 		this.setGraphState({ hiddenPredicates: initial.hiddenPredicates, perTypeLimit: initial.perTypeLimit });
 		if (this.usesExternalData) {
@@ -426,7 +443,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 	/** Read the scope's snapshot again and draw it. */
 	protected async refetchSnapshot(opts: { perTypeLimit: number; types?: string[] }): Promise<void> {
 		try {
-			const snap = await this.data.readSnapshot(opts.perTypeLimit, opts.types);
+			const snap = await this.data.readSnapshot(opts.perTypeLimit, opts.types, this.filterQueries);
 			this.taskStatesRead = snap.taskStates;
 			for (const c of snap.clusters) this.knownClusters.set(c.type, c);
 			// On-demand subjects are in the fresh snapshot now; clearing lets one re-load if a new limit sampled it out.

@@ -27,16 +27,19 @@ type TSnapshotScope = {
 	held: () => TCachedGraph;
 	model: (perTypeLimit: number) => QuadGraphModel;
 	accessLevel: AccessLevel;
+	/** Reports in the page's log that the read differs from the request. */
+	warn: (message: string) => void;
 };
 
 /** What a view reads of a snapshot: its scope, the per-type limit, the types it shows, and whether it reads again what it holds. */
-type TSnapshotAsk = { scope: string; perTypeLimit: number; types: readonly string[] | undefined; again: boolean };
+type TSnapshotAsk = { scope: string; perTypeLimit: number; types: readonly string[] | undefined; queries: Readonly<Record<string, string>>; again: boolean };
 
 /** The key a snapshot is held under: its limit, its types in one order, and its ceiling. */
 export const snapshotKey = (ask: TSnapshotAsk, accessLevel: string): TSnapshotKey => ({
 	perTypeLimit: ask.perTypeLimit,
 	types: ask.types === undefined || ask.types.length === 0 ? "*" : [...ask.types].sort().join(","),
 	accessLevel,
+	queries: JSON.stringify(Object.entries(ask.queries).sort(([a], [b]) => a.localeCompare(b))),
 });
 
 /** Returns the snapshot `ask` names: the one its scope holds under the same key, unless the ask reads it again, else a new read. */
@@ -60,7 +63,7 @@ async function siteRead(
 		const step = stepNamed(await scope.steps(), CLUSTERED_READ);
 		if (step === undefined) return { unread: new Error(`actuality's steps don't hold a step named "${CLUSTERED_READ}"`) };
 		method = step.method;
-		const params = { perTypeLimit: ask.perTypeLimit, types, accessLevel: scope.accessLevel };
+		const params = { perTypeLimit: ask.perTypeLimit, types, accessLevel: scope.accessLevel, ...(Object.keys(ask.queries).length === 0 ? {} : { queries: ask.queries }) };
 		return await scope.conduit().follow(reads(step.method, params), "the graph's clustered sample", ServedSnapshotSchema);
 	} catch (err) {
 		if (!isServerUnreachable(err)) throw err;
@@ -74,6 +77,9 @@ async function read(scope: TSnapshotScope, store: SnapshotStore, ask: TSnapshotA
 	const model = scope.model(ask.perTypeLimit);
 	const types = ask.types === undefined ? undefined : [...ask.types];
 	const site = await siteRead(scope, ask, types);
+	// A page that holds records, as a report does, can't read the records a query selects, which the site's index selects: it draws what it holds.
+	if ("unread" in site && Object.keys(ask.queries).length > 0)
+		scope.warn(`the site can't be read, so the graph draws the records the page holds, without the queries of ${Object.keys(ask.queries).join(", ")}`);
 	const clustered: TClusteredQuads = "unread" in site ? await scope.held().getClusteredQuads({ perTypeLimit: ask.perTypeLimit, types, accessLevel: scope.accessLevel }) : site;
 	if ("unread" in site && clustered.quads.length === 0) throw site.unread;
 	if (!("unread" in site)) void scope.served().setMany(clustered.quads); // the page keeps what the site returned, for a later read without the site

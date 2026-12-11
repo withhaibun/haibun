@@ -13,7 +13,7 @@ import { declareSpec } from "../../../test/catalog-fixture.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import "./shu-chip-group.js";
 import { COUNT_CEILING, statedTotal } from "@haibun/core/lib/domains/hypermedia.js";
-import { SHU_TARGETS } from "../../../domains/concern-targets.js";
+import { SHU_CONCERNS, SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 const cluster = (type: string): TCluster => ({ type, totalCount: 2, sampledCount: 2, omittedCount: 0, sampledSubjects: [`${type}-1`, `${type}-2`], displayLabels: {} });
@@ -145,6 +145,25 @@ describe("shu-graph-filter host modes", () => {
 		await plain.updateComplete;
 		expect((plain as unknown as { persistKey: string }).persistKey).toBe(MAIN_GRAPH_SCOPE);
 		expect(plain.state.perTypeLimit, "the main graph's store holds its own").not.toBe(7);
+	});
+});
+
+describe("the queries that narrow each type's sample", () => {
+	beforeEach(() => {
+		declareSpec({ types: [] });
+		document.body.innerHTML = "";
+	});
+
+	it("reports a type's query to the host, keeps it, and draws every record again once it is cleared", async () => {
+		const el = await mount(false);
+		const reported: Array<Record<string, string>> = [];
+		el.addEventListener(SHU_EVENT.GRAPH_FILTER_CHANGE, (e) => reported.push((e as CustomEvent<{ queries: Record<string, string> }>).detail.queries));
+		el.setQueries({ Email: 'folder value "Drafts"' });
+		expect(reported.at(-1)).toEqual({ Email: 'folder value "Drafts"' });
+		expect(el.state.queries).toEqual({ Email: 'folder value "Drafts"' });
+		await el.updateComplete;
+		el.shadowRoot?.querySelector<HTMLButtonElement>(`[data-concern="${SHU_CONCERNS["graph-filter-queries-clear"]}"]`)?.click();
+		expect(reported.at(-1)).toEqual({});
 	});
 });
 

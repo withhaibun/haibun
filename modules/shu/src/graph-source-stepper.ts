@@ -23,6 +23,7 @@ import { compiledDensity, readRecordQuery } from "@haibun/core/lib/records/pipel
 import { withReadStates } from "@haibun/core/lib/records/pipelines/read-states.js";
 import { TaskStatesReadSchema } from "@haibun/core/lib/records/domains/task-state.js";
 import { actionRefused } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { RefusalError } from "@haibun/core/lib/domains/refusal-terms.js";
 import { DOMAIN_RECORD_ID, DOMAIN_LINK, DOMAIN_NUMBER, DOMAIN_PRINCIPAL_REF } from "@haibun/core/lib/domains/domains.js";
 import { clusteredQuads, federate, graphAxiomsOf, logicOf, recordWithFrame, sampleTaskStates, selectValues, servingSite } from "./pipelines/graph-source.js";
 import { DOMAIN_LOGIC_VIEW } from "@haibun/core/lib/records/domains/axioms.js";
@@ -75,14 +76,18 @@ const DOMAIN_VIEW_SHOWN = "view-shown";
  *  whether a federated read requests the peer's own data rather than its view of the world (see TClusteredQuadsOpts). */
 const DOMAIN_ACCESS_QUERY_LEVEL = "access-query-level";
 const DOMAIN_TYPE_NAMES = "type-names";
+const DOMAIN_TYPE_QUERIES = "type-queries";
 const DOMAIN_READ_SCOPE = "read-scope";
 const TypeNamesSchema = z.array(z.string());
+/** The class expression, in Manchester syntax, of each type whose sample is the records it selects. */
+const TypeQueriesSchema = z.record(z.string(), z.string());
 const ReadScopeSchema = z.enum(["own", "federated"]);
 declare module "@haibun/core/lib/domains/domains.js" {
 	interface DomainTypes {
 		[DOMAIN_VIEW_SHOWN]: z.output<typeof ViewShownSchema>;
 		[DOMAIN_ACCESS_QUERY_LEVEL]: z.output<typeof AccessQueryLevelSchema>;
 		[DOMAIN_TYPE_NAMES]: z.output<typeof TypeNamesSchema>;
+		[DOMAIN_TYPE_QUERIES]: z.output<typeof TypeQueriesSchema>;
 		[DOMAIN_READ_SCOPE]: z.output<typeof ReadScopeSchema>;
 	}
 	interface DomainInputTypes {
@@ -113,6 +118,11 @@ const GRAPH_SOURCE_DOMAINS: TDomainDefinition[] = [
 	}),
 	declareDomain({ selectors: [DOMAIN_ACCESS_QUERY_LEVEL], schema: AccessQueryLevelSchema, description: "The access level a read requests, or all of them" }),
 	declareDomain({ selectors: [DOMAIN_TYPE_NAMES], schema: fromJsonText(TypeNamesSchema), description: "The names of the types a read reads" }),
+	declareDomain({
+		selectors: [DOMAIN_TYPE_QUERIES],
+		schema: fromJsonText(TypeQueriesSchema),
+		description: "The class expression of each type whose sample is the records it selects",
+	}),
 	declareDomain({
 		selectors: [DOMAIN_READ_SCOPE],
 		schema: ReadScopeSchema,
@@ -184,7 +194,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 		},
 		getClusteredQuads: {
 			readsAt: Access.public,
-			gwta: `get clustered quads of {perTypeLimit: ${DOMAIN_NUMBER}} of each type at {accessLevel: ${DOMAIN_ACCESS_QUERY_LEVEL}}( of {types: ${DOMAIN_TYPE_NAMES}})?( over {scope: ${DOMAIN_READ_SCOPE}})?`,
+			gwta: `get clustered quads of {perTypeLimit: ${DOMAIN_NUMBER}} of each type at {accessLevel: ${DOMAIN_ACCESS_QUERY_LEVEL}}( of {types: ${DOMAIN_TYPE_NAMES}})?( selecting {queries: ${DOMAIN_TYPE_QUERIES}})?( over {scope: ${DOMAIN_READ_SCOPE}})?`,
 			description:
 				"Returns the clustered sample a graph view draws, of at most the count of records of each type at the access level: the quads, and per type what was sampled and what was left out, with the site that serves each sampled subject, and the task states of each sampled record of a type that states actionStatus. Reads only the types named where the line names them, and only what the instance serves to a peer where the scope is own. Fails, stating why the read failed, where the read throws.",
 			contract: { products: DOMAIN_CLUSTERED_QUADS },
@@ -196,6 +206,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 					const sample = await clusteredQuads(world, asked);
 					return actionOKWithProducts({ ...sample, taskStates: await sampleTaskStates(taskStatesPorts(world), world, sample.clusters) });
 				} catch (err) {
+					if (err instanceof RefusalError) return actionRefused(err.refused, err.remedy);
 					return actionNotOK(`the clustered sample wasn't read: ${errorDetail(err)}`);
 				}
 			},

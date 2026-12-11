@@ -848,9 +848,13 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 
 		const seen = this.seen(opts.accessLevel);
 		const held = opts.types === undefined ? [...this.quads] : opts.types.flatMap((type) => [...this.quads.ofGraph(type)]);
-		const localClustered = sliceQuadsPerType(held.filter(seen), opts.perTypeLimit, allQuads, (type) => this.declarations?.().of(type));
+		const named = (quad: TQuad): boolean => opts.only?.[quad.namedGraph]?.includes(quad.subject) ?? true;
+		const localClustered = sliceQuadsPerType(held.filter(seen).filter(named), opts.perTypeLimit, allQuads, (type) => this.declarations?.().of(type));
 		allQuads.push(...localClustered.quads);
-		for (const c of localClustered.clusters) mergeCluster(c);
+		// A type sampled by the records a caller names still counts every record this layer holds of it.
+		const holding = (type: string): number => new Set(held.filter(seen).flatMap((quad) => (quad.namedGraph === type ? [quad.subject] : []))).size;
+		for (const c of localClustered.clusters)
+			mergeCluster(opts.only?.[c.type] === undefined ? c : { ...c, totalCount: holding(c.type), omittedCount: holding(c.type) - c.sampledCount });
 
 		allQuads.sort((a, b) => a.timestamp - b.timestamp);
 		return { quads: allQuads, clusters: [...clustersByType.values()] };

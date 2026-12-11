@@ -155,6 +155,11 @@ export class RemoteQuadStore implements IQuadStore {
 	async getClusteredQuads(opts: TClusteredQuadsOpts): Promise<TClusteredQuads> {
 		const types = opts.types ? opts.types.filter((t) => this.config.graphs.includes(t)) : [...this.config.graphs];
 		if (types.length === 0) return { quads: [], clusters: [] };
+		const named = types.filter((type) => opts.only?.[type] !== undefined);
+		if (named.length > 0)
+			throw new Error(
+				`a remote store samples its types as the peer states them and doesn't sample the records of ${named.join(", ")} that a caller names: read them from the peer, or without naming records`,
+			);
 		const site = this.site;
 		const r = await this.call("getClusteredQuads", { perTypeLimit: opts.perTypeLimit, types, accessLevel: opts.accessLevel, scope: opts.scope }, ClusteredQuadsSchema);
 		const defaultSite = r.site ?? site;

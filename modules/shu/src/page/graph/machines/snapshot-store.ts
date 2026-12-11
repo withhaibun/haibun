@@ -14,7 +14,8 @@ type TScope = { held: THeld | undefined };
 /** A scope's snapshot before anything is read into it. */
 const EMPTY: TGraphSnapshot = { quads: [], clusters: [] };
 
-const sameKey = (a: TSnapshotKey, b: TSnapshotKey): boolean => a.perTypeLimit === b.perTypeLimit && a.types === b.types && a.accessLevel === b.accessLevel;
+const sameKey = (a: TSnapshotKey, b: TSnapshotKey): boolean =>
+	a.perTypeLimit === b.perTypeLimit && a.types === b.types && a.accessLevel === b.accessLevel && a.queries === b.queries;
 
 export class SnapshotStore {
 	readonly #scopes = new Map<string, TScope>();

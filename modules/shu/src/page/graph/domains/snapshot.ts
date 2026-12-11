@@ -33,5 +33,5 @@ export type TViewContext = { activeViewId: string | null };
 /** Fired after a scope's snapshot or the shared view context changes. */
 export type TSnapshotListener = (snapshot: TGraphSnapshot | null, context: TViewContext) => void;
 
-/** What a snapshot was read under: the per-type limit, the types, and the visibility ceiling. A change of any reads it again. */
-export type TSnapshotKey = { perTypeLimit: number; types: string; accessLevel: string };
+/** What a snapshot was read under: the per-type limit, the types, the class expression of each type whose sample the query selects (one JSON text, in the types' order), and the visibility ceiling. A change of any reads it again. */
+export type TSnapshotKey = { perTypeLimit: number; types: string; accessLevel: string; queries: string };

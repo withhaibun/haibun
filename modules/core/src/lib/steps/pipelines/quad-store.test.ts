@@ -138,6 +138,16 @@ describe("backing routing is shared along the store chain, and a registration ne
 	});
 });
 
+describe("a clustered read of the records a caller names", () => {
+	it("samples the named records of a type in this store's own layer, and counts the type's every record", async () => {
+		const store = storeDeclaring({ Step: {} });
+		await Promise.all(["s0", "s1", "s2"].map((id) => store.merge({ "@type": "Step", id, name: id, accessLevel: Access.private })));
+		const { quads, clusters } = await store.getClusteredQuads({ perTypeLimit: 10, accessLevel: "private", only: { Step: ["s1"] } });
+		expect(new Set(quads.map((q) => q.subject))).toEqual(new Set(["s1"]));
+		expect(clusters.find((c) => c.type === "Step")).toMatchObject({ sampledSubjects: ["s1"], totalCount: 3, omittedCount: 2 });
+	});
+});
+
 describe("federated clustered reads (reads-first federation)", () => {
 	const peer = (site: string, type: string, subject: string) => ({
 		site,

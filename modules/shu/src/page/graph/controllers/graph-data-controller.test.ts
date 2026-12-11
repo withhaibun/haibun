@@ -228,14 +228,22 @@ describe("the graph a page caches, without a server to query", () => {
 			{ accessLevel: Access.private, subject: "c2", predicate: "content", object: "two", namedGraph: "Note", timestamp: 2 },
 		]);
 		installGraph(store);
-		const snapshot = await new GraphDataController(() => "carried").readSnapshot(10, undefined);
+		const snapshot = await new GraphDataController(() => "carried").readSnapshot(10, undefined, {});
 		expect(snapshot.quads.length, "the graph it caches").toBe(2);
 		expect(Array.isArray(snapshot.clusters), "clustered by the store, not by a captured response").toBe(true);
 	});
 
 	it("reports that the graph is not available when it doesn't cache one and a server doesn't respond", async () => {
 		installGraph(pageCache());
-		await expect(new GraphDataController(() => "empty").readSnapshot(10, undefined)).rejects.toThrow();
+		await expect(new GraphDataController(() => "empty").readSnapshot(10, undefined, {})).rejects.toThrow();
+	});
+
+	it("draws the records it holds without the queries where the site can't be read, and reports it", async () => {
+		const store = pageCache();
+		await store.setMany([{ accessLevel: Access.private, subject: "c1", predicate: "content", object: "one", namedGraph: "Note", timestamp: 1 }]);
+		installGraph(store);
+		const snapshot = await new GraphDataController(() => "queried").readSnapshot(10, undefined, { Note: 'content value "one"' });
+		expect(snapshot.quads.length, "the graph it holds, whole").toBe(1);
 	});
 
 	it("reports the site's failure, and doesn't read the graph it caches, where the site responds with an error", async () => {
@@ -243,7 +251,7 @@ describe("the graph a page caches, without a server to query", () => {
 		await store.setMany([{ accessLevel: Access.private, subject: "c1", predicate: "content", object: "one", namedGraph: "Note", timestamp: 1 }]);
 		installGraph(store);
 		globalThis.fetch = () => Promise.resolve(new Response("the site failed", { status: 500 }));
-		await expect(new GraphDataController(() => "faulted").readSnapshot(10, undefined)).rejects.toThrow();
+		await expect(new GraphDataController(() => "faulted").readSnapshot(10, undefined, {})).rejects.toThrow();
 	});
 });
 

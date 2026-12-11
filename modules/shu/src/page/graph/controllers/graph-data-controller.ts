@@ -18,13 +18,14 @@ import { StoreAccessPageSchema, storeAccessQueryJson, storeAccessToEntry, type T
 import { cachedGraph, servedGraph } from "../../client-cache/controllers/device-controller.js";
 import { carriedProducts } from "../../controllers/hydration-controller.js";
 import { appAccessLevel } from "../../controllers/view-query-controller.js";
+import { reportToRun } from "../../controllers/client-log-controller.js";
 
 const accessLevel = (): AccessLevel => appAccessLevel() as AccessLevel;
 const model = (perTypeLimit: number): QuadGraphModel => new QuadGraphModel(perTypeLimit, getRels, getTitledBy, getOwnedEdges);
 /** The snapshot a scope starts with where streamed data or a pin arrives before its first read. */
 const fresh = () => ({
 	model: model(DEFAULT_PER_TYPE_LIMIT),
-	key: snapshotKey({ scope: "", perTypeLimit: DEFAULT_PER_TYPE_LIMIT, types: undefined, again: false }, accessLevel()),
+	key: snapshotKey({ scope: "", perTypeLimit: DEFAULT_PER_TYPE_LIMIT, types: undefined, queries: {}, again: false }, accessLevel()),
 });
 
 /** Listen to a scope's snapshot and to the view context. Returns the end of the subscription. */
@@ -45,6 +46,10 @@ export function mergeIntoSnapshots(quads: readonly TQuad[]): void {
 	void servedGraph().setMany([...quads]);
 }
 
+/** The source and the level of what the controller reports in the page's log. */
+const GRAPH_DATA_SOURCE = "graph-data";
+const LOG_WARN = "warn";
+
 /** Pin subjects into a scope's snapshot, so streamed data never evicts what a reader revealed. */
 export const pinSubjects = (subjects: Iterable<string>, scope: string): void => pageGraphSnapshots().pin(scope, subjects, fresh);
 
@@ -52,8 +57,8 @@ export class GraphDataController {
 	/** `scope` returns the snapshot the view reads, "" for the shared main graph or a view's own, at each read, since the view's graph scope arrives as the view connects. */
 	constructor(private readonly scope: () => string) {}
 
-	/** Read the scope's snapshot again, at `perTypeLimit`, of `types` or of every type. */
-	readSnapshot(perTypeLimit: number, types: readonly string[] | undefined): Promise<TReadSnapshot> {
+	/** Read the scope's snapshot again, at `perTypeLimit`, of `types` or of every type, the records `queries` select of each type it names. */
+	readSnapshot(perTypeLimit: number, types: readonly string[] | undefined, queries: Readonly<Record<string, string>>): Promise<TReadSnapshot> {
 		const scope = {
 			steps: () => readSteps(registryScope()),
 			conduit: pageConduit,
@@ -62,8 +67,9 @@ export class GraphDataController {
 			held: cachedGraph,
 			model,
 			accessLevel: accessLevel(),
+			warn: (message: string) => reportToRun(LOG_WARN, GRAPH_DATA_SOURCE, message),
 		};
-		return readSnapshot(scope, pageGraphSnapshots(), { scope: this.scope(), perTypeLimit, types, again: true });
+		return readSnapshot(scope, pageGraphSnapshots(), { scope: this.scope(), perTypeLimit, types, queries, again: true });
 	}
 
 	/** Bring the neighbourhood of the record `label` `id` names into the snapshot, pinned, and return the types it touched. */
