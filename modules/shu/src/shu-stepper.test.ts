@@ -16,6 +16,9 @@ import { buildSpaHtml } from "./derivations/page-html.js";
 import { mayFrame } from "./derivations/content-security-policy.js";
 import { EMBEDDER_ORIGIN_OPTION, PAGE_ASSETS, PAGE_BUNDLE_JS, PAGE_BUNDLE_JS_RELATIVE } from "./domains/serving.js";
 import { gunzipSync } from "node:zlib";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { actualityClock } from "@haibun/core/lib/actuality/root.js";
 import { stubVerifier } from "@haibun/core/lib/test/fake-authority.js";
 
@@ -156,6 +159,23 @@ describe("the app a deployment serves", () => {
 		expect(embedded.page, "and the page reads the origin to accept messages from").toContain(`"embedderOrigin":"${EMBEDDER}"`);
 		expect(new ShuStepper().options.EMBEDDER_ORIGIN.parse("an origin").parseError).toMatch(/isn't an origin/);
 		expect(getStepperOptionName(ShuStepper, "EMBEDDER_ORIGIN"), "a page that can't frame shu names the option").toBe(EMBEDDER_ORIGIN_OPTION);
+	});
+
+	it("serves the page's bundles from the folder a host's build writes them in, where the deployment names one", async () => {
+		const pageDir = mkdtempSync(join(tmpdir(), "shu-page-bundles-"));
+		writeFileSync(join(pageDir, PAGE_BUNDLE_JS.slice(PAGE_ASSETS.length + 1)), "host's own copy of the page bundle");
+		const served = new ShuStepper();
+		const w = getDefaultWorld();
+		w.moduleOptions = { ...w.moduleOptions, [getStepperOptionName(ShuStepper, "PAGE_DIR")]: pageDir };
+		const routes: TAddRoute = vi.fn();
+		w.runtime[WEBSERVER] = fakeServer(routes, []);
+		await served.setWorld(w, []);
+		await served.steps.serveShuApp.action({ path: "/spa" });
+		const serve = routes.mock.calls.find(([, path]) => path === `${PAGE_ASSETS}/:file`)?.[3] as (c: unknown) => Promise<{ body: unknown; status: number }>;
+		const c = { req: { path: PAGE_BUNDLE_JS, header: () => undefined }, header: () => undefined, body: (body: unknown, status = 200) => ({ body, status }) };
+		expect((await serve(c)).body, "the host's bundle, not shu's own").toBe("host's own copy of the page bundle");
+		rmSync(pageDir, { recursive: true, force: true });
+		expect(served.options.PAGE_DIR.parse("build/assets/page").parseError).toMatch(/isn't a folder's path/);
 	});
 
 	it("writes the page that pairs a browser's key into each page where the deployment names one, which a page without access links", async () => {

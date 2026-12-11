@@ -74,14 +74,15 @@ function fontBytes(path: string): ArrayBuffer {
 	return copy.buffer;
 }
 
-/** The bundle files under `build/`. */
-export function bundleFile(): TBundleFile {
+/** The bundle files the page's build writes, read from `pageDir`: shu's own `build/assets/page`, or the folder a host whose
+ *  build writes the page's bundles beside its views serves them from. */
+export function bundleFile(pageDir: string = PAGE_DIR): TBundleFile {
 	return {
 		pageFile: (path) => {
-			const file = join(PAGE_DIR, path);
+			const file = join(pageDir, path);
 			return PAGE_FILE.test(path) && existsSync(file) ? servedAsset(file) : undefined;
 		},
-		pageBuiltAt: (file) => built(join(PAGE_DIR, file), `the page's bundle ${file}`, writtenAt).toISOString(),
+		pageBuiltAt: (file) => built(join(pageDir, file), `the page's bundle ${file}`, writtenAt).toISOString(),
 		whole: (file) => built(join(WHOLE_DIR, file), `the bundle ${file}`, servedAsset).content,
 		derived: (content) => taggedAsset(content, `"${sha256(content)}"`),
 		labelFont: () => fontBytes(LABEL_FONT_FILE),

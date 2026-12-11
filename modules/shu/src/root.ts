@@ -13,6 +13,18 @@ import type { TBundleFile, TGzipText, TOpenPeerGraphSource, TReportFile } from "
 /** The bundles under `build/`, one reader for the process. */
 export const servedBundles: TBundleFile = bundleFile();
 
+/** The page's bundles as a deployment serves them: shu's own build, or the folder its PAGE_DIR option names, where the
+ *  deployment's build writes the page's bundles beside its own views. */
+const pageReaders = new Map<string, TBundleFile>();
+export const servedPageBundles = (pageDir: string | undefined): TBundleFile => {
+	if (pageDir === undefined) return servedBundles;
+	const held = pageReaders.get(pageDir);
+	if (held !== undefined) return held;
+	const reader = bundleFile(pageDir);
+	pageReaders.set(pageDir, reader);
+	return reader;
+};
+
 /** The version of the page the steppers serve: haibun's, at which its modules release together. */
 export const servedVersion = currentVersion;
 

@@ -23,8 +23,8 @@ import { listOf } from "@haibun/core/lib/domains/lists.js";
 import { labelFontResponse, servedBuild, servedPage } from "./pipelines/served-page.js";
 import { LABEL_FONT, LABEL_FONT_FALLBACK_ROUTES, LABEL_FONT_FALLBACKS, PAGE_ASSETS, PAGE_CHUNKS, POLYMORPHIC_VIEW_JS } from "./domains/serving.js";
 import { graphLayout } from "./pipelines/graph-source.js";
-import { servedBundles, servedVersion } from "./root.js";
-import type { TServedAsset } from "./ports.js";
+import { servedBundles, servedPageBundles, servedVersion } from "./root.js";
+import type { TBundleFile, TServedAsset } from "./ports.js";
 import { BUNDLE_NAMES, bundleFileName } from "./domains/bundle-files.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
@@ -95,8 +95,11 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 		const count = (option: "STREAM_RECONNECT_AFTER_MS" | "RESPONSE_TIMEOUT_MS" | "ASK_TOOL_LIMIT"): number => Number(getStepperOption(this, option, world.moduleOptions));
 		const embedderOrigin = getStepperOption(this, "EMBEDDER_ORIGIN", world.moduleOptions);
 		const pairingPage = getStepperOption(this, "PAIRING_PAGE", world.moduleOptions);
+		// A host whose build writes the page's bundles beside its own views serves them from its folder; shu's own build otherwise.
+		const pageDir = getStepperOption(this, "PAGE_DIR", world.moduleOptions);
+		this.pageBundles = servedPageBundles(pageDir);
 		// A served page loads the page's bundle, so a stepper without a built bundle refuses to start.
-		servedBuild(servedBundles, servedVersion);
+		servedBuild(this.pageBundles, servedVersion);
 		this.settings = {
 			responseTimeoutMs: count("RESPONSE_TIMEOUT_MS"),
 			streamReconnectAfterMs: count("STREAM_RECONNECT_AFTER_MS"),
@@ -206,6 +209,10 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 			desc: "The path of a page this site serves that pairs a browser's key, such as by a passkey, which a page without access links. Unset, a page without access states only its key, for the reader to give to the instance's owner",
 			parse: (input: string) => (input.startsWith("/") ? { result: input } : { parseError: `${input} isn't a path on this site, such as /passkey` }),
 		},
+		PAGE_DIR: {
+			desc: "The folder this deployment serves the page's bundles and their chunks from, when its own build writes them outside @haibun/shu so its views and the page share one copy of each package. Unset, shu's built page bundles are served",
+			parse: (input: string) => (input.startsWith("/") ? { result: input } : { parseError: `${input} isn't a folder's path from the root, such as build/assets/page` }),
+		},
 		EMBEDDER_ORIGIN: {
 			desc: "The origin of a page that embeds shu in a frame and posts it the page the reader is on, such as a browser extension's panel (`chrome-extension://<id>`). Unset, only this site frames shu",
 			parse: (input: string) => (ORIGIN.test(input) ? { result: input } : { parseError: `${input} isn't an origin: a scheme and a host, such as chrome-extension://<id>` }),
@@ -214,6 +221,8 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 	/** The timings and the embedding page's origin this deployment set, written into every page it serves, or undefined
 	 *  until the stepper reads its options. */
 	private settings: TOptionSettings | undefined = undefined;
+	/** The page's bundles of a host whose build writes them outside @haibun/shu, or undefined while shu's own build serves them. */
+	private pageBundles: TBundleFile = servedBundles;
 
 	steps = declareSteps({
 		serveShuApp: {
@@ -296,7 +305,7 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 		for (const route of [`${PAGE_ASSETS}/:file`, `${PAGE_CHUNKS}/:file`])
 			webserver.addRouteIfAbsent("get", route, { description: "The page's bundles, the graph view's among them, their chunks and their source maps" }, (c: Context) => {
 				const path = c.req.path.slice(PAGE_ASSETS.length + 1);
-				const asset = servedBundles.pageFile(path);
+				const asset = this.pageBundles.pageFile(path);
 				if (asset === undefined) return c.body(`${path} isn't a file of the page's present build. Reload the page, which names the present build's files.`, 404);
 				return assetResponse(c, asset, assetType(path));
 			});
