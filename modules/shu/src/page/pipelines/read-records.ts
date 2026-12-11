@@ -34,7 +34,7 @@ import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { isServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { LIMITED_TO_METHOD, SKIPPING_METHOD } from "@haibun/core/lib/step-discovery.js";
 import * as Steps from "../derivations/steps.js";
-import { edgeOptions, edgeSubSearchRanges, enumValuesIn, selectFields, selectOption, SUB_SEARCH_BOUND, type TCatalog, type TSelectOption } from "../derivations/catalog.js";
+import { edgeOptions, edgeSubSearchRanges, enumValuesIn, selectFields, SUB_SEARCH_BOUND, type TCatalog, type TSelectOption } from "../derivations/catalog.js";
 import { manchesterOf, type TClassExpression } from "@haibun/core/lib/records/domains/class-expression.js";
 import type { TCompiledExpression, TFilterable } from "@haibun/core/lib/records/derivations/compiled-expression.js";
 import { reads } from "../domains/links.js";
@@ -64,9 +64,9 @@ export type TReadScope = {
 /** The step by which a site offers a type's select values. */
 const SELECT_VALUES_STEP = "getSelectValues";
 
-/** The options a site offers for each sub-search field: a property's text, or an edge's records by address and display label.
- *  A site that still returns bare text reads as an option labelled by itself. */
-const SelectValueSchema = z.union([z.string(), z.object({ value: z.string(), label: z.string() })]);
+/** The option a site offers for one sub-search field: its value, and the label it is chosen by, which is its own text for a
+ *  property and the record's display name for an edge. */
+const SelectValueSchema = z.object({ value: z.string(), label: z.string() });
 const SelectValuesSchema = z.object({ values: z.record(z.string(), z.array(SelectValueSchema)) });
 /** The products of the reads a page renders as representations. Each keeps the hypermedia fields its step adds, such as `_links`
  *  and `_type`, beside the fields its schema checks. */
@@ -211,8 +211,7 @@ export const selectValuesFor = (scope: TReadScope, label: string): Promise<Recor
 		scope,
 		async (list) => {
 			if (Steps.stepNamed(list, SELECT_VALUES_STEP) === undefined) return {};
-			const { values } = await scope.conduit().follow(reads(Steps.methodOf(list, SELECT_VALUES_STEP), { label }), `select values for ${label}`, SelectValuesSchema);
-			return Object.fromEntries(Object.entries(values).map(([field, options]) => [field, options.map(selectOption)]));
+			return (await scope.conduit().follow(reads(Steps.methodOf(list, SELECT_VALUES_STEP), { label }), `select values for ${label}`, SelectValuesSchema)).values;
 		},
 		async () => {
 			if (!declares(scope, label)) return undefined;
@@ -223,7 +222,7 @@ export const selectValuesFor = (scope: TReadScope, label: string): Promise<Recor
 				const range = reached[field];
 				if (range === undefined) {
 					const held = enumValuesIn(found, label, field) ?? (await scope.held().distinctPropertyValues(label, field)).values;
-					if (held.length <= SUB_SEARCH_BOUND) values[field] = held.map(selectOption);
+					if (held.length <= SUB_SEARCH_BOUND) values[field] = held.map((value) => ({ value, label: value }));
 					continue;
 				}
 				const page = await scope.held().readRecords({ label: range.range, accessLevel: Access.private, bound: pageBound(SUB_SEARCH_BOUND + 1) });

@@ -36,9 +36,9 @@ import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { storeAccessDomainDefinition } from "@haibun/core/lib/records/domains/access-ring.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 
-/** The options a sub-search offers for each field of a type that names one: a property's text, or an edge's records by address
- *  and display label. */
-const ShuSelectOptionSchema = z.union([z.string(), z.object({ value: z.string(), label: z.string() })]);
+/** The options a sub-search offers for each field of a type that names one, each a value and the label it is chosen by: a property's
+ *  text labelled by itself, or an edge's records by their address and display label. */
+const ShuSelectOptionSchema = z.object({ value: z.string(), label: z.string() });
 const ShuSelectValuesSchema = z.object({ values: z.record(z.string(), z.array(ShuSelectOptionSchema)) });
 
 /** The clustered sample a graph view draws: the quads, and per type what was sampled and what was left out. */

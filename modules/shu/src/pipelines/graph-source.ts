@@ -38,7 +38,7 @@ import { concernCatalogOf } from "@haibun/core/lib/steps/pipelines/discover-step
 import { graphAxioms } from "../derivations/graph-axioms.js";
 import type { TGraphView, TPresentedRecords, TRecordsAxioms, TViewAxioms } from "../domains/graph-view.js";
 import { effectiveHiddenTypes } from "../page/graph/derivations/graph-filter.js";
-import { edgeOptions, selectOption, SUB_SEARCH_BOUND, type TSubSearchRange, type TSelectOption } from "../page/derivations/catalog.js";
+import { edgeOptions, SUB_SEARCH_BOUND, type TSubSearchRange, type TSelectOption } from "../page/derivations/catalog.js";
 
 type TClusters = Awaited<ReturnType<NonNullable<IQuadStore["getClusteredQuads"]>>>["clusters"];
 
@@ -285,10 +285,10 @@ function edgeRangesOf(vocabulary: TLinkVocabulary, topology: THypermediaTopology
 	);
 }
 
-/** The options each sub-search field of `label` offers: an enum's values, the values the store holds for a facet, and for an edge the
- *  records of the one type it reaches, each valued by its address and labelled by its display name. A field whose values are more than
- *  `SUB_SEARCH_BOUND` offers no sub-search at all, so no reader is handed the store's whole collection. Undefined where actuality doesn't
- *  declare the type's topology. */
+/** The options each sub-search field of `label` offers, every one a value and the label it is chosen by: an enum's or a facet's text
+ *  labelled by itself, and for an edge the records of the one type it reaches, valued by their address and labelled by their display
+ *  name. A field whose values are more than `SUB_SEARCH_BOUND` offers no sub-search at all, so no reader is handed the store's whole
+ *  collection. Undefined where actuality doesn't declare the type's topology. */
 export async function selectValues(world: TWorld, label: string): Promise<Record<string, TSelectOption[]> | undefined> {
 	const domain = hypermediaDomainMap(world.domains).get(label);
 	if (domain?.topology === undefined) return undefined;
@@ -300,7 +300,7 @@ export async function selectValues(world: TWorld, label: string): Promise<Record
 			const range = reached[field];
 			if (range === undefined) {
 				const values = enums[field] ?? (await store.distinctPropertyValues(label, field)).values;
-				return values.length > SUB_SEARCH_BOUND ? undefined : ([field, values.map(selectOption)] as const);
+				return values.length > SUB_SEARCH_BOUND ? undefined : ([field, values.map((value) => ({ value, label: value }))] as const);
 			}
 			const page = await store.readRecords({ label: range.range, accessLevel: AccessQuery.all, bound: pageBound(SUB_SEARCH_BOUND + 1) });
 			const options = edgeOptions(

@@ -399,9 +399,6 @@ export function edgeOptions({ range, idField, nameField }: TSubSearchRange, reco
 	});
 }
 
-/** Returns an option's value and label, whether a supply wrote it as text or as a labelled record. */
-export const selectOption = (option: string | TSelectOption): TSelectOption => (typeof option === "string" ? { value: option, label: option } : option);
-
 /** Returns the values the schema of `label` states for `field` as an enum, or undefined where the field isn't an enum. */
 export const enumValuesIn = (catalog: TCatalog, label: string, field: string): string[] | undefined => catalog.enums[label]?.[field];
 
