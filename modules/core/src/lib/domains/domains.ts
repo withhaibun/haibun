@@ -100,6 +100,17 @@ export const DOMAIN_STEP_PATH = "step-path";
 export const DOMAIN_ACCESS_LEVEL = "access-level";
 /** The level a record is written at: public, opened or private. */
 export const DOMAIN_WRITE_LEVEL = "write-level";
+/** The qualifiers' own domains (`qualifiers.ts`): each is the domain of the one value its qualifier states, and no other step takes it. */
+/** The actuality step a statement's reads read at, which `as of` states. */
+export const DOMAIN_AS_OF = "as-of";
+/** The name of the store a statement runs against, which `at store` states. */
+export const DOMAIN_STORE_NAME = "store-name";
+/** The id of the host that runs a statement, which `on host` states. */
+export const DOMAIN_HOST_ID = "host-id";
+/** The actions a statement is narrowed to, which `holding only` states. */
+export const DOMAIN_HELD_ACTIONS = "held-actions";
+/** A key this process holds, which `signing as` states. */
+export const DOMAIN_SIGNING_KEY = "signing-key";
 /** A length of time, given as seconds or milliseconds, such as `2s` or `30 ms`, read as milliseconds. */
 export const DOMAIN_DURATION = "duration";
 /** A comparison of a field's value with a value, which `whose` keeps an item by: matches, is, is more than or is less than, then the value. */
@@ -151,6 +162,11 @@ export interface DomainTypes {
 	[DOMAIN_DATE]: z.output<typeof DateSchema>;
 	[DOMAIN_DURATION]: z.output<typeof DurationSchema>;
 	[DOMAIN_STEP_PATH]: z.output<typeof StepPathSchema>;
+	[DOMAIN_AS_OF]: z.output<typeof StepPathSchema>;
+	[DOMAIN_STORE_NAME]: z.output<typeof StringSchema>;
+	[DOMAIN_HOST_ID]: z.output<typeof NumberSchema>;
+	[DOMAIN_HELD_ACTIONS]: z.output<ReturnType<typeof listedSchema>>;
+	[DOMAIN_SIGNING_KEY]: TIndividualRef;
 	[DOMAIN_ACCESS_LEVEL]: AccessQueryLevel;
 	[DOMAIN_WRITE_LEVEL]: AccessLevel;
 	[DOMAIN_VARIABLE_NAME]: z.output<typeof NameSchema>;

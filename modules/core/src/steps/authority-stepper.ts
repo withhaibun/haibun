@@ -1,3 +1,4 @@
+import { QUALIFIER, qualifierPattern } from "../lib/domains/qualifiers.js";
 import { keptEntries, listOf } from "../lib/domains/lists.js";
 import * as z from "zod";
 import { fromJsonText } from "../lib/domains/json-text.js";
@@ -11,7 +12,7 @@ import { counted, CountedFields } from "../lib/domains/hypermedia.js";
 import { SessionAuthority } from "../lib/pipelines/session-authority.js";
 import { AUTHORITY_KEY } from "../lib/domains/session-authority.js";
 import { DELEGATIONS_READ_ACTION, DelegationsSchema, DOMAIN_HELD_CALLS, HeldCallsSchema, type IAuthority } from "../lib/domains/authority-types.js";
-import { DOMAIN_ACTIONS, DOMAIN_JSON, DOMAIN_LINK, DOMAIN_PRINCIPAL_REF } from "../lib/domains/domains.js";
+import { DOMAIN_JSON, DOMAIN_LINK, DOMAIN_PRINCIPAL_REF } from "../lib/domains/domains.js";
 import { actingFor, confinedCall, inCall, runAuthorizedWith, runInCall } from "../lib/domains/capability-context.js";
 import { AUTHORITY_CAPABILITIES, EXCEEDS, permissionOf, readAction, witnessOf, type TExceeding, type TPermission } from "../lib/domains/actions.js";
 import { REFUSAL_CAUSE } from "../lib/domains/refusal.js";
@@ -155,7 +156,7 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 			},
 		},
 		holdingOnly: {
-			gwta: `holding only {actions: ${DOMAIN_ACTIONS}}, {what: statement}`,
+			gwta: qualifierPattern(QUALIFIER.holdingOnly),
 			contract: { products: { of: "what" }, changes: [] },
 			description:
 				"Proves a statement as the same caller with only those of the listed actions that its caller holds. The actions are comma-separated. A statement can do less than its caller and never more, so a feature can state a caller that holds some actions and not others. A refusal names the action the caller lacks.",

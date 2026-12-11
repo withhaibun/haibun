@@ -21,6 +21,8 @@ import type { TFound } from "./baseline.js";
 import { sourceFiles, TEST_MODULE } from "./repository-files.js";
 import { productDomains } from "../steps/domains/contract.js";
 import { isRead } from "../domains/actions.js";
+import { QUALIFIER } from "../domains/qualifiers.js";
+import { domainParts } from "../domains/domains.js";
 
 export const UNEXERCISED = "isn't exercised by a feature line, a kireji call, a waypoint or a unit test";
 export const DECLARED_STEPS = "declares steps";
@@ -31,6 +33,8 @@ export const UNDECLARED_LIST = "returns a list of records or a count its domain 
 export const UNINDEXED_FILTER = "filters or orders a quantifier's members by a field its domain doesn't index";
 export const UNUSED_SELECTION = "names as a selection a step whose pattern doesn't operate on a list";
 export const UNDECLARED_EFFECT = "is a read in a stepper whose file reaches outside the store, and doesn't state a ReadAction or a ViewAction";
+export const QUALIFIER_DOMAIN = "takes the domain of a qualifier, which only the qualifier's own step takes";
+export const RESTATED_QUALIFIER = "restates a qualifier's phrase, which only the qualifier's own step states";
 /** The file a repository's count of declared steps is recorded under: the repository itself. */
 export const REPOSITORY_FILE = ".";
 
@@ -424,5 +428,23 @@ export function unindexedFilters(repository: string, steppers: readonly { steppe
 					: queried.filter((field) => !indexed.includes(field)).map((field) => ({ file: feature.file, finding: `${UNINDEXED_FILTER}: ${domain}.${field}` }));
 			});
 		}),
+	);
+}
+
+/** The domains a pattern's placeholders take. */
+const domainsOfPattern = (pattern: string): string[] =>
+	[...pattern.matchAll(/\{[^}:]+:\s*([^}]+)\}/g)].flatMap(([, domains]) => domainParts(domains ?? "").map((domain) => domain.trim()));
+
+/** Each step, apart from a qualifier's own, that takes the domain of a qualifier in a placeholder or begins its pattern with a qualifier's phrase, since
+ *  core declares each qualifier once: a step states a qualifier by the line that qualifier's step takes, and takes its value from the call's context. */
+export function qualifierRestatements(steps: readonly TDeclaredStep[]): TFound[] {
+	const qualifiers = Object.values(QUALIFIER);
+	return steps.flatMap(({ file, stepper, key, pattern }) =>
+		qualifiers
+			.filter((qualifier) => qualifier.stepper !== stepper || qualifier.step !== key)
+			.flatMap((qualifier) => [
+				...(domainsOfPattern(pattern).includes(qualifier.domain) ? [{ file, finding: `${QUALIFIER_DOMAIN}: ${stepper}.${key} (${qualifier.domain})` }] : []),
+				...(pattern.toLowerCase().startsWith(`${qualifier.phrase} `) ? [{ file, finding: `${RESTATED_QUALIFIER}: ${stepper}.${key} (${qualifier.phrase})` }] : []),
+			]),
 	);
 }

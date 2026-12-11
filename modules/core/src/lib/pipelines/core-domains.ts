@@ -12,7 +12,16 @@ import { MEDIA_TYPE } from "../domains/media-types.js";
 import { mediaTypeForPath } from "../domains/media-type-extensions.js";
 import { storageFilesOf } from "../domains/storage-port.js";
 import { RDFS_DATATYPE } from "../domains/vocabularies.js";
-import { Access, AccessLevelSchema, AccessQueryLevelSchema, DOMAIN_PERSISTED_TYPE, HELD_BY, LinkRelations, type TDomainDefinition } from "../domains/resources.js";
+import {
+	Access,
+	AccessLevelSchema,
+	PRINCIPAL_DOMAIN,
+	AccessQueryLevelSchema,
+	DOMAIN_PERSISTED_TYPE,
+	HELD_BY,
+	LinkRelations,
+	type TDomainDefinition,
+} from "../domains/resources.js";
 import type { TWorld } from "../actuality/domains/world.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS, IndividualAddressSchema } from "../domains/references.js";
 import {
@@ -36,6 +45,11 @@ import {
 	DOMAIN_PERSISTED_TYPES,
 	DOMAIN_BACKGROUND_NAMES,
 	DOMAIN_STEP_PATH,
+	DOMAIN_AS_OF,
+	DOMAIN_STORE_NAME,
+	DOMAIN_HOST_ID,
+	DOMAIN_HELD_ACTIONS,
+	DOMAIN_SIGNING_KEY,
 	DOMAIN_ACCESS_LEVEL,
 	DOMAIN_WRITE_LEVEL,
 	DOMAIN_DURATION,
@@ -53,6 +67,7 @@ import {
 	DOMAIN_SET_VALUES,
 	DOMAIN_STATEMENT_LINES,
 	listedSchema,
+	individualRefDomain,
 	backgroundNamesSchema,
 	setValuesSchema,
 	DOMAIN_TITLE,
@@ -247,6 +262,19 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 		schema: StepPathSchema,
 		description: "A step's place in actuality: its dot-joined sequence path, such as 0.1.5.3, or an id that begins with one, as an event's does.",
 	}),
+	declareDomain({
+		selectors: [DOMAIN_AS_OF],
+		schema: StepPathSchema,
+		description: "The step of actuality a statement is proved as of, as its dot-joined sequence path, such as 0.1.5.3, or an id that begins with one.",
+	}),
+	declareDomain({ selectors: [DOMAIN_STORE_NAME], schema: StringSchema, description: "The name of a store a statement is proved against, in place of the default store." }),
+	declareDomain({ selectors: [DOMAIN_HOST_ID], schema: NumberSchema, description: "The id of an instance this process launched, which a statement is sent to and run at." }),
+	declareDomain({
+		selectors: [DOMAIN_HELD_ACTIONS],
+		schema: listedSchema(z.string().min(1), "action"),
+		description: "The actions a statement is narrowed to, such as `Read:public` or `WebPlaywright:attach`, given as a list or as text separated by commas.",
+	}),
+	individualRefDomain(DOMAIN_SIGNING_KEY, PRINCIPAL_DOMAIN, z.string().min(1), "The did:key of a key this process holds, which requests to other hosts are signed with."),
 	// A line names a level by its word, as written. A read at `all` returns records at every level; a record is stored at a level, so a
 	// write takes DOMAIN_WRITE_LEVEL, which refuses `all`.
 	createEnumDomainDefinition({

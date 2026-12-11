@@ -21,6 +21,7 @@ import type {
 } from "../../domains/protocol.js";
 import type { TDomainAugmentation, TDomainDefinition } from "../../domains/resources.js";
 import type { TConcernTargetDeclaration } from "../../domains/domain-definition.js";
+import type { TQualifierName } from "../../domains/qualifiers.js";
 import type { TCallContext } from "../../domains/capability-context.js";
 import type { TStepReads } from "../../domains/actions.js";
 import type { TListing, TListItem, TListQuery, TListStage } from "../../domains/lists.js";
@@ -238,6 +239,8 @@ type TStepperStepBase = TStepReads & {
 	 *  a line of the step holds that placeholder's value as a comparison by the operator. */
 	compares?: TStepComparison;
 	precludes?: string[];
+	/** The qualifiers a call of this step is stated within: a line that states it outside a step of each is refused as it loads. */
+	requiresQualifiers?: readonly TQualifierName[];
 	/** A waypoint's proof judges this step by the statements it holds alone: it is a read where each of them is one. The step's own contract,
 	 *  action and dispatch are unchanged. */
 	purityOfStatement?: boolean;

@@ -16,6 +16,9 @@ import {
 	declaredSteps,
 	LIST_OPERATION,
 	listOperations,
+	QUALIFIER_DOMAIN,
+	qualifierRestatements,
+	RESTATED_QUALIFIER,
 	REPOSITORY_FILE,
 	stepCount,
 	UNDECLARED_LIST,
@@ -33,6 +36,8 @@ import { TEST_STEP } from "./test-step.js";
 import { recordChange, relationChange } from "../steps/domains/contract.js";
 import { declareSteps } from "../steps/domains/stepper.js";
 import { declareDomain } from "../domains/declared-at.js";
+import { QUALIFIER, qualifierPattern } from "../domains/qualifiers.js";
+import { DOMAIN_STORE_NAME } from "../domains/domains.js";
 
 /** What each demo step needs: an action, which a test doesn't gate. */
 const ACTS = { capability: "DemoStepper:act", description: TEST_STEP, action: () => OK };
@@ -293,5 +298,24 @@ describe("a quantifier's filter", () => {
 		writeFileSync(join(repository, "tests/features/a.feature"), `Feature: A\n${lines.join("\n")}\n`);
 		const found = unindexedFilters(repository, [{ stepper: new MembersStepper() }]);
 		expect(found.map(({ finding }) => finding)).toEqual([`${UNINDEXED_FILTER}: records.stepText`, `${UNINDEXED_FILTER}: records.verdict`]);
+	});
+});
+
+/** Core's stepper, whose `atStore` is the qualifier's own step, with steps beside it: one that takes a qualifier's domain, one that begins with its phrase, and one that does neither. */
+class Haibun extends AStepper {
+	description = "Steps that take a qualifier's domain or state its phrase";
+	steps = declareSteps({
+		atStore: { gwta: qualifierPattern(QUALIFIER.atStore), ...ACTS, contract: { changes: [] } },
+		pickStore: { gwta: `pick the store {store: ${DOMAIN_STORE_NAME}}`, ...ACTS },
+		atStoreAgain: { gwta: "at store {name: text}, read it", ...ACTS },
+		pickText: { gwta: "pick the text {text: text}", ...ACTS },
+	});
+}
+
+describe("the qualifiers", () => {
+	it("flag a step that takes a qualifier's domain and a step that restates a qualifier's phrase, and not the qualifier's own step", () => {
+		const found = qualifierRestatements(declaredSteps([{ file: STEPPER_FILE, stepper: new Haibun() }]));
+		expect(keysOf(found, QUALIFIER_DOMAIN)).toEqual(["Haibun.pickStore (store-name)"]);
+		expect(keysOf(found, RESTATED_QUALIFIER)).toEqual(["Haibun.atStoreAgain (at store)"]);
 	});
 });
