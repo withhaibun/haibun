@@ -17,6 +17,12 @@
         "filter": {
           "type": "string"
         },
+        "writes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "external": {
           "type": "object",
           "propertyNames": {
@@ -487,6 +493,7 @@
       },
       "required": [
         "filter",
+        "writes",
         "external",
         "actuality",
         "features"

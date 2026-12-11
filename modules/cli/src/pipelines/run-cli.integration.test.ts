@@ -414,7 +414,7 @@ describe("a direct run of a config", () => {
 });
 
 describe("the dependencies a launcher reads for the process it starts", () => {
-	const VERIFIED = { file: "/actualities.json", machine: "m", conditions: "c", filter: "", digest: { ".": "d1" }, bases: ".", sources: {}, external: {}, inputs: [] };
+	const VERIFIED = { file: "/actualities.json", machine: "m", conditions: "c", filter: "", digest: { ".": "d1" }, bases: ".", sources: {}, writes: [], external: {}, inputs: [] };
 	const CURRENT: TEvidence = {
 		listed: [],
 		traces: [],
@@ -549,6 +549,7 @@ describe("a config informed by another, which leaves what it reads in a director
 		filter: "",
 		digest: { ".": "d1" },
 		bases: ".",
+		writes: ["capture/out"],
 		sources: {},
 		external: { [PROFILE]: read },
 		inputs: [PROFILE],
