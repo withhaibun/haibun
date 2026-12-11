@@ -1,7 +1,9 @@
 name: PR Title
 
 on:
+  # The title becomes the squash commit that semantic-release reads, so it is checked on a pull request into a version branch alone.
   pull_request:
+    branches: [main, alpha, beta, rc]
     types:
       - opened
       - edited

@@ -17,7 +17,7 @@ Releases are automated by [semantic-release](https://semantic-release.gitbook.io
    ```
    BREAKING CHANGE: kireji withAction signature changed
    ```
-6. Squash-merge, then run the Release workflow on the release branch (Actions → Release → Run workflow). A push doesn't start a workflow. The Release workflow runs semantic-release, which bumps all modules, publishes to npm, updates `CHANGELOG.md`, tags, and creates a GitHub release.
+6. Squash-merge, then run the Release workflow on the release branch (Actions → Release → Run workflow). The Test workflow runs on a push to a release branch (`main`, `alpha`, `beta`, `rc`) and on dispatch, and the PR Title check runs on a pull request into one; a push to any other branch, or a pull request into one, starts no workflow. The Release workflow runs semantic-release, which bumps all modules, publishes to npm, updates `CHANGELOG.md`, tags, and creates a GitHub release.
 
 ## Branches and npm dist-tags
 
