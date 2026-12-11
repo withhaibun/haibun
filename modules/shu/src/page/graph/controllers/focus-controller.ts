@@ -158,7 +158,8 @@ export class PolymorphicFocus {
 		for (const n of nodeMap.values()) {
 			const state = tierOf(n);
 			if (n.__visual) n.__visual.opacity = opacityFor(state, this.deps.nodeTiers); // the visual owns how its concrete object dims (a chip's text fill, a sprite's material)
-			n.__visual?.setHighlighted(n.id === selected || this.freshGlows.has(n), FULL_BURN); // the glow: the ACTIVE node wears it always, a newcomer for its first moments
+			const preview = this.deps.preview();
+			n.__visual?.setHighlighted(n.id === selected || this.freshGlows.has(n) || (preview !== null && previewLights(preview, n)), FULL_BURN); // the glow: the ACTIVE node, a newcomer, and a search's found nodes wear it
 			const isFocus = n.id === focus;
 			this.aimMagnify(n, isFocus, isFocus && freshFocus);
 		}

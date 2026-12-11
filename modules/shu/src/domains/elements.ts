@@ -190,6 +190,8 @@ export const SHU_EVENT = {
 	GRAPH_FILTER_CHANGE: "graph-filter-change",
 	// Hovering a type in the filter previews it, and views dim every other type. A null type ends the preview.
 	GRAPH_TYPE_PREVIEW: "graph-type-preview",
+	GRAPH_SEARCH: "graph-search",
+	GRAPH_SEARCH_RESULT: "graph-search-result",
 	GRAPH_CLUSTER_EXPAND: "graph-cluster-expand",
 	GRAPH_NODE_CLICK: "graph-node-click",
 	ROW_CLICK: "row-click",

@@ -44,7 +44,11 @@ import { ClockController } from "../../controllers/clock-controller.js";
 import { SOURCE_FORMATS } from "../domains/sources.js";
 import type { TDrawn } from "../derivations/source-lines.js";
 import { axiomOverlay, sameOverlay, type TAxiomOverlay, type TCarried, type TWitness } from "../derivations/axiom-overlay.js";
-import { linkEndId, type TGraphEdgeChosen } from "../domains/graph-types.js";
+import { linkEndId, type FGNode, type TGraphEdgeChosen } from "../domains/graph-types.js";
+
+/** Whether the node's chip label or the text its record states (its carried property values) holds `word`. */
+const nodeHolds = (n: FGNode, word: string): boolean =>
+	n.name.toLowerCase().includes(word) || Object.values(n.properties ?? {}).some((v) => typeof v === "string" && v.toLowerCase().includes(word));
 import "./shu-graph-source.js";
 import type { TGraphSourcePane } from "./shu-graph-source.js";
 import "../../components/shu-refusal.js";
@@ -266,6 +270,13 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	selectNode(id: string | null): void {
 		this.hostSelection = id;
 		this.scene?.setSelectedSubject(id);
+	}
+
+	/** A search's words: match them against each drawn node's label and stated text, light and frame the found, and report the count. */
+	onSearch(words: readonly string[]): void {
+		const matched = words.length === 0 ? [] : [...(this.scene?.drawnNodes() ?? [])].filter((n) => words.every((w) => nodeHolds(n, w))).map((n) => n.id);
+		this.scene?.setSearch(words.length === 0 ? null : matched);
+		this.filterEl?.setSearchCount(matched.length);
 	}
 
 	/** Light these nodes and dim the rest, as a type chip under the pointer lights its type. */
@@ -510,6 +521,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 			void this.applyReschedule(e.detail.updates);
 		}) as EventListener);
 		this.autoListen(this, GRAPH_SCENE_EVENT.SCENE_CHANGED, ((e: CustomEvent<GraphSceneChangedDetail>) => this.onSceneChanged(e.detail)) as EventListener);
+		this.autoListen(this, SHU_EVENT.GRAPH_SEARCH, ((e: CustomEvent<{ words: readonly string[] }>) => this.onSearch(e.detail.words)) as EventListener);
 		// A view that needs its actors reveals them through the filter, so the chips report what the graph shows and the
 		// reader can put them away again.
 		this.autoListen(this, GRAPH_SCENE_EVENT.SCOPE_REVEALED, ((e: CustomEvent<{ types: string[] }>) => this.filterEl?.setTypeVisibility(e.detail.types, true)) as EventListener);
