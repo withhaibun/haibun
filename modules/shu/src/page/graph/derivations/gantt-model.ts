@@ -6,7 +6,7 @@
  * it states none, as a schedule without dates is drawn. A task that states a forecast start and end, as a schedule places it, is drawn at them, still undated.
  */
 import { LinkRelations, isSubPropertyOf } from "@haibun/core/lib/domains/resources.js";
-import { timeAfter } from "@haibun/core/lib/actuality/domains/record-time.js";
+import { recordTimeMs, timeAfter } from "@haibun/core/lib/actuality/domains/record-time.js";
 import type { RescheduleUpdate } from "../domains/scene-model.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import type { TTaskState } from "@haibun/core/lib/records/domains/task-state.js";
@@ -39,11 +39,6 @@ export type RelOf = (predicate: string, graph: string) => string;
 /** The relation of a quad whose predicate is a canonical rel: the predicate itself. */
 export const canonicalRel: RelOf = (predicate) => predicate;
 
-const parseTime = (v: unknown): number => {
-	const ms = Date.parse(String(v));
-	return Number.isNaN(ms) ? Number(v) : ms;
-};
-
 /** Build the Gantt model from quads, each task labelled by its subject and carrying the states `statesOf` holds for it. A subject without a
  *  `schema:startTime` is a task where `statesOf` names it, placed at the latest end of its prerequisites, or at the first start the tasks state,
  *  else at the first time a record of them was generated, for `UNDATED_TASK_MS`. Any other subject without a `schema:startTime` isn't a task. */
@@ -67,14 +62,14 @@ export function quadsToGanttModel(quads: TQuad[], relOf: RelOf, statesOf: TState
 		const dependsOn: string[] = [];
 		for (const q of sq) {
 			const rel = relOf(q.predicate, q.namedGraph);
-			if (isSubPropertyOf(rel, G_START)) starts.push(parseTime(q.object));
-			else if (isSubPropertyOf(rel, G_END)) ends.push(parseTime(q.object));
+			if (isSubPropertyOf(rel, G_START)) starts.push(recordTimeMs(q.object));
+			else if (isSubPropertyOf(rel, G_END)) ends.push(recordTimeMs(q.object));
 			else if (isSubPropertyOf(rel, G_DURATION)) duration = String(q.object);
 			else if (isSubPropertyOf(rel, G_ESTIMATED)) estimatedDuration = String(q.object);
 			else if (rel === G_FORECAST_START) forecastStart = parseTime(q.object);
 			else if (rel === G_FORECAST_END) forecastEnd = parseTime(q.object);
 			else if (isSubPropertyOf(rel, G_DEPENDS) && typeof q.object === "string") dependsOn.push(q.object);
-			else if (rel === GENERATED) generated.push(parseTime(q.object));
+			else if (rel === GENERATED) generated.push(recordTimeMs(q.object));
 		}
 		// A subject the read of task states doesn't name holds no task state.
 		const states = statesOf.get(subject) ?? [];

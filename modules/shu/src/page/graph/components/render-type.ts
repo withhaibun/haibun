@@ -24,6 +24,7 @@ import { linkKey } from "../derivations/model-hash.js";
 import { DEFAULT_SPINE_RELATIONS, spineLayout, spineLinkCurvature, spineLinkWidth, type TSpineModel, type TSpineRelations } from "../derivations/spine-layout.js";
 import { truncateLabel } from "../derivations/layout-forces.js";
 import type { GanttScale, GanttTarget, TLanePlace } from "../derivations/gantt-layout.js";
+import type { TPlanForecast } from "@haibun/core/lib/records/domains/plan-forecast.js";
 import { linkEndId, type FGLink, type FGNode } from "../domains/graph-types.js";
 import { presentationForType } from "../derivations/type-presentation.js";
 import type { NodeMark } from "../domains/graph-scene.js";
@@ -49,15 +50,17 @@ type LanePlacement = { x?: number; y: number; z?: number };
 type MarkTime = { start: number; end: number; zExtent: number; laneGap?: number };
 
 /** Live caches the component exposes; every getter is read at CALL time so a per-repaint-refreshed map is current. */
-/** What a view's axes mean, for the reader: the span its time axis covers, the rows it draws, and how many of those rows no record dates,
- *  which are placed after their prerequisites. */
-export type TAxisLegend = { from: string; to: string; count: number; undated: number; effortMs: number };
+/** What a view's axes mean, for the reader: the span its time axis covers, the rows it draws, how many of those rows no record dates,
+ *  which are placed after their prerequisites, and the finish the rows it holds forecast, with the figures read from them. */
+export type TAxisLegend = { from: string; to: string; count: number; undated: number; effortMs: number; forecast?: TPlanForecast };
 
 export type RenderTypeDeps = {
 	ganttTarget: (id: string) => GanttTarget | undefined;
 	lanePlace: (id: string) => TLanePlace | undefined; // where the calendar placed a shown node, a task or not
 	/** The calendar the bars were placed on and how many were placed: what the gantt axis legend names. */
 	ganttPlacement: () => { scale?: GanttScale; count: number; undated: number; effortMs: number };
+	/** The finish the records the view holds forecast, or undefined where they state no work to forecast. */
+	ganttForecast: () => TPlanForecast | undefined;
 };
 
 /** The data the SequenceRenderType reads to derive its actors/messages + lane layout: the visible graph (nodes + edges,
@@ -273,7 +276,8 @@ export class GanttRenderType extends BaseRenderType {
 		const { scale, count, undated, effortMs } = this.deps.ganttPlacement();
 		if (!scale || count === 0) return null;
 		const day = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
-		return { from: day(scale.min), to: day(scale.min + scale.span), count, undated, effortMs };
+		const forecast = this.deps.ganttForecast();
+		return { from: day(scale.min), to: day(scale.min + scale.span), count, undated, effortMs, ...(forecast === undefined ? {} : { forecast }) };
 	}
 }
 

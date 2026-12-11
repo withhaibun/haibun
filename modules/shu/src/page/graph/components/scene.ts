@@ -23,6 +23,8 @@ import { withAxioms, type TAxiomOverlay } from "../derivations/axiom-overlay.js"
 import { quadsToGanttModel, rescheduleWrites, clusterOmittingTasks, type TGanttTask } from "../derivations/gantt-model.js";
 import { availablePaints } from "../derivations/paint-select.js";
 import { effortText } from "@haibun/core/lib/actuality/domains/record-time.js";
+import { finishDay, forecastText } from "@haibun/core/lib/records/domains/plan-forecast.js";
+import { effortForecastOf } from "../derivations/effort-forecast.js";
 import { ganttBarSpan, ganttExtentOf, ganttPlacementOf, type GanttScale, type GanttTarget, type TLanePlace } from "../derivations/gantt-layout.js";
 import { drawsGroups, type Adornment } from "../derivations/graph-layout.js";
 import { CameraController } from "../controllers/camera-controller.js";
@@ -415,7 +417,12 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	// model deps (nodes + edges + label resolvers) the sequence and the layered flow read. `renderType` resolves the
 	// active one from state.viewType, so switching the view-type select swaps it.
 	private renderTypes = buildRenderTypeRegistry(
-		{ ganttTarget: (id) => this.ganttTargets.get(id), lanePlace: (id) => this.lanePlaces.get(id), ganttPlacement: () => ganttPlacementOf(this.ganttScale, this.ganttTargets) },
+		{
+			ganttTarget: (id) => this.ganttTargets.get(id),
+			lanePlace: (id) => this.lanePlaces.get(id),
+			ganttPlacement: () => ganttPlacementOf(this.ganttScale, this.ganttTargets),
+			ganttForecast: () => effortForecastOf(this.pipeline.renderableQuads(), relationOfPredicate, Date.now()),
+		},
 		{
 			seqNodes: () => this.visible.seqNodes,
 			seqEdges: () => this.visibleModel().edges.map((e) => ({ from: e.from, to: e.to, predicate: e.predicate })),
@@ -748,6 +755,14 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 							<div class="axis-row"><span class="axis-key">time</span><span>${legend.from} → ${legend.to}</span></div>
 							<div class="axis-row"><span class="axis-key">rows</span><span>${legend.count} tasks</span></div>
 							${legend.effortMs === 0 ? nothing : html`<div class="axis-row"><span class="axis-key">effort</span><span>${effortText(legend.effortMs)}</span></div>`}
+							${
+								legend.forecast === undefined
+									? nothing
+									: html`<div class="axis-row">
+											<span class="axis-key">finish</span>
+											<span>${finishDay(legend.forecast.finishMs)} from ${forecastText(legend.forecast)}</span>
+										</div>`
+							}
 							${legend.undated === 0 ? nothing : html`<div class="axis-row"><span class="axis-key">undated</span><span>${legend.undated} placed after their prerequisites</span></div>`}
 						</div>`
 					: ""
