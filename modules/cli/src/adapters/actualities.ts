@@ -53,10 +53,14 @@ const FeatureLineSchema = LevelLineSchema.extend({
 	/** The line a feature stopped at and why, where it ended untested. */
 	untested: UntestedSchema.optional(),
 });
-/** An actuality of a group: its filter, the digest of each directory its steppers keep outside the repository's tracked files as the
- *  actuality left it (by its path from the repository's top), and the lines of its own record and of each feature by its path. */
+/** An actuality of a group: its filter, the paths its config's `writes` and `clears` state, each by its path from the repository's
+ *  top, the digest of each directory its steppers keep outside the repository's tracked files as the actuality left it (by its path
+ *  from the repository's top), and the lines of its own record and of each feature by its path. */
 const ActualityEntrySchema = z.object({
 	filter: z.string(),
+	/** The paths outside the code each run of these conditions may write, as its config states them: what the order of the configs of
+	 *  one directory is read from. */
+	writes: z.array(z.string()),
 	external: z.record(z.string(), z.string()),
 	actuality: LevelLineSchema,
 	features: z.record(z.string(), FeatureLineSchema),
@@ -142,6 +146,8 @@ const VerificationSchema = z.object({
 	digest: DigestSchema,
 	bases: z.string(),
 	sources: z.record(z.string(), z.string()),
+	/** The config's `writes` and `clears`, each resolved to its path from the top of the configuration's repository. */
+	writes: z.array(z.string()),
 	external: z.record(z.string(), z.string()),
 	/** The keys of the external directories the config doesn't clear, which its features read as an earlier run left them. */
 	inputs: z.array(z.string()),
@@ -186,8 +192,10 @@ export async function verificationOf(c: TActualityConditions, hashed = rootHashe
 	const cleared = (c.specl.clears === undefined ? [] : c.specl.clears).map((at) => path.resolve(c.cwd, at));
 	const inputs = directories.filter(({ directory }) => !cleared.includes(directory)).map(({ key }) => key);
 	const external = externalState(directories);
+	// The paths the config states it writes and clears are from its own directory; the entry states them from the repository's top.
+	const writes = [...new Set([...(c.specl.writes ?? []), ...(c.specl.clears ?? [])].map((at) => fromTop(path.resolve(configDir, at))))];
 	const [file, machine, filter, bases] = [path.join(configDir, ACTUALITIES_FILE), machineKey(), c.filter.join(","), c.bases.map(fromTop).join(", ")];
-	return { file, machine, conditions, filter, digest, bases, sources: sources.digests, external, inputs };
+	return { file, machine, conditions, filter, digest, bases, sources: sources.digests, writes, external, inputs };
 }
 
 function readActualitiesRecord(file: string): { actualities: TActualityFile; schema?: string } {
@@ -303,8 +311,8 @@ function levelLine(record: Record<string, unknown>, obscure: (text: string) => s
 type TCauses = Readonly<Record<string, TCause>>;
 
 /** Returns an actuality's entry: the lines of its own record and of each feature's record by its path, with the feature's
- *  step count from its result. Its own line states its bases relative to the repository's top in place of the bases its
- *  caller named. */
+ *  step count from its result, and the paths its config writes and clears as the verification read them. Its own line states its
+ *  bases relative to the repository's top in place of the bases its caller named. */
 function entryOf(v: TVerification, result: TExecutorResult, levels: TLevelRecords, causes: TCauses, obscure: (text: string) => string): TActualityEntry {
 	const records = [...levels.values()];
 	const [own, ...others] = records.filter((record) => record[SEQ_PATH_FIELD.actualityLevel] === "actuality");
@@ -332,7 +340,7 @@ function entryOf(v: TVerification, result: TExecutorResult, levels: TLevelRecord
 			],
 		];
 	});
-	return { filter: v.filter, external: v.external, actuality: { ...levelLine(own, obscure), text: v.bases }, features: Object.fromEntries(features) };
+	return { filter: v.filter, writes: v.writes, external: v.external, actuality: { ...levelLine(own, obscure), text: v.bases }, features: Object.fromEntries(features) };
 }
 
 /** Writes an actuality under its conditions on this machine, in place of the entry it held. Each feature ran for the cause in `causes`,

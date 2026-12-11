@@ -246,6 +246,7 @@ describe("how long a group's features took", () => {
 		recordFeatures(v, RECORDED_STATUS.completed, { "/features/a.feature": 1234 });
 		expect(actualitiesIn(dir)[machineKey()][v.conditions]).toEqual({
 			filter: "",
+			writes: [],
 			external: {},
 			actuality: { text: ".", status: RECORDED_STATUS.completed, tookMs: 9000, digest: v.digest },
 			features: {
@@ -261,6 +262,19 @@ describe("how long a group's features took", () => {
 				},
 			},
 		});
+	});
+
+	it("holds the paths its config's writes and clears state, by path from the repository's top, and refuses an entry that states none", async () => {
+		const { dir, config } = aGroup();
+		const v = await verified(dir, config, { specl: { steppers: [], writes: ["build/out"], clears: ["capture/profile"] } });
+		expect(v.writes, "the config's writes and clears, each by its path from the repository's top").toEqual(["build/out", "capture/profile"]);
+		recordFeatures(v, RECORDED_STATUS.completed, { "/features/a.feature": 1000 });
+		expect(actualitiesIn(dir)[machineKey()][v.conditions].writes).toEqual(["build/out", "capture/profile"]);
+		const withoutWrites = { ...actualitiesIn(dir)[machineKey()][v.conditions] } as Record<string, unknown>;
+		delete withoutWrites.writes;
+		const refused = ActualityFileWithSchema.safeParse({ [v.machine]: { [v.conditions]: withoutWrites } });
+		expect(refused.success, "an entry written before an actuality stated what its config writes isn't evidence").toBe(false);
+		expect(refused.success ? [] : refused.error.issues.map(({ path }) => path.join("."))).toContain(`${v.machine}.${v.conditions}.writes`);
 	});
 
 	it("is the same file for the same group checked out at another directory, its paths relative to the repository's top", async () => {
@@ -337,6 +351,7 @@ describe("how two branches' actualities files merge", () => {
 	type TFile = Parameters<typeof mergeActualities>[0];
 	const entry = (ms: number, digest?: string): TFile[string][string] => ({
 		filter: "",
+		writes: [],
 		external: {},
 		actuality: { text: "tests", status: RECORDED_STATUS.completed, tookMs: ms, ...(digest === undefined ? {} : { digest: { tests: digest } }) },
 		features: { "/a.feature": { text: "a", status: RECORDED_STATUS.completed, tookMs: ms, steps: 2, cause: { kind: CAUSE.requested }, ...UNRECORDED } },
@@ -421,6 +436,7 @@ describe("a verification a launcher hands over", () => {
 			digest: { ".": "d" },
 			bases: ".",
 			sources: { "/features/a.feature": "s" },
+			writes: ["./build/out"],
 			external: { "capture/profile": "e" },
 			inputs: ["capture/profile"],
 		};

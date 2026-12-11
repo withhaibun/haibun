@@ -192,7 +192,7 @@ describe("the test-runner agent's limits", () => {
 	const heldDigest = (dir: string) => JSON.parse(nodeFS.readFileSync(path.join(dir, ACTUALITIES_FILE), "utf-8")).machine.conditions.actuality.digest;
 	it("clears the digests of every actuality of a base's features when a change to every feature is noted, so the features run again in any state", () => {
 		const dir = testTempDir("haibun-noted-");
-		const actuality = { filter: "", external: {}, actuality: { text: "an actuality", status: "passed", tookMs: 0, digest: { features: "d" } }, features: {} };
+		const actuality = { filter: "", writes: [], external: {}, actuality: { text: "an actuality", status: "passed", tookMs: 0, digest: { features: "d" } }, features: {} };
 		nodeFS.writeFileSync(path.join(dir, ACTUALITIES_FILE), JSON.stringify({ machine: { conditions: actuality } }));
 		h.stepper.noteApplied("", dir);
 		expect(heldDigest(dir), "the supervisor doesn't refuse the test run").toBeUndefined();
@@ -213,7 +213,7 @@ describe("the test-runner agent's limits", () => {
 			recorded: true,
 		});
 		const features = { "/features/one.feature": line("s1"), "/features/two.feature": line("s2") };
-		const actuality = { filter: "", external: {}, actuality: { text: "an actuality", status: "passed", tookMs: 0, digest: { features: "d" } }, features };
+		const actuality = { filter: "", writes: [], external: {}, actuality: { text: "an actuality", status: "passed", tookMs: 0, digest: { features: "d" } }, features };
 		nodeFS.writeFileSync(path.join(dir, ACTUALITIES_FILE), JSON.stringify({ machine: { conditions: actuality } }));
 		expect((await h.stepper.steps.noteSourceChanged.action({ filter: "one", where: dir })).ok).toBe(true);
 		const held = JSON.parse(nodeFS.readFileSync(path.join(dir, ACTUALITIES_FILE), "utf-8")).machine.conditions.features;
