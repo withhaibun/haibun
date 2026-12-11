@@ -14,11 +14,12 @@ import { OWL, RDF } from "@haibun/core/lib/domains/vocabularies.js";
 import { registeredVocabularies } from "@haibun/core/lib/domains/vocabulary-registry.js";
 import { ClaimProductsSchema, type TAssumedClaim } from "@haibun/core/lib/records/domains/claim.js";
 import { curieOf, type TRecordName } from "@haibun/core/lib/records/domains/unit.js";
+import { readDeclarationsOf } from "@haibun/core/lib/records/derivations/read-records.js";
 import { RULE_SET } from "../domains/reasoning.js";
 import { quadsText } from "../derivations/n3.js";
 import { instanceChecked, REFUTED_BY, type TClaimScope } from "./claims.js";
 import { membershipRefuted, queryBasis } from "./members.js";
-import { readerOf } from "./reads.js";
+import { factsOfRecord, readerOf, recordsHoldingValue } from "./reads.js";
 import { explain } from "./reason.js";
 import { ASSUMED_CHECK, CLAIM_CHECK, CLAIM_CHECK_IRIS, checkN3, type TClaimCheck, type TField, type TStatementVerdict } from "@haibun/core/lib/steps/domains/contract.js";
 import { checksIn } from "./contract-checks.js";
@@ -97,9 +98,9 @@ async function consistency(scope: TClaimScope, label: string, written: readonly 
 	return { claims, checks: clashing.size === 0 ? [] : [checkN3(CLAIM_CHECK.consistency, premisesText(terms, proof))] };
 }
 
-/** Returns the IRI of each field of a type. */
-const fieldIris = (topology: THypermediaTopology): string[] =>
-	[...Object.keys(topology.properties), ...Object.keys(topology.edges === undefined ? {} : topology.edges)].map((field) => declaredFieldIri(topology, field));
+/** Returns the fields of `topology` whose declared IRI is one of `iris`. */
+const fieldsWithIris = (topology: THypermediaTopology, iris: ReadonlySet<string>): string[] =>
+	[...Object.keys(topology.properties), ...Object.keys(topology.edges === undefined ? {} : topology.edges)].filter((field) => iris.has(declaredFieldIri(topology, field)));
 
 /** Returns the IRIs of the inverse functional properties: each field a type's key names as one its records don't share, and each
  *  property a registered vocabulary states inverse functional. */
@@ -113,29 +114,62 @@ function inverseFunctionalIris(scope: TClaimScope): Set<string> {
 }
 
 /** Returns the claim that a record of `written`, all of the type `label`, is each record of the store the rules entail is the same
- *  individual through an inverse functional property, read from each type that declares one of the type's and doesn't record what
- *  actuality did. Returns an empty list for a type that doesn't declare such a property. */
+ *  individual through an inverse functional property. The records it is the same as are read by value: the claim reads each written
+ *  record's own values of the type's inverse functional properties, and only the records of the types that state one of those values,
+ *  read by the store's record query over the value where the type compares that field, so a type's other records never enter the proof.
+ *  Returns an empty list for a type that doesn't declare such a property. */
 async function identities(scope: TClaimScope, label: string, written: readonly TRecordName[]): Promise<TAssumedClaims> {
 	const inverseFunctional = inverseFunctionalIris(scope);
 	const persisted = Object.values(scope.domains).flatMap(({ topology }) => (isPersisted(topology) ? [topology] : []));
 	const own = persisted.find(({ persistedAs }) => persistedAs === label);
-	const keys = own === undefined ? [] : fieldIris(own).filter((iri) => inverseFunctional.has(iri));
-	if (keys.length === 0) return { claims: [], checks: [] };
+	const ownFields = own === undefined ? [] : fieldsWithIris(own, inverseFunctional);
+	if (own === undefined || ownFields.length === 0) return { claims: [], checks: [] };
+	const keys = new Set(ownFields.map((field) => declaredFieldIri(own, field)));
 	// U-DECISION: a record of what actuality did, such as a step's record or a message it logged, isn't a feature's data, so the claim
 	// doesn't read those types. Only a type with outside identities (`OutsideIdentityPart`) states `sameAs`, so the claim reads those types alone, and a type
 	// without them is never read for an identity.
-	const sharing = persisted
-		.filter((topology) => topology.observesActuality !== true && fieldIris(topology).some((iri) => keys.includes(iri)))
-		.map(({ persistedAs }) => persistedAs);
+	const sharing = persisted.filter((topology) => topology.observesActuality !== true && fieldsWithIris(topology, keys).length > 0);
 	const basis = queryBasis(scope.domains);
-	const { facts } = await factsOf(scope, sharing);
+	const terms = await basis.termsOf(scope.records);
+	const reader = readerOf(scope.store);
+	// Each written record's values of the type's inverse functional properties, read by subject and held under the IRI the type declares
+	// for the field that states them, then the records of each type that states one of those properties: a type is read by the values of
+	// the property its own field states, by value through the store's record query over the column that field holds, so its other
+	// records never enter the proof.
+	const ownValues = await Promise.all(
+		ownFields.map(async (field) => {
+			const facts = (await Promise.all(written.map(({ id }) => reader.facts({ subject: id, predicate: field, namedGraph: label })))).flat();
+			return { iri: declaredFieldIri(own, field), facts, values: [...new Set(facts.map(({ object }) => String(object)))] };
+		}),
+	);
+	const writtenFacts = ownValues.flatMap(({ facts }) => facts);
+	const declarations = readDeclarationsOf(scope.domains, scope.records);
+	const stated = (
+		await Promise.all(
+			sharing.map((topology) =>
+				Promise.all(
+					fieldsWithIris(topology, keys).map(async (field) => {
+						const iri = declaredFieldIri(topology, field);
+						const values = ownValues.find((held) => held.iri === iri)?.values ?? [];
+						const pages = await Promise.all(values.map((value) => recordsHoldingValue(scope.store, declarations, topology.persistedAs, field, value)));
+						return pages.flatMap((records) => records.map((record) => factsOfRecord(topology.persistedAs, record)));
+					}),
+				),
+			),
+		)
+	).flat(3);
+	const writtenIds = new Set(written.map(({ id }) => id));
+	const others = stated.filter(({ subject, namedGraph }) => !(writtenIds.has(subject) && namedGraph === label));
 	const { proof } = await explain(scope.reasoner, scope.store, scope.domains, scope.records, {
 		ruleSets: [RULE_SET.owlRl],
-		rules: [basis.axioms, basis.closure, ...facts].join("\n"),
+		rules: [
+			basis.axioms,
+			basis.closure,
+			...[...Map.groupBy([...writtenFacts, ...others], ({ namedGraph }) => namedGraph)].map(([graph, facts]) => quadsText(terms.statements(graph, facts))),
+		].join("\n"),
 		query: SAME_AS_QUERY,
 		closedOver: [],
 	});
-	const terms = await basis.termsOf(scope.records);
 	const held = new Set(written.map(curieOf));
 	const pairs = proof.gives.flatMap(({ subject, object }) => {
 		const [one, other] = [terms.recordAt(subject), terms.recordAt(DataFactory.namedNode(object.value))];
