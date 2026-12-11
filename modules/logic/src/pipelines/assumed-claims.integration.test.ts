@@ -20,13 +20,14 @@ import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import LogicStepper from "../logic-stepper.js";
 import { storeOfDomains } from "@haibun/core/lib/test/declared-types.js";
 import { reasoner } from "../root.js";
-import { NOTE, PERSON, SHARED_MAILBOX, scopeWith } from "../test/claim-scope.js";
+import { STEP, NOTE, PERSON, SHARED_MAILBOX, claimTypes, scopeWith } from "../test/claim-scope.js";
 import { assumedClaims, claimProofs, type TAnchorCheck } from "./assumed-claims.js";
 import { proofFrames } from "../derivations/proof-frames.js";
 import { recordTermsOf } from "./record-terms.js";
 import { FOAF_MBOX, PROV_ACTIVITY, PROV_ENTITY } from "@haibun/core/lib/domains/vocabularies.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
+import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 
 /** A type a declaration makes both a PROV activity and a PROV entity, which PROV-O states disjoint. */
 const HYBRID = "Hybrid";
@@ -47,11 +48,27 @@ const mailboxType = (persistedAs: string, observesActuality?: true) =>
 			persistedAs,
 			id: "id",
 			accessLevel: Access.private,
+			// The mailbox is a column the store compares, so the records that share one are read by its value.
+			sortColumns: { email: "TEXT" },
 			...(observesActuality === undefined ? {} : { observesActuality }),
 			properties: { id: LinkRelations.IDENTIFIER.rel, email: { rel: LinkRelations.IDENTIFIER.rel, iri: FOAF_MBOX } },
 		},
 	});
 const [MEMBER, OBSERVATION] = [mailboxType("Member"), mailboxType("Observation", true)];
+
+/** A store that lists each read of records a claim makes: the type it names with the value it filters by, or that it read the type's records. */
+const watchedStore = (store: IQuadStore): { store: IQuadStore; reads: string[] } => {
+	const reads: string[] = [];
+	const watched = Object.create(store) as IQuadStore;
+	watched.readRecords = (query) => {
+		const { label, filters } = query;
+		reads.push(
+			`records ${label ?? "each type"} ${(filters ?? []).length === 0 ? "every record" : (filters ?? []).map(({ predicate, value }) => `${predicate}=${String(value)}`).join(",")}`,
+		);
+		return store.readRecords(query);
+	};
+	return { store: watched, reads };
+};
 
 /** The check of a record's passages, which these records don't cite, so a claim doesn't call it. */
 const UNCALLED_CHECK: TAnchorCheck = () => Promise.reject(new Error("the record doesn't cite a passage, and its passages were checked"));
@@ -78,6 +95,73 @@ describe("the claims about the records an assumed step wrote", () => {
 		const identity = claims.find(({ test }) => test === `the ${PERSON} is the ${PERSON} p2`);
 		expect(identity?.verdict).toBe(VERDICT.proved);
 		expect(identity?.proof).toContain(`DataPropertyAssertion(foaf:mbox Person:p2 "${SHARED_MAILBOX}")`);
+	});
+
+	it("reads an identity from only the records that share a written record's mailbox, not from a scan of each type that states one", { timeout: 60_000 }, async () => {
+		const typed = [...claimTypes, MEMBER];
+		const generatedAtTime = "2026-07-01T00:00:00.000Z";
+		/** A store of Persons and Members that state each mailbox. */
+		const storeOf = async (people: readonly (readonly [string, string])[], members: readonly (readonly [string, string])[]) => {
+			const store = storeOfDomains(typed);
+			for (const [label, records] of [
+				[PERSON, people],
+				[MEMBER.topology.persistedAs, members],
+			] as const)
+				for (const [id, email] of records) await store.merge({ "@type": label, id, email, generatedAtTime, accessLevel: Access.private });
+			return store;
+		};
+		/** The identity claims of the Person p1 over such a store, the reads of records it made, and the facts its checks hold. */
+		const identitiesOf = async (people: readonly (readonly [string, string])[], members: readonly (readonly [string, string])[]) => {
+			const { store, reads } = watchedStore(await storeOf(people, members));
+			const scope = { reasoner: reasoner(), store, domains: mapDefinitionsToDomains(typed, resolveOrigin), records: HAIBUN_RECORD_NAMESPACE };
+			const { claims, checks } = await assumedClaims(scope, [{ label: PERSON, id: "p1" }], UNCALLED_CHECK);
+			return {
+				identities: claims.filter(({ test }) => test.startsWith(`the ${PERSON} is the`)).map(({ test, verdict }) => [test.slice(`the ${PERSON} is the `.length), verdict]),
+				reads,
+				premises: checks.join("\n"),
+			};
+		};
+		const noisy = await identitiesOf(
+			[
+				["p1", SHARED_MAILBOX],
+				["p2", SHARED_MAILBOX],
+				["p3", "carol@example.org"],
+				["p4", "dave@example.org"],
+			],
+			[
+				["m1", SHARED_MAILBOX],
+				["m2", "erin@example.org"],
+			],
+		);
+		expect(noisy.identities, "the Persons and Members that share no value with p1 change nothing").toEqual([
+			[`${PERSON} p2`, VERDICT.proved],
+			[`${MEMBER.topology.persistedAs} m1`, VERDICT.proved],
+		]);
+		expect(noisy.premises, "the unrelated records' values are nowhere in the facts the claim holds").not.toMatch(/carol|dave|erin/);
+		// A Member whose mailbox nobody else states still leaves the claim's read of the property a read by value: the type isn't read whole.
+		const unshared = await identitiesOf(
+			[
+				["p1", SHARED_MAILBOX],
+				["p2", SHARED_MAILBOX],
+			],
+			[["m2", "erin@example.org"]],
+		);
+		expect(unshared.identities, "a Member that shares no value isn't an identity").toEqual([[`${PERSON} p2`, VERDICT.proved]]);
+		expect(
+			unshared.reads.filter((read) => read.includes(SHARED_MAILBOX)),
+			"the value is read from every type that states the property",
+		).toEqual(expect.arrayContaining([STEP, NOTE, PERSON, MEMBER.topology.persistedAs].map((label) => `records ${label} email=${SHARED_MAILBOX}`)));
+		expect([...new Set(unshared.reads.filter((read) => read.endsWith("every record")))], "no type that only states the property is read whole").toEqual([
+			`records ${PERSON} every record`,
+		]);
+		const alone = await identitiesOf(
+			[
+				["p1", SHARED_MAILBOX],
+				["p2", SHARED_MAILBOX],
+			],
+			[["m1", SHARED_MAILBOX]],
+		);
+		expect(alone.identities, "the same identities as a read of each type").toEqual(noisy.identities);
 	});
 
 	it("doesn't read a record of what actuality did as an individual a written record is the same as", { timeout: 60_000 }, async () => {
