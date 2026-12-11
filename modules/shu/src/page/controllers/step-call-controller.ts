@@ -8,12 +8,12 @@ import { machine, type Machine } from "@haibun/core/lib/machines/machine.js";
 import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import { INITIAL_STEP_CALL, STEP_CALL_EVENT, STEP_CALL_STATUS, stepCallTransition, type TStepCallEvent, type TStepCallState } from "../machines/step-call.js";
 import type { TPageRefusal } from "../domains/refusal.js";
-import { outcomeOf, recordingCall, type TCallOutcome } from "../pipelines/call-step.js";
+import { issuingCall, outcomeOf, recordingCall, type TCallOutcome } from "../pipelines/call-step.js";
 import { findStep, getAvailableSteps } from "./registry-controller.js";
 import { REMEDY } from "@haibun/core/lib/rpc-wire.js";
 import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
 import { followCall, heldForApproval } from "./read-controller.js";
-import { signDelegationRemedy } from "../authority/delegation/controllers/delegation-controller.js";
+import { signCredentialRemedy, signDelegationRemedy } from "../authority/delegation/controllers/delegation-controller.js";
 
 export class StepCallController {
 	/** The address of the approval page on the refused call, where its refusal's remedy is the person's approval of that very request. */
@@ -90,13 +90,16 @@ export class StepCallController {
 
 /** Follows `link` from its form, and returns the call that ended and its outcome. A form calls any step, so the call keeps what it returns,
  *  which the result's view reads by its shape. A delegation the instance doesn't sign, since the page's key controls its parent, is signed
- *  here with the page's key and recorded by the remedy's step (passkey pairing, decision 13), so the call that ended is that step's. */
+ *  here with the page's key and recorded by the remedy's step (passkey pairing, decision 13), so the call that ended is that step's. A credential the
+ *  instance doesn't sign, since the caller issues it, is signed with the page's key and recorded by the sign remedy's step in the same way. */
 async function followed(link: TCallLink): Promise<{ link: TCallLink; outcome: TCallOutcome<unknown> }> {
 	const outcome = await outcomeOf(() => followCall(link, `a call of ${link.method} from its form`, z.unknown()));
 	const remedy = outcome.ok ? undefined : outcome.refusal.remedy;
-	if (remedy?.do !== REMEDY.delegate) return { link, outcome };
-	const recording = await outcomeOf(() => recordingCall(remedy, signDelegationRemedy));
+	const signing =
+		remedy?.do === REMEDY.delegate ? () => recordingCall(remedy, signDelegationRemedy) : remedy?.do === REMEDY.sign ? () => issuingCall(remedy, signCredentialRemedy) : undefined;
+	if (signing === undefined) return { link, outcome };
+	const recording = await outcomeOf(signing);
 	if (!recording.ok) return { link, outcome: recording };
-	const why = `the record of the delegation the page signed for ${link.method}`;
+	const why = `the record of what the page signed for ${link.method}`;
 	return { link: recording.value, outcome: await outcomeOf(() => followCall(recording.value, why, z.unknown())) };
 }

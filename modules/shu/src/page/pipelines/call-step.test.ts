@@ -4,10 +4,20 @@
  * the key that controls its parent, and recorded by the remedy's step.
  */
 import { describe, expect, it } from "vitest";
-import { APPROVAL_REQUEST_PARAM, APPROVE_FRAGMENT, DELEGATION_PARAM, REMEDY, RpcCallSchema, type TApproveCall, type TDelegate } from "@haibun/core/lib/rpc-wire.js";
+import {
+	APPROVAL_REQUEST_PARAM,
+	APPROVE_FRAGMENT,
+	CREDENTIAL_PARAM,
+	DELEGATION_PARAM,
+	REMEDY,
+	RpcCallSchema,
+	type TApproveCall,
+	type TDelegate,
+	type TSign,
+} from "@haibun/core/lib/rpc-wire.js";
 import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { TestConduit } from "../../test/setup.js";
-import { heldForApproval, recordingCall, type TCallScope } from "./call-step.js";
+import { heldForApproval, issuingCall, recordingCall, type TCallScope } from "./call-step.js";
 
 const REMEDY_APPROVE: TApproveCall = { do: REMEDY.approve, step: "Holder-holdForApproval", page: "/approve" };
 const GRANT = { method: "Quorum-grant", params: { noteId: "urn:note:1" } };
@@ -42,5 +52,13 @@ describe("recordingCall", () => {
 		};
 		const signed = { ...remedy.delegation, id: "urn:uuid:child", proof: { proofPurpose: "capabilityDelegation" } };
 		expect(await recordingCall(remedy, () => Promise.resolve(signed))).toEqual({ method: remedy.step, params: { [DELEGATION_PARAM]: JSON.stringify(signed) } });
+	});
+});
+
+describe("issuingCall", () => {
+	it("calls the sign remedy's step with the credential its issuer signed", async () => {
+		const remedy: TSign = { do: REMEDY.sign, step: "Credentials-record", credential: { issuer: "did:key:zPage", id: "urn:uuid:worker" }, nonce: "nonce-1" };
+		const signed = { ...remedy.credential, proof: { proofPurpose: "assertionMethod", nonce: remedy.nonce } };
+		expect(await issuingCall(remedy, () => Promise.resolve(signed))).toEqual({ method: remedy.step, params: { [CREDENTIAL_PARAM]: JSON.stringify(signed) } });
 	});
 });

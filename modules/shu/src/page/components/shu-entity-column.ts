@@ -96,7 +96,6 @@ import { conversations, recordSteps } from "../controllers/registry-controller.j
 import { cellAgainOf } from "../derivations/cell-again.js";
 import "./shu-cell-again.js";
 import { normalizeStepKey } from "../derivations/steps.js";
-import type { ShuColumnPane } from "./shu-column-pane.js";
 import type { ShuRecordSteps } from "./shu-record-steps.js";
 import "./shu-record-steps.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
@@ -376,7 +375,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		if (cited.ok) this.#evidence = cited.value;
 		else this.#claimsRefusal = cited.refusal;
 		this.requestUpdate();
-		(this.closest(SHU_TAG.COLUMN_PANE) as ShuColumnPane | null)?.requestUpdate();
+		this.pane?.requestUpdate();
 	}
 
 	/** Apply one entity result (from the shared store or a fresh fetch) to the render fields. */

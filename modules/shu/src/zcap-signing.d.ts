@@ -18,7 +18,11 @@ declare module "@digitalbazaar/zcap" {
 }
 
 declare module "jsonld-signatures" {
-	const jsigs: { sign(document: TSigningDocument, options: { suite: unknown; purpose: unknown; documentLoader: TSigningDocumentLoader }): Promise<TSigningDocument> };
+	const jsigs: {
+		sign(document: TSigningDocument, options: { suite: unknown; purpose: unknown; documentLoader: TSigningDocumentLoader }): Promise<TSigningDocument>;
+		/** The purposes a proof is made for: an assertion's is the one a credential's proof states. */
+		purposes: { AssertionProofPurpose: new () => unknown };
+	};
 	export default jsigs;
 }
 
@@ -35,6 +39,9 @@ declare module "@digitalbazaar/ecdsa-rdfc-2019-cryptosuite" {
 	export const cryptosuite: unknown;
 }
 
+declare module "@digitalbazaar/credentials-context" {
+	export const contexts: Map<string, unknown>;
+}
 declare module "@digitalbazaar/zcap-context" {
 	export const contexts: Map<string, unknown>;
 }

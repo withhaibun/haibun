@@ -18,7 +18,10 @@ declare global {
 /** A signer that loads the signature suite at its first signature, and signs each delegation with it. */
 function signerLoadedOnFirstUse(): TDelegationSigner {
 	const signer = loadedOnFirstUse(() => import("./adapters/zcap-signer.js").then(({ zcapDelegationSigner }) => zcapDelegationSigner()));
-	return { sign: async (document, parent, key, nonce) => (await signer()).sign(document, parent, key, nonce) };
+	return {
+		sign: async (document, parent, key, nonce) => (await signer()).sign(document, parent, key, nonce),
+		signCredential: async (credential, key, nonce) => (await signer()).signCredential(credential, key, nonce),
+	};
 }
 
 /** Returns the page's delegation signer. */

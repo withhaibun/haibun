@@ -7,11 +7,11 @@ import "fake-indexeddb/auto";
 import { afterEach, describe, expect, it } from "vitest";
 import { REFUSAL_CAUSE, REMEDY } from "@haibun/core/lib/domains/refusal-terms.js";
 import { delegationIdOf } from "@haibun/core/lib/records/derivations/delegation-id.js";
-import type { TDelegate } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import type { TDelegate, TSign } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { forgetPageAuthority, openPageAuthority } from "../../controllers/page-authority-controller.js";
 import { authorityScope } from "../../root.js";
 import type { TDelegationSigner } from "../ports.js";
-import { signRemedied } from "./delegate.js";
+import { signIssuance, signRemedied } from "./delegate.js";
 
 const ROOT = "urn:zcap:root:https%3A%2F%2Fprovince.example%2Feducation";
 const delegation = {
@@ -30,7 +30,10 @@ const remedyFor = (controller: string): TDelegate => ({
 /** A signer that returns the document it is given with the parent and the nonce it signed under, and keeps each call. */
 const recordingSigner = () => {
 	const signed: { document: Record<string, unknown>; parent: Record<string, unknown>; controller: string; nonce: string }[] = [];
-	const signer: TDelegationSigner = { sign: (document, parent, key, nonce) => (signed.push({ document, parent, controller: key.controller, nonce }), Promise.resolve(document)) };
+	const signer: TDelegationSigner = {
+		sign: (document, parent, key, nonce) => (signed.push({ document, parent, controller: key.controller, nonce }), Promise.resolve(document)),
+		signCredential: (credential, key, nonce) => (signed.push({ document: credential, parent: {}, controller: key.controller, nonce }), Promise.resolve(credential)),
+	};
 	return { signer, signed };
 };
 
@@ -53,6 +56,26 @@ describe("a delegate remedy's delegation", () => {
 		const { signer, signed } = recordingSigner();
 		await expect(signRemedied(authorityScope(), signer, remedyFor("did:key:zOther"))).rejects.toMatchObject({
 			refused: { cause: REFUSAL_CAUSE.mismatch, field: "controller", expected: "did:key:zOther", stated: controller },
+		});
+		expect(signed).toEqual([]);
+	});
+});
+
+describe("a sign remedy's credential", () => {
+	const issued = (issuer: string): TSign => ({ do: REMEDY.sign, step: "Credentials-record", credential: { issuer, id: "urn:uuid:worker" }, nonce: "nonce-1" });
+
+	it("is signed by the page's key, its proof stating the nonce the remedy gives", async () => {
+		const { controller } = await openPageAuthority(() => Promise.resolve({ delegations: [] }), []);
+		const { signer, signed } = recordingSigner();
+		await signIssuance(authorityScope(), signer, issued(controller));
+		expect(signed).toEqual([{ document: { issuer: controller, id: "urn:uuid:worker" }, parent: {}, controller, nonce: "nonce-1" }]);
+	});
+
+	it("is refused, naming both keys, where another key is its issuer, and the page doesn't sign", async () => {
+		const { controller } = await openPageAuthority(() => Promise.resolve({ delegations: [] }), []);
+		const { signer, signed } = recordingSigner();
+		await expect(signIssuance(authorityScope(), signer, issued("did:key:zOther"))).rejects.toMatchObject({
+			refused: { cause: REFUSAL_CAUSE.mismatch, field: "issuer", expected: controller, stated: "did:key:zOther" },
 		});
 		expect(signed).toEqual([]);
 	});

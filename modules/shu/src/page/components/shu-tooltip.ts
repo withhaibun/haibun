@@ -5,6 +5,7 @@
  * other surface of a markdown description does.
  */
 import { html, css, type TemplateResult } from "lit";
+import { roleOf } from "./accessible-attributes.js";
 import { property } from "lit/decorators.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
@@ -39,7 +40,7 @@ export class ShuTooltip extends ShuElement<typeof EmptyStateSchema> {
 	}
 
 	render(): TemplateResult {
-		return html`<slot></slot><div class="tooltip-box" role="tooltip">${markdownTpl(this.text)}</div>`;
+		return html`<slot></slot><div class="tooltip-box" ${roleOf("tooltip")}>${markdownTpl(this.text)}</div>`;
 	}
 }
 
