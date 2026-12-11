@@ -35,6 +35,8 @@ const SENTENCE_END = /[.!?]["')\]]?\s+$/;
 const TERM_NAMESPACES = namespacesOfType({});
 /** The compact IRI of each rel the vocabulary declares, by the rel. */
 const REL_TERMS: ReadonlyMap<string, string> = new Map(Object.values(LinkRelations).map((entry) => [entry.rel, entry.uri]));
+/** A row's text that states a place in a schedule: a numbered `order`, or a row stated as running `beside` another. */
+const ORDER_IN_TEXT = /(?:\border\s+\d+|,\s*beside\b)/;
 
 /** What a row is read with: the value each typed link of a literal-ranged rel in it states, by its rel, the record the enclosing row
  *  declares, the labels its document declares, and the document it was read from, where it was read in place. */
@@ -131,7 +133,8 @@ function storedLinks(text: string, vocab: TLinkVocabulary, document: TDocumentLo
 /**
  * Returns the record a row declares, or undefined where the row's text, the source of a list item's or a heading's first line,
  * doesn't hold a declaration anchor of a persisted type. Throws for an anchor of a type the vocabulary doesn't declare, a row without
- * a name, a label without a value, and a field the row states that its type doesn't map.
+ * a name, a label without a value, a field the row states that its type doesn't map, and a row whose type states what it waits for
+ * writing a place in a schedule into its text instead of the records it waits for.
  */
 export function declaredRow(row: string, context: TRowContext): TDeclaredRecord | undefined {
 	const { vocab, partOf, document } = context;
@@ -168,6 +171,12 @@ export function declaredRow(row: string, context: TRowContext): TDeclaredRecord 
 		if (range !== located.persistedAs) throw new Error(`the row that declares ${key} states "${value}" for ${rel}, which names a ${located.persistedAs}, not a ${range}`);
 		links[rel] = located;
 	}
+	const waits = type.fieldOf(LinkRelations.REQUIRES.rel) !== undefined && (literal[LinkRelations.ACTION_STATUS.rel] ?? status) !== CHECKBOX_STATUS.x;
+	const placed = waits ? ORDER_IN_TEXT.exec(unboxed) : null;
+	if (placed !== null)
+		throw new Error(
+			`the row that declares ${key} states "${placed[0].trim()}" in its text, which places it in a schedule. Its place comes from its nesting and its ${LinkRelations.REQUIRES.rel} links, so write each record it waits for as [what:${LinkRelations.REQUIRES.rel}](#Type:id)`,
+		);
 	const fields: Record<string, string> = {
 		[field(DECLARED_ROW_TERMS.name, "name")]: name,
 		...(description === "" ? {} : { [field(DECLARED_ROW_TERMS.description, "description")]: description }),
