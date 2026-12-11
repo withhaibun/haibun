@@ -9,7 +9,7 @@ import { REFUSAL_CAUSE, RefusalError, REMEDY } from "@haibun/core/lib/domains/re
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { actualityFeatureOf, calledParts, compareSeqPath, factSeqPath, SEQ_PATH_FIELD, seqPathDomainDefinition } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import type { TDomainMembers } from "@haibun/core/lib/domains/resources.js";
-import { equalTo, outgoingEdgesOf, readUpTo, recordMembers } from "@haibun/core/lib/records/pipelines/record-reads.js";
+import { equalTo, outgoingEdgesOf, readUpTo, recordMembers, recordsNamed } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { FACT_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { FACT_FIELD } from "@haibun/core/lib/records/domains/facts.js";
 import { FACT_POSITIONS, type TFact } from "../domains/logic.js";
@@ -23,9 +23,14 @@ import { topologyEdges, type TRegisteredDomain } from "@haibun/core/lib/domains/
 import { persistedDomainOf } from "@haibun/core/lib/domains/domains.js";
 import type { TField } from "@haibun/core/lib/steps/domains/contract.js";
 
-/** A proof's reads: the facts that hold a pattern, a type's records as facts up to the reasoning's ceiling, and the products of
- *  steps as typed records, the latest first. */
-type TReader = { facts: (pattern: TQuadPattern) => Promise<TFact[]>; records: (label: string) => Promise<TTypeRead>; products: (feature: string) => Promise<THeldFact[]> };
+/** A proof's reads: the facts that hold a pattern, a type's records as facts up to the reasoning's ceiling, the facts of the records
+ *  `names` names in one read of each type, and the products of steps as typed records, the latest first. */
+type TReader = {
+	facts: (pattern: TQuadPattern) => Promise<TFact[]>;
+	records: (label: string) => Promise<TTypeRead>;
+	named: (names: readonly TRecordName[]) => Promise<TFact[]>;
+	products: (feature: string) => Promise<THeldFact[]>;
+};
 
 /** A record a read returns as the facts of its fields, each value of a list its own fact, about the id its record IRI states. */
 export function factsOfRecord(namedGraph: string, record: Record<string, unknown>): TFact[] {
@@ -81,6 +86,10 @@ export function readerOf(store: IQuadStore, asOf?: readonly number[]): TReader {
 			const { vertices } = await readInPages(read, { offset: 0 }, REASONING_READ_CEILING + 1, MAX_PAGE_ROWS);
 			const facts = vertices.slice(0, REASONING_READ_CEILING).flatMap((record) => factsOfRecord(label, record).filter(heldAt));
 			return { facts, truncated: vertices.length > REASONING_READ_CEILING };
+		},
+		named: async (names) => {
+			const held = await recordsNamed(store, names, accessLevel);
+			return names.flatMap((name) => [held.get(curieOf(name))].flatMap((record) => (record === undefined ? [] : factsOfRecord(name.label, record).filter(heldAt))));
 		},
 		// The products of an actuality feature are records of their type, held where the steps' records are, so they are read as
 		// records, not as quads, up to the ceiling.

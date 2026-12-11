@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { storeOfDomains } from "../../test/declared-types.js";
 import { factDomainDefinition, FACT_FIELD } from "../domains/facts.js";
 import { Access, FACT_LABEL, AccessQuery } from "../../domains/resources.js";
-import { WRITE_VERB, type TRemoval } from "../domains/unit.js";
+import { WRITE_VERB, type TRemoval, type TUnitWrite } from "../domains/unit.js";
 import { removeEach, writeAll } from "./write-many.js";
 import { pageBound } from "../../steps/domains/quad-types.js";
 
@@ -59,5 +59,29 @@ describe("writeAll", () => {
 		await store.create(fact("two"));
 		const units = ["one", "new", "two"].map((id) => ({ verb: WRITE_VERB.create, node: fact(id) }));
 		await expect(writeAll(store, units)).rejects.toThrow(/^the store refused 2 of 3 units: unit 1: .+; unit 3: .+$/);
+	});
+
+	/** A store that writes through `store` and holds each batch it was given. */
+	const recording = (store: ReturnType<typeof storeOfDomains>) => {
+		const batches: TUnitWrite[][] = [];
+		return { batches, writeMany: (units: readonly TUnitWrite[]) => (batches.push([...units]), store.writeMany(units)) };
+	};
+
+	it("writes a merge that states the same node as an earlier merge of its record once, and returns its id for each", async () => {
+		const writer = recording(storeOfDomains([factDomainDefinition]));
+		const shared = { verb: WRITE_VERB.merge, node: fact("shared") };
+		expect(await writeAll(writer, [shared, { verb: WRITE_VERB.create, node: fact("own") }, shared])).toEqual(["shared", "own", "shared"]);
+		expect(writer.batches).toEqual([[shared, { verb: WRITE_VERB.create, node: fact("own") }]]);
+	});
+
+	it("writes a merge again where a unit between the two writes its record", async () => {
+		const store = storeOfDomains([factDomainDefinition]);
+		await store.create(fact("shared"));
+		const version = await store.versionOf({ label: FACT_LABEL, id: "shared" });
+		const writer = recording(store);
+		const shared = { verb: WRITE_VERB.merge, node: fact("shared") };
+		const units: TUnitWrite[] = [{ verb: WRITE_VERB.update, node: { ...fact("shared"), [FACT_FIELD.value]: 2 }, version }, shared, shared];
+		await writeAll(writer, [shared, ...units]);
+		expect(writer.batches.flat().length).toBe(3);
 	});
 });

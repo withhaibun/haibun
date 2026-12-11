@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * shu's browser bundles. The served page loads its bundle, and the graph view's as the reader opens it, with chunks: the code of
- * a rare path, and what the two share, so the graph view loads its scene alone. A report inlines each whole, as a script without
- * imports. `npm run build` runs this file (`node scripts/bundles.ts page`), and `src/page-bundles.integration.test.ts` holds each to its budget.
+ * a rare path, and what the two share, so the graph view loads its scene alone. A report inlines each whole, as a module script
+ * without imports. `npm run build` runs this file (`node scripts/bundles.ts page`), and `src/page-bundles.integration.test.ts` holds each to its budget.
  */
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,13 +24,12 @@ export const SHU_BUNDLES: readonly TBundle[] = [
 			{ out: BUNDLE_NAMES.polymorphic, in: POLYMORPHIC },
 		],
 		outdir: BUNDLE_DIRS.page,
-		format: "esm",
 		splitting: { chunkDir: PAGE_CHUNK_DIR },
 		sourcemap: true,
 		conditions: SOURCE,
 	},
-	{ entryPoints: [{ out: BUNDLE_NAMES.report, in: APP }], outdir: BUNDLE_DIRS.whole, format: "iife", splitting: false, sourcemap: false, conditions: SOURCE },
-	{ entryPoints: [{ out: BUNDLE_NAMES.polymorphic, in: POLYMORPHIC }], outdir: BUNDLE_DIRS.whole, format: "iife", splitting: false, sourcemap: false, conditions: SOURCE },
+	{ entryPoints: [{ out: BUNDLE_NAMES.report, in: APP }], outdir: BUNDLE_DIRS.whole, splitting: false, sourcemap: false, conditions: SOURCE },
+	{ entryPoints: [{ out: BUNDLE_NAMES.polymorphic, in: POLYMORPHIC }], outdir: BUNDLE_DIRS.whole, splitting: false, sourcemap: false, conditions: SOURCE },
 ];
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await runBundleScript(SHU_ROOT, { page: SHU_BUNDLES });

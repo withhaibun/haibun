@@ -273,6 +273,15 @@ export async function readOneOver(store: TRecordReader, input: TGraphQueryFields
 	return vertices;
 }
 
+/** Reads the records `names` names, one read of each type, at `accessLevel`, and returns each record the store holds by its typed CURIE. */
+export async function recordsNamed(store: TRecordReader, names: readonly TRecordName[], accessLevel: AccessQueryLevel): Promise<ReadonlyMap<string, Record<string, unknown>>> {
+	const reads = [...Map.groupBy(names, ({ label }) => label)].map(async ([label, named]) => {
+		const ids = [...new Set(named.map(({ id }) => id))];
+		return (await readOneOver(store, { label, named: ids, accessLevel }, ids.length)).map((vertex) => [curieOf({ label, id: readIdOf(vertex) }), vertex] as const);
+	});
+	return new Map((await Promise.all(reads)).flat());
+}
+
 /**
  * The members of a persisted type that a quantifier ranges over: its records that ended by the quantifier's start, under the
  * conditions `scope` states in the world, as the query's filters and order select them, up to `bound`, each the item `item` makes

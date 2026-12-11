@@ -3,12 +3,11 @@
 /** The condition haibun's packages export their TypeScript source under, by which haibun's own workspace resolves them. */
 export const HAIBUN_SOURCE = "haibun-source";
 
-/** One build: its entries, each by the name of its output and the source it starts from, where it writes them, and how. */
+/** One build of ES modules: its entries, each by the name of its output and the source it starts from, where it writes them, and how. */
 export type TBundle = {
 	entryPoints: { out: string; in: string }[];
 	outdir: string;
-	format: "esm" | "iife";
-	/** Where an esm build splits its code: the code of a dynamic import, and what two or more of its entries and imports
+	/** Where a build splits its code: the code of a dynamic import, and what two or more of its entries and imports
 	 *  share, each in a chunk in this folder below `outdir`, which an entry loads as it reaches the chunk. */
 	splitting: false | { chunkDir: string };
 	/** A source map beside each output, linked from the output's last line. */

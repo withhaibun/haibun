@@ -48,7 +48,6 @@ const pageBuild = (): Promise<Record<string, string>> => {
 			{ out: "bundle", in: BUNDLE_ENTRY },
 		],
 		outdir: BUNDLE_DIRS.page,
-		format: "esm",
 		splitting: { chunkDir: "chunks" },
 		sourcemap: false,
 		conditions: [HAIBUN_SOURCE],

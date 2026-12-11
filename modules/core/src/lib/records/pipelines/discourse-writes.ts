@@ -36,10 +36,10 @@ import { DECLARED_ROW_TERMS, declarationAnchor, type TLinkedType, type TLinkVoca
 import { individualRemedy, partRemedy, typeCollectionRemedy, type TIndividualAddress } from "../../domains/references.js";
 import { REFUSAL_CAUSE, RefusalError } from "../../domains/refusal-terms.js";
 import { ACCESS_BROADEST_FIRST, readMoreWidely } from "../../domains/access-levels.js";
-import { recordOf, type TRecordReader } from "./record-reads.js";
+import { recordOf, recordsNamed, type TRecordReader } from "./record-reads.js";
 import { anchorSourceOf, quotedBodiesOf } from "./anchor-digests.js";
 import type { IQuadStore } from "../../steps/ports.js";
-import { curieOf, referenceTo, type TRecordName } from "../domains/unit.js";
+import { curieOf, referencedNames, referenceTo, type TRecordName } from "../domains/unit.js";
 
 /** The store a reading writes and reads: the discourse writes and the read of records. */
 type TReadingStore = TDiscourseStore & TRecordReader & Pick<IQuadStore, "readRecord">;
@@ -59,15 +59,28 @@ export const DECLARED_STATE = { declared: "declared by a text", undeclared: "not
 /** A text that declares a record, by the reading of it that wrote the record. */
 export type TDeclaringText = { readonly reading: string; readonly text: TRecordName };
 
-/** Returns the text whose reading wrote the record `name`, or undefined where a reading of a text didn't write it. */
-export async function declaringText(store: Pick<IQuadStore, "query">, name: TRecordName): Promise<TDeclaringText | undefined> {
-	const generated = await store.query({ subject: name.id, predicate: LinkRelations.WAS_GENERATED_BY.rel, namedGraph: name.label });
-	const reading = generated.find((q) => q.objectType === READING_LABEL)?.object;
-	if (reading === undefined) return undefined;
-	const [used] = await store.query({ subject: String(reading), predicate: LinkRelations.USED.rel, namedGraph: READING_LABEL });
-	if (used?.objectType === undefined) throw new Error(`the reading ${String(reading)} that wrote ${curieOf(name)} doesn't name the text it read`);
-	return { reading: String(reading), text: { label: used.objectType, id: String(used.object) } };
+/** Returns the text whose reading wrote each record of `names`, by its typed CURIE, where a reading of a text wrote it: one read of each
+ *  type's records and one of their readings, so a text that declares many records reads their writers at once. */
+export async function declaringTexts(store: TRecordReader, names: readonly TRecordName[]): Promise<ReadonlyMap<string, TDeclaringText>> {
+	const readingOf = [...(await recordsNamed(store, names, AccessQuery.all))].flatMap(([curie, vertex]) =>
+		referencedNames(vertex[LinkRelations.WAS_GENERATED_BY.rel]).flatMap(({ label, id }) => (label === READING_LABEL ? [[curie, { label, id }] as const] : [])),
+	);
+	const readings = await recordsNamed(
+		store,
+		readingOf.map(([, reading]) => reading),
+		AccessQuery.all,
+	);
+	return new Map(
+		readingOf.map(([curie, reading]) => {
+			const [text] = referencedNames(readings.get(curieOf(reading))?.[LinkRelations.USED.rel]);
+			if (text === undefined) throw new Error(`the reading ${reading.id} that wrote ${curie} doesn't name the text it read`);
+			return [curie, { reading: reading.id, text }];
+		}),
+	);
 }
+
+/** Returns the text whose reading wrote the record `name`, or undefined where a reading of a text didn't write it. */
+export const declaringText = async (store: TRecordReader, name: TRecordName): Promise<TDeclaringText | undefined> => (await declaringTexts(store, [name])).get(curieOf(name));
 
 /** Returns the refusal of a write of the record `name`, which the text `text` declares: the text is the one writer of the records it
  *  declares. The remedy opens the row of the text that declares the record, where a change of the record is a change of the row and a
@@ -156,8 +169,9 @@ export async function readTypedLinks(
 	// A caller that already parsed the text passes its statements, so a prose line is parsed once.
 	const { declared, facts } = provenance?.statements ?? (markdown ? textStatements(markdown, vocab, provenance?.document) : { declared: [], facts: [] });
 	const declaredNames = declared.map(({ persistedAs, id }) => ({ label: persistedAs, id }));
+	const writers = await declaringTexts(store, declaredNames);
 	for (const name of declaredNames) {
-		const writer = await declaringText(store, name);
+		const writer = writers.get(curieOf(name));
 		if (writer !== undefined && writer.reading !== readingId) throw declaredRefusal(name, writer.text, `the text ${curieOf(source)} declares it as well`);
 		// X-DECISION: a text doesn't take over a record written by hand; the record is removed first, or the row is.
 		if (writer === undefined && (await store.versionOf(name)) !== null)

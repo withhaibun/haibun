@@ -152,21 +152,19 @@ export type TAnchorCheck = (record: TRecordName, quoting: readonly TField[]) => 
 
 /** Returns the claim that each record of `written` that cites passages as evidence of its values quotes their Bodies as they read:
  *  the passages its writer anchored state the digest of the Bodies it read, so a Body edited while the step ran leaves the claim
- *  unproved. A record that doesn't cite a passage doesn't make the claim. */
+ *  unproved. A record that doesn't cite a passage doesn't make the claim. The records are read once, one read of each type. */
 async function passageClaims(scope: TClaimScope, check: TAnchorCheck, written: readonly TRecordName[]): Promise<TAssumedClaims> {
-	const citing = await Promise.all(
-		written.map(async (record) => {
-			const cited = await readerOf(scope.store).facts({ subject: record.id, predicate: EVIDENCE_EDGE.rel, namedGraph: record.label });
-			return cited.length > 0 ? [record] : [];
-		}),
-	);
+	const fields = await readerOf(scope.store).named(written);
+	const cites = new Set(fields.flatMap(({ subject, predicate, namedGraph }) => (predicate === EVIDENCE_EDGE.rel ? [curieOf({ label: namedGraph, id: subject })] : [])));
 	const checked = await Promise.all(
-		citing.flat().map(async (subject) => {
-			const { verdict, decidedBy, facts } = await check(subject, [{ persistedAs: subject.label, key: EVIDENCE_EDGE.rel }]);
-			if (verdict === VERDICT.contradiction) throw new Error(`the check of the ${subject.label} ${subject.id}'s passages doesn't state a claim's verdict`);
-			const claim: TAssumedClaim = { subject, test: `the ${subject.label}'s passages quote their Bodies as they read`, verdict, proof: decidedBy };
-			return { claim, check: checkN3(ASSUMED_CHECK, facts) };
-		}),
+		written
+			.filter((record) => cites.has(curieOf(record)))
+			.map(async (subject) => {
+				const { verdict, decidedBy, facts } = await check(subject, [{ persistedAs: subject.label, key: EVIDENCE_EDGE.rel }]);
+				if (verdict === VERDICT.contradiction) throw new Error(`the check of the ${subject.label} ${subject.id}'s passages doesn't state a claim's verdict`);
+				const claim: TAssumedClaim = { subject, test: `the ${subject.label}'s passages quote their Bodies as they read`, verdict, proof: decidedBy };
+				return { claim, check: checkN3(ASSUMED_CHECK, facts) };
+			}),
 	);
 	return { claims: checked.map(({ claim }) => claim), checks: checked.map(({ check: read }) => read) };
 }

@@ -44,14 +44,15 @@ export function buildSpaHtml(basePath: string, hydration: TServedHydration, nonc
 
 /**
  * The standalone report: a `{bundle, hydration, scripts}` payload and a loader that adds the hydration element the bundle
- * reads, the components' scripts, and then the bundle, which starts the page (`entries/shu-app.ts`). A gzipped payload is
+ * reads, the components' scripts, and then the bundle, which starts the page (`entries/shu-app.ts`). Each script is an ES module,
+ * as the served page's bundle is, run in the order the loader adds them (`async = false`), and reads the report's own URL as
+ * `import.meta.url`. A gzipped payload is
  * in base64, which keeps a shared file small and doesn't need `</` escaped; its caller gzips it off the event loop. A plain
  * payload is JSON with `</` escaped, so a reader audits its redacted text in the file, as the check of obscured secrets does.
  */
 export function buildReportHtml(basePath: string, payload: { gzipped: string } | { plain: string }): string {
 	const inject = `const h = document.createElement("script"); h.type = "${MEDIA_TYPE.json}"; h.id = "${HYDRATION_ID}"; h.textContent = hydration; document.body.appendChild(h);
-    for (const s of scripts) { const el = document.createElement("script"); el.textContent = s; document.body.appendChild(el); }
-    const b = document.createElement("script"); b.textContent = bundle; document.body.appendChild(b);`;
+    for (const s of [...scripts, bundle]) { const el = document.createElement("script"); el.type = "module"; el.async = false; el.textContent = s; document.body.appendChild(el); }`;
 	const loader =
 		"gzipped" in payload
 			? `  <script type="${MEDIA_TYPE.bytes}" id="shu-payload">${payload.gzipped}</script>

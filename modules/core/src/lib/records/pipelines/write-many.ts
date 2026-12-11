@@ -96,23 +96,48 @@ export async function removeEach(port: Pick<TWritePort, "remove">, removals: rea
 	return removed;
 }
 
-/** Writes `units` through `store.writeMany` and returns the id of each unit's record, in their order. Throws where the store refuses a
- *  unit, with the refusal of each unit it refused, and with the cause and the remedy of the first refusal the store stated as data. */
+/** Writes `units` through `store.writeMany`, each merge that states the same node as an earlier one once, and returns the id of each
+ *  unit's record, in their order. Throws where the store refuses a unit, with the refusal of each unit it refused, and with the cause
+ *  and the remedy of the first refusal the store stated as data. */
 export async function writeAll(store: Pick<TWritePort, "writeMany">, units: readonly TUnitWrite[]): Promise<string[]> {
 	if (units.length === 0) return [];
-	const outcomes = await store.writeMany(units);
+	const { kept, positions } = distinctMerges(units);
+	const outcomes = await store.writeMany(kept);
 	const refusals = outcomes.filter((outcome): outcome is TUnitRefused => !isWritten(outcome));
 	const refused = outcomes.flatMap((outcome, at) => (isWritten(outcome) ? [] : [`unit ${at + 1}: ${outcome.refused}`]));
-	const message = `the store refused ${refused.length} of ${units.length} units: ${refused.join("; ")}`;
+	const message = `the store refused ${refused.length} of ${kept.length} units: ${refused.join("; ")}`;
 	const caused = refusals.find((refusal) => refusal.caused !== undefined)?.caused;
 	if (caused !== undefined) throw new RefusalError(caused.refused, caused.remedy, message);
 	if (refused.length > 0) throw new Error(message);
-	return outcomes.filter(isWritten).map(({ id }) => id);
+	const ids = outcomes.filter(isWritten).map(({ id }) => id);
+	return positions.map((at) => itemAt(ids, at));
 }
 
 /** The type and the id of the record `unit` writes, as a refusal names it. */
 const unitName = (unit: TUnitWrite | undefined): string =>
 	unit === undefined ? "a unit the batch doesn't hold" : `${String(unit.node[NODE_KEY.type])} ${String(unit.node.id ?? unit.node[NODE_KEY.id])}`;
+
+/** Returns `units` without each merge that states the same node as an earlier merge of its record, where no unit between them writes
+ *  the record, and the position among the units kept of each unit of `units`. A batch of writers that share a record, such as an
+ *  assertor or a test case, then writes it once. */
+function distinctMerges(units: readonly TUnitWrite[]): { kept: TUnitWrite[]; positions: number[] } {
+	const kept: TUnitWrite[] = [];
+	const mergesOf = new Map<string, Map<string, number>>();
+	const positions = units.map((unit) => {
+		const record = unitName(unit);
+		if (unit.verb !== WRITE_VERB.merge) {
+			mergesOf.delete(record);
+			return kept.push(unit) - 1;
+		}
+		const node = JSON.stringify(unit.node);
+		const merges = mergesOf.get(record) ?? new Map<string, number>();
+		const earlier = merges.get(node);
+		if (earlier !== undefined) return earlier;
+		mergesOf.set(record, merges.set(node, kept.length));
+		return kept.push(unit) - 1;
+	});
+	return { kept, positions };
+}
 
 /** Writes `units` through `store.writeMany` and returns, in their order, whether the store wrote each: false for a unit it refused because
  *  its record changed since its caller's read, or, for a create, because it holds the record, as a compare-and-swap another writer won.
