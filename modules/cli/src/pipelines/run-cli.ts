@@ -36,7 +36,7 @@ import { OPTION_RUN_POLICY, OPTION_DRY_RUN, type TRunPolicyConfig } from "@haibu
 import { PhaseRunner, PhaseBailError } from "@haibun/core/lib/PhaseRunner.js";
 import { withName } from "@haibun/core/lib/domains/features.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { getConfigFromBase, locatedBases } from "./specl.js";
+import { configFileFrom, dotenvOf, getConfigFromBase, locatedBases } from "./specl.js";
 import { resolvedSiteKey, SUPERVISOR_STEPPER, unreadInherited } from "../domains/run.js";
 import { LOOP_BLOCK_WARN_MS, type TLoopWatch } from "@haibun/core/lib/domains/event-loop.js";
 import type { TCliPorts, TConfigFiles } from "../ports.js";
@@ -108,6 +108,13 @@ export async function runCli(args: string[], given: NodeJS.ProcessEnv, ports: TC
 			writes: locatedBases(specl.writes === undefined ? [] : specl.writes, ports.fs, runDir),
 			codeRoots: ports.permission.codeRoots(shell),
 			scratch: ports.permission.scratch(shell),
+			// The addresses the config states this actuality dials: its own environment, its module options and the `.env` files it reads,
+			// which hold the Nextcloud a feature signs into and the origin it serves its page from.
+			dials: [
+				...Object.values(dotenvOf(specl, runDir, configFileFrom(configBases, ports.fs), ports.fs)),
+				...Object.values(specl.env ?? {}),
+				...Object.values(specl.moduleOptions ?? {}),
+			].filter((stated): stated is string => stated !== undefined),
 		};
 		const permitted = fromRunDir(args, parsed, direct, runDir);
 		const declared = await processGrantsOf(command, permitted, sources, launch, shell, ports);

@@ -4,7 +4,7 @@ import { PROCESS_GRANT } from "@haibun/core/lib/steps/domains/stepper.js";
 import { exitCaller, grantFlags, grantsOf, HOST_FACTS, PERMISSION_FLAG } from "./permission.js";
 
 describe("the grants of a run", () => {
-	const sources = { configDir: "/repo/tests", clears: ["capture"], writes: ["../once"], codeRoots: ["/repo"], scratch: ["/tmp"] };
+	const sources = { configDir: "/repo/tests", clears: ["capture"], writes: ["../once"], codeRoots: ["/repo"], scratch: ["/tmp"], dials: [] };
 	const grants = grantsOf({ ...sources, declared: [PROCESS_GRANT.childProcess, PROCESS_GRANT.addons, PROCESS_GRANT.worker] });
 
 	it("write the config's directory, the paths it clears and writes, and the scratch directories, and read those and the code", () => {
@@ -29,6 +29,19 @@ describe("the grants of a run", () => {
 			"--allow-worker",
 			"--allow-addons",
 		]);
+	});
+
+	it("hold the network for the hosts its config states it dials, and none of the loopback address it reaches itself", () => {
+		const dials = grantsOf({
+			...sources,
+			dials: ["https://nc.example/remote.php/dav", "http://localhost:8727,https://c2.zooid.org", "https://cloud.host.test:8443/index.php", "8727", "did:key:z6Mk"],
+			declared: [],
+		});
+		expect(dials.net).toEqual(["nc.example", "c2.zooid.org", "cloud.host.test:8443"]);
+		expect(grantFlags(dials)).toContain("--allow-net=nc.example,c2.zooid.org,cloud.host.test:8443");
+		expect(grantFlags(grantsOf({ ...sources, dials: ["http://localhost:8727"], declared: [] })), "a config that dials only this host holds no network").not.toContain(
+			"--allow-net",
+		);
 	});
 
 	it("start a child process or a worker and load an addon only where a stepper or a step a run states declares the need", () => {
