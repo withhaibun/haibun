@@ -119,9 +119,11 @@ describe("shu-graph-query → viewQuery", () => {
 				expect(read, "no query is sent").not.toHaveBeenCalled();
 				expect(el.shadowRoot?.querySelector(SHU_TAG.REFUSAL), "the index doesn't refuse").toBeNull();
 				expect(listed()).toEqual(["Memo"]);
-				const chip = el.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["index-type-group"]("instrumentation")));
-				expect(chip?.getAttribute("aria-pressed")).toBe("false");
-				chip?.click();
+				const chips = el.shadowRoot?.querySelector(SHU_TAG.CHIP_GROUP) as (HTMLElement & { updateComplete: Promise<unknown> }) | null;
+				await chips?.updateComplete;
+				const box = chips?.shadowRoot?.querySelector<HTMLInputElement>(targetSelector(SHU_TARGETS["index-type-group"]("instrumentation")));
+				expect(box?.checked, "the group's box is unticked until a reader shows its types").toBe(false);
+				box?.click();
 				await el.updateComplete;
 				expect(listed()).toEqual(["Memo", "Audit"]);
 			} finally {

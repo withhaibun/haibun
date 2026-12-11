@@ -46,25 +46,26 @@ import { ACCESS_SCOPE, AccessScopeSchema } from "@haibun/core/lib/records/domain
 import { isSchemaType } from "../../../derivations/ontology-projection.js";
 import { SCHEMA_TYPES } from "../../../domains/ontology.js";
 import { FILTER_TERM, predicateTerm } from "../../../domains/filter-terms.js";
-import { descriptionOf, labelledAs } from "../../components/accessible-attributes.js";
+import { decorative, descriptionOf, labelledAs, roleOf } from "../../components/accessible-attributes.js";
 import { fieldsWithValues, subSearchSelects, subSearchesOfType, withSubSearch, type TSubSearchControls } from "../../components/sub-search-selects.js";
 import { hasUsableSelectValues, setSelectValues } from "../../controllers/catalog-controller.js";
 import { selectValuesFor } from "../../controllers/read-controller.js";
 import { reportToRun } from "../../controllers/client-log-controller.js";
-import "./shu-chip-group.js";
+import "../../components/shu-chip-group.js";
 import "../../components/shu-field.js";
-import type { TChip, TChipSub } from "./shu-chip-group.js";
+import type { TChip, TChipControls } from "../../components/shu-chip-group.js";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { TimelineViewController } from "../../controllers/timeline-view-controller.js";
 import { clamp } from "../../derivations/layout.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 
-/** The filter's sub-search controls of `type`: keyed by the type, a hyphen and the field, and named by the type and the field. */
+/** The filter's sub-search controls of `type`: keyed by the type, a hyphen and the field, since one group's panel holds several types', and
+ *  named by the field alone, since the panel that holds them is headed by the type. */
 const subSearchesOfFilter = (type: string): TSubSearchControls => ({
 	control: SHU_CONCERNS["graph-filter-query"],
 	option: SHU_CONCERNS["graph-filter-query-option"],
 	keyOf: (field) => `${type}-${field}`,
-	nameOf: (field) => `${type} ${field}`,
+	nameOf: (field) => field,
 });
 
 const StateSchema = z.object({
@@ -125,6 +126,8 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 			${unsafeCSS(shuRowSeparated(".row"))}
 			.row.view-settings { margin-top: var(--shu-space-2); padding-top: var(--shu-space-2); border-top: var(--shu-border-w) solid var(--shu-border); }
 			.row[hidden] { display: none; }
+			.types { display: inline-flex; align-items: center; gap: var(--shu-space-2); flex-wrap: wrap; }
+			.types .type { color: var(--shu-fg-muted); font-size: var(--shu-font-sm); }
 			input[type=range] { width: 120px; }
 			.quad-count { color: var(--shu-fg-faded); }
 			.solo { cursor: pointer; background: var(--shu-bg); color: var(--shu-fg); border: var(--shu-border-w) solid var(--shu-border); border-radius: var(--shu-radius); padding: var(--shu-space-1) var(--shu-space-2); line-height: 1; }
@@ -353,23 +356,32 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 		this.requestUpdate();
 	};
 
-	/** The sub-searches `types` offer, as a chip states them: none where no type offers one, else the fields the queries narrow them by. */
-	private subOf(types: readonly string[]): { sub?: TChipSub } {
+	/** The controls `types` offer, as a chip states them: none where no type offers one, else the fields that narrow them, each with the value
+	 *  that narrows it. A chip that stands for several types names each field by its type, since the chip's own label doesn't. */
+	private controlsOf(types: readonly string[]): { controls?: TChipControls } {
 		if (!types.some((type) => fieldsWithValues(type).length > 0)) return {};
-		return { sub: { narrowedBy: types.flatMap((type) => Object.keys(subSearchesOfType(type, this.state.queries[type] ?? null).selected)) } };
+		const several = types.length > 1;
+		return {
+			controls: {
+				narrowedBy: types.flatMap((type) =>
+					Object.entries(subSearchesOfType(type, this.state.queries[type] ?? null).selected).map(([field, value]) => ({ field: several ? `${type} ${field}` : field, value })),
+				),
+			},
+		};
 	}
 
-	/** The sub-searches of `types`, with the count of each queried one, as the children that the chip `id`'s group shows while `id` is open. */
-	private detailOf(id: string, types: readonly string[], clusters: readonly TCluster[]): TemplateResult | typeof nothing {
-		if (this.openChip !== id) return nothing;
-		return html`<span slot="detail">${types.flatMap((type) => subSearchSelects(type, this.state.queries[type] ?? null, subSearchesOfFilter(type), (field, value) => this.onSubSearch(type, field, value)))}${clusters
-			.filter((c) => types.includes(c.type) && this.state.queries[c.type] !== undefined)
-			.map((c) => this.restOf(c))}</span>`;
-	}
-
-	/** States how many records of a queried type the graph draws and how many it leaves out. */
-	private restOf({ type, sampledCount, omittedCount }: TCluster): TemplateResult {
-		return html`<span class="meta" data-concern=${SHU_CONCERNS["graph-filter-queried-rest"]} data-concern-key=${type}>${`${type}: ${sampledCount} drawn, ${omittedCount} not drawn`}</span>`;
+	/** The open chip's panel: the sub-searches of each of the `types` it stands for that offers one. Each type's fields stand in a group named
+	 *  by its type, which the panel shows beside them only where it holds more than one type, since its heading already names the one. */
+	private panelOf(types: readonly string[]): TemplateResult | typeof nothing {
+		const withFields = types.filter((type) => fieldsWithValues(type).length > 0);
+		if (withFields.length === 0) return nothing;
+		const several = withFields.length > 1;
+		return html`${withFields.map(
+			(type) => html`<span class="types" ${roleOf("group", type)}>
+				${several ? html`<span class="type" ${decorative()}>${type}</span>` : nothing}
+				${subSearchSelects(type, this.state.queries[type] ?? null, subSearchesOfFilter(type), (field, value) => this.onSubSearch(type, field, value))}
+			</span>`,
+		)}`;
 	}
 
 	/** Draws every record of each type's sample: the queries are cleared. */
@@ -412,19 +424,20 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 		const types = clusters.map((c) => c.type);
 		const offered = offeredTypes(clusters, subjectScopedOverrides(types, this.subject, this.state.overrides), typeGroups(), new Set(Object.keys(this.state.queries)));
 		const hiddenTypes = offered.hidden;
-		const typeChip = (c: TCluster): TChip => ({
+		const typeChip = (c: TCluster, drawn?: number): TChip => ({
 			id: c.type,
 			label: c.type,
 			checked: !hiddenTypes.has(c.type),
 			color: colorForType(c.type),
 			...(c.totalCount > 0 ? { count: { total: c.totalCount, saturated: c.saturated === true } } : {}),
+			...(drawn === undefined ? {} : { drawn }),
 		});
 		// A schema-scoped host (`data-schema-only`, the class browser) filters the vocabulary itself: the legend carries
 		// only the Class + Property chips. The instance-data controls are absent: they don't have a subject when the host doesn't offer an
 		// instance type.
 		if (this.dataset.schemaOnly !== undefined)
 			return this.rows([
-				html`<shu-chip-group name="schema" .chips=${clusters.filter((c) => isSchemaType(c.type)).map(typeChip)} .onToggle=${this.onChipToggle} .onPreview=${this.onChipPreview}></shu-chip-group>`,
+				html`<shu-chip-group name="schema" .chips=${clusters.filter((c) => isSchemaType(c.type)).map((c) => typeChip(c))} .onToggle=${this.onChipToggle} .onPreview=${this.onChipPreview} .open=${this.openChip} .onOpen=${this.onChipOpen}></shu-chip-group>`,
 			]);
 		// The data types and the schema terms are different kinds of thing: the types get chips; the whole schema
 		// (classes & predicates) reveals through ONE toggle, since its two term kinds show together or not at all.
@@ -432,24 +445,24 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 		const schemaShown = schemaClusters.length > 0 && schemaClusters.every((c) => !hiddenTypes.has(c.type));
 		const hiddenPreds = new Set(this.hiddenPredicates());
 		const hiddenGroups = offered.groups;
+		// Every chip's panel holds the sub-searches of the types it stands for: a type chip its own type, a group chip the drawn types it holds.
+		const typesOf = new Map<string, readonly string[]>([
+			...offered.chips.map((c): [string, readonly string[]] => [c.type, [c.type]]),
+			...hiddenGroups.map(({ group, types: held }): [string, readonly string[]] => [group, held.filter((type) => offered.drawn.includes(type))]),
+		]);
+		const renderPanel = (chip: TChip): TemplateResult | typeof nothing => this.panelOf(typesOf.get(chip.id) ?? []);
 		const groupChipsTpl =
 			hiddenGroups.length === 0
 				? nothing
 				: html`<shu-chip-group
 						name=${FILTER_TERM.groups.label}
 						description=${FILTER_TERM.groups.iri}
-						.chips=${hiddenGroups.map(({ group, label, types: held, shown }): TChip => ({ id: group, label, checked: shown, count: counted(held.length), ...this.subOf(held.filter((type) => offered.drawn.includes(type))) }))}
+						.chips=${hiddenGroups.map(({ group, label, types: held, shown }): TChip => ({ id: group, label, checked: shown, count: counted(held.length), ...this.controlsOf(held.filter((type) => offered.drawn.includes(type))) }))}
 						.onToggle=${this.onGroupToggle(hiddenGroups)}
 						.open=${this.openChip}
 						.onOpen=${this.onChipOpen}
-						>${hiddenGroups.map(({ group, types: held }) =>
-							this.detailOf(
-								group,
-								held.filter((type) => offered.drawn.includes(type)),
-								clusters,
-							),
-						)}</shu-chip-group
-					>`;
+						.renderPanel=${renderPanel}
+					></shu-chip-group>`;
 		const predicateChips = derivePredicates(visibleQuads).map((p): TChip => {
 			const { label, iri } = predicateTerm(p.predicate, predicateIri);
 			return { id: p.predicate, label, checked: !hiddenPreds.has(p.predicate), count: counted(p.count), ...(iri === undefined ? {} : { description: iri }) };
@@ -457,22 +470,14 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 		if (this.state.showControls) this.loadSubSearchValues(offered.drawn);
 		const queried = Object.keys(this.state.queries).length > 0;
 		return this.rows([
-			html`<shu-chip-group name=${FILTER_TERM.types.label} description=${FILTER_TERM.types.iri} .chips=${offered.chips.map((c) => ({ ...typeChip(c), ...this.subOf(offered.drawn.filter((type) => type === c.type)) }))} .onToggle=${this.onChipToggle} .onPreview=${this.onChipPreview} .open=${this.openChip} .onOpen=${this.onChipOpen}
-					>${offered.chips.map((c) =>
-						this.detailOf(
-							c.type,
-							offered.drawn.filter((type) => type === c.type),
-							clusters,
-						),
-					)}</shu-chip-group
-				>
+			html`<shu-chip-group name=${FILTER_TERM.types.label} description=${FILTER_TERM.types.iri} .chips=${offered.chips.map((c) => ({ ...typeChip(c, c.sampledCount), ...this.controlsOf(offered.drawn.filter((type) => type === c.type)) }))} .onToggle=${this.onChipToggle} .onPreview=${this.onChipPreview} .open=${this.openChip} .onOpen=${this.onChipOpen} .renderPanel=${renderPanel}></shu-chip-group>
 				<shu-field label="search">
 					<input type="search" data-concern=${SHU_CONCERNS["graph-filter-search"]} .value=${this.state.searchWords} @input=${this.onSearch} />
 					<span class="meta" data-concern=${SHU_CONCERNS["graph-filter-search-count"]}>${this.state.searchCount} found</span>
 				</shu-field>
 				${groupChipsTpl}
 				<button type="button" class="solo" data-concern=${SHU_CONCERNS["graph-filter-solo"]} ${this.controlOf("soloWaiting")} ${labelledAs(FILTER_TERM.showOnly.label)} ${descriptionOf(FILTER_TERM.showOnly.iri)} title=${FILTER_TERM.showOnly.iri} @click=${this.toggleSolo}>1️⃣</button>`,
-			html`<shu-chip-group name=${FILTER_TERM.properties.label} description=${FILTER_TERM.properties.iri} .chips=${predicateChips} .onToggle=${this.onPredicateToggle}></shu-chip-group>`,
+			html`<shu-chip-group name=${FILTER_TERM.properties.label} description=${FILTER_TERM.properties.iri} .chips=${predicateChips} .onToggle=${this.onPredicateToggle} .open=${this.openChip} .onOpen=${this.onChipOpen}></shu-chip-group>`,
 			html`				<button type="button" data-concern=${SHU_CONCERNS["graph-filter-queries-clear"]} ?disabled=${!queried} @click=${this.clearQueries}>show every record</button>`,
 			html`<shu-field label=${`${FILTER_TERM.types.label} & ${FILTER_TERM.properties.label}`} trailing>
 					<input type="checkbox" data-concern=${SHU_CONCERNS["graph-filter-schema"]} .checked=${schemaShown} @change=${this.onSchemaToggle} />

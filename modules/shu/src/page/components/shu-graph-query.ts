@@ -2,7 +2,7 @@
  * <shu-graph-query>: the query of the graph store, as the address states it, and its rows in a result table: sorted,
  * read a window at a time, and selected one or several at a time.
  */
-import { controlState, roleOf } from "./accessible-attributes.js";
+import { roleOf } from "./accessible-attributes.js";
 import { holdsTaskStates, taskStatesReads } from "../derivations/task-states.js";
 import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
 import { getConcernCatalog, getTypes, hasCatalog, typeGroups, hasUsableSelectValues, setSelectValues } from "../controllers/catalog-controller.js";
@@ -20,10 +20,10 @@ import {
 	MAX_PAGE_ROWS,
 	THREAD_ORDER,
 	cardReadsOf,
+	counted,
 	viewCollection,
 	type TCounted,
 	type THypermediaConcern,
-	type TTypeGroup,
 	type TTypeGroupKey,
 } from "@haibun/core/lib/domains/hypermedia.js";
 import { QueryViewSchema } from "../../domains/schemas.js";
@@ -66,6 +66,8 @@ import { OPEN_ADDRESS, type TPageRefusal } from "../domains/refusal.js";
 import "./shu-field.js";
 import "./shu-combobox.js";
 import "./shu-index-summary.js";
+import "./shu-chip-group.js";
+import type { TChip } from "./shu-chip-group.js";
 import { INDEX_SUB_SEARCH, subSearchSelects, subSearchesOfType, withSubSearch } from "./sub-search-selects.js";
 import { foundRef, joinedParts, summaryParts, summaryPartKey } from "./shu-index-summary.js";
 import { INDEX_ORDER, indexOrder, listedTypes, ORDER_DIRECTION, orderText, queryOfType, searchExpression, type TIndexOrder } from "../derivations/index-query.js";
@@ -650,14 +652,25 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		if (!hasCatalog()) return waitingTpl(html`Reading actuality's types…`);
 		const groups = typeGroups();
 		const shown = this.#shownGroups;
-		const chip = ({ group, label, types }: TTypeGroup) =>
-			html`<button type="button" ${controlState("pressed", shown.has(group))} data-concern=${SHU_CONCERNS["index-type-group"]} data-concern-key=${group} @click=${() => this.#showGroup(group, !shown.has(group))}>${label} (${types.length})</button>`;
+		const chips = groups.map(
+			({ group, label, types }): TChip => ({
+				id: group,
+				label,
+				checked: shown.has(group),
+				count: counted(types.length),
+				concern: { concern: SHU_CONCERNS["index-type-group"], key: group },
+			}),
+		);
 		const listed = listedTypes(getConcernCatalog().persisted, shown);
 		return emptyState({
 			message: "The address doesn't name a type or a search. Open a type to list its records.",
 			concern: pageConcern("index-types"),
 			next: html`<ul class="type-list">${listed.map((type) => html`<li>${typeRef(type, pageConcern("address-type", type))}</li>`)}</ul>
-				${groups.length === 0 ? nothing : html`<span class="group" ${roleOf("group", "Hidden types")}>${groups.map(chip)}</span>`}`,
+				${
+					groups.length === 0
+						? nothing
+						: html`<span class="group" ${roleOf("group", "Hidden types")}><shu-chip-group .chips=${chips} .onToggle=${(id: string, checked: boolean) => this.#showGroup(id as TTypeGroupKey, checked)}></shu-chip-group></span>`
+				}`,
 		});
 	}
 
