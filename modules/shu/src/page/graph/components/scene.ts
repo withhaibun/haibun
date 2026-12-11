@@ -34,8 +34,7 @@ import { sceneDataHash, type TSceneData } from "../derivations/scene-data.js";
 import { DEFAULT_SPINE_RELATIONS, spineRelationsFrom } from "../derivations/spine-layout.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
-import { decorative, labelledAs, setAccessible } from "../../components/accessible-attributes.js";
-import { ARIA_PART } from "../../../domains/aria.js";
+import { decorative, labelledAs } from "../../components/accessible-attributes.js";
 import { hoverText, linkText, zFactorOf } from "../derivations/node-info.js";
 import { SCENE_STYLES } from "./scene-styles.js";
 import { configureLibraryGraph } from "../controllers/library-config.js";
@@ -66,7 +65,7 @@ import {
 	validTimeFieldOf,
 } from "../../controllers/catalog-controller.js";
 import { compositeRenderer, threeRenderer } from "./renderer.js";
-import { A11yRenderer, holdRecordSteps } from "./a11y-renderer.js";
+import { A11yRenderer } from "./a11y-renderer.js";
 import type { TFenceGl } from "../adapters/frame-time.js";
 import { ObserverController } from "../../controllers/observer-controller.js";
 import { pageAddress } from "../../controllers/hash-controller.js";
@@ -611,7 +610,6 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			this.emitSceneChanged();
 		},
 		afterFeed: (fresh) => {
-			this.showSelection();
 			this.animateFreshLinks(fresh);
 			// Re-assert any active focus once the lib has (re)built the sprites for the new data.
 			if (this.hoverSubject || this.selectedSubject) this.reassertFocus();
@@ -741,7 +739,6 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		return html`
 			${SCENE_STYLES}
 			<div id="polymorphic-info" hidden></div>
-			<section id="polymorphic-selection" hidden></section>
 			<div id="polymorphic-canvas" data-concern=${SHU_CONCERNS["polymorphic-graph-container"]} ${decorative()}></div>
 			<nav id="polymorphic-a11y" data-concern=${SHU_CONCERNS["polymorphic-a11y"]} ${labelledAs("graph guide")} ?data-shown=${this.config.readAsDocument}></nav>
 			<canvas id="polymorphic-compass" ${decorative()}></canvas>
@@ -1214,24 +1211,9 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.gate.redrawBreath();
 	}
 
-	/** States what the picture shows of the nodes in both media: the reading's marks, and the steps of the selected record beside
-	 *  the picture, which the reading's line of the active node holds too. */
-	// U-DECISION: a visual selection shows the selected record's steps in a panel at the canvas's lower right, through the same
-	// holder the reading's active line uses, so the pointer and the keyboard reach the same steps of the same record.
+	/** States what the picture shows of the nodes in both media: the reading's marks. */
 	private markShown(): void {
 		this.#reading?.mark();
-		this.showSelection();
-	}
-
-	/** Shows the steps of the selected record beside the picture, or hides the panel where the selection isn't a record it draws. */
-	private showSelection(): void {
-		const region = this.querySelector<HTMLElement>("#polymorphic-selection");
-		if (region === null) return;
-		const active = this.activeSubject === null ? undefined : this.nodeMap.get(this.activeSubject);
-		const record = active === undefined || active.isCluster ? undefined : active;
-		region.hidden = record === undefined;
-		setAccessible(region, { [ARIA_PART.label]: record === undefined ? "" : `the steps of ${record.name}` });
-		holdRecordSteps(region, record);
 	}
 
 	/**

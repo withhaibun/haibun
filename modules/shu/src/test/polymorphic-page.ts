@@ -20,6 +20,7 @@ import { openTestPage } from "./test-page.js";
 import { BUNDLE_DIRS } from "../ports.js";
 import { SHU_TARGETS } from "../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import type { TColumnOffers } from "./polymorphic-column-host.js";
 
 /**
  * A real page with the polymorphic graph view mounted on it, drawn by a headless browser through a software rasterizer.
@@ -62,10 +63,17 @@ export const BOX: TBox = { width: 1000, height: 700 };
 
 /** The page, its view the page's main graph, or a graph a host embeds to draw its own data (`data-external`). The view's
  *  element is not in the page's own markup: the page's entry attaches it once the bundle has run, so the custom element is
- *  upgraded after the bundle has recorded its own URL, the way the app attaches a view it has loaded. */
-const pageWith = (external: boolean, box: TBox): string => `<!doctype html><html><head><meta charset="utf-8"><script type="module" src="${POLYMORPHIC_ROUTE.entry}"></script></head>
+ *  upgraded after the bundle has recorded its own URL, the way the app attaches a view it has loaded. A page that holds a
+ *  record's column (`column`) gives the entry a host for one, which each pane the graph requests fills. */
+const pageWith = (
+	external: boolean,
+	box: TBox,
+	column: boolean,
+): string => `<!doctype html><html><head><meta charset="utf-8"><script type="module" src="${POLYMORPHIC_ROUTE.entry}"></script></head>
 <body style="margin:0">
-	<div id="box" ${external ? "data-external" : ""} style="position:fixed;left:0;top:0;width:${box.width}px;height:${box.height}px;"></div>
+	<div id="box" ${external ? "data-external" : ""} style="position:fixed;left:0;top:0;width:${box.width}px;height:${box.height}px;"></div>${
+		column ? `<aside id="column" style="position:fixed;right:0;top:0;width:420px;height:100vh;overflow:auto"></aside>` : ""
+	}
 </body></html>`;
 
 export type TQuadFed = { subject: string; namedGraph: string; predicate: string; object: string; timestamp: number; accessLevel: AccessLevel };
@@ -194,6 +202,13 @@ export type TMountedPage = {
 	/** Click the real pointer at a pixel, and return the id of the node the scene opened, or null when it didn't open one.
 	 *  The scene opens a node in the click's own task, so the id is set when the click dispatch returns. */
 	click(at: TPixel): Promise<string | null>;
+	/** Open a node the way its reading's entry does for a keyboard reader: focus the entry of `id` and press Enter. Returns
+	 *  the id of the entity pane the activation requested, or null where it requested none. */
+	activate(id: string): Promise<string | null>;
+	/** What the page's record column holds: the record it opened, and the labels its actions drawer offers. */
+	recordColumn(): Promise<TColumnOffers>;
+	/** How many `<shu-record-steps>` the graph's own view holds, in either of its media, which is where it would offer a node's steps. */
+	stepsHeld(): Promise<number>;
 	/** The active-record machine's state in the page, as the bundle holds it. */
 	subjectState(): Promise<TSubjectState>;
 	/** A pixel inside the view, clear of every node the scene draws, for a press on empty space. `side` names where it lies. */
@@ -215,8 +230,8 @@ const CLEAR_OF_NODES_PX = 48;
 export type TOpenedPage = { page: Page; errors(): string[]; close(): Promise<void> };
 
 /** Opens the page with the view mounted, and waits for its scene to hold a camera and a sized canvas. */
-export async function openPolymorphicPage(opts: { external: boolean; box: TBox; deviceScaleFactor: number }): Promise<TOpenedPage> {
-	const html = pageWith(opts.external, opts.box);
+export async function openPolymorphicPage(opts: { external: boolean; box: TBox; column?: boolean; deviceScaleFactor: number }): Promise<TOpenedPage> {
+	const html = pageWith(opts.external, opts.box, opts.column ?? false);
 	const built = await pageBuild();
 	const opened = await openTestPage(
 		(url, res) => {
@@ -258,8 +273,8 @@ export async function openPolymorphicPage(opts: { external: boolean; box: TBox; 
 	return { page, errors: () => pageErrors, close };
 }
 
-export async function mountPolymorphicPage({ external = false, box = BOX }: { external?: boolean; box?: TBox } = {}): Promise<TMountedPage> {
-	const { page, errors, close } = await openPolymorphicPage({ external, box, deviceScaleFactor: 1 });
+export async function mountPolymorphicPage({ external = false, column = false, box = BOX }: { external?: boolean; column?: boolean; box?: TBox } = {}): Promise<TMountedPage> {
+	const { page, errors, close } = await openPolymorphicPage({ external, column, box, deviceScaleFactor: 1 });
 
 	const atRest = async (): Promise<void> => {
 		await page.waitForFunction((at) => document.querySelector(`${at.view} ${at.reading}`)?.getAttribute("aria-busy") === "false", IN_PAGE, { timeout: LAYOUT_TIMEOUT_MS });
@@ -284,7 +299,8 @@ export async function mountPolymorphicPage({ external = false, box = BOX }: { ex
 		if (drawn === undefined) throw new Error(`node ${id} isn't among the nodes the library draws`);
 		return drawn;
 	};
-	const click = async (at: TPixel): Promise<string | null> => {
+	/** The entity pane the page is next to open, read after `open` drives the press that requests it; null where the press requested none. */
+	const openedPane = async (open: () => Promise<void>): Promise<string | null> => {
 		await page.evaluate((evt) => {
 			const w = window as unknown as { opened: string | null };
 			w.opened = null;
@@ -297,9 +313,15 @@ export async function mountPolymorphicPage({ external = false, box = BOX }: { ex
 				{ once: true },
 			);
 		}, SHU_EVENT.PANE_OPEN);
-		await page.mouse.click(at.x, at.y);
+		await open();
 		return page.evaluate(() => (window as unknown as { opened: string | null }).opened);
 	};
+	const click = (at: TPixel): Promise<string | null> => openedPane(() => page.mouse.click(at.x, at.y));
+	const activate = (id: string): Promise<string | null> =>
+		openedPane(async () => {
+			await page.evaluate(({ nid, at }) => document.querySelector<HTMLElement>(`${at.view} ${at.reading} [data-node-id="${nid}"]`)?.focus(), { nid: id, at: IN_PAGE });
+			await page.keyboard.press("Enter");
+		});
 	const boxOf = () =>
 		page.evaluate(() => {
 			const r = (document.querySelector("#box") as HTMLElement).getBoundingClientRect();
@@ -383,6 +405,9 @@ export async function mountPolymorphicPage({ external = false, box = BOX }: { ex
 			await page.mouse.wheel(0, deltaY);
 		},
 		click,
+		activate,
+		recordColumn: () => page.evaluate(() => (globalThis as unknown as { recordColumn: () => TColumnOffers }).recordColumn()),
+		stepsHeld: () => page.evaluate((view) => document.querySelectorAll(`${view} shu-record-steps`).length, IN_PAGE.view),
 		subjectState: () =>
 			page.evaluate<TSubjectState, typeof SHARED_CELLS_KEY>((key) => {
 				const subject = globalThis[key]?.currentSubject;

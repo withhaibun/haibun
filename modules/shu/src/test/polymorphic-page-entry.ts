@@ -4,23 +4,55 @@
  * list, reads those steps, and then loads the view's bundle, so the view draws on a page that holds actuality's catalog.
  * Each call the page makes of its site is kept, in order, for a test that reads which calls the page made.
  */
+import { counted } from "@haibun/core/lib/domains/hypermedia.js";
+import { HAIBUN_RECORD_NAMESPACE } from "@haibun/core/lib/domains/resource-identity.js";
+import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
+import { Access, annotationListOf } from "@haibun/core/lib/domains/resources.js";
+import { LIMITED_TO_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { declaringSteps, setupShuTest, stepsShown } from "./setup.js";
 import { GRAPH_READ_STEPS, catalogOf, domainsOf } from "./catalog-fixture.js";
 import { getAvailableSteps } from "../page/controllers/registry-controller.js";
 import { DISPATCHED_KEY, EMBEDDED_SCOPE, POLYMORPHIC_ROUTE } from "./polymorphic-routes.js";
 import { persistingUnder, provideGraphScope } from "../page/graph/controllers/graph-scope.js";
+import { mountColumnHost } from "./polymorphic-column-host.js";
 
 /** The types the test's quads name (`quadsNamed`), each titled by its name. */
 const SPEC = { types: ["Email"], rels: { Email: { name: "name" } } };
-
-const shown = stepsShown(GRAPH_READ_STEPS, domainsOf(SPEC), catalogOf(SPEC));
+/** A page whose markup holds a column host shows a record's column beside its graph, so a test reads the steps the record's
+ *  column offers; the calls that column makes of the site are served below, and its steps are declared with the graph's. */
+const columnHost = document.getElementById("column");
+/** A read of any record, which its column's actions drawer offers as a step of the record the graph opens. */
+const ANNOTATIONS_STEP = {
+	method: "ResourcesStepper-annotations",
+	stepperName: "ResourcesStepper",
+	stepName: "annotations",
+	pattern: "get annotations for {label} {id}",
+	paramDomains: { label: "persisted-type", id: "record-id" },
+	contract: { read: true as const },
+	readsAt: Access.private,
+};
+/** What the page returns for each call a record's column makes, by method: the record the graph opens, by its type and id. */
+const COLUMN_ANSWERS: Record<string, (params: Record<string, unknown>) => unknown> = {
+	"GraphSourceStepper-getIndividualWithEdges": ({ label, id }) => ({
+		vertex: { "@id": recordIri(HAIBUN_RECORD_NAMESPACE.prefix, String(label), String(id)), "@type": label, id, name: id },
+		edges: [],
+		incomingCount: counted(0),
+		stale: { invalidation: null },
+		corrected: { correction: null },
+	}),
+	[LIMITED_TO_METHOD]: () => ({ edges: [], ...counted(0) }),
+	"ResourcesStepper-annotations": () => annotationListOf([]),
+};
+const heldSteps = columnHost === null ? GRAPH_READ_STEPS : [...GRAPH_READ_STEPS, ANNOTATIONS_STEP];
+const shown = stepsShown(heldSteps, domainsOf(SPEC), catalogOf(SPEC));
 const declared = declaringSteps(() => shown);
 const dispatched: string[] = [];
 Object.assign(globalThis, { [DISPATCHED_KEY]: dispatched });
 setupShuTest({
 	dispatch: (method, params, link) => {
 		dispatched.push(method);
-		return declared(method, params, link);
+		const answer = COLUMN_ANSWERS[method];
+		return answer === undefined ? declared(method, params, link) : answer(params);
 	},
 });
 await getAvailableSteps();
@@ -43,3 +75,6 @@ if (box.hasAttribute("data-external")) {
 }
 view.style.cssText = "display:block;width:100%;height:100%";
 box.append(view);
+
+// The record's column a graph test reads stands beside the graph, opened by each pane the graph requests.
+if (columnHost !== null) mountColumnHost(columnHost);
