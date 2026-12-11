@@ -1,10 +1,11 @@
 import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
+import { LOOPBACK_HOSTS, NET_NARROWS_BY_HOST } from "@haibun/core/lib/domains/read-hosts.js";
 import { PROCESS_GRANT } from "@haibun/core/lib/steps/domains/stepper.js";
-import { exitCaller, grantFlags, grantsOf, HOST_FACTS, PERMISSION_FLAG } from "./permission.js";
+import { exitCaller, grantFlags, grantsOf, HOST_FACTS, NET_FLAG, PERMISSION_FLAG } from "./permission.js";
 
 describe("the grants of a run", () => {
-	const sources = { configDir: "/repo/tests", clears: ["capture"], writes: ["../once"], codeRoots: ["/repo"], scratch: ["/tmp"] };
+	const sources = { configDir: "/repo/tests", clears: ["capture"], writes: ["../once"], hosts: ["nextcloud.example"], codeRoots: ["/repo"], scratch: ["/tmp"] };
 	const grants = grantsOf({ ...sources, declared: [PROCESS_GRANT.childProcess, PROCESS_GRANT.addons, PROCESS_GRANT.worker] });
 
 	it("write the config's directory, the paths it clears and writes, and the scratch directories, and read those and the code", () => {
@@ -25,6 +26,8 @@ describe("the grants of a run", () => {
 			"--allow-fs-write=/repo/tests/capture",
 			"--allow-fs-write=/repo/once",
 			"--allow-fs-write=/tmp",
+			// The network the hosts its config names, held as this Node reads its flag.
+			NET_NARROWS_BY_HOST ? `${NET_FLAG}=nextcloud.example,${LOOPBACK_HOSTS.join(",")}` : NET_FLAG,
 			"--allow-child-process",
 			"--allow-worker",
 			"--allow-addons",
@@ -39,6 +42,35 @@ describe("the grants of a run", () => {
 		);
 		expect(grantsOf({ ...sources, declared: [PROCESS_GRANT.childProcess] })).toMatchObject({ childProcess: true, worker: false, addons: false });
 		expect(grantsOf({ ...sources, declared: [PROCESS_GRANT.worker] })).toMatchObject({ childProcess: false, worker: true, addons: false });
+	});
+
+	it("hold the network a config names hosts for, and no network where it names none", () => {
+		const netFlags = (hosts: readonly string[]) => grantFlags(grantsOf({ ...sources, hosts, declared: [] })).filter((flag) => flag.startsWith(NET_FLAG));
+		expect(netFlags([]), "a config that names no host is granted no network").toEqual([]);
+		expect(netFlags(["nextcloud.example", "mail.example"]), "the hosts a config names are the network its run holds, beside this machine's loopback").toEqual([
+			NET_NARROWS_BY_HOST ? `${NET_FLAG}=nextcloud.example,mail.example,${LOOPBACK_HOSTS.join(",")}` : NET_FLAG,
+		]);
+		expect(grantsOf({ ...sources, hosts: ["nextcloud.example", "nextcloud.example"], declared: [] }).net, "a host a config names twice is granted once").toEqual([
+			"nextcloud.example",
+		]);
+	});
+
+	it("states whether this Node narrows --allow-net by the hosts its value names, as its grant really holds", () => {
+		// A permitted process holds a grant scoped to one host. Where the flag narrows, `process.permission.has` returns false for a host
+		// the value doesn't name; where the flag grants every host or none, it returns true for every host, which is what Node v26.13.1
+		// does with a value it reads as nothing. The grant must be held for that response to state narrowing, so the probe reads the host
+		// the value names too.
+		const named = "net-grant-probe-granted.invalid";
+		const unlisted = "net-grant-probe-unlisted.invalid";
+		const probe = `const has = (what) => { try { return String(process.permission.has("net", what)); } catch { return "throws"; } };
+console.log(JSON.stringify([has(${JSON.stringify(named)}), has(${JSON.stringify(`${unlisted}:443`)})]));`;
+		const { stdout } = spawnSync(process.execPath, ["--permission", `${NET_FLAG}=${named}`, "-e", probe], { encoding: "utf-8" });
+		const [holdsNamed, holdsUnlisted] = (JSON.parse(stdout) as string[]).map((answer) => answer.trim());
+		const narrows = holdsNamed === "true" && holdsUnlisted === "false";
+		expect(
+			narrows,
+			`Node ${process.versions.node} held ${NET_FLAG}=${named}: ${holdsNamed} for the host it names, ${holdsUnlisted} for one it doesn't; NET_NARROWS_BY_HOST states ${NET_NARROWS_BY_HOST}`,
+		).toBe(NET_NARROWS_BY_HOST);
 	});
 });
 
