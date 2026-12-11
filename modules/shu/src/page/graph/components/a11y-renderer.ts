@@ -166,11 +166,11 @@ function readingEffort(doc: Document, effort: string): HTMLSpanElement {
 	return span;
 }
 
-/** A node's forecast start and end, as the reading states them after its effort. */
-function readingForecast(doc: Document, { start, end }: { start: string; end: string }): HTMLSpanElement {
+/** A node's forecast, or why it is placed nowhere, as the reading states it after its effort. */
+function readingForecast(doc: Document, forecast: string): HTMLSpanElement {
 	const span = doc.createElement("span");
 	span.className = "reading-forecast";
-	span.textContent = `forecast ${start} to ${end}`;
+	span.textContent = forecast;
 	return span;
 }
 

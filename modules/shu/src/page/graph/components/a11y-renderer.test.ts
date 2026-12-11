@@ -380,6 +380,13 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 		expect([forecastOf("f1"), forecastOf("c1")]).toEqual(["forecast 2026-12-10T09:00:00.000Z to 2026-12-10T11:00:00.000Z", null]);
 	});
 
+	it("states why a node's record is placed nowhere by its schedule", () => {
+		const { renderer, region } = harness();
+		const unplaced: FGNode = { id: "u1", name: "row", type: "Action", z: 0, properties: { [LinkRelations.FORECAST_UNPLACED.rel]: "the row u1 states no effort" } };
+		renderer.draw({ nodes: [unplaced], links: [] });
+		expect(region.querySelector('[data-node-id="u1"] .reading-forecast')?.textContent).toBe("unplaced: the row u1 states no effort");
+	});
+
 	it("states the node the ego overlay shows, and the neighbours it shows at the viewport's edge", () => {
 		const { renderer, region } = harness({
 			marks: () => ({ active: null, tierOf: () => "full", pinned: () => false, shows: () => true, drawnHeightPx: () => null, ego: { center: "c1", neighbours: new Set(["p1"]) } }),

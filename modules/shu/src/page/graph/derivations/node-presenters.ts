@@ -51,11 +51,12 @@ export const estimatedEffortOf = (n: Pick<SceneNode, "properties">): string | un
 	return typeof duration === "string" && timeAfter(0, duration) !== undefined ? effortText(totalEffortMs([duration])) : undefined;
 };
 
-/** The start and end a node's record forecasts, as it states them, or undefined where it states both of neither. */
-export const forecastOf = (n: Pick<SceneNode, "properties">): { start: string; end: string } | undefined => {
-	const start = n.properties?.[LinkRelations.FORECAST_START.rel];
-	const end = n.properties?.[LinkRelations.FORECAST_END.rel];
-	return typeof start === "string" && typeof end === "string" ? { start, end } : undefined;
+/** What a node's record states of its schedule, as the reading words it: the start and end it forecasts, or why the schedule places it nowhere, or
+ *  undefined where it states neither. */
+export const forecastOf = (n: Pick<SceneNode, "properties">): string | undefined => {
+	const { [LinkRelations.FORECAST_START.rel]: start, [LinkRelations.FORECAST_END.rel]: end, [LinkRelations.FORECAST_UNPLACED.rel]: unplaced } = n.properties ?? {};
+	if (typeof start === "string" && typeof end === "string") return `forecast ${start} to ${end}`;
+	return typeof unplaced === "string" ? `unplaced: ${unplaced}` : undefined;
 };
 
 /** The mark of a node's record: of a record the store doesn't hold, else of the task states it holds, else of the schema.org
