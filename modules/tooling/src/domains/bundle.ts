@@ -18,6 +18,10 @@ export type TBundle = {
 	copies?: Readonly<Record<string, string>>;
 	/** The export conditions the build resolves a package by before esbuild's own, such as haibun's workspace source condition. */
 	conditions?: readonly string[];
+	/** The tests that read this bundle's built outputs, by their paths from the bundle's root. A test that reads an artifact imports
+	 *  nothing of what the artifact holds, so `vitest related` can't reach it from a changed source; the bundle states whose proof it
+	 *  is, and `testsForChangedSources` runs each of them when a source its entries reach changes. */
+	testedBy?: readonly string[];
 };
 
 /** The finding a bundle's budget records: the KiB, rounded up, that loading an entry fetches. */

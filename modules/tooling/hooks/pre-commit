@@ -4,12 +4,25 @@
 # `npm run test:integration`, batch passes, and CI.
 # A commit that changes only markdown files checks those files with Biome and runs the rules suite scoped via RULE_FILES.
 # A staged package manifest, lockfile, vitest config, or tsconfig runs `npm run lint` and `npm test`.
+# A change that reaches a bundle's entries also runs the tests that read that bundle's built outputs, which its bundles.ts declares.
 set -e
 
 staged=$(git diff --cached --name-only --diff-filter=d)
 non_docs=$(printf '%s\n' "$staged" | grep -v -E '\.(md|markdown)$' || true)
 everything=$(printf '%s\n' "$staged" | grep -E '(^|/)(package\.json|package-lock\.json|vitest\.config\.ts|tsconfig[^/]*\.json)$' || true)
 full_rules=$(printf '%s\n' "$staged" | grep -E '(\.baseline\.json|\.allowed\.json|required-actions\.json|(^|/)config[^/]*\.json|scripts/rules\.test\.ts)$' || true)
+
+# A test of a built bundle imports nothing of what the artifact it reads holds, so `vitest related` can't reach it from a changed source.
+# The repository's scripts/bundle-tests.ts gives which of its tests read a bundle built from the staged files, reading the reachability
+# each build leaves in its metafile; a bundle whose metafile is missing or silent about a staged file is built first, so what runs is what
+# the staged sources build.
+# A repository that declares no such test holds no scripts/bundle-tests.ts, and nothing is expanded.
+if [ -n "$non_docs" ] && [ -f scripts/bundle-tests.ts ]; then
+	# shellcheck disable=SC2086
+	bundle_tests=$(node scripts/bundle-tests.ts $non_docs)
+else
+	bundle_tests=""
+fi
 
 if [ -n "$staged" ] && [ -z "$full_rules" ]; then
 	RULE_FILES=$(printf '%s\n' "$staged" | paste -sd, -)
@@ -30,4 +43,10 @@ else
 	npm run compile
 	# shellcheck disable=SC2086
 	npx vitest related --run --passWithNoTests --project unit --project rules $non_docs scripts/rules.test.ts
+fi
+
+# Each bundle test the staged files reach runs in whichever project includes it, beside the unit and rules projects above.
+if [ -n "$bundle_tests" ]; then
+	# shellcheck disable=SC2086
+	npx vitest related --run --passWithNoTests $bundle_tests
 fi

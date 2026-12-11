@@ -2,10 +2,11 @@
  * The browser bundles of repositories, built from one definition each. A repository lists its bundles by group in a
  * `bundles.ts` that runs as the build script (`node <bundles.ts> <group>...`, `--watch` to rebuild on change) and that its
  * bundle test reads, so the test measures what the build writes. Every build writes its declared files beside its outputs and its metafile, and resolves each package to one copy
- * and zod's locales to English alone (PF25).
+ * and zod's locales to English alone (PF25). A bundle may name the tests that read its built outputs: `testsForChangedSources` gives what a
+ * changed source selects, reading the reachability a build leaves in its metafile, since a test of an artifact imports nothing of what the artifact holds.
  */
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, sep } from "node:path";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { build, context, type BuildOptions, type Metafile, type Plugin } from "esbuild";
 import * as z from "zod";
 import { BUDGET_FINDING, type TBundle, type TBundleSizes } from "../domains/bundle.ts";
@@ -242,31 +243,39 @@ export function besideFiles(root: string, bundle: TBundle): Record<string, strin
 	return { ...bundle.files, ...Object.fromEntries(copied) };
 }
 
+/** The plugin that writes a build's metafile, its declared files and its copied files beside its outputs. */
+const writesBeside = (root: string, bundle: TBundle): Plugin => ({
+	name: "write-files-and-metafile",
+	setup(builder) {
+		builder.onEnd(({ metafile }) => {
+			if (metafile === undefined) return;
+			const at = metafilePath(root, bundle);
+			mkdirSync(dirname(at), { recursive: true });
+			writeFileSync(at, JSON.stringify(metafile));
+			for (const [name, contents] of Object.entries(besideFiles(root, bundle))) writeFileSync(join(root, bundle.outdir, name), contents);
+		});
+	},
+});
+
+/** The options that build `bundle` to disk: what a build of a browser needs, with its files and metafile written beside its outputs. */
+const diskBuildOptions = (root: string, bundle: TBundle): BuildOptions => {
+	const options = bundleOptions(root, bundle);
+	return { ...options, plugins: [...options.plugins, writesBeside(root, bundle)] };
+};
+
+/** Empties the chunks of each splitting build: a build names its chunks by their content, and a page loads only the present build's chunks. */
+function clearChunks(root: string, bundles: readonly TBundle[]): void {
+	for (const { outdir, splitting } of bundles) if (splitting !== false) rmSync(join(root, outdir, splitting.chunkDir), { recursive: true, force: true });
+}
+
 /** Builds each bundle and writes its files and its metafile, or, with `watch`, rebuilds each as its sources change. */
 async function buildBundles(root: string, bundles: readonly TBundle[], watch: boolean): Promise<void> {
-	const optionsOf = (bundle: TBundle): BuildOptions => {
-		const options = bundleOptions(root, bundle);
-		const writesBeside: Plugin = {
-			name: "write-files-and-metafile",
-			setup(builder) {
-				builder.onEnd(({ metafile }) => {
-					if (metafile === undefined) return;
-					const at = metafilePath(root, bundle);
-					mkdirSync(dirname(at), { recursive: true });
-					writeFileSync(at, JSON.stringify(metafile));
-					for (const [name, contents] of Object.entries(besideFiles(root, bundle))) writeFileSync(join(root, bundle.outdir, name), contents);
-				});
-			},
-		};
-		return { ...options, plugins: [...options.plugins, writesBeside] };
-	};
 	if (!watch) {
-		// A build names its chunks by their content, and a page loads only the present build's chunks, so an earlier build's are emptied first.
-		for (const { outdir, splitting } of bundles) if (splitting !== false) rmSync(join(root, outdir, splitting.chunkDir), { recursive: true, force: true });
-		await Promise.all(bundles.map((bundle) => build(optionsOf(bundle))));
+		clearChunks(root, bundles);
+		await Promise.all(bundles.map((bundle) => build(diskBuildOptions(root, bundle))));
 		return;
 	}
-	const contexts = await Promise.all(bundles.map((bundle) => context(optionsOf(bundle))));
+	const contexts = await Promise.all(bundles.map((bundle) => context(diskBuildOptions(root, bundle))));
 	await Promise.all(contexts.map((ctx) => ctx.watch()));
 }
 
@@ -285,6 +294,8 @@ export async function runBundleScript(root: string, groups: Readonly<Record<stri
 
 /** An esbuild failure, with each error and the file that holds it. */
 const BuildFailureSchema = z.object({ errors: z.array(z.object({ text: z.string(), location: z.object({ file: z.string() }).nullable().optional() })).optional() });
+/** The metafile a build writes: every file it read, by its path from the build's root, beside the outputs and their bytes it also records. */
+const MetafileInputsSchema = z.object({ inputs: z.record(z.string(), z.unknown()) });
 
 /** Builds a bundle in memory, as its script builds it, and returns its metafile and the text of each output by its path from the
  *  root, or throws each error of the build with the file that holds it. */
@@ -308,6 +319,82 @@ export async function measureBundles(root: string, bundles: readonly TBundle[]):
 		excluded: measured.flatMap(({ metafile }) => excludedInputs(metafile)),
 		sizes: Object.fromEntries(measured.flatMap(({ bundle, metafile }) => Object.entries(entrySizes(bundle, metafile)))),
 	};
+}
+
+/** The sources each entry of `bundle` reached at its last build, by their paths from the build's root, or undefined where it was never
+ *  built. An installed package isn't a source a commit changes, so the files below a `node_modules` are left out. */
+function lastSources(root: string, bundle: TBundle): Set<string> | undefined {
+	const at = metafilePath(root, bundle);
+	if (!existsSync(at)) return undefined;
+	const { inputs } = MetafileInputsSchema.parse(JSON.parse(readFileSync(at, "utf-8")));
+	return new Set(
+		Object.keys(inputs)
+			.filter((input) => !input.split(sep).includes("node_modules"))
+			.map((input) => resolve(root, input)),
+	);
+}
+
+/** The path a link resolves to, or the path itself where nothing stands there. A repository's own folder and the path a build resolved a
+ *  module by differ wherever a workspace or a checkout is reached through a link. */
+function realPath(path: string): string {
+	try {
+		return realpathSync(path);
+	} catch {
+		return path;
+	}
+}
+
+/** Whether `sources` names `file`, by the path itself or by the path its links resolve to. */
+const holds = (sources: Set<string>, file: string): boolean => sources.has(file) || sources.has(realPath(file));
+
+/** Whether each file `bundle` writes stands where its last build left it: present, and written after every source that build read. */
+function isBuilt(root: string, bundle: TBundle, sources: Set<string> | undefined): boolean {
+	if (sources === undefined) return false;
+	const outputs = bundle.entryPoints.flatMap(({ out }) => {
+		const js = join(root, bundle.outdir, `${out}.js`);
+		return bundle.sourcemap ? [js, `${js}.map`] : [js];
+	});
+	if (outputs.some((out) => !existsSync(out))) return false;
+	const built = Math.min(...outputs.map((out) => statSync(out).mtimeMs), statSync(metafilePath(root, bundle)).mtimeMs);
+	return [...sources].every((source) => !existsSync(source) || statSync(source).mtimeMs <= built);
+}
+
+/** Builds every `bundle` that doesn't stand where its last build left it, exactly as its script builds it, so a test of a built bundle reads
+ *  what the present sources build and never an earlier build's bytes. */
+export async function ensureBuilt(root: string, bundles: readonly TBundle[]): Promise<void> {
+	const stale = bundles.filter((bundle) => !isBuilt(root, bundle, lastSources(root, bundle)));
+	clearChunks(root, stale);
+	await Promise.all(stale.map((bundle) => build(diskBuildOptions(root, bundle))));
+}
+
+/** Builds `bundle` and returns the sources that build reached. */
+async function buildThenSources(root: string, bundle: TBundle): Promise<Set<string> | undefined> {
+	await build(diskBuildOptions(root, bundle));
+	return lastSources(root, bundle);
+}
+
+/** The tests that read a built bundle whose entries reach `changed`, as paths from `cwd`, one per line for `vitest related`.
+ *  `changed` are paths from `cwd`, as `git diff --cached --name-only` states them. A bundle that declares `testedBy` is read against the metafile
+ *  of its last build, and one whose last build didn't read a changed file is built first and read again: only a build records what its entries
+ *  reached, and a source written since the last build is exactly what a selection must not miss. */
+export async function testsForChangedSources(root: string, bundles: readonly TBundle[], changed: readonly string[], cwd: string = process.cwd()): Promise<string[]> {
+	const given = changed.filter((file) => file.trim() !== "").map((file) => join(cwd, file));
+	const reached = await Promise.all(
+		bundles
+			.filter((bundle) => (bundle.testedBy?.length ?? 0) > 0)
+			.map(async (bundle) => {
+				const last = lastSources(root, bundle);
+				const sources = last !== undefined && given.every((file) => holds(last, file)) ? last : await buildThenSources(root, bundle);
+				return sources !== undefined && given.some((file) => holds(sources, file)) ? (bundle.testedBy ?? []) : [];
+			}),
+	);
+	return [...new Set(reached.flat())].map((test) => relative(cwd, join(root, test))).sort();
+}
+
+/** The bundles whose declared tests name `testFile`, by its path: what a test of a built bundle builds before it reads. */
+export function bundlesTestedBy(root: string, bundles: readonly TBundle[], testFile: string): TBundle[] {
+	const read = realPath(testFile);
+	return bundles.filter((bundle) => (bundle.testedBy ?? []).some((test) => realPath(join(root, test)) === read));
 }
 
 /** The bytes an output loads beyond the outputs `seen` already holds: its own and those of each chunk it imports. */
