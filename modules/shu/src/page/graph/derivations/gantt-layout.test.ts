@@ -6,9 +6,11 @@ import {
 	ganttAxisTicks,
 	ganttExtentOf,
 	ganttScale,
+	laneGapsOf,
 	laneExtent,
 	GANTT_DAY_W,
 	GANTT_FRAME_ROWS,
+	GANTT_MIN_BAR_W,
 	GANTT_ROW_H,
 	GANTT_RULER_LABEL_Y,
 	GANTT_WORLD_W,
@@ -82,5 +84,33 @@ describe("the extent a camera frames over lane-placed marks", () => {
 		const top = GANTT_RULER_LABEL_Y + GANTT_ROW_H / 2;
 		const half = (GANTT_FRAME_ROWS * GANTT_ROW_H) / 2;
 		expect(ganttExtentOf(rows)).toEqual({ cy: top - half, cz: 0, halfH: half, halfW: 10, window: true });
+	});
+});
+
+describe("the room from a bar to the next bar of its lane, which a name past its bar is cut to", () => {
+	it("states it for each bar in its order, and none for the latest bar of a lane", () => {
+		const bars = [
+			{ y: 0, z: 0, zLen: 10 }, // lane 0: spans -5..5, and the next of its lane starts at 15
+			{ y: 20, z: 100, zLen: 10 }, // a lane of one bar
+			{ y: 0, z: 20, zLen: 10 }, // lane 0: spans 15..25, the latest of its lane
+		];
+		expect(laneGapsOf(bars)).toEqual([10, undefined, undefined]);
+	});
+
+	it("measures a bar shorter than the least length a view paints it at, and reports the overlap of bars that overlap", () => {
+		expect(
+			laneGapsOf([
+				{ y: 0, z: 0, zLen: 0 },
+				{ y: 0, z: 6, zLen: 0 },
+			]),
+			"each bar's drawn length floors at the paint's",
+		).toEqual([6 - GANTT_MIN_BAR_W, undefined]);
+		expect(
+			laneGapsOf([
+				{ y: 0, z: 0, zLen: 20 },
+				{ y: 0, z: 2, zLen: 20 },
+			]),
+			"the later bar started before this one ended",
+		).toEqual([-18, undefined]);
 	});
 });

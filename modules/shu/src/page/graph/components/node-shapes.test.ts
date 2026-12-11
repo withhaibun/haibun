@@ -3,7 +3,7 @@ import { paintMarkScene, boxShape, MARK_LAYER, type NodeShapeDeps, type ShapeThr
 import { INITIAL_PALETTE, markColors } from "./scene-theme.js";
 import type { LabelVisual } from "../domains/graph-types.js";
 import type { NodeMark } from "../domains/graph-scene.js";
-import { GANTT_BAR_H, GANTT_BAR_D, GANTT_MIN_BAR_W, GANTT_LABEL_INSET, GANTT_LABEL_MIN_W } from "../derivations/gantt-layout.js";
+import { GANTT_BAR_H, GANTT_BAR_D, GANTT_MIN_BAR_W, GANTT_LABEL_INSET } from "../derivations/gantt-layout.js";
 
 const chipMark = (over: Partial<NodeMark> = {}): NodeMark => ({ id: "a", type: "Person", kind: "chip", label: "Alice", color: "colour:Person", role: { kind: "free" }, ...over });
 const boxMark = (zExtent: number, over: Partial<NodeMark> = {}): NodeMark => ({
@@ -39,6 +39,9 @@ const v3 = () => {
 
 const harness = (): { deps: NodeShapeDeps; labels: RecLabel[] } => {
 	const labels: RecLabel[] = [];
+	// A canvas whose typeface draws one em per character, so a name measures its length times the height its label stands at.
+	const measuring = { font: "", measureText: (text: string) => ({ width: text.length * Number(measuring.font.match(/(\d+(?:\.\d+)?)px/)?.[1] ?? 0) }) };
+	vi.stubGlobal("document", { createElement: () => ({ width: 0, height: 0, getContext: () => measuring }) });
 	const makeLabel = ({ text, height, colors, anchor, renderOrder, fit }: TMarkLabel): LabelVisual => {
 		const label: RecLabel = {
 			object: { position: v3(), scale: v3(), renderOrder },
@@ -133,6 +136,8 @@ const harness = (): { deps: NodeShapeDeps; labels: RecLabel[] } => {
 	};
 };
 
+afterEach(() => vi.unstubAllGlobals());
+
 describe("polymorphic paint (mark → three.js geometry, GPU-free)", () => {
 	it("boxShape spans z by mark.zExtent (time is the z axis), edged in the border colour, its label at the start face in the scene colour", () => {
 		const { deps, labels } = harness();
@@ -166,28 +171,32 @@ describe("polymorphic paint (mark → three.js geometry, GPU-free)", () => {
 		expect(deep.geometry).toMatchObject({ w: GANTT_BAR_D, h: GANTT_BAR_H, d: 40 });
 	});
 
-	it("boxShape cuts a bar's label to the bar's length inset from both ends, and starts it inside the bar, so it never crosses the outline", () => {
+	it("boxShape holds a name its bar is long enough for inside the bar, cut to its length inset from both ends, so it never crosses the outline", () => {
 		const { deps, labels } = harness();
 		boxShape(boxMark(40, { label: "Design" }), deps);
-		boxShape(boxMark(40, { label: "a name longer than its bar" }), deps);
-		expect(
-			labels.map((l) => [l.fit, l.object.position.z]),
-			"a short and a long name in one bar width stand alike",
-		).toEqual([
-			[40 - 2 * GANTT_LABEL_INSET, -20 + GANTT_LABEL_INSET],
-			[40 - 2 * GANTT_LABEL_INSET, -20 + GANTT_LABEL_INSET],
+		expect([labels[0]?.fit, labels[0]?.object.position.z], "cut to the bar's length and inset from its start (earliest-z) face").toEqual([
+			40 - 2 * GANTT_LABEL_INSET,
+			-20 + GANTT_LABEL_INSET,
 		]);
-		labels.shift();
-		expect(labels[0]?.text, "the label holds the whole name, which the hover and the reading show").toBe("a name longer than its bar");
 		const { text } = markColors(deps.palette, "colour:Task");
-		expect(labels[0]?.colors, "a cut label is written in the colour the contrast check reads on the fill (scene-theme.test.ts)").toEqual({ text });
+		expect(labels[0]?.colors, "a bar's name is written in the colour the contrast check reads on the fill (scene-theme.test.ts)").toEqual({ text });
 	});
 
-	it("boxShape gives a bar shorter than its name's minimum width a label that still shows its first letters, overflowing the bar", () => {
+	it("boxShape states a name its bar is shorter than after the bar's end, at the full size and uncut where its lane holds no later bar", () => {
 		const { deps, labels } = harness();
-		boxShape(boxMark(1, { label: "a name longer than its bar" }), deps);
-		expect(labels[0]?.fit).toBe(GANTT_LABEL_MIN_W);
-		expect(labels[0]?.text).toBe("a name longer than its bar");
+		boxShape(boxMark(40, { label: "Design" }), deps); // a bar that holds its name, for the size every bar's name stands at
+		boxShape(boxMark(6, { label: "a name longer than its bar" }), deps);
+		const [inside, outside] = labels;
+		expect([outside?.object.position.z, outside?.fit], "past the bar's latest-z end face, uncured by the bar's own length").toEqual([6 / 2 + GANTT_LABEL_INSET, undefined]);
+		expect([outside?.height, outside?.colors], "as large as, and written in the colour of, the name of a bar that holds its own").toEqual([inside?.height, inside?.colors]);
+		expect(outside?.text, "the label holds the whole name, which the hover and the reading show").toBe("a name longer than its bar");
+	});
+
+	it("boxShape cuts a name that stands past its bar before the next bar of its lane", () => {
+		const { deps, labels } = harness();
+		boxShape(boxMark(6, { label: "a name longer than its bar", laneGap: 30 }), deps);
+		expect(labels[0]?.object.position.z, "the name stands after its own bar's end").toBe(6 / 2 + GANTT_LABEL_INSET);
+		expect(labels[0]?.fit, "the room from this bar's end to where the next bar of its lane starts, inset on both sides").toBe(30 - 2 * GANTT_LABEL_INSET);
 	});
 
 	it("boxShape doesn't cut a header label, which stands above the bar rather than on it", () => {
@@ -254,11 +263,12 @@ describe("a lozenge's canvas", () => {
 				written.texts.push(`${ctx.fillStyle}@${ctx.globalAlpha}`);
 			},
 		};
+		const { deps } = harness();
+		// The canvas this lozenge draws on: built after the harness stubbed a canvas that only measures, so the paint reads this one.
 		vi.stubGlobal("document", { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) });
-		paintMarkScene({ ...chipMark({ kind: "lozenge" }), faint }, harness().deps);
+		paintMarkScene({ ...chipMark({ kind: "lozenge" }), faint }, deps);
 		return written;
 	};
-	afterEach(() => vi.unstubAllGlobals());
 
 	it("writes its name in the theme's typeface", () => {
 		expect(painted(false).fonts.every((font) => font.endsWith("Theme Sans"))).toBe(true);

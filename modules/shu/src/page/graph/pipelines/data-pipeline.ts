@@ -31,6 +31,7 @@ import type { ViewType } from "../domains/views.js";
 import { VIEW, isLaneView } from "../domains/views.js";
 import { truncateLabel } from "../derivations/layout-forces.js";
 import { gridSlot } from "../derivations/group-grid.js";
+import { laneGapsOf } from "../derivations/gantt-layout.js";
 import type { GanttScale, GanttTarget, TLanePlace } from "../derivations/gantt-layout.js";
 
 /** A node's degree, read from a map `degrees` seeds with every visible node. */
@@ -184,14 +185,15 @@ export class DataPipeline {
 		this.deps.setGanttScale(scale);
 		this.deps.setGanttAdornment(adornment);
 		if (adornment !== null && adornment.sections.length > 0) this.sectionsDrawn = axis;
-		const targets = new Map<string, GanttTarget>(
-			tasks.map((t) => {
-				const p = placements.get(t.id);
-				// Fail-fast: every time task must get a placement; a gap is a layout bug, not something to render around.
-				if (!p || p.y === undefined || p.z === undefined || p.zExtent === undefined) throw new Error(`gantt: computeLayout didn't place task ${t.id}`);
-				return [t.id, { y: p.y, z: p.z, zLen: p.zExtent, start: t.start, end: t.end, dated: t.dated, estimatedDuration: t.estimatedDuration }];
-			}),
-		);
+		const placed = tasks.map((t) => {
+			const p = placements.get(t.id);
+			// Fail-fast: every time task must get a placement; a gap is a layout bug, not something to render around.
+			if (!p || p.y === undefined || p.z === undefined || p.zExtent === undefined) throw new Error(`gantt: computeLayout didn't place task ${t.id}`);
+			return [t.id, { y: p.y, z: p.z, zLen: p.zExtent, start: t.start, end: t.end, dated: t.dated, estimatedDuration: t.estimatedDuration }] as const;
+		});
+		// A lane's bars stand one after another in time, so each bar's name can run past its own bar only up to the next bar of its lane.
+		const laneGaps = laneGapsOf(placed.map(([, target]) => target));
+		const targets = new Map<string, GanttTarget>(placed.map(([id, target], at) => [id, { ...target, laneGap: laneGaps[at] }]));
 		const places = new Map([...placements].flatMap(([id, p]) => (p.y === undefined || p.z === undefined ? [] : [[id, { y: p.y, z: p.z }]])));
 		this.deps.setGanttTargets(targets, places);
 		// Bar widths (zLen, ∝ duration / span) are global: any change resizes every box, which the lib only honours on a
