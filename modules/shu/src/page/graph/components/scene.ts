@@ -36,6 +36,7 @@ import { sceneDataHash, type TSceneData } from "../derivations/scene-data.js";
 import { DEFAULT_SPINE_RELATIONS, spineRelationsFrom } from "../derivations/spine-layout.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
+import { recordViewBlip } from "../../controllers/blip-controller.js";
 import { decorative, labelledAs } from "../../components/accessible-attributes.js";
 import { hoverText, linkText, zFactorOf } from "../derivations/node-info.js";
 import { SCENE_STYLES } from "./scene-styles.js";
@@ -75,7 +76,7 @@ import { carriedLabelFont } from "../../controllers/hydration-controller.js";
 import { LABEL_FONT_FALLBACKS_RELATIVE, LABEL_FONT_RELATIVE } from "../../../domains/serving.js";
 import { resolvePageAsset } from "../../domains/view-script.js";
 import { DEFAULT_REGULATION_THRESHOLDS } from "../derivations/regulation.js";
-import { type TWakeCause } from "../../../domains/graph-blips.js";
+import { GRAPH_FRAMING_BLIP, type TWakeCause } from "../../../domains/graph-blips.js";
 import { actorBars, seqLabelOf, sequenceExtentOf } from "../derivations/sequence-model.js";
 import { type FGNode, type FGLink, GRAPH_SCENE_EVENT, linkEndId, isPlaced, type TCameraPose, type TGraphEdgeChosen, type XYZ } from "../domains/graph-types.js";
 import { forceLayout, type IGraphLayout } from "../derivations/polymorphic-layout.js";
@@ -310,6 +311,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		refreshPickBounds: () => this.pick.refreshBounds(),
 		markDirty: (cause, grace) => this.markDirty(cause, grace),
 		rested: () => this.#reading?.mark(),
+		framed: (cause, readerControlled) => recordViewBlip(this, GRAPH_FRAMING_BLIP, undefined, { cause, readerControlled }),
 		teardown: (end) => this.autoTeardown(end),
 	});
 	// The data-flow subsystem: owns the per-id node/link maps + parked positions + the sqrt-age depth scale, and turns

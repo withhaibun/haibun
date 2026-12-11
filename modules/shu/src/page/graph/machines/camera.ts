@@ -3,6 +3,7 @@ import type { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js
 import { FRAME, type FrameMove, type ReframeMode } from "../domains/views.js";
 import type { TMatrix4Elements } from "../ports.js";
 import type { TCameraPose, XYZ } from "../domains/graph-types.js";
+import type { TFramingCause } from "../../../domains/graph-blips.js";
 
 /** Sole owner of camera CONTROL for the polymorphic view: every framing, viewport, and navigation move that mutates the
  * three.js camera + OrbitControls is here, so the zoom has one owner. The component keeps the leaf
@@ -48,6 +49,8 @@ export type CameraDeps = {
 	refreshPickBounds: () => void;
 	/** The device's pixels per CSS pixel, which a browser zoom and a move to another screen change. */
 	devicePixelRatio: () => number;
+	/** The camera moved without a reader's gesture, for `cause`; `readerControlled` states whether a reader had taken the camera. */
+	framed: (cause: TFramingCause, readerControlled: boolean) => void;
 };
 
 /** A fit places the node with the widest projection at 1/FIT_MARGIN of the way from the canvas centre to its edge. */
@@ -147,9 +150,11 @@ export class PolymorphicCamera {
 
 	constructor(private deps: CameraDeps) {}
 
-	/** Hand the camera to the reader (a pan, a zoom, an orbit or a node open), which ends the load-time fit. */
+	/** Hand the camera to the reader (a pan, a zoom, an orbit or a node open), which ends the load-time fit and drops a framing
+	 *  queued before it. A queued framing applies at the next settle, which follows the reader's move, so it would undo that move. */
 	takeControl(): void {
 		this.userControlled = true;
+		this.pendingFrame = null;
 	}
 
 	/** Queue a framing move to apply once the layout settles: a view re-aim on a view switch, or a fit pressed while
@@ -226,6 +231,13 @@ export class PolymorphicCamera {
 	 *  lane extent UNIONED with the node bounds, and report whether they applied (false until their bars are placed).
 	 *  `fit` recentres on the node bounds and backs off ALONG THE CURRENT VIEW DIRECTION: a fit sets centre and
 	 *  distance, never the orientation the user orbited to, while `front` and `side` reset the aim. */
+	/** Execute one framing move for `cause`, as `frame` does, and report it where it applied. */
+	reframe(move: FrameMove, cause: TFramingCause): boolean {
+		const applied = this.frame(move);
+		if (applied) this.deps.framed(cause, this.userControlled);
+		return applied;
+	}
+
 	frame(move: FrameMove): boolean {
 		if (move === FRAME.gantt) return this.frameLane(this.deps.ganttExtent(), LANE_AIM);
 		if (move === FRAME.sequence) return this.frameLane(this.deps.sequenceExtent(), SEQUENCE_AIM);
@@ -269,6 +281,7 @@ export class PolymorphicCamera {
 		p.set(p.x + (x - ox - t.x), p.y + (y - oy - t.y), p.z + (z - oz - t.z));
 		t.set(x - ox, y - oy, z - oz);
 		this.deps.controls()?.update();
+		this.deps.framed("follow", this.userControlled);
 	}
 
 	/** The target→camera unit vector, or the front default (+z) when the controls aren't live or the offset degenerates. */
@@ -282,6 +295,7 @@ export class PolymorphicCamera {
 	/** Frame exactly these points, keeping the aim: what a search frames when it frames the nodes it found. */
 	frameSubjects(points: readonly XYZ[]): void {
 		this.fitPoints(points, KEEP_AIM);
+		this.deps.framed("search", this.userControlled);
 	}
 
 	/** The orbit target and camera position now, so a framing can be undone. */
@@ -297,6 +311,7 @@ export class PolymorphicCamera {
 		refs.t.set(pose.t.x, pose.t.y, pose.t.z);
 		refs.p.set(pose.p.x, pose.p.y, pose.p.z);
 		this.deps.controls()?.update();
+		this.deps.framed("search", this.userControlled);
 	}
 
 	/** The ONE fit kernel every framing move runs through: recentre on the points' bounds and back the camera off along
@@ -365,7 +380,7 @@ export class PolymorphicCamera {
 	// rest frames the first part of a load alone, and a record that arrives later drew outside the canvas.
 	keepFitted(tweenActive: boolean): void {
 		if (!this.deps.hasNodes() || this.userControlled || tweenActive) return;
-		this.frame(this.deps.reframeMode());
+		this.reframe(this.deps.reframeMode(), "load");
 	}
 
 	/** Apply a queued framing move (set in queueFrame) once the new layout has settled. A no-op when a move isn't queued,
@@ -374,7 +389,7 @@ export class PolymorphicCamera {
 		if (!this.pendingFrame) return;
 		// Keep the pending move if a lane frame no-ops (its extent is not computed yet); the next settle, which has the
 		// placements, then applies it: an early settle before the data feed no longer consumes the aim as a no-op.
-		if (this.frame(this.pendingFrame)) this.pendingFrame = null;
+		if (this.reframe(this.pendingFrame, "queued")) this.pendingFrame = null;
 	}
 
 	/** World units per screen pixel at `pos`: the zoom signal. A function of fov, the depth of `pos` along the camera's view, and the

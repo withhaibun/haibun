@@ -12,7 +12,7 @@ import { FRAME, type FrameMove, type ReframeMode } from "../domains/views.js";
 import { isPlaced, type FGLink, type FGNode, type TCameraPose, type XYZ } from "../domains/graph-types.js";
 import { PolymorphicCamera, clearStripOffset, coveredTogether, type GanttExtent, type TRect } from "../machines/camera.js";
 import type { TClientPoint } from "../derivations/project.js";
-import type { TWakeCause } from "../../../domains/graph-blips.js";
+import type { TFramingCause, TWakeCause } from "../../../domains/graph-blips.js";
 import type { TSceneCamera } from "../ports.js";
 import type { RenderContext } from "../components/render-context.js";
 
@@ -52,6 +52,8 @@ type TCameraControllerDeps = {
 	markDirty: (cause: TWakeCause, grace?: number) => void;
 	/** The camera rested after it moved, so what the picture shows changed. */
 	rested: () => void;
+	/** The camera moved without a reader's gesture. */
+	framed: (cause: TFramingCause, readerControlled: boolean) => void;
 	teardown: (end: () => void) => void;
 };
 
@@ -117,6 +119,7 @@ export class CameraController {
 			sequenceExtent: deps.sequenceExtent,
 			refreshPickBounds: deps.refreshPickBounds,
 			devicePixelRatio: () => window.devicePixelRatio,
+			framed: deps.framed,
 		});
 	}
 
@@ -272,13 +275,13 @@ export class CameraController {
 
 	fit(): void {
 		const move = this.deps.fitMove();
-		if (this.deps.layoutRests()) this.camera.frame(move);
+		if (this.deps.layoutRests()) this.camera.reframe(move, "fit");
 		else this.camera.queueFrame(move);
 	}
 
 	/** Rotate to a head-on aim: `xy` faces the layout plane, `z` faces the depth axis, so time reads left to right. */
 	rotateTo(aim: "xy" | "z"): void {
-		this.camera.frame(aim === "xy" ? FRAME.front : FRAME.side);
+		this.camera.reframe(aim === "xy" ? FRAME.front : FRAME.side, "rotate");
 	}
 
 	/** Whether the picture shows a node: it draws inside the canvas and outside each thing that covers it. A node the scene can't
