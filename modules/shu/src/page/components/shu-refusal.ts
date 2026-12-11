@@ -97,8 +97,8 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 			return this.approval === undefined
 				? refTpl({ kind: "step", target: { method: StepMethodSchema.parse(remedy.step) } }, `Call ${remedy.step}`, concern)
 				: linkTpl(this.approval, APPROVE_CALL_LABEL, { concern, linkClass: "" });
-		// A step form signs a delegate remedy's delegation and calls its step itself, so a refusal that offers the remedy links its step.
-		if (remedy.do === REMEDY.call || remedy.do === REMEDY.delegate)
+		// A step form signs a delegate or sign remedy's document and calls its step itself, so a refusal that offers the remedy links its step.
+		if (remedy.do === REMEDY.call || remedy.do === REMEDY.delegate || remedy.do === REMEDY.sign)
 			return refTpl({ kind: "step", target: { method: StepMethodSchema.parse(remedy.step) } }, `Call ${remedy.step}`, concern);
 		// U-DECISION: an edit remedy names the input field the person corrects, which the form that sent the call holds, so the
 		// refusal states the field rather than a control of its own.

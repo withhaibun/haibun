@@ -26,7 +26,7 @@ export const REFUSAL_CAUSE = {
 
 /** The remedies that name a step to call, an input field to correct, a call the person approves on the instance's approval page, and a
  *  delegation the caller signs with its own key. */
-export const REMEDY = { call: "call", edit: "edit", approve: "approve", delegate: "delegate" } as const;
+export const REMEDY = { call: "call", edit: "edit", approve: "approve", delegate: "delegate", sign: "sign" } as const;
 
 /** The remedies that reload, by what they read again. */
 export const RELOAD = {

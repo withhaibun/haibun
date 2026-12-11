@@ -6,7 +6,7 @@
  * The page also signs a delegation an instance doesn't sign, since the page's key controls its parent (a delegate remedy).
  */
 import { delegatedActions, documentActions, isWidening, narrowing, newProofNonce, type TDelegation } from "@haibun/core/lib/domains/actions.js";
-import { CausedRefusal, type TDelegate } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { CausedRefusal, type TDelegate, type TSign } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { REFUSAL_CAUSE, REMEDY } from "@haibun/core/lib/domains/refusal-terms.js";
 import { delegationIdOf, type TDelegated } from "@haibun/core/lib/records/derivations/delegation-id.js";
 import { HOLDER_KIND, holderCaveat, openingCaveatsOf, ZCAP_CAVEAT } from "@haibun/core/lib/domains/caveats.js";
@@ -41,6 +41,8 @@ export async function delegateFromPage(scope: TAuthorityScope, signer: TDelegati
 
 /** The field of a delegation that names the key that controls it. */
 const CONTROLLER_FIELD = "controller";
+/** The field of a credential that names the key that issues it. */
+const ISSUER_FIELD = "issuer";
 
 /** Signs the delegation a delegate remedy states as a child of its parent with the page's key, as zcap-LD has a capability's controller sign
  *  each delegation from it. Refuses a parent the page's key doesn't control, naming both keys, and throws for a page that hasn't read what it
@@ -56,6 +58,17 @@ export async function signRemedied(scope: TAuthorityScope, signer: TDelegationSi
 		);
 	const child = { ...delegation, parentCapability: parent.id };
 	return await signedBy(signer, key, parent, child, delegatedActions(child));
+}
+
+/** Signs the credential a sign remedy states as an assertion of its issuer with the page's key, its proof stating the remedy's nonce. Refuses an issuer
+ *  that isn't the page's key, naming both keys, and throws for a page that hasn't read what it holds. */
+export async function signIssuance(scope: TAuthorityScope, signer: TDelegationSigner, { credential, nonce }: TSign): Promise<Record<string, unknown>> {
+	await pageAuthorityReady(scope);
+	const key = pageSigner(scope);
+	if (key === undefined) throw new Error("a page signs a credential once it has read what it holds, and this one hasn't");
+	if (credential.issuer !== key.controller)
+		throw new CausedRefusal({ cause: REFUSAL_CAUSE.mismatch, field: ISSUER_FIELD, expected: key.controller, stated: credential.issuer }, { do: REMEDY.edit, field: ISSUER_FIELD });
+	return await signer.signCredential(credential, key, nonce);
 }
 
 /** Returns `delegation`, which allows `allowedAction`, signed by `key` as a child of `parent`, stating the id its record's keys derive from

@@ -6,7 +6,17 @@
  */
 import type { z } from "zod";
 import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
-import { approvalAddress, APPROVAL_REQUEST_PARAM, CallChallengeSchema, DELEGATION_PARAM, parsedAnswer, type TApproveCall, type TDelegate } from "@haibun/core/lib/rpc-wire.js";
+import {
+	approvalAddress,
+	APPROVAL_REQUEST_PARAM,
+	CallChallengeSchema,
+	CREDENTIAL_PARAM,
+	DELEGATION_PARAM,
+	parsedAnswer,
+	type TApproveCall,
+	type TDelegate,
+	type TSign,
+} from "@haibun/core/lib/rpc-wire.js";
 import * as Steps from "../derivations/steps.js";
 import { refusalOf } from "../derivations/refusal.js";
 import type { TPageRefusal } from "../domains/refusal.js";
@@ -63,12 +73,21 @@ export async function heldForApproval(scope: TCallScope, link: TCallLink, remedy
 	return approvalAddress(remedy.page, challenge);
 }
 
+/** Returns the call of `step` with the signed document `signed` as its parameter `param`. */
+const signedCall = async (step: string, param: string, signed: Promise<Record<string, unknown>>): Promise<TCallLink> => ({
+	method: step,
+	params: { [param]: JSON.stringify(await signed) },
+});
+
 /** Signs the delegation the delegate remedy `remedy` states with `sign`, the signature of the key that controls its parent, and returns the
  *  call of the remedy's step with the signed document, which records it. */
-export const recordingCall = async (remedy: TDelegate, sign: (remedy: TDelegate) => Promise<Record<string, unknown>>): Promise<TCallLink> => ({
-	method: remedy.step,
-	params: { [DELEGATION_PARAM]: JSON.stringify(await sign(remedy)) },
-});
+export const recordingCall = (remedy: TDelegate, sign: (remedy: TDelegate) => Promise<Record<string, unknown>>): Promise<TCallLink> =>
+	signedCall(remedy.step, DELEGATION_PARAM, sign(remedy));
+
+/** Signs the credential the sign remedy `remedy` states with `sign`, the signature of its issuer's key, and returns the call of the remedy's step
+ *  with the signed credential, which verifies and records it. */
+export const issuingCall = (remedy: TSign, sign: (remedy: TSign) => Promise<Record<string, unknown>>): Promise<TCallLink> =>
+	signedCall(remedy.step, CREDENTIAL_PARAM, sign(remedy));
 
 /** Returns the outcome of a read that throws its failure: what it returned, or its failure as the page's refusal. */
 export async function outcomeOf<T>(read: () => Promise<T>): Promise<TCallOutcome<T>> {

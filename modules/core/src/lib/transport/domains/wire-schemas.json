@@ -193,7 +193,7 @@
 		"properties": {
 			"protocol": {
 				"type": "number",
-				"const": 35
+				"const": 36
 			},
 			"hostId": {
 				"type": "number"
@@ -1287,6 +1287,42 @@
 								"properties": {
 									"do": {
 										"type": "string",
+										"const": "sign"
+									},
+									"step": {
+										"type": "string",
+										"minLength": 1
+									},
+									"credential": {
+										"type": "object",
+										"properties": {
+											"issuer": {
+												"type": "string",
+												"minLength": 1
+											}
+										},
+										"required": [
+											"issuer"
+										],
+										"additionalProperties": {}
+									},
+									"nonce": {
+										"type": "string",
+										"minLength": 1
+									}
+								},
+								"required": [
+									"do",
+									"step",
+									"credential",
+									"nonce"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"do": {
+										"type": "string",
 										"const": "edit"
 									},
 									"field": {
@@ -1696,6 +1732,42 @@
 									"step",
 									"parent",
 									"delegation"
+								]
+							},
+							{
+								"type": "object",
+								"properties": {
+									"do": {
+										"type": "string",
+										"const": "sign"
+									},
+									"step": {
+										"type": "string",
+										"minLength": 1
+									},
+									"credential": {
+										"type": "object",
+										"properties": {
+											"issuer": {
+												"type": "string",
+												"minLength": 1
+											}
+										},
+										"required": [
+											"issuer"
+										],
+										"additionalProperties": {}
+									},
+									"nonce": {
+										"type": "string",
+										"minLength": 1
+									}
+								},
+								"required": [
+									"do",
+									"step",
+									"credential",
+									"nonce"
 								]
 							},
 							{
@@ -5421,6 +5493,42 @@
 															"step",
 															"parent",
 															"delegation"
+														]
+													},
+													{
+														"type": "object",
+														"properties": {
+															"do": {
+																"type": "string",
+																"const": "sign"
+															},
+															"step": {
+																"type": "string",
+																"minLength": 1
+															},
+															"credential": {
+																"type": "object",
+																"properties": {
+																	"issuer": {
+																		"type": "string",
+																		"minLength": 1
+																	}
+																},
+																"required": [
+																	"issuer"
+																],
+																"additionalProperties": {}
+															},
+															"nonce": {
+																"type": "string",
+																"minLength": 1
+															}
+														},
+														"required": [
+															"do",
+															"step",
+															"credential",
+															"nonce"
 														]
 													},
 													{
