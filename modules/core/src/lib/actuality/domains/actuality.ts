@@ -12,11 +12,6 @@ const RemoteStepperSchema = zr.object({ remote: zr.string() });
 const StepperEntrySchema = zr.union([zr.string(), RemoteStepperSchema]);
 export type TStepperEntry = z.infer<typeof StepperEntrySchema>;
 
-/** A host a config names for the network its features reach: its bare DNS name, an IPv4 literal, or a bracketed IPv6 literal. Node's
- *  `--allow-net` reads no other shape, and a shape it can't read is a shape that grants every host, so a config that names a scheme, a port,
- *  a path or a wildcard is refused. */
-const HOST_GRANT = /^(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)*[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$|^\[[0-9A-Fa-f:.]+\]$/;
-
 export const SpeclSchema = zr.looseObject({
 	$schema: zr.string().optional(),
 	description: zr.string().optional(),
@@ -50,11 +45,6 @@ export const SpeclSchema = zr.looseObject({
 	 *  group's files a test-runner step changes, `@haibun/e2e-tests/once`. A run under Node's permission model writes its directory, the
 	 *  paths it clears and these alone (review C1). */
 	writes: zr.array(zr.string()).optional(),
-	/** The hosts a run reaches over the network, each by its bare host name, such as the Nextcloud a group's features sign in to. A run under
-	 *  Node's permission model holds network alone where its config names these, so no config holds network access it doesn't state. Node
-	 *  v26.13.1 narrows `--allow-net` by no host: where it can't scope to these, the actuality holds the whole network and states the
-	 *  widening on its log (`@haibun/cli`'s domains/permission.ts). */
-	readsHosts: zr.array(zr.string().regex(HOST_GRANT, "a host is named by its bare name, with no scheme, port, path or wildcard")).optional(),
 	/** Whether a run reads the .env file of its starting directory, which holds the values of the external services its features
 	 *  use, such as a mail server or a model. Without it, a run skips the file, so it runs the same with or without one. */
 	dotenv: zr.boolean().optional(),
