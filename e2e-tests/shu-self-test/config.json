@@ -10,8 +10,7 @@
 		"@haibun/shu/monitor-stepper",
 		"@haibun/shu/graph-source-stepper",
 		"@haibun/shu/client-cache-stepper",
-		"@haibun/storage-fs/storage-fs",
-		"@haibun/monitor-tui"
+		"@haibun/storage-fs/storage-fs"
 	],
 	"options": {
 		"ENV": "shu_test_password=ISECRET_shu_test"
