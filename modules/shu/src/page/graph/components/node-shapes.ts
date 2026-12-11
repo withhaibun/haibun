@@ -7,7 +7,7 @@
  * stub, not a GPU.
  */
 import type { NodeMark } from "../domains/graph-scene.js";
-import { GANTT_BAR_H, GANTT_BAR_D, GANTT_MIN_BAR_W, GANTT_LABEL_INSET } from "../derivations/gantt-layout.js";
+import { GANTT_BAR_H, GANTT_BAR_D, GANTT_MIN_BAR_W, GANTT_LABEL_INSET, GANTT_LABEL_MIN_W } from "../derivations/gantt-layout.js";
 import { chipTextHeight, collideRadius, type LayoutNode } from "../derivations/layout-forces.js";
 import type { THalfExtent } from "../derivations/grouping.js";
 import type { LabelVisual } from "../domains/graph-types.js";
@@ -93,7 +93,7 @@ export function boxShape(mark: NodeMark, d: NodeShapeDeps): TPainted {
 	// label reads along the bar from its start, inset from both ends, and is cut to that width, so it never crosses the bar's outline.
 	const anchor: TTextAnchor = d.headerLabel ? { x: "center", y: "bottom" } : { x: "left", y: "middle" };
 	const renderOrder = d.renderOrder + MARK_LAYER.text;
-	const fit = d.headerLabel ? undefined : zLen - 2 * GANTT_LABEL_INSET;
+	const fit = d.headerLabel ? undefined : Math.max(zLen - 2 * GANTT_LABEL_INSET, GANTT_LABEL_MIN_W);
 	const label = d.makeLabel({ text: mark.label, height: chipTextHeight(mark), colors: { text: colors.text }, anchor, renderOrder, fit });
 	label.object.position.set(0, 0, -zLen / 2 + (d.headerLabel ? 0 : GANTT_LABEL_INSET));
 	box.add(label.object as unknown as Obj3D);

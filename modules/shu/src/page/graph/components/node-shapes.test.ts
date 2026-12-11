@@ -3,7 +3,7 @@ import { paintMarkScene, boxShape, MARK_LAYER, type NodeShapeDeps, type ShapeThr
 import { INITIAL_PALETTE, markColors } from "./scene-theme.js";
 import type { LabelVisual } from "../domains/graph-types.js";
 import type { NodeMark } from "../domains/graph-scene.js";
-import { GANTT_BAR_H, GANTT_BAR_D, GANTT_MIN_BAR_W, GANTT_LABEL_INSET } from "../derivations/gantt-layout.js";
+import { GANTT_BAR_H, GANTT_BAR_D, GANTT_MIN_BAR_W, GANTT_LABEL_INSET, GANTT_LABEL_MIN_W } from "../derivations/gantt-layout.js";
 
 const chipMark = (over: Partial<NodeMark> = {}): NodeMark => ({ id: "a", type: "Person", kind: "chip", label: "Alice", color: "colour:Person", role: { kind: "free" }, ...over });
 const boxMark = (zExtent: number, over: Partial<NodeMark> = {}): NodeMark => ({
@@ -181,6 +181,13 @@ describe("polymorphic paint (mark → three.js geometry, GPU-free)", () => {
 		expect(labels[0]?.text, "the label holds the whole name, which the hover and the reading show").toBe("a name longer than its bar");
 		const { text } = markColors(deps.palette, "colour:Task");
 		expect(labels[0]?.colors, "a cut label is written in the colour the contrast check reads on the fill (scene-theme.test.ts)").toEqual({ text });
+	});
+
+	it("boxShape gives a bar shorter than its name's minimum width a label that still shows its first letters, overflowing the bar", () => {
+		const { deps, labels } = harness();
+		boxShape(boxMark(1, { label: "a name longer than its bar" }), deps);
+		expect(labels[0]?.fit).toBe(GANTT_LABEL_MIN_W);
+		expect(labels[0]?.text).toBe("a name longer than its bar");
 	});
 
 	it("boxShape doesn't cut a header label, which stands above the bar rather than on it", () => {

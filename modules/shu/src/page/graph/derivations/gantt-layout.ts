@@ -19,6 +19,7 @@ export const GANTT_RULER_LABEL_Y = GANTT_RULER_Y + GANTT_ROW_H;
 export const GANTT_BAR_H = 8; // duration-bar height (< GANTT_ROW_H so rows stay distinct)
 export const GANTT_BAR_D = 6; // duration-bar depth: a genuine 3D box (orbits to real volume), not a flat slab
 export const GANTT_MIN_BAR_W = 4; // floor so a zero/short-duration task still shows a clickable bar
+export const GANTT_LABEL_MIN_W = 12; // the least world-units a bar's label is cut to, so a bar shorter than its name still shows its first letters, overflowing the bar
 export const GANTT_LABEL_INSET = 2; // nudge the label in from the bar's start edge so the text stays inside the box
 export const GANTT_GHOST_PAD = 1.5; // drag-outline grows the bar dims by this so the wireframe reads around (not on) the bar
 
