@@ -66,8 +66,8 @@ export function quadsToGanttModel(quads: TQuad[], relOf: RelOf, statesOf: TState
 			else if (isSubPropertyOf(rel, G_END)) ends.push(recordTimeMs(q.object));
 			else if (isSubPropertyOf(rel, G_DURATION)) duration = String(q.object);
 			else if (isSubPropertyOf(rel, G_ESTIMATED)) estimatedDuration = String(q.object);
-			else if (rel === G_FORECAST_START) forecastStart = parseTime(q.object);
-			else if (rel === G_FORECAST_END) forecastEnd = parseTime(q.object);
+			else if (rel === G_FORECAST_START) forecastStart = recordTimeMs(q.object);
+			else if (rel === G_FORECAST_END) forecastEnd = recordTimeMs(q.object);
 			else if (isSubPropertyOf(rel, G_DEPENDS) && typeof q.object === "string") dependsOn.push(q.object);
 			else if (rel === GENERATED) generated.push(recordTimeMs(q.object));
 		}
