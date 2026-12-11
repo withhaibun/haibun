@@ -39,7 +39,7 @@ import { parsedStatement } from "../lib/steps/pipelines/populate-action-args.js"
 import { DOMAIN_STATEMENT, DOMAIN_STATEMENT_LINES, DOMAIN_STEPPER_NAME, DOMAIN_TITLE } from "../lib/domains/domains.js";
 import { Resolver, featureStepOfStatement, heldToDomains } from "../lib/actuality/pipelines/resolver.js";
 import { proveStatements, stepperContext } from "../lib/actuality/pipelines/step-dispatch.js";
-import { proveWaypoint } from "../lib/actuality/pipelines/prove-waypoint.js";
+import { assertedWaypointVerdict, proveWaypoint } from "../lib/actuality/pipelines/prove-waypoint.js";
 import { gateOf, gatedRules } from "../lib/actuality/pipelines/waypoint-gate.js";
 import type { TFeatureEntry, TLintFinding, TWaypointEntry } from "../lib/domains/goal-resolution.js";
 import { phraseParts } from "../lib/steps/domains/phrase.js";
@@ -56,6 +56,9 @@ import { refDomainKey } from "../lib/domains/domains.js";
 import { WAYFARE_ACTIONS } from "./domains/wayfare-actions.js";
 import { WAYFARE_STEPPER, WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "../lib/steps/domains/waypoint-call.js";
 import { readUpTo } from "../lib/records/pipelines/record-reads.js";
+import { latestAssertionOfTests } from "../lib/records/pipelines/corrections.js";
+import { suiteRunsStoreOf } from "../lib/records/domains/suite.js";
+import { waypointTestCase } from "../lib/domains/earl.js";
 import { WRITE_VERB } from "../lib/records/domains/unit.js";
 import { MAX_PAGE_ROWS } from "../lib/domains/hypermedia.js";
 import { packageOf } from "./root.js";
@@ -337,8 +340,8 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 
 	/** Returns the waypoints whose rules apply, for the affordances snapshot (the ProvidesWaypoints capability), each with the
 	 *  features of this actuality that use and establish it, the standing query it is registered as, the read rule's cause where its
-	 *  proof isn't a read, and its verdict: its standing query's last, or else the verdict its proof gives now, which this step proves beneath
-	 *  itself without running a wayfare. */
+	 *  proof isn't a read, and its verdict: the outcome of the engine's latest EARL assertion of its test case, or else the verdict its proof
+	 *  gives now, which this step proves beneath itself without running a wayfare. */
 	async waypointEntries(featureStep: TFeatureStep): Promise<TWaypointEntry[]> {
 		const world = this.getWorld();
 		const ctx = stepperContext(world, this.steppers);
@@ -350,6 +353,11 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 					rules.map(({ outcome }) => outcome),
 				)
 			: new Map<string, TWaypointStandingQuery>();
+		// The assertions are the suite's records, which the actuality reads through the store that holds them.
+		const asserted = await latestAssertionOfTests(
+			suiteRunsStoreOf(world),
+			rules.map(({ outcome }) => waypointTestCase(outcome).id),
+		);
 		const waypoints: TWaypointEntry[] = [];
 		for (const rule of rules) {
 			const { outcome, description, source } = rule;
@@ -372,10 +380,11 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 				evaluatedBy: registered === undefined ? null : registered.evaluatedBy,
 				readRefusal: "refused" in stood ? stood.refused : null,
 			};
-			// X-DECISION: a waypoint registered as a standing query states the verdict of the standing query's last evaluation, which the
-			// engine evaluated at the level of the call that registered it, so the entry reads the store and changes as the store announces
-			// a new verdict; a reader proves the waypoint itself before the first evaluation and where it isn't registered.
-			waypoints.push({ ...entry, ...(registered?.verdict ?? (await proveWaypoint(ctx, featureStep, rule))) });
+			// X-DECISION: a waypoint's verdict is the engine's latest EARL assertion of its test case, which a run wrote when it reached the
+			// waypoint, so the entry reads the store and changes as the engine asserts the waypoint again; a reader proves the waypoint itself
+			// where the store holds no assertion of it yet.
+			const latest = asserted.get(waypointTestCase(outcome).id);
+			waypoints.push({ ...entry, ...(latest === undefined ? await proveWaypoint(ctx, featureStep, rule) : assertedWaypointVerdict(latest)) });
 		}
 		return waypoints;
 	}

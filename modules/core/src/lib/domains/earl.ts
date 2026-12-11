@@ -99,6 +99,15 @@ export const OUTCOME_OF_VERDICT = { [VERDICT.proved]: EARL_OUTCOME.passed, [VERD
 export const VERDICT_OF_OUTCOME = { [EARL_OUTCOME.passed]: VERDICT.proved, [EARL_OUTCOME.failed]: VERDICT.refuted, [EARL_OUTCOME.cantTell]: VERDICT.unknown } as const;
 /** The EARL outcome of a waypoint's verdict. U-DECISION: a contradiction's outcome is cantTell, since its proof holds and is refuted at once. */
 export const OUTCOME_OF_WAYPOINT_VERDICT = { ...OUTCOME_OF_VERDICT, [VERDICT.contradiction]: EARL_OUTCOME.cantTell } as const satisfies Record<TVerdict, string>;
+/** The verdict a waypoint's EARL assertion states: `cantTell` is the unknown its proof left open or a person asserted, and the outcomes a
+ *  waypoint's proof never states keep the waypoint unknown. U-DECISION: a contradiction reads as unknown, since its outcome is cantTell. */
+export const WAYPOINT_VERDICT_OF_OUTCOME: Record<TEarlOutcome, TVerdict> = {
+	[EARL_OUTCOME.passed]: VERDICT.proved,
+	[EARL_OUTCOME.failed]: VERDICT.refuted,
+	[EARL_OUTCOME.cantTell]: VERDICT.unknown,
+	[EARL_OUTCOME.inapplicable]: VERDICT.unknown,
+	[EARL_OUTCOME.untested]: VERDICT.unknown,
+};
 
 /** How a test was carried out (earl:TestMode). */
 export const EARL_MODE = { automatic: "automatic", manual: "manual", semiAuto: "semiAuto", undisclosed: "undisclosed", unknownMode: "unknownMode" } as const;
