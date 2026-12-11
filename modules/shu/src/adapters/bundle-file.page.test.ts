@@ -1,0 +1,24 @@
+/**
+ * A deployment that builds shu's page with its own views serves the page from its own folder: the bundles it reads, and the build time it states,
+ * are those of that folder, and a file the build didn't write there is not served.
+ */
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { bundleFile } from "./bundle-file.js";
+
+describe("the page's bundles of a deployment's own build", () => {
+	it("serve the files of the folder they are given, and state when its bundle was written", () => {
+		const folder = mkdtempSync(join(tmpdir(), "page-build-"));
+		mkdirSync(join(folder, "chunks"));
+		writeFileSync(join(folder, "shu-bundle.js"), "export const page = 1;");
+		writeFileSync(join(folder, "chunks", "chunk-ABC.js"), "export const shared = 1;");
+		const bundles = bundleFile(folder);
+		expect(bundles.pageFile("shu-bundle.js")?.content).toBe("export const page = 1;");
+		expect(bundles.pageFile("chunks/chunk-ABC.js")?.content).toBe("export const shared = 1;");
+		expect(bundles.pageFile("missing.js")).toBeUndefined();
+		expect(Number.isNaN(Date.parse(bundles.pageBuiltAt("shu-bundle.js")))).toBe(false);
+		expect(() => bundles.pageBuiltAt("missing.js")).toThrow(/isn't built/);
+	});
+});
