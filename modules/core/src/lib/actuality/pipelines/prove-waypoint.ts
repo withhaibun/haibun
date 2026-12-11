@@ -4,6 +4,8 @@
  * line binds them, so here it is unknown, naming them, and so is a waypoint whose proof states a line the loaded steppers don't resolve.
  */
 import { VERDICT, verdictOf, type TVerdict } from "../../domains/protocol.js";
+import { WAYPOINT_VERDICT_OF_OUTCOME } from "../../domains/earl.js";
+import type { TClaimAssertion } from "../../records/domains/correction.js";
 import { phraseParts } from "../../steps/domains/phrase.js";
 import { isUnresolved, type TFeatureStep, type TWaypointRule } from "../../steps/domains/stepper.js";
 import { heldToDomains } from "./resolver.js";
@@ -27,3 +29,11 @@ export async function proveWaypoint(ctx: DispatchContext, parent: TFeatureStep, 
 	if (verdict === VERDICT.proved) throw new Error(`the proof of "${rule.outcome}" failed and states the verdict proved, which a failure doesn't state: ${proved.errorMessage}`);
 	return { verdict, cause: proved.errorMessage };
 }
+
+/** Returns the verdict the EARL assertion `asserted` states of a waypoint: its outcome's verdict, with what the assertion's result states
+ *  as the cause where it isn't proved. A waypoint's verdict is the engine's latest assertion of its test case, which its reader doesn't prove
+ *  again. */
+export const assertedWaypointVerdict = ({ outcome, info }: Pick<TClaimAssertion, "outcome" | "info">): TWaypointVerdict => {
+	const verdict = WAYPOINT_VERDICT_OF_OUTCOME[outcome];
+	return verdict === VERDICT.proved ? { verdict } : { verdict, cause: info ?? `the assertion of the waypoint states ${outcome}` };
+};
