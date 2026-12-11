@@ -306,6 +306,12 @@ export const OWL_DISJOINT_WITH = "owl:disjointWith" as const;
 /** PROV-O's delegation: an agent that acts for another agent, as a key that a delegation names acts for the key that delegated to it. */
 export const PROV_ACTED_ON_BEHALF_OF = "prov:actedOnBehalfOf" as const;
 export const PROV_ENDED_AT_TIME = "prov:endedAtTime" as const;
+export const PROV_HAD_PLAN = "prov:hadPlan" as const;
+/** PROV-O's qualified association of an activity with an agent, the class of the node that names the agent and the plan it followed, and the relation to it. */
+export const PROV_ASSOCIATION = "prov:Association" as const;
+export const PROV_QUALIFIED_ASSOCIATION = "prov:qualifiedAssociation" as const;
+/** The relation from an association to the agent it names. */
+export const PROV_AGENT_OF = "prov:agent" as const;
 export const PROV_GENERATED = "prov:generated" as const;
 export const PROV_GENERATED_AT_TIME = "prov:generatedAtTime" as const;
 export const PROV_INVALIDATED = "prov:invalidated" as const;
