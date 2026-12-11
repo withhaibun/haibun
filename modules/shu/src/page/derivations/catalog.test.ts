@@ -2,7 +2,9 @@ import { describe, it, expect } from "vitest";
 import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { noteDomainDefinition } from "@haibun/core/lib/domains/resources.js";
-import { catalogOf, rangeOf, uiDeclarationOfComponent, type TCatalogSource } from "./catalog.js";
+import { seqPathDomainDefinition } from "@haibun/core/lib/seq-path.js";
+import { RECORDED_STATUS } from "@haibun/core/lib/domains/protocol.js";
+import { catalogOf, enumValuesIn, rangeOf, selectFields, uiDeclarationOfComponent, type TCatalogSource } from "./catalog.js";
 import { catalogOf as specCatalog } from "../../test/catalog-fixture.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
@@ -62,5 +64,16 @@ describe("a UI component's declaration", () => {
 		const source = { package: "@haibun/shu", path: "modules/shu/src/example.ts", line: 12, href: "https://example.test/example.ts#L12" };
 		const catalog = catalogOf({ concerns: { persisted: {}, references: {}, targets: {} }, domains: { example: { ui, _links: { source } } } });
 		expect(uiDeclarationOfComponent(catalog, "shu-example")).toEqual({ domainKey: "example", ui, source });
+	});
+});
+
+describe("the sub-search fields of a type", () => {
+	const catalog = catalogOf(sourceOf(buildConcernCatalog(mapDefinitionsToDomains([seqPathDomainDefinition], resolveOrigin), [])));
+
+	it("offers a field its schema states as an enum, with the enum's values, beside the fields it relates as context", () => {
+		expect(selectFields(catalog, "SeqPath")).toContain("actionStatus");
+		expect(enumValuesIn(catalog, "SeqPath", "actionStatus")).toEqual(Object.values(RECORDED_STATUS));
+		expect(selectFields(catalog, "SeqPath"), "a context field stays").toContain("actuality");
+		expect(enumValuesIn(catalog, "SeqPath", "actuality"), "a context field holds the values the records hold, not an enum's").toBeUndefined();
 	});
 });

@@ -25,6 +25,8 @@ export type TCatalogSpec = {
 	/** The edges each type owns the targets of, as its topology states them. */
 	owned?: Record<string, string[]>;
 	queryable?: Record<string, string[]>;
+	/** The values of each field of each type that its schema states as an enum, by the type and the field. */
+	enums?: Record<string, Record<string, string[]>>;
 	validTimeFields?: Record<string, string>;
 	ui?: Record<string, Record<string, unknown>>;
 	classIris?: Record<string, string>;
@@ -81,6 +83,7 @@ export function catalogOf(spec: TCatalogSpec): TConcernCatalog {
 					},
 				]),
 			),
+			enums: spec.enums?.[label] ?? {},
 			queryable: spec.queryable?.[label] ?? [],
 			// A test type orders by its time field and generatedAtTime, as a type without sort columns does.
 			sortable: [...new Set([time, "generatedAtTime"])].sort(),

@@ -32,11 +32,9 @@ import { storedFields } from "../../controllers/setting-controller.js";
 import { typeGroups } from "../../controllers/catalog-controller.js";
 import {
 	projectFilterClusters,
-	effectiveHiddenTypes,
-	groupChips,
+	offeredTypes,
 	type TGroupChip,
 	subjectScopedOverrides,
-	typesOfGroups,
 	derivePredicates,
 	explicitlyHidden,
 	RECENCY_ALL,
@@ -47,13 +45,15 @@ import {
 import { ACCESS_SCOPE, AccessScopeSchema } from "@haibun/core/lib/records/domains/access-ring.js";
 import { isSchemaType } from "../../../derivations/ontology-projection.js";
 import { SCHEMA_TYPES } from "../../../domains/ontology.js";
-import { subSearchSelects, withSubSearch, type TSubSearchControls } from "../../components/sub-search-selects.js";
+import { FILTER_TERM } from "../../../domains/filter-terms.js";
+import { descriptionOf, labelledAs } from "../../components/accessible-attributes.js";
+import { fieldsWithValues, subSearchSelects, subSearchesOfType, withSubSearch, type TSubSearchControls } from "../../components/sub-search-selects.js";
 import { hasUsableSelectValues, setSelectValues } from "../../controllers/catalog-controller.js";
 import { selectValuesFor } from "../../controllers/read-controller.js";
 import { reportToRun } from "../../controllers/client-log-controller.js";
 import "./shu-chip-group.js";
 import "../../components/shu-field.js";
-import type { TChip } from "./shu-chip-group.js";
+import type { TChip, TChipSub } from "./shu-chip-group.js";
 import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { TimelineViewController } from "../../controllers/timeline-view-controller.js";
 import { clamp } from "../../derivations/layout.js";
@@ -345,11 +345,31 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 		this.dispatchChange();
 	}
 
+	/** The chip whose sub-searches are open beneath its group: a type's, or a group's types'. One at a time. */
+	private openChip: string | null = null;
+
+	private onChipOpen = (id: string | null): void => {
+		this.openChip = id;
+		this.requestUpdate();
+	};
+
+	/** The sub-searches `types` offer, as a chip states them: none where no type offers one, else the fields the queries narrow them by. */
+	private subOf(types: readonly string[]): { sub?: TChipSub } {
+		if (!types.some((type) => fieldsWithValues(type).length > 0)) return {};
+		return { sub: { narrowedBy: types.flatMap((type) => Object.keys(subSearchesOfType(type, this.state.queries[type] ?? null).selected)) } };
+	}
+
+	/** The sub-searches of `types`, with the count of each queried one, as the children that the chip `id`'s group shows while `id` is open. */
+	private detailOf(id: string, types: readonly string[], clusters: readonly TCluster[]): TemplateResult | typeof nothing {
+		if (this.openChip !== id) return nothing;
+		return html`<span slot="detail">${types.flatMap((type) => subSearchSelects(type, this.state.queries[type] ?? null, subSearchesOfFilter(type), (field, value) => this.onSubSearch(type, field, value)))}${clusters
+			.filter((c) => types.includes(c.type) && this.state.queries[c.type] !== undefined)
+			.map((c) => this.restOf(c))}</span>`;
+	}
+
 	/** States how many records of a queried type the graph draws and how many it leaves out. */
-	private restOf(type: string): TemplateResult {
-		const cluster = this.knownClusters.get(type);
-		const text = cluster === undefined ? `${type}: not read yet` : `${type}: ${cluster.sampledCount} drawn, ${cluster.omittedCount} not drawn`;
-		return html`<span class="meta" data-concern=${SHU_CONCERNS["graph-filter-queried-rest"]} data-concern-key=${type}>${text}</span>`;
+	private restOf({ type, sampledCount, omittedCount }: TCluster): TemplateResult {
+		return html`<span class="meta" data-concern=${SHU_CONCERNS["graph-filter-queried-rest"]} data-concern-key=${type}>${`${type}: ${sampledCount} drawn, ${omittedCount} not drawn`}</span>`;
 	}
 
 	/** Draws every record of each type's sample: the queries are cleared. */
@@ -390,9 +410,8 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 			.sort((a, b) => a.type.localeCompare(b.type));
 		// Chip checked = effectively visible: the user's explicit override, else the scope of the subject and the hidden groups. One source.
 		const types = clusters.map((c) => c.type);
-		const groups = typeGroups();
-		const grouped = typesOfGroups(groups);
-		const hiddenTypes = new Set(effectiveHiddenTypes(types, subjectScopedOverrides(types, this.subject, this.state.overrides), grouped));
+		const offered = offeredTypes(clusters, subjectScopedOverrides(types, this.subject, this.state.overrides), typeGroups(), new Set(Object.keys(this.state.queries)));
+		const hiddenTypes = offered.hidden;
 		const typeChip = (c: TCluster): TChip => ({
 			id: c.type,
 			label: c.type,
@@ -412,43 +431,56 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 		const schemaClusters = clusters.filter((c) => isSchemaType(c.type));
 		const schemaShown = schemaClusters.length > 0 && schemaClusters.every((c) => !hiddenTypes.has(c.type));
 		const hiddenPreds = new Set(this.hiddenPredicates());
-		const hiddenGroups = groupChips(groups, new Set(types), hiddenTypes);
+		const hiddenGroups = offered.groups;
 		const groupChipsTpl =
 			hiddenGroups.length === 0
 				? nothing
 				: html`<shu-chip-group
-						name="groups"
-						.chips=${hiddenGroups.map(({ group, label, types: held, shown }): TChip => ({ id: group, label, checked: shown, count: counted(held.length) }))}
+						name=${FILTER_TERM.groups.label}
+						description=${FILTER_TERM.groups.iri}
+						.chips=${hiddenGroups.map(({ group, label, types: held, shown }): TChip => ({ id: group, label, checked: shown, count: counted(held.length), ...this.subOf(held.filter((type) => offered.drawn.includes(type))) }))}
 						.onToggle=${this.onGroupToggle(hiddenGroups)}
-					></shu-chip-group>`;
+						.open=${this.openChip}
+						.onOpen=${this.onChipOpen}
+						>${hiddenGroups.map(({ group, types: held }) =>
+							this.detailOf(
+								group,
+								held.filter((type) => offered.drawn.includes(type)),
+								clusters,
+							),
+						)}</shu-chip-group
+					>`;
 		const predicateChips = derivePredicates(visibleQuads).map(
 			(p): TChip => ({ id: p.predicate, label: p.predicate, checked: !hiddenPreds.has(p.predicate), count: counted(p.count) }),
 		);
-		const shownDataTypes = types.filter((t) => !isSchemaType(t) && !hiddenTypes.has(t));
-		if (this.state.showControls) this.loadSubSearchValues(shownDataTypes);
+		if (this.state.showControls) this.loadSubSearchValues(offered.drawn);
 		const queried = Object.keys(this.state.queries).length > 0;
 		return this.rows([
-			html`<shu-chip-group name="types" .chips=${clusters.filter((c) => !isSchemaType(c.type) && !grouped.has(c.type)).map(typeChip)} .onToggle=${this.onChipToggle} .onPreview=${this.onChipPreview}></shu-chip-group>
+			html`<shu-chip-group name=${FILTER_TERM.types.label} description=${FILTER_TERM.types.iri} .chips=${offered.chips.map((c) => ({ ...typeChip(c), ...this.subOf(offered.drawn.filter((type) => type === c.type)) }))} .onToggle=${this.onChipToggle} .onPreview=${this.onChipPreview} .open=${this.openChip} .onOpen=${this.onChipOpen}
+					>${offered.chips.map((c) =>
+						this.detailOf(
+							c.type,
+							offered.drawn.filter((type) => type === c.type),
+							clusters,
+						),
+					)}</shu-chip-group
+				>
 				<shu-field label="search">
 					<input type="search" data-concern=${SHU_CONCERNS["graph-filter-search"]} .value=${this.state.searchWords} @input=${this.onSearch} />
 					<span class="meta" data-concern=${SHU_CONCERNS["graph-filter-search-count"]}>${this.state.searchCount} found</span>
 				</shu-field>
 				${groupChipsTpl}
-				<button type="button" class="solo" data-concern=${SHU_CONCERNS["graph-filter-solo"]} ${this.controlOf("soloWaiting")} @click=${this.toggleSolo}>1️⃣</button>`,
-			html`<shu-chip-group name="properties" .chips=${predicateChips} .onToggle=${this.onPredicateToggle}></shu-chip-group>`,
-			html`${shownDataTypes.flatMap((type) =>
-				subSearchSelects(type, this.state.queries[type] ?? null, subSearchesOfFilter(type), (field, value) => this.onSubSearch(type, field, value)),
-			)}
-				${Object.keys(this.state.queries).map((type) => this.restOf(type))}
-				<button type="button" data-concern=${SHU_CONCERNS["graph-filter-queries-clear"]} ?disabled=${!queried} @click=${this.clearQueries}>show every record</button>`,
-			html`<shu-field label="classes &amp; predicates" trailing>
+				<button type="button" class="solo" data-concern=${SHU_CONCERNS["graph-filter-solo"]} ${this.controlOf("soloWaiting")} ${labelledAs(FILTER_TERM.showOnly.label)} ${descriptionOf(FILTER_TERM.showOnly.iri)} title=${FILTER_TERM.showOnly.iri} @click=${this.toggleSolo}>1️⃣</button>`,
+			html`<shu-chip-group name=${FILTER_TERM.properties.label} description=${FILTER_TERM.properties.iri} .chips=${predicateChips} .onToggle=${this.onPredicateToggle}></shu-chip-group>`,
+			html`				<button type="button" data-concern=${SHU_CONCERNS["graph-filter-queries-clear"]} ?disabled=${!queried} @click=${this.clearQueries}>show every record</button>`,
+			html`<shu-field label=${`${FILTER_TERM.types.label} & ${FILTER_TERM.properties.label}`} trailing>
 					<input type="checkbox" data-concern=${SHU_CONCERNS["graph-filter-schema"]} .checked=${schemaShown} @change=${this.onSchemaToggle} />
 				</shu-field>
-				<shu-field label="per-type limit">
+				<shu-field label=${FILTER_TERM.perTypeLimit.label} description=${FILTER_TERM.perTypeLimit.iri}>
 					<input type="range" data-concern=${SHU_CONCERNS["graph-filter-limit"]} min="10" max=${MAX_PER_TYPE_LIMIT} step="10" .value=${String(this.state.perTypeLimit)} @input=${this.onLimitInput} @change=${this.onLimitChange} />
 					<span class="meta" data-concern=${SHU_CONCERNS["graph-filter-limit-value"]}>${this.state.perTypeLimit}</span>
 				</shu-field>
-				<shu-field label="activity">
+				<shu-field label=${FILTER_TERM.activity.label} description=${FILTER_TERM.activity.iri}>
 					<select data-concern=${SHU_CONCERNS["graph-filter-recency"]} .value=${this.state.recency} @change=${this.onRecencyChange}>
 						${RECENCY_PRESETS.map((p) => html`<option value=${p.value} ?selected=${this.state.recency === p.value}>${p.label}</option>`)}
 					</select>
@@ -462,7 +494,7 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 							</select>`
 					}
 				</shu-field>
-				<span class="quad-count">${visibleQuads.length} quads</span>`,
+				<span class="quad-count" title=${FILTER_TERM.quads.iri} ${descriptionOf(FILTER_TERM.quads.iri)}>${visibleQuads.length} ${FILTER_TERM.quads.label}</span>`,
 		]);
 	}
 

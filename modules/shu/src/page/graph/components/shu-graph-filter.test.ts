@@ -4,7 +4,7 @@
 // with an independent persistence scope. Chips are rendered by <shu-chip-group>, so a chip is one shadow deeper.
 import { CLASS_LABEL, PROPERTY_LABEL, Access } from "@haibun/core/lib/domains/resources.js";
 import { SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import "./shu-graph-filter.js";
 import type { ShuGraphFilter } from "./shu-graph-filter.js";
 import { MAIN_GRAPH_SCOPE, persistingUnder, provideGraphScope } from "../controllers/graph-scope.js";
@@ -12,6 +12,8 @@ import { pagePreferences } from "../../browser/root.js";
 import { declareSpec } from "../../../test/catalog-fixture.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import "./shu-chip-group.js";
+import { setSelectValues } from "../../controllers/catalog-controller.js";
+import { FILTER_TERM, type TTerm } from "../../../domains/filter-terms.js";
 import { COUNT_CEILING, statedTotal } from "@haibun/core/lib/domains/hypermedia.js";
 import { SHU_CONCERNS, SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
@@ -62,13 +64,13 @@ describe("shu-graph-filter host modes", () => {
 
 	it("the legend groups the data types apart from the properties, with the instance-data controls", async () => {
 		const el = await mount(false);
-		expect(chipsOf(el, "types")).toContain("Email");
+		expect(chipsOf(el, FILTER_TERM.types.label)).toContain("Email");
 		// The schema terms are not type chips: they reveal through the one classes & predicates toggle.
-		expect(chipsOf(el, "types")).not.toContain(CLASS_LABEL);
+		expect(chipsOf(el, FILTER_TERM.types.label)).not.toContain(CLASS_LABEL);
 		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["graph-filter-schema"]))).not.toBeNull();
 		// A property chip stands for the edges of one predicate: the typed references in the data.
-		expect(chipsOf(el, "properties")).toEqual(["inReplyTo", "references"]);
-		const email = chipLabels(el, "types").find((chip) => chip.querySelector("input")?.getAttribute("aria-label") === "Email");
+		expect(chipsOf(el, FILTER_TERM.properties.label)).toEqual(["inReplyTo", "references"]);
+		const email = chipLabels(el, FILTER_TERM.types.label).find((chip) => chip.querySelector("input")?.getAttribute("aria-label") === "Email");
 		expect(email?.textContent?.replace(/\s+/g, " ").trim(), "a chip shows its count beside the name its box is named by").toBe("Email (2)");
 		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["graph-filter-limit-value"]))).not.toBeNull();
 		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["graph-filter-solo"]))).not.toBeNull();
@@ -89,7 +91,7 @@ describe("shu-graph-filter host modes", () => {
 	it("soloing a SHOWN type leaves it shown: the solo tool acts on the tick, it does not also hide what it soloed", async () => {
 		const el = await mount(false);
 		const emailBox = (): HTMLInputElement => {
-			const group = Array.from(el.shadowRoot?.querySelectorAll("shu-chip-group") ?? []).find((g) => g.getAttribute("name") === "types");
+			const group = Array.from(el.shadowRoot?.querySelectorAll("shu-chip-group") ?? []).find((g) => g.getAttribute("name") === FILTER_TERM.types.label);
 			const chip = Array.from(group?.shadowRoot?.querySelectorAll("label.chip") ?? []).find((l) => (l.textContent ?? "").trim().startsWith("Email"));
 			const box = chip?.querySelector("input");
 			if (!box) throw new Error("the filter doesn't render an Email type chip to solo");
@@ -103,7 +105,7 @@ describe("shu-graph-filter host modes", () => {
 		emailBox().click(); // press the shown chip: solo it
 		await flush();
 		expect(emailBox().checked, "the soloed type stays shown").toBe(true);
-		expect(chipsOf(el, "types")).toContain("Email");
+		expect(chipsOf(el, FILTER_TERM.types.label)).toContain("Email");
 	});
 
 	it("solo works on a property too: the pressed predicate keeps its edges, every other predicate loses them", async () => {
@@ -116,7 +118,7 @@ describe("shu-graph-filter host modes", () => {
 		if (!solo) throw new Error("the filter doesn't render a solo tool to select");
 		solo.click();
 		await flush();
-		const group = Array.from(el.shadowRoot?.querySelectorAll("shu-chip-group") ?? []).find((g) => g.getAttribute("name") === "properties");
+		const group = Array.from(el.shadowRoot?.querySelectorAll("shu-chip-group") ?? []).find((g) => g.getAttribute("name") === FILTER_TERM.properties.label);
 		const chip = Array.from(group?.shadowRoot?.querySelectorAll("label.chip") ?? []).find((l) => (l.textContent ?? "").trim().startsWith("inReplyTo"));
 		const box = chip?.querySelector("input") as HTMLInputElement | undefined;
 		if (!box) throw new Error("the filter doesn't render an inReplyTo property chip to solo");
@@ -189,20 +191,20 @@ describe("the legend of hidden groups and of a subject", () => {
 
 	it("shows each hidden group as one labelled chip, and its types aren't type chips", async () => {
 		const el = await mount(false, GROUPED);
-		expect(chipsOf(el, "groups")).toEqual(["Instrumentation", "Configuration"]);
-		expect(chipsOf(el, "types").sort()).toEqual(["Email", "Person"]);
-		expect(boxOf(el, "groups", "Configuration")?.checked, "a group is hidden until a reader shows it").toBe(false);
+		expect(chipsOf(el, FILTER_TERM.groups.label)).toEqual(["Instrumentation", "Configuration"]);
+		expect(chipsOf(el, FILTER_TERM.types.label).sort()).toEqual(["Email", "Person"]);
+		expect(boxOf(el, FILTER_TERM.groups.label, "Configuration")?.checked, "a group is hidden until a reader shows it").toBe(false);
 	});
 
 	it("reports the group's types as shown when a reader ticks its chip, and as hidden when the reader unticks it", async () => {
 		const el = await mount(false, GROUPED);
 		const changes: Array<Record<string, boolean>> = [];
 		el.addEventListener(SHU_EVENT.GRAPH_FILTER_CHANGE, (e) => changes.push((e as CustomEvent).detail.overrides));
-		boxOf(el, "groups", "Configuration")?.click();
+		boxOf(el, FILTER_TERM.groups.label, "Configuration")?.click();
 		await flush();
 		expect(changes.at(-1)).toEqual({ Binding: true, Capability: true });
-		expect(boxOf(el, "groups", "Configuration")?.checked).toBe(true);
-		boxOf(el, "groups", "Configuration")?.click();
+		expect(boxOf(el, FILTER_TERM.groups.label, "Configuration")?.checked).toBe(true);
+		boxOf(el, FILTER_TERM.groups.label, "Configuration")?.click();
 		await flush();
 		expect(changes.at(-1)).toEqual({ Binding: false, Capability: false });
 	});
@@ -213,18 +215,123 @@ describe("the legend of hidden groups and of a subject", () => {
 		el.addEventListener(SHU_EVENT.GRAPH_FILTER_CHANGE, (e) => changes.push((e as CustomEvent).detail.overrides));
 		el.shadowRoot?.querySelector<HTMLButtonElement>("button.solo")?.click();
 		await flush();
-		boxOf(el, "groups", "Configuration")?.click();
+		boxOf(el, FILTER_TERM.groups.label, "Configuration")?.click();
 		await flush();
 		expect(changes.at(-1)).toMatchObject({ Email: false, Person: false, SeqPath: false, Binding: true, Capability: true });
 	});
 
 	it("scopes the type chips to the subject an index states, and shows the subject even where its group is hidden", async () => {
 		const scoped = await mount(false, GROUPED, "Person");
-		expect(boxOf(scoped, "types", "Person")?.checked).toBe(true);
-		expect(boxOf(scoped, "types", "Email")?.checked, "a type that isn't the subject is hidden").toBe(false);
+		expect(boxOf(scoped, FILTER_TERM.types.label, "Person")?.checked).toBe(true);
+		expect(boxOf(scoped, FILTER_TERM.types.label, "Email")?.checked, "a type that isn't the subject is hidden").toBe(false);
 		document.body.innerHTML = "";
 		const inGroup = await mount(false, GROUPED, "SeqPath");
-		expect(boxOf(inGroup, "groups", "Instrumentation")?.checked, "the group of the subject shows").toBe(true);
+		expect(boxOf(inGroup, FILTER_TERM.groups.label, "Instrumentation")?.checked, "the group of the subject shows").toBe(true);
+	});
+});
+
+describe("the controls the filter offers for the types the graph draws, each named by its standard term", () => {
+	const DRAWN = ["Email", "Person"];
+	const CLUSTERS_OF_THREE = new Map<string, TCluster>([
+		...DRAWN.map((type): [string, TCluster] => [type, cluster(type)]),
+		["Note", { ...cluster("Note"), sampledCount: 0, sampledSubjects: [] }],
+		["SeqPath", cluster("SeqPath")],
+	]);
+	const FIELD = "actuality";
+	/** The sub-searches the filter shows beneath its groups: each by the type and the field. */
+	const queriesOf = (el: ShuGraphFilter): string[] =>
+		Array.from(el.shadowRoot?.querySelectorAll(`[data-concern="${SHU_CONCERNS["graph-filter-query"]}"]`) ?? []).map((s) => s.getAttribute("data-concern-key") ?? "");
+	const rests = (el: ShuGraphFilter): string[] =>
+		Array.from(el.shadowRoot?.querySelectorAll(`[data-concern="${SHU_CONCERNS["graph-filter-queried-rest"]}"]`) ?? []).map((s) => s.getAttribute("data-concern-key") ?? "");
+	/** Waits until the filter and its chip groups have drawn what the last change states. */
+	const settle = async (el: ShuGraphFilter): Promise<void> => {
+		await el.updateComplete;
+		await Promise.all(Array.from(el.shadowRoot?.querySelectorAll("shu-chip-group") ?? []).map((g) => (g as unknown as { updateComplete: Promise<unknown> }).updateComplete));
+	};
+	const queried = Object.fromEntries(DRAWN.map((type) => [type, `${FIELD} value "a"`]));
+	/** The chip named `name` of the group `group`, as its body and its box. */
+	const chipOf = (el: ShuGraphFilter, group: TTerm, name: string): { body?: HTMLButtonElement; box?: HTMLInputElement } => {
+		const chip = Array.from(el.shadowRoot?.querySelectorAll(`shu-chip-group[name="${group.label}"]`) ?? [])
+			.flatMap((g) => Array.from(g.shadowRoot?.querySelectorAll(".chip") ?? []))
+			.find((c) => c.querySelector("input")?.getAttribute("aria-label") === name);
+		return { body: chip?.querySelector<HTMLButtonElement>("button.body") ?? undefined, box: chip?.querySelector("input") ?? undefined };
+	};
+	const press = async (el: ShuGraphFilter, group: TTerm, name: string): Promise<void> => {
+		chipOf(el, group, name).body?.click();
+		await settle(el);
+	};
+
+	beforeEach(() => {
+		declareSpec({ types: ["Email", "Person", "Note", "SeqPath"], instrumentationTypes: ["SeqPath"] });
+		pagePreferences().write(SHU_TAG.GRAPH_FILTER, MAIN_GRAPH_SCOPE, () => ({ overrides: {} }));
+		for (const type of CLUSTERS_OF_THREE.keys()) setSelectValues(type, { [FIELD]: ["a", "b"] });
+		document.body.innerHTML = "";
+	});
+	afterEach(() => {
+		for (const type of CLUSTERS_OF_THREE.keys()) setSelectValues(type, {});
+	});
+
+	it("offers sub-searches and drawn counts through the chips of the types holding drawn records alone, one chip's at a time", async () => {
+		const el = await mount(false, CLUSTERS_OF_THREE);
+		el.setQueries(queried);
+		await settle(el);
+		expect(queriesOf(el), "no chip is open, so no sub-search shows").toEqual([]);
+		expect(chipOf(el, FILTER_TERM.types, "Email").body, "a type that holds drawn records offers its sub-searches").toBeDefined();
+		expect(chipOf(el, FILTER_TERM.types, "Note").body, "Note draws no record").toBeUndefined();
+		await press(el, FILTER_TERM.types, "Email");
+		expect(queriesOf(el)).toEqual([`Email-${FIELD}`]);
+		expect(rests(el)).toEqual(["Email"]);
+		expect(el.shadowRoot?.textContent).not.toContain("not read yet");
+		await press(el, FILTER_TERM.types, "Person");
+		expect(queriesOf(el), "opening a chip closes the one open").toEqual([`Person-${FIELD}`]);
+		el.setQueries({ ...queried, Note: `${FIELD} value "b"` });
+		await settle(el);
+		expect(chipOf(el, FILTER_TERM.types, "Note").body, "a query that selects no record keeps its sub-searches, so a reader can change it").toBeDefined();
+	});
+
+	it("takes a group's types out of the controls when the group's chip is unticked", async () => {
+		const el = await mount(false, CLUSTERS_OF_THREE);
+		expect(chipOf(el, FILTER_TERM.groups, "Instrumentation").body, "a hidden group's types offer none").toBeUndefined();
+		chipOf(el, FILTER_TERM.groups, "Instrumentation").box?.click();
+		await settle(el);
+		await press(el, FILTER_TERM.groups, "Instrumentation");
+		expect(queriesOf(el)).toEqual([`SeqPath-${FIELD}`]);
+		chipOf(el, FILTER_TERM.groups, "Instrumentation").box?.click();
+		await settle(el);
+		expect(queriesOf(el)).toEqual([]);
+		expect(chipOf(el, FILTER_TERM.groups, "Instrumentation").body).toBeUndefined();
+	});
+
+	it("names each control by its standard term, with the term's IRI as its description, and the empty option of a sub-search reads any and the field", async () => {
+		const el = await mount(false, CLUSTERS_OF_THREE);
+		const root = el.shadowRoot as ShadowRoot;
+		const named = (selector: string): Element =>
+			root.querySelector(selector) ??
+			((): never => {
+				throw new Error(`the filter renders no ${selector}`);
+			})();
+		const chipGroup = (term: TTerm): Element => named(`shu-chip-group[name="${term.label}"]`);
+		for (const term of [FILTER_TERM.groups, FILTER_TERM.types, FILTER_TERM.properties]) expect(chipGroup(term).getAttribute("description"), term.label).toBe(term.iri);
+		const field = (term: TTerm): Element => named(`shu-field[label="${term.label}"]`);
+		for (const term of [FILTER_TERM.perTypeLimit, FILTER_TERM.activity]) expect(field(term).getAttribute("description"), term.label).toBe(term.iri);
+		const solo = named(`[data-concern="${SHU_CONCERNS["graph-filter-solo"]}"]`);
+		expect([solo.getAttribute("aria-label"), solo.getAttribute("aria-description")]).toEqual([FILTER_TERM.showOnly.label, FILTER_TERM.showOnly.iri]);
+		const quadCount = named(".quad-count");
+		expect([quadCount.textContent?.trim(), quadCount.getAttribute("aria-description")]).toEqual([`${QUADS.length} ${FILTER_TERM.quads.label}`, FILTER_TERM.quads.iri]);
+		await press(el, FILTER_TERM.types, "Email");
+		const option = named(`[data-concern="${SHU_CONCERNS["graph-filter-query"]}"] option[value=""]`);
+		expect(option.textContent?.trim()).toBe(`any ${FIELD}`);
+	});
+
+	it("marks a chip whose type a sub-search narrows, with the narrowed field as the marker's description", async () => {
+		const el = await mount(false, CLUSTERS_OF_THREE);
+		const markerOf = (name: string): Element | null | undefined => chipOf(el, FILTER_TERM.types, name).body?.querySelector(".marker");
+		expect(markerOf("Email")?.hasAttribute("data-narrowed")).toBe(false);
+		el.setQueries({ Email: `${FIELD} value "a"` });
+		await settle(el);
+		expect(markerOf("Email")?.hasAttribute("data-narrowed")).toBe(true);
+		expect(markerOf("Email")?.getAttribute("aria-description")).toBe(FIELD);
+		expect(markerOf("Person")?.hasAttribute("data-narrowed")).toBe(false);
 	});
 });
 
@@ -238,7 +345,7 @@ describe("a type chip's count", () => {
 	it("states a count that stopped at its ceiling as a floor", async () => {
 		const saturated: TCluster = { ...cluster("Email"), totalCount: COUNT_CEILING, sampledCount: 2, omittedCount: COUNT_CEILING - 2, saturated: true };
 		const el = await mount(false, new Map([["Email", saturated]]));
-		const group = Array.from(el.shadowRoot?.querySelectorAll("shu-chip-group") ?? []).find((g) => g.getAttribute("name") === "types");
+		const group = Array.from(el.shadowRoot?.querySelectorAll("shu-chip-group") ?? []).find((g) => g.getAttribute("name") === FILTER_TERM.types.label);
 		const count = group?.shadowRoot?.querySelector("label.chip .count")?.textContent;
 		expect(count).toBe(`(${statedTotal({ total: COUNT_CEILING, saturated: true })})`);
 	});

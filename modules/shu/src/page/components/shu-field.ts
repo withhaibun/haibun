@@ -12,6 +12,7 @@ import { setAccessible } from "./accessible-attributes.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { html, css, type TemplateResult } from "lit";
+import { ifDefined } from "lit/directives/if-defined.js";
 import * as z from "zod";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
 import { shuBaseStyles } from "./styles.js";
@@ -22,10 +23,12 @@ class ShuField extends ShuElement<z.ZodObject> {
 		return null;
 	}
 
-	static properties = { label: { attribute: true }, trailing: { attribute: true, type: Boolean } };
+	static properties = { label: { attribute: true }, description: { attribute: true }, trailing: { attribute: true, type: Boolean } };
 
 	/** What the control is called. */
 	declare label: string;
+	/** What the name states, as a tooltip and an accessible description of the control: the IRI of the term the field is named by. */
+	declare description: string | undefined;
 	/** Put the name after the control: the reading a checkbox takes. */
 	declare trailing: boolean;
 
@@ -52,7 +55,7 @@ class ShuField extends ShuElement<z.ZodObject> {
 		// The name is a real label for its control: pressing it acts on the control, and assistive tech announces the two
 		// together. A <label for> cannot reach across the shadow boundary to a slotted control, so the association is made
 		// the way that does work: the control carries the name as its accessible name, and the name forwards a press.
-		const name = html`<span class="name" @click=${this.pressControl}>${this.label}</span>`;
+		const name = html`<span class="name" title=${ifDefined(this.description)} @click=${this.pressControl}>${this.label}</span>`;
 		return html`${this.trailing ? html`<slot @slotchange=${this.nameControl}></slot>${name}` : html`${name}<slot @slotchange=${this.nameControl}></slot>`}`;
 	}
 
@@ -66,6 +69,7 @@ class ShuField extends ShuElement<z.ZodObject> {
 	private nameControl = (): void => {
 		const control = this.control();
 		if (control && this.label && !control.hasAttribute("aria-label") && !control.hasAttribute("aria-labelledby")) setAccessible(control, { [ARIA_PART.label]: this.label });
+		if (control && this.description !== undefined) setAccessible(control, { [ARIA_PART.description]: this.description });
 	};
 
 	/** Pressing the name presses the control, as pressing a label does. */

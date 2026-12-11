@@ -17,6 +17,7 @@ import {
 	accessKeysOf,
 	subjectScopedOverrides,
 	typesOfGroups,
+	offeredTypes,
 } from "./graph-filter.js";
 import { getTitledBy, instrumentationTypes } from "../../controllers/catalog-controller.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
@@ -133,6 +134,29 @@ describe("the hidden groups and the subject a graph is scoped to", () => {
 		const read = new Set(["Binding", "Action"]);
 		expect(groupChips(groups, read, new Set(["Binding"]))).toEqual([{ group: "configuration", label: "Configuration", types: ["Binding"], shown: false }]);
 		expect(groupChips(groups, read, new Set())).toEqual([{ group: "configuration", label: "Configuration", types: ["Binding"], shown: true }]);
+	});
+});
+
+describe("offeredTypes: the types the filter offers, which its chips, group chips, sub-searches and drawn counts read", () => {
+	const groups = [{ group: "instrumentation", label: "Instrumentation", types: ["SeqPath"] }] as const;
+	const clusters = [cluster("Action", 3), cluster("Email", 2), cluster("Note", 4, 0, 4), cluster("SeqPath", 5), cluster("Class", 2)];
+	const none = new Set<string>();
+
+	it("offers a type chip for each data type outside the groups, a chip for each group read, and the sub-searches of the data types drawn", () => {
+		const offered = offeredTypes(clusters, {}, groups, none);
+		expect(offered.chips.map((c) => c.type)).toEqual(["Action", "Email", "Note"]);
+		expect(offered.groups.map((g) => [g.group, g.types, g.shown])).toEqual([["instrumentation", ["SeqPath"], false]]);
+		expect(offered.drawn, "Note holds no drawn record, SeqPath is in a hidden group and Class is schema").toEqual(["Action", "Email"]);
+	});
+
+	it("offers the sub-searches of a type drawn once its group shows, and of none of the group's types once a reader hides the group", () => {
+		expect(offeredTypes(clusters, { SeqPath: true }, groups, none).drawn).toEqual(["Action", "Email", "SeqPath"]);
+		expect(offeredTypes(clusters, { SeqPath: true, Email: false }, groups, none).drawn).toEqual(["Action", "SeqPath"]);
+		expect(offeredTypes(clusters, { SeqPath: false }, groups, none).drawn).toEqual(["Action", "Email"]);
+	});
+
+	it("keeps a type a query narrows to no record, so a reader can change the query, and offers none for a type no cluster reads", () => {
+		expect(offeredTypes(clusters, {}, groups, new Set(["Note", "Absent"])).drawn).toEqual(["Action", "Email", "Note"]);
 	});
 });
 

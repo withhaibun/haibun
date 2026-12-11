@@ -158,6 +158,34 @@ export function groupChips(groups: readonly TTypeGroup[], read: ReadonlySet<stri
 	});
 }
 
+/** What the filter offers of the types its read clusters hold: the one derivation the type chips, the group chips, the sub-searches and the drawn counts read. */
+export type TOfferedTypes = {
+	/** The types the graph hides: a reader's choice, else the default of a hidden group or the schema. */
+	hidden: ReadonlySet<string>;
+	/** The clusters a type chip stands for: the data types that no hidden group holds. */
+	chips: TCluster[];
+	/** The chip of each hidden group that holds a type the clusters read. */
+	groups: TGroupChip[];
+	/** The data types whose sub-searches and drawn count the filter offers: those the graph draws, whose type chip or group chip is shown, and so a type
+	 *  that a reader's group hides offers none. A type draws where its sample holds a record, or a query states it. */
+	drawn: string[];
+};
+
+/** Returns what the filter offers of `clusters`: `overrides` is a reader's choices, `groups` the hidden groups of types, and `queried` the types a
+ *  query narrows, which stay offered where their query selects no record, so the reader can change it. */
+export function offeredTypes(clusters: readonly TCluster[], overrides: Record<string, boolean>, groups: readonly TTypeGroup[], queried: ReadonlySet<string>): TOfferedTypes {
+	const types = clusters.map((c) => c.type);
+	const grouped = typesOfGroups(groups);
+	const hidden = new Set(effectiveHiddenTypes(types, overrides, grouped));
+	const data = clusters.filter((c) => !isSchemaType(c.type));
+	return {
+		hidden,
+		chips: data.filter((c) => !grouped.has(c.type)),
+		groups: groupChips(groups, new Set(types), hidden),
+		drawn: data.filter((c) => !hidden.has(c.type) && (c.sampledCount > 0 || queried.has(c.type))).map((c) => c.type),
+	};
+}
+
 /** Returns `overrides` with the choice that scopes a graph to the type an index states as its subject: the subject shows and every other
  *  type in `types` hides, except where a reader's own choice in `overrides` states otherwise. A graph without a subject keeps `overrides`. */
 export function subjectScopedOverrides(types: Iterable<string>, subject: string | null, overrides: Record<string, boolean>): Record<string, boolean> {

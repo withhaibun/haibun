@@ -23,15 +23,21 @@ export function withSubSearch(label: string | undefined, x: string | null, field
 	return searchExpression({ ...selected, [field]: value }, written);
 }
 
+/** The empty option of a field's sub-search: no restriction on the field, named by the field. */
+export const anyOf = (field: string): string => `any ${field}`;
+
+/** Returns the fields of `label` that hold a value in the page's select values, each with its values, which its sub-searches offer. */
+export const fieldsWithValues = (label: string | undefined): [string, string[]][] =>
+	label !== undefined && hasSelectValues(label) ? Object.entries(getSelectValues(label)).filter(([, values]) => values.length > 0) : [];
+
 /** Renders the sub-search `<select>` of each field of `label` that holds a value, selecting those `x` states. `change` takes the field and the chosen value, empty for "all". */
 export function subSearchSelects(label: string | undefined, x: string | null, controls: TSubSearchControls, change: (field: string, value: string) => void): TemplateResult[] {
 	const { selected } = subSearchesOfType(label, x);
-	const fields = label !== undefined && hasSelectValues(label) ? Object.entries(getSelectValues(label)).filter(([, values]) => values.length > 0) : [];
-	return fields.map(([field, values]) => {
+	return fieldsWithValues(label).map(([field, values]) => {
 		const current = selected[field];
 		return html`<shu-field label=${controls.nameOf(field)}
 			><select data-concern=${controls.control} data-concern-key=${controls.keyOf(field)} @change=${(e: Event) => change(field, (e.target as HTMLSelectElement).value)}>
-				<option value="" ?selected=${current === undefined}>all ${field}s</option>
+				<option value="" ?selected=${current === undefined}>${anyOf(field)}</option>
 				${values.map((v) => html`<option value=${v} ?selected=${v === current} data-concern=${controls.option} data-concern-key=${`${controls.keyOf(field)}-option-${v}`}>${v}</option>`)}
 			</select></shu-field
 		>`;

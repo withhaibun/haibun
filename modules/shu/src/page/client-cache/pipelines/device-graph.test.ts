@@ -303,6 +303,7 @@ describe("the catalog declarations used offline", () => {
 						generatedAtTime: { term: "prov:generatedAtTime", rel: LinkRelations.GENERATED_AT_TIME.rel },
 					},
 					edges: {},
+					enums: {},
 					queryable: [],
 					sortable: ["generatedAtTime"],
 					defaultOrder: { field: "generatedAtTime", order: "desc" },

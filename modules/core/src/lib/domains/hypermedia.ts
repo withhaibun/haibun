@@ -210,6 +210,16 @@ export function searchableFields(domain: { schema: z.ZodType | undefined; topolo
 	return searched.map(({ field }) => field).sort();
 }
 
+/** The values of each field a type's schema states as an enum, by the field: the choices a filter offers for the field without reading a record. */
+export function enumValuesOf(schema: z.ZodType | undefined): Record<string, string[]> {
+	return Object.fromEntries(
+		Object.entries(schemaShape(schema)).flatMap(([field, zodField]) => {
+			const { inner } = unwrap(zodField);
+			return inner instanceof z.ZodEnum ? [[field, inner.options.map(String)]] : [];
+		}),
+	);
+}
+
 /** Which primitive reaches each property of a type, and the type at which each of its relations points. A property reached two
  *  ways states both. A filter compares the id field, as a prefix of an id reads the records it names. */
 export function querySurface(domain: { schema: z.ZodType | undefined; topology: THypermediaTopology }): TQuerySurface {
@@ -287,6 +297,8 @@ const HypermediaConcernSchema = z.object({
 	jsonSchema: z.record(z.string(), z.unknown()),
 	properties: z.record(z.string(), PropertyConcernSchema),
 	edges: z.record(z.string(), EdgeConcernSchema).default({}),
+	/** The values of each field the type's schema states as an enum, by the field, which a filter offers as the choices of a sub-search. */
+	enums: z.record(z.string(), z.array(z.string())),
 	/** Fields the server will accept as query filters (the topology's sortColumns). */
 	queryable: z.array(z.string()).default([]),
 	/** The fields a read may order the type's records by (`sortableFields`), which a store accepts and refuses another. */
@@ -437,6 +449,7 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>, 
 			properties,
 			edges,
 			...displayLabelOf(topology),
+			enums: enumValuesOf(domain.schema),
 			queryable: queryableFields({ schema: domain.schema, topology }),
 			sortable: sortableFields({ schema: domain.schema, topology }),
 			defaultOrder: { field: sortFieldOf(topology), order: DEFAULT_SORT_ORDER },

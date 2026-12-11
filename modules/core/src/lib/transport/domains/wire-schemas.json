@@ -3879,6 +3879,18 @@
 								]
 							}
 						},
+						"enums": {
+							"type": "object",
+							"propertyNames": {
+								"type": "string"
+							},
+							"additionalProperties": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							}
+						},
 						"queryable": {
 							"default": [],
 							"type": "array",
@@ -4237,6 +4249,7 @@
 						"subClassOf",
 						"jsonSchema",
 						"properties",
+						"enums",
 						"sortable",
 						"defaultOrder",
 						"accessLevels",
