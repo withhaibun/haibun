@@ -15,7 +15,7 @@ const target = (start: number, len: number): GanttTarget => ({ y: 10, z: start +
 
 const registry = (deps: Partial<RenderTypeDeps> = {}, seq: Partial<SeqRenderDeps> = {}) =>
 	buildRenderTypeRegistry(
-		{ ganttTarget: () => undefined, lanePlace: () => undefined, ganttPlacement: () => ({ count: 0, undated: 0, effortMs: 0 }), ...deps },
+		{ ganttTarget: () => undefined, lanePlace: () => undefined, ganttPlacement: () => ({ count: 0, undated: 0, effortMs: 0 }), ganttForecast: () => undefined, ...deps },
 		{ seqNodes: () => [], seqEdges: () => [], seqOptions: () => ({ labelOf: (id) => id, actorEdges: { from: new Set(), to: new Set() } }), ...seq },
 	);
 

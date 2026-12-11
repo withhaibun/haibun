@@ -122,6 +122,7 @@ export const views = {
 	graphIsMonochrome: (view: string) => `graph ${targetTerm(view)} is drawn in monochrome`,
 	graphPlacesTasks: (view: string, count: string) => `graph ${targetTerm(view)} places ${count} tasks on its calendar`,
 	graphTotalsEffort: (view: string, effort: string) => `graph ${targetTerm(view)} totals ${effort} of effort`,
+	graphForecastsFinish: (view: string, day: string, figures: string) => `graph ${targetTerm(view)} forecasts its finish ${day} from ${figures}`,
 	graphFollows: (view: string) => `graph ${targetTerm(view)} follows its active node`,
 	openGraphSettings: (view: string, group: string) => `open the ${group} settings of graph ${targetTerm(view)}`,
 	closeGraphSettings: (view: string, group: string) => `close the ${group} settings of graph ${targetTerm(view)}`,
@@ -467,6 +468,12 @@ export const backgrounds: TKirejiExport = {
 		...proved("Read the tasks a calendar places", [expecting("{count} tasks"), holdsTextOf(T["polymorphic-axis-legend"], EXPECTED)], views.graphPlacesTasks(VIEW, "{count}")),
 		"A calendar of tasks whose records estimate their work states the total of those estimates, beside the tasks it places.",
 		...proved("Read the effort a calendar totals", [expecting("{effort}"), holdsTextOf(T["polymorphic-axis-legend"], EXPECTED)], views.graphTotalsEffort(VIEW, "{effort}")),
+		"A calendar whose records state the work they estimate and the time they took forecasts the day its rows' work runs out, naming the work that is left, the share its finished rows ran to what they estimated, and the lanes that share the work, so a reader weighs the forecast against the rows it read.",
+		...proved(
+			"Read the finish a calendar forecasts",
+			[expecting("{finish} from {figures}"), holdsTextOf(T["polymorphic-axis-legend"], EXPECTED)],
+			views.graphForecastsFinish(VIEW, "{finish}", "{figures}"),
+		),
 
 		"A graph's filter heads each chip's panel with the chip and states how many records of it the graph draws of how many it holds, and its control draws every record again.",
 		...proved(

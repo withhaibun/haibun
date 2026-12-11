@@ -179,7 +179,12 @@ export class SceneLayout {
 	#anchors = new Map<string, GroupAnchor>();
 	#sizes = new Map<string, { w: number; h: number }>();
 	readonly #renderTypes = buildRenderTypeRegistry(
-		{ ganttTarget: (id) => this.#ganttTargets.get(id), lanePlace: (id) => this.#lanePlaces.get(id), ganttPlacement: () => ganttPlacementOf(this.#ganttScale, this.#ganttTargets) },
+		{
+			ganttTarget: (id) => this.#ganttTargets.get(id),
+			lanePlace: (id) => this.#lanePlaces.get(id),
+			ganttPlacement: () => ganttPlacementOf(this.#ganttScale, this.#ganttTargets),
+			ganttForecast: () => undefined,
+		},
 		{
 			seqNodes: () => this.#sequenceNodes(),
 			seqEdges: () => this.#visible().edges.map((e) => ({ from: e.from, to: e.to, predicate: e.predicate })),
