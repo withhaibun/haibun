@@ -2,10 +2,10 @@ import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { LOOPBACK_HOSTS, NET_NARROWS_BY_HOST } from "@haibun/core/lib/domains/read-hosts.js";
 import { PROCESS_GRANT } from "@haibun/core/lib/steps/domains/stepper.js";
-import { exitCaller, grantFlags, grantsOf, HOST_FACTS, NET_FLAG, PERMISSION_FLAG } from "./permission.js";
+import { exitCaller, grantFlags, grantsOf, HOST_FACTS, NET_FLAG, NET_GRANT_NOTE, PERMISSION_FLAG } from "./permission.js";
 
 describe("the grants of a run", () => {
-	const sources = { configDir: "/repo/tests", clears: ["capture"], writes: ["../once"], hosts: ["nextcloud.example"], codeRoots: ["/repo"], scratch: ["/tmp"] };
+	const sources = { configDir: "/repo/tests", clears: ["capture"], writes: ["../once"], hosts: ["nextcloud.example"], serves: false, codeRoots: ["/repo"], scratch: ["/tmp"] };
 	const grants = grantsOf({ ...sources, declared: [PROCESS_GRANT.childProcess, PROCESS_GRANT.addons, PROCESS_GRANT.worker] });
 
 	it("write the config's directory, the paths it clears and writes, and the scratch directories, and read those and the code", () => {
@@ -44,15 +44,25 @@ describe("the grants of a run", () => {
 		expect(grantsOf({ ...sources, declared: [PROCESS_GRANT.worker] })).toMatchObject({ childProcess: false, worker: true, addons: false });
 	});
 
-	it("hold the network a config names hosts for, and no network where it names none", () => {
-		const netFlags = (hosts: readonly string[]) => grantFlags(grantsOf({ ...sources, hosts, declared: [] })).filter((flag) => flag.startsWith(NET_FLAG));
-		expect(netFlags([]), "a config that names no host is granted no network").toEqual([]);
-		expect(netFlags(["nextcloud.example", "mail.example"]), "the hosts a config names are the network its run holds, beside this machine's loopback").toEqual([
+	it("hold the network a config names hosts for, the network a config serves with, and none where it does neither", () => {
+		const netFlags = (hosts: readonly string[], serves = false) => grantFlags(grantsOf({ ...sources, hosts, serves, declared: [] })).filter((flag) => flag.startsWith(NET_FLAG));
+		expect(netFlags([]), "a config that names no host and opens no port is granted no network").toEqual([]);
+		expect(netFlags([], true), "a config that names no host but serves is granted the network its server binds its port with").toEqual([NET_FLAG]);
+		const named = netFlags(["nextcloud.example", "mail.example"]);
+		expect(named, "the hosts a config names are the network its run holds, beside this machine's loopback").toEqual([
 			NET_NARROWS_BY_HOST ? `${NET_FLAG}=nextcloud.example,mail.example,${LOOPBACK_HOSTS.join(",")}` : NET_FLAG,
 		]);
+		expect(netFlags(["nextcloud.example", "mail.example"], true), "a config that names hosts holds that network whether it serves or not").toEqual(named);
 		expect(grantsOf({ ...sources, hosts: ["nextcloud.example", "nextcloud.example"], declared: [] }).net, "a host a config names twice is granted once").toEqual([
 			"nextcloud.example",
 		]);
+	});
+
+	it("state on the grant line whether the network it holds came from a bind", () => {
+		expect(NET_GRANT_NOTE([], false), "a config that serves nothing states that it holds no network").toContain("granted no network");
+		const serving = NET_GRANT_NOTE([], true);
+		expect(serving, "a config that serves and names no host states the widening and what the actuality binds with it").toContain("bind");
+		expect(serving, "and states that its egress gate is what holds the widening").toContain("egress gate");
 	});
 
 	it("states whether this Node narrows --allow-net by the hosts its value names, as its grant really holds", () => {
