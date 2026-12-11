@@ -297,7 +297,9 @@ export const LinkRelations = {
 	FORECAST_START: { rel: "forecastStart", uri: hbnTerm("forecastStart"), range: REL_RANGE.literal },
 	FORECAST_END: { rel: "forecastEnd", uri: hbnTerm("forecastEnd"), range: REL_RANGE.literal },
 	/** The worker a schedule forecasts a task on, the lane a calendar draws its bar in when it groups by this relation. */
-	FORECAST_AGENT: { rel: "forecastAgent", uri: hbnTerm("forecastAgent"), range: REL_RANGE.iri },
+	FORECAST_AGENT: { rel: "forecastAgent", uri: hbnTerm("forecastAgent"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.fromActor, rolePriority: 41 },
+	/** Why a schedule places a task nowhere, as the schedule states it: a task that states a reason holds no forecast start or end. */
+	FORECAST_UNPLACED: { rel: "forecastUnplaced", uri: hbnTerm("forecastUnplaced"), range: REL_RANGE.literal },
 	// A task that starts only after another ends: the order a prerequisite states, which a calendar reads.
 	INTERVAL_AFTER: { rel: PARENT_REL.intervalAfter, uri: TIME_INTERVAL_AFTER, range: REL_RANGE.iri },
 	DEPENDS_ON: { rel: "dependsOn", uri: hbnTerm("dependsOn"), range: REL_RANGE.iri, subPropertyOf: PARENT_REL.intervalAfter },
