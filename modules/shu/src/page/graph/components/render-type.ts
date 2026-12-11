@@ -47,7 +47,7 @@ type LanePlacement = { x?: number; y: number; z?: number };
 
 /** The calendar context a node's @type presenter needs to paint a duration mark (a gantt bar's span, and the room on its lane past
  *  the bar's end). undefined = the node doesn't have a time mark in this view (a point-in-time chip). */
-type MarkTime = { start: number; end: number; zExtent: number; laneGap?: number };
+type MarkTime = { start: number; end: number; zExtent: number };
 
 /** Live caches the component exposes; every getter is read at CALL time so a per-repaint-refreshed map is current. */
 /** What a view's axes mean, for the reader: the span its time axis covers, the rows it draws, how many of those rows no record dates,
@@ -264,7 +264,7 @@ export class GanttRenderType extends BaseRenderType {
 	}
 	override markTime(id: string): MarkTime | undefined {
 		const t = this.deps.ganttTarget(id);
-		return t ? { start: t.start, end: t.end, zExtent: t.zLen, laneGap: t.laneGap } : undefined;
+		return t ? { start: t.start, end: t.end, zExtent: t.zLen } : undefined;
 	}
 	override readonly dragReschedules = true;
 	override readonly timeIsHorizontal: boolean = true;
