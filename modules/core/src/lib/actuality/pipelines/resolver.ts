@@ -24,6 +24,7 @@ import type { TRegisteredDomain } from "../../domains/resources.js";
 import { heldPerEntries, heldPerSteps } from "../../steps/derivations/held-per-entries.js";
 import { declaredSteps, patternOfStep, predicateOf, provedPattern } from "../../steps/derivations/predicate-registry.js";
 import { astToLine, statementList, statementsOf, valuesOf } from "../../steps/derivations/statement-ast.js";
+import { refuseUnqualified } from "../../steps/derivations/qualifier-refusal.js";
 import { UNREAD_ISSUE, readCheck, unreadRefusal, type TLinkUnread, type TReadCheck } from "../../steps/derivations/read-statement.js";
 import { stepDeclaration } from "../../steps/derivations/step-tools.js";
 import { EXPR, type TStatementAst } from "../../steps/domains/statement-ast.js";
@@ -240,7 +241,7 @@ export class Resolver {
 					pending = isPendingScenario(actionable);
 				}
 				const source = { path: featureLine.feature.base + featureLine.feature.path, lineNumber: featureLine.lineNumber };
-				steps.push(this.withStatements({ source, in: featureLine.line, seqPath: [seq], action }));
+				steps.push(refuseUnqualified(this.withStatements({ source, in: featureLine.line, seqPath: [seq], action })));
 			} catch (e) {
 				errors.push({ featureLine, error: asError(e) });
 			}
@@ -354,7 +355,7 @@ export class Resolver {
 	/** The step a line parses to at `seqPath`, with each statement it holds parsed to its steps. Throws where the line, or a statement
 	 *  it holds at any depth, doesn't resolve to one step, or where a domain refuses a term the line writes. */
 	parsedStep(line: string, source: TFeatureStep["source"], seqPath: TSeqPath): TFeatureStep {
-		return this.withStatements({ source, in: line, seqPath, action: this.findSingleStepAction(line) });
+		return refuseUnqualified(this.withStatements({ source, in: line, seqPath, action: this.findSingleStepAction(line) }));
 	}
 
 	/** A step with each statement a value of its line holds parsed to its steps, by its placeholder: a statement's one line, each line

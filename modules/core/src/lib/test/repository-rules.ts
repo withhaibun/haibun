@@ -46,6 +46,7 @@ import {
 	declaredSteps,
 	unindexedFilters,
 	listOperations,
+	qualifierRestatements,
 	stepCount,
 	unlistedChanges,
 	ownProducts,
@@ -310,6 +311,7 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 					...listOperations(steps, rules.inputSelections),
 					...undeclaredLists(steppers, steps),
 					...unindexedFilters(repository, steppers),
+					...qualifierRestatements(steps),
 				];
 				const fix =
 					"exercise it in a feature or a unit test, remove the step another replaces, read a list through its combinators, declare the domain's list, or index the field a quantifier filters by";

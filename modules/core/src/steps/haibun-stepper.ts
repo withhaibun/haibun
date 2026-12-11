@@ -1,6 +1,7 @@
 import * as z from "zod";
 import type { TFeatures } from "../lib/actuality/domains/actuality.js";
 import type { TWorld } from "../lib/actuality/domains/world.js";
+import { QUALIFIER, qualifierPattern } from "../lib/domains/qualifiers.js";
 import { OK, VERDICT, type TActionResult } from "../lib/domains/protocol.js";
 import { FEATURE_HEADING } from "../lib/domains/feature-headings.js";
 import {
@@ -32,8 +33,6 @@ import {
 	DOMAIN_NUMBER,
 	DOMAIN_PERSISTED_TYPES,
 	DOMAIN_STATEMENT,
-	DOMAIN_STEP_PATH,
-	DOMAIN_WRITE_LEVEL,
 	DOMAIN_TEXT,
 	DOMAIN_FIELD_COMPARISON,
 	DOMAIN_TITLE,
@@ -256,7 +255,7 @@ class Haibun extends AStepper implements IHasCycles {
 		},
 
 		onHost: {
-			gwta: `on host {hostId: number}, {statement:${DOMAIN_STATEMENT}}`,
+			gwta: qualifierPattern(QUALIFIER.onHost),
 			description:
 				"Proves the statement at the host by the host's id: each step of the statement, with the contexts and combinators it states, is sent to that host, which opens each context against its own store under the caller's verified call. A waypoint's outcome is applied here, with the lines of its proof sent to the host. It returns the statement's products.",
 			// A proof judges the step by its statement, but the step itself is a write: it requires its own action, and it is dispatched and recorded as one.
@@ -342,14 +341,14 @@ class Haibun extends AStepper implements IHasCycles {
 
 		asOf: {
 			readsAt: Access.public,
-			gwta: `as of {asOf: ${DOMAIN_STEP_PATH}}, {statement: ${DOMAIN_STATEMENT}}`,
+			gwta: qualifierPattern(QUALIFIER.asOf),
 			description: "Proves the statement as of a step of actuality, so a read the statement makes that reads actuality at a step, such as the affordances, reads it at that step.",
 			contract: { products: STATEMENT_PRODUCTS },
 			reading: READING.within,
 			context: ({ asOf }) => Promise.resolve(<T>(run: () => Promise<T>) => runAsOf(StepPathValueSchema.parse(asOf), run)),
 		},
 		atAccess: {
-			gwta: `at access {accessLevel: ${DOMAIN_WRITE_LEVEL}}, {statement: ${DOMAIN_STATEMENT}}`,
+			gwta: qualifierPattern(QUALIFIER.atAccess),
 			description:
 				"Proves the statement with each new record a step derives stored at the access level stated, where the step's input doesn't state the record's level. A record a caller states writes the level it states, and a held record writes the level it is held at. The record's type and the caller's capability still bound the level, so a statement isn't written wider than its caller may write.",
 			contract: { products: STATEMENT_PRODUCTS, changes: [] },
@@ -378,7 +377,7 @@ class Haibun extends AStepper implements IHasCycles {
 			action: async ({ subject, outcome, test }) => this.statesOutcome(String(subject), EarlOutcomeSchema.parse(outcome), String(test)),
 		},
 		atStore: {
-			gwta: `at store {store: ${DOMAIN_TEXT}}, {statement: ${DOMAIN_STATEMENT}}`,
+			gwta: qualifierPattern(QUALIFIER.atStore),
 			description: "Proves the statement against the named store instead of the default store, keeping the caller's capabilities and access bounds.",
 			contract: { actionType: OUTSIDE_ACTION.send, products: STATEMENT_PRODUCTS, changes: [] },
 			reading: READING.within,
