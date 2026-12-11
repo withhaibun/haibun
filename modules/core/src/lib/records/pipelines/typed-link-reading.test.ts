@@ -204,7 +204,7 @@ describe("a reading's forward references", () => {
 			refused: { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: REPORT, id: "absent-1" } },
 			remedy: typeCollectionRemedy(REPORT),
 		});
-		expect(await statedOf(store, REPORT, source.id), "and doesn't write a reading").toBeUndefined();
+		expect(await statedOf(store, REPORT, source.id), "and its reading states nothing").toEqual([]);
 	});
 
 	it("anchors a typed link's passage of a held record with the words its text fragment states around the quote", async () => {
@@ -221,7 +221,7 @@ describe("a reading's forward references", () => {
 			remedy: { do: "request", action },
 		});
 		expect(await edgesOf(store, REPORT, source.id, CITES.rel), "and writes neither the edge").toEqual([]);
-		expect(await statedOf(store, REPORT, source.id), "nor a reading").toBeUndefined();
+		expect(await statedOf(store, REPORT, source.id), "and its reading states nothing").toEqual([]);
 	});
 
 	it("writes a reference at the text's level narrowed to its type's, so a public reader doesn't read a private text's reference", async () => {
@@ -328,6 +328,15 @@ describe("a text's declared rows", () => {
 		expect((await taskOf("write"))?.name).toBe("Write the store contract");
 		expect(await edgesOf(store, REPORT, "other", CITES.rel)).toEqual(["write"]);
 		expect(await unresolvedReferences(store)).toEqual([]);
+	});
+
+	it("reads a text again after a reading of it stopped partway, and removes a record the stopped reading declared that the text no longer does", async () => {
+		const stopping = `${PLAN}\n\n[that clause:cites](#FieldReport:absent-1:~:text=a%20clause)`;
+		await expect(readTypedLinks(store, vocab, plan, stopping, READ_AT)).rejects.toMatchObject({ refused: { cause: REFUSAL_CAUSE.unheld } });
+		expect(await declaringText(store, { label: TASK, id: "read" })).toEqual({ reading: readingIdFor(REPORT, plan.id), text: { label: REPORT, id: plan.id } });
+		await readTypedLinks(store, vocab, plan, PLAN.split("\n").slice(0, 3).join("\n"), READ_AT);
+		expect(await taskOf("read")).toBeUndefined();
+		expect((await taskOf("write"))?.name).toBe("Write the store contract");
 	});
 
 	it("names the reading as the generator of each record the text declares", async () => {

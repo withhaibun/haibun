@@ -169,6 +169,18 @@ export async function readTypedLinks(
 	}
 	await retractReading(store, readingId, new Set(declaredNames.map(curieOf)));
 	if (declared.length === 0 && facts.length === 0) return undefined;
+	// The reading names its text and the records the text declares before it writes any, so a reading that stops partway is one its
+	// text reads again, and that later reading removes a record the text no longer declares.
+	const declaring: TStatedRecord[] = declared.map(({ persistedAs, id }) => ({ kind: "individual", label: persistedAs, id }));
+	await store.create({
+		"@type": READING_LABEL,
+		id: readingId,
+		[LinkRelations.ACCESS_LEVEL.rel]: Access.private,
+		[LinkRelations.GENERATED_AT_TIME.rel]: at,
+		...(provenance?.seqPath ? { seqPath: provenance.seqPath } : {}),
+		stated: declaring.map((record) => JSON.stringify(record)),
+		[LinkRelations.USED.rel]: referenceTo(source.label, source.id),
+	});
 	const stated: TStatedRecord[] = [];
 	const reading = { label: READING_LABEL, id: readingId };
 	// The level of each record the reading reads or writes, by its typed CURIE, which a write of an edge from it passes back.
@@ -251,16 +263,7 @@ export async function readTypedLinks(
 		await store.merge({ "@type": subject.label, "@id": subject.id, [LinkRelations.ACCESS_LEVEL.rel]: await heldLevel(subject), [fact.rel]: referenceTo(target.label, target.id) });
 		stated.push({ kind: "edge", s: subject.id, sLabel: subject.label, rel: fact.rel, o: target.id, oLabel: target.label });
 	}
-	// The reading records its statements and the text it read once it has made them.
-	await store.create({
-		"@type": READING_LABEL,
-		id: readingId,
-		[LinkRelations.ACCESS_LEVEL.rel]: Access.private,
-		[LinkRelations.GENERATED_AT_TIME.rel]: at,
-		...(provenance?.seqPath ? { seqPath: provenance.seqPath } : {}),
-		stated: stated.map((record) => JSON.stringify(record)),
-		[LinkRelations.USED.rel]: referenceTo(source.label, source.id),
-	});
+	await store.merge({ "@type": READING_LABEL, id: readingId, [LinkRelations.ACCESS_LEVEL.rel]: Access.private, stated: stated.map((record) => JSON.stringify(record)) });
 	return { readingId, statements: stated.filter((d) => d.kind === "edge").length };
 }
 
