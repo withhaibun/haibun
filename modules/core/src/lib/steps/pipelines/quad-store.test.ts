@@ -159,6 +159,18 @@ describe("federated clustered reads (reads-first federation)", () => {
 			}),
 	});
 
+	it("merges a peer's very large quad result without overflowing the stack", async () => {
+		const store = new QuadStore(newStoreChain());
+		const quad = (i: number) => ({ accessLevel: Access.private, subject: `r${i}`, predicate: "name", object: `r${i}`, namedGraph: "Document", timestamp: 1 });
+		const large = {
+			site: "did:site:big",
+			getClusteredQuads: () => Promise.resolve({ quads: Array.from({ length: 300_000 }, (_, i) => quad(i)), clusters: [], site: "did:site:big" }),
+		};
+		store.federate(large);
+		const { quads } = await store.getClusteredQuads({ perTypeLimit: 10, accessLevel: "private" });
+		expect(quads).toHaveLength(300_000);
+	});
+
 	it("writes a relation its type declares as an edge, of its one range or of the type its reference states, so the graph draws it", async () => {
 		const store = storeDeclaring({ Step: { relations: { isPartOf: ["Step"], seenBy: ["Step", "Other"] } } });
 		await Promise.all([store.merge({ "@type": "Step", id: "s0", accessLevel: Access.private }), store.merge({ "@type": "Other", id: "o0", accessLevel: Access.private })]);

@@ -373,7 +373,11 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 			name: "row",
 			type: "Action",
 			z: 0,
-			properties: { [LinkRelations.FORECAST_START.rel]: "2026-12-10T09:00:00.000Z", [LinkRelations.FORECAST_END.rel]: "2026-12-10T11:00:00.000Z" },
+			properties: {
+				[LinkRelations.FORECAST_START.rel]: "2026-12-10T09:00:00.000Z",
+				[LinkRelations.FORECAST_END.rel]: "2026-12-10T11:00:00.000Z",
+				[LinkRelations.FORECAST_AGENT.rel]: "did:key:zWorker",
+			},
 		};
 		renderer.draw({ nodes: [forecast, nodes[0] as FGNode], links: [] });
 		const forecastOf = (id: string) => region.querySelector(`[data-node-id="${id}"] .reading-forecast`)?.textContent ?? null;

@@ -842,7 +842,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		const peers = own ? [] : [...this.chain.federated];
 		const backingResults = await Promise.all([...backing.map((s) => s.getClusteredQuads(opts)), ...peers.map((f) => f.getClusteredQuads(opts))]);
 		for (const r of backingResults) {
-			allQuads.push(...r.quads);
+			for (const quad of r.quads) allQuads.push(quad);
 			for (const c of r.clusters) mergeCluster(c);
 		}
 
