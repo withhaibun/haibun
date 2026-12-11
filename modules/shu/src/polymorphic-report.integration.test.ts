@@ -3,7 +3,7 @@
 // A report is the page with the actuality it reports held inside it: actuality in the client cache, the site's declarations
 // beside it, and the component bundles of the views that were open. It doesn't carry the responses a live page happened to
 // receive, since every read a view makes is served from what the page holds.
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeAll } from "vitest";
 import { chromium, type Page } from "playwright";
 import * as z from "zod";
 import { SETTINGS_GROUP, SHU_TAG } from "./domains/elements.js";
@@ -30,11 +30,23 @@ import { DEFAULT_PER_TYPE_LIMIT } from "./page/graph/domains/snapshot.js";
 import { PAGE_ADDRESS_BLIP } from "./domains/blips.js";
 import { SHU_CONCERNS } from "./domains/concern-targets.js";
 import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { bundlesTestedBy, ensureBuilt } from "@haibun/tooling/bundles.js";
+import { SHU_BUNDLES, SHU_ROOT } from "../scripts/bundles.ts";
 import MonitorStepper from "./monitor-stepper.js";
 import StorageMem from "@haibun/storage-mem/storage-mem-stepper.js";
 import ShuStepper from "./shu-stepper.js";
+import { fileURLToPath } from "node:url";
 
 const GRAPH_VIEW = "shu-polymorphic-graph-view";
+
+/** The time a bundle build takes when a source it read has changed: a build isn't a unit check. */
+const BUNDLE_BUILD_TIMEOUT_MS = 60_000;
+
+// A test of a built bundle builds what it reads first: every report inlines the bundles `scripts/bundles.ts` names this file among its
+// `testedBy`, so a source that changed since they were built is read here as the bytes its own build writes, never an earlier build's.
+beforeAll(async () => {
+	await ensureBuilt(SHU_ROOT, bundlesTestedBy(SHU_ROOT, SHU_BUNDLES, fileURLToPath(import.meta.url)));
+}, BUNDLE_BUILD_TIMEOUT_MS);
 
 /** Pull the inlined component scripts back out of the report's compressed payload. */
 function reportScripts(html: string): string[] {
