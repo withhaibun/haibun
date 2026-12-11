@@ -390,6 +390,8 @@ export const REFUSAL_TERMS = { refused: "hbn:refused", remedy: "hbn:remedy" } as
  *  Action names its outcome (`result`) and not how the outcome is checked or where its work is done, so haibun names them. */
 export const TASK_TERMS = { check: "hbn:check", branch: "hbn:branch" } as const;
 export const RDF_VALUE = "rdf:value" as const;
+/** The compact term of the predicate that states a record's type, which a graph writes as `a`. */
+export const RDF_TYPE_TERM = "rdf:type" as const;
 export const RDFS_COMMENT = "rdfs:comment" as const;
 export const RDFS_IS_DEFINED_BY = "rdfs:isDefinedBy" as const;
 export const RDFS_LABEL = "rdfs:label" as const;

@@ -24,7 +24,7 @@ import { statedTotal, type TCounted } from "@haibun/core/lib/domains/hypermedia.
 /** One chip: its identity, what it shows, whether it is on, and (optionally) how many it stands for and its swatch. A count
  *  that stopped at its ceiling renders as a floor. The chip's box is named by its label alone, so a reader finds a chip by the
  *  name of what it shows, whatever its count. */
-export type TChip = { id: string; label: string; checked: boolean; count?: TCounted; color?: string; sub?: TChipSub };
+export type TChip = { id: string; label: string; checked: boolean; count?: TCounted; color?: string; sub?: TChipSub; description?: string };
 
 /** The controls a chip offers beneath its group: the fields they narrow it by, none where they don't narrow it. The chip's marker is filled
  *  while they narrow it, and its description names the fields. */
@@ -104,7 +104,7 @@ class ShuChipGroup extends ShuElement<z.ZodObject> {
 
 	/** The chip's box, named by the chip's label: ticking it shows or hides what the chip stands for. */
 	private box(c: TChip): TemplateResult {
-		return html`<input type="checkbox" ${labelledAs(c.label)} .checked=${c.checked} @change=${(e: Event) => this.toggle(c, e)} />`;
+		return html`<input type="checkbox" ${labelledAs(c.label)} ${descriptionOf(c.description)} .checked=${c.checked} @change=${(e: Event) => this.toggle(c, e)} />`;
 	}
 
 	/** The chip's name and its count. */

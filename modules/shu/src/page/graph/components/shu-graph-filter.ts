@@ -29,7 +29,7 @@ import { defineElement } from "../../controllers/element-controller.js";
 import { DEFAULT_PER_TYPE_LIMIT, MAX_PER_TYPE_LIMIT } from "../domains/snapshot.js";
 import { colorForType } from "../derivations/type-colors.js";
 import { storedFields } from "../../controllers/setting-controller.js";
-import { typeGroups } from "../../controllers/catalog-controller.js";
+import { predicateIri, typeGroups } from "../../controllers/catalog-controller.js";
 import {
 	projectFilterClusters,
 	offeredTypes,
@@ -45,7 +45,7 @@ import {
 import { ACCESS_SCOPE, AccessScopeSchema } from "@haibun/core/lib/records/domains/access-ring.js";
 import { isSchemaType } from "../../../derivations/ontology-projection.js";
 import { SCHEMA_TYPES } from "../../../domains/ontology.js";
-import { FILTER_TERM } from "../../../domains/filter-terms.js";
+import { FILTER_TERM, predicateTerm } from "../../../domains/filter-terms.js";
 import { descriptionOf, labelledAs } from "../../components/accessible-attributes.js";
 import { fieldsWithValues, subSearchSelects, subSearchesOfType, withSubSearch, type TSubSearchControls } from "../../components/sub-search-selects.js";
 import { hasUsableSelectValues, setSelectValues } from "../../controllers/catalog-controller.js";
@@ -450,9 +450,10 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 							),
 						)}</shu-chip-group
 					>`;
-		const predicateChips = derivePredicates(visibleQuads).map(
-			(p): TChip => ({ id: p.predicate, label: p.predicate, checked: !hiddenPreds.has(p.predicate), count: counted(p.count) }),
-		);
+		const predicateChips = derivePredicates(visibleQuads).map((p): TChip => {
+			const { label, iri } = predicateTerm(p.predicate, predicateIri);
+			return { id: p.predicate, label, checked: !hiddenPreds.has(p.predicate), count: counted(p.count), ...(iri === undefined ? {} : { description: iri }) };
+		});
 		if (this.state.showControls) this.loadSubSearchValues(offered.drawn);
 		const queried = Object.keys(this.state.queries).length > 0;
 		return this.rows([

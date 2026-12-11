@@ -89,6 +89,13 @@ export const relationOfPredicate = (predicate: string, graph: string): string =>
 /** Returns what the ontology declares of a relation, or undefined for a relation it doesn't declare. */
 export const getPropertyDefinition = (rel: string): Catalog.TPropertyDefinition | undefined => catalog(`the definition of ${rel}`).propertyDefinitions[rel];
 
+/** Returns the IRI the ontology declares for the relation a field named `predicate` states in any type, or undefined where no type declares the field. */
+export const predicateIri = (predicate: string): string | undefined => {
+	const known = catalog(`the IRI of ${predicate}`);
+	const rel = Object.values(known.fieldRels).find((rels) => rels[predicate] !== undefined)?.[predicate];
+	return rel === undefined ? undefined : known.propertyDefinitions[rel]?.iri;
+};
+
 /** Returns a type's edges and the types each may point at, or undefined where it doesn't declare an edge. */
 export const getEdgeRanges = (label: string): Record<string, string[]> | undefined => catalog(`the edges of ${label}`).edgeRanges[label];
 
