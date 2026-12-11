@@ -28,3 +28,11 @@ export function readIdOf(record: Readonly<Record<string, unknown>>): string {
 	if (named === undefined) throw new Error(`a read record states its record IRI in @id, and this one states ${JSON.stringify(record["@id"])}`);
 	return named.id;
 }
+
+/** Returns the id a record a page holds states: the id its record IRI holds where the instance served the record, else its `@id`, which is
+ *  the record's id where the page holds a record the instance didn't serve (servedIdOf). */
+export function heldIdOf(record: Readonly<Record<string, unknown>>): string {
+	const stated = record["@id"];
+	if (typeof stated !== "string") throw new Error(`a read record states its id in @id, and this one states ${JSON.stringify(stated)}`);
+	return recordOfIri(stated)?.id ?? stated;
+}

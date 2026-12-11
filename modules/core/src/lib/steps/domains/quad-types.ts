@@ -437,6 +437,9 @@ export type TClusteredQuadsOpts = { perTypeLimit: number; types?: string[]; acce
  *  cluster still counts every record the type holds. A type it doesn't name samples as it does without it. */
 export type TOnlyRecords = Readonly<Record<string, readonly string[]>>;
 
+/** The field of a clustered read that states each type's query, which a refusal of a query names. */
+export const QUERIES_FIELD = "queries";
+
 /** A type's part of a clustered read: how many individuals it holds, which the sample includes, and how each is titled and served. */
 const ClusterSchema = z.object({
 	/** Persisted label this cluster represents. */

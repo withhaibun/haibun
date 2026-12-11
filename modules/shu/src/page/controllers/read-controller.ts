@@ -102,6 +102,9 @@ export const unificationRead = (asOf: string | undefined, signal?: AbortSignal):
 export const relatedRecords = (label: string, id: string, depth: number, signal?: AbortSignal): Promise<CallStep.TCallOutcome<z.output<typeof RelatedRecordsSchema>>> =>
 	callStep(RELATED_STEP, { label, id, depth }, `the records related to ${label}:${id}`, RelatedRecordsSchema, signal);
 
+/** Returns the ids of the records each type's query selects in the graph the page holds, at most `perTypeLimit` of each. */
+export const heldSelectedRecords = (ask: Parameters<typeof Reads.heldSelectedRecords>[1]): ReturnType<typeof Reads.heldSelectedRecords> => Reads.heldSelectedRecords(scope(), ask);
+
 /** Returns a sample of the quads of each type, `perTypeLimit` of each, at the page's access level. */
 export const clusteredQuads = (perTypeLimit: number): Promise<CallStep.TCallOutcome<TClusteredQuads>> =>
 	callStep(RPC_METHOD.CLUSTERED_QUADS, { perTypeLimit, accessLevel: appAccessLevel() }, `a sample of ${perTypeLimit} quads of each type`, ClusteredQuadsSchema);

@@ -19,10 +19,17 @@ import {
 	type TGraphQueryResult,
 	type TIncomingEdges,
 	type TReachingWindow,
+	type TOnlyRecords,
+	pageBound,
 } from "@haibun/core/lib/quad-types.js";
 import { type IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import type { AccessQueryLevel } from "@haibun/core/lib/domains/access-levels.js";
 import { incomingEdges as incomingEdgesHeld, recordWithEdges } from "@haibun/core/lib/records/pipelines/record-reads.js";
+import { selectedRecords, type TSelectionCompiled } from "@haibun/core/lib/records/pipelines/selected-records.js";
+import { parseClassExpression } from "@haibun/core/lib/records/derivations/class-expression.js";
+import { heldMembers } from "@haibun/core/lib/records/derivations/held-members.js";
+import { heldIdOf } from "@haibun/core/lib/records/derivations/record-iri.js";
+import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { isServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { LIMITED_TO_METHOD, SKIPPING_METHOD } from "@haibun/core/lib/step-discovery.js";
 import * as Steps from "../derivations/steps.js";
@@ -138,6 +145,30 @@ export function queryGraph(scope: TReadScope, query: TPageQuery): Promise<TGraph
 				: undefined;
 		},
 	);
+}
+
+/** Returns the ids of the records of each type `queries` states a class expression of, read from the graph the page holds as the site's
+ *  clustered read selects them: each expression compiled by what the catalog declares, its index part run by the held graph's index and
+ *  the part the site's reasoner reads read from the facts the held graph states. Throws the refusal of an expression the held graph
+ *  doesn't read, such as a class other than the type, and of a query that selects more than `perTypeLimit`, each naming the query's field. */
+export function heldSelectedRecords(
+	scope: TReadScope,
+	{ perTypeLimit, accessLevel, queries }: { perTypeLimit: number; accessLevel: AccessQueryLevel; queries: Readonly<Record<string, string>> },
+): Promise<TOnlyRecords> {
+	const catalog = scope.catalog();
+	const relOf = (type: string, property: string): string | undefined => catalog.fieldRels[type]?.[property];
+	const compile = async (label: string, expression: string): Promise<TSelectionCompiled> => {
+		try {
+			const { compiledExpression } = await scope.compiler();
+			const { filters, entailed } = compiledExpression(parseClassExpression(expression), label, heldFilterable(catalog));
+			const named = entailed === undefined ? undefined : [...heldMembers(entailed, label, await scope.held().all(), relOf)];
+			if (named?.length === 0) return { none: true };
+			return { query: GraphQuerySchema.parse({ label, filters, accessLevel, bound: pageBound(perTypeLimit), ...(named === undefined ? {} : { named }) }) };
+		} catch (err) {
+			return { refused: errorDetail(err) };
+		}
+	};
+	return selectedRecords(compile, scope.held(), heldIdOf, { perTypeLimit, queries });
 }
 
 /** Returns a record with its edges. The call states the requested access level where the selected step declares that argument. */

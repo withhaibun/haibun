@@ -23,6 +23,7 @@ import { Access, LinkRelations, PersistedVertexSchema, SCENE_LABEL, SEQ_PATH_LAB
 import { referenceTo, type TNode } from "@haibun/core/lib/records/domains/unit.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { TEST_LEVELS } from "@haibun/core/lib/test/declared-types.js";
+import { SCHEMA_ACTIVE_ACTION_STATUS, SCHEMA_POTENTIAL_ACTION_STATUS } from "@haibun/core/lib/domains/vocabularies.js";
 import { GANTT_SCENE } from "./page/graph/controllers/scenes-controller.js";
 import { hashWithColumns, SCENE_PARAM } from "./page/derivations/address.js";
 import { DEFAULT_PER_TYPE_LIMIT } from "./page/graph/domains/snapshot.js";
@@ -86,7 +87,7 @@ const scheduledTaskDomain: TDomainDefinition = declareDomain({
 	schema: PersistedVertexSchema.extend({
 		id: z.string().min(1),
 		name: z.string(),
-		actionStatus: z.string(),
+		actionStatus: z.enum([SCHEMA_POTENTIAL_ACTION_STATUS, SCHEMA_ACTIVE_ACTION_STATUS]),
 		startTime: z.string(),
 		endTime: z.string(),
 		generatedAtTime: z.string(),
@@ -232,7 +233,7 @@ const proofName = (batch: number): string => `Proof batch ${batch}`;
  *  where the actuality's page held `pageHash` last. */
 const ryeReport = (fileKey: string, navigated: ReturnType<typeof navigationEvent>[], proofs = 0, pageHash?: string, shown: readonly string[] = [GRAPH_VIEW]) => {
 	const partOfBake = { isPartOf: referenceTo(SCHEDULED_TASK_LABEL, BAKE.id) };
-	const task = (id: string, name: string, actionStatus: string, start: string, end: string) => ({
+	const task = (id: string, name: string, actionStatus: typeof SCHEMA_POTENTIAL_ACTION_STATUS | typeof SCHEMA_ACTIVE_ACTION_STATUS, start: string, end: string) => ({
 		"@type": SCHEDULED_TASK_LABEL,
 		id,
 		name,
@@ -243,7 +244,7 @@ const ryeReport = (fileKey: string, navigated: ReturnType<typeof navigationEvent
 		accessLevel: Access.private,
 	});
 	const proofing = Array.from({ length: proofs }, (_, batch) => ({
-		...task(`https://example.org/tasks/proof-${batch}`, proofName(batch), "schema:PotentialActionStatus", "12:00", "13:00"),
+		...task(`https://example.org/tasks/proof-${batch}`, proofName(batch), SCHEMA_POTENTIAL_ACTION_STATUS, "12:00", "13:00"),
 		...partOfBake,
 	}));
 	return generateReport(
@@ -253,9 +254,9 @@ const ryeReport = (fileKey: string, navigated: ReturnType<typeof navigationEvent
 		[],
 		[scheduledTaskDomain],
 		[
-			task(BAKE.id, BAKE.name, "schema:PotentialActionStatus", "06:00", "14:00"),
-			{ ...task("https://example.org/tasks/mill", MILL, "schema:ActiveActionStatus", "06:00", "08:00"), ...partOfBake },
-			{ ...task("https://example.org/tasks/dough", DOUGH, "schema:PotentialActionStatus", "09:00", "12:00"), ...partOfBake },
+			task(BAKE.id, BAKE.name, SCHEMA_POTENTIAL_ACTION_STATUS, "06:00", "14:00"),
+			{ ...task("https://example.org/tasks/mill", MILL, SCHEMA_ACTIVE_ACTION_STATUS, "06:00", "08:00"), ...partOfBake },
+			{ ...task("https://example.org/tasks/dough", DOUGH, SCHEMA_POTENTIAL_ACTION_STATUS, "09:00", "12:00"), ...partOfBake },
 			...proofing,
 		],
 		fileKey,
@@ -386,3 +387,44 @@ async function readsRyeGantt(fileKey: string, goTo: (page: Page) => Promise<void
 		await browser.close();
 	}
 }
+
+/** The names of the tasks the graph draws, once it draws `count` of them. A type's records the graph leaves out are drawn as one cluster node,
+ *  which isn't a task. */
+const drawnNames = async (page: Page, count: number): Promise<string[]> => {
+	const drawn = await page.waitForFunction((expected) => {
+		const scene = document.querySelector("shu-graph-scene") as (Element & { nodeMap?: Map<string, { name?: string; isCluster?: boolean }> }) | null;
+		const names = [...(scene?.nodeMap?.values() ?? [])].filter((n) => n.isCluster !== true).map((n) => String(n.name));
+		return names.length === expected ? names.sort() : false;
+	}, count);
+	return (await drawn.jsonValue()) as string[];
+};
+
+describe("a chip narrows the graph in a report opened from its file", () => {
+	// A report holds actuality's graph, so a chip's field value narrows the graph through the graph the report carries, as a served
+	// page narrows it through the site. The graph draws in monochrome and in colour, which a reader chooses, so both are read.
+	it.each([true, false])("draws only the tasks a chip's status selects, with monochrome %s", { timeout: 60_000 }, async (monochrome) => {
+		const fileKey = `offline-tasks-gantt-narrowed-${monochrome}`;
+		await ryeReport(fileKey, [navigationEvent(`http://localhost:1234/app?scene=${GANTT_SCENE}`)]);
+		const browser = await chromium.launch();
+		try {
+			const page = await browser.newPage();
+			const errors: string[] = [];
+			page.on("pageerror", (error) => errors.push(error.message));
+			await page.goto(`file://${reportPath(fileKey)}`);
+			expect(await drawnNames(page, 3)).toEqual([BAKE.name, ...RYE_BARS].sort());
+			const settings = (group: string) => page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-settings"], key: group }));
+			if (!monochrome) {
+				await settings(SETTINGS_GROUP.layout).click();
+				await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-monochrome"] })).setChecked(false);
+			}
+			await settings(SETTINGS_GROUP.filters).click();
+			await page.getByRole("button", { name: SCHEDULED_TASK_LABEL, exact: true }).click();
+			await page.locator(concernSelector({ concern: SHU_CONCERNS["graph-filter-query"], key: `${SCHEDULED_TASK_LABEL}-actionStatus` })).selectOption(SCHEMA_ACTIVE_ACTION_STATUS);
+			expect(await drawnNames(page, 1)).toEqual([MILL]);
+			expect(await page.locator("shu-refusal").count(), "the narrowing isn't refused").toBe(0);
+			expect(errors).toEqual([]);
+		} finally {
+			await browser.close();
+		}
+	});
+});

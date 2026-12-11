@@ -54,7 +54,7 @@ import {
 } from "../../records/derivations/read-records.js";
 import { quadsOfRead, readUpTo, type TRecordReader } from "../../records/pipelines/record-reads.js";
 import { densityOverQuadStore } from "../../records/pipelines/record-density.js";
-import { sliceQuadsPerType } from "../derivations/quad-sample.js";
+import { sliceOnlyPerType } from "../derivations/quad-sample.js";
 import { HYPERMEDIA } from "../../domains/protocol.js";
 import {
 	curieOf,
@@ -848,13 +848,9 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 
 		const seen = this.seen(opts.accessLevel);
 		const held = opts.types === undefined ? [...this.quads] : opts.types.flatMap((type) => [...this.quads.ofGraph(type)]);
-		const named = (quad: TQuad): boolean => opts.only?.[quad.namedGraph]?.includes(quad.subject) ?? true;
-		const localClustered = sliceQuadsPerType(held.filter(seen).filter(named), opts.perTypeLimit, allQuads, (type) => this.declarations?.().of(type));
+		const localClustered = sliceOnlyPerType(held.filter(seen), opts.perTypeLimit, allQuads, (type) => this.declarations?.().of(type), opts.only);
 		allQuads.push(...localClustered.quads);
-		// A type sampled by the records a caller names still counts every record this layer holds of it.
-		const holding = (type: string): number => new Set(held.filter(seen).flatMap((quad) => (quad.namedGraph === type ? [quad.subject] : []))).size;
-		for (const c of localClustered.clusters)
-			mergeCluster(opts.only?.[c.type] === undefined ? c : { ...c, totalCount: holding(c.type), omittedCount: holding(c.type) - c.sampledCount });
+		for (const c of localClustered.clusters) mergeCluster(c);
 
 		allQuads.sort((a, b) => a.timestamp - b.timestamp);
 		return { quads: allQuads, clusters: [...clustersByType.values()] };

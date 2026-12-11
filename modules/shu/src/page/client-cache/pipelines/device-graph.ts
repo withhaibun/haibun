@@ -4,12 +4,23 @@
  */
 import type { z } from "zod";
 import { storeScopeFor, withinAccess, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
-import type { TClusteredQuads, TDensityQuery, TDensityResult, TDistinctValues, TGraphQuery, TQuad, TQuadPattern, TRecordsPage, TRecordType } from "@haibun/core/lib/quad-types.js";
+import type {
+	TClusteredQuads,
+	TDensityQuery,
+	TDensityResult,
+	TDistinctValues,
+	TGraphQuery,
+	TOnlyRecords,
+	TQuad,
+	TQuadPattern,
+	TRecordsPage,
+	TRecordType,
+} from "@haibun/core/lib/quad-types.js";
 import { distinctOf, type TReadDeclarations } from "@haibun/core/lib/records/derivations/read-records.js";
 import { assertRegisteredSchema, leveledQuad, typedRecord } from "@haibun/core/lib/quad-types.js";
 import { readQuadRecords } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { densityOverQuadStore } from "@haibun/core/lib/records/pipelines/record-density.js";
-import { sliceQuadsPerType } from "@haibun/core/lib/steps/derivations/quad-sample.js";
+import { sliceOnlyPerType } from "@haibun/core/lib/steps/derivations/quad-sample.js";
 import type { TDeviceGraph, TDeviceQuads, TGraphSaturation } from "../ports.js";
 import { levelsOf, subjectKey } from "../derivations/quads.js";
 import {
@@ -226,20 +237,22 @@ export class DeviceGraph implements TDeviceGraph {
 	 * The clustered quads the site returns for the same read. Named types read through the type index, so a read of a few
 	 * types reads only theirs. A page holds what it was served, which may have been read at a wider level than this read
 	 * names: a record stating a level beyond it is left out, so the level a reader sets means the same whether or not a
-	 * site serves the page. Each subject's level is read from one map, built in one pass.
+	 * site serves the page. Each subject's level is read from one map, built in one pass. A type `only` names samples the records it
+	 * names, as the site's store samples them.
 	 */
-	async getClusteredQuads(opts: { perTypeLimit: number; types?: string[]; accessLevel: AccessQueryLevel }): Promise<TClusteredQuads> {
+	async getClusteredQuads(opts: { perTypeLimit: number; types?: string[]; accessLevel: AccessQueryLevel; only?: TOnlyRecords }): Promise<TClusteredQuads> {
 		const types = opts.types;
 		const named = types === undefined ? await this.all() : (await Promise.all(types.map((namedGraph) => this.query({ namedGraph })))).flat();
 		const levels = levelsOf(named);
 		// A read of every level reads at the widest, as every surface scopes it.
 		const seen = storeScopeFor(opts.accessLevel);
 		const declarations = this.declarations();
-		return sliceQuadsPerType(
+		return sliceOnlyPerType(
 			named.filter((q) => withinAccess(levels.get(subjectKey(q)), seen)),
 			opts.perTypeLimit,
 			[],
 			(type) => declarations.of(type),
+			opts.only,
 		);
 	}
 }

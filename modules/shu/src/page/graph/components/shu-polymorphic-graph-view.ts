@@ -452,6 +452,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 				}
 				<div class="view-status">
 					${this.#axioms.render<TemplateResult | string>({ pending: () => "", running: () => "", completed: () => "", failed: (refusal) => html`<shu-refusal .refusal=${refusal} .readAgain=${() => this.readAxioms()}></shu-refusal>` })}
+					${this.refusalShown(this.snapshotRefusal)}
 					${this.refusalShown(taskStatesShown(this.taskStatesRead).refusal)}
 					${this.refusalShown(this.rescheduleRefusal === null ? undefined : this.rescheduleRefusal)}
 					<span id="polymorphic-counts" data-concern=${SHU_CONCERNS["polymorphic-counts"]} title=${counts}>${counts}</span>

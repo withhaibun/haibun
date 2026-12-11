@@ -13,12 +13,11 @@ import { INCOMING_LIMIT, neighbourhoodOf } from "../derivations/neighbourhood.js
 import { DEFAULT_PER_TYPE_LIMIT, type TGraphSnapshot, type TReadSnapshot, type TSnapshotListener, type TViewContext } from "../domains/snapshot.js";
 import { getOwnedEdges, getRels, getTitledBy } from "../../controllers/catalog-controller.js";
 import { idOf } from "../../controllers/record-controller.js";
-import { incomingEdges, readIndividual, callStep } from "../../controllers/read-controller.js";
+import { incomingEdges, readIndividual, callStep, heldSelectedRecords } from "../../controllers/read-controller.js";
 import { StoreAccessPageSchema, storeAccessQueryJson, storeAccessToEntry, type TAccessEntry, type TRecentAccessParams } from "@haibun/core/lib/records/domains/access-ring.js";
 import { cachedGraph, servedGraph } from "../../client-cache/controllers/device-controller.js";
 import { carriedProducts } from "../../controllers/hydration-controller.js";
 import { appAccessLevel } from "../../controllers/view-query-controller.js";
-import { reportToRun } from "../../controllers/client-log-controller.js";
 
 const accessLevel = (): AccessLevel => appAccessLevel() as AccessLevel;
 const model = (perTypeLimit: number): QuadGraphModel => new QuadGraphModel(perTypeLimit, getRels, getTitledBy, getOwnedEdges);
@@ -46,10 +45,6 @@ export function mergeIntoSnapshots(quads: readonly TQuad[]): void {
 	void servedGraph().setMany([...quads]);
 }
 
-/** The source and the level of what the controller reports in the page's log. */
-const GRAPH_DATA_SOURCE = "graph-data";
-const LOG_WARN = "warn";
-
 /** Pin subjects into a scope's snapshot, so streamed data never evicts what a reader revealed. */
 export const pinSubjects = (subjects: Iterable<string>, scope: string): void => pageGraphSnapshots().pin(scope, subjects, fresh);
 
@@ -67,7 +62,7 @@ export class GraphDataController {
 			held: cachedGraph,
 			model,
 			accessLevel: accessLevel(),
-			warn: (message: string) => reportToRun(LOG_WARN, GRAPH_DATA_SOURCE, message),
+			heldSelected: (perTypeLimit: number, queries: Readonly<Record<string, string>>) => heldSelectedRecords({ perTypeLimit, accessLevel: accessLevel(), queries }),
 		};
 		return readSnapshot(scope, pageGraphSnapshots(), { scope: this.scope(), perTypeLimit, types, queries, again: true });
 	}

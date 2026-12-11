@@ -7,7 +7,7 @@
  */
 import { itemAt } from "../../domains/item-at.js";
 import type { TRan, TSearchCondition } from "../../steps/domains/quad-types.js";
-import { allOf, FACET, manchesterOf, textComparison, type TClassExpression, type TFacet } from "../domains/class-expression.js";
+import { allOf, FACET, idOfAddress, manchesterOf, textComparison, type TClassExpression, type TFacet } from "../domains/class-expression.js";
 
 /** A compiled expression: the type it reads, the filters the index runs, the part the reasoner entails, and where each ran. */
 export type TCompiledExpression = { label?: string; filters: TSearchCondition[]; entailed?: TClassExpression; ran: TRan };
@@ -21,9 +21,6 @@ const COMPARED: Record<Exclude<TFacet, typeof FACET.pattern>, TSearchCondition["
 	[FACET.atMost]: "lte",
 	[FACET.below]: "lt",
 };
-
-/** Returns the id of a record's address, `Type:id`, which a relation's filter matches at its other end. */
-const idOfAddress = (address: string): string => address.slice(address.indexOf(":") + 1);
 
 /** Returns the filters of a restriction the index runs on `fields`, or undefined where it needs entailment. */
 function filtersOf(part: TClassExpression, fields: readonly string[]): TSearchCondition[] | undefined {

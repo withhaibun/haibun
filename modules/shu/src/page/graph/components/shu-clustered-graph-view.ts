@@ -14,6 +14,8 @@ import { ShuElement } from "../../components/shu-element.js";
 import { subscribeBatchedEvents } from "../../controllers/event-stream-controller.js";
 import { SHU_EVENT, SHU_ATTR } from "../../../domains/elements.js";
 import { reportToRun } from "../../controllers/client-log-controller.js";
+import { refusalOf } from "../../derivations/refusal.js";
+import type { TPageRefusal } from "../../domains/refusal.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { extractQuadsFromEvents } from "@haibun/core/lib/steps/derivations/quad-events.js";
 import { QuadSchema, type TCluster, type TQuad } from "@haibun/core/lib/quad-types.js";
@@ -440,10 +442,15 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		}
 	}
 
-	/** Read the scope's snapshot again and draw it. */
+	/** The refusal of the last read of the snapshot, such as a filter's query the site or the graph the page holds doesn't run; undefined
+	 *  once a read returns. */
+	protected snapshotRefusal: TPageRefusal | undefined;
+
+	/** Read the scope's snapshot again and draw it. A refused read keeps the snapshot the view holds and states its refusal. */
 	protected async refetchSnapshot(opts: { perTypeLimit: number; types?: string[] }): Promise<void> {
 		try {
 			const snap = await this.data.readSnapshot(opts.perTypeLimit, opts.types, this.filterQueries);
+			this.snapshotRefusal = undefined;
 			this.taskStatesRead = snap.taskStates;
 			for (const c of snap.clusters) this.knownClusters.set(c.type, c);
 			// On-demand subjects are in the fresh snapshot now; clearing lets one re-load if a new limit sampled it out.
@@ -451,6 +458,8 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 			this.setGraphState({ quads: snap.quads, clusters: snap.clusters, site: snap.site, perTypeLimit: opts.perTypeLimit, hiddenGraphs: this.hiddenForSnapshot(snap) });
 			this.onGraphData();
 		} catch (err) {
+			this.snapshotRefusal = refusalOf(err);
+			this.requestUpdate();
 			reportToRun(LOG_WARN, CLUSTERED_SOURCE, `the graph snapshot could not be read again, so the view shows the one it holds: ${errorDetail(err)}`);
 		}
 	}

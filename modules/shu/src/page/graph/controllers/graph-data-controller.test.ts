@@ -31,6 +31,7 @@ import { cachedGraphOver } from "../../client-cache/actuality-store.test-fake.js
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { installServedConduit } from "../../root.js";
 import { ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
+import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { installCarriedEventStream } from "../../root.js";
 import { pagePinned } from "../../adapters/page-held.js";
 import { servedTypes, storeDeclaring } from "@haibun/core/lib/test/declared-types.js";
@@ -238,20 +239,44 @@ describe("the graph a page caches, without a server to query", () => {
 		await expect(new GraphDataController(() => "empty").readSnapshot(10, undefined, {})).rejects.toThrow();
 	});
 
-	it("draws the records it holds without the queries where the site can't be read, and reports it", async () => {
-		const store = pageCache();
-		await store.setMany([{ accessLevel: Access.private, subject: "c1", predicate: "content", object: "one", namedGraph: "Note", timestamp: 1 }]);
-		installGraph(store);
-		const snapshot = await new GraphDataController(() => "queried").readSnapshot(10, undefined, { Note: 'content value "one"' });
-		expect(snapshot.quads.length, "the graph it holds, whole").toBe(1);
-	});
-
 	it("reports the site's failure, and doesn't read the graph it caches, where the site responds with an error", async () => {
 		const store = pageCache();
 		await store.setMany([{ accessLevel: Access.private, subject: "c1", predicate: "content", object: "one", namedGraph: "Note", timestamp: 1 }]);
 		installGraph(store);
 		globalThis.fetch = () => Promise.resolve(new Response("the site failed", { status: 500 }));
 		await expect(new GraphDataController(() => "faulted").readSnapshot(10, undefined, {})).rejects.toThrow();
+	});
+});
+
+describe("the records a filter's query narrows the graph to, without a server to query", () => {
+	// A page that holds its graph, as a report does, narrows a type to the records its query selects there, as the site narrows its store.
+	beforeEach(() => {
+		newPage();
+		serveThePage();
+		installServedConduit("", requiredActionOf, heldOwnRootActions);
+		serveThePage();
+		installCarriedEventStream();
+		globalThis.fetch = () => Promise.reject(new TypeError("this page lacks a server"));
+		declareGraphSpec({ types: ["Email"], rels: { Email: { folder: LinkRelations.CONTEXT.rel } } });
+	});
+	const held = async (): Promise<void> => {
+		const store = storeDeclaring({ Email: { filters: ["folder"] } });
+		await store.merge({ "@type": "Email", id: "a", messageId: "a", folder: "INBOX", accessLevel: Access.private });
+		await store.merge({ "@type": "Email", id: "b", messageId: "b", folder: "Sent", accessLevel: Access.private });
+		installGraph(cachedGraphOver(store));
+	};
+
+	it("draws the records the query selects, and counts the rest the type holds", async () => {
+		await held();
+		const snapshot = await new GraphDataController(() => "queried").readSnapshot(10, undefined, { Email: 'folder value "Sent"' });
+		expect(new Set(snapshot.quads.filter((q) => q.namedGraph === "Email").map((q) => q.subject)), "the record the query selects").toEqual(new Set(["b"]));
+		expect(snapshot.clusters.find((c) => c.type === "Email")?.omittedCount, "the record it leaves out").toBe(1);
+	});
+
+	it("refuses a query the graph it holds doesn't read, naming the query's field", async () => {
+		await held();
+		const read = new GraphDataController(() => "refused").readSnapshot(10, undefined, { Email: "Note" });
+		await expect(read).rejects.toMatchObject({ refused: { cause: REFUSAL_CAUSE.invalid, field: "queries.Email" } });
 	});
 });
 
