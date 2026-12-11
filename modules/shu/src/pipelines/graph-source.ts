@@ -3,9 +3,9 @@
  * carries it, the layout a feature reads as tokens, the axioms of what a graph view shows, and a federated peer's graph
  * merged into this instance's.
  */
-import { MAX_PAGE_ROWS, buildResourceRels, isVocabularyEdge, pageLimit, relOf } from "@haibun/core/lib/domains/hypermedia.js";
+import { MAX_PAGE_ROWS, buildResourceRels, isVocabularyEdge, pageLimit, enumValuesOf, selectFieldsOf } from "@haibun/core/lib/domains/hypermedia.js";
 import { hypermediaDomainMap } from "@haibun/core/lib/domains/domains.js";
-import { Access, LinkRelations, storeScopeFor, type AccessLevel, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
+import { Access, storeScopeFor, type AccessLevel, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
 import type { TClusteredQuads, TQuad } from "@haibun/core/lib/quad-types.js";
@@ -266,14 +266,16 @@ export async function federate(world: TWorld, open: TOpenPeerGraphSource, url: s
 	return peer;
 }
 
-/** The values a filter offers for each field of `label` that its topology relates by context, read at once. Undefined
- *  where actuality doesn't declare the type's topology. */
+/** The values a filter offers for each field of `label` that its topology relates by context or its schema states as an enum, read at once: the
+ *  enum's values, and for a facet the values the store holds. Undefined where actuality doesn't declare the type's topology. */
 export async function selectValues(world: TWorld, label: string): Promise<Record<string, string[]> | undefined> {
-	const properties = hypermediaDomainMap(world.domains).get(label)?.topology?.properties;
-	if (properties === undefined) return undefined;
+	const domain = hypermediaDomainMap(world.domains).get(label);
+	if (domain?.topology === undefined) return undefined;
+	const enums = enumValuesOf(domain.schema);
 	const store = world.shared.getStore();
-	const filtered = Object.entries(properties).filter(([, definition]) => relOf(definition) === LinkRelations.CONTEXT.rel);
-	return Object.fromEntries(await Promise.all(filtered.map(async ([property]) => [property, (await store.distinctPropertyValues(label, property)).values] as const)));
+	return Object.fromEntries(
+		await Promise.all(selectFieldsOf(domain.topology, enums).map(async (field) => [field, enums[field] ?? (await store.distinctPropertyValues(label, field)).values] as const)),
+	);
 }
 
 /** Returns the record of `label` and `id` in `store` with its edges either way, how many edges point at it, and the frame of a

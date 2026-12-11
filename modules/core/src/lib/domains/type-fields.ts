@@ -55,3 +55,7 @@ export function facetFields(topology: THypermediaTopology): string[] {
 		.map(([field]) => field)
 		.sort();
 }
+
+/** Returns the fields a type offers as sub-searches: its facets, and each field its schema states as an enum, whose values are the enum's. */
+export const selectFieldsOf = (topology: THypermediaTopology, enums: Readonly<Record<string, readonly string[]>>): string[] =>
+	[...new Set([...facetFields(topology), ...Object.keys(enums)])].sort();

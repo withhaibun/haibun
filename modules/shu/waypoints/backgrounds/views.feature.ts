@@ -129,6 +129,8 @@ export const views = {
 	graphOffersScene: (view: string, name: string) => `graph ${targetTerm(view)} offers scene ${name}`,
 	returnGraphToScene: (view: string, name: string) => `return graph ${targetTerm(view)} to scene ${name}`,
 	toggleGraphChip: (view: string, name: string) => `toggle chip ${name} of graph ${targetTerm(view)}`,
+	openGraphChip: (view: string, name: string) => `open the sub-searches of chip ${name} of graph ${targetTerm(view)}`,
+	closeGraphChip: (view: string, name: string) => `close the sub-searches of chip ${name} of graph ${targetTerm(view)}`,
 	graphChipIsTicked: (view: string, name: string) => `chip ${name} of graph ${targetTerm(view)} is ticked`,
 	pointAtGraphChip: (view: string, name: string) => `point at chip ${name} of graph ${targetTerm(view)}`,
 	pointAtGraphHead: (view: string) => `point at the head of graph ${targetTerm(view)}`,
@@ -175,6 +177,8 @@ const NODE_BY_NAME = `compose ${TARGET} as page-role with ${roleTarget(ROLE.butt
 /** The chip of a graph's filter whose box is named `{name}`, the name of what it shows, whatever its count, in the variable
  *  `TARGET`. The name is whole, since one type's name can hold another's. */
 const CHIP = roleTarget(ROLE.checkbox, "{name}", { exactly: true });
+/** The body of a chip of a graph's filter, which opens the chip's sub-searches, named like its box, in the variable `TARGET`. */
+const CHIP_BODY_NAMED = `compose ${TARGET} as page-role with ${roleTarget(ROLE.button, "{name}", { exactly: true })}`;
 const CHIP_NAMED = `compose ${TARGET} as page-role with ${CHIP}`;
 /** The variable that holds the entry of the node `{id}` in a graph's reading, set by `NODE_NAMED`. */
 const NODE = "shu graph node";
@@ -505,6 +509,14 @@ export const backgrounds: TKirejiExport = {
 			[CHIP_NAMED, ...inView(VIEW, inState(TARGET, CHECKED, true))],
 			views.graphChipIsTicked(VIEW, "{name}"),
 			inViewAtOnce(readAtOnce.inState(targetInPlace(DOMAIN_PAGE_ROLE, CHIP), CHECKED, true)),
+		),
+		"A chip of a type that offers sub-searches opens them beneath its group when its body is pressed, one chip's at a time, and a second press closes them; its box is a control of its own.",
+		...[false, true].flatMap((open) =>
+			proved(
+				`${open ? "Close" : "Open"} a chip's sub-searches`,
+				[CHIP_BODY_NAMED, ...inView(VIEW, stateIs(TARGET, SHU_ATTR.ARIA_EXPANDED, String(open)), `click ${TARGET}`, stateIs(TARGET, SHU_ATTR.ARIA_EXPANDED, String(!open)))],
+				open ? views.closeGraphChip(VIEW, "{name}") : views.openGraphChip(VIEW, "{name}"),
+			),
 		),
 		...proved("Point at a chip", [CHIP_NAMED, ...inView(VIEW, `hover over ${TARGET}`)], views.pointAtGraphChip(VIEW, "{name}")),
 		...proved("Point at the head", [...inView(VIEW, `hover over ${T["polymorphic-fit"]}`)], views.pointAtGraphHead(VIEW)),

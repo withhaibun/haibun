@@ -71,14 +71,14 @@ describe("the values a filter offers", () => {
 		await stepper.setWorld(getDefaultWorld(), []);
 	});
 
-	it("offers the conversation of a Note as its one filter value", async () => {
+	it("offers the conversation of a Note, and its access levels as its schema states them, as its filter values", async () => {
 		const world = stepper.getWorld();
 		world.domains = { ...world.domains, ...mapDefinitionsToDomains([noteDomainDefinition], resolveOrigin) };
 		world.shared.getStore = vi.fn(() => mockQuadStore());
 
 		const result = await stepper.steps.getSelectValues.action({ label: "Note" });
 		expect(result.ok).toBe(true);
-		expect(selectProducts(result).values).toEqual({ [LinkRelations.CONTEXT.rel]: [] });
+		expect(selectProducts(result).values).toEqual({ accessLevel: [...AccessLevelSchema.options], [LinkRelations.CONTEXT.rel]: [] });
 	});
 
 	it("fails when a filter topology isn't registered for the label", async () => {
@@ -88,7 +88,7 @@ describe("the values a filter offers", () => {
 		expect(result.errorMessage).toContain("a filter topology isn't registered for Missing");
 	});
 
-	it("keeps context-rel select discovery in shu", async () => {
+	it("keeps context-rel select discovery in shu, and offers the values of an enum field from its schema", async () => {
 		const world = stepper.getWorld();
 		world.domains = {
 			...world.domains,
@@ -113,8 +113,8 @@ describe("the values a filter offers", () => {
 
 		const result = await stepper.steps.getSelectValues.action({ label: "Email" });
 		expect(result.ok).toBe(true);
-		expect(selectProducts(result).values).toEqual({ account: ["primary"], folder: ["INBOX", "Sent"] });
-		expect(distinctPropertyValues).toHaveBeenCalledTimes(2);
+		expect(selectProducts(result).values).toEqual({ account: ["primary"], accessLevel: [...AccessLevelSchema.options], folder: ["INBOX", "Sent"] });
+		expect(distinctPropertyValues, "an enum field reads no stored value").toHaveBeenCalledTimes(2);
 	});
 });
 

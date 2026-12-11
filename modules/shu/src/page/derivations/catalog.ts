@@ -42,6 +42,8 @@ export type TCatalog = {
 	edgeTargets: Map<string, string[]>;
 	properties: Record<string, string[]>;
 	queryable: Record<string, string[]>;
+	/** The values of each field of each type that its schema states as an enum, by the type and the field. */
+	enums: Record<string, Record<string, string[]>>;
 	validTimeFields: Record<string, string>;
 	summary: Record<string, string[]>;
 	ui: Record<string, Record<string, unknown>>;
@@ -129,6 +131,7 @@ function derive({ concerns, domains }: TCatalogSource): TCatalog {
 		edgeTargets: new Map(),
 		properties: {},
 		queryable: {},
+		enums: {},
 		validTimeFields: {},
 		summary: {},
 		ui: {},
@@ -165,6 +168,7 @@ function derive({ concerns, domains }: TCatalogSource): TCatalog {
 		catalog.idFields[label] = concern.idField;
 		if (concern.asType !== undefined) catalog.classIris[label] = concern.asType;
 		if (concern.queryable.length > 0) catalog.queryable[label] = concern.queryable;
+		catalog.enums[label] = concern.enums;
 		catalog.validTimeFields[label] = concern.validTimeField;
 		catalog.rels[label] = Object.fromEntries(Object.entries(concern.properties).map(([field, prop]) => [field, prop.rel]));
 		catalog.fieldRels[label] = { ...catalog.rels[label], ...Object.fromEntries(Object.entries(concern.edges).map(([edgeName, edge]) => [edgeName, edge.rel])) };
@@ -332,16 +336,19 @@ export const uiExtensionTags = (catalog: TCatalog, slot: string): string[] =>
 /** The slots of the actions bar: its input line in every mode, and the ask's own row. */
 export const ACTION_BAR_SLOTS = { chat: ACTION_BAR_CHAT_SLOT, ask: ACTION_BAR_ASK_SLOT } as const;
 
-/** Returns the fields a type offers as dropdowns: those it declares as context. A type the catalog doesn't declare doesn't
- *  offer one. */
+/** Returns the fields a type offers as dropdowns: those it declares as context, and those its schema states as an enum, which offer the enum's
+ *  values (`enumValuesIn`). A type the catalog doesn't declare doesn't offer one. */
 export function selectFields(catalog: TCatalog, label: string): string[] {
 	const rels = catalog.rels[label];
 	if (rels === undefined) return [];
-	return Object.entries(rels)
+	const facets = Object.entries(rels)
 		.filter(([, rel]) => rel === LinkRelations.CONTEXT.rel)
-		.map(([property]) => property)
-		.sort();
+		.map(([property]) => property);
+	return [...new Set([...facets, ...Object.keys(catalog.enums[label] ?? {})])].sort();
 }
+
+/** Returns the values the schema of `label` states for `field` as an enum, or undefined where the field isn't an enum. */
+export const enumValuesIn = (catalog: TCatalog, label: string, field: string): string[] | undefined => catalog.enums[label]?.[field];
 
 /** Returns the types the actor edges of `sourceTypes` point at: whom an exchange between them is with, from the declared
  *  ranges, since a type a reading leaves out isn't read and its edges aren't there to read. */

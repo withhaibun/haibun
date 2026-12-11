@@ -77,6 +77,12 @@ const termsIn = <T extends string>(prefix: keyof typeof NAMESPACE, names: readon
 
 export const RDF = /* @__PURE__ */ termsIn("rdf", ["type", "Property", "subject", "predicate", "object", "first", "rest", "nil", "JSON", "value"]);
 export const RDFS = /* @__PURE__ */ termsIn("rdfs", ["Class", "subClassOf", "subPropertyOf", "domain", "range", "comment"]);
+/** PROV-O's terms that a control is named by. */
+export const PROV = /* @__PURE__ */ termsIn("prov", ["generatedAtTime"]);
+/** shu's terms that name what its controls choose. */
+export const SHU_TERMS = /* @__PURE__ */ termsIn("shu", ["TypeGroup", "recordsPerClass", "showOnly"]);
+/** The specification of N-Quads, the serialization of the RDF quads a graph holds. */
+export const N_QUADS = "https://www.w3.org/TR/n-quads/" as const;
 export const OWL = /* @__PURE__ */ termsIn("owl", [
 	"Class",
 	"ObjectProperty",

@@ -26,7 +26,7 @@ import { incomingEdges as incomingEdgesHeld, recordWithEdges } from "@haibun/cor
 import { isServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { LIMITED_TO_METHOD, SKIPPING_METHOD } from "@haibun/core/lib/step-discovery.js";
 import * as Steps from "../derivations/steps.js";
-import { selectFields, type TCatalog } from "../derivations/catalog.js";
+import { enumValuesIn, selectFields, type TCatalog } from "../derivations/catalog.js";
 import { manchesterOf, type TClassExpression } from "@haibun/core/lib/records/domains/class-expression.js";
 import type { TCompiledExpression, TFilterable } from "@haibun/core/lib/records/derivations/compiled-expression.js";
 import { reads } from "../domains/links.js";
@@ -181,7 +181,8 @@ export const selectValuesFor = (scope: TReadScope, label: string): Promise<Recor
 		async () => {
 			if (!declares(scope, label)) return undefined;
 			const values: Record<string, string[]> = {};
-			for (const field of selectFields(scope.catalog(), label)) values[field] = (await scope.held().distinctPropertyValues(label, field)).values;
+			for (const field of selectFields(scope.catalog(), label))
+				values[field] = enumValuesIn(scope.catalog(), label, field) ?? (await scope.held().distinctPropertyValues(label, field)).values;
 			return values;
 		},
 	);
