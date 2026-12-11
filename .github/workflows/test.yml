@@ -4,9 +4,9 @@ name: 'Haibun unit tests'
 # that changes only documents still runs, since the prose check reads them.
 on:
   workflow_dispatch:
-  # CI runs on a push to a version branch alone, the branches VERSIONING.md lists; a feature branch's pushes and pull requests start none.
+  # CI runs on a push to a version branch alone, the release branches VERSIONING.md lists; a feature branch's pushes and pull requests start none.
   push:
-    branches: [main, alpha, beta, rc]
+    branches: [3.x, 4.x]
 
 permissions:
   contents: read
