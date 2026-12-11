@@ -77,11 +77,17 @@ export function stepsForContext(list: TStepList, label: string): TStepDefinition
 /** A domain a selector offers: its key, the type it queries, its description and stepper, and the group it shows under. */
 export type TDomainOption = { key: string; queryLabel: string; description: string | undefined; stepperName: string | undefined; selectable: true; group: string };
 
-/** The groups of the type selector: the types a feature declares (`set of … by …`) and those a stepper declares. */
+/** The groups of the type selector: the types a feature declares (`set of … by …`), each stepper's name, and a fallback for a type
+ *  whose domain discovery doesn't name a stepper. */
 const DOMAIN_GROUP = { declared: "Declared", builtIn: "Built-in" } as const;
 
-/** Returns the domain options of the persisted types `catalog` declares, the declared ones first. Throws for a concern whose
- *  label reads as a stringified list. */
+/** The order of two type-selector groups: Declared first, each stepper's name in alphabetical order, and Built-in last. */
+function groupRank(group: string): number {
+	return group === DOMAIN_GROUP.declared ? 0 : group === DOMAIN_GROUP.builtIn ? 2 : 1;
+}
+
+/** Returns the domain options of the persisted types `catalog` declares: the declared ones first, then grouped and sorted by the
+ *  stepper that declares each, and sorted by label within each group. Throws for a concern whose label reads as a stringified list. */
 export function domainOptions(catalog: TConcernCatalog, domains: Record<string, TDomainDiscoveryInfo>): TDomainOption[] {
 	const options = Object.values(catalog.persisted).map((concern): TDomainOption => {
 		if (/^\s*\[.*\]\s*$/.test(concern.label)) throw new Error(`the concern label of domain ${concern.domainKey} reads as a stringified list: ${concern.label}`);
@@ -92,10 +98,10 @@ export function domainOptions(catalog: TConcernCatalog, domains: Record<string, 
 			description: info?.description,
 			stepperName: info?.stepperName,
 			selectable: true,
-			group: concern.declared ? DOMAIN_GROUP.declared : DOMAIN_GROUP.builtIn,
+			group: concern.declared ? DOMAIN_GROUP.declared : (info?.stepperName ?? DOMAIN_GROUP.builtIn),
 		};
 	});
-	return options.sort((a, b) => (a.group === b.group ? 0 : a.group === DOMAIN_GROUP.declared ? -1 : 1));
+	return options.sort((a, b) => groupRank(a.group) - groupRank(b.group) || a.group.localeCompare(b.group) || a.queryLabel.localeCompare(b.queryLabel));
 }
 
 /** Returns a step's key, as a feature's selectors read it, from its pattern or its qualified method: without its

@@ -29,7 +29,6 @@ import {
 	MAX_PAGE_ROWS,
 	THREAD_ORDER,
 	cardReadsOf,
-	counted,
 	viewCollection,
 	type TCounted,
 	type THypermediaConcern,
@@ -143,8 +142,8 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	#accessScope: TAccessScope = accessScope([]);
 	/** The read of actuality's types, which a query awaits: a query names a type only where actuality holds it. */
 	#metadata: Promise<void> = Promise.resolve();
-	/** The query's row count and whether that count stopped at a ceiling. */
-	#counted: TCounted = counted(0);
+	/** The query's row count and whether that count stopped at a ceiling, or null until a read states it: a count not yet read is not zero. */
+	#counted: TCounted | null = null;
 	#source: WindowedSource<VertexRow> = arrayWindowedSource<VertexRow>([], []);
 	#installedSource: WindowedSource<VertexRow> | null = null;
 	/** The view the installed source was given: a table or a stream remounted with the same source takes it again. */
@@ -155,7 +154,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	/** The current search as linked data: the rows the visible page shows, with the query that produced them.
 	 *  `totalItems` carries the count. `saturated` reports whether the count stopped at a ceiling. */
 	summarizeForContext(): TLinkedData | null {
-		if (this.results.length === 0) return null;
+		if (this.results.length === 0 || this.#counted === null) return null;
 		const { label, textQuery } = this.state as { label?: string; textQuery?: string };
 		return viewCollection({
 			id: "view:query",
@@ -350,7 +349,15 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 
 		this.dispatchEvent(
 			new CustomEvent(SHU_EVENT.CONTEXT_CHANGE, {
-				detail: { patterns, readLevel: this.qAccess, total: this.#counted, label: this.qLabel, textQuery: this.qText, labels: this.labels, expression },
+				detail: {
+					patterns,
+					readLevel: this.qAccess,
+					...(this.#counted === null ? {} : { total: this.#counted }),
+					label: this.qLabel,
+					textQuery: this.qText,
+					labels: this.labels,
+					expression,
+				},
 				bubbles: true,
 				composed: true,
 			}),
@@ -429,7 +436,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 			// of another query isn't clickable while this one is in flight. A click on such a row opens a record this query
 			// doesn't list. The new rows render when the read ends.
 			this.results = [];
-			this.#counted = counted(0);
+			this.#counted = null;
 			this.#source = arrayWindowedSource<VertexRow>([], []);
 			this.requestUpdate();
 		}
@@ -470,7 +477,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 				const page = arrayWindowedSource<VertexRow>(this.results, []);
 				const pageCount = this.#counted;
 				this.#source = { ...page, stated: () => pageCount };
-			} else this.#buildSource(reading.payload, this.results, reading.offset, reading.pageRows);
+			} else this.#buildSource(reading.payload, this.results, reading.offset, reading.pageRows, CountedSchema.parse(data));
 			const concern = this.indexedType;
 			this.#accessScope = accessScope(concern === undefined ? [] : this.results.map((record) => accessOf(concern, record)));
 			// The pane is titled by the type it shows rather than the query's text: its header shows the order and its search field the search.
@@ -552,11 +559,11 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 
 	/** The rows of the current query, read a page at a time by the same graphQuery the first read used, with that page
 	 *  already in hand so the first paint doesn't need a second read. */
-	#buildSource(payload: TPageQuery, page0: readonly VertexRow[], startRow: number, size: number): void {
+	#buildSource(payload: TPageQuery, page0: readonly VertexRow[], startRow: number, size: number, total: TCounted): void {
 		this.#source = readWindowedSource<VertexRow>({
 			size,
 			read: (start, end) => this.#query.run({ ...payload, bound: pageBound(end - start), offset: start }),
-			held: { vertices: page0, ...this.#counted },
+			held: { vertices: page0, ...total },
 			from: startRow,
 			markers: unmarked,
 		});
@@ -589,7 +596,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	#hold(refusal: TPageRefusal | undefined): void {
 		this.#refusal = refusal;
 		this.results = [];
-		this.#counted = counted(0);
+		this.#counted = null;
 		this.#source = arrayWindowedSource<VertexRow>([], []);
 		this.requestUpdate();
 		this.dispatchContextChange();
@@ -613,7 +620,9 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		if (table === undefined) return;
 		const order = this.#order();
 		const sortBy = order?.kind === INDEX_ORDER.field ? order.field : undefined;
-		table.updateState({ sortBy, sortOrder: this.qOrder, selectable: true, paginated: this.#counted.saturated || this.#counted.total > this.limit });
+		const counted = this.#counted;
+		if (counted === null) return;
+		table.updateState({ sortBy, sortOrder: this.qOrder, selectable: true, paginated: counted.saturated || counted.total > this.limit });
 		if (this.qLabel !== undefined) table.persistedAs = this.qLabel;
 		table.collection = viewQuery.hashWith({ offset: 0 });
 		const concern = this.indexedType;
@@ -698,12 +707,14 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		const control = (text: string, setting: TPageConcern) =>
 			html`<button type="button" class="summary-control" data-concern=${SHU_CONCERNS["query-summary-part"]} data-concern-key=${summaryPartKey(setting)} @click=${() => void this.#openSetting(setting)}>${text}</button>`;
 		// U-DECISION: the access the summary states is of the records the index read, its first page, which the count bounds.
-		const access = this.#counted.total === 0 ? [] : [accessScopeText(this.#accessScope)];
+		const counted = this.#counted;
+		const access = counted === null || counted.total === 0 ? [] : [accessScopeText(this.#accessScope)];
 		// U-DECISION: a page in thread order holds whole threads and isn't windowed, so the summary states how many of the counted
 		// records it shows ("3 of 40 records"); a windowed layout reads each row as the reader reaches it, so it states the count alone.
 		const shown = this.#reading?.threaded === true ? this.results.length : undefined;
-		const count = foundRef(this.#counted, shown);
-		return html`<div class="index-summary" data-concern=${SHU_CONCERNS["query-summary"]}>${joinedParts([...summaryParts(viewQuery.current, control), ...access, count])}</div>`;
+		// A count no read has stated is pending, as every view's wait is; a refused read states no count, and its refusal is what shows.
+		const count = this.#counted === null ? (this.#refusal === undefined ? [waitingTpl(html`Reading the records…`)] : []) : [foundRef(this.#counted, shown)];
+		return html`<div class="index-summary" data-concern=${SHU_CONCERNS["query-summary"]}>${joinedParts([...summaryParts(viewQuery.current, control), ...access, ...count])}</div>`;
 	}
 
 	/** The Index settings, in its column while the settings tap action shows them: the type, its sub-searches, the class expression,

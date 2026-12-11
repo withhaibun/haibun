@@ -103,7 +103,8 @@ export class ShuIndexSummary extends ShuElement<typeof EmptyStateSchema> {
 		// listens for it on the document.
 		this.autoListen(document, SHU_EVENT.CONTEXT_CHANGE, (e: Event) => {
 			if ((e.target as Element | null)?.tagName.toLowerCase() !== SHU_TAG.GRAPH_QUERY) return;
-			this.found = CountedSchema.parse((e as CustomEvent).detail.total);
+			const total = (e as CustomEvent).detail.total;
+			this.found = total === undefined ? null : CountedSchema.parse(total);
 		});
 	}
 

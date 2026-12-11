@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { stepsShown } from "../../test/setup.js";
 import { catalogOf } from "../../test/catalog-fixture.js";
 import { filledCall, oneOpenInput, openInputsOf, pressedParams, recordSteps, operationLabel, stepVerb } from "./record-steps.js";
+import { domainOptions } from "./steps.js";
 import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 
@@ -171,5 +172,30 @@ describe("operationLabel", () => {
 	it("keeps a phrase that doesn't leave an input, and one that opens with an input", () => {
 		expect(operationLabel("revoke")).toBe("revoke");
 		expect(operationLabel("… and more")).toBe("… and more");
+	});
+});
+
+describe("domainOptions", () => {
+	it("orders declared types first, then groups and sorts by stepper name and type label", () => {
+		const base = catalogOf({ types: ["Person", "Email", "Ticket", "Note", "Action", "Custom"] });
+		const ticket = base.persisted.Ticket;
+		if (ticket === undefined) throw new Error("expected Ticket in catalog fixture");
+		const catalog = { ...base, persisted: { ...base.persisted, Ticket: { ...ticket, declared: true } } };
+		const options = domainOptions(catalog, {
+			Person: { stepperName: "GraphStepper" },
+			Email: { stepperName: "ImapStepper" },
+			Ticket: {},
+			Note: { stepperName: "ResourcesStepper" },
+			Action: { stepperName: "GraphStepper" },
+			Custom: {},
+		});
+		expect(options.map((option) => [option.queryLabel, option.group])).toEqual([
+			["Ticket", "Declared"],
+			["Action", "GraphStepper"],
+			["Person", "GraphStepper"],
+			["Email", "ImapStepper"],
+			["Note", "ResourcesStepper"],
+			["Custom", "Built-in"],
+		]);
 	});
 });
