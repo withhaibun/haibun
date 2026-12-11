@@ -85,10 +85,16 @@ export class BaseOptions implements IHasOptions {
 
 type TEnv = { [name: string]: string | undefined };
 
+/** The names of a run's `.env` files its features read as `$NAME$`: those that aren't `HAIBUN_` prefixed, since a prefixed name reaches a
+ *  base option or a module option through the environment instead, and isn't a variable a feature reads. */
+const readVariables = (dotenv: TEnvVariables): TEnvVariables => Object.fromEntries(Object.entries(dotenv).filter(([name]) => !name.startsWith(BASE_PREFIX)));
+
 /** Returns a run's options. A base option takes its default unless the config's options state it, and the environment states it over
- *  either. A module option takes the base config's value unless an environment variable sets it. Throws where a value doesn't parse
- *  or doesn't name an option. */
-export function processBaseEnvToOptionsAndErrors(env: TEnv, specl: TSpecl): TProtoOptions {
+ *  either. A module option takes the base config's value unless an environment variable sets it. The variables its features read are the
+ *  config's `env`, what its options state, and the bare names of `dotenv`, the `.env` files read from the deployment, which the first two
+ *  hold over: a name a config or an option states is stated, and one only a `.env` file states is read from the file. Throws where a value
+ *  doesn't parse or doesn't name an option. */
+export function processBaseEnvToOptionsAndErrors(env: TEnv, specl: TSpecl, dotenv: TEnvVariables = {}): TProtoOptions {
 	const options: Record<string, unknown> = { DEST: DEFAULT_DEST };
 	const moduleOptions: TModuleOptions = { ...specl.moduleOptions };
 
@@ -123,7 +129,7 @@ export function processBaseEnvToOptionsAndErrors(env: TEnv, specl: TSpecl): TPro
 			options[opt] = res.result;
 		}
 	}
-	options.envVariables = nenv;
+	options.envVariables = { ...readVariables(dotenv), ...nenv };
 
 	if (errors.length > 0) {
 		throw new Error(errors.join("\n"));

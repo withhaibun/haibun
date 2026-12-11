@@ -4,7 +4,6 @@
  * each alike, so a supervisor determines as the launcher does whether a run given --once starts.
  */
 import path from "node:path";
-import { parseEnv } from "node:util";
 import { namesPackage, type TSpecl } from "@haibun/core/lib/actuality.js";
 import type { TBase, TBaseOptions, TProtoOptions } from "@haibun/core/lib/world.js";
 import { CHECK_YES, STAY, STAY_ALWAYS } from "@haibun/core/lib/domains/protocol.js";
@@ -16,7 +15,7 @@ import { OPTION_LIST } from "../domains/suite.js";
 import type { TCliPorts, TConfigFiles } from "../ports.js";
 import type { TRootHashes } from "@haibun/core/lib/adapters/dependency-state.js";
 import { planOf } from "./plan-features.js";
-import { configFileFrom, DOTENV, getConfigFromBase, locatedBases, namedConfig, readsDotenv } from "./specl.js";
+import { configFileFrom, dotenvOf, getConfigFromBase, locatedBases, namedConfig } from "./specl.js";
 import { declaredDirectories, externalDirectoriesOf } from "../domains/external-directories.js";
 import { dotenvRedactions } from "../derivations/dotenv-redactions.js";
 
@@ -102,32 +101,31 @@ export function resolveRunPolicy(
 }
 
 /** What a run reads before its features run, from its directory `runDir`: its bases and filter, its environment (the shell's, with the
- *  config's .env and env where the shell leaves a variable unstated), its options, its run policy, and the input of its verification,
- *  which a run of statements and a rehearsal leave undefined, as `runsRegardless` states, and the input a rehearsal given --once plans against. The launcher and the process it starts read it
- *  alike. `withInput` false leaves the input undefined, as for a process whose launcher handed over what the input reads, so it doesn't load
- *  the steppers to find the directories they keep. Throws where an option or its run policy doesn't read. */
+ *  `.env` of its directory and of its config, and the config's env, where the shell leaves a variable unstated, and those bare names and
+ *  the config's env as the variables its features read), its options, its run policy, and the input of its verification, which a run of
+ *  statements and a rehearsal leave undefined, as `runsRegardless` states, and the input a rehearsal given --once plans against. The
+ *  launcher and the process it starts read it alike. `withInput` false leaves the input undefined, as for a process whose launcher handed
+ *  over what the input reads, so it doesn't load the steppers to find the directories they keep. Throws where an option or its run policy
+ *  doesn't read. */
 export async function runStartOf(r: TRunCommand, shell: NodeJS.ProcessEnv, ports: Pick<TCliPorts, "fs" | "steppers">, withInput = true) {
 	const { parsed, specl, configBases, direct, first, runDir } = r;
 	const bases = direct === undefined ? runBases(first, ports.fs, runDir) : locatedBases(specl.bases === undefined ? DIRECT_BASES : specl.bases, ports.fs, runDir);
 	const filter = direct === undefined || parsed.params[1] !== undefined ? parsed.params[1] : specl.filter?.join(",");
 	// The environment is a copy of the shell's, so a subprocess doesn't receive what the config states.
 	const env: NodeJS.ProcessEnv = { ...shell };
-	const dotenv = path.join(runDir, DOTENV);
-	let redactions: string[] = [];
-	if (readsDotenv(specl) && ports.fs.existsSync(dotenv)) {
-		const parsedDotenv = parseEnv(String(ports.fs.readFileSync(dotenv)));
-		for (const [name, value] of Object.entries(parsedDotenv)) env[name] ??= value;
-		redactions = dotenvRedactions(parsedDotenv);
-	}
+	const configFile = configFileFrom(configBases, ports.fs);
+	const dotenvVars = dotenvOf(specl, runDir, configFile, ports.fs);
+	for (const [name, value] of Object.entries(dotenvVars)) env[name] ??= value;
 	if (specl.env !== undefined) for (const [name, value] of Object.entries(specl.env)) env[name] ??= value;
-	const stated = processBaseEnvToOptionsAndErrors(env, specl);
+	const redactions = dotenvRedactions(dotenvVars);
+	const stated = processBaseEnvToOptionsAndErrors(env, specl, dotenvVars);
 	const policyConfig = resolveRunPolicy(parsed.policyConfig, stated, specl, ports.fs, runDir);
 	const featureFilter = filter ? filter.split(",") : undefined;
 	const declared = withInput ? declaredDirectories(await ports.steppers([...specl.steppers, ...parsed.withSteppers])) : [];
 	const input =
 		withInput && parsed.statements.length === 0
 			? {
-					configPath: configFileFrom(configBases, ports.fs),
+					configPath: configFile,
 					specl,
 					bases,
 					cwd: runDir,

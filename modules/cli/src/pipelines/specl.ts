@@ -3,6 +3,7 @@
  * system it is given.
  */
 import path from "node:path";
+import { parseEnv } from "node:util";
 import { namesPackage, SpeclSchema, type TSpecl, type TStepperEntry } from "@haibun/core/lib/actuality.js";
 import type { TConfigFiles } from "../ports.js";
 import type { TBase } from "@haibun/core/lib/world.js";
@@ -15,6 +16,23 @@ export const DOTENV = ".env";
 /** Returns whether a run reads the .env file of its starting directory: where its configuration states `dotenv`. A configuration
  *  that doesn't state it runs the same with or without the file. */
 export const readsDotenv = (specl: TSpecl): boolean => specl.dotenv === true;
+
+/** Returns the values of a run's `.env` files: the one in its starting directory `runDir`, and the one beside the config file
+ *  `configFile`, where a group of features keeps the addresses, accounts and secrets of the services its features use. A value beside the
+ *  config is that group's own and takes precedence over the starting directory's. Reads neither where `specl` doesn't state `dotenv`, and
+ *  none of a file that isn't there. */
+export function dotenvOf(specl: TSpecl, runDir: string, configFile: string, fs: TFileSystem): Record<string, string> {
+	if (!readsDotenv(specl)) return {};
+	const inDir = (dir: string): Record<string, string> => {
+		const file = path.join(dir, DOTENV);
+		if (!fs.existsSync(file)) return {};
+		const stated = parseEnv(String(fs.readFileSync(file, "utf-8")));
+		return Object.fromEntries(Object.entries(stated).filter((entry): entry is [string, string] => entry[1] !== undefined));
+	};
+	const started = inDir(runDir);
+	const own = path.resolve(path.dirname(configFile));
+	return path.resolve(runDir) === own ? started : { ...started, ...inDir(own) };
+}
 
 /** Returns the config file a word names: a JSON file that exists, or the config.json of a directory. Returns undefined where the
  *  word names a different path. */
