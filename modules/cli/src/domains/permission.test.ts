@@ -1,10 +1,10 @@
 import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { PROCESS_GRANT } from "@haibun/core/lib/steps/domains/stepper.js";
-import { exitCaller, grantFlags, grantsOf, HOST_FACTS, PERMISSION_FLAG } from "./permission.js";
+import { exitCaller, grantFlags, grantsOf, HOST_FACTS, NET_FLAG, NET_NARROWS_BY_HOST, PERMISSION_FLAG } from "./permission.js";
 
 describe("the grants of a run", () => {
-	const sources = { configDir: "/repo/tests", clears: ["capture"], writes: ["../once"], codeRoots: ["/repo"], scratch: ["/tmp"] };
+	const sources = { configDir: "/repo/tests", clears: ["capture"], writes: ["../once"], hosts: ["nextcloud.example"], codeRoots: ["/repo"], scratch: ["/tmp"] };
 	const grants = grantsOf({ ...sources, declared: [PROCESS_GRANT.childProcess, PROCESS_GRANT.addons, PROCESS_GRANT.worker] });
 
 	it("write the config's directory, the paths it clears and writes, and the scratch directories, and read those and the code", () => {
@@ -25,6 +25,8 @@ describe("the grants of a run", () => {
 			"--allow-fs-write=/repo/tests/capture",
 			"--allow-fs-write=/repo/once",
 			"--allow-fs-write=/tmp",
+			// The network the config's hosts name, held as this Node reads its flag.
+			NET_NARROWS_BY_HOST ? `${NET_FLAG}=nextcloud.example` : NET_FLAG,
 			"--allow-child-process",
 			"--allow-worker",
 			"--allow-addons",
@@ -39,6 +41,29 @@ describe("the grants of a run", () => {
 		);
 		expect(grantsOf({ ...sources, declared: [PROCESS_GRANT.childProcess] })).toMatchObject({ childProcess: true, worker: false, addons: false });
 		expect(grantsOf({ ...sources, declared: [PROCESS_GRANT.worker] })).toMatchObject({ childProcess: false, worker: true, addons: false });
+	});
+
+	it("hold the network a config names hosts for, and no network where it names none", () => {
+		const netFlags = (hosts: readonly string[]) => grantFlags(grantsOf({ ...sources, hosts, declared: [] })).filter((flag) => flag.startsWith(NET_FLAG));
+		expect(netFlags([]), "a config that names no host is granted no network").toEqual([]);
+		expect(netFlags(["nextcloud.example", "mail.example"]), "the hosts a config names are the network its run holds").toEqual([
+			NET_NARROWS_BY_HOST ? `${NET_FLAG}=nextcloud.example,mail.example` : NET_FLAG,
+		]);
+		expect(grantsOf({ ...sources, hosts: ["nextcloud.example", "nextcloud.example"], declared: [] }).net, "a host a config names twice is granted once").toEqual([
+			"nextcloud.example",
+		]);
+	});
+
+	it("states whether this Node narrows --allow-net by host, as its flag really behaves", () => {
+		// A permitted process holds a grant for a host it never dials. Where the flag narrows by host, the dial of a closed port on
+		// another host is refused (ERR_ACCESS_DENIED); where the flag grants every host, Node reaches the port and the port refuses
+		// (ECONNREFUSED), which is what Node v26.13.1 does with a value it reads as nothing.
+		const dial =
+			'import("node:net").then(({ default: net }) => { const s = net.createConnection({ host: "127.0.0.1", port: 9 }); s.on("connect", () => { console.log("connected"); s.destroy(); }); s.on("error", (e) => console.log(e.code)); });';
+		const { stdout } = spawnSync(process.execPath, ["--permission", `${NET_FLAG}=net-grant-probe.invalid`, "-e", dial], { encoding: "utf-8" });
+		expect(stdout.includes("ECONNREFUSED"), `Node ${process.versions.node} held --allow-net as ${stdout.trim()}; NET_NARROWS_BY_HOST states ${NET_NARROWS_BY_HOST}`).toBe(
+			!NET_NARROWS_BY_HOST,
+		);
 	});
 });
 
