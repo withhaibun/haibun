@@ -96,6 +96,8 @@ test("a search frames a found set wider than the viewport: the camera zooms out 
 		expect(after[id]?.y ?? -1, `${id} fits the canvas`).toBeGreaterThanOrEqual(box.y);
 		expect(after[id]?.y ?? -1, `${id} fits the canvas`).toBeLessThanOrEqual(box.y + box.h);
 	}
+	await mounted.page.locator('shu-graph-filter [data-concern="shu:graph-filter-search"]').fill("");
+	await mounted.atRest();
 }, 180_000);
 
 test("a search also matches the text a node's record states, not only its label", async () => {
@@ -112,4 +114,51 @@ test("a search also matches the text a node's record states, not only its label"
 	);
 	const glowing = await mounted.scene((scene) => (scene as unknown as { glowIds(): string[] }).glowIds());
 	expect(glowing).toEqual(["quiet-1"]);
+	await mounted.page.locator('shu-graph-filter [data-concern="shu:graph-filter-search"]').fill("");
+	await mounted.atRest();
+}, 180_000);
+
+test("clearing the search restores the framing the reader had, not the last keystroke's", async () => {
+	await mounted.feed(quadsNamed(IDS));
+	await mounted.draws(IDS.length);
+	await mounted.atRest();
+	const field = mounted.page.locator('shu-graph-filter [data-concern="shu:graph-filter-search"]');
+	const pose = () =>
+		mounted.scene((scene) =>
+			(scene as unknown as { cameraCtl: { capturePose(): { t: { x: number; y: number; z: number }; p: { x: number; y: number; z: number } } | null } }).cameraCtl.capturePose(),
+		);
+	const before = await pose();
+	if (before === null) throw new Error("the camera's orbit isn't live");
+	await field.fill("t");
+	await mounted.page.waitForFunction(
+		() => (document.querySelector("shu-graph-filter")?.shadowRoot?.querySelector('[data-concern="shu:graph-filter-search-count"]')?.textContent ?? "").startsWith("2 found"),
+		undefined,
+		{ timeout: 60_000 },
+	);
+	await mounted.page.waitForFunction(
+		() => (document.querySelector("shu-graph-filter")?.shadowRoot?.querySelector('[data-concern="shu:graph-filter-search"]') as HTMLInputElement | undefined)?.value === "t",
+		undefined,
+		{ timeout: 10_000 },
+	);
+	const afterFirst = await pose();
+	expect(afterFirst, "the framing of the first search differs").not.toEqual(before);
+	await field.fill("trail");
+	await mounted.page.waitForFunction(
+		() => (document.querySelector("shu-graph-filter")?.shadowRoot?.querySelector('[data-concern="shu:graph-filter-search-count"]')?.textContent ?? "").startsWith("2 found"),
+		undefined,
+		{ timeout: 60_000 },
+	);
+	await field.fill("");
+	await mounted.page.waitForFunction(
+		() => (document.querySelector("shu-graph-filter")?.shadowRoot?.querySelector('[data-concern="shu:graph-filter-search-count"]')?.textContent ?? "").startsWith("0 found"),
+		undefined,
+		{ timeout: 60_000 },
+	);
+	await mounted.atRest();
+	const restored = await pose();
+	if (restored === null) throw new Error("the camera's orbit isn't live");
+	for (const axis of ["x", "y", "z"] as const) {
+		expect(restored.t[axis], `the target's ${axis} returns`).toBeCloseTo(before.t[axis], 6);
+		expect(restored.p[axis], `the position's ${axis} returns`).toBeCloseTo(before.p[axis], 6);
+	}
 }, 180_000);
