@@ -42,9 +42,16 @@ function parsedConjuncts(x: string): TClassExpression[] | undefined {
 	}
 }
 
-/** Returns the field and value of a conjunct that restricts a field to a text value, which a sub-search selects. */
+/** Returns the field and value of a conjunct that restricts a field to a text value or to a record, which a sub-search selects.
+ *  An edge's restriction names the record by its id, which the store's index matches at the edge's other end. */
 const restrictionOf = (part: TClassExpression): { field: string; value: string } | undefined =>
-	"literal" in part && !part.inverse && part.literal.datatype === undefined ? { field: part.property, value: part.literal.lexical } : undefined;
+	"literal" in part && !part.inverse
+		? part.literal.datatype === undefined
+			? { field: part.property, value: part.literal.lexical }
+			: undefined
+		: "value" in part && !part.inverse
+			? { field: part.property, value: part.value }
+			: undefined;
 
 /** Returns the expression of `parts`, or undefined where there isn't a part. */
 const expressionOf = (parts: readonly TClassExpression[]): string | undefined => (parts.length === 0 ? undefined : manchesterOf(allOf(parts)));
@@ -66,10 +73,13 @@ export function subSearchesOf(x: string | null, fields: readonly string[]): TSub
 	return { selected, written: expressionOf(rest) };
 }
 
-/** Returns the class expression a search runs: the expression a reader wrote, and a `value` restriction for each sub-search with a
- *  value; null where both are empty. */
-export function searchExpression(selected: Readonly<Record<string, string>>, written: string | undefined): string | null {
-	const restrictions = Object.entries(selected).flatMap(([field, value]) => (value === "" ? [] : [hasValue(field, value)]));
+/** Returns the class expression a search runs: the expression a reader wrote, and a restriction for each sub-search with a
+ *  value, a `value` restriction on the record each of `edgeFields` reaches and a literal one on every other field; null where
+ *  both are empty. */
+export function searchExpression(selected: Readonly<Record<string, string>>, written: string | undefined, edgeFields: readonly string[] = []): string | null {
+	const restrictions = Object.entries(selected).flatMap(([field, value]) =>
+		value === "" ? [] : [edgeFields.includes(field) ? { property: field, inverse: false, value } : hasValue(field, value)],
+	);
 	const text = written?.trim();
 	const parts = [...(text ? [text] : []), ...(restrictions.length === 0 ? [] : [manchesterOf(allOf(restrictions))])];
 	if (parts.length === 0) return null;

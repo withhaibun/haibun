@@ -36,6 +36,7 @@ import { installCarriedEventStream } from "../../root.js";
 import { pagePinned } from "../../adapters/page-held.js";
 import { servedTypes, storeDeclaring } from "@haibun/core/lib/test/declared-types.js";
 import { selectValuesFor, queryGraph, readIndividual } from "../../controllers/read-controller.js";
+import { SUB_SEARCH_BOUND } from "../../derivations/catalog.js";
 import { STALE_FIELD, STALENESS_UNREAD } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 
 /** Stream one subject's quads as a single batch, mirroring how SSE delivers an upsert. */
@@ -301,7 +302,12 @@ describe("the dropdown values a reader is offered, without a server to query", (
 			{ accessLevel: Access.private, subject: "b", predicate: "subject", object: "two", namedGraph: "Email", timestamp: 3 },
 		]);
 		installGraph(store);
-		expect(await selectValuesFor("Email")).toEqual({ folder: ["INBOX", "Sent"] });
+		expect(await selectValuesFor("Email")).toEqual({
+			folder: [
+				{ value: "INBOX", label: "INBOX" },
+				{ value: "Sent", label: "Sent" },
+			],
+		});
 	});
 
 	it("doesn't offer a dropdown for a declared type that doesn't have a context field, and reports the failure for a type the site never declared", async () => {
@@ -309,6 +315,42 @@ describe("the dropdown values a reader is offered, without a server to query", (
 		installGraph(pageCache());
 		expect(await selectValuesFor("Note")).toEqual({});
 		await expect(selectValuesFor("NeverDeclared")).rejects.toThrow();
+	});
+});
+
+describe("the records an edge reaches, offered as a sub-search without a server to query", () => {
+	// A type's sub-searches aren't only its own fields: an edge to one record type offers the records it reaches, each valued by
+	// its address (which the restriction names the record by) and labelled by the name the reached type declares. The bound is
+	// the same rule for every field: an edge that reaches more than the bound offers nothing to choose from.
+	const agents = async (count: number): Promise<void> => {
+		const store = storeDeclaring({ Action: {}, Agent: {} });
+		for (let n = 0; n < count; n++) await store.merge({ "@type": "Agent", id: `did:key:worker${n}`, name: `local/${n}`, accessLevel: Access.private });
+		installGraph(cachedGraphOver(store));
+	};
+	beforeEach(() => {
+		newPage();
+		serveThePage();
+		installServedConduit("", requiredActionOf, heldOwnRootActions);
+		globalThis.fetch = () => Promise.reject(new TypeError("this page lacks a server"));
+		declareGraphSpec({
+			types: ["Action", "Agent"],
+			rels: { Action: { name: LinkRelations.NAME.rel }, Agent: { name: LinkRelations.NAME.rel } },
+			edgeRanges: { Action: { agent: ["Agent"], isPartOf: ["Action"] } },
+		});
+	});
+
+	const agentOptions = async (): Promise<string[]> => ((await selectValuesFor("Action")).agent ?? []).map((option) => `${option.label}=${option.value}`).sort();
+
+	it("offers the Agents its rows are assigned to, each labelled by its name", async () => {
+		await agents(2);
+		expect(await agentOptions()).toEqual(["local/0=Agent:did:key:worker0", "local/1=Agent:did:key:worker1"]);
+	});
+
+	it("offers no sub-search for an edge whose records are more than the bound, and keeps the fields under it", async () => {
+		await agents(SUB_SEARCH_BOUND + 1);
+		expect(await selectValuesFor("Action"), "a hundred records aren't a choice a reader weighs").toEqual({});
+		await agents(SUB_SEARCH_BOUND);
+		expect(((await selectValuesFor("Action")).agent ?? []).length, "the bound itself is offered").toBe(SUB_SEARCH_BOUND);
 	});
 });
 

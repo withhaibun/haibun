@@ -12,18 +12,19 @@ import {
 	GraphQueryResultSchema,
 	GraphQuerySchema,
 	IncomingEdgesSchema,
-	type TPageBound,
 	type TRecordQueryFields,
+	pageBound,
+	recordFieldsOf,
+	type TPageBound,
 	type TDensityRequest,
 	type TDensityResult,
 	type TGraphQueryResult,
 	type TIncomingEdges,
 	type TReachingWindow,
 	type TOnlyRecords,
-	pageBound,
 } from "@haibun/core/lib/quad-types.js";
 import { type IQuadStore } from "@haibun/core/lib/steps/ports.js";
-import type { AccessQueryLevel } from "@haibun/core/lib/domains/access-levels.js";
+import { Access, type AccessQueryLevel } from "@haibun/core/lib/domains/access-levels.js";
 import { incomingEdges as incomingEdgesHeld, recordWithEdges } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { selectedRecords, type TSelectionCompiled } from "@haibun/core/lib/records/pipelines/selected-records.js";
 import { parseClassExpression } from "@haibun/core/lib/records/derivations/class-expression.js";
@@ -33,7 +34,7 @@ import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { isServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { LIMITED_TO_METHOD, SKIPPING_METHOD } from "@haibun/core/lib/step-discovery.js";
 import * as Steps from "../derivations/steps.js";
-import { enumValuesIn, selectFields, type TCatalog } from "../derivations/catalog.js";
+import { edgeOptions, edgeSubSearchRanges, enumValuesIn, selectFields, SUB_SEARCH_BOUND, type TCatalog, type TSelectOption } from "../derivations/catalog.js";
 import { manchesterOf, type TClassExpression } from "@haibun/core/lib/records/domains/class-expression.js";
 import type { TCompiledExpression, TFilterable } from "@haibun/core/lib/records/derivations/compiled-expression.js";
 import { reads } from "../domains/links.js";
@@ -63,8 +64,10 @@ export type TReadScope = {
 /** The step by which a site offers a type's select values. */
 const SELECT_VALUES_STEP = "getSelectValues";
 
-/** The select values a site returns, by field. */
-const SelectValuesSchema = z.object({ values: z.record(z.string(), z.array(z.string())) });
+/** The option a site offers for one sub-search field: its value, and the label it is chosen by, which is its own text for a
+ *  property and the record's display name for an edge. */
+const SelectValueSchema = z.object({ value: z.string(), label: z.string() });
+const SelectValuesSchema = z.object({ values: z.record(z.string(), z.array(SelectValueSchema)) });
 /** The products of the reads a page renders as representations. Each keeps the hypermedia fields its step adds, such as `_links`
  *  and `_type`, beside the fields its schema checks. */
 const PRODUCTS_OF = { rows: GraphQueryResultSchema.loose(), individual: IndividualWithEdgesSchema.loose(), incoming: IncomingEdgesSchema.loose() } as const;
@@ -199,21 +202,36 @@ export const incomingEdges = (scope: TReadScope, label: string, id: string, acce
 		async () => (declares(scope, label) ? await incomingEdgesHeld(scope.held(), label, id, window, accessLevel) : undefined),
 	);
 
-/** Returns a type's select values, by field: what the site returns, and where the site doesn't respond, the distinct values
- *  each field the type offers as a dropdown holds in the graph the page holds. A site whose steps don't offer the values
- *  offers a dropdown without values, and the reader types the value. */
-export const selectValuesFor = (scope: TReadScope, label: string): Promise<Record<string, string[]>> =>
+/** Returns the options each of a type's sub-search fields offers: what the site returns, and where the site doesn't respond,
+ *  the values the field holds in the graph the page holds. A field that reaches another type's records offers those records,
+ *  each labelled by its display name; a field whose options are more than `SUB_SEARCH_BOUND` offers no sub-search at all. A
+ *  site whose steps don't offer the values offers a dropdown without values, and the reader types the value. */
+export const selectValuesFor = (scope: TReadScope, label: string): Promise<Record<string, TSelectOption[]>> =>
 	askElseHeld(
 		scope,
-		async (list) =>
-			Steps.stepNamed(list, SELECT_VALUES_STEP) === undefined
-				? {}
-				: (await scope.conduit().follow(reads(Steps.methodOf(list, SELECT_VALUES_STEP), { label }), `select values for ${label}`, SelectValuesSchema)).values,
+		async (list) => {
+			if (Steps.stepNamed(list, SELECT_VALUES_STEP) === undefined) return {};
+			return (await scope.conduit().follow(reads(Steps.methodOf(list, SELECT_VALUES_STEP), { label }), `select values for ${label}`, SelectValuesSchema)).values;
+		},
 		async () => {
 			if (!declares(scope, label)) return undefined;
-			const values: Record<string, string[]> = {};
-			for (const field of selectFields(scope.catalog(), label))
-				values[field] = enumValuesIn(scope.catalog(), label, field) ?? (await scope.held().distinctPropertyValues(label, field)).values;
+			const found = scope.catalog();
+			const reached = edgeSubSearchRanges(found, label);
+			const values: Record<string, TSelectOption[]> = {};
+			for (const field of selectFields(found, label)) {
+				const range = reached[field];
+				if (range === undefined) {
+					const held = enumValuesIn(found, label, field) ?? (await scope.held().distinctPropertyValues(label, field)).values;
+					if (held.length <= SUB_SEARCH_BOUND) values[field] = held.map((value) => ({ value, label: value }));
+					continue;
+				}
+				const page = await scope.held().readRecords({ label: range.range, accessLevel: Access.private, bound: pageBound(SUB_SEARCH_BOUND + 1) });
+				const options = edgeOptions(
+					range,
+					page.vertices.map((vertex) => recordFieldsOf(vertex)),
+				);
+				if (options !== undefined && options.length > 0) values[field] = options;
+			}
 			return values;
 		},
 	);

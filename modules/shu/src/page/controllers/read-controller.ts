@@ -235,8 +235,8 @@ export const recordEvidenceRead = (label: string, edges: Parameters<typeof recor
 /** Returns the claims the reasoner made about the record `label` `id`, or the refusal. */
 export const recordClaimsRead = (label: string, id: string): Promise<CallStep.TCallOutcome<TRecordClaim[]>> => CallStep.outcomeOf(() => recordClaims(label, id));
 
-/** Returns a type's select values, by field. */
-export const selectValuesFor = (label: string): Promise<Record<string, string[]>> => Reads.selectValuesFor(scope(), label);
+/** Returns the options a type's sub-search fields offer, by field. */
+export const selectValuesFor = (label: string) => Reads.selectValuesFor(scope(), label);
 
 /** Returns how many records fall in each division of a span, by how each turned out. */
 export const densityOf = (query: Reads.TPageDensity): Promise<TDensityResult> => Reads.densityOf(scope(), query);
