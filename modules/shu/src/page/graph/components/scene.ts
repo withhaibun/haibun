@@ -24,7 +24,7 @@ import { quadsToGanttModel, rescheduleWrites, clusterOmittingTasks, type TGanttT
 import { availablePaints } from "../derivations/paint-select.js";
 import { effortText } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { finishDay, forecastText } from "@haibun/core/lib/records/domains/plan-forecast.js";
-import { effortForecastOf } from "../derivations/effort-forecast.js";
+import { drawnSummaryOf } from "../derivations/effort-forecast.js";
 import { ganttBarSpan, ganttExtentOf, ganttPlacementOf, type GanttScale, type GanttTarget, type TLanePlace } from "../derivations/gantt-layout.js";
 import { drawsGroups, type Adornment } from "../derivations/graph-layout.js";
 import { CameraController } from "../controllers/camera-controller.js";
@@ -426,7 +426,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			ganttTarget: (id) => this.ganttTargets.get(id),
 			lanePlace: (id) => this.lanePlaces.get(id),
 			ganttPlacement: () => ganttPlacementOf(this.ganttScale, this.ganttTargets),
-			ganttForecast: () => effortForecastOf(this.pipeline.renderableQuads(), relationOfPredicate, Date.now()),
+			drawnSummary: () => drawnSummaryOf(this.visibleModel().nodes, this.pipeline.renderableQuads(), relationOfPredicate, Date.now()),
 		},
 		{
 			seqNodes: () => this.visible.seqNodes,
@@ -779,7 +779,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 				legend
 					? html`<div id="polymorphic-axis-legend" data-concern=${SHU_CONCERNS["polymorphic-axis-legend"]}>
 							<div class="axis-row"><span class="axis-key">time</span><span>${legend.from} → ${legend.to}</span></div>
-							<div class="axis-row"><span class="axis-key">rows</span><span>${legend.count} tasks</span></div>
+							<div class="axis-row"><span class="axis-key">drawn</span><span>${legend.records} records</span></div>
 							${legend.effortMs === 0 ? nothing : html`<div class="axis-row"><span class="axis-key">effort</span><span>${effortText(legend.effortMs)}</span></div>`}
 							${
 								legend.forecast === undefined

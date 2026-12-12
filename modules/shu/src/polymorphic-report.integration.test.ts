@@ -486,7 +486,7 @@ async function readsRyeGantt(fileKey: string, goTo: (page: Page) => Promise<void
 		});
 		expect(state.viewType).toBe("gantt");
 		expect(state.labels).toEqual(named);
-		expect(await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-axis-legend"] })).innerText()).toContain(`${tasks} tasks`);
+		expect(await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-axis-legend"] })).innerText()).toContain(`${tasks} records`);
 		expect(await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-counts"] })).innerText()).not.toContain("omitted");
 		// The reading lists the section heading the chart draws, and a line naming each bar.
 		await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-read"] })).click();

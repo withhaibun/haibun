@@ -68,7 +68,7 @@ import "./shu-combobox.js";
 import "./shu-index-summary.js";
 import "./shu-chip-group.js";
 import type { TChip } from "./shu-chip-group.js";
-import { INDEX_SUB_SEARCH, subSearchSelects, subSearchesOfType, withSubSearch, withWritten } from "./sub-search-selects.js";
+import { INDEX_SUB_SEARCH, subSearchSelects, subSearchesOfType, withSubSearch, withWritten, writtenExpressionField } from "./sub-search-selects.js";
 import { foundRef, joinedParts, summaryParts, summaryPartKey } from "./shu-index-summary.js";
 import { INDEX_ORDER, indexOrder, listedTypes, ORDER_DIRECTION, orderText, queryOfType, type TIndexOrder } from "../derivations/index-query.js";
 import { accessOf, accessScope, accessScopeText, type TAccessScope } from "../derivations/access.js";
@@ -727,17 +727,13 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		const concern = this.indexedType;
 		const shown = resolveLayout(viewQuery.signals.layout.get(), concern);
 		const label = this.qLabel;
-		const { written } = this.#subSearches();
 		return html`<div class="index-settings" data-concern=${SHU_CONCERNS["index-settings"]}>
 			<shu-field label=${fieldLabel(ViewQuerySchema.shape.label)}
 				><shu-combobox concern=${SHU_CONCERNS["type-select"]} label=${fieldLabel(ViewQuerySchema.shape.label)} placeholder="type..." .options=${this.#typeOptions} .value=${label === undefined ? "" : label}
 					@combo-change=${(e: CustomEvent<{ value: string }>) => this.chooseType(e.detail.value)}></shu-combobox
 			></shu-field>
 			${subSearchSelects(label, viewQuery.signals.x.get(), INDEX_SUB_SEARCH, (field, value) => this.#applySubSearch(field, value))}
-			<shu-field label=${fieldLabel(ViewQuerySchema.shape.x)}
-				><input type="text" class="expression" data-concern=${SHU_CONCERNS["expression"]} .value=${written === undefined ? "" : written} placeholder="such as folder value &quot;Drafts&quot;"
-					@change=${(e: Event) => this.#applyWritten((e.target as HTMLInputElement).value)}
-			/></shu-field>
+			${writtenExpressionField(label, viewQuery.signals.x.get(), SHU_CONCERNS["expression"], undefined, (written) => this.#applyWritten(written))}
 			<shu-field label=${fieldLabel(ViewQuerySchema.shape.layout)}
 				>${segmentedGroup(fieldLabel(ViewQuerySchema.shape.layout), availableLayouts(concern).map(layoutChoice), shown.ok ? shown.layout : undefined, (layout) => this.#showAs(layout))}</shu-field
 			>

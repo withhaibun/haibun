@@ -3,7 +3,6 @@
  * inverse a drag relies on (a dropped bar's new x → its rescheduled time) can't drift. Pure arithmetic, unit-tested
  * without a scene.
  */
-import { totalEffortMs } from "@haibun/core/lib/actuality/domains/record-time.js";
 import type { GanttExtent } from "../machines/camera.js";
 
 // Gantt sizing/layout constants (the gantt module owns them; the 3D paint + view import these from here).
@@ -29,17 +28,12 @@ export type GanttScale = { min: number; span: number; width: number };
 /** A node's place on a calendar's plane: its lane (y) and its place on the time axis (z). */
 export type TLanePlace = { y: number; z: number };
 /** Where a task's bar is placed: y its lane, z the centre of its span on the time axis, zLen that span, and the times it covers. */
-export type GanttTarget = TLanePlace & { zLen: number; start: number; end: number; dated: boolean; estimatedDuration?: string };
+export type GanttTarget = TLanePlace & { zLen: number; start: number; end: number; dated: boolean };
 
-/** Returns what a calendar places: its scale, the rows it draws, how many of those no record dates, and the work their records estimate together. */
-export const ganttPlacementOf = (
-	scale: GanttScale | undefined,
-	targets: ReadonlyMap<string, GanttTarget>,
-): { scale?: GanttScale; count: number; undated: number; effortMs: number } => ({
+/** Returns what a calendar places: its scale, and how many of the records it draws no record dates. */
+export const ganttPlacementOf = (scale: GanttScale | undefined, targets: ReadonlyMap<string, GanttTarget>): { scale?: GanttScale; undated: number } => ({
 	scale,
-	count: targets.size,
 	undated: [...targets.values()].filter((t) => !t.dated).length,
-	effortMs: totalEffortMs([...targets.values()].flatMap(({ estimatedDuration }) => (estimatedDuration === undefined ? [] : [estimatedDuration]))),
 });
 
 /** A mark placed on a lane: its lane (y) and the part of the time axis (z) it spans. */
