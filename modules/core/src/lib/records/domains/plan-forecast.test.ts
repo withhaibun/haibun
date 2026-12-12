@@ -65,6 +65,11 @@ describe("the words a plan states its forecast in", () => {
 		expect(forecastText(forecast)).toBe("3 h 45 min of open work, 2 rows at a time");
 	});
 
+	it("states the share the finished rows took over or under their estimates", () => {
+		expect(forecastText({ ...forecast, ratio: 1.26 })).toBe("3 h 45 min of open work, 2 rows at a time, plus 26% for past overruns");
+		expect(forecastText({ ...forecast, ratio: 0.5 })).toBe("3 h 45 min of open work, 2 rows at a time, less 50% as past work ran early");
+	});
+
 	it("names one lane as one lane", () => {
 		expect(forecastText(planForecastOf([record({ effortMs: HOUR, startedMs: at(-1) })], NOW))).toBe("1 h of open work, one row at a time");
 	});
