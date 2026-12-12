@@ -31,6 +31,7 @@ import { PAGE_ADDRESS_BLIP } from "./domains/blips.js";
 import { SHU_CONCERNS } from "./domains/concern-targets.js";
 import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { bundlesTestedBy, ensureBuilt } from "@haibun/tooling/bundles.js";
+import { measureResponse, statedAgainst } from "@haibun/core/lib/test/response-size.js";
 import { SHU_BUNDLES, SHU_ROOT } from "../scripts/bundles.ts";
 import MonitorStepper from "./monitor-stepper.js";
 import StorageMem from "@haibun/storage-mem/storage-mem-stepper.js";
@@ -223,6 +224,26 @@ describe("a report carries actuality and the site's declarations, and doesn't ca
 		const declared = (html: string) => (reportHydration(html).cache.registry as { steps: Array<{ method: string }> }).steps.map((step) => step.method);
 		expect(declared(await generateReport([])), "the first report").toContain("MonitorStepper-savesShuTo");
 		expect(declared(await generateReport([], 2)), "and the one written when actuality ends").toContain("MonitorStepper-savesShuTo");
+	});
+
+	// A report is the file a reader opens: the page's bundles, the record of actuality it reports held, and what its views showed.
+	// The bounds are the measurement of 2026-12-11 with 15% and 13% headroom: the report of two proofing tasks opened on the graph
+	// view is 2,080,698 bytes of file, of which the hydration element it carries is 886,882 and the rest is built code, which
+	// moves with any change to the page, and is why the file's headroom is wider than a read's. Neither states a shared document:
+	// each vocabulary rides once inside the bundle, and the suite above counts the bundles it embeds.
+	const REPORT_BOUND = { bytes: 2_400_000, repeats: 0 };
+	const REPORT_ACTUALITY_BOUND = { bytes: 1_000_000, repeats: 0 };
+
+	it("states its bytes and the shared documents its carried actuality repeats, within its bound", async () => {
+		const report = await ryeReport("bound", [], 2);
+		// The file is what a reader opens; the actuality inside it is the record of what the page did.
+		const carried = statedAgainst("the report's carried actuality", measureResponse(reportHydration(report)), REPORT_ACTUALITY_BOUND);
+		expect(
+			Buffer.byteLength(report, "utf8"),
+			`the report file is ${Buffer.byteLength(report, "utf8")} bytes and its bound is ${REPORT_BOUND.bytes}; ${carried.message}`,
+		).toBeLessThanOrEqual(REPORT_BOUND.bytes);
+		expect(carried.bytes, carried.message).toBeLessThanOrEqual(REPORT_ACTUALITY_BOUND.bytes);
+		expect(carried.repeats, carried.message).toBeLessThanOrEqual(REPORT_ACTUALITY_BOUND.repeats);
 	});
 
 	it("carries what its views showed, and doesn't carry a response a live page received", async () => {

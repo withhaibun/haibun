@@ -38,6 +38,7 @@ import { servedTypes, storeDeclaring } from "@haibun/core/lib/test/declared-type
 import { selectValuesFor, queryGraph, readIndividual } from "../../controllers/read-controller.js";
 import { SUB_SEARCH_BOUND } from "../../derivations/catalog.js";
 import { STALE_FIELD, STALENESS_UNREAD } from "@haibun/core/lib/records/domains/individual-with-edges.js";
+import { measureResponse, statedAgainst } from "@haibun/core/lib/test/response-size.js";
 
 /** Stream one subject's quads as a single batch, mirroring how SSE delivers an upsert. */
 function feedSubject(type: string, subject: string, props: number): void {
@@ -221,6 +222,39 @@ describe("the graph a page caches, without a server to query", () => {
 		// A second bundle has its own copy of this module's bindings and reaches the store through the page, as here.
 		expect(pagePinned(GRAPH_SLOT_KEY, () => ({})).installed).toBe(store);
 		expect(cachedGraph()).toBe(store);
+	});
+
+	// The snapshot is what the graph view draws: the sample's quads, each type's counts and its `+N more` cluster. The bound is
+	// the measurement of 2026-12-11 with 10% headroom: the snapshot of three messages and two notes, 26 quads, is 4,176 bytes at
+	// this sample's limit. It states no shared document, since a quad names its field's term and the page reads the `@context` at
+	// its own address; a copy of a vocabulary beside each record, as a dereferenced record carries today, would fail it.
+	const SNAPSHOT_BOUND = { bytes: 4_600, repeats: 0 };
+
+	it("states its bytes and the shared documents it repeats, within the bound of the graph it draws", async () => {
+		const records: Array<{ namedGraph: string; id: string; fields: string[] }> = [
+			...["m-1", "m-2", "m-3"].map((id) => ({ namedGraph: "Email", id, fields: ["subject", "folder", "receivedAt", "summary"] })),
+			...["c-1", "c-2"].map((id) => ({ namedGraph: "Note", id, fields: ["content", "author"] })),
+		];
+		const store = pageCache();
+		await store.setMany(
+			records.flatMap(({ namedGraph, id, fields }) => [
+				{ accessLevel: Access.private, subject: id, predicate: "id", object: id, namedGraph, timestamp: 1 },
+				{ accessLevel: Access.private, subject: id, predicate: "accessLevel", object: "private", namedGraph, timestamp: 1 },
+				...fields.map((predicate, at) => ({
+					accessLevel: Access.private,
+					subject: id,
+					predicate,
+					object: `the ${predicate} of the ${namedGraph} ${id}, which the graph's node shows`,
+					namedGraph,
+					timestamp: 1 + at,
+				})),
+			]),
+		);
+		installGraph(store);
+		const snapshot = await new GraphDataController(() => "carried").readSnapshot(10, undefined, {});
+		const stated = statedAgainst("the page's graph snapshot", measureResponse(snapshot), SNAPSHOT_BOUND);
+		expect(stated.bytes, stated.message).toBeLessThanOrEqual(SNAPSHOT_BOUND.bytes);
+		expect(stated.repeats, stated.message).toBeLessThanOrEqual(SNAPSHOT_BOUND.repeats);
 	});
 
 	it("groups what it caches by type, as the site would have", async () => {
