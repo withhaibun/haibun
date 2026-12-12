@@ -307,15 +307,9 @@ export async function readTypedLinks(
 	const edges: TUnitWrite[] = [...edgesOf.values()].map(({ subject, rel, level, targets }) => {
 		// A record several links of one relation reach states each target it reaches as one field's values.
 		const reached = targets.map((each) => referenceTo(each.label, each.id));
-		const [only] = targets;
 		return {
 			verb: WRITE_VERB.merge,
-			node: {
-				"@type": subject.label,
-				"@id": subject.id,
-				[LinkRelations.ACCESS_LEVEL.rel]: level,
-				[rel]: only === undefined || reached.length > 1 ? reached : referenceTo(only.label, only.id),
-			},
+			node: { "@type": subject.label, "@id": subject.id, [LinkRelations.ACCESS_LEVEL.rel]: level, [rel]: reached.length === 1 ? reached[0] : reached },
 		};
 	});
 	await writeAll(store, [...references, ...edges]);
