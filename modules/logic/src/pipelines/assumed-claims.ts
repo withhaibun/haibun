@@ -1,9 +1,11 @@
 /**
  * The claims about the records a step whose products are assumed wrote, checked against the ontology under the rules of OWL 2 RL
- * one type at a time, so a step that writes many records of a type reasons over the type once. A record whose facts make it a
- * member of two classes the ontology states disjoint is refuted with the axioms of its contradiction, and each other record holds.
- * A record that shares a value of an inverse functional property with a record the store holds is that record, with the proof of
- * the value they share.
+ * one type at a time, so a step that writes many records of a type reads the type once. Each check runs on the engine, over the
+ * clauses translated once from those rules and its query, and asserts the ontology's facts as the basis holds them, so a call reads
+ * the rules and the ontology once instead of again on every step. A record whose facts make it a member of two classes the
+ * ontology states disjoint is refuted with the axioms of its contradiction, and each other record holds. A record that shares a
+ * value of an inverse functional property with a record the store holds is that record, with the proof of the value they share.
+ * What a check found is proved again through the reasoner, whose proof its check records.
  */
 import { DataFactory } from "n3";
 import type { Quad } from "@rdfjs/types";
@@ -21,6 +23,7 @@ import { instanceChecked, REFUTED_BY, type TClaimScope } from "./claims.js";
 import { membershipRefuted, queryBasis } from "./members.js";
 import { factsOfRecord, readerOf, recordsHoldingValues } from "./reads.js";
 import { explain } from "./reason.js";
+import type { TTranslatedCheck } from "./translated.js";
 import { ASSUMED_CHECK, CLAIM_CHECK, CLAIM_CHECK_IRIS, checkN3, type TClaimCheck, type TField, type TStatementVerdict } from "@haibun/core/lib/steps/domains/contract.js";
 import { checksIn } from "./contract-checks.js";
 import type { TAssumedClaims } from "@haibun/core/lib/actuality/ports.js";
@@ -29,6 +32,10 @@ import { recordPremisesOf } from "../derivations/proof.js";
 
 /** The query that selects each pair of individuals the rules entail are one individual. */
 const SAME_AS_QUERY = `{ ?x <${OWL.sameAs}> ?y } => { ?x <${OWL.sameAs}> ?y } .`;
+
+/** Returns the reasoner's proof of `query` over the ontology and `facts`, which the check of what a claim found records. */
+const proofOf = (scope: TClaimScope, facts: string, query: string): Promise<TProof> =>
+	explain(scope.reasoner, scope.store, scope.domains, scope.records, { ruleSets: [RULE_SET.owlRl], rules: facts, query, closedOver: [] }).then(({ proof }) => proof);
 
 /** Returns what an instance check of `expression` concludes of the record `subject` names, as an assumed claim of `test`. */
 async function claimOf(scope: TClaimScope, subject: TRecordName, expression: string, test: string): Promise<TAssumedClaim> {
@@ -60,21 +67,16 @@ async function selected(scope: TClaimScope, derived: readonly Quad[], written: r
 /** Returns the claim that each record of `written`, all of the type `label`, is consistent with the ontology: refuted where the
  *  rules entail it a member of two disjoint classes, unknown where the read of its type stopped at the reasoning's ceiling, and
  *  holds otherwise. */
-async function consistency(scope: TClaimScope, label: string, written: readonly TRecordName[]): Promise<TAssumedClaims> {
+async function consistency(scope: TClaimScope, label: string, written: readonly TRecordName[], claimChecks: TTranslatedCheck): Promise<TAssumedClaims> {
 	const test = `the ${label} is consistent with the ontology`;
 	const basis = queryBasis(scope.domains);
 	const terms = await basis.termsOf(scope.records);
 	const { facts, truncated } = await factsOf(scope, [label]);
 	// Each record written is a member of its type, though it states a field of the type's only in its id.
 	const members = written.map((subject) => DataFactory.quad(terms.individualAt(curieOf(subject)), DataFactory.namedNode(RDF.type), terms.classIri(label)));
-	const rules = [basis.axioms, basis.closure, ...facts, quadsText(members)].join("\n");
-	const { proof } = await explain(scope.reasoner, scope.store, scope.domains, scope.records, {
-		ruleSets: [RULE_SET.owlRl],
-		rules,
-		query: scope.reasoner.rules(RULE_SET.disjointnessQuery),
-		closedOver: [],
-	});
-	const clashing = await selected(scope, proof.gives, written);
+	const records = [...facts, quadsText(members)].join("\n");
+	const query = scope.reasoner.rules(RULE_SET.disjointnessQuery);
+	const clashing = await selected(scope, await claimChecks(scope.reasoner.rules(RULE_SET.owlRl), query, records, basis.ontologyFacts), written);
 	const claims = await Promise.all(
 		written.map(async (subject): Promise<TAssumedClaim> => {
 			if (clashing.has(curieOf(subject))) {
@@ -91,11 +93,15 @@ async function consistency(scope: TClaimScope, label: string, written: readonly 
 				subject,
 				test,
 				verdict: VERDICT.proved,
-				proof: `the reasoner doesn't entail the ${label} a member of two disjoint classes under the rules of OWL 2 RL from the ontology and the ${label} records it read`,
+				proof: `the rules of OWL 2 RL don't derive the ${label} a member of two disjoint classes, over the ontology and the ${label} records read`,
 			};
 		}),
 	);
-	return { claims, checks: clashing.size === 0 ? [] : [checkN3(CLAIM_CHECK.consistency, premisesText(terms, proof))] };
+	return {
+		claims,
+		// Only a clash reads the reasoner's proof of the query, since each other claim states that nothing of it was derived.
+		checks: clashing.size === 0 ? [] : [checkN3(CLAIM_CHECK.consistency, premisesText(terms, await proofOf(scope, [basis.axioms, basis.closure, records].join("\n"), query)))],
+	};
 }
 
 /** Returns the fields of `topology` whose declared IRI is one of `iris`. */
@@ -119,7 +125,7 @@ function inverseFunctionalIris(scope: TClaimScope): Set<string> {
  *  the records of the types that state one of those values,
  *  read by the store's record query over the value where the type compares that field, so a type's other records never enter the proof.
  *  Returns an empty list for a type that doesn't declare such a property. */
-async function identities(scope: TClaimScope, label: string, written: readonly TRecordName[]): Promise<TAssumedClaims> {
+async function identities(scope: TClaimScope, label: string, written: readonly TRecordName[], claimChecks: TTranslatedCheck): Promise<TAssumedClaims> {
 	const inverseFunctional = inverseFunctionalIris(scope);
 	const persisted = Object.values(scope.domains).flatMap(({ topology }) => (isPersisted(topology) ? [topology] : []));
 	const own = persisted.find(({ persistedAs }) => persistedAs === label);
@@ -162,25 +168,23 @@ async function identities(scope: TClaimScope, label: string, written: readonly T
 	).flat(3);
 	const writtenIds = new Set(written.map(({ id }) => id));
 	const others = stated.filter(({ subject, namedGraph }) => !(writtenIds.has(subject) && namedGraph === label));
-	const { proof } = await explain(scope.reasoner, scope.store, scope.domains, scope.records, {
-		ruleSets: [RULE_SET.owlRl],
-		rules: [
-			basis.axioms,
-			basis.closure,
-			...[...Map.groupBy([...writtenFacts, ...others], ({ namedGraph }) => namedGraph)].map(([graph, facts]) => quadsText(terms.statements(graph, facts))),
-		].join("\n"),
-		query: SAME_AS_QUERY,
-		closedOver: [],
-	});
+	const records = [...Map.groupBy([...writtenFacts, ...others], ({ namedGraph }) => namedGraph)].map(([graph, facts]) => quadsText(terms.statements(graph, facts))).join("\n");
 	const held = new Set(written.map(curieOf));
-	const pairs = proof.gives.flatMap(({ subject, object }) => {
-		const [one, other] = [terms.recordAt(subject), terms.recordAt(DataFactory.namedNode(object.value))];
-		if (one === undefined || other === undefined || subject.equals(object)) return [];
-		const record = { label: one.persistedAs, id: one.id };
-		return held.has(curieOf(record)) ? [{ record, same: { label: other.persistedAs, id: other.id } }] : [];
-	});
+	const pairs = (await claimChecks(scope.reasoner.rules(RULE_SET.owlRl), SAME_AS_QUERY, records, basis.ontologyFacts))
+		.flatMap(({ subject, object }) => {
+			const [one, other] = [terms.recordAt(subject), terms.recordAt(DataFactory.namedNode(object.value))];
+			if (one === undefined || other === undefined || subject.equals(object)) return [];
+			const record = { label: one.persistedAs, id: one.id };
+			return held.has(curieOf(record)) ? [{ record, same: { label: other.persistedAs, id: other.id } }] : [];
+		})
+		// Each written record's identities by the individual it is the same as, so its claims don't depend on the order the clauses derived them.
+		.sort((one, other) => `${one.same.label} ${one.same.id}`.localeCompare(`${other.same.label} ${other.same.id}`));
 	const claims = await Promise.all(pairs.map(({ record, same }) => claimOf(scope, record, `{${curieOf(same)}}`, `the ${record.label} is the ${same.label} ${same.id}`)));
-	return { claims, checks: pairs.length === 0 ? [] : [checkN3(CLAIM_CHECK.identity, premisesText(terms, proof))] };
+	return {
+		claims,
+		// Only an identity reads the reasoner's proof of the pairs, since each other record shares no value the rules read.
+		checks: pairs.length === 0 ? [] : [checkN3(CLAIM_CHECK.identity, premisesText(terms, await proofOf(scope, [basis.axioms, basis.closure, records].join("\n"), SAME_AS_QUERY)))],
+	};
 }
 
 /** The check of `anchor_current` over a stored record (`anchorCurrentCheck`), reading its passages through the edges `quoting`. */
@@ -207,11 +211,11 @@ async function passageClaims(scope: TClaimScope, check: TAnchorCheck, written: r
 
 /** Returns the claims about the records `written` names: each record's consistency with the ontology, each record of the store it
  *  is the same individual as, and, for a record that cites passages, that its passages quote their Bodies as they read. */
-export async function assumedClaims(scope: TClaimScope, written: readonly TRecordName[], check: TAnchorCheck): Promise<TAssumedClaims> {
+export async function assumedClaims(scope: TClaimScope, written: readonly TRecordName[], anchor: TAnchorCheck, claimChecks: TTranslatedCheck): Promise<TAssumedClaims> {
 	const byType = Map.groupBy(written, ({ label }) => label);
 	const [typed, passages] = await Promise.all([
-		Promise.all([...byType].flatMap(([label, records]) => [consistency(scope, label, records), identities(scope, label, records)])),
-		passageClaims(scope, check, written),
+		Promise.all([...byType].flatMap(([label, records]) => [consistency(scope, label, records, claimChecks), identities(scope, label, records, claimChecks)])),
+		passageClaims(scope, anchor, written),
 	]);
 	const claimed = [...typed, passages];
 	return { claims: claimed.flatMap(({ claims }) => claims), checks: claimed.flatMap(({ checks }) => checks) };

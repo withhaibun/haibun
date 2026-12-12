@@ -1,7 +1,8 @@
 /**
  * Checks on the engine that runs haibun.pl, over the clauses EYE's translation generated from N3 rule sets. A rule set and its query
- * are translated when a check first reads them, and their clauses load into the engine once, in a module named by the digest of
- * their text. A check asserts its facts in that module, reads the triples the query selects, and retracts the facts.
+ * are translated when a check first reads them, and their clauses load into the engine once for the process, in a module named by
+ * the digest of their text. A check asserts its facts in that module, reads the triples the query selects, and retracts the facts;
+ * facts it holds from an earlier reading pass them as the engine's terms, so it doesn't read their N3 again.
  */
 import type { Quad } from "@rdfjs/types";
 import { LOG } from "@haibun/core/lib/domains/vocabularies.js";
@@ -12,6 +13,9 @@ import type { TLogicEngine, TReasoner } from "../ports.js";
 
 /** The length of the digest prefix that names a translation's module. */
 const MODULE_DIGEST = 16;
+/** The clauses module of each rule set and query translated so far, by the digest that names it. The engine is one per process, so
+ *  every actuality and every world of the process checks through the clauses translated before it. */
+const loaded = new Map<string, Promise<string>>();
 
 /** Returns the fact/3 terms of the ground triples of N3 text: each triple outside a formula, other than a rule. */
 export const factsOf = (text: string): string[] =>
@@ -19,13 +23,13 @@ export const factsOf = (text: string): string[] =>
 		.filter((quad) => quad.graph.termType === "DefaultGraph" && quad.predicate.value !== LOG.implies)
 		.map((quad) => `fact(${factTermOf(quad.predicate)}, ${factTermOf(quad.subject)}, ${factTermOf(quad.object)})`);
 
-/** A check over translated clauses: the rule set, its query and the facts it reads, each as N3. Returns the triples the query selects. */
-type TTranslatedCheck = (rules: string, query: string, facts: string) => Promise<Quad[]>;
+/** A check over translated clauses: the rule set, its query, the facts it reads as N3, and the facts its caller holds already as the
+ *  engine's terms, which it asserts without reading their N3 again. Returns the triples the query selects. */
+export type TTranslatedCheck = (rules: string, query: string, facts: string, held?: readonly string[]) => Promise<Quad[]>;
 
 /** Returns the checks over the clauses `reasoner` translates and `engine` loads. A rule set that doesn't translate rejects each of
  *  its checks with the rules the translation refused. */
 export function translatedChecks(reasoner: Pick<TReasoner, "translate">, engine: TLogicEngine): TTranslatedCheck {
-	const loaded = new Map<string, Promise<string>>();
 	const moduleOf = (rules: string, query: string): Promise<string> => {
 		const module = `n3_${sha256(`${rules}\n${query}`).slice(0, MODULE_DIGEST)}`;
 		const held = loaded.get(module);
@@ -37,5 +41,5 @@ export function translatedChecks(reasoner: Pick<TReasoner, "translate">, engine:
 		loaded.set(module, loading);
 		return loading;
 	};
-	return async (rules, query, facts) => quadsOf(engine.select(await moduleOf(rules, query), factsOf(facts)));
+	return async (rules, query, facts, held = []) => quadsOf(engine.select(await moduleOf(rules, query), [...held, ...factsOf(facts)]));
 }
