@@ -125,7 +125,7 @@ const ANNOTATED_BODY_STYLE = `
 	shu-annotated-body .annotation-card-modified { ${SHU_METADATA_CSS} margin-bottom: var(--shu-space-1); }
 	.r6o-annotatable { position: relative; -webkit-tap-highlight-color: transparent; }
 	.r6o-annotatable:focus, .r6o-annotatable:focus-visible { outline: none; }
-	.r6o-span-highlight-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden; user-select: none; -webkit-user-select: none; z-index: 1; }
+	.r6o-span-highlight-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden; z-index: 1; }
 	.r6o-span-highlight-layer.hidden { display: none; }
 	.r6o-span-highlight-layer .r6o-annotation { position: absolute; display: block; border-style: solid; border-width: 0; box-sizing: content-box; background: var(--shu-accent-soft); }
 	shu-annotated-body { display: flex; flex-direction: column; align-items: stretch; flex: 1 1 auto; min-height: var(--shu-reading-min-h); gap: var(--shu-space-2); }

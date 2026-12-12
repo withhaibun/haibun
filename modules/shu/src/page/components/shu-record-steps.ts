@@ -69,7 +69,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 			.record-step-btn {
 				display: inline-flex; align-items: center; gap: var(--shu-space-2); padding: var(--shu-space-1) var(--shu-space-4); font-size: var(--shu-font-sm);
 				background: var(--shu-bg-input); color: var(--shu-fg); border: var(--shu-border-w) solid var(--shu-border-strong);
-				border-radius: var(--shu-radius); cursor: pointer; text-decoration: none; user-select: none;
+				border-radius: var(--shu-radius); cursor: pointer; text-decoration: none;
 			}
 			.record-step-btn:hover { background: var(--shu-bg-hover); }
 			.record-step-btn.act { border-color: var(--shu-accent); font-weight: 500; }

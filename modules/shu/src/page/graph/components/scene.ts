@@ -762,7 +762,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 									? nothing
 									: html`<div class="axis-row">
 											<span class="axis-key">finish</span>
-											<span>${finishDay(legend.forecast.finishMs)} from ${forecastText(legend.forecast)}</span>
+											<span>forecast ${finishDay(legend.forecast.finishMs)}, from ${forecastText(legend.forecast)}</span>
 										</div>`
 							}
 							${legend.undated === 0 ? nothing : html`<div class="axis-row"><span class="axis-key">undated</span><span>${legend.undated} placed after their prerequisites</span></div>`}

@@ -43,7 +43,7 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 			ul { margin: 0; padding: 0; list-style: none; overflow-y: auto; flex: 0 0 auto; max-height: inherit; }
 			li { display: flex; align-items: baseline; gap: var(--shu-space-2); padding: var(--shu-space-1) var(--shu-space-3); cursor: pointer; white-space: nowrap; }
 			li.focused, li[role="option"]:hover { background: var(--shu-bg-hover); }
-			li.group { font-size: var(--shu-font-xs); font-weight: 600; letter-spacing: 0.05em; color: var(--shu-fg-faded); background: var(--shu-bg-soft); cursor: default; user-select: none; }
+			li.group { font-size: var(--shu-font-xs); font-weight: 600; letter-spacing: 0.05em; color: var(--shu-fg-faded); background: var(--shu-bg-soft); cursor: default; }
 			li.unmatched { color: var(--shu-fg-faded); font-style: italic; cursor: default; }
 			.mark { flex: 0 0 1.1em; text-align: center; }
 			.option { flex: 1 1 auto; min-width: 0; }

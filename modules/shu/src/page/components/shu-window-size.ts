@@ -24,7 +24,7 @@ class ShuWindowSize extends ShuElement<typeof WindowSizeSchema> {
 		shuBaseStyles,
 		shuSegmentedStyles,
 		css`
-		:host { display: inline-flex; align-items: center; font-size: var(--shu-font-sm); user-select: none; }
+		:host { display: inline-flex; align-items: center; font-size: var(--shu-font-sm); }
 	`,
 	];
 

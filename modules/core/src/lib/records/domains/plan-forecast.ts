@@ -43,10 +43,14 @@ export function planForecastOf(records: Iterable<TPlanRecord>, now: number): TPl
 	return { effortMs, ratio, lanes, finishMs: now + Math.round((effortMs * ratio) / lanes) };
 }
 
-/** Returns the figures a forecast read, in the words a plan states them in: the work it estimated, the share its rows ran to, and the
- *  lanes that share it. */
-export const forecastText = (forecast: TPlanForecast): string =>
-	`${effortText(forecast.effortMs)} × ${forecast.ratio.toFixed(2)} across ${forecast.lanes} ${forecast.lanes === 1 ? "lane" : "lanes"}`;
+/** Returns the figures a forecast read, in the words a plan states them in: the work its unfinished rows estimate, how many rows are
+ *  worked at once, and, where the finished rows ran to more or less than they estimated, the factor each estimate is multiplied by. */
+export const forecastText = ({ effortMs, ratio, lanes }: TPlanForecast): string => {
+	const atOnce = lanes === 1 ? "one row" : `${lanes} rows`;
+	const factor = ratio.toFixed(2);
+	const measured = factor === "1.00" ? "" : `, each estimate × ${factor} as the finished rows measured`;
+	return `${effortText(effortMs)} of open work, ${atOnce} at a time${measured}`;
+};
 
 /** Returns the day the work finishes, dated on the UTC calendar, which is the day unit a plan's calendar reads in. */
 export const finishDay = (finishMs: number): string => new Date(finishMs).toISOString().slice(0, 10);
