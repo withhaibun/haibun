@@ -102,8 +102,19 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 	protected filterOverrides: Record<string, boolean> = {};
 	/** The class expression of each type whose sample the filter narrows to the records it selects (from <shu-graph-filter>). */
 	protected filterQueries: Record<string, string> = {};
+	/** What the next model the view pushes does to what is drawn: a filter change lays its records out again and frames them
+	 *  ("arrange"), or leaves the places and the camera where they are when the view holds them ("hold"). Every other change
+	 *  (a live batch, a cursor move, a reconnect's re-read) pushes with neither, which keeps the streamed-data path. */
+	private nextModelChange: "arrange" | "hold" | null = null;
+
 	private recencyFilter: TRecencyFilter = { preset: RECENCY_ALL, scope: ACCESS_SCOPE.both };
 	private activeAccessKeys: ReadonlySet<string> | null = null;
+
+	/** Whether this view's reader keeps the places the layout holds and the camera the reader set when the filter changes.
+	 *  Only a view whose head offers the choice changes it; every other view lays the records out again, the default. */
+	protected get holdsPlacesThroughFilter(): boolean {
+		return false;
+	}
 
 	/** The graph scope the host above it provides. */
 	readonly #scope = consumeGraphScope(this);
@@ -189,10 +200,17 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		return this.querySelector("shu-graph-filter");
 	}
 
-	/** Feed the scene the current data slice and refresh the filter's chip source (the filter is host-owned). */
+	/** Feed the scene the current data slice and refresh the filter's chip source (the filter is host-owned). A slice the
+	 *  filter narrowed is laid out again and framed, so the records left don't stand among the space of the ones hidden. */
 	protected pushSceneModel(): void {
 		this.filterEl?.setSource(this.knownClusters, this.cgState.quads, this.activeAccessKeys, this.subjectType);
-		this.scene?.setModel(this.buildSceneModel());
+		const scene = this.scene;
+		if (scene === null) return;
+		const model = this.buildSceneModel();
+		const change = this.nextModelChange;
+		this.nextModelChange = null;
+		if (change === "arrange") scene.arrangeModel(model);
+		else scene.setModel(model, change === "hold");
 	}
 
 	/** Awaited before the first load: the host's scene child exists by then, so the scene outputs every host takes the
@@ -276,6 +294,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 			if (e.detail.recency) this.recencyFilter = e.detail.recency;
 			this.setGraphState({ hiddenPredicates: e.detail.hiddenPredicates, perTypeLimit: e.detail.perTypeLimit });
 			if (this.connecting) return;
+			this.nextModelChange = this.holdsPlacesThroughFilter ? "hold" : "arrange";
 			this.commitOverrides(e.detail.perTypeLimit);
 			void this.refreshRecentAccess();
 		}) as EventListener);
