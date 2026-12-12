@@ -35,7 +35,7 @@ import { readAction, readCeilingOf, writeAction } from "../../domains/actions.js
 import { runAuthorizedWith, runReadingAt } from "../../domains/capability-context.js";
 import { statementsWith, unresolvedReferences } from "../../steps/pipelines/statements.js";
 import { SCHEMA_ACTIVE_ACTION_STATUS, SCHEMA_COMPLETED_ACTION_STATUS, SCHEMA_DESCRIPTION, SCHEMA_POTENTIAL_ACTION_STATUS } from "../../domains/vocabularies.js";
-import { curieOf, referenceTo } from "../domains/unit.js";
+import { curieOf, NODE_KEY, referenceTo, type TUnitWrite, type TUnitWritten } from "../domains/unit.js";
 
 const REPORT = "FieldReport";
 const TASK = "Task";
@@ -67,6 +67,13 @@ const TASK_FIELDS: Record<string, string> = {
 	[LinkRelations.GENERATED_AT_TIME.rel]: "generatedAtTime",
 };
 const REFERENCE_EDGE = { reference: true as const };
+/** A text of two rows that cites two records the store doesn't hold, both with the same relation. */
+const TEXT_OF_THE_REPORT = [
+	'- [ ] <a id="Task:one"></a> **One task**',
+	'- [ ] <a id="Task:two"></a> **Two tasks**',
+	"",
+	"The report [first:cites](#FieldReport:absent-1) and [second:cites](#FieldReport:absent-2) on its own.",
+].join("\n");
 const DECLARED: Record<string, TDeclaredType> = Object.fromEntries([
 	...[noteDomainDefinition, bodyDomainDefinition, specificResourceDomainDefinition, textQuoteSelectorDomainDefinition, readingDomainDefinition].map(declaredTypeOf),
 	[
@@ -118,6 +125,26 @@ const PUBLIC_READER = [readAction(Access.public)];
 
 const edgesOf = async (store: QuadStore, label: string, subject: string, rel: string) =>
 	(await store.query({ subject, predicate: rel, namedGraph: label })).map((q) => String(q.object));
+
+/** `store` with each batch of units it writes recorded in `batches`, and the type of each record it writes on its own in `singles`. */
+function countingWrites(store: QuadStore, batches: TUnitWrite[][], singles: string[]): QuadStore {
+	return new Proxy(store, {
+		get: (target, key, receiver) => {
+			const value = Reflect.get(target, key, receiver) as unknown;
+			if (key === "writeMany")
+				return (units: readonly TUnitWrite[]): Promise<TUnitWritten[]> => {
+					batches.push([...units]);
+					return target.writeMany(units);
+				};
+			if (key === "merge" || key === "create")
+				return (node: Record<string, unknown>): Promise<string> => {
+					singles.push(String(node[NODE_KEY.type]));
+					return (value as (written: Record<string, unknown>) => Promise<string>).call(target, node);
+				};
+			return value;
+		},
+	});
+}
 const statedOf = async (store: QuadStore, label: string, id: string) =>
 	(await store.readRecord({ label: READING_LABEL, schema: ReadingSchema }, readingIdFor(label, id), AccessQuery.all))?.stated.map((entry) =>
 		fromJsonText(StatedRecordSchema).parse(entry),
@@ -197,6 +224,19 @@ describe("a reading's forward references", () => {
 		await report("absent-1", Access.public);
 		expect((await statementsWith(store, CITES.rel))[0]?.unresolved, "a written record resolves it").toBeUndefined();
 		expect(await unresolvedReferences(store)).toEqual([]);
+	});
+
+	it("hands the store its declared records, its references and its edges as two batches, and the links of one relation as one unit", async () => {
+		const batches: TUnitWrite[][] = [];
+		const singles: string[] = [];
+		await readTypedLinks(countingWrites(store, batches, singles), vocab, source, TEXT_OF_THE_REPORT, READ_AT);
+		// The two rows' records are one batch; the second holds a reference for each absent record the text cites and one edge unit for
+		// the two cites links, which share the record they start from and the relation.
+		expect(
+			batches.map((units) => units.length),
+			`the reading wrote its records in batches of ${batches.map((units) => units.length).join(", ")}`,
+		).toEqual([2, 3]);
+		expect(singles, `the reading wrote a record on its own: ${singles.join(", ")}`).toEqual([READING_LABEL, READING_LABEL]);
 	});
 
 	it("refuses a typed link to a part of an absent record, as unheld, with the type's records as its remedy", async () => {
