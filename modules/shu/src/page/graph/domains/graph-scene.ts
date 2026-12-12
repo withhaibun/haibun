@@ -17,7 +17,7 @@ type MarkKind = (typeof MARK_KINDS)[number];
 export type TLaneSection = { id: string; title: string };
 
 export type LayoutRole =
-	| { kind: "free" }
+	| { kind: "free"; section?: TLaneSection } // without a span of its own: a calendar places it at the axis start, on a lane of its section
 	| { kind: "time"; start: number; end: number; section?: TLaneSection } // calendar: an epoch-ms span → a z time-axis + a lane, in its section
 	| { kind: "geo"; lat: number; lon: number } // map: lat/long → x/y
 	| { kind: "xyz"; x: number; y: number; z: number }; // explicit 3D coordinates

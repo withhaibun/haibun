@@ -185,7 +185,7 @@ describe("the edges a grouping by folder draws as its boxes", () => {
 
 	it("draws the same edges as the sections of the gantt view", () => {
 		const layout = filedIn({ grouped: true, viewType: VIEW.gantt });
-		expect(layout.adornment?.sections.length, "a section for each folder").toBe(Object.keys(MAILBOX.folders).length);
+		expect(layout.adornment?.sections.length, "a section for each folder, and one for the folders, which are in none").toBe(Object.keys(MAILBOX.folders).length + 1);
 		expect(predicatesOf(layout)).toEqual(Array(filed).fill(IN_FOLDER));
 	});
 
