@@ -63,4 +63,20 @@ describe("shu-tooltip", () => {
 		expect(tooltip.matches(":focus-within")).toBe(true);
 		expect(ShuTooltip.styles.map((style) => style.cssText).join(" ")).toContain(":host(:focus-within) .tooltip-box");
 	});
+
+	it("closes the box once the slotted element is pressed, so the box covers nothing beside a pressed element, and opens it on the next hover", async () => {
+		const host = document.body.appendChild(document.createElement("div"));
+		render(html`<shu-tooltip .text=${STORED}><button type="button">Press</button></shu-tooltip>`, host);
+		const tooltip = host.querySelector<ShuTooltip>(SHU_TAG.TOOLTIP);
+		const button = tooltip?.querySelector("button");
+		if (tooltip == null || button == null) throw new Error("the tooltip doesn't hold the slotted button");
+		await tooltip.updateComplete;
+		button.click();
+		await tooltip.updateComplete;
+		expect(tooltip.hasAttribute("dismissed")).toBe(true);
+		tooltip.dispatchEvent(new Event("pointerenter"));
+		await tooltip.updateComplete;
+		expect(tooltip.hasAttribute("dismissed")).toBe(false);
+		expect(ShuTooltip.styles.map((style) => style.cssText).join(" ")).toContain(":host([dismissed]) .tooltip-box");
+	});
 });

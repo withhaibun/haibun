@@ -18,11 +18,8 @@ export const NET_NARROWS_BY_HOST = false;
 
 /** The addresses of this machine alone: where a run reaches the instance it started, the store it keeps and the browser it drives. The
  *  rule the config states is about another host, so the egress gate admits these whatever the config names, and where Node scopes the
- *  grant these ride the flag, so the grant and the check state one list. A name below `.localhost` is one of these too: no resolver
- *  query goes out for it (RFC 6761 §6.3) and it resolves to the loopback address, so a run reaches a second instance, or a second origin
- *  of one instance, by such a name as by `localhost`, which is how a page keeps a key store of its own per origin, as passkey pairing
- *  needs a domain rather than an IP address. */
-export const LOOPBACK_HOSTS: readonly string[] = ["127.0.0.0/8", "[::1]", "localhost", "*.localhost"];
+ *  grant these ride the flag, so the grant and the check state one list. */
+export const LOOPBACK_HOSTS: readonly string[] = ["127.0.0.0/8", "[::1]", "localhost"];
 
 /** A label of a host name: letters, digits and inner hyphens, to 63 characters (RFC 1035). */
 const LABEL = "[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?";
