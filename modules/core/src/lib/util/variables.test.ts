@@ -1,11 +1,13 @@
-import { describe, it, expect } from "vitest";
-import { passWithDefaults, TEST_BASE_OPTIONS } from "../test/lib.js";
+import { beforeAll, describe, it, expect } from "vitest";
+import { passWithDefaults, TEST_BASE_OPTIONS, warmPipeline } from "../test/lib.js";
 import { LogicStepper } from "../test/logic-stepper.js";
 import VariablesStepper from "../../steps/variables-stepper.js";
 import Haibun from "../../steps/haibun-stepper.js";
 import { Origin } from "../domains/protocol.js";
 
 const steppers = [VariablesStepper, Haibun, LogicStepper];
+
+beforeAll(warmPipeline);
 
 describe("variables integration", () => {
 	it("resolves variables from world", async () => {

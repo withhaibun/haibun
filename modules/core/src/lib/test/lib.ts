@@ -14,6 +14,7 @@ import { CALLER_KIND, inCall, verifiedCallerAt, type TCallContext } from "../dom
 import { HOLDER_KIND } from "../domains/caveats.js";
 import { actualityMachine } from "../actuality/machines/actuality.js";
 import { asFeatures, TEST_BASE } from "./resolver-features.js";
+import TestSteps from "./TestSteps.js";
 import { Runner } from "../pipelines/runner.js";
 import type { TProver } from "../actuality/ports.js";
 import { FeatureVariables, secretsOf } from "../actuality/pipelines/feature-variables.js";
@@ -67,6 +68,14 @@ export async function warmPipeline(): Promise<void> {
 	const [Logic] = await getSteppers([LOGIC_STEPPER]);
 	if (Logic === undefined) throw new Error(`${LOGIC_STEPPER} didn't load; install @haibun/logic`);
 	await testWithDefaults("", [Logic]);
+}
+/** Warms as `warmPipeline` does, then proves one line through `useSteppers`, so the clauses their steps declare are translated for the
+ *  process too. A stepper that declares steps brings a rule set the engine hasn't seen, and the first proof of one of its lines waits on
+ *  that translation; a file whose own stepper declares steps calls this with them, so no test of the file waits on it. Call it in
+ *  `beforeAll`, whose hook has a budget of its own. */
+export async function warmSteppers(useSteppers: CStepper[]): Promise<void> {
+	await warmPipeline();
+	await testWithDefaults("passes", [TestSteps, ...useSteppers]);
 }
 export async function failWithDefaults(
 	featuresIn: TTestFeatures | string,

@@ -1,7 +1,7 @@
-import { describe, it, expect } from "vitest";
+import { beforeAll, describe, it, expect } from "vitest";
 import { AStepper, TFeatureStep } from "../../steps/domains/stepper.js";
 import { OK } from "../../domains/protocol.js";
-import { passWithDefaults, DEF_PROTO_OPTIONS, failWithDefaults } from "../../test/lib.js";
+import { passWithDefaults, DEF_PROTO_OPTIONS, failWithDefaults, warmPipeline } from "../../test/lib.js";
 import { LogicStepper } from "../../test/logic-stepper.js";
 import { actionNotOK } from "../../domains/util.js";
 import { proveStatements, stepperContext } from "./step-dispatch.js";
@@ -36,6 +36,8 @@ class StatementTestStepper extends AStepper {
 		},
 	});
 }
+
+beforeAll(warmPipeline);
 
 describe("statement type", () => {
 	it("executes a statement that resolves to a step", async () => {

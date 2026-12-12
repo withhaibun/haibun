@@ -1,8 +1,10 @@
-import { describe, it, expect } from "vitest";
-import { testWithWorld, getDefaultWorld } from "../lib/test/lib.js";
+import { beforeAll, describe, it, expect } from "vitest";
+import { getDefaultWorld, testWithWorld, warmPipeline } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import VariablesStepper from "./variables-stepper.js";
 import Haibun from "./haibun-stepper.js";
+
+beforeAll(warmPipeline);
 
 describe("onEvent hook infrastructure", () => {
 	it("EventLogger emits events while a step runs", async () => {

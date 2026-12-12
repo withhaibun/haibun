@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
-import { getDefaultWorld, passWithDefaults, TEST_BASE_OPTIONS } from "../lib/test/lib.js";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { getDefaultWorld, passWithDefaults, TEST_BASE_OPTIONS, warmSteppers } from "../lib/test/lib.js";
 import { mapDefinitionsToDomains } from "../lib/domains/domains.js";
 import { urakataTaskDomainDefinition } from "../lib/domains/urakata.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
@@ -73,6 +73,8 @@ class DeclaringStepper extends AStepper implements IHasCycles {
 	};
 	steps = declareSteps({});
 }
+
+beforeAll(() => warmSteppers([VariablesStepper, Haibun, UrakataStepper, TickHarnessStepper, LogicStepper]));
 
 describe("a ticker a stepper declares", () => {
 	it("registers once each stepper's startFeature has returned, and runs during the feature", async () => {

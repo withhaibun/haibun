@@ -1,10 +1,12 @@
-import { describe, expect, it } from "vitest";
-import { getDefaultWorld, testWithWorld } from "../lib/test/lib.js";
+import { beforeAll, describe, expect, it } from "vitest";
+import { getDefaultWorld, testWithWorld, warmPipeline } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import { PRINCIPAL_LABEL, AccessQuery } from "../lib/domains/resources.js";
 import { recordOf } from "../lib/records/pipelines/record-reads.js";
 import AuthorityStepper from "./authority-stepper.js";
 import ResourcesStepper from "./resources-stepper.js";
+
+beforeAll(warmPipeline);
 
 describe("AuthorityStepper site naming (federation bootstrap)", () => {
 	it("assigns did:site:<mine>.<n> to each connecting site, durably counting from persisted Principals so n never repeats", async () => {

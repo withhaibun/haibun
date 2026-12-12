@@ -1,5 +1,5 @@
-import { describe, it, expect } from "vitest";
-import { passWithDefaults } from "../lib/test/lib.js";
+import { beforeAll, describe, it, expect } from "vitest";
+import { passWithDefaults, warmPipeline } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import VariablesStepper from "./variables-stepper.js";
 import { Access, AccessQuery } from "../lib/domains/resources.js";
@@ -19,6 +19,8 @@ async function topologyOf(res: Awaited<ReturnType<typeof passWithDefaults>>, key
 	const record = await res.world.shared.getStore().readRecord({ label: DOMAIN_LABEL, schema: DomainRecordSchema }, key, AccessQuery.all);
 	return TopologySchema.parse(record?.topology);
 }
+
+beforeAll(warmPipeline);
 
 describe("set of {domain} by, declare a hypermedia domain, which its Domain record states", () => {
 	it("prose form registers a domain with vertex topology", async () => {

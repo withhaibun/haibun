@@ -1,8 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { AStepper, READING } from "@haibun/core/lib/astepper.js";
 import { OK } from "@haibun/core/lib/domains/protocol.js";
 import { EVERY_ACTION } from "@haibun/core/lib/domains/actions.js";
-import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
+import { getDefaultWorld, warmPipeline } from "@haibun/core/lib/test/lib.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import { StepRegistry } from "@haibun/core/lib/step-registry.js";
 import { SessionAuthority } from "@haibun/core/lib/pipelines/session-authority.js";
@@ -84,6 +84,8 @@ async function relayed(presented: string[], held: string[], restsOn?: TRestsOn) 
 		world.shared.getStore().get(formatRecordName({ actuality: actualityFeatureOf(world.tag), path: [...seqPath, ...under] }), field, SEQ_PATH_LABEL);
 	return { result: await dispatchCall(within, caller, called.featureStep, {}), fieldOf };
 }
+
+beforeAll(warmPipeline);
 
 describe("a call's nested steps", () => {
 	it("invoke from what the caller holds, so a statement's node runs under the held action that allows it", async () => {
