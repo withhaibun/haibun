@@ -126,12 +126,16 @@ export const recordsWhere = (store: IQuadStore, label: string, field: string, va
  *  reads the records that state one of them in one read keyed by the values, and its other records never enter the proof. A type that
  *  states the field but declares no column over it leaves nothing to read by value, so its records are read whole. Throws where a read
  *  the store could serve by its index instead needs the reasoner. */
-export function recordsHoldingValues(store: IQuadStore, declarations: TReadDeclarations, label: string, field: string, values: readonly string[]): Promise<Record<string, unknown>[]> {
+export function recordsHoldingValues(
+	store: IQuadStore,
+	declarations: TReadDeclarations,
+	label: string,
+	field: string,
+	values: readonly string[],
+): Promise<Record<string, unknown>[]> {
 	if (values.length === 0) return Promise.resolve([]);
 	const filterable = filterableOf(declarations);
-	const filters = filterable.fieldsOf(label).includes(field)
-		? indexCompiled(anyOf(values.map((value) => hasValue(field, value))), label, filterable, READ_RECORDS).filters
-		: [];
+	const filters = filterable.fieldsOf(label).includes(field) ? indexCompiled(anyOf(values.map((value) => hasValue(field, value))), label, filterable, READ_RECORDS).filters : [];
 	return readUpTo(store, { label, accessLevel: HELD_LEVELS, filters }, MAX_PAGE_ROWS);
 }
 
