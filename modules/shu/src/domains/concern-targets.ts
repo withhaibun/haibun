@@ -355,6 +355,7 @@ export const {
 	"polymorphic-edge": keyed("A relation button in the graph's reading, by its source, predicate and target, each after its length"),
 	"polymorphic-axis-legend": plain("What the axes mean where a view gives them a meaning"),
 	"polymorphic-counts": plain("The graph's status line: what it shows, what it omits and the access of its records"),
+	"polymorphic-no-adapter": plain("What the graph's status line states in place of its counts, where the browser gives the graph's renderer no WebGL2 adapter"),
 	"polymorphic-main-cam": plain("The graph's camera"),
 	"polymorphic-view-type": plain("The choice of how the graph is drawn"),
 	"polymorphic-flatten": plain("The control that draws the graph flat"),
