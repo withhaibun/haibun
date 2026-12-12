@@ -148,7 +148,7 @@ describe("polymorphic paint (mark → three.js geometry, GPU-free)", () => {
 		expect(box.children).toEqual([outline, label?.object]);
 		expect(label?.renderOrder, "the text is drawn over the fill and the outline").toBe(box.renderOrder + MARK_LAYER.text);
 		expect(label?.object.position.z).toBe(-20 + GANTT_LABEL_INSET); // inset from the bar's start (earliest-z) face
-		expect(label?.colors, "the swatch text colour, written on the bar's own fill").toEqual({ text: "#111" });
+		expect(label?.colors, "the swatch text colour, on the bar's own fill, which also outlines it past the bar").toEqual({ text: "#111", fill: "colour:Task" });
 	});
 
 	it("boxShape draws exactly one outline, the rectangle of the bar's face along its length, in the border colour", () => {
@@ -175,11 +175,11 @@ describe("polymorphic paint (mark → three.js geometry, GPU-free)", () => {
 			40 - 2 * GANTT_LABEL_INSET,
 			-20 + GANTT_LABEL_INSET,
 		]);
-		const { text } = markColors(deps.palette, "colour:Task");
-		expect(labels[0]?.colors, "a bar's name is written in the colour the contrast check reads on the fill (scene-theme.test.ts)").toEqual({ text });
+		const { text, fill } = markColors(deps.palette, "colour:Task");
+		expect(labels[0]?.colors, "a bar's name is written in the colour the contrast check reads on the fill (scene-theme.test.ts)").toEqual({ text, fill });
 	});
 
-	it("boxShape holds a name longer than its bar inside the bar, from its start face, cut to its length", () => {
+	it("boxShape starts a name longer than its bar at the bar's start face, to be cut to the bar's length", () => {
 		const { deps, labels } = harness();
 		boxShape(boxMark(6, { label: "a name longer than its bar" }), deps);
 		expect([labels[0]?.object.position.z, labels[0]?.fit], "inset from the bar's start (earliest-z) face, cut to the bar's length").toEqual([

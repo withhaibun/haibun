@@ -46,6 +46,7 @@ export function nodeVisualOf(mark: NodeMark, chipLabel: string, three: ChipThree
 					emphasis: false,
 					laidOut,
 					fit: label.fit,
+					halo: label.colors.fill,
 				}),
 			palette,
 			renderOrder: NODE_RENDER_ORDER,

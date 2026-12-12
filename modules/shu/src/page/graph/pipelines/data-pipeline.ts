@@ -176,7 +176,7 @@ export class DataPipeline {
 		const undated = this.deps
 			.visibleModel()
 			.nodes.filter((n) => !taskIds.has(n.id))
-			.map((n) => ({ id: n.id, role: { kind: "free" } as const }));
+			.map((n) => ({ id: n.id, role: { kind: "free", section: sectionOf(n.id) } as const }));
 		const { placements, scale, adornment } = computeLayout([
 			...tasks.map((t) => ({ id: t.id, role: { kind: "time", start: t.start, end: t.end, section: sectionOf(t.id) } as const })),
 			...undated,
