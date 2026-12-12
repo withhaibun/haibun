@@ -272,9 +272,9 @@ function installLiveEventStream(source: () => TLiveStreamSource): TEventStream {
 	return stream;
 }
 
-/** An address of the run at `path`, built on the site's own origin rather than on the page's address: a page opened through a
- *  site's basic auth holds the sign-in in its address, and `fetch` refuses a URL that carries credentials, so every address the
- *  page fetches is built on the origin, as the conduit builds its base. */
+/** An address `path` of the site that served the page, built on that site's own origin rather than on the page's address: a page
+ *  opened through a site's basic auth holds the sign-in in its address, and `fetch` refuses a URL that carries credentials, so
+ *  every address the page fetches is built on the origin, as the conduit builds its base. */
 const runAddress = (path: string): string => new URL(path, location.origin).href;
 
 /** Installs the stream of actuality's events at `url` of the site that served the page, signed under a delegation that allows
