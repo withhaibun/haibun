@@ -140,6 +140,13 @@ describe("the rows a text declares", () => {
 		expect(textStatements(row, declaring, DOCUMENT).declared[0]?.fields).toMatchObject({ actionStatus: SCHEMA_ACTIVE_ACTION_STATUS });
 		expect(() => textStatements('- <a id="Note:n"></a> **N** [due:actionStatus](2026-08-01)', declaring, DOCUMENT)).toThrow(/IRI of its term/);
 	});
+	it("refuses a row whose type states what it waits for writing its place in a schedule into its text, and keeps the place a completed row states", () => {
+		const waitingType = { ...NOTE_TYPE, fieldOf: (term: string) => ({ ...FIELDS, [LinkRelations.REQUIRES.rel]: "requires" })[term] };
+		const waiting: TLinkVocabulary = { ...declaring, typeOf: (name) => (name === "Note" ? waitingType : undefined) };
+		expect(() => textStatements('- [ ] <a id="Note:scheduled"></a> **Scheduled**, order 2.', waiting)).toThrow(/states "order 2" in its text/);
+		expect(() => textStatements('- [ ] <a id="Note:scheduled"></a> **Scheduled**, beside.', waiting)).toThrow(/its nesting and its requires links/);
+		expect(textStatements('- [x] <a id="Note:ordered"></a> **Ordered**, order 2, beside.', waiting).declared[0]?.fields.name).toBe("Ordered");
+	});
 });
 
 /** A document at docs/plan/todo.md, whose paths and web addresses name Document records by their location (the vocabulary's `locatedAt`). */
