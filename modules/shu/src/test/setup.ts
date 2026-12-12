@@ -168,8 +168,13 @@ type TShuTestConfig = {
 function servingArtifacts(answer: (url: string, init?: RequestInit) => Response): () => void {
 	const through = globalThis.fetch;
 	const objectUrl = URL.createObjectURL;
-	globalThis.fetch = ((url: string | URL | Request, init?: RequestInit) =>
-		String(url).startsWith(`${ARTIFACTS_ROUTE}/`) ? Promise.resolve(answer(String(url), init)) : through(url, init)) as typeof fetch;
+	globalThis.fetch = ((url: string | URL | Request, init?: RequestInit) => {
+		// A served page fetches an artifact on the address of the site that served it, so the route is that address's path; a
+		// fetch that names the route alone is served the same way.
+		const sent = String(url);
+		const route = typeof location !== "undefined" && sent.startsWith(`${location.origin}/`) ? new URL(sent).pathname : sent;
+		return route.startsWith(`${ARTIFACTS_ROUTE}/`) ? Promise.resolve(answer(sent, init)) : through(url, init);
+	}) as typeof fetch;
 	URL.createObjectURL = () => "blob:artifact";
 	return () => {
 		globalThis.fetch = through;
