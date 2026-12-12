@@ -12,7 +12,7 @@ import type { TDomainMembers } from "@haibun/core/lib/domains/resources.js";
 import { equalTo, outgoingEdgesOf, readUpTo, recordMembers, recordsNamed } from "@haibun/core/lib/records/pipelines/record-reads.js";
 import { READ_RECORDS, filterableOf, type TReadDeclarations } from "@haibun/core/lib/records/derivations/read-records.js";
 import { indexCompiled } from "@haibun/core/lib/records/derivations/compiled-expression.js";
-import { hasValue } from "@haibun/core/lib/records/domains/class-expression.js";
+import { anyOf, hasValue } from "@haibun/core/lib/records/domains/class-expression.js";
 import { FACT_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { FACT_FIELD } from "@haibun/core/lib/records/domains/facts.js";
 import { FACT_POSITIONS, type TFact } from "../domains/logic.js";
@@ -121,14 +121,17 @@ export const stepMembers: TDomainMembers = recordMembers(
 export const recordsWhere = (store: IQuadStore, label: string, field: string, value: string): Promise<Record<string, unknown>[]> =>
 	readUpTo(store, { label, accessLevel: HELD_LEVELS, filters: equalTo({ [field]: value }) }, MAX_PAGE_ROWS);
 
-/** Returns the records of `label` that state `field` as `value`, each as its fields by name, at every level the caller holds. Where
- *  the type's query surface compares the field, the read carries the class expression's value as a filter the store's index runs, so
- *  the store reads the records that state it and its other records never enter the proof. A type that states the field but declares no
- *  column over it leaves nothing to read by value, so its records are read whole. Throws where a read the store could serve by its index
- *  instead needs the reasoner. */
-export function recordsHoldingValue(store: IQuadStore, declarations: TReadDeclarations, label: string, field: string, value: string): Promise<Record<string, unknown>[]> {
+/** Returns the records of `label` that state `field` as one of `values`, each as its fields by name, at every level the caller holds.
+ *  Where the type's query surface compares the field, the read carries every value as one filter the store's index runs, so the store
+ *  reads the records that state one of them in one read keyed by the values, and its other records never enter the proof. A type that
+ *  states the field but declares no column over it leaves nothing to read by value, so its records are read whole. Throws where a read
+ *  the store could serve by its index instead needs the reasoner. */
+export function recordsHoldingValues(store: IQuadStore, declarations: TReadDeclarations, label: string, field: string, values: readonly string[]): Promise<Record<string, unknown>[]> {
+	if (values.length === 0) return Promise.resolve([]);
 	const filterable = filterableOf(declarations);
-	const filters = filterable.fieldsOf(label).includes(field) ? indexCompiled(hasValue(field, value), label, filterable, READ_RECORDS).filters : [];
+	const filters = filterable.fieldsOf(label).includes(field)
+		? indexCompiled(anyOf(values.map((value) => hasValue(field, value))), label, filterable, READ_RECORDS).filters
+		: [];
 	return readUpTo(store, { label, accessLevel: HELD_LEVELS, filters }, MAX_PAGE_ROWS);
 }
 
