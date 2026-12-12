@@ -1,8 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import * as z from "zod";
 import { AStepper, declareSteps, type IHasCycles, type IStepperCycles } from "../domains/stepper.js";
 import { actionNotOK, actionOK } from "../../domains/util.js";
-import { passWithDefaults } from "../../test/lib.js";
+import { passWithDefaults, warmPipeline } from "../../test/lib.js";
 import { TEST_STEP } from "../../test/test-step.js";
 import { Access } from "../../domains/resources.js";
 import { accessBound, inCall } from "../../domains/capability-context.js";
@@ -100,6 +100,8 @@ class ComponentStepper extends AStepper implements IHasCycles {
 		postUndeclared: { description: TEST_STEP, gwta: "call an undeclared step as the poster", action: () => this.asComponent("holdThePoster", POSTER_PARTY) },
 	});
 }
+
+beforeAll(warmPipeline);
 
 describe("a component's call", () => {
 	it("holds the actions the steps it declares require, as the party its protocol proved", async () => {

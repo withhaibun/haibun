@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
-import { DEF_PROTO_OPTIONS, getTestWorldWithOptions, testWithWorld } from "../lib/test/lib.js";
+import { DEF_PROTO_OPTIONS, getTestWorldWithOptions, testWithWorld, warmSteppers } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import VariablesStepper from "./variables-stepper.js";
 import Haibun from "./haibun-stepper.js";
@@ -37,6 +37,8 @@ async function runWithSecrets(lines: string[]) {
 	const stepRecords = await store.query({ namedGraph: SEQ_PATH_LABEL });
 	return { ran, store, events, stepRecords };
 }
+
+beforeAll(() => warmSteppers([VariablesStepper, Haibun, LogicStepper]));
 
 describe("a secret variable's value", () => {
 	it("doesn't reach the variables graph, the clustered sample, the events, the facts or the step records", async () => {

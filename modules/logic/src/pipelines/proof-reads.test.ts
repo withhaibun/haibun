@@ -3,8 +3,8 @@
  * `impure-proof` finding that names the waypoint and the line, and a run whose waypoints state one doesn't start. A proof whose
  * lines each read passes the check.
  */
-import { describe, expect, it } from "vitest";
-import { passWithDefaults } from "@haibun/core/lib/test/lib.js";
+import { beforeAll, describe, expect, it } from "vitest";
+import { passWithDefaults, warmSteppers } from "@haibun/core/lib/test/lib.js";
 import { providesWaypoints, LINT_FINDING } from "@haibun/core/lib/domains/goal-resolution.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { FEATURE_HEADING } from "@haibun/core/lib/domains/feature-headings.js";
@@ -28,6 +28,8 @@ const impureOf = (world: TWorld) => {
 	const steppers = world.runtime.steppers ?? [];
 	return impureProofs(impureProofLines(steppers.filter(providesWaypoints)), linkOf);
 };
+
+beforeAll(() => warmSteppers(STEPPERS));
 
 describe("a waypoint's proof", () => {
 	const proofs = (...waypoints: string[]) => [`${FEATURE_HEADING.wayfare}: Proofs`, 'set left to "yes"', ...waypoints].join("\n");

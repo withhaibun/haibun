@@ -1,7 +1,9 @@
-import { describe, it, expect } from "vitest";
-import { failWithDefaults, passWithDefaults } from "../lib/test/lib.js";
+import { beforeAll, describe, it, expect } from "vitest";
+import { failWithDefaults, passWithDefaults, warmPipeline } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import VariablesStepper from "./variables-stepper.js";
+
+beforeAll(warmPipeline);
 
 describe("every/some with member values", () => {
 	describe("every iterates over member values when domain doesn't have enum values", () => {

@@ -1,5 +1,5 @@
-import { describe, it, expect } from "vitest";
-import { failWithDefaults, passWithDefaults } from "../lib/test/lib.js";
+import { beforeAll, describe, it, expect } from "vitest";
+import { failWithDefaults, passWithDefaults, warmPipeline } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import VariablesStepper from "./variables-stepper.js";
 import Haibun from "./haibun-stepper.js";
@@ -8,6 +8,8 @@ const steppers = [VariablesStepper, Haibun, LogicStepper];
 const featureOf = (content: string) => ({ path: "/features/value-terms.feature", content });
 /** The refusal of the feature `content` states. */
 const refusalOf = async (content: string): Promise<string | undefined> => (await failWithDefaults([featureOf(content)], steppers)).failure?.error?.message;
+
+beforeAll(warmPipeline);
 
 describe("set's value terms", () => {
 	it("sets a variable to the next member of its ordered set, staying at the last member", async () => {

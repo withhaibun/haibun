@@ -1,7 +1,7 @@
-import { describe, it, expect } from "vitest";
+import { beforeAll, describe, it, expect } from "vitest";
 import { OK } from "../../domains/protocol.js";
 import { AStepper } from "../domains/stepper.js";
-import { passWithDefaults, DEF_PROTO_OPTIONS, failWithDefaults } from "../../test/lib.js";
+import { passWithDefaults, DEF_PROTO_OPTIONS, failWithDefaults, warmSteppers } from "../../test/lib.js";
 import { LogicStepper } from "../../test/logic-stepper.js";
 import { DOMAIN_STATEMENT } from "../../domains/domains.js";
 import { TEST_STEP } from "../../test/test-step.js";
@@ -21,6 +21,8 @@ class StatementTestStepper extends AStepper {
 		},
 	});
 }
+
+beforeAll(() => warmSteppers([StatementTestStepper, LogicStepper]));
 
 describe("multi statement variables", () => {
 	it("executes both embedded statements (validated by resolver)", async () => {

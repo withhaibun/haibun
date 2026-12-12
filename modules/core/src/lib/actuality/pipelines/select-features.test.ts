@@ -2,8 +2,8 @@
  * An actuality given the planned features executes those, in the planned order, and leaves the rest unrun; one without a plan executes
  * every feature as listed.
  */
-import { describe, expect, it } from "vitest";
-import { getDefaultWorld, testWithWorld } from "../../test/lib.js";
+import { beforeAll, describe, expect, it } from "vitest";
+import { getDefaultWorld, testWithWorld, warmPipeline } from "../../test/lib.js";
 import Haibun from "../../../steps/haibun-stepper.js";
 import VariablesStepper from "../../../steps/variables-stepper.js";
 
@@ -17,6 +17,8 @@ async function executed(planned?: string[]) {
 	const result = await testWithWorld(world, FEATURES, [Haibun, VariablesStepper]);
 	return result.featureResults.map(({ path }) => path);
 }
+
+beforeAll(warmPipeline);
 
 describe("the features an actuality executes", () => {
 	it("executes the planned features in the planned order and leaves the rest unrun", async () => {
