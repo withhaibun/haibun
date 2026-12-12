@@ -11,10 +11,10 @@ import { EngineGovernor } from "./adapters/engine.js";
 import { aframeLoop, Drawing, type TAframeScene } from "./adapters/frame-loop.js";
 import { FrameTime, type TFenceGl } from "./adapters/frame-time.js";
 import { SnapshotStore } from "./machines/snapshot-store.js";
-import { pageLog } from "../root.js";
+import { pageHeldDocuments, pageLog } from "../root.js";
 import type { TGraphContextDocument, TGraphEngine, TGraphFrameLoop, TGraphFrameTime } from "./ports.js";
 
-const CONTEXT_DOCUMENT_KEY = "__SHU_GRAPH_CONTEXT_DOCUMENT__";
+export const CONTEXT_DOCUMENT_KEY = "__SHU_GRAPH_CONTEXT_DOCUMENT__";
 export const SNAPSHOTS_KEY = "__SHU_GRAPH_SNAPSHOTS__";
 
 declare global {
@@ -37,7 +37,7 @@ export const graphFrameTime = (webgl: () => TFenceGl | undefined, windowSamples:
 
 /** The graph's JSON-LD context document, held by the page: one reader of the served context, shared by every view that
  *  scopes it to the type it shows. */
-export const pageGraphContextDocument = (): TGraphContextDocument => pagePinned(CONTEXT_DOCUMENT_KEY, contextDocument);
+export const pageGraphContextDocument = (): TGraphContextDocument => pagePinned(CONTEXT_DOCUMENT_KEY, () => contextDocument(pageHeldDocuments));
 
 /** The page's graph snapshots, one store for the page: the app and an external view, each a bundle of its own, read the
  *  same snapshots and view context. */

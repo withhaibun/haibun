@@ -6,7 +6,8 @@ import type { AStepper } from "@haibun/core/lib/astepper.js";
 import type { TTaskStatesPorts } from "@haibun/core/lib/records/pipelines/task-states.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
-import { LinkRelations, SCENE_LABEL, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { contextDocumentAddress, HAIBUN_NS, LinkRelations, SCENE_LABEL, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { getJsonLdContext } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import { SEQ_PATH_FIELD, actualityFeatureOf } from "@haibun/core/lib/seq-path.js";
 import { stepDefinitions } from "@haibun/core/lib/steps/pipelines/discover-steps.js";
@@ -196,8 +197,12 @@ export async function reportHtml(scope: TReportScope): Promise<string> {
 		cache: carriedActuality(actualityFeatureOf(world.tag), registry, graph === undefined ? [] : graph.quads),
 		labelFont: carriedLabelFont(scope.bundles.labelFont(), scope.bundles.labelFontRanges(), { font: scope.bundles.mathFont(), points: MATH_CODE_POINTS }),
 	} satisfies THydration);
+	// Each record this file carries refers to the context document by its address. A page opened from the file has no site to
+	// read that address from, so the file holds the document once, under the address its own actuality serves it at, which is
+	// the address of the document its records name (`page/adapters/held-documents.ts` reads it from here).
+	const documents = { [contextDocumentAddress(HAIBUN_NS)]: getJsonLdContext(world.domains, HAIBUN_NS, world.runtime.records) };
 	const bundle = scope.bundles.whole(bundleFileName(BUNDLE_NAMES.report));
-	const payload = JSON.stringify({ bundle, hydration, scripts: inlineScriptsForView(world.domains, components) });
+	const payload = JSON.stringify({ bundle, hydration, scripts: inlineScriptsForView(world.domains, components), documents });
 	const obscured = world.shared.obscured(payload);
 	return buildReportHtml(".", scope.compressed ? { gzipped: Buffer.from(await scope.gzip(obscured)).toString("base64") } : { plain: obscured });
 }

@@ -115,6 +115,15 @@ export type THydrationElement = {
 	take(): string | undefined;
 };
 
+/** The shared documents a page holds beside its own code, by the address each is served at. A report's file holds the
+ *  documents its records refer to; a page a site serves holds none. */
+export type THeldDocuments = {
+	/** Returns the document the page holds for `address`, or undefined where it holds none, so the caller reads the address
+	 *  itself. A file names the address of the site that wrote it, which a page opened from the file can't reach, so a held
+	 *  document serves that address by its path alone. */
+	holds(address: string): unknown | undefined;
+};
+
 /** The reader's authority on the page, which the page's start installs from the authority area (`page/authority/`). */
 export type TAuthority = {
 	/** Whether the page holds what `action` requires. */

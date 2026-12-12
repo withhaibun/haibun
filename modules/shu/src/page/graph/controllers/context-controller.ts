@@ -2,7 +2,7 @@
  * The graph's JSON-LD context as a view reads it: the context document the page serves, read through the graph's context
  * port, narrowed to the type the view shows.
  */
-import { CONTEXT_DOCUMENT } from "../../../domains/elements.js";
+import { CONTEXT_DOCUMENT } from "@haibun/core/lib/domains/resources.js";
 import { pageGraphContextDocument } from "../root.js";
 import { typeContext } from "../derivations/jsonld-context-scope.js";
 
