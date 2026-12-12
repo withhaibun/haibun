@@ -27,6 +27,7 @@ import { testStepRecord } from "@haibun/core/lib/test/declared-types.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { logicEngine, reasoner } from "../root.js";
 import { contractChecks, contractProofs } from "../pipelines/contract-checks.js";
+import { translatedChecks } from "../pipelines/translated.js";
 import { proofFrames } from "../derivations/proof-frames.js";
 import { recordTermsOf } from "../pipelines/record-terms.js";
 import { ANCHOR_RELATIONS, anchorCurrentCheck } from "./anchor-relations.js";
@@ -103,15 +104,16 @@ describe("anchor_current", () => {
 			[EVIDENCE_EDGE.rel]: referenceTo(anchor.label, anchor.id),
 		});
 		const scope = { reasoner: reasoner(), store, domains: world.domains, records: world.runtime.records };
+		const claimChecks = translatedChecks(reasoner(), await logicEngine());
 		const check: TAnchorCheck = async (record, quoting) => {
 			const call = { parameters: { record: referenceTo(record.label, record.id) }, principal: "did:key:zReader" };
 			const { verdicts, facts } = await (await checking)(world, anchorCurrentCheck("record", quoting), call);
 			return { ...itemAt(verdicts, 0), facts };
 		};
 		const passages = async () =>
-			(await assumedClaims(scope, [finding], check)).claims.find(({ test }) => test === `the ${finding.label}'s passages quote their Bodies as they read`)?.verdict;
+			(await assumedClaims(scope, [finding], check, claimChecks)).claims.find(({ test }) => test === `the ${finding.label}'s passages quote their Bodies as they read`)?.verdict;
 		expect(await passages()).toBe(VERDICT.proved);
-		const { checks } = await assumedClaims(scope, [finding], check);
+		const { checks } = await assumedClaims(scope, [finding], check, claimChecks);
 		const frames = proofFrames(
 			await contractProofs(ANCHOR_RELATIONS, reasoner(), checks.join("\n")),
 			{ persistedAs: "SeqPath", id: "the-step" },
