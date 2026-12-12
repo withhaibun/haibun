@@ -58,6 +58,16 @@ const pageBuild = (): Promise<Record<string, string>> => {
 
 type TBox = { width: number; height: number };
 
+/** The page script that takes the browser's WebGL adapters away: every canvas is handed no context, as it is on a machine whose GPU
+ *  the browser can't reach. A test installs it before the page's own code runs, so the graph's renderer is built without an adapter. */
+export const WITHOUT_WEBGL = `(() => {
+	const getContext = HTMLCanvasElement.prototype.getContext;
+	const webgl = ["webgl2", "webgl", "experimental-webgl"];
+	HTMLCanvasElement.prototype.getContext = function (type, options) {
+		return webgl.includes(String(type)) ? null : getContext.call(this, type, options);
+	};
+})();`;
+
 /** The view's box on the page: fixed, so a test that resizes it has a known starting size. */
 export const BOX: TBox = { width: 1000, height: 700 };
 
@@ -270,8 +280,10 @@ const CLEAR_OF_NODES_PX = 48;
 /** The page as a test opens it: the page's entry started, the view mounted in a box of `box`, at `deviceScaleFactor`. */
 export type TOpenedPage = { page: Page; errors(): string[]; close(): Promise<void> };
 
-/** Opens the page with the view mounted, and waits for its scene to hold a camera and a sized canvas. */
-export async function openPolymorphicPage(opts: { external: boolean; box: TBox; column?: boolean; deviceScaleFactor: number }): Promise<TOpenedPage> {
+/** Opens the page with the view mounted, and waits for its scene to hold a camera and a sized canvas. Where `adapter` is false, the
+ *  browser gives the page no WebGL adapter, so no scene is built to wait for: the wait is for the view's own status line. */
+export async function openPolymorphicPage(opts: { external: boolean; box: TBox; column?: boolean; deviceScaleFactor: number; adapter?: boolean }): Promise<TOpenedPage> {
+	const hasAdapter = opts.adapter !== false;
 	const html = pageWith(opts.external, opts.box, opts.column ?? false);
 	const built = await pageBuild();
 	const opened = await openTestPage(
@@ -288,11 +300,14 @@ export async function openPolymorphicPage(opts: { external: boolean; box: TBox; 
 			} else return false;
 			return true;
 		},
-		{ viewport: { width: 1400, height: 900 }, deviceScaleFactor: opts.deviceScaleFactor },
+		{ viewport: { width: 1400, height: 900 }, deviceScaleFactor: opts.deviceScaleFactor, initScript: hasAdapter ? undefined : WITHOUT_WEBGL },
 	);
 	const { url, page, pageErrors, failures, close } = opened;
 	try {
 		await page.goto(url);
+		await page.waitForFunction(() => document.querySelector("shu-polymorphic-graph-view .view-status") !== null, undefined, { timeout: PAGE_OPEN_TIMEOUT_MS });
+		// Without an adapter the page builds no scene, so the scene's camera and canvas are never there to wait for.
+		if (!hasAdapter) return { page, errors: () => pageErrors, close };
 		await page.waitForFunction(
 			() => {
 				const fe = document.querySelector("shu-polymorphic-graph-view");

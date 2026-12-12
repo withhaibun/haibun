@@ -4,7 +4,8 @@
  * arrives first.
  */
 import { describe, expect, it } from "vitest";
-import { latestStep, readsEveryStatement, statedAboutFirst, statedCounts, visibleGraphLd } from "./summary.js";
+import { latestStep, readsEveryStatement, statedAboutFirst, statedCounts, statedDrawing, visibleGraphLd } from "./summary.js";
+import { LACKS_WEBGL2, type TDrawing } from "../domains/drawing.js";
 import { accessScope } from "../../derivations/access.js";
 import { SEQ_PATH_LABEL, Access } from "@haibun/core/lib/domains/resources.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
@@ -106,5 +107,24 @@ describe("what the status line states of what the graph shows", () => {
 	it("states the pruned nodes only where prune is set", () => {
 		expect(statedCounts({ ...counts, pruned: 5 }, true, accessScope([]))).toContain("5 pruned");
 		expect(statedCounts({ ...counts, pruned: 5 }, false, accessScope([]))).not.toContain("pruned");
+	});
+});
+
+describe("what the status line states of the graph's drawing", () => {
+	const empty = { nodes: 0, references: 0, edges: 0, relTypes: 0, asGroups: 0, omitted: { total: 0, saturated: false }, pruned: 0 };
+	const undrawn: TDrawing = { draws: false, lacks: LACKS_WEBGL2 };
+
+	it("states the counts of an empty graph, which is what a graph the browser never drew must not read as", () => {
+		expect(statedDrawing({ draws: true }, empty, false, accessScope([]))).toBe("0 nodes · 0 edges (0 types)");
+		expect(statedDrawing({ draws: true }, { ...empty, nodes: 7 }, false, accessScope([]))).toContain("7 nodes");
+	});
+
+	it("states what the browser lacks where it hands the renderer no adapter, and counts no nodes", () => {
+		expect(statedDrawing(undrawn, empty, false, accessScope([]))).toBe("the browser gives this graph no WebGL2 adapter, so the graph draws no node");
+		expect(statedDrawing(undrawn, null, false, accessScope([])), "the reading holds no count of a drawing the view never got").not.toMatch(/\d+ nodes/);
+	});
+
+	it("states nothing of a drawing the scene hasn't counted yet", () => {
+		expect(statedDrawing({ draws: true }, null, false, accessScope([]))).toBe("");
 	});
 });
