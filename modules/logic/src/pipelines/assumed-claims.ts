@@ -19,7 +19,7 @@ import { RULE_SET } from "../domains/reasoning.js";
 import { quadsText } from "../derivations/n3.js";
 import { instanceChecked, REFUTED_BY, type TClaimScope } from "./claims.js";
 import { membershipRefuted, queryBasis } from "./members.js";
-import { factsOfRecord, readerOf, recordsHoldingValue } from "./reads.js";
+import { factsOfRecord, readerOf, recordsHoldingValues } from "./reads.js";
 import { explain } from "./reason.js";
 import { ASSUMED_CHECK, CLAIM_CHECK, CLAIM_CHECK_IRIS, checkN3, type TClaimCheck, type TField, type TStatementVerdict } from "@haibun/core/lib/steps/domains/contract.js";
 import { checksIn } from "./contract-checks.js";
@@ -114,8 +114,9 @@ function inverseFunctionalIris(scope: TClaimScope): Set<string> {
 }
 
 /** Returns the claim that a record of `written`, all of the type `label`, is each record of the store the rules entail is the same
- *  individual through an inverse functional property. The records it is the same as are read by value: the claim reads each written
- *  record's own values of the type's inverse functional properties, and only the records of the types that state one of those values,
+ *  individual through an inverse functional property. The records it is the same as are read by value: the claim reads the written
+ *  records' own values of the type's inverse functional properties in one read keyed by the names the step wrote them under, and only
+ *  the records of the types that state one of those values,
  *  read by the store's record query over the value where the type compares that field, so a type's other records never enter the proof.
  *  Returns an empty list for a type that doesn't declare such a property. */
 async function identities(scope: TClaimScope, label: string, written: readonly TRecordName[]): Promise<TAssumedClaims> {
@@ -132,16 +133,17 @@ async function identities(scope: TClaimScope, label: string, written: readonly T
 	const basis = queryBasis(scope.domains);
 	const terms = await basis.termsOf(scope.records);
 	const reader = readerOf(scope.store);
-	// Each written record's values of the type's inverse functional properties, read by subject and held under the IRI the type declares
-	// for the field that states them, then the records of each type that states one of those properties: a type is read by the values of
-	// the property its own field states, by value through the store's record query over the column that field holds, so its other
-	// records never enter the proof.
-	const ownValues = await Promise.all(
-		ownFields.map(async (field) => {
-			const facts = (await Promise.all(written.map(({ id }) => reader.facts({ subject: id, predicate: field, namedGraph: label })))).flat();
-			return { iri: declaredFieldIri(own, field), facts, values: [...new Set(facts.map(({ object }) => String(object)))] };
-		}),
-	);
+	// The written records are read once, keyed by the names the step wrote them under, and each own field's facts are those records'
+	// facts under the field's name. A read per written record costs the store a read of the record and a read of the type's edges for
+	// every record the step wrote, and the store runs them one at a time, so every other statement of the write waits behind them.
+	// Each value is held under the IRI the type declares for the field that states it, then the records of each type that states one of
+	// those properties: a type is read by the values of the property its own field states, by value through the store's record query
+	// over the column that field holds, so its other records never enter the proof.
+	const namedFacts = await reader.named(written);
+	const ownValues = ownFields.map((field) => {
+		const facts = namedFacts.filter(({ predicate }) => predicate === field);
+		return { iri: declaredFieldIri(own, field), facts, values: [...new Set(facts.map(({ object }) => String(object)))] };
+	});
 	const writtenFacts = ownValues.flatMap(({ facts }) => facts);
 	const declarations = readDeclarationsOf(scope.domains, scope.records);
 	const stated = (
@@ -151,8 +153,8 @@ async function identities(scope: TClaimScope, label: string, written: readonly T
 					fieldsWithIris(topology, keys).map(async (field) => {
 						const iri = declaredFieldIri(topology, field);
 						const values = ownValues.find((held) => held.iri === iri)?.values ?? [];
-						const pages = await Promise.all(values.map((value) => recordsHoldingValue(scope.store, declarations, topology.persistedAs, field, value)));
-						return pages.flatMap((records) => records.map((record) => factsOfRecord(topology.persistedAs, record)));
+						const records = await recordsHoldingValues(scope.store, declarations, topology.persistedAs, field, values);
+						return records.map((record) => factsOfRecord(topology.persistedAs, record));
 					}),
 				),
 			),
