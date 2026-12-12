@@ -272,13 +272,18 @@ function installLiveEventStream(source: () => TLiveStreamSource): TEventStream {
 	return stream;
 }
 
+/** An address of the run at `path`, built on the site's own origin rather than on the page's address: a page opened through a
+ *  site's basic auth holds the sign-in in its address, and `fetch` refuses a URL that carries credentials, so every address the
+ *  page fetches is built on the origin, as the conduit builds its base. */
+const runAddress = (path: string): string => new URL(path, location.origin).href;
+
 /** Installs the stream of actuality's events at `url` of the site that served the page, signed under a delegation that allows
  *  following actuality where the page holds one, and reopened after a break after the deployment's delay. */
 export const installServedEventStream = (url: string): TEventStream =>
 	installLiveEventStream(() => ({
-		url,
+		url: runAddress(url),
 		actualityId: pageHydration().actualityId(),
-		headers: (at) => pageAuthorityPort().readingHeaders(new URL(at, location.href).toString(), FOLLOWS_THE_RUN),
+		headers: (at) => pageAuthorityPort().readingHeaders(runAddress(at), FOLLOWS_THE_RUN),
 		reconnectDelayMs: pageHydration().settings().streamReconnectAfterMs,
 	}));
 
@@ -440,4 +445,4 @@ const artifactRead = loadedOnFirstUse(() => import("./adapters/artifact-read.js"
 /** Reads an artifact at `url` of actuality's artifact route under the page's delegation, and returns an object URL of its content.
  *  A page that doesn't show an artifact doesn't load the adapter that reads one. */
 export const readArtifact = async (url: string): Promise<string> =>
-	(await artifactRead()).fetchArtifact(url, await pageAuthorityPort().readingHeaders(new URL(url, location.href).toString(), READS_THE_RUNS_ARTIFACTS));
+	(await artifactRead()).fetchArtifact(runAddress(url), await pageAuthorityPort().readingHeaders(runAddress(url), READS_THE_RUNS_ARTIFACTS));
