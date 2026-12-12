@@ -40,6 +40,16 @@ export function haibunNsForHost(baseOrigin?: string): string {
 	return baseOrigin ? `${stripTrailingSlash(baseOrigin)}${HAIBUN_NS_PATH}` : HAIBUN_NS;
 }
 
+/** Where the site serves haibun's JSON-LD `@context` document: its well-known address, and its alias under the haibun
+ *  namespace. The document served here is the one source of every term a record's field resolves to, so a record states this
+ *  address as its `@context` and doesn't carry a copy of the document. */
+export const CONTEXT_DOCUMENT = { wellKnown: "/.well-known/haibun-context.jsonld", namespace: "/ns/context.jsonld" } as const;
+
+/** Returns the address the context document is read at by a reader whose host serves the haibun namespace `haibunNs`: the
+ *  namespace's own route with the document's file name, so the address a record states is the address that host serves. Pass
+ *  the `haibunNs` of `haibunNsForHost`. */
+export const contextDocumentAddress = (haibunNs: string): string => new URL(CONTEXT_DOCUMENT.namespace.slice(CONTEXT_DOCUMENT.namespace.lastIndexOf("/") + 1), haibunNs).href;
+
 /** IRIs that identify the same resource as a record: an IRI another instance or a file names it by. */
 export const SameAsSchema = z.union([z.string().min(1), z.array(z.string().min(1)).min(1)]);
 

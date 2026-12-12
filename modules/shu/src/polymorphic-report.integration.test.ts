@@ -32,6 +32,7 @@ import { SHU_CONCERNS } from "./domains/concern-targets.js";
 import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { bundlesTestedBy, ensureBuilt } from "@haibun/tooling/bundles.js";
 import { measureResponse, statedAgainst } from "@haibun/core/lib/test/response-size.js";
+import { contextDocumentAddress, HAIBUN_NS } from "@haibun/core/lib/domains/resources.js";
 import { SHU_BUNDLES, SHU_ROOT } from "../scripts/bundles.ts";
 import MonitorStepper from "./monitor-stepper.js";
 import StorageMem from "@haibun/storage-mem/storage-mem-stepper.js";
@@ -49,20 +50,26 @@ beforeAll(async () => {
 	await ensureBuilt(SHU_ROOT, bundlesTestedBy(SHU_ROOT, SHU_BUNDLES, fileURLToPath(import.meta.url)));
 }, BUNDLE_BUILD_TIMEOUT_MS);
 
-/** Pull the inlined component scripts back out of the report's compressed payload. */
-function reportScripts(html: string): string[] {
+/** The report's payload: the bundles, hydration and scripts it carries, read back out of the file's compressed envelope. */
+function reportPayload<T>(html: string): T {
 	const b64 = html.match(/<script[^>]*id="shu-payload"[^>]*>([^<]+)<\/script>/)?.[1];
 	if (!b64) throw new Error("shu-payload script not found in report HTML");
-	const { scripts } = JSON.parse(gunzipSync(Buffer.from(b64, "base64")).toString("utf-8")) as { scripts: string[] };
-	return scripts;
+	return JSON.parse(gunzipSync(Buffer.from(b64, "base64")).toString("utf-8")) as T;
+}
+
+/** Pull the inlined component scripts back out of the report's compressed payload. */
+function reportScripts(html: string): string[] {
+	return reportPayload<{ scripts: string[] }>(html).scripts;
 }
 
 /** What the report holds of actuality, read back out of the payload: the client cache and the replay beside it. */
 function reportHydration(html: string): { cache: { registry?: { steps?: unknown[] } }; viewProducts: Record<string, unknown> } {
-	const b64 = html.match(/<script[^>]*id="shu-payload"[^>]*>([^<]+)<\/script>/)?.[1];
-	if (!b64) throw new Error("shu-payload script not found in report HTML");
-	const { hydration } = JSON.parse(gunzipSync(Buffer.from(b64, "base64")).toString("utf-8")) as { hydration: string };
-	return JSON.parse(hydration);
+	return JSON.parse(reportPayload<{ hydration: string }>(html).hydration);
+}
+
+/** The shared documents the report holds, each under the address a reader of the file reads it at. */
+function reportDocuments(html: string): Record<string, { "@context": Record<string, unknown> }> {
+	return reportPayload<{ documents: Record<string, { "@context": Record<string, unknown> }> }>(html).documents;
 }
 
 /** A step that ran a graph query, as actuality records one: the argument it took carries the graph-query domain and the
@@ -244,6 +251,21 @@ describe("a report carries actuality and the site's declarations, and doesn't ca
 		).toBeLessThanOrEqual(REPORT_BOUND.bytes);
 		expect(carried.bytes, carried.message).toBeLessThanOrEqual(REPORT_ACTUALITY_BOUND.bytes);
 		expect(carried.repeats, carried.message).toBeLessThanOrEqual(REPORT_ACTUALITY_BOUND.repeats);
+	});
+
+	// Every record the file carries names the context document by its address, and a page opened from the file has no site to
+	// read that address from, so the file holds the document once, under the address. It isn't a copy beside each record: the
+	// bounds above are unchanged, since the held document rides outside the carried actuality, which still states no shared
+	// document, and the file's bytes are its bundles and its fonts.
+	it("holds the context document its records name once, under that address", async () => {
+		const held = reportDocuments(await ryeReport("documents", [], 2));
+		const address = contextDocumentAddress(HAIBUN_NS);
+		expect(Object.keys(held), "one document, held under the address a record states").toEqual([address]);
+		const heldDocument = held[address];
+		if (heldDocument === undefined) throw new Error(`the report holds no context document under ${address}`);
+		const served = heldDocument["@context"];
+		expect(served.hbn, "the held document binds haibun's own vocabulary, so a field's term resolves offline").toBe(HAIBUN_NS);
+		expect(served, "the held document states the type the report's graph carries").toHaveProperty(SCHEDULED_TASK_LABEL);
 	});
 
 	it("carries what its views showed, and doesn't carry a response a live page received", async () => {
