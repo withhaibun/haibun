@@ -1,7 +1,8 @@
-/** Each module builds with the shared settings, and references the modules its code imports, so `tsc -b` builds them first; and each
- *  module's test script depends on the scripts of the modules its code and tests import, so a change reruns each module it reaches. */
+/** Each module builds with the shared settings, and references the modules its code imports, so `tsc -b` builds them first; each
+ *  module's test script depends on the scripts of the modules its code and tests import, so a change reruns each module it reaches;
+ *  and every tracked TypeScript file is in one of the projects `npm run compile` builds, so lint reads each file of the repository. */
 import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { trackedFiles } from "@haibun/core/lib/test/group-rules.js";
@@ -62,5 +63,40 @@ describe("each module's test script", () => {
 				.map((name) => `test:${name}`);
 			expect(script?.dependencies ?? [], `test:${module}'s dependencies`).toEqual(expected);
 		}
+	});
+});
+
+/** Each project `npm run compile` builds, with the files each holds: the root manifest's references, walked as `tsc -b` walks them. */
+const compiledProjects = (): { project: string; files: string[] }[] => {
+	const host = {
+		...ts.sys,
+		onUnRecoverableConfigFileDiagnostic: (diagnostic: ts.Diagnostic) => {
+			throw new Error(ts.flattenDiagnosticMessageText(diagnostic.messageText, " "));
+		},
+	};
+	const seen = new Map<string, { project: string; files: string[] }>();
+	const pending = ["tsconfig.json", "tsconfig.tests.json"];
+	while (pending.length > 0) {
+		const config = String(pending.pop());
+		if (seen.has(config)) continue;
+		const parsed = ts.getParsedCommandLineOfConfigFile(join(REPOSITORY, config), {}, host);
+		if (parsed === undefined) continue;
+		seen.set(config, { project: config, files: parsed.fileNames.map((file) => relative(REPOSITORY, file)) });
+		for (const reference of parsed.projectReferences ?? []) {
+			const target = resolve(dirname(join(REPOSITORY, config)), reference.path);
+			pending.push(relative(REPOSITORY, ts.sys.directoryExists(target) ? join(target, "tsconfig.json") : target));
+		}
+	}
+	return [...seen.values()];
+};
+
+describe("the projects `npm run compile` builds", () => {
+	const projects = compiledProjects();
+
+	it("hold every tracked TypeScript file, so lint reads each file of the repository", () => {
+		const compiled = new Set(projects.flatMap(({ files }) => files));
+		const outside = trackedFiles(REPOSITORY, ["*.ts", "*.tsx"]).filter((file) => !compiled.has(file));
+		expect(projects.length, "the projects the root manifest and the tests project reach").toBeGreaterThan(10);
+		expect(outside, `tracked files in no project: ${outside.join(", ")}`).toEqual([]);
 	});
 });

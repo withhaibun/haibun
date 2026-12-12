@@ -6,11 +6,7 @@ import type { TWorld } from "@haibun/core/lib/world.js";
 import { actualURI } from "@haibun/core/lib/domains/actual-uri.js";
 import type { TTwin } from "../ports.js";
 
-type TElementData = {
-	tagName: string;
-	attributes: { name: string; value: string }[];
-	dataURL?: string;
-};
+type TElementData = { tagName: string; attributes: { name: string; value: string }[]; dataURL?: string };
 
 /** The page methods that locate an element; the twin copies each element they locate. */
 const LOCATING_METHODS = ["locator", "getByRole", "getByText", "getByLabel", "getByPlaceholder", "getByAltText", "getByTitle", "getByTestId"] as const;
@@ -84,10 +80,7 @@ export class TwinPage implements TTwin {
 
 			const getElementData = (el: Element): TElementData => ({
 				tagName: el.tagName,
-				attributes: Array.from(el.attributes).map((attr: Attr) => ({
-					name: attr.name,
-					value: attr.value,
-				})),
+				attributes: Array.from(el.attributes).map((attr: Attr) => ({ name: attr.name, value: attr.value })),
 			});
 
 			const parents: TElementData[] = [];
@@ -97,10 +90,7 @@ export class TwinPage implements TTwin {
 				parent = parent.parentElement;
 			}
 
-			const data: { parents: TElementData[]; outerHTML: string; dataURL?: string } = {
-				parents,
-				outerHTML: element.outerHTML,
-			};
+			const data: { parents: TElementData[]; outerHTML: string; dataURL?: string } = { parents, outerHTML: element.outerHTML };
 
 			if (element instanceof HTMLCanvasElement) {
 				data.dataURL = element.toDataURL();
