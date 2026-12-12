@@ -43,6 +43,9 @@ const GrantsReportSchema = z.union([z.object({ grants: z.array(z.enum(Object.val
 export const suiteLanes: TSuite = {
 	concurrency: concurrencyFor(PROCESSORS_PER_CONFIG),
 	rehearsalConcurrency: concurrencyFor(PROCESSORS_PER_REHEARSAL),
+	// The host's processors are what its instances share: a lane holds PROCESSORS_PER_INSTANCE of them for every instance its configs declare,
+	// until its last config ends, so a config that launches several at once doesn't share the host with every other config's instances.
+	instanceCapacity: os.availableParallelism(),
 	portOptions: async (steppers) => declaredPorts(await getSteppers([...steppers])),
 };
 

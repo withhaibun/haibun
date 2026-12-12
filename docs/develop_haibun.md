@@ -49,7 +49,11 @@ runs one config the same way, and `haibun-cli modules/shu/tests a-` runs its fea
 a group whose last pass holds against its present dependencies.
 
 A suite runs its configs at once where the ports they open lie more than 20 apart, and a stepper option declares a port it opens
-(`port` in its declaration). `HAIBUN_PORT_OFFSET` moves each of those ports by a number, so a second checkout runs the same configs on
+(`port` in its declaration). It also counts the instances a config declares: its own, beside every instance config under its directory and
+the template of the spaces its features provision. A config starts only while the host's processors cover the instances already running
+beside the ones it will start, two per instance, and the config that declares most instances starts first, so a config that launches several
+instances at once never shares the host with every other config's instances; a config gives its processors back when its last run ends.
+`HAIBUN_PORT_OFFSET` moves each of those ports by a number, so a second checkout runs the same configs on
 the same host, such as `HAIBUN_PORT_OFFSET=4000 npm run test:e2e -- --once`. A feature derives each port it opens from its config's,
 since an instance it launches opens the port its launcher states. The offset doesn't change a run's key in `actualities.json`, so a run
 with it and one without it share their records.
