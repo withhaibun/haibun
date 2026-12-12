@@ -19,7 +19,17 @@ import { RUN_AUTHORITY, runAuthorizedWith } from "@haibun/core/lib/domains/capab
 import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { DOMAIN_GRAPH_QUERY } from "@haibun/core/lib/quad-types.js";
 import { QuadStore, newStoreChain } from "@haibun/core/lib/quad-store.js";
-import { Access, LinkRelations, PersistedVertexSchema, SCENE_LABEL, SEQ_PATH_LABEL, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
+import {
+	Access,
+	CONTEXT_DOCUMENT,
+	contextDocumentAddress,
+	HAIBUN_NS,
+	LinkRelations,
+	PersistedVertexSchema,
+	SCENE_LABEL,
+	SEQ_PATH_LABEL,
+	type TDomainDefinition,
+} from "@haibun/core/lib/domains/resources.js";
 import { referenceTo, type TNode } from "@haibun/core/lib/records/domains/unit.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { TEST_LEVELS } from "@haibun/core/lib/test/declared-types.js";
@@ -31,8 +41,7 @@ import { PAGE_ADDRESS_BLIP } from "./domains/blips.js";
 import { SHU_CONCERNS } from "./domains/concern-targets.js";
 import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { bundlesTestedBy, ensureBuilt } from "@haibun/tooling/bundles.js";
-import { measureResponse, statedAgainst } from "@haibun/core/lib/test/response-size.js";
-import { contextDocumentAddress, HAIBUN_NS } from "@haibun/core/lib/domains/resources.js";
+import { measureResponse, SHARED_DOCUMENTS, statedAgainst } from "@haibun/core/lib/test/response-size.js";
 import { SHU_BUNDLES, SHU_ROOT } from "../scripts/bundles.ts";
 import MonitorStepper from "./monitor-stepper.js";
 import StorageMem from "@haibun/storage-mem/storage-mem-stepper.js";
@@ -67,9 +76,21 @@ function reportHydration(html: string): { cache: { registry?: { steps?: unknown[
 	return JSON.parse(reportPayload<{ hydration: string }>(html).hydration);
 }
 
-/** The shared documents the report holds, each under the address a reader of the file reads it at. */
-function reportDocuments(html: string): Record<string, { "@context": Record<string, unknown> }> {
-	return reportPayload<{ documents: Record<string, { "@context": Record<string, unknown> }> }>(html).documents;
+/** The name this site serves its context document under, which is the name an address has to carry for a reader to hold a document there. */
+const CONTEXT_FILE_NAME = CONTEXT_DOCUMENT.namespace.slice(CONTEXT_DOCUMENT.namespace.lastIndexOf("/") + 1);
+
+/** Whether an address names a context document a reader has to hold, rather than a vocabulary's own document, whose terms ride inside the context documents that bind its prefix. */
+const namesAContextDocument = (address: string): boolean => address.endsWith(`/${CONTEXT_FILE_NAME}`);
+
+/** The `@context` addresses the report's carried data states, read off it as a page reads a record's context: each string the
+ *  data holds under an `@context` key, at any depth. */
+function contextAddressesIn(data: unknown, out: string[] = []): string[] {
+	if (typeof data !== "object" || data === null) return out;
+	for (const [key, child] of Object.entries(data)) {
+		if (key !== "@context") contextAddressesIn(child, out);
+		else for (const address of Array.isArray(child) ? child : [child]) if (typeof address === "string") out.push(address);
+	}
+	return out;
 }
 
 /** A step that ran a graph query, as actuality records one: the argument it took carries the graph-query domain and the
@@ -253,19 +274,54 @@ describe("a report carries actuality and the site's declarations, and doesn't ca
 		expect(carried.repeats, carried.message).toBeLessThanOrEqual(REPORT_ACTUALITY_BOUND.repeats);
 	});
 
-	// Every record the file carries names the context document by its address, and a page opened from the file has no site to
-	// read that address from, so the file holds the document once, under the address. It isn't a copy beside each record: the
-	// bounds above are unchanged, since the held document rides outside the carried actuality, which still states no shared
-	// document, and the file's bytes are its bundles and its fonts.
-	it("holds the context document its records name once, under that address", async () => {
-		const held = reportDocuments(await ryeReport("documents", [], 2));
-		const address = contextDocumentAddress(HAIBUN_NS);
-		expect(Object.keys(held), "one document, held under the address a record states").toEqual([address]);
-		const heldDocument = held[address];
-		if (heldDocument === undefined) throw new Error(`the report holds no context document under ${address}`);
-		const served = heldDocument["@context"];
-		expect(served.hbn, "the held document binds haibun's own vocabulary, so a field's term resolves offline").toBe(HAIBUN_NS);
-		expect(served, "the held document states the type the report's graph carries").toHaveProperty(SCHEDULED_TASK_LABEL);
+	// Every record the file carries names its context document by address, and a page opened from the file has no site to read
+	// that address from, so the file holds each shared document once, keyed by that address. What a built report carries, counted
+	// by content hash over every `@context` body of its decompressed payload (the row's design measurement of 2026-12-12):
+	// exactly one shared document rides in its data, the context document this site serves (21,767 B), inside which each of the nine
+	// type-scoped contexts (`SeqPath`, `facts`, `variables`, `Class`, `Property`, `Domain`, `LogMessage`, `Artifact`,
+	// `ScheduledTask`), every one of the twenty standard prefix bindings and the `@graph` ontology occurs once, while no carried
+	// record, quad or view product embeds a context of its own. The readings below hold that footing for every shared document: the
+	// hold's keys are exactly the documents the carried data names beside this actuality's own, no standard vocabulary's document
+	// rides as a body, and each held body occurs once in the payload and nowhere else in the file. The bounds above are unchanged,
+	// since the hold rides outside the carried actuality, which still states no shared document.
+	it("holds each shared document once, under its address, and holds no document body outside the hold", async () => {
+		const payload = reportPayload<{ hydration: string; documents: Record<string, { "@context": Record<string, unknown> }> }>(await ryeReport("shared-documents", [], 2));
+		const held = payload.documents;
+		const served = contextDocumentAddress(HAIBUN_NS);
+		// Every address the data names under an `@context` key names a document a reader of this file has to hold, which is what
+		// keeps a document off every record: a context embedded beside one record leaves the address that record names unheld. A
+		// foreign vocabulary's own document is named but never held, since this site builds no document at its namespace.
+		const named = [...new Set(contextAddressesIn(JSON.parse(payload.hydration)))].filter(namesAContextDocument);
+		expect(
+			Object.keys(held).sort(),
+			`the hold keys the context document this site serves (${served}) beside every context document the data names (${named.join(", ") || "none"})`,
+		).toEqual([...new Set([served, ...named])].sort());
+		expect(
+			Object.keys(held).filter((address) => SHARED_DOCUMENTS.includes(address)),
+			`only this site's context documents ride as bodies, since a standard vocabulary's document is its publisher's to serve; the hold keys ${Object.keys(held).join(", ") || "nothing"}`,
+		).toEqual([]);
+		// The hold is a surface of its own: it rides outside the carried actuality and outside the bundles, so its own bound keeps a
+		// report from starting to carry whole vocabularies it has no business holding. The context document this site serves measures
+		// 21,767 bytes, so the bound is that document with room for one more namespace's document beside it.
+		const REPORT_DOCUMENTS_BOUND = 60_000;
+		const holdBytes = Buffer.byteLength(JSON.stringify(held), "utf8");
+		expect(
+			holdBytes,
+			`the report holds ${Object.keys(held).length} shared document(s) (${Object.keys(held).join(", ")}) in ${holdBytes} bytes; its bound is ${REPORT_DOCUMENTS_BOUND}`,
+		).toBeLessThanOrEqual(REPORT_DOCUMENTS_BOUND);
+		const heldDocument = held[served];
+		if (heldDocument === undefined) throw new Error(`the report holds no context document under ${served}`);
+		const terms = heldDocument["@context"];
+		expect(terms.hbn, "the held document binds haibun's own vocabulary, so a field's term resolves offline").toBe(HAIBUN_NS);
+		expect(terms, "the held document states the type the report's graph carries").toHaveProperty(SCHEDULED_TASK_LABEL);
+		// The file beside its hold, read as the payload with its `documents` element emptied: a copy of a held body elsewhere shows here.
+		const besideTheHold = JSON.stringify({ ...payload, documents: {} });
+		const whole = JSON.stringify(payload);
+		for (const [address, document] of Object.entries(held)) {
+			const body = JSON.stringify(document);
+			expect(besideTheHold.split(body).length - 1, `${address} rides nowhere in the file beside the hold's own entry`).toBe(0);
+			expect(whole.split(body).length - 1, `${address} rides exactly once in the file, under its address`).toBe(1);
+		}
 	});
 
 	it("carries what its views showed, and doesn't carry a response a live page received", async () => {

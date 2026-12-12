@@ -7,7 +7,7 @@ import type { TTaskStatesPorts } from "@haibun/core/lib/records/pipelines/task-s
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { contextDocumentAddress, HAIBUN_NS, LinkRelations, SCENE_LABEL, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
-import { getJsonLdContext } from "@haibun/core/lib/domains/hypermedia.js";
+import { getJsonLdContext, type TJsonLdContextDocument } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import { SEQ_PATH_FIELD, actualityFeatureOf } from "@haibun/core/lib/seq-path.js";
 import { stepDefinitions } from "@haibun/core/lib/steps/pipelines/discover-steps.js";
@@ -157,6 +157,31 @@ function componentOfView(domains: TWorld["domains"], view: string): string {
 	return component === undefined ? view : component;
 }
 
+/** Every `@context` address the data `carried` states: a record refers to its context by address, so the addresses its records
+ *  and views name are the documents a page opened from the file has to hold beside them, each under its address. */
+function contextAddressesOf(carried: unknown, out: Set<string> = new Set()): Set<string> {
+	if (typeof carried !== "object" || carried === null) return out;
+	for (const [key, child] of Object.entries(carried)) {
+		if (key !== "@context") contextAddressesOf(child, out);
+		else for (const address of Array.isArray(child) ? child : [child]) if (typeof address === "string") out.add(address);
+	}
+	return out;
+}
+
+/** Returns the shared documents a report holds, keyed by address: the actuality's own context document beside every context
+ *  address the data `carried` names, each held once however many records state it. Under an address rides the context document
+ *  this site builds at that namespace, the one it serves there; where an address names no document this site builds (a standard
+ *  vocabulary's own), the address rides as a reference and no copy does, since that vocabulary's terms ride once inside the
+ *  context documents that bind its prefix. */
+export function heldDocuments(world: Pick<TWorld, "domains" | "runtime">, carried: unknown): Record<string, TJsonLdContextDocument> {
+	return Object.fromEntries(
+		[...new Set([contextDocumentAddress(HAIBUN_NS), ...contextAddressesOf(carried)])].flatMap((address) => {
+			const namespace = address.slice(0, address.lastIndexOf("/") + 1);
+			return contextDocumentAddress(namespace) === address ? [[address, getJsonLdContext(world.domains, namespace, world.runtime.records)] as const] : [];
+		}),
+	);
+}
+
 /**
  * The standalone report of actuality: its records and the graph in the client cache, the site's declarations as the
  * registry, what the views showed, the scripts of the views actuality showed, and the label font, with every secret
@@ -190,17 +215,19 @@ export async function reportHtml(scope: TReportScope): Promise<string> {
 					.getAll(COLUMN_PARAM)
 					.map((entry) => splitPaneEntry(entry).id);
 	const components = new Set([...shown.values, ...opened].map((view) => componentOfView(world.domains, view)));
-	const hydration = JSON.stringify({
+	const carried = {
 		viewProducts,
 		viewHash,
 		actualityId: world.runtime.actualityId,
 		cache: carriedActuality(actualityFeatureOf(world.tag), registry, graph === undefined ? [] : graph.quads),
 		labelFont: carriedLabelFont(scope.bundles.labelFont(), scope.bundles.labelFontRanges(), { font: scope.bundles.mathFont(), points: MATH_CODE_POINTS }),
-	} satisfies THydration);
-	// Each record this file carries refers to the context document by its address. A page opened from the file has no site to
-	// read that address from, so the file holds the document once, under the address its own actuality serves it at, which is
-	// the address of the document its records name (`page/adapters/held-documents.ts` reads it from here).
-	const documents = { [contextDocumentAddress(HAIBUN_NS)]: getJsonLdContext(world.domains, HAIBUN_NS, world.runtime.records) };
+	} satisfies THydration;
+	const hydration = JSON.stringify(carried);
+	// Each record this file carries refers to its context document by its address, and a page opened from the file has no site to
+	// read that address from, so the file holds each shared document once, keyed by address: the actuality's own context document,
+	// which every view scopes a field's term through, beside every context address the data this file carries names
+	// (`page/adapters/held-documents.ts` reads the hold from here).
+	const documents = heldDocuments(world, carried);
 	const bundle = scope.bundles.whole(bundleFileName(BUNDLE_NAMES.report));
 	const payload = JSON.stringify({ bundle, hydration, scripts: inlineScriptsForView(world.domains, components), documents });
 	const obscured = world.shared.obscured(payload);
