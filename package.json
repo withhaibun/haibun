@@ -4,7 +4,7 @@
 	"private": false,
 	"workspaces": ["modules/*", "e2e-tests", "vscode-extension"],
 	"engines": {
-		"node": ">=24.0.0",
+		"node": ">=26.0.0",
 		"npm": ">=11.0.0"
 	},
 	"devDependencies": {
@@ -13,7 +13,7 @@
 		"@semantic-release/changelog": "^7.0.0",
 		"@semantic-release/exec": "^7.1.0",
 		"@semantic-release/git": "^11.0.1",
-		"@types/node": "^25.9.9",
+		"@types/node": "^26.6.12",
 		"@vitest/coverage-v8": "^5.1.0",
 		"concurrently": "^10.0.6",
 		"dependency-cruiser": "^18.7.2",

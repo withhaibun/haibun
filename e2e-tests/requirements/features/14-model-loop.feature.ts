@@ -15,13 +15,5 @@ export const features: TKirejiExport = {
 		'set proposal from unknown whether holding only "Read:public", set x to "2"',
 		'variable proposal.action is "VariablesStepper:set"',
 		'variable x is "1"',
-
-		"Pending scenario: A model's output enters as a fact derived by a model",
-		"Essential, for provenance.",
-		'fact summary of "dinner" was derived by a model',
-
-		"Pending scenario: A rule can require a person's confirmation before an action",
-		"Essential, for actions that read a fact derived by a model.",
-		'not that the model proposes "delete the record" as "ranger" without confirmation',
 	],
 };

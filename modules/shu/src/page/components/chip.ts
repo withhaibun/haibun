@@ -121,7 +121,7 @@ export function renderChip(chip: TChip, { open, panelId, shows, order }: { open:
 			data-concern-key=${ifDefined(chip.concern?.key)}
 			.checked=${chip.checked}
 			@change=${(e: Event) => on.toggle(chip, e)}
-		/><button type="button" class="body" ${accessibleAttributes({ ...parts, [ARIA_PART.label]: chip.label })} aria-controls=${ifDefined(open ? panelId : undefined)} @click=${() => on.open(chip)}
+		/><button type="button" class="body" ${accessibleAttributes({ ...parts, [ARIA_PART.label]: chip.label, ...(open && panelId !== undefined ? { "aria-controls": panelId } : {}) })} @click=${() => on.open(chip)}
 			>${symbols}${chip.label}${count === undefined ? nothing : html` <span class="count" data-concern=${SHU_CONCERNS["chip-group-count"]} data-concern-key=${chip.id}>${count}</span>`} ${disclosure(chip, open)}</button
 		></span
 	>`;

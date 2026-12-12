@@ -41,7 +41,6 @@ class ShuThemeSwitch extends ShuElement<typeof ThemeSwitchSchema> {
 			flex-wrap: wrap;
 			color: var(--shu-fg);
 			font: inherit; font-size: var(--shu-font-sm);
-			user-select: none;
 		}
 		.group + .group { margin-left: var(--shu-space-3); }
 		.label { color: var(--shu-fg-muted); padding: 0 var(--shu-space-2); }

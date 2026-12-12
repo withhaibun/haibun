@@ -134,7 +134,7 @@ async function identities(scope: TClaimScope, label: string, written: readonly T
 	const terms = await basis.termsOf(scope.records);
 	const reader = readerOf(scope.store);
 	// The written records are read once, keyed by the names the step wrote them under, and each own field's facts are those records'
-	// facts under the field's name. A read per written record costs the store a read of the record and a read of the type's edges for
+	// facts under the field's name. A read per written record makes the store read the record and the type's edges again for
 	// every record the step wrote, and the store runs them one at a time, so every other statement of the write waits behind them.
 	// Each value is held under the IRI the type declares for the field that states it, then the records of each type that states one of
 	// those properties: a type is read by the values of the property its own field states, by value through the store's record query

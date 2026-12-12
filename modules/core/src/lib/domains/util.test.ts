@@ -231,8 +231,10 @@ describe("stringOrError", () => {
 		expect(util.stringOrError("a")).toEqual({ result: "a" });
 	});
 	it("returns error", () => {
-		// biome-ignore lint/suspicious/noExplicitAny: testing invalid input
-		expect(() => util.stringOrError(undefined as any).parseError).toBeDefined();
+		// The guard reads a value outside the type its signature declares, so the test names that one call with an
+		// unknown value: the read of the refusal is the case's only untyped step.
+		const calledWithAValueOfItsOwn = util.stringOrError as (val: unknown) => { parseError?: string };
+		expect(calledWithAValueOfItsOwn(undefined).parseError).toBeDefined();
 	});
 });
 

@@ -301,7 +301,9 @@ const MetafileInputsSchema = z.object({ inputs: z.record(z.string(), z.unknown()
  *  root, or throws each error of the build with the file that holds it. */
 export async function buildInMemory(root: string, bundle: TBundle): Promise<{ metafile: Metafile; outputs: Record<string, string> }> {
 	try {
-		const { metafile, outputFiles } = await build({ ...bundleOptions(root, bundle), write: false, logLevel: "silent" });
+		// The measurement states each warning the build gives it, as the build that writes its outputs does: a bundle that grows
+		// because of a deprecation passes that to the reader rather than measuring the result quietly.
+		const { metafile, outputFiles } = await build({ ...bundleOptions(root, bundle), write: false, logLevel: "warning" });
 		return { metafile, outputs: Object.fromEntries(outputFiles.map((file) => [relative(root, file.path), file.text])) };
 	} catch (err) {
 		const parsed = BuildFailureSchema.safeParse(err);

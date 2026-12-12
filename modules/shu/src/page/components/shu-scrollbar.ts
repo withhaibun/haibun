@@ -83,7 +83,7 @@ export class ShuScrollbar extends ShuElement<typeof EmptyStateSchema> {
 		// drawn above the marks so a chip can never hide it. The caret at the left end gives the line a definite anchor, and the
 		// shadow keeps both readable where they cross a bright chip.
 		css`
-			:host { display: flex; flex-direction: column; align-items: center; width: var(--shu-scrollbar-w); flex-shrink: 0; user-select: none; touch-action: none; }
+			:host { display: flex; flex-direction: column; align-items: center; width: var(--shu-scrollbar-w); flex-shrink: 0; touch-action: none; }
 			.pos { ${unsafeCSS(SHU_METADATA_CSS)} padding: var(--shu-space-1) 0; line-height: 1; font-weight: 500; font-variant-numeric: tabular-nums; cursor: pointer; min-height: 1em; }
 			.pos-bottom { margin-top: auto; }
 			.rail { position: relative; flex: 1; width: 100%; cursor: pointer; }
@@ -241,12 +241,14 @@ export class ShuScrollbar extends ShuElement<typeof EmptyStateSchema> {
 
 	#onRailDown = (e: PointerEvent): void => {
 		if (this.#dragId !== null) return; // a thumb drag is in flight
+		e.preventDefault(); // a drag along the rail scrolls, and selects none of the page's text
 		this.seekAt(e.clientY);
 	};
 
 	#onThumbDown = (e: PointerEvent): void => {
 		if (this.#dragId !== null) return; // a drag is already in flight; a second finger must not hijack it (mirrors #onRailDown)
 		e.stopPropagation();
+		e.preventDefault(); // a drag of the thumb scrolls, and selects none of the page's text
 		this.#dragId = e.pointerId;
 		// A press that never moves is a click, and a click on the rail seeks to the place it landed: the same as pressing the
 		// track beside the thumb. Without this, a press that the pointer never moves doesn't scroll the column, which is

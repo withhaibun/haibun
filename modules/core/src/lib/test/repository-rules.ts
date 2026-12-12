@@ -58,6 +58,7 @@ import {
 } from "./step-rules.js";
 import {
 	absenceCheckFindings,
+	unselectableTextFindings,
 	unresolvedLinkFindings,
 	downstreamNameFindings,
 	oneReadFindings,
@@ -280,6 +281,11 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 			it("reads the store in the logic engine only through its reader", () => {
 				const fix = "read the store through readerOf in haibun's modules/logic/src/pipelines/reads.ts, which returns the engine's reads";
 				expect(described(oneReadFindings(sources)), fix).toEqual([]);
+			});
+
+			it("leaves all the text of its pages selectable", () => {
+				const found = unselectableTextFindings(repository, rules.codeRoots, rules.prose.exclude);
+				expect(described(found), "remove the style; where a drag would select text, prevent the default of the pointer event that starts it").toEqual([]);
 			});
 
 			it("states each safety check over a class expression positively", () => {

@@ -117,6 +117,8 @@ const PolymorphicStateSchema = z.object({
 	follow: z.boolean(),
 	/** Prune nodes without a visible edge. */
 	prune: z.boolean(),
+	/** Keep the places the layout holds and the camera the reader set when the filter changes, instead of laying the records the filter selects out again and framing them. */
+	hold: z.boolean(),
 	/** Hold the accessible reading of the graph open beside the scene. */
 	readAsDocument: z.boolean(),
 	/** The DL view: the graph's nodes and edges with the axioms that the ontology states of them. */
@@ -142,6 +144,7 @@ const POLYMORPHIC_INITIAL_STATE: z.input<typeof PolymorphicStateSchema> = {
 	pins: {},
 	follow: false,
 	prune: false,
+	hold: false,
 	readAsDocument: false,
 	dl: false,
 	openSettings: null,
@@ -175,6 +178,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		"pins",
 		"follow",
 		"prune",
+		"hold",
 		"readAsDocument",
 		"dl",
 		"showControls",
@@ -259,6 +263,11 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	 *  is then drawn from its quads. */
 	setQuads(quads: TQuad[], clusters?: TCluster[]): void {
 		this.setExternalData(quads, clusters === undefined ? [] : clusters);
+	}
+
+	/** `hold` keeps the graph where it stands: a filter change lays nothing out again and frames nothing. */
+	protected override get holdsPlacesThroughFilter(): boolean {
+		return this.state.hold;
 	}
 
 	/** The node the host marks as active, held so a scene mounted later marks it too. */
@@ -415,6 +424,14 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 								title: "prune nodes without an edge",
 								on: this.state.prune,
 								onToggle: (on) => this.setOption({ prune: on }),
+							},
+							{
+								concern: pageConcern("polymorphic-hold"),
+								glyph: "≡",
+								label: "hold",
+								title: "keep each record's place and the camera when the filter changes",
+								on: this.state.hold,
+								onToggle: (on) => this.setOption({ hold: on }),
 							},
 							{
 								concern: pageConcern("polymorphic-read"),

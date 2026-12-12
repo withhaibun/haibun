@@ -9,7 +9,7 @@ on:
         type: environment
 
 env:
-  NODE_VERSION: 24
+  NODE_VERSION: 26
 
 jobs:
   setup-and-run-e2e-tests:
