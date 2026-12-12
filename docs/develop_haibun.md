@@ -1,6 +1,6 @@
 # Developing Haibun
 
-Haibun needs Node 24 with npm 11 (`engines` in `package.json`). From a clean clone, the sequence CI runs is:
+Haibun needs Node 26 with npm 11 (`engines` in `package.json`). From a clean clone, the sequence CI runs is:
 
 ```bash
 npm ci

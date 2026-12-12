@@ -29,6 +29,6 @@
 	},
 	"devDependencies": {
 		"@haibun/logic": "*",
-		"@types/node": "^25.3.0"
+		"@types/node": "^26.6.12"
 	}
 }
