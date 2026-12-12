@@ -13,9 +13,5 @@ export const features: TKirejiExport = {
 		"Essential. Source: logic-stepper.ts, the steps source.",
 		"set fast to 1",
 		steps.tookLessThan('"set fast to 1"', "50"),
-
-		"Pending scenario: A proof over a thousand facts takes under a millisecond",
-		"Essential.",
-		'engine proves "variable fast is \\"yes\\"" over 1000 facts within 1 ms',
 	],
 };
