@@ -17,8 +17,8 @@
  * that is of no single record shows the ask control alone, and a passage of an annotated body is that body's own affordance's, which
  * floats the record's calls on it there too.
  *
- * The controls float at the passage in the viewport's own coordinates, so the column's scroll region never cuts them off and the
- * element takes no space in the column's layout.
+ * The controls are a manual popover in the browser's top layer, placed at the passage in the viewport's own coordinates, so no scroll region
+ * or stacking context cuts them off and the element takes no space in the column's layout.
  */
 import { css, html, nothing, type TemplateResult } from "lit";
 import { state } from "lit/decorators.js";
@@ -28,6 +28,7 @@ import { ShuElement, EmptyStateSchema, type TLinkedData } from "./shu-element.js
 import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { shuBaseStyles } from "./styles.js";
+import { barModeLabel } from "../derivations/step-input.js";
 import { annotatePassage } from "../controllers/entity-controller.js";
 import { selectionWithin } from "../derivations/selection.js";
 import type { TPageRefusal } from "../domains/refusal.js";
@@ -98,15 +99,16 @@ export class ShuSelectionOffers extends ShuElement<typeof EmptyStateSchema> {
 		shuBaseStyles,
 		css`
 			:host { display: contents; }
-			/* The controls stand at the passage in the viewport's own coordinates, above the column they float over, so the column's
-			   scroll region never cuts them off, and the element holds no space in the column's layout. */
-			.offers,
-			.compose {
-				position: fixed; inset: auto; z-index: 40; display: flex; align-items: center; gap: var(--shu-space-1);
+			/* The controls are a manual popover: the browser floats them in its own top layer, above the column they stand over, so no
+			   scroll region or stacking context cuts them off. They take their position from the passage in the viewport's coordinates, and
+			   the element holds no space in the column's layout. */
+			[popover] {
+				position: fixed; inset: auto; margin: 0; display: none; align-items: center; gap: var(--shu-space-1);
 				padding: var(--shu-space-1) var(--shu-space-2); background: var(--shu-bg-elevated); color: var(--shu-fg);
 				border: var(--shu-border-w) solid var(--shu-accent); border-radius: var(--shu-radius);
 				box-shadow: 0 var(--shu-border-w) var(--shu-space-2) var(--shu-shadow); font-size: var(--shu-font-sm);
 			}
+			[popover]:popover-open { display: flex; }
 			.offers button { font: inherit; color: var(--shu-accent); background: none; border: none; padding: 0 var(--shu-space-1); cursor: pointer; white-space: nowrap; }
 			.offers button:hover { text-decoration: underline; }
 			.compose input { font: inherit; font-size: var(--shu-font-md); min-inline-size: 18ch; }
@@ -122,6 +124,8 @@ export class ShuSelectionOffers extends ShuElement<typeof EmptyStateSchema> {
 	@state() private accessor drafting = false;
 	/** Why the last note wasn't written, shown at the passage until the next selection. */
 	@state() private accessor refusal: TPageRefusal | null = null;
+	/** The note the reader is writing on the passage, kept so a refused write leaves it where the reader can correct it. */
+	@state() private accessor note = "";
 
 	constructor() {
 		super(EmptyStateSchema);
@@ -175,10 +179,11 @@ export class ShuSelectionOffers extends ShuElement<typeof EmptyStateSchema> {
 
 	/** Takes the controls, the note being written and the refusal of the last one away. */
 	private clear(): void {
-		if (this.passage === null && !this.drafting && this.refusal === null) return;
+		if (this.passage === null && !this.drafting && this.refusal === null && this.note === "") return;
 		this.passage = null;
 		this.drafting = false;
 		this.refusal = null;
+		this.note = "";
 	}
 
 	/** Sends the passage to the actions bar, which opens its ask pane with the passage quoted in the draft, which the column's subject
@@ -191,21 +196,42 @@ export class ShuSelectionOffers extends ShuElement<typeof EmptyStateSchema> {
 		document.dispatchEvent(new CustomEvent(SHU_EVENT.QUOTE_ASK, { detail: { quote } }));
 	}
 
-	/** Writes the reader's note on the passage into the record the passage is of, then lets the record's notes show it. */
+	/** Writes the reader's note on the passage into the record the passage is of, then lets the record's notes show it. The passage and the
+	 *  note stay at the controls until the write succeeds, so a refusal shows beside the note the reader can correct rather than closing them
+	 *  over a passage that no longer shows them. */
 	async #annotate(note: string): Promise<void> {
 		const { passage } = this;
 		if (passage === null || note.trim() === "" || passage.record === undefined) return;
 		const { label, id } = passage.record;
 		const { text, prefix, suffix } = passage;
-		this.clear();
+		this.refusal = null;
 		const written = await annotatePassage(label, id, { exact: text, prefix, suffix, text: note });
-		if (!written.ok) this.refusal = written.refusal;
+		if (written.ok) this.clear();
+		else this.refusal = written.refusal;
 	}
+
+	private onNoteInput = (event: Event): void => {
+		this.note = (event.target as HTMLInputElement).value;
+	};
 
 	private onNoteKeydown = (event: KeyboardEvent): void => {
 		if (event.key === "Enter") void this.#annotate((event.target as HTMLInputElement).value);
 		else if (event.key === "Escape") this.clear();
 	};
+
+	/** A press on one of the controls must not take the reader's selection from the column, so it keeps it; the control acts on the click
+	 *  that follows, which a press of Enter or Space on it focused also sends. */
+	private keepSelection = (event: MouseEvent): void => {
+		event.preventDefault();
+	};
+
+	/** Shows the controls at the passage as a popover in the top layer, where the browser offers them. jsdom doesn't implement popover;
+	 *  there the controls render in place, and a browser shows the layer. */
+	protected override updated(): void {
+		const controls = this.renderRoot.querySelector<HTMLElement>("[popover]");
+		if (controls === null || controls === undefined) return;
+		if (typeof controls.showPopover === "function" && !controls.matches(":popover-open")) controls.showPopover();
+	}
 
 	/** The controls at the passage: the ask control, and annotate where one record holds the passage, each carrying that record and the
 	 *  passage; or the field that writes the note; or the reason the last note wasn't written. */
@@ -216,20 +242,28 @@ export class ShuSelectionOffers extends ShuElement<typeof EmptyStateSchema> {
 		const { label, id } = passage.record ?? { label: "", id: "" };
 		const refusal = this.refusal === null ? nothing : html`<span class="refusal"><shu-refusal .refusal=${this.refusal}></shu-refusal></span>`;
 		if (this.drafting)
-			return html`<div class="compose" style=${at}>
-				<input data-concern=${SHU_CONCERNS["selection-compose-input"]} placeholder="Add a note…" @keydown=${this.onNoteKeydown} @blur=${() => this.clear()} />
+			return html`<div class="compose" popover="manual" style=${at}>
+				<input
+					data-concern=${SHU_CONCERNS["selection-compose-input"]}
+					placeholder="Add a note…"
+					.value=${this.note}
+					@input=${this.onNoteInput}
+					@keydown=${this.onNoteKeydown}
+					@blur=${() => this.clear()}
+				/>
 				${refusal}
 			</div>`;
-		return html`<div class="offers" style=${at}>
+		return html`<div class="offers" popover="manual" style=${at}>
 			<button
 				type="button"
 				data-concern=${SHU_CONCERNS["selection-ask"]}
 				data-record-label=${label}
 				data-record-id=${id}
 				data-quote=${passage.text}
-				@mousedown=${() => this.#ask()}
+				@mousedown=${this.keepSelection}
+				@click=${() => this.#ask()}
 			>
-				Ask
+				${barModeLabel("ask")}
 			</button>
 			${
 				passage.record === undefined
@@ -240,7 +274,8 @@ export class ShuSelectionOffers extends ShuElement<typeof EmptyStateSchema> {
 						data-record-label=${label}
 						data-record-id=${id}
 						data-quote=${passage.text}
-						@mousedown=${() => {
+						@mousedown=${this.keepSelection}
+						@click=${() => {
 							this.drafting = true;
 						}}
 				  >

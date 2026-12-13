@@ -1,12 +1,5 @@
 {
 	"$schema": "../node_modules/@haibun/core/haibun-core-prose-allowed.schema.json",
 	"persons": ["Wren", "Lawrence", "Bron", "Ada"],
-	"entries": [
-		{
-			"file": "modules/shu/src/page/components/shu-selection-offers.ts",
-			"rule": "anthropomorphic",
-			"text": "Ask",
-			"reason": "The label of the control that opens the actions bar's ask pane: the name of the mode the bar offers, not a verb the element performs."
-		}
-	]
+	"entries": []
 }

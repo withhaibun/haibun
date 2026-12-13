@@ -34,7 +34,7 @@ import {
 	type TQuestionAgain,
 	type TQuestionFork,
 } from "../../domains/schemas.js";
-import { commandList, readSlashCommand, type TBarMode, type TInputLine, type TSlashCommand } from "../derivations/step-input.js";
+import { barModeLabel, commandList, readSlashCommand, type TBarMode, type TInputLine, type TSlashCommand } from "../derivations/step-input.js";
 import type { ShuAsk } from "../ask/components/shu-ask.js";
 // Constructed with `new` (not createElement + type-cast): the value use keeps the registering module in the
 // bundle: esbuild strips a TS import whose bindings only appear in type positions, silently dropping the
@@ -51,7 +51,6 @@ import { eventsAffectLabel } from "@haibun/core/lib/steps/derivations/quad-event
 import { isOffline } from "../controllers/hydration-controller.js";
 import { getActionBarChatExtensionTags } from "../controllers/catalog-controller.js";
 import { reportToRun } from "../controllers/client-log-controller.js";
-import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 
 /** The ask pane and its chat, loaded where the bar first shows its ask mode. The element upgrades once it loads; a call
@@ -288,7 +287,7 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 			data-concern=${SHU_CONCERNS["mode-select"]}
 			@change=${this.onModeChange}
 		>
-			${BAR_MODES.filter((mode) => mode !== "ask" || hasAsk).map((mode) => html`<option value=${mode} ?selected=${this.state.mode === mode}>${itemAt(mode, 0).toUpperCase()}${mode.slice(1)}</option>`)}
+			${BAR_MODES.filter((mode) => mode !== "ask" || hasAsk).map((mode) => html`<option value=${mode} ?selected=${this.state.mode === mode}>${barModeLabel(mode)}</option>`)}
 		</select>`;
 	}
 

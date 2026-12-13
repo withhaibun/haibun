@@ -940,10 +940,10 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 		});
 	}
 
-	/** Puts the passage a reader selected in a column in the draft, quoted, so the question the reader writes is about it, and moves the
-	 *  focus to the draft. The column's subject is already the context the question carries. */
+	/** Quotes the passage a reader selected in a column at the start of the draft, keeping a question the reader already began there, so the
+	 *  reader's words stay beside the passage. The column's subject is already the context the question carries. */
 	async quotePassage({ quote }: TPassageQuote): Promise<void> {
-		askDraft.set(`“${quote}” `);
+		askDraft.set(`“${quote}” ${askDraft.get()}`);
 		this.requestUpdate();
 		await this.updateComplete;
 		this.focus();

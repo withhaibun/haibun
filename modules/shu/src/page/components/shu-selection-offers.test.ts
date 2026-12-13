@@ -17,6 +17,7 @@ import { installAuthority, installConduit } from "../root.js";
 import { authorityPort } from "../authority/controllers/page-authority-controller.js";
 import { provideLayout } from "../../test/jsdom-layout.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
+import { barModeLabel } from "../derivations/step-input.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 const WIDGET = "Widget";
@@ -119,6 +120,7 @@ describe("a column's offers on a selected passage", () => {
 		expect(annotated, "the column offers the annotation of the same passage").not.toBeNull();
 		expect([asked.getAttribute("data-record-label"), asked.getAttribute("data-record-id"), asked.getAttribute("data-quote")]).toEqual([WIDGET, "x1", PASSAGE]);
 		expect(annotated?.getAttribute("data-record-id"), "the annotation stands on the record the passage is of").toBe("x1");
+		expect(asked.textContent?.trim(), "the ask control carries the ask mode's name").toBe(barModeLabel("ask"));
 	});
 
 	it("writes the reader's note on the record the passage is of, quoting the passage", async () => {
@@ -126,7 +128,7 @@ describe("a column's offers on a selected passage", () => {
 		await vi.waitFor(() => {
 			if (offer(pane, "selection-annotate") === null) throw new Error("the column offers no annotation of the passage");
 		});
-		offer(pane, "selection-annotate")?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+		offer(pane, "selection-annotate")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 		const field = await vi.waitFor(() => {
 			const input = offer<HTMLInputElement>(pane, "selection-compose-input");
 			if (input === null) throw new Error("the offers don't open the field that states the note");
@@ -141,6 +143,38 @@ describe("a column's offers on a selected passage", () => {
 			exact: PASSAGE,
 			text: "this name reads as the widget's own",
 		});
+	});
+
+	it("keeps the passage and the note at the controls, and shows the cause, when the write is refused", async () => {
+		// A conduit that refuses the note's write: the offer must show why at the passage, not close them over it.
+		installConduit(
+			new TestConduit((method, params) => {
+				if (method === ANNOTATE_METHOD) throw new Error("the record holds no text the passage is quoted from");
+				followed.push({ method, params });
+				return {};
+			}),
+		);
+		selectPassage(column, PASSAGE);
+		await vi.waitFor(() => {
+			if (offer(pane, "selection-annotate") === null) throw new Error("the column offers no annotation of the passage");
+		});
+		offer(pane, "selection-annotate")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+		const field = await vi.waitFor(() => {
+			const input = offer<HTMLInputElement>(pane, "selection-compose-input");
+			if (input === null) throw new Error("the offers don't open the field that states the note");
+			return input;
+		});
+		field.value = "a note the record won't hold";
+		field.dispatchEvent(new Event("input", { bubbles: true }));
+		field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+		const shown = await vi.waitFor(() => {
+			const controls = pane.shadowRoot?.querySelector("shu-selection-offers")?.shadowRoot as ShadowRoot | undefined;
+			const refusal = controls?.querySelector(".refusal") ?? null;
+			if (refusal === null) throw new Error("the refusal of the note isn't shown at the passage");
+			return refusal;
+		});
+		expect(shown.querySelector("shu-refusal"), "the refusal states its cause beside the passage").not.toBeNull();
+		expect(offer<HTMLInputElement>(pane, "selection-compose-input")?.value, "the note stays for the reader to correct").toBe("a note the record won't hold");
 	});
 
 	it("offers nothing at a passage of a column that shows no record", async () => {
