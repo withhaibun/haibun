@@ -286,10 +286,11 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		this.scene?.setSelectedSubject(id);
 	}
 
-	/** A search's words: match them against each drawn node's label and stated text, light and frame the found, and report the count. */
+	/** A search's words: match them against each drawn node's label and stated text, draw the node that links the found ones,
+	 *  frame the camera on them, and report the count. */
 	onSearch(words: readonly string[]): void {
 		const matched = words.length === 0 ? [] : [...(this.scene?.drawnNodes() ?? [])].filter((n) => words.every((w) => nodeHolds(n, w))).map((n) => n.id);
-		this.scene?.setSearch(words.length === 0 ? null : matched);
+		this.scene?.setSearch(words.length === 0 ? null : { words, ids: matched });
 		this.filterEl?.setSearchCount(matched.length);
 	}
 
