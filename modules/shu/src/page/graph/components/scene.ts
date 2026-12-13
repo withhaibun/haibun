@@ -33,7 +33,9 @@ import { GanttOverlay, type GanttThree } from "./gantt-overlay.js";
 import { EgoOverlay, type EgoThree, type TEgoOverlayDeps } from "./ego-overlay.js";
 import { REFERENCE_MARK } from "@haibun/core/lib/records/domains/unit.js";
 import { sceneDataHash, type TSceneData } from "../derivations/scene-data.js";
-import { searchNodeOf } from "../derivations/search-node.js";
+import { searchNodeOf, type TDrawnMark } from "../derivations/search-node.js";
+import { approximateChipWidth, EGO_CHIP_HEIGHT, EGO_CHIP_PADDING } from "../derivations/ego-layout.js";
+import { cameraBasis, ndcToClient } from "../derivations/project.js";
 import { DEFAULT_SPINE_RELATIONS, spineRelationsFrom } from "../derivations/spine-layout.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
@@ -83,7 +85,7 @@ import { actorBars, seqLabelOf, sequenceExtentOf } from "../derivations/sequence
 import { type FGNode, type FGLink, GRAPH_SCENE_EVENT, linkEndId, isPlaced, type TCameraPose, type TGraphEdgeChosen, type XYZ } from "../domains/graph-types.js";
 import { forceLayout, type IGraphLayout } from "../derivations/polymorphic-layout.js";
 import { markHalfExtent, type ShapeThree } from "./node-shapes.js";
-import { centredExtent, lanePlaneExtent, type TExtent } from "../derivations/grouping.js";
+import { centredExtent, lanePlaneExtent, scaledExtent, type TExtent } from "../derivations/grouping.js";
 import { PolymorphicFocus } from "../controllers/focus-controller.js";
 import { EnclosureController, type EnclosureThree, ENCLOSURE_FILL_OPACITY, ENCLOSURE_EDGE_OPACITY, type Obj3D } from "./enclosure.js";
 import { EVERY_FRAME, type NodeMark } from "../domains/graph-scene.js";
@@ -1632,8 +1634,9 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	}
 
 	/** A search draws one virtual node that states its words and is linked to every node it found, which the ego overlay draws
-	 *  as it draws a hovered node, and frames the camera on the found nodes' bounds. The node is scene content, never a
-	 *  record. Null clears the search, removes the node and its links, and restores the camera's last framing and the view. */
+	 *  as it draws a hovered node, and frames the camera on the found nodes together with that node, which stands clear of the
+	 *  marks the picture draws. The node is scene content, never a record. Null clears the search, removes the node and its
+	 *  links, and restores the camera's last framing and the view. */
 	setSearch(search: { words: readonly string[]; ids: readonly string[] } | null): void {
 		if (search === null) {
 			const pose = this.#searchPose;
@@ -1646,19 +1649,60 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		// re-capturing then would leave the cleared field restoring that instead of the framing the reader had.
 		if (this.#searchPose === undefined) this.#searchPose = this.cameraCtl.capturePose() ?? undefined;
 		this.#search = { words: search.words.join(" "), ids: search.ids };
+		// The node's place is read off the screen the search's framing leaves, so the found nodes are framed first, the node is
+		// placed against that picture, and the framing is taken again to hold both.
 		this.cameraCtl.frameSubjects(search.ids);
+		this.cameraCtl.frameSubjects(search.ids, this.searchPlaces());
 		this.showSearchNode();
 	}
 
-	/** Draws the search's virtual node where its found nodes stand now. A found node outside the viewport comes into the view
-	 *  as the overlay's chip at the view's edge; one inside it keeps the drawn link to the node. */
-	private showSearchNode(): void {
+	/** The search's node, to frame with the nodes it found: nothing where the scene can't place it yet. */
+	private searchPlaces(): XYZ[] {
+		const drawn = this.searchNodeDrawing();
+		return drawn === undefined ? [] : [drawn.node];
+	}
+
+	/** The search's node and its links, standing clear of every mark the picture draws: the marks the scene holds with what each
+	 *  draws about its place, the chip the overlay draws for the search's words, and the screen the camera holds now. Undefined
+	 *  without a search, or without a camera and canvas to read those on. */
+	private searchNodeDrawing(): { node: FGNode & XYZ; links: FGLink[] } | undefined {
 		const search = this.#search;
 		const rect = this.fgCanvas?.getBoundingClientRect();
-		if (search === undefined || rect === undefined) return;
-		const found = searchNodeOf(search.words, search.ids, this.nodeMap);
+		const camera = this.fgCamera;
+		const three = aframeThree();
+		if (search === undefined || rect === undefined || camera === undefined || three === undefined || camera.matrixWorld === undefined) return undefined;
+		camera.updateMatrixWorld?.(true);
+		const { right, up } = cameraBasis(camera.matrixWorld.elements);
+		const probe = new three.Vector3();
+		return searchNodeOf(search.words, search.ids, this.nodeMap, {
+			marks: this.drawnMarks(),
+			chip: { width: approximateChipWidth(search.words) + EGO_CHIP_PADDING, height: EGO_CHIP_HEIGHT },
+			screen: {
+				right,
+				up,
+				drawsAt: (at) => {
+					probe.set(at.x, at.y, at.z);
+					return ndcToClient(probe.project(camera), rect);
+				},
+				worldPerPxAt: (at) => this.cameraCtl.camera.worldPerPxAt(at),
+				canvas: rect,
+			},
+		});
+	}
+
+	/** Every mark the scene draws: each placed node's place, and what its mark draws about that place at the size the focus puts
+	 *  on it now. */
+	private drawnMarks(): TDrawnMark[] {
+		return [...this.nodeMap.values()].flatMap((n) => (isPlaced(n) ? [{ at: { x: n.x, y: n.y, z: n.z }, extent: scaledExtent(this.extentOf(n), n.__k ?? 1) }] : []));
+	}
+
+	/** Draws the search's virtual node clear of the marks the picture draws, where its found nodes stand now. A found node outside
+	 *  the viewport comes into the view as the overlay's chip at the view's edge; one inside it keeps the drawn link to the node. */
+	private showSearchNode(): void {
+		const rect = this.fgCanvas?.getBoundingClientRect();
+		const found = this.searchNodeDrawing();
 		this.searchOverlay.hideImmediate(); // a later keystroke draws a new node, whatever the last one showed
-		if (found === undefined) return;
+		if (found === undefined || rect === undefined) return;
 		this.searchOverlay.show(found.node, new Map([...this.nodeMap, [found.node.id, found.node]]), [...this.currentLinks, ...found.links], rect, { label: found.node.name });
 	}
 

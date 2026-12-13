@@ -5,6 +5,8 @@
  * the canvas, and a found node the view leaves behind comes into it as a chip at the view's edge, which the reading states.
  * Clearing the field removes the node and its links and restores the view and the camera's last framing.
  */
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { Page } from "playwright";
 import { mountPolymorphicPage, quadsNamed, type TMountedPage } from "../../../test/polymorphic-page.js";
 import { afterAll, beforeAll, expect, test } from "vitest";
@@ -56,6 +58,102 @@ const outside = (box: { x: number; y: number; w: number; h: number }, projection
 	});
 
 const field = (mounted: TMountedPage) => mounted.page.locator('shu-graph-filter [data-concern="shu:graph-filter-search"]');
+/** A box the picture draws, in client pixels. */
+type TPixelBox = { left: number; top: number; right: number; bottom: number };
+const overlaps = (a: TPixelBox, b: TPixelBox): boolean => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+/** Nine found nodes and three the search leaves out: a chip set among the found marks would lie over one of them. */
+const CLEARED = Array.from({ length: 9 }, (_, i) => `cleared-${i}`);
+const LEFT_OUT = ["border-1", "border-2", "border-3"];
+
+/** In the page: the box the search's chip draws, the box each named node's mark draws, and the canvas that draws them, all in
+ *  client pixels. Both are read off what the picture draws: a node's mark is what its own object holds, the chip is the object
+ *  that reads the search's words, and each box is the meshes they hold carried through the camera, so a dashed spoke or chip
+ *  outline doesn't widen the box it measures. */
+const drawnBoxes = (mounted: TMountedPage, words: string, ids: readonly string[]): Promise<{ chip: TPixelBox | null; marks: Record<string, TPixelBox>; canvas: TPixelBox }> =>
+	mounted.page.evaluate(
+		({ view, words, ids }) => {
+			type TVec3 = { project(camera: unknown): { x: number; y: number; z: number } };
+			type TPoint = { x: number; y: number; z: number };
+			type TBox3 = { min: TPoint; max: TPoint; setFromObject(object: unknown): TBox3; union(other: TBox3): TBox3; isEmpty(): boolean };
+			type TObject = { isMesh?: boolean; text?: string; parent?: TObject; traverse(fn: (o: TObject) => void): void };
+			type TNode = { id: string; __visual?: { object: unknown } };
+			const { THREE } = (globalThis as unknown as { AFRAME: { THREE: { Box3: new () => TBox3; Vector3: new (x: number, y: number, z: number) => TVec3 } } }).AFRAME;
+			const viewEl = document.querySelector(view) as (HTMLElement & { scene?: { nodeMap: Map<string, TNode> } }) | null;
+			const frame = viewEl?.querySelector("a-scene") as (Element & { object3D: TObject; camera: unknown }) | null;
+			const surface = viewEl?.querySelector("canvas")?.getBoundingClientRect();
+			if (viewEl?.scene === undefined || frame === null || surface === undefined) throw new Error(`${view} draws no scene and canvas to measure`);
+			const meshesOf = (object: unknown): TBox3 | null => {
+				let held: TBox3 | null = null;
+				(object as TObject | undefined)?.traverse((o) => {
+					if (o.isMesh !== true) return;
+					const box = new THREE.Box3().setFromObject(o);
+					if (!box.isEmpty()) held = held === null ? box : held.union(box);
+				});
+				return held;
+			};
+			// The box of what an object draws: every corner of it through the camera, so the box is the picture's, not the layout's.
+			const drawnBy = (object: unknown): TPixelBox | null => {
+				const held = meshesOf(object);
+				if (held === null) return null;
+				const [lo, hi] = [
+					{ x: Infinity, y: Infinity },
+					{ x: -Infinity, y: -Infinity },
+				];
+				for (const x of [held.min.x, held.max.x])
+					for (const y of [held.min.y, held.max.y])
+						for (const z of [held.min.z, held.max.z]) {
+							const ndc = new THREE.Vector3(x, y, z).project(frame.camera);
+							const at = { x: surface.left + ((ndc.x + 1) / 2) * surface.width, y: surface.top + ((1 - ndc.y) / 2) * surface.height };
+							lo.x = Math.min(lo.x, at.x);
+							lo.y = Math.min(lo.y, at.y);
+							hi.x = Math.max(hi.x, at.x);
+							hi.y = Math.max(hi.y, at.y);
+						}
+				return { left: lo.x, top: lo.y, right: hi.x, bottom: hi.y };
+			};
+			/** The chip that reads `label`: the object that holds its text, which holds the chip's frame and background. */
+			const chipReading = (label: string): TObject | undefined => {
+				let found: TObject | undefined;
+				frame.object3D.traverse((o) => {
+					if (found === undefined && o.text === label) found = o.parent;
+				});
+				return found;
+			};
+			const marks: Record<string, TPixelBox> = {};
+			for (const id of ids) {
+				const box = drawnBy(viewEl.scene.nodeMap.get(id)?.__visual?.object);
+				if (box !== null && box !== undefined) marks[id] = box;
+			}
+			return {
+				chip: drawnBy(chipReading(words)),
+				marks,
+				canvas: { left: surface.left, top: surface.top, right: surface.left + surface.width, bottom: surface.top + surface.height },
+			};
+		},
+		{ view: "shu-polymorphic-graph-view", words, ids },
+	);
+
+/** What the picture draws for a search: its chip, and the marks of the nodes it found, with the chip neither over a found mark
+ *  nor past the canvas. */
+const drawnSearch = async (mounted: TMountedPage, words: string, ids: readonly string[]) => {
+	const { chip, marks, canvas } = await drawnBoxes(mounted, words, ids);
+	if (chip === null) throw new Error(`the picture draws no chip for "${words}" to measure`);
+	/** A found node's mark: a search that leaves one of them undrawn leaves the overlap it asserts unmeasured. */
+	const markOf = (id: string): TPixelBox => {
+		const mark = marks[id];
+		if (mark === undefined) throw new Error(`the found node ${id} draws no mark to measure`);
+		return mark;
+	};
+	const wholeOnCanvas = (box: TPixelBox): boolean => box.left >= canvas.left && box.right <= canvas.right && box.top >= canvas.top && box.bottom <= canvas.bottom;
+	expect(Object.keys(marks).sort(), "every found node draws a mark to measure").toEqual([...ids].sort());
+	for (const id of ids) expect(overlaps(chip, markOf(id)), `the search's chip lies over no found node (${id})`).toBe(false);
+	expect(wholeOnCanvas(chip), "the chip reads whole inside the picture").toBe(true);
+	return chip;
+};
+
+/** What a reader reads beside these assertions: the picture the search draws, written to the temporary folder under the name of
+ *  the state it shows. */
+const capture = (mounted: TMountedPage, state: string): Promise<unknown> => mounted.page.screenshot({ path: join(tmpdir(), `graph-search-${state}.png`) });
 
 test("a search draws one node that links the nodes it found, frames them, and clearing removes it", async () => {
 	await field(mounted).fill(SEARCH);
@@ -88,7 +186,12 @@ test("a search draws one node that links the nodes it found, frames them, and cl
 test("a search frames a found set wider than the viewport: the camera zooms out until every found node fits", async () => {
 	await mounted.feed(quadsNamed([...IDS, ...Array.from({ length: 20 }, (_, i) => `pad-${i}`), ...WIDE]));
 	await mounted.draws(25);
+	// The zoom is taken on a scene at rest: a wheel that lands while the feed still lays out is undone by the fit that follows it.
+	await mounted.atRest();
 	await mounted.wheel(-3000); // zoom in, so the viewport no longer holds the whole graph
+	// The wheel sends its pointer to the middle of the view, where it hovers whatever node draws there and a focus dims that
+	// node's surroundings: the pointer leaves the canvas, so what dims afterwards is what a search dims.
+	await mounted.page.mouse.move(2, 2);
 	const box = await mounted.box();
 	expect(outside(box, await mounted.projections(WIDE), WIDE).length, "the viewport holds neither or one of the found nodes before the search").toBeGreaterThan(0);
 	await field(mounted).fill("distant");
@@ -106,6 +209,7 @@ test("a search frames a found set wider than the viewport: the camera zooms out 
 
 test("a found node the view leaves behind comes into it as a chip at the view's edge", async () => {
 	expect(await searchNode(mounted), "the search of the wider set still draws its node").toBeDefined();
+	await mounted.atRest();
 	await mounted.wheel(-2500); // zoom in on the frame: the view leaves a found node behind
 	await mounted.atRest();
 	const box = await mounted.box();
@@ -166,4 +270,31 @@ test("clearing the search restores the framing the reader had, not the last keys
 		expect(restored.t[axis], `the target's ${axis} returns`).toBeCloseTo(before.t[axis], 6);
 		expect(restored.p[axis], `the position's ${axis} returns`).toBeCloseTo(before.p[axis], 6);
 	}
+}, 180_000);
+
+test("a search of one node draws its chip clear of the mark the reader searched for", async () => {
+	await field(mounted).fill("dock");
+	await foundCount(mounted.page, 1);
+	await mounted.atRest();
+	expect((await searchNode(mounted))?.found, "one node found").toEqual(["dock-c"]);
+	// The old rule stood the chip on the node the reader searched for, so these measurements are what the clearance rule changed.
+	await drawnSearch(mounted, "dock", ["dock-c"]);
+	await capture(mounted, "clear-of-one-found-node");
+}, 180_000);
+
+test("a search of many nodes draws its chip clear of every found mark among them", async () => {
+	await field(mounted).fill("");
+	await foundCount(mounted.page, 0);
+	await mounted.feed(quadsNamed([...CLEARED, ...LEFT_OUT]));
+	await mounted.draws(CLEARED.length + LEFT_OUT.length);
+	await mounted.atRest();
+	await field(mounted).fill("cleared");
+	await foundCount(mounted.page, CLEARED.length);
+	await mounted.atRest();
+	expect((await searchNode(mounted))?.found.sort(), "the search found the nine cleared nodes alone").toEqual([...CLEARED].sort());
+	// Nine marks spread across the picture: the chip stands beyond the whole extent, over none of them.
+	await drawnSearch(mounted, "cleared", CLEARED);
+	await capture(mounted, "clear-of-many-found-nodes");
+	await field(mounted).fill("");
+	await foundCount(mounted.page, 0);
 }, 180_000);

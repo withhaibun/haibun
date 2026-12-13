@@ -194,6 +194,9 @@ export const centredExtent = ({ rx, ry, rz }: THalfExtent): TExtent => ({ x: [-r
 /** Returns the extent of what a mark of a lane view draws: the lane plane holds its right along the time axis z and its up along y. */
 export const lanePlaneExtent = ({ right, up }: TPlaneExtent): TExtent => ({ x: [0, 0], y: up, z: right });
 
+/** Returns the extent a mark draws where the focus scale `k` grows it about its place, which is how the mark is drawn now. */
+export const scaledExtent = ({ x, y, z }: TExtent, k: number): TExtent => ({ x: [x[0] * k, x[1] * k], y: [y[0] * k, y[1] * k], z: [z[0] * k, z[1] * k] });
+
 /** Padded axis-aligned bounding box (centre + size) of a set of placed members; null when the set is empty.
  * `extentOf` supplies what each member draws (a node CHIP is a wide billboard, a calendar's bar spans its time and its label runs
  * past it, so bounds over bare positions leave them poking outside their box). */
