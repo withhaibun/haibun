@@ -203,10 +203,6 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 	/** Whether the form is the step's one open input in place, sent by a control that names `verb`, as a record's step a reader fills
 	 *  where the record shows. */
 	@property({ type: Boolean }) accessor inline = false;
-	/** Whether the history holds this form as the record of a call its step's later caller supersedes. A retired form shows
-	 *  its own call as it stood, but states no page target: two elements stating one target is a fault, so the form that
-	 *  stands is the one a reader of the step's call finds. */
-	@property({ type: Boolean }) accessor retired = false;
 	/** The step's verb, which names an inline form's input and its send control. */
 	@property() accessor verb = "";
 	/** Where the fixed parameters state a waypoint's call, the placeholders of the call the inline form and the press fill. */
@@ -792,22 +788,6 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		return traced.success ? whyOfPathTpl(traced.data[TRACE_SEQ_PATH]) : nothing;
 	}
 
-	/** State this form's call's page target and outcome, or hold them back where the history retired this form: its step's
-	 *  later caller states the target, so a retired form states none of it, not even the outcome its own call ended with. */
-	#stateTarget(call: StepCallController): void {
-		if (this.retired) {
-			delete this.dataset.concern;
-			delete this.dataset.concernKey;
-			this.removeAttribute(SHU_ATTR.CALL_OUTCOME);
-			return;
-		}
-		// The host carries its call's page target, and states the call's state, so a reader finds the form and reads how its call stands.
-		this.dataset.concern = SHU_CONCERNS["step-call"];
-		this.dataset.concernKey = this.#concernKey();
-		if (call.executed && !call.calling) this.setAttribute(SHU_ATTR.CALL_OUTCOME, call.refusal === undefined ? CALL_OUTCOME.result : CALL_OUTCOME.error);
-		else this.removeAttribute(SHU_ATTR.CALL_OUTCOME);
-	}
-
 	render(): TemplateResult {
 		if (this.unshown !== undefined) return html`<div class="step-caller"><shu-refusal .refusal=${this.unshown}></shu-refusal></div>`;
 		const desc = this.definition;
@@ -815,7 +795,11 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		const call = this.#call;
 		const returned = call.returned;
 		const refusal = call.refusal;
-		this.#stateTarget(call);
+		// The host carries its call's page target, and states the call's state, so a reader finds the form and reads how its call stands.
+		this.dataset.concern = SHU_CONCERNS["step-call"];
+		this.dataset.concernKey = this.#concernKey();
+		if (call.executed && !call.calling) this.setAttribute(SHU_ATTR.CALL_OUTCOME, call.refusal === undefined ? CALL_OUTCOME.result : CALL_OUTCOME.error);
+		else this.removeAttribute(SHU_ATTR.CALL_OUTCOME);
 		ariaFlag(this, SHU_ATTR.ARIA_BUSY, call.calling);
 		return html`<div class="step-caller">
 			${call.executed ? html`<button type="button" class="dismiss-btn" title=${DISMISS_LABEL} ${labelledAs(DISMISS_LABEL)} @click=${() => this.remove()}>x</button>` : nothing}
