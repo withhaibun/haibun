@@ -3,6 +3,7 @@
  * authority a reader holds, the time offset with actuality's playback, and the full text of the page's status. One corner
  * is open at a time. The popover floats in the top layer above the strip, so it doesn't cover a docked pane's input line.
  */
+import { ObserverController } from "../controllers/observer-controller.js";
 import { pageConcern, SHU_CONCERNS, SHU_TARGETS, type TPageConcern } from "../../domains/concern-targets.js";
 import { ARIA_PARTS } from "../../domains/aria.js";
 import { controlState, roleOf, labelledAs } from "./accessible-attributes.js";
@@ -160,11 +161,15 @@ export class PageStripCorners implements ReactiveController {
 	#unsubRegistry?: () => void;
 	#trigger: HTMLElement | null = null;
 	#viewDrawer: Extract<TViewDrawerUpdate, { shown: true }> | null = null;
+	/** The line an open drawer stands beside, with what ends the drawer's following of that line's size. */
+	#followed: { line: Element; stop: () => void } | null = null;
+	readonly #observers: ObserverController;
 
 	constructor(host: TControllerHost, deps: TPageStripCornersDeps) {
 		this.#host = host;
 		this.#deps = deps;
 		this.#authority = new AuthorityController(host);
+		this.#observers = new ObserverController(host);
 		this.#targets = new TargetCountsController(host);
 		this.#notice = new AnnounceController(host, POLITENESS.polite);
 		host.addController(this);
@@ -204,6 +209,7 @@ export class PageStripCorners implements ReactiveController {
 		this.#unsubRegistry?.();
 		this.#viewDrawer?.close();
 		this.#viewDrawer = null;
+		this.#unfollow();
 		document.removeEventListener("pointerdown", this.#onDocumentPress, true);
 		document.removeEventListener("keydown", this.#onDocumentKey);
 		document.removeEventListener(SHU_EVENT.STATE_CHANGE, this.#onColumnState);
@@ -265,7 +271,26 @@ export class PageStripCorners implements ReactiveController {
 		this.#open = null;
 	}
 
+	/** Places the open drawer again each time `line` changes size, such as a text input growing as the reader types, so the drawer
+	 *  stays clear of it. */
+	#follow(line: Element): void {
+		if (this.#followed?.line === line) return;
+		this.#unfollow();
+		this.#followed = {
+			line,
+			stop: this.#observers.resizes(line, () => {
+				if (this.#open !== null && this.#trigger !== null) this.#show(this.#trigger);
+			}),
+		};
+	}
+
+	#unfollow(): void {
+		this.#followed?.stop();
+		this.#followed = null;
+	}
+
 	#hidePopover(): void {
+		this.#unfollow();
 		const popover = this.#popover();
 		const returnFocus = popover?.contains(this.#host.renderRoot.querySelector(":focus"));
 		if (popover?.matches(":popover-open")) popover.hidePopover();
@@ -504,11 +529,18 @@ export class PageStripCorners implements ReactiveController {
 		this.#trigger = control;
 		const rect = control.getBoundingClientRect();
 		if (this.#open === CORNER.COLUMN_ACTIONS || this.#open === CORNER.VIEW_SETTINGS) {
-			const below = Math.max(0, window.innerHeight - rect.bottom - POPOVER_GAP);
-			const above = Math.max(0, rect.top - POPOVER_GAP);
+			// The drawer stands clear of the line that holds its control, which can be taller than the control, such as a line with a
+			// growing text input beside it.
+			const holder = control.parentElement ?? control;
+			this.#follow(holder);
+			const line = holder.getBoundingClientRect();
+			const below = Math.max(0, window.innerHeight - line.bottom - POPOVER_GAP);
+			const above = Math.max(0, line.top - POPOVER_GAP);
 			const opensBelow = below >= above;
 			const size = showUnplaced(popover, opensBelow ? below : above);
-			popover.style.top = `${opensBelow ? rect.bottom + POPOVER_GAP : rect.top - POPOVER_GAP - Math.min(size.height, above)}px`;
+			// The edge beside the control is the one placed, so content that arrives after the drawer opens grows it away from the control.
+			if (opensBelow) popover.style.top = `${line.bottom + POPOVER_GAP}px`;
+			else popover.style.bottom = `${window.innerHeight - line.top + POPOVER_GAP}px`;
 			popover.style.left = `${withinWidth(rect.left, size.width)}px`;
 			return;
 		}

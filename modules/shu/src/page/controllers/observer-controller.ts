@@ -16,9 +16,11 @@ export class ObserverController implements ReactiveController {
 		for (const stop of this.#stops.splice(0)) stop();
 	}
 
-	/** Calls `fn` each time `target`'s box changes size. */
-	resizes(target: Element, fn: () => void): void {
-		this.#stops.push(pageObservers().resizes(target, fn));
+	/** Calls `fn` each time `target`'s box changes size, and returns what ends that observation before the view leaves the page. */
+	resizes(target: Element, fn: () => void): () => void {
+		const stop = pageObservers().resizes(target, fn);
+		this.#stops.push(stop);
+		return stop;
 	}
 
 	/** Calls `fn` each time an attribute `names` lists changes on `target`, or on an element under it where `subtree` holds. */
