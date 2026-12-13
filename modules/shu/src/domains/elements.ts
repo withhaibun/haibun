@@ -311,6 +311,7 @@ export const SHU_TAG = {
 	VIRTUAL_COLUMN: "shu-virtual-column",
 	POLYMORPHIC_SETTINGS: "shu-polymorphic-settings",
 	FIELD: "shu-field",
+	CHOICES: "shu-choices",
 	ANNOTATED_BODY: "shu-annotated-body",
 	RECORD_STEPS: "shu-record-steps",
 } as const;
