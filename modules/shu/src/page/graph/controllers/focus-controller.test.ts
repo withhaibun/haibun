@@ -23,6 +23,7 @@ function stubVisual(): NodeVisual & { burns: number } {
 			if (on && glow) v.burns++;
 		},
 		faceCamera: () => undefined,
+		drawn: () => undefined,
 	};
 	return v as NodeVisual & { burns: number };
 }

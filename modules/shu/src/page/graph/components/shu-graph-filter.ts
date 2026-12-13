@@ -22,7 +22,7 @@ import { ariaOnControl } from "../../../domains/aria.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import { consumeGraphScope, heldGraphScope } from "../controllers/graph-scope.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "../../components/shu-element.js";
-import { shuBaseStyles, SHU_ACCENT_CONTROL_CSS } from "../../components/styles.js";
+import { shuBaseStyles, FIELD_ROW_CLASS, SHU_ACCENT_CONTROL_CSS } from "../../components/styles.js";
 import { SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
 
@@ -141,7 +141,6 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 			/* What the row's declaration puts at the right end travels in the chip row's trailing slot; the wrapper carries the slot alone, so the control itself is laid out in the row. */
 			[slot="trailing"] { display: contents; }
 			button { min-height: var(--shu-control-target); }
-			.types { display: inline-flex; align-items: center; gap: var(--shu-space-2); flex-wrap: wrap; }
 			.types .type { color: var(--shu-fg-muted); font-size: var(--shu-font-sm); }
 			input[type=range] { width: var(--shu-field-control-width); }
 			.quad-count { color: var(--shu-fg-faded); }
@@ -407,7 +406,7 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 		const several = types.length > 1;
 		return html`${types.map((type) => {
 			const x = this.state.queries[type] ?? null;
-			return html`<span class="types" ${roleOf("group", type)}>
+			return html`<span class="types ${FIELD_ROW_CLASS}" ${roleOf("group", type)}>
 				${several ? html`<span class="type" ${decorative()}>${type}</span>` : nothing}
 				${subSearchSelects(type, x, subSearchesOfFilter(type), (field, values) => this.setQueryOf(type, withSubSearch(type, x, field, values)))}
 				${writtenExpressionField(type, x, SHU_CONCERNS["graph-filter-expression"], type, (written) => this.setQueryOf(type, withWritten(type, x, written)))}
