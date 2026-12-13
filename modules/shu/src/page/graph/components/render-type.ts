@@ -128,6 +128,8 @@ export interface RenderType {
 	 *  role/type enclosure boxes don't apply: true suppresses them while this view is active. The 2D sequence likewise
 	 *  suppresses them (it doesn't have 3D enclosures at all). */
 	readonly suppressesGrouping: boolean;
+	/** Whether the view groups by the reader's choice, in group cells or in sections of its lanes, so the controls offer it. */
+	readonly offersGrouping: boolean;
 	/** This view's OWN control fragment for the shared control bar, or `nothing` when the view doesn't add controls of its own. */
 	controls(ctx: RenderTypeControlsCtx): ControlsFragment;
 	/** Depth scale factor multiplying free `depthZ` (`1` in force, `LAYERED_Z_FACTOR` in structural `{x,y}` layouts). */
@@ -186,6 +188,9 @@ abstract class BaseRenderType implements RenderType {
 	/** Grouping controls are offered unless the view forces grouping off: the same declaration, read for the controls. */
 	get suppressesGrouping(): boolean {
 		return this.forces.grouped === false;
+	}
+	get offersGrouping(): boolean {
+		return !this.suppressesGrouping;
 	}
 	controls(_ctx: RenderTypeControlsCtx): ControlsFragment {
 		return nothing;
@@ -271,6 +276,10 @@ export class GanttRenderType extends BaseRenderType {
 	override readonly hashFoldsZ = true;
 	override readonly forces: TViewForces = LANE_FORCES;
 	override readonly drawsCalendarAxis = true;
+	/** A calendar places no node in a group cell, and sections its lanes by the reader's grouping. */
+	override get offersGrouping(): boolean {
+		return true;
+	}
 	override readonly readsWhole = true;
 	override axisLegend(): TAxisLegend | null {
 		const { scale, undated } = this.deps.ganttPlacement();

@@ -3,7 +3,7 @@
  * transition easing. Each paint maps these to its own rendering constants (opacity, render order, etc.).
  */
 
-import { HYPERMEDIA_ROLE_KEY, HYPERMEDIA_ROLE_REL_KEY } from "../../../domains/graph-model.js";
+import { HYPERMEDIA_ROLE_KEY, HYPERMEDIA_ROLE_REL_KEY, SITE_KEY } from "../../../domains/graph-model.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { isSubPropertyOf } from "@haibun/core/lib/domains/resources.js";
 import type { RelOf } from "./gantt-model.js";
@@ -18,6 +18,9 @@ export type GroupKeyMode = "type" | "role" | (string & {});
 
 /** A node as a grouping axis reads it: its type and its merged properties. */
 type TGroupable = { type: string; properties?: Record<string, unknown> };
+
+/** The grouping axes that are no edge of a node: its type, its highest-priority actor, and the site that served it. */
+export const BUILT_IN_AXES: readonly GroupKeyMode[] = ["type", "role", SITE_KEY];
 
 /** Container bucket for a node without an agent at the chosen actor axis. */
 export const UNATTRIBUTED_ROLE = "(unattributed)";

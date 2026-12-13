@@ -24,7 +24,7 @@ type TVisibleModelInput = {
 	prune: boolean;
 	site?: string;
 	roleRels: readonly string[];
-	containerRels: readonly string[];
+	groupRels: readonly string[];
 	/** The records the quads name that the store doesn't hold, which the graph draws as reference nodes beside the records that name them. */
 	references: readonly TUnresolved[];
 };
@@ -63,12 +63,12 @@ type TVisibleGraph = { model: GraphModel; pruned: number };
  * then the prune over what is left. Every consumer reads it (the draw, the sequence mapper, the still image, the
  * JSON-LD, the accessible document), so one filter shows the same graph in every medium.
  */
-export function visibleGraph({ quads, clusters, hiddenGraphs, hiddenPredicates, prune, site, roleRels, containerRels, references }: TVisibleModelInput): TVisibleGraph {
+export function visibleGraph({ quads, clusters, hiddenGraphs, hiddenPredicates, prune, site, roleRels, groupRels, references }: TVisibleModelInput): TVisibleGraph {
 	const hidden = new Set(hiddenGraphs);
 	let built = withReferences(
 		buildGraphModelFromQuads(
 			quads.filter((q) => !hidden.has(q.namedGraph)),
-			{ clusters: clusters.filter((c) => !hidden.has(c.type)), roleRels, containerRels, site },
+			{ clusters: clusters.filter((c) => !hidden.has(c.type)), roleRels, groupRels, site },
 		),
 		references,
 		hidden,
@@ -108,7 +108,7 @@ export function sceneDataHash(data: TSceneData): number {
 				data.prune,
 				data.site,
 				data.roleRels,
-				data.containerRels,
+				data.groupRels,
 				data.references,
 				data.viewType,
 				data.options,

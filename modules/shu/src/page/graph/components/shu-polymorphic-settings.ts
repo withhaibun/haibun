@@ -16,7 +16,7 @@ import "../../components/shu-refusal.js";
 import { SHU_CONCERNS, SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
-import { html, type TemplateResult } from "lit";
+import { html, nothing, type TemplateResult } from "lit";
 import * as z from "zod";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "../../components/shu-element.js";
 // The view catalog itself, never the render-type module that re-exports it: that pulls the whole 3D layout chain in
@@ -24,6 +24,9 @@ import { ShuElement, type TLinkedData, EmptyStateSchema } from "../../components
 import { VIEW_LABELS, type ViewType } from "../domains/views.js";
 import type { GraphSceneConfig } from "../domains/scene-model.js";
 import type { TViewForces } from "./render-type.js";
+import { BUILT_IN_AXES } from "../derivations/grouping.js";
+import { predicateTerm } from "../../../domains/filter-terms.js";
+import { predicateIri } from "../../controllers/catalog-controller.js";
 import "@haibun/shu/page/components/shu-field.js";
 import "../../components/shu-field.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
@@ -48,6 +51,7 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 		choices: { attribute: false },
 		groupByAxes: { attribute: false },
 		forces: { attribute: false },
+		offersGrouping: { attribute: false },
 		scenes: { attribute: false },
 		activeScene: { attribute: false },
 		sceneError: { attribute: false },
@@ -69,6 +73,8 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 	/** What the active view FORCES: an option it settles is not offered here, since a control that cannot act is a
 	 *  control that lies. A lane view forces grouping, flatten and label-as-depth, so its rows carry only what applies. */
 	declare forces: TViewForces;
+	/** Whether the active view groups by the reader's choice. */
+	declare offersGrouping: boolean;
 	/** Reports the reader's intent. The host defines what it means. */
 	declare onChange: (change: TPolymorphicOptionChange) => void;
 	/** The scenes saved here, for a reader to return to one. Handed down; a component never reaches the RPC itself. */
@@ -88,6 +94,7 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 		this.choices = [];
 		this.groupByAxes = ["type", "role"];
 		this.forces = {};
+		this.offersGrouping = true;
 		this.scenes = [];
 		this.activeScene = "";
 		this.sceneError = null;
@@ -125,14 +132,14 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 				</select>
 			</shu-field>
 			${
-				!this.offers("grouped")
+				!this.offersGrouping
 					? html``
 					: html`<shu-field label="group" trailing>
 							<input type="checkbox" data-concern=${SHU_CONCERNS["polymorphic-grouped"]} .checked=${o.grouped} @change=${(e: Event) => this.onChange({ grouped: (e.target as HTMLInputElement).checked })}>
 						</shu-field>
 						<shu-field label="by">
 							<select data-concern=${SHU_CONCERNS["polymorphic-group-by"]} .value=${o.groupBy} @change=${(e: Event) => this.onChange({ groupBy: (e.target as HTMLSelectElement).value })}>
-								${this.groupByAxes.map((axis) => html`<option value=${axis} ?selected=${o.groupBy === axis}>${axis}</option>`)}
+								${this.groupByAxes.map((axis) => this.renderAxis(axis))}
 							</select>
 						</shu-field>`
 			}
@@ -169,6 +176,12 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 
 	/** Whether the active view leaves this option to the reader. A view that FORCES a value settles it, so offering the
 	 *  control would offer a choice that cannot be made: one test, used by every option that a view can settle. */
+	/** Returns the option of one grouping axis, an edge by its standard term and that term's IRI. */
+	private renderAxis(axis: string): TemplateResult {
+		const { label, iri } = BUILT_IN_AXES.includes(axis) ? { label: axis, iri: undefined } : predicateTerm(axis, predicateIri);
+		return html`<option value=${axis} title=${iri ?? nothing} ?selected=${this.options.groupBy === axis}>${label}</option>`;
+	}
+
 	private offers(option: keyof TViewForces): boolean {
 		return this.forces[option] === undefined;
 	}

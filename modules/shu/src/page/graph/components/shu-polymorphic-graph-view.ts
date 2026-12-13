@@ -189,6 +189,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	// data. type + role are always offered, so they seed the pre-data render; suppressesGrouping is false in the force view.
 	private groupByAxes: string[] = ["type", "role"];
 	private forces: TViewForces = {};
+	private offersGrouping = true;
 	/** What the graph shows, as the scene last counted it, which the status line states. */
 	private counts: GraphSceneChangedDetail["counts"] | null = null;
 	/** What this browser gives the scene to draw with, read once as the view is made: where it hands no WebGL2 adapter, nothing of the
@@ -507,6 +508,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 				.choices=${VIEW_TYPES}
 				.groupByAxes=${this.groupByAxes}
 				.forces=${this.forces}
+				.offersGrouping=${this.offersGrouping}
 				.scenes=${this.sceneNames}
 				.activeScene=${this.activeScene}
 				.sceneError=${this.sceneError}
@@ -592,6 +594,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		// dirty-checks a new array each repaint and re-renders its controls without a change.
 		if (d.groupByAxes.join("\0") !== this.groupByAxes.join("\0")) this.groupByAxes = d.groupByAxes;
 		this.forces = d.forces;
+		this.offersGrouping = d.offersGrouping;
 		this.counts = d.counts;
 		// U-DECISION: the graph states its records' access once, on the status line above both of its media, the canvas and the
 		// guide, as the index states it above its records; a record's own level stays in its pane's Details.

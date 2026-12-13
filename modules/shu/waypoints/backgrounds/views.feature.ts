@@ -114,6 +114,7 @@ export const views = {
 	graphNodeReads: (view: string, id: string, label: string) => `node ${id} of graph ${targetTerm(view)} reads ${label}`,
 	graphShowsGroup: (view: string, title: string) => `graph ${targetTerm(view)} shows group ${title}`,
 	graphGroupsNodes: (view: string) => `graph ${targetTerm(view)} groups its nodes`,
+	groupGraphBy: (view: string, axis: string) => `group graph ${targetTerm(view)} by ${axis}`,
 	graphReadsActor: (view: string, name: string) => `graph ${targetTerm(view)} reads actor ${name}`,
 	graphReadsEdge: (view: string, predicate: string) => `graph ${targetTerm(view)} reads an edge ${predicate}`,
 	graphFilterReads: (view: string, type: string, text: string) => `the filter of graph ${targetTerm(view)} reads ${type} as ${text}`,
@@ -492,6 +493,9 @@ export const backgrounds: TKirejiExport = {
 			inViewAtOnce(readAtOnce.stateIs(T["polymorphic-follow"], SHU_ATTR.ARIA_PRESSED, String(true))),
 		),
 		...Object.values(SETTINGS_GROUP).flatMap(settingsGroup),
+
+		"A graph's layout settings choose what groups its nodes, the type, the actor, or any edge a drawn record names another by, and each node's line in the reading states the group the picture draws it in.",
+		...proved("Choose what groups a graph's nodes", inView(VIEW, `select "{axis}" for ${T["polymorphic-group-by"]}`), views.groupGraphBy(VIEW, "{axis}")),
 
 		"A graph's scenes group saves the way the graph is set up under a name, offers each scene saved anywhere, and returns the graph to the one a reader picks. The graph states the scene it was returned to once the return lands.",
 		...proved(

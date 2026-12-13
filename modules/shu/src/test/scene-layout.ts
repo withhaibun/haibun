@@ -362,7 +362,7 @@ export class SceneLayout {
 			hiddenPredicates: this.options.hiddenPredicates,
 			prune: this.options.prune,
 			roleRels: [],
-			containerRels: this.options.containerRels,
+			groupRels: this.options.containerRels,
 			references: [],
 		});
 		return this.#model;
