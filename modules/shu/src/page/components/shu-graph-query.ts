@@ -2,6 +2,7 @@
  * <shu-graph-query>: the query of the graph store, as the address states it, and its rows in a result table: sorted,
  * read a window at a time, and selected one or several at a time.
  */
+import type { LitElement } from "lit";
 import { roleOf } from "./accessible-attributes.js";
 import { holdsTaskStates, taskStatesReads } from "../derivations/task-states.js";
 import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
@@ -701,6 +702,8 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		await this.updateComplete;
 		const control = this.renderRoot.querySelector<HTMLElement>(concernSelector(setting));
 		if (control === null) throw new Error(`the Index settings don't show the control ${summaryPartKey(setting)} that the summary opens`);
+		// A control that is an element of its own, such as a field of several choices, takes the focus once it has drawn.
+		await (control as Partial<Pick<LitElement, "updateComplete">>).updateComplete;
 		control.focus();
 	};
 

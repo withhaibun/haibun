@@ -13,6 +13,7 @@ import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { ComboboxSchema, type TComboboxOption } from "../../domains/schemas.js";
 import { SHU_METADATA_CSS, shuBaseStyles } from "./styles.js";
 import { revealInDocument } from "./reveal.js";
+import { placeAt } from "./popover-place.js";
 import { ClockController } from "../controllers/clock-controller.js";
 import { ComboboxController } from "../controllers/combobox-controller.js";
 
@@ -225,11 +226,7 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 		if (list === null || list === undefined || input === null || input === undefined) return;
 		// jsdom doesn't implement popover.
 		if (typeof list.showPopover === "function" && !list.matches(":popover-open")) list.showPopover();
-		const rect = input.getBoundingClientRect();
-		list.style.left = `${rect.left}px`;
-		list.style.minWidth = `${Math.max(rect.width, LIST_MIN_WIDTH)}px`;
-		const below = window.innerHeight - rect.bottom;
-		list.style.top = below < list.offsetHeight && rect.top > below ? `${Math.max(0, rect.top - list.offsetHeight)}px` : `${rect.bottom}px`;
+		placeAt(list, input, LIST_MIN_WIDTH);
 		const focused = list.querySelector("li.focused");
 		if (focused !== null) revealInDocument(focused, { block: "nearest", inline: "nearest", behavior: "auto" });
 	}
