@@ -529,7 +529,8 @@ describe("a chip narrows the graph in a report opened from its file", () => {
 				await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-monochrome"] })).setChecked(false);
 			}
 			await settings(SETTINGS_GROUP.filters).click();
-			await page.getByRole("button", { name: SCHEDULED_TASK_LABEL, exact: true }).click();
+			// A chip is named by its own text, which carries its count and the words of its states beside the type's name.
+			await page.getByRole("button", { name: new RegExp(`^${SCHEDULED_TASK_LABEL}(?:\\s|$)`) }).click();
 			await page.locator(concernSelector({ concern: SHU_CONCERNS["graph-filter-query"], key: `${SCHEDULED_TASK_LABEL}-actionStatus` })).selectOption(SCHEMA_ACTIVE_ACTION_STATUS);
 			expect(await drawnNames(page, 1)).toEqual([MILL]);
 			expect(await page.locator("shu-refusal").count(), "the narrowing isn't refused").toBe(0);
