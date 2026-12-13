@@ -80,7 +80,7 @@ async function read(scope: TSnapshotScope, store: SnapshotStore, ask: TSnapshotA
 	const site = await siteRead(scope, ask, types);
 	// A page that holds records, as a report does, narrows each type to the records its query selects in what the page holds, as the site does in its store.
 	const only = "unread" in site && Object.keys(ask.queries).length > 0 ? await scope.heldSelected(ask.perTypeLimit, ask.queries) : undefined;
-	const held = (): Promise<TClusteredQuads> => scope.held().getClusteredQuads({ perTypeLimit: ask.perTypeLimit, types, accessLevel: scope.accessLevel, only });
+	const held = (): Promise<TClusteredQuads> => scope.held().getClusteredQuads({ perTypeLimit: ask.perTypeLimit, types, accessLevel: scope.accessLevel, records: "drawn", only });
 	const clustered: TClusteredQuads = "unread" in site ? await held() : site;
 	if ("unread" in site && clustered.quads.length === 0) throw site.unread;
 	if (!("unread" in site)) void scope.served().setMany(clustered.quads); // the page keeps what the site returned, for a later read without the site

@@ -43,7 +43,7 @@ class FederationVerifyStepper extends AStepper {
 			action: async () => {
 				const world = this.getWorld();
 				adoptedDuringRun = activeSitePrincipal(world);
-				captured = await world.shared.getStore().getClusteredQuads({ perTypeLimit: 10, accessLevel: "private" });
+				captured = await world.shared.getStore().getClusteredQuads({ perTypeLimit: 10, accessLevel: "private", records: "drawn" });
 				return OK;
 			},
 		},
