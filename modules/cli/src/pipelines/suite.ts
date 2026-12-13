@@ -1,18 +1,20 @@
 /**
  * A suite's run: `haibun-cli suite.json [filter]` runs each config the suite lists, each a run its supervisor starts in a process of its
  * own with the command's feature filter and options. Configs whose ports differ by more than the derived span run at once, and the configs of one directory run in
- * the order the suite lists them. Configs don't share a store, so a config reads another's result only through a waypoint's proof, and
+ * the order the suite lists them. A config holds the host's processors for every instance its directory declares, so a config that launches
+ * several instances at once doesn't share the host with the instances of every other config, and the config that declares most starts first. Configs don't share a store, so a config reads another's result only through a waypoint's proof, and
  * after a config fails the configs of other directories still run, while the later configs of its directory, which share its files, don't.
  * `--list` prints the configs instead.
  */
 import path from "node:path";
 import * as z from "zod";
+import { namesPackage } from "@haibun/core/lib/actuality.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { CLI } from "../domains/help.js";
 import { SUITE_KEY, SuiteSchema, type TSuiteRecords } from "@haibun/core/lib/records/domains/suite.js";
-import { lanesCollide, OPTION_LIST, rehearses, type TLane } from "../domains/suite.js";
+import { laneStartCost, lanesCollide, OPTION_LIST, rehearses, startOrder, type TLane } from "../domains/suite.js";
 import type { TCliPorts, TConfigFiles, TSuiteRun } from "../ports.js";
-import { configFileFrom, getConfigFromBase, locatedBases, namedConfig } from "./specl.js";
+import { configFileFrom, getConfigFromBase, locatedBases, namedConfig, statedSpecl } from "./specl.js";
 import { staysAfterActuality } from "@haibun/core/lib/actuality/derivations/actuality-end.js";
 import { STAY } from "@haibun/core/lib/domains/protocol.js";
 import { getDefaultOptions } from "@haibun/core/lib/domains/util.js";
@@ -44,13 +46,14 @@ export function suiteOf(file: string, fs: TConfigFiles): TSuiteRead | undefined 
 	return { configs, records: { store: path.join(path.dirname(file), store), quads } };
 }
 
-/** Returns each config of a rehearsal as a lane of its own. A rehearsal opens no port and writes no file, so no config waits for another, and
- *  loading the steppers to read their ports is left out. */
-const rehearsalLanes = (configs: readonly string[]): TLane[] => configs.map((config) => ({ configs: [config], ports: [], writes: [] }));
+/** Returns each config of a rehearsal as a lane of its own. A rehearsal opens no port, writes no file and starts no instance, so no config
+ *  waits for another, and loading the steppers to read their ports is left out. */
+const rehearsalLanes = (configs: readonly string[]): TLane[] => configs.map((config) => ({ configs: [config], ports: [], writes: [], instances: 0 }));
 
-/** Returns each directory's configs as a lane, in the order the suite lists them, with the ports they listen on: each port option that
- *  the steppers of a config, or of a config under its directory such as an instance its features launch, declare, as the environment or
- *  the config states it, or, for a config the suite lists, the port the stepper opens where the option is unset. Throws where a port option doesn't state a port. */
+/** Returns each directory's configs as a lane, in the order the suite lists them, with the ports they listen on and the instances its configs
+ *  start: each port option that the steppers of a config, or of a config under its directory such as an instance its features launch, declare,
+ *  as the environment or the config states it, or, for a config the suite lists, the port the stepper opens where the option is unset.
+ *  Throws where a port option doesn't state a port. */
 function lanesOf(configs: readonly string[], env: NodeJS.ProcessEnv, { fs, suite }: Pick<TCliPorts, "fs" | "suite">): Promise<TLane[]> {
 	const byDirectory = new Map<string, string[]>();
 	for (const config of configs) {
@@ -62,9 +65,17 @@ function lanesOf(configs: readonly string[], env: NodeJS.ProcessEnv, { fs, suite
 	return Promise.all(
 		[...byDirectory].map(async ([directory, laneConfigs]) => {
 			const listed = laneConfigs.map((config) => configFileFrom([config], fs));
-			const instances = configsUnder(directory, fs).filter((file) => !listed.includes(file));
+			// Every config the directory declares besides the lane's own: an instance a feature launches, or the template of the instances it provisions.
+			const declared = configsUnder(directory, fs).filter((file) => !listed.includes(file));
+			// A feature also launches an instance whose config the group's directory declares besides the group's own, whose ports follow from
+			// the group's, so it counts as an instance the lane starts without adding a port of its own.
+			const beside = configsBeside(directory, listed, fs);
+			// A template isn't run itself, so its port is the instance's, which the feature derives; only a config a run starts states one.
 			const ports = await Promise.all(
-				[...listed.map((file) => ({ file, launched: false })), ...instances.map((file) => ({ file, launched: true }))].map(async ({ file, launched }) => {
+				[
+					...listed.map((file) => ({ file, launched: false })),
+					...declared.filter((file) => STARTED_CONFIG_FILE.test(path.basename(file))).map((file) => ({ file, launched: true })),
+				].map(async ({ file, launched }) => {
 					const { steppers, moduleOptions } = getConfigFromBase([file], fs);
 					// A feature launches an instance with the ports it derives from its own, so an instance's unset port isn't its stepper's.
 					const declared = (await suite.portOptions(steppers)).map((port) => (launched ? { option: port.option } : port));
@@ -83,15 +94,35 @@ function lanesOf(configs: readonly string[], env: NodeJS.ProcessEnv, { fs, suite
 				const stated = getConfigFromBase([file], fs).writes;
 				return stated === undefined ? [] : locatedBases(stated, fs, directory).map((written) => path.resolve(directory, written));
 			});
-			return { configs: laneConfigs, ports: ports.flat(), writes };
+			return { configs: laneConfigs, ports: ports.flat(), writes, instances: laneConfigs.length + declared.length + beside.length };
 		}),
 	);
 }
 
 /** The directories a search for configs doesn't enter: installed packages, builds and captures. */
 const NOT_CONFIGS = new Set(["node_modules", "build", "capture"]);
-/** A config's file, by its name. */
-const CONFIG_FILE = /^config.*\.json$/;
+/** A config a run starts itself: a group's own config and the instance configs its features launch. */
+const STARTED_CONFIG_FILE = /^config.*\.json$/;
+/** A config's file, by its name: one a run starts, beside `*.base.json`, the template of the instances a group's features provision. */
+const CONFIG_FILE = /^(?:config|.*\.base)\.json$/;
+/** The configs of instances a feature launches from the group's own directory: each config file it holds besides the lane's own, and besides
+ *  the bases its own configs extend. */
+const configsBeside = (directory: string, listed: readonly string[], fs: TConfigFiles): string[] => {
+	const own = new Set(listed.map((file) => path.resolve(file)));
+	const held = fs
+		.readdirSync(directory)
+		.filter((name) => STARTED_CONFIG_FILE.test(String(name)))
+		.map((name) => path.resolve(directory, String(name)));
+	// A base a package names isn't a file of this directory, so only a base named by its path excludes one.
+	const extended = new Set(
+		held.flatMap((file) => {
+			const { extends: base } = statedSpecl(file, fs);
+			return base === undefined || namesPackage(base) ? [] : [path.resolve(path.dirname(file), base)];
+		}),
+	);
+	return held.filter((file) => !own.has(file) && !extended.has(file));
+};
+
 /** Each config file in the directories under `directory`. */
 const configsUnder = (directory: string, fs: TConfigFiles): string[] =>
 	fs
@@ -123,7 +154,9 @@ async function runLane(suite: string, lane: TLane, rest: readonly string[], cwd:
 
 /** Runs each config of the suite `suite` names as `haibun-cli config` with the other words and options of `args`, from `cwd`, the
  *  starting directory of the command, each through `run`. The suite's lanes run at once, as many as the host's processors hold, where their ports differ
- *  by more than the derived span, and each lane runs its configs in the order the suite lists them. After a config fails, the other lanes
+ *  by more than the derived span, and each lane runs its configs in the order the suite lists them. A lane waits while the instances of the
+ *  lanes running hold more of the host's processors than it leaves, so a config that launches several instances at once never shares the host
+ *  with every other config's instances, and the lane that declares most instances starts first. After a config fails, the other lanes
  *  still run, and the suite returns the code of the first that failed once every lane ends. Returns 0 where each passes. With `--list`, it
  *  prints the configs as a JSON array in place of running them. */
 export async function runSuite(
@@ -145,15 +178,22 @@ export async function runSuite(
 	const rehearsal = rehearses(args);
 	const waiting = rehearsal ? rehearsalLanes(configs) : await lanesOf(configs, env, ports);
 	const concurrency = rehearsal ? ports.suite.rehearsalConcurrency : ports.suite.concurrency;
+	const capacity = ports.suite.instanceCapacity;
 	const running = new Map<TLane, Promise<void>>();
 	const failed: { config: string; code: number }[] = [];
+	/** The processors the instances of the lanes running hold: a lane takes processors for its instances when it starts, and gives them
+	 *  back when its last config ends, which is where its instances stop. */
+	let held = 0;
 	while (running.size > 0 || waiting.length > 0) {
-		for (const lane of [...waiting]) {
+		for (const lane of startOrder(waiting, held, capacity)) {
 			if (running.size >= concurrency || [...running.keys()].some((other) => lanesCollide(lane, other))) continue;
 			waiting.splice(waiting.indexOf(lane), 1);
+			const holding = laneStartCost(lane);
+			held += holding;
 			running.set(
 				lane,
 				runLane(suite, lane, rest, cwd, run).then((ended) => {
+					held -= holding;
 					if (ended !== undefined) failed.push(ended);
 					running.delete(lane);
 				}),
