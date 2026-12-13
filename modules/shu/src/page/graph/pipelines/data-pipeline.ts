@@ -153,7 +153,10 @@ export class DataPipeline {
 			this.deps.setGanttShapeSig(""); // leaving gantt → boxes revert to chips on the next feed
 			return;
 		}
-		const tasks = quadsToGanttModel(this.renderableQuads(), this.deps.relationOf, this.deps.taskStates()).tasks;
+		// A calendar places the records the view draws, so its span and its figures are of those alone.
+		const shown = this.deps.visibleModel().nodes;
+		const byId = new Map(shown.map((n) => [n.id, n]));
+		const tasks = quadsToGanttModel(this.renderableQuads(), this.deps.relationOf, this.deps.taskStates(), this.deps.visibleQuads()).tasks.filter((t) => byId.has(t.id));
 		if (tasks.length === 0) {
 			this.deps.setGanttTargets(new Map(), new Map());
 			this.deps.setGanttScale(undefined);
@@ -163,8 +166,6 @@ export class DataPipeline {
 		}
 		// A calendar groups its rows as the reader groups the graph: a row's section is its group on the chosen axis, titled as its enclosure is.
 		const axis = this.deps.sectionAxis();
-		const shown = this.deps.visibleModel().nodes;
-		const byId = new Map(shown.map((n) => [n.id, n]));
 		const labelById = new Map(shown.map((n) => [n.id, n.displayLabel ?? n.id]));
 		const sectionOf = (id: string): TLaneSection | undefined => {
 			const node = byId.get(id);
@@ -189,7 +190,7 @@ export class DataPipeline {
 				const p = placements.get(t.id);
 				// Fail-fast: every time task must get a placement; a gap is a layout bug, not something to render around.
 				if (!p || p.y === undefined || p.z === undefined || p.zExtent === undefined) throw new Error(`gantt: computeLayout didn't place task ${t.id}`);
-				return [t.id, { y: p.y, z: p.z, zLen: p.zExtent, start: t.start, end: t.end, dated: t.dated, estimatedDuration: t.estimatedDuration }] as const;
+				return [t.id, { y: p.y, z: p.z, zLen: p.zExtent, start: t.start, end: t.end, dated: t.dated }] as const;
 			}),
 		);
 		const places = new Map([...placements].flatMap(([id, p]) => (p.y === undefined || p.z === undefined ? [] : [[id, { y: p.y, z: p.z }]])));

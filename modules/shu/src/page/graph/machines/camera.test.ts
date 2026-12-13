@@ -417,6 +417,20 @@ describe("what the camera doesn't change on its own", () => {
 		expect(cam.worldPerPxAt(target) as number).toBeCloseTo(before, 9);
 	});
 
+	it("builds the projection from the narrowed lens where the watchdog sized the drawing buffer before the resize was reported", () => {
+		const { cam, camera, container } = liveHarness(SPREAD_OUT);
+		cam.onContainerResize();
+		let projected = camera.fov;
+		camera.updateProjectionMatrix = () => {
+			projected = camera.fov;
+			return undefined;
+		};
+		container.clientHeight = 500;
+		cam.onContainerResize();
+		expect(camera.fov, "the lens narrowed").toBeLessThan(80);
+		expect(projected).toBe(camera.fov);
+	});
+
 	it("keeps the graph fitted through its first load, so a rest after an arrival frames the arrival too", () => {
 		const nodes = [...SPREAD_OUT];
 		const { cam, position } = liveHarness(nodes);

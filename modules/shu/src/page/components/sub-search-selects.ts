@@ -3,11 +3,13 @@
  * graph filter offers them for the records each type's sample draws. The field's value is a `value` restriction in a class
  * expression (`subSearchesOf`, `searchExpression`), so both state the same query.
  */
-import { html, type TemplateResult } from "lit";
+import { html, nothing, type TemplateResult } from "lit";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import type { TSelectOption } from "../derivations/catalog.js";
 import { getSelectValues, hasSelectValues, subSearchRanges, subSearchFields } from "../controllers/catalog-controller.js";
 import { searchExpression, subSearchesOf, type TSubSearches } from "../derivations/index-query.js";
+import { fieldLabel } from "../../domains/aria.js";
+import { ViewQuerySchema } from "../domains/view-query.js";
 import "./shu-field.js";
 
 /** How a surface offers its sub-searches: the concern of each control and of its options, and the key and the label of a field's control. */
@@ -53,4 +55,17 @@ export function subSearchSelects(label: string | undefined, x: string | null, co
 			</select></shu-field
 		>`;
 	});
+}
+
+/** The label of the field a reader writes a class expression in. */
+export const expressionLabel = (): string => fieldLabel(ViewQuerySchema.shape.x);
+
+/** Renders the field of the class expression `x` holds beyond its sub-searches, which a reader reads and changes. The field is targeted by
+ *  `concern`, keyed by `key` where a surface offers one for each of several types. `change` takes what the reader wrote. */
+export function writtenExpressionField(label: string | undefined, x: string | null, concern: string, key: string | undefined, change: (written: string) => void): TemplateResult {
+	const { written } = subSearchesOfType(label, x);
+	return html`<shu-field label=${expressionLabel()}
+		><input type="text" class="expression" data-concern=${concern} data-concern-key=${key ?? nothing} .value=${written === undefined ? "" : written} placeholder="such as folder value &quot;Drafts&quot;"
+			@change=${(e: Event) => change((e.target as HTMLInputElement).value)}
+	/></shu-field>`;
 }

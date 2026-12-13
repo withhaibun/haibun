@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { canonicalRel } from "./gantt-model.js";
-import { effortForecastOf } from "./effort-forecast.js";
+import { drawnSummaryOf } from "./effort-forecast.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
 
@@ -35,25 +35,40 @@ const PLAN: TQuad[] = [
 	q("file", LinkRelations.STARTED_AT_TIME.rel, "2026-12-09T09:00:00Z"),
 ];
 
-describe("the forecast read from the records a calendar holds", () => {
+/** The summary of a view that draws every record `quads` state. */
+const summaryOf = (quads: TQuad[]) =>
+	drawnSummaryOf(
+		[...new Set(quads.map((quad) => quad.subject))].map((id) => ({ id })),
+		quads,
+		canonicalRel,
+		NOW,
+	);
+
+describe("what a calendar states of the records it draws", () => {
+	it("counts the drawn records and states the effort and the finish of those alone, though it read quads of others", () => {
+		const drawn = [{ id: "a" }, { id: "d" }, { id: "cluster:Action", isCluster: true }];
+		const summary = drawnSummaryOf(drawn, PLAN, canonicalRel, NOW);
+		expect([summary.records, summary.effortMs, summary.forecast?.effortMs]).toEqual([2, 3 * HOUR, 2 * HOUR]);
+	});
+
 	it("holds the work its unfinished rows estimate, which the row that states none adds nothing to", () => {
-		expect(effortForecastOf(PLAN, canonicalRel, NOW)?.effortMs).toBe(2.5 * HOUR);
+		expect(summaryOf(PLAN).forecast?.effortMs).toBe(2.5 * HOUR);
 	});
 
 	it("weighs that work by the share its finished rows ran to what they estimated", () => {
-		expect(effortForecastOf(PLAN, canonicalRel, NOW)?.ratio).toBeCloseTo(2 / 3, 10);
+		expect(summaryOf(PLAN).forecast?.ratio).toBeCloseTo(2 / 3, 10);
 	});
 
 	it("shares the work among the rows a lane is at, whether its status names the work active or its own start stands alone", () => {
-		expect(effortForecastOf(PLAN, canonicalRel, NOW)?.lanes).toBe(2);
+		expect(summaryOf(PLAN).forecast?.lanes).toBe(2);
 	});
 
 	it("finishes when the shared work runs out", () => {
-		expect(effortForecastOf(PLAN, canonicalRel, NOW)?.finishMs).toBeCloseTo(NOW + (2.5 * HOUR * (2 / 3)) / 2, 0);
+		expect(summaryOf(PLAN).forecast?.finishMs).toBeCloseTo(NOW + (2.5 * HOUR * (2 / 3)) / 2, 0);
 	});
 
 	it("states no forecast where the records it reads estimate no work, as a calendar of plain records has nothing to forecast", () => {
 		const alone = PLAN.filter((quad) => quad.subject === "file");
-		expect(effortForecastOf(alone, canonicalRel, NOW)).toBeUndefined();
+		expect(summaryOf(alone).forecast).toBeUndefined();
 	});
 });

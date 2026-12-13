@@ -79,7 +79,7 @@ describe("shu-graph-filter host modes", () => {
 		// A property chip stands for the edges of one predicate: the typed references in the data.
 		expect(chipsOf(el, FILTER_TERM.properties.label)).toEqual(["inReplyTo", "references"]);
 		const email = chipLabels(el, FILTER_TERM.types.label).find((chip) => chip.querySelector("input")?.getAttribute("aria-label") === "Email");
-		expect(email?.textContent?.replace(/\s+/g, " ").trim(), "a chip shows its drawn records of its total beside its name").toBe("Email 2/2");
+		expect(email?.textContent?.replace(/\s+/g, " ").trim(), "a chip shows its drawn records of its total beside its name").toBe("Email 2/2 ▸");
 		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["graph-filter-limit-value"]))).not.toBeNull();
 		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["graph-filter-solo"]))).not.toBeNull();
 	});
@@ -285,6 +285,24 @@ describe("the controls the filter offers for the types the graph draws, each nam
 	});
 	afterEach(() => {
 		for (const type of CLUSTERS_OF_THREE.keys()) setSelectValues(type, {});
+	});
+
+	it("is read and changed in the type's chip, whether or not the type's fields offer values", async () => {
+		const el = await mount(false);
+		const reported: Array<Record<string, string>> = [];
+		el.addEventListener(SHU_EVENT.GRAPH_FILTER_CHANGE, (e) => reported.push((e as CustomEvent<{ queries: Record<string, string> }>).detail.queries));
+		el.setQueries({ Email: 'folder value "Drafts" or folder value "Sent"' });
+		await settle(el);
+		await press(el, FILTER_TERM.types, "Email");
+		const [field] = inChips<HTMLInputElement>(el, `[data-concern="${SHU_CONCERNS["graph-filter-expression"]}"][data-concern-key="Email"]`);
+		expect(field?.value, "the chip shows the query the graph draws by").toBe('folder value "Drafts" or folder value "Sent"');
+		if (field === undefined) return;
+		field.value = 'folder value "Sent"';
+		field.dispatchEvent(new Event("change"));
+		expect(reported.at(-1)).toEqual({ Email: 'folder value "Sent"' });
+		field.value = "";
+		field.dispatchEvent(new Event("change"));
+		expect(reported.at(-1), "an empty query draws every record of the type").toEqual({});
 	});
 
 	it("opens a type's sub-searches in its own chip's panel, whose tab states the records the graph draws of the records it holds", async () => {

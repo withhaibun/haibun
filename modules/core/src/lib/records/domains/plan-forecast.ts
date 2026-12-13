@@ -46,7 +46,7 @@ export function planForecastOf(records: Iterable<TPlanRecord>, now: number): TPl
 /** Returns the figures a forecast read, in the words a plan states them in: the work its unfinished rows estimate, how many rows are
  *  worked at once, and, where the finished rows took more or less time than they estimated, the share the forecast adds or takes off. */
 export const forecastText = ({ effortMs, ratio, lanes }: TPlanForecast): string => {
-	const atOnce = lanes === 1 ? "one row" : `${lanes} rows`;
+	const atOnce = lanes === 1 ? "one record" : `${lanes} records`;
 	const percent = Math.round((ratio - 1) * 100);
 	const past = percent === 0 ? "" : percent > 0 ? `, plus ${percent}% for past overruns` : `, less ${-percent}% as past work ran early`;
 	return `${effortText(effortMs)} of open work, ${atOnce} at a time${past}`;

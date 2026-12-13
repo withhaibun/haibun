@@ -632,7 +632,7 @@ export function linkVocabularyFromDomains(domains: Record<string, TRegisteredDom
 		const { topology } = domain;
 		types.set(topology.persistedAs, linkedTypeOf(topology));
 		if (locatingField(topology.keys, (field) => relOfProperty(topology.properties[field])) !== undefined) locating.push({ scheme: "", persistedAs: topology.persistedAs });
-		if (topology.idScheme !== undefined) locating.push({ scheme: topology.idScheme, persistedAs: topology.persistedAs });
+		for (const scheme of [topology.idScheme ?? []].flat()) locating.push({ scheme, persistedAs: topology.persistedAs });
 		for (const key of domain.topology.edges === undefined ? [] : Object.keys(domain.topology.edges)) ranges.set(key, "iri");
 	}
 	return {

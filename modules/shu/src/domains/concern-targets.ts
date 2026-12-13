@@ -107,6 +107,7 @@ export const {
 	"filter-draw-graph": plain("The filter column's control that opens the graph on the records its field value selects"),
 	"graph-filter-query": keyed("A sub-search of a type in the graph filter, by the type, a hyphen and its field, narrowing the records the graph draws of the type"),
 	"graph-filter-query-option": keyed("A value of a graph filter sub-search, by its type, a hyphen, the field, a hyphen, `option`, a hyphen and the value"),
+	"graph-filter-expression": keyed("The class expression that states which records of a type the graph draws, by the type, which a reader writes"),
 	"graph-filter-queries-clear": plain("The graph filter's control that draws every record of each type, clearing the sub-searches"),
 	"graph-filter-solo": plain("The graph filter's control that shows one type alone"),
 	"graph-filter-search": plain("The graph filter's field of the words a search matches against the drawn nodes"),

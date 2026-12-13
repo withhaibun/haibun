@@ -47,7 +47,15 @@ import { isSchemaType } from "../../../derivations/ontology-projection.js";
 import { SCHEMA_TYPES } from "../../../domains/ontology.js";
 import { FILTER_TERM, predicateTerm } from "../../../domains/filter-terms.js";
 import { decorative, descriptionOf, labelledAs, roleOf } from "../../components/accessible-attributes.js";
-import { fieldsWithValues, subSearchSelects, subSearchesOfType, withSubSearch, type TSubSearchControls } from "../../components/sub-search-selects.js";
+import {
+	expressionLabel,
+	subSearchSelects,
+	subSearchesOfType,
+	withSubSearch,
+	withWritten,
+	writtenExpressionField,
+	type TSubSearchControls,
+} from "../../components/sub-search-selects.js";
 import { hasUsableSelectValues, setSelectValues } from "../../controllers/catalog-controller.js";
 import { selectValuesFor } from "../../controllers/read-controller.js";
 import { reportToRun } from "../../controllers/client-log-controller.js";
@@ -353,10 +361,9 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 		this.dispatchChange();
 	}
 
-	/** Narrows the sample of `type` to the records the sub-search of `field` selects, or draws it whole where `value` is empty. */
-	private onSubSearch(type: string, field: string, value: string): void {
+	/** States the query of `type`, the class expression that selects the records its sample draws, or draws it whole where `x` is null. */
+	private setQueryOf(type: string, x: string | null): void {
 		const { [type]: _, ...others } = this.state.queries;
-		const x = withSubSearch(type, this.state.queries[type] ?? null, field, value);
 		this.setState({ queries: x === null ? others : { ...others, [type]: x } });
 		this.dispatchChange();
 	}
@@ -375,32 +382,36 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 		this.requestUpdate();
 	};
 
-	/** The controls `types` offer, as a chip states them: none where no type offers one, else the fields that narrow them, each with the value
-	 *  that narrows it. A chip that stands for several types names each field by its type, since the chip's own label doesn't. */
+	/** The controls `types` offer, as a chip states them: none for a chip that draws no type, else what narrows them, each sub-search and each
+	 *  written expression with its value. A chip that stands for several types names each field by its type, since the chip's own label doesn't. */
 	private controlsOf(types: readonly string[]): { controls?: TChipControls } {
-		if (!types.some((type) => fieldsWithValues(type).length > 0)) return {};
+		if (types.length === 0) return {};
 		const several = types.length > 1;
 		return {
 			controls: {
-				narrowedBy: types.flatMap((type) =>
-					Object.entries(subSearchesOfType(type, this.state.queries[type] ?? null).selected).map(([field, value]) => ({ field: several ? `${type} ${field}` : field, value })),
-				),
+				narrowedBy: types.flatMap((type) => {
+					const { selected, written } = subSearchesOfType(type, this.state.queries[type] ?? null);
+					const narrowing = [...Object.entries(selected), ...(written === undefined ? [] : [[expressionLabel(), written]])];
+					return narrowing.map(([field, value]) => ({ field: several ? `${type} ${field}` : String(field), value: String(value) }));
+				}),
 			},
 		};
 	}
 
-	/** The open chip's panel: the sub-searches of each of the `types` it stands for that offers one. Each type's fields stand in a group named
-	 *  by its type, which the panel shows beside them only where it holds more than one type, since its heading already names the one. */
+	/** The open chip's panel: for each of the `types` it stands for, the sub-searches of the fields that offer values and the expression that
+	 *  states the query the type is drawn by, which a reader reads and changes. Each type's controls stand in a group named by its type, which
+	 *  the panel shows beside them only where it holds more than one type, since its heading already names the one. */
 	private panelOf(types: readonly string[]): TemplateResult | typeof nothing {
-		const withFields = types.filter((type) => fieldsWithValues(type).length > 0);
-		if (withFields.length === 0) return nothing;
-		const several = withFields.length > 1;
-		return html`${withFields.map(
-			(type) => html`<span class="types" ${roleOf("group", type)}>
+		if (types.length === 0) return nothing;
+		const several = types.length > 1;
+		return html`${types.map((type) => {
+			const x = this.state.queries[type] ?? null;
+			return html`<span class="types" ${roleOf("group", type)}>
 				${several ? html`<span class="type" ${decorative()}>${type}</span>` : nothing}
-				${subSearchSelects(type, this.state.queries[type] ?? null, subSearchesOfFilter(type), (field, value) => this.onSubSearch(type, field, value))}
-			</span>`,
-		)}`;
+				${subSearchSelects(type, x, subSearchesOfFilter(type), (field, value) => this.setQueryOf(type, withSubSearch(type, x, field, value)))}
+				${writtenExpressionField(type, x, SHU_CONCERNS["graph-filter-expression"], type, (written) => this.setQueryOf(type, withWritten(type, x, written)))}
+			</span>`;
+		})}`;
 	}
 
 	/** Draws every record of each type's sample: the queries are cleared. */
