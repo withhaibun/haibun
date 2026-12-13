@@ -6,15 +6,15 @@
  * ends closer than an unlinked one, a pin holds, and the same input places the same way.
  */
 import { describe, expect, it } from "vitest";
+import { forceLink, forceManyBody, forceSimulation } from "d3-force-3d";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { forceLayout } from "./polymorphic-layout.js";
-import type { ForceContext } from "./force-layout.js";
+import { configureForces, type ForceContext } from "./force-layout.js";
 import type { FGLink, FGNode } from "../domains/graph-types.js";
 
 const node = (id: string, at?: { x: number; y: number; z: number }): FGNode => ({ id, name: id, type: "Note", ...at });
 const context = (nodes: FGNode[], over: Partial<ForceContext> = {}): ForceContext => ({
 	grouped: false,
-	suppressesGrouping: false,
 	groupBy: "type",
 	anchors: new Map(),
 	nodeMap: new Map(nodes.map((n) => [n.id, n])),
@@ -45,8 +45,26 @@ describe("where a layout puts the nodes", () => {
 	it("holds each mark a calendar places on its own lane, however long the labels of the marks on the lanes beside it", () => {
 		const rows = ["a", "b", "c"].map((id, i) => ({ ...node(id, { x: 0, y: -i * 2, z: 0 }), name: id.repeat(60) }));
 		const lane = (id: string) => ({ y: -["a", "b", "c"].indexOf(id) * 2, z: 0 });
-		forceLayout(context(rows, { suppressesGrouping: true, lanePlacement: lane })).place(rows, [], { damped: false });
+		forceLayout(context(rows, { lanePlacement: lane })).place(rows, [], { damped: false });
 		for (const [i, n] of rows.entries()) expect(n.y).toBeCloseTo(-i * 2, 1);
+	});
+
+	it("holds each mark a calendar places on its lane while the library's own simulation runs, however far apart the marks its links join", () => {
+		const ids = Array.from({ length: 12 }, (_, i) => `t${i}`);
+		const lane = (id: string) => ({ y: -ids.indexOf(id) * 14, z: 0 });
+		const rows = ids.map((id) => node(id, { x: 0, y: lane(id).y, z: 0 }));
+		const links: FGLink[] = ids.slice(1).map((id) => ({ source: "t0", target: id, predicate: "requires" }));
+		// The graph library runs its own simulation over the same forces and doesn't place a calendar's marks afterwards.
+		const sim = forceSimulation(rows)
+			.force(
+				"link",
+				forceLink(links).id((n: never) => (n as FGNode).id),
+			)
+			.force("charge", forceManyBody())
+			.stop();
+		configureForces({ d3Force: (name: string, force?: unknown) => (force === undefined ? sim.force(name) : sim.force(name, force)) }, context(rows, { lanePlacement: lane }));
+		for (let i = 0; i < 300; i++) sim.alpha(1).tick();
+		for (const n of rows) expect([n.x, n.y], n.id).toEqual([expect.closeTo(0, 1), expect.closeTo(lane(n.id).y, 1)]);
 	});
 
 	it("moves a damped placement's newcomers less than a full one, which is how a streamed clump stays readable", () => {

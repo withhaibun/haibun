@@ -25,7 +25,7 @@ import type { TEvidence } from "../domains/claims.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { safeMarkup, type TSafeHtml } from "../derivations/safe-html.js";
 import { revealInDocument } from "./reveal.js";
-import { HEADING_ANCHOR_ATTRIBUTE } from "@haibun/core/lib/mdld/derivations/markdown.js";
+import { HEADING_ANCHOR_ATTRIBUTE } from "@haibun/core/lib/domains/markdown-parser.js";
 
 /** The class of a link that opens a pane in the column browser. */
 const COL_LINK = "col-link";

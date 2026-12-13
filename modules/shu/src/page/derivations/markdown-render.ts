@@ -11,7 +11,7 @@ import { LINK_TARGET, typedText } from "@haibun/core/lib/mdld/domains/typed-link
 import { relinkedText, renderedText, type TLinkNode } from "@haibun/core/lib/mdld/derivations/render-tree.js";
 import { storedHref } from "@haibun/core/lib/mdld/derivations/link-resolution.js";
 import type { TDocumentLocation } from "@haibun/core/lib/mdld/derivations/link-resolution.js";
-import type { TMarkdownProfile } from "@haibun/core/lib/mdld/derivations/markdown.js";
+import type { TMarkdownProfile } from "@haibun/core/lib/domains/markdown-parser.js";
 import { externalOf, renderRef, textOf, type TRef, type TRefContext } from "./markdown.js";
 import type { TCopied } from "../ports.js";
 import { parsedHtml, type TSafeHtml } from "./safe-html.js";

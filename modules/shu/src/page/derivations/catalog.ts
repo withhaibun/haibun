@@ -5,7 +5,7 @@
  * out records. A new catalog is a new key, so the page derives it again.
  */
 import { LinkRelations, RESOURCE_LABEL, fromActorRels, getPropertyDefinitions, isSubPropertyOf, roleRels, toActorRels } from "@haibun/core/lib/domains/resources.js";
-import { ownedEdgesOf, type TConcernCatalog, type TTitledBy } from "@haibun/core/lib/domains/hypermedia.js";
+import { ownedEdgesOf, titledByOf, type TConcernCatalog, type TTitledBy } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TDomainDiscoveryInfo } from "@haibun/core/lib/step-discovery.js";
 import type { TSourceLink } from "@haibun/core/lib/domains/source-link.js";
 import { DomainKeySchema, type TDomainKey } from "@haibun/core/lib/domains/domains.js";
@@ -160,7 +160,8 @@ function derive({ concerns, domains }: TCatalogSource): TCatalog {
 	const declaredEdgeLabels = new Map<string, string>();
 	for (const [label, concern] of Object.entries(concerns.persisted)) {
 		catalog.types.push(label);
-		if (concern.displayLabel !== undefined) catalog.titledBy[label] = { key: concern.displayLabel, through: concern.edges[concern.displayLabel] !== undefined };
+		const title = titledByOf(concern);
+		if (title !== undefined) catalog.titledBy[label] = title;
 		catalog.ownedEdges[label] = ownedEdgesOf(concern.edges);
 		if (concern.instrumentation) catalog.instrumentationTypes.add(label);
 		const locating = locatingField(concern.keys, (field) => concern.properties[field]?.rel);

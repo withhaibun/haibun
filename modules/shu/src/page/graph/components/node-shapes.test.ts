@@ -21,7 +21,7 @@ const boxMark = (zExtent: number, over: Partial<NodeMark> = {}): NodeMark => ({
 // child offsets, colours) is asserted without a GPU. The scene injects the real AFRAME.THREE and makeTroikaText at runtime.
 type RecBox = { geometry: { w: number; h: number; d?: number; turnedY?: number }; material: { color: string }; renderOrder: number; children: unknown[] };
 type RecOutline = { geometry: { of: { w: number; h: number; turnedY: number } }; material: { color: string }; renderOrder: number };
-type RecLabel = LabelVisual & Pick<TMarkLabel, "anchor" | "height" | "colors" | "renderOrder" | "fit"> & { width: number };
+type RecLabel = LabelVisual & Pick<TMarkLabel, "anchor" | "height" | "colors" | "renderOrder" | "fit">;
 
 const v3 = () => {
 	const v = {
@@ -45,7 +45,7 @@ const harness = (): { deps: NodeShapeDeps; labels: RecLabel[] } => {
 			text,
 			color: colors.text,
 			opacity: 1,
-			width: 0,
+			bounds: undefined,
 			faceCamera: () => undefined,
 			dispose: () => undefined,
 			anchor,

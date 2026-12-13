@@ -1,17 +1,18 @@
-/** The styles of the graph scene's light DOM: its overlays, the canvas, the reading and the library's buttons. The scene renders in the light DOM, which a shadow root's styles don't reach. The reading, where it is shown, takes a column of its own beside the canvas. */
+/** The styles of the graph scene's light DOM: its overlays, the canvas, the reading and the library's buttons. The scene renders in the light DOM, which a shadow root's styles don't reach. The scene is a grid: the axis legend and the compass beside it take a row above the canvas, so the legend doesn't cover the drawing, and the reading, where it is shown, takes a column of its own beside them. */
 import { html } from "lit";
 
 /** The scene's `<style>` element. */
 export const SCENE_STYLES = html`
 	<style>
-	shu-graph-scene { display: contents; }
+	shu-graph-scene { position: absolute; inset: 0; display: grid; grid-template: auto minmax(0, 1fr) / auto minmax(0, 1fr); }
 	shu-graph-scene #polymorphic-info { position: absolute; bottom: var(--shu-space-5); left: var(--shu-space-5); z-index: 12; max-width: 70%; min-height: 20px; background: var(--shu-bg-elevated); padding: var(--shu-space-3) var(--shu-space-4); border-left: 3px solid var(--shu-accent); border-radius: var(--shu-radius); font-family: var(--shu-font-family); font-size: var(--shu-font-sm); color: var(--shu-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	shu-graph-scene #polymorphic-info[hidden] { display: none; }
 	shu-graph-scene #polymorphic-compass { position: absolute; top: var(--shu-space-5); left: var(--shu-space-5); width: 72px; height: 72px; z-index: 9; pointer-events: none; opacity: 0.9; }
-	shu-graph-scene #polymorphic-axis-legend { position: absolute; top: var(--shu-space-5); right: var(--shu-space-5); z-index: 10; user-select: text; background: var(--shu-bg-elevated); padding: var(--shu-space-2) var(--shu-space-4); border-right: 3px solid var(--shu-accent); border-radius: var(--shu-radius); font-family: var(--shu-font-family); font-size: var(--shu-font-sm); color: var(--shu-fg); }
+	shu-graph-scene #polymorphic-axis-legend { grid-area: 1 / 2; display: flex; flex-wrap: wrap; align-self: center; justify-content: flex-end; gap: var(--shu-space-1) var(--shu-space-5); min-width: 0; user-select: text; background: var(--shu-bg-elevated); padding: var(--shu-space-2) var(--shu-space-4); border-right: 3px solid var(--shu-accent); font-family: var(--shu-font-family); font-size: var(--shu-font-sm); color: var(--shu-fg); }
+	shu-graph-scene:has(#polymorphic-axis-legend) #polymorphic-compass { position: static; grid-area: 1 / 1; margin: var(--shu-space-2) var(--shu-space-3); }
 	shu-graph-scene #polymorphic-axis-legend .axis-row { display: flex; gap: var(--shu-space-2); align-items: baseline; }
-	shu-graph-scene #polymorphic-axis-legend .axis-key { color: var(--shu-fg-muted); min-width: 3.5em; }
-	shu-graph-scene #polymorphic-canvas { position: absolute; inset: 0; overflow: hidden; }
+	shu-graph-scene #polymorphic-axis-legend .axis-key { color: var(--shu-fg-muted); }
+	shu-graph-scene #polymorphic-canvas { grid-area: 2 / 1 / -1 / -1; position: relative; min-height: 0; overflow: hidden; }
 	shu-graph-scene :is(.a-enter-vr, .a-enter-ar) { width: auto; right: var(--shu-space-3); bottom: var(--shu-space-3); }
 	shu-graph-scene :is(.a-enter-vr-button, .a-enter-ar-button) { width: var(--shu-icon-btn); height: var(--shu-icon-btn); min-width: 0; min-height: 0; background-size: 80% 80%; border-radius: var(--shu-radius); }
 	shu-graph-scene #polymorphic-canvas a-scene, shu-graph-scene #polymorphic-canvas canvas { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; z-index: 0 !important; display: block; }
@@ -37,7 +38,6 @@ export const SCENE_STYLES = html`
 	shu-graph-scene #polymorphic-a11y[data-shown] { user-select: text; }
 	shu-graph-scene #polymorphic-a11y:focus-within:not([data-shown]) { width: auto; height: auto; clip-path: none; top: var(--shu-space-5); left: var(--shu-space-5); max-width: 70%; max-height: 80%; overflow: auto; z-index: 13; background: color-mix(in srgb, var(--shu-bg-elevated) 82%, transparent); backdrop-filter: blur(6px); padding: var(--shu-space-3) var(--shu-space-4); user-select: text; border-left: 3px solid var(--shu-accent); border-radius: var(--shu-radius); font-size: var(--shu-font-sm); color: var(--shu-fg); }
 	shu-graph-scene #polymorphic-a11y[data-shown] { width: var(--shu-reading-width); height: auto; clip-path: none; top: 0; right: 0; bottom: 0; overflow: auto; z-index: 13; background: var(--shu-bg-elevated); padding: var(--shu-space-3) var(--shu-space-4); border-left: var(--shu-border-w) solid var(--shu-border); font-size: var(--shu-font-sm); color: var(--shu-fg); }
-	shu-graph-scene:has(#polymorphic-a11y[data-shown]) #polymorphic-canvas { right: var(--shu-reading-width); }
-	shu-graph-scene:has(#polymorphic-a11y[data-shown]) #polymorphic-axis-legend { right: calc(var(--shu-reading-width) + var(--shu-space-5)); }
+	shu-graph-scene:has(#polymorphic-a11y[data-shown]) { padding-right: var(--shu-reading-width); }
 	</style>
 `;

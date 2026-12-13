@@ -22,7 +22,8 @@ import {
 	type TLinkVocabulary,
 	type TRowLabel,
 } from "../domains/typed-links.js";
-import { blockLinks, markdownOf, type TBlockLink } from "./markdown.js";
+import { blockLinks, type TBlockLink } from "./markdown.js";
+import { markdownOf } from "../../domains/markdown-parser.js";
 import { resolvedLink, storedHref, type TDocumentLocation } from "./link-resolution.js";
 
 const ROW_CHECKBOX = /^\[(?<box>[ xX])\]\s+/;
