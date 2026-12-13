@@ -1,8 +1,10 @@
 import TestSteps from "../test/TestSteps.js";
 import { asFeatures } from "../test/resolver-features.js";
-import { getDefaultWorld } from "../test/lib.js";
+import { getDefaultWorld, warmSteppers } from "../test/lib.js";
 import { Runner } from "./runner.js";
-import { describe, it, expect } from "vitest";
+import { beforeAll, describe, it, expect } from "vitest";
+
+beforeAll(() => warmSteppers([TestSteps]));
 
 describe("runFeaturesAndBackgrounds", () => {
 	it("should pass a basic test", async () => {

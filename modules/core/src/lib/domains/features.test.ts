@@ -1,8 +1,8 @@
-import { describe, it, test, expect } from "vitest";
+import { beforeAll, describe, it, test, expect } from "vitest";
 
 import { OK } from "./protocol.js";
 import * as steps from "./features.js";
-import { failWithDefaults, passWithDefaults, TEST_BASE_OPTIONS } from "../test/lib.js";
+import { failWithDefaults, passWithDefaults, TEST_BASE_OPTIONS, warmPipeline } from "../test/lib.js";
 import { LogicStepper } from "../test/logic-stepper.js";
 import { asFeatures } from "../test/resolver-features.js";
 import { itemAt } from "./item-at.js";
@@ -10,6 +10,8 @@ import VariablesStepper from "../../steps/variables-stepper.js";
 import { TEST_STEP } from "../test/test-step.js";
 
 const varsStepper = [VariablesStepper, LogicStepper];
+
+beforeAll(warmPipeline);
 
 describe("feature finding", () => {
 	const features = asFeatures([

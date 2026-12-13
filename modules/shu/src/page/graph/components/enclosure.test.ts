@@ -94,6 +94,7 @@ function drawn(flat: boolean) {
 		three: () => three,
 		nodeMap: () => nodes,
 		groupBy: () => "type",
+		groupNames: () => new Map(),
 		grouped: () => true,
 		edgeLabelColor: () => "#555555",
 		background: () => "#ffffff",

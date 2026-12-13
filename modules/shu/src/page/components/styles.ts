@@ -140,6 +140,9 @@ export const SHU_TOKENS = `
 		--shu-icon-btn: var(--shu-control-target);
 		--shu-row-h: calc(24px * var(--shu-scale));
 		--shu-input-h: var(--shu-control-target);
+		--shu-chip-name-width: 12em;
+		--shu-chip-gap: var(--shu-space-2);
+		--shu-chip-count-width: 6ch;
 		--shu-resize-w: 10px;
 		--shu-scrollbar-w: 32px;
 		--shu-spine-w: calc(44px * var(--shu-scale));

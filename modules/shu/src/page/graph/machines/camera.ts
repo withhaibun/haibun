@@ -204,6 +204,8 @@ export class PolymorphicCamera {
 		const h = container.clientHeight;
 		if (h && this.lastViewH && h !== this.lastViewH && this.deps.hasNodes() && cam?.fov) {
 			cam.fov = (2 * Math.atan(Math.tan((cam.fov * RAD_PER_DEG) / 2) * (h / this.lastViewH))) / RAD_PER_DEG;
+			// The watchdog sizes the drawing buffer where it runs before this report, and syncViewport then returns early.
+			cam.updateProjectionMatrix();
 		}
 		if (h) this.lastViewH = h;
 		this.syncViewport();

@@ -47,6 +47,7 @@ export type DataPipelineDeps = {
 	grouped: () => boolean;
 	groupBy: () => GroupKeyMode;
 	sectionAxis: () => GroupKeyMode | undefined; // the axis a calendar sections its rows by: the reader's grouping, which a lane view keeps without drawing enclosures
+	groupNames: () => ReadonlyMap<string, string>; // the title of each record a group names that the view doesn't draw, by its id
 	containerRels: () => readonly string[]; // the edges that name the record a record is part of: a grouping axis among them draws its edges as the group boxes
 	quads: () => TQuad[]; // cgState.quads
 	visibleQuads: () => TQuad[];
@@ -153,7 +154,10 @@ export class DataPipeline {
 			this.deps.setGanttShapeSig(""); // leaving gantt → boxes revert to chips on the next feed
 			return;
 		}
-		const tasks = quadsToGanttModel(this.renderableQuads(), this.deps.relationOf, this.deps.taskStates()).tasks;
+		// A calendar places the records the view draws, so its span and its figures are of those alone.
+		const shown = this.deps.visibleModel().nodes;
+		const byId = new Map(shown.map((n) => [n.id, n]));
+		const tasks = quadsToGanttModel(this.renderableQuads(), this.deps.relationOf, this.deps.taskStates(), this.deps.visibleQuads()).tasks.filter((t) => byId.has(t.id));
 		if (tasks.length === 0) {
 			this.deps.setGanttTargets(new Map(), new Map());
 			this.deps.setGanttScale(undefined);
@@ -163,9 +167,7 @@ export class DataPipeline {
 		}
 		// A calendar groups its rows as the reader groups the graph: a row's section is its group on the chosen axis, titled as its enclosure is.
 		const axis = this.deps.sectionAxis();
-		const shown = this.deps.visibleModel().nodes;
-		const byId = new Map(shown.map((n) => [n.id, n]));
-		const labelById = new Map(shown.map((n) => [n.id, n.displayLabel ?? n.id]));
+		const labelById = new Map([...this.deps.groupNames(), ...shown.map((n) => [n.id, n.displayLabel ?? n.id] as const)]);
 		const sectionOf = (id: string): TLaneSection | undefined => {
 			const node = byId.get(id);
 			if (axis === undefined || node === undefined) return undefined;
@@ -176,7 +178,7 @@ export class DataPipeline {
 		const undated = this.deps
 			.visibleModel()
 			.nodes.filter((n) => !taskIds.has(n.id))
-			.map((n) => ({ id: n.id, role: { kind: "free" } as const }));
+			.map((n) => ({ id: n.id, role: { kind: "free", section: sectionOf(n.id) } as const }));
 		const { placements, scale, adornment } = computeLayout([
 			...tasks.map((t) => ({ id: t.id, role: { kind: "time", start: t.start, end: t.end, section: sectionOf(t.id) } as const })),
 			...undated,
@@ -189,7 +191,7 @@ export class DataPipeline {
 				const p = placements.get(t.id);
 				// Fail-fast: every time task must get a placement; a gap is a layout bug, not something to render around.
 				if (!p || p.y === undefined || p.z === undefined || p.zExtent === undefined) throw new Error(`gantt: computeLayout didn't place task ${t.id}`);
-				return [t.id, { y: p.y, z: p.z, zLen: p.zExtent, start: t.start, end: t.end, dated: t.dated, estimatedDuration: t.estimatedDuration }] as const;
+				return [t.id, { y: p.y, z: p.z, zLen: p.zExtent, start: t.start, end: t.end, dated: t.dated }] as const;
 			}),
 		);
 		const places = new Map([...placements].flatMap(([id, p]) => (p.y === undefined || p.z === undefined ? [] : [[id, { y: p.y, z: p.z }]])));

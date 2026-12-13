@@ -43,14 +43,21 @@ export function releaseSignIn(origin: string): void {
 	heldSignIns.delete(new URL(origin).origin);
 }
 
+/** The address and the bytes of a call to the `/rpc` of the host at `base`. One call states one id in these bytes, and a client
+ *  that sends it again proves each send anew over them, so every sender addresses and writes the call the same way. */
+export function rpcTargetOf(base: string, envelope: TRpcEnvelope): { url: string; body: string } {
+	return { url: `${stripTrailingSlash(base)}${RPC_ROUTE}${encodeURIComponent(envelope.method)}`, body: rpcEnvelope(envelope) };
+}
+
 /**
- * Builds a call to the `/rpc` of the host at `base`. The call holds its URL, its envelope, and the headers that `prove`
- * computes over the request. Those headers include `host` as the host receives it. A sign-in held for the origin is
+ * Builds one proved send of a call to the `/rpc` of the host at `base`. The call holds its URL, its envelope, and the headers
+ * that `prove` computes over the request. Those headers include `host` as the host receives it. A sign-in held for the origin is
  * added after the proof, so the proof doesn't cover it. Every caller builds its calls here, so a signature covers the
  * same fields for every sender. A caller selects only how to send the call: once, with retries, or held open.
  */
 export async function buildRpcCall(base: string, envelope: TRpcEnvelope, prove: TProveRequest): Promise<TRpcCall> {
-	return await provedPost(`${stripTrailingSlash(base)}${RPC_ROUTE}${encodeURIComponent(envelope.method)}`, rpcEnvelope(envelope), prove);
+	const { url, body } = rpcTargetOf(base, envelope);
+	return await provedPost(url, body, prove);
 }
 
 /** A POST of the JSON `body` to `url`, with the headers that `prove` computes over it, which include `host` as the host receives it,
@@ -65,6 +72,10 @@ export async function provedPost(url: string, body: string, prove: TProveRequest
 /** How long a call to a host's `/rpc` waits before it aborts, where its caller doesn't state it. */
 export const CALL_TIMEOUT_MS = 30_000;
 
+/** The id one call states in the bytes it sends. Every send of that call carries this id and no other call states it, so a host
+ *  that serves the call again reads which call it is. */
+export const rpcCallId = (prefix: string): string => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
 /** Posts one call to `method` at the `/rpc` of the host at `base`. `prove` computes the call's proof headers. The host
  *  responds to a streamed call with NDJSON. A streamed call ends when its `signal` aborts, and any other call aborts after
  *  `CALL_TIMEOUT_MS`. */
@@ -76,7 +87,7 @@ export async function postRpc(
 	prove: TProveRequest,
 	stream?: { signal: AbortSignal },
 ): Promise<Response> {
-	const call = await buildRpcCall(base, { id: `${method}-${Date.now()}`, method, params, actualityId, ...(stream ? { stream: true } : {}) }, prove);
+	const call = await buildRpcCall(base, { id: rpcCallId(method), method, params, actualityId, ...(stream ? { stream: true } : {}) }, prove);
 	return await postBuilt(call, {}, stream === undefined ? AbortSignal.timeout(CALL_TIMEOUT_MS) : stream.signal);
 }
 
@@ -96,7 +107,7 @@ export const HANDSHAKE_TIMEOUT_MS = 5_000;
 /** Sends the handshake to the host at `base` and returns the host's response. The handshake aborts after `timeoutMs`, or once
  *  `signal` aborts first. */
 export async function handshakeAt(base: string, send: typeof fetch, timeoutMs: number, signal?: AbortSignal): Promise<THandshake> {
-	const call = await buildRpcCall(base, { id: `${ACTION_BEGIN}-${Date.now()}`, method: ACTION_BEGIN, params: {} }, provesNothing);
+	const call = await buildRpcCall(base, { id: rpcCallId(ACTION_BEGIN), method: ACTION_BEGIN, params: {} }, provesNothing);
 	const bounded = AbortSignal.any([AbortSignal.timeout(timeoutMs), ...(signal === undefined ? [] : [signal])]);
 	const answered = await answerBody(ACTION_BEGIN, await send(call.url, { ...call.init, signal: bounded }));
 	// A response at another protocol version is refused for its version before the rest of the response is parsed.

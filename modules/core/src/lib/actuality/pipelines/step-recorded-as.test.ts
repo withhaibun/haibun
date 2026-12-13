@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { AStepper } from "../../steps/domains/stepper.js";
 import { OK } from "../../domains/protocol.js";
-import { passWithDefaults } from "../../test/lib.js";
+import { passWithDefaults, warmSteppers } from "../../test/lib.js";
 import { LogicStepper } from "../../test/logic-stepper.js";
 import { DOMAIN_FILE_DATA } from "../../domains/media-object.js";
 import { TEST_STEP } from "../../test/test-step.js";
@@ -15,6 +15,8 @@ class KeepsAFile extends AStepper {
 	description = "Keeps a file.";
 	steps = declareSteps({ keep: { description: TEST_STEP, gwta: `keep {file: ${DOMAIN_FILE_DATA}}`, action: () => OK } });
 }
+
+beforeAll(() => warmSteppers([KeepsAFile, LogicStepper]));
 
 describe("a value of a domain that declares what a record states for it", () => {
 	it("is stated in the step's record by the file's type and size, not by its bytes", async () => {

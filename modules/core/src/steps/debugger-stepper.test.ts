@@ -1,6 +1,6 @@
-import { it, expect, describe, vi } from "vitest";
+import { beforeAll, it, expect, describe, vi } from "vitest";
 
-import { respondingPrompter, testWithWorld, worldPrompted } from "../lib/test/lib.js";
+import { respondingPrompter, testWithWorld, warmPipeline, worldPrompted } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import DebuggerStepper, { TDebuggingType } from "./debugger-stepper.js";
 import Haibun from "./haibun-stepper.js";
@@ -23,6 +23,8 @@ const continuing = (): IPrompter => {
 	vi.spyOn(prompter, "prompt");
 	return prompter;
 };
+
+beforeAll(warmPipeline);
 
 describe("DebuggerStepper", () => {
 	it("runs debug step by step", async () => {

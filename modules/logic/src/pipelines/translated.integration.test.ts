@@ -9,7 +9,8 @@ import type { Quad, Term } from "@rdfjs/types";
 import { permissionOf } from "@haibun/core/lib/domains/actions.js";
 import { logicEngine, reasoner } from "../root.js";
 import { RULE_SET } from "../domains/reasoning.js";
-import type { TReasoner, TReasonerSession } from "../ports.js";
+import type { TLogicEngine, TReasoner, TReasonerSession } from "../ports.js";
+import { startSwipl } from "../adapters/swipl.js";
 import { containment } from "./containment.js";
 import { instanceChecked, retrievalChecked, subsumptionChecked } from "./claims.js";
 import { translatedChecks } from "./translated.js";
@@ -70,6 +71,25 @@ describe("the translation of N3 rule sets into the engine's clauses", () => {
 		const check = await checks;
 		await expect(check(rules(RULE_SET.goals), rules(RULE_SET.goalsQuery), "")).rejects.toThrow(/the rule .* its head depends on itself through negation or aggregation/);
 		await expect(check(rules(RULE_SET.waypoints), rules(RULE_SET.goalsQuery), "")).rejects.toThrow(/the rule .* calls the built-in <urn:haibun:effect>/);
+	});
+
+	it("loads the clauses a rule set translates into each engine of the process, so a second engine derives the clash too", { timeout: 180_000 }, async () => {
+		const [rules, query] = [reasoner().rules(RULE_SET.owlRl), reasoner().rules(RULE_SET.disjointnessQuery)];
+		// An individual that is a member of two classes an axiom states disjoint: the query selects the memberships with that axiom.
+		const clash = `@prefix owl: <http://www.w3.org/2002/07/owl#> .\n@prefix ex: <urn:haibun:test:clash#> .\nex:Activity owl:disjointWith ex:Entity .\nex:h a ex:Activity .\nex:h a ex:Entity .\n`;
+		const derivedBy = async (engine: TLogicEngine): Promise<string[]> => triplesOf(await translatedChecks(reasoner(), engine)(rules, query, clash));
+		const [first, second] = [await startSwipl(), await startSwipl()];
+		const onFirst = await derivedBy(first);
+		expect(
+			onFirst.some((triple) => triple.includes("disjointWith")),
+			"the first engine's check selects the clash",
+		).toBe(true);
+		const onSecond = await derivedBy(second);
+		expect(
+			onSecond.some((triple) => triple.includes("disjointWith")),
+			"the second engine's check selects the clash too",
+		).toBe(true);
+		expect(onSecond, "the second engine selects exactly what the first did").toEqual(onFirst);
 	});
 
 	it("selects the triples EYE selects in each session of the containment and claim cases", { timeout: 300_000 }, async ({ annotate }) => {

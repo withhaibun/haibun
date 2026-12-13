@@ -3,7 +3,11 @@
  * transition easing. Each paint maps these to its own rendering constants (opacity, render order, etc.).
  */
 
-import { HYPERMEDIA_ROLE_KEY, HYPERMEDIA_ROLE_REL_KEY } from "../../../domains/graph-model.js";
+import { HYPERMEDIA_ROLE_KEY, HYPERMEDIA_ROLE_REL_KEY, SITE_KEY } from "../../../domains/graph-model.js";
+import { isEdgeQuad } from "../../../derivations/graph-model.js";
+import { PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
+import type { TQuad } from "@haibun/core/lib/quad-types.js";
+import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { isSubPropertyOf } from "@haibun/core/lib/domains/resources.js";
 import type { RelOf } from "./gantt-model.js";
@@ -18,6 +22,9 @@ export type GroupKeyMode = "type" | "role" | (string & {});
 
 /** A node as a grouping axis reads it: its type and its merged properties. */
 type TGroupable = { type: string; properties?: Record<string, unknown> };
+
+/** The grouping axes that are no edge of a node: its type, its highest-priority actor, and the site that served it. */
+export const BUILT_IN_AXES: readonly GroupKeyMode[] = ["type", "role", SITE_KEY];
 
 /** Container bucket for a node without an agent at the chosen actor axis. */
 export const UNATTRIBUTED_ROLE = "(unattributed)";
@@ -45,16 +52,43 @@ export const containerLabelOf = (key: string, axis: GroupKeyMode, labelById: Rea
 	return label === undefined ? key : label;
 };
 
+/** A record a group names that the view doesn't draw, with the latest time a quad of it was stated, or 0 where the view holds none,
+ *  so a title read of it is read again once a later quad states it. */
+export type TGroupRecord = TRecordName & { stated: number };
+
+/** Returns the records the groups of `nodes` under `axis` name and `nodes` don't hold: under an edge's axis the record at the end of
+ *  each such edge, typed as the edge states, under the role axis the records the `roleRels` edges reach, and under the site axis each
+ *  site's principal. The type axis names types, and no record. */
+export function groupRecords(nodes: readonly (TGroupable & { id: string })[], quads: readonly TQuad[], axis: GroupKeyMode, roleRels: readonly string[]): TGroupRecord[] {
+	if (axis === "type") return [];
+	const drawn = new Set(nodes.map((n) => n.id));
+	const keys = new Set(nodes.map((n) => groupKeyOf(n, axis)).filter((key) => key !== UNATTRIBUTED_ROLE && !drawn.has(key)));
+	if (keys.size === 0) return [];
+	const rels = new Set(axis === "role" ? roleRels : [axis]);
+	const typed = new Map<string, string>(axis === SITE_KEY ? [...keys].map((key) => [key, PRINCIPAL_LABEL]) : []);
+	const stated = new Map<string, number>();
+	for (const q of quads) {
+		if (keys.has(q.subject)) stated.set(q.subject, Math.max(q.timestamp, stated.get(q.subject) ?? 0));
+		if (rels.has(q.predicate) && isEdgeQuad(q) && keys.has(String(q.object))) typed.set(String(q.object), String(q.objectType));
+	}
+	return [...typed].map(([id, label]) => ({ label, id, stated: stated.get(id) ?? 0 }));
+}
+
 /** A node as a group's title reads it: its id, type, name and the role rel by which others attribute to it. */
 type TTitled = { id: string; type: string; name?: string; properties?: Record<string, unknown> };
 
-/** The title of each group's box, by the group's key. Under the role axis a box reads "<role>, <party>", where the role is the
+/** The title of each group's box, by the group's key, where `read` holds the title of each record read that `nodes` don't hold. Under the role axis a box reads "<role>, <party>", where the role is the
  *  noun of the rel by which nodes attribute to the party, else the party's type, and the party is its name. Under the type axis
  *  a box reads its type, and under another actor axis the agent's name. */
-export function groupTitles(nodes: Iterable<TTitled>, axis: GroupKeyMode, roleNoun: (roleRel: unknown) => string | undefined): Map<string, string> {
+export function groupTitles(
+	nodes: Iterable<TTitled>,
+	axis: GroupKeyMode,
+	roleNoun: (roleRel: unknown) => string | undefined,
+	read: ReadonlyMap<string, string>,
+): Map<string, string> {
 	const all = [...nodes];
 	const byId = new Map(all.map((n) => [n.id, n]));
-	const labelById = new Map(all.flatMap((n) => (n.name ? [[n.id, n.name] as const] : [])));
+	const labelById = new Map([...read, ...all.flatMap((n) => (n.name ? [[n.id, n.name] as const] : []))]);
 	const titleOf = (key: string): string => {
 		if (axis !== "role") return containerLabelOf(key, axis, labelById);
 		const party = labelById.get(key) ?? key;

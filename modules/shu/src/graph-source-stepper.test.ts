@@ -1,8 +1,8 @@
 // The graph a page reads, over the store this instance holds: the values a filter offers for a type, one individual with the
 // edges its quads name, and the axioms of what a graph view shows.
 import { heldRecordIri, inTestStep, storeOfDomains, TEST_LEVELS } from "@haibun/core/lib/test/declared-types.js";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getDefaultWorld, getTestWorldWithOptions, testWithWorld } from "@haibun/core/lib/test/lib.js";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { getDefaultWorld, getTestWorldWithOptions, testWithWorld, warmSteppers } from "@haibun/core/lib/test/lib.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import ResourcesStepper from "@haibun/core/steps/resources-stepper.js";
@@ -66,6 +66,8 @@ function selectProducts(result: Awaited<ReturnType<GraphSourceStepper["steps"]["
 }
 /** A field's options as a property's are: each labelled by its own text. */
 const textOptions = (values: string[]): TSelectOption[] => values.map((value) => ({ value, label: value }));
+
+beforeAll(() => warmSteppers([Haibun, ResourcesStepper, GraphSourceStepper, LogicStepper]));
 
 describe("the values a filter offers", () => {
 	let stepper: GraphSourceStepper;

@@ -6,6 +6,7 @@
  * (`rootConcern`) and what slice of the data its scene shows (`buildSceneModel`), and overrides a hook only where it
  * differs, so two hosts of one scene cannot drift apart.
  */
+import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { changesTaskStates } from "../../derivations/task-states.js";
 import type { TTaskStatesRead } from "@haibun/core/lib/records/domains/task-state.js";
 import type { TShuConcern } from "../../../domains/concern-targets.js";
@@ -19,7 +20,7 @@ import type { TPageRefusal } from "../../domains/refusal.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { extractQuadsFromEvents } from "@haibun/core/lib/steps/derivations/quad-events.js";
 import { QuadSchema, type TCluster, type TQuad } from "@haibun/core/lib/quad-types.js";
-import { getRels, typeGroups } from "../../controllers/catalog-controller.js";
+import { getRels, typeGroups, getEdgeRanges } from "../../controllers/catalog-controller.js";
 import { DEFAULT_PER_TYPE_LIMIT, MAX_PER_TYPE_LIMIT } from "../domains/snapshot.js";
 import { GraphDataController, currentSnapshot, mergeIntoSnapshots } from "../controllers/graph-data-controller.js";
 import { SubjectController } from "../../controllers/subject-controller.js";
@@ -414,7 +415,9 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 	/** Commit the hidden set the current overrides state, read at `perTypeLimit`. */
 	protected commitOverrides(perTypeLimit: number): void {
 		const hidden = this.computeHiddenGraphs();
-		const visibleTypes = [...this.allKnownGraphs()].filter((t) => !hidden.includes(t));
+		const shown = [...this.allKnownGraphs()].filter((t) => !hidden.includes(t));
+		// What a shown record generated, such as a task's commits, is read with it: a calendar reads its times, whether or not its type is shown.
+		const visibleTypes = [...new Set([...shown, ...shown.flatMap((type) => getEdgeRanges(type)?.[LinkRelations.GENERATED.rel] ?? [])])];
 		this.commitHidden(hidden, visibleTypes.length > 0 ? visibleTypes : undefined, perTypeLimit);
 	}
 

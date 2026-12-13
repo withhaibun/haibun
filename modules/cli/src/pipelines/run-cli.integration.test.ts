@@ -495,7 +495,7 @@ describe("the dependencies a launcher reads for the process it starts", () => {
 		expect(forgot, "a rehearsal records nothing, though a dependency changed").toEqual([]);
 	});
 
-	it("loads no steppers to find the directories they keep, since its launcher reads the dependencies and hands over what it read", async () => {
+	it("loads the steppers its config names once, for whether the config serves, and never to find the directories they keep", async () => {
 		const dir = testTempDir("handed-");
 		writeFileSync(join(dir, "config.json"), JSON.stringify({ steppers: [] }));
 		mkdirSync(join(dir, "features"));
@@ -513,9 +513,9 @@ describe("the dependencies a launcher reads for the process it starts", () => {
 		process.chdir(dir);
 		try {
 			await expect(lib.runCli([".", OPTION_DRY_RUN], {}, ports)).resolves.toBe(0);
-			expect(loaded, "a rehearsal without a handoff reads no dependency").toEqual([]);
+			expect(loaded, "one read, of the entries the config names, for whether the config serves").toEqual([[]]);
 			await expect(lib.runCli([".", OPTION_DRY_RUN], { [command.VERIFICATION_HANDOFF]: "/scratch/handed.json" }, ports)).resolves.toBe(0);
-			expect(loaded).toEqual([]);
+			expect(loaded.slice(1), "a handoff changes nothing about the port question").toEqual([[]]);
 		} finally {
 			process.chdir(previous);
 		}

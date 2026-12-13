@@ -58,6 +58,7 @@ export const PANE_ATTACH: Panes.TPaneAttach = {
 	"filter-eq": (d, view) => (view as ShuFilterColumn).openFiltered(d.predicate, d.value, d.persistedAs),
 	"filter-prop": (d, view) => (view as ShuFilterColumn).openProperty(d.predicate, d.persistedAs),
 	"filter-incoming": (d, view) => (view as ShuFilterColumn).openIncoming(d.subject, d.persistedAs),
+	"filter-query": (d, view) => (view as ShuFilterColumn).openQuery(d.persistedAs, d.expression),
 	thread: (d, view) => (view as ShuThreadColumn).open(d.persistedAs, d.subject),
 	step: (d, view) => (view as ShuStepDefinition).open(d.method),
 	action: (d, view) => (view as ShuActionColumn).open(d.action),

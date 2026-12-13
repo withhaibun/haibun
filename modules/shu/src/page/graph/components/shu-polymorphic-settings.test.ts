@@ -43,12 +43,29 @@ const LAYOUT = [
 ];
 const SCENES = [SHU_TARGETS["polymorphic-scene-picker"], SHU_TARGETS["polymorphic-scene-name"], SHU_TARGETS["polymorphic-scene-save"]];
 
-type TSettings = HTMLElement & { group: "layout" | "scenes"; options: GraphSceneConfig; choices: readonly string[]; forces: TViewForces; updateComplete: Promise<boolean> };
+type TSettings = HTMLElement & {
+	group: "layout" | "scenes";
+	options: GraphSceneConfig;
+	choices: readonly string[];
+	forces: TViewForces;
+	offersGrouping: boolean;
+	groupByAxes: string[];
+	updateComplete: Promise<boolean>;
+};
 
-async function settings(group: "layout" | "scenes", forces: TViewForces = {}): Promise<TSettings> {
+async function settings(group: "layout" | "scenes", forces: TViewForces = {}, offersGrouping = forces.grouped === undefined): Promise<TSettings> {
 	document.body.innerHTML = "";
 	const el = document.createElement(SHU_TAG.POLYMORPHIC_SETTINGS) as TSettings;
-	Object.assign(el, { group, options: OPTIONS, choices: VIEW_TYPES, forces, onChange: () => undefined, onApplyScene: () => undefined, onSaveScene: () => undefined });
+	Object.assign(el, {
+		group,
+		options: OPTIONS,
+		choices: VIEW_TYPES,
+		forces,
+		offersGrouping,
+		onChange: () => undefined,
+		onApplyScene: () => undefined,
+		onSaveScene: () => undefined,
+	});
 	document.body.append(el);
 	await el.updateComplete;
 	return el;
@@ -81,6 +98,13 @@ describe("the graph view's settings groups", () => {
 		expect(
 			shown(el, [SHU_TARGETS["polymorphic-view-type"], SHU_TARGETS["polymorphic-z-time"], SHU_TARGETS["polymorphic-node-labels"], SHU_TARGETS["polymorphic-edge-labels"]]),
 		).toEqual([SHU_TARGETS["polymorphic-view-type"], SHU_TARGETS["polymorphic-z-time"], SHU_TARGETS["polymorphic-node-labels"], SHU_TARGETS["polymorphic-edge-labels"]]);
+	});
+
+	it("offers the grouping of a calendar, whose lanes it sections, though the calendar settles how its nodes are placed", async () => {
+		const el = await settings("layout", { grouped: false, flatten: false, labelAsZ: false }, true);
+		const grouping = [SHU_TARGETS["polymorphic-grouped"], SHU_TARGETS["polymorphic-group-by"]];
+		expect(shown(el, grouping)).toEqual(grouping);
+		expect(shown(el, [SHU_TARGETS["polymorphic-flatten"]])).toEqual([]);
 	});
 
 	it("reports nodeLabels and edgeLabels changes through onChange when toggled", async () => {

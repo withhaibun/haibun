@@ -19,9 +19,13 @@ import { passWithDefaults } from "@haibun/core/lib/test/lib.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import LogicStepper from "../logic-stepper.js";
 import { storeOfDomains } from "@haibun/core/lib/test/declared-types.js";
-import { reasoner } from "../root.js";
+import { logicEngine, reasoner } from "../root.js";
 import { STEP, NOTE, PERSON, SHARED_MAILBOX, claimTypes, scopeWith } from "../test/claim-scope.js";
 import { assumedClaims, claimProofs, type TAnchorCheck } from "./assumed-claims.js";
+import { translatedChecks } from "./translated.js";
+import { queryBasis } from "./members.js";
+import { RULE_SET } from "../domains/reasoning.js";
+import type { TLogicEngine, TReasoner } from "../ports.js";
 import { proofFrames } from "../derivations/proof-frames.js";
 import { recordTermsOf } from "./record-terms.js";
 import { FOAF_MBOX, PROV_ACTIVITY, PROV_ENTITY } from "@haibun/core/lib/domains/vocabularies.js";
@@ -73,9 +77,12 @@ const watchedStore = (store: IQuadStore): { store: IQuadStore; reads: string[] }
 /** The check of a record's passages, which these records don't cite, so a claim doesn't call it. */
 const UNCALLED_CHECK: TAnchorCheck = () => Promise.reject(new Error("the record doesn't cite a passage, and its passages were checked"));
 
+/** The claim checks a call reads: the clauses translated from the rules of OWL 2 RL and each claim query, loaded into the engine. */
+const claimChecks = async () => translatedChecks(reasoner(), await logicEngine());
+
 describe("the claims about the records an assumed step wrote", () => {
 	it("holds that a record is consistent with the ontology where its facts don't make it a member of two disjoint classes", { timeout: 60_000 }, async () => {
-		const { claims } = await assumedClaims(await scopeWith(reasoner()), [{ label: NOTE, id: "n1" }], UNCALLED_CHECK);
+		const { claims } = await assumedClaims(await scopeWith(reasoner()), [{ label: NOTE, id: "n1" }], UNCALLED_CHECK, await claimChecks());
 		expect(claims.map(({ test, verdict }) => [test, verdict])).toEqual([[`the ${NOTE} is consistent with the ontology`, VERDICT.proved]]);
 	});
 
@@ -85,13 +92,13 @@ describe("the claims about the records an assumed step wrote", () => {
 		const scope = { reasoner: reasoner(), store, domains: mapDefinitionsToDomains([hybridType], resolveOrigin), records: HAIBUN_RECORD_NAMESPACE };
 		const {
 			claims: [claim],
-		} = await assumedClaims(scope, [{ label: HYBRID, id: "h1" }], UNCALLED_CHECK);
+		} = await assumedClaims(scope, [{ label: HYBRID, id: "h1" }], UNCALLED_CHECK, await claimChecks());
 		expect(claim?.verdict).toBe(VERDICT.refuted);
 		expect(claim?.proof).toContain("DisjointClasses(prov:Activity prov:Entity)");
 	});
 
 	it("proves a record the same individual as a record that shares its mailbox, and names the mailbox", { timeout: 60_000 }, async () => {
-		const { claims } = await assumedClaims(await scopeWith(reasoner()), [{ label: PERSON, id: "p1" }], UNCALLED_CHECK);
+		const { claims } = await assumedClaims(await scopeWith(reasoner()), [{ label: PERSON, id: "p1" }], UNCALLED_CHECK, await claimChecks());
 		const identity = claims.find(({ test }) => test === `the ${PERSON} is the ${PERSON} p2`);
 		expect(identity?.verdict).toBe(VERDICT.proved);
 		expect(identity?.proof).toContain(`DataPropertyAssertion(foaf:mbox Person:p2 "${SHARED_MAILBOX}")`);
@@ -114,7 +121,7 @@ describe("the claims about the records an assumed step wrote", () => {
 		const identitiesOf = async (people: readonly (readonly [string, string])[], members: readonly (readonly [string, string])[]) => {
 			const { store, reads } = watchedStore(await storeOf(people, members));
 			const scope = { reasoner: reasoner(), store, domains: mapDefinitionsToDomains(typed, resolveOrigin), records: HAIBUN_RECORD_NAMESPACE };
-			const { claims, checks } = await assumedClaims(scope, [{ label: PERSON, id: "p1" }], UNCALLED_CHECK);
+			const { claims, checks } = await assumedClaims(scope, [{ label: PERSON, id: "p1" }], UNCALLED_CHECK, await claimChecks());
 			return {
 				identities: claims.filter(({ test }) => test.startsWith(`the ${PERSON} is the`)).map(({ test, verdict }) => [test.slice(`the ${PERSON} is the `.length), verdict]),
 				reads,
@@ -133,9 +140,10 @@ describe("the claims about the records an assumed step wrote", () => {
 				["m2", "erin@example.org"],
 			],
 		);
+		// Each written record's identities come in the order of the individuals it is the same as, not the order the clauses derived them.
 		expect(noisy.identities, "the Persons and Members that share no value with p1 change nothing").toEqual([
-			[`${PERSON} p2`, VERDICT.proved],
 			[`${MEMBER.topology.persistedAs} m1`, VERDICT.proved],
+			[`${PERSON} p2`, VERDICT.proved],
 		]);
 		expect(noisy.premises, "the unrelated records' values are nowhere in the facts the claim holds").not.toMatch(/carol|dave|erin/);
 		// A Member whose mailbox nobody else states still leaves the claim's read of the property a read by value: the type isn't read whole.
@@ -169,7 +177,7 @@ describe("the claims about the records an assumed step wrote", () => {
 		for (const type of [MEMBER, OBSERVATION])
 			await store.merge({ "@type": type.topology.persistedAs, id: "x1", email: SHARED_MAILBOX, generatedAtTime: "2026-07-01T00:00:00.000Z", accessLevel: Access.private });
 		const scope = { reasoner: reasoner(), store, domains: mapDefinitionsToDomains([MEMBER, OBSERVATION], resolveOrigin), records: HAIBUN_RECORD_NAMESPACE };
-		const { claims } = await assumedClaims(scope, [{ label: MEMBER.topology.persistedAs, id: "x1" }], UNCALLED_CHECK);
+		const { claims } = await assumedClaims(scope, [{ label: MEMBER.topology.persistedAs, id: "x1" }], UNCALLED_CHECK, await claimChecks());
 		expect(claims.map(({ test }) => test)).toEqual([`the ${MEMBER.topology.persistedAs} is consistent with the ontology`]);
 	});
 
@@ -177,7 +185,7 @@ describe("the claims about the records an assumed step wrote", () => {
 		timeout: 60_000,
 	}, async () => {
 		const scope = await scopeWith(reasoner());
-		const { checks } = await assumedClaims(scope, [{ label: PERSON, id: "p1" }], UNCALLED_CHECK);
+		const { checks } = await assumedClaims(scope, [{ label: PERSON, id: "p1" }], UNCALLED_CHECK, await claimChecks());
 		expect(checks.join("\n"), "the check holds the mailbox its proof read").toContain(SHARED_MAILBOX);
 		const proofs = await claimProofs(scope, checks.join("\n"));
 		const frames = proofFrames(proofs, { persistedAs: "SeqPath", id: "the-step" }, await recordTermsOf(scope.domains, scope.records));
@@ -190,6 +198,51 @@ describe("the claims about the records an assumed step wrote", () => {
 				{ of: { persistedAs: PERSON, id: "p2" }, value: SHARED_MAILBOX },
 			]),
 		);
+	});
+
+	it("translates each check's clauses and makes the ontology's facts once, so the second assumed call of a process rebuilds neither and no call feeds them to the reasoner", {
+		timeout: 60_000,
+	}, async () => {
+		// The rules carry a comment no other test's do, so this case reads the translation its own clauses were made from.
+		const base = reasoner();
+		const translated: string[] = [];
+		let sessions = 0;
+		const counted: TReasoner = {
+			...base,
+			rules: (set) => (set === RULE_SET.owlRl ? `${base.rules(set)}\n# the clauses of the claims' checks in this test .\n` : base.rules(set)),
+			translate: (sources, query, module) => {
+				translated.push(module);
+				return base.translate(sources, query, module);
+			},
+			session: (run) => {
+				sessions += 1;
+				return base.session(run);
+			},
+		};
+		const held = await logicEngine();
+		const asserted: number[] = [];
+		const watched: TLogicEngine = {
+			...held,
+			select: (module, facts) => {
+				asserted.push(facts.length);
+				return held.select(module, facts);
+			},
+		};
+		const scope = await scopeWith(counted);
+		const checks = translatedChecks(counted, watched);
+		await assumedClaims(scope, [{ label: NOTE, id: "n1" }], UNCALLED_CHECK, checks);
+		expect(translated.length, "the first call translates the rules of OWL 2 RL with each claim's query").toBeGreaterThan(0);
+		const [built, checksRun] = [translated.length, asserted.length];
+		await assumedClaims(scope, [{ label: STEP, id: "s1" }], UNCALLED_CHECK, checks);
+		expect(translated.length, "the second call translates no rule set again").toBe(built);
+		expect(asserted.length, "the second call runs as many checks on the engine as the first").toBe(checksRun * 2);
+		expect(sessions, "an assumed step reads nothing of the ontology through the reasoner, whose sessions take about 4 s each").toBe(0);
+		const ontology = queryBasis(scope.domains).ontologyFacts.length;
+		expect(ontology, "the basis holds the ontology's facts").toBeGreaterThan(0);
+		expect(
+			asserted.every((facts) => facts >= ontology),
+			`every check asserts the ${ontology} ontology facts the basis holds, made once for the declarations`,
+		).toBe(true);
 	});
 });
 

@@ -110,5 +110,5 @@ export const scenePalette = (element: HTMLElement, monochrome: boolean): TSceneP
 export type TMarkColors = { fill: string; text: string; outline: string };
 
 /** Returns the colours `palette` draws a mark in, given its type's colour. Every mark writes its label on its own fill, in the theme's
- *  text colour for a swatch, since a bar's label is cut to the bar as a chip's is sized to the chip. */
+ *  text colour for a swatch. A bar's label that runs past a short bar is outlined in the fill's colour, so it reads against the scene. */
 export const markColors = (palette: TScenePalette, typeColor: string): TMarkColors => ({ fill: palette.surfaceOf(typeColor), text: palette.chipText, outline: palette.nodeBorder });

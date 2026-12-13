@@ -2,6 +2,7 @@
 // The filter's two host modes: the main graph's legend: its groups of chips (types, properties) plus the instance-data
 // controls: and a schema-scoped host (data-schema-only, the class browser) carrying only the Class + Property chips
 // with an independent persistence scope. Chips are rendered by <shu-chip-group>, so a chip is one shadow deeper.
+import { ANY } from "../../components/sub-search-selects.js";
 import { CLASS_LABEL, PROPERTY_LABEL, Access } from "@haibun/core/lib/domains/resources.js";
 import { SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
@@ -79,7 +80,7 @@ describe("shu-graph-filter host modes", () => {
 		// A property chip stands for the edges of one predicate: the typed references in the data.
 		expect(chipsOf(el, FILTER_TERM.properties.label)).toEqual(["inReplyTo", "references"]);
 		const email = chipLabels(el, FILTER_TERM.types.label).find((chip) => chip.querySelector("input")?.getAttribute("aria-label") === "Email");
-		expect(email?.textContent?.replace(/\s+/g, " ").trim(), "a chip shows its drawn records of its total beside its name").toBe("Email 2/2");
+		expect(email?.textContent?.replace(/\s+/g, " ").trim(), "a chip shows its drawn records of its total beside its name").toBe("Email 2/2 ▸");
 		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["graph-filter-limit-value"]))).not.toBeNull();
 		expect(el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["graph-filter-solo"]))).not.toBeNull();
 	});
@@ -287,6 +288,24 @@ describe("the controls the filter offers for the types the graph draws, each nam
 		for (const type of CLUSTERS_OF_THREE.keys()) setSelectValues(type, {});
 	});
 
+	it("is read and changed in the type's chip, whether or not the type's fields offer values", async () => {
+		const el = await mount(false);
+		const reported: Array<Record<string, string>> = [];
+		el.addEventListener(SHU_EVENT.GRAPH_FILTER_CHANGE, (e) => reported.push((e as CustomEvent<{ queries: Record<string, string> }>).detail.queries));
+		el.setQueries({ Email: 'folder value "Drafts" or folder value "Sent"' });
+		await settle(el);
+		await press(el, FILTER_TERM.types, "Email");
+		const [field] = inChips<HTMLInputElement>(el, `[data-concern="${SHU_CONCERNS["graph-filter-expression"]}"][data-concern-key="Email"]`);
+		expect(field?.value, "the chip shows the query the graph draws by").toBe('folder value "Drafts" or folder value "Sent"');
+		if (field === undefined) return;
+		field.value = 'folder value "Sent"';
+		field.dispatchEvent(new Event("change"));
+		expect(reported.at(-1)).toEqual({ Email: 'folder value "Sent"' });
+		field.value = "";
+		field.dispatchEvent(new Event("change"));
+		expect(reported.at(-1), "an empty query draws every record of the type").toEqual({});
+	});
+
 	it("opens a type's sub-searches in its own chip's panel, whose tab states the records the graph draws of the records it holds", async () => {
 		const el = await mount(false, CLUSTERS_OF_THREE);
 		el.setQueries(queried);
@@ -322,7 +341,7 @@ describe("the controls the filter offers for the types the graph draws, each nam
 		expect(caretOf(el, "Instrumentation", FILTER_TERM.groups)).toBeUndefined();
 	});
 
-	it("names each control by its standard term, with the term's IRI as its description, and the empty option of a sub-search reads any and the field", async () => {
+	it("names each control by its standard term, with the term's IRI as its description, and the empty option of a sub-search reads any", async () => {
 		const el = await mount(false, CLUSTERS_OF_THREE);
 		const root = el.shadowRoot as ShadowRoot;
 		const named = (selector: string): Element =>
@@ -333,7 +352,7 @@ describe("the controls the filter offers for the types the graph draws, each nam
 		const chipGroup = (term: TTerm): Element => named(`shu-chip-group[name="${term.label}"]`);
 		// A row's name shows what the row holds on hover and focus, with a link to the term's IRI.
 		const aboutOf = (term: TTerm): string => (chipGroup(term) as Element & { description: string }).description;
-		for (const term of [FILTER_TERM.groups, FILTER_TERM.types, FILTER_TERM.properties]) expect(aboutOf(term), term.label).toContain(`](${term.iri})`);
+		for (const term of [FILTER_TERM.groups, FILTER_TERM.types, FILTER_TERM.properties]) expect(aboutOf(term), term.label).toContain(term.iri);
 		const field = (term: TTerm): Element => named(`shu-field[label="${term.label}"]`);
 		for (const term of [FILTER_TERM.perTypeLimit, FILTER_TERM.activity]) expect(field(term).getAttribute("description"), term.label).toBe(term.iri);
 		const solo = named(`[data-concern="${SHU_CONCERNS["graph-filter-solo"]}"]`);
@@ -342,7 +361,7 @@ describe("the controls the filter offers for the types the graph draws, each nam
 		expect([quadCount.textContent?.trim(), quadCount.getAttribute("aria-description")]).toEqual([`${QUADS.length} ${FILTER_TERM.quads.label}`, FILTER_TERM.quads.iri]);
 		await press(el, FILTER_TERM.types, "Email");
 		const [subSearch] = inChips(el, `[data-concern="${SHU_CONCERNS["graph-filter-query"]}"]`);
-		expect(subSearch?.querySelector("option[value='']")?.textContent?.trim()).toBe(`any ${FIELD}`);
+		expect(subSearch?.querySelector("option[value='']")?.textContent?.trim()).toBe(ANY);
 		expect(subSearch?.closest("shu-field")?.getAttribute("label"), "the panel is headed by its type, so its control names its field alone").toBe(FIELD);
 	});
 
@@ -420,7 +439,7 @@ describe("a chip's sub-search of the records one of its edges reaches", () => {
 		expect(
 			Array.from(agent.options).map((option) => option.textContent?.trim()),
 			"each record is offered by its own name",
-		).toEqual(["any agent", "local/1", "coordinator"]);
+		).toEqual([ANY, "local/1", "coordinator"]);
 		await choose(el, agent, `Agent:${WORKER}`);
 		expect(queries.at(-1), "the type narrows to the record the edge reaches, as a filter link's query states it").toEqual({ Action: `agent value Agent:${WORKER}` });
 		expect(selectNamed(el, "agent").selectedOptions[0]?.textContent?.trim(), "the panel still states the row the reader chose").toBe("local/1");

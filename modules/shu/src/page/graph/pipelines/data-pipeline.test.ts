@@ -124,6 +124,9 @@ const placementDeps = (over: Partial<DataPipelineDeps>): DataPipelineDeps =>
 		userPinXY: () => undefined,
 		startNewcomerPop: () => undefined,
 		taskStates: () => new Map(),
+		sectionAxis: () => undefined,
+		groupNames: () => new Map(),
+		containerRels: () => [],
 		...over,
 	}) as DataPipelineDeps;
 
@@ -189,5 +192,25 @@ describe("where a node the user dropped is placed", () => {
 		const pipeline = new DataPipeline(placementDeps({ viewType: () => "td", lanePinXY: () => ({ x: 300, y: 300 }) }));
 		const { nodes } = pipeline.toGraphData(false);
 		expect({ x: itemAt(nodes, 0).x, y: itemAt(nodes, 0).y }).toEqual({ x: 300, y: 300 });
+	});
+});
+
+describe("a calendar's lanes grouped by an edge to a record the view doesn't draw", () => {
+	it("heads the lane with the name read of that record", () => {
+		const WORKER = "did:key:zWorker";
+		const headed: string[] = [];
+		const pipeline = new DataPipeline(
+			placementDeps({
+				viewType: () => "gantt",
+				sectionAxis: () => "agent",
+				groupNames: () => new Map([[WORKER, "local/1"]]),
+				visibleModel: () => ({ nodes: [{ id: "n1", type: "Action", properties: { agent: WORKER } }], edges: [] }) as unknown as ReturnType<DataPipelineDeps["visibleModel"]>,
+				quads: () => [quad("n1", "Action", LinkRelations.STARTED_AT_TIME.rel, TODAY)],
+				visibleQuads: () => [quad("n1", "Action", LinkRelations.STARTED_AT_TIME.rel, TODAY)],
+				setGanttAdornment: (adornment) => headed.push(...(adornment?.sections.map(({ title }) => title) ?? [])),
+			}),
+		);
+		pipeline.toGraphData(false);
+		expect(headed).toEqual(["local/1"]);
 	});
 });

@@ -35,8 +35,12 @@ export type TRespond = (url: string, res: ServerResponse) => boolean;
 /** An opened test page: its address, the page, what failed on it as a list for a failure message, and its close. */
 export type TTestPage = { url: string; page: Page; pageErrors: string[]; failures(): string; close(): Promise<void> };
 
-/** Serves `respond` at a local origin and opens a headless browser's page there, at `viewport` and `deviceScaleFactor`. */
-export async function openTestPage(respond: TRespond, opts: { viewport: { width: number; height: number }; deviceScaleFactor: number; args?: string[] }): Promise<TTestPage> {
+/** Serves `respond` at a local origin and opens a headless browser's page there, at `viewport` and `deviceScaleFactor`. `initScript` runs in
+ *  the page before any of its own code, so a test states what the browser it opens gives the page, such as no WebGL adapter. */
+export async function openTestPage(
+	respond: TRespond,
+	opts: { viewport: { width: number; height: number }; deviceScaleFactor: number; args?: string[]; initScript?: string },
+): Promise<TTestPage> {
 	const server: Server = createServer((req, res) => {
 		if (req.url === undefined || !respond(req.url, res)) res.writeHead(404).end();
 	});
@@ -46,6 +50,7 @@ export async function openTestPage(respond: TRespond, opts: { viewport: { width:
 	const headless = process.env.HAIBUN_O_WEBPLAYWRIGHT_HEADLESS !== "false";
 	const browser: Browser = await launchRendering(process.platform, (glArgs) => chromium.launch({ headless, args: [...glArgs, ...own] }));
 	const page = await browser.newPage({ viewport: opts.viewport, deviceScaleFactor: opts.deviceScaleFactor });
+	if (opts.initScript !== undefined) await page.addInitScript(opts.initScript);
 	const pageErrors: string[] = [];
 	const consoleErrors: string[] = [];
 	const failedRequests: string[] = [];
