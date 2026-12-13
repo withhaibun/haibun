@@ -261,7 +261,7 @@ describe("the lane views of the mailbox", () => {
 	it("places each message on the gantt calendar, and spreads the graph again on the force view", () => {
 		const layout = laidOut({}, { withPeople: true });
 		layout.relayout({ viewType: VIEW.gantt });
-		expect(layout.renderType.axisLegend()?.records, "each message, its body and each person drawn is counted").toBe(MAILBOX.messages.length * 2 + MAILBOX.people.length);
+		expect(layout.renderType.axisLegend()?.records, "each message, its body and each person drawn is counted").toHaveLength(MAILBOX.messages.length * 2 + MAILBOX.people.length);
 		layout.relayout({ viewType: VIEW.force });
 		expect(extentOf(layout)).toBeGreaterThan(SPREAD);
 	});

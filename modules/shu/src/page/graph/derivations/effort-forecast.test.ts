@@ -35,10 +35,12 @@ const PLAN: TQuad[] = [
 	q("file", LinkRelations.STARTED_AT_TIME.rel, "2026-12-09T09:00:00Z"),
 ];
 
+const idsOf = (records: readonly { id: string }[]): string[] => records.map(({ id }) => id);
+
 /** The summary of a view that draws every record `quads` state. */
 const summaryOf = (quads: TQuad[]) =>
 	drawnSummaryOf(
-		[...new Set(quads.map((quad) => quad.subject))].map((id) => ({ id })),
+		[...new Set(quads.map((quad) => quad.subject))].map((id) => ({ id, type: "muskeg-action" })),
 		quads,
 		canonicalRel,
 		NOW,
@@ -46,9 +48,23 @@ const summaryOf = (quads: TQuad[]) =>
 
 describe("what a calendar states of the records it draws", () => {
 	it("counts the drawn records and states the effort and the finish of those alone, though it read quads of others", () => {
-		const drawn = [{ id: "a" }, { id: "d" }, { id: "cluster:Action", isCluster: true }];
+		const drawn = [
+			{ id: "a", type: "muskeg-action" },
+			{ id: "d", type: "muskeg-action" },
+			{ id: "cluster:Action", type: "muskeg-action", isCluster: true },
+		];
 		const summary = drawnSummaryOf(drawn, PLAN, canonicalRel, NOW);
-		expect([summary.records, summary.effortMs, summary.forecast?.effortMs]).toEqual([2, 3 * HOUR, 2 * HOUR]);
+		expect([idsOf(summary.records), summary.effort.ms, summary.forecast?.effortMs]).toEqual([["a", "d"], 3 * HOUR, 2 * HOUR]);
+	});
+
+	it("names the records each of its figures is read from", () => {
+		const { effort, forecast } = summaryOf(PLAN);
+		expect(effort.records.map((record) => `${record.label}:${record.id}`)).toEqual(["muskeg-action:a", "muskeg-action:b", "muskeg-action:d", "muskeg-action:e"]);
+		expect([forecast?.records.open, forecast?.records.atWork, forecast?.records.weighed].map((records) => idsOf(records ?? []))).toEqual([
+			["a", "b"],
+			["a", "b"],
+			["d", "e"],
+		]);
 	});
 
 	it("holds the work its unfinished rows estimate, which the row that states none adds nothing to", () => {
