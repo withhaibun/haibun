@@ -13,6 +13,7 @@ import { isReference, type SceneNode } from "./node-presenters.js";
 
 const STATUS = LinkRelations.ACTION_STATUS.rel;
 const ESTIMATED = LinkRelations.ESTIMATED_DURATION.rel;
+const AGENT = LinkRelations.AGENT.rel;
 /** What the records a view draws state together: the records, the work they estimate with the records that estimate it, and the finish
  *  their unfinished work forecasts with the records each of its figures is read from, absent where they state no work to forecast. */
 export type TDrawnSummary = {
@@ -45,10 +46,11 @@ export function drawnSummaryOf(
 		const rel = relOf(quad.predicate, quad.namedGraph);
 		const name = drawn.get(quad.subject);
 		if (name === undefined) continue;
-		if (rel !== STATUS && rel !== ESTIMATED && !isSubPropertyOf(rel, LinkRelations.START_TIME.rel) && !isSubPropertyOf(rel, LinkRelations.END_TIME.rel)) continue;
+		if (rel !== STATUS && rel !== ESTIMATED && rel !== AGENT && !isSubPropertyOf(rel, LinkRelations.START_TIME.rel) && !isSubPropertyOf(rel, LinkRelations.END_TIME.rel)) continue;
 		const row = stated(name);
 		if (rel === STATUS) row.status = String(quad.object);
 		else if (rel === ESTIMATED) row.effortMs = timeAfter(0, String(quad.object)) ?? 0;
+		else if (rel === AGENT) row.agent = typeof quad.object === "string" ? quad.object : null;
 		else if (isSubPropertyOf(rel, LinkRelations.START_TIME.rel)) row.startedMs = recordTimeMs(quad.object);
 		else row.endedMs = recordTimeMs(quad.object);
 	}

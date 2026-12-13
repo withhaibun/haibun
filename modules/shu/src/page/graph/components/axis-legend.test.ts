@@ -49,7 +49,7 @@ describe("the calendar's axis legend", () => {
 				"time 2026-12-09 → 2026-12-14",
 				"drawn 4 records",
 				"effort 6 h",
-				`finish forecast ${finishDay(Date.parse("2026-12-13T00:00:00Z"))}, from 3 h of open work, one record at a time, plus 50% for past overruns`,
+				`finish forecast ${finishDay(Date.parse("2026-12-13T00:00:00Z"))}, from 3 h of open work, one row at a time, plus 50% for past overruns`,
 				"undated 2 placed after their prerequisites",
 			],
 			links: [
@@ -59,14 +59,14 @@ describe("the calendar's axis legend", () => {
 				["effort", "6 h", ["done", "open", "claimed"]],
 				["finish", "2026-12-13", ["open", "claimed", "done"]],
 				["open", "3 h of open work", ["open", "claimed"]],
-				["atWork", "one record at a time", ["claimed"]],
+				["atWork", "one row at a time", ["claimed"]],
 				["weighed", "plus 50% for past overruns", ["done"]],
 				["undated", "2 placed after their prerequisites", ["open", "last"]],
 			],
 		});
 	});
 
-	it("links the lanes to the open rows they are read from where none is at work", () => {
+	it("links the rows worked at once to the open rows they are read from where no worker holds a claim", () => {
 		const forecast = LEGEND.forecast;
 		if (forecast === undefined) throw new Error("the legend states a forecast");
 		const { links } = rendered({ ...LEGEND, forecast: { ...forecast, records: { ...forecast.records, atWork: [] } } });

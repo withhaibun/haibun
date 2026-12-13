@@ -13,14 +13,23 @@ const POTENTIAL = q("row", LinkRelations.ACTION_STATUS.rel, "schema:PotentialAct
 const ACTIVE = "schema:ActiveActionStatus";
 const COMPLETED = "schema:CompletedActionStatus";
 
-/** A plan of six rows: two unfinished rows whose work a lane is at, one that states no work of its own, two finished rows that ran 2 h
- *  to the 3 h they estimated, one finished row whose record counts a start and no end, and a File the read holds beside them. */
+/** The workers the drawn rows name as their own. */
+const WORKER_ONE = "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK";
+const WORKER_TWO = "did:key:z6MkiTBz1ymuepKJLjy9vBHp7CC6UjTjNoXqsfWnxhX3xU9D";
+const WORKER_THREE = "did:key:z6MkjRagNiMu91DduvCvgEsqLZDVzrJzFrwahc4tLtLy9p9w";
+
+/** A plan of seven rows: two unfinished rows whose work a named worker holds, one unfinished row marked in progress that names no
+ *  worker, one that states no work of its own, two finished rows that ran 2 h to the 3 h they estimated, one finished row whose record
+ *  counts a start and no end, and a File the read holds beside them. */
 const PLAN: TQuad[] = [
 	q("a", LinkRelations.ACTION_STATUS.rel, POTENTIAL),
 	q("a", LinkRelations.ESTIMATED_DURATION.rel, "PT2H"),
 	q("a", LinkRelations.STARTED_AT_TIME.rel, "2026-12-10T10:00:00Z"),
+	q("a", LinkRelations.AGENT.rel, WORKER_ONE),
 	q("b", LinkRelations.ACTION_STATUS.rel, ACTIVE),
 	q("b", LinkRelations.ESTIMATED_DURATION.rel, "PT30M"),
+	q("b", LinkRelations.AGENT.rel, WORKER_TWO),
+	q("g", LinkRelations.ACTION_STATUS.rel, ACTIVE),
 	q("c", LinkRelations.ACTION_STATUS.rel, POTENTIAL),
 	q("d", LinkRelations.ACTION_STATUS.rel, COMPLETED),
 	q("d", LinkRelations.ESTIMATED_DURATION.rel, "PT1H"),
@@ -75,8 +84,17 @@ describe("what a calendar states of the records it draws", () => {
 		expect(summaryOf(PLAN).forecast?.ratio).toBeCloseTo(2 / 3, 10);
 	});
 
-	it("shares the work among the rows a lane is at, whether its status names the work active or its own start stands alone", () => {
+	it("shares the work among the workers the drawn rows name, whether the mark names the work active or the row's own start stands alone", () => {
 		expect(summaryOf(PLAN).forecast?.lanes).toBe(2);
+	});
+
+	it("counts one lane for each worker that holds a claimed row", () => {
+		const claimed = ["p", "q", "r"].flatMap((row, at) => [
+			q(row, LinkRelations.ACTION_STATUS.rel, ACTIVE),
+			q(row, LinkRelations.ESTIMATED_DURATION.rel, "PT1H"),
+			q(row, LinkRelations.AGENT.rel, [WORKER_ONE, WORKER_TWO, WORKER_THREE][at]),
+		]);
+		expect(summaryOf(claimed).forecast?.lanes).toBe(3);
 	});
 
 	it("finishes when the shared work runs out", () => {
