@@ -23,6 +23,7 @@ import {
 	type THandshake,
 } from "@haibun/core/lib/rpc-wire.js";
 import { runWithRequestContext, requestBaseIri } from "@haibun/core/lib/request-context.js";
+import { carriedSignature } from "@haibun/core/lib/domains/signature-header.js";
 import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import { runRegistry, type StepRegistry } from "@haibun/core/lib/step-registry.js";
 import { leavesRecord, mayCall } from "@haibun/core/lib/domains/actions.js";
@@ -34,6 +35,7 @@ import type { IWebServer, TCapabilityVerifier } from "../ports.js";
 import type { IStepTransport, ITransport } from "../domains/transport.js";
 import { notARead } from "../domains/web-server.js";
 import { boundaryCaller, calledStep, dispatchCall, recordedRefusal, type TCaller } from "./dispatch-call.js";
+import { servedOutcomes } from "../machines/served-outcomes.js";
 
 /** What serving `/rpc` reads: actuality's world and steppers, the server and its transport, and the verifier of each
  *  request's authority. */
@@ -48,6 +50,7 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 	const registry = runRegistry(world);
 	transport.attach?.(registry);
 	const within = { registry, world, steppers };
+	const outcomes = servedOutcomes(world.clock);
 	transport.onMessage(async (raw, request, audience) => {
 		// A call states the actuality whose records it reads, and one stating another actuality doesn't parse.
 		const parsed = parseRpcRequest(raw, world.runtime.actualityId);
@@ -59,6 +62,16 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 		if (method === ACTION_BEGIN) return handshakeOf(world, webserver.lastRequestAt);
 
 		const authority = await verifier.authorityOf(request);
+		// A call's proof names the call it is: the key that signed, the bytes it covered, and the moment it was signed. A client whose
+		// call ran past its timeout sends the same bytes again under its first attempt's proof, which the instance's replay protection
+		// refuses as used. That arrival isn't a second call: it reads the outcome of the call that arrived under the proof first, and
+		// waits for it where that call is still running. A streamed call holds its response open for its chunks and the client sends it
+		// once, so it isn't held.
+		const proof = msg.stream === true || request?.headers === undefined ? undefined : carriedSignature(request.headers);
+		if (proof !== undefined) {
+			const resent = outcomes.reads(proof);
+			if (resent !== undefined) return await resent;
+		}
 		// A proof the verifier refused for a cause it states as data is refused with that cause and its remedy.
 		if (authority.cause !== undefined) return callRefused(method, authority.cause.refused, authority.cause.remedy);
 		// The path and the envelope can each state an audience beside the capability's. The envelope states one for a confined caller on
@@ -69,59 +82,65 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 		const refusedReply = msg.askedIn === undefined ? undefined : await refusedReplyTo(world, proved, msg.askedIn);
 		if (refusedReply !== undefined) return callFailed(method, refusedReply);
 		const caller: TCaller = msg.askedIn === undefined ? proved : { ...proved, askedIn: msg.askedIn };
-		const { capabilityAction: allowedAction, restsOn } = caller;
-		// A streamed call is held open only while the authority it was allowed under holds.
-		const stream = streamContext.getStore();
-		if (stream) verifier.endWhenLapsed(restsOn, stream.signal, stream.end);
+		/** The call of a caller whose proof passed the gate: its reply, its served method or its step, and the outcome or refusal it returns. */
+		const servedCall = async (): Promise<unknown> => {
+			const { capabilityAction: allowedAction, restsOn } = caller;
+			// A streamed call is held open only while the authority it was allowed under holds.
+			const stream = streamContext.getStore();
+			if (stream) verifier.endWhenLapsed(restsOn, stream.signal, stream.end);
 
-		// A method of a served family is gated by the action it declares, verified as a step's capability is, without an
-		// ungated default.
-		const served = webserver.rpcMethod(method);
-		if (served) {
-			if (!mayCall(allowedAction, { capability: served.action })) return refusal(method, served.action, caller.delegate);
-			if (msg.asks === "read") return { error: notARead(method) };
+			// A method of a served family is gated by the action it declares, verified as a step's capability is, without an
+			// ungated default.
+			const served = webserver.rpcMethod(method);
+			if (served) {
+				if (!mayCall(allowedAction, { capability: served.action })) return refusal(method, served.action, caller.delegate);
+				if (msg.asks === "read") return { error: notARead(method) };
+				try {
+					// Whoever proved themselves at this boundary acts inside it, holding what it presented and reading within the
+					// read it holds, or the narrower level it requested, as in a dispatched step. A caller that doesn't
+					// hold a read action is refused each read and write of records.
+					return await runInCall(verifiedCallerAt(caller), () => runReadingAt(msg.readingAt, () => runWritingAt(msg.writingAt, () => served.handle(params))));
+				} catch (err) {
+					const { refused, remedy } = carriedRefusal(err);
+					return refused !== undefined && remedy !== undefined ? callRefused(method, refused, remedy) : callFailed(method, `the served method failed: ${errorDetail(err)}`, remedy);
+				}
+			}
+
+			// A call logs its step as a step of the caller's feature only where the capability it holds allows that (W15). A request invokes
+			// one action, its step's, so the statement is checked against what the caller's chain holds.
+			if (msg.ofFeature === true && !mayCall(caller.held, { capability: OF_FEATURE_ACTION })) return refusal(method, OF_FEATURE_ACTION, caller.delegate);
 			try {
-				// Whoever proved themselves at this boundary acts inside it, holding what it presented and reading within the
-				// read it holds, or the narrower level it requested, as in a dispatched step. A caller that doesn't
-				// hold a read action is refused each read and write of records.
-				return await runInCall(verifiedCallerAt(caller), () => runReadingAt(msg.readingAt, () => runWritingAt(msg.writingAt, () => served.handle(params))));
+				const called = calledStep(within, { method, params, asks: msg.asks, under: msg.under }, caller);
+				if ("refused" in called) return await recordedRefusal(within, caller, called);
+				const { tool, featureStep } = called;
+				// A call that runs a feature's step, as `on host` does, is logged as that feature's step. Every other call, such as a
+				// page's polling of getClusteredQuads, is logged at trace so it doesn't bury actuality's own steps in the timeline.
+				featureStep.isSubStep = msg.ofFeature !== true;
+				// What a step reads is bounded by the read its caller holds, in dispatch, and by the level the call requested,
+				// which can only be narrower.
+				const baseIri = requestBaseIri(request?.headers, webserver.origins);
+				const hr = await runWithRequestContext({ baseIri }, () => dispatchCall(within, caller, featureStep, { readingAt: msg.readingAt, writingAt: msg.writingAt }));
+				// A step that isn't a read leaves its record, from which a reader reads why it was refused.
+				if (!hr.ok) {
+					const step = leavesRecord(tool.descriptor) ? stepRecordOf(world.tag, featureStep.seqPath) : undefined;
+					return hr.refused !== undefined && hr.remedy !== undefined
+						? callRefused(method, hr.refused, hr.remedy, step, hr.contract?.statement, verdictOf(hr))
+						: callFailed(method, hr.errorMessage, hr.remedy, step, hr.contract?.statement, verdictOf(hr));
+				}
+				// A step that isn't a read states the path and the id of its record, from which a reader reads why it holds and names what it did.
+				const answered = hr.products === undefined ? ANSWERED_WITHOUT_PRODUCTS : hr.products;
+				if (!leavesRecord(tool.descriptor)) return answered;
+				const record = { persistedAs: SEQ_PATH_LABEL, id: stepRecordOf(world.tag, featureStep.seqPath) };
+				return { ...answered, [TRACE_SEQ_PATH]: featureStep.seqPath, [TRACE_RECORD]: record };
 			} catch (err) {
-				const { refused, remedy } = carriedRefusal(err);
-				return refused !== undefined && remedy !== undefined ? callRefused(method, refused, remedy) : callFailed(method, `the served method failed: ${errorDetail(err)}`, remedy);
+				const detail = errorDetail(err);
+				world.eventLogger.error(`[RPC] ${method}: ${detail}`);
+				return callFailed(method, `the call's step didn't run: ${detail}`);
 			}
-		}
-
-		// A call logs its step as a step of the caller's feature only where the capability it holds allows that (W15). A request invokes
-		// one action, its step's, so the statement is checked against what the caller's chain holds.
-		if (msg.ofFeature === true && !mayCall(caller.held, { capability: OF_FEATURE_ACTION })) return refusal(method, OF_FEATURE_ACTION, caller.delegate);
-		try {
-			const called = calledStep(within, { method, params, asks: msg.asks, under: msg.under }, caller);
-			if ("refused" in called) return await recordedRefusal(within, caller, called);
-			const { tool, featureStep } = called;
-			// A call that runs a feature's step, as `on host` does, is logged as that feature's step. Every other call, such as a
-			// page's polling of getClusteredQuads, is logged at trace so it doesn't bury actuality's own steps in the timeline.
-			featureStep.isSubStep = msg.ofFeature !== true;
-			// What a step reads is bounded by the read its caller holds, in dispatch, and by the level the call requested,
-			// which can only be narrower.
-			const baseIri = requestBaseIri(request?.headers, webserver.origins);
-			const hr = await runWithRequestContext({ baseIri }, () => dispatchCall(within, caller, featureStep, { readingAt: msg.readingAt, writingAt: msg.writingAt }));
-			// A step that isn't a read leaves its record, from which a reader reads why it was refused.
-			if (!hr.ok) {
-				const step = leavesRecord(tool.descriptor) ? stepRecordOf(world.tag, featureStep.seqPath) : undefined;
-				return hr.refused !== undefined && hr.remedy !== undefined
-					? callRefused(method, hr.refused, hr.remedy, step, hr.contract?.statement, verdictOf(hr))
-					: callFailed(method, hr.errorMessage, hr.remedy, step, hr.contract?.statement, verdictOf(hr));
-			}
-			// A step that isn't a read states the path and the id of its record, from which a reader reads why it holds and names what it did.
-			const answered = hr.products === undefined ? ANSWERED_WITHOUT_PRODUCTS : hr.products;
-			if (!leavesRecord(tool.descriptor)) return answered;
-			const record = { persistedAs: SEQ_PATH_LABEL, id: stepRecordOf(world.tag, featureStep.seqPath) };
-			return { ...answered, [TRACE_SEQ_PATH]: featureStep.seqPath, [TRACE_RECORD]: record };
-		} catch (err) {
-			const detail = errorDetail(err);
-			world.eventLogger.error(`[RPC] ${method}: ${detail}`);
-			return callFailed(method, `the call's step didn't run: ${detail}`);
-		}
+		};
+		// A call's step runs once for the proof it arrived under: where this instance is serving a call under `proof`, or has served
+		// one, this arrival reads that call's outcome rather than running the step again.
+		return proof === undefined ? await servedCall() : await outcomes.runs(proof, servedCall);
 	});
 	return registry;
 }
