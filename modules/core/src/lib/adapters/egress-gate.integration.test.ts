@@ -1,3 +1,4 @@
+import dgram from "node:dgram";
 import dns from "node:dns";
 import http, { createServer, type Server } from "node:http";
 import os from "node:os";
@@ -326,5 +327,83 @@ describe("the hosts a run's config names", () => {
 		expect(accepted - before, "the refused requests opened no connection").toBe(0);
 		expect(hostResolvedTo(ELSEWHERE), "a refused lookup tied no address to any name").toBeUndefined();
 		expect(hostResolvedTo("refused.test"), "a refused lookup of a name stored no name").toBeUndefined();
+	});
+
+	/** The refusal the gate throws from `act`, or undefined where it admits the call. */
+	const thrownBy = (act: () => unknown): unknown => {
+		try {
+			act();
+			return undefined;
+		} catch (err) {
+			return err;
+		}
+	};
+	/** An IPv6 address of another machine, from RFC 3849's documentation range. */
+	const ELSEWHERE_V6 = "2001:db8::7";
+
+	it("listens on every interface where the config lists no host, since the lookup of a literal address resolves no name", async () => {
+		holdReadsHosts([]);
+		const listening = net.createServer();
+		await new Promise<void>((resolve, reject) => {
+			listening.once("error", reject);
+			listening.listen(0, "0.0.0.0", resolve);
+		});
+		expect(listening.address()).toMatchObject({ address: "0.0.0.0" });
+		await new Promise<void>((resolve) => listening.close(() => resolve()));
+	});
+
+	it("refuses a TCP connection, a datagram and a fetch to an unlisted literal address, inside an exit for it", async () => {
+		holdReadsHosts([]);
+		for (const [type, host] of [
+			["udp4", ELSEWHERE],
+			["udp6", ELSEWHERE_V6],
+		] as const) {
+			const socket = dgram.createSocket(type);
+			await egress(endpointOn({ host, port: 9999 }, OPTION), async () => {
+				expect(await attempted(() => net.connect(9999, host)), `a TCP connection to ${host}`).toBeInstanceOf(ReadsHostRefused);
+				expect(await refusedHost(() => fetch(`http://${type === "udp6" ? `[${host}]` : host}:9999/`)), `a fetch of ${host}`).toBeInstanceOf(ReadsHostRefused);
+				expect(
+					thrownBy(() => socket.send("held", 9999, host)),
+					`a datagram to ${host}`,
+				).toBeInstanceOf(ReadsHostRefused);
+				expect(
+					thrownBy(() => socket.send("held", 0, 4, 9999, host)),
+					`part of a datagram to ${host}`,
+				).toBeInstanceOf(ReadsHostRefused);
+				expect(
+					thrownBy(() => socket.connect(9999, host)),
+					`a datagram socket's connect to ${host}`,
+				).toBeInstanceOf(ReadsHostRefused);
+			});
+			socket.close();
+		}
+	});
+
+	it("holds each datagram to the exit it is sent in, as it holds each request on a pooled connection", async () => {
+		holdReadsHosts([]);
+		const receiver = dgram.createSocket("udp4");
+		await new Promise<void>((resolve) => receiver.bind(0, "127.0.0.1", resolve));
+		const received: string[] = [];
+		receiver.on("message", (message) => received.push(message.toString()));
+		const to = receiver.address().port;
+		const exit = endpointOn({ host: "127.0.0.1", port: to }, OPTION);
+		const sender = dgram.createSocket("udp4");
+		const connectedSender = dgram.createSocket("udp4");
+		const sent = (send: (done: () => void) => void) => new Promise<void>((resolve) => send(() => resolve()));
+		await egress(exit, () => sent((done) => connectedSender.connect(to, "127.0.0.1", done)));
+
+		await withinEgressZone(async () => {
+			const refusal = thrownBy(() => sender.send("outside", to, "127.0.0.1"));
+			expect(refusal).toBeInstanceOf(EgressRefused);
+			expect((refusal as EgressRefused).refused).toEqual({ cause: "egress", destination: `127.0.0.1:${to}`, block: "unlisted" });
+			expect(thrownBy(() => sender.send("to this machine, which states no address", to))).toBeInstanceOf(EgressRefused);
+			expect(thrownBy(() => connectedSender.send("outside, on a connected socket"))).toBeInstanceOf(EgressRefused);
+			await egress(exit, async () => {
+				await sent((done) => sender.send("admitted", to, "127.0.0.1", done));
+				await sent((done) => connectedSender.send("admitted on a connected socket", done));
+			});
+		});
+		await expect.poll(() => received).toEqual(["admitted", "admitted on a connected socket"]);
+		for (const socket of [sender, connectedSender, receiver]) socket.close();
 	});
 });
