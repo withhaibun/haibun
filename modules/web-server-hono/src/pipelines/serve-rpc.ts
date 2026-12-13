@@ -21,9 +21,10 @@ import {
 	carriedRefusal,
 	RPC_PROTOCOL,
 	type THandshake,
+	type TRpcRequest,
 } from "@haibun/core/lib/rpc-wire.js";
 import { runWithRequestContext, requestBaseIri } from "@haibun/core/lib/request-context.js";
-import { carriedSignature } from "@haibun/core/lib/domains/signature-header.js";
+import { canonicalJson, contentHash } from "@haibun/core/lib/domains/content-address.js";
 import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
 import { runRegistry, type StepRegistry } from "@haibun/core/lib/step-registry.js";
 import { leavesRecord, mayCall } from "@haibun/core/lib/domains/actions.js";
@@ -62,16 +63,6 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 		if (method === ACTION_BEGIN) return handshakeOf(world, webserver.lastRequestAt);
 
 		const authority = await verifier.authorityOf(request);
-		// A call's proof names the call it is: the key that signed, the bytes it covered, and the moment it was signed. A client whose
-		// call ran past its timeout sends the same bytes again under its first attempt's proof, which the instance's replay protection
-		// refuses as used. That arrival isn't a second call: it reads the outcome of the call that arrived under the proof first, and
-		// waits for it where that call is still running. A streamed call holds its response open for its chunks and the client sends it
-		// once, so it isn't held.
-		const proof = msg.stream === true || request?.headers === undefined ? undefined : carriedSignature(request.headers);
-		if (proof !== undefined) {
-			const resent = outcomes.reads(proof);
-			if (resent !== undefined) return await resent;
-		}
 		// A proof the verifier refused for a cause it states as data is refused with that cause and its remedy.
 		if (authority.cause !== undefined) return callRefused(method, authority.cause.refused, authority.cause.remedy);
 		// The path and the envelope can each state an audience beside the capability's. The envelope states one for a confined caller on
@@ -138,11 +129,26 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 				return callFailed(method, `the call's step didn't run: ${detail}`);
 			}
 		};
-		// A call's step runs once for the proof it arrived under: where this instance is serving a call under `proof`, or has served
-		// one, this arrival reads that call's outcome rather than running the step again.
-		return proof === undefined ? await servedCall() : await outcomes.runs(proof, servedCall);
+		// A client proves each send of one call anew over bytes that state one call id, so a call that outlived its client's timeout
+		// arrives again under a proof this instance hasn't taken. Only a caller whose proof this instance verified reaches the hold, and
+		// only under its own key, that call id and the other fields the call stated: a captured proof, a proof whose delegation no longer
+		// holds, a proof carried over other fields, and another key's call of the same id each read nothing they aren't owed.
+		// A streamed call holds its response open for its chunks and the client sends it once, so it isn't held.
+		const callName = msg.stream === true ? undefined : servedCallName(caller, msg);
+		// A call's step runs once for the call this instance is serving or has served under that name: a later send of the same call
+		// reads that outcome rather than running the step again, and waits for it where it is still running.
+		return callName === undefined ? await servedCall() : await outcomes.runs(callName, servedCall);
 	});
 	return registry;
+}
+
+/** What names one call for the outcomes this instance holds: the key its verified caller proved, where a caller that proved no key is
+ *  named by that fact, the id the call states in the bytes its proof covers, and the digest of every other field the call stated: its
+ *  method, its parameters, the path it acts under, and the level and audience it reads at. Every send of one call states one id over one
+ *  set of fields, since a client proves the same bytes again, and another call differs in at least one of these three. */
+function servedCallName(caller: TCaller, call: TRpcRequest): string {
+	const { id, jsonrpc: _jsonrpc, ...stated } = call;
+	return `${caller.principal ?? "no key"}\n${id}\n${contentHash(canonicalJson(stated))}`;
 }
 
 /** Returns why a call that replies to the question `question` is refused, or undefined where `caller` wrote it: the caller proved a

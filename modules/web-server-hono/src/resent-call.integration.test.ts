@@ -1,11 +1,14 @@
 /**
- * A call the client sends again after its own timeout reads the outcome of its first attempt. A call is signed once, before its
- * first send, so every attempt of one call carries one proof, and the instance's replay protection refuses a proof it took
- * already. The arrival that carries a proof this instance took once reads the outcome of the call that arrived under it first,
- * which awaits that call where it is still running, and the step's action runs once.
+ * A call the client sends again after its own timeout reads the outcome of its first attempt, and a send that isn't that call's
+ * reads nothing. A client states one call id in the bytes it sends and proves every send of that call anew, so a slow call reaches
+ * the instance again under a proof its replay protection hasn't taken. The instance verifies each send in full, and only then reads
+ * the outcome held under the verified caller's key, that call id and every other field the call stated. So a step's action runs once
+ * for one call, and a captured proof, a proof carried over other parameters, another key's call of one id, and a send under a revoked
+ * delegation each reach the step none.
  *
- * The stand-in authority here takes each proof once, as a deployment's replay table does, and the holding step states how many times
- * its action ran, so the outcome the client reads carries the count with it.
+ * The stand-in authority here takes each proof once, as a deployment's replay table does, and holds each proof under the key its
+ * request presents, so a case can state two callers whose sends carry one proof's bytes. The holding step states how many times its
+ * action ran, and returns that count, so an outcome names the calls that reached the step and a refused send added none.
  */
 import { describe, expect, it } from "vitest";
 import * as z from "zod";
@@ -32,23 +35,31 @@ import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { DEF_PROTO_OPTIONS, freePort, passWithDefaults } from "@haibun/core/lib/test/lib.js";
 import AuthorityStepper from "@haibun/core/steps/authority-stepper.js";
 import { HOST_CALL_TIMING, RpcClient } from "@haibun/core/lib/transport/adapters/rpc-client.js";
+import { actualityAt } from "@haibun/core/lib/transport/adapters/rpc-call.js";
+import { RPC_ROUTE, readRpcAnswer, rpcEnvelope, type TActualityId } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { PRESENTED_AUTHORITY_HEADER } from "./domains/web-server.js";
 import WebServerStepper from "./web-server-stepper.js";
 
-/** The key that signs the calls, and the action and method of the step that holds. */
+/** The key that signs the calls, another key that holds the same action, and a key whose delegation a case revokes. */
 const CALLER = "did:key:zTestCallerOfResentCalls";
+const OTHER_CALLER = "did:key:zTestOtherCallerOfResentCalls";
+const REVOKED_CALLER = "did:key:zTestRevokedCallerOfResentCalls";
 const HOLD_ACTION = "ResendStepper:hold";
 const HOLD_METHOD = "ResendStepper-heldFor";
 /** The capability a grant of `HOLD_ACTION` rests on, which the verdict names as the chain the call rests on. */
 const HOLD_CAPABILITY = "urn:test:hold-grant";
 
-/** Every request the stand-in authority verified, and every proof it took, so a case states that the client sent its call
- *  more than once. */
+/** Every request the stand-in authority verified, so a case states that the instance verified each send it received. */
 let arrivals = 0;
+/** Each proof the stand-in authority took, held under the key that presented it, and each key whose delegation a case revoked. */
 const taken = new Set<string>();
-/** Each run of the holding step's action, and the outcome the client read. */
+const revoked = new Set<string>();
+/** Each run of the holding step's action, and the outcomes the clients read. */
 const HELD: number[] = [];
 const ANSWERED: Array<{ count: number }> = [];
+/** How the instance replied to each call this feature sent itself: the label the case gave it, whether the reply carried a
+ *  result, its refusal's text, and the count the holding step returned with it, which names how many of its calls had begun. */
+const SENT: Array<{ label: string; kind: string; said: string; count: number | undefined }> = [];
 
 /** The chain a verdict for `keyId` rests on: the one capability this stand-in granted it. */
 const restingOn = (keyId: string): TRestsOn => ({
@@ -58,10 +69,15 @@ const restingOn = (keyId: string): TRestsOn => ({
 	holder: HOLDER_KIND.agent,
 });
 
+/** The authority a request presents for `keyId`, and the proof it carries, which names that key. */
+const presentedBy = (keyId: string): string => `fake action="${HOLD_ACTION}" key="${keyId}"`;
+const proofOf = (keyId: string, nonce: string): string => `keyId="${keyId}" headers="(request-target) digest" created="1700000000" expires="1700000060" signature="${nonce}"`;
+
 /**
- * A stand-in authority that takes each proof once. It accepts a request whose signature names a key and the action it invokes,
- * where that key holds the action, and refuses a request that presents a proof it accepted already, which is how an instance's
- * replay table refuses a call the client sent again.
+ * A stand-in authority that takes each proof once. It accepts a request whose proof names a key and the action it invokes, where
+ * that key holds the action, refuses a key whose delegation a case revoked, and refuses a request that presents a proof it accepted
+ * for that key already, which is how an instance's replay protection refuses a captured request. It attributes a proof to the key
+ * the request presents, so one case can state two callers carrying one proof's bytes.
  */
 const proofTakingVerifier = (): IAuthorityVerifier =>
 	stubVerifier({
@@ -69,14 +85,17 @@ const proofTakingVerifier = (): IAuthorityVerifier =>
 			if (evidence.kind !== "request") return Promise.resolve({ ok: false, error: "the stand-in authority verifies a presented request only" });
 			arrivals++;
 			const headers = Object.fromEntries(Object.entries(evidence.headers).map(([name, value]) => [name.toLowerCase(), value]));
-			const action = headers[PRESENTED_AUTHORITY_HEADER]?.match(/action="([^"]+)"/)?.[1];
+			const presented = headers[PRESENTED_AUTHORITY_HEADER] ?? "";
+			const action = /action="([^"]+)"/.exec(presented)?.[1];
 			const signature = headers.signature ?? "";
-			const keyId = /keyId="([^"]+)"/.exec(signature)?.[1];
-			if (action === undefined || keyId === undefined) return Promise.resolve({ ok: false, error: "the request doesn't present the action it invokes and the key that signed it" });
+			const keyId = /key="([^"]+)"/.exec(presented)?.[1] ?? /keyId="([^"]+)"/.exec(signature)?.[1];
+			if (action === undefined || keyId === undefined)
+				return Promise.resolve({ ok: false, error: "the request doesn't present the action it invokes and the key that presents it" });
+			if (revoked.has(keyId)) return Promise.resolve({ ok: false, error: `the delegation to ${keyId} is revoked` });
 			const granted = [HOLD_ACTION];
 			if (!capabilityAllows(granted, action)) return Promise.resolve({ ok: false, error: `${keyId} doesn't hold ${action}` });
-			// The first arrival under a proof runs its call. A later arrival under the same proof is the same call sent again, which
-			// the instance's replay protection refuses, as an instance refuses a captured request presented twice.
+			// The first send under a key and a proof runs its call. A later send under that pair is a captured request, which the
+			// instance's replay protection refuses.
 			const proof = `${keyId}:${signature}`;
 			if (taken.has(proof)) return Promise.resolve({ ok: false, error: `the proof ${keyId} presented was taken by a call this instance served already` });
 			taken.add(proof);
@@ -84,20 +103,42 @@ const proofTakingVerifier = (): IAuthorityVerifier =>
 		},
 	});
 
-/** Signs a call once, as `RpcClient` does before its first send, so each attempt of one call carries one proof. Each call this
- *  process makes carries a proof of its own, as a key signs each call it makes. */
+/** Signs a call as `RpcClient` has it: a fresh proof for every send of the call, over the bytes that state one call id. */
 const proofSigner = (): TRequestSigner => {
 	let signed = 0;
 	return (request: TOutgoingRequest, action: string) => {
 		signed++;
-		const signature = `keyId="${CALLER}" headers="(request-target) digest" created="1700000000" expires="1700000060" signature="fake-${signed}"`;
-		return Promise.resolve({ ...request.headers, [PRESENTED_AUTHORITY_HEADER]: `fake action="${action}"`, signature });
+		return Promise.resolve({ ...request.headers, [PRESENTED_AUTHORITY_HEADER]: `fake action="${action}" key="${CALLER}"`, signature: proofOf(CALLER, `fake-${signed}`) });
 	};
 };
 
-/** A step that holds open past a client's timeout and counts its runs, and a step that calls it as a client of a slow call does. */
+/** Clears what the stand-in authority and the holding step recorded, so each case counts its own sends. */
+const forgetServedCalls = (): void => {
+	arrivals = 0;
+	HELD.length = 0;
+	ANSWERED.length = 0;
+	SENT.length = 0;
+	taken.clear();
+	revoked.clear();
+};
+
+/** Sends one call to the holding step at `base` under the authority and proof `send` states, and records the reply or refusal it read. */
+async function sendHeld(base: string, actualityId: TActualityId, send: { label: string; callId: string; presented: string; proof: string; hold: number }): Promise<void> {
+	const answer = await readRpcAnswer(
+		HOLD_METHOD,
+		await fetch(`${base}${RPC_ROUTE}${encodeURIComponent(HOLD_METHOD)}`, {
+			method: "POST",
+			headers: { "content-type": "application/json", [PRESENTED_AUTHORITY_HEADER]: send.presented, signature: send.proof },
+			body: rpcEnvelope({ id: send.callId, method: HOLD_METHOD, params: { hold: send.hold }, actualityId }),
+		}),
+	);
+	const answered = answer.kind === "answered" ? z.object({ count: z.number() }).safeParse(answer.body) : undefined;
+	SENT.push({ label: send.label, kind: answer.kind, said: answer.kind === "answered" ? "" : answer.error, count: answered?.success ? answered.data.count : undefined });
+}
+
+/** A step that holds open past a client's timeout, and the steps that replay the calls this instance served. */
 class ResendStepper extends AStepper {
-	description = "Holds a step open past a client's timeout and calls it with a client that sends a slow call again.";
+	description = "Holds a step open past a client's timeout and replays the calls this instance served.";
 	cycles = declaresTestDomains();
 	steps = declareSteps({
 		takeEachProofOnce: {
@@ -145,33 +186,179 @@ class ResendStepper extends AStepper {
 				return OK;
 			},
 		},
+		sendServedCalls: {
+			description: TEST_STEP,
+			gwta: `this instance sends a call it serves at {url: ${DOMAIN_LINK}} as {key: ${DOMAIN_LINK}} under {proof: ${DOMAIN_LINK}} for {callId: ${DOMAIN_LINK}}`,
+			action: async ({ url, key, proof, callId }) => {
+				const base = String(url);
+				const actualityId = await actualityAt(base);
+				await sendHeld(base, actualityId, { label: "served", callId: String(callId), presented: presentedBy(String(key)), proof: String(proof), hold: 0 });
+				return OK;
+			},
+		},
+		replayServedProof: {
+			description: TEST_STEP,
+			gwta: `this instance presents {proof: ${DOMAIN_LINK}} again at {url: ${DOMAIN_LINK}} for {callId: ${DOMAIN_LINK}}`,
+			action: async ({ url, proof, callId }) => {
+				const base = String(url);
+				const actualityId = await actualityAt(base);
+				// The same proof, the same call id and the same parameters: the instance's replay protection refuses it.
+				await sendHeld(base, actualityId, { label: "same-proof", callId: String(callId), presented: presentedBy(CALLER), proof: String(proof), hold: 0 });
+				return OK;
+			},
+		},
+		carryProofToOtherParameters: {
+			description: TEST_STEP,
+			gwta: `this instance presents {proof: ${DOMAIN_LINK}} at {url: ${DOMAIN_LINK}} for {callId: ${DOMAIN_LINK}} holding longer`,
+			action: async ({ url, proof, callId }) => {
+				const base = String(url);
+				const actualityId = await actualityAt(base);
+				// The same proof carried over other parameters, which its signature doesn't cover.
+				await sendHeld(base, actualityId, { label: "other-parameters", callId: String(callId), presented: presentedBy(CALLER), proof: String(proof), hold: 1 });
+				return OK;
+			},
+		},
+		runOneCallIdUnderTwoKeys: {
+			description: TEST_STEP,
+			gwta: `at {url: ${DOMAIN_LINK}} another key presents {proof: ${DOMAIN_LINK}} for {callId: ${DOMAIN_LINK}}`,
+			action: async ({ url, proof, callId }) => {
+				const base = String(url);
+				const actualityId = await actualityAt(base);
+				// Another key's call that states the first key's call id. It presents the proof the first call carried, which this
+				// stand-in attributes to the key that presents it, so the two sends differ only in their caller.
+				await sendHeld(base, actualityId, { label: "other-key", callId: String(callId), presented: presentedBy(OTHER_CALLER), proof: String(proof), hold: 0 });
+				return OK;
+			},
+		},
+		revokeAndResend: {
+			description: TEST_STEP,
+			gwta: `this instance revokes the delegation of {key: ${DOMAIN_LINK}} at {url: ${DOMAIN_LINK}} and sends each proof of {callId: ${DOMAIN_LINK}}`,
+			action: async ({ url, key, callId }) => {
+				const base = String(url);
+				const actualityId = await actualityAt(base);
+				// Once the delegation is revoked, neither the proof the call was served under nor a fresh proof of that call reads
+				// its outcome.
+				revoked.add(String(key));
+				await sendHeld(base, actualityId, {
+					label: "revoked-proof",
+					callId: String(callId),
+					presented: presentedBy(REVOKED_CALLER),
+					proof: proofOf(REVOKED_CALLER, "served"),
+					hold: 0,
+				});
+				await sendHeld(base, actualityId, {
+					label: "fresh-proof",
+					callId: String(callId),
+					presented: presentedBy(REVOKED_CALLER),
+					proof: proofOf(REVOKED_CALLER, "again"),
+					hold: 0,
+				});
+				return OK;
+			},
+		},
 	});
 }
 
 const steppers = [AuthorityStepper, WebServerStepper, ResendStepper];
 
-describe("a call the client sends again under one proof", () => {
+/** The labelled reply this feature recorded for `label`. */
+const said = (label: string) => SENT.find((entry) => entry.label === label);
+
+/** The feature line that starts the instance's RPC surface and installs the stand-in authority. */
+const LISTENING = `
+webserver is listening for "resent-call"
+each proof this instance accepts is taken once`;
+
+/** Starts an instance at `port` whose steps include `replays`, and returns how far its feature reached. */
+async function serveCalls(port: number, replays: string[]) {
+	const feature = { path: "/features/resent-call.feature", content: `${LISTENING}\n${replays.join("\n")}\n` };
+	return await passWithDefaults([feature], steppers, {
+		...DEF_PROTO_OPTIONS,
+		moduleOptions: { [getStepperOptionName(WebServerStepper, "PORT")]: String(port), [getStepperOptionName(WebServerStepper, "RPC")]: "true" },
+	});
+}
+
+/** The reason a feature's own steps refused, as the steps that didn't hold state them. */
+const refusedSteps = (run: { featureResults?: Array<{ stepResults: Array<{ ok: boolean }> }> }) => JSON.stringify(run.featureResults?.[0]?.stepResults.filter((step) => !step.ok));
+
+describe("a call the client sends again", () => {
 	it("reads its first attempt's outcome, and the step's action runs once", async () => {
 		const port = await freePort();
-		arrivals = 0;
-		HELD.length = 0;
-		ANSWERED.length = 0;
-		taken.clear();
-		const feature = {
-			path: "/features/resent-call.feature",
-			content: `
-webserver is listening for "resent-call"
-each proof this instance accepts is taken once
-the client at "http://localhost:${port}" calls the holding step for 120ms under 30ms
-`,
-		};
-		const result = await passWithDefaults([feature], steppers, {
-			...DEF_PROTO_OPTIONS,
-			moduleOptions: { [getStepperOptionName(WebServerStepper, "PORT")]: String(port), [getStepperOptionName(WebServerStepper, "RPC")]: "true" },
-		});
-		expect(result.ok, JSON.stringify(result.featureResults?.[0]?.stepResults.filter((step) => !step.ok))).toBe(true);
-		expect(arrivals, "the client sent the call again under its first attempt's proof").toBeGreaterThan(1);
-		expect(HELD, "the holding step's action ran once for one signed call").toHaveLength(1);
+		forgetServedCalls();
+		const result = await serveCalls(port, [`the client at "http://localhost:${port}" calls the holding step for 120ms under 30ms`]);
+		expect(result.ok, refusedSteps(result)).toBe(true);
+		expect(arrivals, "the client sent the call again under a proof of its own").toBeGreaterThan(1);
+		expect(HELD, "the holding step's action ran once for one call").toHaveLength(1);
 		expect(ANSWERED, "the client read the outcome of the call that ran").toEqual([{ count: 1 }]);
+	});
+
+	it("refuses a repeat of a served proof, rather than returning the outcome it holds", async () => {
+		const port = await freePort();
+		forgetServedCalls();
+		const proof = proofOf(CALLER, "served");
+		const url = `http://localhost:${port}`;
+		const result = await serveCalls(port, [
+			`this instance sends a call it serves at "${url}" as "${CALLER}" under "${proof}" for "call-served"`,
+			`this instance presents "${proof}" again at "${url}" for "call-served"`,
+		]);
+		expect(result.ok, refusedSteps(result)).toBe(true);
+		expect(arrivals, "the instance verified each send it received").toBe(2);
+		expect(said("served"), "a call this instance served returns its own count").toMatchObject({ kind: "answered", count: 1 });
+		expect(said("same-proof"), "a repeat of a served proof is refused as the replay it is").toMatchObject({
+			kind: "refused",
+			said: expect.stringContaining("was taken by a call this instance served already"),
+		});
+		expect(HELD, "the refused send ran no step of its own").toHaveLength(1);
+	});
+
+	it("refuses a served proof carried over other parameters", async () => {
+		const port = await freePort();
+		forgetServedCalls();
+		const proof = proofOf(CALLER, "served");
+		const url = `http://localhost:${port}`;
+		const result = await serveCalls(port, [
+			`this instance sends a call it serves at "${url}" as "${CALLER}" under "${proof}" for "call-parameters"`,
+			`this instance presents "${proof}" at "${url}" for "call-parameters" holding longer`,
+		]);
+		expect(result.ok, refusedSteps(result)).toBe(true);
+		expect(said("served"), "a call this instance served returns its own count").toMatchObject({ kind: "answered", count: 1 });
+		expect(said("other-parameters"), "a served proof carried over other parameters is refused").toMatchObject({
+			kind: "refused",
+			said: expect.stringContaining("was taken by a call this instance served already"),
+		});
+		expect(HELD, "the refused send ran no step of its own").toHaveLength(1);
+	});
+
+	it("runs another key's call of one call id as its own call", async () => {
+		const port = await freePort();
+		forgetServedCalls();
+		const proof = proofOf(CALLER, "served");
+		const url = `http://localhost:${port}`;
+		const result = await serveCalls(port, [
+			`this instance sends a call it serves at "${url}" as "${CALLER}" under "${proof}" for "call-shared"`,
+			`at "${url}" another key presents "${proof}" for "call-shared"`,
+		]);
+		expect(result.ok, refusedSteps(result)).toBe(true);
+		expect(said("served"), "the first key's call returns its own count").toMatchObject({ kind: "answered", count: 1 });
+		expect(said("other-key"), "another key's call of the same call id runs its own call").toMatchObject({ kind: "answered", count: 2 });
+		expect(HELD, "each caller's call reached the step once").toHaveLength(2);
+	});
+
+	it("refuses each send under a revoked delegation, however it is proved", async () => {
+		const port = await freePort();
+		forgetServedCalls();
+		const proof = proofOf(REVOKED_CALLER, "served");
+		const url = `http://localhost:${port}`;
+		const result = await serveCalls(port, [
+			`this instance sends a call it serves at "${url}" as "${REVOKED_CALLER}" under "${proof}" for "call-revoked"`,
+			`this instance revokes the delegation of "${REVOKED_CALLER}" at "${url}" and sends each proof of "call-revoked"`,
+		]);
+		expect(result.ok, refusedSteps(result)).toBe(true);
+		expect(said("revoked-proof"), "the proof a served call carried is refused once its delegation is revoked").toMatchObject({
+			kind: "refused",
+			said: expect.stringContaining("is revoked"),
+		});
+		expect(said("fresh-proof"), "a fresh proof of that call is refused too").toMatchObject({ kind: "refused", said: expect.stringContaining("is revoked") });
+		expect(HELD, "the served call ran its step once, and neither revoked send ran one").toHaveLength(1);
 	});
 });
