@@ -5,6 +5,7 @@ import {
 	ganttBarSpan,
 	ganttAxisTicks,
 	ganttExtentOf,
+	ganttPlacementOf,
 	ganttScale,
 	laneExtent,
 	GANTT_DAY_W,
@@ -82,5 +83,21 @@ describe("the extent a camera frames over lane-placed marks", () => {
 		const top = GANTT_RULER_LABEL_Y + GANTT_ROW_H / 2;
 		const half = (GANTT_FRAME_ROWS * GANTT_ROW_H) / 2;
 		expect(ganttExtentOf(rows)).toEqual({ cy: top - half, cz: 0, halfH: half, halfW: 10, window: true });
+	});
+});
+
+describe("what a calendar places", () => {
+	const at = (start: number, end: number, dated = true) => ({ y: 0, z: 0, zLen: 1, start, end, dated });
+
+	it("names the records that start its span, the ones that end it, and the ones no record dates", () => {
+		const targets = new Map([
+			["a", at(0, DAY)],
+			["b", at(0, 3 * DAY, false)],
+			["c", at(2 * DAY, 3 * DAY)],
+		]);
+		// A record without a date is placed where the dated records start the calendar, so it isn't a record the first day is read from.
+		expect(ganttPlacementOf(ganttScale(0, 3 * DAY), targets)).toEqual({ scale: ganttScale(0, 3 * DAY), first: ["a"], last: ["b", "c"], undated: ["b"] });
+		const undated = new Map([["b", at(0, 3 * DAY, false)]]);
+		expect(ganttPlacementOf(ganttScale(0, 3 * DAY), undated).first).toEqual(["b"]);
 	});
 });

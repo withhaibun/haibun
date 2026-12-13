@@ -38,6 +38,8 @@ export const DesiredPaneSchema = z.discriminatedUnion("paneType", [
 	z.object({ paneType: z.literal("filter-eq"), persistedAs: z.string(), predicate: z.string(), value: z.string(), ...PLACEMENT }),
 	z.object({ paneType: z.literal("filter-prop"), persistedAs: z.string(), predicate: z.string(), ...PLACEMENT }),
 	z.object({ paneType: z.literal("filter-incoming"), ...OF_SUBJECT }),
+	/** The records of a type a class expression selects. */
+	z.object({ paneType: z.literal("filter-query"), persistedAs: z.string(), expression: z.string().min(1), ...PLACEMENT }),
 	z.object({ paneType: z.literal("thread"), ...OF_SUBJECT }),
 	/** A step as actuality declares it, by its method. */
 	z.object({ paneType: z.literal("step"), method: StepMethodSchema, ...PLACEMENT }),
@@ -186,6 +188,15 @@ export const PANE_KINDS = {
 		label: (d) => `links to ${d.subject}`,
 		column: () => "filter",
 		parse: ofType("subject"),
+	},
+	"filter-query": {
+		prefix: "x:",
+		address: (d) => `${d.persistedAs}:${d.expression}`,
+		entry: byId,
+		tag: () => SHU_TAG.FILTER_COLUMN,
+		label: (d) => `Query: ${d.persistedAs}`,
+		column: () => "filter",
+		parse: ofType("expression"),
 	},
 	thread: {
 		prefix: "t:",

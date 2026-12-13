@@ -21,6 +21,7 @@ const ADDRESSED: DesiredPane[] = [
 	{ paneType: "filter-eq", persistedAs: "Email", predicate: "from", value: "a@b" },
 	{ paneType: "filter-prop", persistedAs: "Email", predicate: "folder" },
 	{ paneType: "filter-incoming", persistedAs: "Email", subject: "m-1" },
+	{ paneType: "filter-query", persistedAs: "Email", expression: "{Email:did:example:m-1, Email:m~2}" },
 	{ paneType: "thread", persistedAs: "Email", subject: "m-1" },
 	{ paneType: "entity", persistedAs: "SeqPath", id: "1790000000000-1.0.1.2" },
 	{ paneType: "step", method: StepMethodSchema.parse("GraphStepper-graphQuery") },
