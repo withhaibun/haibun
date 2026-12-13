@@ -12,7 +12,6 @@ import { statedTotal, type TCounted } from "@haibun/core/lib/domains/hypermedia.
 import { ARIA_PART } from "../../domains/aria.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { FOLDER_TAB } from "./folder-tab-styles.js";
-import "./shu-tooltip.js";
 import { CHIP_COUNT, CHIP_STATE, CHIP_STATES, type TChipCount, type TChipState, type TStateMark } from "../../domains/chip-states.js";
 import { accessibleAttributes, decorative, descriptionOf, labelledAs } from "./accessible-attributes.js";
 
@@ -114,11 +113,12 @@ export function renderChip(chip: TChip, { open, panelId, shows }: { open: boolea
 		.join(" ");
 	const count = chipCountText(chip, shows);
 	const classes = ["chip", ...states.flatMap((state) => STATE_CLASS[state] ?? [])].join(" ");
-	const rendered = html`<span
+	return html`<span
 		class=${classes}
 		data-states=${states.join(" ")}
 		?data-swatch=${chip.color !== undefined}
 		data-chip=${chip.id}
+		title=${chip.description ?? nothing}
 		style=${chip.color === undefined ? nothing : `--chip-color:${chip.color}`}
 		@mouseenter=${() => on.preview?.(chip.id)}
 		@mouseleave=${() => on.preview?.(null)}
@@ -143,7 +143,6 @@ export function renderChip(chip: TChip, { open, panelId, shows }: { open: boolea
 			${disclosure(chip, open)}
 		</button></span
 	>`;
-	return chip.description === undefined ? rendered : html`<shu-tooltip .text=${chip.description}>${rendered}</shu-tooltip>`;
 }
 
 /** The caret of a chip whose panel holds controls, pointing at the panel, and the narrowed mark with the number of the fields among those

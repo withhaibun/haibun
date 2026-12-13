@@ -65,7 +65,6 @@ describe("a chip's preview", () => {
 		document.body.append(el);
 		await el.updateComplete;
 		expect(el.shadowRoot?.querySelector(".name")?.getAttribute("title")).toBe("Find records by their words.");
-		expect(el.shadowRoot?.querySelector(SHU_TAG.TOOLTIP), "no page-drawn box covers the row's controls").toBeNull();
 		el.remove();
 	});
 
@@ -230,7 +229,6 @@ describe("a chip's states, each read without colour", () => {
 		);
 		expect(text("Agent"), "a hidden chip shows none of its records and states no word").toBe("Agent 0/7");
 		expect([chipOf(el, "Action")?.hasAttribute("data-swatch"), chipOf(el, "Agent")?.hasAttribute("data-swatch")]).toEqual([true, true]);
-		const tooltip = chipOf(el, "Agent")?.closest(SHU_TAG.TOOLTIP) as (Element & { text: string }) | null | undefined;
-		expect(tooltip?.text, "the description shows on hover and focus").toBe("A person or a program that acts.");
+		expect(chipOf(el, "Agent")?.getAttribute("title"), "the description is the browser's own hover text").toBe("A person or a program that acts.");
 	});
 });

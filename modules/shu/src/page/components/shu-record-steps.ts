@@ -31,13 +31,12 @@ import { unaddressedRecord } from "../controllers/pane-controller.js";
 import type { TPageRefusal } from "../domains/refusal.js";
 import { disclosure, SHU_SOFT_SELECTION_CSS, shuBaseStyles } from "./styles.js";
 import { SentFileSchema, fileDataBlob } from "@haibun/core/lib/domains/media-object.js";
-import { MEDIA_TYPE, viewedInBrowser } from "@haibun/core/lib/domains/media-types.js";
+import { viewedInBrowser } from "@haibun/core/lib/domains/media-types.js";
 import { saveFile, showFile } from "../controllers/file-controller.js";
 import { STEP_ASKS, type TCallLink, type TRecordStep } from "@haibun/core/lib/domains/hypermedia.js";
 import { onStepsChanged } from "../controllers/registry-controller.js";
 import { dispatchAffordanceFromResponse } from "../controllers/affordance-dispatch.js";
 import "./shu-step-caller.js";
-import "./shu-tooltip.js";
 import "./shu-refusal.js";
 
 const MAX_PRIMARY = 3;
@@ -190,12 +189,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 		const active = this.state.activeStep === key;
 		const tooltip = this.#titleOf(step, allowed);
 		const normalized = normalizeStepKey(key);
-		// The step's summary is its description's text: where the step declares its description markdown, the tooltip renders it
-		// through <shu-tooltip>, as every other surface of a markdown description does. The tooltip renders outside the button, so
-		// its links can be pressed. Where the markdown tooltip shows the description, the button leaves its title off, so a hover
-		// shows one tooltip; descriptionOf gives assistive technology the description either way.
-		const markdown = step.descriptionMedia === MEDIA_TYPE.markdown;
-		const button = html`
+		return html`
 			<button
 				type="button"
 				class="record-step-btn entity-step ${step.asks} ${active ? "active" : ""}"
@@ -203,7 +197,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 				data-concern-key=${normalized}
 				data-step=${normalized}
 				${controlState(ARIA_PARTS.busy, this.#running.has(key))}
-				title=${markdown ? nothing : tooltip}
+				title=${tooltip}
 				${labelledAs(this.#labelOf(step))}
 				${descriptionOf(tooltip)}
 				@click=${() => this.#choose(step)}
@@ -212,7 +206,6 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 				<span class="btn-text">${this.#labelOf(step)}</span>
 			</button>
 		`;
-		return markdown ? html`<shu-tooltip .text=${tooltip}>${button}</shu-tooltip>` : button;
 	}
 
 	#renderMore(acts: TRecordStep[], reads: TRecordStep[]): TemplateResult {
