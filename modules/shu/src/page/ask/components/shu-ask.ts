@@ -39,7 +39,7 @@ import {
 	getEdgeRanges,
 	getFieldRel,
 } from "../../controllers/catalog-controller.js";
-import type { TComboboxOption, TDiscussion, TQuestionAgain, TQuestionFork } from "../../../domains/schemas.js";
+import type { TComboboxOption, TDiscussion, TPassageQuote, TQuestionAgain, TQuestionFork } from "../../../domains/schemas.js";
 import { CONVERSATION_DOMAIN, FILE_PARAM } from "@haibun/core/lib/conversation/domains/conversation-names.js";
 import {
 	ConversationModelSchema,
@@ -938,6 +938,15 @@ export class ShuAsk extends ShuElement<typeof ChatSchema> {
 			}
 			await this.askWith(turn.prompt, turn.bundle, turn.inReplyTo, target);
 		});
+	}
+
+	/** Puts the passage a reader selected in a column in the draft, quoted, so the question the reader writes is about it, and moves the
+	 *  focus to the draft. The column's subject is already the context the question carries. */
+	async quotePassage({ quote }: TPassageQuote): Promise<void> {
+		askDraft.set(`“${quote}” `);
+		this.requestUpdate();
+		await this.updateComplete;
+		this.focus();
 	}
 
 	/** Adds the records `discussion` names to the next question, which replies to its turn where it names one, and moves the focus to the

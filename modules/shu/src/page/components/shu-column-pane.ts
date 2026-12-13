@@ -45,6 +45,7 @@ import { domainRef, originLink, paneTitleTpl, sourceRef, typeRef } from "./shu-r
 import { paneTypeOf } from "../derivations/pane-kinds.js";
 import { queryComposed } from "../domains/element-shapes.js";
 import { provideColumnPane } from "../controllers/column-pane-context.js";
+import { ShuSelectionOffers } from "./shu-selection-offers.js";
 import type * as z from "zod";
 import { jsonTpl } from "./json-disclosure.js";
 
@@ -310,6 +311,12 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		this.autoListen(this, "click", this.onPaneClick);
 		this.watchSignal(pageDrawer, () => this.requestUpdate());
 		this.autoListen(this, SHU_EVENT.STATE_CHANGE, (e) => e.target === this.columnView && this.requestUpdate());
+		// One affordance per column offers the ask and annotate at a passage a reader selects in it, whichever of the column's views
+		// holds the text: what each acts on is the record the passage is of, so a column shows the offers by showing a record rather
+		// than by wiring controls of its own.
+		const offers = new ShuSelectionOffers();
+		offers.column = this;
+		this.renderRoot.appendChild(offers);
 	}
 
 	protected override onDisconnected(): void {

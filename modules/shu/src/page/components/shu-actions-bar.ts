@@ -25,10 +25,12 @@ import {
 	ActionsBarSchema,
 	BAR_MODES,
 	DiscussionSchema,
+	PassageQuoteSchema,
 	QuestionAgainSchema,
 	QuestionForkSchema,
 	StepChoiceSchema,
 	type TDiscussion,
+	type TPassageQuote,
 	type TQuestionAgain,
 	type TQuestionFork,
 } from "../../domains/schemas.js";
@@ -149,6 +151,11 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 		await (await this.openedAsk("a badge is discussed")).discuss(discussion);
 	}
 
+	/** Open the ask with the passage a reader selected in a column quoted in its draft, so the question the reader writes is about it. */
+	private async askAboutPassage(quote: TPassageQuote): Promise<void> {
+		await (await this.openedAsk("a passage a reader selected is asked about")).quotePassage(quote);
+	}
+
 	/** Send a stale question cell's question again to the model its turn named. */
 	private async askAgain(again: TQuestionAgain): Promise<void> {
 		await (await this.openedAsk("a question cell is sent again")).askAgain(again);
@@ -194,6 +201,8 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 		this.autoListen(document, SHU_EVENT.DISCUSS, (e: Event) => void this.discuss(DiscussionSchema.parse((e as CustomEvent).detail)));
 		// A cell's control is in a record's view, and the bar is not its ancestor, so the bar listens for it on the document.
 		this.autoListen(document, SHU_EVENT.QUESTION_AGAIN, (e: Event) => void this.askAgain(QuestionAgainSchema.parse((e as CustomEvent).detail)));
+		// A column's offers send a passage the reader selected there to the ask pane; the ask pane is the bar's, wherever the column stands.
+		this.autoListen(document, SHU_EVENT.QUOTE_ASK, (e: Event) => void this.askAboutPassage(PassageQuoteSchema.parse((e as CustomEvent).detail)));
 		// Optional action-bar slot extensions load once the steps are read: a missing or unserved one is reported by itself
 		// and does not stop the bar.
 		const steps = this.#steps.load().then(() => {
