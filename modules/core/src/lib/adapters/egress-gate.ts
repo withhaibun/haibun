@@ -9,10 +9,14 @@
  * - each new TCP or TLS socket, through `net.Socket.prototype.connect`, which every client connects through;
  * - each request of Node's own `fetch`, and of Node's HTTP client through `http` and `https` `request` and `get`, which refuse at
  *   once where a refused socket would leave the request waiting, and which hold a request on a pooled connection too;
- * - each request of a dispatcher a caller states through `holdDispatch`, such as undici's, which holds its pooled connections.
+ * - each request of a dispatcher a caller states through `holdDispatch`, such as undici's, which holds its pooled connections;
+ * - each query of `dns.resolve`, `dns.reverse` and of a `dns.Resolver`, which the gate holds to the name or address the query names and
+ *   to every server the resolver would send it to.
  *
  * The zone is the asynchronous context, so it passes to each continuation of the code it runs. A connection a server accepts isn't
- * a connect, so serving is outside the gate. A DNS lookup isn't a connection, so the gate holds it to the name the lookup states.
+ * a connect, so serving is outside the gate. A DNS lookup isn't a connection, so the gate holds it to the name the lookup states. A
+ * resolver's query is the one DNS packet this process sends, so the gate holds both ends of it where it is made, and never the
+ * `setServers` that only states where such a query would go.
  *
  * Where a run's config names the hosts its features read, `holdReadsHosts` narrows the gate to those hosts and this machine's loopback
  * alone, which is where a run reaches the instance and store of its own. The gate reads that list itself as its one host check, so the
@@ -28,6 +32,7 @@ import {
 	admits,
 	connectedHost,
 	connectionOf,
+	DNS_PORT,
 	DESTINATION_KIND,
 	DestinationSchema,
 	holdsItsContent,
@@ -304,24 +309,53 @@ const dispatchConnection = ([options]: readonly unknown[]): TConnection | undefi
 	return stated.success ? connectionOf(stated.data.origin) : undefined;
 };
 
-/** Returns `lookup` held to the hosts the config names: a name these don't name is refused before its query leaves, and the addresses of
- *  a name they do are recorded, so the connect that states one of them reads as that name. Node's own client resolves inside its C++
- *  lookup, which this layer doesn't see; its request is held by the host its address states. */
-function heldLookup<T extends (...args: never[]) => unknown>(lookup: T, through: string): T {
-	return new Proxy(lookup, {
+/** The host and port of one of a resolver's servers, as `getServers` states them: a bare address, which Node returns for a server on the
+ *  port DNS listens on, or that address and the port it listens on beside it. */
+function serverAt(stated: string): { host: string; port: number } {
+	const split = net.isIP(stated) === 0 ? stated.lastIndexOf(":") : -1;
+	const port = split < 0 ? undefined : Number(stated.slice(split + 1));
+	return port === undefined || !Number.isInteger(port) || port < 1 ? { host: stated, port: DNS_PORT } : { host: stated.slice(0, split), port };
+}
+
+/** Whether `held` states the servers its queries leave for: a resolver instance, or one of the two modules, each of which holds a default
+ *  resolver that its own functions are bound to. */
+const holdsServers = (held: unknown): held is { getServers: () => string[] } =>
+	typeof held === "object" && held !== null && "getServers" in held && typeof held.getServers === "function";
+
+/** Whether `held` is one of a surface's DNS calls, whose signature each surface states for itself. */
+const holdsDnsCall = (held: unknown): held is (...args: never[]) => unknown => typeof held === "function";
+
+/** The queries a resolver sends: each `resolve` of the family and each `reverse`, of a module and of a resolver's methods. */
+const RESOLVER_QUERY = /^(?:resolve[A-Za-z0-9]*|reverse)$/;
+
+/** Returns a DNS call held to the hosts the config names: the name or address it states is refused where these don't name it, and so is a
+ *  query whose resolver holds a server these don't name, both before the query leaves. Where the call states no servers, as a lookup
+ *  doesn't, only the name it states is held. The addresses of a name these do name are recorded, so the connect that states one of them
+ *  reads as that name. Node's own client resolves inside its C++ lookup, which this layer doesn't see; its request is held by the host its
+ *  address states. */
+function heldDnsQuery<T extends (...args: never[]) => unknown>(query: T, through: string, serversOf?: (caller: unknown) => readonly string[]): T {
+	return new Proxy(query, {
 		apply: (target, self, args) => {
 			const [name] = args;
-			if (typeof name !== "string" || name === "") return Reflect.apply(target, self, args);
-			const refusal = hostRefusal(name, undefined, through);
-			if (refusal !== undefined) throw refusal;
+			const asked = typeof name === "string" && name !== "" ? name : undefined;
+			if (asked !== undefined) {
+				const refusal = hostRefusal(asked, undefined, through);
+				if (refusal !== undefined) throw refusal;
+			}
+			if (serversOf !== undefined)
+				for (const server of serversOf(self)) {
+					const { host, port } = serverAt(server);
+					const refusal = hostRefusal(host, port, `${through}'s server`);
+					if (refusal !== undefined) throw refusal;
+				}
 			const holds = (returned: unknown): unknown => {
-				for (const address of addressesOf(returned)) resolvedNames()[readHost(address)] = name;
+				if (asked !== undefined) for (const address of addressesOf(returned)) resolvedNames()[readHost(address)] = asked;
 				return returned;
 			};
 			const at = args.findIndex((arg) => typeof arg === "function");
 			if (at < 0) {
-				const asked = Reflect.apply(target, self, args);
-				return asked instanceof Promise ? asked.then(holds) : asked;
+				const answered = Reflect.apply(target, self, args);
+				return answered instanceof Promise ? answered.then(holds) : answered;
 			}
 			const callback = args[at];
 			return Reflect.apply(target, self, [
@@ -334,6 +368,19 @@ function heldLookup<T extends (...args: never[]) => unknown>(lookup: T, through:
 			]);
 		},
 	});
+}
+
+/** Holds every query of one resolver surface to the hosts the config names: each `resolve` and `reverse` it states. The functions of `dns`
+ *  and of `dns.promises` are bound to the default resolver of their own module, and the methods to the resolver they run on, so a surface
+ *  holds its own calls and never another's, and each call reads the servers of the resolver that would send it. */
+function holdResolverQueries(surface: object, defaults: { getServers: () => string[] }): void {
+	for (const name of Object.getOwnPropertyNames(surface)) {
+		const query = Reflect.get(surface, name);
+		if (holdsDnsCall(query) && RESOLVER_QUERY.test(name)) {
+			const serversOf = (caller: unknown): readonly string[] => (holdsServers(caller) ? caller : defaults).getServers();
+			Reflect.set(surface, name, heldDnsQuery(query, "a DNS resolver query", serversOf));
+		}
+	}
 }
 
 /** Holds a dispatcher's requests to the gate: undici's base dispatcher, or the process's global one. A caller states each, since a
@@ -357,7 +404,11 @@ function gate(): void {
 	http.get = held(http.get, "http.get", requestConnection(HTTP_PORT), throwing);
 	https.request = held(https.request, "https.request", requestConnection(HTTPS_PORT), throwing);
 	https.get = held(https.get, "https.get", requestConnection(HTTPS_PORT), throwing);
-	dns.lookup = heldLookup(dns.lookup, "a DNS lookup");
-	dns.promises.lookup = heldLookup(dns.promises.lookup, "a DNS lookup");
+	dns.lookup = heldDnsQuery(dns.lookup, "a DNS lookup");
+	dns.promises.lookup = heldDnsQuery(dns.promises.lookup, "a DNS lookup");
+	holdResolverQueries(dns, dns);
+	holdResolverQueries(dns.promises, dns.promises);
+	holdResolverQueries(dns.Resolver.prototype, dns);
+	holdResolverQueries(dns.promises.Resolver.prototype, dns.promises);
 }
 gate();
