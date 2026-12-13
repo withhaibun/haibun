@@ -141,7 +141,8 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 			/* What the row's declaration puts at the right end travels in the chip row's trailing slot; the wrapper carries the slot alone, so the control itself is laid out in the row. */
 			[slot="trailing"] { display: contents; }
 			button { min-height: var(--shu-control-target); }
-			.types { display: inline-flex; align-items: center; gap: var(--shu-space-2); flex-wrap: wrap; }
+			/* A field's name stands closer to its own control than to the next field. */
+			.types { display: inline-flex; align-items: center; gap: var(--shu-space-2) var(--shu-space-6); flex-wrap: wrap; }
 			.types .type { color: var(--shu-fg-muted); font-size: var(--shu-font-sm); }
 			input[type=range] { width: var(--shu-field-control-width); }
 			.quad-count { color: var(--shu-fg-faded); }

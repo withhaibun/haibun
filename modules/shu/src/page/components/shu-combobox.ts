@@ -11,7 +11,7 @@ import { SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { ShuElement, type TLinkedData } from "./shu-element.js";
 import { ComboboxSchema, type TComboboxOption } from "../../domains/schemas.js";
-import { SHU_METADATA_CSS, shuBaseStyles } from "./styles.js";
+import { SHU_METADATA_CSS, SHU_POPOVER_CSS, shuBaseStyles } from "./styles.js";
 import { revealInDocument } from "./reveal.js";
 import { placeAt } from "./popover-place.js";
 import { ClockController } from "../controllers/clock-controller.js";
@@ -40,8 +40,9 @@ export class ShuCombobox extends ShuElement<typeof ComboboxSchema> {
 		css`
 			:host { display: inline-block; font: inherit; }
 			.combo-input { font: inherit; font-size: var(--shu-font-md); width: 100%; min-height: var(--shu-input-h); box-sizing: border-box; }
-			.list { position: fixed; inset: auto; margin: 0; padding: 0; display: flex; max-height: 240px; background: var(--shu-bg); color: var(--shu-fg); border: var(--shu-border-w) solid var(--shu-border); border-radius: var(--shu-radius); box-shadow: 0 2px 8px var(--shu-shadow); font-size: var(--shu-font-md); box-sizing: border-box; overflow: auto; }
-			ul { margin: 0; padding: 0; list-style: none; overflow-y: auto; flex: 0 0 auto; max-height: inherit; }
+			.list { ${unsafeCSS(SHU_POPOVER_CSS)} padding: 0; display: flex; font-size: var(--shu-font-md); }
+			ul { max-height: var(--shu-list-max-h); }
+			ul { margin: 0; padding: 0; list-style: none; overflow-y: auto; flex: 0 0 auto; }
 			li { display: flex; align-items: baseline; gap: var(--shu-space-2); padding: var(--shu-space-1) var(--shu-space-3); cursor: pointer; white-space: nowrap; }
 			li.focused, li[role="option"]:hover { background: var(--shu-bg-hover); }
 			li.group { font-size: var(--shu-font-xs); font-weight: 600; letter-spacing: 0.05em; color: var(--shu-fg-faded); background: var(--shu-bg-soft); cursor: default; }

@@ -38,7 +38,7 @@ import { GANTT_SCENE } from "./page/graph/controllers/scenes-controller.js";
 import { hashWithColumns, SCENE_PARAM } from "./page/derivations/address.js";
 import { DEFAULT_PER_TYPE_LIMIT } from "./page/graph/domains/snapshot.js";
 import { PAGE_ADDRESS_BLIP } from "./domains/blips.js";
-import { SHU_CONCERNS } from "./domains/concern-targets.js";
+import { SHU_CONCERNS, choiceKeyOf } from "./domains/concern-targets.js";
 import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { bundlesTestedBy, ensureBuilt } from "@haibun/tooling/bundles.js";
 import { measureResponse, SHARED_DOCUMENTS, statedAgainst } from "@haibun/core/lib/test/response-size.js";
@@ -534,9 +534,15 @@ describe("a chip narrows the graph in a report opened from its file", () => {
 			const statusKey = `${SCHEDULED_TASK_LABEL}-actionStatus`;
 			const status = page.locator(concernSelector({ concern: SHU_CONCERNS["graph-filter-query"], key: statusKey }));
 			await status.click();
-			const optionOf = (value: string) => page.locator(concernSelector({ concern: SHU_CONCERNS["graph-filter-query-option"], key: `${statusKey}-option-${value}` }));
+			const optionOf = (value: string) => page.locator(concernSelector({ concern: SHU_CONCERNS["graph-filter-query-option"], key: choiceKeyOf(statusKey, value) }));
 			// The report opens narrowed to one status, so checking a second draws the tasks of both, and clearing the first leaves the second's.
 			const choice = optionOf(SCHEMA_ACTIVE_ACTION_STATUS);
+			// Both places are read at once, since the list moves to its button after it opens.
+			const places = await status.evaluate((element) =>
+				[...(element.shadowRoot?.querySelectorAll("label") ?? [])].map((label) => label.getBoundingClientRect()).map(({ x, y }) => [x, y]),
+			);
+			expect(new Set(places.map(([x]) => x)).size, "the choices stand one to a line, under one another").toBe(1);
+			expect(new Set(places.map(([, y]) => y)).size).toBe(places.length);
 			await choice.check();
 			await optionOf(SCHEMA_POTENTIAL_ACTION_STATUS).uncheck();
 			expect(await drawnNames(page, 1)).toEqual([MILL]);
