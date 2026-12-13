@@ -82,9 +82,11 @@ export class StepCallController {
 		return state.status === STEP_CALL_STATUS.RETURNED ? { result: state.result } : undefined;
 	}
 
-	/** Refuses the form's values. */
-	refuseInput(error: string, fieldErrors: Record<string, string>): void {
+	/** Refuses the form's values, and states them as the call's own refusal: `concern` shows the call, `method` is the step it would have
+	 *  called, and the cause is the one the form shows beside each field. A refusal the machine drops, because a call is under way, states nothing. */
+	refuseInput(method: string, concern: TPageConcern, error: string, fieldErrors: Record<string, string>): void {
 		this.#machine.dispatch({ type: STEP_CALL_EVENT.REFUSE_INPUT, refusal: { error }, fieldErrors });
+		if (this.#state.status === STEP_CALL_STATUS.INVALID) reportRefusedCall(concern, method, { error });
 	}
 
 	/** Calls the step `method` names with `params`, and resolves once the call ends. `concern` is the page concern the call shows under, which

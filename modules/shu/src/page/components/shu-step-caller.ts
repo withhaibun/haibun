@@ -407,7 +407,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 				params[param] = fixed.success && fields.success ? { ...fixed.data, ...fields.data } : built;
 			}
 		} catch (err) {
-			return this.#refuseInput(`invalid input: ${errorDetail(err)}`, {});
+			return this.#refuseInput(desc.method, `invalid input: ${errorDetail(err)}`, {});
 		}
 		const unfilled: Record<string, string> = {};
 		for (const [param, phrase] of phrases) {
@@ -415,10 +415,11 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 			for (const { name } of phraseParts(phrase)) if (phraseTerms[name] === undefined) unfilled[`${param}.${name}`] = "required";
 			params[param] = lineOfCall(phrase, phraseTerms);
 		}
-		if (Object.keys(unfilled).length > 0) return this.#refuseInput(`invalid input: fill ${Object.keys(unfilled).join(", ")}`, unfilled);
+		if (Object.keys(unfilled).length > 0) return this.#refuseInput(desc.method, `invalid input: fill ${Object.keys(unfilled).join(", ")}`, unfilled);
 		// The schema is the one the server exposes through the step's definition, so the form states each field's cause before a call.
 		const fieldErrors = validateStepInput(params, schema as Parameters<typeof validateStepInput>[1]);
-		if (fieldErrors.length > 0) return this.#refuseInput(`invalid input: ${fieldErrors.map((e) => `${e.field} ${e.message}`).join("; ")}`, collectFieldErrors(fieldErrors));
+		if (fieldErrors.length > 0)
+			return this.#refuseInput(desc.method, `invalid input: ${fieldErrors.map((e) => `${e.field} ${e.message}`).join("; ")}`, collectFieldErrors(fieldErrors));
 		await this.#send(desc.method, params);
 	}
 
@@ -444,8 +445,8 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		}
 	}
 
-	#refuseInput(error: string, fieldErrors: Record<string, string>): void {
-		this.#call.refuseInput(error, fieldErrors);
+	#refuseInput(method: string, error: string, fieldErrors: Record<string, string>): void {
+		this.#call.refuseInput(method, pageConcern("step-call", this.#concernKey()), error, fieldErrors);
 		this.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_ERROR, { bubbles: true, composed: true, detail: { error } satisfies TPageRefusal }));
 	}
 

@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import "fake-indexeddb/auto";
 /**
- * A step call's end reaches actuality's log: a call actuality refuses states the page concern that shows the call, the step it called, and
- * the refusal's cause, so the log holds the cause beside the step; a call that never reached actuality states that instead of a refusal; a
- * call that returned states nothing.
+ * A step call's end reaches actuality's log: a call actuality refuses, and the values a form refuses to send, state the page concern that
+ * shows the call, the step it called or would have called, and the refusal's cause, so the log holds the cause beside the step; a call that
+ * never reached actuality states that instead of a refusal; a call that returned states nothing.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RefusedCall, ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
@@ -68,6 +68,30 @@ describe("the log of a step call's end", () => {
 		await controller.call(GREET.method, { name: "world" }, CALL);
 		const said = `the step call shu:step-call "greet-0" of ${GREET.method} never reached actuality: ${errorDetail(unreachable)}`;
 		await vi.waitFor(() => expect(reported).toEqual([{ level: "warn", source: "step-call", message: said }]));
+	});
+
+	it("states the values a form refused: its concern, the step it would have called, and the cause", async () => {
+		const reported: TReportedToRun[] = [];
+		const controller = await aPage(() => ({ greeted: "world" }), reported);
+		const cause = "invalid input: fill name";
+		controller.refuseInput(GREET.method, CALL, cause, { name: "required" });
+		expect(controller.refusal?.error).toBe(cause);
+		await vi.waitFor(() =>
+			expect(reported).toEqual([{ level: "warn", source: "step-call", message: `the step call shu:step-call "greet-0" of ${GREET.method} was refused: ${cause}` }]),
+		);
+	});
+
+	it("states nothing for values the machine refused while a call was under way", async () => {
+		const reported: TReportedToRun[] = [];
+		let settle: ((result: unknown) => void) | undefined;
+		const controller = await aPage(() => new Promise((resolve) => (settle = resolve)), reported);
+		const underWay = controller.call(GREET.method, { name: "world" }, CALL);
+		await vi.waitFor(() => expect(settle, "the call reached its dispatch").toBeDefined());
+		controller.refuseInput(GREET.method, CALL, "invalid input: fill name", { name: "required" });
+		expect(controller.refusal, "the machine keeps the call's state while the call is under way").toBeUndefined();
+		settle?.({ greeted: "world" });
+		await underWay;
+		expect(reported, "a refusal the machine drops states no refusal").toEqual([]);
 	});
 
 	it("states nothing for a call that returned", async () => {
