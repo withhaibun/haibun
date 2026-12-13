@@ -2,6 +2,7 @@
 // The filter's two host modes: the main graph's legend: its groups of chips (types, properties) plus the instance-data
 // controls: and a schema-scoped host (data-schema-only, the class browser) carrying only the Class + Property chips
 // with an independent persistence scope. Chips are rendered by <shu-chip-group>, so a chip is one shadow deeper.
+import { ANY } from "../../components/sub-search-selects.js";
 import { CLASS_LABEL, PROPERTY_LABEL, Access } from "@haibun/core/lib/domains/resources.js";
 import { SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
@@ -340,7 +341,7 @@ describe("the controls the filter offers for the types the graph draws, each nam
 		expect(caretOf(el, "Instrumentation", FILTER_TERM.groups)).toBeUndefined();
 	});
 
-	it("names each control by its standard term, with the term's IRI as its description, and the empty option of a sub-search reads any and the field", async () => {
+	it("names each control by its standard term, with the term's IRI as its description, and the empty option of a sub-search reads any", async () => {
 		const el = await mount(false, CLUSTERS_OF_THREE);
 		const root = el.shadowRoot as ShadowRoot;
 		const named = (selector: string): Element =>
@@ -360,7 +361,7 @@ describe("the controls the filter offers for the types the graph draws, each nam
 		expect([quadCount.textContent?.trim(), quadCount.getAttribute("aria-description")]).toEqual([`${QUADS.length} ${FILTER_TERM.quads.label}`, FILTER_TERM.quads.iri]);
 		await press(el, FILTER_TERM.types, "Email");
 		const [subSearch] = inChips(el, `[data-concern="${SHU_CONCERNS["graph-filter-query"]}"]`);
-		expect(subSearch?.querySelector("option[value='']")?.textContent?.trim()).toBe(`any ${FIELD}`);
+		expect(subSearch?.querySelector("option[value='']")?.textContent?.trim()).toBe(ANY);
 		expect(subSearch?.closest("shu-field")?.getAttribute("label"), "the panel is headed by its type, so its control names its field alone").toBe(FIELD);
 	});
 
@@ -438,7 +439,7 @@ describe("a chip's sub-search of the records one of its edges reaches", () => {
 		expect(
 			Array.from(agent.options).map((option) => option.textContent?.trim()),
 			"each record is offered by its own name",
-		).toEqual(["any agent", "local/1", "coordinator"]);
+		).toEqual([ANY, "local/1", "coordinator"]);
 		await choose(el, agent, `Agent:${WORKER}`);
 		expect(queries.at(-1), "the type narrows to the record the edge reaches, as a filter link's query states it").toEqual({ Action: `agent value Agent:${WORKER}` });
 		expect(selectNamed(el, "agent").selectedOptions[0]?.textContent?.trim(), "the panel still states the row the reader chose").toBe("local/1");

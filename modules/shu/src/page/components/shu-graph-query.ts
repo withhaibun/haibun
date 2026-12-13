@@ -287,9 +287,9 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		return subSearchesOfType(this.qLabel, viewQuery.signals.x.get());
 	}
 
-	/** Sets the sub-search of `field` to `value`, or clears it where `value` is empty, keeping the rest of the expression. */
-	#applySubSearch(field: string, value: string): void {
-		this.#apply({ x: withSubSearch(this.qLabel, viewQuery.signals.x.get(), field, value) });
+	/** Sets the sub-search of `field` to `values`, or clears it where there are none, keeping the rest of the expression. */
+	#applySubSearch(field: string, values: readonly string[]): void {
+		this.#apply({ x: withSubSearch(this.qLabel, viewQuery.signals.x.get(), field, values) });
 	}
 
 	/** Sets the expression a reader wrote, keeping the sub-searches, each as the restriction its field takes. */
@@ -732,7 +732,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 				><shu-combobox concern=${SHU_CONCERNS["type-select"]} label=${fieldLabel(ViewQuerySchema.shape.label)} placeholder="type..." .options=${this.#typeOptions} .value=${label === undefined ? "" : label}
 					@combo-change=${(e: CustomEvent<{ value: string }>) => this.chooseType(e.detail.value)}></shu-combobox
 			></shu-field>
-			${subSearchSelects(label, viewQuery.signals.x.get(), INDEX_SUB_SEARCH, (field, value) => this.#applySubSearch(field, value))}
+			${subSearchSelects(label, viewQuery.signals.x.get(), INDEX_SUB_SEARCH, (field, values) => this.#applySubSearch(field, values))}
 			${writtenExpressionField(label, viewQuery.signals.x.get(), SHU_CONCERNS["expression"], undefined, (written) => this.#applyWritten(written))}
 			<shu-field label=${fieldLabel(ViewQuerySchema.shape.layout)}
 				>${segmentedGroup(fieldLabel(ViewQuerySchema.shape.layout), availableLayouts(concern).map(layoutChoice), shown.ok ? shown.layout : undefined, (layout) => this.#showAs(layout))}</shu-field

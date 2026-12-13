@@ -392,7 +392,7 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 			controls: {
 				narrowedBy: types.flatMap((type) => {
 					const { selected, written } = subSearchesOfType(type, this.state.queries[type] ?? null);
-					const narrowing = [...Object.entries(selected), ...(written === undefined ? [] : [[expressionLabel(), written]])];
+					const narrowing = [...Object.entries(selected).map(([field, values]) => [field, values.join(" or ")]), ...(written === undefined ? [] : [[expressionLabel(), written]])];
 					return narrowing.map(([field, value]) => ({ field: several ? `${type} ${field}` : String(field), value: String(value) }));
 				}),
 			},
@@ -409,7 +409,7 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 			const x = this.state.queries[type] ?? null;
 			return html`<span class="types" ${roleOf("group", type)}>
 				${several ? html`<span class="type" ${decorative()}>${type}</span>` : nothing}
-				${subSearchSelects(type, x, subSearchesOfFilter(type), (field, value) => this.setQueryOf(type, withSubSearch(type, x, field, value)))}
+				${subSearchSelects(type, x, subSearchesOfFilter(type), (field, values) => this.setQueryOf(type, withSubSearch(type, x, field, values)))}
 				${writtenExpressionField(type, x, SHU_CONCERNS["graph-filter-expression"], type, (written) => this.setQueryOf(type, withWritten(type, x, written)))}
 			</span>`;
 		})}`;
