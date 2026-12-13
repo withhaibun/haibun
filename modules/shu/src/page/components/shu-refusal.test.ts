@@ -5,7 +5,7 @@ import type { ShuRefusal } from "./shu-refusal.js";
 import { installRemedies } from "../root.js";
 import { newPage } from "../../test/setup.js";
 import { SHU_TAG } from "../../domains/elements.js";
-import { OPEN_ADDRESS, readAgain, type TPageRefusal, type TReadAgainCall } from "../domains/refusal.js";
+import { noteReadAgain, OPEN_ADDRESS, readAgain, readPageAgain, type TPageRefusal, type TReadAgainCall } from "../domains/refusal.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { typeNotHeldCause, typeNotHeldRefusal } from "../derivations/view-query.js";
 import { pageConcern, SHU_TARGETS } from "../../domains/concern-targets.js";
@@ -19,6 +19,9 @@ import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 /** A read's failed call, named by a read-again remedy. */
 const FAILED_CALL: TReadAgainCall = { method: stepMethodName("GraphSourceStepper", "graphQuery"), params: { label: "Email" } };
+
+/** The page's own read a read again names in words. */
+const DEVICE_READ = "the actualities this device holds";
 
 /** A refusal view showing `refusal`. */
 async function shown(refusal: TPageRefusal): Promise<ShuRefusal> {
@@ -75,13 +78,31 @@ describe("<shu-refusal>", () => {
 		expect(reloads).toBe(1);
 	});
 
-	it("offers a read again as a link to the failed call it names", async () => {
+	it("offers a read again as the control that reads the failed call again, naming the call it re-calls", async () => {
+		let again = 0;
+		const refusal = noteReadAgain({ error: "the site didn't respond", remedy: readAgain(FAILED_CALL) }, () => again++);
+		const remedy = remedyOf(await shown(refusal));
+		expect([remedy?.tagName, remedy?.textContent]).toEqual(["BUTTON", `Read ${FAILED_CALL.method} again`]);
+		remedy?.click();
+		expect(again, "pressing the control reads the failed call again").toBe(1);
+	});
+
+	it("offers a read again of the page's own read by the words that name it, since no call links it", async () => {
+		let again = 0;
+		const refusal = noteReadAgain({ error: "the database is closed", remedy: readPageAgain(DEVICE_READ) }, () => again++);
+		const remedy = remedyOf(await shown(refusal));
+		expect([remedy?.tagName, remedy?.textContent]).toEqual(["BUTTON", `Read ${DEVICE_READ} again`]);
+		remedy?.click();
+		expect(again, "pressing the control reads the device again").toBe(1);
+	});
+
+	it("states a read again as a link to the failed call where the page holds no read to re-call", async () => {
 		const remedy = remedyOf(await shown({ error: "the site didn't respond", remedy: readAgain(FAILED_CALL) }));
 		expect([remedy?.tagName, remedy?.getAttribute("kind"), remedy?.getAttribute("linkTarget"), remedy?.textContent]).toEqual([
 			SHU_TAG.REF.toUpperCase(),
 			"step",
 			JSON.stringify(FAILED_CALL),
-			"Read again",
+			`Read ${FAILED_CALL.method} again`,
 		]);
 	});
 

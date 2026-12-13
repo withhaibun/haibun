@@ -21,15 +21,21 @@ export const OPEN_ADDRESS = "open-address";
  *  device caches of the actuality it reads, and reads actuality from the site again. */
 export const FORGET_CACHED = "forget-cached";
 
-/** A read that didn't reach the site states the call it failed as a step reference, so a reader re-calls that very read. */
+/** A read that failed states the read it re-calls, so its reader presses a control that names what it performs. */
 export const READ_AGAIN_DO = "read-again";
 
-/** The failed call a read-again remedy names: the step's method and the parameters the read called it with. */
+/** The failed call a read again names: the step's method and the parameters the read called it with. */
 export const FailedReadCallSchema = z.object({ method: StepMethodSchema, params: z.record(z.string(), z.unknown()) });
 export type TReadAgainCall = z.infer<typeof FailedReadCallSchema>;
 
-/** The remedy that reads the failed call again: it names the failed call, as the reference every remedy's link renders. */
-export const ReadAgainSchema = z.object({ do: z.literal(READ_AGAIN_DO), ref: z.object({ kind: z.literal("step"), target: FailedReadCallSchema }) });
+/** The read a read again re-calls: the site call that failed, as the step reference that links it, and where the read is the page's own
+ *  of what it holds, which no site call names, the words that state what it reads. */
+export const FailedReadSchema = z.union([z.object({ ref: z.object({ kind: z.literal("step"), target: FailedReadCallSchema }) }), z.object({ said: z.string().min(1) })]);
+export type TFailedRead = z.infer<typeof FailedReadSchema>;
+
+/** The remedy that reads `reads` again; its schema rejects a read again that names no read. */
+export const ReadAgainSchema = z.object({ do: z.literal(READ_AGAIN_DO), reads: FailedReadSchema });
+export type TReadAgainRemedy = z.infer<typeof ReadAgainSchema>;
 
 export const PageRemedySchema = z.union([
 	RemedySchema,
@@ -45,8 +51,29 @@ const WITHOUT_VERDICT = { verdict: true } as const;
 export const PageRefusalSchema = z.union([StructuredRefusalSchema.omit(WITHOUT_VERDICT), FailedCallSchema.omit(WITHOUT_VERDICT).extend({ remedy: PageRemedySchema.optional() })]);
 export type TPageRefusal = z.infer<typeof PageRefusalSchema>;
 
-/** Builds the remedy that reads the failed call `call` again. Its schema rejects a read again that names no call. */
-export const readAgain = (call: TReadAgainCall): TPageRemedy => ReadAgainSchema.parse({ do: READ_AGAIN_DO, ref: { kind: "step", target: call } });
+/** Builds the remedy that calls the failed site call `call` again. */
+export const readAgain = (call: TReadAgainCall): TPageRemedy => ReadAgainSchema.parse({ do: READ_AGAIN_DO, reads: { ref: { kind: "step", target: call } } });
+
+/** Builds the remedy that reads the page's own read of what `said` states again, where no site call names the read. */
+export const readPageAgain = (said: string): TPageRemedy => ReadAgainSchema.parse({ do: READ_AGAIN_DO, reads: { said } });
+
+/** The words a read again names the read it re-calls by: the failed call's method, or the page's own read. */
+export const failedReadSaid = ({ reads }: TReadAgainRemedy): string => ("ref" in reads ? reads.ref.target.method : reads.said);
+
+const readAgains = new WeakMap<TPageRefusal, () => void>();
+
+// U-DECISION: a read again performs the read it names, and only the read itself can be made again, so the load path notes the refusal
+// it fails with rather than every view wiring its control to its own read. A refusal rebuilt from another loses that note, so the view
+// that gives a refusal a read-again remedy of its own notes the rebuilt one as it builds it.
+/** Notes that `again` reads what `refusal` refused to read again, so the refusal's read-again control performs that read. Returns
+ *  `refusal`, so a read notes its refusal as it builds one. */
+export function noteReadAgain<R extends TPageRefusal>(refusal: R, again: () => void): R {
+	readAgains.set(refusal, again);
+	return refusal;
+}
+
+/** The read that reads `refusal`'s refused read again, where the load that failed noted one. */
+export const readAgainFor = (refusal: TPageRefusal): (() => void) | undefined => readAgains.get(refusal);
 
 const failedReads = new WeakMap<Error, TReadAgainCall>();
 

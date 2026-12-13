@@ -21,6 +21,7 @@ import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { providedGraphScope, stepsShown } from "../../test/setup.js";
 import { declareRegistry } from "../../test/catalog-fixture.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
+import { ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { OPEN_DECLARATION } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { sourceLinkSaid } from "@haibun/core/lib/domains/source-link.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
@@ -76,13 +77,13 @@ describe("shu-domain-chain-view", () => {
 		expect(view.shadowRoot?.textContent).toContain("Waiting for the unification…");
 	});
 
-	it("opened on its own, reads the unification and draws the chain, or shows why the read was refused until the call is read again", async () => {
+	it("opened on its own, reads the unification and draws the chain, or shows why the read was refused until its reader reads the call again", async () => {
 		handle.teardown();
 		let refusing = true;
 		handle = setupShuTest({
 			dispatch: (method) => {
 				if (method !== RPC_METHOD.UNIFICATION) throw new Error(`the chain reads the unification alone, and read ${method}`);
-				if (refusing) throw new Error("the site refuses the read");
+				if (refusing) throw new ServerUnreachable(`/rpc/${method}`, new TypeError("Failed to fetch"));
 				return mkSnap(1);
 			},
 		});
@@ -91,17 +92,24 @@ describe("shu-domain-chain-view", () => {
 				{ method: RPC_METHOD.UNIFICATION, stepperName: "LogicStepper", stepName: "unification", pattern: "unification", contract: { read: true }, readsAt: Access.public },
 			]),
 		);
-		const refused = mount();
+		const view = mount();
 		await vi.waitFor(() => {
-			if (refused.shadowRoot?.querySelector(SHU_TAG.REFUSAL) === null) throw new Error("the chain doesn't show its refusal yet");
+			if (view.shadowRoot?.querySelector(SHU_TAG.REFUSAL) === null) throw new Error("the chain doesn't show its refusal yet");
 		});
 		refusing = false;
-		// A fresh read of the refused call recovers the chain once the call is served.
-		const again = mount();
+		// The refusal's remedy is the read again of the very call that failed, which the chain itself reads.
+		const stated = view.shadowRoot?.querySelector(SHU_TAG.REFUSAL) as (HTMLElement & { updateComplete: Promise<boolean> }) | null;
+		if (stated === null || stated === undefined) throw new Error("the chain states no refusal");
+		await stated.updateComplete;
+		const remedy = stated.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["refusal-remedy"]));
+		if (remedy === null || remedy === undefined) throw new Error("the refusal states no control that reads the failed call again");
+		expect(remedy.textContent, "the control names the read it re-calls").toBe(`Read ${RPC_METHOD.UNIFICATION} again`);
+		remedy.click();
 		await vi.waitFor(() => {
-			if (again.getUnification() === null) throw new Error("the chain doesn't hold the unification yet");
+			if (view.getUnification() === null) throw new Error("the chain doesn't hold the unification yet");
 		});
-		expect(again.getUnification()?.forward).toHaveLength(1);
+		expect(view.getUnification()?.forward).toHaveLength(1);
+		expect(view.shadowRoot?.querySelector(SHU_TAG.REFUSAL), "the refused chain shows the unification instead").toBeNull();
 	});
 
 	it("draws the chain in the site's graph presenter, a light-DOM child shown through its slot, with settings of its own", async () => {

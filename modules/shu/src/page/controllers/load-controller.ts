@@ -8,7 +8,7 @@ import type { ReactiveController, ReactiveControllerHost } from "lit";
 import { machine, type Machine } from "@haibun/core/lib/machines/machine.js";
 import { INITIAL_LOAD, LOAD_EVENT, LOAD_STATUS, type TLoadEvent, type TLoadState } from "../domains/load.js";
 import { loadTransition } from "../machines/load.js";
-import type { TPageRefusal } from "../domains/refusal.js";
+import { noteReadAgain, type TPageRefusal } from "../domains/refusal.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
 
 /** What a view renders for each status of a read. */
@@ -79,13 +79,17 @@ export class LoadController<T> implements ReactiveController {
 		return this.#machine.state.get();
 	}
 
+	// U-DECISION: a refusal of a read names the read its remedy re-calls, and this load makes that read, so a failed read notes its
+	// refusal with the read that starts it over, rather than each view wiring its control to a read of its own.
 	/** Starts the read, and resolves once it ends. A read that a later run replaced doesn't move the machine. */
 	run(): Promise<void> {
 		const { started, signal } = this.#begin();
 		this.#machine.dispatch({ type: LOAD_EVENT.START });
 		this.#underWay = this.#read(signal).then((outcome) => {
 			if (!this.#endedRead(started)) return;
-			this.#machine.dispatch(outcome.ok ? { type: LOAD_EVENT.COMPLETE, page: outcome.value } : { type: LOAD_EVENT.FAIL, refusal: outcome.refusal });
+			this.#machine.dispatch(
+				outcome.ok ? { type: LOAD_EVENT.COMPLETE, page: outcome.value } : { type: LOAD_EVENT.FAIL, refusal: noteReadAgain(outcome.refusal, () => void this.run()) },
+			);
 			this.#ended?.(outcome);
 		});
 		return this.#underWay;
@@ -104,7 +108,7 @@ export class LoadController<T> implements ReactiveController {
 		const outcome = await this.#read(signal);
 		if (!this.#endedRead(started)) return undefined;
 		this.#ended?.(outcome);
-		if (!outcome.ok) return outcome.refusal;
+		if (!outcome.ok) return noteReadAgain(outcome.refusal, () => void this.run());
 		this.hold(outcome.value);
 		return undefined;
 	}
