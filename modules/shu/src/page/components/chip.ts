@@ -135,6 +135,8 @@ export function renderChip(chip: TChip, { open, panelId, shows }: { open: boolea
 		/><button
 			type="button"
 			class="body"
+			data-concern=${SHU_CONCERNS["chip-group-body"]}
+			data-concern-key=${chip.label}
 			${accessibleAttributes({ ...parts, ...(open && panelId !== undefined ? { "aria-controls": panelId } : {}) })}
 			@click=${() => on.open(chip)}
 		>

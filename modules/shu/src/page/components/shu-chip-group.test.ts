@@ -150,6 +150,13 @@ describe("the open chip's panel", () => {
 });
 
 describe("a host that names its group of chips in its own words", () => {
+	it("carries the concern a feature presses a chip's body by, keyed by the name of what it shows, whatever states its own name holds", async () => {
+		const { el } = await mount(CHIPS.slice(0, 1).map((chip) => ({ ...chip, selected: true })));
+		const body = el.shadowRoot?.querySelector(`[data-concern="${SHU_CONCERNS["chip-group-body"]}"][data-concern-key="Email"]`);
+		expect([body === bodyOf(el, "Email"), body?.textContent?.includes(CHIP_STATES[CHIP_STATE.selected].word ?? "")]).toEqual([true, true]);
+		expect(body?.getAttribute("aria-expanded")).toBe("false");
+	});
+
 	it("carries the page target the host keeps for a chip on the box a reader presses, and states no group name of its own", async () => {
 		const { el } = await mount([
 			{ id: "instrumentation", label: "Instrumentation", checked: false, count: counted(2), concern: { concern: SHU_CONCERNS["index-type-group"], key: "instrumentation" } },
