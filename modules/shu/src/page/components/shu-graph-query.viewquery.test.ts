@@ -177,6 +177,23 @@ describe("shu-graph-query → viewQuery", () => {
 		}
 		const summary = (el: ShuGraphQuery) => byTarget(el, SHU_TARGETS["query-summary"])?.textContent?.replace(/\s+/g, " ").trim();
 
+		it("states a count being read within the summary's line, so the settings under it keep their place", async () => {
+			const { el, done } = await anIndex("#?label=Email");
+			const next = Promise.withResolvers<TGraphQueryResult>();
+			vi.spyOn(QueryController.prototype, "run").mockReturnValue(next.promise);
+			try {
+				viewQuery.set({ q: "door" }, HASH_WRITE.replacement);
+				const searched = el.executeQuery();
+				await vi.waitFor(() => expect(summary(el)).toContain("Reading the records…"));
+				expect(byTarget(el, SHU_TARGETS["query-summary"])?.querySelector("div"), "a block in the line").toBeNull();
+				next.resolve({ vertices: [], total: 0, saturated: false });
+				await searched;
+			} finally {
+				next.resolve({ vertices: [], total: 0, saturated: false });
+				await done();
+			}
+		});
+
 		it("offers the type's declared sortable fields, writes the order and its direction, and states them in the summary in every layout", async () => {
 			const { el, done } = await anIndex("#?label=Email");
 			try {
