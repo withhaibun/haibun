@@ -61,4 +61,13 @@ describe("queriedRecords", () => {
 		const refused = await refusalOf(runInCall(readerAt(Access.public), () => queriedRecords(world, store, { ...asked(10), accessLevel: Access.private })));
 		expect(refused.refused).toEqual({ cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.accessLevel, stated: Access.private, held: Access.public });
 	});
+
+	it("reads at every level a public reader reaches, and the reader's ceiling keeps a private record out", async () => {
+		const { world, store } = await held();
+		await store.merge({ ...taskNode("p", "open"), accessLevel: Access.private });
+		const read = await runInCall(readerAt(Access.public), () => queriedRecords(world, store, asked(10)));
+		expect([...(read[TASK] ?? [])].sort()).toEqual(["a", "b"]);
+		const own = await queriedRecords(world, store, asked(10));
+		expect([...(own[TASK] ?? [])].sort(), "actuality's own read, which no ceiling bounds, holds the private record").toEqual(["a", "b", "p"]);
+	});
 });

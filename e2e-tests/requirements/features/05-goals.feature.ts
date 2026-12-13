@@ -13,8 +13,9 @@ export const features: TKirejiExport = {
 		"Essential, for the Unification view, a model and features. Source: pipelines/goals.ts, resolved.",
 		'set plan from resolve "var-snapshot"',
 		'variable plan.verdict is "unknown"',
-		"Ensuring the goal refuses its plan, which takes a value from the caller.",
-		'not that ensure "var-snapshot"',
+		"Ensuring the goal refuses, since its plan takes a value from the caller: the refusal is the ensuring step's own failure, which the scenario below reads as the plan that needs a value.",
+		'set refusedEnsure from not that ensure "var-snapshot"',
+		'variable refusedEnsure.cause is "failed"',
 
 		scenario({ scenario: "A plan calls one of its steps at a time with what a person supplies" }),
 		"Essential. Source: pipelines/goals.ts, planBegun and planAdvanced.",

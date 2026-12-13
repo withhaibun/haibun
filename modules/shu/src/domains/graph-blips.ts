@@ -42,7 +42,25 @@ export type TDrawingReason = (typeof DRAWING_REASONS)[number];
  *  kept a scene drawing instead of guessing it. One long motion reads separately from many short changes. */
 export const GRAPH_DRAWING_BLIP = "haibun.shu.graph.drawing";
 
+/** Lists what moves the camera without a gesture: the fit that holds through the first load, a framing queued for the next settle, the
+ *  fit control, a head-on aim, a search framing its found records or restoring the framing before it, and following the active node. */
+export const FRAMING_CAUSES = ["load", "queued", "fit", "rotate", "search", "follow"] as const;
+export type TFramingCause = (typeof FRAMING_CAUSES)[number];
+
+/** A scene moved its camera without a reader's gesture. `cause` states what moved it, and `readerControlled` states whether a reader had
+ *  taken the camera by a pan, a zoom, an orbit or a node open before the move, so a move that undid a reader's zoom reads as one. */
+export const GRAPH_FRAMING_BLIP = "haibun.shu.graph.framing";
+
 const GRAPH_BLIPS: TBlipDeclaration[] = [
+	{
+		name: GRAPH_FRAMING_BLIP,
+		instrument: "span-event",
+		description:
+			"A graph scene moved its camera without a reader's gesture. `cause` states what moved it: the fit that holds through the first load, a framing queued for the next settle, the fit control, a head-on aim, a search, or following the active node. `readerControlled` states whether a reader had taken the camera before the move.",
+		attributes: viewAttributes.extend({ cause: z.enum(FRAMING_CAUSES), readerControlled: z.boolean() }),
+		dimensions: ["view", "cause"],
+		origin: true,
+	},
 	{
 		name: GRAPH_DRAWING_BLIP,
 		instrument: "span-event",

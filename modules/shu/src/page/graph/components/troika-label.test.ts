@@ -136,14 +136,24 @@ describe("a label cut to its mark's width", () => {
 	});
 
 	it("ends with an ellipsis within the width, measured again until it fits, and still holds its whole text", () => {
-		const { label, drawn } = cutLabel("abcdefghij", 6);
-		expect(drawn).toBe(`abcd${LABEL_ELLIPSIS}`);
-		expect(label.width).toBe(6);
-		expect(label.text).toBe("abcdefghij");
+		const { label, drawn } = cutLabel("ab cd ef ghij", 12);
+		expect(drawn).toBe(`ab cd ef g${LABEL_ELLIPSIS}`);
+		expect(label.width).toBe(12);
+		expect(label.text).toBe("ab cd ef ghij");
 	});
 
-	it("is drawn empty where not even the ellipsis fits", () => {
-		expect(cutLabel("abcdefghij", 1).drawn).toBe("");
+	it("keeps its first words past a width too narrow for them", () => {
+		expect(cutLabel("Write the plan row for labels", 4).drawn).toBe(`Write the plan${LABEL_ELLIPSIS}`);
+		expect(cutLabel("Write the plan row for labels", 0).drawn).toBe(`Write the plan${LABEL_ELLIPSIS}`);
+	});
+
+	it("doesn't count a mark before the name as a word", () => {
+		expect(cutLabel("\u25B6 Write the plan row", 1).drawn).toBe(`\u25B6 Write the plan${LABEL_ELLIPSIS}`);
+	});
+
+	it("draws a name of no more words than that whole, however narrow the width", () => {
+		expect(cutLabel("abcdefghij", 1).drawn).toBe("abcdefghij");
+		expect(cutLabel("Stage one", 2).drawn).toBe("Stage one");
 	});
 });
 

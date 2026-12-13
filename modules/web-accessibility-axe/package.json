@@ -27,6 +27,6 @@
 	"devDependencies": {
 		"@haibun/logic": "*",
 		"@haibun/storage-mem": "*",
-		"@types/node": "^25.3.0"
+		"@types/node": "^26.6.12"
 	}
 }

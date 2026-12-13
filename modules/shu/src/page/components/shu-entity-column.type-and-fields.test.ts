@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 // A record's view names its type as a link to the type's own view, which holds the description, and lists the record's fields.
 import { declareCatalog } from "../../test/catalog-fixture.js";
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import { pagePinned } from "../adapters/page-held.js";
+import { CONTEXT_DOCUMENT_KEY } from "../graph/root.js";
 import { render as renderInto } from "lit";
 import { ShuEntityColumn, foldedTargets } from "./shu-entity-column.js";
 import { buildConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
-import { LinkRelations, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { CONTEXT_DOCUMENT, contextDocumentAddress, HAIBUN_NS, LinkRelations, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { refHref } from "./ref-navigation.js";
 import { disclosure } from "./styles.js";
@@ -21,6 +23,18 @@ import { CONCERN_ATTRIBUTE, targetSelector } from "@haibun/core/lib/domains/doma
 
 /** The href of a link to a type's view, as the column's markup serializes it. */
 const typeHref = (domain: string) => `href="${refHref({ kind: REF_DENOTES.type, target: { domain } })}"`;
+
+/** The context document a site serves, as the page's one reader of it returns it: each field of the type the record is, stated
+ *  as its genuine vocabulary IRI. A record names this document by address and carries none of these terms. */
+const SERVED_CONTEXT = {
+	"@version": 1.1,
+	hbn: HAIBUN_NS,
+	vcstatus: "https://w3id.org/vc-status#",
+	Document: { "@id": "cred:Document", "@context": { type: { "@id": "@type" }, statusListIndex: { "@id": "vcstatus:statusListIndex" }, accessLevel: { "@id": "hbn:accessLevel" } } },
+};
+
+/** The page's read of its served context document, which the provenance test reads the address of. */
+const readServedContextDocument = vi.fn(async () => SERVED_CONTEXT);
 const GENERATING_STEP = { local: "actuality.0.1.2", external: "urn:uuid:step" } as const;
 
 /** A record's view of `products`, showing its details where its pane would. */
@@ -51,6 +65,8 @@ describe("shu-entity-column type and fields", () => {
 			),
 		);
 		if (!customElements.get("shu-spinner")) customElements.define("shu-spinner", class extends HTMLElement {});
+		// The page's one reader of the context document its site serves: every column of this file reads a field's term from it.
+		pagePinned(CONTEXT_DOCUMENT_KEY, () => ({ read: readServedContextDocument }));
 	});
 
 	it("holds the whole record as JSON in its details alone", async () => {
@@ -166,23 +182,21 @@ describe("shu-entity-column type and fields", () => {
 		expect(few.querySelector("details")).toBeNull();
 	});
 
-	it("marks field provenance from the served @context: the genuine vocabulary, not a rel guess", async () => {
+	it("marks field provenance from the context document the record names by address: the genuine vocabulary, not a rel guess", async () => {
 		const el = await open(
-			{
-				_type: "Document",
-				id: "doc1",
-				type: ["Document", "CommercialPermit"],
-				statusListIndex: "0",
-				accessLevel: "private",
-				"@context": { Document: { "@context": { type: { "@id": "@type" }, statusListIndex: { "@id": "vcstatus:statusListIndex" }, accessLevel: { "@id": "hbn:accessLevel" } } } },
-			},
+			{ _type: "Document", id: "doc1", type: ["Document", "CommercialPermit"], statusListIndex: "0", accessLevel: "private", "@context": contextDocumentAddress(HAIBUN_NS) },
 			true,
 		);
+		const details = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["record-details"]));
+		const vocabulary = await vi.waitFor(() => {
+			const found = details?.querySelector(targetSelector(SHU_TARGETS["record-vocabulary"]));
+			if (found === undefined || found === null) throw new Error("the served context document isn't read yet");
+			return found;
+		}, 5000);
+		expect(readServedContextDocument, "the column reads the document at the address the site serves it under").toHaveBeenCalledWith(CONTEXT_DOCUMENT.namespace);
 		const html = el.shadowRoot?.innerHTML ?? "";
 		// vcstatus is a standard vocabulary → its prefix is shown; hbn is haibun's own → faint. (Not mis-attributed to `as`.)
-		const details = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["record-details"]));
-		const vocabulary = details?.querySelector(targetSelector(SHU_TARGETS["record-vocabulary"]));
-		expect(vocabulary?.querySelector("summary")?.textContent?.trim(), "the details hold each field's term, behind one disclosure").toBe("Vocabulary (3)");
+		expect(vocabulary.querySelector("summary")?.textContent?.trim(), "the details hold each field's term, behind one disclosure").toBe("Vocabulary (3)");
 		expect(vocabulary?.querySelector(targetSelector(SHU_TARGETS.vocab("statusListIndex")))?.className).toContain("vocab-standard");
 		expect(vocabulary?.querySelector(targetSelector(SHU_TARGETS.vocab("accessLevel")))?.className).toContain("vocab-haibun");
 		expect(vocabulary?.textContent).toContain("vcstatus:statusListIndex");

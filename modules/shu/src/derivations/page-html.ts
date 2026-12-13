@@ -4,7 +4,7 @@
  */
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { SHU_CONCERNS } from "../domains/concern-targets.js";
-import { HYDRATION_ID } from "../domains/elements.js";
+import { DOCUMENTS_ID, HYDRATION_ID } from "../domains/elements.js";
 import type { TServedHydration } from "../domains/hydration.js";
 import { PAGE_BUNDLE_JS_RELATIVE } from "../domains/serving.js";
 
@@ -43,29 +43,32 @@ export function buildSpaHtml(basePath: string, hydration: TServedHydration, nonc
 }
 
 /**
- * The standalone report: a `{bundle, hydration, scripts}` payload and a loader that adds the hydration element the bundle
- * reads, the components' scripts, and then the bundle, which starts the page (`entries/shu-app.ts`). A gzipped payload is
+ * The standalone report: a `{bundle, hydration, scripts, documents}` payload and a loader that adds the hydration element the
+ * bundle reads, the element holding each shared document under its address, the components' scripts, and then the bundle, which
+ * starts the page (`entries/shu-app.ts`). Each script is an ES module,
+ * as the served page's bundle is, run in the order the loader adds them (`async = false`), and reads the report's own URL as
+ * `import.meta.url`. A gzipped payload is
  * in base64, which keeps a shared file small and doesn't need `</` escaped; its caller gzips it off the event loop. A plain
  * payload is JSON with `</` escaped, so a reader audits its redacted text in the file, as the check of obscured secrets does.
  */
 export function buildReportHtml(basePath: string, payload: { gzipped: string } | { plain: string }): string {
 	const inject = `const h = document.createElement("script"); h.type = "${MEDIA_TYPE.json}"; h.id = "${HYDRATION_ID}"; h.textContent = hydration; document.body.appendChild(h);
-    for (const s of scripts) { const el = document.createElement("script"); el.textContent = s; document.body.appendChild(el); }
-    const b = document.createElement("script"); b.textContent = bundle; document.body.appendChild(b);`;
+    if (documents !== undefined) { const d = document.createElement("script"); d.type = "${MEDIA_TYPE.jsonld}"; d.id = "${DOCUMENTS_ID}"; d.textContent = JSON.stringify(documents); document.body.appendChild(d); }
+    for (const s of [...scripts, bundle]) { const el = document.createElement("script"); el.type = "module"; el.async = false; el.textContent = s; document.body.appendChild(el); }`;
 	const loader =
 		"gzipped" in payload
 			? `  <script type="${MEDIA_TYPE.bytes}" id="shu-payload">${payload.gzipped}</script>
   <script>
   (async () => {
     const raw = Uint8Array.from(atob(document.getElementById("shu-payload").textContent), (c) => c.charCodeAt(0));
-    const { bundle, hydration, scripts } = JSON.parse(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("gzip"))).text());
+    const { bundle, hydration, scripts, documents } = JSON.parse(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("gzip"))).text());
     ${inject}
   })();
   </script>`
 			: `  <script type="${MEDIA_TYPE.json}" id="shu-payload">${payload.plain.replaceAll("</", "<\\/")}</script>
   <script>
   (() => {
-    const { bundle, hydration, scripts } = JSON.parse(document.getElementById("shu-payload").textContent);
+    const { bundle, hydration, scripts, documents } = JSON.parse(document.getElementById("shu-payload").textContent);
     ${inject}
   })();
   </script>`;

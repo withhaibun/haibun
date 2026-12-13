@@ -201,18 +201,22 @@ export const actorTypesFor = (sourceTypes: Iterable<string>): string[] => Catalo
 /** Returns the display phrase a concern declares for an edge, where it declares one. */
 export const getDeclaredEdgeLabel = (edgeName: string): string | undefined => catalog("the edges' phrases").declaredEdgeLabels.get(edgeName);
 
-/** Holds the dropdown values a type's fields offer, as the site returned them. */
-export const setSelectValues = (label: string, values: Record<string, string[]>): void => selectValues.set({ ...selectValues.get(), [label]: values });
+/** Holds the options a type's sub-searches offer, by field: a property's text, or an edge's records by id and display label. */
+export const setSelectValues = (label: string, values: Record<string, Catalog.TSelectOption[]>): void => selectValues.set({ ...selectValues.get(), [label]: values });
 
 /** Whether the page holds the dropdown values of a type. */
 export const hasSelectValues = (label: string): boolean => selectValues.get()[label] !== undefined;
 
-/** Returns the dropdown values the page holds for a type. Throws where it doesn't hold them. */
-export function getSelectValues(label: string): Record<string, string[]> {
+/** Returns the options the page holds for a type's sub-search fields. Throws where it doesn't hold them. */
+export function getSelectValues(label: string): Record<string, Catalog.TSelectOption[]> {
 	const values = selectValues.get()[label];
 	if (values === undefined) throw new Error(`the page reads the dropdown values of ${label} before it holds them: read them with selectValuesFor first`);
 	return values;
 }
+
+/** Returns the fields of `label` whose sub-searches reach another type's records, each by the type it reaches and the field
+ *  that names such a record. */
+export const subSearchRanges = (label: string): Record<string, Catalog.TSubSearchRange> => Catalog.edgeSubSearchRanges(catalog(`the records ${label}'s edges reach`), label);
 
 /** The fields whose sub-searches the page holds values of, for the type `label`. */
 export const subSearchFields = (label: string): string[] => (hasSelectValues(label) ? Object.keys(getSelectValues(label)) : []);

@@ -33,6 +33,7 @@ import { extractedBy, functionalAxiom } from "../derivations/proof.js";
 import { vocabularyClosure } from "../derivations/vocabulary.js";
 import { readerOf } from "./reads.js";
 import { explain, reason } from "./reason.js";
+import { factsOf } from "./translated.js";
 
 /** The rule sets a query over class expressions reads: the rules of OWL 2 RL. */
 const CLASS_RULE_SETS = [RULE_SET.owlRl];
@@ -46,6 +47,9 @@ type TQueryBasis = {
 	axioms: string;
 	/** The closure of the ontology's classes under the registered vocabularies, derived once for the basis. */
 	closure: string;
+	/** The axioms and the closure as the engine's fact terms, made once for the basis, so a check on the engine asserts the ontology
+	 *  without reading its N3 again on every call. */
+	ontologyFacts: string[];
 	/** The name of a class's or a property's IRI in the served context. */
 	nameOf: (iri: string) => string;
 	/** The origin of the type whose declaration states the disjointness of the classes two IRIs name, where a type states it. */
@@ -119,15 +123,18 @@ function derivedBasis(domains: Record<string, TRegisteredDomain>): TQueryBasis {
 		]);
 		return labels.filter((label) => connected.has(label) || [...ancestorsWith(label, supers)].some((cls) => iris.has(iriIn(context, cls))));
 	};
+	const axioms = ontologyOwl(ontology, context);
+	const closure = vocabularyClosure(
+		classes.map((name) => iriIn(context, name)),
+		parents.map((q) => [iriIn(context, q.subject), iriIn(context, String(q.object))] as const),
+		stated(CLASS_LABEL, ONTOLOGY_FIELD.disjointWith).map((q) => [iriIn(context, q.subject), iriIn(context, String(q.object))] as const),
+	);
 	return {
 		iris: { classIri: (name) => DataFactory.namedNode(iriIn(context, name)), propertyIri },
 		termsOf: (records) => recordTermsOf(domains, records),
-		axioms: ontologyOwl(ontology, context),
-		closure: vocabularyClosure(
-			classes.map((name) => iriIn(context, name)),
-			parents.map((q) => [iriIn(context, q.subject), iriIn(context, String(q.object))] as const),
-			stated(CLASS_LABEL, ONTOLOGY_FIELD.disjointWith).map((q) => [iriIn(context, q.subject), iriIn(context, String(q.object))] as const),
-		),
+		axioms,
+		closure,
+		ontologyFacts: factsOf(`${axioms}\n${closure}`),
 		nameOf: (iri) => nameIn(context, iri),
 		declaredIn: (a, b) => declaredDisjointness(nameIn(context, a), nameIn(context, b)),
 		vocabulary,

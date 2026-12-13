@@ -80,8 +80,11 @@ export type TPermission = {
 	codeRoots(env: NodeJS.ProcessEnv): string[];
 	scratch(env: NodeJS.ProcessEnv): string[];
 	run(args: readonly string[], grants: TGrants, cwd: string, env: NodeJS.ProcessEnv, output: TPermittedOutput): Promise<number>;
+	/** Holds the gate that reads every connection this process opens to `hosts` and this machine's loopback alone. */
+	holdReadsHosts(hosts: readonly string[]): void;
 	/** Writes to `file` the process grants a run's features need, or why they weren't read, as the process a launcher starts first reports them. */
 	reportGrants(file: string, report: TGrantsReport): void;
+
 	/** What `file` reports, or undefined where it doesn't exist. */
 	reportedGrants(file: string): TGrantsReport | undefined;
 };

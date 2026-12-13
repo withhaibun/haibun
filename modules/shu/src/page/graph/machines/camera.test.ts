@@ -8,6 +8,7 @@
 import { describe, it, expect } from "vitest";
 import { PolymorphicCamera, clearStripOffset, coveredTogether, type CameraDeps, type GanttExtent } from "./camera.js";
 import { FRAME, REFRAME, type ReframeMode } from "../domains/views.js";
+import type { TFramingCause } from "../../../domains/graph-blips.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { NDC_SPAN } from "../derivations/project.js";
 import { FRAMED_SPAN, screenShare, type TProjected } from "../../../test/screen-share.js";
@@ -44,6 +45,7 @@ function harness(nodes: Array<{ x: number; y: number; z: number }>) {
 		sequenceExtent: () => null,
 		refreshPickBounds: () => undefined,
 		devicePixelRatio: () => 1,
+		framed: () => undefined,
 	};
 	return { cam: new PolymorphicCamera(deps), getCameraZ: () => cameraZ };
 }
@@ -104,6 +106,7 @@ function orbitedHarness(
 		sequenceExtent: () => (view?.mode === REFRAME.sequence ? view.extent : null),
 		refreshPickBounds: () => undefined,
 		devicePixelRatio: () => 1,
+		framed: () => undefined,
 	} as unknown as CameraDeps;
 	const viewDir = () => {
 		const d = { x: position.x - target.x, y: position.y - target.y, z: position.z - target.z };
@@ -264,6 +267,7 @@ describe("PolymorphicCamera.centerOn with an aim offset: the followed node lands
 			sequenceExtent: () => null,
 			refreshPickBounds: () => undefined,
 			devicePixelRatio: () => 1,
+			framed: () => undefined,
 		} as unknown as CameraDeps;
 		return { cam: new PolymorphicCamera(deps), target, position };
 	}
@@ -345,6 +349,7 @@ function liveHarness(nodes: XYZ[], view?: { mode: ReframeMode; extent: GanttExte
 			return { elements: [x.x, x.y, x.z, 0, y.x, y.y, y.z, 0, z.x, z.y, z.z, 0, position.x, position.y, position.z, 1] };
 		},
 	};
+	const framings: { cause: TFramingCause; readerControlled: boolean }[] = [];
 	const deps = {
 		camera: () => camera,
 		controls: () => ({ target, object: { position }, update: () => undefined }),
@@ -358,10 +363,11 @@ function liveHarness(nodes: XYZ[], view?: { mode: ReframeMode; extent: GanttExte
 		sequenceExtent: () => null,
 		refreshPickBounds: () => undefined,
 		devicePixelRatio: () => 1,
+		framed: (cause: TFramingCause, readerControlled: boolean) => framings.push({ cause, readerControlled }),
 	} as unknown as CameraDeps;
 	const cam = new PolymorphicCamera(deps);
 	const distance = (): number => Math.hypot(position.x - target.x, position.y - target.y, position.z - target.z);
-	return { cam, camera, target, position, container, distance };
+	return { cam, camera, target, position, container, distance, framings };
 }
 
 const SPREAD_OUT: XYZ[] = [
@@ -432,6 +438,26 @@ describe("what the camera doesn't change on its own", () => {
 		expect(position).toMatchObject({ x: taken.x, y: taken.y, z: taken.z });
 	});
 
+	it("drops a framing queued before the reader takes the camera, so the settle after a zoom doesn't frame the chart again", () => {
+		const { cam, position, framings } = liveHarness(SPREAD_OUT, { mode: REFRAME.gantt, extent: { cy: 0, cz: 0, halfW: 110, halfH: 35 } });
+		cam.queueFrame(FRAME.gantt);
+		cam.takeControl();
+		const taken = { ...position };
+		cam.applyPendingFrame();
+		expect(position).toMatchObject({ x: taken.x, y: taken.y, z: taken.z });
+		expect(framings).toEqual([]);
+	});
+
+	it("applies a framing the reader queues after taking the camera, as a fit pressed while the layout moves", () => {
+		const { cam, position, framings } = liveHarness(SPREAD_OUT, { mode: REFRAME.gantt, extent: { cy: 0, cz: 0, halfW: 110, halfH: 35 } });
+		cam.takeControl();
+		cam.queueFrame(FRAME.gantt);
+		const before = { ...position };
+		cam.applyPendingFrame();
+		expect(position).not.toMatchObject({ x: before.x, y: before.y, z: before.z });
+		expect(framings, "the move states it was queued after a reader took the camera").toEqual([{ cause: "queued", readerControlled: true }]);
+	});
+
 	it("leaves the camera with the reader once they open a node, so the first layout's rest doesn't frame under them", () => {
 		const { cam, position } = liveHarness(SPREAD_OUT);
 		const before = { ...position };
@@ -462,6 +488,7 @@ describe("PolymorphicCamera.syncViewport", () => {
 			sequenceExtent: () => null,
 			refreshPickBounds: () => undefined,
 			devicePixelRatio: () => device,
+			framed: () => undefined,
 		});
 		cam.syncViewport();
 		expect(sized, "a buffer at the device's ratio isn't sized again").toEqual([]);

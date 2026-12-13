@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * shu's browser bundles. The served page loads its bundle, and the graph view's as the reader opens it, with chunks: the code of
- * a rare path, and what the two share, so the graph view loads its scene alone. A report inlines each whole, as a script without
- * imports. `npm run build` runs this file (`node scripts/bundles.ts page`), and `src/page-bundles.integration.test.ts` holds each to its budget.
+ * a rare path, and what the two share, so the graph view loads its scene alone. A report inlines each whole, as a module script
+ * without imports. `npm run build` runs this file (`node scripts/bundles.ts page`), and `src/page-bundles.integration.test.ts` holds each to its budget.
  */
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,6 +16,10 @@ const APP = "entries/shu-app.ts";
 const POLYMORPHIC = "entries/polymorphic-bundle.ts";
 /** Each bundle reads the source of the workspace modules it imports, as shu's tests do, so its budget measures them as edited. */
 const SOURCE = [HAIBUN_SOURCE];
+/** The test that builds each bundle of the page and holds it to its budget, its one copy of core and its inlined lazy loads. */
+const BUDGET_TEST = "src/page-bundles.integration.test.ts";
+/** The test that opens a report from its file: the report's writer inlines the built whole bundles, so it reads what this build writes. */
+const REPORT_TEST = "src/polymorphic-report.integration.test.ts";
 
 export const SHU_BUNDLES: readonly TBundle[] = [
 	{
@@ -24,13 +28,20 @@ export const SHU_BUNDLES: readonly TBundle[] = [
 			{ out: BUNDLE_NAMES.polymorphic, in: POLYMORPHIC },
 		],
 		outdir: BUNDLE_DIRS.page,
-		format: "esm",
 		splitting: { chunkDir: PAGE_CHUNK_DIR },
 		sourcemap: true,
 		conditions: SOURCE,
+		testedBy: [BUDGET_TEST],
 	},
-	{ entryPoints: [{ out: BUNDLE_NAMES.report, in: APP }], outdir: BUNDLE_DIRS.whole, format: "iife", splitting: false, sourcemap: false, conditions: SOURCE },
-	{ entryPoints: [{ out: BUNDLE_NAMES.polymorphic, in: POLYMORPHIC }], outdir: BUNDLE_DIRS.whole, format: "iife", splitting: false, sourcemap: false, conditions: SOURCE },
+	{ entryPoints: [{ out: BUNDLE_NAMES.report, in: APP }], outdir: BUNDLE_DIRS.whole, splitting: false, sourcemap: false, conditions: SOURCE, testedBy: [REPORT_TEST, BUDGET_TEST] },
+	{
+		entryPoints: [{ out: BUNDLE_NAMES.polymorphic, in: POLYMORPHIC }],
+		outdir: BUNDLE_DIRS.whole,
+		splitting: false,
+		sourcemap: false,
+		conditions: SOURCE,
+		testedBy: [REPORT_TEST, BUDGET_TEST],
+	},
 ];
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await runBundleScript(SHU_ROOT, { page: SHU_BUNDLES });

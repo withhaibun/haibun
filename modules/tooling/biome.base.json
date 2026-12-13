@@ -47,7 +47,7 @@
 				"useYield": "error"
 			},
 			"style": {
-				"useConst": "warn",
+				"useConst": "error",
 				"noNonNullAssertion": "error"
 			},
 			"suspicious": {

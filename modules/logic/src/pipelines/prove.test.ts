@@ -4,8 +4,8 @@
  * opens, as an engine that reads the line as until yields it: the record of AGENTS.md's scoping example, which once ended
  * actuality with a duration it couldn't read. The step program and the prover then come from different builds.
  */
-import { describe, expect, it } from "vitest";
-import { DEF_PROTO_OPTIONS, failWithDefaults, respondingPrompter, testWithWorld, worldPrompted } from "@haibun/core/lib/test/lib.js";
+import { beforeAll, describe, expect, it } from "vitest";
+import { DEF_PROTO_OPTIONS, failWithDefaults, respondingPrompter, testWithWorld, warmSteppers, worldPrompted } from "@haibun/core/lib/test/lib.js";
 import DebuggerStepper from "@haibun/core/steps/debugger-stepper.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import TestSteps from "@haibun/core/lib/test/TestSteps.js";
@@ -55,6 +55,8 @@ class WaitingEngine extends AStepper implements IHasCycles {
 	};
 	steps = declareSteps({});
 }
+
+beforeAll(() => warmSteppers([Haibun, TestSteps, VariablesStepper, WayfareStepper, WaitingEngine, LogicStepper]));
 
 describe("a proof that stops on an exception", () => {
 	it("fails its line with the line and the cause, ends the line's record, and the next feature runs", async () => {

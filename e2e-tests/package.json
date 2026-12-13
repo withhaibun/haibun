@@ -6,7 +6,7 @@
 	"description": "e2e tests for haibun",
 	"files": ["build", "local", "publish", "files"],
 	"engines": {
-		"node": ">=14"
+		"node": ">=26.0.0"
 	},
 	"scripts": {
 		"record": "haibun-cli record"

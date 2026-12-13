@@ -39,9 +39,6 @@ const v3 = () => {
 
 const harness = (): { deps: NodeShapeDeps; labels: RecLabel[] } => {
 	const labels: RecLabel[] = [];
-	// A canvas whose typeface draws one em per character, so a name measures its length times the height its label stands at.
-	const measuring = { font: "", measureText: (text: string) => ({ width: text.length * Number(measuring.font.match(/(\d+(?:\.\d+)?)px/)?.[1] ?? 0) }) };
-	vi.stubGlobal("document", { createElement: () => ({ width: 0, height: 0, getContext: () => measuring }) });
 	const makeLabel = ({ text, height, colors, anchor, renderOrder, fit }: TMarkLabel): LabelVisual => {
 		const label: RecLabel = {
 			object: { position: v3(), scale: v3(), renderOrder },
@@ -151,7 +148,7 @@ describe("polymorphic paint (mark → three.js geometry, GPU-free)", () => {
 		expect(box.children).toEqual([outline, label?.object]);
 		expect(label?.renderOrder, "the text is drawn over the fill and the outline").toBe(box.renderOrder + MARK_LAYER.text);
 		expect(label?.object.position.z).toBe(-20 + GANTT_LABEL_INSET); // inset from the bar's start (earliest-z) face
-		expect(label?.colors, "the swatch text colour, written on the bar's own fill").toEqual({ text: "#111" });
+		expect(label?.colors, "the swatch text colour, on the bar's own fill, which also outlines it past the bar").toEqual({ text: "#111", fill: "colour:Task" });
 	});
 
 	it("boxShape draws exactly one outline, the rectangle of the bar's face along its length, in the border colour", () => {
@@ -178,25 +175,18 @@ describe("polymorphic paint (mark → three.js geometry, GPU-free)", () => {
 			40 - 2 * GANTT_LABEL_INSET,
 			-20 + GANTT_LABEL_INSET,
 		]);
-		const { text } = markColors(deps.palette, "colour:Task");
-		expect(labels[0]?.colors, "a bar's name is written in the colour the contrast check reads on the fill (scene-theme.test.ts)").toEqual({ text });
+		const { text, fill } = markColors(deps.palette, "colour:Task");
+		expect(labels[0]?.colors, "a bar's name is written in the colour the contrast check reads on the fill (scene-theme.test.ts)").toEqual({ text, fill });
 	});
 
-	it("boxShape states a name its bar is shorter than after the bar's end, at the full size and uncut where its lane holds no later bar", () => {
+	it("boxShape starts a name longer than its bar at the bar's start face, to be cut to the bar's length", () => {
 		const { deps, labels } = harness();
-		boxShape(boxMark(40, { label: "Design" }), deps); // a bar that holds its name, for the size every bar's name stands at
 		boxShape(boxMark(6, { label: "a name longer than its bar" }), deps);
-		const [inside, outside] = labels;
-		expect([outside?.object.position.z, outside?.fit], "past the bar's latest-z end face, uncured by the bar's own length").toEqual([6 / 2 + GANTT_LABEL_INSET, undefined]);
-		expect([outside?.height, outside?.colors], "as large as, and written in the colour of, the name of a bar that holds its own").toEqual([inside?.height, inside?.colors]);
-		expect(outside?.text, "the label holds the whole name, which the hover and the reading show").toBe("a name longer than its bar");
-	});
-
-	it("boxShape cuts a name that stands past its bar before the next bar of its lane", () => {
-		const { deps, labels } = harness();
-		boxShape(boxMark(6, { label: "a name longer than its bar", laneGap: 30 }), deps);
-		expect(labels[0]?.object.position.z, "the name stands after its own bar's end").toBe(6 / 2 + GANTT_LABEL_INSET);
-		expect(labels[0]?.fit, "the room from this bar's end to where the next bar of its lane starts, inset on both sides").toBe(30 - 2 * GANTT_LABEL_INSET);
+		expect([labels[0]?.object.position.z, labels[0]?.fit], "inset from the bar's start (earliest-z) face, cut to the bar's length").toEqual([
+			-3 + GANTT_LABEL_INSET,
+			6 - 2 * GANTT_LABEL_INSET,
+		]);
+		expect(labels[0]?.text, "the label holds the whole name, which the hover and the reading show").toBe("a name longer than its bar");
 	});
 
 	it("boxShape doesn't cut a header label, which stands above the bar rather than on it", () => {
@@ -264,7 +254,7 @@ describe("a lozenge's canvas", () => {
 			},
 		};
 		const { deps } = harness();
-		// The canvas this lozenge draws on: built after the harness stubbed a canvas that only measures, so the paint reads this one.
+		// The canvas this lozenge draws on.
 		vi.stubGlobal("document", { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) });
 		paintMarkScene({ ...chipMark({ kind: "lozenge" }), faint }, deps);
 		return written;

@@ -1,7 +1,7 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { beforeAll, describe, it, expect, beforeEach } from "vitest";
 import ResourcesStepper from "./resources-stepper.js";
 import Haibun from "./haibun-stepper.js";
-import { getDefaultWorld, getTestWorldWithOptions, personCall, testWithWorld } from "../lib/test/lib.js";
+import { getDefaultWorld, getTestWorldWithOptions, personCall, testWithWorld, warmPipeline } from "../lib/test/lib.js";
 import { inTestStep } from "../lib/test/declared-types.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import {
@@ -30,6 +30,8 @@ import { referenceTo } from "../lib/records/domains/unit.js";
 import { recordOf } from "../lib/records/pipelines/record-reads.js";
 import { AccessQuery } from "../lib/domains/access-levels.js";
 import { PRINCIPAL_LABEL } from "../lib/domains/record-labels.js";
+
+beforeAll(warmPipeline);
 
 describe("ResourcesStepper note (reply-threaded)", () => {
 	let stepper: ResourcesStepper;

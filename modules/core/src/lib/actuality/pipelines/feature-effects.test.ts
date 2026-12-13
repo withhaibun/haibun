@@ -2,8 +2,8 @@
  * A feature's trace (L5): the sources it read, what its steps read and wrote of the store with the feature that wrote what each read, and
  * whether a step it ran did something outside the store that outlives it, so the trace is whole.
  */
-import { describe, expect, it } from "vitest";
-import { getDefaultWorld, getTestWorldWithOptions, testWithWorld } from "../../test/lib.js";
+import { beforeAll, describe, expect, it } from "vitest";
+import { getDefaultWorld, getTestWorldWithOptions, testWithWorld, warmPipeline } from "../../test/lib.js";
 import { AStepper, declareSteps, type CStepper, type IHasCycles, type IStepperCycles } from "../../steps/domains/stepper.js";
 import { storeDeclaring } from "../../test/declared-types.js";
 import TestSteps from "../../test/TestSteps.js";
@@ -17,6 +17,8 @@ import { FeatureVariables } from "./feature-variables.js";
 
 const LABEL = "Note";
 const STEPPERS = ["Graph", "Mail"];
+
+beforeAll(warmPipeline);
 
 describe("a feature's trace", () => {
 	it("states each key read once, with the feature that wrote it, leaves out a read of its own write, and states each record written", async () => {

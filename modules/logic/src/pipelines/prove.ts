@@ -27,6 +27,7 @@ import { carriedRefusal, type TRemedy } from "@haibun/core/lib/rpc-wire.js";
 import type { TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
 import { checkedRelations } from "../derivations/contract-declarations.js";
 import { contractChecks } from "./contract-checks.js";
+import { translatedChecks } from "./translated.js";
 import { assumedClaims } from "./assumed-claims.js";
 import {
 	READING,
@@ -706,16 +707,22 @@ function refusalOf(failed: TStepResult & { ok: false }): TRefusal {
  *  contract over the rules of the relations `steppers` declare and of each field their types state every member has. */
 export function proverOf(engine: TLogicEngine, reasoner: TReasoner, steppers: readonly AStepper[]): TProver {
 	const checkContract = contractChecks(checkedRelations(steppers), reasoner, engine);
+	const claimChecks = translatedChecks(reasoner, engine);
 	return {
 		checkContract,
 		exceeding: async (candidate, bound) => (await containment(reasoner, candidate, bound)).exceeds,
 		entailed: (world, expression) => entailedMembers(reasoner, world.shared.getStore(), world.domains, world.runtime.records, expression),
 		assumedClaims: (world, written) =>
-			assumedClaims({ reasoner, store: world.shared.getStore(), domains: world.domains, records: world.runtime.records }, written, async (record, quoting) => {
-				const call = { parameters: { record: referenceTo(record.label, record.id) }, principal: ACTUALITY_PRINCIPAL };
-				const { verdicts, facts } = await checkContract(world, anchorCurrentCheck("record", quoting), call);
-				return { ...itemAt(verdicts, 0), facts };
-			}),
+			assumedClaims(
+				{ reasoner, store: world.shared.getStore(), domains: world.domains, records: world.runtime.records },
+				written,
+				async (record, quoting) => {
+					const call = { parameters: { record: referenceTo(record.label, record.id) }, principal: ACTUALITY_PRINCIPAL };
+					const { verdicts, facts } = await checkContract(world, anchorCurrentCheck("record", quoting), call);
+					return { ...itemAt(verdicts, 0), facts };
+				},
+				claimChecks,
+			),
 		prove: async (ctx, line) => {
 			const proof = new Proof(ctx, reasoner, line);
 			let term: string;

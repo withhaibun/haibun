@@ -102,6 +102,9 @@ export const unificationRead = (asOf: string | undefined, signal?: AbortSignal):
 export const relatedRecords = (label: string, id: string, depth: number, signal?: AbortSignal): Promise<CallStep.TCallOutcome<z.output<typeof RelatedRecordsSchema>>> =>
 	callStep(RELATED_STEP, { label, id, depth }, `the records related to ${label}:${id}`, RelatedRecordsSchema, signal);
 
+/** Returns the ids of the records each type's query selects in the graph the page holds, at most `perTypeLimit` of each. */
+export const heldSelectedRecords = (ask: Parameters<typeof Reads.heldSelectedRecords>[1]): ReturnType<typeof Reads.heldSelectedRecords> => Reads.heldSelectedRecords(scope(), ask);
+
 /** Returns a sample of the quads of each type, `perTypeLimit` of each, at the page's access level. */
 export const clusteredQuads = (perTypeLimit: number): Promise<CallStep.TCallOutcome<TClusteredQuads>> =>
 	callStep(RPC_METHOD.CLUSTERED_QUADS, { perTypeLimit, accessLevel: appAccessLevel() }, `a sample of ${perTypeLimit} quads of each type`, ClusteredQuadsSchema);
@@ -232,8 +235,8 @@ export const recordEvidenceRead = (label: string, edges: Parameters<typeof recor
 /** Returns the claims the reasoner made about the record `label` `id`, or the refusal. */
 export const recordClaimsRead = (label: string, id: string): Promise<CallStep.TCallOutcome<TRecordClaim[]>> => CallStep.outcomeOf(() => recordClaims(label, id));
 
-/** Returns a type's select values, by field. */
-export const selectValuesFor = (label: string): Promise<Record<string, string[]>> => Reads.selectValuesFor(scope(), label);
+/** Returns the options a type's sub-search fields offer, by field. */
+export const selectValuesFor = (label: string) => Reads.selectValuesFor(scope(), label);
 
 /** Returns how many records fall in each division of a span, by how each turned out. */
 export const densityOf = (query: Reads.TPageDensity): Promise<TDensityResult> => Reads.densityOf(scope(), query);

@@ -8,13 +8,15 @@
 import { pagePinned } from "../adapters/page-held.js";
 import { contextDocument } from "./adapters/context-document.js";
 import { EngineGovernor } from "./adapters/engine.js";
+import { drawingAdapter } from "./adapters/drawing-adapter.js";
 import { aframeLoop, Drawing, type TAframeScene } from "./adapters/frame-loop.js";
 import { FrameTime, type TFenceGl } from "./adapters/frame-time.js";
 import { SnapshotStore } from "./machines/snapshot-store.js";
-import { pageLog } from "../root.js";
+import { pageHeldDocuments, pageLog } from "../root.js";
+import type { TDrawing } from "./domains/drawing.js";
 import type { TGraphContextDocument, TGraphEngine, TGraphFrameLoop, TGraphFrameTime } from "./ports.js";
 
-const CONTEXT_DOCUMENT_KEY = "__SHU_GRAPH_CONTEXT_DOCUMENT__";
+export const CONTEXT_DOCUMENT_KEY = "__SHU_GRAPH_CONTEXT_DOCUMENT__";
 export const SNAPSHOTS_KEY = "__SHU_GRAPH_SNAPSHOTS__";
 
 declare global {
@@ -31,13 +33,16 @@ export const graphFrameLoop = (scene: TAframeScene, afterDraw: () => void): TGra
 /** The engine that paces a scene's graph, built for one scene. */
 export const graphEngine = (): TGraphEngine => new EngineGovernor();
 
+/** What this browser gives the graph to draw with, read from the browser once: every view on the page renders with the same adapter. */
+export const graphDrawing = (): TDrawing => drawingAdapter();
+
 /** The frame timing a scene measures with, built for one scene. `webgl` reads the scene's WebGL context lazily, since its
  *  renderer exists only after the scene has loaded; `now` is the page's clock. */
 export const graphFrameTime = (webgl: () => TFenceGl | undefined, windowSamples: number, now: () => number): TGraphFrameTime => new FrameTime(webgl, windowSamples, now);
 
 /** The graph's JSON-LD context document, held by the page: one reader of the served context, shared by every view that
  *  scopes it to the type it shows. */
-export const pageGraphContextDocument = (): TGraphContextDocument => pagePinned(CONTEXT_DOCUMENT_KEY, contextDocument);
+export const pageGraphContextDocument = (): TGraphContextDocument => pagePinned(CONTEXT_DOCUMENT_KEY, () => contextDocument(pageHeldDocuments));
 
 /** The page's graph snapshots, one store for the page: the app and an external view, each a bundle of its own, read the
  *  same snapshots and view context. */

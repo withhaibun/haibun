@@ -22,7 +22,7 @@ const STYLES = css`
 	:host { display: block; flex: none; position: relative; z-index: 21; background: var(--shu-bg-soft); }
 	.page-strip {
 		display: flex; align-items: center; gap: var(--shu-space-3); padding: var(--shu-space-2) var(--shu-space-4);
-		min-height: var(--shu-row-h); user-select: none;
+		min-height: var(--shu-row-h);
 		border-top: var(--shu-border-w) solid var(--shu-border);
 	}
 	.status-area {

@@ -10,6 +10,7 @@ import type { TPageContext } from "../../domains/schemas.js";
 import type { TEmbeddedPageView } from "../../domains/embedding.js";
 import type { TPageDrawer } from "../domains/settings.js";
 import { NOTHING_SELECTED_LABEL } from "../../domains/elements.js";
+import type { TSelectOption } from "../derivations/catalog.js";
 
 const TAP_ACTION_KEY = "__SHU_TAP_ACTION__";
 const SUBJECT_STATE_KEY = "currentSubject";
@@ -29,7 +30,7 @@ declare global {
 		dockedPane: TDockedPane | null;
 		pageTrail: string;
 		pageStatus: string;
-		selectValues: Readonly<Record<string, Record<string, string[]>>>;
+		selectValues: Readonly<Record<string, Record<string, TSelectOption[]>>>;
 		stripPanes: ReadonlyArray<TStripPane>;
 		embeddedPageView: TEmbeddedPageView | null;
 		givenDelegation: TDelegation | null;
@@ -60,7 +61,7 @@ export const pageTrail = new SharedCell("pageTrail", NOTHING_SELECTED_LABEL);
 /** The page's status, which the page strip presents. */
 export const pageStatus = new SharedCell("pageStatus", "");
 
-/** The dropdown values each type's fields offer. */
+/** The options each type's sub-search fields offer. */
 export const selectValues = new SharedCell("selectValues", {});
 
 /** The panes the column strip holds, in their order. */

@@ -31,11 +31,14 @@ import { cachedGraphOver } from "../../client-cache/actuality-store.test-fake.js
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { installServedConduit } from "../../root.js";
 import { ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
+import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { installCarriedEventStream } from "../../root.js";
 import { pagePinned } from "../../adapters/page-held.js";
 import { servedTypes, storeDeclaring } from "@haibun/core/lib/test/declared-types.js";
 import { selectValuesFor, queryGraph, readIndividual } from "../../controllers/read-controller.js";
+import { SUB_SEARCH_BOUND } from "../../derivations/catalog.js";
 import { STALE_FIELD, STALENESS_UNREAD } from "@haibun/core/lib/records/domains/individual-with-edges.js";
+import { measureResponse, statedAgainst } from "@haibun/core/lib/test/response-size.js";
 
 /** Stream one subject's quads as a single batch, mirroring how SSE delivers an upsert. */
 function feedSubject(type: string, subject: string, props: number): void {
@@ -221,6 +224,39 @@ describe("the graph a page caches, without a server to query", () => {
 		expect(cachedGraph()).toBe(store);
 	});
 
+	// The snapshot is what the graph view draws: the sample's quads, each type's counts and its `+N more` cluster. The bound is
+	// the measurement of 2026-12-11 with 10% headroom: the snapshot of three messages and two notes, 26 quads, is 4,176 bytes at
+	// this sample's limit. It states no shared document, since a quad names its field's term and the page reads the `@context` at
+	// its own address; a copy of a vocabulary beside each record, as a dereferenced record carries today, would fail it.
+	const SNAPSHOT_BOUND = { bytes: 4_600, repeats: 0 };
+
+	it("states its bytes and the shared documents it repeats, within the bound of the graph it draws", async () => {
+		const records: Array<{ namedGraph: string; id: string; fields: string[] }> = [
+			...["m-1", "m-2", "m-3"].map((id) => ({ namedGraph: "Email", id, fields: ["subject", "folder", "receivedAt", "summary"] })),
+			...["c-1", "c-2"].map((id) => ({ namedGraph: "Note", id, fields: ["content", "author"] })),
+		];
+		const store = pageCache();
+		await store.setMany(
+			records.flatMap(({ namedGraph, id, fields }) => [
+				{ accessLevel: Access.private, subject: id, predicate: "id", object: id, namedGraph, timestamp: 1 },
+				{ accessLevel: Access.private, subject: id, predicate: "accessLevel", object: "private", namedGraph, timestamp: 1 },
+				...fields.map((predicate, at) => ({
+					accessLevel: Access.private,
+					subject: id,
+					predicate,
+					object: `the ${predicate} of the ${namedGraph} ${id}, which the graph's node shows`,
+					namedGraph,
+					timestamp: 1 + at,
+				})),
+			]),
+		);
+		installGraph(store);
+		const snapshot = await new GraphDataController(() => "carried").readSnapshot(10, undefined, {});
+		const stated = statedAgainst("the page's graph snapshot", measureResponse(snapshot), SNAPSHOT_BOUND);
+		expect(stated.bytes, stated.message).toBeLessThanOrEqual(SNAPSHOT_BOUND.bytes);
+		expect(stated.repeats, stated.message).toBeLessThanOrEqual(SNAPSHOT_BOUND.repeats);
+	});
+
 	it("groups what it caches by type, as the site would have", async () => {
 		const store = pageCache();
 		await store.setMany([
@@ -238,20 +274,44 @@ describe("the graph a page caches, without a server to query", () => {
 		await expect(new GraphDataController(() => "empty").readSnapshot(10, undefined, {})).rejects.toThrow();
 	});
 
-	it("draws the records it holds without the queries where the site can't be read, and reports it", async () => {
-		const store = pageCache();
-		await store.setMany([{ accessLevel: Access.private, subject: "c1", predicate: "content", object: "one", namedGraph: "Note", timestamp: 1 }]);
-		installGraph(store);
-		const snapshot = await new GraphDataController(() => "queried").readSnapshot(10, undefined, { Note: 'content value "one"' });
-		expect(snapshot.quads.length, "the graph it holds, whole").toBe(1);
-	});
-
 	it("reports the site's failure, and doesn't read the graph it caches, where the site responds with an error", async () => {
 		const store = pageCache();
 		await store.setMany([{ accessLevel: Access.private, subject: "c1", predicate: "content", object: "one", namedGraph: "Note", timestamp: 1 }]);
 		installGraph(store);
 		globalThis.fetch = () => Promise.resolve(new Response("the site failed", { status: 500 }));
 		await expect(new GraphDataController(() => "faulted").readSnapshot(10, undefined, {})).rejects.toThrow();
+	});
+});
+
+describe("the records a filter's query narrows the graph to, without a server to query", () => {
+	// A page that holds its graph, as a report does, narrows a type to the records its query selects there, as the site narrows its store.
+	beforeEach(() => {
+		newPage();
+		serveThePage();
+		installServedConduit("", requiredActionOf, heldOwnRootActions);
+		serveThePage();
+		installCarriedEventStream();
+		globalThis.fetch = () => Promise.reject(new TypeError("this page lacks a server"));
+		declareGraphSpec({ types: ["Email"], rels: { Email: { folder: LinkRelations.CONTEXT.rel } } });
+	});
+	const held = async (): Promise<void> => {
+		const store = storeDeclaring({ Email: { filters: ["folder"] } });
+		await store.merge({ "@type": "Email", id: "a", messageId: "a", folder: "INBOX", accessLevel: Access.private });
+		await store.merge({ "@type": "Email", id: "b", messageId: "b", folder: "Sent", accessLevel: Access.private });
+		installGraph(cachedGraphOver(store));
+	};
+
+	it("draws the records the query selects, and counts the rest the type holds", async () => {
+		await held();
+		const snapshot = await new GraphDataController(() => "queried").readSnapshot(10, undefined, { Email: 'folder value "Sent"' });
+		expect(new Set(snapshot.quads.filter((q) => q.namedGraph === "Email").map((q) => q.subject)), "the record the query selects").toEqual(new Set(["b"]));
+		expect(snapshot.clusters.find((c) => c.type === "Email")?.omittedCount, "the record it leaves out").toBe(1);
+	});
+
+	it("refuses a query the graph it holds doesn't read, naming the query's field", async () => {
+		await held();
+		const read = new GraphDataController(() => "refused").readSnapshot(10, undefined, { Email: "Note" });
+		await expect(read).rejects.toMatchObject({ refused: { cause: REFUSAL_CAUSE.invalid, field: "queries.Email" } });
 	});
 });
 
@@ -276,7 +336,12 @@ describe("the dropdown values a reader is offered, without a server to query", (
 			{ accessLevel: Access.private, subject: "b", predicate: "subject", object: "two", namedGraph: "Email", timestamp: 3 },
 		]);
 		installGraph(store);
-		expect(await selectValuesFor("Email")).toEqual({ folder: ["INBOX", "Sent"] });
+		expect(await selectValuesFor("Email")).toEqual({
+			folder: [
+				{ value: "INBOX", label: "INBOX" },
+				{ value: "Sent", label: "Sent" },
+			],
+		});
 	});
 
 	it("doesn't offer a dropdown for a declared type that doesn't have a context field, and reports the failure for a type the site never declared", async () => {
@@ -284,6 +349,42 @@ describe("the dropdown values a reader is offered, without a server to query", (
 		installGraph(pageCache());
 		expect(await selectValuesFor("Note")).toEqual({});
 		await expect(selectValuesFor("NeverDeclared")).rejects.toThrow();
+	});
+});
+
+describe("the records an edge reaches, offered as a sub-search without a server to query", () => {
+	// A type's sub-searches aren't only its own fields: an edge to one record type offers the records it reaches, each valued by
+	// its address (which the restriction names the record by) and labelled by the name the reached type declares. The bound is
+	// the same rule for every field: an edge that reaches more than the bound offers nothing to choose from.
+	const agents = async (count: number): Promise<void> => {
+		const store = storeDeclaring({ Action: {}, Agent: {} });
+		for (let n = 0; n < count; n++) await store.merge({ "@type": "Agent", id: `did:key:worker${n}`, name: `local/${n}`, accessLevel: Access.private });
+		installGraph(cachedGraphOver(store));
+	};
+	beforeEach(() => {
+		newPage();
+		serveThePage();
+		installServedConduit("", requiredActionOf, heldOwnRootActions);
+		globalThis.fetch = () => Promise.reject(new TypeError("this page lacks a server"));
+		declareGraphSpec({
+			types: ["Action", "Agent"],
+			rels: { Action: { name: LinkRelations.NAME.rel }, Agent: { name: LinkRelations.NAME.rel } },
+			edgeRanges: { Action: { agent: ["Agent"], isPartOf: ["Action"] } },
+		});
+	});
+
+	const agentOptions = async (): Promise<string[]> => ((await selectValuesFor("Action")).agent ?? []).map((option) => `${option.label}=${option.value}`).sort();
+
+	it("offers the Agents its rows are assigned to, each labelled by its name", async () => {
+		await agents(2);
+		expect(await agentOptions()).toEqual(["local/0=Agent:did:key:worker0", "local/1=Agent:did:key:worker1"]);
+	});
+
+	it("offers no sub-search for an edge whose records are more than the bound, and keeps the fields under it", async () => {
+		await agents(SUB_SEARCH_BOUND + 1);
+		expect(await selectValuesFor("Action"), "a hundred records aren't a choice a reader weighs").toEqual({});
+		await agents(SUB_SEARCH_BOUND);
+		expect(((await selectValuesFor("Action")).agent ?? []).length, "the bound itself is offered").toBe(SUB_SEARCH_BOUND);
 	});
 });
 

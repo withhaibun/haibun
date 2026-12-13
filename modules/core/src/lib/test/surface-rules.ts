@@ -198,6 +198,15 @@ const ABSENCE_CHECKS: readonly TWordFinding[] = [
 	{ pattern: /(?<!\bfrom )\bnot that individual \S+ is a\b/gi, finding: "states a safety check as a negated membership" },
 ];
 
+/** A style that stops a reader selecting text, which a reader then can't copy. A drag that would select text is stopped where it
+ *  starts, by preventing the default of its pointer event. */
+const UNSELECTABLE: readonly TWordFinding[] = [{ pattern: /user-select\s*:\s*none|userSelect\s*=\s*["']none/gi, finding: "stops a reader selecting text" }];
+
+/** Each style, in the files under the roots, that stops a reader selecting text. */
+export function unselectableTextFindings(repository: string, roots: readonly string[], exclude: readonly RegExp[]): TFound[] {
+	return wordFindings(repository, roots, exclude, UNSELECTABLE, (_file, text) => text);
+}
+
 /** Each safety check over a class expression stated as an absence, in the files under the roots. A check proves containment instead. */
 export function absenceCheckFindings(repository: string, roots: readonly string[], exclude: readonly RegExp[]): TFound[] {
 	return wordFindings(repository, roots, exclude, ABSENCE_CHECKS, (_file, text) => text);

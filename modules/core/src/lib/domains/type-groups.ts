@@ -13,6 +13,12 @@ export type TTypeGroupKey = (typeof TYPE_GROUP)[keyof typeof TYPE_GROUP];
 /** The label of each group, which the control that shows the group names. */
 export const TYPE_GROUP_LABEL: Readonly<Record<TTypeGroupKey, string>> = { instrumentation: "Instrumentation", configuration: "Configuration" };
 
+/** What each group holds, by the flag a type's topology declares to place it there, which a control that shows the group states as its description. */
+export const TYPE_GROUP_ABOUT: Readonly<Record<TTypeGroupKey, string>> = {
+	instrumentation: "The types that record actuality itself, each declaring `topology.instrumentation`.",
+	configuration: "The types whose records state how the deployment is set up, each declaring `topology.configuration`.",
+};
+
 /** A group of hidden types: its key, its label and the types it holds, in the catalog's declared order. */
 export type TTypeGroup = { group: TTypeGroupKey; label: string; types: readonly string[] };
 

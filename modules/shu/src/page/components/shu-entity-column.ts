@@ -68,6 +68,7 @@ import { HYPERMEDIA, productData } from "@haibun/core/lib/domains/protocol.js";
 import { ClockController } from "../controllers/clock-controller.js";
 import { TimelineViewController } from "../controllers/timeline-view-controller.js";
 import { appAccessLevel } from "../controllers/view-query-controller.js";
+import { contextOfType } from "../graph/controllers/context-controller.js";
 import { recordClaimsRead, recordEvidenceRead } from "../controllers/read-controller.js";
 import { TargetCountsController } from "../controllers/target-counts-controller.js";
 import { fieldOfRel, statusExpression } from "../derivations/target-counts.js";
@@ -314,6 +315,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		this.annotationsList = [];
 		this.setState({ individualId: String(products[HYPERMEDIA.SUMMARY] || ""), persistedAs: label, loading: false, fromStore: undefined });
 		this.#statedError = this.statedError();
+		void this.readServedContext(label);
 		void this.#incoming.follow(undefined);
 	}
 
@@ -393,6 +395,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		const { persistedAs, individualId } = this.state;
 		if (persistedAs !== "" && individualId !== "" && persistedAs !== PRODUCTS_LABEL) {
 			void this.readClaims(persistedAs, individualId);
+			void this.readServedContext(persistedAs);
 			this.#targets.follow(this.targetTypes(persistedAs));
 			void this.#incoming.follow(result.incomingCount.total > 0 ? { label: persistedAs, id: individualId } : undefined);
 		}
@@ -1045,15 +1048,32 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		return value;
 	}
 
-	/** The type's scoped @context (field → {@id, @type?}) from the served hypermedia: the server resolves each field to
-	 *  its genuine vocabulary IRI here, so the view reads provenance/representation from it rather than guessing. Undefined
+	/** The served context document, narrowed to the type the column shows. A record states only the document's address as its
+	 *  `@context`, so the column reads the document itself, once per type, through the page's one reader of it. */
+	#servedContext: Record<string, unknown> | undefined = undefined;
+	#servedContextOf: string | undefined = undefined;
+
+	/** Reads the served context document scoped to `label`, and holds it where the column still shows a record of that type. */
+	private async readServedContext(label: string): Promise<void> {
+		if (this.#servedContextOf === label) return;
+		this.#servedContextOf = label;
+		this.#servedContext = undefined;
+		// Where the served context document can't be read, the column marks no provenance, as a view with no served context
+		// doesn't today: the vocabulary each field is written in comes from that document and nowhere else.
+		const context = await contextOfType(label).catch(() => undefined);
+		if (this.#servedContextOf !== label) return;
+		this.#servedContext = context;
+		this.requestUpdate();
+		this.pane?.requestUpdate();
+	}
+
+	/** The type's scoped @context (field → {@id, @type?}) from the served context document: the server resolves each field to
+	 *  its genuine vocabulary IRI there, so the view reads provenance/representation from it rather than guessing. Undefined
 	 *  for an ad-hoc view without a served context. */
 	private scopedContext(): Record<string, unknown> | undefined {
-		// A JSON-LD @context is an object of terms, a URL, or a list of them; only an object holds a type's scoped context.
-		const ctx = this.vertex?.["@context"];
-		const scoped = isRecord(ctx) ? ctx[this.state.persistedAs] : undefined;
+		const scoped = this.#servedContext?.[this.state.persistedAs];
 		const inner = isRecord(scoped) ? scoped["@context"] : undefined;
-		// A type conforming to standard context(s) serves its scoped @context as a JSON-LD 1.1 array [url…, {haibun terms}];
+		// A type conforming to standard context(s) states its scoped @context as a JSON-LD 1.1 array [url…, {haibun terms}];
 		// the field definitions this view marks are in the object member (the last element). A plain object stands alone.
 		if (Array.isArray(inner)) return inner.find(isRecord);
 		return isRecord(inner) ? inner : undefined;

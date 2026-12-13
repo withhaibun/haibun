@@ -3,7 +3,7 @@
 // A report is the page with the actuality it reports held inside it: actuality in the client cache, the site's declarations
 // beside it, and the component bundles of the views that were open. It doesn't carry the responses a live page happened to
 // receive, since every read a view makes is served from what the page holds.
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeAll } from "vitest";
 import { chromium, type Page } from "playwright";
 import * as z from "zod";
 import { SETTINGS_GROUP, SHU_TAG } from "./domains/elements.js";
@@ -19,35 +19,78 @@ import { RUN_AUTHORITY, runAuthorizedWith } from "@haibun/core/lib/domains/capab
 import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { DOMAIN_GRAPH_QUERY } from "@haibun/core/lib/quad-types.js";
 import { QuadStore, newStoreChain } from "@haibun/core/lib/quad-store.js";
-import { Access, LinkRelations, PersistedVertexSchema, SCENE_LABEL, SEQ_PATH_LABEL, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
+import {
+	Access,
+	CONTEXT_DOCUMENT,
+	contextDocumentAddress,
+	HAIBUN_NS,
+	LinkRelations,
+	PersistedVertexSchema,
+	SCENE_LABEL,
+	SEQ_PATH_LABEL,
+	type TDomainDefinition,
+} from "@haibun/core/lib/domains/resources.js";
 import { referenceTo, type TNode } from "@haibun/core/lib/records/domains/unit.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { TEST_LEVELS } from "@haibun/core/lib/test/declared-types.js";
+import { SCHEMA_ACTIVE_ACTION_STATUS, SCHEMA_POTENTIAL_ACTION_STATUS } from "@haibun/core/lib/domains/vocabularies.js";
 import { GANTT_SCENE } from "./page/graph/controllers/scenes-controller.js";
+import { hashWithColumns, SCENE_PARAM } from "./page/derivations/address.js";
 import { DEFAULT_PER_TYPE_LIMIT } from "./page/graph/domains/snapshot.js";
 import { PAGE_ADDRESS_BLIP } from "./domains/blips.js";
 import { SHU_CONCERNS } from "./domains/concern-targets.js";
 import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { bundlesTestedBy, ensureBuilt } from "@haibun/tooling/bundles.js";
+import { measureResponse, SHARED_DOCUMENTS, statedAgainst } from "@haibun/core/lib/test/response-size.js";
+import { SHU_BUNDLES, SHU_ROOT } from "../scripts/bundles.ts";
 import MonitorStepper from "./monitor-stepper.js";
 import StorageMem from "@haibun/storage-mem/storage-mem-stepper.js";
 import ShuStepper from "./shu-stepper.js";
+import { fileURLToPath } from "node:url";
 
 const GRAPH_VIEW = "shu-polymorphic-graph-view";
 
-/** Pull the inlined component scripts back out of the report's compressed payload. */
-function reportScripts(html: string): string[] {
+/** The time a bundle build takes when a source it read has changed: a build isn't a unit check. */
+const BUNDLE_BUILD_TIMEOUT_MS = 60_000;
+
+// A test of a built bundle builds what it reads first: every report inlines the bundles `scripts/bundles.ts` names this file among its
+// `testedBy`, so a source that changed since they were built is read here as the bytes its own build writes, never an earlier build's.
+beforeAll(async () => {
+	await ensureBuilt(SHU_ROOT, bundlesTestedBy(SHU_ROOT, SHU_BUNDLES, fileURLToPath(import.meta.url)));
+}, BUNDLE_BUILD_TIMEOUT_MS);
+
+/** The report's payload: the bundles, hydration and scripts it carries, read back out of the file's compressed envelope. */
+function reportPayload<T>(html: string): T {
 	const b64 = html.match(/<script[^>]*id="shu-payload"[^>]*>([^<]+)<\/script>/)?.[1];
 	if (!b64) throw new Error("shu-payload script not found in report HTML");
-	const { scripts } = JSON.parse(gunzipSync(Buffer.from(b64, "base64")).toString("utf-8")) as { scripts: string[] };
-	return scripts;
+	return JSON.parse(gunzipSync(Buffer.from(b64, "base64")).toString("utf-8")) as T;
+}
+
+/** Pull the inlined component scripts back out of the report's compressed payload. */
+function reportScripts(html: string): string[] {
+	return reportPayload<{ scripts: string[] }>(html).scripts;
 }
 
 /** What the report holds of actuality, read back out of the payload: the client cache and the replay beside it. */
 function reportHydration(html: string): { cache: { registry?: { steps?: unknown[] } }; viewProducts: Record<string, unknown> } {
-	const b64 = html.match(/<script[^>]*id="shu-payload"[^>]*>([^<]+)<\/script>/)?.[1];
-	if (!b64) throw new Error("shu-payload script not found in report HTML");
-	const { hydration } = JSON.parse(gunzipSync(Buffer.from(b64, "base64")).toString("utf-8")) as { hydration: string };
-	return JSON.parse(hydration);
+	return JSON.parse(reportPayload<{ hydration: string }>(html).hydration);
+}
+
+/** The name this site serves its context document under, which is the name an address has to carry for a reader to hold a document there. */
+const CONTEXT_FILE_NAME = CONTEXT_DOCUMENT.namespace.slice(CONTEXT_DOCUMENT.namespace.lastIndexOf("/") + 1);
+
+/** Whether an address names a context document a reader has to hold, rather than a vocabulary's own document, whose terms ride inside the context documents that bind its prefix. */
+const namesAContextDocument = (address: string): boolean => address.endsWith(`/${CONTEXT_FILE_NAME}`);
+
+/** The `@context` addresses the report's carried data states, read off it as a page reads a record's context: each string the
+ *  data holds under an `@context` key, at any depth. */
+function contextAddressesIn(data: unknown, out: string[] = []): string[] {
+	if (typeof data !== "object" || data === null) return out;
+	for (const [key, child] of Object.entries(data)) {
+		if (key !== "@context") contextAddressesIn(child, out);
+		else for (const address of Array.isArray(child) ? child : [child]) if (typeof address === "string") out.push(address);
+	}
+	return out;
 }
 
 /** A step that ran a graph query, as actuality records one: the argument it took carries the graph-query domain and the
@@ -85,7 +128,7 @@ const scheduledTaskDomain: TDomainDefinition = declareDomain({
 	schema: PersistedVertexSchema.extend({
 		id: z.string().min(1),
 		name: z.string(),
-		actionStatus: z.string(),
+		actionStatus: z.enum([SCHEMA_POTENTIAL_ACTION_STATUS, SCHEMA_ACTIVE_ACTION_STATUS]),
 		startTime: z.string(),
 		endTime: z.string(),
 		generatedAtTime: z.string(),
@@ -211,6 +254,76 @@ describe("a report carries actuality and the site's declarations, and doesn't ca
 		expect(declared(await generateReport([], 2)), "and the one written when actuality ends").toContain("MonitorStepper-savesShuTo");
 	});
 
+	// A report is the file a reader opens: the page's bundles, the record of actuality it reports held, and what its views showed.
+	// The bounds are the measurement of 2026-12-11 with 15% and 13% headroom: the report of two proofing tasks opened on the graph
+	// view is 2,080,698 bytes of file, of which the hydration element it carries is 886,882 and the rest is built code, which
+	// moves with any change to the page, and is why the file's headroom is wider than a read's. Neither states a shared document:
+	// each vocabulary rides once inside the bundle, and the suite above counts the bundles it embeds.
+	const REPORT_BOUND = { bytes: 2_400_000, repeats: 0 };
+	const REPORT_ACTUALITY_BOUND = { bytes: 1_000_000, repeats: 0 };
+
+	it("states its bytes and the shared documents its carried actuality repeats, within its bound", async () => {
+		const report = await ryeReport("bound", [], 2);
+		// The file is what a reader opens; the actuality inside it is the record of what the page did.
+		const carried = statedAgainst("the report's carried actuality", measureResponse(reportHydration(report)), REPORT_ACTUALITY_BOUND);
+		expect(
+			Buffer.byteLength(report, "utf8"),
+			`the report file is ${Buffer.byteLength(report, "utf8")} bytes and its bound is ${REPORT_BOUND.bytes}; ${carried.message}`,
+		).toBeLessThanOrEqual(REPORT_BOUND.bytes);
+		expect(carried.bytes, carried.message).toBeLessThanOrEqual(REPORT_ACTUALITY_BOUND.bytes);
+		expect(carried.repeats, carried.message).toBeLessThanOrEqual(REPORT_ACTUALITY_BOUND.repeats);
+	});
+
+	// Every record the file carries names its context document by address, and a page opened from the file has no site to read
+	// that address from, so the file holds each shared document once, keyed by that address. What a built report carries, counted
+	// by content hash over every `@context` body of its decompressed payload (the row's design measurement of 2026-12-12):
+	// exactly one shared document rides in its data, the context document this site serves (21,767 B), inside which each of the nine
+	// type-scoped contexts (`SeqPath`, `facts`, `variables`, `Class`, `Property`, `Domain`, `LogMessage`, `Artifact`,
+	// `ScheduledTask`), every one of the twenty standard prefix bindings and the `@graph` ontology occurs once, while no carried
+	// record, quad or view product embeds a context of its own. The readings below hold that footing for every shared document: the
+	// hold's keys are exactly the documents the carried data names beside this actuality's own, no standard vocabulary's document
+	// rides as a body, and each held body occurs once in the payload and nowhere else in the file. The bounds above are unchanged,
+	// since the hold rides outside the carried actuality, which still states no shared document.
+	it("holds each shared document once, under its address, and holds no document body outside the hold", async () => {
+		const payload = reportPayload<{ hydration: string; documents: Record<string, { "@context": Record<string, unknown> }> }>(await ryeReport("shared-documents", [], 2));
+		const held = payload.documents;
+		const served = contextDocumentAddress(HAIBUN_NS);
+		// Every address the data names under an `@context` key names a document a reader of this file has to hold, which is what
+		// keeps a document off every record: a context embedded beside one record leaves the address that record names unheld. A
+		// foreign vocabulary's own document is named but never held, since this site builds no document at its namespace.
+		const named = [...new Set(contextAddressesIn(JSON.parse(payload.hydration)))].filter(namesAContextDocument);
+		expect(
+			Object.keys(held).sort(),
+			`the hold keys the context document this site serves (${served}) beside every context document the data names (${named.join(", ") || "none"})`,
+		).toEqual([...new Set([served, ...named])].sort());
+		expect(
+			Object.keys(held).filter((address) => SHARED_DOCUMENTS.includes(address)),
+			`only this site's context documents ride as bodies, since a standard vocabulary's document is its publisher's to serve; the hold keys ${Object.keys(held).join(", ") || "nothing"}`,
+		).toEqual([]);
+		// The hold is a surface of its own: it rides outside the carried actuality and outside the bundles, so its own bound keeps a
+		// report from starting to carry whole vocabularies it has no business holding. The context document this site serves measures
+		// 21,767 bytes, so the bound is that document with room for one more namespace's document beside it.
+		const REPORT_DOCUMENTS_BOUND = 60_000;
+		const holdBytes = Buffer.byteLength(JSON.stringify(held), "utf8");
+		expect(
+			holdBytes,
+			`the report holds ${Object.keys(held).length} shared document(s) (${Object.keys(held).join(", ")}) in ${holdBytes} bytes; its bound is ${REPORT_DOCUMENTS_BOUND}`,
+		).toBeLessThanOrEqual(REPORT_DOCUMENTS_BOUND);
+		const heldDocument = held[served];
+		if (heldDocument === undefined) throw new Error(`the report holds no context document under ${served}`);
+		const terms = heldDocument["@context"];
+		expect(terms.hbn, "the held document binds haibun's own vocabulary, so a field's term resolves offline").toBe(HAIBUN_NS);
+		expect(terms, "the held document states the type the report's graph carries").toHaveProperty(SCHEDULED_TASK_LABEL);
+		// The file beside its hold, read as the payload with its `documents` element emptied: a copy of a held body elsewhere shows here.
+		const besideTheHold = JSON.stringify({ ...payload, documents: {} });
+		const whole = JSON.stringify(payload);
+		for (const [address, document] of Object.entries(held)) {
+			const body = JSON.stringify(document);
+			expect(besideTheHold.split(body).length - 1, `${address} rides nowhere in the file beside the hold's own entry`).toBe(0);
+			expect(whole.split(body).length - 1, `${address} rides exactly once in the file, under its address`).toBe(1);
+		}
+	});
+
 	it("carries what its views showed, and doesn't carry a response a live page received", async () => {
 		const carried = Object.keys(reportHydration(await generateReport([])).viewProducts);
 		expect(
@@ -229,9 +342,9 @@ const RYE_BARS = [MILL, DOUGH];
 const proofName = (batch: number): string => `Proof batch ${batch}`;
 /** Writes a report of the rye tasks under `fileKey`, opened at `navigated`, the addresses a page opened, with `proofs` proofing tasks,
  *  where the actuality's page held `pageHash` last. */
-const ryeReport = (fileKey: string, navigated: ReturnType<typeof navigationEvent>[], proofs = 0, pageHash?: string) => {
+const ryeReport = (fileKey: string, navigated: ReturnType<typeof navigationEvent>[], proofs = 0, pageHash?: string, shown: readonly string[] = [GRAPH_VIEW]) => {
 	const partOfBake = { isPartOf: referenceTo(SCHEDULED_TASK_LABEL, BAKE.id) };
-	const task = (id: string, name: string, actionStatus: string, start: string, end: string) => ({
+	const task = (id: string, name: string, actionStatus: typeof SCHEMA_POTENTIAL_ACTION_STATUS | typeof SCHEMA_ACTIVE_ACTION_STATUS, start: string, end: string) => ({
 		"@type": SCHEDULED_TASK_LABEL,
 		id,
 		name,
@@ -242,19 +355,19 @@ const ryeReport = (fileKey: string, navigated: ReturnType<typeof navigationEvent
 		accessLevel: Access.private,
 	});
 	const proofing = Array.from({ length: proofs }, (_, batch) => ({
-		...task(`https://example.org/tasks/proof-${batch}`, proofName(batch), "schema:PotentialActionStatus", "12:00", "13:00"),
+		...task(`https://example.org/tasks/proof-${batch}`, proofName(batch), SCHEMA_POTENTIAL_ACTION_STATUS, "12:00", "13:00"),
 		...partOfBake,
 	}));
 	return generateReport(
-		[GRAPH_VIEW],
+		shown,
 		1,
 		navigated,
 		[],
 		[scheduledTaskDomain],
 		[
-			task(BAKE.id, BAKE.name, "schema:PotentialActionStatus", "06:00", "14:00"),
-			{ ...task("https://example.org/tasks/mill", MILL, "schema:ActiveActionStatus", "06:00", "08:00"), ...partOfBake },
-			{ ...task("https://example.org/tasks/dough", DOUGH, "schema:PotentialActionStatus", "09:00", "12:00"), ...partOfBake },
+			task(BAKE.id, BAKE.name, SCHEMA_POTENTIAL_ACTION_STATUS, "06:00", "14:00"),
+			{ ...task("https://example.org/tasks/mill", MILL, SCHEMA_ACTIVE_ACTION_STATUS, "06:00", "08:00"), ...partOfBake },
+			{ ...task("https://example.org/tasks/dough", DOUGH, SCHEMA_POTENTIAL_ACTION_STATUS, "09:00", "12:00"), ...partOfBake },
 			...proofing,
 		],
 		fileKey,
@@ -308,6 +421,17 @@ describe("a report opens on the type the reader was looking at", () => {
 	it("opens offline directly into the gantt scene, whose reading heads each task with the task it is part of and names each bar", { timeout: 60_000 }, async () => {
 		const fileKey = "offline-tasks-gantt";
 		await ryeReport(fileKey, [navigationEvent(`http://localhost:1234/app?scene=${GANTT_SCENE}`)]);
+		await readsRyeGantt(fileKey, async () => undefined);
+	});
+
+	it("opens offline at the address a navigation step opened, with each view it names, where no step showed the view and the page didn't state its address", {
+		timeout: 60_000,
+	}, async () => {
+		const fileKey = "offline-tasks-gantt-navigated";
+		const opened = hashWithColumns([GRAPH_VIEW], { [SCENE_PARAM]: GANTT_SCENE });
+		const html = await ryeReport(fileKey, [navigationEvent(`http://localhost:1234/app${opened}`)], 0, undefined, []);
+		expect(viewHash(html)).toBe(opened);
+		expect(reportScripts(html).some((script) => script.includes(GRAPH_VIEW))).toBe(true);
 		await readsRyeGantt(fileKey, async () => undefined);
 	});
 
@@ -374,3 +498,44 @@ async function readsRyeGantt(fileKey: string, goTo: (page: Page) => Promise<void
 		await browser.close();
 	}
 }
+
+/** The names of the tasks the graph draws, once it draws `count` of them. A type's records the graph leaves out are drawn as one cluster node,
+ *  which isn't a task. */
+const drawnNames = async (page: Page, count: number): Promise<string[]> => {
+	const drawn = await page.waitForFunction((expected) => {
+		const scene = document.querySelector("shu-graph-scene") as (Element & { nodeMap?: Map<string, { name?: string; isCluster?: boolean }> }) | null;
+		const names = [...(scene?.nodeMap?.values() ?? [])].filter((n) => n.isCluster !== true).map((n) => String(n.name));
+		return names.length === expected ? names.sort() : false;
+	}, count);
+	return (await drawn.jsonValue()) as string[];
+};
+
+describe("a chip narrows the graph in a report opened from its file", () => {
+	// A report holds actuality's graph, so a chip's field value narrows the graph through the graph the report carries, as a served
+	// page narrows it through the site. The graph draws in monochrome and in colour, which a reader chooses, so both are read.
+	it.each([true, false])("draws only the tasks a chip's status selects, with monochrome %s", { timeout: 60_000 }, async (monochrome) => {
+		const fileKey = `offline-tasks-gantt-narrowed-${monochrome}`;
+		await ryeReport(fileKey, [navigationEvent(`http://localhost:1234/app?scene=${GANTT_SCENE}`)]);
+		const browser = await chromium.launch();
+		try {
+			const page = await browser.newPage();
+			const errors: string[] = [];
+			page.on("pageerror", (error) => errors.push(error.message));
+			await page.goto(`file://${reportPath(fileKey)}`);
+			expect(await drawnNames(page, 3)).toEqual([BAKE.name, ...RYE_BARS].sort());
+			const settings = (group: string) => page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-settings"], key: group }));
+			if (!monochrome) {
+				await settings(SETTINGS_GROUP.layout).click();
+				await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-monochrome"] })).setChecked(false);
+			}
+			await settings(SETTINGS_GROUP.filters).click();
+			await page.getByRole("button", { name: SCHEDULED_TASK_LABEL, exact: true }).click();
+			await page.locator(concernSelector({ concern: SHU_CONCERNS["graph-filter-query"], key: `${SCHEDULED_TASK_LABEL}-actionStatus` })).selectOption(SCHEMA_ACTIVE_ACTION_STATUS);
+			expect(await drawnNames(page, 1)).toEqual([MILL]);
+			expect(await page.locator("shu-refusal").count(), "the narrowing isn't refused").toBe(0);
+			expect(errors).toEqual([]);
+		} finally {
+			await browser.close();
+		}
+	});
+});

@@ -1,5 +1,5 @@
-import { describe, it, expect } from "vitest";
-import { failWithDefaults, getDefaultWorld, passWithDefaults, TEST_BASE_OPTIONS } from "../test/lib.js";
+import { beforeAll, describe, it, expect } from "vitest";
+import { failWithDefaults, getDefaultWorld, passWithDefaults, TEST_BASE_OPTIONS, warmSteppers } from "../test/lib.js";
 import { LogicStepper } from "../test/logic-stepper.js";
 import VariablesStepper from "../../steps/variables-stepper.js";
 import Haibun from "../../steps/haibun-stepper.js";
@@ -35,6 +35,8 @@ import { declareDomain } from "./declared-at.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS } from "./references.js";
 
 const steppers = [VariablesStepper, Haibun, LogicStepper];
+
+beforeAll(() => warmSteppers(steppers));
 
 describe("domains", () => {
 	it("sets variable with explicit domain", async () => {

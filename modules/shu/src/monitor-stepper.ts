@@ -27,7 +27,7 @@ import { WEBSERVER } from "@haibun/web-server-hono/domains/web-server.js";
 import type { IWebServer } from "@haibun/web-server-hono/defs.js";
 import { AStorage } from "@haibun/domain-storage/domains/storage.js";
 import { CLIENT_RING, SHU_TAG } from "./domains/elements.js";
-import { MONITOR_OPENS_AT, openedSceneOf, reportHtml } from "./pipelines/monitor-report.js";
+import { MONITOR_OPENS_AT, openedAddressOf, reportHtml } from "./pipelines/monitor-report.js";
 import { recordProduced, recordSaid } from "./pipelines/run-records.js";
 import { reportGzip, reportWriter, servedBundles, taskStatesPorts } from "./root.js";
 import { READS_THE_RUNS_ARTIFACTS } from "@haibun/core/lib/domains/actions.js";
@@ -106,8 +106,8 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 	/** The type a reader is looking at: the last one a graph query named, so a record of this actuality opens where
 	 *  actuality left off. Per feature, like everything else a report carries. */
 	private queriedLabel: string | undefined = undefined;
-	/** The scene a navigation step opened last, carried into a standalone report when no saved Scene supersedes it. */
-	private openedScene: string | undefined = undefined;
+	/** The page address a navigation step opened last, at which a standalone report opens where the page didn't report its own. */
+	private openedAddress: string | undefined = undefined;
 	/** The hash the actuality's page held last, as its address blips state it, at which a standalone report opens. */
 	private pageHash: string | undefined = undefined;
 	/** Occurrences accepted from the SPA, so a page whose buffer overflowed between batches is distinguished from a quiet one. */
@@ -186,8 +186,8 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 		onEvent: (event: THaibunEvent) => {
 			const queried = queriedLabelOf(event);
 			if (queried !== undefined) this.queriedLabel = queried;
-			const openedScene = openedSceneOf(event);
-			if (openedScene !== undefined) this.openedScene = openedScene;
+			const openedAddress = openedAddressOf(event);
+			if (openedAddress !== undefined) this.openedAddress = openedAddress;
 			// A quad announced is a quad the store holds, so the graph a view reads is read from the store rather than
 			// held again here. The live page still receives the announcement over the stream.
 			// What an observing write logs is observation, not actuality's activity, so it isn't recorded.
@@ -210,7 +210,7 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 			this.saidCount = 0;
 			this.producedCount = 0;
 			this.queriedLabel = undefined;
-			this.openedScene = undefined;
+			this.openedAddress = undefined;
 			this.pageHash = undefined;
 		},
 	};
@@ -288,7 +288,7 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 			world,
 			viewSteps,
 			queriedLabel: this.queriedLabel,
-			openedScene: this.openedScene,
+			openedAddress: this.openedAddress,
 			pageHash: this.pageHash,
 			taskStates: taskStatesPorts(world),
 			bundles: servedBundles,

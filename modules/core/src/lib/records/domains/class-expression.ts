@@ -40,6 +40,9 @@ export const NOMINAL = { open: "{", close: "}", separator: ", " } as const;
 /** A nominal's individuals as Manchester syntax and DL notation write them. */
 export const nominalText = (individuals: readonly string[]): string => `${NOMINAL.open}${individuals.join(NOMINAL.separator)}${NOMINAL.close}`;
 
+/** Returns the id of a record's address, `Type:id`, which a relation's filter matches at its other end. */
+export const idOfAddress = (address: string): string => address.slice(address.indexOf(":") + 1);
+
 /** A literal as Manchester syntax, DL notation and a reading write it: quoted, with its datatype where it isn't a string. */
 export const literalText = ({ lexical, datatype }: TLiteral): string => `${JSON.stringify(lexical)}${datatype === undefined ? "" : `^^${datatype}`}`;
 

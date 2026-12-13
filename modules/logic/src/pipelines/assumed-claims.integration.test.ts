@@ -19,14 +19,19 @@ import { passWithDefaults } from "@haibun/core/lib/test/lib.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 import LogicStepper from "../logic-stepper.js";
 import { storeOfDomains } from "@haibun/core/lib/test/declared-types.js";
-import { reasoner } from "../root.js";
-import { NOTE, PERSON, SHARED_MAILBOX, scopeWith } from "../test/claim-scope.js";
+import { logicEngine, reasoner } from "../root.js";
+import { STEP, NOTE, PERSON, SHARED_MAILBOX, claimTypes, scopeWith } from "../test/claim-scope.js";
 import { assumedClaims, claimProofs, type TAnchorCheck } from "./assumed-claims.js";
+import { translatedChecks } from "./translated.js";
+import { queryBasis } from "./members.js";
+import { RULE_SET } from "../domains/reasoning.js";
+import type { TLogicEngine, TReasoner } from "../ports.js";
 import { proofFrames } from "../derivations/proof-frames.js";
 import { recordTermsOf } from "./record-terms.js";
 import { FOAF_MBOX, PROV_ACTIVITY, PROV_ENTITY } from "@haibun/core/lib/domains/vocabularies.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
+import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 
 /** A type a declaration makes both a PROV activity and a PROV entity, which PROV-O states disjoint. */
 const HYBRID = "Hybrid";
@@ -47,18 +52,37 @@ const mailboxType = (persistedAs: string, observesActuality?: true) =>
 			persistedAs,
 			id: "id",
 			accessLevel: Access.private,
+			// The mailbox is a column the store compares, so the records that share one are read by its value.
+			sortColumns: { email: "TEXT" },
 			...(observesActuality === undefined ? {} : { observesActuality }),
 			properties: { id: LinkRelations.IDENTIFIER.rel, email: { rel: LinkRelations.IDENTIFIER.rel, iri: FOAF_MBOX } },
 		},
 	});
 const [MEMBER, OBSERVATION] = [mailboxType("Member"), mailboxType("Observation", true)];
 
+/** A store that lists each read of records a claim makes: the type it names with the value it filters by, or that it read the type's records. */
+const watchedStore = (store: IQuadStore): { store: IQuadStore; reads: string[] } => {
+	const reads: string[] = [];
+	const watched = Object.create(store) as IQuadStore;
+	watched.readRecords = (query) => {
+		const { label, filters } = query;
+		reads.push(
+			`records ${label ?? "each type"} ${(filters ?? []).length === 0 ? "every record" : (filters ?? []).map(({ predicate, value }) => `${predicate}=${String(value)}`).join(",")}`,
+		);
+		return store.readRecords(query);
+	};
+	return { store: watched, reads };
+};
+
 /** The check of a record's passages, which these records don't cite, so a claim doesn't call it. */
 const UNCALLED_CHECK: TAnchorCheck = () => Promise.reject(new Error("the record doesn't cite a passage, and its passages were checked"));
 
+/** The claim checks a call reads: the clauses translated from the rules of OWL 2 RL and each claim query, loaded into the engine. */
+const claimChecks = async () => translatedChecks(reasoner(), await logicEngine());
+
 describe("the claims about the records an assumed step wrote", () => {
 	it("holds that a record is consistent with the ontology where its facts don't make it a member of two disjoint classes", { timeout: 60_000 }, async () => {
-		const { claims } = await assumedClaims(await scopeWith(reasoner()), [{ label: NOTE, id: "n1" }], UNCALLED_CHECK);
+		const { claims } = await assumedClaims(await scopeWith(reasoner()), [{ label: NOTE, id: "n1" }], UNCALLED_CHECK, await claimChecks());
 		expect(claims.map(({ test, verdict }) => [test, verdict])).toEqual([[`the ${NOTE} is consistent with the ontology`, VERDICT.proved]]);
 	});
 
@@ -68,16 +92,84 @@ describe("the claims about the records an assumed step wrote", () => {
 		const scope = { reasoner: reasoner(), store, domains: mapDefinitionsToDomains([hybridType], resolveOrigin), records: HAIBUN_RECORD_NAMESPACE };
 		const {
 			claims: [claim],
-		} = await assumedClaims(scope, [{ label: HYBRID, id: "h1" }], UNCALLED_CHECK);
+		} = await assumedClaims(scope, [{ label: HYBRID, id: "h1" }], UNCALLED_CHECK, await claimChecks());
 		expect(claim?.verdict).toBe(VERDICT.refuted);
 		expect(claim?.proof).toContain("DisjointClasses(prov:Activity prov:Entity)");
 	});
 
 	it("proves a record the same individual as a record that shares its mailbox, and names the mailbox", { timeout: 60_000 }, async () => {
-		const { claims } = await assumedClaims(await scopeWith(reasoner()), [{ label: PERSON, id: "p1" }], UNCALLED_CHECK);
+		const { claims } = await assumedClaims(await scopeWith(reasoner()), [{ label: PERSON, id: "p1" }], UNCALLED_CHECK, await claimChecks());
 		const identity = claims.find(({ test }) => test === `the ${PERSON} is the ${PERSON} p2`);
 		expect(identity?.verdict).toBe(VERDICT.proved);
 		expect(identity?.proof).toContain(`DataPropertyAssertion(foaf:mbox Person:p2 "${SHARED_MAILBOX}")`);
+	});
+
+	it("reads an identity from only the records that share a written record's mailbox, not from a scan of each type that states one", { timeout: 60_000 }, async () => {
+		const typed = [...claimTypes, MEMBER];
+		const generatedAtTime = "2026-07-01T00:00:00.000Z";
+		/** A store of Persons and Members that state each mailbox. */
+		const storeOf = async (people: readonly (readonly [string, string])[], members: readonly (readonly [string, string])[]) => {
+			const store = storeOfDomains(typed);
+			for (const [label, records] of [
+				[PERSON, people],
+				[MEMBER.topology.persistedAs, members],
+			] as const)
+				for (const [id, email] of records) await store.merge({ "@type": label, id, email, generatedAtTime, accessLevel: Access.private });
+			return store;
+		};
+		/** The identity claims of the Person p1 over such a store, the reads of records it made, and the facts its checks hold. */
+		const identitiesOf = async (people: readonly (readonly [string, string])[], members: readonly (readonly [string, string])[]) => {
+			const { store, reads } = watchedStore(await storeOf(people, members));
+			const scope = { reasoner: reasoner(), store, domains: mapDefinitionsToDomains(typed, resolveOrigin), records: HAIBUN_RECORD_NAMESPACE };
+			const { claims, checks } = await assumedClaims(scope, [{ label: PERSON, id: "p1" }], UNCALLED_CHECK, await claimChecks());
+			return {
+				identities: claims.filter(({ test }) => test.startsWith(`the ${PERSON} is the`)).map(({ test, verdict }) => [test.slice(`the ${PERSON} is the `.length), verdict]),
+				reads,
+				premises: checks.join("\n"),
+			};
+		};
+		const noisy = await identitiesOf(
+			[
+				["p1", SHARED_MAILBOX],
+				["p2", SHARED_MAILBOX],
+				["p3", "carol@example.org"],
+				["p4", "dave@example.org"],
+			],
+			[
+				["m1", SHARED_MAILBOX],
+				["m2", "erin@example.org"],
+			],
+		);
+		// Each written record's identities come in the order of the individuals it is the same as, not the order the clauses derived them.
+		expect(noisy.identities, "the Persons and Members that share no value with p1 change nothing").toEqual([
+			[`${MEMBER.topology.persistedAs} m1`, VERDICT.proved],
+			[`${PERSON} p2`, VERDICT.proved],
+		]);
+		expect(noisy.premises, "the unrelated records' values are nowhere in the facts the claim holds").not.toMatch(/carol|dave|erin/);
+		// A Member whose mailbox nobody else states still leaves the claim's read of the property a read by value: the type isn't read whole.
+		const unshared = await identitiesOf(
+			[
+				["p1", SHARED_MAILBOX],
+				["p2", SHARED_MAILBOX],
+			],
+			[["m2", "erin@example.org"]],
+		);
+		expect(unshared.identities, "a Member that shares no value isn't an identity").toEqual([[`${PERSON} p2`, VERDICT.proved]]);
+		expect(
+			unshared.reads.filter((read) => read.includes(SHARED_MAILBOX)),
+			"the value is read from every type that states the property",
+		).toEqual(expect.arrayContaining([STEP, NOTE, PERSON, MEMBER.topology.persistedAs].map((label) => `records ${label} email=${SHARED_MAILBOX}`)));
+		expect([...new Set(unshared.reads.filter((read) => read.endsWith("every record")))], "no type that only states the property is read whole").toEqual([
+			`records ${PERSON} every record`,
+		]);
+		const alone = await identitiesOf(
+			[
+				["p1", SHARED_MAILBOX],
+				["p2", SHARED_MAILBOX],
+			],
+			[["m1", SHARED_MAILBOX]],
+		);
+		expect(alone.identities, "the same identities as a read of each type").toEqual(noisy.identities);
 	});
 
 	it("doesn't read a record of what actuality did as an individual a written record is the same as", { timeout: 60_000 }, async () => {
@@ -85,7 +177,7 @@ describe("the claims about the records an assumed step wrote", () => {
 		for (const type of [MEMBER, OBSERVATION])
 			await store.merge({ "@type": type.topology.persistedAs, id: "x1", email: SHARED_MAILBOX, generatedAtTime: "2026-07-01T00:00:00.000Z", accessLevel: Access.private });
 		const scope = { reasoner: reasoner(), store, domains: mapDefinitionsToDomains([MEMBER, OBSERVATION], resolveOrigin), records: HAIBUN_RECORD_NAMESPACE };
-		const { claims } = await assumedClaims(scope, [{ label: MEMBER.topology.persistedAs, id: "x1" }], UNCALLED_CHECK);
+		const { claims } = await assumedClaims(scope, [{ label: MEMBER.topology.persistedAs, id: "x1" }], UNCALLED_CHECK, await claimChecks());
 		expect(claims.map(({ test }) => test)).toEqual([`the ${MEMBER.topology.persistedAs} is consistent with the ontology`]);
 	});
 
@@ -93,7 +185,7 @@ describe("the claims about the records an assumed step wrote", () => {
 		timeout: 60_000,
 	}, async () => {
 		const scope = await scopeWith(reasoner());
-		const { checks } = await assumedClaims(scope, [{ label: PERSON, id: "p1" }], UNCALLED_CHECK);
+		const { checks } = await assumedClaims(scope, [{ label: PERSON, id: "p1" }], UNCALLED_CHECK, await claimChecks());
 		expect(checks.join("\n"), "the check holds the mailbox its proof read").toContain(SHARED_MAILBOX);
 		const proofs = await claimProofs(scope, checks.join("\n"));
 		const frames = proofFrames(proofs, { persistedAs: "SeqPath", id: "the-step" }, await recordTermsOf(scope.domains, scope.records));
@@ -106,6 +198,51 @@ describe("the claims about the records an assumed step wrote", () => {
 				{ of: { persistedAs: PERSON, id: "p2" }, value: SHARED_MAILBOX },
 			]),
 		);
+	});
+
+	it("translates each check's clauses and makes the ontology's facts once, so the second assumed call of a process rebuilds neither and no call feeds them to the reasoner", {
+		timeout: 60_000,
+	}, async () => {
+		// The rules carry a comment no other test's do, so this case reads the translation its own clauses were made from.
+		const base = reasoner();
+		const translated: string[] = [];
+		let sessions = 0;
+		const counted: TReasoner = {
+			...base,
+			rules: (set) => (set === RULE_SET.owlRl ? `${base.rules(set)}\n# the clauses of the claims' checks in this test .\n` : base.rules(set)),
+			translate: (sources, query, module) => {
+				translated.push(module);
+				return base.translate(sources, query, module);
+			},
+			session: (run) => {
+				sessions += 1;
+				return base.session(run);
+			},
+		};
+		const held = await logicEngine();
+		const asserted: number[] = [];
+		const watched: TLogicEngine = {
+			...held,
+			select: (module, facts) => {
+				asserted.push(facts.length);
+				return held.select(module, facts);
+			},
+		};
+		const scope = await scopeWith(counted);
+		const checks = translatedChecks(counted, watched);
+		await assumedClaims(scope, [{ label: NOTE, id: "n1" }], UNCALLED_CHECK, checks);
+		expect(translated.length, "the first call translates the rules of OWL 2 RL with each claim's query").toBeGreaterThan(0);
+		const [built, checksRun] = [translated.length, asserted.length];
+		await assumedClaims(scope, [{ label: STEP, id: "s1" }], UNCALLED_CHECK, checks);
+		expect(translated.length, "the second call translates no rule set again").toBe(built);
+		expect(asserted.length, "the second call runs as many checks on the engine as the first").toBe(checksRun * 2);
+		expect(sessions, "an assumed step reads nothing of the ontology through the reasoner, whose sessions take about 4 s each").toBe(0);
+		const ontology = queryBasis(scope.domains).ontologyFacts.length;
+		expect(ontology, "the basis holds the ontology's facts").toBeGreaterThan(0);
+		expect(
+			asserted.every((facts) => facts >= ontology),
+			`every check asserts the ${ontology} ontology facts the basis holds, made once for the declarations`,
+		).toBe(true);
 	});
 });
 

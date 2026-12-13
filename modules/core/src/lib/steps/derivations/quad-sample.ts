@@ -6,7 +6,7 @@ import { displayLabelForQuads, isOpenRange, ownedEdgesOf, type TDeclaredTitle } 
 import { readOrder, type TReadDeclaration } from "../../records/derivations/read-records.js";
 import { compareByOrder } from "../domains/quad-types.js";
 import { LinkRelations, AccessQuery } from "../../domains/resources.js";
-import { ORDER_KEY, statedQuery, type TCluster, type TClusteredQuads, type TOrderKey, type TQuad } from "../domains/quad-types.js";
+import { ORDER_KEY, statedQuery, type TCluster, type TClusteredQuads, type TOnlyRecords, type TOrderKey, type TQuad } from "../domains/quad-types.js";
 
 /** What a sample reads of a type's declaration, where the type declares one: the property or edge that titles its records,
  *  its field relations, the field that orders its records, and the relations its records point through, with the types each reaches. */
@@ -188,4 +188,23 @@ export function sliceQuadsPerType(quads: readonly TQuad[], perTypeLimit: number,
 		clusters.push(sampledCluster(type, alreadySampled.size + subjectSet.size, [...keep], omittedUnder, displayLabels));
 	}
 	return { quads: sampledQuads, clusters };
+}
+
+/** Returns the sample of `quads` by type, as `sliceQuadsPerType` takes it, of the records `only` names of each type it names. The cluster of a
+ *  type `only` names counts every record of the type `quads` holds, so a view states how many records the narrowing leaves out. */
+export function sliceOnlyPerType(
+	quads: readonly TQuad[],
+	perTypeLimit: number,
+	sampledElsewhere: readonly TQuad[],
+	declared: TSampledDeclarationOf,
+	only: TOnlyRecords | undefined,
+): TClusteredQuads {
+	if (only === undefined) return sliceQuadsPerType(quads, perTypeLimit, sampledElsewhere, declared);
+	const named = new Map(Object.entries(only).map(([type, ids]) => [type, new Set(ids)]));
+	const selected = quads.filter((q) => named.get(q.namedGraph)?.has(q.subject) ?? true);
+	const sliced = sliceQuadsPerType(selected, perTypeLimit, sampledElsewhere, declared);
+	const holding = Map.groupBy(quads, (q) => q.namedGraph);
+	const heldOf = (type: string): number => new Set(holding.get(type)?.map((q) => q.subject)).size;
+	const counted = (c: TCluster): TCluster => (named.has(c.type) ? { ...c, totalCount: heldOf(c.type), omittedCount: heldOf(c.type) - c.sampledCount } : c);
+	return { quads: sliced.quads, clusters: sliced.clusters.map(counted) };
 }

@@ -33,7 +33,7 @@ import { claimValuesOf } from "../derivations/corrections.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { individualRemedy, typeCollectionRemedy } from "../../domains/references.js";
 import { CausedRefusal } from "../../transport/domains/rpc-wire.js";
-import { recordOf, type TRecordReader } from "./record-reads.js";
+import { recordOf, recordsNamed, type TRecordReader } from "./record-reads.js";
 import { assertionsOfTests, claimDeclarationOf } from "./corrections.js";
 import type { TClaimAssertion } from "../domains/correction.js";
 import { holdsOneOf } from "../../steps/domains/quad-types.js";
@@ -52,27 +52,38 @@ type TLeveledAsserted = Omit<TAsserted, "subject" | "results"> & {
 	results: (Omit<TAsserted["results"][number], "test"> & { test: TLeveled<TAsserted["results"][number]["test"]> })[];
 };
 
+/** The shared records the store holds, by typed CURIE, as `recordsNamed` reads them. */
+type THeld = ReadonlyMap<string, Record<string, unknown>>;
+
+/** Reads the shared records of `sets` the store holds, the assertor, each subject and each test case, one read of each type. */
+const heldShared = (store: TRecordReader, sets: readonly TEarlAssertions[]): Promise<THeld> =>
+	recordsNamed(
+		store,
+		sets.flatMap(({ assertor, subject, results }) => [
+			...(assertor === undefined ? [] : [{ label: EARL_LABEL.assertor, id: assertor.id }]),
+			{ label: EARL_LABEL.testSubject, id: subject.id },
+			...results.map(({ test }) => ({ label: EARL_LABEL.testCase, id: test.id })),
+		]),
+		AccessQuery.all,
+	);
+
 // X-DECISION: an assertor, a subject or a test case is shared by every assertion that names it, so a writer that doesn't state its level
 // passes back the level the store holds it at, and a record the store doesn't hold is written at the assertions' level.
 /** Returns a shared record of a set of assertions at the level it states, else at the level the store holds it at, else at `level`. */
-async function sharedAt<T extends { id: string; accessLevel?: AccessLevel }>(store: TRecordReader, label: string, record: T, level: AccessLevel): Promise<TLeveled<T>> {
-	if (record.accessLevel !== undefined) return { ...record, accessLevel: record.accessLevel };
-	const held = await recordOf(store, label, record.id, AccessQuery.all);
-	return { ...record, accessLevel: held === undefined ? level : statedLevel(held.accessLevel) };
+function sharedAt<T extends { id: string; accessLevel?: AccessLevel }>(held: THeld, label: string, record: T, level: AccessLevel): TLeveled<T> {
+	const stored = held.get(curieOf({ label, id: record.id }));
+	return { ...record, accessLevel: record.accessLevel ?? (stored === undefined ? level : statedLevel(stored.accessLevel)) };
 }
 
 /** Returns a set of assertions with its assertor, its subject and each test case at the level `sharedAt` reads for it. */
-async function leveledSet(
-	store: TRecordReader,
-	{ assertor, ...asserted }: TEarlAssertions,
-): Promise<{ assertor: TLeveled<TEarlAssertions["assertor"]>; asserted: TLeveledAsserted }> {
+function leveledSet(held: THeld, { assertor, ...asserted }: TEarlAssertions): { assertor: TLeveled<TEarlAssertions["assertor"]>; asserted: TLeveledAsserted } {
 	const { accessLevel } = asserted;
 	return {
-		assertor: await sharedAt(store, EARL_LABEL.assertor, assertor, accessLevel),
+		assertor: sharedAt(held, EARL_LABEL.assertor, assertor, accessLevel),
 		asserted: {
 			...asserted,
-			subject: await sharedAt(store, EARL_LABEL.testSubject, asserted.subject, accessLevel),
-			results: await Promise.all(asserted.results.map(async (result) => ({ ...result, test: await sharedAt(store, EARL_LABEL.testCase, result.test, accessLevel) }))),
+			subject: sharedAt(held, EARL_LABEL.testSubject, asserted.subject, accessLevel),
+			results: asserted.results.map((result) => ({ ...result, test: sharedAt(held, EARL_LABEL.testCase, result.test, accessLevel) })),
 		},
 	};
 }
@@ -168,15 +179,18 @@ function earlUnits(
 // X-DECISION: the assertor, the subject and the test case of an assertion are shared by every assertion that names them, and a merge of one
 // the store holds states the time of its own write, which changes the record and gives it a new version, so a writer that read the record
 // earlier is refused. A merge of a held record leaves the time the record was generated as it is.
-/** Returns the units with the merge of each record the store holds written without the time its writer states. */
-function keepingGeneration(store: Pick<IQuadStore, "versionOf">, units: readonly TUnitWrite[]): Promise<TUnitWrite[]> {
-	return Promise.all(
-		units.map(async (unit) => {
-			if (unit.verb !== WRITE_VERB.merge) return unit;
-			const { generatedAtTime: _generated, ...stated } = unit.node;
-			return (await store.versionOf({ label: String(unit.node["@type"]), id: String(unit.node.id) })) === null ? unit : { ...unit, node: stated };
-		}),
-	);
+/** Returns the units with the merge of each record the store holds, at any level, written without the time its writer states. Each
+ *  record merged is looked up once, through `versionOf`, which reads every level, so a writer doesn't restate the generation of a
+ *  record above its own level. */
+async function keepingGeneration(store: Pick<IQuadStore, "versionOf">, units: readonly TUnitWrite[]): Promise<TUnitWrite[]> {
+	const named = units.flatMap(({ verb, node }) => (verb === WRITE_VERB.merge ? [{ label: String(node["@type"]), id: String(node.id) }] : []));
+	const merged = [...new Map(named.map((name) => [curieOf(name), name])).values()];
+	const held = new Set((await Promise.all(merged.map(async (name) => ((await store.versionOf(name)) === null ? [] : [curieOf(name)])))).flat());
+	return units.map((unit) => {
+		if (unit.verb !== WRITE_VERB.merge || !held.has(curieOf({ label: String(unit.node["@type"]), id: String(unit.node.id) }))) return unit;
+		const { generatedAtTime: _generated, ...stated } = unit.node;
+		return { ...unit, node: stated };
+	});
 }
 
 /** Records what each assertor states of each subject at `at` (an ISO time) in one batch, in one transaction where the store offers
@@ -188,8 +202,8 @@ export async function writeEachEarlAssertions(
 	at: string,
 ): Promise<string[][]> {
 	const attribution = attributionInForce();
-	const leveled = await Promise.all(sets.map((set) => leveledSet(store, set)));
-	const made = leveled.map(({ assertor, asserted }) => earlUnits(asserted, assertor, attribution, at, stepAssertionIds(asserted.step)));
+	const held = await heldShared(store, sets);
+	const made = sets.map((set) => leveledSet(held, set)).map(({ assertor, asserted }) => earlUnits(asserted, assertor, attribution, at, stepAssertionIds(asserted.step)));
 	const ids = await writeAll(
 		store,
 		await keepingGeneration(
@@ -366,7 +380,8 @@ export async function writeAttestation(
 		);
 	}
 	const signed = callSignedRequest();
-	const leveled = await leveledSet(store, { assertor, ...asserted });
+	const set = { assertor, ...asserted };
+	const leveled = leveledSet(await heldShared(store, [set]), set);
 	const { units, assertionIndices } = earlUnits(leveled.asserted, leveled.assertor, attribution, at, () => id);
 	const at0 = itemAt(assertionIndices, 0);
 	const proved = signed === undefined ? units : units.map((unit, index) => (index === at0 ? { ...unit, node: { ...unit.node, signedRequest: canonicalJson(signed) } } : unit));

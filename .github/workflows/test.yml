@@ -25,10 +25,10 @@ jobs:
       - name: Check out code
         uses: actions/checkout@v4
 
-      - name: Use Node.js 24, with the npm cache of the lock file
+      - name: Use Node.js 26, with the npm cache of the lock file
         uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 26
           cache: 'npm'
 
       - name: Install main deps

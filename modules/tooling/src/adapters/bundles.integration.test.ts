@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -42,21 +42,20 @@ describe("a single-file bundle's lazy loads", () => {
 	});
 });
 
-describe("an entry that records its own module URL", () => {
-	/** Builds an entry that records `import.meta.url` in `format`, as a bundle script builds it, and returns its output. */
-	async function recording(format: "esm" | "iife"): Promise<string> {
+describe("a package module that builds a URL from its own module URL", () => {
+	it("keeps import.meta.url, which a module script reads as its document's URL where a page inlines it", async () => {
 		dir = mkdtempSync(join(tmpdir(), "module-url-"));
+		const lib = join(dir, "node_modules", "@scope", "contexts", "lib");
+		mkdirSync(lib, { recursive: true });
+		writeFileSync(
+			join(dir, "node_modules", "@scope", "contexts", "package.json"),
+			JSON.stringify({ name: "@scope/contexts", version: "1.0.0", type: "module", main: "./lib/index.js" }),
+		);
+		writeFileSync(join(lib, "index.js"), 'export const at = new URL("../contexts/v2.jsonld", import.meta.url).href;\n');
 		writeFileSync(join(dir, "tsconfig.json"), "{}");
-		writeFileSync(join(dir, "entry.ts"), "(globalThis as { recorded?: string }).recorded = import.meta.url;\n");
-		const { outputs } = await buildInMemory(dir, { entryPoints: [{ out: "entry", in: "entry.ts" }], outdir: "out", format, splitting: false, sourcemap: false });
-		return Object.values(outputs).join("\n");
-	}
-
-	it("reads it in an esm bundle, and reads it as undefined in an iife bundle, which a page loads without a module URL", async () => {
-		expect(await recording("esm")).toContain("import.meta.url");
-		const script = await recording("iife");
-		expect(script).not.toContain("import.meta");
-		expect(script).toContain("recorded=void 0");
+		writeFileSync(join(dir, "entry.ts"), 'import { at } from "@scope/contexts";\nconsole.log(at);\n');
+		const { outputs } = await buildInMemory(dir, { entryPoints: [{ out: "entry", in: "entry.ts" }], outdir: "out", splitting: false, sourcemap: false });
+		expect(Object.values(outputs).join("\n")).toContain('new URL("../contexts/v2.jsonld",import.meta.url)');
 	});
 });
 

@@ -36,6 +36,7 @@ import { sceneDataHash, type TSceneData } from "../derivations/scene-data.js";
 import { DEFAULT_SPINE_RELATIONS, spineRelationsFrom } from "../derivations/spine-layout.js";
 import { SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
+import { recordViewBlip } from "../../controllers/blip-controller.js";
 import { decorative, labelledAs } from "../../components/accessible-attributes.js";
 import { hoverText, linkText, zFactorOf } from "../derivations/node-info.js";
 import { SCENE_STYLES } from "./scene-styles.js";
@@ -75,7 +76,7 @@ import { carriedLabelFont } from "../../controllers/hydration-controller.js";
 import { LABEL_FONT_FALLBACKS_RELATIVE, LABEL_FONT_RELATIVE } from "../../../domains/serving.js";
 import { resolvePageAsset } from "../../domains/view-script.js";
 import { DEFAULT_REGULATION_THRESHOLDS } from "../derivations/regulation.js";
-import { type TWakeCause } from "../../../domains/graph-blips.js";
+import { GRAPH_FRAMING_BLIP, type TWakeCause } from "../../../domains/graph-blips.js";
 import { actorBars, seqLabelOf, sequenceExtentOf } from "../derivations/sequence-model.js";
 import { type FGNode, type FGLink, GRAPH_SCENE_EVENT, linkEndId, isPlaced, type TCameraPose, type TGraphEdgeChosen, type XYZ } from "../domains/graph-types.js";
 import { forceLayout, type IGraphLayout } from "../derivations/polymorphic-layout.js";
@@ -180,6 +181,9 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	private model: GraphSceneModel = DEFAULT_MODEL;
 	/** The host's layout choices; patched via setConfig. */
 	private config: GraphSceneConfig = DEFAULT_CONFIG;
+	/** Whether the last model the host pushed came from a filter change the reader holds: its records keep their places and the
+	 *  camera keeps its pose. A change the reader didn't hold, such as records streaming in or a view change, clears it. */
+	private holdsPlacesThroughChange = false;
 
 	/** How this scene is drawn. The library-backed renderer is built at mount; a caller that shows the graph in
 	 *  another medium, a report, a still, a test that reads what was drawn, sets its own before mounting. */
@@ -310,6 +314,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		refreshPickBounds: () => this.pick.refreshBounds(),
 		markDirty: (cause, grace) => this.markDirty(cause, grace),
 		rested: () => this.#reading?.mark(),
+		framed: (cause, readerControlled) => recordViewBlip(this, GRAPH_FRAMING_BLIP, undefined, { cause, readerControlled }),
 		teardown: (end) => this.autoTeardown(end),
 	});
 	// The data-flow subsystem: owns the per-id node/link maps + parked positions + the sqrt-age depth scale, and turns
@@ -601,7 +606,9 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		pinPlaced: (existing, nodes) => {
 			this.dataPinnedIds = [];
 			for (const n of nodes) {
-				if (existing.has(n.id) && n.x !== undefined && n.y !== undefined && n.fx === undefined) {
+				// A held change keeps every record that already stands somewhere, including one the filter brings back to the
+				// place it was parked at; a record the graph has never placed settles in.
+				if ((existing.has(n.id) || this.holdsPlacesThroughChange) && n.x !== undefined && n.y !== undefined && n.fx === undefined) {
 					n.fx = n.x;
 					n.fy = n.y;
 					this.dataPinnedIds.push(n.id);
@@ -650,12 +657,31 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		return this;
 	}
 
-	/** Replace the whole data slice and repaint via the streamed-data path (a trailing coalesce, positions preserved). */
-	setModel(model: GraphSceneModel): void {
+	/** Replace the whole data slice and repaint via the streamed-data path (a trailing coalesce, positions preserved). A host
+	 *  whose reader holds the places and the camera through a filter change passes `holdsPlaces`, which keeps every record that
+	 *  has a place pinned and leaves the camera alone until a change the reader didn't hold arrives. */
+	setModel(model: GraphSceneModel, holdsPlaces = false): void {
+		this.holdsPlacesThroughChange = holdsPlaces;
+		this.takeModel(model);
+		this.repainter.scheduleData();
+	}
+
+	/** Replace the data slice and lay out what it selects, as a view change does: the same off-screen solve, then one glide
+	 *  from where every record stands to where it lands. The fit is queued for the settle, so it frames where the records
+	 *  stop rather than where they stand. A host whose reader holds the places and the camera through a filter change keeps
+	 *  `setModel`, which preserves them. */
+	arrangeModel(model: GraphSceneModel): void {
+		this.holdsPlacesThroughChange = false;
+		this.takeModel(model);
+		this.cameraCtl.camera.queueFrame(this.renderType.fitMove());
+		this.repainter.scheduleLayout();
+	}
+
+	/** Take the slice a host gives: the data, the actor types its scope needs revealed, and the tasks it reads whole. */
+	private takeModel(model: GraphSceneModel): void {
 		this.model = model;
 		this.revealEmbedScope();
 		this.readTasksWhole();
-		this.repainter.scheduleData();
 	}
 
 	/** The user's drag-pins as a plain record (id → [x,y]) for the host to persist across reloads. */
@@ -760,7 +786,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 									? nothing
 									: html`<div class="axis-row">
 											<span class="axis-key">finish</span>
-											<span>${finishDay(legend.forecast.finishMs)} from ${forecastText(legend.forecast)}</span>
+											<span>forecast ${finishDay(legend.forecast.finishMs)}, from ${forecastText(legend.forecast)}</span>
 										</div>`
 							}
 							${legend.undated === 0 ? nothing : html`<div class="axis-row"><span class="axis-key">undated</span><span>${legend.undated} placed after their prerequisites</span></div>`}
@@ -992,7 +1018,9 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	/** The engine came to rest: releases the data-feed pins, re-asserts an active focus, and draws the enclosures and the settle hook after a data settle. */
 	private onEngineStop(): void {
 		const cameToRest = this.#parts.engine.engineStopped(); // the governor records that the engine rests
-		this.cameraCtl.keepFitted(this.#parts.tween.running); // the load-time fit holds until the reader takes the camera
+		// The load-time fit holds until the reader takes the camera, and stands down while a held filter change keeps the view
+		// where it is.
+		if (!this.holdsPlacesThroughChange) this.cameraCtl.keepFitted(this.#parts.tween.running);
 		// Release the temporary data-feed pins now the settle has come to rest: existing nodes held still
 		// through the reheat (without jitter), and the resting layout is not left permanently frozen.
 		for (const id of this.dataPinnedIds) {
@@ -1612,6 +1640,12 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	/** Rotate to a head-on aim: `xy` faces the layout plane (the front default), `z` faces the depth axis (time reads left→right). */
 	rotateTo(aim: "xy" | "z"): void {
 		this.cameraCtl.rotateTo(aim);
+	}
+
+	/** Where the camera stands: its position and what it looks at, or null before it exists. A host reads the framing the
+	 *  scene holds, which is what a re-frame changes and a hold keeps. */
+	cameraPose(): TCameraPose | null {
+		return this.cameraCtl.capturePose();
 	}
 
 	/** The visible graph as one JSON-LD node, which a copy and `summarizeForContext` both read. */

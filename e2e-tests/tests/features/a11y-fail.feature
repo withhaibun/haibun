@@ -12,7 +12,8 @@ click "description" by placeholder
 
 The test navigates to the webpage, where the automated accessibility evaluation will take place.
 
-not that page is accessible accepting serious 0 and moderate 0
+set refusedCheck from not that page is accessible accepting serious 0 and moderate 0
+variable refusedCheck.cause is "failed"
 
 The settings allow for this number of issues without failing the test. The test should pass because the axe tool identified nine or fewer serious accessibility issues.
 

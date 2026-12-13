@@ -1,6 +1,7 @@
 import { currentVersion } from "@haibun/core/lib/adapters/current-version.js";
 import { PAGE_ACTUALITY, SERVED_SETTINGS, servedWith } from "./test/setup.js";
-import { CONTEXT_DOCUMENT, HYDRATION_ID, SHU_TAG } from "./domains/elements.js";
+import { HYDRATION_ID, SHU_TAG } from "./domains/elements.js";
+import { CONTEXT_DOCUMENT, contextDocumentAddress, haibunNsForHost } from "@haibun/core/lib/domains/resources.js";
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import * as z from "zod";
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
@@ -99,6 +100,11 @@ describe("the app a deployment serves", () => {
 		await stepper.steps.serveShuApp.action({ path: "/spa" });
 		const route = addRoute.mock.calls.find(([, path]) => path === CONTEXT_DOCUMENT.wellKnown);
 		if (!route) throw new Error("the stepper didn't serve the JSON-LD context");
+		// A record served to that host states this address as its `@context`, so the route below is where its reader reads it.
+		expect(
+			addRoute.mock.calls.map(([, path]) => path),
+			"the address a record states is a route this server serves",
+		).toContain(new URL(contextDocumentAddress(haibunNsForHost("https://site.test"))).pathname);
 		/** One request of the context, revalidating `etag` where it states one: the response's status, headers and body. */
 		const request = async (etag?: string) => {
 			const headers: Record<string, string> = {};

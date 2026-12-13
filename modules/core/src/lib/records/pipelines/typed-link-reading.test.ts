@@ -35,7 +35,7 @@ import { readAction, readCeilingOf, writeAction } from "../../domains/actions.js
 import { runAuthorizedWith, runReadingAt } from "../../domains/capability-context.js";
 import { statementsWith, unresolvedReferences } from "../../steps/pipelines/statements.js";
 import { SCHEMA_ACTIVE_ACTION_STATUS, SCHEMA_COMPLETED_ACTION_STATUS, SCHEMA_DESCRIPTION, SCHEMA_POTENTIAL_ACTION_STATUS } from "../../domains/vocabularies.js";
-import { curieOf, referenceTo } from "../domains/unit.js";
+import { curieOf, NODE_KEY, referenceTo, type TUnitWrite, type TUnitWritten } from "../domains/unit.js";
 
 const REPORT = "FieldReport";
 const TASK = "Task";
@@ -67,6 +67,13 @@ const TASK_FIELDS: Record<string, string> = {
 	[LinkRelations.GENERATED_AT_TIME.rel]: "generatedAtTime",
 };
 const REFERENCE_EDGE = { reference: true as const };
+/** A text of two rows that cites two records the store doesn't hold, both with the same relation. */
+const TEXT_OF_THE_REPORT = [
+	'- [ ] <a id="Task:one"></a> **One task**',
+	'- [ ] <a id="Task:two"></a> **Two tasks**',
+	"",
+	"The report [first:cites](#FieldReport:absent-1) and [second:cites](#FieldReport:absent-2) on its own.",
+].join("\n");
 const DECLARED: Record<string, TDeclaredType> = Object.fromEntries([
 	...[noteDomainDefinition, bodyDomainDefinition, specificResourceDomainDefinition, textQuoteSelectorDomainDefinition, readingDomainDefinition].map(declaredTypeOf),
 	[
@@ -118,6 +125,26 @@ const PUBLIC_READER = [readAction(Access.public)];
 
 const edgesOf = async (store: QuadStore, label: string, subject: string, rel: string) =>
 	(await store.query({ subject, predicate: rel, namedGraph: label })).map((q) => String(q.object));
+
+/** `store` with each batch of units it writes recorded in `batches`, and the type of each record it writes on its own in `singles`. */
+function countingWrites(store: QuadStore, batches: TUnitWrite[][], singles: string[]): QuadStore {
+	return new Proxy(store, {
+		get: (target, key, receiver) => {
+			const value = Reflect.get(target, key, receiver) as unknown;
+			if (key === "writeMany")
+				return (units: readonly TUnitWrite[]): Promise<TUnitWritten[]> => {
+					batches.push([...units]);
+					return target.writeMany(units);
+				};
+			if (key === "merge" || key === "create")
+				return (node: Record<string, unknown>): Promise<string> => {
+					singles.push(String(node[NODE_KEY.type]));
+					return (value as (written: Record<string, unknown>) => Promise<string>).call(target, node);
+				};
+			return value;
+		},
+	});
+}
 const statedOf = async (store: QuadStore, label: string, id: string) =>
 	(await store.readRecord({ label: READING_LABEL, schema: ReadingSchema }, readingIdFor(label, id), AccessQuery.all))?.stated.map((entry) =>
 		fromJsonText(StatedRecordSchema).parse(entry),
@@ -199,12 +226,25 @@ describe("a reading's forward references", () => {
 		expect(await unresolvedReferences(store)).toEqual([]);
 	});
 
+	it("hands the store its declared records, its references and its edges as two batches, and the links of one relation as one unit", async () => {
+		const batches: TUnitWrite[][] = [];
+		const singles: string[] = [];
+		await readTypedLinks(countingWrites(store, batches, singles), vocab, source, TEXT_OF_THE_REPORT, READ_AT);
+		// The two rows' records are one batch; the second holds a reference for each absent record the text cites and one edge unit for
+		// the two cites links, which share the record they start from and the relation.
+		expect(
+			batches.map((units) => units.length),
+			`the reading wrote its records in batches of ${batches.map((units) => units.length).join(", ")}`,
+		).toEqual([2, 3]);
+		expect(singles, `the reading wrote a record on its own: ${singles.join(", ")}`).toEqual([READING_LABEL, READING_LABEL]);
+	});
+
 	it("refuses a typed link to a part of an absent record, as unheld, with the type's records as its remedy", async () => {
 		await expect(readTypedLinks(store, vocab, source, "[that clause:cites](#FieldReport:absent-1:~:text=a%20clause)", READ_AT)).rejects.toMatchObject({
 			refused: { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: REPORT, id: "absent-1" } },
 			remedy: typeCollectionRemedy(REPORT),
 		});
-		expect(await statedOf(store, REPORT, source.id), "and doesn't write a reading").toBeUndefined();
+		expect(await statedOf(store, REPORT, source.id), "and its reading states nothing").toEqual([]);
 	});
 
 	it("anchors a typed link's passage of a held record with the words its text fragment states around the quote", async () => {
@@ -221,7 +261,7 @@ describe("a reading's forward references", () => {
 			remedy: { do: "request", action },
 		});
 		expect(await edgesOf(store, REPORT, source.id, CITES.rel), "and writes neither the edge").toEqual([]);
-		expect(await statedOf(store, REPORT, source.id), "nor a reading").toBeUndefined();
+		expect(await statedOf(store, REPORT, source.id), "and its reading states nothing").toEqual([]);
 	});
 
 	it("writes a reference at the text's level narrowed to its type's, so a public reader doesn't read a private text's reference", async () => {
@@ -328,6 +368,15 @@ describe("a text's declared rows", () => {
 		expect((await taskOf("write"))?.name).toBe("Write the store contract");
 		expect(await edgesOf(store, REPORT, "other", CITES.rel)).toEqual(["write"]);
 		expect(await unresolvedReferences(store)).toEqual([]);
+	});
+
+	it("reads a text again after a reading of it stopped partway, and removes a record the stopped reading declared that the text no longer does", async () => {
+		const stopping = `${PLAN}\n\n[that clause:cites](#FieldReport:absent-1:~:text=a%20clause)`;
+		await expect(readTypedLinks(store, vocab, plan, stopping, READ_AT)).rejects.toMatchObject({ refused: { cause: REFUSAL_CAUSE.unheld } });
+		expect(await declaringText(store, { label: TASK, id: "read" })).toEqual({ reading: readingIdFor(REPORT, plan.id), text: { label: REPORT, id: plan.id } });
+		await readTypedLinks(store, vocab, plan, PLAN.split("\n").slice(0, 3).join("\n"), READ_AT);
+		expect(await taskOf("read")).toBeUndefined();
+		expect((await taskOf("write"))?.name).toBe("Write the store contract");
 	});
 
 	it("names the reading as the generator of each record the text declares", async () => {

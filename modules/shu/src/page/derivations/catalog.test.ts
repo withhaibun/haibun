@@ -4,7 +4,7 @@ import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { noteDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { seqPathDomainDefinition } from "@haibun/core/lib/seq-path.js";
 import { RECORDED_STATUS } from "@haibun/core/lib/domains/protocol.js";
-import { catalogOf, enumValuesIn, rangeOf, selectFields, uiDeclarationOfComponent, type TCatalogSource } from "./catalog.js";
+import { catalogOf, edgeSubSearchRanges, enumValuesIn, rangeOf, selectFields, uiDeclarationOfComponent, type TCatalogSource } from "./catalog.js";
 import { catalogOf as specCatalog } from "../../test/catalog-fixture.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
@@ -75,5 +75,32 @@ describe("the sub-search fields of a type", () => {
 		expect(enumValuesIn(catalog, "SeqPath", "actionStatus")).toEqual(Object.values(RECORDED_STATUS));
 		expect(selectFields(catalog, "SeqPath"), "a context field stays").toContain("actuality");
 		expect(enumValuesIn(catalog, "SeqPath", "actuality"), "a context field holds the values the records hold, not an enum's").toBeUndefined();
+	});
+});
+
+describe("the records an edge reaches, as a sub-search field", () => {
+	// The rule is the topology's: an Action offers the workers it assigns itself to and the rows it is part of, as any type
+	// offers any edge whose range is one record type, with no case for a plan, an Action or an Agent.
+	const source = sourceOf(
+		specCatalog({
+			types: ["Action", "Agent"],
+			rels: { Action: { name: "name" }, Agent: { name: "name" } },
+			edgeRanges: { Action: { agent: ["Agent"], isPartOf: ["Action"], requires: ["Action"], cites: ["Agent", "Action"] } },
+		}),
+	);
+	const catalog = catalogOf(source);
+
+	it("offers each edge to one record type as a sub-search field, by the type it reaches and the field that names such a record", () => {
+		expect(selectFields(catalog, "Action")).toEqual(["agent", "isPartOf", "requires"]);
+		expect(edgeSubSearchRanges(catalog, "Action")).toEqual({
+			agent: { range: "Agent", idField: "id", nameField: "name" },
+			isPartOf: { range: "Action", idField: "id", nameField: "name" },
+			requires: { range: "Action", idField: "id", nameField: "name" },
+		});
+	});
+
+	it("offers no sub-search for an edge that may reach more than one record type", () => {
+		expect(selectFields(catalog, "Action")).not.toContain("cites");
+		expect(edgeSubSearchRanges(catalog, "Action")).not.toHaveProperty("cites");
 	});
 });

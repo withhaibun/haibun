@@ -14,6 +14,7 @@ import { REFUSAL_CAUSE, type TRefusalCause } from "@haibun/core/lib/domains/refu
 import { statedRecords } from "@haibun/core/lib/domains/hypermedia.js";
 import { accessScopeText, type TAccessScope } from "../../derivations/access.js";
 import type { GraphSceneChangedDetail } from "../domains/scene-model.js";
+import type { TDrawing } from "../domains/drawing.js";
 
 /** What the refusal of a step the sample holds without its label names as the holder of the labelled steps. */
 const LABELLED_SAMPLE = "the labelled sample";
@@ -102,4 +103,12 @@ export function statedCounts(c: GraphSceneChangedDetail["counts"], prune: boolea
 		...pruned,
 		...(levels === "" ? [] : [levels]),
 	].join(" · ");
+}
+
+/** What the graph's status line states of its drawing: where the browser hands the renderer no adapter, what the browser lacks, since
+ *  nothing of the graph reaches the screen to count; where it hands one, the counts of what the scene draws. The two readings differ by
+ *  more than their numbers, so a reader and a feature keep a graph that was never drawn apart from one whose store holds nothing. */
+export function statedDrawing(drawing: TDrawing, counts: GraphSceneChangedDetail["counts"] | null, prune: boolean, access: TAccessScope): string {
+	if (!drawing.draws) return `the browser gives this graph ${drawing.lacks}, so the graph draws no node`;
+	return counts === null ? "" : statedCounts(counts, prune, access);
 }

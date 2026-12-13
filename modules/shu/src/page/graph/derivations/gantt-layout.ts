@@ -19,7 +19,6 @@ export const GANTT_RULER_LABEL_Y = GANTT_RULER_Y + GANTT_ROW_H;
 export const GANTT_BAR_H = 8; // duration-bar height (< GANTT_ROW_H so rows stay distinct)
 export const GANTT_BAR_D = 6; // duration-bar depth: a genuine 3D box (orbits to real volume), not a flat slab
 export const GANTT_MIN_BAR_W = 4; // floor so a zero/short-duration task still shows a clickable bar
-export const GANTT_LABEL_MIN_W = 12; // the least world-units a bar's label is cut to, so a bar shorter than its name still shows its first letters, overflowing the bar
 export const GANTT_LABEL_INSET = 2; // nudge the label in from the bar's start edge so the text stays inside the box
 export const GANTT_GHOST_PAD = 1.5; // drag-outline grows the bar dims by this so the wireframe reads around (not on) the bar
 
@@ -29,9 +28,8 @@ export type GanttScale = { min: number; span: number; width: number };
 
 /** A node's place on a calendar's plane: its lane (y) and its place on the time axis (z). */
 export type TLanePlace = { y: number; z: number };
-/** Where a task's bar is placed: y its lane, z the centre of its span on the time axis, zLen that span, and the times it covers.
- *  `laneGap` is the room on the time axis from this bar's end to where the next bar of its lane starts; the latest bar of a lane holds none. */
-export type GanttTarget = TLanePlace & { zLen: number; start: number; end: number; dated: boolean; estimatedDuration?: string; laneGap?: number };
+/** Where a task's bar is placed: y its lane, z the centre of its span on the time axis, zLen that span, and the times it covers. */
+export type GanttTarget = TLanePlace & { zLen: number; start: number; end: number; dated: boolean; estimatedDuration?: string };
 
 /** Returns what a calendar places: its scale, the rows it draws, how many of those no record dates, and the work their records estimate together. */
 export const ganttPlacementOf = (
@@ -43,32 +41,6 @@ export const ganttPlacementOf = (
 	undated: [...targets.values()].filter((t) => !t.dated).length,
 	effortMs: totalEffortMs([...targets.values()].flatMap(({ estimatedDuration }) => (estimatedDuration === undefined ? [] : [estimatedDuration]))),
 });
-
-/** A bar's place on the time axis as a view paints it: a bar shorter than the least length it paints spans that length. */
-const drawnSpan = ({ y, z, zLen }: TLanePlace & { zLen: number }): { y: number; from: number; to: number } => {
-	const half = Math.max(zLen, GANTT_MIN_BAR_W) / 2;
-	return { y, from: z - half, to: z + half };
-};
-
-/** Returns the room on the time axis from each bar of `bars` to where the next bar of ITS LANE starts, in `bars`' order: the latest bar of
- *  a lane holds none, and bars that overlap hold a negative room. A bar's name that runs past its own bar is cut to this room, so it stops
- *  at the next bar rather than over it. */
-export function laneGapsOf(bars: readonly (TLanePlace & { zLen: number })[]): (number | undefined)[] {
-	const lanes = new Map<number, { at: number; from: number; to: number }[]>();
-	bars.forEach((bar, at) => {
-		const { y, from, to } = drawnSpan(bar);
-		lanes.set(y, [...(lanes.get(y) ?? []), { at, from, to }]);
-	});
-	const gaps: (number | undefined)[] = new Array(bars.length).fill(undefined);
-	for (const lane of lanes.values()) {
-		const ordered = [...lane].sort((a, b) => a.from - b.from);
-		for (const [at, bar] of ordered.entries()) {
-			const next = ordered[at + 1];
-			if (next !== undefined) gaps[bar.at] = next.from - bar.to;
-		}
-	}
-	return gaps;
-}
 
 /** A mark placed on a lane: its lane (y) and the part of the time axis (z) it spans. */
 type TLaneSpan = { y: number; zFrom: number; zTo: number };

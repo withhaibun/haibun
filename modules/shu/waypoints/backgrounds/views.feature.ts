@@ -183,10 +183,10 @@ const CHIP_BODY_NAMED = `compose ${TARGET} as page-role with ${roleTarget(ROLE.b
 const CHIP_NAMED = `compose ${TARGET} as page-role with ${CHIP}`;
 /** The variable that holds the entry of the node `{id}` in a graph's reading, set by `NODE_NAMED`. */
 const NODE = "shu graph node";
-/** The variable that holds the heading of the panel of the chip `{name}`, which the graph's filter opens beneath the chip's group, set by `PANEL_NAMED`. */
-const PANEL = "shu graph chip panel";
-const PANEL_LOCATOR = concernLocator(SHU_CONCERNS["chip-group-panel"], { text: "{type}", op: "=" });
-const PANEL_NAMED = `compose ${PANEL} as page-locator with ${PANEL_LOCATOR}`;
+/** The variable that holds the count of the chip `{type}` of a graph's filter, set by `COUNT_NAMED`. */
+const COUNT = "shu graph chip count";
+const COUNT_LOCATOR = concernLocator(SHU_CONCERNS["chip-group-count"], { text: "{type}", op: "=" });
+const COUNT_NAMED = `compose ${COUNT} as page-locator with ${COUNT_LOCATOR}`;
 /** The variables that hold the controls a filter column and a graph's filter press, to draw a column's records and to draw every record. */
 const DRAW = "shu graph draw control";
 const CLEAR = "shu graph clear control";
@@ -475,12 +475,12 @@ export const backgrounds: TKirejiExport = {
 			views.graphForecastsFinish(VIEW, "{finish}", "{figures}"),
 		),
 
-		"A graph's filter heads each chip's panel with the chip and states how many records of it the graph draws of how many it holds, and its control draws every record again.",
+		"A graph's filter states on each chip how many records of it the graph shows of how many it holds, as its row's name column names the count, and its control draws every record again.",
 		...proved(
-			"Read what a chip's panel states",
-			[PANEL_NAMED, expecting("{text}"), holdsTextOf(PANEL, EXPECTED)],
+			"Read what a chip's count states",
+			[COUNT_NAMED, expecting("{text}"), holdsTextOf(COUNT, EXPECTED)],
 			views.graphFilterReads(VIEW, "{type}", "{text}"),
-			readAtOnce.present(holdingInPlace(PANEL_LOCATOR, "{text}")),
+			readAtOnce.present(holdingInPlace(COUNT_LOCATOR, "{text}")),
 		),
 		...proved("Show every record", [named(CLEAR, T["graph-filter-queries-clear"]), ...inView(VIEW, `click ${CLEAR}`)], views.showEveryRecord(VIEW)),
 

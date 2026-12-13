@@ -9,7 +9,10 @@ import { REFUSAL_CAUSE, RefusalError, REMEDY } from "@haibun/core/lib/domains/re
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { actualityFeatureOf, calledParts, compareSeqPath, factSeqPath, SEQ_PATH_FIELD, seqPathDomainDefinition } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import type { TDomainMembers } from "@haibun/core/lib/domains/resources.js";
-import { equalTo, outgoingEdgesOf, readUpTo, recordMembers } from "@haibun/core/lib/records/pipelines/record-reads.js";
+import { equalTo, outgoingEdgesOf, readUpTo, recordMembers, recordsNamed } from "@haibun/core/lib/records/pipelines/record-reads.js";
+import { READ_RECORDS, filterableOf, type TReadDeclarations } from "@haibun/core/lib/records/derivations/read-records.js";
+import { indexCompiled } from "@haibun/core/lib/records/derivations/compiled-expression.js";
+import { anyOf, hasValue } from "@haibun/core/lib/records/domains/class-expression.js";
 import { FACT_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { FACT_FIELD } from "@haibun/core/lib/records/domains/facts.js";
 import { FACT_POSITIONS, type TFact } from "../domains/logic.js";
@@ -23,9 +26,14 @@ import { topologyEdges, type TRegisteredDomain } from "@haibun/core/lib/domains/
 import { persistedDomainOf } from "@haibun/core/lib/domains/domains.js";
 import type { TField } from "@haibun/core/lib/steps/domains/contract.js";
 
-/** A proof's reads: the facts that hold a pattern, a type's records as facts up to the reasoning's ceiling, and the products of
- *  steps as typed records, the latest first. */
-type TReader = { facts: (pattern: TQuadPattern) => Promise<TFact[]>; records: (label: string) => Promise<TTypeRead>; products: (feature: string) => Promise<THeldFact[]> };
+/** A proof's reads: the facts that hold a pattern, a type's records as facts up to the reasoning's ceiling, the facts of the records
+ *  `names` names in one read of each type, and the products of steps as typed records, the latest first. */
+type TReader = {
+	facts: (pattern: TQuadPattern) => Promise<TFact[]>;
+	records: (label: string) => Promise<TTypeRead>;
+	named: (names: readonly TRecordName[]) => Promise<TFact[]>;
+	products: (feature: string) => Promise<THeldFact[]>;
+};
 
 /** A record a read returns as the facts of its fields, each value of a list its own fact, about the id its record IRI states. */
 export function factsOfRecord(namedGraph: string, record: Record<string, unknown>): TFact[] {
@@ -82,6 +90,10 @@ export function readerOf(store: IQuadStore, asOf?: readonly number[]): TReader {
 			const facts = vertices.slice(0, REASONING_READ_CEILING).flatMap((record) => factsOfRecord(label, record).filter(heldAt));
 			return { facts, truncated: vertices.length > REASONING_READ_CEILING };
 		},
+		named: async (names) => {
+			const held = await recordsNamed(store, names, accessLevel);
+			return names.flatMap((name) => [held.get(curieOf(name))].flatMap((record) => (record === undefined ? [] : factsOfRecord(name.label, record).filter(heldAt))));
+		},
 		// The products of an actuality feature are records of their type, held where the steps' records are, so they are read as
 		// records, not as quads, up to the ceiling.
 		products: async (feature) =>
@@ -108,6 +120,24 @@ export const stepMembers: TDomainMembers = recordMembers(
 /** The records of a type whose field holds a value, each as its fields by name, at every level the caller holds. */
 export const recordsWhere = (store: IQuadStore, label: string, field: string, value: string): Promise<Record<string, unknown>[]> =>
 	readUpTo(store, { label, accessLevel: HELD_LEVELS, filters: equalTo({ [field]: value }) }, MAX_PAGE_ROWS);
+
+/** Returns the records of `label` that state `field` as one of `values`, each as its fields by name, at every level the caller holds.
+ *  Where the type's query surface compares the field, the read carries every value as one filter the store's index runs, so the store
+ *  reads the records that state one of them in one read keyed by the values, and its other records never enter the proof. A type that
+ *  states the field but declares no column over it leaves nothing to read by value, so its records are read whole. Throws where a read
+ *  the store could serve by its index instead needs the reasoner. */
+export function recordsHoldingValues(
+	store: IQuadStore,
+	declarations: TReadDeclarations,
+	label: string,
+	field: string,
+	values: readonly string[],
+): Promise<Record<string, unknown>[]> {
+	if (values.length === 0) return Promise.resolve([]);
+	const filterable = filterableOf(declarations);
+	const filters = filterable.fieldsOf(label).includes(field) ? indexCompiled(anyOf(values.map((value) => hasValue(field, value))), label, filterable, READ_RECORDS).filters : [];
+	return readUpTo(store, { label, accessLevel: HELD_LEVELS, filters }, MAX_PAGE_ROWS);
+}
 
 /** Returns the level a record written for a reader at `ceiling` is read back at: its ceiling, or private for a reader of every level,
  *  which reads private records. */

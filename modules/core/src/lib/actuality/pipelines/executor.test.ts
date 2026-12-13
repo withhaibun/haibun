@@ -1,10 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import { nextSeqPath } from "./step-dispatch.js";
 import { foldStep } from "../derivations/step-results.js";
 import { STAY_ALWAYS, STAY_FAILURE, type TFeatureResult, type TFeatureSteps, type TStepResult } from "../../domains/protocol.js";
 import { calculateShouldClose, actualityFailure, staysAfterActuality } from "../derivations/actuality-end.js";
-import { passWithDefaults, failWithDefaults, getTestWorldWithOptions, testWithWorld } from "../../test/lib.js";
+import { passWithDefaults, failWithDefaults, getTestWorldWithOptions, testWithWorld, warmPipeline } from "../../test/lib.js";
 import VariablesStepper from "../../../steps/variables-stepper.js";
 import { LogicStepper } from "../../test/logic-stepper.js";
 import { scenarioEventId } from "../derivations/lifecycle-events.js";
@@ -22,6 +22,8 @@ import { itemAt } from "../../domains/item-at.js";
 import Haibun from "../../../steps/haibun-stepper.js";
 import { TEST_STEP } from "../../test/test-step.js";
 import { declareSteps } from "../../steps/domains/stepper.js";
+
+beforeAll(warmPipeline);
 
 describe("the path allocated under a parent step", () => {
 	const aWorld = () => ({ runtime: { seqPaths: new Map<string, number>() } }) as unknown as Parameters<typeof nextSeqPath>[0];

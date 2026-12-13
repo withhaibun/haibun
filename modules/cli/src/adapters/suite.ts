@@ -4,6 +4,7 @@
  * at once as this host's processors hold.
  */
 import { type ChildProcess, spawn, type StdioOptions } from "node:child_process";
+import { holdReadsHosts } from "@haibun/core/lib/adapters/egress-gate.js";
 import { superviseChild } from "@haibun/core/lib/adapters/owned-children.js";
 import { checkoutOf } from "@haibun/core/lib/adapters/source-files.js";
 import nodeFS from "node:fs";
@@ -86,6 +87,7 @@ export const permission: TPermission = {
 		superviseChild(child);
 		return exitOf(child, args);
 	},
+	holdReadsHosts,
 	reportGrants: (file, report) => nodeFS.writeFileSync(file, JSON.stringify(report)),
 	reportedGrants: (file) => (nodeFS.existsSync(file) ? GrantsReportSchema.parse(JSON.parse(nodeFS.readFileSync(file, "utf-8"))) : undefined),
 };

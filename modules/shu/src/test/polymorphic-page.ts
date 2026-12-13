@@ -9,6 +9,7 @@ import type { TSubjectState } from "../page/machines/current-subject.js";
 import type { TPaneOpen } from "../page/derivations/pane-kinds.js";
 import type { ShuGraphScene } from "../page/graph/components/scene.js";
 import type { GraphSceneConfig, GraphSceneModel } from "../page/graph/domains/scene-model.js";
+import type { TCameraPose } from "../page/graph/domains/graph-types.js";
 import { READ_STATE } from "../page/graph/domains/views.js";
 import { DISPATCHED_KEY, POLYMORPHIC_ROUTE } from "./polymorphic-routes.js";
 import { LABEL_FONT, LABEL_FONT_FALLBACKS } from "../domains/serving.js";
@@ -48,7 +49,6 @@ const pageBuild = (): Promise<Record<string, string>> => {
 			{ out: "bundle", in: BUNDLE_ENTRY },
 		],
 		outdir: BUNDLE_DIRS.page,
-		format: "esm",
 		splitting: { chunkDir: "chunks" },
 		sourcemap: false,
 		conditions: [HAIBUN_SOURCE],
@@ -57,6 +57,16 @@ const pageBuild = (): Promise<Record<string, string>> => {
 };
 
 type TBox = { width: number; height: number };
+
+/** The page script that takes the browser's WebGL adapters away: every canvas is handed no context, as it is on a machine whose GPU
+ *  the browser can't reach. A test installs it before the page's own code runs, so the graph's renderer is built without an adapter. */
+export const WITHOUT_WEBGL = `(() => {
+	const getContext = HTMLCanvasElement.prototype.getContext;
+	const webgl = ["webgl2", "webgl", "experimental-webgl"];
+	HTMLCanvasElement.prototype.getContext = function (type, options) {
+		return webgl.includes(String(type)) ? null : getContext.call(this, type, options);
+	};
+})();`;
 
 /** The view's box on the page: fixed, so a test that resizes it has a known starting size. */
 export const BOX: TBox = { width: 1000, height: 700 };
@@ -82,7 +92,7 @@ export const quadsNamed = (ids: readonly string[]): TQuadFed[] =>
 	ids.map((id) => ({ subject: id, namedGraph: "Email", predicate: "name", object: id, timestamp: 0, accessLevel: Access.private }));
 
 /** The scene as a test drives it: what its host calls on it. */
-export type TSceneApi = Pick<ShuGraphScene, "setSelectedSubject" | "fitGraph"> & { setConfig(patch: Partial<GraphSceneConfig>): void };
+export type TSceneApi = Pick<ShuGraphScene, "setSelectedSubject" | "fitGraph" | "cameraPose"> & { setConfig(patch: Partial<GraphSceneConfig>): void };
 /** A view on the page, as a test reaches its scene, which the view makes after its first update. */
 export type TViewElement = HTMLElement & { scene?: ShuGraphScene };
 /** In the page: the scene of the view `view` names, or a failure naming the view that hasn't made one. */
@@ -108,6 +118,8 @@ export const modelIn = (quads: readonly TQuadFed[]): GraphSceneModel =>
 
 /** A pixel on the page. */
 export type TPixel = { x: number; y: number };
+/** Where a node stands in the layout's own units. */
+export type TPlace = { x: number; y: number; z: number };
 /** An entry of the graph's reading: the node it names, and whether the reading states it active or dimmed. */
 export type TReadEntry = { id: string; active: boolean; dimmed: boolean };
 
@@ -160,6 +172,41 @@ const steadyIn = ({ ids, at }: { ids: readonly string[]; at: TInPage }): Record<
 	return same ? drawn : false;
 };
 
+/** In the page: where each named node stands in the layout's units, once the scene has rested and two frames in a row
+ *  place every one of them at the same point: the layout has stopped moving, so places read across a change compare. */
+const placesIn = ({ ids, at }: { ids: readonly string[]; at: TInPage }): Record<string, TPlace> | false => {
+	type TNode = { id: string; x: number; y: number; z: number };
+	const engine = document.querySelector(at.view)?.querySelector("[forcegraph]") as
+		| (Element & { components: { forcegraph: { forceGraph: { graphData(): { nodes: TNode[] } } } } })
+		| null;
+	if (!engine) return false;
+	if (document.querySelector(`${at.view} ${at.reading}`)?.getAttribute("aria-busy") !== "false") return false;
+	const standing: Record<string, TPlace> = {};
+	for (const n of engine.components.forcegraph.forceGraph.graphData().nodes) {
+		if (ids.includes(n.id)) standing[n.id] = { x: n.x, y: n.y, z: n.z };
+	}
+	const probe = window as unknown as { lastStanding?: string };
+	const read = Object.keys(standing).length < ids.length ? undefined : JSON.stringify(Object.values(standing).map((p) => [p.x, p.y, p.z]));
+	const same = read !== undefined && read === probe.lastStanding;
+	probe.lastStanding = read;
+	return same ? standing : false;
+};
+
+/** In the page: where the camera stands, once the scene has rested and two frames in a row place it at the same pose:
+ *  a framing that is still easing reads as moving, and a hold keeps one pose throughout. */
+const cameraIn = (at: TInPage): TCameraPose | false => {
+	const scene = (document.querySelector(at.view) as TViewElement | null)?.scene;
+	if (scene === undefined) return false;
+	if (document.querySelector(`${at.view} ${at.reading}`)?.getAttribute("aria-busy") !== "false") return false;
+	const held = scene.cameraPose();
+	if (held === null) return false;
+	const probe = window as unknown as { lastPose?: string };
+	const read = JSON.stringify([held.p, held.t]);
+	const same = read === probe.lastPose;
+	probe.lastPose = read;
+	return same ? held : false;
+};
+
 /** In the page: the entries of the graph's reading, each with the states it reads. */
 const readingIn = (at: TInPage): TReadEntry[] =>
 	[...document.querySelectorAll<HTMLElement>(`${at.view} ${at.reading} ol > li > [data-node-id]`)].map((entry) => ({
@@ -193,6 +240,10 @@ export type TMountedPage = {
 	projection(id: string): Promise<TPixel>;
 	/** Where each named node draws once the scene has rested and two frames draw each at the same pixel. */
 	projections(ids: readonly string[]): Promise<Record<string, TPixel>>;
+	/** Where each named node stands in the layout's units, once the scene has rested and two frames place each at the same point. */
+	places(ids: readonly string[]): Promise<Record<string, TPlace>>;
+	/** Where the camera stands, once the scene has rested and two frames in a row place it at the same pose. */
+	cameraHeld(): Promise<TCameraPose>;
 	/** The zoom at a node: how many pixels one world unit at the node spans on screen. A pan doesn't change it; a zoom does. */
 	zoomAt(id: string): Promise<number>;
 	/** Drag the pointer from `from` by `dx` pixels across, as a reader pans. */
@@ -229,8 +280,10 @@ const CLEAR_OF_NODES_PX = 48;
 /** The page as a test opens it: the page's entry started, the view mounted in a box of `box`, at `deviceScaleFactor`. */
 export type TOpenedPage = { page: Page; errors(): string[]; close(): Promise<void> };
 
-/** Opens the page with the view mounted, and waits for its scene to hold a camera and a sized canvas. */
-export async function openPolymorphicPage(opts: { external: boolean; box: TBox; column?: boolean; deviceScaleFactor: number }): Promise<TOpenedPage> {
+/** Opens the page with the view mounted, and waits for its scene to hold a camera and a sized canvas. Where `adapter` is false, the
+ *  browser gives the page no WebGL adapter, so no scene is built to wait for: the wait is for the view's own status line. */
+export async function openPolymorphicPage(opts: { external: boolean; box: TBox; column?: boolean; deviceScaleFactor: number; adapter?: boolean }): Promise<TOpenedPage> {
+	const hasAdapter = opts.adapter !== false;
 	const html = pageWith(opts.external, opts.box, opts.column ?? false);
 	const built = await pageBuild();
 	const opened = await openTestPage(
@@ -247,11 +300,14 @@ export async function openPolymorphicPage(opts: { external: boolean; box: TBox; 
 			} else return false;
 			return true;
 		},
-		{ viewport: { width: 1400, height: 900 }, deviceScaleFactor: opts.deviceScaleFactor },
+		{ viewport: { width: 1400, height: 900 }, deviceScaleFactor: opts.deviceScaleFactor, initScript: hasAdapter ? undefined : WITHOUT_WEBGL },
 	);
 	const { url, page, pageErrors, failures, close } = opened;
 	try {
 		await page.goto(url);
+		await page.waitForFunction(() => document.querySelector("shu-polymorphic-graph-view .view-status") !== null, undefined, { timeout: PAGE_OPEN_TIMEOUT_MS });
+		// Without an adapter the page builds no scene, so the scene's camera and canvas are never there to wait for.
+		if (!hasAdapter) return { page, errors: () => pageErrors, close };
 		await page.waitForFunction(
 			() => {
 				const fe = document.querySelector("shu-polymorphic-graph-view");
@@ -369,6 +425,16 @@ export async function mountPolymorphicPage({ external = false, column = false, b
 		},
 		projection,
 		projections: steady,
+		async places(ids) {
+			await atRest();
+			const held = await page.waitForFunction(placesIn, { ids, at: IN_PAGE }, { polling: "raf", timeout: LAYOUT_TIMEOUT_MS });
+			return (await held.jsonValue()) as Record<string, TPlace>;
+		},
+		async cameraHeld() {
+			await atRest();
+			const held = await page.waitForFunction(cameraIn, IN_PAGE, { polling: "raf", timeout: LAYOUT_TIMEOUT_MS });
+			return (await held.jsonValue()) as TCameraPose;
+		},
 		async zoomAt(id) {
 			const at = await projection(id);
 			const zoom = await page.evaluate(

@@ -37,6 +37,7 @@ import type {
 	TEmbedderChannel,
 	THydrationElement,
 	THydrationRead,
+	THeldDocuments,
 	TLocation,
 	TPresenterMount,
 	TPageObservers,
@@ -64,6 +65,8 @@ import { embedderChannel } from "./adapters/embedder-channel.js";
 import { browserPresenterMount } from "./adapters/presenter-mount.js";
 import { blipRing } from "./adapters/blip-ring.js";
 import { documentHydration } from "./adapters/hydration.js";
+import { documentHeldDocuments } from "./adapters/held-documents.js";
+import { DOCUMENTS_ID } from "../domains/elements.js";
 import type { TBlipChannel, TBlipSending } from "./pipelines/client-blips.js";
 import { FOLLOWS_THE_RUN, READS_THE_RUNS_ARTIFACTS } from "@haibun/core/lib/domains/actions.js";
 import type { THashScope, TPageHash } from "./pipelines/page-hash.js";
@@ -94,6 +97,7 @@ const CONDUIT_KEY = "__SHU_CONDUIT__";
 const CONDUIT_HELD_KEY = "__SHU_CONDUIT_HELD__";
 const AUTHORITY_PORT_KEY = "__SHU_AUTHORITY_PORT__";
 const HYDRATION_KEY = "__SHU_HYDRATION__";
+const HELD_DOCUMENTS_KEY = "__SHU_HELD_DOCUMENTS__";
 const REGISTRY_KEY = "__SHU_STEP_REGISTRY__";
 const REGISTRY_READS_KEY = "__SHU_STEP_REGISTRY_READS__";
 const PANES_KEY = "__SHU_PANES__";
@@ -122,6 +126,7 @@ declare global {
 		[CONDUIT_HELD_KEY]: TConduitHeld;
 		[AUTHORITY_PORT_KEY]: { authority: TAuthority | undefined };
 		[HYDRATION_KEY]: { hydration: THydrationRead | undefined };
+		[HELD_DOCUMENTS_KEY]: THeldDocuments;
 		[REGISTRY_KEY]: Machine<TRegistryState, TRegistryEvent>;
 		[REGISTRY_READS_KEY]: TRegistryReads;
 		[PANES_KEY]: Machine<TPanesState, TPanesEvent>;
@@ -208,6 +213,10 @@ export function pageBlips(capacity: number): TBlipChannel {
 
 /** Returns the page's hydration element, by its id `id`. */
 export const pageHydrationElement = (id: string): THydrationElement => documentHydration(document, id);
+
+/** Returns the shared documents the page holds beside its own code, keyed by address: a report's file holds the documents its
+ *  records refer to, and a page a site serves holds none and reads each address from the site. */
+export const pageHeldDocuments = (): THeldDocuments => pagePinned(HELD_DOCUMENTS_KEY, () => documentHeldDocuments(document, DOCUMENTS_ID));
 
 /** Returns the step registry the page runs on, held across its bundles, and unread on each new page. */
 export const pageRegistry = (): Machine<TRegistryState, TRegistryEvent> => pagePinned(REGISTRY_KEY, () => machine(INITIAL_REGISTRY, registryTransition));

@@ -28,6 +28,8 @@ import {
 	toActorRels,
 	HAIBUN_NS,
 	haibunNsForHost,
+	CONTEXT_DOCUMENT,
+	contextDocumentAddress,
 	assertNoteGrounded,
 	isPersisted,
 	anchorPart,
@@ -231,6 +233,12 @@ describe("getJsonLdContext prefix declarations", () => {
 	it("binds hbn under a given host, or under the canonical stem without one", () => {
 		expect((getJsonLdContext({}, haibunNsForHost("https://192.0.2.9:8223"))["@context"] as Record<string, unknown>).hbn).toBe("https://192.0.2.9:8223/ns/");
 		expect((getJsonLdContext({}, HAIBUN_NS)["@context"] as Record<string, unknown>).hbn).toBe(HAIBUN_NS);
+	});
+
+	it("states the context document at the address the route that serves it stands at", () => {
+		expect(contextDocumentAddress(haibunNsForHost("https://192.0.2.9:8223"))).toBe("https://192.0.2.9:8223/ns/context.jsonld");
+		expect(contextDocumentAddress(HAIBUN_NS)).toBe(`${HAIBUN_NS}context.jsonld`);
+		expect(new URL(contextDocumentAddress(HAIBUN_NS)).pathname, "the address a record states is the route, under any host").toBe(CONTEXT_DOCUMENT.namespace);
 	});
 
 	it("doesn't declare a consumer vocabulary, because a consumer declares its prefixes in topology.namespaces", () => {

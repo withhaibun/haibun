@@ -14,6 +14,8 @@ import { ShuElement } from "../../components/shu-element.js";
 import { subscribeBatchedEvents } from "../../controllers/event-stream-controller.js";
 import { SHU_EVENT, SHU_ATTR } from "../../../domains/elements.js";
 import { reportToRun } from "../../controllers/client-log-controller.js";
+import { refusalOf } from "../../derivations/refusal.js";
+import type { TPageRefusal } from "../../domains/refusal.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { extractQuadsFromEvents } from "@haibun/core/lib/steps/derivations/quad-events.js";
 import { QuadSchema, type TCluster, type TQuad } from "@haibun/core/lib/quad-types.js";
@@ -100,8 +102,19 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 	protected filterOverrides: Record<string, boolean> = {};
 	/** The class expression of each type whose sample the filter narrows to the records it selects (from <shu-graph-filter>). */
 	protected filterQueries: Record<string, string> = {};
+	/** What the next model the view pushes does to what is drawn: a filter change lays its records out again and frames them
+	 *  ("arrange"), or leaves the places and the camera where they are when the view holds them ("hold"). Every other change
+	 *  (a live batch, a cursor move, a reconnect's re-read) pushes with neither, which keeps the streamed-data path. */
+	private nextModelChange: "arrange" | "hold" | null = null;
+
 	private recencyFilter: TRecencyFilter = { preset: RECENCY_ALL, scope: ACCESS_SCOPE.both };
 	private activeAccessKeys: ReadonlySet<string> | null = null;
+
+	/** Whether this view's reader keeps the places the layout holds and the camera the reader set when the filter changes.
+	 *  Only a view whose head offers the choice changes it; every other view lays the records out again, the default. */
+	protected get holdsPlacesThroughFilter(): boolean {
+		return false;
+	}
 
 	/** The graph scope the host above it provides. */
 	readonly #scope = consumeGraphScope(this);
@@ -187,10 +200,17 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		return this.querySelector("shu-graph-filter");
 	}
 
-	/** Feed the scene the current data slice and refresh the filter's chip source (the filter is host-owned). */
+	/** Feed the scene the current data slice and refresh the filter's chip source (the filter is host-owned). A slice the
+	 *  filter narrowed is laid out again and framed, so the records left don't stand among the space of the ones hidden. */
 	protected pushSceneModel(): void {
 		this.filterEl?.setSource(this.knownClusters, this.cgState.quads, this.activeAccessKeys, this.subjectType);
-		this.scene?.setModel(this.buildSceneModel());
+		const scene = this.scene;
+		if (scene === null) return;
+		const model = this.buildSceneModel();
+		const change = this.nextModelChange;
+		this.nextModelChange = null;
+		if (change === "arrange") scene.arrangeModel(model);
+		else scene.setModel(model, change === "hold");
 	}
 
 	/** Awaited before the first load: the host's scene child exists by then, so the scene outputs every host takes the
@@ -215,6 +235,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 	 *  the graph does not hold it yet. */
 	#subject = new SubjectController(this, (record) => {
 		if (this.usesExternalData) return;
+		this.filterEl?.setSelectedType(record?.label ?? null);
 		this.onGraphSelection(record?.id ?? null, record?.label ?? null);
 		if (record) void this.fetchIfMissing(record.id, record.label);
 	});
@@ -273,6 +294,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 			if (e.detail.recency) this.recencyFilter = e.detail.recency;
 			this.setGraphState({ hiddenPredicates: e.detail.hiddenPredicates, perTypeLimit: e.detail.perTypeLimit });
 			if (this.connecting) return;
+			this.nextModelChange = this.holdsPlacesThroughFilter ? "hold" : "arrange";
 			this.commitOverrides(e.detail.perTypeLimit);
 			void this.refreshRecentAccess();
 		}) as EventListener);
@@ -440,10 +462,15 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		}
 	}
 
-	/** Read the scope's snapshot again and draw it. */
+	/** The refusal of the last read of the snapshot, such as a filter's query the site or the graph the page holds doesn't run; undefined
+	 *  once a read returns. */
+	protected snapshotRefusal: TPageRefusal | undefined;
+
+	/** Read the scope's snapshot again and draw it. A refused read keeps the snapshot the view holds and states its refusal. */
 	protected async refetchSnapshot(opts: { perTypeLimit: number; types?: string[] }): Promise<void> {
 		try {
 			const snap = await this.data.readSnapshot(opts.perTypeLimit, opts.types, this.filterQueries);
+			this.snapshotRefusal = undefined;
 			this.taskStatesRead = snap.taskStates;
 			for (const c of snap.clusters) this.knownClusters.set(c.type, c);
 			// On-demand subjects are in the fresh snapshot now; clearing lets one re-load if a new limit sampled it out.
@@ -451,6 +478,8 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 			this.setGraphState({ quads: snap.quads, clusters: snap.clusters, site: snap.site, perTypeLimit: opts.perTypeLimit, hiddenGraphs: this.hiddenForSnapshot(snap) });
 			this.onGraphData();
 		} catch (err) {
+			this.snapshotRefusal = refusalOf(err);
+			this.requestUpdate();
 			reportToRun(LOG_WARN, CLUSTERED_SOURCE, `the graph snapshot could not be read again, so the view shows the one it holds: ${errorDetail(err)}`);
 		}
 	}

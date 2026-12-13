@@ -10,6 +10,11 @@ import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
 /** An option a stepper declares as a port, by its name in the environment, and the port the stepper opens where it is unset. */
 export type TDeclaredPort = { option: string; unset?: number };
 
+/** Whether `steppers` hold one that declares a port it opens: what makes a run one that serves, whatever else it does with the port. A
+ *  stepper that opens its port only where its option is set, such as the monitor's, marks its run as serving either way, since the grants
+ *  are stated before the options that would separate the two cases are merged. */
+export const opensAPort = (steppers: readonly CStepper[]): boolean => declaredPorts(steppers).length > 0;
+
 /** Each option `steppers` declare as a port. */
 export const declaredPorts = (steppers: readonly CStepper[]): TDeclaredPort[] =>
 	steppers.flatMap((Stepper) => {

@@ -1,8 +1,8 @@
-import { describe, it, expect } from "vitest";
+import { beforeAll, describe, it, expect } from "vitest";
 import { AStepper, type IHasCycles, type IStepperCycles } from "@haibun/core/lib/astepper.js";
 import { domainParts } from "@haibun/core/lib/domains/domains.js";
 import { OK, type TStepValue } from "@haibun/core/lib/domains/protocol.js";
-import { failWithDefaults, passWithDefaults } from "@haibun/core/lib/test/lib.js";
+import { failWithDefaults, passWithDefaults, warmSteppers } from "@haibun/core/lib/test/lib.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import { locatorOf, pickLocator, wayLocator } from "./locators.js";
@@ -27,6 +27,8 @@ class Targets extends AStepper implements IHasCycles {
 		},
 	});
 }
+
+beforeAll(() => warmSteppers([Targets, VariablesStepper, LogicStepper]));
 
 describe("how a place on a page is found", () => {
 	it("selects page text for a literal's union domain, and the specific locator domain a union contains otherwise", () => {

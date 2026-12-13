@@ -53,9 +53,6 @@ export const CONVERSATION_PARAM = "ask";
  *  page saved for offline reading keeps it. */
 export const DEEP_LINK_PREFIX = "#?";
 
-/** Where the site serves its JSON-LD @context: the well-known address, and its alias under the namespace. */
-export const CONTEXT_DOCUMENT = { wellKnown: "/.well-known/haibun-context.jsonld", namespace: "/ns/context.jsonld" } as const;
-
 /** The actions offered by the lower-right toolbar of the page strip. `explain` opens the axioms of the records a view presents,
  *  and `details` shows what a pane holds beyond its reading: its declaration, and what its view states of its subject. */
 export const SHU_TAP_ACTIONS = ["close", "minimize", "maximize", "settings", "pin", "position", "copy", "inspect"] as const;
@@ -241,6 +238,10 @@ export const PERMISSIONS_SLOT = "permissions";
 
 /** The element that holds a page's hydration: its settings, and the actuality a record of the page carries. */
 export const HYDRATION_ID = "shu-hydration";
+
+/** The element a report holds each shared document in, keyed by its address, so a page opened from the file reads a term's
+ *  vocabulary without a site to fetch it from. */
+export const DOCUMENTS_ID = "shu-documents";
 
 /** Every built-in shu element, by its tag: what the registry defines, a step opens (`contract.products`), a domain declares
  *  (`ui.component`), a component selects in its tree and a test selects on the page. Each tag is named once here, so a

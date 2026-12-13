@@ -101,7 +101,7 @@ export const {
 	"turn-held": plain("The statement of the actions the last turn held"),
 
 	// A row of toggle chips, which every group of chips renders through.
-	"chip-group-panel": keyed("A chip group's open panel, which heads its chip's label and the records it draws of the records it holds, by the chip"),
+	"chip-group-count": keyed("A chip's count, which states how many of its records the host shows of how many it holds, by the chip"),
 
 	// The graph's filter.
 	"filter-draw-graph": plain("The filter column's control that opens the graph on the records its field value selects"),
@@ -355,6 +355,7 @@ export const {
 	"polymorphic-edge": keyed("A relation button in the graph's reading, by its source, predicate and target, each after its length"),
 	"polymorphic-axis-legend": plain("What the axes mean where a view gives them a meaning"),
 	"polymorphic-counts": plain("The graph's status line: what it shows, what it omits and the access of its records"),
+	"polymorphic-no-adapter": plain("What the graph's status line states in place of its counts, where the browser gives the graph's renderer no WebGL2 adapter"),
 	"polymorphic-main-cam": plain("The graph's camera"),
 	"polymorphic-view-type": plain("The choice of how the graph is drawn"),
 	"polymorphic-flatten": plain("The control that draws the graph flat"),
@@ -368,6 +369,7 @@ export const {
 	"polymorphic-monochrome": plain("The control that draws the graph in the theme's foreground and background alone"),
 	"polymorphic-follow": plain("The control that follows the latest step in the graph"),
 	"polymorphic-prune": plain("The control that prunes the graph"),
+	"polymorphic-hold": plain("The control that keeps the graph's places and its camera through a filter change"),
 	"polymorphic-read": plain("The control that reads the graph aloud"),
 	"polymorphic-axioms": plain("The head control that opens the axioms of what the graph shows in a pane of their own"),
 	"polymorphic-dl": plain("The head toggle of the DL view: the graph's nodes and edges with the axioms the ontology states of them"),

@@ -15,8 +15,11 @@ import {
 	pageBuild,
 } from "../controllers/hydration-controller.js";
 import { hydrate, PAGE_ACTUALITY, SERVED_SETTINGS, servedWith } from "../../test/setup.js";
-import { RESPONSE_TIMEOUT_MS } from "../../domains/hydration.js";
+import { HydrationSchema, RESPONSE_TIMEOUT_MS } from "../../domains/hydration.js";
 import { CACHE_SHAPE } from "../client-cache/ports.js";
+import { measureResponse, statedAgainst } from "@haibun/core/lib/test/response-size.js";
+import { Access } from "@haibun/core/lib/domains/resources.js";
+import { type TQuad } from "@haibun/core/lib/quad-types.js";
 
 /** A record of actuality a test page carries. */
 const CARRIED = { shape: CACHE_SHAPE, actuality: "r1", quads: [] };
@@ -66,6 +69,40 @@ describe("a page that carries a record of actuality doesn't have a site behind i
 		expect(() => hydrateFromDom(), "a timing the page can't apply is refused at the page's start").toThrow(/streamReconnectAfterMs/);
 		setHydration({ actualityId: PAGE_ACTUALITY, settings: { responseTimeoutMs: 250 } });
 		expect(() => hydrateFromDom(), "a served page states every setting a deployment writes").toThrow(/allowedWithoutDelegation/);
+	});
+});
+
+// Each hydration is the whole element's text, so its bytes are what a page is sent before it reads a call. The bound is the
+// measurement of 2026-12-11 with 22% and 17% headroom: a page a site serves is sent 262 bytes, and a page that carries a record
+// of actuality of two records and one view's product is sent 1,022. Neither states a shared document: the page reads the
+// `@context` at its own address, as docs/hypermedia-design.md, "What a response carries", states.
+const HYDRATION_BOUND = { served: { bytes: 320, repeats: 0 }, carried: { bytes: 1_200, repeats: 0 } };
+/** The quads of the record of actuality a page carries in this file's bound: two records, each with its fields. */
+const CARRIED_QUADS: TQuad[] = [
+	{ accessLevel: Access.private, subject: "c-1", predicate: "id", object: "c-1", namedGraph: "Note", timestamp: 1 },
+	{ accessLevel: Access.private, subject: "c-1", predicate: "content", object: "a note the page holds", namedGraph: "Note", timestamp: 1 },
+	{ accessLevel: Access.private, subject: "c-1", predicate: "generatedAtTime", object: "2026-01-01T00:00:00.000Z", namedGraph: "Note", timestamp: 1 },
+	{ accessLevel: Access.private, subject: "m-1", predicate: "id", object: "m-1@example.com", namedGraph: "Email", timestamp: 1 },
+	{ accessLevel: Access.private, subject: "m-1", predicate: "subject", object: "the message the page holds", namedGraph: "Email", timestamp: 1 },
+	{ accessLevel: Access.private, subject: "m-1", predicate: "generatedAtTime", object: "2026-01-01T00:00:00.000Z", namedGraph: "Email", timestamp: 1 },
+];
+
+describe("what the page's hydration element sends", () => {
+	it("states its bytes and the shared documents it repeats, within the bound of the page it is served into", () => {
+		const served = HydrationSchema.parse({ actualityId: PAGE_ACTUALITY, settings: SERVED_SETTINGS });
+		const carried = HydrationSchema.parse({
+			actualityId: PAGE_ACTUALITY,
+			cache: { shape: CACHE_SHAPE, actuality: "r1", registry: { steps: [] }, quads: CARRIED_QUADS },
+			viewProducts: { "GraphSourceStepper-getClusteredQuads": { quads: [], clusters: [], site: null } },
+		});
+		for (const [page, hydration, bound] of [
+			["a page a site served", served, HYDRATION_BOUND.served],
+			["a page that carries a record of actuality", carried, HYDRATION_BOUND.carried],
+		] as const) {
+			const stated = statedAgainst(`${page}'s hydration element`, measureResponse(hydration), bound);
+			expect(stated.bytes, stated.message).toBeLessThanOrEqual(bound.bytes);
+			expect(stated.repeats, stated.message).toBeLessThanOrEqual(bound.repeats);
+		}
 	});
 });
 

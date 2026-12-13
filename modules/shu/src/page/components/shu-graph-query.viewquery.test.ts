@@ -149,7 +149,7 @@ describe("shu-graph-query → viewQuery", () => {
 				dispatch: (method, params, link) => {
 					if (method !== SELECT_VALUES.method) return shown(method, params, link);
 					valueReads++;
-					return { values: { folder: ["INBOX", "Sent"] } };
+					return { values: { folder: ["INBOX", "Sent"].map((folder) => ({ value: folder, label: folder })) } };
 				},
 			});
 			// A card page holds one private email, and a table page is empty, so a table doesn't render a row after the page's teardown.
