@@ -1,10 +1,9 @@
 /**
- * The sub-search controls of a type: one `<select multiple>` for each field whose values the page holds, as the Index offers them and as the
+ * The sub-search controls of a type: one `<shu-choices>` for each field whose values the page holds, as the Index offers them and as the
  * graph filter offers them for the records each type's sample draws. The field's value is a `value` restriction in a class
  * expression (`subSearchesOf`, `searchExpression`), so both state the same query.
  */
 import { html, nothing, type TemplateResult } from "lit";
-import { live } from "lit/directives/live.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import type { TSelectOption } from "../derivations/catalog.js";
 import { getSelectValues, hasSelectValues, subSearchRanges, subSearchFields } from "../controllers/catalog-controller.js";
@@ -12,6 +11,7 @@ import { searchExpression, subSearchesOf, type TSubSearches } from "../derivatio
 import { fieldLabel } from "../../domains/aria.js";
 import { ViewQuerySchema } from "../domains/view-query.js";
 import "./shu-field.js";
+import "./shu-choices.js";
 
 /** How a surface offers its sub-searches: the concern of each control and of its options, and the key and the label of a field's control. */
 export type TSubSearchControls = { control: string; option: string; keyOf: (field: string) => string; nameOf: (field: string) => string };
@@ -37,28 +37,27 @@ export function withWritten(label: string | undefined, x: string | null, written
 	return searchExpression(subSearchesOfType(label, x).selected, written, edgeFields(label));
 }
 
-/** The empty option of a field's sub-search: no restriction on the field, which the control's label names. */
-export const ANY = "any";
-/** The most rows a field's list shows before it scrolls. */
-const LIST_ROWS = 4;
-
 /** Returns the fields of `label` that hold options in the page's select values, each with its options, which its sub-searches offer. */
 export const fieldsWithValues = (label: string | undefined): [string, TSelectOption[]][] =>
 	label !== undefined && hasSelectValues(label) ? Object.entries(getSelectValues(label)).filter(([, values]) => values.length > 0) : [];
 
-/** Renders the sub-search `<select>` of each field of `label` that holds a value, selecting those `x` states. `change` takes the field and the chosen values, none for any. */
+/** Renders the sub-search control of each field of `label` that holds a value, its values those `x` states. `change` takes the field and the chosen values, none for any. */
 export function subSearchSelects(label: string | undefined, x: string | null, controls: TSubSearchControls, change: (field: string, values: string[]) => void): TemplateResult[] {
 	const { selected } = subSearchesOfType(label, x);
-	const chosen = (e: Event): string[] => Array.from((e.target as HTMLSelectElement).selectedOptions, (option) => option.value).filter((value) => value !== "");
-	return fieldsWithValues(label).map(([field, options]) => {
-		const current = selected[field] ?? [];
-		return html`<shu-field label=${controls.nameOf(field)}
-			><select multiple size=${Math.min(options.length + 1, LIST_ROWS)} data-concern=${controls.control} data-concern-key=${controls.keyOf(field)} @change=${(e: Event) => change(field, chosen(e))}>
-				<option value="" .selected=${live(current.length === 0)}>${ANY}</option>
-				${options.map((option) => html`<option value=${option.value} .selected=${live(current.includes(option.value))} data-concern=${controls.option} data-concern-key=${`${controls.keyOf(field)}-option-${option.value}`}>${option.label}</option>`)}
-			</select></shu-field
-		>`;
-	});
+	return fieldsWithValues(label).map(
+		([field, options]) => html`<shu-field label=${controls.nameOf(field)}
+			><shu-choices
+				data-concern=${controls.control}
+				data-concern-key=${controls.keyOf(field)}
+				.name=${controls.nameOf(field)}
+				.options=${options}
+				.chosen=${selected[field] ?? []}
+				.optionConcern=${controls.option}
+				.optionKey=${controls.keyOf(field)}
+				.onChoose=${(values: string[]) => change(field, values)}
+			></shu-choices></shu-field
+		>`,
+	);
 }
 
 /** The label of the field a reader writes a class expression in. */

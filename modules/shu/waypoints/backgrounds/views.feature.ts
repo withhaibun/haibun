@@ -134,6 +134,7 @@ export const views = {
 	toggleGraphChip: (view: string, name: string) => `toggle chip ${name} of graph ${targetTerm(view)}`,
 	openGraphChip: (view: string, name: string) => `open the panel of chip ${name} of graph ${targetTerm(view)}`,
 	closeGraphChip: (view: string, name: string) => `close the panel of chip ${name} of graph ${targetTerm(view)}`,
+	chooseValue: (option: string, field: string) => `choose the value at ${targetTerm(option)} of the field at ${targetTerm(field)}`,
 	graphChipIsTicked: (view: string, name: string) => `chip ${name} of graph ${targetTerm(view)} is ticked`,
 	pointAtGraphChip: (view: string, name: string) => `point at chip ${name} of graph ${targetTerm(view)}`,
 	pointAtGraphHead: (view: string) => `point at the head of graph ${targetTerm(view)}`,
@@ -544,6 +545,8 @@ export const backgrounds: TKirejiExport = {
 				open ? views.closeGraphChip(VIEW, "{name}") : views.openGraphChip(VIEW, "{name}"),
 			),
 		),
+		"A field that takes several values is a button that states the chosen ones. A press opens its choices, a press on one checks or clears it, and a second press on the button closes them.",
+		...proved("Choose a value of a field", ["click {field}", "click {option}", "click {field}"], views.chooseValue("{option}", "{field}")),
 		...proved("Point at a chip", [CHIP_NAMED, ...inView(VIEW, `hover over ${TARGET}`)], views.pointAtGraphChip(VIEW, "{name}")),
 		...proved("Point at the head", [...inView(VIEW, `hover over ${T["polymorphic-fit"]}`)], views.pointAtGraphHead(VIEW)),
 
