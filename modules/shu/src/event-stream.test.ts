@@ -48,7 +48,7 @@ describe("the page's event stream", () => {
 		vi.stubGlobal("fetch", () => Promise.resolve(Response.json({ error: "the caller doesn't hold a read" }, { status: 403 })));
 		installServedEventStream(SSE_ROUTE).connect();
 		await vi.waitFor(() => expect(streamStatus().state.get()).toBe(STREAM_STATUS.REFUSED));
-		expect(streamRefusal().get()).toBe(`the stream at ${SSE_ROUTE} was refused: HTTP 403, {"error":"the caller doesn't hold a read"}`);
+		expect(streamRefusal().get()).toBe(`the stream at ${new URL(SSE_ROUTE, location.origin).href} was refused: HTTP 403, {"error":"the caller doesn't hold a read"}`);
 		expect(awaitsStream(streamStatus().state.get())).toBe(false);
 		vi.unstubAllGlobals();
 		hydration.remove();
