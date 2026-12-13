@@ -137,6 +137,26 @@ describe("quadsToGanttModel / isGanttable (fields recognised via the gantt upper
 	});
 });
 
+describe("a task's bar over the records it generated", () => {
+	/** A finished task that names two commits, which a read holds apart from the records drawn. */
+	const task = [q("t", LinkRelations.ACTION_STATUS.rel, "schema:CompletedActionStatus"), q("t", LinkRelations.GENERATED.rel, "late"), q("t", LinkRelations.GENERATED.rel, "early")];
+	const commits = [q("early", LinkRelations.GENERATED_AT_TIME.rel, "2026-02-01", "Commit"), q("late", LinkRelations.GENERATED_AT_TIME.rel, "2026-02-03", "Commit")];
+	const states = new Map([["t", []]]);
+	const spanOf = (quads: TQuad[]) => quadsToGanttModel(quads, canonicalRel, states, [...quads, ...commits]).tasks.map(({ start, end, dated }) => [start, end, dated]);
+
+	it("spans the earliest to the latest generation time of those records", () => {
+		expect(spanOf(task)).toEqual([[day("2026-02-01"), day("2026-02-03"), true]]);
+	});
+
+	it("spans its own times with theirs", () => {
+		expect(spanOf([...task, q("t", LinkRelations.STARTED_AT_TIME.rel, "2026-01-31")])).toEqual([[day("2026-01-31"), day("2026-02-03"), true]]);
+	});
+
+	it("is placed as an undated task where the read doesn't hold what it names", () => {
+		expect(quadsToGanttModel(task, canonicalRel, states).tasks.map(({ dated }) => dated)).toEqual([false]);
+	});
+});
+
 describe("cascadeReschedule (dragging a task shifts its transitive dependents)", () => {
 	const DAY = 86400000;
 	const t = (id: string, start: number, end: number, dependsOn?: string[]): TGanttTask => ({ id, label: id, start, end, dated: true, dependsOn, states: [] });

@@ -156,7 +156,7 @@ export class DataPipeline {
 		// A calendar places the records the view draws, so its span and its figures are of those alone.
 		const shown = this.deps.visibleModel().nodes;
 		const byId = new Map(shown.map((n) => [n.id, n]));
-		const tasks = quadsToGanttModel(this.renderableQuads(), this.deps.relationOf, this.deps.taskStates()).tasks.filter((t) => byId.has(t.id));
+		const tasks = quadsToGanttModel(this.renderableQuads(), this.deps.relationOf, this.deps.taskStates(), this.deps.visibleQuads()).tasks.filter((t) => byId.has(t.id));
 		if (tasks.length === 0) {
 			this.deps.setGanttTargets(new Map(), new Map());
 			this.deps.setGanttScale(undefined);

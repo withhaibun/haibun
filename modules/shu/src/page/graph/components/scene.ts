@@ -1134,7 +1134,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 
 	/** The gantt tasks of the quads the scene renders, with the task states the host read. */
 	private ganttTasks(): TGanttTask[] {
-		return quadsToGanttModel(this.pipeline.renderableQuads(), relationOfPredicate, this.model.taskStates).tasks;
+		return quadsToGanttModel(this.pipeline.renderableQuads(), relationOfPredicate, this.model.taskStates, this.model.visibleQuads).tasks;
 	}
 
 	/** Whether `node` is a task the gantt view places, which a drag or the reading's controls reschedule. */
