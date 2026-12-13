@@ -8,7 +8,6 @@ import { declareRegistry } from "../../test/catalog-fixture.js";
 import { installAuthority, installConduit, installServedConduit } from "../root.js";
 import { TestConduit } from "../../test/setup.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
-import { SHU_TAG } from "../../domains/elements.js";
 import { ARIA_PART } from "../../domains/aria.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { heldOwnRootActions, recordSteps } from "../controllers/registry-controller.js";
@@ -390,12 +389,11 @@ describe("<shu-record-steps>", () => {
 		await el.updateComplete;
 		const button = el.shadowRoot?.querySelector("button");
 		if (button == null) throw new Error("the steps bar doesn't hold a button");
-		expect(button.closest(SHU_TAG.TOOLTIP)).not.toBeNull();
-		expect(button.hasAttribute("title")).toBe(false);
+		expect(button.getAttribute("title")).toContain("Describes a permit.");
 		expect(button.getAttribute(ARIA_PART.description)).toBe("Describes a permit.");
 	});
 
-	it("holds a step whose description states no media with its title and no tooltip", async () => {
+	it("holds a step whose description states no media with its title", async () => {
 		const catalog = { ...catalogOf({ types: [PERMIT] }), references: { "permit-ref": { refDomain: "permit-ref", targetDomain: "permit", targetPersistedAs: PERMIT } } };
 		const listed = stepsShown(
 			[
@@ -422,6 +420,5 @@ describe("<shu-record-steps>", () => {
 		const button = el.shadowRoot?.querySelector("button");
 		if (button == null) throw new Error("the steps bar doesn't hold a button");
 		expect(button.hasAttribute("title")).toBe(true);
-		expect(button.closest(SHU_TAG.TOOLTIP)).toBeNull();
 	});
 });

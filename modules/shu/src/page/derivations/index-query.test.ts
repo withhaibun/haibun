@@ -19,15 +19,21 @@ const NOTE = { ...EMAIL, label: "Note", properties: { subject: EMAIL.properties.
 
 describe("the sub-searches of the index's class expression", () => {
 	it("reads each field's value restriction as a sub-search, and the rest as the expression a reader wrote", () => {
-		const x = searchExpression({ folder: "INBOX", account: "" }, 'subject value "Minutes"');
+		const x = searchExpression({ folder: ["INBOX"], account: [] }, 'subject value "Minutes"');
 		expect(x).toBe('(subject value "Minutes") and (folder value "INBOX")');
-		expect(subSearchesOf(x, FIELDS)).toEqual({ selected: { folder: "INBOX" }, written: 'subject value "Minutes"' });
+		expect(subSearchesOf(x, FIELDS)).toEqual({ selected: { folder: ["INBOX"] }, written: 'subject value "Minutes"' });
 	});
 
 	it("round-trips several sub-searches without a written expression", () => {
-		const x = searchExpression({ folder: "INBOX", account: "me" }, undefined);
-		expect(subSearchesOf(x, FIELDS)).toEqual({ selected: { folder: "INBOX", account: "me" }, written: undefined });
+		const x = searchExpression({ folder: ["INBOX"], account: ["me"] }, undefined);
+		expect(subSearchesOf(x, FIELDS)).toEqual({ selected: { folder: ["INBOX"], account: ["me"] }, written: undefined });
 		expect(searchExpression({}, "  ")).toBeNull();
+	});
+
+	it("states several chosen values of a field as records that hold any of them, and reads each back", () => {
+		const x = searchExpression({ folder: ["INBOX", "Sent"], account: ["me"] }, undefined);
+		expect(subSearchesOf(x, FIELDS)).toEqual({ selected: { folder: ["INBOX", "Sent"], account: ["me"] }, written: undefined });
+		expect(subSearchesOf('folder value "INBOX" or subject value "Minutes"', FIELDS).selected, "an `or` over two fields is the reader's own expression").toEqual({});
 	});
 
 	it("keeps an expression that doesn't parse as written, so the instance refuses it with its cause", () => {
@@ -35,15 +41,15 @@ describe("the sub-searches of the index's class expression", () => {
 	});
 
 	it("restricts an edge to the record it reaches, and reads that restriction back as the sub-search's choice", () => {
-		const x = searchExpression({ agent: "Agent:local/1", folder: "" }, undefined, ["agent"]);
+		const x = searchExpression({ agent: ["Agent:local/1"], folder: [] }, undefined, ["agent"]);
 		expect(x, "an edge's sub-search names the individual, which the store matches at the edge's other end").toBe("agent value Agent:local/1");
-		expect(subSearchesOf(x, ["agent", "folder"])).toEqual({ selected: { agent: "Agent:local/1" }, written: undefined });
+		expect(subSearchesOf(x, ["agent", "folder"])).toEqual({ selected: { agent: ["Agent:local/1"] }, written: undefined });
 	});
 });
 
 describe("a change of the index's type", () => {
 	it("keeps the conjuncts and the sort the new type declares, and clears the rest", () => {
-		const x = searchExpression({ folder: "INBOX" }, 'subject value "Minutes"');
+		const x = searchExpression({ folder: ["INBOX"] }, 'subject value "Minutes"');
 		expect(queryOfType(query({ label: "Email", x, sort: "receivedAt", offset: 40, layout: "cards" }), NOTE)).toEqual({
 			label: "Note",
 			offset: 0,

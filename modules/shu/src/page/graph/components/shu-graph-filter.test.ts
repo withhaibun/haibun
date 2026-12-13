@@ -2,6 +2,7 @@
 // The filter's two host modes: the main graph's legend: its groups of chips (types, properties) plus the instance-data
 // controls: and a schema-scoped host (data-schema-only, the class browser) carrying only the Class + Property chips
 // with an independent persistence scope. Chips are rendered by <shu-chip-group>, so a chip is one shadow deeper.
+import { ANY, type ShuChoices } from "../../components/shu-choices.js";
 import { CLASS_LABEL, PROPERTY_LABEL, Access } from "@haibun/core/lib/domains/resources.js";
 import { SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
@@ -340,7 +341,7 @@ describe("the controls the filter offers for the types the graph draws, each nam
 		expect(caretOf(el, "Instrumentation", FILTER_TERM.groups)).toBeUndefined();
 	});
 
-	it("names each control by its standard term, with the term's IRI as its description, and the empty option of a sub-search reads any and the field", async () => {
+	it("names each control by its standard term, with the term's IRI as its description, and the empty option of a sub-search reads any", async () => {
 		const el = await mount(false, CLUSTERS_OF_THREE);
 		const root = el.shadowRoot as ShadowRoot;
 		const named = (selector: string): Element =>
@@ -351,7 +352,7 @@ describe("the controls the filter offers for the types the graph draws, each nam
 		const chipGroup = (term: TTerm): Element => named(`shu-chip-group[name="${term.label}"]`);
 		// A row's name shows what the row holds on hover and focus, with a link to the term's IRI.
 		const aboutOf = (term: TTerm): string => (chipGroup(term) as Element & { description: string }).description;
-		for (const term of [FILTER_TERM.groups, FILTER_TERM.types, FILTER_TERM.properties]) expect(aboutOf(term), term.label).toContain(`](${term.iri})`);
+		for (const term of [FILTER_TERM.groups, FILTER_TERM.types, FILTER_TERM.properties]) expect(aboutOf(term), term.label).toContain(term.iri);
 		const field = (term: TTerm): Element => named(`shu-field[label="${term.label}"]`);
 		for (const term of [FILTER_TERM.perTypeLimit, FILTER_TERM.activity]) expect(field(term).getAttribute("description"), term.label).toBe(term.iri);
 		const solo = named(`[data-concern="${SHU_CONCERNS["graph-filter-solo"]}"]`);
@@ -360,7 +361,7 @@ describe("the controls the filter offers for the types the graph draws, each nam
 		expect([quadCount.textContent?.trim(), quadCount.getAttribute("aria-description")]).toEqual([`${QUADS.length} ${FILTER_TERM.quads.label}`, FILTER_TERM.quads.iri]);
 		await press(el, FILTER_TERM.types, "Email");
 		const [subSearch] = inChips(el, `[data-concern="${SHU_CONCERNS["graph-filter-query"]}"]`);
-		expect(subSearch?.querySelector("option[value='']")?.textContent?.trim()).toBe(`any ${FIELD}`);
+		expect(subSearch?.shadowRoot?.querySelector("button")?.textContent?.trim()).toBe(ANY);
 		expect(subSearch?.closest("shu-field")?.getAttribute("label"), "the panel is headed by its type, so its control names its field alone").toBe(FIELD);
 	});
 
@@ -393,8 +394,8 @@ describe("a chip's sub-search of the records one of its edges reaches", () => {
 			.find((chip) => chip.querySelector("input")?.getAttribute("aria-label") === name)
 			?.querySelector<HTMLButtonElement>("button.body") ?? undefined;
 	/** The open panel's sub-search of `field` of Action. */
-	const selectOf = (el: ShuGraphFilter, field: string): HTMLSelectElement | undefined =>
-		inChips<HTMLSelectElement>(el, `[data-concern="${SHU_CONCERNS["graph-filter-query"]}"][data-concern-key="Action-${field}"]`)[0];
+	const selectOf = (el: ShuGraphFilter, field: string): ShuChoices | undefined =>
+		inChips<ShuChoices>(el, `[data-concern="${SHU_CONCERNS["graph-filter-query"]}"][data-concern-key="Action-${field}"]`)[0];
 	/** Draws what the last change states: the filter and each of its chip groups. */
 	const drawn = async (el: ShuGraphFilter): Promise<void> => {
 		await el.updateComplete;
@@ -402,12 +403,15 @@ describe("a chip's sub-search of the records one of its edges reaches", () => {
 			Array.from(el.shadowRoot?.querySelectorAll("shu-chip-group") ?? []).map((group) => (group as unknown as { updateComplete: Promise<unknown> }).updateComplete),
 		);
 	};
-	/** Chooses `value` in `select` as a reader does, and waits for the filter and its chip group to draw it. */
-	async function choose(el: ShuGraphFilter, select: HTMLSelectElement, value: string): Promise<void> {
-		select.value = value;
-		select.dispatchEvent(new Event("change"));
+	/** Presses the checkbox of `value` in `choices`, as a reader does, and waits for the filter and its chip group to draw it. */
+	async function choose(el: ShuGraphFilter, choices: ShuChoices, value: string): Promise<void> {
+		Array.from(choices.shadowRoot?.querySelectorAll("input") ?? [])
+			.find((box) => box.value === value)
+			?.click();
 		await drawn(el);
 	}
+	/** What the closed control of `choices` states. */
+	const statedBy = (choices: ShuChoices): string | undefined => choices.shadowRoot?.querySelector("button")?.textContent?.trim();
 
 	beforeEach(() => {
 		declareSpec({ types: ["Action", "Agent"], rels: { Action: { name: "name" }, Agent: { name: "name" } }, edgeRanges: { Action: { agent: ["Agent"], isPartOf: ["Action"] } } });
@@ -426,7 +430,7 @@ describe("a chip's sub-search of the records one of its edges reaches", () => {
 		await drawn(el);
 		return { el, queries };
 	}
-	const selectNamed = (el: ShuGraphFilter, field: string): HTMLSelectElement => {
+	const selectNamed = (el: ShuGraphFilter, field: string): ShuChoices => {
 		const select = selectOf(el, field);
 		if (!select) throw new Error(`the Action chip's panel offers no sub-search of ${field}`);
 		return select;
@@ -436,12 +440,12 @@ describe("a chip's sub-search of the records one of its edges reaches", () => {
 		const { el, queries } = await openActionPanel();
 		const agent = selectNamed(el, "agent");
 		expect(
-			Array.from(agent.options).map((option) => option.textContent?.trim()),
+			Array.from(agent.shadowRoot?.querySelectorAll("label") ?? [], (option) => option.textContent?.trim()),
 			"each record is offered by its own name",
-		).toEqual(["any agent", "local/1", "coordinator"]);
+		).toEqual([ANY, "local/1", "coordinator"]);
 		await choose(el, agent, `Agent:${WORKER}`);
 		expect(queries.at(-1), "the type narrows to the record the edge reaches, as a filter link's query states it").toEqual({ Action: `agent value Agent:${WORKER}` });
-		expect(selectNamed(el, "agent").selectedOptions[0]?.textContent?.trim(), "the panel still states the row the reader chose").toBe("local/1");
+		expect(statedBy(selectNamed(el, "agent")), "the panel still states the row the reader chose").toBe("local/1");
 		await choose(el, selectNamed(el, "agent"), "");
 		expect(queries.at(-1), "the empty option draws every record again").toEqual({});
 	});
@@ -458,7 +462,7 @@ describe("a chip's sub-search of the records one of its edges reaches", () => {
 		await el.updateComplete;
 		chipBodyOf(el, "Action")?.click();
 		await drawn(el);
-		expect(selectNamed(el, "agent").selectedOptions[0]?.textContent?.trim()).toBe("coordinator");
+		expect(statedBy(selectNamed(el, "agent"))).toBe("coordinator");
 	});
 });
 

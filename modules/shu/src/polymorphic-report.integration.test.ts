@@ -529,9 +529,23 @@ describe("a chip narrows the graph in a report opened from its file", () => {
 				await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-monochrome"] })).setChecked(false);
 			}
 			await settings(SETTINGS_GROUP.filters).click();
-			await page.getByRole("button", { name: SCHEDULED_TASK_LABEL, exact: true }).click();
-			await page.locator(concernSelector({ concern: SHU_CONCERNS["graph-filter-query"], key: `${SCHEDULED_TASK_LABEL}-actionStatus` })).selectOption(SCHEMA_ACTIVE_ACTION_STATUS);
+			// A chip is named by its own text, which carries its count and the words of its states beside the type's name.
+			await page.getByRole("button", { name: new RegExp(`^${SCHEDULED_TASK_LABEL}(?:\\s|$)`) }).click();
+			const statusKey = `${SCHEDULED_TASK_LABEL}-actionStatus`;
+			const status = page.locator(concernSelector({ concern: SHU_CONCERNS["graph-filter-query"], key: statusKey }));
+			await status.click();
+			const optionOf = (value: string) => page.locator(concernSelector({ concern: SHU_CONCERNS["graph-filter-query-option"], key: `${statusKey}-option-${value}` }));
+			// The report opens narrowed to one status, so checking a second draws the tasks of both, and clearing the first leaves the second's.
+			const choice = optionOf(SCHEMA_ACTIVE_ACTION_STATUS);
+			await choice.check();
+			await optionOf(SCHEMA_POTENTIAL_ACTION_STATUS).uncheck();
 			expect(await drawnNames(page, 1)).toEqual([MILL]);
+			expect(await choice.isVisible(), "the choices stay open for another one").toBe(true);
+			await page.keyboard.press("Escape");
+			expect([await choice.isVisible(), (await status.locator("button").textContent())?.trim()], "closed, the control states what is chosen").toEqual([
+				false,
+				SCHEMA_ACTIVE_ACTION_STATUS,
+			]);
 			expect(await page.locator("shu-refusal").count(), "the narrowing isn't refused").toBe(0);
 			expect(errors).toEqual([]);
 		} finally {

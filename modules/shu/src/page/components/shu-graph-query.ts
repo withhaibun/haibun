@@ -2,6 +2,7 @@
  * <shu-graph-query>: the query of the graph store, as the address states it, and its rows in a result table: sorted,
  * read a window at a time, and selected one or several at a time.
  */
+import type { LitElement } from "lit";
 import { roleOf } from "./accessible-attributes.js";
 import { holdsTaskStates, taskStatesReads } from "../derivations/task-states.js";
 import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
@@ -287,9 +288,9 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		return subSearchesOfType(this.qLabel, viewQuery.signals.x.get());
 	}
 
-	/** Sets the sub-search of `field` to `value`, or clears it where `value` is empty, keeping the rest of the expression. */
-	#applySubSearch(field: string, value: string): void {
-		this.#apply({ x: withSubSearch(this.qLabel, viewQuery.signals.x.get(), field, value) });
+	/** Sets the sub-search of `field` to `values`, or clears it where there are none, keeping the rest of the expression. */
+	#applySubSearch(field: string, values: readonly string[]): void {
+		this.#apply({ x: withSubSearch(this.qLabel, viewQuery.signals.x.get(), field, values) });
 	}
 
 	/** Sets the expression a reader wrote, keeping the sub-searches, each as the restriction its field takes. */
@@ -701,6 +702,8 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		await this.updateComplete;
 		const control = this.renderRoot.querySelector<HTMLElement>(concernSelector(setting));
 		if (control === null) throw new Error(`the Index settings don't show the control ${summaryPartKey(setting)} that the summary opens`);
+		// A control that is an element of its own, such as a field of several choices, takes the focus once it has drawn.
+		await (control as Partial<Pick<LitElement, "updateComplete">>).updateComplete;
 		control.focus();
 	};
 
@@ -732,7 +735,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 				><shu-combobox concern=${SHU_CONCERNS["type-select"]} label=${fieldLabel(ViewQuerySchema.shape.label)} placeholder="type..." .options=${this.#typeOptions} .value=${label === undefined ? "" : label}
 					@combo-change=${(e: CustomEvent<{ value: string }>) => this.chooseType(e.detail.value)}></shu-combobox
 			></shu-field>
-			${subSearchSelects(label, viewQuery.signals.x.get(), INDEX_SUB_SEARCH, (field, value) => this.#applySubSearch(field, value))}
+			${subSearchSelects(label, viewQuery.signals.x.get(), INDEX_SUB_SEARCH, (field, values) => this.#applySubSearch(field, values))}
 			${writtenExpressionField(label, viewQuery.signals.x.get(), SHU_CONCERNS["expression"], undefined, (written) => this.#applyWritten(written))}
 			<shu-field label=${fieldLabel(ViewQuerySchema.shape.layout)}
 				>${segmentedGroup(fieldLabel(ViewQuerySchema.shape.layout), availableLayouts(concern).map(layoutChoice), shown.ok ? shown.layout : undefined, (layout) => this.#showAs(layout))}</shu-field
