@@ -14,7 +14,7 @@ import { CLI } from "../domains/help.js";
 import { SUITE_KEY, SuiteSchema, type TSuiteRecords } from "@haibun/core/lib/records/domains/suite.js";
 import { laneStartCost, lanesCollide, OPTION_LIST, rehearses, startOrder, type TLane } from "../domains/suite.js";
 import type { TCliPorts, TConfigFiles, TSuiteRun } from "../ports.js";
-import { configFileFrom, getConfigFromBase, locatedBases, namedConfig } from "./specl.js";
+import { configFileFrom, getConfigFromBase, locatedBases, namedConfig, statedSpecl } from "./specl.js";
 import { staysAfterActuality } from "@haibun/core/lib/actuality/derivations/actuality-end.js";
 import { STAY } from "@haibun/core/lib/domains/protocol.js";
 import { getDefaultOptions } from "@haibun/core/lib/domains/util.js";
@@ -113,15 +113,14 @@ const configsBeside = (directory: string, listed: readonly string[], fs: TConfig
 		.readdirSync(directory)
 		.filter((name) => STARTED_CONFIG_FILE.test(String(name)))
 		.map((name) => path.resolve(directory, String(name)));
-	const extended = new Set(held.flatMap((file) => extendedBases(file, fs)));
+	// A base a package names isn't a file of this directory, so only a base named by its path excludes one.
+	const extended = new Set(
+		held.flatMap((file) => {
+			const { extends: base } = statedSpecl(file, fs);
+			return base === undefined || namesPackage(base) ? [] : [path.resolve(path.dirname(file), base)];
+		}),
+	);
 	return held.filter((file) => !own.has(file) && !extended.has(file));
-};
-
-/** The configs `file` extends, by their paths, of the ones named from its own directory. */
-const extendedBases = (file: string, fs: TConfigFiles): string[] => {
-	const stated: { extends?: string | string[] } = JSON.parse(String(fs.readFileSync(file, "utf-8")));
-	const named = stated.extends === undefined ? [] : Array.isArray(stated.extends) ? stated.extends : [stated.extends];
-	return named.filter((base) => !namesPackage(base)).map((base) => path.resolve(path.dirname(file), base));
 };
 
 /** Each config file in the directories under `directory`. */
@@ -185,9 +184,6 @@ export async function runSuite(
 	/** The processors the instances of the lanes running hold: a lane takes processors for its instances when it starts, and gives them
 	 *  back when its last config ends, which is where its instances stop. */
 	let held = 0;
-	/** The wait below, which a lane wakes when it gives back the processors its instances held, so they reach a waiting lane while every
-	 *  running lane still runs. Each turn of the loop holds a fresh one, and a call on a settled one states that the loop is already awake. */
-	let wake = Promise.withResolvers<void>();
 	while (running.size > 0 || waiting.length > 0) {
 		for (const lane of startOrder(waiting, held, capacity)) {
 			if (running.size >= concurrency || [...running.keys()].some((other) => lanesCollide(lane, other))) continue;
@@ -198,14 +194,12 @@ export async function runSuite(
 				lane,
 				runLane(suite, lane, rest, cwd, run).then((ended) => {
 					held -= holding;
-					wake.resolve();
 					if (ended !== undefined) failed.push(ended);
 					running.delete(lane);
 				}),
 			);
 		}
-		await Promise.race([...running.values(), wake.promise]);
-		wake = Promise.withResolvers<void>();
+		await Promise.race(running.values());
 	}
 	for (const { config, code } of failed) console.error(`\n${suite}: ${config} ended with ${code}. Fix it, then run: ${CLI} ${config}`);
 	const [first] = failed;
