@@ -182,6 +182,7 @@ export const roleEdgeLabels = (): readonly string[] => catalog("the role edges")
 
 /** Returns the edges that name the record a record is part of, which a view groups records by as it groups them by an actor. */
 export const containerEdgeLabels = (): readonly string[] => catalog("the container edges").containerEdgeLabels;
+export const groupEdgeLabels = (): readonly string[] => catalog("the grouping edges").groupEdgeLabels;
 
 /** Returns the role edges as a set. */
 export const roleEdgeLabelSet = (): ReadonlySet<string> => catalog("the role edges").roleEdgeLabelSet;

@@ -228,3 +228,16 @@ describe("the records a sample leaves out under a record it holds", () => {
 		expect(model.edges.filter((e) => e.from === rest?.id).map((e) => e.to)).toEqual(["whole"]);
 	});
 });
+
+describe("the record an edge names, as a grouping axis reads it (groupRels)", () => {
+	it("records each edge's record on properties[predicate], whether or not the model draws that record", () => {
+		const quads = [
+			q("t1", "name", "Task", "Action"),
+			q("t1", "forecastAgent", "local/1", "Action", "Agent"),
+			q("t1", "isPartOf", "t0", "Action", "Action"),
+			q("t0", "name", "Lane", "Action"),
+		];
+		const t1 = buildGraphModelFromQuads(quads, { groupRels: ["forecastAgent", "isPartOf"] }).nodes.find((n) => n.id === "t1");
+		expect(t1?.properties).toMatchObject({ forecastAgent: "local/1", isPartOf: "t0" });
+	});
+});

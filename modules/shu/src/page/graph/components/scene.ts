@@ -62,6 +62,7 @@ import {
 	relationOfPredicate,
 	roleEdgeLabels,
 	containerEdgeLabels,
+	groupEdgeLabels,
 	roleNounFor,
 	toActorEdgeLabels,
 	validTimeFieldOf,
@@ -253,11 +254,11 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		return this.config.groupBy;
 	}
 
-	/** The group-by axes offered: `@type` and the highest-priority actor always, plus each actor predicate and each edge to the
-	 *  record a node is part of that appears on a visible node, plus the serving site once the view holds data from MORE than one site (a single-site
+	/** The group-by axes offered: `@type` and the highest-priority actor always, plus each actor predicate and each edge to a
+	 *  record that appears on a visible node, plus the serving site once the view holds data from MORE than one site (a single-site
 	 *  graph doesn't have sites to separate): all derived from the data, so an axis the graph does not carry never shows. */
 	private get groupByAxes(): string[] {
-		const groupLabels = [...roleEdgeLabels(), ...containerEdgeLabels()];
+		const groupLabels = groupEdgeLabels();
 		const present = new Set<string>();
 		const sites = new Set<unknown>();
 		for (const n of this.visibleModel().nodes)
@@ -270,6 +271,10 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	/** Whether the layout places nodes in groups: where the reader turned grouping on and the active view's forces don't turn it off. */
 	private groupingActive(): boolean {
 		return this.effective.grouped;
+	}
+	/** The title of each group the picture draws, by the group's key, and none where it doesn't draw groups. */
+	private drawnGroups(): ReadonlyMap<string, string> {
+		return this.drawsGroups() ? groupTitles(this.nodeMap.values(), this.groupBy, roleNounFor) : new Map();
 	}
 	private drawsGroups(): boolean {
 		return drawsGroups(this.groupingActive(), this.ganttAdornment);
@@ -844,8 +849,9 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 				drawnHeightPx: (id) => this.drawnHeightPx(id),
 				ego: this.egoOverlay.shown,
 			}),
-			// The groups the picture draws a box around.
-			groups: () => (this.drawsGroups() ? [...groupTitles(this.nodeMap.values(), this.groupBy, roleNounFor).values()] : []),
+			// The groups the picture draws a box around or heads its lanes with, and the one each node is in.
+			groups: () => [...this.drawnGroups().values()],
+			groupOf: (n) => this.drawnGroups().get(groupKeyOf(n, this.groupBy)),
 			monochrome: () => this.effective.monochrome,
 			onActivate: (id) => this.openNode(id),
 			onEdgeActivate: (sourceId, predicate, targetId) => this.onEdgeChosen(sourceId, predicate, targetId),
@@ -1353,6 +1359,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		const detail: GraphSceneChangedDetail = {
 			groupByAxes: this.groupByAxes,
 			forces: this.renderType.forces,
+			offersGrouping: this.renderType.offersGrouping,
 			paintOptions: availablePaints(this.model.visibleQuads, relationOfPredicate, this.model.taskStates),
 			counts: { nodes: this.nodeMap.size - references, references, edges: links.length, relTypes, asGroups: this.pipeline.asGroups.size, omitted, pruned: this.visible.pruned },
 			latestStep: latestStep(this.model.clusters, this.model.visibleQuads),
@@ -1427,7 +1434,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			prune: this.config.prune,
 			site,
 			roleRels: roleEdgeLabels(),
-			containerRels: containerEdgeLabels(),
+			groupRels: groupEdgeLabels(),
 			references,
 			viewType: this.viewType,
 			options,

@@ -57,6 +57,11 @@ describe("what each view type declares about its own drawing", () => {
 		for (const v of [VIEW.force, VIEW.td, VIEW.lr, VIEW.sequence, VIEW.spine]) expect(r.get(v)?.drawsCalendarAxis).toBe(false);
 	});
 
+	it("offers grouping in the free views, which place nodes in group cells, and in gantt, which sections its lanes, and not in the sequence", () => {
+		const r = registry();
+		expect([VIEW.force, VIEW.gantt, VIEW.sequence].map((v) => r.get(v)?.offersGrouping)).toEqual([true, true, false]);
+	});
+
 	it("only gantt reads whole the types it places: it places a task after its prerequisites, which a sample may leave out", () => {
 		const r = registry();
 		expect(r.get(VIEW.gantt)?.readsWhole).toBe(true);
