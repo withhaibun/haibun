@@ -59,6 +59,15 @@ async function pressChip(el: TGroup, id: string): Promise<void> {
 }
 
 describe("a chip's preview", () => {
+	it("states a row's description on its name as the browser's own hover text", async () => {
+		const el = document.createElement(SHU_TAG.CHIP_GROUP) as HTMLElement & { name: string; description: string; chips: unknown[]; updateComplete: Promise<boolean> };
+		Object.assign(el, { name: "search", description: "Find records by their words.", chips: [] });
+		document.body.append(el);
+		await el.updateComplete;
+		expect(el.shadowRoot?.querySelector(".name")?.getAttribute("title")).toBe("Find records by their words.");
+		el.remove();
+	});
+
 	it("previews while the pointer is over the chip or its box holds the focus, and ends after either", async () => {
 		const previewed = vi.fn();
 		const { el } = await mount();
@@ -227,7 +236,6 @@ describe("a chip's states, each read without colour", () => {
 		);
 		expect(text("Agent"), "a hidden chip shows none of its records and states no word").toBe("Agent 0/7");
 		expect([chipOf(el, "Action")?.hasAttribute("data-swatch"), chipOf(el, "Agent")?.hasAttribute("data-swatch")]).toEqual([true, true]);
-		const tooltip = chipOf(el, "Agent")?.closest(SHU_TAG.TOOLTIP) as (Element & { text: string }) | null | undefined;
-		expect(tooltip?.text, "the description shows on hover and focus").toBe("A person or a program that acts.");
+		expect(chipOf(el, "Agent")?.getAttribute("title"), "the description is the browser's own hover text").toBe("A person or a program that acts.");
 	});
 });

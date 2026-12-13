@@ -47,8 +47,8 @@ export const FILTER_ROWS: readonly { row: TFilterRow; label: string; iri?: strin
 	{ row: FILTER_ROW.settings, label: "sample", about: "How many records of each class the graph reads, and of which time." },
 ];
 
-/** Returns what a row's name shows on hover and focus: what the row holds, and a link to the standard term it is named by. */
-export const aboutRow = ({ about, iri }: { about: string; iri?: string }): string => (iri === undefined ? about : `${about} [${iri}](${iri})`);
+/** Returns what a row's name shows on hover: what the row holds, and the IRI of the standard term it is named by. */
+export const aboutRow = ({ about, iri }: { about: string; iri?: string }): string => (iri === undefined ? about : `${about} ${iri}`);
 
 /** What a type chip states as selected: the type of the record the page's shared selection is on, or the type the index states as its subject. */
 export const SELECTED_FOLLOWS = { selection: "selection", subject: "subject" } as const;
