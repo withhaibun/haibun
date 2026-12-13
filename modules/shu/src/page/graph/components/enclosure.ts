@@ -75,6 +75,8 @@ type EnclosureDeps = {
 	nodeMap: () => Map<string, FGNode>;
 	groupBy: () => GroupKeyMode;
 	grouped: () => boolean;
+	/** The title of each record a group names that the view doesn't draw, by its id. */
+	groupNames: () => ReadonlyMap<string, string>;
 	edgeLabelColor: () => string;
 	/** The scene's background, which a group's title is written on. */
 	background: () => string;
@@ -234,7 +236,7 @@ export class EnclosureController {
 			if (arr) arr.push(n);
 			else byKey.set(groupKeyOf(n, groupBy), [n]);
 		}
-		const titles = groupTitles(this.deps.nodeMap().values(), groupBy, roleNounFor);
+		const titles = groupTitles(this.deps.nodeMap().values(), groupBy, roleNounFor, this.deps.groupNames());
 		for (const [key, members] of byKey) {
 			// Chips are centred on the node (sprite.center = (0.5, 0.5)), so the footprint is symmetric (± rx about node.x)
 			// groupBounds' own ± rx computation covers it directly, without a per-member x shift.
