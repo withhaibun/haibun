@@ -94,7 +94,8 @@ export const rpcRequestSchema = (actualityId: z.ZodType<TActualityId>) =>
 		error: (issue) => issue.errors?.at(-1)?.[0]?.message,
 	});
 type TRpcRequestSchema = ReturnType<typeof rpcRequestSchema>;
-type TRpcRequest = z.infer<TRpcRequestSchema>;
+/** One call as its host parsed it: the envelope fields it stated, beside the id that names it among its caller's calls. */
+export type TRpcRequest = z.infer<TRpcRequestSchema>;
 
 /** The body of a host's handshake response. `lastRequestAt` states when the host's web server last served a request from outside, apart
  *  from a handshake, or null before it serves one. */
