@@ -152,8 +152,9 @@ export function queryGraph(scope: TReadScope, query: TPageQuery): Promise<TGraph
 
 /** Returns the ids of the records of each type `queries` states a class expression of, read from the graph the page holds as the site's
  *  clustered read selects them: each expression compiled by what the catalog declares, its index part run by the held graph's index and
- *  the part the site's reasoner reads read from the facts the held graph states. Throws the refusal of an expression the held graph
- *  doesn't read, such as a class other than the type, and of a query that selects more than `perTypeLimit`, each naming the query's field. */
+ *  the part the site's reasoner reads read from the facts the held graph states, at most `perTypeLimit` of each selection, which is what
+ *  the site samples of it. Throws the refusal of an expression the held graph doesn't read, such as a class other than the type, and of a
+ *  query that selects more records than a page holds, each naming the query's field. */
 export function heldSelectedRecords(
 	scope: TReadScope,
 	{ perTypeLimit, accessLevel, queries }: { perTypeLimit: number; accessLevel: AccessQueryLevel; queries: Readonly<Record<string, string>> },

@@ -26,8 +26,9 @@ function assertReached(accessLevel: AccessQueryLevel): void {
 		throw new CausedRefusal({ cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.accessLevel, stated: accessLevel, held: reach }, { do: REMEDY.edit, field: LEVEL_FIELD });
 }
 
-/** Returns the ids of the records of each type that `queries` states a class expression of, within `perTypeLimit`, compiled through the
- *  world's declarations and its reasoner. Throws the refusal of a read at a level the caller doesn't reach, and those `selectedRecords` throws. */
+/** Returns the ids of the records of each type that `queries` states a class expression of, at most `perTypeLimit` of each selection,
+ *  compiled through the world's declarations and its reasoner. Throws the refusal of a read at a level the caller doesn't reach, and those
+ *  `selectedRecords` throws. */
 export async function queriedRecords(
 	world: TWorld,
 	store: TRecordReader,
