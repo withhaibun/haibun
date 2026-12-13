@@ -124,6 +124,7 @@ export const views = {
 	graphPlacesRecords: (view: string, count: string) => `graph ${targetTerm(view)} places ${count} records on its calendar`,
 	graphTotalsEffort: (view: string, effort: string) => `graph ${targetTerm(view)} totals ${effort} of effort`,
 	graphForecastsFinish: (view: string, day: string, figures: string) => `graph ${targetTerm(view)} forecasts its finish ${day} from ${figures}`,
+	graphFigureLists: (view: string, figure: string, total: string) => `figure ${figure} of graph ${targetTerm(view)} lists ${total}`,
 	graphFollows: (view: string) => `graph ${targetTerm(view)} follows its active node`,
 	openGraphSettings: (view: string, group: string) => `open the ${group} settings of graph ${targetTerm(view)}`,
 	closeGraphSettings: (view: string, group: string) => `close the ${group} settings of graph ${targetTerm(view)}`,
@@ -186,6 +187,9 @@ const CHIP_NAMED = `compose ${TARGET} as page-role with ${CHIP}`;
 const NODE = "shu graph node";
 /** The variable that holds the count of the chip `{type}` of a graph's filter, set by `COUNT_NAMED`. */
 const COUNT = "shu graph chip count";
+/** A figure of a calendar's legend, by its name, and the total a column states of the records it lists. */
+const FIGURE_LOCATOR = concernLocator(SHU_CONCERNS["polymorphic-axis-figure"], { text: "{figure}", op: "=" });
+const TOTAL_LOCATOR = `${concernLocator(SHU_CONCERNS["query-total"])}:text-is('{total}')`;
 const COUNT_LOCATOR = concernLocator(SHU_CONCERNS["chip-group-count"], { text: "{type}", op: "=" });
 const COUNT_NAMED = `compose ${COUNT} as page-locator with ${COUNT_LOCATOR}`;
 /** The variables that hold the controls a filter column and a graph's filter press, to draw a column's records and to draw every record. */
@@ -474,6 +478,17 @@ export const backgrounds: TKirejiExport = {
 			"Read the finish a calendar forecasts",
 			[expecting("{finish} from {figures}"), holdsTextOf(T["polymorphic-axis-legend"], EXPECTED)],
 			views.graphForecastsFinish(VIEW, "{finish}", "{figures}"),
+		),
+		"Each figure of a calendar's legend is a link to the records it is read from, which opens a column that states the query selecting them and lists them, so a reader checks the figure.",
+		...proved(
+			"Read the records a figure is read from",
+			[
+				`compose ${TARGET} as page-locator with ${FIGURE_LOCATOR}`,
+				...inView(VIEW, `click ${TARGET}`),
+				`compose ${TARGET} as page-locator with ${TOTAL_LOCATOR}`,
+				`wait for ${TARGET}`,
+			],
+			views.graphFigureLists(VIEW, "{figure}", "{total}"),
 		),
 
 		"A graph's filter states on each chip how many records of it the graph shows of how many it holds, as its row's name column names the count, and its control draws every record again.",

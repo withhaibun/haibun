@@ -1,5 +1,5 @@
 /**
- * <shu-filter-column>: Query results column. Uses lit-html for the stable
+ * <shu-filter-column>: Query results column: the records a query selects, with the query, which a reader changes. Uses lit-html for the stable
  * structure (spinner, error banner, result table) and reactive `state` for
  * loading/error transitions. The contained `<shu-result-table>` keeps its
  * identity across updates via the `data-key` attribute so its inner DOM
@@ -31,6 +31,8 @@ import type { TCallOutcome } from "../pipelines/call-step.js";
 import type { TPageQuery } from "../pipelines/read-records.js";
 import { hasValue, manchesterOf } from "@haibun/core/lib/records/domains/class-expression.js";
 import { loadRenders } from "./load-renders.js";
+import { writtenExpressionField } from "./sub-search-selects.js";
+import { requestPaneFrom } from "../controllers/pane-controller.js";
 import "./shu-spinner.js";
 import "./shu-result-table.js";
 
@@ -71,12 +73,23 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 			openRef(this, { kind: REF_DENOTES.individual, target: { persistedAs: label, id: value } });
 			return;
 		}
-		this.setState({ property, value, persistedAs: label, incoming: undefined });
-		await this.fetchResults({ label, expression: hasValue(property, value), sortOrder: "desc", bound: pageBound(PAGE_ROWS), offset: 0, accessLevel: appAccessLevel() });
+		const expression = manchesterOf(hasValue(property, value));
+		this.setState({ property, value, expression, persistedAs: label, incoming: undefined });
+		await this.#readSelected(label, expression);
+	}
+
+	/** Opens the column at the records of `label` the class expression selects. */
+	async openQuery(label: string, expression: string): Promise<void> {
+		this.setState({ property: undefined, value: undefined, expression, persistedAs: label, incoming: undefined });
+		await this.#readSelected(label, expression);
+	}
+
+	#readSelected(label: string, expression: string): Promise<void> {
+		return this.fetchResults({ label, expression, sortOrder: "desc", bound: pageBound(PAGE_ROWS), offset: 0, accessLevel: appAccessLevel() });
 	}
 
 	async openProperty(property: string, label: string): Promise<void> {
-		this.setState({ property, value: undefined, persistedAs: label, incoming: undefined });
+		this.setState({ property, value: undefined, expression: undefined, persistedAs: label, incoming: undefined });
 		// Sort by the clicked property only when the topology declares it sortable; otherwise (the idField, or any field
 		// not in sortColumns, e.g. a SeqPath's id) fall back to the default sort so browsing all of this type still works
 		// instead of the store rejecting an undeclared sortBy.
@@ -85,7 +98,7 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 	}
 
 	async openIncoming(targetId: string, targetLabel: string): Promise<void> {
-		this.setState({ persistedAs: targetLabel, property: undefined, value: undefined, incoming: targetId });
+		this.setState({ persistedAs: targetLabel, property: undefined, value: undefined, expression: undefined, incoming: targetId });
 		await this.fetchIncoming(targetLabel, targetId, 50, 0);
 	}
 
@@ -127,16 +140,19 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 		await this.#page.run();
 	}
 
-	/** Opens the graph on the records this column's field value selects: its type's sample narrows to them. */
+	/** Opens the records the query a reader wrote selects, or every record of the type where the reader empties it. */
+	#changeQuery = (written: string): void => {
+		const { persistedAs } = this.state;
+		if (persistedAs === undefined) throw new Error("the column isn't opened at a type, which a query selects records of");
+		const expression = written.trim();
+		requestPaneFrom(this, expression === "" ? { paneType: "type", persistedAs } : { paneType: "filter-query", persistedAs, expression }, false);
+	};
+
+	/** Opens the graph on the records this column's query selects: its type's sample narrows to them. */
 	private drawAsGraph = (): void => {
-		const { persistedAs, property, value } = this.state;
-		if (persistedAs === undefined || property === undefined || value === undefined) throw new Error("the column isn't opened at a field's value, which the graph is drawn of");
-		const pane: TPaneOpen["pane"] = {
-			paneType: "component",
-			tag: SHU_TAG.POLYMORPHIC_GRAPH_VIEW,
-			label: "graph",
-			data: { queries: { [persistedAs]: manchesterOf(hasValue(property, value)) } },
-		};
+		const { persistedAs, expression } = this.state;
+		if (persistedAs === undefined || expression === undefined) throw new Error("the column isn't opened at a query, which the graph is drawn of");
+		const pane: TPaneOpen["pane"] = { paneType: "component", tag: SHU_TAG.POLYMORPHIC_GRAPH_VIEW, label: "graph", data: { queries: { [persistedAs]: expression } } };
 		this.dispatchEvent(new CustomEvent(SHU_EVENT.PANE_OPEN, { detail: { pane, addToSelection: false } satisfies TPaneOpen, bubbles: true, composed: true }));
 	};
 
@@ -163,18 +179,19 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 		}
 	}
 
-	/** The pane the column's listing is: the records whose edges reach a record, or whose property holds a value or is stated. */
+	/** The pane the column's listing is: the records whose edges reach a record, whose property holds a value or is stated, or that a query selects. */
 	#listing(): DesiredPane {
-		const { persistedAs, property, value, incoming } = this.state;
+		const { persistedAs, property, value, incoming, expression } = this.state;
 		if (persistedAs === undefined) throw new Error("<shu-filter-column> lists records before it is opened at a type");
 		if (incoming !== undefined) return { paneType: "filter-incoming", persistedAs, subject: incoming };
-		if (property === undefined) throw new Error(`<shu-filter-column> lists ${persistedAs} without a property or a record its edges reach`);
+		if (property === undefined && expression !== undefined) return { paneType: "filter-query", persistedAs, expression };
+		if (property === undefined) throw new Error(`<shu-filter-column> lists ${persistedAs} without a property, a query or a record its edges reach`);
 		return value === undefined ? { paneType: "filter-prop", persistedAs, predicate: property } : { paneType: "filter-eq", persistedAs, predicate: property, value };
 	}
 
-	/** A filtered list shows records of one type, so an ask or a graph from here is about that type. */
+	/** A filtered list shows records of one type, so an ask or a graph from here is about that type, narrowed by the column's query. */
 	override paneSubject(): TContextPattern[] | null {
-		return this.state.persistedAs ? [aType(this.state.persistedAs)] : null;
+		return this.state.persistedAs ? [aType(this.state.persistedAs, this.state.expression)] : null;
 	}
 
 	protected override itemsView(): TAnyShuElement | undefined {
@@ -185,7 +202,12 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 		const shown = this.#page.completed;
 		return html`
 			${this.#page.render<TemplateResult | typeof nothing>({ ...loadRenders(html`Reading the records`, this.#page), completed: () => nothing })}
-			${this.state.value === undefined ? nothing : html`<button type="button" data-concern=${SHU_CONCERNS["filter-draw-graph"]} @click=${this.drawAsGraph}>draw as graph</button>`}
+			${
+				this.state.expression === undefined
+					? nothing
+					: html`${writtenExpressionField(undefined, this.state.expression, SHU_CONCERNS["filter-query"], undefined, this.#changeQuery)}
+						<button type="button" data-concern=${SHU_CONCERNS["filter-draw-graph"]} @click=${this.drawAsGraph}>draw as graph</button>`
+			}
 			${shown ? html`<shu-result-table ${ref(this.tableRef)} style="flex:1" @row-click=${this.onRowClick} @sort-change=${this.onSortChange}></shu-result-table>` : nothing}
 		`;
 	}

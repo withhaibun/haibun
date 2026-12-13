@@ -3,7 +3,7 @@ import { SHU_CONCERNS } from "../../../domains/concern-targets.js";
 import { CONCERN_ATTRIBUTE } from "@haibun/core/lib/domains/domain-definition.js";
 import "aframe";
 import ForceGraphVR from "3d-force-graph-vr";
-import { html, nothing, type TemplateResult } from "lit";
+import { html, type TemplateResult } from "lit";
 import * as z from "zod";
 import { ShuElement, type TLinkedData } from "../../components/shu-element.js";
 import { REDUCED_MOTION_QUERY } from "../../components/styles.js";
@@ -22,9 +22,8 @@ import { linkKey, type KindTiers, type TGraphPreview } from "../derivations/focu
 import { withAxioms, type TAxiomOverlay } from "../derivations/axiom-overlay.js";
 import { quadsToGanttModel, rescheduleWrites, clusterOmittingTasks, type TGanttTask } from "../derivations/gantt-model.js";
 import { availablePaints } from "../derivations/paint-select.js";
-import { effortText } from "@haibun/core/lib/actuality/domains/record-time.js";
-import { finishDay, forecastText } from "@haibun/core/lib/records/domains/plan-forecast.js";
 import { drawnSummaryOf } from "../derivations/effort-forecast.js";
+import { axisLegendTpl } from "./axis-legend.js";
 import { ganttBarSpan, ganttExtentOf, ganttPlacementOf, type GanttScale, type GanttTarget, type TLanePlace } from "../derivations/gantt-layout.js";
 import { drawsGroups, type Adornment } from "../derivations/graph-layout.js";
 import { CameraController } from "../controllers/camera-controller.js";
@@ -780,24 +779,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			<div id="polymorphic-canvas" data-concern=${SHU_CONCERNS["polymorphic-graph-container"]} ${decorative()}></div>
 			<nav id="polymorphic-a11y" data-concern=${SHU_CONCERNS["polymorphic-a11y"]} ${labelledAs("graph guide")} ?data-shown=${this.config.readAsDocument}></nav>
 			<canvas id="polymorphic-compass" ${decorative()}></canvas>
-			${
-				legend
-					? html`<div id="polymorphic-axis-legend" data-concern=${SHU_CONCERNS["polymorphic-axis-legend"]}>
-							<div class="axis-row"><span class="axis-key">time</span><span>${legend.from} → ${legend.to}</span></div>
-							<div class="axis-row"><span class="axis-key">drawn</span><span>${legend.records} records</span></div>
-							${legend.effortMs === 0 ? nothing : html`<div class="axis-row"><span class="axis-key">effort</span><span>${effortText(legend.effortMs)}</span></div>`}
-							${
-								legend.forecast === undefined
-									? nothing
-									: html`<div class="axis-row">
-											<span class="axis-key">finish</span>
-											<span>forecast ${finishDay(legend.forecast.finishMs)}, from ${forecastText(legend.forecast)}</span>
-										</div>`
-							}
-							${legend.undated === 0 ? nothing : html`<div class="axis-row"><span class="axis-key">undated</span><span>${legend.undated} placed after their prerequisites</span></div>`}
-						</div>`
-					: ""
-			}
+			${legend ? html`<div id="polymorphic-axis-legend" data-concern=${SHU_CONCERNS["polymorphic-axis-legend"]}>${axisLegendTpl(legend)}</div>` : ""}
 		`;
 	}
 

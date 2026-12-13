@@ -124,7 +124,13 @@ export const AnnotatedBodySchema = z.object({ hiddenKinds: z.array(z.string()) }
 
 /** A filter column's listing: the records of a type whose property holds a value, or whose edges reach the record
  *  `incoming` names, as the `filter-incoming` pane addresses it. */
-export const FilterColumnSchema = z.object({ persistedAs: z.string().optional(), property: z.string().optional(), value: z.string().optional(), incoming: z.string().optional() });
+export const FilterColumnSchema = z.object({
+	persistedAs: z.string().optional(),
+	property: z.string().optional(),
+	value: z.string().optional(),
+	incoming: z.string().optional(),
+	expression: z.string().optional(),
+});
 
 // --- Breadcrumb ---
 

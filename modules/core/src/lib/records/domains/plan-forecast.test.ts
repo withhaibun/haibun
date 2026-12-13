@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { finishDay, forecastText, planForecastOf, type TPlanRecord } from "./plan-forecast.js";
+import { finishDay, forecastParts, forecastRecordsOf, forecastText, planForecastOf, type TPlanRecord } from "./plan-forecast.js";
 
 const NOW = Date.parse("2026-12-10T12:00:00Z");
 const MINUTE = 60_000;
@@ -55,6 +55,17 @@ describe("the forecast of a plan", () => {
 	});
 });
 
+describe("the records a forecast's figures are read from", () => {
+	it("are the unfinished records that estimate work, the unfinished ones a lane is at, and the finished ones that weigh the estimates", () => {
+		const { open, atWork, weighed } = forecastRecordsOf(PLAN);
+		expect([open, atWork, weighed]).toEqual([
+			[PLAN[0], PLAN[1]],
+			[PLAN[0], PLAN[1]],
+			[PLAN[3], PLAN[4]],
+		]);
+	});
+});
+
 describe("the words a plan states its forecast in", () => {
 	const forecast = planForecastOf(
 		[record({ effortMs: 2 * HOUR + 30 * MINUTE, startedMs: at(-1) }), record({ status: "schema:ActiveActionStatus", effortMs: 30 * MINUTE }), record({ effortMs: 45 * MINUTE })],
@@ -68,6 +79,13 @@ describe("the words a plan states its forecast in", () => {
 	it("states the share the finished rows took over or under their estimates", () => {
 		expect(forecastText({ ...forecast, ratio: 1.26 })).toBe("3 h 45 min of open work, 2 records at a time, plus 26% for past overruns");
 		expect(forecastText({ ...forecast, ratio: 0.5 })).toBe("3 h 45 min of open work, 2 records at a time, less 50% as past work ran early");
+	});
+
+	it("states each figure as a part of its own, named by the records it is read from, which the whole text joins", () => {
+		const parts = forecastParts({ ...forecast, ratio: 1.26 });
+		expect(parts.map(({ of }) => of)).toEqual(["open", "atWork", "weighed"]);
+		expect(parts.map(({ text }) => text).join(", ")).toBe(forecastText({ ...forecast, ratio: 1.26 }));
+		expect(forecastParts(forecast).map(({ of }) => of)).toEqual(["open", "atWork"]);
 	});
 
 	it("names one lane as one lane", () => {
