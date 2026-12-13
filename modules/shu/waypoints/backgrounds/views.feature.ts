@@ -471,7 +471,7 @@ export const backgrounds: TKirejiExport = {
 		"A calendar whose records state the work they estimate and the time they took forecasts the day its rows' work runs out, naming the work that is left, the share its finished rows ran to what they estimated, and the lanes that share the work, so a reader weighs the forecast against the rows it read.",
 		...proved(
 			"Read the finish a calendar forecasts",
-			[expecting("{finish} from {figures}"), holdsTextOf(T["polymorphic-axis-legend"], EXPECTED)],
+			[expecting("forecast {finish}, from {figures}"), holdsTextOf(T["polymorphic-axis-legend"], EXPECTED)],
 			views.graphForecastsFinish(VIEW, "{finish}", "{figures}"),
 		),
 
