@@ -3,6 +3,8 @@
  * makes: at most the records-per-class setting of them, with the type's cluster stating what the sample left out. A query at a level the
  * caller doesn't reach is refused by the cause a caller reads.
  */
+import { CONFORMANCE_DOMAINS, CONFORMANCE_RELATIONS, CONFORMANCE_TYPES } from "@haibun/core/lib/test/quad-store-conformance.js";
+import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { describe, expect, it } from "vitest";
 import { Access, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
@@ -62,6 +64,21 @@ describe("a clustered read with a query for a type", () => {
 		const cluster = clusters.find(({ type }) => type === TASK);
 		expect(cluster?.sampledSubjects, "the sample holds one of the two records the query selects").toHaveLength(1);
 		expect(cluster, "the type's records the sample leaves out are the ones it states").toMatchObject({ totalCount: 3, omittedCount: 2 });
+	});
+
+	it("takes that count as it does without a query: a record before its parts, each part it leaves out counted under it", async () => {
+		const { issue: ISSUE } = CONFORMANCE_TYPES;
+		const domains = Object.values(CONFORMANCE_DOMAINS);
+		const store = storeOfDomains(domains, OPEN_TEST_LEVELS);
+		const issue = (id: string, generatedAtTime: string, more: Record<string, unknown> = {}) =>
+			store.merge({ "@type": ISSUE, id, status: "open", generatedAtTime, accessLevel: Access.public, ...more });
+		await issue("whole", "2026-12-10T00:00:00.000Z");
+		// The part is newer than its whole, so a read of the selection returns it first.
+		await issue("part", "2026-12-11T00:00:00.000Z", { [CONFORMANCE_RELATIONS.partOf]: referenceTo(ISSUE, "whole") });
+		const world = { ...getDefaultWorld(), domains: mapDefinitionsToDomains(domains, resolveOrigin) };
+		world.shared.getStore = () => store;
+		const { clusters } = await clusteredQuads(world, { perTypeLimit: 1, accessLevel: AccessQuery.all, queries: { [ISSUE]: manchesterOf(hasValue("status", "open")) } });
+		expect(clusters.find(({ type }) => type === ISSUE)).toMatchObject({ sampledSubjects: ["whole"], omittedUnder: { whole: 1 } });
 	});
 
 	it("refuses a query at a level the caller's reading doesn't reach", async () => {

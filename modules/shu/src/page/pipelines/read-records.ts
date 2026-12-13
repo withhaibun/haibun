@@ -5,6 +5,7 @@
  * site's refusal is what it returns, a record it doesn't hold among them. The page reads what it holds only of a type the
  * catalog declares, and otherwise the site's failure is what the read throws.
  */
+import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import * as z from "zod";
 import {
 	DensityQuerySchema,
@@ -152,12 +153,11 @@ export function queryGraph(scope: TReadScope, query: TPageQuery): Promise<TGraph
 
 /** Returns the ids of the records of each type `queries` states a class expression of, read from the graph the page holds as the site's
  *  clustered read selects them: each expression compiled by what the catalog declares, its index part run by the held graph's index and
- *  the part the site's reasoner reads read from the facts the held graph states, at most `perTypeLimit` of each selection, which is what
- *  the site samples of it. Throws the refusal of an expression the held graph doesn't read, such as a class other than the type, and of a
+ *  the part the site's reasoner reads read from the facts the held graph states. Throws the refusal of an expression the held graph doesn't read, such as a class other than the type, and of a
  *  query that selects more records than a page holds, each naming the query's field. */
 export function heldSelectedRecords(
 	scope: TReadScope,
-	{ perTypeLimit, accessLevel, queries }: { perTypeLimit: number; accessLevel: AccessQueryLevel; queries: Readonly<Record<string, string>> },
+	{ accessLevel, queries }: { accessLevel: AccessQueryLevel; queries: Readonly<Record<string, string>> },
 ): Promise<TOnlyRecords> {
 	const catalog = scope.catalog();
 	const relOf = (type: string, property: string): string | undefined => catalog.fieldRels[type]?.[property];
@@ -167,12 +167,12 @@ export function heldSelectedRecords(
 			const { filters, entailed } = compiledExpression(parseClassExpression(expression), label, heldFilterable(catalog));
 			const named = entailed === undefined ? undefined : [...heldMembers(entailed, label, await scope.held().all(), relOf)];
 			if (named?.length === 0) return { none: true };
-			return { query: GraphQuerySchema.parse({ label, filters, accessLevel, bound: pageBound(perTypeLimit), ...(named === undefined ? {} : { named }) }) };
+			return { query: GraphQuerySchema.parse({ label, filters, accessLevel, bound: pageBound(MAX_PAGE_ROWS), ...(named === undefined ? {} : { named }) }) };
 		} catch (err) {
 			return { refused: errorDetail(err) };
 		}
 	};
-	return selectedRecords(compile, scope.held(), heldIdOf, { perTypeLimit, queries });
+	return selectedRecords(compile, scope.held(), heldIdOf, queries);
 }
 
 /** Returns a record with its edges. The call states the requested access level where the selected step declares that argument. */

@@ -8,6 +8,7 @@ import { AccessQuery } from "../../domains/resources.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { CausedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
 import { pageBound, type TOnlyRecords } from "../../steps/domains/quad-types.js";
+import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 import type { TWorld } from "../../actuality/domains/world.js";
 import { compiledRead } from "./record-query.js";
 import type { TRecordReader } from "./record-reads.js";
@@ -26,15 +27,14 @@ function assertReached(accessLevel: AccessQueryLevel): void {
 		throw new CausedRefusal({ cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.accessLevel, stated: accessLevel, held: reach }, { do: REMEDY.edit, field: LEVEL_FIELD });
 }
 
-/** Returns the ids of the records of each type that `queries` states a class expression of, at most `perTypeLimit` of each selection,
- *  compiled through the world's declarations and its reasoner. Throws the refusal of a read at a level the caller doesn't reach, and those
+/** Returns the ids of the records of each type that `queries` states a class expression of, compiled through the world's declarations and its reasoner. Throws the refusal of a read at a level the caller doesn't reach, and those
  *  `selectedRecords` throws. */
 export async function queriedRecords(
 	world: TWorld,
 	store: TRecordReader,
-	{ perTypeLimit, accessLevel, queries }: { perTypeLimit: number; accessLevel: AccessQueryLevel; queries: Readonly<Record<string, string>> },
+	{ accessLevel, queries }: { accessLevel: AccessQueryLevel; queries: Readonly<Record<string, string>> },
 ): Promise<TOnlyRecords> {
 	assertReached(accessLevel);
-	const compile = (label: string, expression: string) => compiledRead(world, { label, expression, accessLevel, bound: pageBound(perTypeLimit) });
-	return await selectedRecords(compile, store, readIdOf, { perTypeLimit, queries });
+	const compile = (label: string, expression: string) => compiledRead(world, { label, expression, accessLevel, bound: pageBound(MAX_PAGE_ROWS) });
+	return await selectedRecords(compile, store, readIdOf, queries);
 }

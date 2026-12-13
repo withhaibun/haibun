@@ -137,7 +137,7 @@ function resourceRels(world: TWorld): ReturnType<typeof buildResourceRels> {
 export async function clusteredQuads(world: TWorld, request: TClusteredRequest): Promise<TClusteredQuads> {
 	const perTypeLimit = pageLimit("getClusteredQuads", request.perTypeLimit);
 	const { queries } = request;
-	const only = queries === undefined ? undefined : await queriedRecords(world, world.shared.getStore(), { perTypeLimit, accessLevel: request.accessLevel, queries });
+	const only = queries === undefined ? undefined : await queriedRecords(world, world.shared.getStore(), { accessLevel: request.accessLevel, queries });
 	const result = await clustered(world)({ perTypeLimit, types: request.types, accessLevel: storeScopeFor(request.accessLevel), records: "drawn", scope: request.scope, only });
 	const rels = resourceRels(world);
 	const model = new QuadGraphModel(

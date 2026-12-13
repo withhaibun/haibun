@@ -62,7 +62,7 @@ export class GraphDataController {
 			held: cachedGraph,
 			model,
 			accessLevel: accessLevel(),
-			heldSelected: (perTypeLimit: number, queries: Readonly<Record<string, string>>) => heldSelectedRecords({ perTypeLimit, accessLevel: accessLevel(), queries }),
+			heldSelected: (queries: Readonly<Record<string, string>>) => heldSelectedRecords({ accessLevel: accessLevel(), queries }),
 		};
 		return readSnapshot(scope, pageGraphSnapshots(), { scope: this.scope(), perTypeLimit, types, queries, again: true });
 	}
