@@ -2,6 +2,7 @@
  * <shu-graph-query>: the query of the graph store, as the address states it, and its rows in a result table: sorted,
  * read a window at a time, and selected one or several at a time.
  */
+import type { LitElement } from "lit";
 import { roleOf } from "./accessible-attributes.js";
 import { holdsTaskStates, taskStatesReads } from "../derivations/task-states.js";
 import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
@@ -40,7 +41,7 @@ import type { ShuRecordStream, TStreamLayout } from "./shu-record-stream.js";
 import { selectedAfter } from "../derivations/row-selection.js";
 import { rowTypeOf } from "../derivations/record-fields.js";
 import { availableLayouts, resolveLayout } from "../derivations/index-layout.js";
-import { SHU_VIEWPORT_CSS, listWith, shuBaseStyles, shuIconButtonStyles } from "./styles.js";
+import { SHU_VIEWPORT_CSS, listWith, shuBaseStyles, shuFieldRowStyles, FIELD_ROW_CLASS, shuIconButtonStyles } from "./styles.js";
 import { emptyState, waitingTpl } from "./empty-state.js";
 import type { ShuResultTable } from "./shu-result-table.js";
 import "./shu-result-table.js";
@@ -68,7 +69,7 @@ import "./shu-combobox.js";
 import "./shu-index-summary.js";
 import "./shu-chip-group.js";
 import type { TChip } from "./shu-chip-group.js";
-import { INDEX_SUB_SEARCH, subSearchSelects, subSearchesOfType, withSubSearch, withWritten } from "./sub-search-selects.js";
+import { INDEX_SUB_SEARCH, subSearchSelects, subSearchesOfType, withSubSearch, withWritten, writtenExpressionField } from "./sub-search-selects.js";
 import { foundRef, joinedParts, summaryParts, summaryPartKey } from "./shu-index-summary.js";
 import { INDEX_ORDER, indexOrder, listedTypes, ORDER_DIRECTION, orderText, queryOfType, type TIndexOrder } from "../derivations/index-query.js";
 import { accessOf, accessScope, accessScopeText, type TAccessScope } from "../derivations/access.js";
@@ -112,13 +113,14 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		css`
 		:host { height: 100%; overflow: hidden; }
 		.results-pane { ${unsafeCSS(SHU_VIEWPORT_CSS)} position: relative; }
-		.index-settings { display: flex; flex-wrap: wrap; align-items: center; gap: var(--shu-space-3); padding: var(--shu-space-1) var(--shu-space-2); }
+		.index-settings { padding: var(--shu-space-1) var(--shu-space-2); }
 		.index-summary { padding: var(--shu-space-1) var(--shu-space-2); font-size: var(--shu-font-sm); color: var(--shu-fg-muted); overflow-wrap: anywhere; }
 		.index-summary .summary-control { font: inherit; color: var(--shu-fg); background: none; border: none; padding: 0; cursor: pointer; text-decoration: underline dotted; }
 		.index-summary .count { color: var(--shu-fg); font-weight: 500; }
 		.empty { padding: var(--shu-space-3); display: flex; flex-direction: column; gap: var(--shu-space-3); align-items: flex-start; }
 		.type-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--shu-space-2) var(--shu-space-4); }
 	`,
+		shuFieldRowStyles,
 	];
 
 	static schema = QueryViewSchema;
@@ -287,9 +289,9 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		return subSearchesOfType(this.qLabel, viewQuery.signals.x.get());
 	}
 
-	/** Sets the sub-search of `field` to `value`, or clears it where `value` is empty, keeping the rest of the expression. */
-	#applySubSearch(field: string, value: string): void {
-		this.#apply({ x: withSubSearch(this.qLabel, viewQuery.signals.x.get(), field, value) });
+	/** Sets the sub-search of `field` to `values`, or clears it where there are none, keeping the rest of the expression. */
+	#applySubSearch(field: string, values: readonly string[]): void {
+		this.#apply({ x: withSubSearch(this.qLabel, viewQuery.signals.x.get(), field, values) });
 	}
 
 	/** Sets the expression a reader wrote, keeping the sub-searches, each as the restriction its field takes. */
@@ -701,6 +703,8 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		await this.updateComplete;
 		const control = this.renderRoot.querySelector<HTMLElement>(concernSelector(setting));
 		if (control === null) throw new Error(`the Index settings don't show the control ${summaryPartKey(setting)} that the summary opens`);
+		// A control that is an element of its own, such as a field of several choices, takes the focus once it has drawn.
+		await (control as Partial<Pick<LitElement, "updateComplete">>).updateComplete;
 		control.focus();
 	};
 
@@ -727,17 +731,13 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		const concern = this.indexedType;
 		const shown = resolveLayout(viewQuery.signals.layout.get(), concern);
 		const label = this.qLabel;
-		const { written } = this.#subSearches();
-		return html`<div class="index-settings" data-concern=${SHU_CONCERNS["index-settings"]}>
+		return html`<div class="index-settings ${FIELD_ROW_CLASS}" data-concern=${SHU_CONCERNS["index-settings"]}>
 			<shu-field label=${fieldLabel(ViewQuerySchema.shape.label)}
 				><shu-combobox concern=${SHU_CONCERNS["type-select"]} label=${fieldLabel(ViewQuerySchema.shape.label)} placeholder="type..." .options=${this.#typeOptions} .value=${label === undefined ? "" : label}
 					@combo-change=${(e: CustomEvent<{ value: string }>) => this.chooseType(e.detail.value)}></shu-combobox
 			></shu-field>
-			${subSearchSelects(label, viewQuery.signals.x.get(), INDEX_SUB_SEARCH, (field, value) => this.#applySubSearch(field, value))}
-			<shu-field label=${fieldLabel(ViewQuerySchema.shape.x)}
-				><input type="text" class="expression" data-concern=${SHU_CONCERNS["expression"]} .value=${written === undefined ? "" : written} placeholder="such as folder value &quot;Drafts&quot;"
-					@change=${(e: Event) => this.#applyWritten((e.target as HTMLInputElement).value)}
-			/></shu-field>
+			${subSearchSelects(label, viewQuery.signals.x.get(), INDEX_SUB_SEARCH, (field, values) => this.#applySubSearch(field, values))}
+			${writtenExpressionField(label, viewQuery.signals.x.get(), SHU_CONCERNS["expression"], undefined, (written) => this.#applyWritten(written))}
 			<shu-field label=${fieldLabel(ViewQuerySchema.shape.layout)}
 				>${segmentedGroup(fieldLabel(ViewQuerySchema.shape.layout), availableLayouts(concern).map(layoutChoice), shown.ok ? shown.layout : undefined, (layout) => this.#showAs(layout))}</shu-field
 			>

@@ -23,8 +23,9 @@ import { GRAPH_LINK_CURVATURE } from "../derivations/ego-layout.js";
 import { linkKey } from "../derivations/model-hash.js";
 import { DEFAULT_SPINE_RELATIONS, spineLayout, spineLinkCurvature, spineLinkWidth, type TSpineModel, type TSpineRelations } from "../derivations/spine-layout.js";
 import { truncateLabel } from "../derivations/layout-forces.js";
-import type { GanttScale, GanttTarget, TLanePlace } from "../derivations/gantt-layout.js";
-import type { TPlanForecast } from "@haibun/core/lib/records/domains/plan-forecast.js";
+import type { GanttTarget, TGanttPlacement, TLanePlace } from "../derivations/gantt-layout.js";
+import type { TDrawnSummary } from "../derivations/effort-forecast.js";
+import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { linkEndId, type FGLink, type FGNode } from "../domains/graph-types.js";
 import { presentationForType } from "../derivations/type-presentation.js";
 import type { NodeMark } from "../domains/graph-scene.js";
@@ -50,17 +51,19 @@ type LanePlacement = { x?: number; y: number; z?: number };
 type MarkTime = { start: number; end: number; zExtent: number };
 
 /** Live caches the component exposes; every getter is read at CALL time so a per-repaint-refreshed map is current. */
-/** What a view's axes mean, for the reader: the span its time axis covers, the rows it draws, how many of those rows no record dates,
- *  which are placed after their prerequisites, and the finish the rows it holds forecast, with the figures read from them. */
-export type TAxisLegend = { from: string; to: string; count: number; undated: number; effortMs: number; forecast?: TPlanForecast };
+/** A day of a calendar's span, with the records placed at it. */
+type TSpanEnd = { day: string; records: TRecordName[] };
+/** What a view's axes mean, for the reader: the span its time axis covers, the rows it draws, those no record dates, which are placed
+ *  after their prerequisites, and the finish the rows it holds forecast, each with the records it is read from. */
+export type TAxisLegend = { from: TSpanEnd; to: TSpanEnd; undated: TRecordName[] } & TDrawnSummary;
 
 export type RenderTypeDeps = {
 	ganttTarget: (id: string) => GanttTarget | undefined;
 	lanePlace: (id: string) => TLanePlace | undefined; // where the calendar placed a shown node, a task or not
-	/** The calendar the bars were placed on and how many were placed: what the gantt axis legend names. */
-	ganttPlacement: () => { scale?: GanttScale; count: number; undated: number; effortMs: number };
-	/** The finish the records the view holds forecast, or undefined where they state no work to forecast. */
-	ganttForecast: () => TPlanForecast | undefined;
+	/** The calendar the bars were placed on, and the records at each end of it and with no date: what the gantt axis legend names. */
+	ganttPlacement: () => TGanttPlacement;
+	/** What the records the view draws state together, which the gantt axis legend states. */
+	drawnSummary: () => TDrawnSummary;
 };
 
 /** The data the SequenceRenderType reads to derive its actors/messages + lane layout: the visible graph (nodes + edges,
@@ -128,6 +131,8 @@ export interface RenderType {
 	 *  role/type enclosure boxes don't apply: true suppresses them while this view is active. The 2D sequence likewise
 	 *  suppresses them (it doesn't have 3D enclosures at all). */
 	readonly suppressesGrouping: boolean;
+	/** Whether the view groups by the reader's choice, in group cells or in sections of its lanes, so the controls offer it. */
+	readonly offersGrouping: boolean;
 	/** This view's OWN control fragment for the shared control bar, or `nothing` when the view doesn't add controls of its own. */
 	controls(ctx: RenderTypeControlsCtx): ControlsFragment;
 	/** Depth scale factor multiplying free `depthZ` (`1` in force, `LAYERED_Z_FACTOR` in structural `{x,y}` layouts). */
@@ -186,6 +191,9 @@ abstract class BaseRenderType implements RenderType {
 	/** Grouping controls are offered unless the view forces grouping off: the same declaration, read for the controls. */
 	get suppressesGrouping(): boolean {
 		return this.forces.grouped === false;
+	}
+	get offersGrouping(): boolean {
+		return !this.suppressesGrouping;
 	}
 	controls(_ctx: RenderTypeControlsCtx): ControlsFragment {
 		return nothing;
@@ -271,13 +279,24 @@ export class GanttRenderType extends BaseRenderType {
 	override readonly hashFoldsZ = true;
 	override readonly forces: TViewForces = LANE_FORCES;
 	override readonly drawsCalendarAxis = true;
+	/** A calendar places no node in a group cell, and sections its lanes by the reader's grouping. */
+	override get offersGrouping(): boolean {
+		return true;
+	}
 	override readonly readsWhole = true;
 	override axisLegend(): TAxisLegend | null {
-		const { scale, count, undated, effortMs } = this.deps.ganttPlacement();
-		if (!scale || count === 0) return null;
+		const { scale, first, last, undated } = this.deps.ganttPlacement();
+		if (!scale) return null;
+		const summary = this.deps.drawnSummary();
+		const drawn = new Map(summary.records.map((record) => [record.id, record]));
+		const recordsOf = (ids: readonly string[]): TRecordName[] => ids.flatMap((id) => drawn.get(id) ?? []);
 		const day = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
-		const forecast = this.deps.ganttForecast();
-		return { from: day(scale.min), to: day(scale.min + scale.span), count, undated, effortMs, ...(forecast === undefined ? {} : { forecast }) };
+		return {
+			from: { day: day(scale.min), records: recordsOf(first) },
+			to: { day: day(scale.min + scale.span), records: recordsOf(last) },
+			undated: recordsOf(undated),
+			...summary,
+		};
 	}
 }
 

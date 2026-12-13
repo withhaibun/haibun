@@ -66,6 +66,8 @@ export type TCatalog = {
 	roleEdgeLabels: readonly string[];
 	/** The edges that name the record a record is part of: each edge whose relation is a subproperty of isPartOf, by name. */
 	containerEdgeLabels: readonly string[];
+	/** The edges whose record groups a graph's nodes on an axis: the role edges, the container edges, and every edge to one record type. */
+	groupEdgeLabels: readonly string[];
 	roleEdgeLabelSet: ReadonlySet<string>;
 	fromActorEdgeLabels: ReadonlySet<string>;
 	toActorEdgeLabels: ReadonlySet<string>;
@@ -147,6 +149,7 @@ function derive({ concerns, domains }: TCatalogSource): TCatalog {
 		edgeRels: {},
 		roleEdgeLabels: [],
 		containerEdgeLabels: [],
+		groupEdgeLabels: [],
 		roleEdgeLabelSet: new Set(),
 		fromActorEdgeLabels: new Set(),
 		toActorEdgeLabels: new Set(),
@@ -209,14 +212,19 @@ function derive({ concerns, domains }: TCatalogSource): TCatalog {
 	const roleEdgeLabels = [...actorEdgeWeights(concerns, LinkRelations.IN_ROLE_OF.rel, roleRels()).entries()]
 		.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
 		.map(([k]) => k);
+	const containerEdgeLabels = Object.entries(catalog.edgeRels)
+		.filter(([, rel]) => isSubPropertyOf(rel, LinkRelations.PART_OF.rel))
+		.map(([edge]) => edge)
+		.sort();
+	const recordEdgeLabels = Object.keys(catalog.edgeRanges)
+		.flatMap((label) => Object.keys(edgeSubSearchRanges(catalog, label)))
+		.sort();
 	return {
 		...catalog,
 		roleEdgeLabels,
 		roleEdgeLabelSet: new Set(roleEdgeLabels),
-		containerEdgeLabels: Object.entries(catalog.edgeRels)
-			.filter(([, rel]) => isSubPropertyOf(rel, LinkRelations.PART_OF.rel))
-			.map(([edge]) => edge)
-			.sort(),
+		containerEdgeLabels,
+		groupEdgeLabels: [...new Set([...roleEdgeLabels, ...containerEdgeLabels, ...recordEdgeLabels])],
 		fromActorEdgeLabels: new Set(actorEdgeWeights(concerns, LinkRelations.FROM_ACTOR.rel, fromActorRels()).keys()),
 		toActorEdgeLabels: new Set(actorEdgeWeights(concerns, LinkRelations.TO_ACTOR.rel, toActorRels()).keys()),
 		roleNouns,

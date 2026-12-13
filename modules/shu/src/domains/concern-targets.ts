@@ -101,12 +101,15 @@ export const {
 	"turn-held": plain("The statement of the actions the last turn held"),
 
 	// A row of toggle chips, which every group of chips renders through.
+	"chip-group-body": keyed("A chip's body, which opens its panel, by the name of what the chip shows"),
 	"chip-group-count": keyed("A chip's count, which states how many of its records the host shows of how many it holds, by the chip"),
 
 	// The graph's filter.
-	"filter-draw-graph": plain("The filter column's control that opens the graph on the records its field value selects"),
+	"filter-draw-graph": plain("The filter column's control that opens the graph on the records its query selects"),
+	"filter-query": plain("The class expression that states which records a filter column lists, which a reader changes"),
 	"graph-filter-query": keyed("A sub-search of a type in the graph filter, by the type, a hyphen and its field, narrowing the records the graph draws of the type"),
 	"graph-filter-query-option": keyed("A value of a graph filter sub-search, by its type, a hyphen, the field, a hyphen, `option`, a hyphen and the value"),
+	"graph-filter-expression": keyed("The class expression that states which records of a type the graph draws, by the type, which a reader writes"),
 	"graph-filter-queries-clear": plain("The graph filter's control that draws every record of each type, clearing the sub-searches"),
 	"graph-filter-solo": plain("The graph filter's control that shows one type alone"),
 	"graph-filter-search": plain("The graph filter's field of the words a search matches against the drawn nodes"),
@@ -354,7 +357,9 @@ export const {
 	"polymorphic-a11y-lanes": plain("The reading's list of the lifelines a view built on actors draws"),
 	"polymorphic-edge": keyed("A relation button in the graph's reading, by its source, predicate and target, each after its length"),
 	"polymorphic-axis-legend": plain("What the axes mean where a view gives them a meaning"),
+	"polymorphic-axis-figure": keyed("A figure of the axis legend, by its name, as a link to the query of the records it is read from"),
 	"polymorphic-counts": plain("The graph's status line: what it shows, what it omits and the access of its records"),
+	"polymorphic-no-adapter": plain("What the graph's status line states in place of its counts, where the browser gives the graph's renderer no WebGL2 adapter"),
 	"polymorphic-main-cam": plain("The graph's camera"),
 	"polymorphic-view-type": plain("The choice of how the graph is drawn"),
 	"polymorphic-flatten": plain("The control that draws the graph flat"),
@@ -449,6 +454,10 @@ export type TShuConcern = (typeof SHU_CONCERNS)[keyof typeof SHU_CONCERNS];
 /** A page element's concern, and its key where its target is keyed, as the page states them in `data-concern` and `data-concern-key`. */
 export const PageConcernSchema = z.object({ concern: z.string().refine(isConcernCurie, "a concern is a CURIE"), key: z.string().min(1).optional() }).strict();
 export type TPageConcern = Readonly<z.infer<typeof PageConcernSchema>>;
+
+/** The key of the page target of one choice of a field that takes several, by the field's key and the choice's value; the choice of any, which clears the others, has no value. */
+export const choiceKeyOf = (field: string, value = ""): string => `${field}-option-${value}`;
+
 /** Returns the concern of the shu target `local`, with `key` where the target is keyed, as a page element states it. */
 export const pageConcern = (local: keyof typeof SHU_CONCERNS, key?: string): TPageConcern =>
 	key === undefined ? { concern: SHU_CONCERNS[local] } : { concern: SHU_CONCERNS[local], key };

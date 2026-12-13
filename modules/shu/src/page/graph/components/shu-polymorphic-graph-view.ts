@@ -37,7 +37,8 @@ import { callStep } from "../../controllers/read-controller.js";
 import { reschedule } from "../controllers/reschedule-controller.js";
 import { READ_AGAIN, type TPageRefusal } from "../../domains/refusal.js";
 import { taskStatesShown } from "../../derivations/task-states.js";
-import { statedCounts, type TLatestStep } from "../derivations/summary.js";
+import { statedDrawing, type TLatestStep } from "../derivations/summary.js";
+import { graphDrawing } from "../controllers/drawing-controller.js";
 import { causeSaid } from "@haibun/core/lib/domains/refusal.js";
 import { appAccessLevel, viewQuery } from "../../controllers/view-query-controller.js";
 import { ClockController } from "../../controllers/clock-controller.js";
@@ -89,7 +90,7 @@ const FISHEYE_CSS = `
 	${viewHeadCss("shu-polymorphic-graph-view")}
 	shu-polymorphic-graph-view .view-status { width: 100%; min-width: 0; display: flex; align-items: center; gap: var(--shu-space-2); min-height: calc(1lh + 2 * var(--shu-space-1)); white-space: nowrap; }
 	shu-polymorphic-graph-view .view-status > * { overflow: hidden; text-overflow: ellipsis; }
-	shu-polymorphic-graph-view #polymorphic-counts { flex: 1 1 0; min-width: 0; color: var(--shu-fg-muted); }
+	shu-polymorphic-graph-view #polymorphic-counts, shu-polymorphic-graph-view #polymorphic-no-adapter { flex: 1 1 0; min-width: 0; color: var(--shu-fg-muted); }
 	shu-polymorphic-graph-view #polymorphic-step { flex: 0 0 auto; max-width: 100%; background: var(--shu-fg); color: var(--shu-bg); padding: var(--shu-space-1) var(--shu-space-3); border-radius: var(--shu-radius); font-weight: 600; }
 `;
 // U-DECISION: the latest-step chip keeps its whole text on the one status line and the counts give way to it, cut with an
@@ -188,8 +189,12 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	// data. type + role are always offered, so they seed the pre-data render; suppressesGrouping is false in the force view.
 	private groupByAxes: string[] = ["type", "role"];
 	private forces: TViewForces = {};
+	private offersGrouping = true;
 	/** What the graph shows, as the scene last counted it, which the status line states. */
 	private counts: GraphSceneChangedDetail["counts"] | null = null;
+	/** What this browser gives the scene to draw with, read once as the view is made: where it hands no WebGL2 adapter, nothing of the
+	 *  graph reaches the screen, and the status line states the lack rather than the counts of a drawing it was never given. */
+	readonly #drawing = graphDrawing();
 	/** The access of the records the graph shows, against their types' declared levels, which the status line states once for the graph. */
 	#access: TAccessScope = accessScope([]);
 	/** The latest step the graph shows, which the status line states, or the refusal of a sample that holds it without its label. */
@@ -399,7 +404,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 
 	override render(): TemplateResult {
 		const open = this.state.openSettings;
-		const counts = this.counts === null ? "" : statedCounts(this.counts, this.state.prune, this.#access);
+		const drawing = statedDrawing(this.#drawing, this.counts, this.state.prune, this.#access);
 		return html`
 			${safeHTML(styleHtml(FISHEYE_CSS))}
 			<div class="view-root">
@@ -472,7 +477,11 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 					${this.refusalShown(this.snapshotRefusal)}
 					${this.refusalShown(taskStatesShown(this.taskStatesRead).refusal)}
 					${this.refusalShown(this.rescheduleRefusal === null ? undefined : this.rescheduleRefusal)}
-					<span id="polymorphic-counts" data-concern=${SHU_CONCERNS["polymorphic-counts"]} title=${counts}>${counts}</span>
+					${
+						this.#drawing.draws
+							? html`<span id="polymorphic-counts" data-concern=${SHU_CONCERNS["polymorphic-counts"]} title=${drawing}>${drawing}</span>`
+							: html`<span id="polymorphic-no-adapter" data-concern=${SHU_CONCERNS["polymorphic-no-adapter"]}>${drawing}</span>`
+					}
 					${"refused" in this.latestStep ? this.refusalShown({ error: causeSaid(this.latestStep.refused), remedy: READ_AGAIN }) : nothing}
 					<span id="polymorphic-step" data-concern=${SHU_CONCERNS["polymorphic-latest-step"]} ?hidden=${!("label" in this.latestStep && this.latestStep.label)}>${"label" in this.latestStep ? this.latestStep.label : ""}</span>
 				</div>
@@ -499,6 +508,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 				.choices=${VIEW_TYPES}
 				.groupByAxes=${this.groupByAxes}
 				.forces=${this.forces}
+				.offersGrouping=${this.offersGrouping}
 				.scenes=${this.sceneNames}
 				.activeScene=${this.activeScene}
 				.sceneError=${this.sceneError}
@@ -584,6 +594,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		// dirty-checks a new array each repaint and re-renders its controls without a change.
 		if (d.groupByAxes.join("\0") !== this.groupByAxes.join("\0")) this.groupByAxes = d.groupByAxes;
 		this.forces = d.forces;
+		this.offersGrouping = d.offersGrouping;
 		this.counts = d.counts;
 		// U-DECISION: the graph states its records' access once, on the status line above both of its media, the canvas and the
 		// guide, as the index states it above its records; a record's own level stays in its pane's Details.

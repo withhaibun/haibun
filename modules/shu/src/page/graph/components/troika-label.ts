@@ -375,6 +375,9 @@ export function plateGeometry(textBounds: readonly [number, number, number, numb
 	return { w: maxX - minX + 2 * pad, h: maxY - minY + 2 * pad, cx: (minX + maxX) / 2, cy: (minY + maxY) / 2 };
 }
 
+/** The words of a name a label cut to its mark's width always keeps. */
+export const LABEL_MIN_WORDS = 3;
+
 /** The character a label that is cut to its mark's width ends with. */
 export const LABEL_ELLIPSIS = "\u2026";
 
@@ -395,15 +398,37 @@ const cutText = (drawn: string, length: number): string => {
 	return length <= 0 ? "" : `${kept}${drawnText(LABEL_ELLIPSIS)}`;
 };
 
+/** Returns how many characters of `text` its first `LABEL_MIN_WORDS` words end within: all of them where it holds no more words than that.
+ *  A word holds a letter or a digit, so a mark before a name, such as a task's state, doesn't count as one. */
+const leastLength = (text: string): number => {
+	const last = [...text.matchAll(/\S*[\p{L}\p{N}]\S*/gu)][LABEL_MIN_WORDS - 1];
+	return last === undefined ? text.length : last.index + last[0].length;
+};
+
+/** The width of the outline drawn around a label's glyphs in its `halo` colour, as a share of its font size. */
+const HALO_OUTLINE = "15%";
+
 /** A plain text label: troika's SDF text in `color`, `fontSize` world units tall, standing at `anchor` against its position,
  *  drawn over the scene without depth and not picked. `emphasis` draws it heavier, as a heading. A `plate` is drawn behind the text,
  *  sized to its measured bounds. A label given a `fit` stands on a mark that wide: where its measured text is wider, it is cut and ends
- *  with an ellipsis, measured again, and cut further until it is within `fit`, while `text` still returns the whole text. The scene turns
+ *  with an ellipsis, measured again, and cut further until it is within `fit`, while `text` still returns the whole text. It keeps its first
+ *  `LABEL_MIN_WORDS` words whatever the width, so on a narrow mark it runs past the mark. A `halo` outlines its glyphs in that colour, so
+ *  the text reads where it runs past its mark onto the scene. The scene turns
  *  it to the camera each frame through `faceCamera`. `laidOut` runs once its measured text arrives, off the main thread, so a resting
  *  scene draws it. */
 export function makeTroikaText(
 	content: string,
-	d: { fontSize: number; color: string; renderOrder: number; anchor: TTextAnchor; emphasis: boolean; laidOut: () => void; plate?: TLabelPlate; fit?: number | undefined },
+	d: {
+		fontSize: number;
+		color: string;
+		renderOrder: number;
+		anchor: TTextAnchor;
+		emphasis: boolean;
+		laidOut: () => void;
+		plate?: TLabelPlate;
+		fit?: number | undefined;
+		halo?: string;
+	},
 ): LabelVisual {
 	let shown = content;
 	const t = depthlessText(content, d);
@@ -411,17 +436,23 @@ export function makeTroikaText(
 		t.outlineWidth = EMPHASIS_OUTLINE;
 		t.outlineColor = d.color;
 	}
+	if (d.halo !== undefined) {
+		t.outlineWidth = HALO_OUTLINE;
+		t.outlineColor = d.halo;
+	}
 	t.raycast = () => undefined;
 	const plate = d.plate === undefined ? undefined : platedBehind(t, d.plate);
 	const measured = () => {
 		const info = t.textRenderInfo;
-		if (d.fit !== undefined && info !== undefined && t.text !== "" && info.blockBounds[2] - info.blockBounds[0] > d.fit) {
+		const ellipsis = drawnText(LABEL_ELLIPSIS);
+		const cut = t.text.endsWith(ellipsis) ? t.text.length - ellipsis.length : undefined;
+		const least = leastLength(drawnText(shown));
+		if (d.fit !== undefined && info !== undefined && (cut ?? t.text.length) > least && info.blockBounds[2] - info.blockBounds[0] > d.fit) {
 			// A text cut before ends with its ellipsis, whose measured width the next cut uses, and loses at least one more character.
 			const ends = caretEnds(info.caretPositions);
-			const ellipsis = drawnText(LABEL_ELLIPSIS);
-			const kept = t.text.endsWith(ellipsis) ? t.text.length - ellipsis.length : undefined;
-			const ellipsisWidth = kept === undefined ? d.fontSize : (ends.at(-1) ?? 0) - (ends[kept - 1] ?? 0);
-			drawInto(t, cutText(t.text, kept === undefined ? fittedLength(ends, d.fit, ellipsisWidth) : Math.min(fittedLength(ends.slice(0, kept), d.fit, ellipsisWidth), kept - 1)));
+			const ellipsisWidth = cut === undefined ? d.fontSize : (ends.at(-1) ?? 0) - (ends[cut - 1] ?? 0);
+			const fitted = cut === undefined ? fittedLength(ends, d.fit, ellipsisWidth) : Math.min(fittedLength(ends.slice(0, cut), d.fit, ellipsisWidth), cut - 1);
+			drawInto(t, cutText(t.text, Math.max(fitted, least)));
 			t.sync(measured);
 			return;
 		}

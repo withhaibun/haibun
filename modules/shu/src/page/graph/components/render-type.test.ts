@@ -4,6 +4,7 @@ import { buildRenderTypeRegistry, DEFAULT_LINK_WIDTH, type RenderTypeDeps, type 
 import { GRAPH_LINK_CURVATURE } from "../derivations/ego-layout.js";
 import { LAYERED_Z_FACTOR } from "../derivations/layered-solver.js";
 import { VIEW } from "../domains/views.js";
+import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import type { GanttTarget } from "../derivations/gantt-layout.js";
 
 // Every choice a view type makes about its own axes, plane and labels is declared on the view type, so the scene can
@@ -13,9 +14,27 @@ import type { GanttTarget } from "../derivations/gantt-layout.js";
 const DAY = 86_400_000;
 const target = (start: number, len: number): GanttTarget => ({ y: 10, z: start + len / 2, start, end: start + len, zLen: len, dated: true });
 
+const placementOf = (scale?: ReturnType<typeof ganttScale>, ids: { first?: string[]; last?: string[]; undated?: string[] } = {}) => ({
+	scale,
+	first: [],
+	last: [],
+	undated: [],
+	...ids,
+});
+const rows: [TRecordName, TRecordName] = [
+	{ label: "muskeg-action", id: "a" },
+	{ label: "muskeg-action", id: "b" },
+];
+
 const registry = (deps: Partial<RenderTypeDeps> = {}, seq: Partial<SeqRenderDeps> = {}) =>
 	buildRenderTypeRegistry(
-		{ ganttTarget: () => undefined, lanePlace: () => undefined, ganttPlacement: () => ({ count: 0, undated: 0, effortMs: 0 }), ganttForecast: () => undefined, ...deps },
+		{
+			ganttTarget: () => undefined,
+			lanePlace: () => undefined,
+			ganttPlacement: () => placementOf(),
+			drawnSummary: () => ({ records: [], effort: { ms: 0, records: [] } }),
+			...deps,
+		},
 		{ seqNodes: () => [], seqEdges: () => [], seqOptions: () => ({ labelOf: (id) => id, actorEdges: { from: new Set(), to: new Set() } }), ...seq },
 	);
 
@@ -38,6 +57,11 @@ describe("what each view type declares about its own drawing", () => {
 		for (const v of [VIEW.force, VIEW.td, VIEW.lr, VIEW.sequence, VIEW.spine]) expect(r.get(v)?.drawsCalendarAxis).toBe(false);
 	});
 
+	it("offers grouping in the free views, which place nodes in group cells, and in gantt, which sections its lanes, and not in the sequence", () => {
+		const r = registry();
+		expect([VIEW.force, VIEW.gantt, VIEW.sequence].map((v) => r.get(v)?.offersGrouping)).toEqual([true, true, false]);
+	});
+
 	it("only gantt reads whole the types it places: it places a task after its prerequisites, which a sample may leave out", () => {
 		const r = registry();
 		expect(r.get(VIEW.gantt)?.readsWhole).toBe(true);
@@ -48,26 +72,27 @@ describe("what each view type declares about its own drawing", () => {
 describe("the axis legend names what the axes mean, and only gantt's do", () => {
 	const scale = ganttScale(Date.UTC(2026, 0, 5), Date.UTC(2026, 0, 5) + 3 * DAY);
 
-	it("gantt names the calendar span it placed its bars on, how many it placed, and how many no record dates", () => {
-		const gantt = registry({ ganttPlacement: () => ({ scale, count: 4, undated: 3, effortMs: 90 * 60_000 }) }).get(VIEW.gantt);
-		expect(gantt?.axisLegend()).toEqual({ from: "2026-01-05", to: "2026-01-08", count: 4, undated: 3, effortMs: 90 * 60_000 });
+	it("gantt names the calendar span it placed its bars on with the records at each end, the ones no record dates, and what the drawn records state together", () => {
+		const effort = { ms: 90 * 60_000, records: [rows[0]] };
+		const gantt = registry({
+			ganttPlacement: () => placementOf(scale, { first: ["a"], last: ["b"], undated: ["b", "reference"] }),
+			drawnSummary: () => ({ records: rows, effort }),
+		}).get(VIEW.gantt);
+		expect(gantt?.axisLegend()).toEqual({
+			from: { day: "2026-01-05", records: [rows[0]] },
+			to: { day: "2026-01-08", records: [rows[1]] },
+			records: rows,
+			undated: [rows[1]],
+			effort,
+		});
 	});
 
-	it("a gantt without placed tasks doesn't have a legend, since it doesn't have a span to name", () => {
-		expect(
-			registry({ ganttPlacement: () => ({ scale, count: 0, undated: 0, effortMs: 0 }) })
-				.get(VIEW.gantt)
-				?.axisLegend(),
-		).toBeNull();
-		expect(
-			registry({ ganttPlacement: () => ({ count: 3, undated: 0, effortMs: 0 }) })
-				.get(VIEW.gantt)
-				?.axisLegend(),
-		).toBeNull();
+	it("a gantt without a calendar doesn't have a legend, since it doesn't have a span to name", () => {
+		expect(registry().get(VIEW.gantt)?.axisLegend()).toBeNull();
 	});
 
 	it("every other view leaves its axes unnamed", () => {
-		const r = registry({ ganttPlacement: () => ({ scale, count: 4, undated: 0, effortMs: 0 }) });
+		const r = registry({ ganttPlacement: () => placementOf(scale) });
 		for (const v of [VIEW.force, VIEW.td, VIEW.lr, VIEW.sequence, VIEW.spine]) expect(r.get(v)?.axisLegend()).toBeNull();
 	});
 });

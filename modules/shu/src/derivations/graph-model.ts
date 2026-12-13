@@ -130,10 +130,6 @@ export function buildGraphModelFromQuads(quads: TQuad[], options?: TBuildGraphMo
 		}
 		for (const node of nodeMap.values()) {
 			const out = outByFrom.get(node.id);
-			// Records the agent of each actor predicate on the node as `properties[predicate]`. A "group by <predicate>" axis
-			// reads that plain property, so code doesn't enumerate the predicates. A rel declared subPropertyOf inRoleOf can
-			// group as soon as it appears.
-			if (out) for (const e of out) if (roleRelSet.has(e.predicate)) node.properties[e.predicate] = e.to;
 			// The "role" axis reads the highest-priority actor, in ROLE_PRIORITY order through `roleRels`.
 			let role: string | undefined;
 			if (out)
@@ -151,11 +147,13 @@ export function buildGraphModelFromQuads(quads: TQuad[], options?: TBuildGraphMo
 		}
 	}
 
-	// Records the record each node is part of on `properties[predicate]`, which a "group by <predicate>" axis reads, as it reads an actor.
-	const containerRels = new Set(options?.containerRels);
-	for (const e of edges) {
-		const node = nodeMap.get(e.from);
-		if (node !== undefined && containerRels.has(e.predicate)) node.properties[e.predicate] ??= e.to;
+	// Records the record each grouping edge names on `properties[predicate]`, which a "group by <predicate>" axis reads, so code
+	// doesn't enumerate the predicates. The record it names need not be drawn: a view that hides its type still groups by it.
+	const groupRels = new Set([...(roleRels ?? []), ...(options?.groupRels ?? [])]);
+	for (const q of quads) {
+		if (!groupRels.has(q.predicate) || !isEdgeQuad(q)) continue;
+		const node = nodeMap.get(q.subject as string);
+		if (node !== undefined) node.properties[q.predicate] ??= q.object;
 	}
 
 	const dedup = new Map<string, GraphEdge>();

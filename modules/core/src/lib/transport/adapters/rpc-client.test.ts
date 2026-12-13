@@ -116,6 +116,27 @@ describe("RpcClient.call", () => {
 		expect(itemAt(calls, 0).init?.headers).toEqual({ "content-type": "application/json", host: "host", "capability-invocation": 'signed action="Stepper:act"' });
 	});
 
+	it("proves each send of one call anew, over bytes that state one call id", async () => {
+		// A host takes each proof once, so a client that sends a slow call again proves it anew: a repeated proof is the replay
+		// its replay protection refuses. The bytes stay one call, since the host reads which call from the id they state.
+		const proofs: string[] = [];
+		const sign: TRequestSigner = (request, action) => {
+			const proof = `keyId="did:key:key-1" signature="proof-${String(proofs.length + 1)}"`;
+			proofs.push(proof);
+			return Promise.resolve({ ...request.headers, "capability-invocation": `action="${action}" ${proof}` });
+		};
+		const { fetchImpl, calls } = makeFakeFetch([
+			{ throwError: new Error("the call reached no reply within the caller's wait") },
+			{ ok: true, bodyText: JSON.stringify({ ok: true }) },
+		]);
+		const client = new RpcClient({ baseUrl: "http://host", sign, timing: { ...HOST_CALL_TIMING, maxAttempts: 3, baseDelayMs: 0 }, fetchImpl });
+		expect((await client.call("m", {}, z.object({ ok: z.boolean() }), [0], { action: "Stepper:act" })).ok).toBe(true);
+		expect(calls.length).toBe(2);
+		const stated = calls.map((call) => /"id":"([^"]+)"/.exec(String(call.init?.body))?.[1]);
+		expect(stated[1], "the second send states the call id its first send stated").toBe(stated[0]);
+		expect(new Set(proofs).size, "each send of the call carries a proof of its own").toBe(2);
+	});
+
 	it("sends a call that doesn't invoke an action unsigned", async () => {
 		const { fetchImpl, calls } = makeFakeFetch([{ ok: true, bodyText: "{}" }]);
 		const sign: TRequestSigner = () => Promise.reject(new Error("a call that doesn't invoke an action isn't signed"));

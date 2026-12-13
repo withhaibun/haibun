@@ -8,17 +8,18 @@ import type { TAriaPart } from "./aria.js";
 export const CHIP_STATE = { drawn: "drawn", hidden: "hidden", selected: "selected", opened: "opened", narrowed: "narrowed" } as const;
 export type TChipState = (typeof CHIP_STATE)[keyof typeof CHIP_STATE];
 
-/** How a state reads: the symbol the chip shows before its label, the style its border, weight and text take, the accessible part that
- *  states it on the chip's body (a drawn chip states it by its box, a native checkbox, and a narrowed one by the description of its count),
- *  and what the state means, which a reader reads as the symbol's title. */
-export type TStateMark = { symbol?: string; style: string; part?: TAriaPart; means: string };
+/** How a state reads: the symbol the chip shows before its label, the word it states in its own text (a drawn chip needs none: its box is
+ *  ticked), the style its border, weight and text take, the accessible part that states it on the chip's body (a drawn chip states it by its
+ *  box, a native checkbox, and a narrowed one by the description of its count), and what the state means, which a reader reads as the symbol's title. */
+export type TStateMark = { symbol?: string; word?: string; style: string; part?: TAriaPart; means: string };
 
-/** Each state's mark. The style is a declaration list drawn on top of the chip's swatch; an opened chip draws as its panel's folder tab. */
+/** Each state's mark. The style is a declaration list drawn on top of the chip's swatch; an opened chip draws as its panel's folder tab. A
+ *  hidden chip is struck through rather than faded alone, so the state reads in monochrome and to a reader that ignores colour. */
 export const CHIP_STATES: Record<TChipState, TStateMark> = {
 	[CHIP_STATE.drawn]: { style: "", means: "shown: the box is ticked" },
-	[CHIP_STATE.hidden]: { style: "opacity: 0.5;", means: "hidden: the box is clear and the chip is faded" },
-	[CHIP_STATE.selected]: { symbol: "\u25CF", style: "font-weight: 700;", part: "current", means: "selected: the type of the record the page is on" },
-	[CHIP_STATE.opened]: { style: "", part: "expanded", means: "opened: its panel is the folder its tab opens" },
+	[CHIP_STATE.hidden]: { style: "opacity: 0.5; text-decoration: line-through;", means: "hidden: the box is clear and the label is struck through" },
+	[CHIP_STATE.selected]: { symbol: "\u25CF", word: "current", style: "font-weight: 700;", part: "current", means: "selected: the type of the record the page is on" },
+	[CHIP_STATE.opened]: { word: "open", style: "", part: "expanded", means: "opened: its panel is the folder its tab opens" },
 	[CHIP_STATE.narrowed]: { symbol: "\u2315", style: "", means: "narrowed: fields of its panel narrow what it shows" },
 };
 

@@ -140,6 +140,12 @@ export const SHU_TOKENS = `
 		--shu-icon-btn: var(--shu-control-target);
 		--shu-row-h: calc(24px * var(--shu-scale));
 		--shu-input-h: var(--shu-control-target);
+		--shu-chip-name-width: 12em;
+		--shu-chip-gap: var(--shu-space-2);
+		--shu-chip-count-width: 6ch;
+		--shu-list-max-h: calc(240px * var(--shu-scale));
+		--shu-choices-max-w: 28ch;
+		--shu-field-gap: var(--shu-space-6);
 		--shu-resize-w: 10px;
 		--shu-scrollbar-w: 32px;
 		--shu-spine-w: calc(44px * var(--shu-scale));
@@ -235,6 +241,15 @@ export const SHU_ACCENT_CONTROL_CSS = `${SHU_ACCENT_CSS} border-color: var(--shu
 export const SHU_SOFT_SELECTION_CSS = "background: var(--shu-accent-soft); border-color: var(--shu-accent);";
 export const SHU_CARD_CSS =
 	"padding: var(--shu-space-4) var(--shu-space-5); margin: var(--shu-space-2) 0; border: var(--shu-border-w) solid var(--shu-border); border-radius: var(--shu-radius); background: var(--shu-bg-soft);";
+/** A row of named fields: each field stands further from the next than its name stands from its control, so a name reads with its own.
+ *  A component that draws fields of its own, or of its host's, includes these styles and gives the row this class. */
+export const FIELD_ROW_CLASS = "field-row";
+export const shuFieldRowStyles: CSSResult = css`.field-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--shu-space-2) var(--shu-field-gap); }`;
+/** The surface of a list that opens over the page, at the control that opens it (`placeAt`). */
+export const SHU_POPOVER_CSS =
+	"position: fixed; inset: auto; margin: 0; max-height: var(--shu-list-max-h); overflow: auto; background: var(--shu-bg); color: var(--shu-fg); border: var(--shu-border-w) solid var(--shu-border); border-radius: var(--shu-radius); box-shadow: 0 2px 8px var(--shu-shadow);";
+/** Text that stands on one line and ends with an ellipsis where it is wider than its element. */
+export const SHU_TRUNCATE_CSS = "overflow: hidden; text-overflow: ellipsis; white-space: nowrap;";
 export const SHU_METADATA_CSS = "font-size: var(--shu-font-sm); color: var(--shu-fg-muted);";
 export const SHU_PANEL_HEADING_CSS = "margin: 0; font-size: var(--shu-font-md); color: var(--shu-fg-muted);";
 export const SHU_SLOTTED_VIEW_CSS = "::slotted([data-external]) { display: block; height: 100%; }";

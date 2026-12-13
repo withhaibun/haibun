@@ -15,14 +15,15 @@ import {
 	type THandshake,
 } from "../domains/rpc-wire.js";
 import type { TProveRequest } from "../ports.js";
-import { buildRpcCall, CALL_TIMEOUT_MS, handshakeAt } from "./rpc-call.js";
+import { buildRpcCall, CALL_TIMEOUT_MS, handshakeAt, provedPost, rpcCallId, rpcTargetOf } from "./rpc-call.js";
 import type { TRequestSigner } from "../../domains/authority-types.js";
 
 /**
  * rpc-client is the client for a haibun host's RPC transport (web-server-hono's event stream adapter).
  *
  * It centralises signed invocation, the path a call acts under, timeouts, retry with backoff and streaming NDJSON parsing.
- * A call that invokes an action is signed over the request it sends. A call that doesn't invoke one is sent unsigned. A
+ * A call that invokes an action is signed over the request it sends, and each send of one call is signed anew over the same
+ * bytes, which state one call id. A call that doesn't invoke one is sent unsigned. A
  * caller in a feature step passes that step's path. An external caller passes undefined, and the server dispatches the
  * call at a path rooted at its own hostId, as the MCP dispatch path does.
  */
@@ -119,14 +120,15 @@ export class RpcClient {
 	 *  doesn't reach it after every attempt throws `RpcCallFailed`, whose reason states a refusal's cause and its remedy. */
 	async call<S extends z.ZodType>(method: string, params: Record<string, unknown>, schema: S, under: number[] | undefined, opts?: RpcCallOptions): Promise<z.output<S>> {
 		// The envelope carries the caller's read ceiling (`readingAt`) and audience. The host reads at the narrower of this ceiling and its
-		// own, within the audience, so its response stays within what the caller reads. The call is signed once before the first send. A
-		// signing refusal comes from this process and isn't a network fault, so only the send is retried.
-		const call = await buildRpcCall(
-			this.baseUrl,
-			{ ...(await this.envelopeOf("rpc", method, params, under, opts?.signal)), ...(opts?.ofFeature ? { ofFeature: true } : {}) },
-			this.proving(opts?.action),
-		);
-		const outcome = await this.withRetry(async (signal): Promise<{ answered: unknown } | RpcError> => {
+		// own, within the audience, so its response stays within what the caller reads. The envelope states one call id, which every send of
+		// this call carries, and a send that fails is proved anew over those same bytes: the host verifies each proof it receives and reads
+		// the one call those bytes state. A signing refusal comes from this process and isn't a network fault, so the first send is proved
+		// before the retry loop.
+		const { url, body } = rpcTargetOf(this.baseUrl, { ...(await this.envelopeOf("rpc", method, params, under, opts?.signal)), ...(opts?.ofFeature ? { ofFeature: true } : {}) });
+		const prove = this.proving(opts?.action);
+		const firstSend = await provedPost(url, body, prove);
+		const outcome = await this.withRetry(async (signal, attempt): Promise<{ answered: unknown } | RpcError> => {
+			const call = attempt === 0 ? firstSend : await provedPost(url, body, prove);
 			const res = await this.send(call.url, { ...call.init, signal });
 			const answer = await readRpcAnswer(method, res);
 			// A refusal's remedy is stated in words beside its cause, since the error of a call doesn't offer it as a control.
@@ -138,11 +140,11 @@ export class RpcClient {
 		return parsedAnswer(method, this.baseUrl, schema, outcome.answered);
 	}
 
-	/** Returns the envelope of a call to `method`: its id under `idPrefix`, its params, the caller's read and write levels and
-	 *  audience, and the actualityId the instance holds. */
+	/** Returns the envelope of a call to `method`: its call id under `idPrefix`, its params, the caller's read and write levels
+	 *  and audience, and the actualityId the instance holds. */
 	private async envelopeOf(idPrefix: string, method: string, params: Record<string, unknown>, under: number[] | undefined, signal: AbortSignal | undefined) {
 		return {
-			id: `${idPrefix}-${Date.now()}`,
+			id: rpcCallId(idPrefix),
 			method,
 			params,
 			under,
@@ -214,11 +216,11 @@ export class RpcClient {
 	}
 
 	/**
-	 * Retries `operation` with exponential backoff and jitter. Returns the last error as an RpcError when `maxAttempts` is
-	 * exhausted. A thrown fetch network error is retried. A returned RpcError with an `error` string isn't retried, because
-	 * it is the server's response.
+	 * Retries `operation` with exponential backoff and jitter, stating which send of the call it is, so the caller proves a
+	 * later send anew. Returns the last error as an RpcError when `maxAttempts` is exhausted. A thrown fetch network error is
+	 * retried. A returned RpcError with an `error` string isn't retried, because it is the server's response.
 	 */
-	private async withRetry<T>(operation: (signal: AbortSignal) => Promise<T | RpcError>, outerSignal?: AbortSignal): Promise<T | RpcError> {
+	private async withRetry<T>(operation: (signal: AbortSignal, attempt: number) => Promise<T | RpcError>, outerSignal?: AbortSignal): Promise<T | RpcError> {
 		let lastErr: unknown;
 		for (let attempt = 0; attempt < this.maxAttempts; attempt++) {
 			const controller = new AbortController();
@@ -232,7 +234,7 @@ export class RpcClient {
 			}
 			const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
 			try {
-				return await operation(controller.signal);
+				return await operation(controller.signal, attempt);
 			} catch (err) {
 				lastErr = err;
 				if (outerSignal?.aborted) throw err;

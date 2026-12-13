@@ -1,5 +1,6 @@
 /** This repository held to the rules every repository built on haibun holds itself to, which core's rule suite states. */
-import { readdirSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
 import { join, relative } from "node:path";
 import { describeRepositoryRules } from "@haibun/core/lib/test/repository-rules.js";
 import { sourceDirectoryOf, workspacePackages } from "@haibun/core/lib/test/repository-files.js";
@@ -109,4 +110,17 @@ describeRepositoryRules({
 	// its own that builds core, so it reads the environment its shell gave it (review C19).
 	linkComponents: { views: ["modules/shu/src/page"], homes: ["modules/shu/src/page/components/shu-ref.ts", "modules/shu/src/page/components/ref-navigation.ts"] },
 	envReaders: ["modules/cli/src/cli.ts", "modules/core/src/lib/actuality/domains/held-module-options.ts", "modules/tooling/src/adapters/bundles.ts"],
+});
+
+/** Hover text is the browser's own, from an element's `title`: a box the page draws on hover covers the controls under it. */
+describe("the page draws no hover text of its own", () => {
+	const DRAWN = /roleOf\("tooltip"\)|role="tooltip"|:hover[^{}]*\{[^}]*\bdisplay:\s*(block|flex|grid|inline)/;
+	it("holds no tooltip element and no style that shows a box on hover", () => {
+		const files = sources.flatMap((source) =>
+			readdirSync(join(REPOSITORY, source), { recursive: true, encoding: "utf8" })
+				.filter((path) => path.endsWith(".ts") && !path.endsWith(".test.ts"))
+				.map((path) => join(source, path)),
+		);
+		expect(files.filter((file) => DRAWN.test(readFileSync(join(REPOSITORY, file), "utf8")))).toEqual([]);
+	});
 });

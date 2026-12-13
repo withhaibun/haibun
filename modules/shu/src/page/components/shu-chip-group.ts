@@ -1,26 +1,27 @@
 /**
- * <shu-chip-group>: one row of a chip legend: a name column of one width in every row, then the row's chips, which wrap. The name column states
- * the row's name and, once for the row, what each chip's bare count counts. An opened chip is its panel's folder tab, and the panel follows the
- * line its tab is on, so the panel's controls read as the chip's. A row of other controls, such as a search, places them in the row's slot.
- * A chip renders through `renderChip`, whose declared states each read without colour.
+ * <shu-chip-group>: one row of the filter's design: a name column of one width in every row, then the row's content in a second column of one
+ * width, then the row's trailing controls pushed to the right end. The name column states the row's name and, once for the row, what each chip's
+ * bare count counts. The row's chips wrap in the content column; a row of other controls, such as a search, places them in the same column, and
+ * what the host marks `slot="trailing"` stands at the row's right end. An opened chip is its panel's folder tab, and the panel is a band on a
+ * grid row of its own below the chips, linked to the tab by its border, so opening a chip moves no chip. A chip renders through `renderChip`,
+ * whose declared states each read without colour.
  *
  * It does NOT own state. The host supplies the chips and receives intent back through `onToggle`/`onPreview`/`onOpen`; what a chip's visibility
  * means (a hidden type, a hidden predicate, a hidden axis value) and what the chip's panel holds are the host's business. A press on a chip's
- * body opens its panel, one chip's at a time, and a second press closes it.
+ * body opens its panel, one chip's at a time, and a second press closes it. Only a chip that holds controls opens one: a chip of counts alone
+ * states no expanded state and draws no band.
  */
-import { roleOf } from "./accessible-attributes.js";
+import { roleOf, descriptionOf } from "./accessible-attributes.js";
 import { nothing } from "lit";
 import { SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
-import { ObserverController } from "../controllers/observer-controller.js";
-import { html, css, type TemplateResult } from "lit";
+import { html, css, unsafeCSS, type TemplateResult } from "lit";
 import * as z from "zod";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
-import { shuBaseStyles } from "./styles.js";
-import { chipStateStyles, chipStyles, renderChip, type TChip } from "./chip.js";
-import { CHIP_COUNT, CHIP_COUNT_HEAD, type TChipCount } from "../../domains/chip-states.js";
+import { shuBaseStyles, shuFieldRowStyles, FIELD_ROW_CLASS } from "./styles.js";
+import { chipStateStyles, chipStyles, chipStatesOf, renderChip, type TChip } from "./chip.js";
+import { CHIP_COUNT, CHIP_COUNT_HEAD, CHIP_STATES, type TChipCount } from "../../domains/chip-states.js";
 import { FOLDER_TAB, shuFolderTabStyles } from "./folder-tab-styles.js";
-import "./shu-tooltip.js";
 
 export { CHIP_CARET, type TChip, type TChipControls, type TChipConcern } from "./chip.js";
 
@@ -42,7 +43,6 @@ class ShuChipGroup extends ShuElement<z.ZodObject> {
 		open: { attribute: false },
 		onOpen: { attribute: false },
 		renderPanel: { attribute: false },
-		panelOrder: { state: true },
 		countShows: { attribute: false },
 	};
 
@@ -51,10 +51,8 @@ class ShuChipGroup extends ShuElement<z.ZodObject> {
 	declare name: string | undefined;
 	/** What the name and the count mean, with a link to the term's declaration, as markdown the name shows on hover and focus. */
 	declare description: string | undefined;
-	/** The row's chips, or undefined for a row of other controls, which the host places in the row's slot. */
+	/** The row's chips, or undefined for a row of other controls, which the host places in the row's slots. */
 	declare chips: TChip[] | undefined;
-	/** The place of the open chip's panel among the chips: after the last chip on its tab's line. */
-	declare panelOrder: number;
 	/** Which count each chip states. */
 	declare countShows: TChipCount;
 	/** Reports a chip ticked or unticked. The host defines what visibility means. */
@@ -70,19 +68,29 @@ class ShuChipGroup extends ShuElement<z.ZodObject> {
 	/** The controls the open chip's panel holds, as the host offers them. Optional: a group whose chips state counts alone renders no controls. */
 	declare renderPanel?: (chip: TChip) => TemplateResult | typeof nothing;
 
-	/** The name column takes one width in every row, so each row's content starts at the same column; the panel spans the content column. */
+	/** The one design every chip row of the filter takes: a name column of one width, a content column that holds the chips (or the row's other
+	 *  controls) and wraps them, and the open chip's panel as a band on the next grid row, under the content column alone. A host that names no
+	 *  row keeps the content column alone, so its chips start at the page's edge. */
 	static styles = [
 		shuBaseStyles,
 		chipStyles,
 		shuFolderTabStyles,
 		chipStateStyles(),
 		css`
-			:host { --folder-gap: var(--shu-space-2); display: grid; grid-template-columns: var(--shu-chip-name-width, 12em) 1fr; column-gap: var(--shu-space-3); align-items: center; font-size: var(--shu-font-md); }
-			:host([data-unnamed]) { grid-template-columns: 1fr; }
-			.name { color: var(--shu-fg-muted); font-size: var(--shu-font-sm); }
-			.content { display: flex; align-items: center; gap: var(--folder-gap); flex-wrap: wrap; min-width: 0; }
+			:host { --folder-gap: var(--shu-space-2); display: grid; grid-template-columns: var(--shu-chip-name-width, 12em) minmax(0, 1fr); column-gap: var(--shu-space-3); row-gap: var(--folder-gap); align-items: center; font-size: var(--shu-font-md); }
+			:host([hidden]) { display: none; }
+			:host([data-unnamed]) { grid-template-columns: minmax(0, 1fr); }
+			/* A row whose chips state a word reserves the state slot for every chip of the row, so no chip changes width as the state moves. */
+			:host([data-stated]) { --shu-chip-state-width: 7ch; }
+			.name { grid-column: 1; grid-row: 1; color: var(--shu-fg-muted); font-size: var(--shu-font-sm); }
+			.content { grid-column: 2; grid-row: 1; display: flex; align-items: center; gap: var(--shu-chip-gap, var(--folder-gap)); flex-wrap: wrap; min-width: 0; }
+			.${unsafeCSS(FOLDER_TAB.body)} { grid-column: 2 / -1; grid-row: 2; }
+			:host([data-unnamed]) .content, :host([data-unnamed]) .${unsafeCSS(FOLDER_TAB.body)} { grid-column: 1; }
+			.trailing { margin-left: auto; display: flex; align-items: center; gap: var(--shu-chip-gap, var(--folder-gap)); flex-wrap: wrap; }
+			::slotted(button), ::slotted(shu-field), ::slotted(select), ::slotted(input) { min-height: var(--shu-control-target); }
 			.empty { color: var(--shu-fg-faded); font-size: var(--shu-font-sm); }
 		`,
+		shuFieldRowStyles,
 	];
 
 	constructor() {
@@ -90,7 +98,6 @@ class ShuChipGroup extends ShuElement<z.ZodObject> {
 		this.name = undefined;
 		this.chips = undefined;
 		this.open = null;
-		this.panelOrder = Number.MAX_SAFE_INTEGER;
 		this.countShows = CHIP_COUNT.total;
 		this.onToggle = () => {
 			throw new Error("shu-chip-group reports intent to its host: set .onToggle");
@@ -112,45 +119,35 @@ class ShuChipGroup extends ShuElement<z.ZodObject> {
 		preview: (id: string | null): void => this.onPreview?.(id),
 	};
 
-	/** A host that labels its chips itself takes no name column. */
+	/** A host that labels its chips itself takes no name column; a row whose chips state a word reserves the state slot for all of them. */
 	protected override willUpdate(): void {
 		this.toggleAttribute("data-unnamed", this.name === undefined);
-	}
-
-	/** Places the open chip's panel after the last chip on its tab's line, again whenever the row's width moves its chips to other lines. */
-	readonly #observers = new ObserverController(this);
-	protected override onConnected(): void {
-		// A host without a ResizeObserver (a jsdom unit test, where lit-virtualizer can't run with one) places the panel on each update alone.
-		if (typeof ResizeObserver === "function") this.#observers.resizes(this, () => this.placePanel());
-	}
-	protected override updated(): void {
-		this.placePanel();
-	}
-	private placePanel(): void {
-		const items = Array.from(this.renderRoot.querySelectorAll<HTMLElement>(`.content > [style*="order"]:not(.${FOLDER_TAB.body})`));
-		const tab = items.findIndex((item) => (item.matches("[data-chip]") ? item : item.querySelector("[data-chip]"))?.getAttribute("data-chip") === this.open);
-		let last = tab;
-		while (tab >= 0 && last + 1 < items.length && items[last + 1]?.offsetTop === items[tab]?.offsetTop) last++;
-		this.panelOrder = tab < 0 ? Number.MAX_SAFE_INTEGER : 2 * last + 1;
+		const chips = this.chips ?? [];
+		this.toggleAttribute(
+			"data-stated",
+			chips.some((chip) => chipStatesOf(chip, chip.id === this.open).some((state) => CHIP_STATES[state].word !== undefined)),
+		);
 	}
 
 	render(): TemplateResult {
 		const chips = this.chips ?? [];
-		const open = chips.find((c) => c.id === this.open);
+		// Only a chip that holds controls opens a panel: a chip of counts alone opens nothing, so it draws no tab and no band.
+		const open = chips.find((c) => c.id === this.open && c.controls !== undefined);
 		const panelId = open === undefined ? "" : panelIdOf(this.name ?? "", open.id);
 		const head = this.chips === undefined ? undefined : CHIP_COUNT_HEAD[this.countShows];
-		const name = html`<span class="name" tabindex=${this.description === undefined ? -1 : 0}>${this.name}${head === undefined ? nothing : ` \u00B7 ${head}`}</span>`;
-		return html`${this.name === undefined ? nothing : this.description === undefined ? name : html`<shu-tooltip .text=${this.description}>${name}</shu-tooltip>`}
-			<div class="content">
+		const name = html`<span class="name" title=${this.description ?? nothing} ${descriptionOf(this.description)}>${this.name}${head === undefined ? nothing : ` \u00B7 ${head}`}</span>`;
+		return html`${this.name === undefined ? nothing : name}
+			<div class=${this.chips === undefined ? `content ${FIELD_ROW_CLASS}` : "content"}>
 				${this.chips !== undefined && this.chips.length === 0 ? html`<span class="empty">none</span>` : nothing}
-				${chips.map((c, i) => renderChip(c, { open: c.id === this.open, panelId, shows: this.countShows, order: 2 * i }, this.events))}
+				${chips.map((c) => renderChip(c, { open: c.id === open?.id, panelId, shows: this.countShows }, this.events))}
 				<slot></slot>
-				${
-					open === undefined
-						? nothing
-						: html`<div class=${FOLDER_TAB.body} id=${panelId} data-chip-panel=${open.id} ${roleOf("region", open.label)} style="order:${this.panelOrder};${open.color === undefined ? "" : `--folder-color:${open.color}`}">${this.renderPanel?.(open) ?? nothing}</div>`
-				}
-			</div>`;
+				<span class="trailing"><slot name="trailing"></slot></span>
+			</div>
+			${
+				open === undefined
+					? nothing
+					: html`<div class=${FOLDER_TAB.body} id=${panelId} data-chip-panel=${open.id} ${roleOf("region", open.label)} style=${open.color === undefined ? nothing : `--folder-color:${open.color}`}>${this.renderPanel?.(open) ?? nothing}</div>`
+			}`;
 	}
 }
 

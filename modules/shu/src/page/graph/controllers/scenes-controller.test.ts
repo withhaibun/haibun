@@ -288,7 +288,7 @@ describe("the tasks gantt scene every deployment with scheduled or dependency-li
 		expect(workingSetOf("Email"), "a type that declares no status has no working set").toBeUndefined();
 	});
 
-	it("draws what the tasks gantt scene opens on: each task on its own row under the heading of the task it is part of, and an undated record below", () => {
+	it("draws what the tasks gantt scene opens on: each task on its own row under the heading of the task it is part of, and an undated record in the section of its group", () => {
 		const partOf = "isPartOf";
 		declareSpec({
 			...ganttSite,
@@ -320,6 +320,8 @@ describe("the tasks gantt scene every deployment with scheduled or dependency-li
 		expect(new Set(rowOf.values()).size).toBe(rowOf.size);
 		const bakeHeading = sections.find(({ title }) => title === bake)?.y ?? Number.NEGATIVE_INFINITY;
 		for (const bar of ["Mill the rye flour", "Mix the rye dough"]) expect(rowOf.get(bar)).toBeLessThan(bakeHeading);
-		expect(rowOf.get("A note")).toBeLessThan(Math.min(...["Mill the rye flour", "Mix the rye dough", bake].map((name) => rowOf.get(name) ?? Number.NaN)));
+		// A record that is part of nothing, such as the undated note, shares the section of the other records that are part of nothing, after its dated one.
+		expect(rowOf.get("A note")).toBeLessThan(rowOf.get(bake) ?? Number.NaN);
+		expect(rowOf.get("A note")).toBeGreaterThan(bakeHeading);
 	});
 });

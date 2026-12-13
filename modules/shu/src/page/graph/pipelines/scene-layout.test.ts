@@ -185,7 +185,7 @@ describe("the edges a grouping by folder draws as its boxes", () => {
 
 	it("draws the same edges as the sections of the gantt view", () => {
 		const layout = filedIn({ grouped: true, viewType: VIEW.gantt });
-		expect(layout.adornment?.sections.length, "a section for each folder").toBe(Object.keys(MAILBOX.folders).length);
+		expect(layout.adornment?.sections.length, "a section for each folder, and one for the folders, which are in none").toBe(Object.keys(MAILBOX.folders).length + 1);
 		expect(predicatesOf(layout)).toEqual(Array(filed).fill(IN_FOLDER));
 	});
 
@@ -261,7 +261,7 @@ describe("the lane views of the mailbox", () => {
 	it("places each message on the gantt calendar, and spreads the graph again on the force view", () => {
 		const layout = laidOut({}, { withPeople: true });
 		layout.relayout({ viewType: VIEW.gantt });
-		expect(layout.renderType.axisLegend()?.count, "a task for each sent message").toBe(MAILBOX.messages.length);
+		expect(layout.renderType.axisLegend()?.records, "each message, its body and each person drawn is counted").toHaveLength(MAILBOX.messages.length * 2 + MAILBOX.people.length);
 		layout.relayout({ viewType: VIEW.force });
 		expect(extentOf(layout)).toBeGreaterThan(SPREAD);
 	});

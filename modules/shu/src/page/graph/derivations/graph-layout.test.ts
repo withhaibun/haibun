@@ -84,6 +84,20 @@ describe("computeLayout (backend-neutral layout pass)", () => {
 		]);
 	});
 
+	it("heads the section of a mark without a time on a lane of its own, after the sections with times", () => {
+		const day = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
+		const r = computeLayout([
+			mark("person", { kind: "free", section: { id: "p", title: "People" } }),
+			mark("task", { kind: "time", start: day("2026-06-01"), end: day("2026-06-02"), section: { id: "t", title: "Tasks" } }, { kind: "box" }),
+			mark("note", { kind: "free", section: { id: "t", title: "Tasks" } }),
+		]);
+		expect(r.adornment?.sections).toEqual([
+			{ y: -0, title: "Tasks" },
+			{ y: -3 * GANTT_ROW_H, title: "People" },
+		]);
+		expect(["task", "note", "person"].map((id) => r.placements.get(id)?.y)).toEqual([-GANTT_ROW_H, -2 * GANTT_ROW_H, -4 * GANTT_ROW_H]);
+	});
+
 	it("places a free mark in a mixed set on the calendar's plane, in a lane below the dated ones at the axis start", () => {
 		const r = computeLayout([mark("person", { kind: "free" }), mark("task", { kind: "time", start: 0, end: DAY }, { kind: "box" })]);
 		expect(r.placements.get("person")).toEqual({ x: 0, y: -GANTT_ROW_H, z: r.adornment?.zMin });

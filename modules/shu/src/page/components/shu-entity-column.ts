@@ -84,7 +84,17 @@ import type { TIncomingGroup } from "../derivations/card-model.js";
 import "./shu-record-card.js";
 import { recordAccessTpl } from "./shu-access-level.js";
 import { bodyFrameSource } from "../derivations/body-frame.js";
-import { idOf, instanceLabel, isVisibleKey, extractFieldEntries, extractBodyLiterals, governanceFields, recordTime, titleFields } from "../controllers/record-controller.js";
+import {
+	idOf,
+	instanceLabel,
+	titleOfRead,
+	isVisibleKey,
+	extractFieldEntries,
+	extractBodyLiterals,
+	governanceFields,
+	recordTime,
+	titleFields,
+} from "../controllers/record-controller.js";
 import { isReferenceEdge, isReferenceList, persistedTypeOf, referenceOf } from "../derivations/record-fields.js";
 import { preferredReading, readingsOf, type TReading } from "@haibun/core/lib/records/derivations/bodies.js";
 import type { TWritten } from "../pipelines/call-step.js";
@@ -421,10 +431,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	/** The open record's title, by the title of a record its edges point at where its type is titled by an edge. */
 	private recordTitle(): string {
 		if (this.vertex === null) throw new Error("<shu-entity-column> titles a record before it holds one");
-		return instanceLabel(this.vertex, (edge) => {
-			const target = this.edges.find((e) => e.type === edge)?.target;
-			return target === undefined ? undefined : instanceLabel(target);
-		});
+		return titleOfRead(this.vertex, this.edges);
 	}
 
 	/** Show the part of the open individual a reference names: a quoted passage is revealed in its body, and a fragment of

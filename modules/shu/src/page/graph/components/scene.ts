@@ -3,7 +3,7 @@ import { SHU_CONCERNS } from "../../../domains/concern-targets.js";
 import { CONCERN_ATTRIBUTE } from "@haibun/core/lib/domains/domain-definition.js";
 import "aframe";
 import ForceGraphVR from "3d-force-graph-vr";
-import { html, nothing, type TemplateResult } from "lit";
+import { html, type TemplateResult } from "lit";
 import * as z from "zod";
 import { ShuElement, type TLinkedData } from "../../components/shu-element.js";
 import { REDUCED_MOTION_QUERY } from "../../components/styles.js";
@@ -17,14 +17,14 @@ import { configureLabelFonts, makeTroikaText, type ChipThree } from "./troika-la
 import { FULL_BURN } from "../derivations/highlight.js";
 import { PAGE_TERMS } from "@haibun/core/lib/domains/hypermedia.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { type GroupKeyMode, groupKeyOf, groupTitles } from "../derivations/grouping.js";
+import { type GroupKeyMode, groupKeyOf, groupRecords, groupTitles } from "../derivations/grouping.js";
+import { GroupTitlesController } from "../controllers/group-titles-controller.js";
 import { linkKey, type KindTiers, type TGraphPreview } from "../derivations/focus-policy.js";
 import { withAxioms, type TAxiomOverlay } from "../derivations/axiom-overlay.js";
 import { quadsToGanttModel, rescheduleWrites, clusterOmittingTasks, type TGanttTask } from "../derivations/gantt-model.js";
 import { availablePaints } from "../derivations/paint-select.js";
-import { effortText } from "@haibun/core/lib/actuality/domains/record-time.js";
-import { finishDay, forecastText } from "@haibun/core/lib/records/domains/plan-forecast.js";
-import { effortForecastOf } from "../derivations/effort-forecast.js";
+import { drawnSummaryOf } from "../derivations/effort-forecast.js";
+import { axisLegendTpl } from "./axis-legend.js";
 import { ganttBarSpan, ganttExtentOf, ganttPlacementOf, type GanttScale, type GanttTarget, type TLanePlace } from "../derivations/gantt-layout.js";
 import { drawsGroups, type Adornment } from "../derivations/graph-layout.js";
 import { CameraController } from "../controllers/camera-controller.js";
@@ -63,6 +63,7 @@ import {
 	relationOfPredicate,
 	roleEdgeLabels,
 	containerEdgeLabels,
+	groupEdgeLabels,
 	roleNounFor,
 	toActorEdgeLabels,
 	validTimeFieldOf,
@@ -254,11 +255,11 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		return this.config.groupBy;
 	}
 
-	/** The group-by axes offered: `@type` and the highest-priority actor always, plus each actor predicate and each edge to the
-	 *  record a node is part of that appears on a visible node, plus the serving site once the view holds data from MORE than one site (a single-site
+	/** The group-by axes offered: `@type` and the highest-priority actor always, plus each actor predicate and each edge to a
+	 *  record that appears on a visible node, plus the serving site once the view holds data from MORE than one site (a single-site
 	 *  graph doesn't have sites to separate): all derived from the data, so an axis the graph does not carry never shows. */
 	private get groupByAxes(): string[] {
-		const groupLabels = [...roleEdgeLabels(), ...containerEdgeLabels()];
+		const groupLabels = groupEdgeLabels();
 		const present = new Set<string>();
 		const sites = new Set<unknown>();
 		for (const n of this.visibleModel().nodes)
@@ -271,6 +272,16 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	/** Whether the layout places nodes in groups: where the reader turned grouping on and the active view's forces don't turn it off. */
 	private groupingActive(): boolean {
 		return this.effective.grouped;
+	}
+	/** The title of each group the picture draws, by the group's key, and none where it doesn't draw groups. */
+	private drawnGroups(): ReadonlyMap<string, string> {
+		return this.drawsGroups() ? groupTitles(this.nodeMap.values(), this.groupBy, roleNounFor, this.#groupTitles.titles) : new Map();
+	}
+	/** The titles of the records the groups name that the view doesn't draw, which a read brings in and a layout then draws. */
+	readonly #groupTitles = new GroupTitlesController(() => this.relayout());
+	/** Reads the titles of the records the groups name, where the reader groups the graph. */
+	private readGroupTitles(): void {
+		if (this.config.grouped) this.#groupTitles.read(groupRecords(this.visibleModel().nodes, this.model.quads, this.groupBy, roleEdgeLabels()));
 	}
 	private drawsGroups(): boolean {
 		return drawsGroups(this.groupingActive(), this.ganttAdornment);
@@ -329,6 +340,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		grouped: () => this.groupingActive(),
 		groupBy: () => this.groupBy,
 		sectionAxis: () => (this.config.grouped ? this.groupBy : undefined),
+		groupNames: () => this.#groupTitles.titles,
 		containerRels: containerEdgeLabels,
 		quads: () => this.model.quads,
 		visibleQuads: () => this.model.visibleQuads,
@@ -403,6 +415,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		nodeMap: () => this.nodeMap,
 		groupBy: () => this.groupBy,
 		grouped: () => this.drawsGroups(),
+		groupNames: () => this.#groupTitles.titles,
 		extentOf: (n) => markHalfExtent(this.markFor(n), n),
 		screenAxes: () => {
 			const e = this.ctx.camera?.matrixWorld?.elements;
@@ -426,7 +439,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			ganttTarget: (id) => this.ganttTargets.get(id),
 			lanePlace: (id) => this.lanePlaces.get(id),
 			ganttPlacement: () => ganttPlacementOf(this.ganttScale, this.ganttTargets),
-			ganttForecast: () => effortForecastOf(this.pipeline.renderableQuads(), relationOfPredicate, Date.now()),
+			drawnSummary: () => drawnSummaryOf(this.visibleModel().nodes, this.pipeline.renderableQuads(), relationOfPredicate, Date.now()),
 		},
 		{
 			seqNodes: () => this.visible.seqNodes,
@@ -588,7 +601,10 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		invalidateModel: () => this.visible.invalidate(),
 		nodes: () => [...this.nodeMap.values()],
 		empty: () => this.nodeMap.size === 0 && this.model.quads.length === 0,
-		toGraphData: (rearrange) => this.pipeline.toGraphData(rearrange),
+		toGraphData: (rearrange) => {
+			this.readGroupTitles();
+			return this.pipeline.toGraphData(rearrange);
+		},
 		hashModel: (nodes, links) => this.pipeline.hashCurrentModel(nodes, links),
 		capturePositions: () => this.pipeline.capturePositions(),
 		resetForLayout: () => {
@@ -775,24 +791,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			<div id="polymorphic-canvas" data-concern=${SHU_CONCERNS["polymorphic-graph-container"]} ${decorative()}></div>
 			<nav id="polymorphic-a11y" data-concern=${SHU_CONCERNS["polymorphic-a11y"]} ${labelledAs("graph guide")} ?data-shown=${this.config.readAsDocument}></nav>
 			<canvas id="polymorphic-compass" ${decorative()}></canvas>
-			${
-				legend
-					? html`<div id="polymorphic-axis-legend" data-concern=${SHU_CONCERNS["polymorphic-axis-legend"]}>
-							<div class="axis-row"><span class="axis-key">time</span><span>${legend.from} → ${legend.to}</span></div>
-							<div class="axis-row"><span class="axis-key">rows</span><span>${legend.count} tasks</span></div>
-							${legend.effortMs === 0 ? nothing : html`<div class="axis-row"><span class="axis-key">effort</span><span>${effortText(legend.effortMs)}</span></div>`}
-							${
-								legend.forecast === undefined
-									? nothing
-									: html`<div class="axis-row">
-											<span class="axis-key">finish</span>
-											<span>forecast ${finishDay(legend.forecast.finishMs)}, from ${forecastText(legend.forecast)}</span>
-										</div>`
-							}
-							${legend.undated === 0 ? nothing : html`<div class="axis-row"><span class="axis-key">undated</span><span>${legend.undated} placed after their prerequisites</span></div>`}
-						</div>`
-					: ""
-			}
+			${legend ? html`<div id="polymorphic-axis-legend" data-concern=${SHU_CONCERNS["polymorphic-axis-legend"]}>${axisLegendTpl(legend)}</div>` : ""}
 		`;
 	}
 
@@ -862,8 +861,9 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 				drawnHeightPx: (id) => this.drawnHeightPx(id),
 				ego: this.egoOverlay.shown,
 			}),
-			// The groups the picture draws a box around.
-			groups: () => (this.drawsGroups() ? [...groupTitles(this.nodeMap.values(), this.groupBy, roleNounFor).values()] : []),
+			// The groups the picture draws a box around or heads its lanes with, and the one each node is in.
+			groups: () => [...this.drawnGroups().values()],
+			groupOf: (n) => this.drawnGroups().get(groupKeyOf(n, this.groupBy)),
 			monochrome: () => this.effective.monochrome,
 			onActivate: (id) => this.openNode(id),
 			onEdgeActivate: (sourceId, predicate, targetId) => this.onEdgeChosen(sourceId, predicate, targetId),
@@ -1134,7 +1134,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 
 	/** The gantt tasks of the quads the scene renders, with the task states the host read. */
 	private ganttTasks(): TGanttTask[] {
-		return quadsToGanttModel(this.pipeline.renderableQuads(), relationOfPredicate, this.model.taskStates).tasks;
+		return quadsToGanttModel(this.pipeline.renderableQuads(), relationOfPredicate, this.model.taskStates, this.model.visibleQuads).tasks;
 	}
 
 	/** Whether `node` is a task the gantt view places, which a drag or the reading's controls reschedule. */
@@ -1371,6 +1371,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		const detail: GraphSceneChangedDetail = {
 			groupByAxes: this.groupByAxes,
 			forces: this.renderType.forces,
+			offersGrouping: this.renderType.offersGrouping,
 			paintOptions: availablePaints(this.model.visibleQuads, relationOfPredicate, this.model.taskStates),
 			counts: { nodes: this.nodeMap.size - references, references, edges: links.length, relTypes, asGroups: this.pipeline.asGroups.size, omitted, pruned: this.visible.pruned },
 			latestStep: latestStep(this.model.clusters, this.model.visibleQuads),
@@ -1445,7 +1446,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			prune: this.config.prune,
 			site,
 			roleRels: roleEdgeLabels(),
-			containerRels: containerEdgeLabels(),
+			groupRels: groupEdgeLabels(),
 			references,
 			viewType: this.viewType,
 			options,

@@ -22,7 +22,7 @@ import { ariaOnControl } from "../../../domains/aria.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import { consumeGraphScope, heldGraphScope } from "../controllers/graph-scope.js";
 import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData } from "../../components/shu-element.js";
-import { shuBaseStyles, SHU_ACCENT_CONTROL_CSS } from "../../components/styles.js";
+import { shuBaseStyles, FIELD_ROW_CLASS, SHU_ACCENT_CONTROL_CSS } from "../../components/styles.js";
 import { SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
 
@@ -47,12 +47,20 @@ import { isSchemaType } from "../../../derivations/ontology-projection.js";
 import { SCHEMA_TYPES } from "../../../domains/ontology.js";
 import { FILTER_TERM, predicateTerm } from "../../../domains/filter-terms.js";
 import { decorative, descriptionOf, labelledAs, roleOf } from "../../components/accessible-attributes.js";
-import { fieldsWithValues, subSearchSelects, subSearchesOfType, withSubSearch, type TSubSearchControls } from "../../components/sub-search-selects.js";
+import {
+	expressionLabel,
+	subSearchSelects,
+	subSearchesOfType,
+	withSubSearch,
+	withWritten,
+	writtenExpressionField,
+	type TSubSearchControls,
+} from "../../components/sub-search-selects.js";
 import { hasUsableSelectValues, setSelectValues } from "../../controllers/catalog-controller.js";
 import { selectValuesFor } from "../../controllers/read-controller.js";
 import { reportToRun } from "../../controllers/client-log-controller.js";
 import "../../components/shu-chip-group.js";
-import { aboutRow, FILTER_CHIPS, FILTER_ROW, FILTER_ROWS, SELECTED_FOLLOWS, type TFilterRow } from "../domains/filter-rows.js";
+import { aboutRow, FILTER_CHIPS, FILTER_ROW, FILTER_ROW_CONTROLS, FILTER_ROWS, FILTER_VIEW_ROW, SELECTED_FOLLOWS, type TFilterRow } from "../domains/filter-rows.js";
 import { TYPE_GROUP_ABOUT } from "@haibun/core/lib/domains/type-groups.js";
 
 /** A row's name and what it shows on hover and focus. */
@@ -120,21 +128,21 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 		return null;
 	}
 
-	/** A rule sets the view settings off the chips, so the graph's own options read as their own thing rather than the tail of
-	 *  the legend. The limit slider takes a width, which a range input needs to be dragged; every other control sizes itself. */
+	/** `shu-chip-group` draws every row, giving each the same name column, content column and right end, so the filter states only
+	 *  what its own controls need: one width for the controls of a row (the slider needs width to be dragged), and a button tall enough to press.
+	 *  A rule sets the view settings off the chips, so the graph's own options read as their own thing rather than the tail of the legend. */
 	static styles = [
 		shuBaseStyles,
 		css`
-			:host { padding: var(--shu-space-2) var(--shu-space-4); background: var(--shu-bg); border-bottom: var(--shu-border-w) solid var(--shu-border); }
+			:host { --shu-field-control-width: 120px; padding: var(--shu-space-2) var(--shu-space-4); background: var(--shu-bg); border-bottom: var(--shu-border-w) solid var(--shu-border); }
 			:host(:not([data-show-controls])) { display: none; }
 			:host([data-show-controls]) { display: grid; row-gap: var(--shu-space-2); }
 			shu-chip-group + shu-chip-group { padding-top: var(--shu-space-2); border-top: var(--shu-border-w) solid var(--shu-border); }
-			.row { display: flex; gap: var(--shu-space-3); align-items: center; flex-wrap: wrap; }
-			.row.view-settings { margin-top: var(--shu-space-2); padding-top: var(--shu-space-2); border-top: var(--shu-border-w) solid var(--shu-border); }
-			.row[hidden] { display: none; }
-			.types { display: inline-flex; align-items: center; gap: var(--shu-space-2); flex-wrap: wrap; }
+			/* What the row's declaration puts at the right end travels in the chip row's trailing slot; the wrapper carries the slot alone, so the control itself is laid out in the row. */
+			[slot="trailing"] { display: contents; }
+			button { min-height: var(--shu-control-target); }
 			.types .type { color: var(--shu-fg-muted); font-size: var(--shu-font-sm); }
-			input[type=range] { width: 120px; }
+			input[type=range] { width: var(--shu-field-control-width); }
 			.quad-count { color: var(--shu-fg-faded); }
 			.solo { cursor: pointer; background: var(--shu-bg); color: var(--shu-fg); border: var(--shu-border-w) solid var(--shu-border); border-radius: var(--shu-radius); padding: var(--shu-space-1) var(--shu-space-2); line-height: 1; }
 			.solo[aria-pressed="true"] { ${unsafeCSS(SHU_ACCENT_CONTROL_CSS)} }
@@ -353,10 +361,9 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 		this.dispatchChange();
 	}
 
-	/** Narrows the sample of `type` to the records the sub-search of `field` selects, or draws it whole where `value` is empty. */
-	private onSubSearch(type: string, field: string, value: string): void {
+	/** States the query of `type`, the class expression that selects the records its sample draws, or draws it whole where `x` is null. */
+	private setQueryOf(type: string, x: string | null): void {
 		const { [type]: _, ...others } = this.state.queries;
-		const x = withSubSearch(type, this.state.queries[type] ?? null, field, value);
 		this.setState({ queries: x === null ? others : { ...others, [type]: x } });
 		this.dispatchChange();
 	}
@@ -375,32 +382,36 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 		this.requestUpdate();
 	};
 
-	/** The controls `types` offer, as a chip states them: none where no type offers one, else the fields that narrow them, each with the value
-	 *  that narrows it. A chip that stands for several types names each field by its type, since the chip's own label doesn't. */
+	/** The controls `types` offer, as a chip states them: none for a chip that draws no type, else what narrows them, each sub-search and each
+	 *  written expression with its value. A chip that stands for several types names each field by its type, since the chip's own label doesn't. */
 	private controlsOf(types: readonly string[]): { controls?: TChipControls } {
-		if (!types.some((type) => fieldsWithValues(type).length > 0)) return {};
+		if (types.length === 0) return {};
 		const several = types.length > 1;
 		return {
 			controls: {
-				narrowedBy: types.flatMap((type) =>
-					Object.entries(subSearchesOfType(type, this.state.queries[type] ?? null).selected).map(([field, value]) => ({ field: several ? `${type} ${field}` : field, value })),
-				),
+				narrowedBy: types.flatMap((type) => {
+					const { selected, written } = subSearchesOfType(type, this.state.queries[type] ?? null);
+					const narrowing = [...Object.entries(selected).map(([field, values]) => [field, values.join(" or ")]), ...(written === undefined ? [] : [[expressionLabel(), written]])];
+					return narrowing.map(([field, value]) => ({ field: several ? `${type} ${field}` : String(field), value: String(value) }));
+				}),
 			},
 		};
 	}
 
-	/** The open chip's panel: the sub-searches of each of the `types` it stands for that offers one. Each type's fields stand in a group named
-	 *  by its type, which the panel shows beside them only where it holds more than one type, since its heading already names the one. */
+	/** The open chip's panel: for each of the `types` it stands for, the sub-searches of the fields that offer values and the expression that
+	 *  states the query the type is drawn by, which a reader reads and changes. Each type's controls stand in a group named by its type, which
+	 *  the panel shows beside them only where it holds more than one type, since its heading already names the one. */
 	private panelOf(types: readonly string[]): TemplateResult | typeof nothing {
-		const withFields = types.filter((type) => fieldsWithValues(type).length > 0);
-		if (withFields.length === 0) return nothing;
-		const several = withFields.length > 1;
-		return html`${withFields.map(
-			(type) => html`<span class="types" ${roleOf("group", type)}>
+		if (types.length === 0) return nothing;
+		const several = types.length > 1;
+		return html`${types.map((type) => {
+			const x = this.state.queries[type] ?? null;
+			return html`<span class="types ${FIELD_ROW_CLASS}" ${roleOf("group", type)}>
 				${several ? html`<span class="type" ${decorative()}>${type}</span>` : nothing}
-				${subSearchSelects(type, this.state.queries[type] ?? null, subSearchesOfFilter(type), (field, value) => this.onSubSearch(type, field, value))}
-			</span>`,
-		)}`;
+				${subSearchSelects(type, x, subSearchesOfFilter(type), (field, values) => this.setQueryOf(type, withSubSearch(type, x, field, values)))}
+				${writtenExpressionField(type, x, SHU_CONCERNS["graph-filter-expression"], type, (written) => this.setQueryOf(type, withWritten(type, x, written)))}
+			</span>`;
+		})}`;
 	}
 
 	/** Draws every record of each type's sample: the queries are cleared. */
@@ -483,17 +494,39 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 		});
 		if (this.state.showControls) this.loadSubSearchValues(offered.drawn);
 		const queried = Object.keys(this.state.queries).length > 0;
+		// Every control of a row of controls, keyed as `FILTER_ROW_CONTROLS` names it: the row's declaration alone states the order a reader reads them in.
+		const control: Record<string, TemplateResult> = {
+			words: html`<shu-field label="words">
+				<input type="search" data-concern=${SHU_CONCERNS["graph-filter-search"]} .value=${this.state.searchWords} @input=${this.onSearch} />
+				<span class="meta" data-concern=${SHU_CONCERNS["graph-filter-search-count"]}>${this.state.searchCount} found</span>
+			</shu-field>`,
+			showOnly: html`<button type="button" class="solo" data-concern=${SHU_CONCERNS["graph-filter-solo"]} ${this.controlOf("soloWaiting")} ${labelledAs(FILTER_TERM.showOnly.label)} ${descriptionOf(FILTER_TERM.showOnly.iri)} title=${FILTER_TERM.showOnly.iri} @click=${this.toggleSolo}>1️⃣</button>`,
+			clearQueries: html`<button type="button" data-concern=${SHU_CONCERNS["graph-filter-queries-clear"]} ?disabled=${!queried} @click=${this.clearQueries}>show every record</button>`,
+			schema: html`<shu-field label=${`${FILTER_TERM.types.label} & ${FILTER_TERM.properties.label}`} trailing>
+				<input type="checkbox" data-concern=${SHU_CONCERNS["graph-filter-schema"]} .checked=${schemaShown} @change=${this.onSchemaToggle} />
+			</shu-field>`,
+			perTypeLimit: html`<shu-field label=${FILTER_TERM.perTypeLimit.label} description=${FILTER_TERM.perTypeLimit.iri}>
+				<input type="range" data-concern=${SHU_CONCERNS["graph-filter-limit"]} min="10" max=${MAX_PER_TYPE_LIMIT} step="10" .value=${String(this.state.perTypeLimit)} @input=${this.onLimitInput} @change=${this.onLimitChange} />
+				<span class="meta" data-concern=${SHU_CONCERNS["graph-filter-limit-value"]}>${this.state.perTypeLimit}</span>
+			</shu-field>`,
+			activity: html`<shu-field label=${FILTER_TERM.activity.label} description=${FILTER_TERM.activity.iri}>
+				<select data-concern=${SHU_CONCERNS["graph-filter-recency"]} .value=${this.state.recency} @change=${this.onRecencyChange}>
+					${RECENCY_PRESETS.map((p) => html`<option value=${p.value} ?selected=${this.state.recency === p.value}>${p.label}</option>`)}
+				</select>
+				${
+					this.state.recency === RECENCY_ALL
+						? ""
+						: html`<select data-concern=${SHU_CONCERNS["graph-filter-recency-scope"]} .value=${this.state.recencyScope} @change=${this.onRecencyScopeChange}>
+							<option value=${ACCESS_SCOPE.both} ?selected=${this.state.recencyScope === ACCESS_SCOPE.both}>reads &amp; writes</option>
+							<option value=${ACCESS_SCOPE.writes} ?selected=${this.state.recencyScope === ACCESS_SCOPE.writes}>writes</option>
+							<option value=${ACCESS_SCOPE.reads} ?selected=${this.state.recencyScope === ACCESS_SCOPE.reads}>reads</option>
+						</select>`
+				}
+			</shu-field>`,
+			quads: html`<span class="quad-count" title=${FILTER_TERM.quads.iri} ${descriptionOf(FILTER_TERM.quads.iri)}>${visibleQuads.length} ${FILTER_TERM.quads.label}</span>`,
+		};
 		const rendered: Record<TFilterRow, (name: TRowName) => TemplateResult | typeof nothing> = {
-			[FILTER_ROW.tools]: (name) =>
-				this.controlRow(
-					name,
-					html`<shu-field label="words">
-							<input type="search" data-concern=${SHU_CONCERNS["graph-filter-search"]} .value=${this.state.searchWords} @input=${this.onSearch} />
-							<span class="meta" data-concern=${SHU_CONCERNS["graph-filter-search-count"]}>${this.state.searchCount} found</span>
-						</shu-field>
-						<button type="button" class="solo" data-concern=${SHU_CONCERNS["graph-filter-solo"]} ${this.controlOf("soloWaiting")} ${labelledAs(FILTER_TERM.showOnly.label)} ${descriptionOf(FILTER_TERM.showOnly.iri)} title=${FILTER_TERM.showOnly.iri} @click=${this.toggleSolo}>1️⃣</button>
-						<button type="button" data-concern=${SHU_CONCERNS["graph-filter-queries-clear"]} ?disabled=${!queried} @click=${this.clearQueries}>show every record</button>`,
-				),
+			[FILTER_ROW.tools]: (name) => this.controlRow(name, FILTER_ROW.tools, control),
 			[FILTER_ROW.types]: (name) =>
 				this.chipRow(
 					name,
@@ -518,32 +551,7 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 							{ onToggle: this.onGroupToggle(hiddenGroups), renderPanel },
 						),
 			[FILTER_ROW.properties]: (name) => this.chipRow(name, predicateChips, { onToggle: this.onPredicateToggle }),
-			[FILTER_ROW.settings]: (name) =>
-				this.controlRow(
-					name,
-					html`<shu-field label=${`${FILTER_TERM.types.label} & ${FILTER_TERM.properties.label}`} trailing>
-							<input type="checkbox" data-concern=${SHU_CONCERNS["graph-filter-schema"]} .checked=${schemaShown} @change=${this.onSchemaToggle} />
-						</shu-field>
-						<shu-field label=${FILTER_TERM.perTypeLimit.label} description=${FILTER_TERM.perTypeLimit.iri}>
-							<input type="range" data-concern=${SHU_CONCERNS["graph-filter-limit"]} min="10" max=${MAX_PER_TYPE_LIMIT} step="10" .value=${String(this.state.perTypeLimit)} @input=${this.onLimitInput} @change=${this.onLimitChange} />
-							<span class="meta" data-concern=${SHU_CONCERNS["graph-filter-limit-value"]}>${this.state.perTypeLimit}</span>
-						</shu-field>
-						<shu-field label=${FILTER_TERM.activity.label} description=${FILTER_TERM.activity.iri}>
-							<select data-concern=${SHU_CONCERNS["graph-filter-recency"]} .value=${this.state.recency} @change=${this.onRecencyChange}>
-								${RECENCY_PRESETS.map((p) => html`<option value=${p.value} ?selected=${this.state.recency === p.value}>${p.label}</option>`)}
-							</select>
-							${
-								this.state.recency === RECENCY_ALL
-									? ""
-									: html`<select data-concern=${SHU_CONCERNS["graph-filter-recency-scope"]} .value=${this.state.recencyScope} @change=${this.onRecencyScopeChange}>
-										<option value=${ACCESS_SCOPE.both} ?selected=${this.state.recencyScope === ACCESS_SCOPE.both}>reads &amp; writes</option>
-										<option value=${ACCESS_SCOPE.writes} ?selected=${this.state.recencyScope === ACCESS_SCOPE.writes}>writes</option>
-										<option value=${ACCESS_SCOPE.reads} ?selected=${this.state.recencyScope === ACCESS_SCOPE.reads}>reads</option>
-									</select>`
-							}
-						</shu-field>
-						<span class="quad-count" title=${FILTER_TERM.quads.iri} ${descriptionOf(FILTER_TERM.quads.iri)}>${visibleQuads.length} ${FILTER_TERM.quads.label}</span>`,
-				),
+			[FILTER_ROW.settings]: (name) => this.controlRow(name, FILTER_ROW.settings, control),
 		};
 		return this.rows(FILTER_ROWS.map((declared) => rendered[declared.row]({ label: declared.label, about: aboutRow(declared) })));
 	}
@@ -567,17 +575,22 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 		></shu-chip-group>`;
 	}
 
-	/** A row of controls that each name themselves, in the chip row's content column, named in its name column. */
-	private controlRow(name: TRowName, content: TemplateResult): TemplateResult {
-		return html`<shu-chip-group name=${name.label} .description=${name.about}>${content}</shu-chip-group>`;
+	/** A row of controls that each name themselves, through the same chip row the chip rows take: named in its name column, its controls in its
+	 *  content column in the order `FILTER_ROW_CONTROLS` declares, and what the declaration trails standing at the row's right end. */
+	private controlRow(name: TRowName, row: TFilterRow, control: Record<string, TemplateResult>): TemplateResult {
+		const { leading = [], trailing = [] } = FILTER_ROW_CONTROLS[row] ?? {};
+		return html`<shu-chip-group name=${name.label} .description=${name.about}>
+			${leading.map((key) => control[key])} ${trailing.map((key) => html`<span slot="trailing">${control[key]}</span>`)}
+		</shu-chip-group>`;
 	}
 
-	/** The filter's rows, in the order `FILTER_ROWS` declares, with the host's view-settings slot last. */
+	/** The filter's rows, in the order `FILTER_ROWS` declares, then the host's own view settings, which take the same row layout and are hidden
+	 *  while the host has put nothing in the slot. */
 	private rows(rows: readonly (TemplateResult | typeof nothing)[]): TemplateResult {
 		return html`${rows}
-			<div class="row view-settings" ?hidden=${!this.querySelector('[slot="view-settings"]')}>
+			<shu-chip-group name=${FILTER_VIEW_ROW.label} .description=${FILTER_VIEW_ROW.about} ?hidden=${!this.querySelector('[slot="view-settings"]')}>
 				<slot name="view-settings" @slotchange=${this.onViewSettingsSlotChange}></slot>
-			</div>`;
+			</shu-chip-group>`;
 	}
 
 	/** A type chip through the shared group element: the solo tool intercepts the toggle exactly as it intercepted a

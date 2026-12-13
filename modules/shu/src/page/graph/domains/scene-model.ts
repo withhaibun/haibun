@@ -68,6 +68,8 @@ export interface GraphSceneChangedDetail {
 	groupByAxes: string[];
 	/** The options the active view forces, so a host offers only the ones this view honours. */
 	forces: TViewForces;
+	/** Whether the active view groups by the reader's choice, so a host offers it. */
+	offersGrouping: boolean;
 	paintOptions: Array<{ id: string; label: string }>;
 	counts: { nodes: number; references: number; edges: number; relTypes: number; asGroups: number; omitted: TCounted; pruned: number };
 	latestStep: TLatestStep;

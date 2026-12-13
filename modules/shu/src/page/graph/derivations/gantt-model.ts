@@ -28,6 +28,7 @@ const G_FORECAST_START = LinkRelations.FORECAST_START.rel;
 const G_FORECAST_END = LinkRelations.FORECAST_END.rel;
 const G_DEPENDS = LinkRelations.INTERVAL_AFTER.rel;
 const GENERATED = LinkRelations.GENERATED_AT_TIME.rel;
+const G_PRODUCED = LinkRelations.GENERATED.rel;
 
 /** The length of a task whose record states neither a start, an end nor an estimated duration: one day, placed after its prerequisites. */
 export const UNDATED_TASK_MS = 86_400_000;
@@ -39,10 +40,24 @@ export type RelOf = (predicate: string, graph: string) => string;
 /** The relation of a quad whose predicate is a canonical rel: the predicate itself. */
 export const canonicalRel: RelOf = (predicate) => predicate;
 
-/** Build the Gantt model from quads, each task labelled by its subject and carrying the states `statesOf` holds for it. A subject without a
+/** Returns the generation times `read` states of each record, by its id. */
+function generationTimes(read: readonly TQuad[], relOf: RelOf): Map<string, number[]> {
+	const times = new Map<string, number[]>();
+	for (const q of read) {
+		if (relOf(q.predicate, q.namedGraph) !== GENERATED) continue;
+		const at = recordTimeMs(q.object);
+		if (!Number.isNaN(at)) times.set(q.subject, [...(times.get(q.subject) ?? []), at]);
+	}
+	return times;
+}
+
+/** Build the Gantt model from quads, each task labelled by its subject and carrying the states `statesOf` holds for it. A task's bar also
+ *  spans the generation times of the records it generated (`prov:generated`), such as its commits, which `read` states: every record the
+ *  view read, those of a type it doesn't draw among them. A subject without a
  *  `schema:startTime` is a task where `statesOf` names it, placed at the latest end of its prerequisites, or at the first start the tasks state,
  *  else at the first time a record of them was generated, for `UNDATED_TASK_MS`. Any other subject without a `schema:startTime` isn't a task. */
-export function quadsToGanttModel(quads: TQuad[], relOf: RelOf, statesOf: TStatesOf): TGanttModel {
+export function quadsToGanttModel(quads: TQuad[], relOf: RelOf, statesOf: TStatesOf, read: readonly TQuad[] = quads): TGanttModel {
+	const generatedTimes = generationTimes(read, relOf);
 	const bySubject = new Map<string, [TQuad, ...TQuad[]]>();
 	for (const q of quads) {
 		const list = bySubject.get(q.subject);
@@ -70,6 +85,11 @@ export function quadsToGanttModel(quads: TQuad[], relOf: RelOf, statesOf: TState
 			else if (rel === G_FORECAST_END) forecastEnd = recordTimeMs(q.object);
 			else if (isSubPropertyOf(rel, G_DEPENDS) && typeof q.object === "string") dependsOn.push(q.object);
 			else if (rel === GENERATED) generated.push(recordTimeMs(q.object));
+			else if (rel === G_PRODUCED && typeof q.object === "string") {
+				const produced = generatedTimes.get(q.object) ?? [];
+				starts.push(...produced);
+				ends.push(...produced);
+			}
 		}
 		// A subject the read of task states doesn't name holds no task state.
 		const states = statesOf.get(subject) ?? [];
