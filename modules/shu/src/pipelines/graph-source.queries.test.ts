@@ -1,6 +1,7 @@
 /**
  * A clustered read that states a class expression for a type samples the records the expression selects, through the reads a graph query
- * makes, and refuses a query past the sample's bound or a level the caller doesn't reach by the cause a caller reads.
+ * makes: at most the records-per-class setting of them, with the type's cluster stating what the sample left out. A query at a level the
+ * caller doesn't reach is refused by the cause a caller reads.
  */
 import { describe, expect, it } from "vitest";
 import { Access, AccessQuery } from "@haibun/core/lib/domains/resources.js";
@@ -54,9 +55,13 @@ describe("a clustered read with a query for a type", () => {
 		expect([...(clusters.find(({ type }) => type === TASK)?.sampledSubjects ?? [])].sort()).toEqual(["a", "b", "c"]);
 	});
 
-	it("refuses a query that selects more records than the bound, which it doesn't clamp", async () => {
-		const refused = await refusalOf(clusteredQuads(await held(), asked(1)));
-		expect(refused.refused).toEqual({ cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.records, stated: "2", held: "1" });
+	it("samples the setting's count of a selection wider than the setting, and states what the sample leaves out", async () => {
+		// The selection isn't refused for being wider than the setting: the view draws the setting's count of it, and its cluster
+		// counts the rest, which is how the "+N more" node reaches them.
+		const { clusters } = await clusteredQuads(await held(), asked(1));
+		const cluster = clusters.find(({ type }) => type === TASK);
+		expect(cluster?.sampledSubjects, "the sample holds one of the two records the query selects").toHaveLength(1);
+		expect(cluster, "the type's records the sample leaves out are the ones it states").toMatchObject({ totalCount: 3, omittedCount: 2 });
 	});
 
 	it("refuses a query at a level the caller's reading doesn't reach", async () => {
