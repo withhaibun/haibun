@@ -11,7 +11,7 @@
  * body opens its panel, one chip's at a time, and a second press closes it. Only a chip that holds controls opens one: a chip of counts alone
  * states no expanded state and draws no band.
  */
-import { roleOf } from "./accessible-attributes.js";
+import { roleOf, descriptionOf } from "./accessible-attributes.js";
 import { nothing } from "lit";
 import { SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
@@ -22,7 +22,6 @@ import { shuBaseStyles } from "./styles.js";
 import { chipStateStyles, chipStyles, chipStatesOf, renderChip, type TChip } from "./chip.js";
 import { CHIP_COUNT, CHIP_COUNT_HEAD, CHIP_STATES, type TChipCount } from "../../domains/chip-states.js";
 import { FOLDER_TAB, shuFolderTabStyles } from "./folder-tab-styles.js";
-import "./shu-tooltip.js";
 
 export { CHIP_CARET, type TChip, type TChipControls, type TChipConcern } from "./chip.js";
 
@@ -83,7 +82,7 @@ class ShuChipGroup extends ShuElement<z.ZodObject> {
 			:host([data-unnamed]) { grid-template-columns: minmax(0, 1fr); }
 			/* A row whose chips state a word reserves the state slot for every chip of the row, so no chip changes width as the state moves. */
 			:host([data-stated]) { --shu-chip-state-width: 7ch; }
-			.name, .name-column { grid-column: 1; grid-row: 1; color: var(--shu-fg-muted); font-size: var(--shu-font-sm); }
+			.name { grid-column: 1; grid-row: 1; color: var(--shu-fg-muted); font-size: var(--shu-font-sm); }
 			.content { grid-column: 2; grid-row: 1; display: flex; align-items: center; gap: var(--shu-chip-gap, var(--folder-gap)); flex-wrap: wrap; min-width: 0; }
 			.${unsafeCSS(FOLDER_TAB.body)} { grid-column: 2 / -1; grid-row: 2; }
 			:host([data-unnamed]) .content, :host([data-unnamed]) .${unsafeCSS(FOLDER_TAB.body)} { grid-column: 1; }
@@ -135,8 +134,8 @@ class ShuChipGroup extends ShuElement<z.ZodObject> {
 		const open = chips.find((c) => c.id === this.open && c.controls !== undefined);
 		const panelId = open === undefined ? "" : panelIdOf(this.name ?? "", open.id);
 		const head = this.chips === undefined ? undefined : CHIP_COUNT_HEAD[this.countShows];
-		const name = html`<span class="name" tabindex=${this.description === undefined ? -1 : 0}>${this.name}${head === undefined ? nothing : ` \u00B7 ${head}`}</span>`;
-		return html`${this.name === undefined ? nothing : this.description === undefined ? name : html`<shu-tooltip class="name-column" .text=${this.description}>${name}</shu-tooltip>`}
+		const name = html`<span class="name" title=${this.description ?? nothing} ${descriptionOf(this.description)}>${this.name}${head === undefined ? nothing : ` \u00B7 ${head}`}</span>`;
+		return html`${this.name === undefined ? nothing : name}
 			<div class="content">
 				${this.chips !== undefined && this.chips.length === 0 ? html`<span class="empty">none</span>` : nothing}
 				${chips.map((c) => renderChip(c, { open: c.id === open?.id, panelId, shows: this.countShows }, this.events))}

@@ -351,7 +351,7 @@ describe("the controls the filter offers for the types the graph draws, each nam
 		const chipGroup = (term: TTerm): Element => named(`shu-chip-group[name="${term.label}"]`);
 		// A row's name shows what the row holds on hover and focus, with a link to the term's IRI.
 		const aboutOf = (term: TTerm): string => (chipGroup(term) as Element & { description: string }).description;
-		for (const term of [FILTER_TERM.groups, FILTER_TERM.types, FILTER_TERM.properties]) expect(aboutOf(term), term.label).toContain(`](${term.iri})`);
+		for (const term of [FILTER_TERM.groups, FILTER_TERM.types, FILTER_TERM.properties]) expect(aboutOf(term), term.label).toContain(term.iri);
 		const field = (term: TTerm): Element => named(`shu-field[label="${term.label}"]`);
 		for (const term of [FILTER_TERM.perTypeLimit, FILTER_TERM.activity]) expect(field(term).getAttribute("description"), term.label).toBe(term.iri);
 		const solo = named(`[data-concern="${SHU_CONCERNS["graph-filter-solo"]}"]`);

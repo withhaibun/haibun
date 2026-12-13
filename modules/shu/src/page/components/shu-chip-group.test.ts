@@ -59,6 +59,16 @@ async function pressChip(el: TGroup, id: string): Promise<void> {
 }
 
 describe("a chip's preview", () => {
+	it("states a row's description on its name as the browser's own hover text", async () => {
+		const el = document.createElement(SHU_TAG.CHIP_GROUP) as HTMLElement & { name: string; description: string; chips: unknown[]; updateComplete: Promise<boolean> };
+		Object.assign(el, { name: "search", description: "Find records by their words.", chips: [] });
+		document.body.append(el);
+		await el.updateComplete;
+		expect(el.shadowRoot?.querySelector(".name")?.getAttribute("title")).toBe("Find records by their words.");
+		expect(el.shadowRoot?.querySelector(SHU_TAG.TOOLTIP), "no page-drawn box covers the row's controls").toBeNull();
+		el.remove();
+	});
+
 	it("previews while the pointer is over the chip or its box holds the focus, and ends after either", async () => {
 		const previewed = vi.fn();
 		const { el } = await mount();
