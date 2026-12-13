@@ -8,7 +8,7 @@ const HOUR = 3_600_000;
 const NOW = Date.parse("2026-12-10T12:00:00Z");
 const q = (subject: string, predicate: string, object: unknown): TQuad => ({ subject, predicate, object, namedGraph: "muskeg-action", timestamp: 1 }) as TQuad;
 
-/** The status of a row the plan hasn't started, one a lane is at, and one it finished. */
+/** The status of a row the plan hasn't started, one a worker holds a claim on, and one it finished. */
 const POTENTIAL = q("row", LinkRelations.ACTION_STATUS.rel, "schema:PotentialActionStatus").object;
 const ACTIVE = "schema:ActiveActionStatus";
 const COMPLETED = "schema:CompletedActionStatus";
