@@ -7,13 +7,29 @@ import type { ReactiveControllerHost } from "lit";
 import { machine, type Machine } from "@haibun/core/lib/machines/machine.js";
 import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import { INITIAL_STEP_CALL, STEP_CALL_EVENT, STEP_CALL_STATUS, stepCallTransition, type TStepCallEvent, type TStepCallState } from "../machines/step-call.js";
-import type { TPageRefusal } from "../domains/refusal.js";
+import { READ_AGAIN, type TPageRefusal } from "../domains/refusal.js";
 import { issuingCall, outcomeOf, recordingCall, type TCallOutcome } from "../pipelines/call-step.js";
 import { findStep, getAvailableSteps } from "./registry-controller.js";
 import { REMEDY } from "@haibun/core/lib/rpc-wire.js";
 import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
 import { followCall, heldForApproval } from "./read-controller.js";
 import { signCredentialRemedy, signDelegationRemedy } from "../authority/delegation/controllers/delegation-controller.js";
+import { reportToRun } from "./client-log-controller.js";
+import type { TPageConcern } from "../../domains/concern-targets.js";
+
+/** The source a step call's refusal reports under, as the page's channel to actuality names it. */
+const STEP_CALL_SOURCE = "step-call";
+
+/** A page concern as a report names it: its key after its concern where it states one, as a page target does. */
+const concernSaid = ({ concern, key }: TPageConcern): string => (key === undefined ? concern : `${concern} "${key}"`);
+
+/** States a step call that ended refused: the concern that shows the call, the step it called, and the refusal's cause, so actuality's log
+ *  holds the cause the person reads beside the form. A call the page never reached actuality with states that instead of a refusal, since
+ *  `read-again` is the remedy only the page gives, for a call that outwaits the response or finds the server unreachable. */
+function reportRefusedCall(concern: TPageConcern, method: string, refusal: TPageRefusal): void {
+	const said = refusal.remedy?.do === READ_AGAIN.do ? "never reached actuality" : "was refused";
+	reportToRun("warn", STEP_CALL_SOURCE, `the step call ${concernSaid(concern)} of ${method} ${said}: ${refusal.error}`);
+}
 
 export class StepCallController {
 	/** The address of the approval page on the refused call, where its refusal's remedy is the person's approval of that very request. */
@@ -71,8 +87,9 @@ export class StepCallController {
 		this.#machine.dispatch({ type: STEP_CALL_EVENT.REFUSE_INPUT, refusal: { error }, fieldErrors });
 	}
 
-	/** Calls the step `method` names with `params`, and resolves once the call ends. */
-	async call(method: string, params: Record<string, unknown>): Promise<void> {
+	/** Calls the step `method` names with `params`, and resolves once the call ends. `concern` is the page concern the call shows under, which
+	 *  a call that ends refused states in actuality's log with the step it called and the refusal's cause. */
+	async call(method: string, params: Record<string, unknown>, concern: TPageConcern): Promise<void> {
 		this.approval = undefined;
 		this.#machine.dispatch({ type: STEP_CALL_EVENT.CALL });
 		const { link, outcome } = await followed({ method, params });
@@ -84,7 +101,9 @@ export class StepCallController {
 		// A call that holds only with the person's approval of the whole signed request is signed again, unsent, and held for the approval page.
 		const held = remedy?.do === REMEDY.approve ? await outcomeOf(() => heldForApproval(link, remedy)) : undefined;
 		if (held?.ok === true) this.approval = held.value;
-		this.#machine.dispatch({ type: STEP_CALL_EVENT.FAIL, refusal: held?.ok === false ? held.refusal : outcome.refusal });
+		const refusal = held?.ok === false ? held.refusal : outcome.refusal;
+		this.#machine.dispatch({ type: STEP_CALL_EVENT.FAIL, refusal });
+		reportRefusedCall(concern, method, refusal);
 	}
 }
 

@@ -15,7 +15,7 @@
  * for the term the input holds, read again once a reader stops typing. A parameter that takes a list of texts, such as the lines of a
  * declaration, takes one item a line. A refusal whose remedy is an edit of one of the form's inputs marks that input and focuses it.
  */
-import { SHU_CONCERNS, stepCallKey } from "../../domains/concern-targets.js";
+import { pageConcern, SHU_CONCERNS, stepCallKey } from "../../domains/concern-targets.js";
 import { ARIA_PARTS } from "../../domains/aria.js";
 import { controlState, liveStatus, descriptionOf, labelledAs } from "./accessible-attributes.js";
 import { describedWithContract } from "@haibun/core/lib/contract.js";
@@ -424,7 +424,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 
 	/** Calls `method` with `params`, states what it returned or why it was refused, and reveals the form where it stays on the page. */
 	async #send(method: string, params: Record<string, unknown>): Promise<void> {
-		await this.#call.call(method, params);
+		await this.#call.call(method, params, pageConcern("step-call", this.#concernKey()));
 		const returned = this.#call.returned;
 		if (returned === undefined) {
 			const refusal = this.#call.refusal;
