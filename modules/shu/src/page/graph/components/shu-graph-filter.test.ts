@@ -19,6 +19,7 @@ import type { TSelectOption } from "../../derivations/catalog.js";
 import { INSTANCE_OF } from "../../../domains/ontology.js";
 import { FILTER_TERM, type TTerm } from "../../../domains/filter-terms.js";
 import { COUNT_CEILING, statedTotal } from "@haibun/core/lib/domains/hypermedia.js";
+import { MAX_PER_TYPE_LIMIT } from "../domains/snapshot.js";
 import { SHU_CONCERNS, SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
@@ -523,5 +524,17 @@ describe("a type chip's count", () => {
 		scope.dispatchEvent(new Event("change"));
 		await flush();
 		expect(detail?.recency).toEqual({ preset: "last:20", scope: "reads" });
+	});
+});
+
+describe("the records per class control's offered values", () => {
+	// A class of 31 records needs a setting of 31 to draw whole: a step of 10 offered 30 and 40, and the reader who wanted
+	// the class whole had no value to choose. The ceiling stays the view's own, which the +N-more expand shares.
+	it("offers a class's exact count in single steps, up to the view's own ceiling", async () => {
+		const el = await mount(false);
+		const limit = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["graph-filter-limit"])) as HTMLInputElement;
+		expect(limit).not.toBeNull();
+		expect(Number(limit.getAttribute("step")), "the control offers a class's exact count, not only multiples of ten").toBe(1);
+		expect(Number(limit.getAttribute("max")), "the highest value the control offers is the ceiling the view expands toward").toBe(MAX_PER_TYPE_LIMIT);
 	});
 });

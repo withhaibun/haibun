@@ -506,7 +506,7 @@ export class ShuGraphFilter extends ShuElement<typeof StateSchema> {
 				<input type="checkbox" data-concern=${SHU_CONCERNS["graph-filter-schema"]} .checked=${schemaShown} @change=${this.onSchemaToggle} />
 			</shu-field>`,
 			perTypeLimit: html`<shu-field label=${FILTER_TERM.perTypeLimit.label} description=${FILTER_TERM.perTypeLimit.iri}>
-				<input type="range" data-concern=${SHU_CONCERNS["graph-filter-limit"]} min="10" max=${MAX_PER_TYPE_LIMIT} step="10" .value=${String(this.state.perTypeLimit)} @input=${this.onLimitInput} @change=${this.onLimitChange} />
+				<input type="range" data-concern=${SHU_CONCERNS["graph-filter-limit"]} min="10" max=${MAX_PER_TYPE_LIMIT} step="1" .value=${String(this.state.perTypeLimit)} @input=${this.onLimitInput} @change=${this.onLimitChange} />
 				<span class="meta" data-concern=${SHU_CONCERNS["graph-filter-limit-value"]}>${this.state.perTypeLimit}</span>
 			</shu-field>`,
 			activity: html`<shu-field label=${FILTER_TERM.activity.label} description=${FILTER_TERM.activity.iri}>
