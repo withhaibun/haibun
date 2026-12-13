@@ -28,10 +28,16 @@ import { safeMarkup, type TSafeHtml } from "../derivations/safe-html.js";
  * writes. The display text is also child text, as in the string form, so a surface where the element is undefined
  * shows the text rather than an empty element.
  */
-export const refTpl = (ref: TRef, text?: string | TemplateResult, concern?: TPageConcern): TemplateResult => {
+export const refTpl = (ref: TRef, text?: string | TemplateResult, concern?: TPageConcern, inlineImage?: boolean): TemplateResult => {
 	const display = text ?? refLabel(ref);
 	const stated = typeof display === "string" ? display : refLabel(ref);
-	return html`<shu-ref data-concern=${concern?.concern ?? nothing} data-concern-key=${concern?.key ?? nothing} kind=${ref.kind} linkTarget=${JSON.stringify(ref.target)} text=${stated}>${display}</shu-ref>`;
+	return html`<shu-ref
+		data-concern=${concern?.concern ?? nothing}
+		data-concern-key=${concern?.key ?? nothing}
+		kind=${ref.kind}
+		linkTarget=${JSON.stringify(ref.target)}
+		text=${stated}
+		?inline-image=${inlineImage === true}>${display}</shu-ref>`;
 };
 
 /** A name, as a surface shows it: its markdown rendered inline where its declaration states that media, and its text otherwise. */
@@ -50,6 +56,11 @@ export const countRef = (stated: string, href: string, concern?: TPageConcern): 
 /** A record, by its address, as a link to its view. */
 export const recordRef = (address: TIndividualAddress, text?: string, concern?: TPageConcern): TemplateResult =>
 	refTpl({ kind: REF_DENOTES.individual, target: address }, text ?? address.id, concern);
+
+/** A record that carries bytes (`fileCallOf` names the call), as the page shows it: its view's link, and the image its bytes are, read by
+ *  the file's own access rules through the one reference component (`renderRef`'s `inlineImage`). */
+export const fileRef = (address: TIndividualAddress, text?: string, concern?: TPageConcern): TemplateResult =>
+	refTpl({ kind: REF_DENOTES.individual, target: address }, text ?? address.id, concern, true);
 
 /** What a field of `label` holds: a link to the record it names where the type declares the field an edge, its markdown rendered
  *  inline where the type declares the field's media markdown, and its text otherwise. */

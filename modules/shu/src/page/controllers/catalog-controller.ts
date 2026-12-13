@@ -237,6 +237,17 @@ export const refContext: TRefContext = {
 /** The media type a type declares for a content field, where the field is one. */
 export const fieldMediaOf = (persistedAs: string, field: string): string | undefined => catalog("the media type of a content field").fieldMedia[persistedAs]?.[field];
 
+/** A record's own bytes as the page reads them: the call its type declares, bound to the record, with what the call is for. */
+export type TFileCall = { method: string; params: Record<string, unknown>; summary: string };
+
+/** The call that reads the bytes a record of `label` carries: the `content` call its type declares (`topology.links`), bound to `id`, or
+ *  undefined where the type declares none. A record whose type declares one holds bytes a view shows through the page's one file
+ *  reference (`fileRef`), which reads them by the file's own access rules; a File's record is the case actuality declares. */
+export const fileCallOf = (label: string, id: string): TFileCall | undefined => {
+	const call = getConcernCatalog().persisted[label]?.links[LinkRelations.CONTENT.rel];
+	return call === undefined || !("param" in call) ? undefined : { method: call.method, params: { [call.param]: id }, summary: call.summary };
+};
+
 /** The media type a type declares for its name, where its name field declares one, as a content field declares the media of its text. */
 export const nameMediaOf = (persistedAs: string): string | undefined =>
 	hasCatalog() ? fieldMediaOf(persistedAs, catalog("the media of a type's name").nameFields[persistedAs] ?? "") : undefined;

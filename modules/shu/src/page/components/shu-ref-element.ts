@@ -10,7 +10,12 @@
  *   linkTarget: JSON that names the target, by kind: `{ "seqPath": [0,1,2] }`, `{ "persistedAs": "Issuer", "id": "…" }`,
  *               `{ "domain": "…" }`, `{ "method": "…" }`, `{ "action": "…" }`, `{ "href": "…" }` or `{ "href": "…", "reason": "…" }`
  *   text: the words the link shows
+ *   inline-image: show the bytes the record carries as an image, which is how a markdown image link and a record's attached file read
  *   data-concern, data-concern-key: the page target the reference is, which the host keeps in place of its element's concern
+ *
+ * A reference to a record whose type declares a `content` call (a File's record) is the page's one file view: it shows the control that
+ * saves the file, and where it shows the record's image it reads the bytes by the file's own access rules, showing them or the
+ * refusal that kept them.
  */
 import { labelledAs } from "./accessible-attributes.js";
 import { html, css, unsafeCSS, nothing, type TemplateResult } from "lit";
@@ -18,13 +23,13 @@ import { property, state } from "lit/decorators.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import { JsonObjectTextSchema } from "@haibun/core/lib/domains/json-text.js";
-import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
-import type { TRecordStep } from "@haibun/core/lib/domains/hypermedia.js";
 import { elementLinkTpl, externalLinkTpl, linkTpl, refHref } from "./ref-navigation.js";
 import { elementOf, externalOf, refOf, unresolvedOf, type TRef } from "../derivations/markdown.js";
-import { hasCatalog } from "../controllers/catalog-controller.js";
-import { recordSteps } from "../controllers/registry-controller.js";
+import { fileCallOf, hasCatalog, type TFileCall } from "../controllers/catalog-controller.js";
+import { refusalTpl } from "./load-renders.js";
+import { refusalOf } from "../derivations/refusal.js";
+import type { TPageRefusal } from "../domains/refusal.js";
 import { ShuElement, EmptyStateSchema, type TLinkedData } from "./shu-element.js";
 import { SHU_LINK_CSS } from "./link-styles.js";
 import { reportToRun } from "../controllers/client-log-controller.js";
@@ -63,6 +68,8 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 	@property() accessor text = "";
 	@property({ type: Boolean, attribute: "inline-image" }) accessor inlineImage = false;
 	@state() private accessor imageUrl: string | undefined = undefined;
+	/** Why the file's bytes weren't read, where the read was refused: the reference shows its remedy instead of an image. */
+	@state() private accessor fileRefusal: TPageRefusal | undefined = undefined;
 	#loadedImageKey = "";
 	#blobUrl: string | undefined = undefined;
 
@@ -82,42 +89,46 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 		return target.success ? refOf(this.kind, target.data) : undefined;
 	}
 
-	/** The content read step of the referenced individual, where the catalog offers one. */
-	#contentStep(ref: TRef | undefined): TRecordStep | undefined {
+	/** The call that reads the bytes the referenced record carries, where its type declares one: a File's content call. */
+	#fileCall(ref: TRef | undefined): TFileCall | undefined {
 		if (ref?.kind !== REF_DENOTES.individual || !hasCatalog()) return undefined;
-		return recordSteps(ref.target.persistedAs, ref.target.id).find((s) => s.rel === LinkRelations.CONTENT.rel && s.asks === "read" && s.unboundCount === 0);
+		return fileCallOf(ref.target.persistedAs, ref.target.id);
 	}
 
 	protected override updated(): void {
 		const key = `${this.kind}:${this.linkTarget}:${String(this.inlineImage)}`;
 		if (!this.inlineImage || key === this.#loadedImageKey) return;
 		this.#loadedImageKey = key;
-		void this.#loadInlineImage();
+		this.imageUrl = undefined;
+		this.fileRefusal = undefined;
+		void this.#loadFile();
 	}
 
-	async #loadInlineImage(): Promise<void> {
-		const step = this.#contentStep(this.parsedRef());
-		if (step === undefined) return;
-		const { loadStepImage } = await fileController();
-		// A ref whose image isn't read stays a link, and the page reports why.
-		const url = await loadStepImage(step).catch((err: unknown) => {
-			reportToRun("warn", "shu-ref", `the image of ${this.linkTarget} wasn't read: ${errorDetail(err)}`);
-			return undefined;
-		});
-		if (url !== undefined) {
+	/** Reads the file the reference names, and shows its bytes as the image or the refusal that kept them. */
+	async #loadFile(): Promise<void> {
+		const call = this.#fileCall(this.parsedRef());
+		if (call === undefined) return;
+		const { loadFile } = await fileController();
+		// A file the caller may not read shows its refusal and its remedy, and the page reports why.
+		try {
+			const url = await loadFile(call);
+			if (url === undefined) return;
 			if (this.#blobUrl !== undefined) URL.revokeObjectURL(this.#blobUrl);
 			this.#blobUrl = url;
 			this.imageUrl = url;
+		} catch (err: unknown) {
+			this.fileRefusal = refusalOf(err);
+			reportToRun("warn", "shu-ref", `the image of ${this.linkTarget} wasn't read: ${errorDetail(err)}`);
 		}
 	}
 
 	#onDownload = async (e: Event): Promise<void> => {
 		e.stopPropagation();
 		e.preventDefault();
-		const step = this.#contentStep(this.parsedRef());
-		if (step === undefined) return;
-		const { downloadStep } = await fileController();
-		await downloadStep(step);
+		const call = this.#fileCall(this.parsedRef());
+		if (call === undefined) return;
+		const { downloadFile } = await fileController();
+		await downloadFile(call);
 	};
 
 	render(): TemplateResult {
@@ -135,12 +146,13 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 					: unresolved !== undefined
 						? html`<span class="unresolved" title=${unresolved} ${labelledAs(`${this.text}: ${unresolved}`)}>${words}</span>`
 						: linkTpl(ref === undefined ? undefined : refHref(ref), words);
-		const downloadable = this.#contentStep(ref) !== undefined;
+		const downloadable = this.#fileCall(ref) !== undefined;
 		const downloadBtn = downloadable
 			? html`<button type="button" class="ref-download" title=${`Download ${this.text}`} ${labelledAs(`Download ${this.text}`)} @click=${this.#onDownload}>⬇</button>`
 			: nothing;
-		const image = this.inlineImage && this.imageUrl !== undefined ? html`<img class="ref-inline-image" src=${this.text} alt=${this.text} />` : nothing;
-		return downloadable || image !== nothing ? html`${image}<span class="ref-line">${link}${downloadBtn}</span>` : link;
+		const image = this.inlineImage && this.imageUrl !== undefined ? html`<img class="ref-inline-image" src=${this.imageUrl} alt=${this.text} />` : nothing;
+		const refusal = this.inlineImage && this.fileRefusal !== undefined ? refusalTpl(this.fileRefusal, { run: async () => this.#loadFile() }) : nothing;
+		return downloadable || image !== nothing || refusal !== nothing ? html`${refusal}${image}<span class="ref-line">${link}${downloadBtn}</span>` : link;
 	}
 }
 
