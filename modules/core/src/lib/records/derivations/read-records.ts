@@ -263,7 +263,7 @@ export function readDeclarationsOfCatalog(catalog: TConcernCatalog): TReadDeclar
 					Object.entries(concern.edges).map(([relation, { targets, owns, reference, functional }]) => [relation, { range: targets, owns, reference, functional }]),
 				),
 			);
-			const title = concern.displayLabel === undefined ? undefined : { key: concern.displayLabel, through: concern.edges[concern.displayLabel] !== undefined };
+			const title = titledByOf(concern);
 			const rels = withUniversalLabel(Object.fromEntries(Object.entries(concern.properties).map(([field, prop]) => [field, prop.rel])));
 			return {
 				id: concern.idField,

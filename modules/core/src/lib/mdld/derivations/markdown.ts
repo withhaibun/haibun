@@ -1,50 +1,14 @@
 /**
- * The one markdown parse of the mdld area: a text read by markdown-it in one of the profiles below, as a list of tokens whose blocks
- * state their source lines (markdown-it's `map`) and whose links state where their source is in the block's text. The reading of a
- * text's statements, the render tree and the language server read a text through this parse, so a link means one thing wherever
- * a text is read.
+ * The mdld area's reading of a text through the one markdown parse (`markdown-parser.ts`): its tokens, whose blocks state their source
+ * lines (markdown-it's `map`), and its links, each with where its source is in the block's text. The reading of a text's statements,
+ * the render tree and the language server read a text through this parse, so a link means one thing wherever a text is read.
  */
-import MarkdownIt from "markdown-it";
-import { headingAnchor } from "../../domains/document-content.js";
+import type MarkdownIt from "markdown-it";
+import { markdownOf, type TMarkdownProfile } from "../../domains/markdown-parser.js";
 import { itemAt } from "../../domains/item-at.js";
 
 /** A token markdown-it reads a text as. */
 export type TMdldToken = ReturnType<MarkdownIt["parse"]>[number];
-
-/**
- * The profiles a text is read in, each a sink of its own: `statements` reads the facts a text states, so a bare URL stays prose and
- * only a written link is data; `document` renders a record's body, with the HTML its source carries and bare URLs as links; `answer`
- * renders a model's text without raw HTML, since a model writes it; `prose` renders a short description inline.
- */
-export const MARKDOWN_PROFILE = {
-	statements: { html: false, linkify: false, typographer: false },
-	document: { html: true, linkify: true, typographer: true },
-	answer: { html: false, linkify: false, typographer: false },
-	// A short text keeps each line break its source writes, since a row or a description breaks a line where it means one.
-	prose: { html: false, linkify: false, typographer: true, breaks: true },
-} as const;
-export type TMarkdownProfile = keyof typeof MARKDOWN_PROFILE;
-
-/** The attribute a heading carries its anchor in, which a link to the heading's element reads. */
-export const HEADING_ANCHOR_ATTRIBUTE = "data-heading";
-
-const parsers = new Map<TMarkdownProfile, MarkdownIt>();
-
-/** Returns the markdown-it instance of `profile`, built once, with the mdld rule that stamps each heading with its anchor
- *  (`headingAnchor`), so a link reaches a heading of any text. */
-export function markdownOf(profile: TMarkdownProfile): MarkdownIt {
-	const held = parsers.get(profile);
-	if (held !== undefined) return held;
-	const md = new MarkdownIt(MARKDOWN_PROFILE[profile]);
-	md.core.ruler.push("mdld_heading_anchors", (state) => {
-		state.tokens.forEach((token, at) => {
-			const inline = state.tokens[at + 1];
-			if (token.type === "heading_open" && inline?.type === "inline" && inline.content) token.attrSet(HEADING_ANCHOR_ATTRIBUTE, headingAnchor(inline.content));
-		});
-	});
-	parsers.set(profile, md);
-	return md;
-}
 
 /** Returns the tokens of a text in `profile`. markdown-it doesn't tokenize code fences or inline code as links. */
 export const parsedText = (markdown: string, profile: TMarkdownProfile): TMdldToken[] => markdownOf(profile).parse(markdown, {});
