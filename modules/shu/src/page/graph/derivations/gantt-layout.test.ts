@@ -95,6 +95,9 @@ describe("what a calendar places", () => {
 			["b", at(0, 3 * DAY, false)],
 			["c", at(2 * DAY, 3 * DAY)],
 		]);
-		expect(ganttPlacementOf(ganttScale(0, 3 * DAY), targets)).toEqual({ scale: ganttScale(0, 3 * DAY), first: ["a", "b"], last: ["b", "c"], undated: ["b"] });
+		// A record without a date is placed where the dated records start the calendar, so it isn't a record the first day is read from.
+		expect(ganttPlacementOf(ganttScale(0, 3 * DAY), targets)).toEqual({ scale: ganttScale(0, 3 * DAY), first: ["a"], last: ["b", "c"], undated: ["b"] });
+		const undated = new Map([["b", at(0, 3 * DAY, false)]]);
+		expect(ganttPlacementOf(ganttScale(0, 3 * DAY), undated).first).toEqual(["b"]);
 	});
 });

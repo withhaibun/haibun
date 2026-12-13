@@ -39,7 +39,10 @@ export const ganttPlacementOf = (scale: GanttScale | undefined, targets: Readonl
 	const where = (holds: (target: GanttTarget) => boolean): string[] => placed.filter(([, target]) => holds(target)).map(([id]) => id);
 	const start = Math.min(...placed.map(([, target]) => target.start));
 	const end = Math.max(...placed.map(([, target]) => target.end));
-	return { scale, first: where((target) => target.start === start), last: where((target) => target.end === end), undated: where((target) => !target.dated) };
+	// A record without a date is placed from the earliest dated start, so the first day is read from the dated records that start there.
+	const dated = where((target) => target.dated && target.start === start);
+	const first = dated.length > 0 ? dated : where((target) => target.start === start);
+	return { scale, first, last: where((target) => target.end === end), undated: where((target) => !target.dated) };
 };
 
 /** A mark placed on a lane: its lane (y) and the part of the time axis (z) it spans. */

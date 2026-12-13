@@ -481,7 +481,12 @@ export const backgrounds: TKirejiExport = {
 		"Each figure of a calendar's legend is a link to the records it is read from, which opens a column that states the query selecting them and lists them, so a reader checks the figure.",
 		...proved(
 			"Read the records a figure is read from",
-			[`compose ${TARGET} as page-locator with ${FIGURE_LOCATOR}`, ...inView(VIEW, `click ${TARGET}`), `set ${TARGET} as page-locator to "${TOTAL_LOCATOR}"`, `wait for ${TARGET}`],
+			[
+				`compose ${TARGET} as page-locator with ${FIGURE_LOCATOR}`,
+				...inView(VIEW, `click ${TARGET}`),
+				`compose ${TARGET} as page-locator with ${TOTAL_LOCATOR}`,
+				`wait for ${TARGET}`,
+			],
 			views.graphFigureLists(VIEW, "{figure}", "{total}"),
 		),
 
