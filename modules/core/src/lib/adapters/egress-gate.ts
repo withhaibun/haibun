@@ -9,16 +9,20 @@
  * - each new TCP or TLS socket, through `net.Socket.prototype.connect`, which every client connects through;
  * - each request of Node's own `fetch`, and of Node's HTTP client through `http` and `https` `request` and `get`, which refuse at
  *   once where a refused socket would leave the request waiting, and which hold a request on a pooled connection too;
- * - each request of a dispatcher a caller states through `holdDispatch`, such as undici's, which holds its pooled connections.
+ * - each request of a dispatcher a caller states through `holdDispatch`, such as undici's, which holds its pooled connections;
+ * - each datagram, and each datagram socket's connect, through `dgram.Socket.prototype`, since Node sends a datagram to a literal
+ *   address without a lookup.
  *
  * The zone is the asynchronous context, so it passes to each continuation of the code it runs. A connection a server accepts isn't
  * a connect, so serving is outside the gate. A DNS lookup isn't a connection, so the gate holds it to the name the lookup states.
+ * The gate doesn't hold the queries of `dns.resolve` or of a `dns.Resolver`.
  *
  * Where a run's config names the hosts its features read, `holdReadsHosts` narrows the gate to those hosts and this machine's loopback
  * alone, which is where a run reaches the instance and store of its own. The gate reads that list itself as its one host check, so the
  * refusal holds in every process that installs it; Node's grant is a second limit, one that reaches a process under --permission alone.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
+import dgram from "node:dgram";
 import dns from "node:dns";
 import http from "node:http";
 import https from "node:https";
@@ -234,12 +238,12 @@ function refusalOf(to: TConnection | undefined, through: string): TGateRefusal |
 function held<T extends (...args: never[]) => unknown>(
 	call: T,
 	through: string,
-	to: (args: readonly unknown[]) => TOpens,
+	to: (args: readonly unknown[], self: unknown) => TOpens,
 	refuse: (refusal: TGateRefusal, self: unknown) => unknown,
 ): T {
 	return new Proxy(call, {
 		apply: (target, self, args) => {
-			const opens = to(args);
+			const opens = to(args, self);
 			const refusal = opens === IN_PROCESS ? undefined : refusalOf(opens, through);
 			return refusal === undefined ? Reflect.apply(target, self, args) : refuse(refusal, self);
 		},
@@ -296,6 +300,33 @@ const fetchConnection = ([input]: readonly unknown[]): TOpens => {
 	if (address === undefined) return undefined;
 	return holdsItsContent(address) ? IN_PROCESS : connectionOf(address);
 };
+
+/** The connection a port and a host state, as a datagram socket's calls state them: the host Node sends to where they state a port alone. */
+const statedConnection = (port: unknown, host: unknown): TConnection | undefined => connectionIn({ port, ...(typeof host === "string" ? { host } : {}) }, undefined);
+
+/** The connection a datagram socket's `connect` states. */
+const datagramConnect = ([port, host]: readonly unknown[]): TConnection | undefined => statedConnection(port, host);
+
+/** The remote a connected datagram socket sends to, or undefined where the socket isn't connected, which Node states by throwing. */
+function remoteOf(socket: unknown): TConnection | undefined {
+	if (!(socket instanceof dgram.Socket)) return undefined;
+	try {
+		const { address, port } = socket.remoteAddress();
+		return { host: connectedHost(address), port };
+	} catch {
+		return undefined;
+	}
+}
+
+/** Where one datagram goes: the socket's remote where it is connected, otherwise the port and address its `send` states, read as Node
+ *  reads them: after an offset and a length where the call states a port there, and after the message where it doesn't. */
+function datagramSend(args: readonly unknown[], socket: unknown): TConnection | undefined {
+	const remote = remoteOf(socket);
+	if (remote !== undefined) return remote;
+	const [, port, address, portAfterLength, addressAfterLength] = args;
+	const statesLength = Boolean(addressAfterLength) || (Boolean(portAfterLength) && typeof portAfterLength !== "function");
+	return statesLength ? statedConnection(portAfterLength, addressAfterLength) : statedConnection(port, address);
+}
 
 /** What a dispatcher's request states of where it goes. */
 const DispatchSchema = z.object({ origin: z.union([z.string(), z.instanceof(URL)]) });
@@ -357,6 +388,8 @@ function gate(): void {
 	http.get = held(http.get, "http.get", requestConnection(HTTP_PORT), throwing);
 	https.request = held(https.request, "https.request", requestConnection(HTTPS_PORT), throwing);
 	https.get = held(https.get, "https.get", requestConnection(HTTPS_PORT), throwing);
+	dgram.Socket.prototype.send = held(dgram.Socket.prototype.send, "a datagram", datagramSend, throwing);
+	dgram.Socket.prototype.connect = held(dgram.Socket.prototype.connect, "a datagram socket", datagramConnect, throwing);
 	dns.lookup = heldLookup(dns.lookup, "a DNS lookup");
 	dns.promises.lookup = heldLookup(dns.promises.lookup, "a DNS lookup");
 }
