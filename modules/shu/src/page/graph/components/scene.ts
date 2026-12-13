@@ -17,7 +17,8 @@ import { configureLabelFonts, makeTroikaText, type ChipThree } from "./troika-la
 import { FULL_BURN } from "../derivations/highlight.js";
 import { PAGE_TERMS } from "@haibun/core/lib/domains/hypermedia.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { type GroupKeyMode, groupKeyOf, groupTitles } from "../derivations/grouping.js";
+import { type GroupKeyMode, groupKeyOf, groupRecords, groupTitles } from "../derivations/grouping.js";
+import { GroupTitlesController } from "../controllers/group-titles-controller.js";
 import { linkKey, type KindTiers, type TGraphPreview } from "../derivations/focus-policy.js";
 import { withAxioms, type TAxiomOverlay } from "../derivations/axiom-overlay.js";
 import { quadsToGanttModel, rescheduleWrites, clusterOmittingTasks, type TGanttTask } from "../derivations/gantt-model.js";
@@ -274,7 +275,13 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	}
 	/** The title of each group the picture draws, by the group's key, and none where it doesn't draw groups. */
 	private drawnGroups(): ReadonlyMap<string, string> {
-		return this.drawsGroups() ? groupTitles(this.nodeMap.values(), this.groupBy, roleNounFor) : new Map();
+		return this.drawsGroups() ? groupTitles(this.nodeMap.values(), this.groupBy, roleNounFor, this.#groupTitles.titles) : new Map();
+	}
+	/** The titles of the records the groups name that the view doesn't draw, which a read brings in and a layout then draws. */
+	readonly #groupTitles = new GroupTitlesController(() => this.relayout());
+	/** Reads the titles of the records the groups name, where the reader groups the graph. */
+	private readGroupTitles(): void {
+		if (this.config.grouped) this.#groupTitles.read(groupRecords(this.visibleModel().nodes, this.model.quads, this.groupBy, roleEdgeLabels()));
 	}
 	private drawsGroups(): boolean {
 		return drawsGroups(this.groupingActive(), this.ganttAdornment);
@@ -333,6 +340,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		grouped: () => this.groupingActive(),
 		groupBy: () => this.groupBy,
 		sectionAxis: () => (this.config.grouped ? this.groupBy : undefined),
+		groupNames: () => this.#groupTitles.titles,
 		containerRels: containerEdgeLabels,
 		quads: () => this.model.quads,
 		visibleQuads: () => this.model.visibleQuads,
@@ -407,6 +415,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		nodeMap: () => this.nodeMap,
 		groupBy: () => this.groupBy,
 		grouped: () => this.drawsGroups(),
+		groupNames: () => this.#groupTitles.titles,
 		extentOf: (n) => markHalfExtent(this.markFor(n), n),
 		screenAxes: () => {
 			const e = this.ctx.camera?.matrixWorld?.elements;
@@ -592,7 +601,10 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		invalidateModel: () => this.visible.invalidate(),
 		nodes: () => [...this.nodeMap.values()],
 		empty: () => this.nodeMap.size === 0 && this.model.quads.length === 0,
-		toGraphData: (rearrange) => this.pipeline.toGraphData(rearrange),
+		toGraphData: (rearrange) => {
+			this.readGroupTitles();
+			return this.pipeline.toGraphData(rearrange);
+		},
 		hashModel: (nodes, links) => this.pipeline.hashCurrentModel(nodes, links),
 		capturePositions: () => this.pipeline.capturePositions(),
 		resetForLayout: () => {

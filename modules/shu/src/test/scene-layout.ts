@@ -203,6 +203,7 @@ export class SceneLayout {
 			grouped: () => this.#effective().grouped,
 			groupBy: () => this.options.groupBy,
 			sectionAxis: () => (this.options.grouped ? this.options.groupBy : undefined),
+			groupNames: () => new Map(),
 			containerRels: () => this.options.containerRels,
 			quads: () => this.#quads,
 			visibleQuads: () => this.#quads,

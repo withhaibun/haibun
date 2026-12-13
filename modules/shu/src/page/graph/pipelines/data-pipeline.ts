@@ -47,6 +47,7 @@ export type DataPipelineDeps = {
 	grouped: () => boolean;
 	groupBy: () => GroupKeyMode;
 	sectionAxis: () => GroupKeyMode | undefined; // the axis a calendar sections its rows by: the reader's grouping, which a lane view keeps without drawing enclosures
+	groupNames: () => ReadonlyMap<string, string>; // the title of each record a group names that the view doesn't draw, by its id
 	containerRels: () => readonly string[]; // the edges that name the record a record is part of: a grouping axis among them draws its edges as the group boxes
 	quads: () => TQuad[]; // cgState.quads
 	visibleQuads: () => TQuad[];
@@ -166,7 +167,7 @@ export class DataPipeline {
 		}
 		// A calendar groups its rows as the reader groups the graph: a row's section is its group on the chosen axis, titled as its enclosure is.
 		const axis = this.deps.sectionAxis();
-		const labelById = new Map(shown.map((n) => [n.id, n.displayLabel ?? n.id]));
+		const labelById = new Map([...this.deps.groupNames(), ...shown.map((n) => [n.id, n.displayLabel ?? n.id] as const)]);
 		const sectionOf = (id: string): TLaneSection | undefined => {
 			const node = byId.get(id);
 			if (axis === undefined || node === undefined) return undefined;
