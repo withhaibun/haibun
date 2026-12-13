@@ -1,3 +1,4 @@
+import dgram from "node:dgram";
 import dns from "node:dns";
 import http, { createServer, type Server } from "node:http";
 import os from "node:os";
@@ -366,6 +367,100 @@ describe("the hosts a run's config names", () => {
 			const reversed = await refusedHost(() => queries(LOOPBACK_DNS).forAddress(ELSEWHERE));
 			expect(reversed?.host, `${surface}: the address the reverse query states`).toBe(ELSEWHERE);
 			expect(await refusedHost(() => queries(LOOPBACK_DNS).forName("nextcloud.example")), `${surface}: both ends of this query the config names`).toBeUndefined();
+		}
+	});
+
+	/** The record types the test's DNS server replies to, as the wire states them. */
+	const QUERY_TYPE = { A: 1, CNAME: 5, PTR: 12, TXT: 16 };
+	/** The address the server's `A` reply states, a host the config doesn't name and which an address query ties. */
+	const REPLIED_ADDRESS = "198.51.100.8";
+	/** The reverse name of `REPLIED_ADDRESS`, which the config names so the test's `PTR` query for it is one the gate holds. */
+	const IN_ADDR_REPLIED = "8.100.51.198.in-addr.arpa";
+	/** The twelve octets of a DNS header, after which a message's question section opens. */
+	const DNS_HEADER = 12;
+
+	/** A query's question: the record type it states and where its section ends, which the reply echoes. A question's name is a list of
+	 *  length-prefixed labels closed by the zero-length label, then its type and class follow. */
+	function questionOf(query: Buffer): { end: number; type: number } {
+		let at = DNS_HEADER;
+		for (let label = query[at] ?? 0; label !== 0; label = query[at] ?? 0) at += label + 1;
+		return { end: at + 5, type: query.readUInt16BE(at + 1) };
+	}
+
+	/** A DNS name as wire labels. */
+	function wireName(name: string): Buffer {
+		return Buffer.concat([...name.split(".").map((label) => Buffer.concat([Buffer.from([label.length]), Buffer.from(label, "utf8")])), Buffer.from([0])]);
+	}
+
+	/** The reply to a query: its header with the query's id, the query's question echoed, and one record of the type the query states,
+	 *  named by a pointer to the query's own name so it always matches. */
+	function replyTo(query: Buffer, rdata: Buffer): Buffer {
+		const { end, type } = questionOf(query);
+		const record = Buffer.alloc(12 + rdata.length);
+		record.writeUInt16BE(0xc00c, 0);
+		record.writeUInt16BE(type, 2);
+		record.writeUInt16BE(1, 4);
+		record.writeUInt32BE(0, 6);
+		record.writeUInt16BE(rdata.length, 10);
+		rdata.copy(record, 12);
+		const header = Buffer.alloc(DNS_HEADER);
+		query.copy(header, 0, 0, 2);
+		header.writeUInt16BE(0x8000 | (query.readUInt16BE(2) & 0x0100), 2);
+		header.writeUInt16BE(1, 4);
+		header.writeUInt16BE(1, 6);
+		return Buffer.concat([header, query.subarray(DNS_HEADER, end), record]);
+	}
+
+	/** The test's DNS server, on an unused port of this machine's loopback: it replies to each query with one record of the type the query
+	 *  states - `REPLIED_ADDRESS` for an `A`, the text of `ELSEWHERE` for a `TXT`, and `elsewhere.example` for a `CNAME` or a `PTR`. It
+	 *  holds no list and reads no config of its own: which of these the gate lets through is the gate's own decision. */
+	async function startDnsServer(): Promise<{ port: number; close: () => Promise<void> }> {
+		const socket = dgram.createSocket("udp4");
+		socket.on("message", (query, peer) => {
+			const { type } = questionOf(query);
+			const rdata =
+				type === QUERY_TYPE.A
+					? Buffer.from(REPLIED_ADDRESS.split(".").map(Number))
+					: type === QUERY_TYPE.TXT
+						? Buffer.concat([Buffer.from([ELSEWHERE.length]), Buffer.from(ELSEWHERE)])
+						: wireName("elsewhere.example");
+			socket.send(replyTo(query, rdata), peer.port, peer.address, () => undefined);
+		});
+		const { promise, resolve } = Promise.withResolvers<void>();
+		socket.bind(0, "127.0.0.1", resolve);
+		await promise;
+		const listened = socket.address();
+		if (listened === null) throw new Error("the test's DNS server didn't listen on a port");
+		return { port: listened.port, close: () => new Promise((resolved) => socket.close(() => resolved())) };
+	}
+
+	it("records only the addresses a query returns, so a name or text another host states ties no connect", async () => {
+		const dnsServer = await startDnsServer();
+		try {
+			holdReadsHosts(["admitted.example", IN_ADDR_REPLIED]);
+			const server = `127.0.0.1:${dnsServer.port}`;
+			/** One query of the test's resolver, each query a resolver of its own pointed at the test's server. */
+			const queried = (query: (resolver: dns.promises.Resolver) => Promise<unknown>): Promise<unknown> => {
+				const resolver = new dns.promises.Resolver(QUICK_QUERIES);
+				resolver.setServers([server]);
+				return query(resolver);
+			};
+			/** A connect to `host` the exit admits, read as the gate's refusal or as the attempt the gate let reach the network. */
+			const refusedConnect = (host: string): Promise<ReadsHostRefused | undefined> =>
+				egress(endpointOn({ host, port: 9999 }, OPTION), () => attempted(() => net.connect(9999, host)));
+			await queried((resolver) => resolver.resolveCname("admitted.example"));
+			expect(await refusedConnect("elsewhere.example"), "a CNAME's target, which the config doesn't name").toBeInstanceOf(ReadsHostRefused);
+			await queried((resolver) => resolver.resolvePtr(IN_ADDR_REPLIED));
+			expect(await refusedConnect("elsewhere.example"), "the owner a PTR names for the address the config's reverse name names").toBeInstanceOf(ReadsHostRefused);
+			await queried((resolver) => resolver.resolveTxt("admitted.example"));
+			expect(await refusedConnect(ELSEWHERE), "the address a TXT holds as its text").toBeInstanceOf(ReadsHostRefused);
+			expect(hostResolvedTo(ELSEWHERE), "the TXT's text tied no address to the name the query stated").toBeUndefined();
+			expect(hostResolvedTo("elsewhere.example"), "a PTR's owner and a CNAME's target tied nothing").toBeUndefined();
+			await queried((resolver) => resolver.resolve4("admitted.example"));
+			expect(await refusedConnect(REPLIED_ADDRESS), "the address an `A` reply states, which the gate ties to the name it queried").toBeUndefined();
+			expect(hostResolvedTo(REPLIED_ADDRESS), "the address query's own reply is the tie").toBe("admitted.example");
+		} finally {
+			await dnsServer.close();
 		}
 	});
 

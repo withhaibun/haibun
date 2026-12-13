@@ -126,11 +126,33 @@ export const hostResolvedTo = (address: string): string | undefined => {
 	return holdsResolvedNames(held) ? held.names[readHost(address)] : undefined;
 };
 
-/** The addresses a lookup returned, each as the text a connect states it by: one address, or the records a lookup of every family returns with. */
-function addressesOf(returned: unknown): string[] {
+/** What one kind of DNS result states that the gate may tie to the name its query names: `addresses` where the result is the addresses
+ *  of that name, `addressRecords` where it is records of every kind of that name, of which only the ones whose own type is an address
+ *  state one, and `names` where it is names or free text - a `PTR`'s owner, a `CNAME`'s target, a `SRV`'s or `MX`'s host, a `TXT`'s
+ *  text - which state another host than the name the query names, and so tie nothing. */
+type TResult = "addresses" | "addressRecords" | "names";
+
+/** What the result of `call` states, which one declaration holds: only a query of a name's own addresses - a lookup, `resolve4`,
+ *  `resolve6`, and a `resolve` of no stated type or of an address type - returns the addresses of the name its query names. A
+ *  `resolveAny` returns every kind of record of that name, of which the gate reads its addresses alone. Every other query returns what
+ *  another machine states of a name or an address, which must never admit the host or address it holds. A `resolve` states its type as
+ *  its second argument, or a callback where it states none, and an unstated type is the address query. */
+function resultOf(call: string, rtype: unknown): TResult {
+	if (call === "lookup" || call === "resolve4" || call === "resolve6") return "addresses";
+	if (call === "resolveAny") return "addressRecords";
+	if (call !== "resolve") return "names";
+	if (rtype === "ANY") return "addressRecords";
+	return rtype === undefined || rtype === "A" || rtype === "AAAA" ? "addresses" : "names";
+}
+
+/** The addresses a result states, read from where each kind of result keeps them. */
+function addressesOf(returned: unknown, results: TResult): string[] {
+	if (results === "names") return [];
 	if (typeof returned === "string") return [returned];
-	if (Array.isArray(returned)) return returned.flatMap(addressesOf);
-	return typeof returned === "object" && returned !== null && "address" in returned ? [String(returned.address)] : [];
+	if (Array.isArray(returned)) return returned.flatMap((entry) => addressesOf(entry, results));
+	if (typeof returned !== "object" || returned === null || !("address" in returned) || typeof returned.address !== "string") return [];
+	if (results === "addressRecords" && (!("type" in returned) || (returned.type !== "A" && returned.type !== "AAAA"))) return [];
+	return [returned.address];
 }
 
 /** Why a connection to, or a lookup of, `host` is refused as a host the config doesn't name, or undefined where it is held. A lookup
@@ -330,10 +352,11 @@ const RESOLVER_QUERY = /^(?:resolve[A-Za-z0-9]*|reverse)$/;
 
 /** Returns a DNS call held to the hosts the config names: the name or address it states is refused where these don't name it, and so is a
  *  query whose resolver holds a server these don't name, both before the query leaves. Where the call states no servers, as a lookup
- *  doesn't, only the name it states is held. The addresses of a name these do name are recorded, so the connect that states one of them
- *  reads as that name. Node's own client resolves inside its C++ lookup, which this layer doesn't see; its request is held by the host its
+ *  doesn't, only the name it states is held. Of the result, only the addresses of the name the query names are recorded, as `resultOf`
+ *  reads which of them those are, so the connect that states one of them reads as that name and a name or free text the result holds
+ *  ties nothing. Node's own client resolves inside its C++ lookup, which this layer doesn't see; its request is held by the host its
  *  address states. */
-function heldDnsQuery<T extends (...args: never[]) => unknown>(query: T, through: string, serversOf?: (caller: unknown) => readonly string[]): T {
+function heldDnsQuery<T extends (...args: never[]) => unknown>(query: T, through: string, call: string, serversOf?: (caller: unknown) => readonly string[]): T {
 	return new Proxy(query, {
 		apply: (target, self, args) => {
 			const [name] = args;
@@ -349,7 +372,7 @@ function heldDnsQuery<T extends (...args: never[]) => unknown>(query: T, through
 					if (refusal !== undefined) throw refusal;
 				}
 			const holds = (returned: unknown): unknown => {
-				if (asked !== undefined) for (const address of addressesOf(returned)) resolvedNames()[readHost(address)] = asked;
+				if (asked !== undefined) for (const address of addressesOf(returned, resultOf(call, args[1]))) resolvedNames()[readHost(address)] = asked;
 				return returned;
 			};
 			const at = args.findIndex((arg) => typeof arg === "function");
@@ -378,7 +401,7 @@ function holdResolverQueries(surface: object, defaults: { getServers: () => stri
 		const query = Reflect.get(surface, name);
 		if (holdsDnsCall(query) && RESOLVER_QUERY.test(name)) {
 			const serversOf = (caller: unknown): readonly string[] => (holdsServers(caller) ? caller : defaults).getServers();
-			Reflect.set(surface, name, heldDnsQuery(query, "a DNS resolver query", serversOf));
+			Reflect.set(surface, name, heldDnsQuery(query, "a DNS resolver query", name, serversOf));
 		}
 	}
 }
@@ -404,8 +427,8 @@ function gate(): void {
 	http.get = held(http.get, "http.get", requestConnection(HTTP_PORT), throwing);
 	https.request = held(https.request, "https.request", requestConnection(HTTPS_PORT), throwing);
 	https.get = held(https.get, "https.get", requestConnection(HTTPS_PORT), throwing);
-	dns.lookup = heldDnsQuery(dns.lookup, "a DNS lookup");
-	dns.promises.lookup = heldDnsQuery(dns.promises.lookup, "a DNS lookup");
+	dns.lookup = heldDnsQuery(dns.lookup, "a DNS lookup", "lookup");
+	dns.promises.lookup = heldDnsQuery(dns.promises.lookup, "a DNS lookup", "lookup");
 	holdResolverQueries(dns, dns);
 	holdResolverQueries(dns.promises, dns.promises);
 	holdResolverQueries(dns.Resolver.prototype, dns);
