@@ -152,12 +152,15 @@ export class ActionsBarSteps implements ReactiveController {
 	/**
 	 * Open a caller for the step at the end of the history. The last caller is removed first where it has not run and
 	 * the new one doesn't carry fixed arguments, so a reader trying steps keeps one caller. A caller carries the method it
-	 * calls and its number among the callers of that method, which the keys of its page targets carry. The newest caller is kept in view.
+	 * calls and its number among the callers of that method, which the keys of its page targets carry. The callers of the step
+	 * the new one joins are retired: they stay as the history's entries, showing the call each made, but state no page target,
+	 * so the caller that stands is the one element stating that step's call. The newest caller is kept in view.
 	 */
 	open(method: string, { args, auto, values, entailment }: TStepOpening): void {
 		const history = this.#deps.history;
 		const last = history.querySelector<ShuStepCaller>(`${SHU_TAG.STEP_CALLER}:last-of-type`);
 		if (last && !last.executed && !args && !auto) last.remove();
+		for (const earlier of history.querySelectorAll<ShuStepCaller>(`${SHU_TAG.STEP_CALLER}[method="${method}"]`)) earlier.retired = true;
 		const caller = document.createElement(SHU_TAG.STEP_CALLER) as ShuStepCaller;
 		caller.setAttribute("step", method);
 		caller.setAttribute("method", method);

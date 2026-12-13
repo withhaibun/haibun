@@ -16,6 +16,8 @@ import type { ShuStepCaller } from "./shu-step-caller.js";
 import { provideLayout } from "../../test/jsdom-layout.js";
 import { aControllerHost } from "./controller-host.test-fake.js";
 import { CALL_OUTCOME, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { SHU_CONCERNS } from "../../domains/concern-targets.js";
+import { CONCERN_ATTRIBUTE } from "@haibun/core/lib/domains/domain-definition.js";
 import { declaringSteps, setupShuTest, stepsChanged, stepsReadAgain, stepsShown, type TShuTestHandle } from "../../test/setup.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
@@ -65,13 +67,15 @@ async function aStepsPage(selectedLabel = "") {
 }
 
 const callers = (history: HTMLElement) => Array.from(history.querySelectorAll(SHU_TAG.STEP_CALLER));
+/** A caller placed in the history waits a turn of the queue for its step's definition, which it starts reading as it connects. */
+const definitionRead = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 /** A caller already in the history, which has called its step or not. A call this page's run refuses is still a call. */
 async function aCaller(history: HTMLElement, method: string, executed: boolean): Promise<ShuStepCaller> {
 	const caller = document.createElement(SHU_TAG.STEP_CALLER) as ShuStepCaller;
 	caller.setAttribute("step", method);
 	caller.setAttribute("method", method);
 	history.append(caller);
-	await new Promise((resolve) => setTimeout(resolve, 0));
+	await definitionRead();
 	if (executed) await caller.callStep({ name: "all" });
 	expect(caller.executed).toBe(executed);
 	return caller;
@@ -160,6 +164,39 @@ describe("the actions bar's step mode", () => {
 		expect(callers(history)).toHaveLength(3);
 		expect(itemAt(callers(history), 1).getAttribute("params")).toBe(JSON.stringify({ name: "all" }));
 		expect(itemAt(callers(history), 2).hasAttribute("auto")).toBe(true);
+	});
+
+	it("retires a caller its step's next caller supersedes, so one element states that call's page target", async () => {
+		const { history, steps } = await aStepsPage();
+		/** Opens a caller through the steps and runs its step, which leaves it in the history as one that has called. */
+		const called = async (): Promise<ShuStepCaller> => {
+			steps.open(SHOW.method, {});
+			const caller = callers(history).at(-1) as ShuStepCaller;
+			await definitionRead();
+			await caller.callStep({ name: "all" });
+			await caller.updateComplete;
+			return caller;
+		};
+		// Three calls of one step, the first dismissed by its own dismiss control: the bar numbers a caller among the callers of
+		// its method that stand, so the third takes the number of the second, which still stands.
+		const first = await called();
+		const second = await called();
+		first.remove();
+		const third = await called();
+		await second.updateComplete;
+		expect([first.getAttribute("call-index"), second.getAttribute("call-index"), third.getAttribute("call-index")]).toEqual(["0", "1", "1"]);
+		const stated = Array.from(history.querySelectorAll(`[${CONCERN_ATTRIBUTE.concern}="${SHU_CONCERNS["step-call"]}"][${CONCERN_ATTRIBUTE.key}="show-graph-1"]`));
+		expect(stated, "the caller that stands is the one element stating the step's call").toEqual([third]);
+		expect(
+			[second.dataset.concern, second.dataset.concernKey, second.getAttribute(SHU_ATTR.CALL_OUTCOME)],
+			"the retired caller states none of the live caller's target or outcome",
+		).toEqual([undefined, undefined, null]);
+		expect([third.dataset.concern, third.dataset.concernKey, third.getAttribute(SHU_ATTR.CALL_OUTCOME) !== null], "the live caller states its call and its outcome").toEqual([
+			SHU_CONCERNS["step-call"],
+			"show-graph-1",
+			true,
+		]);
+		expect(second.shadowRoot?.querySelector(".dismiss-btn"), "the retired caller stays the history's entry, which its reader still dismisses").not.toBeNull();
 	});
 
 	it("keeps the newest output in view when a caller's step succeeds or fails", async () => {
