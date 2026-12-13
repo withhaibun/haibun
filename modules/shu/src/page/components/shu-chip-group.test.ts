@@ -124,15 +124,19 @@ describe("the open chip's panel", () => {
 		expect([...new Set(panels.map((chip) => chip.id))], "the panel follows its tab's line once it is placed, so it is drawn again then").toEqual(["Email", "Person"]);
 	});
 
-	it("draws the open chip as the tab of its panel, which its aria-controls names and which follows the chip's line", async () => {
+	it("draws the open chip as the tab of its panel, which its aria-controls names, and the panel as a band under the row rather than among its chips", async () => {
 		const { el } = await mount();
 		expect(bodyOf(el, "Email")?.hasAttribute("aria-controls"), "a closed chip controls no panel").toBe(false);
 		await pressChip(el, "Email");
 		const panel = panelOf(el);
+		const row = el.shadowRoot?.querySelector(".content");
 		expect(bodyOf(el, "Email")?.getAttribute("aria-controls"), "the open chip names the panel it opened").toBe(panel?.id);
 		expect([chipOf(el, "Email")?.classList.contains(FOLDER_TAB.tab), chipOf(el, "Person")?.classList.contains(FOLDER_TAB.tab)]).toEqual([true, false]);
 		expect([panel?.getAttribute("data-chip-panel"), panel?.getAttribute("aria-label")], "the panel is named by its chip").toEqual(["Email", "Email"]);
-		expect(Number((panel as HTMLElement | null)?.style.order), "jsdom lays every chip on one line, so the panel follows the last chip").toBe(2 * (CHIPS.length - 1) + 1);
+		expect([chipOf(el, "Person")?.parentElement === row, panel?.parentElement === row], "the chips stand in the row; the panel is the row's own band below them").toEqual([
+			true,
+			false,
+		]);
 	});
 
 	it("carries the concern a feature reads a chip's count by, keyed by its chip, and names the count once in the row's name column", async () => {
@@ -180,19 +184,41 @@ describe("a chip's states, each read without colour", () => {
 		expect([box("Action")?.checked, box("Agent")?.checked], "shown is the box's checked state").toEqual([true, false]);
 		expect([bodyOf(el, "Action")?.getAttribute("aria-current"), bodyOf(el, "Agent")?.getAttribute("aria-current")], "selected").toEqual(["true", "false"]);
 		await pressChip(el, "Action");
-		expect([bodyOf(el, "Action")?.getAttribute("aria-expanded"), bodyOf(el, "Agent")?.getAttribute("aria-expanded")], "opened").toEqual(["true", "false"]);
+		expect(
+			[bodyOf(el, "Action")?.getAttribute("aria-expanded"), bodyOf(el, "Agent")?.getAttribute("aria-expanded")],
+			"opened: a chip that opens nothing states no expanded state",
+		).toEqual(["true", null]);
 		expect(chipOf(el, "Action")?.querySelector(".narrowed")?.getAttribute("aria-description"), "narrowed").toBe("actionStatus completed");
 		expect(statesOf(el, "Action")).toEqual([CHIP_STATE.drawn, CHIP_STATE.selected, CHIP_STATE.opened, CHIP_STATE.narrowed]);
 		expect(statesOf(el, "Agent")).toEqual([CHIP_STATE.hidden]);
 	});
 
+	it("states each state in words the chip's own text carries, so a reader reads them as the chip's name", async () => {
+		const { el } = await mount(STATED);
+		const text = (id: string): string | undefined => bodyOf(el, id)?.textContent?.replace(/\s+/g, " ").trim();
+		expect(bodyOf(el, "Action")?.hasAttribute("aria-label"), "a chip's text is its name, so its words are read rather than replaced by the type's").toBe(false);
+		expect(text("Agent"), "a hidden chip states no word: its box is clear and its label struck through").toBe("Agent 0/7");
+		await pressChip(el, "Action");
+		expect(text("Action"), "a selected chip states that it is current, and opening it adds that it is open").toBe(
+			`${CHIP_STATES.selected.symbol}Action 20/523 \u00B7 ${CHIP_STATES.selected.word} \u00B7 ${CHIP_STATES.opened.word} ${CHIP_CARET.open}${CHIP_STATES.narrowed.symbol}1`,
+		);
+	});
+
+	it("keeps its marks in the name a reader reads, and opens no band for a chip that has no controls", async () => {
+		const { el } = await mount(STATED);
+		const mark = chipOf(el, "Action")?.querySelector(".mark");
+		expect([mark?.textContent, mark?.hasAttribute("aria-hidden")], "the selected mark is read, not hidden from a reader").toEqual([CHIP_STATES.selected.symbol, false]);
+		await pressChip(el, "Agent");
+		expect([bodyOf(el, "Agent")?.hasAttribute("aria-expanded"), panelOf(el) ?? null], "a chip that opens nothing states nothing and draws no band").toEqual([false, null]);
+	});
+
 	it("states the type's name and a bare count, keeps its swatch, and shows its description on hover and focus", async () => {
 		const { el } = await mount(STATED);
 		const text = (id: string): string | undefined => bodyOf(el, id)?.textContent?.replace(/\s+/g, " ").trim();
-		expect(text("Action"), "the selected mark, the shown of the total and the narrowed mark").toBe(
-			`${CHIP_STATES.selected.symbol}Action 20/523 ${CHIP_CARET.closed}${CHIP_STATES.narrowed.symbol}1`,
+		expect(text("Action"), "the selected mark, the shown of the total, the word of its state, the narrowed mark").toBe(
+			`${CHIP_STATES.selected.symbol}Action 20/523 \u00B7 ${CHIP_STATES.selected.word} ${CHIP_CARET.closed}${CHIP_STATES.narrowed.symbol}1`,
 		);
-		expect(text("Agent"), "a hidden chip shows none of its records").toBe("Agent 0/7");
+		expect(text("Agent"), "a hidden chip shows none of its records and states no word").toBe("Agent 0/7");
 		expect([chipOf(el, "Action")?.hasAttribute("data-swatch"), chipOf(el, "Agent")?.hasAttribute("data-swatch")]).toEqual([true, true]);
 		const tooltip = chipOf(el, "Agent")?.closest(SHU_TAG.TOOLTIP) as (Element & { text: string }) | null | undefined;
 		expect(tooltip?.text, "the description shows on hover and focus").toBe("A person or a program that acts.");
