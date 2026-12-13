@@ -14,6 +14,7 @@ import { seqNodesOf, type SeqNode } from "../page/graph/derivations/sequence-mod
 import { forceLayout } from "../page/graph/derivations/polymorphic-layout.js";
 import { ENCLOSURE_PAD, GROUP_GAP, groupBounds, groupKeyOf, shelfPack, type GroupAnchor, type GroupBox, type GroupKeyMode } from "../page/graph/derivations/grouping.js";
 import { groupCellSize } from "../page/graph/derivations/group-grid.js";
+import { drawnSummaryOf } from "../page/graph/derivations/effort-forecast.js";
 import { ganttPlacementOf, type GanttScale, type GanttTarget, type TLanePlace } from "../page/graph/derivations/gantt-layout.js";
 import { drawsGroups, type Adornment } from "../page/graph/derivations/graph-layout.js";
 import { markHalfExtent } from "../page/graph/components/node-shapes.js";
@@ -35,6 +36,7 @@ const MESSAGE_RELS: Record<string, string> = {
 	dateReceived: LinkRelations.UPDATED.rel,
 	[IN_FOLDER]: LinkRelations.PART_OF.rel,
 };
+const messageRelOf = (predicate: string): string => MESSAGE_RELS[predicate] ?? predicate;
 /** The field that holds a message's valid time. Every other type's valid time is the time its record was made. */
 const MESSAGE_VALID_TIME = "dateReceived";
 
@@ -183,7 +185,7 @@ export class SceneLayout {
 			ganttTarget: (id) => this.#ganttTargets.get(id),
 			lanePlace: (id) => this.#lanePlaces.get(id),
 			ganttPlacement: () => ganttPlacementOf(this.#ganttScale, this.#ganttTargets),
-			ganttForecast: () => undefined,
+			drawnSummary: () => drawnSummaryOf(this.#visible().nodes, this.pipeline.renderableQuads(), messageRelOf, Date.now()),
 		},
 		{
 			seqNodes: () => this.#sequenceNodes(),
@@ -201,6 +203,7 @@ export class SceneLayout {
 			grouped: () => this.#effective().grouped,
 			groupBy: () => this.options.groupBy,
 			sectionAxis: () => (this.options.grouped ? this.options.groupBy : undefined),
+			groupNames: () => new Map(),
 			containerRels: () => this.options.containerRels,
 			quads: () => this.#quads,
 			visibleQuads: () => this.#quads,
@@ -209,7 +212,7 @@ export class SceneLayout {
 			lastModelHash: () => this.#lastModelHash,
 			timeCursor: () => null,
 			zBasis: () => this.options.zBasis,
-			relationOf: (predicate) => MESSAGE_RELS[predicate] ?? predicate,
+			relationOf: messageRelOf,
 			validTimeFieldFor: (type) => (type === MESSAGE ? MESSAGE_VALID_TIME : GENERATED),
 			groupAnchors: () => this.#anchors,
 			groupSizes: () => this.#sizes,
@@ -360,7 +363,7 @@ export class SceneLayout {
 			hiddenPredicates: this.options.hiddenPredicates,
 			prune: this.options.prune,
 			roleRels: [],
-			containerRels: this.options.containerRels,
+			groupRels: this.options.containerRels,
 			references: [],
 		});
 		return this.#model;

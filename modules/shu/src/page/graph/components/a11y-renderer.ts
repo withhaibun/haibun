@@ -49,6 +49,8 @@ export type TA11yRendererDeps = {
 	marks(): TReadingMarks;
 	/** The title of each box the picture draws around a group, empty while the view doesn't group its nodes. */
 	groups(): readonly string[];
+	/** The title of the group the picture draws node `n` in, undefined where it draws no groups. */
+	groupOf(n: FGNode): string | undefined;
 	/** Whether the picture is drawn in monochrome, which the reading states, since a type is then distinguished by its badge and group. */
 	monochrome(): boolean;
 	/** Open the node: the same entry a pointer click drives. */
@@ -158,19 +160,11 @@ type TReadState = { state: string; mark?: TEventMarkerStyle };
 const STATE_ATTR = "data-state";
 
 /** The chip of one state: its mark, hidden from assistive technology, and its word, which assistive technology reads as part of the entry. */
-/** A node's estimated effort, as the reading states it after the node's type. */
-function readingEffort(doc: Document, effort: string): HTMLSpanElement {
+/** One part of a node's entry, under the class `reading-<kind>`: the group the picture draws it in, its estimated effort, or its forecast or why it is placed nowhere. */
+function readingPart(doc: Document, kind: "group" | "effort" | "forecast", text: string): HTMLSpanElement {
 	const span = doc.createElement("span");
-	span.className = "reading-effort";
-	span.textContent = effort;
-	return span;
-}
-
-/** A node's forecast, or why it is placed nowhere, as the reading states it after its effort. */
-function readingForecast(doc: Document, forecast: string): HTMLSpanElement {
-	const span = doc.createElement("span");
-	span.className = "reading-forecast";
-	span.textContent = forecast;
+	span.className = `reading-${kind}`;
+	span.textContent = text;
 	return span;
 }
 
@@ -485,11 +479,13 @@ export class A11yRenderer implements TGraphRenderer {
 			type.textContent = n.type;
 			const effort = estimatedEffortOf(n);
 			const forecast = forecastOf(n);
+			const group = this.deps.groupOf(n);
 			entry.replaceChildren(
 				label,
 				type,
-				...(effort === undefined ? [] : [readingEffort(doc, effort)]),
-				...(forecast === undefined ? [] : [readingForecast(doc, forecast)]),
+				...(group === undefined ? [] : [readingPart(doc, "group", `in group ${group}`)]),
+				...(effort === undefined ? [] : [readingPart(doc, "effort", effort)]),
+				...(forecast === undefined ? [] : [readingPart(doc, "forecast", forecast)]),
 				...(states.length === 0 ? [] : [chips]),
 			);
 			const height = drawnHeightPx(n.id);

@@ -14,8 +14,8 @@ import { QUEUED_STATUS } from "@haibun/core/lib/records/domains/queue.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { ACTION_STATUS_MARKS } from "../../derivations/status-mark.js";
 import type { FGLink, FGNode } from "../domains/graph-types.js";
-import { graphEdgeKey, SHU_TARGETS } from "../../../domains/concern-targets.js";
-import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { graphEdgeKey, SHU_CONCERNS, SHU_TARGETS } from "../../../domains/concern-targets.js";
+import { concernSelector, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 const nodes: FGNode[] = [
 	{ id: "c1", name: "a note", type: "Note", z: 36 },
@@ -38,6 +38,7 @@ function harness(over: Partial<TA11yRendererDeps> = {}) {
 		labelOf: (n) => n.name,
 		marks: () => marks,
 		groups: () => [],
+		groupOf: () => undefined,
 		monochrome: () => false,
 		onActivate,
 		onEdgeActivate,
@@ -415,6 +416,14 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 		groups = [];
 		renderer.draw({ nodes, links });
 		expect(titles()).toEqual([]);
+	});
+
+	it("states on each node's entry the group the picture draws it in", () => {
+		const { renderer, region } = harness({ groupOf: (n) => (n.id === "c1" ? "Alice" : undefined) });
+		renderer.draw({ nodes, links });
+		const entry = (id: string) => region.querySelector(concernSelector({ concern: SHU_CONCERNS["graph-node"], key: id }))?.textContent;
+		expect(entry("c1")).toContain("in group Alice");
+		expect(entry("c2")).not.toContain("in group");
 	});
 
 	it("states the graph busy while what it shows still changes, and at rest otherwise", () => {

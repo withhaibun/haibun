@@ -4,6 +4,7 @@ import {
 	groupKeyOf,
 	containerLabelOf,
 	groupTitles,
+	groupRecords,
 	ringAnchors,
 	shelfPack,
 	groupBounds,
@@ -13,6 +14,8 @@ import {
 	UNATTRIBUTED_ROLE,
 } from "./grouping.js";
 import { isPlaced } from "../domains/graph-types.js";
+import { Access, PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
+import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import { SITE_KEY, HYPERMEDIA_ROLE_KEY, HYPERMEDIA_ROLE_REL_KEY } from "../../../domains/graph-model.js";
 
 describe("groupKeyOf", () => {
@@ -66,7 +69,7 @@ describe("groupTitles", () => {
 	const nouns = (rel: unknown): string | undefined => (rel === "made" ? "Maker" : undefined);
 
 	it("titles a box by the type under the type axis", () => {
-		const titles = groupTitles([record, maker], "type", nouns);
+		const titles = groupTitles([record, maker], "type", nouns, new Map());
 		expect([...titles]).toEqual([
 			["Record", "Record"],
 			["Principal", "Principal"],
@@ -75,9 +78,40 @@ describe("groupTitles", () => {
 
 	it("titles a party's box by its role and its name under the role axis, by its type where its role lacks a noun", () => {
 		const keepers = { ...record, id: "r2", properties: { [HYPERMEDIA_ROLE_KEY]: keeper.id } };
-		const titles = groupTitles([record, keepers, maker, keeper], "role", nouns);
+		const titles = groupTitles([record, keepers, maker, keeper], "role", nouns, new Map());
 		expect(titles.get(maker.id)).toBe("Maker, The Maker");
 		expect(titles.get(keeper.id)).toBe("Principal, The Keeper");
+	});
+});
+
+describe("the group of a record the view doesn't draw", () => {
+	const task = (id: string, properties: Record<string, unknown>) => ({ id, type: "Action", properties });
+	const edge = (subject: string, predicate: string, object: string, objectType: string, timestamp = 1) =>
+		({ subject, predicate, object, objectType, namedGraph: "Action", timestamp, accessLevel: Access.private }) as TQuad;
+	const WORKER = "did:key:zWorker";
+
+	it("is titled by the name read of its record, under an edge's axis and under the role axis", () => {
+		const named = new Map([[WORKER, "local/1"]]);
+		expect(groupTitles([task("t1", { agent: WORKER })], "agent", () => undefined, named).get(WORKER)).toBe("local/1");
+		expect(groupTitles([task("t1", { [HYPERMEDIA_ROLE_KEY]: WORKER })], "role", () => undefined, named).get(WORKER)).toBe("local/1");
+	});
+
+	it("names the record its edge reaches, typed as the edge states, with the latest time a quad of that record was stated", () => {
+		const nodes = [task("t1", { agent: WORKER }), task("t2", {})];
+		const quads = [edge("t1", "agent", WORKER, "Agent"), { ...edge(WORKER, "name", "local/1", "", 7), objectType: undefined, namedGraph: "Agent" }];
+		expect(groupRecords(nodes, quads, "agent", [])).toEqual([{ label: "Agent", id: WORKER, stated: 7 }]);
+	});
+
+	it("names no record the view draws, none under the type axis, and under the role axis the records the role edges reach", () => {
+		const drawn = [task("t1", { agent: "t2", [HYPERMEDIA_ROLE_KEY]: WORKER }), task("t2", {})];
+		const quads = [edge("t1", "agent", "t2", "Action"), edge("t1", "made", WORKER, "Agent")];
+		expect(groupRecords(drawn, quads, "agent", [])).toEqual([]);
+		expect(groupRecords(drawn, quads, "type", [])).toEqual([]);
+		expect(groupRecords(drawn, quads, "role", ["made"])).toEqual([{ label: "Agent", id: WORKER, stated: 0 }]);
+	});
+
+	it("names each site's principal under the site axis", () => {
+		expect(groupRecords([task("t1", { [SITE_KEY]: "did:site:a" })], [], SITE_KEY, [])).toEqual([{ label: PRINCIPAL_LABEL, id: "did:site:a", stated: 0 }]);
 	});
 });
 

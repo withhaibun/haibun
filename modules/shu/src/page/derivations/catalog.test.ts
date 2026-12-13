@@ -99,6 +99,11 @@ describe("the records an edge reaches, as a sub-search field", () => {
 		});
 	});
 
+	it("states each edge to one record type as an axis that groups a graph's nodes, beside none that may reach more than one", () => {
+		expect(catalog.groupEdgeLabels).toEqual(expect.arrayContaining(["agent", "isPartOf", "requires"]));
+		expect(catalog.groupEdgeLabels).not.toContain("cites");
+	});
+
 	it("offers no sub-search for an edge that may reach more than one record type", () => {
 		expect(selectFields(catalog, "Action")).not.toContain("cites");
 		expect(edgeSubSearchRanges(catalog, "Action")).not.toHaveProperty("cites");

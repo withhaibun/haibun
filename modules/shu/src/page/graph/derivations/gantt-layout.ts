@@ -3,7 +3,6 @@
  * inverse a drag relies on (a dropped bar's new x → its rescheduled time) can't drift. Pure arithmetic, unit-tested
  * without a scene.
  */
-import { totalEffortMs } from "@haibun/core/lib/actuality/domains/record-time.js";
 import type { GanttExtent } from "../machines/camera.js";
 
 // Gantt sizing/layout constants (the gantt module owns them; the 3D paint + view import these from here).
@@ -29,18 +28,22 @@ export type GanttScale = { min: number; span: number; width: number };
 /** A node's place on a calendar's plane: its lane (y) and its place on the time axis (z). */
 export type TLanePlace = { y: number; z: number };
 /** Where a task's bar is placed: y its lane, z the centre of its span on the time axis, zLen that span, and the times it covers. */
-export type GanttTarget = TLanePlace & { zLen: number; start: number; end: number; dated: boolean; estimatedDuration?: string };
+export type GanttTarget = TLanePlace & { zLen: number; start: number; end: number; dated: boolean };
 
-/** Returns what a calendar places: its scale, the rows it draws, how many of those no record dates, and the work their records estimate together. */
-export const ganttPlacementOf = (
-	scale: GanttScale | undefined,
-	targets: ReadonlyMap<string, GanttTarget>,
-): { scale?: GanttScale; count: number; undated: number; effortMs: number } => ({
-	scale,
-	count: targets.size,
-	undated: [...targets.values()].filter((t) => !t.dated).length,
-	effortMs: totalEffortMs([...targets.values()].flatMap(({ estimatedDuration }) => (estimatedDuration === undefined ? [] : [estimatedDuration]))),
-});
+/** What a calendar places: its scale, the records that start its span and those that end it, and the ones no record dates, by id. */
+export type TGanttPlacement = { scale?: GanttScale; first: string[]; last: string[]; undated: string[] };
+
+/** Returns what a calendar places of `targets`. */
+export const ganttPlacementOf = (scale: GanttScale | undefined, targets: ReadonlyMap<string, GanttTarget>): TGanttPlacement => {
+	const placed = [...targets];
+	const where = (holds: (target: GanttTarget) => boolean): string[] => placed.filter(([, target]) => holds(target)).map(([id]) => id);
+	const start = Math.min(...placed.map(([, target]) => target.start));
+	const end = Math.max(...placed.map(([, target]) => target.end));
+	// A record without a date is placed from the earliest dated start, so the first day is read from the dated records that start there.
+	const dated = where((target) => target.dated && target.start === start);
+	const first = dated.length > 0 ? dated : where((target) => target.start === start);
+	return { scale, first, last: where((target) => target.end === end), undated: where((target) => !target.dated) };
+};
 
 /** A mark placed on a lane: its lane (y) and the part of the time axis (z) it spans. */
 type TLaneSpan = { y: number; zFrom: number; zTo: number };

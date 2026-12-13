@@ -176,7 +176,7 @@ export async function graphAxiomsOf(world: TWorld, view: TGraphView): Promise<TV
 		hiddenPredicates: view.hiddenPredicates,
 		prune: view.prune,
 		roleRels: [],
-		containerRels: [],
+		groupRels: [],
 		references: [],
 	});
 	const axioms = graphAxioms(model, ontologyStatements(world), edgeRelOf(world));

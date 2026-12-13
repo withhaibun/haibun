@@ -50,6 +50,13 @@ export function instanceLabel(v: Record<string, unknown>, linkedTitle?: (edge: s
 	return Fields.instanceLabel(v, rels, declared, idOf(v));
 }
 
+/** Returns the title of a record read with its edges, where a type titled by an edge takes the title of the record that edge reaches. */
+export const titleOfRead = (vertex: Record<string, unknown>, edges: readonly { type: string; target: Record<string, unknown> }[]): string =>
+	instanceLabel(vertex, (edge) => {
+		const target = edges.find((e) => e.type === edge)?.target;
+		return target === undefined ? undefined : instanceLabel(target);
+	});
+
 /** Whether the field table of a record of `label` shows key `k`. */
 export const isVisibleKey = (k: string, label?: string): boolean => Fields.isVisibleKey(k, fieldRelsOf(label, `whether the field table shows ${k}`));
 

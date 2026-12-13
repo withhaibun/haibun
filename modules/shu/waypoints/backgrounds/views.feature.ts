@@ -114,15 +114,17 @@ export const views = {
 	graphNodeReads: (view: string, id: string, label: string) => `node ${id} of graph ${targetTerm(view)} reads ${label}`,
 	graphShowsGroup: (view: string, title: string) => `graph ${targetTerm(view)} shows group ${title}`,
 	graphGroupsNodes: (view: string) => `graph ${targetTerm(view)} groups its nodes`,
+	groupGraphBy: (view: string, axis: string) => `group graph ${targetTerm(view)} by ${axis}`,
 	graphReadsActor: (view: string, name: string) => `graph ${targetTerm(view)} reads actor ${name}`,
 	graphReadsEdge: (view: string, predicate: string) => `graph ${targetTerm(view)} reads an edge ${predicate}`,
 	graphFilterReads: (view: string, type: string, text: string) => `the filter of graph ${targetTerm(view)} reads ${type} as ${text}`,
 	showEveryRecord: (view: string) => `show every record in graph ${targetTerm(view)}`,
 	graphIsAtRest: (view: string) => `graph ${targetTerm(view)} is at rest`,
 	graphIsMonochrome: (view: string) => `graph ${targetTerm(view)} is drawn in monochrome`,
-	graphPlacesTasks: (view: string, count: string) => `graph ${targetTerm(view)} places ${count} tasks on its calendar`,
+	graphPlacesRecords: (view: string, count: string) => `graph ${targetTerm(view)} places ${count} records on its calendar`,
 	graphTotalsEffort: (view: string, effort: string) => `graph ${targetTerm(view)} totals ${effort} of effort`,
 	graphForecastsFinish: (view: string, day: string, figures: string) => `graph ${targetTerm(view)} forecasts its finish ${day} from ${figures}`,
+	graphFigureLists: (view: string, figure: string, total: string) => `figure ${figure} of graph ${targetTerm(view)} lists ${total}`,
 	graphFollows: (view: string) => `graph ${targetTerm(view)} follows its active node`,
 	openGraphSettings: (view: string, group: string) => `open the ${group} settings of graph ${targetTerm(view)}`,
 	closeGraphSettings: (view: string, group: string) => `close the ${group} settings of graph ${targetTerm(view)}`,
@@ -185,6 +187,9 @@ const CHIP_NAMED = `compose ${TARGET} as page-role with ${CHIP}`;
 const NODE = "shu graph node";
 /** The variable that holds the count of the chip `{type}` of a graph's filter, set by `COUNT_NAMED`. */
 const COUNT = "shu graph chip count";
+/** A figure of a calendar's legend, by its name, and the total a column states of the records it lists. */
+const FIGURE_LOCATOR = concernLocator(SHU_CONCERNS["polymorphic-axis-figure"], { text: "{figure}", op: "=" });
+const TOTAL_LOCATOR = `${concernLocator(SHU_CONCERNS["query-total"])}:text-is('{total}')`;
 const COUNT_LOCATOR = concernLocator(SHU_CONCERNS["chip-group-count"], { text: "{type}", op: "=" });
 const COUNT_NAMED = `compose ${COUNT} as page-locator with ${COUNT_LOCATOR}`;
 /** The variables that hold the controls a filter column and a graph's filter press, to draw a column's records and to draw every record. */
@@ -465,7 +470,7 @@ export const backgrounds: TKirejiExport = {
 		"A graph drawn in monochrome shows each mark in the theme's foreground on its background, so its reading states the mode, as each type is then distinguished by its badge and its group.",
 		...inReading("Read that a graph is drawn in monochrome", [holdsText(T["polymorphic-a11y"], DRAWN_IN_MONOCHROME)], views.graphIsMonochrome(VIEW)),
 		"A view that gives its axes a meaning names it: the gantt names the calendar span its tasks are placed on and how many it places.",
-		...proved("Read the tasks a calendar places", [expecting("{count} tasks"), holdsTextOf(T["polymorphic-axis-legend"], EXPECTED)], views.graphPlacesTasks(VIEW, "{count}")),
+		...proved("Read the records a calendar places", [expecting("{count} records"), holdsTextOf(T["polymorphic-axis-legend"], EXPECTED)], views.graphPlacesRecords(VIEW, "{count}")),
 		"A calendar of tasks whose records estimate their work states the total of those estimates, beside the tasks it places.",
 		...proved("Read the effort a calendar totals", [expecting("{effort}"), holdsTextOf(T["polymorphic-axis-legend"], EXPECTED)], views.graphTotalsEffort(VIEW, "{effort}")),
 		"A calendar whose records state the work they estimate and the time they took forecasts the day its rows' work runs out, naming the work that is left, the share its finished rows ran to what they estimated, and the lanes that share the work, so a reader weighs the forecast against the rows it read.",
@@ -473,6 +478,17 @@ export const backgrounds: TKirejiExport = {
 			"Read the finish a calendar forecasts",
 			[expecting("forecast {finish}, from {figures}"), holdsTextOf(T["polymorphic-axis-legend"], EXPECTED)],
 			views.graphForecastsFinish(VIEW, "{finish}", "{figures}"),
+		),
+		"Each figure of a calendar's legend is a link to the records it is read from, which opens a column that states the query selecting them and lists them, so a reader checks the figure.",
+		...proved(
+			"Read the records a figure is read from",
+			[
+				`compose ${TARGET} as page-locator with ${FIGURE_LOCATOR}`,
+				...inView(VIEW, `click ${TARGET}`),
+				`compose ${TARGET} as page-locator with ${TOTAL_LOCATOR}`,
+				`wait for ${TARGET}`,
+			],
+			views.graphFigureLists(VIEW, "{figure}", "{total}"),
 		),
 
 		"A graph's filter states on each chip how many records of it the graph shows of how many it holds, as its row's name column names the count, and its control draws every record again.",
@@ -492,6 +508,9 @@ export const backgrounds: TKirejiExport = {
 			inViewAtOnce(readAtOnce.stateIs(T["polymorphic-follow"], SHU_ATTR.ARIA_PRESSED, String(true))),
 		),
 		...Object.values(SETTINGS_GROUP).flatMap(settingsGroup),
+
+		"A graph's layout settings choose what groups its nodes, the type, the actor, or any edge a drawn record names another by, and each node's line in the reading states the group the picture draws it in.",
+		...proved("Choose what groups a graph's nodes", inView(VIEW, `select "{axis}" for ${T["polymorphic-group-by"]}`), views.groupGraphBy(VIEW, "{axis}")),
 
 		"A graph's scenes group saves the way the graph is set up under a name, offers each scene saved anywhere, and returns the graph to the one a reader picks. The graph states the scene it was returned to once the return lands.",
 		...proved(
