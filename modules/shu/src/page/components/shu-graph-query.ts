@@ -42,7 +42,7 @@ import { selectedAfter } from "../derivations/row-selection.js";
 import { rowTypeOf } from "../derivations/record-fields.js";
 import { availableLayouts, resolveLayout } from "../derivations/index-layout.js";
 import { SHU_VIEWPORT_CSS, listWith, shuBaseStyles, shuFieldRowStyles, FIELD_ROW_CLASS, shuIconButtonStyles } from "./styles.js";
-import { emptyState, waitingTpl } from "./empty-state.js";
+import { emptyState, waitingInLineTpl, waitingTpl } from "./empty-state.js";
 import type { ShuResultTable } from "./shu-result-table.js";
 import "./shu-result-table.js";
 import "./shu-refusal.js";
@@ -720,7 +720,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		// records it shows ("3 of 40 records"); a windowed layout reads each row as the reader reaches it, so it states the count alone.
 		const shown = this.#reading?.threaded === true ? this.results.length : undefined;
 		// A count no read has stated is pending, as every view's wait is; a refused read states no count, and its refusal is what shows.
-		const count = this.#counted === null ? (this.#refusal === undefined ? [waitingTpl(html`Reading the records…`)] : []) : [foundRef(this.#counted, shown)];
+		const count = this.#counted === null ? (this.#refusal === undefined ? [waitingInLineTpl(html`Reading the records…`)] : []) : [foundRef(this.#counted, shown)];
 		return html`<div class="index-summary" data-concern=${SHU_CONCERNS["query-summary"]}>${joinedParts([...summaryParts(viewQuery.current, control), ...access, ...count])}</div>`;
 	}
 

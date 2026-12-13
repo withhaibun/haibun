@@ -4,6 +4,8 @@
  */
 import { pageRegistry } from "../root.js";
 import { heldCatalog } from "../pipelines/held-catalog.js";
+import { nameMediaOf } from "./catalog-controller.js";
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import * as Fields from "../derivations/record-fields.js";
 import type { TCatalog } from "../derivations/catalog.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
@@ -39,23 +41,40 @@ export function titleFields(label: string): string[] {
 	return Fields.titleFields(catalog.rels[label], catalog.titledBy[label]);
 }
 
-/** Returns a record's title. A type titled by an edge (`displayLabel` naming an edge) is titled by the record that edge
+/** The inputs that title a record. A type titled by an edge (`displayLabel` naming an edge) is titled by the record that edge
  *  points at, where `linkedTitle` returns that record's title for the edge; a view passes the title of a record it already
  *  holds, and a record without one keeps the rest of the order. */
-export function instanceLabel(v: Record<string, unknown>, linkedTitle?: (edge: string) => string | undefined): string {
+function titleInputs(v: Record<string, unknown>, linkedTitle?: (edge: string) => string | undefined): Parameters<typeof Fields.instanceLabel> {
 	const type = Fields.persistedTypeOf(v);
 	const catalog = held("a record's title");
 	const { rels, titledBy } = type === undefined ? { rels: undefined, titledBy: undefined } : { rels: catalog.rels[type], titledBy: catalog.titledBy[type] };
 	const declared = titledBy?.through && linkedTitle !== undefined ? { ...titledBy, linkedLabel: linkedTitle(titledBy.key) } : titledBy;
-	return Fields.instanceLabel(v, rels, declared, idOf(v));
+	return [v, rels, declared, idOf(v)];
 }
 
-/** Returns the title of a record read with its edges, where a type titled by an edge takes the title of the record that edge reaches. */
-export const titleOfRead = (vertex: Record<string, unknown>, edges: readonly { type: string; target: Record<string, unknown> }[]): string =>
-	instanceLabel(vertex, (edge) => {
+/** Returns a record's title as the words a label shows. */
+export const instanceLabel = (v: Record<string, unknown>, linkedTitle?: (edge: string) => string | undefined): string => Fields.instanceLabel(...titleInputs(v, linkedTitle));
+
+/** Returns a record's title as a surface that shows its type's name takes it (`nameTpl`): the source where the type declares its
+ *  name markdown, else its words. */
+export function instanceName(v: Record<string, unknown>, linkedTitle?: (edge: string) => string | undefined): string {
+	const type = Fields.persistedTypeOf(v);
+	const markdown = type !== undefined && nameMediaOf(type) === MEDIA_TYPE.markdown;
+	return markdown ? Fields.instanceTitleSource(...titleInputs(v, linkedTitle)) : instanceLabel(v, linkedTitle);
+}
+
+const linkedTitleOf =
+	(edges: readonly { type: string; target: Record<string, unknown> }[]) =>
+	(edge: string): string | undefined => {
 		const target = edges.find((e) => e.type === edge)?.target;
 		return target === undefined ? undefined : instanceLabel(target);
-	});
+	};
+
+/** Returns the title of a record read with its edges, where a type titled by an edge takes the title of the record that edge reaches. */
+export const titleOfRead = (vertex: Record<string, unknown>, edges: Parameters<typeof linkedTitleOf>[0]): string => instanceLabel(vertex, linkedTitleOf(edges));
+
+/** Returns the name of a record read with its edges (`instanceName`). */
+export const nameOfRead = (vertex: Record<string, unknown>, edges: Parameters<typeof linkedTitleOf>[0]): string => instanceName(vertex, linkedTitleOf(edges));
 
 /** Whether the field table of a record of `label` shows key `k`. */
 export const isVisibleKey = (k: string, label?: string): boolean => Fields.isVisibleKey(k, fieldRelsOf(label, `whether the field table shows ${k}`));

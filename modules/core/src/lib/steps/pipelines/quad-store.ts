@@ -54,6 +54,7 @@ import {
 } from "../../records/derivations/read-records.js";
 import { quadsOfRead, readUpTo, type TRecordReader } from "../../records/pipelines/record-reads.js";
 import { densityOverQuadStore } from "../../records/pipelines/record-density.js";
+import { declarationSnapshotFields } from "../derivations/snapshot-fields.js";
 import { sliceOnlyPerType } from "../derivations/quad-sample.js";
 import { HYPERMEDIA } from "../../domains/protocol.js";
 import {
@@ -848,7 +849,16 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 
 		const seen = this.seen(opts.accessLevel);
 		const held = opts.types === undefined ? [...this.quads] : opts.types.flatMap((type) => [...this.quads.ofGraph(type)]);
-		const localClustered = sliceOnlyPerType(held.filter(seen), opts.perTypeLimit, allQuads, (type) => this.declarations?.().of(type), opts.only);
+		// A read of the fields a graph view draws states them of every type whose declaration names them. A type this store doesn't
+		// declare, or whose declaration names no properties and no categories, states whole: only a declaration names the fields to keep.
+		const statedFields =
+			opts.records === "drawn"
+				? (type: string): readonly string[] | undefined => {
+						const declaration = this.declarations?.().of(type);
+						return declaration === undefined ? undefined : declarationSnapshotFields(type, declaration);
+					}
+				: undefined;
+		const localClustered = sliceOnlyPerType(held.filter(seen), opts.perTypeLimit, allQuads, (type) => this.declarations?.().of(type), opts.only, statedFields);
 		allQuads.push(...localClustered.quads);
 		for (const c of localClustered.clusters) mergeCluster(c);
 

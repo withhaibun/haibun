@@ -18,7 +18,8 @@ import {
 import type { Adornment } from "../derivations/graph-layout.js";
 import { isPlaced, type FGNode, type LabelVisual } from "../domains/graph-types.js";
 import { makeTroikaText, type TTextAnchor } from "./troika-label.js";
-import { ENCLOSURE_LABEL_HEIGHT, ENCLOSURE_LABEL_RENDER_ORDER, ENCLOSURE_RENDER_ORDER, disposeGroup, type Disposable, type EnclosureThree, type Obj3D } from "./enclosure.js";
+import { ENCLOSURE_LABEL_HEIGHT } from "../derivations/grouping.js";
+import { ENCLOSURE_LABEL_RENDER_ORDER, ENCLOSURE_RENDER_ORDER, disposeGroup, type Disposable, type EnclosureThree, type Obj3D } from "./enclosure.js";
 
 /** The enclosures' slice of THREE and the line geometry the ruler builds. */
 export type GanttThree = EnclosureThree & {

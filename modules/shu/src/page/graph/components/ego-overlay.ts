@@ -31,7 +31,7 @@ import type { NodeMark } from "../domains/graph-scene.js";
 import type { FGLink, FGNode, LabelVisual, NodeVisual, Obj3D, XYZ } from "../domains/graph-types.js";
 import { disposeGroup } from "./enclosure.js";
 import { NODE_RENDER_ORDER } from "../controllers/focus-controller.js";
-import { makeTroikaChip, makeTroikaText, type ChipThree } from "./troika-label.js";
+import { CHIP_ANCHOR, makeTroikaChip, makeTroikaText, type ChipThree } from "./troika-label.js";
 
 const EGO_OVERLAY_RENDER_ORDER = 800;
 const CHIP_TEXT_HEIGHT = 3;
@@ -176,6 +176,7 @@ export class EgoOverlay {
 				badge: colors.badge,
 				highlightColor: colors.highlight,
 				avatar,
+				anchor: CHIP_ANCHOR,
 				showLabel: true,
 				laidOut: () => {
 					const { scale, position } = visual.pickTarget;

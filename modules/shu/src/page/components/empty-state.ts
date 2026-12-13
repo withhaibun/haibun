@@ -34,6 +34,10 @@ export const unavailableState = stateOf("empty unavailable");
 /** A wait for a read, stating what it reads. */
 export const waitingTpl = (reading: TemplateResult | typeof nothing): TemplateResult => html`<div class="empty"><shu-spinner></shu-spinner> ${reading}</div>`;
 
+/** A wait for a read within a line of text, stating what it reads. It stays in the line, so the line keeps its height and the
+ *  controls under it keep their place while the read runs. */
+export const waitingInLineTpl = (reading: TemplateResult): TemplateResult => html`<em>${reading}</em>`;
+
 /** The control that reads again what a view couldn't read. */
 export const readAgainControl = (readAgain: () => void): TLeadsOn => html`<button type="button" @click=${readAgain}>Read again</button>`;
 

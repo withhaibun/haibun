@@ -36,17 +36,25 @@ export interface NodeVisual {
 	setHighlighted(on: boolean, glow: TBurn): void;
 	opacity: number; // effective opacity, get for the readback, set for the focus dim
 	faceCamera(q: QLike): void; // orient to the camera (a chip group; a native-billboard sprite / fixed bar is a no-op)
+	/** What the visual draws on the plane it faces, about its point, its labels' measured text included; undefined until a chip's text is measured. */
+	drawn(): TPlaneExtent | undefined;
 }
 
+/** A reach along one axis about a point, from the lower side to the upper. */
+export type TReach = readonly [number, number];
+
+/** What is drawn on the plane a mark faces, about the mark's point: from left to right, and from bottom to top. */
+export type TPlaneExtent = { right: TReach; up: TReach };
+
 /** A text label's render object behind one handle: the label text the scene writes, its colour and opacity, its measured
- *  width, and how it faces the camera. troika draws every label (SH28), so a label is a mesh the scene turns each frame. */
+ *  bounds, and how it faces the camera. troika draws every label (SH28), so a label is a mesh the scene turns each frame. */
 export interface LabelVisual {
 	readonly object: Obj3D; // the scene object a group parents and positions
 	text: string;
 	color: string;
 	opacity: number;
-	/** The measured world width of the text, 0 until its layout has landed. */
-	readonly width: number;
+	/** The measured bounds of the drawn text about its position, left, bottom, right and top, undefined until its layout has landed. */
+	readonly bounds: readonly [number, number, number, number] | undefined;
 	faceCamera(q: QLike): void;
 	/** Release what the label's text holds on the GPU. */
 	dispose(): void;

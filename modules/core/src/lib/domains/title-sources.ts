@@ -3,7 +3,7 @@
  * title, and the text each source reads. `composeTitle` in `hypermedia.ts` orders them.
  */
 import { LinkRelations, type THypermediaTopology } from "./resources.js";
-import { relOf } from "./type-fields.js";
+import { mediaTypeOfDef } from "./type-fields.js";
 import { isJsonMedia } from "./media-types.js";
 import { JsonObjectTextSchema } from "./json-text.js";
 import * as z from "zod";
@@ -39,16 +39,20 @@ export const DISPLAY_LABEL_WEAK: ReadonlyArray<{ rel: string; bare: boolean }> =
  * reading the property's own value. The rel's declared range determines it, so a type states only WHICH property titles it,
  * never how that property resolves.
  */
-/** What titles a type: the property or edge it declares (`topology.displayLabel`), and whether it is an edge, which
- *  titles it by the record at which it points. */
-export type TTitledBy = { key: string; through: boolean };
+/** What titles a type: the property or edge it declares (`topology.displayLabel`), whether it is an edge, which titles it by
+ *  the record at which it points, and the media type that property declares. */
+export type TTitledBy = { key: string; through: boolean; mediaType?: string };
+
+/** The declarations that state a type's title, as its topology and the concern the catalog states of it both hold them. */
+type TTitleDeclarations = { displayLabel?: string; edges?: Readonly<Record<string, unknown>>; properties: Readonly<Record<string, string | { rel: string; mediaType?: string }>> };
 
 /** Returns the property or edge that titles a type's records: the one the type declares (`topology.displayLabel`), else the
  *  property it declares as its name (`as:name`), such as an email's subject. Each other type is titled record by record. */
-export function titledByOf({ displayLabel, edges, properties }: Pick<THypermediaTopology, "displayLabel" | "edges" | "properties">): TTitledBy | undefined {
-	if (displayLabel !== undefined) return { key: displayLabel, through: edges?.[displayLabel] !== undefined };
-	const named = Object.entries(properties).find(([, def]) => relOf(def) === LinkRelations.NAME.rel)?.[0];
-	return named === undefined ? undefined : { key: named, through: false };
+export function titledByOf({ displayLabel, edges, properties }: TTitleDeclarations): TTitledBy | undefined {
+	const key = displayLabel ?? Object.entries(properties).find(([, def]) => (typeof def === "string" ? def : def.rel) === LinkRelations.NAME.rel)?.[0];
+	if (key === undefined) return undefined;
+	const mediaType = mediaTypeOfDef(properties[key]);
+	return { key, through: edges?.[key] !== undefined, ...(mediaType === undefined ? {} : { mediaType }) };
 }
 
 /** The field that titles a type's records, as a concern of the catalog states it, where the type has one. */
@@ -119,11 +123,17 @@ export function jsonDocumentTitle(text: string): string | undefined {
 	return words.length === 0 ? undefined : words.join(" ");
 }
 
-/** Whether a record's fields state, through the field of the `mediaType` rel, that its content is a JSON document. */
-export function holdsJsonDocument(rels: Record<string, string> | undefined, getProperty: (field: string) => unknown): boolean {
+/** Returns the media type a record states, in the field of the `mediaType` rel. */
+export function statedMediaOf(rels: Record<string, string> | undefined, getProperty: (field: string) => unknown): string | undefined {
 	const field = rels === undefined ? undefined : Object.entries(rels).find(([, rel]) => rel === LinkRelations.MEDIA_TYPE.rel)?.[0];
 	const media = field === undefined ? undefined : getProperty(field);
-	return typeof media === "string" && isJsonMedia(media);
+	return typeof media === "string" ? media : undefined;
+}
+
+/** Whether a record states that its content is a JSON document. */
+export function holdsJsonDocument(rels: Record<string, string> | undefined, getProperty: (field: string) => unknown): boolean {
+	const media = statedMediaOf(rels, getProperty);
+	return media !== undefined && isJsonMedia(media);
 }
 
 /** Shortest non-empty trimmed string: the concise linked-body summary, not a large signed or encoded blob. */

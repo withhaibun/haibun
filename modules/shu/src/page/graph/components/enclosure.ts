@@ -21,9 +21,11 @@ import {
 	type GroupAnchor,
 	type GroupBox,
 	type GroupKeyMode,
-	type THalfExtent,
 	ENCLOSURE_PAD,
 	GROUP_GAP,
+	ENCLOSURE_LABEL_HEIGHT,
+	ENCLOSURE_LABEL_LINE_HEIGHT,
+	type TExtent,
 } from "../derivations/grouping.js";
 import { type FGNode, type LabelVisual, type XYZ, isPlaced } from "../domains/graph-types.js";
 import { groupCellSize } from "../derivations/group-grid.js";
@@ -37,7 +39,6 @@ export const ENCLOSURE_RENDER_ORDER = -1; // behind nodes/edges; depthWrite is o
 // Group titles render above everything except the focus pop: an area heading shouldn't be occluded by chips
 // or edges, but the one thing the user is actively reading stays on top of it.
 export const ENCLOSURE_LABEL_RENDER_ORDER = FOCUS_RENDER_ORDER - 0.5;
-export const ENCLOSURE_LABEL_HEIGHT = 5;
 
 export type Disposable = { dispose(): void };
 export type Vec3 = { x: number; y: number; z: number; set(x: number, y: number, z: number): void };
@@ -84,8 +85,8 @@ type EnclosureDeps = {
 	flat: () => boolean;
 	/** The colour a group's box is drawn in, given its type's colour. */
 	strokeOf: (typeColor: string) => string;
-	/** The half-extents of the mark a member is drawn as, which its group's box holds. */
-	extentOf: (n: FGNode) => THalfExtent;
+	/** What the mark a member is drawn as draws, which its group's box holds. */
+	extentOf: (n: FGNode) => TExtent;
 	/** The camera's screen axes in the world, right and up, where the camera is placed. */
 	screenAxes: () => { right: XYZ; up: XYZ } | undefined;
 	enclosureParent: () => Obj3D | undefined; // the forcegraph object3D the box group parents into (shared node coordinate space)
@@ -187,6 +188,7 @@ export class EnclosureController {
 		// upper-left corner, reads above the box but under node chips, and never depth-hides.
 		const label = makeTroikaText(labelText, {
 			fontSize: ENCLOSURE_LABEL_HEIGHT,
+			lineHeight: ENCLOSURE_LABEL_LINE_HEIGHT,
 			color: this.deps.edgeLabelColor(),
 			renderOrder: ENCLOSURE_LABEL_RENDER_ORDER,
 			anchor: { x: "left", y: "bottom" },
@@ -238,8 +240,6 @@ export class EnclosureController {
 		}
 		const titles = groupTitles(this.deps.nodeMap().values(), groupBy, roleNounFor, this.deps.groupNames());
 		for (const [key, members] of byKey) {
-			// Chips are centred on the node (sprite.center = (0.5, 0.5)), so the footprint is symmetric (± rx about node.x)
-			// groupBounds' own ± rx computation covers it directly, without a per-member x shift.
 			const b = groupBounds(members.filter(isPlaced), ENCLOSURE_PAD, this.deps.extentOf);
 			if (!b) continue;
 			const title = valueAt(titles, key, "the group titles");

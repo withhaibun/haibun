@@ -86,7 +86,7 @@ const pageWith = (
 	}
 </body></html>`;
 
-export type TQuadFed = { subject: string; namedGraph: string; predicate: string; object: string; timestamp: number; accessLevel: AccessLevel };
+export type TQuadFed = { subject: string; namedGraph: string; predicate: string; object: string; objectType?: string; timestamp: number; accessLevel: AccessLevel };
 /** One property quad per named node, as a snapshot holds them, so every node is built the way the app builds one. */
 export const quadsNamed = (ids: readonly string[]): TQuadFed[] =>
 	ids.map((id) => ({ subject: id, namedGraph: "Email", predicate: "name", object: id, timestamp: 0, accessLevel: Access.private }));

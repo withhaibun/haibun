@@ -51,7 +51,7 @@ describe("a secret variable's value", () => {
 		);
 		expect.soft(holdsSecret(variables), "the variables graph holds the obscured value").toBe(false);
 
-		const sample = await store.getClusteredQuads?.({ perTypeLimit: PER_TYPE_LIMIT, accessLevel: Access.private });
+		const sample = await store.getClusteredQuads?.({ perTypeLimit: PER_TYPE_LIMIT, accessLevel: Access.private, records: "whole" });
 		expect(new Set(sample?.quads.filter((q) => q.namedGraph === SHARED_GRAPH).map((q) => q.subject))).toEqual(new Set(SECRET_VARIABLES));
 		expect.soft(holdsSecret(sample), "the clustered sample at the private level holds the obscured value").toBe(false);
 

@@ -43,7 +43,8 @@ describe("where a view shows an artifact of actuality", () => {
 
 	it("reads an artifact under the page's private read, shows it at an object URL, and doesn't read it again", async () => {
 		expect(await shownArtifact(SCREENSHOT)).toBe("blob:shown-1");
-		expect(fetched.map(({ url }) => url)).toEqual([SCREENSHOT]);
+		// The page reads the artifact on the site's own origin, never on the page's address, which can hold a sign-in.
+		expect(fetched.map(({ url }) => url)).toEqual([new URL(SCREENSHOT, location.origin).href]);
 		expect(itemAt(fetched, 0).headers["capability-invocation"]).toContain(`action="${READS_THE_RUNS_ARTIFACTS}"`);
 		expect(itemAt(fetched, 0).headers[SIGNATURE_HEADER], "signed by the page's key").toContain(controller);
 		expect(await shownArtifact(SCREENSHOT), "a view showing it again shows what was read").toBe("blob:shown-1");
@@ -71,7 +72,7 @@ describe("where a view shows an artifact of actuality", () => {
 		const refused = "/artifacts/featn-1/image/event-0.3.png";
 		answer = () => new Response("not a call this caller may make", { status: 403 });
 		expect(await shownOrReported(refused, VIEW)).toBeUndefined();
-		const message = `an artifact couldn't be shown: actuality refused its artifact ${refused}: 403 not a call this caller may make`;
+		const message = `an artifact couldn't be shown: actuality refused its artifact ${new URL(refused, location.origin).href}: 403 not a call this caller may make`;
 		expect(reported).toEqual([{ level: "warn", source: VIEW, message, attributes: { url: refused } }]);
 		answer = readable;
 		expect(await shownOrReported(refused, VIEW)).toBe("blob:shown-2");

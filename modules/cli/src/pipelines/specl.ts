@@ -54,19 +54,23 @@ function extendedSpecl(base: TSpecl, own: TSpecl, ownFile: string, baseFile: str
 	return merged;
 }
 
+/** Returns the configuration `file` states itself, without the one it extends. Throws where it doesn't read or parse. */
+export function statedSpecl(file: string, fs: TConfigFiles): TSpecl {
+	try {
+		const { $schema: _schema, ...stated } = SpeclSchema.parse(JSON.parse(fs.readFileSync(file, "utf-8")));
+		return stated;
+	} catch (e: unknown) {
+		throw new Error(`the configuration ${file} doesn't read or parse: ${errorDetail(e)}`);
+	}
+}
+
 /** Returns the configuration a file states, with the configuration it extends: a config named by its path from the file, or by a
  *  package's export, such as `@haibun/cli/config.base.json`, which is found from the file's directory as Node finds a package. Throws
  *  where a configuration doesn't read or parse, or where the extends chain returns to a file already in the chain. */
 function readSpecl(file: string, fs: TConfigFiles, passed: readonly string[]): TSpecl {
 	const at = path.resolve(file);
 	if (passed.includes(at)) throw new Error(`the configuration ${file} extends itself through ${[...passed, at].join(" -> ")}. Remove one extends from the chain.`);
-	let own: TSpecl;
-	try {
-		const { $schema: _schema, ...rest } = SpeclSchema.parse(JSON.parse(fs.readFileSync(file, "utf-8")));
-		own = rest;
-	} catch (e: unknown) {
-		throw new Error(`the configuration ${file} doesn't read or parse: ${errorDetail(e)}`);
-	}
+	const own = statedSpecl(file, fs);
 	if (own.extends === undefined) return own;
 	const baseFile = namesPackage(own.extends) ? fs.packageLocation(own.extends, path.dirname(file)) : path.resolve(path.dirname(file), own.extends);
 	return extendedSpecl(readSpecl(baseFile, fs, [...passed, at]), own, file, baseFile);

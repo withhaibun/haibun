@@ -11,6 +11,10 @@ export function relOf(def: TPropertyDef): TRel {
 	return typeof def === "string" ? def : (def.rel as TRel);
 }
 
+/** Returns the media type a property def declares for its values. */
+export const mediaTypeOfDef = (def: string | { mediaType?: string } | object | undefined): string | undefined =>
+	typeof def === "object" && "mediaType" in def && typeof def.mediaType === "string" ? def.mediaType : undefined;
+
 /** Returns the field that states when each record of a type ended: the property its topology maps to prov:endedAtTime, else
  *  the time each record was generated. A type that doesn't declare an end holds entities, and an entity ends at its generation. */
 export function endFieldOf(topology: THypermediaTopology): string {

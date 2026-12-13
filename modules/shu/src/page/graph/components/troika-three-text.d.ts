@@ -9,6 +9,7 @@ declare module "troika-three-text" {
 		/** The style of each character of the text by its index: a character given a `font` is drawn from that font where it holds it. */
 		styleRanges?: Record<number, { font: string }>;
 		fontSize: number;
+		lineHeight: number | string;
 		color: string | number;
 		anchorX: "center" | "left" | "right" | number | string;
 		anchorY: "middle" | "top" | "bottom" | number | string;

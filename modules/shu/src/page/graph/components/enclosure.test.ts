@@ -19,6 +19,7 @@ vi.mock("troika-three-text", () => ({
 import { ENCLOSURE_RENDER_ORDER, EnclosureController, titleCorner, type EnclosureThree } from "./enclosure.js";
 import { MARK_LAYER } from "./node-shapes.js";
 import type { FGNode } from "../domains/graph-types.js";
+import { centredExtent } from "../derivations/grouping.js";
 
 const box = { cx: 10, cy: 20, cz: 30, sx: 4, sy: 6, sz: 8 };
 
@@ -100,7 +101,7 @@ function drawn(flat: boolean) {
 		background: () => "#ffffff",
 		flat: () => flat,
 		strokeOf: (typeColor) => typeColor,
-		extentOf: () => ({ rx: 0, ry: 1, rz: 5 }),
+		extentOf: () => centredExtent({ rx: 0, ry: 1, rz: 5 }),
 		screenAxes: () => undefined,
 		enclosureParent: () => new Part() as never,
 		applyEnclosureFocus: () => undefined,

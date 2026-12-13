@@ -33,6 +33,9 @@ export const NODE_TEXT_COLOR = "#000000";
 
 export type LayoutNode = { name: string; isCluster?: boolean };
 
+/** The margin of a label's plate around its measured text, in font size units. */
+export const LABEL_PLATE_PAD = 0.12;
+
 /** The chip's text height in world units, shared by sprite construction, the collision force, and readable-scale math. */
 export const chipTextHeight = (n: { isCluster?: boolean }): number => (n.isCluster ? 4 : 3);
 
