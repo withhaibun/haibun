@@ -92,7 +92,7 @@ export class ShuStepDefinition extends ShuElement<typeof StateSchema> {
 
 	render(): TemplateResult {
 		return this.#load.render({
-			...loadRenders(html`Reading ${this.state.method}`, this.#load),
+			...loadRenders(html`Reading ${this.state.method}`),
 			completed: ({ step, lacks }) =>
 				this.renderDefinition(step, {
 					rows: this.rowsOf(step),

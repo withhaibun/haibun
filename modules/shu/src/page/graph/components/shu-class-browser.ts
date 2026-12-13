@@ -264,7 +264,7 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 			<shu-graph-filter class=${graphHidden ? "hidden" : ""} ?data-show-controls=${this.showControls} data-schema-only></shu-graph-filter>
 			<!-- The scene is mounted only on a graph tab (not CSS-hidden) so its render loop never runs on a text tab. -->
 			${!graphHidden ? html`<div class="graph-area"><shu-graph-scene></shu-graph-scene></div>` : ""}
-			${mode === "context" ? html`<div class="context-view" data-concern=${SHU_CONCERNS["class-browser-context"]}>${this.#context.render<TemplateResult | string>({ pending: () => "Loading context…", running: () => "Loading context…", completed: (context) => jsonTpl(context), failed: (refusal) => refusalTpl(refusal, this.#context) })}</div>` : ""}
+			${mode === "context" ? html`<div class="context-view" data-concern=${SHU_CONCERNS["class-browser-context"]}>${this.#context.render<TemplateResult | string>({ pending: () => "Loading context…", running: () => "Loading context…", completed: (context) => jsonTpl(context), failed: (refusal) => refusalTpl(refusal) })}</div>` : ""}
 			${mode === "declaration" ? this.renderDeclaration() : ""}
 			${mode === "individuals" ? this.renderIndividuals() : ""}
 			</div>
@@ -289,7 +289,7 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 		return this.#individuals.render({
 			pending: loading,
 			running: loading,
-			failed: (refusal) => html`<div class="individuals-view">${refusalTpl(refusal, { run: () => this.loadIndividuals() })}</div>`,
+			failed: (refusal) => html`<div class="individuals-view">${refusalTpl(refusal)}</div>`,
 			completed: (list) => html`<div class="individuals-view" data-concern=${SHU_CONCERNS["class-browser-individuals"]}>
 				${
 					list.length

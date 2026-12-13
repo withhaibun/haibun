@@ -634,7 +634,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	render(): TemplateResult {
 		const refusal = this.#refusal;
 		if (refusal !== undefined)
-			return html`<div class="results-pane" data-concern=${SHU_CONCERNS["query"]}>${this.#summary()}${this.#indexHead()}<shu-refusal .refusal=${refusal} .readAgain=${() => void this.executeQuery()}></shu-refusal></div>`;
+			return html`<div class="results-pane" data-concern=${SHU_CONCERNS["query"]}>${this.#summary()}${this.#indexHead()}<shu-refusal .refusal=${refusal}></shu-refusal></div>`;
 		if (this.qLabel === undefined && !this.qText?.trim())
 			return html`<div class="results-pane" data-concern=${SHU_CONCERNS["query"]}>${this.#summary()}${this.#indexHead()}${this.#typeChoices()}</div>`;
 		// A stream shows one type's records, so a text query across every type shows the table.

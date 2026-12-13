@@ -28,7 +28,7 @@ import { atLiveEdge, actualityReadingAt, actualitySources, subscribeActualitySou
 import { actualityOf } from "@haibun/core/lib/seq-path.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { labelledAs } from "../../components/accessible-attributes.js";
-import { READ_AGAIN, type TPageRefusal } from "../../domains/refusal.js";
+import { type TPageRefusal } from "../../domains/refusal.js";
 import "../../components/shu-refusal.js";
 import { actualitiesHeld, deleteActuality, FEATURES_READ, readHeldActuality, type THeldActuality } from "../controllers/held-actualities-controller.js";
 import {
@@ -271,8 +271,9 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 	 *  a reader reads another actuality first, so an actuality isn't deleted under a view drawing it. The actualities are
 	 *  read again here rather than on the ordinary cadence, so the list a reader sees after the deletion is the list the
 	 *  device holds. */
-	// U-DECISION: a failed deletion reads the device again as its remedy, since a deletion that stopped part way leaves what the
-	// device holds unknown until the device is read; the actuality's delete control stays, so a reader deletes it again from there.
+	// U-DECISION: a failed device deletion states its cause alone, since reading the device is the page's own read, not a call to the
+	// site a read-again remedy could name; the device re-reads on its bounded cadence, and the actuality's delete control stays for a
+	// reader to delete it again.
 	async #delete(held: THeldActuality): Promise<void> {
 		this.#confirming = undefined;
 		this.#deleteRefused = undefined;
@@ -281,7 +282,7 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 			(error: unknown) => ({ error: `This device didn't delete actuality ${held.actuality}: ${errorDetail(error)}` }),
 		);
 		if ("error" in deleting) {
-			this.#deleteRefused = { error: deleting.error, remedy: READ_AGAIN };
+			this.#deleteRefused = { error: deleting.error };
 			return this.requestUpdate();
 		}
 		// The read after the deletion replaces a read begun before it, which still lists the actuality.
@@ -382,7 +383,7 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 			<p class="status" data-concern=${SHU_CONCERNS["client-cache-status"]}>
 				<span>Server ${respondedAt === undefined ? "has not responded" : `last responded at ${at(respondedAt)}`}</span>
 				<span>${this.#deviceRead ? `${this.#held.length} actualities held` : "Reading device"}</span>
-				${this.#device.render<TemplateResult | typeof nothing>({ pending: () => nothing, running: () => nothing, completed: () => nothing, failed: (refusal) => refusalTpl(refusal, this.#device) })}
+				${this.#device.render<TemplateResult | typeof nothing>({ pending: () => nothing, running: () => nothing, completed: () => nothing, failed: (refusal) => refusalTpl(refusal) })}
 				<span>Cursor ${cursor === null ? "live edge" : at(cursor)}</span>
 			</p>
 			${this.#section(
@@ -505,7 +506,7 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 						</table>`
 			}
 			${this.#deleted === undefined ? "" : html`<div data-concern=${SHU_CONCERNS["client-cache-deleted"]}>actuality ${this.#deleted.actuality} and its ${this.#deleted.records} records are deleted</div>`}
-			${this.#deleteRefused === undefined ? "" : html`<shu-refusal data-concern=${SHU_CONCERNS["client-cache-delete-refused"]} .refusal=${this.#deleteRefused} .readAgain=${() => void this.#readDevice()}></shu-refusal>`}
+			${this.#deleteRefused === undefined ? "" : html`<shu-refusal data-concern=${SHU_CONCERNS["client-cache-delete-refused"]} .refusal=${this.#deleteRefused}></shu-refusal>`}
 			`,
 				this.#deviceRead ? this.#held.length : undefined,
 			)}

@@ -201,7 +201,7 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 	render(): TemplateResult {
 		const shown = this.#page.completed;
 		return html`
-			${this.#page.render<TemplateResult | typeof nothing>({ ...loadRenders(html`Reading the records`, this.#page), completed: () => nothing })}
+			${this.#page.render<TemplateResult | typeof nothing>({ ...loadRenders(html`Reading the records`), completed: () => nothing })}
 			${
 				this.state.expression === undefined
 					? nothing

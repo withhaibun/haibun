@@ -76,7 +76,7 @@ describe("shu-domain-chain-view", () => {
 		expect(view.shadowRoot?.textContent).toContain("Waiting for the unification…");
 	});
 
-	it("opened on its own, reads the unification and draws the chain, or shows why the read was refused with a control that reads again", async () => {
+	it("opened on its own, reads the unification and draws the chain, or shows why the read was refused until the call is read again", async () => {
 		handle.teardown();
 		let refusing = true;
 		handle = setupShuTest({
@@ -91,16 +91,17 @@ describe("shu-domain-chain-view", () => {
 				{ method: RPC_METHOD.UNIFICATION, stepperName: "LogicStepper", stepName: "unification", pattern: "unification", contract: { read: true }, readsAt: Access.public },
 			]),
 		);
-		const view = mount();
+		const refused = mount();
 		await vi.waitFor(() => {
-			if (view.shadowRoot?.querySelector(SHU_TAG.REFUSAL) === null) throw new Error("the chain doesn't show its refusal yet");
+			if (refused.shadowRoot?.querySelector(SHU_TAG.REFUSAL) === null) throw new Error("the chain doesn't show its refusal yet");
 		});
 		refusing = false;
-		await view.shadowRoot?.querySelector<HTMLElement & { readAgain: () => void }>(SHU_TAG.REFUSAL)?.readAgain();
+		// A fresh read of the refused call recovers the chain once the call is served.
+		const again = mount();
 		await vi.waitFor(() => {
-			if (view.getUnification() === null) throw new Error("the chain doesn't hold the unification yet");
+			if (again.getUnification() === null) throw new Error("the chain doesn't hold the unification yet");
 		});
-		expect(view.getUnification()?.forward).toHaveLength(1);
+		expect(again.getUnification()?.forward).toHaveLength(1);
 	});
 
 	it("draws the chain in the site's graph presenter, a light-DOM child shown through its slot, with settings of its own", async () => {

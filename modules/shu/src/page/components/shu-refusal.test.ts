@@ -5,7 +5,8 @@ import type { ShuRefusal } from "./shu-refusal.js";
 import { installRemedies } from "../root.js";
 import { newPage } from "../../test/setup.js";
 import { SHU_TAG } from "../../domains/elements.js";
-import { OPEN_ADDRESS, type TPageRefusal } from "../domains/refusal.js";
+import { OPEN_ADDRESS, readAgain, type TPageRefusal, type TReadAgainCall } from "../domains/refusal.js";
+import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { typeNotHeldCause, typeNotHeldRefusal } from "../derivations/view-query.js";
 import { pageConcern, SHU_TARGETS } from "../../domains/concern-targets.js";
 import { VERDICT, VERDICT_MARK } from "@haibun/core/lib/domains/protocol.js";
@@ -16,11 +17,13 @@ import { pageDrawer } from "../controllers/page-cell-controller.js";
 import { PAGE_DRAWER } from "../domains/settings.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
-/** A refusal view showing `refusal`, given `readAgain`. */
-async function shown(refusal: TPageRefusal, readAgain?: () => void): Promise<ShuRefusal> {
+/** A read's failed call, named by a read-again remedy. */
+const FAILED_CALL: TReadAgainCall = { method: stepMethodName("GraphSourceStepper", "graphQuery"), params: { label: "Email" } };
+
+/** A refusal view showing `refusal`. */
+async function shown(refusal: TPageRefusal): Promise<ShuRefusal> {
 	const view = document.createElement(SHU_TAG.REFUSAL) as ShuRefusal;
 	view.refusal = refusal;
-	view.readAgain = readAgain;
 	document.body.appendChild(view);
 	await view.updateComplete;
 	return view;
@@ -72,15 +75,14 @@ describe("<shu-refusal>", () => {
 		expect(reloads).toBe(1);
 	});
 
-	it("offers a read again as a button that reads again, and throws where the view isn't given the read", async () => {
-		let read = 0;
-		const remedy = remedyOf(await shown({ error: "the site didn't respond", remedy: { do: "read-again" } }, () => read++));
-		expect(remedy?.tagName).toBe("BUTTON");
-		remedy?.click();
-		expect(read).toBe(1);
-		const view = document.createElement(SHU_TAG.REFUSAL) as ShuRefusal;
-		view.refusal = { error: "the site didn't respond", remedy: { do: "read-again" } };
-		expect(() => (view as unknown as { render(): unknown }).render()).toThrow("<shu-refusal> offers a read again, and isn't given the read");
+	it("offers a read again as a link to the failed call it names", async () => {
+		const remedy = remedyOf(await shown({ error: "the site didn't respond", remedy: readAgain(FAILED_CALL) }));
+		expect([remedy?.tagName, remedy?.getAttribute("kind"), remedy?.getAttribute("linkTarget"), remedy?.textContent]).toEqual([
+			SHU_TAG.REF.toUpperCase(),
+			"step",
+			JSON.stringify(FAILED_CALL),
+			"Read again",
+		]);
 	});
 
 	it("offers a reference as a link to what it names, through the reference component", async () => {
@@ -129,7 +131,7 @@ describe("<shu-refusal>", () => {
 		const statement = { statement: "not that capability is revoked", verdict: VERDICT.refuted, decidedBy: "cap revoked true", remedy: "delegate again" };
 		expect((await shown({ error: "refused", statement })).shadowRoot?.querySelector("details")?.textContent).toContain("determined by cap revoked true: delegate again");
 		expect((await shown({ error: "the record isn't held here" })).shadowRoot?.querySelector("details")).toBeNull();
-		expect((await shown({ error: "the site didn't respond", remedy: { do: "read-again" } }, () => undefined)).shadowRoot?.querySelector("details")).toBeNull();
+		expect((await shown({ error: "the site didn't respond", remedy: readAgain(FAILED_CALL) })).shadowRoot?.querySelector("details")).toBeNull();
 	});
 
 	it("offers each of the page's own addresses that replaces what the page refused, as a link, without a detail", async () => {

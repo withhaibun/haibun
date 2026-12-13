@@ -126,7 +126,7 @@ describe("a refused read", () => {
 			it(`offers a read again in ${name} where the read doesn't reach the site`, async () => {
 				handle = pageFailingReads(unreachable);
 				const refusal = await refusalIn(await rendered(await opened()));
-				expect(refusal.querySelector("button")?.textContent).toBe("Read again");
+				expect([refusal.querySelector("shu-ref")?.getAttribute("kind"), refusal.querySelector("shu-ref")?.textContent]).toEqual(["step", "Read again"]);
 			});
 		}
 	}

@@ -510,7 +510,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 			return html`<shu-spinner .status=${`Fetching ${lbl} ${vid.slice(0, 30)}...`} .visible=${true}></shu-spinner>`;
 		}
 		const refusal = this.#refusal;
-		if (refusal !== undefined) return refusalTpl(refusal, { run: () => this.open(this.state.individualId, this.state.persistedAs) });
+		if (refusal !== undefined) return refusalTpl(refusal);
 		if (!this.vertex) {
 			if (this.state.individualId === "") return html`<shu-spinner status="Waiting..." visible></shu-spinner>`;
 			throw new Error(`<shu-entity-column> shows ${persistedAs}:${this.state.individualId} without its record, a refusal or a read under way`);
@@ -808,7 +808,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 				${group.cards.map((model) => html`<shu-record-card .model=${model} @row-click=${this.#onCardPress}></shu-record-card>`)}
 			</section>`;
 		};
-		return html`<div class="incoming">${groups.map(groupTpl)}${refusal === undefined ? nothing : refusalTpl(refusal, { run: () => this.#incoming.again() })}</div>`;
+		return html`<div class="incoming">${groups.map(groupTpl)}${refusal === undefined ? nothing : refusalTpl(refusal)}</div>`;
 	}
 
 	/** Opens the record of the card a reader pressed, as a press on a card of the index opens it. */
@@ -1143,7 +1143,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	/** The claims the record's fields don't show, each as a badge beside the record's heading: a claim of the whole record, as its consistency
 	 *  with the ontology, and a claim of a field the record doesn't show. Where the claims weren't read, the refusal, which reads them again. */
 	#claimsTpl(): TemplateResult | typeof nothing {
-		if (this.#claimsRefusal !== undefined) return refusalTpl(this.#claimsRefusal, { run: () => this.readClaims(this.state.persistedAs, this.state.individualId, true) });
+		if (this.#claimsRefusal !== undefined) return refusalTpl(this.#claimsRefusal);
 		const seen = new Set<string>();
 		const claims = this.#unplaced.filter(({ field, test, verdict }) => {
 			const key = JSON.stringify([field, test, verdict]);

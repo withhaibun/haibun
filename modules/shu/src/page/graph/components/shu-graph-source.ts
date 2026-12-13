@@ -282,7 +282,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 				}),
 			running: () => html`<p>reading the graph as ${sourceFormat(this.state.format).label}…</p>`,
 			completed: (axioms) => this.renderAxioms(axioms),
-			failed: (refusal) => html`<shu-refusal .refusal=${refusal} .readAgain=${() => void this.#axioms.run()}></shu-refusal>`,
+			failed: (refusal) => html`<shu-refusal .refusal=${refusal}></shu-refusal>`,
 		});
 	}
 
@@ -302,7 +302,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 				<button type="button" title=${`download the ${format.label} text as ${file}`} @click=${() => saveFile(axioms.text, file)}>⤓</button>
 			</div>
 			${this.#selection ? html`<p data-concern=${SHU_CONCERNS["graph-source-edge-declaration"]}>${this.renderEdgeDeclaration(this.#selection)}</p>` : nothing}
-			${this.#passagesRefusal === undefined ? nothing : html`<shu-refusal .refusal=${this.#passagesRefusal} .readAgain=${() => void this.readPassages(axioms.frames)}></shu-refusal>`}
+			${this.#passagesRefusal === undefined ? nothing : html`<shu-refusal .refusal=${this.#passagesRefusal}></shu-refusal>`}
 			<ol data-concern=${SHU_CONCERNS["graph-source-lines"]} ${labelledAs(`${LOGIC_VIEW.name}: the axioms in ${format.label}`)} @keydown=${this.onKey} @click=${this.onPress} @focusin=${this.onFocus}>
 				${axioms.frames.map(
 					(frame) =>
@@ -327,7 +327,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 		if (evaluated === undefined)
 			return html` <button type="button" data-concern=${SHU_CONCERNS["graph-source-evaluate"]} title=${`${LOGIC_VIEW.evaluate} the claim of ${frame.name}`} @click=${evaluate}>${LOGIC_VIEW.evaluate}</button>`;
 		if ("running" in evaluated) return html` <span class="status">${this.#status.holds("evaluating…")}</span>`;
-		if (!evaluated.ok) return html`<shu-refusal .refusal=${evaluated.refusal} .readAgain=${evaluate}></shu-refusal>`;
+		if (!evaluated.ok) return html`<shu-refusal .refusal=${evaluated.refusal}></shu-refusal>`;
 		const { verdict, reason } = evaluated.value;
 		const badge = {
 			badge: { state: verdict, derivation: this.derivationOf(frame, claim) },

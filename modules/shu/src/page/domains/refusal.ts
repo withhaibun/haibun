@@ -5,6 +5,7 @@
  */
 import * as z from "zod";
 import { FailedCallSchema, RemedySchema, StructuredRefusalSchema } from "@haibun/core/lib/rpc-wire.js";
+import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { PageConcernSchema } from "../../domains/concern-targets.js";
 
 /** An address of the page a refused query offers in its place: what it opens, the address, and the page target
@@ -20,9 +21,19 @@ export const OPEN_ADDRESS = "open-address";
  *  device caches of the actuality it reads, and reads actuality from the site again. */
 export const FORGET_CACHED = "forget-cached";
 
-const PageRemedySchema = z.union([
+/** A read that didn't reach the site states the call it failed as a step reference, so a reader re-calls that very read. */
+export const READ_AGAIN_DO = "read-again";
+
+/** The failed call a read-again remedy names: the step's method and the parameters the read called it with. */
+export const FailedReadCallSchema = z.object({ method: StepMethodSchema, params: z.record(z.string(), z.unknown()) });
+export type TReadAgainCall = z.infer<typeof FailedReadCallSchema>;
+
+/** The remedy that reads the failed call again: it names the failed call, as the reference every remedy's link renders. */
+export const ReadAgainSchema = z.object({ do: z.literal(READ_AGAIN_DO), ref: z.object({ kind: z.literal("step"), target: FailedReadCallSchema }) });
+
+export const PageRemedySchema = z.union([
 	RemedySchema,
-	z.object({ do: z.literal("read-again") }),
+	ReadAgainSchema,
 	z.object({ do: z.literal(OPEN_ADDRESS), addresses: z.array(RemedyAddressSchema).min(1) }),
 	z.object({ do: z.literal(FORGET_CACHED) }),
 ]);
@@ -34,8 +45,26 @@ const WITHOUT_VERDICT = { verdict: true } as const;
 export const PageRefusalSchema = z.union([StructuredRefusalSchema.omit(WITHOUT_VERDICT), FailedCallSchema.omit(WITHOUT_VERDICT).extend({ remedy: PageRemedySchema.optional() })]);
 export type TPageRefusal = z.infer<typeof PageRefusalSchema>;
 
-/** The remedy of a read that didn't reach the site. */
-export const READ_AGAIN = { do: "read-again" } as const satisfies TPageRemedy;
+/** Builds the remedy that reads the failed call `call` again. Its schema rejects a read again that names no call. */
+export const readAgain = (call: TReadAgainCall): TPageRemedy => ReadAgainSchema.parse({ do: READ_AGAIN_DO, ref: { kind: "step", target: call } });
+
+const failedReads = new WeakMap<Error, TReadAgainCall>();
+
+/** Marks `err` with the call a read made that failed, so its refusal names it. Returns `err`. */
+export function noteFailedRead<E extends Error>(err: E, call: { method: string; params: Record<string, unknown> | undefined }): E {
+	const parsed = FailedReadCallSchema.safeParse({ method: call.method, params: call.params ?? {} });
+	if (parsed.success) failedReads.set(err, parsed.data);
+	return err;
+}
+
+/** The call `err` (or a cause of it) names a failed read, where it names one. */
+export function failedReadOf(err: unknown): TReadAgainCall | undefined {
+	for (let at: unknown = err; at instanceof Error; at = at.cause) {
+		const call = failedReads.get(at);
+		if (call !== undefined) return call;
+	}
+	return undefined;
+}
 
 /** A record the device cached that a row of actuality doesn't read, refused with the remedy that deletes the device's cache of
  *  the actuality, since the record stays cached until the cache is deleted. */

@@ -15,6 +15,4 @@ export const actualityStepsNext = (): TLeadsOn =>
 
 /** Why a view couldn't read actuality, as the refusal with its remedy, or undefined where it was read. */
 export const actualityUnavailable = (run: ActualitySource): TEmptyState | undefined =>
-	run.refused === null
-		? undefined
-		: { message: "Actuality on this device couldn't be read.", next: html`<shu-refusal .refusal=${run.refused} .readAgain=${() => void run.readAt()}></shu-refusal>` };
+	run.refused === null ? undefined : { message: "Actuality on this device couldn't be read.", next: html`<shu-refusal .refusal=${run.refused}></shu-refusal>` };

@@ -1,9 +1,9 @@
 /**
  * <shu-refusal>: a refusal's cause, a control that copies it, its remedy as a native control (CA4F4), the remedy and the refusing
  * statement in words on demand, and, for a step actuality recorded, the control that opens why it was refused. A remedy is a link
- * that signs in, a button that reloads or reads again, a link to the action to request, a control that opens this page's key, a
- * link to what a reference names, a link to the source of a refused declaration, or a link to each of the page's own addresses that
- * replaces what the page refused. The page
+ * that signs in, a button that reloads, a link that reads a failed call again, a link to the action to request, a control that opens
+ * this page's key, a link to what a reference names, a link to the source of a refused declaration, or a link to each of the page's
+ * own addresses that replaces what the page refused. The page
  * performs a reload and opens its authority through its remedies.
  */
 import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
@@ -12,7 +12,7 @@ import { BadgeDerivationSchema, stepDerivation } from "@haibun/core/lib/domains/
 import { html, css, nothing, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import { PAGE_KEY_CONTROL_LABEL, SHU_TAG } from "../../domains/elements.js";
-import { FORGET_CACHED, OPEN_ADDRESS, READ_AGAIN, type TPageRefusal, type TPageRemedy } from "../domains/refusal.js";
+import { FORGET_CACHED, OPEN_ADDRESS, READ_AGAIN_DO, type TPageRefusal, type TPageRemedy } from "../domains/refusal.js";
 import { APPROVE_CALL_LABEL, OPEN_DECLARATION, PROVE_KEY, REMEDY, remedySaid, type TStatementRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { refLabel, refOf } from "../derivations/markdown.js";
@@ -58,8 +58,6 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 
 	/** The refusal the view shows. */
 	@property({ attribute: false }) accessor refusal: TPageRefusal | undefined = undefined;
-	/** Reads the refused read again, which a read-again remedy performs. */
-	@property({ attribute: false }) accessor readAgain: (() => void) | undefined = undefined;
 	/** The address of the approval page on the refused call, held under the challenge an approve remedy's step issued, which the view that
 	 *  sent the call computes. Without it, an approve remedy opens its step. */
 	@property({ attribute: false }) accessor approval: string | undefined = undefined;
@@ -70,8 +68,7 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 		super(EmptyStateSchema);
 	}
 
-	/** Returns the control that performs `remedy`. Throws for a read-again remedy that the view isn't given a read for, and
-	 *  for a reference whose kind isn't a reference's. */
+	/** Returns the control that performs `remedy`. Throws for a reference whose kind isn't a reference's. */
 	// U-DECISION: a request remedy links the action through `<shu-ref>`, which opens the action's pane: the steps it allows,
 	// who holds it, and the page's key to hand to a holder. An open remedy uses the same reference component, so every remedy
 	// that names a system term renders the link the rest of the page renders for that term.
@@ -85,11 +82,7 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 		if (remedy.do === "reload") return html`<button type="button" data-concern=${concern.concern} @click=${() => reloadFor(remedy.what)}>${RELOAD_SAID[remedy.what]}</button>`;
 		if (remedy.do === FORGET_CACHED)
 			return html`<button type="button" data-concern=${concern.concern} @click=${() => void forgetCached()}>Delete this device's cache of actuality</button>`;
-		if (remedy.do === READ_AGAIN.do) {
-			const readAgain = this.readAgain;
-			if (readAgain === undefined) throw new Error("<shu-refusal> offers a read again, and isn't given the read");
-			return html`<button type="button" data-concern=${concern.concern} @click=${() => readAgain()}>Read again</button>`;
-		}
+		if (remedy.do === READ_AGAIN_DO) return refTpl({ kind: "step", target: { method: remedy.ref.target.method, params: remedy.ref.target.params } }, "Read again", concern);
 		if (remedy.do === "request") return refTpl({ kind: "action", target: { action: ActionSchema.parse(remedy.action) } }, `Request ${remedy.action}`, concern);
 		if (remedy.do === PROVE_KEY.do) return pageKeyControl(concern);
 		if (remedy.do === OPEN_DECLARATION) return sourceRef(remedy.source, concern);
@@ -113,7 +106,7 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 	// U-DECISION: the detail reads core's `remedySaid`, the text a log states for the same remedy, so the page doesn't hold a
 	// second wording of a remedy.
 	private detailTpl({ remedy, statement }: TPageRefusal): TemplateResult | typeof nothing {
-		const said = remedy === undefined || remedy.do === READ_AGAIN.do || remedy.do === OPEN_ADDRESS || remedy.do === FORGET_CACHED ? undefined : remedySaid(remedy);
+		const said = remedy === undefined || remedy.do === READ_AGAIN_DO || remedy.do === OPEN_ADDRESS || remedy.do === FORGET_CACHED ? undefined : remedySaid(remedy);
 		if (said === undefined && statement === undefined) return nothing;
 		return html`<div class="detail">${disclosure(
 			"Detail",

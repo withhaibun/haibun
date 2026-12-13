@@ -209,8 +209,8 @@ describe("the client cache view", () => {
 			await press(remove);
 			await press(SHU_TARGETS["client-cache-delete-confirm"]);
 			await flush();
-			const refused = view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["client-cache-delete-refused"])) as HTMLElement & { refusal: { error: string; remedy: unknown } };
-			expect(refused.refusal).toEqual({ error: `This device didn't delete actuality ${actualityOf(EARLIER)}: the database is closed`, remedy: { do: "read-again" } });
+			const refused = view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["client-cache-delete-refused"])) as HTMLElement & { refusal: { error: string; remedy?: unknown } };
+			expect(refused.refusal).toEqual({ error: `This device didn't delete actuality ${actualityOf(EARLIER)}: the database is closed` });
 			expect(view.shadowRoot?.querySelector(targetSelector(actualityTarget(EARLIER))), "the actuality stays listed").not.toBeNull();
 		} finally {
 			deletion.fails = undefined;
