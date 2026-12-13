@@ -341,6 +341,17 @@ describe("the hosts a run's config names", () => {
 	/** An IPv6 address of another machine, from RFC 3849's documentation range. */
 	const ELSEWHERE_V6 = "2001:db8::7";
 
+	it("listens on every interface where the config lists no host, since the lookup of a literal address resolves no name", async () => {
+		holdReadsHosts([]);
+		const listening = net.createServer();
+		await new Promise<void>((resolve, reject) => {
+			listening.once("error", reject);
+			listening.listen(0, "0.0.0.0", resolve);
+		});
+		expect(listening.address()).toMatchObject({ address: "0.0.0.0" });
+		await new Promise<void>((resolve) => listening.close(() => resolve()));
+	});
+
 	it("refuses a TCP connection, a datagram and a fetch to an unlisted literal address, inside an exit for it", async () => {
 		holdReadsHosts([]);
 		for (const [type, host] of [

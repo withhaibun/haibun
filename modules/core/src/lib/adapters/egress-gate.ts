@@ -14,7 +14,9 @@
  *   address without a lookup.
  *
  * The zone is the asynchronous context, so it passes to each continuation of the code it runs. A connection a server accepts isn't
- * a connect, so serving is outside the gate. A DNS lookup isn't a connection, so the gate holds it to the name the lookup states.
+ * a connect, so serving is outside the gate. A DNS lookup isn't a connection, so the gate holds it to the name the lookup states. A literal address
+ * states no name and its lookup sends no query, so the gate doesn't hold that lookup, which is the one a server makes to listen on an
+ * address. Each connection and datagram to a literal address is held where it is opened.
  * The gate doesn't hold the queries of `dns.resolve` or of a `dns.Resolver`.
  *
  * Where a run's config names the hosts its features read, `holdReadsHosts` narrows the gate to those hosts and this machine's loopback
@@ -335,14 +337,14 @@ const dispatchConnection = ([options]: readonly unknown[]): TConnection | undefi
 	return stated.success ? connectionOf(stated.data.origin) : undefined;
 };
 
-/** Returns `lookup` held to the hosts the config names: a name these don't name is refused before its query leaves, and the addresses of
+/** Returns `lookup` of a name held to the hosts the config names: a name these don't name is refused before its query leaves, and the addresses of
  *  a name they do are recorded, so the connect that states one of them reads as that name. Node's own client resolves inside its C++
  *  lookup, which this layer doesn't see; its request is held by the host its address states. */
 function heldLookup<T extends (...args: never[]) => unknown>(lookup: T, through: string): T {
 	return new Proxy(lookup, {
 		apply: (target, self, args) => {
 			const [name] = args;
-			if (typeof name !== "string" || name === "") return Reflect.apply(target, self, args);
+			if (typeof name !== "string" || name === "" || net.isIP(name) !== 0) return Reflect.apply(target, self, args);
 			const refusal = hostRefusal(name, undefined, through);
 			if (refusal !== undefined) throw refusal;
 			const holds = (returned: unknown): unknown => {
