@@ -51,7 +51,7 @@ export class ShuChoices extends ShuElement<typeof EmptyStateSchema> {
 		throw new Error("shu-choices reports intent to its holder: set .onChoose");
 	};
 
-	/** A control doesn't contribute to a conversation's context, since it isn't a view of data. */
+	/** The view that holds the control states what is chosen, as part of its query's class expression, so the control adds nothing to a conversation's context. */
 	summarizeForContext(): TLinkedData | null {
 		return null;
 	}
