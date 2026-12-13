@@ -25,6 +25,7 @@ const visual = (): NodeVisual => {
 			v.hasHighlight = on;
 		},
 		faceCamera: () => undefined,
+		drawn: () => undefined,
 	};
 	return v;
 };
@@ -34,7 +35,7 @@ const labelVisual = (text: string): LabelVisual => ({
 	text,
 	color: "#555555",
 	opacity: 1,
-	width: 10,
+	bounds: undefined,
 	faceCamera: () => undefined,
 	dispose: () => undefined,
 });

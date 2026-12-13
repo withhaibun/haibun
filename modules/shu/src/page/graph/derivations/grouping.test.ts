@@ -8,6 +8,7 @@ import {
 	ringAnchors,
 	shelfPack,
 	groupBounds,
+	centredExtent,
 	ENCLOSURE_FLAT,
 	ENCLOSURE_MIN_THICK,
 	easeInOutCubic,
@@ -201,7 +202,7 @@ describe("shelfPack, compact rectangle packing on real {w,h} (without isotropic 
 });
 
 /** A member without an extent of its own: a point. */
-const point = () => ({ rx: 0, ry: 0, rz: 0 });
+const point = () => centredExtent({ rx: 0, ry: 0, rz: 0 });
 
 describe("isPlaced", () => {
 	it("holds for a node with a position on every axis, and not for one the layout hasn't placed", () => {
@@ -240,7 +241,7 @@ describe("groupBounds", () => {
 	});
 
 	it("expands the box by each member's own extents (chips are wide billboards and bars span their time, not points)", () => {
-		const b = groupBounds([{ x: 0, y: 0, z: 0 }], 0, () => ({ rx: 20, ry: 4, rz: 30 }));
+		const b = groupBounds([{ x: 0, y: 0, z: 0 }], 0, () => centredExtent({ rx: 20, ry: 4, rz: 30 }));
 		expect(b).toMatchObject({ sx: 40, sy: 8, sz: 60 });
 	});
 

@@ -82,6 +82,7 @@ import { actorBars, seqLabelOf, sequenceExtentOf } from "../derivations/sequence
 import { type FGNode, type FGLink, GRAPH_SCENE_EVENT, linkEndId, isPlaced, type TCameraPose, type TGraphEdgeChosen, type XYZ } from "../domains/graph-types.js";
 import { forceLayout, type IGraphLayout } from "../derivations/polymorphic-layout.js";
 import { markHalfExtent, type ShapeThree } from "./node-shapes.js";
+import { centredExtent, lanePlaneExtent, type TExtent } from "../derivations/grouping.js";
 import { PolymorphicFocus } from "../controllers/focus-controller.js";
 import { EnclosureController, type EnclosureThree, ENCLOSURE_FILL_OPACITY, ENCLOSURE_EDGE_OPACITY, type Obj3D } from "./enclosure.js";
 import { EVERY_FRAME, type NodeMark } from "../domains/graph-scene.js";
@@ -416,7 +417,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		groupBy: () => this.groupBy,
 		grouped: () => this.drawsGroups(),
 		groupNames: () => this.#groupTitles.titles,
-		extentOf: (n) => markHalfExtent(this.markFor(n), n),
+		extentOf: (n) => this.extentOf(n),
 		screenAxes: () => {
 			const e = this.ctx.camera?.matrixWorld?.elements;
 			return e === undefined ? undefined : { right: { x: e[0], y: e[1], z: e[2] }, up: { x: e[4], y: e[5], z: e[6] } };
@@ -561,7 +562,10 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		releaseDataPin: (id) => {
 			this.dataPinnedIds = this.dataPinnedIds.filter((x) => x !== id);
 		},
-		pinByUser: (id, at) => this.userPins.set(id, at),
+		// A lane view's places are computed, so a drop on it isn't a place the reader chose for the free views.
+		pinByUser: (id, at) => {
+			if (!isLaneView(this.viewType)) this.userPins.set(id, at);
+		},
 		markShown: () => this.markShown(),
 		emitChanged: () => this.emitSceneChanged(),
 	});
@@ -774,8 +778,8 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	override render(): TemplateResult {
 		const legend = this.renderType.axisLegend();
 		// The orbit compass is a minimal wire XYZ indicator in the upper-left, transparent to pointer events. The axis legend
-		// shows only where the layout gives the axes meaning (gantt: x is the time span, y the task rows). The canvas is pinned
-		// to the column box and clipped: A-Frame may size its buffer larger, but it never overflows or pushes scrollbars, and
+		// shows only where the layout gives the axes meaning (gantt: x is the time span, y the task rows), in a row above the
+		// canvas with the compass. The canvas is pinned to its grid cell and clipped: A-Frame may size its buffer larger, but it never overflows or pushes scrollbars, and
 		// the frame loop keeps the buffer and camera matched to this box without stretch or blur. Its stacking is set as well as
 		// its position: the VR library treats its scene as fullscreen and gives the canvas a z-index of its own, which painted
 		// it over every control on the page, the graph column's own header among them. The guide is visually hidden until a
@@ -922,7 +926,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			showLabel: this.nodeLabels,
 			headerLabel: this.renderType.capsNodeLabels,
 			flat: this.renderType.timeIsHorizontal,
-			laidOut: () => this.markDirty(WAKE_LABEL),
+			laidOut: () => this.nodeLaidOut(),
 		});
 		const obj = visual.object;
 		n.__visual = visual;
@@ -933,6 +937,26 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		if (this.hoverSubject || this.selectedSubject) this.requestFocusAtRest();
 		return obj;
 	}
+
+	/** What the node `n` draws about its point, which its group's box holds. A calendar's mark is read as drawn, its label's measured
+	 *  text included; any other view's mark, and a chip whose text isn't measured yet, as its presenter declares it. */
+	private extentOf(n: FGNode): TExtent {
+		const drawn = this.renderType.timeIsHorizontal ? n.__visual?.drawn() : undefined;
+		return drawn === undefined ? centredExtent(markHalfExtent(this.markFor(n), n)) : lanePlaneExtent(drawn);
+	}
+
+	/** A node's measured text arrived: draw it, and draw the group boxes around it again, once for the labels of one frame. */
+	private nodeLaidOut(): void {
+		this.markDirty(WAKE_LABEL);
+		if (this.boxesStale || !this.drawsGroups()) return;
+		this.boxesStale = true;
+		this.#parts.clock.frame(() => {
+			this.boxesStale = false;
+			this.enclosureCtl.updateEnclosureGeometry();
+			this.markDirty(WAKE_LABEL);
+		});
+	}
+	private boxesStale = false;
 
 	/** What a node's chip reads: the value that places its depth where chips are labelled by it, else its mark's label. */
 	private chipLabelOf(n: FGNode, mark: NodeMark): string {
@@ -1074,7 +1098,6 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	private layoutForFeed(): IGraphLayout {
 		return forceLayout({
 			grouped: this.groupingActive(),
-			suppressesGrouping: this.renderType.suppressesGrouping, // a lane view owns positions, so the link springs relax
 			groupBy: this.groupBy,
 			anchors: this.enclosureCtl.anchors,
 			nodeMap: this.nodeMap,
