@@ -88,7 +88,8 @@ async function withSchema(world: TWorld, sample: { quads: TQuad[]; clusters: TCl
  * report written at shutdown doesn't depend on a federated peer being reachable.
  */
 export async function graphSource(world: TWorld): Promise<TGraphSource> {
-	const raw = await clustered(world)({ perTypeLimit: MAX_PAGE_ROWS, accessLevel: Access.private, scope: "own" });
+	// The report holds records to open without a site, so it reads each one whole; a graph view's read states the fields it draws.
+	const raw = await clustered(world)({ perTypeLimit: MAX_PAGE_ROWS, accessLevel: Access.private, records: "whole", scope: "own" });
 	const { quads, clusters } = await withSchema(world, { quads: raw.quads as TQuad[], clusters: raw.clusters });
 	const model = buildGraphModelFromQuads(quads);
 	const nodeMap = new Map(model.nodes.map((n) => [n.id, { graph: n.type, subject: n.id }]));
@@ -111,8 +112,9 @@ export async function graphLayout(world: TWorld): Promise<TGraphLayout> {
 	};
 }
 
-/** What a page requests of the clustered sample: records per type, the types, the query level and the read's scope, and a class expression
- *  for each type whose sample is the records it selects. */
+/** What a page requests of the clustered sample: records per type, the types, the query level, the read's scope, and a class
+ *  expression for each type whose sample is the records it selects. The sample is the drawn form: each record states the fields
+ *  its view draws and its link, which is what the store is read for here. */
 type TClusteredRequest = { perTypeLimit: number; types?: string[]; accessLevel: AccessQueryLevel; scope?: "own" | "federated"; queries?: Readonly<Record<string, string>> };
 
 /** The resource relations of a world's domains, built once for each count of them, so a domain declared at runtime builds
@@ -136,7 +138,7 @@ export async function clusteredQuads(world: TWorld, request: TClusteredRequest):
 	const perTypeLimit = pageLimit("getClusteredQuads", request.perTypeLimit);
 	const { queries } = request;
 	const only = queries === undefined ? undefined : await queriedRecords(world, world.shared.getStore(), { perTypeLimit, accessLevel: request.accessLevel, queries });
-	const result = await clustered(world)({ perTypeLimit, types: request.types, accessLevel: storeScopeFor(request.accessLevel), scope: request.scope, only });
+	const result = await clustered(world)({ perTypeLimit, types: request.types, accessLevel: storeScopeFor(request.accessLevel), records: "drawn", scope: request.scope, only });
 	const rels = resourceRels(world);
 	const model = new QuadGraphModel(
 		perTypeLimit,
@@ -237,7 +239,7 @@ const isLiteral = (value: unknown): value is string | number | boolean => typeof
 /** Whether this instance's merged sample, read at `level`, holds `subject`, and the site it names as serving it. A subject
  *  without a site is served by this instance. */
 export async function servingSite(world: TWorld, type: string, subject: string, level: AccessLevel): Promise<{ held: false } | { held: true; site: string | undefined }> {
-	const { clusters } = await clustered(world)({ perTypeLimit: MAX_PAGE_ROWS, accessLevel: level });
+	const { clusters } = await clustered(world)({ perTypeLimit: MAX_PAGE_ROWS, accessLevel: level, records: "drawn" });
 	const cluster = clusters.find((c) => c.type === type);
 	if (!cluster?.sampledSubjects.includes(subject)) return { held: false };
 	return { held: true, site: cluster.sites?.[subject] };

@@ -199,7 +199,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 			readsAt: Access.public,
 			gwta: `get clustered quads of {perTypeLimit: ${DOMAIN_NUMBER}} of each type at {accessLevel: ${DOMAIN_ACCESS_QUERY_LEVEL}}( of {types: ${DOMAIN_TYPE_NAMES}})?( selecting {queries: ${DOMAIN_TYPE_QUERIES}})?( over {scope: ${DOMAIN_READ_SCOPE}})?`,
 			description:
-				"Returns the clustered sample a graph view draws, of at most the count of records of each type at the access level: the quads, and per type what was sampled and what was left out, with the site that serves each sampled subject, and the task states of each sampled record of a type that states actionStatus. Reads only the types named where the line names them, and only what the instance serves to a peer where the scope is own. Fails, stating why the read failed, where the read throws.",
+				"Returns the clustered sample a graph view draws, of at most the count of records of each type at the access level: the quads, and per type what was sampled and what was left out, with the site that serves each sampled subject, and the task states of each sampled record of a type that states actionStatus. Each sampled record states the fields its view draws and its link, and no other field: a field the view doesn't draw reaches the reader through that link, which is how a report reads whole records of the graph it carries. Reads only the types named where the line names them, and only what the instance serves to a peer where the scope is own. Fails, stating why the read failed, where the read throws.",
 			contract: { products: DOMAIN_CLUSTERED_QUADS },
 			// The sampled graph is the RPC response; keeping it on the event too holds a second copy of it per call.
 			retainProducts: false,

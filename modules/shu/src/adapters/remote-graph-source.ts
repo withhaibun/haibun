@@ -8,7 +8,7 @@ import type { TRequestSigner } from "@haibun/core/lib/domains/authority-types.js
 import { readAction } from "@haibun/core/lib/domains/actions.js";
 import type { AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import * as z from "zod";
-import { ClusteredQuadsSchema, type TCluster, type TClusteredQuads } from "@haibun/core/lib/quad-types.js";
+import { ClusteredQuadsSchema, type TCluster, type TClusteredQuads, type TSampledRecords } from "@haibun/core/lib/quad-types.js";
 import type { TPeerCalls, TPeerGraphSource } from "../ports.js";
 
 type TRemoteGraphSourceConfig = { url: string; sign: TRequestSigner; calls: TPeerCalls; fetchImpl: typeof fetch };
@@ -41,7 +41,11 @@ export class RemoteGraphSource implements TPeerGraphSource {
 	/** The peer's clustered sample, each sampled subject stamped with the site that served it. The read's scope is the
 	 *  peer's own graph, never the graph it federates, so a federation cycle doesn't recurse, and each instance federates
 	 *  the peers it reads directly. */
-	async getClusteredQuads(opts: { perTypeLimit: number; types?: string[]; accessLevel: AccessLevel }): Promise<TClusteredQuads> {
+	async getClusteredQuads(opts: { perTypeLimit: number; types?: string[]; accessLevel: AccessLevel; records: TSampledRecords }): Promise<TClusteredQuads> {
+		if (opts.records === "whole")
+			throw new Error(
+				`a peer serves the sample its own graph view draws, so it doesn't serve every field of each sampled record; read whole records from the site that holds them`,
+			);
 		const remote = this.site;
 		const params: Record<string, unknown> = {
 			perTypeLimit: opts.perTypeLimit,

@@ -25,6 +25,23 @@ const tree = (): TQuad[] => [
 	...[6, 7, 8].flatMap((at) => record(`leaf-2-${at}`, at, "part-2")),
 ];
 
+describe("the fields a sample states of each record", () => {
+	it("states the fields the read names, beside every edge and the record's link, and keeps the label a field it doesn't state gives", () => {
+		const link = { accessLevel: Access.private, subject: "part-1", predicate: "_links", object: { self: "urn:part-1" }, namedGraph: TYPE, timestamp: 1 };
+		const name = { accessLevel: Access.private, subject: "part-1", predicate: "name", object: "the whole's part", namedGraph: TYPE, timestamp: 1 };
+		const { quads } = sliceQuadsPerType([...record("whole", 0), ...record("part-1", 1, "whole"), name, link], 10, [], declared, () => [SORT]);
+		expect([...new Set(quads.filter((q) => q.subject === "part-1").map(({ predicate }) => predicate))].sort(), "the named field, the edge and the link").toEqual([
+			"_links",
+			SORT,
+			"isPartOf",
+		]);
+		expect(
+			quads.some((q) => q.predicate === "name"),
+			"the field the read doesn't name doesn't ride along",
+		).toBe(false);
+	});
+});
+
 describe("a sample of a type's records", () => {
 	it("holds each record after the record it is part of, and the records that have parts before the leaves of one depth", () => {
 		const [cluster] = sliceQuadsPerType(tree(), 4, [], declared).clusters;

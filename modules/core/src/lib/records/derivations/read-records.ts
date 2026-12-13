@@ -93,6 +93,12 @@ export type TReadDeclaration = {
 	defaultSort: string;
 	/** The fields a read may order the type's records by (`sortableFields`). */
 	sortable: readonly string[];
+	/** The field that holds the time each record of the type was generated (`createdField`), which a graph snapshot states to place
+	 *  the record's node. Absent where the declarations come from a concern catalog, which states no generated field. */
+	created?: string;
+	/** The fields a store counts the type's records by (`countedBy`): the state and the level of a record, which a graph snapshot
+	 *  states as the marks it draws. Absent where the declarations come from a concern catalog, which states no categories. */
+	countedBy?: readonly string[];
 	heldBy?: THeldBy;
 	title?: TTitledBy;
 	rels?: Readonly<Record<string, string>>;
@@ -203,6 +209,8 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>, r
 			surface: querySurface(domain),
 			defaultSort: sortFieldOf(domain.topology),
 			sortable: sortableFields(domain),
+			created: Object.entries(rels).find(([, rel]) => rel === LinkRelations.GENERATED_AT_TIME.rel)?.[0],
+			countedBy: domain.topology.countedBy ?? [],
 			schema: domain.schema,
 			edges: edgeDeclarationsOf(topologyEdges(domain.topology)),
 			threadEdges: threadEdgesOf({

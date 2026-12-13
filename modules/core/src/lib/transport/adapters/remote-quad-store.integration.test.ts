@@ -102,9 +102,9 @@ describe("RemoteQuadStore", () => {
 		const remote = new RemoteQuadStore({ url: "http://main:1", sign, graphs: ["Widget"], fetchImpl: peer.fetchImpl });
 		await remote.connect();
 		expect([...new Set((await remote.all()).map((q) => q.namedGraph))]).toEqual(["Widget"]);
-		const clustered = await remote.getClusteredQuads({ perTypeLimit: 10, accessLevel: "private" });
+		const clustered = await remote.getClusteredQuads({ perTypeLimit: 10, accessLevel: "private", records: "drawn" });
 		expect(clustered.clusters.map((c) => c.type)).toEqual(["Widget"]);
-		expect(await remote.getClusteredQuads({ perTypeLimit: 10, accessLevel: "private", types: ["Elsewhere"] })).toEqual({ quads: [], clusters: [] });
+		expect(await remote.getClusteredQuads({ perTypeLimit: 10, accessLevel: "private", types: ["Elsewhere"], records: "drawn" })).toEqual({ quads: [], clusters: [] });
 	});
 
 	it("surfaces a serving-side refusal as an error, never a silent empty result", async () => {
