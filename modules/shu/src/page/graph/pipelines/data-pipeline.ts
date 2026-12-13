@@ -280,10 +280,11 @@ export class DataPipeline {
 			const size = anchor ? groupSizes.get(groupKey) : undefined;
 			const gi = anchor ? groupIndex.get(n.id) : undefined;
 			const groupPin = anchor && size && gi ? gridSlot(anchor, size, gi.i, gi.c) : undefined;
-			// A node the user dragged stays where they dropped it, in every view: a placement by hand is a decision, and a
-			// layout that puts it back rejects it. Every other node keeps the view's own deterministic pin, grouped: the
-			// container cell; ungrouped: the lane.
-			const pin = this.deps.userPinXY(n.id) ?? (grouped ? (groupPin ?? this.deps.lanePinXY(n.id)) : (this.deps.lanePinXY(n.id) ?? groupPin));
+			// A node the user dragged stays where they dropped it: a placement by hand is a decision, and a layout that puts it
+			// back rejects it. A lane view doesn't hold a hand's place, since it computes each node's place from its record. Every
+			// other node keeps the view's own deterministic pin, grouped: the container cell; ungrouped: the lane.
+			const dropped = isLaneView(viewType) ? undefined : this.deps.userPinXY(n.id);
+			const pin = dropped ?? (grouped ? (groupPin ?? this.deps.lanePinXY(n.id)) : (this.deps.lanePinXY(n.id) ?? groupPin));
 			const pinAt = (node: FGNode): void => {
 				if (!pin) return;
 				node.x = pin.x;

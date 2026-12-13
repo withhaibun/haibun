@@ -19,6 +19,7 @@ import { deviceDatabase } from "../adapters/device-store.js";
 import { CACHE_SHAPE, DEVICE_STORES, META_KEY } from "../ports.js";
 import { GraphQuerySchema, pageBound } from "@haibun/core/lib/quad-types.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { heldRecordIri, servedTypes } from "@haibun/core/lib/test/declared-types.js";
 import { ChangedSinceRead } from "@haibun/core/lib/records/domains/unit.js";
 
@@ -32,7 +33,7 @@ const servedGraph = (): DeviceGraph => new DeviceGraph(deviceQuads(servedDatabas
 beforeAll(serveThePage);
 
 describe("the reads the site serves, made of the graph this page caches", () => {
-	const access = { perTypeLimit: 10, accessLevel: "private" as AccessLevel };
+	const access = { perTypeLimit: 10, accessLevel: "private" as AccessLevel, records: "drawn" as const };
 	let store: DeviceGraph;
 	beforeEach(async () => {
 		store = servedGraph();
@@ -46,9 +47,9 @@ describe("the reads the site serves, made of the graph this page caches", () => 
 		// A page holds what it was served, which may have been read at a wider level than a later read's.
 		await store.merge({ "@type": "Email", "@id": heldRecordIri("Email", "p"), accessLevel: "private", folder: "INBOX" });
 		await store.merge({ "@type": "Email", "@id": heldRecordIri("Email", "o"), accessLevel: "public", folder: "INBOX" });
-		const publicly = await store.getClusteredQuads({ perTypeLimit: 10, types: ["Email"], accessLevel: "public" as AccessLevel });
+		const publicly = await store.getClusteredQuads({ perTypeLimit: 10, types: ["Email"], accessLevel: "public" as AccessLevel, records: "drawn" });
 		expect([...new Set(publicly.quads.map((q) => q.subject))].sort(), "the record stating a level beyond the read is not in it").toEqual(["a", "b", "o"]);
-		const privately = await store.getClusteredQuads({ perTypeLimit: 10, types: ["Email"], accessLevel: "private" as AccessLevel });
+		const privately = await store.getClusteredQuads({ perTypeLimit: 10, types: ["Email"], accessLevel: "private" as AccessLevel, records: "drawn" });
 		expect([...new Set(privately.quads.map((q) => q.subject))].sort(), "and a read that may see it does").toEqual(["a", "b", "o", "p"]);
 	});
 
@@ -177,7 +178,7 @@ describe("a clustered read of named types", () => {
 		await store.merge({ "@type": "Email", "@id": heldRecordIri("Email", "a"), folder: "INBOX", accessLevel: Access.public });
 		await store.merge({ "@type": "Note", "@id": heldRecordIri("Note", "c"), content: "hello", accessLevel: Access.public });
 		const everyQuad = vi.spyOn(IDBObjectStore.prototype, "getAll");
-		const clustered = await store.getClusteredQuads({ perTypeLimit: 10, types: ["Note"], accessLevel: Access.public });
+		const clustered = await store.getClusteredQuads({ perTypeLimit: 10, types: ["Note"], accessLevel: Access.public, records: "drawn" });
 		expect(clustered.clusters.map((c) => c.type)).toEqual(["Note"]);
 		expect(
 			everyQuad.mock.calls.filter((args) => args.length === 0 || args[0] === undefined),
@@ -287,7 +288,7 @@ describe("a database written under another shape", () => {
 });
 
 describe("the catalog declarations used offline", () => {
-	it("populates displayLabels from concern displayLabel and property rels when sampling quads", async () => {
+	it("titles each sampled record by its type's declared title, in words where the catalog declares that field markdown", async () => {
 		const catalog: TConcernCatalog = ConcernCatalogSchema.parse({
 			persisted: {
 				Task: {
@@ -299,7 +300,7 @@ describe("the catalog declarations used offline", () => {
 					jsonSchema: {},
 					properties: {
 						id: { term: "example:id", rel: LinkRelations.IDENTIFIER.rel },
-						name: { term: "schema:name", rel: LinkRelations.NAME.rel },
+						name: { term: "schema:name", rel: LinkRelations.NAME.rel, mediaType: MEDIA_TYPE.markdown },
 						generatedAtTime: { term: "prov:generatedAtTime", rel: LinkRelations.GENERATED_AT_TIME.rel },
 					},
 					edges: {},
@@ -322,9 +323,9 @@ describe("the catalog declarations used offline", () => {
 		const uri = "https://rye.example/tasks/mill";
 		await store.setMany([
 			{ subject: uri, predicate: "id", object: uri, namedGraph: "Task", accessLevel: Access.private, timestamp: 1 },
-			{ subject: uri, predicate: "name", object: "Mill the rye flour", namedGraph: "Task", accessLevel: Access.private, timestamp: 1 },
+			{ subject: uri, predicate: "name", object: "Mill the [rye](grain.md) `flour`", namedGraph: "Task", accessLevel: Access.private, timestamp: 1 },
 		]);
-		const clustered = await store.getClusteredQuads({ perTypeLimit: 10, accessLevel: AccessQuery.all });
+		const clustered = await store.getClusteredQuads({ perTypeLimit: 10, accessLevel: AccessQuery.all, records: "drawn" });
 		expect(clustered.clusters.find((c) => c.type === "Task")?.displayLabels[uri]).toBe("Mill the rye flour");
 	});
 });

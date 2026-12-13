@@ -3,7 +3,7 @@
  * where there are none. A press opens a popover of checkboxes, one for each option, which the browser closes on a press outside
  * it or on Escape. Each check reports the chosen values to its holder.
  */
-import { html, css, type TemplateResult } from "lit";
+import { html, css, unsafeCSS, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import { live } from "lit/directives/live.js";
 import { ifDefined } from "lit/directives/if-defined.js";
@@ -13,19 +13,26 @@ import { defineElement } from "../controllers/element-controller.js";
 import type { TSelectOption } from "../derivations/catalog.js";
 import { ShuElement, EmptyStateSchema, type TLinkedData } from "./shu-element.js";
 import { placeAt } from "./popover-place.js";
-import { shuBaseStyles } from "./styles.js";
+import { shuBaseStyles, SHU_POPOVER_CSS, SHU_TRUNCATE_CSS } from "./styles.js";
+import { choiceKeyOf } from "../../domains/concern-targets.js";
 
 /** What a field with no chosen option states: the field doesn't restrict the records. */
 export const ANY = "any";
+/** The value of the choice of any: no value, so it restricts nothing. */
+const ANY_VALUE = "";
+/** The id of the list the button opens, within the element's own shadow root. */
+const LIST_ID = "choices";
 
 export class ShuChoices extends ShuElement<typeof EmptyStateSchema> {
 	static styles = [
 		shuBaseStyles,
 		css`
 			:host { display: inline-block; font: inherit; }
-			button { font: inherit; min-height: var(--shu-control-target); max-width: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-			[popover] { position: fixed; inset: auto; margin: 0; padding: var(--shu-space-2); max-height: 240px; overflow: auto; background: var(--shu-bg); color: var(--shu-fg); border: var(--shu-border-w) solid var(--shu-border); border-radius: var(--shu-radius); }
-			label { display: flex; align-items: center; gap: var(--shu-space-2); white-space: nowrap; min-height: var(--shu-control-target); }
+			button { max-width: var(--shu-choices-max-w); ${unsafeCSS(SHU_TRUNCATE_CSS)} }
+			[popover] { ${unsafeCSS(SHU_POPOVER_CSS)} padding: var(--shu-space-2) var(--shu-space-3); }
+			/* One choice to a line: a grid places each label on its own row, whatever display a label takes. */
+			[popover]:popover-open { display: grid; justify-items: start; }
+			label { gap: var(--shu-space-2); white-space: nowrap; }
 		`,
 	];
 
@@ -44,7 +51,7 @@ export class ShuChoices extends ShuElement<typeof EmptyStateSchema> {
 		throw new Error("shu-choices reports intent to its holder: set .onChoose");
 	};
 
-	/** A control doesn't contribute to a conversation's context, since it isn't a view of data. */
+	/** The view that holds the control states what is chosen, as part of its query's class expression, so the control adds nothing to a conversation's context. */
 	summarizeForContext(): TLinkedData | null {
 		return null;
 	}
@@ -56,7 +63,7 @@ export class ShuChoices extends ShuElement<typeof EmptyStateSchema> {
 
 	#choose(value: string, checked: boolean): void {
 		const others = this.chosen.filter((held) => held !== value);
-		this.onChoose(value === "" ? [] : checked ? [...others, value] : others);
+		this.onChoose(value === ANY_VALUE ? [] : checked ? [...others, value] : others);
 	}
 
 	#option(value: string, label: string, checked: boolean): TemplateResult {
@@ -64,7 +71,7 @@ export class ShuChoices extends ShuElement<typeof EmptyStateSchema> {
 			><input
 				type="checkbox"
 				data-concern=${ifDefined(this.optionConcern)}
-				data-concern-key=${`${this.optionKey}-option-${value}`}
+				data-concern-key=${choiceKeyOf(this.optionKey, value)}
 				value=${value}
 				.checked=${live(checked)}
 				@change=${(e: Event) => this.#choose(value, (e.target as HTMLInputElement).checked)}
@@ -80,9 +87,9 @@ export class ShuChoices extends ShuElement<typeof EmptyStateSchema> {
 
 	render(): TemplateResult {
 		const stated = this.chosen.length === 0 ? ANY : this.chosen.map((value) => this.options.find((option) => option.value === value)?.label ?? value).join(", ");
-		return html`<button type="button" popovertarget="choices" title=${stated} ${labelledAs(`${this.name}: ${stated}`)}>${stated}</button>
-			<div id="choices" popover @toggle=${this.#place}>
-				${this.#option("", ANY, this.chosen.length === 0)} ${this.options.map((option) => this.#option(option.value, option.label, this.chosen.includes(option.value)))}
+		return html`<button type="button" popovertarget=${LIST_ID} title=${stated} ${labelledAs(`${this.name}: ${stated}`)}>${stated}</button>
+			<div id=${LIST_ID} popover @toggle=${this.#place}>
+				${this.#option(ANY_VALUE, ANY, this.chosen.length === 0)} ${this.options.map((option) => this.#option(option.value, option.label, this.chosen.includes(option.value)))}
 			</div>`;
 	}
 }

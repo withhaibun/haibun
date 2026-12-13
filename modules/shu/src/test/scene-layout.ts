@@ -12,7 +12,17 @@ import { buildRenderTypeRegistry, type RenderType } from "../page/graph/componen
 import { visibleGraphModel } from "../page/graph/derivations/scene-data.js";
 import { seqNodesOf, type SeqNode } from "../page/graph/derivations/sequence-model.js";
 import { forceLayout } from "../page/graph/derivations/polymorphic-layout.js";
-import { ENCLOSURE_PAD, GROUP_GAP, groupBounds, groupKeyOf, shelfPack, type GroupAnchor, type GroupBox, type GroupKeyMode } from "../page/graph/derivations/grouping.js";
+import {
+	ENCLOSURE_PAD,
+	GROUP_GAP,
+	centredExtent,
+	groupBounds,
+	groupKeyOf,
+	shelfPack,
+	type GroupAnchor,
+	type GroupBox,
+	type GroupKeyMode,
+} from "../page/graph/derivations/grouping.js";
 import { groupCellSize } from "../page/graph/derivations/group-grid.js";
 import { drawnSummaryOf } from "../page/graph/derivations/effort-forecast.js";
 import { ganttPlacementOf, type GanttScale, type GanttTarget, type TLanePlace } from "../page/graph/derivations/gantt-layout.js";
@@ -317,7 +327,7 @@ export class SceneLayout {
 		}
 		return new Map(
 			[...byKey].flatMap(([key, members]) => {
-				const box = groupBounds(members, ENCLOSURE_PAD, (n) => markHalfExtent(this.renderType.markOf(n), n));
+				const box = groupBounds(members, ENCLOSURE_PAD, (n) => centredExtent(markHalfExtent(this.renderType.markOf(n), n)));
 				return box === null ? [] : [[key, box] as const];
 			}),
 		);
@@ -335,14 +345,11 @@ export class SceneLayout {
 
 	#place(nodes: FGNode[], links: FGLink[], damped: boolean): void {
 		const grouped = this.#effective().grouped;
-		forceLayout({
-			grouped,
-			suppressesGrouping: this.renderType.suppressesGrouping,
-			groupBy: this.options.groupBy,
-			anchors: this.#anchors,
-			nodeMap: this.pipeline.nodeMap,
-			lanePlacement: (id) => this.renderType.lanePlacement(id),
-		}).place(nodes, links, { damped });
+		forceLayout({ grouped, groupBy: this.options.groupBy, anchors: this.#anchors, nodeMap: this.pipeline.nodeMap, lanePlacement: (id) => this.renderType.lanePlacement(id) }).place(
+			nodes,
+			links,
+			{ damped },
+		);
 	}
 
 	#recomputeGroupAnchors(nodes: FGNode[]): void {

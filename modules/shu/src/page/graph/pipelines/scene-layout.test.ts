@@ -168,6 +168,28 @@ describe("grouping the mailbox", () => {
 	});
 });
 
+describe("the calendar's lanes", () => {
+	/** The records the pipeline doesn't fix at the place their lane states, on the plane, as it feeds them to the graph library. */
+	const unfixed = (layout: SceneLayout): string[] =>
+		layout.pipeline.toGraphData(false).nodes.flatMap((n) => {
+			const lane = layout.renderType.lanePlacement(n.id);
+			return lane === undefined || (n.fx === 0 && n.fy === lane.y) ? [] : [`${n.id} fixed at ${n.fx},${n.fy}, its lane ${lane.y}`];
+		});
+
+	it("fixes every record on its own lane, so a hold of the places through a change of the rows doesn't keep an old row", () => {
+		const layout = laidOut({ viewType: VIEW.gantt }, { withPeople: true });
+		layout.feed([...mailboxQuads(MADE, { withPeople: true }), ...MAILBOX.arriving.flatMap((m) => messageQuads(m, MADE))]);
+		expect(unfixed(layout)).toEqual([]);
+	});
+
+	it("places a record by the calendar, and not where a reader dropped it in another view", () => {
+		const layout = laidOut({}, { withPeople: true });
+		layout.userPins.set(itemAt(MAILBOX.messages, 0).id, { x: 500, y: 500 });
+		layout.relayout({ viewType: VIEW.gantt });
+		expect(unfixed(layout)).toEqual([]);
+	});
+});
+
 describe("the edges a grouping by folder draws as its boxes", () => {
 	const filed = Object.values(MAILBOX.folders).flat().length;
 	const filedIn = (options: Partial<TLayoutOptions>): SceneLayout => {

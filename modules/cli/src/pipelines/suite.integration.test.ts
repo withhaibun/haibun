@@ -4,6 +4,7 @@ import { describe, expect, it, vitest } from "vitest";
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
 import { fileSystem } from "../adapters/processes.js";
 import { SuiteSchema } from "@haibun/core/lib/records/domains/suite.js";
+import { PROCESSORS_PER_INSTANCE } from "../domains/suite.js";
 import type { TSuite, TSuiteRun } from "../ports.js";
 import { runSuite, suiteConfigFiles, suiteOf } from "./suite.js";
 
@@ -27,15 +28,19 @@ const PORT_OPTION = "HAIBUN_O_TESTSTEPPER_PORT";
 const DEFAULT_PORT = 8000;
 
 /** The runs of a suite's configs, `concurrency` at once, whose steppers each declare PORT_OPTION. Each run records its arguments and
- *  directory, holds until the test releases it, and fails with 3 for each config `failing` names. */
-function runs(ran: string[], { failing = [], concurrency = 1 }: { failing?: readonly string[]; concurrency?: number } = {}) {
+ *  directory, holds until the test releases it, and fails with 3 for each config `failing` names. `instanceCapacity` is what the host holds for
+ *  the instances its configs run, which a test narrows where it is about the instances a lane declares. */
+function runs(
+	ran: string[],
+	{ failing = [], concurrency = 1, instanceCapacity = Number.POSITIVE_INFINITY }: { failing?: readonly string[]; concurrency?: number; instanceCapacity?: number } = {},
+) {
 	const started: { config: string; release: () => void }[] = [];
 	const run: TSuiteRun = (args, cwd) => {
 		ran.push(`${cwd}: ${args.join(" ")}`);
 		const config = String(args[0]);
 		return new Promise((resolve) => started.push({ config, release: () => resolve(failing.some((named) => config.endsWith(named)) ? 3 : 0) }));
 	};
-	const suite: TSuite = { concurrency, rehearsalConcurrency: concurrency, portOptions: () => Promise.resolve([{ option: PORT_OPTION, unset: DEFAULT_PORT }]) };
+	const suite: TSuite = { concurrency, rehearsalConcurrency: concurrency, instanceCapacity, portOptions: () => Promise.resolve([{ option: PORT_OPTION, unset: DEFAULT_PORT }]) };
 	/** Releases each run that has started and not ended, until the suite ends. */
 	const releasing = async <T>(running: Promise<T>): Promise<T> => {
 		let ended = false;
@@ -99,7 +104,8 @@ describe("a suite", () => {
 		const ran: string[] = [];
 		const { suite, run, started } = runs(ran, { concurrency: 3 });
 		const running = runSuite("e2e.json", configs, ["e2e.json"], root, {}, { fs: fileSystem, suite }, run);
-		await vitest.waitFor(() => expect(started.map(({ config }) => config)).toEqual([configs[0], configs[1], configs[2]]));
+		// c's lane declares two instances, the most, so it starts first.
+		await vitest.waitFor(() => expect(started.map(({ config }) => config)).toEqual([configs[2], configs[0], configs[1]]));
 		started.splice(0).forEach(({ release }) => release());
 		await vitest.waitFor(() => expect(started.map(({ config }) => config)).toEqual([configs[3], configs[4]]));
 		started.splice(0).forEach(({ release }) => release());
@@ -188,6 +194,22 @@ describe("a suite", () => {
 		started.splice(0).forEach(({ release }) => release());
 		await vitest.waitFor(() => expect(started.map((run) => run.config)).toEqual([d]));
 		started.splice(0).forEach(({ release }) => release());
+		expect(await running).toBe(0);
+	});
+
+	it("starts the lane that declares most instances first, and holds its instances' processors until it ends", async () => {
+		// a declares two instances, its own and the instance config under its directory; b and c declare one each. The host holds four
+		// processors, two per instance, so a runs alone though three lanes would fit, and b and c wait for what a gives back when it ends.
+		const root = configsWithPorts({ a: 8100, "a/instance/config.json": undefined, b: 8300, c: 8500 });
+		const configs = ["a", "b", "c"].map((config) => join(root, config));
+		const ran: string[] = [];
+		const { suite, run, started } = runs(ran, { concurrency: 3, instanceCapacity: 2 * PROCESSORS_PER_INSTANCE });
+		const running = runSuite("e2e.json", configs, ["e2e.json"], root, {}, { fs: fileSystem, suite }, run);
+		const [a, b, c] = configs;
+		await vitest.waitFor(() => expect(started.map((run) => run.config)).toEqual([a]));
+		started.forEach(({ release }) => release());
+		await vitest.waitFor(() => expect(started.map((run) => run.config)).toEqual([a, b, c]));
+		started.forEach(({ release }) => release());
 		expect(await running).toBe(0);
 	});
 

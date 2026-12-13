@@ -87,7 +87,7 @@ import { bodyFrameSource } from "../derivations/body-frame.js";
 import {
 	idOf,
 	instanceLabel,
-	titleOfRead,
+	nameOfRead,
 	isVisibleKey,
 	extractFieldEntries,
 	extractBodyLiterals,
@@ -431,7 +431,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	/** The open record's title, by the title of a record its edges point at where its type is titled by an edge. */
 	private recordTitle(): string {
 		if (this.vertex === null) throw new Error("<shu-entity-column> titles a record before it holds one");
-		return titleOfRead(this.vertex, this.edges);
+		return nameOfRead(this.vertex, this.edges);
 	}
 
 	/** Show the part of the open individual a reference names: a quoted passage is revealed in its body, and a fragment of

@@ -7,7 +7,8 @@
 import { itemAt } from "../../domains/item-at.js";
 import { REF_DENOTES } from "../../domains/references.js";
 import { LINK_TARGET, parseRefHref, typedHref, type TResolvedLink } from "../domains/typed-links.js";
-import { blockLinks, markdownOf, parsedText, type TMarkdownProfile, type TMdldToken } from "./markdown.js";
+import { blockLinks, parsedText, type TMdldToken } from "./markdown.js";
+import { markdownOf, type TMarkdownProfile } from "../../domains/markdown-parser.js";
 import { resolvedLink, type TDocumentLocation, type TLinkLocator } from "./link-resolution.js";
 
 /** A link of a rendered text: what it denotes, its text as written, which a typed text writes as words, a colon and a rel, and whether

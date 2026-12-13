@@ -4,7 +4,17 @@
  */
 import { recordOfIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { isProjectionKey } from "@haibun/core/lib/quad-types.js";
-import { TITLE_RELS, composeDisplayLabel, parseTimestampValue, type TDeclaredTitle, type TTitledBy } from "@haibun/core/lib/domains/hypermedia.js";
+import {
+	MAX_DISPLAY_LABEL_LEN,
+	TITLE_RELS,
+	composeDisplayLabel,
+	composeTitle,
+	parseTimestampValue,
+	type TDeclaredTitle,
+	type TTitledBy,
+	type TTitleSource,
+} from "@haibun/core/lib/domains/hypermedia.js";
+import { ellipsize } from "@haibun/core/lib/domains/util.js";
 import { getRelPresentation, LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { STORED_TYPE_PROP } from "../../domains/elements.js";
 import { curieOf, referencedName, type TRecordName, type TReference } from "@haibun/core/lib/records/domains/unit.js";
@@ -74,10 +84,21 @@ export function titleFields(rels: TFieldRels | undefined, titledBy: TTitledBy | 
 	return titledBy === undefined ? byRel : [titledBy.key, ...byRel];
 }
 
+const titleSource = (v: Record<string, unknown>, rels: TFieldRels | undefined, titledBy: TDeclaredTitle | undefined, id: string): TTitleSource => ({
+	rels,
+	getProperty: (field) => v[field],
+	...(titledBy ? { displayLabel: titledBy } : {}),
+	id,
+});
+
 /** Returns a record's title: the field its type declares, or the title of the record its declared edge points at, then a
  *  title relation of its properties `rels`, then `id`. */
 export const instanceLabel = (v: Record<string, unknown>, rels: TFieldRels | undefined, titledBy: TDeclaredTitle | undefined, id: string): string =>
-	composeDisplayLabel({ rels, getProperty: (field) => v[field], ...(titledBy ? { displayLabel: titledBy } : {}), id });
+	composeDisplayLabel(titleSource(v, rels, titledBy, id));
+
+/** Returns a record's title as its source writes it, within a label's length, for a surface that renders the type's markdown names. */
+export const instanceTitleSource = (v: Record<string, unknown>, rels: TFieldRels | undefined, titledBy: TDeclaredTitle | undefined, id: string): string =>
+	ellipsize(composeTitle(titleSource(v, rels, titledBy, id)), MAX_DISPLAY_LABEL_LEN);
 
 /** Whether a relation routes its field to the body or the governance section. */
 const routedElsewhere = (rel: string): boolean => {

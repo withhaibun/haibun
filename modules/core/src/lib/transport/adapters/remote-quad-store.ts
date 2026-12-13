@@ -161,7 +161,11 @@ export class RemoteQuadStore implements IQuadStore {
 				`a remote store samples its types as the peer states them and doesn't sample the records of ${named.join(", ")} that a caller names: read them from the peer, or without naming records`,
 			);
 		const site = this.site;
-		const r = await this.call("getClusteredQuads", { perTypeLimit: opts.perTypeLimit, types, accessLevel: opts.accessLevel, scope: opts.scope }, ClusteredQuadsSchema);
+		const r = await this.call(
+			"getClusteredQuads",
+			{ perTypeLimit: opts.perTypeLimit, types, accessLevel: opts.accessLevel, records: opts.records, scope: opts.scope },
+			ClusteredQuadsSchema,
+		);
 		const defaultSite = r.site ?? site;
 		const clusters = r.clusters.map((c) => ({ ...c, sites: Object.fromEntries(c.sampledSubjects.map((s) => [s, c.sites?.[s] ?? defaultSite])) }));
 		return { quads: r.quads, clusters, site };

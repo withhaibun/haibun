@@ -22,6 +22,7 @@ import { specificResourceDomainDefinition, textQuoteSelectorDomainDefinition, pr
 import { CRED_THING, OA_SPECIFIC_RESOURCE, PROV_AGENT } from "./vocabularies.js";
 import { resolveOrigin } from "../adapters/source-files.js";
 import { declareDomain } from "./declared-at.js";
+import { MEDIA_TYPE } from "./media-types.js";
 
 const props = (o: Record<string, unknown>) => (f: string) => o[f];
 
@@ -637,5 +638,35 @@ describe("how a page runs a step a record offers", () => {
 		expect(invokeOf(step("act", 2), "form")).toBe("form");
 		expect(() => invokeOf(step("act", 1), "direct")).toThrow("states it runs at once, and 1 of its inputs remain");
 		expect(() => invokeOf(step("act", 2), "inline")).toThrow("fills its one input in place, and 2 of its inputs remain");
+	});
+});
+
+describe("a label reads a markdown title as its words", () => {
+	const rels = { name: LinkRelations.NAME.rel };
+	const titled = (name: string, mediaType?: string) =>
+		composeDisplayLabel({ rels, getProperty: (field) => (field === "name" ? name : undefined), displayLabel: { key: "name", through: false, mediaType }, id: "a-row" });
+	const markdown = (name: string) => titled(name, MEDIA_TYPE.markdown);
+
+	it("reads a link as its text, and code and emphasis as what they hold", () => {
+		expect(markdown("[Workarounds](workarounds.md): W1 **security** and `P1`, `L5`")).toBe("Workarounds: W1 security and P1, L5");
+	});
+
+	it("reads lines as one and keeps the characters a name writes that aren't markup", () => {
+		expect(markdown("snake_case_name\nV3 to V4; 2 < 3")).toBe("snake_case_name V3 to V4; 2 < 3");
+	});
+
+	it("titles a record by its id where its title writes no words", () => {
+		expect(markdown("![](chart.png)")).toBe("a-row");
+	});
+
+	it("keeps the characters of a name its type doesn't declare markdown", () => {
+		expect(titled("__init__.py")).toBe("__init__.py");
+		expect(markdown("__init__.py")).toBe("init.py");
+	});
+
+	it("reads a linked body as words, and leaves the title's source for a surface that renders it", () => {
+		const args = { rels: undefined, getProperty: () => undefined, bodyContents: ["a `code` body"], id: "a-note" };
+		expect(composeDisplayLabel(args)).toBe("a code body");
+		expect(composeTitle(args)).toBe("a `code` body");
 	});
 });

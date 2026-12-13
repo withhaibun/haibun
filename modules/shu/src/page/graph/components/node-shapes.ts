@@ -10,7 +10,7 @@ import type { NodeMark } from "../domains/graph-scene.js";
 import { GANTT_BAR_H, GANTT_BAR_D, GANTT_MIN_BAR_W, GANTT_LABEL_INSET } from "../derivations/gantt-layout.js";
 import { chipTextHeight, collideRadius, type LayoutNode } from "../derivations/layout-forces.js";
 import type { THalfExtent } from "../derivations/grouping.js";
-import type { LabelVisual } from "../domains/graph-types.js";
+import type { LabelVisual, TPlaneExtent } from "../domains/graph-types.js";
 import { markColors, type TMarkColors, type TScenePalette } from "./scene-theme.js";
 import type { TTextAnchor } from "./troika-label.js";
 
@@ -55,8 +55,10 @@ export type NodeShapeDeps = {
 	flat: boolean;
 };
 
-/** What a mark paints: its object, and the labels the scene turns to the camera each frame. */
-type TPainted = { object: Obj3D; labels: LabelVisual[] };
+/** What a mark paints: its object, the labels the scene turns to the camera each frame, and what its shape draws on the plane it faces. */
+type TPainted = { object: Obj3D; labels: LabelVisual[]; shape: TPlaneExtent };
+/** Returns the extent of a shape `width` wide and `height` tall centred on the mark's point. */
+const centredShape = (width: number, height: number): TPlaneExtent => ({ right: [-width / 2, width / 2], up: [-height / 2, height / 2] });
 
 /** How a mark's parts layer over its render order: its fill, then its one outline, then the plate a group's title stands on, then its
  *  text, so text is drawn over the fill whatever their depth order, as a focus pop that scales the mark toward the camera changes it. */
@@ -87,7 +89,8 @@ export function boxShape(mark: NodeMark, d: NodeShapeDeps): TPainted {
 	const outline = new d.three.LineSegments(new d.three.EdgesGeometry(face), new d.three.LineBasicMaterial({ color: colors.outline, transparent: true, depthWrite: false }));
 	outline.renderOrder = d.renderOrder + MARK_LAYER.outline;
 	box.add(outline);
-	if (!d.showLabel) return { object: box, labels: [] };
+	const shape = centredShape(zLen, GANTT_BAR_H);
+	if (!d.showLabel) return { object: box, labels: [], shape };
 	// A sequence participant's name is an upright HEADER centred above its vertical lifeline (screen-up is earliest-z
 	// there), as a sequence diagram reads. The label faces the camera, so the name stays legible from any orbit. A gantt row's name
 	// reads along its bar from the bar's start face and is cut to the bar's length. A bar too short for the name's first words keeps them,
@@ -99,7 +102,7 @@ export function boxShape(mark: NodeMark, d: NodeShapeDeps): TPainted {
 	const label = d.makeLabel({ text: mark.label, height, colors: { text: colors.text, fill: colors.fill }, anchor, renderOrder, fit: name.fit });
 	label.object.position.set(0, 0, name.z);
 	box.add(label.object as unknown as Obj3D);
-	return { object: box, labels: [label] };
+	return { object: box, labels: [label], shape };
 }
 
 /** How much of a faint lozenge's fill is drawn: a property the data doesn't use reads as present and unused. */
@@ -154,7 +157,7 @@ function lozengeShape(mark: NodeMark, d: NodeShapeDeps): TPainted {
 	sprite.renderOrder = d.renderOrder;
 	sprite.material.depthTest = false;
 	sprite.material.depthWrite = false;
-	return { object: sprite, labels: [] };
+	return { object: sprite, labels: [], shape: centredShape(sprite.scale.x, sprite.scale.y) };
 }
 
 /** Translate a backend-neutral NodeMark into a polymorphic three.js object: one builder per kind. A chip is the scene's

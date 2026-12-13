@@ -45,7 +45,6 @@ export function viewHeadCss(host: string): string {
 	${shuRowSeparated(`${host} .settings-row`)}
 	${host} .settings-row { flex: 0 0 auto; display: flex; align-items: center; flex-wrap: wrap; gap: var(--shu-space-3); font-size: var(--shu-font-sm); color: var(--shu-fg); padding: var(--shu-space-2) var(--shu-space-3); border-bottom: var(--shu-border-w) solid var(--shu-border); background: var(--shu-bg-soft); }
 	${host} .graph-area { position: relative; flex: 1 1 auto; min-height: 0; }
-	${host} .graph-area shu-graph-scene { position: absolute; inset: 0; display: block; }
 `;
 }
 

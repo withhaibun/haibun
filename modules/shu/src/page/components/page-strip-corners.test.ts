@@ -42,6 +42,7 @@ afterEach(() => {
 });
 
 function aCornersPage(): TCornersPage {
+	provideLayout();
 	pageHolding();
 	const active: TCornersPage["active"] = { pane: null };
 	const host = aControllerHost();
@@ -269,6 +270,17 @@ describe("the page strip's corners", () => {
 
 	it("opens column actions beside the active title bar control, below it or above when space is short", async () => {
 		provideLayout();
+		const resizes: Array<() => void> = [];
+		vi.stubGlobal(
+			"ResizeObserver",
+			class {
+				constructor(resize: () => void) {
+					resizes.push(resize);
+				}
+				observe = (): undefined => undefined;
+				disconnect = (): undefined => undefined;
+			},
+		);
 		const page = aCornersPage();
 		const pane = document.body.appendChild(new ShuColumnPane());
 		pane.setActive(true);
@@ -277,9 +289,12 @@ describe("the page strip's corners", () => {
 		const trigger = pane.renderRoot.querySelector<HTMLElement>(targetSelector(SHU_TARGETS["pane-actions"]));
 		if (!trigger) throw new Error("the active pane doesn't render its title bar actions control");
 		Object.defineProperty(page.popover, "getBoundingClientRect", { configurable: true, value: () => ({ width: 200, height: 120, top: 0, bottom: 120, left: 0, right: 200 }) });
+		let rect = { top: 0, bottom: 24, left: 30, right: 54, width: 24, height: 24, x: 30, y: 0 };
 		const openAt = async (top: number) => {
-			const rect = { top, bottom: top + 24, left: 30, right: 54, width: 24, height: 24, x: 30, y: top };
+			rect = { top, bottom: top + 24, left: 30, right: 54, width: 24, height: 24, x: 30, y: top };
 			Object.defineProperty(trigger, "getBoundingClientRect", { configurable: true, value: () => rect });
+			// The line that holds the control is as tall as the control until a case states otherwise.
+			Object.defineProperty(trigger.parentElement, "getBoundingClientRect", { configurable: true, value: () => rect });
 			trigger.click();
 			page.corners.hostUpdated();
 			await settled();
@@ -290,7 +305,12 @@ describe("the page strip's corners", () => {
 		expect(page.popover.style.left).toBe("30px");
 		page.corners.close();
 		await openAt(window.innerHeight - 60);
-		expect(page.popover.style.top).toBe(`${window.innerHeight - 60 - 4 - 120}px`);
+		expect(page.popover.style.bottom, "above its control the drawer is placed by its bottom, so it grows upward").toBe("64px");
+		const line = trigger.parentElement;
+		if (line === null) throw new Error("the column actions control stands in no line");
+		rect = { ...rect, top: window.innerHeight - 90, y: window.innerHeight - 90, bottom: window.innerHeight - 36, height: 54 };
+		for (const resize of resizes) resize();
+		expect(page.popover.style.bottom, "a line that grows moves the drawer, which stays clear of it").toBe("94px");
 		expect(page.popover.style.left).toBe("30px");
 	});
 

@@ -7,9 +7,11 @@ import { describe, expect, it } from "vitest";
 import { WayfareStepper } from "./wayfare-stepper.js";
 import VariablesStepper from "./variables-stepper.js";
 import { AStepper, declareSteps, type TFeatureStep } from "../lib/steps/domains/stepper.js";
-import { actionOK } from "../lib/domains/util.js";
+import { actionOK, getStepperOptionName } from "../lib/domains/util.js";
 import { TEST_STEP } from "../lib/test/test-step.js";
-import { passWithDefaults } from "../lib/test/lib.js";
+import { DEF_PROTO_OPTIONS, passWithDefaults } from "../lib/test/lib.js";
+import { StalenessStepper } from "../lib/records/staleness-stepper.js";
+import { holdStalenessStore } from "../lib/records/domains/write-queues.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import { FEATURE_HEADING } from "../lib/domains/feature-headings.js";
 import { STANDING_QUERY_LABEL } from "../lib/records/domains/invalidation.js";
@@ -25,10 +27,13 @@ import { AccessQuery } from "../lib/domains/access-levels.js";
 import { recordOf } from "../lib/records/pipelines/record-reads.js";
 import { waypointQueryIdOf } from "../lib/records/derivations/dependencies.js";
 import type { TFeatureEntry, TWaypointEntry } from "../lib/domains/goal-resolution.js";
-import type { TWorld } from "../lib/actuality/domains/world.js";
+import type { TProtoOptions, TWorld } from "../lib/actuality/domains/world.js";
 
 /** What the line `read the waypoint entries` read, from the WayfareStepper the steppers hold, with the line that read it. */
 const read: { waypoints: TWaypointEntry[]; features: TFeatureEntry[]; by?: { wayfare: WayfareStepper; featureStep: TFeatureStep } } = { waypoints: [], features: [] };
+
+/** The staleness engine loaded but never ticking, so a standing query's verdict can only come from the call that registered it. */
+const UNTICKED_ENGINE: TProtoOptions = { ...DEF_PROTO_OPTIONS, moduleOptions: { ...DEF_PROTO_OPTIONS.moduleOptions, [getStepperOptionName(StalenessStepper, "TICK_MS")]: "0" } };
 
 /** The assertor of the test's own EARL assertions of a waypoint's test case. */
 const ASSERTOR = { id: "urn:haibun:test:asserter", name: "the test's asserter" };
@@ -136,5 +141,22 @@ describe("the waypoints of a run, as the store holds them", () => {
 		expect(called.ok, called.ok ? undefined : called.errorMessage).toBe(true);
 		const held = await recordOf(world.shared.getStore(), STANDING_QUERY_LABEL, waypointQueryIdOf("The door is open", Access.private), AccessQuery.all);
 		expect(held, "the registration the call wrote on the engine's path").toMatchObject({ name: "The door is open" });
+	});
+
+	it("state the verdict of the standing query a call of ensure registers, as that call registers it, with the engine unticked", async () => {
+		const features = [{ path: "/features/opens.feature", content: 'set door to "open"' }];
+		const result = await passWithDefaults(features, [Haibun, VariablesStepper, WayfareStepper, LogicStepper, StalenessStepper], UNTICKED_ENGINE, [BACKGROUND]);
+		expect(result.ok, result.failure?.error.message).toBe(true);
+		const { world } = result;
+		// The store these waypoints register into states itself as the engine's store, as a store that writes each queue within the
+		// transaction of a write does as it opens.
+		holdStalenessStore(world, { store: world.shared.getStore(), readingKeys: async (within) => ({ value: await within(), readKeys: [] }) });
+		const steppers = world.runtime.steppers ?? [];
+		const { result: called } = await runAuthorizedWith(RUN_AUTHORITY, () =>
+			callStatedStepFrom({ getWorld: () => world, steppers }, WAYPOINT_ENSURE_METHOD, { [WAYPOINT_OUTCOME_PARAM]: { waypoint: "The door is open", params: {} } }),
+		);
+		expect(called.ok, called.ok ? undefined : called.errorMessage).toBe(true);
+		const held = await recordOf(world.shared.getStore(), STANDING_QUERY_LABEL, waypointQueryIdOf("The door is open", Access.private), AccessQuery.all);
+		expect(held, "the first verdict, which the registering call evaluated rather than a tick").toMatchObject({ name: "The door is open", verdict: VERDICT.proved });
 	});
 });

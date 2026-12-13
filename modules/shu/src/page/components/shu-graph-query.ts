@@ -41,8 +41,8 @@ import type { ShuRecordStream, TStreamLayout } from "./shu-record-stream.js";
 import { selectedAfter } from "../derivations/row-selection.js";
 import { rowTypeOf } from "../derivations/record-fields.js";
 import { availableLayouts, resolveLayout } from "../derivations/index-layout.js";
-import { SHU_VIEWPORT_CSS, listWith, shuBaseStyles, shuIconButtonStyles } from "./styles.js";
-import { emptyState, waitingTpl } from "./empty-state.js";
+import { SHU_VIEWPORT_CSS, listWith, shuBaseStyles, shuFieldRowStyles, FIELD_ROW_CLASS, shuIconButtonStyles } from "./styles.js";
+import { emptyState, waitingInLineTpl, waitingTpl } from "./empty-state.js";
 import type { ShuResultTable } from "./shu-result-table.js";
 import "./shu-result-table.js";
 import "./shu-refusal.js";
@@ -113,13 +113,14 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		css`
 		:host { height: 100%; overflow: hidden; }
 		.results-pane { ${unsafeCSS(SHU_VIEWPORT_CSS)} position: relative; }
-		.index-settings { display: flex; flex-wrap: wrap; align-items: center; gap: var(--shu-space-3); padding: var(--shu-space-1) var(--shu-space-2); }
+		.index-settings { padding: var(--shu-space-1) var(--shu-space-2); }
 		.index-summary { padding: var(--shu-space-1) var(--shu-space-2); font-size: var(--shu-font-sm); color: var(--shu-fg-muted); overflow-wrap: anywhere; }
 		.index-summary .summary-control { font: inherit; color: var(--shu-fg); background: none; border: none; padding: 0; cursor: pointer; text-decoration: underline dotted; }
 		.index-summary .count { color: var(--shu-fg); font-weight: 500; }
 		.empty { padding: var(--shu-space-3); display: flex; flex-direction: column; gap: var(--shu-space-3); align-items: flex-start; }
 		.type-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--shu-space-2) var(--shu-space-4); }
 	`,
+		shuFieldRowStyles,
 	];
 
 	static schema = QueryViewSchema;
@@ -719,7 +720,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		// records it shows ("3 of 40 records"); a windowed layout reads each row as the reader reaches it, so it states the count alone.
 		const shown = this.#reading?.threaded === true ? this.results.length : undefined;
 		// A count no read has stated is pending, as every view's wait is; a refused read states no count, and its refusal is what shows.
-		const count = this.#counted === null ? (this.#refusal === undefined ? [waitingTpl(html`Reading the records…`)] : []) : [foundRef(this.#counted, shown)];
+		const count = this.#counted === null ? (this.#refusal === undefined ? [waitingInLineTpl(html`Reading the records…`)] : []) : [foundRef(this.#counted, shown)];
 		return html`<div class="index-summary" data-concern=${SHU_CONCERNS["query-summary"]}>${joinedParts([...summaryParts(viewQuery.current, control), ...access, ...count])}</div>`;
 	}
 
@@ -730,7 +731,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		const concern = this.indexedType;
 		const shown = resolveLayout(viewQuery.signals.layout.get(), concern);
 		const label = this.qLabel;
-		return html`<div class="index-settings" data-concern=${SHU_CONCERNS["index-settings"]}>
+		return html`<div class="index-settings ${FIELD_ROW_CLASS}" data-concern=${SHU_CONCERNS["index-settings"]}>
 			<shu-field label=${fieldLabel(ViewQuerySchema.shape.label)}
 				><shu-combobox concern=${SHU_CONCERNS["type-select"]} label=${fieldLabel(ViewQuerySchema.shape.label)} placeholder="type..." .options=${this.#typeOptions} .value=${label === undefined ? "" : label}
 					@combo-change=${(e: CustomEvent<{ value: string }>) => this.chooseType(e.detail.value)}></shu-combobox

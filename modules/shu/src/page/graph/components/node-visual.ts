@@ -11,7 +11,7 @@ import { typeAvatar } from "../derivations/type-avatar.js";
 import { NODE_RENDER_ORDER } from "../controllers/focus-controller.js";
 import { paintMarkScene, type ShapeThree } from "./node-shapes.js";
 import { markColors, type TScenePalette } from "./scene-theme.js";
-import { makeTroikaChip, makeTroikaText, spriteVisual, type ChipThree } from "./troika-label.js";
+import { CHIP_ANCHOR, LANE_CHIP_ANCHOR, makeTroikaChip, makeTroikaText, spriteVisual, type ChipThree } from "./troika-label.js";
 
 /** What a node's visual reads of the scene: the palette, the glow's colour before the frame cycle reaches it, whether labels draw, whether a box's label is a header, whether a bar is drawn flat, and the call when a label's text has laid out. */
 export type TNodeLook = { palette: TScenePalette; highlightColor: string; showLabel: boolean; headerLabel: boolean; flat: boolean; laidOut: () => void };
@@ -31,6 +31,7 @@ export function nodeVisualOf(mark: NodeMark, chipLabel: string, three: ChipThree
 			highlightColor,
 			avatar: typeAvatar(mark.type),
 			showLabel,
+			anchor: flat ? LANE_CHIP_ANCHOR : CHIP_ANCHOR,
 			laidOut,
 		});
 	}

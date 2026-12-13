@@ -29,7 +29,7 @@ import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { linkEndId, type FGLink, type FGNode } from "../domains/graph-types.js";
 import { presentationForType } from "../derivations/type-presentation.js";
 import type { NodeMark } from "../domains/graph-scene.js";
-import { VIEW, type ViewType, REFRAME, type ReframeMode, FRAME, type FrameMove } from "../domains/views.js";
+import { VIEW, type ViewType, REFRAME, type ReframeMode, FRAME, type FrameMove, LANE_PLANE_X } from "../domains/views.js";
 
 /** Default line width for views that draw uniform edges. */
 export const DEFAULT_LINK_WIDTH = 0.5;
@@ -277,6 +277,7 @@ export class GanttRenderType extends BaseRenderType {
 	override readonly dragReschedules = true;
 	override readonly timeIsHorizontal: boolean = true;
 	override readonly hashFoldsZ = true;
+	override readonly lanePlaneX = LANE_PLANE_X;
 	override readonly forces: TViewForces = LANE_FORCES;
 	override readonly drawsCalendarAxis = true;
 	/** A calendar places no node in a group cell, and sections its lanes by the reader's grouping. */
@@ -316,7 +317,7 @@ export class SequenceRenderType extends BaseRenderType {
 	}
 	override readonly forces: TViewForces = LANE_FORCES;
 	override readonly timeIsHorizontal: boolean = true;
-	override readonly lanePlaneX = 0;
+	override readonly lanePlaneX = LANE_PLANE_X;
 	override readonly capsNodeLabels = true;
 	override reframeMode(): ReframeMode {
 		return REFRAME.sequence;

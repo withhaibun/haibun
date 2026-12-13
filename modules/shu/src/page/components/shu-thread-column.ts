@@ -17,7 +17,6 @@ import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { anIndividual, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { ellipsize } from "@haibun/core/lib/domains/util.js";
 import { getFieldRel, getValidTimeField, nameMediaOf, threadEdgesOfType } from "../controllers/catalog-controller.js";
-import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { fieldRef, nameTpl, recordRef, typeRef } from "./shu-ref.js";
 import { graphPresenterTag, mountGraphPresenter, presenterIn } from "../controllers/presenter-controller.js";
 import { persistingUnder, provideGraphScope } from "../graph/controllers/graph-scope.js";
@@ -25,7 +24,7 @@ import type { TGraphPresenter, TPresenterNodeClick } from "../ports.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import { LinkRelations, isNoteType } from "@haibun/core/lib/domains/resources.js";
 import { appAccessLevel } from "../controllers/view-query-controller.js";
-import { extractBodyLiterals, idOf, instanceLabel, recordsOfRows, titleFields } from "../controllers/record-controller.js";
+import { extractBodyLiterals, idOf, instanceLabel, instanceName, recordsOfRows, titleFields } from "../controllers/record-controller.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { isProjectionKey, leveledQuad, recordLevel } from "@haibun/core/lib/quad-types.js";
@@ -297,7 +296,7 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 		// Who sent it is the field its type declares with the attribution rel, which links to the record it names.
 		const senderField = Object.keys(v).find((field) => getFieldRel(label, field) === LinkRelations.ATTRIBUTED_TO.rel);
 		const sender = senderField ? String(v[senderField] ?? "") : "";
-		const title = instanceLabel(v);
+		const name = instanceName(v);
 		const timeField = getValidTimeField(label);
 		const date = String(v[timeField] ?? "");
 		// A record its type stamps on each edit states when it was last edited, which the card shows beside its time.
@@ -319,7 +318,7 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 		return html`<div class=${`thread-card${isCurrent ? " current" : ""}`} data-id=${id} data-label=${label} tabindex="-1" @click=${this.onCardClick(id, label)} @keydown=${this.onCardKey(id, label)}>
 			${label ? html`<span class="type-badge">${typeRef(label, pageConcern("thread-item-type"))}</span>` : ""}
 			${hasKnownContent ? html`<div class="meta"><span class="sender">${senderField && sender ? fieldRef(label, senderField, sender, pageConcern("thread-sender")) : isNoteType(label) ? label : ""}</span><span>${date}</span>${edited ? html`<span class="edited" data-concern=${SHU_CONCERNS["thread-edited"]} title=${edited}>edited ${edited}</span>` : ""}</div>` : ""}
-			<div class="subject">${nameMediaOf(label) === MEDIA_TYPE.markdown ? nameTpl(title, MEDIA_TYPE.markdown) : title}</div>
+			<div class="subject">${nameTpl(name, nameMediaOf(label))}</div>
 			${preview ? html`<div class="preview">${ellipsize(preview, 120)}</div>` : ""}
 			${
 				extraFields.length > 0

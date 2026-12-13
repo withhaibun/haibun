@@ -202,3 +202,23 @@ test("reserves the state word across the row once one chip states a word, so a c
 	expect(chipOf(moved, "Maple").state, "the word's slot travels to the chip that states it, at the width it had").toBe(chipOf(first, "Email").state);
 	expect(close(chipOf(moved, "Note").box.w, chipOf(first, "Note").box.w), "a chip that states no word keeps its width when the selection moves").toBe(true);
 });
+
+test("spaces the fields a chip's panel draws further apart than a name from its control", async () => {
+	await mountRows("fields", "other");
+	const gaps = await mounted.page.evaluate(async () => {
+		const el = (window as unknown as Record<string, HTMLElement & { open: string; renderPanel: () => unknown; updateComplete: Promise<unknown> }>).fields;
+		if (el === undefined) throw new Error("the page holds no row fields");
+		const panel = document.createElement("span");
+		el.renderPanel = () => panel;
+		el.open = "Email";
+		await el.updateComplete;
+		const content = el.shadowRoot?.querySelector(".folder-body");
+		if (content === null || content === undefined) throw new Error("the open chip draws no panel");
+		panel.className = "field-row";
+		panel.innerHTML = "<span>a</span><span>b</span>";
+		const [first, second] = [...panel.children].map((field) => field.getBoundingClientRect());
+		if (first === undefined || second === undefined) throw new Error("the panel holds no two fields");
+		return { between: second.x - first.right, within: parseFloat(getComputedStyle(el).getPropertyValue("--shu-space-1")) || 2 };
+	});
+	expect(gaps.between).toBeGreaterThan(gaps.within * 4);
+});

@@ -452,7 +452,7 @@ export function describeQuadStore(
 					for (const minute of leaves) await partOf(`leaf-${minute}`, part);
 				}
 				for (const minute of [1, 2, 3, 4, 5]) await hold(MEMO, `c${minute}`, minute);
-				const { clusters } = await store.getClusteredQuads({ perTypeLimit: 4, accessLevel: Access.public });
+				const { clusters } = await store.getClusteredQuads({ perTypeLimit: 4, accessLevel: Access.public, records: "drawn" });
 				expect(
 					clusters.find((cluster) => cluster.type === ISSUE),
 					"the whole, its parts by the declared sort, then the latest leaf",
@@ -466,7 +466,7 @@ export function describeQuadStore(
 				for (const [id, minute] of Object.entries({ part: 1, top: 2, leaf: 3, "loop-a": 4, "loop-b": 5 })) await hold(ISSUE, id, minute);
 				await partOf("part", "absent");
 				for (const [part, whole] of Object.entries({ leaf: "top", "loop-a": "loop-b", "loop-b": "loop-a" })) await partOf(part, whole);
-				const { clusters } = await store.getClusteredQuads({ perTypeLimit: 10, accessLevel: Access.public });
+				const { clusters } = await store.getClusteredQuads({ perTypeLimit: 10, accessLevel: Access.public, records: "drawn" });
 				expect(
 					clusters.find((cluster) => cluster.type === ISSUE)?.sampledSubjects,
 					"the held hierarchy, then the loop's issues with parts, then the part of an absent issue",

@@ -103,7 +103,9 @@ describe("handleStoreCall", () => {
 	it("serves clustered reads with scope passed through", async () => {
 		const store = new QuadStore(newStoreChain());
 		await store.merge({ "@type": "Widget", "@id": "w-1", name: "One", accessLevel: Access.private });
-		const r = (await handleStoreCall(store, "store.getClusteredQuads", { perTypeLimit: 10, accessLevel: "private", scope: "own" })).result as { clusters: Array<{ type: string }> };
+		const r = (await handleStoreCall(store, "store.getClusteredQuads", { perTypeLimit: 10, accessLevel: "private", records: "whole", scope: "own" })).result as {
+			clusters: Array<{ type: string }>;
+		};
 		expect(r.clusters.map((c) => c.type)).toEqual(["Widget"]);
 	});
 });

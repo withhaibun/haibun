@@ -96,9 +96,10 @@ export type TGrantsReport = { grants: TProcessGrant[] } | { failure: string };
  *  marked with its label, which returns its exit code. */
 export type TSuiteRun = (args: readonly string[], cwd: string, label: string) => Promise<number>;
 
-/** The lanes of a suite's configs: how many run at once on this host, and how many run at once in a rehearsal, which opens no browser; and each option that
- *  the steppers a config lists declare as a port, with the port a stepper listens on where the option is unset. */
-export type TSuite = { concurrency: number; rehearsalConcurrency: number; portOptions(steppers: readonly TStepperEntry[]): Promise<TDeclaredPort[]> };
+/** The lanes of a suite's configs: how many run at once on this host, how many run at once in a rehearsal, which opens no browser, and how
+ *  many processors the host holds for the instances its configs run; and each option that the steppers a config lists declare as a port, with
+ *  the port a stepper listens on where the option is unset. */
+export type TSuite = { concurrency: number; rehearsalConcurrency: number; instanceCapacity: number; portOptions(steppers: readonly TStepperEntry[]): Promise<TDeclaredPort[]> };
 
 /** Opens the store of a suite's records at the file `file`, which outlives the suite, holding at most `quads` quads. */
 export type TSuiteRecordsStore = (file: string, quads: number) => IQuadLayer;

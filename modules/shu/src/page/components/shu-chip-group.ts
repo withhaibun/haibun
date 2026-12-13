@@ -18,7 +18,7 @@ import { defineElement } from "../controllers/element-controller.js";
 import { html, css, unsafeCSS, type TemplateResult } from "lit";
 import * as z from "zod";
 import { ShuElement, type TLinkedData, EmptyStateSchema } from "./shu-element.js";
-import { shuBaseStyles } from "./styles.js";
+import { shuBaseStyles, shuFieldRowStyles, FIELD_ROW_CLASS } from "./styles.js";
 import { chipStateStyles, chipStyles, chipStatesOf, renderChip, type TChip } from "./chip.js";
 import { CHIP_COUNT, CHIP_COUNT_HEAD, CHIP_STATES, type TChipCount } from "../../domains/chip-states.js";
 import { FOLDER_TAB, shuFolderTabStyles } from "./folder-tab-styles.js";
@@ -90,6 +90,7 @@ class ShuChipGroup extends ShuElement<z.ZodObject> {
 			::slotted(button), ::slotted(shu-field), ::slotted(select), ::slotted(input) { min-height: var(--shu-control-target); }
 			.empty { color: var(--shu-fg-faded); font-size: var(--shu-font-sm); }
 		`,
+		shuFieldRowStyles,
 	];
 
 	constructor() {
@@ -136,7 +137,7 @@ class ShuChipGroup extends ShuElement<z.ZodObject> {
 		const head = this.chips === undefined ? undefined : CHIP_COUNT_HEAD[this.countShows];
 		const name = html`<span class="name" title=${this.description ?? nothing} ${descriptionOf(this.description)}>${this.name}${head === undefined ? nothing : ` \u00B7 ${head}`}</span>`;
 		return html`${this.name === undefined ? nothing : name}
-			<div class="content">
+			<div class=${this.chips === undefined ? `content ${FIELD_ROW_CLASS}` : "content"}>
 				${this.chips !== undefined && this.chips.length === 0 ? html`<span class="empty">none</span>` : nothing}
 				${chips.map((c) => renderChip(c, { open: c.id === open?.id, panelId, shows: this.countShows }, this.events))}
 				<slot></slot>

@@ -181,8 +181,9 @@ const NODE_BY_NAME = `compose ${TARGET} as page-role with ${roleTarget(ROLE.butt
 /** The chip of a graph's filter whose box is named `{name}`, the name of what it shows, whatever its count, in the variable
  *  `TARGET`. The name is whole, since one type's name can hold another's. */
 const CHIP = roleTarget(ROLE.checkbox, "{name}", { exactly: true });
-/** The body of a chip of a graph's filter, which opens the chip's sub-searches, named like its box, in the variable `TARGET`. */
-const CHIP_BODY_NAMED = `compose ${TARGET} as page-role with ${roleTarget(ROLE.button, "{name}", { exactly: true })}`;
+/** The body of a chip of a graph's filter, which opens the chip's panel, by the name of what the chip shows, in the variable `TARGET`. The
+ *  body's own accessible name holds its count and its states' words, which change, so the body isn't located by that name. */
+const CHIP_BODY_NAMED = `compose ${TARGET} as page-locator with ${concernLocator(SHU_CONCERNS["chip-group-body"], { text: "{name}", op: "=" })}`;
 const CHIP_NAMED = `compose ${TARGET} as page-role with ${CHIP}`;
 /** The variable that holds the entry of the node `{id}` in a graph's reading, set by `NODE_NAMED`. */
 const NODE = "shu graph node";
