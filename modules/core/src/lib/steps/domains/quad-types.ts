@@ -471,6 +471,28 @@ export type TCluster = z.infer<typeof ClusterSchema>;
 export const ClusteredQuadsSchema = z.object({ quads: z.array(QuadSchema), clusters: z.array(ClusterSchema), site: z.string().optional() });
 export type TClusteredQuads = z.infer<typeof ClusteredQuadsSchema>;
 
+/** The upper link relations whose fields a graph view draws of a record it samples: the spans and forecasts that size a
+ *  node, the status that marks it, and the access level it falls back to when its type declares no category. A view reads
+ *  each through `isSubPropertyOf`, so a concrete rel of any vocabulary (`prov:startedAtTime`, `schema:startTime`) is drawn
+ *  as its parent is. The title, the time a read orders the type by, and the categories a type is counted by come from the
+ *  type's own declaration, which `graphSnapshotFields` reads; every other field the record states reaches the reader
+ *  through the record's link, which the snapshot carries beside these fields. */
+export const GRAPH_SNAPSHOT_RELS = [
+	LinkRelations.ACCESS_LEVEL.rel,
+	LinkRelations.START_TIME.rel,
+	LinkRelations.END_TIME.rel,
+	LinkRelations.DURATION.rel,
+	LinkRelations.ESTIMATED_DURATION.rel,
+	LinkRelations.FORECAST_START.rel,
+	LinkRelations.FORECAST_END.rel,
+	LinkRelations.FORECAST_UNPLACED.rel,
+	LinkRelations.ACTION_STATUS.rel,
+] as const;
+
+/** The most fields a snapshot states of one record. A type whose declaration draws more is refused: a snapshot states every
+ *  field a type declared the view draws, and silently dropping the rest would send a reader a record the view can't draw. */
+export const GRAPH_SNAPSHOT_FIELD_MAX = 12;
+
 /** The most of a string value a quad observation carries. Events carry references and previews, never payloads:
  *  an emitted body would otherwise ride into every event buffer and SSE frame (a first-time index of a large
  *  mailbox measured in gigabytes). The store keeps the full value; a consumer that needs it dereferences. */
