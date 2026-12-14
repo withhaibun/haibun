@@ -33,6 +33,7 @@ export const quotedTaskReads = (stated: string) => (params: Record<string, unkno
 				incomingCount: counted(0),
 				stale: { invalidation: null },
 				corrected: { correction: null },
+				taskStates: { tasks: [] },
 			}
 		: params.label === BODY_LABEL
 			? {
@@ -41,6 +42,7 @@ export const quotedTaskReads = (stated: string) => (params: Record<string, unkno
 					incomingCount: counted(0),
 					stale: { invalidation: null },
 					corrected: { correction: null },
+					taskStates: { tasks: [] },
 				}
 			: {
 					vertex: { "@id": heldRecordIri("Task", "t1"), title: QUOTE.exact, status: "open" },
@@ -48,6 +50,7 @@ export const quotedTaskReads = (stated: string) => (params: Record<string, unkno
 					incomingCount: counted(0),
 					stale: { invalidation: null },
 					corrected: { correction: null },
+					taskStates: { tasks: [] },
 				};
 
 /** The reads of a site whose passage quotes the Body b1 as it reads. */

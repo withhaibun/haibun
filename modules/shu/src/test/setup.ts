@@ -394,6 +394,7 @@ export function makeEntityDispatch(over: {
 				incomingCount: counted(0),
 				stale: { invalidation: null },
 				corrected: { correction: null },
+				taskStates: { tasks: [] },
 			};
 		}
 		if (method === "GraphStepper-getIndividualWithEdges" && params.label === EARL_LABEL.testResult) {
@@ -406,6 +407,7 @@ export function makeEntityDispatch(over: {
 				incomingCount: counted(0),
 				stale: { invalidation: null },
 				corrected: { correction: null },
+				taskStates: { tasks: [] },
 			};
 		}
 		if (method === "GraphStepper-getIndividualWithEdges") return over.entity(params);

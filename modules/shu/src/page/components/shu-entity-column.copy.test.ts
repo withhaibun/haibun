@@ -29,6 +29,7 @@ describe("shu-entity-column copying its body", () => {
 			incomingCount: { total: 0, saturated: false },
 			stale: { invalidation: null },
 			corrected: { correction: null },
+			taskStates: { tasks: [] },
 		});
 		handle = setupShuTest({ dispatch: makeEntityDispatch({ entity: (params) => read(params.label === BODY_LABEL ? body : task) }) });
 	});

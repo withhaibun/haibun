@@ -38,6 +38,7 @@ setupShuTest({
 			incomingCount: counted(0),
 			stale: { invalidation: null },
 			corrected: { correction: null },
+			taskStates: { tasks: [] },
 		}),
 		claims: (subject) => (subject === "Task:t1" ? CLAIMS : []),
 		concerns: catalogOf({ types: ["Task"], rels: { Task: { description: "content" } }, fieldMedia: { Task: { description: MEDIA_TYPE.markdown } } }),

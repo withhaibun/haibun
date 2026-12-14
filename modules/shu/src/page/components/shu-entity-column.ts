@@ -3,6 +3,8 @@
  * Fetches individual+edges via RPC on open. Renders once per navigation.
  * HATEOAS rel-based links, each addressing the pane it opens. Fully type-agnostic, driven by schema metadata.
  */
+import { taskStatesOfReadTpl } from "./task-states-mark.js";
+import type { TTaskStatesOfRead } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { labelledAs } from "./accessible-attributes.js";
 import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
 import { html, css, unsafeCSS, nothing, type PropertyValues, type TemplateResult } from "lit";
@@ -258,6 +260,8 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	#stale: TStaleness | undefined = undefined;
 	/** The record's held correction to the reader, undefined until a read of the record returns. */
 	#corrected: TCorrectionRead | undefined = undefined;
+	/** The record's task states as its read states them, or undefined before the read. */
+	#taskStates: TTaskStatesOfRead | undefined = undefined;
 	private predicateLinkCount = 0;
 	/** Annotations anchored in the open individual's body, projected from the entity view; empty until resolved. */
 	private annotationsList: TAnnotationView[] = [];
@@ -404,6 +408,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		this.incomingCount = result.incomingCount;
 		this.#stale = result.stale;
 		this.#corrected = result.corrected;
+		this.#taskStates = result.taskStates;
 		this.products = result;
 		this.#statedError = this.statedError();
 		// The pane is titled by the record's title once the record is read, rather than by its id.
@@ -1147,15 +1152,21 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	}
 
 	/** The record's stated states, which the pane's shared Details view shows beside the view's declaration: its staleness, its held
-	 *  correction and the claims its fields don't show, or null where its read states none. */
+	 *  correction, its task states with what it waits for, and the claims its fields don't show, or null where its read states none. */
 	override inspectionStates(): TemplateResult | null {
-		const stated = (this.#stale !== undefined && this.vertex !== null) || this.#corrected !== undefined || this.#claimsRefusal !== undefined || this.#unplaced.length > 0;
+		const stated =
+			(this.#stale !== undefined && this.vertex !== null) ||
+			this.#corrected !== undefined ||
+			this.#taskStates !== undefined ||
+			this.#claimsRefusal !== undefined ||
+			this.#unplaced.length > 0;
 		return stated ? this.readStatesTpl() : null;
 	}
 
 	private readStatesTpl(): TemplateResult {
 		const corrected = this.#corrected === undefined ? nothing : correctionBadgeTpl(this.#corrected, this.address(), pageConcern("record-correction", this.state.individualId));
-		return html`${this.staleTpl()}${corrected}${this.#claimsTpl()}`;
+		const tasks = this.#taskStates === undefined ? nothing : taskStatesOfReadTpl(this.#taskStates);
+		return html`${this.staleTpl()}${corrected}${tasks}${this.#claimsTpl()}`;
 	}
 
 	/** The claims the record's fields don't show, each as a badge beside the record's heading: a claim of the whole record, as its consistency

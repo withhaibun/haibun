@@ -43,6 +43,7 @@ describe("shu-entity-column the records that reach it", () => {
 				incomingCount: counted(2),
 				stale: { invalidation: null },
 				corrected: { correction: null },
+				taskStates: { tasks: [] },
 			}),
 			concerns: catalogOf(SPEC),
 		});

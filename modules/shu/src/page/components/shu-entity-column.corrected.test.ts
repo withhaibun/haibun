@@ -47,6 +47,7 @@ describe("a record's refuted badge", () => {
 			incomingCount: counted(0),
 			stale: { invalidation: null },
 			corrected,
+			taskStates: { tasks: [] },
 		});
 		handle = setupShuTest({ dispatch: makeEntityDispatch({ entity, concerns: catalogOf({ types: [TAGGING_LABEL] }), asks: ASKING }) });
 		clearStoredFields(SHU_TAG.ENTITY_COLUMN);
