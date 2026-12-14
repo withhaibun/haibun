@@ -323,7 +323,7 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 					...ungrammaticalPatterns(steps),
 				];
 				const fix =
-					"exercise it in a feature or a unit test, remove the step another replaces, read a list through its combinators, declare the domain's list, index the field a quantifier filters by, or declare the pattern in the flat grammar's words, which hold no operator of their own, no comma between words and no comparison name";
+					"exercise it in a feature or a unit test, remove the step another replaces, read a list through its combinators, declare the domain's list, index the field a quantifier filters by, or declare the pattern in the flat grammar's words, which hold no prefix form, no operator of their own, no comma between words and no comparison name";
 				await expectWithinBaseline({ baselineFile: baseline("steps"), found, testFile, fix });
 			});
 

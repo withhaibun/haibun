@@ -17,6 +17,7 @@ import {
 	declaredSteps,
 	LIST_OPERATION,
 	listOperations,
+	PREFIX_FORM,
 	PROSE_COMMA,
 	QUALIFIER_DOMAIN,
 	qualifierRestatements,
@@ -328,18 +329,25 @@ describe("the qualifiers", () => {
 	});
 });
 
-/** Steps whose patterns the flat grammar reads: three that hold a construct the grammar keeps for itself, and the patterns whose
- *  comma separates two of the pattern's arguments, which is where a qualifier's phrase writes one. */
+/** Steps whose patterns the flat grammar reads: two that hold a construct the grammar keeps for itself, the patterns whose
+ *  comma separates two of the pattern's arguments, which is where a qualifier's phrase writes one, and the six prefix forms the
+ *  grammar's connectives, bindings and comparators replace. */
 class GrammarStepper extends AStepper {
 	description = "Patterns read against the flat grammar";
 	steps = declareSteps({
-		givenName: { gwta: "given {name: text} as {value: text}", ...ACTS },
+		notProved: { gwta: "not proved that {thing: text} holds", ...ACTS },
 		proseClause: { gwta: "probe {thing: text}, since its run was revoked", ...ACTS },
 		atMost: { gwta: "show the thing {thing: text} is at most {count: number}", ...ACTS },
 		qualifierAtStore: { gwta: qualifierPattern(QUALIFIER.atStore), ...ACTS },
-		whereAction: { gwta: "where {condition: text}, {action: text}", ...ACTS },
 		rolledWheel: { gwta: "wheel {deltaY: number} over {target: text} at {across: text},{down: text}", ...ACTS },
 		lessThan: { gwta: "variable {thing: text} is less than {value: text}", compares: { part: "value", operator: "lt" }, ...ACTS },
+		conjunction: { gwta: "all of {statements: text}", ...ACTS },
+		disjunction: { gwta: "any of {alternatives: text}", ...ACTS },
+		condition: { gwta: "where {condition: text}, {action: text}", ...ACTS },
+		repetition: { gwta: "whenever {condition: text}, {action: text}", ...ACTS },
+		mutation: { gwta: "set {what: text} to {value: text}", ...ACTS },
+		declaredSet: { gwta: "(ordered )?set of {domain: text} is {values: text}", ...ACTS },
+		composition: { gwta: "compose {what: text} with {template: text}", ...ACTS },
 	});
 }
 const grammar = () => declaredSteps([{ file: STEPPER_FILE, stepper: new GrammarStepper() }]);
@@ -347,14 +355,32 @@ const grammar = () => declaredSteps([{ file: STEPPER_FILE, stepper: new GrammarS
 describe("a pattern read against the flat grammar", () => {
 	it("flags a pattern that holds an operator the grammar reserves, a comma between words, and a comparator name it evaluates itself", () => {
 		const found = ungrammaticalPatterns(grammar());
-		expect(keysOf(found, RESERVED_OPERATOR), "the binding `given <name> as <value>` is the grammar's own construct").toEqual(["GrammarStepper.givenName (given)"]);
+		expect(keysOf(found, RESERVED_OPERATOR), "the negation of an unproved clause is the grammar's own construct").toEqual(["GrammarStepper.notProved (not proved that)"]);
 		expect(keysOf(found, PROSE_COMMA), "a comma before a word punctuates prose, which an evaluable fragment holds none of").toEqual([
 			'GrammarStepper.proseClause (before "since")',
 		]);
 		expect(keysOf(found, COMPARATOR_NAME), "`is at most` is a comparison the grammar reads, and the step declares no comparison").toEqual(["GrammarStepper.atMost (is at most)"]);
-		expect(found, "a qualifier's phrase, a conditional's and a control's argument commas, and a step that declares the comparison its pattern states are each read").toHaveLength(
-			3,
-		);
+		expect(
+			found.filter(({ finding }) => !finding.startsWith(PREFIX_FORM)),
+			"a qualifier's phrase and a control's argument commas, and a step that declares the comparison its pattern states are each read",
+		).toHaveLength(3);
+	});
+
+	it("refuses a pattern that begins with a prefix form the grammar's connectives, bindings and comparators replace", () => {
+		const found = ungrammaticalPatterns(grammar());
+		expect(
+			keysOf(found, PREFIX_FORM),
+			"`A and B`, `A or B` and `if A then B` state the readings between their clauses, and `given <name> as …` binds a name to a term, a composition or a statement's products, so no step states a prefix of its own",
+		).toEqual([
+			"GrammarStepper.conjunction (all of)",
+			"GrammarStepper.disjunction (any of)",
+			"GrammarStepper.condition (where)",
+			"GrammarStepper.repetition (whenever)",
+			"GrammarStepper.mutation (set)",
+			"GrammarStepper.declaredSet (set)",
+			"GrammarStepper.composition (compose)",
+		]);
+		expect(found, "each of the six prefix forms is refused, the ordered set's optional word and all").toHaveLength(10);
 	});
 });
 

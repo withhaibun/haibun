@@ -42,6 +42,7 @@ export const RESTATED_QUALIFIER = "restates a qualifier's phrase, which only the
 export const RESERVED_OPERATOR = "holds an operator its pattern reads as a construct of the flat grammar";
 export const PROSE_COMMA = "holds a comma that separates none of its pattern's arguments";
 export const COMPARATOR_NAME = "holds a comparator name the flat grammar evaluates itself";
+export const PREFIX_FORM = "begins with a prefix form the grammar's connectives, bindings and comparators replace";
 export const UNNAMED_DOMAIN = "persists records of a domain whose concerns state no common noun, singular and plural";
 export const UNPHRASED_STEP = "states no action phrase in its stepper's concerns, which every step states";
 export const UNUSED_PHRASE = "states an action phrase for no step the stepper declares";
@@ -500,12 +501,25 @@ export function qualifierRestatements(steps: readonly TDeclaredStep[]): TFound[]
 const holdsWord = (words: string, operator: string): boolean => new RegExp(`(?:^|[^\\w'-])${operator}(?:[^\\w'-]|$)`, "i").test(words);
 
 /** The operators the flat grammar reads for itself, each of which the surface declares no step for yet, so a pattern that holds one
- *  would be read as the grammar's own construct: the binding (`Binding`), the negation of an unproved clause (`NegPrefix`), the
- *  count of a term (`AggExpr`), the negated verb (`VerbNeg`), the negated copula (`Copula`), the two matches, the attribute and the
- *  refused-lacking clause (`VerbTail` and `AtomicClause`). */
-const RESERVED_OPERATORS = ["given", "not proved that", "count of", "does not", "do not", "is not", "matches glob", "matches regex", "has attribute", "is refused lacking"];
-/** The implication (`Implication`), which the grammar reads from the two words on one line. */
-const IMPLICATION = ["if", "then"];
+ *  would be read as the grammar's own construct: the negation of an unproved clause (`NegPrefix`), the count of a term (`AggExpr`),
+ *  the negated verb (`VerbNeg`), the negated copula (`Copula`), the two matches, the attribute and the refused-lacking clause
+ *  (`VerbTail` and `AtomicClause`). The binding (`Binding`) and the implication (`Implication`) leave this list with the step surface
+ *  row that declares each as a step of its own, beside the connectives (`AndFormula` and `OrFormula`) the grammar reads between
+ *  the clauses it joins, which were never in it. */
+const RESERVED_OPERATORS = ["not proved that", "count of", "does not", "do not", "is not", "matches glob", "matches regex", "has attribute", "is refused lacking"];
+/** The prefix forms the grammar's connectives, bindings and comparators replace: `A and B` and `A or B` hold a conjunction and a
+ *  disjunction between their clauses, `if A then B` holds an implication, and `given <name> as …` binds a name to a term, a
+ *  composition or a statement's products. Each states in its own words what its prefix form stated by standing at the head of the
+ *  line, so a step that opens with one declares a reading the grammar already reads. */
+const PREFIX_FORMS = ["all of", "any of", "where", "whenever", "set", "compose"];
+
+/** How a pattern's lines open: the pattern itself, then with each optional group left out and with its words kept, so
+ *  `(ordered )?set of …` is read as both the `ordered set of …` line and the `set of …` line it matches. */
+const openings = (pattern: string): string[] =>
+	[...new Set([pattern, pattern.replace(/\([^()]*\)\?/g, ""), pattern.replace(/\(([^()]*)\)\?/g, "$1")])]
+		.map((opening) => opening.replace(/\s+/g, " ").trim().toLowerCase())
+		.filter((opening) => opening.length > 0);
+
 /** A modal duration (`ModalPrefix`), which the grammar attaches at the head of an assertion: `within 30s`, `after 1.5s`. A duration
  *  a placeholder holds is the step's own argument, not the grammar's. */
 const MODAL_DURATION = /\b(?:within|after)\s+\d+(?:\.\d+)?\s*(?:ms|us|s|secs?|seconds?|mins?|minutes?|hours?|days?)\b/i;
@@ -514,15 +528,16 @@ const MODAL_DURATION = /\b(?:within|after)\s+\d+(?:\.\d+)?\s*(?:ms|us|s|secs?|se
  *  comparison the grammar renames `is greater than` is the surface's `is more than`, so it stays the step's own words. */
 const COMPARATOR_NAMES = ["is less than", "is at most", "is greater than", "is at least"];
 
-/** Each step whose declared pattern doesn't read as a line of the flat grammar: it holds an operator the grammar reserves, a comma
- *  that separates none of the pattern's arguments, or a comparator name the grammar evaluates itself.
+/** Each step whose declared pattern doesn't read as a line of the flat grammar: it opens with a prefix form the grammar's connectives,
+ *  bindings and comparators replace, holds an operator the grammar reserves, holds a comma that separates none of the pattern's
+ *  arguments, or holds a comparator name the grammar evaluates itself.
  *
- *  The grammar's line prefixes hold no comma, while the prefix forms the surface declares today do: a qualifier's phrase
- *  (`at store {store: store-name}, {statement: statement}`), a conditional (`where {condition: text}, {action: text}`), a combinator
- *  (`ordered by {field: text}, {statement: statement}`). Every comma of a declared pattern today separates two of its arguments, which
- *  is the place a qualifier's phrase writes one, and it is the only place a comma is legal: a comma before a word punctuates prose,
- *  which an evaluable fragment holds none of. So a pattern whose comma separates no argument is refused here, while the prefix forms
- *  the plan's step-surface row replaces with the grammar's connectives stay as they are until that row. */
+ *  The grammar's line prefixes hold no comma, while the qualifier phrases and the combinators the surface declares do: a qualifier's
+ *  phrase (`at store {store: store-name}, {statement: statement}`), a combinator (`ordered by {field: text}, {statement: statement}`).
+ *  Every comma of a declared pattern separates two of its arguments, which is the place a qualifier's phrase writes one, and it is the
+ *  only place a comma is legal: a comma before a word punctuates prose, which an evaluable fragment holds none of. So a pattern whose
+ *  comma separates no argument is refused here, as is a pattern that opens with one of the six prefix forms the grammar's own
+ *  connectives, bindings and comparators state. */
 export function ungrammaticalPatterns(steps: readonly TDeclaredStep[]): TFound[] {
 	return steps.flatMap(({ file, stepper, key, pattern, declaresComparison }) => {
 		const name = `${stepper}.${key}`;
@@ -531,8 +546,13 @@ export function ungrammaticalPatterns(steps: readonly TDeclaredStep[]): TFound[]
 		const words = pattern.replace(/\{[^{}]*\}/g, "{}");
 		const proseCommas = [...words.matchAll(/,/g)].filter((comma) => !/^\s*\{/.test(words.slice((comma.index ?? 0) + 1)));
 		return [
+			// A prefix form whole at the head of a line, read as the resolver reads a pattern: without regard to case, and as a whole
+			// word, so a pattern that opens with a word that merely begins with the form isn't read as the form.
+			...PREFIX_FORMS.filter((prefix) => openings(pattern).some((opening) => opening === prefix || opening.startsWith(`${prefix} `))).map((prefix) => ({
+				file,
+				finding: `${PREFIX_FORM}: ${name} (${prefix})`,
+			})),
 			...RESERVED_OPERATORS.filter((operator) => holdsWord(words, operator)).map((operator) => ({ file, finding: `${RESERVED_OPERATOR}: ${name} (${operator})` })),
-			...(IMPLICATION.every((word) => holdsWord(words, word)) ? [{ file, finding: `${RESERVED_OPERATOR}: ${name} (${IMPLICATION.join(" … ")})` }] : []),
 			...(MODAL_DURATION.test(words) ? [{ file, finding: `${RESERVED_OPERATOR}: ${name} (within or after a duration)` }] : []),
 			...proseCommas.map(({ index }) => {
 				const after = words.slice((index ?? 0) + 1);
