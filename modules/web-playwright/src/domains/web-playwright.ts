@@ -403,7 +403,7 @@ export const DOMAIN_HTTP_METHOD_WITH_BODY = "http-method-with-body";
 export const DOMAIN_HTTP_METHOD_WITHOUT_BODY = "http-method-without-body";
 export const DOMAIN_HTTP_SAFE_METHOD = "http-safe-method";
 export const DOMAIN_FIND_WAY = "page-find-way";
-export const CLICK_MODE = { pointer: "pointer", accessibility: "accessibility" } as const;
+export const CLICK_MODE = { pointer: "pointer", double: "double", accessibility: "accessibility" } as const;
 export type TClickMode = (typeof CLICK_MODE)[keyof typeof CLICK_MODE];
 export const DOMAIN_CLICK_MODE = "page-click-mode";
 /** What separates a role target's role from the accessible name it reads, as `article named The dough`. */
@@ -541,7 +541,7 @@ export const WebPlaywrightDomains: TDomainDefinition[] = [
 	createEnumDomainDefinition({
 		name: DOMAIN_CLICK_MODE,
 		values: Object.values(CLICK_MODE),
-		description: "A pointer click, or accessibility activation of an enabled HTML element without moving the pointer or keyboard focus",
+		description: "A pointer click, a double click of it, or accessibility activation of an enabled HTML element without moving the pointer or keyboard focus",
 	}),
 	createEnumDomainDefinition({
 		name: DOMAIN_REQUEST_STATE,

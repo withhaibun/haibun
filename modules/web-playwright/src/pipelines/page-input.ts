@@ -35,18 +35,23 @@ export const selectOption = (session: BrowserSession, option: string, field: TSt
 		session.withScope(async (scope) => void (await locateByDomain(scope, field, session.targets).selectOption({ label: option }))),
 	);
 
-/** Activates the target by pointer, or through its HTML activation without moving focus where accessibility is named. */
-export const click = (session: BrowserSession, target: TStepValue, mode?: TClickMode): Promise<TActionResult> =>
-	attempted(`click ${String(target.value)}`, () =>
+/** Activates the target by pointer in the mode the step names: a single click, the double click a reader uses to select a word of the
+ *  text the element shows, or, where accessibility is named, the element's HTML activation without moving focus. */
+export const click = (session: BrowserSession, target: TStepValue, mode: TClickMode = CLICK_MODE.pointer): Promise<TActionResult> =>
+	attempted(`click ${String(target.value)}${mode === CLICK_MODE.pointer ? "" : ` using ${mode}`}`, () =>
 		session.withScope(async (scope) => {
 			const located = locateByDomain(scope, target, session.targets);
-			if (mode !== CLICK_MODE.accessibility) return located.click();
-			await located.waitFor({ state: VISIBLE });
-			if (!(await located.isEnabled())) throw new Error("the element is disabled; enable it before activating it");
-			await located.evaluate((element) => {
-				if (!(element instanceof HTMLElement)) throw new Error("accessibility activation requires an HTML element");
-				element.click();
-			});
+			if (mode === CLICK_MODE.double) return located.dblclick();
+			if (mode === CLICK_MODE.accessibility) {
+				await located.waitFor({ state: VISIBLE });
+				if (!(await located.isEnabled())) throw new Error("the element is disabled; enable it before activating it");
+				await located.evaluate((element) => {
+					if (!(element instanceof HTMLElement)) throw new Error("accessibility activation requires an HTML element");
+					element.click();
+				});
+				return;
+			}
+			await located.click();
 		}),
 	);
 
