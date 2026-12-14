@@ -124,6 +124,21 @@ describe("a plain text label", () => {
 		expect(label.opacity).toBe(0.25);
 		expect(obj.visible).toBe(true);
 	});
+
+	it("draws its halo in the colour set, so recoloured text stays apart from the fill it stands on, and a label drawn without a halo refuses one", () => {
+		const base = { fontSize: 2, color: "#000", renderOrder: 15, anchor: { x: "center", y: "middle" }, emphasis: false, laidOut: () => undefined } as const;
+		const label = makeTroikaText("Stage 3", { ...base, halo: "#fff" });
+		const drawn = label.object as unknown as { outlineColor: string };
+		expect(drawn.outlineColor).toBe("#fff");
+		label.color = "#fff";
+		label.halo = "#000";
+		expect([label.halo, drawn.outlineColor]).toEqual(["#000", "#000"]);
+		const plain = makeTroikaText("predicate", base);
+		expect(plain.halo).toBeUndefined();
+		expect(() => {
+			plain.halo = "#000";
+		}).toThrow(/without a halo/);
+	});
 });
 
 /** Lays out the text `t` as troika would in a font where each character is 1 unit wide and the ellipsis is 2. */

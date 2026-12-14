@@ -96,7 +96,11 @@ export function boxShape(mark: NodeMark, d: NodeShapeDeps): TPainted {
 	const recolor = (next: TMarkColors): void => {
 		fill.color.set(next.fill);
 		edge.color.set(next.outline);
-		for (const label of labels) label.color = next.text;
+		// A label's halo is the fill it stands on, so a recoloured label keeps its text apart from the new fill.
+		for (const label of labels) {
+			label.color = next.text;
+			if (label.halo !== undefined) label.halo = next.fill;
+		}
 	};
 	if (!d.showLabel) return { object: box, labels, shape, colors, recolor };
 	// A sequence participant's name is an upright HEADER centred above its vertical lifeline (screen-up is earliest-z

@@ -44,6 +44,7 @@ const harness = (): { deps: NodeShapeDeps; labels: RecLabel[] } => {
 			object: { position: v3(), scale: v3(), renderOrder },
 			text,
 			color: colors.text,
+			halo: colors.fill,
 			opacity: 1,
 			bounds: undefined,
 			faceCamera: () => undefined,
@@ -238,12 +239,12 @@ describe("polymorphic paint (mark → three.js geometry, GPU-free)", () => {
 });
 
 describe("a bar a highlight recolours", () => {
-	it("draws its fill, its outline and its name in the colours it is given", () => {
+	it("draws its fill, its outline and its name in the colours it is given, the name's halo in the fill", () => {
 		const { deps, labels } = harness();
 		const painted = boxShape(boxMark(40), deps);
 		painted.recolor({ fill: "#000", text: "#fff", outline: "#000" });
 		const box = painted.object as unknown as RecBox;
-		expect([box.material.color, (box.children[0] as RecOutline).material.color, labels.map(({ color }) => color)]).toEqual(["#000", "#000", ["#fff"]]);
+		expect([box.material.color, (box.children[0] as RecOutline).material.color, labels.map(({ color, halo }) => [color, halo])]).toEqual(["#000", "#000", [["#fff", "#000"]]]);
 		painted.recolor(painted.colors);
 		expect([box.material.color, labels.map(({ color }) => color)]).toEqual([markColors(deps.palette, "colour:Task").fill, [markColors(deps.palette, "colour:Task").text]]);
 	});

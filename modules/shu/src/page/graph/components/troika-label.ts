@@ -475,9 +475,10 @@ export function makeTroikaText(
 		t.outlineWidth = EMPHASIS_OUTLINE;
 		t.outlineColor = d.color;
 	}
-	if (d.halo !== undefined) {
+	let halo = d.halo;
+	if (halo !== undefined) {
 		t.outlineWidth = HALO_OUTLINE;
-		t.outlineColor = d.halo;
+		t.outlineColor = halo;
 	}
 	t.raycast = () => undefined;
 	const plate = d.plate === undefined ? undefined : platedBehind(t, d.plate);
@@ -520,6 +521,14 @@ export function makeTroikaText(
 		set color(color: string) {
 			t.color = color;
 			if (d.emphasis) t.outlineColor = color;
+		},
+		get halo() {
+			return halo;
+		},
+		set halo(color: string | undefined) {
+			if (halo === undefined || color === undefined) throw new Error(`the label "${content}" was drawn ${halo === undefined ? "without" : "with"} a halo, which it keeps`);
+			halo = color;
+			t.outlineColor = color;
 		},
 		get opacity() {
 			return t.fillOpacity;

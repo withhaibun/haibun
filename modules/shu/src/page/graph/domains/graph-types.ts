@@ -52,6 +52,9 @@ export interface LabelVisual {
 	readonly object: Obj3D; // the scene object a group parents and positions
 	text: string;
 	color: string;
+	/** The colour of the outline that sets the text apart from what it stands on, where the label was drawn with one; undefined otherwise.
+	 *  A label drawn without one refuses a halo. */
+	halo: string | undefined;
 	opacity: number;
 	/** The measured bounds of the drawn text about its position, left, bottom, right and top, undefined until its layout has landed. */
 	readonly bounds: readonly [number, number, number, number] | undefined;
