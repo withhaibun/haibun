@@ -15,12 +15,12 @@ import { shuBaseStyles, SHU_METADATA_CSS } from "./styles.js";
 import { recordsOfRows } from "../controllers/record-controller.js";
 import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
-import { queryGraph, queryRead } from "../controllers/read-controller.js";
+import { queryWindowRead, type TWindowQuery } from "../controllers/read-controller.js";
 import { LoadController } from "../controllers/load-controller.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
 import { loadRenders } from "./load-renders.js";
 import { getQueryableFields, getTypeDescription, getTypes, getUiPresenting, isSystemSchemaType, refContext } from "../controllers/catalog-controller.js";
-import { arrayWindowedSource, readWindowedSource, unmarked, type WindowedSource } from "../derivations/windowed-source.js";
+import { arrayWindowedSource, type WindowedSource } from "../derivations/windowed-source.js";
 
 /** How many of a type's individuals one read returns. The column lists every individual the type has, a page at a time
  *  as a reader reaches it, rather than the first page without a statement that the rest are there. */
@@ -118,18 +118,28 @@ export class ShuTypeColumn extends ShuElement<typeof TypeColumnSchema> {
 		// registered topology) doesn't have any and would fail a graphQuery with "Unknown label"; and a registered schema presenter
 		// lists individuals in its own tab, so the column shows only the schema position (description + scoped schema graph).
 		if (!getTypes().includes(persistedAs) || ShuTypeColumn.schemaPresenter() !== undefined) {
+			this.#query = undefined;
 			this.#instancesRead.hold(arrayWindowedSource<VertexData>([], []));
 			return;
 		}
-		const of = { label: persistedAs, accessLevel: appAccessLevel() };
-		this.#readInstances = async () => {
-			const first = await queryRead({ ...of, bound: pageBound(INSTANCES_PAGE), offset: 0 });
-			if (!first.ok) return first;
-			const read = (start: number, end: number) => queryGraph({ ...of, bound: pageBound(end - start), offset: start });
-			return { ok: true, value: readWindowedSource<VertexData>({ size: INSTANCES_PAGE, read, held: first.value, from: 0, markers: unmarked }) };
-		};
+		await this.#readQuery({ label: persistedAs, accessLevel: appAccessLevel(), bound: pageBound(INSTANCES_PAGE), offset: 0 });
+	}
+
+	/** The query the column read the type's individuals through, which a sort header reads again. */
+	#query: TWindowQuery | undefined = undefined;
+
+	async #readQuery(query: TWindowQuery): Promise<void> {
+		this.#query = query;
+		this.#readInstances = () => queryWindowRead(query);
 		await this.#instancesRead.run();
 	}
+
+	/** A sort header reads the individuals again from the first row, in the order the header states. */
+	private onSortChange = (e: Event): void => {
+		const { field, order } = (e as CustomEvent<{ field: string; order: TWindowQuery["sortOrder"] }>).detail;
+		if (this.#query === undefined) throw new Error("<shu-type-column> sorts individuals it didn't read");
+		void this.#readQuery({ ...this.#query, sortBy: field, sortOrder: order, offset: 0 });
+	};
 
 	private tableRef = createRef<ShuResultTable>();
 
@@ -155,6 +165,8 @@ export class ShuTypeColumn extends ShuElement<typeof TypeColumnSchema> {
 		if (table && this.#instancesRead.completed) {
 			table.persistedAs = this.state.persistedAs;
 			table.collection = paneHref({ paneType: "type", persistedAs: this.state.persistedAs });
+			const query = this.#query;
+			table.updateState({ sortBy: query?.sortBy, ...(query?.sortOrder === undefined ? {} : { sortOrder: query.sortOrder }) });
 			table.setSortableFields(getQueryableFields(this.state.persistedAs));
 			table.setSource(this.#instances as WindowedSource<Record<string, unknown>>);
 		}
@@ -206,7 +218,8 @@ export class ShuTypeColumn extends ShuElement<typeof TypeColumnSchema> {
 				<span class="section-label">Individuals${this.#instances.count() ? ` (${this.#instances.count()})` : ""}</span>
 				${this.#instancesRead.render<TemplateResult | typeof nothing>({
 					...loadRenders(html`Reading the records of ${type}`, this.#instancesRead),
-					completed: () => html`<shu-result-table ${ref(this.tableRef)} data-concern=${SHU_CONCERNS["type-instances"]} @row-click=${this.onRowClick}></shu-result-table>`,
+					completed: () =>
+						html`<shu-result-table ${ref(this.tableRef)} data-concern=${SHU_CONCERNS["type-instances"]} @row-click=${this.onRowClick} @sort-change=${this.onSortChange}></shu-result-table>`,
 				})}
 			</div>`
 			}`;

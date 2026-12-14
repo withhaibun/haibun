@@ -49,6 +49,7 @@ import type { TApproveCall } from "@haibun/core/lib/rpc-wire.js";
 import { RPC_METHOD } from "../../domains/elements.js";
 import { cachedGraph, readsHeldGraph } from "../client-cache/controllers/device-controller.js";
 import { appAccessLevel } from "./view-query-controller.js";
+import { readWindowedSource, unmarked, type WindowedSource } from "../derivations/windowed-source.js";
 import type { TAccessQueryLevel } from "../domains/view-query.js";
 import type { TActualityGraph } from "../client-cache/ports.js";
 import type { TIndividualWithEdges } from "@haibun/core/lib/records/domains/individual-with-edges.js";
@@ -143,6 +144,17 @@ export const recordRead = (label: string, id: string): Promise<CallStep.TCallOut
 
 /** Returns the rows a graph query names, or the refusal. */
 export const queryRead = (query: Reads.TPageQuery): Promise<CallStep.TCallOutcome<TGraphQueryResult>> => CallStep.outcomeOf(() => queryGraph(query));
+
+/** A graph query that states its window's first row, so each later window reads from it. */
+export type TWindowQuery = Reads.TPageQuery & { offset: number };
+
+/** Returns the rows `query` names from its offset, as a source that reads each later window as a table reaches it, or the refusal. */
+export async function queryWindowRead(query: TWindowQuery): Promise<CallStep.TCallOutcome<WindowedSource<Record<string, unknown>>>> {
+	const first = await queryRead(query);
+	if (!first.ok) return first;
+	const read = (start: number, end: number) => queryGraph({ ...query, bound: pageBound(end - start), offset: start });
+	return { ok: true, value: readWindowedSource<Record<string, unknown>>({ size: query.bound.limit, read, held: first.value, from: query.offset, markers: unmarked }) };
+}
 
 /** Returns the edges that reach a record, in `window`, at the page's access level, or the refusal. */
 export const incomingRead = (label: string, id: string, window: TReachingWindow): Promise<CallStep.TCallOutcome<TIncomingEdges>> =>
