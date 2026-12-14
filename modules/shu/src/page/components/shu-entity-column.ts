@@ -183,7 +183,10 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		// document with its own colours and never inverts (see renderContentIframe).
 		css`
 		:host { display: flex; flex-direction: column; height: 100%; overflow: auto; padding: var(--shu-space-3) var(--shu-space-4); }
-		.entity-content { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+		/* The record's sections keep their content's height and the column scrolls, so a body longer than the column is never squeezed
+		   under the sections after it; the content area grows to the column's height, which a framed body fills. */
+		.entity-content { display: flex; flex-direction: column; flex: 1 0 auto; }
+		.entity-content > * { flex-shrink: 0; }
 		.entity-header { padding: var(--shu-space-2) 0; }
 		.entity-title { margin: var(--shu-space-1) 0 var(--shu-space-2); font-size: var(--shu-font-lg); font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
 		.entity-title-row { display: flex; align-items: baseline; gap: var(--shu-space-2); }
