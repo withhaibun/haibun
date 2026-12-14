@@ -724,12 +724,18 @@ export function readFromRecords(records: readonly THeldRecord[], read: TGraphQue
 	const ranked = query.idPrefix === undefined ? narrowed : firstIdsOfEachType(narrowed);
 	const matched = query.named ? ranked : query.sortBy === THREAD_ORDER && declared !== undefined ? inThreadOrder(ranked, declared) : ranked.sort(byOrder(order));
 	const byKey = new Map(records.map((record) => [recordKeyOf(record.label, record.id), record]));
-	const nodeOf = (record: THeldRecord): Record<string, unknown> => ({
-		...recordNode(record.fields, record.edges),
-		...(query.owned ? partsOf(record, declarations, (label, id) => byKey.get(recordKeyOf(label, id)), nodeOf) : {}),
-		"@id": declarations.idOf(record),
-		"@type": record.label,
-	});
+	// The subject of a record's quads is its id, so each record states its declared id field, also where the quads of a read
+	// don't include that field.
+	const nodeOf = (record: THeldRecord): Record<string, unknown> => {
+		const idField = declarations.of(record.label)?.id;
+		return {
+			...(idField === undefined ? {} : { [idField]: record.id }),
+			...recordNode(record.fields, record.edges),
+			...(query.owned ? partsOf(record, declarations, (label, id) => byKey.get(recordKeyOf(label, id)), nodeOf) : {}),
+			"@id": declarations.idOf(record),
+			"@type": record.label,
+		};
+	};
 	const vertexOf = ({ record, via, from }: TReached): Record<string, unknown> => ({
 		...nodeOf(record),
 		...(via ? { [VIA_FIELD]: via } : {}),
