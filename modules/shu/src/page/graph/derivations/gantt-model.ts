@@ -11,6 +11,7 @@ import type { RescheduleUpdate } from "../domains/scene-model.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import type { TTaskState } from "@haibun/core/lib/records/domains/task-state.js";
 import { scheduleTasks, type TScheduleTask, type TSpan } from "@haibun/core/lib/records/derivations/task-schedule.js";
+import { workFieldsOf } from "@haibun/core/lib/records/derivations/work-fields.js";
 
 /** A schedulable node: an id + label, a start/end on the calendar (epoch ms), whether its record dates it or it is placed after its
  *  prerequisites, the ISO 8601 duration it is estimated to take to complete, the ids of the tasks that precede it, and the task states its
@@ -22,12 +23,6 @@ export type TStatesOf = ReadonlyMap<string, readonly TTaskState[]>;
 type TGanttModel = { tasks: TGanttTask[] };
 
 const G_START = LinkRelations.START_TIME.rel;
-const G_END = LinkRelations.END_TIME.rel;
-const G_DURATION = LinkRelations.DURATION.rel;
-const G_ESTIMATED = LinkRelations.ESTIMATED_DURATION.rel;
-const G_FORECAST_START = LinkRelations.FORECAST_START.rel;
-const G_FORECAST_END = LinkRelations.FORECAST_END.rel;
-const G_DEPENDS = LinkRelations.INTERVAL_AFTER.rel;
 const GENERATED = LinkRelations.GENERATED_AT_TIME.rel;
 const G_PRODUCED = LinkRelations.GENERATED.rel;
 
@@ -66,43 +61,29 @@ export function quadsToGanttModel(quads: TQuad[], relOf: RelOf, statesOf: TState
 		else bySubject.set(q.subject, [q]);
 	}
 	const tasks: TGanttTask[] = [];
-	const undated: Array<Omit<TGanttTask, "start" | "end" | "dated"> & { generated: number[]; forecast?: { start: number; end: number } }> = [];
+	const undated: Array<Omit<TGanttTask, "start" | "end" | "dated"> & { generated: number[]; forecast?: TSpan }> = [];
 	for (const [subject, sq] of bySubject) {
-		const starts: number[] = [];
-		const ends: number[] = [];
+		const statements = sq.map((q) => [relOf(q.predicate, q.namedGraph), q.object] as const);
+		const work = workFieldsOf(statements);
+		const starts = [...work.starts];
+		const ends = [...work.ends];
 		const generated: number[] = [];
-		let duration: string | undefined;
-		let estimatedDuration: string | undefined;
-		let forecastStart: number | undefined;
-		let forecastEnd: number | undefined;
-		const dependsOn: string[] = [];
-		for (const q of sq) {
-			const rel = relOf(q.predicate, q.namedGraph);
-			if (isSubPropertyOf(rel, G_START)) starts.push(recordTimeMs(q.object));
-			else if (isSubPropertyOf(rel, G_END)) ends.push(recordTimeMs(q.object));
-			else if (isSubPropertyOf(rel, G_DURATION)) duration = String(q.object);
-			else if (isSubPropertyOf(rel, G_ESTIMATED)) estimatedDuration = String(q.object);
-			else if (rel === G_FORECAST_START) forecastStart = recordTimeMs(q.object);
-			else if (rel === G_FORECAST_END) forecastEnd = recordTimeMs(q.object);
-			else if (isSubPropertyOf(rel, G_DEPENDS) && typeof q.object === "string") dependsOn.push(q.object);
-			else if (rel === GENERATED) generated.push(recordTimeMs(q.object));
-			else if (rel === G_PRODUCED && typeof q.object === "string") {
-				const produced = generatedTimes.get(q.object) ?? [];
+		for (const [rel, object] of statements) {
+			if (rel === GENERATED) generated.push(recordTimeMs(object));
+			else if (rel === G_PRODUCED && typeof object === "string") {
+				const produced = generatedTimes.get(object) ?? [];
 				starts.push(...produced);
 				ends.push(...produced);
 			}
 		}
+		const { duration, estimatedDuration, forecast, requires } = work;
 		// A subject the read of task states doesn't name holds no task state.
 		const states = statesOf.get(subject) ?? [];
-		const task = { id: subject, label: subject, estimatedDuration, dependsOn: dependsOn.length > 0 ? dependsOn : undefined, states };
+		const task = { id: subject, label: subject, estimatedDuration, dependsOn: requires.length > 0 ? requires : undefined, states };
 		// A subject can carry several start-kind times (an activity's startedAtTime plus its record's generatedAtTime);
 		// min/max keeps the true interval regardless of quad order.
 		const start = Math.min(...starts.filter((t) => !Number.isNaN(t)));
 		if (!Number.isFinite(start)) {
-			const forecast =
-				forecastStart === undefined || forecastEnd === undefined || Number.isNaN(forecastStart) || Number.isNaN(forecastEnd)
-					? undefined
-					: { start: forecastStart, end: forecastEnd };
 			if (statesOf.has(subject)) undated.push({ ...task, generated, forecast });
 			continue;
 		}
