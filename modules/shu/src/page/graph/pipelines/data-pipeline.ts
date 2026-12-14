@@ -124,8 +124,6 @@ export class DataPipeline {
 		const indexed = LinkRelations.GENERATED_AT_TIME.rel;
 		// Always compute a time (for the hover + the "label as date" toggle); only the "indexed" basis reads generatedAtTime,
 		// valid AND connections use the declared valid-time field. The connections basis places depth by degree, not this.
-		// The same pass reports when each record was written down, which is what a reading in the order things happened
-		// follows whatever places depth.
 		const fieldFor = this.deps.zBasis() === "indexed" ? () => indexed : this.deps.validTimeFieldFor;
 		return subjectValidTimes(this.deps.quads(), fieldFor, indexed);
 	}
@@ -204,7 +202,7 @@ export class DataPipeline {
 	toGraphData(refreshScale: boolean): { nodes: FGNode[]; links: FGLink[]; freshLinks: FGLink[] } {
 		const { nodes, edges } = this.deps.visibleModel();
 		this.recomputeGanttTargets(); // before the node loop reads ganttTargets for each node's z (the gantt time axis)
-		const { times, indexed: created } = this.extractTimes();
+		const times = this.extractTimes();
 		// Depth (z) is the pure, headless-tested time→z math (@haibun/shu/graph/time-axis.ts), referenced to "now" (a scrub
 		// cursor when set). The scale is CACHED and re-derived only at the coarse-tick moments: first load, a scrub-cursor
 		// move, or a deliberate relayout, NOT on a streaming merge, whose new min/max ages would otherwise reshape it and
@@ -322,7 +320,6 @@ export class DataPipeline {
 			const subjectTime = times.get(n.id); // the node's time, surfaced on hover + the "label as date" toggle, and the depth value under a time basis
 			fgNode.__t = subjectTime?.ms;
 			fgNode.__tField = subjectTime?.field;
-			fgNode.__created = created.get(n.id)?.ms;
 			const degree = degrees ? degreeOf(degrees, n.id) : undefined;
 			fgNode.__degree = degree;
 			// The depth value: under the "# connections" basis it is node degree (high degree → front, small z); otherwise

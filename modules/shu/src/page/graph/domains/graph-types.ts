@@ -77,8 +77,6 @@ export type FGNode = {
 	__t?: number; // the z-basis time (epoch ms; see __tField for its source), depth is the time axis: z maps to when the object happened
 	/** The field __t came from (the valid-time field, or generatedAtTime on fallback/indexed basis): the hover's unit label. */
 	__tField?: string;
-	/** When the record was made (generatedAtTime, epoch ms), whatever places depth: what a reading in the order things happened follows. */
-	__created?: number;
 	__degree?: number; // number of incident visible links: the depth value under the "# connections" z basis
 	__visual?: NodeVisual; // the uniform handle for pick/billboard/focus/opacity: the one place that names the render object's type
 	__baseScale?: { x: number; y: number }; // the visual's object's scale as built; magnify multiplies it

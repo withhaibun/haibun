@@ -487,7 +487,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	private infoEl: HTMLElement | null = null; // hover overlay above the controls: label · type · its time with units
 	private currentLinks: FGLink[] = [];
 	/** The visible model and its sequence nodes, built once for each repaint. */
-	private visible = new VisibleModel({ data: () => this.sceneData(), times: () => this.pipeline.extractTimes().times });
+	private visible = new VisibleModel({ data: () => this.sceneData(), times: () => this.pipeline.extractTimes() });
 	// Picking and dragging: which node a press, a click or a projection names, and a node's drag, whose machine holds the
 	// pin geometry. After release the dragged node's pin persists until the next layout change re-solves and releases it.
 	private selectedSubject: string | null = null; // sticky: the current column-view node (via the shared selection system)
