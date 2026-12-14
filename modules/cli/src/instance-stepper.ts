@@ -380,6 +380,19 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 
 	cycles: IStepperCycles = {
 		getConcerns: () => ({
+			phrases: {
+				startInstance: "start a haibun instance",
+				startInstances: "start haibun instances together",
+				provisionSpace: "provision the space",
+				stopSpace: "stop the space",
+				restartInstance: "restart the haibun instance on port",
+				reachInstance: "reach the steps of the haibun instance",
+				startRun: "start a haibun run",
+				showInstances: "show the haibun instances",
+				readRun: "read the haibun run since",
+				waitRun: "wait for the haibun run to end",
+				stopRun: "stop the haibun run",
+			},
 			domains: [
 				declareDomain({
 					selectors: [DOMAIN_INSTANCES],

@@ -211,6 +211,7 @@ export const EARL_ASSERTION_LEVELS: TTypeLevels = { type: EARL_LABEL.assertion, 
 
 export const earlDomainDefinitions: TDomainDefinition[] = [
 	declareDomain({
+		noun: { singular: "assertor", plural: "assertors" },
 		selectors: ["earl-assertor"],
 		schema: AssertorSchema,
 		description: "A tool or person that tests something and states the results, such as an accessibility checker at a version.",
@@ -228,6 +229,7 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 		},
 	}),
 	declareDomain({
+		noun: { singular: "test subject", plural: "test subjects" },
 		selectors: ["earl-test-subject"],
 		schema: TestSubjectSchema,
 		description: "What was tested, such as a web page by its address.",
@@ -242,6 +244,7 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 		},
 	}),
 	declareDomain({
+		noun: { singular: "test case", plural: "test cases" },
 		selectors: ["earl-test-case"],
 		schema: TestCaseSchema,
 		description: "A test a subject is checked against, such as an accessibility rule, with the criteria it checks and where its guidance is read.",
@@ -262,6 +265,7 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 		},
 	}),
 	declareDomain({
+		noun: { singular: "pointer", plural: "pointers" },
 		selectors: ["earl-pointer"],
 		schema: PointerSchema,
 		description: "Where in a subject a test result applies, as a W3C Pointer.",
@@ -277,6 +281,7 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 		},
 	}),
 	declareDomain({
+		noun: { singular: "test result", plural: "test results" },
 		selectors: ["earl-test-result"],
 		schema: TestResultSchema,
 		description: "The result of a test: its outcome, where in the subject it applies, and what the assertor states about it.",
@@ -300,6 +305,7 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 		},
 	}),
 	declareDomain({
+		noun: { singular: "assertion", plural: "assertions" },
 		selectors: ["earl-assertion"],
 		schema: AssertionSchema,
 		description: "A statement that an assertor tested a subject against a test case, with the result, made by a step.",
@@ -335,6 +341,7 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 		},
 	}),
 	declareDomain({
+		noun: { singular: "assertion set", plural: "assertion sets" },
 		selectors: ["earl-assertion-set"],
 		schema: AssertionSetSchema,
 		description:

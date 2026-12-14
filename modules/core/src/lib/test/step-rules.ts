@@ -4,7 +4,8 @@
  * count of declared steps only falls, so a change that adds a step removes one that it replaces (step count). A step's pattern
  * doesn't filter, bound, page, order or count its own list, since a combinator applies each of those to a plain read (list
  * operation). A domain whose products hold a list of records or a count declares its list, so a combinator reads it (undeclared
- * list).
+ * list). The lexicon of a repository's concerns states the common noun, singular and plural, of each persisted domain and the action
+ * phrase of each step, so a line's noun and a surface's label come from a declaration (unnamed domain, unphrased step).
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -20,6 +21,7 @@ import { constructorName } from "../domains/constructor-name.js";
 import type { TFound } from "./baseline.js";
 import { sourceFiles, TEST_MODULE } from "./repository-files.js";
 import { productDomains } from "../steps/domains/contract.js";
+import { declaredDomains, declaredPhrases } from "../steps/domains/stepper.js";
 import { isRead } from "../domains/actions.js";
 import { QUALIFIER } from "../domains/qualifiers.js";
 import { domainParts } from "../domains/domains.js";
@@ -35,6 +37,9 @@ export const UNUSED_SELECTION = "names as a selection a step whose pattern doesn
 export const UNDECLARED_EFFECT = "is a read in a stepper whose file reaches outside the store, and doesn't state a ReadAction or a ViewAction";
 export const QUALIFIER_DOMAIN = "takes the domain of a qualifier, which only the qualifier's own step takes";
 export const RESTATED_QUALIFIER = "restates a qualifier's phrase, which only the qualifier's own step states";
+export const UNNAMED_DOMAIN = "persists records of a domain whose concerns state no common noun, singular and plural";
+export const UNPHRASED_STEP = "states no action phrase in its stepper's concerns, which every step states";
+export const UNUSED_PHRASE = "states an action phrase for no step the stepper declares";
 /** The file a repository's count of declared steps is recorded under: the repository itself. */
 export const REPOSITORY_FILE = ".";
 
@@ -65,6 +70,8 @@ export type TDeclaredStep = {
 	changedEdges: readonly string[];
 	/** Whether its contract names the verb through which dispatch writes its products. */
 	written: boolean;
+	/** The action phrase its stepper's concerns state for it, where they state one. */
+	phrase?: string;
 };
 
 /** A feature source: a feature file, a kireji feature or background, a waypoint library's background, or a guide run as a feature. */
@@ -95,7 +102,7 @@ export function declaredSteps(steppers: readonly { file: string; stepper: AStepp
 	return steppers.flatMap(({ file, stepper }) =>
 		Object.entries(stepper.steps).flatMap(([key, step]) => {
 			const pattern = step.gwta ?? step.exact;
-			const declaredBy = declaringStepper(stepper, key, pattern);
+			const { stepper: declaredBy, phrases } = declaredIn(stepper, key, pattern);
 			if (pattern === undefined || seen.has(`${declaredBy}.${key}`)) return [];
 			seen.add(`${declaredBy}.${key}`);
 			const kind: TPatternKind = step.gwta === undefined ? "exact" : "gwta";
@@ -122,21 +129,24 @@ export function declaredSteps(steppers: readonly { file: string; stepper: AStepp
 					changedTypes: (step.contract?.changes ?? []).flatMap((change) => ("persistedAs" in change ? [change.persistedAs] : [])),
 					changedEdges: (step.contract?.changes ?? []).flatMap((change) => ("relation" in change ? [change.relation] : [])),
 					written: step.contract?.written !== undefined,
+					phrase: phrases[key],
 				},
 			];
 		}),
 	);
 }
 
-/** The name of the topmost class in a stepper's chain whose instance declares `key` with `pattern`. */
-function declaringStepper(stepper: AStepper, key: string, pattern: string | undefined): string {
-	let declaredBy = constructorName(stepper);
+/** The topmost class in `stepper`'s chain whose instance declares `key` with `pattern`, by name, with the action phrases its
+ *  concerns state: a step is its stepper's, so its phrase is stated by the concerns of the stepper that declares it. */
+function declaredIn(stepper: AStepper, key: string, pattern: string | undefined): { stepper: string; phrases: Readonly<Record<string, string>> } {
+	let declared = { stepper: constructorName(stepper), phrases: declaredPhrases(stepper) };
 	for (let parent = Object.getPrototypeOf(stepper.constructor); parent?.prototype instanceof Object && parent.name !== "AStepper"; parent = Object.getPrototypeOf(parent)) {
-		const step = (new parent() as AStepper).steps?.[key];
+		const instance = new parent() as AStepper;
+		const step = instance.steps?.[key];
 		if (step === undefined || (step.gwta ?? step.exact) !== pattern) break;
-		declaredBy = parent.name;
+		declared = { stepper: parent.name, phrases: declaredPhrases(instance) };
 	}
-	return declaredBy;
+	return declared;
 }
 
 /** The files of a repository that git tracks or would track, by their paths from the repository root. */
@@ -390,6 +400,35 @@ function definitionsOf(steppers: readonly { stepper: AStepper }[]): Map<string, 
 		for (const definition of hasCycles(stepper) ? (stepper.cycles.getConcerns?.().domains ?? []) : [])
 			for (const selector of definition.selectors) definitions.set(selector, definition);
 	return definitions;
+}
+
+/** Each persisted domain the loaded steppers register whose concerns state no common noun, each step whose stepper's concerns state
+ *  no action phrase, and each phrase that names no step the stepper declares. A blank noun or phrase states nothing, so it is a gap
+ *  as much as an absent one is. A domain that several steppers register is named by the noun any of them states, since each registers
+ *  the same declaration. */
+export function lexiconGaps(steppers: readonly { file: string; stepper: AStepper }[], steps: readonly TDeclaredStep[]): TFound[] {
+	const named = new Map<string, { file: string; noun: boolean }>();
+	for (const { file, stepper } of steppers)
+		for (const definition of declaredDomains(stepper)) {
+			const topology = definition.topology;
+			if (topology === undefined || !isPersisted(topology)) continue;
+			const noun = definition.noun;
+			const held = named.get(topology.persistedAs);
+			named.set(topology.persistedAs, {
+				file: held?.file ?? file,
+				noun: (held?.noun ?? false) || (noun !== undefined && noun.singular.trim() !== "" && noun.plural.trim() !== ""),
+			});
+		}
+	const keys = new Set(steps.map(({ key }) => key));
+	return [
+		...[...named].flatMap(([label, { file, noun }]) => (noun ? [] : [{ file, finding: `${UNNAMED_DOMAIN}: ${label}` }])),
+		...steps.filter(({ phrase }) => phrase === undefined || phrase.trim() === "").map(({ file, stepper, key }) => ({ file, finding: `${UNPHRASED_STEP}: ${stepper}.${key}` })),
+		...steppers.flatMap(({ file, stepper }) =>
+			Object.keys(declaredPhrases(stepper))
+				.filter((key) => !keys.has(key))
+				.map((key) => ({ file, finding: `${UNUSED_PHRASE}: ${constructorName(stepper)}.${key}` })),
+		),
+	];
 }
 
 /** Each step whose products domain, as its stepper's concerns declare it, holds a list of records or a count without a list

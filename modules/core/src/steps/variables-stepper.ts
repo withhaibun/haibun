@@ -115,6 +115,28 @@ const cycles = (variablesStepper: VariablesStepper): IStepperCycles => ({
 		variablesStepper.getWorld().shared = await FeatureVariables.carrying(variablesStepper.getWorld(), await scopedVars.carried());
 	},
 	getConcerns: () => ({
+		phrases: {
+			defineOpenSet: "set of as",
+			defineValuesSet: "set of is",
+			defineHypermediaDomain: "set of by",
+			statementSetValues: "the listed values",
+			compose: "compose with",
+			parseUrl: "parse URL",
+			setFromStatement: "set from",
+			showVars: "show vars",
+			set: "set to",
+			setAs: "set as",
+			unset: "unset",
+			setRandom: "set to random characters",
+			is: "variable is",
+			isLessThan: "variable is less than",
+			isMoreThan: "variable is more than",
+			exists: "variable exists",
+			contains: "variable contains",
+			showVar: "show var",
+			isIn: "is in",
+			matches: "matches with",
+		},
 		domains: [
 			declareDomain({ selectors: [DOMAIN_VARS_SNAPSHOT], schema: VarsSnapshotSchema, description: "Snapshot of feature variables", ui: { summary: varsSummary } }),
 			declareDomain({ selectors: [DOMAIN_VAR_SNAPSHOT], schema: VarSnapshotSchema, description: "Snapshot of a single variable", ui: { summary: varSummary } }),

@@ -74,6 +74,13 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 
 	cycles: IStepperCycles = {
 		getConcerns: () => ({
+			phrases: {
+				nameConnectingSite: "name a connecting site",
+				delegationsTo: "delegations to the caller",
+				showHeldCalls: "show held calls",
+				holdingOnly: "holding only",
+				holdingCapability: "holding capability at",
+			},
 			domains: [
 				declareDomain({
 					selectors: [DOMAIN_HELD_CALLS],

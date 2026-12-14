@@ -49,6 +49,7 @@ class UrakataStepper extends AStepper implements IHasCycles, IHasUrakata {
 
 	cycles: IStepperCycles = {
 		getConcerns: () => ({
+			phrases: { showUrakata: "show urakata", stopUrakata: "stop urakata", forgetUrakata: "forget urakata", urakataIsRunning: "urakata is running" },
 			domains: [
 				urakataIdDomainDefinition,
 				urakataTaskDomainDefinition,
