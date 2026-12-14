@@ -203,7 +203,8 @@ describe("the page strip's corners", () => {
 		expect(first.state.pinned).toBe(false);
 		pageDrawer.set(PAGE_DRAWER.COLUMN_ACTIONS);
 		second.dispatchEvent(new Event("pointerdown", { bubbles: true, composed: true }));
-		expect(page.corners.openCorner).toBe(PAGE_DRAWER.COLUMN_ACTIONS);
+		expect(page.corners.openCorner, "a press elsewhere closes the menu, a press on a pane included").toBeNull();
+		pageDrawer.set(PAGE_DRAWER.COLUMN_ACTIONS);
 		first.setActive(false);
 		second.setActive(true);
 		await Promise.all([first.updateComplete, second.updateComplete]);
@@ -268,7 +269,7 @@ describe("the page strip's corners", () => {
 		expect(page.host.querySelector(targetSelector(SHU_TARGETS["tap-actions-drawer"]))?.textContent?.trim()).toBe(TAP_ACTIONS_DRAWER_ICON);
 	});
 
-	it("opens column actions at the point a pointer pressed, left of it or above it where the menu doesn't fit", async () => {
+	it("opens column actions just below the control a pointer pressed at the point pressed, left of it or above the control where the menu doesn't fit", async () => {
 		provideLayout();
 		const page = aCornersPage();
 		const pane = document.body.appendChild(new ShuColumnPane());
@@ -280,6 +281,10 @@ describe("the page strip's corners", () => {
 		const { innerWidth: w, innerHeight: h } = window;
 		const placedAt = async (x: number, y: number) => {
 			page.popover.removeAttribute("style");
+			Object.defineProperty(trigger, "getBoundingClientRect", {
+				configurable: true,
+				value: () => ({ top: y - 10, bottom: y + 10, left: x - 10, right: x + 10, width: 20, height: 20 }),
+			});
 			trigger.dispatchEvent(new MouseEvent("pointerdown", { clientX: x, clientY: y, bubbles: true, composed: true }));
 			trigger.click();
 			page.corners.hostUpdated();
@@ -288,10 +293,10 @@ describe("the page strip's corners", () => {
 			page.corners.close();
 			return { top, bottom, left };
 		};
-		expect(await placedAt(20, 30)).toEqual({ top: "30px", bottom: "", left: "20px" });
-		expect(await placedAt(w - 20, 30)).toEqual({ top: "30px", bottom: "", left: `${w - 220}px` });
-		expect(await placedAt(20, h - 30)).toEqual({ top: "", bottom: "30px", left: "20px" });
-		expect(await placedAt(w - 20, h - 30)).toEqual({ top: "", bottom: "30px", left: `${w - 220}px` });
+		expect(await placedAt(20, 30)).toEqual({ top: "44px", bottom: "", left: "20px" });
+		expect(await placedAt(w - 20, 30)).toEqual({ top: "44px", bottom: "", left: `${w - 220}px` });
+		expect(await placedAt(20, h - 30)).toEqual({ top: "", bottom: "44px", left: "20px" });
+		expect(await placedAt(w - 20, h - 30)).toEqual({ top: "", bottom: "44px", left: `${w - 220}px` });
 	});
 
 	it("opens column actions without a pointer press beside the active title bar control, below it or above when space is short", async () => {
