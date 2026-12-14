@@ -154,6 +154,10 @@ export type TEdgeDef = {
 	/** Set where the edge reaches whoever made the record, as a tagging's tagger: a store removes the record only for that
 	 *  principal, or for the instance acting as itself, so one caller can't remove another's tag or reaction. */
 	recallBy?: true;
+	/** Set where the edge reaches whoever wrote the record, as an Action's maker: a store states the writer where a create or a write
+	 *  that doesn't name its record leaves the edge out, and refuses a write that states another principal there. Unlike `recallBy`,
+	 *  a record whose writer the store can't state is written without it, and any caller that may remove the record removes it. */
+	attributesWriter?: true;
 	/** Set where the edge records what actuality did, as the host an observed request reached does, and not a feature's data. A
 	 *  step's contract doesn't list a write of it, since actuality writes it while any step is in progress. */
 	observesActuality?: true;
