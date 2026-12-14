@@ -1,7 +1,7 @@
 /**
  * The states of each task of a bounded read (`records/domains/task-state.ts`), derived from the predicates the read states. A task's
  * prerequisites are the objects of its edges whose rel is `time:intervalAfter` or a subproperty of it, such as `dcterms:requires` and
- * `dependsOn`; a record replaces a task through `dcterms:replaces` or a subproperty; and a task conforms to a waypoint through
+ * `dependsOn`, and those of each task it is part of through `schema:isPartOf`; a record replaces a task through `dcterms:replaces` or a subproperty; and a task conforms to a waypoint through
  * `dcterms:conformsTo` or a subproperty. Each rel is read through `isSubPropertyOf`, so a relation a vocabulary declares under one of
  * them is read without a change here.
  */
@@ -18,6 +18,7 @@ import { ACTION_STATUS, isUnfinished } from "../../domains/action-status.js";
 const DEPENDS = LinkRelations.INTERVAL_AFTER.rel;
 const REPLACES = LinkRelations.REPLACES.rel;
 const CONFORMS_TO = LinkRelations.CONFORMS_TO.rel;
+const PART_OF = LinkRelations.PART_OF.rel;
 
 const keyOf = ({ persistedAs, id }: TIndividualAddress): string => curieOf({ label: persistedAs, id });
 const addressOf = ({ persistedAs, id }: TIndividualAddress): TIndividualAddress => ({ persistedAs, id });
@@ -43,10 +44,15 @@ export function taskStates({ tasks, edges, verdicts, unresolved }: TTaskRead): T
 	const prerequisites = new Map<string, string[]>();
 	const waypoints = new Map<string, string[]>();
 	const replaced = new Set<string>();
+	const parentOf = new Map<string, string>();
+	const parts = new Map<string, string[]>();
 	for (const { subject, rel, object } of edges) {
 		const [from, to] = [keyOf(subject), keyOf(object)];
 		if (isSubPropertyOf(rel, DEPENDS)) append(prerequisites, from, to);
-		else if (isSubPropertyOf(rel, REPLACES) && from !== to) replaced.add(to);
+		else if (isSubPropertyOf(rel, PART_OF) && from !== to) {
+			parentOf.set(from, to);
+			append(parts, to, from);
+		} else if (isSubPropertyOf(rel, REPLACES) && from !== to) replaced.add(to);
 		else if (isSubPropertyOf(rel, CONFORMS_TO)) append(waypoints, from, to);
 	}
 	const prerequisitesOf = (key: string): readonly string[] => prerequisites.get(key) ?? [];
@@ -56,24 +62,42 @@ export function taskStates({ tasks, edges, verdicts, unresolved }: TTaskRead): T
 		const records = order.filter((key) => cycle.includes(key)).map((key) => addressOf(valueAt(taskOf, key, "a task of the cycle")));
 		return { refused: { cause: REFUSAL_CAUSE.cycle, rel: DEPENDS, records }, remedy: individualRemedy(itemAt(records, 0)) };
 	}
+	/** The tasks `key` is part of, nearest first, stopping where the parts form a cycle. */
+	const ancestorsOf = (key: string): string[] => {
+		const ancestors: string[] = [];
+		for (let parent = parentOf.get(key); parent !== undefined && parent !== key && !ancestors.includes(parent); parent = parentOf.get(parent)) ancestors.push(parent);
+		return ancestors;
+	};
+	/** Whether the task `key` is completed: its actionStatus is completed and each of its parts is completed. */
+	const isCompleted = (key: string, within: ReadonlySet<string> = new Set()): boolean =>
+		taskOf.get(key)?.actionStatus === ACTION_STATUS.completed && (parts.get(key) ?? []).every((part) => !within.has(part) && isCompleted(part, new Set([...within, key])));
 	const unresolvedOf = Map.groupBy(unresolved, ({ task }) => keyOf(task));
 	const proved = new Set(verdicts.filter(({ verdict }) => verdict === VERDICT.proved).map(keyOf));
 	const staleWaypoints = new Set(verdicts.filter(({ stale }) => stale).map(keyOf));
 	return {
 		tasks: tasks.map((task) => {
 			const key = keyOf(task);
-			const required = prerequisitesOf(key).map((prerequisite) => taskOf.get(prerequisite));
+			const within = [key, ...ancestorsOf(key)];
+			const required = within.flatMap(prerequisitesOf);
+			const waitsFor = required.filter((prerequisite) => taskOf.has(prerequisite) && !isCompleted(prerequisite));
+			const unheld = within.flatMap((held) => unresolvedOf.get(held) ?? []);
+			const unblocked = isOpen(task) && unheld.length === 0 && required.every((prerequisite) => isCompleted(prerequisite));
 			const conformsTo = waypoints.get(key) ?? [];
-			const unheld = unresolvedOf.get(key) ?? [];
 			const held: Record<TTaskState, boolean> = {
 				[TASK_STATE.open]: isOpen(task),
-				[TASK_STATE.blocked]: isOpen(task) && (unheld.length > 0 || required.some((prerequisite) => prerequisite !== undefined && isOpen(prerequisite))),
-				[TASK_STATE.unblocked]: isOpen(task) && unheld.length === 0 && required.every((prerequisite) => prerequisite?.actionStatus === ACTION_STATUS.completed),
+				[TASK_STATE.blocked]: isOpen(task) && (unheld.length > 0 || waitsFor.length > 0),
+				[TASK_STATE.unblocked]: unblocked,
+				[TASK_STATE.ready]: unblocked && !replaced.has(key) && task.actionStatus === ACTION_STATUS.potential && (parts.get(key) ?? []).every((part) => isCompleted(part)),
 				[TASK_STATE.superseded]: replaced.has(key),
 				[TASK_STATE.stale]: task.invalidation !== undefined || conformsTo.some((waypoint) => staleWaypoints.has(waypoint)),
 				[TASK_STATE.verified]: conformsTo.length > 0 && conformsTo.every((waypoint) => proved.has(waypoint)),
 			};
-			return { ...addressOf(task), states: Object.values(TASK_STATE).filter((state) => held[state]), unresolved: unheld.map(({ prerequisite }) => addressOf(prerequisite)) };
+			return {
+				...addressOf(task),
+				states: Object.values(TASK_STATE).filter((state) => held[state]),
+				waitsFor: waitsFor.map((prerequisite) => addressOf(valueAt(taskOf, prerequisite, "a prerequisite the read holds"))),
+				unresolved: unheld.map(({ prerequisite }) => addressOf(prerequisite)),
+			};
 		}),
 	};
 }

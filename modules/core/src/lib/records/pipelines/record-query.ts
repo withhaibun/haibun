@@ -20,15 +20,14 @@ import { parseClassExpression } from "../derivations/class-expression.js";
 import { compiledExpression } from "../derivations/compiled-expression.js";
 import { filterableOf, readDeclarationsOf, recordKeyOf } from "../derivations/read-records.js";
 import { readIdOf } from "../derivations/record-iri.js";
-import { NODE_KEY } from "../domains/unit.js";
-import { TASK_STATES_FIELD, TASK_UNRESOLVED_FIELD, type TTaskReadRefusal } from "../domains/task-state.js";
+import { curieOf, NODE_KEY, referenceTo } from "../domains/unit.js";
+import { TASK_STATES_FIELD, TASK_UNRESOLVED_FIELD, TASK_WAITS_FOR_FIELD, type TTaskReadRefusal } from "../domains/task-state.js";
 import { itemAt } from "../../domains/item-at.js";
 import { readTaskStates, type TTaskStatesPorts } from "./task-states.js";
 import { recordsWithEdges, type TUnitWithEdges } from "./record-reads.js";
 import { rowsWithStale } from "./stale-reads.js";
 import { correctionsOfRecords } from "./corrections.js";
 import { CORRECTED_FIELD, correctionRead, EDGES_FIELD } from "../domains/individual-with-edges.js";
-import { curieOf } from "../domains/unit.js";
 
 /** A store's read of a compiled query: its page, or why the store refuses it. */
 type TRecordRead = (query: TGraphQuery) => Promise<TGraphQueryResult | { refused: string }>;
@@ -132,12 +131,17 @@ async function withCorrections(ports: TTaskStatesPorts, vertices: TGraphQueryRes
 	return vertices.map((vertex, n) => ({ ...vertex, [CORRECTED_FIELD]: correctionRead(held.get(curieOf(itemAt(named, n)))) }));
 }
 
-/** Returns `vertices`, each with its task states under `TASK_STATES_FIELD`, or the refusal of their read. */
+/** Returns `vertices`, each with its task states under `TASK_STATES_FIELD`, a reference to each prerequisite it waits for under
+ *  `TASK_WAITS_FOR_FIELD`, and its unresolved prerequisites, or the refusal of their read. */
 async function withTaskStates(ports: TTaskStatesPorts, vertices: TGraphQueryResult["vertices"]): Promise<TGraphQueryResult["vertices"] | TTaskReadRefusal> {
 	const read = await readTaskStates(
 		ports,
 		vertices.map((vertex) => ({ persistedAs: String(vertex[NODE_KEY.type]), id: readIdOf(vertex) })),
 	);
 	if ("refused" in read) return read;
-	return vertices.map((vertex, n) => ({ ...vertex, [TASK_STATES_FIELD]: itemAt(read.tasks, n).states, [TASK_UNRESOLVED_FIELD]: itemAt(read.tasks, n).unresolved }));
+	return vertices.map((vertex, n) => {
+		const { states, waitsFor, unresolved } = itemAt(read.tasks, n);
+		const references = waitsFor.map(({ persistedAs, id }) => referenceTo(persistedAs, id));
+		return { ...vertex, [TASK_STATES_FIELD]: states, [TASK_WAITS_FOR_FIELD]: references, [TASK_UNRESOLVED_FIELD]: unresolved };
+	});
 }

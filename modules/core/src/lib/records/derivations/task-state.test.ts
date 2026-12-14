@@ -33,10 +33,54 @@ function statesOf(result: TTaskStatesResult): Record<string, readonly string[]> 
 }
 
 describe("taskStates", () => {
+	it("waits for the prerequisites of the task it is part of, and reads a task completed only where each of its parts is completed", () => {
+		const tasks = [
+			task("lane", ACTION_STATUS.potential),
+			task("row", ACTION_STATUS.potential),
+			task("first", ACTION_STATUS.active),
+			task("done", ACTION_STATUS.completed),
+			task("part", ACTION_STATUS.active),
+		];
+		const edges = [
+			edge("row", LinkRelations.PART_OF.rel, "lane"),
+			edge("lane", LinkRelations.REQUIRES.rel, "first"),
+			edge("part", LinkRelations.PART_OF.rel, "done"),
+			edge("first", LinkRelations.REQUIRES.rel, "done"),
+		];
+		const result = taskStates(read(tasks, edges));
+		if ("refused" in result) throw new Error("the read is refused");
+		const of = (id: string) => result.tasks.find((states) => states.id === id);
+		expect(of("row")?.states, "its lane's prerequisite is active").toEqual([TASK_STATE.open, TASK_STATE.blocked]);
+		expect(of("row")?.waitsFor).toEqual([{ persistedAs: ACTION, id: "first" }]);
+		expect(of("first")?.states, "a completed prerequisite with an active part").toEqual([TASK_STATE.open, TASK_STATE.blocked]);
+		expect(of("first")?.waitsFor).toEqual([{ persistedAs: ACTION, id: "done" }]);
+	});
+
+	it("reads a potential task whose prerequisites and parts are completed as ready, and an active one as unblocked only", () => {
+		const tasks = [
+			task("next", ACTION_STATUS.potential),
+			task("doing", ACTION_STATUS.active),
+			task("done", ACTION_STATUS.completed),
+			task("lane", ACTION_STATUS.potential),
+			task("open-part", ACTION_STATUS.potential),
+		];
+		const edges = [edge("next", LinkRelations.REQUIRES.rel, "done"), edge("doing", LinkRelations.REQUIRES.rel, "done"), edge("open-part", LinkRelations.PART_OF.rel, "lane")];
+		expect(statesOf(taskStates(read(tasks, edges)))).toMatchObject({
+			next: [TASK_STATE.open, TASK_STATE.unblocked, TASK_STATE.ready],
+			doing: [TASK_STATE.open, TASK_STATE.unblocked],
+			lane: [TASK_STATE.open, TASK_STATE.unblocked],
+		});
+	});
+
 	it("reads a prerequisite through dcterms:requires and through dependsOn, each a subproperty of intervalAfter", () => {
 		const tasks = [task("a", ACTION_STATUS.potential), task("b", ACTION_STATUS.active), task("c", ACTION_STATUS.completed), task("d", ACTION_STATUS.potential)];
 		const states = statesOf(taskStates(read(tasks, [edge("a", LinkRelations.REQUIRES.rel, "b"), edge("d", LinkRelations.DEPENDS_ON.rel, "c")])));
-		expect(states).toEqual({ a: [TASK_STATE.open, TASK_STATE.blocked], b: [TASK_STATE.open, TASK_STATE.unblocked], c: [], d: [TASK_STATE.open, TASK_STATE.unblocked] });
+		expect(states).toEqual({
+			a: [TASK_STATE.open, TASK_STATE.blocked],
+			b: [TASK_STATE.open, TASK_STATE.unblocked],
+			c: [],
+			d: [TASK_STATE.open, TASK_STATE.unblocked, TASK_STATE.ready],
+		});
 	});
 
 	it("reads a task whose prerequisite the read doesn't return as neither blocked nor unblocked", () => {
@@ -52,7 +96,7 @@ describe("taskStates", () => {
 		expect(result.tasks.map(({ id, states, unresolved }) => ({ id, states, unresolved }))).toEqual([
 			{ id: "a", states: [TASK_STATE.open, TASK_STATE.blocked], unresolved: [absent] },
 			{ id: "b", states: [], unresolved: [] },
-			{ id: "c", states: [TASK_STATE.open, TASK_STATE.unblocked], unresolved: [] },
+			{ id: "c", states: [TASK_STATE.open, TASK_STATE.unblocked, TASK_STATE.ready], unresolved: [] },
 		]);
 	});
 

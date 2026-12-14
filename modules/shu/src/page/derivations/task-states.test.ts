@@ -9,7 +9,7 @@ import { typeCollectionRemedy } from "@haibun/core/lib/domains/references.js";
 import { changesTaskStates, holdsTaskStates, taskStatesReads, taskStatesShown, unresolvedOfRow, unresolvedRefusal } from "./task-states.js";
 
 const ABSENT = { persistedAs: "Action", id: "absent" };
-const READ: TTaskStatesRead = { tasks: [{ persistedAs: "Action", id: "a1", states: [TASK_STATE.blocked], unresolved: [ABSENT] }] };
+const READ: TTaskStatesRead = { tasks: [{ persistedAs: "Action", id: "a1", states: [TASK_STATE.blocked], waitsFor: [], unresolved: [ABSENT] }] };
 const REFUSED: TTaskStatesRead = {
 	refused: { cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.records, stated: "10001", held: "10000" },
 	remedy: typeCollectionRemedy("Action"),
@@ -33,8 +33,8 @@ describe("taskStatesShown", () => {
 	it("lists a prerequisite that several tasks state once, as the refusal that names it with the remedy that opens its type's records", () => {
 		const read: TTaskStatesRead = {
 			tasks: [
-				{ persistedAs: "Action", id: "a1", states: [TASK_STATE.blocked], unresolved: [ABSENT] },
-				{ persistedAs: "Action", id: "a2", states: [TASK_STATE.blocked], unresolved: [ABSENT] },
+				{ persistedAs: "Action", id: "a1", states: [TASK_STATE.blocked], waitsFor: [], unresolved: [ABSENT] },
+				{ persistedAs: "Action", id: "a2", states: [TASK_STATE.blocked], waitsFor: [], unresolved: [ABSENT] },
 			],
 		};
 		expect(taskStatesShown(read).unresolved).toEqual([
@@ -68,14 +68,14 @@ describe("changesTaskStates", () => {
 		expect(changesTaskStates(undefined, [quad("Action")])).toBe(false);
 	});
 	it("doesn't hold for a type whose records state actionStatus without being tasks, as actuality's step records, nor for a read without a task", () => {
-		const steps: TTaskStatesRead = { tasks: [{ persistedAs: "SeqPath", id: "s1", states: [], unresolved: [] }] };
+		const steps: TTaskStatesRead = { tasks: [{ persistedAs: "SeqPath", id: "s1", states: [], waitsFor: [], unresolved: [] }] };
 		for (const graph of ["SeqPath", INVALIDATION_LABEL, EARL_LABEL.assertion]) expect(changesTaskStates(steps, [quad(graph)]), graph).toBe(false);
 		expect(
 			changesTaskStates(
 				{
 					tasks: [
-						{ persistedAs: "SeqPath", id: "s1", states: [], unresolved: [] },
-						{ persistedAs: "Action", id: "a1", states: [TASK_STATE.blocked], unresolved: [] },
+						{ persistedAs: "SeqPath", id: "s1", states: [], waitsFor: [], unresolved: [] },
+						{ persistedAs: "Action", id: "a1", states: [TASK_STATE.blocked], waitsFor: [], unresolved: [] },
 					],
 				},
 				[quad("SeqPath")],

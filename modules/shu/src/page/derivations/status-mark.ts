@@ -49,6 +49,7 @@ export const TASK_STATE_MARKS: Readonly<Record<TTaskState, TEventMarkerStyle>> =
 	[TASK_STATE.verified]: { color: MARK_COLOUR.ok, icon: "✓" },
 	[TASK_STATE.blocked]: { color: MARK_COLOUR.fault, icon: "⊘" },
 	[TASK_STATE.unblocked]: { color: MARK_COLOUR.info, icon: "▶" },
+	[TASK_STATE.ready]: { color: MARK_COLOUR.info, icon: "●" },
 	[TASK_STATE.stale]: { color: MARK_COLOUR.pending, icon: "△" },
 	[TASK_STATE.superseded]: { color: MARK_COLOUR.undecided, icon: "↷" },
 	[TASK_STATE.open]: { color: MARK_COLOUR.undecided, icon: "○" },
@@ -78,7 +79,15 @@ export const REFERENCE_MARK_STYLE: TEventMarkerStyle = { color: MARK_COLOUR.pend
 export const LABEL_MARK_ICONS: readonly string[] = [...Object.values(TASK_STATE_MARKS), ...Object.values(ACTION_STATUS_MARKS), REFERENCE_MARK_STYLE].map(({ icon }) => icon);
 
 /** The order in which a task's states take its mark: the first state of this order the task holds. */
-const TASK_STATE_PRECEDENCE: readonly TTaskState[] = [TASK_STATE.superseded, TASK_STATE.stale, TASK_STATE.blocked, TASK_STATE.verified, TASK_STATE.unblocked, TASK_STATE.open];
+const TASK_STATE_PRECEDENCE: readonly TTaskState[] = [
+	TASK_STATE.superseded,
+	TASK_STATE.stale,
+	TASK_STATE.blocked,
+	TASK_STATE.verified,
+	TASK_STATE.ready,
+	TASK_STATE.unblocked,
+	TASK_STATE.open,
+];
 
 /** The mark of a task that holds `states`, and the words that name each state it holds, or undefined where it holds none. */
 export function taskStateMark(states: readonly TTaskState[]): { style: TEventMarkerStyle; words: string } | undefined {

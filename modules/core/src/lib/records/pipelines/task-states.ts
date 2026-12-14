@@ -208,8 +208,25 @@ export async function readTaskStates(ports: TTaskStatesPorts, records: readonly 
 	const namedTasks = tasksOf(namedReads);
 	const named = namedTasks.map(({ read }) => read);
 	const held = new Set(named.map(({ address }) => keyOf(address)));
-	const outgoing = [LinkRelations.INTERVAL_AFTER.rel, LinkRelations.CONFORMS_TO.rel].flatMap((rel) => edgesThrough(named, edges, rel));
-	const prerequisites = outgoing.filter(({ rel, object }) => isSubPropertyOf(rel, LinkRelations.INTERVAL_AFTER.rel) && fields.has(object.persistedAs) && !held.has(keyOf(object)));
+	const outgoing = [LinkRelations.INTERVAL_AFTER.rel, LinkRelations.CONFORMS_TO.rel, LinkRelations.PART_OF.rel].flatMap((rel) => edgesThrough(named, edges, rel));
+	/** The records `stated` reaches through `rel` or below it that hold an actionStatus and aren't of `named`. */
+	const beyond = (stated: readonly TTaskEdge[], rel: string, end: "subject" | "object") =>
+		stated.filter((edge) => isSubPropertyOf(edge.rel, rel) && fields.has(edge[end].persistedAs) && !held.has(keyOf(edge[end]))).map((edge) => edge[end]);
+	// X-DECISION: the read follows a task's parts and the task it is part of one step, as it follows its prerequisites, so a task waits for
+	// its parent's prerequisites and a parent for its parts; a grandparent's prerequisites aren't read.
+	const parentReads = await readNamed(ports, beyond(outgoing, LinkRelations.PART_OF.rel, "object"));
+	if ("refused" in parentReads) return parentReads;
+	const partEdges = await reaching(
+		ports,
+		edges,
+		LinkRelations.PART_OF.rel,
+		named.map(({ address }) => address),
+	);
+	if ("refused" in partEdges) return partEdges;
+	const partReads = await readNamed(ports, beyond(partEdges, LinkRelations.PART_OF.rel, "subject"));
+	if ("refused" in partReads) return partReads;
+	const stated = [...outgoing, ...edgesThrough(parentReads, edges, LinkRelations.INTERVAL_AFTER.rel)];
+	const prerequisites = stated.filter(({ rel, object }) => isSubPropertyOf(rel, LinkRelations.INTERVAL_AFTER.rel) && fields.has(object.persistedAs) && !held.has(keyOf(object)));
 	const beyondReads = await readNamed(
 		ports,
 		prerequisites.map(({ object }) => object),
@@ -231,7 +248,9 @@ export async function readTaskStates(ports: TTaskStatesPorts, records: readonly 
 		ports,
 		named.map(({ address }) => ({ label: address.persistedAs, id: address.id })),
 	);
-	const beyondTasks = tasksOf(beyondReads).map(({ task }) => task);
+	const beyondTasks = tasksOf([...beyondReads, ...parentReads, ...partReads])
+		.map(({ task }) => task)
+		.filter((task, at, all) => all.findIndex((other) => keyOf(other) === keyOf(task)) === at);
 	// A prerequisite a read returns as a record that states an actionStatus is held, whether or not it is a task. One it doesn't return,
 	// or returns without one, as a store returns a reference, is a reference or absent.
 	const returned = new Set([...namedReads, ...beyondReads].filter((read) => read.vertex[fieldOf(read)] !== undefined).map(({ address }) => keyOf(address)));
@@ -243,7 +262,7 @@ export async function readTaskStates(ports: TTaskStatesPorts, records: readonly 
 		}),
 		...beyondTasks,
 	];
-	const derived = taskStates(TaskReadSchema.parse({ tasks, edges: [...outgoing, ...replacing], verdicts, unresolved }));
+	const derived = taskStates(TaskReadSchema.parse({ tasks, edges: [...stated, ...partEdges, ...replacing], verdicts, unresolved }));
 	if ("refused" in derived) return derived;
 	const derivedOf = new Map(derived.tasks.map((task) => [keyOf(task), task]));
 	// A record without a schema.org actionStatus, or one the caller doesn't read, has no task states and no unresolved prerequisite.
@@ -253,6 +272,7 @@ export async function readTaskStates(ports: TTaskStatesPorts, records: readonly 
 				persistedAs: record.persistedAs,
 				id: record.id,
 				states: [...(derivedOf.get(keyOf(record))?.states ?? [])],
+				waitsFor: [...(derivedOf.get(keyOf(record))?.waitsFor ?? [])],
 				unresolved: [...(derivedOf.get(keyOf(record))?.unresolved ?? [])],
 			}),
 		),
