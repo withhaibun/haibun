@@ -26,7 +26,8 @@
  * A peer space is an instance this process provisions from a template for its owners, in a directory of its own under SPACES_DIR, which is
  * its run directory and holds its data, so Node's permission model confines its writes there. Its record in this process's store states
  * its status, which the `peer-space` machine moves. The `spaces` ticker reads each serving space's handshake and stops one whose last
- * request from outside is older than IDLE_STOP_SECONDS. While a space is stopped, this process holds its port with a listener that
+ * request from outside is older than IDLE_STOP_SECONDS and that serves no request then; a request in flight, a live stream a page holds
+ * open among them, spares the space until it ends. While a space is stopped, this process holds its port with a listener that
  * responds 503 with `Retry-After` and starts the space once, however many requests arrive, and closes before the space's instance binds.
  */
 import { shellEnvironment } from "@haibun/core/lib/actuality/domains/held-module-options.js";
@@ -120,6 +121,7 @@ import {
 } from "./domains/peer-space.js";
 import { peerSpaceTransition, SPACE_EVENT, type TSpaceEvent } from "./machines/peer-space.js";
 import { idleSpaces, isSpaceRefusal, provisionSpace, TEMPLATE_UNREAD } from "./pipelines/peer-spaces.js";
+import type { TServingSpace } from "./derivations/peer-spaces.js";
 import type { TWakeListener } from "./ports.js";
 import { FORKS_HAIBUN } from "./domains/permission.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
@@ -300,7 +302,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			parse: (input: string) => stringOrError(input),
 		},
 		IDLE_STOP_SECONDS: {
-			desc: "how long, in seconds, a serving space runs without a request from outside before the spaces ticker stops it",
+			desc: "how long, in seconds, a serving space runs without a request from outside before the spaces ticker stops it; a space serving a request, a live stream among them, isn't idle whatever its last request's time",
 			default: "900",
 			parse: (input: string) => intAtLeastOrError(input, 1),
 		},
@@ -1169,21 +1171,24 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		};
 	}
 
-	/** Reads each serving space's handshake, writes a changed last request to its record, and stops each space idle for IDLE_STOP_SECONDS. */
+	/** Reads each serving space's handshake, writes a changed last request to its record, and stops each space that has served no request
+	 *  for IDLE_STOP_SECONDS and serves none now. */
 	async tickSpaces(): Promise<void> {
 		const serving = [...this.spaces.values()].filter(({ space }) => space.status === SPACE_STATUS.serving);
+		// What each space's handshake stated of it this tick, which is what the idle rule reads, rather than the record a space that
+		// stopped responding to the handshake still holds.
+		const read = new Map<string, TServingSpace>();
 		for (const held of serving) {
 			const begun = await begins(localOrigin(held.space.port));
-			if (begun === undefined || begun.lastRequestAt === null || begun.lastRequestAt === held.space.lastRequestAt) continue;
-			held.space = { ...held.space, lastRequestAt: begun.lastRequestAt };
-			await this.writeSpace(held);
+			if (begun !== undefined && begun.lastRequestAt !== null && begun.lastRequestAt !== held.space.lastRequestAt) {
+				held.space = { ...held.space, lastRequestAt: begun.lastRequestAt };
+				await this.writeSpace(held);
+			}
+			// A space whose handshake gives no reply states no request in flight, so time alone marks it idle, as before the count.
+			read.set(held.space.name, { lastRequestAt: held.space.lastRequestAt, servingSince: held.servingSince, requestsInFlight: begun?.requestsInFlight ?? 0 });
 		}
 		const idleSeconds = Number(getStepperOption(this, "IDLE_STOP_SECONDS", this.getWorld().moduleOptions));
-		const idle = idleSpaces(
-			new Map(serving.map((held) => [held.space.name, { lastRequestAt: held.space.lastRequestAt, servingSince: held.servingSince }])),
-			this.getWorld().clock.now(),
-			idleSeconds,
-		);
+		const idle = idleSpaces(read, this.getWorld().clock.now(), idleSeconds);
 		for (const name of idle) {
 			const held = this.spaces.get(name);
 			if (held !== undefined) await this.stopSpace(held);

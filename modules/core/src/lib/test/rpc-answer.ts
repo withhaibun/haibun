@@ -7,7 +7,7 @@ export const rpcAnswer = (body: unknown, status: number): Response => new Respon
 /** The path where a stand-in host responds to the handshake. */
 export const HANDSHAKE_PATH = `${RPC_ROUTE}${ACTION_BEGIN}`;
 
-/** Returns the handshake a stand-in host sends as host `hostId` of `site`. */
+/** Returns the handshake a stand-in host sends as host `hostId` of `site`, serving no request of its own. */
 export const hostHandshake = (hostId: number, site: string): THandshake => ({
 	protocol: RPC_PROTOCOL,
 	hostId,
@@ -15,6 +15,7 @@ export const hostHandshake = (hostId: number, site: string): THandshake => ({
 	actualityId: HOST_ACTUALITY,
 	serving: true,
 	lastRequestAt: null,
+	requestsInFlight: 0,
 });
 
 /** The actuality id that a stand-in host's handshake reports. */

@@ -774,23 +774,27 @@ describe("launching an instance", () => {
 			nodeFS.writeFileSync(path.join(at, "package.json"), JSON.stringify({ name: LIBRARY, exports: { "./waypoints": "./waypoints" } }));
 			return [`${LIBRARY}/waypoints`, path.join(where, "own-waypoints")];
 		};
-		const { started, where, forked } = launching(
-			() => Promise.resolve({ protocol: RPC_PROTOCOL, hostId: HOST_ID, site: "did:key:site", actualityId: newActualityId(), serving: true, lastRequestAt: null }),
-			installed,
-		);
+		const { started, where, forked } = launching(() => Promise.resolve(SERVES(HOST_ID)), installed);
 		await started;
 		const bases = [where, path.join(where, "node_modules", LIBRARY, "waypoints"), path.join(where, "own-waypoints")];
 		expect(forked.mock.calls[0]?.[0]).toEqual(["-c", path.join(where, "config.json"), bases.join(",")]);
 	});
 
 	it("returns the instance once its handshake states that it serves", async () => {
-		const { started } = launching(() =>
-			Promise.resolve({ protocol: RPC_PROTOCOL, hostId: HOST_ID, site: "did:key:site", actualityId: newActualityId(), serving: true, lastRequestAt: null }),
-		);
+		const { started } = launching(() => Promise.resolve(SERVES(HOST_ID)));
 		expect(await started).toMatchObject({ ok: true, products: { url: "http://localhost:8297", site: "did:key:site", hostId: HOST_ID } });
 	});
 
-	const SERVES = (hostId: number): THandshake => ({ protocol: RPC_PROTOCOL, hostId, site: "did:key:site", actualityId: newActualityId(), serving: true, lastRequestAt: null });
+	/** An instance that serves, which has served no request and serves none now. */
+	const SERVES = (hostId: number): THandshake => ({
+		protocol: RPC_PROTOCOL,
+		hostId,
+		site: "did:key:site",
+		actualityId: newActualityId(),
+		serving: true,
+		lastRequestAt: null,
+		requestsInFlight: 0,
+	});
 	const ORIGIN = "http://localhost:8297";
 	/** The assertions of the waypoint an instance at `ORIGIN` proves, as the supervisor's store holds them, with the outcome of each result. */
 	const assertedServes = async (supervisor: InstanceStepper) => {
@@ -849,14 +853,7 @@ describe("launching an instance", () => {
 		vi.spyOn(supervisorPorts.hosts, "begin").mockImplementation((origin) => {
 			const launch = LAUNCHES.find(({ port }) => origin === `http://localhost:${port}`);
 			if (launch === undefined || forked.mock.calls.length < LAUNCHES.length) return Promise.reject(new Error("connect ECONNREFUSED"));
-			return Promise.resolve({
-				protocol: RPC_PROTOCOL,
-				hostId: launch.hostId,
-				site: `did:key:${launch.hostId}`,
-				actualityId: newActualityId(),
-				serving: true,
-				lastRequestAt: null,
-			});
+			return Promise.resolve(SERVES(launch.hostId));
 		});
 		const where = testTempDir("haibun-launch-together-");
 		nodeFS.writeFileSync(path.join(where, "config.json"), JSON.stringify({ steppers: [] }));
@@ -875,7 +872,7 @@ describe("provisioning a peer space", () => {
 	type TListing = { ok: boolean; products: { instances: { label: string; status: string }[] } };
 
 	/** A supervisor whose SPACES_DIR is a directory of its own, with a template beside it whose config lists no stepper, whose forked
-	 *  children each write nothing and don't exit, and whose handshakes `lastRequestAt` states. */
+	 *  children each write nothing and don't exit, and whose handshakes `served` states of the space's web server. */
 	const supervising = (port: number) => {
 		const supervisor = stepper();
 		const world = supervisor.getWorld();
@@ -893,19 +890,22 @@ describe("provisioning a peer space", () => {
 		};
 		const forked = vi.spyOn(supervisorPorts.processes, "forkCli").mockImplementation(() => aChild({ stdout: new EventEmitter(), stderr: new EventEmitter(), exitCode: null }));
 		const terminated = vi.spyOn(supervisorPorts.processes, "terminate").mockResolvedValue();
-		vi.spyOn(supervisorPorts.hosts, "begin").mockResolvedValue({
+		// What the space's web server states of itself: no request served yet, and none in flight until a test puts one there.
+		const served = { lastRequestAt: null as string | null, requestsInFlight: 0 };
+		vi.spyOn(supervisorPorts.hosts, "begin").mockImplementation(async () => ({
 			protocol: RPC_PROTOCOL,
 			hostId: HOST_ID,
 			site: "did:key:site",
 			actualityId: newActualityId(),
 			serving: true,
-			lastRequestAt: null,
-		});
+			lastRequestAt: served.lastRequestAt,
+			requestsInFlight: served.requestsInFlight,
+		}));
 		const space: TPeerSpaceRequest = { name: "dessert-review", ownerKeys: [KEIKO, TAMPOPO], origins: [`http://localhost:${port}`], quorum: 1, port, hostId: HOST_ID };
 		const provision = (request: TPeerSpaceRequest = space) => (supervisor.steps.provisionSpace.action as TProvision)({ space: request, template });
 		const listing = async () => (await (supervisor.steps.showInstances.action as () => Promise<TListing>)()).products.instances;
 		const recorded = async () => readUpTo(world.shared.getStore(), { accessLevel: AccessQuery.all, label: PEER_SPACE_LABEL }, MAX_PAGE_ROWS);
-		return { supervisor, world, spacesDir, template, templateDir, space, forked, terminated, provision, listing, recorded, pass: (ms: number) => (at += ms) };
+		return { supervisor, world, spacesDir, template, templateDir, space, forked, terminated, provision, listing, recorded, served, pass: (ms: number) => (at += ms) };
 	};
 
 	it("starts a child in the space's directory, whose config extends the template's and states its owners, origins and port", async () => {
@@ -961,11 +961,18 @@ describe("provisioning a peer space", () => {
 
 	it("stops a space idle for IDLE_STOP_SECONDS, responds 503 with Retry-After at its port, and starts it once for concurrent requests", async () => {
 		const port = await freePort();
-		const { supervisor, space, forked, terminated, provision, listing, recorded, pass } = supervising(port);
+		const { supervisor, space, forked, terminated, provision, listing, recorded, served, pass } = supervising(port);
 		await provision();
 		await supervisor.tickSpaces();
 		expect(await listing(), "a space that just began serving isn't idle").toContainEqual(expect.objectContaining({ label: space.name, status: SPACE_STATUS.serving }));
+		// A request the space's server is still serving spares it, however long past its idle time the tick falls: stopping then cuts a
+		// response short, and the page that made the request reads a failure where its record should be.
 		pass(IDLE_SECONDS * 1000);
+		served.requestsInFlight = 1;
+		await supervisor.tickSpaces();
+		expect(terminated, "a space serving a request isn't stopped").not.toHaveBeenCalled();
+		expect(await listing()).toContainEqual(expect.objectContaining({ label: space.name, status: SPACE_STATUS.serving }));
+		served.requestsInFlight = 0;
 		await supervisor.tickSpaces();
 		expect(terminated).toHaveBeenCalledOnce();
 		expect(await listing()).toContainEqual(expect.objectContaining({ label: space.name, status: SPACE_STATUS.stopped }));
