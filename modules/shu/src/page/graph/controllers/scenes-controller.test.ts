@@ -12,6 +12,7 @@ import * as z from "zod";
 import { ShuElement } from "../../components/shu-element.js";
 import {
 	ACTUALITY_SCENE,
+	BUILT_IN_TERMS,
 	actualitySceneTypes,
 	applyScene,
 	builtInScenes,
@@ -93,6 +94,13 @@ describe("scenes", () => {
 		expect(view.read().limit).toBe(10);
 	});
 
+	it("returns an option the scene doesn't state to its initial value, so one scene's choice doesn't stay under the next", () => {
+		const view = mount();
+		applyScene([view], { "test-scene-view": { limit: 40 } });
+		applyScene([view], { "test-scene-view": { overrides: { Email: false } } });
+		expect(view.read()).toMatchObject({ overrides: { Email: false }, limit: 10 });
+	});
+
 	it("lets a view announce that its choices were restored, as it announces every other change to them", () => {
 		const view = mount();
 		applyScene([view], captureScene([view]));
@@ -106,6 +114,12 @@ describe("scenes", () => {
 
 	it("fails on a scene naming a view that is not on the page", () => {
 		expect(() => applyScene([mount()], { "other-view": { limit: 5 } })).toThrow(/not on this page/);
+	});
+});
+
+describe("what a built-in scene states it shows", () => {
+	it("names in its text each term it links, so the refusal reads the terms its selection tests", () => {
+		for (const [name, { states, terms }] of Object.entries(BUILT_IN_TERMS)) for (const term of terms) expect(states, name).toContain(term);
 	});
 });
 
@@ -261,11 +275,11 @@ describe("the tasks gantt scene every deployment with scheduled or dependency-li
 		expect(builtInScenes().map((scene) => scene.id)).not.toContain(GANTT_SCENE);
 		const refusal = sceneUnoffered(GANTT_SCENE);
 		expect(refusal.error).toBe(
-			"the tasks-gantt scene shows the types that state a start and an end, or a relation beneath time:intervalAfter, and no type this page reads states them",
+			"the tasks-gantt scene shows the types that state a start beneath schema:startTime and an end beneath schema:endTime, or a relation beneath time:intervalAfter, and no type this page reads states them",
 		);
 		expect(refusal.remedy?.do === "open-address" ? refusal.remedy.addresses.map(({ label, href }) => [label, href]) : []).toEqual([
-			["prov:startedAtTime", "http://www.w3.org/ns/prov#startedAtTime"],
-			["prov:endedAtTime", "http://www.w3.org/ns/prov#endedAtTime"],
+			["schema:startTime", "https://schema.org/startTime"],
+			["schema:endTime", "https://schema.org/endTime"],
 			["time:intervalAfter", "http://www.w3.org/2006/time#intervalAfter"],
 		]);
 		expect(sceneUnoffered("mine").error, "a name no built-in scene has is one nobody saved").toBe(`a scene isn't saved as "mine"`);
