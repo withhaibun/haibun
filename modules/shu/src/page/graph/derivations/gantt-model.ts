@@ -10,6 +10,7 @@ import { recordTimeMs, timeAfter } from "@haibun/core/lib/actuality/domains/reco
 import type { RescheduleUpdate } from "../domains/scene-model.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import type { TTaskState } from "@haibun/core/lib/records/domains/task-state.js";
+import { scheduleTasks, type TScheduleTask, type TSpan } from "@haibun/core/lib/records/derivations/task-schedule.js";
 
 /** A schedulable node: an id + label, a start/end on the calendar (epoch ms), whether its record dates it or it is placed after its
  *  prerequisites, the ISO 8601 duration it is estimated to take to complete, the ids of the tasks that precede it, and the task states its
@@ -117,34 +118,29 @@ export function quadsToGanttModel(quads: TQuad[], relOf: RelOf, statesOf: TState
 }
 
 /** Places each task of `undated` at the latest end of its prerequisites among `dated` and `undated`, or at the first start of `dated`, else
- *  at the first time a record of `undated` was generated, for its estimated duration, or `UNDATED_TASK_MS` where it states none. A
- *  prerequisite of a cycle, which the read of task states refuses, places at the origin. */
+ *  at the first time a record of `undated` was generated, for its estimated duration, or `UNDATED_TASK_MS` where it states none
+ *  (`scheduleTasks`). A task with a forecast keeps it, and a task on a cycle of prerequisites, which the read of task states refuses,
+ *  places at the origin. */
 function placedAfterPrerequisites(
-	undated: ReadonlyArray<Omit<TGanttTask, "start" | "end" | "dated"> & { generated: number[]; forecast?: { start: number; end: number } }>,
+	undated: ReadonlyArray<Omit<TGanttTask, "start" | "end" | "dated"> & { generated: number[]; forecast?: TSpan }>,
 	dated: readonly TGanttTask[],
 ): TGanttTask[] {
 	const firstOf = (times: number[]): number | undefined => (times.length === 0 ? undefined : Math.min(...times));
 	const origin = firstOf(dated.map(({ start }) => start)) ?? firstOf(undated.flatMap(({ generated }) => generated.filter((t) => !Number.isNaN(t)))) ?? 0;
-	const spans = new Map(dated.map(({ id, start, end }) => [id, { start, end }]));
-	const byId = new Map(undated.map((task) => [task.id, task]));
-	const placing = new Set<string>();
-	const endAfter = (task: { estimatedDuration?: string }, start: number): number =>
-		(task.estimatedDuration === undefined ? undefined : timeAfter(start, task.estimatedDuration)) ?? start + UNDATED_TASK_MS;
-	const spanOf = (id: string): { start: number; end: number } | undefined => {
-		const held = spans.get(id);
-		const task = byId.get(id);
-		if (held !== undefined || task === undefined || placing.has(id)) return held;
-		placing.add(id);
-		if (task.forecast !== undefined) {
-			spans.set(id, task.forecast);
-			return task.forecast;
-		}
-		const start = Math.max(origin, ...(task.dependsOn ?? []).flatMap((prerequisite) => [spanOf(prerequisite)?.end].flatMap((end) => (end === undefined ? [] : [end]))));
-		const span = { start, end: endAfter(task, start) };
-		spans.set(id, span);
-		return span;
+	const durationOf = ({ estimatedDuration }: { estimatedDuration?: string }): number => {
+		const end = estimatedDuration === undefined ? undefined : timeAfter(origin, estimatedDuration);
+		return end === undefined ? UNDATED_TASK_MS : end - origin;
 	};
-	return undated.map(({ generated: _, forecast: __, ...task }) => ({ ...task, ...(spanOf(task.id) ?? { start: origin, end: endAfter(task, origin) }), dated: false }));
+	const fixedOf = ({ id, start, end }: TGanttTask): TScheduleTask => ({ id, requires: [], durationMs: end - start, fixed: { start, end } });
+	const scheduled = scheduleTasks(
+		[
+			...dated.map(fixedOf),
+			...undated.map((task) => ({ id: task.id, requires: task.dependsOn ?? [], durationMs: durationOf(task), ...(task.forecast === undefined ? {} : { fixed: task.forecast }) })),
+		],
+		origin,
+	);
+	const spans = new Map(scheduled.placements.map(({ id, start, end }) => [id, { start, end }]));
+	return undated.map(({ generated: _, forecast: __, ...task }) => ({ ...task, ...(spans.get(task.id) ?? { start: origin, end: origin + durationOf(task) }), dated: false }));
 }
 
 /** True when any subject carries a `schema:startTime`-kind property, or holds task states: the cue a paint-picker uses to offer the Gantt view. */
