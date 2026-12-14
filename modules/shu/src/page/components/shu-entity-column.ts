@@ -1130,10 +1130,11 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		return { persistedAs: this.state.persistedAs, id: this.state.individualId };
 	}
 
-	/** The badges of the states the record's read states beside its fields: its staleness and its held correction. */
-	/** The record's stated states, which the pane's shared Details view shows beside the view's declaration. */
-	override inspectionStates(): TemplateResult {
-		return this.readStatesTpl();
+	/** The record's stated states, which the pane's shared Details view shows beside the view's declaration: its staleness, its held
+	 *  correction and the claims its fields don't show, or null where its read states none. */
+	override inspectionStates(): TemplateResult | null {
+		const stated = (this.#stale !== undefined && this.vertex !== null) || this.#corrected !== undefined || this.#claimsRefusal !== undefined || this.#unplaced.length > 0;
+		return stated ? this.readStatesTpl() : null;
 	}
 
 	private readStatesTpl(): TemplateResult {
