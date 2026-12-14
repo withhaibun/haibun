@@ -25,6 +25,9 @@ export type TScenePalette = {
 	surfaceOf: (typeColor: string) => string;
 	/** The colour of a type's area, a group's box, given its type's colour. */
 	strokeOf: (typeColor: string) => string;
+	/** The colours a highlighted mark (the active one, a newcomer, a search's found one) is drawn in where every mark has the same colours,
+	 *  so its glow alone doesn't set it apart; undefined where marks are drawn in their types' colours. */
+	highlighted: TMarkColors | undefined;
 };
 
 /** A type's own colour, which a palette in colour draws its marks in. */
@@ -48,6 +51,7 @@ export const INITIAL_PALETTE: TScenePalette = {
 	background: "#ffffff",
 	surfaceOf: typeColored,
 	strokeOf: typeColored,
+	highlighted: undefined,
 };
 
 /** A theme colour token as `element` reads it, or `fallback` where the theme doesn't state it. */
@@ -99,6 +103,9 @@ export const paletteOf = (token: TThemeToken, focusTextPx: number, monochrome: b
 		background,
 		surfaceOf: monochrome ? () => background : typeColored,
 		strokeOf: monochrome ? () => border : typeColored,
+		// U-DECISION: in monochrome a highlighted mark is drawn inverted, the foreground its fill and the background its text, the way a
+		// selected row reads without hue (WCAG 1.4.1); its glow still breathes behind it.
+		highlighted: monochrome ? { fill: foreground, text: background, outline: foreground } : undefined,
 	};
 };
 
@@ -112,3 +119,15 @@ export type TMarkColors = { fill: string; text: string; outline: string };
 /** Returns the colours `palette` draws a mark in, given its type's colour. Every mark writes its label on its own fill, in the theme's
  *  text colour for a swatch. A bar's label that runs past a short bar is outlined in the fill's colour, so it reads against the scene. */
 export const markColors = (palette: TScenePalette, typeColor: string): TMarkColors => ({ fill: palette.surfaceOf(typeColor), text: palette.chipText, outline: palette.nodeBorder });
+
+/** Returns the call that draws a mark in `highlighted` while it is highlighted and in `base` otherwise, recolouring only as that changes; a
+ *  call that changes nothing where the palette states no highlighted colours. Every kind of mark highlights through it. */
+export function highlightRecolor(base: TMarkColors, highlighted: TMarkColors | undefined, recolor: (colors: TMarkColors) => void): (on: boolean) => void {
+	if (highlighted === undefined) return () => undefined;
+	let lit = false;
+	return (on) => {
+		if (on === lit) return;
+		lit = on;
+		recolor(on ? highlighted : base);
+	};
+}

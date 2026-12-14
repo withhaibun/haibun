@@ -32,6 +32,7 @@ import type { FGLink, FGNode, LabelVisual, NodeVisual, Obj3D, XYZ } from "../dom
 import { disposeGroup } from "./enclosure.js";
 import { NODE_RENDER_ORDER } from "../controllers/focus-controller.js";
 import { CHIP_ANCHOR, makeTroikaChip, makeTroikaText, type ChipThree } from "./troika-label.js";
+import type { TMarkColors } from "./scene-theme.js";
 
 const EGO_OVERLAY_RENDER_ORDER = 800;
 const CHIP_TEXT_HEIGHT = 3;
@@ -80,7 +81,7 @@ export type TEgoOverlayDeps = {
 	worldPerPxAt: (pos: XYZ) => number | null;
 	parent: () => Obj3D | undefined;
 	clock: { now: () => number };
-	colors: () => { text: string; highlight: string; accent: string; badge: { surface: string; text: string } };
+	colors: () => { text: string; highlight: string; highlighted: TMarkColors | undefined; accent: string; badge: { surface: string; text: string } };
 	markFor: (node: FGNode) => NodeMark;
 	chipLabelOf: (node: FGNode, mark: NodeMark) => string;
 	markDirty: (cause: TWakeCause) => void;
@@ -175,6 +176,7 @@ export class EgoOverlay {
 				borderColor: colors.accent,
 				badge: colors.badge,
 				highlightColor: colors.highlight,
+				highlighted: colors.highlighted,
 				avatar,
 				anchor: CHIP_ANCHOR,
 				showLabel: true,

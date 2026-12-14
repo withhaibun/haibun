@@ -63,6 +63,7 @@ const deps = {
 	borderColor: "#000",
 	badge: { surface: "#fff", text: "#000" },
 	highlightColor: "#fc0",
+	highlighted: undefined,
 	showLabel: true,
 	anchor: CHIP_ANCHOR,
 };
