@@ -21,6 +21,8 @@ import {
 	AnnotationListSchema,
 	DOMAIN_ANNOTATIONS,
 	LinkRelations,
+	REL_PRESENTATION,
+	getRelPresentation,
 	isReplyEdge,
 	isSubPropertyOf,
 	type TAnchorSource,
@@ -609,23 +611,34 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	 *  lacks reads as an empty value with the status of the claim that names it. */
 	#fieldRow(k: string, value: string | string[] | undefined): TemplateResult {
 		if (value !== undefined && this.isTypeField(k)) return this.typeRow(k, value);
-		const shown = value === undefined ? [] : [value].flat();
-		return html`<tr><td class="field-name">${this.predicateLink(k)}</td><td data-concern=${SHU_CONCERNS["entity-field"]} data-concern-key=${k} data-copy=${k}>${listed(
-			shown.map((item) => this.fieldValueTpl(item, k)),
-			LIST_SEPARATOR,
-		)}${value === undefined ? nothing : this.fieldEvidence(k, value)}${this.fieldStatus(k, shown)}</td></tr>`;
+		return html`<tr><td class="field-name">${this.predicateLink(k)}</td><td data-concern=${SHU_CONCERNS["entity-field"]} data-concern-key=${k} data-copy=${k}>${this.#fieldValues(k, value)}</td></tr>`;
 	}
 
-	/** The record's header, as a message's: its name as its title, then who it is from and to, and when it was published, each
-	 *  as the type's declaration maps it, with the fields it shows. */
+	/** The values of the field `k`, with the passages that quote them and the status of the claims of the field. */
+	#fieldValues(k: string, value: string | string[] | undefined): TemplateResult {
+		const shown = value === undefined ? [] : [value].flat();
+		return html`${listed(
+			shown.map((item) => this.fieldValueTpl(item, k)),
+			LIST_SEPARATOR,
+		)}${value === undefined ? nothing : this.fieldEvidence(k, value)}${this.fieldStatus(k, shown)}`;
+	}
+
+	/** The record's header, as a message's: its name as its title, then its other key fields (a relation that declares the summary
+	 *  presentation, as an Action's status does), who it is from and to, and when it was published, each as the type's declaration
+	 *  maps it, with the fields it shows. */
 	private renderHeader(persistedAs: string, fields: Record<string, string | string[]>): { template: TemplateResult; fields: string[] } {
 		const withRel = (rel: string): string[] => Object.keys(fields).filter((k) => getFieldRel(persistedAs, k) === rel && copyTextOf(fields[k]) !== "");
 		const [titleField] = titleFields(persistedAs).filter((k) => copyTextOf(fields[k]) !== "");
 		const titles = titleField === undefined ? [] : [titleField];
 		const published = withRel(LinkRelations.PUBLISHED.rel);
+		const isKey = (k: string) => getRelPresentation(getFieldRel(persistedAs, k) ?? k) === REL_PRESENTATION.summary;
+		const keyed = Object.keys(fields).filter((k) => !titles.includes(k) && copyTextOf(fields[k]) !== "" && isKey(k));
 		const zone = readerZone();
 		const now = new Date();
 		const lines = [
+			...keyed.map(
+				(k) => html`<dt>${this.predicateLink(k)}</dt><dd data-concern=${SHU_CONCERNS["entity-field"]} data-concern-key=${k} data-copy=${k}>${this.#fieldValues(k, fields[k])}</dd>`,
+			),
 			...this.#actorLines(),
 			...published.flatMap((k) =>
 				[fields[k]]
@@ -647,7 +660,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		const template = html`${level === undefined ? titled : html`<div class="entity-title-row">${titled}${level}</div>`}${
 			lines.length === 0 ? nothing : html`<dl class="entity-heading" data-concern=${SHU_CONCERNS["entity-heading"]}>${lines}</dl>`
 		}`;
-		return { template, fields: [...titles, ...published] };
+		return { template, fields: [...titles, ...keyed, ...published] };
 	}
 
 	/** Who the record is from and who it is to: its source actors, then its target actors, each edge's targets on one line. */

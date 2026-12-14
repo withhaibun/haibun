@@ -15,7 +15,7 @@ import {
 	type TTitleSource,
 } from "@haibun/core/lib/domains/hypermedia.js";
 import { ellipsize } from "@haibun/core/lib/domains/util.js";
-import { getRelPresentation, LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import { getRelPresentation, LinkRelations, REL_PRESENTATION } from "@haibun/core/lib/domains/resources.js";
 import { STORED_TYPE_PROP } from "../../domains/elements.js";
 import { curieOf, referencedName, type TRecordName, type TReference } from "@haibun/core/lib/records/domains/unit.js";
 
@@ -103,7 +103,7 @@ export const instanceTitleSource = (v: Record<string, unknown>, rels: TFieldRels
 /** Whether a relation routes its field to the body or the governance section. */
 const routedElsewhere = (rel: string): boolean => {
 	const presentation = getRelPresentation(rel);
-	return presentation === "body" || presentation === "governance";
+	return presentation === REL_PRESENTATION.body || presentation === REL_PRESENTATION.governance;
 };
 
 /** Whether the field table shows key `k`, where `rels` are its type's field relations, or undefined for a record without a
@@ -122,7 +122,7 @@ export function governanceFields(vertex: Record<string, unknown>, rels: TFieldRe
 	for (const [k, v] of Object.entries(vertex)) {
 		if (isProjectionKey(k) || v === undefined || v === null) continue;
 		const rel = rels?.[k] ?? k;
-		if (getRelPresentation(rel) === "governance") out[k] = typeof v === "string" ? v : JSON.stringify(v);
+		if (getRelPresentation(rel) === REL_PRESENTATION.governance) out[k] = typeof v === "string" ? v : JSON.stringify(v);
 	}
 	return out;
 }
@@ -155,7 +155,7 @@ export function extractBodyLiterals(vertex: Record<string, unknown>, rels: TFiel
 	for (const [k, v] of Object.entries(vertex)) {
 		if (typeof v !== "string" || v.length === 0 || isProjectionKey(k)) continue;
 		const rel = getRelPresentation(k) ? k : rels?.[k];
-		if (rel !== undefined && getRelPresentation(rel) === "body") out[k] = v;
+		if (rel !== undefined && getRelPresentation(rel) === REL_PRESENTATION.body) out[k] = v;
 	}
 	return out;
 }
