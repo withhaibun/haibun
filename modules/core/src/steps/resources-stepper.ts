@@ -152,7 +152,7 @@ const cycles = (stepper: ResourcesStepper): IStepperCycles => ({
 			annotateLinking: "annotate linking",
 			annotateNote: "annotate note",
 			recallClaim: "recall because",
-			annotations: "get annotations for",
+			annotations: "read the record's annotations",
 		},
 		domains: [
 			bodyDomainDefinition,

@@ -262,6 +262,8 @@ export function stepsShown(
 			stepperName: string;
 			stepName: string;
 			pattern: string;
+			/** The action phrase its stepper declares, where it declares one. */
+			phrase?: string;
 			description?: string;
 			/** The media type of the step's description, where the step declares one. */
 			descriptionMedia?: string;
