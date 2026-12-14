@@ -3,6 +3,9 @@
  * collection, and the controller reads, for each type that states its status, the count of its records at each status value. It reads
  * the counts of a type again as the event stream reports a record of it, and of no other type, so the counts follow the records as they change
  * and one announced write starts the reads of its own type alone.
+ *
+ * The controller reads one count at a time: each count is a statement of its own at the site's store, whose reads share one connection, so a
+ * view that read every type and status at once would hold that queue ahead of the records a reader of the page reads for itself.
  */
 import type { ReactiveController, ReactiveControllerHost } from "lit";
 import type { TCounted } from "@haibun/core/lib/domains/hypermedia.js";
@@ -23,6 +26,8 @@ export class TargetCountsController implements ReactiveController {
 	private types: readonly string[] = [];
 	/** The number of the latest read of each type, so a read that a later read of the type follows doesn't replace the later one's counts. */
 	private readonly reads = new Map<string, number>();
+	/** The counts read so far, so the reads of a later batch follow the set before it instead of joining its burst. */
+	private turn: Promise<void> = Promise.resolve();
 	private unsubscribe: (() => void) | null = null;
 
 	constructor(host: ReactiveControllerHost) {
@@ -36,7 +41,7 @@ export class TargetCountsController implements ReactiveController {
 			onBatch: (events) => {
 				const written = new Set(extractQuadsFromEvents(events).map(({ namedGraph }) => namedGraph));
 				const changed = this.types.filter((type) => written.has(type));
-				if (changed.length > 0) void this.read(changed);
+				if (changed.length > 0) this.count(changed);
 			},
 		});
 	}
@@ -56,25 +61,29 @@ export class TargetCountsController implements ReactiveController {
 		this.types = followed;
 		this.counts = [];
 		this.reads.clear();
-		void this.read(followed);
+		this.count(followed);
 	}
 
-	/** Reads the count of each status of each of `types` that states its status, replaces the counts of those types, and requests the host's update. */
+	/** Reads the counts of `types` once the count reads that precede them have returned. */
+	private count(types: readonly string[]): void {
+		this.turn = this.turn.then(() => this.read(types));
+	}
+
+	/** Reads the count of each status of each of `types` that states its status, one count at a time, replaces the counts of those types, and
+	 *  requests the host's update. */
 	private async read(types: readonly string[]): Promise<void> {
 		const targets = targetStatuses(getConcernCatalog(), getRels, types);
 		for (const { type } of targets) this.reads.set(type, (this.reads.get(type) ?? 0) + 1);
 		const started = new Map(this.reads);
-		const read = await Promise.all(
-			targets.map(async (target) => ({
-				...target,
-				counts: await Promise.all(
-					target.statuses.map(async (status) => {
-						const outcome = await statusCountRead(target.type, statusExpression(target.statusField, status));
-						return { status, count: outcome.ok ? outcome.value : undefined };
-					}),
-				),
-			})),
-		);
+		const read: TTargetCounts[] = [];
+		for (const target of targets) {
+			const counts: Array<{ status: string; count: TCounted | undefined }> = [];
+			for (const status of target.statuses) {
+				const outcome = await statusCountRead(target.type, statusExpression(target.statusField, status));
+				counts.push({ status, count: outcome.ok ? outcome.value : undefined });
+			}
+			read.push({ ...target, counts });
+		}
 		const current = read.filter(({ type }) => this.reads.get(type) === started.get(type));
 		if (current.length === 0) return;
 		const replaced = new Set(current.map(({ type }) => type));
