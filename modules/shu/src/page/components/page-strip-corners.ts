@@ -65,6 +65,7 @@ const COLUMN_ACTION_GROUPS = [
 const CLICK_AWAY = "click-away";
 const TAP_ACTIONS_LABEL = "Tap actions";
 const POPOVER_GAP = 4;
+type TPoint = { x: number; y: number };
 
 /** How each corner's popover closes. A picker closes on a press away. Playback is a panel used beside the view (set the
  *  playback running, then open a node to see it at that moment), so only its own control closes it. A new corner states
@@ -160,6 +161,9 @@ export class PageStripCorners implements ReactiveController {
 	#unsubDrawer?: () => void;
 	#unsubRegistry?: () => void;
 	#trigger: HTMLElement | null = null;
+	/** The last pointer press on the page, and the point a menu opened by it stands at while it is open. */
+	#lastPress: { at: TPoint; path: EventTarget[] } | null = null;
+	#pressedAt: TPoint | null = null;
 	#viewDrawer: Extract<TViewDrawerUpdate, { shown: true }> | null = null;
 	/** The line an open drawer stands beside, with what ends the drawer's following of that line's size. */
 	#followed: { line: Element; stop: () => void } | null = null;
@@ -296,6 +300,7 @@ export class PageStripCorners implements ReactiveController {
 		if (popover?.matches(":popover-open")) popover.hidePopover();
 		if (returnFocus) this.#trigger?.focus();
 		this.#trigger = null;
+		this.#lastPress = null;
 		this.#host.requestUpdate();
 	}
 
@@ -408,14 +413,14 @@ export class PageStripCorners implements ReactiveController {
 		</span>`;
 	}
 
-	/** Column actions apply to the active pane: its tap actions, then the steps its view offers on what it shows, as acts and
-	 *  reads. Global tap actions remain selected until a target is pressed. */
+	/** Column actions apply to the active pane: its tap actions in one row, then the steps its view offers on what it shows, each
+	 *  group (acts, reads) a list under them. Global tap actions remain selected until a target is pressed. */
 	#tapActionsTemplate(column: boolean): TemplateResult {
 		const { primed } = getPageTapAction().state.get();
 		const active = this.#deps.activePane();
 		const view = column ? active?.columnView : undefined;
 		const offered = view instanceof ShuElement ? view.columnActions() : [];
-		return html`<span class="tap-actions-toolbar" ${roleOf("toolbar", column ? COLUMN_ACTIONS_LABEL : TAP_ACTIONS_LABEL)} data-tap-toolbar>
+		return html`<div class="tap-actions-menu"><span class="tap-actions-toolbar" ${roleOf("toolbar", column ? COLUMN_ACTIONS_LABEL : TAP_ACTIONS_LABEL)} data-tap-toolbar>
 			${TAP_ACTION_BUTTONS.map(({ action, label, concern }) => {
 				const columnTarget = column ? this.#columnTarget(action) : null;
 				if (column && columnTarget === null) return nothing;
@@ -434,7 +439,7 @@ export class PageStripCorners implements ReactiveController {
 				legend,
 				offered.filter((a) => a.asks === asks),
 			),
-		)}`;
+		)}</div>`;
 	}
 
 	/** One group of the steps the active column offers, as native buttons under its legend; a press closes the drawer first. */
@@ -509,6 +514,7 @@ export class PageStripCorners implements ReactiveController {
 	 *  pane, so the press closes the picker. */
 	#onDocumentPress = (e: Event): void => {
 		const path = e.composedPath();
+		if (e instanceof MouseEvent) this.#lastPress = { at: { x: e.clientX, y: e.clientY }, path };
 		if (this.#open === CORNER.COLUMN_ACTIONS && path.some((node) => node instanceof Element && node.localName === SHU_TAG.COLUMN_PANE)) return;
 		if (this.#open && CORNER_DISMISS[this.#open] === CLICK_AWAY && !path.includes(this.#host) && (this.#trigger === null || !path.includes(this.#trigger))) this.close();
 	};
@@ -526,8 +532,11 @@ export class PageStripCorners implements ReactiveController {
 	#show(control: HTMLElement): void {
 		const popover = this.#popover();
 		if (!popover) throw new Error("page-strip: corner popover missing from the rendered template");
+		if (this.#trigger !== control) this.#pressedAt = this.#open === CORNER.COLUMN_ACTIONS && this.#lastPress?.path.includes(control) ? this.#lastPress.at : null;
 		this.#trigger = control;
 		const rect = control.getBoundingClientRect();
+		// A menu a pointer opened stands at the point pressed, as a context menu does; opened from the keyboard, it stands clear of its control's line.
+		if (this.#pressedAt !== null) return placeAtPoint(popover, this.#pressedAt);
 		if (this.#open === CORNER.COLUMN_ACTIONS || this.#open === CORNER.VIEW_SETTINGS) {
 			// The drawer stands clear of the line that holds its control, which can be taller than the control, such as a line with a
 			// growing text input beside it.
@@ -549,6 +558,17 @@ export class PageStripCorners implements ReactiveController {
 		popover.style.bottom = `${window.innerHeight - available}px`;
 		popover.style.right = `${withinWidth(window.innerWidth - rect.right, size.width)}px`;
 	}
+}
+
+/** Show `popover` with a corner at `at`: right and below it where the popover fits, else left of it or above it. */
+function placeAtPoint(popover: HTMLElement, at: TPoint): void {
+	const below = Math.max(0, window.innerHeight - at.y - POPOVER_GAP);
+	const above = Math.max(0, at.y - POPOVER_GAP);
+	const size = showUnplaced(popover, Math.max(below, above));
+	const opensBelow = size.height <= below || below >= above;
+	if (opensBelow) popover.style.top = `${at.y}px`;
+	else popover.style.bottom = `${window.innerHeight - at.y}px`;
+	popover.style.left = `${withinWidth(at.x + size.width <= window.innerWidth - POPOVER_GAP ? at.x : at.x - size.width, size.width)}px`;
 }
 
 /** Show `popover` at most `maxHeight` tall with each edge left to the layout, and return its size, by which it is then placed. */

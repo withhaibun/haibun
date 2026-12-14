@@ -268,7 +268,33 @@ describe("the page strip's corners", () => {
 		expect(page.host.querySelector(targetSelector(SHU_TARGETS["tap-actions-drawer"]))?.textContent?.trim()).toBe(TAP_ACTIONS_DRAWER_ICON);
 	});
 
-	it("opens column actions beside the active title bar control, below it or above when space is short", async () => {
+	it("opens column actions at the point a pointer pressed, left of it or above it where the menu doesn't fit", async () => {
+		provideLayout();
+		const page = aCornersPage();
+		const pane = document.body.appendChild(new ShuColumnPane());
+		pane.setActive(true);
+		await pane.updateComplete;
+		page.active.pane = pane;
+		const trigger = control(pane.renderRoot as unknown as HTMLElement, SHU_TARGETS["pane-actions"]);
+		Object.defineProperty(page.popover, "getBoundingClientRect", { configurable: true, value: () => ({ width: 200, height: 120, top: 0, bottom: 120, left: 0, right: 200 }) });
+		const { innerWidth: w, innerHeight: h } = window;
+		const placedAt = async (x: number, y: number) => {
+			page.popover.removeAttribute("style");
+			trigger.dispatchEvent(new MouseEvent("pointerdown", { clientX: x, clientY: y, bubbles: true, composed: true }));
+			trigger.click();
+			page.corners.hostUpdated();
+			await settled();
+			const { top, bottom, left } = page.popover.style;
+			page.corners.close();
+			return { top, bottom, left };
+		};
+		expect(await placedAt(20, 30)).toEqual({ top: "30px", bottom: "", left: "20px" });
+		expect(await placedAt(w - 20, 30)).toEqual({ top: "30px", bottom: "", left: `${w - 220}px` });
+		expect(await placedAt(20, h - 30)).toEqual({ top: "", bottom: "30px", left: "20px" });
+		expect(await placedAt(w - 20, h - 30)).toEqual({ top: "", bottom: "30px", left: `${w - 220}px` });
+	});
+
+	it("opens column actions without a pointer press beside the active title bar control, below it or above when space is short", async () => {
 		provideLayout();
 		const resizes: Array<() => void> = [];
 		vi.stubGlobal(

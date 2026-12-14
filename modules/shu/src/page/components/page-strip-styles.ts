@@ -49,8 +49,10 @@ const STYLES = css`
 	}
 	.tap-actions, .tap-actions-toolbar { display: inline-flex; align-items: stretch; gap: var(--shu-space-1); }
 	.tap-actions-toolbar { flex-wrap: wrap; min-width: 0; }
-	/* The column's controls hold the first row, and each group of steps (acts, reads) a row of its own under them. */
-	.tap-actions-toolbar > fieldset { flex: 0 0 100%; box-sizing: border-box; min-width: 0; margin: 0; }
+	/* The column's controls hold the first row, and each group of steps (acts, reads) is a list under them, one step to a line. */
+	.tap-actions-menu { display: flex; flex-direction: column; align-items: stretch; gap: var(--shu-space-2); max-width: 36em; min-width: 0; }
+	.tap-actions-menu > fieldset { display: flex; flex-direction: column; align-items: stretch; gap: var(--shu-space-1); min-width: 0; margin: 0; }
+	.tap-actions-menu > fieldset > button { text-align: start; white-space: normal; }
 	.tap-notice { align-self: center; font-size: var(--shu-font-xs); }
 	.corner-controls .pane-icon { height: auto; }
 	.corner-controls .corner-toggle { width: auto; padding: 0 var(--shu-space-2); }
