@@ -12,14 +12,17 @@ import type { TList } from "../domains/lists.js";
 import {
 	ACTUALITY_CONTRACT,
 	actualityContracts,
+	COMPARATOR_NAME,
 	DECLARED_STEPS,
 	declaredSteps,
 	LIST_OPERATION,
 	listOperations,
+	PROSE_COMMA,
 	QUALIFIER_DOMAIN,
 	qualifierRestatements,
 	RESTATED_QUALIFIER,
 	REPOSITORY_FILE,
+	RESERVED_OPERATOR,
 	stepCount,
 	UNDECLARED_LIST,
 	undeclaredLists,
@@ -30,6 +33,7 @@ import {
 	ownProducts,
 	UNEXERCISED,
 	unexercised,
+	ungrammaticalPatterns,
 } from "./step-rules.js";
 import { gitEnv } from "../adapters/listed-files.js";
 import { TEST_STEP } from "./test-step.js";
@@ -317,5 +321,35 @@ describe("the qualifiers", () => {
 		const found = qualifierRestatements(declaredSteps([{ file: STEPPER_FILE, stepper: new Haibun() }]));
 		expect(keysOf(found, QUALIFIER_DOMAIN)).toEqual(["Haibun.pickStore (store-name)"]);
 		expect(keysOf(found, RESTATED_QUALIFIER)).toEqual(["Haibun.atStoreAgain (at store)"]);
+	});
+});
+
+/** Steps whose patterns the flat grammar reads: three that hold a construct the grammar keeps for itself, and the patterns whose
+ *  comma separates two of the pattern's arguments, which is where a qualifier's phrase writes one. */
+class GrammarStepper extends AStepper {
+	description = "Patterns read against the flat grammar";
+	steps = declareSteps({
+		givenName: { gwta: "given {name: text} as {value: text}", ...ACTS },
+		proseClause: { gwta: "probe {thing: text}, since its run was revoked", ...ACTS },
+		atMost: { gwta: "show the thing {thing: text} is at most {count: number}", ...ACTS },
+		qualifierAtStore: { gwta: qualifierPattern(QUALIFIER.atStore), ...ACTS },
+		whereAction: { gwta: "where {condition: text}, {action: text}", ...ACTS },
+		rolledWheel: { gwta: "wheel {deltaY: number} over {target: text} at {across: text},{down: text}", ...ACTS },
+		lessThan: { gwta: "variable {thing: text} is less than {value: text}", compares: { part: "value", operator: "lt" }, ...ACTS },
+	});
+}
+const grammar = () => declaredSteps([{ file: STEPPER_FILE, stepper: new GrammarStepper() }]);
+
+describe("a pattern read against the flat grammar", () => {
+	it("flags a pattern that holds an operator the grammar reserves, a comma between words, and a comparator name it evaluates itself", () => {
+		const found = ungrammaticalPatterns(grammar());
+		expect(keysOf(found, RESERVED_OPERATOR), "the binding `given <name> as <value>` is the grammar's own construct").toEqual(["GrammarStepper.givenName (given)"]);
+		expect(keysOf(found, PROSE_COMMA), "a comma before a word punctuates prose, which an evaluable fragment holds none of").toEqual([
+			'GrammarStepper.proseClause (before "since")',
+		]);
+		expect(keysOf(found, COMPARATOR_NAME), "`is at most` is a comparison the grammar reads, and the step declares no comparison").toEqual(["GrammarStepper.atMost (is at most)"]);
+		expect(found, "a qualifier's phrase, a conditional's and a control's argument commas, and a step that declares the comparison its pattern states are each read").toHaveLength(
+			3,
+		);
 	});
 });
