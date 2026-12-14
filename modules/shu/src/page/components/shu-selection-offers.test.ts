@@ -22,6 +22,8 @@ import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 const WIDGET = "Widget";
 const PASSAGE = "the passage a reader selects";
+/** The note the reader writes on the passage. */
+const NOTE = "this name reads as the widget's own";
 /** The step of actuality that writes a note on a passage of a record, which the offers call by its name. */
 const ANNOTATE_METHOD = "ResourcesStepper-annotate";
 const ANNOTATE = "annotate {label} {id} quoting {exact} with {text}";
@@ -53,6 +55,29 @@ async function openColumn(): Promise<{ pane: ShuColumnPane; column: ShuFieldColu
 	column.openProducts({ _type: WIDGET, _summary: "x1", id: "x1", name: PASSAGE });
 	await column.updateComplete;
 	return { pane, column };
+}
+
+/** Opens the note field at the selected passage, as the reader's press on the annotate control does: the release that ends the press
+ *  reaches the pane before the click that opens the field, and is composed, as a browser's own release is. */
+async function openNoteField(pane: ShuColumnPane): Promise<HTMLInputElement> {
+	const control = offer(pane, "selection-annotate");
+	if (control === null) throw new Error("the column offers no annotation of the passage");
+	control.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, composed: true }));
+	control.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+	return await vi.waitFor(() => {
+		const field = offer<HTMLInputElement>(pane, "selection-compose-input");
+		if (field === null) throw new Error("the offers don't open the field that states the note");
+		return field;
+	});
+}
+
+/** Types `note` into `field` as a reader's keys do: the release of the press into the field and the release of each key reach the pane,
+ *  where the offers read every settled selection. */
+function typeNote(field: HTMLInputElement, note: string): void {
+	field.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, composed: true }));
+	field.value = note;
+	field.dispatchEvent(new Event("input", { bubbles: true }));
+	field.dispatchEvent(new KeyboardEvent("keyup", { key: "a", bubbles: true, composed: true }));
 }
 
 /** Settles `passage` as the text the reader selected in `column`, as the mouse release that ends the selection does. */
@@ -123,26 +148,42 @@ describe("a column's offers on a selected passage", () => {
 		expect(asked.textContent?.trim(), "the ask control carries the ask mode's name").toBe(barModeLabel("ask"));
 	});
 
+	it("keeps the field open, and the note in it, through the releases and keys of the reader who writes the note", async () => {
+		selectPassage(column, PASSAGE);
+		await vi.waitFor(() => {
+			if (offer(pane, "selection-annotate") === null) throw new Error("the column offers no annotation of the passage");
+		});
+		const field = await openNoteField(pane);
+		typeNote(field, NOTE);
+		const offers = pane.shadowRoot?.querySelector<ShuSelectionOffers>("shu-selection-offers");
+		if (offers === null || offers === undefined) throw new Error("the pane doesn't hold the offers of its column");
+		await offers.updateComplete; // the release of the reader's key reaches the pane, which reads it as a settled selection
+		expect(offer<HTMLInputElement>(pane, "selection-compose-input")?.value, "the field stays open with the note the reader is writing").toBe(NOTE);
+		field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, composed: true }));
+		await vi.waitFor(() => expect(followed.filter(({ method }) => method === ANNOTATE_METHOD)).toHaveLength(1));
+		expect(followed.find(({ method }) => method === ANNOTATE_METHOD)?.params).toMatchObject({ text: NOTE });
+	});
+
+	it("holds the keyboard's focus as the note field opens, so the reader's next keys are the note's", async () => {
+		selectPassage(column, PASSAGE);
+		await vi.waitFor(() => {
+			if (offer(pane, "selection-annotate") === null) throw new Error("the column offers no annotation of the passage");
+		});
+		const field = await openNoteField(pane);
+		const offers = pane.shadowRoot?.querySelector("shu-selection-offers");
+		expect(offers?.shadowRoot?.activeElement, "the field the reader writes in is the focused element").toBe(field);
+	});
+
 	it("writes the reader's note on the record the passage is of, quoting the passage", async () => {
 		selectPassage(column, PASSAGE);
 		await vi.waitFor(() => {
 			if (offer(pane, "selection-annotate") === null) throw new Error("the column offers no annotation of the passage");
 		});
-		offer(pane, "selection-annotate")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-		const field = await vi.waitFor(() => {
-			const input = offer<HTMLInputElement>(pane, "selection-compose-input");
-			if (input === null) throw new Error("the offers don't open the field that states the note");
-			return input;
-		});
-		field.value = "this name reads as the widget's own";
-		field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+		const field = await openNoteField(pane);
+		typeNote(field, NOTE);
+		field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, composed: true }));
 		await vi.waitFor(() => expect(followed.filter(({ method }) => method === ANNOTATE_METHOD)).toHaveLength(1));
-		expect(followed.find(({ method }) => method === ANNOTATE_METHOD)?.params).toMatchObject({
-			label: WIDGET,
-			id: "x1",
-			exact: PASSAGE,
-			text: "this name reads as the widget's own",
-		});
+		expect(followed.find(({ method }) => method === ANNOTATE_METHOD)?.params).toMatchObject({ label: WIDGET, id: "x1", exact: PASSAGE, text: NOTE });
 	});
 
 	it("keeps the passage and the note at the controls, and shows the cause, when the write is refused", async () => {
@@ -158,15 +199,9 @@ describe("a column's offers on a selected passage", () => {
 		await vi.waitFor(() => {
 			if (offer(pane, "selection-annotate") === null) throw new Error("the column offers no annotation of the passage");
 		});
-		offer(pane, "selection-annotate")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-		const field = await vi.waitFor(() => {
-			const input = offer<HTMLInputElement>(pane, "selection-compose-input");
-			if (input === null) throw new Error("the offers don't open the field that states the note");
-			return input;
-		});
-		field.value = "a note the record won't hold";
-		field.dispatchEvent(new Event("input", { bubbles: true }));
-		field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+		const field = await openNoteField(pane);
+		typeNote(field, "a note the record won't hold");
+		field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, composed: true }));
 		const shown = await vi.waitFor(() => {
 			const controls = pane.shadowRoot?.querySelector("shu-selection-offers")?.shadowRoot as ShadowRoot | undefined;
 			const refusal = controls?.querySelector(".refusal") ?? null;

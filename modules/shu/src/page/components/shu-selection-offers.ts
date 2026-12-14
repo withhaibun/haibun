@@ -142,6 +142,9 @@ export class ShuSelectionOffers extends ShuElement<typeof EmptyStateSchema> {
 	/** A settled mouse or key release offers the controls at the passage it leaves selected, and takes them away where the reader let go
 	 *  of a passage, moved it out of this column, or took text of one of the column's own controls. */
 	private onSettled = (event: Event): void => {
+		// A release of the pointer or of a key inside these controls isn't a reader settling a passage: the pane holds them, so their own
+		// events reach here, and the passage they were made upon is the one already offered at the controls.
+		if (event.composedPath().includes(this)) return;
 		const { column } = this;
 		if (column === undefined || column.hasAttribute(SHU_ATTR.COLLAPSED)) return this.clear();
 		const held = event.composedPath()[0];
@@ -231,6 +234,10 @@ export class ShuSelectionOffers extends ShuElement<typeof EmptyStateSchema> {
 		const controls = this.renderRoot.querySelector<HTMLElement>("[popover]");
 		if (controls === null || controls === undefined) return;
 		if (typeof controls.showPopover === "function" && !controls.matches(":popover-open")) controls.showPopover();
+		// The field takes the keyboard's focus as it opens, so the note lands where the reader types it without a press into the field,
+		// which would settle a selection of its own on the way.
+		if (!this.drafting) return;
+		this.renderRoot.querySelector<HTMLInputElement>(`[data-concern="${SHU_CONCERNS["selection-compose-input"]}"]`)?.focus();
 	}
 
 	/** The controls at the passage: the ask control, and annotate where one record holds the passage, each carrying that record and the
