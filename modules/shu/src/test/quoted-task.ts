@@ -7,11 +7,14 @@ import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { BODY_DIGEST, BODY_LABEL, EVIDENCE_EDGE, LinkRelations, SEQ_PATH_LABEL, SOURCE_DIGEST, SPECIFIC_RESOURCE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { EARL_ASSERTION_EDGE, EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
 import type { TCatalogSpec } from "./catalog-fixture.js";
+import { curieOf } from "@haibun/core/lib/records/domains/unit.js";
 
 /** The passage of the Body b1 that quotes the Task's title. */
 export const QUOTE = { exact: "a task", prefix: "the title is ", suffix: " today" };
 /** The step that extracted the passage. */
 export const EXTRACTING_STEP = "1795000000000-1.0.1";
+/** The passage states the step that extracted it by reference, as a store returns it. */
+const EXTRACTED_BY = { label: SEQ_PATH_LABEL, id: EXTRACTING_STEP };
 
 /** The digest of the Body b1 as the site holds it. */
 export const B1_DIGEST = "the digest of b1";
@@ -21,7 +24,7 @@ export const B1_DIGEST = "the digest of b1";
 export const quotedTaskReads = (stated: string) => (params: Record<string, unknown>) =>
 	params.label === SPECIFIC_RESOURCE_LABEL
 		? {
-				vertex: { "@id": heldRecordIri(SPECIFIC_RESOURCE_LABEL, "sr1"), [SOURCE_DIGEST]: stated },
+				vertex: { "@id": heldRecordIri(SPECIFIC_RESOURCE_LABEL, "sr1"), [SOURCE_DIGEST]: stated, [LinkRelations.WAS_GENERATED_BY.rel]: [{ "@id": curieOf(EXTRACTED_BY) }] },
 				edges: [
 					{ type: LinkRelations.HAS_SELECTOR.rel, direction: "out", target: QUOTE },
 					{ type: LinkRelations.HAS_SOURCE.rel, direction: "out", target: { "@id": heldRecordIri(BODY_LABEL, "b1"), "@type": BODY_LABEL } },
