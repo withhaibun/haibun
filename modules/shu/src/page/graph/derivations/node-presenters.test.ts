@@ -3,11 +3,11 @@ import { CLASS_LABEL, LinkRelations, PROPERTY_LABEL, SEQ_PATH_LABEL } from "@hai
 import { RECORDED_STATUS, SUBSTEP_LEVEL } from "@haibun/core/lib/domains/protocol.js";
 import { SEQ_PATH_FIELD } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import { ACTION_STATUS_MARKS, MARK_COLOUR, REFERENCE_MARK_STYLE, TASK_STATE_MARKS } from "../../derivations/status-mark.js";
-import { QUEUED_STATUS } from "@haibun/core/lib/records/domains/queue.js";
 import { REFERENCE_MARK } from "@haibun/core/lib/records/domains/unit.js";
 import { TASK_STATE, TASK_STATES_FIELD } from "@haibun/core/lib/records/domains/task-state.js";
 import { colorForType } from "./type-colors.js";
 import { presenterForType, CAPABILITY_PRESENTER } from "./node-presenters.js";
+import { ACTION_STATUS } from "@haibun/core/lib/domains/action-status.js";
 
 describe("node presenters (per-@type, capability-driven default)", () => {
 	it.each([
@@ -23,8 +23,8 @@ describe("node presenters (per-@type, capability-driven default)", () => {
 	});
 
 	it.each([
-		{ said: "a completed task, which no waypoint verifies", status: QUEUED_STATUS.completed, mark: ACTION_STATUS_MARKS.completed },
-		{ said: "a failed task", status: QUEUED_STATUS.failed, mark: ACTION_STATUS_MARKS.failed },
+		{ said: "a completed task, which no waypoint verifies", status: ACTION_STATUS.completed, mark: ACTION_STATUS_MARKS.completed },
+		{ said: "a failed task", status: ACTION_STATUS.failed, mark: ACTION_STATUS_MARKS.failed },
 	])("colours $said, which holds no task state, from its actionStatus and marks its name with that status's symbol", ({ status, mark }) => {
 		const placed = { time: { start: 10, end: 30, zExtent: 44 } };
 		const m = CAPABILITY_PRESENTER.present(
@@ -35,7 +35,7 @@ describe("node presenters (per-@type, capability-driven default)", () => {
 	});
 
 	it("marks a task by its states rather than the actionStatus they derive from", () => {
-		const properties = { [TASK_STATES_FIELD]: [TASK_STATE.open, TASK_STATE.unblocked], [LinkRelations.ACTION_STATUS.rel]: QUEUED_STATUS.potential };
+		const properties = { [TASK_STATES_FIELD]: [TASK_STATE.open, TASK_STATE.unblocked], [LinkRelations.ACTION_STATUS.rel]: ACTION_STATUS.potential };
 		expect(CAPABILITY_PRESENTER.present({ id: "t1", name: "Design", type: "Action", properties }, {})).toMatchObject({ label: `${TASK_STATE_MARKS.unblocked.icon} Design` });
 	});
 

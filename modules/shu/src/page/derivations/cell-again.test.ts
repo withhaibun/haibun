@@ -5,12 +5,12 @@
 import { describe, expect, it } from "vitest";
 import { LinkRelations, NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { InvalidationSchema } from "@haibun/core/lib/records/domains/invalidation.js";
-import { QUEUED_STATUS } from "@haibun/core/lib/records/domains/queue.js";
 import { STALENESS_UNREAD } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { NOTE_EDGE } from "@haibun/core/lib/domains/note-domain.js";
 import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { CELL_KIND, cellAgainOf } from "./cell-again.js";
+import { ACTION_STATUS } from "@haibun/core/lib/domains/action-status.js";
 
 const AT = "2026-12-06T00:00:00.000Z";
 const CELL = { persistedAs: NOTE_LABEL, id: "cell-1" };
@@ -18,7 +18,7 @@ const CELL = { persistedAs: NOTE_LABEL, id: "cell-1" };
 const STALE = {
 	invalidation: InvalidationSchema.parse({
 		id: "inv-1",
-		actionStatus: QUEUED_STATUS.completed,
+		actionStatus: ACTION_STATUS.completed,
 		attempts: 1,
 		scheduledTime: AT,
 		invalidatedType: NOTE_LABEL,

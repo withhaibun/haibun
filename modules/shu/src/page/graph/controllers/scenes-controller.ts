@@ -34,8 +34,8 @@ import { pageConcern } from "../../../domains/concern-targets.js";
 import { VIEW } from "../domains/views.js";
 import { MAX_PER_TYPE_LIMIT } from "../domains/snapshot.js";
 import { anyOf, hasValue, manchesterOf, type TClassExpression } from "@haibun/core/lib/records/domains/class-expression.js";
-import { QUEUED_STATUS } from "@haibun/core/lib/records/domains/queue.js";
 import { typesOfGroups } from "../derivations/graph-filter.js";
+import { UNFINISHED_STATUSES } from "@haibun/core/lib/domains/action-status.js";
 
 /** Read the durable options of the given views, keyed by tag: what a scene saves. */
 export function captureScene(views: Array<ShuElement<never> | (Element & { captureSceneState(): Record<string, unknown> })>): TSceneState {
@@ -203,9 +203,6 @@ export function ganttSceneTypes(): string[] {
 		.sort();
 }
 
-/** The statuses of a task that isn't ended: the records its working set holds. */
-const OPEN_STATUSES = [QUEUED_STATUS.potential, QUEUED_STATUS.active];
-
 // U-DECISION: the working set of a task type is its open records and the records they require, stated as one class expression over the
 // type's declared status field and dependency edges, so a long plan draws what remains and a reader shows every record by clearing it.
 /** Returns the class expression of the task type's working set: the records whose status field states an open status, and the records
@@ -213,7 +210,7 @@ const OPEN_STATUSES = [QUEUED_STATUS.potential, QUEUED_STATUS.active];
 export function workingSetOf(type: string): string | undefined {
 	const status = Object.entries(getTypeRels()[type] ?? {}).find(([, rel]) => isSubPropertyOf(rel, TASK.status.rel))?.[0];
 	if (status === undefined) return undefined;
-	const open = anyOf(OPEN_STATUSES.map((value) => hasValue(status, value)));
+	const open = anyOf(UNFINISHED_STATUSES.map((value) => hasValue(status, value)));
 	const dependencies = edgeEntriesOf(type)
 		.map(([edge]) => edge)
 		.filter((edge) => {

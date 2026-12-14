@@ -13,13 +13,14 @@ import { directStaleRecordsPorts } from "../../test/stale-records-ports.js";
 import { Access, PersistedVertexSchema, type AccessLevel } from "../../domains/resources.js";
 import { readerAt, runInCall } from "../../domains/capability-context.js";
 import { INVALIDATION_DOMAINS, INVALIDATION_LABEL, InvalidationSchema } from "../domains/invalidation.js";
-import { QUEUE_ORDER, QUEUE_STATUS_FIELD, QUEUED_STATUS } from "../domains/queue.js";
+import { QUEUE_ORDER, QUEUE_STATUS_FIELD } from "../domains/queue.js";
 import { NODE_KEY } from "../domains/unit.js";
 import { STALE_FIELD, stalenessRead } from "../domains/individual-with-edges.js";
 import { rowsWithStale, type TStaleRecordsPorts } from "./stale-reads.js";
 import { withReadStates } from "./read-states.js";
 import type { TDomainDefinition } from "../../domains/domain-definition.js";
 import type { TRecordReader } from "./record-reads.js";
+import { ACTION_STATUS } from "../../domains/action-status.js";
 
 const AT = "2026-12-05T00:00:00.000Z";
 const PAGE = "Page";
@@ -38,7 +39,7 @@ const rowOf = (id: string) => ({ "@id": heldRecordIri(PAGE, id), [NODE_KEY.type]
 const invalidationOf = (id: string, accessLevel: AccessLevel) =>
 	InvalidationSchema.parse({
 		id: `inv-${id}-${accessLevel}`,
-		[QUEUE_STATUS_FIELD]: QUEUED_STATUS.completed,
+		[QUEUE_STATUS_FIELD]: ACTION_STATUS.completed,
 		attempts: 1,
 		[QUEUE_ORDER]: AT,
 		invalidatedType: PAGE,

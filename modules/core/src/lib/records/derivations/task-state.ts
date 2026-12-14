@@ -10,21 +10,18 @@ import { individualRemedy, type TIndividualAddress } from "../../domains/referen
 import { VERDICT } from "../../domains/protocol.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { itemAt, valueAt } from "../../domains/item-at.js";
-import { QUEUED_STATUS } from "../domains/queue.js";
 import { curieOf } from "../domains/unit.js";
 import { TASK_STATE, type TTaskRead, type TTaskRecord, type TTaskState, type TTaskStatesResult } from "../domains/task-state.js";
 import { stronglyConnected } from "./strongly-connected.js";
+import { ACTION_STATUS, isUnfinished } from "../../domains/action-status.js";
 
 const DEPENDS = LinkRelations.INTERVAL_AFTER.rel;
 const REPLACES = LinkRelations.REPLACES.rel;
 const CONFORMS_TO = LinkRelations.CONFORMS_TO.rel;
 
-/** The statuses that end a task. */
-const ENDED: ReadonlySet<string> = new Set([QUEUED_STATUS.completed, QUEUED_STATUS.failed]);
-
 const keyOf = ({ persistedAs, id }: TIndividualAddress): string => curieOf({ label: persistedAs, id });
 const addressOf = ({ persistedAs, id }: TIndividualAddress): TIndividualAddress => ({ persistedAs, id });
-const isOpen = (task: TTaskRecord): boolean => !ENDED.has(task.actionStatus);
+const isOpen = (task: TTaskRecord): boolean => isUnfinished(task.actionStatus);
 
 /** Appends `value` to the list `key` holds in `lists`. */
 const append = (lists: Map<string, string[]>, key: string, value: string): void => {
@@ -71,7 +68,7 @@ export function taskStates({ tasks, edges, verdicts, unresolved }: TTaskRead): T
 			const held: Record<TTaskState, boolean> = {
 				[TASK_STATE.open]: isOpen(task),
 				[TASK_STATE.blocked]: isOpen(task) && (unheld.length > 0 || required.some((prerequisite) => prerequisite !== undefined && isOpen(prerequisite))),
-				[TASK_STATE.unblocked]: isOpen(task) && unheld.length === 0 && required.every((prerequisite) => prerequisite?.actionStatus === QUEUED_STATUS.completed),
+				[TASK_STATE.unblocked]: isOpen(task) && unheld.length === 0 && required.every((prerequisite) => prerequisite?.actionStatus === ACTION_STATUS.completed),
 				[TASK_STATE.superseded]: replaced.has(key),
 				[TASK_STATE.stale]: task.invalidation !== undefined || conformsTo.some((waypoint) => staleWaypoints.has(waypoint)),
 				[TASK_STATE.verified]: conformsTo.length > 0 && conformsTo.every((waypoint) => proved.has(waypoint)),

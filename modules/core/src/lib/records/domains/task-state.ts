@@ -10,9 +10,9 @@ import { IndividualAddressSchema, type TIndividualAddress } from "../../domains/
 import { VERDICT } from "../../domains/protocol.js";
 import { REFUSAL_CAUSE, RefusalCauseSchema, type TRefusalCause } from "../../domains/refusal.js";
 import { RemedySchema, type TRemedy } from "../../transport/domains/rpc-wire.js";
-import { QUEUED_STATUS } from "./queue.js";
 import { InvalidationSchema, type TInvalidation } from "./invalidation.js";
 import { curieOf } from "./unit.js";
+import { ACTION_STATUS } from "../../domains/action-status.js";
 
 /** The states a task holds. `open`: its actionStatus isn't completed or failed. `blocked`: an open task with an open prerequisite, or with a prerequisite
  *  the store doesn't hold as a record, a reference or an absent one. `unblocked`: an open task whose every prerequisite is completed. `superseded`: another record replaces it. `stale`: an invalidation
@@ -29,7 +29,7 @@ const flagsTask = ({ invalidatedType, invalidatedId, depth }: TInvalidation, { p
 /** A task the read returned: its address, its schema.org ActionStatusType, and the invalidation that states it stale to the reader, as
  *  `staleInvalidation` returns it. A current task doesn't state an invalidation. The schema refuses an invalidation that names another
  *  record, or that the task's own write started (depth 0). */
-export const TaskRecordSchema = IndividualAddressSchema.extend({ actionStatus: z.enum(QUEUED_STATUS), invalidation: InvalidationSchema.optional() }).refine(
+export const TaskRecordSchema = IndividualAddressSchema.extend({ actionStatus: z.enum(ACTION_STATUS), invalidation: InvalidationSchema.optional() }).refine(
 	({ persistedAs, id, invalidation }) => invalidation === undefined || flagsTask(invalidation, { persistedAs, id }),
 	{ message: "a task's invalidation names the task, and a write of a record the task depends on started it" },
 );

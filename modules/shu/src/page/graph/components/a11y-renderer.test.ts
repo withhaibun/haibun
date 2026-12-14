@@ -10,12 +10,12 @@ import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { A11yRenderer, MONOCHROME_STATED, RESCHEDULE_STEP_MS, type TA11yRendererDeps, type TReadingMarks } from "./a11y-renderer.js";
 import { READ_STATE } from "../domains/views.js";
 import { TASK_STATE, TASK_STATES_FIELD } from "@haibun/core/lib/records/domains/task-state.js";
-import { QUEUED_STATUS } from "@haibun/core/lib/records/domains/queue.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { ACTION_STATUS_MARKS } from "../../derivations/status-mark.js";
 import type { FGLink, FGNode } from "../domains/graph-types.js";
 import { graphEdgeKey, SHU_CONCERNS, SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { concernSelector, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { ACTION_STATUS } from "@haibun/core/lib/domains/action-status.js";
 
 const nodes: FGNode[] = [
 	{ id: "c1", name: "a note", type: "Note", z: 36 },
@@ -291,7 +291,7 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 	});
 
 	it("states the actionStatus of a record that holds no task state as a chip with its mark", () => {
-		const done: FGNode = { id: "t2", name: "mix", type: "Action", z: 0, properties: { [TASK_STATES_FIELD]: [], [LinkRelations.ACTION_STATUS.rel]: QUEUED_STATUS.completed } };
+		const done: FGNode = { id: "t2", name: "mix", type: "Action", z: 0, properties: { [TASK_STATES_FIELD]: [], [LinkRelations.ACTION_STATUS.rel]: ACTION_STATUS.completed } };
 		const { renderer, region } = harness();
 		renderer.draw({ nodes: [done], links: [] });
 		expect(statesOf(region, "t2")).toEqual(["completed"]);

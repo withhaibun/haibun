@@ -6,7 +6,6 @@
  * from the declarations through `isSubPropertyOf`, so the read doesn't name one.
  */
 import * as z from "zod";
-import { QUEUED_STATUS } from "../domains/queue.js";
 import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 import { AccessQuery } from "../../domains/access-levels.js";
 import { LinkRelations, declaredEdgeRel, isSubPropertyOf } from "../../domains/link-relations.js";
@@ -32,6 +31,7 @@ import { readOneOver } from "./record-reads.js";
 import { taskStates } from "../derivations/task-state.js";
 import { readIdOf } from "../derivations/record-iri.js";
 import { declaresType, staleOfRecords, type TStaleRecordsPorts } from "./stale-reads.js";
+import { ACTION_STATUS } from "../../domains/action-status.js";
 
 /** What the read runs with: the store's read function, a read as the instance, and the domains whose declarations it reads. */
 export type TTaskStatesPorts = TStaleRecordsPorts;
@@ -175,7 +175,7 @@ async function latestVerdicts(ports: TTaskStatesPorts, waypoints: readonly TIndi
 	});
 }
 
-const QueuedStatusSchema = z.enum(QUEUED_STATUS);
+const QueuedStatusSchema = z.enum(ACTION_STATUS);
 
 /** The task record of `read`, a record of a type whose field `field` states its actionStatus, or undefined where the value isn't a
  *  schema.org ActionStatusType: actuality's step records state their recorded status under the same relation, and aren't tasks. */
@@ -294,6 +294,6 @@ export async function incompleteTasks(ports: TTaskStatesPorts, required: readonl
 	const statusOf = new Map(tasks.map((task) => [keyOf(task), task.actionStatus]));
 	return required.flatMap((prerequisite) => {
 		const actionStatus = statusOf.get(keyOf(prerequisite));
-		return actionStatus === QUEUED_STATUS.completed ? [] : [{ prerequisite, ...(actionStatus === undefined ? {} : { actionStatus }) }];
+		return actionStatus === ACTION_STATUS.completed ? [] : [{ prerequisite, ...(actionStatus === undefined ? {} : { actionStatus }) }];
 	});
 }
