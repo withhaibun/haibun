@@ -6,12 +6,21 @@ import { buildGraphModelFromQuads } from "../../../derivations/graph-model.js";
 import { groupKeyOf } from "./grouping.js";
 import { computeLayout } from "./graph-layout.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
-import { TASK_STATE } from "@haibun/core/lib/records/domains/task-state.js";
+import { TASK_STATE, type TTaskState } from "@haibun/core/lib/records/domains/task-state.js";
+import type { TStatesOf } from "./gantt-model.js";
 
 const DAY_MS = 86400000;
 const day = (d: string): number => Date.parse(d);
 /** A read of task states that names no subject. */
-const NO_STATES = new Map();
+const NO_STATES: TStatesOf = new Map();
+/** The values a read of task states states of each task: its states and its prerequisites, by id. */
+const stated = (tasks: Record<string, [states: TTaskState[], prerequisites?: string[]]>): TStatesOf =>
+	new Map(
+		Object.entries(tasks).map(([id, [states, prerequisites = []]]) => [
+			id,
+			{ persistedAs: "Task", id, states, prerequisites: prerequisites.map((of) => ({ persistedAs: "Task", id: of })), waitsFor: [], unresolved: [] },
+		]),
+	);
 const q = (subject: string, predicate: string, object: unknown, namedGraph = "Task"): TQuad => ({ subject, predicate, object, namedGraph, timestamp: 1 }) as TQuad;
 
 describe("quadsToGanttModel / isGanttable (fields recognised via the gantt upper concepts)", () => {
@@ -26,13 +35,14 @@ describe("quadsToGanttModel / isGanttable (fields recognised via the gantt upper
 		q("x", "name", "Not a task"),
 	];
 
-	it("extracts start/end, derives end from duration, and carries the estimated duration + dependsOn", () => {
-		const m = quadsToGanttModel(quads, canonicalRel, NO_STATES);
+	it("extracts start/end, derives end from duration, and carries the estimated duration and the prerequisites the read states", () => {
+		expect(quadsToGanttModel(quads, canonicalRel, NO_STATES).tasks.find((t) => t.id === "t2")?.prerequisites, "a relation the read doesn't state").toEqual([]);
+		const m = quadsToGanttModel(quads, canonicalRel, stated({ t2: [[TASK_STATE.open], ["t1"]] }));
 		expect(m.tasks.find((t) => t.id === "t1")).toMatchObject({ start: day("2026-01-01"), end: day("2026-01-05"), label: "t1" });
 		const t2 = m.tasks.find((t) => t.id === "t2");
 		expect(t2?.end).toBe(day("2026-01-05") + 4 * DAY_MS);
 		expect(t2?.estimatedDuration).toBe("P2D");
-		expect(t2?.dependsOn).toEqual(["t1"]);
+		expect(t2?.prerequisites).toEqual(["t1"]);
 		expect(m.tasks.find((t) => t.id === "x")).toBeUndefined(); // without schema:startTime → not a task
 	});
 
@@ -61,7 +71,7 @@ describe("quadsToGanttModel / isGanttable (fields recognised via the gantt upper
 	});
 
 	it("carries the task states the read states of each subject, and none of a subject it doesn't name", () => {
-		const m = quadsToGanttModel(quads, canonicalRel, new Map([["t2", [TASK_STATE.open, TASK_STATE.blocked]]]));
+		const m = quadsToGanttModel(quads, canonicalRel, stated({ t2: [[TASK_STATE.open, TASK_STATE.blocked]] }));
 		expect(m.tasks.map(({ id, states }) => ({ id, states }))).toEqual([
 			{ id: "t1", states: [] },
 			{ id: "t2", states: [TASK_STATE.open, TASK_STATE.blocked] },
@@ -69,7 +79,7 @@ describe("quadsToGanttModel / isGanttable (fields recognised via the gantt upper
 	});
 
 	it("sizes a task that states no start by its effort, so an effort-only row's bar is its effort's length", () => {
-		const states = new Map([["plan", [TASK_STATE.open]]]);
+		const states = stated({ plan: [[TASK_STATE.open]] });
 		const plan = [q("plan", LinkRelations.GENERATED_AT_TIME.rel, "2026-03-04"), q("plan", LinkRelations.ESTIMATED_DURATION.rel, "P3D")];
 		const from = day("2026-03-04");
 		expect(quadsToGanttModel(plan, canonicalRel, states).tasks.map(({ id, start, end }) => [id, start, end])).toEqual([["plan", from, from + 3 * DAY_MS]]);
@@ -77,18 +87,8 @@ describe("quadsToGanttModel / isGanttable (fields recognised via the gantt upper
 
 	it("places a task that states no start after its prerequisites for a day, from the first start, else the first time a record was generated", () => {
 		const open = [TASK_STATE.open];
-		const states = new Map([
-			["read", open],
-			["write", open],
-			["ship", open],
-		]);
-		const plan = [
-			q("read", LinkRelations.GENERATED_AT_TIME.rel, "2026-03-04"),
-			q("write", LinkRelations.REQUIRES.rel, "read"),
-			q("write", LinkRelations.GENERATED_AT_TIME.rel, "2026-03-04"),
-			q("ship", LinkRelations.REQUIRES.rel, "write"),
-			q("ship", LinkRelations.REQUIRES.rel, "read"),
-		];
+		const states = stated({ read: [open], write: [open, ["read"]], ship: [open, ["write", "read"]] });
+		const plan = [q("read", LinkRelations.GENERATED_AT_TIME.rel, "2026-03-04"), q("write", LinkRelations.GENERATED_AT_TIME.rel, "2026-03-04"), q("ship", "name", "Ship")];
 		const spans = (m: ReturnType<typeof quadsToGanttModel>) => m.tasks.map(({ id, start, end }) => [id, start, end]);
 		const from = day("2026-03-04");
 		expect(spans(quadsToGanttModel(plan, canonicalRel, states))).toEqual([
@@ -114,10 +114,7 @@ describe("quadsToGanttModel / isGanttable (fields recognised via the gantt upper
 	});
 
 	it("draws a row that states a forecast at its forecast start and end, still undated, whatever its prerequisites end", () => {
-		const states = new Map([
-			["a", []],
-			["b", []],
-		]);
+		const states = stated({ a: [[]], b: [[]] });
 		const start = day("2026-03-05T09:00:00Z");
 		const forecast = [
 			q("a", LinkRelations.FORECAST_START.rel, "2026-03-05T09:00:00.000Z"),
@@ -136,7 +133,7 @@ describe("quadsToGanttModel / isGanttable (fields recognised via the gantt upper
 	it("isGanttable is true iff some subject carries a schema:startTime-kind property or holds task states", () => {
 		expect(isGanttable(quads, canonicalRel, NO_STATES)).toBe(true);
 		expect(isGanttable([q("x", "name", "y")], canonicalRel, NO_STATES)).toBe(false);
-		expect(isGanttable([q("x", "name", "y")], canonicalRel, new Map([["x", []]]))).toBe(true);
+		expect(isGanttable([q("x", "name", "y")], canonicalRel, stated({ x: [[]] }))).toBe(true);
 	});
 });
 
@@ -144,7 +141,7 @@ describe("a task's bar over the records it generated", () => {
 	/** A finished task that names two commits, which a read holds apart from the records drawn. */
 	const task = [q("t", LinkRelations.ACTION_STATUS.rel, "schema:CompletedActionStatus"), q("t", LinkRelations.GENERATED.rel, "late"), q("t", LinkRelations.GENERATED.rel, "early")];
 	const commits = [q("early", LinkRelations.GENERATED_AT_TIME.rel, "2026-02-01", "Commit"), q("late", LinkRelations.GENERATED_AT_TIME.rel, "2026-02-03", "Commit")];
-	const states = new Map([["t", []]]);
+	const states = stated({ t: [[]] });
 	const spanOf = (quads: TQuad[]) => quadsToGanttModel(quads, canonicalRel, states, [...quads, ...commits]).tasks.map(({ start, end, dated }) => [start, end, dated]);
 
 	it("spans the earliest to the latest generation time of those records", () => {
@@ -162,7 +159,7 @@ describe("a task's bar over the records it generated", () => {
 
 describe("cascadeReschedule (dragging a task shifts its transitive dependents)", () => {
 	const DAY = 86400000;
-	const t = (id: string, start: number, end: number, dependsOn?: string[]): TGanttTask => ({ id, label: id, start, end, dated: true, dependsOn, states: [] });
+	const t = (id: string, start: number, end: number, prerequisites: string[] = []): TGanttTask => ({ id, label: id, start, end, dated: true, prerequisites, states: [] });
 	// a → b → c chain, plus d depending on a directly, plus an unrelated e
 	const tasks: TGanttTask[] = [t("a", 0, DAY), t("b", DAY, 2 * DAY, ["a"]), t("c", 2 * DAY, 3 * DAY, ["b"]), t("d", DAY, 2 * DAY, ["a"]), t("e", 0, DAY)];
 
@@ -182,7 +179,7 @@ describe("cascadeReschedule (dragging a task shifts its transitive dependents)",
 });
 
 describe("rescheduleWrites (the writes a dragged task's cascade states)", () => {
-	const t = (id: string, start: number, end: number, dependsOn?: string[]): TGanttTask => ({ id, label: id, start, end, dated: true, dependsOn, states: [] });
+	const t = (id: string, start: number, end: number, prerequisites: string[] = []): TGanttTask => ({ id, label: id, start, end, dated: true, prerequisites, states: [] });
 	const tasks = [t("a", 0, DAY_MS), t("b", DAY_MS, 2 * DAY_MS, ["a"])];
 	const fields = (type: string) => (type === "Task" ? { startField: "begins", endField: "ends" } : { startField: "startedAtTime" });
 
@@ -200,7 +197,7 @@ describe("rescheduleWrites (the writes a dragged task's cascade states)", () => 
 });
 
 describe("clusterOmittingTasks (the type a gantt reads further)", () => {
-	const task: TGanttTask = { id: "a", label: "a", start: 0, end: DAY_MS, dated: true, states: [] };
+	const task: TGanttTask = { id: "a", label: "a", start: 0, end: DAY_MS, dated: true, prerequisites: [], states: [] };
 	const cluster = (type: string, omittedCount: number, sampledSubjects: string[]): TCluster => ({
 		type,
 		totalCount: sampledSubjects.length + omittedCount,

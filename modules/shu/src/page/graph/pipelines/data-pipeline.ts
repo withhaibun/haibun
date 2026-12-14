@@ -57,7 +57,7 @@ export type DataPipelineDeps = {
 	timeCursor: () => number | null; // the resolved cursor (a pinned view's frozen instant, else the global cursor); null = live
 	zBasis: () => "valid" | "indexed" | "connections"; // what places depth: the object's valid time (its declared field), its indexed time (generatedAtTime), or its number of connections
 	relationOf: RelOf; // the catalog's relation of a predicate, which the gantt reads a task's schedule by
-	taskStates: () => TStatesOf; // the task states of each subject the host's read of the snapshot states
+	taskStates: () => TStatesOf; // the values the host's read of task states states of each subject of the snapshot
 	validTimeFieldFor: (type: string) => string | undefined; // the catalog's validTimeField per label, undefined for a name it doesn't declare
 	groupAnchors: () => Map<string, GroupAnchor>;
 	groupSizes: () => Map<string, { w: number; h: number }>;
@@ -315,7 +315,7 @@ export class DataPipeline {
 			}
 			// The model node's properties (including the merged HypermediaRole, so groupKeyOf(fgNode, "role") resolves), with the task
 			// states its record holds, which its mark reads.
-			const states = this.deps.taskStates().get(n.id);
+			const states = this.deps.taskStates().get(n.id)?.states;
 			fgNode.properties = states === undefined ? n.properties : { ...n.properties, [TASK_STATES_FIELD]: states };
 			const subjectTime = times.get(n.id); // the node's time, surfaced on hover + the "label as date" toggle, and the depth value under a time basis
 			fgNode.__t = subjectTime?.ms;

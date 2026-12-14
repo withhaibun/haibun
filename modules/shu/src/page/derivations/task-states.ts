@@ -1,9 +1,9 @@
 /**
- * The task states a view reads beside its records (core `task-state.ts`), as a view takes them: each record's states by its id, and the
+ * The task states a view reads beside its records (core `task-state.ts`), as a view takes them: the values stated of each record by its id, and the
  * read's refusal as the page shows it, with its cause and its remedy.
  */
 import { refusalSaid } from "@haibun/core/lib/rpc-wire.js";
-import { TASK_UNRESOLVED_FIELD, type TTaskState, type TTaskStates, type TTaskStatesRead } from "@haibun/core/lib/records/domains/task-state.js";
+import { TASK_UNRESOLVED_FIELD, type TTaskStates, type TTaskStatesRead } from "@haibun/core/lib/records/domains/task-state.js";
 import { IndividualAddressSchema, typeCollectionRemedy, type TIndividualAddress } from "@haibun/core/lib/domains/references.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import type { TPageRefusal } from "../domains/refusal.js";
@@ -13,13 +13,9 @@ import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
 import { isSubPropertyOf, LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import type { THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
 
-/** What a view shows of a read of task states: each record's states by its id, each prerequisite a task states that the store doesn't hold
- *  as a record, and the read's refusal where it was refused. */
-export type TTaskStatesShown = {
-	readonly statesOf: ReadonlyMap<string, readonly TTaskState[]>;
-	readonly unresolved: readonly TUnresolved[];
-	readonly refusal: TPageRefusal | undefined;
-};
+/** What a view shows of a read of task states: the values the read states of each record (its states and its prerequisites) by its id,
+ *  each prerequisite a task states that the store doesn't hold as a record, and the read's refusal where it was refused. */
+export type TTaskStatesShown = { readonly statesOf: ReadonlyMap<string, TTaskStates>; readonly unresolved: readonly TUnresolved[]; readonly refusal: TPageRefusal | undefined };
 
 /** The refusal a view shows for a prerequisite the store doesn't hold as a record: it names the record, and its remedy opens the type's
  *  records, where a reader creates the record. */
@@ -53,7 +49,7 @@ function distinctUnresolved(tasks: readonly TTaskStates[]): TUnresolved[] {
 export function taskStatesShown(read: TTaskStatesRead | undefined): TTaskStatesShown {
 	if (read === undefined) return { statesOf: new Map(), unresolved: [], refusal: undefined };
 	if ("refused" in read) return { statesOf: new Map(), unresolved: [], refusal: { refused: read.refused, remedy: read.remedy, error: refusalSaid(read.refused, read.remedy) } };
-	return { statesOf: new Map(read.tasks.map(({ id, states }) => [id, states])), unresolved: distinctUnresolved(read.tasks), refusal: undefined };
+	return { statesOf: new Map(read.tasks.map((task) => [task.id, task])), unresolved: distinctUnresolved(read.tasks), refusal: undefined };
 }
 
 /** Whether `quads` change what `read` derived: a quad of a type whose records hold task states, of an invalidation, or of an EARL

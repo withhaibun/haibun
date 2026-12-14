@@ -56,6 +56,26 @@ describe("taskStates", () => {
 		expect(of("first")?.waitsFor).toEqual([{ persistedAs: ACTION, id: "done" }]);
 	});
 
+	it("states each prerequisite the read holds, completed or not, its own and those of the task it is part of, which a schedule places it after", () => {
+		const tasks = [task("lane", ACTION_STATUS.potential), task("row", ACTION_STATUS.potential), task("first", ACTION_STATUS.completed), task("second", ACTION_STATUS.active)];
+		const edges = [
+			edge("row", LinkRelations.PART_OF.rel, "lane"),
+			edge("lane", LinkRelations.REQUIRES.rel, "first"),
+			edge("row", LinkRelations.DEPENDS_ON.rel, "second"),
+			edge("row", LinkRelations.REQUIRES.rel, "second"),
+			edge("row", LinkRelations.REQUIRES.rel, "absent"),
+		];
+		const result = taskStates(read(tasks, edges));
+		if ("refused" in result) throw new Error("the read is refused");
+		const of = (id: string) => result.tasks.find((states) => states.id === id);
+		expect(of("row")?.prerequisites, "each once, the read's absent record left to its unresolved prerequisites").toEqual([
+			{ persistedAs: ACTION, id: "second" },
+			{ persistedAs: ACTION, id: "first" },
+		]);
+		expect(of("row")?.waitsFor).toEqual([{ persistedAs: ACTION, id: "second" }]);
+		expect(of("first")?.prerequisites).toEqual([]);
+	});
+
 	it("reads a potential task whose prerequisites and parts are completed as ready, and an active one as unblocked only", () => {
 		const tasks = [
 			task("next", ACTION_STATUS.potential),

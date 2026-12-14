@@ -69,10 +69,11 @@ export type TTaskRead = z.infer<typeof TaskReadSchema>;
 /** A prerequisite that isn't a completed task: the record, with its actionStatus where the store holds it as a task. */
 export type TIncompleteTask = { readonly prerequisite: TIndividualAddress; readonly actionStatus?: TTaskRecord["actionStatus"] };
 
-/** A task's states, each prerequisite it waits for, which the read holds and isn't completed, and each prerequisite the store doesn't
- *  hold as a record. */
+/** A task's states, each prerequisite the read holds, its own and those of each task it is part of, which a schedule places it after,
+ *  each of those it waits for, which isn't completed, and each prerequisite the store doesn't hold as a record. */
 export const TaskStatesSchema = IndividualAddressSchema.extend({
 	states: z.array(TaskStateSchema),
+	prerequisites: z.array(IndividualAddressSchema),
 	waitsFor: z.array(IndividualAddressSchema),
 	unresolved: z.array(IndividualAddressSchema),
 });

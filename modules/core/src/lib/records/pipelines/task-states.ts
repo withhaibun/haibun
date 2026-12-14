@@ -272,6 +272,7 @@ export async function readTaskStates(ports: TTaskStatesPorts, records: readonly 
 				persistedAs: record.persistedAs,
 				id: record.id,
 				states: [...(derivedOf.get(keyOf(record))?.states ?? [])],
+				prerequisites: [...(derivedOf.get(keyOf(record))?.prerequisites ?? [])],
 				waitsFor: [...(derivedOf.get(keyOf(record))?.waitsFor ?? [])],
 				unresolved: [...(derivedOf.get(keyOf(record))?.unresolved ?? [])],
 			}),

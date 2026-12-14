@@ -466,8 +466,8 @@ describe("shu-unification", () => {
 
 	it("lists the records that conform to a waypoint, each as a link to its view with its task states in words beside their mark", async () => {
 		const conformedBy = [
-			{ persistedAs: "Action", id: "mix", states: [TASK_STATE.open, TASK_STATE.blocked], waitsFor: [], unresolved: [{ persistedAs: "Action", id: "milled" }] },
-			{ persistedAs: "Remark", id: "noted", states: [], waitsFor: [], unresolved: [] },
+			{ persistedAs: "Action", id: "mix", states: [TASK_STATE.open, TASK_STATE.blocked], prerequisites: [], waitsFor: [], unresolved: [{ persistedAs: "Action", id: "milled" }] },
+			{ persistedAs: "Remark", id: "noted", states: [], prerequisites: [], waitsFor: [], unresolved: [] },
 		];
 		const wp = {
 			outcome: "the dough is mixed",

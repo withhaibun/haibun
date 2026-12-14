@@ -71,6 +71,8 @@ export function taskStates({ tasks, edges, verdicts, unresolved }: TTaskRead): T
 	/** Whether the task `key` is completed: its actionStatus is completed and each of its parts is completed. */
 	const isCompleted = (key: string, within: ReadonlySet<string> = new Set()): boolean =>
 		taskOf.get(key)?.actionStatus === ACTION_STATUS.completed && (parts.get(key) ?? []).every((part) => !within.has(part) && isCompleted(part, new Set([...within, key])));
+	/** The address of the prerequisite `prerequisite`, a task the read holds. */
+	const addressHeld = (prerequisite: string): TIndividualAddress => addressOf(valueAt(taskOf, prerequisite, "a prerequisite the read holds"));
 	const unresolvedOf = Map.groupBy(unresolved, ({ task }) => keyOf(task));
 	const proved = new Set(verdicts.filter(({ verdict }) => verdict === VERDICT.proved).map(keyOf));
 	const staleWaypoints = new Set(verdicts.filter(({ stale }) => stale).map(keyOf));
@@ -78,8 +80,9 @@ export function taskStates({ tasks, edges, verdicts, unresolved }: TTaskRead): T
 		tasks: tasks.map((task) => {
 			const key = keyOf(task);
 			const within = [key, ...ancestorsOf(key)];
-			const required = within.flatMap(prerequisitesOf);
-			const waitsFor = required.filter((prerequisite) => taskOf.has(prerequisite) && !isCompleted(prerequisite));
+			const required = [...new Set(within.flatMap(prerequisitesOf))];
+			const prerequisites = required.filter((prerequisite) => taskOf.has(prerequisite));
+			const waitsFor = prerequisites.filter((prerequisite) => !isCompleted(prerequisite));
 			const unheld = within.flatMap((held) => unresolvedOf.get(held) ?? []);
 			const unblocked = isOpen(task) && unheld.length === 0 && required.every((prerequisite) => isCompleted(prerequisite));
 			const conformsTo = waypoints.get(key) ?? [];
@@ -95,7 +98,8 @@ export function taskStates({ tasks, edges, verdicts, unresolved }: TTaskRead): T
 			return {
 				...addressOf(task),
 				states: Object.values(TASK_STATE).filter((state) => held[state]),
-				waitsFor: waitsFor.map((prerequisite) => addressOf(valueAt(taskOf, prerequisite, "a prerequisite the read holds"))),
+				prerequisites: prerequisites.map(addressHeld),
+				waitsFor: waitsFor.map(addressHeld),
 				unresolved: unheld.map(({ prerequisite }) => addressOf(prerequisite)),
 			};
 		}),
