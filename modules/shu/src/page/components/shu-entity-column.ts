@@ -22,6 +22,7 @@ import {
 	DOMAIN_ANNOTATIONS,
 	LinkRelations,
 	isReplyEdge,
+	isSubPropertyOf,
 	type TAnchorSource,
 	type TAnnotationView,
 	type TPart,
@@ -1177,7 +1178,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	private addressees(): TIndividualAddress[] {
 		const label = this.state.persistedAs;
 		return this.edges.flatMap(({ type, target, direction }) => {
-			if (direction === "in" || relationOfPredicate(type, label) !== LinkRelations.ADDRESSED_TO.rel) return [];
+			if (direction === "in" || !isSubPropertyOf(relationOfPredicate(type, label), LinkRelations.ADDRESSED_TO.rel)) return [];
 			const persistedAs = edgeRecordType(label, type) ?? persistedTypeOf(target);
 			return persistedAs === undefined ? [] : [{ persistedAs, id: idOf(target) }];
 		});

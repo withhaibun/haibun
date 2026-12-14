@@ -16,7 +16,7 @@ import { described, expectWithinBaseline, readBaseline, REPOSITORY_SCAN_MS } fro
 import { adapterAssertionFindings, codeKindFindings, privateImportFindings, testTimerWaitFindings, UNPOSITIONED, type TPrivateModules } from "./code-kinds.js";
 import { optionDeclarationFindings, optionFallbackFindings } from "./option-rules.js";
 import { anyDeclarations, failedCompileConfigs } from "./declaration-rules.js";
-import { coinedIriFindings, compactIriFindings } from "./literal-rules.js";
+import { coinedIriFindings, compactIriFindings, oneRelationFindings } from "./literal-rules.js";
 import { ioAdaptersIn, ioPrimitiveFindings, packageSurfaceFindings, shellCommandFindings, type TPackageSurfaces } from "./package-surfaces.js";
 import { brokenPaths, jsonSchemaFindings, linksAndParentPaths, optionAssignments, recordsMergedByLine, trackedFiles, untrackedRecords } from "./group-rules.js";
 import { requiredAction } from "../domains/actions.js";
@@ -274,6 +274,10 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 
 			it("names each IRI under a namespace vocabularies.ts declares through the constant it declares for it", () => {
 				expect(described(coinedIriFindings(sources)), "import the IRI's constant from vocabularies.ts, and declare it there where it isn't declared").toEqual([]);
+			});
+
+			it("reads a relation of a hierarchy through isSubPropertyOf, not by an equality test", () => {
+				expect(described(oneRelationFindings(sources)), "test the relation with isSubPropertyOf(rel, LinkRelations.KEY.rel), which reads each relation beneath it").toEqual([]);
 			});
 
 			it("reaches step dispatch and a step's action only through the logic engine's prover", () => {
