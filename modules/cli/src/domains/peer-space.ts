@@ -87,6 +87,7 @@ declare module "@haibun/core/lib/domains/domains.js" {
 
 /** The domain of a space's record, whose fields a step that writes it names. */
 export const PEER_SPACE_RECORD_DOMAIN = declareDomain({
+	noun: { singular: "peer space", plural: "peer spaces" },
 	selectors: [PEER_SPACE_DOMAIN.record],
 	schema: PeerSpaceSchema,
 	description: "A space a supervisor provisioned: its owners, origins, quorum, port and host id, the directory it runs in, its status, and when it last served a request",

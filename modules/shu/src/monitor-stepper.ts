@@ -167,6 +167,7 @@ export default class MonitorStepper extends AStepper implements IHasCycles, IHas
 
 	cycles: IStepperCycles = {
 		getConcerns: () => ({
+			phrases: { savesShuTo: "saves shu to", showMonitor: "show monitor", showDocument: "show document", logClient: "log client", recordClientBlips: "record client blips" },
 			domains: [
 				declareDomain({ selectors: [DOMAIN_LOG_EVENT], schema: fromJsonText(LogEventSchema), description: "Client-side log event forwarded from the SPA" }),
 				declareDomain({ selectors: [DOMAIN_CLIENT_BLIPS], schema: fromJsonText(ClientBlipsSchema), description: "A batch of fine-grained occurrences recorded in the SPA" }),

@@ -164,6 +164,7 @@ export const NOTE_TOPOLOGY: THypermediaTopology = {
 
 /** The Note domain definition. Register it in a stepper's `getConcerns().domains` to expose Note as a graph node. */
 export const noteDomainDefinition: TDomainDefinition = declareDomain({
+	noun: { singular: "note", plural: "notes" },
 	selectors: [NOTE_DOMAIN],
 	schema: NoteSchema,
 	description: "A note about another record. It links to its subject and to any replies, so a conversation stays attached to its subject.",

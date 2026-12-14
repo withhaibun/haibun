@@ -26,7 +26,10 @@ export default class ContainerStepper extends AStepper implements IHasCycles {
 	private readonly started = new Set<string>();
 
 	cycles: IStepperCycles = {
-		getConcerns: () => ({ domains: containerDomainDefinitions }),
+		getConcerns: () => ({
+			domains: containerDomainDefinitions,
+			phrases: { startContainer: "start container", engineResponds: "container engine responds", runInContainer: "run in container" },
+		}),
 		endFeature: async (endFeature?: TEndFeature) => {
 			if (!endFeature?.shouldClose) return;
 			await removeContainers(this.ports, this.started);

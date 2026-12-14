@@ -56,6 +56,7 @@ import {
 	undeclaredLists,
 	unexercised,
 	ungrammaticalPatterns,
+	lexiconGaps,
 } from "./step-rules.js";
 import {
 	absenceCheckFindings,
@@ -336,6 +337,14 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				const sorted = Object.fromEntries(steps.sort(([a], [b]) => a.localeCompare(b)));
 				const required = schema === undefined ? sorted : { [SCHEMA_KEY]: schema, ...sorted };
 				await expect(`${JSON.stringify(required, null, "\t")}\n`).toMatchFileSnapshot(targetFile);
+			});
+
+			it("states the common noun of each persisted domain and the action phrase of each step, apart from the arguments its pattern takes", async () => {
+				if (!touchesStepSurface) return;
+				const steppers = await steppersUnder(repository, rules.stepperRoots);
+				const fix =
+					"declare the domain's `noun` with its singular and its plural, and state each step's phrase in its stepper's `getConcerns()` phrases: the words a surface shows for the step beside the arguments its pattern takes";
+				expect(described(lexiconGaps(steppers, declaredSteps(steppers))), fix).toEqual([]);
 			});
 
 			it("records each root beyond the instance's that a step admits, and each component's delegation, with its reason, as grants.json records it", async () => {

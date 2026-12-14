@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import * as z from "zod";
-import { AStepper } from "../steps/domains/stepper.js";
+import { AStepper, type IStepperCycles } from "../steps/domains/stepper.js";
 import { OK } from "../domains/protocol.js";
 import { Access, LinkRelations } from "../domains/resources.js";
 import { WRITE_VERB } from "../records/domains/unit.js";
@@ -34,6 +34,10 @@ import {
 	UNEXERCISED,
 	unexercised,
 	ungrammaticalPatterns,
+	UNNAMED_DOMAIN,
+	UNPHRASED_STEP,
+	UNUSED_PHRASE,
+	lexiconGaps,
 } from "./step-rules.js";
 import { gitEnv } from "../adapters/listed-files.js";
 import { TEST_STEP } from "./test-step.js";
@@ -351,5 +355,80 @@ describe("a pattern read against the flat grammar", () => {
 		expect(found, "a qualifier's phrase, a conditional's and a control's argument commas, and a step that declares the comparison its pattern states are each read").toHaveLength(
 			3,
 		);
+	});
+});
+
+/** A persisted domain whose concerns state no common noun, registered by two steppers. */
+const QUEUE_DOMAIN = declareDomain({
+	selectors: ["queue"],
+	schema: z.object({ id: z.string() }),
+	description: "A stored queue",
+	topology: { persistedAs: "Queue", accessLevel: Access.private, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
+});
+
+/** A stepper whose concerns persist two domains, one of which states its common noun, hold a domain it doesn't persist, and state
+ *  the action phrase of each step it declares apart from one. */
+class LexiconStepper extends AStepper {
+	description = "Domains and steps whose lexicon the rules read";
+	cycles: IStepperCycles = {
+		getConcerns: () => ({
+			domains: [
+				declareDomain({
+					selectors: ["ticket"],
+					schema: z.object({ id: z.string() }),
+					description: "A stored ticket",
+					noun: { singular: "ticket", plural: "tickets" },
+					topology: { persistedAs: "Ticket", accessLevel: Access.private, id: "id", properties: { id: LinkRelations.IDENTIFIER.rel } },
+				}),
+				QUEUE_DOMAIN,
+				declareDomain({ selectors: ["label"], schema: z.string(), description: "A written label" }),
+			],
+			phrases: { openTicket: "open the ticket", showTickets: "show the tickets", clearTickets: "", heldFor: "hold for" },
+		}),
+	};
+	steps = declareSteps({
+		openTicket: { gwta: "open the ticket {id: string}", ...ACTS },
+		showTickets: { gwta: "show the tickets", ...ACTS },
+		clearTickets: { gwta: "clear the tickets", ...ACTS },
+		closeTicket: { gwta: "close the ticket {id: string}", ...ACTS },
+	});
+}
+
+/** A stepper that registers another's persisted domain, whose own concerns state no noun for it. */
+class SharingStepper extends AStepper {
+	description = "A domain this stepper registers beside its owner";
+	cycles = { getConcerns: () => ({ domains: [QUEUE_DOMAIN] }) };
+	steps = declareSteps({});
+}
+
+describe("the lexicon of a stepper's concerns", () => {
+	it("holds the singular and plural noun of each persisted domain, and refuses a persisted domain that states none, not a domain it doesn't persist", () => {
+		const stepper = new LexiconStepper();
+		expect(keysOf(lexiconGaps([{ file: STEPPER_FILE, stepper }], declaredSteps([{ file: STEPPER_FILE, stepper }])), UNNAMED_DOMAIN)).toEqual(["Queue"]);
+	});
+
+	it("reads the noun another loaded stepper registers with the same domain", () => {
+		const steppers = [
+			{ file: STEPPER_FILE, stepper: new LexiconStepper() },
+			{ file: STEPPER_FILE, stepper: new SharingStepper() },
+		];
+		expect(keysOf(lexiconGaps(steppers, declaredSteps(steppers)), UNNAMED_DOMAIN)).toEqual(["Queue"]);
+	});
+
+	it("refuses a step without an action phrase, one whose phrase is blank, and a phrase of its own that names no step", () => {
+		const stepper = new LexiconStepper();
+		const found = lexiconGaps([{ file: STEPPER_FILE, stepper }], declaredSteps([{ file: STEPPER_FILE, stepper }]));
+		expect(keysOf(found, UNPHRASED_STEP)).toEqual(["LexiconStepper.clearTickets", "LexiconStepper.closeTicket"]);
+		expect(keysOf(found, UNUSED_PHRASE)).toEqual(["LexiconStepper.heldFor"]);
+	});
+
+	it("reads the phrase held by the concerns of the stepper that declares the step, so a stepper that inherits the step states no phrase of its own", () => {
+		/** A stepper that inherits every step, whose own concerns state no domain and no phrase. */
+		class InheritingLexicon extends LexiconStepper {
+			override cycles: IStepperCycles = { getConcerns: () => ({ phrases: {} }) };
+		}
+		const stepper = new InheritingLexicon();
+		const found = lexiconGaps([{ file: STEPPER_FILE, stepper }], declaredSteps([{ file: STEPPER_FILE, stepper }]));
+		expect(found.map(({ finding }) => finding)).toEqual([`${UNPHRASED_STEP}: LexiconStepper.clearTickets`, `${UNPHRASED_STEP}: LexiconStepper.closeTicket`]);
 	});
 });
