@@ -261,9 +261,12 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		this.autoListen(this, SHU_EVENT.STEP_SUCCESS, () => this.#requeryOnArrival());
 	}
 
-	/** Reads at the level the page strip or the actions bar states, from the first page. */
+	/** Reads at the level the page strip or the actions bar states, from the first page. A level the query already reads at leaves its
+	 *  rows as they are: the bar states its level with each search, and rows drawn again under a press don't take it. */
 	setFilters(filters: { readLevel?: string }): void {
-		if (filters.readLevel !== undefined) this.#apply({ access: ViewQuerySchema.shape.access.parse(filters.readLevel) });
+		if (filters.readLevel === undefined) return;
+		const access = ViewQuerySchema.shape.access.parse(filters.readLevel);
+		if (access !== this.qAccess) this.#apply({ access });
 	}
 
 	/** Reads the records of the type `label` names, keeping what the type declares of the query and clearing the rest (`queryOfType`).
@@ -417,7 +420,8 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		const pageRows = cards ? Math.min(this.limit, MAX_CARD_PAGE_ROWS) : Math.min(this.limit, MAX_PAGE_ROWS);
 
 		const expression = this.qExpression;
-		const queryKey = JSON.stringify({ label, textQuery, expression, sortBy: sortBy || "", sortOrder, offset: this.qOffset, limit: this.limit, layout: layout.layout });
+		const accessLevel = this.qAccess;
+		const queryKey = JSON.stringify({ label, textQuery, expression, accessLevel, sortBy: sortBy || "", sortOrder, offset: this.qOffset, limit: this.limit, layout: layout.layout });
 		// A query already under way serves a second fire of it (e.g. hashchange + initial connect).
 		if (this.#reading?.key === queryKey && this.#page.running)
 			return this.#page.settled().then(
@@ -426,7 +430,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 			);
 		const resultsChanged = queryKey !== this.#reading?.key;
 		if (resultsChanged) {
-			// The query changed: its type, its text, its order or its page. The previous query's rows are dropped now, so a row
+			// The query changed: its type, its text, its access level, its order or its page. The previous query's rows are dropped now, so a row
 			// of another query isn't clickable while this one is in flight. A click on such a row opens a record this query
 			// doesn't list. The new rows render when the read ends.
 			this.results = [];
@@ -436,7 +440,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		}
 		this.#refusal = undefined;
 		const payload: TPageQuery = {
-			accessLevel: this.qAccess,
+			accessLevel,
 			label,
 			...(expression === undefined ? {} : { expression }),
 			textQuery: textQuery || undefined,

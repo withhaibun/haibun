@@ -58,6 +58,34 @@ describe("shu-graph-query → viewQuery", () => {
 		expect(rows()).toEqual(["invoice"]);
 	});
 
+	it("leaves its rows as they are where the bar states the level it already reads at, as leaving the search box does under a press on a row", async () => {
+		const read = vi
+			.spyOn(QueryController.prototype, "run")
+			.mockResolvedValue({ vertices: [{ "@type": "File", id: "door-note" }], total: 1, saturated: false } as unknown as TGraphQueryResult);
+		const el = make();
+		viewQuery.set({ q: "door", offset: 40 }, HASH_WRITE.replacement);
+		await el.executeQuery();
+		el.setFilters({ readLevel: viewQuery.current.access });
+		await new Promise((turn) => setTimeout(turn));
+		expect([read.mock.calls.length, viewQuery.current.offset], "the query is read once, and its page stays").toEqual([1, 40]);
+	});
+
+	it("reads a level stated while the query is being read at another, and drops that read's rows", async () => {
+		const page = (id: string) => ({ vertices: [{ "@type": "File", id }], total: 1, saturated: false }) as unknown as TGraphQueryResult;
+		const first = Promise.withResolvers<TGraphQueryResult>();
+		const read = vi.spyOn(QueryController.prototype, "run").mockReturnValueOnce(first.promise).mockResolvedValueOnce(page("kept-privately"));
+		const el = make();
+		const rows = () => (el as unknown as { results: Array<{ id: string }> }).results.map(({ id }) => id);
+		viewQuery.set({ q: "door", access: Access.public }, HASH_WRITE.replacement);
+		const reading = el.executeQuery();
+		await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+		el.setFilters({ readLevel: Access.private });
+		await vi.waitFor(() => expect(read.mock.calls.map(([payload]) => payload.accessLevel)).toEqual([Access.public, Access.private]));
+		first.resolve(page("open"));
+		await reading;
+		await vi.waitFor(() => expect(rows()).toEqual(["kept-privately"]));
+	});
+
 	it("restoring a recorded search sets the store to its query", () => {
 		const el = make();
 		el.restoreSearch(ViewQuerySchema.parse({ q: "INBOX", label: "Email" }));
