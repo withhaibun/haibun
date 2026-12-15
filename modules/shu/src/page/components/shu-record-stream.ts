@@ -65,10 +65,13 @@ export class ShuRecordStream extends ShuElement<typeof EmptyStateSchema> {
 	#models = new WeakMap<TRecord, TCardModel>();
 	/** The page's active record: where it is a record of the stream's type that the selection doesn't hold, its card is selected,
 	 *  so a record activated in a column, the graph or the transcript is marked here as well. */
-	#subject = new SubjectController(this, (record) => {
+	#subject = new SubjectController(this, (record) => this.#selectActive(record));
+
+	/** Selects the card of the page's active record `record` where it is a record of the stream's type. */
+	#selectActive(record: SubjectController["record"]): void {
 		if (record === null || record.label !== this.concern?.label || this.#selected.has(record.id)) return;
 		this.select(record.id);
-	});
+	}
 
 	constructor() {
 		super(EmptyStateSchema);
@@ -118,6 +121,8 @@ export class ShuRecordStream extends ShuElement<typeof EmptyStateSchema> {
 	protected override willUpdate(changed: Map<PropertyKey, unknown>): void {
 		const concernChanged = changed.has("concern");
 		if (concernChanged) this.#models = new WeakMap();
+		// A record activated before the stream is given its type, as a reload's open column states one, is selected as the type is set.
+		if (concernChanged) this.#selectActive(this.#subject.record);
 		if (changed.has("layout") || concernChanged) this.#rethread();
 	}
 
