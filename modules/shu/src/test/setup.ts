@@ -15,6 +15,7 @@
  * what was missed.
  */
 
+import { curieOf } from "@haibun/core/lib/records/domains/unit.js";
 import { EARL_ASSERTION_EDGE, EARL_LABEL, EARL_RESULT_EDGE, OUTCOME_OF_VERDICT } from "@haibun/core/lib/domains/earl.js";
 import { LIMITED_TO_METHOD } from "@haibun/core/lib/step-discovery.js";
 import type { TRecordClaim } from "../page/domains/claims.js";
@@ -261,6 +262,8 @@ export function stepsShown(
 			stepperName: string;
 			stepName: string;
 			pattern: string;
+			/** The action phrase its stepper declares, where it declares one. */
+			phrase?: string;
 			description?: string;
 			/** The media type of the step's description, where the step declares one. */
 			descriptionMedia?: string;
@@ -378,16 +381,20 @@ export function makeEntityDispatch(over: {
 			const claim = subject === undefined ? undefined : claimsOf(subject)[Number(at)];
 			if (claim === undefined) throw new Error(`the test site doesn't hold the assertion ${String(params.id)}`);
 			const { test, verdict, proof, madeBy } = claim;
+			// The assertion states its step by reference, as a store returns it. A step the reader doesn't reach, such as one held at a narrower
+			// level, has no edge to it and reads by its id, which is the title such a claim states.
+			const step = { type: EARL_ASSERTION_EDGE.wasGeneratedBy, direction: "out", target: { "@id": recordIri(HAIBUN_RECORD_NAMESPACE.prefix, madeBy.label, madeBy.id) } };
 			return {
-				vertex: { id: params.id },
+				vertex: { id: params.id, [EARL_ASSERTION_EDGE.wasGeneratedBy]: [{ "@id": curieOf(madeBy) }] },
 				edges: [
 					{ type: EARL_ASSERTION_EDGE.test, direction: "out", target: { name: test } },
 					{ type: EARL_ASSERTION_EDGE.result, direction: "out", target: { id: `${String(params.id)} result`, outcome: OUTCOME_OF_VERDICT[verdict], info: proof } },
-					{ type: EARL_ASSERTION_EDGE.wasGeneratedBy, direction: "out", target: { "@id": recordIri(HAIBUN_RECORD_NAMESPACE.prefix, madeBy.label, madeBy.id) } },
+					...(madeBy.title === madeBy.id ? [] : [step]),
 				],
 				incomingCount: counted(0),
 				stale: { invalidation: null },
 				corrected: { correction: null },
+				taskStates: { tasks: [] },
 			};
 		}
 		if (method === "GraphStepper-getIndividualWithEdges" && params.label === EARL_LABEL.testResult) {
@@ -400,6 +407,7 @@ export function makeEntityDispatch(over: {
 				incomingCount: counted(0),
 				stale: { invalidation: null },
 				corrected: { correction: null },
+				taskStates: { tasks: [] },
 			};
 		}
 		if (method === "GraphStepper-getIndividualWithEdges") return over.entity(params);

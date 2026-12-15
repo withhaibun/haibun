@@ -5,11 +5,11 @@
 import * as z from "zod";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import type { TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
-import { QUEUED_STATUS } from "@haibun/core/lib/records/domains/queue.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import type { TCounted } from "@haibun/core/lib/domains/hypermedia.js";
 import { refOf, type TRef } from "./markdown.js";
 import { hasValue, manchesterOf } from "@haibun/core/lib/records/domains/class-expression.js";
+import { ACTION_STATUS } from "@haibun/core/lib/domains/action-status.js";
 
 /** A type a ticker works over, the field that states each record's status, and the values the field holds. */
 export type TTargetStatuses = { type: string; statusField: string; statuses: readonly string[] };
@@ -43,7 +43,7 @@ export type TAwaiting = { count: number; ref: TRef | null };
  *  potential. A type whose count wasn't read adds none and the reference is the first type, in the catalog's order, that has records waiting. */
 export function awaitingOf(counted: ReadonlyArray<{ type: string; counts: ReadonlyArray<{ status: string; count: TCounted | undefined }> }>): TAwaiting {
 	const waiting = counted
-		.map(({ type, counts }) => ({ type, total: counts.find(({ status }) => status === QUEUED_STATUS.potential)?.count?.total ?? 0 }))
+		.map(({ type, counts }) => ({ type, total: counts.find(({ status }) => status === ACTION_STATUS.potential)?.count?.total ?? 0 }))
 		.filter(({ total }) => total > 0);
 	const first = waiting[0];
 	return { count: waiting.reduce((sum, { total }) => sum + total, 0), ref: first === undefined ? null : (refOf(REF_DENOTES.type, { domain: first.type }) ?? null) };

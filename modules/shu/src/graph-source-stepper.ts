@@ -163,7 +163,21 @@ const GRAPH_SOURCE_DOMAINS: TDomainDefinition[] = [
 
 export default class GraphSourceStepper extends AStepper implements IHasCycles {
 	description = "The graph a page reads: a query, a count over a span, the clustered sample a graph view draws, and the reads a federated peer serves.";
-	cycles: IStepperCycles = { getConcerns: () => ({ domains: GRAPH_SOURCE_DOMAINS }) };
+	cycles: IStepperCycles = {
+		getConcerns: () => ({
+			domains: GRAPH_SOURCE_DOMAINS,
+			phrases: {
+				getIndividualWithEdges: "get individual with edges",
+				getSelectValues: "get select values for",
+				getClusteredQuads: "get clustered quads of each type",
+				showAxioms: "show axioms of",
+				clusteredGraphHoldsFromSite: "clustered graph holds from site",
+				federateGraphReads: "federate graph reads",
+				density: "run shape",
+				graphQuery: "graph query",
+			},
+		}),
+	};
 
 	steps = declareSteps({
 		getIndividualWithEdges: {
@@ -243,6 +257,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 		},
 		federateGraphReads: {
 			gwta: `federate graph reads from {where: ${DOMAIN_LINK}}`,
+			readsQualifiers: ["signingAs"],
 			description:
 				"Merges the peer instance at the link into this instance's view, stamping each of the peer's subjects with its site principal so the view groups by site, and returns the site of the federated reads. Fails, stating why, where the reads weren't federated.",
 			// Reads-first federation: a peer instance's clustered reads merge into this one's view, each of the peer's subjects

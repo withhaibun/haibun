@@ -47,6 +47,7 @@ import {
 	STALE_FIELD,
 	STALENESS_UNREAD,
 	type TCorrectionRead,
+	type TTaskStatesOfRead,
 	type TIndividualWithEdges,
 	type TStaleness,
 } from "@haibun/core/lib/records/domains/individual-with-edges.js";
@@ -94,6 +95,8 @@ async function askElseHeld<T>(scope: TReadScope, ask: (list: TStepList) => Promi
 const HELD_STALENESS: TStaleness = { unread: STALENESS_UNREAD.heldCopy };
 /** The held correction of a record the page reads from its held copy, which doesn't read the assertions as the instance either. */
 const HELD_CORRECTION: TCorrectionRead = { unread: STALENESS_UNREAD.heldCopy };
+/** A held copy's task states, which the page doesn't read. */
+const HELD_TASK_STATES: TTaskStatesOfRead = { unread: STALENESS_UNREAD.heldCopy };
 
 /** `page`, rows the page read from its held copy, each stating that the read didn't read its staleness, and where the query states
  *  `corrections`, that it didn't read its held correction. */
@@ -186,7 +189,7 @@ export const readIndividual = (scope: TReadScope, label: string, id: string, acc
 		},
 		async () => {
 			const held = await recordWithEdges(scope.held(), label, id, accessLevel);
-			return held === undefined ? undefined : { ...held, stale: HELD_STALENESS, corrected: HELD_CORRECTION };
+			return held === undefined ? undefined : { ...held, stale: HELD_STALENESS, corrected: HELD_CORRECTION, taskStates: HELD_TASK_STATES };
 		},
 	);
 

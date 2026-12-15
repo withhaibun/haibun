@@ -141,9 +141,6 @@ export const GraphQueryFieldsSchema = z
 		/** The count of the page's first records that each carry their outgoing edges under `EDGES_FIELD`, read in the same read, from 1 to
 		 *  `MAX_REACHING_RECORDS`. A read of records that hold more than `MAX_REACHED_EDGES` outgoing edges is refused. */
 		withEdges: z.number().int().min(1).max(MAX_REACHING_RECORDS).optional(),
-		/** When true, each record of the page carries its task states under `TASK_STATES_FIELD`, read in one bounded read of the
-		 *  page's records (`readTaskStates`). A read that doesn't state it reads the records alone. Only the page sets it. */
-		taskStates: uiOnly(z.literal(true).optional()),
 		/** When true, each record of the page carries its held correction under `CORRECTED_FIELD`, read in one bounded read of the page's
 		 *  claims and their assertions (`correctionsOfRecords`). A read that doesn't state it reads the records alone. Only the page sets it. */
 		corrections: uiOnly(z.literal(true).optional()),

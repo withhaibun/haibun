@@ -6,28 +6,12 @@
 import * as z from "zod";
 import { LinkRelations } from "../../domains/resources.js";
 import { PersistedVertexSchema } from "../../domains/resource-identity.js";
-import {
-	REFUSAL_TERMS,
-	SCHEMA_ACTIVE_ACTION_STATUS,
-	SCHEMA_COMPLETED_ACTION_STATUS,
-	SCHEMA_FAILED_ACTION_STATUS,
-	SCHEMA_POTENTIAL_ACTION_STATUS,
-	SCHEMA_SCHEDULED_TIME,
-} from "../../domains/vocabularies.js";
+import { REFUSAL_TERMS, SCHEMA_SCHEDULED_TIME } from "../../domains/vocabularies.js";
+import { ACTION_STATUS } from "../../domains/action-status.js";
 import type { TBackoff, TTogether } from "../../domains/pacing.js";
 import { RefusalCauseSchema, type TRefusalCause } from "../../domains/refusal.js";
 import { RemedySchema, type TRemedy } from "../../transport/domains/rpc-wire.js";
 import type { TSearchCondition } from "../../steps/domains/quad-types.js";
-
-/** How a queued record stands: potential until an attempt holds it, active while one does, and completed or failed once its attempts
- *  end. */
-export const QUEUED_STATUS = {
-	potential: SCHEMA_POTENTIAL_ACTION_STATUS,
-	active: SCHEMA_ACTIVE_ACTION_STATUS,
-	completed: SCHEMA_COMPLETED_ACTION_STATUS,
-	failed: SCHEMA_FAILED_ACTION_STATUS,
-} as const;
-export type TQueuedStatus = (typeof QUEUED_STATUS)[keyof typeof QUEUED_STATUS];
 
 /** The field a queue reads its due records by, the earliest first: when each one's next attempt is due, when an active one's hold
  *  ends, or when an ended one's last attempt began. */
@@ -37,7 +21,7 @@ export const QUEUE_ORDER = "scheduledTime";
 export const QUEUE_STATUS_FIELD = "actionStatus";
 
 /** The fields of a queued record that is due at `now` and that no attempt has held. */
-export const dueAt = (now: Date) => ({ [QUEUE_STATUS_FIELD]: QUEUED_STATUS.potential, attempts: 0, [QUEUE_ORDER]: now.toISOString() });
+export const dueAt = (now: Date) => ({ [QUEUE_STATUS_FIELD]: ACTION_STATUS.potential, attempts: 0, [QUEUE_ORDER]: now.toISOString() });
 /** The fields that make a queued record the store holds due again at `now`: a null removes the end of its last attempt, so a record is
  *  never scheduled after it ended. */
 export const dueAgainAt = (now: Date) => ({ ...dueAt(now), endedAtTime: null });
@@ -47,7 +31,7 @@ export const QueuedFields = {
 	id: z.string(),
 	/** The level the record is held at, which each write of the record's attempts states again. */
 	accessLevel: PersistedVertexSchema.shape.accessLevel,
-	[QUEUE_STATUS_FIELD]: z.enum(QUEUED_STATUS),
+	[QUEUE_STATUS_FIELD]: z.enum(ACTION_STATUS),
 	/** How many attempts held the record. An attempt counts as it begins, so a process that ends during one counts it. */
 	attempts: z.number().int().nonnegative(),
 	/** When the next attempt is due; while the record is active, when the attempt's hold on it ends; once it ended, when its last attempt

@@ -3,16 +3,14 @@
  * forecasts. Each figure is read from those records alone, so a narrowed view states the figures of what it narrowed to, and each
  * names the records it is read from, so a reader opens and checks them.
  */
-import { recordTimeMs, timeAfter } from "@haibun/core/lib/actuality/domains/record-time.js";
-import { LinkRelations, isSubPropertyOf } from "@haibun/core/lib/domains/resources.js";
+import { valueAt } from "@haibun/core/lib/domains/item-at.js";
+import { workFieldsOf } from "@haibun/core/lib/records/derivations/work-fields.js";
 import { forecastRecordsOf, planForecastOf, type TForecastPart, type TPlanForecast, type TPlanRecord } from "@haibun/core/lib/records/domains/plan-forecast.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import type { RelOf } from "./gantt-model.js";
 import { isReference, type SceneNode } from "./node-presenters.js";
 
-const STATUS = LinkRelations.ACTION_STATUS.rel;
-const ESTIMATED = LinkRelations.ESTIMATED_DURATION.rel;
 /** What the records a view draws state together: the records, the work they estimate with the records that estimate it, and the finish
  *  their unfinished work forecasts with the records each of its figures is read from, absent where they state no work to forecast. */
 export type TDrawnSummary = {
@@ -33,25 +31,25 @@ export function drawnSummaryOf(
 	now: number,
 ): TDrawnSummary {
 	const drawn = new Map([...records].filter((record) => !record.isCluster && !isReference(record)).map(({ id, type }) => [id, { label: type, id }]));
-	const rows = new Map<string, TRow>();
-	const stated = (name: TRecordName): TRow => {
-		const held = rows.get(name.id);
-		if (held !== undefined) return held;
-		const fresh: TRow = { name, effortMs: 0 };
-		rows.set(name.id, fresh);
-		return fresh;
-	};
-	for (const quad of quads) {
-		const rel = relOf(quad.predicate, quad.namedGraph);
-		const name = drawn.get(quad.subject);
-		if (name === undefined) continue;
-		if (rel !== STATUS && rel !== ESTIMATED && !isSubPropertyOf(rel, LinkRelations.START_TIME.rel) && !isSubPropertyOf(rel, LinkRelations.END_TIME.rel)) continue;
-		const row = stated(name);
-		if (rel === STATUS) row.status = String(quad.object);
-		else if (rel === ESTIMATED) row.effortMs = timeAfter(0, String(quad.object)) ?? 0;
-		else if (isSubPropertyOf(rel, LinkRelations.START_TIME.rel)) row.startedMs = recordTimeMs(quad.object);
-		else row.endedMs = recordTimeMs(quad.object);
-	}
+	const statements = new Map<string, TQuad[]>();
+	for (const quad of quads) if (drawn.has(quad.subject)) statements.set(quad.subject, [...(statements.get(quad.subject) ?? []), quad]);
+	const rows = new Map(
+		[...statements].map(([subject, held]): [string, TRow] => {
+			const { status, effortMs, agent, starts, ends } = workFieldsOf(held.map((quad) => [relOf(quad.predicate, quad.namedGraph), quad.object] as const));
+			const name = valueAt(drawn, subject, "a drawn record");
+			return [
+				subject,
+				{
+					name,
+					status,
+					effortMs,
+					agent: agent ?? null,
+					startedMs: starts.length === 0 ? undefined : Math.min(...starts),
+					endedMs: ends.length === 0 ? undefined : Math.max(...ends),
+				},
+			];
+		}),
+	);
 	const namesOf = (held: readonly TRow[]): TRecordName[] => held.map(({ name }) => name);
 	const estimating = [...rows.values()].filter((row) => row.effortMs > 0);
 	const effort = { ms: estimating.reduce((work, row) => work + row.effortMs, 0), records: namesOf(estimating) };

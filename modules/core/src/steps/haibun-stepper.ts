@@ -177,6 +177,39 @@ class Haibun extends AStepper implements IHasCycles {
 	}
 	cycles: IStepperCycles = {
 		getConcerns: () => ({
+			phrases: {
+				useStoreAt: "use store at",
+				onHost: "on host",
+				showSteps: "show steps",
+				showStepDefinitions: "show step definitions",
+				matching: "matching",
+				counting: "counting",
+				limitedTo: "limited to",
+				orderedBy: "ordered by",
+				orderedByDescending: "ordered by descending",
+				skipping: "skipping",
+				limitedPer: "limited to per",
+				whose: "whose",
+				exactly: "exactly",
+				atLeast: "at least",
+				since: "since",
+				before: "before",
+				asOf: "as of",
+				atAccess: "at access",
+				assuming: "assuming",
+				statesOutcome: "states against",
+				atStore: "at store",
+				forEach: "for each of",
+				validateStep: "validate step",
+				until: "until within",
+				backgrounds: "Backgrounds",
+				nothing: "pass",
+				feature: "Feature",
+				scenario: "Scenario",
+				endsWith: "ends with",
+				pause: "pause for",
+				comment: "comment",
+			},
 			domains: [
 				declareDomain({
 					selectors: [DOMAIN_STEP_SUMMARIES],
@@ -236,6 +269,7 @@ class Haibun extends AStepper implements IHasCycles {
 	steps = declareSteps({
 		useStoreAt: {
 			gwta: `use store at {where: ${DOMAIN_LINK}} for {types: ${DOMAIN_PERSISTED_TYPES}}`,
+			readsQualifiers: ["signingAs"],
 			description:
 				"Mounts another instance's store at the link, routing the stated persisted types to it so their records are held there. It returns the store's site and the routed types, and refuses where the world store can't register a backing store.",
 			// Mounting moves every record of the routed types into the new store, so the step writes the types it gives it whole.
@@ -256,6 +290,7 @@ class Haibun extends AStepper implements IHasCycles {
 
 		onHost: {
 			gwta: qualifierPattern(QUALIFIER.onHost),
+			readsQualifiers: ["signingAs"],
 			description:
 				"Proves the statement at the host by the host's id: each step of the statement, with the contexts and combinators it states, is sent to that host, which opens each context against its own store under the caller's verified call. A waypoint's outcome is applied here, with the lines of its proof sent to the host. It returns the statement's products.",
 			// A proof judges the step by its statement, but the step itself is a write: it requires its own action, and it is dispatched and recorded as one.

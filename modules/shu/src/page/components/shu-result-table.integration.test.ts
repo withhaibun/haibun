@@ -83,3 +83,17 @@ test("where its columns don't fit, header and rows scroll sideways together, and
 	expect(layout.rowLefts).toEqual(layout.headerLefts);
 	expect(opened.pageErrors).toEqual([]);
 });
+
+test("a press on the total reaches its link, which opens what the rows count", { timeout: 2 * SHOWS_MS }, async () => {
+	await layoutWith(3);
+	const reached = await opened.page.evaluate(() => {
+		const root = document.querySelector("shu-result-table")?.shadowRoot;
+		const link = root?.querySelector(".result-total [href]");
+		if (!root || !link) throw new Error("the table doesn't show its total as a link");
+		const box = link.getBoundingClientRect();
+		const hit = root.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+		return hit !== null && (hit === link || link.contains(hit));
+	});
+	expect(reached).toBe(true);
+	expect(opened.pageErrors).toEqual([]);
+});

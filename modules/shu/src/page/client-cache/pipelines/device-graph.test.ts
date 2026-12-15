@@ -79,7 +79,7 @@ describe("the reads the site serves, made of the graph this page caches", () => 
 	it("lists a type's records, narrowed by a field and windowed", async () => {
 		expect((await readUpTo(store, { accessLevel: AccessQuery.all, label: "Email" }, MAX_PAGE_ROWS)).length).toBe(2);
 		expect(await readUpTo(store, { accessLevel: AccessQuery.all, label: "Email", filters: equalTo({ folder: "Sent" }) }, MAX_PAGE_ROWS)).toEqual([
-			{ "@id": heldRecordIri("Email", "b"), "@type": "Email", folder: "Sent", subject: "two", accessLevel: Access.public },
+			{ "@id": heldRecordIri("Email", "b"), "@type": "Email", id: "b", folder: "Sent", subject: "two", accessLevel: Access.public },
 		]);
 		const window = await store.readRecords(GraphQuerySchema.parse({ label: "Email", accessLevel: AccessQuery.all, offset: 1, bound: pageBound(1) }));
 		expect(

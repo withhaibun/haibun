@@ -13,7 +13,19 @@ const STATUSES = ["schema:PotentialActionStatus", "schema:CompletedActionStatus"
 const subscribed: Array<(events: TEvent[]) => void> = [];
 /** The count each read returns, which a test sets. */
 const held = { total: 3, saturated: false };
-const counted = vi.fn((_label: string, _expression: string) => Promise.resolve({ ok: true as const, value: { ...held } }));
+/** The count reads the page holds outstanding, and the most of them outstanding at once. */
+let live = 0;
+let peak = 0;
+const counted = vi.fn((_label: string, _expression: string) => {
+	live += 1;
+	peak = Math.max(peak, live);
+	return Promise.resolve()
+		.then(() => ({ ok: true as const, value: { ...held } }))
+		.then((outcome) => {
+			live -= 1;
+			return outcome;
+		});
+});
 vi.mock("./read-controller.js", () => ({ statusCountRead: (label: string, expression: string) => counted(label, expression) }));
 vi.mock("./event-stream-controller.js", () => ({
 	hasEventStream: () => true,
@@ -45,6 +57,7 @@ describe("TargetCountsController", () => {
 		await vi.waitFor(() => expect(host.targets.counts).toHaveLength(2));
 		expect(host.targets.counts[0]?.counts.map(({ status }) => status)).toEqual(STATUSES);
 		expect(counted, "each status of each type is counted once").toHaveBeenCalledTimes(STATUSES.length * 2);
+		expect(peak, "the page reads one count at a time, so its counts don't fill the store's queue ahead of a reader's own read").toBe(1);
 		held.saturated = true;
 		for (const onBatch of subscribed) onBatch([writeOf("Note")]);
 		expect(counted, "a change of another type doesn't count again").toHaveBeenCalledTimes(STATUSES.length * 2);

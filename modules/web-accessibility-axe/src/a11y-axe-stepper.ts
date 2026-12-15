@@ -17,7 +17,7 @@ type TGetsPage = { getPage: () => Promise<Page> };
 class A11yStepper extends AStepper implements IHasOptions, IHasCycles {
 	description =
 		"Checks the current page with axe, records the result of each rule that applies to it as an EARL assertion, and passes when the page's serious and moderate accessibility violations are within the given counts.";
-	cycles = { getConcerns: () => ({ domains: earlDomainDefinitions }) };
+	cycles = { getConcerns: () => ({ domains: earlDomainDefinitions, phrases: { checkA11yRuntime: "page is accessible" } }) };
 	options = { [StepperKinds.STORAGE]: { desc: "Storage for results", parse: stringOrError } };
 	pageGetter?: TGetsPage;
 	storage?: AStorage;
@@ -31,6 +31,7 @@ class A11yStepper extends AStepper implements IHasOptions, IHasCycles {
 		{
 			checkA11yRuntime: {
 				gwta: `page is accessible accepting serious {serious:number} and moderate {moderate:number}`,
+				readsQualifiers: ["atAccess", "atStore"],
 				description:
 					"Checks the page the runtime holds with axe, records the result of each rule that applies to it as an EARL assertion, saves the report as an HTML artifact where a storage stepper keeps artifacts, and passes when the page's serious and moderate violations are within the given counts. Fails where the runtime doesn't hold a page, and where the page's serious or moderate violations exceed the counts accepted, stating the counts found and the counts accepted.",
 				// The check's EARL assertions record a check actuality made, which actuality writes in any step, so the contract's changes are empty.

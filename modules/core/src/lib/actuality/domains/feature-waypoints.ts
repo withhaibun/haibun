@@ -32,6 +32,7 @@ export type TFeatureWaypointsRecord = z.infer<typeof FeatureWaypointsSchema>;
 // X-DECISION: a feature's relations to its waypoints are public, as the lines and the outcomes they name are, so a reader at each level
 // reads the same Unification view.
 export const featureWaypointsDomainDefinition: TDomainDefinition = declareDomain({
+	noun: { singular: "waypoint list", plural: "waypoint lists" },
 	selectors: [FEATURE_WAYPOINTS_DOMAIN],
 	schema: FeatureWaypointsSchema,
 	description: "A feature's relations to its waypoints: the outcome of each waypoint it uses, defines and establishes.",

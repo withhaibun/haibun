@@ -29,7 +29,7 @@ import { getPropertyDefinition, relationOfPredicate, typeShownIn } from "../../c
 import { callStep, recordEvidenceRead, recordRead } from "../../controllers/read-controller.js";
 import { findStep } from "../../controllers/registry-controller.js";
 import type { TCallOutcome } from "../../pipelines/call-step.js";
-import type { TPageRefusal } from "../../domains/refusal.js";
+import { noteReadAgain, type TPageRefusal } from "../../domains/refusal.js";
 import { SubjectController } from "../../controllers/subject-controller.js";
 import { ShuElement, type TLinkedData } from "../../components/shu-element.js";
 import { disclosure, listWith, shuBaseStyles, SHU_ACCENT_CSS, SHU_METADATA_CSS } from "../../components/styles.js";
@@ -229,7 +229,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 		const records = new Map(frames.flatMap(({ fact }) => (fact === undefined ? [] : [[`${fact.of.persistedAs}:${fact.of.id}`, fact.of] as const])));
 		const read = new Map(await Promise.all([...records].map(async ([curie, record]) => [curie, await passagesOf(record)] as const)));
 		const refused = [...read.values()].find((outcome) => !outcome.ok);
-		if (refused !== undefined && !refused.ok) this.#passagesRefusal = refused.refusal;
+		if (refused !== undefined && !refused.ok) this.#passagesRefusal = noteReadAgain(refused.refusal, () => void this.readPassages(frames));
 		this.#passages = new Map(
 			frames.flatMap(({ name, fact }) => {
 				const cited = fact === undefined ? undefined : read.get(`${fact.of.persistedAs}:${fact.of.id}`);
@@ -282,7 +282,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 				}),
 			running: () => html`<p>reading the graph as ${sourceFormat(this.state.format).label}…</p>`,
 			completed: (axioms) => this.renderAxioms(axioms),
-			failed: (refusal) => html`<shu-refusal .refusal=${refusal} .readAgain=${() => void this.#axioms.run()}></shu-refusal>`,
+			failed: (refusal) => html`<shu-refusal .refusal=${refusal}></shu-refusal>`,
 		});
 	}
 
@@ -302,7 +302,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 				<button type="button" title=${`download the ${format.label} text as ${file}`} @click=${() => saveFile(axioms.text, file)}>⤓</button>
 			</div>
 			${this.#selection ? html`<p data-concern=${SHU_CONCERNS["graph-source-edge-declaration"]}>${this.renderEdgeDeclaration(this.#selection)}</p>` : nothing}
-			${this.#passagesRefusal === undefined ? nothing : html`<shu-refusal .refusal=${this.#passagesRefusal} .readAgain=${() => void this.readPassages(axioms.frames)}></shu-refusal>`}
+			${this.#passagesRefusal === undefined ? nothing : html`<shu-refusal .refusal=${this.#passagesRefusal}></shu-refusal>`}
 			<ol data-concern=${SHU_CONCERNS["graph-source-lines"]} ${labelledAs(`${LOGIC_VIEW.name}: the axioms in ${format.label}`)} @keydown=${this.onKey} @click=${this.onPress} @focusin=${this.onFocus}>
 				${axioms.frames.map(
 					(frame) =>
@@ -327,7 +327,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 		if (evaluated === undefined)
 			return html` <button type="button" data-concern=${SHU_CONCERNS["graph-source-evaluate"]} title=${`${LOGIC_VIEW.evaluate} the claim of ${frame.name}`} @click=${evaluate}>${LOGIC_VIEW.evaluate}</button>`;
 		if ("running" in evaluated) return html` <span class="status">${this.#status.holds("evaluating…")}</span>`;
-		if (!evaluated.ok) return html`<shu-refusal .refusal=${evaluated.refusal} .readAgain=${evaluate}></shu-refusal>`;
+		if (!evaluated.ok) return html`<shu-refusal .refusal=${evaluated.refusal}></shu-refusal>`;
 		const { verdict, reason } = evaluated.value;
 		const badge = {
 			badge: { state: verdict, derivation: this.derivationOf(frame, claim) },
@@ -355,7 +355,8 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 		this.requestUpdate();
 		const why = `the claim of ${name}`;
 		const held = await callStep(claim.method, claim.params, why, z.unknown());
-		const outcome: TCallOutcome<TEvaluated> = held.ok ? { ok: true, value: { verdict: VERDICT.proved } } : await this.unheld(claim, why, held);
+		const unheld = held.ok ? { ok: true as const, value: { verdict: VERDICT.proved } } : await this.unheld(claim, why, held);
+		const outcome: TCallOutcome<TEvaluated> = unheld.ok ? unheld : { ok: false, refusal: noteReadAgain(unheld.refusal, () => void this.evaluate(name, claim)) };
 		this.#evaluated = new Map([...this.#evaluated, [name, outcome]]);
 		this.requestUpdate();
 	}

@@ -149,3 +149,9 @@ export function placeOffscreen(ego: TEgoGraph, view: TEgoView): TEgoPlaced[] {
 	relax(placed, center, view);
 	return placed;
 }
+
+/** Returns the curve of the link to every neighbour the viewport shows whole: the link a virtual centre (a search's node, which
+ *  the scene doesn't draw) states itself with, where `placeOffscreen` returns the outside ones as chips. */
+export function drawnLinks(ego: TEgoGraph, view: TEgoView): XYZ[][] {
+	return ego.neighbours.filter((n) => within(view.project(n.node), 1)).map((n) => spokeOf(n, ego.center, 1));
+}

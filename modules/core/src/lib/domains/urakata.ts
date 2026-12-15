@@ -67,6 +67,7 @@ export const urakataIdDomainDefinition: TDomainDefinition = declareDomain({
  */
 const DOMAIN_URAKATA_TASK = "urakata-task";
 export const urakataTaskDomainDefinition: TDomainDefinition = declareDomain({
+	noun: { singular: "ticker", plural: "tickers" },
 	selectors: [DOMAIN_URAKATA_TASK],
 	schema: UrakataSchema,
 	description:

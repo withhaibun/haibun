@@ -34,6 +34,7 @@ const labelVisual = (text: string): LabelVisual => ({
 	object: { position: { x: 0, y: 0, z: 0, set: () => undefined }, scale: { x: 1, y: 1, z: 1, set: () => undefined }, renderOrder: 0 },
 	text,
 	color: "#555555",
+	halo: undefined,
 	opacity: 1,
 	bounds: undefined,
 	faceCamera: () => undefined,

@@ -119,7 +119,9 @@ describe("shu-step-detail", () => {
 		await el.updateComplete;
 		const t = text(el);
 		expect(t, "a step the page cannot read reports that, rather than claiming that the step doesn't exist").toContain("Step [0.2] wasn't read.");
-		expect(refusalOf(el)?.textContent, "a site that doesn't respond offers a read again").toContain("Read again");
+		expect(refusalOf(el)?.textContent, "a site that doesn't respond offers a read again of the very call that failed").toContain(
+			"Read GraphSourceStepper-getIndividualWithEdges again",
+		);
 		expect(t).not.toContain("myVar");
 	});
 

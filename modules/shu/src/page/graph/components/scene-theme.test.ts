@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { markColors, paletteOf, type TThemeToken } from "./scene-theme.js";
+import { highlightRecolor, markColors, paletteOf, type TThemeToken } from "./scene-theme.js";
 import { TYPE_PALETTE } from "../derivations/type-colors.js";
 import { THEMES, contrastRatio, hexTokens, themeBlock, type TTheme } from "../../components/theme-tokens.test-fake.js";
 
@@ -42,6 +42,31 @@ describe.each(THEMES)("the %s theme's palette in monochrome", (theme) => {
 
 	it("draws edges at less contrast than the foreground", () => {
 		expect(contrastRatio(palette.edgeLine, palette.background)).toBeLessThan(contrastRatio(palette.sceneText, palette.background));
+	});
+
+	it("draws a highlighted mark inverted, its fill set apart from every other mark's at 3:1 and its text at 4.5:1 on it (WCAG 1.4.1)", () => {
+		const highlighted = palette.highlighted;
+		if (highlighted === undefined) throw new Error(`${theme}: the monochrome palette doesn't state a highlighted mark's colours`);
+		expect(contrastRatio(highlighted.fill, surface), `${theme}: a highlighted fill beside a mark's`).toBeGreaterThanOrEqual(SHAPE_CONTRAST);
+		expect(contrastRatio(highlighted.text, highlighted.fill), `${theme}: a highlighted mark's text`).toBeGreaterThanOrEqual(TEXT_CONTRAST);
+	});
+});
+
+describe("a highlight's recolouring", () => {
+	const base = { fill: "base", text: "base-text", outline: "base-line" };
+	const lit = { fill: "lit", text: "lit-text", outline: "lit-line" };
+
+	it("draws a mark in the highlighted colours while it is highlighted and in its own after, once for each change", () => {
+		const drawn: string[] = [];
+		const set = highlightRecolor(base, lit, ({ fill }) => drawn.push(fill));
+		for (const on of [false, true, true, false]) set(on);
+		expect(drawn).toEqual(["lit", "base"]);
+	});
+
+	it("doesn't recolour where the palette states no highlighted colours, as one in colour doesn't", () => {
+		const drawn: string[] = [];
+		highlightRecolor(base, paletteOf(tokenOf("light"), 13, false).highlighted, ({ fill }) => drawn.push(fill))(true);
+		expect(drawn).toEqual([]);
 	});
 });
 

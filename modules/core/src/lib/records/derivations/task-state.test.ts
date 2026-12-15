@@ -7,14 +7,14 @@ import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { individualRemedy } from "../../domains/references.js";
 import { itemAt } from "../../domains/item-at.js";
 import { WAYPOINT_NAMESPACE } from "../../domains/vocabularies.js";
-import { QUEUED_STATUS, type TQueuedStatus } from "../domains/queue.js";
 import { InvalidationSchema } from "../domains/invalidation.js";
 import { TASK_STATE, incompleteSaid, TaskReadSchema, TaskRecordSchema, type TTaskEdge, type TTaskRead, type TTaskRecord, type TTaskStatesResult } from "../domains/task-state.js";
 import { taskStates } from "./task-state.js";
+import { ACTION_STATUS, type TActionStatus } from "../../domains/action-status.js";
 
 const ACTION = "Action";
 const AT = "2026-12-06T00:00:00.000Z";
-const task = (id: string, actionStatus: TQueuedStatus): TTaskRecord => ({ persistedAs: ACTION, id, actionStatus });
+const task = (id: string, actionStatus: TActionStatus): TTaskRecord => ({ persistedAs: ACTION, id, actionStatus });
 const edge = (from: string, rel: string, to: string, toType = ACTION): TTaskEdge => ({ subject: { persistedAs: ACTION, id: from }, rel, object: { persistedAs: toType, id: to } });
 const waypoint = `${WAYPOINT_NAMESPACE}${encodeURIComponent("the release is signed")}`;
 const read = (tasks: TTaskRecord[], edges: TTaskEdge[] = [], verdicts: TTaskRead["verdicts"] = [], unresolved: TTaskRead["unresolved"] = []): TTaskRead => ({
@@ -23,7 +23,7 @@ const read = (tasks: TTaskRecord[], edges: TTaskEdge[] = [], verdicts: TTaskRead
 	verdicts,
 	unresolved,
 });
-const queued = { actionStatus: QUEUED_STATUS.completed, attempts: 1, scheduledTime: AT, atTime: AT, generatedAtTime: AT, accessLevel: Access.private };
+const queued = { actionStatus: ACTION_STATUS.completed, attempts: 1, scheduledTime: AT, atTime: AT, generatedAtTime: AT, accessLevel: Access.private };
 const invalidationOf = (id: string, depth: number) => InvalidationSchema.parse({ ...queued, id: `i-${id}`, invalidatedType: ACTION, invalidatedId: id, depth });
 
 /** The states of each task of a result that isn't refused, by its id. */
@@ -33,42 +33,115 @@ function statesOf(result: TTaskStatesResult): Record<string, readonly string[]> 
 }
 
 describe("taskStates", () => {
+	it("waits for the prerequisites of the task it is part of, and reads a task completed only where each of its parts is completed", () => {
+		const tasks = [
+			task("lane", ACTION_STATUS.potential),
+			task("row", ACTION_STATUS.potential),
+			task("first", ACTION_STATUS.active),
+			task("done", ACTION_STATUS.completed),
+			task("part", ACTION_STATUS.active),
+		];
+		const edges = [
+			edge("row", LinkRelations.PART_OF.rel, "lane"),
+			edge("lane", LinkRelations.REQUIRES.rel, "first"),
+			edge("part", LinkRelations.PART_OF.rel, "done"),
+			edge("first", LinkRelations.REQUIRES.rel, "done"),
+		];
+		const result = taskStates(read(tasks, edges));
+		if ("refused" in result) throw new Error("the read is refused");
+		const of = (id: string) => result.tasks.find((states) => states.id === id);
+		expect(of("row")?.states, "its lane's prerequisite is active").toEqual([TASK_STATE.open, TASK_STATE.blocked]);
+		expect(of("row")?.waitsFor).toEqual([{ persistedAs: ACTION, id: "first" }]);
+		expect(of("first")?.states, "a completed prerequisite with an active part").toEqual([TASK_STATE.open, TASK_STATE.blocked]);
+		expect(of("first")?.waitsFor).toEqual([{ persistedAs: ACTION, id: "done" }]);
+	});
+
+	it("states each prerequisite the read holds, completed or not, its own and those of the task it is part of, which a schedule places it after", () => {
+		const tasks = [task("lane", ACTION_STATUS.potential), task("row", ACTION_STATUS.potential), task("first", ACTION_STATUS.completed), task("second", ACTION_STATUS.active)];
+		const edges = [
+			edge("row", LinkRelations.PART_OF.rel, "lane"),
+			edge("lane", LinkRelations.REQUIRES.rel, "first"),
+			edge("row", LinkRelations.DEPENDS_ON.rel, "second"),
+			edge("row", LinkRelations.REQUIRES.rel, "second"),
+			edge("row", LinkRelations.REQUIRES.rel, "absent"),
+		];
+		const result = taskStates(read(tasks, edges));
+		if ("refused" in result) throw new Error("the read is refused");
+		const of = (id: string) => result.tasks.find((states) => states.id === id);
+		expect(of("row")?.prerequisites, "each once, the read's absent record left to its unresolved prerequisites").toEqual([
+			{ persistedAs: ACTION, id: "second" },
+			{ persistedAs: ACTION, id: "first" },
+		]);
+		expect(of("row")?.waitsFor).toEqual([{ persistedAs: ACTION, id: "second" }]);
+		expect(of("first")?.prerequisites).toEqual([]);
+	});
+
+	it("reads a potential task whose prerequisites and parts are completed as ready, and an active one as unblocked only", () => {
+		const tasks = [
+			task("next", ACTION_STATUS.potential),
+			task("doing", ACTION_STATUS.active),
+			task("done", ACTION_STATUS.completed),
+			task("lane", ACTION_STATUS.potential),
+			task("open-part", ACTION_STATUS.potential),
+		];
+		const edges = [edge("next", LinkRelations.REQUIRES.rel, "done"), edge("doing", LinkRelations.REQUIRES.rel, "done"), edge("open-part", LinkRelations.PART_OF.rel, "lane")];
+		expect(statesOf(taskStates(read(tasks, edges)))).toMatchObject({
+			next: [TASK_STATE.open, TASK_STATE.unblocked, TASK_STATE.ready],
+			doing: [TASK_STATE.open, TASK_STATE.unblocked],
+			lane: [TASK_STATE.open, TASK_STATE.unblocked],
+		});
+	});
+
 	it("reads a prerequisite through dcterms:requires and through dependsOn, each a subproperty of intervalAfter", () => {
-		const tasks = [task("a", QUEUED_STATUS.potential), task("b", QUEUED_STATUS.active), task("c", QUEUED_STATUS.completed), task("d", QUEUED_STATUS.potential)];
+		const tasks = [task("a", ACTION_STATUS.potential), task("b", ACTION_STATUS.active), task("c", ACTION_STATUS.completed), task("d", ACTION_STATUS.potential)];
 		const states = statesOf(taskStates(read(tasks, [edge("a", LinkRelations.REQUIRES.rel, "b"), edge("d", LinkRelations.DEPENDS_ON.rel, "c")])));
-		expect(states).toEqual({ a: [TASK_STATE.open, TASK_STATE.blocked], b: [TASK_STATE.open, TASK_STATE.unblocked], c: [], d: [TASK_STATE.open, TASK_STATE.unblocked] });
+		expect(states).toEqual({
+			a: [TASK_STATE.open, TASK_STATE.blocked],
+			b: [TASK_STATE.open, TASK_STATE.unblocked],
+			c: [],
+			d: [TASK_STATE.open, TASK_STATE.unblocked, TASK_STATE.ready],
+		});
 	});
 
 	it("reads a task whose prerequisite the read doesn't return as neither blocked nor unblocked", () => {
-		expect(statesOf(taskStates(read([task("a", QUEUED_STATUS.potential)], [edge("a", LinkRelations.REQUIRES.rel, "absent")])))).toEqual({ a: [TASK_STATE.open] });
+		expect(statesOf(taskStates(read([task("a", ACTION_STATUS.potential)], [edge("a", LinkRelations.REQUIRES.rel, "absent")])))).toEqual({ a: [TASK_STATE.open] });
 	});
 
 	it("reads a task whose prerequisite the read lists as unresolved as blocked, never unblocked, and lists it with the task", () => {
 		const absent = { persistedAs: ACTION, id: "absent" };
-		const tasks = [task("a", QUEUED_STATUS.potential), task("b", QUEUED_STATUS.completed), task("c", QUEUED_STATUS.potential)];
+		const tasks = [task("a", ACTION_STATUS.potential), task("b", ACTION_STATUS.completed), task("c", ACTION_STATUS.potential)];
 		const edges = [edge("a", LinkRelations.REQUIRES.rel, "absent"), edge("c", LinkRelations.REQUIRES.rel, "b")];
 		const result = taskStates(read(tasks, edges, [], [{ task: { persistedAs: ACTION, id: "a" }, prerequisite: absent }]));
 		if ("refused" in result) throw new Error("the read is refused");
 		expect(result.tasks.map(({ id, states, unresolved }) => ({ id, states, unresolved }))).toEqual([
 			{ id: "a", states: [TASK_STATE.open, TASK_STATE.blocked], unresolved: [absent] },
 			{ id: "b", states: [], unresolved: [] },
-			{ id: "c", states: [TASK_STATE.open, TASK_STATE.unblocked], unresolved: [] },
+			{ id: "c", states: [TASK_STATE.open, TASK_STATE.unblocked, TASK_STATE.ready], unresolved: [] },
 		]);
 	});
 
 	it("reads a completed task whose prerequisite is unresolved as holding no blocked state", () => {
 		const unresolved = [{ task: { persistedAs: ACTION, id: "a" }, prerequisite: { persistedAs: ACTION, id: "absent" } }];
-		expect(statesOf(taskStates(read([task("a", QUEUED_STATUS.completed)], [edge("a", LinkRelations.REQUIRES.rel, "absent")], [], unresolved)))).toEqual({ a: [] });
+		expect(statesOf(taskStates(read([task("a", ACTION_STATUS.completed)], [edge("a", LinkRelations.REQUIRES.rel, "absent")], [], unresolved)))).toEqual({ a: [] });
 	});
 
 	it("reads a task that another record replaces as superseded", () => {
-		const tasks = [task("old", QUEUED_STATUS.potential), task("new", QUEUED_STATUS.active)];
+		const tasks = [task("old", ACTION_STATUS.potential), task("new", ACTION_STATUS.active)];
 		const states = statesOf(taskStates(read(tasks, [edge("new", LinkRelations.REPLACES.rel, "old")])));
 		expect(states).toEqual({ old: [TASK_STATE.open, TASK_STATE.unblocked, TASK_STATE.superseded], new: [TASK_STATE.open, TASK_STATE.unblocked] });
 	});
 
+	it("reads a task that an activity names as its plan through prov:hadPlan as claimed, and so not ready", () => {
+		const tasks = [task("claimed", ACTION_STATUS.potential), task("free", ACTION_STATUS.potential)];
+		const claim: TTaskEdge = { subject: { persistedAs: "Claim", id: "claim" }, rel: LinkRelations.HAD_PLAN.rel, object: { persistedAs: ACTION, id: "claimed" } };
+		expect(statesOf(taskStates(read(tasks, [claim])))).toEqual({
+			claimed: [TASK_STATE.open, TASK_STATE.unblocked],
+			free: [TASK_STATE.open, TASK_STATE.unblocked, TASK_STATE.ready],
+		});
+	});
+
 	it("refuses prerequisites that form a cycle, with the cycle's records and a remedy that opens its first record", () => {
-		const tasks = [task("free", QUEUED_STATUS.potential), task("a", QUEUED_STATUS.potential), task("b", QUEUED_STATUS.potential), task("c", QUEUED_STATUS.potential)];
+		const tasks = [task("free", ACTION_STATUS.potential), task("a", ACTION_STATUS.potential), task("b", ACTION_STATUS.potential), task("c", ACTION_STATUS.potential)];
 		const edges = [edge("c", LinkRelations.REQUIRES.rel, "a"), edge("a", LinkRelations.DEPENDS_ON.rel, "b"), edge("b", LinkRelations.REQUIRES.rel, "c")];
 		const records = ["a", "b", "c"].map((id) => ({ persistedAs: ACTION, id }));
 		const refused = { cause: REFUSAL_CAUSE.cycle, rel: LinkRelations.INTERVAL_AFTER.rel, records };
@@ -76,44 +149,44 @@ describe("taskStates", () => {
 	});
 
 	it("refuses a task that requires itself", () => {
-		const result = taskStates(read([task("a", QUEUED_STATUS.potential)], [edge("a", LinkRelations.REQUIRES.rel, "a")]));
+		const result = taskStates(read([task("a", ACTION_STATUS.potential)], [edge("a", LinkRelations.REQUIRES.rel, "a")]));
 		const a = { persistedAs: ACTION, id: "a" };
 		expect(result).toEqual({ refused: { cause: REFUSAL_CAUSE.cycle, rel: LinkRelations.INTERVAL_AFTER.rel, records: [a] }, remedy: individualRemedy(a) });
 	});
 
 	it("reads a task whose invalidation the caller passes as stale", () => {
-		const stale = { ...task("a", QUEUED_STATUS.completed), invalidation: invalidationOf("a", 1) };
+		const stale = { ...task("a", ACTION_STATUS.completed), invalidation: invalidationOf("a", 1) };
 		expect(statesOf(taskStates(read([stale])))).toEqual({ a: [TASK_STATE.stale] });
 	});
 
 	it("refuses an invalidation that names another task or that the task's own write started", () => {
-		expect(TaskRecordSchema.safeParse({ ...task("a", QUEUED_STATUS.potential), invalidation: invalidationOf("b", 1) }).success).toBe(false);
-		expect(TaskRecordSchema.safeParse({ ...task("a", QUEUED_STATUS.potential), invalidation: invalidationOf("a", 0) }).success).toBe(false);
-		expect(TaskRecordSchema.safeParse({ ...task("a", QUEUED_STATUS.potential), invalidation: invalidationOf("a", 1) }).success).toBe(true);
+		expect(TaskRecordSchema.safeParse({ ...task("a", ACTION_STATUS.potential), invalidation: invalidationOf("b", 1) }).success).toBe(false);
+		expect(TaskRecordSchema.safeParse({ ...task("a", ACTION_STATUS.potential), invalidation: invalidationOf("a", 0) }).success).toBe(false);
+		expect(TaskRecordSchema.safeParse({ ...task("a", ACTION_STATUS.potential), invalidation: invalidationOf("a", 1) }).success).toBe(true);
 	});
 
 	it("refuses a read that states a task twice or a waypoint's verdict twice", () => {
 		const verdict = { persistedAs: EARL_LABEL.testCase, id: waypoint, verdict: VERDICT.proved, stale: false };
-		expect(TaskReadSchema.safeParse(read([task("a", QUEUED_STATUS.potential), task("a", QUEUED_STATUS.completed)])).success).toBe(false);
-		expect(TaskReadSchema.safeParse(read([task("a", QUEUED_STATUS.potential)], [], [verdict, { ...verdict, verdict: VERDICT.refuted }])).success).toBe(false);
-		expect(TaskReadSchema.safeParse(read([task("a", QUEUED_STATUS.potential)], [], [verdict])).success).toBe(true);
+		expect(TaskReadSchema.safeParse(read([task("a", ACTION_STATUS.potential), task("a", ACTION_STATUS.completed)])).success).toBe(false);
+		expect(TaskReadSchema.safeParse(read([task("a", ACTION_STATUS.potential)], [], [verdict, { ...verdict, verdict: VERDICT.refuted }])).success).toBe(false);
+		expect(TaskReadSchema.safeParse(read([task("a", ACTION_STATUS.potential)], [], [verdict])).success).toBe(true);
 	});
 
 	it("reads a task whose conformsTo waypoint holds a proved verdict as verified", () => {
 		const verdicts = [{ persistedAs: EARL_LABEL.testCase, id: waypoint, verdict: VERDICT.proved, stale: false }];
-		const result = taskStates(read([task("a", QUEUED_STATUS.completed)], [edge("a", LinkRelations.CONFORMS_TO.rel, waypoint, EARL_LABEL.testCase)], verdicts));
+		const result = taskStates(read([task("a", ACTION_STATUS.completed)], [edge("a", LinkRelations.CONFORMS_TO.rel, waypoint, EARL_LABEL.testCase)], verdicts));
 		expect(statesOf(result)).toEqual({ a: [TASK_STATE.verified] });
 	});
 
 	it("reads a task as stale where the latest assertion of a waypoint it conforms to is flagged, since a record that assertion used was written", () => {
 		const verdicts = [{ persistedAs: EARL_LABEL.testCase, id: waypoint, verdict: VERDICT.proved, stale: true }];
-		const result = taskStates(read([task("a", QUEUED_STATUS.completed)], [edge("a", LinkRelations.CONFORMS_TO.rel, waypoint, EARL_LABEL.testCase)], verdicts));
+		const result = taskStates(read([task("a", ACTION_STATUS.completed)], [edge("a", LinkRelations.CONFORMS_TO.rel, waypoint, EARL_LABEL.testCase)], verdicts));
 		expect(statesOf(result)).toEqual({ a: [TASK_STATE.stale, TASK_STATE.verified] });
 	});
 
 	it("doesn't read a task as verified where its conformsTo waypoint isn't proved or the read doesn't return its verdict", () => {
 		const conforms = [edge("a", LinkRelations.CONFORMS_TO.rel, waypoint, EARL_LABEL.testCase)];
-		const tasks = [task("a", QUEUED_STATUS.completed)];
+		const tasks = [task("a", ACTION_STATUS.completed)];
 		expect(statesOf(taskStates(read(tasks, conforms, [{ persistedAs: EARL_LABEL.testCase, id: waypoint, verdict: VERDICT.refuted, stale: false }])))).toEqual({ a: [] });
 		expect(statesOf(taskStates(read(tasks, conforms)))).toEqual({ a: [] });
 	});
@@ -122,9 +195,9 @@ describe("taskStates", () => {
 describe("incompleteSaid", () => {
 	it("states each prerequisite, with its actionStatus where the store holds it as a task", () => {
 		const said = incompleteSaid([
-			{ prerequisite: { persistedAs: "Task", id: "oven" }, actionStatus: QUEUED_STATUS.active },
+			{ prerequisite: { persistedAs: "Task", id: "oven" }, actionStatus: ACTION_STATUS.active },
 			{ prerequisite: { persistedAs: "Task", id: "flour" } },
 		]);
-		expect(said).toBe(`it requires Task:oven, whose actionStatus is ${QUEUED_STATUS.active}, and Task:flour, which the store doesn't hold as a task`);
+		expect(said).toBe(`it requires Task:oven, whose actionStatus is ${ACTION_STATUS.active}, and Task:flour, which the store doesn't hold as a task`);
 	});
 });

@@ -20,7 +20,7 @@ import type { TPageRefusal } from "../../domains/refusal.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { extractQuadsFromEvents } from "@haibun/core/lib/steps/derivations/quad-events.js";
 import { QuadSchema, type TCluster, type TQuad } from "@haibun/core/lib/quad-types.js";
-import { getRels, typeGroups, getEdgeRanges } from "../../controllers/catalog-controller.js";
+import { getConcernCatalog, getRels, typeGroups, getEdgeRanges, hasCatalog } from "../../controllers/catalog-controller.js";
 import { DEFAULT_PER_TYPE_LIMIT, MAX_PER_TYPE_LIMIT } from "../domains/snapshot.js";
 import { GraphDataController, currentSnapshot, mergeIntoSnapshots } from "../controllers/graph-data-controller.js";
 import { SubjectController } from "../../controllers/subject-controller.js";
@@ -345,7 +345,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 					// render→RPC→observe→render loop this once guarded against is gone: the overview now paints client-side
 					// (graphToSvg), so a repaint doesn't issue an RPC to re-observe. Frequent batches are coalesced by the paint debounce.
 					this.syncFromSnapshot();
-					if (changesTaskStates(this.taskStatesRead, quads)) void this.readTaskStatesAgain();
+					if (changesTaskStates(this.taskStatesRead, quads, hasCatalog() ? getConcernCatalog().persisted : {})) void this.readTaskStatesAgain();
 					if (this.recencyFilter.preset !== RECENCY_ALL) void this.refreshRecentAccess();
 				},
 				// What was written while the stream was down didn't arrive in a batch, so the snapshot is read again through the
@@ -481,7 +481,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 			this.setGraphState({ quads: snap.quads, clusters: snap.clusters, site: snap.site, perTypeLimit: opts.perTypeLimit, hiddenGraphs: this.hiddenForSnapshot(snap) });
 			this.onGraphData();
 		} catch (err) {
-			this.snapshotRefusal = refusalOf(err);
+			this.snapshotRefusal = refusalOf(err, () => void this.refetchSnapshot({ perTypeLimit: opts.perTypeLimit, types: opts.types }));
 			this.requestUpdate();
 			reportToRun(LOG_WARN, CLUSTERED_SOURCE, `the graph snapshot could not be read again, so the view shows the one it holds: ${errorDetail(err)}`);
 		}

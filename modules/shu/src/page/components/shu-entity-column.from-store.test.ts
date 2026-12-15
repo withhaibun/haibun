@@ -25,6 +25,7 @@ describe("shu-entity-column stored-copy indication", () => {
 					incomingCount: { total: 0, saturated: false },
 					stale: { invalidation: null },
 					corrected: { correction: null },
+					taskStates: { tasks: [] },
 				}),
 			}),
 		});

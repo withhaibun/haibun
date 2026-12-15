@@ -152,16 +152,22 @@ export class ActionsBarSteps implements ReactiveController {
 	/**
 	 * Open a caller for the step at the end of the history. The last caller is removed first where it has not run and
 	 * the new one doesn't carry fixed arguments, so a reader trying steps keeps one caller. A caller carries the method it
-	 * calls and its number among the callers of that method, which the keys of its page targets carry. The newest caller is kept in view.
+	 * calls and its number among the callers of that method, which the keys of its page targets carry: the new caller takes one
+	 * past the highest number still standing, so a reader dismissing a caller never hands its number to the next, and every
+	 * caller keeps the page target of its own call. The newest caller is kept in view.
 	 */
 	open(method: string, { args, auto, values, entailment }: TStepOpening): void {
 		const history = this.#deps.history;
 		const last = history.querySelector<ShuStepCaller>(`${SHU_TAG.STEP_CALLER}:last-of-type`);
 		if (last && !last.executed && !args && !auto) last.remove();
+		const highestStanding = Array.from(history.querySelectorAll<ShuStepCaller>(`${SHU_TAG.STEP_CALLER}[method="${method}"]`)).reduce(
+			(highest, standing) => Math.max(highest, Number(standing.callIndex)),
+			-1,
+		);
 		const caller = document.createElement(SHU_TAG.STEP_CALLER) as ShuStepCaller;
 		caller.setAttribute("step", method);
 		caller.setAttribute("method", method);
-		caller.setAttribute("call-index", String(history.querySelectorAll(`${SHU_TAG.STEP_CALLER}[method="${method}"]`).length));
+		caller.setAttribute("call-index", String(highestStanding + 1));
 		if (args) caller.setAttribute("params", JSON.stringify(args));
 		if (auto) caller.setAttribute("auto", "");
 		if (values) caller.values = values;

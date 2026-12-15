@@ -7,6 +7,7 @@
  * threads, and arbitrary cyclic graphs share one deterministic `O(|V| + |E|)` geometry. Coordinates follow Three.js
  * world axes (`+y` up, `-y` down), spaced using standard chip bounds (`collideRadius` and `chipTextHeight`).
  */
+import { stronglyConnected } from "@haibun/core/lib/records/derivations/strongly-connected.js";
 import { itemAt, valueAt } from "@haibun/core/lib/domains/item-at.js";
 import { isReplyEdge, isSubPropertyOf, LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { chipTextHeight, collideRadius, truncateLabel } from "./layout-forces.js";
@@ -96,50 +97,10 @@ type CandidateParent = { parentId: string; isContainment: boolean; key: string }
 
 type TreeForest = { roots: string[]; parentOf: Map<string, string>; childrenOf: Map<string, string[]>; treeEdgeKeys: Set<string>; edgeKeyOfTree: Map<string, string> };
 
-/** Strongly connected components (Tarjan) over candidate parent pointers `child -> parent`. */
+/** The strongly connected components over candidate parent pointers `child -> parent` (core's `stronglyConnected`), and each node's component. */
 function stronglyConnectedComponents(ids: readonly string[], candidates: ReadonlyMap<string, CandidateParent[]>): { compOf: Map<string, number>; components: string[][] } {
-	let index = 0;
-	const indices = new Map<string, number>();
-	const lowlink = new Map<string, number>();
-	const onStack = new Set<string>();
-	const stack: string[] = [];
-	const compOf = new Map<string, number>();
-	const components: string[][] = [];
-
-	const strongConnect = (v: string): void => {
-		const vIdx = index++;
-		indices.set(v, vIdx);
-		lowlink.set(v, vIdx);
-		stack.push(v);
-		onStack.add(v);
-
-		for (const edge of valueAt(candidates, v, CHILDREN_ERR)) {
-			const w = edge.parentId;
-			if (!indices.has(w)) {
-				strongConnect(w);
-				lowlink.set(v, Math.min(valueAt(lowlink, v, SCC_ERR), valueAt(lowlink, w, SCC_ERR)));
-			} else if (onStack.has(w)) {
-				lowlink.set(v, Math.min(valueAt(lowlink, v, SCC_ERR), valueAt(indices, w, SCC_ERR)));
-			}
-		}
-
-		if (valueAt(lowlink, v, SCC_ERR) === valueAt(indices, v, SCC_ERR)) {
-			const cid = components.length;
-			const comp: string[] = [];
-			while (stack.length > 0) {
-				const w = stack.pop();
-				if (w === undefined) break;
-				onStack.delete(w);
-				compOf.set(w, cid);
-				comp.push(w);
-				if (w === v) break;
-			}
-			components.push(comp);
-		}
-	};
-
-	for (const id of ids) if (!indices.has(id)) strongConnect(id);
-	return { compOf, components };
+	const components = stronglyConnected(ids, (id) => valueAt(candidates, id, CHILDREN_ERR).map(({ parentId }) => parentId));
+	return { compOf: new Map(components.flatMap((component, cid) => component.map((id) => [id, cid] as const))), components };
 }
 
 /** Builds an acyclic spanning forest from hierarchical candidate parent edges using Tarjan SCC + intra-SCC BFS. */

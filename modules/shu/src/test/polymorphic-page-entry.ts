@@ -39,6 +39,7 @@ const COLUMN_ANSWERS: Record<string, (params: Record<string, unknown>) => unknow
 		incomingCount: counted(0),
 		stale: { invalidation: null },
 		corrected: { correction: null },
+		taskStates: { tasks: [] },
 	}),
 	[LIMITED_TO_METHOD]: () => ({ edges: [], ...counted(0) }),
 	"ResourcesStepper-annotations": () => annotationListOf([]),

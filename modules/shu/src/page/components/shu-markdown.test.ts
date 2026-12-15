@@ -1,13 +1,54 @@
 // @vitest-environment jsdom
 /**
  * A markdown text keeps what its source writes: the punctuation around a code span stays against the span, with no space the
- * source doesn't write, and a soft line break keeps the line break the source writes rather than collapsing to a space.
+ * source doesn't write, and a soft line break keeps the line break the source writes rather than collapsing to a space. An image a
+ * markdown image link names shows its bytes, read through the file the link names, as the page's one file reference shows them.
  */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { html, render } from "lit";
-import { newPage } from "../../test/setup.js";
+import { newPage, stepsShown } from "../../test/setup.js";
+import { catalogOf, declareRegistry, type TCatalogSpec } from "../../test/catalog-fixture.js";
 import { rendererLoaded } from "../controllers/markdown-renderer-controller.js";
 import { markdownTpl } from "./shu-markdown.js";
+import type { ShuRef } from "./shu-ref-element.js";
+import type { TFileCall } from "../controllers/catalog-controller.js";
+import type { ShuMarkdown } from "./shu-markdown.js";
+
+/** The address the page shows a file's bytes at, and the calls the text's image made. */
+const fileReads = vi.hoisted(() => ({ calls: [] as TFileCall[] }));
+const FILE_BYTES = "blob:haibun.test/shot.png";
+
+vi.mock("../controllers/file-controller.js", () => ({
+	loadFile: vi.fn((call: TFileCall) => {
+		fileReads.calls.push(call);
+		return Promise.resolve(FILE_BYTES);
+	}),
+	downloadFile: vi.fn(async () => undefined),
+}));
+
+/** The catalog the text's image is read against, and the step its File's records offer. */
+const FILE_SPEC: TCatalogSpec = { types: ["File"], links: { File: { content: { method: "FileStepper-contentOf", param: "file", summary: "Open the file" } } } };
+const FILE_STEP = {
+	method: "FileStepper-contentOf",
+	stepperName: "FileStepper",
+	stepName: "contentOf",
+	pattern: "the bytes of {file}",
+	contract: { read: true },
+	paramDomains: { file: "muskeg-file" },
+};
+
+/** Renders `text` as markdown on a page that holds that catalog, and returns the element that shows it. */
+async function renderMarkdown(text: string): Promise<ShuMarkdown> {
+	newPage();
+	declareRegistry(stepsShown([FILE_STEP], {}, catalogOf(FILE_SPEC)));
+	const host = document.body.appendChild(document.createElement("div"));
+	render(html`${markdownTpl(text)}`, host);
+	await rendererLoaded();
+	const markdown = host.querySelector("shu-markdown") as ShuMarkdown | null;
+	if (markdown === null) throw new Error("the template doesn't render a markdown text");
+	await markdown.updateComplete;
+	return markdown;
+}
 
 const renderedHtml = async (text: string): Promise<string> => {
 	newPage();
@@ -36,5 +77,30 @@ describe("a markdown text as its source writes it", () => {
 		const shown = await renderedHtml("first\nsecond");
 		expect(shown).toContain("<br>");
 		expect(shown).toMatch(/first<br>\s*second/);
+	});
+});
+
+describe("a markdown text that names an image", () => {
+	beforeEach(() => {
+		fileReads.calls.length = 0;
+	});
+	afterEach(() => {
+		document.body.innerHTML = "";
+	});
+
+	it("shows the image the link names, read through the file it names", async () => {
+		const markdown = await renderMarkdown("A goal ![the shot](#File:docs%2Fshot.png) closes.");
+		const ref = markdown.shadowRoot?.querySelector("shu-ref") as ShuRef | null;
+		expect(ref, "the image is the page's one reference component").not.toBeNull();
+		expect(ref?.getAttribute("inline-image")).toBe("true");
+		expect(JSON.parse(ref?.getAttribute("linktarget") ?? "null")).toEqual({ persistedAs: "File", id: "docs/shot.png" });
+		const image = await vi.waitFor(() => {
+			const shown = ref?.shadowRoot?.querySelector("img");
+			if (shown === null || shown === undefined) throw new Error("the reference hasn't shown the file's image yet");
+			return shown;
+		});
+		expect(image.getAttribute("src"), "the image shows the bytes read, not the words the link names").toBe(FILE_BYTES);
+		expect(image.getAttribute("alt")).toBe("the shot");
+		expect(fileReads.calls).toEqual([{ method: "FileStepper-contentOf", params: { file: "docs/shot.png" }, summary: "Open the file" }]);
 	});
 });

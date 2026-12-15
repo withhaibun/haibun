@@ -16,6 +16,8 @@ import type { ShuStepCaller } from "./shu-step-caller.js";
 import { provideLayout } from "../../test/jsdom-layout.js";
 import { aControllerHost } from "./controller-host.test-fake.js";
 import { CALL_OUTCOME, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
+import { SHU_CONCERNS } from "../../domains/concern-targets.js";
+import { CONCERN_ATTRIBUTE } from "@haibun/core/lib/domains/domain-definition.js";
 import { declaringSteps, setupShuTest, stepsChanged, stepsReadAgain, stepsShown, type TShuTestHandle } from "../../test/setup.js";
 import { StepMethodSchema } from "@haibun/core/lib/steps/domains/step-method.js";
 import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
@@ -65,13 +67,15 @@ async function aStepsPage(selectedLabel = "") {
 }
 
 const callers = (history: HTMLElement) => Array.from(history.querySelectorAll(SHU_TAG.STEP_CALLER));
+/** A caller placed in the history waits a turn of the queue for its step's definition, which it starts reading as it connects. */
+const definitionRead = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 /** A caller already in the history, which has called its step or not. A call this page's run refuses is still a call. */
 async function aCaller(history: HTMLElement, method: string, executed: boolean): Promise<ShuStepCaller> {
 	const caller = document.createElement(SHU_TAG.STEP_CALLER) as ShuStepCaller;
 	caller.setAttribute("step", method);
 	caller.setAttribute("method", method);
 	history.append(caller);
-	await new Promise((resolve) => setTimeout(resolve, 0));
+	await definitionRead();
 	if (executed) await caller.callStep({ name: "all" });
 	expect(caller.executed).toBe(executed);
 	return caller;
@@ -160,6 +164,40 @@ describe("the actions bar's step mode", () => {
 		expect(callers(history)).toHaveLength(3);
 		expect(itemAt(callers(history), 1).getAttribute("params")).toBe(JSON.stringify({ name: "all" }));
 		expect(itemAt(callers(history), 2).hasAttribute("auto")).toBe(true);
+	});
+
+	it("numbers a new caller past the highest that stands, so each caller keeps its own page target", async () => {
+		const { history, steps } = await aStepsPage();
+		/** Opens a caller through the steps and runs its step, which leaves it in the history as one that has called. */
+		const called = async (): Promise<ShuStepCaller> => {
+			steps.open(SHOW.method, {});
+			const caller = callers(history).at(-1) as ShuStepCaller;
+			await definitionRead();
+			await caller.callStep({ name: "all" });
+			await caller.updateComplete;
+			return caller;
+		};
+		// Three calls of one step, the first dismissed by its own dismiss control. The bar numbers the next caller one past the
+		// highest number still standing, so the third is `show-graph-2` and the second keeps stating its own `show-graph-1`. Two
+		// elements stating one target is a fault: a locator for the target holds its first match, which is the earlier caller
+		// and the outcome its own call ended with, not the call a feature just made.
+		const first = await called();
+		const second = await called();
+		first.remove();
+		const third = await called();
+		await second.updateComplete;
+		await third.updateComplete;
+		expect(
+			[first, second, third].map((caller) => caller.getAttribute("call-index")),
+			"the number each caller carries",
+		).toEqual(["0", "1", "2"]);
+		const stating = (key: string) => Array.from(history.querySelectorAll(`[${CONCERN_ATTRIBUTE.concern}="${SHU_CONCERNS["step-call"]}"][${CONCERN_ATTRIBUTE.key}="${key}"]`));
+		expect(stating("show-graph-1"), "one element states the second call's page target").toEqual([second]);
+		expect(stating("show-graph-2"), "one element states the third call's page target").toEqual([third]);
+		expect(
+			[second, third].map((caller) => caller.getAttribute(SHU_ATTR.CALL_OUTCOME) !== null),
+			"each caller that stands states the outcome of its own call",
+		).toEqual([true, true]);
 	});
 
 	it("keeps the newest output in view when a caller's step succeeds or fails", async () => {

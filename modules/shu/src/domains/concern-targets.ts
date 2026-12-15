@@ -301,6 +301,7 @@ export const {
 	"pane-declaration-tag": plain("The tag a pane's declaration states"),
 	"pane-declaration-title": plain("The title a pane's declaration states"),
 	"pane-declaration-description": plain("The description a pane's declaration states"),
+	"pane-declaration-states": plain("The states a pane's view states of its record"),
 	"pane-declaration-concern": plain("The concern a pane's declaration states"),
 	"pane-declaration-type": plain("The type a pane's declaration states"),
 	"pane-component-source": plain("The source of a pane's component"),

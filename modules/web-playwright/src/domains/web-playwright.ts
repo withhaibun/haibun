@@ -601,6 +601,7 @@ export const WebPlaywrightDomains: TDomainDefinition[] = [
 	}),
 	declareDomain({ selectors: [DOMAIN_BROWSER_TAB_TEXT], schema: BrowserTabTextSchema, description: "A tab of the attached browser and the text its page shows" }),
 	declareDomain({
+		noun: { singular: "request", plural: "requests" },
 		selectors: [HTTP_REQUEST_LABEL],
 		schema: httpRequestSchema,
 		description: "An HTTP request observed on the network: one record of a client, the site, or an external host exchanging a message.",
@@ -630,6 +631,7 @@ export const WebPlaywrightDomains: TDomainDefinition[] = [
 		},
 	}),
 	declareDomain({
+		noun: { singular: "client", plural: "clients" },
 		selectors: [HTTP_CLIENT_LABEL],
 		schema: httpClientSchema,
 		description: "The requesting party: the browser (user agent) that calls the site's routes and external resources.",
@@ -645,6 +647,7 @@ export const WebPlaywrightDomains: TDomainDefinition[] = [
 		},
 	}),
 	declareDomain({
+		noun: { singular: "host", plural: "hosts" },
 		selectors: [HTTP_HOST_LABEL],
 		schema: httpHostSchema,
 		description: "A host seen on the network, with how many requests reached it (the http-trace hosts aggregate).",
@@ -660,6 +663,7 @@ export const WebPlaywrightDomains: TDomainDefinition[] = [
 		},
 	}),
 	declareDomain({
+		noun: { singular: "visited page", plural: "visited pages" },
 		selectors: [VISITED_PAGE_LABEL],
 		schema: visitedPageSchema,
 		description: "A page the browser navigated to during actuality, identified by its page, its navigation on that page and its time; its name is the page URL.",

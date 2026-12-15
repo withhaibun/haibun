@@ -25,7 +25,16 @@ import { LOOPBACK_INTERFACE } from "@haibun/core/lib/domains/local-origin.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 
 const cycles = (wss: WebServerStepper): IStepperCycles => ({
-	getConcerns: () => ({ domains: [endpointDomainDefinition] }),
+	getConcerns: () => ({
+		domains: [endpointDomainDefinition],
+		phrases: {
+			stopInstance: "stop this instance because",
+			asksToSignIn: "every visitor is prompted to sign in",
+			isListening: "webserver is listening for",
+			serveFilesAt: "serve files at",
+			indexFiles: "index files from",
+		},
+	}),
 	async startFeature() {
 		const { runtime } = wss.getWorld();
 		if (wss.webserver === undefined) wss.webserver = wss.newServer();

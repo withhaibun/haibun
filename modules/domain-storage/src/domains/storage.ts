@@ -59,6 +59,13 @@ function inside(dir: string, path: string): boolean {
 export abstract class AStorage extends AStepper implements IHasCycles {
 	cycles: IStepperCycles = {
 		getConcerns: () => ({
+			phrases: {
+				createDirectory: "create directory at",
+				listFiles: "list files from",
+				isTheSame: "has the contents of",
+				readFile: "read file",
+				fileIsRecent: "file is recent within",
+			},
 			domains: [
 				declareDomain({ selectors: [DOMAIN_FILE_CONTENTS], schema: FileContentsSchema, description: "A file's contents, as a storage read them" }),
 				declareDomain({ selectors: [DOMAIN_FILE_LIST], schema: FileListSchema, list: listOf(FileListSchema, "files"), description: "The files a directory holds, by name" }),

@@ -126,15 +126,15 @@ export class ShuRecordCounts extends ShuElement<typeof EmptyStateSchema> {
 			${controlState(ARIA_PARTS.busy, busy)}
 			?disabled=${busy}
 			title=${allowed ? (mineId === undefined ? count.label : `Undo ${count.label}`) : `requires ${toggle.capability}`}
-			@click=${() => void this.#toggle(toggle)}
+			@click=${() => void this.#toggle(toggle, ids.concern)}
 		>${allowed ? "" : "🔒 "}${text}</button>`;
 	}
 
-	/** Makes the call a press on a count makes, and states its success, after which the index reads its records again, or shows why
-	 *  the call was refused. */
-	async #toggle({ method, params }: TToggle): Promise<void> {
+	/** Makes the call a press on the count `concern` names, and states its success, after which the index reads its records again, or shows
+	 *  why the call was refused. */
+	async #toggle({ method, params }: TToggle, concern: TPageConcern): Promise<void> {
 		if (this.#call.calling) return;
-		await this.#call.call(method, params);
+		await this.#call.call(method, params, concern);
 		const returned = this.#call.returned;
 		if (returned !== undefined) this.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_SUCCESS, { bubbles: true, composed: true, detail: returned.result }));
 	}

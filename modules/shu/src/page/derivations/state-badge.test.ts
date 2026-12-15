@@ -8,7 +8,6 @@ import { noteAnnotation, SEQ_PATH_LABEL, SPECIFIC_RESOURCE_LABEL } from "@haibun
 import { CRED_CREDENTIAL_STATUS, NAMESPACE } from "@haibun/core/lib/domains/vocabularies.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { INVALIDATION_LABEL, InvalidationSchema } from "@haibun/core/lib/records/domains/invalidation.js";
-import { QUEUED_STATUS } from "@haibun/core/lib/records/domains/queue.js";
 import { CORRECTED_FIELD, STALENESS_UNREAD } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { EARL_LABEL, EARL_MODE, EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
@@ -16,6 +15,7 @@ import type { THeldCorrection } from "@haibun/core/lib/records/domains/correctio
 import { anIndividual } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { DiscussionSchema } from "../../domains/schemas.js";
 import { assumedBadge, claimBadge, correctionBadge, correctionOfRow, discussionOf, noteStaleBadge, revokedBadge, stalenessBadge } from "./state-badge.js";
+import { ACTION_STATUS } from "@haibun/core/lib/domains/action-status.js";
 
 const PERSON = { persistedAs: "Person", id: "p1" };
 const STEP = "1790000000000-1.0.3";
@@ -25,7 +25,7 @@ const AT = "2026-12-05T00:00:00.000Z";
 /** The invalidation that states the Person p1 stale. */
 const INVALIDATION = InvalidationSchema.parse({
 	id: "inv-1",
-	actionStatus: QUEUED_STATUS.completed,
+	actionStatus: ACTION_STATUS.completed,
 	attempts: 1,
 	scheduledTime: AT,
 	invalidatedType: "Person",

@@ -29,9 +29,8 @@ export function subjectValidTimes(quads: TQuad[], validTimeFieldFor: (type: stri
 		// so its subjects place by their indexed time alone.
 		if (!fieldByType.has(q.namedGraph)) fieldByType.set(q.namedGraph, validTimeFieldFor(q.namedGraph));
 		const field = fieldByType.get(q.namedGraph);
-		// Two independent questions, not one routing: a quad can be a subject's valid time AND its written-down time:
-		// most types don't declare a valid field of their own, so generatedAtTime is both. Routed to one map only, every
-		// such type came out of `indexed` empty, and a reading ordered by creation fell back to name order.
+		// A quad can be both a subject's valid time and its written-down time, since a type without a valid field of its own
+		// declares generatedAtTime as its valid time.
 		if (q.predicate !== field && q.predicate !== indexedTimeField) continue;
 		const t = Date.parse(q.object);
 		if (Number.isNaN(t)) continue;
@@ -39,13 +38,11 @@ export function subjectValidTimes(quads: TQuad[], validTimeFieldFor: (type: stri
 		if (q.predicate === indexedTimeField) fallback.set(q.subject, { ms: t, field: q.predicate });
 	}
 	for (const [subject, entry] of fallback) if (!times.has(subject)) times.set(subject, entry);
-	// Both maps come out of the one pass: what a subject is ABOUT (its declared valid time, falling back to when it was
-	// written down) and when it was written down. A caller that read the second walked every quad again to build it.
-	return { times, indexed: fallback };
+	return times;
 }
 
-/** What one pass over the quads reports about time per subject: the valid times, and when each was written down. */
-export type TSubjectTimes = { times: Map<string, TSubjectTime>; indexed: Map<string, TSubjectTime> };
+/** Each subject's time, by its id. */
+export type TSubjectTimes = Map<string, TSubjectTime>;
 
 /** Compute the sqrt-age scale for one reference `now` over all record times: the raw-value scale over each age
  *  (now − time). Pure; same inputs → same scale. The sqrt-normalize itself is written once, in spanZScale/spanZ. */

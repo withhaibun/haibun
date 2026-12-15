@@ -10,7 +10,7 @@ import { chipTextHeight } from "../derivations/layout-forces.js";
 import { typeAvatar } from "../derivations/type-avatar.js";
 import { NODE_RENDER_ORDER } from "../controllers/focus-controller.js";
 import { paintMarkScene, type ShapeThree } from "./node-shapes.js";
-import { markColors, type TScenePalette } from "./scene-theme.js";
+import { highlightRecolor, markColors, type TScenePalette } from "./scene-theme.js";
 import { CHIP_ANCHOR, LANE_CHIP_ANCHOR, makeTroikaChip, makeTroikaText, spriteVisual, type ChipThree } from "./troika-label.js";
 
 /** What a node's visual reads of the scene: the palette, the glow's colour before the frame cycle reaches it, whether labels draw, whether a box's label is a header, whether a bar is drawn flat, and the call when a label's text has laid out. */
@@ -29,32 +29,32 @@ export function nodeVisualOf(mark: NodeMark, chipLabel: string, three: ChipThree
 			borderColor: colors.outline,
 			badge: palette.badge,
 			highlightColor,
+			highlighted: palette.highlighted,
 			avatar: typeAvatar(mark.type),
 			showLabel,
 			anchor: flat ? LANE_CHIP_ANCHOR : CHIP_ANCHOR,
 			laidOut,
 		});
 	}
-	return spriteVisual(
-		paintMarkScene(mark, {
-			three,
-			makeLabel: (label) =>
-				makeTroikaText(label.text, {
-					fontSize: label.height,
-					color: label.colors.text,
-					renderOrder: label.renderOrder,
-					anchor: label.anchor,
-					emphasis: false,
-					laidOut,
-					fit: label.fit,
-					halo: label.colors.fill,
-				}),
-			palette,
-			renderOrder: NODE_RENDER_ORDER,
-			showLabel,
-			headerLabel,
-			flat,
-		}),
-		{ three, color: highlightColor, renderOrder: NODE_RENDER_ORDER - 1 },
-	);
+	const painted = paintMarkScene(mark, {
+		three,
+		makeLabel: (label) =>
+			makeTroikaText(label.text, {
+				fontSize: label.height,
+				color: label.colors.text,
+				renderOrder: label.renderOrder,
+				anchor: label.anchor,
+				emphasis: false,
+				laidOut,
+				fit: label.fit,
+				halo: label.colors.fill,
+			}),
+		palette,
+		renderOrder: NODE_RENDER_ORDER,
+		showLabel,
+		headerLabel,
+		flat,
+	});
+	const recolor = highlightRecolor(painted.colors, palette.highlighted, painted.recolor);
+	return spriteVisual(painted, { three, color: highlightColor, renderOrder: NODE_RENDER_ORDER - 1, recolor });
 }

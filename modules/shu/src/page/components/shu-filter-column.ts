@@ -25,19 +25,15 @@ import { readWindowedSource, unmarked, type WindowedSource } from "../derivation
 import { CountedSchema } from "@haibun/core/lib/domains/hypermedia.js";
 import { PAGE_ROWS, pageBound } from "@haibun/core/lib/quad-types.js";
 import { appAccessLevel } from "../controllers/view-query-controller.js";
-import { queryGraph, queryRead, incomingEdges, incomingRead } from "../controllers/read-controller.js";
+import { incomingEdges, incomingRead, queryWindowRead, type TWindowQuery } from "../controllers/read-controller.js";
 import { LoadController } from "../controllers/load-controller.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
-import type { TPageQuery } from "../pipelines/read-records.js";
 import { hasValue, manchesterOf } from "@haibun/core/lib/records/domains/class-expression.js";
 import { loadRenders } from "./load-renders.js";
 import { writtenExpressionField } from "./sub-search-selects.js";
 import { requestPaneFrom } from "../controllers/pane-controller.js";
 import "./shu-spinner.js";
 import "./shu-result-table.js";
-
-/** A graph query a filter column reads: its window is stated, so each later window reads from it. */
-type TFilterQuery = TPageQuery & { offset: number };
 
 type VertexData = Record<string, unknown>;
 
@@ -57,6 +53,8 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 	/** The read the column opened at: its rows, as a windowed source that reads each later window. */
 	#readPage: () => Promise<TCallOutcome<WindowedSource<VertexData>>> = () => Promise.resolve({ ok: false, refusal: { error: "the column isn't opened at a filter" } });
 	readonly #page = new LoadController<WindowedSource<VertexData>>(this, () => this.#readPage());
+	/** The query the column read its rows through, which a sort header reads again; undefined where it lists the records whose edges reach one. */
+	#query: TWindowQuery | undefined = undefined;
 	/** The table and the source the column last gave it: the table draws again at each read, so a new table takes the source too. */
 	#installed: { table: ShuResultTable; source: WindowedSource<VertexData> } | undefined = undefined;
 
@@ -104,6 +102,7 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 
 	/** Reads the records whose edges reach `id`, a window of `limit` from `offset`, and each later window as the table reaches it. */
 	private async fetchIncoming(label: string, id: string, limit: number, offset: number): Promise<void> {
+		this.#query = undefined;
 		this.#readPage = async () => {
 			const read = await incomingRead(label, id, { bound: pageBound(limit), offset });
 			if (!read.ok) return read;
@@ -124,19 +123,9 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 	}
 
 	/** Reads the rows `query` names, and each later window as the table reaches it. */
-	private async fetchResults(query: TFilterQuery): Promise<void> {
-		this.#readPage = async () => {
-			const read = await queryRead(query);
-			if (!read.ok) return read;
-			const source = readWindowedSource<VertexData>({
-				size: query.bound.limit,
-				read: (start, end) => queryGraph({ ...query, bound: pageBound(end - start), offset: start }),
-				held: { vertices: read.value.vertices, ...CountedSchema.parse(read.value) },
-				from: query.offset,
-				markers: unmarked,
-			});
-			return { ok: true, value: source };
-		};
+	private async fetchResults(query: TWindowQuery): Promise<void> {
+		this.#query = query;
+		this.#readPage = () => queryWindowRead(query);
 		await this.#page.run();
 	}
 
@@ -161,16 +150,25 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 		if (vid) openRef(e, { kind: REF_DENOTES.individual, target: { persistedAs: rowTypeOf(vid, rowLabel, this.state.persistedAs), id: vid } }, ctrlKey === true);
 	};
 
+	/** A sort header reads the column's query again from its first row, in the order the header states. */
 	private onSortChange = (e: Event): void => {
-		const { field, order } = (e as CustomEvent).detail;
-		this.tableRef.value?.updateState({ sortBy: field, sortOrder: order });
+		const { field, order } = (e as CustomEvent<{ field: string; order: TWindowQuery["sortOrder"] }>).detail;
+		if (this.#query === undefined) throw new Error("<shu-filter-column> sorts rows it didn't read through a query");
+		void this.fetchResults({ ...this.#query, sortBy: field, sortOrder: order, offset: 0 });
 	};
 
 	protected updated(): void {
 		const table = this.tableRef.value;
 		const source = this.#page.page;
 		if (!table || source === undefined) return;
-		table.updateState({ displayMode: "full", fixedProperty: this.state.property });
+		const query = this.#query;
+		table.updateState({
+			displayMode: "full",
+			fixedProperty: this.state.property,
+			sortBy: query?.sortBy,
+			...(query?.sortOrder === undefined ? {} : { sortOrder: query.sortOrder }),
+		});
+		table.setSortableFields(query === undefined || this.state.persistedAs === undefined ? [] : getQueryableFields(this.state.persistedAs));
 		if (this.state.persistedAs) table.persistedAs = this.state.persistedAs;
 		table.collection = paneHref(this.#listing());
 		if (this.#installed?.table !== table || this.#installed.source !== source) {
@@ -201,7 +199,7 @@ export class ShuFilterColumn extends ShuElement<typeof FilterColumnSchema> {
 	render(): TemplateResult {
 		const shown = this.#page.completed;
 		return html`
-			${this.#page.render<TemplateResult | typeof nothing>({ ...loadRenders(html`Reading the records`, this.#page), completed: () => nothing })}
+			${this.#page.render<TemplateResult | typeof nothing>({ ...loadRenders(html`Reading the records`), completed: () => nothing })}
 			${
 				this.state.expression === undefined
 					? nothing

@@ -5,7 +5,7 @@
  * needs the key.
  */
 import { ActionSchema, actionUnder, capabilityAllows, delegatedActions, type TAction, type TDelegation } from "@haibun/core/lib/domains/actions.js";
-import { provesDelegation, type TDelegationRecord, type TDelegations } from "@haibun/core/lib/domains/authority-types.js";
+import { DELEGATIONS_READ_ACTION, provesDelegation, type TDelegationRecord, type TDelegations } from "@haibun/core/lib/domains/authority-types.js";
 import type { TProveRequest } from "@haibun/core/lib/transport/ports.js";
 import { didKeyOf } from "../derivations/did-key.js";
 import type { TInvocationSigner, TKeyStore, TProvedRequest, TSigningKey } from "../ports.js";
@@ -141,9 +141,10 @@ export async function readingHeaders(scope: TAuthorityScope, url: string, action
 export function callProof(scope: TAuthorityScope, required: string | undefined, ownRoot: readonly string[]): TProveRequest {
 	return async (request) => {
 		if (required === undefined) return request.headers;
-		if (ownRoot.includes(required)) return await ownRootHeaders(scope, request, required);
+		if (required === DELEGATIONS_READ_ACTION) return await ownRootHeaders(scope, request, required);
 		await pageAuthorityReady(scope);
 		const signed = await signedHeaders(scope, { ...request, action: required });
-		return signed === undefined ? request.headers : signed;
+		if (signed !== undefined) return signed;
+		return ownRoot.includes(required) ? await ownRootHeaders(scope, request, required) : request.headers;
 	};
 }

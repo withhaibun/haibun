@@ -11,10 +11,10 @@ import { Access, LinkRelations, PersistedVertexSchema } from "../lib/domains/res
 import { declareDomain } from "../lib/domains/declared-at.js";
 import { AStepper, declareSteps, type IHasCycles } from "../lib/steps/domains/stepper.js";
 import { CAUSE } from "../lib/actuality/domains/feature-trace.js";
-import { QUEUED_STATUS } from "../lib/records/domains/queue.js";
 import Haibun from "./haibun-stepper.js";
 import ResourcesStepper from "./resources-stepper.js";
 import VariablesStepper from "./variables-stepper.js";
+import { ACTION_STATUS } from "../lib/domains/action-status.js";
 
 const TASK = "Task";
 const PATH = "/features/bake.feature";
@@ -66,7 +66,7 @@ describe("a planned feature whose prose requires a task", () => {
 
 	it("stops untested where the task isn't completed, and runs where it is", async () => {
 		const open = await run(true, `- [ ] <a id="${TASK}:oven"></a> **Heat the oven**`, REQUIRES_OVEN);
-		expect(open.featureResults.map(({ untested }) => untested?.why)).toEqual([`it requires ${TASK}:oven, whose actionStatus is ${QUEUED_STATUS.potential}`]);
+		expect(open.featureResults.map(({ untested }) => untested?.why)).toEqual([`it requires ${TASK}:oven, whose actionStatus is ${ACTION_STATUS.potential}`]);
 		const done = await run(true, `- [x] <a id="${TASK}:oven"></a> **Heat the oven**`, REQUIRES_OVEN);
 		expect(done.featureResults.map(({ ok, untested }) => ({ ok, untested }))).toEqual([{ ok: true, untested: undefined }]);
 	});

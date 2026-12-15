@@ -128,3 +128,14 @@ describe("a read of the records whose id starts with a prefix", () => {
 		expect({ first: page.vertices.map(({ id }) => id), total: page.total, saturated: page.saturated }).toEqual({ first: ["a-0000"], total: ID_PREFIX_REACH, saturated: true });
 	});
 });
+
+describe("a read of records whose quads don't state the declared id field", () => {
+	const NOTE = "Note";
+	const declarations = declaredTypes({ [NOTE]: { id: "key" } });
+
+	it("states each record's id in that field, so a reader of a sample addresses it", () => {
+		const sampled: THeldRecord = { id: "ni:///sha-256;abc", label: NOTE, fields: { published: "2026-01-01" }, edges: [], level: undefined };
+		const page = readFromRecords([sampled], GraphQuerySchema.parse({ accessLevel: AccessQuery.all, label: NOTE, bound: pageBound(1) }), declarations);
+		expect(page.vertices.map(({ key }) => key)).toEqual([sampled.id]);
+	});
+});

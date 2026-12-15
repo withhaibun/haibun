@@ -131,11 +131,7 @@ export class ShuDomainChainView extends ShuElement<typeof DomainChainViewSchema>
 
 	/** What the chain shows before it holds the unification: the read it makes on its own, or a wait for the panel that holds it. */
 	private loadingTemplate(): TemplateResult {
-		return this.#read.render({
-			...loadRenders(html`Reading the domain chain`, this.#read),
-			pending: () => waitingTpl(html`Waiting for the unification…`),
-			completed: () => html``,
-		});
+		return this.#read.render({ ...loadRenders(html`Reading the domain chain`), pending: () => waitingTpl(html`Waiting for the unification…`), completed: () => html`` });
 	}
 
 	/** The ways the steps' chain is incomplete, as the unification's lint finds them. */
