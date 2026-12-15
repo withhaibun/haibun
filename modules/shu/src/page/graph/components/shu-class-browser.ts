@@ -167,7 +167,7 @@ class ShuClassBrowser extends ShuClusteredGraphView<typeof BrowserStateSchema> {
 	readonly #typeChanges = new TypeChangesController(
 		this,
 		() => (this.#individualsFocus === this.focusType && this.focusType !== "" ? this.focusType : undefined),
-		() => void this.#individuals.refresh(),
+		() => void this.#individuals.reread(),
 	);
 
 	/** The scene is only in the DOM on a graph tab; this tracks the mounted element so each fresh mount is configured once. */

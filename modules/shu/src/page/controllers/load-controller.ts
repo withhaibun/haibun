@@ -30,6 +30,8 @@ export class LoadController<T> implements ReactiveController {
 	#interrupted = false;
 	/** The read under way or last started, which `settled` awaits. */
 	#underWay: Promise<void> | undefined;
+	/** Whether what the read reads changed while a read was under way, so one read follows that read. */
+	#changed = false;
 
 	/** `ended`, where the view states it, receives the outcome of each read that ends as the current read: a run, a refresh, and the
 	 *  read again as the view returns to the page, so a view applies a read in one place whichever started it. */
@@ -56,6 +58,8 @@ export class LoadController<T> implements ReactiveController {
 	/** Stops the read under way, and returns the count and the signal of a read that replaces it. */
 	#begin(): { started: number; signal: AbortSignal } {
 		this.#stop();
+		// A read that starts now reads every change noted before it.
+		this.#changed = false;
 		this.#reading = new AbortController();
 		return { started: this.#started, signal: this.#reading.signal };
 	}
@@ -107,6 +111,20 @@ export class LoadController<T> implements ReactiveController {
 		if (!outcome.ok) return outcome.refusal;
 		this.hold(outcome.value);
 		return undefined;
+	}
+
+	/** Reads again because what the read reads changed, as a stream reports it, with the read's question unchanged. A change during a
+	 *  read under way is noted and one read follows that read, so a stream of changes doesn't stop each read before it ends, and the
+	 *  site computes one read of the view at a time. `run` and `refresh` start a read of another question, and stop the read
+	 *  under way. Returns the refusal of the last read where it failed, and undefined otherwise. */
+	async reread(): Promise<TPageRefusal | undefined> {
+		if (this.#reading !== undefined) {
+			this.#changed = true;
+			return undefined;
+		}
+		let refused = await this.refresh();
+		while (this.#changed && this.#reading === undefined) refused = await this.refresh();
+		return refused;
 	}
 
 	/** Returns what the read completed with, for a view that acts on it: it reads where the read hasn't started or failed, and
