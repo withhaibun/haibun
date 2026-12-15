@@ -26,9 +26,10 @@ export type TEntityView = {
 	refusal?: TPageRefusal;
 };
 
-/** A note draft: the passage the reader selected, the note's text, and the Body the reader read it in, with the Body's digest as
- *  the page showed it, which the store compares with the Body it holds. */
-export type TAnnotationDraft = { exact: string; prefix?: string; suffix?: string; text: string; quoted: TAnchorSource };
+/** A note draft: the passage the reader selected, the note's text, and, where the page read the passage in a Body of its own, that
+ *  Body with the digest it showed, which the store compares with the Body it holds. Without it the store anchors the passage in the
+ *  one Body of the record whose text holds it. */
+export type TAnnotationDraft = { exact: string; prefix?: string; suffix?: string; text: string; quoted?: TAnchorSource };
 
 /** Returns a new view of a record the page hasn't read: pending before its read starts, or running while it reads. Each call
  *  returns a new view, so one view can't change another view's copy. */

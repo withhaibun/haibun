@@ -170,6 +170,8 @@ export const SHU_EVENT = {
 	DISCUSS: "discuss",
 	/** A stale question cell's control sends its question again to the model its turn named (a `TQuestionAgain` detail). */
 	QUESTION_AGAIN: "question-again",
+	/** A column's offers send a passage a reader selected in it to the ask pane, which quotes it in the draft (a `TPassageQuote` detail). */
+	QUOTE_ASK: "quote-ask",
 	COLUMN_ACTIVATE: "column-activate",
 	COLUMN_EXPAND: "column-expand",
 	COLUMN_MAXIMIZE: "column-maximize",
@@ -313,6 +315,8 @@ export const SHU_TAG = {
 	FIELD: "shu-field",
 	CHOICES: "shu-choices",
 	ANNOTATED_BODY: "shu-annotated-body",
+	/** The offers a column shows at a passage a reader selects in it: the ask control, and a note on the record the passage is of. */
+	SELECTION_OFFERS: "shu-selection-offers",
 	RECORD_STEPS: "shu-record-steps",
 } as const;
 

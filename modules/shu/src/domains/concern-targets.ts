@@ -208,6 +208,11 @@ export const {
 	"annotation-compose-input": plain("The field of the form that writes a note on a passage"),
 	"annotation-kinds": plain("The choice of the kinds of note the annotated body shows"),
 	"annotation-preparing": plain("The statement that the annotated body is preparing its text"),
+
+	// The offers a column shows at a passage a reader selects in it.
+	"selection-ask": plain("The control that starts a question about a passage a reader selected in a column"),
+	"selection-annotate": plain("The control that writes a note on a passage a reader selected in a column"),
+	"selection-compose-input": plain("The field that states the note a reader writes on a passage of a column"),
 	"entity-controls": plain("The controls of a record's view"),
 	"entity-from-store": plain("The mark of a record's view read from the store"),
 

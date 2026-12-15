@@ -167,4 +167,11 @@ describe("the question a reader writes", () => {
 		askDraft.set("a question a fork puts in the input");
 		expect(input.value).toBe("a question a fork puts in the input");
 	});
+
+	it("quotes a passage the reader selected at the start of a question already begun, keeping the question", async () => {
+		const el = (await chat()) as ShuAsk;
+		askDraft.set("why does this hold?");
+		await el.quotePassage({ quote: "the passage a reader selects" });
+		expect(askDraft.get(), "the quote leads the draft and the question the reader wrote stays after it").toBe("“the passage a reader selects” why does this hold?");
+	});
 });
