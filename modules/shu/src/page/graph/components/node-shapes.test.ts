@@ -5,17 +5,8 @@ import type { LabelVisual } from "../domains/graph-types.js";
 import type { NodeMark } from "../domains/graph-scene.js";
 import { GANTT_BAR_H, GANTT_BAR_D, GANTT_MIN_BAR_W, GANTT_LABEL_INSET } from "../derivations/gantt-layout.js";
 
-const chipMark = (over: Partial<NodeMark> = {}): NodeMark => ({ id: "a", type: "Person", kind: "chip", label: "Alice", color: "colour:Person", role: { kind: "free" }, ...over });
-const boxMark = (zExtent: number, over: Partial<NodeMark> = {}): NodeMark => ({
-	id: "t1",
-	type: "Task",
-	kind: "box",
-	label: "Design",
-	color: "colour:Task",
-	zExtent,
-	role: { kind: "time", start: 0, end: 1 },
-	...over,
-});
+const chipMark = (over: Partial<NodeMark> = {}): NodeMark => ({ id: "a", type: "Person", kind: "chip", label: "Alice", color: "colour:Person", ...over });
+const boxMark = (zExtent: number, over: Partial<NodeMark> = {}): NodeMark => ({ id: "t1", type: "Task", kind: "box", label: "Design", color: "colour:Task", zExtent, ...over });
 
 // Recording stubs for THREE and the label factory: a 3D object is just numbers, so the paint's geometry (box dimensions,
 // child offsets, colours) is asserted without a GPU. The scene injects the real AFRAME.THREE and makeTroikaText at runtime.

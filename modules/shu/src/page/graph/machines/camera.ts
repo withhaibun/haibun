@@ -44,8 +44,8 @@ export type CameraDeps = {
 	nodePositions: () => Iterable<XYZ>;
 	hasNodes: () => boolean;
 	reframeMode: () => ReframeMode; // the active RenderType's camera aim, gantt looks down +x (time flat), front the default
-	ganttExtent: () => GanttExtent | null;
-	sequenceExtent: () => GanttExtent | null;
+	/** The extent of the active lane view's plane, which its interval model states; null off a lane view or with nothing placed. */
+	laneExtent: () => GanttExtent | null;
 	refreshPickBounds: () => void;
 	/** The device's pixels per CSS pixel, which a browser zoom and a move to another screen change. */
 	devicePixelRatio: () => number;
@@ -241,8 +241,8 @@ export class PolymorphicCamera {
 	}
 
 	frame(move: FrameMove): boolean {
-		if (move === FRAME.gantt) return this.frameLane(this.deps.ganttExtent(), LANE_AIM);
-		if (move === FRAME.sequence) return this.frameLane(this.deps.sequenceExtent(), SEQUENCE_AIM);
+		if (move === FRAME.gantt) return this.frameLane(this.deps.laneExtent(), LANE_AIM);
+		if (move === FRAME.sequence) return this.frameLane(this.deps.laneExtent(), SEQUENCE_AIM);
 		const points = this.nodePoints(this.deps.nodePositions());
 		if (move === FRAME.side) this.fitPoints(points, LANE_AIM);
 		else if (move === FRAME.front) this.fitPoints(points, FRONT_AIM);

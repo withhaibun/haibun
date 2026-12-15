@@ -48,12 +48,15 @@ export const MAX_LABEL_CHARS = 64;
  *  embedded JSON) is shortened for display, so the chip's world width stays bounded and matches collideRadius. */
 export const truncateLabel = (s: string): string => ellipsize(s, MAX_LABEL_CHARS);
 
-/** Approximate a label chip's half-width so the collision force keeps labels from overlapping. Bounded by
+/** The half-width of the chip that draws `label`, in world units, which every layout reads to keep chips apart. Bounded by
  *  MAX_LABEL_CHARS: past the cap the chip text is truncated, so the half-width stops growing with the raw label length. */
-export const collideRadius = (n: LayoutNode): number => {
-	const h = chipTextHeight(n);
-	return h * 0.6 + Math.min(n.name.length, MAX_LABEL_CHARS) * h * 0.28;
+export const labelHalfWidth = (label: string, isCluster = false): number => {
+	const h = chipTextHeight({ isCluster });
+	return h * 0.6 + Math.min(label.length, MAX_LABEL_CHARS) * h * 0.28;
 };
+
+/** A node chip's half-width, which the collision force keeps chips apart by. */
+export const collideRadius = (n: LayoutNode): number => labelHalfWidth(n.name, n.isCluster);
 
 /** Sprite-sized collision force: the exact force the browser sim and a headless test both register. A node `onLane` places on a
  *  calendar's lane doesn't collide: the lanes keep the marks apart, and a label's width would push a mark off its lane. */

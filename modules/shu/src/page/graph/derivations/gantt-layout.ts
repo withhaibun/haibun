@@ -1,9 +1,8 @@
 /**
- * Gantt calendar-axis mapping: time ⇄ world-x, in one place so the forward placement (recomputeGanttTargets) and the
- * inverse a drag relies on (a dropped bar's new x → its rescheduled time) can't drift. Pure arithmetic, unit-tested
+ * Calendar-axis mapping: time ⇄ world-z, in one place so the forward placement (the interval model's calendar) and the
+ * inverse a drag relies on (a dropped bar's new z → its rescheduled time) can't drift. Pure arithmetic, unit-tested
  * without a scene.
  */
-import type { GanttExtent } from "../machines/camera.js";
 import { ENCLOSURE_PAD, ENCLOSURE_TITLE_BAND } from "./grouping.js";
 
 // Gantt sizing/layout constants (the gantt module owns them; the 3D paint + view import these from here).
@@ -29,61 +28,6 @@ export const GANTT_GHOST_PAD = 1.5; // drag-outline grows the bar dims by this s
 /** The calendar's scale: its first time, its span in ms, and the world-units the span covers. */
 const DAY_MS = 86400000;
 export type GanttScale = { min: number; span: number; width: number };
-
-/** A node's place on a calendar's plane: its lane (y) and its place on the time axis (z). */
-export type TLanePlace = { y: number; z: number };
-/** Where a task's bar is placed: y its lane, z the centre of its span on the time axis, zLen that span, and the times it covers. */
-export type GanttTarget = TLanePlace & { zLen: number; start: number; end: number; dated: boolean };
-
-/** What a calendar places: its scale, the records that start its span and those that end it, and the ones no record dates, by id. */
-export type TGanttPlacement = { scale?: GanttScale; first: string[]; last: string[]; undated: string[] };
-
-/** Returns what a calendar places of `targets`. */
-export const ganttPlacementOf = (scale: GanttScale | undefined, targets: ReadonlyMap<string, GanttTarget>): TGanttPlacement => {
-	const placed = [...targets];
-	const where = (holds: (target: GanttTarget) => boolean): string[] => placed.filter(([, target]) => holds(target)).map(([id]) => id);
-	const start = Math.min(...placed.map(([, target]) => target.start));
-	const end = Math.max(...placed.map(([, target]) => target.end));
-	// A record without a date is placed from the earliest dated start, so the first day is read from the dated records that start there.
-	const dated = where((target) => target.dated && target.start === start);
-	const first = dated.length > 0 ? dated : where((target) => target.start === start);
-	return { scale, first, last: where((target) => target.end === end), undated: where((target) => !target.dated) };
-};
-
-/** A mark placed on a lane: its lane (y) and the part of the time axis (z) it spans. */
-type TLaneSpan = { y: number; zFrom: number; zTo: number };
-
-/** The extent a camera frames over lane-placed marks: the centre of their lanes (y, screen-vertical) and of their span in
- *  time (z, screen-horizontal), and the half of each span, padded by `pad` so the outermost mark's label stays inside the
- *  frame. Null for a set without a mark. */
-export function laneExtent(spans: Iterable<TLaneSpan>, pad: { lane: number; time: number }): GanttExtent | null {
-	let minY = Infinity;
-	let maxY = -Infinity;
-	let minZ = Infinity;
-	let maxZ = -Infinity;
-	for (const { y, zFrom, zTo } of spans) {
-		minY = Math.min(minY, y);
-		maxY = Math.max(maxY, y);
-		minZ = Math.min(minZ, zFrom);
-		maxZ = Math.max(maxZ, zTo);
-	}
-	if (minY === Infinity) return null;
-	return { cy: (minY + maxY) / 2, cz: (minZ + maxZ) / 2, halfH: Math.max((maxY - minY) / 2 + pad.lane, 1), halfW: Math.max((maxZ - minZ) / 2 + pad.time, 1) };
-}
-
-/** The extent a gantt's frame shows: the whole span in time, and its top `GANTT_FRAME_ROWS` rows, a window a reader pans down where the
- *  chart holds more, with a lane of room on the lane axis. */
-export function ganttExtentOf(targets: Iterable<GanttTarget>): GanttExtent | null {
-	const whole = laneExtent(
-		[...targets].map(({ y, z, zLen }) => ({ y, zFrom: z - zLen / 2, zTo: z + zLen / 2 })),
-		{ lane: GANTT_ROW_H, time: 0 },
-	);
-	if (whole === null) return null;
-	// The frame holds the ruler's dates above the first lane, which a frame of the lanes' top part keeps in view.
-	const top = Math.max(whole.cy + whole.halfH, GANTT_RULER_LABEL_Y + GANTT_ROW_H / 2);
-	const bottom = Math.max(whole.cy - whole.halfH, top - GANTT_FRAME_ROWS * GANTT_ROW_H);
-	return { ...whole, cy: (top + bottom) / 2, halfH: (top - bottom) / 2, ...(bottom > whole.cy - whole.halfH ? { window: true as const } : {}) };
-}
 
 /** The scale of a calendar from `min` to `max`: `GANTT_DAY_W` for each day, and `GANTT_WORLD_W` at least. */
 export function ganttScale(min: number, max: number): GanttScale {

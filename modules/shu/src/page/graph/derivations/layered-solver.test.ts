@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { nodeWidth } from "./layered-layout.js";
 import { layeredPositions } from "./layered-solver.js";
-import { truncateLabel, MAX_LABEL_CHARS } from "./layout-forces.js";
+import { labelHalfWidth, truncateLabel, MAX_LABEL_CHARS } from "./layout-forces.js";
 
 const N = (id: string) => ({ id, label: id.toUpperCase() });
 
@@ -71,8 +70,9 @@ describe("layered solver: compact + bounded ranks (without unbounded fan-out)", 
 		expect(Math.max(...xs) - Math.min(...xs)).toBeLessThanOrEqual(Math.max(...ys) - Math.min(...ys));
 	});
 
-	it("a long id truncated at the caller yields the SAME bounded width as a max-length node: the unbounded-nodeWidth lever is pinned", () => {
+	it("sizes a label longer than the cap as a label at the cap, so a long id can't widen a layer", () => {
 		const longId = `u${"A".repeat(200)}`;
-		expect(nodeWidth(truncateLabel(longId))).toBe(nodeWidth("x".repeat(MAX_LABEL_CHARS)));
+		expect(labelHalfWidth(longId)).toBe(labelHalfWidth("x".repeat(MAX_LABEL_CHARS)));
+		expect(labelHalfWidth(truncateLabel(longId))).toBe(labelHalfWidth("x".repeat(MAX_LABEL_CHARS)));
 	});
 });

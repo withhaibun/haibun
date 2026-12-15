@@ -5,6 +5,7 @@
  * basis, by generatedAtTime under the indexed basis, and by generatedAtTime as the fallback when a type doesn't declare
  * another field, and that the depth ordering the renderer derives from those times flips between the bases.
  */
+import { INTERVAL_LAYOUT } from "../derivations/interval-model.js";
 import { describe, expect, it } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
@@ -90,7 +91,7 @@ describe("polymorphic valid-time placement from snapshot quads", () => {
 /** The deps toGraphData reads, with one node and without a layout of its own; each case states the pins under test. */
 const placementDeps = (over: Partial<DataPipelineDeps>): DataPipelineDeps =>
 	({
-		viewType: () => "force",
+		intervalLayout: () => undefined,
 		flatten: () => false,
 		grouped: () => false,
 		groupBy: () => "type",
@@ -105,10 +106,9 @@ const placementDeps = (over: Partial<DataPipelineDeps>): DataPipelineDeps =>
 		validTimeFieldFor,
 		groupAnchors: () => new Map(),
 		groupSizes: () => new Map(),
-		setGanttTargets: () => undefined,
-		setGanttScale: () => undefined,
-		setGanttAdornment: () => undefined,
-		setGanttShapeSig: () => undefined,
+		actorEdges: () => ({ from: new Set(), to: new Set() }),
+		actorLabel: (id) => id,
+		marksResized: () => undefined,
 		zFactor: () => 1,
 		laneZ: () => undefined,
 		lanePinXY: () => undefined,
@@ -174,13 +174,13 @@ describe("where a node the user dropped is placed", () => {
 	});
 
 	it("keeps it in a view that has its own layout too: a placement by hand outranks the lane the view would give it", () => {
-		const pipeline = new DataPipeline(placementDeps({ viewType: () => "td", lanePinXY: () => ({ x: 300, y: 300 }), userPinXY: () => ({ x: 40, y: -25 }) }));
+		const pipeline = new DataPipeline(placementDeps({ lanePinXY: () => ({ x: 300, y: 300 }), userPinXY: () => ({ x: 40, y: -25 }) }));
 		const { nodes } = pipeline.toGraphData(false);
 		expect({ x: itemAt(nodes, 0).x, y: itemAt(nodes, 0).y }).toEqual({ x: 40, y: -25 });
 	});
 
 	it("leaves every other node to the view's own layout", () => {
-		const pipeline = new DataPipeline(placementDeps({ viewType: () => "td", lanePinXY: () => ({ x: 300, y: 300 }) }));
+		const pipeline = new DataPipeline(placementDeps({ lanePinXY: () => ({ x: 300, y: 300 }) }));
 		const { nodes } = pipeline.toGraphData(false);
 		expect({ x: itemAt(nodes, 0).x, y: itemAt(nodes, 0).y }).toEqual({ x: 300, y: 300 });
 	});
@@ -189,19 +189,17 @@ describe("where a node the user dropped is placed", () => {
 describe("a calendar's lanes grouped by an edge to a record the view doesn't draw", () => {
 	it("heads the lane with the name read of that record", () => {
 		const WORKER = "did:key:zWorker";
-		const headed: string[] = [];
 		const pipeline = new DataPipeline(
 			placementDeps({
-				viewType: () => "gantt",
+				intervalLayout: () => INTERVAL_LAYOUT.calendar,
 				sectionAxis: () => "agent",
 				groupNames: () => new Map([[WORKER, "local/1"]]),
 				visibleModel: () => ({ nodes: [{ id: "n1", type: "Action", properties: { agent: WORKER } }], edges: [] }) as unknown as ReturnType<DataPipelineDeps["visibleModel"]>,
 				quads: () => [quad("n1", "Action", LinkRelations.STARTED_AT_TIME.rel, TODAY)],
 				visibleQuads: () => [quad("n1", "Action", LinkRelations.STARTED_AT_TIME.rel, TODAY)],
-				setGanttAdornment: (adornment) => headed.push(...(adornment?.sections.map(({ title }) => title) ?? [])),
 			}),
 		);
 		pipeline.toGraphData(false);
-		expect(headed).toEqual(["local/1"]);
+		expect(pipeline.intervals?.ruler?.sections.map(({ title }) => title)).toEqual(["local/1"]);
 	});
 });

@@ -35,6 +35,7 @@ function harness(over: Partial<TA11yRendererDeps> = {}) {
 	const deps: TA11yRendererDeps = {
 		region: () => region,
 		bars: () => null,
+		order: () => null,
 		labelOf: (n) => n.name,
 		marks: () => marks,
 		groups: () => [],

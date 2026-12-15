@@ -35,8 +35,7 @@ type TCameraControllerDeps = {
 	/** What fit means for the active view, and where it aims. */
 	fitMove: () => FrameMove;
 	reframeMode: () => ReframeMode;
-	ganttExtent: () => GanttExtent | null;
-	sequenceExtent: () => GanttExtent | null;
+	laneExtent: () => GanttExtent | null;
 	/** Whether the layout rests, so a framing now frames where the nodes stop. */
 	layoutRests: () => boolean;
 	/** The selected node where the graph shows it, else null. */
@@ -115,8 +114,7 @@ export class CameraController {
 			nodePositions: () => [...world.nodeMap.values()].filter(isPlaced),
 			hasNodes: () => world.nodeMap.size > 0,
 			reframeMode: deps.reframeMode,
-			ganttExtent: deps.ganttExtent,
-			sequenceExtent: deps.sequenceExtent,
+			laneExtent: deps.laneExtent,
 			refreshPickBounds: deps.refreshPickBounds,
 			devicePixelRatio: () => window.devicePixelRatio,
 			framed: deps.framed,

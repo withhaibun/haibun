@@ -6,9 +6,8 @@
 // toGraphData from repaint/repaintLayout and delegates capturePositions/hashCurrentModel/extractTimes to it.
 //
 // Wired the same way as PolymorphicCamera: constructor-injected accessor deps, read at CALL time, so a late-bound scene
-// ref or a per-repaint-refreshed component field is always current. The component still drives the layout-target
-// caches (gantt/swimlane), the group anchors and the magnify pop; the pipeline reads/writes them through these deps
-// rather than owning render-type state the rest of the component also reads.
+// ref or a per-repaint-refreshed component field is always current. The pipeline places a lane view's interval model, which the
+// render types, the camera and the reading read from it; the component drives the group anchors and the magnify pop.
 
 import { containerLabelOf, drawnAsGroup, groupKeyOf, type GroupKeyMode, type GroupAnchor } from "../derivations/grouping.js";
 import type { TLaneSection } from "../domains/graph-scene.js";
@@ -16,7 +15,7 @@ import { timeZScale, timeZ, spanZScale, spanZ, subjectValidTimes, type TimeZScal
 import { quadsToGanttModel, type RelOf, type TStatesOf } from "../derivations/gantt-model.js";
 import { TASK_STATES_FIELD } from "@haibun/core/lib/records/domains/task-state.js";
 import { isSchemaType } from "../../../derivations/ontology-projection.js";
-import { computeLayout, type Adornment } from "../derivations/graph-layout.js";
+import { INTERVAL_LAYOUT, intervalModel, intervalNodesOf, type TActorEdges, type TIntervalLayout, type TIntervalModel } from "../derivations/interval-model.js";
 import { hashModel, linkKey } from "../derivations/model-hash.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
@@ -27,11 +26,8 @@ import { type FGNode, type FGLink, type XYZ, isPlaced, linkEndId } from "../doma
 const NEWCOMER_SEED_SPREAD = 40; // a streamed node spawns within this radius of its neighbour/type so it eases in instead of flying from the origin
 const TIME_DEPTH_MAX = 700; // depth range in world units, full span of the visible dates fills this. The auto-fit frames the 3D bounds, so more depth mostly backs the camera off (it reads as separation only up to ~the x/y layout spread) and pushes the deepest nodes small enough that the focus magnifier pops them harder: a moderate range. The sqrt scale (time-axis) does the real work of making long gaps read deeper than short ones.
 
-import type { ViewType } from "../domains/views.js";
-import { VIEW, isLaneView } from "../domains/views.js";
 import { truncateLabel } from "../derivations/layout-forces.js";
 import { gridSlot } from "../derivations/group-grid.js";
-import type { GanttScale, GanttTarget, TLanePlace } from "../derivations/gantt-layout.js";
 
 /** A node's degree, read from a map `degrees` seeds with every visible node. */
 const degreeOf = (degrees: ReadonlyMap<string, number>, id: string): number => {
@@ -42,7 +38,7 @@ const degreeOf = (degrees: ReadonlyMap<string, number>, id: string): number => {
 
 /** Accessors the component supplies; every getter is read at CALL time (per-repaint component fields stay current). */
 export type DataPipelineDeps = {
-	viewType: () => ViewType;
+	intervalLayout: () => TIntervalLayout | undefined; // the layout of time the active lane view draws, undefined off a lane view
 	flatten: () => boolean;
 	grouped: () => boolean;
 	groupBy: () => GroupKeyMode;
@@ -61,10 +57,9 @@ export type DataPipelineDeps = {
 	validTimeFieldFor: (type: string) => string | undefined; // the catalog's validTimeField per label, undefined for a name it doesn't declare
 	groupAnchors: () => Map<string, GroupAnchor>;
 	groupSizes: () => Map<string, { w: number; h: number }>;
-	setGanttTargets: (targets: Map<string, GanttTarget>, places: Map<string, TLanePlace>) => void; // the tasks' bars, and the lane place of every shown node
-	setGanttScale: (scale: GanttScale | undefined) => void;
-	setGanttAdornment: (adornment: Adornment) => void;
-	setGanttShapeSig: (sig: string) => void;
+	actorEdges: () => TActorEdges; // the edge labels whose target is a record's source actor, and its destination actor, which lifelines read
+	actorLabel: (id: string) => string; // the label an actor's lane is headed with
+	marksResized: () => void; // a lane view's marks changed length, so each node's object is built again
 	zFactor: () => number; // depth compression factor for structural {x,y} layouts (1 in free force, LAYERED_Z_FACTOR in td/lr/spine)
 	laneZ: (id: string) => number | undefined; // the node's z on a lane view's time axis: the SAME RenderType.lanePlacement source the force lane-y reads, so force target and node-z can't diverge mid-settle
 	lanePinXY: (id: string) => { x: number; y: number } | undefined; // the layered (td/lr) view's EXACT Sugiyama {x,y}, seeded into the data on a re-place so the deterministic layout isn't force-approximated (and compressed); undefined off td/lr
@@ -89,6 +84,10 @@ export class DataPipeline {
 	zScaleCache?: { scale: TimeZScale; cursorMs: number; cursor: number | null };
 	/** The links the group boxes draw, which the picture doesn't draw as lines: each names the container of its source under the grouping axis. */
 	asGroups = new Set<FGLink>();
+	/** Where the active lane view places the records it draws, undefined off a lane view. */
+	intervals?: TIntervalModel;
+	/** The length of each mark the lane view drew last, which a change of rebuilds every node's object. */
+	private markLengths = "";
 	/** The axis a calendar's drawn sections group its rows by, undefined where it doesn't draw sections. */
 	private sectionsDrawn?: GroupKeyMode;
 
@@ -102,13 +101,13 @@ export class DataPipeline {
 		return this.deps.visibleQuads().filter((q) => !hidden.has(q.namedGraph));
 	}
 
-	/** Hash the visible model for the unchanged-model skip. Gantt counts the time z in the hash (a reschedule moves bars
-	 *  without touching nodes/links); the scrub cursor counts too (a scrub re-places every node's depth without touching
+	/** Hash the visible model for the unchanged-model skip. A lane view counts the time z in the hash (a reschedule moves
+	 *  bars without touching nodes/links); the scrub cursor counts too (a scrub re-places every node's depth without touching
 	 *  the node/link set, so a cursor-only move must still register as a change, else the skip drops it and the view
 	 *  refreshes only on an incidental resize). Both rules are stated HERE, not at each call site, repaint and repaintLayout
 	 *  share it and can't silently diverge. */
 	hashCurrentModel(nodes: FGNode[], links: FGLink[]): number {
-		return hashModel(nodes, links, this.deps.viewType() === VIEW.gantt, this.deps.timeCursor());
+		return hashModel(nodes, links, this.deps.intervalLayout() !== undefined, this.deps.timeCursor());
 	}
 
 	/** Where each placed node is now. A node the layout hasn't placed is left out, so a tween starts it at its target. */
@@ -140,69 +139,44 @@ export class DataPipeline {
 		return d;
 	}
 
-	/** Calendar placement per task, via the pure tested layout pass (computeLayout over the tasks' time roles: the one
-	 *  source of the scale/lane/z/zExtent/ruler math, shared with the SVG paint). Cached in ganttTargets, which the
-	 *  forces/z/paint/ghost/drag read. Only populated in "gantt" view-type; non-task nodes don't get an entry. */
-	private recomputeGanttTargets(): void {
-		this.sectionsDrawn = undefined;
-		if (this.deps.viewType() !== VIEW.gantt) {
-			this.deps.setGanttTargets(new Map(), new Map());
-			this.deps.setGanttScale(undefined);
-			this.deps.setGanttAdornment(null);
-			this.deps.setGanttShapeSig(""); // leaving gantt → boxes revert to chips on the next feed
-			return;
-		}
-		// A calendar places the records the view draws, so its span and its figures are of those alone.
-		const shown = this.deps.visibleModel().nodes;
-		const byId = new Map(shown.map((n) => [n.id, n]));
-		const tasks = quadsToGanttModel(this.renderableQuads(), this.deps.relationOf, this.deps.taskStates(), this.deps.visibleQuads()).tasks.filter((t) => byId.has(t.id));
-		if (tasks.length === 0) {
-			this.deps.setGanttTargets(new Map(), new Map());
-			this.deps.setGanttScale(undefined);
-			this.deps.setGanttAdornment(null);
-			this.deps.setGanttShapeSig("");
-			return;
-		}
-		// A calendar groups its rows as the reader groups the graph: a row's section is its group on the chosen axis, titled as its enclosure is.
-		const axis = this.deps.sectionAxis();
-		const labelById = new Map([...this.deps.groupNames(), ...shown.map((n) => [n.id, n.displayLabel ?? n.id] as const)]);
+	/** Places the records the active lane view draws through the interval model, before the node loop reads each node's place: the tasks of
+	 *  the quads the view renders for a calendar, sectioned as the reader groups the graph, and the actor edges for lifelines. */
+	private placeIntervals(times: TSubjectTimes): void {
+		const layout = this.deps.intervalLayout();
+		const { nodes, edges } = this.deps.visibleModel();
+		const byId = new Map(nodes.map((n) => [n.id, n]));
+		// A calendar groups its lanes as the reader groups the graph: a lane's section is its group on the chosen axis, titled as its enclosure is.
+		const axis = layout === INTERVAL_LAYOUT.calendar ? this.deps.sectionAxis() : undefined;
+		const labelById = new Map([...this.deps.groupNames(), ...nodes.map((n) => [n.id, n.displayLabel ?? n.id] as const)]);
 		const sectionOf = (id: string): TLaneSection | undefined => {
 			const node = byId.get(id);
 			if (axis === undefined || node === undefined) return undefined;
 			const key = groupKeyOf(node, axis);
 			return { id: key, title: containerLabelOf(key, axis, labelById) };
 		};
-		const taskIds = new Set(tasks.map((t) => t.id));
-		const undated = this.deps
-			.visibleModel()
-			.nodes.filter((n) => !taskIds.has(n.id))
-			.map((n) => ({ id: n.id, role: { kind: "free", section: sectionOf(n.id) } as const }));
-		const { placements, scale, adornment } = computeLayout([
-			...tasks.map((t) => ({ id: t.id, role: { kind: "time", start: t.start, end: t.end, section: sectionOf(t.id) } as const })),
-			...undated,
-		]);
-		this.deps.setGanttScale(scale);
-		this.deps.setGanttAdornment(adornment);
-		if (adornment !== null && adornment.sections.length > 0) this.sectionsDrawn = axis;
-		const targets = new Map<string, GanttTarget>(
-			tasks.map((t) => {
-				const p = placements.get(t.id);
-				// Fail-fast: every time task must get a placement; a gap is a layout bug, not something to render around.
-				if (!p || p.y === undefined || p.z === undefined || p.zExtent === undefined) throw new Error(`gantt: computeLayout didn't place task ${t.id}`);
-				return [t.id, { y: p.y, z: p.z, zLen: p.zExtent, start: t.start, end: t.end, dated: t.dated }] as const;
-			}),
-		);
-		const places = new Map([...placements].flatMap(([id, p]) => (p.y === undefined || p.z === undefined ? [] : [[id, { y: p.y, z: p.z }]])));
-		this.deps.setGanttTargets(targets, places);
-		// Bar widths (zLen, ∝ duration / span) are global: any change resizes every box, which the lib only honours on a
-		// rebuild. Fingerprint the widths (full precision) so a span/duration/task-set change flags the next feed.
-		this.deps.setGanttShapeSig([...targets].map(([id, t]) => `${id}:${t.zLen}`).join("|"));
+		const tasks =
+			layout === INTERVAL_LAYOUT.calendar ? quadsToGanttModel(this.renderableQuads(), this.deps.relationOf, this.deps.taskStates(), this.deps.visibleQuads()).tasks : [];
+		this.intervals =
+			layout === undefined
+				? undefined
+				: intervalModel(layout, { nodes: intervalNodesOf(nodes, times), edges, tasks, sectionOf, actorEdges: this.deps.actorEdges(), labelOf: this.deps.actorLabel });
+		this.sectionsDrawn = (this.intervals?.ruler?.sections.length ?? 0) > 0 ? axis : undefined;
+		// A mark's length is built into its object, so a change of any length rebuilds every mark.
+		const lengths = [...(this.intervals?.places ?? [])].flatMap(([id, { zExtent }]) => (zExtent === undefined ? [] : [`${id}:${zExtent}`])).join("|");
+		if (lengths !== this.markLengths) this.deps.marksResized();
+		this.markLengths = lengths;
+	}
+
+	/** Whether the picture draws link `l` as a line: a link a group box draws isn't, and a lane view draws only the links its layout draws. */
+	drawsLink(l: FGLink): boolean {
+		if (this.asGroups.has(l)) return false;
+		return this.intervals === undefined || this.intervals.edges.has(linkKey({ source: linkEndId(l.source), target: linkEndId(l.target), predicate: l.predicate }));
 	}
 
 	toGraphData(refreshScale: boolean): { nodes: FGNode[]; links: FGLink[]; freshLinks: FGLink[] } {
 		const { nodes, edges } = this.deps.visibleModel();
-		this.recomputeGanttTargets(); // before the node loop reads ganttTargets for each node's z (the gantt time axis)
 		const times = this.extractTimes();
+		this.placeIntervals(times); // before the node loop reads each node's place on a lane view's plane
 		// Depth (z) is the pure, headless-tested time→z math (@haibun/shu/graph/time-axis.ts), referenced to "now" (a scrub
 		// cursor when set). The scale is CACHED and re-derived only at the coarse-tick moments: first load, a scrub-cursor
 		// move, or a deliberate relayout, NOT on a streaming merge, whose new min/max ages would otherwise reshape it and
@@ -238,7 +212,7 @@ export class DataPipeline {
 		// The scale spans the linked nodes; a node without a visible link rests at the back with the least linked.
 		const linkedDegrees = degrees ? [...degrees.values()].filter((degree) => degree > 0) : undefined;
 		const degreeScale = linkedDegrees ? spanZScale(linkedDegrees, TIME_DEPTH_MAX) : undefined;
-		const viewType = this.deps.viewType();
+		const onLanes = this.deps.intervalLayout() !== undefined;
 		const flatten = this.deps.flatten();
 		const grouped = this.deps.grouped();
 		const groupBy = this.deps.groupBy();
@@ -281,7 +255,7 @@ export class DataPipeline {
 			// A node the user dragged stays where they dropped it: a placement by hand is a decision, and a layout that puts it
 			// back rejects it. A lane view doesn't hold a hand's place, since it computes each node's place from its record. Every
 			// other node keeps the view's own deterministic pin, grouped: the container cell; ungrouped: the lane.
-			const dropped = isLaneView(viewType) ? undefined : this.deps.userPinXY(n.id);
+			const dropped = onLanes ? undefined : this.deps.userPinXY(n.id);
 			const pin = dropped ?? (grouped ? (groupPin ?? this.deps.lanePinXY(n.id)) : (this.deps.lanePinXY(n.id) ?? groupPin));
 			const pinAt = (node: FGNode): void => {
 				if (!pin) return;
@@ -334,7 +308,7 @@ export class DataPipeline {
 			if (isSchemaType(n.type))
 				fgNode.z = 0; // schema is timeless: pinned to the front z=0 plane, off the sqrt-age axis (its t=0 would otherwise sink it to zMax)
 			else if (flatten) fgNode.z = 0;
-			else if (isLaneView(viewType)) {
+			else if (onLanes) {
 				const laneZ = this.deps.laneZ(n.id);
 				fgNode.z = laneZ === undefined ? 0 : laneZ; // a node off the calendar rests on the front z=0 plane
 			} else fgNode.z = depthZ * this.deps.zFactor();

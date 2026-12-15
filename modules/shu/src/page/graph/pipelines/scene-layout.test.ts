@@ -207,7 +207,7 @@ describe("the edges a grouping by folder draws as its boxes", () => {
 
 	it("draws the same edges as the sections of the gantt view", () => {
 		const layout = filedIn({ grouped: true, viewType: VIEW.gantt });
-		expect(layout.adornment?.sections.length, "a section for each folder, and one for the folders, which are in none").toBe(Object.keys(MAILBOX.folders).length + 1);
+		expect(layout.ruler?.sections.length, "a section for each folder, and one for the folders, which are in none").toBe(Object.keys(MAILBOX.folders).length + 1);
 		expect(predicatesOf(layout)).toEqual(Array(filed).fill(IN_FOLDER));
 	});
 
@@ -227,7 +227,7 @@ describe("the edges a grouping by folder draws as its boxes", () => {
 					true,
 				);
 			}
-			const heading = layout.adornment?.sections.find((section) => section.title === folder);
+			const heading = layout.ruler?.sections.find((section) => section.title === folder);
 			expect(heading?.y, `${folder}'s heading stands above its box`).toBeGreaterThanOrEqual(box.cy + box.sy / 2);
 		}
 	});
@@ -269,7 +269,7 @@ describe("the lane views of the mailbox", () => {
 	it("draws every node of the sequence on its plane, where the sequence placed it, and spreads the graph again on the force view", () => {
 		const layout = laidOut({}, { withPeople: true });
 		layout.relayout({ viewType: VIEW.sequence });
-		const placement = layout.renderType.seqLayout?.().placement;
+		const placement = layout.pipeline.intervals?.places;
 		expect(placement, "the sequence places its nodes").toBeDefined();
 		const offPlane = layout.nodes.filter((n) => {
 			const p = placement?.get(n.id);

@@ -25,8 +25,8 @@ import { quadsToGanttModel, rescheduleWrites, clusterOmittingTasks, type TGanttT
 import { availablePaints } from "../derivations/paint-select.js";
 import { drawnSummaryOf } from "../derivations/effort-forecast.js";
 import { axisLegendTpl } from "./axis-legend.js";
-import { ganttBarSpan, ganttExtentOf, ganttPlacementOf, type GanttScale, type GanttTarget, type TLanePlace } from "../derivations/gantt-layout.js";
-import { drawsGroups, type Adornment } from "../derivations/graph-layout.js";
+import { ganttBarSpan } from "../derivations/gantt-layout.js";
+import { actorLabelOf, drawsAtRow, drawsGroups, isCalendar, lanesAreActors, type TIntervalLane } from "../derivations/interval-model.js";
 import { CameraController } from "../controllers/camera-controller.js";
 import { PickController, type TPickThree } from "../controllers/pick-controller.js";
 import { GanttOverlay, type GanttThree } from "./gantt-overlay.js";
@@ -55,7 +55,7 @@ import { ScenePointer } from "../controllers/scene-pointer.js";
 import { RenderContext } from "./render-context.js";
 import { SceneController } from "../controllers/scene-controller.js";
 import { type RenderType, buildRenderTypeRegistry } from "./render-type.js";
-import { type ViewType, FRAME, VIEW, isLaneView, viewChangeRebuildsNodes } from "../domains/views.js";
+import { type ViewType, FRAME, VIEW, viewChangeRebuildsNodes } from "../domains/views.js";
 import { holdsSchema, schemaTypes } from "../../../derivations/ontology-projection.js";
 import {
 	actorTypesFor,
@@ -81,7 +81,6 @@ import { LABEL_FONT_FALLBACKS_RELATIVE, LABEL_FONT_RELATIVE } from "../../../dom
 import { resolvePageAsset } from "../../domains/view-script.js";
 import { DEFAULT_REGULATION_THRESHOLDS } from "../derivations/regulation.js";
 import { GRAPH_FRAMING_BLIP, type TWakeCause } from "../../../domains/graph-blips.js";
-import { actorBars, seqLabelOf, sequenceExtentOf } from "../derivations/sequence-model.js";
 import { type FGNode, type FGLink, GRAPH_SCENE_EVENT, linkEndId, isPlaced, type TCameraPose, type TGraphEdgeChosen, type XYZ } from "../domains/graph-types.js";
 import { forceLayout, type IGraphLayout } from "../derivations/polymorphic-layout.js";
 import { markHalfExtent, type ShapeThree } from "./node-shapes.js";
@@ -288,7 +287,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		if (this.config.grouped) this.#groupTitles.read(groupRecords(this.visibleModel().nodes, this.model.quads, this.groupBy, roleEdgeLabels()));
 	}
 	private drawsGroups(): boolean {
-		return drawsGroups(this.groupingActive(), this.ganttAdornment);
+		return drawsGroups(this.groupingActive(), this.pipeline.intervals?.ruler ?? null);
 	}
 	/** The colours and the focus text size the scene draws with, as the live theme states them. */
 	private palette: TScenePalette = INITIAL_PALETTE;
@@ -314,11 +313,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		world: this.ctx,
 		fitMove: () => this.renderType.fitMove(),
 		reframeMode: () => this.renderType.reframeMode(),
-		ganttExtent: () => ganttExtentOf(this.ganttTargets.values()),
-		sequenceExtent: () => {
-			const layout = this.renderType.seqLayout?.();
-			return layout === undefined ? null : sequenceExtentOf(layout);
-		},
+		laneExtent: () => this.pipeline.intervals?.extent ?? null,
 		layoutRests: () => this.#parts.engine.mode === "frozen",
 		activeId: () => this.activeSubject,
 		follows: () => this.config.follow,
@@ -341,7 +336,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	// call time, so a per-repaint-refreshed component field (group anchors, the layout-target caches) is always current.
 	// Public so the host delegates its `pipeline` accessor 1:1 (unit tests write pipeline.nodeMap= to feed a node set).
 	pipeline = this.#parts.pipeline({
-		viewType: () => this.viewType,
+		intervalLayout: () => this.renderType.intervals,
 		flatten: () => this.flatten,
 		// The ONE grouping predicate every consumer reads: a lane view's bars ARE its grouping, so a remembered "grouped"
 		// choice must not place its nodes in container cells: that overrides the lane placement and the diagram is lost.
@@ -362,28 +357,16 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		validTimeFieldFor: (type) => validTimeFieldOf(type),
 		groupAnchors: () => this.enclosureCtl.anchors,
 		groupSizes: () => this.enclosureCtl.sizes,
-		setGanttTargets: (t, places) => {
-			this.ganttTargets = t;
-			this.lanePlaces = places;
+		actorEdges: () => ({ from: fromActorEdgeLabels(), to: toActorEdgeLabels() }),
+		actorLabel: (id) => actorLabelOf(id, this.nodeMap.get(id), roleNounFor),
+		marksResized: () => {
+			this.nodeRebuildPending = true;
 		},
-		setGanttScale: (s) => {
-			this.ganttScale = s;
-		},
-		setGanttAdornment: (a) => {
-			this.ganttAdornment = a;
-		},
-		setGanttShapeSig: (sig) => this.setGanttShapeSig(sig),
 		zFactor: () => this.renderType.zFactor,
 		// THE crux: node-z reads the SAME RenderType.lanePlacement the force lane-y reads (layoutForFeed), so the
 		// force target and the data-assigned z come from one source and can't diverge mid-settle.
 		laneZ: (id) => this.renderType.lanePlacement(id)?.z,
-		lanePinXY: (id) => {
-			const lp = this.renderType.lanePlacement(id);
-			if (!lp) return undefined;
-			// A view that lays out in one plane doesn't carry an x in its placement and names the plane it draws on instead.
-			const x = lp.x ?? this.renderType.lanePlaneX;
-			return x !== undefined ? { x, y: lp.y } : undefined;
-		},
+		lanePinXY: (id) => this.renderType.lanePlacement(id),
 		userPinXY: (id) => this.userPins.get(id),
 		startNewcomerPop: (n) => this.focusCtl.seedNewcomerPop(n),
 	});
@@ -431,7 +414,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		},
 		edgeLabelColor: () => this.palette.edgeLabel,
 		background: () => this.palette.background,
-		flat: () => this.renderType.timeIsHorizontal,
+		flat: () => this.onLanes,
 		strokeOf: (typeColor) => this.palette.strokeOf(typeColor),
 		enclosureParent: () => this.enclosureParent(),
 		applyEnclosureFocus: () => this.focusCtl.applyEnclosureFocus(),
@@ -443,22 +426,17 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	// model deps (nodes + edges + label resolvers) the sequence and the layered flow read. `renderType` resolves the
 	// active one from state.viewType, so switching the view-type select swaps it.
 	private renderTypes = buildRenderTypeRegistry(
+		{ intervals: () => this.pipeline.intervals, drawnSummary: () => drawnSummaryOf(this.visibleModel().nodes, this.pipeline.renderableQuads(), relationOfPredicate, Date.now()) },
 		{
-			ganttTarget: (id) => this.ganttTargets.get(id),
-			lanePlace: (id) => this.lanePlaces.get(id),
-			ganttPlacement: () => ganttPlacementOf(this.ganttScale, this.ganttTargets),
-			drawnSummary: () => drawnSummaryOf(this.visibleModel().nodes, this.pipeline.renderableQuads(), relationOfPredicate, Date.now()),
-		},
-		{
-			seqNodes: () => this.visible.seqNodes,
-			seqEdges: () => this.visibleModel().edges.map((e) => ({ from: e.from, to: e.to, predicate: e.predicate })),
-			seqOptions: () => ({
-				labelOf: (participantId) => seqLabelOf(participantId, this.nodeMap.get(participantId), roleNounFor),
-				actorEdges: { from: fromActorEdgeLabels(), to: toActorEdgeLabels() },
-			}),
+			nodes: () => this.visible.intervalNodes,
+			edges: () => this.visibleModel().edges,
 			spineRelations: () => (hasCatalog() ? spineRelationsFrom(getEdgeRelMap()) : DEFAULT_SPINE_RELATIONS),
 		},
 	);
+	/** Whether the active view draws its records on a lane plane, with time along it. */
+	private get onLanes(): boolean {
+		return this.renderType.intervals !== undefined;
+	}
 	private get renderType(): RenderType {
 		const rt = this.renderTypes.get(this.viewType) ?? this.renderTypes.get(VIEW.force);
 		if (!rt) throw new Error("shu-graph-scene: render-type registry is missing the force fallback");
@@ -506,24 +484,10 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	private fgCanvas?: HTMLCanvasElement;
 	private fgContainer?: HTMLElement;
 	private fgSceneEl?: HTMLElement & { emit(name: string, detail?: unknown, bubbles?: boolean): void };
-	// Gantt layout: per-node calendar-grid target (subject id → world x/y of the bar CENTRE, plus the bar width = its
-	// duration), recomputed in toGraphData when viewType is "gantt". The groupX/groupY forces pull each task to its
-	// slot; the node object is a duration bar of width `w`. Non-task nodes don't have an entry.
-	// Gantt layout target per task: y = lane (one row each, force-pulled), z = the bar's CENTRE on the linear time
-	// axis (data-assigned in toGraphData), zLen = its duration as a z-span (the box depth). Time is the z axis; the
-	// camera pivots so z lies flat/horizontal on screen.
-	private ganttTargets = new Map<string, GanttTarget>();
-	private lanePlaces = new Map<string, TLanePlace>(); // every node the calendar placed, a task or not: the lane pin each reads
-	// Calendar scale for the gantt layout: drag maps a node's new x back to a time through this (inverse of timeX).
-	private ganttScale: GanttScale | undefined;
-	// The calendar ruler the layout pass produced (baseline z-range + tick marks + baseline y); null off-gantt.
-	private ganttAdornment: Adornment = null;
-	// three-forcegraph caches each node's 3D object and only rebuilds when the nodeThreeObject accessor reference
-	// changes. A node's SHAPE can change without its identity, chip↔gantt-box on a view switch, and a gantt span/
-	// duration change resizes every bar (zLen is global, built into the box geometry). recomputeGanttTargets flags the
-	// next feed (via setGanttShapeSig, the bar-width fingerprint) to re-bind the accessor: a full node rebuild.
+	// three-forcegraph caches each node's 3D object and only rebuilds when the nodeThreeObject accessor reference changes. A node's shape
+	// can change without its identity, a chip becoming a box on a view switch, and a change of a lane view's span resizes every box, whose
+	// length is built into its geometry: the pipeline flags the next feed to bind the accessor again, a full node rebuild.
 	private nodeRebuildPending = false;
-	private ganttShapeSig = "";
 	// The sample, its type and size, of which a view that reads whole last requested the next page, so a repaint of that sample doesn't request it again.
 	private pagedSample: string | undefined;
 	// The gantt calendar ruler and a dragged bar's ghost, parented like the enclosures.
@@ -532,7 +496,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		parent: () => this.enclosureParent(),
 		unitEdges: (T) => {
 			this.enclosureCtl.ensureUnitBox(T);
-			return this.enclosureCtl.unitEdges(this.renderType.timeIsHorizontal);
+			return this.enclosureCtl.unitEdges(this.onLanes);
 		},
 		colors: () => ({ text: this.palette.compass.fg, accent: this.palette.compass.accent }),
 		laidOut: () => this.markDirty(WAKE_LABEL),
@@ -586,7 +550,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		},
 		// A lane view's places are computed, so a drop on it isn't a place the reader chose for the free views.
 		pinByUser: (id, at) => {
-			if (!isLaneView(this.viewType)) this.userPins.set(id, at);
+			if (!this.onLanes) this.userPins.set(id, at);
 		},
 		markShown: () => this.markShown(),
 		emitChanged: () => this.emitSceneChanged(),
@@ -597,10 +561,11 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		drag: {
 			hold: () => this.#parts.engine.hold(),
 			freeze: () => this.#parts.engine.freeze(),
-			dragReschedules: () => this.renderType.dragReschedules,
+			dragReschedules: () => isCalendar(this.renderType.intervals),
 			updateGhost: (n) => {
-				const target = this.ganttTargets.get(n.id);
-				if (target !== undefined && this.ganttScale !== undefined) this.ganttOverlay.drawGhost(n, target, this.ganttScale);
+				const model = this.pipeline.intervals;
+				const zExtent = model?.places.get(n.id)?.zExtent;
+				if (zExtent !== undefined && model?.scale !== undefined) this.ganttOverlay.drawGhost(n, zExtent, model.scale);
 			},
 			clearGhost: () => this.ganttOverlay.clearGhost(),
 			commit: (n) => this.commitGanttDrag(n),
@@ -681,7 +646,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		reducedMotion: this.#parts.reducedMotion,
 		nodeOf: (id) => this.nodeMap.get(id),
 		nodes: () => this.nodeMap.values(),
-		laneView: () => isLaneView(this.viewType),
+		laneView: () => this.onLanes,
 		selectedId: () => this.selectedSubject,
 		userPinned: (id) => this.userPins.has(id),
 		focused: () => this.hoverSubject !== null || this.selectedSubject !== null,
@@ -760,7 +725,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		if (viewChanged) {
 			// A view built on ACTORS needs its actors: a hidden actor type leaves the exchange without a participant, so
 			// choosing the view reveals them, exactly as it settles the layout options it cannot honour.
-			if (this.renderType.needsActors) this.revealActorTypes();
+			if (lanesAreActors(this.renderType.intervals)) this.revealActorTypes();
 			this.readTasksWhole();
 			// The new view may force options the old one honoured (a lane view settles grouping, flatten and label-as-depth),
 			// so the enclosures and the chip text both still show the view being left.
@@ -878,6 +843,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.#reading = new A11yRenderer({
 			region: () => this.querySelector<HTMLElement>("#polymorphic-a11y"),
 			bars: () => this.actorBars(),
+			order: () => this.pipeline.intervals?.order ?? null,
 			labelOf: (n) => this.chipLabelOf(n, this.markFor(n)),
 			marks: () => ({
 				active: this.activeSubject,
@@ -947,8 +913,8 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			palette: this.palette,
 			highlightColor: this.activeHighlightColor,
 			showLabel: this.nodeLabels,
-			headerLabel: this.renderType.capsNodeLabels,
-			flat: this.renderType.timeIsHorizontal,
+			headerLabel: lanesAreActors(this.renderType.intervals),
+			flat: this.onLanes,
 			laidOut: () => this.nodeLaidOut(),
 		});
 		const obj = visual.object;
@@ -964,7 +930,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	/** What the node `n` draws about its point, which its group's box holds. A calendar's mark is read as drawn, its label's measured
 	 *  text included; any other view's mark, and a chip whose text isn't measured yet, as its presenter declares it. */
 	private extentOf(n: FGNode): TExtent {
-		const drawn = this.renderType.timeIsHorizontal ? n.__visual?.drawn() : undefined;
+		const drawn = this.onLanes ? n.__visual?.drawn() : undefined;
 		return drawn === undefined ? centredExtent(markHalfExtent(this.markFor(n), n)) : lanePlaneExtent(drawn);
 	}
 
@@ -1037,13 +1003,18 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		return edge.object;
 	}
 
-	/** Draws the edge `l` between its marks, whose centres are `start` and `end`. In a lane view it runs as an elbow between the sides of its
-	 *  marks that face each other along time, and its arrowhead's point stands at the target's side. The library's particles follow its route. */
+	/** Draws the edge `l` between its marks, whose centres are `start` and `end`. A message between lifelines runs straight from its source's
+	 *  row to the target's lane at that row. Another edge in a lane view runs as an elbow between the sides of its marks that face each other
+	 *  along time. Either way its arrowhead's point stands at the target. The library's particles follow its route. */
 	private placeEdge(l: FGLink, start: XYZ, end: XYZ): void {
-		const lane = this.renderType.timeIsHorizontal;
-		const ends = lane ? laneEdgeEnds({ ...start, halfLength: this.halfLengthOf(l.source) }, { ...end, halfLength: this.halfLengthOf(l.target) }) : undefined;
+		const layout = this.renderType.intervals;
+		if (layout !== undefined && drawsAtRow(layout)) {
+			l.__curve = l.__edge?.place(start, { ...end, z: start.z }, { kind: "line" }, arrowAt(true));
+			return;
+		}
+		const ends = layout ? laneEdgeEnds({ ...start, halfLength: this.halfLengthOf(l.source) }, { ...end, halfLength: this.halfLengthOf(l.target) }) : undefined;
 		const shape = ends ? laneElbow(ends) : edgeShape(start, end, this.renderType.linkCurvature(l));
-		l.__curve = l.__edge?.place(ends?.start ?? start, ends?.end ?? end, shape, arrowAt(lane));
+		l.__curve = l.__edge?.place(ends?.start ?? start, ends?.end ?? end, shape, arrowAt(layout !== undefined));
 	}
 
 	/** Returns the height in px the picture draws node `id` at, from its mark's extent, its focus scale and the camera's scale at it, or null
@@ -1095,7 +1066,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		configureLibraryGraph(g, {
 			linkWidth: (l) => this.renderType.linkWidth(l),
 			particleColor: () => this.palette.particle,
-			linkDrawn: (l) => !this.pipeline.asGroups.has(l),
+			linkDrawn: (l) => this.pipeline.drawsLink(l),
 			edgeObject: (l) => this.edgeObject(l),
 			placeEdge: (l, { start, end }) => this.placeEdge(l, start, end),
 			engineStopped: () => this.onEngineStop(),
@@ -1159,24 +1130,14 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.nodeRebuildPending = false;
 	}
 
-	/** Record the gantt bar-width fingerprint; a change (span/duration/task-set) means every box must be rebuilt. */
-	private setGanttShapeSig(sig: string): void {
-		if (sig === this.ganttShapeSig) return;
-		this.ganttShapeSig = sig;
-		this.nodeRebuildPending = true;
-	}
-
-	/** A gantt bar dragged along the time axis: map its new centre z back to a start/end (preserving its duration), then
-	 *  reschedule it by the difference. No-op outside gantt or for a node that isn't a placed task. */
+	/** A calendar's bar dragged along the time axis: map its new centre z back to a start, keeping its length, then reschedule it by the
+	 *  difference. No-op off a calendar or for a node that isn't a placed task. The drag sets node.z directly, so z is where the bar is drawn. */
 	private commitGanttDrag(node: FGNode): void {
-		const target = this.ganttTargets.get(node.id);
-		const scale = this.ganttScale;
-		if (!this.renderType.dragReschedules || !target || !scale || node.z === undefined || node.isCluster) return;
-		const dragged = this.ganttTasks().find((t) => t.id === node.id);
-		if (!dragged) return;
-		// Time is the z axis: the dropped bar's new centre z maps back to its start (ganttBarSpan is the 1D inverse). The
-		// drag sets node.z directly (the 2D sim ignores fz), so read z: the bar's actual rendered position.
-		this.rescheduleTask(node, ganttBarSpan(node.z, target.zLen, scale).start - dragged.start);
+		const model = this.pipeline.intervals;
+		const zExtent = model?.places.get(node.id)?.zExtent;
+		const span = model?.spans.get(node.id);
+		if (!isCalendar(model?.layout) || model?.scale === undefined || zExtent === undefined || span === undefined || node.z === undefined || node.isCluster) return;
+		this.rescheduleTask(node, ganttBarSpan(node.z, zExtent, model.scale).start - span.start);
 	}
 
 	/** The gantt tasks of the quads the scene renders, with the task states the host read. */
@@ -1186,7 +1147,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 
 	/** Whether `node` is a task the gantt view places, which a drag or the reading's controls reschedule. */
 	private reschedulable(node: FGNode): boolean {
-		return this.renderType.dragReschedules && !node.isCluster && this.ganttTargets.has(node.id);
+		return isCalendar(this.renderType.intervals) && !node.isCluster && this.pipeline.intervals?.spans.has(node.id) === true;
 	}
 
 	/** Moves task `node`'s start and end by `deltaMs`, and every task that depends on it by the same difference, since a dependent
@@ -1382,7 +1343,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	/** In a view that reads whole the types it places, requests the next page of a type whose sample leaves tasks out, once per sample:
 	 *  the host raises the limit to its ceiling, past which the counts state what the sample omits. */
 	private readTasksWhole(): void {
-		if (!this.renderType.readsWhole) return;
+		if (!isCalendar(this.renderType.intervals)) return;
 		const omitting = clusterOmittingTasks(this.model.clusters, this.ganttTasks());
 		const sample = omitting && `${omitting.type}:${omitting.sampledCount}`;
 		if (omitting === undefined || sample === this.pagedSample) return;
@@ -1524,12 +1485,11 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.dispatchEvent(new CustomEvent(GRAPH_SCENE_EVENT.SCOPE_REVEALED, { detail: { types }, bubbles: true, composed: true }));
 	}
 
-	/** The actor bars the active view draws, each with what is attached to it in appearance order: the reading the
-	 *  accessible document follows, so the document and the picture give one account. Null off an actor-built view. The
-	 *  membership is the layout's own (`barOf`), never re-derived from where things landed. */
-	private actorBars(): Array<{ id: string; label: string; nodeIds: string[] }> | null {
-		const layout = this.renderType.seqLayout?.();
-		return layout && layout.actors.length > 0 ? actorBars(layout) : null;
+	/** The lanes the active view's actors head, each with the records on it in the order the layout places them: what the accessible
+	 *  document reads, so the document and the picture give one account. Null off a view whose lanes are actors. */
+	private actorBars(): readonly TIntervalLane[] | null {
+		const lanes = lanesAreActors(this.renderType.intervals) ? this.pipeline.intervals?.lanes : undefined;
+		return lanes === undefined || lanes.length === 0 ? null : lanes;
 	}
 
 	private onNodeClick(n: FGNode, e?: MouseEvent): void {
@@ -1749,7 +1709,8 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	 *  view switch cannot leave the previous view's ruler behind. A sequence's lifelines are the actor chips themselves,
 	 *  so it doesn't need an overlay of its own. */
 	private updateLaneAxis(): void {
-		if (this.renderType.drawsCalendarAxis) this.ganttOverlay.drawAxis(this.ganttAdornment);
+		const ruler = isCalendar(this.renderType.intervals) ? this.pipeline.intervals?.ruler : undefined;
+		if (ruler) this.ganttOverlay.drawAxis(ruler);
 		else this.ganttOverlay.clearAxis();
 	}
 

@@ -1,84 +1,65 @@
 import { ganttScale } from "../derivations/gantt-layout.js";
 import { describe, it, expect } from "vitest";
-import { buildRenderTypeRegistry, DEFAULT_LINK_WIDTH, type RenderTypeDeps, type SeqRenderDeps } from "./render-type.js";
+import { buildRenderTypeRegistry, DEFAULT_LINK_WIDTH, type RenderTypeDeps, type TStructureDeps } from "./render-type.js";
 import { GRAPH_LINK_CURVATURE } from "../derivations/ego-layout.js";
 import { LAYERED_Z_FACTOR } from "../derivations/layered-solver.js";
+import { INTERVAL_LAYOUT, type TIntervalModel } from "../derivations/interval-model.js";
 import { VIEW } from "../domains/views.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
-import type { GanttTarget } from "../derivations/gantt-layout.js";
 
-// Every choice a view type makes about its own axes, plane and labels is declared on the view type, so the scene can
-// draw any of them without testing which one it holds. These tests read those declarations through the registry the
-// scene builds, so a new view type that omits one is visible here rather than in a scene branch.
+// Every choice a view type makes about its own axes, plane and labels follows from what the view type declares, so the scene can
+// draw any of them without testing which one it holds. These tests read those declarations through the registry the scene builds.
 
 const DAY = 86_400_000;
-const target = (start: number, len: number): GanttTarget => ({ y: 10, z: start + len / 2, start, end: start + len, zLen: len, dated: true });
-
-const placementOf = (scale?: ReturnType<typeof ganttScale>, ids: { first?: string[]; last?: string[]; undated?: string[] } = {}) => ({
-	scale,
-	first: [],
-	last: [],
-	undated: [],
-	...ids,
-});
 const rows: [TRecordName, TRecordName] = [
 	{ label: "muskeg-action", id: "a" },
 	{ label: "muskeg-action", id: "b" },
 ];
 
-const registry = (deps: Partial<RenderTypeDeps> = {}, seq: Partial<SeqRenderDeps> = {}) =>
+/** A calendar's model that places `places`, on `scale`, with the records at each end and those undated. */
+const calendar = (over: Partial<TIntervalModel> = {}): TIntervalModel => ({
+	layout: INTERVAL_LAYOUT.calendar,
+	places: new Map(),
+	order: [],
+	lanes: [],
+	edges: new Set(),
+	spans: new Map(),
+	ruler: null,
+	first: [],
+	last: [],
+	undated: [],
+	extent: null,
+	...over,
+});
+
+const registry = (deps: Partial<RenderTypeDeps> = {}, structure: Partial<TStructureDeps> = {}) =>
 	buildRenderTypeRegistry(
-		{
-			ganttTarget: () => undefined,
-			lanePlace: () => undefined,
-			ganttPlacement: () => placementOf(),
-			drawnSummary: () => ({ records: [], effort: { ms: 0, records: [] } }),
-			...deps,
-		},
-		{ seqNodes: () => [], seqEdges: () => [], seqOptions: () => ({ labelOf: (id) => id, actorEdges: { from: new Set(), to: new Set() } }), ...seq },
+		{ intervals: () => undefined, drawnSummary: () => ({ records: [], effort: { ms: 0, records: [] } }), ...deps },
+		{ nodes: () => [], edges: () => [], ...structure },
 	);
 
 describe("what each view type declares about its own drawing", () => {
-	it("only the sequence draws in one plane, and it shows which", () => {
+	it("gantt draws a calendar and the sequence lifelines, and every other view draws no lanes", () => {
 		const r = registry();
-		expect(r.get(VIEW.sequence)?.lanePlaneX).toBe(0);
-		expect(r.get(VIEW.gantt)?.lanePlaneX).toBe(0);
-		for (const v of [VIEW.force, VIEW.td, VIEW.lr, VIEW.spine]) expect(r.get(v)?.lanePlaneX).toBeUndefined();
-	});
-
-	it("only the sequence caps a node with its label, since a participant's name heads its lifeline", () => {
-		const r = registry();
-		expect(r.get(VIEW.sequence)?.capsNodeLabels).toBe(true);
-		for (const v of [VIEW.force, VIEW.td, VIEW.lr, VIEW.gantt, VIEW.spine]) expect(r.get(v)?.capsNodeLabels).toBe(false);
-	});
-
-	it("only gantt draws a calendar ruler: the sequence's lifelines are its actor chips", () => {
-		const r = registry();
-		expect(r.get(VIEW.gantt)?.drawsCalendarAxis).toBe(true);
-		for (const v of [VIEW.force, VIEW.td, VIEW.lr, VIEW.sequence, VIEW.spine]) expect(r.get(v)?.drawsCalendarAxis).toBe(false);
+		expect(r.get(VIEW.gantt)?.intervals).toBe(INTERVAL_LAYOUT.calendar);
+		expect(r.get(VIEW.sequence)?.intervals).toBe(INTERVAL_LAYOUT.lifelines);
+		for (const v of [VIEW.force, VIEW.td, VIEW.lr, VIEW.spine]) expect(r.get(v)?.intervals).toBeUndefined();
 	});
 
 	it("offers grouping in the free views, which place nodes in group cells, and in gantt, which sections its lanes, and not in the sequence", () => {
 		const r = registry();
 		expect([VIEW.force, VIEW.gantt, VIEW.sequence].map((v) => r.get(v)?.offersGrouping)).toEqual([true, true, false]);
 	});
-
-	it("only gantt reads whole the types it places: it places a task after its prerequisites, which a sample may leave out", () => {
-		const r = registry();
-		expect(r.get(VIEW.gantt)?.readsWhole).toBe(true);
-		for (const v of [VIEW.force, VIEW.td, VIEW.lr, VIEW.sequence, VIEW.spine]) expect(r.get(v)?.readsWhole).toBe(false);
-	});
 });
 
-describe("the axis legend names what the axes mean, and only gantt's do", () => {
+describe("the axis legend names what the axes mean, and only a calendar's do", () => {
 	const scale = ganttScale(Date.UTC(2026, 0, 5), Date.UTC(2026, 0, 5) + 3 * DAY);
 
 	it("gantt names the calendar span it placed its bars on with the records at each end, the ones no record dates, and what the drawn records state together", () => {
 		const effort = { ms: 90 * 60_000, records: [rows[0]] };
-		const gantt = registry({
-			ganttPlacement: () => placementOf(scale, { first: ["a"], last: ["b"], undated: ["b", "reference"] }),
-			drawnSummary: () => ({ records: rows, effort }),
-		}).get(VIEW.gantt);
+		const gantt = registry({ intervals: () => calendar({ scale, first: ["a"], last: ["b"], undated: ["b", "reference"] }), drawnSummary: () => ({ records: rows, effort }) }).get(
+			VIEW.gantt,
+		);
 		expect(gantt?.axisLegend()).toEqual({
 			from: { day: "2026-01-05", records: [rows[0]] },
 			to: { day: "2026-01-08", records: [rows[1]] },
@@ -93,8 +74,8 @@ describe("the axis legend names what the axes mean, and only gantt's do", () => 
 	});
 
 	it("every other view leaves its axes unnamed", () => {
-		const r = registry({ ganttPlacement: () => placementOf(scale) });
-		for (const v of [VIEW.force, VIEW.td, VIEW.lr, VIEW.sequence, VIEW.spine]) expect(r.get(v)?.axisLegend()).toBeNull();
+		const r = registry({ intervals: () => calendar({ scale }) });
+		for (const v of [VIEW.force, VIEW.td, VIEW.lr, VIEW.spine]) expect(r.get(v)?.axisLegend()).toBeNull();
 	});
 });
 
@@ -124,13 +105,13 @@ describe("depth factor and per-link geometry defaults vs spine overrides", () =>
 		const r = registry(
 			{},
 			{
-				seqNodes: () => [
+				nodes: () => [
 					{ id: "s0", type: "SeqPath", __t: 1 },
 					{ id: "s1", type: "SeqPath", __t: 2 },
 					{ id: "b0", type: "LogMessage", __t: 3 },
 					{ id: "p0", type: "Principal", __t: 4 },
 				],
-				seqEdges: () => [
+				edges: () => [
 					{ from: "s1", to: "s0", predicate: "precededBy" },
 					{ from: "b0", to: "s0", predicate: "isPartOf" },
 					{ from: "s0", to: "p0", predicate: "performedBy" },
@@ -152,21 +133,28 @@ describe("depth factor and per-link geometry defaults vs spine overrides", () =>
 	});
 });
 
-describe("a gantt bar's placement and its span come from the one target", () => {
-	const start = Date.UTC(2026, 0, 5);
-	const t = target(start, 2 * DAY);
-	const r = registry({ ganttTarget: (id) => (id === "task-1" ? t : undefined), lanePlace: (id) => (id === "task-1" ? { y: t.y, z: t.z } : undefined) });
+describe("a lane view's placement and its mark come from the one interval model", () => {
+	const r = registry({
+		intervals: () =>
+			calendar({
+				places: new Map([
+					["task-1", { y: 10, z: 40, zExtent: 20 }],
+					["person", { y: -4, z: -10 }],
+				]),
+			}),
+	});
+	const node = (id: string) => ({ id, name: id, type: "Thing", isCluster: false });
 
-	it("the lane the force pulls to and the depth the node is placed at are the same reading", () => {
-		expect(r.get(VIEW.gantt)?.lanePlacement("task-1")).toEqual({ y: 10, z: start + DAY });
+	it("the lane the force pulls to and the depth the node is placed at are the same reading, on the lane plane", () => {
+		expect(r.get(VIEW.gantt)?.lanePlacement("task-1")).toEqual({ x: 0, y: 10, z: 40 });
 	});
 
-	it("the bar's span is the calendar context its type presenter paints from", () => {
-		expect(r.get(VIEW.gantt)?.markTime("task-1")).toEqual({ start, end: start + 2 * DAY, zExtent: 2 * DAY });
+	it("a placed span is drawn as a box as long as the span, and a record without one as a chip", () => {
+		expect(r.get(VIEW.gantt)?.markOf(node("task-1"))).toMatchObject({ kind: "box", zExtent: 20 });
+		expect(r.get(VIEW.gantt)?.markOf(node("person"))).toMatchObject({ kind: "chip" });
 	});
 
-	it("a node without a target is a point in time, not a bar", () => {
+	it("a record the model doesn't place has no lane", () => {
 		expect(r.get(VIEW.gantt)?.lanePlacement("task-2")).toBeUndefined();
-		expect(r.get(VIEW.gantt)?.markTime("task-2")).toBeUndefined();
 	});
 });
