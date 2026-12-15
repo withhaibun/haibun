@@ -249,28 +249,29 @@ describe("incompleteTasks", () => {
 });
 
 describe("readRecordQuery's derived column", () => {
-	const query = (taskStates?: true) => ({ label: TASK, bound: pageBound(PAGE_ROWS), accessLevel: AccessQuery.all, ...(taskStates === undefined ? {} : { taskStates }) });
-	it("adds each record's task states to the page where the query states taskStates, and leaves the page as the store read it where it doesn't", async () => {
+	const query = (label = TASK) => ({ label, bound: pageBound(PAGE_ROWS), accessLevel: AccessQuery.all });
+	it("adds each task's states to every page of a type that states an actionStatus, and none to a page of a type that doesn't", async () => {
 		const { store, ports } = storeWithPorts();
 		await store.merge(taskNode("done", ACTION_STATUS.completed));
 		await store.merge(taskNode("waiting", ACTION_STATUS.potential, { [LinkRelations.REQUIRES.rel]: referenceTo(TASK, "done") }));
+		await store.merge({ [NODE_KEY.type]: NOTE, id: "r1", accessLevel: Access.public });
 		const read = (q: ReturnType<typeof query>) => readRecordQuery(getDefaultWorld(), q, (compiled) => store.readRecords(compiled), ports);
-		const derived = await read(query(true));
+		const derived = await read(query());
 		if (!("vertices" in derived)) throw new Error(`the page is refused: ${JSON.stringify(derived)}`);
 		expect(Object.fromEntries(derived.vertices.map((vertex) => [vertex.id, vertex[TASK_STATES_FIELD]]))).toEqual({
 			done: [],
 			waiting: [TASK_STATE.open, TASK_STATE.unblocked, TASK_STATE.ready],
 		});
-		const plain = await read(query());
+		const plain = await read(query(NOTE));
 		if (!("vertices" in plain)) throw new Error(`the page is refused: ${JSON.stringify(plain)}`);
-		expect(plain.vertices.every((vertex) => !(TASK_STATES_FIELD in vertex))).toBe(true);
+		expect(plain.vertices.map((vertex) => TASK_STATES_FIELD in vertex)).toEqual([false]);
 	});
 
 	it("states a reference to each prerequisite a blocked record waits for, which a view links", async () => {
 		const { store, ports } = storeWithPorts();
 		await store.merge(taskNode("first", ACTION_STATUS.active));
 		await store.merge(taskNode("next", ACTION_STATUS.potential, { [LinkRelations.REQUIRES.rel]: referenceTo(TASK, "first") }));
-		const page = await readRecordQuery(getDefaultWorld(), query(true), (compiled) => store.readRecords(compiled), ports);
+		const page = await readRecordQuery(getDefaultWorld(), query(), (compiled) => store.readRecords(compiled), ports);
 		if (!("vertices" in page)) throw new Error(`the page is refused: ${JSON.stringify(page)}`);
 		expect(Object.fromEntries(page.vertices.map((vertex) => [vertex.id, vertex[TASK_WAITS_FOR_FIELD]]))).toEqual({ first: [], next: [referenceTo(TASK, "first")] });
 	});

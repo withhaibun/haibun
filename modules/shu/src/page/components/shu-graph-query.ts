@@ -447,8 +447,6 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 			bound: pageBound(pageRows),
 			offset: this.qOffset,
 			...(cards ? { present: READ_PRESENTATION.card } : {}),
-			// A type whose records state an actionStatus is shown with each record's task states, a column derived from the store.
-			...(this.#holdsTaskStates() ? { taskStates: true } : {}),
 			// Each record states its held correction, which a row and a card show as the refuted badge.
 			corrections: true,
 		};
