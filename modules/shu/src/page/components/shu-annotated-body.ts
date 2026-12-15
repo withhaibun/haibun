@@ -877,7 +877,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 	async #follow(link: TCallLink, value: string, selected?: string): Promise<void> {
 		const step = findStep(link.method);
 		if (step === undefined || this.#call.calling) return;
-		await this.#call.call(link.method, filledCall(step, link, value, `<shu-annotated-body> calls ${link.method}, which`, selected));
+		await this.#call.call(link.method, filledCall(step, link, value, `<shu-annotated-body> calls ${link.method}, which`, selected), pageConcern("annotation-refusal"));
 		if (this.#call.returned !== undefined) await refreshAnnotations(this.sourceLabel, this.sourceId);
 	}
 

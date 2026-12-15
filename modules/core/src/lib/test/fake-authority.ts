@@ -78,6 +78,8 @@ export const SIGNING_AS_ITSELF: TSigningFor = { delegator: undefined, signer: un
 export class FakeInvoker implements IAuthorityInvoker {
 	constructor(private readonly holder: string) {}
 
+	signers = (): readonly string[] => [this.holder];
+
 	/** Signs as a client's signer signs, for the delegator it names, with the stand-in's one key. */
 	signer: TRequestSigner = (request, action, delegator) => this.sign(request, action, { delegator, signer: undefined });
 

@@ -6,6 +6,7 @@
 	"AuthorityStepper.holdingOnly": "Read:public",
 	"AuthorityStepper.nameConnectingSite": "Authority:name",
 	"AuthorityStepper.showHeldCalls": "Read:private",
+	"AuthorityStepper.signingAs": "AuthorityStepper:signingAs",
 	"BlipsStepper.showDeclaredBlips": "Read:private",
 	"BlipsStepper.showWatchedBlips": "Read:private",
 	"BlipsStepper.stopWatchingBlips": "BlipsStepper:stopWatchingBlips",

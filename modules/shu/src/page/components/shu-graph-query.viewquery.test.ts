@@ -18,6 +18,7 @@ import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { LinkRelations, Access } from "@haibun/core/lib/domains/resources.js";
 import { ORDER_DIRECTION } from "../derivations/index-query.js";
+import { ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { CARD_KEY } from "@haibun/core/lib/steps/domains/card-projection.js";
 import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
@@ -156,6 +157,46 @@ describe("shu-graph-query → viewQuery", () => {
 			await el.updateComplete;
 			await vi.waitFor(() => expect(el.shadowRoot?.querySelector(SHU_TAG.REFUSAL)?.shadowRoot?.textContent).toContain("the query was refused"));
 			expect(layout("table")?.getAttribute("aria-pressed")).toBe("true");
+		} finally {
+			el.remove();
+			services.teardown();
+		}
+	});
+
+	it("names the failed graphQuery call in its read again and re-runs the query when pressed", async () => {
+		vi.restoreAllMocks();
+		const GRAPH_QUERY = { method: "GraphStepper-graphQuery", stepperName: "GraphStepper", stepName: "graphQuery", pattern: "graphQuery" };
+		const catalog = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition("Email")], resolveOrigin), []);
+		const shown = declaringSteps(() => stepsShown([GRAPH_QUERY], {}, catalog));
+		let queries = 0;
+		const row = { "@type": "Email", id: "m1", generatedAtTime: "2026-12-01T10:00:00.000Z", accessLevel: "private" };
+		const services = setupShuTest({
+			dispatch: (method, params, link) => {
+				if (method !== GRAPH_QUERY.method) return shown(method, params, link);
+				queries++;
+				if (queries === 1) throw new ServerUnreachable(`/rpc/${method}`, new TypeError("Failed to fetch"));
+				return { vertices: [row], total: 1, saturated: false };
+			},
+		});
+		serveThePage();
+		viewQuery.set({ q: "door" }, HASH_WRITE.replacement);
+		const el = document.body.appendChild(make());
+		try {
+			await el.loadMetadata();
+			await el.executeQuery();
+			await el.updateComplete;
+			const refusal = el.shadowRoot?.querySelector(SHU_TAG.REFUSAL) as (Element & { updateComplete: Promise<unknown> }) | null;
+			if (refusal === null || refusal === undefined) throw new Error("expected a refusal after the first query failed");
+			await refusal.updateComplete;
+			const control = refusal.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["refusal-remedy"]));
+			expect(control?.tagName).toBe("BUTTON");
+			expect(control?.textContent).toBe(`Read ${GRAPH_QUERY.method} again`);
+			control?.click();
+			await vi.waitFor(() => {
+				expect(queries).toBe(2);
+				expect(el.shadowRoot?.querySelector(SHU_TAG.REFUSAL)).toBeNull();
+			});
+			expect((el as unknown as { results: Array<{ id: string }> }).results.map(({ id }) => id)).toEqual(["m1"]);
 		} finally {
 			el.remove();
 			services.teardown();

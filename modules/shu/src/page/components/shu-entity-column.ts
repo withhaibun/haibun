@@ -82,8 +82,9 @@ import { correctionBadgeTpl, stalenessBadgeTpl, stateBadgeTpl } from "./state-ba
 import { assumedBadge, claimBadge, revokedBadge } from "../derivations/state-badge.js";
 import type { TCorrectionRead, TStaleness } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { BODY_READING_STYLE } from "../derivations/markdown.js";
-import { nameTpl, recordRef, typeRef } from "./shu-ref.js";
-import { fieldMediaOf, getTitledBy } from "../controllers/catalog-controller.js";
+import { fileRef, nameTpl, recordRef, typeRef } from "./shu-ref.js";
+import { markdownTpl } from "./shu-markdown.js";
+import { fieldMediaOf, fileCallOf, getTitledBy } from "../controllers/catalog-controller.js";
 import { IncomingGroupsController } from "../controllers/incoming-groups-controller.js";
 import type { TIncomingGroup } from "../derivations/card-model.js";
 import "./shu-record-card.js";
@@ -103,7 +104,7 @@ import {
 import { isReferenceEdge, isReferenceList, persistedTypeOf, referenceOf } from "../derivations/record-fields.js";
 import { preferredReading, readingsOf, type TReading } from "@haibun/core/lib/records/derivations/bodies.js";
 import type { TWritten } from "../pipelines/call-step.js";
-import type { TPageRefusal } from "../domains/refusal.js";
+import { noteReadAgain, type TPageRefusal } from "../domains/refusal.js";
 import { refusalTpl } from "./load-renders.js";
 import "./shu-refusal.js";
 import { unaddressedRecord } from "../controllers/pane-controller.js";
@@ -354,7 +355,10 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	private applyView(view: TEntityView): void {
 		if (view.entity) this.applyEntity(view.entity);
 		this.annotationsList = view.annotations;
-		this.#refusal = view.status === LOAD_STATUS.FAILED ? view.refusal : undefined;
+		this.#refusal =
+			view.status === LOAD_STATUS.FAILED && view.refusal !== undefined
+				? noteReadAgain(view.refusal, () => void this.open(this.state.individualId, this.state.persistedAs))
+				: view.refusal;
 		this.setState({ loading: unread(view), fromStore: view.provenance === "cache" || view.provenance === "offline" ? view.provenance : undefined });
 	}
 
@@ -393,9 +397,9 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		const [read, cited] = await Promise.all([recordClaimsRead(label, id), recordEvidenceRead(label, this.edges)]);
 		if (this.#claimsOf !== curie) return;
 		if (read.ok) this.#claims = read.value;
-		else this.#claimsRefusal = read.refusal;
+		else this.#claimsRefusal = noteReadAgain(read.refusal, () => void this.readClaims(label, id, true));
 		if (cited.ok) this.#evidence = cited.value;
-		else this.#claimsRefusal = cited.refusal;
+		else this.#claimsRefusal = noteReadAgain(cited.refusal, () => void this.readClaims(label, id, true));
 		this.requestUpdate();
 		this.pane?.requestUpdate();
 	}
@@ -521,7 +525,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 			return html`<shu-spinner .status=${`Fetching ${lbl} ${vid.slice(0, 30)}...`} .visible=${true}></shu-spinner>`;
 		}
 		const refusal = this.#refusal;
-		if (refusal !== undefined) return refusalTpl(refusal, { run: () => this.open(this.state.individualId, this.state.persistedAs) });
+		if (refusal !== undefined) return refusalTpl(refusal);
 		if (!this.vertex) {
 			if (this.state.individualId === "") return html`<shu-spinner status="Waiting..." visible></shu-spinner>`;
 			throw new Error(`<shu-entity-column> shows ${persistedAs}:${this.state.individualId} without its record, a refusal or a read under way`);
@@ -751,16 +755,26 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		});
 	}
 
-	/** Render an edge target as a link to it, which states the page target of its edge's relation. */
+	/** Render an edge target as a link to it, which states the page target of its edge's relation. A record that carries bytes (its type
+	 *  declares a content call, as a File's does) shows through the page's one file reference, so the image a record links shows in its column. */
 	private renderEdgeTarget(target: VertexData, edgeType: string): TShown {
-		return linkTpl(this.edgeTargetHref(edgeType, target), instanceLabel(target), { concern: pageConcern("edge", edgeType) });
+		const concern = pageConcern("edge", edgeType);
+		const address = this.edgeTargetAddress(edgeType, target);
+		return address === undefined || fileCallOf(address.persistedAs, address.id) === undefined
+			? linkTpl(this.edgeTargetHref(edgeType, target), instanceLabel(target), { concern })
+			: fileRef(address, instanceLabel(target), concern);
 	}
 
 	/** The address of an edge's target, typed by the edge's range where it names one type and by the target otherwise. A target
 	 *  whose type neither states isn't addressed, so it shows without a link rather than as a record of another type. */
-	private edgeTargetHref(edgeType: string, target: VertexData): string | undefined {
+	private edgeTargetAddress(edgeType: string, target: VertexData): TIndividualAddress | undefined {
 		const persistedAs = edgeRecordType(this.state.persistedAs, edgeType) ?? persistedTypeOf(target);
-		return persistedAs === undefined ? undefined : refHref({ kind: REF_DENOTES.individual, target: { persistedAs, id: idOf(target) } });
+		return persistedAs === undefined ? undefined : { persistedAs, id: idOf(target) };
+	}
+
+	private edgeTargetHref(edgeType: string, target: VertexData): string | undefined {
+		const address = this.edgeTargetAddress(edgeType, target);
+		return address === undefined ? undefined : refHref({ kind: REF_DENOTES.individual, target: address });
 	}
 
 	/** Plain-language names for the roles CORE's own general rels name. A consumer edge's phrase comes from its declared
@@ -838,7 +852,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 				${group.cards.map((model) => html`<shu-record-card .model=${model} @row-click=${this.#onCardPress}></shu-record-card>`)}
 			</section>`;
 		};
-		return html`<div class="incoming">${groups.map(groupTpl)}${refusal === undefined ? nothing : refusalTpl(refusal, { run: () => this.#incoming.again() })}</div>`;
+		return html`<div class="incoming">${groups.map(groupTpl)}${refusal === undefined ? nothing : refusalTpl(refusal)}</div>`;
 	}
 
 	/** Opens the record of the card a reader pressed, as a press on a card of the index opens it. */
@@ -1063,7 +1077,10 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	private renderBodyLiterals(persistedAs: string): TemplateResult[] {
 		if (!this.vertex) return [];
 		return Object.entries(extractBodyLiterals(this.vertex, persistedAs)).map(
-			([k, v]) => html`<div class="literal-body" data-concern=${SHU_CONCERNS["entity-body"]} data-concern-key=${k}>${literalWithJson(v)}</div>`,
+			([k, v]) =>
+				html`<div class="literal-body" data-concern=${SHU_CONCERNS["entity-body"]} data-concern-key=${k}>${
+					fieldMediaOf(persistedAs, k) === MEDIA_TYPE.markdown ? markdownTpl(v) : literalWithJson(v)
+				}</div>`,
 		);
 	}
 
@@ -1180,7 +1197,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	/** The claims the record's fields don't show, each as a badge beside the record's heading: a claim of the whole record, as its consistency
 	 *  with the ontology, and a claim of a field the record doesn't show. Where the claims weren't read, the refusal, which reads them again. */
 	#claimsTpl(): TemplateResult | typeof nothing {
-		if (this.#claimsRefusal !== undefined) return refusalTpl(this.#claimsRefusal, { run: () => this.readClaims(this.state.persistedAs, this.state.individualId, true) });
+		if (this.#claimsRefusal !== undefined) return refusalTpl(this.#claimsRefusal);
 		const seen = new Set<string>();
 		const claims = this.#unplaced.filter(({ field, test, verdict }) => {
 			const key = JSON.stringify([field, test, verdict]);

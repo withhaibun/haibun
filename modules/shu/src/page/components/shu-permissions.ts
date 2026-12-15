@@ -131,7 +131,7 @@ export class ShuPermissions extends ShuElement<typeof PermissionsSchema> {
 				pending: () => html`<p class="none">reading what holds here</p>`,
 				running: () => html`<p class="none">reading what holds here</p>`,
 				completed: (held) => this.renderHeld(held),
-				failed: (refusal) => refusalTpl(refusal, { run: () => this.read() }),
+				failed: (refusal) => refusalTpl(refusal),
 			})}
 		`;
 	}

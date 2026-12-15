@@ -35,9 +35,19 @@ export function drawnSummaryOf(
 	for (const quad of quads) if (drawn.has(quad.subject)) statements.set(quad.subject, [...(statements.get(quad.subject) ?? []), quad]);
 	const rows = new Map(
 		[...statements].map(([subject, held]): [string, TRow] => {
-			const { status, effortMs, starts, ends } = workFieldsOf(held.map((quad) => [relOf(quad.predicate, quad.namedGraph), quad.object] as const));
+			const { status, effortMs, agent, starts, ends } = workFieldsOf(held.map((quad) => [relOf(quad.predicate, quad.namedGraph), quad.object] as const));
 			const name = valueAt(drawn, subject, "a drawn record");
-			return [subject, { name, status, effortMs, startedMs: starts.length === 0 ? undefined : Math.min(...starts), endedMs: ends.length === 0 ? undefined : Math.max(...ends) }];
+			return [
+				subject,
+				{
+					name,
+					status,
+					effortMs,
+					agent: agent ?? null,
+					startedMs: starts.length === 0 ? undefined : Math.min(...starts),
+					endedMs: ends.length === 0 ? undefined : Math.max(...ends),
+				},
+			];
 		}),
 	);
 	const namesOf = (held: readonly TRow[]): TRecordName[] => held.map(({ name }) => name);

@@ -4,6 +4,7 @@ import { DEF_PROTO_OPTIONS, failWithDefaults, getTestWorldWithOptions, passWithD
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import { Resolver } from "../lib/actuality/pipelines/resolver.js";
 import TestSteps from "../lib/test/TestSteps.js";
+import AuthorityStepper from "./authority-stepper.js";
 import Haibun from "./haibun-stepper.js";
 import VariablesSteppers from "./variables-stepper.js";
 import { WayfareStepper } from "./wayfare-stepper.js";
@@ -261,7 +262,9 @@ describe("show steps", () => {
 		const read: Array<readonly number[] | undefined> = [];
 		class ReadsAsOf extends AStepper {
 			description = "Records the step whose actuality a read reads.";
-			steps = declareSteps({ readsAsOf: { description: TEST_STEP, gwta: "read as of the step", action: () => (read.push(inCall()?.asOf), Promise.resolve(actionOK())) } });
+			steps = declareSteps({
+				readsAsOf: { description: TEST_STEP, gwta: "read as of the step", readsQualifiers: ["asOf"], action: () => (read.push(inCall()?.asOf), Promise.resolve(actionOK())) },
+			});
 		}
 		const result = await passWithDefaults("as of 0.1, read as of the step\nread as of the step", [Haibun, ReadsAsOf, LogicStepper]);
 		expect(result.ok, JSON.stringify(result.failure)).toBe(true);
@@ -273,7 +276,12 @@ describe("show steps", () => {
 		class WritesAtLevel extends AStepper {
 			description = "Records the level a write of the call reads.";
 			steps = declareSteps({
-				writesAtLevel: { description: TEST_STEP, gwta: "write at the call's level", action: () => (levels.push(callWriteLevel()), Promise.resolve(actionOK())) },
+				writesAtLevel: {
+					description: TEST_STEP,
+					gwta: "write at the call's level",
+					readsQualifiers: ["atAccess"],
+					action: () => (levels.push(callWriteLevel()), Promise.resolve(actionOK())),
+				},
 			});
 		}
 		const result = await passWithDefaults("at access opened, write at the call's level\nwrite at the call's level", [Haibun, WritesAtLevel, LogicStepper]);
@@ -294,7 +302,7 @@ describe("show steps", () => {
 		const kept = readStepSummaries(productsOfLine(result, "show steps")).steps.flatMap(({ method }) => (method.toLowerCase().includes("-pass") ? [method] : []));
 		expect(noted, "once for each step the list's combinator keeps").toEqual(kept);
 		expect(noted).toContain("TestSteps-passes");
-		const refused = await failWithDefaults("counting as of 0.1, show steps", [Haibun, TestSteps, LogicStepper]);
+		const refused = await failWithDefaults('counting holding only "Read:public", show steps', [Haibun, AuthorityStepper, TestSteps, LogicStepper]);
 		expect(refused.failure?.error.message).toContain("passes on its statement's products by its reading");
 	});
 

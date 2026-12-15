@@ -96,7 +96,7 @@ export class ShuActionColumn extends ShuElement<typeof StateSchema> {
 	}
 
 	render(): TemplateResult {
-		return this.#load.render({ ...loadRenders(html`Reading what ${this.state.action} allows`, this.#load), completed: (shown) => this.renderAllows(shown) });
+		return this.#load.render({ ...loadRenders(html`Reading what ${this.state.action} allows`), completed: (shown) => this.renderAllows(shown) });
 	}
 
 	/** What the action allows, and who holds it here. */

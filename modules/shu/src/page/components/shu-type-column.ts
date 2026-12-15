@@ -217,7 +217,7 @@ export class ShuTypeColumn extends ShuElement<typeof TypeColumnSchema> {
 					: html`<div class="instances">
 				<span class="section-label">Individuals${this.#instances.count() ? ` (${this.#instances.count()})` : ""}</span>
 				${this.#instancesRead.render<TemplateResult | typeof nothing>({
-					...loadRenders(html`Reading the records of ${type}`, this.#instancesRead),
+					...loadRenders(html`Reading the records of ${type}`),
 					completed: () =>
 						html`<shu-result-table ${ref(this.tableRef)} data-concern=${SHU_CONCERNS["type-instances"]} @row-click=${this.onRowClick} @sort-change=${this.onSortChange}></shu-result-table>`,
 				})}

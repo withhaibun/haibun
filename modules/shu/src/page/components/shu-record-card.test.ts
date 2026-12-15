@@ -12,7 +12,8 @@ import { statedCount, type TCardModel } from "../derivations/card-model.js";
 import { REPLIES_TALLY_LABEL } from "@haibun/core/lib/domains/hypermedia.js";
 import { expectedAccess, recordAccess } from "../derivations/access.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
-import { stepsShown, serveThePage, newPage, TestConduit } from "../../test/setup.js";
+import { stepsShown, serveThePage, newPage, TestConduit, type TReportedToRun } from "../../test/setup.js";
+import { CLIENT_LOG_METHOD } from "../domains/page-calls.js";
 import { authorityPort } from "../authority/controllers/page-authority-controller.js";
 import { catalogOf, declareRegistry } from "../../test/catalog-fixture.js";
 import { installAuthority, installConduit } from "../root.js";
@@ -84,6 +85,8 @@ const modelOf = (mine: string | undefined): TCardModel => ({
 
 describe("a selected card's counts", () => {
 	let followed: Array<{ method: string; params: Record<string, unknown> }>;
+	/** The page's reports to actuality, which a call that ends refused states through the monitor's client-log step. */
+	let reported: TReportedToRun[];
 	let refusing: string | undefined;
 	let may: (action: string) => boolean;
 
@@ -94,9 +97,14 @@ describe("a selected card's counts", () => {
 		may = () => true;
 		installAuthority({ ...authorityPort(), may: (action: string) => may(action) });
 		followed = [];
+		reported = [];
 		refusing = undefined;
 		installConduit(
 			new TestConduit((method, params) => {
+				if (method === CLIENT_LOG_METHOD) {
+					reported.push(params.event as TReportedToRun);
+					return {};
+				}
 				followed.push({ method, params });
 				if (refusing !== undefined) throw new Error(refusing);
 				return {};
@@ -215,6 +223,9 @@ describe("a selected card's counts", () => {
 		await settled(card);
 		expect(countsOf(card)?.querySelector(targetSelector(SHU_TARGETS["card-refusal"]))?.shadowRoot?.textContent).toContain(refusing);
 		expect(succeeded).toHaveLength(0);
+		expect(reported, "the refused call states its concern, its step, and its cause to actuality").toEqual([
+			{ level: "warn", source: "step-call", message: `the step call shu:card-count "likes" of ${REACT} was refused: ${refusing}` },
+		]);
 	});
 
 	it("removes the caller's own like on a press, by the like's id", async () => {

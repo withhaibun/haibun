@@ -481,7 +481,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 			this.setGraphState({ quads: snap.quads, clusters: snap.clusters, site: snap.site, perTypeLimit: opts.perTypeLimit, hiddenGraphs: this.hiddenForSnapshot(snap) });
 			this.onGraphData();
 		} catch (err) {
-			this.snapshotRefusal = refusalOf(err);
+			this.snapshotRefusal = refusalOf(err, () => void this.refetchSnapshot({ perTypeLimit: opts.perTypeLimit, types: opts.types }));
 			this.requestUpdate();
 			reportToRun(LOG_WARN, CLUSTERED_SOURCE, `the graph snapshot could not be read again, so the view shows the one it holds: ${errorDetail(err)}`);
 		}

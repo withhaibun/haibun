@@ -247,6 +247,9 @@ type TStepperStepBase = TStepReads & {
 	precludes?: string[];
 	/** The qualifiers a call of this step is stated within: a line that states it outside a step of each is refused as it loads. */
 	requiresQualifiers?: readonly TQualifierName[];
+	/** The qualifiers whose call context this step reads, beyond `requiresQualifiers` and qualifiers implied by its contract.
+	 *  A qualifier around a statement in which no step reads it is refused as the line loads. */
+	readsQualifiers?: readonly TQualifierName[];
 	/** A waypoint's proof judges this step by the statements it holds alone: it is a read where each of them is one. The step's own contract,
 	 *  action and dispatch are unchanged. */
 	purityOfStatement?: boolean;

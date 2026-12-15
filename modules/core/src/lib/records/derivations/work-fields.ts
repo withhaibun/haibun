@@ -1,7 +1,7 @@
 /**
  * The work a record states for itself, read from its statements by each statement's relation and the upper relation it is declared under
  * (`isSubPropertyOf`): its `schema:actionStatus`, the times it counts its work starting (`schema:startTime` and below) and ending
- * (`schema:endTime` and below), its duration (`schema:duration`), the work it estimates (`hbn:estimatedDuration`), its prerequisites
+ * (`schema:endTime` and below), its duration (`schema:duration`), its worker (`schema:agent`), the work it estimates (`hbn:estimatedDuration`), its prerequisites
  * (`time:intervalAfter` and below, such as `dcterms:requires`), and the span a schedule forecasts it at. A view, a plan's reader and a
  * forecast each read a record's work here, so a relation a vocabulary declares under one of these is read the same way everywhere.
  */
@@ -13,12 +13,13 @@ import type { TSpan } from "./task-schedule.js";
 export type TStatement = readonly [rel: string, value: unknown];
 
 /** The work a record states: its status, the times it counts its work starting and ending, the work it estimates in ms and as it
- *  states it, its duration, its prerequisites by id, and its forecast span. A record that states no estimate estimates no work. */
+ *  states it, its duration, its worker, its prerequisites by id, and its forecast span. A record that states no estimate estimates no work. */
 export type TWorkFields = {
 	status?: string;
 	starts: number[];
 	ends: number[];
 	duration?: string;
+	agent?: string;
 	estimatedDuration?: string;
 	effortMs: number;
 	requires: string[];
@@ -41,6 +42,7 @@ export function workFieldsOf(statements: Iterable<TStatement>): TWorkFields {
 		else if (isSubPropertyOf(rel, LinkRelations.START_TIME.rel)) work.starts.push(...[timeOf(value)].flatMap((at) => (at === undefined ? [] : [at])));
 		else if (isSubPropertyOf(rel, LinkRelations.END_TIME.rel)) work.ends.push(...[timeOf(value)].flatMap((at) => (at === undefined ? [] : [at])));
 		else if (isSubPropertyOf(rel, LinkRelations.DURATION.rel)) work.duration = String(value);
+		else if (isSubPropertyOf(rel, LinkRelations.AGENT.rel) && typeof value === "string") work.agent = value;
 		else if (isSubPropertyOf(rel, LinkRelations.ESTIMATED_DURATION.rel)) {
 			work.estimatedDuration = String(value);
 			work.effortMs = timeAfter(0, work.estimatedDuration) ?? 0;

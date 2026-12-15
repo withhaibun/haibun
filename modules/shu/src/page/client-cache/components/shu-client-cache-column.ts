@@ -28,7 +28,7 @@ import { atLiveEdge, actualityReadingAt, actualitySources, subscribeActualitySou
 import { actualityOf } from "@haibun/core/lib/seq-path.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { labelledAs } from "../../components/accessible-attributes.js";
-import { READ_AGAIN, type TPageRefusal } from "../../domains/refusal.js";
+import { readPageAgain, type TPageRefusal } from "../../domains/refusal.js";
 import "../../components/shu-refusal.js";
 import { actualitiesHeld, deleteActuality, FEATURES_READ, readHeldActuality, type THeldActuality } from "../controllers/held-actualities-controller.js";
 import {
@@ -93,6 +93,9 @@ type TGraphHeld = { database: string; saturation: TGraphSaturation };
 type TDeviceRead = { held: THeldActuality[]; databases: TIdbDatabaseSummary[]; registry: TStoredRegistry | undefined; graphs: TGraphHeld[] };
 /** The device before its first read completes. */
 const UNREAD_DEVICE: TDeviceRead = { held: [], databases: [], registry: undefined, graphs: [] };
+
+/** What this view reads of the device, as its section titles it and as a read again of the device states it. */
+const THE_HELD_ACTUALITIES = "the actualities this device holds";
 
 export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSchema> {
 	static override persistFields = ["openSections"];
@@ -271,8 +274,9 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 	 *  a reader reads another actuality first, so an actuality isn't deleted under a view drawing it. The actualities are
 	 *  read again here rather than on the ordinary cadence, so the list a reader sees after the deletion is the list the
 	 *  device holds. */
-	// U-DECISION: a failed deletion reads the device again as its remedy, since a deletion that stopped part way leaves what the
-	// device holds unknown until the device is read; the actuality's delete control stays, so a reader deletes it again from there.
+	// U-DECISION: a failed device deletion offers a read again of the device, since a deletion that stopped part way leaves what the
+	// device holds unknown until it is read: no site call names that read, so the remedy names it in words and the view notes its own
+	// device read as the one that performs it.
 	async #delete(held: THeldActuality): Promise<void> {
 		this.#confirming = undefined;
 		this.#deleteRefused = undefined;
@@ -281,7 +285,7 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 			(error: unknown) => ({ error: `This device didn't delete actuality ${held.actuality}: ${errorDetail(error)}` }),
 		);
 		if ("error" in deleting) {
-			this.#deleteRefused = { error: deleting.error, remedy: READ_AGAIN };
+			this.#deleteRefused = { error: deleting.error, remedy: readPageAgain(THE_HELD_ACTUALITIES, () => void this.#readDevice()) };
 			return this.requestUpdate();
 		}
 		// The read after the deletion replaces a read begun before it, which still lists the actuality.
@@ -382,7 +386,7 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 			<p class="status" data-concern=${SHU_CONCERNS["client-cache-status"]}>
 				<span>Server ${respondedAt === undefined ? "has not responded" : `last responded at ${at(respondedAt)}`}</span>
 				<span>${this.#deviceRead ? `${this.#held.length} actualities held` : "Reading device"}</span>
-				${this.#device.render<TemplateResult | typeof nothing>({ pending: () => nothing, running: () => nothing, completed: () => nothing, failed: (refusal) => refusalTpl(refusal, this.#device) })}
+				${this.#device.render<TemplateResult | typeof nothing>({ pending: () => nothing, running: () => nothing, completed: () => nothing, failed: (refusal) => refusalTpl(refusal) })}
 				<span>Cursor ${cursor === null ? "live edge" : at(cursor)}</span>
 			</p>
 			${this.#section(
@@ -478,7 +482,7 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 			</div>
 			${
 				this.#held.length === 0
-					? emptyOrLoading(this.#deviceRead, "the actualities this device holds", { message: "This device doesn't hold an actuality.", next: actualityStepsNext() })
+					? emptyOrLoading(this.#deviceRead, THE_HELD_ACTUALITIES, { message: "This device doesn't hold an actuality.", next: actualityStepsNext() })
 					: html`<table data-concern=${SHU_CONCERNS["client-cache-held"]}>
 							<tr>
 								<th>actuality</th>
@@ -505,7 +509,7 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 						</table>`
 			}
 			${this.#deleted === undefined ? "" : html`<div data-concern=${SHU_CONCERNS["client-cache-deleted"]}>actuality ${this.#deleted.actuality} and its ${this.#deleted.records} records are deleted</div>`}
-			${this.#deleteRefused === undefined ? "" : html`<shu-refusal data-concern=${SHU_CONCERNS["client-cache-delete-refused"]} .refusal=${this.#deleteRefused} .readAgain=${() => void this.#readDevice()}></shu-refusal>`}
+			${this.#deleteRefused === undefined ? "" : html`<shu-refusal data-concern=${SHU_CONCERNS["client-cache-delete-refused"]} .refusal=${this.#deleteRefused}></shu-refusal>`}
 			`,
 				this.#deviceRead ? this.#held.length : undefined,
 			)}

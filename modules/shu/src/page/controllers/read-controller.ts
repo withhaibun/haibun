@@ -44,6 +44,8 @@ import type { TLinkVocabulary } from "@haibun/core/lib/mdld/domains/typed-links.
 import * as Reads from "../pipelines/read-records.js";
 import * as CallStep from "../pipelines/call-step.js";
 import type { TLink } from "../domains/links.js";
+import { noteFailedRead } from "../domains/refusal.js";
+import type { TConduit } from "../ports.js";
 import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TApproveCall } from "@haibun/core/lib/rpc-wire.js";
 import { RPC_METHOD } from "../../domains/elements.js";
@@ -56,17 +58,34 @@ import type { TIndividualWithEdges } from "@haibun/core/lib/records/domains/indi
 
 /** What a read reads. A page that carries a record of actuality, or reads another actuality's records, reads what it holds. */
 const compiler = loadedOnFirstUse(() => import("@haibun/core/lib/records/derivations/compiled-expression.js"));
+/** A view of the page's conduit that marks each call it fails with the call it made, so the refusal of a read that didn't reach the site
+ *  names that call as its read-again link. The page's installed conduit itself stays the instance a test installs. */
+function namingFailedReads(conduit: TConduit): TConduit {
+	const marked = <T>(link: TLink, call: () => Promise<T>): Promise<T> =>
+		call().catch((err: unknown) => {
+			if (err instanceof Error) noteFailedRead(err, { method: link.method, params: link.params });
+			throw err;
+		});
+	return {
+		follow: (link, why, schema, signal) => marked(link, () => conduit.follow(link, why, schema, signal)),
+		followStream: (link, onChunk, opts) => marked(link, () => conduit.followStream(link, onChunk, opts)),
+		group: (why, fn) => conduit.group(why, (g) => fn(namingFailedReads(g))),
+		sign: (link) => conduit.sign(link),
+	};
+}
+const readConduit = (): TConduit => namingFailedReads(pageConduit());
+
 const scope = (): Reads.TReadScope => ({
 	readsSite: pageHydration().carried() === undefined && !readsHeldGraph(),
 	steps: () => readSteps(registryScope()),
-	conduit: pageConduit,
+	conduit: readConduit,
 	catalog: () => heldCatalog(pageRegistry(), "the catalog a read of the records reads"),
 	held: cachedGraph,
 	compiler,
 });
 
 /** What a call reads: actuality's steps, the conduit, and what a carried record of actuality's step produced. */
-const callScope = (): CallStep.TCallScope => ({ steps: () => readSteps(registryScope()), conduit: pageConduit, carried: (method) => pageHydration().carriedProducts(method) });
+const callScope = (): CallStep.TCallScope => ({ steps: () => readSteps(registryScope()), conduit: readConduit, carried: (method) => pageHydration().carriedProducts(method) });
 
 /** Calls the step `step` names with `params`, and returns what the step returned, parsed by `schema`, or the refusal. `signal`
  *  stops the call. */
@@ -91,7 +110,7 @@ export const heldForApproval = (link: TCallLink, remedy: TApproveCall): Promise<
 /** Follows `link` through the conduit, and returns what the step returned, parsed by `schema`, or the refusal. `signal` stops
  *  the call. */
 export const followLink = <S extends z.ZodType>(link: TLink, why: string, schema: S, signal?: AbortSignal): Promise<CallStep.TCallOutcome<z.output<S>>> =>
-	CallStep.outcomeOf(() => pageConduit().follow(link, why, schema, signal));
+	CallStep.outcomeOf(() => readConduit().follow(link, why, schema, signal));
 
 /** Returns the unification, as a read: at the moment `asOf` names, or now. `signal` stops the read. */
 export const unificationRead = (asOf: string | undefined, signal?: AbortSignal): Promise<CallStep.TCallOutcome<TUnification>> =>
