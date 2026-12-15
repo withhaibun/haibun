@@ -28,7 +28,7 @@ import { atLiveEdge, actualityReadingAt, actualitySources, subscribeActualitySou
 import { actualityOf } from "@haibun/core/lib/seq-path.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { labelledAs } from "../../components/accessible-attributes.js";
-import { noteReadAgain, readPageAgain, type TPageRefusal } from "../../domains/refusal.js";
+import { readPageAgain, type TPageRefusal } from "../../domains/refusal.js";
 import "../../components/shu-refusal.js";
 import { actualitiesHeld, deleteActuality, FEATURES_READ, readHeldActuality, type THeldActuality } from "../controllers/held-actualities-controller.js";
 import {
@@ -285,7 +285,7 @@ export class ShuClientCacheColumn extends ShuElement<typeof ClientCacheColumnSch
 			(error: unknown) => ({ error: `This device didn't delete actuality ${held.actuality}: ${errorDetail(error)}` }),
 		);
 		if ("error" in deleting) {
-			this.#deleteRefused = noteReadAgain({ error: deleting.error, remedy: readPageAgain(THE_HELD_ACTUALITIES) }, () => void this.#readDevice());
+			this.#deleteRefused = { error: deleting.error, remedy: readPageAgain(THE_HELD_ACTUALITIES, () => void this.#readDevice()) };
 			return this.requestUpdate();
 		}
 		// The read after the deletion replaces a read begun before it, which still lists the actuality.

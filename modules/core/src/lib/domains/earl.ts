@@ -94,11 +94,15 @@ export type TEarlOutcome = z.infer<typeof EarlOutcomeSchema>;
 /** The domain of an EARL outcome a step's line states. */
 export const DOMAIN_EARL_OUTCOME = "earl-outcome";
 
-/** The EARL outcome of each verdict of a claim, and the verdict each outcome states. */
-export const OUTCOME_OF_VERDICT = { [VERDICT.proved]: EARL_OUTCOME.passed, [VERDICT.refuted]: EARL_OUTCOME.failed, [VERDICT.unknown]: EARL_OUTCOME.cantTell } as const;
+/** The EARL outcome of each verdict, and the verdict each outcome states. U-DECISION: a contradiction's outcome is cantTell, since its proof
+ *  holds and is refuted at once. */
+export const OUTCOME_OF_VERDICT = {
+	[VERDICT.proved]: EARL_OUTCOME.passed,
+	[VERDICT.refuted]: EARL_OUTCOME.failed,
+	[VERDICT.unknown]: EARL_OUTCOME.cantTell,
+	[VERDICT.contradiction]: EARL_OUTCOME.cantTell,
+} as const satisfies Record<TVerdict, string>;
 export const VERDICT_OF_OUTCOME = { [EARL_OUTCOME.passed]: VERDICT.proved, [EARL_OUTCOME.failed]: VERDICT.refuted, [EARL_OUTCOME.cantTell]: VERDICT.unknown } as const;
-/** The EARL outcome of a waypoint's verdict. U-DECISION: a contradiction's outcome is cantTell, since its proof holds and is refuted at once. */
-export const OUTCOME_OF_WAYPOINT_VERDICT = { ...OUTCOME_OF_VERDICT, [VERDICT.contradiction]: EARL_OUTCOME.cantTell } as const satisfies Record<TVerdict, string>;
 /** The verdict a waypoint's EARL assertion states: `cantTell` is the unknown its proof left open or a person asserted, and the outcomes a
  *  waypoint's proof never states keep the waypoint unknown. U-DECISION: a contradiction reads as unknown, since its outcome is cantTell. */
 export const WAYPOINT_VERDICT_OF_OUTCOME: Record<TEarlOutcome, TVerdict> = {
@@ -211,6 +215,7 @@ export const EARL_ASSERTION_LEVELS: TTypeLevels = { type: EARL_LABEL.assertion, 
 
 export const earlDomainDefinitions: TDomainDefinition[] = [
 	declareDomain({
+		noun: { singular: "assertor", plural: "assertors" },
 		selectors: ["earl-assertor"],
 		schema: AssertorSchema,
 		description: "A tool or person that tests something and states the results, such as an accessibility checker at a version.",
@@ -228,6 +233,7 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 		},
 	}),
 	declareDomain({
+		noun: { singular: "test subject", plural: "test subjects" },
 		selectors: ["earl-test-subject"],
 		schema: TestSubjectSchema,
 		description: "What was tested, such as a web page by its address.",
@@ -242,6 +248,7 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 		},
 	}),
 	declareDomain({
+		noun: { singular: "test case", plural: "test cases" },
 		selectors: ["earl-test-case"],
 		schema: TestCaseSchema,
 		description: "A test a subject is checked against, such as an accessibility rule, with the criteria it checks and where its guidance is read.",
@@ -262,6 +269,7 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 		},
 	}),
 	declareDomain({
+		noun: { singular: "pointer", plural: "pointers" },
 		selectors: ["earl-pointer"],
 		schema: PointerSchema,
 		description: "Where in a subject a test result applies, as a W3C Pointer.",
@@ -277,6 +285,7 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 		},
 	}),
 	declareDomain({
+		noun: { singular: "test result", plural: "test results" },
 		selectors: ["earl-test-result"],
 		schema: TestResultSchema,
 		description: "The result of a test: its outcome, where in the subject it applies, and what the assertor states about it.",
@@ -300,6 +309,7 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 		},
 	}),
 	declareDomain({
+		noun: { singular: "assertion", plural: "assertions" },
 		selectors: ["earl-assertion"],
 		schema: AssertionSchema,
 		description: "A statement that an assertor tested a subject against a test case, with the result, made by a step.",
@@ -335,6 +345,7 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 		},
 	}),
 	declareDomain({
+		noun: { singular: "assertion set", plural: "assertion sets" },
 		selectors: ["earl-assertion-set"],
 		schema: AssertionSetSchema,
 		description:
@@ -410,7 +421,7 @@ export const waypointAssertions = (
 	assertor,
 	subject,
 	step,
-	results: [{ test: { id: waypointTestCase(outcome).id, name: outcome, accessLevel: testCaseLevel }, result: { outcome: OUTCOME_OF_WAYPOINT_VERDICT[verdict], info }, used }],
+	results: [{ test: { id: waypointTestCase(outcome).id, name: outcome, accessLevel: testCaseLevel }, result: { outcome: OUTCOME_OF_VERDICT[verdict], info }, used }],
 });
 
 /** Whether a principal attested a record: a principal that attested it doesn't attest it again. */

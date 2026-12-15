@@ -3,7 +3,7 @@
  * read in words, and a read-again remedy built without a read fails the schema where it is built.
  */
 import { describe, expect, it } from "vitest";
-import { failedReadSaid, PageRemedySchema, READ_AGAIN_DO, ReadAgainSchema, readAgain, readPageAgain } from "./refusal.js";
+import { failedReadSaid, PageRemedySchema, READ_AGAIN_DO, ReadAgainSchema, readAgain, readAgainFor, readPageAgain } from "./refusal.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 
 const METHOD = stepMethodName("GraphSourceStepper", "graphQuery");
@@ -11,15 +11,20 @@ const DEVICE_READ = "the actualities this device holds";
 
 describe("a read again remedy", () => {
 	it("names the failed call it reads again, as the step reference that links it", () => {
-		const remedy = readAgain({ method: METHOD, params: { label: "Email" } });
+		const again = () => undefined;
+		const remedy = readAgain({ method: METHOD, params: { label: "Email" } }, again);
 		expect(ReadAgainSchema.safeParse(remedy).success).toBe(true);
 		expect(remedy).toEqual({ do: READ_AGAIN_DO, reads: { ref: { kind: "step", target: { method: METHOD, params: { label: "Email" } } } } });
 		expect(failedReadSaid(ReadAgainSchema.parse(remedy))).toBe(METHOD);
+		expect(readAgainFor({ error: "failed", remedy })).toBe(again);
 	});
 
 	it("names the page's own read in words where no call links it", () => {
-		expect(ReadAgainSchema.safeParse(readPageAgain(DEVICE_READ)).success).toBe(true);
-		expect(failedReadSaid(ReadAgainSchema.parse(readPageAgain(DEVICE_READ)))).toBe(DEVICE_READ);
+		const again = () => undefined;
+		const remedy = readPageAgain(DEVICE_READ, again);
+		expect(ReadAgainSchema.safeParse(remedy).success).toBe(true);
+		expect(failedReadSaid(ReadAgainSchema.parse(remedy))).toBe(DEVICE_READ);
+		expect(readAgainFor({ error: "failed", remedy })).toBe(again);
 	});
 
 	it("is refused where it carries no read, so a read again can't be built naming nothing", () => {

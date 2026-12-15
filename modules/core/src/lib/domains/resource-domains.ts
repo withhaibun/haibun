@@ -65,6 +65,7 @@ const REVISION_DOMAIN = "revision";
  * and a self-referential edge doesn't add a useful link. It stays a scalar in `properties` and `sortColumns`.
  */
 export const principalDomainDefinition: TDomainDefinition = declareDomain({
+	noun: { singular: "principal", plural: "principals" },
 	selectors: [PRINCIPAL_DOMAIN],
 	schema: PrincipalSchema,
 	// This description defines a DID for a reader because a Principal's identity is a DID. Other descriptions link the
@@ -100,6 +101,7 @@ export const principalDomainDefinition: TDomainDefinition = declareDomain({
 });
 
 export const bodyDomainDefinition: TDomainDefinition = declareDomain({
+	noun: { singular: "body", plural: "bodies" },
 	selectors: [BODY_DOMAIN],
 	schema: BodySchema,
 	description: "The full content of another record, such as a message's text or a document's data. It is stored beside the record, so large content loads only when opened.",
@@ -133,6 +135,7 @@ const TEXT_QUOTE_SELECTOR_DOMAIN = "text-quote-selector";
 const GENERATED_BY_READING = { rel: LinkRelations.WAS_GENERATED_BY.rel, range: READING_LABEL, reference: true };
 
 export const textQuoteSelectorDomainDefinition: TDomainDefinition = declareDomain({
+	noun: { singular: "quote selector", plural: "quote selectors" },
 	selectors: [TEXT_QUOTE_SELECTOR_DOMAIN],
 	schema: TextQuoteSelectorSchema,
 	description: "The quoted text that anchors an annotation at one place inside a document, with optional surrounding text that disambiguates the match.",
@@ -156,6 +159,7 @@ export const textQuoteSelectorDomainDefinition: TDomainDefinition = declareDomai
 const FRAGMENT_SELECTOR_DOMAIN = "fragment-selector";
 
 export const fragmentSelectorDomainDefinition: TDomainDefinition = declareDomain({
+	noun: { singular: "fragment selector", plural: "fragment selectors" },
 	selectors: [FRAGMENT_SELECTOR_DOMAIN],
 	schema: FragmentSelectorSchema,
 	description: "The fragment of a document's or media's address that locates a part of it: a PDF's page, a span of audio or video, a region of an image.",
@@ -176,6 +180,7 @@ export const fragmentSelectorDomainDefinition: TDomainDefinition = declareDomain
 const SPECIFIC_RESOURCE_DOMAIN = "specific-resource";
 
 export const specificResourceDomainDefinition: TDomainDefinition = declareDomain({
+	noun: { singular: "specific resource", plural: "specific resources" },
 	selectors: [SPECIFIC_RESOURCE_DOMAIN],
 	schema: SpecificResourceSchema,
 	description: "A place inside a document: the document and the selection that locates the place. A note can point at one passage instead of the whole document.",
@@ -199,6 +204,7 @@ export const specificResourceDomainDefinition: TDomainDefinition = declareDomain
 });
 
 export const readingDomainDefinition: TDomainDefinition = declareDomain({
+	noun: { singular: "reading", plural: "readings" },
 	selectors: [READING_DOMAIN],
 	schema: ReadingSchema,
 	description: "One reading of a text that turned its links into facts. It names the text it read and the step that read it, so every stated fact names its source.",
@@ -215,6 +221,7 @@ export const readingDomainDefinition: TDomainDefinition = declareDomain({
 });
 
 export const revisionDomainDefinition: TDomainDefinition = declareDomain({
+	noun: { singular: "revision", plural: "revisions" },
 	selectors: [REVISION_DOMAIN],
 	schema: RevisionSchema,
 	description: "An earlier state of a record that was edited, kept where the record's type keeps its revisions. It names the record whose earlier state it holds.",
@@ -242,6 +249,7 @@ const SceneSchema = PersistedVertexSchema.extend({
 export type TScene = z.infer<typeof SceneSchema>;
 
 export const sceneDomainDefinition: TDomainDefinition = declareDomain({
+	noun: { singular: "scene", plural: "scenes" },
 	selectors: [SCENE_DOMAIN],
 	schema: fromJsonText(SceneSchema),
 	description: "A named way of looking at the graph: which kinds are shown, how they are laid out, and when. It is saved so a reader can reopen it and link it.",

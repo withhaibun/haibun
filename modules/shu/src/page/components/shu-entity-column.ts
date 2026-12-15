@@ -3,6 +3,8 @@
  * Fetches individual+edges via RPC on open. Renders once per navigation.
  * HATEOAS rel-based links, each addressing the pane it opens. Fully type-agnostic, driven by schema metadata.
  */
+import { taskStatesOfReadTpl } from "./task-states-mark.js";
+import type { TTaskStatesOfRead } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { labelledAs } from "./accessible-attributes.js";
 import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
 import { html, css, unsafeCSS, nothing, type PropertyValues, type TemplateResult } from "lit";
@@ -21,7 +23,10 @@ import {
 	AnnotationListSchema,
 	DOMAIN_ANNOTATIONS,
 	LinkRelations,
+	REL_PRESENTATION,
+	getRelPresentation,
 	isReplyEdge,
+	isSubPropertyOf,
 	type TAnchorSource,
 	type TAnnotationView,
 	type TPart,
@@ -77,8 +82,9 @@ import { correctionBadgeTpl, stalenessBadgeTpl, stateBadgeTpl } from "./state-ba
 import { assumedBadge, claimBadge, revokedBadge } from "../derivations/state-badge.js";
 import type { TCorrectionRead, TStaleness } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { BODY_READING_STYLE } from "../derivations/markdown.js";
-import { nameTpl, recordRef, typeRef } from "./shu-ref.js";
-import { fieldMediaOf } from "../controllers/catalog-controller.js";
+import { fileRef, nameTpl, recordRef, typeRef } from "./shu-ref.js";
+import { markdownTpl } from "./shu-markdown.js";
+import { fieldMediaOf, fileCallOf } from "../controllers/catalog-controller.js";
 import { IncomingGroupsController } from "../controllers/incoming-groups-controller.js";
 import type { TIncomingGroup } from "../derivations/card-model.js";
 import "./shu-record-card.js";
@@ -98,7 +104,7 @@ import {
 import { isReferenceEdge, isReferenceList, persistedTypeOf, referenceOf } from "../derivations/record-fields.js";
 import { preferredReading, readingsOf, type TReading } from "@haibun/core/lib/records/derivations/bodies.js";
 import type { TWritten } from "../pipelines/call-step.js";
-import type { TPageRefusal } from "../domains/refusal.js";
+import { noteReadAgain, type TPageRefusal } from "../domains/refusal.js";
 import { refusalTpl } from "./load-renders.js";
 import "./shu-refusal.js";
 import { unaddressedRecord } from "../controllers/pane-controller.js";
@@ -182,7 +188,10 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		// document with its own colours and never inverts (see renderContentIframe).
 		css`
 		:host { display: flex; flex-direction: column; height: 100%; overflow: auto; padding: var(--shu-space-3) var(--shu-space-4); }
-		.entity-content { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+		/* The record's sections keep their content's height and the column scrolls, so a body longer than the column is never squeezed
+		   under the sections after it; the content area grows to the column's height, which a framed body fills. */
+		.entity-content { display: flex; flex-direction: column; flex: 1 0 auto; }
+		.entity-content > * { flex-shrink: 0; }
 		.entity-header { padding: var(--shu-space-2) 0; }
 		.entity-title { margin: var(--shu-space-1) 0 var(--shu-space-2); font-size: var(--shu-font-lg); font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
 		.entity-title-row { display: flex; align-items: baseline; gap: var(--shu-space-2); }
@@ -252,6 +261,8 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	#stale: TStaleness | undefined = undefined;
 	/** The record's held correction to the reader, undefined until a read of the record returns. */
 	#corrected: TCorrectionRead | undefined = undefined;
+	/** The record's task states as its read states them, or undefined before the read. */
+	#taskStates: TTaskStatesOfRead | undefined = undefined;
 	private predicateLinkCount = 0;
 	/** Annotations anchored in the open individual's body, projected from the entity view; empty until resolved. */
 	private annotationsList: TAnnotationView[] = [];
@@ -344,7 +355,10 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	private applyView(view: TEntityView): void {
 		if (view.entity) this.applyEntity(view.entity);
 		this.annotationsList = view.annotations;
-		this.#refusal = view.status === LOAD_STATUS.FAILED ? view.refusal : undefined;
+		this.#refusal =
+			view.status === LOAD_STATUS.FAILED && view.refusal !== undefined
+				? noteReadAgain(view.refusal, () => void this.open(this.state.individualId, this.state.persistedAs))
+				: view.refusal;
 		this.setState({ loading: unread(view), fromStore: view.provenance === "cache" || view.provenance === "offline" ? view.provenance : undefined });
 	}
 
@@ -383,9 +397,9 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		const [read, cited] = await Promise.all([recordClaimsRead(label, id), recordEvidenceRead(label, this.edges)]);
 		if (this.#claimsOf !== curie) return;
 		if (read.ok) this.#claims = read.value;
-		else this.#claimsRefusal = read.refusal;
+		else this.#claimsRefusal = noteReadAgain(read.refusal, () => void this.readClaims(label, id, true));
 		if (cited.ok) this.#evidence = cited.value;
-		else this.#claimsRefusal = cited.refusal;
+		else this.#claimsRefusal = noteReadAgain(cited.refusal, () => void this.readClaims(label, id, true));
 		this.requestUpdate();
 		this.pane?.requestUpdate();
 	}
@@ -398,6 +412,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		this.incomingCount = result.incomingCount;
 		this.#stale = result.stale;
 		this.#corrected = result.corrected;
+		this.#taskStates = result.taskStates;
 		this.products = result;
 		this.#statedError = this.statedError();
 		// The pane is titled by the record's title once the record is read, rather than by its id.
@@ -605,23 +620,34 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	 *  lacks reads as an empty value with the status of the claim that names it. */
 	#fieldRow(k: string, value: string | string[] | undefined): TemplateResult {
 		if (value !== undefined && this.isTypeField(k)) return this.typeRow(k, value);
-		const shown = value === undefined ? [] : [value].flat();
-		return html`<tr><td class="field-name">${this.predicateLink(k)}</td><td data-concern=${SHU_CONCERNS["entity-field"]} data-concern-key=${k} data-copy=${k}>${listed(
-			shown.map((item) => this.fieldValueTpl(item, k)),
-			LIST_SEPARATOR,
-		)}${value === undefined ? nothing : this.fieldEvidence(k, value)}${this.fieldStatus(k, shown)}</td></tr>`;
+		return html`<tr><td class="field-name">${this.predicateLink(k)}</td><td data-concern=${SHU_CONCERNS["entity-field"]} data-concern-key=${k} data-copy=${k}>${this.#fieldValues(k, value)}</td></tr>`;
 	}
 
-	/** The record's header, as a message's: its name as its title, then who it is from and to, and when it was published, each
-	 *  as the type's declaration maps it, with the fields it shows. */
+	/** The values of the field `k`, with the passages that quote them and the status of the claims of the field. */
+	#fieldValues(k: string, value: string | string[] | undefined): TemplateResult {
+		const shown = value === undefined ? [] : [value].flat();
+		return html`${listed(
+			shown.map((item) => this.fieldValueTpl(item, k)),
+			LIST_SEPARATOR,
+		)}${value === undefined ? nothing : this.fieldEvidence(k, value)}${this.fieldStatus(k, shown)}`;
+	}
+
+	/** The record's header, as a message's: its name as its title, then its other key fields (a relation that declares the summary
+	 *  presentation, as an Action's status does), who it is from and to, and when it was published, each as the type's declaration
+	 *  maps it, with the fields it shows. */
 	private renderHeader(persistedAs: string, fields: Record<string, string | string[]>): { template: TemplateResult; fields: string[] } {
 		const withRel = (rel: string): string[] => Object.keys(fields).filter((k) => getFieldRel(persistedAs, k) === rel && copyTextOf(fields[k]) !== "");
 		const [titleField] = titleFields(persistedAs).filter((k) => copyTextOf(fields[k]) !== "");
 		const titles = titleField === undefined ? [] : [titleField];
 		const published = withRel(LinkRelations.PUBLISHED.rel);
+		const isKey = (k: string) => getRelPresentation(getFieldRel(persistedAs, k) ?? k) === REL_PRESENTATION.summary;
+		const keyed = Object.keys(fields).filter((k) => !titles.includes(k) && copyTextOf(fields[k]) !== "" && isKey(k));
 		const zone = readerZone();
 		const now = new Date();
 		const lines = [
+			...keyed.map(
+				(k) => html`<dt>${this.predicateLink(k)}</dt><dd data-concern=${SHU_CONCERNS["entity-field"]} data-concern-key=${k} data-copy=${k}>${this.#fieldValues(k, fields[k])}</dd>`,
+			),
 			...this.#actorLines(),
 			...published.flatMap((k) =>
 				[fields[k]]
@@ -643,7 +669,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		const template = html`${level === undefined ? titled : html`<div class="entity-title-row">${titled}${level}</div>`}${
 			lines.length === 0 ? nothing : html`<dl class="entity-heading" data-concern=${SHU_CONCERNS["entity-heading"]}>${lines}</dl>`
 		}`;
-		return { template, fields: [...titles, ...published] };
+		return { template, fields: [...titles, ...keyed, ...published] };
 	}
 
 	/** Who the record is from and who it is to: its source actors, then its target actors, each edge's targets on one line. */
@@ -721,16 +747,26 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		});
 	}
 
-	/** Render an edge target as a link to it, which states the page target of its edge's relation. */
+	/** Render an edge target as a link to it, which states the page target of its edge's relation. A record that carries bytes (its type
+	 *  declares a content call, as a File's does) shows through the page's one file reference, so the image a record links shows in its column. */
 	private renderEdgeTarget(target: VertexData, edgeType: string): TShown {
-		return linkTpl(this.edgeTargetHref(edgeType, target), instanceLabel(target), { concern: pageConcern("edge", edgeType) });
+		const concern = pageConcern("edge", edgeType);
+		const address = this.edgeTargetAddress(edgeType, target);
+		return address === undefined || fileCallOf(address.persistedAs, address.id) === undefined
+			? linkTpl(this.edgeTargetHref(edgeType, target), instanceLabel(target), { concern })
+			: fileRef(address, instanceLabel(target), concern);
 	}
 
 	/** The address of an edge's target, typed by the edge's range where it names one type and by the target otherwise. A target
 	 *  whose type neither states isn't addressed, so it shows without a link rather than as a record of another type. */
-	private edgeTargetHref(edgeType: string, target: VertexData): string | undefined {
+	private edgeTargetAddress(edgeType: string, target: VertexData): TIndividualAddress | undefined {
 		const persistedAs = edgeRecordType(this.state.persistedAs, edgeType) ?? persistedTypeOf(target);
-		return persistedAs === undefined ? undefined : refHref({ kind: REF_DENOTES.individual, target: { persistedAs, id: idOf(target) } });
+		return persistedAs === undefined ? undefined : { persistedAs, id: idOf(target) };
+	}
+
+	private edgeTargetHref(edgeType: string, target: VertexData): string | undefined {
+		const address = this.edgeTargetAddress(edgeType, target);
+		return address === undefined ? undefined : refHref({ kind: REF_DENOTES.individual, target: address });
 	}
 
 	/** Plain-language names for the roles CORE's own general rels name. A consumer edge's phrase comes from its declared
@@ -1033,7 +1069,10 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	private renderBodyLiterals(persistedAs: string): TemplateResult[] {
 		if (!this.vertex) return [];
 		return Object.entries(extractBodyLiterals(this.vertex, persistedAs)).map(
-			([k, v]) => html`<div class="literal-body" data-concern=${SHU_CONCERNS["entity-body"]} data-concern-key=${k}>${literalWithJson(v)}</div>`,
+			([k, v]) =>
+				html`<div class="literal-body" data-concern=${SHU_CONCERNS["entity-body"]} data-concern-key=${k}>${
+					fieldMediaOf(persistedAs, k) === MEDIA_TYPE.markdown ? markdownTpl(v) : literalWithJson(v)
+				}</div>`,
 		);
 	}
 
@@ -1129,15 +1168,22 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		return { persistedAs: this.state.persistedAs, id: this.state.individualId };
 	}
 
-	/** The badges of the states the record's read states beside its fields: its staleness and its held correction. */
-	/** The record's stated states, which the pane's shared Details view shows beside the view's declaration. */
-	override inspectionStates(): TemplateResult {
-		return this.readStatesTpl();
+	/** The record's stated states, which the pane's shared Details view shows beside the view's declaration: its staleness, its held
+	 *  correction, its task states with what it waits for, and the claims its fields don't show, or null where its read states none. */
+	override inspectionStates(): TemplateResult | null {
+		const stated =
+			(this.#stale !== undefined && this.vertex !== null) ||
+			this.#corrected !== undefined ||
+			this.#taskStates !== undefined ||
+			this.#claimsRefusal !== undefined ||
+			this.#unplaced.length > 0;
+		return stated ? this.readStatesTpl() : null;
 	}
 
 	private readStatesTpl(): TemplateResult {
 		const corrected = this.#corrected === undefined ? nothing : correctionBadgeTpl(this.#corrected, this.address(), pageConcern("record-correction", this.state.individualId));
-		return html`${this.staleTpl()}${corrected}${this.#claimsTpl()}`;
+		const tasks = this.#taskStates === undefined ? nothing : taskStatesOfReadTpl(this.#taskStates);
+		return html`${this.staleTpl()}${corrected}${tasks}${this.#claimsTpl()}`;
 	}
 
 	/** The claims the record's fields don't show, each as a badge beside the record's heading: a claim of the whole record, as its consistency
@@ -1177,7 +1223,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 	private addressees(): TIndividualAddress[] {
 		const label = this.state.persistedAs;
 		return this.edges.flatMap(({ type, target, direction }) => {
-			if (direction === "in" || relationOfPredicate(type, label) !== LinkRelations.ADDRESSED_TO.rel) return [];
+			if (direction === "in" || !isSubPropertyOf(relationOfPredicate(type, label), LinkRelations.ADDRESSED_TO.rel)) return [];
 			const persistedAs = edgeRecordType(label, type) ?? persistedTypeOf(target);
 			return persistedAs === undefined ? [] : [{ persistedAs, id: idOf(target) }];
 		});

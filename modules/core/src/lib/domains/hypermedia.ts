@@ -45,6 +45,7 @@ import { plainText } from "./markdown-parser.js";
 import { MEDIA_TYPE } from "./media-types.js";
 import { itemAt } from "./item-at.js";
 import { DEFAULT_SORT_ORDER, relOf, SORT_ORDER } from "./type-fields.js";
+import { isSubPropertyOf } from "./link-relations.js";
 import { isVocabularyEdge, QuerySurfaceSchema, REACHED_BY, type TQuerySurface, type TReachedBy } from "./query-surface.js";
 import { assertIndexView, assertTallies } from "./concern-tallies.js";
 import { statedLandings } from "./type-groups.js";
@@ -139,6 +140,24 @@ export function queryableFields(domain: { schema: z.ZodType | undefined; topolog
 	for (const [field, zodField] of Object.entries(schemaShape(domain.schema))) if (boundedPrimitiveKind(zodField) !== undefined) out.add(field);
 	out.delete(topology.id);
 	return [...out].sort();
+}
+
+/** The field that states when what a record records happened: the declared `defaultSort`, else the one property whose rel is
+ *  beneath `startTime`, else `generatedAtTime`, the time the record was written. A type with several properties beneath
+ *  `startTime` and no `defaultSort` is refused, so its time doesn't depend on the order its properties are declared in. */
+export function validTimeFieldOf(topology: THypermediaTopology): string {
+	if (topology.defaultSort !== undefined) return topology.defaultSort;
+	const started = Object.entries(topology.properties).flatMap(([field, def]) => (isSubPropertyOf(relOf(def), LinkRelations.START_TIME.rel) ? [field] : []));
+	if (started.length > 1)
+		throw new Error(`${topology.persistedAs} declares ${started.join(", ")} beneath startTime; declare defaultSort to name the one that states when a record happened`);
+	return started[0] ?? LinkRelations.GENERATED_AT_TIME.rel;
+}
+
+/** When what a record records happened: the value of its type's `validTimeField`, else its `generatedAtTime`, which every record
+ *  states. A record whose type's time field is optional and that doesn't state it is placed by when it was written. */
+export function validTimeOf(record: Readonly<Record<string, unknown>>, validTimeField: string): string | undefined {
+	const at = record[validTimeField] ?? record[LinkRelations.GENERATED_AT_TIME.rel];
+	return typeof at === "string" ? at : at instanceof Date ? at.toISOString() : undefined;
 }
 
 /** The fields a read of a persisted type may order its records by, which each store accepts and refuses another: its declared
@@ -457,7 +476,7 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>, 
 			sortable: sortableFields({ schema: domain.schema, topology }),
 			defaultOrder: { field: sortFieldOf(topology), order: DEFAULT_SORT_ORDER },
 			accessLevels: [...levelsOf(topology)],
-			validTimeField: sortFieldOf(topology),
+			validTimeField: validTimeFieldOf(topology),
 			declared: !!domain.ui?.declared,
 			instrumentation: topology.instrumentation === true,
 			configuration: topology.configuration === true,

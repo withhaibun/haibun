@@ -130,7 +130,8 @@ export type TRelRange = (typeof REL_RANGE)[keyof typeof REL_RANGE];
  * The section of a resource's presentation that renders a property carrying this rel. The rel declares its bucket and
  * renderers read it. A bucket describes intent and not audience: every accessor (person, agent, LLM) receives all data,
  * and the bucket names only the layout position.
- *   "summary": the resource's primary identification line, at the top of the card.
+ *   "summary": a key field, which a view shows with the resource's name at its top: the name itself, and a value a reader reads
+ *              the resource by, such as an Action's status.
  *   "body": the main content area, rendered as an iframe, prose or a structured body.
  *   "governance": control rules about the resource, such as accessLevel and capability bindings. They render in a
  *                  labelled governance section and aren't mixed into content fields.
@@ -147,8 +148,8 @@ type TRelPresentation = "summary" | "body" | "governance";
  *   icon: a visual badge for the rel. Renderers show it next to the label in references, threads and discourse views.
  */
 
-/** The section each presentation hint names, written once for every rel that states it. */
-const PRESENTATION: Record<TRelPresentation, TRelPresentation> = { summary: "summary", body: "body", governance: "governance" };
+/** The section each presentation hint names, written once for every rel that states it and every view that reads it. */
+export const REL_PRESENTATION: Record<TRelPresentation, TRelPresentation> = { summary: "summary", body: "body", governance: "governance" };
 
 /** The rels that other rels name as a parent (`subPropertyOf`), written once for the rel and for each rel that names it. */
 const PARENT_REL = {
@@ -163,7 +164,7 @@ const PARENT_REL = {
 } as const;
 
 export const LinkRelations = {
-	NAME: { rel: "name", uri: AS_NAME, range: REL_RANGE.literal, presentation: PRESENTATION.summary },
+	NAME: { rel: "name", uri: AS_NAME, range: REL_RANGE.literal, presentation: REL_PRESENTATION.summary },
 	ADDITIONAL_TYPE: { rel: "additionalType", uri: SCHEMA_ADDITIONAL_TYPE, range: REL_RANGE.iri },
 	RDF_SUBJECT: { rel: "rdfSubject", uri: RDF_SUBJECT, range: REL_RANGE.iri },
 	RDF_PREDICATE: { rel: "rdfPredicate", uri: RDF_PREDICATE, range: REL_RANGE.iri },
@@ -183,8 +184,8 @@ export const LinkRelations = {
 	AUDIENCE: { rel: "audience", uri: AS_AUDIENCE, range: REL_RANGE.iri, subPropertyOf: PARENT_REL.toActor, rolePriority: 46 },
 	CONTEXT: { rel: "groupedAs", uri: AS_CONTEXT, range: REL_RANGE.container },
 	UPDATED: { rel: "updated", uri: AS_UPDATED, range: REL_RANGE.literal },
-	CONTENT: { rel: "content", uri: AS_CONTENT, range: REL_RANGE.literal, presentation: PRESENTATION.body },
-	HAS_BODY: { rel: "hasBody", uri: OA_HAS_BODY, range: REL_RANGE.iri, presentation: PRESENTATION.body },
+	CONTENT: { rel: "content", uri: AS_CONTENT, range: REL_RANGE.literal, presentation: REL_PRESENTATION.body },
+	HAS_BODY: { rel: "hasBody", uri: OA_HAS_BODY, range: REL_RANGE.iri, presentation: REL_PRESENTATION.body },
 	/** Why an annotation was made, as Web Annotation's motivations name it, such as `oa:tagging`. */
 	MOTIVATED_BY: { rel: "motivatedBy", uri: OA_MOTIVATED_BY, range: REL_RANGE.iri },
 	/** A concept's preferred label, which names it and makes its slug. */
@@ -221,12 +222,12 @@ export const LinkRelations = {
 	// remains valid after re-import and re-rendering.
 	HAS_SOURCE: { rel: "hasSource", uri: OA_HAS_SOURCE, range: REL_RANGE.iri },
 	HAS_SELECTOR: { rel: "hasSelector", uri: OA_HAS_SELECTOR, range: REL_RANGE.iri },
-	EXACT: { rel: "exact", uri: OA_EXACT, range: REL_RANGE.literal, presentation: PRESENTATION.summary },
+	EXACT: { rel: "exact", uri: OA_EXACT, range: REL_RANGE.literal, presentation: REL_PRESENTATION.summary },
 	PREFIX: { rel: "prefix", uri: OA_PREFIX, range: REL_RANGE.literal },
 	SUFFIX: { rel: "suffix", uri: OA_SUFFIX, range: REL_RANGE.literal },
 	// A FragmentSelector locates a part of a document or media by a fragment of its address (rdf:value), in the form the
 	// specification it names (dcterms:conformsTo) defines: a PDF's page, a span of audio or video, a region of an image.
-	VALUE: { rel: "value", uri: RDF_VALUE, range: REL_RANGE.literal, presentation: PRESENTATION.summary },
+	VALUE: { rel: "value", uri: RDF_VALUE, range: REL_RANGE.literal, presentation: REL_PRESENTATION.summary },
 	CONFORMS_TO: { rel: "conformsTo", uri: DCTERMS_CONFORMS_TO, range: REL_RANGE.iri },
 	// A linking annotation (oa:motivation oa:linking) is a cross-reference. The note anchored at one passage points at
 	// another passage in the same source. It is an edge from the annotating Note to the linked SpecificResource, so a
@@ -280,7 +281,7 @@ export const LinkRelations = {
 	ERROR: { rel: "error", uri: SCHEMA_ERROR, range: REL_RANGE.literal },
 	REPLACEE: { rel: "replacee", uri: SCHEMA_REPLACEE, range: REL_RANGE.literal },
 	REPLACEMENT: { rel: "replacement", uri: SCHEMA_REPLACEMENT, range: REL_RANGE.literal },
-	ACTION_STATUS: { rel: "actionStatus", uri: SCHEMA_ACTION_STATUS, range: REL_RANGE.literal },
+	ACTION_STATUS: { rel: "actionStatus", uri: SCHEMA_ACTION_STATUS, range: REL_RANGE.literal, presentation: REL_PRESENTATION.summary },
 	TARGET_COLLECTION: { rel: "targetCollection", uri: SCHEMA_TARGET_COLLECTION, range: REL_RANGE.literal },
 	PART_OF: { rel: "isPartOf", uri: SCHEMA_IS_PART_OF, range: REL_RANGE.iri },
 	PRECEDED_BY: { rel: "precededBy", uri: hbnTerm("precededBy"), range: REL_RANGE.iri },
@@ -332,7 +333,7 @@ export const LinkRelations = {
 	RAN_VIA: { rel: "ranVia", uri: hbnTerm("ranVia"), range: REL_RANGE.literal },
 	/** The host that ran a step when another host ran it. */
 	RAN_ON: { rel: "ranOn", uri: hbnTerm("ranOn"), range: REL_RANGE.literal },
-	ACCESS_LEVEL: { rel: "accessLevel", uri: hbnTerm("accessLevel"), range: REL_RANGE.literal, presentation: PRESENTATION.governance },
+	ACCESS_LEVEL: { rel: "accessLevel", uri: hbnTerm("accessLevel"), range: REL_RANGE.literal, presentation: REL_PRESENTATION.governance },
 	MEASUREMENT_KIND: { rel: "measurementKind", uri: hbnTerm("measurementKind"), range: REL_RANGE.literal },
 	SHAPE_DIGEST: { rel: "shapeDigest", uri: hbnTerm("shapeDigest"), range: REL_RANGE.container },
 	/** A digest of a text field, by which a store indexes a text too long for an index entry. */
@@ -360,13 +361,13 @@ export const LinkRelations = {
 	/** An endpoint a principal publishes. A reader reaches the deployment through it. DID Core states a controller's
 	 *  services this way. */
 	SERVICE: { rel: "service", uri: DID_SERVICE, range: REL_RANGE.iri },
-	ALLOWED_ACTION: { rel: "allowedAction", uri: SEC_ALLOWED_ACTION, range: REL_RANGE.literal, presentation: PRESENTATION.governance },
-	CAPABILITY_ACTION: { rel: "capabilityAction", uri: SEC_CAPABILITY_ACTION, range: REL_RANGE.literal, presentation: PRESENTATION.governance },
+	ALLOWED_ACTION: { rel: "allowedAction", uri: SEC_ALLOWED_ACTION, range: REL_RANGE.literal, presentation: REL_PRESENTATION.governance },
+	CAPABILITY_ACTION: { rel: "capabilityAction", uri: SEC_CAPABILITY_ACTION, range: REL_RANGE.literal, presentation: REL_PRESENTATION.governance },
 	/** The capability an act was performed under, as ZCAP-LD's invocation names it. */
-	CAPABILITY: { rel: "capability", uri: SEC_CAPABILITY_PROPERTY, range: REL_RANGE.iri, presentation: PRESENTATION.governance },
+	CAPABILITY: { rel: "capability", uri: SEC_CAPABILITY_PROPERTY, range: REL_RANGE.iri, presentation: REL_PRESENTATION.governance },
 	PUBLIC_KEY: { rel: "publicKey", uri: SEC_PUBLIC_KEY_MULTIBASE, range: REL_RANGE.literal },
 	EXPIRES: { rel: "expires", uri: SEC_EXPIRATION, range: REL_RANGE.literal },
-	REVOKED: { rel: "revoked", uri: SEC_REVOKED, range: REL_RANGE.literal, presentation: PRESENTATION.governance },
+	REVOKED: { rel: "revoked", uri: SEC_REVOKED, range: REL_RANGE.literal, presentation: REL_PRESENTATION.governance },
 	PROOF: { rel: "proof", uri: SEC_PROOF, range: REL_RANGE.iri },
 	// A record's validity window in general haibun-native terms. Any record can carry one, such as a permit, an offer or a
 	// certificate. A consumer whose standard names its own validity terms keeps these rels for behaviour and overrides

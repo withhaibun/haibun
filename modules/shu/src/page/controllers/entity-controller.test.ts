@@ -37,6 +37,7 @@ describe("EntityController", () => {
 					incomingCount: { total: 0, saturated: false },
 					stale: { invalidation: null },
 					corrected: { correction: null },
+					taskStates: { tasks: [] },
 				}),
 				annotations: () => {
 					annotationCalls++;

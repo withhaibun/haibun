@@ -29,7 +29,7 @@ import { getPropertyDefinition, relationOfPredicate, typeShownIn } from "../../c
 import { callStep, recordEvidenceRead, recordRead } from "../../controllers/read-controller.js";
 import { findStep } from "../../controllers/registry-controller.js";
 import type { TCallOutcome } from "../../pipelines/call-step.js";
-import type { TPageRefusal } from "../../domains/refusal.js";
+import { noteReadAgain, type TPageRefusal } from "../../domains/refusal.js";
 import { SubjectController } from "../../controllers/subject-controller.js";
 import { ShuElement, type TLinkedData } from "../../components/shu-element.js";
 import { disclosure, listWith, shuBaseStyles, SHU_ACCENT_CSS, SHU_METADATA_CSS } from "../../components/styles.js";
@@ -229,7 +229,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 		const records = new Map(frames.flatMap(({ fact }) => (fact === undefined ? [] : [[`${fact.of.persistedAs}:${fact.of.id}`, fact.of] as const])));
 		const read = new Map(await Promise.all([...records].map(async ([curie, record]) => [curie, await passagesOf(record)] as const)));
 		const refused = [...read.values()].find((outcome) => !outcome.ok);
-		if (refused !== undefined && !refused.ok) this.#passagesRefusal = refused.refusal;
+		if (refused !== undefined && !refused.ok) this.#passagesRefusal = noteReadAgain(refused.refusal, () => void this.readPassages(frames));
 		this.#passages = new Map(
 			frames.flatMap(({ name, fact }) => {
 				const cited = fact === undefined ? undefined : read.get(`${fact.of.persistedAs}:${fact.of.id}`);
@@ -355,7 +355,8 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 		this.requestUpdate();
 		const why = `the claim of ${name}`;
 		const held = await callStep(claim.method, claim.params, why, z.unknown());
-		const outcome: TCallOutcome<TEvaluated> = held.ok ? { ok: true, value: { verdict: VERDICT.proved } } : await this.unheld(claim, why, held);
+		const unheld = held.ok ? { ok: true as const, value: { verdict: VERDICT.proved } } : await this.unheld(claim, why, held);
+		const outcome: TCallOutcome<TEvaluated> = unheld.ok ? unheld : { ok: false, refusal: noteReadAgain(unheld.refusal, () => void this.evaluate(name, claim)) };
 		this.#evaluated = new Map([...this.#evaluated, [name, outcome]]);
 		this.requestUpdate();
 	}

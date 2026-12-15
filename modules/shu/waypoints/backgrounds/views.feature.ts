@@ -475,7 +475,7 @@ export const backgrounds: TKirejiExport = {
 		...proved("Read the records a calendar places", [expecting("{count} records"), holdsTextOf(T["polymorphic-axis-legend"], EXPECTED)], views.graphPlacesRecords(VIEW, "{count}")),
 		"A calendar of tasks whose records estimate their work states the total of those estimates, beside the tasks it places.",
 		...proved("Read the effort a calendar totals", [expecting("{effort}"), holdsTextOf(T["polymorphic-axis-legend"], EXPECTED)], views.graphTotalsEffort(VIEW, "{effort}")),
-		"A calendar whose records state the work they estimate and the time they took forecasts the day its rows' work runs out, naming the work that is left, the share its finished rows ran to what they estimated, and the lanes that share the work, so a reader weighs the forecast against the rows it read.",
+		"A calendar whose records state the work they estimate and the time they took forecasts the day its rows' work runs out, naming the work that is left, the share its finished rows ran to what they estimated, and the workers that share the work, so a reader weighs the forecast against the rows it read.",
 		...proved(
 			"Read the finish a calendar forecasts",
 			[expecting("forecast {finish}, from {figures}"), holdsTextOf(T["polymorphic-axis-legend"], EXPECTED)],

@@ -202,6 +202,48 @@ describe("ServerHono", () => {
 			await server.close();
 		});
 
+		it("counts each request it is serving as in flight, a live stream among them, apart from the handshake a supervisor reads", async () => {
+			const port = await freePort();
+			const served = new ServerHono(mockLogger, "/tmp", () => store, systemClock, OPEN, componentCallOf);
+			const answering = Promise.withResolvers<void>();
+			served.addRoute("get", "/query", P, async (c) => {
+				await answering.promise;
+				return c.text("the record");
+			});
+			let endStream: (() => void) | undefined;
+			served.addRoute("get", "/stream", P, () => {
+				const stream = new Response(
+					new ReadableStream<Uint8Array>({
+						start: (controller) => {
+							controller.enqueue(new TextEncoder().encode("the first event\n\n"));
+							endStream = () => {
+								controller.close();
+								endStream = undefined;
+							};
+						},
+					}),
+					{ headers: { "Content-Type": "text/event-stream" } },
+				);
+				return stream;
+			});
+			await served.listen("a space's server", port, LOOPBACK_INTERFACE);
+			expect(served.requestsInFlight, "a server that has served nothing serves none now").toBe(0);
+			const query = fetch(`http://127.0.0.1:${port}/query`);
+			await vi.waitFor(() => expect(served.requestsInFlight).toBe(1), { timeout: 5_000 });
+			const events = (await (await fetch(`http://127.0.0.1:${port}/stream`)).body?.getReader()) ?? undefined;
+			await events?.read();
+			expect(served.requestsInFlight, "a stream the server holds open is a request it serves").toBe(2);
+			expect((await fetch(`http://127.0.0.1:${port}${RPC_ROUTE}${ACTION_BEGIN}`, { method: "POST" })).status, "the handshake is served").toBeLessThan(500);
+			expect(served.requestsInFlight, "the handshake a supervisor reads isn't a request the server serves").toBe(2);
+			answering.resolve();
+			await query;
+			expect(served.requestsInFlight, "a request whose response ended is no longer served").toBe(1);
+			endStream?.();
+			while (!(await events?.read())?.done);
+			await vi.waitFor(() => expect(served.requestsInFlight, "a stream that ended is no longer served").toBe(0), { timeout: 5_000 });
+			await served.close();
+		});
+
 		it("serves a request as a request of its own, which doesn't gain the step, the authority, the principal or the read of the step that started it listening", async () => {
 			const port = await freePort();
 			server.addRoute("get", "/as", P, async (c) => {

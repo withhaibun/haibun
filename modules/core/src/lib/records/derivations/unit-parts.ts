@@ -95,6 +95,7 @@ const VOCABULARY_EDGE: TEdgeDeclaration = {
 	functional: false,
 	boundsLevel: false,
 	recallBy: false,
+	attributesWriter: false,
 	observesActuality: false,
 	composed: false,
 };

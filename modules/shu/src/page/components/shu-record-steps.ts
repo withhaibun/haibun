@@ -269,7 +269,7 @@ export class ShuRecordSteps extends ShuElement<typeof RecordStepsStateSchema> {
 			if (step.asks === STEP_ASKS.read) this.#handleReadResult(step, result);
 			else this.#onStepSuccess(step, result);
 		} catch (err: unknown) {
-			this.setState({ activeStep: undefined, outcome: { method: step.method, summary: `${step.verb} refused`, refusal: refusalOf(err) } });
+			this.setState({ activeStep: undefined, outcome: { method: step.method, summary: `${step.verb} refused`, refusal: refusalOf(err, () => void this.#run(step, params)) } });
 		} finally {
 			this.#running.delete(key);
 			this.requestUpdate();

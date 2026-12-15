@@ -10,6 +10,7 @@
 import ts from "typescript";
 import { COINED_IRI_ROOTS } from "../domains/vocabularies.js";
 import * as VOCABULARY from "../domains/vocabularies.js";
+import { LinkRelations } from "../domains/link-relations.js";
 import type { TFound } from "./baseline.js";
 import { lineOf, type TSources } from "./repository-files.js";
 
@@ -81,4 +82,47 @@ export function coinedIriFindings(sources: TSources): TFound[] {
 			? []
 			: literalsOf(source).flatMap(({ text, line }) => (COINED_IRI_ROOTS.some((root) => text.startsWith(root)) ? [{ file, finding: `${WRITES_COINED_IRI}: ${text}`, line }] : [])),
 	);
+}
+
+/** The keys of the `LinkRelations` entries in a hierarchy: each beneath another relation, and each another relation is beneath. */
+const HIERARCHICAL: ReadonlySet<string> = (() => {
+	const entries = Object.entries(LinkRelations).map(([key, relation]) => ({ key, rel: relation.rel, parent: (relation as { subPropertyOf?: string }).subPropertyOf }));
+	const parents = new Set(entries.flatMap(({ parent }) => (parent === undefined ? [] : [parent])));
+	return new Set(entries.flatMap(({ key, rel, parent }) => (parent !== undefined || parents.has(rel) ? [key] : [])));
+})();
+
+/** The name a source imports the relations under. */
+const LINK_RELATIONS = "LinkRelations";
+
+export const TESTS_ONE_RELATION = "tests one relation of a hierarchy by equality, which misses each relation declared beneath it";
+
+/** The key of `LinkRelations.KEY.rel` where the entry is in a hierarchy. */
+function hierarchicalRel(node: ts.Node): string | undefined {
+	if (!ts.isPropertyAccessExpression(node) || node.name.text !== "rel" || !ts.isPropertyAccessExpression(node.expression)) return undefined;
+	const { expression, name } = node.expression;
+	return ts.isIdentifier(expression) && expression.text === LINK_RELATIONS && HIERARCHICAL.has(name.text) ? name.text : undefined;
+}
+
+/** Each equality test and each `case` of a source with a relation of a hierarchy, written as `LinkRelations.KEY.rel` or through a
+ *  constant the source binds to it. A reader of a relation reads every relation beneath it through `isSubPropertyOf`. */
+export function oneRelationFindings(sources: TSources): TFound[] {
+	return [...sources].flatMap(([file, source]) => {
+		const aliases = new Map<string, string>();
+		const found: TFound[] = [];
+		const relationOf = (node: ts.Node): string | undefined => hierarchicalRel(node) ?? (ts.isIdentifier(node) ? aliases.get(node.text) : undefined);
+		const visit = (node: ts.Node): void => {
+			if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer !== undefined) {
+				const key = hierarchicalRel(node.initializer);
+				if (key !== undefined) aliases.set(node.name.text, key);
+			}
+			const equality =
+				ts.isBinaryExpression(node) &&
+				(node.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken || node.operatorToken.kind === ts.SyntaxKind.ExclamationEqualsEqualsToken);
+			const key = equality ? (relationOf(node.left) ?? relationOf(node.right)) : ts.isCaseClause(node) ? relationOf(node.expression) : undefined;
+			if (key !== undefined) found.push({ file, finding: `${TESTS_ONE_RELATION}: ${key}`, line: lineOf(node) });
+			ts.forEachChild(node, visit);
+		};
+		visit(source);
+		return found;
+	});
 }

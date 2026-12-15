@@ -56,6 +56,9 @@ export interface IWebServer extends IRouteRegistry {
 	readonly mounted: TRouteMap;
 	/** When the server last served a request from outside, apart from a handshake, or null before it serves one. */
 	readonly lastRequestAt: string | null;
+	/** How many requests from outside the server is serving now, apart from a handshake: each whose response hasn't ended, a live stream
+	 *  it holds open among them. A supervisor reads it through the handshake so it stops no server that is serving. */
+	readonly requestsInFlight: number;
 	addRoute(type: TRouteTypes, path: string, purpose: TRoutePurpose, ...handlers: TRequestHandler[]): void;
 	addRouteIfAbsent(type: TRouteTypes, path: string, purpose: TRoutePurpose, ...handlers: TRequestHandler[]): void;
 	addAll(path: string, purpose: TRoutePurpose, handler: TRequestHandler): void;

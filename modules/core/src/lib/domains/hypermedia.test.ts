@@ -210,24 +210,38 @@ describe("queryableFields: the one declaration-side derivation of a type's query
 });
 
 describe("validTimeField: the catalog names the field that places a type's individuals in time", () => {
-	it("is the declared defaultSort when present, and generatedAtTime otherwise", () => {
-		const schema = z.object({ id: z.string(), receivedAt: z.coerce.date(), generatedAtTime: z.coerce.date() });
-		const make = (persistedAs: string, defaultSort?: string): TDomainDefinition =>
-			declareDomain({
-				selectors: [persistedAs.toLowerCase()],
-				schema,
-				description: persistedAs,
-				topology: {
-					persistedAs,
-					accessLevel: Access.private,
-					id: "id",
-					properties: { id: LinkRelations.IDENTIFIER.rel, receivedAt: LinkRelations.PUBLISHED.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },
-					...(defaultSort ? { defaultSort } : {}),
-				},
-			});
-		const cat = buildConcernCatalog(mapDefinitionsToDomains([make("Message", "receivedAt"), make("Note")], resolveOrigin), []);
+	const make = (persistedAs: string, timed: Record<string, string>, defaultSort?: string): TDomainDefinition =>
+		declareDomain({
+			selectors: [persistedAs.toLowerCase()],
+			schema: z.object({ id: z.string(), generatedAtTime: z.coerce.date(), ...Object.fromEntries(Object.keys(timed).map((field) => [field, z.coerce.date()])) }),
+			description: persistedAs,
+			topology: {
+				persistedAs,
+				accessLevel: Access.private,
+				id: "id",
+				properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, ...timed },
+				...(defaultSort ? { defaultSort } : {}),
+			},
+		});
+	const catalogOf = (...definitions: TDomainDefinition[]) => buildConcernCatalog(mapDefinitionsToDomains(definitions, resolveOrigin), []);
+
+	it("is the declared defaultSort, else the property beneath startTime, else generatedAtTime", () => {
+		const cat = catalogOf(
+			make("Message", { receivedAt: LinkRelations.UPDATED.rel, startedAt: LinkRelations.STARTED_AT_TIME.rel }, "receivedAt"),
+			make("Activity", { receivedAt: LinkRelations.UPDATED.rel, startedAt: LinkRelations.STARTED_AT_TIME.rel }),
+			make("Note", { receivedAt: LinkRelations.UPDATED.rel }),
+		);
 		expect(cat.persisted.Message?.validTimeField).toBe("receivedAt");
+		expect(cat.persisted.Activity?.validTimeField).toBe("startedAt");
 		expect(cat.persisted.Note?.validTimeField).toBe(LinkRelations.GENERATED_AT_TIME.rel);
+	});
+
+	it("refuses a type with several properties beneath startTime and no defaultSort", () => {
+		const twice = make("Twice", { receivedAt: LinkRelations.PUBLISHED.rel, startedAt: LinkRelations.STARTED_AT_TIME.rel });
+		expect(() => catalogOf(twice)).toThrow("declare defaultSort");
+		expect(catalogOf(make("Named", { receivedAt: LinkRelations.PUBLISHED.rel, startedAt: LinkRelations.STARTED_AT_TIME.rel }, "startedAt")).persisted.Named?.validTimeField).toBe(
+			"startedAt",
+		);
 	});
 
 	it("refuses a type whose generatedAtTime field takes an absent value, through .optional() or .default()", () => {

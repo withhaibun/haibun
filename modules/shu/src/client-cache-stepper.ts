@@ -16,6 +16,7 @@ export default class ClientCacheStepper extends AStepper implements IHasCycles {
 	description = "Opens the client cache view, which shows what a page caches of actuality.";
 	cycles: IStepperCycles = {
 		getConcerns: () => ({
+			phrases: { showClientCache: "show client cache" },
 			domains: [
 				declareDomain({
 					selectors: [SHU_TAG.CLIENT_CACHE_COLUMN],

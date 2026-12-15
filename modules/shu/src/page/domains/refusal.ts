@@ -51,11 +51,25 @@ const WITHOUT_VERDICT = { verdict: true } as const;
 export const PageRefusalSchema = z.union([StructuredRefusalSchema.omit(WITHOUT_VERDICT), FailedCallSchema.omit(WITHOUT_VERDICT).extend({ remedy: PageRemedySchema.optional() })]);
 export type TPageRefusal = z.infer<typeof PageRefusalSchema>;
 
-/** Builds the remedy that calls the failed site call `call` again. */
-export const readAgain = (call: TReadAgainCall): TPageRemedy => ReadAgainSchema.parse({ do: READ_AGAIN_DO, reads: { ref: { kind: "step", target: call } } });
+const remedyReads = new WeakMap<TReadAgainRemedy, () => void>();
 
-/** Builds the remedy that reads the page's own read of what `said` states again, where no site call names the read. */
-export const readPageAgain = (said: string): TPageRemedy => ReadAgainSchema.parse({ do: READ_AGAIN_DO, reads: { said } });
+/** Builds the remedy that calls the failed site call `call` again, binding `again` so `<shu-refusal>` performs it. */
+export const readAgain = (call: TReadAgainCall, again: () => void): TReadAgainRemedy => {
+	const remedy = ReadAgainSchema.parse({ do: READ_AGAIN_DO, reads: { ref: { kind: "step", target: call } } });
+	remedyReads.set(remedy, again);
+	return remedy;
+};
+
+/** Builds the remedy for a call-site error that doesn't hold its view's retry handler; callers rendering `<shu-refusal>` must attach
+ *  the retry via `noteReadAgain`, or `<shu-refusal>` throws. */
+export const unnotedReadAgain = (call: TReadAgainCall): TReadAgainRemedy => ReadAgainSchema.parse({ do: READ_AGAIN_DO, reads: { ref: { kind: "step", target: call } } });
+
+/** Builds the remedy that reads the page's own read of what `said` states again, where no site call names the read, binding `again`. */
+export const readPageAgain = (said: string, again: () => void): TReadAgainRemedy => {
+	const remedy = ReadAgainSchema.parse({ do: READ_AGAIN_DO, reads: { said } });
+	remedyReads.set(remedy, again);
+	return remedy;
+};
 
 /** The words a read again names the read it re-calls by: the failed call's method, or the page's own read. */
 export const failedReadSaid = ({ reads }: TReadAgainRemedy): string => ("ref" in reads ? reads.ref.target.method : reads.said);
@@ -72,8 +86,9 @@ export function noteReadAgain<R extends TPageRefusal>(refusal: R, again: () => v
 	return refusal;
 }
 
-/** The read that reads `refusal`'s refused read again, where the load that failed noted one. */
-export const readAgainFor = (refusal: TPageRefusal): (() => void) | undefined => readAgains.get(refusal);
+/** The read that reads `refusal`'s refused read again, where the load or remedy that failed noted one. */
+export const readAgainFor = (refusal: TPageRefusal): (() => void) | undefined =>
+	readAgains.get(refusal) ?? (refusal.remedy?.do === READ_AGAIN_DO ? remedyReads.get(refusal.remedy) : undefined);
 
 const failedReads = new WeakMap<Error, TReadAgainCall>();
 

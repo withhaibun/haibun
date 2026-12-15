@@ -112,7 +112,7 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 			}
 			.result-total {
 				position: absolute; bottom: var(--shu-space-1); right: var(--shu-space-2);
-				font-size: var(--shu-font-md); color: var(--shu-fg-muted); pointer-events: none; font-weight: 500;
+				font-size: var(--shu-font-md); color: var(--shu-fg-muted); font-weight: 500;
 			}
 		`,
 	];

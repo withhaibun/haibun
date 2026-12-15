@@ -102,15 +102,13 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 	}
 
 	// U-DECISION: a read again performs the read it names, since a link to the failed call's own pane re-calls nothing and leaves the
-	// refused view refused. The load that made the read notes its refusal with the read that starts it again, which this control
-	// performs; a refusal whose read the page doesn't hold states the failed call as the reference that links it, and one that names a
-	// read no link addresses states it in words, so a refusal's remedy is never a dead control and never a thrown error.
-	/** The control that reads again the read `remedy` names, performed by the load that made it. */
+	// refused view refused. Every read-again remedy must carry its noted read so a control never renders without one.
+	/** The control that reads again the read `remedy` names, performed by the load that made it. Throws where no read was noted. */
 	private readAgainControl(remedy: TReadAgainRemedy, refusal: TPageRefusal, concern: TPageConcern): TemplateResult {
 		const again = readAgainFor(refusal);
 		const said = `Read ${failedReadSaid(remedy)} again`;
-		if (again !== undefined) return html`<button type="button" data-concern=${concern.concern} @click=${() => void again()}>${said}</button>`;
-		return "ref" in remedy.reads ? refTpl({ kind: "step", target: remedy.reads.ref.target }, said, concern) : html`<span data-concern=${concern.concern}>${said}</span>`;
+		if (again === undefined) throw new Error(`<shu-refusal> offers to read ${failedReadSaid(remedy)} again, and no read was noted for it`);
+		return html`<button type="button" data-concern=${concern.concern} @click=${() => void again()}>${said}</button>`;
 	}
 
 	/** The remedy and the statement that refused the call, in words, which a reader opens on demand. A read again and the page's

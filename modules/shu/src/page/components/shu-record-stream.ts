@@ -13,7 +13,7 @@
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { html, css, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
-import { MAX_PAGE_ROWS, viewCollection, type THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
+import { MAX_PAGE_ROWS, validTimeOf, viewCollection, type THypermediaConcern } from "@haibun/core/lib/domains/hypermedia.js";
 import { INDEX_LAYOUT, type TIndexLayout } from "@haibun/core/lib/domains/resources.js";
 import { SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
@@ -137,7 +137,7 @@ export class ShuRecordStream extends ShuElement<typeof EmptyStateSchema> {
 				const parents = cardOf(record).threadParents;
 				return parents === undefined ? [] : parents;
 			},
-			timeOf: (record) => String(record[concern.validTimeField]),
+			timeOf: (record) => validTimeOf(record, concern.validTimeField) ?? "",
 		});
 		this.#threadRows();
 	}

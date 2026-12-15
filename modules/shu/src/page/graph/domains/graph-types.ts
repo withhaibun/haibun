@@ -52,6 +52,9 @@ export interface LabelVisual {
 	readonly object: Obj3D; // the scene object a group parents and positions
 	text: string;
 	color: string;
+	/** The colour of the outline that sets the text apart from what it stands on, where the label was drawn with one; undefined otherwise.
+	 *  A label drawn without one refuses a halo. */
+	halo: string | undefined;
 	opacity: number;
 	/** The measured bounds of the drawn text about its position, left, bottom, right and top, undefined until its layout has landed. */
 	readonly bounds: readonly [number, number, number, number] | undefined;
@@ -77,8 +80,6 @@ export type FGNode = {
 	__t?: number; // the z-basis time (epoch ms; see __tField for its source), depth is the time axis: z maps to when the object happened
 	/** The field __t came from (the valid-time field, or generatedAtTime on fallback/indexed basis): the hover's unit label. */
 	__tField?: string;
-	/** When the record was made (generatedAtTime, epoch ms), whatever places depth: what a reading in the order things happened follows. */
-	__created?: number;
 	__degree?: number; // number of incident visible links: the depth value under the "# connections" z basis
 	__visual?: NodeVisual; // the uniform handle for pick/billboard/focus/opacity: the one place that names the render object's type
 	__baseScale?: { x: number; y: number }; // the visual's object's scale as built; magnify multiplies it

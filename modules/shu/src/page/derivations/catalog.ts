@@ -4,7 +4,17 @@
  * time, its title, the component it declares, the instrumentation types, and the actor and role edges by which a view lays
  * out records. A new catalog is a new key, so the page derives it again.
  */
-import { LinkRelations, RESOURCE_LABEL, fromActorRels, getPropertyDefinitions, isSubPropertyOf, roleRels, toActorRels } from "@haibun/core/lib/domains/resources.js";
+import {
+	LinkRelations,
+	REL_PRESENTATION,
+	RESOURCE_LABEL,
+	fromActorRels,
+	getRelPresentation,
+	getPropertyDefinitions,
+	isSubPropertyOf,
+	roleRels,
+	toActorRels,
+} from "@haibun/core/lib/domains/resources.js";
 import { ownedEdgesOf, titledByOf, type TConcernCatalog, type TTitledBy } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TDomainDiscoveryInfo } from "@haibun/core/lib/step-discovery.js";
 import type { TSourceLink } from "@haibun/core/lib/domains/source-link.js";
@@ -178,7 +188,7 @@ function derive({ concerns, domains }: TCatalogSource): TCatalog {
 		catalog.fieldRels[label] = { ...catalog.rels[label], ...Object.fromEntries(Object.entries(concern.edges).map(([edgeName, edge]) => [edgeName, edge.rel])) };
 		catalog.properties[label] = Object.keys(concern.properties);
 		const summary = Object.entries(concern.properties)
-			.filter(([, prop]) => prop.rel === LinkRelations.NAME.rel || prop.rel === LinkRelations.CONTEXT.rel)
+			.filter(([, prop]) => getRelPresentation(prop.rel) === REL_PRESENTATION.summary || prop.rel === LinkRelations.CONTEXT.rel)
 			.map(([field]) => field);
 		if (summary.length > 0) catalog.summary[label] = summary;
 		const edges = Object.entries(concern.edges);

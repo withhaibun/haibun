@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { isIdle, quorumOptionOf, spaceConfigOf, spaceDirectory } from "../derivations/peer-spaces.js";
+import type { TServingSpace } from "../derivations/peer-spaces.js";
 import { OWNER_KEYS_ENV, PeerSpaceRequestSchema, QUORUM_ABOVE_OWNERS, QUORUM_ISSUE, SPACE_FIELD } from "./peer-space.js";
 import { INSTANCE_ORIGINS_ENV, INSTANCE_PORT_ENV } from "./run.js";
 
@@ -73,17 +74,26 @@ describe("the option that states a space's quorum", () => {
 
 describe("an idle space", () => {
 	const AT = Date.parse("2026-12-06T12:00:00Z");
+	/** A serving space read by its handshake: its last request and start, and how many requests its server is serving, of which none. */
+	const read = (over: { lastRequestAt?: string; servingSince: number; requestsInFlight?: number }): TServingSpace => ({ lastRequestAt: undefined, requestsInFlight: 0, ...over });
 	it("is one whose last request from outside is at least the idle time before now", () => {
-		expect(isIdle({ lastRequestAt: new Date(AT - 2_000).toISOString(), servingSince: AT - 60_000 }, AT, 2)).toBe(true);
-		expect(isIdle({ lastRequestAt: new Date(AT - 1_999).toISOString(), servingSince: AT - 60_000 }, AT, 2)).toBe(false);
+		expect(isIdle(read({ lastRequestAt: new Date(AT - 2_000).toISOString(), servingSince: AT - 60_000 }), AT, 2)).toBe(true);
+		expect(isIdle(read({ lastRequestAt: new Date(AT - 1_999).toISOString(), servingSince: AT - 60_000 }), AT, 2)).toBe(false);
 	});
 
 	it("is one that served no request since it began serving at least the idle time before now", () => {
-		expect(isIdle({ servingSince: AT - 2_000 }, AT, 2)).toBe(true);
-		expect(isIdle({ servingSince: AT - 1_000 }, AT, 2)).toBe(false);
+		expect(isIdle(read({ servingSince: AT - 2_000 }), AT, 2)).toBe(true);
+		expect(isIdle(read({ servingSince: AT - 1_000 }), AT, 2)).toBe(false);
 	});
 
 	it("isn't one started again since its last request, whose earlier instance served that request", () => {
-		expect(isIdle({ lastRequestAt: new Date(AT - 60_000).toISOString(), servingSince: AT - 1_000 }, AT, 2)).toBe(false);
+		expect(isIdle(read({ lastRequestAt: new Date(AT - 60_000).toISOString(), servingSince: AT - 1_000 }), AT, 2)).toBe(false);
+	});
+
+	it("isn't one whose server is serving a request, however long its last request's time is past the idle time", () => {
+		const idleFor = { lastRequestAt: new Date(AT - 60_000).toISOString(), servingSince: AT - 120_000 };
+		expect(isIdle(read({ ...idleFor, requestsInFlight: 1 }), AT, 2)).toBe(false);
+		expect(isIdle(read({ ...idleFor, requestsInFlight: 3 }), AT, 2)).toBe(false);
+		expect(isIdle(read({ ...idleFor, requestsInFlight: 0 }), AT, 2)).toBe(true);
 	});
 });

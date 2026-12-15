@@ -19,6 +19,7 @@ import type { IEventLogger, IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import type { TClock } from "@haibun/core/lib/actuality/ports.js";
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { ACTION_BEGIN, RPC_ROUTE } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { describePortOccupant, PROBE_TIMEOUT_MS } from "@haibun/core/lib/adapters/port-occupant.js";
 import { Access, ENDPOINT_CLASS } from "@haibun/core/lib/domains/resources.js";
 import { COMPONENTS_PATH, isUnderComponents } from "@haibun/core/lib/domains/authority-types.js";
@@ -72,6 +73,8 @@ export class ServerHono implements IWebServer {
 	readonly originalUrlSecret: string | undefined;
 	/** When the server last served a request from outside, or null before it serves one. */
 	#lastRequestAt: string | null = null;
+	/** How many requests from outside the server is serving now, apart from a handshake, which `countRequest` moves. */
+	#requestsInFlight = 0;
 
 	constructor(
 		private readonly eventLogger: IEventLogger,
@@ -123,6 +126,25 @@ export class ServerHono implements IWebServer {
 		return this.#lastRequestAt;
 	}
 
+	get requestsInFlight(): number {
+		return this.#requestsInFlight;
+	}
+
+	/** Counts `response` among the requests in flight until its response ends, which for a live stream the server holds open is when the
+	 *  stream ends. A handshake is the supervisor reading this server, not a request it serves, so it isn't counted. */
+	private countRequest(request: IncomingMessage, response: ServerResponse): void {
+		if (request.url === undefined || request.url.endsWith(`${RPC_ROUTE}${ACTION_BEGIN}`)) return;
+		this.#requestsInFlight += 1;
+		let serving = true;
+		const served = () => {
+			if (!serving) return;
+			serving = false;
+			this.#requestsInFlight -= 1;
+		};
+		response.once("finish", served);
+		response.once("close", served);
+	}
+
 	get app(): Hono {
 		return this._app;
 	}
@@ -156,6 +178,8 @@ export class ServerHono implements IWebServer {
 					this.eventLogger.debug(`ServerHono listening on port ${port} (${hostname})`);
 					resolve();
 				});
+				// A request, and its response ending, bounds the count a supervisor reads so it spares a server that is serving.
+				server.on("request", (request, response) => this.countRequest(request, response));
 				server.on("error", (e: Error) => {
 					// A failed bind names the occupant where it can: "EADDRINUSE" alone reads as a dead server, when the
 					// situation is a held port and the recourse is to stop what holds it or serve elsewhere.

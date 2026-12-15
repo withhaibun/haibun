@@ -5,7 +5,7 @@ import type { ShuRefusal } from "./shu-refusal.js";
 import { installRemedies } from "../root.js";
 import { newPage } from "../../test/setup.js";
 import { SHU_TAG } from "../../domains/elements.js";
-import { noteReadAgain, OPEN_ADDRESS, readAgain, readPageAgain, type TPageRefusal, type TReadAgainCall } from "../domains/refusal.js";
+import { OPEN_ADDRESS, readAgain, readPageAgain, unnotedReadAgain, type TPageRefusal, type TReadAgainCall } from "../domains/refusal.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { typeNotHeldCause, typeNotHeldRefusal } from "../derivations/view-query.js";
 import { pageConcern, SHU_TARGETS } from "../../domains/concern-targets.js";
@@ -80,8 +80,7 @@ describe("<shu-refusal>", () => {
 
 	it("offers a read again as the control that reads the failed call again, naming the call it re-calls", async () => {
 		let again = 0;
-		const refusal = noteReadAgain({ error: "the site didn't respond", remedy: readAgain(FAILED_CALL) }, () => again++);
-		const remedy = remedyOf(await shown(refusal));
+		const remedy = remedyOf(await shown({ error: "the site didn't respond", remedy: readAgain(FAILED_CALL, () => again++) }));
 		expect([remedy?.tagName, remedy?.textContent]).toEqual(["BUTTON", `Read ${FAILED_CALL.method} again`]);
 		remedy?.click();
 		expect(again, "pressing the control reads the failed call again").toBe(1);
@@ -89,21 +88,14 @@ describe("<shu-refusal>", () => {
 
 	it("offers a read again of the page's own read by the words that name it, since no call links it", async () => {
 		let again = 0;
-		const refusal = noteReadAgain({ error: "the database is closed", remedy: readPageAgain(DEVICE_READ) }, () => again++);
-		const remedy = remedyOf(await shown(refusal));
+		const remedy = remedyOf(await shown({ error: "the database is closed", remedy: readPageAgain(DEVICE_READ, () => again++) }));
 		expect([remedy?.tagName, remedy?.textContent]).toEqual(["BUTTON", `Read ${DEVICE_READ} again`]);
 		remedy?.click();
 		expect(again, "pressing the control reads the device again").toBe(1);
 	});
 
-	it("states a read again as a link to the failed call where the page holds no read to re-call", async () => {
-		const remedy = remedyOf(await shown({ error: "the site didn't respond", remedy: readAgain(FAILED_CALL) }));
-		expect([remedy?.tagName, remedy?.getAttribute("kind"), remedy?.getAttribute("linkTarget"), remedy?.textContent]).toEqual([
-			SHU_TAG.REF.toUpperCase(),
-			"step",
-			JSON.stringify(FAILED_CALL),
-			`Read ${FAILED_CALL.method} again`,
-		]);
+	it("refuses to render a read again with no noted read instead of showing an inert control", async () => {
+		await expect(shown({ error: "the site didn't respond", remedy: unnotedReadAgain(FAILED_CALL) })).rejects.toThrow(/no read was noted for it/);
 	});
 
 	it("offers a reference as a link to what it names, through the reference component", async () => {
@@ -152,7 +144,7 @@ describe("<shu-refusal>", () => {
 		const statement = { statement: "not that capability is revoked", verdict: VERDICT.refuted, decidedBy: "cap revoked true", remedy: "delegate again" };
 		expect((await shown({ error: "refused", statement })).shadowRoot?.querySelector("details")?.textContent).toContain("determined by cap revoked true: delegate again");
 		expect((await shown({ error: "the record isn't held here" })).shadowRoot?.querySelector("details")).toBeNull();
-		expect((await shown({ error: "the site didn't respond", remedy: readAgain(FAILED_CALL) })).shadowRoot?.querySelector("details")).toBeNull();
+		expect((await shown({ error: "the site didn't respond", remedy: readAgain(FAILED_CALL, () => undefined) })).shadowRoot?.querySelector("details")).toBeNull();
 	});
 
 	it("offers each of the page's own addresses that replaces what the page refused, as a link, without a detail", async () => {

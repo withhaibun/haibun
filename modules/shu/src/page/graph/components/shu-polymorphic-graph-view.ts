@@ -35,7 +35,7 @@ import type { TEvent } from "../../ports.js";
 import { LoadController } from "../../controllers/load-controller.js";
 import { callStep } from "../../controllers/read-controller.js";
 import { reschedule } from "../controllers/reschedule-controller.js";
-import { readAgain, type TPageRefusal } from "../../domains/refusal.js";
+import { noteReadAgain, readAgain, readAgainFor, type TPageRefusal } from "../../domains/refusal.js";
 import { taskStatesShown } from "../../derivations/task-states.js";
 import { statedDrawing, type TLatestStep } from "../derivations/summary.js";
 import { graphDrawing } from "../controllers/drawing-controller.js";
@@ -287,10 +287,11 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		this.scene?.setSelectedSubject(id);
 	}
 
-	/** A search's words: match them against each drawn node's label and stated text, light and frame the found, and report the count. */
+	/** A search's words: match them against each drawn node's label and stated text, draw the node that links the found ones,
+	 *  frame the camera on them, and report the count. */
 	onSearch(words: readonly string[]): void {
 		const matched = words.length === 0 ? [] : [...(this.scene?.drawnNodes() ?? [])].filter((n) => words.every((w) => nodeHolds(n, w))).map((n) => n.id);
-		this.scene?.setSearch(words.length === 0 ? null : matched);
+		this.scene?.setSearch(words.length === 0 ? null : { words, ids: matched });
 		this.filterEl?.setSearchCount(matched.length);
 	}
 
@@ -483,7 +484,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 							? html`<span id="polymorphic-counts" data-concern=${SHU_CONCERNS["polymorphic-counts"]} title=${drawing}>${drawing}</span>`
 							: html`<span id="polymorphic-no-adapter" data-concern=${SHU_CONCERNS["polymorphic-no-adapter"]}>${drawing}</span>`
 					}
-					${"refused" in this.latestStep ? this.refusalShown({ error: causeSaid(this.latestStep.refused), remedy: readAgain({ method: RPC_METHOD.CLUSTERED_QUADS as TStepMethod, params: { perTypeLimit: this.cgState.perTypeLimit, accessLevel: appAccessLevel() } }) }) : nothing}
+					${"refused" in this.latestStep ? this.refusalShown({ error: causeSaid(this.latestStep.refused), remedy: readAgain({ method: RPC_METHOD.CLUSTERED_QUADS as TStepMethod, params: { perTypeLimit: this.cgState.perTypeLimit, accessLevel: appAccessLevel() } }, () => void this.refetchSnapshot({ perTypeLimit: this.cgState.perTypeLimit })) }) : nothing}
 					<span id="polymorphic-step" data-concern=${SHU_CONCERNS["polymorphic-latest-step"]} ?hidden=${!("label" in this.latestStep && this.latestStep.label)}>${"label" in this.latestStep ? this.latestStep.label : ""}</span>
 				</div>
 			</div>
@@ -771,7 +772,9 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 
 	/** The refusal `refusal`, or nothing where there isn't one. */
 	private refusalShown(refusal: TPageRefusal | undefined): TemplateResult | typeof nothing {
-		return refusal === undefined ? nothing : html`<shu-refusal .refusal=${refusal}></shu-refusal>`;
+		if (refusal === undefined) return nothing;
+		const noted = readAgainFor(refusal) === undefined ? noteReadAgain(refusal, () => void this.refetchSnapshot({ perTypeLimit: this.cgState.perTypeLimit })) : refusal;
+		return html`<shu-refusal .refusal=${noted}></shu-refusal>`;
 	}
 
 	/** Writes each record a gantt-bar drag reschedules, through the call the record states under `edit`, then reads the graph
@@ -792,7 +795,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	private setOption(change: Partial<z.infer<typeof PolymorphicStateSchema>>): void {
 		const read = this.readsAxioms;
 		// A reader who changes an option the scene of its last return states moves the view away from the scene; an option the scene doesn't
-		// state, such as showing the reading beside a built-in scene, keeps it, as a return keeps each option a scene doesn't name.
+		// state, such as showing the reading beside a built-in scene, keeps the view at the scene, until a return sets the option to its initial value.
 		if (Object.keys(change).some((option) => this.sceneOptions.has(option))) this.leaveScene();
 		this.setState(change);
 		this.configureScene();
