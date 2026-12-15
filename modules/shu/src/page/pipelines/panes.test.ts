@@ -3,8 +3,12 @@
  * that changes only what another view writes beside the panes, such as the chat's place, leaves the panes and the active pane as
  * they are, so the record a reader selected stays selected.
  */
-import { describe, expect, it } from "vitest";
-import { restoreFromAddress, type TPanesScope } from "./panes.js";
+import { describe, expect, it, vi } from "vitest";
+import { machine } from "@haibun/core/lib/machines/machine.js";
+import { Cell } from "@haibun/core/lib/machines/cell.js";
+import { INITIAL_PANES, panesTransition } from "../machines/panes.js";
+import type { TPaneStrip } from "../ports.js";
+import { openStrip, restoreFromAddress, type TPanesScope } from "./panes.js";
 
 const WRITTEN = "#?col=shu-monitor-column&active=shu-monitor-column";
 
@@ -33,5 +37,34 @@ describe("a restore of the panes from the address", () => {
 
 	it("restores the panes at an address that names other panes", () => {
 		expect(() => restoreFromAddress(scopeAt("#?active=shu-actions-bar")), "the restore reads the machine").toThrow("the panes moved");
+	});
+});
+
+describe("a restore of a record's pane beside a pane the page always holds", () => {
+	it("stands the page's pane while the record's view still reads", async () => {
+		const ACTIONS = "shu-actions-bar";
+		let hash = "#?col=e%3AFile%3Adoor-note";
+		const opened: string[] = [];
+		const strip = {
+			ids: () => opened,
+			open: ({ id }: { id: string }) => Promise.resolve(opened.push(id) && ({} as HTMLElement)),
+			settle: () => undefined,
+			onControl: () => undefined,
+		} as unknown as TPaneStrip;
+		const reading = Promise.withResolvers<void>();
+		const scope: TPanesScope = {
+			machine: machine(INITIAL_PANES, panesTransition),
+			held: { strip: undefined, hooks: undefined, lastWritten: undefined, reconciling: false, navigated: false, requested: false },
+			address: { get: () => hash, write: (next) => void (hash = next) },
+			active: new Cell<string | null>(null),
+			minimizedBefore: () => false,
+			kinds: { recordComponent: () => "shu-entity-column", componentTitle: (tag) => tag, idWithoutType: (id) => ({ error: id }) },
+		};
+		openStrip(scope, strip, { load: () => Promise.resolve(), attach: { entity: () => reading.promise } }, [
+			{ pane: { paneType: "component", tag: ACTIONS, label: "Actions", docked: true }, attributes: {} },
+		]);
+		restoreFromAddress(scope);
+		await vi.waitFor(() => expect(opened, "the record's pane and then the page's").toEqual(["e:File:door-note", ACTIONS]));
+		reading.resolve();
 	});
 });

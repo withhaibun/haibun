@@ -234,22 +234,27 @@ async function reconcile(scope: TPanesScope): Promise<void> {
 	scope.held.navigated = false;
 	writeAddress(scope, write);
 	let placementChanged = false;
-	// The pass opens the panes the state names as it begins. A request during an open schedules its own pass.
+	// The pass opens the panes the state names as it begins. A request during an open schedules its own pass. Every pane stands
+	// before the pass waits for a view's read of its pane's data, so a restored record's read doesn't hold back the panes after
+	// it, the page's own among them, and the views read at once.
+	const reads: Promise<void>[] = [];
 	for (const d of [...scope.machine.state.get().desired.values()]) {
 		const id = Kinds.paneIdOf(d);
 		if (live.has(id)) {
 			if (updatePane(strip, id, d)) placementChanged = true;
 			continue;
 		}
-		await openPane(scope, strip, d, id);
+		reads.push((await openPane(scope, strip, d, id)).read);
 	}
+	await Promise.all(reads);
 	// A maximize describes the panes once each has attached: applied as one attaches, the next pane of a restore ends it.
 	const max = [...scope.machine.state.get().desired.values()].find((d) => d.flag === "max");
 	strip.settle(max === undefined ? null : Kinds.paneIdOf(max), placementChanged);
 }
 
-/** Opens the pane `d` under `id`: loads its view's module, makes the pane and its view, and gives the view its pane's data. */
-async function openPane(scope: TPanesScope, strip: TPaneStrip, d: DesiredPane, id: string): Promise<void> {
+/** Opens the pane `d` under `id`: loads its view's module, makes the pane and its view, and gives the view its pane's data.
+ *  Resolves once the pane stands, with the view's read of that data, which ends later. */
+async function openPane(scope: TPanesScope, strip: TPaneStrip, d: DesiredPane, id: string): Promise<{ read: Promise<void> }> {
 	const hooks = scope.held.hooks;
 	if (hooks === undefined) throw new Error(`the pane ${id} opens before the page opens its strip`);
 	const viewTag = Kinds.tagOf(d, scope.kinds);
@@ -268,9 +273,9 @@ async function openPane(scope: TPanesScope, strip: TPaneStrip, d: DesiredPane, i
 		viewAttributes,
 		seed: (v) => Kinds.seedView(d, v),
 	});
-	if (view === undefined) return;
+	if (view === undefined) return { read: Promise.resolve() };
 	const attach = hooks.attach[d.paneType] as ((pane: DesiredPane, v: HTMLElement) => Promise<void> | void) | undefined;
-	await attach?.(d, view);
+	return { read: Promise.resolve(attach?.(d, view)) };
 }
 
 /** Writes the machine's panes and active pane into the address through the history `write` states, once the page has read
