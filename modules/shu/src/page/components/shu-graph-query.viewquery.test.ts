@@ -58,6 +58,30 @@ describe("shu-graph-query → viewQuery", () => {
 		expect(rows()).toEqual(["invoice"]);
 	});
 
+	it("gives its table the dropped rows while the next search is in flight, so a row of the previous search isn't pressed", async () => {
+		const catalog = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition("Memo")], resolveOrigin), []);
+		setupShuTest({ dispatch: declaringSteps(() => stepsShown([], {}, catalog)) });
+		const page = { vertices: [{ "@type": "Memo", id: "door-note" }], total: 1, saturated: false } as unknown as TGraphQueryResult;
+		vi.spyOn(QueryController.prototype, "run")
+			.mockResolvedValueOnce(page)
+			.mockReturnValueOnce(new Promise(() => undefined));
+		viewQuery.set({ q: "door" }, HASH_WRITE.replacement);
+		const el = document.body.appendChild(make());
+		try {
+			await el.loadMetadata();
+			await el.executeQuery();
+			await el.updateComplete;
+			const table = el.shadowRoot?.querySelector(SHU_TAG.RESULT_TABLE) as (HTMLElement & { setSource(source: unknown): void }) | null;
+			if (table === null) throw new Error("the index doesn't hold its table");
+			const given = vi.spyOn(table, "setSource");
+			viewQuery.set({ q: "invoice" }, HASH_WRITE.replacement);
+			void el.executeQuery();
+			await vi.waitFor(() => expect(given, "the table is given the rows of the search for invoice, none yet").toHaveBeenCalledTimes(1));
+		} finally {
+			el.remove();
+		}
+	});
+
 	it("leaves its rows as they are where the bar states the level it already reads at, as leaving the search box does under a press on a row", async () => {
 		const read = vi
 			.spyOn(QueryController.prototype, "run")

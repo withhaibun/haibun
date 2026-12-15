@@ -619,9 +619,10 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		if (table === undefined) return;
 		const order = this.#order();
 		const sortBy = order?.kind === INDEX_ORDER.field ? order.field : undefined;
+		// The table takes the query's rows while their count is still being read: a query that changed dropped the rows of the one
+		// before it, and the table draws none of them until the read ends.
 		const counted = this.#counted;
-		if (counted === null) return;
-		table.updateState({ sortBy, sortOrder: this.qOrder, selectable: true, paginated: counted.saturated || counted.total > this.limit });
+		table.updateState({ sortBy, sortOrder: this.qOrder, selectable: true, paginated: counted !== null && (counted.saturated || counted.total > this.limit) });
 		if (this.qLabel !== undefined) table.persistedAs = this.qLabel;
 		table.collection = viewQuery.hashWith({ offset: 0 });
 		const concern = this.indexedType;
