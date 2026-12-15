@@ -25,6 +25,7 @@ export type TSavedDeclaration = z.infer<typeof SavedDeclarationSchema>;
  *  records as each feature starts, so a declaration saved before a restart applies again. The type is a PROV plan whose steps are the
  *  statements. */
 export const savedDeclarationDomainDefinition: TDomainDefinition = declareDomain({
+	noun: { singular: "saved declaration", plural: "saved declarations" },
 	selectors: [SAVED_DECLARATION_DOMAIN],
 	schema: SavedDeclarationSchema,
 	description: "A saved declaration's statements, a waypoint with its proof and its wayfare or a type, which are stated again as each feature starts after a restart.",

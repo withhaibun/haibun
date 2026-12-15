@@ -42,7 +42,7 @@ import { selectedAfter } from "../derivations/row-selection.js";
 import { rowTypeOf } from "../derivations/record-fields.js";
 import { availableLayouts, resolveLayout } from "../derivations/index-layout.js";
 import { SHU_VIEWPORT_CSS, listWith, shuBaseStyles, shuFieldRowStyles, FIELD_ROW_CLASS, shuIconButtonStyles } from "./styles.js";
-import { emptyState, waitingTpl } from "./empty-state.js";
+import { emptyState, waitingInLineTpl, waitingTpl } from "./empty-state.js";
 import type { ShuResultTable } from "./shu-result-table.js";
 import "./shu-result-table.js";
 import "./shu-refusal.js";
@@ -63,7 +63,7 @@ import { typeRef } from "./shu-ref.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
 import type { TPageQuery } from "../pipelines/read-records.js";
 import type { TGraphQueryResult } from "@haibun/core/lib/quad-types.js";
-import { OPEN_ADDRESS, type TPageRefusal } from "../domains/refusal.js";
+import { noteReadAgain, OPEN_ADDRESS, type TPageRefusal } from "../domains/refusal.js";
 import "./shu-field.js";
 import "./shu-combobox.js";
 import "./shu-index-summary.js";
@@ -447,8 +447,6 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 			bound: pageBound(pageRows),
 			offset: this.qOffset,
 			...(cards ? { present: READ_PRESENTATION.card } : {}),
-			// A type whose records state an actionStatus is shown with each record's task states, a column derived from the store.
-			...(this.#holdsTaskStates() ? { taskStates: true } : {}),
 			// Each record states its held correction, which a row and a card show as the refuted badge.
 			corrections: true,
 		};
@@ -477,7 +475,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 			// The pane is titled by the type it shows rather than the query's text: its header shows the order and its search field the search.
 			const shown = this.qLabel;
 			if (shown) this.titlePane(() => shown);
-		} else this.#refusal = outcome.refusal;
+		} else this.#refusal = noteReadAgain(outcome.refusal, () => void this.executeQuery());
 		this.requestUpdate();
 		if (reading.resultsChanged) this.selectedIds.clear(); // a fresh result set invalidates the row selection
 		this.dispatchContextChange();
@@ -500,7 +498,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		// them, or to a record of the type, reads the page again; a card repaints from the page it reads. A record's task states derive
 		// from other records of its type, invalidations and assertions, so a change to one of those reads the page again too.
 		const cards = this.#cardsWatch();
-		const states = this.#holdsTaskStates() ? taskStatesReads(this.qLabel) : undefined;
+		const states = this.#holdsTaskStates() ? taskStatesReads(this.qLabel, getConcernCatalog().persisted) : undefined;
 		const watched = cards === undefined || states === undefined ? (cards ?? states) : new Set([...cards, ...states]);
 		if (watched !== undefined) {
 			if (quads.some(({ namedGraph }) => namedGraph !== undefined && watched.has(namedGraph))) this.#requeryOnArrival();
@@ -635,7 +633,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	render(): TemplateResult {
 		const refusal = this.#refusal;
 		if (refusal !== undefined)
-			return html`<div class="results-pane" data-concern=${SHU_CONCERNS["query"]}>${this.#summary()}${this.#indexHead()}<shu-refusal .refusal=${refusal} .readAgain=${() => void this.executeQuery()}></shu-refusal></div>`;
+			return html`<div class="results-pane" data-concern=${SHU_CONCERNS["query"]}>${this.#summary()}${this.#indexHead()}<shu-refusal .refusal=${refusal}></shu-refusal></div>`;
 		if (this.qLabel === undefined && !this.qText?.trim())
 			return html`<div class="results-pane" data-concern=${SHU_CONCERNS["query"]}>${this.#summary()}${this.#indexHead()}${this.#typeChoices()}</div>`;
 		// A stream shows one type's records, so a text query across every type shows the table.
@@ -720,7 +718,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		// records it shows ("3 of 40 records"); a windowed layout reads each row as the reader reaches it, so it states the count alone.
 		const shown = this.#reading?.threaded === true ? this.results.length : undefined;
 		// A count no read has stated is pending, as every view's wait is; a refused read states no count, and its refusal is what shows.
-		const count = this.#counted === null ? (this.#refusal === undefined ? [waitingTpl(html`Reading the records…`)] : []) : [foundRef(this.#counted, shown)];
+		const count = this.#counted === null ? (this.#refusal === undefined ? [waitingInLineTpl(html`Reading the records…`)] : []) : [foundRef(this.#counted, shown)];
 		return html`<div class="index-summary" data-concern=${SHU_CONCERNS["query-summary"]}>${joinedParts([...summaryParts(viewQuery.current, control), ...access, ...count])}</div>`;
 	}
 

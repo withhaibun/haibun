@@ -25,6 +25,8 @@ export type TDestination = z.infer<typeof DestinationSchema>;
 export const HTTP_PORT = 80;
 export const HTTPS_PORT = 443;
 const POSTGRES_PORT = 5432;
+/** The port a DNS server listens on, where a resolver's server states none. */
+export const DNS_PORT = 53;
 /** The port of a connection whose address names a scheme alone. */
 const SCHEME_PORT: Readonly<Record<string, number>> = {
 	"http:": HTTP_PORT,

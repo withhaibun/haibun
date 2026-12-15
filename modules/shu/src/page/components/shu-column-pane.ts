@@ -540,9 +540,15 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 				${typeof ui?.js === "string" ? html`<dt>Component</dt><dd><span>Source: </span>${originLink(ui.js, pageConcern("pane-component-source"))}</dd>` : nothing}
 				${declaration?.source ? html`<dt>Declaration</dt><dd>${sourceRef(declaration.source, pageConcern("pane-declaration-source"))}</dd>` : nothing}
 				${view instanceof ShuElement ? this.viewInspection(view) : nothing}
-			${view instanceof ShuElement ? (view.inspectionStates() ?? nothing) : nothing}
+				${view instanceof ShuElement ? this.statesRow(view) : nothing}
 			</dl>
 		</section>`;
+	}
+
+	/** The states the view states of its record, in a row of the details list as every other entry is, so the list's label column holds only labels. */
+	private statesRow(view: ShuElement<z.ZodObject>): TemplateResult | typeof nothing {
+		const states = view.inspectionStates();
+		return states === null ? nothing : html`<dt>States</dt><dd data-concern=${SHU_CONCERNS["pane-declaration-states"]}>${states}</dd>`;
 	}
 
 	/** The view's summary as opening its disclosure read it: undefined until it is read, and null for a view that doesn't summarize. */

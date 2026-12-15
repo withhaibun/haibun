@@ -112,10 +112,17 @@ export type TSourceProperty = {
 	evaluate?: (subject: unknown, operator: TPropertyOperator, expected: unknown, world: TWorld, subpath?: readonly string[]) => Promise<TPropertyVerdict | undefined>;
 };
 
+/** The word a line, a view and the parser use for one record of a domain, and for any number of them. */
+export type TCommonNoun = { singular: string; plural: string };
+
 export type TDomainDefinition = {
 	/** Where the definition was declared. Its class's ontology node and each axiom the class states cite it. */
 	readonly origin: TDeclaredOrigin;
 	selectors: string[];
+	/** The common noun of the records of a domain whose records the store persists, singular and plural. A domain that doesn't
+	 *  persist records states none: its term names a value, not a kind of record. Every persisted domain states one, which the step
+	 *  rules refuse a domain without, so a line's noun and a view's label come from the declaration and not from the type's name. */
+	noun?: TCommonNoun;
 	schema: z.ZodType;
 	/** The readable properties of a source domain, by the name a path into the domain's value takes them. A record type
 	 *  doesn't declare these: its fields the store reads directly are its properties. */

@@ -161,6 +161,12 @@ export function declaredDomains(stepper: AStepper): TDomainDefinition[] {
 	return declared === undefined ? [] : declared;
 }
 
+/** Returns the action phrase each step states in the stepper's concerns, by the step's key, or an empty record where it declares none. */
+export function declaredPhrases(stepper: AStepper): Readonly<Record<string, string>> {
+	const declared = hasCycles(stepper) ? stepper.cycles.getConcerns?.()?.phrases : undefined;
+	return declared === undefined ? {} : declared;
+}
+
 // ============================================================================
 // Resolved feature & step (stepper-protocol shapes)
 // ============================================================================
@@ -241,6 +247,9 @@ type TStepperStepBase = TStepReads & {
 	precludes?: string[];
 	/** The qualifiers a call of this step is stated within: a line that states it outside a step of each is refused as it loads. */
 	requiresQualifiers?: readonly TQualifierName[];
+	/** The qualifiers whose call context this step reads, beyond `requiresQualifiers` and qualifiers implied by its contract.
+	 *  A qualifier around a statement in which no step reads it is refused as the line loads. */
+	readsQualifiers?: readonly TQualifierName[];
 	/** A waypoint's proof judges this step by the statements it holds alone: it is a read where each of them is one. The step's own contract,
 	 *  action and dispatch are unchanged. */
 	purityOfStatement?: boolean;
@@ -552,6 +561,10 @@ export interface IStepperConcerns {
 	augment?: Readonly<Record<string, TDomainAugmentation>>;
 	/** The actor of the caller by each resolver's name, which a tally's `actorBy` names to state the caller's own record. */
 	actorResolvers?: Readonly<Record<string, TActorResolver>>;
+	/** The action phrase of each step the stepper declares, by its key: the words a surface shows for the step apart from the
+	 *  arguments its pattern takes. Every step states one, which the step rules refuse a step without, so a label comes from the
+	 *  declaration and not from the step's pattern read by a rule of thumb. */
+	phrases?: Readonly<Record<string, string>>;
 }
 
 /** Returns the actor that a verified caller acts as, such as the instance's actor for a key that the instance delegated to, or

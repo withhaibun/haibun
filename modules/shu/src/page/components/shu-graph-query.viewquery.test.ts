@@ -18,6 +18,7 @@ import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { LinkRelations, Access } from "@haibun/core/lib/domains/resources.js";
 import { ORDER_DIRECTION } from "../derivations/index-query.js";
+import { ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { CARD_KEY } from "@haibun/core/lib/steps/domains/card-projection.js";
 import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
@@ -90,6 +91,46 @@ describe("shu-graph-query → viewQuery", () => {
 			await el.updateComplete;
 			await vi.waitFor(() => expect(el.shadowRoot?.querySelector(SHU_TAG.REFUSAL)?.shadowRoot?.textContent).toContain("the query was refused"));
 			expect(layout("table")?.getAttribute("aria-pressed")).toBe("true");
+		} finally {
+			el.remove();
+			services.teardown();
+		}
+	});
+
+	it("names the failed graphQuery call in its read again and re-runs the query when pressed", async () => {
+		vi.restoreAllMocks();
+		const GRAPH_QUERY = { method: "GraphStepper-graphQuery", stepperName: "GraphStepper", stepName: "graphQuery", pattern: "graphQuery" };
+		const catalog = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition("Email")], resolveOrigin), []);
+		const shown = declaringSteps(() => stepsShown([GRAPH_QUERY], {}, catalog));
+		let queries = 0;
+		const row = { "@type": "Email", id: "m1", generatedAtTime: "2026-12-01T10:00:00.000Z", accessLevel: "private" };
+		const services = setupShuTest({
+			dispatch: (method, params, link) => {
+				if (method !== GRAPH_QUERY.method) return shown(method, params, link);
+				queries++;
+				if (queries === 1) throw new ServerUnreachable(`/rpc/${method}`, new TypeError("Failed to fetch"));
+				return { vertices: [row], total: 1, saturated: false };
+			},
+		});
+		serveThePage();
+		viewQuery.set({ q: "door" }, HASH_WRITE.replacement);
+		const el = document.body.appendChild(make());
+		try {
+			await el.loadMetadata();
+			await el.executeQuery();
+			await el.updateComplete;
+			const refusal = el.shadowRoot?.querySelector(SHU_TAG.REFUSAL) as (Element & { updateComplete: Promise<unknown> }) | null;
+			if (refusal === null || refusal === undefined) throw new Error("expected a refusal after the first query failed");
+			await refusal.updateComplete;
+			const control = refusal.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["refusal-remedy"]));
+			expect(control?.tagName).toBe("BUTTON");
+			expect(control?.textContent).toBe(`Read ${GRAPH_QUERY.method} again`);
+			control?.click();
+			await vi.waitFor(() => {
+				expect(queries).toBe(2);
+				expect(el.shadowRoot?.querySelector(SHU_TAG.REFUSAL)).toBeNull();
+			});
+			expect((el as unknown as { results: Array<{ id: string }> }).results.map(({ id }) => id)).toEqual(["m1"]);
 		} finally {
 			el.remove();
 			services.teardown();
@@ -176,6 +217,23 @@ describe("shu-graph-query → viewQuery", () => {
 			return { el, done, services };
 		}
 		const summary = (el: ShuGraphQuery) => byTarget(el, SHU_TARGETS["query-summary"])?.textContent?.replace(/\s+/g, " ").trim();
+
+		it("states a count being read within the summary's line, so the settings under it keep their place", async () => {
+			const { el, done } = await anIndex("#?label=Email");
+			const next = Promise.withResolvers<TGraphQueryResult>();
+			vi.spyOn(QueryController.prototype, "run").mockReturnValue(next.promise);
+			try {
+				viewQuery.set({ q: "door" }, HASH_WRITE.replacement);
+				const searched = el.executeQuery();
+				await vi.waitFor(() => expect(summary(el)).toContain("Reading the records…"));
+				expect(byTarget(el, SHU_TARGETS["query-summary"])?.querySelector("div"), "a block in the line").toBeNull();
+				next.resolve({ vertices: [], total: 0, saturated: false });
+				await searched;
+			} finally {
+				next.resolve({ vertices: [], total: 0, saturated: false });
+				await done();
+			}
+		});
 
 		it("offers the type's declared sortable fields, writes the order and its direction, and states them in the summary in every layout", async () => {
 			const { el, done } = await anIndex("#?label=Email");

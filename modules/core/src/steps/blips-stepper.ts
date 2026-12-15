@@ -109,6 +109,7 @@ export default class BlipsStepper extends AStepper implements IHasCycles {
 
 	cycles: IStepperCycles = {
 		getConcerns: () => ({
+			phrases: { watchBlips: "watch blips", stopWatchingBlips: "stop watching blips", showWatchedBlips: "show watched blips", showDeclaredBlips: "show declared blips" },
 			domains: [
 				...this.memberDomains,
 				declareDomain({ selectors: [DOMAIN_BLIP_WATCH], schema: WatchSchema, description: "The blips a watch names, and the size of its window" }),

@@ -5,7 +5,7 @@ import os from "node:os";
 import net from "node:net";
 import { Worker } from "node:worker_threads";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { endpointAt, endpointOn } from "../domains/egress.js";
+import { DNS_PORT, endpointAt, endpointOn } from "../domains/egress.js";
 import { LOOPBACK_HOSTS, namesHost, NET_NARROWS_BY_HOST } from "../domains/read-hosts.js";
 import {
 	egress,
@@ -198,6 +198,13 @@ const ELSEWHERE = "198.51.100.7";
 const ELSEWHERE_URL = `http://${ELSEWHERE}:9999/`;
 /** This machine's own name and the address it resolves to, which the token test resolves through the gate's own lookup layer. */
 const machine = { name: os.hostname(), address: (await dns.promises.lookup(os.hostname())).address };
+/** A resolver's own timeout and tries, so a query the gate fails to refuse reaches its own error before its test ends. */
+const QUICK_QUERIES = { timeout: 200, tries: 1 };
+/** A DNS server on this machine's loopback, which the gate holds whatever the config names and which nothing listens on: a query the gate
+ *  admits fails at the socket, so a refusal the test reads can only be the gate's. */
+const LOOPBACK_DNS = "127.0.0.1:5354";
+/** The servers this Node read from the machine, which a test restores after pointing the promises module's default resolver elsewhere. */
+const DEFAULT_SERVERS = dns.promises.getServers();
 /** Where the machine's name resolves to an address off its loopback, the token has an address to tie; where it resolves to loopback
  *  alone, the case would state what the loopback already states and doesn't run. */
 const TOKEN_TIES_AN_OFF_LOOPBACK_ADDRESS = !namesHost(LOOPBACK_HOSTS, machine.address);
@@ -206,6 +213,7 @@ describe("the hosts a run's config names", () => {
 	afterEach(() => {
 		Reflect.deleteProperty(globalThis, READS_HOSTS_MARK);
 		Reflect.deleteProperty(globalThis, RESOLVED_MARK);
+		dns.promises.setServers(DEFAULT_SERVERS);
 	});
 
 	/** The refusal of `request` as a host the config doesn't name, through its error or the error's cause, or undefined where the gate
@@ -305,6 +313,162 @@ describe("the hosts a run's config names", () => {
 		expect(refused?.host, "a lookup states no port, so its refusal names the host alone").toBe("elsewhere.example");
 		expect(refused?.port).toBeUndefined();
 		expect((await dns.promises.lookup("localhost")).address).toMatch(/^(\[?::1\]?|127\.0\.0\.1)$/);
+	});
+
+	/** Each surface a resolver query leaves by, pointed at `server` as a process points its resolver at the server it reads. `forName`
+	 *  makes the query of a name, `forAddress` the reverse query of an address; each returns what the query returns, so the gate's refusal
+	 *  reaches the test as the error of the same call. */
+	const RESOLVER_QUERIES: Record<string, (server: string) => { forName: (name: string) => Promise<unknown>; forAddress: (address: string) => Promise<unknown> }> = {
+		"a dns.Resolver": (server) => {
+			const resolver = new dns.Resolver(QUICK_QUERIES);
+			resolver.setServers([server]);
+			return {
+				forName: (name) => {
+					const { promise, resolve, reject } = Promise.withResolvers<unknown>();
+					resolver.resolve4(name, (err, addresses) => (err === null ? resolve(addresses) : reject(err)));
+					return promise;
+				},
+				forAddress: (address) => {
+					const { promise, resolve, reject } = Promise.withResolvers<unknown>();
+					resolver.reverse(address, (err, names) => (err === null ? resolve(names) : reject(err)));
+					return promise;
+				},
+			};
+		},
+		"a dns.promises.Resolver": (server) => {
+			const resolver = new dns.promises.Resolver(QUICK_QUERIES);
+			resolver.setServers([server]);
+			return { forName: (name) => resolver.resolve4(name), forAddress: (address) => resolver.reverse(address) };
+		},
+		"dns.promises' own resolver": (server) => {
+			dns.promises.setServers([server]);
+			return { forName: (name) => dns.promises.resolve4(name), forAddress: (address) => dns.promises.reverse(address) };
+		},
+	};
+
+	it("refuses a resolver's query whose server the config doesn't name, which is the address its query datagram would leave for", async () => {
+		holdReadsHosts(["nextcloud.example"]);
+		for (const [surface, queries] of Object.entries(RESOLVER_QUERIES)) {
+			const refusal = await refusedHost(() => queries(ELSEWHERE).forName("nextcloud.example"));
+			expect(refusal, `${surface}'s query to a server off the list`).toBeInstanceOf(ReadsHostRefused);
+			expect(refusal?.host, `${surface}: the refused host is the server the query leaves for, not the name it states`).toBe(ELSEWHERE);
+			expect(refusal?.port, `${surface}: a server that states no port is the one DNS listens on`).toBe(DNS_PORT);
+			expect(refusal?.refused, `${surface}: the destination the config's list must hold`).toEqual({ cause: "egress", destination: `${ELSEWHERE}:${DNS_PORT}`, block: "unlisted" });
+			expect(refusal?.remedy).toEqual({ do: "edit", field: "readsHosts" });
+		}
+	});
+
+	it("refuses a resolver's query for a name or address the config doesn't name, whichever end of the query is unlisted, and holds one it names", async () => {
+		holdReadsHosts(["nextcloud.example"]);
+		for (const [surface, queries] of Object.entries(RESOLVER_QUERIES)) {
+			const asked = await refusedHost(() => queries(LOOPBACK_DNS).forName("elsewhere.example"));
+			expect(asked?.host, `${surface}: the name the query states, held as the lookup of that name is`).toBe("elsewhere.example");
+			expect(asked?.port, `${surface}: a query states no port beside the name it names`).toBeUndefined();
+			const reversed = await refusedHost(() => queries(LOOPBACK_DNS).forAddress(ELSEWHERE));
+			expect(reversed?.host, `${surface}: the address the reverse query states`).toBe(ELSEWHERE);
+			expect(await refusedHost(() => queries(LOOPBACK_DNS).forName("nextcloud.example")), `${surface}: both ends of this query the config names`).toBeUndefined();
+		}
+	});
+
+	/** The record types the test's DNS server replies to, as the wire states them. */
+	const QUERY_TYPE = { A: 1, CNAME: 5, PTR: 12, TXT: 16 };
+	/** The address the server's `A` reply states, a host the config doesn't name and which an address query ties. */
+	const REPLIED_ADDRESS = "198.51.100.8";
+	/** The reverse name of `REPLIED_ADDRESS`, which the config names so the test's `PTR` query for it is one the gate holds. */
+	const IN_ADDR_REPLIED = "8.100.51.198.in-addr.arpa";
+	/** The twelve octets of a DNS header, after which a message's question section opens. */
+	const DNS_HEADER = 12;
+
+	/** A query's question: the record type it states and where its section ends, which the reply echoes. A question's name is a list of
+	 *  length-prefixed labels closed by the zero-length label, then its type and class follow. */
+	function questionOf(query: Buffer): { end: number; type: number } {
+		let at = DNS_HEADER;
+		for (let label = query[at] ?? 0; label !== 0; label = query[at] ?? 0) at += label + 1;
+		return { end: at + 5, type: query.readUInt16BE(at + 1) };
+	}
+
+	/** A DNS name as wire labels. */
+	function wireName(name: string): Buffer {
+		return Buffer.concat([...name.split(".").map((label) => Buffer.concat([Buffer.from([label.length]), Buffer.from(label, "utf8")])), Buffer.from([0])]);
+	}
+
+	/** The reply to a query: its header with the query's id, the query's question echoed, and one record of the type the query states,
+	 *  named by a pointer to the query's own name so it always matches. */
+	function replyTo(query: Buffer, rdata: Buffer): Buffer {
+		const { end, type } = questionOf(query);
+		const record = Buffer.alloc(12 + rdata.length);
+		record.writeUInt16BE(0xc00c, 0);
+		record.writeUInt16BE(type, 2);
+		record.writeUInt16BE(1, 4);
+		record.writeUInt32BE(0, 6);
+		record.writeUInt16BE(rdata.length, 10);
+		rdata.copy(record, 12);
+		const header = Buffer.alloc(DNS_HEADER);
+		query.copy(header, 0, 0, 2);
+		header.writeUInt16BE(0x8000 | (query.readUInt16BE(2) & 0x0100), 2);
+		header.writeUInt16BE(1, 4);
+		header.writeUInt16BE(1, 6);
+		return Buffer.concat([header, query.subarray(DNS_HEADER, end), record]);
+	}
+
+	/** The test's DNS server, on an unused port of this machine's loopback: it replies to each query with one record of the type the query
+	 *  states - `REPLIED_ADDRESS` for an `A`, the text of `ELSEWHERE` for a `TXT`, and `elsewhere.example` for a `CNAME` or a `PTR`. It
+	 *  holds no list and reads no config of its own: which of these the gate lets through is the gate's own decision. */
+	async function startDnsServer(): Promise<{ port: number; close: () => Promise<void> }> {
+		const socket = dgram.createSocket("udp4");
+		socket.on("message", (query, peer) => {
+			const { type } = questionOf(query);
+			const rdata =
+				type === QUERY_TYPE.A
+					? Buffer.from(REPLIED_ADDRESS.split(".").map(Number))
+					: type === QUERY_TYPE.TXT
+						? Buffer.concat([Buffer.from([ELSEWHERE.length]), Buffer.from(ELSEWHERE)])
+						: wireName("elsewhere.example");
+			socket.send(replyTo(query, rdata), peer.port, peer.address, () => undefined);
+		});
+		const { promise, resolve } = Promise.withResolvers<void>();
+		socket.bind(0, "127.0.0.1", resolve);
+		await promise;
+		const listened = socket.address();
+		if (listened === null) throw new Error("the test's DNS server didn't listen on a port");
+		return { port: listened.port, close: () => new Promise((resolved) => socket.close(() => resolved())) };
+	}
+
+	it("records only the addresses a query returns, so a name or text another host states ties no connect", async () => {
+		const dnsServer = await startDnsServer();
+		try {
+			holdReadsHosts(["admitted.example", IN_ADDR_REPLIED]);
+			const server = `127.0.0.1:${dnsServer.port}`;
+			/** One query of the test's resolver, each query a resolver of its own pointed at the test's server. */
+			const queried = (query: (resolver: dns.promises.Resolver) => Promise<unknown>): Promise<unknown> => {
+				const resolver = new dns.promises.Resolver(QUICK_QUERIES);
+				resolver.setServers([server]);
+				return query(resolver);
+			};
+			/** A connect to `host` the exit admits, read as the gate's refusal or as the attempt the gate let reach the network. */
+			const refusedConnect = (host: string): Promise<ReadsHostRefused | undefined> =>
+				egress(endpointOn({ host, port: 9999 }, OPTION), () => attempted(() => net.connect(9999, host)));
+			await queried((resolver) => resolver.resolveCname("admitted.example"));
+			expect(await refusedConnect("elsewhere.example"), "a CNAME's target, which the config doesn't name").toBeInstanceOf(ReadsHostRefused);
+			await queried((resolver) => resolver.resolvePtr(IN_ADDR_REPLIED));
+			expect(await refusedConnect("elsewhere.example"), "the owner a PTR names for the address the config's reverse name names").toBeInstanceOf(ReadsHostRefused);
+			await queried((resolver) => resolver.resolveTxt("admitted.example"));
+			expect(await refusedConnect(ELSEWHERE), "the address a TXT holds as its text").toBeInstanceOf(ReadsHostRefused);
+			expect(hostResolvedTo(ELSEWHERE), "the TXT's text tied no address to the name the query stated").toBeUndefined();
+			expect(hostResolvedTo("elsewhere.example"), "a PTR's owner and a CNAME's target tied nothing").toBeUndefined();
+			const resolver = new dns.Resolver(QUICK_QUERIES);
+			resolver.setServers([server]);
+			const { promise, resolve, reject } = Promise.withResolvers<string[]>();
+			resolver.resolve("admitted.example", (err, addresses) => (err === null ? resolve(addresses) : reject(err)));
+			await promise;
+			expect(hostResolvedTo(REPLIED_ADDRESS), "a `resolve` that states a callback and no type is the address query").toBe("admitted.example");
+			Reflect.deleteProperty(globalThis, RESOLVED_MARK);
+			await queried((resolver) => resolver.resolve4("admitted.example"));
+			expect(await refusedConnect(REPLIED_ADDRESS), "the address an `A` reply states, which the gate ties to the name it queried").toBeUndefined();
+			expect(hostResolvedTo(REPLIED_ADDRESS), "the address query's own reply is the tie").toBe("admitted.example");
+		} finally {
+			await dnsServer.close();
+		}
 	});
 
 	it.runIf(TOKEN_TIES_AN_OFF_LOOPBACK_ADDRESS)("holds a connect by the address a held lookup resolved, which is the name the config names", async () => {

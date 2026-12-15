@@ -2,7 +2,7 @@
  * The fields of a persisted type by the rels its topology maps them to: the rel of a property, the field that states a record's end,
  * the fields a store indexes and digests, the facets, and the order of a read.
  */
-import { LinkRelations, type TPropertyDef, type TRel, type THypermediaTopology } from "./resources.js";
+import { isSubPropertyOf, LinkRelations, type TPropertyDef, type TRel, type THypermediaTopology } from "./resources.js";
 import type { TSearchCondition } from "../steps/domains/quad-types.js";
 import { textDigestOf } from "./body-digest.js";
 
@@ -15,10 +15,10 @@ export function relOf(def: TPropertyDef): TRel {
 export const mediaTypeOfDef = (def: string | { mediaType?: string } | object | undefined): string | undefined =>
 	typeof def === "object" && "mediaType" in def && typeof def.mediaType === "string" ? def.mediaType : undefined;
 
-/** Returns the field that states when each record of a type ended: the property its topology maps to prov:endedAtTime, else
+/** Returns the field that states when each record of a type ended: the property its topology maps beneath `endTime`, else
  *  the time each record was generated. A type that doesn't declare an end holds entities, and an entity ends at its generation. */
 export function endFieldOf(topology: THypermediaTopology): string {
-	const ended = Object.entries(topology.properties).find(([, def]) => relOf(def) === LinkRelations.ENDED_AT_TIME.rel);
+	const ended = Object.entries(topology.properties).find(([, def]) => isSubPropertyOf(relOf(def), LinkRelations.END_TIME.rel));
 	return ended === undefined ? LinkRelations.GENERATED_AT_TIME.rel : ended[0];
 }
 

@@ -6,22 +6,33 @@ import { persistPrincipalIndividual } from "../lib/domains/principal-individual.
 import { heldOfCall } from "../lib/pipelines/principal.js";
 import { proverOf, type TWorld } from "../lib/actuality/domains/world.js";
 import { recordTime } from "../lib/actuality/domains/record-time.js";
-import { AStepper, READING, type IHasCycles, type IStepperCycles, type TStepContext, type TContextRefusal, type TEndFeature, declareSteps } from "../lib/steps/domains/stepper.js";
+import {
+	AStepper,
+	READING,
+	STATEMENT_PRODUCTS,
+	type IHasCycles,
+	type IStepperCycles,
+	type TStepContext,
+	type TContextRefusal,
+	type TEndFeature,
+	declareSteps,
+} from "../lib/steps/domains/stepper.js";
 import { actionNotOK, actionOKWithProducts, isRefusal } from "../lib/domains/util.js";
 import { counted, CountedFields } from "../lib/domains/hypermedia.js";
 import { SessionAuthority } from "../lib/pipelines/session-authority.js";
 import { AUTHORITY_KEY } from "../lib/domains/session-authority.js";
-import { DELEGATIONS_READ_ACTION, DelegationsSchema, DOMAIN_HELD_CALLS, HeldCallsSchema, type IAuthority } from "../lib/domains/authority-types.js";
+import { DELEGATIONS_READ_ACTION, DelegationsSchema, DOMAIN_HELD_CALLS, HeldCallsSchema, unheldSignerRefusal, type IAuthority } from "../lib/domains/authority-types.js";
 import { DOMAIN_JSON, DOMAIN_LINK, DOMAIN_PRINCIPAL_REF } from "../lib/domains/domains.js";
-import { actingFor, confinedCall, inCall, runAuthorizedWith, runInCall } from "../lib/domains/capability-context.js";
+import { actingFor, confinedCall, inCall, outsideSignerRefusal, runAuthorizedWith, runInCall, runSigningAs } from "../lib/domains/capability-context.js";
 import { AUTHORITY_CAPABILITIES, EXCEEDS, permissionOf, readAction, witnessOf, type TExceeding, type TPermission } from "../lib/domains/actions.js";
 import { REFUSAL_CAUSE } from "../lib/domains/refusal.js";
-import { RELOAD } from "../lib/transport/domains/rpc-wire.js";
+import { RefusedCall, RELOAD } from "../lib/transport/domains/rpc-wire.js";
 import { activeSitePrincipal, SITE_DID_PREFIX } from "../lib/domains/host-id.js";
 import { Access, PRINCIPAL_LABEL } from "../lib/domains/resources.js";
 import { principalDomainDefinition } from "../lib/domains/resource-domains.js";
 import { recordChange } from "../lib/steps/domains/contract.js";
 import { declareDomain } from "../lib/domains/declared-at.js";
+import { OUTSIDE_ACTION } from "../lib/domains/vocabularies.js";
 
 const authorityActionSchema = z
 	.string()
@@ -74,6 +85,14 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 
 	cycles: IStepperCycles = {
 		getConcerns: () => ({
+			phrases: {
+				nameConnectingSite: "name a connecting site",
+				delegationsTo: "delegations to the caller",
+				showHeldCalls: "show held calls",
+				holdingOnly: "holding only",
+				holdingCapability: "holding capability at",
+				signingAs: "signing as",
+			},
 			domains: [
 				declareDomain({
 					selectors: [DOMAIN_HELD_CALLS],
@@ -172,6 +191,20 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 			description: "Proves a statement under a signed capability that the registered verifier verifies, as the principal it names and with the actions it delegates.",
 			reading: READING.within,
 			context: ({ cap, target }) => this.underCapability(cap, String(target)),
+		},
+		signingAs: {
+			gwta: qualifierPattern(QUALIFIER.signingAs),
+			description:
+				"Proves the statement with each request it sends to another host, such as a step `on host` runs, signed with the key this process holds for the key named, under a delegation that host recorded to it. A process that holds two keys, such as a launcher holding two owners' keys, acts as either. Refused where this process doesn't hold the key, so it grants no authority the process doesn't hold, and refused to a caller outside this instance, such as a page or another host's statement, which signs with its own key.",
+			contract: { actionType: OUTSIDE_ACTION.control, products: STATEMENT_PRODUCTS, changes: [] },
+			reading: READING.within,
+			context: ({ key }) => {
+				const outside = outsideSignerRefusal(key.id);
+				if (outside !== undefined) return Promise.resolve({ refused: outside.refused, remedy: outside.remedy });
+				const held = this.getAuthority().signers();
+				if (!held.includes(key.id)) throw new RefusedCall(unheldSignerRefusal(key.id, held));
+				return Promise.resolve(<T>(run: () => Promise<T>) => runSigningAs(key.id, run));
+			},
 		},
 	});
 

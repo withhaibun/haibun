@@ -9,7 +9,7 @@ import { READ_PRESENTATION } from "@haibun/core/lib/steps/domains/card-projectio
 import { pageBound } from "@haibun/core/lib/steps/domains/quad-types.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { incomingGroupOf, type TIncomingGroup } from "../derivations/card-model.js";
-import type { TPageRefusal } from "../domains/refusal.js";
+import { noteReadAgain, type TPageRefusal } from "../domains/refusal.js";
 import { concernOfType, incomingRelationsOf } from "./catalog-controller.js";
 import { queryRead } from "./read-controller.js";
 import { appAccessLevel } from "./view-query-controller.js";
@@ -72,7 +72,8 @@ export class IncomingGroupsController implements ReactiveController {
 		);
 		if (this.followed !== key) return;
 		this.groups = reads.flatMap((read) => ("group" in read && read.group !== undefined ? [read.group] : []));
-		this.refusal = reads.find((read): read is { refusal: TPageRefusal } => "refusal" in read)?.refusal;
+		const firstRefusal = reads.find((read): read is { refusal: TPageRefusal } => "refusal" in read)?.refusal;
+		this.refusal = firstRefusal === undefined ? undefined : noteReadAgain(firstRefusal, () => void this.again());
 		this.host.requestUpdate();
 	}
 }

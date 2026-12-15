@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { ATTRIBUTION_ISSUE, attributedAssertion, attributedNode, reattributionRefusal, recallRefusal, unattributedRefusal, writerOf, writesManually } from "./recall.js";
+import {
+	ATTRIBUTION_ISSUE,
+	attributedAssertion,
+	attributedNode,
+	attributingRelsOf,
+	reattributionRefusal,
+	recallRefusal,
+	unattributedRefusal,
+	writerOf,
+	writesManually,
+} from "./recall.js";
 import { CALLER_KIND, type TCallAttribution } from "../../domains/capability-context.js";
 import { referencedIds, referenceTo, WRITE_VERB } from "../domains/unit.js";
 import { PRINCIPAL_LABEL } from "../../domains/record-labels.js";
@@ -41,10 +51,10 @@ describe("who may remove an attributed record", () => {
 describe("who a write is attributed to", () => {
 	const REL = "attributedTo";
 	/** An edge to any record, whose declaration's ranges are empty. */
-	const EDGES = { [REL]: { ranges: [], recallBy: true } };
+	const EDGES = { [REL]: { ranges: [], recallBy: true, attributesWriter: false } };
 	const DECLARED = { id: "id", edges: EDGES };
 	/** An edge that names an actor of another server, which a principal isn't. */
-	const ACTOR_DECLARED = { id: "id", edges: { [REL]: { ranges: ["PersonActor"], recallBy: true } } };
+	const ACTOR_DECLARED = { id: "id", edges: { [REL]: { ranges: ["PersonActor"], recallBy: true, attributesWriter: false } } };
 	/** A node of a record its write creates, whose id the store derives. */
 	const node = { "@type": TAG.label, accessLevel: Access.private };
 	const reader = writerOf({ root: false, controller: READER }, () => undefined);
@@ -109,6 +119,20 @@ describe("who a write is attributed to", () => {
 		expect(attributedNode(node, WRITE_VERB.create, ACTOR_DECLARED, instance)).toEqual(node);
 		const unstated = { refused: { cause: REFUSAL_CAUSE.invalid, field: REL, issue: ATTRIBUTION_ISSUE.unstated }, remedy: { do: REMEDY.edit, field: REL } };
 		expect(refusalOf(() => attributedNode(node, WRITE_VERB.create, ACTOR_DECLARED, reader))).toMatchObject(unstated);
+	});
+
+	it("states the writer of a create through an edge any type declares attributesWriter, and writes a record whose writer it can't state", () => {
+		const WRITER_EDGES = { [REL]: { ranges: [], recallBy: false, attributesWriter: true } };
+		const declared = { id: "id", edges: WRITER_EDGES };
+		const named = { ...node, id: TAG.id };
+		expect(attributingRelsOf(WRITER_EDGES)).toEqual([REL]);
+		expect(referencedIds(attributedNode(named, WRITE_VERB.create, declared, reader)[REL]), "a create of a record it names by its id").toEqual([READER]);
+		expect(attributedNode(named, WRITE_VERB.merge, declared, reader), "a merge of a record the store may hold keeps its maker").toEqual(named);
+		const unproven = writerOf(undefined, () => undefined);
+		expect(attributedNode(node, WRITE_VERB.create, declared, unproven), "a caller that didn't prove a key").toEqual(node);
+		expect(unattributedRefusal(TAG, WRITER_EDGES, [], unproven)).toBeUndefined();
+		const other = { ...node, [REL]: referenceTo(PRINCIPAL_LABEL, "did:example:other") };
+		expect(refusalOf(() => attributedNode(other, WRITE_VERB.create, declared, reader))).toMatchObject({ refused: { cause: REFUSAL_CAUSE.mismatch, field: REL } });
 	});
 
 	it("refuses a change of who made a held record to a caller the recall's rule refuses", () => {

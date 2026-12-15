@@ -1,6 +1,9 @@
 /**
  * A step that requires a qualifier resolves where a step of that qualifier encloses it at any depth, and is refused as its line loads
  * where none does, with the cause `invalid` at the qualifier's step and a remedy that calls it.
+ *
+ * A qualifier around a statement in which no step reads it is likewise refused as its line loads, with the cause `invalid` at the
+ * qualifier's step and an edit remedy naming it.
  */
 import { describe, expect, it } from "vitest";
 import { AStepper, declareSteps } from "../../steps/domains/stepper.js";
@@ -9,18 +12,34 @@ import { asExpandedFeatures } from "../../test/resolver-features.js";
 import { Resolver } from "./resolver.js";
 import { createSteppers } from "../../domains/util.js";
 import Haibun from "../../../steps/haibun-stepper.js";
+import VariablesStepper from "../../../steps/variables-stepper.js";
+import ResourcesStepper from "../../../steps/resources-stepper.js";
+import AuthorityStepper from "../../../steps/authority-stepper.js";
 import { TEST_STEP } from "../../test/test-step.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { carriedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
-import { QUALIFIER } from "../../domains/qualifiers.js";
+import { QUALIFIER, type TQualifierName } from "../../domains/qualifiers.js";
 import { stepMethodName } from "../../steps/domains/step-method.js";
+import { qualifiersReadBy } from "../../steps/derivations/qualifier-refusal.js";
 
 class Writing extends AStepper {
 	description = "A step that writes at the access level a call states";
-	steps = declareSteps({ writeNote: { description: TEST_STEP, gwta: "write the note", requiresQualifiers: ["atAccess"], contract: { changes: [] }, action: () => OK } });
+	steps = declareSteps({
+		writeNote: {
+			description: TEST_STEP,
+			gwta: "write the note",
+			requiresQualifiers: ["atAccess"],
+			readsQualifiers: ["atStore", "asOf"],
+			contract: { changes: [] },
+			action: () => OK,
+		},
+		writeOnly: { description: TEST_STEP, gwta: "write only", requiresQualifiers: ["atAccess"], contract: { changes: [] }, action: () => OK },
+		plainStep: { description: TEST_STEP, gwta: "plain step", contract: { changes: [] }, action: () => OK },
+	});
 }
 
-const resolving = (line: string) => new Resolver(createSteppers([Haibun, Writing]), []).resolveStepsFromFeatures(asExpandedFeatures([{ path: "f1", content: line }]));
+const resolving = (line: string) =>
+	new Resolver(createSteppers([Haibun, AuthorityStepper, Writing]), []).resolveStepsFromFeatures(asExpandedFeatures([{ path: "f1", content: line }]));
 const refusalOf = async (line: string) =>
 	carriedRefusal(
 		await resolving(line).then(
@@ -40,5 +59,52 @@ describe("a step that requires a qualifier", () => {
 	it.each(["write the note", "at store notes, write the note", "as of 0.1, at store notes, write the note"])("is refused as `%s` loads, which doesn't state it", async (line) => {
 		const refused = { cause: REFUSAL_CAUSE.invalid, field: QUALIFIER.atAccess.step, issue: "Writing.writeNote requires at access" };
 		expect(await refusalOf(line)).toEqual({ refused, remedy: { do: REMEDY.call, step: stepMethodName(QUALIFIER.atAccess.stepper, QUALIFIER.atAccess.step) } });
+	});
+});
+
+describe("a qualifier whose statement has no reader", () => {
+	it.each([
+		["as of 0.1, plain step", "asOf"],
+		["at access public, plain step", "atAccess"],
+		["at store notes, plain step", "atStore"],
+		['signing as "did:key:z1", plain step', "signingAs"],
+		["as of 0.1, at access private, write only", "asOf"],
+		["as of 0.1, as of 0.2, plain step", "asOf"],
+	] as const)("refuses `%s` as unread, naming %s through its typed fields", async (line, qualifier: TQualifierName) => {
+		const { step, phrase } = QUALIFIER[qualifier];
+		const refused = { cause: REFUSAL_CAUSE.invalid, field: step, issue: `no step inside ${phrase} reads it` };
+		expect(await refusalOf(line)).toEqual({ refused, remedy: { do: REMEDY.edit, field: step } });
+	});
+
+	it("resolves when a descendant step reads the qualifier directly or by contract", async () => {
+		await expect(resolving("at access private, write only")).resolves.toBeDefined();
+		await expect(resolving('signing as "did:key:z1", on host 2, plain step')).resolves.toBeDefined();
+		await expect(resolving('holding only "Read:public", plain step')).resolves.toBeDefined();
+		await expect(resolving("on host 2, plain step")).resolves.toBeDefined();
+	});
+});
+
+describe("core steps declare the qualifiers they read", () => {
+	const haibun = new Haibun().steps;
+	const variables = new VariablesStepper().steps;
+	const resources = new ResourcesStepper().steps;
+
+	it("states signingAs on outbound transport steps and omits unread qualifiers on plain reads", () => {
+		expect(qualifiersReadBy(haibun.onHost)).toContain("signingAs");
+		expect(qualifiersReadBy(haibun.useStoreAt)).toContain("signingAs");
+		expect(qualifiersReadBy(haibun.statesOutcome)).toContain("atStore");
+		expect(qualifiersReadBy(haibun.showSteps)).not.toContain("asOf");
+		expect(qualifiersReadBy(haibun.showSteps)).not.toContain("atAccess");
+		expect(qualifiersReadBy(haibun.showSteps)).not.toContain("atStore");
+		expect(qualifiersReadBy(haibun.showSteps)).not.toContain("signingAs");
+	});
+
+	it("states atAccess and atStore on writing variable and discourse steps", () => {
+		for (const key of ["set", "setAs", "setFromStatement", "compose", "setRandom"] as const) {
+			expect(qualifiersReadBy(variables[key]), key).toEqual(expect.arrayContaining(["atAccess", "atStore"]));
+		}
+		expect(qualifiersReadBy(variables.unset)).toContain("atStore");
+		expect(qualifiersReadBy(resources.note)).toEqual(expect.arrayContaining(["atAccess", "atStore"]));
+		expect(qualifiersReadBy(resources.annotate)).toEqual(expect.arrayContaining(["atAccess", "atStore"]));
 	});
 });

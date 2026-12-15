@@ -29,6 +29,7 @@ describe("shu-entity-column live refresh", () => {
 					incomingCount: { total: 0, saturated: false },
 					stale: { invalidation: null },
 					corrected: { correction: null },
+					taskStates: { tasks: [] },
 				}),
 			}),
 		});

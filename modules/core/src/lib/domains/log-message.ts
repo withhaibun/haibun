@@ -48,6 +48,7 @@ export const LogMessageSchema = PersistedVertexSchema.extend({
 	[LOG_MESSAGE_FIELD.recordedAtTime]: z.string().optional(),
 });
 export const logMessageDomainDefinition: TDomainDefinition = declareDomain({
+	noun: { singular: "log message", plural: "log messages" },
 	selectors: [LOG_MESSAGE_DOMAIN],
 	schema: LogMessageSchema,
 	description: "A message that actuality logged while a step ran. It holds the message text, its level and the time it was generated. It references the step that logged it.",

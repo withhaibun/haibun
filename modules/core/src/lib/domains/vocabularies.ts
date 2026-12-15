@@ -519,6 +519,7 @@ export const SEC_PROOF_VALUE = "sec:proofValue" as const;
 export const SEC_PUBLIC_KEY_MULTIBASE = "sec:publicKeyMultibase" as const;
 export const SEC_REVOKED = "sec:revoked" as const;
 export const SEC_VERIFICATION_METHOD = "sec:VerificationMethod" as const;
+export const SKOS_BROAD_MATCH = "skos:broadMatch" as const;
 export const SKOS_BROADER = "skos:broader" as const;
 export const SKOS_CONCEPT = "skos:Concept" as const;
 export const SKOS_EXACT_MATCH = "skos:exactMatch" as const;

@@ -26,6 +26,7 @@ export const PlanRecordSchema = PersistedVertexSchema.extend({
 export type TPlanRecord = Pick<z.infer<typeof PlanRecordSchema>, "goal" | "owner" | "factIds">;
 
 export const planDomainDefinition: TDomainDefinition = declareDomain({
+	noun: { singular: "plan", plural: "plans" },
 	selectors: [PLAN_DOMAIN],
 	schema: PlanRecordSchema,
 	description: "A plan toward a goal: the goal, the principal that began it, and the facts its calls asserted",

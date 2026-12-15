@@ -125,6 +125,31 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			return Promise.resolve();
 		},
 		getConcerns: () => ({
+			phrases: {
+				whenever: "whenever",
+				where: "where",
+				anyOf: "any of",
+				allOf: "all",
+				notThat: "not that",
+				unknownWhether: "unknown whether",
+				some: "prove of some member",
+				every: "prove of every member",
+				resolve: "resolve",
+				ensure: "ensure",
+				plan: "plan",
+				advancePlan: "advance plan",
+				showUnification: "show unification",
+				unification: "unification",
+				showDerivation: "show derivation of",
+				recordedDerivation: "derivation of step",
+				individualsOf: "individuals of",
+				individualIsA: "state an individual's class",
+				everyIsA: "state every subclass",
+				someOf: "hold some member",
+				featureEntails: "feature entails",
+				lineRendersAsWritten: "line renders from its term as written",
+				callIsLine: "call is the line",
+			},
 			domains: [
 				steps,
 				...logicDomainDefinitions,
@@ -278,6 +303,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 		},
 		showUnification: {
 			gwta: "show unification",
+			readsQualifiers: ["asOf"],
 			description: "Returns the steps the caller may call next and the resolution of each goal a step returns, over the facts that hold now, or, under `as of`, at a step.",
 			contract: { actionType: OUTSIDE_ACTION.view, products: DOMAIN_UNIFICATION },
 			action: (_args, featureStep) => unificationAt(this.goalScope(), featureStep, inCall()?.asOf, taskStatesPorts(this.getWorld()), suiteRunsPorts(this.getWorld())),
@@ -285,6 +311,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 		unification: {
 			gwta: "unification",
 			readsAt: Access.public,
+			readsQualifiers: ["asOf"],
 			description: "Reads the unification, as a page does after a step, now, or, under `as of`, at a step; a read from outside isn't recorded as actuality's step.",
 			contract: { products: DOMAIN_UNIFICATION },
 			action: (_args, featureStep) => unificationAt(this.goalScope(), featureStep, inCall()?.asOf, taskStatesPorts(this.getWorld()), suiteRunsPorts(this.getWorld())),

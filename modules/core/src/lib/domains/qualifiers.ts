@@ -41,7 +41,7 @@ export const QUALIFIER = {
 		provides: "the actions its steps hold, of those the caller holds",
 	},
 	signingAs: {
-		stepper: "DelegationStepper",
+		stepper: "AuthorityStepper",
 		step: "signingAs",
 		phrase: "signing as",
 		slot: "key",

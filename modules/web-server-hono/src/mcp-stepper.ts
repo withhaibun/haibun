@@ -33,6 +33,7 @@ export default class McpStepper extends AStepper implements IHasOptions, IHasCyc
 	};
 
 	cycles = {
+		getConcerns: () => ({ phrases: { serveMcpTools: "serve mcp tools" } }),
 		startFeature: async () => {
 			await this.serve();
 		},

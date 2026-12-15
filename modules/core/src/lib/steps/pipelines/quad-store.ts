@@ -9,7 +9,7 @@
  * reads its records through such a store.
  */
 import { actingFor, assumedWriteRefusal, attributedFor, callAssuming, callAttribution, inCall } from "../../domains/capability-context.js";
-import { attributedWrite, reattributionRefusal, recallRefusal, recallRelsOf, unattributedRefusal, writerOf } from "../../records/derivations/recall.js";
+import { attributedWrite, attributingRelsOf, reattributionRefusal, recallRefusal, recallRelsOf, unattributedRefusal, writerOf } from "../../records/derivations/recall.js";
 import { EARL_LABEL } from "../../domains/earl.js";
 import { refuseCorrectedClaims } from "../../records/pipelines/corrections.js";
 import { levelBoundBreach, levelBreachRefused } from "../../records/derivations/level-bounds.js";
@@ -54,6 +54,7 @@ import {
 } from "../../records/derivations/read-records.js";
 import { quadsOfRead, readUpTo, type TRecordReader } from "../../records/pipelines/record-reads.js";
 import { densityOverQuadStore } from "../../records/pipelines/record-density.js";
+import { declarationSnapshotFields } from "../derivations/snapshot-fields.js";
 import { sliceOnlyPerType } from "../derivations/quad-sample.js";
 import { HYPERMEDIA } from "../../domains/protocol.js";
 import {
@@ -360,7 +361,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		return unit;
 	}
 
-	/** Returns `node` attributed to its writer through each edge its type declares `recallBy`, before its key derives its id, and an EARL
+	/** Returns `node` attributed to its writer through each edge its type declares `recallBy` or `attributesWriter`, before its key derives its id, and an EARL
 	 *  assertion with its maker and its mode as the call attributes them (`attributedAssertion`). An update of an assertion changes neither
 	 *  where it leaves them out. A store without levels holds a copy of what a site served, as the site attributed it. */
 	private attributed(verb: TWriteVerb, node: TNode): TNode {
@@ -384,7 +385,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		if (levels === undefined) return;
 		for (const { part, held } of parts) {
 			const edges = this.partDeclaration(part.label)?.edges;
-			const rels = recallRelsOf(edges);
+			const rels = attributingRelsOf(edges);
 			if (rels.length === 0) continue;
 			const written = part.edges.filter(({ rel }) => rels.includes(rel));
 			const heldIds = held ? [...this.quads.ofSubject(part.label, part.id)].filter(({ predicate }) => rels.includes(predicate)).map(({ object }) => String(object)) : [];
@@ -848,7 +849,16 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 
 		const seen = this.seen(opts.accessLevel);
 		const held = opts.types === undefined ? [...this.quads] : opts.types.flatMap((type) => [...this.quads.ofGraph(type)]);
-		const localClustered = sliceOnlyPerType(held.filter(seen), opts.perTypeLimit, allQuads, (type) => this.declarations?.().of(type), opts.only);
+		// A read of the fields a graph view draws states them of every type whose declaration names them. A type this store doesn't
+		// declare, or whose declaration names no properties and no categories, states whole: only a declaration names the fields to keep.
+		const statedFields =
+			opts.records === "drawn"
+				? (type: string): readonly string[] | undefined => {
+						const declaration = this.declarations?.().of(type);
+						return declaration === undefined ? undefined : declarationSnapshotFields(type, declaration);
+					}
+				: undefined;
+		const localClustered = sliceOnlyPerType(held.filter(seen), opts.perTypeLimit, allQuads, (type) => this.declarations?.().of(type), opts.only, statedFields);
 		allQuads.push(...localClustered.quads);
 		for (const c of localClustered.clusters) mergeCluster(c);
 

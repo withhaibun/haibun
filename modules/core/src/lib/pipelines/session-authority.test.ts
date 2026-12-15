@@ -187,12 +187,15 @@ describe("SessionAuthority", () => {
 			);
 		});
 
-		it("passes the request, the action and the caller it acts for to the registered invoker", async () => {
+		it("passes the request, the action and the caller it acts for to the registered invoker, and exposes its held signers", async () => {
 			const authority = new SessionAuthority(actualityClock());
+			expect(authority.signers()).toEqual([]);
 			authority.registerInvoker({
 				sign: (signed, action, { delegator, signer }) =>
 					Promise.resolve({ ...signed.headers, "capability-invocation": `signed action="${action}" for ${delegator} as ${String(signer)}` }),
+				signers: () => ["did:key:first", "did:key:second"],
 			});
+			expect(authority.signers()).toEqual(["did:key:first", "did:key:second"]);
 			expect(await authority.signRequest(request, "Peer:act", "did:a")).toEqual({
 				"content-type": "application/json",
 				"capability-invocation": 'signed action="Peer:act" for did:a as undefined',

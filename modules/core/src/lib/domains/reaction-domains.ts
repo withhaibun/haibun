@@ -15,7 +15,7 @@ import { ACCESS_BROADEST_FIRST } from "./access-levels.js";
 import { OutsideIdentityPart, PersistedVertexSchema, RESOURCE_LABEL } from "./resource-identity.js";
 import { EMOJI_REACT_LABEL, LIKE_LABEL } from "./record-labels.js";
 import { LinkRelations } from "./link-relations.js";
-import type { TDomainDefinition } from "./domain-definition.js";
+import type { TCommonNoun, TDomainDefinition } from "./domain-definition.js";
 import type { TRecordType } from "../steps/domains/quad-types.js";
 
 /** The edges of a reaction: its actor, which reacts, and its object, the record that receives the reaction. */
@@ -35,10 +35,11 @@ export const EmojiSchema = z.string().refine((content) => EMOJI.test(content) ||
 /** An EmojiReact, whose content states its emoji. */
 export const EmojiReactSchema = ReactionSchema.extend({ content: EmojiSchema.describe("The emoji the reaction states") });
 
-/** The type of the reaction `label`, whose activity's type is `type` and whose properties `properties` adds to its id and its time and to
- *  the key that names a reaction made here. */
-const reactionDomain = (label: string, type: string, schema: z.ZodType, properties: Record<string, string>, description: string): TDomainDefinition =>
+/** The type of the reaction `label`, which a surface calls `noun`, whose activity's type is `type` and whose properties `properties`
+ *  adds to its id and its time and to the key that names a reaction made here. */
+const reactionDomain = (label: string, noun: TCommonNoun, type: string, schema: z.ZodType, properties: Record<string, string>, description: string): TDomainDefinition =>
 	declareDomain({
+		noun,
 		selectors: [`${label.toLowerCase()}-reaction`],
 		schema,
 		description,
@@ -60,9 +61,17 @@ const reactionDomain = (label: string, type: string, schema: z.ZodType, properti
 		},
 	});
 
-export const likeDomainDefinition = reactionDomain(LIKE_LABEL, AS_LIKE, ReactionSchema, {}, "A Like: an actor likes a record, which Mastodon shows as a favourite.");
+export const likeDomainDefinition = reactionDomain(
+	LIKE_LABEL,
+	{ singular: "like", plural: "likes" },
+	AS_LIKE,
+	ReactionSchema,
+	{},
+	"A Like: an actor likes a record, which Mastodon shows as a favourite.",
+);
 export const emojiReactDomainDefinition = reactionDomain(
 	EMOJI_REACT_LABEL,
+	{ singular: "emoji reaction", plural: "emoji reactions" },
 	LITEPUB_EMOJI_REACT,
 	EmojiReactSchema,
 	{ content: LinkRelations.CONTENT.rel },

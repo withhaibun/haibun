@@ -29,11 +29,17 @@ import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
 /** Where a case sets it, the error that fails the device's deletion of an actuality. */
 const deletion = vi.hoisted((): { fails: Error | undefined } => ({ fails: undefined }));
+/** How often the view has read what the device holds, which a read again of the device raises by one. */
+const deviceReads = vi.hoisted((): { count: number } => ({ count: 0 }));
 vi.mock("../controllers/held-actualities-controller.js", async (importOriginal) => {
 	const original = await importOriginal<typeof import("../controllers/held-actualities-controller.js")>();
 	return {
 		...original,
 		deleteActuality: (held: Parameters<typeof original.deleteActuality>[0]) => (deletion.fails === undefined ? original.deleteActuality(held) : Promise.reject(deletion.fails)),
+		actualitiesHeld: () => {
+			deviceReads.count++;
+			return original.actualitiesHeld();
+		},
 	};
 });
 
@@ -209,9 +215,20 @@ describe("the client cache view", () => {
 			await press(remove);
 			await press(SHU_TARGETS["client-cache-delete-confirm"]);
 			await flush();
-			const refused = view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["client-cache-delete-refused"])) as HTMLElement & { refusal: { error: string; remedy: unknown } };
-			expect(refused.refusal).toEqual({ error: `This device didn't delete actuality ${actualityOf(EARLIER)}: the database is closed`, remedy: { do: "read-again" } });
+			const refused = view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["client-cache-delete-refused"])) as HTMLElement & { refusal: { error: string; remedy?: unknown } };
+			expect(refused.refusal).toEqual({
+				error: `This device didn't delete actuality ${actualityOf(EARLIER)}: the database is closed`,
+				remedy: { do: "read-again", reads: { said: "the actualities this device holds" } },
+			});
 			expect(view.shadowRoot?.querySelector(targetSelector(actualityTarget(EARLIER))), "the actuality stays listed").not.toBeNull();
+			// A deletion that stopped part way leaves what the device holds unknown, so its remedy reads the device again.
+			const readDevice = refused.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["refusal-remedy"]));
+			if (readDevice === null || readDevice === undefined) throw new Error("the failed deletion states no control that reads the device again");
+			expect(readDevice.textContent).toBe("Read the actualities this device holds again");
+			const readBefore = deviceReads.count;
+			readDevice.click();
+			await view.updateComplete;
+			expect(deviceReads.count, "pressing the remedy reads the device again").toBe(readBefore + 1);
 		} finally {
 			deletion.fails = undefined;
 		}

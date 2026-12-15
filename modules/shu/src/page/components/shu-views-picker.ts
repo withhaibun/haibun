@@ -57,12 +57,7 @@ export class ShuViewsPicker extends ShuElement<typeof EmptyStateSchema> {
 	}
 
 	render(): TemplateResult {
-		const refused = this.#domains.render<TemplateResult | string>({
-			pending: () => "",
-			running: () => "",
-			completed: () => "",
-			failed: (refusal) => refusalTpl(refusal, this.#domains),
-		});
+		const refused = this.#domains.render<TemplateResult | string>({ pending: () => "", running: () => "", completed: () => "", failed: (refusal) => refusalTpl(refusal) });
 		// U-DECISION: a row's title is a link to the view's pane, so it reads as a link, opens in a tab or copies like any reference, and
 		// the page opens it beside this pane as it opens every link to a pane.
 		return html`${refused}<ul class="views-list">${this.views.map(

@@ -30,6 +30,8 @@ export type TEdgeDeclaration = {
 	readonly boundsLevel: boolean;
 	/** Whether only the principal the edge reaches may remove the record. */
 	readonly recallBy: boolean;
+	/** Whether the store states the record's writer through the edge where a create leaves it out. */
+	readonly attributesWriter: boolean;
 	readonly observesActuality: boolean;
 	/** Whether a read composes the edge and no write states it. */
 	readonly composed: boolean;
@@ -67,13 +69,23 @@ export function edgeDeclarationsOf(
 		| Readonly<
 				Record<
 					string,
-					{ range: string | string[]; owns?: true; reference?: boolean; functional?: true; boundsLevel?: true; recallBy?: true; observesActuality?: true; composed?: true }
+					{
+						range: string | string[];
+						owns?: true;
+						reference?: boolean;
+						functional?: true;
+						boundsLevel?: true;
+						recallBy?: true;
+						attributesWriter?: true;
+						observesActuality?: true;
+						composed?: true;
+					}
 				>
 		  >
 		| undefined,
 ): Record<string, TEdgeDeclaration> {
 	return Object.fromEntries(
-		Object.entries(edges === undefined ? {} : edges).map(([key, { range, owns, reference, functional, boundsLevel, recallBy, observesActuality, composed }]) => [
+		Object.entries(edges === undefined ? {} : edges).map(([key, { range, owns, reference, functional, boundsLevel, recallBy, attributesWriter, observesActuality, composed }]) => [
 			key,
 			{
 				ranges: [range].flat().includes(RESOURCE_LABEL) ? [] : [range].flat(),
@@ -82,6 +94,7 @@ export function edgeDeclarationsOf(
 				functional: functional === true,
 				boundsLevel: boundsLevel === true,
 				recallBy: recallBy === true,
+				attributesWriter: attributesWriter === true,
 				observesActuality: observesActuality === true,
 				composed: composed === true,
 			},

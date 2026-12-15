@@ -5,7 +5,7 @@
  * refuses an audience edge to another audience outright, so a confined call posts records in its own audience only. Every store also
  * refuses a write that opens a private record of an audience, since every reader at the opened level reads it.
  */
-import { Access, AccessLevelSchema, LinkRelations, type AccessLevel } from "../../domains/resources.js";
+import { Access, AccessLevelSchema, isSubPropertyOf, LinkRelations, type AccessLevel } from "../../domains/resources.js";
 import type { TRecordName } from "../domains/unit.js";
 import type { TPart } from "./unit-parts.js";
 
@@ -14,7 +14,7 @@ import type { TPart } from "./unit-parts.js";
 export function audienceWrites(parts: readonly TPart[], audience: string, owns: (label: string, rel: string) => boolean): TRecordName[] {
 	const targets = parts.flatMap((part) =>
 		part.edges.flatMap((edge) => {
-			if (edge.rel === LinkRelations.AUDIENCE.rel && edge.id !== audience)
+			if (isSubPropertyOf(edge.rel, LinkRelations.AUDIENCE.rel) && edge.id !== audience)
 				throw new Error(
 					`${part.label} "${part.id}" names the audience ${edge.id}, and the call writes within ${audience}. A call confined to an audience posts records in that audience only. Name ${audience} as its audience`,
 				);

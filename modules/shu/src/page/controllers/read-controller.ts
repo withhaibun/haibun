@@ -15,7 +15,7 @@ import {
 } from "@haibun/core/lib/quad-types.js";
 import { ShownUnificationSchema, type TUnification } from "@haibun/core/lib/domains/goal-resolution.js";
 import { RelatedRecordsSchema } from "../domains/related-records.js";
-import type { TEvidence, TRecordClaim } from "../domains/claims.js";
+import type { TClaimStep, TEvidence, TRecordClaim } from "../domains/claims.js";
 import { BodyDigestSchema } from "@haibun/core/lib/domains/body-digest.js";
 import { BODY_DIGEST, EVIDENCE_EDGE, LinkRelations, QuoteAnchorSchema, SOURCE_DIGEST, SpecificResourceSchema } from "@haibun/core/lib/domains/resources.js";
 import { anchorStateOf } from "@haibun/core/lib/domains/quote-anchor.js";
@@ -32,7 +32,7 @@ import {
 	TestResultSchema,
 	VERDICT_OF_OUTCOME,
 } from "@haibun/core/lib/domains/earl.js";
-import { curieOf } from "@haibun/core/lib/records/domains/unit.js";
+import { curieOf, referencedNames } from "@haibun/core/lib/records/domains/unit.js";
 import { MAX_PAGE_ROWS, type TCounted } from "@haibun/core/lib/domains/hypermedia.js";
 import { loadedOnFirstUse, pageConduit, pageHydration, pageRegistry, registryScope } from "../root.js";
 import { readSteps } from "../pipelines/read-steps.js";
@@ -44,28 +44,48 @@ import type { TLinkVocabulary } from "@haibun/core/lib/mdld/domains/typed-links.
 import * as Reads from "../pipelines/read-records.js";
 import * as CallStep from "../pipelines/call-step.js";
 import type { TLink } from "../domains/links.js";
+import { noteFailedRead } from "../domains/refusal.js";
+import type { TConduit } from "../ports.js";
 import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TApproveCall } from "@haibun/core/lib/rpc-wire.js";
 import { RPC_METHOD } from "../../domains/elements.js";
 import { cachedGraph, readsHeldGraph } from "../client-cache/controllers/device-controller.js";
 import { appAccessLevel } from "./view-query-controller.js";
+import { readWindowedSource, unmarked, type WindowedSource } from "../derivations/windowed-source.js";
 import type { TAccessQueryLevel } from "../domains/view-query.js";
 import type { TActualityGraph } from "../client-cache/ports.js";
 import type { TIndividualWithEdges } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 
 /** What a read reads. A page that carries a record of actuality, or reads another actuality's records, reads what it holds. */
 const compiler = loadedOnFirstUse(() => import("@haibun/core/lib/records/derivations/compiled-expression.js"));
+/** A view of the page's conduit that marks each call it fails with the call it made, so the refusal of a read that didn't reach the site
+ *  names that call as its read-again link. The page's installed conduit itself stays the instance a test installs. */
+function namingFailedReads(conduit: TConduit): TConduit {
+	const marked = <T>(link: TLink, call: () => Promise<T>): Promise<T> =>
+		call().catch((err: unknown) => {
+			if (err instanceof Error) noteFailedRead(err, { method: link.method, params: link.params });
+			throw err;
+		});
+	return {
+		follow: (link, why, schema, signal) => marked(link, () => conduit.follow(link, why, schema, signal)),
+		followStream: (link, onChunk, opts) => marked(link, () => conduit.followStream(link, onChunk, opts)),
+		group: (why, fn) => conduit.group(why, (g) => fn(namingFailedReads(g))),
+		sign: (link) => conduit.sign(link),
+	};
+}
+const readConduit = (): TConduit => namingFailedReads(pageConduit());
+
 const scope = (): Reads.TReadScope => ({
 	readsSite: pageHydration().carried() === undefined && !readsHeldGraph(),
 	steps: () => readSteps(registryScope()),
-	conduit: pageConduit,
+	conduit: readConduit,
 	catalog: () => heldCatalog(pageRegistry(), "the catalog a read of the records reads"),
 	held: cachedGraph,
 	compiler,
 });
 
 /** What a call reads: actuality's steps, the conduit, and what a carried record of actuality's step produced. */
-const callScope = (): CallStep.TCallScope => ({ steps: () => readSteps(registryScope()), conduit: pageConduit, carried: (method) => pageHydration().carriedProducts(method) });
+const callScope = (): CallStep.TCallScope => ({ steps: () => readSteps(registryScope()), conduit: readConduit, carried: (method) => pageHydration().carriedProducts(method) });
 
 /** Calls the step `step` names with `params`, and returns what the step returned, parsed by `schema`, or the refusal. `signal`
  *  stops the call. */
@@ -90,7 +110,7 @@ export const heldForApproval = (link: TCallLink, remedy: TApproveCall): Promise<
 /** Follows `link` through the conduit, and returns what the step returned, parsed by `schema`, or the refusal. `signal` stops
  *  the call. */
 export const followLink = <S extends z.ZodType>(link: TLink, why: string, schema: S, signal?: AbortSignal): Promise<CallStep.TCallOutcome<z.output<S>>> =>
-	CallStep.outcomeOf(() => pageConduit().follow(link, why, schema, signal));
+	CallStep.outcomeOf(() => readConduit().follow(link, why, schema, signal));
 
 /** Returns the unification, as a read: at the moment `asOf` names, or now. `signal` stops the read. */
 export const unificationRead = (asOf: string | undefined, signal?: AbortSignal): Promise<CallStep.TCallOutcome<TUnification>> =>
@@ -144,6 +164,17 @@ export const recordRead = (label: string, id: string): Promise<CallStep.TCallOut
 /** Returns the rows a graph query names, or the refusal. */
 export const queryRead = (query: Reads.TPageQuery): Promise<CallStep.TCallOutcome<TGraphQueryResult>> => CallStep.outcomeOf(() => queryGraph(query));
 
+/** A graph query that states its window's first row, so each later window reads from it. */
+export type TWindowQuery = Reads.TPageQuery & { offset: number };
+
+/** Returns the rows `query` names from its offset, as a source that reads each later window as a table reaches it, or the refusal. */
+export async function queryWindowRead(query: TWindowQuery): Promise<CallStep.TCallOutcome<WindowedSource<Record<string, unknown>>>> {
+	const first = await queryRead(query);
+	if (!first.ok) return first;
+	const read = (start: number, end: number) => queryGraph({ ...query, bound: pageBound(end - start), offset: start });
+	return { ok: true, value: readWindowedSource<Record<string, unknown>>({ size: query.bound.limit, read, held: first.value, from: query.offset, markers: unmarked }) };
+}
+
 /** Returns the edges that reach a record, in `window`, at the page's access level, or the refusal. */
 export const incomingRead = (label: string, id: string, window: TReachingWindow): Promise<CallStep.TCallOutcome<TIncomingEdges>> =>
 	CallStep.outcomeOf(() => incomingEdges(label, id, window));
@@ -163,17 +194,24 @@ const ClaimResultSchema = TestResultSchema.pick({ id: true, outcome: true, info:
 const ClaimPointerSchema = PointerSchema.pick({ expression: true });
 const AssertedSchema = z.looseObject({ id: z.string() });
 
+/** The step `vertex` states generated it, by the record's own field, which a read returns whether or not the reader may read the step
+ *  itself, as a step held at a narrower level than the record: named by its label where `reached` reaches it, else by its id. */
+const generatingStep = (vertex: Record<string, unknown>, reached: (edge: string) => Record<string, unknown> | undefined): TClaimStep | undefined => {
+	const [step] = referencedNames(vertex[LinkRelations.WAS_GENERATED_BY.rel]);
+	if (step === undefined) return undefined;
+	const record = reached(LinkRelations.WAS_GENERATED_BY.rel);
+	return { ...step, title: record === undefined ? step.id : instanceLabel(record) };
+};
+
 /** Returns the claims the reasoner made about the record `label` `id`: each EARL assertion whose subject is the record's typed
  *  CURIE, with the sentence of its test case, the field its result applies at, the verdict its outcome states, its proof, and the
  *  step that generated it. */
 export async function recordClaims(label: string, id: string): Promise<TRecordClaim[]> {
-	const stepType = edgeRecordType(EARL_LABEL.assertion, LinkRelations.WAS_GENERATED_BY.rel);
-	if (stepType === undefined) throw new Error(`the catalog doesn't state the type the ${EARL_LABEL.assertion} edge ${LinkRelations.WAS_GENERATED_BY.rel} reaches`);
 	const { edges } = await incomingEdges(EARL_LABEL.testSubject, curieOf({ label, id }), { bound: pageBound(MAX_PAGE_ROWS), offset: 0 });
 	const asserted = edges.filter(({ type, direction }) => type === EARL_ASSERTION_EDGE.subject && direction === "in").map(({ target }) => AssertedSchema.parse(target).id);
 	return Promise.all(
 		asserted.map(async (assertion): Promise<TRecordClaim> => {
-			const { edges: parts } = await readIndividual(EARL_LABEL.assertion, assertion, appAccessLevel());
+			const { vertex, edges: parts } = await readIndividual(EARL_LABEL.assertion, assertion, appAccessLevel());
 			const reached = (edge: string) => outgoingTarget(parts, edge);
 			const { name } = ClaimTestSchema.parse(reached(EARL_ASSERTION_EDGE.test));
 			const { id: resultId, outcome, info } = ClaimResultSchema.parse(reached(EARL_ASSERTION_EDGE.result));
@@ -183,9 +221,8 @@ export async function recordClaims(label: string, id: string): Promise<TRecordCl
 			const { edges: resultParts } = await readIndividual(EARL_LABEL.testResult, resultId, appAccessLevel());
 			const pointerTarget = outgoingTarget(resultParts, EARL_RESULT_EDGE.pointer);
 			const field = pointerTarget === undefined ? undefined : ClaimPointerSchema.parse(pointerTarget).expression;
-			const step = reached(LinkRelations.WAS_GENERATED_BY.rel);
-			if (step === undefined) throw new Error(`the assertion ${assertion} doesn't name the step that made its claim`);
-			const madeBy = { label: stepType, id: idOf(step), title: instanceLabel(step) };
+			const madeBy = generatingStep(vertex, reached);
+			if (madeBy === undefined) throw new Error(`the assertion ${assertion} doesn't name the step that made its claim`);
 			return { test: name, ...(field === undefined ? {} : { field }), verdict: VERDICT_OF_OUTCOME[outcome], proof: info, madeBy };
 		}),
 	);
@@ -215,14 +252,14 @@ export function recordEvidence(label: string, edges: readonly { type: string; di
 			const source = reached(LinkRelations.HAS_SOURCE.rel);
 			const label = source === undefined ? undefined : persistedTypeOf(source);
 			if (source === undefined || label === undefined) throw new Error(`the passage ${passage} doesn't name the typed record its source is`);
-			const step = reached(LinkRelations.WAS_GENERATED_BY.rel);
+			const step = generatingStep(vertex, reached);
 			const { [SOURCE_DIGEST]: stated } = PassageDigestSchema.parse(vertex);
 			const held = await heldDigest(label, idOf(source));
 			return {
 				quote: QuoteAnchorSchema.parse(reached(LinkRelations.HAS_SELECTOR.rel)),
 				source: { label, id: idOf(source) },
 				state: anchorStateOf(stated, held),
-				...(step === undefined ? {} : { extractedBy: idOf(step) }),
+				...(step === undefined ? {} : { extractedBy: step.id }),
 			};
 		}),
 	);

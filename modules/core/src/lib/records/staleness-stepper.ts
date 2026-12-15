@@ -30,6 +30,7 @@ import type { TTickerDeclaration, TTickerRun } from "../domains/urakata.js";
 import { DOMAIN_INVALIDATION, INVALIDATION_DOMAINS, INVALIDATION_LABEL, STALENESS_TICKER_ID, STANDING_QUERY_LABEL, type TStandingQuery } from "./domains/invalidation.js";
 import {
 	STALENESS_TYPES,
+	evaluateAtRegistration,
 	invalidationOfWrite,
 	staleInvalidation,
 	watchedQuery,
@@ -105,7 +106,13 @@ export class StalenessStepper extends AStepper implements IHasOptions, IHasCycle
 		},
 	});
 
-	cycles = { getConcerns: () => ({ domains: [...INVALIDATION_DOMAINS, ...earlDomainDefinitions, ...STALENESS_STEP_DOMAINS], tickers: [this.ticker()] }) };
+	cycles = {
+		getConcerns: () => ({
+			domains: [...INVALIDATION_DOMAINS, ...earlDomainDefinitions, ...STALENESS_STEP_DOMAINS],
+			tickers: [this.ticker()],
+			phrases: { watch: "watch", isStale: "is stale" },
+		}),
+	};
 
 	/** Registers the engine's queue beside the world, so a committed write that a derivation or a standing query reads joins the queue
 	 *  within the transaction that wrote it. The queue's record is written as this stepper's act, so the step that wrote the record
@@ -120,6 +127,13 @@ export class StalenessStepper extends AStepper implements IHasOptions, IHasCycle
 		});
 	}
 
+	/** Evaluates the standing query the store holds at `id` where it states no verdict yet, as its subscriber registers it: a caller that
+	 *  reads the verdict of a query it registered in the next breath is served by its own call, and the engine's tick holds the schedule of
+	 *  every later evaluation. Where the query holds no verdict to state, the query, and the store without one, are left as they are. */
+	async evaluateRegisteredQuery(id: string): Promise<void> {
+		await evaluateAtRegistration(this.ports(), id);
+	}
+
 	/** The engine's ports over the world's staleness store, whose standing queries and step cells dispatch to the steps of the world's steppers. */
 	private ports(): TStalenessPorts {
 		const world = this.getWorld();
@@ -132,8 +146,8 @@ export class StalenessStepper extends AStepper implements IHasOptions, IHasCycle
 	}
 
 	/** Registers the standing query `name` of the caller, the principal it proved or the instance's own, for the one statement `statements`
-	 *  holds, at the level the store writes a standing query of the call in force, and returns its address. The record holds the statement
-	 *  as data with the canonical line it renders as. A caller that didn't prove a key is refused, with the remedy of proving one. */
+	 *  holds, at the level the store writes a standing query of the call in force, evaluates it, and returns its address. The record holds the
+	 *  statement as data with the canonical line it renders as. A caller that didn't prove a key is refused, with the remedy of proving one. */
 	private async watched(name: string, statements: readonly TFeatureStep[]): Promise<TActionResult> {
 		const [watched, ...others] = statements;
 		if (watched === undefined || others.length > 0)
@@ -146,6 +160,7 @@ export class StalenessStepper extends AStepper implements IHasOptions, IHasCycle
 		const ports = this.ports();
 		const [id] = await runEngineWrite(() => writeAll(ports.store, [{ verb: WRITE_VERB.merge, node: watchedQuery(name, stated, subscriber, ports.now()) }]));
 		if (id === undefined) throw new Error(`the store didn't return the id of the standing query "${name}" it wrote`);
+		await evaluateAtRegistration(ports, id);
 		return actionOKWithProducts({ persistedAs: STANDING_QUERY_LABEL, id });
 	}
 

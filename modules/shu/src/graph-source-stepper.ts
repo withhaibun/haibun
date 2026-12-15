@@ -163,7 +163,21 @@ const GRAPH_SOURCE_DOMAINS: TDomainDefinition[] = [
 
 export default class GraphSourceStepper extends AStepper implements IHasCycles {
 	description = "The graph a page reads: a query, a count over a span, the clustered sample a graph view draws, and the reads a federated peer serves.";
-	cycles: IStepperCycles = { getConcerns: () => ({ domains: GRAPH_SOURCE_DOMAINS }) };
+	cycles: IStepperCycles = {
+		getConcerns: () => ({
+			domains: GRAPH_SOURCE_DOMAINS,
+			phrases: {
+				getIndividualWithEdges: "get individual with edges",
+				getSelectValues: "get select values for",
+				getClusteredQuads: "get clustered quads of each type",
+				showAxioms: "show axioms of",
+				clusteredGraphHoldsFromSite: "clustered graph holds from site",
+				federateGraphReads: "federate graph reads",
+				density: "run shape",
+				graphQuery: "graph query",
+			},
+		}),
+	};
 
 	steps = declareSteps({
 		getIndividualWithEdges: {
@@ -199,7 +213,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 			readsAt: Access.public,
 			gwta: `get clustered quads of {perTypeLimit: ${DOMAIN_NUMBER}} of each type at {accessLevel: ${DOMAIN_ACCESS_QUERY_LEVEL}}( of {types: ${DOMAIN_TYPE_NAMES}})?( selecting {queries: ${DOMAIN_TYPE_QUERIES}})?( over {scope: ${DOMAIN_READ_SCOPE}})?`,
 			description:
-				"Returns the clustered sample a graph view draws, of at most the count of records of each type at the access level: the quads, and per type what was sampled and what was left out, with the site that serves each sampled subject, and the task states of each sampled record of a type that states actionStatus. Reads only the types named where the line names them, and only what the instance serves to a peer where the scope is own. Fails, stating why the read failed, where the read throws.",
+				"Returns the clustered sample a graph view draws, of at most the count of records of each type at the access level: the quads, and per type what was sampled and what was left out, with the site that serves each sampled subject, and the task states of each sampled record of a type that states actionStatus. Each sampled record states the fields its view draws and its link, and no other field: a field the view doesn't draw reaches the reader through that link, which is how a report reads whole records of the graph it carries. Reads only the types named where the line names them, and only what the instance serves to a peer where the scope is own. Fails, stating why the read failed, where the read throws.",
 			contract: { products: DOMAIN_CLUSTERED_QUADS },
 			// The sampled graph is the RPC response; keeping it on the event too holds a second copy of it per call.
 			retainProducts: false,
@@ -243,6 +257,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 		},
 		federateGraphReads: {
 			gwta: `federate graph reads from {where: ${DOMAIN_LINK}}`,
+			readsQualifiers: ["signingAs"],
 			description:
 				"Merges the peer instance at the link into this instance's view, stamping each of the peer's subjects with its site principal so the view groups by site, and returns the site of the federated reads. Fails, stating why, where the reads weren't federated.",
 			// Reads-first federation: a peer instance's clustered reads merge into this one's view, each of the peer's subjects

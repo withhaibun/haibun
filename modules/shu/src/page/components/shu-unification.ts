@@ -539,7 +539,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 						})
 					: ""
 			}
-			${this.#unification.render<TemplateResult | typeof nothing>({ ...loadRenders(html`Loading unification`, this.#unification), pending: () => nothing, completed: () => nothing })}
+			${this.#unification.render<TemplateResult | typeof nothing>({ ...loadRenders(html`Loading unification`), pending: () => nothing, completed: () => nothing })}
 			${
 				empty
 					? emptyState({
