@@ -152,8 +152,8 @@ export class ShuStepDetail extends ShuElement<typeof StateSchema> {
 		const name = parseRecordName(record.id);
 		const key = name === undefined ? record.id : formatSeqPath(name.path);
 		return this.#load.render({
-			...loadRenders(html`Loading step [${key}]`, this.#load),
-			failed: (refusal) => emptyState({ message: `Step [${key}] wasn't read.`, next: refusalTpl(refusal, this.#load) }),
+			...loadRenders(html`Loading step [${key}]`),
+			failed: (refusal) => emptyState({ message: `Step [${key}] wasn't read.`, next: refusalTpl(refusal) }),
 			completed: (data) => this.renderContent(key, data, record),
 		});
 	}

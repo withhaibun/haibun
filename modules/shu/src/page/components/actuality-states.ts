@@ -6,6 +6,7 @@ import { html } from "lit";
 import { type TEmptyState, type TLeadsOn } from "./empty-state.js";
 import "./shu-refusal.js";
 import { linkTpl, paneHref } from "./ref-navigation.js";
+import { noteReadAgain } from "../domains/refusal.js";
 import type { ActualitySource } from "../client-cache/ports.js";
 import { SHU_TAG, SHU_VIEW_TITLE } from "../../domains/elements.js";
 
@@ -17,4 +18,4 @@ export const actualityStepsNext = (): TLeadsOn =>
 export const actualityUnavailable = (run: ActualitySource): TEmptyState | undefined =>
 	run.refused === null
 		? undefined
-		: { message: "Actuality on this device couldn't be read.", next: html`<shu-refusal .refusal=${run.refused} .readAgain=${() => void run.readAt()}></shu-refusal>` };
+		: { message: "Actuality on this device couldn't be read.", next: html`<shu-refusal .refusal=${noteReadAgain(run.refused, () => void run.readAt())}></shu-refusal>` };

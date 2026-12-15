@@ -228,7 +228,7 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 	render(): TemplateResult {
 		const { individualId } = this.state;
 		return this.#thread.render({
-			...loadRenders(html`Reading the thread of ${individualId}`, this.#thread),
+			...loadRenders(html`Reading the thread of ${individualId}`),
 			completed: (thread) => (thread.length ? this.threadTemplate() : this.unrepliedTpl()),
 		});
 	}

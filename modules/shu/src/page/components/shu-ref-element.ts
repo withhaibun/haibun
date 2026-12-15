@@ -117,7 +117,7 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 			this.#blobUrl = url;
 			this.imageUrl = url;
 		} catch (err: unknown) {
-			this.fileRefusal = refusalOf(err);
+			this.fileRefusal = refusalOf(err, () => void this.#loadFile());
 			reportToRun("warn", "shu-ref", `the image of ${this.linkTarget} wasn't read: ${errorDetail(err)}`);
 		}
 	}
@@ -151,7 +151,7 @@ export class ShuRef extends ShuElement<typeof EmptyStateSchema> {
 			? html`<button type="button" class="ref-download" title=${`Download ${this.text}`} ${labelledAs(`Download ${this.text}`)} @click=${this.#onDownload}>⬇</button>`
 			: nothing;
 		const image = this.inlineImage && this.imageUrl !== undefined ? html`<img class="ref-inline-image" src=${this.imageUrl} alt=${this.text} />` : nothing;
-		const refusal = this.inlineImage && this.fileRefusal !== undefined ? refusalTpl(this.fileRefusal, { run: async () => this.#loadFile() }) : nothing;
+		const refusal = this.inlineImage && this.fileRefusal !== undefined ? refusalTpl(this.fileRefusal) : nothing;
 		return downloadable || image !== nothing || refusal !== nothing ? html`${refusal}${image}<span class="ref-line">${link}${downloadBtn}</span>` : link;
 	}
 }

@@ -63,7 +63,7 @@ import { typeRef } from "./shu-ref.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
 import type { TPageQuery } from "../pipelines/read-records.js";
 import type { TGraphQueryResult } from "@haibun/core/lib/quad-types.js";
-import { OPEN_ADDRESS, type TPageRefusal } from "../domains/refusal.js";
+import { noteReadAgain, OPEN_ADDRESS, type TPageRefusal } from "../domains/refusal.js";
 import "./shu-field.js";
 import "./shu-combobox.js";
 import "./shu-index-summary.js";
@@ -475,7 +475,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 			// The pane is titled by the type it shows rather than the query's text: its header shows the order and its search field the search.
 			const shown = this.qLabel;
 			if (shown) this.titlePane(() => shown);
-		} else this.#refusal = outcome.refusal;
+		} else this.#refusal = noteReadAgain(outcome.refusal, () => void this.executeQuery());
 		this.requestUpdate();
 		if (reading.resultsChanged) this.selectedIds.clear(); // a fresh result set invalidates the row selection
 		this.dispatchContextChange();
@@ -633,7 +633,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	render(): TemplateResult {
 		const refusal = this.#refusal;
 		if (refusal !== undefined)
-			return html`<div class="results-pane" data-concern=${SHU_CONCERNS["query"]}>${this.#summary()}${this.#indexHead()}<shu-refusal .refusal=${refusal} .readAgain=${() => void this.executeQuery()}></shu-refusal></div>`;
+			return html`<div class="results-pane" data-concern=${SHU_CONCERNS["query"]}>${this.#summary()}${this.#indexHead()}<shu-refusal .refusal=${refusal}></shu-refusal></div>`;
 		if (this.qLabel === undefined && !this.qText?.trim())
 			return html`<div class="results-pane" data-concern=${SHU_CONCERNS["query"]}>${this.#summary()}${this.#indexHead()}${this.#typeChoices()}</div>`;
 		// A stream shows one type's records, so a text query across every type shows the table.
