@@ -25,8 +25,8 @@ const PASSAGE = "the passage a reader selects";
 /** The note the reader writes on the passage. */
 const NOTE = "this name reads as the widget's own";
 /** The step of actuality that writes a note on a passage of a record, which the offers call by its name. */
-const ANNOTATE_METHOD = "ResourcesStepper-annotate";
-const ANNOTATE = "annotate {label} {id} quoting {exact} with {text}";
+const ANNOTATE_METHOD = "ResourcesStepper-annotateNote";
+const ANNOTATE = "annotate note {data}";
 
 /** A column that shows its record in the page's own tree, so a reader's selection of its text is one the test can settle. */
 class ShuFieldColumn extends ShuEntityColumn {
@@ -124,7 +124,7 @@ describe("a column's offers on a selected passage", () => {
 			[],
 		);
 		declareCatalog(catalog);
-		const listed = stepsShown([{ method: ANNOTATE_METHOD, stepperName: "ResourcesStepper", stepName: "annotate", pattern: ANNOTATE, description: "Annotates." }], {}, catalog);
+		const listed = stepsShown([{ method: ANNOTATE_METHOD, stepperName: "ResourcesStepper", stepName: "annotateNote", pattern: ANNOTATE, description: "Annotates." }], {}, catalog);
 		declareRegistry({ steps: listed.steps, domains: listed.domains, concerns: catalog, predicates: [] });
 		({ pane, column } = await openColumn());
 	});
@@ -161,7 +161,7 @@ describe("a column's offers on a selected passage", () => {
 		expect(offer<HTMLInputElement>(pane, "selection-compose-input")?.value, "the field stays open with the note the reader is writing").toBe(NOTE);
 		field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, composed: true }));
 		await vi.waitFor(() => expect(followed.filter(({ method }) => method === ANNOTATE_METHOD)).toHaveLength(1));
-		expect(followed.find(({ method }) => method === ANNOTATE_METHOD)?.params).toMatchObject({ text: NOTE });
+		expect(followed.find(({ method }) => method === ANNOTATE_METHOD)?.params).toMatchObject({ data: { text: NOTE } });
 	});
 
 	it("holds the keyboard's focus as the note field opens, so the reader's next keys are the note's", async () => {
@@ -183,7 +183,28 @@ describe("a column's offers on a selected passage", () => {
 		typeNote(field, NOTE);
 		field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, composed: true }));
 		await vi.waitFor(() => expect(followed.filter(({ method }) => method === ANNOTATE_METHOD)).toHaveLength(1));
-		expect(followed.find(({ method }) => method === ANNOTATE_METHOD)?.params).toMatchObject({ label: WIDGET, id: "x1", exact: PASSAGE, text: NOTE });
+		expect(followed.find(({ method }) => method === ANNOTATE_METHOD)?.params).toMatchObject({ data: { label: WIDGET, id: "x1", exact: PASSAGE, text: NOTE } });
+		await vi.waitFor(() => expect(offer(pane, "selection-compose-input")).toBeNull());
+	});
+
+	it("keeps the compose field and its note when focus leaves the input, and closes on Escape", async () => {
+		selectPassage(column, PASSAGE);
+		await vi.waitFor(() => {
+			if (offer(pane, "selection-annotate") === null) throw new Error("the column offers no annotation of the passage");
+		});
+		const popoverBefore = pane.shadowRoot?.querySelector("shu-selection-offers")?.shadowRoot?.querySelector("[popover]");
+		const field = await openNoteField(pane);
+		const popoverAfter = pane.shadowRoot?.querySelector("shu-selection-offers")?.shadowRoot?.querySelector("[popover]");
+		expect(popoverAfter, "one popover container stays mounted across offers and compose").toBe(popoverBefore);
+		typeNote(field, NOTE);
+		field.dispatchEvent(new FocusEvent("blur"));
+		const offers = pane.shadowRoot?.querySelector<ShuSelectionOffers>("shu-selection-offers");
+		if (offers === null || offers === undefined) throw new Error("the pane doesn't hold the offers of its column");
+		await offers.updateComplete;
+		expect(offer<HTMLInputElement>(pane, "selection-compose-input")?.value, "blur does not discard the typed note").toBe(NOTE);
+		field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, composed: true }));
+		await offers.updateComplete;
+		expect(offer(pane, "selection-compose-input")).toBeNull();
 	});
 
 	it("keeps the passage and the note at the controls, and shows the cause, when the write is refused", async () => {
@@ -210,6 +231,17 @@ describe("a column's offers on a selected passage", () => {
 		});
 		expect(shown.querySelector("shu-refusal"), "the refusal states its cause beside the passage").not.toBeNull();
 		expect(offer<HTMLInputElement>(pane, "selection-compose-input")?.value, "the note stays for the reader to correct").toBe("a note the record won't hold");
+	});
+
+	it("offers nothing when the selected text is whitespace alone", async () => {
+		selectPassage(column, PASSAGE);
+		await vi.waitFor(() => expect(offer(pane, "selection-ask")).not.toBeNull());
+		selectPassage(column, " ");
+		const offers = pane.shadowRoot?.querySelector<ShuSelectionOffers>("shu-selection-offers");
+		if (offers === null || offers === undefined) throw new Error("the pane doesn't hold the offers of its column");
+		await offers.updateComplete;
+		expect(offer(pane, "selection-ask")).toBeNull();
+		expect(offer(pane, "selection-annotate")).toBeNull();
 	});
 
 	it("offers nothing at a passage of a column that shows no record", async () => {

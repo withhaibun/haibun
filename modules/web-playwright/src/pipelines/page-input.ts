@@ -41,7 +41,24 @@ export const click = (session: BrowserSession, target: TStepValue, mode: TClickM
 	attempted(`click ${String(target.value)}${mode === CLICK_MODE.pointer ? "" : ` using ${mode}`}`, () =>
 		session.withScope(async (scope) => {
 			const located = locateByDomain(scope, target, session.targets);
-			if (mode === CLICK_MODE.double) return located.dblclick();
+			if (mode === CLICK_MODE.double) {
+				await located.waitFor({ state: VISIBLE });
+				const at = await located.evaluate((element) => {
+					const box = element.getBoundingClientRect();
+					const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+					for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+						const match = /\S+/.exec(node.textContent ?? "");
+						if (match === null) continue;
+						const range = document.createRange();
+						range.setStart(node, match.index);
+						range.setEnd(node, match.index + match[0].length);
+						const word = range.getBoundingClientRect();
+						if (word.width > 0 && word.height > 0) return { x: word.left - box.left + word.width / 2, y: word.top - box.top + word.height / 2 };
+					}
+					return undefined;
+				});
+				return located.dblclick(at === undefined ? undefined : { position: at });
+			}
 			if (mode === CLICK_MODE.accessibility) {
 				await located.waitFor({ state: VISIBLE });
 				if (!(await located.isEnabled())) throw new Error("the element is disabled; enable it before activating it");

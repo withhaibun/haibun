@@ -150,6 +150,8 @@ export class ShuSelectionOffers extends ShuElement<typeof EmptyStateSchema> {
 		const held = event.composedPath()[0];
 		const selection = held instanceof Node ? selectionWithin(held) : null;
 		if (selection === null || selection.isCollapsed || selection.rangeCount === 0) return this.clear();
+		const text = selection.toString();
+		if (text.trim() === "") return this.clear();
 		const range = selection.getRangeAt(0);
 		const start = range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement;
 		if (start === null || start.closest("input, textarea, select, [contenteditable]") !== null) return this.clear();
@@ -159,7 +161,7 @@ export class ShuSelectionOffers extends ShuElement<typeof EmptyStateSchema> {
 		this.refusal = null;
 		this.drafting = false;
 		this.passage = {
-			text: selection.toString(),
+			text,
 			prefix: this.#context(range, "before"),
 			suffix: this.#context(range, "after"),
 			record: recordOfPassage(range.startContainer, column),
@@ -241,53 +243,52 @@ export class ShuSelectionOffers extends ShuElement<typeof EmptyStateSchema> {
 	}
 
 	/** The controls at the passage: the ask control, and annotate where one record holds the passage, each carrying that record and the
-	 *  passage; or the field that writes the note; or the reason the last note wasn't written. */
+	 *  passage; or the field that writes the note; or the reason the last note wasn't written. One popover container stays mounted across
+	 *  the offers and compose states so opening the compose field updates the top-layer popover in place. */
 	render(): TemplateResult {
 		const { passage } = this;
 		if (passage === null) return html``;
 		const at = `top: ${Math.round(passage.top)}px; left: ${Math.round(passage.left)}px`;
 		const { label, id } = passage.record ?? { label: "", id: "" };
 		const refusal = this.refusal === null ? nothing : html`<span class="refusal"><shu-refusal .refusal=${this.refusal}></shu-refusal></span>`;
-		if (this.drafting)
-			return html`<div class="compose" popover="manual" style=${at}>
-				<input
-					data-concern=${SHU_CONCERNS["selection-compose-input"]}
-					placeholder="Add a note…"
-					.value=${this.note}
-					@input=${this.onNoteInput}
-					@keydown=${this.onNoteKeydown}
-					@blur=${() => this.clear()}
-				/>
-				${refusal}
-			</div>`;
-		return html`<div class="offers" popover="manual" style=${at}>
-			<button
-				type="button"
-				data-concern=${SHU_CONCERNS["selection-ask"]}
-				data-record-label=${label}
-				data-record-id=${id}
-				data-quote=${passage.text}
-				@mousedown=${this.keepSelection}
-				@click=${() => this.#ask()}
-			>
-				${barModeLabel("ask")}
-			</button>
+		return html`<div class=${this.drafting ? "compose" : "offers"} popover="manual" style=${at}>
 			${
-				passage.record === undefined
-					? nothing
+				this.drafting
+					? html`<input
+						data-concern=${SHU_CONCERNS["selection-compose-input"]}
+						placeholder="Add a note…"
+						.value=${this.note}
+						@input=${this.onNoteInput}
+						@keydown=${this.onNoteKeydown}
+					/>`
 					: html`<button
 						type="button"
-						data-concern=${SHU_CONCERNS["selection-annotate"]}
+						data-concern=${SHU_CONCERNS["selection-ask"]}
 						data-record-label=${label}
 						data-record-id=${id}
 						data-quote=${passage.text}
 						@mousedown=${this.keepSelection}
-						@click=${() => {
-							this.drafting = true;
-						}}
-				  >
-					＋ Annotate
-				  </button>`
+						@click=${() => this.#ask()}
+					>
+						${barModeLabel("ask")}
+					</button>
+					${
+						passage.record === undefined
+							? nothing
+							: html`<button
+								type="button"
+								data-concern=${SHU_CONCERNS["selection-annotate"]}
+								data-record-label=${label}
+								data-record-id=${id}
+								data-quote=${passage.text}
+								@mousedown=${this.keepSelection}
+								@click=${() => {
+									this.drafting = true;
+								}}
+						  >
+							＋ Annotate
+						  </button>`
+					}`
 			}
 			${refusal}
 		</div>`;
