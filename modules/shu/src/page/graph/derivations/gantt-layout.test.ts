@@ -1,19 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import {
-	timeToGanttX,
-	ganttBarSpan,
-	ganttAxisTicks,
-	ganttExtentOf,
-	ganttPlacementOf,
-	ganttScale,
-	laneExtent,
-	GANTT_DAY_W,
-	GANTT_FRAME_ROWS,
-	GANTT_ROW_H,
-	GANTT_RULER_LABEL_Y,
-	GANTT_WORLD_W,
-} from "./gantt-layout.js";
+import { timeToGanttX, ganttBarSpan, ganttAxisTicks, ganttScale, GANTT_DAY_W, GANTT_WORLD_W } from "./gantt-layout.js";
 
 const DAY = 86400000;
 const scale = ganttScale(Date.parse("2026-06-01T00:00:00.000Z"), Date.parse("2026-06-11T00:00:00.000Z"));
@@ -62,42 +49,3 @@ describe("ganttAxisTicks (calendar marks sized to the span, for a draggable date
 });
 
 const TARGET_OK = 9; // ~8 target ticks + the trailing boundary
-
-describe("the extent a camera frames over lane-placed marks", () => {
-	it("centres the lanes and the spans in time, each half padded, and states null for a set without a mark", () => {
-		const spans = [
-			{ y: 0, zFrom: -10, zTo: 0 },
-			{ y: 20, zFrom: 5, zTo: 30 },
-		];
-		expect(laneExtent(spans, { lane: 2, time: 1 })).toEqual({ cy: 10, cz: 10, halfH: 12, halfW: 21 });
-		expect(laneExtent([], { lane: 2, time: 1 })).toBeNull();
-	});
-
-	it("reads a gantt bar's span from its centre and length, with the ruler's dates above it and a row of room below", () => {
-		const top = GANTT_RULER_LABEL_Y + GANTT_ROW_H / 2;
-		expect(ganttExtentOf([{ y: 0, z: 10, zLen: 20, start: 0, end: 1, dated: true }])).toEqual({ cy: (top - GANTT_ROW_H) / 2, cz: 10, halfH: (top + GANTT_ROW_H) / 2, halfW: 10 });
-	});
-
-	it("frames the ruler and the top rows of a chart that holds more, as a window a reader pans down", () => {
-		const rows = Array.from({ length: 100 }, (_, i) => ({ y: -i * GANTT_ROW_H, z: 0, zLen: 20, start: 0, end: 1, dated: true }));
-		const top = GANTT_RULER_LABEL_Y + GANTT_ROW_H / 2;
-		const half = (GANTT_FRAME_ROWS * GANTT_ROW_H) / 2;
-		expect(ganttExtentOf(rows)).toEqual({ cy: top - half, cz: 0, halfH: half, halfW: 10, window: true });
-	});
-});
-
-describe("what a calendar places", () => {
-	const at = (start: number, end: number, dated = true) => ({ y: 0, z: 0, zLen: 1, start, end, dated });
-
-	it("names the records that start its span, the ones that end it, and the ones no record dates", () => {
-		const targets = new Map([
-			["a", at(0, DAY)],
-			["b", at(0, 3 * DAY, false)],
-			["c", at(2 * DAY, 3 * DAY)],
-		]);
-		// A record without a date is placed where the dated records start the calendar, so it isn't a record the first day is read from.
-		expect(ganttPlacementOf(ganttScale(0, 3 * DAY), targets)).toEqual({ scale: ganttScale(0, 3 * DAY), first: ["a"], last: ["b", "c"], undated: ["b"] });
-		const undated = new Map([["b", at(0, 3 * DAY, false)]]);
-		expect(ganttPlacementOf(ganttScale(0, 3 * DAY), undated).first).toEqual(["b"]);
-	});
-});

@@ -327,7 +327,7 @@ describe("the tasks gantt scene every deployment with scheduled or dependency-li
 		const layout = new SceneLayout({ ...FORCE_LAYOUT, ...view, containerRels: containerEdgeLabels() });
 		const bake = "Bake the rye bread";
 		layout.feed([...task(bake, "06"), ...task("Mill the rye flour", "07", bake), ...task("Mix the rye dough", "09", bake), quad("A note", LinkRelations.CONTENT.rel, "text")]);
-		const sections = layout.adornment?.sections ?? [];
+		const sections = layout.ruler?.sections ?? [];
 		expect(sections.map(({ title }) => title)).toContain(bake);
 		const rowOf = new Map(layout.nodes.map((n) => [n.id, n.y]));
 		expect(new Set(rowOf.values()).size).toBe(rowOf.size);

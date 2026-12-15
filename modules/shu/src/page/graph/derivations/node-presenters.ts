@@ -22,10 +22,10 @@ import { assertNodeMark, type NodeMark } from "../domains/graph-scene.js";
 export type SceneNode = { id: string; name: string; type: string; isCluster?: boolean; properties?: Record<string, unknown> };
 /** Capabilities the layout has detected for this node (from its declared rels), passed as context to the presenter.
  *  `time` = a placed calendar task (epoch-ms span, the bar's world length, and the room to its lane's next bar); absent when not time-laid-out. */
-export type PresentContext = { time?: { start: number; end: number; zExtent: number } };
+export type PresentContext = { zExtent?: number };
 
 interface NodePresenter {
-	/** A node's mark: what it looks like + its layout role. Must return an assertNodeMark()-validated mark. */
+	/** A node's mark: what it looks like. Must return an assertNodeMark()-validated mark. */
 	present(node: SceneNode, ctx: PresentContext): NodeMark;
 }
 
@@ -93,19 +93,10 @@ const colourOf = (n: SceneNode): string => {
 export const CAPABILITY_PRESENTER: NodePresenter = {
 	present(n, ctx) {
 		const color = colourOf(n);
-		if (ctx.time && !n.isCluster) {
-			return assertNodeMark({
-				id: n.id,
-				type: n.type,
-				kind: "box",
-				label: labelOf(n),
-				color,
-				isCluster: n.isCluster,
-				zExtent: ctx.time.zExtent,
-				role: { kind: "time", start: ctx.time.start, end: ctx.time.end },
-			});
+		if (ctx.zExtent !== undefined && !n.isCluster) {
+			return assertNodeMark({ id: n.id, type: n.type, kind: "box", label: labelOf(n), color, isCluster: n.isCluster, zExtent: ctx.zExtent });
 		}
-		return assertNodeMark({ id: n.id, type: n.type, kind: "chip", label: labelOf(n), color, isCluster: n.isCluster, role: { kind: "free" } });
+		return assertNodeMark({ id: n.id, type: n.type, kind: "chip", label: labelOf(n), color, isCluster: n.isCluster });
 	},
 };
 
@@ -120,7 +111,6 @@ const schemaPresenter = (schema: "class" | "property"): NodePresenter => ({
 			kind: schema === "property" ? "lozenge" : "square",
 			label: n.name,
 			color: colorForType(n.type),
-			role: { kind: "free" },
 			// a Property a standard vocabulary declares but the type's data never uses (inData=false) is drawn ghosted.
 			faint: schema === "property" && n.properties?.inData === false,
 		}),

@@ -10,10 +10,6 @@ export type ViewType = (typeof VIEW_TYPES)[number];
 /** The x of the one plane a lane view draws on. */
 export const LANE_PLANE_X = 0;
 
-/** The views that draw every node on one lane plane with time along it: gantt and sequence. */
-const LANE_VIEWS: readonly ViewType[] = [VIEW.gantt, VIEW.sequence];
-export const isLaneView = (v: ViewType): boolean => LANE_VIEWS.includes(v);
-
 /** Display label per view type: the view control renders the whole catalog from this, so every view type is always offered. */
 export const VIEW_LABELS: Record<ViewType, string> = { force: "force 3D", td: "top-down", lr: "left-right", gantt: "gantt", sequence: "sequence", spine: VIEW.spine };
 

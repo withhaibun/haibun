@@ -3,7 +3,7 @@ import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { itemAt, valueAt } from "@haibun/core/lib/domains/item-at.js";
 import { DEFAULT_SPINE_RELATIONS, SPINE_EDGE_ROLE, spineLayout, spineLinkCurvature, spineLinkWidth, spineRelationsFrom } from "./spine-layout.js";
 import { linkKey } from "./model-hash.js";
-import type { SeqEdge, SeqNode } from "./sequence-model.js";
+import type { TIntervalEdge, TIntervalNode } from "./interval-model.js";
 
 const SEQ_TYPE = "SeqPath";
 const LOG_TYPE = "LogMessage";
@@ -16,11 +16,11 @@ const WAS_GENERATED_BY = LinkRelations.WAS_GENERATED_BY.rel;
 const IN_REPLY_TO = LinkRelations.IN_REPLY_TO.rel;
 const PERFORMED_BY = LinkRelations.PERFORMED_BY.rel;
 
-const node = (id: string, type: string, t: number): SeqNode => ({ id, type, displayLabel: id, __t: t });
+const node = (id: string, type: string, t: number): TIntervalNode => ({ id, type, displayLabel: id, __t: t });
 
 describe("spineLayout: sequential actuality & branching filaments", () => {
 	it("places actuality -> features -> scenarios -> steps in chronological trace order along the central trunk and radiates substeps & attachments bilaterally", () => {
-		const nodes: SeqNode[] = [
+		const nodes: TIntervalNode[] = [
 			node("act", SEQ_TYPE, 1),
 			node("feat-1", SEQ_TYPE, 2),
 			node("scen-1", SEQ_TYPE, 3),
@@ -35,7 +35,7 @@ describe("spineLayout: sequential actuality & branching filaments", () => {
 			node("step-3", SEQ_TYPE, 12),
 			node("log-3", LOG_TYPE, 13),
 		];
-		const edges: SeqEdge[] = [
+		const edges: TIntervalEdge[] = [
 			{ from: "feat-1", to: "act", predicate: PART_OF },
 			{ from: "feat-2", to: "act", predicate: PART_OF },
 			{ from: "feat-2", to: "feat-1", predicate: PRECEDED_BY },
@@ -74,7 +74,7 @@ describe("spineLayout: sequential actuality & branching filaments", () => {
 
 	it("keeps a flat precededBy chain tightly on the central trunk without component gaps", () => {
 		const nodes = [0, 1, 2, 3].map((i) => node(`s-${i}`, SEQ_TYPE, i));
-		const edges: SeqEdge[] = [
+		const edges: TIntervalEdge[] = [
 			{ from: "s-1", to: "s-0", predicate: PRECEDED_BY },
 			{ from: "s-2", to: "s-1", predicate: PRECEDED_BY },
 			{ from: "s-3", to: "s-2", predicate: PRECEDED_BY },
@@ -91,7 +91,7 @@ describe("spineLayout: sequential actuality & branching filaments", () => {
 describe("spineLayout: non-actuality trees, cycles, anchors, and link styling", () => {
 	it("extracts the heaviest thread as the spine without order predicates", () => {
 		const nodes = [node("root", NOTE_TYPE, 1), node("light", NOTE_TYPE, 2), node("heavy", NOTE_TYPE, 3), node("leaf-a", NOTE_TYPE, 4), node("leaf-b", NOTE_TYPE, 5)];
-		const edges: SeqEdge[] = [
+		const edges: TIntervalEdge[] = [
 			{ from: "light", to: "root", predicate: IN_REPLY_TO },
 			{ from: "heavy", to: "root", predicate: IN_REPLY_TO },
 			{ from: "leaf-a", to: "heavy", predicate: IN_REPLY_TO },
@@ -105,7 +105,7 @@ describe("spineLayout: non-actuality trees, cycles, anchors, and link styling", 
 
 	it("breaks containment cycles, ignores self-loops & missing targets, and marks non-tree edges as cross", () => {
 		const nodes = [node("a", NOTE_TYPE, 1), node("b", NOTE_TYPE, 2), node("c", NOTE_TYPE, 3)];
-		const edges: SeqEdge[] = [
+		const edges: TIntervalEdge[] = [
 			{ from: "a", to: "a", predicate: PART_OF },
 			{ from: "b", to: "missing", predicate: PART_OF },
 			{ from: "b", to: "a", predicate: PART_OF },
@@ -121,7 +121,7 @@ describe("spineLayout: non-actuality trees, cycles, anchors, and link styling", 
 
 	it("places cross-edge anchors and isolated nodes cleanly outside the branch envelope", () => {
 		const nodes = [node("s-0", SEQ_TYPE, 1), node("s-1", SEQ_TYPE, 2), node("b-0", LOG_TYPE, 3), node("alice", PRINCIPAL_TYPE, 4), node("orphan", NOTE_TYPE, 5)];
-		const edges: SeqEdge[] = [
+		const edges: TIntervalEdge[] = [
 			{ from: "s-1", to: "s-0", predicate: PRECEDED_BY },
 			{ from: "b-0", to: "s-0", predicate: PART_OF },
 			{ from: "s-0", to: "alice", predicate: PERFORMED_BY },

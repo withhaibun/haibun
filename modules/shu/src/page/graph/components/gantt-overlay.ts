@@ -4,18 +4,8 @@
  * from the scene's own THREE (SH21, CA3D5).
  */
 import { formatInstant, readerZone } from "../../derivations/time-format.js";
-import {
-	ganttBarSpan,
-	GANTT_BAR_D,
-	GANTT_BAR_H,
-	GANTT_GHOST_PAD,
-	GANTT_MIN_BAR_W,
-	GANTT_ROW_H,
-	GANTT_RULER_LABEL_Y,
-	type GanttScale,
-	type GanttTarget,
-} from "../derivations/gantt-layout.js";
-import type { Adornment } from "../derivations/graph-layout.js";
+import { ganttBarSpan, GANTT_BAR_D, GANTT_BAR_H, GANTT_GHOST_PAD, GANTT_MIN_BAR_W, GANTT_ROW_H, GANTT_RULER_LABEL_Y, type GanttScale } from "../derivations/gantt-layout.js";
+import type { TRuler } from "../derivations/interval-model.js";
 import { isPlaced, type FGNode, type LabelVisual } from "../domains/graph-types.js";
 import { makeTroikaText, type TTextAnchor } from "./troika-label.js";
 import { ENCLOSURE_LABEL_HEIGHT } from "../derivations/grouping.js";
@@ -56,12 +46,12 @@ export class GanttOverlay {
 	/** Draw the calendar ruler the layout produced: a baseline along z, the time axis, with a tick and a date at each mark. Each section
 	 *  is drawn as its group's box, by the scene's one group mechanism.
 	 *  The ruler is rebuilt, since its marks change with the data and the scale; a layout without a calendar clears it. */
-	drawAxis(adornment: Adornment): void {
+	drawAxis(ruler: TRuler): void {
 		this.clearAxis();
 		const T = this.deps.three();
 		const parent = this.deps.parent();
-		if (!T || !adornment || !parent) return;
-		const { baseY, zMin, zMax, ticks } = adornment;
+		if (!T || !parent) return;
+		const { baseY, zMin, zMax, ticks } = ruler;
 		const tickH = GANTT_ROW_H * 0.5;
 		const group = new T.Group();
 		(group as Obj3D & { name: string }).name = "shu-gantt-axis";
@@ -90,7 +80,7 @@ export class GanttOverlay {
 	}
 
 	/** Outline a dragged bar at its live position, with the start its drop would set, updated each move. */
-	drawGhost(node: FGNode, target: GanttTarget, scale: GanttScale): void {
+	drawGhost(node: FGNode, zExtent: number, scale: GanttScale): void {
 		const T = this.deps.three();
 		if (!T || !isPlaced(node)) return;
 		const unitEdges = this.deps.unitEdges(T);
@@ -112,9 +102,9 @@ export class GanttOverlay {
 		}
 		const { edges, label } = this.#ghost;
 		const { x, y } = node;
-		edges.scale.set(GANTT_BAR_D + GANTT_GHOST_PAD, GANTT_BAR_H + GANTT_GHOST_PAD, Math.max(target.zLen, GANTT_MIN_BAR_W) + GANTT_GHOST_PAD);
+		edges.scale.set(GANTT_BAR_D + GANTT_GHOST_PAD, GANTT_BAR_H + GANTT_GHOST_PAD, Math.max(zExtent, GANTT_MIN_BAR_W) + GANTT_GHOST_PAD);
 		edges.position.set(x, y, node.z);
-		label.text = formatInstant(new Date(ganttBarSpan(node.z, target.zLen, scale).start).toISOString(), new Date(), readerZone());
+		label.text = formatInstant(new Date(ganttBarSpan(node.z, zExtent, scale).start).toISOString(), new Date(), readerZone());
 		label.object.position.set(x, y + GANTT_BAR_H, node.z);
 	}
 

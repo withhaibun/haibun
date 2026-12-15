@@ -17,7 +17,7 @@ describe("node presenters (per-@type, capability-driven default)", () => {
 		{ said: "a stale verified task, which stale outranks", states: [TASK_STATE.verified, TASK_STATE.stale], color: MARK_COLOUR.pending, icon: TASK_STATE_MARKS.stale.icon },
 		{ said: "a superseded task", states: [TASK_STATE.superseded, TASK_STATE.blocked], color: MARK_COLOUR.undecided, icon: TASK_STATE_MARKS.superseded.icon },
 	])("colours $said from the status palette and marks its name with the symbol of its leading state, a signal besides colour", ({ states, color, icon }) => {
-		const placed = { time: { start: 10, end: 30, zExtent: 44 } };
+		const placed = { zExtent: 44 };
 		const m = CAPABILITY_PRESENTER.present({ id: "t1", name: "Design", type: "Task", properties: { [TASK_STATES_FIELD]: states } }, placed);
 		expect(m).toMatchObject({ kind: "box", color, label: `${icon} Design` });
 	});
@@ -26,7 +26,7 @@ describe("node presenters (per-@type, capability-driven default)", () => {
 		{ said: "a completed task, which no waypoint verifies", status: ACTION_STATUS.completed, mark: ACTION_STATUS_MARKS.completed },
 		{ said: "a failed task", status: ACTION_STATUS.failed, mark: ACTION_STATUS_MARKS.failed },
 	])("colours $said, which holds no task state, from its actionStatus and marks its name with that status's symbol", ({ status, mark }) => {
-		const placed = { time: { start: 10, end: 30, zExtent: 44 } };
+		const placed = { zExtent: 44 };
 		const m = CAPABILITY_PRESENTER.present(
 			{ id: "t1", name: "Design", type: "Action", properties: { [TASK_STATES_FIELD]: [], [LinkRelations.ACTION_STATUS.rel]: status } },
 			placed,
@@ -46,22 +46,22 @@ describe("node presenters (per-@type, capability-driven default)", () => {
 
 	it("marks a record the store doesn't hold with the warning colour and the reference symbol, a free chip even where tasks are placed", () => {
 		const m = CAPABILITY_PRESENTER.present({ id: "heat-oven", name: "heat-oven", type: "Action", properties: { [REFERENCE_MARK]: true } }, {});
-		expect(m).toMatchObject({ kind: "chip", label: `${REFERENCE_MARK_STYLE.icon} heat-oven`, color: REFERENCE_MARK_STYLE.color, role: { kind: "free" } });
+		expect(m).toMatchObject({ kind: "chip", label: `${REFERENCE_MARK_STYLE.icon} heat-oven`, color: REFERENCE_MARK_STYLE.color });
 	});
 
 	it("default presenter renders a free chip when it doesn't have a time placement", () => {
 		const m = CAPABILITY_PRESENTER.present({ id: "a", name: "Alice", type: "Person" }, {});
-		expect(m).toMatchObject({ kind: "chip", label: "Alice", role: { kind: "free" } });
+		expect(m).toMatchObject({ kind: "chip", label: "Alice" });
 		expect(m.color).toBeTruthy(); // a stable per-type colour (shared colorForType)
 	});
 
-	it("default presenter renders a duration box with a time role when the layout placed it as a task", () => {
-		const m = CAPABILITY_PRESENTER.present({ id: "t1", name: "Design", type: "Task" }, { time: { start: 10, end: 30, zExtent: 44 } });
-		expect(m).toMatchObject({ kind: "box", zExtent: 44, role: { kind: "time", start: 10, end: 30 } });
+	it("default presenter renders a duration box as long as the span the layout placed it on", () => {
+		const m = CAPABILITY_PRESENTER.present({ id: "t1", name: "Design", type: "Task" }, { zExtent: 44 });
+		expect(m).toMatchObject({ kind: "box", zExtent: 44 });
 	});
 
 	it("a cluster is never a box, even when a time placement is present", () => {
-		const m = CAPABILITY_PRESENTER.present({ id: "c", name: "+3", type: "Task", isCluster: true }, { time: { start: 0, end: 1, zExtent: 5 } });
+		const m = CAPABILITY_PRESENTER.present({ id: "c", name: "+3", type: "Task", isCluster: true }, { zExtent: 5 });
 		expect(m.kind).toBe("chip");
 	});
 

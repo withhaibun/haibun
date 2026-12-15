@@ -4,7 +4,7 @@ import type { TGanttTask } from "./gantt-model.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { buildGraphModelFromQuads } from "../../../derivations/graph-model.js";
 import { groupKeyOf } from "./grouping.js";
-import { computeLayout } from "./graph-layout.js";
+import { INTERVAL_LAYOUT, intervalModel } from "./interval-model.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import { TASK_STATE, type TTaskState } from "@haibun/core/lib/records/domains/task-state.js";
 import type { TStatesOf } from "./gantt-model.js";
@@ -238,16 +238,24 @@ describe("a calendar's lanes by an edge to a record", () => {
 	it("places each task in the lane of the record its edge names, whose own record the calendar doesn't draw", () => {
 		const quads = [...task("t1", "2026-01-01", "w1"), ...task("t2", "2026-01-02", "w2"), ...task("t3", "2026-01-03", "w1")];
 		const nodes = new Map(buildGraphModelFromQuads(quads, { groupRels: [AXIS] }).nodes.map((n) => [n.id, n]));
-		const { adornment, placements } = computeLayout(
-			quadsToGanttModel(quads, canonicalRel, NO_STATES).tasks.map((t) => {
-				const node = nodes.get(t.id);
-				if (node === undefined) throw new Error(`${t.id} isn't drawn`);
-				const key = groupKeyOf(node, AXIS);
-				return { id: t.id, role: { kind: "time" as const, start: t.start, end: t.end, section: { id: key, title: key } } };
-			}),
-		);
-		expect(adornment?.sections.map((s) => s.title)).toEqual(["w1", "w2"]);
-		const lane = (id: string): number => placements.get(id)?.y ?? Number.NaN;
+		const tasks = quadsToGanttModel(quads, canonicalRel, NO_STATES).tasks;
+		const sectionOf = (id: string) => {
+			const node = nodes.get(id);
+			if (node === undefined) throw new Error(`${id} isn't drawn`);
+			const key = groupKeyOf(node, AXIS);
+			return { id: key, title: key };
+		};
+		const shown = tasks.map(({ id }) => ({ id, type: "Action" }));
+		const { ruler, places } = intervalModel(INTERVAL_LAYOUT.calendar, {
+			nodes: shown,
+			edges: [],
+			tasks,
+			sectionOf,
+			actorEdges: { from: new Set(), to: new Set() },
+			labelOf: (id) => id,
+		});
+		expect(ruler?.sections.map((s) => s.title)).toEqual(["w1", "w2"]);
+		const lane = (id: string): number => places.get(id)?.y ?? Number.NaN;
 		expect(lane("t1") > lane("t3") && lane("t3") > lane("t2"), "the lanes of w1 are both above w2's").toBe(true);
 	});
 });

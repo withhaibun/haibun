@@ -9,6 +9,9 @@ import type { TQuad } from "@haibun/core/lib/quad-types.js";
 
 export type TimeZScale = { base: number; range: number; zMax: number };
 
+/** The time a record is ordered by: the time it was made, and, for a record without one, after every record that has one. */
+export const orderTimeOf = (t: number | undefined): number => (typeof t === "number" && Number.isFinite(t) ? t : Number.POSITIVE_INFINITY);
+
 /** A subject's time and the FIELD it came from: the one record every consumer (depth, hover label) reads, so the
  *  fallback decision can never be re-derived differently elsewhere. */
 type TSubjectTime = { ms: number; field: string };

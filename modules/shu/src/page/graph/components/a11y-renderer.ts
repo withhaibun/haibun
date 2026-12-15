@@ -31,6 +31,7 @@ import { actionStatusOf, estimatedEffortOf, forecastOf, isReference, referenceRe
 import { SHU_ATTR } from "../../../domains/elements.js";
 import { graphEdgeKey, pageConcern, SHU_CONCERNS, SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { CONCERN_ATTRIBUTE, concernSelector, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { orderTimeOf } from "../derivations/time-axis.js";
 
 const HTML_BUTTON = "button";
 const CLICK_EVENT = "click";
@@ -39,10 +40,12 @@ const CLICK_EVENT = "click";
 export type TA11yRendererDeps = {
 	/** The DOM region this renderer owns: it manages the region's whole subtree. */
 	region(): HTMLElement | null | undefined;
-	/** Time reads along z in the lane views (gantt, sequence): entries sort into one ordered list: the story order. */
-	/** The actor bars the active view draws, each with the nodes attached to it in appearance order, null when the
-	 *  view is not built on actors. The document then reads as the picture does: one section per bar. */
-	bars(): Array<{ id: string; label: string; nodeIds: string[] }> | null;
+	/** The lanes the active view's actors head, each with the records on it in the order the layout places them, null when the view's
+	 *  lanes are not actors. The reading names each line's lane, as the picture draws it. */
+	bars(): ReadonlyArray<{ id: string; label: string; nodeIds: readonly string[] }> | null;
+	/** The order a lane view places its records in, lane by lane and along time, which the reading follows so it reads as the picture
+	 *  does; null off a lane view, where the reading follows the order records were made. */
+	order(): readonly string[] | null;
 	/** What a node's chip reads, which names its entry: its name, or the value that places its depth where chips read that. */
 	labelOf(n: FGNode): string;
 	/** What the picture shows of the nodes now. */
@@ -201,15 +204,13 @@ function linesFor(edges: Map<string, TEdgeLine> | undefined): { shown: TEdgeLine
 	return { shown: said.slice(0, EDGE_LINES), rest: Math.max(0, said.length - EDGE_LINES) };
 }
 
-/** The order of two nodes by the time the view places each at, which is when what it records happened. A node without a time
- *  reads after every dated one, so an undated record never displaces a dated one. */
-const timeOrder = ({ __t: a }: FGNode, { __t: b }: FGNode): number => {
-	if (a === undefined) return b === undefined ? 0 : 1;
-	return b === undefined ? -1 : a - b;
+/** The nodes in the order a reading states them: the order `placed` gives where the view places them in one, else oldest first, a node
+ *  without a time after every dated one and by name where two happened at once, so a reading is stable between draws. */
+const readingOrder = (group: FGNode[], placed: readonly string[] | null): FGNode[] => {
+	const at = new Map(placed?.map((id, i) => [id, i]));
+	const byPlace = (n: FGNode): number => at.get(n.id) ?? Number.POSITIVE_INFINITY;
+	return [...group].sort((a, b) => byPlace(a) - byPlace(b) || orderTimeOf(a.__t) - orderTimeOf(b.__t) || (a.name ?? a.id).localeCompare(b.name ?? b.id));
 };
-
-/** Oldest first, by name where two happened at once, so a reading is stable between draws. */
-const byTime = (group: FGNode[]): FGNode[] => [...group].sort((a, b) => timeOrder(a, b) || (a.name ?? a.id).localeCompare(b.name ?? b.id));
 
 export class A11yRenderer implements TGraphRenderer {
 	private lastIds = new Set<string>();
@@ -329,7 +330,7 @@ export class A11yRenderer implements TGraphRenderer {
 		const focusedEdge = doc.activeElement?.getAttribute(EDGE_KEY_ATTR) ?? null;
 		const focusedReschedule = rescheduleFocused(doc.activeElement);
 		let refocus: HTMLElement | undefined;
-		// ONE reading, in the order things were made: a script of what happened, each line naming its actor and
+		// ONE reading, in the order the view places things, or the order they were made: a script of what happened, each line naming its actor and
 		// what it is. Grouping split the same events into piles a reader had to reassemble; a script does not. Before it,
 		// the titles of the groups the picture draws (its boxes, or a calendar's section headings), and the lifelines of a view built on actors, each of which
 		// the picture labels whether or not a line stands on it.
@@ -353,7 +354,7 @@ export class A11yRenderer implements TGraphRenderer {
 			}
 			content.insertBefore(list, this.script?.list ?? null);
 		}
-		const script = byTime(nodes);
+		const script = readingOrder(nodes, this.deps.order());
 		const stated = script.slice(0, Math.min(this.reading, script.length));
 		if (this.script === undefined) {
 			this.script = { list: doc.createElement("ol"), lines: new Map() };

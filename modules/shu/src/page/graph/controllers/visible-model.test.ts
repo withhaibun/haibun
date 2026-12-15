@@ -45,8 +45,8 @@ describe("the visible model of a repaint", () => {
 
 	it("projects the model's nodes with their recorded time, as one array within a repaint", () => {
 		const visible = new VisibleModel({ data: () => data(false), times: () => new Map([["email-1", { ms: 5 }]]) });
-		const nodes = visible.seqNodes;
-		expect(visible.seqNodes).toBe(nodes);
+		const nodes = visible.intervalNodes;
+		expect(visible.intervalNodes).toBe(nodes);
 		expect(nodes.find((n) => n.id === "email-1")?.__t).toBe(5);
 		expect(nodes.find((n) => n.id === "lone-1")?.__t).toBeUndefined();
 	});

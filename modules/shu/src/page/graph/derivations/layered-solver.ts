@@ -6,7 +6,7 @@
  */
 import { layeredLayout, type LayeredMetrics } from "./layered-layout.js";
 import type { TGraph } from "../../domains/graph.js";
-import { collideRadius, chipTextHeight, LAYERED_RANK_GAP, LAYERED_SIBLING_GAP } from "./layout-forces.js";
+import { labelHalfWidth, chipTextHeight, LAYERED_RANK_GAP, LAYERED_SIBLING_GAP } from "./layout-forces.js";
 
 type LayeredNode = { id: string; label: string };
 type LayeredEdge = { from: string; to: string };
@@ -25,15 +25,16 @@ export const LAYERED_Z_FACTOR = 0.11;
  *  natural (short-edged) spacing, and a wide left-right flow is never blown up. */
 export const LAYERED_MIN_FLOW_SPAN = 120;
 
+/** The footprint of a chip and the gaps between chips, in world units: each chip as wide as its label and as tall as its text. */
+export const CHIP_METRICS: LayeredMetrics = {
+	node: (_id, label) => ({ w: 2 * labelHalfWidth(label), h: 2 * chipTextHeight({}) }),
+	layerGap: LAYERED_RANK_GAP,
+	siblingGap: LAYERED_SIBLING_GAP,
+};
+
 export function layeredPositions(nodes: ReadonlyArray<LayeredNode>, edges: ReadonlyArray<LayeredEdge>, direction: LayeredDirection): Map<string, { x: number; y: number }> {
 	const graph: TGraph = { nodes: nodes.map((n) => ({ id: n.id, label: n.label })), edges: edges.map((e) => ({ from: e.from, to: e.to })), direction };
-	// Size nodes + gaps from the chip footprint (full w/h from the collideRadius/chipTextHeight half-extents) so the layout is in world units.
-	const metrics: LayeredMetrics = {
-		node: (_id, label) => ({ w: 2 * collideRadius({ name: label }), h: 2 * chipTextHeight({}) }),
-		layerGap: LAYERED_RANK_GAP,
-		siblingGap: LAYERED_SIBLING_GAP,
-	};
-	const laid = layeredLayout(graph, metrics);
+	const laid = layeredLayout(graph, CHIP_METRICS);
 	const out = new Map<string, { x: number; y: number }>();
 	// LaidOutGraph boxes are top-left + w/h; the force target is the box centre.
 	for (const [id, box] of laid.nodes) out.set(id, { x: box.x + box.w / 2, y: box.y + box.h / 2 });

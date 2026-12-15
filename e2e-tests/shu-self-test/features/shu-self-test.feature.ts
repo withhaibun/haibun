@@ -34,6 +34,7 @@ import { page } from "@haibun/web-playwright/waypoints/backgrounds/page.feature.
 import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
 import { CONCERN_ATTRIBUTE, attributeSelector, concernOfElement, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { views } from "@haibun/shu/waypoints/backgrounds/views.feature.ts";
+import { VIEW } from "@haibun/shu/page/graph/domains/views.js";
 import { concernLocator } from "@haibun/shu/test/step-ui.js";
 import { featureNodeId, waypointNodeId } from "@haibun/shu/page/derivations/project-domain-chain.js";
 import { waypointNodeKind } from "@haibun/shu/page/domains/graph.js";
@@ -354,6 +355,15 @@ export const features: TKirejiExport = {
 		"The graph view holds its options in named groups. Each group opens from its own head icon. The layout group holds every control that determines how the graph is placed. Opening it shows the orientation, the view type, the grouping and the depth together. The page doesn't split them across separate toolbars.",
 		inElement({ container: PANES.GRAPH, what: `click ${LAYOUT_SETTINGS}` }),
 		inElement({ container: PANES.GRAPH, what: page.waitFor(T["polymorphic-view-type"]) }),
+
+		scenario({ scenario: "The graph view draws its records as each lane layout" }),
+
+		"The gantt places each task on a calendar and the sequence places each record against the actor it names, both from one interval model of the records the view draws. The spine places the records along the order they were made. Each layout comes to rest, and a screenshot then captures it. The view returns to the force layout the later scenarios read.",
+		...[VIEW.gantt, VIEW.sequence, VIEW.spine, VIEW.force].flatMap((view) => [
+			inElement({ container: PANES.GRAPH, what: setValue({ what: q(view), field: T["polymorphic-view-type"] }) }),
+			views.graphIsAtRest(PANES.GRAPH),
+			"take a screenshot",
+		]),
 
 		scenario({ scenario: "Write the standalone HTML report mid-feature" }),
 

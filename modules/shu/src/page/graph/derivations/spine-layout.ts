@@ -5,14 +5,15 @@
  *
  * Reads general link relations (`LinkRelations`) rather than concrete domain types so actualities, proof DAGs, discourse
  * threads, and arbitrary cyclic graphs share one deterministic `O(|V| + |E|)` geometry. Coordinates follow Three.js
- * world axes (`+y` up, `-y` down), spaced using standard chip bounds (`collideRadius` and `chipTextHeight`).
+ * world axes (`+y` up, `-y` down), spaced using standard chip bounds (`labelHalfWidth` and `chipTextHeight`).
  */
 import { stronglyConnected } from "@haibun/core/lib/records/derivations/strongly-connected.js";
 import { itemAt, valueAt } from "@haibun/core/lib/domains/item-at.js";
 import { isReplyEdge, isSubPropertyOf, LinkRelations } from "@haibun/core/lib/domains/resources.js";
-import { chipTextHeight, collideRadius, truncateLabel } from "./layout-forces.js";
+import { chipTextHeight, labelHalfWidth } from "./layout-forces.js";
+import { orderTimeOf } from "./time-axis.js";
 import { linkKey } from "./model-hash.js";
-import type { SeqEdge, SeqNode } from "./sequence-model.js";
+import type { TIntervalEdge, TIntervalNode } from "./interval-model.js";
 
 /** Edge classifications used by RenderType link width and curvature hooks. */
 export const SPINE_EDGE_ROLE = { trunk: "trunk", branch: "branch", cross: "cross" } as const;
@@ -87,11 +88,9 @@ export function spineLinkCurvature(info: TSpineEdgeInfo | undefined): number {
 	return CROSS_LINK_CURVATURE;
 }
 
-const finiteTimeOf = (t: number | undefined): number => (typeof t === "number" && Number.isFinite(t) ? t : Number.POSITIVE_INFINITY);
+const compareNodes = (a: TIntervalNode, b: TIntervalNode): number => orderTimeOf(a.__t) - orderTimeOf(b.__t) || a.id.localeCompare(b.id);
 
-const compareNodes = (a: SeqNode, b: SeqNode): number => finiteTimeOf(a.__t) - finiteTimeOf(b.__t) || a.id.localeCompare(b.id);
-
-const chipHalfWidth = (n: SeqNode): number => collideRadius({ name: truncateLabel(n.displayLabel ?? n.id) });
+const chipHalfWidth = (n: TIntervalNode): number => labelHalfWidth(n.displayLabel ?? n.id);
 
 type CandidateParent = { parentId: string; isContainment: boolean; key: string };
 
@@ -104,7 +103,7 @@ function stronglyConnectedComponents(ids: readonly string[], candidates: Readonl
 }
 
 /** Builds an acyclic spanning forest from hierarchical candidate parent edges using Tarjan SCC + intra-SCC BFS. */
-function buildSpanningForest(nodeById: ReadonlyMap<string, SeqNode>, orderedIds: readonly string[], edges: readonly SeqEdge[], relations: TSpineRelations): TreeForest {
+function buildSpanningForest(nodeById: ReadonlyMap<string, TIntervalNode>, orderedIds: readonly string[], edges: readonly TIntervalEdge[], relations: TSpineRelations): TreeForest {
 	const candidates = new Map<string, CandidateParent[]>(orderedIds.map((id) => [id, []]));
 	for (const e of edges) {
 		if (e.from === e.to || !nodeById.has(e.from) || !nodeById.has(e.to)) continue;
@@ -112,8 +111,8 @@ function buildSpanningForest(nodeById: ReadonlyMap<string, SeqNode>, orderedIds:
 		if (!isContainment && !relations.attachmentPredicates.has(e.predicate)) continue;
 		valueAt(candidates, e.from, CHILDREN_ERR).push({ parentId: e.to, isContainment, key: linkKey({ source: e.from, target: e.to, predicate: e.predicate }) });
 	}
-	const nodeOf = (id: string): SeqNode => valueAt(nodeById, id, CHILDREN_ERR);
-	const byIdOrder = (id: string): SeqNode => nodeOf(id);
+	const nodeOf = (id: string): TIntervalNode => valueAt(nodeById, id, CHILDREN_ERR);
+	const byIdOrder = (id: string): TIntervalNode => nodeOf(id);
 	const sortCandidates = (list: CandidateParent[]): CandidateParent[] =>
 		[...list].sort((a, b) => Number(b.isContainment) - Number(a.isContainment) || compareNodes(byIdOrder(a.parentId), byIdOrder(b.parentId)));
 
@@ -187,7 +186,7 @@ function buildSpanningForest(nodeById: ReadonlyMap<string, SeqNode>, orderedIds:
 }
 
 /** Deterministic Kahn sort over `orderPredicates` among a subset of nodes (breaking ties and order cycles by `compareNodes`). */
-function orderSubset(subset: readonly string[], predToSucc: ReadonlyMap<string, Set<string>>, nodeById: ReadonlyMap<string, SeqNode>): string[] {
+function orderSubset(subset: readonly string[], predToSucc: ReadonlyMap<string, Set<string>>, nodeById: ReadonlyMap<string, TIntervalNode>): string[] {
 	if (subset.length <= 1) return [...subset];
 	const set = new Set(subset);
 	const inDegree = new Map<string, number>(subset.map((id) => [id, 0]));
@@ -236,7 +235,13 @@ function orderSubset(subset: readonly string[], predToSucc: ReadonlyMap<string, 
 type SpineExtraction = { components: string[][]; trunkSet: Set<string>; branchRootsByTrunk: Map<string, string[]> };
 
 /** Determines which ordered container bands unfold onto the trunk when `orderPredicates` edges exist. */
-function orderedSpineForComponent(rootId: string, forest: TreeForest, nodeById: ReadonlyMap<string, SeqNode>, edges: readonly SeqEdge[], relations: TSpineRelations): string[] {
+function orderedSpineForComponent(
+	rootId: string,
+	forest: TreeForest,
+	nodeById: ReadonlyMap<string, TIntervalNode>,
+	edges: readonly TIntervalEdge[],
+	relations: TSpineRelations,
+): string[] {
 	const containmentPairs = new Set<string>();
 	for (const e of edges) {
 		if (relations.containmentPredicates.has(e.predicate)) containmentPairs.add(`${e.from}->${e.to}`);
@@ -273,7 +278,7 @@ function orderedSpineForComponent(rootId: string, forest: TreeForest, nodeById: 
 }
 
 /** Heavy-path spine when sequential order edges are absent: descends greedily into the largest-mass child. */
-function heavyPathForComponent(rootId: string, forest: TreeForest, mass: ReadonlyMap<string, number>, nodeById: ReadonlyMap<string, SeqNode>): string[] {
+function heavyPathForComponent(rootId: string, forest: TreeForest, mass: ReadonlyMap<string, number>, nodeById: ReadonlyMap<string, TIntervalNode>): string[] {
 	const trunk: string[] = [rootId];
 	let curr = rootId;
 	while (true) {
@@ -294,8 +299,8 @@ function extractSpines(
 	forest: TreeForest,
 	orderedComponentRoots: readonly string[],
 	mass: ReadonlyMap<string, number>,
-	nodeById: ReadonlyMap<string, SeqNode>,
-	edges: readonly SeqEdge[],
+	nodeById: ReadonlyMap<string, TIntervalNode>,
+	edges: readonly TIntervalEdge[],
 	relations: TSpineRelations,
 	hasOrderEdges: boolean,
 ): SpineExtraction {
@@ -315,7 +320,7 @@ function extractSpines(
 }
 
 /** Computes a balanced vertical span in world units for each branch subtree so sibling bands never collide. */
-function measureBranchSpans(nodes: ReadonlyArray<SeqNode>, forest: TreeForest, chipH: number): Map<string, number> {
+function measureBranchSpans(nodes: ReadonlyArray<TIntervalNode>, forest: TreeForest, chipH: number): Map<string, number> {
 	const spans = new Map<string, number>();
 	const measure = (id: string): number => {
 		const held = spans.get(id);
@@ -342,7 +347,7 @@ function placeBranchSubtree(
 	side: Side,
 	ctx: {
 		parentHalfW: number;
-		nodeById: ReadonlyMap<string, SeqNode>;
+		nodeById: ReadonlyMap<string, TIntervalNode>;
 		forest: TreeForest;
 		spans: ReadonlyMap<string, number>;
 		chipH: number;
@@ -371,10 +376,10 @@ function placeBranchSubtree(
 
 /** Places disconnected or cross-edge-only nodes outside the branch horizontal envelope without overlap. */
 function placeMarginNodes(
-	anchors: readonly SeqNode[],
-	isolated: readonly SeqNode[],
-	edges: readonly SeqEdge[],
-	nodeById: ReadonlyMap<string, SeqNode>,
+	anchors: readonly TIntervalNode[],
+	isolated: readonly TIntervalNode[],
+	edges: readonly TIntervalEdge[],
+	nodeById: ReadonlyMap<string, TIntervalNode>,
 	positions: Map<string, { x: number; y: number }>,
 	chipH: number,
 ): void {
@@ -428,7 +433,7 @@ function placeMarginNodes(
 /**
  * Computes deterministic `{ x, y }` placements, trunk sequence, branch sides, and per-link structural roles for `nodes` and `edges`.
  */
-export function spineLayout(nodes: ReadonlyArray<SeqNode>, edges: ReadonlyArray<SeqEdge>, relations: TSpineRelations): TSpineModel {
+export function spineLayout(nodes: ReadonlyArray<TIntervalNode>, edges: ReadonlyArray<TIntervalEdge>, relations: TSpineRelations): TSpineModel {
 	if (nodes.length === 0) return { positions: new Map(), trunkIds: [], branchSides: new Map(), edgeRoles: new Map() };
 	const nodeById = new Map(nodes.map((n) => [n.id, n] as const));
 	const sortedNodes = [...nodes].sort(compareNodes);

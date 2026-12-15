@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { layeredLayout, PIXEL_METRICS } from "./layered-layout.js";
+import { layeredLayout } from "./layered-layout.js";
+import { CHIP_METRICS } from "./layered-solver.js";
 import type { TGraph } from "../../domains/graph.js";
 
 const chain: TGraph = {
@@ -16,7 +17,7 @@ const chain: TGraph = {
 
 describe("layeredLayout", () => {
 	it("lays a chain out in flow order along the layer axis (LR → increasing x)", () => {
-		const out = layeredLayout({ ...chain, direction: "LR" }, PIXEL_METRICS);
+		const out = layeredLayout({ ...chain, direction: "LR" }, CHIP_METRICS);
 		const ax = out.nodes.get("a")?.x ?? 0;
 		const bx = out.nodes.get("b")?.x ?? 0;
 		const cx = out.nodes.get("c")?.x ?? 0;
@@ -25,13 +26,13 @@ describe("layeredLayout", () => {
 	});
 
 	it("TB lays the same chain out top-to-bottom (increasing y), not by x", () => {
-		const out = layeredLayout({ ...chain, direction: "TB" }, PIXEL_METRICS);
+		const out = layeredLayout({ ...chain, direction: "TB" }, CHIP_METRICS);
 		expect((out.nodes.get("a")?.y ?? 0) < (out.nodes.get("b")?.y ?? 0)).toBe(true);
 		expect((out.nodes.get("b")?.y ?? 0) < (out.nodes.get("c")?.y ?? 0)).toBe(true);
 	});
 
 	it("RL reverses the flow (a ends up to the right of c)", () => {
-		const out = layeredLayout({ ...chain, direction: "RL" }, PIXEL_METRICS);
+		const out = layeredLayout({ ...chain, direction: "RL" }, CHIP_METRICS);
 		expect((out.nodes.get("a")?.x ?? 0) > (out.nodes.get("c")?.x ?? 0)).toBe(true);
 	});
 
@@ -48,7 +49,7 @@ describe("layeredLayout", () => {
 			],
 			direction: "LR",
 		};
-		const out = layeredLayout(branch, PIXEL_METRICS);
+		const out = layeredLayout(branch, CHIP_METRICS);
 		const x = out.nodes.get("x");
 		const y = out.nodes.get("y");
 		if (!x || !y) throw new Error("missing");
@@ -68,7 +69,7 @@ describe("layeredLayout", () => {
 			groups: { G: { label: "Group" } },
 			direction: "LR",
 		};
-		const out = layeredLayout(g, PIXEL_METRICS);
+		const out = layeredLayout(g, CHIP_METRICS);
 		const box = out.groups.find((x) => x.id === "G");
 		const a = out.nodes.get("a");
 		if (!box || !a) throw new Error("missing");
@@ -80,7 +81,7 @@ describe("layeredLayout", () => {
 
 	it("a parent group encloses its child group (nesting)", () => {
 		const g: TGraph = { nodes: [{ id: "a", label: "A", group: "child" }], edges: [], groups: { parent: { label: "P" }, child: { label: "C", parent: "parent" } }, direction: "LR" };
-		const out = layeredLayout(g, PIXEL_METRICS);
+		const out = layeredLayout(g, CHIP_METRICS);
 		const p = out.groups.find((x) => x.id === "parent");
 		const c = out.groups.find((x) => x.id === "child");
 		if (!p || !c) throw new Error("missing");
@@ -99,7 +100,7 @@ describe("the parts of a node", () => {
 	};
 
 	it("take the layer next to their whole, however deep each part goes", () => {
-		const out = layeredLayout(parts, PIXEL_METRICS);
+		const out = layeredLayout(parts, CHIP_METRICS);
 		const y = (id: string): number | undefined => out.nodes.get(id)?.y;
 		expect(y("leaf"), "a leaf part takes the layer of its sibling that has parts, not the deepest layer").toBe(y("mid"));
 		expect(y("a")).not.toBe(y("mid"));
@@ -111,7 +112,7 @@ describe("the parts of a node", () => {
 			nodes: [{ id: "whole", label: "whole" }, ...Array.from({ length: 20 }, (_, i) => ({ id: `p${i}`, label: "part" }))],
 			edges: Array.from({ length: 20 }, (_, i) => ({ from: `p${i}`, to: "whole" })),
 		};
-		const out = layeredLayout(many, PIXEL_METRICS);
+		const out = layeredLayout(many, CHIP_METRICS);
 		const rows = new Set(Array.from({ length: 20 }, (_, i) => out.nodes.get(`p${i}`)?.y));
 		const columns = new Set(Array.from({ length: 20 }, (_, i) => out.nodes.get(`p${i}`)?.x));
 		expect(rows.size, "20 parts in rows of 8").toBe(3);

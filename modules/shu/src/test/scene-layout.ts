@@ -10,7 +10,7 @@ import { Access, BODY_LABEL, HAS_BODY_EDGE, LinkRelations } from "@haibun/core/l
 import { DataPipeline } from "../page/graph/pipelines/data-pipeline.js";
 import { buildRenderTypeRegistry, type RenderType } from "../page/graph/components/render-type.js";
 import { visibleGraphModel } from "../page/graph/derivations/scene-data.js";
-import { seqNodesOf, type SeqNode } from "../page/graph/derivations/sequence-model.js";
+import { intervalNodesOf, type TIntervalNode } from "../page/graph/derivations/interval-model.js";
 import { forceLayout } from "../page/graph/derivations/polymorphic-layout.js";
 import {
 	ENCLOSURE_PAD,
@@ -25,8 +25,7 @@ import {
 } from "../page/graph/derivations/grouping.js";
 import { groupCellSize } from "../page/graph/derivations/group-grid.js";
 import { drawnSummaryOf } from "../page/graph/derivations/effort-forecast.js";
-import { ganttPlacementOf, type GanttScale, type GanttTarget, type TLanePlace } from "../page/graph/derivations/gantt-layout.js";
-import { drawsGroups, type Adornment } from "../page/graph/derivations/graph-layout.js";
+import { drawsGroups, type TRuler } from "../page/graph/derivations/interval-model.js";
 import { markHalfExtent } from "../page/graph/components/node-shapes.js";
 import { VIEW, type ViewType } from "../page/graph/domains/views.js";
 import { isPlaced, linkEndId, type FGLink, type FGNode, type XYZ } from "../page/graph/domains/graph-types.js";
@@ -180,35 +179,21 @@ export class SceneLayout {
 	#quads: TQuad[] = [];
 	#clusters: TCluster[] = [];
 	#model?: GraphModel;
-	#seqNodes?: SeqNode[];
+	#seqNodes?: TIntervalNode[];
 	#lastModelHash?: number;
 	#links: FGLink[] = [];
-	#ganttTargets = new Map<string, GanttTarget>();
-	#lanePlaces = new Map<string, TLanePlace>();
-	#ganttScale?: GanttScale;
-	/** The axis and section headings a calendar draws, null off a calendar. */
-	adornment: Adornment = null;
 	#anchors = new Map<string, GroupAnchor>();
 	#sizes = new Map<string, { w: number; h: number }>();
 	readonly #renderTypes = buildRenderTypeRegistry(
-		{
-			ganttTarget: (id) => this.#ganttTargets.get(id),
-			lanePlace: (id) => this.#lanePlaces.get(id),
-			ganttPlacement: () => ganttPlacementOf(this.#ganttScale, this.#ganttTargets),
-			drawnSummary: () => drawnSummaryOf(this.#visible().nodes, this.pipeline.renderableQuads(), messageRelOf, Date.now()),
-		},
-		{
-			seqNodes: () => this.#sequenceNodes(),
-			seqEdges: () => this.#visible().edges.map((e) => ({ from: e.from, to: e.to, predicate: e.predicate })),
-			seqOptions: () => ({ labelOf: (id) => id, actorEdges: { from: new Set<string>(), to: new Set<string>() } }),
-		},
+		{ intervals: () => this.pipeline.intervals, drawnSummary: () => drawnSummaryOf(this.#visible().nodes, this.pipeline.renderableQuads(), messageRelOf, Date.now()) },
+		{ nodes: () => this.#intervalNodes(), edges: () => this.#visible().edges },
 	);
 	readonly pipeline: DataPipeline;
 
 	constructor(options: TLayoutOptions) {
 		this.options = options;
 		this.pipeline = new DataPipeline({
-			viewType: () => this.options.viewType,
+			intervalLayout: () => this.renderType.intervals,
 			flatten: () => this.#effective().flatten,
 			grouped: () => this.#effective().grouped,
 			groupBy: () => this.options.groupBy,
@@ -226,29 +211,21 @@ export class SceneLayout {
 			validTimeFieldFor: (type) => (type === MESSAGE ? MESSAGE_VALID_TIME : GENERATED),
 			groupAnchors: () => this.#anchors,
 			groupSizes: () => this.#sizes,
-			setGanttTargets: (targets, places) => {
-				this.#ganttTargets = targets;
-				this.#lanePlaces = places;
-			},
-			setGanttScale: (scale) => {
-				this.#ganttScale = scale;
-			},
-			setGanttAdornment: (adornment) => {
-				this.adornment = adornment;
-			},
-			setGanttShapeSig: () => undefined,
+			actorEdges: () => ({ from: new Set<string>(), to: new Set<string>() }),
+			actorLabel: (id) => id,
+			marksResized: () => undefined,
 			zFactor: () => this.renderType.zFactor,
 			laneZ: (id) => this.renderType.lanePlacement(id)?.z,
-			lanePinXY: (id) => {
-				const lp = this.renderType.lanePlacement(id);
-				if (!lp) return undefined;
-				const x = lp.x ?? this.renderType.lanePlaneX;
-				return x === undefined ? undefined : { x, y: lp.y };
-			},
+			lanePinXY: (id) => this.renderType.lanePlacement(id),
 			userPinXY: (id) => this.userPins.get(id),
 			startNewcomerPop: () => undefined,
 			taskStates: () => new Map(),
 		});
+	}
+
+	/** The ruler and section headings a calendar draws, null off a calendar. */
+	get ruler(): TRuler | null {
+		return this.pipeline.intervals?.ruler ?? null;
 	}
 
 	get renderType(): RenderType {
@@ -319,7 +296,7 @@ export class SceneLayout {
 
 	/** The box the enclosures draw around each group, by the group's key, where the view draws its groups, each around its members' marks. */
 	boxes(): Map<string, GroupBox> {
-		if (!drawsGroups(this.#effective().grouped, this.adornment)) return new Map();
+		if (!drawsGroups(this.#effective().grouped, this.ruler)) return new Map();
 		const byKey = new Map<string, Array<FGNode & XYZ>>();
 		for (const n of this.nodes) {
 			const key = groupKeyOf(n, this.options.groupBy);
@@ -376,8 +353,8 @@ export class SceneLayout {
 		return this.#model;
 	}
 
-	#sequenceNodes(): SeqNode[] {
-		this.#seqNodes ??= seqNodesOf(this.#visible().nodes, this.pipeline.extractTimes());
+	#intervalNodes(): TIntervalNode[] {
+		this.#seqNodes ??= intervalNodesOf(this.#visible().nodes, this.pipeline.extractTimes());
 		return this.#seqNodes;
 	}
 

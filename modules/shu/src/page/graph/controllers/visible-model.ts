@@ -5,7 +5,7 @@
  */
 import type { GraphModel } from "../../../domains/graph-model.js";
 import { visibleGraph, type TSceneData } from "../derivations/scene-data.js";
-import { seqNodesOf, type SeqNode } from "../derivations/sequence-model.js";
+import { intervalNodesOf, type TIntervalNode } from "../derivations/interval-model.js";
 
 /** What the visible model reads of the scene, each read at the call. */
 export type TVisibleModelDeps = {
@@ -17,7 +17,7 @@ export type TVisibleModelDeps = {
 
 export class VisibleModel {
 	#model?: GraphModel;
-	#seqNodes?: SeqNode[];
+	#intervalNodes?: TIntervalNode[];
 	#pruned = 0;
 
 	constructor(private readonly deps: TVisibleModelDeps) {}
@@ -25,7 +25,7 @@ export class VisibleModel {
 	/** Drops what the last repaint built, so the next read builds the model and its sequence nodes once. */
 	invalidate(): void {
 		this.#model = undefined;
-		this.#seqNodes = undefined;
+		this.#intervalNodes = undefined;
 	}
 
 	/** The model of the nodes and edges the scene shows. */
@@ -43,9 +43,9 @@ export class VisibleModel {
 	}
 
 	/** The model's nodes as the input of the sequence mapper: the id, the type, the role its properties derive and the recorded time. */
-	get seqNodes(): SeqNode[] {
-		if (this.#seqNodes) return this.#seqNodes;
-		this.#seqNodes = seqNodesOf(this.model.nodes, this.deps.times());
-		return this.#seqNodes;
+	get intervalNodes(): TIntervalNode[] {
+		if (this.#intervalNodes) return this.#intervalNodes;
+		this.#intervalNodes = intervalNodesOf(this.model.nodes, this.deps.times());
+		return this.#intervalNodes;
 	}
 }
