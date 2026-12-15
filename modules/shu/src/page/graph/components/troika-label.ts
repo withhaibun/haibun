@@ -24,7 +24,9 @@ import { Text, configureTextBuilder } from "troika-three-text";
 import type { TCarriedLabelFont } from "../../../domains/hydration.js";
 import { UNCOVERED_FLAGS, coveredText, symbolFonts } from "../../../derivations/carried-label-font.js";
 import { FULL_BURN, GLOW_SPREAD, type GlowThree, MarkGlow, makeGlow } from "../derivations/highlight.js";
-import type { LabelVisual, NodeVisual, Obj3D } from "../domains/graph-types.js";
+import type { LabelVisual, NodeVisual, Obj3D, TPlaneExtent, TReach } from "../domains/graph-types.js";
+import { LABEL_PLATE_PAD } from "../derivations/layout-forces.js";
+import { highlightRecolor, type TMarkColors } from "./scene-theme.js";
 
 /** The font of a page's labels. A served page reads the font shu serves beside its bundle, and troika looks up a character
  *  that font lacks at `fallbacks`, an absolute address, since troika reads it in a worker. A page that carries a record of
@@ -60,7 +62,9 @@ export type TTextAnchor = { x: "left" | "center" | "right"; y: "top" | "middle" 
 
 /** A chip's text starts at the node's point, its top-left corner, and flows right and down, so the point stays visible
  *  against the axes. A centred anchor places the point inside the chip. */
-const CHIP_ANCHOR: TTextAnchor = { x: "left", y: "top" };
+export const CHIP_ANCHOR: TTextAnchor = { x: "left", y: "top" };
+/** A chip on a calendar's lane starts at its point and is centred on the lane, as every mark of a row is. */
+export const LANE_CHIP_ANCHOR: TTextAnchor = { x: "left", y: "middle" };
 
 /** Returns troika's SDF text of `content` in `color`, `fontSize` world units tall, standing at `anchor` against its position,
  *  drawn over the scene without depth. */
@@ -90,7 +94,7 @@ export type ChipThree = GlowThree & {
 	Group: new () => Obj3D;
 	Mesh: new (geometry: unknown, material: unknown) => Obj3D;
 	PlaneGeometry: new (w: number, h: number) => unknown;
-	MeshBasicMaterial: new (params: Record<string, unknown>) => { opacity: number; transparent: boolean };
+	MeshBasicMaterial: new (params: Record<string, unknown>) => { opacity: number; transparent: boolean; color: { set(css: string): void } };
 };
 
 type ChipDeps = {
@@ -100,8 +104,10 @@ type ChipDeps = {
 	borderColor: string; // the chip's own edge, so a pale type colour still has a shape against a light page
 	badge: { surface: string; text: string }; // the avatar badge's surface and its initials, a contrasting pair of the theme's
 	highlightColor: string; // the colour the active-node glow is drawn in when the chip wears one (setHighlighted)
+	highlighted: TMarkColors | undefined; // the colours the chip takes while highlighted, where the palette states them (highlightRecolor)
 	avatar?: string; // the type's initials, badged at the chip's leading edge; absent for a chip without a type to show
 	showLabel: boolean; // false collapses the chip to a compact coloured marker centred on its point
+	anchor: TTextAnchor; // where the chip's text stands against its point
 	laidOut: () => void; // called each time the chip is laid out from measured text, which arrives off the main thread, so a resting scene draws it
 };
 /** Side length (in fontSize units) of the square marker drawn when labels are hidden. */
@@ -134,12 +140,13 @@ export function chipGeometry(textBounds: readonly [number, number, number, numbe
 	const margin = fontSize * PICK_MARGIN;
 	const w = leadX + (maxX - minX) + fontSize * PAD_X + margin; // avatar + text width + right pad + left margin
 	const h = maxY - minY + fontSize * PAD_Y + margin; // text height + bottom pad + top margin
+	const cy = maxY + margin - h / 2; // the margin above the text's top
 	const badgeW = leadX > 0 ? leadX - fontSize * AVATAR_GAP + margin : undefined;
 	return {
 		w,
 		h,
 		cx: -margin + w / 2,
-		cy: margin - h / 2,
+		cy,
 		...(badgeW !== undefined ? { badge: { w: badgeW, cx: -margin + badgeW / 2 } } : {}),
 		// The chip's edge: a hairline beyond the background on every side. A type colour is a light pastel, so on the
 		// light theme a chip and the page are near the same value, without an edge the chip doesn't have a shape at all.
@@ -184,6 +191,7 @@ export function makeTroikaChip(label: string, bgColor: string, three: ChipThree,
 	// The chip's glow sizes to its measured box, which the async text layout supplies (or compact geometry when unlabelled);
 	// a glow built before that sizes itself on the next layout.
 	let box: { w: number; h: number; cx: number; cy: number } | undefined;
+	let drawn: TPlaneExtent | undefined;
 	const glow = new MarkGlow(
 		() => {
 			const g = makeGlow(three, d.highlightColor, d.renderOrder - 1); // behind the chip body
@@ -203,11 +211,12 @@ export function makeTroikaChip(label: string, bgColor: string, three: ChipThree,
 		border.scale.set(g.border.w, g.border.h, 1);
 		border.position.set(g.cx, g.cy, 0);
 		box = { w: g.glow.w, h: g.glow.h, cx: g.cx, cy: g.cy };
+		drawn = { right: [g.cx - g.border.w / 2, g.cx + g.border.w / 2], up: [g.cy - g.border.h / 2, g.cy + g.border.h / 2] };
 		if (glow.isLit) glow.set(true, FULL_BURN);
 	};
 
 	const makeText = (content: string, color: string, renderOrder: number) => {
-		const t = depthlessText(content, { fontSize: d.fontSize, color, renderOrder, anchor: CHIP_ANCHOR });
+		const t = depthlessText(content, { fontSize: d.fontSize, color, renderOrder, anchor: d.anchor });
 		t.outlineWidth = CHIP_OUTLINE;
 		t.outlineColor = color;
 		return t;
@@ -225,6 +234,15 @@ export function makeTroikaChip(label: string, bgColor: string, three: ChipThree,
 		avatarBg = new three.Mesh(sharedPlane, avatarMaterial);
 		avatarBg.renderOrder = d.renderOrder + 1; // over the chip background, under both texts
 	}
+
+	const recolor = highlightRecolor({ fill: bgColor, text: d.textColor, outline: d.borderColor }, d.highlighted, (colors) => {
+		bgMaterial.color.set(colors.fill);
+		borderMaterial.color.set(colors.outline);
+		if (text) {
+			text.color = colors.text;
+			text.outlineColor = colors.text;
+		}
+	});
 
 	group.add(border);
 	group.add(bg);
@@ -281,7 +299,10 @@ export function makeTroikaChip(label: string, bgColor: string, three: ChipThree,
 		get layingOut() {
 			return measuring > 0;
 		},
-		setHighlighted: (on, burn) => glow.set(on, burn),
+		setHighlighted: (on, burn) => {
+			glow.set(on, burn);
+			recolor(on);
+		},
 		get opacity() {
 			return bgMaterial.opacity;
 		},
@@ -301,14 +322,28 @@ export function makeTroikaChip(label: string, bgColor: string, three: ChipThree,
 		faceCamera(q) {
 			group.quaternion?.copy(q); // a Mesh group does not billboard on its own, orient it each frame
 		},
+		drawn: () => drawn,
 	};
+}
+
+/** Returns what a painted shape and its labels draw together. A label stands on the plane the mark faces at its position, whose z is
+ *  the plane's right and whose y is its up, and reaches its measured bounds from there. */
+function drawnWithLabels(shape: TPlaneExtent, labels: readonly LabelVisual[]): TPlaneExtent {
+	const reach = (held: TReach, at: number, from: number, to: number): TReach => [Math.min(held[0], at + from), Math.max(held[1], at + to)];
+	return labels.reduce<TPlaneExtent>(({ right, up }, { bounds, object }) => {
+		if (bounds === undefined) return { right, up };
+		return { right: reach(right, object.position.z, bounds[0], bounds[2]), up: reach(up, object.position.y, bounds[1], bounds[3]) };
+	}, shape);
 }
 
 /** Wrap a painted mark (a sprite or a mesh, the non-chip marks) as a NodeVisual: it raycasts as itself, dims through its
  *  material, and billboards natively (a sprite) or is a fixed 3D bar, so facing the camera turns only its `labels`.
  *  `highlight` supplies the THREE slice and colour the active-node glow is built from; the glow rides as a child of the
  *  mark, so it sizes with it (the focus magnifier scales the parent) and works for a painted mark exactly as for a chip. */
-export function spriteVisual(painted: { object: Obj3D; labels: LabelVisual[] }, highlight: { three: GlowThree; color: string; renderOrder: number }): NodeVisual {
+export function spriteVisual(
+	painted: { object: Obj3D; labels: LabelVisual[]; shape: TPlaneExtent },
+	highlight: { three: GlowThree; color: string; renderOrder: number; recolor: (on: boolean) => void },
+): NodeVisual {
 	const obj = painted.object;
 	const material = obj.material;
 	if (material === undefined) throw new Error("spriteVisual: a painted mark dims through its material, which its paint (paintMarkScene) builds");
@@ -337,7 +372,10 @@ export function spriteVisual(painted: { object: Obj3D; labels: LabelVisual[] }, 
 			return glow.isLit;
 		},
 		layingOut: false, // painted when built
-		setHighlighted: (on, burn) => glow.set(on, burn),
+		setHighlighted: (on, burn) => {
+			glow.set(on, burn);
+			highlight.recolor(on);
+		},
 		get opacity() {
 			return material.opacity;
 		},
@@ -348,15 +386,13 @@ export function spriteVisual(painted: { object: Obj3D; labels: LabelVisual[] }, 
 		faceCamera(q) {
 			for (const label of painted.labels) label.faceCamera(q);
 		},
+		drawn: () => drawnWithLabels(painted.shape, painted.labels),
 	};
 }
 
 /** The outline that emphasises a label, in the label's own colour, as a share of its font size: troika reads one font, so
  *  weight is drawn rather than read from a bold face. */
 const EMPHASIS_OUTLINE = "3%";
-
-/** The plate's margin around a label's measured text, in fontSize units. */
-const PLATE_PAD = 0.12;
 
 /** The slice of THREE a label's plate is built from. */
 export type PlateThree = {
@@ -371,7 +407,7 @@ export type TLabelPlate = { three: PlateThree; color: string; renderOrder: numbe
 /** Returns the size and centre of a label's plate, in the text's own space: its measured `textBounds` with a margin on every side. */
 export function plateGeometry(textBounds: readonly [number, number, number, number], fontSize: number): { w: number; h: number; cx: number; cy: number } {
 	const [minX, minY, maxX, maxY] = textBounds;
-	const pad = fontSize * PLATE_PAD;
+	const pad = fontSize * LABEL_PLATE_PAD;
 	return { w: maxX - minX + 2 * pad, h: maxY - minY + 2 * pad, cx: (minX + maxX) / 2, cy: (minY + maxY) / 2 };
 }
 
@@ -428,17 +464,21 @@ export function makeTroikaText(
 		plate?: TLabelPlate;
 		fit?: number | undefined;
 		halo?: string;
+		/** The height of a line in font size units, where the room the label takes is reserved for it. */
+		lineHeight?: number;
 	},
 ): LabelVisual {
 	let shown = content;
 	const t = depthlessText(content, d);
+	if (d.lineHeight !== undefined) t.lineHeight = d.lineHeight;
 	if (d.emphasis) {
 		t.outlineWidth = EMPHASIS_OUTLINE;
 		t.outlineColor = d.color;
 	}
-	if (d.halo !== undefined) {
+	let halo = d.halo;
+	if (halo !== undefined) {
 		t.outlineWidth = HALO_OUTLINE;
-		t.outlineColor = d.halo;
+		t.outlineColor = halo;
 	}
 	t.raycast = () => undefined;
 	const plate = d.plate === undefined ? undefined : platedBehind(t, d.plate);
@@ -482,6 +522,14 @@ export function makeTroikaText(
 			t.color = color;
 			if (d.emphasis) t.outlineColor = color;
 		},
+		get halo() {
+			return halo;
+		},
+		set halo(color: string | undefined) {
+			if (halo === undefined || color === undefined) throw new Error(`the label "${content}" was drawn ${halo === undefined ? "without" : "with"} a halo, which it keeps`);
+			halo = color;
+			t.outlineColor = color;
+		},
 		get opacity() {
 			return t.fillOpacity;
 		},
@@ -491,9 +539,8 @@ export function makeTroikaText(
 			if (plate) plate.material.opacity = o;
 			t.visible = o > 0;
 		},
-		get width() {
-			const bounds = t.textRenderInfo?.blockBounds;
-			return bounds === undefined ? 0 : bounds[2] - bounds[0];
+		get bounds() {
+			return t.textRenderInfo?.blockBounds;
 		},
 		faceCamera(q) {
 			t.quaternion.copy(q);

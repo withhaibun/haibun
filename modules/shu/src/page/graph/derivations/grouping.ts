@@ -11,7 +11,8 @@ import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { isSubPropertyOf } from "@haibun/core/lib/domains/resources.js";
 import type { RelOf } from "./gantt-model.js";
-import type { XYZ } from "../domains/graph-types.js";
+import type { TPlaneExtent, TReach, XYZ } from "../domains/graph-types.js";
+import { LABEL_PLATE_PAD } from "./layout-forces.js";
 
 /** A grouping/container axis. `"type"` groups by `@type`; `"role"` by the highest-priority actor a node is attributed to
  *  (the catalog controller's `roleEdgeLabels()`: ontology + concern-catalog derived, ordered by each rel's / consumer edge's DECLARED
@@ -108,6 +109,10 @@ export const GROUP_GAP = 80;
 /** Enclosure box margin from the outermost member, and a floor on each dimension its members spread along. */
 export const ENCLOSURE_PAD = 6;
 export const ENCLOSURE_MIN_THICK = 1;
+/** The height of a group's title, its line's height in font size units, and the room the title takes above its box with its plate. */
+export const ENCLOSURE_LABEL_HEIGHT = 5;
+export const ENCLOSURE_LABEL_LINE_HEIGHT = 1.2;
+export const ENCLOSURE_TITLE_BAND = ENCLOSURE_LABEL_HEIGHT * (ENCLOSURE_LABEL_LINE_HEIGHT + 2 * LABEL_PLATE_PAD);
 /** The thickness of a group box across the plane its members lie on: near none, so its front and back outlines coincide as one. */
 export const ENCLOSURE_FLAT = 1e-3;
 
@@ -181,11 +186,21 @@ const padded = (span: number, pad: number): number => (span > 0 ? Math.max(span 
 
 /** A member's half-extents on each axis about its position. */
 export type THalfExtent = { rx: number; ry: number; rz: number };
+/** What a member draws about its position on each axis, which a mark that doesn't stand centred on its position reaches unevenly. */
+export type TExtent = { x: TReach; y: TReach; z: TReach };
+
+/** Returns the extent of a mark centred on its position. */
+export const centredExtent = ({ rx, ry, rz }: THalfExtent): TExtent => ({ x: [-rx, rx], y: [-ry, ry], z: [-rz, rz] });
+/** Returns the extent of what a mark of a lane view draws: the lane plane holds its right along the time axis z and its up along y. */
+export const lanePlaneExtent = ({ right, up }: TPlaneExtent): TExtent => ({ x: [0, 0], y: up, z: right });
+
+/** Returns the extent a mark draws where the focus scale `k` grows it about its place, which is how the mark is drawn now. */
+export const scaledExtent = ({ x, y, z }: TExtent, k: number): TExtent => ({ x: [x[0] * k, x[1] * k], y: [y[0] * k, y[1] * k], z: [z[0] * k, z[1] * k] });
 
 /** Padded axis-aligned bounding box (centre + size) of a set of placed members; null when the set is empty.
- * `extentOf` supplies each member's own half-extents (a node CHIP is a wide billboard and a calendar's bar spans its time, not a
- * point, so bounds over bare positions leave them poking outside their box). */
-export function groupBounds<M extends XYZ>(members: ReadonlyArray<M>, pad: number, extentOf: (m: M) => THalfExtent): GroupBox | null {
+ * `extentOf` supplies what each member draws (a node CHIP is a wide billboard, a calendar's bar spans its time and its label runs
+ * past it, so bounds over bare positions leave them poking outside their box). */
+export function groupBounds<M extends XYZ>(members: ReadonlyArray<M>, pad: number, extentOf: (m: M) => TExtent): GroupBox | null {
 	if (members.length === 0) return null;
 	let minX = Infinity,
 		minY = Infinity,
@@ -196,12 +211,12 @@ export function groupBounds<M extends XYZ>(members: ReadonlyArray<M>, pad: numbe
 	for (const m of members) {
 		const { x, y, z } = m;
 		const e = extentOf(m);
-		minX = Math.min(minX, x - e.rx);
-		maxX = Math.max(maxX, x + e.rx);
-		minY = Math.min(minY, y - e.ry);
-		maxY = Math.max(maxY, y + e.ry);
-		minZ = Math.min(minZ, z - e.rz);
-		maxZ = Math.max(maxZ, z + e.rz);
+		minX = Math.min(minX, x + e.x[0]);
+		maxX = Math.max(maxX, x + e.x[1]);
+		minY = Math.min(minY, y + e.y[0]);
+		maxY = Math.max(maxY, y + e.y[1]);
+		minZ = Math.min(minZ, z + e.z[0]);
+		maxZ = Math.max(maxZ, z + e.z[1]);
 	}
 	return { cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, cz: (minZ + maxZ) / 2, sx: padded(maxX - minX, pad), sy: padded(maxY - minY, pad), sz: padded(maxZ - minZ, pad) };
 }

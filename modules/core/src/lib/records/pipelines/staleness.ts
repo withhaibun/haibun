@@ -344,6 +344,28 @@ export async function attemptStandingQuery(ports: TStalenessPorts, query: TStand
 	};
 }
 
+// X-DECISION: a subscriber that registers a standing query and reads its verdict next is served by its own call, not by the engine's
+// schedule: a tick shares its rounds with the invalidation queue (`INVALIDATIONS_SHARE`), attempts each queue one level at a time, and one
+// evaluation runs about as long as a tick, so a query registered partway through a long tick waits for the round its turn comes in. The
+// record stays due either way, so the tick evaluates it again on the next write it read, as it does for every later evaluation.
+/** Evaluates the standing query the store holds at `id` where it states no verdict yet, and writes what its attempt states onto its record:
+ *  its first verdict lands with its registration. A query the store doesn't hold, one that already states a verdict, and an attempt that
+ *  didn't complete leave the record as it is: the queue holds an unevaluated query due, so its next tick states what the attempt refused or
+ *  threw on the record, which is where a failed evaluation of a standing query is read. */
+export async function evaluateAtRegistration(ports: TStalenessPorts, id: string): Promise<void> {
+	const held = await ports.asInstance(() => recordOf(ports.store, STANDING_QUERY_LABEL, id, AccessQuery.all));
+	if (held === undefined) return;
+	const query = StandingQuerySchema.parse(held);
+	if (query.verdict !== undefined) return;
+	const attempted = await ports.atLevel(query.accessLevel, () => runOutsideEngineWrite(() => attemptStandingQuery(ports, query))).catch(() => ({ completed: false }) as const);
+	if (!attempted.completed || attempted.fields === undefined) return;
+	await ports.atLevel(query.accessLevel, () =>
+		runEngineWrite(() =>
+			writeAll(ports.store, [{ verb: WRITE_VERB.merge, node: { [NODE_KEY.type]: STANDING_QUERY_LABEL, id, accessLevel: query.accessLevel, ...attempted.fields } }]),
+		),
+	);
+}
+
 // X-DECISION: the keys an evaluation states leave out the assertions the engine wrote of the waypoint query itself. An evaluation that reads
 // the records which reference a passage, as the annotations of a record do, reads the assertions whose `prov:used` names that passage, so
 // each evaluation would read one assertion more than the last, state other keys, and write another assertion, without a fixpoint.

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { computeLayout } from "./graph-layout.js";
 import type { NodeMark } from "../domains/graph-scene.js";
-import { ganttScale, timeToGanttX, GANTT_DAY_W, GANTT_ROW_H } from "./gantt-layout.js";
+import { ganttScale, timeToGanttX, GANTT_DAY_W, GANTT_ROW_H, GANTT_SECTION_GAP, GANTT_SECTION_REACH } from "./gantt-layout.js";
 
 const DAY = 86400000;
 const mark = (id: string, role: NodeMark["role"], over: Partial<NodeMark> = {}): NodeMark => ({
@@ -72,30 +72,35 @@ describe("computeLayout (backend-neutral layout pass)", () => {
 		expect(r.adornment?.ticks.length ?? 0).toBeGreaterThan(0);
 	});
 
-	it("groups the lanes by section, in the order of each section's first start, under a heading lane titled by its record", () => {
+	it("groups the lanes by section, in the order of each section's first start, under a heading titled by its record", () => {
 		const inSection = (id: string, start: string, section: string) =>
 			mark(id, { kind: "time", start: day(start), end: day(start) + DAY, section: { id: section, title: `the ${section}` } }, { kind: "box" });
 		const r = computeLayout([inSection("b1", "2026-06-02", "b"), inSection("a1", "2026-06-01", "a"), inSection("b2", "2026-06-01", "b"), inSection("a2", "2026-06-03", "a")]);
 		const lanes = ["a1", "a2", "b2", "b1"].map((id) => r.placements.get(id)?.y);
-		expect(lanes).toEqual([-1, -2, -4, -5].map((lane) => lane * GANTT_ROW_H));
+		// Each section's first row stands a section gap below the row before it, and its next row a row below that.
+		const firstA = -GANTT_SECTION_GAP;
+		const firstB = firstA - GANTT_ROW_H - GANTT_SECTION_GAP;
+		expect(lanes).toEqual([firstA, firstA - GANTT_ROW_H, firstB, firstB - GANTT_ROW_H]);
 		expect(r.adornment?.sections).toEqual([
-			{ y: -0, title: "the a" },
-			{ y: -3 * GANTT_ROW_H, title: "the b" },
+			{ y: firstA + GANTT_SECTION_REACH, title: "the a" },
+			{ y: firstB + GANTT_SECTION_REACH, title: "the b" },
 		]);
 	});
 
-	it("heads the section of a mark without a time on a lane of its own, after the sections with times", () => {
+	it("heads the section of a mark without a time after the sections with times", () => {
 		const day = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
 		const r = computeLayout([
 			mark("person", { kind: "free", section: { id: "p", title: "People" } }),
 			mark("task", { kind: "time", start: day("2026-06-01"), end: day("2026-06-02"), section: { id: "t", title: "Tasks" } }, { kind: "box" }),
 			mark("note", { kind: "free", section: { id: "t", title: "Tasks" } }),
 		]);
+		const tasks = -GANTT_SECTION_GAP;
+		const people = tasks - GANTT_ROW_H - GANTT_SECTION_GAP;
 		expect(r.adornment?.sections).toEqual([
-			{ y: -0, title: "Tasks" },
-			{ y: -3 * GANTT_ROW_H, title: "People" },
+			{ y: tasks + GANTT_SECTION_REACH, title: "Tasks" },
+			{ y: people + GANTT_SECTION_REACH, title: "People" },
 		]);
-		expect(["task", "note", "person"].map((id) => r.placements.get(id)?.y)).toEqual([-GANTT_ROW_H, -2 * GANTT_ROW_H, -4 * GANTT_ROW_H]);
+		expect(["task", "note", "person"].map((id) => r.placements.get(id)?.y)).toEqual([tasks, tasks - GANTT_ROW_H, people]);
 	});
 
 	it("places a free mark in a mixed set on the calendar's plane, in a lane below the dated ones at the axis start", () => {

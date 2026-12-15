@@ -21,7 +21,7 @@ const boxMark = (zExtent: number, over: Partial<NodeMark> = {}): NodeMark => ({
 // child offsets, colours) is asserted without a GPU. The scene injects the real AFRAME.THREE and makeTroikaText at runtime.
 type RecBox = { geometry: { w: number; h: number; d?: number; turnedY?: number }; material: { color: string }; renderOrder: number; children: unknown[] };
 type RecOutline = { geometry: { of: { w: number; h: number; turnedY: number } }; material: { color: string }; renderOrder: number };
-type RecLabel = LabelVisual & Pick<TMarkLabel, "anchor" | "height" | "colors" | "renderOrder" | "fit"> & { width: number };
+type RecLabel = LabelVisual & Pick<TMarkLabel, "anchor" | "height" | "colors" | "renderOrder" | "fit">;
 
 const v3 = () => {
 	const v = {
@@ -44,8 +44,9 @@ const harness = (): { deps: NodeShapeDeps; labels: RecLabel[] } => {
 			object: { position: v3(), scale: v3(), renderOrder },
 			text,
 			color: colors.text,
+			halo: colors.fill,
 			opacity: 1,
-			width: 0,
+			bounds: undefined,
 			faceCamera: () => undefined,
 			dispose: () => undefined,
 			anchor,
@@ -66,17 +67,23 @@ const harness = (): { deps: NodeShapeDeps; labels: RecLabel[] } => {
 	}
 	class MeshBasicMaterial {
 		constructor(public params: Record<string, unknown>) {}
+		color = { set: (css: string) => (this.params.color = css) };
 	}
 	class Mesh {
 		position = v3();
 		scale = v3();
 		renderOrder = 0;
 		children: unknown[] = [];
-		material: { color: string };
 		geometry: { w: number; h: number; d: number };
-		constructor(geometry: BoxGeometry, material: MeshBasicMaterial) {
+		constructor(
+			geometry: BoxGeometry,
+			private readonly painted: MeshBasicMaterial,
+		) {
 			this.geometry = geometry;
-			this.material = { color: String(material.params.color) };
+		}
+		/** The colour the mesh draws in now, which a highlight sets. */
+		get material(): { color: string } {
+			return { color: String(this.painted.params.color) };
 		}
 		add(o: unknown): void {
 			this.children.push(o);
@@ -91,7 +98,9 @@ const harness = (): { deps: NodeShapeDeps; labels: RecLabel[] } => {
 	class SpriteMaterial {
 		constructor(public params: Record<string, unknown>) {}
 	}
-	class CanvasTexture {}
+	class CanvasTexture {
+		needsUpdate = false;
+	}
 	class PlaneGeometry {
 		turnedY = 0;
 		constructor(
@@ -229,6 +238,18 @@ describe("polymorphic paint (mark → three.js geometry, GPU-free)", () => {
 	});
 });
 
+describe("a bar a highlight recolours", () => {
+	it("draws its fill, its outline and its name in the colours it is given, the name's halo in the fill", () => {
+		const { deps, labels } = harness();
+		const painted = boxShape(boxMark(40), deps);
+		painted.recolor({ fill: "#000", text: "#fff", outline: "#000" });
+		const box = painted.object as unknown as RecBox;
+		expect([box.material.color, (box.children[0] as RecOutline).material.color, labels.map(({ color, halo }) => [color, halo])]).toEqual(["#000", "#000", [["#fff", "#000"]]]);
+		painted.recolor(painted.colors);
+		expect([box.material.color, labels.map(({ color }) => color)]).toEqual([markColors(deps.palette, "colour:Task").fill, [markColors(deps.palette, "colour:Task").text]]);
+	});
+});
+
 describe("a lozenge's canvas", () => {
 	/** What a lozenge's canvas wrote: its font, and the colour and alpha of each fill and text. */
 	type TWritten = { fonts: string[]; fills: number[]; texts: string[] };
@@ -241,6 +262,7 @@ describe("a lozenge's canvas", () => {
 				written.fonts.push(font);
 			},
 			measureText: () => ({ width: 100 }),
+			clearRect: () => undefined,
 			beginPath: () => undefined,
 			moveTo: () => undefined,
 			lineTo: () => undefined,
@@ -256,9 +278,20 @@ describe("a lozenge's canvas", () => {
 		const { deps } = harness();
 		// The canvas this lozenge draws on.
 		vi.stubGlobal("document", { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) });
-		paintMarkScene({ ...chipMark({ kind: "lozenge" }), faint }, deps);
+		const lozenge = paintMarkScene({ ...chipMark({ kind: "lozenge" }), faint }, deps);
+		lastLozenge = lozenge;
 		return written;
 	};
+	let lastLozenge: ReturnType<typeof paintMarkScene> | undefined;
+
+	it("paints itself again in the colours a highlight states, and marks its texture for upload", () => {
+		const written = painted(false);
+		const lozenge = lastLozenge;
+		if (lozenge === undefined) throw new Error("the lozenge wasn't painted");
+		lozenge.recolor({ fill: "#000", text: "#fff", outline: "#000" });
+		expect(written.texts).toEqual(["#111@1", "#fff@1"]);
+		expect((lozenge.object as unknown as { material: { params: { map: { needsUpdate: boolean } } } }).material.params.map.needsUpdate).toBe(true);
+	});
 
 	it("writes its name in the theme's typeface", () => {
 		expect(painted(false).fonts.every((font) => font.endsWith("Theme Sans"))).toBe(true);

@@ -4,6 +4,7 @@
  * class expression, the layout and the order to the store and the URL hash, a change of type keeps what the new type declares, and
  * the summary above the records states the type, the sub-searches and the order outside the settings, across layouts.
  */
+import type { ShuChoices } from "./shu-choices.js";
 import { declaringSteps, newPage, persistedTypeDefinition, serveThePage, setupShuTest, stepsShown } from "../../test/setup.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { TGraphQueryResult } from "@haibun/core/lib/quad-types.js";
@@ -176,6 +177,23 @@ describe("shu-graph-query → viewQuery", () => {
 		}
 		const summary = (el: ShuGraphQuery) => byTarget(el, SHU_TARGETS["query-summary"])?.textContent?.replace(/\s+/g, " ").trim();
 
+		it("states a count being read within the summary's line, so the settings under it keep their place", async () => {
+			const { el, done } = await anIndex("#?label=Email");
+			const next = Promise.withResolvers<TGraphQueryResult>();
+			vi.spyOn(QueryController.prototype, "run").mockReturnValue(next.promise);
+			try {
+				viewQuery.set({ q: "door" }, HASH_WRITE.replacement);
+				const searched = el.executeQuery();
+				await vi.waitFor(() => expect(summary(el)).toContain("Reading the records…"));
+				expect(byTarget(el, SHU_TARGETS["query-summary"])?.querySelector("div"), "a block in the line").toBeNull();
+				next.resolve({ vertices: [], total: 0, saturated: false });
+				await searched;
+			} finally {
+				next.resolve({ vertices: [], total: 0, saturated: false });
+				await done();
+			}
+		});
+
 		it("offers the type's declared sortable fields, writes the order and its direction, and states them in the summary in every layout", async () => {
 			const { el, done } = await anIndex("#?label=Email");
 			try {
@@ -222,10 +240,10 @@ describe("shu-graph-query → viewQuery", () => {
 		it("writes a sub-search as a value restriction of the class expression, beside the expression a reader wrote, and states it outside the settings", async () => {
 			const { el, done } = await anIndex(`#?label=Email&x=${encodeURIComponent('subject value "Minutes"')}`);
 			try {
-				const folder = byTarget<HTMLSelectElement>(el, SHU_TARGETS["sub-search"]("folder"));
+				const folder = byTarget<ShuChoices>(el, SHU_TARGETS["sub-search"]("folder"));
 				if (folder === undefined) throw new Error("the settings don't offer the folder's sub-search");
-				folder.value = "INBOX";
-				folder.dispatchEvent(new Event("change"));
+				await folder.updateComplete;
+				folder.shadowRoot?.querySelector<HTMLInputElement>('input[value="INBOX"]')?.click();
 				await el.updateComplete;
 				expect(viewQuery.current.x).toBe('(subject value "Minutes") and (folder value "INBOX")');
 				expect(byTarget<HTMLInputElement>(el, SHU_TARGETS.expression)?.value, "the expression a reader wrote").toBe('subject value "Minutes"');

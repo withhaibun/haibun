@@ -17,6 +17,7 @@ import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 const CAPTURE_TAIL_MS = 2000;
 
 const cycles = (narrator: Narrator): IStepperCycles => ({
+	getConcerns: () => ({ phrases: { feature: "Feature", scenario: "Scenario" } }),
 	async startFeature({ resolvedFeature }: TStartFeature) {
 		narrator.renderedAudio = await narratedAudio(narrator.speech, resolvedFeature);
 		if (narrator.captureStart) {

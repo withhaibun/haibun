@@ -41,8 +41,11 @@ import { hypermediaDomainMap, refTargetOf } from "./domains.js";
 import { jsonSchemaFor } from "./json-schema-of.js";
 import { unwrap, unwrapToShape, zodTypeLabel } from "./zod-unwrap.js";
 import { ellipsize } from "./util.js";
+import { plainText } from "./markdown-parser.js";
+import { MEDIA_TYPE } from "./media-types.js";
 import { itemAt } from "./item-at.js";
 import { DEFAULT_SORT_ORDER, relOf, SORT_ORDER } from "./type-fields.js";
+import { isSubPropertyOf } from "./link-relations.js";
 import { isVocabularyEdge, QuerySurfaceSchema, REACHED_BY, type TQuerySurface, type TReachedBy } from "./query-surface.js";
 import { assertIndexView, assertTallies } from "./concern-tallies.js";
 import { statedLandings } from "./type-groups.js";
@@ -68,6 +71,7 @@ import {
 	resolveDeclaredLabel,
 	resolveFromCandidates,
 	shortestBody,
+	statedMediaOf,
 	type TDeclaredTitle,
 	titledByOf,
 	type TTitledBy,
@@ -136,6 +140,24 @@ export function queryableFields(domain: { schema: z.ZodType | undefined; topolog
 	for (const [field, zodField] of Object.entries(schemaShape(domain.schema))) if (boundedPrimitiveKind(zodField) !== undefined) out.add(field);
 	out.delete(topology.id);
 	return [...out].sort();
+}
+
+/** The field that states when what a record records happened: the declared `defaultSort`, else the one property whose rel is
+ *  beneath `startTime`, else `generatedAtTime`, the time the record was written. A type with several properties beneath
+ *  `startTime` and no `defaultSort` is refused, so its time doesn't depend on the order its properties are declared in. */
+export function validTimeFieldOf(topology: THypermediaTopology): string {
+	if (topology.defaultSort !== undefined) return topology.defaultSort;
+	const started = Object.entries(topology.properties).flatMap(([field, def]) => (isSubPropertyOf(relOf(def), LinkRelations.START_TIME.rel) ? [field] : []));
+	if (started.length > 1)
+		throw new Error(`${topology.persistedAs} declares ${started.join(", ")} beneath startTime; declare defaultSort to name the one that states when a record happened`);
+	return started[0] ?? LinkRelations.GENERATED_AT_TIME.rel;
+}
+
+/** When what a record records happened: the value of its type's `validTimeField`, else its `generatedAtTime`, which every record
+ *  states. A record whose type's time field is optional and that doesn't state it is placed by when it was written. */
+export function validTimeOf(record: Readonly<Record<string, unknown>>, validTimeField: string): string | undefined {
+	const at = record[validTimeField] ?? record[LinkRelations.GENERATED_AT_TIME.rel];
+	return typeof at === "string" ? at : at instanceof Date ? at.toISOString() : undefined;
 }
 
 /** The fields a read of a persisted type may order its records by, which each store accepts and refuses another: its declared
@@ -454,7 +476,7 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>, 
 			sortable: sortableFields({ schema: domain.schema, topology }),
 			defaultOrder: { field: sortFieldOf(topology), order: DEFAULT_SORT_ORDER },
 			accessLevels: [...levelsOf(topology)],
-			validTimeField: sortFieldOf(topology),
+			validTimeField: validTimeFieldOf(topology),
 			declared: !!domain.ui?.declared,
 			instrumentation: topology.instrumentation === true,
 			configuration: topology.configuration === true,
@@ -724,7 +746,10 @@ export function buildResourceRels(domains: Record<string, TRegisteredDomain>): R
  * A type that doesn't declare one is unaffected; this code doesn't name a type.
  */
 export function composeDisplayLabel(args: TTitleSource): string {
-	return ellipsize(composeTitle(args), MAX_DISPLAY_LABEL_LEN);
+	const { title, markdown } = titleRead(args);
+	// A markdown title reads in a label as its words. One that writes no words, such as an image without alternative text, leaves the
+	// record titled by its id. Truncation follows, so it never cuts markup.
+	return ellipsize(markdown ? plainText(title) || args.id.trim() : title, MAX_DISPLAY_LABEL_LEN);
 }
 
 /** The inputs that title one record. `rels` maps each field of the record's type to its rel. `getProperty` reads one of
@@ -738,19 +763,35 @@ export type TTitleSource = {
 	id: string;
 };
 
-/** Returns the text that titles a record by the priority that `composeDisplayLabel` states. The text doesn't start or end
- *  with whitespace. `composeTitle` doesn't bound the text to `MAX_DISPLAY_LABEL_LEN`, so a caller bounds it to its own
- *  length. */
-export function composeTitle(args: TTitleSource): string {
+/** Returns the text that titles a record by the priority that `composeDisplayLabel` states, as its source writes it, so a surface
+ *  that renders markdown renders it. The text doesn't start or end with whitespace. `composeTitle` doesn't bound the text to
+ *  `MAX_DISPLAY_LABEL_LEN`, so a caller bounds it to its own length. */
+export const composeTitle = (args: TTitleSource): string => titleRead(args).title;
+
+/** A record's title as its source writes it, and whether that text is markdown: a field its type declares markdown is, as is a
+ *  content field or a linked body unless the record states another media type. A name a type doesn't declare markdown, such as a
+ *  file's name, is its characters. */
+function titleRead(args: TTitleSource): { title: string; markdown: boolean } {
 	const explicit = resolveFromCandidates(args.rels, args.getProperty, DISPLAY_LABEL_EXPLICIT);
 	const declared = explicit ? undefined : resolveDeclaredLabel(args);
-	const shared = explicit || declared ? undefined : resolveFromCandidates(args.rels, args.getProperty, DISPLAY_LABEL_SHARED);
-	const stated = explicit ?? declared ?? shared;
+	const shared =
+		explicit || declared
+			? undefined
+			: DISPLAY_LABEL_SHARED.map((candidate) => ({ rel: candidate.rel, text: resolveFromCandidates(args.rels, args.getProperty, [candidate]) })).find(
+					({ text }) => text !== undefined,
+				);
+	const stated = explicit ?? declared ?? shared?.text;
 	// A record whose media type is JSON holds a document, which titles it by its name, type and id, never by its text.
-	const headline = stated !== undefined && holdsJsonDocument(args.rels, args.getProperty) ? jsonDocumentTitle(stated) : stated;
+	const json = stated !== undefined && holdsJsonDocument(args.rels, args.getProperty);
+	const headline = json ? jsonDocumentTitle(stated) : stated;
 	const body = headline ? undefined : shortestBody(args.bodyContents ?? []);
-	const weak = headline || body ? undefined : resolveFromCandidates(args.rels, args.getProperty, DISPLAY_LABEL_WEAK);
-	return (headline ?? body ?? weak ?? args.id).trim();
+	const written = (headline ?? body)?.trim();
+	if (!written) return { title: (resolveFromCandidates(args.rels, args.getProperty, DISPLAY_LABEL_WEAK) ?? args.id).trim(), markdown: false };
+	const media = statedMediaOf(args.rels, args.getProperty);
+	const content = body !== undefined || shared?.rel === LinkRelations.CONTENT.rel;
+	const markdown =
+		!json && ((declared !== undefined && args.displayLabel?.mediaType === MEDIA_TYPE.markdown) || (content && (media ?? MEDIA_TYPE.markdown) === MEDIA_TYPE.markdown));
+	return { title: written, markdown };
 }
 
 type LabelQuad = { predicate: string; object: unknown; objectType?: string };

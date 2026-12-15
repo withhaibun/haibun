@@ -27,15 +27,15 @@ import { SHU_TAG } from "../../../domains/elements.js";
 import type { ShuElement } from "../../components/shu-element.js";
 import { appAccessLevel } from "../../controllers/view-query-controller.js";
 import { callStep, listRecords } from "../../controllers/read-controller.js";
-import { PROV_WAS_ASSOCIATED_WITH } from "@haibun/core/lib/domains/vocabularies.js";
+import { NAMESPACE, PROV_WAS_ASSOCIATED_WITH } from "@haibun/core/lib/domains/vocabularies.js";
 import { iriIn, namespacesOfType } from "@haibun/core/lib/domains/context-terms.js";
 import { OPEN_ADDRESS, type TPageRefusal } from "../../domains/refusal.js";
 import { pageConcern } from "../../../domains/concern-targets.js";
 import { VIEW } from "../domains/views.js";
 import { MAX_PER_TYPE_LIMIT } from "../domains/snapshot.js";
-import { anyOf, hasValue, manchesterOf, type TClassExpression } from "@haibun/core/lib/records/domains/class-expression.js";
-import { QUEUED_STATUS } from "@haibun/core/lib/records/domains/queue.js";
+import { anyOf, hasValue, manchesterOf } from "@haibun/core/lib/records/domains/class-expression.js";
 import { typesOfGroups } from "../derivations/graph-filter.js";
+import { UNFINISHED_STATUSES } from "@haibun/core/lib/domains/action-status.js";
 
 /** Read the durable options of the given views, keyed by tag: what a scene saves. */
 export function captureScene(views: Array<ShuElement<never> | (Element & { captureSceneState(): Record<string, unknown> })>): TSceneState {
@@ -95,7 +95,14 @@ export const GANTT_SCENE = "tasks-gantt";
 /** The vocabulary that marks a type as part of an exchange: who acted, and what they were allowed. `sec:` is the
  *  capability and key vocabulary; `prov:wasAssociatedWith` is the actor of an activity, which is what a request and a
  *  step each name. A type is in by what it declares, so one added later for this purpose is in without an edit here. */
-const EXCHANGE_IRIS = (iri: string): boolean => iri.startsWith("sec:") || iri === PROV_WAS_ASSOCIATED_WITH;
+const EXCHANGE_PREFIX: keyof typeof NAMESPACE = "sec";
+const EXCHANGE_IRIS = (iri: string): boolean => iri.startsWith(`${EXCHANGE_PREFIX}:`) || iri === PROV_WAS_ASSOCIATED_WITH;
+
+/** The relations the actuality scene's seeds state: the record each follows, or the record of its own type it is part of. */
+const SPINE = { follows: LinkRelations.PRECEDED_BY, partOf: LinkRelations.PART_OF } as const;
+
+/** The relations the tasks gantt scene selects by: a start and an end, a status, and an order in time. */
+const TASK = { start: LinkRelations.START_TIME, end: LinkRelations.END_TIME, status: LinkRelations.ACTION_STATUS, after: LinkRelations.INTERVAL_AFTER } as const;
 
 /**
  * The types the network scene shows, derived from the site's own declarations.
@@ -146,7 +153,7 @@ export function actualitySceneTypes(): string[] {
 		return edgeEntriesOf(label).some(([edgeName, targets]) => {
 			const rel = getFieldRel(label, edgeName);
 			if (rel === undefined) return false;
-			return isSubPropertyOf(rel, LinkRelations.PRECEDED_BY.rel) || (isSubPropertyOf(rel, LinkRelations.PART_OF.rel) && targets.includes(label));
+			return isSubPropertyOf(rel, SPINE.follows.rel) || (isSubPropertyOf(rel, SPINE.partOf.rel) && targets.includes(label));
 		});
 	});
 	if (seeds.length === 0) return [];
@@ -155,7 +162,7 @@ export function actualitySceneTypes(): string[] {
 		edgeEntriesOf(label).some(([edgeName, targets]) => {
 			const rel = getFieldRel(label, edgeName);
 			if (rel === undefined) return false;
-			const attaches = isSubPropertyOf(rel, LinkRelations.PART_OF.rel) || isSubPropertyOf(rel, LinkRelations.WAS_GENERATED_BY.rel);
+			const attaches = isSubPropertyOf(rel, SPINE.partOf.rel) || isSubPropertyOf(rel, LinkRelations.WAS_GENERATED_BY.rel);
 			return attaches && targets.some((t) => seedSet.has(t));
 		}),
 	);
@@ -182,9 +189,10 @@ export function ganttSceneTypes(): string[] {
 				.map(([edgeName]) => getFieldRel(label, edgeName))
 				.filter((r): r is string => r !== undefined);
 			const allRels = [...propRels, ...edgeRels];
-			const hasStartAndEnd = allRels.some((r) => isSubPropertyOf(r, LinkRelations.START_TIME.rel)) && allRels.some((r) => isSubPropertyOf(r, LinkRelations.END_TIME.rel));
-			const hasDepends = allRels.some((r) => isSubPropertyOf(r, LinkRelations.INTERVAL_AFTER.rel));
-			const hasStatus = allRels.some((r) => isSubPropertyOf(r, LinkRelations.ACTION_STATUS.rel));
+			const states = (entry: { rel: string }): boolean => allRels.some((r) => isSubPropertyOf(r, entry.rel));
+			const hasStartAndEnd = states(TASK.start) && states(TASK.end);
+			const hasDepends = states(TASK.after);
+			const hasStatus = states(TASK.status);
 			return { label, isTask: hasDepends || (hasStartAndEnd && hasStatus), hasStartAndEnd };
 		});
 	const taskTypes = candidates.filter((c) => c.isTask).map((c) => c.label);
@@ -195,21 +203,14 @@ export function ganttSceneTypes(): string[] {
 		.sort();
 }
 
-/** The statuses of a task that isn't ended: the records its working set holds. */
-const OPEN_STATUSES = [QUEUED_STATUS.potential, QUEUED_STATUS.active];
-
-// U-DECISION: the working set of a task type is its open records and the records they require, stated as one class expression over the
-// type's declared status field and dependency edges, so a long plan draws what remains and a reader shows every record by clearing it.
-/** Returns the class expression of the task type's working set: the records whose status field states an open status, and the records
- *  an open one requires through an edge beneath `time:intervalAfter`. Undefined where the type declares no status field. */
+// U-DECISION: the working set of a task type is its open records, stated as one class expression over the type's declared status
+// field, so a long plan draws what remains and a reader shows every record by clearing it. What each record waits for is the
+// prerequisites its read states (core `task-state.ts`), which the view links, so the set derives no prerequisite of its own.
+/** Returns the class expression of the task type's working set: the records whose status field states an open status. Undefined where
+ *  the type declares no status field. */
 export function workingSetOf(type: string): string | undefined {
-	const status = Object.entries(getTypeRels()[type] ?? {}).find(([, rel]) => isSubPropertyOf(rel, LinkRelations.ACTION_STATUS.rel))?.[0];
-	if (status === undefined) return undefined;
-	const open = anyOf(OPEN_STATUSES.map((value) => hasValue(status, value)));
-	const dependencies = edgeEntriesOf(type)
-		.map(([edge]) => edge)
-		.filter((edge) => isSubPropertyOf(getFieldRel(type, edge) ?? "", LinkRelations.INTERVAL_AFTER.rel));
-	return manchesterOf(anyOf([open, ...dependencies.map((property): TClassExpression => ({ property, inverse: true, some: open }))]));
+	const status = Object.entries(getTypeRels()[type] ?? {}).find(([, rel]) => isSubPropertyOf(rel, TASK.status.rel))?.[0];
+	return status === undefined ? undefined : manchesterOf(anyOf(UNFINISHED_STATUSES.map((value) => hasValue(status, value))));
 }
 
 /** The working set of each of `types` that states one, by type. */
@@ -267,12 +268,12 @@ export function builtInScenes(): TScene[] {
 
 /** What the types each built-in scene shows state, by the terms that define it: a page whose types don't state them isn't offered the
  *  scene, and a request for it is refused with the terms, each linked to its definition. */
-const BUILT_IN_TERMS: Record<string, { states: string; terms: string[] }> = {
-	[NETWORK_SCENE]: { states: "who acted, by prov:wasAssociatedWith or a term of the sec: vocabulary", terms: [PROV_WAS_ASSOCIATED_WITH] },
-	[ACTUALITY_SCENE]: { states: "the record each follows or is part of", terms: [LinkRelations.PRECEDED_BY.uri, LinkRelations.PART_OF.uri] },
+export const BUILT_IN_TERMS: Record<string, { states: string; terms: string[] }> = {
+	[NETWORK_SCENE]: { states: `who acted, by ${PROV_WAS_ASSOCIATED_WITH} or a term of the ${EXCHANGE_PREFIX}: vocabulary`, terms: [PROV_WAS_ASSOCIATED_WITH] },
+	[ACTUALITY_SCENE]: { states: `a relation beneath ${SPINE.follows.uri}, or beneath ${SPINE.partOf.uri} to its own type`, terms: [SPINE.follows.uri, SPINE.partOf.uri] },
 	[GANTT_SCENE]: {
-		states: "a start and an end, or a relation beneath time:intervalAfter",
-		terms: [LinkRelations.STARTED_AT_TIME.uri, LinkRelations.ENDED_AT_TIME.uri, LinkRelations.INTERVAL_AFTER.uri],
+		states: `a start beneath ${TASK.start.uri} and an end beneath ${TASK.end.uri}, or a relation beneath ${TASK.after.uri}`,
+		terms: [TASK.start.uri, TASK.end.uri, TASK.after.uri],
 	},
 };
 

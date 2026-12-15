@@ -4,7 +4,7 @@
  * prints the plan and the page that draws its chart state the same figures from the same records.
  */
 import { effortText } from "../../actuality/domains/record-time.js";
-import { SCHEMA_ACTIVE_ACTION_STATUS, SCHEMA_COMPLETED_ACTION_STATUS } from "../../domains/vocabularies.js";
+import { ACTION_STATUS, actionStatusOf, isUnfinished } from "../../domains/action-status.js";
 
 /** The work a plan's record states for itself and the times it counts: the status its row wrote, the work it estimates in ms, the worker
  *  its row names as its own, and the times its record counts its work starting and ending. A record that states no status is no row of the
@@ -15,10 +15,6 @@ export type TPlanRecord = { status?: string; effortMs: number; agent?: string | 
 /** What a plan's forecast holds: the work its unfinished rows estimate, the share its finished rows measured to what they estimated,
  *  the workers that share the work, and the time the work finishes at. */
 export type TPlanForecast = { effortMs: number; ratio: number; lanes: number; finishMs: number };
-
-/** Whether `status` names the term `term`: a record holds its status by the term's compact IRI, `schema:CompletedActionStatus`, while a
- *  read that took the full IRI ends with the same name. */
-const namesTerm = (status: string, term: string): boolean => status.endsWith(term);
 
 /** The time a record counts between starting and ending its work, and none where it states only one of the two. */
 const measuredMs = (record: TPlanRecord): number =>
@@ -33,12 +29,12 @@ const holdsClaim = (record: TPlanRecord): boolean => record.agent !== undefined 
  *  at work when it names its worker and either its status names the work active or it counts a start and no end. */
 export function forecastRecordsOf<T extends TPlanRecord>(records: Iterable<T>): { open: T[]; atWork: T[]; weighed: T[] } {
 	const rows = [...records].filter((record): record is T & { status: string } => record.status !== undefined);
-	const completed = (record: { status: string }): boolean => namesTerm(record.status, SCHEMA_COMPLETED_ACTION_STATUS);
-	const unfinished = rows.filter((record) => !completed(record));
+	const completed = (record: { status: string }): boolean => actionStatusOf(record.status) === ACTION_STATUS.completed;
+	const unfinished = rows.filter((record) => isUnfinished(record.status));
 	return {
 		open: unfinished.filter((record) => record.effortMs > 0),
 		atWork: unfinished.filter(
-			(record) => holdsClaim(record) && (namesTerm(record.status, SCHEMA_ACTIVE_ACTION_STATUS) || (record.startedMs !== undefined && record.endedMs === undefined)),
+			(record) => holdsClaim(record) && (actionStatusOf(record.status) === ACTION_STATUS.active || (record.startedMs !== undefined && record.endedMs === undefined)),
 		),
 		weighed: rows.filter((record) => completed(record) && measuredMs(record) > 0 && record.effortMs > 0),
 	};

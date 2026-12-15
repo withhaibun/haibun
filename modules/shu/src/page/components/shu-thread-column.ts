@@ -17,17 +17,15 @@ import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { anIndividual, type TContextPattern } from "@haibun/core/lib/conversation/domains/context-patterns.js";
 import { ellipsize } from "@haibun/core/lib/domains/util.js";
 import { getFieldRel, getValidTimeField, nameMediaOf, threadEdgesOfType } from "../controllers/catalog-controller.js";
-import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { fieldRef, nameTpl, recordRef, typeRef } from "./shu-ref.js";
-import "./shu-tooltip.js";
 import { graphPresenterTag, mountGraphPresenter, presenterIn } from "../controllers/presenter-controller.js";
 import { persistingUnder, provideGraphScope } from "../graph/controllers/graph-scope.js";
 import type { TGraphPresenter, TPresenterNodeClick } from "../ports.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
-import { LinkRelations, isNoteType } from "@haibun/core/lib/domains/resources.js";
+import { isSubPropertyOf, LinkRelations, isNoteType } from "@haibun/core/lib/domains/resources.js";
 import { appAccessLevel } from "../controllers/view-query-controller.js";
-import { extractBodyLiterals, idOf, instanceLabel, recordsOfRows, titleFields } from "../controllers/record-controller.js";
-import { MAX_PAGE_ROWS } from "@haibun/core/lib/domains/hypermedia.js";
+import { extractBodyLiterals, idOf, instanceLabel, instanceName, recordsOfRows, titleFields } from "../controllers/record-controller.js";
+import { MAX_PAGE_ROWS, validTimeOf } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { isProjectionKey, leveledQuad, recordLevel } from "@haibun/core/lib/quad-types.js";
 import { persistedTypeOf } from "../derivations/record-fields.js";
@@ -77,6 +75,9 @@ const threadingEdges = (v: TThreadVertex, label: string): TThreadEdge[] => {
 	const threads = threadEdgesOfType(persistedTypeOf(v) || label);
 	return v._edges.filter((edge) => threads.includes(edge.type));
 };
+
+/** Whether a field's relation states who sent a record: `attributedTo`, or a relation beneath it. */
+const isAttribution = (rel: string | undefined): boolean => rel !== undefined && isSubPropertyOf(rel, LinkRelations.ATTRIBUTED_TO.rel);
 
 export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 	static attributeFields = SHOW_CONTROLS_FIELD;
@@ -264,7 +265,7 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 		const forest = spanningForest(thread, {
 			idOf,
 			parentsOf: (v) => threadingEdges(v, label).map((e) => ({ id: e.targetId, persistedAs: label, rel: e.type })),
-			timeOf: (v) => String(v[getValidTimeField(persistedTypeOf(v) || label)]),
+			timeOf: (v) => validTimeOf(v, getValidTimeField(persistedTypeOf(v) || label)) ?? "",
 		});
 		return threadRows(forest, new Set(), MAX_INDENT_DEPTH);
 	}
@@ -296,11 +297,10 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 		const isCurrent = id === this.state.individualId;
 		const label = persistedTypeOf(v) || this.state.label;
 		// Who sent it is the field its type declares with the attribution rel, which links to the record it names.
-		const senderField = Object.keys(v).find((field) => getFieldRel(label, field) === LinkRelations.ATTRIBUTED_TO.rel);
+		const senderField = Object.keys(v).find((field) => isAttribution(getFieldRel(label, field)));
 		const sender = senderField ? String(v[senderField] ?? "") : "";
-		const title = instanceLabel(v);
-		const timeField = getValidTimeField(label);
-		const date = String(v[timeField] ?? "");
+		const name = instanceName(v);
+		const date = validTimeOf(v, getValidTimeField(label)) ?? "";
 		// A record its type stamps on each edit states when it was last edited, which the card shows beside its time.
 		const editedField = Object.keys(v).find((field) => getFieldRel(label, field) === LinkRelations.UPDATED.rel);
 		const editedAt = editedField === undefined ? undefined : v[editedField];
@@ -311,7 +311,7 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 			...(senderField ? [senderField] : []),
 			...(editedField ? [editedField] : []),
 			...titleFields(label),
-			timeField,
+			getValidTimeField(label),
 			CARRIED_TEXT,
 			...Object.keys(bodyLiterals),
 		]);
@@ -320,7 +320,7 @@ export class ShuThreadColumn extends ShuElement<typeof ThreadColumnSchema> {
 		return html`<div class=${`thread-card${isCurrent ? " current" : ""}`} data-id=${id} data-label=${label} tabindex="-1" @click=${this.onCardClick(id, label)} @keydown=${this.onCardKey(id, label)}>
 			${label ? html`<span class="type-badge">${typeRef(label, pageConcern("thread-item-type"))}</span>` : ""}
 			${hasKnownContent ? html`<div class="meta"><span class="sender">${senderField && sender ? fieldRef(label, senderField, sender, pageConcern("thread-sender")) : isNoteType(label) ? label : ""}</span><span>${date}</span>${edited ? html`<span class="edited" data-concern=${SHU_CONCERNS["thread-edited"]} title=${edited}>edited ${edited}</span>` : ""}</div>` : ""}
-			<div class="subject">${nameMediaOf(label) === MEDIA_TYPE.markdown ? html`<shu-tooltip .text=${title}>${nameTpl(title, MEDIA_TYPE.markdown)}</shu-tooltip>` : title}</div>
+			<div class="subject">${nameTpl(name, nameMediaOf(label))}</div>
 			${preview ? html`<div class="preview">${ellipsize(preview, 120)}</div>` : ""}
 			${
 				extraFields.length > 0

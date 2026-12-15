@@ -4,8 +4,18 @@
  */
 import { recordOfIri } from "@haibun/core/lib/records/derivations/record-iri.js";
 import { isProjectionKey } from "@haibun/core/lib/quad-types.js";
-import { TITLE_RELS, composeDisplayLabel, parseTimestampValue, type TDeclaredTitle, type TTitledBy } from "@haibun/core/lib/domains/hypermedia.js";
-import { getRelPresentation, LinkRelations } from "@haibun/core/lib/domains/resources.js";
+import {
+	MAX_DISPLAY_LABEL_LEN,
+	TITLE_RELS,
+	composeDisplayLabel,
+	composeTitle,
+	parseTimestampValue,
+	type TDeclaredTitle,
+	type TTitledBy,
+	type TTitleSource,
+} from "@haibun/core/lib/domains/hypermedia.js";
+import { ellipsize } from "@haibun/core/lib/domains/util.js";
+import { getRelPresentation, LinkRelations, REL_PRESENTATION } from "@haibun/core/lib/domains/resources.js";
 import { STORED_TYPE_PROP } from "../../domains/elements.js";
 import { curieOf, referencedName, type TRecordName, type TReference } from "@haibun/core/lib/records/domains/unit.js";
 
@@ -74,15 +84,26 @@ export function titleFields(rels: TFieldRels | undefined, titledBy: TTitledBy | 
 	return titledBy === undefined ? byRel : [titledBy.key, ...byRel];
 }
 
+const titleSource = (v: Record<string, unknown>, rels: TFieldRels | undefined, titledBy: TDeclaredTitle | undefined, id: string): TTitleSource => ({
+	rels,
+	getProperty: (field) => v[field],
+	...(titledBy ? { displayLabel: titledBy } : {}),
+	id,
+});
+
 /** Returns a record's title: the field its type declares, or the title of the record its declared edge points at, then a
  *  title relation of its properties `rels`, then `id`. */
 export const instanceLabel = (v: Record<string, unknown>, rels: TFieldRels | undefined, titledBy: TDeclaredTitle | undefined, id: string): string =>
-	composeDisplayLabel({ rels, getProperty: (field) => v[field], ...(titledBy ? { displayLabel: titledBy } : {}), id });
+	composeDisplayLabel(titleSource(v, rels, titledBy, id));
+
+/** Returns a record's title as its source writes it, within a label's length, for a surface that renders the type's markdown names. */
+export const instanceTitleSource = (v: Record<string, unknown>, rels: TFieldRels | undefined, titledBy: TDeclaredTitle | undefined, id: string): string =>
+	ellipsize(composeTitle(titleSource(v, rels, titledBy, id)), MAX_DISPLAY_LABEL_LEN);
 
 /** Whether a relation routes its field to the body or the governance section. */
 const routedElsewhere = (rel: string): boolean => {
 	const presentation = getRelPresentation(rel);
-	return presentation === "body" || presentation === "governance";
+	return presentation === REL_PRESENTATION.body || presentation === REL_PRESENTATION.governance;
 };
 
 /** Whether the field table shows key `k`, where `rels` are its type's field relations, or undefined for a record without a
@@ -101,7 +122,7 @@ export function governanceFields(vertex: Record<string, unknown>, rels: TFieldRe
 	for (const [k, v] of Object.entries(vertex)) {
 		if (isProjectionKey(k) || v === undefined || v === null) continue;
 		const rel = rels?.[k] ?? k;
-		if (getRelPresentation(rel) === "governance") out[k] = typeof v === "string" ? v : JSON.stringify(v);
+		if (getRelPresentation(rel) === REL_PRESENTATION.governance) out[k] = typeof v === "string" ? v : JSON.stringify(v);
 	}
 	return out;
 }
@@ -134,7 +155,7 @@ export function extractBodyLiterals(vertex: Record<string, unknown>, rels: TFiel
 	for (const [k, v] of Object.entries(vertex)) {
 		if (typeof v !== "string" || v.length === 0 || isProjectionKey(k)) continue;
 		const rel = getRelPresentation(k) ? k : rels?.[k];
-		if (rel !== undefined && getRelPresentation(rel) === "body") out[k] = v;
+		if (rel !== undefined && getRelPresentation(rel) === REL_PRESENTATION.body) out[k] = v;
 	}
 	return out;
 }

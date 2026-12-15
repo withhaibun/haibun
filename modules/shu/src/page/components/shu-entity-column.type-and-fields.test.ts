@@ -56,7 +56,13 @@ describe("shu-entity-column type and fields", () => {
 					[
 						persistedTypeDefinition("Widget", {
 							description: "A widget.",
-							properties: { name: LinkRelations.NAME.rel, note: LinkRelations.CONTEXT.rel, error: LinkRelations.ERROR.rel, sent: LinkRelations.PUBLISHED.rel },
+							properties: {
+								name: LinkRelations.NAME.rel,
+								note: LinkRelations.CONTEXT.rel,
+								error: LinkRelations.ERROR.rel,
+								sent: LinkRelations.PUBLISHED.rel,
+								status: LinkRelations.ACTION_STATUS.rel,
+							},
 						}),
 					],
 					resolveOrigin,
@@ -161,6 +167,17 @@ describe("shu-entity-column type and fields", () => {
 		expect(namesIn(others), "every other field, in full, in the details").toEqual(Array.from({ length: 8 }, (_, at) => `field${at}`));
 		expect(root?.textContent).toContain("Example");
 		expect(declared?.textContent).not.toContain("Example");
+	});
+
+	it("heads a record with each key field its type declares, as its status, and leaves it out of its fields", async () => {
+		const el = await open({ _type: "Widget", id: "x1", name: "Example", status: "schema:PotentialActionStatus" });
+		const root = el.shadowRoot;
+		const heading = root?.querySelector(targetSelector(SHU_TARGETS["entity-heading"]));
+		const status = heading?.querySelector(targetSelector(SHU_TARGETS["entity-field"]("status")));
+		expect(status?.textContent?.trim()).toContain("PotentialActionStatus");
+		expect(status?.previousElementSibling?.textContent?.trim(), "the key field is named by its predicate").toBe("status");
+		const [declared] = [...(root?.querySelectorAll(targetSelector(SHU_TARGETS["entity-fields"])) ?? [])];
+		expect([...(declared?.querySelectorAll("td.field-name") ?? [])].map((td) => td.textContent?.trim())).toEqual(["id"]);
 	});
 
 	it("shows a reference group's first targets and collapses the rest behind a disclosure naming how many", () => {

@@ -69,6 +69,7 @@ import { chainLint, featureEntries, featureReach, heldFeatureWaypoints, waypoint
 import { featureWaypointsDomainDefinition } from "../lib/actuality/domains/feature-waypoints.js";
 import {
 	evaluatesStatement,
+	holdsStalenessEngine,
 	holdsStandingQueries,
 	registerWaypointQuery,
 	waypointQueries,
@@ -157,7 +158,19 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 	private featureWaypoints: readonly TNode[] = [];
 
 	cycles: IStepperCycles = {
-		getConcerns: () => ({ domains: [savedDeclarationDomainDefinition, featureWaypointsDomainDefinition, standingQueryDomainDefinition] }),
+		getConcerns: () => ({
+			domains: [savedDeclarationDomainDefinition, featureWaypointsDomainDefinition, standingQueryDomainDefinition],
+			phrases: {
+				saveDeclaration: "save declaration",
+				runSavedWaypoint: "run the saved waypoint",
+				wayfare: "Wayfare",
+				waypointWithProof: "waypoint with",
+				waypointLabel: "waypoint",
+				forEvery: "for every",
+				afterEvery: "after every",
+				ensure: "ensure",
+			},
+		}),
 		// Each feature's and each background's rules are stated as the features resolve, so their cycles are refused before actuality
 		// starts, and the waypoints each feature reaches are read once there.
 		startActuality: (features) => {
@@ -397,15 +410,16 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 	}
 
 	/** Registers the waypoint the line `featureStep` applies, where its proof reads, as a standing query at the caller's read level, within
-	 *  the call of the line, whose `apply` contract states the standing query's change. A store whose domains don't declare standing
-	 *  queries doesn't hold them. */
+	 *  the call of the line, whose `apply` contract states the standing query's change, and has the world's staleness engine evaluate it
+	 *  there. A store whose domains don't declare standing queries doesn't hold them. */
 	private async registerApplied(featureStep: TFeatureStep): Promise<void> {
 		const world = this.getWorld();
 		if (!holdsStandingQueries(world)) return;
+		const engine = this.steppers.find(holdsStalenessEngine);
 		for (const rule of this.appliedRules(featureStep)) {
 			const query = waypointQuery(world, this.steppers, rule);
 			if ("refused" in query) continue;
-			await registerWaypointQuery(world.shared.getStore(), rule.outcome, query.statement, new Date(recordTime(world)));
+			await registerWaypointQuery(world.shared.getStore(), rule.outcome, query.statement, new Date(recordTime(world)), engine);
 		}
 	}
 

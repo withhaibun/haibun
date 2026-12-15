@@ -308,6 +308,17 @@ describe("the records a filter's query narrows the graph to, without a server to
 		expect(snapshot.clusters.find((c) => c.type === "Email")?.omittedCount, "the record it leaves out").toBe(1);
 	});
 
+	it("samples the setting's count of a query that selects more records than it, and counts what the sample leaves out", async () => {
+		// The page holds what the site would have sampled: a selection wider than the reader's setting isn't refused, since
+		// refusing it left the reader no way to reach the rest of the class but to widen the setting past the class.
+		const store = storeDeclaring({ Email: { filters: ["folder"] } });
+		for (const id of ["a", "b", "c"]) await store.merge({ "@type": "Email", id, messageId: id, folder: "Sent", accessLevel: Access.private });
+		installGraph(cachedGraphOver(store));
+		const snapshot = await new GraphDataController(() => "sampled").readSnapshot(2, undefined, { Email: 'folder value "Sent"' });
+		expect(new Set(snapshot.quads.filter((q) => q.namedGraph === "Email").map((q) => q.subject)).size, "the page draws two of the three records the query selects").toBe(2);
+		expect(snapshot.clusters.find((c) => c.type === "Email")?.omittedCount, "the record the sample leaves out is stated beside it").toBe(1);
+	});
+
 	it("refuses a query the graph it holds doesn't read, naming the query's field", async () => {
 		await held();
 		const read = new GraphDataController(() => "refused").readSnapshot(10, undefined, { Email: "Note" });
@@ -456,7 +467,7 @@ describe("an individual the page holds a copy of", () => {
 		await pageHolding((method, stated) => {
 			expect(method).toBe(read.method);
 			expect(stated).toEqual(params);
-			return { vertex, edges: [], incomingCount: { total: 0, saturated: false }, stale: { invalidation: null }, corrected: { correction: null } };
+			return { vertex, edges: [], incomingCount: { total: 0, saturated: false }, stale: { invalidation: null }, corrected: { correction: null }, taskStates: { tasks: [] } };
 		}, read);
 		expect((await readIndividual("Email", "a", Access.private)).vertex).toEqual(vertex);
 	});

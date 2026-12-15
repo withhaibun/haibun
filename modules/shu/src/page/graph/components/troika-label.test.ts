@@ -25,7 +25,17 @@ vi.mock("troika-three-text", () => ({
 	},
 }));
 
-import { compactChipGeometry, configureLabelFonts, fittedLength, LABEL_ELLIPSIS, makeTroikaChip, makeTroikaText, plateGeometry, type ChipThree } from "./troika-label.js";
+import {
+	compactChipGeometry,
+	configureLabelFonts,
+	fittedLength,
+	LABEL_ELLIPSIS,
+	makeTroikaChip,
+	makeTroikaText,
+	plateGeometry,
+	type ChipThree,
+	CHIP_ANCHOR,
+} from "./troika-label.js";
 import { carriedLabelFont } from "../../../derivations/carried-label-font.js";
 import { TASK_STATE_MARKS } from "../../derivations/status-mark.js";
 
@@ -46,7 +56,17 @@ function material() {
 	return { opacity: 1, transparent: true };
 }
 const three = { Group: part, Mesh: part, PlaneGeometry: part, MeshBasicMaterial: material } as unknown as ChipThree;
-const deps = { fontSize: 10, renderOrder: 0, textColor: "#000", borderColor: "#000", badge: { surface: "#fff", text: "#000" }, highlightColor: "#fc0", showLabel: true };
+const deps = {
+	fontSize: 10,
+	renderOrder: 0,
+	textColor: "#000",
+	borderColor: "#000",
+	badge: { surface: "#fff", text: "#000" },
+	highlightColor: "#fc0",
+	highlighted: undefined,
+	showLabel: true,
+	anchor: CHIP_ANCHOR,
+};
 
 describe("a chip's measured text", () => {
 	it("is laying out until its label and its badge have both landed, and each landing requests a frame", () => {
@@ -104,6 +124,21 @@ describe("a plain text label", () => {
 		expect(label.opacity).toBe(0.25);
 		expect(obj.visible).toBe(true);
 	});
+
+	it("draws its halo in the colour set, so recoloured text stays apart from the fill it stands on, and a label drawn without a halo refuses one", () => {
+		const base = { fontSize: 2, color: "#000", renderOrder: 15, anchor: { x: "center", y: "middle" }, emphasis: false, laidOut: () => undefined } as const;
+		const label = makeTroikaText("Stage 3", { ...base, halo: "#fff" });
+		const drawn = label.object as unknown as { outlineColor: string };
+		expect(drawn.outlineColor).toBe("#fff");
+		label.color = "#fff";
+		label.halo = "#000";
+		expect([label.halo, drawn.outlineColor]).toEqual(["#000", "#000"]);
+		const plain = makeTroikaText("predicate", base);
+		expect(plain.halo).toBeUndefined();
+		expect(() => {
+			plain.halo = "#000";
+		}).toThrow(/without a halo/);
+	});
 });
 
 /** Lays out the text `t` as troika would in a font where each character is 1 unit wide and the ellipsis is 2. */
@@ -138,7 +173,7 @@ describe("a label cut to its mark's width", () => {
 	it("ends with an ellipsis within the width, measured again until it fits, and still holds its whole text", () => {
 		const { label, drawn } = cutLabel("ab cd ef ghij", 12);
 		expect(drawn).toBe(`ab cd ef g${LABEL_ELLIPSIS}`);
-		expect(label.width).toBe(12);
+		expect(label.bounds?.[2]).toBe(12);
 		expect(label.text).toBe("ab cd ef ghij");
 	});
 

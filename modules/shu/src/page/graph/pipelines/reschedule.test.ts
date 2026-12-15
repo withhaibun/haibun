@@ -14,6 +14,7 @@ const readWith = (links: Record<string, TCallLink>): TCallOutcome<TIndividualWit
 		incomingCount: { total: 0, saturated: false },
 		stale: { invalidation: null },
 		corrected: { correction: null },
+		taskStates: { tasks: [] },
 	},
 });
 const EDIT: TCallLink = { method: "AppStepper-writeRecord", params: { label: "Task", id: "t1" } };

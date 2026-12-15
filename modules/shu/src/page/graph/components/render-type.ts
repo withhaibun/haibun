@@ -29,7 +29,7 @@ import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { linkEndId, type FGLink, type FGNode } from "../domains/graph-types.js";
 import { presentationForType } from "../derivations/type-presentation.js";
 import type { NodeMark } from "../domains/graph-scene.js";
-import { VIEW, type ViewType, REFRAME, type ReframeMode, FRAME, type FrameMove } from "../domains/views.js";
+import { VIEW, type ViewType, REFRAME, type ReframeMode, FRAME, type FrameMove, LANE_PLANE_X } from "../domains/views.js";
 
 /** Default line width for views that draw uniform edges. */
 export const DEFAULT_LINK_WIDTH = 0.5;
@@ -101,8 +101,6 @@ export interface RenderType {
 	/** Time reads left to right in this view, z is the calendar axis and the camera faces the lane plane, so any
 	 *  other medium showing this view (the SVG still) faces it too, and a bar is drawn as the one face the camera looks at. */
 	readonly timeIsHorizontal: boolean;
-	/** Gantt mixes the time z into the model hash (a reschedule moves bars without touching nodes/links). */
-	readonly hashFoldsZ: boolean;
 	/** This view is built on ACTORS: it draws a bar per actor, so the actor types must be shown for it to read at all. */
 	readonly needsActors: boolean;
 	/** The layout options this view OVERRIDES while it is active. A lane view draws on a time axis and its bars are its
@@ -186,7 +184,6 @@ abstract class BaseRenderType implements RenderType {
 	}
 	readonly dragReschedules: boolean = false;
 	readonly timeIsHorizontal: boolean = false;
-	readonly hashFoldsZ: boolean = false;
 	readonly zFactor: number = 1;
 	/** Grouping controls are offered unless the view forces grouping off: the same declaration, read for the controls. */
 	get suppressesGrouping(): boolean {
@@ -276,7 +273,7 @@ export class GanttRenderType extends BaseRenderType {
 	}
 	override readonly dragReschedules = true;
 	override readonly timeIsHorizontal: boolean = true;
-	override readonly hashFoldsZ = true;
+	override readonly lanePlaneX = LANE_PLANE_X;
 	override readonly forces: TViewForces = LANE_FORCES;
 	override readonly drawsCalendarAxis = true;
 	/** A calendar places no node in a group cell, and sections its lanes by the reader's grouping. */
@@ -316,7 +313,7 @@ export class SequenceRenderType extends BaseRenderType {
 	}
 	override readonly forces: TViewForces = LANE_FORCES;
 	override readonly timeIsHorizontal: boolean = true;
-	override readonly lanePlaneX = 0;
+	override readonly lanePlaneX = LANE_PLANE_X;
 	override readonly capsNodeLabels = true;
 	override reframeMode(): ReframeMode {
 		return REFRAME.sequence;

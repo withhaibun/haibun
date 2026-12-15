@@ -54,7 +54,7 @@ export function summaryParts(query: TViewQuery, control: (text: string, setting:
 	const layout = resolveLayout(query.layout, concern);
 	return [
 		...(label === null ? [] : [typeRef(label)]),
-		...Object.entries(selected).map(([field, value]) => control(`${field}: ${value}`, pageConcern("sub-search", field))),
+		...Object.entries(selected).map(([field, values]) => control(`${field}: ${values.join(" or ")}`, pageConcern("sub-search", field))),
 		...(query.q === null ? [] : [`"${query.q}"`]),
 		...(written === undefined ? [] : [control(written, pageConcern("expression"))]),
 		...(concern === undefined || !layout.ok ? [] : [control(orderText(indexOrder(query, concern, layout.layout)), pageConcern("query-sort"))]),

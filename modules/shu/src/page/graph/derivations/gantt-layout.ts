@@ -4,6 +4,7 @@
  * without a scene.
  */
 import type { GanttExtent } from "../machines/camera.js";
+import { ENCLOSURE_PAD, ENCLOSURE_TITLE_BAND } from "./grouping.js";
 
 // Gantt sizing/layout constants (the gantt module owns them; the 3D paint + view import these from here).
 export const GANTT_WORLD_W = 220; // the least world-units the calendar time axis spans
@@ -11,11 +12,15 @@ export const GANTT_WORLD_W = 220; // the least world-units the calendar time axi
 export const GANTT_DAY_W = 80;
 /** The rows a gantt's frame shows from its top, so a bar's label is readable; a reader pans down the rest. */
 export const GANTT_FRAME_ROWS = 24;
-export const GANTT_ROW_H = 14; // world-units between task rows
+export const GANTT_ROW_H = 14; // world-units between task rows: a mark on a row is centred on it and at most GANTT_BAR_H tall
 /** Where the calendar's ruler stands, a row above the first lane, and where its dates stand, a row above the ruler. */
 export const GANTT_RULER_Y = GANTT_ROW_H;
 export const GANTT_RULER_LABEL_Y = GANTT_RULER_Y + GANTT_ROW_H;
 export const GANTT_BAR_H = 8; // duration-bar height (< GANTT_ROW_H so rows stay distinct)
+/** The reach of a section's box above its first row's centre, and below its last's: half a row's mark and the box's margin. */
+export const GANTT_SECTION_REACH = GANTT_BAR_H / 2 + ENCLOSURE_PAD;
+/** The world-units from the last row of a section to the first of the next, which hold both boxes' reach and the next one's title. */
+export const GANTT_SECTION_GAP = GANTT_SECTION_REACH * 2 + ENCLOSURE_TITLE_BAND;
 export const GANTT_BAR_D = 6; // duration-bar depth: a genuine 3D box (orbits to real volume), not a flat slab
 export const GANTT_MIN_BAR_W = 4; // floor so a zero/short-duration task still shows a clickable bar
 export const GANTT_LABEL_INSET = 2; // nudge the label in from the bar's start edge so the text stays inside the box

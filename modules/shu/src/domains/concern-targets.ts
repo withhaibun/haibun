@@ -101,6 +101,7 @@ export const {
 	"turn-held": plain("The statement of the actions the last turn held"),
 
 	// A row of toggle chips, which every group of chips renders through.
+	"chip-group-body": keyed("A chip's body, which opens its panel, by the name of what the chip shows"),
 	"chip-group-count": keyed("A chip's count, which states how many of its records the host shows of how many it holds, by the chip"),
 
 	// The graph's filter.
@@ -295,6 +296,7 @@ export const {
 	"pane-declaration-tag": plain("The tag a pane's declaration states"),
 	"pane-declaration-title": plain("The title a pane's declaration states"),
 	"pane-declaration-description": plain("The description a pane's declaration states"),
+	"pane-declaration-states": plain("The states a pane's view states of its record"),
 	"pane-declaration-concern": plain("The concern a pane's declaration states"),
 	"pane-declaration-type": plain("The type a pane's declaration states"),
 	"pane-component-source": plain("The source of a pane's component"),
@@ -453,6 +455,10 @@ export type TShuConcern = (typeof SHU_CONCERNS)[keyof typeof SHU_CONCERNS];
 /** A page element's concern, and its key where its target is keyed, as the page states them in `data-concern` and `data-concern-key`. */
 export const PageConcernSchema = z.object({ concern: z.string().refine(isConcernCurie, "a concern is a CURIE"), key: z.string().min(1).optional() }).strict();
 export type TPageConcern = Readonly<z.infer<typeof PageConcernSchema>>;
+
+/** The key of the page target of one choice of a field that takes several, by the field's key and the choice's value; the choice of any, which clears the others, has no value. */
+export const choiceKeyOf = (field: string, value = ""): string => `${field}-option-${value}`;
+
 /** Returns the concern of the shu target `local`, with `key` where the target is keyed, as a page element states it. */
 export const pageConcern = (local: keyof typeof SHU_CONCERNS, key?: string): TPageConcern =>
 	key === undefined ? { concern: SHU_CONCERNS[local] } : { concern: SHU_CONCERNS[local], key };

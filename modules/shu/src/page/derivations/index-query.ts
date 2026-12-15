@@ -3,7 +3,7 @@
  * type leaves, and the order of its records. The address holds one class expression (`x`), so a sub-search is a `value`
  * restriction of a field among the expression's conjuncts, and a reload restores it from the address alone.
  */
-import { allOf, hasValue, manchesterOf, type TClassExpression } from "@haibun/core/lib/records/domains/class-expression.js";
+import { allOf, anyOf, hasValue, manchesterOf, type TClassExpression } from "@haibun/core/lib/records/domains/class-expression.js";
 import { namesOf, parseClassExpression } from "@haibun/core/lib/records/derivations/class-expression.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { INDEX_LAYOUT, type TIndexLayout } from "@haibun/core/lib/domains/resources.js";
@@ -12,7 +12,7 @@ import type { TViewQuery } from "../domains/view-query.js";
 import { THREAD_ORDER_STATED } from "../../domains/elements.js";
 
 /** The sub-searches a class expression holds, by field, and the rest of the expression, which a reader wrote. */
-export type TSubSearches = { selected: Record<string, string>; written: string | undefined };
+export type TSubSearches = { selected: Record<string, string[]>; written: string | undefined };
 
 /** How the index orders its records: by a field in a direction, by thread, or by how well each matches a search. */
 export const INDEX_ORDER = { field: "field", thread: "thread", ranked: "ranked" } as const;
@@ -53,32 +53,40 @@ const restrictionOf = (part: TClassExpression): { field: string; value: string }
 			? { field: part.property, value: part.value }
 			: undefined;
 
+/** Returns the field and the values a conjunct restricts it to: one restriction, or an `or` of restrictions of one field. */
+const selectionOf = (part: TClassExpression): { field: string; values: string[] } | undefined => {
+	const restrictions = ("or" in part ? part.or : [part]).map(restrictionOf);
+	const [first] = restrictions;
+	if (first === undefined || !restrictions.every((restriction) => restriction?.field === first.field)) return undefined;
+	return { field: first.field, values: restrictions.flatMap((restriction) => restriction?.value ?? []) };
+};
+
 /** Returns the expression of `parts`, or undefined where there isn't a part. */
 const expressionOf = (parts: readonly TClassExpression[]): string | undefined => (parts.length === 0 ? undefined : manchesterOf(allOf(parts)));
 
-// U-DECISION: a sub-search is a `value` restriction among the conjuncts of the address's one class expression (`x`), so the address,
+// U-DECISION: a sub-search is a `value` restriction, or an `or` of them for several chosen values, among the conjuncts of the address's one class expression (`x`), so the address,
 // a reload and a recorded search hold it without another query parameter, and the instance reads it as any expression.
-/** Returns the sub-searches of `fields` that the expression `x` holds, the first restriction of each field, and the rest of it. */
+/** Returns the sub-searches of `fields` that the expression `x` holds, the first selection of each field, and the rest of it. */
 export function subSearchesOf(x: string | null, fields: readonly string[]): TSubSearches {
 	if (x === null) return { selected: {}, written: undefined };
 	const parts = parsedConjuncts(x);
 	if (parts === undefined) return { selected: {}, written: x };
-	const selected: Record<string, string> = {};
+	const selected: Record<string, string[]> = {};
 	const rest = parts.filter((part) => {
-		const restriction = restrictionOf(part);
-		if (restriction === undefined || !fields.includes(restriction.field) || restriction.field in selected) return true;
-		selected[restriction.field] = restriction.value;
+		const selection = selectionOf(part);
+		if (selection === undefined || !fields.includes(selection.field) || selection.field in selected) return true;
+		selected[selection.field] = selection.values;
 		return false;
 	});
 	return { selected, written: expressionOf(rest) };
 }
 
-/** Returns the class expression a search runs: the expression a reader wrote, and a restriction for each sub-search with a
- *  value, a `value` restriction on the record each of `edgeFields` reaches and a literal one on every other field; null where
- *  both are empty. */
-export function searchExpression(selected: Readonly<Record<string, string>>, written: string | undefined, edgeFields: readonly string[] = []): string | null {
-	const restrictions = Object.entries(selected).flatMap(([field, value]) =>
-		value === "" ? [] : [edgeFields.includes(field) ? { property: field, inverse: false, value } : hasValue(field, value)],
+/** Returns the class expression a search runs: the expression a reader wrote, and for each sub-search with chosen values the
+ *  records that hold any of them, by a `value` restriction on the record each of `edgeFields` reaches and a literal one on every
+ *  other field; null where both are empty. */
+export function searchExpression(selected: Readonly<Record<string, readonly string[]>>, written: string | undefined, edgeFields: readonly string[] = []): string | null {
+	const restrictions = Object.entries(selected).flatMap(([field, values]) =>
+		values.length === 0 ? [] : [anyOf(values.map((value) => (edgeFields.includes(field) ? { property: field, inverse: false, value } : hasValue(field, value))))],
 	);
 	const text = written?.trim();
 	const parts = [...(text ? [text] : []), ...(restrictions.length === 0 ? [] : [manchesterOf(allOf(restrictions))])];

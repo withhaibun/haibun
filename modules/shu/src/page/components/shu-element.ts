@@ -336,15 +336,18 @@ export abstract class ShuElement<T extends z.ZodObject> extends SignalWatcher(Li
 
 	/**
 	 * Set the options a scene recorded, through the ordinary `setState`, so the element validates them against its own
-	 * schema, re-renders, and keeps them exactly as if a reader had chosen them. A scene naming an option this
-	 * element doesn't keep is a scene for a different view: it fails rather than half-applying.
+	 * schema, re-renders, and keeps them exactly as if a reader had chosen them. Each option the element keeps that the scene
+	 * doesn't state returns to its initial value, so a scene replaces every option and keeps none of the scene before it. A
+	 * scene naming an option this element doesn't keep is a scene for a different view: it fails rather than half-applying.
 	 */
 	applySceneState(fields: Record<string, unknown>): void {
 		const declared = (this.constructor as typeof ShuElement).persistFields;
 		for (const name of Object.keys(fields)) {
 			if (!declared.includes(name)) throw new Error(`<${this.tagName.toLowerCase()}>: a scene names the option "${name}", which this view doesn't keep`);
 		}
-		this.setState(fields as Partial<z.infer<T>>);
+		const initial = this.#initial as Record<string, unknown>;
+		const unstated = Object.fromEntries(declared.filter((name) => !(name in fields)).map((name) => [name, initial[name]]));
+		this.setState({ ...unstated, ...fields } as Partial<z.infer<T>>);
 	}
 
 	/** Removes this instance's stored `persistFields`. A view the reader closes calls it, so the next instance under the same

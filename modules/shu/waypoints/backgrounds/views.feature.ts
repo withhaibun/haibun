@@ -134,6 +134,7 @@ export const views = {
 	toggleGraphChip: (view: string, name: string) => `toggle chip ${name} of graph ${targetTerm(view)}`,
 	openGraphChip: (view: string, name: string) => `open the panel of chip ${name} of graph ${targetTerm(view)}`,
 	closeGraphChip: (view: string, name: string) => `close the panel of chip ${name} of graph ${targetTerm(view)}`,
+	chooseValue: (option: string, field: string) => `choose the value at ${targetTerm(option)} of the field at ${targetTerm(field)}`,
 	graphChipIsTicked: (view: string, name: string) => `chip ${name} of graph ${targetTerm(view)} is ticked`,
 	pointAtGraphChip: (view: string, name: string) => `point at chip ${name} of graph ${targetTerm(view)}`,
 	pointAtGraphHead: (view: string) => `point at the head of graph ${targetTerm(view)}`,
@@ -180,8 +181,9 @@ const NODE_BY_NAME = `compose ${TARGET} as page-role with ${roleTarget(ROLE.butt
 /** The chip of a graph's filter whose box is named `{name}`, the name of what it shows, whatever its count, in the variable
  *  `TARGET`. The name is whole, since one type's name can hold another's. */
 const CHIP = roleTarget(ROLE.checkbox, "{name}", { exactly: true });
-/** The body of a chip of a graph's filter, which opens the chip's sub-searches, named like its box, in the variable `TARGET`. */
-const CHIP_BODY_NAMED = `compose ${TARGET} as page-role with ${roleTarget(ROLE.button, "{name}", { exactly: true })}`;
+/** The body of a chip of a graph's filter, which opens the chip's panel, by the name of what the chip shows, in the variable `TARGET`. The
+ *  body's own accessible name holds its count and its states' words, which change, so the body isn't located by that name. */
+const CHIP_BODY_NAMED = `compose ${TARGET} as page-locator with ${concernLocator(SHU_CONCERNS["chip-group-body"], { text: "{name}", op: "=" })}`;
 const CHIP_NAMED = `compose ${TARGET} as page-role with ${CHIP}`;
 /** The variable that holds the entry of the node `{id}` in a graph's reading, set by `NODE_NAMED`. */
 const NODE = "shu graph node";
@@ -476,7 +478,7 @@ export const backgrounds: TKirejiExport = {
 		"A calendar whose records state the work they estimate and the time they took forecasts the day its rows' work runs out, naming the work that is left, the share its finished rows ran to what they estimated, and the workers that share the work, so a reader weighs the forecast against the rows it read.",
 		...proved(
 			"Read the finish a calendar forecasts",
-			[expecting("{finish}, from {figures}"), holdsTextOf(T["polymorphic-axis-legend"], EXPECTED)],
+			[expecting("forecast {finish}, from {figures}"), holdsTextOf(T["polymorphic-axis-legend"], EXPECTED)],
 			views.graphForecastsFinish(VIEW, "{finish}", "{figures}"),
 		),
 		"Each figure of a calendar's legend is a link to the records it is read from, which opens a column that states the query selecting them and lists them, so a reader checks the figure.",
@@ -544,6 +546,8 @@ export const backgrounds: TKirejiExport = {
 				open ? views.closeGraphChip(VIEW, "{name}") : views.openGraphChip(VIEW, "{name}"),
 			),
 		),
+		"A field that takes several values is a button that states the chosen ones. A press opens its choices, a press on one checks or clears it, and a second press on the button closes them.",
+		...proved("Choose a value of a field", ["click {field}", "click {option}", "click {field}"], views.chooseValue("{option}", "{field}")),
 		...proved("Point at a chip", [CHIP_NAMED, ...inView(VIEW, `hover over ${TARGET}`)], views.pointAtGraphChip(VIEW, "{name}")),
 		...proved("Point at the head", [...inView(VIEW, `hover over ${T["polymorphic-fit"]}`)], views.pointAtGraphHead(VIEW)),
 

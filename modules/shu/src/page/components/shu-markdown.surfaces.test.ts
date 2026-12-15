@@ -109,11 +109,6 @@ const SURFACES: ReadonlyArray<{ surface: string; prefix: string; render: () => T
 		render: () => html`<shu-unification .products=${unificationWithGoal(ACTION, GOAL_STORED)}></shu-unification>`,
 	},
 	{
-		surface: "a tooltip over a step's description",
-		prefix: "A step’s description",
-		render: () => html`<shu-record-steps compact label=${ACTION} record-id="a1"></shu-record-steps>`,
-	},
-	{
 		surface: "the step form's products",
 		prefix: "The step’s products",
 		render: () => productsTpl(STEP.method, "note-0", { [HYPERMEDIA.TYPE]: ACTION, [HYPERMEDIA.DESCRIPTION]: PRODUCTS_STORED }),
@@ -161,7 +156,7 @@ describe("a field whose declared media is markdown", () => {
 		},
 	);
 
-	it("shows a type's name's markdown on the hover of the graph view's node label", async () => {
+	it("shows a type's name's markdown in the graph view's node label", async () => {
 		const column = document.body.appendChild(new ShuThreadColumn());
 		const item = { "@type": NAME_TYPE, "@id": "haibun:x/a1", [NAME_KEY]: NAME_TYPE };
 		// The column's card is the graph view's surface for a record; the method is private to the class, so name the cast.
@@ -171,11 +166,8 @@ describe("a field whose declared media is markdown", () => {
 		render(card, host);
 		await rendererLoaded();
 		await Promise.all([...host.querySelectorAll<HTMLElement & { updateComplete?: Promise<unknown> }>("*")].map((el) => el.updateComplete));
-		const tooltip = host.querySelector<HTMLElement & { updateComplete?: Promise<unknown> }>(SHU_TAG.TOOLTIP);
-		if (tooltip == null) throw new Error("the node label doesn't hold a tooltip for its name's hover");
-		await tooltip.updateComplete;
-		const [markdown] = markdownsUnder(tooltip.shadowRoot ?? tooltip);
-		if (markdown === undefined) throw new Error("the hover doesn't show the name through <shu-markdown>");
+		const [markdown] = markdownsUnder(host);
+		if (markdown === undefined) throw new Error("the node label doesn't show the name through <shu-markdown>");
 		await markdown.updateComplete;
 		expect(markdown.shadowRoot?.textContent).toContain("a Create type");
 		expect(markdown.shadowRoot?.innerHTML).toContain("<code>Create</code>");
@@ -204,13 +196,11 @@ describe("a surface whose declaration states no media", () => {
 		expect(view?.shadowRoot?.textContent).toContain("A goal's description");
 	});
 
-	it("leaves a step's button without a tooltip, where the step states no description media", async () => {
+	it("draws no markdown for a step's button, where the step states no description media", async () => {
 		const host = document.body.appendChild(document.createElement("div"));
 		render(html`<shu-record-steps compact label=${ACTION} record-id="a1"></shu-record-steps>`, host);
 		await rendererLoaded();
 		await Promise.all([...host.querySelectorAll<HTMLElement & { updateComplete?: Promise<unknown> }>("*")].map((el) => el.updateComplete));
-		const steps = host.querySelector("shu-record-steps");
-		expect(steps?.shadowRoot?.querySelector(SHU_TAG.TOOLTIP)).toBeNull();
 		expect(markdownsUnder(host)).toEqual([]);
 	});
 });

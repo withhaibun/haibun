@@ -27,6 +27,7 @@ describe("shu-entity-column what links here", () => {
 					incomingCount: countedTo(CEILING, CEILING),
 					stale: { invalidation: null },
 					corrected: { correction: null },
+					taskStates: { tasks: [] },
 				}),
 			}),
 		});

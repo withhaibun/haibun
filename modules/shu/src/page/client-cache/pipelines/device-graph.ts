@@ -15,6 +15,7 @@ import type {
 	TQuadPattern,
 	TRecordsPage,
 	TRecordType,
+	TSampledRecords,
 } from "@haibun/core/lib/quad-types.js";
 import { distinctOf, type TReadDeclarations } from "@haibun/core/lib/records/derivations/read-records.js";
 import { assertRegisteredSchema, leveledQuad, typedRecord } from "@haibun/core/lib/quad-types.js";
@@ -238,9 +239,17 @@ export class DeviceGraph implements TDeviceGraph {
 	 * types reads only theirs. A page holds what it was served, which may have been read at a wider level than this read
 	 * names: a record stating a level beyond it is left out, so the level a reader sets means the same whether or not a
 	 * site serves the page. Each subject's level is read from one map, built in one pass. A type `only` names samples the records it
-	 * names, as the site's store samples them.
+	 * names, as the site's store samples them. `records` states which of each record the site served for this read: the device holds
+	 * each record in the form its site's read stated it, so the sample states what the device holds and doesn't name the fields a view
+	 * draws a second time.
 	 */
-	async getClusteredQuads(opts: { perTypeLimit: number; types?: string[]; accessLevel: AccessQueryLevel; only?: TOnlyRecords }): Promise<TClusteredQuads> {
+	async getClusteredQuads(opts: {
+		perTypeLimit: number;
+		types?: string[];
+		accessLevel: AccessQueryLevel;
+		records: TSampledRecords;
+		only?: TOnlyRecords;
+	}): Promise<TClusteredQuads> {
 		const types = opts.types;
 		const named = types === undefined ? await this.all() : (await Promise.all(types.map((namedGraph) => this.query({ namedGraph })))).flat();
 		const levels = levelsOf(named);

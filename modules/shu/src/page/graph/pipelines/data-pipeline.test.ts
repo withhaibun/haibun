@@ -45,31 +45,22 @@ const pipelineWith = (basis: "valid" | "indexed", quads: TQuad[] = snapshotQuads
 
 describe("polymorphic valid-time placement from snapshot quads", () => {
 	it("valid basis: each subject's time is its type's declared field (carried as the hover's unit label), with generatedAtTime only as the fallback", () => {
-		const { times } = pipelineWith("valid").extractTimes();
+		const times = pipelineWith("valid").extractTimes();
 		expect(times.get("e1")).toEqual({ ms: Date.parse(YEAR_AGO), field: "dateReceived" });
 		expect(times.get("f1")).toEqual({ ms: Date.parse(LAST_WEEK), field: "dateModified" });
 		expect(times.get("c1")).toEqual({ ms: Date.parse(TODAY), field: GENERATED });
 	});
 
 	it("indexed basis: every subject keys to generatedAtTime", () => {
-		const { times } = pipelineWith("indexed").extractTimes();
+		const times = pipelineWith("indexed").extractTimes();
 		expect(times.get("e1")).toEqual({ ms: Date.parse(TODAY), field: GENERATED });
 		expect(times.get("f1")).toEqual({ ms: Date.parse(TODAY), field: GENERATED });
 		expect(times.get("c1")).toEqual({ ms: Date.parse(TODAY), field: GENERATED });
 	});
 
-	it("reports when EVERY subject was written down, including one whose valid field is generatedAtTime itself", () => {
-		// The guide reads in creation order from this map. A note's one time quad settles both questions: its valid
-		// time and its written-down time, and dropping it from `indexed` left the reading ordered only by the names.
-		const { indexed } = pipelineWith("valid").extractTimes();
-		expect(indexed.get("c1"), "the note is in the creation order").toEqual({ ms: Date.parse(TODAY), field: GENERATED });
-		expect(indexed.get("e1"), "alongside the types with a valid field of their own").toEqual({ ms: Date.parse(TODAY), field: GENERATED });
-		expect(indexed.get("f1")).toEqual({ ms: Date.parse(TODAY), field: GENERATED });
-	});
-
 	it("renders the difference: under the valid basis the year-old email is deepest, under the indexed basis everything indexed today is together at the front", () => {
 		const depthOf = (basis: "valid" | "indexed"): { e1: number; f1: number; c1: number } => {
-			const { times } = pipelineWith(basis).extractTimes();
+			const times = pipelineWith(basis).extractTimes();
 			const scale = timeZScale(
 				[...times.values()].map((t) => t.ms),
 				NOW,
@@ -91,7 +82,7 @@ describe("polymorphic valid-time placement from snapshot quads", () => {
 	});
 
 	it("a subject missing its declared field on the wire places by its indexed time rather than vanishing from the axis", () => {
-		const { times } = pipelineWith("valid", [quad("e2", "Email", "subject", "no dateReceived arrived"), quad("e2", "Email", GENERATED, TODAY)]).extractTimes();
+		const times = pipelineWith("valid", [quad("e2", "Email", "subject", "no dateReceived arrived"), quad("e2", "Email", GENERATED, TODAY)]).extractTimes();
 		expect(times.get("e2")).toEqual({ ms: Date.parse(TODAY), field: GENERATED });
 	});
 });

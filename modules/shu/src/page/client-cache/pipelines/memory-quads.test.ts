@@ -35,10 +35,12 @@ describe("a report's actuality held in memory", () => {
 
 	it("draws what the reader's level reads from the level each quad was written at, and an edge its type declares", async () => {
 		const graph = await graphOf([fact("a", "subject", "open"), fact("b", "subject", "closed", Access.private), fact("a", "inReplyTo", "b")]);
-		const atPublic = await graph.getClusteredQuads({ perTypeLimit: 10, accessLevel: Access.public });
+		const atPublic = await graph.getClusteredQuads({ perTypeLimit: 10, accessLevel: Access.public, records: "drawn" });
 		expect(atPublic.quads.map(({ subject }) => subject).sort()).toEqual(["a", "a"]);
 		expect(atPublic.quads.find(({ predicate }) => predicate === "inReplyTo")?.objectType, "an edge to the type its relation reaches").toBe("Email");
-		expect((await graph.getClusteredQuads({ perTypeLimit: 10, accessLevel: Access.private })).quads).toHaveLength(3);
-		expect((await graph.getClusteredQuads({ perTypeLimit: 10, accessLevel: AccessQuery.all })).quads, "a read of every level reads at the widest").toHaveLength(3);
+		expect((await graph.getClusteredQuads({ perTypeLimit: 10, accessLevel: Access.private, records: "drawn" })).quads).toHaveLength(3);
+		expect((await graph.getClusteredQuads({ perTypeLimit: 10, accessLevel: AccessQuery.all, records: "drawn" })).quads, "a read of every level reads at the widest").toHaveLength(
+			3,
+		);
 	});
 });

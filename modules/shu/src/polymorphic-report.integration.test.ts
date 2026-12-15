@@ -38,7 +38,7 @@ import { GANTT_SCENE } from "./page/graph/controllers/scenes-controller.js";
 import { hashWithColumns, SCENE_PARAM } from "./page/derivations/address.js";
 import { DEFAULT_PER_TYPE_LIMIT } from "./page/graph/domains/snapshot.js";
 import { PAGE_ADDRESS_BLIP } from "./domains/blips.js";
-import { SHU_CONCERNS } from "./domains/concern-targets.js";
+import { SHU_CONCERNS, choiceKeyOf } from "./domains/concern-targets.js";
 import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { bundlesTestedBy, ensureBuilt } from "@haibun/tooling/bundles.js";
 import { measureResponse, SHARED_DOCUMENTS, statedAgainst } from "@haibun/core/lib/test/response-size.js";
@@ -529,10 +529,80 @@ describe("a chip narrows the graph in a report opened from its file", () => {
 				await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-monochrome"] })).setChecked(false);
 			}
 			await settings(SETTINGS_GROUP.filters).click();
-			await page.getByRole("button", { name: SCHEDULED_TASK_LABEL, exact: true }).click();
-			await page.locator(concernSelector({ concern: SHU_CONCERNS["graph-filter-query"], key: `${SCHEDULED_TASK_LABEL}-actionStatus` })).selectOption(SCHEMA_ACTIVE_ACTION_STATUS);
+			// A chip is named by its own text, which carries its count and the words of its states beside the type's name.
+			await page.getByRole("button", { name: new RegExp(`^${SCHEDULED_TASK_LABEL}(?:\\s|$)`) }).click();
+			const statusKey = `${SCHEDULED_TASK_LABEL}-actionStatus`;
+			const status = page.locator(concernSelector({ concern: SHU_CONCERNS["graph-filter-query"], key: statusKey }));
+			await status.click();
+			const optionOf = (value: string) => page.locator(concernSelector({ concern: SHU_CONCERNS["graph-filter-query-option"], key: choiceKeyOf(statusKey, value) }));
+			// The report opens narrowed to one status, so checking a second draws the tasks of both, and clearing the first leaves the second's.
+			const choice = optionOf(SCHEMA_ACTIVE_ACTION_STATUS);
+			// Both places are read at once, since the list moves to its button after it opens.
+			const places = await status.evaluate((element) =>
+				[...(element.shadowRoot?.querySelectorAll("label") ?? [])].map((label) => label.getBoundingClientRect()).map(({ x, y }) => [x, y]),
+			);
+			expect(new Set(places.map(([x]) => x)).size, "the choices stand one to a line, under one another").toBe(1);
+			expect(new Set(places.map(([, y]) => y)).size).toBe(places.length);
+			await choice.check();
+			await optionOf(SCHEMA_POTENTIAL_ACTION_STATUS).uncheck();
 			expect(await drawnNames(page, 1)).toEqual([MILL]);
+			expect(await choice.isVisible(), "the choices stay open for another one").toBe(true);
+			await page.keyboard.press("Escape");
+			expect([await choice.isVisible(), (await status.locator("button").textContent())?.trim()], "closed, the control states what is chosen").toEqual([
+				false,
+				SCHEMA_ACTIVE_ACTION_STATUS,
+			]);
 			expect(await page.locator("shu-refusal").count(), "the narrowing isn't refused").toBe(0);
+			expect(errors).toEqual([]);
+		} finally {
+			await browser.close();
+		}
+	});
+});
+
+describe("the records per class setting a reader sets below a class's size", () => {
+	// The control the row was raised for: on the plan's graph view, a setting under the count a type's query selected refused the whole read,
+	// so a reader could draw the class neither whole nor in part. The read samples a queried type as it samples any other: the view draws the
+	// setting's count of the records the query selects, and the type's cluster states what the sample leaves out. The gantt scene reads its
+	// tasks whole and pages itself past the setting, so this reads the view a reader left on its own layout.
+	it("draws the setting's count of the tasks a query selects, and states the task the sample leaves out", { timeout: 120_000 }, async () => {
+		const proofs = 9; // 11 potential tasks stand under the query the reader sets, one more than the least setting the control offers
+		const setting = 10; // the slider's least value, which a reader reaches by pressing Home on it
+		const all = [BAKE.name, MILL, DOUGH, ...Array.from({ length: proofs }, (_, batch) => proofName(batch))];
+		const selected = all.filter((name) => name !== MILL); // MILL is the plan's one active task, which the chosen status leaves out
+		const fileKey = "offline-tasks-setting-below-class";
+		await ryeReport(fileKey, [], proofs);
+		const browser = await chromium.launch();
+		try {
+			const page = await browser.newPage();
+			const errors: string[] = [];
+			page.on("pageerror", (error) => errors.push(error.message));
+			await page.goto(`file://${reportPath(fileKey)}`);
+			await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-graph-view-root"] })).waitFor();
+			expect(await drawnNames(page, all.length), "the graph draws every task before the query and the setting narrow it").toEqual([...all].sort());
+			const settings = (group: string) => page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-settings"], key: group }));
+			await settings(SETTINGS_GROUP.filters).click();
+			await page.getByRole("button", { name: new RegExp(`^${SCHEDULED_TASK_LABEL}(?:\\s|$)`) }).click();
+			const statusKey = `${SCHEDULED_TASK_LABEL}-actionStatus`;
+			await page.locator(concernSelector({ concern: SHU_CONCERNS["graph-filter-query"], key: statusKey })).click();
+			await page.locator(concernSelector({ concern: SHU_CONCERNS["graph-filter-query-option"], key: choiceKeyOf(statusKey, SCHEMA_POTENTIAL_ACTION_STATUS) })).check();
+			await page.keyboard.press("Escape");
+			expect(await drawnNames(page, selected.length), "the query draws the potential tasks and leaves the active one out").toEqual([...selected].sort());
+			const limit = page.locator(concernSelector({ concern: SHU_CONCERNS["graph-filter-limit"] }));
+			await limit.focus();
+			await limit.press("Home");
+			expect(await page.locator(concernSelector({ concern: SHU_CONCERNS["graph-filter-limit-value"] })).innerText(), "the control states the setting the reader set it to").toBe(
+				String(setting),
+			);
+			const drawn = await drawnNames(page, setting);
+			expect(await page.locator("shu-refusal").count(), "a selection wider than the setting isn't refused").toBe(0);
+			expect(
+				selected.filter((name) => !drawn.includes(name)),
+				"one task of the selection is left to the sample's cluster",
+			).toHaveLength(1);
+			expect(await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-counts"] })).innerText(), "the counts line states the task the sample leaves out").toContain(
+				"omitted",
+			);
 			expect(errors).toEqual([]);
 		} finally {
 			await browser.close();

@@ -29,6 +29,7 @@ const listed = stepsShown(
 			stepperName: "Permits",
 			stepName: "suspendPermit",
 			pattern: "suspend permit {permit}",
+			phrase: "suspend the permit",
 			description: "Suspends a permit.",
 			paramDomains: { permit: "permit-ref" },
 		},
@@ -74,12 +75,12 @@ const listed = stepsShown(
 const list = { ...listed, declared: listed.steps };
 
 describe("the steps a viewport shows a record", () => {
-	it("are its type's steps, its own kaname steps first, then its links, then acts and reads, where a step that takes any record isn't its kaname step, each naming the record and stating what it does and requires", () => {
+	it("are its type's steps, its own kaname steps first, then its links, then acts and reads, where a step that takes any record isn't its kaname step, each naming the record and stating what it does and requires, and a step whose stepper declares its phrase labelled by the phrase", () => {
 		const steps = recordSteps(list, PERMIT, "permit-1", { audit: { method: "Permits-showPermit", params: { permit: { id: "permit-1" } }, summary: "Audit permit" } });
 		expect(steps.map((s) => [s.method, s.verb, s.asks, s.kaname === true, s.unboundCount, s.rel])).toEqual([
 			["Permits-revokePermit", "revoke", "act", true, 0, undefined],
 			["Permits-showPermit", "show", "read", false, 0, "audit"],
-			["Permits-suspendPermit", "suspend", "act", false, 0, undefined],
+			["Permits-suspendPermit", "suspend the permit", "act", false, 0, undefined],
 			["Notes-noteOn", "note on this Permit with …", "act", false, 1, undefined],
 			["Permits-renewPermit", "renew until …", "act", false, 1, undefined],
 		]);

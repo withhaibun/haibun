@@ -63,13 +63,23 @@ export const holdsStandingQueries = (world: TWorld): boolean => getPersistedDoma
 /** Whether the standing query `held` evaluates `statement`, the statement a waypoint's rule states. */
 export const evaluatesStatement = (statement: TStatedStatement, held: Pick<TStandingQuery, "statement">): boolean => declaredWaypointStatement([statement], held) !== undefined;
 
+/** The staleness engine: the stepper that holds the standing queries a store's records are and evaluates one as it is registered.
+ *  `holdsStalenessEngine` guards for it among a world's steppers, as `providesWaypoints` does for the waypoints a stepper declares. */
+export type TStandingQueryEngine = { readonly evaluateRegisteredQuery: (id: string) => Promise<void> };
+export const holdsStalenessEngine = <T>(stepper: T): stepper is T & TStandingQueryEngine =>
+	typeof stepper === "object" && stepper !== null && "evaluateRegisteredQuery" in stepper && typeof stepper.evaluateRegisteredQuery === "function";
+
 /** Registers `statement` as the standing query of the waypoint `outcome` at the read level of the call in force, unless `store` holds it
- *  for that statement already, whose evaluation would be the same. */
-export async function registerWaypointQuery(store: IQuadStore, outcome: string, statement: TStatedStatement, now: Date): Promise<void> {
+ *  for that statement already, whose evaluation would be the same, then has the staleness `engine` evaluate the query on the path of the call
+ *  that registered it, so the line that applies a waypoint reads a verdict rather than an unevaluated query. A world that loads no engine
+ *  registers the query as a store that holds none, for the tick of an engine that comes later. */
+export async function registerWaypointQuery(store: IQuadStore, outcome: string, statement: TStatedStatement, now: Date, engine?: TStandingQueryEngine): Promise<void> {
 	const level = writtenAt(undefined, STANDING_QUERY_LEVELS, writeBound());
-	const held = await recordOf(store, STANDING_QUERY_LABEL, waypointQueryIdOf(outcome, level), AccessQuery.all);
-	if (held !== undefined && evaluatesStatement(statement, StandingQuerySchema.parse(held))) return;
-	await runEngineWrite(() => writeAll(store, [{ verb: WRITE_VERB.merge, node: registeredWaypointQuery(outcome, statement, level, now) }]));
+	const id = waypointQueryIdOf(outcome, level);
+	const held = await recordOf(store, STANDING_QUERY_LABEL, id, AccessQuery.all);
+	if (held === undefined || !evaluatesStatement(statement, StandingQuerySchema.parse(held)))
+		await runEngineWrite(() => writeAll(store, [{ verb: WRITE_VERB.merge, node: registeredWaypointQuery(outcome, statement, level, now) }]));
+	await engine?.evaluateRegisteredQuery(id);
 }
 
 /** The standing query a waypoint is registered as: its address, the statement it holds, the step record of its last evaluation and the

@@ -7,7 +7,6 @@ import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { NOTE_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { heldRecordIri } from "@haibun/core/lib/test/declared-types.js";
 import { InvalidationSchema } from "@haibun/core/lib/records/domains/invalidation.js";
-import { QUEUED_STATUS } from "@haibun/core/lib/records/domains/queue.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { ASSUMING_PARAM, RPC_METHOD, SHU_EVENT, SHU_TAG } from "../../domains/elements.js";
 import { EARL_LABEL } from "@haibun/core/lib/domains/earl.js";
@@ -21,6 +20,7 @@ import { ShuEntityColumn } from "./shu-entity-column.js";
 import { ShuColumnPane } from "./shu-column-pane.js";
 import { provideLayout } from "../../test/jsdom-layout.js";
 import { ShuCellAgain } from "./shu-cell-again.js";
+import { ACTION_STATUS } from "@haibun/core/lib/domains/action-status.js";
 
 const AT = "2026-12-06T00:00:00.000Z";
 const CELL = { persistedAs: NOTE_LABEL, id: "n1" };
@@ -28,7 +28,7 @@ const STATED = { statement: { functor: "shown", args: [], options: [] }, line: "
 const STALE = {
 	invalidation: InvalidationSchema.parse({
 		id: "inv-1",
-		actionStatus: QUEUED_STATUS.completed,
+		actionStatus: ACTION_STATUS.completed,
 		attempts: 1,
 		scheduledTime: AT,
 		invalidatedType: NOTE_LABEL,
@@ -53,6 +53,7 @@ describe("a stale cell's control", () => {
 			incomingCount: counted(0),
 			stale: STALE,
 			corrected: { correction: null },
+			taskStates: { tasks: [] },
 		});
 		handle = setupShuTest({ dispatch: makeEntityDispatch({ entity, concerns: catalogOf({ types: [NOTE_LABEL] }) }) });
 		clearStoredFields(SHU_TAG.ENTITY_COLUMN);

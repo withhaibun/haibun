@@ -75,6 +75,9 @@ export const StepDescriptorSchema = z
 		stepName: z.string().min(1),
 		/** The step's line: its gwta, its exact text or its match. */
 		pattern: z.string().min(1),
+		/** The action phrase its stepper's concerns state for the step, the words a surface labels it with apart from its arguments. The
+		 *  repository rules refuse a step a repository ships without one; a stepper a test declares may state none. */
+		phrase: OptionalText,
 		/** What the step does, which every step's declaration states. */
 		description: z.string().min(1),
 		/** The media type of the step's description, where the step declares one. A surface that shows the description renders it

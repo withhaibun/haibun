@@ -140,10 +140,12 @@ export function oneOpenInput(step: TFollowedStep, link: TFollowed, call: string)
 }
 
 /** Returns the verb of the call `link` names to `step`, as a record of `label` offers it: a waypoint's outcome without the placeholders
- *  the record fills, or the step's pattern without the inputs the link fills. */
+ *  the record fills, the action phrase the step's stepper declares, or, for a step whose stepper declares none, as a test's may, the
+ *  step's pattern without the inputs the link fills. */
+// U-DECISION: a record's step is labelled by its declared phrase alone, since the menu it is listed in is the record's.
 function verbOf(step: TStepList["steps"][number], link: TFollowed, label: string): string {
 	const bound = link.params === undefined ? {} : link.params;
-	if (link.waypointFills === undefined) return stepVerb(step, Object.keys(bound), label);
+	if (link.waypointFills === undefined) return step.phrase ?? stepVerb(step, Object.keys(bound), label);
 	const { waypoint, params } = waypointCallOf(link, `the waypoint call to ${step.method}`);
 	return stepVerb(waypoint, Object.keys(params), label);
 }

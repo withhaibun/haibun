@@ -93,6 +93,12 @@ export type TReadDeclaration = {
 	defaultSort: string;
 	/** The fields a read may order the type's records by (`sortableFields`). */
 	sortable: readonly string[];
+	/** The field that holds the time each record of the type was generated (`createdField`), which a graph snapshot states to place
+	 *  the record's node. Absent where the declarations come from a concern catalog, which states no generated field. */
+	created?: string;
+	/** The fields a store counts the type's records by (`countedBy`): the state and the level of a record, which a graph snapshot
+	 *  states as the marks it draws. Absent where the declarations come from a concern catalog, which states no categories. */
+	countedBy?: readonly string[];
 	heldBy?: THeldBy;
 	title?: TTitledBy;
 	rels?: Readonly<Record<string, string>>;
@@ -203,6 +209,8 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>, r
 			surface: querySurface(domain),
 			defaultSort: sortFieldOf(domain.topology),
 			sortable: sortableFields(domain),
+			created: Object.entries(rels).find(([, rel]) => rel === LinkRelations.GENERATED_AT_TIME.rel)?.[0],
+			countedBy: domain.topology.countedBy ?? [],
 			schema: domain.schema,
 			edges: edgeDeclarationsOf(topologyEdges(domain.topology)),
 			threadEdges: threadEdgesOf({
@@ -249,32 +257,35 @@ export const servedIdOf = ({ id, fields }: THeldRecord): string => (typeof field
  *  instance served, and a read states that `@id`, or the record's id where the page holds a record the instance didn't serve. */
 export function readDeclarationsOfCatalog(catalog: TConcernCatalog): TReadDeclarations {
 	const concerns = Object.values(catalog.persisted);
+	const derived = new Map<string, TReadDeclaration | undefined>();
+	const declarationOf = (label: string): TReadDeclaration | undefined => {
+		const concern = catalog.persisted[label];
+		if (!concern) return undefined;
+		const properties = Object.fromEntries(concern.queryable.map((field) => [field, [REACHED_BY.filter]]));
+		const references = Object.fromEntries(Object.entries(concern.edges).map(([relation, edge]) => [relation, edge.targets]));
+		const edges = edgeDeclarationsOf(
+			Object.fromEntries(Object.entries(concern.edges).map(([relation, { targets, owns, reference, functional }]) => [relation, { range: targets, owns, reference, functional }])),
+		);
+		const title = titledByOf(concern);
+		const rels = withUniversalLabel(Object.fromEntries(Object.entries(concern.properties).map(([field, prop]) => [field, prop.rel])));
+		return {
+			id: concern.idField,
+			surface: { label, properties, references },
+			defaultSort: concern.defaultOrder.field,
+			sortable: concern.sortable,
+			...(title ? { title } : {}),
+			rels,
+			edges,
+			threadEdges: threadEdgesOf(concern),
+		};
+	};
 	return {
 		types: unique(concerns.map(({ label }) => label)),
 		relations: unique(concerns.flatMap(({ edges }) => Object.keys(edges))),
 		idOf: servedIdOf,
 		of(label) {
-			const concern = catalog.persisted[label];
-			if (!concern) return undefined;
-			const properties = Object.fromEntries(concern.queryable.map((field) => [field, [REACHED_BY.filter]]));
-			const references = Object.fromEntries(Object.entries(concern.edges).map(([relation, edge]) => [relation, edge.targets]));
-			const edges = edgeDeclarationsOf(
-				Object.fromEntries(
-					Object.entries(concern.edges).map(([relation, { targets, owns, reference, functional }]) => [relation, { range: targets, owns, reference, functional }]),
-				),
-			);
-			const title = concern.displayLabel === undefined ? undefined : { key: concern.displayLabel, through: concern.edges[concern.displayLabel] !== undefined };
-			const rels = withUniversalLabel(Object.fromEntries(Object.entries(concern.properties).map(([field, prop]) => [field, prop.rel])));
-			return {
-				id: concern.idField,
-				surface: { label, properties, references },
-				defaultSort: concern.defaultOrder.field,
-				sortable: concern.sortable,
-				...(title ? { title } : {}),
-				rels,
-				edges,
-				threadEdges: threadEdgesOf(concern),
-			};
+			if (!derived.has(label)) derived.set(label, declarationOf(label));
+			return derived.get(label);
 		},
 	};
 }
@@ -716,12 +727,18 @@ export function readFromRecords(records: readonly THeldRecord[], read: TGraphQue
 	const ranked = query.idPrefix === undefined ? narrowed : firstIdsOfEachType(narrowed);
 	const matched = query.named ? ranked : query.sortBy === THREAD_ORDER && declared !== undefined ? inThreadOrder(ranked, declared) : ranked.sort(byOrder(order));
 	const byKey = new Map(records.map((record) => [recordKeyOf(record.label, record.id), record]));
-	const nodeOf = (record: THeldRecord): Record<string, unknown> => ({
-		...recordNode(record.fields, record.edges),
-		...(query.owned ? partsOf(record, declarations, (label, id) => byKey.get(recordKeyOf(label, id)), nodeOf) : {}),
-		"@id": declarations.idOf(record),
-		"@type": record.label,
-	});
+	// The subject of a record's quads is its id, so each record states its declared id field, also where the quads of a read
+	// don't include that field.
+	const nodeOf = (record: THeldRecord): Record<string, unknown> => {
+		const idField = declarations.of(record.label)?.id;
+		return {
+			...(idField === undefined ? {} : { [idField]: record.id }),
+			...recordNode(record.fields, record.edges),
+			...(query.owned ? partsOf(record, declarations, (label, id) => byKey.get(recordKeyOf(label, id)), nodeOf) : {}),
+			"@id": declarations.idOf(record),
+			"@type": record.label,
+		};
+	};
 	const vertexOf = ({ record, via, from }: TReached): Record<string, unknown> => ({
 		...nodeOf(record),
 		...(via ? { [VIA_FIELD]: via } : {}),

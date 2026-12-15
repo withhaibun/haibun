@@ -39,6 +39,8 @@ class ShuField extends ShuElement<z.ZodObject> {
 		shuBaseStyles,
 		css`
 			:host { display: inline-flex; align-items: center; gap: var(--shu-space-1); min-height: var(--shu-control-target); font-size: var(--shu-font-sm); color: var(--shu-fg); }
+			/* The control itself is the target a reader presses, and where a row states one width for its controls, it takes that too. */
+			::slotted(input), ::slotted(select), ::slotted(textarea) { min-height: var(--shu-control-target); min-width: var(--shu-field-control-width, 0); }
 			.name { display: inline-flex; align-items: center; min-height: var(--shu-control-target); color: var(--shu-fg-muted); white-space: nowrap; }
 			slot { display: contents; }
 			::slotted(*) { vertical-align: middle; margin: 0; }

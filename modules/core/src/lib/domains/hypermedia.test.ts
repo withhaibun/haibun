@@ -22,6 +22,7 @@ import { specificResourceDomainDefinition, textQuoteSelectorDomainDefinition, pr
 import { CRED_THING, OA_SPECIFIC_RESOURCE, PROV_AGENT } from "./vocabularies.js";
 import { resolveOrigin } from "../adapters/source-files.js";
 import { declareDomain } from "./declared-at.js";
+import { MEDIA_TYPE } from "./media-types.js";
 
 const props = (o: Record<string, unknown>) => (f: string) => o[f];
 
@@ -209,24 +210,38 @@ describe("queryableFields: the one declaration-side derivation of a type's query
 });
 
 describe("validTimeField: the catalog names the field that places a type's individuals in time", () => {
-	it("is the declared defaultSort when present, and generatedAtTime otherwise", () => {
-		const schema = z.object({ id: z.string(), receivedAt: z.coerce.date(), generatedAtTime: z.coerce.date() });
-		const make = (persistedAs: string, defaultSort?: string): TDomainDefinition =>
-			declareDomain({
-				selectors: [persistedAs.toLowerCase()],
-				schema,
-				description: persistedAs,
-				topology: {
-					persistedAs,
-					accessLevel: Access.private,
-					id: "id",
-					properties: { id: LinkRelations.IDENTIFIER.rel, receivedAt: LinkRelations.PUBLISHED.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel },
-					...(defaultSort ? { defaultSort } : {}),
-				},
-			});
-		const cat = buildConcernCatalog(mapDefinitionsToDomains([make("Message", "receivedAt"), make("Note")], resolveOrigin), []);
+	const make = (persistedAs: string, timed: Record<string, string>, defaultSort?: string): TDomainDefinition =>
+		declareDomain({
+			selectors: [persistedAs.toLowerCase()],
+			schema: z.object({ id: z.string(), generatedAtTime: z.coerce.date(), ...Object.fromEntries(Object.keys(timed).map((field) => [field, z.coerce.date()])) }),
+			description: persistedAs,
+			topology: {
+				persistedAs,
+				accessLevel: Access.private,
+				id: "id",
+				properties: { id: LinkRelations.IDENTIFIER.rel, generatedAtTime: LinkRelations.GENERATED_AT_TIME.rel, ...timed },
+				...(defaultSort ? { defaultSort } : {}),
+			},
+		});
+	const catalogOf = (...definitions: TDomainDefinition[]) => buildConcernCatalog(mapDefinitionsToDomains(definitions, resolveOrigin), []);
+
+	it("is the declared defaultSort, else the property beneath startTime, else generatedAtTime", () => {
+		const cat = catalogOf(
+			make("Message", { receivedAt: LinkRelations.UPDATED.rel, startedAt: LinkRelations.STARTED_AT_TIME.rel }, "receivedAt"),
+			make("Activity", { receivedAt: LinkRelations.UPDATED.rel, startedAt: LinkRelations.STARTED_AT_TIME.rel }),
+			make("Note", { receivedAt: LinkRelations.UPDATED.rel }),
+		);
 		expect(cat.persisted.Message?.validTimeField).toBe("receivedAt");
+		expect(cat.persisted.Activity?.validTimeField).toBe("startedAt");
 		expect(cat.persisted.Note?.validTimeField).toBe(LinkRelations.GENERATED_AT_TIME.rel);
+	});
+
+	it("refuses a type with several properties beneath startTime and no defaultSort", () => {
+		const twice = make("Twice", { receivedAt: LinkRelations.PUBLISHED.rel, startedAt: LinkRelations.STARTED_AT_TIME.rel });
+		expect(() => catalogOf(twice)).toThrow("declare defaultSort");
+		expect(catalogOf(make("Named", { receivedAt: LinkRelations.PUBLISHED.rel, startedAt: LinkRelations.STARTED_AT_TIME.rel }, "startedAt")).persisted.Named?.validTimeField).toBe(
+			"startedAt",
+		);
 	});
 
 	it("refuses a type whose generatedAtTime field takes an absent value, through .optional() or .default()", () => {
@@ -637,5 +652,35 @@ describe("how a page runs a step a record offers", () => {
 		expect(invokeOf(step("act", 2), "form")).toBe("form");
 		expect(() => invokeOf(step("act", 1), "direct")).toThrow("states it runs at once, and 1 of its inputs remain");
 		expect(() => invokeOf(step("act", 2), "inline")).toThrow("fills its one input in place, and 2 of its inputs remain");
+	});
+});
+
+describe("a label reads a markdown title as its words", () => {
+	const rels = { name: LinkRelations.NAME.rel };
+	const titled = (name: string, mediaType?: string) =>
+		composeDisplayLabel({ rels, getProperty: (field) => (field === "name" ? name : undefined), displayLabel: { key: "name", through: false, mediaType }, id: "a-row" });
+	const markdown = (name: string) => titled(name, MEDIA_TYPE.markdown);
+
+	it("reads a link as its text, and code and emphasis as what they hold", () => {
+		expect(markdown("[Workarounds](workarounds.md): W1 **security** and `P1`, `L5`")).toBe("Workarounds: W1 security and P1, L5");
+	});
+
+	it("reads lines as one and keeps the characters a name writes that aren't markup", () => {
+		expect(markdown("snake_case_name\nV3 to V4; 2 < 3")).toBe("snake_case_name V3 to V4; 2 < 3");
+	});
+
+	it("titles a record by its id where its title writes no words", () => {
+		expect(markdown("![](chart.png)")).toBe("a-row");
+	});
+
+	it("keeps the characters of a name its type doesn't declare markdown", () => {
+		expect(titled("__init__.py")).toBe("__init__.py");
+		expect(markdown("__init__.py")).toBe("init.py");
+	});
+
+	it("reads a linked body as words, and leaves the title's source for a surface that renders it", () => {
+		const args = { rels: undefined, getProperty: () => undefined, bodyContents: ["a `code` body"], id: "a-note" };
+		expect(composeDisplayLabel(args)).toBe("a code body");
+		expect(composeTitle(args)).toBe("a `code` body");
 	});
 });

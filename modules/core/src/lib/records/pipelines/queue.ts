@@ -23,19 +23,10 @@ import { eachTogether } from "../../pipelines/together.js";
 import type { IQuadStore } from "../../steps/ports.js";
 import type { TSearchCondition } from "../../steps/domains/quad-types.js";
 import { pageBound, SortOrderSchema } from "../../steps/domains/quad-types.js";
-import {
-	QUEUE_ORDER,
-	QUEUE_STATUS_FIELD,
-	QUEUED_STATUS,
-	type TAttemptOutcome,
-	type TAttemptResult,
-	type TQueue,
-	type TQueued,
-	type TQueuedStatus,
-	type TQueueTick,
-} from "../domains/queue.js";
+import { QUEUE_ORDER, QUEUE_STATUS_FIELD, type TAttemptOutcome, type TAttemptResult, type TQueue, type TQueued, type TQueueTick } from "../domains/queue.js";
 import { NODE_KEY, WRITE_VERB, type TNode, type TReadVersion, type TUnitWrite } from "../domains/unit.js";
 import { AccessQuery } from "../../domains/resources.js";
+import { ACTION_STATUS, type TActionStatus, isUnfinished, UNFINISHED_STATUSES } from "../../domains/action-status.js";
 
 /** The reads and writes of a queue's store. */
 export type TQueueStore = Pick<IQuadStore, "readRecords" | "versionOf" | "writeMany">;
@@ -43,13 +34,11 @@ export type TQueueStore = Pick<IQuadStore, "readRecords" | "versionOf" | "writeM
 /** The time a tick reads, the signal that ends it, and the time after which it doesn't start another round. */
 export type TQueueAt = { readonly now: () => Date; readonly signal: AbortSignal; readonly startsRoundsUntil: Date };
 
-/** The statuses of a record that isn't ended: potential, and active, whose hold may have ended. */
-const UNENDED = [QUEUED_STATUS.potential, QUEUED_STATUS.active];
 /** The condition of an unended record. */
-const UNENDED_FILTER: TSearchCondition = { predicate: QUEUE_STATUS_FIELD, operator: "in", value: QUEUED_STATUS.potential, values: [...UNENDED] };
+const UNFINISHED_FILTER: TSearchCondition = { predicate: QUEUE_STATUS_FIELD, operator: "in", value: ACTION_STATUS.potential, values: [...UNFINISHED_STATUSES] };
 
 /** Whether `record` is due at `now`: potential or held by an attempt whose hold ended, at or past its scheduled time. */
-const isDue = (record: TQueued, now: Date): boolean => UNENDED.includes(record.actionStatus as (typeof UNENDED)[number]) && Date.parse(record[QUEUE_ORDER]) <= now.getTime();
+const isDue = (record: TQueued, now: Date): boolean => isUnfinished(record.actionStatus) && Date.parse(record[QUEUE_ORDER]) <= now.getTime();
 
 /** A record an attempt holds, with the version its hold wrote. The attempt's outcome is written from that version. */
 type THeld<T> = { record: T; version: TReadVersion };
@@ -154,7 +143,7 @@ async function dueRecords<T extends TQueued>(store: TQueueStore, queue: TQueue<T
 	const { vertices } = await store.readRecords({
 		accessLevel: AccessQuery.all,
 		label: queue.label,
-		filters: [UNENDED_FILTER, { predicate: QUEUE_ORDER, operator: "lte", value: now.toISOString() }, ...(queue.filters === undefined ? [] : queue.filters)],
+		filters: [UNFINISHED_FILTER, { predicate: QUEUE_ORDER, operator: "lte", value: now.toISOString() }, ...(queue.filters === undefined ? [] : queue.filters)],
 		sortBy: QUEUE_ORDER,
 		sortOrder: SortOrderSchema.enum.asc,
 		bound: pageBound(queue.batch),
@@ -198,11 +187,11 @@ async function recordsNamed<T extends TQueued>(store: TQueueStore, queue: TQueue
 }
 
 /** The fields of `record` once an attempt holds it until `holdEnds`: active, with the attempt counted. */
-const heldAs = (record: TQueued, holdEnds: string) => ({ actionStatus: QUEUED_STATUS.active, attempts: record.attempts + 1, [QUEUE_ORDER]: holdEnds });
+const heldAs = (record: TQueued, holdEnds: string) => ({ actionStatus: ACTION_STATUS.active, attempts: record.attempts + 1, [QUEUE_ORDER]: holdEnds });
 
 /** The fields of `record` once its attempt ends it with `status` at `ended`. Its scheduled time states when that attempt began, the end
  *  of the hold less the hold's length, so a record that ends before its hold does is never scheduled after it ended. */
-const endedAs = <T extends TQueued>(queue: TQueue<T>, record: T, status: TQueuedStatus, ended: string) => ({
+const endedAs = <T extends TQueued>(queue: TQueue<T>, record: T, status: TActionStatus, ended: string) => ({
 	actionStatus: status,
 	[QUEUE_ORDER]: new Date(Date.parse(record[QUEUE_ORDER]) - queue.holdMs).toISOString(),
 	endedAtTime: ended,
@@ -221,20 +210,20 @@ const versionedUpdate = (label: string, { id, accessLevel }: TQueued, fields: Re
 async function outcomeNode<T extends TQueued>(store: TQueueStore, queue: TQueue<T>, record: T, outcome: TAttemptOutcome, now: Date): Promise<{ node: TNode; count: TCount }> {
 	const node = { [NODE_KEY.type]: queue.label, id: record.id, accessLevel: record.accessLevel };
 	const ended = now.toISOString();
-	const completed = endedAs(queue, record, QUEUED_STATUS.completed, ended);
+	const completed = endedAs(queue, record, ACTION_STATUS.completed, ended);
 	if (outcome.completed) return { node: { ...node, ...outcome.fields, ...completed }, count: COUNT.ended };
 	if ("continues" in outcome)
-		return { node: { ...node, ...outcome.fields, actionStatus: QUEUED_STATUS.potential, attempts: record.attempts - 1, [QUEUE_ORDER]: ended }, count: COUNT.continued };
+		return { node: { ...node, ...outcome.fields, actionStatus: ACTION_STATUS.potential, attempts: record.attempts - 1, [QUEUE_ORDER]: ended }, count: COUNT.continued };
 	if ("awaitsParts" in outcome) {
 		if ((await anUnendedPart(store, queue, record.id)) === undefined) return { node: { ...node, ...outcome.fields, ...completed }, count: COUNT.ended };
 		const recovers = new Date(now.getTime() + queue.holdMs).toISOString();
-		return { node: { ...node, ...outcome.fields, actionStatus: QUEUED_STATUS.potential, attempts: record.attempts - 1, [QUEUE_ORDER]: recovers }, count: COUNT.awaiting };
+		return { node: { ...node, ...outcome.fields, actionStatus: ACTION_STATUS.potential, attempts: record.attempts - 1, [QUEUE_ORDER]: recovers }, count: COUNT.awaiting };
 	}
 	const stated = notCompletedFields(outcome);
-	if (!outcome.again || record.attempts >= queue.attempts) return { node: { ...node, ...stated, ...endedAs(queue, record, QUEUED_STATUS.failed, ended) }, count: COUNT.refused };
+	if (!outcome.again || record.attempts >= queue.attempts) return { node: { ...node, ...stated, ...endedAs(queue, record, ACTION_STATUS.failed, ended) }, count: COUNT.refused };
 	const waited = now.getTime() + backoffMs(queue.retry, record.attempts);
 	const due = outcome.notBefore === undefined ? waited : Math.max(waited, outcome.notBefore.getTime());
-	return { node: { ...node, ...stated, actionStatus: QUEUED_STATUS.potential, [QUEUE_ORDER]: new Date(due).toISOString() }, count: COUNT.again };
+	return { node: { ...node, ...stated, actionStatus: ACTION_STATUS.potential, [QUEUE_ORDER]: new Date(due).toISOString() }, count: COUNT.again };
 }
 
 /** The field of a part of `queue` that holds the id of its whole. Throws for a queue that doesn't state its parts. */
@@ -248,7 +237,7 @@ async function anUnendedPart<T extends TQueued>(store: TQueueStore, queue: TQueu
 	const { vertices } = await store.readRecords({
 		accessLevel: AccessQuery.all,
 		label: queue.label,
-		filters: [{ predicate: partOfField(queue), operator: "eq", value: whole }, UNENDED_FILTER],
+		filters: [{ predicate: partOfField(queue), operator: "eq", value: whole }, UNFINISHED_FILTER],
 		bound: pageBound(1),
 		skipCount: true,
 	});
@@ -269,7 +258,7 @@ async function wakeWholes<T extends TQueued>(store: TQueueStore, queue: TQueue<T
 	const wholes = [...new Set(ended.flatMap((record) => [wholeOf(queue, record)].filter((whole): whole is string => whole !== undefined)))];
 	if (wholes.length === 0) return;
 	const read = await recordsNamed(store, queue, wholes);
-	const waiting = [...read.values()].filter((whole) => whole.actionStatus === QUEUED_STATUS.potential && !isDue(whole, now));
+	const waiting = [...read.values()].filter((whole) => whole.actionStatus === ACTION_STATUS.potential && !isDue(whole, now));
 	const settled = await Promise.all(waiting.map(async (whole) => ((await anUnendedPart(store, queue, whole.id)) === undefined ? [whole] : [])));
 	const waking = await withVersions(store, queue, settled.flat());
 	await writeUnlessChanged(

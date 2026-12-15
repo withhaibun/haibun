@@ -8,7 +8,8 @@
 import { colorForType } from "./type-colors.js";
 import { CLASS_LABEL, LinkRelations, PROPERTY_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { SEQ_PATH_FIELD } from "@haibun/core/lib/actuality/domains/seq-path.js";
-import { effortText, timeAfter, totalEffortMs } from "@haibun/core/lib/actuality/domains/record-time.js";
+import { effortText } from "@haibun/core/lib/actuality/domains/record-time.js";
+import { workFieldsOf } from "@haibun/core/lib/records/derivations/work-fields.js";
 import { eventMarkerStyle } from "../../derivations/event-marker.js";
 import { ACTION_STATUS_MARKS, REFERENCE_MARK_STYLE, actionStatusWord, taskStateMark, type TEventMarkerStyle } from "../../derivations/status-mark.js";
 import { REFERENCE_MARK } from "@haibun/core/lib/records/domains/unit.js";
@@ -45,10 +46,11 @@ export const referenceRemedyOf = (n: Pick<SceneNode, "type" | "properties">): TO
 export const actionStatusOf = (n: Pick<SceneNode, "properties">): ReturnType<typeof actionStatusWord> =>
 	taskStatesOf(n).length > 0 ? undefined : actionStatusWord(n.properties?.[LinkRelations.ACTION_STATUS.rel]);
 
-/** The work a node's record estimates, in days, hours and minutes, or undefined where it estimates none. */
+/** The work a node's record estimates, as core reads it from its statements (`workFieldsOf`), in days, hours and minutes, or undefined
+ *  where it estimates none. */
 export const estimatedEffortOf = (n: Pick<SceneNode, "properties">): string | undefined => {
-	const duration = n.properties?.[LinkRelations.ESTIMATED_DURATION.rel];
-	return typeof duration === "string" && timeAfter(0, duration) !== undefined ? effortText(totalEffortMs([duration])) : undefined;
+	const { effortMs } = workFieldsOf(Object.entries(n.properties ?? {}));
+	return effortMs > 0 ? effortText(effortMs) : undefined;
 };
 
 /** What a node's record states of its schedule, as the reading words it: the start and end it forecasts, or why the schedule places it nowhere, or

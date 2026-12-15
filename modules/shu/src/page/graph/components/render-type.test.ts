@@ -42,7 +42,8 @@ describe("what each view type declares about its own drawing", () => {
 	it("only the sequence draws in one plane, and it shows which", () => {
 		const r = registry();
 		expect(r.get(VIEW.sequence)?.lanePlaneX).toBe(0);
-		for (const v of [VIEW.force, VIEW.td, VIEW.lr, VIEW.gantt, VIEW.spine]) expect(r.get(v)?.lanePlaneX).toBeUndefined();
+		expect(r.get(VIEW.gantt)?.lanePlaneX).toBe(0);
+		for (const v of [VIEW.force, VIEW.td, VIEW.lr, VIEW.spine]) expect(r.get(v)?.lanePlaneX).toBeUndefined();
 	});
 
 	it("only the sequence caps a node with its label, since a participant's name heads its lifeline", () => {

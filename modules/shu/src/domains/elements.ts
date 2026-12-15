@@ -260,7 +260,6 @@ export const SHU_TAG = {
 	/** A record's markdown text, rendered inline from the mdld render tree: code spans, and each link as the page's link component. */
 	MARKDOWN: "shu-markdown",
 	/** The hover box that shows an element's description beside it, as markdown, while a pointer rests on the element. */
-	TOOLTIP: "shu-tooltip",
 	/** The counts of the records that reach a record, which its card shows and a selected card offers as controls. */
 	RECORD_COUNTS: "shu-record-counts",
 	/** How widely a record is shared, as one mark wherever a record's level shows. */
@@ -312,6 +311,7 @@ export const SHU_TAG = {
 	VIRTUAL_COLUMN: "shu-virtual-column",
 	POLYMORPHIC_SETTINGS: "shu-polymorphic-settings",
 	FIELD: "shu-field",
+	CHOICES: "shu-choices",
 	ANNOTATED_BODY: "shu-annotated-body",
 	RECORD_STEPS: "shu-record-steps",
 } as const;

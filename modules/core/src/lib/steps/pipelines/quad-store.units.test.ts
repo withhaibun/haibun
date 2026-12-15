@@ -24,6 +24,7 @@ const edge = (ranges: string[], kind: { owns?: true; functional?: true; referenc
 	functional: kind.functional === true,
 	boundsLevel: kind.boundsLevel === true,
 	recallBy: false,
+	attributesWriter: false,
 	observesActuality: false,
 	composed: false,
 });

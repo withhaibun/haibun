@@ -86,13 +86,13 @@ const pageWith = (
 	}
 </body></html>`;
 
-export type TQuadFed = { subject: string; namedGraph: string; predicate: string; object: string; timestamp: number; accessLevel: AccessLevel };
+export type TQuadFed = { subject: string; namedGraph: string; predicate: string; object: string; objectType?: string; timestamp: number; accessLevel: AccessLevel };
 /** One property quad per named node, as a snapshot holds them, so every node is built the way the app builds one. */
 export const quadsNamed = (ids: readonly string[]): TQuadFed[] =>
 	ids.map((id) => ({ subject: id, namedGraph: "Email", predicate: "name", object: id, timestamp: 0, accessLevel: Access.private }));
 
 /** The scene as a test drives it: what its host calls on it. */
-export type TSceneApi = Pick<ShuGraphScene, "setSelectedSubject" | "fitGraph" | "cameraPose"> & { setConfig(patch: Partial<GraphSceneConfig>): void };
+export type TSceneApi = Pick<ShuGraphScene, "setSelectedSubject" | "fitGraph" | "cameraPose" | "searchNode"> & { setConfig(patch: Partial<GraphSceneConfig>): void };
 /** A view on the page, as a test reaches its scene, which the view makes after its first update. */
 export type TViewElement = HTMLElement & { scene?: ShuGraphScene };
 /** In the page: the scene of the view `view` names, or a failure naming the view that hasn't made one. */
@@ -120,8 +120,8 @@ export const modelIn = (quads: readonly TQuadFed[]): GraphSceneModel =>
 export type TPixel = { x: number; y: number };
 /** Where a node stands in the layout's own units. */
 export type TPlace = { x: number; y: number; z: number };
-/** An entry of the graph's reading: the node it names, and whether the reading states it active or dimmed. */
-export type TReadEntry = { id: string; active: boolean; dimmed: boolean };
+/** An entry of the graph's reading: the node it names, and whether the reading states it active, dimmed, or shown at the view's edge. */
+export type TReadEntry = { id: string; active: boolean; dimmed: boolean; atEdge: boolean };
 
 /** Selectors and names the page-side readers take, passed in since a function evaluated in the page sees only its argument. */
 const IN_PAGE = {
@@ -129,6 +129,7 @@ const IN_PAGE = {
 	frame: "#polymorphic-canvas",
 	reading: targetSelector(SHU_TARGETS["polymorphic-a11y"]),
 	dimmed: `[data-state="${READ_STATE.dimmed}"]`,
+	atEdge: `[data-state="${READ_STATE.egoNeighbour}"]`,
 };
 type TInPage = typeof IN_PAGE;
 
@@ -213,6 +214,7 @@ const readingIn = (at: TInPage): TReadEntry[] =>
 		id: entry.dataset.nodeId ?? "",
 		active: entry.getAttribute("aria-current") === "true",
 		dimmed: entry.querySelector(at.dimmed) !== null,
+		atEdge: entry.querySelector(at.atEdge) !== null,
 	}));
 
 export type TMountedPage = {

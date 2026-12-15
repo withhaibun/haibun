@@ -24,7 +24,17 @@ const UNHELD = () => undefined;
 const LEVEL_REFUSAL = expect.objectContaining({ refused: expect.objectContaining({ cause: REFUSAL_CAUSE.invalid, field: LEVEL }), remedy: { do: REMEDY.edit, field: LEVEL } });
 
 /** A Note holds its text in a Body, and a Folder owns the Notes it embeds. */
-const OWNS: TEdgeDeclaration = { ranges: [NOTE], owns: true, reference: false, functional: false, boundsLevel: false, recallBy: false, observesActuality: false, composed: false };
+const OWNS: TEdgeDeclaration = {
+	ranges: [NOTE],
+	owns: true,
+	reference: false,
+	functional: false,
+	boundsLevel: false,
+	recallBy: false,
+	attributesWriter: false,
+	observesActuality: false,
+	composed: false,
+};
 const DECLARATIONS: Record<string, TPartDeclaration> = {
 	[NOTE]: { id: "id", fields: new Set(["id", "says"]), lists: new Set(), edges: {}, contents: [{ field: "says", mediaType: MEDIA_TYPE.plain }] },
 	[FOLDER]: { id: "id", fields: new Set(["id"]), lists: new Set(), edges: { holds: OWNS } },

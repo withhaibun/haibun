@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
-import { QUEUED_STATUS } from "@haibun/core/lib/records/domains/queue.js";
 import { REF_DENOTES } from "@haibun/core/lib/domains/references.js";
 import { awaitingOf, fieldOfRel, statusExpression, targetStatuses } from "./target-counts.js";
+import { ACTION_STATUS } from "@haibun/core/lib/domains/action-status.js";
 
 const [DELIVERY, NOTE] = ["Delivery", "Note"];
 const STATUSES = ["schema:PotentialActionStatus", "schema:CompletedActionStatus", "schema:LostActionStatus"];
@@ -38,8 +38,8 @@ describe("what awaits a decision", () => {
 	const counted = (type: string, potential: number | undefined) => ({
 		type,
 		counts: [
-			{ status: QUEUED_STATUS.potential, count: potential === undefined ? undefined : { total: potential, saturated: false } },
-			{ status: QUEUED_STATUS.completed, count: { total: 9, saturated: false } },
+			{ status: ACTION_STATUS.potential, count: potential === undefined ? undefined : { total: potential, saturated: false } },
+			{ status: ACTION_STATUS.completed, count: { total: 9, saturated: false } },
 		],
 	});
 
