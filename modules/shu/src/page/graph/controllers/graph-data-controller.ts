@@ -58,7 +58,6 @@ export class GraphDataController {
 			steps: () => readSteps(registryScope()),
 			conduit: pageConduit,
 			carried: carriedProducts,
-			served: servedGraph,
 			held: cachedGraph,
 			model,
 			accessLevel: accessLevel(),

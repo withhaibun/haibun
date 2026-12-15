@@ -18,13 +18,13 @@ import { CLUSTERED_READ, CarriedSnapshotSchema, ServedSnapshotSchema, type TRead
 import type * as z from "zod";
 
 /** What a snapshot read reads: actuality's steps, the conduit, the products a report carries by a step's method, the graph the page
- *  serves from (which keeps what the site returns), the graph the page reads where the site doesn't respond, a fresh model for a limit,
- *  the visibility ceiling, and the records a query selects in the graph the page reads. */
-type TSnapshotScope = {
+ *  reads where the site doesn't respond, a fresh model for a limit, the visibility ceiling, and the records a query selects in the
+ *  graph the page reads. The page doesn't keep a sample the site returns: a sample states only the fields a view draws, and the graph
+ *  the page holds states whole records, which a read without the site draws from. */
+export type TSnapshotScope = {
 	steps: () => Promise<TStepList>;
 	conduit: () => TConduit;
 	carried: (method: string) => unknown;
-	served: () => TCachedGraph;
 	held: () => TCachedGraph;
 	model: (perTypeLimit: number) => QuadGraphModel;
 	accessLevel: AccessLevel;
@@ -83,7 +83,6 @@ async function read(scope: TSnapshotScope, store: SnapshotStore, ask: TSnapshotA
 	const held = (): Promise<TClusteredQuads> => scope.held().getClusteredQuads({ perTypeLimit: ask.perTypeLimit, types, accessLevel: scope.accessLevel, records: "drawn", only });
 	const clustered: TClusteredQuads = "unread" in site ? await held() : site;
 	if ("unread" in site && clustered.quads.length === 0) throw site.unread;
-	if (!("unread" in site)) void scope.served().setMany(clustered.quads); // the page keeps what the site returned, for a later read without the site
 	model.seed({ quads: clustered.quads, clusters: clustered.clusters, site: clustered.site });
 	if (priorPinned !== undefined) model.pin(priorPinned);
 	store.adopt(ask.scope, model, key);
