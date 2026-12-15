@@ -9,7 +9,7 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { ShuAnnotatedBody } from "./shu-annotated-body.js";
-import { provideLayout } from "../../test/jsdom-layout.js";
+import { holdAnnotatorRedraws, provideLayout, runAnnotatorRedraws } from "../../test/jsdom-layout.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
@@ -36,14 +36,12 @@ describe("shu-annotated-body preparing indicator", () => {
 	let el: ShuAnnotatedBody | undefined;
 	beforeEach(() => {
 		provideLayout();
-		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"] });
+		holdAnnotatorRedraws();
 	});
-	// The text annotator's destroy() leaves its debounced redraws pending, so they run here, while the document they draw in exists.
-	afterEach(() => {
+	afterEach(async () => {
 		el?.remove();
 		el = undefined;
-		vi.runAllTimers();
-		vi.useRealTimers();
+		await runAnnotatorRedraws();
 	});
 
 	it("scrolls its content in a region of its own whose native scrollbar is hidden, so its rail is the one scroll control", async () => {

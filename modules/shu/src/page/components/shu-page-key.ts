@@ -33,6 +33,7 @@ export class ShuPageKey extends ShuElement<typeof PageKeySchema> {
 		css`
 			:host { display: block; min-width: 0; }
 			.key { display: flex; align-items: center; gap: var(--shu-space-2); }
+			.key button { flex: none; }
 			code { overflow-wrap: anywhere; user-select: all; }
 		`,
 	];

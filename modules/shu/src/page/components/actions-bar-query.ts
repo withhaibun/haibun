@@ -109,7 +109,9 @@ export class ActionsBarQuery implements ReactiveController {
 	 *  leaving the box and Go commit the same way. */
 	#commitSearch(value: string): void {
 		// U-DECISION: the search text replaces the history's entry, so typing doesn't add an entry for each character.
-		viewQuery.set({ q: value || null }, HASH_WRITE.replacement);
+		// A search reads from its first page; the text the query already holds leaves its page as it is.
+		const q = value || null;
+		viewQuery.set(q === viewQuery.current.q ? { q } : { q, offset: 0 }, HASH_WRITE.replacement);
 		this.#announce();
 	}
 

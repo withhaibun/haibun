@@ -36,9 +36,9 @@ beforeAll(async () => {
 
 afterAll(() => opened?.close());
 
-/** Shows rows of `fields` fields, and reads the table's layout once its rows are drawn and the virtualizer has laid them out. A read at the moment the rows
- *  are in the document assumed a layout that was already complete, which held on a fast host and read a transient scroll height on another (`scrollsDown` true in
- *  2 of 3 runs here). */
+/** Shows rows of `fields` fields, and reads the table's layout once its rows are drawn and laid out. The rows are in the document before the virtualizer has laid
+ *  them out, and a read then sees a transient scroll height, so the read waits until the area's extent and its count of rows are the same for three frames. The
+ *  virtualizer's `layoutComplete` doesn't state this: it resolves at the next layout, so read after the layout ended it never resolves. */
 const layoutWith = async (fields: number) => {
 	await opened.page.evaluate(
 		({ call, fields }) => {
@@ -55,9 +55,11 @@ const layoutWith = async (fields: number) => {
 		const root = document.querySelector("shu-result-table")?.shadowRoot;
 		const area = root?.querySelector(".results-area");
 		if (!root || !area) throw new Error("the page doesn't hold a result table with its area");
-		// The rows are in the document before the virtualizer has laid them out, and a layout read then sees a transient scroll height. The virtualizer
-		// states when its layout is complete.
-		await Reflect.get(root.querySelector("lit-virtualizer") ?? {}, "layoutComplete");
+		const extent = () => `${area.scrollWidth}x${area.scrollHeight} ${root.querySelectorAll(".clickable-row").length}`;
+		for (let [held, frames] = [extent(), 0]; frames < 3; ) {
+			await new Promise((frame) => requestAnimationFrame(frame));
+			[held, frames] = extent() === held ? [held, frames + 1] : [extent(), 0];
+		}
 		const lefts = (cells: Iterable<Element>) => [...cells].map((cell) => Math.round(cell.getBoundingClientRect().left));
 		const scrollers = [...root.querySelectorAll("*")].filter((el) => el.localName !== "lit-virtualizer" && /auto|scroll/.test(getComputedStyle(el).overflowY));
 		return {

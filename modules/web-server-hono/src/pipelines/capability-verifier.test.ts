@@ -8,7 +8,7 @@ import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { createHmac } from "node:crypto";
 import { describe, it, expect } from "vitest";
 import { Hono } from "hono";
-import { grantedCapabilityForRequest, requiring } from "./capability-verifier.js";
+import { AUTHORITY_GONE, endWhenLapsed, grantedCapabilityForRequest, requiring } from "./capability-verifier.js";
 import { DELEGATIONS_READ_ACTION } from "@haibun/core/lib/domains/authority-types.js";
 import { REFUSED_INVOCATION, RELOAD, unprovenRefusal } from "@haibun/core/lib/rpc-wire.js";
 import { SessionAuthority } from "@haibun/core/lib/pipelines/session-authority.js";
@@ -19,7 +19,7 @@ import { boundaryCaller } from "./dispatch-call.js";
 import { currentPrincipal } from "@haibun/core/lib/pipelines/principal.js";
 import type { TRuntime } from "@haibun/core/lib/world.js";
 import { getDefaultWorld, callOfTest } from "@haibun/core/lib/test/lib.js";
-import type { IAuthorityVerifier, TAuthorityEvidence, TVerdict } from "@haibun/core/lib/domains/authority-types.js";
+import type { IAuthorityVerifier, TAuthorityEvidence, TRestsOn, TVerdict } from "@haibun/core/lib/domains/authority-types.js";
 import { stubVerifier } from "@haibun/core/lib/test/fake-authority.js";
 import { actualityClock } from "@haibun/core/lib/actuality/root.js";
 import { PRESENTED_ASSERTION_HEADER } from "../domains/web-server.js";
@@ -259,6 +259,16 @@ describe("a route that requires an action", () => {
 		const failed = await held([])(signedRequest("note.revoke").headers);
 		expect(failed.status).toBe(REFUSED_INVOCATION);
 		expect(await failed.json()).toEqual({ error: "/held/one: the presented authority failed verification: not this one", remedy: RELOAD.authority, verdict: VERDICT.refuted });
+	});
+});
+
+describe("a call held open under an authority", () => {
+	it("ends where actuality let go of its authority after the call was allowed, as between features", () => {
+		const { runtime } = getDefaultWorld();
+		const ended: string[] = [];
+		const restsOn: TRestsOn = { capabilities: [], controllers: [], delegation: { label: "Capability", id: "urn:test" }, holder: "prov:SoftwareAgent" };
+		endWhenLapsed(runtime, restsOn, new AbortController().signal, (reason) => ended.push(reason));
+		expect(ended).toEqual([AUTHORITY_GONE]);
 	});
 });
 

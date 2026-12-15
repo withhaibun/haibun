@@ -195,6 +195,19 @@ describe("the records of the index as cards and threads", () => {
 		currentSubjectState.set(INITIAL_SUBJECT);
 	});
 
+	it("selects the card of a record that was active before the stream was given its type, as at a reload with the record's column open", async () => {
+		currentSubjectState.set(INITIAL_SUBJECT);
+		dispatchSubjectEvent({ type: "activate", scope: SCOPE.page, entry: entryOf([anIndividual(NOTE_LABEL, "bb")], "private") });
+		const stream = document.body.appendChild(document.createElement("shu-record-stream") as ShuRecordStream);
+		stream.layout = "thread";
+		await stream.updateComplete;
+		stream.concern = NOTE;
+		stream.setSource(arrayWindowedSource([note("a", []), note("bb", ["a"])], []));
+		await settle(stream);
+		expect(cardsOf(stream).find((card) => card.selected)?.model?.address.id).toBe("bb");
+		currentSubjectState.set(INITIAL_SUBJECT);
+	});
+
 	it("declares its cards as its items, moves among them by key, selects a focused card's record by Enter, and returns focus to the card by Escape", async () => {
 		const stream = await mount("thread", [note("a", []), note("bb", ["a"])]);
 		const presses: CustomEvent[] = [];

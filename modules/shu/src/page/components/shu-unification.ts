@@ -242,7 +242,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 	 *  prompt until a snapshot arrives. */
 	private fetchInitial(quiet = false): void {
 		if (!hasConduit()) return;
-		void (quiet ? this.#unification.refresh() : this.#unification.run());
+		void (quiet ? this.#unification.reread() : this.#unification.run());
 	}
 
 	static observedHtmlAttributes = ["as-of"];

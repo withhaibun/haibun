@@ -703,9 +703,13 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		if (this.readsAxioms) void this.#axioms.refresh().then(() => this.mapAxioms());
 	}
 
-	/** Reads the axioms again once per window, for a change of what the graph shows that a stream or a scrub repeats. */
+	/** Reads the axioms again once per window, for a change of what the graph shows that a stream or a scrub repeats. A change during
+	 *  a read under way is followed by one read, since a read that each batch stopped would never end while actuality writes. */
 	private scheduleAxiomsRead(): void {
-		if (this.readsAxioms) this.#clock.coalesce(AXIOMS_READ, AXIOMS_COALESCE_MS, () => this.readAxioms());
+		if (!this.readsAxioms) return;
+		this.#clock.coalesce(AXIOMS_READ, AXIOMS_COALESCE_MS, () => {
+			if (this.readsAxioms) void this.#axioms.reread().then(() => this.mapAxioms());
+		});
 	}
 
 	/** Maps the axioms read onto the nodes and edges the scene draws, in the DL view; outside it, the scene draws them without. The

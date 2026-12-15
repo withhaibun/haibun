@@ -84,6 +84,27 @@ describe("a view's read (item C12)", () => {
 		expect(load.page).toBe("held");
 	});
 
+	it("reads a change during a read under way once that read ends, without stopping it, however many changes it notes", async () => {
+		const { host } = aHost();
+		const { signals, ends, read } = heldReads();
+		const load = new LoadController(host, read);
+		load.hold("held");
+		const first = load.reread();
+		void load.reread();
+		void load.reread();
+		expect(signals, "the changes don't start a read beside the read under way").toHaveLength(1);
+		expect(signals[0]?.aborted, "nor stop it").toBe(false);
+		ends[0]?.({ ok: true, value: "first" });
+		await Promise.resolve();
+		await Promise.resolve();
+		expect(load.page).toBe("first");
+		expect(signals, "one read follows for the changes").toHaveLength(2);
+		ends[1]?.({ ok: true, value: "second" });
+		expect(await first).toBeUndefined();
+		expect(load.page).toBe("second");
+		expect(signals, "and no read after it without a change").toHaveLength(2);
+	});
+
 	it("gives the view each read that ends as the current one, the read again as it returns among them, and never a replaced one", async () => {
 		const { host, connect, disconnect } = aHost();
 		const { ends, read } = heldReads();

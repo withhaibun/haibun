@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { ShuAnnotatedBody } from "./shu-annotated-body.js";
-import { provideLayout } from "../../test/jsdom-layout.js";
+import { holdAnnotatorRedraws, provideLayout, runAnnotatorRedraws } from "../../test/jsdom-layout.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 
@@ -19,6 +19,7 @@ describe("shu-annotated-body selected passage", () => {
 	let el: ShuAnnotatedBody | undefined;
 	beforeEach(() => {
 		provideLayout();
+		holdAnnotatorRedraws({ advancing: true });
 		el = new ShuAnnotatedBody();
 		el.content = CONTENT;
 		el.mediaType = "text/plain";
@@ -26,9 +27,10 @@ describe("shu-annotated-body selected passage", () => {
 		el.sourceLabel = "Email";
 		document.body.appendChild(el);
 	});
-	afterEach(() => {
+	afterEach(async () => {
 		el?.remove();
 		el = undefined;
+		await runAnnotatorRedraws();
 	});
 
 	it("selects the passage a quote names and gives it the keyboard's focus", async () => {

@@ -316,6 +316,8 @@ export const features: TKirejiExport = {
 		"The monitor's rail also spans all of actuality by index, whatever the monitor caches. Its top glyph represents actuality's first row. Pressing the top glyph loads that region. The first row then appears on the page, although the log cached only its newest page before the press. The page strip's current-time control still opens the playback controls after the reload.",
 		`in ${PANES.MONITOR}, click ${T["scrollbar-pos-top"]}`,
 		page.waitFor(T["monitor-log-row-first"]),
+		"The monitor, the document and the client cache are captured together in the light theme and the dark theme, each as a wide window, a narrow window and a phone show them, for the view audit's comparison with the design review.",
+		captures.inEachTheme(),
 		click({ target: T["time-offset"] }),
 		page.waitFor(T["playback-play"]),
 		"A second press closes the popover again.",

@@ -59,6 +59,72 @@ describe("shu-graph-query → viewQuery", () => {
 		expect(rows()).toEqual(["invoice"]);
 	});
 
+	it("gives its table the dropped rows while the next search is in flight, so a row of the previous search isn't pressed", async () => {
+		const catalog = buildConcernCatalog(mapDefinitionsToDomains([persistedTypeDefinition("Memo")], resolveOrigin), []);
+		setupShuTest({ dispatch: declaringSteps(() => stepsShown([], {}, catalog)) });
+		const page = { vertices: [{ "@type": "Memo", id: "door-note" }], total: 1, saturated: false } as unknown as TGraphQueryResult;
+		vi.spyOn(QueryController.prototype, "run")
+			.mockResolvedValueOnce(page)
+			.mockReturnValueOnce(new Promise(() => undefined));
+		viewQuery.set({ q: "door" }, HASH_WRITE.replacement);
+		const el = document.body.appendChild(make());
+		try {
+			await el.loadMetadata();
+			await el.executeQuery();
+			await el.updateComplete;
+			const table = el.shadowRoot?.querySelector(SHU_TAG.RESULT_TABLE) as (HTMLElement & { setSource(source: unknown): void }) | null;
+			if (table === null) throw new Error("the index doesn't hold its table");
+			const given = vi.spyOn(table, "setSource");
+			viewQuery.set({ q: "invoice" }, HASH_WRITE.replacement);
+			void el.executeQuery();
+			await vi.waitFor(() => expect(given, "the table is given the rows of the search for invoice, none yet").toHaveBeenCalledTimes(1));
+		} finally {
+			el.remove();
+		}
+	});
+
+	it("leaves its rows as they are where the bar states the level it already reads at, as leaving the search box does under a press on a row", async () => {
+		const read = vi
+			.spyOn(QueryController.prototype, "run")
+			.mockResolvedValue({ vertices: [{ "@type": "File", id: "door-note" }], total: 1, saturated: false } as unknown as TGraphQueryResult);
+		const el = make();
+		viewQuery.set({ q: "door", offset: 40 }, HASH_WRITE.replacement);
+		await el.executeQuery();
+		el.setFilters({ readLevel: viewQuery.current.access });
+		await new Promise((turn) => setTimeout(turn));
+		expect([read.mock.calls.length, viewQuery.current.offset], "the query is read once, and its page stays").toEqual([1, 40]);
+	});
+
+	it("reads a level stated while the query is being read at another, and drops that read's rows", async () => {
+		const page = (id: string) => ({ vertices: [{ "@type": "File", id }], total: 1, saturated: false }) as unknown as TGraphQueryResult;
+		const first = Promise.withResolvers<TGraphQueryResult>();
+		const read = vi.spyOn(QueryController.prototype, "run").mockReturnValueOnce(first.promise).mockResolvedValueOnce(page("kept-privately"));
+		const el = make();
+		const rows = () => (el as unknown as { results: Array<{ id: string }> }).results.map(({ id }) => id);
+		viewQuery.set({ q: "door", access: Access.public }, HASH_WRITE.replacement);
+		const reading = el.executeQuery();
+		await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+		el.setFilters({ readLevel: Access.private });
+		await vi.waitFor(() => expect(read.mock.calls.map(([payload]) => payload.accessLevel)).toEqual([Access.public, Access.private]));
+		first.resolve(page("open"));
+		await reading;
+		await vi.waitFor(() => expect(rows()).toEqual(["kept-privately"]));
+	});
+
+	it("doesn't show the rows of a query read while the address stops naming a type or a search", async () => {
+		const first = Promise.withResolvers<TGraphQueryResult>();
+		const read = vi.spyOn(QueryController.prototype, "run").mockReturnValueOnce(first.promise);
+		const el = make();
+		viewQuery.set({ q: "door" }, HASH_WRITE.replacement);
+		void el.executeQuery();
+		await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+		viewQuery.set({ q: null }, HASH_WRITE.replacement);
+		await el.executeQuery();
+		first.resolve({ vertices: [{ "@type": "File", id: "door-note" }], total: 1, saturated: false } as unknown as TGraphQueryResult);
+		await new Promise((turn) => setTimeout(turn));
+		expect((el as unknown as { results: unknown[] }).results).toEqual([]);
+	});
+
 	it("restoring a recorded search sets the store to its query", () => {
 		const el = make();
 		el.restoreSearch(ViewQuerySchema.parse({ q: "INBOX", label: "Email" }));

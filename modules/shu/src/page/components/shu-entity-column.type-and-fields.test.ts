@@ -64,6 +64,10 @@ describe("shu-entity-column type and fields", () => {
 								status: LinkRelations.ACTION_STATUS.rel,
 							},
 						}),
+						persistedTypeDefinition("Flag", {
+							edges: { flags: { rel: LinkRelations.INVALIDATED.rel, range: "Widget", reference: true, functional: true } },
+							displayLabel: "flags",
+						}),
 					],
 					resolveOrigin,
 				),
@@ -167,6 +171,13 @@ describe("shu-entity-column type and fields", () => {
 		expect(namesIn(others), "every other field, in full, in the details").toEqual(Array.from({ length: 8 }, (_, at) => `field${at}`));
 		expect(root?.textContent).toContain("Example");
 		expect(declared?.textContent).not.toContain("Example");
+	});
+
+	it("heads a record whose type is titled by an edge with a link to the record the edge reaches, not with the edge's reference", async () => {
+		const el = await open({ _type: "Flag", id: "f1", flags: referenceTo("Widget", "x2") });
+		const heading = el.shadowRoot?.querySelector(`h2.entity-title${targetSelector(SHU_TARGETS["entity-field"]("flags"))}`);
+		expect(JSON.parse(heading?.querySelector(SHU_TAG.REF)?.getAttribute("linkTarget") ?? "{}")).toEqual({ persistedAs: "Widget", id: "x2" });
+		expect(heading?.textContent).not.toContain("@id");
 	});
 
 	it("heads a record with each key field its type declares, as its status, and leaves it out of its fields", async () => {

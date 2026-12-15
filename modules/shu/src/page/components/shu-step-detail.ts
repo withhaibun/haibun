@@ -129,7 +129,7 @@ export class ShuStepDetail extends ShuElement<typeof StateSchema> {
 		const unsubscribe = subscribeBatchedEvents({
 			onBatch: () => {
 				if (!this.#load.completed || this.#ended()) return;
-				this.#clock.coalesce(STEP_RE_READ, STEP_RE_READ_AFTER_MS, () => void this.#load.refresh());
+				this.#clock.coalesce(STEP_RE_READ, STEP_RE_READ_AFTER_MS, () => void this.#load.reread());
 			},
 		});
 		this.autoTeardown(unsubscribe);

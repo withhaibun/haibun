@@ -224,6 +224,7 @@ export function persistedTypeDefinition(
 		declared = false,
 		subClassOf,
 		links,
+		displayLabel,
 	}: {
 		selector?: string;
 		description?: string;
@@ -232,6 +233,7 @@ export function persistedTypeDefinition(
 		declared?: boolean;
 		subClassOf?: string;
 		links?: Record<string, TOfferedCall>;
+		displayLabel?: string;
 	} = {},
 ): TDomainDefinition {
 	const schema = z.object({ id: z.string(), generatedAtTime: z.string(), ...Object.fromEntries(Object.keys(properties).map((field) => [field, z.string()])) });
@@ -247,6 +249,7 @@ export function persistedTypeDefinition(
 			edges,
 			...(subClassOf === undefined ? {} : { subClassOf }),
 			...(links === undefined ? {} : { links }),
+			...(displayLabel === undefined ? {} : { displayLabel }),
 		},
 		// A feature's `set of {domain} by …` declaration marks what it registers this way.
 		...(declared ? { ui: { declared: true } } : {}),

@@ -5,6 +5,25 @@
  * jsdom doesn't lay out an element, so these don't observe a change or measure geometry. What depends on real layout is covered
  * in a browser.
  */
+import { vi } from "vitest";
+
+const REDRAW_TIMERS = ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"] as const;
+
+/**
+ * Holds the text annotator's redraws on a clock the test runs. The annotator draws from a timer and then an animation frame, and its
+ * destroy() doesn't cancel them, so a redraw left on the real clock runs after the test's document is gone and fails there. `advancing`
+ * moves the clock with real time, for a test that waits on what a redraw shows.
+ */
+export function holdAnnotatorRedraws({ advancing = false } = {}): void {
+	vi.useFakeTimers({ toFake: [...REDRAW_TIMERS], shouldAdvanceTime: advancing });
+}
+
+/** Runs the redraws a removed body left pending, some behind a promise, while the document they draw in exists, then restores the clock. */
+export async function runAnnotatorRedraws(): Promise<void> {
+	await vi.runAllTimersAsync();
+	vi.useRealTimers();
+}
+
 class StubResizeObserver {
 	observe(): void {
 		/* an element doesn't resize in jsdom */
