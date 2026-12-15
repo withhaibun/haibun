@@ -1,10 +1,11 @@
 import { VERDICT } from "./protocol.js";
 import * as z from "zod";
-import { AccessLevelSchema } from "./resources.js";
+import { AccessLevelSchema, PRINCIPAL_LABEL } from "./resources.js";
 import type { TRemedy, TRpcRefusal } from "../transport/domains/rpc-wire.js";
 import type { TCallContext } from "./capability-context.js";
 import { HOLDER_KIND, type TOpeningCaveat } from "./caveats.js";
-import type { TRefusalCause } from "./refusal.js";
+import { REFUSAL_CAUSE, type TRefusalCause } from "./refusal.js";
+import { REMEDY } from "./refusal-terms.js";
 
 /**
  * This module declares only the framework's model of authority. A step declares the action it requires, a caller
@@ -221,6 +222,21 @@ export const undelegatedRefusal = (delegator: string, action: string, target: st
 	verdict: VERDICT.refuted,
 });
 
+/** The field of `signing as` that names the key a call signs with. */
+export const SIGNER_FIELD = "key";
+
+/** The refusal of a call that names `signer` as the key it signs with, where this process holds only the keys `held` names. Its remedy
+ *  names the field so the caller edits it to a key this process holds. */
+export const unheldSignerRefusal = (signer: string, held: readonly string[]): TRpcRefusal => ({
+	error:
+		held.length === 0
+			? `the call signs as ${signer}, and this process holds no signing keys. Hold ${signer}'s key, or register a signer`
+			: `the call signs as ${signer}, and this process holds only the keys of ${held.join(", ")}. Hold ${signer}'s key, or sign as a key this process holds`,
+	refused: { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: PRINCIPAL_LABEL, id: signer } },
+	remedy: { do: REMEDY.edit, field: SIGNER_FIELD },
+	verdict: VERDICT.refuted,
+});
+
 /**
  * Signs a request this process sends. The request invokes an action at the server that receives it, under authority
  * this process holds. A consumer registers one invoker for the specification its deployment uses. The invoker determines
@@ -228,6 +244,8 @@ export const undelegatedRefusal = (delegator: string, action: string, target: st
  */
 export interface IAuthorityInvoker {
 	sign: TInvokerSign;
+	/** The keys or controllers this process currently holds for signing outgoing requests. */
+	signers(): readonly string[];
 }
 
 /** Whom a request acts for, and which held key signs it: `delegator` as `TRequestSigner` states it, and `signer`, the controller of the
@@ -247,6 +265,8 @@ export interface IAuthority {
 	 *  audience. A second registration under `route` replaces the first. */
 	registerAudienceScope(route: string, scope: TAudienceScope): void;
 	registerInvoker(invoker: IAuthorityInvoker): void;
+	/** Returns the keys or controllers the registered invoker currently holds for signing outgoing requests, or none without one. */
+	signers(): readonly string[];
 	/** Returns the registered verifier's delegations to a key. It reads them as the instance, and returns empty delegations
 	 *  where a verifier isn't registered. */
 	delegationsTo(controller: string): Promise<TDelegations>;
