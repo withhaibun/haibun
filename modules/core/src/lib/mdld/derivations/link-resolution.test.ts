@@ -22,6 +22,14 @@ describe("resolvedLink", () => {
 		});
 		expect(resolvedLink("#later", vocab, DOCUMENT)).toEqual({ kind: LINK_TARGET.record, address: { persistedAs: "File", id: DOCUMENT.path }, anchor: elementFragment("later") });
 	});
+	it("resolves a path whose fragment is another document's declaration anchor to the record that document declares", () => {
+		expect(resolvedLink("completed/stage-3.md#Action:u1", vocab, DOCUMENT)).toEqual({ kind: LINK_TARGET.record, address: { persistedAs: "Action", id: "u1" } });
+		expect(resolvedLink("completed/stage-3.md#Section:u1", vocab, DOCUMENT), "a fragment of no persisted type names an element of the file").toEqual({
+			kind: LINK_TARGET.record,
+			address: { persistedAs: "File", id: "docs/planning/completed/stage-3.md" },
+			anchor: elementFragment("Section:u1"),
+		});
+	});
 	it("resolves an in-page anchor of a text that isn't a document to the element of the text it names", () => {
 		expect(resolvedLink("#contents", vocab)).toEqual({ kind: LINK_TARGET.element, id: "contents" });
 	});
