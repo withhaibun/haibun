@@ -11,7 +11,7 @@ import { defineElement } from "../../controllers/element-controller.js";
 import { SubjectController } from "../../controllers/subject-controller.js";
 import { subscribeBatchedEvents } from "../../controllers/event-stream-controller.js";
 import type { TPresenterNodeClick } from "../../ports.js";
-import { HASH_WRITE, hashParam, mergeHashParams } from "../../controllers/hash-controller.js";
+import { HASH_WRITE, hashParam, mergeHashParams, onHashChanged } from "../../controllers/hash-controller.js";
 import { SCENE_PARAM } from "../../derivations/address.js";
 import { applyScene, captureScene, listScenes, readScene, saveScene, sceneUnoffered } from "../controllers/scenes-controller.js";
 import { sceneType, type TSceneState } from "../derivations/scenes.js";
@@ -377,6 +377,17 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		this.requestUpdate();
 	}
 
+	/** The scene the address names, which the view returns to unless it shows that scene or is returning to it. */
+	#followSceneParam(): void {
+		const requested = hashParam(SCENE_PARAM);
+		if (requested === undefined || requested === this.activeScene || requested === this.#returningTo) return;
+		this.#returningTo = requested;
+		void this.applySavedScene(requested).finally(() => {
+			this.#returningTo = undefined;
+		});
+	}
+	#returningTo: string | undefined;
+
 	/** Return this view to the scene saved under a name. The view states which scene it shows once the return has landed, and
 	 *  doesn't state one while the return is under way, so a reader (or a step) reads that the return landed. */
 	private async applySavedScene(name: string): Promise<void> {
@@ -585,6 +596,8 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		if (!this.usesExternalData) {
 			const requestedScene = hashParam(SCENE_PARAM);
 			if (requestedScene !== undefined) await this.applySavedScene(requestedScene);
+			// A link to a record's layout names its scene in the address, so the graph returns to the scene a later address names too.
+			this.autoTeardown(onHashChanged(() => this.#followSceneParam()));
 			void this.loadScenes();
 		}
 	}

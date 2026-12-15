@@ -3,7 +3,7 @@
  * renders a fixed header row plus a virtualized body: a WindowedSource holds the rows, which are painted through
  * <shu-virtual-column>, so a result set of millions renders only the rows in view (with the custom glyph scrollbar for
  * position and jump), never a full DOM table. The parent owns the RPC and the source; this element owns the header,
- * sort indicators, row selection, group headers, and time dimming, all derived declaratively from the source and state
+ * sort indicators, row selection, the headings of the groups it groups its rows in, a selected row's detail, and time dimming, all derived declaratively from the source and state
  * (without imperative DOM mutation, so a re-render never accumulates listeners or drops classes).
  *
  * Callers give it data one of two ways: `setResults(rows)` for an already-resident set (a text search's match page), or
@@ -31,7 +31,7 @@ import { formatInstant, isDateValue, readerZone } from "../derivations/time-form
 import { ellipsize } from "@haibun/core/lib/domains/util.js";
 import { getIdField, getPropertyOrder } from "../controllers/catalog-controller.js";
 import "./shu-virtual-column.js";
-import "./shu-record-steps.js";
+import "./shu-row-detail.js";
 import { rowAfterKey, virtualColumnCss, type ShuVirtualColumn } from "./shu-virtual-column.js";
 import { arrayWindowedSource, residentRows, statedCountOf, type WindowedSource } from "../derivations/windowed-source.js";
 import { TimelineViewController } from "../controllers/timeline-view-controller.js";
@@ -42,6 +42,7 @@ import { idOf, isVisibleKey, recordsOfRows, recordTime } from "../controllers/re
 import { persistedTypeOf, referenceOf } from "../derivations/record-fields.js";
 import { jsonTpl } from "./json-disclosure.js";
 import { selectedAfter } from "../derivations/row-selection.js";
+import { groupHeadingOf } from "../derivations/row-groups.js";
 import { decorative, tablePart } from "./accessible-attributes.js";
 import { TABLE_ROLE } from "../../domains/aria.js";
 import { correctionBadgeTpl, stalenessBadgeTpl } from "./state-badge.js";
@@ -106,6 +107,7 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 			.clickable-row > .td.instant { white-space: normal; text-overflow: clip; }
 			.clickable-row:hover { background: var(--shu-bg-hover); }
 			.clickable-row.selected { background: var(--shu-bg-info-soft); }
+			.row-detail { grid-column: 1 / -1; }
 			.group-header {
 				grid-column: 1 / -1; background: var(--shu-bg-input); color: var(--shu-fg-muted); font-size: 0.75em; font-weight: 600;
 				letter-spacing: 0.5px; padding: var(--shu-space-2) var(--shu-space-3);
@@ -296,22 +298,16 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 		const rowIndex = index + 2;
 		const vid = idOf(v);
 		const vlabel = persistedTypeOf(v);
-		const prev = this.#source.rowAt(index - 1);
-		// Group header when the @type changes from the previous row, only in a multi-type set, and skipped at a not-yet-fetched
-		// window boundary (prev undefined), where it self-corrects once that page loads.
-		const groupHeader =
-			this.#multiType && index > 0 && prev !== undefined && v["@type"] !== prev["@type"]
-				? html`<div class="group-header" ${tablePart(TABLE_ROLE.row)}><span ${tablePart(TABLE_ROLE.cell, { colspan: this.#props.length })}>${String(v["@type"] ?? "")}</span></div>`
-				: "";
+		const heading = this.#groupHeadingTpl(index, v);
 		const dim = this.#isFutureRow(v) ? TIME_SYNC_CLASS.FUTURE : "";
 		const selected = vid && this.selectedIds.has(vid) ? "selected" : "";
-		const rowSteps =
+		const detail =
 			selected && vid && vlabel
-				? html`<div class="row-record-steps" ${tablePart(TABLE_ROLE.cell, { colspan: this.#props.length })} style="grid-column: 1 / -1; padding: 2px 8px;" @click=${(e: Event) => e.stopPropagation()}>
-					<shu-record-steps compact label=${vlabel} record-id=${vid} .links=${(v as { _links?: Record<string, import("@haibun/core/lib/domains/hypermedia.js").TCallLink> })._links}></shu-record-steps>
-				</div>`
+				? html`<div class="row-detail" ${tablePart(TABLE_ROLE.cell, { colspan: this.#props.length })} @click=${(e: Event) => e.stopPropagation()}>
+						<shu-row-detail .record=${{ label: vlabel, id: vid }} .row=${v}></shu-row-detail>
+					</div>`
 				: nothing;
-		return html`${groupHeader}<div
+		return html`${heading}<div
 				class=${[ROW_CLASS, selected, dim].filter(Boolean).join(" ")}
 				${tablePart(TABLE_ROLE.row, { rowindex: rowIndex, selected: selected === "selected" })}
 				data-individual-id=${vid}
@@ -329,9 +325,29 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 				const cellClass = this.#instantColumns.has(p) ? "td instant" : "td";
 				return html`<span class=${cellClass} ${tablePart(TABLE_ROLE.cell)} title=${value.text} data-concern=${concern}>${value.content}${j === 0 ? this.#readStatesTpl(v) : nothing}</span>`;
 			})}
-			${rowSteps}
+			${detail}
 		</div>`;
 	};
+
+	/** The field the rows are grouped by: the one the table groups by, else the type where the rows are of several types. */
+	#groupField(): string | undefined {
+		return this.state.groupBy ?? (this.#multiType ? "@type" : undefined);
+	}
+
+	/** The heading of the group the row at `index` starts, where it starts one: the first row, or a row whose group differs from the row's
+	 *  before it. A row after a window the source hasn't read doesn't head one, and is headed once that window is read. */
+	#groupHeadingTpl(index: number, row: VertexRow): TemplateResult | typeof nothing {
+		const field = this.#groupField();
+		if (field === undefined) return nothing;
+		const heading = groupHeadingOf(row[field]);
+		if (index > 0) {
+			const prev = this.#source.rowAt(index - 1);
+			if (prev === undefined || groupHeadingOf(prev[field]) === heading) return nothing;
+		}
+		return html`<div class="group-header" ${tablePart(TABLE_ROLE.row)} data-concern=${SHU_CONCERNS["query-group-heading"]} data-concern-key=${heading}
+			><span ${tablePart(TABLE_ROLE.cell, { colspan: this.#props.length })}>${heading}</span></div
+		>`;
+	}
 
 	/** The badges of the row `row`'s record, in its first cell: its staleness and its held correction, each where the row's read states it. */
 	#readStatesTpl(row: VertexRow): TemplateResult | typeof nothing {

@@ -55,16 +55,37 @@ describe("a change of the index's type", () => {
 			offset: 0,
 			layout: null,
 			sort: null,
+			group: null,
 			x: 'subject value "Minutes"',
 		});
 		expect(queryOfType(query({ label: "Note", sort: "generatedAtTime" }), EMAIL).sort).toBe("generatedAtTime");
+	});
+
+	it("keeps the group where the new type sorts by it, and drops it where it doesn't", () => {
+		expect(queryOfType(query({ label: "Note", group: "generatedAtTime" }), EMAIL).group).toBe("generatedAtTime");
+		expect(queryOfType(query({ label: "Note", group: "unsortable" }), EMAIL).group).toBeNull();
 	});
 });
 
 describe("the order of the index", () => {
 	it("orders by the sort the address names, else the type's default order, in the address's direction", () => {
-		expect(indexOrder(query({}), EMAIL, "cards")).toEqual({ kind: INDEX_ORDER.field, field: "receivedAt", order: "desc" });
-		expect(indexOrder(query({ sort: "generatedAtTime", order: "asc" }), EMAIL, "table")).toEqual({ kind: INDEX_ORDER.field, field: "generatedAtTime", order: "asc" });
+		expect(indexOrder(query({}), EMAIL, "cards")).toEqual({ kind: INDEX_ORDER.field, field: "receivedAt", order: "desc", grouped: false });
+		expect(indexOrder(query({ sort: "generatedAtTime", order: "asc" }), EMAIL, "table")).toEqual({
+			kind: INDEX_ORDER.field,
+			field: "generatedAtTime",
+			order: "asc",
+			grouped: false,
+		});
+	});
+
+	it("orders by the group the address names before its sort, so each group's records stand together", () => {
+		expect(indexOrder(query({ sort: "generatedAtTime", group: "receivedAt" }), EMAIL, "table")).toEqual({
+			kind: INDEX_ORDER.field,
+			field: "receivedAt",
+			order: "desc",
+			grouped: true,
+		});
+		expect(orderText(indexOrder(query({ group: "receivedAt", order: "asc" }), EMAIL, "table"))).toBe(`grouped by receivedAt ${ORDER_DIRECTION.asc}`);
 	});
 
 	it("states the thread layout's fixed order, and a search's order by match", () => {

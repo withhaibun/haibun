@@ -19,7 +19,6 @@ import { SHOW_CONTROLS_FIELD, ShuElement, type TLinkedData, type TAnyShuElement 
 import {
 	CountedSchema,
 	MAX_PAGE_ROWS,
-	THREAD_ORDER,
 	cardReadsOf,
 	counted,
 	viewCollection,
@@ -184,9 +183,6 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	}
 	private get qText(): string | undefined {
 		return viewQuery.signals.q.get() ?? undefined;
-	}
-	private get qSort(): string | undefined {
-		return viewQuery.signals.sort.get() ?? undefined;
 	}
 	private get qOrder(): "asc" | "desc" {
 		return viewQuery.signals.order.get();
@@ -412,7 +408,8 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		// A thread layout reads whole threads, newest activity first, so a thread stands together across pages; the reader's sort
 		// orders the other layouts.
 		const threaded = layout.layout === INDEX_LAYOUT.thread;
-		const sortBy = threaded ? THREAD_ORDER : this.qSort;
+		const order = indexOrder(viewQuery.current, this.indexedType, layout.layout);
+		const sortBy = order.kind === INDEX_ORDER.ranked ? undefined : order.field;
 		const sortOrder = this.qOrder;
 		this.#layout = layout.layout;
 		// A card page joins each record's body, reached records and tallies, so it reads at most MAX_CARD_PAGE_ROWS records at once.
@@ -619,10 +616,11 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		if (table === undefined) return;
 		const order = this.#order();
 		const sortBy = order?.kind === INDEX_ORDER.field ? order.field : undefined;
+		const groupBy = order?.kind === INDEX_ORDER.field && order.grouped ? order.field : undefined;
 		// The table takes the query's rows while their count is still being read: a query that changed dropped the rows of the one
 		// before it, and the table draws none of them until the read ends.
 		const counted = this.#counted;
-		table.updateState({ sortBy, sortOrder: this.qOrder, selectable: true, paginated: counted !== null && (counted.saturated || counted.total > this.limit) });
+		table.updateState({ sortBy, groupBy, sortOrder: this.qOrder, selectable: true, paginated: counted !== null && (counted.saturated || counted.total > this.limit) });
 		if (this.qLabel !== undefined) table.persistedAs = this.qLabel;
 		table.collection = viewQuery.hashWith({ offset: 0 });
 		const concern = this.indexedType;
@@ -762,11 +760,22 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		if (order.kind !== INDEX_ORDER.field)
 			return html`<shu-field label=${fieldLabel(ViewQuerySchema.shape.sort)}><span tabindex="-1" data-concern=${SHU_CONCERNS["query-sort"]}>${orderText(order)}</span></shu-field>`;
 		const directions = SortOrderSchema.options.map((value) => ({ value, label: ORDER_DIRECTION[value], concern: pageConcern("query-order", value) }));
-		return html`<shu-field label=${fieldLabel(ViewQuerySchema.shape.sort)}
-				><select data-concern=${SHU_CONCERNS["query-sort"]} @change=${(e: Event) => this.#apply({ sort: (e.target as HTMLSelectElement).value })}>
-					${concern.sortable.map((field) => html`<option value=${field} ?selected=${field === order.field}>${field}</option>`)}
+		const fieldsOf = (chosen: string | undefined) => concern.sortable.map((field) => html`<option value=${field} ?selected=${field === chosen}>${field}</option>`);
+		const choice = (e: Event): string | null => (e.target as HTMLSelectElement).value || null;
+		// A group orders the read, so the field the records are sorted by is offered only where they aren't grouped.
+		return html`<shu-field label=${fieldLabel(ViewQuerySchema.shape.group)}
+				><select data-concern=${SHU_CONCERNS["query-group"]} @change=${(e: Event) => this.#apply({ group: choice(e) })}>
+					<option value="" ?selected=${!order.grouped}>none</option>
+					${fieldsOf(order.grouped ? order.field : undefined)}
 				</select></shu-field
 			>
+			${
+				order.grouped
+					? nothing
+					: html`<shu-field label=${fieldLabel(ViewQuerySchema.shape.sort)}
+							><select data-concern=${SHU_CONCERNS["query-sort"]} @change=${(e: Event) => this.#apply({ sort: choice(e) })}>${fieldsOf(order.field)}</select></shu-field
+						>`
+			}
 			<shu-field label=${fieldLabel(ViewQuerySchema.shape.order)}
 				>${segmentedGroup(fieldLabel(ViewQuerySchema.shape.order), directions, order.order, (value) => this.#apply({ order: value }))}</shu-field
 			>`;

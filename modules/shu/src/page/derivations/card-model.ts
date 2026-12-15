@@ -246,3 +246,12 @@ export function incomingGroupOf(
 	const counts = CountedSchema.parse(page);
 	return counts.total === 0 ? undefined : { from: concern.label, edge, phrase, counts, cards: page.vertices.map((record) => cardModel(record, concern)) };
 }
+
+/** The records a record generated (`prov:generated`), as its selected row shows them: how many there are, and the card of each record the
+ *  read returned, each of the type it states. */
+export type TOutcomes = { counts: TCounted; cards: TCardModel[] };
+
+/** Returns the outcomes `page` returns, each record read as a card of the type `concernOf` reads from its `@type`. */
+export function outcomesOf(page: TCounted & { vertices: readonly Readonly<Record<string, unknown>>[] }, concernOf: (label: string) => THypermediaConcern): TOutcomes {
+	return { counts: CountedSchema.parse(page), cards: page.vertices.map((record) => cardModel(record, concernOf(String(record["@type"])))) };
+}

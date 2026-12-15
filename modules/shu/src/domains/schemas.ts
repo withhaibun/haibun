@@ -163,6 +163,8 @@ export const PageKeySchema = z.object({
 
 export const ResultTableSchema = z.object({
 	sortBy: z.string().optional(),
+	/** The field whose runs of one value the table heads, which the read orders by. */
+	groupBy: z.string().optional(),
 	sortOrder: SortOrderSchema,
 	selectable: z.boolean(),
 	displayMode: z.enum(["full", "objects", "pairs"]),
