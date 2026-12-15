@@ -29,6 +29,7 @@ import { ACTION_STATUS, type TActionStatus } from "../../domains/action-status.j
 
 const TASK = "Task";
 const NOTE = "Remark";
+const ACTIVITY = "Activity";
 const AT = "2026-12-06T00:00:00.000Z";
 const Identified = PersistedVertexSchema.extend({ id: z.string() });
 const DOMAINS = [
@@ -59,6 +60,18 @@ const DOMAINS = [
 			accessLevel: [Access.private, Access.public],
 			properties: { id: LinkRelations.IDENTIFIER.rel },
 			edges: { [LinkRelations.CONFORMS_TO.rel]: { rel: LinkRelations.CONFORMS_TO.rel, range: EARL_LABEL.testCase, reference: true } },
+		},
+	}),
+	declareDomain({
+		selectors: ["activity"],
+		schema: Identified.extend({ endedAtTime: z.string().optional() }),
+		description: "An activity that names the task it carries out as its plan, open until it states when it ended.",
+		topology: {
+			persistedAs: ACTIVITY,
+			id: "id",
+			accessLevel: [Access.private, Access.public],
+			properties: { id: LinkRelations.IDENTIFIER.rel, endedAtTime: LinkRelations.ENDED_AT_TIME.rel },
+			edges: { [LinkRelations.HAD_PLAN.rel]: { rel: LinkRelations.HAD_PLAN.rel, range: TASK, reference: true } },
 		},
 	}),
 	...earlDomainDefinitions,
@@ -197,6 +210,21 @@ describe("readTaskStates", () => {
 		await store.merge(taskNode("promised", ACTION_STATUS.completed));
 		expect(await readTaskStates(ports, [task("waits")])).toEqual({
 			tasks: [{ ...task("waits"), states: [TASK_STATE.open, TASK_STATE.unblocked, TASK_STATE.ready], prerequisites: [task("promised")], waitsFor: [], unresolved: [] }],
+		});
+	});
+
+	it("reads a task that an open activity names as its plan as claimed and not ready, and a task whose activity ended as ready", async () => {
+		const { store, ports } = storeWithPorts();
+		await store.merge(taskNode("claimed", ACTION_STATUS.potential));
+		await store.merge(taskNode("released", ACTION_STATUS.potential));
+		await store.merge({ [NODE_KEY.type]: ACTIVITY, id: "open claim", accessLevel: Access.public, [LinkRelations.HAD_PLAN.rel]: referenceTo(TASK, "claimed") });
+		const ended = { [NODE_KEY.type]: ACTIVITY, id: "ended claim", accessLevel: Access.public, endedAtTime: AT, [LinkRelations.HAD_PLAN.rel]: referenceTo(TASK, "released") };
+		await store.merge(ended);
+		expect(await readTaskStates(ports, ["claimed", "released"].map(task))).toEqual({
+			tasks: [
+				{ ...task("claimed"), states: [TASK_STATE.open, TASK_STATE.unblocked], prerequisites: [], waitsFor: [], unresolved: [] },
+				{ ...task("released"), states: [TASK_STATE.open, TASK_STATE.unblocked, TASK_STATE.ready], prerequisites: [], waitsFor: [], unresolved: [] },
+			],
 		});
 	});
 

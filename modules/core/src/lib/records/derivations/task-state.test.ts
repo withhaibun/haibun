@@ -131,6 +131,15 @@ describe("taskStates", () => {
 		expect(states).toEqual({ old: [TASK_STATE.open, TASK_STATE.unblocked, TASK_STATE.superseded], new: [TASK_STATE.open, TASK_STATE.unblocked] });
 	});
 
+	it("reads a task that an activity names as its plan through prov:hadPlan as claimed, and so not ready", () => {
+		const tasks = [task("claimed", ACTION_STATUS.potential), task("free", ACTION_STATUS.potential)];
+		const claim: TTaskEdge = { subject: { persistedAs: "Claim", id: "claim" }, rel: LinkRelations.HAD_PLAN.rel, object: { persistedAs: ACTION, id: "claimed" } };
+		expect(statesOf(taskStates(read(tasks, [claim])))).toEqual({
+			claimed: [TASK_STATE.open, TASK_STATE.unblocked],
+			free: [TASK_STATE.open, TASK_STATE.unblocked, TASK_STATE.ready],
+		});
+	});
+
 	it("refuses prerequisites that form a cycle, with the cycle's records and a remedy that opens its first record", () => {
 		const tasks = [task("free", ACTION_STATUS.potential), task("a", ACTION_STATUS.potential), task("b", ACTION_STATUS.potential), task("c", ACTION_STATUS.potential)];
 		const edges = [edge("c", LinkRelations.REQUIRES.rel, "a"), edge("a", LinkRelations.DEPENDS_ON.rel, "b"), edge("b", LinkRelations.REQUIRES.rel, "c")];

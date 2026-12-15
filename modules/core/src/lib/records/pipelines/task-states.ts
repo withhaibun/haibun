@@ -1,7 +1,7 @@
 /**
  * The read of the states of the records a view shows (`records/domains/task-state.ts`), and of the records that conform to waypoints. It
  * reads, at the caller's level, the records and their declared edges, the prerequisites outside the set, the records that replace them,
- * the latest EARL assertion of each waypoint they conform to, and the invalidation of each. Each is one bounded read over the whole set,
+ * the open activities that name them as their plan, the latest EARL assertion of each waypoint they conform to, and the invalidation of each. Each is one bounded read over the whole set,
  * so a view's read takes the same count of store reads for one record and for many. The types, the relations and the fields are read
  * from the declarations through `isSubPropertyOf`, so the read doesn't name one.
  */
@@ -60,16 +60,18 @@ const declaredEdges = (domains: TTaskStatesPorts["domains"]): TDeclaredEdge[] =>
 		})),
 	);
 
-/** The field of each type of `domains` that states a record's schema.org actionStatus, by type. A record of a type without one has no
- *  task states. */
-function statusFields(domains: TTaskStatesPorts["domains"]): Map<string, string> {
-	return new Map(
+/** The field of each type of `domains` whose rel is `ancestor` or below it, by type. */
+const fieldsUnder = (domains: TTaskStatesPorts["domains"], ancestor: string): Map<string, string> =>
+	new Map(
 		getPersistedDomains(domains).flatMap(({ topology }) => {
-			const field = Object.entries(topology.properties).find(([, def]) => isSubPropertyOf(relOfProperty(def), LinkRelations.ACTION_STATUS.rel));
+			const field = Object.entries(topology.properties).find(([, def]) => isSubPropertyOf(relOfProperty(def), ancestor));
 			return field === undefined ? [] : [[topology.persistedAs, field[0]] as const];
 		}),
 	);
-}
+
+/** The field of each type of `domains` that states a record's schema.org actionStatus, by type. A record of a type without one has no
+ *  task states. */
+const statusFields = (domains: TTaskStatesPorts["domains"]): Map<string, string> => fieldsUnder(domains, LinkRelations.ACTION_STATUS.rel);
 
 /** The types of `domains` whose records state a schema.org actionStatus, so a record of one holds task states. */
 export const taskTypes = (domains: TTaskStatesPorts["domains"]): ReadonlySet<string> => new Set(statusFields(domains).keys());
@@ -117,12 +119,13 @@ const edgesThrough = (records: readonly TRead[], edges: readonly TDeclaredEdge[]
 	);
 
 /** Reads the records that reach one of `targets` through a declared edge whose rel is `ancestor` or below it, one read of each such edge,
- *  each with the edges it states to `targets`. */
+ *  each record `keep` selects with the edges it states to `targets`. */
 async function reaching(
 	ports: TTaskStatesPorts,
 	edges: readonly TDeclaredEdge[],
 	ancestor: string,
 	targets: readonly TIndividualAddress[],
+	keep: (read: TRead) => boolean = () => true,
 ): Promise<TTaskEdge[] | TTaskReadRefusal> {
 	const found: TTaskEdge[] = [];
 	const held = new Set(targets.map(keyOf));
@@ -131,7 +134,7 @@ async function reaching(
 		if (ids.length === 0) continue;
 		const read = await readBounded(ports, { label: edge.label, filters: [holdsOneOf(edge.key, ids)] });
 		if ("refused" in read) return read;
-		found.push(...edgesThrough(read, [edge], ancestor).filter(({ object }) => held.has(keyOf(object))));
+		found.push(...edgesThrough(read.filter(keep), [edge], ancestor).filter(({ object }) => held.has(keyOf(object))));
 	}
 	return found;
 }
@@ -239,6 +242,20 @@ export async function readTaskStates(ports: TTaskStatesPorts, records: readonly 
 		named.map(({ address }) => address),
 	);
 	if ("refused" in replacing) return replacing;
+	// An activity that names a task as its plan claims it until it states when it ended.
+	const ended = fieldsUnder(ports.domains, LinkRelations.ENDED_AT_TIME.rel);
+	const isOpenActivity = ({ address, vertex }: TRead): boolean => {
+		const field = ended.get(address.persistedAs);
+		return field === undefined || vertex[field] === undefined;
+	};
+	const claims = await reaching(
+		ports,
+		edges,
+		LinkRelations.HAD_PLAN.rel,
+		named.map(({ address }) => address),
+		isOpenActivity,
+	);
+	if ("refused" in claims) return claims;
 	const verdicts = await latestVerdicts(
 		ports,
 		outgoing.filter(({ rel }) => isSubPropertyOf(rel, LinkRelations.CONFORMS_TO.rel)).map(({ object }) => object),
@@ -262,7 +279,7 @@ export async function readTaskStates(ports: TTaskStatesPorts, records: readonly 
 		}),
 		...beyondTasks,
 	];
-	const derived = taskStates(TaskReadSchema.parse({ tasks, edges: [...stated, ...partEdges, ...replacing], verdicts, unresolved }));
+	const derived = taskStates(TaskReadSchema.parse({ tasks, edges: [...stated, ...partEdges, ...replacing, ...claims], verdicts, unresolved }));
 	if ("refused" in derived) return derived;
 	const derivedOf = new Map(derived.tasks.map((task) => [keyOf(task), task]));
 	// A record without a schema.org actionStatus, or one the caller doesn't read, has no task states and no unresolved prerequisite.

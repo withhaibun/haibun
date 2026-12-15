@@ -1,8 +1,9 @@
 /**
  * The states of each task of a bounded read (`records/domains/task-state.ts`), derived from the predicates the read states. A task's
  * prerequisites are the objects of its edges whose rel is `time:intervalAfter` or a subproperty of it, such as `dcterms:requires` and
- * `dependsOn`, and those of each task it is part of through `schema:isPartOf`; a record replaces a task through `dcterms:replaces` or a subproperty; and a task conforms to a waypoint through
- * `dcterms:conformsTo` or a subproperty. Each rel is read through `isSubPropertyOf`, so a relation a vocabulary declares under one of
+ * `dependsOn`, and those of each task it is part of through `schema:isPartOf`; a record replaces a task through `dcterms:replaces` or a subproperty; an
+ * activity claims a task by naming it as its plan through `prov:hadPlan` or a subproperty; and a task conforms to a waypoint through `dcterms:conformsTo` or a
+ * subproperty. Each rel is read through `isSubPropertyOf`, so a relation a vocabulary declares under one of
  * them is read without a change here.
  */
 import { LinkRelations, isSubPropertyOf } from "../../domains/link-relations.js";
@@ -19,6 +20,7 @@ const DEPENDS = LinkRelations.INTERVAL_AFTER.rel;
 const REPLACES = LinkRelations.REPLACES.rel;
 const CONFORMS_TO = LinkRelations.CONFORMS_TO.rel;
 const PART_OF = LinkRelations.PART_OF.rel;
+const HAD_PLAN = LinkRelations.HAD_PLAN.rel;
 
 const keyOf = ({ persistedAs, id }: TIndividualAddress): string => curieOf({ label: persistedAs, id });
 const addressOf = ({ persistedAs, id }: TIndividualAddress): TIndividualAddress => ({ persistedAs, id });
@@ -44,6 +46,7 @@ export function taskStates({ tasks, edges, verdicts, unresolved }: TTaskRead): T
 	const prerequisites = new Map<string, string[]>();
 	const waypoints = new Map<string, string[]>();
 	const replaced = new Set<string>();
+	const claimed = new Set<string>();
 	const parentOf = new Map<string, string>();
 	const parts = new Map<string, string[]>();
 	for (const { subject, rel, object } of edges) {
@@ -53,6 +56,7 @@ export function taskStates({ tasks, edges, verdicts, unresolved }: TTaskRead): T
 			parentOf.set(from, to);
 			append(parts, to, from);
 		} else if (isSubPropertyOf(rel, REPLACES) && from !== to) replaced.add(to);
+		else if (isSubPropertyOf(rel, HAD_PLAN)) claimed.add(to);
 		else if (isSubPropertyOf(rel, CONFORMS_TO)) append(waypoints, from, to);
 	}
 	const prerequisitesOf = (key: string): readonly string[] => prerequisites.get(key) ?? [];
@@ -90,7 +94,8 @@ export function taskStates({ tasks, edges, verdicts, unresolved }: TTaskRead): T
 				[TASK_STATE.open]: isOpen(task),
 				[TASK_STATE.blocked]: isOpen(task) && (unheld.length > 0 || waitsFor.length > 0),
 				[TASK_STATE.unblocked]: unblocked,
-				[TASK_STATE.ready]: unblocked && !replaced.has(key) && task.actionStatus === ACTION_STATUS.potential && (parts.get(key) ?? []).every((part) => isCompleted(part)),
+				[TASK_STATE.ready]:
+					unblocked && !replaced.has(key) && !claimed.has(key) && task.actionStatus === ACTION_STATUS.potential && (parts.get(key) ?? []).every((part) => isCompleted(part)),
 				[TASK_STATE.superseded]: replaced.has(key),
 				[TASK_STATE.stale]: task.invalidation !== undefined || conformsTo.some((waypoint) => staleWaypoints.has(waypoint)),
 				[TASK_STATE.verified]: conformsTo.length > 0 && conformsTo.every((waypoint) => proved.has(waypoint)),
