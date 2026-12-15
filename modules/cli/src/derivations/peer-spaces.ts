@@ -58,10 +58,11 @@ export function spaceConfigOf(space: TPeerSpaceRequest, dir: string, template: s
 }
 
 /** What a supervisor reads of a serving space to determine whether it is idle: when its web server last served a request from outside, as
- *  its handshake stated it, and when it began serving, in ms. */
-export type TServingSpace = Pick<TPeerSpace, "lastRequestAt"> & { servingSince: number };
+ *  its handshake stated it, how many requests it is serving now, and when it began serving, in ms. */
+export type TServingSpace = Pick<TPeerSpace, "lastRequestAt"> & { servingSince: number; requestsInFlight: number };
 
 /** Returns whether a serving space is idle at `now`: the later of its last request from outside and its last start is at least
- *  `idleSeconds` before `now`, so a space started again isn't idle by a request its earlier instance served. */
-export const isIdle = ({ lastRequestAt, servingSince }: TServingSpace, now: number, idleSeconds: number): boolean =>
-	now - Math.max(servingSince, lastRequestAt === undefined ? servingSince : Date.parse(lastRequestAt)) >= idleSeconds * 1000;
+ *  `idleSeconds` before `now`, so a space started again isn't idle by a request its earlier instance served, and a space the server is
+ *  serving a request for isn't idle at all, however long that request has run. */
+export const isIdle = ({ lastRequestAt, servingSince, requestsInFlight }: TServingSpace, now: number, idleSeconds: number): boolean =>
+	requestsInFlight === 0 && now - Math.max(servingSince, lastRequestAt === undefined ? servingSince : Date.parse(lastRequestAt)) >= idleSeconds * 1000;

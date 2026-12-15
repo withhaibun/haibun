@@ -377,7 +377,7 @@ export class SceneLayout {
 	}
 
 	#sequenceNodes(): SeqNode[] {
-		this.#seqNodes ??= seqNodesOf(this.#visible().nodes, this.pipeline.extractTimes().times);
+		this.#seqNodes ??= seqNodesOf(this.#visible().nodes, this.pipeline.extractTimes());
 		return this.#seqNodes;
 	}
 

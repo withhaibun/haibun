@@ -256,11 +256,12 @@ export class CameraController {
 
 	/** Fit the whole graph as the active view defines fit. While the layout moves the fit waits for the settle, since
 	 *  framing now would frame where the nodes are, not where they stop. */
-	/** Frame exactly the named nodes, keeping the aim: what a search frames when it frames the nodes it found. */
-	frameSubjects(ids: readonly string[]): void {
+	/** Frame exactly the named nodes, plus the `extra` points a caller holds (a search's own node, which stands clear of the marks
+	 *  it links), keeping the aim: what a search frames when it frames the nodes it found. */
+	frameSubjects(ids: readonly string[], extra: readonly XYZ[] = []): void {
 		const wanted = new Set(ids);
 		const points = [...this.deps.world.nodeMap.values()].filter((n) => wanted.has(n.id) && isPlaced(n)).map(({ x, y, z }) => ({ x: x ?? 0, y: y ?? 0, z: z ?? 0 }));
-		this.camera.frameSubjects(points);
+		this.camera.frameSubjects([...points, ...extra]);
 	}
 
 	/** The camera's pose now, so a framing can be undone when the search clears. */

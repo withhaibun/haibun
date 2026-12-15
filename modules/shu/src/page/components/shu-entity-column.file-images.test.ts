@@ -57,6 +57,7 @@ async function openActionColumn(): Promise<ShuEntityColumn> {
 			incomingCount: counted(0),
 			stale: { invalidation: null },
 			corrected: { correction: null },
+			taskStates: { tasks: [] },
 		}),
 		concerns: catalogOf(SPEC),
 	});

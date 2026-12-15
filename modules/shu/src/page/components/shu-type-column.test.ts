@@ -5,15 +5,25 @@ import { describe, it, expect, beforeAll, vi } from "vitest";
 import { ShuTypeColumn } from "./shu-type-column.js";
 import { getUiPresenting, isSystemSchemaType } from "../controllers/catalog-controller.js";
 import { SCHEMA_PERSON } from "@haibun/core/lib/domains/vocabularies.js";
-import { recordIri } from "@haibun/core/lib/records/derivations/record-iri.js";
+import { pressSortHeader } from "../../test/sorted-reads.js";
 
-/** The page of a type's individuals a read returns: one Issuer by its type, and one whose row doesn't state a type. */
-const ISSUERS = { vertices: [{ "@id": recordIri("record", "Issuer", "did:a"), "@type": "Issuer" }, { "@id": recordIri("record", "Issuer", "did:b") }], total: 2, saturated: false };
-vi.mock("../controllers/read-controller.js", async (actual) => ({
-	...(await actual<typeof import("../controllers/read-controller.js")>()),
-	queryRead: () => Promise.resolve({ ok: true, value: ISSUERS }),
-	queryGraph: () => Promise.resolve(ISSUERS),
-}));
+/** The type's individuals a read returns, in the order the query states: one Issuer by its type, and one whose row doesn't state a type. */
+const { reads } = vi.hoisted(() => ({ reads: [] as unknown[] }));
+vi.mock("../controllers/read-controller.js", async (actual) => {
+	const { sortedReads } = await import("../../test/sorted-reads.js");
+	const { recordIri: iri } = await import("@haibun/core/lib/records/derivations/record-iri.js");
+	const { read } = sortedReads([
+		{ "@id": iri("record", "Issuer", "did:a"), "@type": "Issuer", name: "b" },
+		{ "@id": iri("record", "Issuer", "did:b"), name: "a" },
+	]);
+	return {
+		...(await actual<typeof import("../controllers/read-controller.js")>()),
+		queryWindowRead: (query: Parameters<typeof read>[0]) => {
+			reads.push(query);
+			return read(query);
+		},
+	};
+});
 
 /** A two-type vocabulary: Issuer --assertionMethod--> VerificationMethod, both declaring a literal `name`. */
 const META: TCatalogSpec = {
@@ -58,6 +68,22 @@ describe("the records a type column presents", () => {
 			{ label: "Issuer", id: "did:a" },
 			{ label: "Issuer", id: "did:b" },
 		]);
+		declareSpec(META);
+	});
+});
+
+describe("a type column's sort headers", () => {
+	it("read the type's individuals again from the first row in the order a header states, and the header states that order", async () => {
+		declareSpec({ ...META, ui: {}, queryable: { Issuer: ["name"] } });
+		const column = new ShuTypeColumn();
+		document.body.appendChild(column);
+		await column.open("Issuer");
+		await column.updateComplete;
+		reads.length = 0;
+		expect(await pressSortHeader(column, "name")).toEqual({ ids: ["did:b", "did:a"], sort: "ascending" });
+		expect(reads).toMatchObject([{ label: "Issuer", sortBy: "name", sortOrder: "asc", offset: 0 }]);
+		expect(await pressSortHeader(column, "name")).toEqual({ ids: ["did:a", "did:b"], sort: "descending" });
+		column.remove();
 		declareSpec(META);
 	});
 });

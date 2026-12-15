@@ -182,6 +182,7 @@ export const PRESENTED_REQUEST_HEADERS = [SIGNATURE_HEADER, PRESENTED_AUTHORITY_
 
 /** The Endpoint type: a route the web server registers, part of the host that serves it. */
 export const endpointDomainDefinition: TDomainDefinition = declareDomain({
+	noun: { singular: "endpoint", plural: "endpoints" },
 	selectors: [DOMAIN_ENDPOINT],
 	schema: fromJsonText(EndpointSchema),
 	description: "HTTP endpoint, route registered on the web server",

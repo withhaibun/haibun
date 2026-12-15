@@ -28,7 +28,7 @@ beforeAll(async () => {
 	);
 	await opened.page.goto(opened.url);
 	await opened.page
-		.waitForFunction(() => (document.querySelector("shu-entity-column")?.shadowRoot?.querySelector("shu-refusal")?.shadowRoot?.innerHTML ?? "").length > 0, undefined, {
+		.waitForFunction(() => (document.querySelector("shu-entity-column")?.shadowRoot?.querySelector(".entity-content")?.childElementCount ?? 0) > 0, undefined, {
 			timeout: SHOWS_MS,
 		})
 		.catch(async (e) => {
@@ -65,4 +65,28 @@ test(
 			});
 	},
 	3 * SHOWS_MS,
+);
+
+test(
+	"a body longer than the column holds all its text, and each section of the record starts below the one before it",
+	async () => {
+		const sections = await opened.page.evaluate(() =>
+			[...(document.querySelector("shu-entity-column")?.shadowRoot?.querySelector(".entity-content")?.children ?? [])].map((section) => {
+				const { top, bottom } = section.getBoundingClientRect();
+				return { name: `${section.localName}.${section.className}`, top, bottom, clipped: section.scrollHeight - section.clientHeight };
+			}),
+		);
+		expect(
+			sections.map(({ name }) => name),
+			"the record shows its body",
+		).toContain("div.literal-body");
+		expect(
+			sections.filter(({ clipped }) => clipped > 0).map(({ name }) => name),
+			"a section that cuts off its own content",
+		).toEqual([]);
+		const overlaps = sections.slice(1).flatMap((section, at) => (section.top < (sections[at]?.bottom ?? 0) ? [`${section.name} over ${sections[at]?.name}`] : []));
+		expect(overlaps).toEqual([]);
+		expect(opened.pageErrors).toEqual([]);
+	},
+	2 * SHOWS_MS,
 );

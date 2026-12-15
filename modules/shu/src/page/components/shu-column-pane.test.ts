@@ -154,6 +154,24 @@ describe("shu-column-pane tap actions", () => {
 			}
 		});
 
+		it("shows the states a view states of its record in their own row, so the label column holds only labels", async () => {
+			endPage();
+			declareCatalog({ persisted: {}, references: {}, targets: {} });
+			const view = new ShuEntityColumn();
+			vi.spyOn(view, "inspectionStates").mockReturnValue(html`<div class="claim">a claim whose test is a long sentence that a label column would widen to</div>`);
+			pane.appendChild(view);
+			document.body.appendChild(pane);
+			try {
+				pane.applyTapAction("inspect");
+				await nextFrame(pane);
+				const list = pane.shadowRoot?.querySelector(`${targetSelector(SHU_TARGETS["pane-declaration"])} dl`);
+				expect([...(list?.children ?? [])].filter((child) => child.localName !== "dt" && child.localName !== "dd").map((child) => child.outerHTML)).toEqual([]);
+				expect(list?.querySelector(targetSelector(SHU_TARGETS["pane-declaration-states"]))?.textContent).toContain("a claim whose test");
+			} finally {
+				endPage();
+			}
+		});
+
 		it("shows the component tag, declared title, concern and both source URLs", async () => {
 			endPage();
 			const ui = { component: SHU_TAG.ENTITY_COLUMN, summary: "Record view", inspects: "A record pane", js: "/assets/entity.js" };

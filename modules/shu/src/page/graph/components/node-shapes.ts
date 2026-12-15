@@ -22,16 +22,18 @@ type SpriteObj = Obj3D & { center: { set(x: number, y: number): void }; material
 export type ShapeThree = {
 	Mesh: new (geometry: unknown, material: unknown) => Obj3D;
 	BoxGeometry: new (w: number, h: number, d: number) => unknown;
-	MeshBasicMaterial: new (params: Record<string, unknown>) => unknown;
+	MeshBasicMaterial: new (params: Record<string, unknown>) => TColored;
 	Sprite: new (material: unknown) => SpriteObj;
 	SpriteMaterial: new (params: Record<string, unknown>) => unknown;
-	CanvasTexture: new (canvas: unknown) => unknown;
+	CanvasTexture: new (canvas: unknown) => { needsUpdate: boolean };
 	PlaneGeometry: new (w: number, h: number) => TTurnable<unknown>;
 	DoubleSide: number;
 	EdgesGeometry: new (geometry: unknown) => unknown;
 	LineSegments: new (geometry: unknown, material: unknown) => Obj3D & { rotation: V3 };
-	LineBasicMaterial: new (params: Record<string, unknown>) => unknown;
+	LineBasicMaterial: new (params: Record<string, unknown>) => TColored;
 };
+/** A material whose colour a highlight sets. */
+type TColored = { color: { set(css: string): void } };
 /** A plane geometry that turns about y, as THREE's does, returning itself. */
 type TTurnable<G> = { rotateY(angle: number): G };
 
@@ -56,7 +58,8 @@ export type NodeShapeDeps = {
 };
 
 /** What a mark paints: its object, the labels the scene turns to the camera each frame, and what its shape draws on the plane it faces. */
-type TPainted = { object: Obj3D; labels: LabelVisual[]; shape: TPlaneExtent };
+/** A painted mark: its object, its labels and its extent, the colours it was painted in, and the call that paints it in others. */
+type TPainted = { object: Obj3D; labels: LabelVisual[]; shape: TPlaneExtent; colors: TMarkColors; recolor: (colors: TMarkColors) => void };
 /** Returns the extent of a shape `width` wide and `height` tall centred on the mark's point. */
 const centredShape = (width: number, height: number): TPlaneExtent => ({ right: [-width / 2, width / 2], up: [-height / 2, height / 2] });
 
@@ -78,19 +81,28 @@ export function boxShape(mark: NodeMark, d: NodeShapeDeps): TPainted {
 	const colors = markColors(d.palette, mark.color);
 	// Time is the z axis: the bar spans z by its duration, GANTT_BAR_H tall on y (its lane).
 	const face = laneFace(d.three, zLen, GANTT_BAR_H);
-	const box = new d.three.Mesh(
-		d.flat ? face : new d.three.BoxGeometry(GANTT_BAR_D, GANTT_BAR_H, zLen),
-		new d.three.MeshBasicMaterial({ color: colors.fill, transparent: true, depthWrite: false, side: d.three.DoubleSide }),
-	);
+	const fill = new d.three.MeshBasicMaterial({ color: colors.fill, transparent: true, depthWrite: false, side: d.three.DoubleSide });
+	const box = new d.three.Mesh(d.flat ? face : new d.three.BoxGeometry(GANTT_BAR_D, GANTT_BAR_H, zLen), fill);
 	box.renderOrder = d.renderOrder + MARK_LAYER.fill;
 	// The outline gives a bar its shape where its fill is near the scene's colour, as a pale type colour or a monochrome bar is. It is
 	// the one rectangle of the plane through the bar's middle that the lane views face, since the edges of the whole box drew its front
 	// and back faces apart under perspective, as two outlines.
-	const outline = new d.three.LineSegments(new d.three.EdgesGeometry(face), new d.three.LineBasicMaterial({ color: colors.outline, transparent: true, depthWrite: false }));
+	const edge = new d.three.LineBasicMaterial({ color: colors.outline, transparent: true, depthWrite: false });
+	const outline = new d.three.LineSegments(new d.three.EdgesGeometry(face), edge);
 	outline.renderOrder = d.renderOrder + MARK_LAYER.outline;
 	box.add(outline);
 	const shape = centredShape(zLen, GANTT_BAR_H);
-	if (!d.showLabel) return { object: box, labels: [], shape };
+	const labels: LabelVisual[] = [];
+	const recolor = (next: TMarkColors): void => {
+		fill.color.set(next.fill);
+		edge.color.set(next.outline);
+		// A label's halo is the fill it stands on, so a recoloured label keeps its text apart from the new fill.
+		for (const label of labels) {
+			label.color = next.text;
+			if (label.halo !== undefined) label.halo = next.fill;
+		}
+	};
+	if (!d.showLabel) return { object: box, labels, shape, colors, recolor };
 	// A sequence participant's name is an upright HEADER centred above its vertical lifeline (screen-up is earliest-z
 	// there), as a sequence diagram reads. The label faces the camera, so the name stays legible from any orbit. A gantt row's name
 	// reads along its bar from the bar's start face and is cut to the bar's length. A bar too short for the name's first words keeps them,
@@ -102,7 +114,8 @@ export function boxShape(mark: NodeMark, d: NodeShapeDeps): TPainted {
 	const label = d.makeLabel({ text: mark.label, height, colors: { text: colors.text, fill: colors.fill }, anchor, renderOrder, fit: name.fit });
 	label.object.position.set(0, 0, name.z);
 	box.add(label.object as unknown as Obj3D);
-	return { object: box, labels: [label], shape };
+	labels.push(label);
+	return { object: box, labels, shape, colors, recolor };
 }
 
 /** How much of a faint lozenge's fill is drawn: a property the data doesn't use reads as present and unused. */
@@ -126,38 +139,47 @@ function lozengeShape(mark: NodeMark, d: NodeShapeDeps): TPainted {
 	const w = rectW + 2 * cap;
 	canvas.width = Math.ceil(w);
 	canvas.height = Math.ceil(h);
-	ctx.font = `bold ${font}px ${d.palette.fontFamily}`; // resizing the canvas reset the 2D context state
-	ctx.textAlign = "center";
-	ctx.textBaseline = "middle";
-	ctx.beginPath();
-	ctx.moveTo(0, h / 2);
-	ctx.lineTo(cap, 0);
-	ctx.lineTo(cap + rectW, 0);
-	ctx.lineTo(w, h / 2);
-	ctx.lineTo(cap + rectW, h);
-	ctx.lineTo(cap, h);
-	ctx.closePath();
-	// A faint lozenge (a property the data doesn't use) fades its fill alone and writes its name in the scene's own text colour, so
-	// the name holds its contrast against the scene in either theme where dark text on a faded fill would sink into a dark scene.
-	ctx.globalAlpha = mark.faint ? FAINT_FILL : 1;
-	ctx.fillStyle = colors.fill;
-	ctx.fill();
-	ctx.lineWidth = 2;
-	ctx.strokeStyle = colors.outline;
-	ctx.stroke();
-	ctx.globalAlpha = 1;
-	if (d.showLabel) {
-		ctx.fillStyle = mark.faint ? d.palette.sceneText : colors.text;
-		ctx.fillText(mark.label, w / 2, h / 2 + font * 0.05);
-	}
-	const sprite = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(canvas), transparent: true, depthTest: false, depthWrite: false }));
+	const paint = (painted: TMarkColors): void => {
+		ctx.clearRect(0, 0, canvas.width, canvas.height);
+		ctx.font = `bold ${font}px ${d.palette.fontFamily}`; // resizing the canvas reset the 2D context state
+		ctx.textAlign = "center";
+		ctx.textBaseline = "middle";
+		ctx.beginPath();
+		ctx.moveTo(0, h / 2);
+		ctx.lineTo(cap, 0);
+		ctx.lineTo(cap + rectW, 0);
+		ctx.lineTo(w, h / 2);
+		ctx.lineTo(cap + rectW, h);
+		ctx.lineTo(cap, h);
+		ctx.closePath();
+		// A faint lozenge (a property the data doesn't use) fades its fill alone and writes its name in the scene's own text colour, so
+		// the name holds its contrast against the scene in either theme where dark text on a faded fill would sink into a dark scene.
+		ctx.globalAlpha = mark.faint ? FAINT_FILL : 1;
+		ctx.fillStyle = painted.fill;
+		ctx.fill();
+		ctx.lineWidth = 2;
+		ctx.strokeStyle = painted.outline;
+		ctx.stroke();
+		ctx.globalAlpha = 1;
+		if (d.showLabel) {
+			ctx.fillStyle = mark.faint ? d.palette.sceneText : painted.text;
+			ctx.fillText(mark.label, w / 2, h / 2 + font * 0.05);
+		}
+	};
+	paint(colors);
+	const texture = new T.CanvasTexture(canvas);
+	const recolor = (next: TMarkColors): void => {
+		paint(next);
+		texture.needsUpdate = true;
+	};
+	const sprite = new T.Sprite(new T.SpriteMaterial({ map: texture, transparent: true, depthTest: false, depthWrite: false }));
 	const worldH = chipTextHeight(mark) * (h / font); // scale so the NAME renders at the same world height as a chip's text
 	sprite.scale.set(worldH * (w / h), worldH, 1);
 	sprite.center.set(0.5, 0.5);
 	sprite.renderOrder = d.renderOrder;
 	sprite.material.depthTest = false;
 	sprite.material.depthWrite = false;
-	return { object: sprite, labels: [], shape: centredShape(sprite.scale.x, sprite.scale.y) };
+	return { object: sprite, labels: [], shape: centredShape(sprite.scale.x, sprite.scale.y), colors, recolor };
 }
 
 /** Translate a backend-neutral NodeMark into a polymorphic three.js object: one builder per kind. A chip is the scene's

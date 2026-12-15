@@ -31,6 +31,7 @@ export const InstanceSchema = PersistedVertexSchema.extend({
 export type TInstance = z.output<typeof InstanceSchema>;
 
 export const instanceRecordDomainDefinition: TDomainDefinition = declareDomain({
+	noun: { singular: "instance", plural: "instances" },
 	selectors: [INSTANCE_RECORD_DOMAIN],
 	schema: InstanceSchema,
 	description: "An instance a supervisor launched: the origin it serves at, its host id, its site principal and the directory it was launched from",

@@ -1,32 +1,40 @@
 /**
  * Project quads into the renderer-agnostic Gantt model. A node is a task when it carries a `schema:startTime` property, or when the read of
- * task states names it; its fields are recognised by their declared upper concept (isSubPropertyOf), so ANY concrete vocabulary under
- * `schema:startTime`/`schema:endTime`/`schema:duration`/`hbn:estimatedDuration`/`time:intervalAfter` is picked up, not a fixed predicate list. A task whose record
- * states no start, such as a row of a plan document, is placed after its prerequisites for its estimated duration, or `UNDATED_TASK_MS` where
- * it states none, as a schedule without dates is drawn. A task that states a forecast start and end, as a schedule places it, is drawn at them, still undated.
+ * task states names it; its times are recognised by their declared upper concept (isSubPropertyOf), so ANY concrete vocabulary under
+ * `schema:startTime`/`schema:endTime`/`schema:duration`/`hbn:estimatedDuration` is picked up, not a fixed predicate list, and its prerequisites
+ * are those the read of task states states of it, so the view derives no prerequisite of its own. A task whose record states no start, such
+ * as a row of a plan document, is placed after its prerequisites for its estimated duration, or `UNDATED_TASK_MS` where it states none, as a
+ * schedule without dates is drawn. A task that states a forecast start and end, as a schedule places it, is drawn at them, still undated.
  */
 import { LinkRelations, isSubPropertyOf } from "@haibun/core/lib/domains/resources.js";
 import { recordTimeMs, timeAfter } from "@haibun/core/lib/actuality/domains/record-time.js";
 import type { RescheduleUpdate } from "../domains/scene-model.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
-import type { TTaskState } from "@haibun/core/lib/records/domains/task-state.js";
+import type { TTaskState, TTaskStates } from "@haibun/core/lib/records/domains/task-state.js";
+import { scheduleTasks, type TScheduleTask, type TSpan } from "@haibun/core/lib/records/derivations/task-schedule.js";
+import { workFieldsOf } from "@haibun/core/lib/records/derivations/work-fields.js";
 
 /** A schedulable node: an id + label, a start/end on the calendar (epoch ms), whether its record dates it or it is placed after its
- *  prerequisites, the ISO 8601 duration it is estimated to take to complete, the ids of the tasks that precede it, and the task states its
- *  record holds (core `task-state.ts`), empty where it holds none. Consumed by the 3D gantt layout (positions + duration widths). */
-export type TGanttTask = { id: string; label: string; start: number; end: number; dated: boolean; estimatedDuration?: string; dependsOn?: string[]; states: readonly TTaskState[] };
+ *  prerequisites, the work core reads from its estimated duration (ms, none where it states none), the ids of the prerequisites the read of task states states
+ *  of it, and the task states its record holds (core `task-state.ts`), empty where it holds none. Consumed by the 3D gantt layout
+ *  (positions + duration widths). */
+export type TGanttTask = {
+	id: string;
+	label: string;
+	start: number;
+	end: number;
+	dated: boolean;
+	effortMs: number;
+	prerequisites: readonly string[];
+	states: readonly TTaskState[];
+};
 
-/** The task states of each subject, by its id, as the read of task states returns them. A subject it doesn't name holds none. */
-export type TStatesOf = ReadonlyMap<string, readonly TTaskState[]>;
+/** The values the read of task states states of each subject (its states and its prerequisites), by its id. A subject it doesn't name
+ *  holds none. */
+export type TStatesOf = ReadonlyMap<string, TTaskStates>;
 type TGanttModel = { tasks: TGanttTask[] };
 
 const G_START = LinkRelations.START_TIME.rel;
-const G_END = LinkRelations.END_TIME.rel;
-const G_DURATION = LinkRelations.DURATION.rel;
-const G_ESTIMATED = LinkRelations.ESTIMATED_DURATION.rel;
-const G_FORECAST_START = LinkRelations.FORECAST_START.rel;
-const G_FORECAST_END = LinkRelations.FORECAST_END.rel;
-const G_DEPENDS = LinkRelations.INTERVAL_AFTER.rel;
 const GENERATED = LinkRelations.GENERATED_AT_TIME.rel;
 const G_PRODUCED = LinkRelations.GENERATED.rel;
 
@@ -65,43 +73,29 @@ export function quadsToGanttModel(quads: TQuad[], relOf: RelOf, statesOf: TState
 		else bySubject.set(q.subject, [q]);
 	}
 	const tasks: TGanttTask[] = [];
-	const undated: Array<Omit<TGanttTask, "start" | "end" | "dated"> & { generated: number[]; forecast?: { start: number; end: number } }> = [];
+	const undated: Array<Omit<TGanttTask, "start" | "end" | "dated"> & { generated: number[]; forecast?: TSpan }> = [];
 	for (const [subject, sq] of bySubject) {
-		const starts: number[] = [];
-		const ends: number[] = [];
+		const statements = sq.map((q) => [relOf(q.predicate, q.namedGraph), q.object] as const);
+		const work = workFieldsOf(statements);
+		const starts = [...work.starts];
+		const ends = [...work.ends];
 		const generated: number[] = [];
-		let duration: string | undefined;
-		let estimatedDuration: string | undefined;
-		let forecastStart: number | undefined;
-		let forecastEnd: number | undefined;
-		const dependsOn: string[] = [];
-		for (const q of sq) {
-			const rel = relOf(q.predicate, q.namedGraph);
-			if (isSubPropertyOf(rel, G_START)) starts.push(recordTimeMs(q.object));
-			else if (isSubPropertyOf(rel, G_END)) ends.push(recordTimeMs(q.object));
-			else if (isSubPropertyOf(rel, G_DURATION)) duration = String(q.object);
-			else if (isSubPropertyOf(rel, G_ESTIMATED)) estimatedDuration = String(q.object);
-			else if (rel === G_FORECAST_START) forecastStart = recordTimeMs(q.object);
-			else if (rel === G_FORECAST_END) forecastEnd = recordTimeMs(q.object);
-			else if (isSubPropertyOf(rel, G_DEPENDS) && typeof q.object === "string") dependsOn.push(q.object);
-			else if (rel === GENERATED) generated.push(recordTimeMs(q.object));
-			else if (rel === G_PRODUCED && typeof q.object === "string") {
-				const produced = generatedTimes.get(q.object) ?? [];
+		for (const [rel, object] of statements) {
+			if (rel === GENERATED) generated.push(recordTimeMs(object));
+			else if (rel === G_PRODUCED && typeof object === "string") {
+				const produced = generatedTimes.get(object) ?? [];
 				starts.push(...produced);
 				ends.push(...produced);
 			}
 		}
-		// A subject the read of task states doesn't name holds no task state.
-		const states = statesOf.get(subject) ?? [];
-		const task = { id: subject, label: subject, estimatedDuration, dependsOn: dependsOn.length > 0 ? dependsOn : undefined, states };
+		const { duration, effortMs, forecast } = work;
+		// A subject the read of task states doesn't name holds no task state and no prerequisite.
+		const read = statesOf.get(subject);
+		const task = { id: subject, label: subject, effortMs, prerequisites: read?.prerequisites.map(({ id }) => id) ?? [], states: read?.states ?? [] };
 		// A subject can carry several start-kind times (an activity's startedAtTime plus its record's generatedAtTime);
 		// min/max keeps the true interval regardless of quad order.
 		const start = Math.min(...starts.filter((t) => !Number.isNaN(t)));
 		if (!Number.isFinite(start)) {
-			const forecast =
-				forecastStart === undefined || forecastEnd === undefined || Number.isNaN(forecastStart) || Number.isNaN(forecastEnd)
-					? undefined
-					: { start: forecastStart, end: forecastEnd };
 			if (statesOf.has(subject)) undated.push({ ...task, generated, forecast });
 			continue;
 		}
@@ -117,34 +111,26 @@ export function quadsToGanttModel(quads: TQuad[], relOf: RelOf, statesOf: TState
 }
 
 /** Places each task of `undated` at the latest end of its prerequisites among `dated` and `undated`, or at the first start of `dated`, else
- *  at the first time a record of `undated` was generated, for its estimated duration, or `UNDATED_TASK_MS` where it states none. A
- *  prerequisite of a cycle, which the read of task states refuses, places at the origin. */
+ *  at the first time a record of `undated` was generated, for its estimated duration, or `UNDATED_TASK_MS` where it states none
+ *  (`scheduleTasks`). A task with a forecast keeps it, and a task on a cycle of prerequisites, which the read of task states refuses,
+ *  places at the origin. */
 function placedAfterPrerequisites(
-	undated: ReadonlyArray<Omit<TGanttTask, "start" | "end" | "dated"> & { generated: number[]; forecast?: { start: number; end: number } }>,
+	undated: ReadonlyArray<Omit<TGanttTask, "start" | "end" | "dated"> & { generated: number[]; forecast?: TSpan }>,
 	dated: readonly TGanttTask[],
 ): TGanttTask[] {
 	const firstOf = (times: number[]): number | undefined => (times.length === 0 ? undefined : Math.min(...times));
 	const origin = firstOf(dated.map(({ start }) => start)) ?? firstOf(undated.flatMap(({ generated }) => generated.filter((t) => !Number.isNaN(t)))) ?? 0;
-	const spans = new Map(dated.map(({ id, start, end }) => [id, { start, end }]));
-	const byId = new Map(undated.map((task) => [task.id, task]));
-	const placing = new Set<string>();
-	const endAfter = (task: { estimatedDuration?: string }, start: number): number =>
-		(task.estimatedDuration === undefined ? undefined : timeAfter(start, task.estimatedDuration)) ?? start + UNDATED_TASK_MS;
-	const spanOf = (id: string): { start: number; end: number } | undefined => {
-		const held = spans.get(id);
-		const task = byId.get(id);
-		if (held !== undefined || task === undefined || placing.has(id)) return held;
-		placing.add(id);
-		if (task.forecast !== undefined) {
-			spans.set(id, task.forecast);
-			return task.forecast;
-		}
-		const start = Math.max(origin, ...(task.dependsOn ?? []).flatMap((prerequisite) => [spanOf(prerequisite)?.end].flatMap((end) => (end === undefined ? [] : [end]))));
-		const span = { start, end: endAfter(task, start) };
-		spans.set(id, span);
-		return span;
-	};
-	return undated.map(({ generated: _, forecast: __, ...task }) => ({ ...task, ...(spanOf(task.id) ?? { start: origin, end: endAfter(task, origin) }), dated: false }));
+	const durationOf = ({ effortMs }: { effortMs: number }): number => (effortMs > 0 ? effortMs : UNDATED_TASK_MS);
+	const fixedOf = ({ id, start, end }: TGanttTask): TScheduleTask => ({ id, requires: [], durationMs: end - start, fixed: { start, end } });
+	const scheduled = scheduleTasks(
+		[
+			...dated.map(fixedOf),
+			...undated.map((task) => ({ id: task.id, requires: task.prerequisites, durationMs: durationOf(task), ...(task.forecast === undefined ? {} : { fixed: task.forecast }) })),
+		],
+		origin,
+	);
+	const spans = new Map(scheduled.placements.map(({ id, start, end }) => [id, { start, end }]));
+	return undated.map(({ generated: _, forecast: __, ...task }) => ({ ...task, ...(spans.get(task.id) ?? { start: origin, end: origin + durationOf(task) }), dated: false }));
 }
 
 /** True when any subject carries a `schema:startTime`-kind property, or holds task states: the cue a paint-picker uses to offer the Gantt view. */
@@ -157,14 +143,13 @@ export function isGanttable(quads: TQuad[], relOf: RelOf, statesOf: TStatesOf): 
  *  with it. Returns each affected task's new {start, end}; tasks not downstream of the drag are absent (unchanged). */
 export function cascadeReschedule(draggedId: string, deltaMs: number, tasks: TGanttTask[]): Map<string, { start: number; end: number }> {
 	const byId = new Map(tasks.map((t) => [t.id, t]));
-	const dependents = new Map<string, string[]>(); // id → tasks that declare dependsOn it
+	const dependents = new Map<string, string[]>(); // id → the tasks whose stated prerequisites name it
 	for (const t of tasks) {
-		if (t.dependsOn !== undefined)
-			for (const dep of t.dependsOn) {
-				const list = dependents.get(dep);
-				if (list) list.push(t.id);
-				else dependents.set(dep, [t.id]);
-			}
+		for (const prerequisite of t.prerequisites) {
+			const list = dependents.get(prerequisite);
+			if (list) list.push(t.id);
+			else dependents.set(prerequisite, [t.id]);
+		}
 	}
 	const shifted = new Map<string, { start: number; end: number }>();
 	const queue = [draggedId];

@@ -84,7 +84,7 @@ export type TStoreLevels = {
 	stepWrites: () => TStepWrites | undefined;
 	currentStep: () => string | undefined;
 	recordTime: () => string;
-	/** The principal the instance acting as itself attributes a record to, where its type names whoever made it (`recallBy`). */
+	/** The principal the instance acting as itself attributes a record to, where its type names whoever made it (`recallBy`, `attributesWriter`). */
 	instancePrincipal: () => string | undefined;
 };
 

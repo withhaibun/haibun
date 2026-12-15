@@ -158,7 +158,19 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 	private featureWaypoints: readonly TNode[] = [];
 
 	cycles: IStepperCycles = {
-		getConcerns: () => ({ domains: [savedDeclarationDomainDefinition, featureWaypointsDomainDefinition, standingQueryDomainDefinition] }),
+		getConcerns: () => ({
+			domains: [savedDeclarationDomainDefinition, featureWaypointsDomainDefinition, standingQueryDomainDefinition],
+			phrases: {
+				saveDeclaration: "save declaration",
+				runSavedWaypoint: "run the saved waypoint",
+				wayfare: "Wayfare",
+				waypointWithProof: "waypoint with",
+				waypointLabel: "waypoint",
+				forEvery: "for every",
+				afterEvery: "after every",
+				ensure: "ensure",
+			},
+		}),
 		// Each feature's and each background's rules are stated as the features resolve, so their cycles are refused before actuality
 		// starts, and the waypoints each feature reaches are read once there.
 		startActuality: (features) => {

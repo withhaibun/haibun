@@ -5,7 +5,7 @@
 import { OwnRootSchema } from "../../domains/authority-types.js";
 import { DomainKeySchema } from "../../domains/domains.js";
 import { jsonSchemaFor } from "../../domains/json-schema-of.js";
-import type { AStepper, TStepperStep } from "../domains/stepper.js";
+import { declaredPhrases, type AStepper, type TStepperStep } from "../domains/stepper.js";
 import { DOMAIN_PERSISTED_TYPE } from "../../domains/resources.js";
 import { isRead, requiredAction } from "../../domains/actions.js";
 import { constructorName } from "../../domains/constructor-name.js";
@@ -58,12 +58,14 @@ export function stepDeclaration(stepper: AStepper, stepName: string, stepDef: TS
 	assertRecordPairings(step, stepDef, paramDomainKeys);
 	if (stepDef.description.trim() === "") throw new Error(`${step} has an empty description. State what the step does in its description.`);
 	const outputSchema = resolveOutputSchema(stepperName, stepName, stepDef, world);
+	const phrase = declaredPhrases(stepper)[stepName];
 	const descriptor: TStepDescriptor = {
 		method: stepMethodName(stepperName, stepName),
 		stepperName,
 		stepperDescription: stepper.description,
 		stepName,
 		pattern: patternOf(stepName, stepDef),
+		...(phrase === undefined ? {} : { phrase }),
 		description: stepDef.description,
 		...(stepDef.descriptionMedia === undefined ? {} : { descriptionMedia: stepDef.descriptionMedia }),
 		paramDomains: Object.fromEntries([...paramDomainKeys].map(([name, key]) => [name, DomainKeySchema.parse(key)])),

@@ -4,15 +4,24 @@ import { declareSpec } from "../../test/catalog-fixture.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { ShuFilterColumn } from "./shu-filter-column.js";
+import { pressSortHeader } from "../../test/sorted-reads.js";
 
-const reads: unknown[] = [];
-vi.mock("../controllers/read-controller.js", async (actual) => ({
-	...(await actual<typeof import("../controllers/read-controller.js")>()),
-	queryRead: (query: unknown) => {
-		reads.push(query);
-		return Promise.resolve({ ok: true, value: { vertices: [], total: 0, saturated: false } });
-	},
-}));
+const { reads } = vi.hoisted(() => ({ reads: [] as unknown[] }));
+vi.mock("../controllers/read-controller.js", async (actual) => {
+	const { sortedReads } = await import("../../test/sorted-reads.js");
+	const { recordIri } = await import("@haibun/core/lib/records/derivations/record-iri.js");
+	const { read } = sortedReads([
+		{ "@id": recordIri("record", "Issuer", "did:a"), "@type": "Issuer", name: "b" },
+		{ "@id": recordIri("record", "Issuer", "did:b"), "@type": "Issuer", name: "a" },
+	]);
+	return {
+		...(await actual<typeof import("../controllers/read-controller.js")>()),
+		queryWindowRead: (query: Parameters<typeof read>[0]) => {
+			reads.push(query);
+			return read(query);
+		},
+	};
+});
 const requested: unknown[] = [];
 vi.mock("../controllers/pane-controller.js", async (actual) => ({
 	...(await actual<typeof import("../controllers/pane-controller.js")>()),
@@ -22,7 +31,15 @@ vi.mock("../controllers/pane-controller.js", async (actual) => ({
 const QUERY = "{Issuer:did:a, Issuer:did:b}";
 
 beforeAll(() =>
-	declareSpec({ types: ["Issuer"], idFields: { Issuer: "did" }, rels: { Issuer: { did: "identifier" } }, edgeRanges: {}, queryable: {}, validTimeFields: {}, ui: {} }),
+	declareSpec({
+		types: ["Issuer"],
+		idFields: { Issuer: "did" },
+		rels: { Issuer: { did: "identifier", name: "name" } },
+		edgeRanges: {},
+		queryable: { Issuer: ["name"] },
+		validTimeFields: {},
+		ui: {},
+	}),
 );
 
 describe("a column opened at a query", () => {
@@ -39,5 +56,18 @@ describe("a column opened at a query", () => {
 		field.dispatchEvent(new Event("change"));
 		expect(requested).toEqual([{ paneType: "filter-query", persistedAs: "Issuer", expression: "{Issuer:did:a}" }]);
 		expect(column.paneSubject()).toEqual([expect.objectContaining({ expression: QUERY })]);
+	});
+});
+
+describe("a column's sort headers", () => {
+	it("read the column's query again from its first row in the order a header states, and the header states that order", async () => {
+		const column = new ShuFilterColumn();
+		document.body.appendChild(column);
+		await column.openQuery("Issuer", QUERY);
+		await column.updateComplete;
+		reads.length = 0;
+		expect(await pressSortHeader(column, "name")).toEqual({ ids: ["did:b", "did:a"], sort: "ascending" });
+		expect(reads).toMatchObject([{ label: "Issuer", expression: QUERY, sortBy: "name", sortOrder: "asc", offset: 0 }]);
+		expect(await pressSortHeader(column, "name")).toEqual({ ids: ["did:a", "did:b"], sort: "descending" });
 	});
 });

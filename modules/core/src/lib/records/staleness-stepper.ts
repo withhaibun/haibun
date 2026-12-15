@@ -106,7 +106,13 @@ export class StalenessStepper extends AStepper implements IHasOptions, IHasCycle
 		},
 	});
 
-	cycles = { getConcerns: () => ({ domains: [...INVALIDATION_DOMAINS, ...earlDomainDefinitions, ...STALENESS_STEP_DOMAINS], tickers: [this.ticker()] }) };
+	cycles = {
+		getConcerns: () => ({
+			domains: [...INVALIDATION_DOMAINS, ...earlDomainDefinitions, ...STALENESS_STEP_DOMAINS],
+			tickers: [this.ticker()],
+			phrases: { watch: "watch", isStale: "is stale" },
+		}),
+	};
 
 	/** Registers the engine's queue beside the world, so a committed write that a derivation or a standing query reads joins the queue
 	 *  within the transaction that wrote it. The queue's record is written as this stepper's act, so the step that wrote the record

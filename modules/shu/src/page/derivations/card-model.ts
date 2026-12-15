@@ -16,6 +16,7 @@ import {
 	type TCallLink,
 	type TCounted,
 	type THypermediaConcern,
+	validTimeOf,
 } from "@haibun/core/lib/domains/hypermedia.js";
 import { CARD_ACTOR_RELS, CARD_SCOPE_RELS } from "@haibun/core/lib/steps/domains/card-edges.js";
 import { webOriginOf } from "@haibun/core/lib/domains/web-address.js";
@@ -168,7 +169,7 @@ export function cardModel(record: Readonly<Record<string, unknown>>, concern: TH
 	if (id === undefined) throw new Error(`a ${concern.label} record of a card page doesn't state its ${concern.idField}`);
 	const actor = slotOf(concern, record, card, slots.actor, CARD_ACTOR_RELS);
 	const scope = slotOf(concern, record, card, slots.scope, CARD_SCOPE_RELS);
-	const at = textOf(record[concern.validTimeField]);
+	const at = validTimeOf(record, concern.validTimeField);
 	const updatedField = Object.entries(concern.properties).find(([, property]) => property.rel === LinkRelations.UPDATED.rel)?.[0];
 	const updated = updatedField === undefined ? undefined : textOf(record[updatedField]);
 	// A card's headline is the field its card states, else the field that titles its type (`titledByOf`).

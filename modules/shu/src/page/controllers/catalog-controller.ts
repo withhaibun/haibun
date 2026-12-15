@@ -129,7 +129,7 @@ export function getValidTimeField(label: string): string {
 	return field;
 }
 
-/** Returns the summary fields of a type: its name and context fields. */
+/** Returns the summary fields of a type: its key fields, whose relations declare the summary presentation, and its context field. */
 export function getSummaryFields(label: string): Set<string> {
 	const summary = catalog(`the summary of ${label}`).summary[label];
 	return new Set(summary === undefined ? [] : summary);

@@ -13,7 +13,7 @@ import {
 	RECORDED_STATUS,
 } from "@haibun/core/lib/domains/protocol.js";
 import { TASK_STATE, type TTaskState } from "@haibun/core/lib/records/domains/task-state.js";
-import { QUEUED_STATUS } from "@haibun/core/lib/records/domains/queue.js";
+import { ACTION_STATUS } from "@haibun/core/lib/domains/action-status.js";
 
 export type TEventMarkerStyle = { color: string; icon: string };
 
@@ -49,13 +49,14 @@ export const TASK_STATE_MARKS: Readonly<Record<TTaskState, TEventMarkerStyle>> =
 	[TASK_STATE.verified]: { color: MARK_COLOUR.ok, icon: "✓" },
 	[TASK_STATE.blocked]: { color: MARK_COLOUR.fault, icon: "⊘" },
 	[TASK_STATE.unblocked]: { color: MARK_COLOUR.info, icon: "▶" },
+	[TASK_STATE.ready]: { color: MARK_COLOUR.info, icon: "●" },
 	[TASK_STATE.stale]: { color: MARK_COLOUR.pending, icon: "△" },
 	[TASK_STATE.superseded]: { color: MARK_COLOUR.undecided, icon: "↷" },
 	[TASK_STATE.open]: { color: MARK_COLOUR.undecided, icon: "○" },
 };
 
 /** The word of each schema.org ActionStatusType a record states (core `queue.ts`), which a reader reads beside its mark. */
-type TActionStatusWord = keyof typeof QUEUED_STATUS;
+type TActionStatusWord = keyof typeof ACTION_STATUS;
 
 /** The mark of each schema.org ActionStatusType, by its word, for a record that holds no task state: a potential one as an open task, an
  *  active one as pending, a completed one as a success that a waypoint's verdict doesn't verify, and a failed one as a fault. Each has a
@@ -69,7 +70,7 @@ export const ACTION_STATUS_MARKS: Readonly<Record<TActionStatusWord, TEventMarke
 
 /** The word of the schema.org ActionStatusType `status` names, or undefined for any other value. */
 export const actionStatusWord = (status: unknown): TActionStatusWord | undefined =>
-	(Object.keys(QUEUED_STATUS) as TActionStatusWord[]).find((word) => QUEUED_STATUS[word] === status);
+	(Object.keys(ACTION_STATUS) as TActionStatusWord[]).find((word) => ACTION_STATUS[word] === status);
 
 /** The mark of a record the store doesn't hold, which another record names: the warning colour with a symbol, so colour isn't its only signal. */
 export const REFERENCE_MARK_STYLE: TEventMarkerStyle = { color: MARK_COLOUR.pending, icon: "◌" };
@@ -78,7 +79,15 @@ export const REFERENCE_MARK_STYLE: TEventMarkerStyle = { color: MARK_COLOUR.pend
 export const LABEL_MARK_ICONS: readonly string[] = [...Object.values(TASK_STATE_MARKS), ...Object.values(ACTION_STATUS_MARKS), REFERENCE_MARK_STYLE].map(({ icon }) => icon);
 
 /** The order in which a task's states take its mark: the first state of this order the task holds. */
-const TASK_STATE_PRECEDENCE: readonly TTaskState[] = [TASK_STATE.superseded, TASK_STATE.stale, TASK_STATE.blocked, TASK_STATE.verified, TASK_STATE.unblocked, TASK_STATE.open];
+const TASK_STATE_PRECEDENCE: readonly TTaskState[] = [
+	TASK_STATE.superseded,
+	TASK_STATE.stale,
+	TASK_STATE.blocked,
+	TASK_STATE.verified,
+	TASK_STATE.ready,
+	TASK_STATE.unblocked,
+	TASK_STATE.open,
+];
 
 /** The mark of a task that holds `states`, and the words that name each state it holds, or undefined where it holds none. */
 export function taskStateMark(states: readonly TTaskState[]): { style: TEventMarkerStyle; words: string } | undefined {

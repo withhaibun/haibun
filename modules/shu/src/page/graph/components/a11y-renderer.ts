@@ -201,15 +201,15 @@ function linesFor(edges: Map<string, TEdgeLine> | undefined): { shown: TEdgeLine
 	return { shown: said.slice(0, EDGE_LINES), rest: Math.max(0, said.length - EDGE_LINES) };
 }
 
-/** The order of two nodes by when each was made: the time it was written down, not the time it is about, and not whatever
- *  places depth. A node without such a time reads after every dated one, so an undated record never displaces a dated one. */
-const createdOrder = ({ __created: a }: FGNode, { __created: b }: FGNode): number => {
+/** The order of two nodes by the time the view places each at, which is when what it records happened. A node without a time
+ *  reads after every dated one, so an undated record never displaces a dated one. */
+const timeOrder = ({ __t: a }: FGNode, { __t: b }: FGNode): number => {
 	if (a === undefined) return b === undefined ? 0 : 1;
 	return b === undefined ? -1 : a - b;
 };
 
-/** Oldest first, by name where two were made at once, so a reading is stable between draws. */
-const byCreated = (group: FGNode[]): FGNode[] => [...group].sort((a, b) => createdOrder(a, b) || (a.name ?? a.id).localeCompare(b.name ?? b.id));
+/** Oldest first, by name where two happened at once, so a reading is stable between draws. */
+const byTime = (group: FGNode[]): FGNode[] => [...group].sort((a, b) => timeOrder(a, b) || (a.name ?? a.id).localeCompare(b.name ?? b.id));
 
 export class A11yRenderer implements TGraphRenderer {
 	private lastIds = new Set<string>();
@@ -353,7 +353,7 @@ export class A11yRenderer implements TGraphRenderer {
 			}
 			content.insertBefore(list, this.script?.list ?? null);
 		}
-		const script = byCreated(nodes);
+		const script = byTime(nodes);
 		const stated = script.slice(0, Math.min(this.reading, script.length));
 		if (this.script === undefined) {
 			this.script = { list: doc.createElement("ol"), lines: new Map() };

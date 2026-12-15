@@ -31,6 +31,7 @@ const readOf = (links: Record<string, unknown>, edges = EDGES): TIndividualWithE
 	incomingCount: counted(0),
 	stale: { invalidation: null },
 	corrected: { correction: null },
+	taskStates: { tasks: [] },
 });
 
 /** A scope whose parts succeed, with each part's calls recorded. */

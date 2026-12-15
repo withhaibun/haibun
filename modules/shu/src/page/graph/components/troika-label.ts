@@ -26,6 +26,7 @@ import { UNCOVERED_FLAGS, coveredText, symbolFonts } from "../../../derivations/
 import { FULL_BURN, GLOW_SPREAD, type GlowThree, MarkGlow, makeGlow } from "../derivations/highlight.js";
 import type { LabelVisual, NodeVisual, Obj3D, TPlaneExtent, TReach } from "../domains/graph-types.js";
 import { LABEL_PLATE_PAD } from "../derivations/layout-forces.js";
+import { highlightRecolor, type TMarkColors } from "./scene-theme.js";
 
 /** The font of a page's labels. A served page reads the font shu serves beside its bundle, and troika looks up a character
  *  that font lacks at `fallbacks`, an absolute address, since troika reads it in a worker. A page that carries a record of
@@ -93,7 +94,7 @@ export type ChipThree = GlowThree & {
 	Group: new () => Obj3D;
 	Mesh: new (geometry: unknown, material: unknown) => Obj3D;
 	PlaneGeometry: new (w: number, h: number) => unknown;
-	MeshBasicMaterial: new (params: Record<string, unknown>) => { opacity: number; transparent: boolean };
+	MeshBasicMaterial: new (params: Record<string, unknown>) => { opacity: number; transparent: boolean; color: { set(css: string): void } };
 };
 
 type ChipDeps = {
@@ -103,6 +104,7 @@ type ChipDeps = {
 	borderColor: string; // the chip's own edge, so a pale type colour still has a shape against a light page
 	badge: { surface: string; text: string }; // the avatar badge's surface and its initials, a contrasting pair of the theme's
 	highlightColor: string; // the colour the active-node glow is drawn in when the chip wears one (setHighlighted)
+	highlighted: TMarkColors | undefined; // the colours the chip takes while highlighted, where the palette states them (highlightRecolor)
 	avatar?: string; // the type's initials, badged at the chip's leading edge; absent for a chip without a type to show
 	showLabel: boolean; // false collapses the chip to a compact coloured marker centred on its point
 	anchor: TTextAnchor; // where the chip's text stands against its point
@@ -233,6 +235,15 @@ export function makeTroikaChip(label: string, bgColor: string, three: ChipThree,
 		avatarBg.renderOrder = d.renderOrder + 1; // over the chip background, under both texts
 	}
 
+	const recolor = highlightRecolor({ fill: bgColor, text: d.textColor, outline: d.borderColor }, d.highlighted, (colors) => {
+		bgMaterial.color.set(colors.fill);
+		borderMaterial.color.set(colors.outline);
+		if (text) {
+			text.color = colors.text;
+			text.outlineColor = colors.text;
+		}
+	});
+
 	group.add(border);
 	group.add(bg);
 	if (avatarBg) group.add(avatarBg);
@@ -288,7 +299,10 @@ export function makeTroikaChip(label: string, bgColor: string, three: ChipThree,
 		get layingOut() {
 			return measuring > 0;
 		},
-		setHighlighted: (on, burn) => glow.set(on, burn),
+		setHighlighted: (on, burn) => {
+			glow.set(on, burn);
+			recolor(on);
+		},
 		get opacity() {
 			return bgMaterial.opacity;
 		},
@@ -328,7 +342,7 @@ function drawnWithLabels(shape: TPlaneExtent, labels: readonly LabelVisual[]): T
  *  mark, so it sizes with it (the focus magnifier scales the parent) and works for a painted mark exactly as for a chip. */
 export function spriteVisual(
 	painted: { object: Obj3D; labels: LabelVisual[]; shape: TPlaneExtent },
-	highlight: { three: GlowThree; color: string; renderOrder: number },
+	highlight: { three: GlowThree; color: string; renderOrder: number; recolor: (on: boolean) => void },
 ): NodeVisual {
 	const obj = painted.object;
 	const material = obj.material;
@@ -358,7 +372,10 @@ export function spriteVisual(
 			return glow.isLit;
 		},
 		layingOut: false, // painted when built
-		setHighlighted: (on, burn) => glow.set(on, burn),
+		setHighlighted: (on, burn) => {
+			glow.set(on, burn);
+			highlight.recolor(on);
+		},
 		get opacity() {
 			return material.opacity;
 		},
@@ -458,9 +475,10 @@ export function makeTroikaText(
 		t.outlineWidth = EMPHASIS_OUTLINE;
 		t.outlineColor = d.color;
 	}
-	if (d.halo !== undefined) {
+	let halo = d.halo;
+	if (halo !== undefined) {
 		t.outlineWidth = HALO_OUTLINE;
-		t.outlineColor = d.halo;
+		t.outlineColor = halo;
 	}
 	t.raycast = () => undefined;
 	const plate = d.plate === undefined ? undefined : platedBehind(t, d.plate);
@@ -503,6 +521,14 @@ export function makeTroikaText(
 		set color(color: string) {
 			t.color = color;
 			if (d.emphasis) t.outlineColor = color;
+		},
+		get halo() {
+			return halo;
+		},
+		set halo(color: string | undefined) {
+			if (halo === undefined || color === undefined) throw new Error(`the label "${content}" was drawn ${halo === undefined ? "without" : "with"} a halo, which it keeps`);
+			halo = color;
+			t.outlineColor = color;
 		},
 		get opacity() {
 			return t.fillOpacity;

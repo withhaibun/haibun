@@ -141,9 +141,6 @@ export const GraphQueryFieldsSchema = z
 		/** The count of the page's first records that each carry their outgoing edges under `EDGES_FIELD`, read in the same read, from 1 to
 		 *  `MAX_REACHING_RECORDS`. A read of records that hold more than `MAX_REACHED_EDGES` outgoing edges is refused. */
 		withEdges: z.number().int().min(1).max(MAX_REACHING_RECORDS).optional(),
-		/** When true, each record of the page carries its task states under `TASK_STATES_FIELD`, read in one bounded read of the
-		 *  page's records (`readTaskStates`). A read that doesn't state it reads the records alone. Only the page sets it. */
-		taskStates: uiOnly(z.literal(true).optional()),
 		/** When true, each record of the page carries its held correction under `CORRECTED_FIELD`, read in one bounded read of the page's
 		 *  claims and their assertions (`correctionsOfRecords`). A read that doesn't state it reads the records alone. Only the page sets it. */
 		corrections: uiOnly(z.literal(true).optional()),
@@ -425,13 +422,21 @@ export function matchesQuadPattern(q: TQuad, p: TQuadPattern): boolean {
 	);
 }
 
+/** What a clustered read states of each sampled record. `"drawn"` states the fields a graph view draws of the record, beside every
+ *  edge it states and its link: a view draws those fields, and the record's other fields reach the reader through the link the read
+ *  states. `"whole"` states every field the record holds, which is what a reader that holds the graph and opens records from its own
+ *  copy reads, since no site is there to serve a field to it. A store applies the declaration of what a view draws, so `"drawn"` refuses a type whose
+ *  declaration draws more fields than `GRAPH_SNAPSHOT_FIELD_MAX`. */
+export const SAMPLED_RECORDS = ["drawn", "whole"] as const;
+export type TSampledRecords = (typeof SAMPLED_RECORDS)[number];
+
 /**
- * The options of the clustered read. `scope` states whether federated peers join the merge. `"federated"`, or an unstated
- * scope, reads an instance's own view: its own layer, its backing stores and every federated peer. `"own"` reads what it
- * serves to a peer: its own layer and its backing stores. A federated read states `"own"`, since a peer is authoritative
- * for what it hosts, and a view of views would recurse on a federation cycle.
+ * The options of the clustered read. `records` states which of each sampled record the response states. `scope` states whether
+ * federated peers join the merge. `"federated"`, or an unstated scope, reads an instance's own view: its own layer, its backing
+ * stores and every federated peer. `"own"` reads what it serves to a peer: its own layer and its backing stores. A federated read
+ * states `"own"`, since a peer is authoritative for what it hosts, and a view of views would recurse on a federation cycle.
  */
-export type TClusteredQuadsOpts = { perTypeLimit: number; types?: string[]; accessLevel: AccessLevel; scope?: "own" | "federated"; only?: TOnlyRecords };
+export type TClusteredQuadsOpts = { perTypeLimit: number; types?: string[]; accessLevel: AccessLevel; records: TSampledRecords; scope?: "own" | "federated"; only?: TOnlyRecords };
 
 /** The records a clustered read samples of a type, by the ids of each type it names: a type named here samples those records alone, and its
  *  cluster still counts every record the type holds. A type it doesn't name samples as it does without it. */
@@ -470,6 +475,28 @@ export type TCluster = z.infer<typeof ClusterSchema>;
  *  every sampled subject that `TCluster.sites` doesn't name. */
 export const ClusteredQuadsSchema = z.object({ quads: z.array(QuadSchema), clusters: z.array(ClusterSchema), site: z.string().optional() });
 export type TClusteredQuads = z.infer<typeof ClusteredQuadsSchema>;
+
+/** The upper link relations whose fields a graph view draws of a record it samples: the spans and forecasts that size a
+ *  node, the status that marks it, and the access level it falls back to when its type declares no category. A view reads
+ *  each through `isSubPropertyOf`, so a concrete rel of any vocabulary (`prov:startedAtTime`, `schema:startTime`) is drawn
+ *  as its parent is. The title, the time a read orders the type by, and the categories a type is counted by come from the
+ *  type's own declaration, which `graphSnapshotFields` reads; every other field the record states reaches the reader
+ *  through the record's link, which the snapshot carries beside these fields. */
+export const GRAPH_SNAPSHOT_RELS = [
+	LinkRelations.ACCESS_LEVEL.rel,
+	LinkRelations.START_TIME.rel,
+	LinkRelations.END_TIME.rel,
+	LinkRelations.DURATION.rel,
+	LinkRelations.ESTIMATED_DURATION.rel,
+	LinkRelations.FORECAST_START.rel,
+	LinkRelations.FORECAST_END.rel,
+	LinkRelations.FORECAST_UNPLACED.rel,
+	LinkRelations.ACTION_STATUS.rel,
+] as const;
+
+/** The most fields a snapshot states of one record. A type whose declaration draws more is refused: a snapshot states every
+ *  field a type declared the view draws, and silently dropping the rest would send a reader a record the view can't draw. */
+export const GRAPH_SNAPSHOT_FIELD_MAX = 12;
 
 /** The most of a string value a quad observation carries. Events carry references and previews, never payloads:
  *  an emitted body would otherwise ride into every event buffer and SSE frame (a first-time index of a large

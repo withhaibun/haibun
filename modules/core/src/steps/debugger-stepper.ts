@@ -15,6 +15,7 @@ export enum TDebuggingType {
 }
 
 const cycles = (debuggerStepper: DebuggerStepper): IStepperCycles => ({
+	getConcerns: () => ({ phrases: { fail: "fail", next: "next", retry: "retry", step: "step", continue: "continue", debugStepByStep: "debug step by step" } }),
 	async beforeStep({ featureStep }: TBeforeStep): Promise<void> {
 		// The debugger pauses before each line. It doesn't pause on its own commands, which are proved as steps, or on a call
 		// nested in a line's proof.

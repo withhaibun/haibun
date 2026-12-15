@@ -10,15 +10,18 @@ import { IndividualAddressSchema, type TIndividualAddress } from "../../domains/
 import { VERDICT } from "../../domains/protocol.js";
 import { REFUSAL_CAUSE, RefusalCauseSchema, type TRefusalCause } from "../../domains/refusal.js";
 import { RemedySchema, type TRemedy } from "../../transport/domains/rpc-wire.js";
-import { QUEUED_STATUS } from "./queue.js";
 import { InvalidationSchema, type TInvalidation } from "./invalidation.js";
 import { curieOf } from "./unit.js";
+import { ACTION_STATUS } from "../../domains/action-status.js";
 
-/** The states a task holds. `open`: its actionStatus isn't completed or failed. `blocked`: an open task with an open prerequisite, or with a prerequisite
- *  the store doesn't hold as a record, a reference or an absent one. `unblocked`: an open task whose every prerequisite is completed. `superseded`: another record replaces it. `stale`: an invalidation
- *  states it stale, or the latest assertion of a waypoint it conforms to, since a record that assertion used was written. `verified`:
- *  each waypoint it conforms to holds a proved verdict. */
-export const TASK_STATE = { open: "open", blocked: "blocked", unblocked: "unblocked", superseded: "superseded", stale: "stale", verified: "verified" } as const;
+/** The states a task holds. A task's prerequisites are its own and those of each task it is part of (`schema:isPartOf`), and a task is
+ *  completed where its actionStatus is completed and each of its parts is completed. `open`: its actionStatus isn't completed or failed.
+ *  `blocked`: an open task with a prerequisite that isn't completed, or one the store doesn't hold as a record, a reference or an absent
+ *  one. `unblocked`: an open task whose every prerequisite is completed. `ready`: an unblocked task whose work hasn't started (potential),
+ *  whose every part is completed, that no record replaces, and that no open activity claims through `prov:hadPlan`. `superseded`: another record replaces it. `stale`: an invalidation states it stale, or the latest
+ *  assertion of a waypoint it conforms to, since a record that assertion used was written. `verified`: each waypoint it conforms to holds a
+ *  proved verdict. */
+export const TASK_STATE = { open: "open", blocked: "blocked", unblocked: "unblocked", ready: "ready", superseded: "superseded", stale: "stale", verified: "verified" } as const;
 export const TaskStateSchema = z.enum(TASK_STATE);
 export type TTaskState = z.infer<typeof TaskStateSchema>;
 
@@ -29,7 +32,7 @@ const flagsTask = ({ invalidatedType, invalidatedId, depth }: TInvalidation, { p
 /** A task the read returned: its address, its schema.org ActionStatusType, and the invalidation that states it stale to the reader, as
  *  `staleInvalidation` returns it. A current task doesn't state an invalidation. The schema refuses an invalidation that names another
  *  record, or that the task's own write started (depth 0). */
-export const TaskRecordSchema = IndividualAddressSchema.extend({ actionStatus: z.enum(QUEUED_STATUS), invalidation: InvalidationSchema.optional() }).refine(
+export const TaskRecordSchema = IndividualAddressSchema.extend({ actionStatus: z.enum(ACTION_STATUS), invalidation: InvalidationSchema.optional() }).refine(
 	({ persistedAs, id, invalidation }) => invalidation === undefined || flagsTask(invalidation, { persistedAs, id }),
 	{ message: "a task's invalidation names the task, and a write of a record the task depends on started it" },
 );
@@ -66,7 +69,14 @@ export type TTaskRead = z.infer<typeof TaskReadSchema>;
 /** A prerequisite that isn't a completed task: the record, with its actionStatus where the store holds it as a task. */
 export type TIncompleteTask = { readonly prerequisite: TIndividualAddress; readonly actionStatus?: TTaskRecord["actionStatus"] };
 
-export const TaskStatesSchema = IndividualAddressSchema.extend({ states: z.array(TaskStateSchema), unresolved: z.array(IndividualAddressSchema) });
+/** A task's states, each prerequisite the read holds, its own and those of each task it is part of, which a schedule places it after,
+ *  each of those it waits for, which isn't completed, and each prerequisite the store doesn't hold as a record. */
+export const TaskStatesSchema = IndividualAddressSchema.extend({
+	states: z.array(TaskStateSchema),
+	prerequisites: z.array(IndividualAddressSchema),
+	waitsFor: z.array(IndividualAddressSchema),
+	unresolved: z.array(IndividualAddressSchema),
+});
 export type TTaskStates = z.infer<typeof TaskStatesSchema>;
 
 /** The refusal of a read whose prerequisites form a cycle: the cycle's records, and the remedy that opens the first of them. */
@@ -80,6 +90,9 @@ export const TASK_STATES_FIELD = "taskStates";
 
 /** The key under which each record of such a page carries the prerequisites it states that the store doesn't hold as records. */
 export const TASK_UNRESOLVED_FIELD = "taskUnresolved";
+
+/** The key under which each record of such a page carries a reference to each prerequisite it waits for, so a view links it. */
+export const TASK_WAITS_FOR_FIELD = "taskWaitsFor";
 
 /** The refusal of a read of task states: a cycle among the tasks' prerequisites, or more records than the read's bound, each with the
  *  remedy that opens what the reader narrows. */

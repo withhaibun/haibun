@@ -23,6 +23,7 @@ export const ConceptSchema = PersistedVertexSchema.extend({
 export type TConcept = z.infer<typeof ConceptSchema>;
 
 export const conceptDomainDefinition: TDomainDefinition = declareDomain({
+	noun: { singular: "concept", plural: "concepts" },
 	selectors: [CONCEPT_DOMAIN],
 	schema: ConceptSchema,
 	description: "A tag's concept: a preferred label that names it, a broader concept it narrows, and a concept of another scheme it matches.",
@@ -51,6 +52,7 @@ export const TaggingSchema = PersistedVertexSchema.extend({
 });
 
 export const taggingDomainDefinition: TDomainDefinition = declareDomain({
+	noun: { singular: "tagging", plural: "taggings" },
 	selectors: [TAGGING_DOMAIN],
 	schema: TaggingSchema,
 	description: "An annotation that tags a record, or a passage of one, with a concept, attributed to whoever tagged it.",

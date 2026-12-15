@@ -212,6 +212,17 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 
 	cycles: IStepperCycles = {
 		getConcerns: () => ({
+			phrases: {
+				runTest: "run the tests",
+				runAllTests: "run all the tests",
+				readTestRun: "read the test run",
+				awaitTestRun: "wait until the test run ends within seconds",
+				examineTestRun: "examine the test run",
+				askTestRun: "ask the test run",
+				noteSourceChanged: "note the changed files",
+				noteEverythingChanged: "note every test changed",
+				stopTestRun: "stop the test run",
+			},
 			domains: [
 				...runDomainDefinitions,
 				declareDomain({ selectors: [DOMAIN_TEST_RUN_READ], schema: TestRunReadSchema, description: "A test run's output since the last read, and its status" }),

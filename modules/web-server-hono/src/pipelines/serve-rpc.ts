@@ -60,7 +60,7 @@ export function serveRpc({ world, steppers, webserver, transport, verifier }: TS
 		const { method, params } = msg;
 		// The handshake is open to every caller and allocates nothing: a path is allocated only in `calledStep`, which reads the caller
 		// the gate admitted. An action's path is allocated by its first admitted call, which states ACTION_BEGIN as the step it acts under.
-		if (method === ACTION_BEGIN) return handshakeOf(world, webserver.lastRequestAt);
+		if (method === ACTION_BEGIN) return handshakeOf(world, webserver.lastRequestAt, webserver.requestsInFlight);
 
 		const authority = await verifier.authorityOf(request);
 		// A proof the verifier refused for a cause it states as data is refused with that cause and its remedy.
@@ -172,9 +172,18 @@ async function refusedReplyTo(world: TWorld, caller: TCaller, question: string):
  * so a remote caller doesn't read it from a seqPath. `site` is this instance's site principal, which federation reads to
  * stamp and separate merged reads. `serving` states whether this instance's feature has finished its setup (the SERVING
  * runtime key), so a caller waits for the instance rather than for its port. `lastRequestAt` states when the server last served a
- * request from outside, which a supervisor reads to stop an idle instance.
+ * request from outside, and `requestsInFlight` how many it is serving now, which a supervisor reads to stop an idle instance without
+ * stopping one mid-request.
  */
-function handshakeOf(world: TWorld, lastRequestAt: string | null): THandshake {
+function handshakeOf(world: TWorld, lastRequestAt: string | null, requestsInFlight: number): THandshake {
 	const { runtime, tag } = world;
-	return { protocol: RPC_PROTOCOL, hostId: tag.hostId, site: activeSitePrincipal(world), actualityId: runtime.actualityId, serving: runtime[SERVING] === true, lastRequestAt };
+	return {
+		protocol: RPC_PROTOCOL,
+		hostId: tag.hostId,
+		site: activeSitePrincipal(world),
+		actualityId: runtime.actualityId,
+		serving: runtime[SERVING] === true,
+		lastRequestAt,
+		requestsInFlight,
+	};
 }

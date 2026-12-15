@@ -16,7 +16,7 @@ import { described, expectWithinBaseline, readBaseline, REPOSITORY_SCAN_MS } fro
 import { adapterAssertionFindings, codeKindFindings, privateImportFindings, testTimerWaitFindings, UNPOSITIONED, type TPrivateModules } from "./code-kinds.js";
 import { optionDeclarationFindings, optionFallbackFindings } from "./option-rules.js";
 import { anyDeclarations, failedCompileConfigs } from "./declaration-rules.js";
-import { coinedIriFindings, compactIriFindings } from "./literal-rules.js";
+import { coinedIriFindings, compactIriFindings, oneRelationFindings } from "./literal-rules.js";
 import { ioAdaptersIn, ioPrimitiveFindings, packageSurfaceFindings, shellCommandFindings, type TPackageSurfaces } from "./package-surfaces.js";
 import { brokenPaths, jsonSchemaFindings, linksAndParentPaths, optionAssignments, recordsMergedByLine, trackedFiles, untrackedRecords } from "./group-rules.js";
 import { requiredAction } from "../domains/actions.js";
@@ -55,6 +55,8 @@ import {
 	steppersUnder,
 	undeclaredLists,
 	unexercised,
+	ungrammaticalPatterns,
+	lexiconGaps,
 } from "./step-rules.js";
 import {
 	absenceCheckFindings,
@@ -274,6 +276,10 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				expect(described(coinedIriFindings(sources)), "import the IRI's constant from vocabularies.ts, and declare it there where it isn't declared").toEqual([]);
 			});
 
+			it("reads a relation of a hierarchy through isSubPropertyOf, not by an equality test", () => {
+				expect(described(oneRelationFindings(sources)), "test the relation with isSubPropertyOf(rel, LinkRelations.KEY.rel), which reads each relation beneath it").toEqual([]);
+			});
+
 			it("reaches step dispatch and a step's action only through the logic engine's prover", () => {
 				expect(described(onePathFindings(sources)), "prove the step through proveStep, which dispatches each call of its proof").toEqual([]);
 			});
@@ -307,7 +313,7 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 	describe(
 		"the steps of this repository",
 		() => {
-			it("are each exercised, are counted, don't page their own lists, and declare their lists, apart from what steps.baseline.json records", async () => {
+			it("are each exercised, are counted, don't page their own lists, declare their lists, and read as lines of the flat grammar, apart from what steps.baseline.json records", async () => {
 				if (!touchesStepSurface) return;
 				const steppers = await steppersUnder(repository, rules.stepperRoots);
 				const steps = declaredSteps(steppers);
@@ -318,9 +324,10 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 					...undeclaredLists(steppers, steps),
 					...unindexedFilters(repository, steppers),
 					...qualifierRestatements(steps),
+					...ungrammaticalPatterns(steps),
 				];
 				const fix =
-					"exercise it in a feature or a unit test, remove the step another replaces, read a list through its combinators, declare the domain's list, or index the field a quantifier filters by";
+					"exercise it in a feature or a unit test, remove the step another replaces, read a list through its combinators, declare the domain's list, index the field a quantifier filters by, or declare the pattern in the flat grammar's words, which hold no operator of their own, no comma between words and no comparison name";
 				await expectWithinBaseline({ baselineFile: baseline("steps"), found, testFile, fix });
 			});
 
@@ -334,6 +341,14 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				const sorted = Object.fromEntries(steps.sort(([a], [b]) => a.localeCompare(b)));
 				const required = schema === undefined ? sorted : { [SCHEMA_KEY]: schema, ...sorted };
 				await expect(`${JSON.stringify(required, null, "\t")}\n`).toMatchFileSnapshot(targetFile);
+			});
+
+			it("states the common noun of each persisted domain and the action phrase of each step, apart from the arguments its pattern takes", async () => {
+				if (!touchesStepSurface) return;
+				const steppers = await steppersUnder(repository, rules.stepperRoots);
+				const fix =
+					"declare the domain's `noun` with its singular and its plural, and state each step's phrase in its stepper's `getConcerns()` phrases: the words a surface shows for the step beside the arguments its pattern takes";
+				expect(described(lexiconGaps(steppers, declaredSteps(steppers))), fix).toEqual([]);
 			});
 
 			it("records each root beyond the instance's that a step admits, and each component's delegation, with its reason, as grants.json records it", async () => {

@@ -4,7 +4,10 @@
  * count of declared steps only falls, so a change that adds a step removes one that it replaces (step count). A step's pattern
  * doesn't filter, bound, page, order or count its own list, since a combinator applies each of those to a plain read (list
  * operation). A domain whose products hold a list of records or a count declares its list, so a combinator reads it (undeclared
- * list).
+ * list). A step's pattern reads as a line of the flat grammar the plan builds towards, so it holds none of the operators that
+ * grammar reserves, no comma that separates none of its arguments, and none of the comparison names it evaluates itself. The
+ * lexicon of a repository's concerns states the common noun, singular and plural, of each persisted domain and the action
+ * phrase of each step, so a line's noun and a surface's label come from a declaration (unnamed domain, unphrased step).
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -20,6 +23,7 @@ import { constructorName } from "../domains/constructor-name.js";
 import type { TFound } from "./baseline.js";
 import { sourceFiles, TEST_MODULE } from "./repository-files.js";
 import { productDomains } from "../steps/domains/contract.js";
+import { declaredDomains, declaredPhrases } from "../steps/domains/stepper.js";
 import { isRead } from "../domains/actions.js";
 import { QUALIFIER } from "../domains/qualifiers.js";
 import { domainParts } from "../domains/domains.js";
@@ -35,6 +39,12 @@ export const UNUSED_SELECTION = "names as a selection a step whose pattern doesn
 export const UNDECLARED_EFFECT = "is a read in a stepper whose file reaches outside the store, and doesn't state a ReadAction or a ViewAction";
 export const QUALIFIER_DOMAIN = "takes the domain of a qualifier, which only the qualifier's own step takes";
 export const RESTATED_QUALIFIER = "restates a qualifier's phrase, which only the qualifier's own step states";
+export const RESERVED_OPERATOR = "holds an operator its pattern reads as a construct of the flat grammar";
+export const PROSE_COMMA = "holds a comma that separates none of its pattern's arguments";
+export const COMPARATOR_NAME = "holds a comparator name the flat grammar evaluates itself";
+export const UNNAMED_DOMAIN = "persists records of a domain whose concerns state no common noun, singular and plural";
+export const UNPHRASED_STEP = "states no action phrase in its stepper's concerns, which every step states";
+export const UNUSED_PHRASE = "states an action phrase for no step the stepper declares";
 /** The file a repository's count of declared steps is recorded under: the repository itself. */
 export const REPOSITORY_FILE = ".";
 
@@ -65,6 +75,10 @@ export type TDeclaredStep = {
 	changedEdges: readonly string[];
 	/** Whether its contract names the verb through which dispatch writes its products. */
 	written: boolean;
+	/** Whether the step declares the comparison its pattern states of one of its placeholders. */
+	declaresComparison: boolean;
+	/** The action phrase its stepper's concerns state for it, where they state one. */
+	phrase?: string;
 };
 
 /** A feature source: a feature file, a kireji feature or background, a waypoint library's background, or a guide run as a feature. */
@@ -95,7 +109,7 @@ export function declaredSteps(steppers: readonly { file: string; stepper: AStepp
 	return steppers.flatMap(({ file, stepper }) =>
 		Object.entries(stepper.steps).flatMap(([key, step]) => {
 			const pattern = step.gwta ?? step.exact;
-			const declaredBy = declaringStepper(stepper, key, pattern);
+			const { stepper: declaredBy, phrases } = declaredIn(stepper, key, pattern);
 			if (pattern === undefined || seen.has(`${declaredBy}.${key}`)) return [];
 			seen.add(`${declaredBy}.${key}`);
 			const kind: TPatternKind = step.gwta === undefined ? "exact" : "gwta";
@@ -122,21 +136,25 @@ export function declaredSteps(steppers: readonly { file: string; stepper: AStepp
 					changedTypes: (step.contract?.changes ?? []).flatMap((change) => ("persistedAs" in change ? [change.persistedAs] : [])),
 					changedEdges: (step.contract?.changes ?? []).flatMap((change) => ("relation" in change ? [change.relation] : [])),
 					written: step.contract?.written !== undefined,
+					declaresComparison: step.compares !== undefined,
+					phrase: phrases[key],
 				},
 			];
 		}),
 	);
 }
 
-/** The name of the topmost class in a stepper's chain whose instance declares `key` with `pattern`. */
-function declaringStepper(stepper: AStepper, key: string, pattern: string | undefined): string {
-	let declaredBy = constructorName(stepper);
+/** The topmost class in `stepper`'s chain whose instance declares `key` with `pattern`, by name, with the action phrases its
+ *  concerns state: a step is its stepper's, so its phrase is stated by the concerns of the stepper that declares it. */
+function declaredIn(stepper: AStepper, key: string, pattern: string | undefined): { stepper: string; phrases: Readonly<Record<string, string>> } {
+	let declared = { stepper: constructorName(stepper), phrases: declaredPhrases(stepper) };
 	for (let parent = Object.getPrototypeOf(stepper.constructor); parent?.prototype instanceof Object && parent.name !== "AStepper"; parent = Object.getPrototypeOf(parent)) {
-		const step = (new parent() as AStepper).steps?.[key];
+		const instance = new parent() as AStepper;
+		const step = instance.steps?.[key];
 		if (step === undefined || (step.gwta ?? step.exact) !== pattern) break;
-		declaredBy = parent.name;
+		declared = { stepper: parent.name, phrases: declaredPhrases(instance) };
 	}
-	return declaredBy;
+	return declared;
 }
 
 /** The files of a repository that git tracks or would track, by their paths from the repository root. */
@@ -392,6 +410,35 @@ function definitionsOf(steppers: readonly { stepper: AStepper }[]): Map<string, 
 	return definitions;
 }
 
+/** Each persisted domain the loaded steppers register whose concerns state no common noun, each step whose stepper's concerns state
+ *  no action phrase, and each phrase that names no step the stepper declares. A blank noun or phrase states nothing, so it is a gap
+ *  as much as an absent one is. A domain that several steppers register is named by the noun any of them states, since each registers
+ *  the same declaration. */
+export function lexiconGaps(steppers: readonly { file: string; stepper: AStepper }[], steps: readonly TDeclaredStep[]): TFound[] {
+	const named = new Map<string, { file: string; noun: boolean }>();
+	for (const { file, stepper } of steppers)
+		for (const definition of declaredDomains(stepper)) {
+			const topology = definition.topology;
+			if (topology === undefined || !isPersisted(topology)) continue;
+			const noun = definition.noun;
+			const held = named.get(topology.persistedAs);
+			named.set(topology.persistedAs, {
+				file: held?.file ?? file,
+				noun: (held?.noun ?? false) || (noun !== undefined && noun.singular.trim() !== "" && noun.plural.trim() !== ""),
+			});
+		}
+	const keys = new Set(steps.map(({ key }) => key));
+	return [
+		...[...named].flatMap(([label, { file, noun }]) => (noun ? [] : [{ file, finding: `${UNNAMED_DOMAIN}: ${label}` }])),
+		...steps.filter(({ phrase }) => phrase === undefined || phrase.trim() === "").map(({ file, stepper, key }) => ({ file, finding: `${UNPHRASED_STEP}: ${stepper}.${key}` })),
+		...steppers.flatMap(({ file, stepper }) =>
+			Object.keys(declaredPhrases(stepper))
+				.filter((key) => !keys.has(key))
+				.map((key) => ({ file, finding: `${UNUSED_PHRASE}: ${constructorName(stepper)}.${key}` })),
+		),
+	];
+}
+
 /** Each step whose products domain, as its stepper's concerns declare it, holds a list of records or a count without a list
  *  declaration, so a combinator can't read its list. A stored type's record is one record, whatever list of values a field of it holds. */
 export function undeclaredLists(steppers: readonly { stepper: AStepper }[], steps: readonly TDeclaredStep[]): TFound[] {
@@ -447,4 +494,53 @@ export function qualifierRestatements(steps: readonly TDeclaredStep[]): TFound[]
 				...(pattern.toLowerCase().startsWith(`${qualifier.phrase} `) ? [{ file, finding: `${RESTATED_QUALIFIER}: ${stepper}.${key} (${qualifier.phrase})` }] : []),
 			]),
 	);
+}
+
+/** Whether a pattern's words hold `operator` as a whole word, read as the resolver reads a pattern: without regard to case. */
+const holdsWord = (words: string, operator: string): boolean => new RegExp(`(?:^|[^\\w'-])${operator}(?:[^\\w'-]|$)`, "i").test(words);
+
+/** The operators the flat grammar reads for itself, each of which the surface declares no step for yet, so a pattern that holds one
+ *  would be read as the grammar's own construct: the binding (`Binding`), the negation of an unproved clause (`NegPrefix`), the
+ *  count of a term (`AggExpr`), the negated verb (`VerbNeg`), the negated copula (`Copula`), the two matches, the attribute and the
+ *  refused-lacking clause (`VerbTail` and `AtomicClause`). */
+const RESERVED_OPERATORS = ["given", "not proved that", "count of", "does not", "do not", "is not", "matches glob", "matches regex", "has attribute", "is refused lacking"];
+/** The implication (`Implication`), which the grammar reads from the two words on one line. */
+const IMPLICATION = ["if", "then"];
+/** A modal duration (`ModalPrefix`), which the grammar attaches at the head of an assertion: `within 30s`, `after 1.5s`. A duration
+ *  a placeholder holds is the step's own argument, not the grammar's. */
+const MODAL_DURATION = /\b(?:within|after)\s+\d+(?:\.\d+)?\s*(?:ms|us|s|secs?|seconds?|mins?|minutes?|hours?|days?)\b/i;
+/** The comparison names the grammar evaluates itself, as its standardised pure operators. A step holds one only where it declares the
+ *  comparison its pattern states of a placeholder through `compares`, which is how a step states its operator today; the ordered
+ *  comparison the grammar renames `is greater than` is the surface's `is more than`, so it stays the step's own words. */
+const COMPARATOR_NAMES = ["is less than", "is at most", "is greater than", "is at least"];
+
+/** Each step whose declared pattern doesn't read as a line of the flat grammar: it holds an operator the grammar reserves, a comma
+ *  that separates none of the pattern's arguments, or a comparator name the grammar evaluates itself.
+ *
+ *  The grammar's line prefixes hold no comma, while the prefix forms the surface declares today do: a qualifier's phrase
+ *  (`at store {store: store-name}, {statement: statement}`), a conditional (`where {condition: text}, {action: text}`), a combinator
+ *  (`ordered by {field: text}, {statement: statement}`). Every comma of a declared pattern today separates two of its arguments, which
+ *  is the place a qualifier's phrase writes one, and it is the only place a comma is legal: a comma before a word punctuates prose,
+ *  which an evaluable fragment holds none of. So a pattern whose comma separates no argument is refused here, while the prefix forms
+ *  the plan's step-surface row replaces with the grammar's connectives stay as they are until that row. */
+export function ungrammaticalPatterns(steps: readonly TDeclaredStep[]): TFound[] {
+	return steps.flatMap(({ file, stepper, key, pattern, declaresComparison }) => {
+		const name = `${stepper}.${key}`;
+		// The pattern's own words: each placeholder becomes empty braces, so a placeholder's domain, which names a type, is read
+		// as neither a word of the phrase nor a place a comma may stand.
+		const words = pattern.replace(/\{[^{}]*\}/g, "{}");
+		const proseCommas = [...words.matchAll(/,/g)].filter((comma) => !/^\s*\{/.test(words.slice((comma.index ?? 0) + 1)));
+		return [
+			...RESERVED_OPERATORS.filter((operator) => holdsWord(words, operator)).map((operator) => ({ file, finding: `${RESERVED_OPERATOR}: ${name} (${operator})` })),
+			...(IMPLICATION.every((word) => holdsWord(words, word)) ? [{ file, finding: `${RESERVED_OPERATOR}: ${name} (${IMPLICATION.join(" … ")})` }] : []),
+			...(MODAL_DURATION.test(words) ? [{ file, finding: `${RESERVED_OPERATOR}: ${name} (within or after a duration)` }] : []),
+			...proseCommas.map(({ index }) => {
+				const after = words.slice((index ?? 0) + 1);
+				return { file, finding: `${PROSE_COMMA}: ${name} (before "${after.match(/^\s*([\w'-]+)/)?.[1] ?? "the end of the line"}")` };
+			}),
+			...(declaresComparison
+				? []
+				: COMPARATOR_NAMES.filter((comparator) => holdsWord(words, comparator)).map((comparator) => ({ file, finding: `${COMPARATOR_NAME}: ${name} (${comparator})` }))),
+		];
+	});
 }
