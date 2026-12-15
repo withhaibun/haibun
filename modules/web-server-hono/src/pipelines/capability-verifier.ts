@@ -10,7 +10,7 @@ import { sentByAnotherSite } from "@haibun/core/lib/request-context.js";
 import type { TRuntime } from "@haibun/core/lib/world.js";
 import { audienceFields, capabilityAllows } from "@haibun/core/lib/domains/actions.js";
 import { refusal } from "@haibun/core/lib/steps/pipelines/gate.js";
-import { getAuthority, heldAuthority } from "@haibun/core/lib/domains/session-authority.js";
+import { getAuthority } from "@haibun/core/lib/domains/session-authority.js";
 import { provesDelegation, type TRestsOn } from "@haibun/core/lib/domains/authority-types.js";
 import { carriedSignature, SIGNATURE_HEADER } from "@haibun/core/lib/domains/signature-header.js";
 import { ORIGIN_HEADER } from "@haibun/core/lib/request-context.js";
@@ -142,14 +142,20 @@ export const requiringElse =
 /** A route's middleware that serves only a request whose authority allows `action`. */
 export const requiring = (action: string, runtime: TRuntime, served: TServed): MiddlewareHandler => requiringElse(action, runtime, served, lackingAction(action, served));
 
+/** Why a call held open ends where actuality no longer holds the authority that allowed it. */
+export const AUTHORITY_GONE = "actuality no longer holds the authority this call was allowed under";
+
 /**
  * Holds a call open only while the authority it was allowed under holds: `end` receives the reason once a capability its
  * proof rests on is revoked or expires, and watching stops when `signal` aborts. A call allowed without a proof doesn't
- * rest on a capability that lapses.
+ * rest on a capability that lapses. Actuality lets go of its authority as a feature ends, so a call allowed just before that ends
+ * here, where its authority is gone.
  */
 export function endWhenLapsed(runtime: TRuntime, restsOn: TRestsOn | undefined, signal: AbortSignal, end: (reason: string) => void): void {
 	if (!restsOn) return;
-	const held = heldAuthority(runtime, "watching the authority a call rests on").holdWhile(restsOn);
+	const authority = getAuthority(runtime);
+	if (authority === undefined) return end(AUTHORITY_GONE);
+	const held = authority.holdWhile(restsOn);
 	signal.addEventListener("abort", held.release, { once: true });
 	if (held.signal.aborted) end(String(held.signal.reason));
 	else held.signal.addEventListener("abort", () => end(String(held.signal.reason)), { once: true });
