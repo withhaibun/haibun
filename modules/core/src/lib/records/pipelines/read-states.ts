@@ -6,10 +6,11 @@ import { correctionRead, stalenessRead, type TCorrectionRead, type TStaleness } 
 import { curieOf, type TRecordName } from "../domains/unit.js";
 import { correctionsOfRecords } from "./corrections.js";
 import { staleOfRecords, type TStaleRecordsPorts } from "./stale-reads.js";
-import { readTaskStates } from "./task-states.js";
+import { readTaskStates, taskTypes } from "./task-states.js";
 import type { TTaskStatesRead } from "../domains/task-state.js";
 
-/** `read`, the read of `record`, with its staleness, its held correction and its task states to the call in force. */
+/** `read`, the read of `record`, with its staleness, its held correction and its task states to the call in force. A record whose type states
+ *  no actionStatus holds no task, so its read states none. */
 export async function withReadStates<T extends object>(
 	ports: TStaleRecordsPorts,
 	record: TRecordName,
@@ -18,7 +19,7 @@ export async function withReadStates<T extends object>(
 	const [stale, corrections, taskStates] = await Promise.all([
 		staleOfRecords(ports, [record]),
 		correctionsOfRecords(ports, [record]),
-		readTaskStates(ports, [{ persistedAs: record.label, id: record.id }]),
+		taskTypes(ports.domains).has(record.label) ? readTaskStates(ports, [{ persistedAs: record.label, id: record.id }]) : { tasks: [] },
 	]);
 	return { ...read, stale: stalenessRead(stale.get(curieOf(record))), corrected: correctionRead(corrections.get(curieOf(record))), taskStates };
 }

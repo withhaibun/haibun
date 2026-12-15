@@ -18,7 +18,7 @@ import { ACTION_STATUS } from "../../domains/action-status.js";
  *  completed where its actionStatus is completed and each of its parts is completed. `open`: its actionStatus isn't completed or failed.
  *  `blocked`: an open task with a prerequisite that isn't completed, or one the store doesn't hold as a record, a reference or an absent
  *  one. `unblocked`: an open task whose every prerequisite is completed. `ready`: an unblocked task whose work hasn't started (potential),
- *  whose every part is completed, and that no record replaces. `superseded`: another record replaces it. `stale`: an invalidation states it stale, or the latest
+ *  whose every part is completed, that no record replaces, and that no open activity claims through `prov:hadPlan`. `superseded`: another record replaces it. `stale`: an invalidation states it stale, or the latest
  *  assertion of a waypoint it conforms to, since a record that assertion used was written. `verified`: each waypoint it conforms to holds a
  *  proved verdict. */
 export const TASK_STATE = { open: "open", blocked: "blocked", unblocked: "unblocked", ready: "ready", superseded: "superseded", stale: "stale", verified: "verified" } as const;
@@ -69,10 +69,11 @@ export type TTaskRead = z.infer<typeof TaskReadSchema>;
 /** A prerequisite that isn't a completed task: the record, with its actionStatus where the store holds it as a task. */
 export type TIncompleteTask = { readonly prerequisite: TIndividualAddress; readonly actionStatus?: TTaskRecord["actionStatus"] };
 
-/** A task's states, each prerequisite it waits for, which the read holds and isn't completed, and each prerequisite the store doesn't
- *  hold as a record. */
+/** A task's states, each prerequisite the read holds, its own and those of each task it is part of, which a schedule places it after,
+ *  each of those it waits for, which isn't completed, and each prerequisite the store doesn't hold as a record. */
 export const TaskStatesSchema = IndividualAddressSchema.extend({
 	states: z.array(TaskStateSchema),
+	prerequisites: z.array(IndividualAddressSchema),
 	waitsFor: z.array(IndividualAddressSchema),
 	unresolved: z.array(IndividualAddressSchema),
 });

@@ -23,7 +23,7 @@ import { readIdOf } from "../derivations/record-iri.js";
 import { curieOf, NODE_KEY, referenceTo } from "../domains/unit.js";
 import { TASK_STATES_FIELD, TASK_UNRESOLVED_FIELD, TASK_WAITS_FOR_FIELD, type TTaskReadRefusal } from "../domains/task-state.js";
 import { itemAt } from "../../domains/item-at.js";
-import { readTaskStates, type TTaskStatesPorts } from "./task-states.js";
+import { readTaskStates, taskTypes, type TTaskStatesPorts } from "./task-states.js";
 import { recordsWithEdges, type TUnitWithEdges } from "./record-reads.js";
 import { rowsWithStale } from "./stale-reads.js";
 import { correctionsOfRecords } from "./corrections.js";
@@ -76,8 +76,9 @@ export async function compiledRead(world: TWorld, query: TRecordQuery): Promise<
 
 /** Returns the page of the records `query` states, read through `read`, with where each part of its expression ran, or why it
  *  doesn't read. Each record that an invalidation states stale to the caller carries it under `STALE_FIELD`, read through `ports` over
- *  the page's records. A query that states `taskStates` reads each record's task states through `ports` in one bounded read of the
- *  page's records, and each record carries them under `TASK_STATES_FIELD`, each prerequisite it states that the store doesn't hold under `TASK_UNRESOLVED_FIELD`, or the page is refused with the read's refusal. A query that
+ *  the page's records. Each record of a type that states an actionStatus carries its task states under `TASK_STATES_FIELD`, read through
+ *  `ports` in one bounded read of the page's tasks, and each prerequisite it states that the store doesn't hold under
+ *  `TASK_UNRESOLVED_FIELD`, or the page is refused with the read's refusal. A query that
  *  states `corrections` reads each record's held correction through `ports` in one bounded read of the page's claims, and each record
  *  carries it under `CORRECTED_FIELD`. */
 export async function readRecordQuery(
@@ -89,12 +90,12 @@ export async function readRecordQuery(
 	const compiled = await compiledRead(world, query);
 	if ("refused" in compiled) return compiled;
 	if ("none" in compiled) return { vertices: [], ...counted(0), ran: compiled.none };
-	const { taskStates, corrections, withEdges, ...stated } = compiled.query;
+	const { corrections, withEdges, ...stated } = compiled.query;
 	const page = await read(stated);
 	if ("refused" in page) return page;
 	const stale = await rowsWithStale(ports, page.vertices);
 	const rows = corrections === true ? await withCorrections(ports, stale) : stale;
-	const withStates = taskStates === true ? await withTaskStates(ports, rows) : rows;
+	const withStates = await withTaskStates(ports, rows);
 	if ("refused" in withStates) return withStates;
 	const vertices = withEdges === undefined ? withStates : await withOutgoingEdges(ports, withStates, withEdges, stated.accessLevel);
 	if ("refused" in vertices) return vertices;
@@ -131,17 +132,22 @@ async function withCorrections(ports: TTaskStatesPorts, vertices: TGraphQueryRes
 	return vertices.map((vertex, n) => ({ ...vertex, [CORRECTED_FIELD]: correctionRead(held.get(curieOf(itemAt(named, n)))) }));
 }
 
-/** Returns `vertices`, each with its task states under `TASK_STATES_FIELD`, a reference to each prerequisite it waits for under
- *  `TASK_WAITS_FOR_FIELD`, and its unresolved prerequisites, or the refusal of their read. */
-async function withTaskStates(ports: TTaskStatesPorts, vertices: TGraphQueryResult["vertices"]): Promise<TGraphQueryResult["vertices"] | TTaskReadRefusal> {
-	const read = await readTaskStates(
-		ports,
-		vertices.map((vertex) => ({ persistedAs: String(vertex[NODE_KEY.type]), id: readIdOf(vertex) })),
-	);
+/** Returns `vertices`, each of a type that states an actionStatus with its task states under `TASK_STATES_FIELD`, a reference to each
+ *  prerequisite it waits for under `TASK_WAITS_FOR_FIELD`, and its unresolved prerequisites, or the refusal of their read. A record of
+ *  another type holds no task, and is returned as the store read it. */
+export async function withTaskStates(ports: TTaskStatesPorts, vertices: TGraphQueryResult["vertices"]): Promise<TGraphQueryResult["vertices"] | TTaskReadRefusal> {
+	const tasks = taskTypes(ports.domains);
+	const addressOf = (vertex: TGraphQueryResult["vertices"][number]) => ({ persistedAs: String(vertex[NODE_KEY.type]), id: readIdOf(vertex) });
+	const named = vertices.map(addressOf).filter(({ persistedAs }) => tasks.has(persistedAs));
+	if (named.length === 0) return vertices;
+	const read = await readTaskStates(ports, named);
 	if ("refused" in read) return read;
-	return vertices.map((vertex, n) => {
-		const { states, waitsFor, unresolved } = itemAt(read.tasks, n);
-		const references = waitsFor.map(({ persistedAs, id }) => referenceTo(persistedAs, id));
-		return { ...vertex, [TASK_STATES_FIELD]: states, [TASK_WAITS_FOR_FIELD]: references, [TASK_UNRESOLVED_FIELD]: unresolved };
+	const statesOf = new Map(read.tasks.map((task) => [curieOf({ label: task.persistedAs, id: task.id }), task]));
+	return vertices.map((vertex) => {
+		const { persistedAs, id } = addressOf(vertex);
+		const task = statesOf.get(curieOf({ label: persistedAs, id }));
+		if (task === undefined) return vertex;
+		const references = task.waitsFor.map((waited) => referenceTo(waited.persistedAs, waited.id));
+		return { ...vertex, [TASK_STATES_FIELD]: task.states, [TASK_WAITS_FOR_FIELD]: references, [TASK_UNRESOLVED_FIELD]: task.unresolved };
 	});
 }

@@ -78,6 +78,12 @@ describe("the staleness of the records a view shows", () => {
 		expect(publicly.stale, "a private invalidation doesn't reach a public reader").toEqual({ invalidation: null });
 	});
 
+	it("states no task of a record whose type states no actionStatus, so its read carries no task states", async () => {
+		const { ports } = await pagesStale(["p1"], Access.public);
+		const read = await runInCall(readerAt(Access.public), () => withReadStates(ports, { label: PAGE, id: "p1" }, {}));
+		expect(read.taskStates).toEqual({ tasks: [] });
+	});
+
 	it("states each row's staleness, current where no invalidation names it", async () => {
 		const { ports } = await pagesStale(["p1"], Access.public);
 		const rows = await rowsWithStale(ports, [rowOf("p1"), rowOf("p2")]);

@@ -794,7 +794,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	private setOption(change: Partial<z.infer<typeof PolymorphicStateSchema>>): void {
 		const read = this.readsAxioms;
 		// A reader who changes an option the scene of its last return states moves the view away from the scene; an option the scene doesn't
-		// state, such as showing the reading beside a built-in scene, keeps it, as a return keeps each option a scene doesn't name.
+		// state, such as showing the reading beside a built-in scene, keeps the view at the scene, until a return sets the option to its initial value.
 		if (Object.keys(change).some((option) => this.sceneOptions.has(option))) this.leaveScene();
 		this.setState(change);
 		this.configureScene();

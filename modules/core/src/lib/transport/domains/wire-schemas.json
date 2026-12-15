@@ -5761,6 +5761,26 @@
 														]
 													}
 												},
+												"prerequisites": {
+													"type": "array",
+													"items": {
+														"type": "object",
+														"properties": {
+															"persistedAs": {
+																"type": "string",
+																"description": "The type the individual is persisted as."
+															},
+															"id": {
+																"type": "string",
+																"description": "The individual's id within that type."
+															}
+														},
+														"required": [
+															"persistedAs",
+															"id"
+														]
+													}
+												},
 												"waitsFor": {
 													"type": "array",
 													"items": {
@@ -5806,6 +5826,7 @@
 												"persistedAs",
 												"id",
 												"states",
+												"prerequisites",
 												"waitsFor",
 												"unresolved"
 											]

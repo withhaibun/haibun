@@ -54,7 +54,7 @@ describe("a task's states in its view", () => {
 	const statesOf = (pane: ShuColumnPane) => pane.shadowRoot?.querySelector(".task-states");
 
 	it("states a blocked task's states and links the record it waits for", async () => {
-		taskStates = { tasks: [{ ...TASK, states: [TASK_STATE.open, TASK_STATE.blocked], waitsFor: [FIRST], unresolved: [] }] };
+		taskStates = { tasks: [{ ...TASK, states: [TASK_STATE.open, TASK_STATE.blocked], prerequisites: [FIRST], waitsFor: [FIRST], unresolved: [] }] };
 		const pane = await opened();
 		const states = await vi.waitFor(() => {
 			const found = statesOf(pane);
@@ -68,7 +68,7 @@ describe("a task's states in its view", () => {
 	});
 
 	it("states nothing for a record that holds no task state, or a held copy that didn't read them", async () => {
-		taskStates = { tasks: [{ ...TASK, states: [], waitsFor: [], unresolved: [] }] };
+		taskStates = { tasks: [{ ...TASK, states: [], prerequisites: [], waitsFor: [], unresolved: [] }] };
 		expect(statesOf(await opened())).toBeFalsy();
 		taskStates = { unread: STALENESS_UNREAD.heldCopy };
 		expect(statesOf(await opened())).toBeFalsy();
