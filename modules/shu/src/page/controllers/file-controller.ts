@@ -2,9 +2,9 @@
  *  source of a declaration. */
 import { MEDIA_TYPE, isImageFormat } from "@haibun/core/lib/domains/media-types.js";
 import { SentFileSchema, fileDataBlob } from "@haibun/core/lib/domains/media-object.js";
-import type { TRecordStep } from "@haibun/core/lib/domains/hypermedia.js";
 import { reads } from "../domains/links.js";
 import { followCall } from "./read-controller.js";
+import type { TFileCall } from "./catalog-controller.js";
 import type { TSourceLink } from "@haibun/core/lib/domains/source-link.js";
 
 /** Saves `content` as a file named `name`, typed as bytes, so the browser saves it rather than opening it. */
@@ -31,17 +31,15 @@ export function openDeclaration(source: TSourceLink): void {
 	window.open(source.href, "_blank", "noopener");
 }
 
-/** Reads the file a record's content step provides, and saves it through the browser. */
-export async function downloadStep(step: TRecordStep): Promise<void> {
-	const params = step.params === undefined ? {} : step.params;
-	const { file, name } = await followCall(reads(step.method, params), step.summary, SentFileSchema);
+/** Reads the bytes a record's declared file call provides, and saves them through the browser. */
+export async function downloadFile(call: TFileCall): Promise<void> {
+	const { file, name } = await followCall(reads(call.method, call.params), call.summary, SentFileSchema);
 	saveFile(fileDataBlob(file), name);
 }
 
-/** Reads the file a record's content step provides, and returns an object URL where it is an image. Throws the read's failure. */
-export async function loadStepImage(step: TRecordStep): Promise<string | undefined> {
-	const params = step.params === undefined ? {} : step.params;
-	const { file } = await followCall(reads(step.method, params), step.summary, SentFileSchema);
+/** Reads the bytes a record's declared file call provides, and returns an object URL where they are an image. Throws the read's failure. */
+export async function loadFile(call: TFileCall): Promise<string | undefined> {
+	const { file } = await followCall(reads(call.method, call.params), call.summary, SentFileSchema);
 	const blob = fileDataBlob(file);
 	return isImageFormat(blob.type) ? URL.createObjectURL(blob) : undefined;
 }
