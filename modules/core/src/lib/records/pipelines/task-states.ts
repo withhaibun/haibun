@@ -246,7 +246,7 @@ export async function readTaskStates(ports: TTaskStatesPorts, records: readonly 
 	const ended = fieldsUnder(ports.domains, LinkRelations.ENDED_AT_TIME.rel);
 	const isOpenActivity = ({ address, vertex }: TRead): boolean => {
 		const field = ended.get(address.persistedAs);
-		return field === undefined || vertex[field] === undefined;
+		return field === undefined || vertex[field] === undefined || vertex[field] === null;
 	};
 	const claims = await reaching(
 		ports,

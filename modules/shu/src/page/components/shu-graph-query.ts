@@ -498,7 +498,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		// them, or to a record of the type, reads the page again; a card repaints from the page it reads. A record's task states derive
 		// from other records of its type, invalidations and assertions, so a change to one of those reads the page again too.
 		const cards = this.#cardsWatch();
-		const states = this.#holdsTaskStates() ? taskStatesReads(this.qLabel) : undefined;
+		const states = this.#holdsTaskStates() ? taskStatesReads(this.qLabel, getConcernCatalog().persisted) : undefined;
 		const watched = cards === undefined || states === undefined ? (cards ?? states) : new Set([...cards, ...states]);
 		if (watched !== undefined) {
 			if (quads.some(({ namedGraph }) => namedGraph !== undefined && watched.has(namedGraph))) this.#requeryOnArrival();

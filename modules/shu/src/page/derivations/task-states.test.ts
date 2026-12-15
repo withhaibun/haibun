@@ -16,6 +16,11 @@ const REFUSED: TTaskStatesRead = {
 	remedy: typeCollectionRemedy("Action"),
 };
 const quad = (namedGraph: string) => ({ accessLevel: Access.private, subject: "x", predicate: "p", object: "o", namedGraph, timestamp: 0 });
+const PERSISTED = {
+	Claim: { edges: { hadPlan: { term: "prov:hadPlan", rel: LinkRelations.HAD_PLAN.rel, targets: ["Action"], open: false } } },
+	Superseder: { edges: { replaces: { term: "dcterms:replaces", rel: LinkRelations.REPLACES.rel, targets: ["Action"], open: false } } },
+	Note: { edges: {} },
+};
 
 describe("taskStatesShown", () => {
 	it("states the values the read states of each record by its id", () => {
@@ -56,17 +61,17 @@ describe("taskStatesShown", () => {
 });
 
 describe("changesTaskStates", () => {
-	it("holds for a quad of a type whose records the read states, of an invalidation or of an assertion", () => {
-		for (const graph of ["Action", INVALIDATION_LABEL, EARL_LABEL.assertion]) expect(changesTaskStates(READ, [quad(graph)]), graph).toBe(true);
+	it("holds for a quad of a type whose records the read states, of a type reaching one through hadPlan or replaces, of an invalidation or of an assertion", () => {
+		for (const graph of ["Action", "Claim", "Superseder", INVALIDATION_LABEL, EARL_LABEL.assertion]) expect(changesTaskStates(READ, [quad(graph)], PERSISTED), graph).toBe(true);
 	});
 	it("doesn't hold for another type, for a refused read or for one that didn't take place", () => {
-		expect(changesTaskStates(READ, [quad("Note")])).toBe(false);
-		expect(changesTaskStates(REFUSED, [quad("Action")])).toBe(false);
-		expect(changesTaskStates(undefined, [quad("Action")])).toBe(false);
+		expect(changesTaskStates(READ, [quad("Note")], PERSISTED)).toBe(false);
+		expect(changesTaskStates(REFUSED, [quad("Action")], PERSISTED)).toBe(false);
+		expect(changesTaskStates(undefined, [quad("Action")], PERSISTED)).toBe(false);
 	});
 	it("doesn't hold for a type whose records state actionStatus without being tasks, as actuality's step records, nor for a read without a task", () => {
 		const steps: TTaskStatesRead = { tasks: [{ persistedAs: "SeqPath", id: "s1", states: [], prerequisites: [], waitsFor: [], unresolved: [] }] };
-		for (const graph of ["SeqPath", INVALIDATION_LABEL, EARL_LABEL.assertion]) expect(changesTaskStates(steps, [quad(graph)]), graph).toBe(false);
+		for (const graph of ["SeqPath", INVALIDATION_LABEL, EARL_LABEL.assertion]) expect(changesTaskStates(steps, [quad(graph)], PERSISTED), graph).toBe(false);
 		expect(
 			changesTaskStates(
 				{
@@ -76,6 +81,7 @@ describe("changesTaskStates", () => {
 					],
 				},
 				[quad("SeqPath")],
+				PERSISTED,
 			),
 		).toBe(false);
 	});
@@ -86,7 +92,7 @@ describe("the Index's derived column", () => {
 		expect(holdsTaskStates({ properties: { actionStatus: { term: "schema:actionStatus", rel: LinkRelations.ACTION_STATUS.rel } } })).toBe(true);
 		expect(holdsTaskStates({ properties: { name: { term: "as:name", rel: LinkRelations.NAME.rel } } })).toBe(false);
 	});
-	it("is read again on a change to the type, an invalidation or an assertion", () => {
-		expect([...taskStatesReads("Action")]).toEqual(["Action", INVALIDATION_LABEL, EARL_LABEL.assertion]);
+	it("is read again on a change to the type, a type reaching it through hadPlan or replaces, an invalidation or an assertion", () => {
+		expect([...taskStatesReads("Action", PERSISTED)]).toEqual(["Action", INVALIDATION_LABEL, EARL_LABEL.assertion, "Claim", "Superseder"]);
 	});
 });

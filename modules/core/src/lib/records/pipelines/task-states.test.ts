@@ -64,7 +64,7 @@ const DOMAINS = [
 	}),
 	declareDomain({
 		selectors: ["activity"],
-		schema: Identified.extend({ endedAtTime: z.string().optional() }),
+		schema: Identified.extend({ endedAtTime: z.string().nullable().optional() }),
 		description: "An activity that names the task it carries out as its plan, open until it states when it ended.",
 		topology: {
 			persistedAs: ACTIVITY,
@@ -216,13 +216,22 @@ describe("readTaskStates", () => {
 	it("reads a task that an open activity names as its plan as claimed and not ready, and a task whose activity ended as ready", async () => {
 		const { store, ports } = storeWithPorts();
 		await store.merge(taskNode("claimed", ACTION_STATUS.potential));
+		await store.merge(taskNode("null-ended", ACTION_STATUS.potential));
 		await store.merge(taskNode("released", ACTION_STATUS.potential));
 		await store.merge({ [NODE_KEY.type]: ACTIVITY, id: "open claim", accessLevel: Access.public, [LinkRelations.HAD_PLAN.rel]: referenceTo(TASK, "claimed") });
+		await store.merge({
+			[NODE_KEY.type]: ACTIVITY,
+			id: "null-ended claim",
+			accessLevel: Access.public,
+			endedAtTime: null,
+			[LinkRelations.HAD_PLAN.rel]: referenceTo(TASK, "null-ended"),
+		});
 		const ended = { [NODE_KEY.type]: ACTIVITY, id: "ended claim", accessLevel: Access.public, endedAtTime: AT, [LinkRelations.HAD_PLAN.rel]: referenceTo(TASK, "released") };
 		await store.merge(ended);
-		expect(await readTaskStates(ports, ["claimed", "released"].map(task))).toEqual({
+		expect(await readTaskStates(ports, ["claimed", "null-ended", "released"].map(task))).toEqual({
 			tasks: [
 				{ ...task("claimed"), states: [TASK_STATE.open, TASK_STATE.unblocked], prerequisites: [], waitsFor: [], unresolved: [] },
+				{ ...task("null-ended"), states: [TASK_STATE.open, TASK_STATE.unblocked], prerequisites: [], waitsFor: [], unresolved: [] },
 				{ ...task("released"), states: [TASK_STATE.open, TASK_STATE.unblocked, TASK_STATE.ready], prerequisites: [], waitsFor: [], unresolved: [] },
 			],
 		});

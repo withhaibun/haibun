@@ -52,15 +52,29 @@ export function taskStatesShown(read: TTaskStatesRead | undefined): TTaskStatesS
 	return { statesOf: new Map(read.tasks.map((task) => [task.id, task])), unresolved: distinctUnresolved(read.tasks), refusal: undefined };
 }
 
-/** Whether `quads` change what `read` derived: a quad of a type whose records hold task states, of an invalidation, or of an EARL
- *  assertion. A record of a type that states actionStatus without being a task, as actuality's step records, holds no states, so its
- *  type's quads don't change any. A read that holds no states, was refused, or didn't take place is read again through its remedy or
- *  the next snapshot, not on each quad. */
-export function changesTaskStates(read: TTaskStatesRead | undefined, quads: readonly TQuad[]): boolean {
+/** Relations through which another record changes a task's derived states (parts, replacements, and open-activity claims). */
+const TASK_STATE_REACHING_RELS = [LinkRelations.PART_OF.rel, LinkRelations.REPLACES.rel, LinkRelations.HAD_PLAN.rel] as const;
+
+/** The persisted types of `persisted` whose declared edges reach one of `targets` through a relation that task states read. */
+const reachingTypes = (persisted: Readonly<Record<string, Pick<THypermediaConcern, "edges">>>, targets: ReadonlySet<string>): string[] =>
+	Object.entries(persisted)
+		.filter(([, { edges }]) =>
+			Object.values(edges).some(
+				(edge) => TASK_STATE_REACHING_RELS.some((ancestor) => isSubPropertyOf(edge.rel, ancestor)) && (edge.open || edge.targets.some((target) => targets.has(target))),
+			),
+		)
+		.map(([label]) => label);
+
+/** Whether `quads` change what `read` derived: a quad of a type whose records hold task states, of a type whose declared edges reach
+ *  one through `isPartOf`, `replaces` or `hadPlan`, of an invalidation, or of an EARL assertion. A record of a type that states
+ *  actionStatus without being a task, as actuality's step records, holds no states, so its type's quads don't change any. A read that
+ *  holds no states, was refused, or didn't take place is read again through its remedy or the next snapshot, not on each quad. */
+export function changesTaskStates(read: TTaskStatesRead | undefined, quads: readonly TQuad[], persisted: Readonly<Record<string, Pick<THypermediaConcern, "edges">>>): boolean {
 	if (read === undefined || "refused" in read) return false;
 	const taskTypes = read.tasks.filter(({ states }) => states.length > 0).map(({ persistedAs }) => persistedAs);
 	if (taskTypes.length === 0) return false;
-	const graphs = new Set<string>([INVALIDATION_LABEL, EARL_LABEL.assertion, ...taskTypes]);
+	const types = new Set<string>(taskTypes);
+	const graphs = new Set<string>([INVALIDATION_LABEL, EARL_LABEL.assertion, ...types, ...reachingTypes(persisted, types)]);
 	return quads.some(({ namedGraph }) => graphs.has(namedGraph));
 }
 
@@ -68,5 +82,7 @@ export function changesTaskStates(read: TTaskStatesRead | undefined, quads: read
 export const holdsTaskStates = (concern: Pick<THypermediaConcern, "properties">): boolean =>
 	Object.values(concern.properties).some(({ rel }) => isSubPropertyOf(rel, LinkRelations.ACTION_STATUS.rel));
 
-/** The types whose changes change the task states of `label`'s records: its own, the invalidations and the EARL assertions. */
-export const taskStatesReads = (label: string): ReadonlySet<string> => new Set([label, INVALIDATION_LABEL, EARL_LABEL.assertion]);
+/** The types whose changes change the task states of `label`'s records: its own, any type declaring an edge beneath `isPartOf`,
+ *  `replaces` or `hadPlan` to it, the invalidations and the EARL assertions. */
+export const taskStatesReads = (label: string, persisted: Readonly<Record<string, Pick<THypermediaConcern, "edges">>>): ReadonlySet<string> =>
+	new Set([label, INVALIDATION_LABEL, EARL_LABEL.assertion, ...reachingTypes(persisted, new Set([label]))]);
