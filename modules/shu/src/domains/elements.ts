@@ -318,6 +318,7 @@ export const SHU_TAG = {
 	/** The offers a column shows at a passage a reader selects in it: the ask control, and a note on the record the passage is of. */
 	SELECTION_OFFERS: "shu-selection-offers",
 	RECORD_STEPS: "shu-record-steps",
+	ROW_DETAIL: "shu-row-detail",
 } as const;
 
 /** The index pane's key. Every other column is opened from the index pane, and the app builds only the index pane itself. */

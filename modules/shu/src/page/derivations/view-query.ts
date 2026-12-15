@@ -10,7 +10,7 @@ import * as Address from "./address.js";
 
 /** The text params, null where absent, in the order an address writes them: these lead the order, offset and access
  *  params, and the trailing ones follow them. */
-const LEADING_TEXT_PARAMS = ["label", "q", "sort"] as const;
+const LEADING_TEXT_PARAMS = ["label", "q", "sort", "group"] as const;
 const TRAILING_TEXT_PARAMS = ["x", "layout"] as const;
 type TTextParam = (typeof LEADING_TEXT_PARAMS)[number] | (typeof TRAILING_TEXT_PARAMS)[number];
 

@@ -53,10 +53,10 @@ export function desiredPaneFor(ref: TRef): DesiredPane | null {
 	return actualityFeature === undefined ? null : { paneType: "entity", persistedAs: typeShownIn(SHU_TAG.STEP_DETAIL), id: formatRecordName({ actuality: actualityFeature, path }) };
 }
 
-/** The address of a pane, written as the address bar writes a column, so a link to it can be opened in a tab, copied
- *  and previewed. */
-export function paneHref(desired: DesiredPane): string {
-	return hashWithColumns([columnEntryOf(desired)]);
+/** The address of a pane, written as the address bar writes a column, with the view state `state` names, so a link to it can be
+ *  opened in a tab, copied and previewed. */
+export function paneHref(desired: DesiredPane, state?: Readonly<Record<string, string>>): string {
+	return hashWithColumns([columnEntryOf(desired)], state);
 }
 
 /** What a link in the page addresses: the pane its one column names, and the view state its other params set. */

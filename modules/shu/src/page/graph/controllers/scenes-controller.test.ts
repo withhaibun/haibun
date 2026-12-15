@@ -19,6 +19,7 @@ import {
 	captureScene,
 	GANTT_SCENE,
 	ganttSceneTypes,
+	layoutsDrawing,
 	workingSetOf,
 	networkSceneTypes,
 	storedAccessLevel,
@@ -291,6 +292,12 @@ describe("the tasks gantt scene every deployment with scheduled or dependency-li
 		expect(scene).toBeDefined();
 		expect(scene?.state["shu-polymorphic-graph-view"]).toEqual({ viewType: "gantt", nodeLabels: true, edgeLabels: true, monochrome: true });
 		expect(scene?.state["shu-graph-filter"]).toMatchObject({ overrides: { Action: true, Email: false, Note: false, SeqPath: false } });
+	});
+
+	it("names each built-in layout that draws a type, and none for a type no layout draws", () => {
+		declareSpec(ganttSite);
+		expect(layoutsDrawing("Action")).toContainEqual({ id: GANTT_SCENE, viewType: "gantt" });
+		expect(layoutsDrawing("Note").map(({ id }) => id)).not.toContain(GANTT_SCENE);
 	});
 
 	it("opens on each task type's working set: the records whose declared status is open, named from the type's declarations", () => {

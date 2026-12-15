@@ -10,7 +10,7 @@
  * offset throws rather than silently resetting (without `|| default` or
  * `parseInt || 0`). The schema is the contract.
  *
- * SCOPE: this owns the QUERY params (label, q, sort, order, offset, access, x, layout). The pane params
+ * SCOPE: this owns the QUERY params (label, q, sort, group, order, offset, access, x, layout). The pane params
  * (col, active) and the Unification view's deep-links (u-goal, u-waypoint) are still the pane machine's and
  * the Unification view; `set()` merges its params over the live hash so those survive untouched,
  * letting them be migrated into this store incrementally.
@@ -26,6 +26,8 @@ export const ViewQuerySchema = z.object({
 	label: z.string().min(1).nullable().default(null).describe("Type"),
 	q: z.string().min(1).nullable().default(null).describe("Search"),
 	sort: z.string().min(1).nullable().default(null).describe("Order by"),
+	/** The sortable field the index groups its records by: the read orders by it, and the table heads each run of one value. */
+	group: z.string().min(1).nullable().default(null).describe("Group by"),
 	order: SortOrderSchema.default("desc").describe("Direction"),
 	offset: z.number().int().nonnegative().default(0),
 	access: AccessQueryLevelSchema.default(AccessQuery.all),
@@ -36,4 +38,4 @@ export const ViewQuerySchema = z.object({
 });
 export type TViewQuery = z.infer<typeof ViewQuerySchema>;
 
-export const QUERY_PARAMS = ["label", "q", "sort", "order", "offset", "access", "x", "layout"] as const;
+export const QUERY_PARAMS = ["label", "q", "sort", "group", "order", "offset", "access", "x", "layout"] as const;

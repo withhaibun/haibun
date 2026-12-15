@@ -31,7 +31,7 @@ import { NAMESPACE, PROV_WAS_ASSOCIATED_WITH } from "@haibun/core/lib/domains/vo
 import { iriIn, namespacesOfType } from "@haibun/core/lib/domains/context-terms.js";
 import { OPEN_ADDRESS, type TPageRefusal } from "../../domains/refusal.js";
 import { pageConcern } from "../../../domains/concern-targets.js";
-import { VIEW } from "../domains/views.js";
+import { VIEW, type ViewType } from "../domains/views.js";
 import { MAX_PER_TYPE_LIMIT } from "../domains/snapshot.js";
 import { anyOf, hasValue, manchesterOf } from "@haibun/core/lib/records/domains/class-expression.js";
 import { typesOfGroups } from "../derivations/graph-filter.js";
@@ -227,43 +227,52 @@ const typeOverrides = (types: readonly string[]): Record<string, boolean> => {
 	return Object.fromEntries(getTypes().map((type) => [type, shown.has(type)]));
 };
 
+/** The name of a built-in scene. */
+type TBuiltInScene = typeof NETWORK_SCENE | typeof ACTUALITY_SCENE | typeof GANTT_SCENE;
+/** A built-in scene: its name, the layout it draws, and the types it shows. */
+type TBuiltInLayout = { id: TBuiltInScene; viewType: ViewType; types: string[] };
+
+/** The built-in scenes this site's types state the terms of, each with its layout and the types it shows. */
+const builtInLayouts = (): TBuiltInLayout[] =>
+	(
+		[
+			{ id: NETWORK_SCENE, viewType: VIEW.sequence, types: networkSceneTypes() },
+			{ id: ACTUALITY_SCENE, viewType: VIEW.spine, types: actualitySceneTypes() },
+			{ id: GANTT_SCENE, viewType: VIEW.gantt, types: ganttSceneTypes() },
+		] satisfies TBuiltInLayout[]
+	).filter(({ types }) => types.length > 0);
+
+/** The built-in scenes that draw the records of `type`, each by its name and the layout it draws them in. */
+export const layoutsDrawing = (type: string): Pick<TBuiltInLayout, "id" | "viewType">[] =>
+	builtInLayouts().flatMap(({ id, viewType, types }) => (types.includes(type) ? [{ id, viewType }] : []));
+
+/** The state of each built-in scene beside its layout and its types: what the view and the filter show of them. */
+const BUILT_IN_STATE: Record<TBuiltInScene, (types: string[]) => TSceneState> = {
+	// Every type is named, the exchange shown and the rest hidden. Naming only what to show leaves whatever is visible by default visible
+	// beside it, and the scene reads as the whole graph with the exchange added to it.
+	[NETWORK_SCENE]: (types) => ({ [SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: { nodeLabels: true, edgeLabels: true }, [SHU_TAG.GRAPH_FILTER]: { overrides: typeOverrides(types) } }),
+	[ACTUALITY_SCENE]: (types) => ({
+		[SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: { nodeLabels: false, edgeLabels: false },
+		[SHU_TAG.GRAPH_FILTER]: { overrides: typeOverrides(types), perTypeLimit: MAX_PER_TYPE_LIMIT },
+	}),
+	// The calendar sections its rows by the record each is part of, where the task types declare an edge to one. It draws in monochrome, so a
+	// chart of many labelled bars opens readable; a reader may turn it off, and a scene they save keeps it.
+	[GANTT_SCENE]: (types) => {
+		const partOf = containerEdgeLabels().find((edge) => types.some((type) => edgeEntriesOf(type).some(([name]) => name === edge)));
+		const sections = partOf === undefined ? {} : { grouped: true, groupBy: partOf };
+		return {
+			[SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: { nodeLabels: true, edgeLabels: true, monochrome: true, ...sections },
+			[SHU_TAG.GRAPH_FILTER]: { overrides: typeOverrides(types), queries: workingSets(types), perTypeLimit: MAX_PER_TYPE_LIMIT },
+		};
+	},
+};
+
 /** The scenes a deployment always has, whatever anyone saved. Their state is derived, so it is right for this site. */
 export function builtInScenes(): TScene[] {
-	const scenes: TScene[] = [];
-	const netTypes = networkSceneTypes();
-	if (netTypes.length > 0) {
-		// Every type is named, the exchange shown and the rest hidden. Naming only what to show leaves whatever is visible
-		// by default visible beside it, and the scene reads as the whole graph with the exchange added to it.
-		scenes.push({
-			id: NETWORK_SCENE,
-			state: { [SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: { viewType: VIEW.sequence, nodeLabels: true, edgeLabels: true }, [SHU_TAG.GRAPH_FILTER]: { overrides: typeOverrides(netTypes) } },
-		});
-	}
-	const actTypes = actualitySceneTypes();
-	if (actTypes.length > 0) {
-		scenes.push({
-			id: ACTUALITY_SCENE,
-			state: {
-				[SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: { viewType: VIEW.spine, nodeLabels: false, edgeLabels: false },
-				[SHU_TAG.GRAPH_FILTER]: { overrides: typeOverrides(actTypes), perTypeLimit: MAX_PER_TYPE_LIMIT },
-			},
-		});
-	}
-	const ganttTypes = ganttSceneTypes();
-	if (ganttTypes.length > 0) {
-		// The calendar sections its rows by the record each is part of, where the task types declare an edge to one.
-		// It draws in monochrome, so a chart of many labelled bars opens readable; a reader may turn it off, and a scene they save keeps it.
-		const partOf = containerEdgeLabels().find((edge) => ganttTypes.some((type) => edgeEntriesOf(type).some(([name]) => name === edge)));
-		const sections = partOf === undefined ? {} : { grouped: true, groupBy: partOf };
-		scenes.push({
-			id: GANTT_SCENE,
-			state: {
-				[SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: { viewType: VIEW.gantt, nodeLabels: true, edgeLabels: true, monochrome: true, ...sections },
-				[SHU_TAG.GRAPH_FILTER]: { overrides: typeOverrides(ganttTypes), queries: workingSets(ganttTypes), perTypeLimit: MAX_PER_TYPE_LIMIT },
-			},
-		});
-	}
-	return scenes;
+	return builtInLayouts().map(({ id, viewType, types }) => {
+		const state = BUILT_IN_STATE[id](types);
+		return { id, state: { ...state, [SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: { viewType, ...state[SHU_TAG.POLYMORPHIC_GRAPH_VIEW] } } };
+	});
 }
 
 /** What the types each built-in scene shows state, by the terms that define it: a page whose types don't state them isn't offered the

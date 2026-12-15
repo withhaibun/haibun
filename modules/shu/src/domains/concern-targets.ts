@@ -139,6 +139,10 @@ export const {
 	"query-summary": plain("The line above the index's records that states its type, sub-searches, order, access and count"),
 	"query-summary-part": keyed("A part of the index's summary that a setting changes, by the local name of the setting's control and its key"),
 	"query-sort": plain("The field the index orders its records by, in its settings"),
+	"query-group": plain("The field the index groups its records by, in its settings"),
+	"query-group-heading": keyed("The heading of a group of the index's rows, by the heading's text"),
+	"row-outcomes": keyed("The records a selected row's record generated, as cards, by the record's id"),
+	"row-layout": keyed("A link that opens a selected row's record in a layout of the graph, by the scene that draws it"),
 	"query-order": keyed("A direction the index orders its records in, in its settings, by the direction"),
 	"index-summary": plain("What the index states about itself in the strip it collapses to: which search, and how many it found"),
 

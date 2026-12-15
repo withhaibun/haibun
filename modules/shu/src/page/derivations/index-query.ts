@@ -17,7 +17,7 @@ export type TSubSearches = { selected: Record<string, string[]>; written: string
 /** How the index orders its records: by a field in a direction, by thread, or by how well each matches a search. */
 export const INDEX_ORDER = { field: "field", thread: "thread", ranked: "ranked" } as const;
 export type TIndexOrder =
-	| { kind: typeof INDEX_ORDER.field; field: string; order: TViewQuery["order"] }
+	| { kind: typeof INDEX_ORDER.field; field: string; order: TViewQuery["order"]; grouped: boolean }
 	| { kind: typeof INDEX_ORDER.thread; field: typeof THREAD_ORDER }
 	| { kind: typeof INDEX_ORDER.ranked };
 
@@ -28,7 +28,11 @@ export const RANKED_ORDER = "by match";
 
 /** Returns the index's order as a summary writes it. */
 export const orderText = (order: TIndexOrder): string =>
-	order.kind === INDEX_ORDER.field ? `${order.field} ${ORDER_DIRECTION[order.order]}` : order.kind === INDEX_ORDER.thread ? THREAD_ORDER_STATED : RANKED_ORDER;
+	order.kind === INDEX_ORDER.field
+		? `${order.grouped ? "grouped by " : ""}${order.field} ${ORDER_DIRECTION[order.order]}`
+		: order.kind === INDEX_ORDER.thread
+			? THREAD_ORDER_STATED
+			: RANKED_ORDER;
 
 /** Returns the conjuncts of an expression: the parts of each `and` it holds at its top, else the expression itself. */
 const conjunctsOf = (expression: TClassExpression): TClassExpression[] => ("and" in expression ? expression.and.flatMap(conjunctsOf) : [expression]);
@@ -97,23 +101,29 @@ export function searchExpression(selected: Readonly<Record<string, readonly stri
 
 // U-DECISION: a change of type keeps each conjunct and the sort the new type declares, and clears the rest; the layout returns to
 // the new type's own, and the direction stays.
-/** Returns the query a change of type to `concern`'s type leaves: the type, the first page, the type's own layout, the sort where
- *  the type declares it as sortable, and each conjunct of the expression whose properties the type declares. */
+/** Returns the query a change of type to `concern`'s type leaves: the type, the first page, the type's own layout, the sort and the
+ *  group where the type declares each as sortable, and each conjunct of the expression whose properties the type declares. */
 export function queryOfType(query: TViewQuery, concern: Pick<THypermediaConcern, "label" | "properties" | "edges" | "sortable">): Partial<TViewQuery> {
 	const declared = new Set([...Object.keys(concern.properties), ...Object.keys(concern.edges)]);
 	const parts = query.x === null ? [] : parsedConjuncts(query.x);
 	const kept = parts === undefined ? [] : parts.filter((part) => namesOf(part).properties.every((property) => declared.has(property)));
-	const sort = query.sort !== null && concern.sortable.includes(query.sort) ? query.sort : null;
+	const sortable = (field: string | null): string | null => (field !== null && concern.sortable.includes(field) ? field : null);
 	const x = expressionOf(kept);
-	return { label: concern.label, offset: 0, layout: null, sort, x: x === undefined ? null : x };
+	return { label: concern.label, offset: 0, layout: null, sort: sortable(query.sort), group: sortable(query.group), x: x === undefined ? null : x };
 }
 
 /** Returns the order the index reads its records in: by match where a search names text, by thread in the thread layout, else by
- *  the sort the address names, or the type's default order, in the address's direction. */
-export function indexOrder(query: Pick<TViewQuery, "q" | "sort" | "order">, concern: Pick<THypermediaConcern, "defaultOrder"> | undefined, layout: TIndexLayout): TIndexOrder {
+ *  the group the address names, which keeps each group's records together, else by its sort, or the type's default order, in the
+ *  address's direction. */
+export function indexOrder(
+	query: Pick<TViewQuery, "q" | "sort" | "group" | "order">,
+	concern: Pick<THypermediaConcern, "defaultOrder"> | undefined,
+	layout: TIndexLayout,
+): TIndexOrder {
 	if (query.q !== null || concern === undefined) return { kind: INDEX_ORDER.ranked };
 	if (layout === INDEX_LAYOUT.thread) return { kind: INDEX_ORDER.thread, field: THREAD_ORDER };
-	return { kind: INDEX_ORDER.field, field: query.sort === null ? concern.defaultOrder.field : query.sort, order: query.order };
+	const field = query.group ?? query.sort ?? concern.defaultOrder.field;
+	return { kind: INDEX_ORDER.field, field, order: query.order, grouped: query.group !== null };
 }
 
 /** Returns the types the index lists where it holds no query, in the catalog's declared order: each type outside every hidden group,

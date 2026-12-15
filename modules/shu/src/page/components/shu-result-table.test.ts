@@ -208,12 +208,38 @@ describe("shu-result-table", () => {
 		expect(cells, "one instant cell per row").toHaveLength(2);
 	});
 
-	it("inserts a group header where the @type changes in a multi-type set", async () => {
+	it("heads each @type group of a multi-type set, the first included", async () => {
 		const el = await mount();
 		el.setResults([...rows(2, "Person"), ...rows(2, "Place")]);
 		await settle(el);
 		const groups = q(el, ".group-header").map((g) => (g.textContent ?? "").trim());
-		expect(groups).toEqual(["Place"]); // one boundary: Person -> Place (the first type doesn't get a header)
+		expect(groups).toEqual(["Person", "Place"]);
+	});
+
+	it("heads each run of rows by the declared field it groups by, naming a status by its word", async () => {
+		const el = await mount();
+		const statuses = ["schema:ActiveActionStatus", "schema:ActiveActionStatus", "schema:CompletedActionStatus"];
+		el.setResults(rows(3, "Action").map((row, i) => ({ ...row, actionStatus: statuses[i] })));
+		el.updateState({ groupBy: "actionStatus" });
+		await settle(el);
+		expect(q(el, ".group-header").map((g) => (g.textContent ?? "").trim())).toEqual(["active", "completed"]);
+		const items = q(el, ".group-header").map((g) => g.parentElement);
+		expect(
+			items.map((item) => item?.querySelectorAll(".clickable-row").length),
+			"the virtualizer places a heading in the element of the row it heads",
+		).toEqual([1, 1]);
+	});
+
+	it("shows a selected row's detail for its record and row", async () => {
+		const el = await mount();
+		el.setResults(rows(2));
+		await settle(el);
+		one(el, ".clickable-row").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+		await settle(el);
+		const details = q(el, "shu-row-detail") as (HTMLElement & { record?: unknown; row?: Row })[];
+		expect(details, "only the selected row shows its detail").toHaveLength(1);
+		expect(itemAt(details, 0).record).toEqual({ label: "Person", id: "0" });
+		expect(itemAt(details, 0).row?.name).toBe("n0");
 	});
 
 	it("doesn't show a group header for a single-type set", async () => {

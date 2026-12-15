@@ -53,6 +53,9 @@ export type DesiredPane = z.infer<typeof DesiredPaneSchema>;
 export type DesiredPaneType = DesiredPane["paneType"];
 export type TPaneFlag = DesiredPane["flag"];
 
+/** The label of the graph's pane, which a link or a view that opens the graph titles it with. */
+export const GRAPH_PANE_LABEL = "graph";
+
 /** The pane a view in another bundle opens through `SHU_EVENT.PANE_OPEN`, since the page holds its panes in its own bundle. */
 export const PaneOpenSchema = z.object({ pane: DesiredPaneSchema, addToSelection: z.boolean() });
 export type TPaneOpen = z.infer<typeof PaneOpenSchema>;
