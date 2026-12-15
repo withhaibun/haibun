@@ -590,6 +590,9 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	/** Clears the rows and the count, and states them to the page's strip. Shows why the query wasn't sent, with its remedy, where it was
 	 *  refused, and the list of types where the address holds no query. */
 	#hold(refusal: TPageRefusal | undefined): void {
+		// A query being read is no longer the address's, so its rows and count don't arrive under the refusal or the list of types.
+		this.#page.stop();
+		this.#reading = undefined;
 		this.#refusal = refusal;
 		this.results = [];
 		this.#counted = null;

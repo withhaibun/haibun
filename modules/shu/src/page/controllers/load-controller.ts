@@ -141,6 +141,11 @@ export class LoadController<T> implements ReactiveController {
 		throw new Error(state.status === LOAD_STATUS.FAILED ? state.refusal.error : "the read stopped, since its view left the page before it ended");
 	}
 
+	/** Stops the read under way, for a view that no longer shows what it reads: the read's outcome doesn't reach the view. */
+	stop(): void {
+		this.#stop();
+	}
+
 	/** Holds `page` as a completed read's, for a view given what it shows without a read. It stops a read under way. */
 	hold(page: T): void {
 		this.#stop();
