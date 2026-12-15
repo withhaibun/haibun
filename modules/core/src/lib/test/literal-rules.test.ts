@@ -1,7 +1,7 @@
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { HAIBUN_URN, hbnTerm, N3_BUILT_INS, NAMESPACE, WEB_ANNOTATION_CONTEXT } from "../domains/vocabularies.js";
-import { coinedIriFindings, compactIriFindings } from "./literal-rules.js";
+import { coinedIriFindings, compactIriFindings, oneRelationFindings, TESTS_ONE_RELATION } from "./literal-rules.js";
 import type { TSources } from "./repository-files.js";
 
 /** The sources `files` states, each parsed under its path. */
@@ -30,5 +30,20 @@ describe("the IRIs written under a namespace vocabularies.ts declares", () => {
 	it("refuses a term of haibun's prefix written as a literal, which a module coins through hbnTerm", () => {
 		expect(compactIriFindings(sourcesOf({ "src/a.ts": `export const x = "${hbnTerm("anything")}";` }))).toHaveLength(1);
 		expect(compactIriFindings(sourcesOf({ "src/a.ts": `export const x = hbnTerm("anything");` }))).toEqual([]);
+	});
+});
+
+describe("an equality test with a relation of a hierarchy", () => {
+	const findings = (text: string) => oneRelationFindings(sourcesOf({ "src/a.ts": text })).map(({ finding }) => finding);
+
+	it("refuses one written through LinkRelations, through a constant bound to it, and as a case", () => {
+		expect(findings("if (rel === LinkRelations.REQUIRES.rel) x();")).toEqual([`${TESTS_ONE_RELATION}: REQUIRES`]);
+		expect(findings("const REQUIRED = LinkRelations.REQUIRES.rel;\nexport const is = (rel: string) => rel !== REQUIRED;")).toEqual([`${TESTS_ONE_RELATION}: REQUIRES`]);
+		expect(findings("switch (rel) { case LinkRelations.ATTRIBUTED_TO.rel: break; }")).toEqual([`${TESTS_ONE_RELATION}: ATTRIBUTED_TO`]);
+	});
+
+	it("allows a test through the hierarchy, and an equality test with a relation outside any hierarchy", () => {
+		expect(findings("if (isSubPropertyOf(rel, LinkRelations.INTERVAL_AFTER.rel)) x();")).toEqual([]);
+		expect(findings("if (rel === LinkRelations.NAME.rel) x();")).toEqual([]);
 	});
 });

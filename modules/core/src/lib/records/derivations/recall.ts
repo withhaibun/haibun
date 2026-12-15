@@ -5,7 +5,8 @@
  *
  * The same edge states who wrote the record, so a store attributes a write as it attributes a removal: a write that leaves the edge out
  * is attributed to its writer, and a write that states another principal there is refused, apart from the instance acting as itself, as
- * an inbox writes a reaction its verified sender sent.
+ * an inbox writes a reaction its verified sender sent. An edge declared `attributesWriter` states who wrote the record by the same rules,
+ * where any type declares it, and leaves its removal and a record whose writer the store can't state as any record's.
  */
 import { PRINCIPAL_LABEL } from "../../domains/record-labels.js";
 import type { TEdgeDeclaration } from "./edge-declarations.js";
@@ -40,9 +41,17 @@ export function recallRefusal(name: TRecordName, attributed: readonly string[], 
 	);
 }
 
-/** Returns the edges of `edges` that attribute a record to whoever made it, declared `recallBy`. */
+/** Returns the edges of `edges` that only whoever made a record may remove it by, declared `recallBy`. */
 export const recallRelsOf = (edges: Readonly<Record<string, { readonly recallBy?: boolean }>> | undefined): string[] =>
 	edges === undefined ? [] : Object.entries(edges).flatMap(([rel, { recallBy }]) => (recallBy === true ? [rel] : []));
+
+/** Whether an edge names whoever made the record, declared `recallBy` or `attributesWriter`. */
+const attributes = ({ recallBy, attributesWriter }: { readonly recallBy?: boolean; readonly attributesWriter?: boolean }): boolean =>
+	recallBy === true || attributesWriter === true;
+
+/** Returns the edges of `edges` that name whoever made a record, declared `recallBy` or `attributesWriter`. */
+export const attributingRelsOf = (edges: Readonly<Record<string, { readonly recallBy?: boolean; readonly attributesWriter?: boolean }>> | undefined): string[] =>
+	edges === undefined ? [] : Object.entries(edges).flatMap(([rel, edge]) => (attributes(edge) ? [rel] : []));
 
 /** Who writes: whether the instance acts as itself, and the principal that a write leaving its attribution out names. The instance
  *  acting as itself names the principal it acts as, where it has one, and a caller that proved its key names that key; for an outside
@@ -58,7 +67,7 @@ export const writerOf = (acting: TActingFor | undefined, instancePrincipal: () =
 			: { asItself: false, principal: acting.controller };
 
 /** The edges of a type's declaration that a write's attribution reads: the types each reaches, and whether it names whoever made the record. */
-type TAttributingEdges = Readonly<Record<string, Pick<TEdgeDeclaration, "ranges" | "recallBy">>>;
+type TAttributingEdges = Readonly<Record<string, Pick<TEdgeDeclaration, "ranges" | "recallBy" | "attributesWriter">>>;
 /** What a write's attribution reads of a type's declaration: the field that identifies a record, and its edges. */
 type TAttributingDeclaration = { readonly id: string; readonly edges: TAttributingEdges };
 
@@ -67,19 +76,20 @@ export const namesItsRecord = (node: TNode, declaration: { readonly id: string }
 	(declaration !== undefined && node[declaration.id] !== undefined) || node[NODE_KEY.id] !== undefined;
 
 /** Returns the edges of `edges` that name whoever made the record, each with what it reaches. */
-const attributingOf = (edges: TAttributingEdges | undefined) => (edges === undefined ? [] : Object.entries(edges).filter(([, { recallBy }]) => recallBy));
+const attributingOf = (edges: TAttributingEdges | undefined) => (edges === undefined ? [] : Object.entries(edges).filter(([, edge]) => attributes(edge)));
 
 /** Whether an edge that reaches `ranges` reaches a principal, so the store states the writer there: an edge to any record, whose
  *  declaration's ranges are empty, or one whose ranges include a principal. */
 const reachesPrincipal = (ranges: readonly string[]): boolean => ranges.length === 0 || ranges.includes(PRINCIPAL_LABEL);
 
 /**
- * Returns `node` attributed to `writer` through each edge its type's `declaration` declares `recallBy` that the node leaves out and that
- * reaches a principal, as a create or a merge of a record the node doesn't name by its id states it. A node that names its record by its
- * id writes a record the store may hold, whose maker the store keeps, and an update changes the fields it names; the store refuses a new
- * record that doesn't name its maker (`unattributedRefusal`). Throws where the node states a principal other than the writer through one
- * of the edges, apart from the instance acting as itself, and where it leaves one out that the store doesn't state for the writer, apart
- * from the instance acting as itself, which writes it as the node states it.
+ * Returns `node` attributed to `writer` through each edge its type's `declaration` declares `recallBy` or `attributesWriter` that the
+ * node leaves out and that reaches a principal, as a create, or a merge of a record the node doesn't name by its id, states it. A merge of
+ * a record the node names by its id writes a record the store may hold, whose maker the store keeps, and an update changes the fields it
+ * names; the store refuses a new record that doesn't name its maker through a `recallBy` edge (`unattributedRefusal`). Throws where the
+ * node states a principal other than the writer through one of the edges, apart from the instance acting as itself, and where it leaves
+ * a `recallBy` edge out that the store doesn't state for the writer, apart from the instance acting as itself, which writes it as the node
+ * states it.
  */
 export function attributedNode(node: TNode, verb: TWriteVerb, declaration: TAttributingDeclaration | undefined, writer: TWriter): TNode {
 	const attributing = attributingOf(declaration?.edges);
@@ -98,10 +108,10 @@ export function attributedNode(node: TNode, verb: TWriteVerb, declaration: TAttr
 		);
 	}
 	const namesRecord = namesItsRecord(node, declaration);
-	const absent = verb === WRITE_VERB.update || namesRecord ? [] : attributing.filter(([rel]) => referencedIds(node[rel]).length === 0);
+	const absent = verb === WRITE_VERB.update || (namesRecord && verb !== WRITE_VERB.create) ? [] : attributing.filter(([rel]) => referencedIds(node[rel]).length === 0);
 	const { principal } = writer;
 	const stated = principal === undefined ? [] : absent.filter(([, { ranges }]) => reachesPrincipal(ranges));
-	const unstated = absent.filter((edge) => !stated.includes(edge));
+	const unstated = absent.filter((edge) => !stated.includes(edge) && edge[1].recallBy);
 	const [first] = unstated;
 	if (first !== undefined && !writer.asItself) {
 		const reached = unstated.map(([rel, { ranges }]) => `${rel} reaches ${ranges.join(" or ")}`).join(", and ");
@@ -124,11 +134,11 @@ export function reattributionRefusal(name: TRecordName, held: readonly string[],
 }
 
 /** Returns the refusal of `writer`'s write of `name`, a record the store doesn't hold, whose part writes the edges `written`: its type
- *  names whoever made it through an edge that reaches a principal, and the part leaves that edge out, so it is refused as `invalid` at
+ *  names whoever made it through a `recallBy` edge that reaches a principal, and the part leaves that edge out, so it is refused as `invalid` at
  *  that edge. The instance acting as itself writes it as the part states it. Undefined where the writer may. */
 export function unattributedRefusal(name: TRecordName, edges: TAttributingEdges | undefined, written: readonly string[], writer: TWriter): CausedRefusal | undefined {
 	if (writer.asItself) return undefined;
-	const missing = attributingOf(edges).filter(([rel, { ranges }]) => reachesPrincipal(ranges) && !written.includes(rel));
+	const missing = attributingOf(edges).filter(([rel, { ranges, recallBy }]) => recallBy && reachesPrincipal(ranges) && !written.includes(rel));
 	const [first] = missing;
 	if (first === undefined) return undefined;
 	const [rel] = first;
@@ -239,7 +249,7 @@ export const attributedAssertion = (node: TNode, verb: TWriteVerb, writer: TWrit
 	attestedAssertion(attributedEarl(node, verb, writer, call, ASSERTION_ATTRIBUTED));
 
 /** Returns `node` as a store with levels writes it for `writer`, in the call `call` states: an EARL assertion and
- *  an assertion set with its maker and its mode (`attributedEarl`), and each edge its type declares `recallBy` naming its maker
+ *  an assertion set with its maker and its mode (`attributedEarl`), and each edge its type declares `recallBy` or `attributesWriter` naming its maker
  *  (`attributedNode`). Every store applies it, so each attributes a write alike. */
 export function attributedWrite(node: TNode, verb: TWriteVerb, declaration: TAttributingDeclaration | undefined, writer: TWriter, call: TCallAttribution): TNode {
 	const type = node[NODE_KEY.type];

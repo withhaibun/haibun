@@ -10,12 +10,12 @@ import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { A11yRenderer, MONOCHROME_STATED, RESCHEDULE_STEP_MS, type TA11yRendererDeps, type TReadingMarks } from "./a11y-renderer.js";
 import { READ_STATE } from "../domains/views.js";
 import { TASK_STATE, TASK_STATES_FIELD } from "@haibun/core/lib/records/domains/task-state.js";
-import { QUEUED_STATUS } from "@haibun/core/lib/records/domains/queue.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { ACTION_STATUS_MARKS } from "../../derivations/status-mark.js";
 import type { FGLink, FGNode } from "../domains/graph-types.js";
 import { graphEdgeKey, SHU_CONCERNS, SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { concernSelector, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
+import { ACTION_STATUS } from "@haibun/core/lib/domains/action-status.js";
 
 const nodes: FGNode[] = [
 	{ id: "c1", name: "a note", type: "Note", z: 36 },
@@ -76,13 +76,13 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 		expect(document.activeElement).toBe(region.querySelector(targetSelector(SHU_TARGETS["graph-task-later"]("c2"))));
 	});
 
-	it("reads as one script, in the order things were made, each line naming its actor, after the lifelines the view draws", () => {
+	it("reads as one script, in the order things happened, each line naming its actor, after the lifelines the view draws", () => {
 		// A reading is a script, not a filing: the same events grouped into piles left a reader to reassemble them, and
 		// what a reader wants is what happened, in order.
 		const dated: FGNode[] = [
-			{ id: "c2", name: "a reply", type: "Note", __created: 300 },
-			{ id: "p1", name: "the agent", type: "Principal", __created: 100 },
-			{ id: "c1", name: "a note", type: "Note", __created: 200 },
+			{ id: "c2", name: "a reply", type: "Note", __t: 300 },
+			{ id: "p1", name: "the agent", type: "Principal", __t: 100 },
+			{ id: "c1", name: "a note", type: "Note", __t: 200 },
 		];
 		const bars = [
 			{ id: "p1", label: "the agent", nodeIds: ["c1", "c2"] },
@@ -126,7 +126,7 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 	it("goes on from where it stopped, so a member isn't out of a reader's reach", () => {
 		// A reader who cannot see the picture has only this. Stating a first slice and stopping would put the rest
 		// beyond them; stating all of it would build tens of thousands of lines on every repaint.
-		const many: FGNode[] = Array.from({ length: 460 }, (_, at) => ({ id: `n${at}`, name: `record ${at}`, type: "SeqPath", __created: at }));
+		const many: FGNode[] = Array.from({ length: 460 }, (_, at) => ({ id: `n${at}`, name: `record ${at}`, type: "SeqPath", __t: at }));
 		const { renderer, region } = harness();
 		renderer.draw({ nodes: many, links: [] });
 		const readOn = () => region.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["polymorphic-a11y-read-on"]));
@@ -291,7 +291,7 @@ describe("A11yRenderer: the graph as an accessible document", () => {
 	});
 
 	it("states the actionStatus of a record that holds no task state as a chip with its mark", () => {
-		const done: FGNode = { id: "t2", name: "mix", type: "Action", z: 0, properties: { [TASK_STATES_FIELD]: [], [LinkRelations.ACTION_STATUS.rel]: QUEUED_STATUS.completed } };
+		const done: FGNode = { id: "t2", name: "mix", type: "Action", z: 0, properties: { [TASK_STATES_FIELD]: [], [LinkRelations.ACTION_STATUS.rel]: ACTION_STATUS.completed } };
 		const { renderer, region } = harness();
 		renderer.draw({ nodes: [done], links: [] });
 		expect(statesOf(region, "t2")).toEqual(["completed"]);

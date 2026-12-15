@@ -9,7 +9,7 @@
  * reads its records through such a store.
  */
 import { actingFor, assumedWriteRefusal, attributedFor, callAssuming, callAttribution, inCall } from "../../domains/capability-context.js";
-import { attributedWrite, reattributionRefusal, recallRefusal, recallRelsOf, unattributedRefusal, writerOf } from "../../records/derivations/recall.js";
+import { attributedWrite, attributingRelsOf, reattributionRefusal, recallRefusal, recallRelsOf, unattributedRefusal, writerOf } from "../../records/derivations/recall.js";
 import { EARL_LABEL } from "../../domains/earl.js";
 import { refuseCorrectedClaims } from "../../records/pipelines/corrections.js";
 import { levelBoundBreach, levelBreachRefused } from "../../records/derivations/level-bounds.js";
@@ -361,7 +361,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		return unit;
 	}
 
-	/** Returns `node` attributed to its writer through each edge its type declares `recallBy`, before its key derives its id, and an EARL
+	/** Returns `node` attributed to its writer through each edge its type declares `recallBy` or `attributesWriter`, before its key derives its id, and an EARL
 	 *  assertion with its maker and its mode as the call attributes them (`attributedAssertion`). An update of an assertion changes neither
 	 *  where it leaves them out. A store without levels holds a copy of what a site served, as the site attributed it. */
 	private attributed(verb: TWriteVerb, node: TNode): TNode {
@@ -385,7 +385,7 @@ export class QuadStore extends OwnLayerStore implements IQuadStore {
 		if (levels === undefined) return;
 		for (const { part, held } of parts) {
 			const edges = this.partDeclaration(part.label)?.edges;
-			const rels = recallRelsOf(edges);
+			const rels = attributingRelsOf(edges);
 			if (rels.length === 0) continue;
 			const written = part.edges.filter(({ rel }) => rels.includes(rel));
 			const heldIds = held ? [...this.quads.ofSubject(part.label, part.id)].filter(({ predicate }) => rels.includes(predicate)).map(({ object }) => String(object)) : [];

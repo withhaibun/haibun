@@ -9,7 +9,6 @@ import { declareDomain } from "../../domains/declared-at.js";
 import { PROV_WAS_DERIVED_FROM } from "../../domains/vocabularies.js";
 import { VIA_FIELD } from "../../steps/domains/quad-types.js";
 import { STORE_WIDE } from "../../actuality/domains/feature-trace.js";
-import { QUEUED_STATUS } from "../domains/queue.js";
 import { NODE_KEY } from "../domains/unit.js";
 import { EARL_ASSERTION_EDGE, EARL_LABEL, earlDomainDefinitions } from "../../domains/earl.js";
 import {
@@ -45,6 +44,7 @@ import { EXPR } from "../../steps/domains/statement-ast.js";
 import { mapDefinitionsToDomains } from "../../domains/domains.js";
 import { buildConcernCatalog } from "../../domains/hypermedia.js";
 import { resolveOrigin } from "../../adapters/source-files.js";
+import { ACTION_STATUS } from "../../domains/action-status.js";
 
 const AT = new Date("2026-12-05T00:00:00.000Z");
 const PAGE = "Page";
@@ -120,7 +120,7 @@ describe("the dependency relations", () => {
 });
 
 /** The root invalidation of a write of the page `p1`, as its record states it. */
-const ROOT: TInvalidation = { ...(rootInvalidation({ label: PAGE, id: "p1" }, AT, Access.private) as unknown as TInvalidation), actionStatus: QUEUED_STATUS.active };
+const ROOT: TInvalidation = { ...(rootInvalidation({ label: PAGE, id: "p1" }, AT, Access.private) as unknown as TInvalidation), actionStatus: ACTION_STATUS.active };
 const dependent = (id: string, accessLevel: TDependent["accessLevel"]): TDependent => ({ label: SUMMARY, id, accessLevel });
 
 describe("an invalidation's children", () => {
@@ -166,7 +166,7 @@ const standing = (id: string, accessLevel: TStandingQuery["accessLevel"], readKe
 	name: id,
 	statement: PAGES_READ,
 	accessLevel,
-	actionStatus: QUEUED_STATUS.completed,
+	actionStatus: ACTION_STATUS.completed,
 	attempts: 1,
 	scheduledTime: AT.toISOString(),
 	generatedAtTime: AT.toISOString(),
@@ -184,7 +184,7 @@ describe("a registered standing query", () => {
 			name: "the pages are held",
 			statement: PAGES_READ,
 			accessLevel: Access.opened,
-			actionStatus: QUEUED_STATUS.potential,
+			actionStatus: ACTION_STATUS.potential,
 			attempts: 0,
 			scheduledTime: AT.toISOString(),
 			verdict: null,
@@ -219,7 +219,7 @@ describe("a standing query a later write makes due again", () => {
 	it("removes the end of its last evaluation, so it is never scheduled after it ended", () => {
 		const later = new Date(AT.getTime() + 60_000);
 		const ended = { ...standing("pages", Access.private, ["key"]), endedAtTime: AT.toISOString() };
-		expect(dueQuery(ended, later)).toMatchObject({ actionStatus: QUEUED_STATUS.potential, attempts: 0, scheduledTime: later.toISOString(), endedAtTime: null });
+		expect(dueQuery(ended, later)).toMatchObject({ actionStatus: ACTION_STATUS.potential, attempts: 0, scheduledTime: later.toISOString(), endedAtTime: null });
 	});
 });
 

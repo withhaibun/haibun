@@ -163,7 +163,21 @@ const GRAPH_SOURCE_DOMAINS: TDomainDefinition[] = [
 
 export default class GraphSourceStepper extends AStepper implements IHasCycles {
 	description = "The graph a page reads: a query, a count over a span, the clustered sample a graph view draws, and the reads a federated peer serves.";
-	cycles: IStepperCycles = { getConcerns: () => ({ domains: GRAPH_SOURCE_DOMAINS }) };
+	cycles: IStepperCycles = {
+		getConcerns: () => ({
+			domains: GRAPH_SOURCE_DOMAINS,
+			phrases: {
+				getIndividualWithEdges: "get individual with edges",
+				getSelectValues: "get select values for",
+				getClusteredQuads: "get clustered quads of each type",
+				showAxioms: "show axioms of",
+				clusteredGraphHoldsFromSite: "clustered graph holds from site",
+				federateGraphReads: "federate graph reads",
+				density: "run shape",
+				graphQuery: "graph query",
+			},
+		}),
+	};
 
 	steps = declareSteps({
 		getIndividualWithEdges: {

@@ -6,6 +6,7 @@
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import { type CSSResult } from "lit";
 import { setupShuTest } from "./setup.js";
+import { counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { makeEntityDispatch } from "./setup.js";
 import { catalogOf } from "./catalog-fixture.js";
 import { SHU_TAG } from "../domains/elements.js";
@@ -15,6 +16,9 @@ import "../page/components/shu-column-pane.js";
 import type { ShuEntityColumn } from "../page/components/shu-entity-column.js";
 import "../page/components/shu-entity-column.js";
 import type { TRecordClaim } from "../page/domains/claims.js";
+
+/** A description longer than the page is tall, so the column scrolls and the sections after the body follow it. */
+const DESCRIPTION = Array.from({ length: 12 }, (_, n) => `Paragraph ${n + 1}: a task the reasoner proved consistent with the ontology.`).join("\n\n");
 
 const CLAIMS: readonly TRecordClaim[] = [
 	{
@@ -28,7 +32,14 @@ const CLAIMS: readonly TRecordClaim[] = [
 
 setupShuTest({
 	dispatch: makeEntityDispatch({
-		entity: () => ({ "@id": "haibun:task/t1", "@type": "Task", description: "a task the reasoner proved consistent with the ontology" }),
+		entity: () => ({
+			vertex: { "@id": "haibun:task/t1", "@type": "Task", description: DESCRIPTION },
+			edges: [],
+			incomingCount: counted(0),
+			stale: { invalidation: null },
+			corrected: { correction: null },
+			taskStates: { tasks: [] },
+		}),
 		claims: (subject) => (subject === "Task:t1" ? CLAIMS : []),
 		concerns: catalogOf({ types: ["Task"], rels: { Task: { description: "content" } }, fieldMedia: { Task: { description: MEDIA_TYPE.markdown } } }),
 	}) as never,

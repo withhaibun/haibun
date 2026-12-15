@@ -31,6 +31,7 @@ export class RecorderStepper extends AStepper implements IHasOptions, IHasCycles
 	private webPlaywright?: WebPlaywright;
 
 	cycles = {
+		getConcerns: () => ({ phrases: { startRecording: "record interactions", stopRecording: "stop recording" } }),
 		startFeature: async (): Promise<void> => {
 			if (!this.recording) return;
 			const steppers = this.getWorld().runtime.steppers as AStepper[] | undefined;

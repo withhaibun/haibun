@@ -116,6 +116,7 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 			this.appPaths.clear();
 		},
 		getConcerns: () => ({
+			phrases: { serveShuApp: "serve shu app", showShuApps: "show shu apps", showPolymorphicGraphView: "show polymorphic graph view", getGraphLayout: "get graph layout" },
 			targets: SHU_TARGET_DECLARATIONS,
 			domains: [
 				// shu's views: each domain that declares a component is a view, which its Domain record states and the views

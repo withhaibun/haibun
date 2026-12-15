@@ -914,6 +914,7 @@ describe("a discussion of a badge", () => {
 		incomingCount: counted(0),
 		stale: { invalidation: null },
 		corrected: { correction: null },
+		taskStates: { tasks: [] },
 	});
 	const assume = (pane: Driven) => pane.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["chat-assume-otherwise"])) ?? null;
 

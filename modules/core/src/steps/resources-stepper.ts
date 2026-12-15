@@ -144,6 +144,16 @@ const cycles = (stepper: ResourcesStepper): IStepperCycles => ({
 	beforeStep: (beforeStep) => stepper.readFeatureProse(beforeStep),
 	afterStep: () => stepper.requiredGate(),
 	getConcerns: () => ({
+		phrases: {
+			checkCitations: "check citations resolve",
+			statements: "statements with",
+			note: "note on",
+			annotate: "annotate quoting",
+			annotateLinking: "annotate linking",
+			annotateNote: "annotate note",
+			recallClaim: "recall because",
+			annotations: "read the record's annotations",
+		},
 		domains: [
 			bodyDomainDefinition,
 			revisionDomainDefinition,

@@ -112,6 +112,7 @@ export const DOMAIN_INVALIDATION = "invalidation";
 
 /** The domain of a standing query, which the staleness engine evaluates and a line that applies a waypoint whose proof reads registers. */
 export const standingQueryDomainDefinition: TDomainDefinition = declareDomain({
+	noun: { singular: "standing query", plural: "standing queries" },
 	selectors: ["standing-query"],
 	schema: StandingQuerySchema,
 	description:
@@ -151,6 +152,7 @@ export const standingQueryDomainDefinition: TDomainDefinition = declareDomain({
 
 export const INVALIDATION_DOMAINS: TDomainDefinition[] = [
 	declareDomain({
+		noun: { singular: "invalidation", plural: "invalidations" },
 		selectors: [DOMAIN_INVALIDATION],
 		schema: InvalidationSchema,
 		description:

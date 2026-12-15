@@ -257,32 +257,35 @@ export const servedIdOf = ({ id, fields }: THeldRecord): string => (typeof field
  *  instance served, and a read states that `@id`, or the record's id where the page holds a record the instance didn't serve. */
 export function readDeclarationsOfCatalog(catalog: TConcernCatalog): TReadDeclarations {
 	const concerns = Object.values(catalog.persisted);
+	const derived = new Map<string, TReadDeclaration | undefined>();
+	const declarationOf = (label: string): TReadDeclaration | undefined => {
+		const concern = catalog.persisted[label];
+		if (!concern) return undefined;
+		const properties = Object.fromEntries(concern.queryable.map((field) => [field, [REACHED_BY.filter]]));
+		const references = Object.fromEntries(Object.entries(concern.edges).map(([relation, edge]) => [relation, edge.targets]));
+		const edges = edgeDeclarationsOf(
+			Object.fromEntries(Object.entries(concern.edges).map(([relation, { targets, owns, reference, functional }]) => [relation, { range: targets, owns, reference, functional }])),
+		);
+		const title = titledByOf(concern);
+		const rels = withUniversalLabel(Object.fromEntries(Object.entries(concern.properties).map(([field, prop]) => [field, prop.rel])));
+		return {
+			id: concern.idField,
+			surface: { label, properties, references },
+			defaultSort: concern.defaultOrder.field,
+			sortable: concern.sortable,
+			...(title ? { title } : {}),
+			rels,
+			edges,
+			threadEdges: threadEdgesOf(concern),
+		};
+	};
 	return {
 		types: unique(concerns.map(({ label }) => label)),
 		relations: unique(concerns.flatMap(({ edges }) => Object.keys(edges))),
 		idOf: servedIdOf,
 		of(label) {
-			const concern = catalog.persisted[label];
-			if (!concern) return undefined;
-			const properties = Object.fromEntries(concern.queryable.map((field) => [field, [REACHED_BY.filter]]));
-			const references = Object.fromEntries(Object.entries(concern.edges).map(([relation, edge]) => [relation, edge.targets]));
-			const edges = edgeDeclarationsOf(
-				Object.fromEntries(
-					Object.entries(concern.edges).map(([relation, { targets, owns, reference, functional }]) => [relation, { range: targets, owns, reference, functional }]),
-				),
-			);
-			const title = titledByOf(concern);
-			const rels = withUniversalLabel(Object.fromEntries(Object.entries(concern.properties).map(([field, prop]) => [field, prop.rel])));
-			return {
-				id: concern.idField,
-				surface: { label, properties, references },
-				defaultSort: concern.defaultOrder.field,
-				sortable: concern.sortable,
-				...(title ? { title } : {}),
-				rels,
-				edges,
-				threadEdges: threadEdgesOf(concern),
-			};
+			if (!derived.has(label)) derived.set(label, declarationOf(label));
+			return derived.get(label);
 		},
 	};
 }

@@ -89,6 +89,7 @@ export function artifactOf(artifact: Record<string, unknown>): TArtifactLine {
 }
 
 export const runArtifactDomainDefinition: TDomainDefinition = declareDomain({
+	noun: { singular: "artifact", plural: "artifacts" },
 	selectors: [RUN_ARTIFACT_DOMAIN],
 	schema: RunArtifactSchema,
 	description:

@@ -12,7 +12,6 @@ import { mapDefinitionsToDomains } from "../../domains/domains.js";
 import { resolveOrigin } from "../../adapters/source-files.js";
 import { VERDICT, type TVerdict } from "../../domains/protocol.js";
 import { inTestStep, OPEN_TEST_LEVELS, storeOfDomains } from "../../test/declared-types.js";
-import { QUEUED_STATUS } from "../domains/queue.js";
 import { NODE_KEY, WRITE_VERB, curieOf, referenceTo, type TUnitWrite, type TWriteVerb } from "../domains/unit.js";
 import { registeredWaypointQuery, rootInvalidation, standingQueryIdOf, waypointQueryIdOf } from "../derivations/dependencies.js";
 import { writeAll } from "./write-many.js";
@@ -66,6 +65,7 @@ import { getDefaultWorld } from "../../test/lib.js";
 import { setStepperWorldsAndDomains } from "../../domains/util.js";
 import { holdStalenessStore } from "../domains/write-queues.js";
 import { StalenessStepper } from "../staleness-stepper.js";
+import { ACTION_STATUS } from "../../domains/action-status.js";
 
 const AT = new Date("2026-12-05T00:00:00.000Z");
 const [PAGE, SUMMARY, DIGEST] = ["Page", "Summary", "Digest"];
@@ -215,8 +215,8 @@ describe("the staleness engine", () => {
 		expect(await written(ports, WRITE_VERB.merge, PAGE, "p1")).toBe(1);
 		expect(await settled(ports)).toEqual([2, 2]);
 		const of = async (label: string, id: string) => store.readRecord(InvalidationRecord, invalidationIdOf({ label, id }, AT.toISOString()), AccessQuery.all);
-		expect(await of(PAGE, "p1")).toMatchObject({ depth: 0, accessLevel: Access.private, actionStatus: QUEUED_STATUS.completed });
-		expect(await of(SUMMARY, "s1")).toMatchObject({ depth: 1, accessLevel: Access.public, actionStatus: QUEUED_STATUS.completed });
+		expect(await of(PAGE, "p1")).toMatchObject({ depth: 0, accessLevel: Access.private, actionStatus: ACTION_STATUS.completed });
+		expect(await of(SUMMARY, "s1")).toMatchObject({ depth: 1, accessLevel: Access.public, actionStatus: ACTION_STATUS.completed });
 		expect(await of(DIGEST, "d1")).toMatchObject({ depth: 2, accessLevel: Access.private });
 		expect(await of(DIGEST, "d2")).toMatchObject({ depth: 3, accessLevel: Access.private });
 		const { total } = await store.readRecords({ label: INVALIDATION_LABEL, bound: pageBound(10), accessLevel: AccessQuery.all });
@@ -271,7 +271,7 @@ describe("the staleness engine", () => {
 		const refused = { cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.dependents, stated: String(INVALIDATION_FANOUT + 1), held: String(INVALIDATION_FANOUT) };
 		const remedy = individualRemedy({ persistedAs: PAGE, id: "p1" });
 		expect(await store.readRecord(InvalidationRecord, invalidationIdOf({ label: PAGE, id: "p1" }, AT.toISOString()), AccessQuery.all)).toMatchObject({
-			actionStatus: QUEUED_STATUS.failed,
+			actionStatus: ACTION_STATUS.failed,
 			refused,
 			remedy,
 			error: refusalSaid(refused, remedy),
@@ -287,7 +287,7 @@ describe("the staleness engine", () => {
 			id: PAGES,
 			name: WAYPOINT_QUERY,
 			statement: PAGES_READ,
-			actionStatus: QUEUED_STATUS.potential,
+			actionStatus: ACTION_STATUS.potential,
 			attempts: 0,
 			scheduledTime: AT.toISOString(),
 			generatedAtTime: AT.toISOString(),
@@ -297,7 +297,7 @@ describe("the staleness engine", () => {
 		expect(await store.readRecord(StandingQueryRecord, PAGES, AccessQuery.all)).toMatchObject({
 			verdict: VERDICT.refuted,
 			readKeys: [PAGE, SHOWN],
-			actionStatus: QUEUED_STATUS.completed,
+			actionStatus: ACTION_STATUS.completed,
 		});
 		const held = await recordOf(store, STANDING_QUERY_LABEL, PAGES, AccessQuery.all);
 		expect(held?.[STANDING_QUERY_EDGE.evaluatedBy], "the standing query links the step record of its evaluation").toEqual([referenceTo(SEQ_PATH_LABEL, evaluationStep(1))]);
@@ -330,7 +330,7 @@ describe("the staleness engine", () => {
 		const { store, ports, evaluated } = engine(verdicts);
 		const due = {
 			statement: PAGES_READ,
-			actionStatus: QUEUED_STATUS.potential,
+			actionStatus: ACTION_STATUS.potential,
 			attempts: 0,
 			scheduledTime: AT.toISOString(),
 			generatedAtTime: AT.toISOString(),
@@ -347,7 +347,7 @@ describe("the staleness engine", () => {
 		expect(asserted.total, "the waypoint's evaluation asserts, and the watched query's under the same name doesn't").toBe(1);
 		expect(JSON.stringify(asserted.vertices)).toContain(curieOf({ label: STANDING_QUERY_LABEL, id: WAYPOINT }));
 		expect(await store.readRecord(StandingQueryRecord, FORGED, AccessQuery.all), "the forged query is refused with the declared statement").toMatchObject({
-			actionStatus: QUEUED_STATUS.failed,
+			actionStatus: ACTION_STATUS.failed,
 			refused: { cause: REFUSAL_CAUSE.mismatch, field: "statement", expected: OTHER_READ.line, stated: PAGES_READ.line },
 			remedy: individualRemedy({ persistedAs: STANDING_QUERY_LABEL, id: FORGED }),
 		});
@@ -509,7 +509,7 @@ describe("the staleness engine", () => {
 		const due = {
 			name: WAYPOINT_QUERY,
 			statement: PAGES_READ,
-			actionStatus: QUEUED_STATUS.potential,
+			actionStatus: ACTION_STATUS.potential,
 			attempts: 0,
 			scheduledTime: AT.toISOString(),
 			generatedAtTime: AT.toISOString(),
@@ -604,9 +604,9 @@ describe("the staleness engine", () => {
 		await settled(ports);
 		expect(redispatched, "the step cell alone is dispatched again").toEqual([cell]);
 		expect(await store.readRecord(NoteRecord, cell, AccessQuery.all), "the cell states the path of the step that ran").toMatchObject({ seqPath: "0.0.1" });
-		expect(await invalidationOf(cell)).toMatchObject({ actionStatus: QUEUED_STATUS.completed });
+		expect(await invalidationOf(cell)).toMatchObject({ actionStatus: ACTION_STATUS.completed });
 		expect(await stale(answer), "a model's turn stays flagged for its control").toMatchObject({ depth: 1 });
-		expect(await invalidationOf(answer)).toMatchObject({ actionStatus: QUEUED_STATUS.completed });
+		expect(await invalidationOf(answer)).toMatchObject({ actionStatus: ACTION_STATUS.completed });
 
 		later();
 		expect(await written(ports, WRITE_VERB.merge, NOTE_LABEL, cell), "the engine's write of the flagged cell joins the queue").toBe(1);
@@ -627,7 +627,7 @@ describe("the staleness engine", () => {
 		if (refusedCell === undefined) throw new Error("the tick dispatched every cell again");
 		const refused = { cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.redispatches, stated: String(REDISPATCH_BOUND + 1), held: String(REDISPATCH_BOUND) };
 		const remedy = individualRemedy({ persistedAs: NOTE_LABEL, id: refusedCell });
-		expect(await invalidationOf(refusedCell)).toMatchObject({ actionStatus: QUEUED_STATUS.failed, refused, remedy, error: refusalSaid(refused, remedy) });
+		expect(await invalidationOf(refusedCell)).toMatchObject({ actionStatus: ACTION_STATUS.failed, refused, remedy, error: refusalSaid(refused, remedy) });
 		expect(await stale(refusedCell), "the refused cell stays flagged").toMatchObject({ depth: 1 });
 		const seqPaths = await Promise.all(cells.map(async (cell) => (await store.readRecord(NoteRecord, cell, AccessQuery.all))?.seqPath));
 		expect(

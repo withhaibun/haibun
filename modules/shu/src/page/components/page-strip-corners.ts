@@ -160,6 +160,9 @@ export class PageStripCorners implements ReactiveController {
 	#unsubDrawer?: () => void;
 	#unsubRegistry?: () => void;
 	#trigger: HTMLElement | null = null;
+	/** The last pointer press on the page, and where along its control a menu opened by it stands while it is open. */
+	#lastPress: { x: number; path: EventTarget[] } | null = null;
+	#pressedX: number | null = null;
 	#viewDrawer: Extract<TViewDrawerUpdate, { shown: true }> | null = null;
 	/** The line an open drawer stands beside, with what ends the drawer's following of that line's size. */
 	#followed: { line: Element; stop: () => void } | null = null;
@@ -229,7 +232,7 @@ export class PageStripCorners implements ReactiveController {
 		if (pane === null) return this.close();
 		void pane.updateComplete.then(() => {
 			if (!this.#host.isConnected || this.#open !== CORNER.COLUMN_ACTIONS || this.#deps.activePane() !== pane) return;
-			const control = pane.renderRoot.querySelector<HTMLElement>(targetSelector(SHU_TARGETS["pane-actions"]));
+			const control = columnActionsControl(pane);
 			if (control === null) throw new Error("Column actions require the active pane's opening control");
 			this.#show(control);
 		});
@@ -296,6 +299,7 @@ export class PageStripCorners implements ReactiveController {
 		if (popover?.matches(":popover-open")) popover.hidePopover();
 		if (returnFocus) this.#trigger?.focus();
 		this.#trigger = null;
+		this.#lastPress = null;
 		this.#host.requestUpdate();
 	}
 
@@ -408,14 +412,14 @@ export class PageStripCorners implements ReactiveController {
 		</span>`;
 	}
 
-	/** Column actions apply to the active pane: its tap actions, then the steps its view offers on what it shows, as acts and
-	 *  reads. Global tap actions remain selected until a target is pressed. */
+	/** Column actions apply to the active pane: its tap actions in one row, then the steps its view offers on what it shows, each
+	 *  group (acts, reads) a list under them. Global tap actions remain selected until a target is pressed. */
 	#tapActionsTemplate(column: boolean): TemplateResult {
 		const { primed } = getPageTapAction().state.get();
 		const active = this.#deps.activePane();
 		const view = column ? active?.columnView : undefined;
 		const offered = view instanceof ShuElement ? view.columnActions() : [];
-		return html`<span class="tap-actions-toolbar" ${roleOf("toolbar", column ? COLUMN_ACTIONS_LABEL : TAP_ACTIONS_LABEL)} data-tap-toolbar>
+		return html`<div class="tap-actions-menu"><span class="tap-actions-toolbar" ${roleOf("toolbar", column ? COLUMN_ACTIONS_LABEL : TAP_ACTIONS_LABEL)} data-tap-toolbar>
 			${TAP_ACTION_BUTTONS.map(({ action, label, concern }) => {
 				const columnTarget = column ? this.#columnTarget(action) : null;
 				if (column && columnTarget === null) return nothing;
@@ -434,7 +438,7 @@ export class PageStripCorners implements ReactiveController {
 				legend,
 				offered.filter((a) => a.asks === asks),
 			),
-		)}`;
+		)}</div>`;
 	}
 
 	/** One group of the steps the active column offers, as native buttons under its legend; a press closes the drawer first. */
@@ -505,12 +509,14 @@ export class PageStripCorners implements ReactiveController {
 		return this.#host.renderRoot.querySelector<HTMLElement>(".corner-popover");
 	}
 
-	/** A press outside the strip closes an open picker, and leaves a panel open. A tap action takes the click of a press on a
-	 *  pane, so the press closes the picker. */
+	/** A press outside the strip and the open picker's control closes the picker, and leaves a panel open. A tap action takes the
+	 *  click of a press on a pane, so the press closes the picker. */
 	#onDocumentPress = (e: Event): void => {
 		const path = e.composedPath();
-		if (this.#open === CORNER.COLUMN_ACTIONS && path.some((node) => node instanceof Element && node.localName === SHU_TAG.COLUMN_PANE)) return;
-		if (this.#open && CORNER_DISMISS[this.#open] === CLICK_AWAY && !path.includes(this.#host) && (this.#trigger === null || !path.includes(this.#trigger))) this.close();
+		if (e instanceof MouseEvent) this.#lastPress = { x: e.clientX, path };
+		const pane = this.#open === CORNER.COLUMN_ACTIONS ? this.#deps.activePane() : null;
+		const control = pane === null ? this.#trigger : columnActionsControl(pane);
+		if (this.#open && CORNER_DISMISS[this.#open] === CLICK_AWAY && !path.includes(this.#host) && (control === null || !path.includes(control))) this.close();
 	};
 
 	#onColumnState = (e: Event): void => {
@@ -526,8 +532,12 @@ export class PageStripCorners implements ReactiveController {
 	#show(control: HTMLElement): void {
 		const popover = this.#popover();
 		if (!popover) throw new Error("page-strip: corner popover missing from the rendered template");
+		if (this.#trigger !== control) this.#pressedX = this.#open === CORNER.COLUMN_ACTIONS && this.#lastPress?.path.includes(control) ? this.#lastPress.x : null;
 		this.#trigger = control;
 		const rect = control.getBoundingClientRect();
+		// A menu a pointer opened stands just past its control at the point pressed, so the control stays clear to close it; opened from the
+		// keyboard, it stands clear of its control's line.
+		if (this.#pressedX !== null) return placeAtPress(popover, this.#pressedX, rect);
 		if (this.#open === CORNER.COLUMN_ACTIONS || this.#open === CORNER.VIEW_SETTINGS) {
 			// The drawer stands clear of the line that holds its control, which can be taller than the control, such as a line with a
 			// growing text input beside it.
@@ -549,6 +559,20 @@ export class PageStripCorners implements ReactiveController {
 		popover.style.bottom = `${window.innerHeight - available}px`;
 		popover.style.right = `${withinWidth(window.innerWidth - rect.right, size.width)}px`;
 	}
+}
+
+/** The control that opens `pane`'s column actions, once the pane renders it. */
+const columnActionsControl = (pane: ShuColumnPane): HTMLElement | null => pane.renderRoot.querySelector<HTMLElement>(targetSelector(SHU_TARGETS["pane-actions"]));
+
+/** Show `popover` with a corner at `x` just below `control`, or just above it where the popover doesn't fit below, and right of `x`, or left of it
+ *  where the popover doesn't fit right of it. */
+function placeAtPress(popover: HTMLElement, x: number, control: DOMRect): void {
+	const below = Math.max(0, window.innerHeight - control.bottom - POPOVER_GAP);
+	const above = Math.max(0, control.top - POPOVER_GAP);
+	const size = showUnplaced(popover, Math.max(below, above));
+	if (size.height <= below || below >= above) popover.style.top = `${control.bottom + POPOVER_GAP}px`;
+	else popover.style.bottom = `${window.innerHeight - control.top + POPOVER_GAP}px`;
+	popover.style.left = `${withinWidth(x + size.width <= window.innerWidth - POPOVER_GAP ? x : x - size.width, size.width)}px`;
 }
 
 /** Show `popover` at most `maxHeight` tall with each edge left to the layout, and return its size, by which it is then placed. */
