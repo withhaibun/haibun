@@ -18,7 +18,7 @@ import {
 	authorityPort,
 } from "../controllers/page-authority-controller.js";
 import { heldOwnRootActions, requiredActionOf } from "../../controllers/registry-controller.js";
-import { DELEGATIONS_READ_METHOD } from "@haibun/core/lib/domains/authority-types.js";
+import { DELEGATIONS_READ_ACTION, DELEGATIONS_READ_METHOD } from "@haibun/core/lib/domains/authority-types.js";
 import { holdInvocationSigner } from "../root.js";
 import { httpInvocationSigner } from "../adapters/invocation-signer.js";
 import { CLIENT_LOG_METHOD, RECORD_BLIPS_METHOD } from "../../domains/page-calls.js";
@@ -142,6 +142,21 @@ describe("a delegation another page gives", () => {
 		expect((await pageAuthorityReady())?.delegations, "what a later read of the page's authority returns").toEqual([renewed]);
 		expect(pageMay("Read:private")).toBe(true);
 		expect(await signedHeaders(call("Read:private"))).toBeDefined();
+	});
+
+	it("signs under a held delegation for an own-root action when the page holds one, and falls back to its own root when it doesn't", async () => {
+		const CHALLENGE = "DelegationStepper:requestChallenge";
+		const challengeRequest = { url: `${SITE}/rpc/DelegationStepper-requestChallenge`, method: "POST", headers: { host: "localhost:8123" }, body: "{}" };
+		const delegationsRequest = { url: `${SITE}/rpc/${DELEGATIONS_READ_METHOD}`, method: "POST", headers: { host: "localhost:8123" }, body: "{}" };
+		const preOpenDelegations = await authorityPort().prove(DELEGATIONS_READ_ACTION, [DELEGATIONS_READ_ACTION])(delegationsRequest);
+		expect(preOpenDelegations["capability-invocation"], "reading delegations uses own root before authority is opened").toContain('zcap id="urn:zcap:root:');
+		await opened([]);
+		const withoutDelegation = await authorityPort().prove(CHALLENGE, [CHALLENGE])(challengeRequest);
+		expect(withoutDelegation["capability-invocation"], "falls back to own root when no delegation allows the action").toContain('zcap id="urn:zcap:root:');
+		forgetPageAuthority();
+		await opened([{ ...delegatedAll, parentCapability: `urn:zcap:root:${encodeURIComponent(SITE)}` }]);
+		const withDelegation = await authorityPort().prove(CHALLENGE, [CHALLENGE])(challengeRequest);
+		expect(withDelegation["capability-invocation"], "prefers held delegation over own root when one allows the action").toContain('capability="');
 	});
 
 	it("refuses a delegation to another key, and one given before the page read what it holds", async () => {
