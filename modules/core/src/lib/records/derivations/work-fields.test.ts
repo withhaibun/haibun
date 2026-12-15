@@ -14,6 +14,7 @@ describe("the work a record states", () => {
 			[LinkRelations.START_TIME.rel, AT],
 			[LinkRelations.END_TIME.rel, LATER],
 			[LinkRelations.ESTIMATED_DURATION.rel, "PT3H"],
+			[LinkRelations.AGENT.rel, "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK"],
 			[LinkRelations.REQUIRES.rel, "first"],
 			[LinkRelations.DEPENDS_ON.rel, "second"],
 			[LinkRelations.FORECAST_START.rel, AT],
@@ -25,6 +26,7 @@ describe("the work a record states", () => {
 			ends: [Date.parse(LATER)],
 			estimatedDuration: "PT3H",
 			effortMs: 3 * HOUR,
+			agent: "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK",
 			requires: ["first", "second"],
 			forecast: { start: Date.parse(AT), end: Date.parse(LATER) },
 		});
