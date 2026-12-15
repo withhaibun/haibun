@@ -33,7 +33,7 @@ import { OPEN_ADDRESS, type TPageRefusal } from "../../domains/refusal.js";
 import { pageConcern } from "../../../domains/concern-targets.js";
 import { VIEW } from "../domains/views.js";
 import { MAX_PER_TYPE_LIMIT } from "../domains/snapshot.js";
-import { anyOf, hasValue, manchesterOf, type TClassExpression } from "@haibun/core/lib/records/domains/class-expression.js";
+import { anyOf, hasValue, manchesterOf } from "@haibun/core/lib/records/domains/class-expression.js";
 import { typesOfGroups } from "../derivations/graph-filter.js";
 import { UNFINISHED_STATUSES } from "@haibun/core/lib/domains/action-status.js";
 
@@ -203,21 +203,14 @@ export function ganttSceneTypes(): string[] {
 		.sort();
 }
 
-// U-DECISION: the working set of a task type is its open records and the records they require, stated as one class expression over the
-// type's declared status field and dependency edges, so a long plan draws what remains and a reader shows every record by clearing it.
-/** Returns the class expression of the task type's working set: the records whose status field states an open status, and the records
- *  an open one requires through an edge beneath `time:intervalAfter`. Undefined where the type declares no status field. */
+// U-DECISION: the working set of a task type is its open records, stated as one class expression over the type's declared status
+// field, so a long plan draws what remains and a reader shows every record by clearing it. What each record waits for is the
+// prerequisites its read states (core `task-state.ts`), which the view links, so the set derives no prerequisite of its own.
+/** Returns the class expression of the task type's working set: the records whose status field states an open status. Undefined where
+ *  the type declares no status field. */
 export function workingSetOf(type: string): string | undefined {
 	const status = Object.entries(getTypeRels()[type] ?? {}).find(([, rel]) => isSubPropertyOf(rel, TASK.status.rel))?.[0];
-	if (status === undefined) return undefined;
-	const open = anyOf(UNFINISHED_STATUSES.map((value) => hasValue(status, value)));
-	const dependencies = edgeEntriesOf(type)
-		.map(([edge]) => edge)
-		.filter((edge) => {
-			const rel = getFieldRel(type, edge);
-			return rel !== undefined && isSubPropertyOf(rel, TASK.after.rel);
-		});
-	return manchesterOf(anyOf([open, ...dependencies.map((property): TClassExpression => ({ property, inverse: true, some: open }))]));
+	return status === undefined ? undefined : manchesterOf(anyOf(UNFINISHED_STATUSES.map((value) => hasValue(status, value))));
 }
 
 /** The working set of each of `types` that states one, by type. */
