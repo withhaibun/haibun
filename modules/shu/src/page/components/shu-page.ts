@@ -42,6 +42,7 @@ import { PaneOpenSchema } from "../derivations/pane-kinds.js";
 import { indexMinimizedAtOpening } from "../derivations/address.js";
 import "./shu-page-key.js";
 import "./shu-column-strip.js";
+import { shuButtonCss } from "./styles.js";
 import "./shu-column-pane.js";
 import "./shu-graph-query.js";
 import "./shu-index-summary.js";
@@ -54,7 +55,8 @@ import "./shu-live-region.js";
  *  end above the pane; it is 0 where a pane isn't docked. */
 const LAYOUT_STYLE = `.app-container { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; position: relative; }
 .app-container > shu-column-strip { flex: 1; min-height: 0; margin-bottom: var(${DOCK_FOOTPRINT}, 0px); }
-.keyed-page { padding: var(--shu-space-5); max-width: var(--shu-reading-w); }`;
+.keyed-page { padding: var(--shu-space-5); max-width: var(--shu-reading-w); }
+${shuButtonCss(".keyed-page button")}`;
 
 /** The id of the page's layout stylesheet in the document. */
 const LAYOUT_STYLE_ID = "shu-page-layout";

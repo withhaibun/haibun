@@ -224,7 +224,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		.fields-table { margin: var(--shu-space-1) 0 var(--shu-space-2); }
 		.field-json { margin: 0; padding: var(--shu-space-2); background: var(--shu-bg-soft); border-radius: var(--shu-radius); font-size: var(--shu-font-sm); white-space: pre-wrap; word-break: break-word; overflow-x: auto; }
 		.literal-body { margin: var(--shu-space-2) 0 0; padding: var(--shu-space-2); background: var(--shu-bg-soft); border-radius: var(--shu-radius); white-space: pre-wrap; word-break: break-word; overflow-x: auto; }
-		.field-name { white-space: nowrap; color: var(--shu-fg-faded); width: calc(5 * var(--shu-space-6)); font-size: var(--shu-font-sm); }
+		.field-name { white-space: nowrap; color: var(--shu-fg-muted); width: calc(5 * var(--shu-space-6)); font-size: var(--shu-font-sm); }
 		.vocab { font-size: var(--shu-font-xs); padding: 0 var(--shu-space-1); border-radius: var(--shu-radius); }
 		.vocab-standard { color: var(--shu-accent); background: var(--shu-accent-soft); }
 		.vocab-haibun { color: var(--shu-fg-faded); }
