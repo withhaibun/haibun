@@ -259,11 +259,14 @@ export const SHU_REDUCED_MOTION_CSS = `@media ${REDUCED_MOTION_QUERY} {
 	:host, *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }`;
 
-/** The look of a native text button that `button` selects: bordered on the elevated background, as the design review's "a native
+/** The size of a native control: the text of its surroundings, and the least width and height a pointer can press. */
+const CONTROL_SIZE_CSS = "font: inherit; min-width: var(--shu-control-target); min-height: var(--shu-control-target);";
+
+/** The look and size of a native text button that `button` selects: bordered on the elevated background, as the design review's "a native
  *  button with shared styling is already a control" states. A shadow root's base sheet states it for every button, and a page
  *  rendered in the document states it for its own. The icon button's more specific rule keeps its square look. */
 export const shuButtonCss = (button: string): string =>
-	`${button} { padding: 0 var(--shu-space-3); color: var(--shu-fg); background: var(--shu-bg-elevated); border: var(--shu-border-w) solid var(--shu-border-strong); border-radius: var(--shu-radius); cursor: pointer; }
+	`${button} { ${CONTROL_SIZE_CSS} padding: 0 var(--shu-space-3); color: var(--shu-fg); background: var(--shu-bg-elevated); border: var(--shu-border-w) solid var(--shu-border-strong); border-radius: var(--shu-radius); cursor: pointer; }
 	${button}:hover:not(:disabled) { background: var(--shu-bg-hover); }
 	${button}:disabled { color: var(--shu-fg-faded); cursor: default; }`;
 
@@ -276,7 +279,7 @@ export const SHU_BASE = `
 		color: var(--shu-fg);
 		line-height: 1.5;
 	}
-	button, input, select, textarea { font: inherit; min-width: var(--shu-control-target); min-height: var(--shu-control-target); }
+	input, select, textarea { ${CONTROL_SIZE_CSS} }
 	${shuButtonCss("button")}
 	input[type="checkbox"], input[type="radio"], ::slotted(input[type="checkbox"]), ::slotted(input[type="radio"]) {
 		width: 1em; height: 1em; min-width: 1em; min-height: 1em;

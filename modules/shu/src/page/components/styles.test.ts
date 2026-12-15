@@ -2,7 +2,7 @@
 import { describe, expect, test, vi } from "vitest";
 import { html, render } from "lit";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { iconToggle, shuBaseStyles, SHU_BASE, SHU_TOKENS, installShuTokens } from "./styles.js";
+import { iconToggle, shuBaseStyles, shuButtonCss, SHU_BASE, SHU_TOKENS, installShuTokens } from "./styles.js";
 import { THEMES, contrastRatio, hexTokens, themeBlock, type TTheme } from "./theme-tokens.test-fake.js";
 
 describe("shared icon controls", () => {
@@ -48,11 +48,16 @@ describe("the theme palettes", () => {
 });
 
 describe("the base sheet", () => {
-	test("keeps the browser's control presentation while sharing typography and minimum targets (CA4D14)", () => {
+	test("keeps the browser's field presentation while sharing typography and minimum targets (CA4D14)", () => {
 		expect(SHU_BASE).not.toMatch(/appearance/);
-		const controls = SHU_BASE.match(/button, input, select, textarea\s*\{([^}]+)\}/)?.[1];
-		expect(controls).toBeDefined();
-		expect(controls).not.toMatch(/(?:background|border|color|padding|radius)\s*:/);
+		const fields = SHU_BASE.match(/input, select, textarea\s*\{([^}]+)\}/)?.[1];
+		expect(fields).toMatch(/min-height: var\(--shu-control-target\)/);
+		expect(fields).not.toMatch(/(?:background|border|color|padding|radius)\s*:/);
+	});
+
+	test("sizes a button that takes the shared look as a field, so a page's own button is as tall as a view's", () => {
+		const [own, field] = [shuButtonCss(".page button").match(/\.page button \{([^}]+)\}/)?.[1], SHU_BASE.match(/input, select, textarea\s*\{([^}]+)\}/)?.[1]];
+		expect(own).toContain(field?.trim());
 	});
 
 	const paletteOf = (theme: TTheme): Map<string, string> => {
