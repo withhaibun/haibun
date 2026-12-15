@@ -83,7 +83,7 @@ import { assumedBadge, claimBadge, revokedBadge } from "../derivations/state-bad
 import type { TCorrectionRead, TStaleness } from "@haibun/core/lib/records/domains/individual-with-edges.js";
 import { BODY_READING_STYLE } from "../derivations/markdown.js";
 import { nameTpl, recordRef, typeRef } from "./shu-ref.js";
-import { fieldMediaOf } from "../controllers/catalog-controller.js";
+import { fieldMediaOf, getTitledBy } from "../controllers/catalog-controller.js";
 import { IncomingGroupsController } from "../controllers/incoming-groups-controller.js";
 import type { TIncomingGroup } from "../derivations/card-model.js";
 import "./shu-record-card.js";
@@ -655,9 +655,17 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 					),
 			),
 		];
+		// A type titled by an edge is headed by a link to the record the edge reaches, titled as that record is: the edge's own value
+		// is a reference to it. The heading states the field's page target, and the edge's row its edge's. A type titled by a field is
+		// headed by the field's value.
+		const through = getTitledBy(persistedAs)?.through === true;
+		const reached = (k: string): TShown => {
+			const target = this.edges.find((edge) => edge.type === k)?.target;
+			return target === undefined ? this.fieldValueTpl(copyTextOf(fields[k]), k) : linkTpl(this.edgeTargetHref(k, target), instanceLabel(target));
+		};
 		const titled = titles.map(
 			(k) =>
-				html`<h2 class="entity-title" data-concern=${SHU_CONCERNS["entity-field"]} data-concern-key=${k} data-copy=${k}>${nameTpl(copyTextOf(fields[k]), fieldMediaOf(persistedAs, k))}${this.fieldEvidence(k, fields[k] ?? [])}${this.fieldStatus(k, fields[k] ?? [])}</h2>`,
+				html`<h2 class="entity-title" data-concern=${SHU_CONCERNS["entity-field"]} data-concern-key=${k} data-copy=${k}>${through ? reached(k) : nameTpl(copyTextOf(fields[k]), fieldMediaOf(persistedAs, k))}${this.fieldEvidence(k, fields[k] ?? [])}${this.fieldStatus(k, fields[k] ?? [])}</h2>`,
 		);
 		// The record's level marks its header, beside its title, so a reader sees how widely it is shared before reading it, and
 		// whether that is the level its type declares.
