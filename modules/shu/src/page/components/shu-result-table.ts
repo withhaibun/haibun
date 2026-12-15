@@ -307,7 +307,8 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 						<shu-row-detail .record=${{ label: vlabel, id: vid }} .row=${v}></shu-row-detail>
 					</div>`
 				: nothing;
-		return html`${heading}<div
+		// The virtualizer places one element for each row, so the element of a row that heads a group also holds the heading.
+		return html`<div class="row-item">${heading}<div
 				class=${[ROW_CLASS, selected, dim].filter(Boolean).join(" ")}
 				${tablePart(TABLE_ROLE.row, { rowindex: rowIndex, selected: selected === "selected" })}
 				data-individual-id=${vid}
@@ -326,7 +327,7 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 				return html`<span class=${cellClass} ${tablePart(TABLE_ROLE.cell)} title=${value.text} data-concern=${concern}>${value.content}${j === 0 ? this.#readStatesTpl(v) : nothing}</span>`;
 			})}
 			${detail}
-		</div>`;
+		</div></div>`;
 	};
 
 	/** The field the rows are grouped by: the one the table groups by, else the type where the rows are of several types. */

@@ -223,6 +223,11 @@ describe("shu-result-table", () => {
 		el.updateState({ groupBy: "actionStatus" });
 		await settle(el);
 		expect(q(el, ".group-header").map((g) => (g.textContent ?? "").trim())).toEqual(["active", "completed"]);
+		const items = q(el, ".group-header").map((g) => g.parentElement);
+		expect(
+			items.map((item) => item?.querySelectorAll(".clickable-row").length),
+			"the virtualizer places a heading in the element of the row it heads",
+		).toEqual([1, 1]);
 	});
 
 	it("shows a selected row's detail for its record and row", async () => {
