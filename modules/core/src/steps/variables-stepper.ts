@@ -195,6 +195,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		},
 		compose: {
 			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
+			readsQualifiers: ["atAccess", "atStore"],
 			gwta: `compose {what: ${DOMAIN_VARIABLE_NAME}}( as {domain: ${DOMAIN_DOMAIN_KEY}})? with {template: ${DOMAIN_TEMPLATE}}`,
 			description:
 				"Sets the variable to the template with each placeholder filled by the value it names, in the stated domain, or as a string where the line doesn't state a domain. It refuses where a placeholder doesn't resolve or the domain rejects the value.",
@@ -222,6 +223,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		},
 		setFromStatement: {
 			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
+			readsQualifiers: ["atAccess", "atStore"],
 			gwta: `set {what: ${DOMAIN_VARIABLE_NAME}} from {statement: ${DOMAIN_STATEMENT}}`,
 			description:
 				"Proves the statement and sets the variable to the products it returns, as a structured value with dot-path access. It refuses where the statement fails or doesn't return products.",
@@ -247,6 +249,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		},
 		set: {
 			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
+			readsQualifiers: ["atAccess", "atStore"],
 			gwta: `set( ${SET_OPTION.empty})? {what: ${DOMAIN_VARIABLE_NAME}} to {value: ${DOMAIN_VALUE_TERM}}`,
 			description:
 				"Sets the variable to the value, or to the value a value term computes: x + n or x - n over numbers and variables, or the value after x, the next member of x's ordered set, which stays at the last member. The variable keeps the domain it already holds, and for a `set empty` line passes where the variable is already set. It refuses where a variable the term reads isn't set, a value it adds isn't a number, a value isn't a member of its ordered set, or the domain rejects the value.",
@@ -266,6 +269,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		},
 		setAs: {
 			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
+			readsQualifiers: ["atAccess", "atStore"],
 			gwta: `set( ${SET_OPTION.empty})? {what: ${DOMAIN_VARIABLE_NAME}} as( ${SET_OPTION.readOnly})? {domain: ${DOMAIN_DOMAIN_KEY}} to {value: ${DOMAIN_VARIABLE_VALUE}}`,
 			description:
 				"Sets the variable to the value in the stated domain, read-only where the line states it, and for a `set empty` line passes where the variable is already set. It refuses where the domain rejects the value.",
@@ -285,6 +289,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		},
 		unset: {
 			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
+			readsQualifiers: ["atStore"],
 			gwta: `unset {what: ${DOMAIN_VARIABLE_NAME}}`,
 			description: "Removes the variable from the feature, so a later read of it is refused as unset.",
 			action: async ({ what }) => {
@@ -294,6 +299,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		},
 		setRandom: {
 			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
+			readsQualifiers: ["atAccess", "atStore"],
 			precludes: [`${VariablesStepper.name}.set`],
 			gwta: `set( ${SET_OPTION.empty})? {what: ${DOMAIN_VARIABLE_NAME}} to {length: number} random characters`,
 			description: "Sets the variable to a random string of the stated length. It refuses where the length is under 1 or over 100.",
