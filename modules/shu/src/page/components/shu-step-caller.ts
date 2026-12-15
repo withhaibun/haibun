@@ -15,7 +15,7 @@
  * for the term the input holds, read again once a reader stops typing. A parameter that takes a list of texts, such as the lines of a
  * declaration, takes one item a line. A refusal whose remedy is an edit of one of the form's inputs marks that input and focuses it.
  */
-import { SHU_CONCERNS, stepCallKey } from "../../domains/concern-targets.js";
+import { pageConcern, SHU_CONCERNS, stepCallKey } from "../../domains/concern-targets.js";
 import { ARIA_PARTS } from "../../domains/aria.js";
 import { controlState, liveStatus, descriptionOf, labelledAs } from "./accessible-attributes.js";
 import { describedWithContract } from "@haibun/core/lib/contract.js";
@@ -407,7 +407,7 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 				params[param] = fixed.success && fields.success ? { ...fixed.data, ...fields.data } : built;
 			}
 		} catch (err) {
-			return this.#refuseInput(`invalid input: ${errorDetail(err)}`, {});
+			return this.#refuseInput(desc.method, `invalid input: ${errorDetail(err)}`, {});
 		}
 		const unfilled: Record<string, string> = {};
 		for (const [param, phrase] of phrases) {
@@ -415,16 +415,17 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 			for (const { name } of phraseParts(phrase)) if (phraseTerms[name] === undefined) unfilled[`${param}.${name}`] = "required";
 			params[param] = lineOfCall(phrase, phraseTerms);
 		}
-		if (Object.keys(unfilled).length > 0) return this.#refuseInput(`invalid input: fill ${Object.keys(unfilled).join(", ")}`, unfilled);
+		if (Object.keys(unfilled).length > 0) return this.#refuseInput(desc.method, `invalid input: fill ${Object.keys(unfilled).join(", ")}`, unfilled);
 		// The schema is the one the server exposes through the step's definition, so the form states each field's cause before a call.
 		const fieldErrors = validateStepInput(params, schema as Parameters<typeof validateStepInput>[1]);
-		if (fieldErrors.length > 0) return this.#refuseInput(`invalid input: ${fieldErrors.map((e) => `${e.field} ${e.message}`).join("; ")}`, collectFieldErrors(fieldErrors));
+		if (fieldErrors.length > 0)
+			return this.#refuseInput(desc.method, `invalid input: ${fieldErrors.map((e) => `${e.field} ${e.message}`).join("; ")}`, collectFieldErrors(fieldErrors));
 		await this.#send(desc.method, params);
 	}
 
 	/** Calls `method` with `params`, states what it returned or why it was refused, and reveals the form where it stays on the page. */
 	async #send(method: string, params: Record<string, unknown>): Promise<void> {
-		await this.#call.call(method, params);
+		await this.#call.call(method, params, pageConcern("step-call", this.#concernKey()));
 		const returned = this.#call.returned;
 		if (returned === undefined) {
 			const refusal = this.#call.refusal;
@@ -444,8 +445,8 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		}
 	}
 
-	#refuseInput(error: string, fieldErrors: Record<string, string>): void {
-		this.#call.refuseInput(error, fieldErrors);
+	#refuseInput(method: string, error: string, fieldErrors: Record<string, string>): void {
+		this.#call.refuseInput(method, pageConcern("step-call", this.#concernKey()), error, fieldErrors);
 		this.dispatchEvent(new CustomEvent(SHU_EVENT.STEP_ERROR, { bubbles: true, composed: true, detail: { error } satisfies TPageRefusal }));
 	}
 
@@ -797,9 +798,9 @@ export class ShuStepCaller extends ShuElement<typeof EmptyStateSchema> {
 		// The host carries its call's page target, and states the call's state, so a reader finds the form and reads how its call stands.
 		this.dataset.concern = SHU_CONCERNS["step-call"];
 		this.dataset.concernKey = this.#concernKey();
-		ariaFlag(this, SHU_ATTR.ARIA_BUSY, call.calling);
-		if (call.executed && !call.calling) this.setAttribute(SHU_ATTR.CALL_OUTCOME, refusal === undefined ? CALL_OUTCOME.result : CALL_OUTCOME.error);
+		if (call.executed && !call.calling) this.setAttribute(SHU_ATTR.CALL_OUTCOME, call.refusal === undefined ? CALL_OUTCOME.result : CALL_OUTCOME.error);
 		else this.removeAttribute(SHU_ATTR.CALL_OUTCOME);
+		ariaFlag(this, SHU_ATTR.ARIA_BUSY, call.calling);
 		return html`<div class="step-caller">
 			${call.executed ? html`<button type="button" class="dismiss-btn" title=${DISMISS_LABEL} ${labelledAs(DISMISS_LABEL)} @click=${() => this.remove()}>x</button>` : nothing}
 			${this.auto ? nothing : this.inline ? this.#renderInline(desc) : this.#renderForm(desc)}
