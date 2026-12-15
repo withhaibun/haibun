@@ -507,7 +507,8 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				processGrants: LAUNCHES_BROWSER,
 				capability: WEB_PLAYWRIGHT_ACTIONS.act,
 				gwta: `click {target: ${DOMAIN_PAGE_TARGET}}( using {mode: ${DOMAIN_CLICK_MODE}})?`,
-				description: "Clicks the located element with the pointer unless accessibility activation is named, which preserves pointer position and keyboard focus.",
+				description:
+					"Clicks the located element with the pointer; the double click of that mode selects a word of the text the element shows, and accessibility activation preserves pointer position and keyboard focus.",
 				contract: { changes: [] },
 				...ANSWERED_BY_THE_PAGE,
 				action: ({ target, mode }) => click(this.session, target, mode),

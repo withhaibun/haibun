@@ -6,6 +6,7 @@
  * validates every call again and rejects an invalid input with 422.
  */
 import { RecordSchema } from "@haibun/core/lib/domains/json-text.js";
+import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { BAR_MODES } from "../../domains/schemas.js";
 
 export type TFieldError = { field: string; message: string };
@@ -98,6 +99,9 @@ const SLASH = "/";
 /** The command that stops the running turn, as the ask pane's Stop control does. */
 export const STOP_COMMAND = "stop";
 export type TBarMode = (typeof BAR_MODES)[number];
+/** The label of a bar mode, as its name with its first letter capitalised: the ask mode's control reads "Ask". Both the actions bar's mode
+ *  selector and a column's offer of the ask name it through here, so the mode's name is spelled in one place. */
+export const barModeLabel = (mode: TBarMode): string => `${itemAt(mode, 0).toUpperCase()}${mode.slice(1)}`;
 
 /** The commands a leading slash names: each mode the bar's schema declares, and stop. */
 export const SLASH_COMMANDS: readonly string[] = [...BAR_MODES, STOP_COMMAND];

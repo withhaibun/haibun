@@ -25,14 +25,16 @@ import {
 	ActionsBarSchema,
 	BAR_MODES,
 	DiscussionSchema,
+	PassageQuoteSchema,
 	QuestionAgainSchema,
 	QuestionForkSchema,
 	StepChoiceSchema,
 	type TDiscussion,
+	type TPassageQuote,
 	type TQuestionAgain,
 	type TQuestionFork,
 } from "../../domains/schemas.js";
-import { commandList, readSlashCommand, type TBarMode, type TInputLine, type TSlashCommand } from "../derivations/step-input.js";
+import { barModeLabel, commandList, readSlashCommand, type TBarMode, type TInputLine, type TSlashCommand } from "../derivations/step-input.js";
 import type { ShuAsk } from "../ask/components/shu-ask.js";
 // Constructed with `new` (not createElement + type-cast): the value use keeps the registering module in the
 // bundle: esbuild strips a TS import whose bindings only appear in type positions, silently dropping the
@@ -49,7 +51,6 @@ import { eventsAffectLabel } from "@haibun/core/lib/steps/derivations/quad-event
 import { isOffline } from "../controllers/hydration-controller.js";
 import { getActionBarChatExtensionTags } from "../controllers/catalog-controller.js";
 import { reportToRun } from "../controllers/client-log-controller.js";
-import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { SHU_CONCERNS } from "../../domains/concern-targets.js";
 
 /** The ask pane and its chat, loaded where the bar first shows its ask mode. The element upgrades once it loads; a call
@@ -149,6 +150,11 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 		await (await this.openedAsk("a badge is discussed")).discuss(discussion);
 	}
 
+	/** Open the ask with the passage a reader selected in a column quoted in its draft, so the question the reader writes is about it. */
+	private async askAboutPassage(quote: TPassageQuote): Promise<void> {
+		await (await this.openedAsk("a passage a reader selected is asked about")).quotePassage(quote);
+	}
+
 	/** Send a stale question cell's question again to the model its turn named. */
 	private async askAgain(again: TQuestionAgain): Promise<void> {
 		await (await this.openedAsk("a question cell is sent again")).askAgain(again);
@@ -194,6 +200,8 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 		this.autoListen(document, SHU_EVENT.DISCUSS, (e: Event) => void this.discuss(DiscussionSchema.parse((e as CustomEvent).detail)));
 		// A cell's control is in a record's view, and the bar is not its ancestor, so the bar listens for it on the document.
 		this.autoListen(document, SHU_EVENT.QUESTION_AGAIN, (e: Event) => void this.askAgain(QuestionAgainSchema.parse((e as CustomEvent).detail)));
+		// A column's offers send a passage the reader selected there to the ask pane; the ask pane is the bar's, wherever the column stands.
+		this.autoListen(document, SHU_EVENT.QUOTE_ASK, (e: Event) => void this.askAboutPassage(PassageQuoteSchema.parse((e as CustomEvent).detail)));
 		// Optional action-bar slot extensions load once the steps are read: a missing or unserved one is reported by itself
 		// and does not stop the bar.
 		const steps = this.#steps.load().then(() => {
@@ -279,7 +287,7 @@ export class ShuActionsBar extends ShuElement<typeof ActionsBarSchema> {
 			data-concern=${SHU_CONCERNS["mode-select"]}
 			@change=${this.onModeChange}
 		>
-			${BAR_MODES.filter((mode) => mode !== "ask" || hasAsk).map((mode) => html`<option value=${mode} ?selected=${this.state.mode === mode}>${itemAt(mode, 0).toUpperCase()}${mode.slice(1)}</option>`)}
+			${BAR_MODES.filter((mode) => mode !== "ask" || hasAsk).map((mode) => html`<option value=${mode} ?selected=${this.state.mode === mode}>${barModeLabel(mode)}</option>`)}
 		</select>`;
 	}
 

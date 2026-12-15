@@ -38,6 +38,10 @@ export const openRecord = (label: string, id: string, accessLevel: AccessQueryLe
 /** Reads a held record's notes again. */
 export const refreshAnnotations = (label: string, id: string): Promise<void> => OpenRecord.refreshAnnotations(scope(), label, id);
 
+/** Writes a note anchored in a passage of the record `label` `id`, then reads that record's notes again, so the note shows wherever
+ *  the record's text shows. Every view that shows a record's text writes its note through here, as a column's offers do. */
+export const annotatePassage = (label: string, id: string, draft: TAnnotationDraft): Promise<TWritten> => OpenRecord.annotateRecord(scope(), label, id, draft);
+
 /** Returns a record's view, or a loading view until the record first opens. */
 export const recordView = (label: string, id: string): TEntityView => OpenRecord.recordView(pageRecords(), label, id);
 
@@ -94,7 +98,7 @@ export class EntityController implements ReactiveController {
 	/** Writes a note anchored in a passage of the open record, then reads its notes again so the note shows anchored. */
 	annotate(draft: TAnnotationDraft): Promise<TWritten> {
 		if (!this.id) return Promise.resolve({ ok: false as const, refusal: { error: "a record isn't open to annotate" } });
-		return OpenRecord.annotateRecord(scope(), this.label, this.id, draft);
+		return annotatePassage(this.label, this.id, draft);
 	}
 
 	/** Stops following the open record. A host that shows a step's products in place of a record then keeps them, where a

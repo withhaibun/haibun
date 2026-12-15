@@ -211,6 +211,9 @@ export type TDiscussion = z.infer<typeof DiscussionSchema>;
  *  addressed to, by its conversation target type and its id, which is the model a turn names. The turn replies where the question did. */
 export const QuestionAgainSchema = z.object({ session: z.string().min(1), question: z.string().min(1), targetType: z.string().min(1), target: z.string().min(1) }).strict();
 export type TQuestionAgain = z.infer<typeof QuestionAgainSchema>;
+/** The passage a reader selected in a column, which its offers send to the ask pane as a quoted question's start. */
+export const PassageQuoteSchema = z.object({ quote: z.string().min(1) }).strict();
+export type TPassageQuote = z.infer<typeof PassageQuoteSchema>;
 export type TBundle = z.infer<typeof BundleSchema>;
 
 // --- Actions bar ---
