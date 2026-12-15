@@ -19,6 +19,7 @@ class ReadsNamedStore extends AStepper {
 	steps = declareSteps({
 		readArchived: {
 			gwta: "read archived principal",
+			readsQualifiers: ["atStore"],
 			description: "Read the archived principal from the active store.",
 			action: async () => {
 				if (callStoreName() !== "archive") return actionNotOK(`expected store archive, got ${callStoreName()}`);

@@ -487,6 +487,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			},
 			reachInstance: {
 				gwta: `reach the steps of the haibun instance on port {port: number}`,
+				readsQualifiers: ["signingAs"],
 				description:
 					"Register the steps of an instance this process launched, under the instance's host id. A caller then calls one as `on host {id}, <step>`, and it is dispatched and gated as a local step is. The instance lists only the steps that this process's capabilities at the instance allow. Reading the steps requires a read capability, and the instance delegates that capability to its launcher's key. The steps stay registered across a restart, since a restart keeps the instance's port and host id.",
 				contract: { actionType: OUTSIDE_ACTION.send, changes: [] },

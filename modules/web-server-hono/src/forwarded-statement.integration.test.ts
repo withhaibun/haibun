@@ -82,6 +82,7 @@ class Probe extends AStepper {
 		reads: {
 			description: TEST_STEP,
 			gwta: `probe reads {value: ${DOMAIN_TEXT}}`,
+			readsQualifiers: ["atAccess"],
 			action: ({ value }: { value: string }) => {
 				READ.push(value);
 				return Promise.resolve(OK);
@@ -172,12 +173,12 @@ describe("a statement on another host", () => {
 	});
 
 	it("runs a context that changes nothing as a public read at the host, and refuses the statement inside it an action the caller lacks", async () => {
-		const last = await lastOf(HOLDER.readsOnly, [`on host ${HOST}, at access "${Access.public}", holding only "${PROBE.a}", passes`]);
-		expect(last).toMatchObject({ ok: false, refused: { cause: REFUSAL_CAUSE.lacksAction, action: "TestSteps:passes" } });
+		const last = await lastOf(HOLDER.readsOnly, [`on host ${HOST}, at access "${Access.public}", holding only "${PROBE.a}", probe reads "x"`]);
+		expect(last).toMatchObject({ ok: false, refused: { cause: REFUSAL_CAUSE.lacksAction, action: "Probe:reads" } });
 	});
 
 	it("refuses a key the statement names to sign with at the host, since a caller outside it doesn't select its keys", async () => {
-		const last = await lastOf(HOLDER.every, [`on host ${HOST}, signing as "did:key:host", passes`]);
+		const last = await lastOf(HOLDER.every, [`on host ${HOST}, signing as "did:key:host", on host ${HOST}, passes`]);
 		expect(last).toMatchObject({
 			ok: false,
 			refused: { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: PRINCIPAL_LABEL, id: "did:key:host" }, holder: HOLDER.every.name },

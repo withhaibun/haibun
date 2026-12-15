@@ -257,6 +257,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 		},
 		federateGraphReads: {
 			gwta: `federate graph reads from {where: ${DOMAIN_LINK}}`,
+			readsQualifiers: ["signingAs"],
 			description:
 				"Merges the peer instance at the link into this instance's view, stamping each of the peer's subjects with its site principal so the view groups by site, and returns the site of the federated reads. Fails, stating why, where the reads weren't federated.",
 			// Reads-first federation: a peer instance's clustered reads merge into this one's view, each of the peer's subjects
