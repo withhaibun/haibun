@@ -989,14 +989,19 @@ describe("provisioning a peer space", () => {
 		probe.close();
 	});
 
-	it("stops a space it provisioned, so a provision naming other owners starts it again, and refuses a space it didn't provision or that isn't serving", async () => {
+	it("stops a space it provisioned without holding its port for a wake, so a provision naming other owners starts it again, and refuses a space it didn't provision or that isn't serving", async () => {
 		const port = await freePort();
 		const { supervisor, space, forked, terminated, provision, listing } = supervising(port);
+		const held = vi.spyOn(supervisorPorts.wakes, "hold");
 		const stop = (name: string) => (supervisor.steps.stopSpace.action as (a: { space: string }) => Promise<TResult & { refused?: Record<string, unknown> }>)({ space: name });
 		const unheld = { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: PEER_SPACE_LABEL, id: space.name } };
 		expect((await stop(space.name)).refused, "a space this process didn't provision").toEqual(unheld);
 		await provision();
 		expect(await stop(space.name)).toMatchObject({ ok: true });
+		expect(held, "a space stopped by a step doesn't hold its port for a wake").not.toHaveBeenCalled();
+		const probe = createServer();
+		await expect(listenOn(probe, "a probe of the stopped space's port", port, LOOPBACK_INTERFACE), "nothing listens at the stopped space's port").resolves.toBe(port);
+		probe.close();
 		expect(await listing()).toContainEqual(expect.objectContaining({ label: space.name, status: SPACE_STATUS.stopped }));
 		expect(terminated).toHaveBeenCalledOnce();
 		expect((await stop(space.name)).refused, "a stopped space").toMatchObject({ cause: REFUSAL_CAUSE.lifecycle, state: SPACE_STATUS.stopped, requires: [SPACE_STATUS.serving] });
