@@ -13,21 +13,20 @@ import FakeAuthorityStepper, { FakeInvoker } from "@haibun/core/lib/test/fake-au
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import LogicStepper from "@haibun/logic/logic-stepper.js";
-import { AStepper, declareSteps, READING, STATEMENT_PRODUCTS, type CStepper } from "@haibun/core/lib/steps/domains/stepper.js";
+import { AStepper, declareSteps, type CStepper } from "@haibun/core/lib/steps/domains/stepper.js";
 import type { TWorld } from "@haibun/core/lib/actuality/domains/world.js";
 import { RemoteStepperProxy } from "@haibun/core/lib/transport/remote-proxy-stepper.js";
 import { heldAuthority } from "@haibun/core/lib/domains/session-authority.js";
 import { getRunTag } from "@haibun/core/lib/domains/ttag.js";
 import { getStepperOptionName, actionNotOK, actionOKWithProducts } from "@haibun/core/lib/domains/util.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
-import { outsideSignerRefusal, runSigningAs } from "@haibun/core/lib/domains/capability-context.js";
 import { OF_FEATURE_ACTION, PROVE_KEY } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { SHOW_STEPS_ACTION } from "@haibun/core/lib/steps/domains/step-discovery.js";
 import { ASSUMING_MODE, EARL_LABEL, EARL_OUTCOME, earlDomainDefinitions } from "@haibun/core/lib/domains/earl.js";
 import { Access, PRINCIPAL_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS } from "@haibun/core/lib/domains/references.js";
-import { DOMAIN_STATEMENT, DOMAIN_TEXT } from "@haibun/core/lib/domains/domains.js";
+import { DOMAIN_TEXT } from "@haibun/core/lib/domains/domains.js";
 import { OK, VERDICT, verdictOf, type TStepResult } from "@haibun/core/lib/domains/protocol.js";
 import { UNITS_GIVEN } from "@haibun/core/lib/steps/domains/contract.js";
 import WebServerStepper from "./web-server-stepper.js";
@@ -94,24 +93,6 @@ class Probe extends AStepper {
 	});
 }
 
-/** A context that names the key a statement's requests to other hosts are signed with, as a stepper that holds keys states it. */
-class Signing extends AStepper {
-	description = "Names the key a statement's requests are signed with.";
-	steps = declareSteps({
-		signingAs: {
-			gwta: `signing as {key: ${DOMAIN_TEXT}}, {statement: ${DOMAIN_STATEMENT}}`,
-			description: TEST_STEP,
-			contract: { products: STATEMENT_PRODUCTS, changes: [] },
-			reading: READING.within,
-			context: ({ key }) => {
-				const outside = outsideSignerRefusal(String(key));
-				if (outside !== undefined) return Promise.resolve({ refused: outside.refused, remedy: outside.remedy });
-				return Promise.resolve(<T>(run: () => Promise<T>) => runSigningAs(String(key), run));
-			},
-		},
-	});
-}
-
 /** The host serves until the cases end. */
 const serving = { ready: Promise.withResolvers<void>(), released: Promise.withResolvers<void>() };
 class Serves extends AStepper {
@@ -130,7 +111,7 @@ class Serves extends AStepper {
 }
 
 /** The steppers each host loads, so the launcher resolves each line it sends and the host resolves it again as it arrives. */
-const SHARED: CStepper[] = [AuthorityStepper, Haibun, LogicStepper, VariablesStepper, TestSteps, Hypotheses, Probe, Signing];
+const SHARED: CStepper[] = [AuthorityStepper, Haibun, LogicStepper, VariablesStepper, TestSteps, Hypotheses, Probe];
 
 describe("a statement on another host", () => {
 	let port: number;

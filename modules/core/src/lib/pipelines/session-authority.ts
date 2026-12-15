@@ -111,6 +111,10 @@ export class SessionAuthority implements IAuthority {
 		this.invoker = invoker;
 	}
 
+	signers(): readonly string[] {
+		return this.invoker ? this.invoker.signers() : [];
+	}
+
 	signRequest(request: TOutgoingRequest, action: string, delegator?: string): Promise<Record<string, string>> {
 		if (!this.invoker) throw new Error(`a signer isn't registered, so this process can't invoke ${action} at ${request.url}`);
 		return this.invoker.sign(request, action, { delegator, signer: callSigner() });
