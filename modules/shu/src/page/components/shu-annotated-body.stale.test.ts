@@ -7,7 +7,7 @@ import { LinkRelations, noteAnnotation, type TAnnotationView } from "@haibun/cor
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { BADGE_STATE } from "@haibun/core/lib/domains/state-badge.js";
 import { ShuAnnotatedBody } from "./shu-annotated-body.js";
-import { provideLayout } from "../../test/jsdom-layout.js";
+import { holdAnnotatorRedraws, provideLayout, runAnnotatorRedraws } from "../../test/jsdom-layout.js";
 import { declareSpec } from "../../test/catalog-fixture.js";
 import { annotationKindKey } from "../derivations/annotations.js";
 import { AS_NOTE } from "@haibun/core/lib/domains/vocabularies.js";
@@ -27,15 +27,12 @@ describe("shu-annotated-body's notes on an earlier text", () => {
 			types: ["Person", "EntityRelation"],
 			rels: { Person: { name: LinkRelations.NAME.rel }, EntityRelation: { predicate: LinkRelations.RDF_PREDICATE.rel, confidence: LinkRelations.TAG.rel } },
 		});
-		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"] });
+		holdAnnotatorRedraws();
 	});
-	// The text annotator's destroy() leaves its debounced redraws pending, some behind a promise, so they run here, while the
-	// document they draw in exists.
 	afterEach(async () => {
 		el?.remove();
 		el = undefined;
-		await vi.runAllTimersAsync();
-		vi.useRealTimers();
+		await runAnnotatorRedraws();
 	});
 
 	it("shows a note on an earlier text where the text reads its quote still, marked modified with a link to its anchor", async () => {
