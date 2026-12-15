@@ -7,7 +7,7 @@ import type { ReactiveControllerHost } from "lit";
 import { machine, type Machine } from "@haibun/core/lib/machines/machine.js";
 import type { TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import { INITIAL_STEP_CALL, STEP_CALL_EVENT, STEP_CALL_STATUS, stepCallTransition, type TStepCallEvent, type TStepCallState } from "../machines/step-call.js";
-import { READ_AGAIN, type TPageRefusal } from "../domains/refusal.js";
+import { READ_AGAIN_DO, type TPageRefusal } from "../domains/refusal.js";
 import { issuingCall, outcomeOf, recordingCall, type TCallOutcome } from "../pipelines/call-step.js";
 import { findStep, getAvailableSteps } from "./registry-controller.js";
 import { REMEDY } from "@haibun/core/lib/rpc-wire.js";
@@ -27,7 +27,7 @@ const concernSaid = ({ concern, key }: TPageConcern): string => (key === undefin
  *  holds the cause the person reads beside the form. A call the page never reached actuality with states that instead of a refusal, since
  *  `read-again` is the remedy only the page gives, for a call that outwaits the response or finds the server unreachable. */
 function reportRefusedCall(concern: TPageConcern, method: string, refusal: TPageRefusal): void {
-	const said = refusal.remedy?.do === READ_AGAIN.do ? "never reached actuality" : "was refused";
+	const said = refusal.remedy?.do === READ_AGAIN_DO ? "never reached actuality" : "was refused";
 	reportToRun("warn", STEP_CALL_SOURCE, `the step call ${concernSaid(concern)} of ${method} ${said}: ${refusal.error}`);
 }
 
