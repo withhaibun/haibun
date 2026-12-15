@@ -41,7 +41,7 @@ describe("quadsToGanttModel / isGanttable (fields recognised via the gantt upper
 		expect(m.tasks.find((t) => t.id === "t1")).toMatchObject({ start: day("2026-01-01"), end: day("2026-01-05"), label: "t1" });
 		const t2 = m.tasks.find((t) => t.id === "t2");
 		expect(t2?.end).toBe(day("2026-01-05") + 4 * DAY_MS);
-		expect(t2?.estimatedDuration).toBe("P2D");
+		expect(t2?.effortMs, "the work core reads from its estimated duration").toBe(2 * DAY_MS);
 		expect(t2?.prerequisites).toEqual(["t1"]);
 		expect(m.tasks.find((t) => t.id === "x")).toBeUndefined(); // without schema:startTime → not a task
 	});
@@ -159,7 +159,16 @@ describe("a task's bar over the records it generated", () => {
 
 describe("cascadeReschedule (dragging a task shifts its transitive dependents)", () => {
 	const DAY = 86400000;
-	const t = (id: string, start: number, end: number, prerequisites: string[] = []): TGanttTask => ({ id, label: id, start, end, dated: true, prerequisites, states: [] });
+	const t = (id: string, start: number, end: number, prerequisites: string[] = []): TGanttTask => ({
+		id,
+		label: id,
+		start,
+		end,
+		dated: true,
+		effortMs: 0,
+		prerequisites,
+		states: [],
+	});
 	// a → b → c chain, plus d depending on a directly, plus an unrelated e
 	const tasks: TGanttTask[] = [t("a", 0, DAY), t("b", DAY, 2 * DAY, ["a"]), t("c", 2 * DAY, 3 * DAY, ["b"]), t("d", DAY, 2 * DAY, ["a"]), t("e", 0, DAY)];
 
@@ -179,7 +188,16 @@ describe("cascadeReschedule (dragging a task shifts its transitive dependents)",
 });
 
 describe("rescheduleWrites (the writes a dragged task's cascade states)", () => {
-	const t = (id: string, start: number, end: number, prerequisites: string[] = []): TGanttTask => ({ id, label: id, start, end, dated: true, prerequisites, states: [] });
+	const t = (id: string, start: number, end: number, prerequisites: string[] = []): TGanttTask => ({
+		id,
+		label: id,
+		start,
+		end,
+		dated: true,
+		effortMs: 0,
+		prerequisites,
+		states: [],
+	});
 	const tasks = [t("a", 0, DAY_MS), t("b", DAY_MS, 2 * DAY_MS, ["a"])];
 	const fields = (type: string) => (type === "Task" ? { startField: "begins", endField: "ends" } : { startField: "startedAtTime" });
 
@@ -197,7 +215,7 @@ describe("rescheduleWrites (the writes a dragged task's cascade states)", () => 
 });
 
 describe("clusterOmittingTasks (the type a gantt reads further)", () => {
-	const task: TGanttTask = { id: "a", label: "a", start: 0, end: DAY_MS, dated: true, prerequisites: [], states: [] };
+	const task: TGanttTask = { id: "a", label: "a", start: 0, end: DAY_MS, dated: true, effortMs: 0, prerequisites: [], states: [] };
 	const cluster = (type: string, omittedCount: number, sampledSubjects: string[]): TCluster => ({
 		type,
 		totalCount: sampledSubjects.length + omittedCount,

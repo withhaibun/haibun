@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { effortText, timeAfter, totalEffortMs } from "./record-time.js";
+import { effortText, timeAfter } from "./record-time.js";
 
 const START = Date.parse("2026-01-31T00:00:00.000Z");
 
@@ -19,11 +19,8 @@ describe("timeAfter", () => {
 });
 
 describe("effort", () => {
-	it("totals the durations a plan states, apart from a text that isn't one", () => {
-		expect(totalEffortMs(["PT2H", "P1DT30M", "soon"])).toBe((2 * 60 + 24 * 60 + 30) * 60_000);
-	});
 	it("reads as days, hours and minutes", () => {
-		expect(effortText(totalEffortMs(["P2DT4H", "PT15M"]))).toBe("2 d 4 h 15 min");
+		expect(effortText((2 * 24 * 60 + 4 * 60 + 15) * 60_000)).toBe("2 d 4 h 15 min");
 		expect(effortText(0)).toBe("0 h");
 	});
 });

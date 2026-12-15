@@ -6,7 +6,7 @@ import { ACTION_STATUS_MARKS, MARK_COLOUR, REFERENCE_MARK_STYLE, TASK_STATE_MARK
 import { REFERENCE_MARK } from "@haibun/core/lib/records/domains/unit.js";
 import { TASK_STATE, TASK_STATES_FIELD } from "@haibun/core/lib/records/domains/task-state.js";
 import { colorForType } from "./type-colors.js";
-import { presenterForType, CAPABILITY_PRESENTER } from "./node-presenters.js";
+import { presenterForType, CAPABILITY_PRESENTER, estimatedEffortOf } from "./node-presenters.js";
 import { ACTION_STATUS } from "@haibun/core/lib/domains/action-status.js";
 
 describe("node presenters (per-@type, capability-driven default)", () => {
@@ -89,5 +89,14 @@ describe("node presenters (per-@type, capability-driven default)", () => {
 		expect(presenterForType("Person")).toBe(CAPABILITY_PRESENTER);
 		expect(presenterForType(CLASS_LABEL).present({ id: "Person", name: "Person", type: CLASS_LABEL }, {}).kind).toBe("square");
 		expect(presenterForType(PROPERTY_LABEL).present({ id: "maker", name: "maker", type: PROPERTY_LABEL }, {}).kind).toBe("lozenge");
+	});
+});
+
+describe("estimatedEffortOf", () => {
+	it("words the work core reads from a record's estimated duration, and none where it states none or states one that isn't a duration", () => {
+		const of = (properties: Record<string, unknown>) => estimatedEffortOf({ properties });
+		expect(of({ [LinkRelations.ESTIMATED_DURATION.rel]: "P1DT2H30M" })).toBe("1 d 2 h 30 min");
+		expect(of({ [LinkRelations.ESTIMATED_DURATION.rel]: "soon" })).toBeUndefined();
+		expect(of({})).toBeUndefined();
 	});
 });

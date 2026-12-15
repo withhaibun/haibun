@@ -15,7 +15,7 @@ import { scheduleTasks, type TScheduleTask, type TSpan } from "@haibun/core/lib/
 import { workFieldsOf } from "@haibun/core/lib/records/derivations/work-fields.js";
 
 /** A schedulable node: an id + label, a start/end on the calendar (epoch ms), whether its record dates it or it is placed after its
- *  prerequisites, the ISO 8601 duration it is estimated to take to complete, the ids of the prerequisites the read of task states states
+ *  prerequisites, the work core reads from its estimated duration (ms, none where it states none), the ids of the prerequisites the read of task states states
  *  of it, and the task states its record holds (core `task-state.ts`), empty where it holds none. Consumed by the 3D gantt layout
  *  (positions + duration widths). */
 export type TGanttTask = {
@@ -24,7 +24,7 @@ export type TGanttTask = {
 	start: number;
 	end: number;
 	dated: boolean;
-	estimatedDuration?: string;
+	effortMs: number;
 	prerequisites: readonly string[];
 	states: readonly TTaskState[];
 };
@@ -88,10 +88,10 @@ export function quadsToGanttModel(quads: TQuad[], relOf: RelOf, statesOf: TState
 				ends.push(...produced);
 			}
 		}
-		const { duration, estimatedDuration, forecast } = work;
+		const { duration, effortMs, forecast } = work;
 		// A subject the read of task states doesn't name holds no task state and no prerequisite.
 		const read = statesOf.get(subject);
-		const task = { id: subject, label: subject, estimatedDuration, prerequisites: read?.prerequisites.map(({ id }) => id) ?? [], states: read?.states ?? [] };
+		const task = { id: subject, label: subject, effortMs, prerequisites: read?.prerequisites.map(({ id }) => id) ?? [], states: read?.states ?? [] };
 		// A subject can carry several start-kind times (an activity's startedAtTime plus its record's generatedAtTime);
 		// min/max keeps the true interval regardless of quad order.
 		const start = Math.min(...starts.filter((t) => !Number.isNaN(t)));
@@ -120,10 +120,7 @@ function placedAfterPrerequisites(
 ): TGanttTask[] {
 	const firstOf = (times: number[]): number | undefined => (times.length === 0 ? undefined : Math.min(...times));
 	const origin = firstOf(dated.map(({ start }) => start)) ?? firstOf(undated.flatMap(({ generated }) => generated.filter((t) => !Number.isNaN(t)))) ?? 0;
-	const durationOf = ({ estimatedDuration }: { estimatedDuration?: string }): number => {
-		const end = estimatedDuration === undefined ? undefined : timeAfter(origin, estimatedDuration);
-		return end === undefined ? UNDATED_TASK_MS : end - origin;
-	};
+	const durationOf = ({ effortMs }: { effortMs: number }): number => (effortMs > 0 ? effortMs : UNDATED_TASK_MS);
 	const fixedOf = ({ id, start, end }: TGanttTask): TScheduleTask => ({ id, requires: [], durationMs: end - start, fixed: { start, end } });
 	const scheduled = scheduleTasks(
 		[
