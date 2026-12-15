@@ -67,8 +67,19 @@ function locatedPart(href: string, document: TDocumentLocation): { location: str
 	return { location, ...(part === undefined ? {} : { anchor: part }) };
 }
 
+/** Returns the record a path's fragment names where the fragment is a declaration anchor, `<path>#Type:id` of a persisted type: the record
+ *  the document at that path declares, as the same anchor names it in that document's own links. A markdown renderer follows the link to
+ *  the row. Undefined for a path whose fragment names an element of the file. */
+function declaredIn(href: string, vocab: TLinkLocator): Extract<TResolvedLink, { kind: typeof LINK_TARGET.record }> | undefined {
+	const at = href.indexOf(FRAGMENT);
+	const declared = at > 0 ? resolveLinkTarget(href.slice(at), vocab.isType) : null;
+	if (declared?.kind !== DENOTES.individual) return undefined;
+	return { kind: LINK_TARGET.record, address: { persistedAs: declared.persistedAs, id: declared.id }, ...(declared.anchor ? { anchor: declared.anchor } : {}) };
+}
+
 /**
- * Returns what `href` denotes. A `#Type:id` or `#Type` of a persisted type names a record or a type. An address on the web and a compact
+ * Returns what `href` denotes. A `#Type:id` or `#Type` of a persisted type names a record or a type, and so does a path from a document
+ * whose fragment is the declaration anchor `#Type:id`, which names the record the document at that path declares. An address on the web and a compact
  * IRI of a bound prefix are external. In a text read from `document`, a path from the document, or an in-page `#anchor`, names the record
  * the vocabulary locates at that path (`locatedAt`), with the element its fragment names; in another text an in-page `#anchor` names an
  * element of the text itself. Any other href is unresolved, with the reason a reader reads.
@@ -84,6 +95,8 @@ export function resolvedLink(href: string, vocab: TLinkLocator, document?: TDocu
 	if (document === undefined && href.startsWith(FRAGMENT)) return { kind: LINK_TARGET.element, id: decodeURIComponent(href.slice(1)) };
 	if (document === undefined)
 		return { kind: LINK_TARGET.unresolved, href, reason: `"${href}" is a path, and the text doesn't state the document it was read from, which the path starts at` };
+	const declaredElsewhere = declaredIn(href, vocab);
+	if (declaredElsewhere !== undefined) return declaredElsewhere;
 	const { location, anchor } = locatedPart(href, document);
 	const address = vocab.locatedAt(location);
 	if (address === undefined) return { kind: LINK_TARGET.unresolved, href, reason: `"${href}" names ${location}, and no persisted type names its records by a path` };
