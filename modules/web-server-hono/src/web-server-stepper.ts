@@ -23,6 +23,7 @@ import { admitOpening } from "@haibun/core/lib/domains/capability-context.js";
 import { CAVEATED_ACTION } from "@haibun/core/lib/domains/caveats.js";
 import { LOOPBACK_INTERFACE } from "@haibun/core/lib/domains/local-origin.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 
 const cycles = (wss: WebServerStepper): IStepperCycles => ({
 	getConcerns: () => ({
@@ -171,6 +172,7 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 			},
 		},
 		serveFilesAt: {
+			descriptionMedia: MEDIA_TYPE.markdown,
 			gwta: `serve files at {where: ${DOMAIN_ROUTE}} from {loc: ${DOMAIN_FILE_PATH}}`,
 			description:
 				"Serves the files of the directory on the feature's web server under the route, with the read each file requires and the artifact policy while the server dispatches `/rpc` calls, as the RPC option states. Fails, stating why the files weren't served, where the mount is refused.",
@@ -181,6 +183,7 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 				this.mounting(`the files of ${loc} at ${where}`, (server) => server.checkAddStaticFolder(loc, where, filesFrom(loc), ...this.servedFolderGates(server))),
 		},
 		indexFiles: {
+			descriptionMedia: MEDIA_TYPE.markdown,
 			gwta: `index files from {loc: ${DOMAIN_FILE_PATH}}`,
 			description:
 				"Serves an index of the files in the directory on the feature's web server at the root, with the read each file requires and the artifact policy while the server dispatches `/rpc` calls, as the RPC option states. Fails, stating why the index wasn't served, where the mount is refused.",

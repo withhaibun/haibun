@@ -33,6 +33,7 @@ import { principalDomainDefinition } from "../lib/domains/resource-domains.js";
 import { recordChange } from "../lib/steps/domains/contract.js";
 import { declareDomain } from "../lib/domains/declared-at.js";
 import { OUTSIDE_ACTION } from "../lib/domains/vocabularies.js";
+import { MEDIA_TYPE } from "../lib/domains/media-types.js";
 
 const authorityActionSchema = z
 	.string()
@@ -193,6 +194,7 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 			context: ({ cap, target }) => this.underCapability(cap, String(target)),
 		},
 		signingAs: {
+			descriptionMedia: MEDIA_TYPE.markdown,
 			gwta: qualifierPattern(QUALIFIER.signingAs),
 			description:
 				"Proves the statement with each request it sends to another host, such as a step `on host` runs, signed with the key this process holds for the key named, under a delegation that host recorded to it. A process that holds two keys, such as a launcher holding two owners' keys, acts as either. Refused where this process doesn't hold the key, so it grants no authority the process doesn't hold, and refused to a caller outside this instance, such as a page or another host's statement, which signs with its own key.",

@@ -101,6 +101,7 @@ import { conceptComparison } from "../lib/pipelines/concepts.js";
 import { Access, AccessLevelSchema, storeScopeFor } from "../lib/domains/resources.js";
 import { declareDomain } from "../lib/domains/declared-at.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
+import { MEDIA_TYPE } from "../lib/domains/media-types.js";
 
 /** The store `use store at` mounts: the site that serves it, and the types routed to it. */
 const StoreInUseSchema = z.object({ site: z.string(), types: z.array(z.string()) });
@@ -224,8 +225,16 @@ class Haibun extends AStepper implements IHasCycles {
 					description: "The definition of every step, with whether a caller may call it, every domain, the concern catalog and the registry's predicates",
 				}),
 				declareDomain({ selectors: [DOMAIN_STEP_VALIDATION], schema: StepValidationSchema, description: "Whether a line resolves to exactly one step, and which" }),
-				declareDomain({ selectors: [DOMAIN_STORE_IN_USE], schema: StoreInUseSchema, description: "The store `use store at` mounts, and the types routed to it" }),
-				createEnumDomainDefinition({ name: DOMAIN_ENDING, values: Object.values(ENDING), description: "How `ends with` ends a feature: OK or not OK" }),
+				declareDomain({
+					selectors: [DOMAIN_STORE_IN_USE],
+					schema: StoreInUseSchema,
+					description: "The store `use store at` mounts, and the types routed to it",
+					descriptionMedia: MEDIA_TYPE.markdown,
+				}),
+				{
+					...createEnumDomainDefinition({ name: DOMAIN_ENDING, values: Object.values(ENDING), description: "How `ends with` ends a feature: OK or not OK" }),
+					descriptionMedia: MEDIA_TYPE.markdown,
+				},
 				createEnumDomainDefinition({ name: DOMAIN_EARL_OUTCOME, values: Object.values(EARL_OUTCOME), description: "An EARL outcome (earl:OutcomeValue)" }),
 			],
 		}),
@@ -241,7 +250,14 @@ class Haibun extends AStepper implements IHasCycles {
 
 	/** A read of actuality's declarations, which every caller may make before it reads any step's declaration. */
 	private declarationRead(gwta: string, description: string, domain: string, read: () => Record<string, unknown>) {
-		return { capability: SHOW_STEPS_ACTION, gwta, description, contract: { products: domain }, action: () => actionOKWithProducts(read()) } as const satisfies TStepperStep;
+		return {
+			capability: SHOW_STEPS_ACTION,
+			gwta,
+			description,
+			descriptionMedia: MEDIA_TYPE.markdown,
+			contract: { products: domain },
+			action: () => actionOKWithProducts(read()),
+		} as const satisfies TStepperStep;
 	}
 
 	/** A list combinator: a read that proves its statement and returns the statement's products with the list its listing makes
@@ -467,6 +483,7 @@ class Haibun extends AStepper implements IHasCycles {
 		},
 
 		until: {
+			descriptionMedia: MEDIA_TYPE.markdown,
 			description: 'Proves the statements again until they hold, and is refuted where they haven\'t held within the duration, e.g. `until passes within "2s"`: ◇≤d P.',
 			gwta: `until {statements:${DOMAIN_STATEMENT}} within {${UNTIL_DURATION}: ${DOMAIN_DURATION}}`,
 			contract: { changes: [] },
@@ -527,6 +544,7 @@ class Haibun extends AStepper implements IHasCycles {
 			action: ({ result }) => (result === ENDING.ok ? actionOK() : actionNotOK(`the feature states that it ends with ${result}, so this step fails`)),
 		},
 		pause: {
+			descriptionMedia: MEDIA_TYPE.markdown,
 			description: 'Pause for a duration. Accepts seconds or milliseconds with an optional space, e.g. `pause for "2s"` or `pause for "30 ms"`.',
 			gwta: `pause for {duration: ${DOMAIN_DURATION}}`,
 			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
@@ -535,7 +553,13 @@ class Haibun extends AStepper implements IHasCycles {
 				return OK;
 			},
 		},
-		comment: { gwta: `;;{comment: ${DOMAIN_LINE_COMMENT}}`, description: "Matches a line's `;;` comment and passes.", contract: { changes: [] }, action: () => OK },
+		comment: {
+			descriptionMedia: MEDIA_TYPE.markdown,
+			gwta: `;;{comment: ${DOMAIN_LINE_COMMENT}}`,
+			description: "Matches a line's `;;` comment and passes.",
+			contract: { changes: [] },
+			action: () => OK,
+		},
 	});
 }
 export default Haibun;

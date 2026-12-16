@@ -27,6 +27,7 @@ import { declaredDomains, declaredPhrases } from "../steps/domains/stepper.js";
 import { isRead } from "../domains/actions.js";
 import { QUALIFIER } from "../domains/qualifiers.js";
 import { domainParts } from "../domains/domains.js";
+import { MEDIA_TYPE } from "../domains/media-types.js";
 
 export const UNEXERCISED = "isn't exercised by a feature line, a kireji call, a waypoint or a unit test";
 export const DECLARED_STEPS = "declares steps";
@@ -45,6 +46,7 @@ export const COMPARATOR_NAME = "holds a comparator name the flat grammar evaluat
 export const UNNAMED_DOMAIN = "persists records of a domain whose concerns state no common noun, singular and plural";
 export const UNPHRASED_STEP = "states no action phrase in its stepper's concerns, which every step states";
 export const UNUSED_PHRASE = "states an action phrase for no step the stepper declares";
+export const UNDECLARED_MEDIA = "holds markdown in its description without declaring descriptionMedia as markdown";
 /** The file a repository's count of declared steps is recorded under: the repository itself. */
 export const REPOSITORY_FILE = ".";
 
@@ -437,6 +439,24 @@ export function lexiconGaps(steppers: readonly { file: string; stepper: AStepper
 				.map((key) => ({ file, finding: `${UNUSED_PHRASE}: ${constructorName(stepper)}.${key}` })),
 		),
 	];
+}
+
+/** Markdown in a description: inline code, a link, strong emphasis, or a list item. */
+const MARKDOWN = /`[^`]+`|\]\([^)]+\)|\*\*[^*]+\*\*|^\s*[-*] /m;
+/** Whether a description holds markdown it doesn't declare, so a surface shows its syntax as text. */
+const undeclaredMarkdown = ({ description, descriptionMedia }: { description?: string; descriptionMedia?: string }): boolean =>
+	descriptionMedia !== MEDIA_TYPE.markdown && MARKDOWN.test(description ?? "");
+
+/** Each step and each domain the steppers declare whose description holds markdown without declaring its media as markdown. */
+export function undeclaredMedia(steppers: readonly { file: string; stepper: AStepper }[]): TFound[] {
+	return steppers.flatMap(({ file, stepper }) => [
+		...Object.entries(stepper.steps)
+			.filter(([, step]) => undeclaredMarkdown(step))
+			.map(([key]) => ({ file, finding: `${UNDECLARED_MEDIA}: ${constructorName(stepper)}.${key}` })),
+		...declaredDomains(stepper)
+			.filter(undeclaredMarkdown)
+			.map((definition) => ({ file, finding: `${UNDECLARED_MEDIA}: ${definition.selectors.join(", ")}` })),
+	]);
 }
 
 /** Each step whose products domain, as its stepper's concerns declare it, holds a list of records or a count without a list

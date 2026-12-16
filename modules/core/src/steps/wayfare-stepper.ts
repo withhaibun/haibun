@@ -81,6 +81,7 @@ import { recordChange } from "../lib/steps/domains/contract.js";
 import { AccessQuery } from "../lib/domains/access-levels.js";
 import type { TNode } from "../lib/records/domains/unit.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
+import { MEDIA_TYPE } from "../lib/domains/media-types.js";
 
 /** The fields of a saved declaration a refusal of its save names. */
 const SAVED_FIELD = { statements: "statements", origin: "origin" } as const;
@@ -238,6 +239,7 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 	readonly steps = declareSteps(
 		{
 			saveDeclaration: {
+				descriptionMedia: MEDIA_TYPE.markdown,
 				description:
 					"Saves a declaration: its lines as a feature states them, the lines of a waypoint's wayfare and then its waypoint line, with its proof where the line states one. Each line is parsed once, as it is saved, and the waypoint's rule is stated at once and applies in every feature. One list of lines holds every part a feature declares, read through the waypoint line's own pattern, so the step doesn't state a placeholder of its own for the outcome or the proof, and the word `declaration` keeps its pattern apart from other steps whose lines start with `save`. It refuses a line that doesn't resolve to one step, a list whose last line isn't its one waypoint line, an outcome that is already a rule's and a rule that applies itself again. Saving the same lines again returns the existing record.",
 				gwta: `save declaration {statements: ${DOMAIN_STATEMENT_LINES}}`,

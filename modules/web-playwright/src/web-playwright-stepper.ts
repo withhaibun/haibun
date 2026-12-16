@@ -514,6 +514,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				action: ({ target, mode }) => click(this.session, target, mode),
 			},
 			inElement: {
+				descriptionMedia: MEDIA_TYPE.markdown,
 				processGrants: LAUNCHES_BROWSER,
 				capability: WEB_PLAYWRIGHT_ACTIONS.read,
 				gwta: `in {container: ${DOMAIN_PAGE_TARGET}}, {what: ${DOMAIN_STATEMENT}}`,
@@ -601,6 +602,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				action: ({ endpoint }) => this.#connectTo(endpoint),
 			},
 			loadBrowserExtension: {
+				descriptionMedia: MEDIA_TYPE.markdown,
 				gwta: `load the browser extension at {where: ${DOMAIN_FILE_PATH}}`,
 				description:
 					"Loads the unpacked extension in the directory `where` into the browser actuality launches, from the next page it opens, and returns the extension's id and origin, derived from the key its manifest pins, so a step can open its pages.",
@@ -694,6 +696,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				action: () => expectDownload(this.session),
 			},
 			receiveDownload: {
+				descriptionMedia: MEDIA_TYPE.markdown,
 				processGrants: LAUNCHES_BROWSER,
 				capability: WEB_PLAYWRIGHT_ACTIONS.act,
 				gwta: `receive download as {file: ${DOMAIN_FILE_PATH}}`,
@@ -751,6 +754,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 					),
 			},
 			takeAccessibilitySnapshot: {
+				descriptionMedia: MEDIA_TYPE.markdown,
 				processGrants: LAUNCHES_BROWSER,
 				...PAGE_READ,
 				gwta: "take an accessibility snapshot",
@@ -886,6 +890,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 					request(this.#rest, featureStep, endpoint, method, { postData: JSON.stringify(payload), headers: { "Content-Type": MEDIA_TYPE.json } }),
 			},
 			showJsonResponse: {
+				descriptionMedia: MEDIA_TYPE.markdown,
 				capability: WEB_PLAYWRIGHT_ACTIONS.fetch,
 				gwta: `show JSON response of {response: ${DOMAIN_VARIABLE_VALUE}}`,
 				description:

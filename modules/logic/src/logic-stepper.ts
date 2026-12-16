@@ -60,6 +60,7 @@ import { NOT_THAT_GWTA } from "@haibun/core/lib/steps/domains/contract.js";
 import { PLAN_CHANGES } from "./domains/plan.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 
 /** The feature's step records, as the members of the steps domain. */
 const steps: TDomainDefinition = declareDomain({
@@ -244,6 +245,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			reading: READING.allOf,
 		},
 		notThat: {
+			descriptionMedia: MEDIA_TYPE.markdown,
 			gwta: NOT_THAT_GWTA,
 			description:
 				"Holds where its statement is refuted, is refuted where its statement is proved, and is unknown or a contradiction where its statement is: ¬P. It negates a step's line and a statement of facts, such as `not that {capability} is revoked`. A missing fact makes a statement refuted only where its relation is declared complete. Its products hold why its statement didn't hold: the refusal's cause with its fields and its remedy, or the cause failed, and the failing step's seqPath, so a feature that expects a refusal confirms its cause with set … from not that … and then variable ….cause and its fields.",
@@ -302,6 +304,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			action: ({ plan, args }, featureStep) => planAdvanced(this.goalScope(), featureStep, plan, args),
 		},
 		showUnification: {
+			descriptionMedia: MEDIA_TYPE.markdown,
 			gwta: "show unification",
 			readsQualifiers: ["asOf"],
 			description: "Returns the steps the caller may call next and the resolution of each goal a step returns, over the facts that hold now, or, under `as of`, at a step.",
@@ -309,6 +312,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			action: (_args, featureStep) => unificationAt(this.goalScope(), featureStep, inCall()?.asOf, taskStatesPorts(this.getWorld()), suiteRunsPorts(this.getWorld())),
 		},
 		unification: {
+			descriptionMedia: MEDIA_TYPE.markdown,
 			gwta: "unification",
 			readsAt: Access.public,
 			readsQualifiers: ["asOf"],
@@ -372,6 +376,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			action: ({ expression }) => retrievalChecked(this.claimScope(), expression),
 		},
 		featureEntails: {
+			descriptionMedia: MEDIA_TYPE.markdown,
 			readsAt: Access.public,
 			gwta: `feature {feature: ${DOMAIN_CLAIMED_FEATURE}} entails {claim: ${DOMAIN_CONTRACT_CLAIM}}`,
 			description:

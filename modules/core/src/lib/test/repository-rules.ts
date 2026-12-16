@@ -57,6 +57,7 @@ import {
 	unexercised,
 	ungrammaticalPatterns,
 	lexiconGaps,
+	undeclaredMedia,
 } from "./step-rules.js";
 import {
 	absenceCheckFindings,
@@ -349,6 +350,12 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 				const fix =
 					"declare the domain's `noun` with its singular and its plural, and state each step's phrase in its stepper's `getConcerns()` phrases: the words a surface shows for the step beside the arguments its pattern takes";
 				expect(described(lexiconGaps(steppers, declaredSteps(steppers))), fix).toEqual([]);
+			});
+
+			it("declares the media of each step's and each domain's description that holds markdown", async () => {
+				if (!touchesStepSurface) return;
+				const steppers = await steppersUnder(repository, rules.stepperRoots);
+				expect(described(undeclaredMedia(steppers)), "declare `descriptionMedia: MEDIA_TYPE.markdown`, so each surface renders the description as markdown").toEqual([]);
 			});
 
 			it("records each root beyond the instance's that a step admits, and each component's delegation, with its reason, as grants.json records it", async () => {

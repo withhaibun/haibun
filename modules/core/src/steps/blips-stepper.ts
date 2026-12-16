@@ -18,6 +18,7 @@ import * as z from "zod";
 import { listedSchema } from "../lib/domains/domains.js";
 import { declareDomain } from "../lib/domains/declared-at.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
+import { MEDIA_TYPE } from "../lib/domains/media-types.js";
 
 const WatchSchema = z.object({ watching: z.array(z.string()), window: z.number() });
 const SeriesSchema = z.object({ name: z.string(), labels: z.record(z.string(), z.string()), count: z.number(), sum: z.number().optional(), max: z.number().optional() });
@@ -144,6 +145,7 @@ export default class BlipsStepper extends AStepper implements IHasCycles {
 
 	steps = declareSteps({
 		watchBlips: {
+			descriptionMedia: MEDIA_TYPE.markdown,
 			gwta: `watch blips {names: ${DOMAIN_BLIP_NAMES}}`,
 			description:
 				"Start collecting occurrences with the given names, in order. Names are comma separated. A dotted namespace matches every name under it (`haibun.http` matches `haibun.http.request`). Each name must be declared. Replaces any earlier watch. Read with `show watched blips`.",
@@ -192,6 +194,7 @@ export default class BlipsStepper extends AStepper implements IHasCycles {
 			},
 		},
 		showDeclaredBlips: {
+			descriptionMedia: MEDIA_TYPE.markdown,
 			gwta: "show declared blips",
 			description:
 				"List every blip name actuality can record, with its description. A declaration that uses `origin` adds the `path:line` that declares it. Use it to find a name to watch and the code that declares it.",
