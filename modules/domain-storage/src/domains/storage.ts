@@ -60,6 +60,7 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 	cycles: IStepperCycles = {
 		getConcerns: () => ({
 			phrases: {
+				fileIsHeld: "file is held",
 				createDirectory: "create directory at",
 				listFiles: "list files from",
 				isTheSame: "has the contents of",

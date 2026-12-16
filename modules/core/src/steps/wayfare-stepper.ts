@@ -433,12 +433,17 @@ export class WayfareStepper extends AStepper implements IHasCycles {
 
 	/** Returns the chain lint's findings over `features` and the waypoint rules of every scope. */
 	chainFindings(features: readonly TFeatureEntry[]): TLintFinding[] {
-		return chainLint(this.getWorld(), features, this.rules);
+		return chainLint(this.getWorld(), features, this.parsedWaypoints(this.rules));
+	}
+
+	/** The rule of each waypoint of `rules`, its lines parsed. */
+	private parsedWaypoints(rules: readonly TStatedRule[]): TWaypointRule[] {
+		return rules.flatMap((rule) => (rule.after === undefined ? [parsedRule(this.steps.apply, rule)] : []));
 	}
 
 	/** The rule of each waypoint that applies: its outcome, its proof and its wayfare as their lines parsed, and where it is stated. */
 	waypointRules(): TWaypointRule[] {
-		return this.inScope().flatMap((rule) => (rule.after === undefined ? [parsedRule(this.steps.apply, rule)] : []));
+		return this.parsedWaypoints(this.inScope());
 	}
 
 	/** The rule of each waypoint of `outcome` that any scope declares, whichever feature is in scope. */
