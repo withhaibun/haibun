@@ -10,7 +10,7 @@ import { CountedFields } from "../../domains/hypermedia.js";
 import { ChatStatusSchema } from "./turn-status.js";
 import { aType, ContextQuerySchema, type TContextPattern } from "./context-patterns.js";
 import { parseJsonText } from "../../domains/json-text.js";
-import type { TDomainDefinition } from "../../domains/resources.js";
+import { AccessLevelSchema, AccessQuery, type AccessQueryLevel, type TDomainDefinition } from "../../domains/resources.js";
 import { CONVERSATION_DOMAIN } from "./conversation-names.js";
 import { CalledSchema } from "../../domains/called.js";
 import { declareDomain } from "../../domains/declared-at.js";
@@ -84,6 +84,8 @@ export const TurnEnvelopeSchema = z
 		viewLd: z.array(z.record(z.string(), z.unknown())),
 		/** The tool calls the turn may chain, within the most the server that runs it allows. */
 		maxToolCalls: z.number().int().min(0).optional(),
+		/** The level the records sent with the turn are read at, at most. The turn reads them at the narrower of it and the level of its call, so it narrows and doesn't widen. */
+		readingAt: AccessLevelSchema.optional(),
 		session: z.string().optional().describe("Session"),
 		inReplyTo: z.string().optional(),
 		/** The delegation the asker signed to the turn's key: what the turn may do, which an ask from a key carries. */
@@ -92,6 +94,9 @@ export const TurnEnvelopeSchema = z
 	.strict()
 	.refine((envelope) => envelope.inReplyTo === undefined || envelope.session !== undefined, { message: "a reply names the session it replies in", path: ["session"] });
 export type TTurnEnvelope = z.input<typeof TurnEnvelopeSchema>;
+
+/** Returns the field of a question that states the level its sender reads at. Every level states none, so the question's records are read at the level of its call. */
+export const questionReadingAt = (level: AccessQueryLevel): Pick<TTurnEnvelope, "readingAt"> => (level === AccessQuery.all ? {} : { readingAt: level });
 
 /** Record types named in a context argument, as the patterns that resolve to their members. */
 const labelPatterns = (context: string): TContextPattern[] =>

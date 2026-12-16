@@ -6,16 +6,14 @@
 import { CONFORMANCE_DOMAINS, CONFORMANCE_RELATIONS, CONFORMANCE_TYPES } from "@haibun/core/lib/test/quad-store-conformance.js";
 import { referenceTo } from "@haibun/core/lib/records/domains/unit.js";
 import { describe, expect, it } from "vitest";
-import { Access, AccessQuery } from "@haibun/core/lib/domains/resources.js";
+import { Access, type AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 import { readerAt, runInCall } from "@haibun/core/lib/domains/capability-context.js";
-import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal.js";
 import { hasValue, manchesterOf } from "@haibun/core/lib/records/domains/class-expression.js";
 import { OPEN_TEST_LEVELS, storeOfDomains } from "@haibun/core/lib/test/declared-types.js";
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import { TASK, TASK_DOMAINS, TASK_STATUS, taskNode } from "@haibun/core/lib/test/task-records.js";
-import { RefusalError } from "@haibun/core/lib/domains/refusal-terms.js";
 import { clusteredQuads } from "./graph-source.js";
 
 async function held() {
@@ -30,19 +28,7 @@ async function held() {
 	world.shared.getStore = () => store;
 	return world;
 }
-const asked = (perTypeLimit: number, accessLevel: typeof AccessQuery.all | typeof Access.private = AccessQuery.all) => ({
-	perTypeLimit,
-	accessLevel,
-	queries: { [TASK]: manchesterOf(hasValue(TASK_STATUS, "open")) },
-});
-const refusalOf = async (call: Promise<unknown>): Promise<RefusalError> => {
-	const thrown = await call.then(
-		() => undefined,
-		(error: unknown) => error,
-	);
-	if (!(thrown instanceof RefusalError)) throw new Error(`expected a refusal, and the call ${thrown === undefined ? "returned" : `threw ${String(thrown)}`}`);
-	return thrown;
-};
+const asked = (perTypeLimit: number) => ({ perTypeLimit, queries: { [TASK]: manchesterOf(hasValue(TASK_STATUS, "open")) } });
 
 describe("a clustered read with a query for a type", () => {
 	it("samples the records the query selects, and its cluster counts every record of the type", async () => {
@@ -53,7 +39,7 @@ describe("a clustered read with a query for a type", () => {
 	});
 
 	it("samples every record of a type it states no query for", async () => {
-		const { clusters } = await clusteredQuads(await held(), { perTypeLimit: 10, accessLevel: AccessQuery.all });
+		const { clusters } = await clusteredQuads(await held(), { perTypeLimit: 10 });
 		expect([...(clusters.find(({ type }) => type === TASK)?.sampledSubjects ?? [])].sort()).toEqual(["a", "b", "c"]);
 	});
 
@@ -77,13 +63,18 @@ describe("a clustered read with a query for a type", () => {
 		await issue("part", "2026-12-11T00:00:00.000Z", { [CONFORMANCE_RELATIONS.partOf]: referenceTo(ISSUE, "whole") });
 		const world = { ...getDefaultWorld(), domains: mapDefinitionsToDomains(domains, resolveOrigin) };
 		world.shared.getStore = () => store;
-		const { clusters } = await clusteredQuads(world, { perTypeLimit: 1, accessLevel: AccessQuery.all, queries: { [ISSUE]: manchesterOf(hasValue("status", "open")) } });
+		const { clusters } = await clusteredQuads(world, { perTypeLimit: 1, queries: { [ISSUE]: manchesterOf(hasValue("status", "open")) } });
 		expect(clusters.find(({ type }) => type === ISSUE)).toMatchObject({ sampledSubjects: ["whole"], omittedUnder: { whole: 1 } });
 	});
 
-	it("refuses a query at a level the caller's reading doesn't reach", async () => {
+	it("selects at the level of its call, so a reader at public samples no record held private", async () => {
 		const world = await held();
-		const refused = await refusalOf(runInCall(readerAt(Access.public), () => clusteredQuads(world, asked(10, Access.private))));
-		expect(refused.refused).toEqual({ cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.accessLevel, stated: Access.private, held: Access.public });
+		await world.shared.getStore().merge({ ...taskNode("p", "open"), accessLevel: Access.private });
+		const sampled = async (level: AccessLevel) => {
+			const { clusters } = await runInCall(readerAt(level), () => clusteredQuads(world, asked(10)));
+			return [...(clusters.find(({ type }) => type === TASK)?.sampledSubjects ?? [])].sort();
+		};
+		expect(await sampled(Access.private)).toEqual(["a", "b", "p"]);
+		expect(await sampled(Access.public)).toEqual(["a", "b"]);
 	});
 });

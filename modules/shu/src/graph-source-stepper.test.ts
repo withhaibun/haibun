@@ -19,7 +19,7 @@ import {
 	noteDomainDefinition,
 	AccessQuery,
 } from "@haibun/core/lib/domains/resources.js";
-import { RUN_AUTHORITY, runAuthorizedWith } from "@haibun/core/lib/domains/capability-context.js";
+import { RUN_AUTHORITY, runAuthorizedWith, runReadingAt } from "@haibun/core/lib/domains/capability-context.js";
 import { FACT_FIELD } from "@haibun/core/lib/records/domains/facts.js";
 import { SEQ_PATH_FIELD } from "@haibun/core/lib/actuality/domains/seq-path.js";
 import { PAGE_ROWS, type TDensityQuery, type TQuad, pageBound } from "@haibun/core/lib/quad-types.js";
@@ -205,10 +205,22 @@ describe("the clustered sample a graph view reads", () => {
 		const getClusteredQuads = vi.fn(async () => ({ quads: [], clusters: [] }));
 		world.shared.getStore = vi.fn(() => mockQuadStore({ getClusteredQuads }));
 		const over = MAX_PAGE_ROWS + 1;
-		const refused = await stepper.steps.getClusteredQuads.action({ perTypeLimit: over, accessLevel: Access.private });
+		const refused = await stepper.steps.getClusteredQuads.action({ perTypeLimit: over });
 		expect(refused).toMatchObject({ ok: false });
 		expect(refused.ok ? "" : refused.errorMessage).toContain(`getClusteredQuads rejects a limit of ${over} rows: a page holds 1 to ${MAX_PAGE_ROWS} rows`);
 		expect(getClusteredQuads).not.toHaveBeenCalled();
+	});
+
+	it("reads the store at the level of its call, and takes no level of its own", async () => {
+		const stepper = new GraphSourceStepper();
+		const world = getDefaultWorld();
+		await stepper.setWorld(world, []);
+		const getClusteredQuads = vi.fn(async (_opts: { accessLevel: string }) => ({ quads: [], clusters: [] }));
+		world.shared.getStore = vi.fn(() => mockQuadStore({ getClusteredQuads }));
+		await runAuthorizedWith(RUN_AUTHORITY, () => runReadingAt(Access.public, () => stepper.steps.getClusteredQuads.action({ perTypeLimit: 1 })));
+		await runAuthorizedWith(RUN_AUTHORITY, () => stepper.steps.getClusteredQuads.action({ perTypeLimit: 1 }));
+		expect(getClusteredQuads.mock.calls.map(([opts]) => opts.accessLevel)).toEqual([Access.public, Access.private]);
+		expect(stepper.steps.getClusteredQuads.gwta).not.toContain("accessLevel");
 	});
 });
 

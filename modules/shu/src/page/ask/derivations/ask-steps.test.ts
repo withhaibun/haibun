@@ -21,7 +21,7 @@ const conversationSteps = (stepperName: string): Parameters<typeof stepsShown>[0
 		stepperName,
 		stepName: "ask",
 		pattern: `ask ${stepperName}`,
-		paramDomains: { [ASK_PARAM.model]: "text", [ASK_PARAM.readLevel]: "text", [ASK_PARAM.prompt]: "text", [ASK_PARAM.question]: CONVERSATION_DOMAIN.QUESTION },
+		paramDomains: { [ASK_PARAM.model]: "text", [ASK_PARAM.prompt]: "text", [ASK_PARAM.question]: CONVERSATION_DOMAIN.QUESTION },
 		contract: { read: false, products: CONVERSATION_DOMAIN.RESPONSE },
 	},
 	{

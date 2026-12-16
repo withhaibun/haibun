@@ -460,16 +460,20 @@ describe("an individual the page holds a copy of", () => {
 		serveThePage();
 	});
 
-	it.each([false, true])("includes the requested access level only when the selected step declares it (scoped: %s)", async (scoped) => {
-		const params = { label: "Email", id: "a", ...(scoped ? { accessLevel: Access.private } : {}) };
-		const read = { ...READ, paramDomains: { label: "persisted-type", id: "record-id", ...(scoped ? { accessLevel: "access-query-level" } : {}) } };
+	it("reads a record by the step's own arguments, and states a level narrower than every level its reader reads on the call", async () => {
+		const params = { label: "Email", id: "a" };
 		const vertex = { "@id": heldRecordIri("Email", "a"), "@type": "Email", folder: "Sent" };
-		await pageHolding((method, stated) => {
-			expect(method).toBe(read.method);
-			expect(stated).toEqual(params);
+		const calls: Array<{ method: string; stated: unknown; readingAt: unknown }> = [];
+		await pageHolding((method, stated, link) => {
+			calls.push({ method, stated, readingAt: link.readingAt });
 			return { vertex, edges: [], incomingCount: { total: 0, saturated: false }, stale: { invalidation: null }, corrected: { correction: null }, taskStates: { tasks: [] } };
-		}, read);
-		expect((await readIndividual("Email", "a", Access.private)).vertex).toEqual(vertex);
+		});
+		expect((await readIndividual("Email", "a", AccessQuery.all)).vertex).toEqual(vertex);
+		expect((await readIndividual("Email", "a", Access.public)).vertex).toEqual(vertex);
+		expect(calls).toEqual([
+			{ method: READ.method, stated: params, readingAt: undefined },
+			{ method: READ.method, stated: params, readingAt: Access.public },
+		]);
 	});
 
 	it("is the site's response where the site responds, a record it doesn't hold among them, since the copy may be of records it no longer holds", async () => {

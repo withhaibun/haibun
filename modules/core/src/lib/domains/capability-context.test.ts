@@ -31,6 +31,8 @@ import {
 	runAuthorizedWith,
 	RUN_AUTHORITY,
 	runInCall,
+	readCeilingWithin,
+	readLevelWithin,
 	runReadingAt,
 	writesInFlight,
 	writingAsCycle,
@@ -63,7 +65,7 @@ import { REFUSAL_CAUSE } from "./refusal.js";
 import { CausedRefusal, PROVE_KEY } from "../transport/domains/rpc-wire.js";
 import { callOfTest } from "../test/lib.js";
 import { ActionSchema, readAction, writeAction } from "./actions.js";
-import { Access } from "./resources.js";
+import { Access, AccessQuery } from "./resources.js";
 import { HOLDER_KIND, type THolderKind } from "./caveats.js";
 import type { TRestsOn } from "./authority-types.js";
 import type { DispatchContext } from "../actuality/pipelines/step-dispatch.js";
@@ -147,6 +149,25 @@ describe("the ceiling a read runs under", () => {
 				expect(readingAt(), "a scope that doesn't state a level keeps the ceiling in force").toBe("opened");
 			});
 		});
+	});
+});
+
+describe("the level a typed value of a call states", () => {
+	it("is the narrower of the call's ceiling and the stated level, and the call's ceiling where the value states none", async () => {
+		// biome-ignore lint/suspicious/useAwait: runReadingAt takes a () => Promise<T>, and the scope doesn't await a promise
+		await runReadingAt(Access.opened, async () => {
+			expect(readCeilingWithin(Access.public), "a narrower stated level").toBe(Access.public);
+			expect(readCeilingWithin(Access.private), "a wider stated level doesn't widen").toBe(Access.opened);
+			expect(readCeilingWithin(undefined)).toBe(Access.opened);
+			expect(readLevelWithin(Access.public), "the level of what the call may have read, within the stated one").toBe(Access.public);
+			expect(readLevelWithin(Access.private)).toBe(Access.opened);
+			expect(readLevelWithin(undefined)).toBe(Access.opened);
+		});
+	});
+
+	it("is the stated level for actuality's own work, and every level where the value states none", () => {
+		expect(readCeilingWithin(Access.public)).toBe(Access.public);
+		expect(readCeilingWithin(undefined)).toBe(AccessQuery.all);
 	});
 });
 

@@ -520,7 +520,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 					${this.refusalShown(taskStatesShown(this.taskStatesRead).refusal)}
 					${this.refusalShown(this.rescheduleRefusal === null ? undefined : this.rescheduleRefusal)}
 					${this.#drawing.draws ? this.#countsTpl(drawing) : html`<span id="polymorphic-no-adapter" data-concern=${SHU_CONCERNS["polymorphic-no-adapter"]}>${drawing}</span>`}
-					${"refused" in this.latestStep ? this.refusalShown({ error: causeSaid(this.latestStep.refused), remedy: readAgain({ method: RPC_METHOD.CLUSTERED_QUADS as TStepMethod, params: { perTypeLimit: this.cgState.perTypeLimit, accessLevel: appAccessLevel() } }, () => void this.refetchSnapshot({ perTypeLimit: this.cgState.perTypeLimit })) }) : nothing}
+					${"refused" in this.latestStep ? this.refusalShown({ error: causeSaid(this.latestStep.refused), remedy: readAgain({ method: RPC_METHOD.CLUSTERED_QUADS as TStepMethod, params: { perTypeLimit: this.cgState.perTypeLimit } }, () => void this.refetchSnapshot({ perTypeLimit: this.cgState.perTypeLimit })) }) : nothing}
 					<span id="polymorphic-step" data-concern=${SHU_CONCERNS["polymorphic-latest-step"]} ?hidden=${!("label" in this.latestStep && this.latestStep.label)}>${"label" in this.latestStep ? this.latestStep.label : ""}</span>
 				</div>
 			</div>

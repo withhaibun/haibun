@@ -6,7 +6,6 @@ import {
 	AccessLevelSchema,
 	claimDeclarationError,
 	type AccessLevel,
-	type AccessQueryLevel,
 	DeclaredLevelsSchema,
 	DOMAIN_PERSISTED_TYPE,
 	PRINCIPAL_DOMAIN,
@@ -121,7 +120,7 @@ export const DOMAIN_FILE_PATH = "file-path";
 export const DOMAIN_ROUTE = "route";
 /** A step's place in actuality: its dot-joined sequence path, such as `0.1.5.3`, or an id that begins with one. */
 export const DOMAIN_STEP_PATH = "step-path";
-/** The level a read reaches: a storage level, or all of them. */
+/** The level a read reaches at most: public, opened or private. */
 export const DOMAIN_ACCESS_LEVEL = "access-level";
 /** The level a record is written at: public, opened or private. */
 export const DOMAIN_WRITE_LEVEL = "write-level";
@@ -192,7 +191,7 @@ export interface DomainTypes {
 	[DOMAIN_HOST_ID]: z.output<typeof NumberSchema>;
 	[DOMAIN_HELD_ACTIONS]: z.output<typeof actionsSchema>;
 	[DOMAIN_SIGNING_KEY]: TIndividualRef;
-	[DOMAIN_ACCESS_LEVEL]: AccessQueryLevel;
+	[DOMAIN_ACCESS_LEVEL]: AccessLevel;
 	[DOMAIN_WRITE_LEVEL]: AccessLevel;
 	[DOMAIN_VARIABLE_NAME]: z.output<typeof NameSchema>;
 	[DOMAIN_DOMAIN_NAME]: z.output<typeof NameSchema>;

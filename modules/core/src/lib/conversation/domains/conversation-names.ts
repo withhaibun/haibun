@@ -21,8 +21,8 @@ export const CONVERSATION_DOMAIN = {
 	FILE: "conversation-file",
 } as const;
 
-/** The parameters of the step that sends a turn: the model, the read level of its records, the words, and the question. */
-export const ASK_PARAM = { model: "target", readLevel: "accessLevel", prompt: "prompt", question: "context" } as const;
+/** The parameters of the step that sends a turn: the model, the words, and the question. The question states the level its records are read at, within the level of its call. */
+export const ASK_PARAM = { model: "target", prompt: "prompt", question: "context" } as const;
 /** The parameter of the step that reads a session: the session, named by its first question's record. */
 export const SESSION_PARAM = "session";
 /** The parameters of the step that keeps a question's file: its bytes as a data: URL, and its name. */

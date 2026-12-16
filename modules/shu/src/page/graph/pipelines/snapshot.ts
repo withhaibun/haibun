@@ -9,7 +9,7 @@ import type { AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import type { TClusteredQuads, TOnlyRecords } from "@haibun/core/lib/quad-types.js";
 import { isServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { stepNamed } from "../../derivations/steps.js";
-import { reads } from "../../domains/links.js";
+import { atLevel, reads } from "../../domains/links.js";
 import type { TStepList } from "../../machines/registry.js";
 import type { TConduit } from "../../ports.js";
 import type { TCachedGraph } from "../../client-cache/ports.js";
@@ -64,8 +64,8 @@ async function siteRead(
 		const step = stepNamed(await scope.steps(), CLUSTERED_READ);
 		if (step === undefined) return { unread: new Error(`actuality's steps don't hold a step named "${CLUSTERED_READ}"`) };
 		method = step.method;
-		const params = { perTypeLimit: ask.perTypeLimit, types, accessLevel: scope.accessLevel, ...(Object.keys(ask.queries).length === 0 ? {} : { queries: ask.queries }) };
-		return await scope.conduit().follow(reads(step.method, params), "the graph's clustered sample", ServedSnapshotSchema);
+		const params = { perTypeLimit: ask.perTypeLimit, types, ...(Object.keys(ask.queries).length === 0 ? {} : { queries: ask.queries }) };
+		return await scope.conduit().follow(atLevel(reads(step.method, params), scope.accessLevel), "the graph's clustered sample", ServedSnapshotSchema);
 	} catch (err) {
 		if (!isServerUnreachable(err)) throw err;
 		const carried = method === undefined ? undefined : scope.carried(method);

@@ -8,12 +8,13 @@
  *
  * The monitor records one run. This stepper serves reads of the graph, from which every view draws.
  */
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import * as z from "zod";
 import { fromJsonText } from "@haibun/core/lib/domains/json-text.js";
 import { listOf, type TListQuery } from "@haibun/core/lib/domains/lists.js";
 import { CountedFields, counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { AStepper, type IHasCycles, type IStepperCycles } from "@haibun/core/lib/astepper.js";
-import { Access, AccessQuery, AccessQueryLevelSchema, DOMAIN_PERSISTED_TYPE, LinkRelations, PRINCIPAL_LABEL, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
+import { Access, AccessQuery, DOMAIN_PERSISTED_TYPE, LinkRelations, PRINCIPAL_LABEL, type TDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { recordChange } from "@haibun/core/lib/steps/domains/contract.js";
 import { actionNotOK, actionOKWithProducts, errorDetail } from "@haibun/core/lib/domains/util.js";
 import { typeCollectionRemedy } from "@haibun/core/lib/domains/references.js";
@@ -76,7 +77,6 @@ const DOMAIN_GRAPH_ROWS = "graph-rows";
 const DOMAIN_VIEW_SHOWN = "view-shown";
 /** The parameters of a clustered read beside how many records of each type it reads: the query level, the types it reads, and
  *  whether a federated read requests the peer's own data rather than its view of the world (see TClusteredQuadsOpts). */
-const DOMAIN_ACCESS_QUERY_LEVEL = "access-query-level";
 const DOMAIN_TYPE_NAMES = "type-names";
 const DOMAIN_TYPE_QUERIES = "type-queries";
 const DOMAIN_READ_SCOPE = "read-scope";
@@ -87,7 +87,6 @@ const ReadScopeSchema = z.enum(["own", "federated"]);
 declare module "@haibun/core/lib/domains/domains.js" {
 	interface DomainTypes {
 		[DOMAIN_VIEW_SHOWN]: z.output<typeof ViewShownSchema>;
-		[DOMAIN_ACCESS_QUERY_LEVEL]: z.output<typeof AccessQueryLevelSchema>;
 		[DOMAIN_TYPE_NAMES]: z.output<typeof TypeNamesSchema>;
 		[DOMAIN_TYPE_QUERIES]: z.output<typeof TypeQueriesSchema>;
 		[DOMAIN_READ_SCOPE]: z.output<typeof ReadScopeSchema>;
@@ -118,7 +117,6 @@ const GRAPH_SOURCE_DOMAINS: TDomainDefinition[] = [
 		list: listOf(DensityListSchema, "buckets"),
 		description: "How many records fall in each division of a span",
 	}),
-	declareDomain({ selectors: [DOMAIN_ACCESS_QUERY_LEVEL], schema: AccessQueryLevelSchema, description: "The access level a read requests, or all of them" }),
 	declareDomain({ selectors: [DOMAIN_TYPE_NAMES], schema: fromJsonText(TypeNamesSchema), description: "The names of the types a read reads" }),
 	declareDomain({
 		selectors: [DOMAIN_TYPE_QUERIES],
@@ -211,9 +209,10 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 		},
 		getClusteredQuads: {
 			readsAt: Access.public,
-			gwta: `get clustered quads of {perTypeLimit: ${DOMAIN_NUMBER}} of each type at {accessLevel: ${DOMAIN_ACCESS_QUERY_LEVEL}}( of {types: ${DOMAIN_TYPE_NAMES}})?( selecting {queries: ${DOMAIN_TYPE_QUERIES}})?( over {scope: ${DOMAIN_READ_SCOPE}})?`,
+			descriptionMedia: MEDIA_TYPE.markdown,
+			gwta: `get clustered quads of {perTypeLimit: ${DOMAIN_NUMBER}} of each type( of {types: ${DOMAIN_TYPE_NAMES}})?( selecting {queries: ${DOMAIN_TYPE_QUERIES}})?( over {scope: ${DOMAIN_READ_SCOPE}})?`,
 			description:
-				"Returns the clustered sample a graph view draws, of at most the count of records of each type at the access level: the quads, and per type what was sampled and what was left out, with the site that serves each sampled subject, and the task states of each sampled record of a type that states actionStatus. Each sampled record states the fields its view draws and its link, and no other field: a field the view doesn't draw reaches the reader through that link, which is how a report reads whole records of the graph it carries. Reads only the types named where the line names them, and only what the instance serves to a peer where the scope is own. Fails, stating why the read failed, where the read throws.",
+				"Returns the clustered sample a graph view draws, of at most the count of records of each type, at the level its call reads at, which `reading at` narrows: the quads, and per type what was sampled and what was left out, with the site that serves each sampled subject, and the task states of each sampled record of a type that states actionStatus. Each sampled record states the fields its view draws and its link, and no other field: a field the view doesn't draw reaches the reader through that link, which is how a report reads whole records of the graph it carries. Reads only the types named where the line names them, and only what the instance serves to a peer where the scope is own. Fails, stating why the read failed, where the read throws.",
 			contract: { products: DOMAIN_CLUSTERED_QUADS },
 			// The sampled graph is the RPC response; keeping it on the event too holds a second copy of it per call.
 			retainProducts: false,

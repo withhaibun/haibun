@@ -16,7 +16,7 @@
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import * as z from "zod";
-import { Access, AccessLevelSchema, AccessQuery, narrowerCeiling, type AccessLevel, type AccessQueryLevel } from "./resources.js";
+import { Access, AccessLevelSchema, AccessQuery, narrowerAccess, narrowerCeiling, type AccessLevel, type AccessQueryLevel } from "./resources.js";
 import {
 	ActionSchema,
 	capabilityAllows,
@@ -508,6 +508,19 @@ export function readingAt(): AccessLevel | undefined {
 export function readCeiling(): AccessQueryLevel {
 	const ceiling = readingAt();
 	return ceiling === undefined ? AccessQuery.all : ceiling;
+}
+
+/** Returns the level a read states where a typed value of the call, such as a question, states a level of its own: the narrower of
+ *  the call's ceiling and `stated`. A stated level narrows and doesn't widen, and an absent one leaves the call's ceiling. */
+export function readCeilingWithin(stated: AccessLevel | undefined): AccessQueryLevel {
+	return narrowerCeiling(readingAt(), stated) ?? AccessQuery.all;
+}
+
+/** Returns the level of what the call in progress may have read where a typed value of the call states a level of its own: the narrower
+ *  of the call's ceiling and `stated`. Throws outside a call, as `readLevel` does. */
+export function readLevelWithin(stated: AccessLevel | undefined): AccessLevel {
+	const level = readLevel();
+	return stated === undefined ? level : narrowerAccess(level, stated);
 }
 
 /** Returns the level of what the call in progress may have read: the call's ceiling. Throws outside a call, since the

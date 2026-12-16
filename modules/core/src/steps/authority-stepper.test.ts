@@ -92,6 +92,29 @@ describe("holding only a read", () => {
 	});
 });
 
+describe("reading at", () => {
+	it("bounds each read of its statement to the level stated, and keeps the other actions its caller holds", async () => {
+		expect(await holds(`reading at public, reads public only`)).toBe(true);
+		expect(await holds(`reading at public, protected ping`), "the statement holds the caller's other actions").toBe(true);
+		expect(await holds(`reading at opened, reads public only`), "the statement reads at the level stated").toBe(false);
+	});
+
+	it("refuses a level its caller doesn't hold, with the action the caller lacks", async () => {
+		const narrowed = `holding only "PingStepper:readsPublicOnly,${READS_PUBLIC}", reading at private, reads public only`;
+		expect(await holds(`set refused from unknown whether ${narrowed}\nvariable refused.action is "${readAction(Access.private)}"`)).toBe(true);
+		expect(await holds(narrowed), "the refusal fails the statement").toBe(false);
+	});
+
+	it("reads at the narrowest level of nested statements", async () => {
+		expect(await holds(`reading at public, reading at opened, reads public only`)).toBe(true);
+		expect(await holds(`reading at opened, reading at public, reads public only`)).toBe(true);
+	});
+
+	it.each(["all", "secret"])("refuses the level %s, which isn't a level a record is held at", async (level) => {
+		expect(await holds(`reading at ${level}, reads public only`)).toBe(false);
+	});
+});
+
 describe("what a narrowed statement reads", () => {
 	it("resolves its arguments with what actuality holds, and its step reads only within what the statement holds", async () => {
 		expect(await holds(`set ${KEPT_NAME} to "${KEPT}"\nholding only "PingStepper:repeats,${READS_PUBLIC}", repeats ${KEPT_NAME}`)).toBe(true);

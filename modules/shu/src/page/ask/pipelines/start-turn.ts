@@ -12,7 +12,7 @@ import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { delegatedActions, readAction, readCeilingOf, seenAt } from "@haibun/core/lib/domains/actions.js";
 import { Access, storeScopeFor } from "@haibun/core/lib/domains/resources.js";
 import { ASK_PARAM, CONVERSATION_DOMAIN } from "@haibun/core/lib/conversation/domains/conversation-names.js";
-import { TurnEnvelopeSchema, TurnKeySchema, type TTurnEnvelope } from "@haibun/core/lib/conversation/domains/conversation.js";
+import { questionReadingAt, TurnEnvelopeSchema, TurnKeySchema, type TTurnEnvelope } from "@haibun/core/lib/conversation/domains/conversation.js";
 import { TURN_STATUS } from "@haibun/core/lib/conversation/domains/turn-status.js";
 import { STATUS } from "@haibun/core/lib/domains/protocol.js";
 import { acts } from "../../domains/links.js";
@@ -110,7 +110,7 @@ export async function startTurn(scope: TTurnScope, { prompt, envelope, target }:
 	// Parses and states the envelope before the `ask` event, so an envelope that fails the schema or holds a value JSON
 	// doesn't state throws and doesn't leave a turn in flight.
 	const delegation = await turnDelegation(scope);
-	const stated = TurnEnvelopeSchema.parse({ ...envelope, ...(delegation ? { delegation } : {}) });
+	const stated = TurnEnvelopeSchema.parse({ ...envelope, ...questionReadingAt(scope.readLevel()), ...(delegation ? { delegation } : {}) });
 	const question = JSON.stringify(stated);
 	const delegated = delegation ? delegatedActions(delegation) : [];
 	scope.conversation.dispatch({ type: "ask", prompt, patterns: stated.patterns, session: stated.session, inReplyTo: stated.inReplyTo, delegated });
@@ -119,7 +119,7 @@ export async function startTurn(scope: TTurnScope, { prompt, envelope, target }:
 		if (turn?.stoppedBy && (turn.status === TURN_STATUS.asking || turn.askId !== null)) abort.abort();
 	});
 	const chunks = new ChunkEvents(scope);
-	const params = { [ASK_PARAM.prompt]: prompt, [ASK_PARAM.question]: question, [ASK_PARAM.readLevel]: scope.readLevel(), [ASK_PARAM.model]: target };
+	const params = { [ASK_PARAM.prompt]: prompt, [ASK_PARAM.question]: question, [ASK_PARAM.model]: target };
 	try {
 		await scope
 			.conduit()

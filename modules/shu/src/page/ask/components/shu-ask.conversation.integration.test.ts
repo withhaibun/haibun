@@ -8,6 +8,7 @@
  * closes. A session is read back from the store, a new conversation leaves it, and the view hash addresses it. A turn of
  * the conversation activates the actions bar's scope with each note it records.
  */
+import type { TLink } from "../../domains/links.js";
 import { fileDataParts } from "@haibun/core/lib/domains/media-object.js";
 import { DENOTES } from "@haibun/core/lib/domains/references.js";
 import type { TStreamChunk } from "@haibun/core/lib/step-stream-context.js";
@@ -60,7 +61,7 @@ let refusedBeforeRecording: string | undefined;
 /** What actuality waits on between starting the turn's step and recording its question, where a case holds it there. */
 let recording: Promise<void> | undefined;
 /** The context envelope sent with each turn, so a case reads what the pane requested. */
-const sent: Array<{ patterns?: unknown[]; inReplyTo?: string; viewLd?: unknown[]; session?: string; target?: string; accessLevel?: string }> = [];
+const sent: Array<{ patterns?: unknown[]; inReplyTo?: string; viewLd?: unknown[]; session?: string; target?: string; readingAt?: string }> = [];
 /** The type actuality keeps a file a person adds as, which the pane reads from what the keep step returns. */
 const KEPT_TYPE = "KeptFile";
 /** The record a kept file is returned as. */
@@ -96,7 +97,7 @@ const sessionReads: Array<(failure?: string) => void> = [];
 function aTurn(params: Record<string, unknown>): DrivenStream {
 	const seqPath = turnSeqPaths.shift() ?? [0, 1, 2];
 	const turn = seqPath.join(".");
-	sent.push({ ...JSON.parse(String(params.context ?? "{}")), target: String(params.target), accessLevel: String(params.accessLevel) });
+	sent.push({ ...JSON.parse(String(params.context ?? "{}")), target: String(params.target) });
 	return new DrivenStream(async (send, signal) => {
 		stream.signal = signal;
 		if (refusedBeforeRecording) return send({ error: refusedBeforeRecording });
@@ -117,7 +118,7 @@ function aTurn(params: Record<string, unknown>): DrivenStream {
 }
 
 /** What actuality returns for each step the pane calls. */
-function respond(step: string, params: Record<string, unknown>): unknown {
+function respond(step: string, params: Record<string, unknown>, link: TLink): unknown {
 	if (step === CHAT_STEP.catalog) return catalog((params as { query: { offset?: number; limit?: number } }).query);
 	if (step === CHAT_STEP.keepFile) {
 		const kept = { file: String(params.file), name: String(params.name) };
@@ -133,7 +134,7 @@ function respond(step: string, params: Record<string, unknown>): unknown {
 			sessionReads.push((failure) => (failure ? reject(new Error(failure)) : resolve({ turns: sessionTurns, ...counted(sessionTurns.length) })));
 		});
 	if (step === CHAT_STEP.ask) return aTurn(params);
-	if (step === RECORD_READ_STEP) return recordRead(params);
+	if (step === RECORD_READ_STEP) return recordRead({ ...params, readingAt: link.readingAt });
 	return {};
 }
 
@@ -580,7 +581,7 @@ describe("the ask and the active record", () => {
 		mergeHashParams({ access: "public" }, HASH_WRITE.replacement);
 		const { pane } = await aPage();
 		await submit(pane, "what does this say");
-		expect(sent.at(-1)).toMatchObject({ patterns: EMAIL.bundle.patterns, accessLevel: "public" });
+		expect(sent.at(-1)).toMatchObject({ patterns: EMAIL.bundle.patterns, readingAt: "public" });
 		expect(scopeEntry(currentSubjectState.get(), SCOPE.actionsBar)?.bundle).toEqual({ patterns: EMAIL.bundle.patterns, accessLevel: "public" });
 	});
 
@@ -936,7 +937,7 @@ describe("a discussion of a badge", () => {
 		await pane.discuss({ patterns: BADGE, inReplyTo: RESTORED, assertion: CORRECTION });
 		assume(pane)?.click();
 		const assuming = await vi.waitFor(() => inside<HTMLElement>(pane.shadowRoot, targetSelector(SHU_TARGETS["chat-assuming"])));
-		expect(recordReads).toEqual([{ label: EARL_LABEL.assertion, id: "a-1", accessLevel: Access.private }]);
+		expect(recordReads).toEqual([{ label: EARL_LABEL.assertion, id: "a-1", readingAt: Access.private }]);
 		expect(creates).toEqual([
 			{
 				[CREATE_PARAM.label]: EARL_LABEL.assertionSet,

@@ -53,6 +53,9 @@ type TUnder = TRpcEnvelope["under"];
 /** The arguments a link's call states: a link without params calls its step without arguments, as an empty record. */
 const argumentsOf = (link: TLink): Record<string, unknown> => (link.params === undefined ? {} : link.params);
 
+/** What a link states of its call's envelope: the step, its arguments, whether it reads or acts, and the level it reads at where it states one. */
+const statedBy = (link: TLink) => ({ method: link.method, params: argumentsOf(link), asks: link.asks, ...(link.readingAt === undefined ? {} : { readingAt: link.readingAt }) });
+
 /** The conduit of a served page. `held` is what the page holds of its calls. `place` holds the place a group's calls act under,
  *  and is undefined for the page's own conduit, whose acts actuality places. */
 export class LiveConduit implements TConduit {
@@ -66,7 +69,7 @@ export class LiveConduit implements TConduit {
 	async follow<S extends z.ZodType>(link: TLink, why: string, schema: S, signal?: AbortSignal): Promise<z.output<S>> {
 		const inReply = link.askedIn === undefined ? {} : { askedIn: link.askedIn };
 		const { res, body } = await this.placed(link, async (under) => {
-			const res = await this.post(link.method, { method: link.method, params: argumentsOf(link), under, asks: link.asks, ...inReply }, signal);
+			const res = await this.post(link.method, { ...statedBy(link), under, ...inReply }, signal);
 			return { res, body: await this.answerOf(link.method, res, why) };
 		});
 		return parsedAnswer(link.method, res.url, schema, body);
@@ -74,7 +77,7 @@ export class LiveConduit implements TConduit {
 
 	async followStream(link: TLink, onChunk: (chunk: TStreamChunk) => void, opts: { why: string; signal?: AbortSignal; onStart?: () => void }): Promise<void> {
 		opts.onStart?.();
-		const sent = (under: TUnder) => this.post(link.method, { method: link.method, params: argumentsOf(link), under, stream: true, asks: link.asks }, opts.signal);
+		const sent = (under: TUnder) => this.post(link.method, { ...statedBy(link), under, stream: true }, opts.signal);
 		const { res } = await this.placed(link, async (under) => ({ res: await sent(under), body: undefined }));
 		// A refused stream returns its refusal, as any refused call does.
 		if (!res.ok) await this.answerOf(link.method, res, opts.why);
@@ -87,7 +90,7 @@ export class LiveConduit implements TConduit {
 
 	async sign(link: TLink): Promise<TRpcCall> {
 		const base = new URL(`${this.basePath}/`, location.origin).href;
-		const envelope = { method: link.method, params: argumentsOf(link), asks: link.asks, id: this.nextRpcId(), actualityId: this.source.actualityId() };
+		const envelope = { ...statedBy(link), id: this.nextRpcId(), actualityId: this.source.actualityId() };
 		return await buildRpcCall(base, envelope, this.source.prove(link.method));
 	}
 

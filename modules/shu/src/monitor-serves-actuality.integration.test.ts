@@ -8,7 +8,7 @@ import type { TWorld } from "@haibun/core/lib/world.js";
 import { ARTIFACT_POLICY, artifactAddress } from "@haibun/core/lib/domains/run-artifact.js";
 import { HOST_CALL_TIMING, RpcClient } from "@haibun/core/lib/rpc-client.js";
 import { localOrigin } from "@haibun/core/lib/domains/local-origin.js";
-import { Access, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
+import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { actualityFeatureOf } from "@haibun/core/lib/seq-path.js";
 import { ClusteredQuadsSchema, type TClusteredQuads } from "@haibun/core/lib/quad-types.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
@@ -48,7 +48,7 @@ class ReadsTheMonitorStepper extends AStepper {
 				const response = await fetch(`${MONITOR}${MONITOR_PATH}`);
 				page = { status: response.status, body: await response.text() };
 				const reader = new RpcClient({ baseUrl: MONITOR, timing: { ...HOST_CALL_TIMING, timeoutMs: 5_000, maxAttempts: 1 }, fetchImpl: fetch });
-				read = await reader.call(RPC_METHOD.CLUSTERED_QUADS, { perTypeLimit: 100, accessLevel: Access.private }, ClusteredQuadsSchema, undefined);
+				read = await reader.call(RPC_METHOD.CLUSTERED_QUADS, { perTypeLimit: 100 }, ClusteredQuadsSchema, undefined);
 				const saved = await findStepper<StorageFS>(this.steppers, "StorageFS").saveArtifact("saved.html", "<script>document.title = 'ran'</script>");
 				artifactPolicy = (await fetch(`${MONITOR}${artifactAddress(saved.baseRelativePath)}`)).headers.get("Content-Security-Policy");
 				return OK;

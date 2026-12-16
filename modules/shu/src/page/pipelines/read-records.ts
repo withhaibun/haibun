@@ -38,7 +38,7 @@ import * as Steps from "../derivations/steps.js";
 import { edgeOptions, edgeSubSearchRanges, enumValuesIn, categoryFields, SUB_SEARCH_BOUND, type TCatalog, type TSelectOption } from "../derivations/catalog.js";
 import { manchesterOf, type TClassExpression } from "@haibun/core/lib/records/domains/class-expression.js";
 import type { TCompiledExpression, TFilterable } from "@haibun/core/lib/records/derivations/compiled-expression.js";
-import { reads } from "../domains/links.js";
+import { atLevel, reads } from "../domains/links.js";
 import type { TStepList } from "../machines/registry.js";
 import type { TConduit } from "../ports.js";
 import {
@@ -178,14 +178,12 @@ export function heldSelectedRecords(
 	return selectedRecords(compile, scope.held(), heldIdOf, queries);
 }
 
-/** Returns a record with its edges. The call states the requested access level where the selected step declares that argument. */
+/** Returns a record with its edges, read at `accessLevel`, which the call states where it is narrower than every level its reader reads. */
 export const readIndividual = (scope: TReadScope, label: string, id: string, accessLevel: AccessQueryLevel): Promise<TIndividualWithEdges> =>
 	askElseHeld(
 		scope,
 		(list) => {
-			const step = Steps.definitionOf(list, "getIndividualWithEdges");
-			const params = { label, id, ...(step.paramDomains.accessLevel === undefined ? {} : { accessLevel }) };
-			return scope.conduit().follow(reads(step.method, params), `read ${label}:${id}`, PRODUCTS_OF.individual);
+			return scope.conduit().follow(atLevel(reads(Steps.methodOf(list, "getIndividualWithEdges"), { label, id }), accessLevel), `read ${label}:${id}`, PRODUCTS_OF.individual);
 		},
 		async () => {
 			const held = await recordWithEdges(scope.held(), label, id, accessLevel);
@@ -199,9 +197,9 @@ export const incomingEdges = (scope: TReadScope, label: string, id: string, acce
 	askElseHeld(
 		scope,
 		(list) => {
-			const read = { method: Steps.methodOf(list, "getIncomingEdges"), params: { label, id, accessLevel } };
+			const read = { method: Steps.methodOf(list, "getIncomingEdges"), params: { label, id } };
 			const windowed = { count: window.bound.limit, statement: { method: SKIPPING_METHOD, params: { count: window.offset, statement: read } } };
-			return scope.conduit().follow(reads(LIMITED_TO_METHOD, windowed), `what points at ${label}:${id}`, PRODUCTS_OF.incoming);
+			return scope.conduit().follow(atLevel(reads(LIMITED_TO_METHOD, windowed), accessLevel), `what points at ${label}:${id}`, PRODUCTS_OF.incoming);
 		},
 		async () => (declares(scope, label) ? await incomingEdgesHeld(scope.held(), label, id, window, accessLevel) : undefined),
 	);

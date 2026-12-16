@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { OPEN_TEST_LEVELS, storeOfDomains } from "../../test/declared-types.js";
-import { Access, AccessQuery } from "../../domains/resources.js";
+import { Access } from "../../domains/resources.js";
 import { readerAt, runInCall } from "../../domains/capability-context.js";
 import { mapDefinitionsToDomains } from "../../domains/domains.js";
 import { resolveOrigin } from "../../adapters/source-files.js";
@@ -29,7 +29,7 @@ async function held() {
 	const world = { ...getDefaultWorld(), domains: mapDefinitionsToDomains(TASK_DOMAINS, resolveOrigin) };
 	return { world, store };
 }
-const asked = (status = "open") => ({ accessLevel: AccessQuery.all, queries: { [TASK]: manchesterOf(hasValue(TASK_STATUS, status)) } });
+const asked = (status = "open") => ({ [TASK]: manchesterOf(hasValue(TASK_STATUS, status)) });
 /** A reader of a type that holds `total` records: every page is handed back whole, so a selection past a page is read without holding
  *  `total` records in the test. The ids ascend, as a keyset read returns them. */
 const readerHolding = (total: number): TRecordReader => ({
@@ -65,14 +65,8 @@ describe("queriedRecords", () => {
 
 	it("refuses an expression that doesn't compile, naming the type's query as the field to correct", async () => {
 		const { world, store } = await held();
-		const refused = await refusalOf(queriedRecords(world, store, { ...asked(), queries: { [TASK]: "not an expression (" } }));
+		const refused = await refusalOf(queriedRecords(world, store, { [TASK]: "not an expression (" }));
 		expect(refused.refused).toMatchObject({ cause: REFUSAL_CAUSE.invalid, field: `queries.${TASK}` });
-	});
-
-	it("refuses a read at a level the caller's reading doesn't reach, with the level it states and the level it holds", async () => {
-		const { world, store } = await held();
-		const refused = await refusalOf(runInCall(readerAt(Access.public), () => queriedRecords(world, store, { ...asked(), accessLevel: Access.private })));
-		expect(refused.refused).toEqual({ cause: REFUSAL_CAUSE.exceeds, bound: EXCEEDED_BOUND.accessLevel, stated: Access.private, held: Access.public });
 	});
 
 	it("reads at every level a public reader reaches, and the reader's ceiling keeps a private record out", async () => {

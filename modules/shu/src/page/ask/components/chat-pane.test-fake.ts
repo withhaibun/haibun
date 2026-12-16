@@ -7,6 +7,7 @@
  * one per file.
  */
 
+import type { TLink } from "../../domains/links.js";
 import { buildConcernCatalog, counted, type TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { SHOW_STEP_DEFINITIONS_METHOD } from "@haibun/core/lib/step-discovery.js";
@@ -66,7 +67,7 @@ const MODEL_DOMAIN = "asking-model";
 /** What each step takes and returns, by name. */
 export const CHAT_DECLARED: Record<string, { paramDomains: Record<string, string>; contract?: TStatedContract }> = {
 	[CHAT_STEP.ask]: {
-		paramDomains: { [ASK_PARAM.model]: MODEL_DOMAIN, [ASK_PARAM.readLevel]: "text", [ASK_PARAM.prompt]: "text", [ASK_PARAM.question]: CONVERSATION_DOMAIN.QUESTION },
+		paramDomains: { [ASK_PARAM.model]: MODEL_DOMAIN, [ASK_PARAM.prompt]: "text", [ASK_PARAM.question]: CONVERSATION_DOMAIN.QUESTION },
 		contract: { read: false, products: CONVERSATION_DOMAIN.RESPONSE },
 	},
 	[CHAT_STEP.keepFile]: { paramDomains: { [FILE_PARAM.file]: "text", [FILE_PARAM.name]: "text" }, contract: { read: false, products: CONVERSATION_DOMAIN.FILE } },
@@ -105,7 +106,7 @@ export const ASKING = {
  * taken as the monitor takes them, and any other call throws.
  */
 export function chatDispatch(
-	respond: (step: string, params: Record<string, unknown>) => unknown,
+	respond: (step: string, params: Record<string, unknown>, link: TLink) => unknown,
 	{ steps = Object.values(CHAT_STEP), concerns = MODELS_ONLY }: { steps?: string[]; concerns?: TConcernCatalog } = {},
 ): TDispatch {
 	const byMethod = new Map<string, string>(steps.map((step) => [stepMethodName(CHAT_STEPPER, step), step]));
@@ -114,12 +115,12 @@ export function chatDispatch(
 		CHAT_DOMAINS,
 		concerns,
 	);
-	return (method, params) => {
+	return (method, params, link) => {
 		if (method === SHOW_STEP_DEFINITIONS_METHOD) return listed;
 		if (method === CLIENT_LOG_METHOD) return {};
 		const step = byMethod.get(method);
 		if (!step) throw new Error(`unexpected ${method}`);
-		return respond(step, params);
+		return respond(step, params, link);
 	};
 }
 

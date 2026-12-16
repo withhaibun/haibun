@@ -43,7 +43,7 @@ import { searchedLinkTargets, type TSearchLinkTargets } from "@haibun/core/lib/d
 import type { TLinkVocabulary } from "@haibun/core/lib/mdld/domains/typed-links.js";
 import * as Reads from "../pipelines/read-records.js";
 import * as CallStep from "../pipelines/call-step.js";
-import type { TLink } from "../domains/links.js";
+import { atLevel, reads, type TLink } from "../domains/links.js";
 import { noteFailedRead } from "../domains/refusal.js";
 import type { TConduit } from "../ports.js";
 import type { TCallLink } from "@haibun/core/lib/domains/hypermedia.js";
@@ -127,7 +127,7 @@ export const heldSelectedRecords = (ask: Parameters<typeof Reads.heldSelectedRec
 
 /** Returns a sample of the quads of each type, `perTypeLimit` of each, at the page's access level. */
 export const clusteredQuads = (perTypeLimit: number): Promise<CallStep.TCallOutcome<TClusteredQuads>> =>
-	callStep(RPC_METHOD.CLUSTERED_QUADS, { perTypeLimit, accessLevel: appAccessLevel() }, `a sample of ${perTypeLimit} quads of each type`, ClusteredQuadsSchema);
+	followLink(atLevel(reads(RPC_METHOD.CLUSTERED_QUADS, { perTypeLimit }), appAccessLevel()), `a sample of ${perTypeLimit} quads of each type`, ClusteredQuadsSchema);
 
 /** The step that reads the records related to a record. */
 const RELATED_STEP = "getRelated";

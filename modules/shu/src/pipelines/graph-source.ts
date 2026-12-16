@@ -8,6 +8,7 @@ import { hypermediaDomainMap, linkVocabularyFor } from "@haibun/core/lib/domains
 import { Access, AccessQuery, LinkRelations, RESOURCE_LABEL, storeScopeFor, type AccessLevel, type AccessQueryLevel } from "@haibun/core/lib/domains/resources.js";
 import { topologyEdges, type THypermediaTopology } from "@haibun/core/lib/domains/domain-topology.js";
 import type { TLinkVocabulary } from "@haibun/core/lib/mdld/domains/typed-links.js";
+import { readCeiling, runReadingAt } from "@haibun/core/lib/domains/capability-context.js";
 import type { IQuadStore } from "@haibun/core/lib/steps/ports.js";
 import { recordTime } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { pageBound, recordFieldsOf, type TClusteredQuads, type TQuad } from "@haibun/core/lib/quad-types.js";
@@ -102,7 +103,7 @@ export async function graphLayout(world: TWorld): Promise<TGraphLayout> {
 /** What a page requests of the clustered sample: records per type, the types, the query level, the read's scope, and a class
  *  expression for each type whose sample is the records it selects. The sample is the drawn form: each record states the fields
  *  its view draws and its link, which is what the store is read for here. */
-type TClusteredRequest = { perTypeLimit: number; types?: string[]; accessLevel: AccessQueryLevel; scope?: "own" | "federated"; queries?: Readonly<Record<string, string>> };
+type TClusteredRequest = { perTypeLimit: number; types?: string[]; scope?: "own" | "federated"; queries?: Readonly<Record<string, string>> };
 
 /** The resource relations of a world's domains, built once for each count of them, so a domain declared at runtime builds
  *  them again. Building them walks every domain. */
@@ -124,10 +125,11 @@ function resourceRels(world: TWorld): ReturnType<typeof buildResourceRels> {
 export async function clusteredQuads(world: TWorld, request: TClusteredRequest): Promise<TClusteredQuads> {
 	const perTypeLimit = pageLimit("getClusteredQuads", request.perTypeLimit);
 	const { queries } = request;
-	const only = queries === undefined ? undefined : await queriedRecords(world, world.shared.getStore(), { accessLevel: request.accessLevel, queries });
+	// A query reads every level, which the store bounds by the ceiling of the call in progress; the sample states that ceiling.
+	const only = queries === undefined ? undefined : await queriedRecords(world, world.shared.getStore(), queries);
 	const result = await world.shared
 		.getStore()
-		.getClusteredQuads({ perTypeLimit, types: request.types, accessLevel: storeScopeFor(request.accessLevel), records: "drawn", scope: request.scope, only });
+		.getClusteredQuads({ perTypeLimit, types: request.types, accessLevel: storeScopeFor(readCeiling()), records: "drawn", scope: request.scope, only });
 	const rels = resourceRels(world);
 	const model = new QuadGraphModel(
 		perTypeLimit,
@@ -154,7 +156,10 @@ export async function clusteredQuads(world: TWorld, request: TClusteredRequest):
  * of its edges. The view hides the types and predicates the reader hid and the types a view hides by default, as the page does.
  */
 export async function graphAxiomsOf(world: TWorld, view: TGraphView): Promise<TViewAxioms> {
-	const { quads, clusters } = await clusteredQuads(world, { perTypeLimit: view.perTypeLimit, accessLevel: view.accessLevel });
+	// The view states the level it was read at, and `all` is every level its caller reads.
+	const { quads, clusters } = await runReadingAt(view.accessLevel === AccessQuery.all ? undefined : view.accessLevel, () =>
+		clusteredQuads(world, { perTypeLimit: view.perTypeLimit }),
+	);
 	const { timeCursor } = view;
 	const rels = resourceRels(world);
 	const types = new Set([...clusters.map((cluster) => cluster.type), ...quads.map((quad) => quad.namedGraph)]);

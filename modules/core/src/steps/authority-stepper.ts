@@ -23,8 +23,8 @@ import { SessionAuthority } from "../lib/pipelines/session-authority.js";
 import { AUTHORITY_KEY } from "../lib/domains/session-authority.js";
 import { DELEGATIONS_READ_ACTION, DelegationsSchema, DOMAIN_HELD_CALLS, HeldCallsSchema, unheldSignerRefusal, type IAuthority } from "../lib/domains/authority-types.js";
 import { DOMAIN_JSON, DOMAIN_LINK, DOMAIN_PRINCIPAL_REF } from "../lib/domains/domains.js";
-import { actingFor, confinedCall, inCall, outsideSignerRefusal, runAuthorizedWith, runInCall, runSigningAs } from "../lib/domains/capability-context.js";
-import { AUTHORITY_CAPABILITIES, EXCEEDS, permissionOf, readAction, witnessOf, type TExceeding, type TPermission } from "../lib/domains/actions.js";
+import { actingFor, confinedCall, inCall, outsideSignerRefusal, runAuthorizedWith, runInCall, runReadingAt, runSigningAs } from "../lib/domains/capability-context.js";
+import { AUTHORITY_CAPABILITIES, EXCEEDS, permissionOf, readAction, widening, witnessOf, type TExceeding, type TPermission } from "../lib/domains/actions.js";
 import { REFUSAL_CAUSE } from "../lib/domains/refusal.js";
 import { RefusedCall, RELOAD } from "../lib/transport/domains/rpc-wire.js";
 import { activeSitePrincipal, SITE_DID_PREFIX } from "../lib/domains/host-id.js";
@@ -91,6 +91,7 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 				delegationsTo: "delegations to the caller",
 				showHeldCalls: "show held calls",
 				holdingOnly: "holding only",
+				readingAt: "reading at",
 				holdingCapability: "holding capability at",
 				signingAs: "signing as",
 			},
@@ -181,6 +182,19 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 			context: async ({ actions }) => {
 				const narrowed = await heldOfCall(this.getWorld(), actions as string[]);
 				return <T>(run: () => Promise<T>) => runAuthorizedWith(narrowed, run);
+			},
+		},
+		readingAt: {
+			descriptionMedia: MEDIA_TYPE.markdown,
+			gwta: qualifierPattern(QUALIFIER.readingAt),
+			contract: { products: { of: "statement" }, changes: [] },
+			description:
+				"Proves a statement as the same caller, with each of its reads bounded to the level stated. The statement keeps the caller's other actions. A level is `public`, `opened` or `private`, and the statement reads at the narrowest level stated around it, as `reading at public, show held calls`. A level the caller doesn't read at is refused, and the refusal names the read action the caller lacks.",
+			reading: READING.within,
+			context: async ({ level }) => {
+				const reads = readAction(level);
+				const held = await heldOfCall(this.getWorld(), [reads]);
+				return held.length === 0 ? widening(reads) : <T>(run: () => Promise<T>) => runReadingAt(level, run);
 			},
 		},
 		holdingCapability: {

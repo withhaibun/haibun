@@ -14,16 +14,7 @@ import { MEDIA_TYPE } from "../domains/media-types.js";
 import { mediaTypeForPath } from "../domains/media-type-extensions.js";
 import { storageFilesOf } from "../domains/storage-port.js";
 import { RDFS_DATATYPE } from "../domains/vocabularies.js";
-import {
-	Access,
-	AccessLevelSchema,
-	PRINCIPAL_DOMAIN,
-	AccessQueryLevelSchema,
-	DOMAIN_PERSISTED_TYPE,
-	HELD_BY,
-	LinkRelations,
-	type TDomainDefinition,
-} from "../domains/resources.js";
+import { Access, AccessLevelSchema, PRINCIPAL_DOMAIN, DOMAIN_PERSISTED_TYPE, HELD_BY, LinkRelations, type TDomainDefinition } from "../domains/resources.js";
 import type { TWorld } from "../actuality/domains/world.js";
 import { DOMAIN_INDIVIDUAL_ADDRESS, IndividualAddressSchema } from "../domains/references.js";
 import {
@@ -298,13 +289,9 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 		descriptionMedia: MEDIA_TYPE.markdown,
 	}),
 	individualRefDomain(DOMAIN_SIGNING_KEY, PRINCIPAL_DOMAIN, z.string().min(1), "The did:key of a key this process holds, which requests to other hosts are signed with."),
-	// A line names a level by its word, as written. A read at `all` returns records at every level; a record is stored at a level, so a
-	// write takes DOMAIN_WRITE_LEVEL, which refuses `all`.
-	createEnumDomainDefinition({
-		name: DOMAIN_ACCESS_LEVEL,
-		values: [...AccessQueryLevelSchema.options],
-		description: "The access level of a read: a storage level (private, public, opened), or all of them.",
-	}),
+	// A line names a level by its word, as written. A read and a write state a level in domains of their own, since each is the one value
+	// of its qualifier.
+	createEnumDomainDefinition({ name: DOMAIN_ACCESS_LEVEL, values: [...AccessLevelSchema.options], description: "The level a read reaches at most: public, opened or private." }),
 	createEnumDomainDefinition({ name: DOMAIN_WRITE_LEVEL, values: [...AccessLevelSchema.options], description: "The level a record is written at: public, opened or private." }),
 	declareDomain({
 		selectors: [DOMAIN_DURATION],

@@ -32,11 +32,21 @@ describe("the order a graph states itself in", () => {
 
 describe("the call that reads every statement", () => {
 	it("is a read of the graph as the view read it, so a reader carrying part of it asks for the rest", () => {
-		expect(readsEveryStatement({ perTypeLimit: 100, accessLevel: "private" })).toEqual({
+		expect(readsEveryStatement({ perTypeLimit: 100, accessLevel: "all" })).toEqual({
 			method: RPC_METHOD.CLUSTERED_QUADS,
-			params: { perTypeLimit: 100, accessLevel: "private" },
+			params: { perTypeLimit: 100 },
 			summary: "every statement this graph draws",
 			asks: "read",
+		});
+	});
+
+	it("states a level narrower than the reader's on the link, which its call's envelope carries", () => {
+		expect(readsEveryStatement({ perTypeLimit: 100, accessLevel: "public" })).toEqual({
+			method: RPC_METHOD.CLUSTERED_QUADS,
+			params: { perTypeLimit: 100 },
+			summary: "every statement this graph draws",
+			asks: "read",
+			readingAt: "public",
 		});
 	});
 });

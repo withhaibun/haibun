@@ -12,7 +12,8 @@ import "fake-indexeddb/auto";
 import { ACTION_BEGIN, authorityRefusal, notFromActuality, REFUSED_INVOCATION, refusalCarried } from "@haibun/core/lib/rpc-wire.js";
 import { openPageAuthority, pageMay } from "../authority/controllers/page-authority-controller.js";
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { reads, acts, type TLink } from "../domains/links.js";
+import { reads, acts, atLevel, type TLink } from "../domains/links.js";
+import { Access, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { conduit, serverLastRespondedAt } from "../controllers/conduit-controller.js";
 import { installConduit, installServedConduit } from "../root.js";
 import { ServerUnreachable, isServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
@@ -70,6 +71,32 @@ describe("conduit accessor", () => {
 		installConduit(new TestConduit(() => ({})));
 		newPage();
 		expect(() => conduit()).toThrow(/the page doesn't hold a conduit/);
+	});
+});
+
+describe("the level a call reads at", () => {
+	it("is stated in the envelope of a call whose link states one, and isn't stated where the link reads at every level its reader reads", async () => {
+		const fetchWas = globalThis.fetch;
+		newPage();
+		serveThePage();
+		const sent: Array<{ params?: unknown; readingAt?: unknown }> = [];
+		globalThis.fetch = fakeFetch((_url, init) => {
+			sent.push(JSON.parse(String(init?.body)) as { params?: unknown; readingAt?: unknown });
+			return Promise.resolve(rpcAnswer({ ok: true }, 200));
+		});
+		try {
+			const served = installServedConduit("", requiredActionOf, heldOwnRootActions);
+			await served.follow(atLevel(reads(SHOW_STEPS_METHOD, { label: "Email" }), Access.public), "a read at public", z.unknown());
+			await served.follow(atLevel(reads(SHOW_STEPS_METHOD, { label: "Email" }), AccessQuery.all), "a read at every level", z.unknown());
+			await served.followStream(atLevel(acts(SHOW_STEPS_METHOD), Access.opened), () => undefined, { why: "a stream at opened" });
+			expect(sent.map(({ params, readingAt }) => [params, readingAt])).toEqual([
+				[{ label: "Email" }, Access.public],
+				[{ label: "Email" }, undefined],
+				[{}, Access.opened],
+			]);
+		} finally {
+			globalThis.fetch = fetchWas;
+		}
 	});
 });
 
