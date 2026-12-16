@@ -1,3 +1,4 @@
+import { DAY_MS, DAY_MS as DAY } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { describe, it, expect } from "vitest";
 import { quadsToGanttModel, isGanttable, cascadeReschedule, canonicalRel, rescheduleWrites, clusterOmittingTasks, UNDATED_TASK_MS } from "./gantt-model.js";
 import type { TGanttTask } from "./gantt-model.js";
@@ -9,7 +10,6 @@ import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import { TASK_STATE, type TTaskState } from "@haibun/core/lib/records/domains/task-state.js";
 import type { TStatesOf } from "./gantt-model.js";
 
-const DAY_MS = 86400000;
 const day = (d: string): number => Date.parse(d);
 /** A read of task states that names no subject. */
 const NO_STATES: TStatesOf = new Map();
@@ -158,7 +158,6 @@ describe("a task's bar over the records it generated", () => {
 });
 
 describe("cascadeReschedule (dragging a task shifts its transitive dependents)", () => {
-	const DAY = 86400000;
 	const t = (id: string, start: number, end: number, prerequisites: string[] = []): TGanttTask => ({
 		id,
 		label: id,

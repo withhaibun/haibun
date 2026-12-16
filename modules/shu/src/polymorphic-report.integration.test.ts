@@ -3,6 +3,7 @@
 // A report is the page with the actuality it reports held inside it: actuality in the client cache, the site's declarations
 // beside it, and the component bundles of the views that were open. It doesn't carry the responses a live page happened to
 // receive, since every read a view makes is served from what the page holds.
+import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
 import { describe, it, expect, beforeAll } from "vitest";
 import { chromium, type Page } from "playwright";
 import * as z from "zod";
@@ -34,7 +35,6 @@ import { referenceTo, type TNode } from "@haibun/core/lib/records/domains/unit.j
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { TEST_LEVELS } from "@haibun/core/lib/test/declared-types.js";
 import { SCHEMA_ACTIVE_ACTION_STATUS, SCHEMA_POTENTIAL_ACTION_STATUS } from "@haibun/core/lib/domains/vocabularies.js";
-import { GANTT_SCENE } from "./page/graph/controllers/scenes-controller.js";
 import { READ_STATE, VIEW } from "./page/graph/domains/views.js";
 import { hashWithColumns, SCENE_PARAM } from "./page/derivations/address.js";
 import { DEFAULT_PER_TYPE_LIMIT } from "./page/graph/domains/snapshot.js";
@@ -408,12 +408,12 @@ describe("a report opens on the type the reader was looking at", () => {
 	});
 
 	it("opens on the scene from a navigation address when no Scene record was saved, and lets a saved Scene win over it", async () => {
-		const withoutSaved = await generateReport([GRAPH_VIEW], 1, [navigationEvent(`http://localhost:1234/app?scene=${GANTT_SCENE}`)], []);
-		expect(viewHash(withoutSaved)).toBe(`#?scene=${GANTT_SCENE}`);
+		const withoutSaved = await generateReport([GRAPH_VIEW], 1, [navigationEvent(`http://localhost:1234/app?scene=${BUILT_IN_SCENE.tasksGantt}`)], []);
+		expect(viewHash(withoutSaved)).toBe(`#?scene=${BUILT_IN_SCENE.tasksGantt}`);
 		const withSaved = await generateReport(
 			[GRAPH_VIEW],
 			1,
-			[navigationEvent(`http://localhost:1234/app?scene=${GANTT_SCENE}`)],
+			[navigationEvent(`http://localhost:1234/app?scene=${BUILT_IN_SCENE.tasksGantt}`)],
 			[{ id: "rye-tasks-gantt", at: "2026-12-07T00:00:00.000Z" }],
 		);
 		expect(viewHash(withSaved)).toBe("#?scene=rye-tasks-gantt");
@@ -421,7 +421,7 @@ describe("a report opens on the type the reader was looking at", () => {
 
 	it("opens offline directly into the gantt scene, whose reading heads each task with the task it is part of and names each bar", { timeout: 60_000 }, async () => {
 		const fileKey = "offline-tasks-gantt";
-		await ryeReport(fileKey, [navigationEvent(`http://localhost:1234/app?scene=${GANTT_SCENE}`)]);
+		await ryeReport(fileKey, [navigationEvent(`http://localhost:1234/app?scene=${BUILT_IN_SCENE.tasksGantt}`)]);
 		await readsRyeGantt(fileKey, async () => undefined);
 	});
 
@@ -429,7 +429,7 @@ describe("a report opens on the type the reader was looking at", () => {
 		timeout: 60_000,
 	}, async () => {
 		const fileKey = "offline-tasks-gantt-navigated";
-		const opened = hashWithColumns([GRAPH_VIEW], { [SCENE_PARAM]: GANTT_SCENE });
+		const opened = hashWithColumns([GRAPH_VIEW], { [SCENE_PARAM]: BUILT_IN_SCENE.tasksGantt });
 		const html = await ryeReport(fileKey, [navigationEvent(`http://localhost:1234/app${opened}`)], 0, undefined, []);
 		expect(viewHash(html)).toBe(opened);
 		expect(reportScripts(html).some((script) => script.includes(GRAPH_VIEW))).toBe(true);
@@ -445,7 +445,7 @@ describe("a report opens on the type the reader was looking at", () => {
 	it("opens where the actuality's page ended, and draws every task of a graph larger than its first page, by default and from the menu", { timeout: 90_000 }, async () => {
 		const proofs = DEFAULT_PER_TYPE_LIMIT;
 		const opened = "offline-tasks-gantt-paged";
-		expect(viewHash(await ryeReport(opened, [], proofs, `#?scene=${GANTT_SCENE}`))).toBe(`#?scene=${GANTT_SCENE}`);
+		expect(viewHash(await ryeReport(opened, [], proofs, `#?scene=${BUILT_IN_SCENE.tasksGantt}`))).toBe(`#?scene=${BUILT_IN_SCENE.tasksGantt}`);
 		await readsRyeGantt(opened, async () => undefined, proofs);
 		const picked = "offline-tasks-gantt-paged-menu";
 		await ryeReport(picked, [], proofs);
@@ -454,7 +454,7 @@ describe("a report opens on the type the reader was looking at", () => {
 
 	it("draws the gantt scene's tasks as a calendar, each bar on its day in the row of its week, where a reader picks the calendar view", { timeout: 60_000 }, async () => {
 		const fileKey = "offline-tasks-calendar";
-		await ryeReport(fileKey, [navigationEvent(`http://localhost:1234/app?scene=${GANTT_SCENE}`)]);
+		await ryeReport(fileKey, [navigationEvent(`http://localhost:1234/app?scene=${BUILT_IN_SCENE.tasksGantt}`)]);
 		const browser = await chromium.launch();
 		try {
 			const page = await browser.newPage();
@@ -495,7 +495,7 @@ describe("a report opens on the type the reader was looking at", () => {
 /** Picks the gantt scene from the graph's go-to menu, as a reader does. */
 const pickGantt = async (page: Page): Promise<void> => {
 	await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-settings"], key: SETTINGS_GROUP.scenes })).click();
-	await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-scene-picker"] })).selectOption(GANTT_SCENE);
+	await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-scene-picker"] })).selectOption(BUILT_IN_SCENE.tasksGantt);
 };
 
 /** Opens the rye report under `fileKey`, reaches the gantt scene through `goTo`, and reads what a person sees: the scene the graph
@@ -517,7 +517,7 @@ async function readsRyeGantt(fileKey: string, goTo: (page: Page) => Promise<void
 				const scene = document.querySelector("shu-graph-scene") as (Element & { nodeMap?: Map<string, { name?: string }> }) | null;
 				return poly?.getAttribute("data-scene") === expected.scene && (scene?.nodeMap?.size ?? 0) === expected.tasks;
 			},
-			{ scene: GANTT_SCENE, tasks },
+			{ scene: BUILT_IN_SCENE.tasksGantt, tasks },
 			{ timeout: 60_000 },
 		);
 		const state = await page.evaluate(() => {
@@ -555,7 +555,7 @@ describe("a chip narrows the graph in a report opened from its file", () => {
 	// page narrows it through the site. The graph draws in monochrome and in colour, which a reader chooses, so both are read.
 	it.each([true, false])("draws only the tasks a chip's status selects, with monochrome %s", { timeout: 60_000 }, async (monochrome) => {
 		const fileKey = `offline-tasks-gantt-narrowed-${monochrome}`;
-		await ryeReport(fileKey, [navigationEvent(`http://localhost:1234/app?scene=${GANTT_SCENE}`)]);
+		await ryeReport(fileKey, [navigationEvent(`http://localhost:1234/app?scene=${BUILT_IN_SCENE.tasksGantt}`)]);
 		const browser = await chromium.launch();
 		try {
 			const page = await browser.newPage();

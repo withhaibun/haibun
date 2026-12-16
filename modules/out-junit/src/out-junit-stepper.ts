@@ -46,8 +46,8 @@ export default class OutJUnit extends AStepper implements IHasOptions, IHasCycle
 		},
 	};
 	options = {
-		OUTPUT_FILE: { desc: "output file", default: JUNIT_OUTPUT_FILE, parse: (port: string) => stringOrError(port) },
-		[StepperKinds.STORAGE]: { desc: "Storage for output. Unset, the one loaded stepper of kind storage", parse: (input: string) => stringOrError(input) },
+		OUTPUT_FILE: { desc: "output file", default: JUNIT_OUTPUT_FILE, parse: stringOrError },
+		[StepperKinds.STORAGE]: { desc: "Storage for output. Unset, the one loaded stepper of kind storage", parse: stringOrError },
 	};
 
 	storage?: AStorage;

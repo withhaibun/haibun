@@ -14,7 +14,7 @@ export default class LspStepper extends AStepper implements IHasCycles {
 	servesStepCalls = true;
 	description = "Provides completion, hover, diagnostics and semantic highlighting for haibun features in an IDE.";
 
-	options = { INSTANCE: { desc: "the address of the running instance whose store a typed link's completion searches", parse: (input: string) => stringOrError(input) } };
+	options = { INSTANCE: { desc: "the address of the running instance whose store a typed link's completion searches", parse: stringOrError } };
 
 	steps = declareSteps({});
 

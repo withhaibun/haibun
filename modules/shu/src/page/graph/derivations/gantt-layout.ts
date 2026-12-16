@@ -1,10 +1,10 @@
 /**
- * Calendar-axis mapping: time ⇄ world-z, in one place so the forward placement (the interval model's timeline) and the
+ * Timeline-axis mapping: time ⇄ world-z, in one place so the forward placement (the interval model's timeline) and the
  * inverse a drag relies on (a dropped bar's new z → its rescheduled time) can't drift. Pure arithmetic, unit-tested
  * without a scene.
  */
 import { ENCLOSURE_PAD, ENCLOSURE_TITLE_BAND } from "./grouping.js";
-import { DAY_MS } from "../../derivations/time-format.js";
+import { DAY_MS } from "@haibun/core/lib/actuality/domains/record-time.js";
 
 // Gantt sizing/layout constants (the gantt module owns them; the 3D paint + view import these from here).
 export const GANTT_WORLD_W = 220; // the least world-units the timeline's time axis spans

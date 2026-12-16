@@ -184,20 +184,13 @@ export function sceneTypes(rule: TSceneRule): string[] {
 	return [...new Set([...seeds, ...reachedOut, ...reachedIn])].filter((label) => label !== RESOURCE_LABEL && known.has(label)).sort();
 }
 
-/** The scene every deployment has: what it exchanged with what, and under what authority. */
-export const NETWORK_SCENE = BUILT_IN_SCENE.network;
-/** The scene every deployment recording actuality traces has: steps, substeps, attachments, and context anchors on a spine. */
-export const ACTUALITY_SCENE = BUILT_IN_SCENE.actuality;
-/** The scene every deployment with scheduled or dependency-linked task types has: a Gantt timeline hiding other types. */
-export const GANTT_SCENE = BUILT_IN_SCENE.tasksGantt;
-
 /** The built-in scenes, each as its selection rule. */
-export const BUILT_IN_RULES: Record<string, TSceneRule> = {
+export const BUILT_IN_RULES: Record<(typeof BUILT_IN_SCENE)[keyof typeof BUILT_IN_SCENE], TSceneRule> = {
 	// A type is part of an exchange where it states who acted, or a term of the capability and key vocabulary: a request naming who performed
 	// it, a step naming what allowed it, a principal naming its keys. The scene reaches one hop along the edges a sequence reads as lifelines,
 	// who a thing came from and what it was directed at, and not what a record carries, such as its bodies. Every type is named, the exchange
 	// shown and the rest hidden, so the scene reads as the exchange rather than the whole graph with the exchange added to it.
-	[NETWORK_SCENE]: {
+	[BUILT_IN_SCENE.network]: {
 		viewType: VIEW.sequence,
 		among: () => true,
 		seeds: [[{ relation: LinkRelations.PERFORMED_BY }], [{ vocabulary: "sec" }]],
@@ -206,7 +199,7 @@ export const BUILT_IN_RULES: Record<string, TSceneRule> = {
 	},
 	// The spine is the instrumentation types that follow one another or are part of a record of their own type; the scene reaches the records
 	// attached to them and the records they name as context.
-	[ACTUALITY_SCENE]: {
+	[BUILT_IN_SCENE.actuality]: {
 		viewType: VIEW.spine,
 		among: (label) => instrumentationTypes().has(label),
 		seeds: [[{ relation: SPINE.follows }], [{ relation: SPINE.partOf, toSelf: true }]],
@@ -219,7 +212,7 @@ export const BUILT_IN_RULES: Record<string, TSceneRule> = {
 	// A task is a type outside the hidden groups that orders itself after another, or states a start, an end and a status; where none does,
 	// any type with a start and an end. The timeline sections its rows by the record each is part of, where the task types declare an edge to
 	// one, and draws in monochrome, so a chart of many labelled bars opens readable.
-	[GANTT_SCENE]: {
+	[BUILT_IN_SCENE.tasksGantt]: {
 		viewType: VIEW.gantt,
 		among: (label) => !typesOfGroups(typeGroups()).has(label),
 		seeds: [[{ relation: TASK.after }], [{ relation: TASK.start }, { relation: TASK.end }, { relation: TASK.status }]],
@@ -280,7 +273,7 @@ export function sceneTerms(rule: TSceneRule): { states: string; terms: string[] 
 
 /** The refusal of a scene the page doesn't offer under `name`: a built-in one states what its types state and links each term's definition. */
 export function sceneUnoffered(name: string): TPageRefusal {
-	const rule = BUILT_IN_RULES[name];
+	const rule = Object.entries(BUILT_IN_RULES).find(([id]) => id === name)?.[1];
 	if (rule === undefined) return { error: `a scene isn't saved as "${name}"` };
 	const { states, terms } = sceneTerms(rule);
 	const served = namespacesOfType({});

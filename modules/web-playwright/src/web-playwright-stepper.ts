@@ -141,18 +141,14 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 		HEADLESS: { desc: "run browsers without a window (true, false)", default: "true", inherited: true, parse: (input: string) => boolOrError(input) },
 		CHANNEL: {
 			desc: "the browser channel to launch, as chromium for Chromium's full browser without a window, which shows a PDF where the headless shell downloads it",
-			parse: (input: string) => stringOrError(input),
+			parse: stringOrError,
 		},
 		DEVTOOLS: { desc: "show browser devtools (true or false)", parse: (input: string) => boolOrError(input) },
-		[WebPlaywright.PERSISTENT_DIRECTORY]: {
-			directory: true,
-			desc: "the directory of a launched browser's profile, kept across runs",
-			parse: (input: string) => stringOrError(input),
-		},
-		ARGS: { desc: "the browser's arguments, separated by semicolons", parse: (input: string) => stringOrError(input) },
+		[WebPlaywright.PERSISTENT_DIRECTORY]: { directory: true, desc: "the directory of a launched browser's profile, kept across runs", parse: stringOrError },
+		ARGS: { desc: "the browser's arguments, separated by semicolons", parse: stringOrError },
 		CAPTURE_VIDEO: { desc: "capture video for every agent", parse: (input: string) => boolOrError(input), dependsOn: [StepperKinds.STORAGE] },
 		TIMEOUT: { desc: "browser timeout for each step, in milliseconds (unset, Playwright's)", parse: (input: string) => intOrError(input) },
-		[StepperKinds.STORAGE]: { desc: "Storage for output", parse: (input: string) => stringOrError(input) },
+		[StepperKinds.STORAGE]: { desc: "Storage for output", parse: stringOrError },
 		[BROWSER_RELAY]: {
 			desc: "serve the relay a person's extension attaches their browser through on each feature's web server, over `/rpc` as `relay.attach` and `relay.send`, which require `WebPlaywright:attach`, and drive that browser from the feature's first page (true, false). Actuality never closes the attached browser's pages or context, and a step that needs the browser is refused while one isn't attached",
 			parse: (input: string) => boolOrError(input),

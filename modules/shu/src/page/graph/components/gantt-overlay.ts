@@ -1,5 +1,5 @@
 /**
- * The gantt view's overlays: the ruler of a view that places records by date, and the ghost a dragged bar wears, its outline and
+ * The overlays of the views that place records by date, the gantt and the calendar: the ruler, and the ghost a dragged bar wears, its outline and
  * the start its drop would set. Both are drawn in the node coordinate space, parented as the enclosures are, and built
  * from the scene's own THREE (SH21, CA3D5).
  */

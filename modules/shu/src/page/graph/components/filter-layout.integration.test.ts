@@ -4,6 +4,7 @@
  * next change. Each record's place is read in the layout's units and the framing by where the camera stands and where each
  * record draws on the canvas, both read before the filter changes and again after the layout has come to rest.
  */
+import { DAY_MS as DAY } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { beforeAll, expect, test } from "vitest";
 import { Access, LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { SHU_CONCERNS } from "../../../domains/concern-targets.js";
@@ -31,7 +32,6 @@ const RECORDS = TYPES.flatMap((type) =>
 );
 /** What places depth under the view's indexed basis: the date each record was written down. */
 const GENERATED_AT_TIME = LinkRelations.GENERATED_AT_TIME.rel;
-const DAY = 86_400_000;
 const FIRST_DAY = Date.parse("2026-01-05T00:00:00.000Z");
 /** Each record's name and date, and an edge from its hub: hiding four of the types takes every leaf and every edge out of the
  *  layout, and with the leaves goes the depth their dates spread the graph over. What the filter leaves is 8 hubs standing

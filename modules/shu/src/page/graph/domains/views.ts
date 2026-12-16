@@ -15,14 +15,15 @@ export const VIEW_LABELS: Record<ViewType, string> = {
 	force: "force 3D",
 	td: "top-down",
 	lr: "left-right",
-	gantt: "gantt",
+	gantt: VIEW.gantt,
 	calendar: VIEW.calendar,
-	sequence: "sequence",
+	sequence: VIEW.sequence,
 	spine: VIEW.spine,
 };
 
-/** The camera aim a view queues once its layout settles: front is the force-family default; gantt + sequence frame the
- *  lane plane (gantt looks down +x with time horizontal, as a calendar does; sequence rolls 90° so participants read across and time down). */
+/** The camera aim a view queues once its layout settles: front is the force-family default; gantt and sequence frame the lane plane:
+ *  gantt looks down +x with time horizontal, the aim the calendar view queues too, and sequence rolls 90° so participants read across
+ *  and time down. */
 export const REFRAME = { front: "front", gantt: "gantt", sequence: "sequence" } as const;
 export type ReframeMode = (typeof REFRAME)[keyof typeof REFRAME];
 

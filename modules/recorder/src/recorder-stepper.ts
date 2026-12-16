@@ -21,8 +21,8 @@ export class RecorderStepper extends AStepper implements IHasOptions, IHasCycles
 	description = "Record browser interactions and generate Haibun .feature files";
 
 	options = {
-		[OUTPUT_OPTION]: { desc: "Output file path for recorded .feature file", parse: (input: string) => stringOrError(input) },
-		[TITLE_OPTION]: { desc: "Title for the recorded feature", default: RECORDED_TITLE, parse: (input: string) => stringOrError(input) },
+		[OUTPUT_OPTION]: { desc: "Output file path for recorded .feature file", parse: stringOrError },
+		[TITLE_OPTION]: { desc: "Title for the recorded feature", default: RECORDED_TITLE, parse: stringOrError },
 	};
 
 	cyclesWhen = { startFeature: CycleWhen.LAST };

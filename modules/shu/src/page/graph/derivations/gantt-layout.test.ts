@@ -1,8 +1,8 @@
+import { DAY_MS as DAY } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { describe, it, expect } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { timeToGanttX, ganttBarSpan, ganttAxisTicks, ganttScale, GANTT_DAY_W, GANTT_WORLD_W } from "./gantt-layout.js";
 
-const DAY = 86400000;
 const scale = ganttScale(Date.parse("2026-06-01T00:00:00.000Z"), Date.parse("2026-06-11T00:00:00.000Z"));
 
 describe("gantt-layout time ⇄ x mapping (the drag-to-reschedule math)", () => {

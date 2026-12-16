@@ -444,6 +444,11 @@ const normalizeEnumValues = (domainName: string, values: string[], requireMultip
 /** What a domain that holds a name takes: any text but empty. Every domain that holds a name declares this one schema. */
 export const NameSchema = z.string().min(1, "is empty");
 
+/** A control character, which a line of text doesn't hold: a line ends at a newline, and the others aren't text a reader sees. */
+export const CONTROL_CHARACTER = /\p{Cc}/u;
+/** One line of text: text without a control character, which a format that ends its lines at a newline writes as one value. */
+export const LineSchema = z.string().refine((text) => !CONTROL_CHARACTER.test(text), "holds a control character, which a line doesn't");
+
 export const createEnumDomainDefinition = ({ name, values, description, ordered }: TEnumDomainInput): TDomainDefinition => {
 	const domainName = sanitizeToken(name);
 	if (!domainName) {
@@ -631,13 +636,8 @@ export function linkVocabularyFromDomains(domains: Record<string, TRegisteredDom
 	for (const domain of getPersistedDomains(domains)) {
 		const { topology } = domain;
 		types.set(topology.persistedAs, linkedTypeOf(topology));
-		if (
-			locatingField(topology.keys, (field) => {
-				const def = topology.properties[field];
-				return def === undefined ? undefined : relOfProperty(def);
-			}) !== undefined
-		)
-			locating.push({ scheme: "", persistedAs: topology.persistedAs });
+		const located = locatingField(topology.keys, (field) => [topology.properties[field] ?? []].flat().map(relOfProperty).at(0));
+		if (located !== undefined) locating.push({ scheme: "", persistedAs: topology.persistedAs });
 		for (const scheme of [topology.idScheme ?? []].flat()) locating.push({ scheme, persistedAs: topology.persistedAs });
 		for (const key of domain.topology.edges === undefined ? [] : Object.keys(domain.topology.edges)) ranges.set(key, "iri");
 	}
@@ -649,8 +649,6 @@ export function linkVocabularyFromDomains(domains: Record<string, TRegisteredDom
 		locatedAt: locatedAtOf(locating),
 	};
 }
-
-/** The rel a property declaration maps its field to. */
 
 /** Returns a persisted type as the link grammar reads it: its levels, its id field, and the field or edge each term maps to, by the
  *  term's rel or its IRI. A field the type's properties name maps first, then an edge by its key, its rel or its IRI. */

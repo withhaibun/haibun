@@ -1,3 +1,4 @@
+import { DAY_MS as DAY } from "@haibun/core/lib/actuality/domains/record-time.js";
 import { ganttScale } from "../derivations/gantt-layout.js";
 import { describe, it, expect } from "vitest";
 import { buildRenderTypeRegistry, DEFAULT_LINK_WIDTH, type RenderTypeDeps, type TStructureDeps } from "./render-type.js";
@@ -10,7 +11,6 @@ import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 // Every choice a view type makes about its own axes, plane and labels follows from what the view type declares, so the scene can
 // draw any of them without testing which one it holds. These tests read those declarations through the registry the scene builds.
 
-const DAY = 86_400_000;
 const rows: [TRecordName, TRecordName] = [
 	{ label: "muskeg-action", id: "a" },
 	{ label: "muskeg-action", id: "b" },

@@ -36,7 +36,8 @@ export const recordTimeMs = (value: unknown): number => {
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
-const DAY_MS = 24 * HOUR_MS;
+/** The milliseconds of a day. */
+export const DAY_MS = 24 * HOUR_MS;
 
 /** Returns the text of `ms` of work in 24-hour days, hours and minutes, such as `2 d 4 h`, and `0 h` where it is none. */
 export const effortText = (ms: number): string => {

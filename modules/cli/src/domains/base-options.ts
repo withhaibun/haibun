@@ -20,7 +20,7 @@ import { boolOrError, errorDetail, intOrError, optionOrError, stringOrError } fr
 
 export class BaseOptions implements IHasOptions {
 	static options = {
-		KEY: { desc: "actuality key (defaults to serialtime)", parse: (input: string) => stringOrError(input) },
+		KEY: { desc: "actuality key (defaults to serialtime)", parse: stringOrError },
 		STAY: { desc: `stay running after actuality's features end: ${STAY_ALWAYS}, ${STAY_FAILURE}`, parse: (result: string) => optionOrError(result, [STAY_ALWAYS, STAY_FAILURE]) },
 		[ONCE]: {
 			desc: "run a group only when one of its dependencies changed since it last passed, apart from a run that stays to serve. This option applies --once to every run that inherits it",
@@ -74,12 +74,9 @@ export class BaseOptions implements IHasOptions {
 		HOST_ID: { desc: "integer id of this haibun instance. It prefixes every seqPath, so two hosts' seqPaths don't collide", parse: (input: string) => intOrError(input) },
 		SITE_KEY: {
 			desc: "the DID of this instance, such as a did:web whose document the instance serves. A value that isn't a DID becomes did:site:<value>. Unset, the instance is did:site:<HOST_ID>",
-			parse: (input: string) => stringOrError(input),
+			parse: stringOrError,
 		},
-		HOST_PROJECT_DIR: {
-			desc: "the directory where a recording's container mounts the project, from which a run writes the paths it reports",
-			parse: (input: string) => stringOrError(input),
-		},
+		HOST_PROJECT_DIR: { desc: "the directory where a recording's container mounts the project, from which a run writes the paths it reports", parse: stringOrError },
 	};
 }
 
