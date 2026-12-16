@@ -256,6 +256,17 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		const before = this.#scopedTo;
 		this.#scopedTo = subject;
 		if (before !== undefined && before !== subject) this.commitOverrides(this.cgState.perTypeLimit);
+		if (before !== subject && subject !== null) void this.#openDeclaredScene(subject);
+	}
+
+	/** Opens the records of the index's type in the scene the type declares, where the address names no scene: an address that names one
+	 *  is the reader's choice. */
+	async #openDeclaredScene(subject: string): Promise<void> {
+		if (this.usesExternalData || hashParam(SCENE_PARAM) !== undefined) return;
+		// The scene applies to the filter and the drawing, which exist once the view has rendered and the catalog is held.
+		await Promise.all([getAvailableSteps(), this.updateComplete]);
+		const declared = declaredSceneOf(subject);
+		if (declared !== undefined && declared !== this.activeScene && this.subjectType === subject) await this.applySavedScene(declared);
 	}
 
 	/** What the reader is on: the main graph marks its node as the active one. An external host states its own selection
@@ -608,9 +619,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 			}) as EventListener);
 		}
 		if (!this.usesExternalData) {
-			// The address names a scene, or else the index's type declares the scene its records open in.
-			const subject = this.subjectType;
-			const requestedScene = hashParam(SCENE_PARAM) ?? (subject === null ? undefined : await getAvailableSteps().then(() => declaredSceneOf(subject)));
+			const requestedScene = hashParam(SCENE_PARAM);
 			if (requestedScene !== undefined) await this.applySavedScene(requestedScene);
 			// A link to a record's layout names its scene in the address, so the graph returns to the scene a later address names too.
 			this.autoTeardown(onHashChanged(() => this.#followSceneParam()));
