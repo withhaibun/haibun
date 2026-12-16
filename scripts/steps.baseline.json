@@ -2,5 +2,30 @@
 	"$schema": "../node_modules/@haibun/core/haibun-core-baseline.schema.json",
 	".": {
 		"declares steps": 220
+	},
+	"modules/cli/src/instance-stepper.ts": {
+		"states a time limit, which only the step that reads `until` states: InstanceStepper.waitRun": 1
+	},
+	"modules/cli/src/test-runner-stepper.ts": {
+		"states a time limit, which only the step that reads `until` states: TestRunnerStepper.awaitTestRun": 1
+	},
+	"modules/core/src/steps/authority-stepper.ts": {
+		"states a modifier's condition in a slot that isn't the modifier's own group at its pattern's end: AuthorityStepper.holdingCapability (at)": 1
+	},
+	"modules/core/src/steps/haibun-stepper.ts": {
+		"states a modifier's condition in a slot that isn't the modifier's own group at its pattern's end: Haibun.useStoreAt (at)": 1
+	},
+	"modules/core/src/steps/resources-stepper.ts": {
+		"states a modifier's condition in a slot that isn't the modifier's own group at its pattern's end: ResourcesStepper.recallClaim (because)": 1
+	},
+	"modules/storage-fs/src/storage-fs-stepper.ts": {
+		"states a time limit, which only the step that reads `until` states: AStorage.fileIsRecent": 1
+	},
+	"modules/web-playwright/src/web-playwright-stepper.ts": {
+		"states a modifier's condition in a slot that isn't the modifier's own group at its pattern's end: WebPlaywright.connectToBrowser (at)": 1,
+		"states a modifier's condition in a slot that isn't the modifier's own group at its pattern's end: WebPlaywright.openBrowserTab (at)": 1
+	},
+	"modules/web-server-hono/src/web-server-stepper.ts": {
+		"states a modifier's condition in a slot that isn't the modifier's own group at its pattern's end: WebServerStepper.stopInstance (because)": 1
 	}
 }

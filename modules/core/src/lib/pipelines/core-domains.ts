@@ -67,6 +67,12 @@ import {
 	DOMAIN_SET_VALUES,
 	DOMAIN_STATEMENT_LINES,
 	listedSchema,
+	actionsSchema,
+	DOMAIN_REASON,
+	DOMAIN_ALLOWED_ACTIONS,
+	DOMAIN_EXPIRY,
+	DOMAIN_RESULT_FORMAT,
+	DOMAIN_INSTANCE_ADDRESS,
 	individualRefDomain,
 	backgroundNamesSchema,
 	setValuesSchema,
@@ -78,7 +84,17 @@ import {
 	NameSchema,
 	createEnumDomainDefinition,
 } from "../domains/domains.js";
-import { DateSchema, DurationSchema, NumberSchema, StepPathSchema, StringSchema } from "../domains/value-schemas.js";
+import {
+	DateSchema,
+	DurationSchema,
+	ExpirySchema,
+	InstanceAddressSchema,
+	NumberSchema,
+	ReasonSchema,
+	ResultFormatSchema,
+	StepPathSchema,
+	StringSchema,
+} from "../domains/value-schemas.js";
 import { lineOfCall } from "../steps/derivations/named-vars.js";
 import { waypointCallStatement } from "../steps/derivations/waypoint-call-statement.js";
 import { universalOf } from "../steps/derivations/statement-ast.js";
@@ -273,7 +289,7 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 	declareDomain({ selectors: [DOMAIN_HOST_ID], schema: NumberSchema, description: "The id of an instance this process launched, which a statement is sent to and run at." }),
 	declareDomain({
 		selectors: [DOMAIN_HELD_ACTIONS],
-		schema: listedSchema(z.string().min(1), "action"),
+		schema: actionsSchema,
 		description: "The actions a statement is narrowed to, such as `Read:public` or `WebPlaywright:attach`, given as a list or as text separated by commas.",
 		descriptionMedia: MEDIA_TYPE.markdown,
 	}),
@@ -365,9 +381,31 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 	}),
 	declareDomain({
 		selectors: [DOMAIN_ACTIONS],
-		schema: listedSchema(z.string().min(1), "action"),
+		schema: actionsSchema,
 		description: "The actions a caller holds or a delegation allows, such as `Read:public` or `WebPlaywright:attach`, given as a list or as text separated by commas.",
 		descriptionMedia: MEDIA_TYPE.markdown,
+	}),
+	declareDomain({ selectors: [DOMAIN_REASON], schema: ReasonSchema, description: "Why an action is taken, which the `because` modifier states: one line of text." }),
+	declareDomain({
+		selectors: [DOMAIN_ALLOWED_ACTIONS],
+		schema: actionsSchema,
+		description: "The actions a delegation allows, which the `allowing` modifier states, such as `Read:public`, given as a list or as text separated by commas.",
+		descriptionMedia: MEDIA_TYPE.markdown,
+	}),
+	declareDomain({
+		selectors: [DOMAIN_EXPIRY],
+		schema: ExpirySchema,
+		description: "When what an action grants ends, which the `until` modifier states: an ISO 8601 date and time with its offset, such as 2027-01-01T00:00:00Z.",
+	}),
+	declareDomain({
+		selectors: [DOMAIN_RESULT_FORMAT],
+		schema: ResultFormatSchema,
+		description: "The media type an action's result is written in, which the `as` modifier states, such as text/turtle.",
+	}),
+	declareDomain({
+		selectors: [DOMAIN_INSTANCE_ADDRESS],
+		schema: InstanceAddressSchema,
+		description: "The origin of the instance an action is taken at, which the `at` modifier states, such as https://a.example or http://localhost:8123.",
 	}),
 	declareDomain({
 		selectors: [DOMAIN_INDIVIDUAL_ADDRESS],

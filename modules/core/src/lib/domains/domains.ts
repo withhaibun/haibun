@@ -24,7 +24,17 @@ import { locatingField, relOfProperty } from "./domain-topology.js";
 import type { TStepValue } from "./protocol.js";
 import type { TFieldComparison } from "./lists.js";
 import type { TFeatureStep } from "../steps/domains/stepper.js";
-import type { DateSchema, DurationSchema, NumberSchema, StepPathSchema, StringSchema } from "./value-schemas.js";
+import type {
+	DateSchema,
+	DurationSchema,
+	ExpirySchema,
+	InstanceAddressSchema,
+	NumberSchema,
+	ReasonSchema,
+	ResultFormatSchema,
+	StepPathSchema,
+	StringSchema,
+} from "./value-schemas.js";
 import { parseJsonText, type JsonObjectTextSchema } from "./json-text.js";
 import { actionList } from "./actions.js";
 import { unwrapToShape } from "./zod-unwrap.js";
@@ -59,6 +69,16 @@ export const DOMAIN_JSON_OBJECT = "json-object";
 export const DOMAIN_DATE = "date";
 /** The actions a caller holds or a delegation allows. */
 export const DOMAIN_ACTIONS = "actions";
+/** Why an action is taken, which a modifier closes the action's line with: one line of text. */
+export const DOMAIN_REASON = "reason";
+/** The actions a delegation allows, which a modifier closes the action's line with. */
+export const DOMAIN_ALLOWED_ACTIONS = "allowed-actions";
+/** When what an action grants ends, which a modifier closes the action's line with: a date and time with its offset. */
+export const DOMAIN_EXPIRY = "expiry";
+/** The media type an action's result is written in, which a modifier closes the action's line with. */
+export const DOMAIN_RESULT_FORMAT = "result-format";
+/** The origin of the instance an action is taken at, which a modifier closes the action's line with. */
+export const DOMAIN_INSTANCE_ADDRESS = "instance-address";
 /** A reference to a Principal by its DID. */
 export const DOMAIN_PRINCIPAL_REF = refDomainKey(PRINCIPAL_DOMAIN);
 /** A domain's key as a reader states it. A reference to a domain takes one, so a step's method or an action isn't taken for a domain. */
@@ -165,7 +185,7 @@ export interface DomainTypes {
 	[DOMAIN_AS_OF]: z.output<typeof StepPathSchema>;
 	[DOMAIN_STORE_NAME]: z.output<typeof StringSchema>;
 	[DOMAIN_HOST_ID]: z.output<typeof NumberSchema>;
-	[DOMAIN_HELD_ACTIONS]: z.output<ReturnType<typeof listedSchema>>;
+	[DOMAIN_HELD_ACTIONS]: z.output<typeof actionsSchema>;
 	[DOMAIN_SIGNING_KEY]: TIndividualRef;
 	[DOMAIN_ACCESS_LEVEL]: AccessQueryLevel;
 	[DOMAIN_WRITE_LEVEL]: AccessLevel;
@@ -185,7 +205,12 @@ export interface DomainTypes {
 	[DOMAIN_STEP_METHOD]: string;
 	[DOMAIN_STATEMENT_LINES]: string[];
 	[DOMAIN_PERSISTED_TYPES]: z.output<ReturnType<typeof listedSchema>>;
-	[DOMAIN_ACTIONS]: z.output<ReturnType<typeof listedSchema>>;
+	[DOMAIN_ACTIONS]: z.output<typeof actionsSchema>;
+	[DOMAIN_REASON]: z.output<typeof ReasonSchema>;
+	[DOMAIN_ALLOWED_ACTIONS]: z.output<typeof actionsSchema>;
+	[DOMAIN_EXPIRY]: z.output<typeof ExpirySchema>;
+	[DOMAIN_RESULT_FORMAT]: z.output<typeof ResultFormatSchema>;
+	[DOMAIN_INSTANCE_ADDRESS]: z.output<typeof InstanceAddressSchema>;
 	[DOMAIN_BACKGROUND_NAMES]: z.output<typeof backgroundNamesSchema>;
 	[DOMAIN_SET_VALUES]: z.output<typeof setValuesSchema>;
 	[DOMAIN_FIELD_COMPARISON]: TFieldComparison;
@@ -583,6 +608,8 @@ export const parseQuotedOrWordList = (value: string): string[] => {
 /** The members a bracketed list writes, as a set's values read them. */
 export const setValuesSchema = z.preprocess((value) => (typeof value === "string" ? parseQuotedOrWordList(value) : value), z.array(z.string()).min(1, "the set is empty"));
 
+/** The actions a caller holds, a statement is narrowed to or a delegation allows, as a caller lists them. */
+export const actionsSchema = listedSchema(z.string().min(1), "action");
 /** The backgrounds a `Backgrounds:` line includes, as its domain reads them. */
 export const backgroundNamesSchema = listedSchema(z.string().min(1), "background");
 

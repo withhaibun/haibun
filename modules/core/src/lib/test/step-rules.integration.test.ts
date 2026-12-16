@@ -17,10 +17,14 @@ import {
 	declaredSteps,
 	LIST_OPERATION,
 	listOperations,
+	MODIFIER_DOMAIN,
+	modifierRestatements,
 	PROSE_COMMA,
 	QUALIFIER_DOMAIN,
 	qualifierRestatements,
+	RESTATED_MODIFIER,
 	RESTATED_QUALIFIER,
+	RESTATED_TIME_LIMIT,
 	REPOSITORY_FILE,
 	RESERVED_OPERATOR,
 	stepCount,
@@ -42,9 +46,10 @@ import {
 import { gitEnv } from "../adapters/listed-files.js";
 import { TEST_STEP } from "./test-step.js";
 import { recordChange, relationChange } from "../steps/domains/contract.js";
-import { declareSteps } from "../steps/domains/stepper.js";
+import { declareSteps, READING } from "../steps/domains/stepper.js";
 import { declareDomain } from "../domains/declared-at.js";
 import { QUALIFIER, qualifierPattern } from "../domains/qualifiers.js";
+import { MODIFIER_USE, withModifiers } from "../domains/modifiers.js";
 import { DOMAIN_STORE_NAME } from "../domains/domains.js";
 
 /** What each demo step needs: an action, which a test doesn't gate. */
@@ -325,6 +330,48 @@ describe("the qualifiers", () => {
 		const found = qualifierRestatements(declaredSteps([{ file: STEPPER_FILE, stepper: new Haibun() }]));
 		expect(keysOf(found, QUALIFIER_DOMAIN)).toEqual(["Haibun.pickStore (store-name)"]);
 		expect(keysOf(found, RESTATED_QUALIFIER)).toEqual(["Haibun.atStoreAgain (at store)"]);
+	});
+});
+
+/** Steps that end with a modifier's own group, and steps that state a modifier's condition, or a time limit, in another form. */
+class ModifierStepper extends AStepper {
+	description = "Steps that state a modifier's condition";
+	steps = declareSteps({
+		recall: { gwta: withModifiers("recall {record: text}", { because: MODIFIER_USE.required }), ...ACTS },
+		delegate: { gwta: withModifiers("delegate to {controller: text}", { until: MODIFIER_USE.required, allowing: MODIFIER_USE.required }), ...ACTS },
+		fetch: { gwta: withModifiers("fetch {id: text}", { as: MODIFIER_USE.optional, at: MODIFIER_USE.optional }), ...ACTS },
+		stopNow: { gwta: "stop because {reason: reason} now", ...ACTS },
+		outOfOrder: { gwta: "share {id: text} until {expires: expiry} allowing {actions: allowed-actions}", ...ACTS },
+		expiring: { gwta: "invite {who: text} expiring {expires: expiry}", ...ACTS },
+		propose: { gwta: "propose {what: text} because {rationale: text}", ...ACTS },
+		optionalFormat: { gwta: "list {what: text}( as {format: text})?", ...ACTS },
+		connect: { gwta: "connect to {what: text} at {endpoint: link}", ...ACTS },
+		serve: { gwta: "serve files at {where: route}", ...ACTS },
+		untilGone: { gwta: "until {expires: date} is past", ...ACTS },
+		waitWithin: { gwta: "wait for {what: text} within {seconds: number} seconds", ...ACTS },
+		endWithin: { gwta: "end {what: text} within {limit: duration}", ...ACTS },
+		until: { gwta: "until {statements: statement} within {duration: duration}", reading: READING.until, description: TEST_STEP, contract: { changes: [] } },
+		withinHops: { gwta: "relate {what: text} within {depth: number} hops", ...ACTS },
+	});
+}
+
+describe("the modifiers", () => {
+	const found = modifierRestatements(declaredSteps([{ file: STEPPER_FILE, stepper: new ModifierStepper() }]));
+
+	it("flag a slot that takes a modifier's domain in the middle of a pattern, out of the registry's order, or under another phrase", () => {
+		expect(keysOf(found, MODIFIER_DOMAIN)).toEqual(["ModifierStepper.stopNow (reason)", "ModifierStepper.outOfOrder (expiry)", "ModifierStepper.expiring (expiry)"]);
+	});
+
+	it("flag a modifier's phrase before a slot that has its slot's name or takes the domain its own narrows, and not a pattern's opening word or a slot of an unrelated domain", () => {
+		expect(keysOf(found, RESTATED_MODIFIER)).toEqual(["ModifierStepper.propose (because)", "ModifierStepper.optionalFormat (as)", "ModifierStepper.connect (at)"]);
+	});
+
+	it("flag a time limit outside the step that reads until, and not a limit that isn't a length of time", () => {
+		expect(keysOf(found, RESTATED_TIME_LIMIT)).toEqual(["ModifierStepper.waitWithin", "ModifierStepper.endWithin"]);
+	});
+
+	it("admit each modifier's own group at a pattern's end in the registry's order", () => {
+		expect(found, "recall, delegate and fetch end with their modifiers' groups").toHaveLength(8);
 	});
 });
 

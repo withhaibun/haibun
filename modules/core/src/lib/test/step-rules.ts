@@ -23,10 +23,11 @@ import { constructorName } from "../domains/constructor-name.js";
 import type { TFound } from "./baseline.js";
 import { sourceFiles, TEST_MODULE } from "./repository-files.js";
 import { productDomains } from "../steps/domains/contract.js";
-import { declaredDomains, declaredPhrases } from "../steps/domains/stepper.js";
+import { declaredDomains, declaredPhrases, READING } from "../steps/domains/stepper.js";
 import { isRead } from "../domains/actions.js";
 import { QUALIFIER } from "../domains/qualifiers.js";
-import { domainParts } from "../domains/domains.js";
+import { MODIFIER, MODIFIER_ORDER, MODIFIER_USE, modifierGroup, type TModifier } from "../domains/modifiers.js";
+import { DOMAIN_DURATION, domainParts } from "../domains/domains.js";
 import { MEDIA_TYPE } from "../domains/media-types.js";
 
 export const UNEXERCISED = "isn't exercised by a feature line, a kireji call, a waypoint or a unit test";
@@ -40,6 +41,9 @@ export const UNUSED_SELECTION = "names as a selection a step whose pattern doesn
 export const UNDECLARED_EFFECT = "is a read in a stepper whose file reaches outside the store, and doesn't state a ReadAction or a ViewAction";
 export const QUALIFIER_DOMAIN = "takes the domain of a qualifier, which only the qualifier's own step takes";
 export const RESTATED_QUALIFIER = "restates a qualifier's phrase, which only the qualifier's own step states";
+export const MODIFIER_DOMAIN = "takes the domain of a modifier outside the modifier's own group at its pattern's end";
+export const RESTATED_MODIFIER = "states a modifier's condition in a slot that isn't the modifier's own group at its pattern's end";
+export const RESTATED_TIME_LIMIT = "states a time limit, which only the step that reads `until` states";
 export const RESERVED_OPERATOR = "holds an operator its pattern reads as a construct of the flat grammar";
 export const PROSE_COMMA = "holds a comma that separates none of its pattern's arguments";
 export const COMPARATOR_NAME = "holds a comparator name the flat grammar evaluates itself";
@@ -81,6 +85,8 @@ export type TDeclaredStep = {
 	declaresComparison: boolean;
 	/** The action phrase its stepper's concerns state for it, where they state one. */
 	phrase?: string;
+	/** The reading its statement is read by, where it states one. */
+	reading?: string;
 };
 
 /** A feature source: a feature file, a kireji feature or background, a waypoint library's background, or a guide run as a feature. */
@@ -140,6 +146,7 @@ export function declaredSteps(steppers: readonly { file: string; stepper: AStepp
 					written: step.contract?.written !== undefined,
 					declaresComparison: step.compares !== undefined,
 					phrase: phrases[key],
+					reading: step.reading,
 				},
 			];
 		}),
@@ -514,6 +521,50 @@ export function qualifierRestatements(steps: readonly TDeclaredStep[]): TFound[]
 				...(pattern.toLowerCase().startsWith(`${qualifier.phrase} `) ? [{ file, finding: `${RESTATED_QUALIFIER}: ${stepper}.${key} (${qualifier.phrase})` }] : []),
 			]),
 	);
+}
+
+const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** A pattern as its base and its closing groups: each modifier's own group, as a line states it or may leave it out, in the registry's order. */
+const MODIFIER_GROUPS = new RegExp(
+	`^(.*?)${MODIFIER_ORDER.map(
+		(name) =>
+			`(?:${Object.values(MODIFIER_USE)
+				.map((use) => escaped(modifierGroup(MODIFIER[name], use)))
+				.join("|")})?`,
+	).join("")}$`,
+	"s",
+);
+/** A pattern's slots as their names and the domains each takes. */
+const SLOT = /\{\s*([^{}:\s]+)\s*(?::\s*([^{}]*))?\}/;
+/** Whether `words` state a modifier's condition in another slot: its phrase before a slot that has its slot's name or takes the domain
+ *  its own narrows. A pattern's opening word isn't a modifier's phrase, since a modifier closes an action. */
+const restates = (words: string, { phrase, slot, domain, narrows }: TModifier): boolean =>
+	[...words.matchAll(new RegExp(`[\\s(]${escaped(phrase)} (${SLOT.source})`, "gi"))].some(([, , name, domains]) => {
+		const taken = domainParts(domains ?? "").map((part) => part.trim());
+		return !taken.includes(domain) && (name === slot || (narrows !== undefined && taken.includes(narrows)));
+	});
+/** A time limit a pattern states for itself: `within` before a slot that takes a length of time, or that a unit of time follows. */
+const TIME_LIMIT = /\bwithin (\{[^{}]*\})(\s*(?:ms|s|secs?|seconds?|mins?|minutes?|hours?|days?)\b)?/gi;
+const statesTimeLimit = (pattern: string): boolean =>
+	[...pattern.matchAll(TIME_LIMIT)].some(([, slot, unit]) => unit !== undefined || domainsOfPattern(slot ?? "").includes(DOMAIN_DURATION));
+
+/** Each step that states a modifier's condition in a form other than the modifier's own group, since core declares each modifier
+ *  once (modifiers.ts): a slot that takes a modifier's domain, or a modifier's phrase before a slot that has its slot's name or takes
+ *  the domain its own narrows, anywhere but in the groups its pattern ends with, which are in the registry's order. With them, each step that states a time limit for
+ *  itself, which the step that reads `until` states for any statement. The rule reads a pattern's text, since a declared step holds
+ *  its pattern and not the call that wrote it. */
+export function modifierRestatements(steps: readonly TDeclaredStep[]): TFound[] {
+	const modifiers: readonly TModifier[] = Object.values(MODIFIER);
+	return steps.flatMap(({ file, stepper, key, pattern, reading }) => {
+		const name = `${stepper}.${key}`;
+		const base = MODIFIER_GROUPS.exec(pattern)?.[1] ?? pattern;
+		const taken = domainsOfPattern(base);
+		return [
+			...modifiers.filter(({ domain }) => taken.includes(domain)).map(({ domain }) => ({ file, finding: `${MODIFIER_DOMAIN}: ${name} (${domain})` })),
+			...modifiers.filter((modifier) => restates(base, modifier)).map(({ phrase }) => ({ file, finding: `${RESTATED_MODIFIER}: ${name} (${phrase})` })),
+			...(reading !== READING.until && statesTimeLimit(pattern) ? [{ file, finding: `${RESTATED_TIME_LIMIT}: ${name}` }] : []),
+		];
+	});
 }
 
 /** Whether a pattern's words hold `operator` as a whole word, read as the resolver reads a pattern: without regard to case. */
