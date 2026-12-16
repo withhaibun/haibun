@@ -219,26 +219,27 @@ export function statedQuery<Q extends TGraphQueryFields>(query: Q): Q & TStatedF
 }
 
 /**
- * How many records fall in each division of a span of time, by how each turned out.
+ * How many records fall in each group of a field, and in each division of a span of time where the read states one.
  *
  * A view of actuality over a span of any length shows its shape rather than its rows: the span divides into a fixed
  * number of buckets, and each bucket states how many records of each group it holds. The result holds that many buckets
- * whatever the span, so a read of an hour and a read of a decade take the same time and return the same size.
+ * whatever the span, so a read of an hour and a read of a decade take the same time and return the same size. A read
+ * without a span counts every record in one bucket, which is how many records each group of an index holds.
  */
 export const DOMAIN_DENSITY_QUERY = "density-query";
+
+/** The span a density read divides: the field whose instant places a record, the instants a record's field compares against,
+ *  the last bucket including `to`, and how many divisions the result holds, whatever the span. */
+export const DensitySpanSchema = z.object({ timeField: z.string().min(1), from: z.string().min(1), to: z.string().min(1), buckets: z.number().int().positive() }).strict();
+export type TDensitySpan = z.infer<typeof DensitySpanSchema>;
 
 export const DensityQuerySchema = z
 	.object({
 		label: z.string().min(1),
-		/** The field whose instant places a record in a bucket. */
-		timeField: z.string().min(1),
-		/** The span, as instants a record's own field compares against. The last bucket includes `to`. */
-		from: z.string().min(1),
-		to: z.string().min(1),
-		/** How many divisions the span has. The result holds this many, whatever the span. */
-		buckets: z.number().int().positive(),
-		/** The field a bucket's counts are grouped by: how a record turned out. A record that doesn't state it counts
-		 *  under the empty group, so a bucket's counts always add up to what it holds. */
+		/** The span whose divisions the counts fall in. A read without one counts every record in one bucket. */
+		span: DensitySpanSchema.optional(),
+		/** The field a bucket's counts are grouped by. A record that doesn't state it counts under the empty group, so a
+		 *  bucket's counts always add up to what it holds. */
 		groupBy: z.string().min(1),
 		/** The conditions each counted record satisfies. A read without conditions counts every record of its type. */
 		filters: z.array(SearchConditionSchema).optional(),
@@ -246,9 +247,11 @@ export const DensityQuerySchema = z
 	})
 	.strict();
 export type TDensityQuery = z.infer<typeof DensityQuerySchema>;
+/** How many buckets a density read returns: its span's divisions, or the one bucket of every record. */
+export const bucketsOf = (query: Pick<TDensityQuery, "span">): number => query.span?.buckets ?? 1;
 
 /** A count as a caller states it: the records a class expression in Manchester syntax states, counted in each division of a
- *  span. The instance compiles the expression to the filters that select what a store's index counts. */
+ *  span where the read states one. The instance compiles the expression to the filters that select what a store's index counts. */
 export const DensityRequestSchema = /* @__PURE__ */ DensityQuerySchema.omit({ filters: true })
 	.extend({ expression: z.string().min(1).optional().describe("The class expression each counted record is a member of, in Manchester syntax.") })
 	.strict();

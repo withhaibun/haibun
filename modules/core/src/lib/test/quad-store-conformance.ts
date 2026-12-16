@@ -359,9 +359,10 @@ export function describeQuadStore(
 			});
 		});
 
-		describe("how many records fall in each division of a span", () => {
+		describe("how many records fall in each group, in each division of a span where the read states one", () => {
 			const at = (minute: number): string => new Date(Date.UTC(2026, 0, 1, 0, minute)).toISOString();
-			const span = { label: GRAPH, accessLevel: AccessQuery.all, timeField: "generatedAtTime", groupBy: "status", from: at(0), to: at(60), filters: [] as TSearchCondition[] };
+			const counts = { label: GRAPH, accessLevel: AccessQuery.all, groupBy: "status", filters: [] as TSearchCondition[] };
+			const spanOf = (buckets: number) => ({ ...counts, span: { timeField: "generatedAtTime", from: at(0), to: at(60), buckets } });
 			const held = async (records: Array<{ id: string; minute: number; status?: string }>): Promise<void> => {
 				for (const r of records)
 					await store.merge({ "@type": GRAPH, id: r.id, generatedAtTime: at(r.minute), accessLevel: Access.public, ...(r.status === undefined ? {} : { status: r.status }) });
@@ -376,14 +377,14 @@ export function describeQuadStore(
 					{ id: "c", minute: 3, status: "passed" },
 					{ id: "d", minute: 59, status: "passed" },
 				]);
-				const { buckets } = await store.density({ ...span, buckets: 2 });
+				const { buckets } = await store.density(spanOf(2));
 				expect(buckets.length).toBe(2);
 				expect(buckets[0]).toEqual({ passed: 2, failed: 1 });
 				expect(buckets[1]).toEqual({ passed: 1 });
 			});
 
 			it("returns empty buckets for a span that doesn't hold a record", async () => {
-				const { buckets } = await store.density({ ...span, buckets: 3 });
+				const { buckets } = await store.density(spanOf(3));
 				expect(buckets).toEqual([{}, {}, {}]);
 			});
 
@@ -392,7 +393,7 @@ export function describeQuadStore(
 					{ id: "a", minute: 1, status: "passed" },
 					{ id: "b", minute: 2, status: "failed" },
 				]);
-				const { buckets } = await store.density({ ...span, buckets: 1, filters: [{ predicate: "status", operator: "eq", value: "failed" }] });
+				const { buckets } = await store.density({ ...spanOf(1), filters: [{ predicate: "status", operator: "eq", value: "failed" }] });
 				expect(buckets[0]).toEqual({ failed: 1 });
 			});
 
@@ -402,8 +403,18 @@ export function describeQuadStore(
 					{ id: "inside", minute: 30, status: "passed" },
 					{ id: "after", minute: 120, status: "passed" },
 				]);
-				const { buckets } = await store.density({ ...span, buckets: 1 });
+				const { buckets } = await store.density(spanOf(1));
 				expect(buckets[0]).toEqual({ passed: 1 });
+			});
+
+			it("counts every record of each group in one bucket where the read states no span, a record without the field under the empty group", async () => {
+				await held([
+					{ id: "before", minute: -10, status: "passed" },
+					{ id: "inside", minute: 30, status: "failed" },
+					{ id: "after", minute: 120, status: "passed" },
+					{ id: "unstated", minute: 5 },
+				]);
+				expect((await store.density(counts)).buckets).toEqual([{ passed: 2, failed: 1, "": 1 }]);
 			});
 		});
 

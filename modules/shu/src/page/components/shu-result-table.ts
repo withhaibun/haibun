@@ -23,7 +23,7 @@ import { curieOf, type TRecordName } from "@haibun/core/lib/records/domains/unit
 import { TASK_UNRESOLVED_FIELD } from "@haibun/core/lib/records/domains/task-state.js";
 import { IndividualAddressSchema } from "@haibun/core/lib/domains/references.js";
 import { unresolvedTpl } from "./task-states-mark.js";
-import { SHU_EVENT, SHU_TAG, TIME_SYNC_CLASS } from "../../domains/elements.js";
+import { GROUP_MARK, SHU_EVENT, SHU_TAG, TIME_SYNC_CLASS } from "../../domains/elements.js";
 import { defineElement } from "../controllers/element-controller.js";
 import * as z from "zod";
 import { ResultTableSchema } from "../../domains/schemas.js";
@@ -32,7 +32,7 @@ import { ellipsize } from "@haibun/core/lib/domains/util.js";
 import { getIdField, getPropertyOrder } from "../controllers/catalog-controller.js";
 import "./shu-virtual-column.js";
 import "./shu-row-detail.js";
-import { rowAfterKey, virtualColumnCss, type ShuVirtualColumn } from "./shu-virtual-column.js";
+import { rowAfterKey, virtualColumnCss, WINDOW_CHANGED, type ShuVirtualColumn } from "./shu-virtual-column.js";
 import { arrayWindowedSource, residentRows, statedCountOf, type WindowedSource } from "../derivations/windowed-source.js";
 import { TimelineViewController } from "../controllers/timeline-view-controller.js";
 import { countRef, fieldRef, recordRef } from "./shu-ref.js";
@@ -42,7 +42,7 @@ import { idOf, isVisibleKey, recordsOfRows, recordTime } from "../controllers/re
 import { persistedTypeOf, referenceOf } from "../derivations/record-fields.js";
 import { jsonTpl } from "./json-disclosure.js";
 import { selectedAfter } from "../derivations/row-selection.js";
-import { groupHeadingOf } from "../derivations/row-groups.js";
+import { groupCountKeyOf, groupHeadingOf } from "../derivations/row-groups.js";
 import { decorative, tablePart } from "./accessible-attributes.js";
 import { TABLE_ROLE } from "../../domains/aria.js";
 import { correctionBadgeTpl, stalenessBadgeTpl } from "./state-badge.js";
@@ -112,6 +112,8 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 				grid-column: 1 / -1; background: var(--shu-bg-input); color: var(--shu-fg-muted); font-size: 0.75em; font-weight: 600;
 				letter-spacing: 0.5px; padding: var(--shu-space-2) var(--shu-space-3);
 			}
+			.group-header.pinned { margin-right: var(--shu-scrollbar-w); flex-shrink: 0; border-bottom: 1px solid var(--shu-border); }
+			.group-count { font-weight: 400; }
 			.result-total {
 				position: absolute; bottom: var(--shu-space-1); right: var(--shu-space-2);
 				font-size: var(--shu-font-md); color: var(--shu-fg-muted); font-weight: 500;
@@ -275,6 +277,7 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 			<div class="results-wrapper" data-concern=${SHU_CONCERNS["query-results"]}>
 				<div class="results-area" ${tablePart(TABLE_ROLE.table, { rowcount: stated.total + 1 })} data-concern=${SHU_CONCERNS["query-table"]} style=${`--result-cols:${cols};--result-min:${width}`} @click=${this.#onAreaClick}>
 					<div class="grid-header" ${tablePart(TABLE_ROLE.row, { rowindex: 1 })}>${props.map((p) => this.#headerTpl(p, sortBy, sortOrder))}</div>
+					${this.#pinnedGroupTpl()}
 					<shu-virtual-column .rowsRole=${TABLE_ROLE.rowgroup} .source=${this.#source} .renderRow=${(i: number, r: unknown) => this.#renderRow(i, r)}></shu-virtual-column>
 				</div>
 			</div>
@@ -346,8 +349,40 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 			if (prev === undefined || groupHeadingOf(prev[field]) === heading) return nothing;
 		}
 		return html`<div class="group-header" ${tablePart(TABLE_ROLE.row)} data-concern=${SHU_CONCERNS["query-group-heading"]} data-concern-key=${heading}
-			><span ${tablePart(TABLE_ROLE.cell, { colspan: this.#props.length })}>${heading}</span></div
+			><span ${tablePart(TABLE_ROLE.cell, { colspan: this.#props.length })}>${this.#groupLabelTpl(row[field])}</span></div
 		>`;
+	}
+
+	/** A group's heading as every heading of it reads: the group mark, the group's heading and how many records the group holds, where the
+	 *  read counted them. */
+	#groupLabelTpl(value: unknown): TemplateResult {
+		const count = this.state.groupCounts?.[groupCountKeyOf(value)];
+		return html`<span class="group-mark">${GROUP_MARK}</span> ${groupHeadingOf(value)}${count === undefined ? nothing : html` <span class="group-count">${statedRecords({ total: count, saturated: false })}</span>`}`;
+	}
+
+	/** The first row the view shows, which the pinned heading names the group of. */
+	#firstShown = 0;
+
+	/** Follows the first row the view shows, as its rows scroll. */
+	protected override onConnected(): void {
+		this.autoListen(this, WINDOW_CHANGED, (e) => {
+			const first = (e as CustomEvent<{ first: number }>).detail.first;
+			if (first === this.#firstShown) return;
+			this.#firstShown = first;
+			this.requestUpdate();
+		});
+	}
+
+	/** The heading of the group the first row in view is part of, held above the rows while that group's own heading is scrolled past, so
+	 *  a reader always reads which group the rows in view are in. */
+	#pinnedGroupTpl(): TemplateResult | typeof nothing {
+		const field = this.#groupField();
+		const first = this.#firstShown;
+		const row = field === undefined ? undefined : this.#source.rowAt(first);
+		if (field === undefined || row === undefined || first === 0) return nothing;
+		const before = this.#source.rowAt(first - 1);
+		if (before === undefined || groupHeadingOf(before[field]) !== groupHeadingOf(row[field])) return nothing;
+		return html`<div class="group-header pinned" data-concern=${SHU_CONCERNS["query-group-pinned"]}>${this.#groupLabelTpl(row[field])}</div>`;
 	}
 
 	/** The badges of the row `row`'s record, in its first cell: its staleness and its held correction, each where the row's read states it. */

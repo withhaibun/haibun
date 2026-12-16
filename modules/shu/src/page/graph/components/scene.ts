@@ -66,7 +66,8 @@ import {
 	relationOfPredicate,
 	roleEdgeLabels,
 	containerEdgeLabels,
-	groupEdgeLabels,
+	categoryFieldLabels,
+	categoryFieldsOf,
 	roleNounFor,
 	toActorEdgeLabels,
 	validTimeFieldOf,
@@ -258,19 +259,18 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		return this.config.groupBy;
 	}
 
-	/** The group-by axes offered: `@type` and the highest-priority actor always, plus each actor predicate and each edge to a
-	 *  record that appears on a visible node, plus the serving site once the view holds data from MORE than one site (a single-site
-	 *  graph doesn't have sites to separate): all derived from the data, so an axis the graph does not carry never shows. */
+	/** The group-by axes offered: `@type` and the highest-priority actor always, each category field of a drawn type that one of its
+	 *  nodes states (`categoryFieldsOf`, the fields the filter selects by), and the serving site once the view holds data from more than
+	 *  one site, since a single-site graph doesn't have sites to separate. An axis the graph doesn't hold isn't offered. */
 	private get groupByAxes(): string[] {
-		const groupLabels = groupEdgeLabels();
 		const present = new Set<string>();
 		const sites = new Set<unknown>();
 		for (const n of this.visibleModel().nodes)
 			if (n.properties) {
-				for (const rel of groupLabels) if (n.properties[rel] !== undefined) present.add(rel);
+				for (const field of categoryFieldsOf(n.type)) if (n.properties[field] !== undefined) present.add(field);
 				if (n.properties[SITE_KEY] !== undefined) sites.add(n.properties[SITE_KEY]);
 			}
-		return ["type", "role", ...groupLabels.filter((rel) => present.has(rel)), ...(sites.size > 1 ? [SITE_KEY] : [])];
+		return ["type", "role", ...[...present].sort(), ...(sites.size > 1 ? [SITE_KEY] : [])];
 	}
 	/** Whether the layout places nodes in groups: where the reader turned grouping on and the active view's forces don't turn it off. */
 	private groupingActive(): boolean {
@@ -1463,7 +1463,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			prune: this.config.prune,
 			site,
 			roleRels: roleEdgeLabels(),
-			groupRels: groupEdgeLabels(),
+			groupRels: categoryFieldLabels(),
 			references,
 			viewType: this.viewType,
 			options,

@@ -103,14 +103,30 @@ export function searchExpression(selected: Readonly<Record<string, readonly stri
 // the new type's own, and the direction stays.
 /** Returns the query a change of type to `concern`'s type leaves: the type, the first page, the type's own layout, the sort and the
  *  group where the type declares each as sortable, and each conjunct of the expression whose properties the type declares. */
-export function queryOfType(query: TViewQuery, concern: Pick<THypermediaConcern, "label" | "properties" | "edges" | "sortable">): Partial<TViewQuery> {
+export function queryOfType(
+	query: TViewQuery,
+	concern: Pick<THypermediaConcern, "label" | "properties" | "edges" | "sortable">,
+	categories: readonly string[],
+): Partial<TViewQuery> {
 	const declared = new Set([...Object.keys(concern.properties), ...Object.keys(concern.edges)]);
 	const parts = query.x === null ? [] : parsedConjuncts(query.x);
 	const kept = parts === undefined ? [] : parts.filter((part) => namesOf(part).properties.every((property) => declared.has(property)));
-	const sortable = (field: string | null): string | null => (field !== null && concern.sortable.includes(field) ? field : null);
+	const among = (fields: readonly string[], field: string | null): string | null => (field !== null && fields.includes(field) ? field : null);
 	const x = expressionOf(kept);
-	return { label: concern.label, offset: 0, layout: null, sort: sortable(query.sort), group: sortable(query.group), x: x === undefined ? null : x };
+	return {
+		label: concern.label,
+		offset: 0,
+		layout: null,
+		sort: among(concern.sortable, query.sort),
+		group: among(indexGroupFields(concern, categories), query.group),
+		x: x === undefined ? null : x,
+	};
 }
+
+/** Returns the fields the index groups a type's records by: its category fields (`categoryFields`) that the store orders by, since the read
+ *  keeps each group's records together by ordering them by its field. */
+export const indexGroupFields = (concern: Pick<THypermediaConcern, "sortable">, categories: readonly string[]): string[] =>
+	categories.filter((field) => concern.sortable.includes(field));
 
 /** Returns the order the index reads its records in: by match where a search names text, by thread in the thread layout, else by
  *  the group the address names, which keeps each group's records together, else by its sort, or the type's default order, in the

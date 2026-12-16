@@ -9,6 +9,12 @@ import type { TActualityGraph } from "../ports.js";
 const ofFeature = (expression: TClassExpression | undefined, actualityFeature: string): TClassExpression =>
 	allOf([...(expression === undefined ? [] : [expression]), hasValue(ACTUALITY_FIELD, actualityFeature)]);
 
+/** Returns an expression the page built. An actuality feature's records are read by one, so a written expression is refused. */
+const built = (expression: TClassExpression | string | undefined): TClassExpression | undefined => {
+	if (typeof expression === "string") throw new Error("an actuality feature's records are read by an expression the page builds, not a written one");
+	return expression;
+};
+
 /**
  * One actuality feature of the graph given: every read of it states the actuality feature's own name, so what is read, counted and
  * spanned is one actuality feature rather than whatever the store holds.
@@ -20,11 +26,8 @@ const ofFeature = (expression: TClassExpression | undefined, actualityFeature: s
 export function ofActualityFeature(graph: TActualityGraph, actualityFeature: string | undefined): TActualityGraph {
 	if (actualityFeature === undefined) return graph;
 	return {
-		query: (query) => {
-			if (typeof query.expression === "string") throw new Error("an actuality feature's records are read by an expression the page builds, not a written one");
-			return graph.query({ ...query, expression: ofFeature(query.expression, actualityFeature) });
-		},
-		density: (query) => graph.density({ ...query, expression: ofFeature(query.expression, actualityFeature) }),
+		query: (query) => graph.query({ ...query, expression: ofFeature(built(query.expression), actualityFeature) }),
+		density: (query) => graph.density({ ...query, expression: ofFeature(built(query.expression), actualityFeature) }),
 		declares: graph.declares,
 	};
 }

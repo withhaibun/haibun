@@ -69,11 +69,8 @@ function actualityCounts(
 			const query: TPageDensity = {
 				label: type.label,
 				accessLevel: AccessQuery.all,
-				timeField: type.timeField,
+				span: { timeField: type.timeField, from: new Date(from).toISOString(), to: new Date(to).toISOString(), buckets: divisions },
 				groupBy: type.groupBy,
-				from: new Date(from).toISOString(),
-				to: new Date(to).toISOString(),
-				buckets: divisions,
 				expression: anyOf(levels.map((level) => hasValue(SEQ_PATH_FIELD.level, level))),
 			};
 			const { buckets } = await graph.density(query);

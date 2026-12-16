@@ -14,7 +14,7 @@
 import type { TPageRefusal } from "../../domains/refusal.js";
 import "../../components/shu-refusal.js";
 import { SHU_CONCERNS, SHU_TARGETS } from "../../../domains/concern-targets.js";
-import { SHU_TAG } from "../../../domains/elements.js";
+import { GROUP_MARK, SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
 import { html, nothing, type TemplateResult } from "lit";
 import * as z from "zod";
@@ -134,7 +134,7 @@ class ShuPolymorphicSettings extends ShuElement<z.ZodObject> {
 			${
 				!this.offersGrouping
 					? html``
-					: html`<shu-field label="group" trailing>
+					: html`<shu-field label=${`${GROUP_MARK} group`} trailing>
 							<input type="checkbox" data-concern=${SHU_CONCERNS["polymorphic-grouped"]} .checked=${o.grouped} @change=${(e: Event) => this.onChange({ grouped: (e.target as HTMLInputElement).checked })}>
 						</shu-field>
 						<shu-field label="by">

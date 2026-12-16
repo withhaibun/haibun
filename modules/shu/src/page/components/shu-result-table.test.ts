@@ -12,7 +12,8 @@ import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import "./shu-result-table.js"; // side-effect import runs the module so customElements.define registers the element
 import type { ShuResultTable } from "./shu-result-table.js";
 import { arrayWindowedSource } from "../derivations/windowed-source.js";
-import { SHU_EVENT } from "../../domains/elements.js";
+import { GROUP_MARK, SHU_EVENT } from "../../domains/elements.js";
+import { WINDOW_CHANGED } from "./shu-virtual-column.js";
 import { declareSpec } from "../../test/catalog-fixture.js";
 import { RDF_STATEMENT } from "@haibun/core/lib/domains/vocabularies.js";
 import { SHU_TARGETS } from "../../domains/concern-targets.js";
@@ -213,7 +214,7 @@ describe("shu-result-table", () => {
 		el.setResults([...rows(2, "Person"), ...rows(2, "Place")]);
 		await settle(el);
 		const groups = q(el, ".group-header").map((g) => (g.textContent ?? "").trim());
-		expect(groups).toEqual(["Person", "Place"]);
+		expect(groups).toEqual([`${GROUP_MARK} Person`, `${GROUP_MARK} Place`]);
 	});
 
 	it("heads each run of rows by the declared field it groups by, naming a status by its word", async () => {
@@ -222,12 +223,39 @@ describe("shu-result-table", () => {
 		el.setResults(rows(3, "Action").map((row, i) => ({ ...row, actionStatus: statuses[i] })));
 		el.updateState({ groupBy: "actionStatus" });
 		await settle(el);
-		expect(q(el, ".group-header").map((g) => (g.textContent ?? "").trim())).toEqual(["active", "completed"]);
+		expect(q(el, ".group-header").map((g) => (g.textContent ?? "").trim())).toEqual([`${GROUP_MARK} active`, `${GROUP_MARK} completed`]);
 		const items = q(el, ".group-header").map((g) => g.parentElement);
 		expect(
 			items.map((item) => item?.querySelectorAll(".clickable-row").length),
 			"the virtualizer places a heading in the element of the row it heads",
 		).toEqual([1, 1]);
+	});
+
+	it("states how many records each group holds where the read counted them", async () => {
+		const el = await mount();
+		const statuses = ["schema:ActiveActionStatus", "schema:ActiveActionStatus", "schema:CompletedActionStatus"];
+		el.setResults(rows(3, "Action").map((row, i) => ({ ...row, actionStatus: statuses[i] })));
+		el.updateState({ groupBy: "actionStatus", groupCounts: { "schema:ActiveActionStatus": 12 } });
+		await settle(el);
+		expect(q(el, ".group-header").map((g) => g.querySelector(".group-count")?.textContent?.trim())).toEqual(["12 records", undefined]);
+	});
+
+	it("pins the heading of the group the first row in view is part of, once that group's own heading is scrolled past", async () => {
+		const el = await mount();
+		const statuses = ["schema:ActiveActionStatus", "schema:ActiveActionStatus", "schema:CompletedActionStatus"];
+		el.setResults(rows(3, "Action").map((row, i) => ({ ...row, actionStatus: statuses[i] })));
+		el.updateState({ groupBy: "actionStatus" });
+		await settle(el);
+		const pinned = () => q(el, ".group-header.pinned").map((g) => (g.textContent ?? "").trim());
+		const scrollTo = async (first: number) => {
+			one(el, "shu-virtual-column").dispatchEvent(new CustomEvent(WINDOW_CHANGED, { detail: { first, visible: 1, total: 3 }, bubbles: true, composed: true }));
+			await settle(el);
+		};
+		expect(pinned(), "the first row heads its own group").toEqual([]);
+		await scrollTo(1);
+		expect(pinned()).toEqual([`${GROUP_MARK} active`]);
+		await scrollTo(2);
+		expect(pinned(), "a row that starts a group shows its own heading").toEqual([]);
 	});
 
 	it("shows a selected row's detail for its record and row", async () => {
