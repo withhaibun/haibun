@@ -9,8 +9,12 @@ describe("the types a reader annotates", () => {
 		expect(annotatable).toEqual(expect.arrayContaining(["Note", "Concept", "Assertion", "TestCase"]));
 	});
 
+	it("hold an artifact of a run, which is telemetry that holds an image or a recording a person reads", () => {
+		expect(annotatable).toContain("Artifact");
+	});
+
 	it("leave out a part another record keeps, as a Body or an assertion's result is, a reaction, a tagging, a selector, and telemetry", () => {
-		for (const plumbing of ["Body", "Like", "EmojiReact", "Tagging", "SpecificResource", "TextQuoteSelector", "FragmentSelector", "LogMessage", "Artifact", "TestResult"])
+		for (const plumbing of ["Body", "Like", "EmojiReact", "Tagging", "SpecificResource", "TextQuoteSelector", "FragmentSelector", "LogMessage", "TestResult"])
 			expect(annotatable, plumbing).not.toContain(plumbing);
 	});
 

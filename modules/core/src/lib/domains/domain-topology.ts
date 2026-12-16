@@ -38,6 +38,9 @@ export type TTermPropertyDef = { rel: TRel; iri: string; vocab?: string };
 
 export type TPropertyDef = TRel | TContentPropertyDef | TTermPropertyDef | TNamePropertyDef;
 
+/** Returns the relation a property declares, written as the relation alone or as a definition that states it. */
+export const relOfProperty = (def: string | { rel: string }): string => (typeof def === "string" ? def : def.rel);
+
 function isContentPropertyDef(def: TPropertyDef | undefined): def is TContentPropertyDef {
 	return typeof def === "object" && def !== null && def.rel === "content" && "mediaType" in def;
 }

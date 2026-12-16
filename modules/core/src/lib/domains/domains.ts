@@ -20,7 +20,7 @@ import {
 	type TRelRange,
 } from "./resources.js";
 import { locatedAtOf, type TLinkedType, type TLinkVocabulary, type TLocator } from "../mdld/domains/typed-links.js";
-import { locatingField } from "./domain-topology.js";
+import { locatingField, relOfProperty } from "./domain-topology.js";
 import type { TStepValue } from "./protocol.js";
 import type { TFieldComparison } from "./lists.js";
 import type { TFeatureStep } from "../steps/domains/stepper.js";
@@ -631,7 +631,13 @@ export function linkVocabularyFromDomains(domains: Record<string, TRegisteredDom
 	for (const domain of getPersistedDomains(domains)) {
 		const { topology } = domain;
 		types.set(topology.persistedAs, linkedTypeOf(topology));
-		if (locatingField(topology.keys, (field) => relOfProperty(topology.properties[field])) !== undefined) locating.push({ scheme: "", persistedAs: topology.persistedAs });
+		if (
+			locatingField(topology.keys, (field) => {
+				const def = topology.properties[field];
+				return def === undefined ? undefined : relOfProperty(def);
+			}) !== undefined
+		)
+			locating.push({ scheme: "", persistedAs: topology.persistedAs });
 		for (const scheme of [topology.idScheme ?? []].flat()) locating.push({ scheme, persistedAs: topology.persistedAs });
 		for (const key of domain.topology.edges === undefined ? [] : Object.keys(domain.topology.edges)) ranges.set(key, "iri");
 	}
@@ -645,7 +651,6 @@ export function linkVocabularyFromDomains(domains: Record<string, TRegisteredDom
 }
 
 /** The rel a property declaration maps its field to. */
-const relOfProperty = (def: THypermediaTopology["properties"][string] | undefined): string | undefined => (def === undefined ? undefined : typeof def === "string" ? def : def.rel);
 
 /** Returns a persisted type as the link grammar reads it: its levels, its id field, and the field or edge each term maps to, by the
  *  term's rel or its IRI. A field the type's properties name maps first, then an edge by its key, its rel or its IRI. */
@@ -656,7 +661,7 @@ function linkedTypeOf(topology: THypermediaTopology): TLinkedType {
 		if (term !== undefined && !terms.has(term)) terms.set(term, field);
 	};
 	for (const [field, def] of Object.entries(topology.properties)) {
-		map(typeof def === "string" ? def : def.rel, field);
+		map(relOfProperty(def), field);
 		if (typeof def === "object" && def.iri !== undefined) map(def.iri, field);
 	}
 	for (const [key, edge] of Object.entries(topology.edges === undefined ? {} : topology.edges)) {
