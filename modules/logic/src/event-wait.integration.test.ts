@@ -3,7 +3,9 @@ import * as z from "zod";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { AStepper, declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { actionNotOK, actionOKWithProducts } from "@haibun/core/lib/domains/util.js";
-import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal-terms.js";
+import { actionRefused } from "@haibun/core/lib/transport/domains/rpc-wire.js";
+import { REFUSAL_CAUSE, REMEDY } from "@haibun/core/lib/domains/refusal-terms.js";
+import type { TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
 import { remainingWait } from "@haibun/core/lib/steps/pipelines/event-wait.js";
 import { failWithDefaults, getDefaultWorld, passWithDefaults } from "@haibun/core/lib/test/lib.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
@@ -17,6 +19,10 @@ const remaining: number[] = [];
 let firesAfter = 0;
 /** Whether the state the event leaves is the one the step states. */
 let holdsOnceFired = true;
+
+/** The refusal of a probe whose event left a state other than the one its step states, and the step the refusal names. */
+const NOT_STATED: TRefusalCause = { cause: REFUSAL_CAUSE.lifecycle, record: { persistedAs: "Probe", id: "probe" }, state: "idle", requires: ["fired"] };
+const READ_PROBE = { do: REMEDY.call, step: "ProbeStepper-fired" } as const;
 
 /** A step that waits for an event within the limit the until around it states, and records the time it had left. */
 class ProbeStepper extends AStepper {
@@ -33,7 +39,7 @@ class ProbeStepper extends AStepper {
 				remaining.push(left);
 				await this.getWorld().clock.wait(Math.min(firesAfter, left));
 				if (firesAfter > left) return actionNotOK("the probe didn't fire within the limit");
-				return holdsOnceFired ? actionOKWithProducts({ firedAfter: firesAfter }) : actionNotOK("the probe fired, and its state isn't the one stated");
+				return holdsOnceFired ? actionOKWithProducts({ firedAfter: firesAfter }) : actionRefused(NOT_STATED, READ_PROBE);
 			},
 		},
 	});
@@ -77,6 +83,12 @@ describe("a step that waits for an event", () => {
 		expect(lastStep(ran)).toMatchObject({ ok: false });
 		expect(remaining).toHaveLength(1);
 		expect(Date.now() - began).toBeLessThan(4000);
+	});
+
+	it("states the refusal of the statement that ended it, so a caller reads the cause and the remedy from until", async () => {
+		probing(20, false);
+		const ran = await failWithDefaults("until the probe has fired within 5s", STEPPERS);
+		expect(lastStep(ran)).toMatchObject({ ok: false, refused: NOT_STATED, remedy: READ_PROBE });
 	});
 
 	it("is refused as its line loads outside until, so no call waits without a limit", async () => {

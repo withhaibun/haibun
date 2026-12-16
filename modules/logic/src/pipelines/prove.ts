@@ -411,7 +411,7 @@ class Proof {
 		opened.close(
 			request.verdict === VERDICT.proved
 				? { ok: true, verdict: request.verdict, ...(products === undefined ? {} : { products }) }
-				: { ok: false, verdict: request.verdict, errorMessage: this.why(path, request, opened.step), ...this.refusedBy(request) },
+				: { ok: false, verdict: request.verdict, errorMessage: this.why(path, request, opened.step), ...this.refusedBy(path, request) },
 		);
 		this.hold(path, await opened.dispatched);
 		return "closed";
@@ -444,9 +444,10 @@ class Proof {
 	}
 
 	/** The refusal's cause, the remedy and the contract's refusing statement of the part that determined a node's verdict, where that
-	 *  part carries them, so a refusal's cause and its statement reach the line. */
-	private refusedBy({ why }: TCloseRequest): { refused?: TRefusalCause; remedy?: TRemedy; contract?: TContractRefusal } {
-		const part = Array.isArray(why) ? this.results.get(keyOf(why)) : undefined;
+	 *  part carries them, so a refusal's cause and its statement reach the line. An until that ended without its statements holding
+	 *  has the first part that didn't hold the last time. */
+	private refusedBy(path: readonly number[], { why }: TCloseRequest): { refused?: TRefusalCause; remedy?: TRemedy; contract?: TContractRefusal } {
+		const part = why === "expired" ? this.firstFailedPart(path) : Array.isArray(why) ? this.results.get(keyOf(why)) : undefined;
 		if (part === undefined || part.ok) return {};
 		const { refused, remedy, contract } = part;
 		return { ...(refused === undefined ? {} : { refused }), ...(remedy === undefined ? {} : { remedy }), ...(contract === undefined ? {} : { contract }) };
