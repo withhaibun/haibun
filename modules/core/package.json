@@ -83,12 +83,12 @@
 	},
 	"gitHead": "7cf9680bd922fb622fb59f1e6bf5b65284cb8fd5",
 	"dependencies": {
-		"@noble/hashes": "2.2.0",
+		"@noble/hashes": "2.5.0",
 		"jsonld": "9.0.0",
 		"markdown-it": "^14.0.0",
 		"n3": "2.13.12",
-		"parse5": "8.1.0",
-		"piscina": "5.3.2",
+		"parse5": "8.1.1",
+		"piscina": "5.4.0",
 		"zod": "4.6.7"
 	},
 	"peerDependencies": {
