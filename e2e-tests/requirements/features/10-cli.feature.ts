@@ -14,7 +14,7 @@ export const features: TKirejiExport = {
 		scenario({ scenario: "A group runs once per state of what it depends on" }),
 		"Essential, for --once and an agent's runs. A test run that follows a passed one is refused, since the group's dependencies are unchanged; its refusal names that state and the step that notes a change. Source: actualities.ts:142 and once.feature.ts.",
 		`note that the tests in ${GROUP} have changed`,
-		testRuns.pass(GROUP, "120"),
+		testRuns.pass(GROUP, "120s"),
 		`set refusedRun from not that run all the tests in ${GROUP}`,
 		`variable refusedRun.cause is "lifecycle"`,
 		`variable refusedRun.state is "${RUN_DEPENDENCIES.unchanged}"`,
@@ -25,7 +25,7 @@ export const features: TKirejiExport = {
 		"Essential, for --once. A run reads each feature's last trace, so after a change to one feature it runs that feature, and the features that read what it wrote, alone. Source: feature-currency.ts and actualities.ts.",
 		`note that "second" in ${GROUP} has changed`,
 		`run all the tests in ${GROUP}`,
-		"wait until the test run ends within 120 seconds",
+		"until the test run has passed within 120s",
 		"set examined from examine the test run",
 		"variable examined.features is 1",
 

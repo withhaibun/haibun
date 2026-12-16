@@ -1,5 +1,4 @@
-import { afterAll, afterEach, describe, it, expect, onTestFinished, vi } from "vitest";
-import { OK } from "@haibun/core/lib/domains/protocol.js";
+import { afterAll, afterEach, describe, it, expect, vi } from "vitest";
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import StorageMem from "./storage-mem-stepper.js";
 import { describeStorage } from "@haibun/domain-storage/test/storage-conformance.js";
@@ -39,32 +38,6 @@ describe("AStorage steppers", () => {
 		const res = await storageMem.steps.readFile.action({ where: "/test.txt" });
 		expect(res.ok).toBe(true);
 		expect(res.products?.contents).toEqual("hello world");
-	});
-
-	it("fileIsRecent verifies file age", async () => {
-		vi.useFakeTimers();
-		onTestFinished(() => void vi.useRealTimers());
-		const storageMem = new StorageMem();
-		const world = getDefaultWorld();
-		await storageMem.setWorld(world, []);
-
-		storageMem.volume.writeFileSync("/recent.txt", "new");
-
-		// Should pass for 1 minute
-		let res = await storageMem.steps.fileIsRecent.action({ where: "/recent.txt", minutes: 1 });
-		expect(res).toEqual(OK);
-
-		// Advance time by 5 minutes
-		const now = Date.now();
-		vi.setSystemTime(now + 5 * 60 * 1000);
-
-		// Should fail for 2 minutes
-		res = await storageMem.steps.fileIsRecent.action({ where: "/recent.txt", minutes: 2 });
-		expect(res.ok).toBe(false);
-
-		// Should pass for 10 minutes
-		res = await storageMem.steps.fileIsRecent.action({ where: "/recent.txt", minutes: 10 });
-		expect(res).toEqual(OK);
 	});
 
 	it("testContains verifies file content", async () => {

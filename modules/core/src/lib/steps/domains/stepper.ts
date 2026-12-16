@@ -245,6 +245,9 @@ type TStepperStepBase = TStepReads & {
 	 *  a line of the step holds that placeholder's value as a comparison by the operator. */
 	compares?: TStepComparison;
 	precludes?: string[];
+	/** The step waits for an event, within the limit the `until` around it states: `until` calls it once, and it returns when its event arrives or the
+	 *  limit passes (`remainingWait`). A line that states it outside `until` is refused as it loads, so no call waits without a limit. */
+	waitsForEvent?: true;
 	/** The qualifiers a call of this step is stated within: a line that states it outside a step of each is refused as it loads. */
 	requiresQualifiers?: readonly TQualifierName[];
 	/** The qualifiers whose call context this step reads, beyond `requiresQualifiers` and qualifiers implied by its contract.

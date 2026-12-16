@@ -20,6 +20,7 @@
  * The environment sets the model, its endpoint and the steps it may call. Source doesn't set them. The endpoint can be a
  * self-hosted model router or a hosted API. The steps, features and defaults here don't name a model.
  */
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 import type { TInputSchema, TStepDescriptor } from "@haibun/core/lib/step-discovery.js";
 import * as z from "zod";
 import { fromJsonText, JsonObjectTextSchema } from "@haibun/core/lib/domains/json-text.js";
@@ -59,7 +60,7 @@ const EXAMINE_TEST_RUN = "TestRunnerStepper-examineTestRun";
  *
  *  Each tool declares the capability of the supervisor step it calls, so starting a test run through this stepper
  *  requires the same capability as starting one through InstanceStepper. Each action requires one capability through either stepper. */
-const SUPERVISOR = { start: "InstanceStepper-startRun", read: "InstanceStepper-readRun", wait: "InstanceStepper-waitRun", stop: "InstanceStepper-stopRun" } as const;
+const SUPERVISOR = { start: "InstanceStepper-startRun", read: "InstanceStepper-readRun", ended: "InstanceStepper-runEnded", stop: "InstanceStepper-stopRun" } as const;
 
 /** Converts the products of a step called on a test run into a tool result. `text` holds a summary and `answer` holds
  *  every field. Each is truncated at ANSWER_LIMIT characters, since a busy test run's listing can exceed a model's
@@ -157,7 +158,7 @@ function whatItTakes(schema: Record<string, unknown> | undefined): string {
 	return typeof schema?.type === "string" ? ` (${/^[aeiou]/.test(schema.type) ? "an" : "a"} ${schema.type})` : "";
 }
 
-/** The number of trailing output characters awaitTestRun returns. A suite's outcome is at the end of its output. The
+/** The number of trailing output characters testRunPassed returns. A suite's outcome is at the end of its output. The
  *  supervisor keeps a bounded tail of the output, and examineTestRun reads that tail from cursor 0. */
 const RUN_ANSWER_CHARS = 8_000;
 const lastOf = (output: string): string => (output.length <= RUN_ANSWER_CHARS ? output : output.slice(-RUN_ANSWER_CHARS));
@@ -185,7 +186,7 @@ type TTrackedRun = {
 const outcomeOf = (read: z.infer<typeof runReadSchema>): TRecordedStatus =>
 	read.status === "ended" || !isLevelEnd(read.actuality) ? (read.exitCode === 0 ? RECORDED_STATUS.completed : RECORDED_STATUS.failed) : RECORDED_STATUS[read.actuality];
 
-/** The products of readTestRun and awaitTestRun: the test run's output since the last read, and its status. */
+/** The products of readTestRun and testRunPassed: the test run's output since the last read, and its status. */
 const TestRunReadSchema = z.object({ run: z.string(), status: z.string(), exitCode: z.number().nullable(), output: z.string() });
 /** The products of examineTestRun: how the test run ended, each failed step, its report path, and its feature and step
  *  counts. */
@@ -216,7 +217,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 				runTest: "run the tests",
 				runAllTests: "run all the tests",
 				readTestRun: "read the test run",
-				awaitTestRun: "wait until the test run ends within seconds",
+				testRunPassed: "the test run has passed",
 				examineTestRun: "examine the test run",
 				askTestRun: "ask the test run",
 				noteSourceChanged: "note the changed files",
@@ -338,26 +339,23 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 					return actionOKWithProducts({ run: tracked.id, status, exitCode: exitCode ?? null, output });
 				},
 			},
-			awaitTestRun: {
-				gwta: `wait until the test run ends within {seconds: number} seconds`,
+			testRunPassed: {
+				exact: "the test run has passed",
+				descriptionMedia: MEDIA_TYPE.markdown,
+				waitsForEvent: true,
 				capability: SUPERVISOR_CAPABILITIES.read,
 				description:
-					"Wait for the test run in flight to end, and return its status and the end of its output. The supervisor responds when the test run exits or its features finish, so this is one call for any duration. A test run that doesn't pass fails this step with its last output. The wait is bounded: reaching the limit fails the step with the seconds waited, so a test run that hangs fails this step and doesn't block the process.",
+					"Holds once the test run in flight has ended and passed, and returns its status and the end of its output. It waits for the run's end within the limit the `until` around it states, as `until the test run has passed within 300s`: the supervisor responds when the test run exits or its features finish, so `until` calls it once for any limit. A test run that ends without passing fails this step with its last output, and `until` ends at once. At the limit the step fails, so a test run that hangs doesn't block the process.",
 				contract: { actionType: OUTSIDE_ACTION.check, products: DOMAIN_TEST_RUN_READ, changes: [] },
-				action: async ({ seconds }) => {
+				action: async () => {
 					const tracked = this.inFlight;
 					if (!tracked) return actionNotOK(this.nothingToRead("await"));
 					// The supervisor holds the child process and responds when the test run ends, so this step doesn't poll.
-					const waited = await this.callSupervisor(runReadSchema, SUPERVISOR.wait, { run: tracked.id, seconds, cursor: tracked.cursor });
-					if (waited.ok === false) return actionNotOK(waited.why);
+					const waited = await this.callSupervisor(runReadSchema, SUPERVISOR.ended, { run: tracked.id, cursor: tracked.cursor });
+					if (waited.ok === false) return actionNotOK(`${waited.why}; read the test run or stop it instead of waiting again`);
 					const seen = waited.products;
 					tracked.cursor = seen.cursor;
 					const said = lastOf(seen.output);
-					// A standing test run's actuality ends and its process keeps serving, so it is done without an exit. Its status then
-					// comes from its actuality's status, not from an exit code.
-					const { actuality } = seen;
-					if (seen.status !== "ended" && !isLevelEnd(actuality))
-						return actionNotOK(`the test run "${tracked.filter}" had not ended after ${seconds} seconds; read it or stop it instead of waiting again`);
 					const status = outcomeOf(seen);
 					this.finishRun();
 					// A test run that doesn't pass fails this step. An OK result would report a passing suite for a test run

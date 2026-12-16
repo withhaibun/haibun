@@ -3,9 +3,9 @@ import InstanceStepper from "@haibun/cli/instance-stepper.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 
-const { startRun, waitRun } = withAction(new InstanceStepper());
+const { startRun, runEnded } = withAction(new InstanceStepper());
 const { setFromStatement, is, matches } = withAction(new VariablesStepper());
-const { feature, scenario } = withAction(new Haibun());
+const { feature, scenario, until } = withAction(new Haibun());
 
 /** The configs of the refused runs, each a package's export. */
 const REFUSALS = "@haibun/e2e-tests/policy-refusals";
@@ -15,7 +15,7 @@ const WITHOUT_POLICY = "@haibun/e2e-tests/policy-test/config-no-policy.json";
 /** A run of `where` ends, and its output states `refusal`. */
 const ended = (run: string, where: string, refusal: string) => [
 	startRun({ where: `"${where}"`, filter: '""', from: '"."', port: "0", run: `"${run}"`, hostId: "0" }),
-	setFromStatement({ what: run, statement: waitRun({ run: `"${run}"`, cursor: "0", seconds: "60" }) }),
+	setFromStatement({ what: run, statement: until({ statements: runEnded({ run: `"${run}"`, cursor: "0" }), duration: "60s" }) }),
 	matches({ value: `${run}.output`, pattern: `"*${refusal}*"` }),
 ];
 /** A run of `where` refuses to start its features: it exits with code 1, and its output states `refusal`. */

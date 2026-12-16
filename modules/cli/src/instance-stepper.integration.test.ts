@@ -10,6 +10,7 @@
  * These tests cover RunTail, runEnvironment, a run's recorded outcome, a run to its end, the steps against a held run, and a launch against a child that
  * writes events, which ends where the child stops before it serves. The feature tests fork a real cli.
  */
+import { RUN_AUTHORITY, runAuthorizedWith, runBefore } from "@haibun/core/lib/domains/capability-context.js";
 import { testTempDir } from "@haibun/core/lib/test/temp-dir.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { z } from "zod";
@@ -636,11 +637,17 @@ describe("what a run is started with", () => {
 	});
 });
 
+/** The step that states a run has ended, called as `until` calls it: in a call whose waits end `limit` milliseconds from now. */
+const ended = <T>(s: ReturnType<typeof stepper>, run: string, limit: number): Promise<T> =>
+	runAuthorizedWith(RUN_AUTHORITY, () =>
+		runBefore(s.getWorld().clock.now() + limit, () => (s.steps.runEnded.action as (a: { run: string; cursor: number }) => Promise<T>)({ run, cursor: 0 })),
+	);
+
 describe("waiting for a run", () => {
 	it("returns as soon as a run ends, without a further read", async () => {
 		const s = stepper();
 		const { end } = s.hold("a-run", "working\n");
-		const waited = (s.steps.waitRun.action as (a: { run: string; seconds: number; cursor: number }) => Promise<TRead>)({ run: "a-run", seconds: 30, cursor: 0 });
+		const waited = ended<TRead>(s, "a-run", 30_000);
 		// The process ends a turn of the event loop after the wait starts, so the wait returns at its end and not at once.
 		setImmediate(() => end(0));
 		const result = await waited;
@@ -648,17 +655,22 @@ describe("waiting for a run", () => {
 		expect(result.products?.exitCode).toBe(0);
 	});
 
-	it("returns a running status without an error when the timeout passes", async () => {
+	it("fails at the limit, stating that its run is still running", async () => {
 		const s = stepper();
 		s.hold("a-run", "still going\n");
-		const result = await (s.steps.waitRun.action as (a: { run: string; seconds: number; cursor: number }) => Promise<TRead>)({ run: "a-run", seconds: 0.01, cursor: 0 });
-		expect(result.ok).toBe(true);
-		expect(result.products?.status).toBe("running");
+		const result = await ended<TResult>(s, "a-run", 10);
+		expect(result).toMatchObject({ ok: false, errorMessage: expect.stringContaining("still running") });
+	});
+
+	it("refuses a call that no until states the limit of, before it waits", () => {
+		const s = stepper();
+		s.hold("a-run", "still going\n");
+		expect(() => (s.steps.runEnded.action as (a: { run: string; cursor: number }) => unknown)({ run: "a-run", cursor: 0 })).toThrow(/until/);
 	});
 
 	it("refuses to wait for a run this process didn't start", async () => {
 		const s = stepper();
-		const waiting = (s.steps.waitRun.action as (a: { run: string; seconds: number; cursor: number }) => Promise<TResult>)({ run: "no-such", seconds: 1, cursor: 0 });
+		const waiting = ended<TResult>(s, "no-such", 1000);
 		await expect(waiting).rejects.toThrow(/didn't start a run "no-such"/);
 	});
 });
@@ -667,7 +679,7 @@ describe("a run left standing", () => {
 	it("is done when its actuality ends, since its process doesn't exit", async () => {
 		const s = stepper();
 		const { say } = s.hold("standing-run", "");
-		const waited = (s.steps.waitRun.action as (a: { run: string; seconds: number; cursor: number }) => Promise<TRead>)({ run: "standing-run", seconds: 30, cursor: 0 });
+		const waited = ended<TRead>(s, "standing-run", 30_000);
 		say('{"id":"actuality","timestamp":1,"kind":"lifecycle","stage":"start","status":"running","type":"actuality","in":"/tests"}\n');
 		setImmediate(() => say('{"id":"actuality","timestamp":2,"kind":"lifecycle","stage":"end","status":"completed","type":"actuality"}\n'));
 		const result = await waited;

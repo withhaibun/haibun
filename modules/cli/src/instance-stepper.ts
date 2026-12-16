@@ -30,6 +30,7 @@
  * open among them, spares the space until it ends. While a space is stopped, this process holds its port with a listener that
  * responds 503 with `Retry-After` and starts the space once, however many requests arrive, and closes before the space's instance binds.
  */
+import { remainingWait } from "@haibun/core/lib/steps/pipelines/event-wait.js";
 import { shellEnvironment } from "@haibun/core/lib/actuality/domains/held-module-options.js";
 import { ACTION_BEGIN, actionRefused, REMEDY, type THandshake, type TRemedy, type TRpcRefusal } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { REFUSAL_CAUSE, type TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
@@ -393,7 +394,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 				startRun: "start a haibun run",
 				showInstances: "show the haibun instances",
 				readRun: "read the haibun run since",
-				waitRun: "wait for the haibun run to end",
+				runEnded: "the haibun run has ended since",
 				stopRun: "stop the haibun run",
 			},
 			domains: [
@@ -579,15 +580,15 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 				contract: { actionType: OUTSIDE_ACTION.check, products: RUN_DOMAIN.read, changes: [] },
 				action: ({ run, cursor }) => this.readRun(run, cursor),
 			},
-			waitRun: {
+			runEnded: {
+				gwta: `the haibun run {run: ${RUN_DOMAIN.name}} has ended since {cursor: number}`,
 				descriptionMedia: MEDIA_TYPE.markdown,
-				gwta: `wait for the haibun run {run: ${RUN_DOMAIN.name}} since {cursor: number} to end within {seconds: number} seconds`,
-				precludes: ["WebPlaywright.waitFor"],
+				waitsForEvent: true,
 				capability: SUPERVISOR_CAPABILITIES.read,
 				description:
-					"Wait until a run exits or reports that its features finished, or until the timeout passes, then return. This process receives the child's exit event and its report that its features finished, so the step returns as soon as either arrives and the caller doesn't poll. The products have the same shape as readRun's. At the timeout the step returns the same products with a status of running. A timeout isn't a failure. The caller then waits again or stops it with `stop the haibun run`.",
+					"Holds once a run has exited or reported that its features finished, and returns readRun's products since the cursor. It waits for that event within the limit the `until` around it states: this process receives the child's exit event and its report that its features finished, so the step returns as soon as either arrives and `until` calls it once. At the limit it fails, stating that its run is still running; the caller then reads that run, waits again or stops it with `stop the haibun run`.",
 				contract: { actionType: OUTSIDE_ACTION.check, products: RUN_DOMAIN.read, changes: [] },
-				action: ({ run, seconds, cursor }) => this.waitRun(run, seconds, cursor),
+				action: ({ run, cursor }) => this.runEnded(run, remainingWait(this.getWorld()), cursor),
 			},
 			stopRun: {
 				gwta: `stop the haibun run {run: ${RUN_DOMAIN.name}}`,
@@ -917,11 +918,12 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 			: outcome;
 	}
 
-	/** Returns when a run exits or reports that its features finished, or after `seconds`. The child's exit event and that
-	 *  report wake the wait, so this step doesn't poll. */
-	private async waitRun(run: string, seconds: number, cursor: number) {
+	/** Returns a run's read once it exits or reports that its features finished, or fails after `limit` milliseconds. The child's
+	 *  exit event and that report wake the wait, so this step doesn't poll. */
+	private async runEnded(run: string, limit: number, cursor: number) {
 		const held = this.startedRun("wait for run", run);
-		if (held.ended === null && !actualityEnded(held.outcome.actuality)) {
+		const ended = (): boolean => held.ended !== null || actualityEnded(held.outcome.actuality);
+		if (!ended()) {
 			await new Promise<void>((resolve) => {
 				const done = () => {
 					cancel();
@@ -929,12 +931,13 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 					held.waiters = held.waiters.filter((w) => w !== done);
 					resolve();
 				};
-				const cancel = this.getWorld().clock.after(seconds * 1000, done, true);
+				const cancel = this.getWorld().clock.after(limit, done, true);
 				held.child.once("exit", done);
 				// A standing run doesn't exit, so its report that its features finished also wakes this wait.
 				held.waiters.push(done);
 			});
 		}
+		if (!ended()) return actionNotOK(`the haibun run "${run}" is still running after ${seconds(limit)}; read it, wait again or stop it`);
 		return this.readRun(run, cursor);
 	}
 

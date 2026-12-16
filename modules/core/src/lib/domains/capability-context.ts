@@ -104,6 +104,8 @@ const CallContextSchema = z
 		asOf: z.array(z.number()).readonly().optional(),
 		/** The level each record the call writes is stored at where the write doesn't state one and the store doesn't hold the record. */
 		writeLevel: AccessLevelSchema.optional(),
+		/** The time the `until` around the call ends at, in the clock's milliseconds, which a step that waits for an event waits until at most. */
+		deadline: z.number().optional(),
 		/** The named store targeted by `at store {store}, {statement}` for the duration of the call. */
 		storeName: z.string().min(1).optional(),
 		ask: z.string().optional(),
@@ -168,6 +170,16 @@ export function runWritingAt<T>(level: AccessLevel | undefined, within: () => T)
 	if (call === undefined) throw new Error(`a write at ${level} is stated outside a call, and a call holds the actions that bound its writes. Run it inside a call`);
 	return runInCall({ ...call, writeLevel: level }, within);
 }
+
+/** Runs `within` with `deadline` as the time its call's waits end at, or the call's own where that is sooner; outside a call, as it is. */
+export function runBefore<T>(deadline: number | undefined, within: () => T): T {
+	const call = inCall();
+	if (deadline === undefined || call === undefined) return within();
+	return runInCall({ ...call, deadline: Math.min(deadline, call.deadline ?? deadline) }, within);
+}
+
+/** The time the `until` around the call in force ends at, or undefined where none encloses it. */
+export const callDeadline = (): number | undefined => inCall()?.deadline;
 
 /** Runs `within` as the call `call` states. */
 export function runInCall<T>(call: TCallContext, within: () => T): T {

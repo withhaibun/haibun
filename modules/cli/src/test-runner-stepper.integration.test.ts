@@ -32,7 +32,7 @@ import { QuadStore, newStoreChain } from "@haibun/core/lib/quad-store.js";
 import nodeFS from "node:fs";
 import path from "node:path";
 import { ACTUALITIES_FILE } from "@haibun/core/lib/adapters/dependency-state.js";
-import { inCall, RUN_AUTHORITY, runAuthorizedWith, stepAttributedTo } from "@haibun/core/lib/domains/capability-context.js";
+import { inCall, RUN_AUTHORITY, runAuthorizedWith, runBefore, stepAttributedTo } from "@haibun/core/lib/domains/capability-context.js";
 import { RUN_DOMAIN, SUPERVISOR_CAPABILITIES, runDomainDefinitions } from "./domains/run.js";
 import { DomainKeySchema } from "@haibun/core/lib/domains/domains.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
@@ -87,14 +87,16 @@ class InstanceStepper extends AStepper implements IHasCycles {
 				return this.readOutcome(input.run);
 			},
 		},
-		waitRun: {
+		runEnded: {
 			description: TEST_STEP,
-			gwta: `wait for the haibun run {run} since {cursor: number} to end within {seconds: number} seconds`,
+			gwta: `the haibun run {run} has ended since {cursor: number}`,
+			waitsForEvent: true,
 			capability: SUPERVISOR_CAPABILITIES.read,
 			contract: { products: RUN_DOMAIN.read },
 			action: (input) => {
-				this.calls.push({ step: "waitRun", input });
-				return this.readOutcome(input.run);
+				this.calls.push({ step: "runEnded", input });
+				// As the supervisor's step does, the double fails at the limit where the run it holds hasn't ended.
+				return this.ended === null ? Promise.resolve(actionNotOK(`the haibun run "${input.run}" is still running`)) : this.readOutcome(input.run);
 			},
 		},
 		stopRun: {
@@ -168,8 +170,11 @@ function harness({ supervised = true, standing = false }: { supervised?: boolean
 	const run = (where: string, filter: string) => asRun(() => (stepper.steps.runTest.action as (a: { where: string; filter: string }) => Promise<TResult>)({ where, filter }));
 	const read = () => asRun(() => (stepper.steps.readTestRun.action as () => Promise<TResult & { products?: Record<string, string> }>)());
 	const stop = () => asRun(() => (stepper.steps.stopTestRun.action as () => Promise<TResult>)());
+	/** The step that states the test run has passed, called as `until` calls it: in a call whose waits end `seconds` from now. */
 	const waitFor = (seconds: number) =>
-		asRun(() => (stepper.steps.awaitTestRun.action as (a: { seconds: number }) => Promise<TResult & { products?: Record<string, string> }>)({ seconds }));
+		asRun(() =>
+			runBefore(stepper.getWorld().clock.now() + seconds * 1000, () => (stepper.steps.testRunPassed.action as () => Promise<TResult & { products?: Record<string, string> }>)()),
+		);
 	return { stepper, supervisor, written, asRun, run, read, stop, waitFor };
 }
 
@@ -318,7 +323,7 @@ describe("following a test run", () => {
 		await h.run("tests", "polymorphic");
 		const waited = await h.waitFor(0);
 		expect(waited.ok).toBe(false);
-		expect(waited.errorMessage).toMatch(/had not ended after 0 seconds/);
+		expect(waited.errorMessage).toMatch(/still running.*read the test run or stop it/);
 	});
 
 	it("reads from the cursor where the last read ended, so it doesn't read the same output twice", async () => {

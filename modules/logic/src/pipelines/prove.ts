@@ -12,7 +12,7 @@ import { actionRefused } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { DispatchContext } from "@haibun/core/lib/actuality/pipelines/step-dispatch.js";
 import { dispatchStep, nextSeqPath, proveStep } from "@haibun/core/lib/actuality/pipelines/step-dispatch.js";
-import { resumingCall, runNested } from "@haibun/core/lib/domains/capability-context.js";
+import { resumingCall, runBefore, runNested } from "@haibun/core/lib/domains/capability-context.js";
 import { isSafe } from "@haibun/core/lib/domains/actions.js";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
 import { ACTUALITY_PRINCIPAL } from "@haibun/core/lib/steps/domains/contract.js";
@@ -289,7 +289,7 @@ class Proof {
 	/** Performs a call in a waypoint scope inside the contexts its bindings name, and holds its result at its position. */
 	private async callIn(path: readonly number[], request: TNodeRequest, scope: TWaypointScope, proving: () => Promise<TStepResult>): Promise<string> {
 		try {
-			return this.held(path, await waypointScope.run(scope, () => this.withinContexts(request.bindings, proving)));
+			return this.held(path, await waypointScope.run(scope, () => this.withinContexts(request.bindings, () => runBefore(this.deadlineAbove(path), proving))));
 		} catch (caught) {
 			return this.refused(path, this.instance(this.node(request.node), path, request.bindings), caught);
 		}
@@ -632,6 +632,15 @@ class Proof {
 		return lines;
 	}
 
+	/** The soonest time an until open above `path` ends at, which a step that waits for an event waits until at most, or undefined where none is open. */
+	private deadlineAbove(path: readonly number[]): number | undefined {
+		const ends = path.flatMap((_, depth) => {
+			const opened = this.opened.get(keyOf(path.slice(0, depth)));
+			return opened?.step.action.step.reading === READING.until ? [opened.at + durationOf(opened.step, this.openedArgs(path.slice(0, depth)))] : [];
+		});
+		return ends.length === 0 ? undefined : Math.min(...ends);
+	}
+
 	/** Waits once for an until whose statements don't hold yet. Throws where the node the engine names isn't the until open at
 	 *  its position, since the engine and the proof then disagree about the proof. */
 	private async wait(path: number[], request: { node: string }): Promise<string> {
@@ -640,6 +649,10 @@ class Proof {
 		if (opened?.node !== request.node || reading !== READING.until) throw this.differentBuilds("tries again a step that doesn't read as until");
 		const { clock } = this.ctx.world;
 		if (clock.now() >= opened.at + durationOf(opened.step, this.openedArgs(path))) return "expired";
+		// A statement that waits for an event returned once its event arrived, so proving it again waits for no other event.
+		const failedAt = this.partsOf(path).findIndex((part) => !part.ok);
+		const failed = statementsOf(opened.step)[failedAt];
+		if (failed !== undefined && waitsForEvent(failed)) return "expired";
 		await clock.wait(UNTIL_RETRY_MS);
 		return "again";
 	}
@@ -686,6 +699,15 @@ function writtenTerm(step: TFeatureStep, name: string): string {
 	if (value === undefined)
 		throw new Error(`\`${step.in}\` doesn't state {${name}}, which its step's reading proves. State it in the line, and in the step's pattern where the pattern doesn't take it.`);
 	return value.term;
+}
+
+/** The statements a step holds, in the order its line states them. */
+const statementsOf = (step: TFeatureStep): TFeatureStep[] => [...step.statements.values()].flat();
+
+/** Whether a statement waits for an event: its step declares it, or it wraps statements that each do, as a qualifier's step does. */
+function waitsForEvent(step: TFeatureStep): boolean {
+	const held = statementsOf(step);
+	return step.action.step.waitsForEvent === true || (held.length > 0 && held.every(waitsForEvent));
 }
 
 /** The length of time the line of an until states, in milliseconds, from the values its step read. */

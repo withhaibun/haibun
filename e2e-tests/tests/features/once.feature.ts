@@ -13,7 +13,7 @@ const { setFromStatement, is } = withAction(new VariablesStepper());
 
 const GROUP = '"@haibun/e2e-tests/once"';
 const RUN_ALL = `run all the tests in ${GROUP}`;
-const PASS = testRuns.pass(GROUP, "120");
+const PASS = testRuns.pass(GROUP, "120s");
 
 export const features: TKirejiExport = {
 	"A group of features runs once per state of what it depends on": [

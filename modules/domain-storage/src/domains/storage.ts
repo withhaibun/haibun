@@ -12,7 +12,7 @@ import type { IFile, TStorageFiles } from "../ports.js";
 import { AStepper, StepperKinds, type IHasCycles, type IStepperCycles } from "@haibun/core/lib/astepper.js";
 import { actionNotOK, actionOKWithProducts, actionUnresponsive } from "@haibun/core/lib/domains/util.js";
 import { STORAGE_FILES } from "@haibun/core/lib/domains/storage-port.js";
-import { DOMAIN_FILE_PATH, DOMAIN_NUMBER } from "@haibun/core/lib/domains/domains.js";
+import { DOMAIN_FILE_PATH } from "@haibun/core/lib/domains/domains.js";
 import { listOf } from "@haibun/core/lib/domains/lists.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 import { CountedFields, counted } from "@haibun/core/lib/domains/hypermedia.js";
@@ -60,14 +60,7 @@ function inside(dir: string, path: string): boolean {
 export abstract class AStorage extends AStepper implements IHasCycles {
 	cycles: IStepperCycles = {
 		getConcerns: () => ({
-			phrases: {
-				fileIsHeld: "file is held",
-				createDirectory: "create directory at",
-				listFiles: "list files from",
-				isTheSame: "has the contents of",
-				readFile: "read file",
-				fileIsRecent: "file is recent within",
-			},
+			phrases: { fileIsHeld: "file is held", createDirectory: "create directory at", listFiles: "list files from", isTheSame: "has the contents of", readFile: "read file" },
 			domains: [
 				declareDomain({ selectors: [DOMAIN_FILE_CONTENTS], schema: FileContentsSchema, description: "A file's contents, as a storage read them" }),
 				declareDomain({ selectors: [DOMAIN_FILE_LIST], schema: FileListSchema, list: listOf(FileListSchema, "files"), description: "The files a directory holds, by name" }),
@@ -243,21 +236,6 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 			action: ({ where }) => {
 				const contents = this.readFile(where, "utf-8");
 				return actionOKWithProducts({ contents });
-			},
-		},
-		fileIsRecent: {
-			gwta: `file {where: ${DOMAIN_FILE_PATH}} is recent within {minutes: ${DOMAIN_NUMBER}} minutes`,
-			description: "Checks that the file at the path was created within the given number of minutes. Fails, stating the file's age in seconds, when the file is older.",
-			readsAt: Access.public,
-			contract: {},
-			action: async ({ where, minutes }) => {
-				const file = await this.lstatToIFile(where);
-				const now = Date.now();
-				const diff = now - file.created;
-				if (diff <= minutes * 60 * 1000) {
-					return OK;
-				}
-				return actionNotOK(`file ${where} is not recent within ${minutes} minutes (age: ${Math.round(diff / 1000)}s)`);
 			},
 		},
 	});
