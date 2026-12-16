@@ -101,6 +101,8 @@ const CallContextSchema = z
 		attributedTo: z.string().optional(),
 		readScope: z.custom<TReadScope>().optional(),
 		stated: z.object({ scope: z.custom<TReadScope>().optional() }).optional(),
+		/** The read scope of the author of a statement a qualifier narrows the reads of: each statement dispatched inside the qualifier reads its arguments in it. */
+		argumentsScope: z.object({ scope: z.custom<TReadScope>().optional() }).optional(),
 		asOf: z.array(z.number()).readonly().optional(),
 		/** The level each record the call writes is stored at where the write doesn't state one and the store doesn't hold the record. */
 		writeLevel: AccessLevelSchema.optional(),
@@ -352,7 +354,7 @@ export function inStep(call: TCallContext | undefined, step: Omit<TStepInFlight,
  */
 export function nestedOf(call: TCallContext | undefined, step?: Omit<TStepInFlight, "outermost">): TCallContext {
 	const { capabilityAction: _presented, ...within } = call ?? ACTUALITY_CALL;
-	const nested = { ...within, stated: { scope: call?.readScope }, readScope: heldScope(call?.readScope, call?.held) };
+	const nested = { ...within, stated: call?.argumentsScope ?? { scope: call?.readScope }, readScope: heldScope(call?.readScope, call?.held) };
 	return step === undefined ? nested : inStep(nested, step);
 }
 
@@ -499,6 +501,14 @@ export function readingAt(): AccessLevel | undefined {
 	if (scope === undefined) return undefined;
 	if ("refusal" in scope) throw new RefusedCall(scope.refusal);
 	return scope.ceiling;
+}
+
+/** Runs the statement `within` with its steps' reads bounded to `ceiling`, as `runReadingAt` bounds them, and its arguments read in the
+ *  scope its author wrote it in: the scope in force here, or the one an enclosing statement of this kind kept. A statement's arguments are
+ *  its author's, so the bound narrows what its steps read and not what the author already reads. */
+export function runStatementReadingAt<T>(ceiling: AccessLevel, within: () => Promise<T>): Promise<T> {
+	const call = callInForce();
+	return runInCall({ ...call, argumentsScope: call.argumentsScope ?? { scope: call.readScope } }, () => runReadingAt(ceiling, within));
 }
 
 /** Returns the level a read of the call in progress states: the call's ceiling, or every level for actuality's own work, which a ceiling

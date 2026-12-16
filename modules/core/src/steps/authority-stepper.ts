@@ -23,7 +23,7 @@ import { SessionAuthority } from "../lib/pipelines/session-authority.js";
 import { AUTHORITY_KEY } from "../lib/domains/session-authority.js";
 import { DELEGATIONS_READ_ACTION, DelegationsSchema, DOMAIN_HELD_CALLS, HeldCallsSchema, unheldSignerRefusal, type IAuthority } from "../lib/domains/authority-types.js";
 import { DOMAIN_JSON, DOMAIN_LINK, DOMAIN_PRINCIPAL_REF } from "../lib/domains/domains.js";
-import { actingFor, confinedCall, inCall, outsideSignerRefusal, runAuthorizedWith, runInCall, runReadingAt, runSigningAs } from "../lib/domains/capability-context.js";
+import { actingFor, confinedCall, inCall, outsideSignerRefusal, runAuthorizedWith, runInCall, runSigningAs, runStatementReadingAt } from "../lib/domains/capability-context.js";
 import { AUTHORITY_CAPABILITIES, EXCEEDS, permissionOf, readAction, widening, witnessOf, type TExceeding, type TPermission } from "../lib/domains/actions.js";
 import { REFUSAL_CAUSE } from "../lib/domains/refusal.js";
 import { RefusedCall, RELOAD } from "../lib/transport/domains/rpc-wire.js";
@@ -194,7 +194,7 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 			context: async ({ level }) => {
 				const reads = readAction(level);
 				const held = await heldOfCall(this.getWorld(), [reads]);
-				return held.length === 0 ? widening(reads) : <T>(run: () => Promise<T>) => runReadingAt(level, run);
+				return held.length === 0 ? widening(reads) : <T>(run: () => Promise<T>) => runStatementReadingAt(level, run);
 			},
 		},
 		holdingCapability: {

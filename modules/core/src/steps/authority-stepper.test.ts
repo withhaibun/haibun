@@ -120,6 +120,12 @@ describe("what a narrowed statement reads", () => {
 		expect(await holds(`set ${KEPT_NAME} to "${KEPT}"\nholding only "PingStepper:repeats,${READS_PUBLIC}", repeats ${KEPT_NAME}`)).toBe(true);
 		expect(await holds(`set ${KEPT_NAME} to "${KEPT}"\nholding only "PingStepper:readsKept,${READS_PUBLIC}", reads kept`)).toBe(true);
 	});
+
+	it("resolves the arguments of a statement that reads at a stated level in its author's scope, at each depth, and its step reads at the level", async () => {
+		expect(await holds(`set ${KEPT_NAME} to "${KEPT}"\nreading at public, repeats ${KEPT_NAME}`)).toBe(true);
+		expect(await holds(`set ${KEPT_NAME} to "${KEPT}"\nreading at public, not that not that repeats ${KEPT_NAME}`), "a statement nested in the qualified one").toBe(true);
+		expect(await holds(`set ${KEPT_NAME} to "${KEPT}"\nreading at public, reads kept`), "the step's own read is at public, and doesn't return the variable").toBe(true);
+	});
 });
 
 describe("the calls held open", () => {
