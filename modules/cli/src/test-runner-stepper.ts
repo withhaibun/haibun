@@ -352,7 +352,7 @@ export default class TestRunnerStepper extends AStepper implements IHasOptions, 
 					if (!tracked) return actionNotOK(this.nothingToRead("await"));
 					// The supervisor holds the child process and responds when the test run ends, so this step doesn't poll.
 					const waited = await this.callSupervisor(runReadSchema, SUPERVISOR.ended, { run: tracked.id, cursor: tracked.cursor });
-					if (waited.ok === false) return actionNotOK(`${waited.why}; read the test run or stop it instead of waiting again`);
+					if (waited.ok === false) return actionNotOK(`${waited.why}; read the test run, wait again or stop it`);
 					const seen = waited.products;
 					tracked.cursor = seen.cursor;
 					const said = lastOf(seen.output);

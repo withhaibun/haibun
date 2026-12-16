@@ -323,7 +323,7 @@ describe("following a test run", () => {
 		await h.run("tests", "polymorphic");
 		const waited = await h.waitFor(0);
 		expect(waited.ok).toBe(false);
-		expect(waited.errorMessage).toMatch(/still running.*read the test run or stop it/);
+		expect(waited.errorMessage).toMatch(/still running.*read the test run, wait again or stop it/);
 	});
 
 	it("reads from the cursor where the last read ended, so it doesn't read the same output twice", async () => {
