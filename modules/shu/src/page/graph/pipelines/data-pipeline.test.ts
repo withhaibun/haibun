@@ -191,7 +191,7 @@ describe("a calendar's lanes grouped by an edge to a record the view doesn't dra
 		const WORKER = "did:key:zWorker";
 		const pipeline = new DataPipeline(
 			placementDeps({
-				intervalLayout: () => INTERVAL_LAYOUT.calendar,
+				intervalLayout: () => INTERVAL_LAYOUT.timeline,
 				sectionAxis: () => "agent",
 				groupNames: () => new Map([[WORKER, "local/1"]]),
 				visibleModel: () => ({ nodes: [{ id: "n1", type: "Action", properties: { agent: WORKER } }], edges: [] }) as unknown as ReturnType<DataPipelineDeps["visibleModel"]>,

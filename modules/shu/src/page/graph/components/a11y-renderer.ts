@@ -32,6 +32,7 @@ import { SHU_ATTR } from "../../../domains/elements.js";
 import { graphEdgeKey, pageConcern, SHU_CONCERNS, SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { CONCERN_ATTRIBUTE, concernSelector, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { orderTimeOf } from "../derivations/time-axis.js";
+import { DAY_MS } from "../../derivations/time-format.js";
 
 const HTML_BUTTON = "button";
 const CLICK_EVENT = "click";
@@ -115,7 +116,7 @@ function rescheduleFocused(el: Element | null): { concern: string; key: string }
 const idOfEvent = (e: Event): string | null => (e.target as Element | null)?.closest(`[${NODE_ID_ATTR}]`)?.getAttribute(NODE_ID_ATTR) ?? null;
 
 /** How far one press of a reschedule control moves a task's start and end: one day, in milliseconds. */
-export const RESCHEDULE_STEP_MS = 24 * 60 * 60 * 1000;
+export const RESCHEDULE_STEP_MS = DAY_MS;
 
 /** The reschedule controls of a task's line: each by its concern, the direction it moves the task, and the words on the control. */
 const RESCHEDULE_CONTROLS = [
@@ -332,7 +333,7 @@ export class A11yRenderer implements TGraphRenderer {
 		let refocus: HTMLElement | undefined;
 		// ONE reading, in the order the view places things, or the order they were made: a script of what happened, each line naming its actor and
 		// what it is. Grouping split the same events into piles a reader had to reassemble; a script does not. Before it,
-		// the titles of the groups the picture draws (its boxes, or a calendar's section headings), and the lifelines of a view built on actors, each of which
+		// the titles of the groups the picture draws (its boxes, or a timeline's section headings), and the lifelines of a view built on actors, each of which
 		// the picture labels whether or not a line stands on it.
 		const actorOf = new Map<string, string>();
 		const bars = this.deps.bars(); // null off a view built on actors, where a line doesn't name one

@@ -246,7 +246,7 @@ describe("a calendar's lanes by an edge to a record", () => {
 			return { id: key, title: key };
 		};
 		const shown = tasks.map(({ id }) => ({ id, type: "Action" }));
-		const { ruler, places } = intervalModel(INTERVAL_LAYOUT.calendar, {
+		const { ruler, places } = intervalModel(INTERVAL_LAYOUT.timeline, {
 			nodes: shown,
 			edges: [],
 			tasks,

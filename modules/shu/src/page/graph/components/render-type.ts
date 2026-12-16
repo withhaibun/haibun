@@ -4,9 +4,9 @@
 //
 // A node's force target and its data-assigned z both read one method, lanePlacement(id), so the two can't diverge mid-settle.
 //
-// The lane views, gantt and sequence, are one IntervalRenderType each with its layout of time: a calendar or lifelines. Each reads the
-// interval model the data pipeline places as it feeds the scene, so what a lane view draws, how it is dragged and what it frames follow
-// from its layout rather than from a flag of each view.
+// The lane views, gantt, calendar and sequence, are one IntervalRenderType each with its layout of time: a timeline, a calendar or
+// lifelines. Each reads the interval model the data pipeline places as it feeds the scene, so what a lane view draws, how it is dragged
+// and what it frames follow from its layout rather than from a flag of each view.
 
 import { nothing, type TemplateResult } from "lit";
 import { layeredPositions, type LayeredDirection, LAYERED_MIN_FLOW_SPAN, LAYERED_Z_FACTOR } from "../derivations/layered-solver.js";
@@ -14,7 +14,7 @@ import { GRAPH_LINK_CURVATURE } from "../derivations/ego-layout.js";
 import { linkKey } from "../derivations/model-hash.js";
 import { DEFAULT_SPINE_RELATIONS, spineLayout, spineLinkCurvature, spineLinkWidth, type TSpineModel, type TSpineRelations } from "../derivations/spine-layout.js";
 import { truncateLabel } from "../derivations/layout-forces.js";
-import { INTERVAL_LAYOUT, isCalendar, type TIntervalEdge, type TIntervalLayout, type TIntervalModel, type TIntervalNode } from "../derivations/interval-model.js";
+import { INTERVAL_LAYOUT, isTimeline, placesByDate, type TIntervalEdge, type TIntervalLayout, type TIntervalModel, type TIntervalNode } from "../derivations/interval-model.js";
 import type { TDrawnSummary } from "../derivations/effort-forecast.js";
 import type { TRecordName } from "@haibun/core/lib/records/domains/unit.js";
 import { linkEndId, type FGLink, type FGNode } from "../domains/graph-types.js";
@@ -36,7 +36,7 @@ type RenderTypeControlsCtx = Record<string, never>;
  *  and the data-assigned z can't drift. The td/lr flow and the spine set {x,y}, whose z stays the recorded-time depth. undefined = the free force. */
 type LanePlacement = { x: number; y: number; z?: number };
 
-/** A day of a calendar's span, with the records placed at it. */
+/** A day of a timeline's span, with the records placed at it. */
 type TSpanEnd = { day: string; records: TRecordName[] };
 /** What a view's axes mean, for the reader: the span its time axis covers, the rows it draws, those no record dates, which are placed
  *  after their prerequisites, and the finish the rows it holds forecast, each with the records it is read from. */
@@ -56,7 +56,7 @@ export type TViewForces = { grouped?: boolean; flatten?: boolean; labelAsZ?: boo
 /** One layout's behaviour, capturing both sides of every dispatch the view makes on its `viewType`. */
 export interface RenderType {
 	readonly viewType: ViewType;
-	/** The layout of time this view draws its records on a lane plane with: a calendar or lifelines. undefined = a free or structural view. */
+	/** The layout of time this view draws its records on a lane plane with: a timeline, a calendar or lifelines. undefined = a free or structural view. */
 	readonly intervals: TIntervalLayout | undefined;
 	/** The camera aim queued on entering this view-type. */
 	reframeMode(): ReframeMode;
@@ -70,7 +70,7 @@ export interface RenderType {
 	 *  remembered "grouped" or "flatten" choice does not apply: it would place nodes in container cells or collapse the axis the view reads
 	 *  along. Declared here so choosing the view settles the conflict once. */
 	readonly forces: TViewForces;
-	/** What this view's axes mean, for the reader: a calendar's z is a linear span and its y one lane per task, so the legend names that span
+	/** What this view's axes mean, for the reader: a timeline's z is a linear span and its y one lane per task, so the legend names that span
 	 *  and that count. null = the axes don't carry a meaning of their own. */
 	axisLegend(): TAxisLegend | null;
 	/** The structural flow this view lays out along, for inspect() and its tests: which way the ranks read and along which axis they
@@ -198,7 +198,7 @@ class LayeredRenderType extends BaseRenderType {
 const LANE_FORCES: TViewForces = { grouped: false, flatten: false, labelAsZ: false };
 
 /** A lane view: its records on the lane plane, each at the place its interval model gives it, a mark with a span drawn as a box of that
- *  length along time. A calendar is framed looking down +x with time horizontal and sections its lanes by the reader's grouping; lifelines
+ *  length along time. A timeline and a calendar are framed looking down +x with time horizontal, and a timeline sections its lanes by the reader's grouping; lifelines
  *  are framed rolled so the actors read across and time reads down. */
 export class IntervalRenderType extends BaseRenderType {
 	override readonly forces: TViewForces = LANE_FORCES;
@@ -210,10 +210,10 @@ export class IntervalRenderType extends BaseRenderType {
 		super(deps);
 	}
 	override reframeMode(): ReframeMode {
-		return isCalendar(this.intervals) ? REFRAME.gantt : REFRAME.sequence;
+		return placesByDate(this.intervals) ? REFRAME.gantt : REFRAME.sequence;
 	}
 	override get offersGrouping(): boolean {
-		return isCalendar(this.intervals);
+		return isTimeline(this.intervals);
 	}
 	override lanePlacement(id: string): LanePlacement | undefined {
 		const place = this.deps.intervals()?.places.get(id);
@@ -280,7 +280,8 @@ export const buildRenderTypeRegistry = (deps: RenderTypeDeps, structure: TStruct
 		[VIEW.force, new ForceRenderType(VIEW.force, deps)],
 		[VIEW.td, new LayeredRenderType(VIEW.td, deps, structure)],
 		[VIEW.lr, new LayeredRenderType(VIEW.lr, deps, structure)],
-		[VIEW.gantt, new IntervalRenderType(VIEW.gantt, INTERVAL_LAYOUT.calendar, deps)],
+		[VIEW.gantt, new IntervalRenderType(VIEW.gantt, INTERVAL_LAYOUT.timeline, deps)],
+		[VIEW.calendar, new IntervalRenderType(VIEW.calendar, INTERVAL_LAYOUT.calendar, deps)],
 		[VIEW.sequence, new IntervalRenderType(VIEW.sequence, INTERVAL_LAYOUT.lifelines, deps)],
 		[VIEW.spine, new SpineRenderType(deps, structure)],
 	]);

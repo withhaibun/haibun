@@ -1,5 +1,5 @@
 /**
- * A calendar's axis legend, in two sentences: the span of its time axis with the records it draws, the work they estimate and the records
+ * A timeline's axis legend, in two sentences: the span of its time axis with the records it draws, the work they estimate and the records
  * no record dates; and the finish that work forecasts. Each figure is a link to the records it is read from (`recordsLinkTpl`), so a reader checks it.
  */
 import { html, nothing, type TemplateResult } from "lit";
@@ -26,7 +26,7 @@ function forecastSentence({ forecast }: TAxisLegend): TemplateResult | typeof no
 	return sentence(html`Finish forecast ${linked("finish", finishDay(forecast.finishMs), read)}, from ${parts}`);
 }
 
-/** Returns the legend as two sentences: the span the calendar draws, with the records it draws, the work they estimate and the records no
+/** Returns the legend as two sentences: the span the timeline draws, with the records it draws, the work they estimate and the records no
  *  record dates; and the finish that work forecasts. */
 export function axisLegendTpl(legend: TAxisLegend): TemplateResult {
 	const { from, to, records, effort, undated } = legend;

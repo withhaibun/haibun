@@ -10,7 +10,7 @@
 export const MARK_KINDS = ["chip", "square", "lozenge", "box", "image", "mesh", "marker"] as const;
 type MarkKind = (typeof MARK_KINDS)[number];
 
-/** The record a lane's mark is part of, by its id and its title: a calendar groups its lanes under a heading for each. */
+/** The record a lane's mark is part of, by its id and its title: a timeline groups its lanes under a heading for each. */
 export type TLaneSection = { id: string; title: string };
 
 /** A node's presentation, medium-agnostic: the mark and its colour and label. `zExtent` is the mark's

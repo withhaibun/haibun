@@ -1,13 +1,13 @@
 /**
  * The interval model: where a lane view places each record it draws. A lane view draws its records on one plane, a lane for each row
- * across y and time along z, as the two layouts of time a reader knows: a calendar, which gives each record a lane of its own and places a
- * task's bar on a linear calendar, and lifelines, which give each actor a lane and place each record against the actor it names, one row
- * after another in the order records were made. Both state the same parts: each record's place and the length of its mark along time, the
+ * across y and time along z, as the layouts of time a reader knows: a timeline, which gives each record a lane of its own and places a
+ * task's bar on a linear calendar; a calendar, which gives each week a row and places each record on the column of its day; and lifelines,
+ * which give each actor a lane and place each record against the actor it names, one row after another in the order records were made. Both state the same parts: each record's place and the length of its mark along time, the
  * order a reader reads the records in, the lanes an actor heads, the edges the layout draws, and the scale, ruler and extent of the plane.
  * The 3D scene, the headless scene, the camera and the accessible reading read these parts, so they can't disagree about where a record is.
  * Pure: unit-tested without a scene.
  */
-import { valueAt } from "@haibun/core/lib/domains/item-at.js";
+import { itemAt, valueAt } from "@haibun/core/lib/domains/item-at.js";
 import { LinkRelations, isSubPropertyOf } from "@haibun/core/lib/domains/link-relations.js";
 import type { GanttExtent } from "../machines/camera.js";
 import type { TLaneSection } from "../domains/graph-scene.js";
@@ -15,12 +15,14 @@ import { HYPERMEDIA_ROLE_REL_KEY, type GraphModel } from "../../../domains/graph
 import { linkKey } from "./model-hash.js";
 import { labelHalfWidth } from "./layout-forces.js";
 import { orderTimeOf } from "./time-axis.js";
+import { DAY_MS, ISO_WEEKDAYS } from "../../derivations/time-format.js";
 import type { TGanttTask } from "./gantt-model.js";
 import {
 	ganttAxisTicks,
 	ganttScale,
 	timeToGanttX,
 	GANTT_FRAME_ROWS,
+	GANTT_DAY_W,
 	GANTT_ROW_H,
 	GANTT_RULER_LABEL_Y,
 	GANTT_RULER_Y,
@@ -33,9 +35,9 @@ import {
 /** The rel an order relation is, or is below: OWL-Time's `intervalAfter`, of which `dcterms:requires` is one. */
 const ORDER_REL = LinkRelations.INTERVAL_AFTER.rel;
 
-/** The layouts of time a lane view draws: a calendar, a lane per record on a linear calendar, and lifelines, a lane per actor on rows in
- *  the order records were made. */
-export const INTERVAL_LAYOUT = { calendar: "calendar", lifelines: "lifelines" } as const;
+/** The layouts of time a lane view draws: a timeline, a lane per record on a linear calendar; a calendar, a row per week and a column per
+ *  day; and lifelines, a lane per actor on rows in the order records were made. */
+export const INTERVAL_LAYOUT = { timeline: "timeline", calendar: "calendar", lifelines: "lifelines" } as const;
 export type TIntervalLayout = (typeof INTERVAL_LAYOUT)[keyof typeof INTERVAL_LAYOUT];
 
 /** A record a lane view draws: its id, @type and label, and the time it was made. */
@@ -76,14 +78,15 @@ export type TIntervalInput = {
 /** A record's place on the plane: its lane (y), the centre of its mark along time (z), and its mark's length along time, which a record
  *  without a span doesn't have. */
 export type TIntervalPlace = { y: number; z: number; zExtent?: number };
-/** A task's span on the calendar, and whether its record dates it. */
+/** A task's span in time, and whether its record dates it. */
 type TIntervalSpan = { start: number; end: number; dated: boolean };
 /** A lane an actor heads, and the records that stand on it in the order the layout places them. */
 export type TIntervalLane = { id: string; label: string; nodeIds: string[] };
-/** The ruler a calendar draws along time above its first lane, and the heading of each section of its lanes. */
-export type TRuler = { baseY: number; zMin: number; zMax: number; ticks: GanttTick[]; sections: { y: number; title: string }[] };
+/** The ruler a layout of dates draws along time above its first lane, the heading of each section of its lanes, and the label each row
+ *  states beside its first lane, which a calendar states as the date its week starts on. */
+export type TRuler = { baseY: number; zMin: number; zMax: number; ticks: GanttTick[]; sections: { y: number; title: string }[]; rows: { y: number; label: string }[] };
 
-/** Where a lane view places its records, and what it draws with them. `scale`, `ruler` and `spans` are the calendar's; `lanes` are the lifelines'. */
+/** Where a lane view places its records, and what it draws with them. `scale` is the timeline's, `ruler` and `spans` the timeline's and the calendar's; `lanes` are the lifelines'. */
 export type TIntervalModel = {
 	layout: TIntervalLayout;
 	places: ReadonlyMap<string, TIntervalPlace>;
@@ -95,27 +98,29 @@ export type TIntervalModel = {
 	spans: ReadonlyMap<string, TIntervalSpan>;
 	scale?: GanttScale;
 	ruler: TRuler | null;
-	/** The records at each end of the calendar's span and those no record dates, by id: what the axis legend names. */
+	/** The records at each end of the span in time and those no record dates, by id: what the axis legend names. */
 	first: readonly string[];
 	last: readonly string[];
 	undated: readonly string[];
 	extent: GanttExtent | null;
 };
 
-/** Returns whether the picture draws a box around each group: where the layout places nodes in groups, and where a calendar sections its
+/** Returns whether the picture draws a box around each group: where the layout places nodes in groups, and where a timeline sections its
  *  lanes by the same groups, so one group mechanism draws them in every view. */
 export const drawsGroups = (grouped: boolean, ruler: TRuler | null): boolean => grouped || (ruler?.sections.length ?? 0) > 0;
 
 /** Returns whether a lane view draws an edge from its source's row to the target's lane at that row: a message between lifelines does,
  *  where an order relation between tasks runs between the sides of its marks. */
 export const drawsAtRow = (layout: TIntervalLayout): boolean => layout === INTERVAL_LAYOUT.lifelines;
-/** Returns whether a lane view places on a linear calendar, which a drag reschedules along and a ruler dates. */
-export const isCalendar = (layout: TIntervalLayout | undefined): boolean => layout === INTERVAL_LAYOUT.calendar;
+/** Returns whether a lane view places on a linear calendar, which a drag reschedules along and the reader's grouping sections. */
+export const isTimeline = (layout: TIntervalLayout | undefined): boolean => layout === INTERVAL_LAYOUT.timeline;
+/** Returns whether a lane view places records by their dates, so it reads every task of a type and a ruler dates it: a timeline and a calendar. */
+export const placesByDate = (layout: TIntervalLayout | undefined): boolean => layout === INTERVAL_LAYOUT.timeline || layout === INTERVAL_LAYOUT.calendar;
 /** Returns whether a lane view's lanes are its actors, so the actors' types must be shown for it to read, and an actor's name caps its lane. */
 export const lanesAreActors = (layout: TIntervalLayout | undefined): boolean => layout === INTERVAL_LAYOUT.lifelines;
 
 /** Returns where a lane view of `layout` places the records of `input`. */
-export const intervalModel = (layout: TIntervalLayout, input: TIntervalInput): TIntervalModel => (layout === INTERVAL_LAYOUT.calendar ? calendarOf(input) : lifelinesOf(input));
+export const intervalModel = (layout: TIntervalLayout, input: TIntervalInput): TIntervalModel => LAYOUT_OF[layout](input);
 
 /** A model that places nothing. */
 const emptyModel = (layout: TIntervalLayout): TIntervalModel => ({
@@ -149,9 +154,9 @@ export function laneExtent(spans: Iterable<TLaneSpan>, pad: { lane: number; time
 	return { cy: (minY + maxY) / 2, cz: (minZ + maxZ) / 2, halfH: Math.max((maxY - minY) / 2 + pad.lane, 1), halfW: Math.max((maxZ - minZ) / 2 + pad.time, 1) };
 }
 
-/** The extent a calendar's frame shows: the whole span in time, and its top `GANTT_FRAME_ROWS` rows with the ruler's dates above them, a
+/** The extent a frame of dated bars shows: the whole span in time, and its top `GANTT_FRAME_ROWS` rows with the ruler's dates above them, a
  *  window a reader pans down where the chart holds more. */
-export function calendarExtentOf(bars: Iterable<TIntervalPlace>): GanttExtent | null {
+export function barsExtentOf(bars: Iterable<TIntervalPlace>): GanttExtent | null {
 	const whole = laneExtent(
 		[...bars].map(({ y, z, zExtent = 0 }) => ({ y, zFrom: z - zExtent / 2, zTo: z + zExtent / 2 })),
 		{ lane: GANTT_ROW_H, time: 0 },
@@ -163,16 +168,16 @@ export function calendarExtentOf(bars: Iterable<TIntervalPlace>): GanttExtent | 
 }
 
 /**
- * A calendar: a lane for each record, grouped by its section in the order of each section's first start, the sections without a task after
+ * A timeline: a lane for each record, grouped by its section in the order of each section's first start, the sections without a task after
  * those with one. Within a section the tasks come by start and id, then the other records by id at the axis start. A section's first lane
  * stands `GANTT_SECTION_GAP` below the lane before it, which holds the boxes' margins and the section's title. One scale spans every task;
  * a task's bar is centred on its span and as long as it. The edges it draws are the order relations between two of its tasks: an edge whose
  * rel is `time:intervalAfter` or below it, from a task to one of its prerequisites.
  */
-function calendarOf({ nodes, edges, tasks, sectionOf }: TIntervalInput): TIntervalModel {
+function timelineOf({ nodes, edges, tasks, sectionOf }: TIntervalInput): TIntervalModel {
 	const shown = new Set(nodes.map(({ id }) => id));
 	const timed = tasks.filter(({ id }) => shown.has(id)).sort((a, b) => a.start - b.start || a.id.localeCompare(b.id));
-	if (timed.length === 0) return emptyModel(INTERVAL_LAYOUT.calendar);
+	if (timed.length === 0) return emptyModel(INTERVAL_LAYOUT.timeline);
 	const taskIds = new Set(timed.map(({ id }) => id));
 	const rows = [...timed.map(({ id }) => id), ...[...shown].filter((id) => !taskIds.has(id)).sort((a, b) => a.localeCompare(b))];
 	const sectionOrder = [...new Set(rows.map((id) => sectionOf(id)?.id))];
@@ -199,20 +204,83 @@ function calendarOf({ nodes, edges, tasks, sectionOf }: TIntervalInput): TInterv
 	// A record without a date is placed from the earliest dated start, so the first day is read from the dated records that start there.
 	const datedFirst = where((task) => task.dated && task.start === start);
 	return {
-		layout: INTERVAL_LAYOUT.calendar,
+		layout: INTERVAL_LAYOUT.timeline,
 		places,
 		order: rows,
 		lanes: [],
 		edges: new Set(edges.filter(ordered).map(linkOf)),
 		spans: new Map(timed.map(({ id, start: s, end: e, dated }) => [id, { start: s, end: e, dated }])),
 		scale,
-		ruler: { baseY: GANTT_RULER_Y, zMin, zMax: timeToGanttX(scale.min + scale.span, scale), ticks: ganttAxisTicks(scale), sections },
+		ruler: { baseY: GANTT_RULER_Y, zMin, zMax: timeToGanttX(scale.min + scale.span, scale), ticks: ganttAxisTicks(scale), sections, rows: [] },
 		first: datedFirst.length > 0 ? datedFirst : where((task) => task.start === start),
 		last: where((task) => task.end === end),
 		undated: where((task) => !task.dated),
-		extent: calendarExtentOf([...taskIds].map((id) => valueAt(places, id, "the calendar's places"))),
+		extent: barsExtentOf([...taskIds].map((id) => valueAt(places, id, "the timeline's places"))),
 	};
 }
+
+const WEEK_MS = ISO_WEEKDAYS.length * DAY_MS;
+/** The start of the ISO 8601 week, in UTC as the timeline's ruler dates, that holds `ms`. The epoch's first day was a Thursday. */
+const weekOf = (ms: number): number => {
+	const day = Math.floor(ms / DAY_MS);
+	return (day - ((((day + 3) % 7) + 7) % 7)) * DAY_MS;
+};
+/** The z of time `ms` in the week that starts at `week`: `GANTT_DAY_W` a day, the week centred on the origin. */
+const weekZ = (ms: number, week: number): number => ((ms - week) / DAY_MS - ISO_WEEKDAYS.length / 2) * GANTT_DAY_W;
+
+/**
+ * A calendar: a row for each week that holds a task's start, in the order of its weeks, labelled by the date it starts on, and a column for
+ * each day of the week, Monday first, as the ruler's ticks name them. A task stands in the row of its start's week, its bar from its start to
+ * its end along its days; a task that ends past its week's end is drawn to the week's end, and its span states the whole. Tasks whose marks
+ * overlap, a mark reaching to its bar's end or its label's, whichever is further, stand on lanes of their own within the row, each on the
+ * first lane free at its start. The other records stand on a lane each after the last week, at the week's start. A calendar draws no edges,
+ * and its frame holds each row's whole week and its label.
+ */
+function calendarOf({ nodes, tasks }: TIntervalInput): TIntervalModel {
+	const shown = new Set(nodes.map(({ id }) => id));
+	const timed = tasks.filter(({ id }) => shown.has(id)).sort((a, b) => a.start - b.start || a.id.localeCompare(b.id));
+	if (timed.length === 0) return emptyModel(INTERVAL_LAYOUT.calendar);
+	const places = new Map<string, TIntervalPlace>();
+	const rows: TRuler["rows"] = [];
+	const weeks = [...new Set(timed.map(({ start }) => weekOf(start)))];
+	let y = 0;
+	for (const week of weeks) {
+		const laneReach: number[] = [];
+		for (const task of timed.filter(({ start }) => weekOf(start) === week)) {
+			const [zFrom, zTo] = [weekZ(task.start, week), weekZ(Math.min(task.end, week + WEEK_MS), week)];
+			const free = laneReach.findIndex((reach) => reach <= zFrom);
+			const lane = free === -1 ? laneReach.length : free;
+			laneReach[lane] = Math.max(zTo, zFrom + 2 * labelHalfWidth(task.label));
+			places.set(task.id, { y: y - lane * GANTT_ROW_H, z: (zFrom + zTo) / 2, zExtent: zTo - zFrom });
+		}
+		rows.push({ y, label: new Date(week).toISOString().slice(0, 10) });
+		y -= (laneReach.length + 1) * GANTT_ROW_H;
+	}
+	const taskIds = new Set(timed.map(({ id }) => id));
+	const others = [...shown].filter((id) => !taskIds.has(id)).sort((a, b) => a.localeCompare(b));
+	const [zMin, zMax] = [weekZ(0, 0), weekZ(WEEK_MS, 0)];
+	// A row's label stands a day before its week, so the frame holds the label and the whole week of each row.
+	const week = { z: (zMin - GANTT_DAY_W + zMax) / 2, zExtent: zMax - zMin + GANTT_DAY_W };
+	others.forEach((id, i) => places.set(id, { y: y - i * GANTT_ROW_H, z: zMin }));
+	const first = itemAt(weeks, 0);
+	const start = Math.min(...timed.map((task) => task.start));
+	const end = Math.max(...timed.map((task) => task.end));
+	const where = (holds: (task: TGanttTask) => boolean): string[] => timed.filter(holds).map(({ id }) => id);
+	return {
+		...emptyModel(INTERVAL_LAYOUT.calendar),
+		places,
+		order: [...timed.map(({ id }) => id), ...others],
+		spans: new Map(timed.map(({ id, start: s, end: e, dated }) => [id, { start: s, end: e, dated }])),
+		ruler: { baseY: GANTT_RULER_Y, zMin, zMax, ticks: ISO_WEEKDAYS.map((label, day) => ({ ms: first + day * DAY_MS, z: weekZ(day * DAY_MS, 0), label })), sections: [], rows },
+		first: where((task) => task.start === start),
+		last: where((task) => task.end === end),
+		undated: where((task) => !task.dated),
+		extent: barsExtentOf([...places.values(), ...rows.map(({ y: rowY }) => ({ y: rowY, ...week }))]),
+	};
+}
+
+/** The layout of each kind a lane view draws. */
+const LAYOUT_OF: Record<TIntervalLayout, (input: TIntervalInput) => TIntervalModel> = { timeline: timelineOf, calendar: calendarOf, lifelines: lifelinesOf };
 
 /** y spacing between lifelines, wide enough that a message between adjacent lifelines reads clearly. */
 export const LIFELINE_SPACING = 70;

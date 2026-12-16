@@ -26,7 +26,7 @@ import { availablePaints } from "../derivations/paint-select.js";
 import { drawnSummaryOf } from "../derivations/effort-forecast.js";
 import { axisLegendTpl } from "./axis-legend.js";
 import { ganttBarSpan } from "../derivations/gantt-layout.js";
-import { actorLabelOf, drawsAtRow, drawsGroups, isCalendar, lanesAreActors, type TIntervalLane } from "../derivations/interval-model.js";
+import { actorLabelOf, drawsAtRow, drawsGroups, isTimeline, lanesAreActors, placesByDate, type TIntervalLane } from "../derivations/interval-model.js";
 import { CameraController } from "../controllers/camera-controller.js";
 import { PickController, type TPickThree } from "../controllers/pick-controller.js";
 import { GanttOverlay, type GanttThree } from "./gantt-overlay.js";
@@ -489,7 +489,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	private nodeRebuildPending = false;
 	// The sample, its type and size, of which a view that reads whole last requested the next page, so a repaint of that sample doesn't request it again.
 	private pagedSample: string | undefined;
-	// The gantt calendar ruler and a dragged bar's ghost, parented like the enclosures.
+	// The ruler of a view that places by date and a dragged bar's ghost, parented like the enclosures.
 	private ganttOverlay = new GanttOverlay({
 		three: () => aframeThree(),
 		parent: () => this.enclosureParent(),
@@ -560,7 +560,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		drag: {
 			hold: () => this.#parts.engine.hold(),
 			freeze: () => this.#parts.engine.freeze(),
-			dragReschedules: () => isCalendar(this.renderType.intervals),
+			dragReschedules: () => isTimeline(this.renderType.intervals),
 			updateGhost: (n) => {
 				const model = this.pipeline.intervals;
 				const zExtent = model?.places.get(n.id)?.zExtent;
@@ -1129,13 +1129,13 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		this.nodeRebuildPending = false;
 	}
 
-	/** A calendar's bar dragged along the time axis: map its new centre z back to a start, keeping its length, then reschedule it by the
-	 *  difference. No-op off a calendar or for a node that isn't a placed task. The drag sets node.z directly, so z is where the bar is drawn. */
+	/** A timeline's bar dragged along the time axis: map its new centre z back to a start, keeping its length, then reschedule it by the
+	 *  difference. No-op off a timeline or for a node that isn't a placed task. The drag sets node.z directly, so z is where the bar is drawn. */
 	private commitGanttDrag(node: FGNode): void {
 		const model = this.pipeline.intervals;
 		const zExtent = model?.places.get(node.id)?.zExtent;
 		const span = model?.spans.get(node.id);
-		if (!isCalendar(model?.layout) || model?.scale === undefined || zExtent === undefined || span === undefined || node.z === undefined || node.isCluster) return;
+		if (!isTimeline(model?.layout) || model?.scale === undefined || zExtent === undefined || span === undefined || node.z === undefined || node.isCluster) return;
 		this.rescheduleTask(node, ganttBarSpan(node.z, zExtent, model.scale).start - span.start);
 	}
 
@@ -1146,7 +1146,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 
 	/** Whether `node` is a task the gantt view places, which a drag or the reading's controls reschedule. */
 	private reschedulable(node: FGNode): boolean {
-		return isCalendar(this.renderType.intervals) && !node.isCluster && this.pipeline.intervals?.spans.has(node.id) === true;
+		return isTimeline(this.renderType.intervals) && !node.isCluster && this.pipeline.intervals?.spans.has(node.id) === true;
 	}
 
 	/** Moves task `node`'s start and end by `deltaMs`, and every task that depends on it by the same difference, since a dependent
@@ -1250,7 +1250,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 			this.nodeRebuildPending = true;
 			this.repainter.scheduleData();
 		}
-		this.updateLaneAxis(); // the calendar ruler is drawn again in the new palette
+		this.updateLaneAxis(); // the ruler is drawn again in the new palette
 		this.markDirty("theme");
 	}
 
@@ -1342,7 +1342,7 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	/** In a view that reads whole the types it places, requests the next page of a type whose sample leaves tasks out, once per sample:
 	 *  the host raises the limit to its ceiling, past which the counts state what the sample omits. */
 	private readTasksWhole(): void {
-		if (!isCalendar(this.renderType.intervals)) return;
+		if (!placesByDate(this.renderType.intervals)) return;
 		const omitting = clusterOmittingTasks(this.model.clusters, this.ganttTasks());
 		const sample = omitting && `${omitting.type}:${omitting.sampledCount}`;
 		if (omitting === undefined || sample === this.pagedSample) return;
@@ -1704,11 +1704,11 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 		if (this.#search !== undefined) this.showSearchNode(); // the found nodes moved: the node and its links follow where they stop
 	}
 
-	/** Draw the calendar ruler for a view that reads along a calendar, and take it off screen for one that does not, so a
+	/** Draw the ruler of a view that places records by their dates, and take it off screen for one that does not, so a
 	 *  view switch cannot leave the previous view's ruler behind. A sequence's lifelines are the actor chips themselves,
 	 *  so it doesn't need an overlay of its own. */
 	private updateLaneAxis(): void {
-		const ruler = isCalendar(this.renderType.intervals) ? this.pipeline.intervals?.ruler : undefined;
+		const ruler = placesByDate(this.renderType.intervals) ? this.pipeline.intervals?.ruler : undefined;
 		if (ruler) this.ganttOverlay.drawAxis(ruler);
 		else this.ganttOverlay.clearAxis();
 	}

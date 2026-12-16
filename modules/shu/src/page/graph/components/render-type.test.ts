@@ -18,7 +18,7 @@ const rows: [TRecordName, TRecordName] = [
 
 /** A calendar's model that places `places`, on `scale`, with the records at each end and those undated. */
 const calendar = (over: Partial<TIntervalModel> = {}): TIntervalModel => ({
-	layout: INTERVAL_LAYOUT.calendar,
+	layout: INTERVAL_LAYOUT.timeline,
 	places: new Map(),
 	order: [],
 	lanes: [],
@@ -39,16 +39,17 @@ const registry = (deps: Partial<RenderTypeDeps> = {}, structure: Partial<TStruct
 	);
 
 describe("what each view type declares about its own drawing", () => {
-	it("gantt draws a calendar and the sequence lifelines, and every other view draws no lanes", () => {
+	it("gantt draws a timeline, the calendar a calendar and the sequence lifelines, and every other view draws no lanes", () => {
 		const r = registry();
-		expect(r.get(VIEW.gantt)?.intervals).toBe(INTERVAL_LAYOUT.calendar);
+		expect(r.get(VIEW.gantt)?.intervals).toBe(INTERVAL_LAYOUT.timeline);
+		expect(r.get(VIEW.calendar)?.intervals).toBe(INTERVAL_LAYOUT.calendar);
 		expect(r.get(VIEW.sequence)?.intervals).toBe(INTERVAL_LAYOUT.lifelines);
 		for (const v of [VIEW.force, VIEW.td, VIEW.lr, VIEW.spine]) expect(r.get(v)?.intervals).toBeUndefined();
 	});
 
-	it("offers grouping in the free views, which place nodes in group cells, and in gantt, which sections its lanes, and not in the sequence", () => {
+	it("offers grouping in the free views, which place nodes in group cells, and in gantt, which sections its lanes, and not in the calendar or the sequence", () => {
 		const r = registry();
-		expect([VIEW.force, VIEW.gantt, VIEW.sequence].map((v) => r.get(v)?.offersGrouping)).toEqual([true, true, false]);
+		expect([VIEW.force, VIEW.gantt, VIEW.calendar, VIEW.sequence].map((v) => r.get(v)?.offersGrouping)).toEqual([true, true, false, false]);
 	});
 });
 
@@ -121,7 +122,7 @@ describe("depth factor and per-link geometry defaults vs spine overrides", () =>
 		const trunkLink = { source: "s1", target: "s0", predicate: "precededBy" };
 		const branchLink = { source: "b0", target: "s0", predicate: "isPartOf" };
 		const crossLink = { source: "s0", target: "p0", predicate: "performedBy" };
-		for (const v of [VIEW.force, VIEW.td, VIEW.lr, VIEW.gantt, VIEW.sequence]) {
+		for (const v of [VIEW.force, VIEW.td, VIEW.lr, VIEW.gantt, VIEW.calendar, VIEW.sequence]) {
 			expect(r.get(v)?.linkWidth(trunkLink)).toBe(DEFAULT_LINK_WIDTH);
 			expect(r.get(v)?.linkCurvature(trunkLink)).toBe(GRAPH_LINK_CURVATURE);
 		}

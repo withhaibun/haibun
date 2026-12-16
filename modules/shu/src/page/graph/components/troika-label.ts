@@ -63,7 +63,7 @@ export type TTextAnchor = { x: "left" | "center" | "right"; y: "top" | "middle" 
 /** A chip's text starts at the node's point, its top-left corner, and flows right and down, so the point stays visible
  *  against the axes. A centred anchor places the point inside the chip. */
 export const CHIP_ANCHOR: TTextAnchor = { x: "left", y: "top" };
-/** A chip on a calendar's lane starts at its point and is centred on the lane, as every mark of a row is. */
+/** A chip on a lane view's lane starts at its point and is centred on the lane, as every mark of a row is. */
 export const LANE_CHIP_ANCHOR: TTextAnchor = { x: "left", y: "middle" };
 
 /** Returns troika's SDF text of `content` in `color`, `fontSize` world units tall, standing at `anchor` against its position,

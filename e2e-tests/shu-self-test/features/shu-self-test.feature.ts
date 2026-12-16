@@ -358,8 +358,8 @@ export const features: TKirejiExport = {
 
 		scenario({ scenario: "The graph view draws its records as each lane layout" }),
 
-		"The gantt places each task on a calendar and the sequence places each record against the actor it names, both from one interval model of the records the view draws. The spine places the records along the order they were made. Each layout comes to rest, and a screenshot then captures it. The view returns to the force layout the later scenarios read.",
-		...[VIEW.gantt, VIEW.sequence, VIEW.spine, VIEW.force].flatMap((view) => [
+		"The gantt places each task on a linear calendar, the calendar places each task on the day of its week, and the sequence places each record against the actor it names, all from one interval model of the records the view draws. The spine places the records along the order they were made. Each layout comes to rest, and a screenshot then captures it. The view returns to the force layout the later scenarios read.",
+		...[VIEW.gantt, VIEW.calendar, VIEW.sequence, VIEW.spine, VIEW.force].flatMap((view) => [
 			inElement({ container: PANES.GRAPH, what: setValue({ what: q(view), field: T["polymorphic-view-type"] }) }),
 			views.graphIsAtRest(PANES.GRAPH),
 			"take a screenshot",

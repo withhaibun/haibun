@@ -2,11 +2,12 @@ import { describe, expect, it } from "vitest";
 import { HYPERMEDIA_ROLE_REL_KEY } from "../../../domains/graph-model.js";
 import type { TLaneSection } from "../domains/graph-scene.js";
 import { linkKey } from "./model-hash.js";
+import { DAY_MS as DAY } from "../../derivations/time-format.js";
 import type { TGanttTask } from "./gantt-model.js";
 import { ganttScale, timeToGanttX, GANTT_DAY_W, GANTT_FRAME_ROWS, GANTT_ROW_H, GANTT_RULER_LABEL_Y, GANTT_SECTION_GAP, GANTT_SECTION_REACH } from "./gantt-layout.js";
 import {
 	actorLabelOf,
-	calendarExtentOf,
+	barsExtentOf,
 	intervalModel,
 	intervalNodesOf,
 	laneExtent,
@@ -18,7 +19,6 @@ import {
 	type TIntervalNode,
 } from "./interval-model.js";
 
-const DAY = 86_400_000;
 const day = (d: string): number => Date.parse(`${d}T00:00:00.000Z`);
 const task = (id: string, start: number, end: number, over: Partial<TGanttTask> = {}): TGanttTask => ({
 	id,
@@ -32,8 +32,8 @@ const task = (id: string, start: number, end: number, over: Partial<TGanttTask> 
 	...over,
 });
 const NO_ACTORS = { from: new Set<string>(), to: new Set<string>() };
-/** The input of a calendar of `tasks`, which draws them and the records `others` name, each in the section `sections` gives it. */
-const calendarInput = (tasks: TGanttTask[], others: string[] = [], sections: Record<string, TLaneSection> = {}, edges: TIntervalEdge[] = []): TIntervalInput => ({
+/** The input of a timeline of `tasks`, which draws them and the records `others` name, each in the section `sections` gives it. */
+const timelineInput = (tasks: TGanttTask[], others: string[] = [], sections: Record<string, TLaneSection> = {}, edges: TIntervalEdge[] = []): TIntervalInput => ({
 	nodes: [...tasks.map(({ id }) => ({ id, type: "Action" })), ...others.map((id) => ({ id, type: "Note" }))],
 	edges,
 	tasks,
@@ -54,27 +54,27 @@ describe("the extent a camera frames over lane-placed marks", () => {
 
 	it("reads a calendar bar's span from its centre and length, with the ruler's dates above it and a row of room below", () => {
 		const top = GANTT_RULER_LABEL_Y + GANTT_ROW_H / 2;
-		expect(calendarExtentOf([{ y: 0, z: 10, zExtent: 20 }])).toEqual({ cy: (top - GANTT_ROW_H) / 2, cz: 10, halfH: (top + GANTT_ROW_H) / 2, halfW: 10 });
+		expect(barsExtentOf([{ y: 0, z: 10, zExtent: 20 }])).toEqual({ cy: (top - GANTT_ROW_H) / 2, cz: 10, halfH: (top + GANTT_ROW_H) / 2, halfW: 10 });
 	});
 
 	it("frames the ruler and the top rows of a calendar that holds more, as a window a reader pans down", () => {
 		const rows = Array.from({ length: 100 }, (_, i) => ({ y: -i * GANTT_ROW_H, z: 0, zExtent: 20 }));
 		const top = GANTT_RULER_LABEL_Y + GANTT_ROW_H / 2;
 		const half = (GANTT_FRAME_ROWS * GANTT_ROW_H) / 2;
-		expect(calendarExtentOf(rows)).toEqual({ cy: top - half, cz: 0, halfH: half, halfW: 10, window: true });
+		expect(barsExtentOf(rows)).toEqual({ cy: top - half, cz: 0, halfH: half, halfW: 10, window: true });
 	});
 });
 
-describe("a calendar", () => {
+describe("a timeline", () => {
 	it("places nothing where it draws no task", () => {
-		const model = intervalModel(INTERVAL_LAYOUT.calendar, calendarInput([], ["a"]));
+		const model = intervalModel(INTERVAL_LAYOUT.timeline, timelineInput([], ["a"]));
 		expect([model.places.size, model.ruler, model.scale, model.extent]).toEqual([0, null, undefined, null]);
 	});
 
 	it("lays its tasks on one shared scale: a lane each by start, from the top down, each bar centred on its span and as long as it", () => {
 		const model = intervalModel(
-			INTERVAL_LAYOUT.calendar,
-			calendarInput([task("t2", day("2026-06-04"), day("2026-06-08")), task("t1", day("2026-06-01"), day("2026-06-03")), task("t3", day("2026-06-10"), day("2026-06-11"))]),
+			INTERVAL_LAYOUT.timeline,
+			timelineInput([task("t2", day("2026-06-04"), day("2026-06-08")), task("t1", day("2026-06-01"), day("2026-06-03")), task("t3", day("2026-06-10"), day("2026-06-11"))]),
 		);
 		const scale = model.scale ?? ganttScale(0, 1);
 		expect(scale).toEqual(ganttScale(day("2026-06-01"), day("2026-06-11")));
@@ -85,7 +85,7 @@ describe("a calendar", () => {
 	});
 
 	it("draws a ruler above the first lane, spanning the scale with its ticks", () => {
-		const { ruler } = intervalModel(INTERVAL_LAYOUT.calendar, calendarInput([task("t1", day("2026-06-01"), day("2026-06-05")), task("t2", day("2026-06-05"), day("2026-06-09"))]));
+		const { ruler } = intervalModel(INTERVAL_LAYOUT.timeline, timelineInput([task("t1", day("2026-06-01"), day("2026-06-05")), task("t2", day("2026-06-05"), day("2026-06-09"))]));
 		expect(ruler?.baseY).toBe(GANTT_ROW_H);
 		expect(ruler?.zMin).toBeCloseTo(-4 * GANTT_DAY_W);
 		expect(ruler?.zMax).toBeCloseTo(4 * GANTT_DAY_W);
@@ -96,8 +96,8 @@ describe("a calendar", () => {
 		const of = (section: string): TLaneSection => ({ id: section, title: `the ${section}` });
 		const sections = { b1: of("b"), a1: of("a"), b2: of("b"), a2: of("a") };
 		const model = intervalModel(
-			INTERVAL_LAYOUT.calendar,
-			calendarInput(
+			INTERVAL_LAYOUT.timeline,
+			timelineInput(
 				[
 					task("b1", day("2026-06-02"), day("2026-06-03")),
 					task("a1", day("2026-06-01"), day("2026-06-02")),
@@ -119,7 +119,7 @@ describe("a calendar", () => {
 
 	it("places a record without a span on a lane below the tasks of its section, at the axis start, as a chip", () => {
 		const sections = { task: { id: "t", title: "Tasks" }, note: { id: "t", title: "Tasks" }, person: { id: "p", title: "People" } };
-		const model = intervalModel(INTERVAL_LAYOUT.calendar, calendarInput([task("task", day("2026-06-01"), day("2026-06-02"))], ["person", "note"], sections));
+		const model = intervalModel(INTERVAL_LAYOUT.timeline, timelineInput([task("task", day("2026-06-01"), day("2026-06-02"))], ["person", "note"], sections));
 		const tasks = -GANTT_SECTION_GAP;
 		const people = tasks - GANTT_ROW_H - GANTT_SECTION_GAP;
 		expect(["task", "note", "person"].map((id) => model.places.get(id)?.y)).toEqual([tasks, tasks - GANTT_ROW_H, people]);
@@ -127,10 +127,10 @@ describe("a calendar", () => {
 	});
 
 	it("names the records that start its span, the ones that end it, and the ones no record dates", () => {
-		const model = intervalModel(INTERVAL_LAYOUT.calendar, calendarInput([task("a", 0, DAY), task("b", 0, 3 * DAY, { dated: false }), task("c", 2 * DAY, 3 * DAY)]));
+		const model = intervalModel(INTERVAL_LAYOUT.timeline, timelineInput([task("a", 0, DAY), task("b", 0, 3 * DAY, { dated: false }), task("c", 2 * DAY, 3 * DAY)]));
 		// A record without a date is placed where the dated records start the calendar, so it isn't a record the first day is read from.
 		expect({ first: model.first, last: model.last, undated: model.undated }).toEqual({ first: ["a"], last: ["b", "c"], undated: ["b"] });
-		expect(intervalModel(INTERVAL_LAYOUT.calendar, calendarInput([task("b", 0, 3 * DAY, { dated: false })])).first).toEqual(["b"]);
+		expect(intervalModel(INTERVAL_LAYOUT.timeline, timelineInput([task("b", 0, 3 * DAY, { dated: false })])).first).toEqual(["b"]);
 	});
 
 	it("draws an edge only for an order relation between two of its tasks", () => {
@@ -138,10 +138,72 @@ describe("a calendar", () => {
 		const cites = { from: "mix", to: "mill", predicate: "cites" };
 		const toNote = { from: "mix", to: "note", predicate: "requires" };
 		const model = intervalModel(
-			INTERVAL_LAYOUT.calendar,
-			calendarInput([task("mill", 0, DAY), task("mix", DAY, 2 * DAY, { prerequisites: ["mill"] })], ["note"], {}, [requires, cites, toNote]),
+			INTERVAL_LAYOUT.timeline,
+			timelineInput([task("mill", 0, DAY), task("mix", DAY, 2 * DAY, { prerequisites: ["mill"] })], ["note"], {}, [requires, cites, toNote]),
 		);
 		expect([...model.edges]).toEqual([linkKey({ source: "mix", target: "mill", predicate: "requires" })]);
+	});
+});
+
+describe("a calendar", () => {
+	const calendarOf = (tasks: TGanttTask[], others: string[] = []) => intervalModel(INTERVAL_LAYOUT.calendar, timelineInput(tasks, others));
+	/** The z of `ms` on the week that starts on Monday 2026-12-14, a day `GANTT_DAY_W` wide and the week centred on the origin. */
+	const zOn = (ms: number): number => ((ms - day("2026-12-14")) / DAY - 3.5) * GANTT_DAY_W;
+
+	it("places nothing where it draws no task", () => {
+		const model = calendarOf([], ["a"]);
+		expect([model.places.size, model.ruler, model.extent]).toEqual([0, null, null]);
+	});
+
+	it("draws a row for each week that holds a start, dated by its Monday, under a column for each day of the week", () => {
+		const model = calendarOf([task("standup", day("2026-12-16") + 9 * 3_600_000, day("2026-12-16") + 10 * 3_600_000), task("review", day("2026-12-29"), day("2026-12-30"))]);
+		expect(model.ruler?.rows).toEqual([
+			{ y: 0, label: "2026-12-14" },
+			{ y: -2 * GANTT_ROW_H, label: "2026-12-28" },
+		]);
+		expect(model.ruler?.ticks.map(({ label, z }) => [label, z])).toEqual(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((label, i) => [label, (i - 3.5) * GANTT_DAY_W]));
+		expect([model.ruler?.zMin, model.ruler?.zMax]).toEqual([-3.5 * GANTT_DAY_W, 3.5 * GANTT_DAY_W]);
+		const standup = model.places.get("standup");
+		expect(standup?.y).toBe(0);
+		expect(standup?.z).toBeCloseTo(zOn(day("2026-12-16") + 9.5 * 3_600_000));
+		expect(standup?.zExtent).toBeCloseTo(GANTT_DAY_W / 24);
+		expect(model.places.get("review")).toEqual({ y: -2 * GANTT_ROW_H, z: -2 * GANTT_DAY_W, zExtent: GANTT_DAY_W });
+		expect([model.order, model.edges.size, model.spans.get("review")]).toEqual([["standup", "review"], 0, { start: day("2026-12-29"), end: day("2026-12-30"), dated: true }]);
+	});
+
+	it("stands the tasks whose bars overlap on lanes of their own in their week's row, each on the first lane free at its start", () => {
+		const model = calendarOf([task("a", day("2026-12-14"), day("2026-12-16")), task("b", day("2026-12-15"), day("2026-12-16")), task("c", day("2026-12-16"), day("2026-12-17"))]);
+		expect(["a", "b", "c"].map((id) => model.places.get(id)?.y)).toEqual([0, -GANTT_ROW_H, 0]);
+		expect(model.ruler?.rows).toEqual([{ y: 0, label: "2026-12-14" }]);
+	});
+
+	it("stands a task on a lane of its own where its start falls under the label of the bar before it", () => {
+		const hour = 3_600_000;
+		const model = calendarOf([
+			task("a long name for a short task", day("2026-12-14"), day("2026-12-14") + hour),
+			task("b", day("2026-12-14") + 2 * hour, day("2026-12-14") + 3 * hour),
+		]);
+		expect(["a long name for a short task", "b"].map((id) => model.places.get(id)?.y)).toEqual([0, -GANTT_ROW_H]);
+	});
+
+	it("frames each row's whole week and the label before it", () => {
+		const { extent } = calendarOf([task("a", day("2026-12-16"), day("2026-12-17"))]);
+		expect([extent?.cz, extent?.halfW]).toEqual([-GANTT_DAY_W / 2, 4 * GANTT_DAY_W]);
+	});
+
+	it("draws a task that runs past its week's end to the week's end, and its span states the whole", () => {
+		const model = calendarOf([task("trip", day("2026-12-19"), day("2026-12-23"))]);
+		expect(model.places.get("trip")).toEqual({ y: 0, z: zOn(day("2026-12-20")), zExtent: 2 * GANTT_DAY_W });
+		expect(model.spans.get("trip")).toEqual({ start: day("2026-12-19"), end: day("2026-12-23"), dated: true });
+	});
+
+	it("places a record without a span on a lane of its own after the last week, at the week's start", () => {
+		const model = calendarOf([task("a", day("2026-12-14"), day("2026-12-15"))], ["note", "person"]);
+		expect(["note", "person"].map((id) => model.places.get(id))).toEqual([
+			{ y: -2 * GANTT_ROW_H, z: -3.5 * GANTT_DAY_W },
+			{ y: -3 * GANTT_ROW_H, z: -3.5 * GANTT_DAY_W },
+		]);
+		expect(model.order).toEqual(["a", "note", "person"]);
 	});
 });
 

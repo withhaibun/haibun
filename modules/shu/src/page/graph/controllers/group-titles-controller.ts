@@ -1,5 +1,5 @@
 /**
- * The titles of the records a graph view's groups name and the view doesn't draw, such as the worker a calendar heads a lane with.
+ * The titles of the records a graph view's groups name and the view doesn't draw, such as the worker a timeline heads a lane with.
  * Each is read once, the records of a type together through the graph query, and titled by the display-label rule its type declares.
  * A record is read again once a later quad of it is stated.
  */

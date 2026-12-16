@@ -6,7 +6,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { chromium, type Page } from "playwright";
 import * as z from "zod";
-import { SETTINGS_GROUP, SHU_TAG } from "./domains/elements.js";
+import { SETTINGS_GROUP, SHU_ATTR, SHU_TAG } from "./domains/elements.js";
 import type { IStepperCycles, TFeatureStep } from "@haibun/core/lib/astepper.js";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
@@ -35,6 +35,7 @@ import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { TEST_LEVELS } from "@haibun/core/lib/test/declared-types.js";
 import { SCHEMA_ACTIVE_ACTION_STATUS, SCHEMA_POTENTIAL_ACTION_STATUS } from "@haibun/core/lib/domains/vocabularies.js";
 import { GANTT_SCENE } from "./page/graph/controllers/scenes-controller.js";
+import { READ_STATE, VIEW } from "./page/graph/domains/views.js";
 import { hashWithColumns, SCENE_PARAM } from "./page/derivations/address.js";
 import { DEFAULT_PER_TYPE_LIMIT } from "./page/graph/domains/snapshot.js";
 import { PAGE_ADDRESS_BLIP } from "./domains/blips.js";
@@ -449,6 +450,45 @@ describe("a report opens on the type the reader was looking at", () => {
 		const picked = "offline-tasks-gantt-paged-menu";
 		await ryeReport(picked, [], proofs);
 		await readsRyeGantt(picked, pickGantt, proofs);
+	});
+
+	it("draws the gantt scene's tasks as a calendar, each bar on its day in the row of its week, where a reader picks the calendar view", { timeout: 60_000 }, async () => {
+		const fileKey = "offline-tasks-calendar";
+		await ryeReport(fileKey, [navigationEvent(`http://localhost:1234/app?scene=${GANTT_SCENE}`)]);
+		const browser = await chromium.launch();
+		try {
+			const page = await browser.newPage();
+			const errors: string[] = [];
+			page.on("pageerror", (error) => errors.push(error.message));
+			await page.goto(`file://${reportPath(fileKey)}`);
+			expect(await drawnNames(page, 3)).toEqual([BAKE.name, ...RYE_BARS].sort());
+			await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-settings"], key: SETTINGS_GROUP.layout })).click();
+			await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-view-type"] })).selectOption(VIEW.calendar);
+			const drawn = await page.waitForFunction(() => {
+				type TCalendar = { layout: string; places: Map<string, { zExtent?: number }>; ruler: { rows: { label: string }[]; ticks: { label: string }[] } | null };
+				const scene = document.querySelector("shu-graph-scene") as (Element & { pipeline?: { intervals?: TCalendar } }) | null;
+				const intervals = scene?.pipeline?.intervals;
+				if (intervals?.layout !== "calendar" || intervals.ruler === null) return false;
+				return {
+					bars: [...intervals.places.values()].filter(({ zExtent }) => zExtent !== undefined).length,
+					weeks: intervals.ruler.rows.length,
+					days: intervals.ruler.ticks.map(({ label }) => label),
+				};
+			});
+			const { bars, weeks, days } = (await drawn.jsonValue()) as { bars: number; weeks: number; days: string[] };
+			expect([bars, days]).toEqual([3, ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]]);
+			expect(weeks).toBeGreaterThan(0);
+			await page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-read"] })).click();
+			const a11y = page.locator(concernSelector({ concern: SHU_CONCERNS["polymorphic-a11y"] }));
+			await page.locator(`${concernSelector({ concern: SHU_CONCERNS["polymorphic-a11y"] })}[${SHU_ATTR.ARIA_BUSY}="false"]`).waitFor();
+			const reading = await a11y.innerText();
+			for (const bar of RYE_BARS) expect(reading).toContain(bar);
+			expect(reading, "the frame holds every bar once the calendar comes to rest").not.toContain(READ_STATE.outOfPicture);
+			await page.screenshot({ path: `${reportPath(fileKey)}.png` });
+			expect(errors).toEqual([]);
+		} finally {
+			await browser.close();
+		}
 	});
 });
 

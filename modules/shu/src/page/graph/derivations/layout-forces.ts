@@ -18,7 +18,7 @@ export const GROUPED_LINK_STRENGTH = 0.02; // while grouped, links are context l
 // spring's target matches the collision instead of opposing it, connected nodes settle close and edges read short.
 // Unset, d3-force-3d defaults to a fixed 30, shorter than wide labels, so charge/collision win and edges stretch long.
 export const LINK_DISTANCE_PAD = 24;
-// A pinned view places nodes at fixed targets (gantt calendar slots, sequence lanes, the td/lr layered flow). The
+// A pinned view places nodes at fixed targets (gantt and calendar slots, sequence lanes, the td/lr layered flow). The
 // positional pull is strong (like cohesion) so a node holds its slot; the ghost-tween glides common nodes there on a
 // view-type change.
 export const PINNED_STRENGTH = 0.35; // the positional-force strength a pinned view holds nodes at (a polymorphic tuning; the gantt SIZING consts are in ./gantt-layout.ts)
@@ -59,7 +59,7 @@ export const labelHalfWidth = (label: string, isCluster = false): number => {
 export const collideRadius = (n: LayoutNode): number => labelHalfWidth(n.name, n.isCluster);
 
 /** Sprite-sized collision force: the exact force the browser sim and a headless test both register. A node `onLane` places on a
- *  calendar's lane doesn't collide: the lanes keep the marks apart, and a label's width would push a mark off its lane. */
+ *  lane view's lane doesn't collide: the lanes keep the marks apart, and a label's width would push a mark off its lane. */
 export const collideForce = (onLane: (n: unknown) => boolean = () => false) =>
 	forceCollide()
 		.radius((n: unknown) => (onLane(n) ? 0 : collideRadius(n as LayoutNode)))
