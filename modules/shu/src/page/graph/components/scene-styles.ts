@@ -10,8 +10,7 @@ export const SCENE_STYLES = html`
 	shu-graph-scene #polymorphic-compass { position: absolute; top: var(--shu-space-5); left: var(--shu-space-5); width: 72px; height: 72px; z-index: 9; pointer-events: none; opacity: 0.9; }
 	shu-graph-scene #polymorphic-axis-legend { grid-area: 1 / 2; display: flex; flex-wrap: wrap; align-self: center; justify-content: flex-end; gap: var(--shu-space-1) var(--shu-space-5); min-width: 0; user-select: text; background: var(--shu-bg-elevated); padding: var(--shu-space-2) var(--shu-space-4); border-right: 3px solid var(--shu-accent); font-family: var(--shu-font-family); font-size: var(--shu-font-sm); color: var(--shu-fg); }
 	shu-graph-scene:has(#polymorphic-axis-legend) #polymorphic-compass { position: static; grid-area: 1 / 1; margin: var(--shu-space-2) var(--shu-space-3); }
-	shu-graph-scene #polymorphic-axis-legend .axis-row { display: flex; gap: var(--shu-space-2); align-items: baseline; }
-	shu-graph-scene #polymorphic-axis-legend .axis-key { color: var(--shu-fg-muted); }
+	shu-graph-scene #polymorphic-axis-legend .axis-row { margin: 0; }
 	shu-graph-scene #polymorphic-canvas { grid-area: 2 / 1 / -1 / -1; position: relative; min-height: 0; overflow: hidden; }
 	shu-graph-scene :is(.a-enter-vr, .a-enter-ar) { width: auto; right: var(--shu-space-3); bottom: var(--shu-space-3); }
 	shu-graph-scene :is(.a-enter-vr-button, .a-enter-ar-button) { width: var(--shu-icon-btn); height: var(--shu-icon-btn); min-width: 0; min-height: 0; background-size: 80% 80%; border-radius: var(--shu-radius); }

@@ -41,6 +41,6 @@ test("states the counts of an empty graph, where the browser hands the graph its
 	await drawn.feed(quadsNamed(["e-1", "e-2"]));
 	await drawn.feed([]);
 	expect(await drawn.framesDrawn(), "the browser drew frames of the graph, which is what gives it counts").toBeGreaterThan(0);
-	expect(await drawn.page.locator(`${VIEW} #polymorphic-counts`).innerText()).toContain(EMPTY);
+	expect(await drawn.page.locator(`${VIEW} #polymorphic-counts`).getAttribute("title"), "the line states its counts whole in its title").toContain(EMPTY);
 	expect(await drawn.page.locator(`${VIEW} ${NO_ADAPTER}`).count(), "a drawn graph states no missing adapter").toBe(0);
 });

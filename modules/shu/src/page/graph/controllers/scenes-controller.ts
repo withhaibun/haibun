@@ -27,7 +27,8 @@ import { SHU_TAG } from "../../../domains/elements.js";
 import type { ShuElement } from "../../components/shu-element.js";
 import { appAccessLevel } from "../../controllers/view-query-controller.js";
 import { callStep, listRecords } from "../../controllers/read-controller.js";
-import { NAMESPACE, PROV_WAS_ASSOCIATED_WITH } from "@haibun/core/lib/domains/vocabularies.js";
+import type { NAMESPACE } from "@haibun/core/lib/domains/vocabularies.js";
+import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
 import { iriIn, namespacesOfType } from "@haibun/core/lib/domains/context-terms.js";
 import { OPEN_ADDRESS, type TPageRefusal } from "../../domains/refusal.js";
 import { pageConcern } from "../../../domains/concern-targets.js";
@@ -83,125 +84,10 @@ export async function saveScene(name: string, state: TSceneState, why: string): 
 	return level.ok ? callStep(CREATE_A_RECORD, sceneRecord(name, state, level.value, new Date().toISOString()), why, z.unknown()) : level;
 }
 
-/** The scene every deployment has: what it exchanged with what, and under what authority. */
-export const NETWORK_SCENE = "network";
-
-/** The scene every deployment recording actuality traces has: steps, substeps, attachments, and context anchors on a spine. */
-export const ACTUALITY_SCENE = "actuality";
-
-/** The scene every deployment with scheduled or dependency-linked task types has: a Gantt timeline hiding other types. */
-export const GANTT_SCENE = "tasks-gantt";
-
-/** The vocabulary that marks a type as part of an exchange: who acted, and what they were allowed. `sec:` is the
- *  capability and key vocabulary; `prov:wasAssociatedWith` is the actor of an activity, which is what a request and a
- *  step each name. A type is in by what it declares, so one added later for this purpose is in without an edit here. */
-const EXCHANGE_PREFIX: keyof typeof NAMESPACE = "sec";
-const EXCHANGE_IRIS = (iri: string): boolean => iri.startsWith(`${EXCHANGE_PREFIX}:`) || iri === PROV_WAS_ASSOCIATED_WITH;
-
-/** The relations the actuality scene's seeds state: the record each follows, or the record of its own type it is part of. */
-const SPINE = { follows: LinkRelations.PRECEDED_BY, partOf: LinkRelations.PART_OF } as const;
-
-/** The relations the tasks gantt scene selects by: a start and an end, a status, and an order in time. */
-const TASK = { start: LinkRelations.START_TIME, end: LinkRelations.END_TIME, status: LinkRelations.ACTION_STATUS, after: LinkRelations.INTERVAL_AFTER } as const;
-
-/**
- * The types the network scene shows, derived from the site's own declarations.
- *
- * The seed is every type declaring a rel of the exchange vocabulary: a request naming who performed it, a step naming
- * what it required and what allowed it, a principal naming its keys, a capability naming its controller. Then one hop
- * along those types' ACTOR edges only, who a thing came from and what it was directed at, the same edges the sequence
- * view reads as lifelines, so where a request went and who held a capability come with it, while what a record merely
- * carries (its bodies, its selectors) does not. This module doesn't name a type: a deployment's own vocabulary selects them.
- */
-export function networkSceneTypes(): string[] {
-	const declares = (rels: Record<string, string>): boolean =>
-		Object.values(rels).some((rel) => {
-			const iri = getPropertyDefinition(rel)?.iri;
-			return !!iri && EXCHANGE_IRIS(iri);
-		});
-	const actorEdges = new Set([...fromActorEdgeLabels(), ...toActorEdgeLabels()]);
-	const seed = Object.entries(getTypeRels()).flatMap(([label, rels]) => (declares(rels) ? [label] : []));
-	// A seed type without edges doesn't reach another type.
-	const reached = seed.flatMap((label) => {
-		const edges = getEdgeRanges(label);
-		return edges === undefined
-			? []
-			: Object.entries(edges)
-					.filter(([edge]) => actorEdges.has(edge))
-					.flatMap(([, ranges]) => ranges);
-	});
-	return [...new Set([...seed, ...reached])].filter((label) => getTypes().includes(label)).sort();
-}
-
 const edgeEntriesOf = (label: string): Array<[string, string[]]> => {
 	const ranges = getEdgeRanges(label);
 	return ranges === undefined ? [] : Object.entries(ranges);
 };
-
-/**
- * The types the built-in actuality scene shows, derived from the site's declarations:
- * 1) instrumentation spine seeds declaring `precededBy` or self-referential `isPartOf`;
- * 2) 1-hop incoming attachments targeting those seeds via `isPartOf` or `wasGeneratedBy`;
- * 3) 1-hop concrete context targets reached directly from the seeds.
- */
-export function actualitySceneTypes(): string[] {
-	const declaredList = getTypes();
-	const declared = new Set(declaredList);
-	const inst = instrumentationTypes();
-	const seeds = declaredList.filter((label) => {
-		if (!inst.has(label)) return false;
-		return edgeEntriesOf(label).some(([edgeName, targets]) => {
-			const rel = getFieldRel(label, edgeName);
-			if (rel === undefined) return false;
-			return isSubPropertyOf(rel, SPINE.follows.rel) || (isSubPropertyOf(rel, SPINE.partOf.rel) && targets.includes(label));
-		});
-	});
-	if (seeds.length === 0) return [];
-	const seedSet = new Set(seeds);
-	const attachments = declaredList.filter((label) =>
-		edgeEntriesOf(label).some(([edgeName, targets]) => {
-			const rel = getFieldRel(label, edgeName);
-			if (rel === undefined) return false;
-			const attaches = isSubPropertyOf(rel, SPINE.partOf.rel) || isSubPropertyOf(rel, LinkRelations.WAS_GENERATED_BY.rel);
-			return attaches && targets.some((t) => seedSet.has(t));
-		}),
-	);
-	const anchors = seeds.flatMap((seed) =>
-		edgeEntriesOf(seed)
-			.flatMap(([, targets]) => targets)
-			.filter((target) => target !== RESOURCE_LABEL && declared.has(target)),
-	);
-	return [...new Set([...seeds, ...attachments, ...anchors])].sort();
-}
-
-/**
- * The types the built-in tasks Gantt scene shows, derived from the site's declarations: types outside the hidden groups
- * (instrumentation and configuration) with dependency edges beneath `time:intervalAfter`, or with `schema:startTime`+`schema:endTime` alongside
- * `actionStatus`; falls back to any such types with both `schema:startTime` and `schema:endTime` when none declare task state or dependencies.
- */
-export function ganttSceneTypes(): string[] {
-	const grouped = typesOfGroups(typeGroups());
-	const candidates = Object.entries(getTypeRels())
-		.filter(([label]) => !grouped.has(label))
-		.map(([label, rels]) => {
-			const propRels = Object.values(rels);
-			const edgeRels = edgeEntriesOf(label)
-				.map(([edgeName]) => getFieldRel(label, edgeName))
-				.filter((r): r is string => r !== undefined);
-			const allRels = [...propRels, ...edgeRels];
-			const states = (entry: { rel: string }): boolean => allRels.some((r) => isSubPropertyOf(r, entry.rel));
-			const hasStartAndEnd = states(TASK.start) && states(TASK.end);
-			const hasDepends = states(TASK.after);
-			const hasStatus = states(TASK.status);
-			return { label, isTask: hasDepends || (hasStartAndEnd && hasStatus), hasStartAndEnd };
-		});
-	const taskTypes = candidates.filter((c) => c.isTask).map((c) => c.label);
-	if (taskTypes.length > 0) return taskTypes.sort();
-	return candidates
-		.filter((c) => c.hasStartAndEnd)
-		.map((c) => c.label)
-		.sort();
-}
 
 // U-DECISION: the working set of a task type is its open records, stated as one class expression over the type's declared status
 // field, so a long plan draws what remains and a reader shows every record by clearing it. What each record waits for is the
@@ -227,72 +113,179 @@ const typeOverrides = (types: readonly string[]): Record<string, boolean> => {
 	return Object.fromEntries(getTypes().map((type) => [type, shown.has(type)]));
 };
 
-/** The name of a built-in scene. */
-type TBuiltInScene = typeof NETWORK_SCENE | typeof ACTUALITY_SCENE | typeof GANTT_SCENE;
-/** A built-in scene: its name, the layout it draws, and the types it shows. */
-type TBuiltInLayout = { id: TBuiltInScene; viewType: ViewType; types: string[] };
+/** A standard relation, by its name and its term. */
+type TLinkRelation = Pick<(typeof LinkRelations)[keyof typeof LinkRelations], "rel" | "uri">;
+
+/** A term a type states for a scene to select it: a relation beneath a standard relation, toward the type itself where `toSelf`, or any
+ *  term of a vocabulary, such as `sec:`, the capability and key vocabulary. */
+type TSceneTerm = { relation: TLinkRelation; toSelf?: true } | { vocabulary: keyof typeof NAMESPACE };
+
+/** The records a scene reaches from the types it selects, one hop: along each edge out of a selected type that `out` admits, and along
+ *  each edge into one beneath a relation of `into`. */
+type TSceneReach = { out?: (edge: string) => boolean; into?: readonly TLinkRelation[] };
+
+/**
+ * A built-in scene as one selection rule over the catalog: the types among `among` that state every term of one of `seeds`, or, where
+ * none does, of one of `fallback`, and the types `reach` reaches from them. The scene is offered where the rule selects a type, and its
+ * refusal states the terms the rule tests, so the text and the selection read one declaration.
+ */
+type TSceneRule = {
+	viewType: ViewType;
+	among: (label: string) => boolean;
+	seeds: readonly (readonly TSceneTerm[])[];
+	fallback?: readonly (readonly TSceneTerm[])[];
+	reach: TSceneReach;
+	state: (types: string[]) => TSceneState;
+};
+
+/** The relations the scenes select by. */
+const SPINE = { follows: LinkRelations.PRECEDED_BY, partOf: LinkRelations.PART_OF } as const;
+const TASK = { start: LinkRelations.START_TIME, end: LinkRelations.END_TIME, status: LinkRelations.ACTION_STATUS, after: LinkRelations.INTERVAL_AFTER } as const;
+
+/** Every relation a type's fields and edges declare, by field. */
+const relsOf = (label: string): Array<[string, string]> => [
+	...Object.entries(getTypeRels()[label] ?? {}),
+	...edgeEntriesOf(label).flatMap(([edge]): Array<[string, string]> => {
+		const rel = getFieldRel(label, edge);
+		return rel === undefined ? [] : [[edge, rel]];
+	}),
+];
+
+/** Whether the type `label` states `term` through a field whose relation is `rel`. */
+const statesTerm = (label: string, field: string, rel: string, term: TSceneTerm): boolean => {
+	if ("vocabulary" in term) return getPropertyDefinition(rel)?.iri?.startsWith(`${term.vocabulary}:`) === true;
+	return isSubPropertyOf(rel, term.relation.rel) && (term.toSelf === undefined || (getEdgeRanges(label)?.[field] ?? []).includes(label));
+};
+
+/** The types among `labels` that state every term of one of `sets`. */
+const stating = (labels: readonly string[], sets: readonly (readonly TSceneTerm[])[]): string[] =>
+	labels.filter((label) => {
+		const rels = relsOf(label);
+		return sets.some((set) => set.every((term) => rels.some(([field, rel]) => statesTerm(label, field, rel, term))));
+	});
+
+/** Returns the types `rule` selects from the catalog: its seeds, and the types its reach reaches from them, declared and sorted. */
+export function sceneTypes(rule: TSceneRule): string[] {
+	const declared = getTypes();
+	const among = declared.filter(rule.among);
+	const stated = stating(among, rule.seeds);
+	const seeds = stated.length > 0 || rule.fallback === undefined ? stated : stating(among, rule.fallback);
+	const seedSet = new Set(seeds);
+	const out = rule.reach.out;
+	const reachedOut = out === undefined ? [] : seeds.flatMap((seed) => edgeEntriesOf(seed).flatMap(([edge, targets]) => (out(edge) ? targets : [])));
+	const into = rule.reach.into ?? [];
+	const reachedIn =
+		into.length === 0
+			? []
+			: declared.filter((label) =>
+					edgeEntriesOf(label).some(([edge, targets]) => targets.some((t) => seedSet.has(t)) && into.some((r) => isSubPropertyOf(getFieldRel(label, edge) ?? "", r.rel))),
+				);
+	const known = new Set(declared);
+	return [...new Set([...seeds, ...reachedOut, ...reachedIn])].filter((label) => label !== RESOURCE_LABEL && known.has(label)).sort();
+}
+
+/** The scene every deployment has: what it exchanged with what, and under what authority. */
+export const NETWORK_SCENE = BUILT_IN_SCENE.network;
+/** The scene every deployment recording actuality traces has: steps, substeps, attachments, and context anchors on a spine. */
+export const ACTUALITY_SCENE = BUILT_IN_SCENE.actuality;
+/** The scene every deployment with scheduled or dependency-linked task types has: a Gantt timeline hiding other types. */
+export const GANTT_SCENE = BUILT_IN_SCENE.tasksGantt;
+
+/** The built-in scenes, each as its selection rule. */
+export const BUILT_IN_RULES: Record<string, TSceneRule> = {
+	// A type is part of an exchange where it states who acted, or a term of the capability and key vocabulary: a request naming who performed
+	// it, a step naming what allowed it, a principal naming its keys. The scene reaches one hop along the edges a sequence reads as lifelines,
+	// who a thing came from and what it was directed at, and not what a record carries, such as its bodies. Every type is named, the exchange
+	// shown and the rest hidden, so the scene reads as the exchange rather than the whole graph with the exchange added to it.
+	[NETWORK_SCENE]: {
+		viewType: VIEW.sequence,
+		among: () => true,
+		seeds: [[{ relation: LinkRelations.PERFORMED_BY }], [{ vocabulary: "sec" }]],
+		reach: { out: (edge) => fromActorEdgeLabels().has(edge) || toActorEdgeLabels().has(edge) },
+		state: (types) => ({ [SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: { nodeLabels: true, edgeLabels: true }, [SHU_TAG.GRAPH_FILTER]: { overrides: typeOverrides(types) } }),
+	},
+	// The spine is the instrumentation types that follow one another or are part of a record of their own type; the scene reaches the records
+	// attached to them and the records they name as context.
+	[ACTUALITY_SCENE]: {
+		viewType: VIEW.spine,
+		among: (label) => instrumentationTypes().has(label),
+		seeds: [[{ relation: SPINE.follows }], [{ relation: SPINE.partOf, toSelf: true }]],
+		reach: { out: () => true, into: [SPINE.partOf, LinkRelations.WAS_GENERATED_BY] },
+		state: (types) => ({
+			[SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: { nodeLabels: false, edgeLabels: false },
+			[SHU_TAG.GRAPH_FILTER]: { overrides: typeOverrides(types), perTypeLimit: MAX_PER_TYPE_LIMIT },
+		}),
+	},
+	// A task is a type outside the hidden groups that orders itself after another, or states a start, an end and a status; where none does,
+	// any type with a start and an end. The calendar sections its rows by the record each is part of, where the task types declare an edge to
+	// one, and draws in monochrome, so a chart of many labelled bars opens readable.
+	[GANTT_SCENE]: {
+		viewType: VIEW.gantt,
+		among: (label) => !typesOfGroups(typeGroups()).has(label),
+		seeds: [[{ relation: TASK.after }], [{ relation: TASK.start }, { relation: TASK.end }, { relation: TASK.status }]],
+		fallback: [[{ relation: TASK.start }, { relation: TASK.end }]],
+		reach: {},
+		state: (types) => {
+			const partOf = containerEdgeLabels().find((edge) => types.some((type) => edgeEntriesOf(type).some(([name]) => name === edge)));
+			const sections = partOf === undefined ? {} : { grouped: true, groupBy: partOf };
+			return {
+				[SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: { nodeLabels: true, edgeLabels: true, monochrome: true, ...sections },
+				[SHU_TAG.GRAPH_FILTER]: { overrides: typeOverrides(types), queries: workingSets(types), perTypeLimit: MAX_PER_TYPE_LIMIT },
+			};
+		},
+	},
+};
+
+/** A built-in scene the catalog offers: its name, the layout it draws, and the types it shows. */
+type TBuiltInLayout = { id: string; viewType: ViewType; types: string[]; rule: TSceneRule };
 
 /** The built-in scenes this site's types state the terms of, each with its layout and the types it shows. */
 const builtInLayouts = (): TBuiltInLayout[] =>
-	(
-		[
-			{ id: NETWORK_SCENE, viewType: VIEW.sequence, types: networkSceneTypes() },
-			{ id: ACTUALITY_SCENE, viewType: VIEW.spine, types: actualitySceneTypes() },
-			{ id: GANTT_SCENE, viewType: VIEW.gantt, types: ganttSceneTypes() },
-		] satisfies TBuiltInLayout[]
-	).filter(({ types }) => types.length > 0);
+	Object.entries(BUILT_IN_RULES).flatMap(([id, rule]) => {
+		const types = sceneTypes(rule);
+		return types.length === 0 ? [] : [{ id, viewType: rule.viewType, types, rule }];
+	});
 
 /** The built-in scenes that draw the records of `type`, each by its name and the layout it draws them in. */
 export const layoutsDrawing = (type: string): Pick<TBuiltInLayout, "id" | "viewType">[] =>
 	builtInLayouts().flatMap(({ id, viewType, types }) => (types.includes(type) ? [{ id, viewType }] : []));
 
-/** The state of each built-in scene beside its layout and its types: what the view and the filter show of them. */
-const BUILT_IN_STATE: Record<TBuiltInScene, (types: string[]) => TSceneState> = {
-	// Every type is named, the exchange shown and the rest hidden. Naming only what to show leaves whatever is visible by default visible
-	// beside it, and the scene reads as the whole graph with the exchange added to it.
-	[NETWORK_SCENE]: (types) => ({ [SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: { nodeLabels: true, edgeLabels: true }, [SHU_TAG.GRAPH_FILTER]: { overrides: typeOverrides(types) } }),
-	[ACTUALITY_SCENE]: (types) => ({
-		[SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: { nodeLabels: false, edgeLabels: false },
-		[SHU_TAG.GRAPH_FILTER]: { overrides: typeOverrides(types), perTypeLimit: MAX_PER_TYPE_LIMIT },
-	}),
-	// The calendar sections its rows by the record each is part of, where the task types declare an edge to one. It draws in monochrome, so a
-	// chart of many labelled bars opens readable; a reader may turn it off, and a scene they save keeps it.
-	[GANTT_SCENE]: (types) => {
-		const partOf = containerEdgeLabels().find((edge) => types.some((type) => edgeEntriesOf(type).some(([name]) => name === edge)));
-		const sections = partOf === undefined ? {} : { grouped: true, groupBy: partOf };
-		return {
-			[SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: { nodeLabels: true, edgeLabels: true, monochrome: true, ...sections },
-			[SHU_TAG.GRAPH_FILTER]: { overrides: typeOverrides(types), queries: workingSets(types), perTypeLimit: MAX_PER_TYPE_LIMIT },
-		};
-	},
-};
-
 /** The scenes a deployment always has, whatever anyone saved. Their state is derived, so it is right for this site. */
 export function builtInScenes(): TScene[] {
-	return builtInLayouts().map(({ id, viewType, types }) => {
-		const state = BUILT_IN_STATE[id](types);
+	return builtInLayouts().map(({ id, viewType, types, rule }) => {
+		const state = rule.state(types);
 		return { id, state: { ...state, [SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: { viewType, ...state[SHU_TAG.POLYMORPHIC_GRAPH_VIEW] } } };
 	});
 }
 
-/** What the types each built-in scene shows state, by the terms that define it: a page whose types don't state them isn't offered the
- *  scene, and a request for it is refused with the terms, each linked to its definition. */
-export const BUILT_IN_TERMS: Record<string, { states: string; terms: string[] }> = {
-	[NETWORK_SCENE]: { states: `who acted, by ${PROV_WAS_ASSOCIATED_WITH} or a term of the ${EXCHANGE_PREFIX}: vocabulary`, terms: [PROV_WAS_ASSOCIATED_WITH] },
-	[ACTUALITY_SCENE]: { states: `a relation beneath ${SPINE.follows.uri}, or beneath ${SPINE.partOf.uri} to its own type`, terms: [SPINE.follows.uri, SPINE.partOf.uri] },
-	[GANTT_SCENE]: {
-		states: `a start beneath ${TASK.start.uri} and an end beneath ${TASK.end.uri}, or a relation beneath ${TASK.after.uri}`,
-		terms: [TASK.start.uri, TASK.end.uri, TASK.after.uri],
-	},
+/** The term sets that offer a rule's scene: its seeds and its fallback, leaving out a set that holds every term of another. */
+const offeringSets = (rule: TSceneRule): readonly (readonly TSceneTerm[])[] => {
+	const sets = [...rule.seeds, ...(rule.fallback ?? [])];
+	const keys = (set: readonly TSceneTerm[]): string[] => set.map(termText);
+	const holds = (set: readonly TSceneTerm[], other: readonly TSceneTerm[]) => set !== other && keys(other).every((key) => keys(set).includes(key));
+	return sets.filter((set) => !sets.some((other) => holds(set, other)));
 };
+
+/** A term as a scene's text names it. */
+const termText = (term: TSceneTerm): string =>
+	"vocabulary" in term ? `a term of the ${term.vocabulary}: vocabulary` : `a relation beneath ${term.relation.uri}${term.toSelf === undefined ? "" : " to its own type"}`;
+
+/** What the types a built-in scene shows state, and the standard terms its rule tests, each linked to its definition. */
+export function sceneTerms(rule: TSceneRule): { states: string; terms: string[] } {
+	const sets = offeringSets(rule);
+	const states = sets.map((set) => set.map(termText).join(" and ")).join(", or ");
+	const terms = [...new Set(sets.flat().flatMap((term) => ("relation" in term ? [term.relation.uri] : [])))];
+	return { states, terms };
+}
 
 /** The refusal of a scene the page doesn't offer under `name`: a built-in one states what its types state and links each term's definition. */
 export function sceneUnoffered(name: string): TPageRefusal {
-	const builtIn = BUILT_IN_TERMS[name];
-	if (builtIn === undefined) return { error: `a scene isn't saved as "${name}"` };
+	const rule = BUILT_IN_RULES[name];
+	if (rule === undefined) return { error: `a scene isn't saved as "${name}"` };
+	const { states, terms } = sceneTerms(rule);
 	const served = namespacesOfType({});
-	const addresses = builtIn.terms.map((term) => ({ label: term, href: iriIn(served, term), concern: pageConcern("term-definition", term) }));
-	return { error: `the ${name} scene shows the types that state ${builtIn.states}, and no type this page reads states them`, remedy: { do: OPEN_ADDRESS, addresses } };
+	const addresses = terms.map((term) => ({ label: term, href: iriIn(served, term), concern: pageConcern("term-definition", term) }));
+	return { error: `the ${name} scene shows the types that state ${states}, and no type this page reads states them`, remedy: { do: OPEN_ADDRESS, addresses } };
 }
 
 /** The scenes saved here, newest first, which a reader picks among. */
