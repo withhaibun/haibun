@@ -25,7 +25,6 @@ import { ActionSchema } from "@haibun/core/lib/domains/actions.js";
 import { whyTpl } from "./why.js";
 import { disclosure, shuBaseStyles } from "./styles.js";
 import { causeLineOf } from "../derivations/refusal.js";
-import { decorative } from "./accessible-attributes.js";
 import { VERDICT_MARK } from "@haibun/core/lib/domains/protocol.js";
 import { AnnounceController } from "../controllers/announce-controller.js";
 import { POLITENESS } from "../../domains/announcement.js";
@@ -141,10 +140,11 @@ export class ShuRefusal extends ShuElement<typeof EmptyStateSchema> {
 		const { refusal } = this;
 		if (refusal === undefined) throw new Error("<shu-refusal> renders before it is given a refusal");
 		const cause = causeLineOf(refusal);
+		// The mark states the verdict, so a reader hears it and a copy of the cause takes it with the cause.
+		const line = `${VERDICT_MARK.refuted} ${cause}`;
 		return html`<div class="refusal">
 			${refusal.statement === undefined ? nothing : this.statusTpl(refusal.statement, refusal)}
-			<span class="symbol" ${decorative()}>${VERDICT_MARK.refuted}</span>
-			<span data-concern=${SHU_CONCERNS["refusal-cause"]} data-copy=${cause}>${this.#said.holds(cause)}</span>
+			<span data-concern=${SHU_CONCERNS["refusal-cause"]} data-copy=${line}><span class="symbol">${VERDICT_MARK.refuted}</span> ${this.#said.holds(cause)}</span>
 			${refusal.remedy === undefined ? nothing : this.remedyControl(refusal.remedy, refusal)}
 			${refusal.step === undefined ? nothing : whyTpl(refusal.step)}
 			${this.detailTpl(refusal)}

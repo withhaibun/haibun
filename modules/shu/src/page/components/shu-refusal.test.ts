@@ -44,9 +44,12 @@ describe("<shu-refusal>", () => {
 		document.body.innerHTML = "";
 	});
 
-	it("shows the cause alone for a refusal without a remedy", async () => {
+	it("shows the cause after the mark of its verdict, which a copy of the cause takes with it, for a refusal without a remedy", async () => {
 		const view = await shown({ error: "the record isn't held here" });
-		expect(view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["refusal-cause"]))?.textContent).toBe("the record isn't held here");
+		const cause = view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["refusal-cause"]));
+		const line = `${VERDICT_MARK.refuted} the record isn't held here`;
+		expect([cause?.textContent, cause?.getAttribute("data-copy"), view.copyOf(cause?.getAttribute("data-copy") ?? "")]).toEqual([line, line, line]);
+		expect(cause?.querySelector("[aria-hidden]"), "the mark states the verdict, so a reader hears it").toBeNull();
 		expect(remedyOf(view)).toBeNull();
 	});
 
@@ -54,7 +57,7 @@ describe("<shu-refusal>", () => {
 		const remedy = { do: "edit", field: "disjointWith" } as const;
 		const refused = { cause: REFUSAL_CAUSE.invalid, field: "disjointWith", issue: "undeclared-type" } as const;
 		const view = await shown({ refused, remedy, error: `Stepper-step: ${causeSaid(refused)} (${remedySaid(remedy)})` });
-		expect(view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["refusal-cause"]))?.textContent).toBe(causeSaid(refused));
+		expect(view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["refusal-cause"]))?.textContent).toBe(`${VERDICT_MARK.refuted} ${causeSaid(refused)}`);
 		expect(view.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["refusal-cause"]))?.textContent).not.toContain(remedySaid(remedy));
 		expect(remedyOf(view)).not.toBeNull();
 	});
