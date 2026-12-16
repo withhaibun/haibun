@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { AStepper, declareSteps } from "../steps/domains/stepper.js";
 import { OK } from "./protocol.js";
 import { REFUSAL_CAUSE } from "./refusal-terms.js";
-import { MODIFIER, MODIFIER_USE, withModifiers } from "./modifiers.js";
+import { GRANT_MODIFIERS, MODIFIER, MODIFIER_USE, withModifiers } from "./modifiers.js";
 import { REASON_MAX_LENGTH } from "./value-schemas.js";
 import { failWithDefaults, passWithDefaults } from "../test/lib.js";
 import Haibun from "../../steps/haibun-stepper.js";
@@ -10,6 +10,9 @@ import VariablesStepper from "../../steps/variables-stepper.js";
 
 /** What the probe step received on each call, which a test reads after its lines ran. */
 const received: { reason: string; instance?: string }[] = [];
+
+/** What the grant step received on each call. */
+const granted: { actions: readonly string[]; expires: string }[] = [];
 
 /** A step that ends with a required reason and an instance address a line may leave out, and records what it was called with. */
 class ProbeStepper extends AStepper {
@@ -23,11 +26,20 @@ class ProbeStepper extends AStepper {
 				return OK;
 			},
 		},
+		grant: {
+			gwta: withModifiers("grant notes", GRANT_MODIFIERS),
+			description: "Records that it was called",
+			action: ({ actions, expires }) => {
+				granted.push({ actions, expires });
+				return OK;
+			},
+		},
 	});
 }
 
 const STEPPERS = [Haibun, VariablesStepper, ProbeStepper];
 const INVALID_REASON = { ok: false, refused: { cause: REFUSAL_CAUSE.invalid, field: MODIFIER.because.slot } };
+const EXPIRES = "2027-01-01T00:00:00Z";
 const OTHER_INSTANCE = "https://other.example";
 /** A value that ends a quoted reason and states the next modifier, where a line's text is read with the value written into it. */
 const CLOSING = `done" at "${OTHER_INSTANCE}`;
@@ -67,5 +79,22 @@ describe("a modifier's value that a variable states", () => {
 		const ran = await passWithDefaults(`set why to ${JSON.stringify(CLOSING)}\nprobe notes because "it is {why}"`, STEPPERS);
 		expect(ran.ok, JSON.stringify(ran.failure)).toBe(true);
 		expect(received).toEqual([{ reason: "it is {why}", instance: undefined }]);
+	});
+
+	it.each([
+		["the actions a grant allows", MODIFIER.allowing.slot, "[]", EXPIRES],
+		["a grant's expiry", MODIFIER.until.slot, "Read:public", "2027-01-01"],
+	])("is refused by the modifier's domain before the step acts, for %s", async (_modifier, field, actions, expires) => {
+		granted.length = 0;
+		const ran = await failWithDefaults(`set actions to ${JSON.stringify(actions)}\nset expires to "${expires}"\ngrant notes allowing \`actions\` until \`expires\``, STEPPERS);
+		expect(lastStep(ran)).toMatchObject({ ok: false, refused: { cause: REFUSAL_CAUSE.invalid, field } });
+		expect(granted).toEqual([]);
+	});
+
+	it("is each variable's value, for the actions a grant allows and its expiry", async () => {
+		granted.length = 0;
+		const ran = await passWithDefaults(`set actions to "Read:public, Note:create"\nset expires to "${EXPIRES}"\ngrant notes allowing \`actions\` until \`expires\``, STEPPERS);
+		expect(ran.ok, JSON.stringify(ran.failure)).toBe(true);
+		expect(granted).toEqual([{ actions: ["Read:public", "Note:create"], expires: EXPIRES }]);
 	});
 });

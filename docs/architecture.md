@@ -156,7 +156,7 @@ A line states a condition in one of three forms, and core declares each form onc
 - **An argument** is a modifier, which closes an action: `because {reason}`, `allowing {actions}`, `until {expires}`, `as {format}` and `at {instance}` (`modules/core/src/lib/domains/modifiers.ts`). A step takes its pattern's close from `withModifiers`, which states the groups in the registry's order, so a call has one line. A modifier's value is a parameter of its step, validated by its domain's schema.
 - **A verdict** is the clause `<statement> is refused( lacking <action>)?( as <cause>)?`, which the logic stepper declares over the reading `refused`. A time limit is `until <statements> within <duration>`, the reading `until`.
 
-`holding only "Read:public", create Note "x" is refused lacking "Note:create"` states a scope and a verdict. `delegate this instance's "Read:public" over "https://a.example" to "did:key:z…" until "2027-01-01T00:00:00Z"` ends with an argument. The step rules `qualifierRestatements` and `modifierRestatements` (`modules/core/src/lib/test/step-rules.ts`) list each step that states one of these conditions in another form, against a baseline that only shrinks.
+`holding only "Read:public", create Note "x" is refused lacking "Note:create"` states a scope and a verdict. `delegate this instance's authority over "https://a.example" to "did:key:z…" allowing "Read:public" until "2027-01-01T00:00:00Z"` ends with two arguments. The step rules `qualifierRestatements` and `modifierRestatements` (`modules/core/src/lib/test/step-rules.ts`) list each step that states one of these conditions in another form, against a baseline that only shrinks.
 
 ### A line's statement
 

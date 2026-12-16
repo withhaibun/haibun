@@ -52,6 +52,9 @@ type TTakenGroups<T, Names extends readonly TModifierName[]> = Names extends rea
 /** A pattern that ends with the group of each modifier it takes, in the registry's order, so a step reads each argument's type from it. */
 export type TWithModifiers<B extends string, T> = `${B}${TTakenGroups<T, typeof MODIFIER_ORDER>}`;
 
+/** The modifiers every grant ends with: the actions it allows and when it ends, each required, so no step grants actions it doesn't state or without an end. */
+export const GRANT_MODIFIERS = { allowing: MODIFIER_USE.required, until: MODIFIER_USE.required } as const;
+
 /** A modifier's group as a pattern states it: its phrase and its slot in its domain, as an optional group where a line may leave it out. */
 export const modifierGroup = ({ phrase, slot, domain }: TModifier, use: TModifierUse): string => {
 	const group = ` ${phrase} {${slot}: ${domain}}`;
