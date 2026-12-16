@@ -378,10 +378,12 @@ class ModifierStepper extends AStepper {
 		outOfOrder: { gwta: "share {id: text} until {expires: expiry} allowing {actions: allowed-actions}", ...ACTS },
 		expiring: { gwta: "invite {who: text} expiring {expires: expiry}", ...ACTS },
 		propose: { gwta: "propose {what: text} because {rationale: text}", ...ACTS },
+		deny: { gwta: "deny {what: text} with reason {reason: text}", ...ACTS },
+		count: { gwta: "count {reason: number} of {what: text}", ...ACTS },
 		optionalFormat: { gwta: "list {what: text}( as {format: text})?", ...ACTS },
 		connect: { gwta: "connect to {what: text} at {endpoint: link}", ...ACTS },
 		serve: { gwta: "serve files at {where: route}", ...ACTS },
-		untilGone: { gwta: "until {expires: date} is past", ...ACTS },
+		untilGone: { gwta: "until {when: date} is past", ...ACTS },
 		waitWithin: { gwta: "wait for {what: text} within {seconds: number} seconds", ...ACTS },
 		endWithin: { gwta: "end {what: text} within {limit: duration}", ...ACTS },
 		until: { gwta: "until {statements: statement} within {duration: duration}", reading: READING.until, description: TEST_STEP, contract: { changes: [] } },
@@ -396,8 +398,13 @@ describe("the modifiers", () => {
 		expect(keysOf(found, MODIFIER_DOMAIN)).toEqual(["ModifierStepper.stopNow (reason)", "ModifierStepper.outOfOrder (expiry)", "ModifierStepper.expiring (expiry)"]);
 	});
 
-	it("flag a modifier's phrase before a slot that has its slot's name or takes the domain its own narrows, and not a pattern's opening word or a slot of an unrelated domain", () => {
-		expect(keysOf(found, RESTATED_MODIFIER)).toEqual(["ModifierStepper.propose (because)", "ModifierStepper.optionalFormat (as)", "ModifierStepper.connect (at)"]);
+	it("flag a modifier's phrase before a slot that has its slot's name or takes the domain its own narrows, a slot under any words that has its slot's name and takes that domain, and not a pattern's opening word or a slot of an unrelated domain", () => {
+		expect(keysOf(found, RESTATED_MODIFIER)).toEqual([
+			"ModifierStepper.propose (because)",
+			"ModifierStepper.deny (because)",
+			"ModifierStepper.optionalFormat (as)",
+			"ModifierStepper.connect (at)",
+		]);
 	});
 
 	it("flag a time limit outside the step that reads until, and not a limit that isn't a length of time", () => {
@@ -405,7 +412,7 @@ describe("the modifiers", () => {
 	});
 
 	it("admit each modifier's own group at a pattern's end in the registry's order", () => {
-		expect(found, "recall, delegate and fetch end with their modifiers' groups").toHaveLength(8);
+		expect(found, "recall, delegate and fetch end with their modifiers' groups").toHaveLength(9);
 	});
 });
 

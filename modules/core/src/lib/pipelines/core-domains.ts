@@ -391,7 +391,12 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 	}),
 	declareDomain({ selectors: [DOMAIN_STEP_ACTION], schema: ActionSchema, description: "One action, such as `Read:public` or `VariablesStepper:set`, as a step requires it." }),
 	createEnumDomainDefinition({ name: DOMAIN_REFUSAL_CAUSE, values: Object.values(REFUSAL_CAUSE), description: "Why a step or a call was refused, by the name of its cause." }),
-	declareDomain({ selectors: [DOMAIN_REASON], schema: ReasonSchema, description: "Why an action is taken, which the `because` modifier states: one line of text." }),
+	declareDomain({
+		selectors: [DOMAIN_REASON],
+		schema: ReasonSchema,
+		description:
+			"Why an action is taken, which the `because` modifier states: one line of text that isn't blank, of a bounded length, without a control character, a character that reorders text or a double quote.",
+	}),
 	declareDomain({
 		selectors: [DOMAIN_ALLOWED_ACTIONS],
 		schema: actionsSchema,

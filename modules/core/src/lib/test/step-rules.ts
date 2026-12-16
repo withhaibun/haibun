@@ -564,13 +564,18 @@ const MODIFIER_GROUPS = new RegExp(
 );
 /** A pattern's slots as their names and the domains each takes. */
 const SLOT = /\{\s*([^{}:\s]+)\s*(?::\s*([^{}]*))?\}/;
+/** The domains a slot's text names. */
+const takenBy = (domains: string | undefined): string[] => domainParts(domains ?? "").map((part) => part.trim());
 /** Whether `words` state a modifier's condition in another slot: its phrase before a slot that has its slot's name or takes the domain
- *  its own narrows. A pattern's opening word isn't a modifier's phrase, since a modifier closes an action. */
+ *  its own narrows, or a slot under any words that has its slot's name and takes that domain, such as `with reason {reason: text}`. A
+ *  pattern's opening word isn't a modifier's phrase, since a modifier closes an action. */
 const restates = (words: string, { phrase, slot, domain, narrows }: TModifier): boolean =>
 	[...words.matchAll(new RegExp(`[\\s(]${escaped(phrase)} (${SLOT.source})`, "gi"))].some(([, , name, domains]) => {
-		const taken = domainParts(domains ?? "").map((part) => part.trim());
+		const taken = takenBy(domains);
 		return !taken.includes(domain) && (name === slot || (narrows !== undefined && taken.includes(narrows)));
-	});
+	}) ||
+	(narrows !== undefined && [...words.matchAll(new RegExp(SLOT.source, "g"))].some(([, name, domains]) => name === slot && takenBy(domains).includes(narrows)));
+
 /** A time limit a pattern states for itself: `within` before a slot that takes a length of time, or that a unit of time follows. */
 const TIME_LIMIT = /\bwithin (\{[^{}]*\})(\s*(?:ms|s|secs?|seconds?|mins?|minutes?|hours?|days?)\b)?/gi;
 const statesTimeLimit = (pattern: string): boolean =>

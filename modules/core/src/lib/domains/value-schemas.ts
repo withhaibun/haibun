@@ -12,8 +12,19 @@ export const StringSchema = z.coerce.string({ error: "value is required" });
 export const NumberSchema = z.coerce.number({ error: "invalid number" }).refine((value) => Number.isFinite(value), "invalid number");
 /** A Date, from an ISO timestamp, epoch milliseconds or a Date. */
 export const DateSchema = z.coerce.date({ error: "invalid date" });
-/** Why an action is taken: one line of text that isn't empty. */
-export const ReasonSchema = z.string().regex(/^[^\r\n]*\S[^\r\n]*$/, "a reason is one line of text, and isn't empty");
+/** The most characters a reason holds, so a record, a refusal and a view each hold a reason whole. */
+export const REASON_MAX_LENGTH = 500;
+/** A character a reason doesn't hold: a control character, which ends a line or isn't text a reader sees; a character that reorders the text a reader
+ *  sees; and a double quote, which ends a quoted value of a line, so no reason states words a line reads after it. */
+const REFUSED_IN_REASON = /[\p{Cc}\p{Bidi_Control}"]/u;
+/** Why an action is taken: one line of text that isn't blank, of at most `REASON_MAX_LENGTH` characters, each a character a reader sees in the order it is stored. */
+export const ReasonSchema = z
+	.string()
+	.max(REASON_MAX_LENGTH, `a reason holds at most ${REASON_MAX_LENGTH} characters`)
+	.refine(
+		(text) => text.trim() !== "" && !REFUSED_IN_REASON.test(text),
+		"a reason is one line of text that isn't blank, without a control character, a character that reorders text or a double quote",
+	);
 /** When what an action grants ends: an ISO 8601 date and time with its offset, the form a stored delegation's `expires` has. A date
  *  alone, a time without an offset and a length of time are each refused. */
 export const ExpirySchema = z.iso.datetime({ offset: true, error: "an expiry is an ISO 8601 date and time with its offset, such as 2027-01-01T00:00:00Z" });

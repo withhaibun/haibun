@@ -3,13 +3,18 @@ import { getCoreDomains } from "../pipelines/core-domains.js";
 import { getDefaultWorld } from "../test/lib.js";
 import type { TArgsOf } from "../steps/domains/stepper.js";
 import { DOMAIN_ACTIONS, DOMAIN_ALLOWED_ACTIONS, DOMAIN_EXPIRY, DOMAIN_INSTANCE_ADDRESS, DOMAIN_REASON, DOMAIN_RESULT_FORMAT } from "./domains.js";
+import { REASON_MAX_LENGTH } from "./value-schemas.js";
 import { MODIFIER, MODIFIER_ORDER, MODIFIER_USE, modifierGroup, withModifiers } from "./modifiers.js";
 import { LinkRelations } from "./link-relations.js";
 import * as vocabularies from "./vocabularies.js";
 
 /** The values each modifier's domain admits and refuses, as section 4.1 of the modifiers' design states its schema. */
 const VALUES: Record<keyof typeof MODIFIER, { domain: string; admits: readonly string[]; refuses: readonly string[] }> = {
-	because: { domain: DOMAIN_REASON, admits: ["its key was revoked"], refuses: ["", "   ", "one line\nand another"] },
+	because: {
+		domain: DOMAIN_REASON,
+		admits: ["its key was revoked", "la clé a été révoquée, n° 4", "a".repeat(REASON_MAX_LENGTH)],
+		refuses: ["", "   ", "one line\nand another", "a\ttab", "an order a reader\u202E doesn't see", 'x" until "2099-01-01T00:00:00Z', "a".repeat(REASON_MAX_LENGTH + 1)],
+	},
 	allowing: { domain: DOMAIN_ALLOWED_ACTIONS, admits: ["Read:public", "Read:public, Note:create", '["Read:public"]'], refuses: ["", "[]"] },
 	until: {
 		domain: DOMAIN_EXPIRY,
