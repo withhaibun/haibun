@@ -10,7 +10,7 @@ import type { TModuleOptions, TBaseOptions } from "@haibun/core/lib/world.js";
 import type { TTag } from "@haibun/core/lib/domains/ttag.js";
 import type { IFile, TStorageFiles } from "../ports.js";
 import { AStepper, StepperKinds, type IHasCycles, type IStepperCycles } from "@haibun/core/lib/astepper.js";
-import { actionNotOK, actionOKWithProducts } from "@haibun/core/lib/domains/util.js";
+import { actionNotOK, actionOKWithProducts, actionUnresponsive } from "@haibun/core/lib/domains/util.js";
 import { STORAGE_FILES } from "@haibun/core/lib/domains/storage-port.js";
 import { DOMAIN_FILE_PATH, DOMAIN_NUMBER } from "@haibun/core/lib/domains/domains.js";
 import { listOf } from "@haibun/core/lib/domains/lists.js";
@@ -202,6 +202,14 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 				await this.mkdirp(where);
 				return OK;
 			},
+		},
+		fileIsHeld: {
+			gwta: `file {where: ${DOMAIN_FILE_PATH}} is held`,
+			description:
+				"Checks that the file system holds the path, such as a file an operator supplies. It reads, so a waypoint's proof states it, and a path the file system doesn't hold fails it as unknown, untested, naming the path.",
+			readsAt: Access.public,
+			contract: { actionType: OUTSIDE_ACTION.check, changes: [] },
+			action: ({ where }) => (this.exists(where) ? OK : actionUnresponsive(`the file system doesn't hold ${where}`)),
 		},
 		listFiles: {
 			gwta: `list files from {where: ${DOMAIN_FILE_PATH}}`,
