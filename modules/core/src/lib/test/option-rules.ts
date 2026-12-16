@@ -91,8 +91,7 @@ const isUndefined = (node: ts.Expression): boolean => (ts.isIdentifier(node) && 
 
 /** The function that holds a node, or the file where no function holds it. */
 function containerOf(node: ts.Node): ts.Node {
-	for (let at = node.parent; at !== undefined; at = at.parent) if (ts.isFunctionLike(at) || ts.isSourceFile(at)) return at;
-	return node.getSourceFile();
+	return ts.findAncestor(node.parent, (at) => ts.isFunctionLike(at)) ?? node.getSourceFile();
 }
 
 /** The fallback branch of a conditional that compares `read` with `undefined` or `null`, where `read` is its kept branch. */

@@ -253,7 +253,7 @@ describe("watching a run", () => {
 		}
 		expect(Number(keys[1])).toBeGreaterThan(Number(keys[0]));
 		function forkedKeys() {
-			return vi.mocked(supervisorPorts.processes.forkCli).mock.calls.map(([, { env }]) => env?.[KEY_ENV]);
+			return vi.mocked(supervisorPorts.processes.forkCli).mock.calls.map(([, { env }]) => env[KEY_ENV]);
 		}
 	});
 
@@ -503,7 +503,7 @@ describe("a suite's run of a config to its end", () => {
 	it("hands the child the verification it read, so the child's launcher doesn't read the dependencies again", async () => {
 		const { forked, dir, config } = await runToEnd([], 0, "");
 		const [, { env }] = itemAt(forked.mock.calls, 0);
-		const handoff = env?.[VERIFICATION_HANDOFF];
+		const handoff = env[VERIFICATION_HANDOFF];
 		expect(handoff).toBeDefined();
 		const handed = handedOver(String(handoff));
 		const read = await launchReadOf(runCommandOf([config], dir, fileSystem), {}, supervisorPorts);
@@ -916,7 +916,7 @@ describe("provisioning a peer space", () => {
 		const [args, options] = forked.mock.calls[0] ?? [];
 		expect(args).toEqual(["-c", path.join(dir, "config.json"), templateDir]);
 		expect(options?.cwd).toBe(dir);
-		expect(options?.env?.TMPDIR, "the child's scratch is its own").toBe(path.join(dir, "tmp"));
+		expect(options?.env.TMPDIR, "the child's scratch is its own").toBe(path.join(dir, "tmp"));
 		// The child reads its command line as its launcher does: its owners and origins from its config's environment, and its port.
 		const read = await runStartOf(runCommandOf(args ?? [], dir, fileSystem), {}, supervisorPorts);
 		expect(read.env[OWNER_KEYS_ENV]).toBe(`${KEIKO},${TAMPOPO}`);

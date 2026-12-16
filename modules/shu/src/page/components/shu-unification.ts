@@ -221,7 +221,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		const slot = (e.target as Element).slot;
 		const node = nodeIn(this.goalGraphs.get(slot), nodeId, `the goal graph in slot "${slot}"`);
 		const invokes = node.invokes;
-		if (invokes?.stepperName && invokes?.stepName) {
+		if (invokes?.stepperName && invokes.stepName) {
 			this.chooseStep(stepMethodName(invokes.stepperName, invokes.stepName));
 			return;
 		}
@@ -621,7 +621,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 	/** Header click intercepts text selection: a drag-select of the description (to copy it) must not also toggle open/closed. Otherwise route to `toggleGoal`. */
 	private onGoalHeaderClick(e: Event, domain: string): void {
 		const button = e.currentTarget as HTMLElement;
-		const selection = button.ownerDocument.getSelection?.();
+		const selection = button.ownerDocument.getSelection();
 		if (selection && selection.toString().length > 0) return;
 		this.toggleGoal(domain);
 	}
@@ -665,7 +665,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		}
 		if (openWaypoint === undefined) this.lastScrolledWaypoint = undefined;
 		else if (openWaypoint !== this.lastScrolledWaypoint) {
-			const card = this.shadowRoot?.querySelector<HTMLElement>(concernSelector(pageConcern("waypoint", openWaypoint))) ?? null;
+			const card = this.shadowRoot.querySelector<HTMLElement>(concernSelector(pageConcern("waypoint", openWaypoint))) ?? null;
 			if (card) {
 				requestAnimationFrame(() => revealInDocument(card, { block: "start", inline: "nearest", behavior: "auto" }));
 				this.lastScrolledWaypoint = openWaypoint;

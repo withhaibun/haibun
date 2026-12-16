@@ -39,8 +39,8 @@ describe("buildGraphModelFromQuads", () => {
 		]);
 		const e1 = model.nodes.find((n) => n.id === "e1");
 		expect(e1?.properties).toEqual({ name: "Meeting", image: "https://x/p.png", startDate: "2026-01-02" });
-		expect(e1?.properties?.attributedTo).toBeUndefined();
-		expect(e1?.properties?._seqPath).toBeUndefined();
+		expect(e1?.properties.attributedTo).toBeUndefined();
+		expect(e1?.properties._seqPath).toBeUndefined();
 	});
 
 	it("gives a node carrying only edges an empty set of properties", () => {
@@ -86,19 +86,19 @@ describe("HypermediaRole merge (roleRels)", () => {
 			[q("vc1", "name", "Permit", "Record"), q("vc1", "subject", "did:keeper", "Record", "Principal"), q("vc1", "maker", "did:maker", "Record", "Principal"), ...principals],
 			{ roleRels: ["maker", "subject"] },
 		);
-		expect(model.nodes.find((n) => n.id === "vc1")?.properties?.[HYPERMEDIA_ROLE_KEY]).toBe("did:maker"); // maker outranks subject
+		expect(model.nodes.find((n) => n.id === "vc1")?.properties[HYPERMEDIA_ROLE_KEY]).toBe("did:maker"); // maker outranks subject
 	});
 
 	it("makes a party (a role-edge target) its own role, so it gets its own container", () => {
 		const model = buildGraphModelFromQuads([q("vc1", "name", "Permit", "Record"), q("vc1", "maker", "did:maker", "Record", "Principal"), ...principals], { roleRels: ["maker"] });
-		expect(model.nodes.find((n) => n.id === "did:maker")?.properties?.[HYPERMEDIA_ROLE_KEY]).toBe("did:maker"); // the maker party groups with itself
-		expect(model.nodes.find((n) => n.id === "vc1")?.properties?.[HYPERMEDIA_ROLE_KEY]).toBe("did:maker"); // its record joins it
-		expect(model.nodes.find((n) => n.id === "did:keeper")?.properties?.[HYPERMEDIA_ROLE_KEY]).toBeUndefined(); // not a target here → unattributed
+		expect(model.nodes.find((n) => n.id === "did:maker")?.properties[HYPERMEDIA_ROLE_KEY]).toBe("did:maker"); // the maker party groups with itself
+		expect(model.nodes.find((n) => n.id === "vc1")?.properties[HYPERMEDIA_ROLE_KEY]).toBe("did:maker"); // its record joins it
+		expect(model.nodes.find((n) => n.id === "did:keeper")?.properties[HYPERMEDIA_ROLE_KEY]).toBeUndefined(); // not a target here → unattributed
 	});
 
 	it("leaves a node without a matching role edge unattributed (without a role key)", () => {
 		const model = buildGraphModelFromQuads([q("e1", "name", "Hi", "Email")], { roleRels: ["maker"] });
-		expect(model.nodes.find((n) => n.id === "e1")?.properties?.[HYPERMEDIA_ROLE_KEY]).toBeUndefined();
+		expect(model.nodes.find((n) => n.id === "e1")?.properties[HYPERMEDIA_ROLE_KEY]).toBeUndefined();
 	});
 
 	it("records EACH actor edge on properties[predicate], so any predicate is a groupable axis, not just the winner", () => {
@@ -107,13 +107,13 @@ describe("HypermediaRole merge (roleRels)", () => {
 			{ roleRels: ["maker", "keeper"] },
 		);
 		const vc = model.nodes.find((n) => n.id === "vc1");
-		expect(vc?.properties?.maker).toBe("did:maker"); // group by "maker" specifically…
-		expect(vc?.properties?.keeper).toBe("did:keeper"); // …AND by "keeper": both kept, so both actor roles stay expressible
+		expect(vc?.properties.maker).toBe("did:maker"); // group by "maker" specifically…
+		expect(vc?.properties.keeper).toBe("did:keeper"); // …AND by "keeper": both kept, so both actor roles stay expressible
 	});
 
 	it("does not merge when roleRels is absent (backward-compatible)", () => {
 		const model = buildGraphModelFromQuads([q("vc1", "name", "Permit", "Record"), q("vc1", "maker", "did:maker", "Record", "Principal"), ...principals]);
-		expect(model.nodes.find((n) => n.id === "vc1")?.properties?.[HYPERMEDIA_ROLE_KEY]).toBeUndefined();
+		expect(model.nodes.find((n) => n.id === "vc1")?.properties[HYPERMEDIA_ROLE_KEY]).toBeUndefined();
 	});
 });
 
@@ -128,7 +128,7 @@ describe("role placement honours the injected priority order", () => {
 			],
 			{ roleRels: TEST_ROLE_ORDER },
 		);
-		expect(model.nodes.find((n) => n.id === "r1")?.properties?.[HYPERMEDIA_ROLE_KEY]).toBe("p:keeper");
+		expect(model.nodes.find((n) => n.id === "r1")?.properties[HYPERMEDIA_ROLE_KEY]).toBe("p:keeper");
 	});
 
 	it("the SOURCE actor outranks the record's subject: the subject is a relation, not the container", () => {
@@ -142,14 +142,14 @@ describe("role placement honours the injected priority order", () => {
 			],
 			{ roleRels: TEST_ROLE_ORDER },
 		);
-		expect(model.nodes.find((n) => n.id === "r1")?.properties?.[HYPERMEDIA_ROLE_KEY]).toBe("p:maker"); // maker outranks subjectOf
+		expect(model.nodes.find((n) => n.id === "r1")?.properties[HYPERMEDIA_ROLE_KEY]).toBe("p:maker"); // maker outranks subjectOf
 	});
 
 	it("an ordinary record (without consumer edges) still groups by its author", () => {
 		const model = buildGraphModelFromQuads([q("e1", "name", "Hi", "Email"), q("e1", "author", "p1", "Email", "Person"), q("p1", "name", "Alice", "Person")], {
 			roleRels: TEST_ROLE_ORDER,
 		});
-		expect(model.nodes.find((n) => n.id === "e1")?.properties?.[HYPERMEDIA_ROLE_KEY]).toBe("p1");
+		expect(model.nodes.find((n) => n.id === "e1")?.properties[HYPERMEDIA_ROLE_KEY]).toBe("p1");
 	});
 
 	it("a published artifact groups under its top-priority publication target, not its controller", () => {
@@ -163,8 +163,8 @@ describe("role placement honours the injected priority order", () => {
 			],
 			{ roleRels: TEST_ROLE_ORDER },
 		);
-		expect(model.nodes.find((n) => n.id === "a1")?.properties?.[HYPERMEDIA_ROLE_KEY]).toBe("site:archive"); // the publication target outranks the controller
-		expect(model.nodes.find((n) => n.id === "site:archive")?.properties?.[HYPERMEDIA_ROLE_KEY]).toBe("site:archive"); // the archive is its own container
+		expect(model.nodes.find((n) => n.id === "a1")?.properties[HYPERMEDIA_ROLE_KEY]).toBe("site:archive"); // the publication target outranks the controller
+		expect(model.nodes.find((n) => n.id === "site:archive")?.properties[HYPERMEDIA_ROLE_KEY]).toBe("site:archive"); // the archive is its own container
 	});
 });
 
@@ -182,13 +182,13 @@ describe("serving-site merge (SITE_KEY)", () => {
 			},
 		];
 		const model = buildGraphModelFromQuads([q("e1", "name", "E1", "Document"), q("r1", "name", "R1", "Document")], { clusters, site: "did:site:main" });
-		expect(model.nodes.find((n) => n.id === "e1")?.properties?.[SITE_KEY]).toBe("did:site:main");
-		expect(model.nodes.find((n) => n.id === "r1")?.properties?.[SITE_KEY]).toBe("did:site:remote.1");
+		expect(model.nodes.find((n) => n.id === "e1")?.properties[SITE_KEY]).toBe("did:site:main");
+		expect(model.nodes.find((n) => n.id === "r1")?.properties[SITE_KEY]).toBe("did:site:remote.1");
 	});
 
 	it("doesn't merge a site into a node when the response doesn't carry one (offline snapshots, plain quad tests)", () => {
 		const model = buildGraphModelFromQuads([q("e1", "name", "E1", "Document")]);
-		expect(model.nodes.find((n) => n.id === "e1")?.properties?.[SITE_KEY]).toBeUndefined();
+		expect(model.nodes.find((n) => n.id === "e1")?.properties[SITE_KEY]).toBeUndefined();
 	});
 });
 

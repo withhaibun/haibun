@@ -47,7 +47,7 @@ describe("WayfareStepper", () => {
 				content: [wayfareHeading("Set it"), 'set it to "yes"', 'waypoint It is set with variable it is "yes"', "ensure It is set"].join("\n"),
 			});
 			const result = await passWithDefaults([feature("/features/a.feature"), feature("/features/b.feature")], [VariablesStepper, WayfareStepper, LogicStepper]);
-			expect(result.ok, result.failure?.error?.message).toBe(true);
+			expect(result.ok, result.failure?.error.message).toBe(true);
 		});
 
 		it("is refused where its wayfare's title, which is its description, is empty", async () => {
@@ -129,7 +129,7 @@ ensure Greeted {guest}
 variable Ada greeted is "yes"`,
 			};
 			const result = await passWithDefaults([feature], [VariablesStepper, WayfareStepper, Haibun, LogicStepper]);
-			expect(result.ok, result.failure?.error?.message).toBe(true);
+			expect(result.ok, result.failure?.error.message).toBe(true);
 		});
 
 		it("reads an argument as its value where a variable has that value as its name, and reads that variable where the line names it in backticks", async () => {
@@ -147,7 +147,7 @@ variable noted is "Ada"
 variable held is "another value"`,
 			};
 			const result = await passWithDefaults([feature], [VariablesStepper, WayfareStepper, Haibun, LogicStepper]);
-			expect(result.ok, result.failure?.error?.message).toBe(true);
+			expect(result.ok, result.failure?.error.message).toBe(true);
 		});
 	});
 
@@ -157,7 +157,7 @@ variable held is "another value"`,
 			const result = await passWithDefaults(feature, [WayfareStepper, VariablesStepper, Haibun, LogicStepper]);
 			expect(result.ok).toBe(false);
 			expect(result.failure?.error.message).toMatch(/"The ring is closed" \(\S+:2\) applies "The link is made" \(\S+:3\) applies "The ring is closed"/);
-			expect(result.featureResults ?? [], "a feature doesn't start").toEqual([]);
+			expect(result.featureResults, "a feature doesn't start").toEqual([]);
 		});
 	});
 });

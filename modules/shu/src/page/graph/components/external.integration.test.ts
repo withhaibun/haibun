@@ -4,7 +4,7 @@
  * the nodes its host previews; and a node the reader opens is reported to the host, which holds what its nodes name,
  * rather than opened as a record. Each is read as the graph's reading states it.
  */
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { beforeAll, expect, test } from "vitest";
 import { SHU_EVENT } from "../../../domains/elements.js";
 import type { TGraphPresenter } from "../../ports.js";
 import { mountPolymorphicPage, type TMountedPage } from "../../../test/polymorphic-page.js";
@@ -22,9 +22,8 @@ let mounted: TMountedPage;
 
 beforeAll(async () => {
 	mounted = await mountPolymorphicPage({ external: true });
+	return () => mounted.close();
 }, 90_000);
-
-afterAll(() => mounted?.close());
 
 /** The host's side of the embedded graph: what it calls on the view. */
 const host = <A>(fn: (embedded: TGraphPresenter, arg: A) => void, arg: A) =>

@@ -273,7 +273,7 @@ export class ServerHono implements IWebServer {
 	/** Idempotent mount: no-op if the exact path is already mounted for the method. Use for
 	 *  routes that may legitimately be registered by repeated step invocations within a feature. */
 	addRouteIfAbsent(type: TRouteTypes, path: string, purpose: TRoutePurpose, ...handlers: TRequestHandler[]): void {
-		if (this._mounted[type]?.[path]) return;
+		if (this._mounted[type][path]) return;
 		this.addRoute(type, path, purpose, ...handlers);
 	}
 
@@ -312,12 +312,8 @@ export class ServerHono implements IWebServer {
 					const files = readdirSync(fullPath);
 					return c.html(this.generateDirectoryListing(requestPath === "" ? ROOT : requestPath, files, mountAt));
 				}
-				let notFoundCalled = false;
-				const response = await serveStatic({ root: folder })(c, () => {
-					notFoundCalled = true;
-					return Promise.resolve();
-				});
-				return notFoundCalled || !response ? c.notFound() : response;
+				const response = await serveStatic({ root: folder })(c, () => Promise.resolve());
+				return response ?? c.notFound();
 			},
 		);
 		this.mount("get", mountAt, folder, purpose);
@@ -345,7 +341,7 @@ export class ServerHono implements IWebServer {
 	}
 
 	private validatePurpose(purpose: TRoutePurpose): void {
-		if (!purpose || typeof purpose.description !== "string" || purpose.description.trim() === "") {
+		if (purpose.description.trim() === "") {
 			throw new Error("ServerHono: route purpose.description is required (cannot mount an endpoint without a purpose)");
 		}
 	}

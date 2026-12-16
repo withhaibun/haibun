@@ -152,7 +152,7 @@ function declaredIn(stepper: AStepper, key: string, pattern: string | undefined)
 	let declared = { stepper: constructorName(stepper), phrases: declaredPhrases(stepper) };
 	for (let parent = Object.getPrototypeOf(stepper.constructor); parent?.prototype instanceof Object && parent.name !== "AStepper"; parent = Object.getPrototypeOf(parent)) {
 		const instance = new parent() as AStepper;
-		const step = instance.steps?.[key];
+		const step = instance.steps[key];
 		if (step === undefined || (step.gwta ?? step.exact) !== pattern) break;
 		declared = { stepper: parent.name, phrases: declaredPhrases(instance) };
 	}
@@ -215,7 +215,7 @@ function statedIn(files: readonly TFileText[]): TStated {
 const FIRST_WORD = /^[a-z][\w'-]*/i;
 
 /** The ends of a line that a statement nested in it can state: the line, and its text after each space. */
-const endsOf = (line: string): string[] => [line, ...[...line.matchAll(/ /g)].map((space) => line.slice((space.index ?? 0) + 1))];
+const endsOf = (line: string): string[] => [line, ...[...line.matchAll(/ /g)].map((space) => line.slice(space.index + 1))];
 
 /** How many lines state each step, by its stepper and key: a line states a step where the step's pattern matches the line or
  *  the end of it that follows a space, which is where a statement nested in the line is stated. */
@@ -549,13 +549,13 @@ export function ungrammaticalPatterns(steps: readonly TDeclaredStep[]): TFound[]
 		// The pattern's own words: each placeholder becomes empty braces, so a placeholder's domain, which names a type, is read
 		// as neither a word of the phrase nor a place a comma may stand.
 		const words = pattern.replace(/\{[^{}]*\}/g, "{}");
-		const proseCommas = [...words.matchAll(/,/g)].filter((comma) => !/^\s*\{/.test(words.slice((comma.index ?? 0) + 1)));
+		const proseCommas = [...words.matchAll(/,/g)].filter((comma) => !/^\s*\{/.test(words.slice(comma.index + 1)));
 		return [
 			...RESERVED_OPERATORS.filter((operator) => holdsWord(words, operator)).map((operator) => ({ file, finding: `${RESERVED_OPERATOR}: ${name} (${operator})` })),
 			...(IMPLICATION.every((word) => holdsWord(words, word)) ? [{ file, finding: `${RESERVED_OPERATOR}: ${name} (${IMPLICATION.join(" … ")})` }] : []),
 			...(MODAL_DURATION.test(words) ? [{ file, finding: `${RESERVED_OPERATOR}: ${name} (within or after a duration)` }] : []),
 			...proseCommas.map(({ index }) => {
-				const after = words.slice((index ?? 0) + 1);
+				const after = words.slice(index + 1);
 				return { file, finding: `${PROSE_COMMA}: ${name} (before "${after.match(/^\s*([\w'-]+)/)?.[1] ?? "the end of the line"}")` };
 			}),
 			...(declaresComparison

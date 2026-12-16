@@ -367,7 +367,7 @@ export abstract class OwnLayerStore {
 	/** Refuses the removal of a quad at a level that the caller doesn't write. */
 	protected removableAtLevels(quads: TQuad[]): TQuad[] {
 		const bound = this.levels?.writeBound();
-		if (bound && !writesAtEveryLevel(bound)) for (const q of quads) if (q.accessLevel) writtenAt(q.accessLevel, undefined, bound);
+		if (bound && !writesAtEveryLevel(bound)) for (const q of quads) writtenAt(q.accessLevel, undefined, bound);
 		return quads;
 	}
 

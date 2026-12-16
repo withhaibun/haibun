@@ -40,9 +40,12 @@ class StubResizeObserver {
 export function provideLayout(): void {
 	installTestMediaQueries();
 	(globalThis as { ResizeObserver?: unknown }).ResizeObserver ??= StubResizeObserver;
-	Range.prototype.getClientRects ??= () => [] as unknown as DOMRectList;
-	Range.prototype.getBoundingClientRect ??= () => new DOMRect();
-	Element.prototype.scrollBy ??= () => undefined;
+	// jsdom's prototypes lack the layout methods their declarations state, so each is read as one it may lack.
+	const range: Partial<Range> = Range.prototype;
+	const element: Partial<Element> = Element.prototype;
+	range.getClientRects ??= () => [] as unknown as DOMRectList;
+	range.getBoundingClientRect ??= () => new DOMRect();
+	element.scrollBy ??= () => undefined;
 }
 
 /** Provides media queries without assigning a viewport or motion preference. A test can install a matching query first. */

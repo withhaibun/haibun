@@ -138,7 +138,7 @@ export function linkTpl<C extends string | TemplateResult>(href: string | undefi
 export function revealNamedElement(from: Node, id: string): boolean {
 	const selector = `[${HEADING_ANCHOR_ATTRIBUTE}="${CSS.escape(id)}"], [id="${CSS.escape(id)}"]`;
 	for (let root = from.getRootNode(); ; ) {
-		const found = (root as ParentNode).querySelector?.(selector);
+		const found = (root as ParentNode).querySelector(selector);
 		if (found) {
 			revealInDocument(found, { block: "start", inline: "nearest", behavior: "smooth" });
 			return true;

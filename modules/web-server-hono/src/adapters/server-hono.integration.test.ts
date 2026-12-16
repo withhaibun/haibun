@@ -71,12 +71,6 @@ describe("ServerHono", () => {
 			expect(() => server.addRoute("get", "/test<script>", P, (c) => c.text("ok"))).toThrow("illegal characters");
 		});
 
-		it("throws when purpose is missing", () => {
-			expect(() => (server as unknown as { addRoute: (...a: unknown[]) => void }).addRoute("get", "/test2", undefined, (c: unknown) => c)).toThrow(
-				"purpose.description is required",
-			);
-		});
-
 		it("throws when purpose.description is empty", () => {
 			expect(() => server.addRoute("get", "/test3", { description: "" }, (c) => c.text("ok"))).toThrow("purpose.description is required");
 		});

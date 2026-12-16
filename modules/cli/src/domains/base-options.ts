@@ -40,7 +40,7 @@ export class BaseOptions implements IHasOptions {
 		ENV: {
 			desc: "pass variables: var=value[,var2=value]",
 			parse: (input: string, cur: TEnvVariables) => {
-				const pairs = input?.split(",");
+				const pairs = input.split(",");
 				const env: TEnvVariables = { ...cur };
 				for (const pair of pairs) {
 					const [k, v] = pair.split("=").map((i) => i.trim());

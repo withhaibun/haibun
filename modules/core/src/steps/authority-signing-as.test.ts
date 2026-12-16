@@ -29,7 +29,7 @@ async function steppedWithInvoker(holder?: string) {
 describe("AuthorityStepper signingAs", () => {
 	it("chooses a held signer stated by the registered invoker's signers()", async () => {
 		const stepper = await steppedWithInvoker(HELD);
-		const within = (await stepper.steps.signingAs.context?.({ key: { id: HELD }, statement: undefined } as never, undefined as never)) as (run: () => unknown) => unknown;
+		const within = (await stepper.steps.signingAs.context({ key: { id: HELD }, statement: undefined } as never, undefined as never)) as (run: () => unknown) => unknown;
 		expect(callSigner(), "no key is named outside the step").toBeUndefined();
 		expect(within(() => callSigner())).toBe(HELD);
 	});
@@ -39,7 +39,7 @@ describe("AuthorityStepper signingAs", () => {
 			const stepper = await steppedWithInvoker(holder);
 			const refused = (() => {
 				try {
-					void stepper.steps.signingAs.context?.({ key: { id: UNHELD }, statement: undefined } as never, undefined as never);
+					void stepper.steps.signingAs.context({ key: { id: UNHELD }, statement: undefined } as never, undefined as never);
 				} catch (err) {
 					return refusalCarried(err);
 				}
@@ -55,7 +55,7 @@ describe("AuthorityStepper signingAs", () => {
 		const stepper = await steppedWithInvoker(HELD);
 		const caller = "did:key:remote-caller";
 		const opened = await runInCall(verifiedCallerAt({ held: ["*"], principal: caller }), () =>
-			stepper.steps.signingAs.context?.({ key: { id: HELD }, statement: undefined } as never, undefined as never),
+			stepper.steps.signingAs.context({ key: { id: HELD }, statement: undefined } as never, undefined as never),
 		);
 		expect(opened).toEqual({ refused: { cause: REFUSAL_CAUSE.unheld, ref: { persistedAs: PRINCIPAL_LABEL, id: HELD }, holder: caller }, remedy: PROVE_KEY });
 	});

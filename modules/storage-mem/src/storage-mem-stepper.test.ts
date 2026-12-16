@@ -36,7 +36,7 @@ describe("AStorage steppers", () => {
 		const world = getDefaultWorld();
 		await storageMem.setWorld(world, []);
 		storageMem.volume.writeFileSync("/test.txt", "hello world");
-		const res = await storageMem.steps.readFile?.action({ where: "/test.txt" });
+		const res = await storageMem.steps.readFile.action({ where: "/test.txt" });
 		expect(res.ok).toBe(true);
 		expect(res.products?.contents).toEqual("hello world");
 	});
@@ -51,7 +51,7 @@ describe("AStorage steppers", () => {
 		storageMem.volume.writeFileSync("/recent.txt", "new");
 
 		// Should pass for 1 minute
-		let res = await storageMem.steps.fileIsRecent?.action({ where: "/recent.txt", minutes: 1 });
+		let res = await storageMem.steps.fileIsRecent.action({ where: "/recent.txt", minutes: 1 });
 		expect(res).toEqual(OK);
 
 		// Advance time by 5 minutes
@@ -59,11 +59,11 @@ describe("AStorage steppers", () => {
 		vi.setSystemTime(now + 5 * 60 * 1000);
 
 		// Should fail for 2 minutes
-		res = await storageMem.steps.fileIsRecent?.action({ where: "/recent.txt", minutes: 2 });
+		res = await storageMem.steps.fileIsRecent.action({ where: "/recent.txt", minutes: 2 });
 		expect(res.ok).toBe(false);
 
 		// Should pass for 10 minutes
-		res = await storageMem.steps.fileIsRecent?.action({ where: "/recent.txt", minutes: 10 });
+		res = await storageMem.steps.fileIsRecent.action({ where: "/recent.txt", minutes: 10 });
 		expect(res).toEqual(OK);
 	});
 

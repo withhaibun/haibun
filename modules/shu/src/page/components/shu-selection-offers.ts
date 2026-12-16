@@ -234,7 +234,7 @@ export class ShuSelectionOffers extends ShuElement<typeof EmptyStateSchema> {
 	 *  there the controls render in place, and a browser shows the layer. */
 	protected override updated(): void {
 		const controls = this.renderRoot.querySelector<HTMLElement>("[popover]");
-		if (controls === null || controls === undefined) return;
+		if (controls === null) return;
 		if (typeof controls.showPopover === "function" && !controls.matches(":popover-open")) controls.showPopover();
 		// The field takes the keyboard's focus as it opens, so the note lands where the reader types it without a press into the field,
 		// which would settle a selection of its own on the way.

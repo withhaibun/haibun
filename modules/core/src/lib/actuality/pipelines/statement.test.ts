@@ -60,7 +60,7 @@ describe("statement type", () => {
 		const feature = { path: "/features/test.feature", content: "do alpha" };
 		const result = await passWithDefaults([feature], [StatementTestStepper, LogicStepper], DEF_PROTO_OPTIONS, []);
 		expect(result.ok).toBe(true);
-		const firstFeature = result.featureResults?.[0];
+		const firstFeature = result.featureResults[0];
 		if (!firstFeature) throw new Error("Missing feature result");
 		const stepResults = firstFeature.stepResults;
 		const parentStep = stepResults.find((s) => s.in === "do alpha");
@@ -75,7 +75,7 @@ describe("statement type", () => {
 		const feature = { path: "/features/test.feature", content: "Scenario: first\ndo alpha\nalpha\nScenario: second\nbeta" };
 		const result = await passWithDefaults([feature], [StatementTestStepper, Haibun, LogicStepper], DEF_PROTO_OPTIONS, []);
 		expect(result.ok).toBe(true);
-		const firstFeature = result.featureResults?.[0];
+		const firstFeature = result.featureResults[0];
 		if (!firstFeature) throw new Error("Missing feature result");
 		const steps = firstFeature.stepResults;
 		// seqPath layout: [hostId, featureNum, scenarioNum, stepSeq, ...substep]

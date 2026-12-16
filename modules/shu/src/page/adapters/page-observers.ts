@@ -11,7 +11,7 @@ export function browserObservers(page: Window & typeof globalThis): TPageObserve
 	return {
 		refusedScripts: (fn) => page.document.addEventListener("securitypolicyviolation", fn),
 		longFrames: (fn) => {
-			if (!page.PerformanceObserver?.supportedEntryTypes?.includes(LONG_FRAME)) return false;
+			if (!page.PerformanceObserver.supportedEntryTypes.includes(LONG_FRAME)) return false;
 			new page.PerformanceObserver((list) =>
 				list.getEntries().forEach((entry) => {
 					if (!isLongFrame(entry)) throw new Error(`a ${LONG_FRAME} entry doesn't state the fields a long frame states: ${JSON.stringify(entry.toJSON())}`);

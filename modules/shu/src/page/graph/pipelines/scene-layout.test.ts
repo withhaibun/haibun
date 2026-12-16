@@ -301,7 +301,7 @@ describe("the layered views of the mailbox", () => {
 			for (const n of layout.nodes) {
 				const target = layout.renderType.lanePlacement(n.id);
 				if (target === undefined) continue;
-				const rank = Math.round(along({ x: target.x ?? 0, y: target.y }));
+				const rank = Math.round(along({ x: target.x, y: target.y }));
 				ranks.set(rank, [...(ranks.get(rank) ?? []), along(n)]);
 			}
 			const bands = [...ranks].sort(([a], [b]) => a - b).map(([, at]) => ({ mean: at.reduce((sum, v) => sum + v, 0) / at.length, least: Math.min(...at), most: Math.max(...at) }));

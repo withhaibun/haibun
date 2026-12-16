@@ -40,7 +40,7 @@ describe("WayfareStepper runs the steps after an ensure", () => {
 	it.each(["The table is laid", "A table is laid"])("ensures a waypoint whose name starts with an article: %s", async (name) => {
 		const content = [wayfareHeading("Lay the table"), 'set laid to "yes"', `waypoint ${name} with variable laid is "yes"`, `ensure ${name}`].join("\n");
 		const result = await passWithDefaults([{ path: "/features/test.feature", content }], steppers);
-		expect(result.ok, result.failure?.error?.message).toBe(true);
+		expect(result.ok, result.failure?.error.message).toBe(true);
 	});
 
 	it("should run steps following a satisfied ensure (when remediation ran)", async () => {
@@ -70,8 +70,8 @@ describe("WayfareStepper runs the steps after an ensure", () => {
 		const wayfare = (proof: string) =>
 			[wayfareHeading("Lay the table"), 'set laid to "yes"', "fails", `waypoint The table is laid with ${proof}`, "ensure The table is laid"].join("\n");
 		const held = await passWithDefaults([{ path: "/features/test.feature", content: wayfare('variable laid is "yes"') }], [...steppers, TestSteps]);
-		expect(held.ok, held.failure?.error?.message).toBe(true);
+		expect(held.ok, held.failure?.error.message).toBe(true);
 		const refuted = await failWithDefaults([{ path: "/features/test.feature", content: wayfare('variable laid is "no"') }], [...steppers, TestSteps]);
-		expect(refuted.failure?.error?.message).toContain("test fail");
+		expect(refuted.failure?.error.message).toContain("test fail");
 	});
 });

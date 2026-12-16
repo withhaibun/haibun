@@ -169,7 +169,7 @@ describe("a selected card's counts", () => {
 	it("names a reference in its scope after the relation that reaches it, so the reference doesn't read as the card's subject", async () => {
 		const scope = { field: "context", relation: "Posted in", shown: { address: { persistedAs: NOTE, id: "roadmap" }, text: "Roadmap" } };
 		const card = await mount({ ...modelOf(undefined), scope }, false);
-		expect(card.shadowRoot?.querySelector(".scope")?.textContent?.replace(/\s+/g, " ").trim()).toBe("Posted in Roadmap");
+		expect(card.shadowRoot?.querySelector(".scope")?.textContent.replace(/\s+/g, " ").trim()).toBe("Posted in Roadmap");
 	});
 	const counted = (card: ShuRecordCard, target: string) => countsOf(card)?.querySelector<HTMLElement>(targetSelector(target));
 	const likes = (card: ShuRecordCard) => counted(card, SHU_TARGETS["card-count"](cardCountKey("likes")));
@@ -196,11 +196,11 @@ describe("a selected card's counts", () => {
 		card.place = place;
 		await card.updateComplete;
 		const branch = (): HTMLButtonElement | null | undefined => card.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["card-branch"]("n1")));
-		expect(branch()?.textContent?.trim()).toBe(statedCount(REPLIES_TALLY_LABEL, 2));
+		expect(branch()?.textContent.trim()).toBe(statedCount(REPLIES_TALLY_LABEL, 2));
 		expect(branch()?.getAttribute("aria-expanded")).toBe("true");
 		card.place = { ...place, collapsed: true };
 		await card.updateComplete;
-		expect(branch()?.textContent?.trim()).toBe(statedCount(REPLIES_TALLY_LABEL, 2));
+		expect(branch()?.textContent.trim()).toBe(statedCount(REPLIES_TALLY_LABEL, 2));
 		expect(branch()?.getAttribute("aria-expanded")).toBe("false");
 	});
 
@@ -270,7 +270,7 @@ describe("a selected card's counts", () => {
 		const atZero: TCardModel = { ...none, counts: none.counts.flatMap((count) => (count.buckets === undefined ? [{ ...count, total: 0 }] : [])) };
 		expect(likes(await mount(atZero, false)), "a card that isn't selected").toBeUndefined();
 		document.body.replaceChildren();
-		expect(likes(await mount(atZero, true))?.textContent?.trim()).toBe("♥ 0");
+		expect(likes(await mount(atZero, true))?.textContent.trim()).toBe("♥ 0");
 	});
 
 	it("shows the refuted badge of a record whose claim a person corrected, and none where no correction holds or its read didn't read one", async () => {
@@ -298,7 +298,7 @@ describe("a selected card's counts", () => {
 	it("shows the unknown badge of a record a page read from its held copy, with why its staleness is unknown, and no badge of a current one", async () => {
 		const held = await mount({ ...modelOf(undefined), stale: { unread: STALENESS_UNREAD.heldCopy } }, false);
 		const badge = held.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["record-staleness"]("n1")));
-		expect(badge?.textContent?.trim()).toBe(`${BADGE_MARK.unknown} ${BADGE_STATE.unknown}`);
+		expect(badge?.textContent.trim()).toBe(`${BADGE_MARK.unknown} ${BADGE_STATE.unknown}`);
 		expect(badge?.getAttribute("aria-label")).toBe(`${BADGE_STATE.unknown}: ${stalenessBadge({ unread: STALENESS_UNREAD.heldCopy }, { persistedAs: NOTE, id: "n1" })?.sentence}`);
 		document.body.replaceChildren();
 		const current = await mount(modelOf(undefined), false);

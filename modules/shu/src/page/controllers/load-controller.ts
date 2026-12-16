@@ -121,13 +121,19 @@ export class LoadController<T> implements ReactiveController {
 	 *  read under way is noted and one read follows that read, so a stream of changes doesn't stop each read before it ends, and the
 	 *  site computes one read of the view at a time. `run` and `refresh` start a read of another question, and stop the read
 	 *  under way. Returns the refusal of the last read where it failed, and undefined otherwise. */
+	/** Whether what the read reads changed during a read, and no read is under way. A method, so each loop of `reread` reads the
+	 *  fields as the read that just ended left them. */
+	#changedUnread(): boolean {
+		return this.#changed && this.#reading === undefined;
+	}
+
 	async reread(): Promise<TPageRefusal | undefined> {
 		if (this.#reading !== undefined) {
 			this.#changed = true;
 			return undefined;
 		}
 		let refused = await this.refresh();
-		while (this.#changed && this.#reading === undefined) refused = await this.refresh();
+		while (this.#changedUnread()) refused = await this.refresh();
 		return refused;
 	}
 

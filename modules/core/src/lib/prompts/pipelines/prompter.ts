@@ -22,7 +22,7 @@ export class Prompter {
 	}
 
 	async prompt(prompt: TPrompt): Promise<TPromptResponse> {
-		if (this.outstandingPrompts?.has?.(prompt.id)) {
+		if (this.outstandingPrompts.has(prompt.id)) {
 			return undefined;
 		}
 		if (this.subscribers.length === 0) {
@@ -35,7 +35,7 @@ export class Prompter {
 					.prompt(prompt)
 					.then((result) => {
 						if (result !== undefined) {
-							this.subscribers.forEach((s) => s.cancel && s.cancel(prompt.id));
+							this.subscribers.forEach((s) => s.cancel(prompt.id));
 							resolve(result);
 						} else {
 							if (++responded === this.subscribers.length) {

@@ -5,7 +5,7 @@
  * error. Each needs a layout, which only a browser computes.
  */
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { beforeAll, expect, test } from "vitest";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { RAIL_POSITION_MAX } from "../derivations/rail.js";
@@ -36,9 +36,8 @@ beforeAll(async () => {
 	);
 	await opened.page.goto(opened.url);
 	await opened.page.waitForFunction((call) => call in globalThis, VIRTUAL_COLUMN_PAGE.appendRows, { timeout: SHOWS_MS });
+	return () => opened.close();
 }, 60_000);
-
-afterAll(() => opened?.close());
 
 /** Appends rows to the column, each true where it shows content. */
 const append = (shows: boolean[]) =>

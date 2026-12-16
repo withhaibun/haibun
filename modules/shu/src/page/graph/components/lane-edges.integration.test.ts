@@ -3,7 +3,7 @@
  * its frames place the edges of the previous feed. A lane view draws an edge between the sides of its marks, so it reads each end's
  * mark from the node the library holds the edge to, which a frame in that moment finds though the new feed left that node out.
  */
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { beforeAll, expect, test } from "vitest";
 import { Access, LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { VIEW } from "../domains/views.js";
 import { modelIn, mountPolymorphicPage, type TMountedPage, type TQuadFed } from "../../../test/polymorphic-page.js";
@@ -27,9 +27,8 @@ beforeAll(async () => {
 	mounted = await mountPolymorphicPage();
 	await mounted.scene((scene, viewType) => scene.setConfig({ viewType }), VIEW.gantt);
 	await mounted.feed([...BREAD_QUADS, ...MILL_QUADS, ...DOUGH_QUADS]);
+	return () => mounted.close();
 }, 90_000);
-
-afterAll(() => mounted?.close());
 
 /** In the page: sets `model` on the view's scene and lays it out, which hands it to the library and runs the library's engine for the
  *  tween, then runs one of the library's frames before the library applies the feed, and returns what the frame threw, or null. */

@@ -332,7 +332,7 @@ export function refTargetOf(domain: TRegisteredDomain, domains: Record<string, T
  *  a reference don't name domains this way. */
 export function fieldRangesOf(domain: TRegisteredDomain | undefined, domains: Record<string, TRegisteredDomain>): string[] {
 	if (!domain?.topology || isPersisted(domain.topology) || refTargetOf(domain, domains) !== undefined) return [];
-	return domain.topology.ranges === undefined ? [] : Object.values(domain.topology.ranges);
+	return Object.values(domain.topology.ranges);
 }
 
 /** The key of the domain whose value is a reference to a record of the type a domain key names. */
@@ -391,7 +391,7 @@ export const registerStepperNames = (world: TWorld, names: string[]) => {
 	countRegistration(world.domains);
 };
 
-export const asDomainKey = (domains: string[]) => domains?.sort().join(DOMAIN_UNION);
+export const asDomainKey = (domains: string[]) => domains.sort().join(DOMAIN_UNION);
 
 /** The key of a union of two or more domains: its parts joined by DOMAIN_UNION. A step's parameter of a union domain receives
  *  the resolved TStepValue, and `declareSteps` reads that from this type. */
@@ -411,7 +411,7 @@ export const paramDomainKey = (declared: string): string => normalizeDomainKey(a
 export const normalizeDomainKey = (domain: string) => {
 	// Split on the union separator, not on '/' which is used in variable names
 	const parts = domain
-		?.split(DOMAIN_UNION)
+		.split(DOMAIN_UNION)
 		.map((selector) => selector.trim())
 		.filter(Boolean);
 	const normalized = asDomainKey(parts);
@@ -466,7 +466,7 @@ export const createEnumDomainDefinition = ({ name, values, description, ordered 
 function outsideIdentityError(topology: THypermediaTopology, schema: z.ZodType): string | undefined {
 	const SAME_AS = LinkRelations.SAME_AS.rel;
 	const inSchema = unwrapToShape(schema)?.[SAME_AS] !== undefined;
-	const declared = topology.properties?.[SAME_AS] !== undefined || topology.edges?.[SAME_AS] !== undefined;
+	const declared = topology.properties[SAME_AS] !== undefined || topology.edges?.[SAME_AS] !== undefined;
 	if (inSchema === declared) return undefined;
 	return `The type ${topology.persistedAs} ${inSchema ? "states" : "declares"} ${SAME_AS} and doesn't ${inSchema ? "declare" : "state"} it. A type with outside identities composes OutsideIdentityPart and declares ${SAME_AS} as a property; a type without them does neither.`;
 }

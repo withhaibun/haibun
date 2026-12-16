@@ -23,7 +23,7 @@ import { COLUMN_PARAM, hashOf, hashParams, hashWithColumns, SCENE_PARAM, splitPa
 import type { THaibunEvent } from "@haibun/core/lib/domains/protocol.js";
 import { carriedActuality } from "../page/client-cache/pipelines/carried-actuality.js";
 import { buildReportHtml, inlineScriptsForView } from "../derivations/page-html.js";
-import { NOT_CLUSTERED, clusters, graphSource, sampleTaskStates } from "./graph-source.js";
+import { graphSource, sampleTaskStates } from "./graph-source.js";
 import { CLUSTERED_READ, type TCarriedSnapshot } from "../page/graph/domains/snapshot.js";
 import { carriedLabelFont } from "../derivations/carried-label-font.js";
 import { MATH_CODE_POINTS } from "../derivations/label-font-fallback.js";
@@ -82,7 +82,7 @@ export function openedAddressOf(event: THaibunEvent): string | undefined {
 	const values = (event as { stepValuesMap?: Record<string, { term?: unknown; value?: unknown }> }).stepValuesMap;
 	if (values === undefined) return undefined;
 	for (const held of Object.values(values)) {
-		const raw = held?.value ?? held?.term;
+		const raw = held.value ?? held.term;
 		if (typeof raw !== "string" || !URL.canParse(raw)) continue;
 		const url = new URL(raw);
 		const params = hashParams(url.hash);
@@ -142,7 +142,7 @@ async function viewProductsOf(scope: TReportScope): Promise<Record<string, unkno
 	const steppers = world.runtime.steppers as AStepper[];
 	const ctx = stepperContext(world, steppers);
 	for (const stepper of steppers) {
-		for (const name of REFRESHED_AT_THE_END.filter((one) => stepper.steps?.[one] !== undefined)) {
+		for (const name of REFRESHED_AT_THE_END.filter((one) => stepper.steps[one] !== undefined)) {
 			const key = stepMethodName(stepper, name);
 			const products = await productsIn(world, key, async () => (await runOutsideStep(() => callStepByName(ctx, key, NO_INPUT))).result);
 			if (products !== undefined) viewProducts[key] = products;
@@ -195,16 +195,15 @@ export async function reportHtml(scope: TReportScope): Promise<string> {
 	// Actuality's declarations ride in the cache as the registry, read as every caller reads them: every step, with whether
 	// the report's writer may call it, which for actuality's own report is every step.
 	const registry = stepDefinitions(world, runRegistry(world), shownTo());
-	const graph = clusters(world) ? await graphSource(world) : undefined;
-	if (graph === undefined) world.eventLogger.warn(`[shu report] ${NOT_CLUSTERED}, so a page that reads this report doesn't show a graph`);
+	const graph = await graphSource(world);
 	// The report carries the task states of every record of its graph under the clustered read's method, so a view that places tasks
 	// reads them offline as it reads them from the site.
-	const clusteredRead = (world.runtime.steppers as AStepper[]).find((stepper) => stepper.steps?.[CLUSTERED_READ] !== undefined);
-	if (graph !== undefined && clusteredRead !== undefined)
+	const clusteredRead = (world.runtime.steppers as AStepper[]).find((stepper) => stepper.steps[CLUSTERED_READ] !== undefined);
+	if (clusteredRead !== undefined)
 		viewProducts[stepMethodName(clusteredRead, CLUSTERED_READ)] = { taskStates: await sampleTaskStates(scope.taskStates, world, graph.clusters) } satisfies TCarriedSnapshot;
 	// Which views were open, the page reads from the records it carries. The report inlines the code those views need.
 	const shown = await world.shared.getStore().distinctPropertyValues(SEQ_PATH_LABEL, SEQ_PATH_FIELD.showed);
-	const savedScene = graph === undefined ? undefined : latestSceneId(graph.quads);
+	const savedScene = latestSceneId(graph.quads);
 	const graphShown = shown.values.some((view) => componentOfView(world.domains, view) === SHU_TAG.POLYMORPHIC_GRAPH_VIEW);
 	const viewHash = scope.pageHash ?? openedAt(scope.openedAddress, savedScene) ?? reportOpensAt(scope.queriedLabel, graphShown ? savedScene : undefined);
 	// The report carries the script of each view actuality showed, and of each view its address opens, so each opens from the file.
@@ -219,7 +218,7 @@ export async function reportHtml(scope: TReportScope): Promise<string> {
 		viewProducts,
 		viewHash,
 		actualityId: world.runtime.actualityId,
-		cache: carriedActuality(actualityFeatureOf(world.tag), registry, graph === undefined ? [] : graph.quads),
+		cache: carriedActuality(actualityFeatureOf(world.tag), registry, graph.quads),
 		labelFont: carriedLabelFont(scope.bundles.labelFont(), scope.bundles.labelFontRanges(), { font: scope.bundles.mathFont(), points: MATH_CODE_POINTS }),
 	} satisfies THydration;
 	const hydration = JSON.stringify(carried);

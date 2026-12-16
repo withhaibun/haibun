@@ -226,8 +226,8 @@ export function recordSteps(list: TStepList, label: string, id: string, recordLi
 
 	const matchesLabel = (domain: string): { matches: boolean; isRef: boolean } => {
 		if (list.domains[domain]?.persistedAs === label) return { matches: true, isRef: false };
-		if (list.concerns?.persisted?.[domain]?.label === label) return { matches: true, isRef: false };
-		const ref = list.concerns?.references?.[domain];
+		if (list.concerns.persisted[domain]?.label === label) return { matches: true, isRef: false };
+		const ref = list.concerns.references[domain];
 		if (ref?.targetPersistedAs === label) return { matches: true, isRef: true };
 		if (ref?.targetDomain && list.domains[ref.targetDomain]?.persistedAs === label) return { matches: true, isRef: true };
 		return { matches: false, isRef: false };

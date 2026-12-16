@@ -137,7 +137,7 @@ describe("shu-entity-column assumed field", () => {
 			if (found === null || found === undefined) throw new Error("the title's status isn't shown yet");
 			return found;
 		});
-		expect(status.textContent?.trim()).toBe(`${STATUS_MARK.assumed} ${STATEMENT_STATUS.assumed}`);
+		expect(status.textContent.trim()).toBe(`${STATUS_MARK.assumed} ${STATEMENT_STATUS.assumed}`);
 		expect(status.getAttribute("aria-label")).toBe(`${STATEMENT_STATUS.assumed}: the title rests on the passage that quotes it`);
 	});
 });
@@ -162,7 +162,7 @@ describe("shu-entity-column passage of an edited Body", () => {
 			if (found === null || found === undefined) throw new Error("the title's passage isn't shown yet");
 			return found;
 		});
-		expect(stale.textContent?.trim()).toBe(`${BADGE_MARK.stale} ${BADGE_STATE.stale}`);
+		expect(stale.textContent.trim()).toBe(`${BADGE_MARK.stale} ${BADGE_STATE.stale}`);
 		expect(stale.getAttribute("aria-label")).toBe(
 			`${BADGE_STATE.stale}: the title as Body b1 quotes it, which step ${EXTRACTING_STEP} extracted, and the Body changed after the passage quoted it`,
 		);

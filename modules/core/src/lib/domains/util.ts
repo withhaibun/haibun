@@ -21,7 +21,7 @@ export const isRefusal = <T>(read: T | { refused: string }): read is { refused: 
 
 /** Returns the term of the value at `key` in the step's stepValuesMap. Returns undefined where stepValuesMap doesn't contain `key`. */
 export function getStepTerm(featureStep: TFeatureStep, key: string): string | undefined {
-	return featureStep?.action?.stepValuesMap?.[key]?.term;
+	return featureStep.action.stepValuesMap?.[key]?.term;
 }
 
 export const basesFrom = (s: string | undefined): string[] => (s === undefined ? [] : s.split(",").map((b) => b.trim()));
@@ -126,7 +126,7 @@ export function errorDetail(err: unknown): string {
  *  in `inherited`, which a supervisor's environment passed to this process for steppers of its own. */
 export function verifyExtraOptions(inExtraOptions: TModuleOptions, csteppers: CStepper[], inherited: readonly string[]) {
 	const moduleOptions = { ...inExtraOptions };
-	Object.entries(moduleOptions)?.map(([option, value]) => {
+	Object.entries(moduleOptions).map(([option, value]) => {
 		const foundStepperParseResult = getStepperOptionValue(option, value, csteppers);
 
 		if (foundStepperParseResult === undefined) {
@@ -201,7 +201,7 @@ export function verifyRequiredOptions(steppers: CStepper[], options: TModuleOpti
 }
 
 export function getStepperOptionName(stepper: AStepper | CStepper, name: string) {
-	if ((stepper as CStepper)?.prototype) {
+	if ((stepper as CStepper).prototype) {
 		return getPre((stepper as CStepper).prototype) + name;
 	}
 	return getPre(stepper as AStepper) + name;
@@ -344,12 +344,7 @@ export const boolOrError = (val: string) => {
 	return { result: val === "true" };
 };
 
-export const stringOrError = (val: string) => {
-	if (val === undefined || val === null) {
-		return { parseError: `${String(val)} is not defined` };
-	}
-	return { result: val };
-};
+export const stringOrError = (val: string) => ({ result: val });
 
 /** A command a process runs without a shell: its executable and its arguments, each passed as it is. */
 export type TCommand = { executable: string; args: readonly string[] };
@@ -362,7 +357,7 @@ export const commandOrError = (val: string): { result: TCommand } | { parseError
 };
 
 export const optionOrError = (val: string, options: string[]) => {
-	if (val === undefined || val === null || !options.includes(val)) {
+	if (!options.includes(val)) {
 		return { parseError: `"${val}" is not defined or not one of ${JSON.stringify(options)} ` };
 	}
 	return { result: val };

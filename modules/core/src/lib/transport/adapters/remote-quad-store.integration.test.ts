@@ -192,7 +192,7 @@ describe("RemoteQuadStore", () => {
 		}
 		const result = await passWithDefaults("read a widget\n", [ReadsWidgets, ...(await getSteppers([LOGIC_STEPPER]))]);
 		expect(await backing.get("w-7", "colour", "Widget"), "the serving store holds the record").toBe("red");
-		const checks = result.featureResults?.[0]?.stepResults.at(-1)?.contract?.checks;
+		const checks = result.featureResults[0]?.stepResults.at(-1)?.contract?.checks;
 		expect(checks, "the step's record holds the check of the record the serving store wrote").toContain(`<${CHECK_NAMESPACE}${ASSUMED_CHECK}>`);
 		expect(checks, "which read the record's colour through the serving instance").toContain('"red"');
 	});

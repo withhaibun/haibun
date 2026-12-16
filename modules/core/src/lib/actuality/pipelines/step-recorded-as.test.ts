@@ -21,7 +21,7 @@ beforeAll(() => warmSteppers([KeepsAFile, LogicStepper]));
 describe("a value of a domain that declares what a record states for it", () => {
 	it("is stated in the step's record by the file's type and size, not by its bytes", async () => {
 		const result = await passWithDefaults(`keep "${NOTE_DATA}"`, [KeepsAFile, LogicStepper]);
-		const [step] = result.featureResults?.[0]?.stepResults ?? [];
+		const [step] = result.featureResults[0]?.stepResults ?? [];
 		expect(step?.in).toBe(`keep "a text/plain file of ${NOTE.length} bytes"`);
 		expect(JSON.stringify(result.featureResults), "the bytes aren't in any record of the step").not.toContain(NOTE_DATA);
 	});

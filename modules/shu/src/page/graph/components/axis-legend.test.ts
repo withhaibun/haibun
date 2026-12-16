@@ -32,7 +32,7 @@ const LEGEND: TAxisLegend = {
 const rendered = (legend: TAxisLegend) => {
 	const host = document.createElement("div");
 	render(axisLegendTpl(legend), host);
-	const lines = [...host.querySelectorAll(".axis-row")].map((row) => row.textContent?.replace(/\s+/g, " ").trim());
+	const lines = [...host.querySelectorAll(".axis-row")].map((row) => row.textContent.replace(/\s+/g, " ").trim());
 	const links = [...host.querySelectorAll("a")].map((link) => {
 		const pane = deepLinkOf(link.getAttribute("href") ?? "")?.pane;
 		if (pane?.paneType !== "filter-query") throw new Error(`the figure ${link.textContent} doesn't address a query of records`);

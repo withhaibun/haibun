@@ -55,7 +55,7 @@ export async function contractChecked(world: TWorld, step: TStepperStep, check: 
 	const domainOf = new Map(stepParts(step).map(({ name, domain }) => [name, domain]));
 	const parameters = Object.fromEntries(Object.entries(call.parameters).map(([name, value]) => [name, checkedValue(world, domainOf.get(name), value)]));
 	const products = call.products === undefined ? {} : { products: checkedValue(world, contractProducts(step).domain, call.products) };
-	const links = [...domainOf].flatMap(([name, domain]) => (domain !== undefined && normalizeDomainKey(domain) === DOMAIN_LINK ? [name] : []));
+	const links = [...domainOf].flatMap(([name, domain]) => (normalizeDomainKey(domain) === DOMAIN_LINK ? [name] : []));
 	const { verdicts, facts } = await proverOf(world).checkContract(world, checking, { ...call, parameters, ...products, links });
 	const checked = checkN3(check, facts);
 	const refusing = verdicts.find(({ verdict }) => verdict !== VERDICT.proved);

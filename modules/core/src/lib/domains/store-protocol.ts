@@ -144,13 +144,17 @@ export function storeMethods(getStore: () => IQuadStore): Record<string, TRpcMet
 	);
 }
 
+/** The store method a call's method names, or a refusal of a name a caller states that isn't one. */
+function storeMethodOf(method: string): TStoreMethod {
+	const name = method.slice(STORE_METHOD_PREFIX.length);
+	if (!Object.hasOwn(STORE_METHODS, name)) throw new Error(`${method} isn't a store method; the store methods are ${Object.keys(STORE_METHODS).join(", ")}`);
+	return name as TStoreMethod;
+}
+
 /** The capability a caller must hold for a store call. A call that changes the store requires store.write, and any other
  *  call requires store.read. */
 export function requiredStoreCapability(method: string): TAction {
-	const name = method.slice(STORE_METHOD_PREFIX.length) as TStoreMethod;
-	const def = STORE_METHODS[name];
-	if (!def) throw new Error(`${method} isn't a store method; the store methods are ${Object.keys(STORE_METHODS).join(", ")}`);
-	return def.write ? STORE_WRITE : STORE_READ;
+	return STORE_METHODS[storeMethodOf(method)].write ? STORE_WRITE : STORE_READ;
 }
 
 /** Returns the parameters of a store call, or throws the refusal of the first field its schema doesn't parse. */
@@ -164,8 +168,7 @@ function paramsOf<S extends z.ZodType>(schema: S, raw: unknown): z.output<S> {
  * Execute one store call against `store`. Params are validated against the wire contract, and an invalid shape is refused with its field and its issue.
  */
 export async function handleStoreCall(store: IQuadStore, method: string, rawParams: unknown): Promise<{ result: unknown }> {
-	const name = method.slice(STORE_METHOD_PREFIX.length) as TStoreMethod;
-	if (!STORE_METHODS[name]) throw new Error(`${method} isn't a store method; the store methods are ${Object.keys(STORE_METHODS).join(", ")}`);
+	const name = storeMethodOf(method);
 	switch (name) {
 		case WRITE_VERB.create:
 		case WRITE_VERB.merge: {

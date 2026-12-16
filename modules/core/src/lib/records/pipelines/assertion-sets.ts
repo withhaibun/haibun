@@ -36,6 +36,5 @@ export async function assumedSetOf(store: TRecordReader, address: TIndividualAdd
 	const { id, mode, testMode, members, accessLevel, generatedAtTime } = parsedRecord(AssertionSetSchema, label, fieldsOfNode(vertex, AssertionSetSchema), false);
 	const [maker, ...others] = referencedNames(vertex[ASSERTION_SET_EDGE.attributedTo]);
 	if (maker === undefined || others.length > 0) throw new Error(`the ${label} "${id}" names ${others.length + (maker === undefined ? 0 : 1)} makers, and the store states one`);
-	if (accessLevel === undefined) throw new Error(`the ${label} "${id}" doesn't state its level, which the store states as it writes it`);
 	return AssumedSetSchema.parse({ set: { label, id }, mode, testMode, members, maker, accessLevel, generatedAtTime });
 }

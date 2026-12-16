@@ -10,18 +10,20 @@ import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 export function browserClipboard(page: Window): TClipboard {
 	return {
 		copy: async ({ text, html }) => {
-			if (html !== undefined && page.navigator.clipboard?.write && typeof ClipboardItem === "function") {
+			// The declaration of `navigator.clipboard` doesn't state that a page outside a secure context lacks it.
+			const clipboard = "clipboard" in page.navigator ? page.navigator.clipboard : undefined;
+			if (html !== undefined && clipboard !== undefined && typeof ClipboardItem === "function") {
 				try {
 					const item = new ClipboardItem({ [MEDIA_TYPE.plain]: new Blob([text], { type: MEDIA_TYPE.plain }), [MEDIA_TYPE.html]: new Blob([html], { type: MEDIA_TYPE.html }) });
-					await page.navigator.clipboard.write([item]);
+					await clipboard.write([item]);
 					return true;
 				} catch {
 					// A page that refuses a write of HTML copies its text below.
 				}
 			}
-			if (page.navigator.clipboard?.writeText) {
+			if (clipboard !== undefined) {
 				try {
-					await page.navigator.clipboard.writeText(text);
+					await clipboard.writeText(text);
 					return true;
 				} catch {
 					// A page outside a secure context refuses the API, and copies through the text area below.

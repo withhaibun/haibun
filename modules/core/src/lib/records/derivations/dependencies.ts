@@ -49,7 +49,7 @@ export function isDependencyEdge(key: string, edge: TEdgeDef | undefined): boole
 	if (edge?.owns === true) return false;
 	const rel = edge?.rel === undefined ? key : edge.rel;
 	const iri = edge?.iri === undefined ? REL_CONTEXT[rel as TRel] : edge.iri;
-	return (iri !== undefined && DEPENDENCY_IRIS.has(iri)) || DISCOURSE.has(rel) || rel === LinkRelations.HAS_BODY.rel;
+	return DEPENDENCY_IRIS.has(iri) || DISCOURSE.has(rel) || rel === LinkRelations.HAS_BODY.rel;
 }
 
 /** A record that depends on another: its type, its id and its level. */

@@ -63,7 +63,7 @@ async function turn(el: HTMLElement, prompt = "ask something"): Promise<void> {
 	await (el as unknown as { updateComplete: Promise<unknown> }).updateComplete;
 }
 
-const optionCount = () => (drawer.root.querySelector(".session-select") as unknown as { options?: unknown[] })?.options?.length ?? 0;
+const optionCount = () => (drawer.root.querySelector(".session-select") as unknown as { options?: unknown[] }).options?.length ?? 0;
 
 describe("the session selector", () => {
 	beforeEach(() => {

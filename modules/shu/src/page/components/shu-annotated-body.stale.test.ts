@@ -86,7 +86,7 @@ describe("shu-annotated-body's notes on an earlier text", () => {
 		await el.updateComplete;
 		await vi.runAllTimersAsync();
 		await el.updateComplete;
-		expect(el.querySelector(".annotation-card-body")?.textContent?.trim()).toBe("note c-1");
+		expect(el.querySelector(".annotation-card-body")?.textContent.trim()).toBe("note c-1");
 		expect(el.querySelector(".annotation-record")).toBeNull();
 	});
 

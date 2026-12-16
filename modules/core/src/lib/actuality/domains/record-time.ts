@@ -13,7 +13,15 @@ const ISO_DURATION = /^P(?!$)(?:(\d+(?:\.\d+)?)W|(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+(?
 export const timeAfter = (start: number, duration: string): number | undefined => {
 	const matched = ISO_DURATION.exec(duration);
 	if (matched === null) return undefined;
-	const [weeks, years, months, days, hours, minutes, seconds] = matched.slice(1).map((n) => Number(n ?? 0)) as [number, number, number, number, number, number, number];
+	const [weeks, years, months, days, hours, minutes, seconds] = matched.slice(1).map((n: string | undefined) => Number(n ?? 0)) as [
+		number,
+		number,
+		number,
+		number,
+		number,
+		number,
+		number,
+	];
 	const date = new Date(start);
 	date.setUTCFullYear(date.getUTCFullYear() + years, date.getUTCMonth() + months);
 	return date.getTime() + (((weeks * 7 + days) * 24 + hours) * 60 + minutes) * 60_000 + seconds * 1000;

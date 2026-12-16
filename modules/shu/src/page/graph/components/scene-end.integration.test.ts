@@ -7,7 +7,7 @@
  * a layout. A scene scoped to the schema emits the request that its host reveal the schema as soon as its model holds the
  * schema's clusters, though that model hides every type it holds, so it doesn't change what the scene draws.
  */
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { beforeAll, expect, test } from "vitest";
 import { SCHEMA_TYPES } from "../../../domains/ontology.js";
 import { GRAPH_SCENE_EVENT } from "../domains/graph-types.js";
 import type { GraphSceneModel } from "../domains/scene-model.js";
@@ -24,9 +24,8 @@ let mounted: TMountedPage;
 beforeAll(async () => {
 	mounted = await mountPolymorphicPage();
 	await mounted.feed(quadsNamed(Array.from({ length: 24 }, (_, i) => `n-${i}`)));
+	return () => mounted.close();
 }, 90_000);
-
-afterAll(() => mounted?.close());
 
 test("a scene that ends mid-frame finishes that frame and doesn't draw after it", { timeout: 60_000 }, async () => {
 	await mounted.atRest();

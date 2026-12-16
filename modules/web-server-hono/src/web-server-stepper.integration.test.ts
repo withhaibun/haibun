@@ -191,7 +191,7 @@ fetch from "http://localhost:${port}/pub/hello.txt" includes "Hello World"
 
 		const result = await passWithDefaults([feature], [WebServerStepper, VerifyStepper, LogicStepper], { ...DEF_PROTO_OPTIONS, moduleOptions });
 		if (!result.ok) {
-			console.error(JSON.stringify(result.featureResults?.[0]?.stepResults, null, 2));
+			console.error(JSON.stringify(result.featureResults[0]?.stepResults, null, 2));
 		}
 		expect(result.ok).toBe(true);
 	});
@@ -211,7 +211,7 @@ fetch from "http://localhost:${port}/" includes "hello.txt"
 
 		const result = await passWithDefaults([feature], [WebServerStepper, VerifyStepper, LogicStepper], { ...DEF_PROTO_OPTIONS, moduleOptions });
 		if (!result.ok) {
-			console.error(JSON.stringify(result.featureResults?.[0]?.stepResults, null, 2));
+			console.error(JSON.stringify(result.featureResults[0]?.stepResults, null, 2));
 		}
 		expect(result.ok).toBe(true);
 	});

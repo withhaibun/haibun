@@ -627,7 +627,7 @@ describe("step-dispatch", () => {
 		/** Runs a line through a pipeline with the stepper that passes products on. */
 		const said = async (line: string) => {
 			const res = await testWithWorld(getDefaultWorld(), line, [PassesOn, LogicStepper]);
-			return { ok: res.ok, error: res.failure?.error.message, products: res.featureResults?.[0]?.stepResults.find((r) => r.in === line)?.products };
+			return { ok: res.ok, error: res.failure?.error.message, products: res.featureResults[0]?.stepResults.find((r) => r.in === line)?.products };
 		};
 
 		it("refuses products whose domain a step doesn't name", async () => {
@@ -998,13 +998,13 @@ describe("step-dispatch", () => {
 			// A page reads actuality over a transport. Every transport marks its step programmatic.
 			const overATransport = buildFeatureStepForTransport(tool, {}, [0, 9, 1]);
 			expect(overATransport.programmatic, "a transport marks the step programmatic").toBe(true);
-			let kept = world.runtime.stepResults?.length ?? 0;
+			let kept = world.runtime.stepResults.length;
 			const answered = await runAuthorizedWith(RUN_AUTHORITY, () => dispatchStep({ registry, world, steppers }, overATransport));
 			expect(answered.ok).toBe(true);
 			expect(answered.products, "the read returns its products").toMatchObject({ count: 3 });
 			expect(await recordOf([0, 9, 1]), "a read over a transport doesn't leave a record").toEqual([]);
 			expect(await countFact(world, [0, 9, 1]), "and doesn't leave a fact of what it returned").toBeUndefined();
-			expect(world.runtime.stepResults?.length ?? 0, "the process doesn't keep a step result for it").toBe(kept);
+			expect(world.runtime.stepResults.length, "the process doesn't keep a step result for it").toBe(kept);
 
 			// A read a transport carries within a step, such as a model's tool call during a turn, is that step's act.
 			const withinAStep = buildFeatureStepForTransport(tool, {}, [0, 9, 4]);
@@ -1018,20 +1018,20 @@ describe("step-dispatch", () => {
 			const beneathAStep = buildFeatureStepForTransport(tool, {}, [0, 9, 2]);
 			beneathAStep.programmatic = undefined;
 			beneathAStep.isSubStep = true;
-			kept = world.runtime.stepResults?.length ?? 0;
+			kept = world.runtime.stepResults.length;
 			await runAuthorizedWith(RUN_AUTHORITY, () => dispatchStep({ registry, world, steppers }, beneathAStep));
 			expect((await recordOf([0, 9, 2])).length, "a read the feature stated through a combinator is actuality reading").toBeGreaterThan(0);
-			expect(world.runtime.stepResults?.length ?? 0, "and actuality keeps its result").toBe(kept + 1);
+			expect(world.runtime.stepResults.length, "and actuality keeps its result").toBe(kept + 1);
 
 			// The same read stated in a feature's own body is also a step of actuality.
 			const inTheFeature = buildFeatureStepForTransport(tool, {}, [0, 9, 3]);
 			inTheFeature.programmatic = undefined;
-			kept = world.runtime.stepResults?.length ?? 0;
+			kept = world.runtime.stepResults.length;
 			const run = await runAuthorizedWith(RUN_AUTHORITY, () => dispatchStep({ registry, world, steppers }, inTheFeature));
 			expect(run.ok).toBe(true);
 			expect((await recordOf([0, 9, 3])).length, "a read a feature states is a step of actuality").toBeGreaterThan(0);
 			expect(await countFact(world, [0, 9, 3]), "whose products are a fact of actuality").toMatchObject({ count: 3 });
-			expect(world.runtime.stepResults?.length ?? 0, "and is kept with actuality's other steps").toBe(kept + 1);
+			expect(world.runtime.stepResults.length, "and is kept with actuality's other steps").toBe(kept + 1);
 		});
 
 		it("records a ViewAction over a transport, which a caller holding only the least read calls, as a page opens a view", async () => {
@@ -1089,13 +1089,13 @@ describe("step-dispatch", () => {
 			const registry = new StepRegistry(steppers, world);
 			const store = world.shared.getStore();
 			const recordOf = (path: number[]) => store.query({ subject: formatRecordName({ actuality: actualityFeatureOf(world.tag), path }), namedGraph: SEQ_PATH_LABEL });
-			const kept = world.runtime.stepResults?.length ?? 0;
+			const kept = world.runtime.stepResults.length;
 			const counted = world.runtime.steps.count;
 			const read = buildFeatureStepForTransport(registry.named(`${stepper.constructor.name}-proves`), {}, [0, 9, 6]);
 			expect((await runAuthorizedWith(RUN_AUTHORITY, () => dispatchStep({ registry, world, steppers }, read))).ok).toBe(true);
 			expect(proved, "each statement beneath the read keeps its verdict").toEqual([true, false]);
 			expect([...(await recordOf([0, 9, 6, 1])), ...(await recordOf([0, 9, 6, 2]))], "a step beneath the read doesn't leave a record").toEqual([]);
-			expect(world.runtime.stepResults?.length ?? 0, "nor a result actuality keeps").toBe(kept);
+			expect(world.runtime.stepResults.length, "nor a result actuality keeps").toBe(kept);
 			expect(world.runtime.steps.count, "nor a step actuality counts, which a page follows as a step's end").toBe(counted);
 		});
 

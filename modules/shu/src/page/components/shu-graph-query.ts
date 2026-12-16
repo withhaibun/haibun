@@ -530,7 +530,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		const states = this.#holdsTaskStates() ? taskStatesReads(this.qLabel, getConcernCatalog().persisted) : undefined;
 		const watched = cards === undefined || states === undefined ? (cards ?? states) : new Set([...cards, ...states]);
 		if (watched !== undefined) {
-			if (quads.some(({ namedGraph }) => namedGraph !== undefined && watched.has(namedGraph))) this.#requeryOnArrival();
+			if (quads.some(({ namedGraph }) => watched.has(namedGraph))) this.#requeryOnArrival();
 			return;
 		}
 		let changed = false;

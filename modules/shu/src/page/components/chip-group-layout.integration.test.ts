@@ -3,7 +3,7 @@
  * two columns, the width of the name column, where the content column begins, where a row's trailing control ends, what opening a chip adds to
  * the row, and whether a chip keeps its width when the selection moves, are measured here, where the styles the component adopts are applied.
  */
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { beforeAll, expect, test } from "vitest";
 import { builtEntry, openTestPage, type TTestPage } from "../../test/test-page.js";
 import { SHU_TOKENS } from "./styles.js";
 import { fileURLToPath } from "node:url";
@@ -45,9 +45,8 @@ beforeAll(async () => {
 	);
 	await mounted.page.goto(mounted.url);
 	await mounted.page.waitForFunction(() => customElements.get("shu-chip-group") !== undefined);
+	return () => mounted.close();
 }, 60_000);
-
-afterAll(() => mounted?.close());
 
 /** Adds two rows of the same chips, the first named wide and holding a trailing control, the second named narrow, under the given keys. */
 const mountRows = (wideKey: string, narrowKey: string): Promise<unknown> =>

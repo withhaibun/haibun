@@ -112,7 +112,7 @@ function rescheduleFocused(el: Element | null): { concern: string; key: string }
 	if (concern === undefined || concern === null || key === undefined || key === null) return null;
 	return RESCHEDULE_CONTROLS.some((c) => c.concern === concern) ? { concern, key } : null;
 }
-const idOfEvent = (e: Event): string | null => (e.target as Element | null)?.closest?.(`[${NODE_ID_ATTR}]`)?.getAttribute(NODE_ID_ATTR) ?? null;
+const idOfEvent = (e: Event): string | null => (e.target as Element | null)?.closest(`[${NODE_ID_ATTR}]`)?.getAttribute(NODE_ID_ATTR) ?? null;
 
 /** How far one press of a reschedule control moves a task's start and end: one day, in milliseconds. */
 export const RESCHEDULE_STEP_MS = 24 * 60 * 60 * 1000;
@@ -209,7 +209,7 @@ function linesFor(edges: Map<string, TEdgeLine> | undefined): { shown: TEdgeLine
 const readingOrder = (group: FGNode[], placed: readonly string[] | null): FGNode[] => {
 	const at = new Map(placed?.map((id, i) => [id, i]));
 	const byPlace = (n: FGNode): number => at.get(n.id) ?? Number.POSITIVE_INFINITY;
-	return [...group].sort((a, b) => byPlace(a) - byPlace(b) || orderTimeOf(a.__t) - orderTimeOf(b.__t) || (a.name ?? a.id).localeCompare(b.name ?? b.id));
+	return [...group].sort((a, b) => byPlace(a) - byPlace(b) || orderTimeOf(a.__t) - orderTimeOf(b.__t) || a.name.localeCompare(b.name));
 };
 
 export class A11yRenderer implements TGraphRenderer {
@@ -326,7 +326,7 @@ export class A11yRenderer implements TGraphRenderer {
 		this.lastIds = ids;
 
 		// A repaint must not throw the reader out: note which entry holds focus and restore it on the new document.
-		const focusedId = doc.activeElement?.closest?.(`[${NODE_ID_ATTR}]`)?.getAttribute(NODE_ID_ATTR) ?? null;
+		const focusedId = doc.activeElement?.closest(`[${NODE_ID_ATTR}]`)?.getAttribute(NODE_ID_ATTR) ?? null;
 		const focusedEdge = doc.activeElement?.getAttribute(EDGE_KEY_ATTR) ?? null;
 		const focusedReschedule = rescheduleFocused(doc.activeElement);
 		let refocus: HTMLElement | undefined;

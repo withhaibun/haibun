@@ -12,6 +12,7 @@ export default tseslint.config(
 		linterOptions: { reportUnusedDisableDirectives: "error" },
 		rules: {
 			"@typescript-eslint/no-floating-promises": "error",
+			"@typescript-eslint/no-unnecessary-condition": ["error", { allowConstantLoopConditions: true }],
 			"@typescript-eslint/restrict-template-expressions": [
 				"error",
 				{ allowNumber: true, allowBoolean: true, allowNullish: true, allowAny: false, allowRegExp: false, allowNever: false, allowArray: false },

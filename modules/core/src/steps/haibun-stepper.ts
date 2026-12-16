@@ -242,7 +242,7 @@ class Haibun extends AStepper implements IHasCycles {
 			// A federated source or a mounted remote store (`use store at`, `federate graph reads`) holds a connection scoped
 			// to the feature. The world store drops each one when the feature closes, so the next feature's reads don't call a closed peer.
 			if (!endFeature?.shouldClose) return Promise.resolve();
-			const store = this.getWorld().shared?.getStore();
+			const store = this.getWorld().shared.getStore();
 			if (store instanceof QuadStore) store.dropRemoteConnections();
 			return Promise.resolve();
 		},

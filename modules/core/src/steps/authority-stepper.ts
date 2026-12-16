@@ -134,10 +134,7 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 			// federate step's collision handling).
 			action: async () => {
 				const world = this.getWorld();
-				const store = world.shared?.getStore();
-				if (!store) {
-					return actionNotOK("naming a connecting site requires a store, because the step stores each principal it assigns. Run the step on an instance that has a store.");
-				}
+				const store = world.shared.getStore();
 				const myId = activeSitePrincipal(world);
 				const local = myId.startsWith(SITE_DID_PREFIX) ? myId.slice(SITE_DID_PREFIX.length) : myId.replace(/^did:/, "").replace(/:/g, ".");
 				const prefix = `${SITE_DID_PREFIX}${local}.`;

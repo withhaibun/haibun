@@ -66,7 +66,7 @@ describe("vars", () => {
 		const envVariables = { SNAKE_CASE_PASSWORD: "ISECRET_snake" };
 		const res = await passWithDefaults(content, [EventCollectorStepper, ...steppers], { options: { ...TEST_BASE_OPTIONS, envVariables }, moduleOptions: {} });
 		expect(res.ok).toBe(true);
-		const showStep = res.featureResults?.[0]?.stepResults?.find((s) => s.in?.includes("show var"));
+		const showStep = res.featureResults[0]?.stepResults.find((s) => s.in.includes("show var"));
 		expect(showStep?.products?._summary).toContain("ISECRET_snake");
 		expect(showStep?.products?._summary).not.toContain(OBSCURED_VALUE);
 	});
@@ -76,7 +76,7 @@ describe("vars", () => {
 		const envVariables = { DATABASE_PASSWORD: "db-secret-123" };
 		const res = await passWithDefaults(content, [EventCollectorStepper, ...steppers], { options: { ...TEST_BASE_OPTIONS, envVariables }, moduleOptions: {} });
 		expect(res.ok).toBe(true);
-		const showStep = res.featureResults?.[0]?.stepResults?.find((s) => s.in?.includes("show var"));
+		const showStep = res.featureResults[0]?.stepResults.find((s) => s.in.includes("show var"));
 		expect(showStep?.products?._summary).toContain("Enter password");
 		expect(showStep?.products?._summary).not.toContain(OBSCURED_VALUE);
 	});
@@ -85,7 +85,7 @@ describe("vars", () => {
 		const content = "variable feature/path value-1 exists";
 		const res = await failWithDefaults(content, steppers);
 		expect(res.ok).toBe(false);
-		expect(res.failure?.error?.message).toContain("the variable feature/path value-1 isn't set");
+		expect(res.failure?.error.message).toContain("the variable feature/path value-1 isn't set");
 	});
 });
 
@@ -94,7 +94,7 @@ describe("random vars", () => {
 		const content = 'set x as read-only string to "1"\nset x to "2"';
 		const result = await failWithDefaults(content, [VariablesStepper, LogicStepper]);
 		expect(result.ok).toBe(false);
-		expect(result.failure?.error?.message).toContain('the variable x isn\'t set: the variable "x" is read-only; set a variable of another name');
+		expect(result.failure?.error.message).toContain('the variable x isn\'t set: the variable "x" is read-only; set a variable of another name');
 	});
 
 	it("auto-detects password in variable name as secret", async () => {
@@ -120,7 +120,7 @@ describe("random vars", () => {
 		expect(res.ok).toBe(true);
 		expect(await res.world.shared.get("token", true)).toBe("secret-123");
 		expect(await res.world.shared.get("token")).toBe(OBSCURED_VALUE);
-		const showStep = res.featureResults?.[0]?.stepResults?.find((s) => s.in?.includes("show var"));
+		const showStep = res.featureResults[0]?.stepResults.find((s) => s.in.includes("show var"));
 		expect(showStep?.products?._summary).toContain(OBSCURED_VALUE);
 		expect(showStep?.products?._summary).not.toContain("secret-123");
 	});
@@ -189,7 +189,6 @@ describe("the records of variables and facts", () => {
 	it("link a variable's record to each step that set it, and a fact's record to the step that produced it", async () => {
 		const res = await passWithDefaults([SET_FIRST, SET_SECOND, SHOW].join("\n"), steppers);
 		expect(res.ok).toBe(true);
-		if (!res.world) throw new Error("the feature's result doesn't hold its world");
 		const store = res.world.shared.getStore();
 		expect(generatedBy(await recordWithEdges(store, SHARED_GRAPH, "a", AccessQuery.all))).toEqual([
 			[SEQ_PATH_LABEL, SET_FIRST],
@@ -364,7 +363,7 @@ variable point is less than "finished"`;
 	});
 	it("refuses to compare a variable whose domain doesn't order its values, and names the domains that do", async () => {
 		const res = await failWithDefaults(`set of phase is ["required" "started"]\nset point as phase to "started"\nvariable point is less than "required"`, steppers);
-		expect(res.failure?.error?.message).toContain("the domain phase of point doesn't order its values; compare a variable of an ordered set, a number or a date");
+		expect(res.failure?.error.message).toContain("the domain phase of point doesn't order its values; compare a variable of an ordered set, a number or a date");
 	});
 });
 
@@ -390,7 +389,7 @@ describe("enum superdomains", () => {
 	it("refuses a set whose superdomain isn't registered, and states what failed and why", async () => {
 		const res = await failWithDefaults("set of derived as [missingSuperdomain]", steppers);
 		expect(res.ok).toBe(false);
-		expect(res.failure?.error?.message).toContain(`superdomains is invalid: the set of derived names the domain "missingSuperdomain"`);
+		expect(res.failure?.error.message).toContain(`superdomains is invalid: the set of derived names the domain "missingSuperdomain"`);
 	});
 });
 
@@ -398,13 +397,13 @@ describe("a set's refusal", () => {
 	it("refuses a set whose values aren't stated, and states what failed and why", async () => {
 		const res = await failWithDefaults("set of empty is []", steppers);
 		expect(res.ok).toBe(false);
-		expect(res.failure?.error?.message).toContain("values is invalid: ");
+		expect(res.failure?.error.message).toContain("values is invalid: ");
 	});
 
 	it("refuses a hypermedia declaration that its schema rejects, and states what failed and why", async () => {
 		const res = await failWithDefaults(`set of Recipe by ${JSON.stringify({ "@context": 3 })}`, steppers);
 		expect(res.ok).toBe(false);
-		expect(res.failure?.error?.message).toContain("spec.@context is invalid: ");
+		expect(res.failure?.error.message).toContain("spec.@context is invalid: ");
 	});
 
 	it("refuses a value that its domain rejects, with the domain to open as its remedy", async () => {
@@ -576,7 +575,7 @@ describe("a source property compared at the source", () => {
 
 	it("reads a source property named by a CURIE, whose capitalized label matches through the kebab-case domain", async () => {
 		const res = await passWithDefaults('set t to FilePath:"a.txt".text\nvariable t contains "ααα"\nvariable FilePath:"a.txt".exists is "true"', withStorage);
-		const failed = res.featureResults?.[0]?.stepResults.find((step) => !step.ok);
+		const failed = res.featureResults[0]?.stepResults.find((step) => !step.ok);
 		expect(failed?.in, JSON.stringify(failed ?? null)).toBeUndefined();
 		expect(res.ok).toBe(true);
 	});

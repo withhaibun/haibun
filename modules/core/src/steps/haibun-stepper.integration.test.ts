@@ -138,7 +138,7 @@ Prose sections are indicated by the presence of punctuation at the end of paragr
 
 		expect(result.ok).toBe(true);
 
-		expect(result.featureResults?.length).toBe(1);
+		expect(result.featureResults.length).toBe(1);
 	});
 });
 
@@ -393,14 +393,14 @@ describe("ends with", () => {
 		const feature = { path: "/features/test.feature", content: 'ends with "OK"\nIs not reached.' };
 		const result = await passWithDefaults([feature], [Haibun, LogicStepper]);
 		expect(result.ok).toBe(true);
-		expect(result.featureResults?.length).toBe(1);
+		expect(result.featureResults.length).toBe(1);
 	});
 
 	it("ends with not ok", async () => {
 		const feature = { path: "/features/test.feature", content: 'ends with "not OK"\nIs not reached.' };
 		const result = await failWithDefaults([feature], [Haibun, LogicStepper]);
 		expect(result.ok).toBe(false);
-		expect(result.featureResults?.length).toBe(1);
+		expect(result.featureResults.length).toBe(1);
 	});
 });
 
@@ -483,7 +483,7 @@ describe("backgrounds", () => {
 		const result = await passWithDefaults([feature], [Haibun, VariablesSteppers, LogicStepper], DEF_PROTO_OPTIONS, [background]);
 		expect(result.ok).toBe(true);
 
-		const bgSteps = itemAt(result.featureResults, 0).stepResults.filter((r) => r.path?.includes("backgrounds/")) || [];
+		const bgSteps = itemAt(result.featureResults, 0).stepResults.filter((r) => r.path?.includes("backgrounds/"));
 		expect(bgSteps.length).toBe(2);
 
 		const bgLineNumbers = bgSteps.map((r) => r.lineNumber);
@@ -558,7 +558,7 @@ describe("assuming", () => {
 			...lines,
 		];
 		const result = await testWithWorld(getTestWorldWithOptions(), [{ path: "/features/assuming.feature", content: content.join("\n") }], STEPPERS);
-		if (result.featureResults === undefined || result.featureResults.length === 0) throw new Error(JSON.stringify(result.failure));
+		if (result.featureResults.length === 0) throw new Error(JSON.stringify(result.failure));
 		const last = itemAt(result.featureResults, 0).stepResults.at(-1);
 		if (last === undefined) throw new Error("the feature ran no line");
 		return { verdict: verdictOf(last), last };

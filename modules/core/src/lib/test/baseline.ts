@@ -86,7 +86,7 @@ function readBaselineRecord(baselineFile: string): { findings: TFindings; schema
 	if (!parsed.success) throw new Error(`${baselineFile} doesn't hold findings by file, each finding with a positive whole count`);
 	const schema = typeof parsed.data.$schema === "string" ? parsed.data.$schema : undefined;
 	const entries = Object.entries(parsed.data).filter(
-		(entry): entry is [string, Record<string, number>] => entry[0] !== SCHEMA_KEY && typeof entry[1] === "object" && entry[1] !== null && !Array.isArray(entry[1]),
+		(entry): entry is [string, Record<string, number>] => entry[0] !== SCHEMA_KEY && typeof entry[1] === "object" && !Array.isArray(entry[1]),
 	);
 	return { findings: Object.fromEntries(entries), schema };
 }
@@ -114,7 +114,7 @@ export async function expectWithinBaseline(check: TBaselineCheck): Promise<void>
 		throw new Error([`These counts exceed what ${baselineFile} records. Fix each: ${fix}.`, ...exceeding.flatMap((over) => exceedingLines(over, sites))].join("\n"));
 	if (scopedFiles !== undefined || previous === undefined) return;
 	if (Object.keys(findings).length === 0) throw new Error(`${baselineFile} records findings the rule no longer finds: delete it, so the rule states an empty result`);
-	const schema = schemaHrefFor(baselineFile, SCHEMA_PACKAGES.core, CORE_SCHEMAS.baseline) ?? previous?.schema;
+	const schema = schemaHrefFor(baselineFile, SCHEMA_PACKAGES.core, CORE_SCHEMAS.baseline) ?? previous.schema;
 	const written = schema === undefined ? sorted(findings) : { [SCHEMA_KEY]: schema, ...sorted(findings) };
 	await expect(`${JSON.stringify(written, null, "\t")}\n`, `the counts are lower than ${baselineFile} records: write them with ${lowerCommand(testFile)}`).toMatchFileSnapshot(
 		baselineFile,

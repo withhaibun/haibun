@@ -58,7 +58,8 @@ export function recordOf(value: unknown, what: string): Record<string, unknown> 
 function asWritten(value: unknown): string {
 	if (value instanceof Date) return Number.isNaN(value.getTime()) ? "a Date that doesn't hold a time" : value.toISOString();
 	if (value === undefined) return "an absent value";
-	const written = JSON.stringify(value);
+	// JSON.stringify returns undefined for a function or a symbol, which its declaration doesn't state.
+	const written = JSON.stringify(value) as string | undefined;
 	return written === undefined ? String(value) : written.length > 120 ? `${written.slice(0, 120)}…` : written;
 }
 

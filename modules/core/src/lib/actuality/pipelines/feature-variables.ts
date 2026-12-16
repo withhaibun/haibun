@@ -98,8 +98,9 @@ export class FeatureVariables {
 		layer?: IQuadLayer,
 	) {
 		// The predecessor's backing routing and federated peers are shared by reference, never copied: a registration
-		// anywhere in the chain is visible to every store in it, and its owner's unregister removes it from all at once.
-		const prev = world.shared?.getStore();
+		// anywhere in the chain is visible to every store in it, and its owner's unregister removes it from all at once. A world's
+		// first variables are made before the world holds any, so they start a new chain.
+		const prev = (world as Partial<Pick<TWorld, "shared">>).shared?.getStore();
 		const prevStore = prev instanceof QuadStore ? prev : undefined;
 		this.store = new QuadStore(
 			prevStore === undefined ? newStoreChain() : prevStore.storeChain(),
@@ -344,7 +345,7 @@ export class FeatureVariables {
 		const declared = input.domain === undefined ? undefined : this.world.domains[input.domain];
 		// A written domain takes its term as the line writes it, apart from a variable it reads by its backticked name.
 		const takesTerm = declared?.written === true && !(declared.readsVariable === true && input.origin === Origin.var);
-		if (!input.origin || takesTerm) {
+		if (takesTerm) {
 			resolved.value = input.domain !== undefined && this.world.domains[input.domain]?.filled ? await this.filledName(input.term, featureStep) : input.term;
 			resolved.domain = input.domain;
 		} else if (input.origin === Origin.env) {
@@ -380,7 +381,7 @@ export class FeatureVariables {
 					resolved.domain = input.domain;
 				}
 			}
-		} else if (input.origin === Origin.quoted) {
+		} else {
 			if (input.term.startsWith("{") && input.term.endsWith("}") && !input.term.includes(":")) {
 				const bound = featureStep?.runtimeArgs?.[lookupTerm];
 				if (bound !== undefined) {
@@ -394,8 +395,6 @@ export class FeatureVariables {
 				resolved.value = input.term.replace(/^"(.*)"$/s, "$1");
 				resolved.domain = writtenDomain;
 			}
-		} else {
-			throw new Error(`a term states the origin ${String(input.origin)}, which isn't one of ${Object.keys(Origin).join(", ")}`);
 		}
 
 		if (resolved.value !== undefined) {
@@ -414,7 +413,9 @@ export class FeatureVariables {
 			if (options?.secure !== true && (resolved.origin === Origin.env || resolved.origin === Origin.var) && isSecretValue) resolved.value = OBSCURED_VALUE;
 		}
 
-		return resolved as TStepValue;
+		// A term that resolves to nothing, or to the text it states, keeps the domain it was written with and the origin it states.
+		const { domain = writtenDomain, origin = input.origin, ...found } = resolved;
+		return { ...found, term: input.term, domain, origin };
 	}
 
 	/** Reads a variable's record, with a secret's value from `secretValues`. */

@@ -3,7 +3,7 @@
  * flight while the tab opens commit. A tab made in the page's process aborted them, which only a browser shows.
  */
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { beforeAll, expect, test } from "vitest";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { builtEntry, openTestPage, type TTestPage } from "../../test/test-page.js";
@@ -31,9 +31,8 @@ beforeAll(async () => {
 	);
 	await opened.page.goto(opened.url);
 	await opened.page.waitForFunction((key) => Number(Reflect.get(globalThis, key)) > 0, FILE_TAB_PAGE.reads, { timeout: OPENS_MS });
+	return () => opened.close();
 }, 60_000);
-
-afterAll(() => opened?.close());
 
 /** How many writes the page has completed. */
 const reads = () => opened.page.evaluate((key) => Number(Reflect.get(globalThis, key)), FILE_TAB_PAGE.reads);

@@ -224,8 +224,8 @@ describe("FeatureVariables", () => {
 			const retrieved = (await variables.get("complex")) as typeof complex;
 
 			expect(retrieved).toEqual(complex);
-			expect(retrieved?.array).toEqual([1, 2, 3]);
-			expect(retrieved?.nested.deep.value).toBe("deeply nested");
+			expect(retrieved.array).toEqual([1, 2, 3]);
+			expect(retrieved.nested.deep.value).toBe("deeply nested");
 		});
 
 		it("fills a template's placeholder of a JSON variable with the JSON text of its own data, and of a field that holds an object with that object's", async () => {
@@ -262,8 +262,8 @@ describe("FeatureVariables", () => {
 			await variables.setJSON("user", user, Origin.var, mockFeatureStep);
 
 			const retrieved = (await variables.get("user")) as User;
-			expect(retrieved?.name).toBe("Alice");
-			expect(retrieved?.age).toBe(30);
+			expect(retrieved.name).toBe("Alice");
+			expect(retrieved.age).toBe(30);
 		});
 	});
 

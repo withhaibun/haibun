@@ -69,7 +69,7 @@ describe("shu-result-table", () => {
 		const el = await mount();
 		el.setResults(rows(3));
 		await settle(el);
-		const headers = q(el, ".grid-header .th").map((h) => (h.textContent ?? "").trim());
+		const headers = q(el, ".grid-header .th").map((h) => h.textContent.trim());
 		expect(headers).toEqual(["age", "name"]); // @id/@type hidden, remaining keys sorted
 	});
 
@@ -192,7 +192,7 @@ describe("shu-result-table", () => {
 		await settle(el);
 		const table = one(el, '[role="table"]');
 		expect(table.getAttribute("aria-rowcount"), "the header row and each record's row").toBe("3");
-		expect(q(el, '[role="columnheader"]').map((h) => h.textContent?.trim())).toEqual(["age", "name"]);
+		expect(q(el, '[role="columnheader"]').map((h) => h.textContent.trim())).toEqual(["age", "name"]);
 		expect(q(el, '[role="table"] [role="rowgroup"] .clickable-row'), "the rows in their rowgroup, which the rail doesn't enter").toHaveLength(2);
 		expect(one(el, "shu-scrollbar").getAttribute("aria-hidden")).toBe("true");
 		const dataRows = q(el, '.clickable-row[role="row"]');
@@ -213,7 +213,7 @@ describe("shu-result-table", () => {
 		const el = await mount();
 		el.setResults([...rows(2, "Person"), ...rows(2, "Place")]);
 		await settle(el);
-		const groups = q(el, ".group-header").map((g) => (g.textContent ?? "").trim());
+		const groups = q(el, ".group-header").map((g) => g.textContent.trim());
 		expect(groups).toEqual([`${GROUP_MARK} Person`, `${GROUP_MARK} Place`]);
 	});
 
@@ -223,7 +223,7 @@ describe("shu-result-table", () => {
 		el.setResults(rows(3, "Action").map((row, i) => ({ ...row, actionStatus: statuses[i] })));
 		el.updateState({ groupBy: "actionStatus" });
 		await settle(el);
-		expect(q(el, ".group-header").map((g) => (g.textContent ?? "").trim())).toEqual([`${GROUP_MARK} active`, `${GROUP_MARK} completed`]);
+		expect(q(el, ".group-header").map((g) => g.textContent.trim())).toEqual([`${GROUP_MARK} active`, `${GROUP_MARK} completed`]);
 		const items = q(el, ".group-header").map((g) => g.parentElement);
 		expect(
 			items.map((item) => item?.querySelectorAll(".clickable-row").length),
@@ -237,7 +237,7 @@ describe("shu-result-table", () => {
 		el.setResults(rows(3, "Action").map((row, i) => ({ ...row, actionStatus: statuses[i] })));
 		el.updateState({ groupBy: "actionStatus", groupCounts: { "schema:ActiveActionStatus": 12 } });
 		await settle(el);
-		expect(q(el, ".group-header").map((g) => g.querySelector(".group-count")?.textContent?.trim())).toEqual(["12 records", undefined]);
+		expect(q(el, ".group-header").map((g) => g.querySelector(".group-count")?.textContent.trim())).toEqual(["12 records", undefined]);
 	});
 
 	it("pins the heading of the group the first row in view is part of, once that group's own heading is scrolled past", async () => {
@@ -246,7 +246,7 @@ describe("shu-result-table", () => {
 		el.setResults(rows(3, "Action").map((row, i) => ({ ...row, actionStatus: statuses[i] })));
 		el.updateState({ groupBy: "actionStatus" });
 		await settle(el);
-		const pinned = () => q(el, ".group-header.pinned").map((g) => (g.textContent ?? "").trim());
+		const pinned = () => q(el, ".group-header.pinned").map((g) => g.textContent.trim());
 		const scrollTo = async (first: number) => {
 			one(el, "shu-virtual-column").dispatchEvent(new CustomEvent(WINDOW_CHANGED, { detail: { first, visible: 1, total: 3 }, bubbles: true, composed: true }));
 			await settle(el);
@@ -306,7 +306,7 @@ describe("shu-result-table", () => {
 		const refs = q(el, "shu-ref");
 		expect(refs).toHaveLength(1);
 		expect(JSON.parse(itemAt(refs, 0).getAttribute("linkTarget") ?? "{}")).toEqual({ persistedAs: "Document", id: "tests/a.feature.ts" });
-		expect(q(el, ".td").some((cell) => cell.textContent?.includes("passed"))).toBe(true);
+		expect(q(el, ".td").some((cell) => cell.textContent.includes("passed"))).toBe(true);
 	});
 
 	it.each([
@@ -336,7 +336,7 @@ describe("shu-result-table", () => {
 		const structure = q(el, ".td .json-disclosure");
 		expect(structure, "the object is a disclosure of its fields").toHaveLength(1);
 		expect(
-			cells.filter((cell) => cell?.trim().startsWith("{")),
+			cells.filter((cell) => cell.trim().startsWith("{")),
 			"no cell shows an object as its raw JSON text",
 		).toEqual([]);
 		expect(cells).toContain("true, false");
@@ -370,7 +370,7 @@ describe("shu-result-table", () => {
 		el.setResults([{ "@id": recordIri(RECORD_PREFIX, "Email", "m1"), "@type": "Email", sender: "a@example.org", messageId: "m1", folder: "INBOX" }]);
 		el.updateState({ displayMode: "pairs", fixedProperty: "folder" });
 		await settle(el);
-		expect(q(el, ".grid-header .th").map((h) => (h.textContent ?? "").trim())).toEqual(["messageId", "folder"]);
+		expect(q(el, ".grid-header .th").map((h) => h.textContent.trim())).toEqual(["messageId", "folder"]);
 	});
 
 	it("shows the refuted badge on a row whose read states a held correction, and none on a row whose read states none or didn't read one, without a column of it", async () => {
@@ -390,7 +390,7 @@ describe("shu-result-table", () => {
 			{ ...held, [CORRECTED_FIELD]: { unread: STALENESS_UNREAD.heldCopy } },
 		]);
 		await settle(el);
-		expect(q(el, ".grid-header .th").map((h) => (h.textContent ?? "").trim())).toEqual(["age", "name"]);
+		expect(q(el, ".grid-header .th").map((h) => h.textContent.trim())).toEqual(["age", "name"]);
 		const badge = one(el, targetSelector(SHU_TARGETS["record-correction"]("0")));
 		expect(badge.getAttribute("aria-label")).toBe(`${BADGE_STATE.refuted}: did:key:reader corrected its claim at 2026-12-07T00:00:00.000Z`);
 		expect(badge.closest(".td"), "in the row's first cell").toBe(q(el, ".clickable-row .td")[0]);

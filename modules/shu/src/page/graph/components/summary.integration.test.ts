@@ -2,7 +2,7 @@
  * What the graph reports to a model about what it shows, in a real browser: how many records the store holds of each type the graph read
  * and how many the view draws, so a type the view draws in part, or hides, isn't read as a type without records.
  */
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { beforeAll, expect, test } from "vitest";
 import { mountPolymorphicPage, type TMountedPage } from "../../../test/polymorphic-page.js";
 
 const [DRAWN, HIDDEN] = ["Email", "LogMessage"];
@@ -20,9 +20,8 @@ let mounted: TMountedPage;
 
 beforeAll(async () => {
 	mounted = await mountPolymorphicPage();
+	return () => mounted.close();
 }, 90_000);
-
-afterAll(() => mounted?.close());
 
 test("states each type's records held and drawn, and a hidden type doesn't draw one", async () => {
 	const quads = [quad("e-1", DRAWN), quad("e-2", DRAWN), quad("l-1", HIDDEN)];

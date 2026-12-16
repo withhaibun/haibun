@@ -26,10 +26,10 @@ describe("the step that opens a webpage", () => {
 		const run = (content: string) =>
 			failWithDefaults([{ path: "/features/goto.feature", content }], [WebPlaywright, VariablesStepper, StorageMem, LogicStepper], { options: TEST_BASE_OPTIONS, moduleOptions });
 		try {
-			const blank = (await run(relative)).featureResults?.[0]?.stepResults.find((step) => step.in === relative);
+			const blank = (await run(relative)).featureResults[0]?.stepResults.find((step) => step.in === relative);
 			expect(blank?.ok, "a relative link from a blank page doesn't resolve").toBe(false);
 			expect(JSON.stringify(blank), "and the failure names the link").toContain(JSON.stringify(`"${NEXT}" isn't an address`).slice(1, -1));
-			const steps = (await run([first, relative, `set web page target as page-locator to "body"`, seen].join("\n"))).featureResults?.[0]?.stepResults ?? [];
+			const steps = (await run([first, relative, `set web page target as page-locator to "body"`, seen].join("\n"))).featureResults[0]?.stepResults ?? [];
 			expect(steps.find((step) => step.in === relative)?.ok, "from a page, it resolves against that page").toBe(true);
 			expect(steps.find((step) => step.in === seen)?.ok, "and the page it names is the one shown").toBe(true);
 		} finally {

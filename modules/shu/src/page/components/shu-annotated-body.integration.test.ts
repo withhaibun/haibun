@@ -4,7 +4,7 @@
  * which only a browser computes.
  */
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { beforeAll, expect, test } from "vitest";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { builtEntry, openTestPage, type TTestPage } from "../../test/test-page.js";
@@ -32,9 +32,8 @@ beforeAll(async () => {
 	);
 	await opened.page.goto(opened.url);
 	await opened.page.locator(targetSelector(SHU_TARGETS["annotation-card"])).waitFor({ timeout: SHOWS_MS });
+	return () => opened.close();
 }, 60_000);
-
-afterAll(() => opened?.close());
 
 /** The text's and the rail's boxes, in a body `px` wide. */
 const boxesAt = async (px: number) => {

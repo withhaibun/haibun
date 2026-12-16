@@ -54,8 +54,8 @@ export function afterStepOutcome(result: TActionResult, instructions: Array<TAft
 					artifact,
 					ok: false,
 					errorMessage: failure,
-					...(failing?.verdict === undefined ? {} : { verdict: failing.verdict }),
-					...(failing?.untested ? { untested: true } : {}),
+					...(failing.verdict === undefined ? {} : { verdict: failing.verdict }),
+					...(failing.untested ? { untested: true } : {}),
 				}
 			: result;
 	if (instructions.some((i) => i?.nextStep)) return { products, controlSignal, artifact, ok: true };

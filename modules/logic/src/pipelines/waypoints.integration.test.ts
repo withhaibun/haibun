@@ -16,7 +16,7 @@ import { wayfareHeading } from "@haibun/core/lib/domains/feature-headings.js";
 const STEPPERS = [Haibun, VariablesStepper, WayfareStepper, LogicStepper];
 const passes = async (...lines: string[]) => {
 	const result = await passWithDefaults(lines.join("\n"), STEPPERS);
-	expect(result.ok, result.failure?.error?.message).toBe(true);
+	expect(result.ok, result.failure?.error.message).toBe(true);
 };
 
 describe("waypoints' proofs on the reasoner", () => {

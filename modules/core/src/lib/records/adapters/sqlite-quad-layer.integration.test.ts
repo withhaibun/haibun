@@ -42,7 +42,7 @@ describe("SqliteQuadLayer file persistence, WAL, and readOnly", () => {
 		const file = tempFile("archive.sqlite");
 		const writer = storeOf(file, { wal: true, readOnly: false, bound: BOUND });
 		await writer.create({ "@type": CONFORMANCE_TYPES.issue, id: "iss-1", status: "open", accessLevel: Access.public, generatedAtTime: "2026-01-01T00:00:00.000Z" });
-		await writer.close?.();
+		await writer.close();
 
 		const reader = storeOf(file, { wal: false, readOnly: true, bound: BOUND });
 		const page = await reader.readRecords({ accessLevel: AccessQuery.all, label: CONFORMANCE_TYPES.issue, bound: pageBound(10) });
@@ -50,7 +50,7 @@ describe("SqliteQuadLayer file persistence, WAL, and readOnly", () => {
 		await expect(
 			reader.create({ "@type": CONFORMANCE_TYPES.issue, id: "iss-2", status: "open", accessLevel: Access.public, generatedAtTime: "2026-01-01T00:00:00.000Z" }),
 		).rejects.toThrow(/read-only/);
-		await reader.close?.();
+		await reader.close();
 	});
 
 	it("refuses a new quad once it holds its bound, counting the quads a reopened file holds, and replaces a quad it holds", () => {

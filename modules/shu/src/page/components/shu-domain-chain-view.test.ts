@@ -99,7 +99,7 @@ describe("shu-domain-chain-view", () => {
 		refusing = false;
 		// The refusal's remedy is the read again of the very call that failed, which the chain itself reads.
 		const stated = view.shadowRoot?.querySelector(SHU_TAG.REFUSAL) as (HTMLElement & { updateComplete: Promise<boolean> }) | null;
-		if (stated === null || stated === undefined) throw new Error("the chain states no refusal");
+		if (stated === null) throw new Error("the chain states no refusal");
 		await stated.updateComplete;
 		const remedy = stated.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["refusal-remedy"]));
 		if (remedy === null || remedy === undefined) throw new Error("the refusal states no control that reads the failed call again");

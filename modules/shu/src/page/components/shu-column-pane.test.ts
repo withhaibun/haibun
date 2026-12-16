@@ -294,7 +294,7 @@ describe("shu-column-pane tap actions", () => {
 		expect(pane.renderRoot.querySelector("button[data-tap-undo]")).toBeNull();
 		const actionControl = pane.renderRoot.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["pane-actions"]));
 		expect(actionControl).not.toBeNull();
-		expect(actionControl?.textContent?.trim()).toBe(COLUMN_ACTIONS_ICON);
+		expect(actionControl?.textContent.trim()).toBe(COLUMN_ACTIONS_ICON);
 		expect(actionControl?.closest(".pane-header")).not.toBeNull();
 		actionControl?.click();
 		await nextFrame(pane);

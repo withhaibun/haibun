@@ -32,7 +32,7 @@ describe("a named disclosure", () => {
 		const shown = into(view());
 		const details = shown.querySelector("details");
 		if (details === null) throw new Error("the fields don't have their disclosure");
-		expect(details.querySelector("summary")?.textContent?.trim()).toBe("Fields (2)");
+		expect(details.querySelector("summary")?.textContent.trim()).toBe("Fields (2)");
 		expect(details.open).toBe(false);
 		details.open = true;
 		details.dispatchEvent(new Event("toggle"));

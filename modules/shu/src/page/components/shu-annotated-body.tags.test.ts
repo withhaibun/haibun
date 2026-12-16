@@ -123,7 +123,7 @@ describe("shu-annotated-body's taggings and calls on a passage", () => {
 
 	it("shows a chip of the concept of each tagging that holds, with the recall its read offers, and the concept alone where its read offers none", async () => {
 		const chips = await placed();
-		expect(chips.map((chip) => chip.textContent?.replace(/\s+/g, " ").trim())).toEqual(["verified ✕", "unlinked"]);
+		expect(chips.map((chip) => chip.textContent.replace(/\s+/g, " ").trim())).toEqual(["verified ✕", "unlinked"]);
 		expect(body.querySelector(SHU_TAG.STEP_CALLER), "a recall's form is closed until its control is pressed").toBeNull();
 	});
 
@@ -171,7 +171,7 @@ describe("shu-annotated-body's taggings and calls on a passage", () => {
 		body.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
 		await body.updateComplete;
 		const offered = body.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["annotation-passage-call"]));
-		expect(offered?.textContent?.trim()).toBe("＋ Tag the passage");
+		expect(offered?.textContent.trim()).toBe("＋ Tag the passage");
 		offered?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
 		await body.updateComplete;
 		const input = body.querySelector<HTMLInputElement>(targetSelector(SHU_TARGETS["annotation-compose-input"]));

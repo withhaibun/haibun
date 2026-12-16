@@ -6,7 +6,7 @@
  * with a drag and zooms with the wheel, as on the page, and the zoom is read as how many pixels a world unit at the
  * followed node spans.
  */
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { beforeAll, expect, test } from "vitest";
 import { BOX, mountPolymorphicPage, quadsNamed, type TMountedPage } from "../../../test/polymorphic-page.js";
 
 const NODES = Array.from({ length: 144 }, (_, i) => `n-${i}`);
@@ -24,9 +24,8 @@ let mounted: TMountedPage;
 beforeAll(async () => {
 	mounted = await mountPolymorphicPage();
 	await mounted.feed(QUADS);
+	return () => mounted.close();
 }, 90_000);
-
-afterAll(() => mounted?.close());
 
 /** Follow the node from a known framing: the whole graph fitted, so the zoom is the same for every route; the selection
  *  cleared, since re-asserting the same node leaves the camera where the reader put it; then following on, the node

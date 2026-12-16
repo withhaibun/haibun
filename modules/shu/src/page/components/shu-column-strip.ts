@@ -386,7 +386,7 @@ export class ShuColumnStrip extends ShuElement<typeof EmptyStateSchema> {
 		const panes = this.panes;
 		const index = panes.indexOf(event.target as PaneEl);
 		// A minimized column can't stay active: shift to the nearest expanded column to its right, else to its left.
-		if (event.detail?.minimized && paneKeyOf(itemAt(panes, index)) === activePane.get()) {
+		if (event.detail.minimized && paneKeyOf(itemAt(panes, index)) === activePane.get()) {
 			const expanded = (p: PaneEl) => p.activates && !p.hasAttribute(SHU_ATTR.DATA_MINIMIZED);
 			let target = panes.findIndex((p, i) => i > index && expanded(p));
 			if (target === -1) {

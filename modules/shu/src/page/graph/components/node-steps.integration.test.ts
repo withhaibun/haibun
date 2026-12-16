@@ -5,7 +5,7 @@
  * keyboard Enter on that node's entry of the reading each ask the page to open the record's column, and that column's
  * actions drawer is where either reader reaches the steps of the same record.
  */
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { beforeAll, expect, test } from "vitest";
 import { mountPolymorphicPage, quadsNamed, type TMountedPage } from "../../../test/polymorphic-page.js";
 
 const IDS = ["n-a", "n-b", "n-c"];
@@ -19,9 +19,8 @@ beforeAll(async () => {
 	await mounted.feed(quadsNamed(IDS));
 	await mounted.scene((scene) => scene.fitGraph());
 	await mounted.atRest();
+	return () => mounted.close();
 }, 150_000);
-
-afterAll(() => mounted?.close());
 
 /** The steps the page's column offers for the record `Email:${id}`, once it has opened that record and read it. */
 async function offersOf(id: string): Promise<string[]> {

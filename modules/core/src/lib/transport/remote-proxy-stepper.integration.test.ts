@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll } from "vitest";
 import * as z from "zod";
 import { RemoteStepperProxy } from "./remote-proxy-stepper.js";
 import { buildFeatureStepForTransport } from "../steps/pipelines/call-step.js";
@@ -103,7 +103,7 @@ describe("RemoteStepperProxy", () => {
 		// Every step the host serves requires an action, so the proxy signs each call to a step as the holder it presents.
 		const authority = new SessionAuthority(actualityClock());
 		authority.registerInvoker(new FakeInvoker("proxy"));
-		(world.runtime.keys ??= {})[AUTHORITY_KEY] = authority;
+		world.runtime.keys[AUTHORITY_KEY] = authority;
 		// The host serves its declarations through the read of its step definitions and dispatches that step like any other.
 		const hosted = [new EchoStepper(), new Haibun()];
 		for (const stepper of hosted) await stepper.setWorld(world, hosted);
@@ -132,10 +132,7 @@ describe("RemoteStepperProxy", () => {
 
 		port = 18900 + Math.floor(Math.random() * 100);
 		server = serve({ fetch: app.fetch, port });
-	});
-
-	afterAll(() => {
-		server?.close();
+		return () => void server.close();
 	});
 
 	it("fetches step descriptors from the remote host", async () => {

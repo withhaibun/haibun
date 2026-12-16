@@ -58,7 +58,7 @@ function doIncludes(input: string, backgrounds: TFeatures) {
 	for (const l of includes) {
 		const [origin, ...others] = findFeatures(l, backgrounds);
 		if (!origin || others.length > 0) {
-			throw Error(`can't find single "${l}.feature" from ${backgrounds?.map((b) => b.path).join(", ")}`);
+			throw Error(`can't find single "${l}.feature" from ${backgrounds.map((b) => b.path).join(", ")}`);
 		}
 		for (const [i, bgLine] of featureSplit(origin.content).entries()) {
 			const bddLineNumber = i + 1;

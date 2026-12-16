@@ -7,7 +7,7 @@
  * would draw ten frames a second, so a scene at rest that doesn't draw a frame over a couple of seconds has measured its frames as
  * slow and rested it.
  */
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { beforeAll, expect, test } from "vitest";
 import { BOX, mountPolymorphicPage, quadsNamed, type TMountedPage } from "../../../test/polymorphic-page.js";
 import { SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
@@ -24,9 +24,8 @@ beforeAll(async () => {
 	// Feed the scene, wait for it to rest, then select a node, which gives it the glow the breath rides.
 	await mounted.feed(QUADS);
 	await mounted.select("n-0");
+	return () => mounted.close();
 }, 90_000);
-
-afterAll(() => mounted?.close());
 
 test("under a software rasterizer, a scene at rest with a selected node rests the breath: it doesn't draw a frame, the glow held", { timeout: 30_000 }, async () => {
 	// The breath rests until a measurement shows it may run, so the frames measured are those the scene drew for its

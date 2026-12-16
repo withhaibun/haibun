@@ -39,7 +39,7 @@ describe("the step a name indexes", () => {
 		installMemoryDeviceStore();
 	});
 	afterEach(() => {
-		handle?.teardown();
+		handle.teardown();
 	});
 
 	it("takes the step that is not a fallback, whichever the site listed first", async () => {
@@ -79,7 +79,7 @@ describe("the registry cached on the device", () => {
 		setHydration({ actualityId: PAGE_ACTUALITY, settings: SERVED_SETTINGS });
 	});
 	afterEach(() => {
-		handle?.teardown();
+		handle.teardown();
 	});
 
 	it("caches the server's response on the device and runs on it when the server does not respond; without either, fails", async () => {
@@ -134,7 +134,7 @@ describe("the registry cached on the device", () => {
 describe("the steps a domain joins", () => {
 	let handle: TShuTestHandle;
 	afterEach(() => {
-		handle?.teardown();
+		handle.teardown();
 	});
 
 	it("are the steps that return it and the steps that take it, named by its key or by the type it persists as, a union's parts included", async () => {

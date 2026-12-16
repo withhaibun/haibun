@@ -129,7 +129,7 @@ export default class MonitorOtelStepper extends AStepper implements IHasCycles, 
 					}
 
 					// Each step span is a child of the feature span.
-					const parentContext = this.featureSpan ? trace.setSpan(context.active(), this.featureSpan) : context.active();
+					const parentContext = trace.setSpan(context.active(), this.featureSpan);
 
 					const stepSpan = tracer.startSpan(
 						`step: ${event.in || event.id}`,
@@ -145,7 +145,7 @@ export default class MonitorOtelStepper extends AStepper implements IHasCycles, 
 					);
 
 					this.stepSpans.set(event.id, stepSpan);
-				} else if (event.stage === LIFECYCLE_STAGE.end) {
+				} else {
 					const stepSpan = this.stepSpans.get(event.id);
 					if (stepSpan) {
 						// getIndication separates a nested call's failure, which its line's proof reads, from a line's failure.

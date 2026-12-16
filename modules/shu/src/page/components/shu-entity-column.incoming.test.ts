@@ -73,9 +73,9 @@ describe("shu-entity-column the records that reach it", () => {
 		await el.open("p1", "Person");
 		const group = await vi.waitFor(() => {
 			const found = el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["entity-incoming"]("Mail:from")));
-			if (found === null || found === undefined)
+			if (!found)
 				throw new Error(
-					`the group isn't shown yet: ${queries.length} queries ${JSON.stringify((el.shadowRoot?.querySelector(".incoming shu-refusal") as unknown as { refusal?: unknown })?.refusal)}`,
+					`the group isn't shown yet: ${queries.length} queries ${JSON.stringify(el.shadowRoot?.querySelector<HTMLElement & { refusal?: unknown }>(".incoming shu-refusal")?.refusal)}`,
 				);
 			return found;
 		});

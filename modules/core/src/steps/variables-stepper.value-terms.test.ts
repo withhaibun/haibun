@@ -7,7 +7,7 @@ import Haibun from "./haibun-stepper.js";
 const steppers = [VariablesStepper, Haibun, LogicStepper];
 const featureOf = (content: string) => ({ path: "/features/value-terms.feature", content });
 /** The refusal of the feature `content` states. */
-const refusalOf = async (content: string): Promise<string | undefined> => (await failWithDefaults([featureOf(content)], steppers)).failure?.error?.message;
+const refusalOf = async (content: string): Promise<string | undefined> => (await failWithDefaults([featureOf(content)], steppers)).failure?.error.message;
 
 beforeAll(warmPipeline);
 

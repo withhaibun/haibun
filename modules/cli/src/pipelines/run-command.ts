@@ -253,7 +253,7 @@ export function processArgs(args: string[]) {
 		} else if (cur === OPTION_WITH_STEPPERS || cur?.startsWith(OPTION_WITH_STEPPERS + "=")) {
 			// Accepts both --with-steppers value and --with-steppers=value.
 			let stepperList: string | undefined;
-			if (cur?.includes("=")) {
+			if (cur.includes("=")) {
 				stepperList = cur.split("=")[1];
 			} else {
 				stepperList = args.shift();

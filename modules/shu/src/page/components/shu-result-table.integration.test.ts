@@ -4,7 +4,7 @@
  * needs a layout, which only a browser computes.
  */
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { beforeAll, expect, test } from "vitest";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { builtEntry, openTestPage, type TTestPage } from "../../test/test-page.js";
@@ -32,9 +32,8 @@ beforeAll(async () => {
 	);
 	await opened.page.goto(opened.url);
 	await opened.page.waitForFunction((call) => call in globalThis, RESULT_TABLE_PAGE.showFields, { timeout: SHOWS_MS });
+	return () => opened.close();
 }, 60_000);
-
-afterAll(() => opened?.close());
 
 /** Shows rows of `fields` fields, and reads the table's layout once its rows are drawn and laid out. The rows are in the document before the virtualizer has laid
  *  them out, and a read then sees a transient scroll height, so the read waits until the area's extent and its count of rows are the same for three frames. The

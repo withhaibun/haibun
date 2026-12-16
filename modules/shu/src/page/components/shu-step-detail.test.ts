@@ -68,7 +68,7 @@ describe("shu-step-detail", () => {
 		};
 	});
 
-	const text = (el: ShuStepDetail): string => el.shadowRoot?.textContent?.replace(/\s+/g, " ").trim() ?? "";
+	const text = (el: ShuStepDetail): string => el.shadowRoot?.textContent.replace(/\s+/g, " ").trim() ?? "";
 	/** The refusal the view shows, as its own shadow root renders it. */
 	const refusalOf = (el: ShuStepDetail): ShadowRoot | null | undefined => el.shadowRoot?.querySelector("shu-refusal")?.shadowRoot;
 
@@ -102,7 +102,7 @@ describe("shu-step-detail", () => {
 		const contractOf = async (path: string) => {
 			await el.open(`${ACTUALITY_FEATURE}.${path}`, SEQ_PATH_LABEL);
 			await el.updateComplete;
-			return el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["step-contract"]))?.textContent?.replace(/\s+/g, " ").trim();
+			return el.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["step-contract"]))?.textContent.replace(/\s+/g, " ").trim();
 		};
 		expect(await contractOf("0.3")).toBe(`Contract: ${VERDICT_MARK.proved} ${VERDICT.proved} contract holds`);
 		expect(await contractOf("0.4")).toBe(`Contract: ${VERDICT_MARK.refuted} ${VERDICT.refuted} contract refused`);

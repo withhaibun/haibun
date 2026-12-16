@@ -48,7 +48,7 @@ function monitorOver(store: QuadStore, warnings: (typeof WARNINGS)[keyof typeof 
 		domains: { [asDomainKey(logMessageDomainDefinition.selectors)]: logMessageDomainDefinition, [asDomainKey(runArtifactDomainDefinition.selectors)]: runArtifactDomainDefinition },
 		runtime: {},
 	});
-	return { onEvent: (e) => stepper.cycles.onEvent?.(e), ended: () => stepper.cycles.endFeature({ shouldClose: true }) };
+	return { onEvent: (e) => stepper.cycles.onEvent(e), ended: () => stepper.cycles.endFeature({ shouldClose: true }) };
 }
 
 describe("what a run logged, as a record", () => {

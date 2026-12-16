@@ -146,8 +146,8 @@ export const onStepsChanged = (listener: () => Promise<void> | void): (() => voi
 
 /** Calls `listener` each time the page holds actuality's steps anew: its first read of them and each read again. Returns the call that stops it. */
 export const onStepsHeld = (listener: () => Promise<void> | void): (() => void) =>
-	pageRegistry().follow((move) => {
-		if (move.event.type === REGISTRY_EVENT.READ || move.event.type === REGISTRY_EVENT.READ_AGAIN) void listener();
+	pageRegistry().follow(() => {
+		void listener();
 	});
 
 /** A view's handle on actuality's steps: the view reads them again each time the page reads them again, or, where it names `follow` as

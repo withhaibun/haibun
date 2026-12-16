@@ -166,7 +166,7 @@ describe("shu-entity-column type and fields", () => {
 		expect(time?.getAttribute("datetime")).toBe(sent);
 		expect(time?.textContent).not.toBe(sent);
 		const [declared, others] = [...(root?.querySelectorAll(targetSelector(SHU_TARGETS["entity-fields"])) ?? [])];
-		const namesIn = (table: Element | undefined): (string | undefined)[] => [...(table?.querySelectorAll("td.field-name") ?? [])].map((td) => td.textContent?.trim());
+		const namesIn = (table: Element | undefined): (string | undefined)[] => [...(table?.querySelectorAll("td.field-name") ?? [])].map((td) => td.textContent.trim());
 		expect(namesIn(declared), "the declared fields the record states").toEqual(["id"]);
 		expect(namesIn(others), "every other field, in full, in the details").toEqual(Array.from({ length: 8 }, (_, at) => `field${at}`));
 		expect(root?.textContent).toContain("Example");
@@ -185,10 +185,10 @@ describe("shu-entity-column type and fields", () => {
 		const root = el.shadowRoot;
 		const heading = root?.querySelector(targetSelector(SHU_TARGETS["entity-heading"]));
 		const status = heading?.querySelector(targetSelector(SHU_TARGETS["entity-field"]("status")));
-		expect(status?.textContent?.trim()).toContain("PotentialActionStatus");
-		expect(status?.previousElementSibling?.textContent?.trim(), "the key field is named by its predicate").toBe("status");
+		expect(status?.textContent.trim()).toContain("PotentialActionStatus");
+		expect(status?.previousElementSibling?.textContent.trim(), "the key field is named by its predicate").toBe("status");
 		const [declared] = [...(root?.querySelectorAll(targetSelector(SHU_TARGETS["entity-fields"])) ?? [])];
-		expect([...(declared?.querySelectorAll("td.field-name") ?? [])].map((td) => td.textContent?.trim())).toEqual(["id"]);
+		expect([...(declared?.querySelectorAll("td.field-name") ?? [])].map((td) => td.textContent.trim())).toEqual(["id"]);
 	});
 
 	it("shows a reference group's first targets and collapses the rest behind a disclosure naming how many", () => {
@@ -202,7 +202,7 @@ describe("shu-entity-column type and fields", () => {
 			return into;
 		};
 		const many = folded(targets);
-		expect(many.querySelector(".shu-disclosure > summary")?.textContent?.trim(), "the summary names how many targets it holds").toBe("More references (2)");
+		expect(many.querySelector(".shu-disclosure > summary")?.textContent.trim(), "the summary names how many targets it holds").toBe("More references (2)");
 		expect(many.querySelector("details")?.textContent).toContain("e, f");
 		expect(many.textContent).toContain("a, b, c, d");
 		const few = folded(targets.slice(0, 4));
@@ -224,15 +224,15 @@ describe("shu-entity-column type and fields", () => {
 		expect(readServedContextDocument, "the column reads the document at the address the site serves it under").toHaveBeenCalledWith(CONTEXT_DOCUMENT.namespace);
 		const html = el.shadowRoot?.innerHTML ?? "";
 		// vcstatus is a standard vocabulary → its prefix is shown; hbn is haibun's own → faint. (Not mis-attributed to `as`.)
-		expect(vocabulary.querySelector("summary")?.textContent?.trim(), "the details hold each field's term, behind one disclosure").toBe("Vocabulary (3)");
-		expect(vocabulary?.querySelector(targetSelector(SHU_TARGETS.vocab("statusListIndex")))?.className).toContain("vocab-standard");
-		expect(vocabulary?.querySelector(targetSelector(SHU_TARGETS.vocab("accessLevel")))?.className).toContain("vocab-haibun");
-		expect(vocabulary?.textContent).toContain("vcstatus:statusListIndex");
+		expect(vocabulary.querySelector("summary")?.textContent.trim(), "the details hold each field's term, behind one disclosure").toBe("Vocabulary (3)");
+		expect(vocabulary.querySelector(targetSelector(SHU_TARGETS.vocab("statusListIndex")))?.className).toContain("vocab-standard");
+		expect(vocabulary.querySelector(targetSelector(SHU_TARGETS.vocab("accessLevel")))?.className).toContain("vocab-haibun");
+		expect(vocabulary.textContent).toContain("vcstatus:statusListIndex");
 		const label = el.shadowRoot
 			?.querySelector(targetSelector(SHU_TARGETS["entity-field"]("statusListIndex")))
 			?.closest("tr")
 			?.querySelector(".field-name");
-		expect(label?.textContent?.trim(), "a field's label reads as its name alone").toBe("statusListIndex");
+		expect(label?.textContent.trim(), "a field's label reads as its name alone").toBe("statusListIndex");
 		// rdf:type renders as the standard @type keyword, each class an explorable link.
 		expect(html).toContain(">@type</td>");
 		expect(html).toContain(typeHref("CommercialPermit"));

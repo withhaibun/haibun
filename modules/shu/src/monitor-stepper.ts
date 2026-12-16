@@ -59,7 +59,7 @@ function queriedLabelOf(event: THaibunEvent): string | undefined {
 	const values = (event as { stepValuesMap?: Record<string, { domain?: string; value?: unknown }> }).stepValuesMap;
 	if (values === undefined) return undefined;
 	for (const held of Object.values(values)) {
-		if (held?.domain !== DOMAIN_GRAPH_QUERY) continue;
+		if (held.domain !== DOMAIN_GRAPH_QUERY) continue;
 		const label = (held.value as { label?: unknown } | undefined)?.label;
 		if (typeof label === "string" && label) return label;
 	}

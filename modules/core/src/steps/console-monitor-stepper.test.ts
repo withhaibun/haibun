@@ -53,9 +53,9 @@ describe("ConsoleMonitorStepper", () => {
 			await monitor.cycles.startActuality();
 			const step = (id: string, stage: (typeof LIFECYCLE_STAGE)[keyof typeof LIFECYCLE_STAGE], line: string): THaibunEvent =>
 				({ id, timestamp: started, source: "haibun", kind: EVENT_KIND.lifecycle, type: EVENT_TYPE.step, stage, level: "trace", in: line, status: "running" }) as THaibunEvent;
-			monitor.cycles.onEvent?.(step("0.1.1.1", LIFECYCLE_STAGE.start, "the federation's instances serve"));
-			monitor.cycles.onEvent?.(step("0.1.1.1.6", LIFECYCLE_STAGE.start, "start haibun instances together"));
-			monitor.cycles.onEvent?.({
+			monitor.cycles.onEvent(step("0.1.1.1", LIFECYCLE_STAGE.start, "the federation's instances serve"));
+			monitor.cycles.onEvent(step("0.1.1.1.6", LIFECYCLE_STAGE.start, "start haibun instances together"));
+			monitor.cycles.onEvent({
 				id: "0.1.1.1.6.log.1",
 				timestamp: started,
 				source: "haibun",
@@ -68,8 +68,8 @@ describe("ConsoleMonitorStepper", () => {
 			monitor.showRunning(started + QUIET_MS);
 			expect(consoleLogs).toEqual([expect.stringContaining(`running for ${QUIET_MS / 1000} s: start haibun instances together: forked instance 12`)]);
 			expect(consoleLogs.join(""), "a control character a log carries").not.toContain("\u001b");
-			monitor.cycles.onEvent?.(step("0.1.1.1.6", LIFECYCLE_STAGE.end, "start haibun instances together"));
-			monitor.cycles.onEvent?.(step("0.1.1.1", LIFECYCLE_STAGE.end, "the federation's instances serve"));
+			monitor.cycles.onEvent(step("0.1.1.1.6", LIFECYCLE_STAGE.end, "start haibun instances together"));
+			monitor.cycles.onEvent(step("0.1.1.1", LIFECYCLE_STAGE.end, "the federation's instances serve"));
 			monitor.showRunning(started + 3 * QUIET_MS);
 			expect(
 				consoleLogs.filter((line) => line.includes("running for")),
@@ -133,7 +133,7 @@ describe("ConsoleMonitorStepper", () => {
 			console.log = (...args: unknown[]) => void consoleLogs.push(args.join(" "));
 			try {
 				await monitor.cycles.startActuality();
-				monitor.cycles.onEvent?.(event);
+				monitor.cycles.onEvent(event);
 			} finally {
 				console.log = originalLog;
 				await monitor.cycles.endActuality();

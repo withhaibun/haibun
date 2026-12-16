@@ -40,7 +40,7 @@ import type { TGraphView, TPresentedRecords, TRecordsAxioms, TViewAxioms } from 
 import { effectiveHiddenTypes } from "../page/graph/derivations/graph-filter.js";
 import { edgeOptions, SUB_SEARCH_BOUND, type TSubSearchRange, type TSelectOption } from "../page/derivations/catalog.js";
 
-type TClusters = Awaited<ReturnType<NonNullable<IQuadStore["getClusteredQuads"]>>>["clusters"];
+type TClusters = Awaited<ReturnType<IQuadStore["getClusteredQuads"]>>["clusters"];
 
 /** The graph a report carries: the quads with their schema, the clusters, each node and each typed reference. */
 type TGraphSource = {
@@ -63,19 +63,6 @@ export const sampleTaskStates = (ports: TTaskStatesPorts, world: TWorld, sampled
 	);
 };
 
-/** The refusal of a store that doesn't sample clusters. */
-export const NOT_CLUSTERED = "the store doesn't sample clusters (getClusteredQuads)";
-
-/** Whether the world's store samples clusters. */
-export const clusters = (world: TWorld): boolean => world.shared.getStore().getClusteredQuads !== undefined;
-
-/** The store's clustered read, or a refusal of a store that doesn't sample clusters. */
-function clustered(world: TWorld): NonNullable<IQuadStore["getClusteredQuads"]> {
-	const store = world.shared.getStore();
-	if (!store.getClusteredQuads) throw new Error(NOT_CLUSTERED);
-	return store.getClusteredQuads.bind(store);
-}
-
 /** The schema a response carries beside its quads: the Class, Property and rdf:type statements its terms use. */
 async function withSchema(world: TWorld, sample: { quads: TQuad[]; clusters: TClusters }): Promise<{ quads: TQuad[]; clusters: TClusters }> {
 	const standardVocab = await enumerateStandardVocab(world.domains, (message) => world.eventLogger.warn(message));
@@ -89,7 +76,7 @@ async function withSchema(world: TWorld, sample: { quads: TQuad[]; clusters: TCl
  */
 export async function graphSource(world: TWorld): Promise<TGraphSource> {
 	// The report holds records to open without a site, so it reads each one whole; a graph view's read states the fields it draws.
-	const raw = await clustered(world)({ perTypeLimit: MAX_PAGE_ROWS, accessLevel: Access.private, records: "whole", scope: "own" });
+	const raw = await world.shared.getStore().getClusteredQuads({ perTypeLimit: MAX_PAGE_ROWS, accessLevel: Access.private, records: "whole", scope: "own" });
 	const { quads, clusters } = await withSchema(world, { quads: raw.quads as TQuad[], clusters: raw.clusters });
 	const model = buildGraphModelFromQuads(quads);
 	const nodeMap = new Map(model.nodes.map((n) => [n.id, { graph: n.type, subject: n.id }]));
@@ -138,7 +125,9 @@ export async function clusteredQuads(world: TWorld, request: TClusteredRequest):
 	const perTypeLimit = pageLimit("getClusteredQuads", request.perTypeLimit);
 	const { queries } = request;
 	const only = queries === undefined ? undefined : await queriedRecords(world, world.shared.getStore(), { accessLevel: request.accessLevel, queries });
-	const result = await clustered(world)({ perTypeLimit, types: request.types, accessLevel: storeScopeFor(request.accessLevel), records: "drawn", scope: request.scope, only });
+	const result = await world.shared
+		.getStore()
+		.getClusteredQuads({ perTypeLimit, types: request.types, accessLevel: storeScopeFor(request.accessLevel), records: "drawn", scope: request.scope, only });
 	const rels = resourceRels(world);
 	const model = new QuadGraphModel(
 		perTypeLimit,
@@ -239,7 +228,7 @@ const isLiteral = (value: unknown): value is string | number | boolean => typeof
 /** Whether this instance's merged sample, read at `level`, holds `subject`, and the site it names as serving it. A subject
  *  without a site is served by this instance. */
 export async function servingSite(world: TWorld, type: string, subject: string, level: AccessLevel): Promise<{ held: false } | { held: true; site: string | undefined }> {
-	const { clusters } = await clustered(world)({ perTypeLimit: MAX_PAGE_ROWS, accessLevel: level, records: "drawn" });
+	const { clusters } = await world.shared.getStore().getClusteredQuads({ perTypeLimit: MAX_PAGE_ROWS, accessLevel: level, records: "drawn" });
 	const cluster = clusters.find((c) => c.type === type);
 	if (!cluster?.sampledSubjects.includes(subject)) return { held: false };
 	return { held: true, site: cluster.sites?.[subject] };

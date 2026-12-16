@@ -124,7 +124,7 @@ describe("<shu-record-steps>", () => {
 
 		const more = el.shadowRoot?.querySelector(`details${targetSelector(SHU_TARGETS["record-steps-more"])}`);
 		expect(more).not.toBeNull();
-		expect(more?.querySelector("summary")?.textContent?.trim()).toBe("More actions (3)");
+		expect(more?.querySelector("summary")?.textContent.trim()).toBe("More actions (3)");
 
 		const moreButtons = more?.querySelectorAll("button.record-step-btn");
 		expect(moreButtons?.length, "the steps past the first 3, the note among them").toBe(3);
@@ -134,7 +134,7 @@ describe("<shu-record-steps>", () => {
 		expect(inspectBtn?.textContent).toContain("🔒");
 
 		const renew = more?.querySelector<HTMLButtonElement>('button[data-concern-key*="renew"]');
-		expect(renew?.textContent?.trim(), "the operation, without the clause of the input its form takes").toBe("renew");
+		expect(renew?.textContent.trim(), "the operation, without the clause of the input its form takes").toBe("renew");
 		expect(renew?.getAttribute("aria-label")).toBe("renew");
 		expect(renew?.title, "the step's whole summary").toBe("Renews a permit until a date.");
 	});

@@ -91,7 +91,7 @@ export const RpcEnvelopeSchema = z.object({
 export const rpcRequestSchema = (actualityId: z.ZodType<TActualityId>) =>
 	z.union([RpcEnvelopeSchema.extend({ method: z.literal(ACTION_BEGIN) }), RpcEnvelopeSchema.extend({ actualityId })], {
 		// Reports the first issue of the last branch. That branch parses every call except the handshake.
-		error: (issue) => issue.errors?.at(-1)?.[0]?.message,
+		error: (issue) => issue.errors.at(-1)?.[0]?.message,
 	});
 type TRpcRequestSchema = ReturnType<typeof rpcRequestSchema>;
 /** One call as its host parsed it: the envelope fields it stated, beside the id that names it among its caller's calls. */

@@ -74,7 +74,7 @@ export class TestConduit implements TConduit {
 			if (!open) return;
 			// A chunk carrying an error ends the stream, as it ends one from a service: a caller reads the same failure
 			// whichever conduit is installed.
-			if (chunk?.error) {
+			if (chunk.error) {
 				open = false;
 				throw new Error(String(chunk.error));
 			}

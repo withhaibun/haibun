@@ -61,8 +61,8 @@ describe("options", () => {
 		const protoConfig = { moduleOptions: { [HAIBUN_O_TESTSTEPSWITHOPTIONS_EXISTS]: "true" }, options: TEST_BASE_OPTIONS };
 		const result = await passWithDefaults([feature], [TestStepsWithOptions, LogicStepper], protoConfig);
 		expect(result.ok).toBe(true);
-		expect(result.featureResults?.length).toBe(1);
-		expect(itemAt(itemAt(result.featureResults ?? [], 0).stepResults, 0).products?.summary).toEqual("options");
+		expect(result.featureResults.length).toBe(1);
+		expect(itemAt(itemAt(result.featureResults, 0).stepResults, 0).products?.summary).toEqual("options");
 	});
 });
 

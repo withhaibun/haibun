@@ -536,7 +536,7 @@ export class HaibunConfigurationTreeProvider implements vscode.TreeDataProvider<
 			if (element.toolsList) {
 				return Promise.resolve(
 					element.toolsList.map((tool) => {
-						const hasParams = Object.keys(tool.inputSchema?.properties || {}).length > 0;
+						const hasParams = Object.keys(tool.inputSchema.properties || {}).length > 0;
 						const node = new TreeNode(
 							"mcp-tool",
 							tool.name.split("-").slice(1).join("-"),
@@ -551,7 +551,7 @@ export class HaibunConfigurationTreeProvider implements vscode.TreeDataProvider<
 			}
 			if (element.nodeType === "mcp-tool" && element.toolData) {
 				const tool = element.toolData;
-				const properties = tool.inputSchema?.properties || {};
+				const properties = tool.inputSchema.properties || {};
 				const children: TreeNode[] = [];
 
 				// Add parameter nodes

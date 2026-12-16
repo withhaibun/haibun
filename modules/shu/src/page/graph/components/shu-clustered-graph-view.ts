@@ -224,7 +224,7 @@ export abstract class ShuClusteredGraphView<T extends z.ZodObject<typeof cluster
 		if (!this.usesExternalData) this.dataset.concern = this.rootConcern;
 		// Hovering a type chip previews its cluster: every other type dims while the pointer is on it.
 		this.autoListen(this, SHU_EVENT.GRAPH_TYPE_PREVIEW, ((e: CustomEvent<{ type: string | null }>) => {
-			const type = e.detail?.type ?? null;
+			const type = e.detail.type ?? null;
 			this.scene?.setPreview(type === null ? null : { type });
 		}) as EventListener);
 	}

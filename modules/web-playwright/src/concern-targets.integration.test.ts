@@ -78,7 +78,7 @@ describe("a declared page target", () => {
 		];
 		try {
 			const res = await passWithDefaults([{ path: "/features/targets.feature", content: lines.join("\n") }], steppers, { options: TEST_BASE_OPTIONS, moduleOptions });
-			expect(res.ok, JSON.stringify(res.featureResults?.[0]?.stepResults.filter((step) => !step.ok).map((step) => [step.in, step.errorMessage]))).toBe(true);
+			expect(res.ok, JSON.stringify(res.featureResults[0]?.stepResults.filter((step) => !step.ok).map((step) => [step.in, step.errorMessage]))).toBe(true);
 		} finally {
 			server.close();
 		}

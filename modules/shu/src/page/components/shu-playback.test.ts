@@ -11,7 +11,7 @@ import { ServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { ShuPlayback } from "./shu-playback.js";
 import { timeCursor } from "../controllers/page-cell-controller.js";
-import { setupShuTest, type TShuTestHandle } from "../../test/setup.js";
+import { setupShuTest } from "../../test/setup.js";
 import { ACTUALITY_RELS, actualityStore, cachedGraphOver } from "../client-cache/actuality-store.test-fake.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import { currentActualityFeature, installGraph, readActualityFeature } from "../client-cache/controllers/device-controller.js";
@@ -43,7 +43,20 @@ async function anActuality(): Promise<void> {
 	declareGraphSpec({ types: [SEQ_PATH_LABEL], rels: ACTUALITY_RELS });
 }
 
-let shu: TShuTestHandle;
+/** A page that reads actuality from its records alone, with the cursor released. The sources are one per page, so its teardown
+ *  drops them, or a run read by one test is still being read by the next. */
+const readingRecords = async (): Promise<() => void> => {
+	endPage();
+	const shu = setupShuTest({
+		dispatch: () => {
+			throw new ServerUnreachable("/rpc", new Error("actuality is read from its records"));
+		},
+	});
+	await anActuality();
+	frames.install();
+	timeCursor.set(null);
+	return () => shu.teardown();
+};
 
 /** A control that has seen a run between FIRST and LAST. */
 async function playing(): Promise<ShuPlayback> {
@@ -94,19 +107,7 @@ const click = async (el: ShuPlayback, target: string) => {
 };
 
 describe("playing through a run", () => {
-	beforeEach(async () => {
-		endPage();
-		shu?.teardown();
-		// The sources are one per page, so a run read by the last test is still being read by the next unless dropped.
-		shu = setupShuTest({
-			dispatch: () => {
-				throw new ServerUnreachable("/rpc", new Error("actuality is read from its records"));
-			},
-		});
-		await anActuality();
-		frames.install();
-		timeCursor.set(null);
-	});
+	beforeEach(readingRecords);
 
 	it("offers back-to-start, play, back-to-now and speed, which is all a rail cannot do for itself", async () => {
 		const el = await playing();
@@ -161,18 +162,7 @@ describe("playing through a run", () => {
 describe("going back to now", () => {
 	// A press on a rail is meant to stay where it was put, so a view doesn't take a reader off a chosen moment by itself. This
 	// is what does: the cursor is released, and any view that tails receives a request to return to the live edge and follow again.
-	beforeEach(async () => {
-		endPage();
-		shu?.teardown();
-		shu = setupShuTest({
-			dispatch: () => {
-				throw new ServerUnreachable("/rpc", new Error("actuality is read from its records"));
-			},
-		});
-		await anActuality();
-		frames.install();
-		timeCursor.set(null);
-	});
+	beforeEach(readingRecords);
 
 	it("releases the cursor and requests that the tailing views catch up", async () => {
 		const el = await playing();

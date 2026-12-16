@@ -149,8 +149,7 @@ const NAMED_MEMBER: readonly ((node: ts.Node) => boolean)[] = [
 ];
 
 function inTypePosition(node: ts.Node): boolean {
-	for (let at: ts.Node | undefined = node.parent; at !== undefined; at = at.parent) if (ts.isTypeNode(at)) return true;
-	return false;
+	return ts.findAncestor(node.parent, ts.isTypeNode) !== undefined;
 }
 
 /** Whether an identifier reads the global of its name, rather than a property, a declaration's name or a type. */

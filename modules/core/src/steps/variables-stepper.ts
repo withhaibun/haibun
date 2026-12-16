@@ -265,7 +265,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 				const existing = await this.getWorld().shared.resolveVariable({ term, origin: Origin.var }, featureStep);
 				const result = trySetVariable(
 					this.getWorld().shared,
-					{ term, value: String(value.value), domain: existing?.domain ?? DOMAIN_STRING, origin: Origin.var, secret: value.secret },
+					{ term, value: String(value.value), domain: existing.domain, origin: Origin.var, secret: value.secret },
 					provenanceFromFeatureStep(featureStep),
 				);
 				return result;

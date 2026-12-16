@@ -14,7 +14,7 @@ import NarratorStepper from "@haibun/core/steps/narrator-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import { refuseDeclarations } from "../pipelines/registry-reads.js";
 import LogicStepper from "../logic-stepper.js";
-import { DUPLICATE_PATTERN, MISSING_FUNCTOR, MISSING_PATTERN, PARSES_TWO_WAYS, STRING_PARAMETER } from "./declarations.js";
+import { DUPLICATE_PATTERN, MISSING_PATTERN, PARSES_TWO_WAYS, STRING_PARAMETER } from "./declarations.js";
 import { TEST_STEP } from "@haibun/core/lib/test/test-step.js";
 
 const action = async () => actionOK();
@@ -28,7 +28,6 @@ const declaring = (steps: AStepper["steps"]): AStepper =>
 
 const REFUSED: [string, AStepper["steps"][], string][] = [
 	["a step without a pattern", [{ open: { action } } as unknown as AStepper["steps"]], MISSING_PATTERN],
-	["a step without an action or a reading", [{ open: { gwta: "open the door" } } as unknown as AStepper["steps"]], MISSING_FUNCTOR],
 	[
 		"a pattern two steps declare",
 		[declareSteps({ open: { description: TEST_STEP, gwta: "open {door}", action } }), declareSteps({ unlock: { description: TEST_STEP, gwta: "open {gate}", action } })],

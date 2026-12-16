@@ -203,7 +203,7 @@ export function readDeclarationsOf(domains: Record<string, TRegisteredDomain>, r
 		const title = titledByOf(domain.topology);
 		const unique = uniqueFieldsOf(label, domain.topology);
 		const contents = contentFieldsOf(domain.topology.properties);
-		const rels = withUniversalLabel(Object.fromEntries(Object.entries(domain.topology.properties ?? {}).map(([field, def]) => [field, relOf(def)])));
+		const rels = withUniversalLabel(Object.fromEntries(Object.entries(domain.topology.properties).map(([field, def]) => [field, relOf(def)])));
 		return {
 			id,
 			surface: querySurface(domain),
@@ -513,7 +513,7 @@ export function keysetRefusal({
 /** Returns true where a record held at `level` is on a page read at `asked`. A read at `all`, or a read that doesn't state
  *  a level, reads every level. A read at one level refuses a record that doesn't state its level (`statedLevel`). */
 function readsAtLevel(level: unknown, asked: TGraphQuery["accessLevel"]): boolean {
-	if (asked === undefined || asked === AccessQuery.all) return true;
+	if (asked === AccessQuery.all) return true;
 	return statedLevel(level) === asked;
 }
 
@@ -715,7 +715,7 @@ export function readFromRecords(records: readonly THeldRecord[], read: TGraphQue
 	const page = readPage(query);
 	const ceiling = countCeiling(query);
 	const declared = query.label === undefined ? undefined : declarations.of(query.label);
-	const relations = declared?.surface.references === undefined ? [] : Object.keys(declared?.surface.references);
+	const relations = declared?.surface.references === undefined ? [] : Object.keys(declared.surface.references);
 	const order = readOrder(query, declared?.defaultSort);
 	const narrowed = reached(records, query).filter(
 		({ record }) =>
