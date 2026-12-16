@@ -180,6 +180,12 @@ export const getTypeDescription = (label: string): string | undefined => getConc
 /** Returns the role edges, highest declared priority first. */
 export const roleEdgeLabels = (): readonly string[] => catalog("the role edges").roleEdgeLabels;
 
+/** Returns the scene the type `label` declares its records open in (`ui.scene`), or undefined where it declares none. */
+export const declaredSceneOf = (label: string): string | undefined => {
+	const scene = catalog(`the scene of ${label}`).ui[label]?.scene;
+	return typeof scene === "string" ? scene : undefined;
+};
+
 /** Returns the edges that name the record a record is part of, which a view groups records by as it groups them by an actor. */
 export const containerEdgeLabels = (): readonly string[] => catalog("the container edges").containerEdgeLabels;
 

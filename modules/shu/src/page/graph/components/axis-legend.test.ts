@@ -32,7 +32,7 @@ const LEGEND: TAxisLegend = {
 const rendered = (legend: TAxisLegend) => {
 	const host = document.createElement("div");
 	render(axisLegendTpl(legend), host);
-	const lines = [...host.querySelectorAll(".axis-row")].map((row) => [...row.children].map((cell) => cell.textContent).join(" "));
+	const lines = [...host.querySelectorAll(".axis-row")].map((row) => row.textContent?.replace(/\s+/g, " ").trim());
 	const links = [...host.querySelectorAll("a")].map((link) => {
 		const pane = deepLinkOf(link.getAttribute("href") ?? "")?.pane;
 		if (pane?.paneType !== "filter-query") throw new Error(`the figure ${link.textContent} doesn't address a query of records`);
@@ -46,22 +46,19 @@ describe("the calendar's axis legend", () => {
 	it("links each figure to the query of the records that give it", () => {
 		expect(rendered(LEGEND)).toEqual({
 			lines: [
-				"time 2026-12-09 → 2026-12-14",
-				"drawn 4 records",
-				"effort 6 h",
-				`finish forecast ${finishDay(Date.parse("2026-12-13T00:00:00Z"))}, from 3 h of open work, one row at a time, plus 50% for past overruns`,
-				"undated 2 placed after their prerequisites",
+				"4 records from 2026-12-09 to 2026-12-14, estimating 6 h, 2 placed after their prerequisites.",
+				`Finish forecast ${finishDay(Date.parse("2026-12-13T00:00:00Z"))}, from 3 h of open work, one row at a time, plus 50% for past overruns.`,
 			],
 			links: [
+				["drawn", "4 records", ["done", "open", "claimed", "last"]],
 				["from", "2026-12-09", ["done"]],
 				["to", "2026-12-14", ["last"]],
-				["drawn", "4 records", ["done", "open", "claimed", "last"]],
 				["effort", "6 h", ["done", "open", "claimed"]],
+				["undated", "2 placed after their prerequisites", ["open", "last"]],
 				["finish", "2026-12-13", ["open", "claimed", "done"]],
 				["open", "3 h of open work", ["open", "claimed"]],
 				["atWork", "one row at a time", ["claimed"]],
 				["weighed", "plus 50% for past overruns", ["done"]],
-				["undated", "2 placed after their prerequisites", ["open", "last"]],
 			],
 		});
 	});
@@ -73,8 +70,8 @@ describe("the calendar's axis legend", () => {
 		expect(links.find(([figure]) => figure === "atWork")?.[2]).toEqual(["open", "claimed"]);
 	});
 
-	it("leaves out the lines of figures that no record gives", () => {
+	it("leaves out the figures that no record gives", () => {
 		const { lines } = rendered({ ...LEGEND, effort: { ms: 0, records: [] }, forecast: undefined, undated: [] });
-		expect(lines).toEqual(["time 2026-12-09 → 2026-12-14", "drawn 4 records"]);
+		expect(lines).toEqual(["4 records from 2026-12-09 to 2026-12-14."]);
 	});
 });

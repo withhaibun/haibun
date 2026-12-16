@@ -30,7 +30,14 @@ const viewUninspected = (ui: { component?: string; slot?: string; inspects?: str
  * renderer reads.
  */
 export const DomainUiSchema = z
-	.object({ preview: DomainPreviewSchema.optional(), component: z.string().min(1).optional(), slot: z.string().min(1).optional(), inspects: z.string().min(1).optional() })
+	.object({
+		preview: DomainPreviewSchema.optional(),
+		component: z.string().min(1).optional(),
+		slot: z.string().min(1).optional(),
+		inspects: z.string().min(1).optional(),
+		/** The scene the type's records open in, by its name, such as one of `BUILT_IN_SCENE`. */
+		scene: z.string().min(1).optional(),
+	})
 	.catchall(z.unknown())
 	.refine((ui) => !viewUninspected(ui), { message: "a view states in one line what it inspects (ui.inspects), which the views picker shows", path: ["inspects"] });
 export type TDomainUi = z.infer<typeof DomainUiSchema> & (TViewUi | TPartUi | TLabelUi);

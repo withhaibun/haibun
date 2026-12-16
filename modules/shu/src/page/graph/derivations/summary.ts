@@ -87,22 +87,30 @@ export function visibleGraphLd(
 	};
 }
 
-/** What the status line states of what the graph shows: its nodes, the references among them that the store doesn't hold, its edges and
- *  their types, how many of its edges the group boxes draw, what it omits, the nodes that prune removes where prune is set, and the access of its records, once for the graph. */
-export function statedCounts(c: GraphSceneChangedDetail["counts"], prune: boolean, access: TAccessScope): string {
-	const omitted = c.omitted.total > 0 ? [`${statedRecords(c.omitted)} omitted`] : [];
+/** What the status line states of what the graph shows, as the part it leads with and the rest: it leads with what the graph omits, since a
+ *  reader weighs a drawing by what it leaves out, or with its nodes where it omits nothing; the rest is the references among its nodes
+ *  that the store doesn't hold, its edges and their types, how many of its edges the group boxes draw, the nodes that prune removes where
+ *  prune is set, and the access of its records, once for the graph. */
+export function statedCountParts(c: GraphSceneChangedDetail["counts"], prune: boolean, access: TAccessScope): { lead: string; rest: string[] } {
+	const nodes = `${c.nodes} nodes`;
+	const omits = c.omitted.total > 0;
 	const references = c.references > 0 ? [`${c.references} ${c.references === 1 ? "reference" : "references"}`] : [];
-	const pruned = prune ? [`${c.pruned} pruned`] : [];
 	const levels = accessScopeText(access);
-	return [
-		`${c.nodes} nodes`,
+	const rest = [
+		...(omits ? [nodes] : []),
 		...references,
 		`${c.edges} edges (${c.relTypes} ${c.relTypes === 1 ? "type" : "types"})`,
 		...(c.asGroups > 0 ? [`${c.asGroups} drawn as groups`] : []),
-		...omitted,
-		...pruned,
+		...(prune ? [`${c.pruned} pruned`] : []),
 		...(levels === "" ? [] : [levels]),
-	].join(" · ");
+	];
+	return { lead: omits ? `${statedRecords(c.omitted)} omitted` : nodes, rest };
+}
+
+/** The status line's counts as one line, the part it leads with first. */
+export function statedCounts(c: GraphSceneChangedDetail["counts"], prune: boolean, access: TAccessScope): string {
+	const { lead, rest } = statedCountParts(c, prune, access);
+	return [lead, ...rest].join(" · ");
 }
 
 /** What the graph's status line states of its drawing: where the browser hands the renderer no adapter, what the browser lacks, since

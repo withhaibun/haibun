@@ -5,7 +5,8 @@ import * as z from "zod";
 import { ShuClusteredGraphView, clusteredGraphInitialState, clusteredGraphStateShape } from "./shu-clustered-graph-view.js";
 import type { TLinkedData } from "@haibun/core/lib/domains/hypermedia.js";
 import { accessScope, quadsAccess, type TAccessScope } from "../../derivations/access.js";
-import { getConcernCatalog, hasCatalog } from "../../controllers/catalog-controller.js";
+import { declaredSceneOf, getConcernCatalog, hasCatalog } from "../../controllers/catalog-controller.js";
+import { getAvailableSteps } from "../../controllers/registry-controller.js";
 import { LOGIC_VIEW, logicViewLabel, RPC_METHOD, SHU_ATTR, SHU_EVENT, SHU_TAG } from "../../../domains/elements.js";
 import { defineElement } from "../../controllers/element-controller.js";
 import { SubjectController } from "../../controllers/subject-controller.js";
@@ -37,7 +38,7 @@ import { callStep } from "../../controllers/read-controller.js";
 import { reschedule } from "../controllers/reschedule-controller.js";
 import { noteReadAgain, readAgain, readAgainFor, type TPageRefusal } from "../../domains/refusal.js";
 import { taskStatesShown } from "../../derivations/task-states.js";
-import { statedDrawing, type TLatestStep } from "../derivations/summary.js";
+import { statedCountParts, statedDrawing, type TLatestStep } from "../derivations/summary.js";
 import { graphDrawing } from "../controllers/drawing-controller.js";
 import { causeSaid } from "@haibun/core/lib/domains/refusal.js";
 import { type TStepMethod } from "@haibun/core/lib/steps/domains/step-method.js";
@@ -92,6 +93,12 @@ const FISHEYE_CSS = `
 	shu-polymorphic-graph-view .view-status { width: 100%; min-width: 0; display: flex; align-items: center; gap: var(--shu-space-2); min-height: calc(1lh + 2 * var(--shu-space-1)); white-space: nowrap; }
 	shu-polymorphic-graph-view .view-status > * { overflow: hidden; text-overflow: ellipsis; }
 	shu-polymorphic-graph-view #polymorphic-counts, shu-polymorphic-graph-view #polymorphic-no-adapter { flex: 1 1 0; min-width: 0; color: var(--shu-fg-muted); }
+	shu-polymorphic-graph-view details#polymorphic-counts { position: relative; overflow: visible; }
+	shu-polymorphic-graph-view details#polymorphic-counts > summary { overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+	shu-polymorphic-graph-view details#polymorphic-counts > .counts-rest {
+		position: absolute; top: 100%; left: 0; z-index: 2; white-space: normal; background: var(--shu-bg); border: 1px solid var(--shu-border);
+		border-radius: var(--shu-radius); padding: var(--shu-space-1) var(--shu-space-2);
+	}
 	shu-polymorphic-graph-view #polymorphic-step { flex: 0 0 auto; max-width: 100%; background: var(--shu-fg); color: var(--shu-bg); padding: var(--shu-space-1) var(--shu-space-3); border-radius: var(--shu-radius); font-weight: 600; }
 `;
 // U-DECISION: the latest-step chip keeps its whole text on the one status line and the counts give way to it, cut with an
@@ -415,6 +422,17 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		this.requestUpdate();
 	}
 
+	/** The graph's counts on its status line: what it omits, or its nodes where it omits nothing, and the rest of its counts in a disclosure
+	 *  the reader opens, so the line stays one line high and leads with what a reader weighs a drawing by. */
+	#countsTpl(drawing: string): TemplateResult {
+		const counts = this.counts;
+		if (counts === null) return html`<span id="polymorphic-counts" data-concern=${SHU_CONCERNS["polymorphic-counts"]}></span>`;
+		const { lead, rest } = statedCountParts(counts, this.state.prune, this.#access);
+		return html`<details id="polymorphic-counts" data-concern=${SHU_CONCERNS["polymorphic-counts"]} title=${drawing}
+			><summary>${lead}</summary><span class="counts-rest">${rest.join(" · ")}</span></details
+		>`;
+	}
+
 	override render(): TemplateResult {
 		const open = this.state.openSettings;
 		const drawing = statedDrawing(this.#drawing, this.counts, this.state.prune, this.#access);
@@ -490,11 +508,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 					${this.refusalShown(this.snapshotRefusal)}
 					${this.refusalShown(taskStatesShown(this.taskStatesRead).refusal)}
 					${this.refusalShown(this.rescheduleRefusal === null ? undefined : this.rescheduleRefusal)}
-					${
-						this.#drawing.draws
-							? html`<span id="polymorphic-counts" data-concern=${SHU_CONCERNS["polymorphic-counts"]} title=${drawing}>${drawing}</span>`
-							: html`<span id="polymorphic-no-adapter" data-concern=${SHU_CONCERNS["polymorphic-no-adapter"]}>${drawing}</span>`
-					}
+					${this.#drawing.draws ? this.#countsTpl(drawing) : html`<span id="polymorphic-no-adapter" data-concern=${SHU_CONCERNS["polymorphic-no-adapter"]}>${drawing}</span>`}
 					${"refused" in this.latestStep ? this.refusalShown({ error: causeSaid(this.latestStep.refused), remedy: readAgain({ method: RPC_METHOD.CLUSTERED_QUADS as TStepMethod, params: { perTypeLimit: this.cgState.perTypeLimit, accessLevel: appAccessLevel() } }, () => void this.refetchSnapshot({ perTypeLimit: this.cgState.perTypeLimit })) }) : nothing}
 					<span id="polymorphic-step" data-concern=${SHU_CONCERNS["polymorphic-latest-step"]} ?hidden=${!("label" in this.latestStep && this.latestStep.label)}>${"label" in this.latestStep ? this.latestStep.label : ""}</span>
 				</div>
@@ -594,7 +608,9 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 			}) as EventListener);
 		}
 		if (!this.usesExternalData) {
-			const requestedScene = hashParam(SCENE_PARAM);
+			// The address names a scene, or else the index's type declares the scene its records open in.
+			const subject = this.subjectType;
+			const requestedScene = hashParam(SCENE_PARAM) ?? (subject === null ? undefined : await getAvailableSteps().then(() => declaredSceneOf(subject)));
 			if (requestedScene !== undefined) await this.applySavedScene(requestedScene);
 			// A link to a record's layout names its scene in the address, so the graph returns to the scene a later address names too.
 			this.autoTeardown(onHashChanged(() => this.#followSceneParam()));

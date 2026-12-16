@@ -6,22 +6,22 @@
 import { type TCatalogSpec, declareSpec } from "../../../test/catalog-fixture.js";
 import { beforeEach, describe, it, expect } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
+import { declaredSceneOf } from "../../controllers/catalog-controller.js";
 import { Access, AccessQuery } from "@haibun/core/lib/domains/resources.js";
 import { html, type TemplateResult } from "lit";
 import * as z from "zod";
 import { ShuElement } from "../../components/shu-element.js";
 import {
 	ACTUALITY_SCENE,
-	BUILT_IN_TERMS,
-	actualitySceneTypes,
+	BUILT_IN_RULES,
+	sceneTerms,
+	sceneTypes,
 	applyScene,
 	builtInScenes,
 	captureScene,
 	GANTT_SCENE,
-	ganttSceneTypes,
 	layoutsDrawing,
 	workingSetOf,
-	networkSceneTypes,
 	storedAccessLevel,
 	NETWORK_SCENE,
 	sceneUnoffered,
@@ -61,6 +61,13 @@ class TestView extends ShuElement<typeof StateSchema> {
 customElements.define("test-scene-view", TestView);
 
 const mount = (): TestView => document.body.appendChild(new TestView());
+
+/** The types the built-in scene `name` selects from the catalog the test declares. */
+const typesOf = (name: string): string[] => {
+	const rule = BUILT_IN_RULES[name];
+	if (rule === undefined) throw new Error(`no built-in scene is named ${name}`);
+	return sceneTypes(rule);
+};
 
 describe("what a saved scene is stored at", () => {
 	it("states the one level its type declares, whatever level the reader views", () => {
@@ -120,7 +127,10 @@ describe("scenes", () => {
 
 describe("what a built-in scene states it shows", () => {
 	it("names in its text each term it links, so the refusal reads the terms its selection tests", () => {
-		for (const [name, { states, terms }] of Object.entries(BUILT_IN_TERMS)) for (const term of terms) expect(states, name).toContain(term);
+		for (const [name, rule] of Object.entries(BUILT_IN_RULES)) {
+			const { states, terms } = sceneTerms(rule);
+			for (const term of terms) expect(states, name).toContain(term);
+		}
 	});
 });
 
@@ -145,7 +155,7 @@ describe("the scene every deployment has", () => {
 
 	it("reads its types off the site's own declarations, and reaches what they point at", () => {
 		declareSpec(site);
-		const types = networkSceneTypes();
+		const types = typesOf(NETWORK_SCENE);
 		expect(types, "what declares who acted or what allowed it, and what those point at").toEqual(["Endpoint", "HttpRequest", "Principal", "SeqPath"]);
 		expect(types, "a record merely attributed to someone is not part of the exchange").not.toContain("Note");
 		expect(types, "nor is what a record carries, as against who it came from and what it was aimed at").not.toContain("Body");
@@ -192,7 +202,7 @@ describe("the actuality scene every deployment with step records has", () => {
 
 	it("selects the spine seed, 1-hop attachments, and concrete context anchors while excluding generic Resource and unrelated domain types", () => {
 		declareSpec(actualitySite);
-		const types = actualitySceneTypes();
+		const types = typesOf(ACTUALITY_SCENE);
 		expect(types).toEqual(["Fact", "LogMessage", "Note", "Principal", "RunArtifact", "SeqPath"]);
 		expect(types).not.toContain("Email");
 		expect(types).not.toContain("Body");
@@ -229,7 +239,7 @@ describe("the tasks gantt scene every deployment with scheduled or dependency-li
 
 	it("selects non-instrumentation task types from edge rels and actionStatus, excluding dated non-task records", () => {
 		declareSpec(ganttSite);
-		expect(ganttSceneTypes()).toEqual(["Action"]);
+		expect(typesOf(GANTT_SCENE)).toEqual(["Action"]);
 		expect(GANTT_SCENE).toBe("tasks-gantt");
 	});
 
@@ -241,7 +251,7 @@ describe("the tasks gantt scene every deployment with scheduled or dependency-li
 			rels: { Action: ganttSite.rels?.Action ?? {}, Binding: { startTime: "startedAtTime", endTime: "endedAtTime", requires: "requires", actionStatus: "actionStatus" } },
 			edgeRanges: { Action: { requires: ["Action"] }, Binding: { requires: ["Binding"] } },
 		} as unknown as TCatalogSpec);
-		expect(ganttSceneTypes()).toEqual(["Action"]);
+		expect(typesOf(GANTT_SCENE)).toEqual(["Action"]);
 	});
 
 	it("selects edge-only dependency types without start/end fields", () => {
@@ -251,7 +261,7 @@ describe("the tasks gantt scene every deployment with scheduled or dependency-li
 			rels: { Milestone: { dependsOn: "dependsOn" }, Note: { startedAtTime: "startedAtTime", endedAtTime: "endedAtTime" } },
 			edgeRanges: { Milestone: { dependsOn: ["Milestone"] } },
 		} as unknown as TCatalogSpec);
-		expect(ganttSceneTypes()).toEqual(["Milestone"]);
+		expect(typesOf(GANTT_SCENE)).toEqual(["Milestone"]);
 	});
 
 	it("falls back to non-instrumentation types with start and end when no type declares task status or dependencies", () => {
@@ -268,7 +278,7 @@ describe("the tasks gantt scene every deployment with scheduled or dependency-li
 			validTimeFields: {},
 			ui: {},
 		} as unknown as TCatalogSpec);
-		expect(ganttSceneTypes()).toEqual(["Schedule"]);
+		expect(typesOf(GANTT_SCENE)).toEqual(["Schedule"]);
 	});
 
 	it("isn't offered where no type states a start and an end or a dependency, and a request for it states why, linking each term's definition", () => {
@@ -276,12 +286,12 @@ describe("the tasks gantt scene every deployment with scheduled or dependency-li
 		expect(builtInScenes().map((scene) => scene.id)).not.toContain(GANTT_SCENE);
 		const refusal = sceneUnoffered(GANTT_SCENE);
 		expect(refusal.error).toBe(
-			"the tasks-gantt scene shows the types that state a start beneath schema:startTime and an end beneath schema:endTime, or a relation beneath time:intervalAfter, and no type this page reads states them",
+			"the tasks-gantt scene shows the types that state a relation beneath time:intervalAfter, or a relation beneath schema:startTime and a relation beneath schema:endTime, and no type this page reads states them",
 		);
 		expect(refusal.remedy?.do === "open-address" ? refusal.remedy.addresses.map(({ label, href }) => [label, href]) : []).toEqual([
+			["time:intervalAfter", "http://www.w3.org/2006/time#intervalAfter"],
 			["schema:startTime", "https://schema.org/startTime"],
 			["schema:endTime", "https://schema.org/endTime"],
-			["time:intervalAfter", "http://www.w3.org/2006/time#intervalAfter"],
 		]);
 		expect(sceneUnoffered("mine").error, "a name no built-in scene has is one nobody saved").toBe(`a scene isn't saved as "mine"`);
 	});
@@ -292,6 +302,12 @@ describe("the tasks gantt scene every deployment with scheduled or dependency-li
 		expect(scene).toBeDefined();
 		expect(scene?.state["shu-polymorphic-graph-view"]).toEqual({ viewType: "gantt", nodeLabels: true, edgeLabels: true, monochrome: true });
 		expect(scene?.state["shu-graph-filter"]).toMatchObject({ overrides: { Action: true, Email: false, Note: false, SeqPath: false } });
+	});
+
+	it("reads the scene a type declares its records open in, and none for a type that declares none", () => {
+		declareSpec({ ...ganttSite, ui: { Action: { scene: GANTT_SCENE } } } as unknown as TCatalogSpec);
+		expect(declaredSceneOf("Action")).toBe(GANTT_SCENE);
+		expect(declaredSceneOf("Note")).toBeUndefined();
 	});
 
 	it("names each built-in layout that draws a type, and none for a type no layout draws", () => {

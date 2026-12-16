@@ -131,6 +131,7 @@ export const views = {
 	saveGraphScene: (view: string, name: string) => `save the scene of graph ${targetTerm(view)} as ${name}`,
 	graphOffersScene: (view: string, name: string) => `graph ${targetTerm(view)} offers scene ${name}`,
 	returnGraphToScene: (view: string, name: string) => `return graph ${targetTerm(view)} to scene ${name}`,
+	graphShowsScene: (view: string, name: string) => `graph ${targetTerm(view)} shows scene ${name}`,
 	toggleGraphChip: (view: string, name: string) => `toggle chip ${name} of graph ${targetTerm(view)}`,
 	openGraphChip: (view: string, name: string) => `open the panel of chip ${name} of graph ${targetTerm(view)}`,
 	closeGraphChip: (view: string, name: string) => `close the panel of chip ${name} of graph ${targetTerm(view)}`,
@@ -528,6 +529,11 @@ export const backgrounds: TKirejiExport = {
 				...inView(VIEW, `enter "{name}" into ${T["polymorphic-scene-picker"]}`, `wait for ${TARGET}`),
 			],
 			views.returnGraphToScene(VIEW, "{name}"),
+		),
+		...proved(
+			"Read the scene a graph shows",
+			[`compose ${TARGET} as page-locator with ${SHU_TAG.POLYMORPHIC_GRAPH_VIEW}[${SHU_ATTR.SCENE}="{name}"]`, ...inView(VIEW, `wait for ${TARGET}`)],
+			views.graphShowsScene(VIEW, "{name}"),
 		),
 
 		"A graph's filter shows a chip for each type and predicate it draws: ticking its box shows or hides what it stands for, the pointer previews it, and pressing its body opens the chip's panel.",

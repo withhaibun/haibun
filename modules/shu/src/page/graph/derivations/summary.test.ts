@@ -4,7 +4,7 @@
  * arrives first.
  */
 import { describe, expect, it } from "vitest";
-import { latestStep, readsEveryStatement, statedAboutFirst, statedCounts, statedDrawing, visibleGraphLd } from "./summary.js";
+import { latestStep, readsEveryStatement, statedAboutFirst, statedCountParts, statedCounts, statedDrawing, visibleGraphLd } from "./summary.js";
 import { LACKS_WEBGL2, type TDrawing } from "../domains/drawing.js";
 import { accessScope } from "../../derivations/access.js";
 import { SEQ_PATH_LABEL, Access } from "@haibun/core/lib/domains/resources.js";
@@ -102,6 +102,14 @@ describe("what the status line states of what the graph shows", () => {
 
 	it("states how many edges the group boxes draw, after the edges they are among", () => {
 		expect(statedCounts({ ...counts, asGroups: 2 }, false, accessScope([]))).toBe("4 nodes · 3 edges (2 types) · 2 drawn as groups");
+	});
+
+	it("leads with what the graph omits, and with its nodes where it omits nothing", () => {
+		expect(statedCountParts({ ...counts, omitted: { total: 3, saturated: false } }, false, accessScope([]))).toEqual({
+			lead: "3 records omitted",
+			rest: ["4 nodes", "3 edges (2 types)"],
+		});
+		expect(statedCountParts(counts, false, accessScope([]))).toEqual({ lead: "4 nodes", rest: ["3 edges (2 types)"] });
 	});
 
 	it("states the pruned nodes only where prune is set", () => {
