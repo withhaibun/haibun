@@ -354,6 +354,7 @@ export const READING = {
 	anyOf: "any_of",
 	allOf: "all_of",
 	unknownWhether: "unknown_whether",
+	refused: "refused",
 	some: "some",
 	every: "every",
 	whenever: "whenever",

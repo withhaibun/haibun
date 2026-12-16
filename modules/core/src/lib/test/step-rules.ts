@@ -572,9 +572,11 @@ const holdsWord = (words: string, operator: string): boolean => new RegExp(`(?:^
 
 /** The operators the flat grammar reads for itself, each of which the surface declares no step for yet, so a pattern that holds one
  *  would be read as the grammar's own construct: the binding (`Binding`), the negation of an unproved clause (`NegPrefix`), the
- *  count of a term (`AggExpr`), the negated verb (`VerbNeg`), the negated copula (`Copula`), the two matches, the attribute and the
- *  refused-lacking clause (`VerbTail` and `AtomicClause`). */
-const RESERVED_OPERATORS = ["given", "not proved that", "count of", "does not", "do not", "is not", "matches glob", "matches regex", "has attribute", "is refused lacking"];
+ *  count of a term (`AggExpr`), the negated verb (`VerbNeg`), the negated copula (`Copula`), the two matches and the
+ *  attribute (`VerbTail`). */
+const RESERVED_OPERATORS = ["given", "not proved that", "count of", "does not", "do not", "is not", "matches glob", "matches regex", "has attribute"];
+/** The refused clause (`AtomicClause`), which the step that reads its statement as refused states, and no other step does. */
+const REFUSED_CLAUSE = "is refused";
 /** The implication (`Implication`), which the grammar reads from the two words on one line. */
 const IMPLICATION = ["if", "then"];
 /** A modal duration (`ModalPrefix`), which the grammar attaches at the head of an assertion: `within 30s`, `after 1.5s`. A duration
@@ -595,7 +597,7 @@ const COMPARATOR_NAMES = ["is less than", "is at most", "is greater than", "is a
  *  which an evaluable fragment holds none of. So a pattern whose comma separates no argument is refused here, while the prefix forms
  *  the plan's step-surface row replaces with the grammar's connectives stay as they are until that row. */
 export function ungrammaticalPatterns(steps: readonly TDeclaredStep[]): TFound[] {
-	return steps.flatMap(({ file, stepper, key, pattern, declaresComparison }) => {
+	return steps.flatMap(({ file, stepper, key, pattern, declaresComparison, reading }) => {
 		const name = `${stepper}.${key}`;
 		// The pattern's own words: each placeholder becomes empty braces, so a placeholder's domain, which names a type, is read
 		// as neither a word of the phrase nor a place a comma may stand.
@@ -603,6 +605,7 @@ export function ungrammaticalPatterns(steps: readonly TDeclaredStep[]): TFound[]
 		const proseCommas = [...words.matchAll(/,/g)].filter((comma) => !/^\s*\{/.test(words.slice(comma.index + 1)));
 		return [
 			...RESERVED_OPERATORS.filter((operator) => holdsWord(words, operator)).map((operator) => ({ file, finding: `${RESERVED_OPERATOR}: ${name} (${operator})` })),
+			...(reading !== READING.refused && holdsWord(words, REFUSED_CLAUSE) ? [{ file, finding: `${RESERVED_OPERATOR}: ${name} (${REFUSED_CLAUSE})` }] : []),
 			...(IMPLICATION.every((word) => holdsWord(words, word)) ? [{ file, finding: `${RESERVED_OPERATOR}: ${name} (${IMPLICATION.join(" … ")})` }] : []),
 			...(MODAL_DURATION.test(words) ? [{ file, finding: `${RESERVED_OPERATOR}: ${name} (within or after a duration)` }] : []),
 			...proseCommas.map(({ index }) => {

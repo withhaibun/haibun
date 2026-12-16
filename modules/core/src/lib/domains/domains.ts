@@ -36,7 +36,8 @@ import type {
 	StringSchema,
 } from "./value-schemas.js";
 import { parseJsonText, type JsonObjectTextSchema } from "./json-text.js";
-import { actionList } from "./actions.js";
+import { actionList, type ActionSchema } from "./actions.js";
+import type { TRefusalCauseName } from "./refusal-terms.js";
 import { unwrapToShape } from "./zod-unwrap.js";
 import type { TWorld } from "../actuality/domains/world.js";
 
@@ -79,6 +80,10 @@ export const DOMAIN_EXPIRY = "expiry";
 export const DOMAIN_RESULT_FORMAT = "result-format";
 /** The origin of the instance an action is taken at, which a modifier closes the action's line with. */
 export const DOMAIN_INSTANCE_ADDRESS = "instance-address";
+/** One action, as a step requires it or a refusal states the action its call lacked. */
+export const DOMAIN_STEP_ACTION = "step-action";
+/** Why a step or a call was refused, by the name of its cause. */
+export const DOMAIN_REFUSAL_CAUSE = "refusal-cause";
 /** A reference to a Principal by its DID. */
 export const DOMAIN_PRINCIPAL_REF = refDomainKey(PRINCIPAL_DOMAIN);
 /** A domain's key as a reader states it. A reference to a domain takes one, so a step's method or an action isn't taken for a domain. */
@@ -206,6 +211,8 @@ export interface DomainTypes {
 	[DOMAIN_STATEMENT_LINES]: string[];
 	[DOMAIN_PERSISTED_TYPES]: z.output<ReturnType<typeof listedSchema>>;
 	[DOMAIN_ACTIONS]: z.output<typeof actionsSchema>;
+	[DOMAIN_STEP_ACTION]: z.output<typeof ActionSchema>;
+	[DOMAIN_REFUSAL_CAUSE]: TRefusalCauseName;
 	[DOMAIN_REASON]: z.output<typeof ReasonSchema>;
 	[DOMAIN_ALLOWED_ACTIONS]: z.output<typeof actionsSchema>;
 	[DOMAIN_EXPIRY]: z.output<typeof ExpirySchema>;

@@ -7,6 +7,7 @@
  * in the proof, which fixes its step, its arguments and the capability it runs under. A call runs in the waypoint scope of its
  * position: the keys of the applications above it, across the proofs that nest it, and how many waypoint sessions enclose it.
  */
+import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal-terms.js";
 import { actionRefused } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { DispatchContext } from "@haibun/core/lib/actuality/pipelines/step-dispatch.js";
@@ -46,11 +47,13 @@ import {
 	DIFFERENT_BUILDS,
 	CALL_TERM,
 	EFFECT,
+	REFUSAL_MATCH,
 	type TProofState,
 	contextPaths,
 	type TBinding,
 	type TCloseRequest,
 	type TNodeRequest,
+	type TRefusalRequest,
 	type TWaypointEffect,
 } from "../domains/logic.js";
 import { FAILED_CAUSE, quantifierOf, statementParams, UNTIL_RETRY_MS, type TRefusal } from "../domains/readings.js";
@@ -270,6 +273,7 @@ class Proof {
 		if (need.need === EFFECT.members) return await this.members(path, request as TNodeRequest);
 		if (need.need === EFFECT.waypoint) return await this.waypoint(path, request as TWaypointEffect);
 		if (need.need === EFFECT.wait) return await this.wait(path, request as { node: string });
+		if (need.need === EFFECT.refusal) return this.refusal(path, request as TRefusalRequest);
 		throw this.differentBuilds("makes a request the TypeScript prover doesn't handle");
 	}
 
@@ -413,11 +417,25 @@ class Proof {
 		return "closed";
 	}
 
-	/** The products of a node that holds: why the statement under a negation or a reading of the unknown didn't hold, and otherwise
+	/** Whether the part that left a node's statements unknown is a refusal that matches what the node's line states: any refusal, one
+	 *  that lacks the action the line names, one of the cause it names, or both where it names both. */
+	private refusal(path: number[], request: TRefusalRequest): string {
+		const opened = this.opened.get(keyOf(path));
+		if (opened?.node !== request.node || this.node(request.node).step.action.step.reading !== READING.refused)
+			throw this.differentBuilds("reads the refusal of a step that doesn't read as refused");
+		const part = Array.isArray(request.why) ? this.results.get(keyOf(request.why)) : undefined;
+		if (part === undefined || part.ok || part.refused === undefined) return REFUSAL_MATCH.unmatched;
+		const { refused } = part;
+		const { action, cause } = this.openedArgs(path);
+		const lacks = action === undefined || (refused.cause === REFUSAL_CAUSE.lacksAction && refused.action === action);
+		return lacks && (cause === undefined || refused.cause === cause) ? REFUSAL_MATCH.matched : REFUSAL_MATCH.unmatched;
+	}
+
+	/** The products of a node that holds: why the statement under a negation, a reading of the unknown or a reading of a refusal didn't hold, and otherwise
 	 *  the products of its statements. */
 	private provedProducts(path: readonly number[], node: string): Record<string, unknown> | undefined {
 		const { reading } = this.node(node).step.action.step;
-		if (reading !== READING.notThat && reading !== READING.unknownWhether) return this.productsUnder.get(keyOf(path));
+		if (reading !== READING.notThat && reading !== READING.unknownWhether && reading !== READING.refused) return this.productsUnder.get(keyOf(path));
 		// A negation's statements end at the part that refuted them, and the unknown part of a reading of the unknown is its first that
 		// didn't hold, since the reads after it still run.
 		const part = reading === READING.notThat ? this.lastPart(path) : this.firstFailedPart(path);

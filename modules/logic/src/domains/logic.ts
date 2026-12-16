@@ -39,7 +39,9 @@ export type TArgsBinding = Extract<TBinding, { args: unknown }>;
 export const contextPaths = (bindings: readonly TBinding[]): number[][] => bindings.flatMap((binding) => ("within" in binding ? [binding.within] : []));
 
 /** The effects a proof requests, by kind. */
-export const EFFECT = { call: "call", open: "open", close: "close", members: "members", waypoint: "waypoint", wait: "wait" } as const;
+export const EFFECT = { call: "call", open: "open", close: "close", members: "members", waypoint: "waypoint", wait: "wait", refusal: "refusal" } as const;
+/** What the prover returns for a refusal effect, which the step program reads. */
+export const REFUSAL_MATCH = { matched: "matched", unmatched: "unmatched" } as const;
 /** The functor of a term that calls a step: `read` where the step declares itself a read, which a conjunction still proves after a
  *  statement that is unknown, and `call` otherwise. */
 export const CALL_TERM = { call: EFFECT.call, read: "read" } as const;
@@ -54,7 +56,9 @@ export const FACT_POSITIONS = ["subject", "predicate", "object", "namedGraph"] a
 
 const NodeRequestSchema = z.object({ node: z.string(), bindings: z.array(BindingSchema) });
 /** A node's close: its verdict and what determined it, the position of a part or the reason the engine states. */
-const CloseRequestSchema = z.object({ node: z.string(), verdict: VerdictSchema, why: z.union([z.array(z.number()), z.string()]) });
+/** What determined a verdict: the position of a part, or the reason the engine states. */
+const WhySchema = z.union([z.array(z.number()), z.string()]);
+const CloseRequestSchema = z.object({ node: z.string(), verdict: VerdictSchema, why: WhySchema });
 
 /** How a proof reads a waypoint: in a proof, a goal of the reasoner; under a negation, its proof P alone, without its wayfare; in
  *  ensure, P ∨ (¬P ∧ [A]P); and in a line run alone, P ∨ [A]. */
@@ -64,6 +68,9 @@ const WaypointEffectSchema = z.object({ mode: z.enum(APPLY_MODE), node: z.string
 export type TWaypointEffect = z.infer<typeof WaypointEffectSchema>;
 export type TNodeRequest = z.infer<typeof NodeRequestSchema>;
 export type TCloseRequest = z.infer<typeof CloseRequestSchema>;
+/** A refusal effect: the node that reads its statements as refused, and the position of the part that left them unknown or the reason the engine states. */
+const RefusalRequestSchema = z.object({ node: z.string(), why: WhySchema });
+export type TRefusalRequest = z.infer<typeof RefusalRequestSchema>;
 
 /** A node of a goal's proof over producer rules: the domain a fact holds of, a producer whose inputs are its nodes, a composite's
  *  fields, or an argument a caller supplies. */
@@ -83,7 +90,7 @@ export const ProofStateSchema = z.union([
 		need: z.string(),
 		path: z.array(z.number()),
 		// A waypoint effect holds a node and its bindings as a node's request does, so it is read first.
-		request: z.union([WaypointEffectSchema, NodeRequestSchema, CloseRequestSchema, z.object({ node: z.string(), attempt: z.number() })]),
+		request: z.union([WaypointEffectSchema, NodeRequestSchema, CloseRequestSchema, z.object({ node: z.string(), attempt: z.number() }), RefusalRequestSchema]),
 	}),
 ]);
 export type TProofState = z.infer<typeof ProofStateSchema>;

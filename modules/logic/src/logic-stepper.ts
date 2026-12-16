@@ -4,6 +4,8 @@ import { AStepper, PROCESS_GRANT, READING, type IHasCycles, type IHasOptions, ty
 import type { TWorld } from "@haibun/core/lib/actuality/domains/world.js";
 import {
 	DOMAIN_STATEMENT,
+	DOMAIN_STEP_ACTION,
+	DOMAIN_REFUSAL_CAUSE,
 	DOMAIN_TEXT,
 	DOMAIN_VARIABLE_NAME,
 	DOMAIN_DOMAIN_NAME,
@@ -133,6 +135,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 				allOf: "all",
 				notThat: "not that",
 				unknownWhether: "unknown whether",
+				refused: "is refused",
 				some: "prove of some member",
 				every: "prove of every member",
 				resolve: "resolve",
@@ -258,6 +261,14 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 				"Holds where its statement is unknown, such as a call the gate refused, a goal without a fact or a claim the records don't entail, and is refuted where its statement has any other verdict. Its products hold why its statement is unknown: the refusal's cause with its fields, such as the action a refused call lacked or a claim's witness, and its remedy, or the cause failed, and the failing step's seqPath.",
 			contract: { products: DOMAIN_REFUSAL, changes: [] },
 			reading: READING.unknownWhether,
+		},
+		refused: {
+			gwta: `{statements: ${DOMAIN_STATEMENT}} is refused( lacking {action: ${DOMAIN_STEP_ACTION}})?( as {cause: ${DOMAIN_REFUSAL_CAUSE}})?`,
+			description:
+				'Holds where its statement is unknown because a call was refused, and the refusal lacks the named action and has the named cause where the line names them, such as `holding only "Read:public", set x to "2" is refused lacking "VariablesStepper:set"`. It is refuted where its statement is proved, is refuted, is unknown without a refusal, or is refused otherwise, and a contradiction stays one. Its products hold the refusal\'s cause, its typed fields and its remedy.',
+			descriptionMedia: MEDIA_TYPE.markdown,
+			contract: { products: DOMAIN_REFUSAL, changes: [] },
+			reading: READING.refused,
 		},
 		some: {
 			contract: { changes: [] },

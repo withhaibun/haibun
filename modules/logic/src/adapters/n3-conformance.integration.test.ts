@@ -6,7 +6,7 @@
  */
 import { beforeAll, describe, expect, it } from "vitest";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
-import { EFFECT } from "../domains/logic.js";
+import { EFFECT, REFUSAL_MATCH } from "../domains/logic.js";
 import { EARL, MATH, NAMESPACE, PROOF_NAMESPACE, PROOF_TERMS, RDF, XHV } from "@haibun/core/lib/domains/vocabularies.js";
 import { EARL_OUTCOME } from "@haibun/core/lib/domains/earl.js";
 import { EXPR, type TStatementAst } from "@haibun/core/lib/steps/domains/statement-ast.js";
@@ -41,7 +41,7 @@ const passedTriple = (path: number[]): string => patternText(passedAt(path));
 const statementAt = (node: string): TStatementAst => ({ functor: `Test-step${node}`, args: [{ name: "what", expr: { kind: EXPR.literal, text: node } }], options: [] });
 
 /** The outcome of each effect but a call, which each proof states by position. */
-const EFFECTS: Record<string, string> = { open: "opened", close: "closed", members: "rows([a, b])" };
+const EFFECTS: Record<string, string> = { open: "opened", close: "closed", members: "rows([a, b])", refusal: REFUSAL_MATCH.matched };
 /** The prover's proof of a waypoint's outcome in ensure: its first proof refutes the outcome at its first line, its wayfare's call
  *  takes the next position, and its proof after the wayfare proves it, so the prover closes the outcome's record as proved. Each line
  *  reads the waypoint's argument. */
@@ -78,6 +78,8 @@ const PROOFS: [string, string, Record<string, string>][] = [
 	["universal over proved members", "every(n1, [call(n2)])", { "1": "passed", "2": "passed" }],
 	["universal over a refuted member", "every(n1, [call(n2)])", { "1": "passed", "2": "failed" }],
 	["negation of a refused call", "not(n1, [call(n2)])", { "1": "refused" }],
+	["the refusal of a refused call", "refused(n1, [call(n2)])", { "1": "refused" }],
+	["the refusal of a proved call", "refused(n1, [call(n2)])", { "1": "passed" }],
 	["the unknown of a refused call", "unknown_whether(n1, [call(n2)])", { "1": "refused" }],
 	["the unknown of a refuted call", "unknown_whether(n1, [call(n2)])", { "1": "failed" }],
 	["ensure that runs its wayfare", "ensure(n1, [apply(n2)])", {}],

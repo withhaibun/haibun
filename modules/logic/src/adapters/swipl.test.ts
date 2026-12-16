@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { VERDICT, type TVerdict } from "@haibun/core/lib/domains/protocol.js";
-import { CALL_OUTCOME, EFFECT } from "../domains/logic.js";
+import { CALL_OUTCOME, EFFECT, REFUSAL_MATCH } from "../domains/logic.js";
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import { proveWaypoint } from "@haibun/core/lib/actuality/pipelines/prove-waypoint.js";
 import { StepRegistry } from "@haibun/core/lib/steps/pipelines/step-registry.js";
@@ -29,7 +29,8 @@ function verdictOf(engine: TLogicEngine, term: string, outcomes: Record<string, 
 	while ("need" in outcome) {
 		const at = outcome.path.join(".");
 		if (outcome.need === EFFECT.call) called.push(at);
-		const performed = outcome.need === EFFECT.call || outcome.need === EFFECT.waypoint ? outcomes[at] : EFFECTS[outcome.need];
+		const performed =
+			outcome.need === EFFECT.call || outcome.need === EFFECT.waypoint ? outcomes[at] : outcome.need === EFFECT.refusal ? outcomes[EFFECT.refusal] : EFFECTS[outcome.need];
 		if (performed === undefined) throw new Error(`the test doesn't state the outcome of ${outcome.need} at ${at}`);
 		outcome = engine.resume("verdicts", performed);
 	}
@@ -39,6 +40,17 @@ function verdictOf(engine: TLogicEngine, term: string, outcomes: Record<string, 
 
 /** A term, the outcome of each call or waypoint by position, the verdict of its proof, and the positions of the calls performed. */
 const VERDICTS: [string, string, Record<string, string>, TVerdict, string[]][] = [
+	["a refused call whose refusal the prover matches is refused", "refused(n1, [call(n2)])", { "1": refused, [EFFECT.refusal]: REFUSAL_MATCH.matched }, VERDICT.proved, ["1"]],
+	[
+		"a refused call whose refusal the prover doesn't match isn't refused",
+		"refused(n1, [call(n2)])",
+		{ "1": refused, [EFFECT.refusal]: REFUSAL_MATCH.unmatched },
+		VERDICT.refuted,
+		["1"],
+	],
+	["a proved call isn't refused, and the prover isn't asked", "refused(n1, [call(n2)])", { "1": passed }, VERDICT.refuted, ["1"]],
+	["a refuted call isn't refused, and the prover isn't asked", "refused(n1, [call(n2)])", { "1": failed }, VERDICT.refuted, ["1"]],
+	["a refusal passes a contradiction through", "refused(n1, [apply(n2)])", { "1": CONTRADICTED }, VERDICT.contradiction, []],
 	["a call that read its statement both holds and doesn't is a contradiction", "all([call(n1), call(n2)])", { "1": contradicted }, VERDICT.contradiction, ["1"]],
 	["a negation passes a contradicted call through", "not(n1, [call(n2)])", { "1": contradicted }, VERDICT.contradiction, ["1"]],
 	["a conjunction past an unknown read ends at a contradicted read", "all([read(n1), read(n2)])", { "1": refused, "2": contradicted }, VERDICT.contradiction, ["1", "2"]],

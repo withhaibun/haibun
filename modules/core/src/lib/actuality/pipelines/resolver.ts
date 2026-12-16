@@ -322,7 +322,7 @@ export class Resolver {
 	}
 
 	/** Selects one step from the steps a line matched. It returns the unique step when exactly one candidate is unique.
-	 *  Otherwise it removes fallback steps when a non-fallback step remains. It then removes each step that another
+	 *  Otherwise it keeps the candidates that read a closing reading's words as the reading, and removes fallback steps when a non-fallback step remains. It then removes each step that another
 	 *  candidate precludes. It throws unless exactly one step remains. */
 	private selectStep(line: string, candidates: TStepAction[]): TStepAction {
 		let stepActions = candidates;
@@ -331,6 +331,7 @@ export class Resolver {
 			if (unique.length === 1) {
 				return itemAt(unique, 0);
 			}
+			stepActions = this.readingClosingWords(stepActions);
 			// Removes fallback steps when a non-fallback step remains.
 			const nonFallback = stepActions.filter((a) => !a.step.fallback);
 			if (nonFallback.length > 0) {
@@ -350,6 +351,21 @@ export class Resolver {
 			throw Error(`"${line}" doesn't match a step`);
 		}
 		return itemAt(stepActions, 0);
+	}
+
+	/** The candidates of a line that closes with the words of the reading `refused`, which no other step states. A candidate that
+	 *  wraps a statement holds the closing words in its statement, which is parsed in turn, so it is the line's step:
+	 *  `not that passes is refused` negates the reading. A candidate that takes no statement would read the closing words as part of
+	 *  its last value, as `set x to "2" is refused` would set x to all that follows, so the reading is the line's step in its place. */
+	private readingClosingWords(candidates: TStepAction[]): TStepAction[] {
+		const closing = candidates.filter((a) => a.step.reading === READING.refused);
+		if (closing.length !== 1) return candidates;
+		const lists = this.statementLists(this.steppers);
+		const wrapping = candidates.filter(
+			(a) =>
+				!closing.includes(a) && Object.values(a.stepValuesMap === undefined ? {} : a.stepValuesMap).some((value) => statementsOf(value, lists.has(value.domain)) !== undefined),
+		);
+		return wrapping.length > 0 ? wrapping : closing;
 	}
 
 	/** The step a line parses to at `seqPath`, with each statement it holds parsed to its steps. Throws where the line, or a statement

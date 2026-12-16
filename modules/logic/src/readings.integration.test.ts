@@ -2,6 +2,7 @@
  * Each reading the logic engine holds, with each verdict a line can end with: a table of lines and whether their feature
  * passes, and the path of each record a proof writes.
  */
+import { REFUSAL_CAUSE } from "@haibun/core/lib/domains/refusal-terms.js";
 import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 import { describe, expect, it } from "vitest";
 import { failWithDefaults, getDefaultWorld, passWithDefaults, testWithWorld } from "@haibun/core/lib/test/lib.js";
@@ -31,6 +32,37 @@ class UntilWithoutDuration extends AStepper {
 
 /** A waypoint whose wayfare doesn't make its proof hold, so `ensure It is set` is unknown. */
 const UNKNOWN = `${FEATURE_HEADING.wayfare}: Unset\nset left to "no"\nwaypoint It is set with variable left is "yes"\n`;
+
+/** A call the gate refuses, since its line narrows what it holds to an action other than the one the call requires. */
+const REFUSED = 'holding only "Read:public", set x to "2"';
+const LACKED = "VariablesStepper:set";
+/** A line that reads its statement as refused, and whether its feature passes. */
+const REFUSALS: [string, string, boolean][] = [
+	["a refused call is refused", `${REFUSED} is refused`, true],
+	["a refused call is refused lacking the action it lacked", `${REFUSED} is refused lacking "${LACKED}"`, true],
+	["a refused call is refused as its cause", `${REFUSED} is refused as "${REFUSAL_CAUSE.lacksAction}"`, true],
+	["a refused call is refused lacking its action and as its cause", `${REFUSED} is refused lacking "${LACKED}" as "${REFUSAL_CAUSE.lacksAction}"`, true],
+	["a refused call isn't refused lacking another action", `${REFUSED} is refused lacking "VariablesStepper:show"`, false],
+	["a refused call isn't refused as another cause", `${REFUSED} is refused as "${REFUSAL_CAUSE.egress}"`, false],
+	["a refused call isn't refused where its action matches and its cause doesn't", `${REFUSED} is refused lacking "${LACKED}" as "${REFUSAL_CAUSE.egress}"`, false],
+	["a refused call isn't refused where its cause matches and its action doesn't", `${REFUSED} is refused lacking "VariablesStepper:show" as "${REFUSAL_CAUSE.lacksAction}"`, false],
+	["a proved call isn't refused", "passes is refused", false],
+	["a refuted call isn't refused", "fails is refused", false],
+	["a statement that is unknown without a refusal isn't refused", `${UNKNOWN}ensure It is set is refused`, false],
+	["a cause the refusals don't state is refused as the line loads", `${REFUSED} is refused as "weather"`, false],
+	[
+		"the refusal's fields are the line's products",
+		`set refusal from ${REFUSED} is refused lacking "${LACKED}"\nvariable refusal.action is "${LACKED}"\nvariable refusal.cause is "${REFUSAL_CAUSE.lacksAction}"`,
+		true,
+	],
+	[
+		"a line that states a refusal renders from its term as written",
+		`line ${JSON.stringify(`passes is refused lacking "${LACKED}" as "${REFUSAL_CAUSE.lacksAction}"`)} renders from its term as written`,
+		true,
+	],
+	["a step that wraps a statement holds the closing words in its statement", "not that passes is refused", true],
+	["a step that takes no statement doesn't read the closing words as its last value", 'not that set y to "2" is refused\nvariable y is "2"', true],
+];
 
 /** A line or lines, and whether their feature passes. */
 const READINGS: [string, string, boolean][] = [
@@ -162,6 +194,12 @@ describe("the readings of the logic engine", () => {
 		const content = 'set refused from unknown whether holding only "Read:public", set x to "2"\nvariable refused.action is "VariablesStepper:set"';
 		const typed = await passWithDefaults(content, [...STEPPERS, AuthorityStepper]);
 		expect(typed.ok, JSON.stringify(typed.failure)).toBe(true);
+	});
+
+	it.each(REFUSALS)("%s", async (_, content, passes) => {
+		const steppers = [...STEPPERS, AuthorityStepper];
+		const result = passes ? await passWithDefaults(content, steppers) : await failWithDefaults(content, steppers);
+		expect(result.ok, JSON.stringify(result.failure)).toBe(passes);
 	});
 
 	it("leaves a waypoint line without a proof unknown where the feature reaches it outside a wayfare", async () => {

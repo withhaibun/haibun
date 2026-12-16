@@ -1,3 +1,5 @@
+import { ActionSchema } from "../domains/actions.js";
+import { REFUSAL_CAUSE } from "../domains/refusal-terms.js";
 import * as z from "zod";
 import { DOMAIN_GRAPH_QUERY, RecordQuerySchema, DOMAIN_DENSITY_QUERY, DensityRequestSchema } from "../steps/domains/quad-types.js";
 import { fromJsonText, JsonObjectTextSchema } from "../domains/json-text.js";
@@ -69,6 +71,8 @@ import {
 	listedSchema,
 	actionsSchema,
 	DOMAIN_REASON,
+	DOMAIN_STEP_ACTION,
+	DOMAIN_REFUSAL_CAUSE,
 	DOMAIN_ALLOWED_ACTIONS,
 	DOMAIN_EXPIRY,
 	DOMAIN_RESULT_FORMAT,
@@ -385,6 +389,8 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 		description: "The actions a caller holds or a delegation allows, such as `Read:public` or `WebPlaywright:attach`, given as a list or as text separated by commas.",
 		descriptionMedia: MEDIA_TYPE.markdown,
 	}),
+	declareDomain({ selectors: [DOMAIN_STEP_ACTION], schema: ActionSchema, description: "One action, such as `Read:public` or `VariablesStepper:set`, as a step requires it." }),
+	createEnumDomainDefinition({ name: DOMAIN_REFUSAL_CAUSE, values: Object.values(REFUSAL_CAUSE), description: "Why a step or a call was refused, by the name of its cause." }),
 	declareDomain({ selectors: [DOMAIN_REASON], schema: ReasonSchema, description: "Why an action is taken, which the `because` modifier states: one line of text." }),
 	declareDomain({
 		selectors: [DOMAIN_ALLOWED_ACTIONS],

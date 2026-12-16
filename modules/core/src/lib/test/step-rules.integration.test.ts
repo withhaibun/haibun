@@ -387,6 +387,8 @@ class GrammarStepper extends AStepper {
 		whereAction: { gwta: "where {condition: text}, {action: text}", ...ACTS },
 		rolledWheel: { gwta: "wheel {deltaY: number} over {target: text} at {across: text},{down: text}", ...ACTS },
 		lessThan: { gwta: "variable {thing: text} is less than {value: text}", compares: { part: "value", operator: "lt" }, ...ACTS },
+		refused: { gwta: "{statements: statement} is refused( lacking {action: step-action})?", reading: READING.refused, description: TEST_STEP, contract: { changes: [] } },
+		refusedProbe: { gwta: "probe {thing: text} is refused", ...ACTS },
 	});
 }
 const grammar = () => declaredSteps([{ file: STEPPER_FILE, stepper: new GrammarStepper() }]);
@@ -394,13 +396,16 @@ const grammar = () => declaredSteps([{ file: STEPPER_FILE, stepper: new GrammarS
 describe("a pattern read against the flat grammar", () => {
 	it("flags a pattern that holds an operator the grammar reserves, a comma between words, and a comparator name it evaluates itself", () => {
 		const found = ungrammaticalPatterns(grammar());
-		expect(keysOf(found, RESERVED_OPERATOR), "the binding `given <name> as <value>` is the grammar's own construct").toEqual(["GrammarStepper.givenName (given)"]);
+		expect(keysOf(found, RESERVED_OPERATOR), "the binding and the refused clause are the grammar's own constructs, and the step that reads refused states the clause").toEqual([
+			"GrammarStepper.givenName (given)",
+			"GrammarStepper.refusedProbe (is refused)",
+		]);
 		expect(keysOf(found, PROSE_COMMA), "a comma before a word punctuates prose, which an evaluable fragment holds none of").toEqual([
 			'GrammarStepper.proseClause (before "since")',
 		]);
 		expect(keysOf(found, COMPARATOR_NAME), "`is at most` is a comparison the grammar reads, and the step declares no comparison").toEqual(["GrammarStepper.atMost (is at most)"]);
 		expect(found, "a qualifier's phrase, a conditional's and a control's argument commas, and a step that declares the comparison its pattern states are each read").toHaveLength(
-			3,
+			4,
 		);
 	});
 });

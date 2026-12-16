@@ -131,6 +131,15 @@ reading(all_of, _, [Statements], T, P, B, A, D, V, Why) :- each(T, Statements, P
 % unknown_whether: proved where its statements are unknown, and refuted where they have any other verdict, with the part that
 % determined that verdict.
 reading(unknown_whether, _, [Xs], T, P, B, A, D, V, Why) :- conj(T, all, Xs, P, B, A, D, V0, Why0), ( V0 == unknown -> V = proved, Why = none ; V = refuted, Why = Why0 ).
+% refused: proved where its statements are unknown by a refusal that matches what its line states, which the prover reads from the
+% part that determined the verdict, since the engine holds a verdict and not a refusal's fields. It is refuted where they have any
+% other verdict or another refusal, with the part that determined that, and a contradiction passes through.
+reading(refused, N, [Xs], T, P, B, A, D, V, Why) :-
+    conj(T, all, Xs, P, B, A, D, V0, Why0),
+    (   V0 == contradiction -> V = contradiction, Why = Why0
+    ;   V0 == unknown, P = Path-_, effect(refusal, Path, refusal(N, Why0), matched) -> V = proved, Why = none
+    ;   V = refuted, Why = Why0
+    ).
 % A waypoint line that doesn't state a proof is unknown, as a waypoint without a proof is where a line applies it (prove.ts) and where
 % its verdict is read without its wayfare (prove-waypoint.ts): only its wayfare reaches its state.
 reading(waypoint, _, [], _, _, _, _, _, unknown, no_proof).
@@ -206,6 +215,7 @@ request_json(members(N, B), _{node: N, bindings: Bs}) :- bindings_json(B, Bs).
 request_json(close(N, V, Why), _{node: N, verdict: V, why: W}) :- ( is_list(Why) -> W = Why ; term_to_atom(Why, W) ).
 request_json(waypoint(Mode, N, B), _{mode: Mode, node: N, bindings: Bs}) :- bindings_json(B, Bs).
 request_json(wait(N, K), _{node: N, attempt: K}).
+request_json(refusal(N, Why), _{node: N, why: W}) :- ( is_list(Why) -> W = Why ; term_to_atom(Why, W) ).
 
 % A binding is a quantifier's member or the position of a context a node opened, innermost first.
 bindings_json(B, Bs) :- maplist(binding_json, B, Bs).
@@ -235,6 +245,9 @@ children(T, P, Cs) :- findall(N-(G-C), ( part(T, C, G, _, _), append(P, [N], C) 
 % verdict isn't an EARL outcome a rule's condition reads, so unknown_whether exports a rule without a condition where the engine
 % proved it, and none otherwise, and a negation that passes an unknown or a contradiction through doesn't export a rule.
 n3_rule(unknown_whether, V, _, []) :- !, V == proved.
+% A refusal isn't an EARL outcome a rule's condition reads either, and its match is the prover's, so refused exports as
+% unknown_whether does.
+n3_rule(refused, V, _, []) :- !, V == proved.
 n3_rule(not, V, _, _) :- memberchk(V, [unknown, contradiction]), !, fail.
 n3_rule(F, _, Cs, Body) :- n3_reading(F, Cs, Body).
 
