@@ -19,6 +19,7 @@ import {
 	registeredDomain,
 	registrationOf,
 	toRegisteredDomain,
+	LineSchema,
 } from "./domains.js";
 import {
 	Access,
@@ -396,5 +397,12 @@ describe("a domain's UI component", () => {
 			declareDomain({ selectors: [`shown-${component.length}`], schema: z.string(), description: "a shown value", ui: { component, inspects: "a shown value" } });
 		registerDomains(getDefaultWorld(), [[declared("shu-shown-value")]]);
 		expect(() => registerDomains(getDefaultWorld(), [[declared("img src=x onerror=alert(1)")]])).toThrow("which isn't a custom element's name");
+	});
+});
+
+describe("one line of text", () => {
+	it("takes text without a control character, and refuses a line break, a carriage return or another control character", () => {
+		expect(LineSchema.safeParse("mailto:a@example.org").success).toBe(true);
+		for (const broken of ["a\nCLASS:PUBLIC", "a\rCLASS:PUBLIC", "a\u0000b", "a\u007fb"]) expect(LineSchema.safeParse(broken).success, JSON.stringify(broken)).toBe(false);
 	});
 });

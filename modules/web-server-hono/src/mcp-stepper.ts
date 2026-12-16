@@ -29,8 +29,8 @@ export default class McpStepper extends AStepper implements IHasOptions, IHasCyc
 	readonly name = "McpStepper";
 
 	options = {
-		MCP_PATH: { desc: "Path for MCP endpoint", default: MCP_PATH, parse: (p: string) => stringOrError(p) },
-		PORT: { desc: "Port the MCP endpoint listens on. Unset, it shares the web server's port", port: {}, parse: (p: string) => stringOrError(p) },
+		MCP_PATH: { desc: "Path for MCP endpoint", default: MCP_PATH, parse: stringOrError },
+		PORT: { desc: "Port the MCP endpoint listens on. Unset, it shares the web server's port", port: {}, parse: stringOrError },
 	};
 
 	cycles = {

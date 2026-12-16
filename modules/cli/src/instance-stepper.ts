@@ -300,7 +300,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 		// spaces ticker starts, and a space is provisioned, only where a config states SPACES_DIR.
 		[SPACES_DIR]: {
 			desc: "the directory, from this process's directory, in which `provision the space` writes each space's directory by its name, which the config lists in its writes. Where it is stated, the spaces ticker stops each idle space, which needs urakata-stepper",
-			parse: (input: string) => stringOrError(input),
+			parse: stringOrError,
 		},
 		IDLE_STOP_SECONDS: {
 			desc: "how long, in seconds, a serving space runs without a request from outside before the spaces ticker stops it; a space serving a request, a live stream among them, isn't idle whatever its last request's time",

@@ -3,6 +3,7 @@
  * Capture and apply: a scene holds exactly what a view persists across a reload, and returning to one sets those
  * choices back through the view's ordinary state path.
  */
+import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
 import { type TCatalogSpec, declareSpec } from "../../../test/catalog-fixture.js";
 import { beforeEach, describe, it, expect } from "vitest";
 import { itemAt } from "@haibun/core/lib/domains/item-at.js";
@@ -12,18 +13,15 @@ import { html, type TemplateResult } from "lit";
 import * as z from "zod";
 import { ShuElement } from "../../components/shu-element.js";
 import {
-	ACTUALITY_SCENE,
 	BUILT_IN_RULES,
 	sceneTerms,
 	sceneTypes,
 	applyScene,
 	builtInScenes,
 	captureScene,
-	GANTT_SCENE,
 	layoutsDrawing,
 	workingSetOf,
 	storedAccessLevel,
-	NETWORK_SCENE,
 	sceneUnoffered,
 } from "./scenes-controller.js";
 import { MAX_PER_TYPE_LIMIT } from "../domains/snapshot.js";
@@ -63,11 +61,7 @@ customElements.define("test-scene-view", TestView);
 const mount = (): TestView => document.body.appendChild(new TestView());
 
 /** The types the built-in scene `name` selects from the catalog the test declares. */
-const typesOf = (name: string): string[] => {
-	const rule = BUILT_IN_RULES[name];
-	if (rule === undefined) throw new Error(`no built-in scene is named ${name}`);
-	return sceneTypes(rule);
-};
+const typesOf = (name: keyof typeof BUILT_IN_RULES): string[] => sceneTypes(BUILT_IN_RULES[name]);
 
 describe("what a saved scene is stored at", () => {
 	it("states the one level its type declares, whatever level the reader views", () => {
@@ -155,7 +149,7 @@ describe("the scene every deployment has", () => {
 
 	it("reads its types off the site's own declarations, and reaches what they point at", () => {
 		declareSpec(site);
-		const types = typesOf(NETWORK_SCENE);
+		const types = typesOf(BUILT_IN_SCENE.network);
 		expect(types, "what declares who acted or what allowed it, and what those point at").toEqual(["Endpoint", "HttpRequest", "Principal", "SeqPath"]);
 		expect(types, "a record merely attributed to someone is not part of the exchange").not.toContain("Note");
 		expect(types, "nor is what a record carries, as against who it came from and what it was aimed at").not.toContain("Body");
@@ -165,7 +159,7 @@ describe("the scene every deployment has", () => {
 	it("is offered whether or not anything was ever saved, as the view and the types to show", () => {
 		declareSpec(site);
 		const scene = itemAt(builtInScenes(), 0);
-		expect(scene.id).toBe(NETWORK_SCENE);
+		expect(scene.id).toBe(BUILT_IN_SCENE.network);
 		expect(scene.state["shu-polymorphic-graph-view"], "an exchange reads as a sequence").toEqual({ viewType: "sequence", nodeLabels: true, edgeLabels: true });
 		expect(scene.state["shu-graph-filter"], "the exchange shown and everything else hidden, so the scene is the exchange rather than the graph with it added").toEqual({
 			overrides: { Endpoint: true, HttpRequest: true, Principal: true, SeqPath: true, Note: false, Email: false, Body: false },
@@ -202,7 +196,7 @@ describe("the actuality scene every deployment with step records has", () => {
 
 	it("selects the spine seed, 1-hop attachments, and concrete context anchors while excluding generic Resource and unrelated domain types", () => {
 		declareSpec(actualitySite);
-		const types = typesOf(ACTUALITY_SCENE);
+		const types = typesOf(BUILT_IN_SCENE.actuality);
 		expect(types).toEqual(["Fact", "LogMessage", "Note", "Principal", "RunArtifact", "SeqPath"]);
 		expect(types).not.toContain("Email");
 		expect(types).not.toContain("Body");
@@ -211,7 +205,7 @@ describe("the actuality scene every deployment with step records has", () => {
 
 	it("offers the built-in actuality scene with spine view and uncluttered markers without locking view toggles", () => {
 		declareSpec(actualitySite);
-		const scene = builtInScenes().find((s) => s.id === ACTUALITY_SCENE);
+		const scene = builtInScenes().find((s) => s.id === BUILT_IN_SCENE.actuality);
 		expect(scene).toBeDefined();
 		expect(scene?.state["shu-polymorphic-graph-view"]).toEqual({ viewType: "spine", nodeLabels: false, edgeLabels: false });
 		expect(scene?.state["shu-graph-filter"]).toEqual({
@@ -239,8 +233,7 @@ describe("the tasks gantt scene every deployment with scheduled or dependency-li
 
 	it("selects non-instrumentation task types from edge rels and actionStatus, excluding dated non-task records", () => {
 		declareSpec(ganttSite);
-		expect(typesOf(GANTT_SCENE)).toEqual(["Action"]);
-		expect(GANTT_SCENE).toBe("tasks-gantt");
+		expect(typesOf(BUILT_IN_SCENE.tasksGantt)).toEqual(["Action"]);
 	});
 
 	it("leaves out a configuration type that states a schedule and dependencies, as it leaves out instrumentation", () => {
@@ -251,7 +244,7 @@ describe("the tasks gantt scene every deployment with scheduled or dependency-li
 			rels: { Action: ganttSite.rels?.Action ?? {}, Binding: { startTime: "startedAtTime", endTime: "endedAtTime", requires: "requires", actionStatus: "actionStatus" } },
 			edgeRanges: { Action: { requires: ["Action"] }, Binding: { requires: ["Binding"] } },
 		} as unknown as TCatalogSpec);
-		expect(typesOf(GANTT_SCENE)).toEqual(["Action"]);
+		expect(typesOf(BUILT_IN_SCENE.tasksGantt)).toEqual(["Action"]);
 	});
 
 	it("selects edge-only dependency types without start/end fields", () => {
@@ -261,7 +254,7 @@ describe("the tasks gantt scene every deployment with scheduled or dependency-li
 			rels: { Milestone: { dependsOn: "dependsOn" }, Note: { startedAtTime: "startedAtTime", endedAtTime: "endedAtTime" } },
 			edgeRanges: { Milestone: { dependsOn: ["Milestone"] } },
 		} as unknown as TCatalogSpec);
-		expect(typesOf(GANTT_SCENE)).toEqual(["Milestone"]);
+		expect(typesOf(BUILT_IN_SCENE.tasksGantt)).toEqual(["Milestone"]);
 	});
 
 	it("falls back to non-instrumentation types with start and end when no type declares task status or dependencies", () => {
@@ -278,13 +271,13 @@ describe("the tasks gantt scene every deployment with scheduled or dependency-li
 			validTimeFields: {},
 			ui: {},
 		} as unknown as TCatalogSpec);
-		expect(typesOf(GANTT_SCENE)).toEqual(["Schedule"]);
+		expect(typesOf(BUILT_IN_SCENE.tasksGantt)).toEqual(["Schedule"]);
 	});
 
 	it("isn't offered where no type states a start and an end or a dependency, and a request for it states why, linking each term's definition", () => {
 		declareSpec({ ...ganttSite, types: ["Email"], rels: { Email: { subject: "name", published: "published" } }, edgeRanges: {} } as unknown as TCatalogSpec);
-		expect(builtInScenes().map((scene) => scene.id)).not.toContain(GANTT_SCENE);
-		const refusal = sceneUnoffered(GANTT_SCENE);
+		expect(builtInScenes().map((scene) => scene.id)).not.toContain(BUILT_IN_SCENE.tasksGantt);
+		const refusal = sceneUnoffered(BUILT_IN_SCENE.tasksGantt);
 		expect(refusal.error).toBe(
 			"the tasks-gantt scene shows the types that state a relation beneath time:intervalAfter, or a relation beneath schema:startTime and a relation beneath schema:endTime, and no type this page reads states them",
 		);
@@ -294,33 +287,34 @@ describe("the tasks gantt scene every deployment with scheduled or dependency-li
 			["schema:endTime", "https://schema.org/endTime"],
 		]);
 		expect(sceneUnoffered("mine").error, "a name no built-in scene has is one nobody saved").toBe(`a scene isn't saved as "mine"`);
+		expect(sceneUnoffered("constructor").error, "a name an object inherits isn't a built-in scene").toBe(`a scene isn't saved as "constructor"`);
 	});
 
 	it("offers the built-in tasks gantt scene showing only task types in gantt layout, drawn in monochrome so its labels read", () => {
 		declareSpec(ganttSite);
-		const scene = builtInScenes().find((s) => s.id === GANTT_SCENE);
+		const scene = builtInScenes().find((s) => s.id === BUILT_IN_SCENE.tasksGantt);
 		expect(scene).toBeDefined();
 		expect(scene?.state["shu-polymorphic-graph-view"]).toEqual({ viewType: "gantt", nodeLabels: true, edgeLabels: true, monochrome: true });
 		expect(scene?.state["shu-graph-filter"]).toMatchObject({ overrides: { Action: true, Email: false, Note: false, SeqPath: false } });
 	});
 
 	it("reads the scene a type declares its records open in, and none for a type that declares none", () => {
-		declareSpec({ ...ganttSite, ui: { Action: { scene: GANTT_SCENE } } } as unknown as TCatalogSpec);
-		expect(declaredSceneOf("Action")).toBe(GANTT_SCENE);
+		declareSpec({ ...ganttSite, ui: { Action: { scene: BUILT_IN_SCENE.tasksGantt } } } as unknown as TCatalogSpec);
+		expect(declaredSceneOf("Action")).toBe(BUILT_IN_SCENE.tasksGantt);
 		expect(declaredSceneOf("Note")).toBeUndefined();
 	});
 
 	it("names each built-in layout that draws a type, and none for a type no layout draws", () => {
 		declareSpec(ganttSite);
-		expect(layoutsDrawing("Action")).toContainEqual({ id: GANTT_SCENE, viewType: "gantt" });
-		expect(layoutsDrawing("Note").map(({ id }) => id)).not.toContain(GANTT_SCENE);
+		expect(layoutsDrawing("Action")).toContainEqual({ id: BUILT_IN_SCENE.tasksGantt, viewType: "gantt" });
+		expect(layoutsDrawing("Note").map(({ id }) => id)).not.toContain(BUILT_IN_SCENE.tasksGantt);
 	});
 
 	it("opens on each task type's working set: the records whose declared status is open, named from the type's declarations", () => {
 		declareSpec(ganttSite);
 		const expected = 'actionStatus value "schema:PotentialActionStatus" or actionStatus value "schema:ActiveActionStatus"';
 		expect(workingSetOf("Action")).toBe(expected);
-		expect(builtInScenes().find((s) => s.id === GANTT_SCENE)?.state["shu-graph-filter"]).toMatchObject({ queries: { Action: expected } });
+		expect(builtInScenes().find((s) => s.id === BUILT_IN_SCENE.tasksGantt)?.state["shu-graph-filter"]).toMatchObject({ queries: { Action: expected } });
 		expect(workingSetOf("Email"), "a type that declares no status has no working set").toBeUndefined();
 	});
 
@@ -331,7 +325,7 @@ describe("the tasks gantt scene every deployment with scheduled or dependency-li
 			rels: { ...ganttSite.rels, Action: { ...ganttSite.rels?.Action, [partOf]: LinkRelations.PART_OF.rel } },
 			edgeRanges: { Action: { requires: ["Action"], [partOf]: ["Action"] } },
 		});
-		const view = builtInScenes().find((s) => s.id === GANTT_SCENE)?.state["shu-polymorphic-graph-view"] as Pick<TLayoutOptions, "viewType" | "grouped" | "groupBy">;
+		const view = builtInScenes().find((s) => s.id === BUILT_IN_SCENE.tasksGantt)?.state["shu-polymorphic-graph-view"] as Pick<TLayoutOptions, "viewType" | "grouped" | "groupBy">;
 		expect(view).toMatchObject({ grouped: true, groupBy: partOf });
 		const quad = (subject: string, predicate: string, object: string, objectType?: string): TQuad => ({
 			subject,

@@ -15,7 +15,8 @@ import { HYPERMEDIA_ROLE_REL_KEY, type GraphModel } from "../../../domains/graph
 import { linkKey } from "./model-hash.js";
 import { labelHalfWidth } from "./layout-forces.js";
 import { orderTimeOf } from "./time-axis.js";
-import { DAY_MS, ISO_WEEKDAYS } from "../../derivations/time-format.js";
+import { DAY_MS } from "@haibun/core/lib/actuality/domains/record-time.js";
+import { ISO_WEEKDAYS } from "../../derivations/time-format.js";
 import type { TGanttTask } from "./gantt-model.js";
 import {
 	ganttAxisTicks,
@@ -167,6 +168,29 @@ export function barsExtentOf(bars: Iterable<TIntervalPlace>): GanttExtent | null
 	return { ...whole, cy: (top + bottom) / 2, halfH: (top - bottom) / 2, ...(bottom > whole.cy - whole.halfH ? { window: true as const } : {}) };
 }
 
+/** The tasks of `input` its nodes show, by start and id, and the other records it shows, by id. */
+function datedOf({ nodes, tasks }: TIntervalInput): { timed: TGanttTask[]; others: string[] } {
+	const shown = new Set(nodes.map(({ id }) => id));
+	const timed = tasks.filter(({ id }) => shown.has(id)).sort((a, b) => a.start - b.start || a.id.localeCompare(b.id));
+	const taskIds = new Set(timed.map(({ id }) => id));
+	return { timed, others: [...shown].filter((id) => !taskIds.has(id)).sort((a, b) => a.localeCompare(b)) };
+}
+
+/** What a layout of dates states of its tasks, `timed` by start: each task's span, and the tasks that start the span, end it and lack a
+ *  date. A record without a date is placed from the earliest dated start, so the first day is read from the dated records that start there. */
+function spanReadingOf(timed: readonly TGanttTask[]): Pick<TIntervalModel, "spans" | "first" | "last" | "undated"> {
+	const start = itemAt(timed, 0).start;
+	const end = Math.max(...timed.map((task) => task.end));
+	const where = (holds: (task: TGanttTask) => boolean): string[] => timed.filter(holds).map(({ id }) => id);
+	const datedFirst = where((task) => task.dated && task.start === start);
+	return {
+		spans: new Map(timed.map(({ id, start: s, end: e, dated }) => [id, { start: s, end: e, dated }])),
+		first: datedFirst.length > 0 ? datedFirst : where((task) => task.start === start),
+		last: where((task) => task.end === end),
+		undated: where((task) => !task.dated),
+	};
+}
+
 /**
  * A timeline: a lane for each record, grouped by its section in the order of each section's first start, the sections without a task after
  * those with one. Within a section the tasks come by start and id, then the other records by id at the axis start. A section's first lane
@@ -174,15 +198,15 @@ export function barsExtentOf(bars: Iterable<TIntervalPlace>): GanttExtent | null
  * a task's bar is centred on its span and as long as it. The edges it draws are the order relations between two of its tasks: an edge whose
  * rel is `time:intervalAfter` or below it, from a task to one of its prerequisites.
  */
-function timelineOf({ nodes, edges, tasks, sectionOf }: TIntervalInput): TIntervalModel {
-	const shown = new Set(nodes.map(({ id }) => id));
-	const timed = tasks.filter(({ id }) => shown.has(id)).sort((a, b) => a.start - b.start || a.id.localeCompare(b.id));
+function timelineOf(input: TIntervalInput): TIntervalModel {
+	const { edges, sectionOf } = input;
+	const { timed, others } = datedOf(input);
 	if (timed.length === 0) return emptyModel(INTERVAL_LAYOUT.timeline);
-	const taskIds = new Set(timed.map(({ id }) => id));
-	const rows = [...timed.map(({ id }) => id), ...[...shown].filter((id) => !taskIds.has(id)).sort((a, b) => a.localeCompare(b))];
+	const rows = [...timed.map(({ id }) => id), ...others];
 	const sectionOrder = [...new Set(rows.map((id) => sectionOf(id)?.id))];
 	rows.sort((a, b) => sectionOrder.indexOf(sectionOf(a)?.id) - sectionOrder.indexOf(sectionOf(b)?.id));
-	const scale = ganttScale(Math.min(...timed.map(({ start }) => start)), Math.max(...timed.map(({ end }) => end)));
+	const reading = spanReadingOf(timed);
+	const scale = ganttScale(itemAt(timed, 0).start, Math.max(...timed.map(({ end }) => end)));
 	const zMin = timeToGanttX(scale.min, scale);
 	const byId = new Map(timed.map((task) => [task.id, task]));
 	const places = new Map<string, TIntervalPlace>();
@@ -198,32 +222,26 @@ function timelineOf({ nodes, edges, tasks, sectionOf }: TIntervalInput): TInterv
 		places.set(id, task === undefined ? { y, z: zMin } : { y, z: timeToGanttX((task.start + task.end) / 2, scale), zExtent: ((task.end - task.start) / scale.span) * scale.width });
 	});
 	const ordered = ({ from, to, predicate }: TIntervalEdge): boolean => isSubPropertyOf(predicate, ORDER_REL) && byId.get(from)?.prerequisites.includes(to) === true;
-	const start = Math.min(...timed.map((task) => task.start));
-	const end = Math.max(...timed.map((task) => task.end));
-	const where = (holds: (task: TGanttTask) => boolean): string[] => timed.filter(holds).map(({ id }) => id);
-	// A record without a date is placed from the earliest dated start, so the first day is read from the dated records that start there.
-	const datedFirst = where((task) => task.dated && task.start === start);
 	return {
-		layout: INTERVAL_LAYOUT.timeline,
+		...emptyModel(INTERVAL_LAYOUT.timeline),
+		...reading,
 		places,
 		order: rows,
-		lanes: [],
 		edges: new Set(edges.filter(ordered).map(linkOf)),
-		spans: new Map(timed.map(({ id, start: s, end: e, dated }) => [id, { start: s, end: e, dated }])),
 		scale,
 		ruler: { baseY: GANTT_RULER_Y, zMin, zMax: timeToGanttX(scale.min + scale.span, scale), ticks: ganttAxisTicks(scale), sections, rows: [] },
-		first: datedFirst.length > 0 ? datedFirst : where((task) => task.start === start),
-		last: where((task) => task.end === end),
-		undated: where((task) => !task.dated),
-		extent: barsExtentOf([...taskIds].map((id) => valueAt(places, id, "the timeline's places"))),
+		extent: barsExtentOf(timed.map(({ id }) => valueAt(places, id, "the timeline's places"))),
 	};
 }
 
 const WEEK_MS = ISO_WEEKDAYS.length * DAY_MS;
-/** The start of the ISO 8601 week, in UTC as the timeline's ruler dates, that holds `ms`. The epoch's first day was a Thursday. */
+/** The weekday of the epoch's first day, 1970-01-01, a Thursday, Monday first. */
+const EPOCH_WEEKDAY = ISO_WEEKDAYS.indexOf("Thu");
+/** The start of the ISO 8601 week, in UTC as the timeline's ruler dates, that holds `ms`. */
 const weekOf = (ms: number): number => {
 	const day = Math.floor(ms / DAY_MS);
-	return (day - ((((day + 3) % 7) + 7) % 7)) * DAY_MS;
+	const days = ISO_WEEKDAYS.length;
+	return (day - ((((day + EPOCH_WEEKDAY) % days) + days) % days)) * DAY_MS;
 };
 /** The z of time `ms` in the week that starts at `week`: `GANTT_DAY_W` a day, the week centred on the origin. */
 const weekZ = (ms: number, week: number): number => ((ms - week) / DAY_MS - ISO_WEEKDAYS.length / 2) * GANTT_DAY_W;
@@ -236,9 +254,8 @@ const weekZ = (ms: number, week: number): number => ((ms - week) / DAY_MS - ISO_
  * first lane free at its start. The other records stand on a lane each after the last week, at the week's start. A calendar draws no edges,
  * and its frame holds each row's whole week and its label.
  */
-function calendarOf({ nodes, tasks }: TIntervalInput): TIntervalModel {
-	const shown = new Set(nodes.map(({ id }) => id));
-	const timed = tasks.filter(({ id }) => shown.has(id)).sort((a, b) => a.start - b.start || a.id.localeCompare(b.id));
+function calendarOf(input: TIntervalInput): TIntervalModel {
+	const { timed, others } = datedOf(input);
 	if (timed.length === 0) return emptyModel(INTERVAL_LAYOUT.calendar);
 	const places = new Map<string, TIntervalPlace>();
 	const rows: TRuler["rows"] = [];
@@ -256,25 +273,17 @@ function calendarOf({ nodes, tasks }: TIntervalInput): TIntervalModel {
 		rows.push({ y, label: new Date(week).toISOString().slice(0, 10) });
 		y -= (laneReach.length + 1) * GANTT_ROW_H;
 	}
-	const taskIds = new Set(timed.map(({ id }) => id));
-	const others = [...shown].filter((id) => !taskIds.has(id)).sort((a, b) => a.localeCompare(b));
 	const [zMin, zMax] = [weekZ(0, 0), weekZ(WEEK_MS, 0)];
 	// A row's label stands a day before its week, so the frame holds the label and the whole week of each row.
 	const week = { z: (zMin - GANTT_DAY_W + zMax) / 2, zExtent: zMax - zMin + GANTT_DAY_W };
 	others.forEach((id, i) => places.set(id, { y: y - i * GANTT_ROW_H, z: zMin }));
 	const first = itemAt(weeks, 0);
-	const start = Math.min(...timed.map((task) => task.start));
-	const end = Math.max(...timed.map((task) => task.end));
-	const where = (holds: (task: TGanttTask) => boolean): string[] => timed.filter(holds).map(({ id }) => id);
 	return {
 		...emptyModel(INTERVAL_LAYOUT.calendar),
+		...spanReadingOf(timed),
 		places,
 		order: [...timed.map(({ id }) => id), ...others],
-		spans: new Map(timed.map(({ id, start: s, end: e, dated }) => [id, { start: s, end: e, dated }])),
 		ruler: { baseY: GANTT_RULER_Y, zMin, zMax, ticks: ISO_WEEKDAYS.map((label, day) => ({ ms: first + day * DAY_MS, z: weekZ(day * DAY_MS, 0), label })), sections: [], rows },
-		first: where((task) => task.start === start),
-		last: where((task) => task.end === end),
-		undated: where((task) => !task.dated),
 		extent: barsExtentOf([...places.values(), ...rows.map(({ y: rowY }) => ({ y: rowY, ...week }))]),
 	};
 }

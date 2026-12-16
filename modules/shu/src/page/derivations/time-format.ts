@@ -4,6 +4,7 @@
  * instant in the reader's week reads as its weekday and time, an instant in the reader's year reads as its month, day and
  * time, and an earlier instant adds its year. A week starts on Monday.
  */
+import { DAY_MS } from "@haibun/core/lib/actuality/domains/record-time.js";
 
 /** The locale and the time zone of a page's formats. */
 export type TReaderZone = { locale: string; timeZone: string };
@@ -12,8 +13,6 @@ export type TReaderZone = { locale: string; timeZone: string };
 export const ISO_WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
 /** The ISO weekday of each `weekday: "short"` part in the `en-US` locale, Monday first. */
 const ISO_WEEKDAY: Record<string, number> = Object.fromEntries(ISO_WEEKDAYS.map((name, day) => [name, day]));
-/** The milliseconds of a day. */
-export const DAY_MS = 86_400_000;
 /** The count from which a count reads in compact notation, such as `1.2M`. */
 const COMPACT_FROM = 1_000_000;
 const DATE_RE = [/^\d{4}-\d{2}-\d{2}(T|\s)\d{2}:\d{2}/, /^\d{4}-\d{2}-\d{2}$/, /^[A-Z][a-z]{2},?\s+\d{1,2}\s+[A-Z][a-z]{2}\s+\d{4}/];

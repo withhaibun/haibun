@@ -42,10 +42,9 @@ const KEEP_WASM_CODE = "--no-wasm-code-gc";
 // this module loads, before a process that imports the pool compiles WebAssembly.
 setFlagsFromString(KEEP_WASM_CODE);
 
-/** A task's channel, which every pool runs a task over: the task's side takes one port, on which its input crosses first and each
- *  effect it requests crosses after, and the caller's side performs each effect and replies on the other port. */
-/** Runs `task` over `input` by `start`, which runs the task's module with the port of its side, with `perform` performing each effect
- *  the task requests, and returns the task's parsed output. */
+/** Runs `task` over `input` over a channel, which every pool runs a task over: `start` runs the task's module with the port of the
+ *  task's side, on which its input crosses first and each effect it requests crosses after, and the caller's side performs each effect
+ *  by `perform` and replies on the other port. Returns the task's parsed output. */
 export async function runOverChannel<I, O>(task: TWorkerTask<I, O>, input: I, perform: TPerformEffect | undefined, start: (port: MessagePort) => Promise<unknown>): Promise<O> {
 	const { port1: here, port2: there } = new MessageChannel();
 	here.on("message", (message: unknown) => {

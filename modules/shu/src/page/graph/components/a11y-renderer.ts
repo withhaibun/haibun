@@ -32,7 +32,7 @@ import { SHU_ATTR } from "../../../domains/elements.js";
 import { graphEdgeKey, pageConcern, SHU_CONCERNS, SHU_TARGETS } from "../../../domains/concern-targets.js";
 import { CONCERN_ATTRIBUTE, concernSelector, targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { orderTimeOf } from "../derivations/time-axis.js";
-import { DAY_MS } from "../../derivations/time-format.js";
+import { DAY_MS } from "@haibun/core/lib/actuality/domains/record-time.js";
 
 const HTML_BUTTON = "button";
 const CLICK_EVENT = "click";

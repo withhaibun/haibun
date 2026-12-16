@@ -56,11 +56,11 @@ describe("a stepper option's declaration", () => {
 		description = "Options that state a default in their declarations and their descriptions.";
 		steps = declareSteps({});
 		options = {
-			PORT: { desc: "The port it listens on", default: "8123", parse: (input: string) => stringOrError(input) },
+			PORT: { desc: "The port it listens on", default: "8123", parse: stringOrError },
 			REFUSED: { desc: "A number", default: "many", parse: (input: string) => (Number.isInteger(Number(input)) ? { result: input } : { parseError: `${input} isn't a number` }) },
-			RESTATED: { desc: "The path (default: /mcp)", default: "/mcp", parse: (input: string) => stringOrError(input) },
-			UNDECLARED: { desc: "The host (default 127.0.0.1)", parse: (input: string) => stringOrError(input) },
-			ABSENT: { desc: "The origin of an embedding page. Unset, only this site frames the page", parse: (input: string) => stringOrError(input) },
+			RESTATED: { desc: "The path (default: /mcp)", default: "/mcp", parse: stringOrError },
+			UNDECLARED: { desc: "The host (default 127.0.0.1)", parse: stringOrError },
+			ABSENT: { desc: "The origin of an embedding page. Unset, only this site frames the page", parse: stringOrError },
 		};
 	}
 

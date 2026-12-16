@@ -10,7 +10,7 @@ import { MAX_PAGE_ROWS } from "../../domains/hypermedia.js";
 import { AccessQuery } from "../../domains/access-levels.js";
 import { LinkRelations, declaredEdgeRel, isSubPropertyOf } from "../../domains/link-relations.js";
 import { getPersistedDomains } from "../../domains/domains.js";
-import { edgeRanges, topologyEdges, type THypermediaTopology } from "../../domains/domain-topology.js";
+import { edgeRanges, relOfProperty, topologyEdges } from "../../domains/domain-topology.js";
 import { EARL_ASSERTION_EDGE, EARL_LABEL, TestResultSchema, VERDICT_OF_OUTCOME } from "../../domains/earl.js";
 import { EXCEEDED_BOUND, REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { typeCollectionRemedy, type TIndividualAddress } from "../../domains/references.js";
@@ -47,7 +47,6 @@ export type TRead = { readonly address: TIndividualAddress; readonly vertex: Rea
 
 const keyOf = ({ persistedAs, id }: TIndividualAddress): string => curieOf({ label: persistedAs, id });
 const addressOf = ({ label, id }: TRecordName): TIndividualAddress => ({ persistedAs: label, id });
-const relOfProperty = (def: THypermediaTopology["properties"][string]): string => (typeof def === "string" ? def : def.rel);
 
 /** The edges each persisted type of `domains` declares. */
 const declaredEdges = (domains: TTaskStatesPorts["domains"]): TDeclaredEdge[] =>

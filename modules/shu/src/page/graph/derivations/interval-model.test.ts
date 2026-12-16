@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { HYPERMEDIA_ROLE_REL_KEY } from "../../../domains/graph-model.js";
 import type { TLaneSection } from "../domains/graph-scene.js";
 import { linkKey } from "./model-hash.js";
-import { DAY_MS as DAY } from "../../derivations/time-format.js";
+import { DAY_MS as DAY } from "@haibun/core/lib/actuality/domains/record-time.js";
 import type { TGanttTask } from "./gantt-model.js";
 import { ganttScale, timeToGanttX, GANTT_DAY_W, GANTT_FRAME_ROWS, GANTT_ROW_H, GANTT_RULER_LABEL_Y, GANTT_SECTION_GAP, GANTT_SECTION_REACH } from "./gantt-layout.js";
 import {

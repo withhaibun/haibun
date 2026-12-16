@@ -13,10 +13,8 @@ import { waypointPattern } from "../domains/waypoint-pattern.js";
 import type { TStatedStatement } from "../domains/statement-value.js";
 import { phraseMatch } from "./named-vars.js";
 import { itemAt } from "../../domains/item-at.js";
+import { CONTROL_CHARACTER } from "../../domains/domains.js";
 import { astOfValues, astToLine, sameExpr, sameStatement } from "./statement-ast.js";
-
-/** A control character, which a line's value doesn't hold: a line ends at a newline, and the others aren't text a reader sees. */
-const CONTROL = /\p{Cc}/u;
 
 /** A waypoint's arguments are values, which don't nest a statement. */
 const unnested = (line: string): TStatementAst => {
@@ -41,7 +39,7 @@ export function waypointCallStatement(
 	});
 	const missing = slots.filter((name) => params[name] === undefined);
 	if (missing.length > 0) return { refused: `the waypoint "${outcome}" takes a value for ${missing.join(", ")}, which the call doesn't state` };
-	const controlled = args.flatMap(({ name, expr }) => (CONTROL.test(expr.text) ? [name] : []));
+	const controlled = args.flatMap(({ name, expr }) => (CONTROL_CHARACTER.test(expr.text) ? [name] : []));
 	if (controlled.length > 0) return { refused: `a value for ${controlled.join(", ")} holds a control character, which a line doesn't hold; state the value as one line of text` };
 	const statement: TStatementAst = { functor: outcome, args, options: [] };
 	const line = astToLine(statement, () => pattern, domains);
