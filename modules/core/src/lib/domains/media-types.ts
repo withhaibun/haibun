@@ -16,6 +16,8 @@ export const MEDIA_TYPE = {
 	turtle: "text/turtle",
 	nQuads: "application/n-quads",
 	nTriples: "application/n-triples",
+	/** iCalendar, the events and schedules of a calendar (RFC 5545). */
+	calendar: "text/calendar",
 	/** JavaScript, as RFC 9239 names it. */
 	javascript: "text/javascript",
 	eventStream: "text/event-stream",
