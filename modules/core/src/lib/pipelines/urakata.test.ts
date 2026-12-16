@@ -414,17 +414,14 @@ describe("UrakataRegistry stops", () => {
 
 	it("run once for a task, and a later stop returns the first one's settlement, so the task keeps the time it stopped", async () => {
 		vi.useFakeTimers({ toFake: ["Date"] });
-		try {
-			const registry = makeRegistry();
-			registry.register({ needs: [], id: "s2", targetCollection: TICKED, description: "", intervalMs: 1000, tick: () => undefined });
-			vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
-			await registry.stop("s2");
-			vi.setSystemTime(new Date("2026-01-02T00:00:00.000Z"));
-			await registry.stop("s2");
-			expect(registry.get("s2").stoppedAt).toBe("2026-01-01T00:00:00.000Z");
-		} finally {
-			vi.useRealTimers();
-		}
+		onTestFinished(() => void vi.useRealTimers());
+		const registry = makeRegistry();
+		registry.register({ needs: [], id: "s2", targetCollection: TICKED, description: "", intervalMs: 1000, tick: () => undefined });
+		vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
+		await registry.stop("s2");
+		vi.setSystemTime(new Date("2026-01-02T00:00:00.000Z"));
+		await registry.stop("s2");
+		expect(registry.get("s2").stoppedAt).toBe("2026-01-01T00:00:00.000Z");
 	});
 
 	it("of every task return from stopAll once each task's record states its stop", async () => {

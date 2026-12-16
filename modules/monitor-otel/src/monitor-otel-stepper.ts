@@ -44,6 +44,8 @@ export default class MonitorOtelStepper extends AStepper implements IHasCycles, 
 	/** Actuality's levels, moved by the lifecycle events this stepper receives: a feature's span starts where the
 	 *  machine starts the feature, and ends where the machine ends it. */
 	private readonly actuality = actualityMachine();
+	/** The providers that export to an endpoint as a service: the composition root's OTLP providers, which a subclass replaces. */
+	protected providers: typeof otelProviders = otelProviders;
 
 	options = {
 		OTEL_ENDPOINT: { desc: "OpenTelemetry OTLP endpoint", default: OTLP_ENDPOINT, parse: stringOrError },
@@ -61,7 +63,7 @@ export default class MonitorOtelStepper extends AStepper implements IHasCycles, 
 	}
 
 	private initializeOtel(endpoint: string, serviceName: string) {
-		({ tracerProvider: this.tracerProvider, loggerProvider: this.loggerProvider } = otelProviders(endpoint, serviceName));
+		({ tracerProvider: this.tracerProvider, loggerProvider: this.loggerProvider } = this.providers(endpoint, serviceName));
 		this.tracer = trace.getTracer("haibun-monitor-otel", "1.0.0");
 		this.getWorld().eventLogger.info(`[monitor-otel] Initialized with endpoint: ${endpoint}, service: ${serviceName}`);
 	}

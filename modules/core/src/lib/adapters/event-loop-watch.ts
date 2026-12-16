@@ -20,6 +20,8 @@ export function watchEventLoop(onBlock: (heldMs: number, work: string[]) => void
 	run.enable();
 	window.enable();
 	let blocked = 0;
+	// The first window names only the work in flight as the watch begins and the work that begins after it.
+	readWorkSince();
 	const read = () => {
 		const held = milliseconds(window.max);
 		const work = readWorkSince();

@@ -1,7 +1,4 @@
-import { vitest, describe, it, expect, vi } from "vitest";
-import { afterEach } from "node:test";
-
-vitest.useFakeTimers();
+import { afterAll, afterEach, describe, it, expect, onTestFinished, vi } from "vitest";
 import { OK } from "@haibun/core/lib/domains/protocol.js";
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import StorageMem from "./storage-mem-stepper.js";
@@ -10,7 +7,8 @@ import { describeStorage } from "@haibun/domain-storage/test/storage-conformance
 // The capture key is the WORLD's own tag.key (getCaptureLocation reads loc.tag.key); assert against that, never a
 // separately-imported Timer.key: a different value when the module loads twice under vitest (its own static startTime).
 
-vi.spyOn(process, "cwd").mockReturnValue("/");
+const cwd = vi.spyOn(process, "cwd").mockReturnValue("/");
+afterAll(() => cwd.mockRestore());
 
 // What this storage shares with every other is the specification below; what is here is its own: the base files a test
 // hands it, and the steppers that read through it.
@@ -44,6 +42,8 @@ describe("AStorage steppers", () => {
 	});
 
 	it("fileIsRecent verifies file age", async () => {
+		vi.useFakeTimers();
+		onTestFinished(() => void vi.useRealTimers());
 		const storageMem = new StorageMem();
 		const world = getDefaultWorld();
 		await storageMem.setWorld(world, []);

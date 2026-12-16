@@ -6,12 +6,12 @@
  */
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { SSE_ROUTE } from "@haibun/core/lib/rpc-wire.js";
-import { hasEventStream, installCarriedEventStream, installServedEventStream, pageEventStream, streamRefusal, streamStatus } from "./page/root.js";
-import { STREAM_STATUS } from "./page/machines/event-stream.js";
-import { endPage } from "./page/adapters/page-held.js";
-import { awaitsStream } from "./page/controllers/event-stream-controller.js";
-import { PAGE_ACTUALITY, hydrate, newPage, servedWith } from "./test/setup.js";
-import { hydrateFromDom } from "./page/controllers/hydration-controller.js";
+import { hasEventStream, installCarriedEventStream, installServedEventStream, pageEventStream, streamRefusal, streamStatus } from "./root.js";
+import { STREAM_STATUS } from "./machines/event-stream.js";
+import { endPage } from "./adapters/page-held.js";
+import { awaitsStream } from "./controllers/event-stream-controller.js";
+import { PAGE_ACTUALITY, hydrate, newPage, servedWith } from "../test/setup.js";
+import { hydrateFromDom } from "./controllers/hydration-controller.js";
 
 beforeEach(() => {
 	endPage();

@@ -8,6 +8,12 @@ const INTEGRATION_TESTS = ["modules/**/*.integration.test.{ts,tsx}", "scripts/**
 // U-DECISION: the rule suite runs in its own project, with the default timeout, since docs/ashaibun.md has `npm test` run every rule.
 /** The repository's rule suite, which reads every file of the repository. `npm test` runs it beside the unit tests. */
 const RULES_TESTS = "scripts/rules.test.ts";
+/** The setup that runs the worker pool's tasks in a unit test's thread, so a test proves through EYE without starting worker threads. */
+const IN_THREAD_WORKERS = "modules/core/src/lib/test/in-thread-workers.ts";
+/** The unit tests: each test file of the modules and the scripts. */
+const UNIT_TESTS = ["modules/**/*.test.{ts,tsx}", "scripts/**/*.test.ts"];
+/** The tests of shu's page, which run in a browser's window. */
+const PAGE_TESTS = "modules/shu/src/page/**/*.test.{ts,tsx}";
 const EXCLUDE = ["**/node_modules/**", "**/dist/**", "**/build/**"];
 
 const config: THaibunConfig = {
@@ -23,12 +29,17 @@ const config: THaibunConfig = {
 				extends: true,
 				test: {
 					name: "unit",
-					include: ["modules/**/*.test.{ts,tsx}", "scripts/**/*.test.ts"],
-					exclude: [...EXCLUDE, ...INTEGRATION_TESTS, RULES_TESTS],
+					include: UNIT_TESTS,
+					exclude: [...EXCLUDE, ...INTEGRATION_TESTS, RULES_TESTS, PAGE_TESTS],
 					testTimeout: UNIT_TEST_TIMEOUT_MS,
+					setupFiles: [IN_THREAD_WORKERS],
+					// A test file runs in its worker's module graph, so a module's state, such as EYE's runtime, starts once per worker.
+					isolate: false,
 					sequence: { groupOrder: 1 },
 				},
 			},
+			// A page's modules hold the state of one page, as a browser loads them in each window, so each test file of the page loads its own.
+			{ extends: true, test: { name: "page", include: [PAGE_TESTS], exclude: [...EXCLUDE, ...INTEGRATION_TESTS], testTimeout: UNIT_TEST_TIMEOUT_MS, sequence: { groupOrder: 1 } } },
 			{ extends: true, test: { name: "rules", include: [RULES_TESTS], sequence: { groupOrder: 1 } } },
 		],
 	},

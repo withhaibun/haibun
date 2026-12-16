@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { SseSubscriber, STREAM_FOLLOWING } from "./sse-subscriber.js";
 import type { THaibunEvent } from "../../domains/protocol.js";
 import { newActualityId } from "../domains/rpc-wire.js";
@@ -137,29 +137,25 @@ describe("SseSubscriber reconnection after a break", () => {
 describe("SseSubscriber's delay before it connects again", () => {
 	it("doubles while each stream ends before it sends a message, and starts again from the first delay once a message arrives", async () => {
 		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-		const timer = vi.spyOn(globalThis, "setTimeout");
-		try {
-			const { host, fetchImpl } = hostStreams();
-			const sub = new SseSubscriber({ ...STREAM_FOLLOWING, url: "/sse", actualityId: ACTUALITY, reconnectDelayMs: 100, fetchImpl });
-			sub.connect();
-			for (const [at, delay] of [
-				[0, 100],
-				[1, 200],
-			] as const) {
-				await vi.advanceTimersByTimeAsync(0);
-				itemAt(host.connections, at).end();
-				await vi.advanceTimersByTimeAsync(delay);
-			}
-			await vi.advanceTimersByTimeAsync(0);
-			const third = itemAt(host.connections, 2);
-			third.send(wire({ id: "e-1", timestamp: 1, kind: "log", level: "info", message: "m" }));
-			third.end();
-			await vi.advanceTimersByTimeAsync(0);
-			expect(timer.mock.calls.map(([, delay]) => delay)).toEqual([100, 200, 100]);
-			sub.close();
-		} finally {
-			timer.mockRestore();
-			vi.useRealTimers();
-		}
+		onTestFinished(() => void vi.useRealTimers());
+		const { host, fetchImpl } = hostStreams();
+		const sub = new SseSubscriber({ ...STREAM_FOLLOWING, url: "/sse", actualityId: ACTUALITY, reconnectDelayMs: 100, fetchImpl });
+		sub.connect();
+		/** Ends the stream at `at` and states whether the subscriber connects again only once `delay` has passed. */
+		const reconnectsAfter = async (at: number, delay: number) => {
+			itemAt(host.connections, at).end();
+			await vi.advanceTimersByTimeAsync(delay - 1);
+			const early = host.connections.length;
+			await vi.advanceTimersByTimeAsync(1);
+			return { early, after: host.connections.length };
+		};
+		await vi.advanceTimersByTimeAsync(0);
+		expect(await reconnectsAfter(0, 100)).toEqual({ early: 1, after: 2 });
+		expect(await reconnectsAfter(1, 200)).toEqual({ early: 2, after: 3 });
+		const third = itemAt(host.connections, 2);
+		third.send(wire({ id: "e-1", timestamp: 1, kind: "log", level: "info", message: "m" }));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(await reconnectsAfter(2, 100)).toEqual({ early: 3, after: 4 });
+		sub.close();
 	});
 });
