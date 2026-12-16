@@ -217,7 +217,7 @@ export const BUILT_IN_RULES: Record<string, TSceneRule> = {
 		}),
 	},
 	// A task is a type outside the hidden groups that orders itself after another, or states a start, an end and a status; where none does,
-	// any type with a start and an end. The calendar sections its rows by the record each is part of, where the task types declare an edge to
+	// any type with a start and an end. The timeline sections its rows by the record each is part of, where the task types declare an edge to
 	// one, and draws in monochrome, so a chart of many labelled bars opens readable.
 	[GANTT_SCENE]: {
 		viewType: VIEW.gantt,

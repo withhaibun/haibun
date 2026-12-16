@@ -1,5 +1,5 @@
 /**
- * What a calendar's summary states of the records the view draws: the records, the work they estimate, and the finish that work
+ * What a timeline's summary states of the records the view draws: the records, the work they estimate, and the finish that work
  * forecasts. Each figure is read from those records alone, so a narrowed view states the figures of what it narrowed to, and each
  * names the records it is read from, so a reader opens and checks them.
  */

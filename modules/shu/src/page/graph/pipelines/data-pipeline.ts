@@ -15,7 +15,7 @@ import { timeZScale, timeZ, spanZScale, spanZ, subjectValidTimes, type TimeZScal
 import { quadsToGanttModel, type RelOf, type TStatesOf } from "../derivations/gantt-model.js";
 import { TASK_STATES_FIELD } from "@haibun/core/lib/records/domains/task-state.js";
 import { isSchemaType } from "../../../derivations/ontology-projection.js";
-import { INTERVAL_LAYOUT, intervalModel, intervalNodesOf, type TActorEdges, type TIntervalLayout, type TIntervalModel } from "../derivations/interval-model.js";
+import { intervalModel, isTimeline, placesByDate, intervalNodesOf, type TActorEdges, type TIntervalLayout, type TIntervalModel } from "../derivations/interval-model.js";
 import { hashModel, linkKey } from "../derivations/model-hash.js";
 import { LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import type { TQuad } from "@haibun/core/lib/quad-types.js";
@@ -42,7 +42,7 @@ export type DataPipelineDeps = {
 	flatten: () => boolean;
 	grouped: () => boolean;
 	groupBy: () => GroupKeyMode;
-	sectionAxis: () => GroupKeyMode | undefined; // the axis a calendar sections its rows by: the reader's grouping, which a lane view keeps without drawing enclosures
+	sectionAxis: () => GroupKeyMode | undefined; // the axis a timeline sections its rows by: the reader's grouping, which a lane view keeps without drawing enclosures
 	groupNames: () => ReadonlyMap<string, string>; // the title of each record a group names that the view doesn't draw, by its id
 	containerRels: () => readonly string[]; // the edges that name the record a record is part of: a grouping axis among them draws its edges as the group boxes
 	quads: () => TQuad[]; // cgState.quads
@@ -88,7 +88,7 @@ export class DataPipeline {
 	intervals?: TIntervalModel;
 	/** The length of each mark the lane view drew last, which a change of rebuilds every node's object. */
 	private markLengths = "";
-	/** The axis a calendar's drawn sections group its rows by, undefined where it doesn't draw sections. */
+	/** The axis a timeline's drawn sections group its rows by, undefined where it doesn't draw sections. */
 	private sectionsDrawn?: GroupKeyMode;
 
 	/** The quads that render as nodes: the time-filtered slice minus any type the user hid: the SAME gate as
@@ -140,13 +140,13 @@ export class DataPipeline {
 	}
 
 	/** Places the records the active lane view draws through the interval model, before the node loop reads each node's place: the tasks of
-	 *  the quads the view renders for a calendar, sectioned as the reader groups the graph, and the actor edges for lifelines. */
+	 *  the quads the view renders for a timeline and a calendar, a timeline's sectioned as the reader groups the graph, and the actor edges for lifelines. */
 	private placeIntervals(times: TSubjectTimes): void {
 		const layout = this.deps.intervalLayout();
 		const { nodes, edges } = this.deps.visibleModel();
 		const byId = new Map(nodes.map((n) => [n.id, n]));
-		// A calendar groups its lanes as the reader groups the graph: a lane's section is its group on the chosen axis, titled as its enclosure is.
-		const axis = layout === INTERVAL_LAYOUT.calendar ? this.deps.sectionAxis() : undefined;
+		// A timeline groups its lanes as the reader groups the graph: a lane's section is its group on the chosen axis, titled as its enclosure is.
+		const axis = isTimeline(layout) ? this.deps.sectionAxis() : undefined;
 		const labelById = new Map([...this.deps.groupNames(), ...nodes.map((n) => [n.id, n.displayLabel ?? n.id] as const)]);
 		const sectionOf = (id: string): TLaneSection | undefined => {
 			const node = byId.get(id);
@@ -154,8 +154,7 @@ export class DataPipeline {
 			const key = groupKeyOf(node, axis);
 			return { id: key, title: containerLabelOf(key, axis, labelById) };
 		};
-		const tasks =
-			layout === INTERVAL_LAYOUT.calendar ? quadsToGanttModel(this.renderableQuads(), this.deps.relationOf, this.deps.taskStates(), this.deps.visibleQuads()).tasks : [];
+		const tasks = placesByDate(layout) ? quadsToGanttModel(this.renderableQuads(), this.deps.relationOf, this.deps.taskStates(), this.deps.visibleQuads()).tasks : [];
 		this.intervals =
 			layout === undefined
 				? undefined
@@ -302,7 +301,7 @@ export class DataPipeline {
 			// A node without a time reads as made at the cursor, the front plane.
 			const timeDepth = subjectTime === undefined ? 0 : Math.min(TIME_DEPTH_MAX, timeZ(subjectTime.ms, cursorMs, zScale));
 			const depthZ = degreeScale === undefined || degree === undefined ? timeDepth : TIME_DEPTH_MAX - spanZ(degree, degreeScale);
-			// z is the time axis. gantt/sequence place it on a LINEAR calendar (lane z); td/lr COMPRESS it so the rank
+			// z is the time axis. gantt/calendar/sequence place it on their lane z; td/lr COMPRESS it so the rank
 			// structure dominates and the ranks pack close (a subtle depth cue, not flat); the force family uses the full
 			// sqrt-age depth; flatten collapses everything to one plane.
 			if (isSchemaType(n.type))
@@ -310,7 +309,7 @@ export class DataPipeline {
 			else if (flatten) fgNode.z = 0;
 			else if (onLanes) {
 				const laneZ = this.deps.laneZ(n.id);
-				fgNode.z = laneZ === undefined ? 0 : laneZ; // a node off the calendar rests on the front z=0 plane
+				fgNode.z = laneZ === undefined ? 0 : laneZ; // a node off the lanes rests on the front z=0 plane
 			} else fgNode.z = depthZ * this.deps.zFactor();
 			nextMap.set(n.id, fgNode);
 			fgNodes.push(fgNode);
@@ -327,7 +326,7 @@ export class DataPipeline {
 		const prevLinkMap = this.linkMap;
 		const freshLinks: FGLink[] = [];
 		const nextLinkMap = new Map<string, FGLink>();
-		// X-DECISION: the boxes draw a container edge axis's edges, the boxes of the grouped view or the sections of a calendar, so the picture doesn't also draw them as lines.
+		// X-DECISION: the boxes draw a container edge axis's edges, the boxes of the grouped view or the sections of a timeline, so the picture doesn't also draw them as lines.
 		const boxAxis = grouped ? groupBy : this.sectionsDrawn;
 		const edgeAxis = boxAxis !== undefined && this.deps.containerRels().includes(boxAxis) ? boxAxis : undefined;
 		const source = (id: string): FGNode => {

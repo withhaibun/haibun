@@ -1,10 +1,20 @@
 /**
- * The gantt view's overlays: the calendar ruler below the lowest lane, and the ghost a dragged bar wears, its outline and
+ * The gantt view's overlays: the ruler of a view that places records by date, and the ghost a dragged bar wears, its outline and
  * the start its drop would set. Both are drawn in the node coordinate space, parented as the enclosures are, and built
  * from the scene's own THREE (SH21, CA3D5).
  */
 import { formatInstant, readerZone } from "../../derivations/time-format.js";
-import { ganttBarSpan, GANTT_BAR_D, GANTT_BAR_H, GANTT_GHOST_PAD, GANTT_MIN_BAR_W, GANTT_ROW_H, GANTT_RULER_LABEL_Y, type GanttScale } from "../derivations/gantt-layout.js";
+import {
+	ganttBarSpan,
+	GANTT_BAR_D,
+	GANTT_BAR_H,
+	GANTT_DAY_W,
+	GANTT_GHOST_PAD,
+	GANTT_MIN_BAR_W,
+	GANTT_ROW_H,
+	GANTT_RULER_LABEL_Y,
+	type GanttScale,
+} from "../derivations/gantt-layout.js";
 import type { TRuler } from "../derivations/interval-model.js";
 import { isPlaced, type FGNode, type LabelVisual } from "../domains/graph-types.js";
 import { makeTroikaText, type TTextAnchor } from "./troika-label.js";
@@ -43,9 +53,9 @@ export class GanttOverlay {
 		return this.#ghost === undefined ? this.#axisLabels : [...this.#axisLabels, this.#ghost.label];
 	}
 
-	/** Draw the calendar ruler the layout produced: a baseline along z, the time axis, with a tick and a date at each mark. Each section
-	 *  is drawn as its group's box, by the scene's one group mechanism.
-	 *  The ruler is rebuilt, since its marks change with the data and the scale; a layout without a calendar clears it. */
+	/** Draw the ruler the layout produced: a baseline along z, the time axis, with a tick and a label at each mark, and the label of each
+	 *  row before its first day. Each section is drawn as its group's box, by the scene's one group mechanism.
+	 *  The ruler is rebuilt, since its marks change with the data and the scale; a layout without dates clears it. */
 	drawAxis(ruler: TRuler): void {
 		this.clearAxis();
 		const T = this.deps.three();
@@ -63,12 +73,14 @@ export class GanttOverlay {
 		lines.raycast = () => undefined;
 		lines.renderOrder = ENCLOSURE_RENDER_ORDER;
 		group.add(lines);
-		for (const tick of ticks) {
-			const label = this.#label(tick.label);
-			label.object.position.set(0, GANTT_RULER_LABEL_Y, tick.z); // above the ruler, which stands above the first lane
+		const place = (text: string, y: number, z: number): void => {
+			const label = this.#label(text);
+			label.object.position.set(0, y, z);
 			group.add(label.object);
 			this.#axisLabels.push(label);
-		}
+		};
+		for (const tick of ticks) place(tick.label, GANTT_RULER_LABEL_Y, tick.z); // above the ruler, which stands above the first lane
+		for (const row of ruler.rows) place(row.label, row.y, zMin - GANTT_DAY_W / 2); // before the row's first day
 		parent.add(group);
 		this.#axis = group;
 	}

@@ -1,18 +1,19 @@
 /**
- * Calendar-axis mapping: time ⇄ world-z, in one place so the forward placement (the interval model's calendar) and the
+ * Calendar-axis mapping: time ⇄ world-z, in one place so the forward placement (the interval model's timeline) and the
  * inverse a drag relies on (a dropped bar's new z → its rescheduled time) can't drift. Pure arithmetic, unit-tested
  * without a scene.
  */
 import { ENCLOSURE_PAD, ENCLOSURE_TITLE_BAND } from "./grouping.js";
+import { DAY_MS } from "../../derivations/time-format.js";
 
 // Gantt sizing/layout constants (the gantt module owns them; the 3D paint + view import these from here).
-export const GANTT_WORLD_W = 220; // the least world-units the calendar time axis spans
-/** The world-units a day spans on the calendar, so a one-day bar holds its label and the days of a long span stay apart. */
+export const GANTT_WORLD_W = 220; // the least world-units the timeline's time axis spans
+/** The world-units a day spans on the timeline, so a one-day bar holds its label and the days of a long span stay apart. */
 export const GANTT_DAY_W = 80;
 /** The rows a gantt's frame shows from its top, so a bar's label is readable; a reader pans down the rest. */
 export const GANTT_FRAME_ROWS = 24;
 export const GANTT_ROW_H = 14; // world-units between task rows: a mark on a row is centred on it and at most GANTT_BAR_H tall
-/** Where the calendar's ruler stands, a row above the first lane, and where its dates stand, a row above the ruler. */
+/** Where the ruler stands, a row above the first lane, and where its dates stand, a row above the ruler. */
 export const GANTT_RULER_Y = GANTT_ROW_H;
 export const GANTT_RULER_LABEL_Y = GANTT_RULER_Y + GANTT_ROW_H;
 export const GANTT_BAR_H = 8; // duration-bar height (< GANTT_ROW_H so rows stay distinct)
@@ -25,17 +26,16 @@ export const GANTT_MIN_BAR_W = 4; // floor so a zero/short-duration task still s
 export const GANTT_LABEL_INSET = 2; // nudge the label in from the bar's start edge so the text stays inside the box
 export const GANTT_GHOST_PAD = 1.5; // drag-outline grows the bar dims by this so the wireframe reads around (not on) the bar
 
-/** The calendar's scale: its first time, its span in ms, and the world-units the span covers. */
-const DAY_MS = 86400000;
+/** The timeline's scale: its first time, its span in ms, and the world-units the span covers. */
 export type GanttScale = { min: number; span: number; width: number };
 
-/** The scale of a calendar from `min` to `max`: `GANTT_DAY_W` for each day, and `GANTT_WORLD_W` at least. */
+/** The scale of a timeline from `min` to `max`: `GANTT_DAY_W` for each day, and `GANTT_WORLD_W` at least. */
 export function ganttScale(min: number, max: number): GanttScale {
 	const span = Math.max(max - min, 1);
 	return { min, span, width: Math.max(GANTT_WORLD_W, (span / DAY_MS) * GANTT_DAY_W) };
 }
 
-/** A time (epoch ms) → its x on the calendar axis (origin-centred, spanning ±width/2). */
+/** A time (epoch ms) → its x on the timeline's axis (origin-centred, spanning ±width/2). */
 export const timeToGanttX = (timeMs: number, scale: GanttScale): number => ((timeMs - scale.min) / scale.span - 0.5) * scale.width;
 
 /** Inverse: a bar's centre x + its world width → the [start, end] it now covers, preserving the width as elapsed time. */

@@ -9,6 +9,7 @@
 import { LinkRelations, isSubPropertyOf } from "@haibun/core/lib/domains/resources.js";
 import { recordTimeMs, timeAfter } from "@haibun/core/lib/actuality/domains/record-time.js";
 import type { RescheduleUpdate } from "../domains/scene-model.js";
+import { DAY_MS } from "../../derivations/time-format.js";
 import type { TCluster, TQuad } from "@haibun/core/lib/quad-types.js";
 import type { TTaskState, TTaskStates } from "@haibun/core/lib/records/domains/task-state.js";
 import { scheduleTasks, type TScheduleTask, type TSpan } from "@haibun/core/lib/records/derivations/task-schedule.js";
@@ -39,7 +40,7 @@ const GENERATED = LinkRelations.GENERATED_AT_TIME.rel;
 const G_PRODUCED = LinkRelations.GENERATED.rel;
 
 /** The length of a task whose record states neither a start, an end nor an estimated duration: one day, placed after its prerequisites. */
-export const UNDATED_TASK_MS = 86_400_000;
+export const UNDATED_TASK_MS = DAY_MS;
 
 /** Map a quad's (predicate, graph) to its link relation. A consumer passes a resolver (the page's catalog, which keys off
  *  the graph type) for its own predicates. */
@@ -101,7 +102,7 @@ export function quadsToGanttModel(quads: TQuad[], relOf: RelOf, statesOf: TState
 		}
 		const endCandidates = ends.filter((t) => !Number.isNaN(t));
 		// The subject is a dated instant where it doesn't have an end-kind time or a duration (a milestone note, a generated record):
-		// a zero-length task placed at its moment, so every dated record shows in the calendar, point or bar.
+		// a zero-length task placed at its moment, so every dated record shows on the timeline, point or bar.
 		const end = endCandidates.length > 0 ? Math.max(...endCandidates) : ((duration === undefined ? undefined : timeAfter(start, duration)) ?? start);
 		tasks.push({ ...task, start, end, dated: true });
 	}
