@@ -16,9 +16,11 @@ const KeyPairSchema = z.object({ publicKey: z.instanceof(CryptoKey), privateKey:
  *  the remedy. */
 export function browserKeyStore(): TKeyStore {
 	const held = (): { subtle: SubtleCrypto; indexedDB: IDBFactory } => {
-		const subtle: SubtleCrypto | undefined = globalThis.crypto?.subtle;
-		const indexedDB: IDBFactory | undefined = globalThis.indexedDB;
-		const origin: string | undefined = globalThis.location?.origin;
+		// The declarations don't state that a page outside a secure context lacks `crypto.subtle`, or that a context may lack a
+		// location or IndexedDB.
+		const subtle = "subtle" in globalThis.crypto ? globalThis.crypto.subtle : undefined;
+		const indexedDB = "indexedDB" in globalThis ? globalThis.indexedDB : undefined;
+		const origin = "location" in globalThis ? globalThis.location.origin : undefined;
 		if (subtle === undefined)
 			throw new Error(
 				`a reader makes a key only in a secure context (https, or localhost); this page runs at ${origin === undefined ? "a context without a location" : origin}, where the browser withholds its key store`,

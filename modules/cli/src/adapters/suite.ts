@@ -74,7 +74,8 @@ const playwrightBrowsers = (env: NodeJS.ProcessEnv): string => env.PLAYWRIGHT_BR
 /** A run's permissions under Node's permission model, read from this host: whether this process holds them, the code a run reads and
  *  the scratch it writes, and a command line's process under them. */
 export const permission: TPermission = {
-	held: () => process.permission !== undefined,
+	// Node defines `process.permission` only where the permission model is on, which its declaration doesn't state.
+	held: () => "permission" in process,
 	stated: () => process.execArgv.filter((flag) => flag === PERMISSION_FLAG || flag.startsWith("--allow-")),
 	codeRoots: (env) => {
 		const repositories = [workspaceRoot, ...linkedPackages(path.join(workspaceRoot, "node_modules"))].map(repositoryOf);

@@ -245,7 +245,7 @@ describe("the views of a run, over the records it wrote", () => {
 			stepRecord(3, { id: "0.3", stepText: "A step of it" }),
 		]);
 		const doc = await open(ShuDocumentColumn);
-		const headings = Array.from(doc.shadowRoot?.querySelectorAll(".header-block") ?? []).map((h) => h.textContent?.trim() ?? "");
+		const headings = Array.from(doc.shadowRoot?.querySelectorAll(".header-block") ?? []).map((h) => h.textContent.trim());
 		expect(headings.some((h) => h.includes("A run to read"))).toBe(true);
 		expect(headings.some((h) => h.includes("Something happens"))).toBe(true);
 	});

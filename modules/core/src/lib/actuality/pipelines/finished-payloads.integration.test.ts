@@ -52,7 +52,7 @@ describe("the finished step results actuality holds", () => {
 			[{ path: "/features/test.feature", content: Array.from({ length: ran }, () => "produce a large answer").join("\n") }],
 			[ProducingStepper, LogicStepper],
 		);
-		const feature = result.featureResults?.[0];
+		const feature = result.featureResults[0];
 		expect(feature?.steps.count, "the step totals count every step without holding the steps").toBe(ran);
 		expect(feature?.steps.firstStart, "the step totals hold the first start time").toBeDefined();
 		expect(feature?.steps.lastEnd, "the step totals hold the last end time").toBeDefined();

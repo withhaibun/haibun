@@ -92,7 +92,7 @@ describe("the app a deployment serves", () => {
 		);
 		const authority = new SessionAuthority(actualityClock());
 		authority.registerVerifier(stubVerifier({ verify: async () => ({ ok: false as const, error: "the stand-in refuses every proof" }) }));
-		(world.runtime.keys ??= {})[AUTHORITY_KEY] = authority;
+		world.runtime.keys[AUTHORITY_KEY] = authority;
 		expect(served(), "a verifier registered after the app was served").toContain('"verifiesDelegations":true');
 	});
 
@@ -241,7 +241,7 @@ describe("what a deployment's shu reads of itself", () => {
 			["Read:public"],
 		);
 		await stepper.setWorld(world, []);
-		registerDomains(world, [[...(stepper.cycles.getConcerns().domains ?? []), noteDomainDefinition]]);
+		registerDomains(world, [[...stepper.cycles.getConcerns().domains, noteDomainDefinition]]);
 	});
 
 	it("lists the path of each app it serves", async () => {

@@ -153,7 +153,7 @@ const relsOf = (label: string): Array<[string, string]> => [
 
 /** Whether the type `label` states `term` through a field whose relation is `rel`. */
 const statesTerm = (label: string, field: string, rel: string, term: TSceneTerm): boolean => {
-	if ("vocabulary" in term) return getPropertyDefinition(rel)?.iri?.startsWith(`${term.vocabulary}:`) === true;
+	if ("vocabulary" in term) return getPropertyDefinition(rel)?.iri.startsWith(`${term.vocabulary}:`) === true;
 	return isSubPropertyOf(rel, term.relation.rel) && (term.toSelf === undefined || (getEdgeRanges(label)?.[field] ?? []).includes(label));
 };
 

@@ -229,7 +229,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 		const records = new Map(frames.flatMap(({ fact }) => (fact === undefined ? [] : [[`${fact.of.persistedAs}:${fact.of.id}`, fact.of] as const])));
 		const read = new Map(await Promise.all([...records].map(async ([curie, record]) => [curie, await passagesOf(record)] as const)));
 		const refused = [...read.values()].find((outcome) => !outcome.ok);
-		if (refused !== undefined && !refused.ok) this.#passagesRefusal = noteReadAgain(refused.refusal, () => void this.readPassages(frames));
+		if (refused !== undefined) this.#passagesRefusal = noteReadAgain(refused.refusal, () => void this.readPassages(frames));
 		this.#passages = new Map(
 			frames.flatMap(({ name, fact }) => {
 				const cited = fact === undefined ? undefined : read.get(`${fact.of.persistedAs}:${fact.of.id}`);
@@ -374,7 +374,7 @@ class ShuGraphSource extends ShuElement<typeof GraphSourceStateSchema> {
 	/** The formats a view's axioms read as, which a reader chooses between. */
 	private renderFormats(chosen: TSourceFormat["id"]): TemplateResult {
 		return html`<select ${labelledAs("source format")} .value=${chosen} @change=${(e: Event) => this.chooseFormat((e.target as HTMLSelectElement).value)}>
-			${SOURCE_FORMATS.map(({ id, label }) => html`<option value=${id} ?selected=${id === chosen}>${label}</option>`)}
+			${SOURCE_FORMATS.map(({ id, label }) => html`<option value=${id}>${label}</option>`)}
 		</select>`;
 	}
 

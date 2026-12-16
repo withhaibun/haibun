@@ -81,7 +81,7 @@ export async function openRelayChannel({ base, sign }: { base: string; sign: TPr
 				if (chunk.message) channel.onmessage?.(RelayMessageSchema.parse(chunk.message));
 			}
 		} catch (e) {
-			if (open) channel.close(`the relay ended the attachment: ${errorDetail(e)}`);
+			if (channel.open) channel.close(`the relay ended the attachment: ${errorDetail(e)}`);
 		}
 		channel.close("the relay ended the attachment");
 	})();

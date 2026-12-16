@@ -27,6 +27,7 @@ import { declaredDomains, declaredPhrases } from "../steps/domains/stepper.js";
 import { isRead } from "../domains/actions.js";
 import { QUALIFIER } from "../domains/qualifiers.js";
 import { domainParts } from "../domains/domains.js";
+import { MEDIA_TYPE } from "../domains/media-types.js";
 
 export const UNEXERCISED = "isn't exercised by a feature line, a kireji call, a waypoint or a unit test";
 export const DECLARED_STEPS = "declares steps";
@@ -45,6 +46,7 @@ export const COMPARATOR_NAME = "holds a comparator name the flat grammar evaluat
 export const UNNAMED_DOMAIN = "persists records of a domain whose concerns state no common noun, singular and plural";
 export const UNPHRASED_STEP = "states no action phrase in its stepper's concerns, which every step states";
 export const UNUSED_PHRASE = "states an action phrase for no step the stepper declares";
+export const UNDECLARED_MEDIA = "holds markdown in its description without declaring descriptionMedia as markdown";
 /** The file a repository's count of declared steps is recorded under: the repository itself. */
 export const REPOSITORY_FILE = ".";
 
@@ -150,7 +152,7 @@ function declaredIn(stepper: AStepper, key: string, pattern: string | undefined)
 	let declared = { stepper: constructorName(stepper), phrases: declaredPhrases(stepper) };
 	for (let parent = Object.getPrototypeOf(stepper.constructor); parent?.prototype instanceof Object && parent.name !== "AStepper"; parent = Object.getPrototypeOf(parent)) {
 		const instance = new parent() as AStepper;
-		const step = instance.steps?.[key];
+		const step = instance.steps[key];
 		if (step === undefined || (step.gwta ?? step.exact) !== pattern) break;
 		declared = { stepper: parent.name, phrases: declaredPhrases(instance) };
 	}
@@ -213,7 +215,7 @@ function statedIn(files: readonly TFileText[]): TStated {
 const FIRST_WORD = /^[a-z][\w'-]*/i;
 
 /** The ends of a line that a statement nested in it can state: the line, and its text after each space. */
-const endsOf = (line: string): string[] => [line, ...[...line.matchAll(/ /g)].map((space) => line.slice((space.index ?? 0) + 1))];
+const endsOf = (line: string): string[] => [line, ...[...line.matchAll(/ /g)].map((space) => line.slice(space.index + 1))];
 
 /** How many lines state each step, by its stepper and key: a line states a step where the step's pattern matches the line or
  *  the end of it that follows a space, which is where a statement nested in the line is stated. */
@@ -439,6 +441,24 @@ export function lexiconGaps(steppers: readonly { file: string; stepper: AStepper
 	];
 }
 
+/** Markdown in a description: inline code, a link, strong emphasis, or a list item. */
+const MARKDOWN = /`[^`]+`|\]\([^)]+\)|\*\*[^*]+\*\*|^\s*[-*] /m;
+/** Whether a description holds markdown it doesn't declare, so a surface shows its syntax as text. */
+const undeclaredMarkdown = ({ description, descriptionMedia }: { description?: string; descriptionMedia?: string }): boolean =>
+	descriptionMedia !== MEDIA_TYPE.markdown && MARKDOWN.test(description ?? "");
+
+/** Each step and each domain the steppers declare whose description holds markdown without declaring its media as markdown. */
+export function undeclaredMedia(steppers: readonly { file: string; stepper: AStepper }[]): TFound[] {
+	return steppers.flatMap(({ file, stepper }) => [
+		...Object.entries(stepper.steps)
+			.filter(([, step]) => undeclaredMarkdown(step))
+			.map(([key]) => ({ file, finding: `${UNDECLARED_MEDIA}: ${constructorName(stepper)}.${key}` })),
+		...declaredDomains(stepper)
+			.filter(undeclaredMarkdown)
+			.map((definition) => ({ file, finding: `${UNDECLARED_MEDIA}: ${definition.selectors.join(", ")}` })),
+	]);
+}
+
 /** Each step whose products domain, as its stepper's concerns declare it, holds a list of records or a count without a list
  *  declaration, so a combinator can't read its list. A stored type's record is one record, whatever list of values a field of it holds. */
 export function undeclaredLists(steppers: readonly { stepper: AStepper }[], steps: readonly TDeclaredStep[]): TFound[] {
@@ -529,13 +549,13 @@ export function ungrammaticalPatterns(steps: readonly TDeclaredStep[]): TFound[]
 		// The pattern's own words: each placeholder becomes empty braces, so a placeholder's domain, which names a type, is read
 		// as neither a word of the phrase nor a place a comma may stand.
 		const words = pattern.replace(/\{[^{}]*\}/g, "{}");
-		const proseCommas = [...words.matchAll(/,/g)].filter((comma) => !/^\s*\{/.test(words.slice((comma.index ?? 0) + 1)));
+		const proseCommas = [...words.matchAll(/,/g)].filter((comma) => !/^\s*\{/.test(words.slice(comma.index + 1)));
 		return [
 			...RESERVED_OPERATORS.filter((operator) => holdsWord(words, operator)).map((operator) => ({ file, finding: `${RESERVED_OPERATOR}: ${name} (${operator})` })),
 			...(IMPLICATION.every((word) => holdsWord(words, word)) ? [{ file, finding: `${RESERVED_OPERATOR}: ${name} (${IMPLICATION.join(" … ")})` }] : []),
 			...(MODAL_DURATION.test(words) ? [{ file, finding: `${RESERVED_OPERATOR}: ${name} (within or after a duration)` }] : []),
 			...proseCommas.map(({ index }) => {
-				const after = words.slice((index ?? 0) + 1);
+				const after = words.slice(index + 1);
 				return { file, finding: `${PROSE_COMMA}: ${name} (before "${after.match(/^\s*([\w'-]+)/)?.[1] ?? "the end of the line"}")` };
 			}),
 			...(declaresComparison

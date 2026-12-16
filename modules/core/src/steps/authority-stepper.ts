@@ -33,6 +33,7 @@ import { principalDomainDefinition } from "../lib/domains/resource-domains.js";
 import { recordChange } from "../lib/steps/domains/contract.js";
 import { declareDomain } from "../lib/domains/declared-at.js";
 import { OUTSIDE_ACTION } from "../lib/domains/vocabularies.js";
+import { MEDIA_TYPE } from "../lib/domains/media-types.js";
 
 const authorityActionSchema = z
 	.string()
@@ -133,10 +134,7 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 			// federate step's collision handling).
 			action: async () => {
 				const world = this.getWorld();
-				const store = world.shared?.getStore();
-				if (!store) {
-					return actionNotOK("naming a connecting site requires a store, because the step stores each principal it assigns. Run the step on an instance that has a store.");
-				}
+				const store = world.shared.getStore();
 				const myId = activeSitePrincipal(world);
 				const local = myId.startsWith(SITE_DID_PREFIX) ? myId.slice(SITE_DID_PREFIX.length) : myId.replace(/^did:/, "").replace(/:/g, ".");
 				const prefix = `${SITE_DID_PREFIX}${local}.`;
@@ -193,6 +191,7 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 			context: ({ cap, target }) => this.underCapability(cap, String(target)),
 		},
 		signingAs: {
+			descriptionMedia: MEDIA_TYPE.markdown,
 			gwta: qualifierPattern(QUALIFIER.signingAs),
 			description:
 				"Proves the statement with each request it sends to another host, such as a step `on host` runs, signed with the key this process holds for the key named, under a delegation that host recorded to it. A process that holds two keys, such as a launcher holding two owners' keys, acts as either. Refused where this process doesn't hold the key, so it grants no authority the process doesn't hold, and refused to a caller outside this instance, such as a page or another host's statement, which signs with its own key.",

@@ -67,7 +67,7 @@ describe("a proof that stops on an exception", () => {
 		const options = { ...DEF_PROTO_OPTIONS, options: { ...DEF_PROTO_OPTIONS.options, [CONTINUE_AFTER_ERROR]: true } };
 		const result = await failWithDefaults(features, [Haibun, TestSteps, VariablesStepper, WayfareStepper, WaitingEngine, LogicStepper], options);
 		expect(result.failure?.error.message).toContain(`The proof of \`${LINE}\` tries again a step that doesn't read as until. ${DIFFERENT_BUILDS}`);
-		const ran = result.featureResults?.map(({ ok }) => ok);
+		const ran = result.featureResults.map(({ ok }) => ok);
 		expect(ran, "the features after it run").toEqual([false, true]);
 		const steps = await readUpTo(result.world.shared.getStore(), { accessLevel: AccessQuery.all, label: SEQ_PATH_LABEL }, MAX_PAGE_ROWS);
 		const line = steps.find((step) => step[SEQ_PATH_FIELD.stepText] === LINE);

@@ -265,11 +265,10 @@ export class ShuGraphScene extends ShuElement<typeof SceneStateSchema> {
 	private get groupByAxes(): string[] {
 		const present = new Set<string>();
 		const sites = new Set<unknown>();
-		for (const n of this.visibleModel().nodes)
-			if (n.properties) {
-				for (const field of categoryFieldsOf(n.type)) if (n.properties[field] !== undefined) present.add(field);
-				if (n.properties[SITE_KEY] !== undefined) sites.add(n.properties[SITE_KEY]);
-			}
+		for (const n of this.visibleModel().nodes) {
+			for (const field of categoryFieldsOf(n.type)) if (n.properties[field] !== undefined) present.add(field);
+			if (n.properties[SITE_KEY] !== undefined) sites.add(n.properties[SITE_KEY]);
+		}
 		return ["type", "role", ...[...present].sort(), ...(sites.size > 1 ? [SITE_KEY] : [])];
 	}
 	/** Whether the layout places nodes in groups: where the reader turned grouping on and the active view's forces don't turn it off. */

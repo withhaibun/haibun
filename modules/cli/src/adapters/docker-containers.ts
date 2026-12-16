@@ -10,7 +10,10 @@ import { endpointFetch } from "@haibun/core/lib/transport/adapters/endpoint-fetc
 import type { TContainers } from "../ports.js";
 import { CONTAINER_ENGINE, CONTAINER_LABEL, CONTAINER_READY } from "../domains/containers.js";
 
-const run = promisify(execFile);
+/** Runs a program with its arguments, killed after `timeout`, and returns what it wrote to its output. */
+type TRunFile = (file: string, args: string[], options: { encoding: "utf-8"; timeout: number }) => Promise<{ stdout: string }>;
+/** Node's run of a program, which the composition root passes the adapter. */
+export const runFile: TRunFile = promisify(execFile);
 /** How long a `docker` command that doesn't pull an image waits before it is killed. */
 const DOCKER_TIMEOUT_MS = 120_000;
 /** How long a pull of an image waits before it is killed. A large image over a slow link takes longer than another command. */
@@ -35,8 +38,8 @@ const orMissing =
 		throw err;
 	};
 
-/** Runs `docker` with `args`, killed after `timeoutMs`, or throws what it wrote to its error output. */
-async function docker(args: string[], timeoutMs: number): Promise<{ stdout: string }> {
+/** Runs `docker` with `args` by `run`, killed after `timeoutMs`, or throws what it wrote to its error output. */
+async function docker(run: TRunFile, args: string[], timeoutMs: number): Promise<{ stdout: string }> {
 	try {
 		const { stdout } = await run(CONTAINER_ENGINE, args, { encoding: "utf-8", timeout: timeoutMs });
 		return { stdout };
@@ -46,12 +49,14 @@ async function docker(args: string[], timeoutMs: number): Promise<{ stdout: stri
 	}
 }
 
-export const dockerContainers: TContainers = {
+/** The containers of the docker engine, whose commands `run` runs. */
+export const dockerContainers = (run: TRunFile): TContainers => ({
 	// A pull runs apart from the start, under its own time limit, so the start's limit covers the container alone.
 	start: async ({ name, image, environment }) => {
-		const held = await docker(["image", INSPECT, image], DOCKER_TIMEOUT_MS).then(() => true, orMissing(false));
-		if (!held) await docker(["pull", image], DOCKER_PULL_TIMEOUT_MS);
+		const held = await docker(run, ["image", INSPECT, image], DOCKER_TIMEOUT_MS).then(() => true, orMissing(false));
+		if (!held) await docker(run, ["pull", image], DOCKER_PULL_TIMEOUT_MS);
 		await docker(
+			run,
 			[
 				"run",
 				"--detach",
@@ -70,11 +75,11 @@ export const dockerContainers: TContainers = {
 			DOCKER_TIMEOUT_MS,
 		);
 	},
-	exec: (name, command) => docker(["exec", name, ...command], DOCKER_TIMEOUT_MS),
-	engineVersion: async () => (await docker(["version", FORMAT, "{{.Server.Version}}"], DOCKER_VERSION_TIMEOUT_MS)).stdout.trim(),
-	remove: async (name) => void (await docker(["rm", "--force", "--volumes", name], DOCKER_TIMEOUT_MS)),
+	exec: (name, command) => docker(run, ["exec", name, ...command], DOCKER_TIMEOUT_MS),
+	engineVersion: async () => (await docker(run, ["version", FORMAT, "{{.Server.Version}}"], DOCKER_VERSION_TIMEOUT_MS)).stdout.trim(),
+	remove: async (name) => void (await docker(run, ["rm", "--force", "--volumes", name], DOCKER_TIMEOUT_MS)),
 	labelsOf: async (name) => {
-		const inspected = await docker([INSPECT, FORMAT, "{{json .Config.Labels}}", name], DOCKER_TIMEOUT_MS).catch(orMissing(undefined));
+		const inspected = await docker(run, [INSPECT, FORMAT, "{{json .Config.Labels}}", name], DOCKER_TIMEOUT_MS).catch(orMissing(undefined));
 		return inspected === undefined ? undefined : LabelsSchema.parse(JSON.parse(inspected.stdout));
 	},
 	// A container refuses its address's connection until it serves, which is a GET that doesn't succeed yet.
@@ -83,4 +88,4 @@ export const dockerContainers: TContainers = {
 		await response?.body?.cancel();
 		return response?.ok === true;
 	},
-};
+});

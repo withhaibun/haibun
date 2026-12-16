@@ -107,11 +107,11 @@ describe("the records of the index as cards and threads", () => {
 		await rendererLoaded();
 		const body = within(first, targetSelector(SHU_TARGETS["card-body"])).querySelector<ShuMarkdown>(SHU_TAG.MARKDOWN);
 		await body?.updateComplete;
-		expect(body?.shadowRoot?.textContent?.trimStart(), "the body's markdown, rendered").toMatch(/^the text of a\b/);
+		expect(body?.shadowRoot?.textContent.trimStart(), "the body's markdown, rendered").toMatch(/^the text of a\b/);
 		expect(
 			countsOf(first)
 				?.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["card-count"](cardCountKey(REPLY))))
-				?.textContent?.trim(),
+				?.textContent.trim(),
 		).toBe("Replies 2");
 	});
 
@@ -133,7 +133,7 @@ describe("the records of the index as cards and threads", () => {
 			if (found === undefined) throw new Error(`the card doesn't show the group ${key}`);
 			return found;
 		};
-		expect(countOf("🎉").textContent?.trim()).toBe("🎉 2");
+		expect(countOf("🎉").textContent.trim()).toBe("🎉 2");
 		expect(countOf("🎉").classList.contains("held")).toBe(true);
 		expect(countOf("😀").classList.contains("held")).toBe(false);
 	});
@@ -143,7 +143,7 @@ describe("the records of the index as cards and threads", () => {
 		expect(shown(stream)).toEqual(["a", "·bb", "··ccc", "·dddd"]);
 		const [root] = cardsOf(stream);
 		if (root === undefined) throw new Error("the stream shows a");
-		expect(within(root, targetSelector(SHU_TARGETS["card-branch"]("a"))).textContent?.trim(), "the replies a thread shows, counted once").toBe(statedCount(REPLIES_TALLY_LABEL, 3));
+		expect(within(root, targetSelector(SHU_TARGETS["card-branch"]("a"))).textContent.trim(), "the replies a thread shows, counted once").toBe(statedCount(REPLIES_TALLY_LABEL, 3));
 		const ccc = cardsOf(stream)[2];
 		if (ccc === undefined) throw new Error("the stream shows ccc");
 		expect(within(ccc, targetSelector(SHU_TARGETS["card-relation"])).textContent).toContain("gone");

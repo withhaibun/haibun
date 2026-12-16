@@ -98,7 +98,7 @@ async function rendered(view: TView): Promise<TView> {
 /** The shadow root of the refusal `view` renders. */
 async function refusalIn(view: TView): Promise<ShadowRoot> {
 	const refusal = view.shadowRoot?.querySelector("shu-refusal") as (Element & { updateComplete: Promise<unknown> }) | null;
-	if (refusal === null || refusal === undefined) throw new Error(`<${view.tagName.toLowerCase()}> doesn't render a refusal`);
+	if (refusal === null) throw new Error(`<${view.tagName.toLowerCase()}> doesn't render a refusal`);
 	await refusal.updateComplete;
 	if (refusal.shadowRoot === null) throw new Error("the refusal doesn't render");
 	return refusal.shadowRoot;
@@ -107,7 +107,7 @@ async function refusalIn(view: TView): Promise<ShadowRoot> {
 /** The shadow root's control that a refusal states as its remedy. */
 function remedyIn(refusal: ShadowRoot): HTMLElement {
 	const control = refusal.querySelector(targetSelector(SHU_TARGETS["refusal-remedy"])) as HTMLElement | null;
-	if (control === null || control === undefined) throw new Error("the refusal states no control of its own");
+	if (control === null) throw new Error("the refusal states no control of its own");
 	return control;
 }
 

@@ -66,7 +66,7 @@ describe("the gate of a feature's waypoints", () => {
 		ran.length = 0;
 		const result = await failWithDefaults(feature("The lamp is repaired"), STEPPERS, undefined, backgrounds);
 		expect(ran, "no line after the heading ran").toEqual([]);
-		const [first] = result.featureResults ?? [];
+		const [first] = result.featureResults;
 		expect(first?.untested).toBeUndefined();
 		expect(first?.stepResults.map((step) => (step.ok ? "" : step.errorMessage)).join("\n")).toContain(
 			'the waypoint "The lamp is repaired" is refuted before /features/uses.feature runs',
@@ -77,7 +77,7 @@ describe("the gate of a feature's waypoints", () => {
 		ran.length = 0;
 		const result = await failWithDefaults(feature("The lamp answers"), STEPPERS, undefined, backgrounds);
 		expect(ran).toEqual([]);
-		const [first] = result.featureResults ?? [];
+		const [first] = result.featureResults;
 		expect(first?.untested?.why).toContain('the waypoint "The lamp answers" is unknown before /features/uses.feature runs');
 	});
 });

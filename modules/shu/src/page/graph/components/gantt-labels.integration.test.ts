@@ -3,7 +3,7 @@
  * the first words of the name. Each thing the view draws takes room of its own: no bar with its label, chip or group heading lies over
  * another, whatever links the records state, a group's box holds what its members draw, and the axis legend stands clear of the drawing.
  */
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { beforeAll, expect, test } from "vitest";
 import { Access, LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { LABEL_ELLIPSIS, LABEL_MIN_WORDS } from "./troika-label.js";
 import { VIEW } from "../domains/views.js";
@@ -90,9 +90,8 @@ beforeAll(async () => {
 		},
 		{ short: SHORT, view: "shu-polymorphic-graph-view" },
 	);
+	return () => mounted.close();
 }, 120_000);
-
-afterAll(() => mounted?.close());
 
 test("a bar shorter than its name reads at least the name's first words", () => {
 	const words = drawn.drawn.replace(LABEL_ELLIPSIS, "").split(" ").filter(Boolean);

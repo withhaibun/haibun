@@ -6,6 +6,7 @@ import { getCoreDomains } from "@haibun/core/lib/pipelines/core-domains.js";
 import type { TRegisteredDomain, TSourceProperty } from "@haibun/core/lib/domains/resources.js";
 import type { TWorld } from "@haibun/core/lib/actuality/domains/world.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
+import { VERDICT } from "@haibun/core/lib/domains/protocol.js";
 
 /** The files port over one in-memory file. */
 function filesWith(content: string, at = "a.md"): TStorageFiles {
@@ -80,5 +81,19 @@ describe("the FilePath domain's readable properties", () => {
 		await stepper.setWorld(world, []);
 		await stepper.cycles.startFeature?.({ resolvedFeature: undefined as never, index: 0 });
 		expect(world.runtime[STORAGE_FILES]).toBe(files);
+	});
+});
+
+describe("a check that the file system holds a path", () => {
+	it("passes where it holds the path, and is unknown and untested, naming the path, where it doesn't", async () => {
+		const stepper = new (class extends AStorage {})(filesWith("x"));
+		const { action } = stepper.steps.fileIsHeld;
+		expect(await action({ where: "a.md" }, undefined as never)).toMatchObject({ ok: true });
+		expect(await action({ where: "t/specs/missing.pdf" }, undefined as never)).toMatchObject({
+			ok: false,
+			verdict: VERDICT.unknown,
+			untested: true,
+			errorMessage: "the file system doesn't hold t/specs/missing.pdf",
+		});
 	});
 });

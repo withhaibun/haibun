@@ -50,7 +50,7 @@ const ALLOWED_CHROME_COMMANDS = new Set([
 ]);
 
 /** What a tab's page shows, read in the tab: its title, its address and its text. */
-const readThePage = () => ({ title: document.title, url: location.href, text: document.body ? document.body.innerText : "" });
+const readThePage = () => ({ title: document.title, url: location.href, text: document.querySelector("body")?.innerText ?? "" });
 
 /** The chrome.* events the extension forwards to the relay, each with its positional parameters. */
 const CHROME_EVENT_METHODS = ["chrome.debugger.onEvent", "chrome.debugger.onDetach", "chrome.tabs.onCreated", "chrome.tabs.onRemoved"];
@@ -164,8 +164,13 @@ export class ChromeRelayConnection {
 		this.#closeWhereClosed();
 	}
 
+	/** Whether a tab's reattachment stops: the connection ended, or the tab no longer waits to reattach. */
+	#reattachEnded(tabId: number): boolean {
+		return this.#ended || !this.#tabs.reattaching(tabId);
+	}
+
 	async #tryReattach(tabId: number): Promise<void> {
-		if (this.#ended || !this.#tabs.reattaching(tabId)) return;
+		if (this.#reattachEnded(tabId)) return;
 		const tab = await this.#chrome.tabs.get(tabId).catch((unread: unknown) => {
 			this.#log(`tab ${tabId} isn't reattached: the browser doesn't return the tab:`, unread);
 			return undefined;
@@ -175,10 +180,10 @@ export class ChromeRelayConnection {
 			this.#closeWhereClosed();
 			return;
 		}
-		if (this.#ended || !this.#tabs.reattaching(tabId)) return;
+		if (this.#reattachEnded(tabId)) return;
 		this.attachTab(tab);
 		this.#clock.after(REATTACH_VERIFY_MS, () => {
-			if (this.#ended || !this.#tabs.reattaching(tabId)) return;
+			if (this.#reattachEnded(tabId)) return;
 			this.#tabs.reattachEnded(tabId);
 			this.#closeWhereClosed();
 		});

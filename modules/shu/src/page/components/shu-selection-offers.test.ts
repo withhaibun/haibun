@@ -145,7 +145,7 @@ describe("a column's offers on a selected passage", () => {
 		expect(annotated, "the column offers the annotation of the same passage").not.toBeNull();
 		expect([asked.getAttribute("data-record-label"), asked.getAttribute("data-record-id"), asked.getAttribute("data-quote")]).toEqual([WIDGET, "x1", PASSAGE]);
 		expect(annotated?.getAttribute("data-record-id"), "the annotation stands on the record the passage is of").toBe("x1");
-		expect(asked.textContent?.trim(), "the ask control carries the ask mode's name").toBe(barModeLabel("ask"));
+		expect(asked.textContent.trim(), "the ask control carries the ask mode's name").toBe(barModeLabel("ask"));
 	});
 
 	it("keeps the field open, and the note in it, through the releases and keys of the reader who writes the note", async () => {

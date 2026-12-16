@@ -4,7 +4,7 @@
  * place of the counts of a drawing. The two readings stay apart: a graph whose store holds nothing states `0 nodes · 0 edges`, which
  * is what an undrawn graph must not be mistaken for, by a reader or by a feature that waits on the status line.
  */
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { beforeAll, expect, test } from "vitest";
 import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { SHU_CONCERNS } from "../../../domains/concern-targets.js";
 import { BOX, mountPolymorphicPage, openPolymorphicPage, quadsNamed, type TMountedPage, type TOpenedPage } from "../../../test/polymorphic-page.js";
@@ -23,12 +23,11 @@ let drawn: TMountedPage;
 beforeAll(async () => {
 	undrawn = await openPolymorphicPage({ external: true, box: BOX, deviceScaleFactor: 1, adapter: false });
 	drawn = await mountPolymorphicPage({ external: true });
+	return async () => {
+		await undrawn.close();
+		await drawn.close();
+	};
 }, 240_000);
-
-afterAll(async () => {
-	await undrawn?.close();
-	await drawn?.close();
-});
 
 test("states what the browser lacks where it hands the graph's renderer no adapter, instead of the counts of a drawing", { timeout: 60_000 }, async () => {
 	const stated = (await undrawn.page.locator(`${VIEW} ${NO_ADAPTER}`).textContent()) ?? "";

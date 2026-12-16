@@ -156,9 +156,9 @@ describe("a declaration a step saves", () => {
 		const holding = (actions: string[]) => `holding only "${actions.join(",")}", run the saved waypoint "${OUTCOME}"`;
 		expect((await passWithDefaults(`${SAVE}\n${holding([RUN, SET, READS_PUBLIC])}\nvariable knocks is "2"\n`, STEPPERS)).ok, "a caller holding both").toBe(true);
 		const withoutRun = await failWithDefaults(`${SAVE}\n${holding([SET])}\n`, STEPPERS);
-		expect(JSON.stringify(withoutRun.featureResults?.[0]?.stepResults), "a caller that doesn't hold the action that runs a saved waypoint").toContain(RUN);
+		expect(JSON.stringify(withoutRun.featureResults[0]?.stepResults), "a caller that doesn't hold the action that runs a saved waypoint").toContain(RUN);
 		const withoutLine = await failWithDefaults(`${SAVE}\n${holding([RUN])}\n`, STEPPERS);
-		expect(JSON.stringify(withoutLine.featureResults?.[0]?.stepResults), "a caller that doesn't hold a line's action").toContain(SET);
+		expect(JSON.stringify(withoutLine.featureResults[0]?.stepResults), "a caller that doesn't hold a line's action").toContain(SET);
 	});
 
 	it("requires the action that saves a declaration, and a type's declaration requires its own, each refused as lacking it with a request remedy (D1)", async () => {
@@ -195,7 +195,7 @@ describe("a declaration a step saves", () => {
 		expect(await refusedAt(`${saving([KNOCK_LINE])}\n`, "save")).toMatchObject(invalid);
 		expect(await refusedAt(`${saving([`waypoint ${OUTCOME}`, KNOCK_LINE])}\n`, "save")).toMatchObject(invalid);
 		const twice = await failWithDefaults(`${SAVE}\n${saving(['set knocks to "3"', `waypoint ${OUTCOME}`])}\n`, STEPPERS);
-		expect(twice.featureResults?.[0]?.stepResults.at(-1)).toMatchObject({ ok: false, refused: { ...invalid, issue: `the outcome "${OUTCOME}" is already registered` } });
+		expect(twice.featureResults[0]?.stepResults.at(-1)).toMatchObject({ ok: false, refused: { ...invalid, issue: `the outcome "${OUTCOME}" is already registered` } });
 		expect(await savedIn(twice.world), "the refused save doesn't write its lines").toMatchObject([{ id: OUTCOME, statements: [{ line: KNOCK_LINE }, {}] }]);
 	});
 

@@ -31,7 +31,7 @@ export function shownArtifact(url: string): Promise<string> {
 	// A failed read is deleted from `shown`, so the next shownArtifact call reads the artifact again. The caller receives
 	// the failure.
 	void Promise.allSettled([reading]).then(([read]) => {
-		if (read?.status === "rejected") shown.delete(url);
+		if (read.status === "rejected") shown.delete(url);
 	});
 	return reading;
 }

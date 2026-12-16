@@ -10,7 +10,7 @@ describe("an empty state", () => {
 	it("reports what it is reading, and never the empty message, while the data has not been read", () => {
 		const c = document.createElement("div");
 		render(emptyOrLoading(false, READING, EMPTY), c);
-		expect(c.textContent?.trim()).toBe(`Reading ${READING}…`);
+		expect(c.textContent.trim()).toBe(`Reading ${READING}…`);
 		expect(c.textContent).not.toContain(EMPTY.message);
 	});
 

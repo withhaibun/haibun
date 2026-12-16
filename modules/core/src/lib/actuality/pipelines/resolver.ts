@@ -85,7 +85,7 @@ function linesInCode(lines: readonly string[]): boolean[] {
 }
 
 /** The full source path of an expanded line, where its feature states its base and its path. */
-const sourcePathOf = ({ feature }: TExpandedLine): string | undefined => (feature?.base && feature?.path ? feature.base + feature.path : undefined);
+const sourcePathOf = ({ feature }: TExpandedLine): string | undefined => (feature.base && feature.path ? feature.base + feature.path : undefined);
 
 /** A term a line writes that its placeholder's domain refuses: the placeholder's name, the domain, the term and the refusal. */
 export type TRefusedTerm = { name: string; domain: string; term: string; refusal: string };
@@ -314,7 +314,7 @@ export class Resolver {
 		if (action.stepValuesMap === undefined) return action;
 		for (const value of Object.values(action.stepValuesMap)) {
 			// Only a statement that contains a quote can lose the quotes of its own terms, so other statements aren't matched again.
-			if (value.domain !== DOMAIN_STATEMENT || value.origin !== Origin.quoted || !value.term?.includes('"')) continue;
+			if (value.domain !== DOMAIN_STATEMENT || value.origin !== Origin.quoted || !value.term.includes('"')) continue;
 			const written = `"${value.term}"`;
 			if (!this.matchesAStep(value.term) && this.matchesAStep(written)) value.term = written;
 		}

@@ -7,10 +7,10 @@
  */
 import * as z from "zod";
 import { describe, it, expect, beforeEach } from "vitest";
-import { acts } from "./page/domains/links.js";
-import { conduit } from "./page/controllers/conduit-controller.js";
-import { pageEventStream } from "./page/root.js";
-import { setupShuTest } from "./test/setup.js";
+import { acts } from "./domains/links.js";
+import { conduit } from "./controllers/conduit-controller.js";
+import { pageEventStream } from "./root.js";
+import { setupShuTest } from "../test/setup.js";
 
 beforeEach(() => {
 	// Each test re-runs setupShuTest; state doesn't leak between cases.

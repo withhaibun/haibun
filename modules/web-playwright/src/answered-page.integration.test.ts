@@ -69,7 +69,7 @@ describe("an action a model calls", () => {
 				options: TEST_BASE_OPTIONS,
 				moduleOptions,
 			});
-			expect(res.ok, JSON.stringify(res.failure ?? res.featureResults?.[0]?.stepResults.filter((step) => !step.ok)).slice(0, 600)).toBe(true);
+			expect(res.ok, JSON.stringify(res.failure ?? res.featureResults[0]?.stepResults.filter((step) => !step.ok)).slice(0, 600)).toBe(true);
 			expect(answered.asked?.ok, "the click passes").toBe(true);
 			expect(answered.asked?.products, "and its step returns without reading the page").toBeUndefined();
 			expect(answered.clicked?.products?.title, "a caller receives the page it left").toBe(PRESSED);

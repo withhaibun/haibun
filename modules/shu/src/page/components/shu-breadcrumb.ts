@@ -61,7 +61,7 @@ class ShuBreadcrumb extends ShuElement<typeof BreadcrumbSchema> {
 
 	private stopProp = (e: Event): void => {
 		const target = e.composedPath()[0] as HTMLElement | undefined;
-		if (target?.closest?.(".crumb") || target?.closest?.(".sync-btn")) e.stopPropagation();
+		if (target?.closest(".crumb") || target?.closest(".sync-btn")) e.stopPropagation();
 	};
 
 	private onSync = (e: Event): void => {

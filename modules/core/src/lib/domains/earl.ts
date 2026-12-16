@@ -53,6 +53,7 @@ import {
 import { declareDomain } from "./declared-at.js";
 import type { TTypeLevels } from "./domain-topology.js";
 import { MAX_PAGE_ROWS } from "./counted-pages.js";
+import { MEDIA_TYPE } from "./media-types.js";
 
 /** The types the EARL classes are recorded as, and the type of a set of assertions a hypothesis states (`prov:Bundle`). */
 export const EARL_LABEL = {
@@ -348,6 +349,7 @@ export const earlDomainDefinitions: TDomainDefinition[] = [
 		noun: { singular: "assertion set", plural: "assertion sets" },
 		selectors: ["earl-assertion-set"],
 		schema: AssertionSetSchema,
+		descriptionMedia: MEDIA_TYPE.markdown,
 		description:
 			"A hypothesis: a named set of EARL assertions that a proof under `assuming` reads in addition to the stored assertions, or in place of those of the same subject and test case. Its members aren't Assertion records, so a read outside the set doesn't return them.",
 		topology: {

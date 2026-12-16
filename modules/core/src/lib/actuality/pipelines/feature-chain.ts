@@ -5,7 +5,7 @@
  * holds.
  */
 import type { TFeatureEntry, TLintFinding } from "../../domains/goal-resolution.js";
-import type { TResolvedFeature, TStatedRule, TWaypointRule } from "../../steps/domains/stepper.js";
+import type { TResolvedFeature, TWaypointRule } from "../../steps/domains/stepper.js";
 import type { TWorld } from "../domains/world.js";
 import { WRITE_VERB, type TNode } from "../../records/domains/unit.js";
 import { FEATURE_WAYPOINTS_LABEL, FeatureWaypointsSchema, type TFeatureWaypointsRecord } from "../domains/feature-waypoints.js";
@@ -52,7 +52,7 @@ export const waypointRelations = (features: readonly TFeatureEntry[], outcome: s
 });
 
 /** The chain lint's findings over `features` and `rules`, the rules of every scope, each linked through the declared sources `world` holds. */
-export const chainLint = (world: TWorld, features: readonly TFeatureEntry[], rules: readonly TStatedRule[]): TLintFinding[] =>
+export const chainLint = (world: TWorld, features: readonly TFeatureEntry[], rules: readonly TWaypointRule[]): TLintFinding[] =>
 	chainFindings(features, rules, declaredLineLink(world));
 
 /** The records of the features' waypoints `store` holds, within one bounded read. */

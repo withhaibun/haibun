@@ -59,7 +59,6 @@ export function cachedGraphOver(store: QuadStore): TCachedGraph {
 	const setMany = async (quads: TQuad[]): Promise<void> => {
 		const nodes = new Map<string, TNode>();
 		for (const { namedGraph, subject, predicate, object, objectType, accessLevel } of quads) {
-			if (accessLevel === undefined) throw new Error(`the page held ${namedGraph} ${subject} without the level it was read at`);
 			const node: Record<string, unknown> = nodes.get(`${namedGraph}\0${subject}`) ?? { "@type": namedGraph, id: subject, accessLevel };
 			node[predicate] = objectType === undefined ? object : referenceTo(objectType, String(object));
 			nodes.set(`${namedGraph}\0${subject}`, node as TNode);

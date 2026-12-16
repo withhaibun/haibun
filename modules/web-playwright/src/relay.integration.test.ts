@@ -160,14 +160,14 @@ describe("the browser relay", () => {
 			`the person's extension is told its attachment ended because "${fakeGrant("extension")} was revoked"`,
 		].join("\n");
 		const result = await passWithDefaults([{ path: "/features/relay.feature", content: feature }], steppers, options(port));
-		expect(result.ok, JSON.stringify(result.featureResults?.[0]?.stepResults?.filter((s) => !s.ok))).toBe(true);
+		expect(result.ok, JSON.stringify(result.featureResults[0]?.stepResults.filter((s) => !s.ok))).toBe(true);
 	});
 
 	it("refuses a step that needs the browser while a browser isn't attached and states why", { timeout: 60_000 }, async () => {
 		const port = await freePort();
 		const feature = ['webserver is listening for "relay-detached"', `go to the "${siteUrl}" webpage`].join("\n");
 		const result = await failWithDefaults([{ path: "/features/relay-detached.feature", content: feature }], steppers, options(port));
-		const failed = result.featureResults?.[0]?.stepResults?.find((step) => !step.ok) as { in?: string; errorMessage?: string } | undefined;
+		const failed = result.featureResults[0]?.stepResults.find((step) => !step.ok) as { in?: string; errorMessage?: string } | undefined;
 		expect(failed?.in).toBe(`go to the "${siteUrl}" webpage`);
 		expect(failed?.errorMessage).toMatch(/a browser isn't attached/);
 	});

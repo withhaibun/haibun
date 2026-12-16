@@ -186,7 +186,7 @@ describe("shu-graph-query → viewQuery", () => {
 			await el.executeQuery();
 			await el.updateComplete;
 			const refusal = el.shadowRoot?.querySelector(SHU_TAG.REFUSAL) as (Element & { updateComplete: Promise<unknown> }) | null;
-			if (refusal === null || refusal === undefined) throw new Error("expected a refusal after the first query failed");
+			if (refusal === null) throw new Error("expected a refusal after the first query failed");
 			await refusal.updateComplete;
 			const control = refusal.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["refusal-remedy"]));
 			expect(control?.tagName).toBe("BUTTON");
@@ -282,7 +282,7 @@ describe("shu-graph-query → viewQuery", () => {
 			};
 			return { el, done, services };
 		}
-		const summary = (el: ShuGraphQuery) => byTarget(el, SHU_TARGETS["query-summary"])?.textContent?.replace(/\s+/g, " ").trim();
+		const summary = (el: ShuGraphQuery) => byTarget(el, SHU_TARGETS["query-summary"])?.textContent.replace(/\s+/g, " ").trim();
 
 		it("states a count being read within the summary's line, so the settings under it keep their place", async () => {
 			const { el, done } = await anIndex("#?label=Email");

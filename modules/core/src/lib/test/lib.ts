@@ -50,10 +50,7 @@ export async function passWithDefaults(
 		console.error(
 			"🥺passWithDefaults",
 			JSON.stringify(
-				{
-					failure: res.failure?.error.message || res.failure,
-					featureResults: res.featureResults && res.featureResults.map((sr) => sr.stepResults.map((ar) => [ar.in, ar.ok].join(": "))),
-				},
+				{ failure: res.failure?.error.message || res.failure, featureResults: res.featureResults.map((sr) => sr.stepResults.map((ar) => [ar.in, ar.ok].join(": "))) },
 				null,
 				2,
 			),
@@ -138,10 +135,8 @@ function testProver(): TProver {
 
 export function getTestWorldWithOptions(protoOptions: TProtoOptions = DEF_PROTO_OPTIONS, env = { HAIBUN_LOG_LEVEL: "none" }) {
 	const world = getDefaultWorld(env);
-	if (protoOptions) {
-		world.options = { ...protoOptions.options, envVariables: protoOptions.options.envVariables || {} };
-		world.moduleOptions = protoOptions.moduleOptions;
-	}
+	world.options = { ...protoOptions.options, envVariables: protoOptions.options.envVariables || {} };
+	world.moduleOptions = protoOptions.moduleOptions;
 	// Allow test to override prompter after creation
 	return world;
 }

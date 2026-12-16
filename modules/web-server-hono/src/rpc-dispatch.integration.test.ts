@@ -303,7 +303,7 @@ class RpcVerifyStepper extends AStepper {
 				const answered = (await res.json()) as { error?: string; _record?: { id: string } };
 				if (answered._record === undefined) return actionNotOK(`the call didn't run: ${String(answered.error)}`);
 				const step = await recordOf(store, SEQ_PATH_LABEL, answered._record.id, AccessQuery.all);
-				return step?.[SEQ_PATH_EDGE.askedIn] === undefined ? OK : actionNotOK(`the step's record replies to ${String(step?.[SEQ_PATH_EDGE.askedIn])}`);
+				return step?.[SEQ_PATH_EDGE.askedIn] === undefined ? OK : actionNotOK(`the step's record replies to ${String(step[SEQ_PATH_EDGE.askedIn])}`);
 			},
 		},
 		repliesOnlyToOwnQuestion: {
@@ -745,7 +745,7 @@ class NoticeStepper extends AStepper {
 				const refused = await called(true);
 				if (refused.step === undefined) return actionNotOK(`the refusal doesn't name the record of the step it refused: ${JSON.stringify(refused)}`);
 				const record = await recordOf(this.getWorld().shared.getStore(), SEQ_PATH_LABEL, refused.step, AccessQuery.all);
-				const holds = record?.[SEQ_PATH_FIELD.verdict] === VERDICT.refuted && String(record?.[SEQ_PATH_FIELD.error]).includes(String(action));
+				const holds = record?.[SEQ_PATH_FIELD.verdict] === VERDICT.refuted && String(record[SEQ_PATH_FIELD.error]).includes(String(action));
 				if (!holds) return actionNotOK(`the record of the refused step doesn't state its refusal: ${JSON.stringify(record)}`);
 				const unsigned = await called(false);
 				return unsigned.step === undefined ? OK : actionNotOK(`an unsigned call's refusal names a record, which shows the step exists: ${JSON.stringify(unsigned)}`);
@@ -785,7 +785,7 @@ rpc call to "http://localhost:${port}/rpc/PingStepper-ping" and its event stream
 `,
 		};
 		const result = await passWithDefaults([feature], steppers, makeOptions(port, `PingStepper:ping,${FOLLOWS_THE_RUN}`));
-		expect(result.ok, JSON.stringify(result.featureResults?.[0]?.stepResults.filter((step) => !step.ok))).toBe(true);
+		expect(result.ok, JSON.stringify(result.featureResults[0]?.stepResults.filter((step) => !step.ok))).toBe(true);
 	});
 
 	it("does not narrate serving a read, since a page reading actuality would read again for its own reading", async () => {
@@ -978,7 +978,7 @@ held streamed call ends with "${fakeGrant("agent")} was revoked"
 `,
 		};
 		const result = await passWithDefaults([feature], signedSteppers, makeOptions(port));
-		expect(result.ok, JSON.stringify(result.featureResults?.[0]?.stepResults?.filter((step) => !step.ok))).toBe(true);
+		expect(result.ok, JSON.stringify(result.featureResults[0]?.stepResults.filter((step) => !step.ok))).toBe(true);
 	});
 
 	it("rejects old-format RPC envelope", async () => {
@@ -1286,7 +1286,7 @@ rpc call at "http://localhost:${port}/rpc/${REPLIES_METHOD}" replies to a questi
 `,
 		};
 		const result = await passWithDefaults([feature], signedSteppers, makeOptions(port));
-		expect(result.ok, JSON.stringify(result.featureResults?.[0]?.stepResults.filter((step) => !step.ok))).toBe(true);
+		expect(result.ok, JSON.stringify(result.featureResults[0]?.stepResults.filter((step) => !step.ok))).toBe(true);
 	});
 
 	it("records a call that runs a feature's step, as on host does, at the step level, and a page's call at trace, and refuses that statement to a caller without its action", async () => {
@@ -1302,7 +1302,7 @@ rpc call at "http://localhost:${port}/rpc/PingStepper-ping" signed by "page" sta
 `,
 		};
 		const result = await passWithDefaults([feature], signedSteppers, makeOptions(port));
-		expect(result.ok, JSON.stringify(result.featureResults?.[0]?.stepResults.filter((step) => !step.ok))).toBe(true);
+		expect(result.ok, JSON.stringify(result.featureResults[0]?.stepResults.filter((step) => !step.ok))).toBe(true);
 	});
 
 	it("doesn't record a call in another instance's turn as a reply to a Note that turn names, which this instance holds", async () => {
@@ -1316,7 +1316,7 @@ rpc call at "http://localhost:${port}/rpc/PingStepper-ping" in another instance'
 `,
 		};
 		const result = await passWithDefaults([feature], signedSteppers, makeOptions(port));
-		expect(result.ok, JSON.stringify(result.featureResults?.[0]?.stepResults.filter((step) => !step.ok))).toBe(true);
+		expect(result.ok, JSON.stringify(result.featureResults[0]?.stepResults.filter((step) => !step.ok))).toBe(true);
 	});
 
 	it("denies protected RPC steps without capability and allows them with capability", async () => {

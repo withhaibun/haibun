@@ -24,7 +24,7 @@ describe("the steps a page holds", () => {
 		installMemoryDeviceStore();
 	});
 	afterEach(() => {
-		handle?.teardown();
+		handle.teardown();
 	});
 
 	it("are read again when actuality signals its steps changed, and a view's listener is called once the page reads them", async () => {

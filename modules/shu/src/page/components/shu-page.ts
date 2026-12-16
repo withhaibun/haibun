@@ -109,11 +109,9 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 	/** Returns the view a pane shows: the query for the index pane, into which it renders its results, and the first child of
 	 *  each other pane. */
 	#viewOf = (pane: Element | undefined | null): Element | null => (pane && pane === this.#indexPane() ? this.#query() : (pane?.firstElementChild ?? null));
-	/** Returns the pane that shows a view: the index pane for the query, and the enclosing column pane for each other view. */
-	#paneOf = (view: Element | null): Element | null => (view && view === this.#query() ? this.#indexPane() : (view?.closest?.(SHU_TAG.COLUMN_PANE) ?? null));
-	/** Returns the strip's element for the active pane. */
 	/** The pane `id` names: its column key, or for the page's index pane, its column type. */
 	#paneElement = (id: string | null) => this.#strip().panes.find((p) => (p.dataset.columnKey ?? p.getAttribute(SHU_ATTR.COLUMN_TYPE)) === id);
+	/** Returns the strip's element for the active pane. */
 	#activePaneElement = (): HTMLElement | undefined => this.#paneElement(activePane.get());
 
 	#activeTapElement: HTMLElement | null = null;
@@ -245,16 +243,16 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 		this.autoListen(this, SHU_EVENT.CONTEXT_CHANGE, ((e: CustomEvent) => {
 			const context = PageContextSchema.parse(e.detail);
 			pageContext.set(context);
-			const statedBy = this.#paneOf(e.target as Element | null);
-			if (statedBy && statedBy === this.#activePaneElement()) dispatchSubjectEvent({ type: "activate", scope: SCOPE.page, entry: entryOfContext(context) });
+			const activeView = this.#viewOf(this.#activePaneElement());
+			if (activeView !== null && e.target === activeView) dispatchSubjectEvent({ type: "activate", scope: SCOPE.page, entry: entryOfContext(context) });
 		}) as EventListener);
 		// The shown results are older than what actuality holds: the result total pulses with a sync glyph until a read again.
 		this.autoListen(this, SHU_EVENT.SYNC_AVAILABLE, () => this.querySelector(".result-total")?.classList.add("has-sync"));
 		this.autoListen(this, "sync-request", () => {
 			const query = this.#query();
 			if (query) {
-				void query.loadMetadata?.();
-				void query.executeQuery?.();
+				void query.loadMetadata();
+				void query.executeQuery();
 			}
 			this.querySelector(".result-total")?.classList.remove("has-sync");
 		});
@@ -267,7 +265,7 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 		);
 		this.autoListen(this, SHU_EVENT.FILTER_CHANGE, ((e: CustomEvent) => {
 			const { asked, ...filters } = FilterChangeSchema.parse(e.detail);
-			this.#query()?.setFilters?.(filters);
+			this.#query()?.setFilters(filters);
 			// A search the reader asked for restores the index pane from its spine; the bar's restore of its own search at load
 			// leaves the pane as it is.
 			if (asked) this.#indexPane()?.setMinimized(false);
@@ -280,7 +278,7 @@ export class ShuPage extends ShuElement<typeof EmptyStateSchema> {
 		// A breadcrumb activates the pane at its index, and index 0 also deselects the query's rows.
 		this.autoListen(this, "breadcrumb-nav", ((e: CustomEvent) => {
 			const { index } = BreadcrumbNavSchema.parse(e.detail);
-			if (index === 0) this.#query()?.deselectAll?.();
+			if (index === 0) this.#query()?.deselectAll();
 			const paneId = this.#strip().panes[index]?.dataset.columnKey;
 			if (paneId) activatePane(paneId);
 		}) as EventListener);

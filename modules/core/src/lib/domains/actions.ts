@@ -83,8 +83,9 @@ const READ_ACTIONS: readonly TOutsideAction[] = [OUTSIDE_ACTION.read, OUTSIDE_AC
 const SAFE_ACTIONS: readonly TOutsideAction[] = [OUTSIDE_ACTION.read, OUTSIDE_ACTION.check];
 
 /** The schema.org Action types whose effects end with the feature: a ControlAction acts on actuality itself or its browser, whose
- *  page closes with the feature, and an ActivateAction serves routes of actuality. */
-const RUN_ACTIONS: readonly TOutsideAction[] = [OUTSIDE_ACTION.control, OUTSIDE_ACTION.activate];
+ *  page closes with the feature, an ActivateAction serves routes of actuality, a read leaves nothing, as a read of the page a browser
+ *  it starts shows doesn't, and an InformAction reports to actuality's own log. */
+const ENDS_WITH_FEATURE: readonly TOutsideAction[] = [OUTSIDE_ACTION.control, OUTSIDE_ACTION.activate, ...READ_ACTIONS, OUTSIDE_ACTION.inform];
 
 /** Returns whether a declared contract does something outside the store: it states an Action type that isn't safe, or its step
  *  starts a process. */
@@ -131,7 +132,7 @@ export const leavesRecord = (step: TReadStated): boolean =>
 export function outlivesFeature({ contract, processGrants }: TReadStated): boolean {
 	if (contract === undefined || "read" in contract) return false;
 	const declared = contract as TStepContract;
-	return actsOutside({ contract: declared, processGrants }) && (declared.actionType === undefined || !RUN_ACTIONS.includes(declared.actionType));
+	return actsOutside({ contract: declared, processGrants }) && (declared.actionType === undefined || !ENDS_WITH_FEATURE.includes(declared.actionType));
 }
 
 /** The action of a step by its own name, which a step that doesn't declare a capability and doesn't read requires. */

@@ -38,8 +38,11 @@ export type TTermPropertyDef = { rel: TRel; iri: string; vocab?: string };
 
 export type TPropertyDef = TRel | TContentPropertyDef | TTermPropertyDef | TNamePropertyDef;
 
+/** Returns the relation a property declares, written as the relation alone or as a definition that states it. */
+export const relOfProperty = (def: string | { rel: string }): string => (typeof def === "string" ? def : def.rel);
+
 function isContentPropertyDef(def: TPropertyDef | undefined): def is TContentPropertyDef {
-	return typeof def === "object" && def !== null && def.rel === "content" && "mediaType" in def;
+	return typeof def === "object" && def.rel === "content" && "mediaType" in def;
 }
 
 /** A content field a type declares: the field, the media type of the form it holds, and the kind of the Body that holds the form,
@@ -55,7 +58,7 @@ export const contentFieldsOf = (properties: Readonly<Record<string, TPropertyDef
 
 /** The media type a name property declares, where it declares one. */
 export const nameMediaOfDef = (def: TPropertyDef | undefined): string | undefined =>
-	typeof def === "object" && def !== null && def.rel === "name" && "mediaType" in def ? def.mediaType : undefined;
+	typeof def === "object" && def.rel === "name" && "mediaType" in def ? def.mediaType : undefined;
 
 /** Returns why a type's claim declaration doesn't hold, or undefined where it holds or the type doesn't declare a claim: its key names
  *  one or more of the type's fields and edges, the type declares `invalidatedAtTime`, and an edge declared `recallBy` names its maker. */
@@ -81,12 +84,12 @@ export function topologyEdges({ properties, edges }: Pick<THypermediaTopology, "
 
 /** Returns the vocabulary IRI a property declares (TTermPropertyDef), or undefined where it doesn't declare one and its rel's IRI applies. */
 export function propertyIriOf(def: TPropertyDef | undefined): string | undefined {
-	return typeof def === "object" && def !== null && "iri" in def ? def.iri : undefined;
+	return typeof def === "object" && "iri" in def ? def.iri : undefined;
 }
 
 /** Returns the JSON-LD `@vocab` IRI a property declares for its string values (TTermPropertyDef), when its values name terms in that vocabulary. */
 export function propertyVocabOf(def: TPropertyDef | undefined): string | undefined {
-	return typeof def === "object" && def !== null && "vocab" in def ? def.vocab : undefined;
+	return typeof def === "object" && "vocab" in def ? def.vocab : undefined;
 }
 
 /** The IRI of a type's field or edge: the standard term it declares, its relation's term where the field is named for its

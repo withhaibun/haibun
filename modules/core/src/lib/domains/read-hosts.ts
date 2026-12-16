@@ -14,7 +14,7 @@
  *  where this constant states otherwise, so the day Node scopes the grant the constant flips and the config's entries ride the flag.
  *  The egress gate reads the config's entries itself whatever this constant states, since Node's grant is a second limit that reaches a
  *  process under --permission alone, and so is never a widening of that check. */
-export const NET_NARROWS_BY_HOST = false;
+export const NET_NARROWS_BY_HOST: boolean = false;
 
 /** The addresses of this machine alone: where a run reaches the instance it started, the store it keeps and the browser it drives. The
  *  rule the config states is about another host, so the egress gate admits these whatever the config names, and where Node scopes the

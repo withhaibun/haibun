@@ -83,7 +83,7 @@ capture the federated clustered read
 				LogicStepper,
 			],
 		);
-		if (!result.ok) throw new Error(JSON.stringify({ failure: result.failure, steps: result.featureResults?.map((f) => f.stepResults.map((s) => [s.in, s.ok])) }, null, 2));
+		if (!result.ok) throw new Error(JSON.stringify({ failure: result.failure, steps: result.featureResults.map((f) => f.stepResults.map((s) => [s.in, s.ok])) }, null, 2));
 
 		// Both ends booted as did:site:0. The connecting side requested a name from the peer over RPC and adopted the returned name.
 		expect(adoptedDuringRun).toBe("did:site:0.1");
@@ -131,7 +131,7 @@ capture the federated clustered read
 				LogicStepper,
 			],
 		);
-		if (!result.ok) throw new Error(JSON.stringify({ failure: result.failure, steps: result.featureResults?.map((f) => f.stepResults.map((s) => [s.in, s.ok])) }, null, 2));
+		if (!result.ok) throw new Error(JSON.stringify({ failure: result.failure, steps: result.featureResults.map((f) => f.stepResults.map((s) => [s.in, s.ok])) }, null, 2));
 
 		// Distinct hostIds give distinct site principals, so the sites don't collide. This instance doesn't adopt an identity and stays did:site:0.
 		expect(adoptedDuringRun).toBe("did:site:0");

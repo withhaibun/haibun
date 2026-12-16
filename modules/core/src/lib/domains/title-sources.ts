@@ -4,6 +4,7 @@
  */
 import { LinkRelations, type THypermediaTopology } from "./resources.js";
 import { mediaTypeOfDef } from "./type-fields.js";
+import { relOfProperty } from "./domain-topology.js";
 import { isJsonMedia } from "./media-types.js";
 import { JsonObjectTextSchema } from "./json-text.js";
 import * as z from "zod";
@@ -49,7 +50,7 @@ type TTitleDeclarations = { displayLabel?: string; edges?: Readonly<Record<strin
 /** Returns the property or edge that titles a type's records: the one the type declares (`topology.displayLabel`), else the
  *  property it declares as its name (`as:name`), such as an email's subject. Each other type is titled record by record. */
 export function titledByOf({ displayLabel, edges, properties }: TTitleDeclarations): TTitledBy | undefined {
-	const key = displayLabel ?? Object.entries(properties).find(([, def]) => (typeof def === "string" ? def : def.rel) === LinkRelations.NAME.rel)?.[0];
+	const key = displayLabel ?? Object.entries(properties).find(([, def]) => relOfProperty(def) === LinkRelations.NAME.rel)?.[0];
 	if (key === undefined) return undefined;
 	const mediaType = mediaTypeOfDef(properties[key]);
 	return { key, through: edges?.[key] !== undefined, ...(mediaType === undefined ? {} : { mediaType }) };

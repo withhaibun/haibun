@@ -430,7 +430,6 @@ describe("the hosts a run's config names", () => {
 		socket.bind(0, "127.0.0.1", resolve);
 		await promise;
 		const listened = socket.address();
-		if (listened === null) throw new Error("the test's DNS server didn't listen on a port");
 		return { port: listened.port, close: () => new Promise((resolved) => socket.close(() => resolved())) };
 	}
 

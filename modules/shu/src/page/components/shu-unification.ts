@@ -32,8 +32,7 @@ import { persistingUnder, provideGraphScope } from "../graph/controllers/graph-s
 import type { TGraphPresenter, TPresenterNodeClick } from "../ports.js";
 import { domainRef, factIdRef, recordRef, stepRef } from "./shu-ref.js";
 import { findDomain } from "../controllers/registry-controller.js";
-import { markdownTpl } from "./shu-markdown.js";
-import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
+import { describedTpl } from "./shu-markdown.js";
 import { whyTpl } from "./why.js";
 import { stateBadgeTpl } from "./state-badge.js";
 import { stepDerivation, type TBadgeDerivation } from "@haibun/core/lib/domains/state-badge.js";
@@ -222,7 +221,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		const slot = (e.target as Element).slot;
 		const node = nodeIn(this.goalGraphs.get(slot), nodeId, `the goal graph in slot "${slot}"`);
 		const invokes = node.invokes;
-		if (invokes?.stepperName && invokes?.stepName) {
+		if (invokes?.stepperName && invokes.stepName) {
 			this.chooseStep(stepMethodName(invokes.stepperName, invokes.stepName));
 			return;
 		}
@@ -603,10 +602,9 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		const isOpen = openGoal === g.domain;
 		const { verdict, factIds } = g.resolution;
 		const cls = `goal goal-${verdict}${g.resolution.unmet === undefined ? "" : " goal-unplanned"}${isOpen ? " goal-open" : ""}`;
-		// A goal's description is its domain's declaration, not a record field: where the domain registry declares that description's
-		// media markdown, the view renders it through <shu-markdown>, as every other surface of a markdown description does. The
+		// A goal's description is its domain's declaration, not a record field, in the media the domain registry declares for it. The
 		// registry reads hold no catalog, so the view renders before the page reads actuality's steps.
-		const description = findDomain(g.domain)?.descriptionMedia === MEDIA_TYPE.markdown ? markdownTpl(g.description) : g.description;
+		const description = describedTpl({ description: g.description, descriptionMedia: findDomain(g.domain)?.descriptionMedia });
 		return html`<div class=${cls} data-concern=${SHU_CONCERNS.goal} data-concern-key=${g.domain} data-goal-domain=${g.domain}>
 			<button class="goal-header" type="button" data-goal-domain=${g.domain} ${this.controlOf("openGoal", g.domain)} data-concern=${SHU_CONCERNS["goal-toggle"]} data-concern-key=${g.domain} @click=${(e: Event): void => this.onGoalHeaderClick(e, g.domain)}>
 				<div class="goal-heading">
@@ -623,7 +621,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 	/** Header click intercepts text selection: a drag-select of the description (to copy it) must not also toggle open/closed. Otherwise route to `toggleGoal`. */
 	private onGoalHeaderClick(e: Event, domain: string): void {
 		const button = e.currentTarget as HTMLElement;
-		const selection = button.ownerDocument.getSelection?.();
+		const selection = button.ownerDocument.getSelection();
 		if (selection && selection.toString().length > 0) return;
 		this.toggleGoal(domain);
 	}
@@ -667,7 +665,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		}
 		if (openWaypoint === undefined) this.lastScrolledWaypoint = undefined;
 		else if (openWaypoint !== this.lastScrolledWaypoint) {
-			const card = this.shadowRoot?.querySelector<HTMLElement>(concernSelector(pageConcern("waypoint", openWaypoint))) ?? null;
+			const card = this.shadowRoot.querySelector<HTMLElement>(concernSelector(pageConcern("waypoint", openWaypoint))) ?? null;
 			if (card) {
 				requestAnimationFrame(() => revealInDocument(card, { block: "start", inline: "nearest", behavior: "auto" }));
 				this.lastScrolledWaypoint = openWaypoint;

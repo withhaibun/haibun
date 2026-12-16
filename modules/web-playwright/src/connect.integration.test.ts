@@ -52,7 +52,7 @@ describe("connect to the browser at {endpoint}", () => {
 	it("acts on the one page the connected browser holds open, doesn't record its browsing, and leaves it open", { timeout: 30_000 }, async () => {
 		const feature = `connect to the browser at "${endpoint}"\ngo to the "${siteUrl}" webpage\nclick "press me"\nset web page target as page-locator to "body"\nvariable web page target.text contains "pressed"\ntake an accessibility snapshot\nset the button as page-locator to "button"\nin the button, take an accessibility snapshot\nset the pressed button as page-role to "button${ROLE_NAMED}pressed"\nvariable the pressed button.text is "pressed"\nvariable the pressed button.focused is "true"\nset the last element as page-locator to "last of body > *"\nvariable the last element.text is "pressed"\n`;
 		const res = await passWithDefaults([{ path: "/features/connect.feature", content: feature }], steppers, { options: TEST_BASE_OPTIONS, moduleOptions });
-		expect(res.ok, JSON.stringify(res.featureResults?.[0]?.stepResults.filter((step) => !step.ok).map((step) => [step.in, step.errorMessage]))).toBe(true);
+		expect(res.ok, JSON.stringify(res.featureResults[0]?.stepResults.filter((step) => !step.ok).map((step) => [step.in, step.errorMessage]))).toBe(true);
 
 		expect(ownersPage.isClosed(), "the owner's page is still open after the feature ends").toBe(false);
 		expect(await ownersPage.textContent("button"), "the click landed on the owner's page").toBe("pressed");
@@ -60,7 +60,7 @@ describe("connect to the browser at {endpoint}", () => {
 		expect(await res.world.shared.getStore().query({ predicate: "name", namedGraph: VISITED_PAGE_LABEL }), "the owner's navigation is not actuality's visit").toEqual([]);
 		expect(await res.world.shared.getStore().query({ predicate: "url", namedGraph: HTTP_REQUEST_LABEL }), "the owner's requests are not traced").toEqual([]);
 
-		const snapshot = res.featureResults?.[0]?.stepResults.find((step) => step.in === "take an accessibility snapshot")?.products as {
+		const snapshot = res.featureResults[0]?.stepResults.find((step) => step.in === "take an accessibility snapshot")?.products as {
 			url: string;
 			title: string;
 			snapshot: string;
@@ -70,7 +70,7 @@ describe("connect to the browser at {endpoint}", () => {
 		expect(snapshot.title).toBe("owned");
 		expect(snapshot.snapshot).toContain('button "pressed"');
 		expect(snapshot.snapshot).toContain("beside the button");
-		const scoped = res.featureResults?.[0]?.stepResults.find((step) => step.in === "in the button, take an accessibility snapshot")?.products as { snapshot: string };
+		const scoped = res.featureResults[0]?.stepResults.find((step) => step.in === "in the button, take an accessibility snapshot")?.products as { snapshot: string };
 		expect(scoped.snapshot, "a target's snapshot reads the element it locates").toContain('button "pressed"');
 		expect(scoped.snapshot, "and leaves out the rest of the page").not.toContain("beside the button");
 		const stepNames = Object.keys(new WebPlaywright().steps);
@@ -106,7 +106,7 @@ describe("connect to the browser at {endpoint}", () => {
 		];
 		const res = await passWithDefaults(features, steppers, { options: TEST_BASE_OPTIONS, moduleOptions });
 		expect(res.ok).toBe(true);
-		expect(res.featureResults?.map((result) => result.ok)).toEqual([true, true]);
+		expect(res.featureResults.map((result) => result.ok)).toEqual([true, true]);
 		expect(ownersPage.isClosed()).toBe(false);
 	});
 
@@ -116,7 +116,7 @@ describe("connect to the browser at {endpoint}", () => {
 			options: TEST_BASE_OPTIONS,
 			moduleOptions: options,
 		});
-		const failed = res.featureResults?.[0]?.stepResults.find((step) => !step.ok);
+		const failed = res.featureResults[0]?.stepResults.find((step) => !step.ok);
 		expect(JSON.stringify(failed)).toContain(`ignores ${WebPlaywright.PERSISTENT_DIRECTORY}`);
 	});
 
@@ -125,7 +125,7 @@ describe("connect to the browser at {endpoint}", () => {
 			options: TEST_BASE_OPTIONS,
 			moduleOptions,
 		});
-		const failed = res.featureResults?.[0]?.stepResults.find((step) => !step.ok);
+		const failed = res.featureResults[0]?.stepResults.find((step) => !step.ok);
 		expect(failed?.in).toBe(`connect to the browser at "${endpoint}"`);
 		expect(JSON.stringify(failed)).toContain("before any step opens a page");
 	});

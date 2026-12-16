@@ -16,7 +16,6 @@ import { contractFindings } from "./contract-declarations.js";
 type TDeclarationFinding = { method: string; finding: string };
 
 export const MISSING_PATTERN = "doesn't declare a pattern, an exact line, prose or rules. Give it a pattern or an exact line.";
-export const MISSING_FUNCTOR = "doesn't declare an action or a reading. Give it an action, or a reading the engine proves.";
 export const DUPLICATE_PATTERN = "declares the pattern of another step. Change one pattern, or name the other step in precludes.";
 export const PARSES_TWO_WAYS = "declares a pattern whose own line doesn't parse to it alone";
 /** The remedy of a pattern whose own line parses to another step, or doesn't parse to one step. */
@@ -68,7 +67,6 @@ function stepFindings(steppers: readonly AStepper[], resolve: (line: string) => 
 		const method = stepMethodName(one.stepperName, one.actionName);
 		const { step } = one;
 		if (step.gwta === undefined && step.exact === undefined && step.prose !== true && step.rules === undefined) return [{ method, finding: MISSING_PATTERN }];
-		if (step.action === undefined && step.reading === undefined) return [{ method, finding: MISSING_FUNCTOR }];
 		if (precluded.has(`${one.stepperName}.${one.actionName}`)) return [];
 		const shape = shapeOf(step);
 		const peers = shape === undefined ? undefined : byShape.get(shape);

@@ -443,10 +443,11 @@ describe("ShuElement invalid state reporting", () => {
 		} catch (e) {
 			thrown = e as Error;
 		}
-		expect(thrown?.message).toContain("<shu-report-probe> rejected the state update");
-		expect(thrown?.message).toContain("label: undefined");
-		expect(thrown?.message).toContain("at label"); // zod's own account of the failure, kept
-		expect((thrown?.cause as z.ZodError)?.issues?.[0]?.path).toEqual(["label"]);
+		if (thrown === undefined) throw new Error("the write of a state its schema refuses doesn't throw");
+		expect(thrown.message).toContain("<shu-report-probe> rejected the state update");
+		expect(thrown.message).toContain("label: undefined");
+		expect(thrown.message).toContain("at label"); // zod's own account of the failure, kept
+		expect((thrown.cause as z.ZodError).issues[0]?.path).toEqual(["label"]);
 	});
 
 	it("reports the value that failed, not just the field name", () => {

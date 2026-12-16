@@ -46,7 +46,7 @@ page is accessible accepting serious "99" and moderate "90"
 
 		const res = await passWithDefaults(features, [A11yAxe, WebPlaywright, StorageMem, LogicStepper], { options, moduleOptions });
 		expect(res.ok).toBe(true);
-		expect(res.featureResults?.[0]?.stepResults?.[1]?.artifact).toMatchObject({ artifactType: "html" });
+		expect(res.featureResults[0]?.stepResults[1]?.artifact).toMatchObject({ artifactType: "html" });
 	});
 	it("fails", LAUNCHES_A_BROWSER, async () => {
 		const features = [
@@ -61,7 +61,7 @@ page is accessible accepting serious "0" and moderate "0"
 
 		const res = await failWithDefaults(features, [A11yAxe, WebPlaywright, StorageMem, LogicStepper], { options, moduleOptions });
 		expect(res.ok).toBe(false);
-		expect(res.featureResults?.[0]?.stepResults?.[1]?.artifact).toMatchObject({ artifactType: "html" });
+		expect(res.featureResults[0]?.stepResults[1]?.artifact).toMatchObject({ artifactType: "html" });
 		// Each rule axe applied is an assertion the checking step made, and a violation is a failed result.
 		const store = res.world.shared.getStore();
 		const failed = (await readUpTo(store, { accessLevel: AccessQuery.all, label: EARL_LABEL.testResult }, MAX_PAGE_ROWS))

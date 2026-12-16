@@ -107,10 +107,10 @@ describe("a chip's two controls", () => {
 
 	it("shows a caret only on a chip whose panel holds controls, and states the number of the fields that narrow it, each field and its value as its description", async () => {
 		const { el } = await mount();
-		const caret = (id: string): string | null | undefined => chipOf(el, id)?.querySelector(".caret")?.textContent?.trim();
+		const caret = (id: string): string | null | undefined => chipOf(el, id)?.querySelector(".caret")?.textContent.trim();
 		const narrowed = (id: string): [string | null, string | null] | undefined => {
 			const span = chipOf(el, id)?.querySelector(".narrowed");
-			return span === null || span === undefined ? undefined : [span.textContent?.trim() ?? null, span.getAttribute("aria-description")];
+			return span === null || span === undefined ? undefined : [span.textContent.trim(), span.getAttribute("aria-description")];
 		};
 		expect([caret("Email"), caret("Person")], "both chips offer controls").toEqual([CHIP_CARET.closed, CHIP_CARET.closed]);
 		expect([narrowed("Email"), narrowed("Person")], "only Person is narrowed").toEqual([undefined, [`${CHIP_STATES.narrowed.symbol}1`, "folder Drafts"]]);
@@ -154,7 +154,7 @@ describe("the open chip's panel", () => {
 		await el.updateComplete;
 		const count = chipOf(el, "Person")?.querySelector(".count");
 		expect([count?.getAttribute("data-concern"), count?.getAttribute("data-concern-key"), count?.textContent]).toEqual([SHU_CONCERNS["chip-group-count"], "Person", "3/7"]);
-		expect(el.shadowRoot?.querySelector(".name")?.textContent?.trim()).toBe(`classes \u00B7 ${CHIP_COUNT_HEAD[CHIP_COUNT.drawnOfTotal]}`);
+		expect(el.shadowRoot?.querySelector(".name")?.textContent.trim()).toBe(`classes \u00B7 ${CHIP_COUNT_HEAD[CHIP_COUNT.drawnOfTotal]}`);
 	});
 });
 
@@ -162,7 +162,7 @@ describe("a host that names its group of chips in its own words", () => {
 	it("carries the concern a feature presses a chip's body by, keyed by the name of what it shows, whatever states its own name holds", async () => {
 		const { el } = await mount(CHIPS.slice(0, 1).map((chip) => ({ ...chip, selected: true })));
 		const body = el.shadowRoot?.querySelector(`[data-concern="${SHU_CONCERNS["chip-group-body"]}"][data-concern-key="Email"]`);
-		expect([body === bodyOf(el, "Email"), body?.textContent?.includes(CHIP_STATES[CHIP_STATE.selected].word ?? "")]).toEqual([true, true]);
+		expect([body === bodyOf(el, "Email"), body?.textContent.includes(CHIP_STATES[CHIP_STATE.selected].word ?? "")]).toEqual([true, true]);
 		expect(body?.getAttribute("aria-expanded")).toBe("false");
 	});
 
@@ -211,7 +211,7 @@ describe("a chip's states, each read without colour", () => {
 
 	it("states each state in words the chip's own text carries, so a reader reads them as the chip's name", async () => {
 		const { el } = await mount(STATED);
-		const text = (id: string): string | undefined => bodyOf(el, id)?.textContent?.replace(/\s+/g, " ").trim();
+		const text = (id: string): string | undefined => bodyOf(el, id)?.textContent.replace(/\s+/g, " ").trim();
 		expect(bodyOf(el, "Action")?.hasAttribute("aria-label"), "a chip's text is its name, so its words are read rather than replaced by the type's").toBe(false);
 		expect(text("Agent"), "a hidden chip states no word: its box is clear and its label struck through").toBe("Agent 0/7");
 		await pressChip(el, "Action");
@@ -230,7 +230,7 @@ describe("a chip's states, each read without colour", () => {
 
 	it("states the type's name and a bare count, keeps its swatch, and shows its description on hover and focus", async () => {
 		const { el } = await mount(STATED);
-		const text = (id: string): string | undefined => bodyOf(el, id)?.textContent?.replace(/\s+/g, " ").trim();
+		const text = (id: string): string | undefined => bodyOf(el, id)?.textContent.replace(/\s+/g, " ").trim();
 		expect(text("Action"), "the selected mark, the shown of the total, the word of its state, the narrowed mark").toBe(
 			`${CHIP_STATES.selected.symbol}Action 20/523 \u00B7 ${CHIP_STATES.selected.word} ${CHIP_CARET.closed}${CHIP_STATES.narrowed.symbol}1`,
 		);

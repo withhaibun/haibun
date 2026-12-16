@@ -58,9 +58,6 @@ export async function scaffoldHaibun(dest: string, opts?: { out?: typeof console
 		}
 		for (const [k, v] of Object.entries(what[t])) {
 			if (!localDest[t][k]) {
-				if (v === undefined) {
-					throw Error(`${t} ${k} is undefined`);
-				}
 				localDest[t][k] = v;
 			}
 		}
@@ -121,7 +118,7 @@ export async function scaffoldHaibun(dest: string, opts?: { out?: typeof console
 }
 
 function validate(name: string) {
-	if (name === undefined || name.length < 1 || name.length > 214) {
+	if (name.length < 1 || name.length > 214) {
 		return "Package name must be between one and 214 characters long.";
 	}
 

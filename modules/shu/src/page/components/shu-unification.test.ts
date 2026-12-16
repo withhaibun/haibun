@@ -195,7 +195,7 @@ describe("shu-unification", () => {
 		await applied(panel);
 		const heading = panel.shadowRoot?.querySelector(".path-heading")?.textContent ?? "";
 		expect(heading).toContain("2 ways to reach this");
-		const stepLabels = Array.from(panel.shadowRoot?.querySelectorAll(".plan-steps li") ?? []).map((li) => li.textContent ?? "");
+		const stepLabels = Array.from(panel.shadowRoot?.querySelectorAll(".plan-steps li") ?? []).map((li) => li.textContent);
 		expect(stepLabels.some((t) => t.includes("issue report"))).toBe(true);
 		expect(stepLabels.some((t) => t.includes("issue a report"))).toBe(true);
 		expect(panel.shadowRoot?.querySelectorAll(".start-path").length).toBe(2);
@@ -496,7 +496,7 @@ describe("shu-unification", () => {
 		expect(list?.getAttribute("aria-label")).toBe("the records that conform to the dough is mixed");
 		const items = [...(list?.querySelectorAll("li") ?? [])];
 		expect(items.map((li) => li.querySelector("shu-ref")?.getAttribute("linkTarget"))).toEqual(conformedBy.map(({ persistedAs, id }) => JSON.stringify({ persistedAs, id })));
-		expect(items.map((li) => li.querySelector(".task-states")?.textContent?.trim() ?? "")).toEqual([`${TASK_STATE_MARKS.blocked.icon} open, blocked`, ""]);
+		expect(items.map((li) => li.querySelector(".task-states")?.textContent.trim() ?? "")).toEqual([`${TASK_STATE_MARKS.blocked.icon} open, blocked`, ""]);
 		const refusals = items.map((li) => [...li.querySelectorAll("shu-refusal")].map((element) => (element as ShuRefusal).refusal));
 		expect(refusals, "a prerequisite the store doesn't hold is shown as the refusal that names it, with the remedy that opens its type's records").toEqual([
 			[unresolvedRefusal({ persistedAs: "Action", id: "milled" })],
@@ -532,9 +532,9 @@ describe("shu-unification", () => {
 		expect(root?.querySelector(".unification-summary")?.textContent).toContain("Waypoints 2: 1 ensured, 1 need proof.");
 		const list = root?.querySelector<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["unification-waypoints"])}`);
 		expect(list?.open, "the list is one activation away").toBe(false);
-		expect(list?.querySelector("summary")?.textContent?.trim()).toBe("Waypoints (2)");
+		expect(list?.querySelector("summary")?.textContent.trim()).toBe("Waypoints (2)");
 		const proof = root?.querySelector<HTMLDetailsElement>(`details${targetSelector(SHU_TARGETS["waypoint-proof"]("deliver"))}`);
-		expect(proof?.querySelector("summary")?.textContent?.trim()).toBe("Proof (1)");
+		expect(proof?.querySelector("summary")?.textContent.trim()).toBe("Proof (1)");
 		expect(proof?.textContent).toContain("deliver holds");
 		expect(root?.querySelector(targetSelector(SHU_TARGETS["waypoint-run"]("deliver")))?.getAttribute("aria-label")).toBe("Ensure deliver");
 	});

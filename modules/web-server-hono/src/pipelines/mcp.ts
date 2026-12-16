@@ -63,7 +63,7 @@ async function callTool(parts: TMcpParts, name: string, args: Record<string, unk
 		const called = calledStep(within, { method: name, params: args, asks: undefined, under: undefined }, caller);
 		if ("refused" in called) return failedTool(rpcRefusalSaid(await recordedRefusal(within, caller, called)));
 		const result = await runInCall(verifiedCallerAt(caller), async () => answeredFor(within, called.tool, await proveClaimed(within, called.featureStep)));
-		if (!result.ok) return failedTool(result.errorMessage === undefined ? `the step ${name} failed without stating why` : result.errorMessage, result.contract?.statement);
+		if (!result.ok) return failedTool(result.errorMessage, result.contract?.statement);
 		const products = result.products === undefined ? {} : result.products;
 		// A tool whose output schema states an object returns its products as structured content too, as MCP's specification of an output schema states.
 		const structured = statesObject(called.tool.descriptor.outputSchema) ? { structuredContent: products } : {};

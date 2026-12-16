@@ -28,7 +28,7 @@ describe("a sub-search of several values", () => {
 		return choices;
 	}
 	const boxes = (choices: ShuChoices): HTMLInputElement[] => Array.from(choices.shadowRoot?.querySelectorAll("input") ?? []);
-	const stated = (choices: ShuChoices): string => choices.shadowRoot?.querySelector("button")?.textContent?.trim() ?? "";
+	const stated = (choices: ShuChoices): string => choices.shadowRoot?.querySelector("button")?.textContent.trim() ?? "";
 
 	it("states any on its closed control where no value is chosen", async () => {
 		const choices = await folderChoices(null);

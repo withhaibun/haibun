@@ -25,6 +25,7 @@ import { actionRef, domainRef, originLink, sourceRef } from "./shu-ref.js";
 import { loadRenders } from "./load-renders.js";
 import { holderTpl } from "./shu-action-column.js";
 import { PROV_PLAN } from "@haibun/core/lib/domains/vocabularies.js";
+import { describedTpl } from "./shu-markdown.js";
 
 const StateSchema = z.object({ method: StepMethodSchema.or(z.literal("")) });
 
@@ -121,7 +122,7 @@ export class ShuStepDefinition extends ShuElement<typeof StateSchema> {
 	private renderDefinition(step: TStepDefinition, { rows, after }: { rows: TemplateResult; after: TemplateResult }): TemplateResult {
 		return html`<div class="step-definition">
 			<h4><code data-concern=${SHU_CONCERNS["step-definition-pattern"]}>${step.pattern}</code></h4>
-			${step.description ? html`<p>${step.description}</p>` : ""}
+			${step.description ? html`<p>${describedTpl(step)}</p>` : ""}
 			<dl>
 				<dt>Stepper</dt><dd>${step.stepperName}: ${step.stepperDescription}</dd>
 				<dt>Method</dt><dd><code>${step.method}</code></dd>

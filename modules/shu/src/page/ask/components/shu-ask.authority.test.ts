@@ -104,7 +104,7 @@ describe("a refused call", () => {
 		expect(line.querySelector(`shu-ref[kind="action"]`)?.textContent).toBe(LACKED);
 		const behind = within<HTMLDetailsElement>(line, "details");
 		expect(behind.open, "Run and Allow are behind the disclosure").toBe(false);
-		expect(within(behind, "summary").textContent?.trim()).toBe(RUN_OR_ALLOW_LABEL);
+		expect(within(behind, "summary").textContent.trim()).toBe(RUN_OR_ALLOW_LABEL);
 		expect(within(behind, targetSelector(SHU_TARGETS["turn-run"])).getAttribute("aria-label")).toBe(runRefusedLabel(STEP));
 		expect(within(behind, targetSelector(SHU_TARGETS["turn-allow"])).textContent).toBe(`Allow ${LACKED} for these turns`);
 		expect(el.shadowRoot?.textContent, "the page's key is named as this key").not.toContain("this page's");

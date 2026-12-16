@@ -261,7 +261,7 @@
 			"output": ["build-local/test-results/recorder.xml"]
 		},
 		"test:shu": {
-			"command": "vitest run --project unit --passWithNoTests --reporter=default --reporter=junit --outputFile.junit=build-local/test-results/shu.xml modules/shu/",
+			"command": "vitest run --project unit --project page --passWithNoTests --reporter=default --reporter=junit --outputFile.junit=build-local/test-results/shu.xml modules/shu/",
 			"dependencies": [
 				"test:cli",
 				"test:core",

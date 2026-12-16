@@ -295,7 +295,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		if (!persistedAs || !individualId || persistedAs === PRODUCTS_LABEL) return this.products;
 		const steps = recordSteps(persistedAs, individualId, this.vertex?._links as Record<string, TCallLink> | undefined);
 		if (steps.length === 0) return this.products;
-		const existingLinks = (this.products._links as Record<string, unknown>) ?? {};
+		const existingLinks = (this.products._links as Record<string, unknown> | undefined) ?? {};
 		const mergedLinks: Record<string, unknown> = { ...existingLinks };
 		for (const step of steps) {
 			const key = step.rel ?? normalizeStepKey(step.method);
@@ -582,7 +582,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 			: nothing;
 		const recordStepsBar =
 			persistedAs && individualId && persistedAs !== PRODUCTS_LABEL
-				? html`<shu-record-steps label=${persistedAs} record-id=${individualId} .links=${this.vertex?._links} .fragment=${this.fragment} .fileAt=${this.fileAt} @step-success=${this.#onStepSuccess}></shu-record-steps>`
+				? html`<shu-record-steps label=${persistedAs} record-id=${individualId} .links=${this.vertex._links} .fragment=${this.fragment} .fileAt=${this.fileAt} @step-success=${this.#onStepSuccess}></shu-record-steps>`
 				: nothing;
 
 		// U-DECISION: a record reads in one order whether or not its details show: its identity, its primary actions, why it failed
@@ -1012,7 +1012,7 @@ export class ShuEntityColumn extends ShuElement<typeof EntityColumnSchema> {
 		if (contentIframe === undefined) return nothing;
 		const annBody = this.annotatableBody();
 		const showInline = annBody && this.state.showAnnotations && (this.annotationsList.length > 0 || this.state.annotateMode || this.revealTarget !== null);
-		if (showInline && annBody) {
+		if (showInline) {
 			void annotatedBody();
 			return html`<shu-annotated-body
 					.content=${annBody.text}

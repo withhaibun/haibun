@@ -107,6 +107,6 @@ describe("a page open on a run", () => {
 		};
 		const result = await testWithWorld(world, [feature], [WebServerStepper, ShuStepper, MonitorStepper, StorageFS, Haibun, StepsPage, LogicStepper]);
 		if (!result.ok)
-			throw new Error(JSON.stringify({ failure: result.failure, steps: result.featureResults?.map((f) => f.stepResults.filter((s) => !s.ok).map((s) => [s.in, s.errorMessage])) }));
+			throw new Error(JSON.stringify({ failure: result.failure, steps: result.featureResults.map((f) => f.stepResults.filter((s) => !s.ok).map((s) => [s.in, s.errorMessage])) }));
 	});
 });

@@ -26,7 +26,7 @@ export type TArtifactResolver = (id: string) => TSafeHtml;
 const attrOf = (el: Element, name: string): string => el.getAttribute(name) ?? el.querySelector(`[${name}]`)?.getAttribute(name) ?? "";
 
 /** Returns a block's text content. */
-export const blockText = (block: TDocBlock): string => parsedHtml(block.html).content.textContent?.trim() ?? "";
+export const blockText = (block: TDocBlock): string => parsedHtml(block.html).content.textContent.trim();
 
 /** Splits generated document HTML into one block per top-level element, in order. */
 export function splitDocumentBlocks(html: TSafeHtml): TDocBlock[] {
@@ -68,7 +68,7 @@ export function finalizeBlocks(blocks: TDocBlock[], resolveArtifact: TArtifactRe
 			}
 			// An artifact block whose every artifact renders "" is empty, as for a dispatch trace or an unresolvable id. The block
 			// is dropped, since it would take a virtualized row and split a sequence of screenshots into stacked frames.
-			if (el.matches(ARTIFACT_HOLDER_SELECTOR) && el.childElementCount === 0 && !el.textContent?.trim()) return null;
+			if (el.matches(ARTIFACT_HOLDER_SELECTOR) && el.childElementCount === 0 && !el.textContent.trim()) return null;
 			// The reader classes: every header, prose and log block is a clickable doc-row. A log row gets its `nested` and
 			// `show-connector` classes from data attributes.
 			if (el.matches(STEP_ROW_SELECTOR)) el.classList.add("doc-row");

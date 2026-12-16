@@ -176,7 +176,7 @@ export interface ProvidesWaypoints {
 	/** The chain lint's findings over `features` and the rules of every scope. */
 	chainFindings(features: readonly TFeatureEntry[]): TLintFinding[];
 }
-export const providesWaypoints = <T>(s: T): s is T & ProvidesWaypoints => typeof (s as { waypointEntries?: unknown })?.waypointEntries === "function";
+export const providesWaypoints = <T>(s: T): s is T & ProvidesWaypoints => typeof (s as { waypointEntries?: unknown }).waypointEntries === "function";
 
 /** The steps on offer, the resolution of each goal a step returns, the facts of each domain, the composites' fields, the
  *  waypoints, and the actuality whose facts they read. A fact's id is the path of the step that asserted it. */

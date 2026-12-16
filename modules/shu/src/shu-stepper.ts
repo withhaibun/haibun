@@ -233,7 +233,7 @@ export default class ShuStepper extends AStepper implements IHasOptions {
 			// A mount is the server's in-memory state; the step doesn't write a store record.
 			contract: { actionType: OUTSIDE_ACTION.activate, changes: [] },
 			action: ({ path }) => {
-				const webserver = getFromRuntime(this.getWorld().runtime, WEBSERVER) as IWebServer;
+				const webserver = getFromRuntime<IWebServer | undefined>(this.getWorld().runtime, WEBSERVER);
 				if (!webserver) return actionNotOK("webserver not available, load web-server-stepper before shu");
 				const pathError = validateMountPath(path);
 				if (pathError) return actionNotOK(pathError);

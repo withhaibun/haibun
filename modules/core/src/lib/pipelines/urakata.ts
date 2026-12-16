@@ -152,8 +152,7 @@ export class UrakataRegistry implements IUrakataRegistry {
 	/** Writes `node`, the record of the task `id`, after the task's write before it, so a stop isn't written over by its
 	 *  registration. A failed write is logged as a warning. Returns the write, which settles without an error. */
 	private write(id: string, node: TNode): Promise<void> {
-		const store = this.world.shared?.getStore();
-		if (!store) return Promise.resolve();
+		const store = this.world.shared.getStore();
 		const prior = this.persisting.get(id);
 		const written = (prior === undefined ? store.merge(node) : prior.then(() => store.merge(node))).then(
 			() => undefined,

@@ -10,7 +10,7 @@
  * moved coordinates are set and each node pressed inside ONE page.evaluate, so a render frame can't re-sync the sprites
  * in between: the intermittent between-frames window, made deterministic.
  */
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { beforeAll, expect, test } from "vitest";
 import { SHU_EVENT } from "../../../domains/elements.js";
 import type { TPaneOpen } from "../../derivations/pane-kinds.js";
 import { mountPolymorphicPage, quadsNamed, type TMountedPage } from "../../../test/polymorphic-page.js";
@@ -69,9 +69,8 @@ beforeAll(async () => {
 	await mounted.feed(quadsNamed(IDS));
 	await mounted.scene((scene) => scene.fitGraph());
 	await mounted.atRest();
+	return () => mounted.close();
 }, 90_000);
-
-afterAll(() => mounted?.close());
 
 test("baseline: with rendered frames in sync, a press where each node draws opens it", { timeout: 30_000 }, async () => {
 	const picked = await mounted.page.evaluate(pressEach, { moved: { x: 0, y: 0 }, opening: SHU_EVENT.PANE_OPEN });

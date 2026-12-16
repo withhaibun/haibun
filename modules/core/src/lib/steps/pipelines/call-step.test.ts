@@ -106,7 +106,7 @@ beforeAll(warmPipeline);
 describe("a component's call", () => {
 	it("holds the actions the steps it declares require, as the party its protocol proved", async () => {
 		const res = await passWithDefaults(["hold the poster's delegation", "post as the poster"].join("\n"), [AuthorityStepper, ComponentStepper]);
-		expect(res.ok, JSON.stringify(res.featureResults?.[0]?.stepResults.at(-1))).toBe(true);
+		expect(res.ok, JSON.stringify(res.featureResults[0]?.stepResults.at(-1))).toBe(true);
 		expect(held, "the public notice the contract changes").toContain(writeAction(Access.public));
 		expect(held, "the read at the step's readsAt").toContain(readAction(Access.private));
 		expect(principal).toBe(POSTER_PARTY);
@@ -114,15 +114,14 @@ describe("a component's call", () => {
 
 	it("holds the actions of the step it calls alone, and acts as an unnamed principal where its protocol doesn't prove a party", async () => {
 		const res = await passWithDefaults(["hold the poster's delegation", "read as the poster for an unproved party"].join("\n"), [AuthorityStepper, ComponentStepper]);
-		expect(res.ok, JSON.stringify(res.featureResults?.[0]?.stepResults.at(-1))).toBe(true);
+		expect(res.ok, JSON.stringify(res.featureResults[0]?.stepResults.at(-1))).toBe(true);
 		expect(held, "the read step's own read").toContain(readAction(Access.public));
 		expect(held, "the other step's write, which the delegation allows").not.toContain(writeAction(Access.public));
 		expect(principal, "the component's own key").toBeUndefined();
 	});
 
 	it("is refused where the component doesn't hold its delegation, once it is revoked, and for a step it doesn't declare", async () => {
-		const refusal = async (lines: string[]) =>
-			(await passWithDefaults(lines.join("\n"), [AuthorityStepper, ComponentStepper])).featureResults?.[0]?.stepResults.at(-1)?.errorMessage;
+		const refusal = async (lines: string[]) => (await passWithDefaults(lines.join("\n"), [AuthorityStepper, ComponentStepper])).featureResults[0]?.stepResults.at(-1)?.errorMessage;
 		expect(await refusal(["post as the poster"])).toContain(`the instance didn't record a delegation to ${POSTER}`);
 		expect(await refusal(["hold the poster's delegation", "revoke the poster's delegation", "post as the poster"])).toContain(`${DELEGATION} was revoked`);
 		expect(await refusal(["hold the poster's delegation", "call an undeclared step as the poster"])).toContain("doesn't call ComponentStepper-holdThePoster");
@@ -186,7 +185,7 @@ class ReaderStepper extends AStepper implements IHasCycles {
 }
 
 describe("a component that reads one type", () => {
-	const run = async (lines: string[]) => (await passWithDefaults(lines.join("\n"), [AuthorityStepper, ReaderStepper])).featureResults?.[0]?.stepResults.at(-1);
+	const run = async (lines: string[]) => (await passWithDefaults(lines.join("\n"), [AuthorityStepper, ReaderStepper])).featureResults[0]?.stepResults.at(-1);
 	it("reads at private, confined to the type its delegation's target names under its own path", async () => {
 		const last = await run(["hold the reader's delegation over its type", "read as the reader"]);
 		expect(last?.ok, last?.errorMessage).toBe(true);

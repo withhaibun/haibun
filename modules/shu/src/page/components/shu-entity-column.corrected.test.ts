@@ -75,7 +75,7 @@ describe("a record's refuted badge", () => {
 			if (!found) throw new Error("the refuted badge isn't shown yet");
 			return found;
 		});
-		expect(badge.textContent?.replace(/\s+/g, " ").trim()).toBe(`${BADGE_MARK[BADGE_STATE.refuted]} ${BADGE_STATE.refuted}`);
+		expect(badge.textContent.replace(/\s+/g, " ").trim()).toBe(`${BADGE_MARK[BADGE_STATE.refuted]} ${BADGE_STATE.refuted}`);
 		expect(badge.getAttribute("aria-label")).toBe(`${BADGE_STATE.refuted}: did:key:reader corrected its claim at ${AT}: the passage names another trail`);
 		const discussed = new Promise<unknown>((resolve) => document.addEventListener(SHU_EVENT.DISCUSS, (e) => resolve((e as CustomEvent).detail), { once: true }));
 		const discuss = badge.parentElement?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["state-badge-discuss"](`${SHU_CONCERNS["record-correction"]}/${TAGGING.id}`)));

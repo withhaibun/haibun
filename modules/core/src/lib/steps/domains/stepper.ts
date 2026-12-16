@@ -139,31 +139,31 @@ export function hasCycles(stepper: AStepper): stepper is AStepper & IHasCycles {
 
 /** Returns the tickers a stepper declares in its concerns, or an empty list where it doesn't declare cycles, concerns or tickers. */
 export function declaredTickers(stepper: AStepper): readonly TTickerDeclaration[] {
-	const declared = hasCycles(stepper) ? stepper.cycles.getConcerns?.()?.tickers : undefined;
+	const declared = hasCycles(stepper) ? stepper.cycles.getConcerns?.().tickers : undefined;
 	return declared === undefined ? [] : declared;
 }
 
 /** Returns the components a stepper declares in its concerns, or an empty list where it doesn't declare cycles, concerns or components. */
 export function declaredComponents(stepper: AStepper): readonly TComponentDelegation[] {
-	const declared = hasCycles(stepper) ? stepper.cycles.getConcerns?.()?.components : undefined;
+	const declared = hasCycles(stepper) ? stepper.cycles.getConcerns?.().components : undefined;
 	return declared === undefined ? [] : declared;
 }
 
 /** Returns the page targets a stepper declares in its concerns, or an empty list where it doesn't declare cycles, concerns or targets. */
 export function declaredTargets(stepper: AStepper): readonly TConcernTargetDeclaration[] {
-	const declared = hasCycles(stepper) ? stepper.cycles.getConcerns?.()?.targets : undefined;
+	const declared = hasCycles(stepper) ? stepper.cycles.getConcerns?.().targets : undefined;
 	return declared === undefined ? [] : declared;
 }
 
 /** Returns the domains a stepper declares in its concerns, or an empty list where it doesn't declare cycles, concerns or domains. */
 export function declaredDomains(stepper: AStepper): TDomainDefinition[] {
-	const declared = hasCycles(stepper) ? stepper.cycles.getConcerns?.()?.domains : undefined;
+	const declared = hasCycles(stepper) ? stepper.cycles.getConcerns?.().domains : undefined;
 	return declared === undefined ? [] : declared;
 }
 
 /** Returns the action phrase each step states in the stepper's concerns, by the step's key, or an empty record where it declares none. */
 export function declaredPhrases(stepper: AStepper): Readonly<Record<string, string>> {
-	const declared = hasCycles(stepper) ? stepper.cycles.getConcerns?.()?.phrases : undefined;
+	const declared = hasCycles(stepper) ? stepper.cycles.getConcerns?.().phrases : undefined;
 	return declared === undefined ? {} : declared;
 }
 

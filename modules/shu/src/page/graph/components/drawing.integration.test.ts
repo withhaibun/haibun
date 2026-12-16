@@ -6,7 +6,7 @@
  * The invariants: a feed of new records into a scene at rest is drawn in a few frames and the scene rests again, and a
  * pointer resting over the canvas doesn't draw a frame. Each is a frame count over stated states, never a time.
  */
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { beforeAll, expect, test } from "vitest";
 import { mountPolymorphicPage, quadsNamed, type TMountedPage } from "../../../test/polymorphic-page.js";
 
 const NAMES = Array.from({ length: 24 }, (_, i) => `n-${i}`);
@@ -20,9 +20,8 @@ let mounted: TMountedPage;
 beforeAll(async () => {
 	mounted = await mountPolymorphicPage();
 	await mounted.feed(quadsNamed(NAMES));
+	return () => mounted.close();
 }, 90_000);
-
-afterAll(() => mounted?.close());
 
 test("a feed of new records into a scene at rest is drawn in a few frames, and the scene rests again", { timeout: 60_000 }, async () => {
 	await mounted.atRest();

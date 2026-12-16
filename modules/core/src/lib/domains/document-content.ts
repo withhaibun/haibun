@@ -122,7 +122,7 @@ export function generateDocumentMarkdown(events: THaibunEvent[], minLogLevel: TH
 				if (lastType === "technical") md += '\n<div class="h-1"></div>\n';
 				const rawTime = le.timestamp - baseTime;
 				const headingLevel = le.type === EVENT_TYPE.feature ? 1 : le.type === EVENT_TYPE.scenario ? 2 : 3;
-				const named = le.type === EVENT_TYPE.feature ? (le.featureName ?? le.featurePath) : le.type === EVENT_TYPE.scenario ? le.scenarioName : "Background";
+				const named = le.type === EVENT_TYPE.feature ? le.featureName : le.type === EVENT_TYPE.scenario ? le.scenarioName : "Background";
 				const title = le.type === EVENT_TYPE.feature ? `Feature: ${named}` : le.type === EVENT_TYPE.scenario ? `Scenario: ${named}` : named;
 				const nid = normalizeId(le.id);
 				visibleIds.add(nid);

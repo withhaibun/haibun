@@ -14,7 +14,7 @@ const make = (at: { now: number }) => {
 	return { eventLogger, world };
 };
 const SCROLL = {
-	name: "haibun.test.view.scroll_adjust",
+	name: "haibun.test.blips.scroll_adjust",
 	instrument: "span-event" as const,
 	description: "A view moved by itself after its scroll settled.",
 	unit: "px",
@@ -57,11 +57,11 @@ describe("blips: fine-grained occurrences that actuality doesn't retain", () => 
 	});
 
 	it("delivers only the names a subscriber's filter matches, by exact name or by dotted namespace", () => {
-		const HTTP = { name: "haibun.test.http.request", instrument: "span-event" as const, description: "An observed request completed." };
+		const HTTP = { name: "haibun.test.blips-http.request", instrument: "span-event" as const, description: "An observed request completed." };
 		declareBlips(SCROLL, HTTP);
 		const { world, eventLogger } = make({ now: 0 });
 		const seen: THaibunEvent[] = [];
-		eventLogger.subscribe((e) => seen.push(e), { kinds: ["blip"], names: ["haibun.test.http"] });
+		eventLogger.subscribe((e) => seen.push(e), { kinds: ["blip"], names: ["haibun.test.blips-http"] });
 		recordBlip(world, SCROLL.name, 1, { view: "a" });
 		recordBlip(world, HTTP.name);
 		expect(seen.map((e) => (e.kind === "blip" ? e.name : e.kind))).toEqual([HTTP.name]);
@@ -69,14 +69,14 @@ describe("blips: fine-grained occurrences that actuality doesn't retain", () => 
 
 	it("returns before any lookup where a filter doesn't match the name, so recording an unwatched name runs one check", () => {
 		const { world, eventLogger } = make({ now: 0 });
-		eventLogger.subscribe(() => undefined, { kinds: ["blip"], names: ["haibun.test.http"] });
+		eventLogger.subscribe(() => undefined, { kinds: ["blip"], names: ["haibun.test.blips-http"] });
 		// The name is undeclared and doesn't match the filter, so recording returns before the declaration check.
 		expect(() => recordBlip(world, "haibun.test.never.declared", 1)).not.toThrow();
 	});
 
 	it("refuses a names filter without the blip kind, since that subscriber wouldn't receive a blip", () => {
 		const { eventLogger } = make({ now: 0 });
-		expect(() => eventLogger.subscribe(() => undefined, { names: ["haibun.test.http"] })).toThrow(/kinds/);
+		expect(() => eventLogger.subscribe(() => undefined, { names: ["haibun.test.blips-http"] })).toThrow(/kinds/);
 	});
 
 	it("refuses a name that isn't declared, so a call site doesn't add a name to the vocabulary", () => {
@@ -164,7 +164,7 @@ describe("blips: fine-grained occurrences that actuality doesn't retain", () => 
 });
 
 describe("blip rollup: the aggregating listener", () => {
-	const HTTP = { name: "haibun.test.http.request", instrument: "span-event" as const, description: "An observed request completed." };
+	const HTTP = { name: "haibun.test.blips-http.request", instrument: "span-event" as const, description: "An observed request completed." };
 
 	it("counts occurrences per name while attached, as the blips domain's members", () => {
 		declareBlips(SCROLL, HTTP);

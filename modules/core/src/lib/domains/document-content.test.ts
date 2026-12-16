@@ -79,25 +79,6 @@ describe("generateDocumentMarkdown", () => {
 		expect(md).not.toContain("undefined");
 	});
 
-	it("renders Feature: with featurePath when featureName is missing", () => {
-		const events = [
-			{
-				id: "feat-1",
-				timestamp: 1000,
-				source: "haibun",
-				level: "info",
-				kind: "lifecycle",
-				stage: "start",
-				type: "feature",
-				featurePath: "/path/to/test.feature",
-				status: "running",
-			} as unknown as THaibunEvent,
-		];
-		const { md } = generateDocumentMarkdown(events, LOG_LEVEL_INFO, firstAt(events));
-		expect(md).toContain("# Feature: /path/to/test.feature");
-		expect(md).not.toContain("undefined");
-	});
-
 	it("stamps each heading with its own name, which is what a link to it can be written from", () => {
 		const md = generateDocumentMarkdown([featureEvent("/test", "Test"), scenarioEvent("5. Confirming the permit was stored")], "info", 1000).md;
 		expect(md, "the name a feature author wrote, not the id assigned while running").toContain('data-heading="5-confirming-the-permit-was-stored"');
@@ -189,35 +170,6 @@ describe("generateDocumentMarkdown", () => {
 		const { md } = generateDocumentMarkdown(parsed, LOG_LEVEL_INFO, firstAt(parsed));
 		expect(md).toContain("# Feature: My Feature");
 		expect(md).toContain("## Scenario: My Scenario");
-		expect(md).not.toContain("undefined");
-	});
-
-	it("never renders undefined in headings", () => {
-		const events = [
-			{
-				id: "feat-1",
-				timestamp: 1000,
-				source: "haibun",
-				level: "info",
-				kind: "lifecycle",
-				stage: "start",
-				type: "feature",
-				featurePath: "/test",
-				status: "running",
-			} as unknown as THaibunEvent,
-			{
-				id: "feat-1.scen-1",
-				timestamp: 2000,
-				source: "haibun",
-				level: "info",
-				kind: "lifecycle",
-				stage: "start",
-				type: "scenario",
-				scenarioName: "Test Scenario",
-				status: "running",
-			} as unknown as THaibunEvent,
-		];
-		const { md } = generateDocumentMarkdown(events, LOG_LEVEL_INFO, firstAt(events));
 		expect(md).not.toContain("undefined");
 	});
 

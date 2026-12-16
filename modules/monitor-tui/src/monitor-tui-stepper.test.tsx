@@ -2,17 +2,6 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import TuiMonitorStepper from "./monitor-tui-stepper.js";
 import { TWorld } from "@haibun/core/lib/world.js";
 
-// vi.mock replaces ink, so the tests don't write TUI output.
-vi.mock("ink", () => {
-	return {
-		render: vi.fn(() => ({ rerender: vi.fn(), unmount: vi.fn(), waitUntilExit: vi.fn(), cleanup: vi.fn() })),
-		Text: (): null => null,
-		Box: (): null => null,
-		Static: (): null => null,
-		useInput: (): null => null,
-	};
-});
-
 describe("TuiMonitorStepper", () => {
 	let stepper: TuiMonitorStepper;
 	let mockWorld: TWorld;

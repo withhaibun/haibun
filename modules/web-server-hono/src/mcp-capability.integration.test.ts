@@ -345,7 +345,7 @@ held mcp stream ends
 `,
 		};
 		const result = await passWithDefaults([feature], [...signedSteppers, HeldStreamStepper], mcpOptions(port));
-		expect(result.ok, JSON.stringify(result.featureResults?.[0]?.stepResults?.filter((step) => !step.ok))).toBe(true);
+		expect(result.ok, JSON.stringify(result.featureResults[0]?.stepResults.filter((step) => !step.ok))).toBe(true);
 	});
 
 	it("runs a signed call under what its request presented, verified over the whole request, body included", async () => {

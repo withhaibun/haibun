@@ -107,7 +107,7 @@ describe("a step's view", () => {
 
 	it("states the type a record id's step names it by", async () => {
 		const view = await opened(READ.method);
-		const params = [...(view.shadowRoot?.querySelectorAll(targetSelector(SHU_TARGETS["step-definition-param"])) ?? [])].map((dd) => dd.textContent?.replace(/\s+/g, " ").trim());
+		const params = [...(view.shadowRoot?.querySelectorAll(targetSelector(SHU_TARGETS["step-definition-param"])) ?? [])].map((dd) => dd.textContent.replace(/\s+/g, " ").trim());
 		expect(params).toContain(`${RECORD_ID} of the type {${TYPE_PARAM}} names`);
 	});
 

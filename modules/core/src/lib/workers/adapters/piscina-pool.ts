@@ -6,11 +6,11 @@
  */
 import { setFlagsFromString } from "node:v8";
 import { workerGuard } from "../../adapters/egress-gate.js";
-import { MessageChannel } from "node:worker_threads";
 import { Piscina } from "piscina";
+import { MessageChannel, type MessagePort } from "node:worker_threads";
 import { EffectRequestSchema, type TEffectReply, type TPerformEffect, type TWorkerTask } from "../domains/worker-task.js";
-import type { IWorkerPool } from "../ports.js";
 import { errorDetail } from "../../domains/util.js";
+import type { IWorkerPool } from "../ports.js";
 
 /** The most workers the pool holds, which bounds the tasks that run at once, nested ones among them. */
 export const MAX_WORKERS = 8;
@@ -42,6 +42,31 @@ const KEEP_WASM_CODE = "--no-wasm-code-gc";
 // this module loads, before a process that imports the pool compiles WebAssembly.
 setFlagsFromString(KEEP_WASM_CODE);
 
+/** A task's channel, which every pool runs a task over: the task's side takes one port, on which its input crosses first and each
+ *  effect it requests crosses after, and the caller's side performs each effect and replies on the other port. */
+/** Runs `task` over `input` by `start`, which runs the task's module with the port of its side, with `perform` performing each effect
+ *  the task requests, and returns the task's parsed output. */
+export async function runOverChannel<I, O>(task: TWorkerTask<I, O>, input: I, perform: TPerformEffect | undefined, start: (port: MessagePort) => Promise<unknown>): Promise<O> {
+	const { port1: here, port2: there } = new MessageChannel();
+	here.on("message", (message: unknown) => {
+		const { id, request } = EffectRequestSchema.parse(message);
+		const replied = (reply: TEffectReply) => here.postMessage(reply);
+		if (perform === undefined) return replied({ id, failed: `the task ${task.name} requested an effect, and its caller doesn't perform effects` });
+		perform(request).then(
+			(reply) => replied({ id, reply }),
+			(err: unknown) => replied({ id, failed: errorDetail(err) }),
+		);
+	});
+	try {
+		const running = start(there);
+		// The task parses its input, so the process passes it as its first message without parsing it again.
+		here.postMessage({ input });
+		return task.output.parse(await running);
+	} finally {
+		here.close();
+	}
+}
+
 /** How a pool holds its tasks past its bound: queued until a worker is free, or, for a resident task that holds its worker until
  *  it ends, such as a database, refused at once with its cause and remedy, so a task past the bound doesn't wait unseen. A
  *  resident task within the bound waits only while its worker starts. */
@@ -67,24 +92,10 @@ export function piscinaPool(idleMs: number, mode: TPoolMode): IWorkerPool {
 			if (mode === POOL_MODE.resident && residents >= MAX_WORKERS)
 				throw new Error(`${task.name} needs a worker, and each of the ${MAX_WORKERS} resident workers holds a task until it ends. Close a resident task first.`);
 			if (mode === POOL_MODE.resident) residents += 1;
-			const { port1: here, port2: there } = new MessageChannel();
-			here.on("message", (message: unknown) => {
-				const { id, request } = EffectRequestSchema.parse(message);
-				const replied = (reply: TEffectReply) => here.postMessage(reply);
-				if (perform === undefined) return replied({ id, failed: `the task ${task.name} requested an effect, and its caller doesn't perform effects` });
-				perform(request).then(
-					(reply) => replied({ id, reply }),
-					(err: unknown) => replied({ id, failed: errorDetail(err) }),
-				);
-			});
 			try {
-				const running: Promise<unknown> = pool.run(Piscina.move(there), { filename: task.module.href, name: "default" });
-				// The task parses its input, so the process passes it as its first message without parsing it again.
-				here.postMessage({ input });
-				return task.output.parse(await running);
+				return await runOverChannel(task, input, perform, (port) => pool.run(Piscina.move(port), { filename: task.module.href, name: "default" }));
 			} finally {
 				if (mode === POOL_MODE.resident) residents -= 1;
-				here.close();
 			}
 		},
 	};

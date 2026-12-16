@@ -125,6 +125,7 @@ import type { TServingSpace } from "./derivations/peer-spaces.js";
 import type { TWakeListener } from "./ports.js";
 import { FORKS_HAIBUN } from "./domains/permission.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 
 const READY_POLL_MS = 300;
 /** How long a launched instance or run has to respond to action.begin as ready, in ms, which the BEGIN_WITHIN_MS option declares as its default. */
@@ -430,6 +431,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 	steps = declareSteps(
 		{
 			startInstance: {
+				descriptionMedia: MEDIA_TYPE.markdown,
 				processGrants: FORKS_HAIBUN,
 				gwta: `start a haibun instance from {where: ${DOMAIN_FILE_PATH}} on port {port: ${DOMAIN_NUMBER}} as host {hostId: ${DOMAIN_NUMBER}}`,
 				description:
@@ -439,6 +441,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 				action: async ({ where, port, hostId }, step) => launchResult(await this.launchedBy(step, { ...configIn("start instance", where), port, hostId, own: {} })),
 			},
 			startInstances: {
+				descriptionMedia: MEDIA_TYPE.markdown,
 				processGrants: FORKS_HAIBUN,
 				gwta: `start haibun instances {launches: ${INSTANCE_DOMAIN.launches}} together`,
 				description:
@@ -454,6 +457,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 				},
 			},
 			provisionSpace: {
+				descriptionMedia: MEDIA_TYPE.markdown,
 				processGrants: FORKS_HAIBUN,
 				gwta: `provision the space {space: ${PEER_SPACE_DOMAIN.request}} from {template: ${DOMAIN_FILE_PATH}}`,
 				capability: SUPERVISOR_CAPABILITIES.launch,
@@ -486,6 +490,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 				},
 			},
 			reachInstance: {
+				descriptionMedia: MEDIA_TYPE.markdown,
 				gwta: `reach the steps of the haibun instance on port {port: number}`,
 				readsQualifiers: ["signingAs"],
 				description:
@@ -498,6 +503,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 				},
 			},
 			startRun: {
+				descriptionMedia: MEDIA_TYPE.markdown,
 				processGrants: FORKS_HAIBUN,
 				gwta: `start a haibun run of {where: ${DOMAIN_FILE_PATH}} matching {filter: ${RUN_DOMAIN.featureFilter}} from {from: ${DOMAIN_FILE_PATH}} on port {port: ${DOMAIN_NUMBER}} as run {run: ${RUN_DOMAIN.name}} host {hostId: ${DOMAIN_NUMBER}}`,
 				capability: SUPERVISOR_CAPABILITIES.run,
@@ -574,6 +580,7 @@ export default class InstanceStepper extends AStepper implements IHasCycles, IHa
 				action: ({ run, cursor }) => this.readRun(run, cursor),
 			},
 			waitRun: {
+				descriptionMedia: MEDIA_TYPE.markdown,
 				gwta: `wait for the haibun run {run: ${RUN_DOMAIN.name}} since {cursor: number} to end within {seconds: number} seconds`,
 				precludes: ["WebPlaywright.waitFor"],
 				capability: SUPERVISOR_CAPABILITIES.read,

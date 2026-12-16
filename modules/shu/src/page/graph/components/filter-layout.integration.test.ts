@@ -4,7 +4,7 @@
  * next change. Each record's place is read in the layout's units and the framing by where the camera stands and where each
  * record draws on the canvas, both read before the filter changes and again after the layout has come to rest.
  */
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { beforeAll, expect, test } from "vitest";
 import { Access, LinkRelations } from "@haibun/core/lib/domains/resources.js";
 import { SHU_CONCERNS } from "../../../domains/concern-targets.js";
 import type { TCameraPose } from "../domains/graph-types.js";
@@ -72,9 +72,8 @@ let mounted: TMountedPage;
 
 beforeAll(async () => {
 	mounted = await mountPolymorphicPage({ external: true });
+	return () => mounted.close();
 }, 90_000);
-
-afterAll(() => mounted?.close());
 
 /** The host's side of the graph: what it calls on the view. */
 const host = <A>(fn: (embedded: TGraphPresenter, arg: A) => void, arg: A) =>

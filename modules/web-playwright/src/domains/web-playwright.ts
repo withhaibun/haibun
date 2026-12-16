@@ -42,6 +42,7 @@ import {
 } from "./relay.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { writtenTargetOf, type TPropertyOperator } from "@haibun/core/lib/domains/domain-definition.js";
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 
 /** Every tab open in the attached browser, as a counted list. */
 const BrowserTabsListSchema = BrowserTabsSchema.extend(CountedFields);
@@ -729,6 +730,7 @@ export const WebPlaywrightDomains: TDomainDefinition[] = [
 		schema: locatorSchema,
 		properties: locatorRowProperties(DOMAIN_PAGE_ROLE),
 		description: "An ARIA role, and the accessible name it reads after ` named `, as `article named The dough` (Playwright getByRole)",
+		descriptionMedia: MEDIA_TYPE.markdown,
 	}),
 	declareDomain({
 		selectors: [DOMAIN_PAGE_TITLE],

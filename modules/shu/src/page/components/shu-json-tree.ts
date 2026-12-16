@@ -26,7 +26,7 @@ class ShuJsonTree extends ShuElement<typeof EmptyStateSchema> {
 	protected override onConnected(): void {
 		if (this.#value !== undefined) return;
 		const text = this.textContent;
-		if (text === null || text === "") throw new Error(`<${SHU_TAG.JSON_TREE}> doesn't hold the JSON text of its value. Write the value as JSON in its text.`);
+		if (text === "") throw new Error(`<${SHU_TAG.JSON_TREE}> doesn't hold the JSON text of its value. Write the value as JSON in its text.`);
 		this.#value = JSON.parse(text);
 		this.textContent = "";
 	}

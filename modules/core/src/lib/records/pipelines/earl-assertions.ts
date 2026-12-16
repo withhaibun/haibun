@@ -60,7 +60,7 @@ const heldShared = (store: TRecordReader, sets: readonly TEarlAssertions[]): Pro
 	recordsNamed(
 		store,
 		sets.flatMap(({ assertor, subject, results }) => [
-			...(assertor === undefined ? [] : [{ label: EARL_LABEL.assertor, id: assertor.id }]),
+			{ label: EARL_LABEL.assertor, id: assertor.id },
 			{ label: EARL_LABEL.testSubject, id: subject.id },
 			...results.map(({ test }) => ({ label: EARL_LABEL.testCase, id: test.id })),
 		]),

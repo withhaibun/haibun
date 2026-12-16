@@ -835,7 +835,7 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 	/** ONE path for every layout/view option: the settings element's changes and the head toggles alike: the host holds
 	 *  the (persisted) state and pushes the whole config to the scene. */
 	private setOption(change: Partial<z.infer<typeof PolymorphicStateSchema>>): void {
-		const read = this.readsAxioms;
+		const readBefore = this.readsAxioms;
 		// A reader who changes an option the scene of its last return states moves the view away from the scene; an option the scene doesn't
 		// state, such as showing the reading beside a built-in scene, keeps the view at the scene, until a return sets the option to its initial value.
 		if (Object.keys(change).some((option) => this.sceneOptions.has(option))) this.leaveScene();
@@ -843,8 +843,9 @@ class ShuPolymorphicGraphView extends ShuClusteredGraphView<typeof PolymorphicSt
 		this.configureScene();
 		// The DL view reads its axioms at once as it starts, and again where prune changes what they state; leaving it draws the
 		// scene without them.
-		if (this.readsAxioms && (!read || "prune" in change)) this.readAxioms();
-		if (read && !this.readsAxioms) this.mapAxioms();
+		const readsNow = this.readsAxioms;
+		if (readsNow && (!readBefore || "prune" in change)) this.readAxioms();
+		if (readBefore && !readsNow) this.mapAxioms();
 	}
 
 	/** Moves the view away from the scene of its last return: it no longer states one, here or in the page's address. */

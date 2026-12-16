@@ -63,6 +63,7 @@ import { WRITE_VERB } from "../lib/records/domains/unit.js";
 import { AccessQuery } from "../lib/domains/access-levels.js";
 import { VARIABLES_ACTIONS } from "./domains/variables-actions.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
+import { MEDIA_TYPE } from "../lib/domains/media-types.js";
 
 const clearVars = (vars: VariablesStepper) => async () => {
 	await vars.getWorld().shared.clear();
@@ -166,6 +167,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			action: ({ domain, superdomains }, featureStep) => this.registerSubdomainFromStatement(domain, superdomains, featureStep),
 		},
 		defineValuesSet: {
+			descriptionMedia: MEDIA_TYPE.markdown,
 			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
 			gwta: `(${SET_OPTION.ordered} )?set of {domain: ${DOMAIN_DOMAIN_NAME}} is {values:${DOMAIN_STATEMENT}}`,
 			description:
@@ -212,6 +214,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			},
 		},
 		parseUrl: {
+			descriptionMedia: MEDIA_TYPE.markdown,
 			gwta: `parse URL {url: ${DOMAIN_LINK}}`,
 			description:
 				"Reads a URL into its parts, as the URL Standard names them: its href, origin, protocol, host, hostname, port, pathname, search and hash, and each query parameter by its name. `set {what} from` holds them, so a line reads a parameter a redirect carries. Refuses text that isn't a URL.",
@@ -248,6 +251,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 			},
 		},
 		set: {
+			descriptionMedia: MEDIA_TYPE.markdown,
 			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
 			readsQualifiers: ["atAccess", "atStore"],
 			gwta: `set( ${SET_OPTION.empty})? {what: ${DOMAIN_VARIABLE_NAME}} to {value: ${DOMAIN_VALUE_TERM}}`,
@@ -261,13 +265,14 @@ class VariablesStepper extends AStepper implements IHasCycles {
 				const existing = await this.getWorld().shared.resolveVariable({ term, origin: Origin.var }, featureStep);
 				const result = trySetVariable(
 					this.getWorld().shared,
-					{ term, value: String(value.value), domain: existing?.domain ?? DOMAIN_STRING, origin: Origin.var, secret: value.secret },
+					{ term, value: String(value.value), domain: existing.domain, origin: Origin.var, secret: value.secret },
 					provenanceFromFeatureStep(featureStep),
 				);
 				return result;
 			},
 		},
 		setAs: {
+			descriptionMedia: MEDIA_TYPE.markdown,
 			contract: { actionType: OUTSIDE_ACTION.control, changes: [] },
 			readsQualifiers: ["atAccess", "atStore"],
 			gwta: `set( ${SET_OPTION.empty})? {what: ${DOMAIN_VARIABLE_NAME}} as( ${SET_OPTION.readOnly})? {domain: ${DOMAIN_DOMAIN_KEY}} to {value: ${DOMAIN_VARIABLE_VALUE}}`,
@@ -432,6 +437,7 @@ class VariablesStepper extends AStepper implements IHasCycles {
 		// Supports * as wildcard (matches any characters)
 		// Variables in pattern are interpolated: "{counter URI}*" resolves to actual value
 		matches: {
+			descriptionMedia: MEDIA_TYPE.markdown,
 			readsAt: Access.private,
 			contract: {},
 			gwta: `matches {value: ${DOMAIN_VARIABLE_VALUE}} with {pattern: ${DOMAIN_GLOB}}`,

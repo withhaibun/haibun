@@ -231,23 +231,21 @@ function buildConfigValidator(policy: TRunPolicy) {
 
 		// 2. Custom deny rule validation
 		const { dirFilters } = config;
-		if (dirFilters) {
-			dirFilters.forEach((filter, index) => {
-				const flat = { place: config.place, dir: filter.dir, access: filter.access };
+		dirFilters.forEach((filter, index) => {
+			const flat = { place: config.place, dir: filter.dir, access: filter.access };
 
-				for (const rule of policy.deny) {
-					const match = (!rule.place || rule.place === flat.place) && (!rule.dir || rule.dir === flat.dir) && (!rule.access || rule.access === flat.access);
+			for (const rule of policy.deny) {
+				const match = (!rule.place || rule.place === flat.place) && (!rule.dir || rule.dir === flat.dir) && (!rule.access || rule.access === flat.access);
 
-					if (match) {
-						ctx.addIssue({
-							code: z.ZodIssueCode.custom,
-							message: `Filter "${filter.dir}:${filter.access}" in "${config.place}": Denied by policy: ${JSON.stringify(rule)}`,
-							path: ["dirFilters", index],
-						});
-					}
+				if (match) {
+					ctx.addIssue({
+						code: z.ZodIssueCode.custom,
+						message: `Filter "${filter.dir}:${filter.access}" in "${config.place}": Denied by policy: ${JSON.stringify(rule)}`,
+						path: ["dirFilters", index],
+					});
 				}
-			});
-		}
+			}
+		});
 	});
 }
 

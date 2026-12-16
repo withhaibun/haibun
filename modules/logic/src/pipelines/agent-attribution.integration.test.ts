@@ -79,7 +79,7 @@ async function actuality() {
 	// A person's verified call rests on a chain, which a step dispatched beneath it checks for revocation through the authority.
 	const authority = new SessionAuthority(actualityClock());
 	authority.registerVerifier(stubVerifier({ verify: async () => ({ ok: false as const, error: "the test verifies no proof" }) }));
-	(world.runtime.keys ??= {})[AUTHORITY_KEY] = authority;
+	world.runtime.keys[AUTHORITY_KEY] = authority;
 	return { getWorld: () => world, steppers: world.runtime.steppers ?? [] };
 }
 

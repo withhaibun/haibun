@@ -514,7 +514,7 @@ describe("the ask and the active record", () => {
 		expect(shown.map((span) => span.querySelector("img") !== null)).toEqual([true, false]);
 		expect(shown[1]?.textContent).toBe(LEASE.name);
 		const files = inside<HTMLDetailsElement>(pane.shadowRoot, ".ask-files details");
-		expect(inside(files, "summary").textContent?.trim(), "one line states their count and names").toBe(`2 files: ${DOOR.name}, ${LEASE.name}`);
+		expect(inside(files, "summary").textContent.trim(), "one line states their count and names").toBe(`2 files: ${DOOR.name}, ${LEASE.name}`);
 		expect(files.open, "each file with its Remove is behind that line").toBe(false);
 		expect([...files.querySelectorAll("li button")].map((button) => button.getAttribute("aria-label"))).toEqual([`Remove ${DOOR.name}`, `Remove ${LEASE.name}`]);
 		await submit(pane, "what does the lease say about the door");

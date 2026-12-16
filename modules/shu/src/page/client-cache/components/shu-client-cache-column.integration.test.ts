@@ -106,8 +106,8 @@ describe("the client cache view", () => {
 		await flush();
 		return view;
 	};
-	const value = (view: ShuClientCacheColumn, id: string): string | undefined => (view.shadowRoot as ShadowRoot).querySelector(targetSelector(id))?.textContent?.trim();
-	const text = (view: ShuClientCacheColumn): string => view.shadowRoot?.textContent?.replace(/\s+/g, " ").trim() ?? "";
+	const value = (view: ShuClientCacheColumn, id: string): string | undefined => (view.shadowRoot as ShadowRoot).querySelector(targetSelector(id))?.textContent.trim();
+	const text = (view: ShuClientCacheColumn): string => view.shadowRoot?.textContent.replace(/\s+/g, " ").trim() ?? "";
 
 	it("starts with compact diagnostics and restores only the sections the reader opened", async () => {
 		const view = document.body.appendChild(new ShuClientCacheColumn());
@@ -281,7 +281,7 @@ describe("the graph the device holds", () => {
 		await deviceGraph(database).setMany([{ accessLevel: Access.private, subject: "c1", predicate: "content", object: "hello", namedGraph: "Note", timestamp: 1 }]);
 		const view = document.body.appendChild(new ShuClientCacheColumn());
 		await new Promise((r) => setTimeout(r, 300));
-		const value = (id: string): string | undefined => (view.shadowRoot as ShadowRoot).querySelector(targetSelector(id))?.textContent?.trim();
+		const value = (id: string): string | undefined => (view.shadowRoot as ShadowRoot).querySelector(targetSelector(id))?.textContent.trim();
 		expect(value(SHU_TARGETS["client-cache-graph"](`${database}-held`))).toBe("1");
 		expect(value(SHU_TARGETS["client-cache-graph"](`${database}-bound`))).toBe(String(GRAPH_BOUND));
 		expect(value(SHU_TARGETS["client-cache-graph"](`${database}-dropped`))).toBe("0");

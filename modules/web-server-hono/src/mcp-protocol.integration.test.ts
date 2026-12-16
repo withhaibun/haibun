@@ -105,7 +105,7 @@ verify mcp protocol on port ${port}
 		const result = await passWithDefaults([feature], [WebServerStepper, McpStepper, TestStepper, LogicStepper], { ...DEF_PROTO_OPTIONS, moduleOptions });
 		if (!result.ok) {
 			let errors = "";
-			for (const fr of result.featureResults || []) {
+			for (const fr of result.featureResults) {
 				for (const sr of fr.stepResults) {
 					if (!sr.ok) {
 						errors += `Step FAILED: ${sr.in} - RESULT: ${JSON.stringify(sr, (key, value) => (key === "world" || key === "shared" ? undefined : value))}\n`;

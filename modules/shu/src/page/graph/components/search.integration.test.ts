@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Page } from "playwright";
 import { mountPolymorphicPage, quadsNamed, type TMountedPage } from "../../../test/polymorphic-page.js";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { beforeAll, expect, test } from "vitest";
 
 const IDS = ["trail-a", "trail-b", "dock-c"] as const;
 const FEED = quadsNamed(IDS);
@@ -24,9 +24,8 @@ beforeAll(async () => {
 	await mounted.draws(IDS.length);
 	await mounted.page.click('shu-polymorphic-graph-view [data-concern="shu:polymorphic-settings"][data-concern-key="filters"]');
 	await mounted.page.waitForSelector('shu-graph-filter [data-concern="shu:graph-filter-search"]', { timeout: 30_000 });
+	return () => mounted.close();
 }, 120_000);
-
-afterAll(() => mounted?.close());
 
 /** The filter's search field and its count, read through the filter's own shadow root. */
 const searchState = (page: Page): Promise<{ words: string; count: string }> =>
@@ -122,7 +121,7 @@ const drawnBoxes = (mounted: TMountedPage, words: string, ids: readonly string[]
 			const marks: Record<string, TPixelBox> = {};
 			for (const id of ids) {
 				const box = drawnBy(viewEl.scene.nodeMap.get(id)?.__visual?.object);
-				if (box !== null && box !== undefined) marks[id] = box;
+				if (box !== null) marks[id] = box;
 			}
 			return {
 				chip: drawnBy(chipReading(words)),

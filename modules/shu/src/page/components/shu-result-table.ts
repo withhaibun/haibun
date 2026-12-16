@@ -102,6 +102,7 @@ export class ShuResultTable extends ShuElement<typeof ResultTableSchema> {
 			.grid-header > .th.sorted { font-weight: 700; color: var(--shu-fg); }
 			.sort-button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; }
 			.sort-button:hover { color: var(--shu-fg); text-decoration: underline; }
+			.row-item { width: 100%; }
 			.clickable-row { cursor: pointer; width: 100%; }
 			.clickable-row > .td { padding: 1px var(--shu-space-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 			.clickable-row > .td.instant { white-space: normal; text-overflow: clip; }

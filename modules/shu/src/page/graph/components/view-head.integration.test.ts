@@ -3,7 +3,7 @@
  * of itself changes. The counts and the latest step change as records arrive. A browser dispatches a click to the element
  * that holds both the press and the release, so a control that moves between them doesn't receive the click.
  */
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { beforeAll, expect, test } from "vitest";
 import { Access, SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
 import type { TCluster } from "@haibun/core/lib/quad-types.js";
 import type { TGraphPresenter } from "../../ports.js";
@@ -32,9 +32,8 @@ let mounted: TMountedPage;
 
 beforeAll(async () => {
 	mounted = await mountPolymorphicPage({ external: true, box: COLUMN });
+	return () => mounted.close();
 }, 90_000);
-
-afterAll(() => mounted?.close());
 
 /** Gives the graph its quads and clusters as its host does, and waits until the graph rests and states `stated` of itself. */
 async function show(quads: TQuadFed[], clusters: TCluster[], stated: string): Promise<void> {
@@ -43,7 +42,7 @@ async function show(quads: TQuadFed[], clusters: TCluster[], stated: string): Pr
 		{ view: VIEW, fed: quads, by: clusters },
 	);
 	await mounted.atRest();
-	await mounted.page.waitForFunction(({ view, text }) => document.querySelector(`${view} #polymorphic-counts`)?.textContent?.includes(text), { view: VIEW, text: stated });
+	await mounted.page.waitForFunction(({ view, text }) => document.querySelector(`${view} #polymorphic-counts`)?.textContent.includes(text), { view: VIEW, text: stated });
 }
 
 /** Where each control of the head is, by its page target, and where the graph below the head starts. */

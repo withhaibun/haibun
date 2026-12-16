@@ -105,7 +105,7 @@ async function called(caller: ShuStepCaller, values: Record<string, string>): Pr
 	await caller.callStep(values);
 	await caller.updateComplete;
 	const refusal = caller.shadowRoot?.querySelector("shu-refusal") as (Element & { updateComplete: Promise<unknown> }) | null;
-	if (refusal !== null && refusal !== undefined) await refusal.updateComplete;
+	if (refusal !== null) await refusal.updateComplete;
 }
 
 describe("shu-step-caller", () => {

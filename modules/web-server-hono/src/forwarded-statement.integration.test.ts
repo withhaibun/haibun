@@ -155,7 +155,7 @@ describe("a statement on another host", () => {
 		const [first, ...rest] = SHARED;
 		if (first === undefined) throw new Error("the launcher loads AuthorityStepper first");
 		const result = await passWithDefaults(lines.join("\n"), [first, LauncherKey, HostProxy, ...rest]);
-		return itemAt(result.featureResults ?? [], 0).stepResults;
+		return itemAt(result.featureResults, 0).stepResults;
 	};
 	const lastOf = async (holder: THolder, lines: string[]) => {
 		const last = (await launched(holder, lines)).at(-1);

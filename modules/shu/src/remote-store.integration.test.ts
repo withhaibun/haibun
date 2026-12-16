@@ -113,7 +113,7 @@ probe the delegated store surface
 				LogicStepper,
 			],
 		);
-		if (!result.ok) throw new Error(JSON.stringify({ failure: result.failure, steps: result.featureResults?.map((f) => f.stepResults.map((s) => [s.in, s.ok])) }, null, 2));
+		if (!result.ok) throw new Error(JSON.stringify({ failure: result.failure, steps: result.featureResults.map((f) => f.stepResults.map((s) => [s.in, s.ok])) }, null, 2));
 
 		// The satellite's naming persisted THROUGH the mounted store, and reading back through its own world store (routed to the main) finds it.
 		expect(readBack?.controller).toBe("did:site:0.1");

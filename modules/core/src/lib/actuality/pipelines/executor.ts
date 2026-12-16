@@ -314,13 +314,13 @@ export const addStepperConcerns = (world: TWorld, steppers: AStepper[]) => {
 		if (!hasCycles(stepper) || !stepper.cycles.getConcerns) continue;
 		const concerns = stepper.cycles.getConcerns();
 		const name = constructorName(stepper);
-		if (concerns?.domains) {
+		if (concerns.domains) {
 			for (const domain of concerns.domains) {
 				allDomains.push({ ...domain, stepperName: domain.stepperName ?? name });
 			}
 		}
-		if (concerns?.augment) augments.push({ stepperName: name, augment: concerns.augment });
-		if (concerns?.actorResolvers) resolving.push({ stepperName: name, resolvers: concerns.actorResolvers });
+		if (concerns.augment) augments.push({ stepperName: name, augment: concerns.augment });
+		if (concerns.actorResolvers) resolving.push({ stepperName: name, resolvers: concerns.actorResolvers });
 	}
 	const resolvers = actorResolversOf(resolving);
 	const augmented = augmentedDomains(allDomains, augments);

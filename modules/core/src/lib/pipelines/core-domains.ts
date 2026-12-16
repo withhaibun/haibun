@@ -239,12 +239,14 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 		schema: z.string(),
 		written: true,
 		description: "The text of a line comment after `;;`, as written in the feature. Actuality doesn't act on it.",
+		descriptionMedia: MEDIA_TYPE.markdown,
 	}),
 	declareDomain({ selectors: [DOMAIN_ROUTE], schema: NameSchema, description: "The path at which a web server serves a resource, such as /shu." }),
 	declareDomain({
 		selectors: [DOMAIN_BEARER_TOKEN],
 		schema: NameSchema,
 		description: "A token sent as `Authorization: Bearer` (RFC 6750). It grants its holder the access it carries.",
+		descriptionMedia: MEDIA_TYPE.markdown,
 	}),
 	declareDomain({
 		selectors: [DOMAIN_PERSISTED_TYPES],
@@ -273,6 +275,7 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 		selectors: [DOMAIN_HELD_ACTIONS],
 		schema: listedSchema(z.string().min(1), "action"),
 		description: "The actions a statement is narrowed to, such as `Read:public` or `WebPlaywright:attach`, given as a list or as text separated by commas.",
+		descriptionMedia: MEDIA_TYPE.markdown,
 	}),
 	individualRefDomain(DOMAIN_SIGNING_KEY, PRINCIPAL_DOMAIN, z.string().min(1), "The did:key of a key this process holds, which requests to other hosts are signed with."),
 	// A line names a level by its word, as written. A read at `all` returns records at every level; a record is stored at a level, so a
@@ -364,6 +367,7 @@ const getCoreDomainDefinitions = (world: TWorld): TDomainDefinition[] => [
 		selectors: [DOMAIN_ACTIONS],
 		schema: listedSchema(z.string().min(1), "action"),
 		description: "The actions a caller holds or a delegation allows, such as `Read:public` or `WebPlaywright:attach`, given as a list or as text separated by commas.",
+		descriptionMedia: MEDIA_TYPE.markdown,
 	}),
 	declareDomain({
 		selectors: [DOMAIN_INDIVIDUAL_ADDRESS],

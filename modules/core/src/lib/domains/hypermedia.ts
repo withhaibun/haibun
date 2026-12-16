@@ -393,7 +393,7 @@ export function buildConcernCatalog(domains: Record<string, TRegisteredDomain>, 
 		const label = topology.persistedAs;
 
 		if (!topology.id) throw new Error(`persisted domain "${label}" (${domainKey}) is missing required "id" field`);
-		if (!topology.properties || Object.keys(topology.properties).length === 0) throw new Error(`persisted domain "${label}" (${domainKey}) doesn't have properties`);
+		if (Object.keys(topology.properties).length === 0) throw new Error(`persisted domain "${label}" (${domainKey}) doesn't have properties`);
 
 		const propertiesByRel = new Map([...Map.groupBy(Object.entries(topology.properties), ([, def]) => relOf(def))].map(([rel, held]) => [rel, held.map(([field]) => field)]));
 
@@ -660,7 +660,7 @@ export function buildResourceRels(domains: Record<string, TRegisteredDomain>): R
 		countedBy.set(type, counted);
 		uniqueFields.set(type, uniqueFieldsOf(type, topology));
 		const rels: Record<string, string> = {};
-		for (const [field, def] of topology.properties === undefined ? [] : Object.entries(topology.properties)) {
+		for (const [field, def] of Object.entries(topology.properties)) {
 			rels[field] = relOf(def);
 		}
 		// Universal rdfs:label: every persisted type may carry a `label` that titles it (the explicit, type-agnostic
@@ -916,7 +916,8 @@ export function getJsonLdContext(domains: Record<string, TRegisteredDomain>, hai
 		const sp = rel ? subPropertyOfRel(rel) : undefined;
 		if (sp === undefined) return undefined;
 		const parentIri = (parent: string): string => {
-			const iri: string | undefined = REL_CONTEXT[parent as TRel];
+			// `parent` is a name a declaration states, which REL_CONTEXT may not hold.
+			const iri = (REL_CONTEXT as Readonly<Record<string, string | undefined>>)[parent];
 			if (iri === undefined) throw new Error(`LinkRelations ${String(rel)} states subPropertyOf ${parent}, which isn't a LinkRelations rel; declare ${parent} in LinkRelations`);
 			return iri;
 		};

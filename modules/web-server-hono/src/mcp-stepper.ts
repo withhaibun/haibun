@@ -12,6 +12,7 @@ import { serveMcp, type TMcpParts } from "./pipelines/mcp.js";
 import { heldServer, listeningPorts, servedVersion } from "./root.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 
 /** The path of the MCP endpoint, which its MCP_PATH option declares as its default. */
 const MCP_PATH = "/mcp";
@@ -108,6 +109,7 @@ export default class McpStepper extends AStepper implements IHasOptions, IHasCyc
 
 	steps = declareSteps({
 		serveMcpTools: {
+			descriptionMedia: MEDIA_TYPE.markdown,
 			gwta: `serve mcp tools at {path: ${DOMAIN_ROUTE}}`,
 			description:
 				"Serves each of actuality's steps the caller holds as a tool on the feature's web server at the path, a tool's call running through the server's dispatch, verified as an `/rpc` call is. The endpoint listens on its own PORT, else on the web server's port, which it then shares, else on its own port.",

@@ -24,7 +24,7 @@ export const namedConfig = (word: string, fs: TFileSystem): string | undefined =
 /** Returns the configuration file a run reads. The first base that names a config gives that file. The working directory's
  *  config.json is the fallback. */
 export function configFileFrom(bases: TBase, fs: TFileSystem): string {
-	const found = bases?.map((base) => namedConfig(base, fs)).find((config) => config !== undefined);
+	const found = bases.map((base) => namedConfig(base, fs)).find((config) => config !== undefined);
 	return found === undefined ? "./config.json" : found;
 }
 
@@ -79,8 +79,8 @@ function readSpecl(file: string, fs: TConfigFiles, passed: readonly string[]): T
 /** Returns the configuration the bases name: a JSON config file, or the config.json of a directory. Throws where the bases
  *  name more than one configuration, or where the configuration doesn't read or parse. */
 export function getConfigFromBase(bases: TBase, fs: TConfigFiles): TSpecl {
-	const found = bases?.filter((base) => namedConfig(base, fs) !== undefined);
-	if (found?.length > 1) throw new Error(`the bases name several configurations: ${found.join(", ")}. Name one of them with --config.`);
+	const found = bases.filter((base) => namedConfig(base, fs) !== undefined);
+	if (found.length > 1) throw new Error(`the bases name several configurations: ${found.join(", ")}. Name one of them with --config.`);
 	const f = configFileFrom(bases, fs);
 	return readSpecl(f, fs, []);
 }

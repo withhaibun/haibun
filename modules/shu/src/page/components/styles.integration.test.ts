@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { beforeAll, expect, test } from "vitest";
 import type { Page } from "playwright";
 import { builtEntry, openTestPage, type TTestPage } from "../../test/test-page.js";
 import { SHU_BASE, SHU_ICON_BUTTON, SHU_TOKENS } from "./styles.js";
@@ -30,9 +30,8 @@ beforeAll(async () => {
 	await mounted.page.goto(mounted.url);
 	await mounted.page.waitForFunction(() => customElements.get("shu-field") !== undefined);
 	await showControls(mounted.page);
+	return () => mounted.close();
 }, 30_000);
-
-afterAll(() => mounted?.close());
 
 test("inherits reading typography across a shadow root while retaining monospace identifiers and usable native controls", async () => {
 	const sizes = await mounted.page.locator("main").evaluate((host) => {

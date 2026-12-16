@@ -282,7 +282,7 @@ class ReadsWidgets extends AStepper implements IHasCycles {
 describe("the EARL assertions of an assumed step's claims", () => {
 	it("records each claim about a record the step wrote as an assertion the step made, by the record's typed CURIE", { timeout: 60_000 }, async () => {
 		const result = await passWithDefaults("read a widget\n", [ReadsWidgets, LogicStepper]);
-		const claims = result.featureResults?.[0]?.stepResults.at(-1)?.contract?.assumed;
+		const claims = result.featureResults[0]?.stepResults.at(-1)?.contract?.assumed;
 		expect(claims?.map(({ test, verdict }) => [test, verdict])).toEqual([
 			["the Widget has its name", VERDICT.unknown],
 			["the Widget is consistent with the ontology", VERDICT.proved],

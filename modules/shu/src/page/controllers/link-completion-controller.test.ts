@@ -33,7 +33,7 @@ describe("a typed link's completion in a field", () => {
 		const { field, links } = writing("Bake once [the oven:requires", (draft) => (searched.push(draft.words), Promise.resolve({ hits: [OVEN] })));
 		await links.read(field);
 		expect(searched).toEqual(["the oven"]);
-		expect([...shown(links).querySelectorAll('[role="option"]')].map((option) => option.textContent?.trim().replace(/\s+/g, " "))).toEqual(["Heat the oven Action"]);
+		expect([...shown(links).querySelectorAll('[role="option"]')].map((option) => option.textContent.trim().replace(/\s+/g, " "))).toEqual(["Heat the oven Action"]);
 		const enter = new KeyboardEvent("keydown", { key: "Enter", cancelable: true });
 		expect(links.keydown(enter)).toBe(true);
 		expect(enter.defaultPrevented).toBe(true);
@@ -46,7 +46,7 @@ describe("a typed link's completion in a field", () => {
 		await links.read(field);
 		const list = shown(links);
 		expect(list.querySelector('[role="option"] mark')?.textContent).toBe("heat-ov");
-		expect(list.querySelector('[role="option"]')?.textContent?.trim().replace(/\s+/g, " ")).toBe("heat-oven-1 Action");
+		expect(list.querySelector('[role="option"]')?.textContent.trim().replace(/\s+/g, " ")).toBe("heat-oven-1 Action");
 		expect(list.querySelector('[role="status"]')?.textContent).toBe(TYPE_MORE);
 		links.pick(0);
 		expect(field.value).toBe("Bake once [Heat the oven](#Action:heat-oven-1)");

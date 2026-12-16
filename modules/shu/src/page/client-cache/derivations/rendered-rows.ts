@@ -32,7 +32,7 @@ export function asRendered(row: TActualityRow): TEventRecord {
 
 /** What a step produced, as a view renders it. */
 function producedRecord(row: TActualityRow): TEventRecord {
-	const seqPath = row.under?.length ? row.under : undefined;
+	const seqPath = row.under.length ? row.under : undefined;
 	return {
 		id: row.id,
 		kind: "artifact",

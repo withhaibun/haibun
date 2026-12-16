@@ -38,7 +38,7 @@ const input = (combo: TCombobox): HTMLInputElement => {
 async function offered(combo: TCombobox): Promise<string[]> {
 	await combo.updateComplete;
 	// The option the control holds carries a mark, which isn't part of what it is called.
-	return Array.from(combo.shadowRoot?.querySelectorAll<HTMLElement>('ul[role="listbox"] li') ?? []).map((item) => (item.textContent?.trim() ?? "").replace("✓", ""));
+	return Array.from(combo.shadowRoot?.querySelectorAll<HTMLElement>('ul[role="listbox"] li') ?? []).map((item) => item.textContent.trim().replace("✓", ""));
 }
 
 describe("the combobox", () => {
@@ -91,7 +91,7 @@ describe("the combobox", () => {
 		const combo = await aCombobox();
 		input(combo).dispatchEvent(new FocusEvent("focus"));
 		expect(await offered(combo), "the reader is offered every option").toEqual(["Email", "File"]);
-		const file = Array.from(combo.shadowRoot?.querySelectorAll<HTMLElement>('ul[role="listbox"] li') ?? []).find((item) => item.textContent?.includes("File"));
+		const file = Array.from(combo.shadowRoot?.querySelectorAll<HTMLElement>('ul[role="listbox"] li') ?? []).find((item) => item.textContent.includes("File"));
 		file?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
 		await combo.updateComplete;
 		expect(combo.value, "the option the reader picked").toBe("file-domain");

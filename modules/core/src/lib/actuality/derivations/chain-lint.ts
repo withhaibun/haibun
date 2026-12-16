@@ -8,7 +8,8 @@
  */
 import { FEATURE_EVIDENCE, LINT_FINDING, type TFeatureEntry, type TLintFinding } from "../../domains/goal-resolution.js";
 import { OPEN_DECLARATION, type TOpenDeclaration } from "../../transport/domains/rpc-wire.js";
-import type { TStatedRule } from "../../steps/domains/stepper.js";
+import type { TStatedRule, TWaypointRule } from "../../steps/domains/stepper.js";
+import { OUTSIDE_ACTION } from "../../domains/vocabularies.js";
 import type { TSourceLink } from "../../domains/source-link.js";
 import { LEVEL_STATUS, type TLevelStatus } from "../domains/level-status.js";
 import type { TCause, TFeatureTrace } from "../domains/feature-trace.js";
@@ -60,16 +61,20 @@ export function ruleDeclaration(rule: Pick<TStatedRule, "source">, link: TLinkLi
 	return declarationRemedy(source === undefined ? null : source);
 }
 
+/** Whether a waypoint's proof reads the environment outside the store: a line of it is an outside check, such as a service that responds
+ *  or a file the file system holds. The environment establishes such a waypoint, so no feature or wayfare needs to. */
+export const readsEnvironment = ({ proof }: Pick<TWaypointRule, "proof">): boolean => proof.some(({ action }) => action.step.contract?.actionType === OUTSIDE_ACTION.check);
+
 // U-DECISION: `unused-waypoint` reads the waypoints a feature states, since a library's waypoints and the saved ones serve features of
-// other configs, so one config that doesn't use one of them states nothing about it. `unestablished-waypoint` reads a waypoint without a
-// wayfare, since a waypoint's wayfare establishes it where its proof doesn't hold.
+// other configs, so one config that doesn't use one of them states nothing about it. `unestablished-waypoint` stays a finding and doesn't
+// refuse the rules as they load, since a waypoint without a wayfare also checks what a feature's own lines before it made hold.
 /** The findings of the chain lint over `features` and `rules`, the rules of every scope, each with the remedy that opens its declaration
  *  through `link`. */
-export function chainFindings(features: readonly TFeatureEntry[], rules: readonly TStatedRule[], link: TLinkLine): TLintFinding[] {
+export function chainFindings(features: readonly TFeatureEntry[], rules: readonly TWaypointRule[], link: TLinkLine): TLintFinding[] {
 	const waypoints = rules.filter(({ after }) => after === undefined);
 	const unestablished = waypoints.flatMap((rule): TLintFinding[] => {
 		const usedBy = usersOf(features, rule.outcome);
-		if (rule.wayfare.length > 0 || usedBy.length === 0 || establishersOf(features, rule.outcome).length > 0) return [];
+		if (rule.wayfare.length > 0 || usedBy.length === 0 || readsEnvironment(rule) || establishersOf(features, rule.outcome).length > 0) return [];
 		return [{ kind: LINT_FINDING.UNESTABLISHED_WAYPOINT, waypoint: rule.outcome, usedBy, remedy: ruleDeclaration(rule, link) }];
 	});
 	const unused = waypoints

@@ -9,7 +9,8 @@ import { LEVEL_STATUS } from "../domains/level-status.js";
 import { CAUSE, type TCause } from "../domains/feature-trace.js";
 import { OPEN_DECLARATION } from "../../transport/domains/rpc-wire.js";
 import type { TDeclaredLine } from "../../domains/source-link.js";
-import type { TStatedRule } from "../../steps/domains/stepper.js";
+import type { TFeatureStep, TWaypointRule } from "../../steps/domains/stepper.js";
+import { OUTSIDE_ACTION } from "../../domains/vocabularies.js";
 import { chainFindings, establishersOf, featureEntry, ruleDeclaration, usersOf } from "./chain-lint.js";
 
 const linkOf = ({ path, lineNumber }: TDeclaredLine) => ({ package: "@haibun/example", path, line: lineNumber, href: `https://example.org${path}#L${lineNumber}` });
@@ -21,14 +22,17 @@ const TRACE = { path: "/features/a.feature.ts", passed: false, source: undefined
 const CAUSE_SOURCE: TCause = { kind: CAUSE.source, of: "/features/a.feature.ts", was: "a", now: "b", age: 1 };
 const AT = { path: "/features/a.feature.ts", name: "A" };
 
+/** A parsed line whose step's contract states `actionType`, or none. */
+const line = (text: string, actionType?: string) => ({ in: text, seqPath: [0, 1], action: { step: { contract: { actionType } } } }) as unknown as TFeatureStep;
+
 /** A waypoint's rule with `outcome`, a wayfare where `wayfare` states its lines, stated at line `lineNumber` of `path`, in `scope` where
- *  a feature states it. */
-const rule = (outcome: string, wayfare: string[], path: string, lineNumber: number, scope?: string): TStatedRule => ({
+ *  a feature states it, proved by `proof`. */
+const rule = (outcome: string, wayfare: string[], path: string, lineNumber: number, scope?: string, proof: TFeatureStep[] = [line("a read")]): TWaypointRule => ({
 	outcome,
 	description: outcome,
 	pattern: outcome,
-	proof: [],
-	wayfare: wayfare.map((line) => ({ in: line, source: { path } })),
+	proof,
+	wayfare: wayfare.map((text) => line(text)),
 	source: { path, lineNumber },
 	library: scope === undefined ? "@haibun/example" : scope,
 	...(scope === undefined ? {} : { scope }),
@@ -70,11 +74,12 @@ describe("the chain lint", () => {
 		declaration: linkOf({ path, lineNumber: 1 }),
 	});
 	const features = [
-		feature("/features/a.feature.ts", ["Library", "Stated", "Reached"], [], FEATURE_EVIDENCE.trace),
+		feature("/features/a.feature.ts", ["Library", "Responds", "Stated", "Reached"], [], FEATURE_EVIDENCE.trace),
 		feature("/features/b.feature.ts", [], ["Reached"], FEATURE_EVIDENCE.none),
 	];
 	const rules = [
 		rule("Library", [], "/waypoints/backgrounds/library.feature.ts", 2),
+		rule("Responds", [], "/waypoints/backgrounds/library.feature.ts", 6, undefined, [line("the service responds", OUTSIDE_ACTION.check)]),
 		rule("Ensured", ["make it"], "/waypoints/backgrounds/library.feature.ts", 4),
 		rule("Stated", ["make it"], "/features/a.feature.ts", 6, "/features/a.feature.ts"),
 		rule("Reached", [], "/features/b.feature.ts", 3, "/features/b.feature.ts"),
@@ -88,7 +93,10 @@ describe("the chain lint", () => {
 
 	it("finds an unestablished waypoint, an unused waypoint a feature states, and a feature without a recorded verdict, each opening its declaration", () => {
 		const declared = (path: string, lineNumber: number) => ({ do: OPEN_DECLARATION, source: linkOf({ path, lineNumber }) });
-		expect(chainFindings(features, rules, linkOf), "a library's unused waypoint serves other configs, and a wayfare establishes its waypoint").toEqual([
+		expect(
+			chainFindings(features, rules, linkOf),
+			"a library's unused waypoint serves other configs, a wayfare establishes its waypoint, and the environment one whose proof checks it",
+		).toEqual([
 			{ kind: LINT_FINDING.UNESTABLISHED_WAYPOINT, waypoint: "Library", usedBy: ["/features/a.feature.ts"], remedy: declared("/waypoints/backgrounds/library.feature.ts", 2) },
 			{ kind: LINT_FINDING.UNUSED_WAYPOINT, waypoint: "Idle", remedy: declared("/features/b.feature.ts", 8) },
 			{ kind: LINT_FINDING.FEATURE_WITHOUT_EVIDENCE, feature: "/features/b.feature.ts", remedy: declared("/features/b.feature.ts", 1) },

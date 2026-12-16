@@ -718,7 +718,7 @@ export class ShuColumnPane extends ShuElement<typeof ColumnPaneSchema> {
 		setAccessible(this, { role: "region" });
 		this.dataset.concern = SHU_CONCERNS.pane;
 		this.dataset.concernKey = this.dataset.columnKey ?? columnType;
-		const controlsActive = !!this.columnView?.hasAttribute?.(SHU_ATTR.SHOW_CONTROLS);
+		const controlsActive = !!this.columnView?.hasAttribute(SHU_ATTR.SHOW_CONTROLS);
 		this.toggleAttribute(SHU_ATTR.DATA_CONTROLS_ON, controlsActive);
 		// The title's tooltip states each state the pane holds where it stands, and its expanded state whether the pane is open.
 		const stateTitle = paneStateTitle(

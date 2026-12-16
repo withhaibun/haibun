@@ -444,16 +444,14 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 		this.needsRestack = false;
 		const cardEls = Array.from(this.renderRoot.querySelectorAll<HTMLElement>(targetSelector(SHU_TARGETS["annotation-card"])));
 		if (cardEls.length !== this.placedCards.length) return;
-		let changed = false;
 		let cursor = -Infinity;
 		const next = this.placedCards.map((card, i) => {
 			const height = itemAt(cardEls, i).getBoundingClientRect().height;
 			const top = Math.max(card.idealTop, cursor);
 			cursor = top + height + CARD_GAP;
-			if (top !== card.top) changed = true;
 			return { ...card, top };
 		});
-		if (changed) this.placedCards = next;
+		if (next.some((card, i) => card.top !== itemAt(this.placedCards, i).top)) this.placedCards = next;
 	}
 
 	private applyAnnotations(): void {
@@ -762,7 +760,7 @@ export class ShuAnnotatedBody extends ShuElement<typeof AnnotatedBodySchema> {
 
 	/** Returns the alignment of the text `container` renders with the stored text it renders. */
 	#alignment(container: HTMLElement): TTextAlignment {
-		const rendered = container.textContent ?? "";
+		const rendered = container.textContent;
 		const held = this.#aligned;
 		if (held !== undefined && held.stored === this.content && held.rendered === rendered) return held;
 		this.#aligned = alignTexts(this.content, rendered);

@@ -106,8 +106,8 @@ export function activate(context: ExtensionContext) {
 			if (!client) return;
 
 			const args: Record<string, string | number> = {};
-			const properties = tool.inputSchema?.properties || {};
-			const required = tool.inputSchema?.required || [];
+			const properties = tool.inputSchema.properties || {};
+			const required = tool.inputSchema.required || [];
 
 			for (const [propName, propDef] of Object.entries(properties)) {
 				const isRequired = required.includes(propName);
@@ -186,19 +186,12 @@ function parseServerError(error: unknown): { type: string; message: string; acti
 	return { type: "unknown", message: "Check Output channel for details", action: "View Output" };
 }
 
-// File reveal logic with retries
+/** Reveals the active haibun file in the configuration tree, once the tree has had time to populate. */
 function revealCurrentFile() {
-	// Try to reveal even if client is undefined (using cached tree data)
 	const editor = window.activeTextEditor;
-	if (editor && (editor.document.languageId === "haibun" || editor.document.fileName.endsWith(".feature.ts")) && configProvider) {
+	if (editor && (editor.document.languageId === "haibun" || editor.document.fileName.endsWith(".feature.ts"))) {
 		const filePath = editor.document.uri.fsPath;
-		setTimeout(() => {
-			if (configProvider.revealFile && configProvider.revealFile(filePath)) {
-				// Success
-			} else {
-				// outputChannel?.appendLine(`[Reveal] Pending tree population for ${path.basename(filePath)}`);
-			}
-		}, 500);
+		setTimeout(() => configProvider.revealFile(filePath), 500);
 	}
 }
 

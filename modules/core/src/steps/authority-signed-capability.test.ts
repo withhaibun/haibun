@@ -104,8 +104,8 @@ holding capability cap at "urn:res:1", note on "${TEST_NODE_LABEL}" "node-1" wit
 
 		const result = await testWithWorld(world, [feature], STEPPERS);
 		if (!result.ok) {
-			const steps = result.featureResults?.flatMap((fr) => fr.stepResults.map((sr) => `${sr.in}: ${sr.ok}${sr.ok ? "" : `, ${sr.errorMessage}`}`)) ?? [];
-			throw new Error(`failure: ${result.failure?.error?.message ?? "none"}\n${steps.join("\n")}`);
+			const steps = result.featureResults.flatMap((fr) => fr.stepResults.map((sr) => `${sr.in}: ${sr.ok}${sr.ok ? "" : `, ${sr.errorMessage}`}`));
+			throw new Error(`failure: ${result.failure?.error.message ?? "none"}\n${steps.join("\n")}`);
 		}
 		expect(result.ok).toBe(true);
 
@@ -135,7 +135,7 @@ holding capability cap at "urn:res:2", note on "${TEST_NODE_LABEL}" "node-1" wit
 		};
 		const result = await testWithWorld(world, [feature], STEPPERS);
 		expect(result.ok).toBe(false);
-		const refusals = result.featureResults?.flatMap((fr) => fr.stepResults.flatMap((sr) => (sr.ok ? [] : [sr.errorMessage]))) ?? [];
+		const refusals = result.featureResults.flatMap((fr) => fr.stepResults.flatMap((sr) => (sr.ok ? [] : [sr.errorMessage])));
 		expect(refusals.join("\n")).toContain("the call exceeds the capability by target: it states urn:res:2");
 		expect(await readUpTo(world.shared.getStore(), { accessLevel: AccessQuery.all, label: NOTE_LABEL }, MAX_PAGE_ROWS)).toHaveLength(0);
 	});
@@ -151,7 +151,7 @@ holding capability cap at "urn:res:2", note on "${TEST_NODE_LABEL}" "node-1" wit
 		expect((await holding(8080)).ok, "a port within the caveat's range").toBe(true);
 		const result = await holding(9000);
 		expect(result.ok).toBe(false);
-		const refusals = result.featureResults?.flatMap((fr) => fr.stepResults.flatMap((sr) => (sr.ok ? [] : [sr.errorMessage]))) ?? [];
+		const refusals = result.featureResults.flatMap((fr) => fr.stepResults.flatMap((sr) => (sr.ok ? [] : [sr.errorMessage])));
 		expect(refusals.join("\n")).toContain("is refused by the capability's PortRangeCaveat");
 	});
 

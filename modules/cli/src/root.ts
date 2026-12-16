@@ -18,7 +18,7 @@ import * as actualities from "./adapters/actualities.js";
 import { fileSystem, processes } from "./adapters/processes.js";
 import { permission, suiteLanes } from "./adapters/suite.js";
 import { suiteRecordsStore } from "./adapters/suite-records.js";
-import { dockerContainers } from "./adapters/docker-containers.js";
+import { dockerContainers, runFile } from "./adapters/docker-containers.js";
 import { spaceFiles, wakeListeners } from "./adapters/spaces.js";
 import type { TCliPorts, TContainerPorts, THosts, TSupervisorPorts } from "./ports.js";
 import path from "node:path";
@@ -67,4 +67,4 @@ export const supervisorPorts: TSupervisorPorts = { fs: fileSystem, actualities, 
 export const locatedBase = (named: string, from: string): string => (namesPackage(named) ? supervisorPorts.fs.packageLocation(named, from) : path.resolve(from, named));
 
 /** The containers a feature starts, through `docker`, the clock that times their readiness, and the log of each stage. */
-export const containerPorts = (logged: TContainerPorts["logged"]): TContainerPorts => ({ containers: dockerContainers, clock: actualityClock(), logged });
+export const containerPorts = (logged: TContainerPorts["logged"]): TContainerPorts => ({ containers: dockerContainers(runFile), clock: actualityClock(), logged });

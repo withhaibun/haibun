@@ -1,7 +1,4 @@
-import { vitest, describe, it, expect, vi } from "vitest";
-import { afterEach } from "node:test";
-
-vitest.useFakeTimers();
+import { afterAll, afterEach, describe, it, expect, onTestFinished, vi } from "vitest";
 import { OK } from "@haibun/core/lib/domains/protocol.js";
 import { getDefaultWorld } from "@haibun/core/lib/test/lib.js";
 import StorageMem from "./storage-mem-stepper.js";
@@ -10,7 +7,8 @@ import { describeStorage } from "@haibun/domain-storage/test/storage-conformance
 // The capture key is the WORLD's own tag.key (getCaptureLocation reads loc.tag.key); assert against that, never a
 // separately-imported Timer.key: a different value when the module loads twice under vitest (its own static startTime).
 
-vi.spyOn(process, "cwd").mockReturnValue("/");
+const cwd = vi.spyOn(process, "cwd").mockReturnValue("/");
+afterAll(() => cwd.mockRestore());
 
 // What this storage shares with every other is the specification below; what is here is its own: the base files a test
 // hands it, and the steppers that read through it.
@@ -38,12 +36,14 @@ describe("AStorage steppers", () => {
 		const world = getDefaultWorld();
 		await storageMem.setWorld(world, []);
 		storageMem.volume.writeFileSync("/test.txt", "hello world");
-		const res = await storageMem.steps.readFile?.action({ where: "/test.txt" });
+		const res = await storageMem.steps.readFile.action({ where: "/test.txt" });
 		expect(res.ok).toBe(true);
 		expect(res.products?.contents).toEqual("hello world");
 	});
 
 	it("fileIsRecent verifies file age", async () => {
+		vi.useFakeTimers();
+		onTestFinished(() => void vi.useRealTimers());
 		const storageMem = new StorageMem();
 		const world = getDefaultWorld();
 		await storageMem.setWorld(world, []);
@@ -51,7 +51,7 @@ describe("AStorage steppers", () => {
 		storageMem.volume.writeFileSync("/recent.txt", "new");
 
 		// Should pass for 1 minute
-		let res = await storageMem.steps.fileIsRecent?.action({ where: "/recent.txt", minutes: 1 });
+		let res = await storageMem.steps.fileIsRecent.action({ where: "/recent.txt", minutes: 1 });
 		expect(res).toEqual(OK);
 
 		// Advance time by 5 minutes
@@ -59,11 +59,11 @@ describe("AStorage steppers", () => {
 		vi.setSystemTime(now + 5 * 60 * 1000);
 
 		// Should fail for 2 minutes
-		res = await storageMem.steps.fileIsRecent?.action({ where: "/recent.txt", minutes: 2 });
+		res = await storageMem.steps.fileIsRecent.action({ where: "/recent.txt", minutes: 2 });
 		expect(res.ok).toBe(false);
 
 		// Should pass for 10 minutes
-		res = await storageMem.steps.fileIsRecent?.action({ where: "/recent.txt", minutes: 10 });
+		res = await storageMem.steps.fileIsRecent.action({ where: "/recent.txt", minutes: 10 });
 		expect(res).toEqual(OK);
 	});
 

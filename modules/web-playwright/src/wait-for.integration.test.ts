@@ -64,7 +64,7 @@ describe("wait for", () => {
 		const content = [`go to the "http://127.0.0.1:${port}/" webpage`, "An uncaught error includes its function and file in the failed step.", click].join("\n");
 		try {
 			const result = await failWithDefaults([{ path: "/features/page-error.feature", content }], steppers, { options: TEST_BASE_OPTIONS, moduleOptions });
-			const failed = result.featureResults?.[0]?.stepResults.find((step) => !step.ok);
+			const failed = result.featureResults[0]?.stepResults.find((step) => !step.ok);
 			expect(failed?.in).toBe(click);
 			expect(JSON.stringify(failed)).toContain(message);
 			expect(JSON.stringify(failed)).toMatch(/at throwFromPage.*http:\/\/127\.0\.0\.1:/);
@@ -98,7 +98,7 @@ describe("wait for", () => {
 		];
 		try {
 			const result = await passWithDefaults([{ path: "/features/activation.feature", content: lines.join("\n") }], steppers, { options: TEST_BASE_OPTIONS, moduleOptions });
-			expect(result.ok, JSON.stringify(result.featureResults?.[0]?.stepResults.filter((step) => !step.ok))).toBe(true);
+			expect(result.ok, JSON.stringify(result.featureResults[0]?.stepResults.filter((step) => !step.ok))).toBe(true);
 		} finally {
 			server.close();
 		}
@@ -108,7 +108,7 @@ describe("wait for", () => {
 		const until = `until variable absent.count is more than "0" within "${TIMEOUT_MS}ms"`;
 		const features = [{ path: "/features/wait.feature", content: `set absent as page-concern to "t:absent"\n${until}\n` }];
 		const res = await failWithDefaults(features, steppers, { options: TEST_BASE_OPTIONS, moduleOptions });
-		const failed = res.featureResults?.[0]?.stepResults.find((step) => !step.ok);
+		const failed = res.featureResults[0]?.stepResults.find((step) => !step.ok);
 		expect(failed?.in, "the waited-for comparison is the step that failed").toBe(`variable absent.count is more than "0"`);
 		expect(JSON.stringify(failed), "and the refusal states the comparison that didn't hold").toContain("differs");
 	});
@@ -129,7 +129,7 @@ describe("wait for", () => {
 		].join("\n");
 		try {
 			const res = await failWithDefaults([{ path: "/features/attributes.feature", content }], steppers, { options: TEST_BASE_OPTIONS, moduleOptions });
-			const steps = res.featureResults?.[0]?.stepResults ?? [];
+			const steps = res.featureResults[0]?.stepResults ?? [];
 			expect(steps.find((step) => step.in === present)?.ok, "the existing URL matches its extension").toBe(true);
 			expect(steps.find((step) => step.in === absent)?.ok, "a missing target doesn't match the empty string").toBe(false);
 		} finally {
@@ -153,7 +153,7 @@ describe("wait for", () => {
 		].join("\n");
 		try {
 			const res = await passWithDefaults([{ path: "/features/ordered.feature", content }], steppers, { options: TEST_BASE_OPTIONS, moduleOptions });
-			expect(res.ok, JSON.stringify(res.featureResults?.[0]?.stepResults.filter((step) => !step.ok))).toBe(true);
+			expect(res.ok, JSON.stringify(res.featureResults[0]?.stepResults.filter((step) => !step.ok))).toBe(true);
 		} finally {
 			server.close();
 		}
@@ -174,7 +174,7 @@ describe("wait for", () => {
 		].join("\n");
 		try {
 			const res = await failWithDefaults([{ path: "/features/frame.feature", content }], steppers, { options: TEST_BASE_OPTIONS, moduleOptions });
-			const outcome = (line: string) => res.featureResults?.[0]?.stepResults.findLast((step) => step.in === line)?.ok;
+			const outcome = (line: string) => res.featureResults[0]?.stepResults.findLast((step) => step.in === line)?.ok;
 			expect(outcome(inFrame), "found in the frame").toBe(true);
 			expect(outcome(inPage), "and not in the page that frames it").toBe(false);
 		} finally {
@@ -201,7 +201,7 @@ chip.addEventListener("mouseenter", () => preview.hidden = false); chip.addEvent
 		].join("\n");
 		try {
 			const res = await failWithDefaults([{ path: "/features/hover.feature", content }], steppers, { options: TEST_BASE_OPTIONS, moduleOptions });
-			const outcome = (inner: string) => res.featureResults?.[0]?.stepResults.findLast((step) => step.in === inner)?.ok;
+			const outcome = (inner: string) => res.featureResults[0]?.stepResults.findLast((step) => step.in === inner)?.ok;
 			expect(
 				[outcome(`variable preview.visible is "true"`), outcome(`variable preview.visible is "false"`)],
 				"the preview shows while the pointer is on the chip, and goes when it leaves",
@@ -247,7 +247,7 @@ chip.addEventListener("mouseenter", () => preview.hidden = false); chip.addEvent
 				options: TEST_BASE_OPTIONS,
 				moduleOptions,
 			});
-			expect(res.ok, JSON.stringify(res.featureResults?.[0]?.stepResults.filter((step) => !step.ok).map((step) => [step.in, step.errorMessage]))).toBe(true);
+			expect(res.ok, JSON.stringify(res.featureResults[0]?.stepResults.filter((step) => !step.ok).map((step) => [step.in, step.errorMessage]))).toBe(true);
 		} finally {
 			server.close();
 		}
@@ -274,7 +274,7 @@ chip.addEventListener("mouseenter", () => preview.hidden = false); chip.addEvent
 			for (const feature of features) results.push(await failWithDefaults([feature], steppers, { options: TEST_BASE_OPTIONS, moduleOptions }));
 			const refusal = (line: string) =>
 				results
-					.flatMap((res) => res.featureResults ?? [])
+					.flatMap((res) => res.featureResults)
 					.flatMap((feature) => feature.stepResults)
 					.findLast((step) => step.in === line)?.errorMessage;
 			expect(refusal(missing), "the container that isn't on the page, by its way and value").toContain(`the container ${DOMAIN_PAGE_CONCERN} t:nowhere isn't on the page`);
@@ -301,7 +301,7 @@ chip.addEventListener("mouseenter", () => preview.hidden = false); chip.addEvent
 		].join("\n");
 		try {
 			const res = await passWithDefaults([{ path: "/features/nested.feature", content }], [...steppers, WayfareStepper], { options: TEST_BASE_OPTIONS, moduleOptions });
-			expect(res.ok, JSON.stringify(res.featureResults?.[0]?.stepResults.filter((step) => !step.ok).map((step) => [step.in, step.errorMessage]))).toBe(true);
+			expect(res.ok, JSON.stringify(res.featureResults[0]?.stepResults.filter((step) => !step.ok).map((step) => [step.in, step.errorMessage]))).toBe(true);
 		} finally {
 			server.close();
 		}
@@ -326,9 +326,9 @@ chip.addEventListener("mouseenter", () => preview.hidden = false); chip.addEvent
 		].join("\n");
 		try {
 			const res = await failWithDefaults([{ path: "/features/gone.feature", content }], steppers, { options: TEST_BASE_OPTIONS, moduleOptions });
-			expect(res.ok, JSON.stringify(res.featureResults?.[0]?.stepResults?.filter((step) => !step.ok))).toBe(true);
+			expect(res.ok, JSON.stringify(res.featureResults[0]?.stepResults.filter((step) => !step.ok))).toBe(true);
 			expect(
-				res.featureResults?.[0]?.stepResults.findLast((step) => step.in === `variable ${TARGET}.visible is "false"`)?.ok,
+				res.featureResults[0]?.stepResults.findLast((step) => step.in === `variable ${TARGET}.visible is "false"`)?.ok,
 				"the wheel reached the log, and the line it hid is gone",
 			).toBe(true);
 		} finally {
@@ -351,7 +351,7 @@ describe("see", () => {
 				steppers,
 				{ options: TEST_BASE_OPTIONS, moduleOptions },
 			);
-			const outcome = (line: string) => res.featureResults?.[0]?.stepResults.findLast((step) => step.in === line);
+			const outcome = (line: string) => res.featureResults[0]?.stepResults.findLast((step) => step.in === line);
 			expect(outcome(seen)?.ok, "the text the body contains").toBe(true);
 			expect(JSON.stringify(outcome(unseen)), "and the refusal names the text and the body's length").toContain(`read ${shown.length} bytes in place`);
 		} finally {

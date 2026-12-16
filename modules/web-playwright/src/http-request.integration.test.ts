@@ -53,7 +53,7 @@ describe("HTTP requests without a browser", () => {
 				options: TEST_BASE_OPTIONS,
 				moduleOptions,
 			});
-			expect(result.ok, JSON.stringify(result.featureResults?.[0]?.stepResults?.filter((step) => !step.ok))).toBe(true);
+			expect(result.ok, JSON.stringify(result.featureResults[0]?.stepResults.filter((step) => !step.ok))).toBe(true);
 		} finally {
 			server.close();
 		}
@@ -111,7 +111,7 @@ describe("HTTP requests without a browser", () => {
 				[WebPlaywright, VariablesStepper, StorageMem, LogicStepper, WayfareStepper],
 				{ options: TEST_BASE_OPTIONS, moduleOptions },
 			);
-			expect(result.ok, JSON.stringify(result.featureResults?.[0]?.stepResults?.filter((step) => !step.ok))).toBe(true);
+			expect(result.ok, JSON.stringify(result.featureResults[0]?.stepResults.filter((step) => !step.ok))).toBe(true);
 		} finally {
 			server.close();
 		}
@@ -138,7 +138,7 @@ describe("HTTP requests without a browser", () => {
 			options: TEST_BASE_OPTIONS,
 			moduleOptions,
 		});
-		const failed = result.featureResults?.[0]?.stepResults?.find((step) => !step.ok);
+		const failed = result.featureResults[0]?.stepResults.find((step) => !step.ok);
 		expect(failed).toMatchObject({ verdict: VERDICT.unknown, untested: true });
 		expect(failed?.errorMessage).toContain(`the fetch of GET ${endpoint} failed`);
 	});

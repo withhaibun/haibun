@@ -91,7 +91,7 @@ export class ShuActivityHistory extends ShuElement<typeof EmptyStateSchema> {
 		);
 		for (const settled of [SHU_EVENT.STEP_SUCCESS, SHU_EVENT.STEP_ERROR]) {
 			this.autoListen(this, settled, (e: Event) => {
-				const caller = (e.target as HTMLElement | null)?.closest?.("[data-entry-at]") as HTMLElement | null;
+				const caller = (e.target as HTMLElement | null)?.closest("[data-entry-at]") as HTMLElement | null;
 				if (caller !== null) caller.dataset.entryAt = String(Date.now());
 				this.keepNewestInView();
 			});

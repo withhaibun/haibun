@@ -2,7 +2,7 @@
  * A column's actions menu, read in a real browser: a press on the column's ☰ opens the menu just past ☰ at the point pressed, inside the viewport wherever the
  * column stands, with the column's window actions in one row and each group of steps (acts, reads) a list under them.
  */
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { beforeAll, expect, test } from "vitest";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
@@ -37,9 +37,8 @@ beforeAll(async () => {
 	);
 	await opened.page.goto(opened.url);
 	await opened.page.locator(CONTROL).waitFor();
+	return () => opened.close();
 }, 60_000);
-
-afterAll(() => opened?.close());
 
 test.each(Object.entries(CORNERS))(
 	"a column at the %s opens its menu clear of ☰, its window actions a row and its steps lists, and ☰ or a press elsewhere closes it",

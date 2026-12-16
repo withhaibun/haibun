@@ -74,10 +74,6 @@ export class TwinPage implements TTwin {
 	}
 	duplicateTwinElement = async (locator: Locator) => {
 		const elementData = await locator.evaluate((element: Element) => {
-			if (!element) {
-				return null;
-			}
-
 			const getElementData = (el: Element): TElementData => ({
 				tagName: el.tagName,
 				attributes: Array.from(el.attributes).map((attr: Attr) => ({ name: attr.name, value: attr.value })),
@@ -98,10 +94,6 @@ export class TwinPage implements TTwin {
 
 			return data;
 		});
-
-		if (!elementData) {
-			throw new Error(`the twin can't copy ${String(locator)}: the locator doesn't find an element`);
-		}
 
 		await this.twinPage.evaluate((data) => {
 			let currentParent: Element = document.body;

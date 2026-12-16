@@ -5,8 +5,8 @@
  */
 import { counted } from "../lib/domains/hypermedia.js";
 import { listedProducts, matchingItems } from "../lib/domains/lists.js";
-import { describe, expect, it } from "vitest";
-import { getDefaultWorld, passWithDefaults, callOfTest } from "../lib/test/lib.js";
+import { beforeAll, describe, expect, it } from "vitest";
+import { getDefaultWorld, passWithDefaults, callOfTest, warmSteppers } from "../lib/test/lib.js";
 import { LogicStepper } from "../lib/test/logic-stepper.js";
 import { AStepper, declareSteps } from "../lib/steps/domains/stepper.js";
 import { OK } from "../lib/domains/protocol.js";
@@ -60,8 +60,11 @@ const HELD_ON = "urn:uuid:held-on";
 /** A variable that actuality sets. A narrowed statement names this variable. */
 const [KEPT_NAME, KEPT] = ["kept", "actuality's"];
 
-const holds = async (content: string) =>
-	(await passWithDefaults([{ path: "/features/holding.feature", content }], [AuthorityStepper, VariablesStepper, PingStepper, LogicStepper])).ok;
+const STEPPERS = [AuthorityStepper, VariablesStepper, PingStepper, LogicStepper];
+const holds = async (content: string) => (await passWithDefaults([{ path: "/features/holding.feature", content }], STEPPERS)).ok;
+
+// The first proof through steppers the engine hasn't seen translates their rules, so the file warms them once before its tests.
+beforeAll(() => warmSteppers(STEPPERS));
 
 describe("holding only", () => {
 	it("runs a statement with a listed action its caller holds", async () => {
@@ -99,7 +102,7 @@ describe("what a narrowed statement reads", () => {
 describe("the calls held open", () => {
 	it("are listed by the capability each rests on", async () => {
 		const result = await passWithDefaults([{ path: "/features/held.feature", content: "holds a call\nshow held calls\n" }], [AuthorityStepper, PingStepper, LogicStepper]);
-		expect(result.featureResults?.[0]?.stepResults.at(-1)?.products).toMatchObject({ capabilities: [{ capability: HELD_ON, calls: 1 }] });
+		expect(result.featureResults[0]?.stepResults.at(-1)?.products).toMatchObject({ capabilities: [{ capability: HELD_ON, calls: 1 }] });
 	});
 });
 

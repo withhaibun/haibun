@@ -10,7 +10,7 @@ import type { TModuleOptions, TBaseOptions } from "@haibun/core/lib/world.js";
 import type { TTag } from "@haibun/core/lib/domains/ttag.js";
 import type { IFile, TStorageFiles } from "../ports.js";
 import { AStepper, StepperKinds, type IHasCycles, type IStepperCycles } from "@haibun/core/lib/astepper.js";
-import { actionNotOK, actionOKWithProducts } from "@haibun/core/lib/domains/util.js";
+import { actionNotOK, actionOKWithProducts, actionUnresponsive } from "@haibun/core/lib/domains/util.js";
 import { STORAGE_FILES } from "@haibun/core/lib/domains/storage-port.js";
 import { DOMAIN_FILE_PATH, DOMAIN_NUMBER } from "@haibun/core/lib/domains/domains.js";
 import { listOf } from "@haibun/core/lib/domains/lists.js";
@@ -19,6 +19,7 @@ import { CountedFields, counted } from "@haibun/core/lib/domains/hypermedia.js";
 import { declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
 import { declareDomain } from "@haibun/core/lib/domains/declared-at.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
+import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
 
 const FileContentsSchema = z.object({ contents: z.string() });
 /** The most bytes a property read of a file's text may copy into Node. A larger text is checked at the file, or read in
@@ -60,6 +61,7 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 	cycles: IStepperCycles = {
 		getConcerns: () => ({
 			phrases: {
+				fileIsHeld: "file is held",
 				createDirectory: "create directory at",
 				listFiles: "list files from",
 				isTheSame: "has the contents of",
@@ -203,7 +205,16 @@ export abstract class AStorage extends AStepper implements IHasCycles {
 				return OK;
 			},
 		},
+		fileIsHeld: {
+			gwta: `file {where: ${DOMAIN_FILE_PATH}} is held`,
+			description:
+				"Checks that the file system holds the path, such as a file an operator supplies. It reads, so a waypoint's proof states it, and a path the file system doesn't hold fails it as unknown, untested, naming the path.",
+			readsAt: Access.public,
+			contract: { actionType: OUTSIDE_ACTION.check, changes: [] },
+			action: ({ where }) => (this.exists(where) ? OK : actionUnresponsive(`the file system doesn't hold ${where}`)),
+		},
 		listFiles: {
+			descriptionMedia: MEDIA_TYPE.markdown,
 			gwta: `list files from {where: ${DOMAIN_FILE_PATH}}`,
 			description: 'Lists the files a directory holds, by name. Count them with `exactly` or `at least`, as in `exactly 2, list files from "tmp"`.',
 			readsAt: Access.public,

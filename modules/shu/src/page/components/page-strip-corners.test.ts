@@ -266,7 +266,7 @@ describe("the page strip's corners", () => {
 	it("shows the tap-action drawer with its control glyph", () => {
 		const page = aCornersPage();
 		renderControls(page);
-		expect(page.host.querySelector(targetSelector(SHU_TARGETS["tap-actions-drawer"]))?.textContent?.trim()).toBe(TAP_ACTIONS_DRAWER_ICON);
+		expect(page.host.querySelector(targetSelector(SHU_TARGETS["tap-actions-drawer"]))?.textContent.trim()).toBe(TAP_ACTIONS_DRAWER_ICON);
 	});
 
 	it("opens column actions just below the control a pointer pressed at the point pressed, left of it or above the control where the menu doesn't fit", async () => {
@@ -415,7 +415,7 @@ describe("the page strip's corners", () => {
 		page.host.dispatchEvent(new CustomEvent(PERMISSIONS_SUMMARY, { detail: { holds: 1, principals: 2 } }));
 		renderControls(page);
 		const access = control(page.host, SHU_TARGETS["access-indicator"]);
-		expect(access.textContent?.trim()).toBe("all");
+		expect(access.textContent.trim()).toBe("all");
 		expect(access.title).toContain("1 actions held, 2 principals");
 	});
 

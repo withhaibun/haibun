@@ -29,7 +29,7 @@ export function audienceWrites(parts: readonly TPart[], audience: string, owns: 
 export function openedParts<T extends { part: TPart }>(parts: readonly T[], heldLevel: (held: T) => unknown): { held: T; level: AccessLevel }[] {
 	return parts.flatMap((held) => {
 		const stated = held.part.fields[LinkRelations.ACCESS_LEVEL.rel];
-		if (stated === undefined || stated === null || heldLevel(held) !== Access.private) return [];
+		if (heldLevel(held) !== Access.private) return [];
 		const level = AccessLevelSchema.parse(stated);
 		return level === Access.private ? [] : [{ held, level }];
 	});

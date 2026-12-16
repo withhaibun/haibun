@@ -11,7 +11,8 @@ import { contractProducts } from "../domains/contract.js";
  *  value. A file's bytes are one such value. */
 const STATED_VALUE_CHARS = 200;
 const statedValue = (value: unknown): string => {
-	const written = JSON.stringify(value) ?? String(value);
+	// JSON.stringify returns undefined for undefined, a function or a symbol, which its declaration doesn't state.
+	const written = (JSON.stringify(value) as string | undefined) ?? String(value);
 	return written.length > STATED_VALUE_CHARS ? `${written.length} characters` : written;
 };
 
@@ -94,8 +95,8 @@ export function validateProducts(
 	if (answering.passedOn && contractProducts(answering.step).of !== undefined) return undefined;
 	const named = `step ${stepperName}.${actionName}${answering.passedOn ? ` passing on ${answering.stepperName}.${answering.actionName}` : ""}`;
 	const schema = resolveOutputSchema(answering.stepperName, answering.actionName, answering.step, world);
-	if (!schema) return products === undefined || products === null ? undefined : `${named} returned products and doesn't name a domain for them`;
-	if (products === undefined || products === null) return `${named} declared an output schema but its action didn't return products`;
+	if (!schema) return products === undefined ? undefined : `${named} returned products and doesn't name a domain for them`;
+	if (products === undefined) return `${named} declared an output schema but its action didn't return products`;
 	// A statement step's products carry the markers its dispatch added. productData removes them, since they aren't part
 	// of the domain.
 	const result = schema.safeParse(answering.passedOn ? productData(products) : products);

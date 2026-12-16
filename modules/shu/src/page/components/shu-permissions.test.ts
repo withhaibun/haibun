@@ -80,7 +80,7 @@ describe("what a reader may do here", () => {
 		el.requestUpdate();
 		await el.updateComplete;
 		const label = el.shadowRoot?.querySelector("label[for='read-access']");
-		expect(label?.textContent?.trim()).toBe("Read access");
+		expect(label?.textContent.trim()).toBe("Read access");
 		expect((el.shadowRoot?.querySelector("#read-access") as HTMLSelectElement | null)?.value, "showing the one in force").toBe("public");
 	});
 
@@ -104,7 +104,7 @@ describe("what a reader may do here", () => {
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		await el.updateComplete;
 		const refusal = el.shadowRoot?.querySelector("shu-refusal") as (HTMLElement & { updateComplete: Promise<unknown> }) | null;
-		if (refusal === null || refusal === undefined) throw new Error("the panel doesn't render the refusal of its read");
+		if (refusal === null) throw new Error("the panel doesn't render the refusal of its read");
 		await refusal.updateComplete;
 		expect(refusal.shadowRoot?.textContent, "what went wrong, in the panel rather than only in a console").toContain("graphQuery: step not registered");
 		const copyable = refusal.shadowRoot?.querySelector(`[data-copy="${VERDICT_MARK.refuted} graphQuery: step not registered"]`);

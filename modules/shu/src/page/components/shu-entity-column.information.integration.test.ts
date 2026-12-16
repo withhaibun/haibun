@@ -3,7 +3,7 @@
  * offers Information, which shows the verdict with the column's information. Each needs a layout, which only a browser computes.
  */
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { beforeAll, expect, test } from "vitest";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { builtEntry, openTestPage, type TTestPage } from "../../test/test-page.js";
@@ -39,9 +39,9 @@ beforeAll(async () => {
 					(await opened.page.evaluate(() => (document.querySelector("shu-entity-column")?.shadowRoot?.innerHTML ?? document.body.innerHTML).slice(0, 300))),
 			);
 		});
+	return () => opened.close();
 }, 60_000);
 
-afterAll(() => opened?.close());
 test(
 	"the verdict shows in the pane's shared Details view, not in the column's main view",
 	async () => {

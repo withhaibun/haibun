@@ -33,6 +33,7 @@ import { Access, levelsWithin, withinAccess } from "./resources.js";
 import { REFUSAL_CAUSE } from "./refusal.js";
 import { OUTSIDE_ACTION } from "./vocabularies.js";
 import { recordChange } from "../steps/domains/contract.js";
+import { PROCESS_GRANT } from "../steps/domains/stepper.js";
 import { refusalOf } from "../test/refusals.js";
 
 /** The time the tests read delegations at: after every expiry in the past the tests state, and before every expiry in the future. */
@@ -103,6 +104,14 @@ describe("whether a step is a read", () => {
 		);
 		expect(outlives).toEqual([false, false, true, true]);
 		expect(outlivesFeature({ contract: { changes: [recordChange("Lane")] } }), "a store write stays in the store").toBe(false);
+	});
+
+	it("ends with its feature where it reads the page of a browser it starts, or reports to actuality's log, and not where it checks the environment", () => {
+		const childProcess = [PROCESS_GRANT.childProcess];
+		const ends = [OUTSIDE_ACTION.read, OUTSIDE_ACTION.inform, OUTSIDE_ACTION.check].map((actionType) =>
+			outlivesFeature({ contract: { actionType, changes: [] }, processGrants: childProcess }),
+		);
+		expect(ends, "a check's verdict rests on the environment, which the store doesn't record").toEqual([false, false, true]);
 	});
 });
 
