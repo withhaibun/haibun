@@ -353,19 +353,22 @@ export class Resolver {
 		return itemAt(stepActions, 0);
 	}
 
-	/** The candidates of a line that closes with the words of the reading `refused`, which no other step states. A candidate that
-	 *  wraps a statement holds the closing words in its statement, which is parsed in turn, so it is the line's step:
-	 *  `not that passes is refused` negates the reading. A candidate that takes no statement would read the closing words as part of
-	 *  its last value, as `set x to "2" is refused` would set x to all that follows, so the reading is the line's step in its place. */
+	/** The candidates of a line that closes with the words of the reading `refused`, which no other step states. The reading reads a
+	 *  statement that resolves to a step, so a heading that closes with the words, as `Scenario: A second run is refused` does, and a
+	 *  line whose opening words match no step aren't the reading's. A candidate that wraps a statement holds the closing words in its
+	 *  statement, which is parsed in turn, so it is the line's step: `not that passes is refused` negates the reading. A candidate that
+	 *  takes no statement would read the closing words as part of its last value, as `set x to "2" is refused` would set x to all that
+	 *  follows, so the reading is the line's step in its place. */
 	private readingClosingWords(candidates: TStepAction[]): TStepAction[] {
-		const closing = candidates.filter((a) => a.step.reading === READING.refused);
-		if (closing.length !== 1) return candidates;
+		const [reading, ...more] = candidates.filter((a) => a.step.reading === READING.refused);
+		if (reading === undefined || more.length > 0) return candidates;
+		const others = candidates.filter((a) => a !== reading);
 		const lists = this.statementLists(this.steppers);
-		const wrapping = candidates.filter(
-			(a) =>
-				!closing.includes(a) && Object.values(a.stepValuesMap === undefined ? {} : a.stepValuesMap).some((value) => statementsOf(value, lists.has(value.domain)) !== undefined),
-		);
-		return wrapping.length > 0 ? wrapping : closing;
+		const statementsIn = (action: TStepAction) =>
+			Object.values(action.stepValuesMap === undefined ? {} : action.stepValuesMap).flatMap((value) => statementsOf(value, lists.has(value.domain)) ?? []);
+		if (others.some(({ actionName }) => HEADINGS.includes(actionName)) || !statementsIn(reading).every((statement) => this.matchesAStep(statement))) return others;
+		const wrapping = others.filter((action) => statementsIn(action).length > 0);
+		return wrapping.length > 0 ? wrapping : [reading];
 	}
 
 	/** The step a line parses to at `seqPath`, with each statement it holds parsed to its steps. Throws where the line, or a statement

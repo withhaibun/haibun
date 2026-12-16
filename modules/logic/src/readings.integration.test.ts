@@ -60,6 +60,8 @@ const REFUSALS: [string, string, boolean][] = [
 		`line ${JSON.stringify(`passes is refused lacking "${LACKED}" as "${REFUSAL_CAUSE.lacksAction}"`)} renders from its term as written`,
 		true,
 	],
+	["a scenario's heading that closes with the words is a heading", "Scenario: A second run is refused\npasses", true],
+	["a line whose opening words match no step isn't the reading's", "a run nobody declared is refused", false],
 	["a step that wraps a statement holds the closing words in its statement", "not that passes is refused", true],
 	["a step that takes no statement doesn't read the closing words as its last value", 'not that set y to "2" is refused\nvariable y is "2"', true],
 ];

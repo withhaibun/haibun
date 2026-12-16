@@ -325,7 +325,7 @@ class TestServer extends AStepper {
 			},
 		},
 		mcpRefused: {
-			gwta: `mcp call to {url: ${DOMAIN_LINK}} with tool {toolName: ${DOMAIN_STEP_METHOD}} without a capability invocation is refused`,
+			gwta: `mcp call to {url: ${DOMAIN_LINK}} with tool {toolName: ${DOMAIN_STEP_METHOD}} without a capability invocation returns its refusal`,
 			description:
 				"Calls the tool of the MCP endpoint at the URL without a capability invocation, and proves that the response's tool result is an error that holds the refusal's error and its remedy as text.",
 			action: async ({ url, toolName }) => {
@@ -356,7 +356,7 @@ class TestServer extends AStepper {
 			},
 		},
 		rpcRefused: {
-			gwta: `rpc call to {url: ${DOMAIN_LINK}} with method {method: ${DOMAIN_STEP_METHOD}} without a capability invocation is refused`,
+			gwta: `rpc call to {url: ${DOMAIN_LINK}} with method {method: ${DOMAIN_STEP_METHOD}} without a capability invocation returns its refusal`,
 			description:
 				"Calls the method over RPC at the URL without a capability invocation, and proves that the response refuses the call with the refused call's status, the refusal's cause and its remedy.",
 			action: async ({ url, method }) => {
@@ -435,7 +435,7 @@ class TestServer extends AStepper {
 			},
 		},
 		rpcRefusedSigned: {
-			gwta: `rpc call to {url: ${DOMAIN_LINK}} with method {method: ${DOMAIN_STEP_METHOD}} is refused when signed by {holder: ${DOMAIN_FAKE_HOLDER}} for {action: ${TEST_DOMAIN.action}}`,
+			gwta: `rpc call to {url: ${DOMAIN_LINK}} with method {method: ${DOMAIN_STEP_METHOD}} signed by {holder: ${DOMAIN_FAKE_HOLDER}} for {action: ${TEST_DOMAIN.action}} returns its refusal`,
 			description:
 				"Calls the method over RPC at the URL, signed by the holder for the action, and proves that the response refuses the call with the status of a refused invocation.",
 			action: async ({ url, method, holder, action }) => {

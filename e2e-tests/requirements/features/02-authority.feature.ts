@@ -33,7 +33,7 @@ export const features: TKirejiExport = {
 		"Essential, for RPC and MCP. Source: gate.ts:153 and identity-and-capability.feature.ts.",
 		'webserver is listening for "requirements"',
 		'accept authority from "ranger" for "TestServer:protected"',
-		`rpc call to "${RPC}TestServer-protectedRpcPing" with method "TestServer-protectedRpcPing" without a capability invocation is refused`,
+		`rpc call to "${RPC}TestServer-protectedRpcPing" with method "TestServer-protectedRpcPing" without a capability invocation returns its refusal`,
 		`rpc call to "${RPC}TestServer-protectedRpcPing" with method "TestServer-protectedRpcPing" succeeds when signed by "ranger" for "TestServer:protected"`,
 		`rpc call to "${RPC}TestServer-protectedAdminRpcPing" with method "TestServer-protectedAdminRpcPing" is denied for capability "TestServer:admin" when signed by "ranger" for "TestServer:protected"`,
 
