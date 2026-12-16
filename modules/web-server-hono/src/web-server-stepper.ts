@@ -1,3 +1,4 @@
+import { MODIFIER_USE, withModifiers } from "@haibun/core/lib/domains/modifiers.js";
 import type { TWorld } from "@haibun/core/lib/world.js";
 import { OK } from "@haibun/core/lib/domains/protocol.js";
 import { actionNotOK, getStepperOptionName, intOrError, boolOrError, errorDetail } from "@haibun/core/lib/domains/util.js";
@@ -139,7 +140,7 @@ class WebServerStepper extends AStepper implements IHasOptions, IHasCycles {
 
 	steps = declareSteps({
 		stopInstance: {
-			gwta: `stop this instance because {reason: ${DOMAIN_TEXT}}`,
+			gwta: withModifiers("stop this instance", { because: MODIFIER_USE.required }),
 			capability: WEB_SERVER_CAPABILITIES.stop,
 			description: "Ends this instance's process, stating why, so its log records what stopped it.",
 			// Stopping the process doesn't write a store record; the log statement reaches the event hub, not the store.

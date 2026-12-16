@@ -4,6 +4,7 @@
  * this process, each with its own world and store: the host serves RPC under a stand-in authority, and the launcher reaches it through a
  * remote proxy that signs as one holder.
  */
+import { MODIFIER_USE, withModifiers } from "@haibun/core/lib/domains/modifiers.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DEF_PROTO_OPTIONS, freePort, getTestWorldWithOptions, passWithDefaults, testWithWorld } from "@haibun/core/lib/test/lib.js";
 import TestSteps from "@haibun/core/lib/test/TestSteps.js";
@@ -85,6 +86,14 @@ class Probe extends AStepper {
 			readsQualifiers: ["atAccess"],
 			action: ({ value }: { value: string }) => {
 				READ.push(value);
+				return Promise.resolve(OK);
+			},
+		},
+		notes: {
+			description: TEST_STEP,
+			gwta: withModifiers("probe notes", { because: MODIFIER_USE.required }),
+			action: ({ reason }) => {
+				READ.push(reason);
 				return Promise.resolve(OK);
 			},
 		},
@@ -220,5 +229,12 @@ describe("a statement on another host", () => {
 		]);
 		expect(last.ok, JSON.stringify(last)).toBe(true);
 		expect(READ).toEqual([SUPPLIED, SUPPLIED]);
+	});
+
+	it("sends a modifier's value to the host as a parameter of its step", async () => {
+		READ.length = 0;
+		const last = await lastOf(HOLDER.every, [`on host ${HOST}, probe notes because "its key was revoked"`]);
+		expect(last.ok, JSON.stringify(last)).toBe(true);
+		expect(READ).toEqual(["its key was revoked"]);
 	});
 });

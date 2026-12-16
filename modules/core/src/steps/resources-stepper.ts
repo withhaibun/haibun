@@ -8,6 +8,7 @@
  * It also implements the reads of what a text states. It reads a feature's prose as facts, checks that every cited
  * passage still resolves, and reads the statements made with a predicate.
  */
+import { MODIFIER_USE, withModifiers } from "../lib/domains/modifiers.js";
 import { callLevelOf } from "../lib/domains/capability-context.js";
 import { NOTE_LEVELS } from "../lib/domains/note-domain.js";
 import { RDF_STATEMENT } from "../lib/domains/vocabularies.js";
@@ -381,7 +382,7 @@ class ResourcesStepper extends AStepper implements IHasCycles {
 		},
 		recallClaim: {
 			// X-DECISION: the step returns the correction it wrote, or the claim it removed, by its address, so a reader reads which by its type.
-			gwta: `recall {record: ${DOMAIN_INDIVIDUAL_ADDRESS}} because {reason: ${DOMAIN_TEXT}}`,
+			gwta: withModifiers(`recall {record: ${DOMAIN_INDIVIDUAL_ADDRESS}}`, { because: MODIFIER_USE.required }),
 			description:
 				"Recalls the claim the record states, for the reason. A claim the caller made is removed, which writes no correction. Another's claim is kept, and a failed EARL assertion of the claim's test case, made by the caller, at the claim's level, is written beside it. A person's own call writes it manual, which is the claim's correction: the claim states its invalidatedAtTime, and a later proof, turn and view read it. An agent's or the instance's call writes it automatic, which is an assertion alone and doesn't mark the claim. Returns the assertion, or the removed claim. Refuses a record the caller doesn't read, and one whose type doesn't declare a claim.",
 			// X-DECISION: the step writes the invalidatedAtTime of the claim its argument names, of any type that declares a claim, so its
