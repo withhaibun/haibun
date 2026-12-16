@@ -22,6 +22,8 @@ import {
 	PROSE_COMMA,
 	QUALIFIER_DOMAIN,
 	qualifierRestatements,
+	accessLevelRestatements,
+	STATED_ACCESS_LEVEL,
 	RESTATED_MODIFIER,
 	RESTATED_QUALIFIER,
 	RESTATED_TIME_LIMIT,
@@ -50,7 +52,7 @@ import { declareSteps, READING } from "../steps/domains/stepper.js";
 import { declareDomain } from "../domains/declared-at.js";
 import { QUALIFIER, qualifierPattern } from "../domains/qualifiers.js";
 import { MODIFIER_USE, withModifiers } from "../domains/modifiers.js";
-import { DOMAIN_STORE_NAME } from "../domains/domains.js";
+import { DOMAIN_ACCESS_LEVEL, DOMAIN_STORE_NAME } from "../domains/domains.js";
 
 /** What each demo step needs: an action, which a test doesn't gate. */
 const ACTS = { capability: "DemoStepper:act", description: TEST_STEP, action: () => OK };
@@ -330,6 +332,38 @@ describe("the qualifiers", () => {
 		const found = qualifierRestatements(declaredSteps([{ file: STEPPER_FILE, stepper: new Haibun() }]));
 		expect(keysOf(found, QUALIFIER_DOMAIN)).toEqual(["Haibun.pickStore (store-name)"]);
 		expect(keysOf(found, RESTATED_QUALIFIER)).toEqual(["Haibun.atStoreAgain (at store)"]);
+	});
+});
+
+/** Steps that take a level in a slot of their own, in a domain core declares and in a domain of this stepper, beside the qualifier's own step and steps that take no level. */
+class LevelStepper extends AStepper {
+	description = "Steps that take an access level";
+	cycles = {
+		getConcerns: () => ({
+			domains: [
+				declareDomain({ selectors: ["read-level"], schema: z.enum([Access.private, Access.public, "all"]), description: "The level of a read" }),
+				declareDomain({ selectors: ["group-level"], schema: z.enum([Access.public, Access.private]), description: "The level of a group's records" }),
+				declareDomain({ selectors: ["thinking-level"], schema: z.enum(["low", "high"]), description: "A level that isn't an access level" }),
+				declareDomain({ selectors: ["visibility"], schema: z.enum([Access.public, "hidden"]), description: "Values of which one isn't an access level" }),
+			],
+		}),
+	};
+	steps = declareSteps({
+		atAccess: { gwta: qualifierPattern(QUALIFIER.atAccess), ...ACTS, contract: { changes: [] } },
+		readAt: { gwta: "read {id: text} with access {accessLevel: read-level}", ...ACTS },
+		exportAt: { gwta: `export to {path: text} with access {accessLevel: ${DOMAIN_ACCESS_LEVEL}}`, ...ACTS },
+		createGroup: { gwta: "create group {name: text} at {level: group-level}", ...ACTS },
+		think: { gwta: "think at {thinking: thinking-level}", ...ACTS },
+		show: { gwta: "show {id: text} with {visibility: visibility}", ...ACTS },
+		writeAt: { gwta: `write {id: text} at {level: ${QUALIFIER.atAccess.domain}}`, ...ACTS },
+	});
+}
+
+describe("an access level", () => {
+	it("is flagged in a slot of a step that isn't a qualifier's, in core's domain of a read's level and in each declared domain whose values are all access levels, and not where a qualifier's domain is already flagged", () => {
+		const steppers = [{ file: STEPPER_FILE, stepper: new LevelStepper() }];
+		const found = accessLevelRestatements(steppers, declaredSteps(steppers));
+		expect(keysOf(found, STATED_ACCESS_LEVEL)).toEqual(["LevelStepper.readAt (read-level)", "LevelStepper.exportAt (access-level)", "LevelStepper.createGroup (group-level)"]);
 	});
 });
 

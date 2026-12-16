@@ -1,7 +1,12 @@
 {
 	"$schema": "../node_modules/@haibun/core/haibun-core-baseline.schema.json",
 	".": {
-		"declares steps": 221
+		"declares steps": 249
+	},
+	"e2e-tests/src/test-server.ts": {
+		"filters, bounds, pages, orders or counts its own list: TestServer.mcpShownStepsInclude": 1,
+		"states a modifier's condition in a slot that isn't the modifier's own group at its pattern's end: TestServer.mcpShownStepsInclude (at)": 1,
+		"states a modifier's condition in a slot that isn't the modifier's own group at its pattern's end: TestServer.readLeavesNoRecord (at)": 1
 	},
 	"modules/cli/src/instance-stepper.ts": {
 		"states a time limit, which only the step that reads `until` states: InstanceStepper.waitRun": 1
@@ -14,6 +19,9 @@
 	},
 	"modules/core/src/steps/haibun-stepper.ts": {
 		"states a modifier's condition in a slot that isn't the modifier's own group at its pattern's end: Haibun.useStoreAt (at)": 1
+	},
+	"modules/shu/src/graph-source-stepper.ts": {
+		"takes an access level in a slot of its own, which a qualifier states for each step of its statement: GraphSourceStepper.getClusteredQuads (access-query-level)": 1
 	},
 	"modules/storage-fs/src/storage-fs-stepper.ts": {
 		"states a time limit, which only the step that reads `until` states: AStorage.fileIsRecent": 1

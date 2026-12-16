@@ -25,9 +25,10 @@ import { sourceFiles, TEST_MODULE } from "./repository-files.js";
 import { productDomains } from "../steps/domains/contract.js";
 import { declaredDomains, declaredPhrases, READING } from "../steps/domains/stepper.js";
 import { isRead } from "../domains/actions.js";
-import { QUALIFIER } from "../domains/qualifiers.js";
+import { QUALIFIER, type TQualifier } from "../domains/qualifiers.js";
+import { AccessQueryLevelSchema } from "../domains/access-levels.js";
 import { MODIFIER, MODIFIER_ORDER, MODIFIER_USE, modifierGroup, type TModifier } from "../domains/modifiers.js";
-import { DOMAIN_DURATION, domainParts } from "../domains/domains.js";
+import { DOMAIN_ACCESS_LEVEL, DOMAIN_DURATION, domainParts } from "../domains/domains.js";
 import { MEDIA_TYPE } from "../domains/media-types.js";
 
 export const UNEXERCISED = "isn't exercised by a feature line, a kireji call, a waypoint or a unit test";
@@ -40,6 +41,7 @@ export const UNINDEXED_FILTER = "filters or orders a quantifier's members by a f
 export const UNUSED_SELECTION = "names as a selection a step whose pattern doesn't operate on a list";
 export const UNDECLARED_EFFECT = "is a read in a stepper whose file reaches outside the store, and doesn't state a ReadAction or a ViewAction";
 export const QUALIFIER_DOMAIN = "takes the domain of a qualifier, which only the qualifier's own step takes";
+export const STATED_ACCESS_LEVEL = "takes an access level in a slot of its own, which a qualifier states for each step of its statement";
 export const RESTATED_QUALIFIER = "restates a qualifier's phrase, which only the qualifier's own step states";
 export const MODIFIER_DOMAIN = "takes the domain of a modifier outside the modifier's own group at its pattern's end";
 export const RESTATED_MODIFIER = "states a modifier's condition in a slot that isn't the modifier's own group at its pattern's end";
@@ -98,10 +100,8 @@ const SUBSTITUTED = "X";
 const WITH_ACTION = "withAction";
 const STEPPER_FILE = /-stepper\.ts$/;
 
-/** Each stepper class that a stepper file under `roots` exports and a config loads, constructed without an argument as a config
- *  constructs it, with the file by its path from the repository root. */
-export async function steppersUnder(repository: string, roots: readonly string[]): Promise<{ file: string; stepper: AStepper }[]> {
-	const files = sourceFiles(repository, roots).filter((file) => STEPPER_FILE.test(file));
+/** Each stepper class `files` export, constructed without an argument as a config constructs it, with the file by its path from the repository root. */
+export async function steppersIn(repository: string, files: readonly string[]): Promise<{ file: string; stepper: AStepper }[]> {
 	const loaded = await Promise.all(files.map(async (file) => ({ file, exported: Object.values((await import(join(repository, file))) as Record<string, unknown>) })));
 	return loaded.flatMap(({ file, exported }) =>
 		[...new Set(exported)]
@@ -109,6 +109,13 @@ export async function steppersUnder(repository: string, roots: readonly string[]
 			.map((C) => ({ file, stepper: new C() })),
 	);
 }
+
+/** Each stepper class that a stepper file under `roots` exports and a config loads. */
+export const steppersUnder = (repository: string, roots: readonly string[]): Promise<{ file: string; stepper: AStepper }[]> =>
+	steppersIn(
+		repository,
+		sourceFiles(repository, roots).filter((file) => STEPPER_FILE.test(file)),
+	);
 
 /** Each step `steppers` declare, with its stepper's source file. A step a stepper inherits from another stepper in `steppers`
  *  is that stepper's, so it is listed once. */
@@ -521,6 +528,27 @@ export function qualifierRestatements(steps: readonly TDeclaredStep[]): TFound[]
 				...(pattern.toLowerCase().startsWith(`${qualifier.phrase} `) ? [{ file, finding: `${RESTATED_QUALIFIER}: ${stepper}.${key} (${qualifier.phrase})` }] : []),
 			]),
 	);
+}
+
+const ACCESS_LEVELS: readonly string[] = AccessQueryLevelSchema.options;
+/** Whether each value a domain admits is an access level, so a slot in it states the level of a read or of a write. */
+const admitsOnlyAccessLevels = ({ schema }: TDomainDefinition): boolean => schema instanceof z.ZodEnum && schema.options.every((value) => ACCESS_LEVELS.includes(String(value)));
+
+/** Each step, apart from a qualifier's own, with a slot in core's domain of a read's level or in a domain a stepper declares whose values are all access levels, since the level a step reads or writes at is a condition
+ *  of the call, which a qualifier states for each step of its statement. A slot in a qualifier's own domain is `qualifierRestatements`' finding. The rule reads each
+ *  domain's declared values and not its name, so it finds a level in a domain any repository declares. */
+export function accessLevelRestatements(steppers: readonly { stepper: AStepper }[], steps: readonly TDeclaredStep[]): TFound[] {
+	const qualifiers: readonly TQualifier[] = Object.values(QUALIFIER);
+	const definitions = definitionsOf(steppers);
+	const levels = (name: string): boolean => {
+		const definition = definitions.get(name);
+		return name === DOMAIN_ACCESS_LEVEL || (definition !== undefined && !qualifiers.some(({ domain }) => domain === name) && admitsOnlyAccessLevels(definition));
+	};
+	return steps
+		.filter(({ stepper, key }) => !qualifiers.some((qualifier) => qualifier.stepper === stepper && qualifier.step === key))
+		.flatMap(({ file, stepper, key, pattern }) =>
+			[...new Set(domainsOfPattern(pattern).filter(levels))].map((domain) => ({ file, finding: `${STATED_ACCESS_LEVEL}: ${stepper}.${key} (${domain})` })),
+		);
 }
 
 const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

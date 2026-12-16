@@ -48,11 +48,13 @@ import {
 	listOperations,
 	modifierRestatements,
 	qualifierRestatements,
+	accessLevelRestatements,
 	stepCount,
 	unlistedChanges,
 	ownProducts,
 	undeclaredEffects,
 	actualityContracts,
+	steppersIn,
 	steppersUnder,
 	undeclaredLists,
 	unexercised,
@@ -105,6 +107,8 @@ export type TRepositoryRules = {
 	packageSurfaces?: TPackageSurfaces;
 	/** The roots of the steppers the step rules read. */
 	stepperRoots: readonly string[];
+	/** Each file of a stepper that a test group loads beside the steppers an instance serves. The rules of a pattern's words read its steps with theirs. */
+	testSteppers: readonly string[];
 	/** The steps whose pattern selects what they act on with a word a list operation also uses, each with why it isn't a list's. */
 	inputSelections: Readonly<Record<string, string>>;
 	/** The roots of the prose the Writing rules read, and the paths they leave out, such as a person's documents in progress. */
@@ -315,9 +319,9 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 	describe(
 		"the steps of this repository",
 		() => {
-			it("are each exercised, are counted, don't page their own lists, declare their lists, state each modifier's condition by its own group, and read as lines of the flat grammar, apart from what steps.baseline.json records", async () => {
+			it("are each exercised, are counted, don't page their own lists, declare their lists, take no access level in a slot of their own, state each modifier's condition by its own group, and read as lines of the flat grammar, apart from what steps.baseline.json records", async () => {
 				if (!touchesStepSurface) return;
-				const steppers = await steppersUnder(repository, rules.stepperRoots);
+				const steppers = [...(await steppersUnder(repository, rules.stepperRoots)), ...(await steppersIn(repository, rules.testSteppers))];
 				const steps = declaredSteps(steppers);
 				const found = [
 					...unexercised(repository, steps),
@@ -326,11 +330,12 @@ export function describeRepositoryRules(rules: TRepositoryRules): void {
 					...undeclaredLists(steppers, steps),
 					...unindexedFilters(repository, steppers),
 					...qualifierRestatements(steps),
+					...accessLevelRestatements(steppers, steps),
 					...modifierRestatements(steps),
 					...ungrammaticalPatterns(steps),
 				];
 				const fix =
-					"exercise it in a feature or a unit test, remove the step another replaces, read a list through its combinators, declare the domain's list, index the field a quantifier filters by, end the pattern with the modifier's own group (withModifiers), state a time limit with `until … within`, or declare the pattern in the flat grammar's words, which hold no operator of their own, no comma between words and no comparison name";
+					"exercise it in a feature or a unit test, remove the step another replaces, read a list through its combinators, declare the domain's list, index the field a quantifier filters by, state a level by the line's qualifier, end the pattern with the modifier's own group (withModifiers), state a time limit with `until … within`, or declare the pattern in the flat grammar's words, which hold no operator of their own, no comma between words and no comparison name";
 				await expectWithinBaseline({ baselineFile: baseline("steps"), found, testFile, fix });
 			});
 
