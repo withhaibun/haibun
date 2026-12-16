@@ -96,7 +96,7 @@ describe("handleStoreCall", () => {
 		const field = `query.${LinkRelations.ACCESS_LEVEL.rel}`;
 		const unstated = { refused: { cause: REFUSAL_CAUSE.invalid, field, issue: "invalid_value" }, remedy: { do: REMEDY.edit, field } };
 		expect(await rejectionOf(() => handleStoreCall(store, "store.readRecords", { query: { label: "Widget", bound: pageBound(1) } }))).toEqual(unstated);
-		const span = { label: "Widget", timeField: "generatedAtTime", from: "2026-01-01", to: "2026-02-01", buckets: 1, groupBy: "status" };
+		const span = { label: "Widget", span: { timeField: "generatedAtTime", from: "2026-01-01", to: "2026-02-01", buckets: 1 }, groupBy: "status" };
 		expect(await rejectionOf(() => handleStoreCall(store, "store.density", { query: span }))).toEqual(unstated);
 	});
 

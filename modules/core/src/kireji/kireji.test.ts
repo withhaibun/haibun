@@ -417,9 +417,9 @@ describe("withAction argument types", () => {
 	});
 
 	it("takes a density query as its schema reads it", () => {
-		const query = { label: "Email", accessLevel: AccessQuery.all, timeField: "dateSent", from: "2026-01-01", to: "2026-02-01", buckets: 4, groupBy: "status" };
+		const query = { label: "Email", accessLevel: AccessQuery.all, span: { timeField: "dateSent", from: "2026-01-01", to: "2026-02-01", buckets: 4 }, groupBy: "status" };
 		expect(countRecords({ query })().gwta).toBe(`count records ${JSON.stringify(query)}`);
-		// @ts-expect-error A density query states its divisions as `buckets`, and DensityRequestSchema refuses `limit`.
+		// @ts-expect-error A density query states its divisions as its span's `buckets`, and DensityRequestSchema refuses `limit`.
 		countRecords({ query: { ...query, limit: 10 } });
 	});
 

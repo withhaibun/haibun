@@ -379,10 +379,7 @@ describe("the counts a shape reads, and the rows of a graph query a time bounds"
 		const query: TDensityQuery = {
 			label: SEQ_PATH_LABEL,
 			accessLevel: AccessQuery.all,
-			timeField: SEQ_PATH_FIELD.generatedAtTime,
-			from: "2026-01-01",
-			to: "2026-02-01",
-			buckets: 1,
+			span: { timeField: SEQ_PATH_FIELD.generatedAtTime, from: "2026-01-01", to: "2026-02-01", buckets: 1 },
 			groupBy: "status",
 		};
 		expect(await stepper.steps.density.action({ query })).toEqual({ ok: true, products: { buckets, ...counted(buckets.length) } });

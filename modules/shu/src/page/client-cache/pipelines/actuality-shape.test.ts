@@ -164,7 +164,7 @@ describe("the shape of an actuality, by division", () => {
 		await new Promise((ran) => setImmediate(ran));
 		answer();
 		await Promise.all([earlier, later]);
-		for (const query of counted) expect(query.buckets, "a count reads one division or more").toBeGreaterThan(0);
+		for (const query of counted) expect(query.span?.buckets, "a count reads one division or more").toBeGreaterThan(0);
 		expect(shape.marks.at(-1)?.color, "the failure the later count reached is marked").toBe(MARK_COLOUR.fault);
 	});
 
@@ -183,7 +183,7 @@ describe("the shape of an actuality, by division", () => {
 		const since = counted.slice(first);
 		expect(since.length, "one read per type counted, over the stretch actuality has grown by").toBe(first);
 		expect(
-			since.every((q) => Date.parse(q.from) > 1000),
+			since.every((q) => Date.parse(q.span?.from ?? "") > 1000),
 			"the divisions already counted are not read again",
 		).toBe(true);
 	});
@@ -215,7 +215,7 @@ describe("the shape of an actuality, by division", () => {
 		await shape.update(1500);
 		const since = counted.slice(first);
 		expect(
-			since.every((q) => Date.parse(q.from) > 1100),
+			since.every((q) => Date.parse(q.span?.from ?? "") > 1100),
 			"the stretch holding the failures is not read again",
 		).toBe(true);
 		expect(shape.marks.find((m) => m.at === shape.beginningOf(0))?.color, "what the merged divisions held is what the division that replaced them holds").toBe(MARK_COLOUR.fault);

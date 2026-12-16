@@ -1,6 +1,7 @@
-/** Counts a store's records in each division of a span of time, over a store that holds its records in memory. */
+/** Counts a store's records in each group of a field, and in each division of a span of time where the read states one, over a store
+ *  that holds its records in memory. */
 import type { IQuadStore } from "../../steps/ports.js";
-import type { TDensityQuery, TDensityResult, TSearchCondition } from "../../steps/domains/quad-types.js";
+import { bucketsOf, type TDensityQuery, type TDensityResult, type TDensitySpan, type TSearchCondition } from "../../steps/domains/quad-types.js";
 import { bucketOf } from "../../steps/derivations/quad-sample.js";
 import { itemAt } from "../../domains/item-at.js";
 import { readUpTo } from "./record-reads.js";
@@ -12,27 +13,20 @@ import { AccessQuery } from "../../domains/resources.js";
 const groupOf = (value: unknown): string => (value === undefined || value === null ? "" : String(value));
 
 /** The condition that keeps the records whose time is within the span. */
-const spanOf = ({ timeField, from, to }: TDensityQuery): TSearchCondition => ({ predicate: timeField, operator: "between", value: from, value2: to });
+const spanOf = ({ timeField, from, to }: TDensitySpan): TSearchCondition => ({ predicate: timeField, operator: "between", value: from, value2: to });
 
 /**
- * Counts the records in each division of a span, by how each turned out, over a store that holds its records. An
- * in-memory store and the store a page holds both count through this function, since counting is reading what each
+ * Counts the records in each group, and in each division of the read's span where it states one, over a store that holds its
+ * records. An in-memory store and the store a page holds both count through this function, since counting is reading what each
  * already holds. A store with a query engine counts in the engine.
  */
 export async function densityOverQuadStore(store: IQuadStore, query: TDensityQuery): Promise<TDensityResult> {
-	const from = Date.parse(query.from);
-	const to = Date.parse(query.to);
-	if (Number.isNaN(from) || Number.isNaN(to)) throw new Error(`a density read spans instants, and this one names ${query.from} to ${query.to}; name two instants`);
-	if (to < from) throw new Error(`a density read spans forward, and this one names ${query.from} to ${query.to}; name the earlier instant first`);
-	const buckets: Record<string, number>[] = Array.from({ length: query.buckets }, () => ({}));
-	for (const individual of await readUpTo(
-		store,
-		{ accessLevel: AccessQuery.all, label: query.label, filters: [...(query.filters === undefined ? [] : query.filters), spanOf(query)] },
-		MAX_PAGE_ROWS,
-	)) {
-		const stamp = individual[query.timeField];
-		const at = typeof stamp === "string" || typeof stamp === "number" ? Date.parse(String(stamp)) : Number.NaN;
-		const bucket = Number.isNaN(at) ? -1 : bucketOf(at, from, to, query.buckets);
+	const { span } = query;
+	const bucketOfRecord = span === undefined ? () => 0 : spanBuckets(span);
+	const buckets: Record<string, number>[] = Array.from({ length: bucketsOf(query) }, () => ({}));
+	const filters = [...(query.filters === undefined ? [] : query.filters), ...(span === undefined ? [] : [spanOf(span)])];
+	for (const individual of await readUpTo(store, { accessLevel: AccessQuery.all, label: query.label, filters }, MAX_PAGE_ROWS)) {
+		const bucket = bucketOfRecord(individual);
 		if (bucket < 0) continue;
 		const group = groupOf(individual[query.groupBy]);
 		const counts = itemAt(buckets, bucket);
@@ -40,4 +34,18 @@ export async function densityOverQuadStore(store: IQuadStore, query: TDensityQue
 		counts[group] = counted === undefined ? 1 : counted + 1;
 	}
 	return { buckets };
+}
+
+/** Returns the division of `span` a record's instant falls in, or -1 where the record doesn't state an instant. Throws where the span
+ *  doesn't name two instants in order. */
+function spanBuckets(span: TDensitySpan): (individual: Readonly<Record<string, unknown>>) => number {
+	const from = Date.parse(span.from);
+	const to = Date.parse(span.to);
+	if (Number.isNaN(from) || Number.isNaN(to)) throw new Error(`a density read spans instants, and this one names ${span.from} to ${span.to}; name two instants`);
+	if (to < from) throw new Error(`a density read spans forward, and this one names ${span.from} to ${span.to}; name the earlier instant first`);
+	return (individual) => {
+		const stamp = individual[span.timeField];
+		const at = typeof stamp === "string" || typeof stamp === "number" ? Date.parse(String(stamp)) : Number.NaN;
+		return Number.isNaN(at) ? -1 : bucketOf(at, from, to, span.buckets);
+	};
 }
