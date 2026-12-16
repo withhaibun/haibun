@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { THREAD_ORDER } from "@haibun/core/lib/domains/hypermedia.js";
 import { ViewQuerySchema } from "../domains/view-query.js";
 import { THREAD_ORDER_STATED } from "../../domains/elements.js";
-import { INDEX_ORDER, indexOrder, ORDER_DIRECTION, listedTypes, orderText, queryOfType, RANKED_ORDER, searchExpression, subSearchesOf } from "./index-query.js";
+import { INDEX_ORDER, indexGroupFields, indexOrder, ORDER_DIRECTION, listedTypes, orderText, queryOfType, RANKED_ORDER, searchExpression, subSearchesOf } from "./index-query.js";
 
 const FIELDS = ["folder", "account"];
 const query = (fields: Record<string, unknown>) => ViewQuerySchema.parse(fields);
@@ -11,7 +11,7 @@ const EMAIL = {
 	label: "Email",
 	properties: { folder: { term: "folder", rel: "groupedAs" }, subject: { term: "subject", rel: "name" } },
 	edges: { from: { term: "from", rel: "attributedTo", targets: ["Person"], open: false } },
-	sortable: ["generatedAtTime", "receivedAt"],
+	sortable: ["folder", "generatedAtTime", "receivedAt"],
 	defaultOrder: { field: "receivedAt", order: "desc" as const },
 };
 /** A type that declares a subject alone. */
@@ -50,7 +50,7 @@ describe("the sub-searches of the index's class expression", () => {
 describe("a change of the index's type", () => {
 	it("keeps the conjuncts and the sort the new type declares, and clears the rest", () => {
 		const x = searchExpression({ folder: ["INBOX"] }, 'subject value "Minutes"');
-		expect(queryOfType(query({ label: "Email", x, sort: "receivedAt", offset: 40, layout: "cards" }), NOTE)).toEqual({
+		expect(queryOfType(query({ label: "Email", x, sort: "receivedAt", offset: 40, layout: "cards" }), NOTE, [])).toEqual({
 			label: "Note",
 			offset: 0,
 			layout: null,
@@ -58,12 +58,15 @@ describe("a change of the index's type", () => {
 			group: null,
 			x: 'subject value "Minutes"',
 		});
-		expect(queryOfType(query({ label: "Note", sort: "generatedAtTime" }), EMAIL).sort).toBe("generatedAtTime");
+		expect(queryOfType(query({ label: "Note", sort: "generatedAtTime" }), EMAIL, []).sort).toBe("generatedAtTime");
 	});
 
-	it("keeps the group where the new type sorts by it, and drops it where it doesn't", () => {
-		expect(queryOfType(query({ label: "Note", group: "generatedAtTime" }), EMAIL).group).toBe("generatedAtTime");
-		expect(queryOfType(query({ label: "Note", group: "unsortable" }), EMAIL).group).toBeNull();
+	it("keeps the group where it is a category field of the new type that the store orders by, and drops it otherwise", () => {
+		const categories = ["folder", "account"];
+		expect(queryOfType(query({ label: "Note", group: "folder" }), EMAIL, categories).group).toBe("folder");
+		expect(queryOfType(query({ label: "Note", group: "account" }), EMAIL, categories).group, "a category the store doesn't order by").toBeNull();
+		expect(queryOfType(query({ label: "Note", group: "generatedAtTime" }), EMAIL, categories).group, "a time, which doesn't categorise").toBeNull();
+		expect(indexGroupFields(EMAIL, categories)).toEqual(["folder"]);
 	});
 });
 

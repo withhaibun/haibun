@@ -6,10 +6,10 @@ import type { LitElement } from "lit";
 import { roleOf } from "./accessible-attributes.js";
 import { holdsTaskStates, taskStatesReads } from "../derivations/task-states.js";
 import { pageConcern, SHU_CONCERNS, type TPageConcern } from "../../domains/concern-targets.js";
-import { getConcernCatalog, getTypes, hasCatalog, typeGroups, hasUsableSelectValues, setSelectValues } from "../controllers/catalog-controller.js";
+import { categoryFieldsOf, getConcernCatalog, getTypes, hasCatalog, typeGroups, hasUsableSelectValues, setSelectValues } from "../controllers/catalog-controller.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult } from "lit";
 import { ref, createRef } from "lit/directives/ref.js";
-import { SHU_EVENT, SHU_TAG, THREAD_ORDER_STATED } from "../../domains/elements.js";
+import { GROUP_MARK, SHU_EVENT, SHU_TAG, THREAD_ORDER_STATED } from "../../domains/elements.js";
 import { fieldLabel } from "../../domains/aria.js";
 import type { TComboboxOption } from "../../domains/schemas.js";
 import { defineElement, loadedOnFirstUse, refusalShown } from "../controllers/element-controller.js";
@@ -54,14 +54,14 @@ import { INITIAL_WINDOW_SIZE, WindowSizeSchema } from "../domains/settings.js";
 import { windowRows } from "../derivations/settings.js";
 import { ClockController } from "../controllers/clock-controller.js";
 import { LoadController } from "../controllers/load-controller.js";
-import { readOutcome, selectValuesFor } from "../controllers/read-controller.js";
+import { densityOf, readOutcome, selectValuesFor } from "../controllers/read-controller.js";
 import { reportToRun } from "../controllers/client-log-controller.js";
 import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { eventsAffectLabel, extractQuadsFromEvents } from "@haibun/core/lib/steps/derivations/quad-events.js";
 import { typeRef } from "./shu-ref.js";
 import type { TCallOutcome } from "../pipelines/call-step.js";
-import type { TPageQuery } from "../pipelines/read-records.js";
-import type { TGraphQueryResult } from "@haibun/core/lib/quad-types.js";
+import type { TPageDensity, TPageQuery } from "../pipelines/read-records.js";
+import type { TDensityResult, TGraphQueryResult } from "@haibun/core/lib/quad-types.js";
 import { noteReadAgain, OPEN_ADDRESS, type TPageRefusal } from "../domains/refusal.js";
 import "./shu-field.js";
 import "./shu-combobox.js";
@@ -70,7 +70,7 @@ import "./shu-chip-group.js";
 import type { TChip } from "./shu-chip-group.js";
 import { INDEX_SUB_SEARCH, subSearchSelects, subSearchesOfType, withSubSearch, withWritten, writtenExpressionField } from "./sub-search-selects.js";
 import { foundRef, joinedParts, summaryParts, summaryPartKey } from "./shu-index-summary.js";
-import { INDEX_ORDER, indexOrder, listedTypes, ORDER_DIRECTION, orderText, queryOfType, type TIndexOrder } from "../derivations/index-query.js";
+import { INDEX_ORDER, indexGroupFields, indexOrder, listedTypes, ORDER_DIRECTION, orderText, queryOfType, type TIndexOrder } from "../derivations/index-query.js";
 import { accessOf, accessScope, accessScopeText, type TAccessScope } from "../derivations/access.js";
 import { segmentedGroup, type TSegmentedChoice } from "./segmented-group.js";
 import { shuSegmentedStyles } from "./segmented-styles.js";
@@ -208,6 +208,21 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 			}),
 		(outcome) => this.#applyRead(outcome),
 	);
+	/** The count of each group of the query's records, where they are grouped: one density read with no span, grouped by the field. */
+	#countRead: TPageDensity | undefined;
+	/** How many of the query's records each group holds, by the group's value, kept from the last count read while the next one is under way. */
+	#groupCounts: Record<string, number> | undefined;
+	readonly #counts = new LoadController<TDensityResult>(
+		this,
+		() =>
+			readOutcome(() => {
+				if (this.#countRead === undefined) throw new Error("<shu-graph-query> counts groups before it states its grouped query");
+				return densityOf(this.#countRead);
+			}),
+		(outcome) => {
+			this.#groupCounts = outcome.ok ? outcome.value.buckets[0] : undefined;
+		},
+	);
 	private selectedIds = new Set<string>();
 
 	static observedHtmlAttributes = ["label", "sort-by", "sort-order"];
@@ -270,7 +285,7 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 	chooseType(label: string): void {
 		const concern = getConcernCatalog().persisted[label];
 		if (concern === undefined) return this.#hold(typeNotHeld(label, this.labels));
-		this.#apply(queryOfType(viewQuery.current, concern));
+		this.#apply(queryOfType(viewQuery.current, concern, categoryFieldsOf(concern.label)));
 		this.#loadSubSearchValues(true);
 	}
 
@@ -452,8 +467,21 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 			corrections: true,
 		};
 		this.#reading = { key: queryKey, payload, offset: this.qOffset, threaded, pageRows, resultsChanged };
+		this.#countGroups(order, label, expression, accessLevel, resultsChanged);
 		// A newer query replaces this read while it is under way, so its response never overwrites the newer query's rows.
 		return this.#page.run();
+	}
+
+	/** Reads how many records each group holds where the records are grouped by a field, as often as the query's rows are read. */
+	#countGroups(order: TIndexOrder, label: string | undefined, expression: string | undefined, accessLevel: TAccessQueryLevel, resultsChanged: boolean): void {
+		if (resultsChanged) this.#groupCounts = undefined;
+		if (label === undefined || order.kind !== INDEX_ORDER.field || !order.grouped) {
+			this.#countRead = undefined;
+			this.#counts.stop();
+			return;
+		}
+		this.#countRead = { label, accessLevel, groupBy: order.field, ...(expression === undefined ? {} : { expression }) };
+		void this.#counts.run();
 	}
 
 	/** Shows the rows of the query's read, or why it was refused, as the read of the current query ends. */
@@ -520,6 +548,8 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 			if (row[quad.predicate] === quad.object) continue;
 			row[quad.predicate] = quad.object;
 			changed = true;
+			// A record that moves to another group changes the count of both groups, which the read states.
+			if (quad.predicate === this.#countRead?.groupBy) arrived = true;
 		}
 		if (arrived) this.#requeryOnArrival();
 		else if (changed) this.requestUpdate();
@@ -620,7 +650,14 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		// The table takes the query's rows while their count is still being read: a query that changed dropped the rows of the one
 		// before it, and the table draws none of them until the read ends.
 		const counted = this.#counted;
-		table.updateState({ sortBy, groupBy, sortOrder: this.qOrder, selectable: true, paginated: counted !== null && (counted.saturated || counted.total > this.limit) });
+		table.updateState({
+			sortBy,
+			groupBy,
+			groupCounts: groupBy === undefined ? undefined : this.#groupCounts,
+			sortOrder: this.qOrder,
+			selectable: true,
+			paginated: counted !== null && (counted.saturated || counted.total > this.limit),
+		});
 		if (this.qLabel !== undefined) table.persistedAs = this.qLabel;
 		table.collection = viewQuery.hashWith({ offset: 0 });
 		const concern = this.indexedType;
@@ -649,7 +686,18 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		const shown = streamed
 			? html`<shu-record-stream ${ref(this.#stream)} .layout=${this.#layout as TStreamLayout} @row-click=${this.onRowClick}></shu-record-stream>`
 			: html`<shu-result-table ${ref(this.#table)} @sort-change=${this.onSortChange} @row-click=${this.onRowClick}></shu-result-table>`;
-		return html`<div class="results-pane" data-concern=${SHU_CONCERNS["query"]}>${this.#summary()}${this.#indexHead()}${shown}</div>`;
+		return html`<div class="results-pane" data-concern=${SHU_CONCERNS["query"]}>${this.#summary()}${this.#indexHead()}${this.#countRefusal()}${shown}</div>`;
+	}
+
+	/** Why the groups weren't counted, where their count read was refused: the rows show without their counts. */
+	#countRefusal(): TemplateResult | typeof nothing {
+		if (this.#countRead === undefined) return nothing;
+		return this.#counts.render<TemplateResult | typeof nothing>({
+			pending: () => nothing,
+			running: () => nothing,
+			completed: () => nothing,
+			failed: (refusal) => html`<shu-refusal .refusal=${refusal}></shu-refusal>`,
+		});
 	}
 
 	/** The index where the address holds no query: each type a reader opens as a link to it, and one chip for each group of types the index
@@ -749,8 +797,9 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		</div>`;
 	}
 
-	/** The order of the Index settings: the field among the type's declared sortable fields and the direction, or the fixed order of the
-	 *  thread layout and of a search, which the settings state rather than offer. */
+	/** The order of the Index settings: the category field the records are grouped by (`indexGroupFields`), the field among the type's
+	 *  declared sortable fields and the direction, or the fixed order of the thread layout and of a search, which the settings state rather
+	 *  than offer. */
 	#orderSettings(): TemplateResult | typeof nothing {
 		const concern = this.indexedType;
 		const order = this.#order();
@@ -760,20 +809,20 @@ export class ShuGraphQuery extends ShuElement<typeof QueryViewSchema> {
 		if (order.kind !== INDEX_ORDER.field)
 			return html`<shu-field label=${fieldLabel(ViewQuerySchema.shape.sort)}><span tabindex="-1" data-concern=${SHU_CONCERNS["query-sort"]}>${orderText(order)}</span></shu-field>`;
 		const directions = SortOrderSchema.options.map((value) => ({ value, label: ORDER_DIRECTION[value], concern: pageConcern("query-order", value) }));
-		const fieldsOf = (chosen: string | undefined) => concern.sortable.map((field) => html`<option value=${field} ?selected=${field === chosen}>${field}</option>`);
+		const fieldsOf = (fields: readonly string[], chosen: string | undefined) => fields.map((field) => html`<option value=${field} ?selected=${field === chosen}>${field}</option>`);
 		const choice = (e: Event): string | null => (e.target as HTMLSelectElement).value || null;
 		// A group orders the read, so the field the records are sorted by is offered only where they aren't grouped.
-		return html`<shu-field label=${fieldLabel(ViewQuerySchema.shape.group)}
+		return html`<shu-field label=${`${GROUP_MARK} ${fieldLabel(ViewQuerySchema.shape.group)}`}
 				><select data-concern=${SHU_CONCERNS["query-group"]} @change=${(e: Event) => this.#apply({ group: choice(e) })}>
 					<option value="" ?selected=${!order.grouped}>none</option>
-					${fieldsOf(order.grouped ? order.field : undefined)}
+					${fieldsOf(indexGroupFields(concern, categoryFieldsOf(concern.label)), order.grouped ? order.field : undefined)}
 				</select></shu-field
 			>
 			${
 				order.grouped
 					? nothing
 					: html`<shu-field label=${fieldLabel(ViewQuerySchema.shape.sort)}
-							><select data-concern=${SHU_CONCERNS["query-sort"]} @change=${(e: Event) => this.#apply({ sort: choice(e) })}>${fieldsOf(order.field)}</select></shu-field
+							><select data-concern=${SHU_CONCERNS["query-sort"]} @change=${(e: Event) => this.#apply({ sort: choice(e) })}>${fieldsOf(concern.sortable, order.field)}</select></shu-field
 						>`
 			}
 			<shu-field label=${fieldLabel(ViewQuerySchema.shape.order)}

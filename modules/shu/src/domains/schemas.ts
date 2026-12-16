@@ -165,6 +165,8 @@ export const ResultTableSchema = z.object({
 	sortBy: z.string().optional(),
 	/** The field whose runs of one value the table heads, which the read orders by. */
 	groupBy: z.string().optional(),
+	/** How many records each group holds, by the group's value as `groupCountKeyOf` states it, where the read counted them. */
+	groupCounts: z.record(z.string(), z.number().int().nonnegative()).optional(),
 	sortOrder: SortOrderSchema,
 	selectable: z.boolean(),
 	displayMode: z.enum(["full", "objects", "pairs"]),

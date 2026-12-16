@@ -18,7 +18,7 @@ import type { TPageRefusal } from "../domains/refusal.js";
 export type TActualityGraph = {
 	/** The records of one type the query names. */
 	query(query: TPageQuery): Promise<TGraphQueryResult>;
-	/** How many records of one type fall in each division of a span, by how each turned out. */
+	/** How many records of one type fall in each group, in each division of a span where the count states one. */
 	density(query: TPageDensity): Promise<TDensityResult>;
 	/** Whether the graph carries this type. A type it doesn't carry doesn't hold a record to read. */
 	declares(label: string): boolean;

@@ -76,8 +76,9 @@ export type TCatalog = {
 	roleEdgeLabels: readonly string[];
 	/** The edges that name the record a record is part of: each edge whose relation is a subproperty of isPartOf, by name. */
 	containerEdgeLabels: readonly string[];
-	/** The edges whose record groups a graph's nodes on an axis: the role edges, the container edges, and every edge to one record type. */
-	groupEdgeLabels: readonly string[];
+	/** The category fields of every type the catalog declares (`categoryFields`), each once: what a graph's nodes group by beside their
+	 *  type, their role and their site. */
+	categoryFieldLabels: readonly string[];
 	roleEdgeLabelSet: ReadonlySet<string>;
 	fromActorEdgeLabels: ReadonlySet<string>;
 	toActorEdgeLabels: ReadonlySet<string>;
@@ -159,7 +160,7 @@ function derive({ concerns, domains }: TCatalogSource): TCatalog {
 		edgeRels: {},
 		roleEdgeLabels: [],
 		containerEdgeLabels: [],
-		groupEdgeLabels: [],
+		categoryFieldLabels: [],
 		roleEdgeLabelSet: new Set(),
 		fromActorEdgeLabels: new Set(),
 		toActorEdgeLabels: new Set(),
@@ -227,15 +228,12 @@ function derive({ concerns, domains }: TCatalogSource): TCatalog {
 		.filter(([, rel]) => isSubPropertyOf(rel, LinkRelations.PART_OF.rel))
 		.map(([edge]) => edge)
 		.sort();
-	const recordEdgeLabels = Object.keys(catalog.edgeRanges)
-		.flatMap((label) => Object.keys(edgeSubSearchRanges(catalog, label)))
-		.sort();
 	return {
 		...catalog,
 		roleEdgeLabels,
 		roleEdgeLabelSet: new Set(roleEdgeLabels),
 		containerEdgeLabels,
-		groupEdgeLabels: [...new Set([...roleEdgeLabels, ...containerEdgeLabels, ...recordEdgeLabels])],
+		categoryFieldLabels: [...new Set(Object.keys(catalog.rels).flatMap((label) => categoryFields(catalog, label)))].sort(),
 		fromActorEdgeLabels: new Set(actorEdgeWeights(concerns, LinkRelations.FROM_ACTOR.rel, fromActorRels()).keys()),
 		toActorEdgeLabels: new Set(actorEdgeWeights(concerns, LinkRelations.TO_ACTOR.rel, toActorRels()).keys()),
 		roleNouns,
@@ -372,10 +370,11 @@ export const SUB_SEARCH_BOUND = 20;
  *  declared record type as the range), and which values from the records of that range the reading found, as the type chips
  *  offer only found types (`selectValuesFor`, `pipelines/graph-source.ts`). */
 
-/** Returns the fields a type offers as dropdowns: those it declares as context, those its schema states as an enum, which
- *  offer the enum's values (`enumValuesIn`), and those it declares as an edge to one record type, which offer the records of
- *  that range the reading found (`edgeSubSearchRanges`). A type the catalog doesn't declare doesn't offer one. */
-export function selectFields(catalog: TCatalog, label: string): string[] {
+/** Returns a type's category fields, whose values categorise its records: those it declares as a facet (`as:context`), those its schema
+ *  states as an enum, which take the enum's values (`enumValuesIn`), and those it declares as an edge to one record type, which take the
+ *  records of that range (`edgeSubSearchRanges`). A filter offers each as a dropdown and a view groups the records by each, so the two
+ *  read one list. A type the catalog doesn't declare doesn't have one. */
+export function categoryFields(catalog: TCatalog, label: string): string[] {
 	const rels = catalog.rels[label];
 	if (rels === undefined) return [];
 	const facets = Object.entries(rels)

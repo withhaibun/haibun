@@ -10,6 +10,10 @@ import { referenceOf } from "./record-fields.js";
 /** The heading of the rows that state no value of the field they are grouped by. */
 export const UNSTATED_GROUP = "unstated";
 
+/** Returns the key a count of the group of `value` states it under: the value as text, or the empty key for a record that doesn't
+ *  state the field, as a density read groups them. */
+export const groupCountKeyOf = (value: unknown): string => (value === undefined || value === null ? "" : String(value));
+
 /** The text of one value of a field, a reference by the text it names its record with. */
 const textOf = (value: unknown): string => referenceOf(value)?.text ?? String(value);
 

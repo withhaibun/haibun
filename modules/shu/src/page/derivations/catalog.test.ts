@@ -4,7 +4,7 @@ import { mapDefinitionsToDomains } from "@haibun/core/lib/domains/domains.js";
 import { noteDomainDefinition } from "@haibun/core/lib/domains/resources.js";
 import { seqPathDomainDefinition } from "@haibun/core/lib/seq-path.js";
 import { RECORDED_STATUS } from "@haibun/core/lib/domains/protocol.js";
-import { catalogOf, edgeSubSearchRanges, enumValuesIn, rangeOf, selectFields, uiDeclarationOfComponent, type TCatalogSource } from "./catalog.js";
+import { catalogOf, edgeSubSearchRanges, enumValuesIn, rangeOf, categoryFields, uiDeclarationOfComponent, type TCatalogSource } from "./catalog.js";
 import { catalogOf as specCatalog } from "../../test/catalog-fixture.js";
 import { resolveOrigin } from "@haibun/core/lib/adapters/source-files.js";
 
@@ -71,9 +71,9 @@ describe("the sub-search fields of a type", () => {
 	const catalog = catalogOf(sourceOf(buildConcernCatalog(mapDefinitionsToDomains([seqPathDomainDefinition], resolveOrigin), [])));
 
 	it("offers a field its schema states as an enum, with the enum's values, beside the fields it relates as context", () => {
-		expect(selectFields(catalog, "SeqPath")).toContain("actionStatus");
+		expect(categoryFields(catalog, "SeqPath")).toContain("actionStatus");
 		expect(enumValuesIn(catalog, "SeqPath", "actionStatus")).toEqual(Object.values(RECORDED_STATUS));
-		expect(selectFields(catalog, "SeqPath"), "a context field stays").toContain("actuality");
+		expect(categoryFields(catalog, "SeqPath"), "a context field stays").toContain("actuality");
 		expect(enumValuesIn(catalog, "SeqPath", "actuality"), "a context field holds the values the records hold, not an enum's").toBeUndefined();
 	});
 });
@@ -91,7 +91,7 @@ describe("the records an edge reaches, as a sub-search field", () => {
 	const catalog = catalogOf(source);
 
 	it("offers each edge to one record type as a sub-search field, by the type it reaches and the field that names such a record", () => {
-		expect(selectFields(catalog, "Action")).toEqual(["agent", "isPartOf", "requires"]);
+		expect(categoryFields(catalog, "Action")).toEqual(["agent", "isPartOf", "requires"]);
 		expect(edgeSubSearchRanges(catalog, "Action")).toEqual({
 			agent: { range: "Agent", idField: "id", nameField: "name" },
 			isPartOf: { range: "Action", idField: "id", nameField: "name" },
@@ -99,13 +99,12 @@ describe("the records an edge reaches, as a sub-search field", () => {
 		});
 	});
 
-	it("states each edge to one record type as an axis that groups a graph's nodes, beside none that may reach more than one", () => {
-		expect(catalog.groupEdgeLabels).toEqual(expect.arrayContaining(["agent", "isPartOf", "requires"]));
-		expect(catalog.groupEdgeLabels).not.toContain("cites");
+	it("states the category fields of every type, each once, as what a graph's nodes group by, beside none that may reach more than one type", () => {
+		expect(catalog.categoryFieldLabels).toEqual(["agent", "isPartOf", "requires"]);
 	});
 
 	it("offers no sub-search for an edge that may reach more than one record type", () => {
-		expect(selectFields(catalog, "Action")).not.toContain("cites");
+		expect(categoryFields(catalog, "Action")).not.toContain("cites");
 		expect(edgeSubSearchRanges(catalog, "Action")).not.toHaveProperty("cites");
 	});
 });

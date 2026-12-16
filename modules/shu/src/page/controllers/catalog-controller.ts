@@ -182,7 +182,12 @@ export const roleEdgeLabels = (): readonly string[] => catalog("the role edges")
 
 /** Returns the edges that name the record a record is part of, which a view groups records by as it groups them by an actor. */
 export const containerEdgeLabels = (): readonly string[] => catalog("the container edges").containerEdgeLabels;
-export const groupEdgeLabels = (): readonly string[] => catalog("the grouping edges").groupEdgeLabels;
+
+/** Returns the category fields of every declared type, each once. */
+export const categoryFieldLabels = (): readonly string[] => catalog("the category fields").categoryFieldLabels;
+
+/** Returns the category fields of a type (`categoryFields`): what a filter selects its records by and a view groups them by. */
+export const categoryFieldsOf = (label: string): string[] => Catalog.categoryFields(catalog(`the category fields of ${label}`), label);
 
 /** Returns the role edges as a set. */
 export const roleEdgeLabelSet = (): ReadonlySet<string> => catalog("the role edges").roleEdgeLabelSet;

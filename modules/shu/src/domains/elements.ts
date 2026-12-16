@@ -145,6 +145,10 @@ export const SHU_TAP_ACTION_ICONS: Readonly<Record<TTapAction, string>> = {
 	inspect: "ⓘ",
 };
 
+/** The mark of grouping, in every view: beside each control that groups records and before each heading of a group, so a reader
+ *  reads a group alike in the index and the graph. */
+export const GROUP_MARK = "▤";
+
 /** The control on the page strip that opens the drawer of tap actions. */
 export const TAP_ACTIONS_DRAWER_ICON = "🎛️";
 /** The active column's title-bar control for its available actions. */

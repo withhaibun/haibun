@@ -141,6 +141,7 @@ export const {
 	"query-sort": plain("The field the index orders its records by, in its settings"),
 	"query-group": plain("The field the index groups its records by, in its settings"),
 	"query-group-heading": keyed("The heading of a group of the index's rows, by the heading's text"),
+	"query-group-pinned": plain("The heading of the group the index's first row in view is part of, held above the rows as they scroll"),
 	"row-outcomes": keyed("The records a selected row's record generated, as cards, by the record's id"),
 	"row-layout": keyed("A link that opens a selected row's record in a layout of the graph, by the scene that draws it"),
 	"query-order": keyed("A direction the index orders its records in, in its settings, by the direction"),

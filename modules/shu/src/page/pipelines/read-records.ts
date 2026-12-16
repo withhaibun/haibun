@@ -35,7 +35,7 @@ import { errorDetail } from "@haibun/core/lib/domains/util.js";
 import { isServerUnreachable } from "@haibun/core/lib/rpc-wire.js";
 import { LIMITED_TO_METHOD, SKIPPING_METHOD } from "@haibun/core/lib/step-discovery.js";
 import * as Steps from "../derivations/steps.js";
-import { edgeOptions, edgeSubSearchRanges, enumValuesIn, selectFields, SUB_SEARCH_BOUND, type TCatalog, type TSelectOption } from "../derivations/catalog.js";
+import { edgeOptions, edgeSubSearchRanges, enumValuesIn, categoryFields, SUB_SEARCH_BOUND, type TCatalog, type TSelectOption } from "../derivations/catalog.js";
 import { manchesterOf, type TClassExpression } from "@haibun/core/lib/records/domains/class-expression.js";
 import type { TCompiledExpression, TFilterable } from "@haibun/core/lib/records/derivations/compiled-expression.js";
 import { reads } from "../domains/links.js";
@@ -109,7 +109,7 @@ const heldRows = (page: TGraphQueryResult, corrections: boolean): TGraphQueryRes
 const declares = (scope: TReadScope, label: string): boolean => scope.catalog().rels[label] !== undefined;
 
 /** A count as the page states it: a count whose expression the page builds as its parts. */
-export type TPageDensity = Omit<TDensityRequest, "expression"> & { expression?: TClassExpression };
+export type TPageDensity = Omit<TDensityRequest, "expression"> & { expression?: TClassExpression | string };
 
 /** A read as the page states it: a record query whose expression the page builds as its parts, or a reader typed as text. */
 export type TPageQuery = Omit<TRecordQueryFields, "expression"> & { bound: TPageBound; expression?: TClassExpression | string };
@@ -222,7 +222,7 @@ export const selectValuesFor = (scope: TReadScope, label: string): Promise<Recor
 			const found = scope.catalog();
 			const reached = edgeSubSearchRanges(found, label);
 			const values: Record<string, TSelectOption[]> = {};
-			for (const field of selectFields(found, label)) {
+			for (const field of categoryFields(found, label)) {
 				const range = reached[field];
 				if (range === undefined) {
 					const held = enumValuesIn(found, label, field) ?? (await scope.held().distinctPropertyValues(label, field)).values;
@@ -240,8 +240,8 @@ export const selectValuesFor = (scope: TReadScope, label: string): Promise<Recor
 		},
 	);
 
-/** Returns how many records fall in each division of a span, by how each turned out. The site counts over the whole of
- *  actuality it holds, and a page without a site counts over what it has read. */
+/** Returns how many records of a type fall in each group, in each division of a span where the count states one. The site counts
+ *  over the whole of actuality it holds, and a page without a site counts over what it has read. */
 export function densityOf(scope: TReadScope, query: TPageDensity): Promise<TDensityResult> {
 	const { expression, ...stated } = query;
 	return askElseHeld(
@@ -251,7 +251,7 @@ export function densityOf(scope: TReadScope, query: TPageDensity): Promise<TDens
 			return scope.conduit().follow(reads(Steps.methodOf(list, "density"), { query: count }), `the shape of ${query.label}`, DensityResultSchema);
 		},
 		async () => {
-			if (!declares(scope, query.label)) return undefined;
+			if (!declares(scope, query.label) || typeof expression === "string") return undefined;
 			const compiled = expression === undefined ? undefined : await heldCompiled(scope, expression, query.label);
 			return await scope.held().density(DensityQuerySchema.parse({ ...stated, ...(compiled === undefined ? {} : { filters: compiled.filters }) }));
 		},
