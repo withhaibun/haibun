@@ -268,13 +268,13 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				goBack: "go back",
 				blur: "blur",
 				usingBrowserVar: "using browser",
-				connectToBrowser: "connect to the browser at",
+				connectToBrowser: "connect to the browser endpoint",
 				loadBrowserExtension: "load the browser extension at",
 				showBrowserExtension: "show the browser extension",
 				showBrowserRelay: "show the browser relay",
 				listBrowserTabs: "list the attached browser's tabs",
 				readBrowserTab: "read the attached browser's tab",
-				openBrowserTab: "open a tab in the attached browser at",
+				openBrowserTab: "open in a tab of the attached browser",
 				closeBrowserTab: "close the attached browser's tab",
 				uploadFile: "upload file using",
 				expectDownload: "expect a download",
@@ -591,7 +591,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 				},
 			},
 			connectToBrowser: {
-				gwta: `connect to the browser at {endpoint: ${DOMAIN_LINK}}`,
+				gwta: `connect to the browser endpoint {endpoint: ${DOMAIN_LINK}}`,
 				description:
 					"Drives a running browser through its Chrome DevTools Protocol endpoint instead of launching one. Tab 0 is the one page the browser's own context holds open. Actuality never closes that page or that context, and leaves their dialogs to the browser's owner.",
 				contract: { actionType: OUTSIDE_ACTION.update, changes: [] },
@@ -657,7 +657,7 @@ export class WebPlaywright extends AStepper implements IHasOptions, IHasCycles {
 			},
 			openBrowserTab: {
 				capability: WEB_PLAYWRIGHT_ACTIONS.openTab,
-				gwta: `open a tab in the attached browser at {url: ${DOMAIN_LINK}}`,
+				gwta: `open {url: ${DOMAIN_LINK}} in a tab of the attached browser`,
 				description: "Opens a tab in the browser a person attached through the relay, where actuality's steps may then act as they act in the tab the person attached.",
 				contract: { products: DOMAIN_BROWSER_TAB, changes: [] },
 				action: ({ url }) => this.#withRelay(async (relay) => actionOKWithProducts(await openTab(relay, url))),

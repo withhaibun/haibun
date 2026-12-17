@@ -7,15 +7,5 @@
 		"filters, bounds, pages, orders or counts its own list: TestServer.mcpShownStepsInclude": 1,
 		"states a modifier's condition in a slot that isn't the modifier's own group at its pattern's end: TestServer.mcpShownStepsInclude (at)": 1,
 		"states a modifier's condition in a slot that isn't the modifier's own group at its pattern's end: TestServer.readLeavesNoRecord (at)": 1
-	},
-	"modules/core/src/steps/authority-stepper.ts": {
-		"states a modifier's condition in a slot that isn't the modifier's own group at its pattern's end: AuthorityStepper.holdingCapability (at)": 1
-	},
-	"modules/core/src/steps/haibun-stepper.ts": {
-		"states a modifier's condition in a slot that isn't the modifier's own group at its pattern's end: Haibun.useStoreAt (at)": 1
-	},
-	"modules/web-playwright/src/web-playwright-stepper.ts": {
-		"states a modifier's condition in a slot that isn't the modifier's own group at its pattern's end: WebPlaywright.connectToBrowser (at)": 1,
-		"states a modifier's condition in a slot that isn't the modifier's own group at its pattern's end: WebPlaywright.openBrowserTab (at)": 1
 	}
 }

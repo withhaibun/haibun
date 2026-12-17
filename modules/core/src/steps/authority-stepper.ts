@@ -92,7 +92,7 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 				showHeldCalls: "show held calls",
 				holdingOnly: "holding only",
 				readingAt: "reading at",
-				holdingCapability: "holding capability at",
+				holdingCapability: "holding capability over",
 				signingAs: "signing as",
 			},
 			domains: [
@@ -198,7 +198,7 @@ class AuthorityStepper extends AStepper implements IHasCycles {
 			},
 		},
 		holdingCapability: {
-			gwta: `holding capability {cap: ${DOMAIN_JSON}} at {target: ${DOMAIN_LINK}}, {what: statement}`,
+			gwta: `holding capability {cap: ${DOMAIN_JSON}} over {target: ${DOMAIN_LINK}}, {what: statement}`,
 			contract: { products: { of: "what" }, changes: [] },
 			description: "Proves a statement under a signed capability that the registered verifier verifies, as the principal it names and with the actions it delegates.",
 			reading: READING.within,

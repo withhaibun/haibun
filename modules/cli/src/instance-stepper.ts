@@ -139,7 +139,7 @@ const MAX_RUNNING = os.availableParallelism();
 /** The extension of a config's file, which a run names in place of the directory that holds its config.json. */
 const JSON_FILE = ".json";
 const STDERR_TAIL_CHARS = 4_000;
-/** The HAIBUN_ENV variable a launched instance reads to address its launcher: `use store at $LAUNCHED_FROM$ …`. */
+/** The HAIBUN_ENV variable a launched instance reads to address its launcher: `use the store of $LAUNCHED_FROM$ …`. */
 const LAUNCHED_FROM = "LAUNCHED_FROM";
 /** The option naming the directory each peer space is provisioned in. */
 const SPACES_DIR = "SPACES_DIR";

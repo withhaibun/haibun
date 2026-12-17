@@ -15,7 +15,7 @@ const NESTING = capability("urn:capability:ranger-nests", ["AuthorityStepper:hol
 const SETS_ONLY = capability("urn:capability:ranger-sets-only", ["VariablesStepper:set", "Read:public"]);
 const ELSEWHERE = capability("urn:capability:ranger-elsewhere", ["VariablesStepper:set", "Read:private"], { invocationTarget: "https://elsewhere.example" });
 const EXPIRED = capability("urn:capability:ranger-expired", ["VariablesStepper:set", "Read:private"], { expires: "2020-01-01T00:00:00.000Z" });
-const AT = `at "${ORIGIN}"`;
+const OVER = `over "${ORIGIN}"`;
 
 export const features: TKirejiExport = {
 	"Capabilities authorize every call": [
@@ -40,26 +40,26 @@ export const features: TKirejiExport = {
 		scenario({ scenario: "A presented capability allows only the actions it delegates" }),
 		"Essential, for a page and another instance that present a capability. The verifier checks the presenter against the document's controller. Source: authority-stepper.ts, holdingCapability.",
 		'accept authority from "ranger" for "VariablesStepper:set,Read:private"',
-		`holding capability ${CAPABILITY} ${AT}, set presented to "yes"`,
+		`holding capability ${CAPABILITY} ${OVER}, set presented to "yes"`,
 		'variable presented is "yes"',
-		`set presentedRefusal from unknown whether holding capability ${SETS_ONLY} ${AT}, variable presented is "yes"`,
+		`set presentedRefusal from unknown whether holding capability ${SETS_ONLY} ${OVER}, variable presented is "yes"`,
 		'variable presentedRefusal.action is "Read:private"',
 
 		scenario({ scenario: "A presented capability covers only its target, until it expires" }),
 		"Essential, for a page and another instance that present a capability. The reasoner proves the use at its target and time contained in the capability, as ODRL reads it, and a refusal names what exceeds it. Source: authority-stepper.ts, holdingCapability, and logic's containment.ts.",
 		'accept authority from "ranger" for "VariablesStepper:set,Read:private"',
-		`set elsewhere from unknown whether holding capability ${ELSEWHERE} ${AT}, set elsewhere to "yes"`,
+		`set elsewhere from unknown whether holding capability ${ELSEWHERE} ${OVER}, set elsewhere to "yes"`,
 		is({ what: "elsewhere.bound", value: '"target"' }),
 		is({ what: "elsewhere.stated", value: `"${ORIGIN}"` }),
-		`set expired from unknown whether holding capability ${EXPIRED} ${AT}, set expired to "yes"`,
+		`set expired from unknown whether holding capability ${EXPIRED} ${OVER}, set expired to "yes"`,
 		is({ what: "expired.bound", value: '"expires"' }),
 
 		scenario({ scenario: "A capability presented inside another parses one way and holds only what it delegates" }),
 		"Essential, for a page that presents a capability within a statement another capability allows. Each quoted term ends at its own closing quote, so the outer target doesn't take the inner capability. Source: named-vars.ts, quotedGroup.",
 		'accept authority from "ranger" for "AuthorityStepper:holdingCapability,VariablesStepper:set,Read:private"',
-		`holding capability ${NESTING} ${AT}, holding capability ${SETS_ONLY} ${AT}, set nested to "yes"`,
+		`holding capability ${NESTING} ${OVER}, holding capability ${SETS_ONLY} ${OVER}, set nested to "yes"`,
 		'variable nested is "yes"',
-		`set nestedRefusal from unknown whether holding capability ${NESTING} ${AT}, holding capability ${SETS_ONLY} ${AT}, variable nested is "yes"`,
+		`set nestedRefusal from unknown whether holding capability ${NESTING} ${OVER}, holding capability ${SETS_ONLY} ${OVER}, variable nested is "yes"`,
 		'variable nestedRefusal.action is "Read:private"',
 
 		scenario({ scenario: "A source read above the held capability is refused with the read to request" }),

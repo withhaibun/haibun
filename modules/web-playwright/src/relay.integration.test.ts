@@ -148,7 +148,7 @@ describe("the browser relay", () => {
 			"set read from read the attached browser's tab relay.tabs.0.id",
 			'variable "read.title" is "attached"',
 			'matches read.text with "*pressed*"',
-			`set opened from open a tab in the attached browser at "${siteUrl}"`,
+			`set opened from open "${siteUrl}" in a tab of the attached browser`,
 			"set listed from list the attached browser's tabs",
 			'variable "listed.tabs.1.id" exists',
 			"close the attached browser's tab opened.id",

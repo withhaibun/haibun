@@ -1,5 +1,5 @@
 /**
- * Tests the signed-capability step of AuthorityStepper: `holding capability {cap} at {target}, {what}`. A signed
+ * Tests the signed-capability step of AuthorityStepper: `holding capability {cap} over {target}, {what}`. A signed
  * capability proves the principal, and a registered IAuthorityVerifier verifies the capability. The verifier in these
  * tests is a test double. haibun-core doesn't implement cryptography, and the consumer implements the ZCAP-LD verifier.
  * The stub verifier doesn't return a principal, so the statement runs as the capability's controller, and authored writes
@@ -98,7 +98,7 @@ describe("AuthorityStepper signed-capability path", () => {
 			path: "/features/authority-signed-capability.feature",
 			content: `
 set cap as json to ${CAP_JSON}
-holding capability cap at "urn:res:1", note on "${TEST_NODE_LABEL}" "node-1" with "hi from the capability holder"
+holding capability cap over "urn:res:1", note on "${TEST_NODE_LABEL}" "node-1" with "hi from the capability holder"
 `,
 		};
 
@@ -130,7 +130,7 @@ holding capability cap at "urn:res:1", note on "${TEST_NODE_LABEL}" "node-1" wit
 			path: "/features/authority-signed-capability-elsewhere.feature",
 			content: `
 set cap as json to ${CAP_JSON}
-holding capability cap at "urn:res:2", note on "${TEST_NODE_LABEL}" "node-1" with "should never be written"
+holding capability cap over "urn:res:2", note on "${TEST_NODE_LABEL}" "node-1" with "should never be written"
 `,
 		};
 		const result = await testWithWorld(world, [feature], STEPPERS);
@@ -145,7 +145,7 @@ holding capability cap at "urn:res:2", note on "${TEST_NODE_LABEL}" "node-1" wit
 		const holding = (port: number) => {
 			const world = getDefaultWorld({ HAIBUN_LOG_LEVEL: "none" });
 			world.runtime.keys = { ...world.runtime.keys, principal: resolveSitePrincipal({}) };
-			const content = `set cap as json to ${CAP_JSON}\nholding capability cap at "urn:res:1", listen on port ${port}`;
+			const content = `set cap as json to ${CAP_JSON}\nholding capability cap over "urn:res:1", listen on port ${port}`;
 			return testWithWorld(world, [{ path: `/features/caveat-${port}.feature`, content }], STEPPERS);
 		};
 		expect((await holding(8080)).ok, "a port within the caveat's range").toBe(true);
@@ -164,7 +164,7 @@ holding capability cap at "urn:res:2", note on "${TEST_NODE_LABEL}" "node-1" wit
 			path: "/features/authority-signed-capability-fail.feature",
 			content: `
 set cap as json to ${CAP_JSON}
-holding capability cap at "urn:res:1", note on "${TEST_NODE_LABEL}" "node-1" with "should never be written"
+holding capability cap over "urn:res:1", note on "${TEST_NODE_LABEL}" "node-1" with "should never be written"
 `,
 		};
 

@@ -91,7 +91,7 @@ describe("a satellite keeps records in the main instance's store over live RPC",
 			content: `
 start a haibun instance from "modules/shu/tests/federate-peer" on port ${PEER_PORT} as host 7
 present authority as "${SATELLITE}"
-use store at "http://localhost:${PEER_PORT}" for "Principal"
+use the store of "http://localhost:${PEER_PORT}" for "Principal"
 name a connecting site
 probe the delegated store surface
 `,

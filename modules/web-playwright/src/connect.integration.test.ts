@@ -48,9 +48,9 @@ afterAll(async () => {
 	await new Promise((resolve) => site.close(resolve));
 });
 
-describe("connect to the browser at {endpoint}", () => {
+describe("connect to the browser endpoint {endpoint}", () => {
 	it("acts on the one page the connected browser holds open, doesn't record its browsing, and leaves it open", { timeout: 30_000 }, async () => {
-		const feature = `connect to the browser at "${endpoint}"\ngo to the "${siteUrl}" webpage\nclick "press me"\nset web page target as page-locator to "body"\nvariable web page target.text contains "pressed"\ntake an accessibility snapshot\nset the button as page-locator to "button"\nin the button, take an accessibility snapshot\nset the pressed button as page-role to "button${ROLE_NAMED}pressed"\nvariable the pressed button.text is "pressed"\nvariable the pressed button.focused is "true"\nset the last element as page-locator to "last of body > *"\nvariable the last element.text is "pressed"\n`;
+		const feature = `connect to the browser endpoint "${endpoint}"\ngo to the "${siteUrl}" webpage\nclick "press me"\nset web page target as page-locator to "body"\nvariable web page target.text contains "pressed"\ntake an accessibility snapshot\nset the button as page-locator to "button"\nin the button, take an accessibility snapshot\nset the pressed button as page-role to "button${ROLE_NAMED}pressed"\nvariable the pressed button.text is "pressed"\nvariable the pressed button.focused is "true"\nset the last element as page-locator to "last of body > *"\nvariable the last element.text is "pressed"\n`;
 		const res = await passWithDefaults([{ path: "/features/connect.feature", content: feature }], steppers, { options: TEST_BASE_OPTIONS, moduleOptions });
 		expect(res.ok, JSON.stringify(res.featureResults[0]?.stepResults.filter((step) => !step.ok).map((step) => [step.in, step.errorMessage]))).toBe(true);
 
@@ -99,7 +99,7 @@ describe("connect to the browser at {endpoint}", () => {
 	});
 
 	it("connects again in the next feature, after actuality disconnected at the end of the first", { timeout: 30_000 }, async () => {
-		const feature = `connect to the browser at "${endpoint}"\ngo to the "${siteUrl}" webpage\nclick "press me"\n`;
+		const feature = `connect to the browser endpoint "${endpoint}"\ngo to the "${siteUrl}" webpage\nclick "press me"\n`;
 		const features = [
 			{ path: "/features/first.feature", content: feature },
 			{ path: "/features/second.feature", content: feature },
@@ -112,7 +112,7 @@ describe("connect to the browser at {endpoint}", () => {
 
 	it("refuses an option that configures a browser actuality launches", { timeout: 30_000 }, async () => {
 		const options = { ...moduleOptions, [getStepperOptionName(WebPlaywright, WebPlaywright.PERSISTENT_DIRECTORY)]: profile };
-		const res = await failWithDefaults([{ path: "/features/refused.feature", content: `connect to the browser at "${endpoint}"\n` }], steppers, {
+		const res = await failWithDefaults([{ path: "/features/refused.feature", content: `connect to the browser endpoint "${endpoint}"\n` }], steppers, {
 			options: TEST_BASE_OPTIONS,
 			moduleOptions: options,
 		});
@@ -121,12 +121,12 @@ describe("connect to the browser at {endpoint}", () => {
 	});
 
 	it("refuses to connect once a step has opened a page of a launched browser", { timeout: 30_000 }, async () => {
-		const res = await failWithDefaults([{ path: "/features/late.feature", content: `go to the "${siteUrl}" webpage\nconnect to the browser at "${endpoint}"\n` }], steppers, {
+		const res = await failWithDefaults([{ path: "/features/late.feature", content: `go to the "${siteUrl}" webpage\nconnect to the browser endpoint "${endpoint}"\n` }], steppers, {
 			options: TEST_BASE_OPTIONS,
 			moduleOptions,
 		});
 		const failed = res.featureResults[0]?.stepResults.find((step) => !step.ok);
-		expect(failed?.in).toBe(`connect to the browser at "${endpoint}"`);
+		expect(failed?.in).toBe(`connect to the browser endpoint "${endpoint}"`);
 		expect(JSON.stringify(failed)).toContain("before any step opens a page");
 	});
 });

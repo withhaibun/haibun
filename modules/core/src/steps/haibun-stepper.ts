@@ -103,7 +103,7 @@ import { declareDomain } from "../lib/domains/declared-at.js";
 import { OUTSIDE_ACTION } from "@haibun/core/lib/domains/vocabularies.js";
 import { MEDIA_TYPE } from "../lib/domains/media-types.js";
 
-/** The store `use store at` mounts: the site that serves it, and the types routed to it. */
+/** The store `use the store of` mounts: the site that serves it, and the types routed to it. */
 const StoreInUseSchema = z.object({ site: z.string(), types: z.array(z.string()) });
 /** Product domains of Haibun's own steps. */
 const DOMAIN_STEP_VALIDATION = "step-validation";
@@ -179,7 +179,7 @@ class Haibun extends AStepper implements IHasCycles {
 	cycles: IStepperCycles = {
 		getConcerns: () => ({
 			phrases: {
-				useStoreAt: "use store at",
+				useStoreAt: "use the store of",
 				onHost: "on host",
 				showSteps: "show steps",
 				showStepDefinitions: "show step definitions",
@@ -228,7 +228,7 @@ class Haibun extends AStepper implements IHasCycles {
 				declareDomain({
 					selectors: [DOMAIN_STORE_IN_USE],
 					schema: StoreInUseSchema,
-					description: "The store `use store at` mounts, and the types routed to it",
+					description: "The store `use the store of` mounts, and the types routed to it",
 					descriptionMedia: MEDIA_TYPE.markdown,
 				}),
 				{
@@ -239,7 +239,7 @@ class Haibun extends AStepper implements IHasCycles {
 			],
 		}),
 		endFeature: (endFeature?: TEndFeature) => {
-			// A federated source or a mounted remote store (`use store at`, `federate graph reads`) holds a connection scoped
+			// A federated source or a mounted remote store (`use the store of`, `federate graph reads`) holds a connection scoped
 			// to the feature. The world store drops each one when the feature closes, so the next feature's reads don't call a closed peer.
 			if (!endFeature?.shouldClose) return Promise.resolve();
 			const store = this.getWorld().shared.getStore();
@@ -284,7 +284,7 @@ class Haibun extends AStepper implements IHasCycles {
 
 	steps = declareSteps({
 		useStoreAt: {
-			gwta: `use store at {where: ${DOMAIN_LINK}} for {types: ${DOMAIN_PERSISTED_TYPES}}`,
+			gwta: `use the store of {where: ${DOMAIN_LINK}} for {types: ${DOMAIN_PERSISTED_TYPES}}`,
 			readsQualifiers: ["signingAs"],
 			description:
 				"Mounts another instance's store at the link, routing the stated persisted types to it so their records are held there. It returns the store's site and the routed types, and refuses where the world store can't register a backing store.",
@@ -296,7 +296,7 @@ class Haibun extends AStepper implements IHasCycles {
 			// the serving site issued to this process.
 			action: async ({ where, types: graphs }) => {
 				const store = this.getWorld().shared.getStore();
-				if (!(store instanceof QuadStore)) return actionNotOK("use store at: the world store does not support backing registration");
+				if (!(store instanceof QuadStore)) return actionNotOK("use the store of: the world store does not support backing registration");
 				const remote = remoteQuadStore({ url: where, sign: requestSigner(this.getWorld().runtime), graphs });
 				const site = await remote.connect();
 				await store.registerStore(remote, graphs);
