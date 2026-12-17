@@ -248,6 +248,9 @@ type TStepperStepBase = TStepReads & {
 	/** The step waits for an event, within the limit the `until` around it states: `until` calls it once, and it returns when its event arrives or the
 	 *  limit passes (`remainingWait`). A line that states it outside `until` is refused as it loads, so no call waits without a limit. */
 	waitsForEvent?: true;
+	/** The step lists from a source that holds more than one read returns, so it reads under the limit a list states: a line that states it
+	 *  outside `limited to` is refused as it loads, and a call whose limit doesn't reach its read is refused without calling it. */
+	requiresListLimit?: true;
 	/** The qualifiers a call of this step is stated within: a line that states it outside a step of each is refused as it loads. */
 	requiresQualifiers?: readonly TQualifierName[];
 	/** The qualifiers whose call context this step reads, beyond `requiresQualifiers` and qualifiers implied by its contract.

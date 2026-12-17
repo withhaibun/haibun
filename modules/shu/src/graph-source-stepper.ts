@@ -165,7 +165,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 		getConcerns: () => ({
 			domains: GRAPH_SOURCE_DOMAINS,
 			phrases: {
-				getIndividualWithEdges: "get individual with edges",
+				getIndividualWithEdges: "read the record",
 				getSelectValues: "get select values for",
 				getClusteredQuads: "get clustered quads of each type",
 				showAxioms: "show axioms of",
@@ -180,7 +180,7 @@ export default class GraphSourceStepper extends AStepper implements IHasCycles {
 	steps = declareSteps({
 		getIndividualWithEdges: {
 			readsAt: Access.public,
-			gwta: `get individual {label: ${DOMAIN_PERSISTED_TYPE}} {id: ${DOMAIN_RECORD_ID}} with edges`,
+			gwta: `get {label: ${DOMAIN_PERSISTED_TYPE}} {id: ${DOMAIN_RECORD_ID}}`,
 			description:
 				"Returns the record of the given type and id, the edges either way, how many edges point at it, the invalidation that states it stale or null where it reads as current, and the frame of a Class or Property record, from the store this instance holds. Fails where the record isn't held, stating the collection that lists the records the instance holds.",
 			recordIds: { id: "label" },

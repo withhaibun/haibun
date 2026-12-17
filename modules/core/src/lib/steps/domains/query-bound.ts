@@ -8,10 +8,21 @@ import type { TListQuery } from "../../domains/lists.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { CausedRefusal, REMEDY } from "../../transport/domains/rpc-wire.js";
 import { conditionExpression, KEYWORD, manchesterOf } from "../../records/domains/class-expression.js";
+import { LIMITED_TO_METHOD } from "./step-discovery.js";
 import { BOUND_PER, listOrder, PageBoundSchema, pageBound, QUERY_BOUND, type TQueryBound, type TRecordQuery } from "./quad-types.js";
 
 /** The list query's field that states its limit, which `limited to` states as its count. */
 export const LIST_LIMIT_FIELD = "count";
+
+const WITHOUT_LIMIT = "lists from a source that holds more than one read returns, which limited to states the limit of";
+
+/** The refusal of a list that no `limited to` states the limit of, stated for what lists: a line or a call. */
+export const withoutListLimit = (lists: string): CausedRefusal =>
+	new CausedRefusal(
+		{ cause: REFUSAL_CAUSE.invalid, field: LIST_LIMIT_FIELD, issue: `${lists} ${WITHOUT_LIMIT}` },
+		{ do: REMEDY.call, step: LIMITED_TO_METHOD },
+		`${lists} ${WITHOUT_LIMIT}. State it as the statement of the line ${LIMITED_TO_METHOD} takes, with no step between them but one that states an offset, an order or a filter its read takes.`,
+	);
 
 /** Returns `limit` where it is a bound from 1 to `MAX_PAGE_ROWS`. Throws the refusal of the value `field` states otherwise: the field
  *  and the issue the bound's parse states, with that field to correct as its remedy. */

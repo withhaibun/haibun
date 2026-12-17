@@ -190,6 +190,10 @@ describe("one individual with its edges, from the store this instance holds", ()
 		expect(read.incomingCount).toEqual({ total: 1, saturated: false });
 	});
 
+	it("states the read of a record as `get {label} {id}`, without words for what it returns", () => {
+		expect(new GraphSourceStepper().steps.getIndividualWithEdges.gwta).toMatch(/^get \{label: [^}]+\} \{id: [^}]+\}$/);
+	});
+
 	it("fails where the store doesn't hold the record", async () => {
 		const stepper = await held();
 		const result = await stepper.steps.getIndividualWithEdges.action({ label: EMAIL, id: "nobody@test.com" });

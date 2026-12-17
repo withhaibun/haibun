@@ -271,6 +271,7 @@ export function stepsShown(
 			/** The media type of the step's description, where the step declares one. */
 			descriptionMedia?: string;
 			fallback?: boolean;
+			precludes?: string[];
 			kaname?: boolean;
 			answersTheTurn?: boolean;
 			/** Whether the page may call the step, which it may where this isn't stated. */

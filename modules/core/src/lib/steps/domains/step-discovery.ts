@@ -102,6 +102,9 @@ export const StepDescriptorSchema = z
 		kaname: z.boolean(),
 		/** Whether the resolver drops the step from a line's candidates where a step that isn't a fallback also matches the line. */
 		fallback: z.boolean(),
+		/** The steps the resolver drops from a line's candidates where this step also matches the line, each by its stepper and its step's name
+		 *  with a point between them. A caller that names a step two steppers offer takes the one that precludes the other. */
+		precludes: z.array(z.string()).optional(),
 		/** Whether the step's result is the response to the turn that called it. That turn ends with the result and doesn't
 		 *  send its model another request. */
 		answersTheTurn: z.boolean(),

@@ -14,14 +14,18 @@ import { acts, reads, type TLink } from "../domains/links.js";
 /** The index of each list's steps by both names of each step, made once per list. */
 const indexes = new WeakMap<TStepList, Map<string, TStepDefinition>>();
 
-/** Returns the index of `list`'s steps by name. Two steppers may offer one step name, and the name indexes the one that isn't
- *  a fallback; where both are alike, the name indexes the first the site listed. A method names its stepper, so it names one
- *  step. */
+/** Whether `step` precludes `other`, as the resolver reads a step's `precludes`: by the other's stepper and step name. */
+const precludes = (step: TStepDefinition, other: TStepDefinition): boolean => step.precludes !== undefined && step.precludes.includes(`${other.stepperName}.${other.stepName}`);
+
+/** Returns the index of `list`'s steps by name. Two steppers may offer one step name, and the name indexes the step a line of
+ *  both resolves to: the one that isn't a fallback, then the one that precludes the other; where both are alike, the name
+ *  indexes the first the site listed. A method names its stepper, so it names one step. */
 function stepsByName(list: TStepList): Map<string, TStepDefinition> {
 	const held = indexes.get(list);
 	if (held !== undefined) return held;
 	const byName = new Map<string, TStepDefinition>();
-	const answers = (current: TStepDefinition | undefined, step: TStepDefinition): boolean => current === undefined || (current.fallback === true && step.fallback !== true);
+	const answers = (current: TStepDefinition | undefined, step: TStepDefinition): boolean =>
+		current === undefined || (current.fallback === true && step.fallback !== true) || (current.fallback === step.fallback && precludes(step, current));
 	for (const step of list.steps) {
 		if (answers(byName.get(step.stepName), step)) byName.set(step.stepName, step);
 		if (!byName.has(step.method)) byName.set(step.method, step);

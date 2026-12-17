@@ -158,7 +158,7 @@ Ordered sets enable state machines and efficient waypoint checks.
     show vars ;; inspect all variables with domains and values
     show var doc_status ;; inspect a single variable
 
-Each registered domain is a Domain record the declarations derive. Where shu's GraphSourceStepper is loaded, `graph query {"label":"Domain"}` lists them and `get individual Domain statuses with edges` reads one.
+Each registered domain is a Domain record the declarations derive. Where shu's GraphSourceStepper is loaded, `graph query {"label":"Domain"}` lists them and `get Domain statuses` reads one.
 
 #### Composing values
 

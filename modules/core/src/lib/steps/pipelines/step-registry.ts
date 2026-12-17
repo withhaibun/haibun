@@ -9,6 +9,7 @@ import { ControlEvent, STEPS_CHANGED, type TActionResult, type TStepArgs } from 
 import { actionNotOK, errorDetail, StatedRefusalError } from "../../domains/util.js";
 import { listQueries, listedProducts, type TListDeclaration, type TListStage } from "../../domains/lists.js";
 import { stepList } from "../derivations/step-hypermedia.js";
+import { withoutListLimit } from "../domains/query-bound.js";
 import { mayCall } from "../../domains/actions.js";
 import { carriedRefusal, actionRefused } from "../../transport/domains/rpc-wire.js";
 import type { TStepDescriptor } from "../domains/step-discovery.js";
@@ -188,7 +189,8 @@ export function createStepTool(stepper: AStepper, stepName: string, stepDef: TSt
 /** A call with the stages of a statement's list: a list combinator's call passes them on to the last step of its statement,
  *  and the step whose products domain declares the list takes the query of their first stages where it takes one, and
  *  returns its list as the rest make it. */
-type TListedCall = { args: TStepArgs; declared?: TListDeclaration; stages: readonly TListStage[] };
+/** The call of a step under its list's stages: its arguments, the stages its read didn't take, and whether the query it took states a limit. */
+type TListedCall = { args: TStepArgs; declared?: TListDeclaration; stages: readonly TListStage[]; limited?: boolean };
 
 /** The refusal of a statement whose last step doesn't return a list. */
 const NOT_A_LIST = "the statement's products don't hold a list, since its step's products domain doesn't declare one; state a step that returns a list, such as show steps";
@@ -223,10 +225,11 @@ function listedCall(world: TWorld, stepDef: TStepperStep, featureStep: TFeatureS
 	const declared = stepList(world, stepDef);
 	if (declared === undefined) return { refused: NOT_A_LIST };
 	for (const { query, stated } of listQueries(stages, declared.fields === undefined)) {
-		const queried = stepDef.takesListQuery?.(args, query);
-		if (queried !== undefined) return { args: queried, declared, stages: stages.slice(stated) };
+		// A step that lists under a limit takes only a query that states one, so its read is never the list's whole source.
+		const queried = stepDef.requiresListLimit === true && query.limit === undefined ? undefined : stepDef.takesListQuery?.(args, query);
+		if (queried !== undefined) return { args: queried, declared, stages: stages.slice(stated), limited: query.limit !== undefined };
 	}
-	return { args, declared, stages };
+	return { args, declared, stages, limited: false };
 }
 
 /** A result whose products hold the list the stages made of the list the step returned, or the refusal of a stage, which names why. */
@@ -253,8 +256,9 @@ export function createStepHandler(stepperName: string, stepName: string, stepDef
 			const values = stepDef.resolvesValues === undefined ? read.args : await stepDef.resolvesValues(read.args);
 			const own = stepDef.transformsList === undefined ? [] : [{ listing: stepDef.transformsList(values), query: stepDef.listQuery?.(values) }];
 			const stages = featureStep.listings === undefined ? own : [...own, ...featureStep.listings];
-			const call = stages.length === 0 ? { args: read.args, stages } : listedCall(world, stepDef, featureStep, read.args, stages);
+			const call: TListedCall | { refused: string } = stages.length === 0 ? { args: read.args, stages } : listedCall(world, stepDef, featureStep, read.args, stages);
 			if ("refused" in call) return actionNotOK(call.refused);
+			if (stepDef.requiresListLimit === true && call.limited !== true) throw withoutListLimit(`${stepperName}.${stepName}`);
 			const principal = callPrincipal();
 			const checked = { parameters: read.args, ...(principal === undefined ? {} : { principal }) };
 			const required = await contractChecked(world, stepDef, CONTRACT_CHECK.requires, checked);

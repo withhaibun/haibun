@@ -26,6 +26,7 @@ import { declaredSteps, patternOfStep, predicateOf, provedPattern } from "../../
 import { astToLine, statementList, statementsOf, valuesOf } from "../../steps/derivations/statement-ast.js";
 import { refuseUnqualified } from "../../steps/derivations/qualifier-refusal.js";
 import { refuseUnlimitedWaits } from "../../steps/derivations/event-wait.js";
+import { refuseUnboundedLists } from "../../steps/derivations/list-bound.js";
 import { UNREAD_ISSUE, readCheck, unreadRefusal, type TLinkUnread, type TReadCheck } from "../../steps/derivations/read-statement.js";
 import { stepDeclaration } from "../../steps/derivations/step-tools.js";
 import { EXPR, type TStatementAst } from "../../steps/domains/statement-ast.js";
@@ -242,7 +243,7 @@ export class Resolver {
 					pending = isPendingScenario(actionable);
 				}
 				const source = { path: featureLine.feature.base + featureLine.feature.path, lineNumber: featureLine.lineNumber };
-				steps.push(refuseUnlimitedWaits(refuseUnqualified(this.withStatements({ source, in: featureLine.line, seqPath: [seq], action }))));
+				steps.push(refuseUnboundedLists(refuseUnlimitedWaits(refuseUnqualified(this.withStatements({ source, in: featureLine.line, seqPath: [seq], action })))));
 			} catch (e) {
 				errors.push({ featureLine, error: asError(e) });
 			}
@@ -373,7 +374,8 @@ export class Resolver {
 	}
 
 	/** The step a line parses to at `seqPath`, with each statement it holds parsed to its steps. Throws where the line, or a statement
-	 *  it holds at any depth, doesn't resolve to one step, or where a domain refuses a term the line writes. */
+	 *  it holds at any depth, doesn't resolve to one step, or where a domain refuses a term the line writes. A call's statement parses
+	 *  here apart from the step that holds it, so the limit a list states is checked on a feature's line and by the step as it runs. */
 	parsedStep(line: string, source: TFeatureStep["source"], seqPath: TSeqPath): TFeatureStep {
 		return refuseUnlimitedWaits(refuseUnqualified(this.withStatements({ source, in: line, seqPath, action: this.findSingleStepAction(line) })));
 	}

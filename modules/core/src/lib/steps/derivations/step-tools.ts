@@ -77,6 +77,7 @@ export function stepDeclaration(stepper: AStepper, stepName: string, stepDef: TS
 		...(stepDef.admitsOwnRoot === undefined ? {} : { admitsOwnRoot: OwnRootSchema.parse(stepDef.admitsOwnRoot) }),
 		kaname: stepDef.kaname === true,
 		fallback: stepDef.fallback === true,
+		...(stepDef.precludes === undefined ? {} : { precludes: stepDef.precludes }),
 		answersTheTurn: stepDef.answersTheTurn === true,
 		...(stepDef.answeredBy ? { answeredBy: stepDef.answeredBy } : {}),
 		inputSchema,

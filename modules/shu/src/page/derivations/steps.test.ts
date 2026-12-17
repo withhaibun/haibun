@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { stepsShown } from "../../test/setup.js";
 import { catalogOf } from "../../test/catalog-fixture.js";
 import { filledCall, oneOpenInput, openInputsOf, pressedParams, recordSteps, operationLabel, stepVerb } from "./record-steps.js";
-import { domainOptions } from "./steps.js";
+import { domainOptions, methodOf } from "./steps.js";
 import { WAYPOINT_ENSURE_METHOD, WAYPOINT_OUTCOME_PARAM } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 import { Access } from "@haibun/core/lib/domains/resources.js";
 
@@ -198,5 +198,37 @@ describe("domainOptions", () => {
 			["Note", "ResourcesStepper"],
 			["Custom", "Built-in"],
 		]);
+	});
+});
+
+describe("the step a name indexes where two steppers offer it", () => {
+	const read = (stepperName: string, more: { fallback?: boolean; precludes?: string[] }) => ({
+		method: `${stepperName}-readRecord`,
+		stepperName,
+		stepName: "readRecord",
+		pattern: "get {label} {id}",
+		description: "Reads a record.",
+		paramDomains: { label: "persisted-type", id: "record-id" },
+		...more,
+	});
+	const core = read("Core", { fallback: true });
+	const application = read("Application", { fallback: true, precludes: ["Core.readRecord"] });
+	/** The list a page holds of the steps a site shows. */
+	const listOf = (steps: Parameters<typeof stepsShown>[0]) => {
+		const shown = stepsShown(steps);
+		return { ...shown, declared: shown.steps };
+	};
+
+	it.each([
+		{ order: "first", steps: [application, core] },
+		{ order: "last", steps: [core, application] },
+	])("is the step that precludes the other, as a line resolves to it, where the site lists it $order", ({ steps }) => {
+		expect(methodOf(listOf(steps), "readRecord")).toBe(application.method);
+	});
+
+	it("is the step that isn't a fallback, whichever the site lists first", () => {
+		const own = read("Own", {});
+		expect(methodOf(listOf([core, own]), "readRecord")).toBe(own.method);
+		expect(methodOf(listOf([own, core]), "readRecord")).toBe(own.method);
 	});
 });
