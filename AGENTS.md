@@ -363,7 +363,7 @@ The list combinators compose before a comma, innermost first. A count states how
     at least 3, whose "stepperName" matches "Haibun", show steps
     limited to 1, skipping 1, ordered by "method" descending, matching "Haibun-show", show steps
     limited to 1 per "stepperName", show steps
-    as of 0.1, unification
+    as of 0.1, show unification
     for each step of whose "method" matches "Haibun-show", show steps: matching step.method, show steps
 
 

@@ -124,6 +124,11 @@ export function dispatchCall(
 	caller: TCaller,
 	featureStep: TFeatureStep,
 	levels: { readingAt?: AccessLevel; writingAt?: AccessLevel },
+	asks?: TStepCall["asks"],
 ): Promise<TStepResult> {
-	return runInCall(verifiedCallerAt(caller), () => runReadingAt(levels.readingAt, () => runWritingAt(levels.writingAt, () => proveClaimed(within, featureStep))));
+	// A call that requests a read leaves no record, as the envelope states, a ViewAction's included: a view reads its step again to follow
+	// actuality, and a record of each such read would announce a step's end to the view that read it.
+	return runInCall(asks === "read" ? { ...verifiedCallerAt(caller), unrecorded: true } : verifiedCallerAt(caller), () =>
+		runReadingAt(levels.readingAt, () => runWritingAt(levels.writingAt, () => proveClaimed(within, featureStep))),
+	);
 }

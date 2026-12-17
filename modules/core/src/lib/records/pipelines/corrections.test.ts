@@ -10,7 +10,7 @@ import { bodyDomainDefinition } from "../../domains/resource-domains.js";
 import { conceptDomainDefinition, taggingDomainDefinition } from "../../domains/taxonomy-domains.js";
 import { EARL_LABEL, EARL_MODE, EARL_OUTCOME, earlDomainDefinitions } from "../../domains/earl.js";
 import { OA_TAGGING } from "../../domains/vocabularies.js";
-import { attributedCall, callerAt, readerAt, runAsInstance, runInCall, runNested, runOutsideStep, verifiedCallerAt } from "../../domains/capability-context.js";
+import { attributedCall, callerAt, readerAt, runAsInstance, runInCall, runNested, runUnrecorded, verifiedCallerAt } from "../../domains/capability-context.js";
 import { EVERY_ACTION } from "../../domains/actions.js";
 import { REFUSAL_CAUSE } from "../../domains/refusal.js";
 import { individualRemedy, typeCollectionRemedy } from "../../domains/references.js";
@@ -116,7 +116,7 @@ describe("a person's correction of a claim", () => {
 		const calls: [string, (write: () => Promise<TRecordName>) => Promise<TRecordName>][] = [
 			["an agent's call", (write) => runInCall(byAgent, write)],
 			["the work beneath it", (write) => runInCall(byAgent, () => runNested(write))],
-			["outside its step", (write) => runInCall(byAgent, () => runOutsideStep(write))],
+			["outside its step", (write) => runInCall(byAgent, () => runUnrecorded(write))],
 			["a call another host forwarded", (write) => runInCall(forwarded, write)],
 		];
 		const correctionOf = async (at: THeld, claim: TRecordName) => (await runInCall(readerAt(Access.public), () => correctionsOfRecords(at.ports, [claim]))).get(curieOf(claim));

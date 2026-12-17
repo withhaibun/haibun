@@ -82,14 +82,21 @@ describe("shu-domain-chain-view", () => {
 		let refusing = true;
 		handle = setupShuTest({
 			dispatch: (method) => {
-				if (method !== RPC_METHOD.UNIFICATION) throw new Error(`the chain reads the unification alone, and read ${method}`);
+				if (method !== RPC_METHOD.SHOW_UNIFICATION) throw new Error(`the chain reads the unification alone, and read ${method}`);
 				if (refusing) throw new ServerUnreachable(`/rpc/${method}`, new TypeError("Failed to fetch"));
 				return mkSnap(1);
 			},
 		});
 		declareRegistry(
 			stepsShown([
-				{ method: RPC_METHOD.UNIFICATION, stepperName: "LogicStepper", stepName: "unification", pattern: "unification", contract: { read: true }, readsAt: Access.public },
+				{
+					method: RPC_METHOD.SHOW_UNIFICATION,
+					stepperName: "LogicStepper",
+					stepName: "showUnification",
+					pattern: "show unification",
+					contract: { read: true },
+					readsAt: Access.public,
+				},
 			]),
 		);
 		const view = mount();
@@ -103,7 +110,7 @@ describe("shu-domain-chain-view", () => {
 		await stated.updateComplete;
 		const remedy = stated.shadowRoot?.querySelector<HTMLButtonElement>(targetSelector(SHU_TARGETS["refusal-remedy"]));
 		if (remedy === null || remedy === undefined) throw new Error("the refusal states no control that reads the failed call again");
-		expect(remedy.textContent, "the control names the read it re-calls").toBe(`Read ${RPC_METHOD.UNIFICATION} again`);
+		expect(remedy.textContent, "the control names the read it re-calls").toBe(`Read ${RPC_METHOD.SHOW_UNIFICATION} again`);
 		remedy.click();
 		await vi.waitFor(() => {
 			if (view.getUnification() === null) throw new Error("the chain doesn't hold the unification yet");

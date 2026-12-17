@@ -25,7 +25,7 @@ import {
 import type { TRuntime } from "@haibun/core/lib/world.js";
 import type { THaibunEvent, TLogEvent } from "@haibun/core/lib/domains/protocol.js";
 import { serializedEvent } from "@haibun/core/lib/steps/derivations/serialized-event.js";
-import { FOLLOWS_THE_RUN, leavesRecord, mayReadAt } from "@haibun/core/lib/domains/actions.js";
+import { FOLLOWS_THE_RUN, recordsCall, mayReadAt } from "@haibun/core/lib/domains/actions.js";
 import type { AccessLevel } from "@haibun/core/lib/domains/resources.js";
 import { pathParam } from "../domains/web-server.js";
 import type { IWebServer, TAuthorizedRequest, TCapabilityVerifier } from "../ports.js";
@@ -186,7 +186,7 @@ export class SSETransport implements ITransport, IStepTransport {
 
 		// A step declared a read is served without a line of its own here, since a page following a run reads it on every
 		// announcement.
-		if (!this.servesARead(method)) eventLogger.debug(`RPC: ${JSON.stringify(truncateForLog(data, 0))}`);
+		if (!this.servesARead(method, envelope.asks)) eventLogger.debug(`RPC: ${JSON.stringify(truncateForLog(data, 0))}`);
 		const result = await this.handleMessage(data, request, audience);
 		if (result === undefined) return c.json({ ok: false, error: `RPC method ${method} doesn't have a handler` }, 404);
 		// A request whose presented authority failed is refused as forbidden, which differs from a call refused for lack of
@@ -243,9 +243,9 @@ export class SSETransport implements ITransport, IStepTransport {
 	 * would be the same fact by another route: a view reading at a level that carried the line would read actuality again
 	 * for its own reading, and each such read would be served, narrated and read again without end.
 	 */
-	private servesARead(method: string): boolean {
+	private servesARead(method: string, asks: "read" | "act" | undefined): boolean {
 		const tool = this.registry?.get(method);
-		return tool !== undefined && !leavesRecord(tool.descriptor);
+		return tool !== undefined && !recordsCall(tool.descriptor, asks);
 	}
 
 	/** Clears the handlers as the server closes. */

@@ -6,7 +6,7 @@ import { invokeOf, STEP_ASKS, type TCallLink, type TRecordStep } from "@haibun/c
 import { CALL_INVOKE } from "@haibun/core/lib/domains/resources.js";
 import type { TStepList } from "../machines/registry.js";
 import { stepNamed } from "./steps.js";
-import { isRead } from "@haibun/core/lib/domains/actions.js";
+import { requestsRead } from "@haibun/core/lib/domains/actions.js";
 import { WAYPOINT_OUTCOME_PARAM, WaypointCallSchema, type TWaypointCall } from "@haibun/core/lib/steps/domains/waypoint-call.js";
 
 /** The words that open a clause of a step's phrase: a taken parameter after one is named as the record, and an operation's label leaves
@@ -152,7 +152,7 @@ function verbOf(step: TStepList["steps"][number], link: TFollowed, label: string
 
 /** Returns the link to `step` that `link` names, as a record of `label` offers it. */
 function stepLink(step: TStepList["steps"][number], link: TFollowed, label: string, summary: string, kaname: boolean, invoke: TCallLink["invoke"]): TRecordStep {
-	const asks = isRead(step) ? STEP_ASKS.read : STEP_ASKS.act;
+	const asks = requestsRead(step) ? STEP_ASKS.read : STEP_ASKS.act;
 	const unboundCount = openInputsOf(step, link).length;
 	return {
 		method: step.method,

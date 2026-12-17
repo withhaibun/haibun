@@ -119,13 +119,24 @@ export function isSafe(step: TReadStated): boolean {
 }
 
 /** Returns whether actuality records a call of the step from outside a feature: a step that isn't a read, and a ViewAction, which
- *  stays a read. A read of another Action type isn't recorded, and neither is an InformAction, a page's report to actuality's log
- *  or telemetry, whose record would reach the page and prompt another report. */
+ *  stays a read. A call that requests a read isn't recorded, a ViewAction's included (`recordsCall`). A read of another Action type
+ *  isn't recorded, and neither is an InformAction, a page's report to actuality's log or telemetry, whose record would reach the page
+ *  and prompt another report. */
 // X-DECISION: safety and recording are separate, as an HTTP GET is safe where the server logs it. A ViewAction, the ConsumeAction of
 // a view a person opens, states a recorded read, and the descriptor's contract carries it to a page and an RPC caller. A page's view
-// is restored from its record, and an audited read such as an unseal states a ViewAction too, so a record type doesn't add a rule.
+// is restored from its record. A view reads its step again to follow actuality by a call that requests a read, which leaves no
+// record, so a read that each call must record, such as an unseal, states an Action type that isn't a read's.
 export const leavesRecord = (step: TReadStated): boolean =>
 	step.contract?.actionType === OUTSIDE_ACTION.view || (!isRead(step) && step.contract?.actionType !== OUTSIDE_ACTION.inform);
+
+/** Returns whether actuality records a call of the step that states what it requests: a step whose call leaves a record, unless the
+ *  call requests a read, which leaves none. */
+export const recordsCall = (step: TReadStated, asks: "read" | "act" | undefined): boolean => asks !== "read" && leavesRecord(step);
+
+/** Returns whether a caller's own call of the step requests a read: the step is a read whose call actuality doesn't record. A call of a
+ *  ViewAction requests an act, since it opens a view and leaves its record. A view that follows actuality reads the same step again by
+ *  requesting a read, and actuality doesn't record a call that requests a read. */
+export const requestsRead = (step: TReadStated): boolean => isRead(step) && !leavesRecord(step);
 
 /** Returns whether a step's effects outlive its feature outside the store, so a feature that runs it states its trace of the store
  *  as unrecorded: it acts outside the store, and its Action type isn't one whose effects end with the feature. */

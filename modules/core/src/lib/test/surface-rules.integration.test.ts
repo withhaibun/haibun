@@ -59,7 +59,7 @@ describe("the rules over a repository's text", () => {
 			"src/whole.ts": `import * as context from "${CONTEXT}"; const loaded = import("${CONTEXT}");`,
 			"src/re-exports.ts": `export { runInCall } from "${CONTEXT}";`,
 			"src/narrows.ts": `import { runNested, runReadingAt, type TCallContext } from "${CONTEXT}"; import type { runInCall } from "${CONTEXT}"; runNested(run);`,
-			"src/writes.ts": `import { runOutsideStep, runWritingIn, runDelegatedWrites, readingAsStated } from "${CONTEXT}";`,
+			"src/writes.ts": `import { runUnrecorded, runWritingIn, runDelegatedWrites, readingAsStated } from "${CONTEXT}";`,
 			"src/boundary.ts": `import { callerAt, runInCall } from "${CONTEXT}"; runInCall(callerAt({ held, principal }), run);`,
 		};
 		const sources = new Map(Object.entries(texts).map(([file, text]) => [file, ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true)]));
@@ -71,7 +71,7 @@ describe("the rules over a repository's text", () => {
 			readerAt: [],
 			runReadingAsTheInstance: [],
 			recordingTheCall: [],
-			runOutsideStep: [],
+			runUnrecorded: [],
 			runWritingIn: [],
 			writingAsCycle: [],
 			runDelegatedWrites: [],
@@ -93,7 +93,7 @@ describe("the rules over a repository's text", () => {
 			`src/whole.ts: ${IMPORTS_CALL_CONTEXT_WHOLE}`,
 			`src/whole.ts: ${IMPORTS_CALL_CONTEXT_WHOLE}`,
 			`src/re-exports.ts: ${RE_EXPORTS_CALL_CONTEXT}`,
-			...["runOutsideStep", "runWritingIn", "runDelegatedWrites", "readingAsStated"].map((primitive) => `src/writes.ts: ${IMPORTS_CALL_PRIMITIVE}: ${primitive}`),
+			...["runUnrecorded", "runWritingIn", "runDelegatedWrites", "readingAsStated"].map((primitive) => `src/writes.ts: ${IMPORTS_CALL_PRIMITIVE}: ${primitive}`),
 		]);
 	});
 

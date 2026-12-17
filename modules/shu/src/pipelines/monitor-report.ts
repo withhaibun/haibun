@@ -16,7 +16,7 @@ import { stepperContext } from "@haibun/core/lib/step-dispatch.js";
 import { callStepByName, NO_INPUT } from "@haibun/core/lib/steps/pipelines/call-step.js";
 import { stepMethodName } from "@haibun/core/lib/steps/domains/step-method.js";
 import { viewShown } from "@haibun/core/lib/actuality/derivations/step-records.js";
-import { runOutsideStep, shownTo } from "@haibun/core/lib/domains/capability-context.js";
+import { runUnrecorded, shownTo } from "@haibun/core/lib/domains/capability-context.js";
 import { SHU_TAG } from "../domains/elements.js";
 import type { THydration } from "../domains/hydration.js";
 import { COLUMN_PARAM, hashOf, hashParams, hashWithColumns, SCENE_PARAM, splitPaneEntry } from "../page/derivations/address.js";
@@ -113,8 +113,8 @@ type TReportScope = {
 	compressed: boolean;
 };
 
-/** The steps whose products the report refreshes at its end, under the name through which the Unification view reads them. */
-const REFRESHED_AT_THE_END = ["unification"];
+/** The steps whose products the report reads at its end, under the name through which the Unification view reads them. */
+const REFRESHED_AT_THE_END = ["showUnification"];
 
 /** Runs `read` and returns its products, or undefined where it fails or doesn't return products. A failure is a warning:
  *  the report carries what the other views showed. */
@@ -137,14 +137,14 @@ async function viewProductsOf(scope: TReportScope): Promise<Record<string, unkno
 	const viewProducts: Record<string, unknown> = {};
 	const toggles = await Promise.all(scope.viewSteps.map(async ([name, read]) => [name, await productsIn(world, name, read)] as const));
 	for (const [name, products] of toggles) if (viewShown(products) !== undefined) viewProducts[`MonitorStepper-${name}`] = products;
-	// Each read is called by name, as every caller's read is, outside the step that writes the report, so actuality doesn't
-	// record it.
+	// Each read is called by name, as every caller's read is, in a call that leaves no record, so a view the report reads isn't a
+	// view actuality showed.
 	const steppers = world.runtime.steppers as AStepper[];
 	const ctx = stepperContext(world, steppers);
 	for (const stepper of steppers) {
 		for (const name of REFRESHED_AT_THE_END.filter((one) => stepper.steps[one] !== undefined)) {
 			const key = stepMethodName(stepper, name);
-			const products = await productsIn(world, key, async () => (await runOutsideStep(() => callStepByName(ctx, key, NO_INPUT))).result);
+			const products = await productsIn(world, key, async () => (await runUnrecorded(() => callStepByName(ctx, key, NO_INPUT))).result);
 			if (products !== undefined) viewProducts[key] = products;
 		}
 	}

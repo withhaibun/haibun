@@ -226,7 +226,7 @@ export const CALL_PRIMITIVES = [
 	"readerAt",
 	"runReadingAsTheInstance",
 	"recordingTheCall",
-	"runOutsideStep",
+	"runUnrecorded",
 	"runWritingIn",
 	"writingAsCycle",
 	"runDelegatedWrites",
@@ -647,11 +647,10 @@ export function resumingCall(): <T>(within: () => T) => T {
 	return (within) => (call === undefined ? within() : runInCall(call, within));
 }
 
-/** Runs `within` outside the step in progress, in the call in force, so a step it calls is its own outermost step rather than one
- *  nested beneath. */
-export function runOutsideStep<T>(within: () => T): T {
-	const call = inCall();
-	return call === undefined ? within() : runInCall({ ...call, step: undefined }, within);
+/** Runs `within` outside the step in progress, in the call in force, as a call whose steps actuality doesn't record, such as a read that
+ *  a report makes of what a view shows. A step it calls is its own outermost step rather than one nested beneath. */
+export function runUnrecorded<T>(within: () => T): T {
+	return runInCall({ ...callInForce(), step: undefined, unrecorded: true }, within);
 }
 
 /** Runs `within` attributed to the agent `agent`, as `agent`, so each step it calls records that agent, where the call in force doesn't

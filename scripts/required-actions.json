@@ -92,7 +92,6 @@
 	"LogicStepper.showUnification": "Read:public",
 	"LogicStepper.some": "Read:public",
 	"LogicStepper.someOf": "Read:public",
-	"LogicStepper.unification": "Read:public",
 	"LogicStepper.unknownWhether": "Read:public",
 	"LogicStepper.whenever": "LogicStepper:whenever",
 	"LogicStepper.where": "Read:public",

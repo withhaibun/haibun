@@ -18,6 +18,7 @@ import {
 	type TSign,
 } from "@haibun/core/lib/rpc-wire.js";
 import * as Steps from "../derivations/steps.js";
+import { reads, type TLink } from "../domains/links.js";
 import { refusalOf } from "../derivations/refusal.js";
 import type { TPageRefusal } from "../domains/refusal.js";
 import type { TStepList } from "../machines/registry.js";
@@ -36,8 +37,26 @@ export type TCallOutcome<T> = { ok: true; value: T } | { ok: false; refusal: TPa
 /** Where a carried record's products come from, as a refusal of them names it. */
 const CARRIED_RECORD = "the record of actuality this page carries";
 
+/** Follows the link `linked` returns to the step `step` names, and returns what the step returned, parsed by `schema`, or the refusal.
+ *  A carried record's products are parsed by the same schema as a call's. */
+const followed = <S extends z.ZodType>(
+	scope: TCallScope,
+	step: string,
+	params: Record<string, unknown>,
+	why: string,
+	schema: S,
+	signal: AbortSignal | undefined,
+	linked: (list: TStepList, method: string) => TLink,
+) =>
+	outcomeOf(async () => {
+		const list = await scope.steps();
+		const method = Steps.methodOf(list, step);
+		const carried = Object.keys(params).length === 0 ? scope.carried(method) : undefined;
+		return carried !== undefined ? parsedAnswer(method, CARRIED_RECORD, schema, carried) : await scope.conduit().follow(linked(list, method), why, schema, signal);
+	});
+
 /** Calls the step `step` names with `params`, and returns what the step returned, parsed by `schema`, or the refusal. `why`
- *  states the call to the conduit's reports, and `signal` stops it. A carried record's products are parsed by the same schema as a call's. */
+ *  states the call to the conduit's reports, and `signal` stops it. */
 export const callStep = <S extends z.ZodType>(
 	scope: TCallScope,
 	step: string,
@@ -45,15 +64,18 @@ export const callStep = <S extends z.ZodType>(
 	why: string,
 	schema: S,
 	signal?: AbortSignal,
-): Promise<TCallOutcome<z.output<S>>> =>
-	outcomeOf(async () => {
-		const list = await scope.steps();
-		const method = Steps.methodOf(list, step);
-		const carried = Object.keys(params).length === 0 ? scope.carried(method) : undefined;
-		return carried !== undefined
-			? parsedAnswer(method, CARRIED_RECORD, schema, carried)
-			: await scope.conduit().follow(Steps.linkOf(list, method, params, undefined), why, schema, signal);
-	});
+): Promise<TCallOutcome<z.output<S>>> => followed(scope, step, params, why, schema, signal, (list, method) => Steps.linkOf(list, method, params, undefined));
+
+/** Reads the step `step` names by a call that requests a read, which actuality doesn't record, a ViewAction's included: a view that
+ *  follows actuality reads the step that opened it again through it. Actuality refuses the read of a step that isn't a read. */
+export const readStep = <S extends z.ZodType>(
+	scope: TCallScope,
+	step: string,
+	params: Record<string, unknown>,
+	why: string,
+	schema: S,
+	signal?: AbortSignal,
+): Promise<TCallOutcome<z.output<S>>> => followed(scope, step, params, why, schema, signal, (_list, method) => reads(method, params));
 
 /** Follows a call a record links, as its link names it, and returns what the call returned, parsed by `schema`. Throws the call's
  *  failure, so the reader that followed it states it. */

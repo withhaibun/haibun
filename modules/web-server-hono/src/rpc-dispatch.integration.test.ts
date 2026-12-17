@@ -652,6 +652,12 @@ class ReadStepper extends AStepper {
 	steps = declareSteps({
 		asked: { description: TEST_STEP, gwta: "run is asked what it holds", contract: {}, readsAt: Access.public, action: () => Promise.resolve(OK) },
 		viewed: { description: TEST_STEP, gwta: "run is viewed", contract: { actionType: OUTSIDE_ACTION.view }, action: () => Promise.resolve(OK) },
+		unnarrated: {
+			description: TEST_STEP,
+			gwta: `run didn't narrate {method: ${DOMAIN_STEP_METHOD}}`,
+			action: ({ method }) =>
+				Promise.resolve(narrated.some((line) => line.includes(String(method))) ? actionNotOK(`serving ${String(method)} was narrated: ${JSON.stringify(narrated)}`) : OK),
+		},
 		narratedCalls: {
 			description: TEST_STEP,
 			gwta: "run narrated the calls that acted on it or viewed it and not the call that read it",
@@ -796,12 +802,26 @@ rpc call to "http://localhost:${port}/rpc/PingStepper-ping" and its event stream
 webserver is listening for "rpc-read-narration"
 rpc call to "http://localhost:${port}/rpc/ReadStepper-asked" with method "ReadStepper-asked" succeeds
 rpc call to "http://localhost:${port}/rpc/PingStepper-ping" with method "PingStepper-ping" succeeds
-rpc read at "http://localhost:${port}/rpc/ReadStepper-viewed" of "ReadStepper-viewed" is answered
+rpc call to "http://localhost:${port}/rpc/ReadStepper-viewed" with method "ReadStepper-viewed" succeeds
 run narrated the calls that acted on it or viewed it and not the call that read it
 `,
 		};
 		const result = await passWithDefaults([feature], steppers, makeOptions(port, "PingStepper:ping,Read:public"));
 		expect(result.ok).toBe(true);
+	});
+
+	it("does not narrate a call that requests a read of a view, as a view that follows actuality reads its step again", async () => {
+		const port = await freePort();
+		const feature = {
+			path: "/features/test.feature",
+			content: `
+webserver is listening for "rpc-view-read"
+rpc read at "http://localhost:${port}/rpc/ReadStepper-viewed" of "ReadStepper-viewed" is answered
+run didn't narrate "ReadStepper-viewed"
+`,
+		};
+		const result = await passWithDefaults([feature], steppers, makeOptions(port, "Read:public"));
+		expect(result.ok, JSON.stringify(result.featureResults[0]?.stepResults.filter((step) => !step.ok))).toBe(true);
 	});
 
 	it("serves a read of a step that declares itself one, and refuses a read of a step that doesn't", async () => {

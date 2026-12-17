@@ -36,7 +36,7 @@ const read = (stepperName: string, stepName: string) => ({
 
 /** The steps the views read through, and a catalog that declares the type they read. */
 const SHOWN = stepsShown(
-	[read("GraphSourceStepper", "graphQuery"), read("GraphStepper", "getRelated"), read("LogicStepper", "unification")],
+	[read("GraphSourceStepper", "graphQuery"), read("GraphStepper", "getRelated"), read("LogicStepper", "showUnification")],
 	{},
 	catalogOf({ types: ["Email"], rels: { Email: { folder: LinkRelations.CONTEXT.rel } } }),
 );

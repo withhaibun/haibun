@@ -26,7 +26,6 @@ export const features: TKirejiExport = {
 		"show unification",
 		"The unification reads the facts that held at an earlier step, as a step records it and as a page reads it.",
 		'as of "0.1", show unification',
-		'as of "0.1", unification',
 
 		scenario({ scenario: "A model's tool call and a line reach the same term" }),
 		`Essential, for a model and the page.

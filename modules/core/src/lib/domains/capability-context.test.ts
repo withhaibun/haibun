@@ -48,7 +48,7 @@ import {
 	runAssuming,
 	runAttributedTo,
 	runNested,
-	runOutsideStep,
+	runUnrecorded,
 	verifiedCallerAt,
 	callSignedRequest,
 	callSigner,
@@ -202,6 +202,14 @@ describe("the outermost step of a call", () => {
 	});
 });
 
+describe("a call that leaves no record", () => {
+	it("is outside the step in progress and states that its steps aren't recorded, in the call in force or without one", () => {
+		const within = runInCall(inStep({ ...callOfTest(), principal: "did:example:caller" }, { seqPath: "0.1", reportsAt: undefined }), () => runUnrecorded(() => inCall()));
+		expect({ principal: within?.principal, step: within?.step, unrecorded: within?.unrecorded }).toEqual({ principal: "did:example:caller", step: undefined, unrecorded: true });
+		expect(runUnrecorded(() => inCall()?.unrecorded)).toBe(true);
+	});
+});
+
 describe("the agent a step acts for", () => {
 	it("is the agent of the step's call, which the work beneath the step keeps, so a write beneath it is the agent's", () => {
 		const turn = attributedCall(REQUEST_CALL, "openai:thinker");
@@ -209,7 +217,7 @@ describe("the agent a step acts for", () => {
 			call: inCall()?.attributedTo,
 			step: stepAttributedTo(),
 			beneath: runInCall(nestedOf(inCall(), { seqPath: "0.1.1", reportsAt: undefined }), () => stepAttributedTo()),
-			outside: runOutsideStep(() => stepAttributedTo()),
+			outside: runUnrecorded(() => stepAttributedTo()),
 		}));
 		expect(acts).toEqual({ call: "openai:thinker", step: "openai:thinker", beneath: "openai:thinker", outside: "openai:thinker" });
 	});
@@ -391,7 +399,7 @@ describe("how a call was made", () => {
 	const DERIVED: [string, (within: () => Promise<TCallAttribution>) => Promise<TCallAttribution>][] = [
 		["nestedOf", (within) => runInCall(nestedOf(inCall(), { seqPath: "0.1", reportsAt: undefined }), within)],
 		["runNested", (within) => runNested(within)],
-		["runOutsideStep", (within) => runOutsideStep(within)],
+		["runUnrecorded", (within) => runUnrecorded(within)],
 		["confinedCall", (within) => runInCall(confined(inCall()), within)],
 		["runAuthorizedWith", (within) => runAuthorizedWith(["*"], within)],
 		["runInvoked", (within) => runInvoked({ grant: "Note:g1", action: ActionSchema.parse("Issuer:issue") }, within)],

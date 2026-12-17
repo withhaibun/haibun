@@ -441,7 +441,6 @@ export const CHAT_MESSAGE_MATCH = {
 export const RPC_METHOD = {
 	CLUSTERED_QUADS: "GraphSourceStepper-getClusteredQuads",
 	/** The unification, as a read. The panel and the chain view request it to stay current. */
-	UNIFICATION: "LogicStepper-unification",
 	AS_OF: "Haibun-asOf",
 	/** The combinator that proves statements under the hypothesis an assertion set states, as a read. */
 	ASSUMING: "Haibun-assuming",

@@ -143,7 +143,6 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 				plan: "plan",
 				advancePlan: "advance plan",
 				showUnification: "show unification",
-				unification: "unification",
 				showDerivation: "show derivation of",
 				recordedDerivation: "derivation of step",
 				individualsOf: "individuals of",
@@ -317,18 +316,11 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 		showUnification: {
 			descriptionMedia: MEDIA_TYPE.markdown,
 			gwta: "show unification",
-			readsQualifiers: ["asOf"],
-			description: "Returns the steps the caller may call next and the resolution of each goal a step returns, over the facts that hold now, or, under `as of`, at a step.",
-			contract: { actionType: OUTSIDE_ACTION.view, products: DOMAIN_UNIFICATION },
-			action: (_args, featureStep) => unificationAt(this.goalScope(), featureStep, inCall()?.asOf, taskStatesPorts(this.getWorld()), suiteRunsPorts(this.getWorld())),
-		},
-		unification: {
-			descriptionMedia: MEDIA_TYPE.markdown,
-			gwta: "unification",
 			readsAt: Access.public,
 			readsQualifiers: ["asOf"],
-			description: "Reads the unification, as a page does after a step, now, or, under `as of`, at a step; a read from outside isn't recorded as actuality's step.",
-			contract: { products: DOMAIN_UNIFICATION },
+			description:
+				"Returns the steps the caller may call next and the resolution of each goal a step returns, over the facts that hold now, or, under `as of`, at a step. Actuality records a call of it, and its products open the Unification view. The view reads it again after a step to follow actuality, and a call that requests a read isn't recorded.",
+			contract: { actionType: OUTSIDE_ACTION.view, products: DOMAIN_UNIFICATION },
 			action: (_args, featureStep) => unificationAt(this.goalScope(), featureStep, inCall()?.asOf, taskStatesPorts(this.getWorld()), suiteRunsPorts(this.getWorld())),
 		},
 		showDerivation: {

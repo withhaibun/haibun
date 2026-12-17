@@ -37,10 +37,10 @@ import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
 
 /** The step that reads the unification, as the show steps step describes it. */
 const UNIFICATION_STEP = {
-	method: RPC_METHOD.UNIFICATION,
+	method: RPC_METHOD.SHOW_UNIFICATION,
 	stepperName: "LogicStepper",
-	stepName: "unification",
-	pattern: "unification",
+	stepName: "showUnification",
+	pattern: "show unification",
 	contract: { read: true as const },
 	readsAt: Access.public,
 };
@@ -563,7 +563,7 @@ describe("shu-unification", () => {
 		let snapshotCalls = 0;
 		installConduit(
 			new TestConduit((method: string) => {
-				if (method === RPC_METHOD.UNIFICATION) snapshotCalls++;
+				if (method === RPC_METHOD.SHOW_UNIFICATION) snapshotCalls++;
 				return snapshot({ waypoints: [wp("watched", true)] });
 			}),
 		);
@@ -585,7 +585,7 @@ describe("shu-unification", () => {
 		let snapshotCalls = 0;
 		installConduit(
 			new TestConduit((method: string) => {
-				if (method === RPC_METHOD.UNIFICATION) snapshotCalls++;
+				if (method === RPC_METHOD.SHOW_UNIFICATION) snapshotCalls++;
 				return snapshot({ waypoints: [] });
 			}),
 		);
@@ -598,6 +598,66 @@ describe("shu-unification", () => {
 		await new Promise((r) => requestAnimationFrame(() => r(undefined))); // drain the rAF batch
 		await new Promise((r) => setTimeout(r, 500)); // ride out the coalesce window; the single refetch fires within it
 		expect(snapshotCalls).toBe(1);
+	});
+
+	it("keeps each term's node through a new unification, moves a term with its key, and keeps the open goal open where a goal joins before it", async () => {
+		const [first, second] = [unknownGoal("first"), unknownGoal("second")];
+		const panel = await offeredPanel({ goals: [first, second], waypoints: [wp("reached", true)] });
+		const toggle = (domain: string) => panel.shadowRoot?.querySelector<HTMLButtonElement>(`button${targetSelector(SHU_TARGETS["goal-toggle"](domain))}`);
+		const card = (domain: string) => panel.shadowRoot?.querySelector<HTMLElement>(`.goal[data-goal-domain="${domain}"]`);
+		toggle("second")?.click();
+		await applied(panel);
+		const [heldFirst, heldSecond] = [card("first"), card("second")];
+		expect(heldSecond?.classList.contains("goal-open")).toBe(true);
+		panel.products = snapshot({ goals: [unknownGoal("joined"), first, second], waypoints: [wp("reached", true)] });
+		await applied(panel);
+		expect(card("first"), "a goal a new unification leaves as it was keeps its node").toBe(heldFirst);
+		expect(card("second"), "the open goal keeps its node behind the goal that joined").toBe(heldSecond);
+		expect(card("second")?.classList.contains("goal-open"), "the open goal stays open").toBe(true);
+		expect(card("joined")?.classList.contains("goal-open"), "the goal that joined at the open goal's place isn't open").toBe(false);
+	});
+
+	it("keeps the open waypoint marked on its own entry where a waypoint joins before it", async () => {
+		const panel = await offeredPanel({ waypoints: [wp("first", true), wp("reached", true)] });
+		const entry = (outcome: string) =>
+			[...(panel.shadowRoot?.querySelectorAll<HTMLButtonElement>(".wp-outcome") ?? [])].find((button) => button.textContent.includes(outcome))?.closest<HTMLElement>(".waypoint");
+		[...(panel.shadowRoot?.querySelectorAll<HTMLButtonElement>(".wp-outcome") ?? [])].find((button) => button.textContent.includes("reached"))?.click();
+		await applied(panel);
+		const held = entry("reached");
+		expect(held?.classList.contains("wp-open")).toBe(true);
+		panel.products = snapshot({ waypoints: [wp("joined", true), wp("first", true), wp("reached", true)] });
+		await applied(panel);
+		expect(entry("reached"), "the open waypoint keeps its node").toBe(held);
+		expect(entry("reached")?.classList.contains("wp-open"), "and its mark").toBe(true);
+		expect(entry("joined")?.classList.contains("wp-open"), "the waypoint that joined isn't marked").toBe(false);
+	});
+
+	it("draws an open goal's graph again only where a new unification changes its resolution, and gives the chain the unification it holds where a read returns the same", async () => {
+		const reached = (verdict: "unknown" | "proved") => ({
+			domain: "report",
+			description: "Audit report",
+			resolution: {
+				verdict,
+				goal: "report",
+				factIds: [],
+				plans: [{ steps: [{ stepperName: "Issue", stepName: "issueReport", gwta: "issue", produces: "report" }], bindings: [] }],
+			},
+		});
+		const panel = await offeredPanel({ goals: [reached("unknown"), unknownGoal("other")] });
+		(panel.shadowRoot?.querySelector(`button${targetSelector(SHU_TARGETS["goal-toggle"]("report"))}`) as HTMLButtonElement | null)?.click();
+		await applied(panel);
+		const presenter = await mountedPresenter(panel, "goal-graph-report");
+		const drawn = presenter.quads;
+		panel.products = snapshot({ goals: [reached("unknown"), unknownGoal("other"), unknownGoal("joined")] });
+		await applied(panel);
+		expect(presenter.quads, "another goal's change doesn't draw this goal's graph again").toBe(drawn);
+		panel.products = snapshot({ goals: [reached("proved"), unknownGoal("other"), unknownGoal("joined")] });
+		await applied(panel);
+		expect(presenter.quads, "a change of the goal's resolution draws its graph again").not.toBe(drawn);
+		const held = panel.shadowRoot?.querySelector<HTMLElement>(`.goal[data-goal-domain="other"]`);
+		panel.products = snapshot({ goals: [reached("proved"), unknownGoal("other"), unknownGoal("joined")] });
+		await applied(panel);
+		expect(panel.shadowRoot?.querySelector<HTMLElement>(`.goal[data-goal-domain="other"]`), "a read that returns the same leaves each node").toBe(held);
 	});
 
 	it("reads the unification from the products dispatch returns, beside the markers and pane it adds", async () => {

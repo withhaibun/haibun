@@ -8,6 +8,7 @@
 import { concernSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { pageConcern, SHU_CONCERNS } from "../../domains/concern-targets.js";
 import { html, css, nothing, unsafeCSS, type TemplateResult, type PropertyValues } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 import { disclosure, listWith, SHU_ACCENT_CONTROL_CSS, SHU_CARD_CSS, SHU_METADATA_CSS, SHU_PANEL_HEADING_CSS, SHU_SLOTTED_VIEW_CSS, shuBaseStyles } from "./styles.js";
 import "./shu-step-caller.js";
 import { hasConduit } from "../controllers/conduit-controller.js";
@@ -93,6 +94,33 @@ const CHAIN_SLOT = "domain-chain";
 
 /** The slot that shows a goal's graph, named by the goal's domain, which is also the key of its `shu:goal-graph` target. */
 const goalGraphSlot = (domain: string): string => `goal-graph-${domain}`;
+
+/** A term as its JSON states it, by which two reads of a term are compared. */
+const stated = (term: unknown): string => JSON.stringify(term);
+
+/** Returns `next` with each term `held` states the same replaced by the term `held` holds, and `held` itself where every term is
+ *  the same, so a term's identity states whether a read changed it. */
+function keepingHeld<T>(held: readonly T[], next: readonly T[], keyOf: (term: T) => string): readonly T[] {
+	const heldBy = new Map(held.map((term) => [keyOf(term), term]));
+	const kept = next.map((term) => {
+		const before = heldBy.get(keyOf(term));
+		return before !== undefined && stated(before) === stated(term) ? before : term;
+	});
+	return kept.length === held.length && kept.every((term, i) => term === held[i]) ? held : kept;
+}
+
+/** Returns the unification `next` with the goals and waypoints `held` states the same kept as `held` holds them, and `held` itself
+ *  where the read changed nothing. */
+function unificationKeeping(held: TUnification | null, next: TUnification): TUnification {
+	if (held === null) return next;
+	const goals = keepingHeld(held.goals, next.goals, (goal) => goal.domain) as TUnification["goals"];
+	const waypoints = keepingHeld(held.waypoints, next.waypoints, (waypoint) => waypoint.outcome) as TUnification["waypoints"];
+	const beside = (a: TUnification): string => stated({ ...a, goals: undefined, waypoints: undefined });
+	return goals === held.goals && waypoints === held.waypoints && beside(held) === beside(next) ? held : { ...next, goals, waypoints };
+}
+
+/** An open goal's resolution as its graph draws it, and the paths projected from it. */
+type TDrawnGoal = { readonly resolution: TGoalAffordance["resolution"]; readonly graph: TGraph };
 
 /** Draw a goal's projected paths in its presenter. */
 const feedGoalGraph = (presenter: TGraphPresenter, graph: TGraph): void => {
@@ -211,7 +239,8 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 	set products(p: Record<string, unknown>) {
 		// <shu-page> coalesces the connect-time replay (one pane request per pane per frame), so a burst never reaches
 		// here: apply the latest synchronously. The products carry the whole snapshot, waypoints included.
-		this.#unification.hold(this.noted(this.productsAs(ShownUnificationSchema, p)));
+		const shown = this.noted(this.productsAs(ShownUnificationSchema, p));
+		if (shown !== this.unification) this.#unification.hold(shown);
 	}
 
 	/** A step on a path opens in the actions bar to be run; a fact opens the step that produced it. */
@@ -219,7 +248,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 	private onGraphNodeClick(e: Event): void {
 		const { nodeId } = (e as CustomEvent<TPresenterNodeClick>).detail;
 		const slot = (e.target as Element).slot;
-		const node = nodeIn(this.goalGraphs.get(slot), nodeId, `the goal graph in slot "${slot}"`);
+		const node = nodeIn(this.goalGraphs.get(slot)?.graph, nodeId, `the goal graph in slot "${slot}"`);
 		const invokes = node.invokes;
 		if (invokes?.stepperName && invokes.stepName) {
 			this.chooseStep(stepMethodName(invokes.stepperName, invokes.stepName));
@@ -230,10 +259,10 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 	}
 
 	/** Notes the actuality feature the unification is of, whose facts the panel shows, so a fact's step opens there, and
-	 *  returns them. */
+	 *  returns it with each term the panel holds unchanged kept as the panel holds it. */
 	private noted(a: TUnification): TUnification {
 		noteActualityFeature(a.actuality);
-		return a;
+		return unificationKeeping(this.unification, a);
 	}
 
 	/** Reads the unification, or where the panel shows it, reads it again without leaving what it shows. A page
@@ -267,14 +296,14 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 
 	/** Each open goal's projected paths, keyed by the slot its graph is shown in: a node a reader opens, and a path a
 	 *  reader points at, are found in it. */
-	private goalGraphs = new Map<string, TGraph>();
+	private goalGraphs = new Map<string, TDrawnGoal>();
 
 	/** Light the nodes a path runs through in its goal's graph and dim the rest; an undefined path ends the preview. */
 	private previewPath(goalIdx: number, pathIdx: number | undefined): void {
 		const slot = goalGraphSlot(this.goalDomainAt(goalIdx));
-		const graph = this.goalGraphs.get(slot);
-		if (!graph) return;
-		presenterIn(this, slot)?.previewNodes(pathIdx === undefined ? null : pathNodeIds(graph, pathIdx));
+		const drawn = this.goalGraphs.get(slot);
+		if (!drawn) return;
+		presenterIn(this, slot)?.previewNodes(pathIdx === undefined ? null : pathNodeIds(drawn.graph, pathIdx));
 	}
 
 	private renderResolutionTpl(g: TGoalAffordance, goalIdx: number): TemplateResult {
@@ -293,7 +322,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		const action = proved ? "Run again to produce another." : "Pick one to start; the first step opens in the actions bar so you can supply any inputs.";
 		return html`<div class="resolution-detail">
 			<div class="path-heading">${count}. ${action}</div>
-			<div class="goal-graph" data-concern=${SHU_CONCERNS["goal-graph"]} data-concern-key=${this.goalDomainAt(goalIdx)} data-goal-idx=${goalIdx}><slot name=${goalGraphSlot(this.goalDomainAt(goalIdx))}></slot></div>
+			<div class="goal-graph" data-concern=${SHU_CONCERNS["goal-graph"]} data-concern-key=${this.goalDomainAt(goalIdx)}><slot name=${goalGraphSlot(this.goalDomainAt(goalIdx))}></slot></div>
 			<div class="path-list">${plans.map((m, i) => this.renderPathCardTpl(m, goalIdx, i))}</div>
 		</div>`;
 	}
@@ -553,18 +582,31 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 				// U-DECISION: the panel leads with a summary of the waypoints and goals at the current context, and the full list of waypoints,
 				// each with its proof behind a disclosure of its own and its Ensure named by its waypoint, is one activation away.
 				shown && waypoints.length > 0
-					? html`<div data-copy=${waypointsCopySource}>${disclosure(SECTION.waypoints, html`${waypoints.map((w) => this.renderWaypointEntryTpl(w))}`, this.state.waypointsOpen, {
-							count: waypoints.length,
-							onToggle: (waypointsOpen) => this.setState({ waypointsOpen }),
-							concern: pageConcern("unification-waypoints"),
-						})}</div>`
+					? html`<div data-copy=${waypointsCopySource}>${disclosure(
+							SECTION.waypoints,
+							html`${repeat(
+								waypoints,
+								(w) => w.outcome,
+								(w) => this.renderWaypointEntryTpl(w),
+							)}`,
+							this.state.waypointsOpen,
+							{ count: waypoints.length, onToggle: (waypointsOpen) => this.setState({ waypointsOpen }), concern: pageConcern("unification-waypoints") },
+						)}</div>`
 					: ""
 			}
 			${
 				shown
 					? html`
 				<div class="section-header" data-copy=${goalsCopySource}><h3>${SECTION.goals} (${goals.length})</h3></div>
-				<div data-concern=${SHU_CONCERNS["unification-goals"]}>${goals.length === 0 ? emptyState({ message: "A goal-producing step isn't loaded.", next: html`The steps actuality declares: ${stepRef(SHOW_STEPS_METHOD)}.` }) : goals.map((g, idx) => this.renderGoalTpl(g, idx, openGoal))}</div>
+				<div data-concern=${SHU_CONCERNS["unification-goals"]}>${
+					goals.length === 0
+						? emptyState({ message: "A goal-producing step isn't loaded.", next: html`The steps actuality declares: ${stepRef(SHOW_STEPS_METHOD)}.` })
+						: repeat(
+								goals,
+								(g) => g.domain,
+								(g, idx) => this.renderGoalTpl(g, idx, openGoal),
+							)
+				}</div>
 			`
 					: ""
 			}
@@ -631,19 +673,26 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		this.syncChain();
 		this.feedChain();
 		// Each open goal's paths are projected and drawn by the site's graph presenter, mounted in light DOM in the goal's
-		// slot. A presenter whose goal is no longer open goes with it.
-		this.goalGraphs.clear();
+		// slot, once for each resolution the goal holds: a read that leaves the goal as it was leaves its graph. A presenter
+		// whose goal is no longer open goes with it.
+		const open = new Map<string, TDrawnGoal>();
 		for (const wrapper of Array.from(this.shadowRoot.querySelectorAll<HTMLElement>(".goal-graph"))) {
-			const goal = this.unification?.goals[Number(wrapper.dataset.goalIdx)];
+			const goal = this.unification?.goals.find(({ domain }) => domain === wrapper.dataset.concernKey);
 			if (!goal) continue;
 			if (goal.resolution.unmet !== undefined) continue;
-			const graph: TGraph = projectGoalPaths(goal.resolution);
 			const slot = goalGraphSlot(goal.domain);
-			this.goalGraphs.set(slot, graph);
+			const drawn = this.goalGraphs.get(slot);
+			if (drawn?.resolution === goal.resolution) {
+				open.set(slot, drawn);
+				continue;
+			}
+			const graph: TGraph = projectGoalPaths(goal.resolution);
+			open.set(slot, { resolution: goal.resolution, graph });
 			const presenter = presenterIn(this, slot);
 			if (presenter) feedGoalGraph(presenter, graph);
 			else void mountGraphPresenter(this, slot).then((mounted) => mounted && feedGoalGraph(mounted, graph));
 		}
+		this.goalGraphs = open;
 		for (const presenter of Array.from(this.querySelectorAll<HTMLElement>(":scope > [data-external]"))) if (!this.goalGraphs.has(presenter.slot)) presenter.remove();
 
 		// Scroll only once per open-goal / open-waypoint change; leaves manual scroll alone during live re-renders. Walk the relevant data attribute to find the card, avoiding `CSS.escape` (jsdom doesn't ship it) and domain-name characters that need CSS-attribute-selector escaping.

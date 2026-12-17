@@ -4,7 +4,7 @@
  */
 import { domainParts } from "@haibun/core/lib/domains/domains.js";
 import { parseSeqPath } from "@haibun/core/lib/seq-path.js";
-import { capabilityAllows, isRead } from "@haibun/core/lib/domains/actions.js";
+import { capabilityAllows, requestsRead } from "@haibun/core/lib/domains/actions.js";
 import type { TConcernCatalog } from "@haibun/core/lib/domains/hypermedia.js";
 import type { TDomainDiscoveryInfo, TStepDefinition } from "@haibun/core/lib/step-discovery.js";
 import { contractProducts } from "@haibun/core/lib/contract.js";
@@ -47,11 +47,11 @@ export function definitionOf(list: TStepList, name: string): TStepDefinition {
 /** Returns the method of the step `name` names. Throws where `list` doesn't hold one. */
 export const methodOf = (list: TStepList, name: string): string => definitionOf(list, name).method;
 
-/** Returns a link to the step `method` names: a read where the step declares itself a read, and an act otherwise, as for a
- *  method the steps don't hold. */
+/** Returns a link to the step `method` names: a read where a call of the step requests one (`requestsRead`), and an act otherwise, as
+ *  for a method the steps don't hold. A call of a ViewAction acts, so the view it opens leaves its record. */
 export function linkOf(list: TStepList, method: string, params: Record<string, unknown> | undefined, summary: string | undefined): TLink {
 	const step = stepNamed(list, method);
-	return step !== undefined && isRead(step) ? reads(method, params, summary) : acts(method, params, summary);
+	return step !== undefined && requestsRead(step) ? reads(method, params, summary) : acts(method, params, summary);
 }
 
 /** Returns the steps that take a domain and the steps that return it, the domain named by its key or by the type it persists

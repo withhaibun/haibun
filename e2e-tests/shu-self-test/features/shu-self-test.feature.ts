@@ -372,9 +372,8 @@ export const features: TKirejiExport = {
 		"The uncompressed copy holds the same content as plain text. A person can check this copy for secrets without unpacking it.",
 		'saves shu uncompressed to "capture/shu-audit.html"',
 
-		"The Unification view has been open since a step showed it. The panel reads the unification after each step to stay current. `show unification` is a ViewAction, a read that actuality records, and the panel's reads aren't recorded. The report holds actuality's records, so it names showUnification and doesn't name unification.",
+		"The Unification view has been open since a step showed it. The panel reads `show unification` again after each step to stay current. A reader's call of it opens the view, and actuality records it. The panel's call requests a read, which actuality doesn't record. The report holds actuality's records, so it names the step once for each call that opened the view.",
 		'variable FilePath:"capture/shu-audit.html".text contains "LogicStepper.showUnification"',
-		'not that variable FilePath:"capture/shu-audit.html".text contains "LogicStepper.unification"',
 
 		"The report is checked here, where this feature writes it, and not by a later feature that relies on running after this one. The first check requires the obscured marker, which shows that the report holds an obscured secret; a check of the secret's absence alone would also pass on a report that held no secret. The second checks the full secret value, since the redaction pass replaces each occurrence of each secret value with the marker.",
 		`variable FilePath:"capture/shu-audit.html".text contains "${OBSCURED_VALUE}"`,
