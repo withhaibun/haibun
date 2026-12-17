@@ -7,7 +7,9 @@ import { actionRefused } from "@haibun/core/lib/transport/domains/rpc-wire.js";
 import { REFUSAL_CAUSE, REMEDY } from "@haibun/core/lib/domains/refusal-terms.js";
 import type { TRefusalCause } from "@haibun/core/lib/domains/refusal.js";
 import { remainingWait } from "@haibun/core/lib/steps/pipelines/event-wait.js";
-import { failWithDefaults, getDefaultWorld, passWithDefaults } from "@haibun/core/lib/test/lib.js";
+import { callStatedStepFrom } from "@haibun/core/lib/call-step.js";
+import { RUN_AUTHORITY, runAuthorizedWith } from "@haibun/core/lib/domains/capability-context.js";
+import { failWithDefaults, getDefaultWorld, getTestWorldWithOptions, passWithDefaults, testWithWorld } from "@haibun/core/lib/test/lib.js";
 import Haibun from "@haibun/core/steps/haibun-stepper.js";
 import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import LogicStepper from "./logic-stepper.js";
@@ -61,6 +63,18 @@ describe("a step that waits for an event", () => {
 		expect(remaining).toHaveLength(1);
 		expect(remaining[0]).toBeGreaterThan(1500);
 		expect(remaining[0]).toBeLessThanOrEqual(2000);
+	});
+
+	it("waits under the limit a call of until states, where its statement arrives with the call", async () => {
+		probing(50);
+		const ran = await testWithWorld(getTestWorldWithOptions(), "until the probe has fired within 2s", STEPPERS);
+		expect(ran.ok, JSON.stringify(ran.failure)).toBe(true);
+		probing(50);
+		const called = await runAuthorizedWith(RUN_AUTHORITY, () =>
+			callStatedStepFrom({ getWorld: () => ran.world, steppers: ran.world.runtime.steppers ?? [] }, "Haibun-until", { statements: "the probe has fired", duration: "2s" }),
+		);
+		expect(called.result.ok, JSON.stringify(called.result)).toBe(true);
+		expect(remaining).toHaveLength(1);
 	});
 
 	it("gives until its products, which a line sets a variable from", async () => {
