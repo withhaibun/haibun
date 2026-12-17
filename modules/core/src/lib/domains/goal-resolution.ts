@@ -136,10 +136,24 @@ const withVerdict = <T extends z.ZodRawShape>(fields: T) =>
 	]);
 const WaypointEntrySchema = withVerdict(waypointEntry);
 export type TWaypointEntry = z.infer<typeof WaypointEntrySchema>;
-/** A waypoint entry of the unification, with the records of any type that state dcterms:conformsTo to the waypoint's EARL TestCase, each
- *  with its task states, read within the bound of one read of task states. */
-const UnifiedWaypointSchema = withVerdict({ ...waypointEntry, conformedBy: z.array(TaskStatesSchema) });
-export type TUnifiedWaypoint = z.infer<typeof UnifiedWaypointSchema>;
+/** A statement a subscriber watches, as the unification states it: its standing query, the name it is watched as, its line, the step
+ *  record of its last evaluation, and that evaluation's verdict with its cause where it isn't proved, each null before its first. */
+const WatchedStatementSchema = z
+	.object({
+		standingQuery: IndividualAddressSchema,
+		name: z.string(),
+		statement: z.string(),
+		evaluatedBy: z.string().min(1).nullable(),
+		verdict: z.enum(VERDICT).nullable(),
+		cause: z.string().nullable(),
+	})
+	.strict();
+export type TWatchedStatement = z.infer<typeof WatchedStatementSchema>;
+
+/** The records that conform to the tests the unification lists: each record of any type that states dcterms:conformsTo to the EARL
+ *  TestCase of a waypoint, of a feature of a suite's config or of a watched statement, once with its task states, and the records of
+ *  each such test by the test case's id, read within the bound of one read of task states. */
+const conformance = { tasks: z.array(TaskStatesSchema), conformedBy: z.record(z.string(), z.array(IndividualAddressSchema)) };
 
 /** Where a feature's status is read: its level in this actuality, once the level ends; the trace the last recorded actuality states of
  *  it, which `actualities.json` holds; or neither, where the feature has no recorded verdict. */
@@ -244,11 +258,20 @@ export function lintFindingLine(finding: TLintFinding): string {
 	return `${finding.kind} ${finding.domain}`;
 }
 
-/** The unification: the snapshot, the waypoints, the features of this actuality, the lint findings of the step graph and of the
- *  chain of features and waypoints, the ways the chain is incomplete, and the runs of the suite whose store the actuality reads, each
- *  config's features and waypoints with the cause of each feature's run or skip. */
+/** The unification: the snapshot, the waypoints, the watched statements, the features of this actuality, the lint findings of the step
+ *  graph and of the chain of features and waypoints, the ways the chain is incomplete, the runs of the suite whose store the actuality
+ *  reads, each config's features and waypoints with the cause of each feature's run or skip, and the records that conform to a test it
+ *  lists. */
 export const UnificationSchema = z
-	.object({ ...snapshot, waypoints: z.array(UnifiedWaypointSchema), features: z.array(FeatureEntrySchema), findings: z.array(LintFindingSchema), suite: SuiteRunsSchema })
+	.object({
+		...snapshot,
+		waypoints: z.array(WaypointEntrySchema),
+		watched: z.array(WatchedStatementSchema),
+		features: z.array(FeatureEntrySchema),
+		findings: z.array(LintFindingSchema),
+		suite: SuiteRunsSchema,
+		...conformance,
+	})
 	.strict();
 export type TUnification = z.infer<typeof UnificationSchema>;
 /** The unification as a reader reads it from the products of the step that shows them. */

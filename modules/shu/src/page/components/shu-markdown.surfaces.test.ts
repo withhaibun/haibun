@@ -8,9 +8,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { html, render, type TemplateResult } from "lit";
 import { catalogOf, declareRegistry, domainsOf } from "../../test/catalog-fixture.js";
 import { newPage, stepsShown } from "../../test/setup.js";
+import { offeredSteps, unknownGoal } from "../../test/unification-fixture.js";
 import { rendererLoaded } from "../controllers/markdown-renderer-controller.js";
 import { MEDIA_TYPE } from "@haibun/core/lib/domains/media-types.js";
-import { HYPERMEDIA, VERDICT } from "@haibun/core/lib/domains/protocol.js";
+import { HYPERMEDIA } from "@haibun/core/lib/domains/protocol.js";
 import { SHU_TAG } from "../../domains/elements.js";
 import { fieldRef } from "./shu-ref.js";
 import { provideLayout } from "../../test/jsdom-layout.js";
@@ -57,18 +58,7 @@ const STEP = {
 	paramDomains: { label: "string", id: "string" },
 };
 /** The unification the panel shows, with one goal of `domain` whose description is `description`. */
-const unificationWithGoal = (domain: string, description: string) => ({
-	forward: [],
-	goals: [{ domain, description, resolution: { goal: domain, verdict: VERDICT.unknown, factIds: [], plans: [] } }],
-	satisfiedDomains: [],
-	satisfiedFacts: {},
-	composites: {},
-	actuality: "test",
-	waypoints: [],
-	features: [],
-	findings: [],
-	suite: { configs: [], features: [], waypoints: [] },
-});
+const unificationWithGoal = (domain: string, description: string) => offeredSteps("test", { goals: [{ ...unknownGoal(domain), description }] });
 
 /** Each surface that shows a markdown field, as it renders the stored description its surface holds: the surface's name, the
  *  prefix of that description, and how the surface renders it. Each surface holds its own description, so a test passes only

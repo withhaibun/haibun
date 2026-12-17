@@ -8,7 +8,10 @@ import type { ShuRefusal } from "./shu-refusal.js";
 import { unresolvedRefusal } from "../derivations/task-states.js";
 import { installConduit, pagePreferences } from "../root.js";
 import { clearStoredFields, stepsShown, TestConduit, setupShuTest, type TShuTestHandle } from "../../test/setup.js";
-import { declareRegistry } from "../../test/catalog-fixture.js";
+import { declareRegistry, declareSpec } from "../../test/catalog-fixture.js";
+import { BUILT_IN_SCENE } from "@haibun/core/lib/domains/record-labels.js";
+import { VIEW_LABELS } from "../graph/domains/views.js";
+import { SCENE_PARAM } from "../derivations/address.js";
 import { installCarriedEventStream } from "../root.js";
 import { type TEvent } from "../ports.js";
 import * as PageHash from "../controllers/hash-controller.js";
@@ -33,6 +36,7 @@ import { targetSelector } from "@haibun/core/lib/domains/domain-definition.js";
 import { REFUSAL_CAUSE, causeSaid } from "@haibun/core/lib/domains/refusal.js";
 import { UNREAD_ISSUE } from "@haibun/core/lib/steps/derivations/read-statement.js";
 import { STANDING_QUERY_LABEL } from "@haibun/core/lib/records/domains/invalidation.js";
+import { watchedTestCase, waypointTestCase } from "@haibun/core/lib/domains/earl.js";
 import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
 
 /** The step that reads the unification, as the show steps step describes it. */
@@ -93,7 +97,6 @@ const wp = (outcome: string, watched: boolean) => ({
 	standingQuery: watched ? { persistedAs: STANDING_QUERY_LABEL, id: `${outcome}-query` } : null,
 	evaluatedBy: watched ? "1790000000000-1.1.2" : null,
 	readRefusal: watched ? null : UNREAD,
-	conformedBy: [],
 });
 
 describe("shu-unification", () => {
@@ -416,7 +419,6 @@ describe("shu-unification", () => {
 			standingQuery: null,
 			evaluatedBy: null,
 			readRefusal: null,
-			conformedBy: [],
 		};
 		installConduit(new TestConduit(async () => ({})));
 		const panel = new ShuUnification();
@@ -449,7 +451,6 @@ describe("shu-unification", () => {
 			standingQuery: null,
 			evaluatedBy: null,
 			readRefusal: { cause: REFUSAL_CAUSE.invalid, field: "outcome", issue: "takes-arguments" },
-			conformedBy: [],
 		};
 		installConduit(new TestConduit(async () => ({})));
 		const panel = new ShuUnification();
@@ -464,7 +465,28 @@ describe("shu-unification", () => {
 		expect(card?.querySelector(targetSelector(SHU_TARGETS["waypoint-run"](rule.outcome)))).toBeNull();
 	});
 
-	it("lists the records that conform to a waypoint, each as a link to its view with its task states in words beside their mark", async () => {
+	it("lists each watched statement by its name with its line, its verdict and its standing query, and the records that conform to its test", async () => {
+		const query = { persistedAs: STANDING_QUERY_LABEL, id: "q1" };
+		const watched = [
+			{ standingQuery: query, name: "the door", statement: 'variable door is "open"', evaluatedBy: "1790000000000-1.1.2", verdict: VERDICT.refuted, cause: "door is shut" },
+			{ standingQuery: { persistedAs: STANDING_QUERY_LABEL, id: "q2" }, name: "the lamp", statement: "variable lamp is set", evaluatedBy: null, verdict: null, cause: null },
+		];
+		const task = { persistedAs: "Action", id: "hang", states: [TASK_STATE.open], prerequisites: [], waitsFor: [], unresolved: [] };
+		installConduit(new TestConduit(async () => ({})));
+		const panel = await offeredPanel({ watched, tasks: [task], conformedBy: { [watchedTestCase(query.id).id]: [{ persistedAs: task.persistedAs, id: task.id }] } });
+		const cards = watched.map(({ standingQuery }) => panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS.watched(standingQuery.id))));
+		expect(cards.map((card) => card?.querySelector(".watched-name")?.textContent.trim())).toEqual(["the door", "the lamp"]);
+		expect(cards.map((card) => card?.querySelector("code")?.textContent)).toEqual(watched.map(({ statement }) => statement));
+		expect(cards[0]?.querySelector(targetSelector(SHU_TARGETS["watched-state"]("q1")))?.textContent, "an evaluated statement states its verdict").toContain(VERDICT.refuted);
+		expect(cards[0]?.querySelector(".watched-cause")?.textContent).toBe("door is shut");
+		expect(cards[1]?.querySelector(targetSelector(SHU_TARGETS["watched-state"]("q2"))), "a statement that hasn't been evaluated states no verdict").toBeNull();
+		expect(cards[1]?.textContent).toContain("not evaluated yet");
+		const conforming = cards[0]?.querySelector(targetSelector(SHU_TARGETS["conformed-by"](watchedTestCase(query.id).id)));
+		expect([...(conforming?.querySelectorAll("shu-ref") ?? [])].map((ref) => ref.getAttribute("linkTarget"))).toEqual([JSON.stringify({ persistedAs: "Action", id: "hang" })]);
+		expect(cards[1]?.querySelector(".conformed"), "a test no record conforms to lists none").toBeNull();
+	});
+
+	it("lists the records that conform to a waypoint's test, each as a link to its view with its task states in words beside their mark", async () => {
 		const conformedBy = [
 			{ persistedAs: "Action", id: "mix", states: [TASK_STATE.open, TASK_STATE.blocked], prerequisites: [], waitsFor: [], unresolved: [{ persistedAs: "Action", id: "milled" }] },
 			{ persistedAs: "Remark", id: "noted", states: [], prerequisites: [], waitsFor: [], unresolved: [] },
@@ -485,14 +507,14 @@ describe("shu-unification", () => {
 			standingQuery: null,
 			evaluatedBy: null,
 			readRefusal: null,
-			conformedBy,
 		};
+		const test = waypointTestCase(wp.outcome).id;
 		installConduit(new TestConduit(async () => ({})));
 		const panel = new ShuUnification();
-		panel.products = snapshot({ waypoints: [wp] });
+		panel.products = snapshot({ waypoints: [wp], tasks: conformedBy, conformedBy: { [test]: conformedBy.map(({ persistedAs, id }) => ({ persistedAs, id })) } });
 		document.body.appendChild(panel);
 		await applied(panel);
-		const list = panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["waypoint-conformed-by"](wp.outcome)));
+		const list = panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["conformed-by"](test)));
 		expect(list?.getAttribute("aria-label")).toBe("the records that conform to the dough is mixed");
 		const items = [...(list?.querySelectorAll("li") ?? [])];
 		expect(items.map((li) => li.querySelector("shu-ref")?.getAttribute("linkTarget"))).toEqual(conformedBy.map(({ persistedAs, id }) => JSON.stringify({ persistedAs, id })));
@@ -502,6 +524,20 @@ describe("shu-unification", () => {
 			[unresolvedRefusal({ persistedAs: "Action", id: "milled" })],
 			[],
 		]);
+		expect(panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["row-layout"](BUILT_IN_SCENE.proof))), "no layout is linked where the page's types state none").toBeNull();
+	});
+
+	it("links, beneath the records that conform to a test, each layout of the graph that draws their types, which opens the graph in that layout's scene", async () => {
+		declareSpec({ types: ["Action", "TestCase"], rels: { Action: { conformsTo: "conformsTo" } }, edgeRanges: { Action: { conformsTo: ["TestCase"] } } });
+		const mix = { persistedAs: "Action", id: "mix", states: [TASK_STATE.open], prerequisites: [], waitsFor: [], unresolved: [] };
+		const test = watchedTestCase("q1").id;
+		const watched = [
+			{ standingQuery: { persistedAs: STANDING_QUERY_LABEL, id: "q1" }, name: "the door", statement: 'variable opened is "yes"', evaluatedBy: null, verdict: null, cause: null },
+		];
+		const panel = await offeredPanel({ watched, tasks: [mix], conformedBy: { [test]: [{ persistedAs: mix.persistedAs, id: mix.id }] } });
+		const link = panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["row-layout"](BUILT_IN_SCENE.proof)));
+		expect(link?.textContent.trim()).toBe(VIEW_LABELS.td);
+		expect(link?.getAttribute("href")).toContain(`${SCENE_PARAM}=${BUILT_IN_SCENE.proof}`);
 	});
 
 	it("leads with a summary of the waypoints, holds their list one activation away, each proof behind its own disclosure and each Ensure named by its waypoint", async () => {
@@ -521,7 +557,6 @@ describe("shu-unification", () => {
 			standingQuery: null,
 			evaluatedBy: null,
 			readRefusal: null,
-			conformedBy: [],
 		});
 		installConduit(new TestConduit(async () => ({})));
 		const panel = new ShuUnification();
@@ -630,6 +665,27 @@ describe("shu-unification", () => {
 		expect(entry("reached"), "the open waypoint keeps its node").toBe(held);
 		expect(entry("reached")?.classList.contains("wp-open"), "and its mark").toBe(true);
 		expect(entry("joined")?.classList.contains("wp-open"), "the waypoint that joined isn't marked").toBe(false);
+	});
+
+	it("keeps a watched statement's node where a statement joins before it, and lists a task under it once its states change", async () => {
+		const door = {
+			standingQuery: { persistedAs: STANDING_QUERY_LABEL, id: "door" },
+			name: "the door",
+			statement: "variable door is set",
+			evaluatedBy: null,
+			verdict: null,
+			cause: null,
+		};
+		const lamp = { ...door, standingQuery: { persistedAs: STANDING_QUERY_LABEL, id: "lamp" }, name: "the lamp" };
+		const task = (states: (typeof TASK_STATE)[keyof typeof TASK_STATE][]) => ({ persistedAs: "Action", id: "hang", states, prerequisites: [], waitsFor: [], unresolved: [] });
+		const conformedBy = { [watchedTestCase("door").id]: [{ persistedAs: "Action", id: "hang" }] };
+		const panel = await offeredPanel({ watched: [door], tasks: [task([TASK_STATE.open])], conformedBy });
+		const card = (id: string) => panel.shadowRoot?.querySelector<HTMLElement>(targetSelector(SHU_TARGETS.watched(id)));
+		const held = card("door");
+		panel.products = snapshot({ watched: [lamp, door], tasks: [task([TASK_STATE.open, TASK_STATE.blocked])], conformedBy });
+		await applied(panel);
+		expect(card("door"), "the watched statement keeps its node behind the one that joined").toBe(held);
+		expect(card("door")?.querySelector(".task-states")?.textContent, "and states its task's new states").toContain("blocked");
 	});
 
 	it("draws an open goal's graph again only where a new unification changes its resolution, and gives the chain the unification it holds where a read returns the same", async () => {

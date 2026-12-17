@@ -12,7 +12,27 @@ import VariablesStepper from "@haibun/core/steps/variables-stepper.js";
 import WayfareStepper from "@haibun/core/steps/wayfare-stepper.js";
 import { FEATURE_EVIDENCE, LINT_FINDING, type TUnification } from "@haibun/core/lib/domains/goal-resolution.js";
 import { LEVEL_STATUS } from "@haibun/core/lib/actuality/domains/level-status.js";
+import { StalenessStepper } from "@haibun/core/lib/records/staleness-stepper.js";
+import { STANDING_QUERY_LABEL } from "@haibun/core/lib/records/domains/invalidation.js";
+import { getStepperOptionName } from "@haibun/core/lib/domains/util.js";
+import { DEF_PROTO_OPTIONS } from "@haibun/core/lib/test/lib.js";
+import { holdStalenessStore } from "@haibun/core/lib/records/domains/write-queues.js";
+import { AStepper, declareSteps } from "@haibun/core/lib/steps/domains/stepper.js";
+import type { TWorld } from "@haibun/core/lib/actuality/domains/world.js";
 import LogicStepper from "../logic-stepper.js";
+
+/** The staleness engine loaded and never ticking, so the unification reads a watched statement before its first evaluation. */
+/** States the actuality's store as the staleness engine's, as a store that writes each queue within the transaction of a write does as it opens. */
+class EngineStoreStepper extends AStepper {
+	description = "States the actuality's own store as the staleness engine's, for a test that watches a statement.";
+	steps = declareSteps({});
+	async setWorld(world: TWorld, steppers: AStepper[]): Promise<void> {
+		await super.setWorld(world, steppers);
+		holdStalenessStore(world, { store: world.shared.getStore(), readingKeys: async (within) => ({ value: await within(), readKeys: [] }) });
+	}
+}
+
+const UNTICKED_ENGINE = { ...DEF_PROTO_OPTIONS, moduleOptions: { ...DEF_PROTO_OPTIONS.moduleOptions, [getStepperOptionName(StalenessStepper, "TICK_MS")]: "0" } };
 
 describe("a waypoint's verdict", () => {
 	it("is proved, refuted or unknown as its proof gives it, with its cause, and leaves its wayfare unrun", async () => {
@@ -25,9 +45,11 @@ describe("a waypoint's verdict", () => {
 			"waypoint Elsewhere with frobnicate the widget",
 			'set made to "yes"',
 			"waypoint Made",
+			'watch "the door" for variable opened is "yes"',
 			"set unification from show unification",
 		].join("\n");
-		const result = await passWithDefaults(feature, [Haibun, VariablesStepper, WayfareStepper, LogicStepper]);
+		const result = await passWithDefaults(feature, [Haibun, VariablesStepper, WayfareStepper, LogicStepper, StalenessStepper, EngineStoreStepper], UNTICKED_ENGINE);
+		expect(result.ok, result.failure?.error.message).toBe(true);
 		const unification = (await result.world.shared.get("unification")) as TUnification;
 		const verdicts = Object.fromEntries(unification.waypoints.map((entry) => [entry.outcome, { verdict: entry.verdict, why: "cause" in entry }]));
 		expect(verdicts).toEqual({
@@ -38,6 +60,10 @@ describe("a waypoint's verdict", () => {
 			Made: { verdict: VERDICT.unknown, why: true },
 		});
 		expect(await result.world.shared.get("made")).toBeUndefined();
+		expect(unification.watched, "a watched statement is a term of its own, by the name it is watched as and its line").toMatchObject([
+			{ name: "the door", statement: 'variable opened is "yes"', standingQuery: { persistedAs: STANDING_QUERY_LABEL } },
+		]);
+		expect({ tasks: unification.tasks, conformedBy: unification.conformedBy }, "no record conforms to a test of this actuality").toEqual({ tasks: [], conformedBy: {} });
 		const [entry] = unification.features;
 		expect(entry, "the feature states the waypoints it establishes, those it states without a wayfare").toMatchObject({
 			status: LEVEL_STATUS.running,

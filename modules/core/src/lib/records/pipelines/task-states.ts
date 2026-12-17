@@ -296,23 +296,25 @@ export async function readTaskStates(ports: TTaskStatesPorts, records: readonly 
 	};
 }
 
-/** The records that conform to each test of `tests`, by the test's id, each with its states, or the refusal of the read. One
- *  read of each declared edge whose rel is `conformsTo` or below it, then one read of the states of every record it returned. */
-export async function readConformedBy(ports: TTaskStatesPorts, tests: readonly TIndividualAddress[]): Promise<Map<string, TTaskStates[]> | TTaskReadRefusal> {
+/** The records that conform to the tests a read lists: each record once with its states, and the records of each test that a record
+ *  conforms to, by the test's id. */
+export type TConformance = { readonly tasks: readonly TTaskStates[]; readonly conformedBy: ReadonlyMap<string, readonly TIndividualAddress[]> };
+
+/** The records that conform to a test of `tests`, each once with its states, and each test's records by the test's id, or the refusal
+ *  of the read. One read of each declared edge whose rel is `conformsTo` or below it, then one read of the states of every record it
+ *  returned. */
+export async function readConformedBy(ports: TTaskStatesPorts, tests: readonly TIndividualAddress[]): Promise<TConformance | TTaskReadRefusal> {
 	const edges = await reaching(ports, declaredEdges(ports.domains), LinkRelations.CONFORMS_TO.rel, tests);
 	if ("refused" in edges) return edges;
 	const conforming = [...new Map(edges.map(({ subject }) => [keyOf(subject), subject])).values()];
 	const read = await readTaskStates(ports, conforming);
 	if ("refused" in read) return read;
-	const statesOf = new Map(read.tasks.map((task) => [keyOf(task), task]));
-	return new Map(
-		tests.map(({ id, persistedAs }) => [
-			id,
-			edges
-				.filter(({ object }) => object.id === id && object.persistedAs === persistedAs)
-				.flatMap(({ subject }) => [statesOf.get(keyOf(subject))].flatMap((task) => (task === undefined ? [] : [task]))),
-		]),
-	);
+	const stated = new Set(read.tasks.map(keyOf));
+	const recordsOf = ({ id, persistedAs }: TIndividualAddress): TIndividualAddress[] =>
+		edges
+			.filter(({ object, subject }) => object.id === id && object.persistedAs === persistedAs && stated.has(keyOf(subject)))
+			.map(({ subject }) => ({ persistedAs: subject.persistedAs, id: subject.id }));
+	return { tasks: read.tasks, conformedBy: new Map(tests.flatMap((test) => [recordsOf(test)].flatMap((records) => (records.length === 0 ? [] : [[test.id, records] as const])))) };
 }
 
 /** Returns each record of `required`, in its order, that isn't a completed task: one the store doesn't hold as a task, a reference or an

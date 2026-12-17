@@ -8,7 +8,7 @@ import { LIFECYCLE_STAGE, STATUS, VERDICT_MARK, type TStepEvent, type TVerdict }
 import { READING } from "@haibun/core/lib/steps/domains/stepper.js";
 import type { AccessLevel } from "@haibun/core/lib/domains/access-levels.js";
 import { WAYFARE_STEPPER } from "@haibun/core/lib/steps/domains/waypoint-call.js";
-import { causeInfo } from "@haibun/core/lib/records/derivations/suite-runs.js";
+import { causeInfo, featureTestId } from "@haibun/core/lib/records/derivations/suite-runs.js";
 import type { TCause } from "@haibun/core/lib/actuality/domains/feature-trace.js";
 import { ACTUALITY_PRINCIPAL } from "@haibun/core/lib/steps/domains/contract.js";
 
@@ -50,7 +50,7 @@ export const featureAssertions = (subject: TEarlAssertions["subject"], feature: 
 	step: feature.record,
 	results: [
 		{
-			test: { id: `${subject.id}#${feature.path}`, name: feature.name, accessLevel: testCaseLevel },
+			test: { id: featureTestId(subject.id, feature.path), name: feature.name, accessLevel: testCaseLevel },
 			result: { outcome: OUTCOME_OF_FEATURE_END[feature.status], ...(feature.cause === undefined ? {} : { info: causeInfo(feature.cause) }) },
 		},
 	],

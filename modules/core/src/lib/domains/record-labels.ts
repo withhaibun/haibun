@@ -109,6 +109,6 @@ export const SCENE_LABEL = "Scene";
 
 /** The scenes every deployment has where its types state the terms each reads, by name. A type's `ui.scene` names one as the scene its
  *  records open in. */
-export const BUILT_IN_SCENE = { network: "network", actuality: "actuality", tasksGantt: "tasks-gantt" } as const;
+export const BUILT_IN_SCENE = { network: "network", actuality: "actuality", tasksGantt: "tasks-gantt", proof: "proof" } as const;
 
 export const ANNOTATION_NOTE_DOMAIN = "annotation-note";

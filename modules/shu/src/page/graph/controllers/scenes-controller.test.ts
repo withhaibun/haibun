@@ -355,3 +355,42 @@ describe("the tasks gantt scene every deployment with scheduled or dependency-li
 		expect(rowOf.get("A note")).toBeGreaterThan(bakeHeading);
 	});
 });
+
+describe("the proof scene every deployment whose records conform to tests has", () => {
+	const proofSite = {
+		types: ["Action", "TestCase", "Assertion", "FragmentSelector", "Email"],
+		instrumentationTypes: ["Assertion"],
+		rels: {
+			Action: { requires: "requires", conformsTo: "conformsTo", agent: "agent" },
+			Assertion: { test: "context" },
+			FragmentSelector: { conformsTo: "conformsTo" },
+			Email: { subject: "name" },
+		},
+		edgeRanges: { Action: { requires: ["Action"], conformsTo: ["TestCase"], agent: ["Email"] }, Assertion: { test: ["TestCase"] } },
+		queryable: {},
+		validTimeFields: {},
+		ui: {},
+	} as unknown as TCatalogSpec;
+
+	it("selects the types that conform to a record through an edge, the tests they conform to and the tasks they wait for, and not a type that states a specification as a value", () => {
+		declareSpec(proofSite);
+		expect(typesOf(BUILT_IN_SCENE.proof)).toEqual(["Action", "TestCase"]);
+	});
+
+	it("offers the scene top-down with its nodes and edges labelled, showing those types alone, and names it as a layout that draws a task and a test", () => {
+		declareSpec(proofSite);
+		const scene = builtInScenes().find((s) => s.id === BUILT_IN_SCENE.proof);
+		expect(scene?.state["shu-polymorphic-graph-view"]).toEqual({ viewType: "td", nodeLabels: true, edgeLabels: true });
+		expect(scene?.state["shu-graph-filter"]).toMatchObject({ overrides: { Action: true, TestCase: true, Assertion: false, FragmentSelector: false, Email: false } });
+		expect(layoutsDrawing("TestCase")).toContainEqual({ id: BUILT_IN_SCENE.proof, viewType: "td" });
+		expect(layoutsDrawing("Action").map(({ id }) => id)).toContain(BUILT_IN_SCENE.proof);
+	});
+
+	it("isn't offered where no type conforms to a record through an edge, and a request for it states the term, linking its definition", () => {
+		declareSpec({ ...proofSite, types: ["FragmentSelector", "Email"], edgeRanges: {} } as unknown as TCatalogSpec);
+		expect(builtInScenes().map((scene) => scene.id)).not.toContain(BUILT_IN_SCENE.proof);
+		const refusal = sceneUnoffered(BUILT_IN_SCENE.proof);
+		expect(refusal.error).toBe("the proof scene shows the types that state a relation beneath dcterms:conformsTo to a record, and no type this page reads states them");
+		expect(refusal.remedy?.do === "open-address" ? refusal.remedy.addresses.map(({ label }) => label) : []).toEqual(["dcterms:conformsTo"]);
+	});
+});

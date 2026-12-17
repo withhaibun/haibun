@@ -428,23 +428,26 @@ describe("readTaskStates as a public reader", () => {
 });
 
 describe("readConformedBy", () => {
-	it("reads the records of any type that conform to a test, each with its states", async () => {
+	it("reads the records of any type that conform to a test, each once with its states, and names each test's records by address", async () => {
 		const { store, ports } = storeWithPorts();
 		const conforms = { [LinkRelations.CONFORMS_TO.rel]: referenceTo(EARL_LABEL.testCase, WAYPOINT) };
 		await store.merge(taskNode("signed", ACTION_STATUS.potential, conforms));
 		await store.merge(taskNode("unrelated", ACTION_STATUS.potential));
 		await store.merge({ [NODE_KEY.type]: NOTE, id: "r1", accessLevel: Access.public, ...conforms });
-		const read = await readConformedBy(ports, [{ persistedAs: EARL_LABEL.testCase, id: WAYPOINT }]);
-		expect(read).toEqual(
-			new Map([
-				[
-					WAYPOINT,
-					[
-						{ ...task("signed"), states: [TASK_STATE.open, TASK_STATE.unblocked, TASK_STATE.ready], prerequisites: [], waitsFor: [], unresolved: [] },
-						{ persistedAs: NOTE, id: "r1", states: [], prerequisites: [], waitsFor: [], unresolved: [] },
-					],
-				],
+		const both = { [LinkRelations.CONFORMS_TO.rel]: [referenceTo(EARL_LABEL.testCase, WAYPOINT), referenceTo(EARL_LABEL.testCase, FEATURE_TEST)] };
+		await store.merge(taskNode("both", ACTION_STATUS.potential, both));
+		const tests = [WAYPOINT, FEATURE_TEST, "urn:test:unconformed"].map((id) => ({ persistedAs: EARL_LABEL.testCase, id }));
+		const ready = [TASK_STATE.open, TASK_STATE.unblocked, TASK_STATE.ready];
+		expect(await readConformedBy(ports, tests)).toEqual({
+			tasks: [
+				{ ...task("signed"), states: ready, prerequisites: [], waitsFor: [], unresolved: [] },
+				{ ...task("both"), states: ready, prerequisites: [], waitsFor: [], unresolved: [] },
+				{ persistedAs: NOTE, id: "r1", states: [], prerequisites: [], waitsFor: [], unresolved: [] },
+			],
+			conformedBy: new Map([
+				[WAYPOINT, [task("signed"), task("both"), { persistedAs: NOTE, id: "r1" }]],
+				[FEATURE_TEST, [task("both")]],
 			]),
-		);
+		});
 	});
 });

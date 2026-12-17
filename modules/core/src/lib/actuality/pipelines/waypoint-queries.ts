@@ -91,6 +91,27 @@ export type TWaypointStandingQuery = {
 	readonly verdict: TWaypointVerdict | null;
 };
 
+/** A statement a subscriber watches: its standing query as a waypoint's is read, and the name it is watched as. */
+export type TWatchedQuery = TWaypointStandingQuery & { readonly name: string };
+
+/** What a view reads of the standing query `vertex` holds as `query`. */
+const standingQueryRead = (vertex: Readonly<Record<string, unknown>>, { id, verdict, cause, statement }: TStandingQuery): TWaypointStandingQuery => ({
+	address: { persistedAs: STANDING_QUERY_LABEL, id },
+	statement,
+	evaluatedBy: evaluatedStepOf(vertex[STANDING_QUERY_EDGE.evaluatedBy]),
+	verdict: storedVerdict(verdict, cause),
+});
+
+/** The statements `watch` registered, among those the call in force reads, in one read of at most `MAX_PAGE_ROWS` standing queries: each
+ *  standing query that isn't a waypoint's, with the verdict of its last evaluation. */
+export async function watchedQueries(store: IQuadStore): Promise<TWatchedQuery[]> {
+	const { vertices } = await store.readRecords({ label: STANDING_QUERY_LABEL, bound: pageBound(MAX_PAGE_ROWS), skipCount: true, accessLevel: AccessQuery.all });
+	return vertices.flatMap((vertex) => {
+		const query = StandingQuerySchema.parse(vertex);
+		return isWaypointQuery(query) ? [] : [{ ...standingQueryRead(vertex, query), name: query.name }];
+	});
+}
+
 /** The standing query each waypoint of `outcomes` is registered as, by its outcome, among those the call in force reads, in one read of
  *  at most `MAX_PAGE_ROWS` standing queries. A standing query `watch` registers under a waypoint's outcome isn't the waypoint's. */
 export async function waypointQueries(store: IQuadStore, outcomes: readonly string[]): Promise<Map<string, TWaypointStandingQuery>> {
@@ -98,17 +119,7 @@ export async function waypointQueries(store: IQuadStore, outcomes: readonly stri
 	const filters = [{ predicate: "name", operator: "in" as const, value: itemAt(outcomes, 0), values: [...new Set(outcomes)] }];
 	const { vertices } = await store.readRecords({ label: STANDING_QUERY_LABEL, filters, bound: pageBound(MAX_PAGE_ROWS), skipCount: true, accessLevel: AccessQuery.all });
 	const queries = vertices.map((vertex) => ({ vertex, query: StandingQuerySchema.parse(vertex) })).filter(({ query }) => isWaypointQuery(query));
-	return new Map(
-		queries.map(({ vertex, query: { name, id, verdict, cause, statement } }) => [
-			name,
-			{
-				address: { persistedAs: STANDING_QUERY_LABEL, id },
-				statement,
-				evaluatedBy: evaluatedStepOf(vertex[STANDING_QUERY_EDGE.evaluatedBy]),
-				verdict: storedVerdict(verdict, cause),
-			},
-		]),
-	);
+	return new Map(queries.map(({ vertex, query }) => [query.name, standingQueryRead(vertex, query)]));
 }
 
 /** The verdict a standing query's last evaluation stated, with its cause where it isn't proved, or null before its first. The schema

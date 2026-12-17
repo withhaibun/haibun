@@ -17,7 +17,9 @@ import { VERDICT, type TActionResult, type TStepResult } from "@haibun/core/lib/
 import { actionNotOK, actionOKWithProducts, actionUnknown } from "@haibun/core/lib/domains/util.js";
 import { itemAt, valueAt } from "@haibun/core/lib/domains/item-at.js";
 import { SEQ_PATH_LABEL } from "@haibun/core/lib/domains/resources.js";
-import { waypointTestCase } from "@haibun/core/lib/domains/earl.js";
+import { EARL_LABEL, watchedTestCase, waypointTestCase } from "@haibun/core/lib/domains/earl.js";
+import { featureTestId } from "@haibun/core/lib/records/derivations/suite-runs.js";
+import { watchedQueries } from "@haibun/core/lib/actuality/pipelines/waypoint-queries.js";
 import { actionRefused } from "@haibun/core/lib/rpc-wire.js";
 import { readSuiteRuns } from "@haibun/core/lib/records/pipelines/suite-runs.js";
 import { readConformedBy, type TTaskStatesPorts } from "@haibun/core/lib/records/pipelines/task-states.js";
@@ -268,19 +270,45 @@ export async function unificationAt(
 ): Promise<TActionResult> {
 	const waypointers = asOf === undefined ? scope.ctx.steppers.filter(providesWaypoints) : [];
 	const entries = (await Promise.all(waypointers.map((stepper) => stepper.waypointEntries(parent)))).flat();
-	const conformedBy = await readConformedBy(
-		taskStates,
-		entries.map(({ outcome }) => waypointTestCase(outcome)),
-	);
-	if ("refused" in conformedBy) return actionRefused(conformedBy.refused, conformedBy.remedy);
 	const suite = await readSuiteRuns(suiteRuns);
 	if ("refused" in suite) return actionRefused(suite.refused, suite.remedy);
-	const waypoints = entries.map((entry) => ({ ...entry, conformedBy: conformedBy.get(waypointTestCase(entry.outcome).id) ?? [] }));
+	const watched = asOf === undefined ? await watchedQueries(storeOf(scope)) : [];
+	// Each test the unification lists, an EARL test case: a waypoint's, a watched statement's and a feature's of a suite's config.
+	const tests = [
+		...entries.map(({ outcome }) => waypointTestCase(outcome).id),
+		...watched.map(({ address }) => watchedTestCase(address.id).id),
+		...suite.features.map(({ config, path }) => featureTestId(config, path)),
+	];
+	const conformance = await readConformedBy(
+		taskStates,
+		[...new Set(tests)].map((id) => ({ persistedAs: EARL_LABEL.testCase, id })),
+	);
+	if ("refused" in conformance) return actionRefused(conformance.refused, conformance.remedy);
+	const watchedStatements = watched.map(({ address, name, statement, evaluatedBy, verdict }) => ({
+		standingQuery: address,
+		name,
+		statement: statement.line,
+		evaluatedBy,
+		verdict: verdict === null ? null : verdict.verdict,
+		cause: verdict === null || verdict.verdict === VERDICT.proved ? null : verdict.cause,
+	}));
 	const features = (await Promise.all(waypointers.map((stepper) => stepper.featureEntries()))).flat();
 	const linted = await lintFindings(scope.reasoner, scope.ctx.steppers, scope.ctx.world.domains, heldDerivations(scope.ctx.registry));
 	const impure = impureProofs(impureProofLines(waypointers), declaredLineLink(scope.ctx.world));
 	const findings = [...linted, ...impure, ...waypointers.flatMap((stepper) => stepper.chainFindings(features))];
-	return actionOKWithProducts(UnificationSchema.parse({ ...(await snapshotOf(scope, asOf)), waypoints, features, findings, suite }));
+	const { tasks, conformedBy } = conformance;
+	return actionOKWithProducts(
+		UnificationSchema.parse({
+			...(await snapshotOf(scope, asOf)),
+			waypoints: entries,
+			watched: watchedStatements,
+			features,
+			findings,
+			suite,
+			tasks,
+			conformedBy: Object.fromEntries(conformedBy),
+		}),
+	);
 }
 
 /** The step graph's lint findings, as the reasoner derives them from the steps' signatures and the domains. */

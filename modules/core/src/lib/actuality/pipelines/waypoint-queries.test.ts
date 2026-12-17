@@ -22,7 +22,7 @@ import { curieOf, NODE_KEY } from "../../records/domains/unit.js";
 import Haibun from "../../../steps/haibun-stepper.js";
 import VariablesStepper from "../../../steps/variables-stepper.js";
 import WayfareStepper from "../../../steps/wayfare-stepper.js";
-import { declaredStatementsOf, registerWaypointQuery, UNWATCHED_ISSUE, waypointQueries, waypointQuery } from "./waypoint-queries.js";
+import { declaredStatementsOf, registerWaypointQuery, UNWATCHED_ISSUE, watchedQueries, waypointQueries, waypointQuery } from "./waypoint-queries.js";
 import { EARL_OUTCOME, earlDomainDefinitions, waypointTestCase } from "../../domains/earl.js";
 import { seqPathDomainDefinition } from "../domains/seq-path.js";
 import { stalenessTick, type TStalenessPorts } from "../../records/pipelines/staleness.js";
@@ -72,6 +72,15 @@ describe("a waypoint as a standing query", () => {
 		if ("refused" in query) throw new Error("the door's proof reads");
 		await runEngineWrite(() => store.merge(registeredQuery("The door is open", query.statement, Access.private, "did:key:subscriber", AT)));
 		expect(await waypointQueries(store, ["The door is open"])).toEqual(new Map());
+		const watched = registeredQuery("The door is open", query.statement, Access.private, "did:key:subscriber", AT);
+		expect(await watchedQueries(store), "and reads it as a watched statement, by its own record and the name it is watched as").toEqual([
+			{ address: { persistedAs: STANDING_QUERY_LABEL, id: watched.id }, name: "The door is open", statement: query.statement, evaluatedBy: null, verdict: null },
+		]);
+		await runEngineWrite(() => store.merge(registeredWaypointQuery("The door is open", query.statement, Access.private, AT)));
+		expect(
+			(await watchedQueries(store)).map(({ address }) => address.id),
+			"a waypoint's standing query isn't a watched statement",
+		).toEqual([watched.id]);
 	});
 
 	it("writes a registration once for one statement, and reads each waypoint's standing query by its name", async () => {

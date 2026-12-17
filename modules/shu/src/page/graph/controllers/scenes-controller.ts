@@ -116,13 +116,13 @@ const typeOverrides = (types: readonly string[]): Record<string, boolean> => {
 /** A standard relation, by its name and its term. */
 type TLinkRelation = Pick<(typeof LinkRelations)[keyof typeof LinkRelations], "rel" | "uri">;
 
-/** A term a type states for a scene to select it: a relation beneath a standard relation, toward the type itself where `toSelf`, or any
- *  term of a vocabulary, such as `sec:`, the capability and key vocabulary. */
-type TSceneTerm = { relation: TLinkRelation; toSelf?: true } | { vocabulary: keyof typeof NAMESPACE };
+/** A term a type states for a scene to select it: a relation beneath a standard relation, toward the type itself where `toSelf` and through
+ *  an edge, and not a field's value, where `toRecord`, or any term of a vocabulary, such as `sec:`, the capability and key vocabulary. */
+type TSceneTerm = { relation: TLinkRelation; toSelf?: true; toRecord?: true } | { vocabulary: keyof typeof NAMESPACE };
 
-/** The records a scene reaches from the types it selects, one hop: along each edge out of a selected type that `out` admits, and along
- *  each edge into one beneath a relation of `into`. */
-type TSceneReach = { out?: (edge: string) => boolean; into?: readonly TLinkRelation[] };
+/** The records a scene reaches from the types it selects, one hop: along each edge out of a selected type that `out` admits by its name
+ *  or the relation it states, and along each edge into one beneath a relation of `into`. */
+type TSceneReach = { out?: (edge: string, rel: string | undefined) => boolean; into?: readonly TLinkRelation[] };
 
 /**
  * A built-in scene as one selection rule over the catalog: the types among `among` that state every term of one of `seeds`, or, where
@@ -154,7 +154,8 @@ const relsOf = (label: string): Array<[string, string]> => [
 /** Whether the type `label` states `term` through a field whose relation is `rel`. */
 const statesTerm = (label: string, field: string, rel: string, term: TSceneTerm): boolean => {
 	if ("vocabulary" in term) return getPropertyDefinition(rel)?.iri.startsWith(`${term.vocabulary}:`) === true;
-	return isSubPropertyOf(rel, term.relation.rel) && (term.toSelf === undefined || (getEdgeRanges(label)?.[field] ?? []).includes(label));
+	const range = getEdgeRanges(label)?.[field];
+	return isSubPropertyOf(rel, term.relation.rel) && (term.toSelf === undefined || (range ?? []).includes(label)) && (term.toRecord === undefined || range !== undefined);
 };
 
 /** The types among `labels` that state every term of one of `sets`. */
@@ -172,7 +173,7 @@ export function sceneTypes(rule: TSceneRule): string[] {
 	const seeds = stated.length > 0 || rule.fallback === undefined ? stated : stating(among, rule.fallback);
 	const seedSet = new Set(seeds);
 	const out = rule.reach.out;
-	const reachedOut = out === undefined ? [] : seeds.flatMap((seed) => edgeEntriesOf(seed).flatMap(([edge, targets]) => (out(edge) ? targets : [])));
+	const reachedOut = out === undefined ? [] : seeds.flatMap((seed) => edgeEntriesOf(seed).flatMap(([edge, targets]) => (out(edge, getFieldRel(seed, edge)) ? targets : [])));
 	const into = rule.reach.into ?? [];
 	const reachedIn =
 		into.length === 0
@@ -227,6 +228,16 @@ export const BUILT_IN_RULES: Record<(typeof BUILT_IN_SCENE)[keyof typeof BUILT_I
 			};
 		},
 	},
+	// A proof is read from the types outside the hidden groups whose records conform to a record through an edge: a task that names the
+	// test whose proved verdict verifies it. The scene reaches the tests they conform to and the records they wait for, top-down, so a
+	// task reads beneath what it waits for and beside its test, each record marked by its task states.
+	[BUILT_IN_SCENE.proof]: {
+		viewType: VIEW.td,
+		among: (label) => !typesOfGroups(typeGroups()).has(label),
+		seeds: [[{ relation: LinkRelations.CONFORMS_TO, toRecord: true }]],
+		reach: { out: (_edge, rel) => rel !== undefined && (isSubPropertyOf(rel, LinkRelations.CONFORMS_TO.rel) || isSubPropertyOf(rel, TASK.after.rel)) },
+		state: (types) => ({ [SHU_TAG.POLYMORPHIC_GRAPH_VIEW]: { nodeLabels: true, edgeLabels: true }, [SHU_TAG.GRAPH_FILTER]: { overrides: typeOverrides(types) } }),
+	},
 };
 
 /** A built-in scene the catalog offers: its name, the layout it draws, and the types it shows. */
@@ -261,7 +272,9 @@ const offeringSets = (rule: TSceneRule): readonly (readonly TSceneTerm[])[] => {
 
 /** A term as a scene's text names it. */
 const termText = (term: TSceneTerm): string =>
-	"vocabulary" in term ? `a term of the ${term.vocabulary}: vocabulary` : `a relation beneath ${term.relation.uri}${term.toSelf === undefined ? "" : " to its own type"}`;
+	"vocabulary" in term
+		? `a term of the ${term.vocabulary}: vocabulary`
+		: `a relation beneath ${term.relation.uri}${term.toSelf === undefined ? "" : " to its own type"}${term.toRecord === undefined ? "" : " to a record"}`;
 
 /** What the types a built-in scene shows state, and the standard terms its rule tests, each linked to its definition. */
 export function sceneTerms(rule: TSceneRule): { states: string; terms: string[] } {

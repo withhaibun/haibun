@@ -15,6 +15,9 @@ export const CONFIG_URL_SCHEME = "file://";
 /** The separator between a config's URL and a feature's path in the id of the feature's test case. */
 export const FEATURE_TEST_SEPARATOR = "#";
 
+/** The id of the test case of the feature at `path` in a run of the config whose URL is `config`: one path names a feature in each config. */
+export const featureTestId = (config: string, path: string): string => `${config}${FEATURE_TEST_SEPARATOR}${path}`;
+
 /** Returns the text a feature's result states of its cause. */
 export const causeInfo = (cause: TCause): string => JSON.stringify(cause);
 
