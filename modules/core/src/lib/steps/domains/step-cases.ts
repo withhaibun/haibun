@@ -5,7 +5,9 @@
  */
 import { ActionSchema, isRead, namedStepAction, requiredAction, type TAction } from "../../domains/actions.js";
 import { Origin } from "../../domains/protocol.js";
-import type { TStepAction, TStepperStep } from "./stepper.js";
+import type { TActionResult } from "../../domains/protocol.js";
+import type { DomainTypes } from "../../domains/domains.js";
+import type { TFeatureStep, TStepAction, TStepCase, TStepperStep } from "./stepper.js";
 
 /** The action a case requires where it isn't a read and doesn't state a capability: the step's own action, a dot and the case. A
  *  delegation of `Stepper:step.*` holds each case, and a delegation of the step's name alone holds none. */
@@ -74,3 +76,13 @@ export const stepForms = (stepperName: string, stepName: string, step: TStepperS
 /** Returns the action each form of a step requires. A caller may call a step with cases where it holds one of them. */
 export const requiredActions = (stepperName: string, stepName: string, step: TStepperStep): TAction[] =>
 	stepForms(stepperName, stepName, step).map((form) => requiredAction(stepperName, stepName, form.step));
+
+/** The arguments of a case's act that `takes` states, each as its domain's value. */
+type TTaken<K extends Readonly<Record<string, keyof DomainTypes>>> = { [P in keyof K]: DomainTypes[K[P]] };
+
+/** Declares a case that reads parameters in domains of its own (`takes`), whose act receives each as its domain's value, so an act that
+ *  reads a parameter as another type doesn't compile. */
+export const caseTaking = <const K extends Readonly<Record<string, keyof DomainTypes>>>(
+	takes: K,
+	stated: Omit<TStepCase, "takes" | "action"> & { action(args: TTaken<K>, featureStep: TFeatureStep): Promise<TActionResult> | TActionResult },
+): TStepCase => ({ ...stated, takes, action: (args, featureStep) => stated.action(args as TTaken<K>, featureStep) });

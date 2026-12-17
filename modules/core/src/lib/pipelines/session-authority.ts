@@ -230,7 +230,7 @@ export class SessionAuthority implements IAuthority {
 			if (grant.steps.length > 0) throw new Error(`${component} calls ${declared}, as ${grant.stepper} declares, so each of its calls names its step`);
 			return callerAt({ held: [...grant.allowedAction], principal: undefined, restsOn, ...(grant.reads === undefined ? {} : { reads: grant.reads }) });
 		}
-		const called = grant.steps.find(({ method }) => method === step.method);
+		const called = grant.steps.find((declaredStep) => declaredStep.method === step.method && declaredStep.case === step.case);
 		if (called === undefined)
 			throw new Error(
 				grant.steps.length === 0

@@ -10,6 +10,7 @@
  * phrase of each step, so a line's noun and a surface's label come from a declaration (unnamed domain, unphrased step).
  */
 import { execFileSync } from "node:child_process";
+import { stepForms } from "../steps/domains/step-cases.js";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import ts from "typescript";
@@ -128,7 +129,10 @@ export function declaredSteps(steppers: readonly { file: string; stepper: AStepp
 			if (pattern === undefined || seen.has(`${declaredBy}.${key}`)) return [];
 			seen.add(`${declaredBy}.${key}`);
 			const kind: TPatternKind = step.gwta === undefined ? "exact" : "gwta";
-			const declaredDomains = productDomains(step);
+			// A step with cases is read as its cases: what each of them reads, returns and changes.
+			const forms = stepForms(declaredBy, key, step).map((form) => form.step);
+			const changes = forms.flatMap((form) => form.contract?.changes ?? []);
+			const declaredDomains = [...new Set(forms.flatMap(productDomains))];
 			const combinator = step.transformsList !== undefined;
 			const declared = {
 				file,
@@ -137,8 +141,8 @@ export function declaredSteps(steppers: readonly { file: string; stepper: AStepp
 				kind,
 				pattern,
 				parameters: pattern.includes("{"),
-				read: isRead(step),
-				readsRecords: step.readsAt !== undefined,
+				read: forms.every(isRead),
+				readsRecords: forms.some((form) => form.readsAt !== undefined),
 				products: declaredDomains.length > 0,
 			};
 			return [
@@ -147,10 +151,10 @@ export function declaredSteps(steppers: readonly { file: string; stepper: AStepp
 					precludes: step.precludes ?? [],
 					combinator,
 					productDomains: declaredDomains,
-					listsChanges: step.contract?.changes !== undefined,
-					changedTypes: (step.contract?.changes ?? []).flatMap((change) => ("persistedAs" in change ? [change.persistedAs] : [])),
-					changedEdges: (step.contract?.changes ?? []).flatMap((change) => ("relation" in change ? [change.relation] : [])),
-					written: step.contract?.written !== undefined,
+					listsChanges: forms.every((form) => form.contract?.changes !== undefined),
+					changedTypes: changes.flatMap((change) => ("persistedAs" in change ? [change.persistedAs] : [])),
+					changedEdges: changes.flatMap((change) => ("relation" in change ? [change.relation] : [])),
+					written: forms.some((form) => form.contract?.written !== undefined),
 					declaresComparison: step.compares !== undefined,
 					phrase: phrases[key],
 					reading: step.reading,
@@ -365,7 +369,7 @@ export function undeclaredEffects(repository: string, steppers: readonly { file:
 		.filter(({ file }) => reachesOutside(repository, file))
 		.flatMap(({ file, stepper }) =>
 			Object.entries(stepper.steps)
-				.filter(([, step]) => isRead(step) && step.contract?.actionType === undefined)
+				.filter(([key, step]) => stepForms(constructorName(stepper), key, step).some((form) => isRead(form.step) && form.step.contract?.actionType === undefined))
 				.map(([key]) => ({ file, finding: `${UNDECLARED_EFFECT}: ${constructorName(stepper)}.${key}` })),
 		);
 }
@@ -465,7 +469,7 @@ const undeclaredMarkdown = ({ description, descriptionMedia }: { description?: s
 export function undeclaredMedia(steppers: readonly { file: string; stepper: AStepper }[]): TFound[] {
 	return steppers.flatMap(({ file, stepper }) => [
 		...Object.entries(stepper.steps)
-			.filter(([, step]) => undeclaredMarkdown(step))
+			.filter(([key, step]) => stepForms(constructorName(stepper), key, step).some((form) => undeclaredMarkdown(form.step)))
 			.map(([key]) => ({ file, finding: `${UNDECLARED_MEDIA}: ${constructorName(stepper)}.${key}` })),
 		...declaredDomains(stepper)
 			.filter(undeclaredMarkdown)

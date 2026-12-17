@@ -140,14 +140,13 @@ export async function callInvokedStepFrom(
 	method: string,
 	input: Record<string, unknown>,
 ): Promise<TStepCall> {
-	const { capability } = runRegistry(from.getWorld()).named(method).descriptor;
+	const { capability } = runRegistry(from.getWorld()).calledWith(method, input).descriptor;
 	return await runInvoked({ grant, action: capability }, () => callStatedStepFrom(from, method, input));
 }
 
 /** Returns the actions a call of the step `method` holds: the step's required action, the read at its `readsAt` level, and the write
  *  action of each level its contract writes at (`writeLevels`). Throws where another host runs the step or it doesn't state `readsAt`. */
-function stepActions(world: TWorld, method: string): string[] {
-	const { descriptor, stepDef } = runRegistry(world).named(method);
+function stepActions(world: TWorld, method: string, { descriptor, stepDef }: StepTool): string[] {
 	const { capability, readsAt } = descriptor;
 	if (stepDef === undefined) throw new Error(`${method} runs at another host, and a component calls a step this process runs. Name a step of this process`);
 	if (readsAt === undefined) throw new Error(`${method} is called from a component and doesn't state readsAt, the level of the records it reads`);
@@ -167,9 +166,12 @@ export function componentGrants(world: TWorld, steppers: readonly AStepper[]): T
 					throw new Error(`${name} declares that ${component} reads ${allows.reads}, which isn't a persisted type. Name the declared type whose records ${component} reads`);
 				return { component, stepper: name, steps: [], allowedAction: allows.actions, reads: allows.reads, because };
 			}
-			const steps = allows.steps.map((step): TComponentStep => {
+			// A step with cases is a step of the component for each case, so a call of one case holds that case's actions alone.
+			const steps = allows.steps.flatMap((step): TComponentStep[] => {
 				const method = stepMethodName(name, step);
-				return { method, allowedAction: stepActions(world, method) };
+				const tool = runRegistry(world).named(method);
+				if (tool.cases === undefined) return [{ method, allowedAction: stepActions(world, method, tool) }];
+				return [...tool.cases].map(([stated, called]) => ({ method, case: stated, allowedAction: stepActions(world, method, called) }));
 			});
 			return { component, stepper: name, steps, allowedAction: [...new Set(steps.flatMap(({ allowedAction }) => allowedAction))], reads: undefined, because };
 		}),
@@ -193,7 +195,8 @@ export function runAsComponent<T>(world: TWorld, component: string, within: () =
  * the component did reads as that step, and why it holds reads as the delegation.
  */
 export async function callStepAsComponent(world: TWorld, component: string, method: string, input: Record<string, unknown>, principal: string | undefined): Promise<TStepCall> {
-	const call = heldAuthority(world.runtime, `a call of ${component}`).componentCall(component, { method, principal });
+	const stated = runRegistry(world).caseStatedBy(method, input);
+	const call = heldAuthority(world.runtime, `a call of ${component}`).componentCall(component, { method, principal, ...(stated === undefined ? {} : { case: stated }) });
 	return await runInCall(call, () => callStatedStepFrom({ getWorld: () => world, steppers: runSteppers(world) }, method, input));
 }
 

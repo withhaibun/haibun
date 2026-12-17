@@ -130,6 +130,24 @@ export class StepRegistry {
 		return tool;
 	}
 
+	/** Returns the case a call of `name` with `input` states, or undefined where the step doesn't declare cases. Throws where the step
+	 *  declares cases and the call doesn't state one of them, so a caller reads what the call requires from the case alone. */
+	caseStatedBy(name: string, input: Record<string, unknown>): string | undefined {
+		const tool = this.named(name);
+		const by = tool.stepDef?.cases?.by;
+		if (by === undefined) return undefined;
+		const stated = input[by];
+		if (typeof stated === "string" && tool.cases?.has(stated) === true) return stated;
+		throw new Error(`"${name}" runs as the case its {${by}} states, and the call doesn't state one of ${[...(tool.cases?.keys() ?? [])].join(", ")}`);
+	}
+
+	/** Returns the tool a call of `name` with `input` runs: the step's tool, or the tool of the case `input` states. */
+	calledWith(name: string, input: Record<string, unknown>): StepTool {
+		const tool = this.named(name);
+		const stated = this.caseStatedBy(name, input);
+		return stated === undefined ? tool : (tool.cases?.get(stated) ?? tool);
+	}
+
 	list(): StepTool[] {
 		return Array.from(this.tools.values());
 	}
