@@ -94,7 +94,7 @@ export default class LogicStepper extends AStepper implements IHasCycles, IHasOp
 			},
 		},
 		SUITE: {
-			desc: "The suite file whose records store this actuality opens read-only, so its unification states the suite's runs, skips and causes. Unset, the unification reads the actuality's own store alone",
+			desc: "The suite file, by its path or as a file of a package, whose records store this actuality opens read-only, so its unification states the suite's runs, skips and causes. Unset, the unification reads the actuality's own store alone",
 			parse: (input: string) => ({ result: input }),
 		},
 	};

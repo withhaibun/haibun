@@ -261,6 +261,14 @@ describe("a suite's records read by the unification", () => {
 		expect(result.failure?.error.message).toMatch(/isn't there/);
 	});
 
+	it("read a suite a config names by its package, as a config names its base", async () => {
+		const result = await failWithDefaults("show unification", [Haibun, VariablesStepper, WayfareStepper, LogicStepper], {
+			...DEF_PROTO_OPTIONS,
+			moduleOptions: { HAIBUN_O_LOGICSTEPPER_SUITE: "@haibun/cli/config.base.json" },
+		});
+		expect(result.failure?.error.message, "the package's file is read, and it states no suite").toMatch(/config\.base\.json isn't a suite/);
+	});
+
 	it("are read at the level the caller holds, and a write to the store is refused", async () => {
 		const { suite } = aSuite();
 		expect(await runTheSuite(suite)).toBe(0);

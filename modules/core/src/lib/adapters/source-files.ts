@@ -123,6 +123,10 @@ export function lineLocation({ path: at, lineNumber }: TDeclaredLine): TDeclared
 	return pkg === undefined ? undefined : declaredIn(file, lineNumber, pkg);
 }
 
+/** Returns the path from the working directory of the file whose path from the top of the working directory's repository is `fromRepository`,
+ *  which is the inverse of the path `lineLocation` states of a file in that repository. */
+export const workingPathOf = (fromRepository: string): string => path.relative(process.cwd(), path.join(checkoutTopOf(process.cwd()), fromRepository));
+
 /** Returns where a stepper of the classes `classNames`, its own first, declares the step `stepName`, in the module that declared its steps. */
 export function stepLocation(module: string, classNames: readonly string[], stepName: string): TDeclaredSource {
 	const file = sourceFileOf(module);

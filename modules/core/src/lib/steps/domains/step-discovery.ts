@@ -260,6 +260,8 @@ export type TDeclaredSources = {
 	step(step: TStepDescriptor): TSourceLink | undefined;
 	domain(domain: TRegisteredDomain): TSourceLink | undefined;
 	line(line: TDeclaredLine): TSourceLink | undefined;
+	/** The path from the working directory of the file at `fromRepository`, its path from the top of the working directory's repository. */
+	workingPath(fromRepository: string): string;
 };
 
 /** A step as a definition states it, with whether its caller may call it, and the source that declares it where this instance does. */

@@ -38,7 +38,14 @@ import { ACTION_STATUS } from "../../domains/action-status.js";
 export type TTaskStatesPorts = TStaleRecordsPorts & {
 	/** The ports over the suite's store, where the instance holds one beside its own: the read of a test's verdict reads both. */
 	readonly suite?: TStaleRecordsPorts;
+	/** The files a record names by path, where the instance holds its declared sources: a record that isn't a test case names a file by
+	 *  its path from the working directory, and a test states the path of its file from the top of its repository. */
+	readonly files?: TDeclaredFiles;
 };
+
+/** The two paths of a file: `repositoryPath` states its path from the top of its repository, given its path from the working directory,
+ *  or undefined where no package holds it, and `workingPath` states the inverse for a file of the working directory's repository. */
+export type TDeclaredFiles = { repositoryPath(workingPath: string): string | undefined; workingPath(repositoryPath: string): string };
 
 /** The most records one read of task states, and each of its reads, returns. */
 export const TASK_READ_BOUND = MAX_PAGE_ROWS;
@@ -214,16 +221,20 @@ const verdictOfEach = (verdicts: readonly (TLatestVerdict | undefined)[]): Pick<
 });
 
 // X-DECISION: a record conforms to a test either by naming its EARL TestCase or by naming the document that declares it, since a
-// document's link names a path and no test case's id. A target that isn't a test case is read as each test whose `sourcePath` is the
-// target's id, whatever the target's type, so core names no type of file.
+// document's link names a path and no test case's id. A target that isn't a test case is read as a file named by its path from the working
+// directory, whatever the target's type, so core names no type of file, and as each test whose `sourcePath` is that file's path from the
+// top of its repository, since a test's path is the same from every working directory and a file's name isn't.
 /** Reads the latest verdict of each of `targets`, what records conform to: of an EARL TestCase, its own, and of any other record, that of
- *  the tests whose `sourcePath` is its id taken together, or none where no test states it. Each store a test's assertions are read from
+ *  the tests whose `sourcePath` is the path of the file it names taken together, or none where no test states it or the ports hold no files. Each store a test's assertions are read from
  *  is read, the instance's own and the suite's, and the later assertion of a test states its verdict. */
 async function latestVerdicts(ports: TTaskStatesPorts, targets: readonly TIndividualAddress[]): Promise<TTestVerdict[] | TTaskReadRefusal> {
 	const sources = assertionSources(ports);
 	if (targets.length === 0 || sources.length === 0) return [];
 	const isTest = ({ persistedAs }: TIndividualAddress): boolean => persistedAs === EARL_LABEL.testCase;
-	const declared = await testsDeclaredAt(ports, [...new Set(targets.filter((target) => !isTest(target)).map(({ id }) => id))]);
+	const pathOf = new Map(
+		targets.filter((target) => !isTest(target)).flatMap(({ id }) => [ports.files?.repositoryPath(id)].flatMap((path) => (path === undefined ? [] : [[id, path] as const]))),
+	);
+	const declared = await testsDeclaredAt(ports, [...new Set(pathOf.values())]);
 	if ("refused" in declared) return declared;
 	const ids = [...new Set([...targets.filter(isTest).map(({ id }) => id), ...[...declared.values()].flat()])];
 	if (ids.length === 0) return [];
@@ -234,7 +245,7 @@ async function latestVerdicts(ports: TTaskStatesPorts, targets: readonly TIndivi
 		for (const [id, verdict] of read) if ((latest.get(id)?.at ?? "") < verdict.at) latest.set(id, verdict);
 	}
 	return [...new Map(targets.map((target) => [keyOf(target), target])).values()].flatMap((target): TTestVerdict[] => {
-		const tests = isTest(target) ? undefined : declared.get(target.id);
+		const tests = isTest(target) ? undefined : declared.get(pathOf.get(target.id) ?? "");
 		const stated = isTest(target) ? latest.get(target.id) : tests === undefined ? undefined : verdictOfEach(tests.map((id) => latest.get(id)));
 		return stated === undefined ? [] : [{ persistedAs: target.persistedAs, id: target.id, verdict: stated.verdict, stale: stated.stale }];
 	});
@@ -387,7 +398,9 @@ export async function readConformedBy(ports: TTaskStatesPorts, tests: readonly T
 	const documentTypes = [...new Set(declared.filter(({ rel }) => isSubPropertyOf(rel, LinkRelations.CONFORMS_TO.rel)).flatMap(({ ranges }) => ranges))].filter(
 		(type) => type !== EARL_LABEL.testCase,
 	);
-	const documents = [...new Set(declaredAt.values())].flatMap((id) => documentTypes.map((persistedAs) => ({ persistedAs, id })));
+	const { files } = ports;
+	const documentOf = new Map(files === undefined ? [] : [...declaredAt].map(([test, path]) => [test, files.workingPath(path)] as const));
+	const documents = [...new Set(documentOf.values())].flatMap((id) => documentTypes.map((persistedAs) => ({ persistedAs, id })));
 	const edges = await reaching(ports, declared, LinkRelations.CONFORMS_TO.rel, [...tests, ...documents]);
 	if ("refused" in edges) return edges;
 	const conforming = [...new Map(edges.map(({ subject }) => [keyOf(subject), subject])).values()];
@@ -395,7 +408,7 @@ export async function readConformedBy(ports: TTaskStatesPorts, tests: readonly T
 	if ("refused" in read) return read;
 	const stated = new Set(read.tasks.map(keyOf));
 	const conformsTo = (object: TIndividualAddress, test: TIndividualAddress): boolean =>
-		object.persistedAs === test.persistedAs ? object.id === test.id : object.persistedAs !== EARL_LABEL.testCase && object.id === declaredAt.get(test.id);
+		object.persistedAs === test.persistedAs ? object.id === test.id : object.persistedAs !== EARL_LABEL.testCase && object.id === documentOf.get(test.id);
 	const recordsOf = (test: TIndividualAddress): TIndividualAddress[] =>
 		edges.filter(({ object, subject }) => conformsTo(object, test) && stated.has(keyOf(subject))).map(({ subject }) => ({ persistedAs: subject.persistedAs, id: subject.id }));
 	return { tasks: read.tasks, conformedBy: new Map(tests.flatMap((test) => [recordsOf(test)].flatMap((records) => (records.length === 0 ? [] : [[test.id, records] as const])))) };

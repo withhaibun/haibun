@@ -65,7 +65,10 @@ import { emptyState } from "./empty-state.js";
 import { SHOW_STEPS_METHOD } from "@haibun/core/lib/step-discovery.js";
 import { safeHTML } from "../derivations/safe-html.js";
 import { controlState, labelledAs } from "./accessible-attributes.js";
-import { conformedByTpl } from "./task-states-mark.js";
+import { conformedByTpl, taskRecordTpl } from "./task-states-mark.js";
+import { featureTestId } from "@haibun/core/lib/records/derivations/suite-runs.js";
+import { TASK_STATE, type TTaskStates } from "@haibun/core/lib/records/domains/task-state.js";
+import { valueAt } from "@haibun/core/lib/domains/item-at.js";
 
 /** The name of the delay before the panel reads the unification again. */
 const REFRESH = "refresh";
@@ -146,7 +149,7 @@ const feedGoalGraph = (presenter: TGraphPresenter, graph: TGraph): void => {
 };
 
 /** The names of the panel's sections, which its summary counts. */
-const SECTION = { waypoints: "Waypoints", watched: "Watched statements", goals: "Goals" } as const;
+const SECTION = { tasks: "Tasks", waypoints: "Waypoints", watched: "Watched statements", goals: "Goals" } as const;
 
 /** The derivation of a waypoint's verdict: its standing query's last evaluation, its standing query, or the step that ensures it. */
 function waypointDerivation({ evaluatedBy, standingQuery, method }: TWaypointEntry): TBadgeDerivation {
@@ -417,11 +420,48 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 
 	/** The unification at the current context in one line: how many waypoints hold and how many need proof, and the goals by
 	 *  their verdicts, each count in words. */
-	private renderSummaryTpl(goals: readonly TGoalAffordance[], waypoints: readonly TWaypointEntry[]): TemplateResult {
+	private renderSummaryTpl(goals: readonly TGoalAffordance[], waypoints: readonly TWaypointEntry[], tasks: readonly TTaskStates[]): TemplateResult {
 		const ensured = waypoints.filter((w) => w.verdict === VERDICT.proved).length;
 		const verdicts = [...new Set(goals.map((g) => g.resolution.verdict))].map((verdict) => `${goals.filter((g) => g.resolution.verdict === verdict).length} ${verdict}`);
 		const ofGoals = goals.length === 0 ? "" : ` ${statedCount(SECTION.goals, goals.length)}: ${verdicts.join(", ")}.`;
-		return html`<p class="unification-summary">${statedCount(SECTION.waypoints, waypoints.length)}: ${ensured} ensured, ${waypoints.length - ensured} need proof.${ofGoals}</p>`;
+		const ofTasks =
+			tasks.length === 0
+				? ""
+				: `${statedCount(SECTION.tasks, tasks.length)}: ${tasks.filter(({ states }) => states.includes(TASK_STATE.verified)).length} ${TASK_STATE.verified}. `;
+		return html`<p class="unification-summary">${ofTasks}${statedCount(SECTION.waypoints, waypoints.length)}: ${ensured} ensured, ${waypoints.length - ensured} need proof.${ofGoals}</p>`;
+	}
+
+	/** The name of each test the unification states, by its test case's id: a waypoint by its outcome, a watched statement by the name it
+	 *  is watched as, and a feature of a suite's config by its path. */
+	private testNames({ waypoints, watched, suite }: TUnification): Map<string, string> {
+		return new Map([
+			...waypoints.map(({ outcome }) => [waypointTestCase(outcome).id, outcome] as const),
+			...watched.map(({ standingQuery, name }) => [watchedTestCase(standingQuery.id).id, name] as const),
+			...suite.features.map(({ config, path }) => [featureTestId(config, path), path] as const),
+		]);
+	}
+
+	// U-DECISION: the tasks lead the view, before the waypoints and the goals, since a reader of a plan reads each row with the tests
+	// that verify it first, and a test's own entry lists the same rows beneath it.
+	/** The records that conform to the unification's tests: each once as a link to its view with its task states, then the tests it
+	 *  conforms to by their names, or nothing where no record conforms to one. */
+	private renderTasksTpl(unification: TUnification): TemplateResult | typeof nothing {
+		const { tasks, conformedBy } = unification;
+		if (tasks.length === 0) return nothing;
+		const names = this.testNames(unification);
+		const testsOf = (task: TTaskStates): string[] =>
+			Object.entries(conformedBy).flatMap(([test, records]) =>
+				records.some((record) => recordKey(record) === recordKey(task)) ? [valueAt(names, test, "a test the unification states")] : [],
+			);
+		return html`<div class="section-header"><h3>${SECTION.tasks} (${tasks.length})</h3></div>
+			<ul class="tasks" data-concern=${SHU_CONCERNS["unification-tasks"]}>
+				${repeat(
+					tasks,
+					recordKey,
+					(task) =>
+						html`<li data-concern=${SHU_CONCERNS["unification-task"]} data-concern-key=${recordKey(task)}>${taskRecordTpl(task)} <span class="task-tests">conforms to ${testsOf(task).join(", ")}</span></li>`,
+				)}
+			</ul>`;
 	}
 
 	/** The standing query a waypoint is registered as, linked to its record, which the page's graph marks as its current subject, with the
@@ -540,7 +580,7 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 		.start-path { background: var(--shu-info); color: var(--shu-info-fg); border: 0; }
 		.wp-run { ${unsafeCSS(SHU_ACCENT_CONTROL_CSS)} }
 		.start-path:hover, .wp-run:hover { filter: brightness(1.1); }
-		.bindings, .wp-description, .wp-slots, .wp-proof, .wp-used, .wp-established, .wp-watched, .wp-unwatched, .conformed, .watched-pending { margin-top: var(--shu-space-2); color: var(--shu-fg-muted); }
+		.bindings, .wp-description, .wp-slots, .wp-proof, .wp-used, .wp-established, .wp-watched, .wp-unwatched, .conformed, .watched-pending, .task-tests { margin-top: var(--shu-space-2); color: var(--shu-fg-muted); }
 		.binding-fact { background: var(--shu-bg-success-soft); color: var(--shu-success); padding: 0 var(--shu-space-2); border-radius: var(--shu-radius); }
 		.binding-arg, .wp-pending .wp-state { background: var(--shu-bg-warn-soft); color: var(--shu-warn); }
 		.binding-composite { background: var(--shu-pred-soft); color: var(--shu-pred); }
@@ -607,7 +647,8 @@ export class ShuUnification extends ShuElement<typeof UnificationViewSchema> {
 						})
 					: ""
 			}
-			${shown ? this.renderSummaryTpl(goals, waypoints) : ""}
+			${shown ? this.renderSummaryTpl(goals, waypoints, this.unification?.tasks ?? []) : ""}
+			${shown && this.unification ? this.renderTasksTpl(this.unification) : ""}
 			${
 				// U-DECISION: the panel leads with a summary of the waypoints and goals at the current context, and the full list of waypoints,
 				// each with its proof behind a disclosure of its own and its Ensure named by its waypoint, is one activation away.

@@ -22,9 +22,10 @@ function suiteJson(text: string): unknown {
 	}
 }
 
-/** Opens the store the suite file `file` names, read-only, as the store `SUITE_STORE` of `world`, and returns what closes it. Throws a
+/** Opens the store the suite file `named` names, read-only, as the store `SUITE_STORE` of `world`, and returns what closes it. Throws a
  *  refusal that edits `field`, the setting that names the suite, where the suite's file or its store isn't there, or the file isn't a suite. */
-export function openedSuiteStore(world: TWorld, file: string, field: string, files: TSuiteFiles): () => void {
+export function openedSuiteStore(world: TWorld, named: string, field: string, files: TSuiteFiles): () => void {
+	const file = files.located(named);
 	const text = files.text(file);
 	if (text === undefined) throw unread(field, `the suite ${file} isn't there. Name a suite file`);
 	const parsed = z.string().transform(suiteJson).pipe(SuiteSchema).safeParse(text);

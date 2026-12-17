@@ -8,7 +8,7 @@ import { packageNameOf } from "../lib/adapters/workspace-lib.js";
 import { speech } from "./adapters/speech.js";
 import type { TSpeech } from "./ports.js";
 import { pathToFileURL } from "node:url";
-import { lineLocation, originLocation, stepLocation } from "../lib/adapters/source-files.js";
+import { lineLocation, workingPathOf, originLocation, stepLocation } from "../lib/adapters/source-files.js";
 import { sourceLink, type TDeclaredSource, type TSourceBases } from "../lib/domains/source-link.js";
 import { AStepper, stepsSource } from "../lib/steps/domains/stepper.js";
 import { constructorName } from "../lib/domains/constructor-name.js";
@@ -49,5 +49,6 @@ export const declaredSources = (steppers: readonly AStepper[], bases: TSourceBas
 			const declared = lineLocation(line);
 			return declared === undefined ? undefined : linked(declared);
 		},
+		workingPath: workingPathOf,
 	};
 };

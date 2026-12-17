@@ -37,6 +37,8 @@ import { REFUSAL_CAUSE, causeSaid } from "@haibun/core/lib/domains/refusal.js";
 import { UNREAD_ISSUE } from "@haibun/core/lib/steps/derivations/read-statement.js";
 import { STANDING_QUERY_LABEL } from "@haibun/core/lib/records/domains/invalidation.js";
 import { watchedTestCase, waypointTestCase } from "@haibun/core/lib/domains/earl.js";
+import { featureTestId } from "@haibun/core/lib/records/derivations/suite-runs.js";
+import { curieOf } from "@haibun/core/lib/records/domains/unit.js";
 import { quadObservation } from "@haibun/core/lib/steps/domains/quad-types.js";
 
 /** The step that reads the unification, as the show steps step describes it. */
@@ -484,6 +486,30 @@ describe("shu-unification", () => {
 		const conforming = cards[0]?.querySelector(targetSelector(SHU_TARGETS["conformed-by"](watchedTestCase(query.id).id)));
 		expect([...(conforming?.querySelectorAll("shu-ref") ?? [])].map((ref) => ref.getAttribute("linkTarget"))).toEqual([JSON.stringify({ persistedAs: "Action", id: "hang" })]);
 		expect(cards[1]?.querySelector(".conformed"), "a test no record conforms to lists none").toBeNull();
+	});
+
+	it("lists the tasks first, each once with its states and the tests it conforms to by their names", async () => {
+		const query = { persistedAs: STANDING_QUERY_LABEL, id: "q1" };
+		const watched = [{ standingQuery: query, name: "the door", statement: 'variable door is "open"', evaluatedBy: null, verdict: null, cause: null }];
+		const feature = { config: "file:///suite/config.json", path: "/features/hang.feature", name: "Hang", outcome: "passed" as const, at: "2026-01-01T00:00:00.000Z", cause: null };
+		const task = { persistedAs: "Action", id: "hang", states: [TASK_STATE.open, TASK_STATE.verified], prerequisites: [], waitsFor: [], unresolved: [] };
+		const address = { persistedAs: task.persistedAs, id: task.id };
+		installConduit(new TestConduit(async () => ({})));
+		const panel = await offeredPanel({
+			watched,
+			suite: { configs: [feature.config], features: [feature], waypoints: [] },
+			tasks: [task],
+			conformedBy: { [watchedTestCase(query.id).id]: [address], [featureTestId(feature.config, feature.path)]: [address] },
+		});
+		const listed = panel.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["unification-tasks"]));
+		const entries = [...(listed?.querySelectorAll(targetSelector(SHU_TARGETS["unification-task"](curieOf({ label: task.persistedAs, id: task.id })))) ?? [])];
+		expect(entries, "a task that conforms to two tests is listed once").toHaveLength(1);
+		expect(entries[0]?.querySelector("shu-ref")?.getAttribute("linkTarget")).toBe(JSON.stringify(address));
+		expect(entries[0]?.textContent).toContain(TASK_STATE.verified);
+		expect(entries[0]?.querySelector(".task-tests")?.textContent.replace(/\s+/g, " ").trim()).toBe("conforms to the door, /features/hang.feature");
+		expect(panel.shadowRoot?.querySelector(".unification-summary")?.textContent).toContain("Tasks 1: 1 verified");
+		const none = await offeredPanel({ watched });
+		expect(none.shadowRoot?.querySelector(targetSelector(SHU_TARGETS["unification-tasks"])), "a unification without tasks lists none").toBeNull();
 	});
 
 	it("lists the records that conform to a waypoint's test, each as a link to its view with its task states in words beside their mark", async () => {

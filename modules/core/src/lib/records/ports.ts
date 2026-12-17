@@ -22,6 +22,7 @@ export type TWriteQueuePort = { needed(unit: TUnitParts): Promise<readonly TNode
  *  from the trace of the feature that runs beside it. */
 export type TStalenessStore = { readonly store: TQueueStore; readingKeys<T>(within: () => Promise<T>): Promise<{ readonly value: T; readonly readKeys: readonly string[] }> };
 
-/** The files of a suite whose records an actuality reads: the text of the suite's file, and its store opened read-only. Each is undefined
- *  where the file isn't there. */
-export type TSuiteFiles = { text(file: string): string | undefined; store(file: string, quads: number): IQuadLayer | undefined };
+/** The files of a suite whose records an actuality reads: where the file a setting names is, a file of a package by the package's place
+ *  as a config names its base, then the text of the suite's file and its store opened read-only. Each of the two is undefined where the
+ *  file isn't there. */
+export type TSuiteFiles = { located(named: string): string; text(file: string): string | undefined; store(file: string, quads: number): IQuadLayer | undefined };

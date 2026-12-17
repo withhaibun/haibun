@@ -31,6 +31,8 @@ const TASK = "Task";
 const NOTE = "Remark";
 const ACTIVITY = "Activity";
 const DOCUMENT = "Document";
+/** The files of a working directory `suite` beneath its repository's top: a file's path from the top states that directory first. */
+const FILES: TTaskStatesPorts["files"] = { repositoryPath: (path) => `suite/${path}`, workingPath: (path) => path.replace(/^suite\//, "") };
 const AT = "2026-12-06T00:00:00.000Z";
 const Identified = PersistedVertexSchema.extend({ id: z.string() });
 const DOMAINS = [
@@ -97,12 +99,15 @@ function storeWithPorts() {
 			return store.readRecords(query);
 		},
 	};
-	const ports: TTaskStatesPorts = directStaleRecordsPorts(counted, mapDefinitionsToDomains(DOMAINS, resolveOrigin));
+	const ports: TTaskStatesPorts = { ...directStaleRecordsPorts(counted, mapDefinitionsToDomains(DOMAINS, resolveOrigin)), files: FILES };
 	return { store, ports, reads };
 }
 /** The path of the file that declares the feature and the waypoint, from the top of its repository. */
+/** A feature's file, by its path from the top of its repository, which its tests state, and by its path from the working directory `suite`,
+ *  which a record that conforms to it names it by. */
 const RELEASE_PATH = "suite/features/release.feature";
-const releaseDocument = referenceTo(DOCUMENT, RELEASE_PATH);
+const RELEASE_FROM_WORKING = "features/release.feature";
+const releaseDocument = referenceTo(DOCUMENT, RELEASE_FROM_WORKING);
 const FEATURE_AT_PATH = { id: "file:///suite/config.json#/features/release.feature", name: "Release", sourcePath: RELEASE_PATH };
 const WAYPOINT_AT_PATH = { id: waypointTestCase("the release is signed").id, name: "the release is signed", sourcePath: RELEASE_PATH };
 /** The node of the task `id` at `actionStatus`, with `edges`. */

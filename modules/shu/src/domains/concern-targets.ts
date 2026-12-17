@@ -433,7 +433,11 @@ export const {
 	"waypoint-select": keyed("The control that selects a waypoint, lighting the features that establish it and use it, by its outcome"),
 	"waypoint-standing-query": keyed("The link to the standing query a waypoint is registered as, by the waypoint's outcome"),
 	"waypoint-unwatched": keyed("The cause the read rule states of a waypoint whose proof isn't a read, which isn't registered as a standing query, by its outcome"),
-	"conformed-by": keyed("The list of the records that state dcterms:conformsTo to a test, a waypoint's or a watched statement's, each with its task states, by the test case's id"),
+	"conformed-by": keyed(
+		"The list of the records that state dcterms:conformsTo to a test, a waypoint's, a watched statement's or a suite's feature's, each with its task states, by the test case's id",
+	),
+	"unification-tasks": plain("The tasks the Unification view lists: the records that conform to its tests"),
+	"unification-task": keyed("A task of the Unification view, with its task states and the tests it conforms to, by its record's typed CURIE"),
 	watched: keyed("A statement a subscriber watches, with its line and its verdict, by its standing query's id"),
 	"watched-state": keyed("The badge of a watched statement's verdict, which opens its derivation, by its standing query's id"),
 	"domain-chain-graph": plain("The domain chain's graph"),
